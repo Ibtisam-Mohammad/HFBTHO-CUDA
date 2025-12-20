@@ -2,6 +2,7 @@ import ctypes
 import os
 import shutil
 import sys
+import numpy as np
 from typing import Dict, Any, Optional
 from hfbtho_params import (
     General, Initial, Iterations, Functional, Pairing, Constraints, Blocking,
@@ -117,7 +118,7 @@ class HFBTHO:
                 f.write(self.unedf_namelist.to_string() + "\n")
                 f.write(self.gogny_namelist.to_string() + "\n")
 
-    def run(self, output_prefix: str = "hfbtho", restart_mode: bool = False, test_file: str = None) -> SimulationResult:
+    def run(self, output_prefix: str = "hfbtho", restart_mode: bool = False, test_file: str = None, perform_io: bool = True) -> Optional[SimulationResult]:
         """
         Executes the HFBTHO solver.
         
@@ -126,6 +127,9 @@ class HFBTHO:
             restart_mode: If True, uses existing binary files.
             test_file: OPTIONAL. Path to an existing Namelist file to use DIRECTLY. 
                        If provided, parameter generation is skipped.
+            perform_io: If True (default), Fortran writes output files and Python parses them.
+                        If False, Fortran skips writing large text files and Python returns None.
+                        Use False for high-performance memory-only access.
         """
         
         # 1. Setup Files
@@ -164,7 +168,9 @@ class HFBTHO:
         f_dat = f"{output_prefix}_thoout.dat".encode('utf-8')
         f_binary = binary_file.encode('utf-8')
         
-        toggle_output = ctypes.c_int(1) # True
+        # Toggle output: 1=Write Files, 0=Silent (Faster)
+        toggle_val = 1 if perform_io else 0
+        toggle_output = ctypes.c_int(toggle_val) 
 
         # 3. Call Fortran
         # Note: We pass lengths for all string arguments
@@ -183,9 +189,110 @@ class HFBTHO:
             ctypes.c_size_t(len(f_binary))
         )
         
-        # 4. Parse Output and return Result object
-        from hfbtho_output import read_thoout
-        results = read_thoout(f_dat.decode('utf-8'))
+        # 4. Parse Output and return Result object (Only if IO was performed)
+        if perform_io:
+            from hfbtho_output import read_thoout
+            results = read_thoout(f_dat.decode('utf-8'))
+            return results
+        else:
+            # MEMORY MODE: Construct SimulationResult from memory views
+            # 1. Get Scalars
+            mem_view = self.get_memory_view()
+            
+            # Create ScalarResult
+            scalars = SimulationResult().scalars
+            scalars.total_energy = mem_view['scalar']['total_energy']
+            scalars.beta2 = mem_view['scalar']['beta2']
+            scalars.beta3 = mem_view['scalar']['beta3']
+            scalars.beta4 = mem_view['scalar']['beta4']
+            scalars.rms_radius_total = mem_view['scalar']['rms']
+            
+            # 2. Get Canonical (New Feature)
+            canonical_data = self._get_canonical_view()
+            
+            res = SimulationResult()
+            res.scalars = scalars
+            res.canonical = canonical_data
+            
+            return res
+
+    def _get_canonical_view(self) -> Dict[str, Any]:
+        """
+        Retrieves canonical single-particle states from memory.
+        Returns a dictionary mimicking the 'read_thoout' structure:
+        {'neutrons': [list of dicts], 'protons': ...}
+        """
+        c_ek_ptr = ctypes.c_void_p()
+        c_vk_ptr = ctypes.c_void_p()
+        c_dk_ptr = ctypes.c_void_p()
+        c_rows = ctypes.c_int()
+        c_cols = ctypes.c_int()
+        
+        try:
+            self.lib.get_canonical_pointers(
+                ctypes.byref(c_ek_ptr),
+                ctypes.byref(c_vk_ptr),
+                ctypes.byref(c_dk_ptr),
+                ctypes.byref(c_rows),
+                ctypes.byref(c_cols)
+            )
+        except AttributeError:
+             print("Warning: 'get_canonical_pointers' not found in library.")
+             return {}
+        
+        rows, cols = c_rows.value, c_cols.value
+        # HFBTHO Convention: it=1 -> Neutrons, it=2 -> Protons.
+        # But for arrays in Fortran (N, 2), Python sees (2, N) Transposed if reading contiguous?
+        # Let's assume Fortran column-major: array(k, it).
+        
+        if rows == 0 or not c_ek_ptr.value:
+            return {}
+
+        ArrayType = ctypes.c_double * (rows * cols)
+        
+        # Access memory
+        # Note: Fortran arrays are Column-Major. numpy.ctypeslib.as_array creates Row-Major.
+        # So array(Rows, Cols) in Fortran becomes array(Cols, Rows) in shape? NO.
+        # array(rows, cols) in Fortran is stored: (1,1), (2,1), ... (rows,1), (1,2)...
+        # Linear buffer.
+        
+        ek_arr = np.ctypeslib.as_array(ctypes.cast(c_ek_ptr, ctypes.POINTER(ArrayType)).contents)
+        vk_arr = np.ctypeslib.as_array(ctypes.cast(c_vk_ptr, ctypes.POINTER(ArrayType)).contents)
+        dk_arr = np.ctypeslib.as_array(ctypes.cast(c_dk_ptr, ctypes.POINTER(ArrayType)).contents)
+        
+        # Reshape to (Cols, Rows) = (2, nkx) because of F-ordering
+        # Fortran: A(Rows, Cols). 
+        # Python F-order: A.reshape((Rows, Cols), order='F') matches Fortran indices [i, j].
+        
+        ek_mat = ek_arr.reshape((rows, cols), order='F')
+        vk_mat = vk_arr.reshape((rows, cols), order='F')
+        dk_mat = dk_arr.reshape((rows, cols), order='F')
+        
+        results = {}
+        # Fortran it=1 (Neutron) -> Python col 0?
+        # HFBTHO Convention checks:
+        # it=1 is Neutrons, it=2 is Protons.
+        
+        for it, name in enumerate(['neutrons', 'protons']):
+            data_list = []
+            for k in range(rows):
+                 # HFBTHO logic: print if v^2 > -1e-4
+                 if vk_mat[k, it] > -1e-4: 
+                    item = {
+                        'k0': k + 1,
+                        'ce': float(ek_mat[k, it]),
+                        'occ': float(vk_mat[k, it]),
+                        'cdel': float(dk_mat[k, it])
+                    }
+                    data_list.append(item)
+            
+            # Use DataFrame if available
+            try:
+                import pandas as pd
+                results[name] = pd.DataFrame(data_list)
+            except ImportError:
+                results[name] = data_list
+                
         return results
 
     def get_memory_view(self) -> Dict[str, Any]:
@@ -263,5 +370,6 @@ class HFBTHO:
         return {
             'scalars': scalars,
             'density': ro_array,
-            'fields': aka_array
+            'fields': aka_array,
+            'canonical': self._get_canonical_view()
         }

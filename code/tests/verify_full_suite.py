@@ -59,7 +59,19 @@ class VerificationSuite:
              comparison['diffs'].append("Density array is empty or zero in memory view!")
         else:
              print(f"  [OK] Density Array populated ({rho.shape})")
-             
+
+        # Check Canonical Basis (New Feature)
+        if 'canonical' in res_mem and 'neutrons' in res_mem['canonical']:
+             n_lev = len(res_mem['canonical']['neutrons'])
+             if n_lev > 0:
+                 print(f"  [OK] Canonical Basis populated (Neutrons={n_lev} levels)")
+             else:
+                 comparison['match'] = False
+                 comparison['diffs'].append("Canonical Basis (Neutrons) is empty!")
+        else:
+             comparison['match'] = False
+             comparison['diffs'].append(f"Canonical Basis missing from memory view keys: {list(res_mem.keys())}")
+              
         self.results[name] = comparison
         return comparison['match']
 

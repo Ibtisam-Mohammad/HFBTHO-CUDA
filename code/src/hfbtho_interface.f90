@@ -5,6 +5,7 @@ Module HFBTHO_interface
                      ro, aka, &
                      npr, q
 
+
   Implicit None
 
   ! ----------------------------------------------------------------------
@@ -61,5 +62,25 @@ Module HFBTHO_interface
       c_ngh = 0 ! Unknown
       c_ngl = 0 ! Unknown
   End Subroutine Get_Basis_Size
+  ! Get Canonical Single Particle Arrays
+  Subroutine Get_Canonical_Pointers(c_ek_ptr, c_vk_ptr, c_dk_ptr, c_rows, c_cols) Bind(C, Name='get_canonical_pointers')
+    Use HFBTHO_canonical, Only: ek, vk, dk
+    Type(C_PTR), Intent(Out) :: c_ek_ptr, c_vk_ptr, c_dk_ptr
+    Integer(C_INT), Intent(Out) :: c_rows, c_cols
+    
+    If (Allocated(ek)) Then
+        c_ek_ptr = C_LOC(ek(1,1))
+        c_vk_ptr = C_LOC(vk(1,1))
+        c_dk_ptr = C_LOC(dk(1,1))
+        c_rows = Size(ek, 1)
+        c_cols = Size(ek, 2)
+    Else
+        c_ek_ptr = C_NULL_PTR
+        c_vk_ptr = C_NULL_PTR
+        c_dk_ptr = C_NULL_PTR
+        c_rows = 0
+        c_cols = 0
+    End If
+  End Subroutine Get_Canonical_Pointers
 
 End Module HFBTHO_interface
