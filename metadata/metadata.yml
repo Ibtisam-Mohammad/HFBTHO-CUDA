@@ -1,0 +1,25 @@
+metadata_version: 1
+name: 'Axially-deformed solution of the Skyrme-Hartree-Fock-Bogoliubov equation: HFBTHO version 4'
+description: HFBTHO is a physics computer code that is used to model the structure of the atomic nucleus. It is an implementation of the nuclear energy density functional theory (DFT), where the energy of the nucleus is obtained by integration over space of some phenomemonological energy density, which is itself a functional of the neutron and protons densities. In HFBHO, the energy density derives directly either from the zero-range Skyrme or the finite-range Gogny effective two-body interaction between nucleons. Nuclear superfluidity is treated at the Hartree-Fock-Bogoliubov approximation and axial symmetry of the nuclear shape is assumed. This 4th release of the program includes, among others, the capability to perform angular momentum, particle number and parity projection.
+authors:
+- name: Petar Marevic
+  affiliations:
+  - name: University of Zagreb
+- name: Nicolas Schunck
+  affiliations:
+  - name: Lawrence Livermore National Laboratory
+- name: Evan Ney
+  affiliations:
+  - name: University of North Carolina, Chapel Hill
+- name: Rodrigo Navarro Perez
+  affiliations:
+  - name: San Diego State University
+- name: Marc Verriere
+  affiliations:
+  - name: Lawrence Livermore National Laboratory
+- name: Jared O'Neal
+  affiliations:
+  - name: Argonne National Laboratory
+corresponding_contributor:
+  name: Nicolas Schunck
+  email: schunck1@llnl.gov

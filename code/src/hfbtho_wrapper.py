@@ -1,0 +1,267 @@
+import ctypes
+import os
+import shutil
+import sys
+from typing import Dict, Any, Optional
+from hfbtho_params import (
+    General, Initial, Iterations, Functional, Pairing, Constraints, Blocking,
+    Projection, Temperature, Features, Fission, Expert, Lattice, Neck, Debug, Restoration, 
+    Unedf, Gogny, UnedfParameters
+)
+from hfbtho_output import SimulationResult
+
+class HFBTHO:
+    def __init__(self, dll_path=None):
+        # Prevent OpenBLAS from spawning threads inside OpenMP regions (Causes Hangs)
+        if 'OPENBLAS_NUM_THREADS' not in os.environ:
+            os.environ['OPENBLAS_NUM_THREADS'] = '1'
+            
+        if dll_path is None:
+            # Auto-detect library relative to this file
+            base_dir = os.path.dirname(os.path.abspath(__file__))
+            if os.name == 'nt':
+                dll_path = os.path.join(base_dir, 'hfbtho.dll')
+            else:
+                dll_path = os.path.join(base_dir, 'libhfbtho.so')
+        
+        self.dll_path = os.path.abspath(dll_path)
+        
+        # Load the DLL
+        try:
+            # On Windows sometimes extra paths are needed for dependencies
+            if os.name == 'nt':
+                 # Try to add current directory to DLL path for dependencies like libgfortran
+                 try:
+                    os.add_dll_directory(os.path.dirname(self.dll_path))
+                 except Exception:
+                    pass
+            self.lib = ctypes.CDLL(self.dll_path)
+        except Exception as e:
+            print(f"Error loading DLL: {e}")
+            # Fallback for some environments
+            try:
+                self.lib = ctypes.CDLL(self.dll_path)
+            except:
+                raise
+
+        # Setup Fortran function signature
+        # Subroutine Main_Program(filename_hfbtho,filename_unedf, &
+        #                         ..., toggle_output, output, dat, binary)
+        # Note: GFortran on Windows typically adds trailing hidden arguments for string lengths.
+        # We explicitly add them as c_size_t.
+        
+        self.lib.main_program_.argtypes = [
+            ctypes.c_char_p, # filename_hfbtho
+            ctypes.c_char_p, # filename_unedf
+            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, # MPI
+            ctypes.POINTER(ctypes.c_int), # toggle_output
+            ctypes.c_char_p, # filename_output
+            ctypes.c_char_p, # filename_dat
+            ctypes.c_char_p, # filename_binary
+            # Hidden string lengths
+            ctypes.c_size_t, ctypes.c_size_t, ctypes.c_size_t, ctypes.c_size_t, ctypes.c_size_t
+        ]
+        self.lib.main_program_.restype = None
+
+        # Initialize Parameters
+        self.general = General()
+        self.initial = Initial()
+        self.iterations = Iterations()
+        self.functional = Functional()
+        self.pairing = Pairing()
+        self.constraints = Constraints()
+        self.blocking = Blocking()
+        self.projection = Projection()
+        self.temperature = Temperature()
+        self.features = Features()
+        self.fission = Fission()
+        self.expert = Expert()
+        self.lattice = Lattice()
+        self.neck = Neck()
+        self.debug = Debug()
+        self.restoration = Restoration()
+        
+        self.unedf_namelist = Unedf()
+        self.gogny_namelist = Gogny()
+        self.unedf_legacy = UnedfParameters() # Renamed for clarity, kept for backward compat
+
+    def write_namelist(self, filename='hfbtho_NAMELIST.dat'):
+        """Writes the current state to the HFBTHO namelist file."""
+        with open(filename, 'w') as f:
+            f.write(self.general.to_string() + "\n")
+            f.write(self.initial.to_string() + "\n")
+            f.write(self.iterations.to_string() + "\n")
+            f.write(self.functional.to_string() + "\n")
+            f.write(self.pairing.to_string() + "\n")
+            f.write(self.constraints.to_string() + "\n")
+            f.write(self.blocking.to_string() + "\n")
+            f.write(self.projection.to_string() + "\n")
+            f.write(self.temperature.to_string() + "\n")
+            f.write(self.features.to_string() + "\n")
+            f.write(self.fission.to_string() + "\n")
+            f.write(self.expert.to_string() + "\n")
+            f.write(self.lattice.to_string() + "\n")
+            f.write(self.neck.to_string() + "\n")
+            f.write(self.debug.to_string() + "\n")
+            f.write(self.restoration.to_string() + "\n")
+
+    def _write_unedf(self, filename='hfbtho_UNEDF.dat'):
+        """Writes the custom functional file if active."""
+        # Check if we should write legacy format (functional='READ')
+        if self.functional.functional == 'READ' and self.unedf_legacy.active:
+             with open(filename, 'w') as f:
+                f.write(self.unedf_legacy.to_string())
+        # Otherwise write the Namelists (functional='FITS' or Gogny)
+        else:
+             with open(filename, 'w') as f:
+                f.write(self.unedf_namelist.to_string() + "\n")
+                f.write(self.gogny_namelist.to_string() + "\n")
+
+    def run(self, output_prefix: str = "hfbtho", restart_mode: bool = False, test_file: str = None) -> SimulationResult:
+        """
+        Executes the HFBTHO solver.
+        
+        Args:
+            output_prefix: Prefix for output files (e.g. 'hfbtho' -> 'projections.out' will remain, but standard out renamed)
+            restart_mode: If True, uses existing binary files.
+            test_file: OPTIONAL. Path to an existing Namelist file to use DIRECTLY. 
+                       If provided, parameter generation is skipped.
+        """
+        
+        # 1. Setup Files
+        namelist_file = "hfbtho_NAMELIST.dat"
+        unedf_file = "hfbtho_UNEDF.dat"
+
+        if test_file:
+            print(f"DEBUG: Using raw test file: {test_file}")
+            shutil.copy(test_file, namelist_file)
+        else:
+            self.write_namelist(namelist_file)
+            
+        self._write_unedf(unedf_file)
+                            
+        # Handle Restart
+        binary_file = "hfbtho_output.hel"
+        if restart_mode:
+            # We assume restart file is already in place or managed by user via shutil before call if not default name
+            # Ideally restart_file arg should be passed if we want to copy it in.
+            # For now, let's assume if restart_mode=True, the user wants to read 'hfbtho_output.hel'
+            self.iterations.restart_file = 0 
+        else:
+             if os.path.exists(binary_file):
+                try: os.remove(binary_file)
+                except: pass
+             self.iterations.restart_file = -1
+
+        # We already wrote the namelist above, do NOT write it again here or it overwrites the test_file!
+
+
+        # 2. Prepare Arguments for Fortran
+        # Fortran expects byte strings
+        f_namelist = namelist_file.encode('utf-8')
+        f_unedf = unedf_file.encode('utf-8')
+        f_output = f"{output_prefix}_hfbtho.out".encode('utf-8')
+        f_dat = f"{output_prefix}_thoout.dat".encode('utf-8')
+        f_binary = binary_file.encode('utf-8')
+        
+        toggle_output = ctypes.c_int(1) # True
+
+        # 3. Call Fortran
+        # Note: We pass lengths for all string arguments
+        self.lib.main_program_(
+            f_namelist,
+            f_unedf,
+            None, None, None, None, # MPI
+            ctypes.byref(toggle_output),
+            f_output,
+            f_dat,
+            f_binary,
+            ctypes.c_size_t(len(f_namelist)),
+            ctypes.c_size_t(len(f_unedf)),
+            ctypes.c_size_t(len(f_output)),
+            ctypes.c_size_t(len(f_dat)),
+            ctypes.c_size_t(len(f_binary))
+        )
+        
+        # 4. Parse Output and return Result object
+        from hfbtho_output import read_thoout
+        results = read_thoout(f_dat.decode('utf-8'))
+        return results
+
+    def get_memory_view(self) -> Dict[str, Any]:
+        """
+        Returns a dictionary containing views of the internal Fortran memory.
+        Must be called AFTER run().
+        Crucially, these arrays share memory with Fortran. Modifying them affects the solver state.
+        Output keys:
+            'scalars': Dict of [total_energy, fermi_n, fermi_p, beta2, beta3, beta4, rms, Z, N]
+            'density': NumPy array of density (Rho)
+            'fields': NumPy array of fields (Aka)
+        """
+        import numpy as np
+        
+        # 1. Scalars
+        etot = ctypes.c_double()
+        ehfb = ctypes.c_double()
+        beta2 = ctypes.c_double()
+        beta3 = ctypes.c_double()
+        beta4 = ctypes.c_double()
+        rms = ctypes.c_double()
+        Z = ctypes.c_double()
+        N = ctypes.c_double()
+        
+        # Call Fortran
+        self.lib.get_scalar_pointers(
+            ctypes.byref(etot), ctypes.byref(ehfb),
+            ctypes.byref(beta2), ctypes.byref(beta3), ctypes.byref(beta4),
+            ctypes.byref(rms),
+            ctypes.byref(Z), ctypes.byref(N)
+        )
+        
+        scalars = {
+            'total_energy': etot.value,
+            'fermi_energy_n': 0.0, # Not exposed yet in interface, potential TODO
+            'fermi_energy_p': 0.0,
+            'beta2': beta2.value,
+            'beta3': beta3.value,
+            'beta4': beta4.value,
+            'rms_radius': rms.value,
+            # 'proton_number': Z.value,
+            # 'neutron_number': N.value
+        }
+        
+        # 2. Arrays (Density)
+        ptr_ro = ctypes.c_void_p()
+        rows = ctypes.c_int()
+        cols = ctypes.c_int()
+        
+        self.lib.get_density_pointer(ctypes.byref(ptr_ro), ctypes.byref(rows), ctypes.byref(cols))
+        
+        if not ptr_ro:
+            raise RuntimeError("Received Null Pointer for Density array. Implementation Error.")
+            
+        # Fortran is Column-Major (F-order).
+        # ro(nghl, 2)
+        shape = (rows.value, cols.value)
+        size = rows.value * cols.value
+        
+        # Create a buffer from the pointer
+        arr_buffer = (ctypes.c_double * size).from_address(ptr_ro.value)
+        # Wrap as NumPy array, specifying Fortran order
+        ro_array = np.ndarray(buffer=arr_buffer, shape=shape, dtype=np.float64, order='F')
+        
+        # 3. Arrays (Fields)
+        ptr_aka = ctypes.c_void_p()
+        # reusing rows/cols logic as sizes are usually same, but good to check
+        self.lib.get_fields_pointer(ctypes.byref(ptr_aka), ctypes.byref(rows), ctypes.byref(cols))
+        
+        shape_aka = (rows.value, cols.value)
+        size_aka = rows.value * cols.value
+        arr_buffer_aka = (ctypes.c_double * size_aka).from_address(ptr_aka.value)
+        aka_array = np.ndarray(buffer=arr_buffer_aka, shape=shape_aka, dtype=np.float64, order='F')
+        
+        return {
+            'scalars': scalars,
+            'density': ro_array,
+            'fields': aka_array
+        }

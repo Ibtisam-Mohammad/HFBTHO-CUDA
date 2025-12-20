@@ -1,0 +1,39 @@
+# Object files and Shared Libraries
+*.o
+*.mod
+*.so
+*.dll
+*.a
+*.lib
+
+# Python
+__pycache__/
+*.py[cod]
+*.venv
+.pytest_cache/
+
+# HFBTHO Output Files (Text)
+*.out
+*.dat
+*.hel
+*.map
+*drip*
+*mass*
+*pes*
+
+# HFBTHO Output Files (Binary/Restart)
+*.rec
+*.log
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Explicit Exceptions (Keep reference outputs if needed, though usually gitignoring large outputs is best)
+!tests/baseline_results.json

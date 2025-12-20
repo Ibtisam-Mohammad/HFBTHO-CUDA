@@ -1,0 +1,23 @@
+{
+    "Mg24": {
+        "total_energy": -191.044384,
+        "fermi_n": -12.731933,
+        "fermi_p": -7.564539,
+        "beta2": 0.0,
+        "rms_radius": 2.921456
+    },
+    "Sr102": {
+        "total_energy": -836.491994,
+        "fermi_n": -4.69603,
+        "fermi_p": -13.72755,
+        "beta2": 0.0,
+        "rms_radius": 4.594664
+    },
+    "Hg180_Spherical": {
+        "total_energy": -1042.601942,
+        "fermi_n": -16.461812,
+        "fermi_p": -9.154063,
+        "beta2": 0.0,
+        "rms_radius": 7.20246
+    }
+}
