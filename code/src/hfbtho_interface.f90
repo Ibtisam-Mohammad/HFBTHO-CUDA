@@ -3,7 +3,7 @@ Module HFBTHO_interface
   Use HFBTHO_utilities, Only: pr
   Use HFBTHO, Only: etot, ehfb, b2_0, b3_0, b4_0, rms, &
                      ro, aka, &
-                     npr, q
+                     npr, q, alast, del
 
 
   Implicit None
@@ -14,9 +14,11 @@ Module HFBTHO_interface
   Contains
 
   ! Get Scalar Results (By Value access)
-  Subroutine Get_Scalar_Pointers(val_etot, val_ehfb, val_beta2, val_beta3, val_beta4, val_rms, val_proton_number, val_neutron_number) Bind(C, Name='get_scalar_pointers')
+  Subroutine Get_Scalar_Pointers(val_etot, val_ehfb, val_beta2, val_beta3, val_beta4, val_rms, val_proton_number, val_neutron_number, &
+                                 val_fermi_n, val_fermi_p, val_gap_n, val_gap_p) Bind(C, Name='get_scalar_pointers')
     Real(C_DOUBLE), Intent(Out) :: val_etot, val_ehfb, val_beta2, val_beta3, val_beta4, val_rms
     Real(C_DOUBLE), Intent(Out) :: val_proton_number, val_neutron_number
+    Real(C_DOUBLE), Intent(Out) :: val_fermi_n, val_fermi_p, val_gap_n, val_gap_p
 
     val_etot  = etot
     val_ehfb  = ehfb
@@ -26,6 +28,13 @@ Module HFBTHO_interface
     val_rms   = rms(3)
     val_proton_number = npr(2)
     val_neutron_number = npr(1)
+    
+    ! New: Fermi and Gaps
+    ! HFBTHO: 1=Neutron, 2=Proton (Checked hfbtho_variables: npr(1)=N, npr(2)=Z)
+    val_fermi_n = alast(1)
+    val_fermi_p = alast(2)
+    val_gap_n   = del(1)
+    val_gap_p   = del(2)
   End Subroutine Get_Scalar_Pointers
 
   ! Get Density Array Pointer

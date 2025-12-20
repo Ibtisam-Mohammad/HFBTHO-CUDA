@@ -1,0 +1,32 @@
+! Magnesium-24 Validation Case
+! Known Ground State: Prolate Deformed (Beta2 ~ 0.43)
+! Expected Energy (SLY4, 10 Shells): ~ -194.3 MeV
+
+&HFBTHO_GENERAL
+  number_of_shells = 10
+  oscillator_length = -1.0
+  proton_number = 12
+  neutron_number = 12
+  type_of_calculation = 1
+/
+&HFBTHO_INITIAL
+  beta2_deformation = 0.4
+  beta3_deformation = 0.0
+/
+&HFBTHO_ITERATIONS
+  number_iterations = 100
+  accuracy = 1e-06
+  restart_file = -1
+/
+&HFBTHO_FUNCTIONAL
+  functional = 'SLY4'
+  add_initial_pairing = .TRUE.
+  type_of_coulomb = 1
+  include_3N_force = .FALSE.
+/
+&HFBTHO_PAIRING
+  user_pairing = .FALSE.
+  vpair_n = -300.0
+  vpair_p = -300.0
+  pairing_cutoff = 60.0
+/

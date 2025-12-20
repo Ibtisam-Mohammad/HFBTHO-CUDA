@@ -201,11 +201,16 @@ class HFBTHO:
             
             # Create ScalarResult
             scalars = SimulationResult().scalars
-            scalars.total_energy = mem_view['scalar']['total_energy']
-            scalars.beta2 = mem_view['scalar']['beta2']
-            scalars.beta3 = mem_view['scalar']['beta3']
-            scalars.beta4 = mem_view['scalar']['beta4']
-            scalars.rms_radius_total = mem_view['scalar']['rms']
+            scalars.total_energy = mem_view['scalars']['total_energy']
+            scalars.fermi_energy_n = mem_view['scalars']['fermi_energy_n']
+            scalars.fermi_energy_p = mem_view['scalars']['fermi_energy_p']
+            scalars.pairing_gap_n = mem_view['scalars']['pairing_gap_n']
+            scalars.pairing_gap_p = mem_view['scalars']['pairing_gap_p']
+            scalars.beta2 = mem_view['scalars']['beta2']
+            scalars.beta3 = mem_view['scalars']['beta3']
+            scalars.beta4 = mem_view['scalars']['beta4']
+            scalars.rms_radius_total = mem_view['scalars']['rms_radius']
+            # Note: rms_radius_n/p not yet exposed in Fortran interface, defaults to 0
             
             # 2. Get Canonical (New Feature)
             canonical_data = self._get_canonical_view()
@@ -316,19 +321,27 @@ class HFBTHO:
         rms = ctypes.c_double()
         Z = ctypes.c_double()
         N = ctypes.c_double()
+        fermi_n = ctypes.c_double()
+        fermi_p = ctypes.c_double()
+        gap_n = ctypes.c_double()
+        gap_p = ctypes.c_double()
         
         # Call Fortran
         self.lib.get_scalar_pointers(
             ctypes.byref(etot), ctypes.byref(ehfb),
             ctypes.byref(beta2), ctypes.byref(beta3), ctypes.byref(beta4),
             ctypes.byref(rms),
-            ctypes.byref(Z), ctypes.byref(N)
+            ctypes.byref(Z), ctypes.byref(N),
+            ctypes.byref(fermi_n), ctypes.byref(fermi_p),
+            ctypes.byref(gap_n), ctypes.byref(gap_p)
         )
         
         scalars = {
             'total_energy': etot.value,
-            'fermi_energy_n': 0.0, # Not exposed yet in interface, potential TODO
-            'fermi_energy_p': 0.0,
+            'fermi_energy_n': fermi_n.value,
+            'fermi_energy_p': fermi_p.value,
+            'pairing_gap_n': gap_n.value,
+            'pairing_gap_p': gap_p.value,
             'beta2': beta2.value,
             'beta3': beta3.value,
             'beta4': beta4.value,
