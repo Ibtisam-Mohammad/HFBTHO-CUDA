@@ -155,7 +155,7 @@ Contains
                        keypjn_INI,keypjp_INI,iproj_INI,npr1pj_INI,npr2pj_INI,n00,b0,q,iLST,skyrme,kindhfb, &
                        basis_HFODD,mini,maxi,iiter,lambdaMax,lambda_active,neck_constraints,neckLag, &
                        lambda_values,nkblo,iparenti,icacou,icahartree,tz,epsi,functional,expectation_values, &
-                       ierror_info,ehfb,record_HFB_matrix
+                       ierror_info,ehfb,record_HFB_matrix, Main_State, Bind_Globals
 
     Character(Len=256), Intent(In), Optional :: filename_binary !<- Name of the binary file
 
@@ -166,16 +166,24 @@ Contains
 #if(USE_QRPA==1)
     Real(pr) :: ehfb_tmp
 #endif
+    
+    Call Bind_Globals(Main_State)
 
     !-------------------------------------------------------------
     ! Initializing all according to *_INI values
     !-------------------------------------------------------------
+    Call Flush(6)
     Call initialize_HFBTHO_SOLVER()
+    Write(*,*) "Initialized Solver"
+    Call Flush(6)
     If(ierror_flag /= 0) Return
     !-------------------------------------------------------------
     ! Determining if there are constraints
     !-------------------------------------------------------------
+    Call Flush(6)
     Call Constraint_or_not(inin_INI,inin,icstr)
+    Write(*,*) "Passed Constraint Check"
+    Call Flush(6)
     If(ierror_flag /= 0) Return
     !-------------------------------------------------------------------------
     ! Main blocking loop while irestart  /=  0 - Tries to read from wel file
@@ -245,7 +253,9 @@ Contains
        !-------------------------------------------------------------
        If(ILST <= 0) Then
           icacou=0; icahartree=0
+          Call Flush(6)
           Call preparer(.True.)
+          Call Flush(6)
           If(ierror_flag /= 0) Return
           ! Reading input file: if not possible, start from scratch
           Call inout(1,iexit,filename_binary)
@@ -506,11 +516,12 @@ Contains
   !> the number of Gauss points.
   !=======================================================================
   Subroutine thoalloc()
+    Use HFBTHO_Gauss, Only : Bind_Gauss_Globals
     Use UNEDF, Only : finite_range,coulomb_gaussian
     Use HFBTHO_Gogny, Only : allocate_fr
     Use HFBTHO_Gauss, Only : ngh,ngl,nghl,nleg,xh,wh,xl,sxl,wl,xleg,wleg,qh,ql,qh1,ql1,fl,fh,wdcor,wdcori
-    Use HFBTHO_canonical, Only : numax,ek,dk,vk,vkmax,ddc,hfbcan,evvkcan
-    Use HFBTHO_THO, Only : fli,fp1,fp2,fp3,fp4,fp5,fp6,fs1,fs2,fs3,fs4,fs5,fs6
+    Use HFBTHO_canonical, Only : numax,ek,dk,vk,vkmax,ddc,hfbcan,evvkcan,Bind_Canonical_Globals
+    Use HFBTHO_THO, Only : fli,fp1,fp2,fp3,fp4,fp5,fp6,fs1,fs2,fs3,fs4,fs5,fs6,Bind_THO_Globals
     Use HFBTHO, Only : Parity,vc,vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp,  &
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp, &
                        aka,ro,tau,dro,dj,NABLAR,NABLAZ,SZFI,SFIZ,SRFI,SFIR,ngh_INI,ngl_INI,nleg_INI, &
@@ -521,9 +532,17 @@ Contains
                        erhfb,drhfb,hfb,zhfb,evvk,nqp,nuv,oldnb,lambdamax, &
                        AN,ANk,PFIU,PFID,FIU,FID,FIUR,FIDR,FIUD2N,FIDD2N,FIUZ,FIDZ, &
                        RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiP,KpwiN,KqpN,KqpP,fn_T,fp_T, &
-                       allhfb,allevvk,allalwork,alllwork,allIALWORK,allILWORK,allISUPPZ,allibro
+                       allhfb,allevvk,allalwork,alllwork,allIALWORK,allILWORK,allISUPPZ,allibro, &
+                       Main_State, Bind_Globals
 
     Integer(ipr) :: ib
+
+    Call Flush(6)
+    
+    ! CRITICAL: Must bind scalar pointers (ngh, ngl, nghl, nleg) before using them
+    Call Bind_Gauss_Globals(Main_State)
+    Call Bind_THO_Globals(Main_State)
+    Call Flush(6)
 
     ! number of int.points
     If(Parity) Then
@@ -547,77 +566,154 @@ Contains
     !-----------------------------------------
     !Arrays depending on gauss points
     !-----------------------------------------
-    If(Allocated(xleg)) Deallocate(xleg,wleg)
-    If(nleg > 0) Allocate(xleg(nleg),wleg(nleg))
-    If(Allocated(xh)) Deallocate(xh,wh,xl,sxl,wl,vc ,vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp,  &
-                                 vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp, &
-                                 fl,fli,fh,fd,fp1,fp2,fp3,fp4,fp5,fp6,fs1,fs2,fs3,fs4,fs5,fs6, &
-                                 wdcor,wdcori,cou,vDHartree,vhart00,vhart01,vhart11)
-    Allocate(xh(ngh),wh(ngh),xl(ngl),sxl(ngl),wl(ngl),vc(nghl,nghl)); vc = zero
-    Allocate(vhbn(nghl),vn(nghl),vrn(nghl),vzn(nghl),vdn(nghl),vsn(nghl),dvn(nghl),  &
-             vhbp(nghl),vp(nghl),vrp(nghl),vzp(nghl),vdp(nghl),vsp(nghl),dvp(nghl),  &
-             vSZFIn(nghl),vSFIZn(nghl),vSRFIn(nghl),vSFIRn(nghl),  &
-             vSZFIp(nghl),vSFIZp(nghl),vSRFIp(nghl),vSFIRp(nghl))
-    Allocate(fl(nghl),fli(nghl),fh(nghl),fd(nghl),fp1(nghl),fp2(nghl),fp3(nghl),  &
-             fp4(nghl),fp5(nghl),fp6(nghl),fs1(nghl),fs2(nghl),fs3(nghl),fs4(nghl),  &
-             fs5(nghl),fs6(nghl),wdcor(nghl),wdcori(nghl),cou(nghl),vDHartree(nghl,2), &
-             vhart00(nghl,nghl),vhart01(nghl,nghl),vhart11(nghl,nghl))
-    If(Allocated(aka)) Deallocate(aka,ro,tau,dro,dj,NABLAR,NABLAZ,SZFI,SFIZ,SRFI,SFIR)
-    Allocate(aka(nghl,2),ro(nghl,2),tau(nghl,2),dro(nghl,2),dj(nghl,2),  &
-             SZFI(nghl,2),SFIZ(nghl,2),SRFI(nghl,2),SFIR(nghl,2),NABLAR(nghl,2),NABLAZ(nghl,2))
-    If(Allocated(qfield)) Deallocate(qfield)
-    Allocate(qfield(nghl,0:lambdaMax)) ! constraining fields: lambdaMax multipoles + neck
-    If(Allocated(MEFFn)) Deallocate(MEFFn,MEFFp)
-    Allocate(MEFFn(nghl),MEFFp(nghl))
-    If(Allocated(geff_inv)) Deallocate(geff_inv)
-    Allocate(geff_inv(nghl,2)); geff_inv = zero
+    Call Flush(6)
+    If(Allocated(Main_State%xleg)) Deallocate(Main_State%xleg,Main_State%wleg)
+    If(nleg > 0) Allocate(Main_State%xleg(nleg),Main_State%wleg(nleg))
+    If(Allocated(Main_State%xh)) Deallocate(Main_State%xh,Main_State%wh,Main_State%xl,Main_State%sxl,Main_State%wl,Main_State%vc ,Main_State%vhbn,Main_State%vn,Main_State%vrn,Main_State%vzn,Main_State%vdn,Main_State%vsn,Main_State%dvn,Main_State%vhbp,Main_State%vp,Main_State%vrp,Main_State%vzp,Main_State%vdp,Main_State%vsp,Main_State%dvp,  &
+                                 Main_State%vSZFIn,Main_State%vSFIZn,Main_State%vSRFIn,Main_State%vSFIRn,Main_State%vSZFIp,Main_State%vSFIZp,Main_State%vSRFIp,Main_State%vSFIRp, &
+                                 Main_State%fl,Main_State%fli,Main_State%fh,Main_State%fd,Main_State%fp1,Main_State%fp2,Main_State%fp3,Main_State%fp4,Main_State%fp5,Main_State%fp6,Main_State%fs1,Main_State%fs2,Main_State%fs3,Main_State%fs4,Main_State%fs5,Main_State%fs6, &
+                                 Main_State%wdcor,Main_State%wdcori,Main_State%cou,Main_State%vDHartree,Main_State%vhart00,Main_State%vhart01,Main_State%vhart11)
+    Allocate(Main_State%xh(ngh),Main_State%wh(ngh),Main_State%xl(ngl),Main_State%sxl(ngl),Main_State%wl(ngl),Main_State%vc(nghl,nghl)); Main_State%vc = zero
+    Allocate(Main_State%vhbn(nghl),Main_State%vn(nghl),Main_State%vrn(nghl),Main_State%vzn(nghl),Main_State%vdn(nghl),Main_State%vsn(nghl),Main_State%dvn(nghl),  &
+             Main_State%vhbp(nghl),Main_State%vp(nghl),Main_State%vrp(nghl),Main_State%vzp(nghl),Main_State%vdp(nghl),Main_State%vsp(nghl),Main_State%dvp(nghl),  &
+             Main_State%vSZFIn(nghl),Main_State%vSFIZn(nghl),Main_State%vSRFIn(nghl),Main_State%vSFIRn(nghl),  &
+             Main_State%vSZFIp(nghl),Main_State%vSFIZp(nghl),Main_State%vSRFIp(nghl),Main_State%vSFIRp(nghl))
+    Allocate(Main_State%fl(nghl),Main_State%fli(nghl),Main_State%fh(nghl),Main_State%fd(nghl),Main_State%fp1(nghl),Main_State%fp2(nghl),Main_State%fp3(nghl),  &
+             Main_State%fp4(nghl),Main_State%fp5(nghl),Main_State%fp6(nghl),Main_State%fs1(nghl),Main_State%fs2(nghl),Main_State%fs3(nghl),Main_State%fs4(nghl),  &
+             Main_State%fs5(nghl),Main_State%fs6(nghl),Main_State%wdcor(nghl),Main_State%wdcori(nghl),Main_State%cou(nghl),Main_State%vDHartree(nghl,2), &
+             Main_State%vhart00(nghl,nghl),Main_State%vhart01(nghl,nghl),Main_State%vhart11(nghl,nghl))
+    Call Flush(6)
+    Call Bind_Gauss_Globals(Main_State)
+    Call Flush(6)
+    Call Bind_THO_Globals(Main_State)
+    Call Flush(6)
+    Call Bind_Globals(Main_State)
+    Call Flush(6)
+    If(Allocated(Main_State%aka)) Deallocate(Main_State%aka,Main_State%ro,Main_State%tau,Main_State%dro,Main_State%dj, &
+      Main_State%NABLAR,Main_State%NABLAZ,Main_State%SZFI,Main_State%SFIZ,Main_State%SRFI,Main_State%SFIR)
+    Allocate(Main_State%aka(nghl,2),Main_State%ro(nghl,2),Main_State%tau(nghl,2),Main_State%dro(nghl,2),Main_State%dj(nghl,2),  &
+             Main_State%SZFI(nghl,2),Main_State%SFIZ(nghl,2),Main_State%SRFI(nghl,2),Main_State%SFIR(nghl,2),Main_State%NABLAR(nghl,2),Main_State%NABLAZ(nghl,2))
+    Call Flush(6)
+    Call Bind_Globals(Main_State)
+
+    Call Flush(6)
+    If(Allocated(Main_State%qfield)) Deallocate(Main_State%qfield)
+    Allocate(Main_State%qfield(nghl,0:lambdaMax)) ! constraining fields: lambdaMax multipoles + neck
+    Call Flush(6)
+    Call Bind_Globals(Main_State)
+
+    Call Flush(6)
+    If(Allocated(Main_State%MEFFn)) Deallocate(Main_State%MEFFn,Main_State%MEFFp)
+    Allocate(Main_State%MEFFn(nghl),Main_State%MEFFp(nghl))
+    Call Flush(6)
+    Call Bind_Globals(Main_State)
+
+    Call Flush(6)
+    If(Allocated(Main_State%geff_inv)) Deallocate(Main_State%geff_inv)
+    Allocate(Main_State%geff_inv(nghl,2))
+    Call Flush(6)
+    Call Bind_Globals(Main_State)
+    geff_inv = zero
     !-----------------------------------------
     ! Arrays depending on configurations
     !-----------------------------------------
-    If(Allocated(rk)) Deallocate(rk,ak,qh,qh1,ql,ql1,nz,nr,nl,ns,npar,id,  &
-                                 ia,ikb,ipb,ka,kd,tb,txb,numax,ek,dk,vk,uk,vkmax,ddc,hfb1,lcanon)
-    Allocate(rk(nqx,nb2x),ak(nqx,nb2x),qh(0:nzx,1:ngh+1),  &
-             qh1(0:nzx,1:ngh+1),ql(0:nrx,0:nlx,1:ngl+1),ql1(0:nrx,0:nlx,1:ngl+1),  &
-             nz(ntx),nr(ntx),nl(ntx),ns(ntx),npar(ntx),id(nbx),ia(nbx),ikb(nbx),lcanon(0:nbx,2),  &
-             ipb(nbx),ka(nbx,2),kd(nbx,2),tb(ntx),txb(nbx),numax(0:nkx,2),  &
-             ek(nkx,2),dk(nkx,2),vk(nkx,2),uk(nkx,2),vkmax(nkx,2),  &
-             ddc(ndx,nkx,2),hfb1(nhfbx,2))
+    Call Flush(6)
+    If(Allocated(Main_State%rk)) Deallocate(Main_State%rk,Main_State%ak,Main_State%uk,Main_State%hfb1)
+    If(Allocated(Main_State%qh)) Deallocate(Main_State%qh,Main_State%qh1,Main_State%ql,Main_State%ql1,Main_State%numax,Main_State%ek,Main_State%dk,Main_State%vk,Main_State%vkmax,Main_State%ddc)
+    If(Allocated(Main_State%nz)) Deallocate(Main_State%nz,Main_State%nr,Main_State%nl,Main_State%ns,Main_State%npar,  &
+                                 Main_State%id,Main_State%ia,Main_State%ikb,Main_State%ipb,Main_State%ka,Main_State%kd,Main_State%tb,Main_State%txb,Main_State%lcanon)
+
+    Allocate(Main_State%rk(nqx,nb2x),Main_State%ak(nqx,nb2x),Main_State%uk(nkx,2),Main_State%hfb1(nhfbx,2))
+    Call Flush(6)
+    Call Bind_Globals(Main_State)
+    Allocate(Main_State%qh(0:nzx,1:ngh+1),  &
+             Main_State%qh1(0:nzx,1:ngh+1),Main_State%ql(0:nrx,0:nlx,1:ngl+1),Main_State%ql1(0:nrx,0:nlx,1:ngl+1),  &
+             Main_State%numax(0:nkx,2), Main_State%ek(nkx,2),Main_State%dk(nkx,2),Main_State%vk(nkx,2),Main_State%vkmax(nkx,2), Main_State%ddc(ndx,nkx,2))
+                                 
+    Allocate(Main_State%nz(ntx),Main_State%nr(ntx),Main_State%nl(ntx),Main_State%ns(ntx),Main_State%npar(ntx),Main_State%id(nbx),Main_State%ia(nbx),Main_State%ikb(nbx),Main_State%lcanon(0:nbx,2),  &
+             Main_State%ipb(nbx),Main_State%ka(nbx,2),Main_State%kd(nbx,2),Main_State%tb(ntx),Main_State%txb(nbx))
+    
+    Call Flush(6)
+    Call Bind_Gauss_Globals(Main_State)
+    
+    Call Flush(6)
+    Call Bind_Canonical_Globals(Main_State)
+    
+    Call Flush(6)
+    Call Bind_Globals(Main_State)
+    
+    Call Flush(6)
     ek = 0.0_pr; dk = 0.0_pr
+    Call Flush(6)
     If(finite_range .Or. coulomb_gaussian) Then
-       If(Allocated(nrr)) Deallocate(nrr,nll,nss,noo,nzz,nzzx)
-       Allocate(nrr(ntx),nll(ntx),nss(ntx),noo(ntx),nzz(ntx,ntx),nzzx(ntx))
+       Call Flush(6)
+       If(Allocated(Main_State%nrr)) Deallocate(Main_State%nrr,Main_State%nll,Main_State%nss,Main_State%noo,Main_State%nzz,Main_State%nzzx)
+       Allocate(Main_State%nrr(ntx),Main_State%nll(ntx),Main_State%nss(ntx),Main_State%noo(ntx),Main_State%nzz(ntx,ntx),Main_State%nzzx(ntx))
+       Call Flush(6)
+       Call Bind_Globals(Main_State)
     End If
     !-----------------------------------------
     ! HFB Arrays
     !-----------------------------------------
-    If(Allocated(erhfb)) Deallocate(erhfb,drhfb)
-    Allocate(erhfb(nkx),drhfb(nkx))
-    If(Allocated(hfb)) Deallocate(hfb,zhfb,evvk,hfbcan,evvkcan)
-    Allocate(hfb(ndx2,ndx2),zhfb(ndx2),evvk(ndx2),hfbcan(ndx,ndx),evvkcan(ndx))
-    If(Allocated(AN)) Deallocate(AN,ANk,PFIU,PFID,FIU,FID,FIUR,FIDR,FIUD2N,FIDD2N,FIUZ,FIDZ)
-    Allocate(AN(nqx),ANk(nqx),PFIU(ndx),PFID(ndx),FIU(ndx),FID(ndx),  &
-             FIUR(ndx),FIDR(ndx),FIUD2N(ndx),FIDD2N(ndx),FIUZ(ndx),FIDZ(ndx))
+    Call Flush(6)
+    If(Allocated(Main_State%erhfb)) Deallocate(Main_State%erhfb,Main_State%drhfb)
+    Allocate(Main_State%erhfb(nkx),Main_State%drhfb(nkx))
+    Call Flush(6)
+    Call Bind_Globals(Main_State)
+    
+    Call Flush(6)
+    If(Allocated(Main_State%hfbcan)) Deallocate(Main_State%hfbcan,Main_State%evvkcan)
+    If(Allocated(Main_State%hfb)) Deallocate(Main_State%hfb,Main_State%zhfb,Main_State%evvk)
+    
+    Allocate(Main_State%hfb(ndx2,ndx2),Main_State%zhfb(ndx2),Main_State%evvk(ndx2))
+    Allocate(Main_State%hfbcan(ndx,ndx),Main_State%evvkcan(ndx))
+
+    Call Flush(6)
+    Call Bind_Canonical_Globals(Main_State)
+    Call Flush(6)
+    Call Bind_Globals(Main_State)
+    
+    Call Flush(6)
+    If(Allocated(Main_State%AN)) Deallocate(Main_State%AN,Main_State%ANk,Main_State%PFIU,Main_State%PFID,Main_State%FIU,Main_State%FID,Main_State%FIUR,Main_State%FIDR,Main_State%FIUD2N,Main_State%FIDD2N,Main_State%FIUZ,Main_State%FIDZ)
+    Allocate(Main_State%AN(nqx),Main_State%ANk(nqx),Main_State%PFIU(ndx),Main_State%PFID(ndx),Main_State%FIU(ndx),Main_State%FID(ndx),  &
+             Main_State%FIUR(ndx),Main_State%FIDR(ndx),Main_State%FIUD2N(ndx),Main_State%FIDD2N(ndx),Main_State%FIUZ(ndx),Main_State%FIDZ(ndx))
+    Call Flush(6)
+    Call Bind_Globals(Main_State)
     !-----------------------------------------
     ! Optimal LAPACK storage
     !-----------------------------------------
-    If(Allocated(alwork)) Deallocate(alwork,lwork)
+    Call Flush(6)
+    If(Allocated(Main_State%alwork)) Deallocate(Main_State%alwork,Main_State%lwork)
 #if(USE_ESSL==0)
     ialwork=1+6*ndx+2*ndx**2; ilwork=3+5*ndx;
-    Allocate(alwork(ialwork),lwork(ilwork));alwork = 0.0; lwork = 1
+    Call Flush(6)
+    Allocate(Main_State%alwork(ialwork),Main_State%lwork(ilwork))
 #else
     ialwork=0; ilwork=5*ndx;
-    Allocate(alwork(1),lwork(ilwork));alwork = 0.0; lwork = 0
+    Call Flush(6)
+    Allocate(Main_State%alwork(1),Main_State%lwork(ilwork))
 #endif
+    Call Flush(6)
+    Call Bind_Globals(Main_State)
+    alwork = 0.0; lwork = 1
     !-----------------------------------------
     ! Eqp, U,V
     !-----------------------------------------
-    If(Allocated(RVqpN)) Deallocate(RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP)
-    Allocate(RVqpN(nuv),RVqpP(nuv),RUqpN(nuv),RUqpP(nuv),REqpN(nqp),REqpP(nqp))
+    Call Flush(6)
+    If(Allocated(Main_State%RVqpN)) Deallocate(Main_State%RVqpN,Main_State%RVqpP,Main_State%RUqpN,Main_State%RUqpP,Main_State%REqpN,Main_State%REqpP)
+    Allocate(Main_State%RVqpN(nuv),Main_State%RVqpP(nuv),Main_State%RUqpN(nuv),Main_State%RUqpP(nuv),Main_State%REqpN(nqp),Main_State%REqpP(nqp))
+    If(Allocated(Main_State%KpwiP)) Deallocate(Main_State%KpwiP,Main_State%KpwiN,Main_State%KqpN,Main_State%KqpP)
+    Allocate(Main_State%KpwiN(nqp),Main_State%KpwiP(nqp),Main_State%KqpN(nqp),Main_State%KqpP(nqp))
+    Call Flush(6)
+    Call Bind_Globals(Main_State)
     RVqpN=zero; RVqpP=zero; RUqpN=zero; RUqpP=zero; REqpN=zero; REqpP=zero
-    If(Allocated(KpwiP)) Deallocate(KpwiP,KpwiN,KqpN,KqpP)
-    Allocate(KpwiN(nqp),KpwiP(nqp),KqpN(nqp),KqpP(nqp)); KpwiN=0; KpwiP=0; KqpN=0; KqpP=0
-    If(Allocated(fn_T)) Deallocate(fn_T,fp_T)
-    Allocate(fn_T(nqp),fp_T(nqp)); fn_T=zero; fp_T=zero
+    KpwiN=0; KpwiP=0; KqpN=0; KqpP=0
+
+    If(Allocated(Main_State%fn_T)) Deallocate(Main_State%fn_T,Main_State%fp_T)
+    Allocate(Main_State%fn_T(nqp),Main_State%fp_T(nqp))
+    Call Flush(6)
+    Call Bind_Globals(Main_State)
+    fn_T=zero; fp_T=zero
     !-----------------------------------------
     ! FIELDS INITIALIZATION (NB! optimize)
     !-----------------------------------------
@@ -628,17 +724,26 @@ Contains
     vSFIZn=zero; vSZFIn=zero; vSFIRn=zero; vSRFIn=zero;  vDHartree=zero;
     vSFIZp=zero; vSZFIp=zero; vSFIRp=zero; vSRFIp=zero;
     ! Jason
-    If(Allocated(allhfb)) Then
+    ! Jason
+    If(Allocated(Main_State%allhfb)) Then
+       Call Flush(6)
        Do ib=1,oldnb
-          Deallocate(allhfb(ib)%arr,allevvk(ib)%arr,allalwork(ib)%arr,alllwork(ib)%arr)
+          If(Allocated(Main_State%allhfb(ib)%arr)) Deallocate(Main_State%allhfb(ib)%arr)
+          If(Allocated(Main_State%allevvk(ib)%arr)) Deallocate(Main_State%allevvk(ib)%arr)
+          If(Allocated(Main_State%allalwork(ib)%arr)) Deallocate(Main_State%allalwork(ib)%arr)
+          If(Allocated(Main_State%alllwork(ib)%arr)) Deallocate(Main_State%alllwork(ib)%arr)
        End Do
-       Deallocate(allhfb,allevvk,allalwork,alllwork)
-       Deallocate(allIALWORK,allILWORK,allISUPPZ)
+       Deallocate(Main_State%allhfb,Main_State%allevvk,Main_State%allalwork,Main_State%alllwork)
+       If(Allocated(Main_State%allIALWORK)) Deallocate(Main_State%allIALWORK)
+       If(Allocated(Main_State%allILWORK)) Deallocate(Main_State%allILWORK)
+       If(Allocated(Main_State%allISUPPZ)) Deallocate(Main_State%allISUPPZ)
     End If
-    If(Allocated(allibro)) Deallocate(allibro)
+    If(Allocated(Main_State%allibro)) Deallocate(Main_State%allibro)
 
     ! Finite-range potentials: allocate and set to 0
+    Call Flush(6)
     If(finite_range .Or. coulomb_gaussian) Call allocate_fr()
+    Call Flush(6)
 
   End Subroutine thoalloc
   !=======================================================================
@@ -649,15 +754,16 @@ Contains
   Subroutine realloc()
     Use UNEDF, Only : finite_range,coulomb_gaussian
     Use HFBTHO_Gogny, Only : allocate_fr
-    Use HFBTHO_Gauss, Only : gausspoints,ngh,ngl,nghl,qh,ql,qh1,ql1
-    Use HFBTHO_canonical, Only : numax,ek,dk,vk,vkmax,ddc,hfbcan,evvkcan
+    Use HFBTHO_Gauss, Only : gausspoints,ngh,ngl,nghl,qh,ql,qh1,ql1,Bind_Gauss_Globals
+    Use HFBTHO_canonical, Only : numax,ek,dk,vk,vkmax,ddc,hfbcan,evvkcan,Bind_Canonical_Globals
     Use HFBTHO, Only : rk,ak,nz,nr,nl,ns,npar,id,nrr,nll,nss,noo,nzz,nzzx,alwork,lwork,  &
                        ia,ikb,ipb,ka,kd,tb,txb,uk,hfb1,lcanon, &
                        nbx,ntx,nzx,nrx,nlx,ndx,ndx2,ndxs,nqx,nb2x,nhfbqx,nhfbx,nkx,nzrlx,ialwork,ilwork, &
                        erhfb,drhfb,hfb,zhfb,evvk,nqp,nuv,oldnb, &
                        AN,ANk,PFIU,PFID,FIU,FID,FIUR,FIDR,FIUD2N,FIDD2N,FIUZ,FIDZ, &
                        RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiP,KpwiN,KqpN,KqpP,fn_T,fp_T, &
-                       allhfb,allevvk,allalwork,alllwork,allIALWORK,allILWORK,allISUPPZ,allibro
+                       allhfb,allevvk,allalwork,alllwork,allIALWORK,allILWORK,allISUPPZ,allibro, &
+                       Main_State, Bind_Globals
 
     Integer(ipr) :: ib
     !
@@ -676,57 +782,68 @@ Contains
     !-----------------------------------------
     ! Arrays depending on configurations
     !-----------------------------------------
-    If(Allocated(rk)) Deallocate(rk,ak,qh,qh1,ql,ql1,nz,nr,nl,ns,npar,id,  &
-                                 ia,ikb,ipb,ka,kd,tb,txb,numax,ek,dk,vk,uk,vkmax,ddc,hfb1,lcanon)
-    Allocate(rk(nqx,nb2x),ak(nqx,nb2x),qh(0:nzx,1:ngh+1),  &
-             qh1(0:nzx,1:ngh+1),ql(0:nrx,0:nlx,1:ngl+1),ql1(0:nrx,0:nlx,1:ngl+1),  &
-             nz(ntx),nr(ntx),nl(ntx),ns(ntx),npar(ntx),id(nbx),ia(nbx),ikb(nbx),lcanon(0:nbx,2),  &
-             ipb(nbx),ka(nbx,2),kd(nbx,2),tb(ntx),txb(nbx),numax(0:nkx,2),  &
-             ek(nkx,2),dk(nkx,2),vk(nkx,2),uk(nkx,2),vkmax(nkx,2),  &
-             ddc(ndx,nkx,2),hfb1(nhfbx,2))
+    If(Allocated(Main_State%rk)) Deallocate(Main_State%rk,Main_State%ak,Main_State%uk,Main_State%hfb1)
+    If(Allocated(Main_State%qh)) Deallocate(Main_State%qh,Main_State%qh1,Main_State%ql,Main_State%ql1,Main_State%nz,Main_State%nr,Main_State%nl,Main_State%ns,Main_State%npar,Main_State%id,  &
+                                 Main_State%ia,Main_State%ikb,Main_State%ipb,Main_State%ka,Main_State%kd,Main_State%tb,Main_State%txb,Main_State%numax,Main_State%ek,Main_State%dk,Main_State%vk,Main_State%vkmax,Main_State%ddc,Main_State%lcanon)
+    Allocate(Main_State%rk(nqx,nb2x),Main_State%ak(nqx,nb2x),Main_State%uk(nkx,2),Main_State%hfb1(nhfbx,2))
+    Call Bind_Globals(Main_State)
+    Allocate(Main_State%qh(0:nzx,1:ngh+1),  &
+             Main_State%qh1(0:nzx,1:ngh+1),Main_State%ql(0:nrx,0:nlx,1:ngl+1),Main_State%ql1(0:nrx,0:nlx,1:ngl+1),  &
+             Main_State%nz(ntx),Main_State%nr(ntx),Main_State%nl(ntx),Main_State%ns(ntx),Main_State%npar(ntx),Main_State%id(nbx),Main_State%ia(nbx),Main_State%ikb(nbx),Main_State%lcanon(0:nbx,2),  &
+             Main_State%ipb(nbx),Main_State%ka(nbx,2),Main_State%kd(nbx,2),Main_State%tb(ntx),Main_State%txb(nbx),Main_State%numax(0:nkx,2),  &
+             Main_State%ek(nkx,2),Main_State%dk(nkx,2),Main_State%vk(nkx,2),Main_State%vkmax(nkx,2),  &
+             Main_State%ddc(ndx,nkx,2))
+    Call Bind_Gauss_Globals(Main_State)
     If(finite_range .Or. coulomb_gaussian) Then
-       If(Allocated(nrr)) Deallocate(nrr,nll,nss,noo,nzz,nzzx)
-       Allocate(nrr(ntx),nll(ntx),nss(ntx),noo(ntx),nzz(ntx,ntx),nzzx(ntx))
+       If(Allocated(Main_State%nrr)) Deallocate(Main_State%nrr,Main_State%nll,Main_State%nss,Main_State%noo,Main_State%nzz,Main_State%nzzx)
+       Allocate(Main_State%nrr(ntx),Main_State%nll(ntx),Main_State%nss(ntx),Main_State%noo(ntx),Main_State%nzz(ntx,ntx),Main_State%nzzx(ntx))
+       Call Bind_Globals(Main_State)
     End If
     !-----------------------------------------
     ! HFB Arrays
     !-----------------------------------------
-    If(Allocated(erhfb)) Deallocate(erhfb,drhfb)
-    Allocate(erhfb(nkx),drhfb(nkx))
-    If(Allocated(hfb)) Deallocate(hfb,zhfb,evvk,hfbcan,evvkcan)
-    Allocate(hfb(ndx2,ndx2),zhfb(ndx2),evvk(ndx2),hfbcan(ndx,ndx),evvkcan(ndx))
-    If(Allocated(AN)) Deallocate(AN,ANk,PFIU,PFID,FIU,FID,FIUR,FIDR,FIUD2N,FIDD2N,FIUZ,FIDZ)
-    Allocate(AN(nqx),ANk(nqx),PFIU(ndx),PFID(ndx),FIU(ndx),FID(ndx),  &
-             FIUR(ndx),FIDR(ndx),FIUD2N(ndx),FIDD2N(ndx),FIUZ(ndx),FIDZ(ndx))
+    If(Allocated(Main_State%erhfb)) Deallocate(Main_State%erhfb,Main_State%drhfb)
+    Allocate(Main_State%erhfb(nkx),Main_State%drhfb(nkx))
+    If(Allocated(Main_State%hfbcan)) Deallocate(Main_State%hfbcan,Main_State%evvkcan)
+    IF(Allocated(Main_State%hfb)) Deallocate(Main_State%hfb,Main_State%zhfb,Main_State%evvk)
+    Allocate(Main_State%hfb(ndx2,ndx2),Main_State%zhfb(ndx2),Main_State%evvk(ndx2))
+    Allocate(Main_State%hfbcan(ndx,ndx),Main_State%evvkcan(ndx))
+    Call Bind_Canonical_Globals(Main_State)
+    Call Bind_Globals(Main_State)
+    If(Allocated(Main_State%AN)) Deallocate(Main_State%AN,Main_State%ANk,Main_State%PFIU,Main_State%PFID,Main_State%FIU,Main_State%FID,Main_State%FIUR,Main_State%FIDR,Main_State%FIUD2N,Main_State%FIDD2N,Main_State%FIUZ,Main_State%FIDZ)
+    Allocate(Main_State%AN(nqx),Main_State%ANk(nqx),Main_State%PFIU(ndx),Main_State%PFID(ndx),Main_State%FIU(ndx),Main_State%FID(ndx),  &
+             Main_State%FIUR(ndx),Main_State%FIDR(ndx),Main_State%FIUD2N(ndx),Main_State%FIDD2N(ndx),Main_State%FIUZ(ndx),Main_State%FIDZ(ndx))
     !-----------------------------------------
     ! Optimal LAPACK storage
     !-----------------------------------------
-    If(Allocated(alwork)) Deallocate(alwork,lwork)
+    If(Allocated(Main_State%alwork)) Deallocate(Main_State%alwork,Main_State%lwork)
 #if(USE_ESSL==0)
     ialwork=1+6*ndx+2*ndx**2; ilwork=3+5*ndx;
-    Allocate(alwork(ialwork),lwork(ilwork));alwork = 0.0; lwork = 1
+    Allocate(Main_State%alwork(ialwork),Main_State%lwork(ilwork));Main_State%alwork = 0.0; Main_State%lwork = 1
 #else
     ialwork=0; ilwork=5*ndx;
-    Allocate(alwork(1),lwork(ilwork));alwork = 0.0; lwork = 0
+    Allocate(Main_State%alwork(1),Main_State%lwork(ilwork));Main_State%alwork = 0.0; Main_State%lwork = 0
 #endif
+    Call Bind_Globals(Main_State)
     !-----------------------------------------
     ! Eqp, U,V
     !-----------------------------------------
-    If(Allocated(RVqpN)) Deallocate(RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP)
-    Allocate(RVqpN(nuv),RVqpP(nuv),RUqpN(nuv),RUqpP(nuv),REqpN(nqp),REqpP(nqp))
-    If(Allocated(KpwiP)) Deallocate(KpwiP,KpwiN,KqpN,KqpP)
-    Allocate(KpwiN(nqp),KpwiP(nqp),KqpN(nqp),KqpP(nqp))
-    If(Allocated(fn_T)) Deallocate(fn_T,fp_T)
-    Allocate(fn_T(nqp),fp_T(nqp))
+    If(Allocated(Main_State%RVqpN)) Deallocate(Main_State%RVqpN,Main_State%RVqpP,Main_State%RUqpN,Main_State%RUqpP,Main_State%REqpN,Main_State%REqpP)
+    Allocate(Main_State%RVqpN(nuv),Main_State%RVqpP(nuv),Main_State%RUqpN(nuv),Main_State%RUqpP(nuv),Main_State%REqpN(nqp),Main_State%REqpP(nqp))
+    If(Allocated(Main_State%KpwiP)) Deallocate(Main_State%KpwiP,Main_State%KpwiN,Main_State%KqpN,Main_State%KqpP)
+    Allocate(Main_State%KpwiN(nqp),Main_State%KpwiP(nqp),Main_State%KqpN(nqp),Main_State%KqpP(nqp))
+    If(Allocated(Main_State%fn_T)) Deallocate(Main_State%fn_T,Main_State%fp_T)
+    Allocate(Main_State%fn_T(nqp),Main_State%fp_T(nqp))
+    Call Bind_Globals(Main_State)
     ! Jason
-    If(Allocated(allhfb)) Then
+    If(Allocated(Main_State%allhfb)) Then
        Do ib=1,oldnb
-          Deallocate(allhfb(ib)%arr,allevvk(ib)%arr,allalwork(ib)%arr,alllwork(ib)%arr)
+          Deallocate(Main_State%allhfb(ib)%arr,Main_State%allevvk(ib)%arr,Main_State%allalwork(ib)%arr,Main_State%alllwork(ib)%arr)
        End Do
-       Deallocate(allhfb,allevvk,allalwork,alllwork)
-       Deallocate(allIALWORK,allILWORK,allISUPPZ)
+       Deallocate(Main_State%allhfb,Main_State%allevvk,Main_State%allalwork,Main_State%alllwork)
+       Deallocate(Main_State%allIALWORK,Main_State%allILWORK,Main_State%allISUPPZ)
     End If
-    If(Allocated(allibro)) Deallocate(allibro)
+    If(Allocated(Main_State%allibro)) Deallocate(Main_State%allibro)
 
     ! Finite-range potentials: allocate and set to 0
     If(finite_range .Or. coulomb_gaussian) Call allocate_fr()
@@ -1025,13 +1142,20 @@ Contains
     !-----------------------------------------
     ! BASIS, GAUSS POINTS, HOWF
     !-----------------------------------------
+    Call Flush(6)
     Call gfv()                    ! factorials
     If(ierror_flag /= 0) Return
+    Call Flush(6)
     Call base0(lpr)               ! basis space (calculate configurational space)
     If(ierror_flag /= 0) Return
+    Call Flush(6)
     Call set_all_gaussians(icou)
     If(ierror_flag /= 0) Return
+    Call Flush(6)
+    Write(*,*) "Calling thoalloc"
     Call thoalloc()               ! global allocation
+    Write(*,*) "Returned from thoalloc"
+    Call Flush(6)
     If(ierror_flag /= 0) Return
     Call gausspoints()            ! GAUSS mesh points
     If(ierror_flag /= 0) Return
@@ -1277,7 +1401,7 @@ Contains
     Use UNEDF, Only : finite_range
     Use HFBTHO_Lipkin, Only : ala2
     Use HFBTHO_canonical, Only : v2min,Dispersion,hfbcan,Canonical
-    Use HFBTHO, Only : RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiP,KpwiN,KqpN,KqpP,fn_T,fp_T,eqpmin,klmax,sumnz,oldnb, &
+    Use HFBTHO, Only : Main_State, Bind_Globals, RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiP,KpwiN,KqpN,KqpP,fn_T,fp_T,eqpmin,klmax,sumnz,oldnb, &
                        allhfb,allevvk,allalwork,alllwork,allIALWORK,allILWORK,allISUPPZ,allibro,basis_HFODD,nbx,pwi, &
                        nhhdim,nb,si,sumnz,inner,entropy,ala,iparenti,blomax,debug_solver,kindhfb, &
                        blo123d,blok1k2d,blok1k2,blocanon,bloblo,lcanon,id,ia,iiter,blocking_never_done,hb0n,hb0p, &
@@ -1314,37 +1438,39 @@ Contains
     KpwiPo=0; KqpPo=0; f_T=zero
 
     nhhph=(it-1)*nhhdim; nhhpp=(it+1)*nhhdim
-    If(.Not. Allocated(allhfb)) Then
+    If(.Not. Allocated(Main_State%allhfb)) Then
        oldnb = nb ! for destroying data structures in next computation
-       Allocate(allhfb((nb)),allevvk((nb)),allalwork((nb)),alllwork((nb)),allIALWORK(nb),allILWORK(nb))
-       Allocate(allISUPPZ(nb))
+       Allocate(Main_State%allhfb((nb)),Main_State%allevvk((nb)),Main_State%allalwork((nb)),Main_State%alllwork((nb)),Main_State%allIALWORK(nb),Main_State%allILWORK(nb))
+       Allocate(Main_State%allISUPPZ(nb))
        Do ib=1,nb
           nhfb=2*id(ib)
-          Allocate(allhfb(ib)%arr(1:nhfb,1:nhfb))
-          Allocate(allevvk(ib)%arr(1:nhfb))
+          Allocate(Main_State%allhfb(ib)%arr(1:nhfb,1:nhfb))
+          Allocate(Main_State%allevvk(ib)%arr(1:nhfb))
 #if(USE_ESSL==0)
-          jalwork=1+6*nhfb+2*nhfb**2; allIALWORK(ib)=jalwork  ! DSYEVD
-          jlwork=3+5*nhfb; allILWORK(ib)=jlwork               ! DSYEVD
+          jalwork=1+6*nhfb+2*nhfb**2; Main_State%allIALWORK(ib)=jalwork  ! DSYEVD
+          jlwork=3+5*nhfb; Main_State%allILWORK(ib)=jlwork               ! DSYEVD
           !jalwork=26*nhfb; allIALWORK(ib)=jalwork  ! DSYEVR
           !jlwork=10*nhfb; allILWORK(ib)=jlwork     ! DSYEVR
 #else
-          jalwork=8*nhfb; allIALWORK(ib)=jalwork   ! DSYEVX
-          jlwork=5*nhfb; allILWORK(ib)=jlwork      ! DSYEVX
+          jalwork=8*nhfb; Main_State%allIALWORK(ib)=jalwork   ! DSYEVX
+          jlwork=5*nhfb; Main_State%allILWORK(ib)=jlwork      ! DSYEVX
 #endif
-          Allocate(allalwork(ib)%arr(1:jalwork))
-          Allocate(alllwork(ib)%arr(1:jlwork))
-          Allocate(allISUPPZ(ib)%arr(1:2*nhfb)) ! DSYEVR
+          Allocate(Main_State%allalwork(ib)%arr(1:jalwork))
+          Allocate(Main_State%alllwork(ib)%arr(1:jlwork))
+          Allocate(Main_State%allISUPPZ(ib)%arr(1:2*nhfb)) ! DSYEVR
        End Do
+       Call Bind_Globals(Main_State)
     End If
 
     ABSTOL=2.0_pr*DLAMCH('S')
 
-    If(.Not. Allocated(allibro)) Then
-       Allocate(allibro(1:NB))
-       allibro(1)=0
+    If(.Not. Allocated(Main_State%allibro)) Then
+       Allocate(Main_State%allibro(1:NB))
+       Main_State%allibro(1)=0
        Do ib=2,NB
-          allibro(ib) = allibro(ib-1) + (ID(ib-1)*(ID(ib-1)+1)/2)
+          Main_State%allibro(ib) = Main_State%allibro(ib-1) + (ID(ib-1)*(ID(ib-1)+1)/2)
        End Do
+       Call Bind_Globals(Main_State)
     End If
 
     !------------------------------------------------------------------
@@ -1374,9 +1500,9 @@ Contains
        i_uv=0; i_eqp=0
        lc=0; lcanon(0,it)=0; klmax=0
        !$OMP Parallel Default(None) &
-       !$OMP& SHARED(nb,id,ia,it,nbx,allibro,brin,allhfb,allevvk,do_print,lout,lfile,iw, &
-       !$OMP&        allALWORK,allLWORK,allIALWORK,allILWORK,nhhph,nhhpp,al, &
-       !$OMP&        zhfb,ndx2,allISUPPZ,ABSTOL) &
+       !$OMP& SHARED(it,do_print,lout,lfile,iw, &
+       !$OMP&        nhhph,nhhpp,al, &
+       !$OMP&        ABSTOL) &
        !$OMP& PRIVATE(ib,nd,nhfb,i0,m,ibro,n1,nd1,n2,nd2,hla,dla,ier,tid,char1,char2, &
        !$OMP&         NUMFOU,IL,IU,VL,VU,eigenf,eigenv,hfbmat,ISUPPZ,alwork_p,lwork_p, &
        !$OMP&         ldw,ldi,char3,jalwork,jlwork)
@@ -2236,7 +2362,7 @@ Contains
 
     ! TODO: Make this length a program-wide constant
     Logical :: file_exists
-    Integer(ipr) :: ios,ierr,lnamelist=16
+    Integer(ipr) :: ios,ierr,lnamelist
     Character(256) :: filename
 
     If(present(filename_nml)) Then
@@ -2255,7 +2381,7 @@ Contains
        Return
     End If
 
-    Open(lnamelist,file=filename,DELIM='APOSTROPHE') ! 'QUOTE'
+    Open(NEWUNIT=lnamelist,file=filename,DELIM='APOSTROPHE') ! 'QUOTE'
 
     ! General input data
     Read(UNIT=lnamelist,NML=HFBTHO_GENERAL,iostat=ios)
@@ -2918,7 +3044,7 @@ Contains
   Subroutine base(lpr)
     Use UNEDF, Only : finite_range,coulomb_gaussian,hbzero
     Use HFBTHO_Gogny, Only : i_zrls,ib_zrls
-    Use HFBTHO, Only : ierror_flag,ierror_info,n00,n00max,basis_HFODD,bz,bp,EBASECUT,ndx2,nzm,nrm,nlm, &
+    Use HFBTHO, Only : Main_State, Bind_Globals, ierror_flag,ierror_info,n00,n00max,basis_HFODD,bz,bp,EBASECUT,ndx2,nzm,nrm,nlm, &
                        nzz,nrr,nll,nss,noo,nzzx,ntx,nz,nr,nl,ns,npar,tb,do_print,ia,id,ikb,ipb,tp,nb,nt,nttx,txb, &
                        nhhdim,nhhdim2,nhhdim3,nhhdim4,brin,brout,neck_constraints,lambdaMax,debug_solver,Parity
 
@@ -3080,12 +3206,13 @@ Contains
        End Do
     End Do
     nhhdim2=2*nhhdim; nhhdim3=3*nhhdim; nhhdim4=4*nhhdim
-    If(Allocated(brin)) Deallocate(brin,brout)
+    If(Allocated(Main_State%brin)) Deallocate(Main_State%brin,Main_State%brout)
     If(neck_constraints) Then
-       Allocate(brin(nhhdim4+lambdaMax+2),brout(nhhdim4+lambdaMax+2))
+       Allocate(Main_State%brin(nhhdim4+lambdaMax+2),Main_State%brout(nhhdim4+lambdaMax+2))
     Else
-       Allocate(brin(nhhdim4+lambdaMax),brout(nhhdim4+lambdaMax))
+       Allocate(Main_State%brin(nhhdim4+lambdaMax),Main_State%brout(nhhdim4+lambdaMax))
     End If
+    Call Bind_Globals(Main_State)
     !-----------------------------------------------
     ! Print statistics
     !-----------------------------------------------
@@ -3445,7 +3572,7 @@ Contains
        !$OMP PARALLEL DO        &
        !$OMP& DEFAULT(NONE)     &
        !$OMP& SCHEDULE(DYNAMIC) &
-       !$OMP& SHARED(nghl,fl,fh,fac1,fac2,wdcor,vc,f) &
+       !$OMP& SHARED(nghl,fl,fh,fac1,fac2,wdcor,f) &
        !$OMP& PRIVATE(i,r,z,r4,k,r1,z1,rr2,rhl,zd1,y1,xx1,s1,zd2,y2,xx2,s2,vik)
        Do i=1,nghl
           r=fl(i); z=fh(i)
@@ -3522,7 +3649,7 @@ Contains
        !$OMP PARALLEL DO        &
        !$OMP& DEFAULT(NONE)     &
        !$OMP& SCHEDULE(DYNAMIC) &
-       !$OMP& SHARED(nghl,fl,fh,nleg,xleg,bb,fac1,fac2,wleg,wdcor,vc,f,alpha,beta) &
+       !$OMP& SHARED(nghl,fl,fh,nleg,xleg,bb,fac1,fac2,wleg,wdcor,f,alpha,beta) &
        !$OMP& PRIVATE(i,r,z,k,r1,z1,rrr,rr2,zd1,zd2,rz1,rz2,rrz1,rrz2, &
        !$OMP&         xx1,j,xx,y1,s1,t,y2,vik,xxx)
        Do i=1,nghl
@@ -4481,7 +4608,7 @@ Contains
     Use HFBTHO_fission_fragments, Only : QNFIND,Z_NECK
     Use HFBTHO_Lipkin, Only : ala2
     Use HFBTHO_Gogny, Only : gamdel_gogny
-    Use HFBTHO, Only : neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
+    Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
                        y_opt,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,ns,kindhfb,rk,wct_gogny,lambdaMax, &
                        vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp, &
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp, &
@@ -4518,24 +4645,20 @@ Contains
     ! START BLOCKS
     !----------------------------------------------
     brout=zero; ibro=0
-    If(.Not. Allocated(allibro)) Then
-       Allocate(allibro(1:NB))
-       allibro(1)=0
+    If(.Not. Allocated(Main_State%allibro)) Then
+       Allocate(Main_State%allibro(1:NB))
+       Main_State%allibro(1)=0
        Do ib=2,NB
-          allibro(ib) = allibro(ib-1) + (ID(ib-1)*(ID(ib-1)+1)/2)
+          Main_State%allibro(ib) = Main_State%allibro(ib-1) + (ID(ib-1)*(ID(ib-1)+1)/2)
        End Do
+       Call Bind_Globals(Main_State)
     End If
     !$OMP PARALLEL DO        &
     !$OMP& DEFAULT(NONE)     &
     !$OMP& SCHEDULE(DYNAMIC) &
-    !$OMP& SHARED(NB,ID,IA,NBX,NS,nghl, &
-    !$OMP&        NHHDIM2,NHHDIM3,NHHDIM4,allibro, &
-    !$OMP&        vSRFIn,vSFIRn,vSFIZn,vSZFIn, &
-    !$OMP&        vSRFIp,vSFIRp,vSFIZp,vSZFIp, &
-    !$OMP&        vn,vrn,vzn,vdn,vsn,vhbn,dvn, &
-    !$OMP&        vp,vrp,vzp,vdp,vsp,vhbp,dvp, &
-    !$OMP&        QHLA_opt,FI1R_opt, FI1Z_opt, FI2D_opt, y_opt, &
-    !$OMP&        nhhdim,kindhfb,ala2,rk,brout,Parity) &
+    !$OMP& SHARED(nghl, &
+    !$OMP&        NHHDIM2,NHHDIM3,NHHDIM4, &
+    !$OMP&        nhhdim,ala2,Parity) &
     !$OMP& PRIVATE(I,ND,IB,IM,IBX,LAPLUS,XLAM,XLAP,XLAM2,IL,IH,IHIL,Y,Y2, &
     !$OMP&         XLAMY,XLAMY2,XLAP2,XLAPY,XLAPY2,XLAMPY,N1,JA,NSA,SSU,SSD, &
     !$OMP&         vnhl,vrnhl,vznhl,vdnhl,vsnhl,vhbnhl,dvnhl, &
@@ -5662,7 +5785,7 @@ Contains
     !$OMP Parallel Do &
     !$OMP& Default(None) &
     !$OMP& SCHEDULE(Dynamic) &
-    !$OMP& SHARED(nb,id,ia,nbx,kd,ka,fn_T,KqpN,REqpN,RVqpN,RUqpN,KpwiN,fp_T,KqpP,REqpP,RVqpP,RUqpP,KpwiP, &
+    !$OMP& SHARED(fn_T,fp_T, &
     !$OMP&        numberCons,epsilo,temper,multLambda,minu,cnsmat,switch_on_temperature) &
     !$OMP& PRIVATE(bb,ib,it,nd,nd2,nhfb,i0,m,Umatr,Vmatr,k,kk,kkk,n1,icons,lambda, &
     !$OMP&         multMatElems,dblmul,j,n2,hla,gaussian_neck,l,ll,temp_k,temp_l,t_term,result, &

@@ -122,6 +122,7 @@ Subroutine Main_Program(filename_hfbtho,filename_unedf, &
   Integer :: ierr,i
 
   ierror_flag = 0
+  Call Flush(6)
 
   !-------------------------------------------------------------------
   ! Setting up MPI parallel environment. All variables related to MPI, particularly ranks and size of current
@@ -136,7 +137,9 @@ Subroutine Main_Program(filename_hfbtho,filename_unedf, &
   !-------------------------------------------------------------------
   ! Preset namelist data for the requested nucleus
   !-------------------------------------------------------------------
+  Call Flush(6)
   Call initialize_HFBTHO_NAMELIST()
+  Call Flush(6)
   !-------------------------------------------------------------------
   ! USE_MPI=1: spreads a single HFBTHO calculations across multiple MPI ranks, possibly within
   !            a HFBTHO library. All communications are performed within a HFB team.
@@ -177,7 +180,11 @@ Subroutine Main_Program(filename_hfbtho,filename_unedf, &
   ! Process 0 reads general input data. In case of specific calculation modes (mass tables,
   ! drip lines, potential energy surfaces), additional data is also read by process 0
   !-------------------------------------------------------------------
-  If(mpi_taskid == 0) Call read_HFBTHO_NAMELIST(filename_hfbtho)
+  If(mpi_taskid == 0) Then
+     Call Flush(6)
+     Call read_HFBTHO_NAMELIST(filename_hfbtho)
+     Call Flush(6)
+  End If
 #if(USE_MPI==2)
   Call mpi_bcast(ierror_flag,1,mpi_integer,0,my_comm_world,ierr)
 #endif
@@ -241,7 +248,9 @@ Subroutine Main_Program(filename_hfbtho,filename_unedf, &
   !-------------------------------------------------------------------
   ! Perform single HFBTHO calculation
   !-------------------------------------------------------------------
+  Call Flush(6)
   Call execute_HFBTHO(filename_unedf,filename_binary)
+  Call Flush(6)
 #endif
   !-------------------------------------------------------------------
   ! Collecting data and closing files
@@ -266,7 +275,9 @@ End Subroutine Main_Program
 !> This routines runs a single HFB calculation (possibly follwoed by symmetry restoration).
 !=======================================================================
 Subroutine execute_HFBTHO(filename_unedf,filename_binary)
+  Use HFBTHO, Only: Main_State, Bind_Globals
   Use HFBTHO_utilities
+  Use HFBTHO_io
   Use HFBTHO, Only : n00_INI,b0_INI,q_INI,npr_INI,kindhfb_INI,b2_0,b3_0,b4_0,MAX_ITER_INI,epsi_INI,inin_INI,skyrme_INI, &
                      Add_Pairing_INI,icou_INI,set_pairing,V0n_INI,V0p_INI,pwi_INI,cpv1_INI,iLST_INI,keypjn_INI,keypjp_INI, &
                      iproj_INI,npr1pj_INI,npr2pj_INI,switch_on_temperature,temper,neck_constraints,neckRequested,ngh_INI, &
@@ -291,13 +302,16 @@ Subroutine execute_HFBTHO(filename_unedf,filename_binary)
 
   Implicit None
 
-  Character(Len=256), Intent(In) :: filename_unedf !< - Name of the UNEDF file (optional)
+  Character(Len=256), Intent(In) :: filename_unedf !< - Name of the UNEDF parameter file
   Character(Len=256), Intent(In) :: filename_binary !< - Name of the binary file
-
+    
   ! Local variables
   Integer(ipr) :: iblocase(2),nkblocase(2,5)
   Integer(ipr) :: it,i,icount,jcount,l,noForce,iw
 
+  Call Bind_Globals(Main_State)
+
+  Call Flush(6)
   n00_INI                   = number_of_shells       ! number of shells
   b0_INI                    = oscillator_length      ! oscillator length
   q_INI                     = basis_deformation      ! deformation beta_2 of the basis
@@ -360,7 +374,9 @@ Subroutine execute_HFBTHO(filename_unedf,filename_binary)
   ! Reset iteration number to 0
   iiter = 0
   ! Checking consistency of *_INI variables
+  Call Flush(6)
   Call check_consistency()
+  Call Flush(6)
   If(ierror_flag /= 0) Then
      If(do_print == 1) Then
         Do iw=lout,lfile
@@ -433,7 +449,9 @@ Subroutine execute_HFBTHO(filename_unedf,filename_binary)
   !--------------------------------------------------------------------
   ! Run the solver in all cases EVEN/ODDS, FITS/NO-FITS
   !--------------------------------------------------------------------
+  Call Flush(6)
   Call HFBTHO_DFT_SOLVER(filename_binary)
+  Call Flush(6)
   !--------------------------------------------------------------------
   ! Restore broken symmetries of HFB states
   !--------------------------------------------------------------------

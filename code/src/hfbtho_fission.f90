@@ -121,6 +121,9 @@ Module HFBTHO_fission_fragments
   ! Private variables
   Integer(ipr), Private, Save :: debug_fission=0 !< Internal flag to activate/deactivate debugging messages
   Integer(ipr), Private, Save :: NPOINT=500 !< Number of points used to interpolate the densities along the z-axis
+  !$OMP THREADPRIVATE(qp_occupation,AN_VAL,Q_NECK,Z_NECK,CENLEF,CENRIG)
+  !$OMP THREADPRIVATE(QLMTOT,QLMPRO)
+  !$OMP THREADPRIVATE(debug_fission,NPOINT)
   Real(pr), Private :: ZNMINI=0.0_pr !< z-lower bound to search for the neck position (will be overwritten)
   Real(pr), Private :: ZNMAXI=0.0_pr !< z-upper bound to search for the neck position (will be overwritten)
 

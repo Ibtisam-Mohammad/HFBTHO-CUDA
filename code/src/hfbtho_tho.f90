@@ -104,11 +104,34 @@ Module HFBTHO_THO
   Real(pr), Allocatable, Public, Save :: fspb1(:),fspc1(:),fspd1(:)
   Real(pr), Allocatable, Public, Save :: fspb2(:),fspc2(:),fspd2(:)
   Real(pr), Allocatable, Public, Save :: fspb3(:),fspc3(:),fspd3(:)
-  Real(pr), Allocatable, Public, Save :: fli(:)
-  Real(pr), Allocatable, Public, Save :: fp1(:),fp2(:),fp3(:),fp4(:),fp5(:),fp6(:)
-  Real(pr), Allocatable, Public, Save :: fs1(:),fs2(:),fs3(:),fs4(:),fs5(:),fs6(:)
+  Real(pr), Pointer, Public :: fli(:)=>Null()
+  Real(pr), Pointer, Public :: fp1(:)=>Null(),fp2(:)=>Null(),fp3(:)=>Null(),fp4(:)=>Null(),fp5(:)=>Null(),fp6(:)=>Null()
+  Real(pr), Pointer, Public :: fs1(:)=>Null(),fs2(:)=>Null(),fs3(:)=>Null(),fs4(:)=>Null(),fs5(:)=>Null(),fs6(:)=>Null()
 
 Contains
+
+  Subroutine Bind_THO_Globals(State)
+    Use HFBTHO, Only : HFBTHO_State
+    Type(HFBTHO_State), Intent(In), Target :: State
+    
+    Call Flush(6)
+    
+    If(Allocated(State%fli)) Then; fli => State%fli; Else; fli => Null(); End If
+    If(Allocated(State%fp1)) Then; fp1 => State%fp1; Else; fp1 => Null(); End If
+    If(Allocated(State%fp2)) Then; fp2 => State%fp2; Else; fp2 => Null(); End If
+    If(Allocated(State%fp3)) Then; fp3 => State%fp3; Else; fp3 => Null(); End If
+    If(Allocated(State%fp4)) Then; fp4 => State%fp4; Else; fp4 => Null(); End If
+    If(Allocated(State%fp5)) Then; fp5 => State%fp5; Else; fp5 => Null(); End If
+    If(Allocated(State%fp6)) Then; fp6 => State%fp6; Else; fp6 => Null(); End If
+    If(Allocated(State%fs1)) Then; fs1 => State%fs1; Else; fs1 => Null(); End If
+    If(Allocated(State%fs2)) Then; fs2 => State%fs2; Else; fs2 => Null(); End If
+    If(Allocated(State%fs3)) Then; fs3 => State%fs3; Else; fs3 => Null(); End If
+    If(Allocated(State%fs4)) Then; fs4 => State%fs4; Else; fs4 => Null(); End If
+    If(Allocated(State%fs5)) Then; fs5 => State%fs5; Else; fs5 => Null(); End If
+    If(Allocated(State%fs6)) Then; fs6 => State%fs6; Else; fs6 => Null(); End If
+    
+    Call Flush(6)
+  End Subroutine Bind_THO_Globals
   !=======================================================================
   !> This routine calculates the local scale transformation (LST) function \f$ f: R \mapsto f(R) \f$ as well as
   !> its 1st through 4th derivatives the Jacobian J
@@ -875,14 +898,16 @@ Contains
   !=======================================================================
   Subroutine optHFBTHO_THO()
     Use HFBTHO_Gauss, Only : nghl,ngh,ngl,xh,xl,qh,ql,qh1,ql1
-    Use HFBTHO, Only : ntx,NB,ID,ia,nl,nr,nz,ns,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,y_opt
+    Use HFBTHO, Only : ntx,NB,ID,ia,nl,nr,nz,ns,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,y_opt,Main_State,Bind_Globals
 
     Integer(ipr) :: ih,il,ihil,ib,nd,nza,nra,nla,nsa,laplus,im,ja,n1
     Real(pr) :: qla,v2,v4,y,y2,u,u2,fi1r,fi1z,fi2d,qha,qhla,qhl1a,qh1la,cnraa,cnzaa,sml2
 
     ! Allocate the optimization arrays
-    If(Allocated(QHLA_opt)) Deallocate(QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,y_opt)
-    Allocate(QHLA_opt(ntx,nghl),FI1R_opt(ntx,nghl),FI1Z_opt(ntx,nghl),FI2D_opt(ntx,nghl),y_opt(nghl))
+    ! Allocate the optimization arrays
+    If(Allocated(Main_State%QHLA_opt)) Deallocate(Main_State%QHLA_opt,Main_State%FI1R_opt,Main_State%FI1Z_opt,Main_State%FI2D_opt,Main_State%y_opt)
+    Allocate(Main_State%QHLA_opt(ntx,nghl),Main_State%FI1R_opt(ntx,nghl),Main_State%FI1Z_opt(ntx,nghl),Main_State%FI2D_opt(ntx,nghl),Main_State%y_opt(nghl))
+    Call Bind_Globals(Main_State)
 
     ! Start blocks
     Do ib=1,NB

@@ -814,7 +814,7 @@ Contains
        !$OMP PARALLEL DO        &
        !$OMP& DEFAULT(NONE)     &
        !$OMP& SCHEDULE(DYNAMIC) &
-       !$OMP& SHARED(nghl,fl,fh,nleg,xleg,bb,fac1,fac2,wleg,wdcor,vc,f,alpha,beta) &
+       !$OMP& SHARED(nghl,fl,fh,nleg,xleg,bb,fac1,fac2,wleg,wdcor,f,alpha,beta) &
        !$OMP& PRIVATE(i,r,z,k,r1,z1,rrr,rr2,zd1,zd2,rz1,rz2,rrz1,rrz2, &
        !$OMP&         xx1,j,xx,y1,s1,t,y2,vik,xxx)
        Do i=1,nghl

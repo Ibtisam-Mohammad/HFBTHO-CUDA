@@ -525,7 +525,8 @@ Contains
                        vn,vhbn,vrn,vzn,vdn,vsn,vSFIZn,vSZFIn,vSFIRn,vSRFIn,dvn,MEFFn, &
                        vp,vhbp,vrp,vzp,vdp,vsp,vSFIZp,vSZFIp,vSFIRp,vSRFIp,dvp,MEFFp, &
                        bloblo,blo123,blok1k2,blomax,bloqpdif,blocking_never_done,temper,entropy,geff_inv,pairing_regularization, &
-                       brin,nhhdim,nhhdim2,nhhdim3,nhhdim4,functional,skyrme,bbroyden,itass,iqqmax,set_neck_constrain,record_HFB_matrix
+                       brin,nhhdim,nhhdim2,nhhdim3,nhhdim4,functional,skyrme,bbroyden,itass,iqqmax,set_neck_constrain,record_HFB_matrix, &
+                       Main_State, Bind_Globals
 
     Integer(ipr), Intent(Inout) :: iexit !< - Integer giving the exit status of the routine (0: OK, >0: not OK)
 
@@ -774,12 +775,13 @@ Contains
        ! HFB matrix
        If(Trim(key)=='HFBmatrX') Then
           Read(lwin,Err=100,End=100) nhhdim_r
-          If(Allocated(brin)) Deallocate(brin)
+          If(Allocated(Main_State%brin)) Deallocate(Main_State%brin)
           If(set_neck_constrain_r) Then
-             Allocate(brin(4*nhhdim_r+lambdaMax+2))
+             Allocate(Main_State%brin(4*nhhdim_r+lambdaMax+2))
           Else
-             Allocate(brin(4*nhhdim_r+lambdaMax))
+             Allocate(Main_State%brin(4*nhhdim_r+lambdaMax))
           End If
+          Call Bind_Globals(Main_State)
           brin = 0.0_pr
           Read(lwin,Err=100,End=100) brin
           If(nhhdim_r == nhhdim .And. .Not. different_basis) Then

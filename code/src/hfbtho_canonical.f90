@@ -88,37 +88,69 @@ Module HFBTHO_canonical
 
   Implicit None
 
-  Public Canonical,canonical_on_grid,sample_occupations
+  Public Canonical,canonical_on_grid,sample_occupations,Bind_Canonical_Globals
 
   Private
 
   Logical, Public, Save :: statistical_PNP = .False.
 
   ! Public variables coming from HFBTHO
-  Integer(ipr), Allocatable, Public :: numax(:,:)
-  Real(pr), Dimension(2), Public :: Dispersion,v2min,v2minv
-  Real(pr), Allocatable, Target, Public :: ddc(:,:,:)  !< canonical wave functions \f$ |\varphi_{i}\rangle \f$ (in the HO basis)
-  Real(pr), Allocatable, Target, Public :: vk(:,:)     !< canonical occupations \f$ v_{i}^{2} \f$
-  Real(pr), Allocatable, Target, Public :: ek(:,:)     !< canonical single-particle energies \f$ e_{i} \f$
-  Real(pr), Allocatable, Target, Public :: dk(:,:)     !< canonical pairing gaps \f$ \Delta_{i} \f$
-  Real(pr), Allocatable, Target, Public :: hfbcan(:,:) !< canonical wave functions \f$ |\varphi_{i}\rangle \f$ (in a given Omega block)
-  Real(pr), Allocatable, Target, Public :: evvkcan(:)  !< canonical single-particle energies \f$ e_{i} \f$ (in a given Omega block)
-  Real(pr), Allocatable, Target, Public :: vkmax(:,:)
+  ! Public variables coming from HFBTHO (Refactored to Pointers)
+  Integer(ipr), Pointer, Public :: numax(:,:)=>Null()
+  Real(pr), Pointer, Public :: Dispersion(:)=>Null(),v2min(:)=>Null(),v2minv(:)=>Null()
+  Real(pr), Pointer, Public :: ddc(:,:,:)=>Null()  !< canonical wave functions \f$ |\varphi_{i}\rangle \f$ (in the HO basis)
+  Real(pr), Pointer, Public :: vk(:,:)=>Null()     !< canonical occupations \f$ v_{i}^{2} \f$
+  Real(pr), Pointer, Public :: ek(:,:)=>Null()     !< canonical single-particle energies \f$ e_{i} \f$
+  Real(pr), Pointer, Public :: dk(:,:)=>Null()     !< canonical pairing gaps \f$ \Delta_{i} \f$
+  Real(pr), Pointer, Public :: hfbcan(:,:)=>Null() !< canonical wave functions \f$ |\varphi_{i}\rangle \f$ (in a given Omega block)
+  Real(pr), Pointer, Public :: evvkcan(:)=>Null()  !< canonical single-particle energies \f$ e_{i} \f$ (in a given Omega block)
+  Real(pr), Pointer, Public :: vkmax(:,:)=>Null()
   ! Public variables read from file in this module
-  Integer(ipr), Public :: ntot
-  Integer(ipr), Dimension(2), Public :: n_states !< number of canonical states for protons (it=1) and for neutrons (it=2)
+  Integer(ipr), Pointer, Public :: ntot=>Null()
+  Integer(ipr), Pointer, Public :: n_states(:)=>Null() !< number of canonical states for protons (it=1) and for neutrons (it=2)
+  !$OMP THREADPRIVATE(numax,Dispersion,v2min,v2minv)
+  !$OMP THREADPRIVATE(ddc,vk,ek,dk,hfbcan,evvkcan,vkmax)
+  !$OMP THREADPRIVATE(ntot,n_states)
 
   ! Private variables
   Integer(ipr), Private :: lcc
 
 Contains
   !=======================================================================
+  !> Binds global pointers for this module to the State
+  Subroutine Bind_Canonical_Globals(State)
+     Use HFBTHO, Only : HFBTHO_State
+     Type(HFBTHO_State), Intent(In), Target :: State
+     
+     Call Flush(6)
+     
+     If(Allocated(State%numax)) Then; numax => State%numax; Else; numax => Null(); End If
+     Dispersion => State%Dispersion
+     v2min => State%v2min
+     v2minv => State%v2minv
+     
+     If(Allocated(State%ddc)) Then; ddc => State%ddc; Else; ddc => Null(); End If
+     If(Allocated(State%vk)) Then; vk => State%vk; Else; vk => Null(); End If
+     If(Allocated(State%ek)) Then; ek => State%ek; Else; ek => Null(); End If
+     If(Allocated(State%dk)) Then; dk => State%dk; Else; dk => Null(); End If
+     If(Allocated(State%hfbcan)) Then; hfbcan => State%hfbcan; Else; hfbcan => Null(); End If
+     If(Allocated(State%evvkcan)) Then; evvkcan => State%evvkcan; Else; evvkcan => Null(); End If
+     If(Allocated(State%vkmax)) Then; vkmax => State%vkmax; Else; vkmax => Null(); End If
+     
+     ntot => State%ntot
+     n_states => State%n_states
+     
+     Call Flush(6)
+  End Subroutine Bind_Canonical_Globals
+
+  !=======================================================================
   !> This routines determines the canonical basis by diagonalization of the density matrix.
   !=======================================================================
   Subroutine Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibroib)
     Use HFBTHO, Only : RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiN,KpwiP,KqpN,KqpP,ept,switch_on_temperature, &
                        blocanon,nhhdim,brin,pwiblo,eqpmin,blomax,bloall,bloblo,blo123,blok1k2,bloqpdif, &
-                       alwork,lwork,ialwork,ilwork,ierror_flag,ierror_info,ndx,ala,iparenti
+                       alwork,lwork,ialwork,ilwork,ierror_flag,ierror_info,ndx,ala,iparenti, &
+                       Main_State, Bind_Globals
 
     Integer(ipr), Intent(In) :: it,icanon,k2,k1,nd,i0,ib,ibiblo,ibroib
     Integer(ipr), Intent(Inout) :: lc,m
@@ -145,14 +177,16 @@ Contains
     End If
 
 #if(USE_ESSL==0)
-    If(Allocated(alwork)) Deallocate(alwork,lwork)
+    If(Allocated(Main_State%alwork)) Deallocate(Main_State%alwork,Main_State%lwork)
     !ialwork=26*nd; ilwork=10*nd
     ialwork=1+6*nd+2*nd**2; ilwork=3+5*nd ! DSYEVD
-    Allocate(ALWORK(ialwork),LWORK(ilwork)); ALWORK = 0.0_pr; LWORK = 1
+    Allocate(Main_State%ALWORK(ialwork),Main_State%LWORK(ilwork)); Main_State%ALWORK = 0.0_pr; Main_State%LWORK = 1
+    Call Bind_Globals(Main_State)
 #else
-    If(Allocated(alwork)) Deallocate(alwork,lwork)
+    If(Allocated(Main_State%alwork)) Deallocate(Main_State%alwork,Main_State%lwork)
     ialwork=8*nd; ilwork=5*nd;
-    Allocate(ALWORK(ialwork),LWORK(ilwork)); ALWORK = 0.0_pr; LWORK = 0
+    Allocate(Main_State%ALWORK(ialwork),Main_State%LWORK(ilwork)); Main_State%ALWORK = 0.0_pr; Main_State%LWORK = 0
+    Call Bind_Globals(Main_State)
 #endif
 
     ABSTOL=2.0_pr*DLAMCH('S')

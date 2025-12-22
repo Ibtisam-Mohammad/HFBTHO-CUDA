@@ -54,12 +54,12 @@ class HFBTHO:
         self.lib.main_program_.argtypes = [
             ctypes.c_char_p, # filename_hfbtho
             ctypes.c_char_p, # filename_unedf
-            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, # MPI
+            ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int), # MPI
             ctypes.POINTER(ctypes.c_int), # toggle_output
             ctypes.c_char_p, # filename_output
             ctypes.c_char_p, # filename_dat
             ctypes.c_char_p, # filename_binary
-            # Hidden string lengths
+            # Hidden string lengths (size_t usually on 64-bit gfortran)
             ctypes.c_size_t, ctypes.c_size_t, ctypes.c_size_t, ctypes.c_size_t, ctypes.c_size_t
         ]
         self.lib.main_program_.restype = None
@@ -133,8 +133,9 @@ class HFBTHO:
         """
         
         # 1. Setup Files
-        namelist_file = "hfbtho_NAMELIST.dat"
-        unedf_file = "hfbtho_UNEDF.dat"
+        # Use prefix for unique input files to support threading
+        namelist_file = f"{output_prefix}_NAMELIST.dat"
+        unedf_file = f"{output_prefix}_UNEDF.dat"
 
         if test_file:
             print(f"DEBUG: Using raw test file: {test_file}")
@@ -161,38 +162,41 @@ class HFBTHO:
 
 
         # 2. Prepare Arguments for Fortran
-        # Fortran expects byte strings
-        f_namelist = namelist_file.encode('utf-8')
-        f_unedf = unedf_file.encode('utf-8')
-        f_output = f"{output_prefix}_hfbtho.out".encode('utf-8')
-        f_dat = f"{output_prefix}_thoout.dat".encode('utf-8')
-        f_binary = binary_file.encode('utf-8')
+        # Fortran expects byte strings of length 256
+        f_namelist = namelist_file.ljust(256).encode('utf-8')
+        f_unedf = unedf_file.ljust(256).encode('utf-8')
+        f_output = f"{output_prefix}_hfbtho.out".ljust(256).encode('utf-8')
+        f_dat = f"{output_prefix}_thoout.dat".ljust(256).encode('utf-8')
+        f_binary = binary_file.ljust(256).encode('utf-8')
         
         # Toggle output: 1=Write Files, 0=Silent (Faster)
         toggle_val = 1 if perform_io else 0
         toggle_output = ctypes.c_int(toggle_val) 
 
+        # Dummy MPI args (pointers to int) so we don't pass NULL
+        dummy_mpi = ctypes.c_int(0)
+        
         # 3. Call Fortran
-        # Note: We pass lengths for all string arguments
+        # Note: We pass length=256 as c_int for all string arguments
         self.lib.main_program_(
             f_namelist,
             f_unedf,
-            None, None, None, None, # MPI
+            ctypes.byref(dummy_mpi), ctypes.byref(dummy_mpi), ctypes.byref(dummy_mpi), ctypes.byref(dummy_mpi), # MPI
             ctypes.byref(toggle_output),
             f_output,
             f_dat,
             f_binary,
-            ctypes.c_size_t(len(f_namelist)),
-            ctypes.c_size_t(len(f_unedf)),
-            ctypes.c_size_t(len(f_output)),
-            ctypes.c_size_t(len(f_dat)),
-            ctypes.c_size_t(len(f_binary))
+            ctypes.c_size_t(256),
+            ctypes.c_size_t(256),
+            ctypes.c_size_t(256),
+            ctypes.c_size_t(256),
+            ctypes.c_size_t(256)
         )
         
         # 4. Parse Output and return Result object (Only if IO was performed)
         if perform_io:
             from hfbtho_output import read_thoout
-            results = read_thoout(f_dat.decode('utf-8'))
+            results = read_thoout(f_dat.decode('utf-8').strip())
             return results
         else:
             # MEMORY MODE: Construct SimulationResult from memory views
@@ -218,6 +222,7 @@ class HFBTHO:
             res = SimulationResult()
             res.scalars = scalars
             res.canonical = canonical_data
+            res.density = mem_view['density']
             
             return res
 

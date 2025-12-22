@@ -104,28 +104,67 @@ Module HFBTHO_Gauss
   Private optHFBTHO_HO,Gaussq,GBSLVE,Class,GBTQL2,pr_gamma
 
   ! Public variables
-  Integer(ipr), Public, Save :: ngh  !< Number of Gauss-Hermite integration points
-  Integer(ipr), Public, Save :: ngl  !< Number of Gauss-Laguerre integration points
-  Integer(ipr), Public, Save :: nghl !< Number of Gauss integration points, nghl = ngh * ngl
-  Integer(ipr), Public, Save :: nleg !< Number of Gauss-Legendre integration points
-  Real(pr), Allocatable, Public, Save :: xh(:)     !< Dimensionless nodes of the Gauss-Hermite quadrature \f$ \xi_h \f$
-  Real(pr), Allocatable, Public, Save :: wh(:)     !< Weighted weights of the Gauss-Hermite quadrature \f$ w_h = \omega_h e^{-\xi_h^2} \f$
-  Real(pr), Allocatable, Public, Save :: xl(:)     !< Dimensionless nodes of the Gauss-Laguerre quadrature \f$ \eta_l \f$
-  Real(pr), Allocatable, Public, Save :: sxl(:)    !< Square roots of the nodes of the Gauss-Laguerre quadrature \f$ \sqrt{\eta_l} \f$
-  Real(pr), Allocatable, Public, Save :: wl(:)     !< Weighted weights of the Gauss-Laguerre quadrature \f$ w_l = \omega_{l} e^{-\eta_l} \f$
-  Real(pr), Allocatable, Public, Save :: xleg(:)   !< Dimensionless nodes of the Gauss-Legendre quadrature \f$ \mu_{leg} \f$
-  Real(pr), Allocatable, Public, Save :: wleg(:)   !< Weights of the Gauss-Legendre quadrature \f$ w_{leg} \f$
-  Real(pr), Allocatable, Public, Save :: fh(:)     !< Nodes (with dimension) of the Gauss-Hermite quadrature \f$ z_h = \beta_z \xi_h \f$
-  Real(pr), Allocatable, Public, Save :: fl(:)     !< Nodes (with dimension of the Gauss-Laguerre quadrature \f$ z_l = \beta_{\perp} \sqrt{\eta_l} \f$
-  Real(pr), Allocatable, Public, Save :: wdcor(:)  !< Normalization factor for quadrature rules \f$ \pi b_z b_{\perp}^{2} w_h w_l \f$
-  Real(pr), Allocatable, Public, Save :: wdcori(:) !< Inverse of the normalization factor wdcori = 1/wdcor
-  Real(pr), Allocatable, Public, Save :: COEF00(:,:,:),HERFAC(:)
-  Real(pr), Allocatable, Public, Save, Target :: qh(:,:),qh1(:,:),ql(:,:,:),ql1(:,:,:)
+  ! Public variables (Refactored to Pointers)
+  Integer(ipr), Pointer :: ngh=>Null() !< Number of Gauss-Hermite integration points
+  Integer(ipr), Pointer :: ngl=>Null() !< Number of Gauss-Laguerre integration points
+  Integer(ipr), Pointer :: nghl=>Null()!< Number of Gauss integration points, nghl = ngh * ngl
+  Integer(ipr), Pointer :: nleg=>Null()!< Number of Gauss-Legendre integration points
+  Real(pr), Pointer :: xh(:)=>Null()     !< Dimensionless nodes of the Gauss-Hermite quadrature \f$ \xi_h \f$
+  Real(pr), Pointer :: wh(:)=>Null()     !< Weighted weights of the Gauss-Hermite quadrature \f$ w_h = \omega_h e^{-\xi_h^2} \f$
+  Real(pr), Pointer :: xl(:)=>Null()     !< Dimensionless nodes of the Gauss-Laguerre quadrature \f$ \eta_l \f$
+  Real(pr), Pointer :: sxl(:)=>Null()    !< Square roots of the nodes of the Gauss-Laguerre quadrature \f$ \sqrt{\eta_l} \f$
+  Real(pr), Pointer :: wl(:)=>Null()     !< Weighted weights of the Gauss-Laguerre quadrature \f$ w_l = \omega_{l} e^{-\eta_l} \f$
+  Real(pr), Pointer :: xleg(:)=>Null()   !< Dimensionless nodes of the Gauss-Legendre quadrature \f$ \mu_{leg} \f$
+  Real(pr), Pointer :: wleg(:)=>Null()   !< Weights of the Gauss-Legendre quadrature \f$ w_{leg} \f$
+  Real(pr), Pointer :: fh(:)=>Null()     !< Nodes (with dimension) of the Gauss-Hermite quadrature \f$ z_h = \beta_z \xi_h \f$
+  Real(pr), Pointer :: fl(:)=>Null()     !< Nodes (with dimension of the Gauss-Laguerre quadrature \f$ z_l = \beta_{\perp} \sqrt{\eta_l} \f$
+  Real(pr), Pointer :: wdcor(:)=>Null()  !< Normalization factor for quadrature rules \f$ \pi b_z b_{\perp}^{2} w_h w_l \f$
+  Real(pr), Pointer :: wdcori(:)=>Null() !< Inverse of the normalization factor wdcori = 1/wdcor
+  Real(pr), Pointer :: COEF00(:,:,:)=>Null(),HERFAC(:)=>Null()
+  Real(pr), Pointer :: qh(:,:)=>Null(),qh1(:,:)=>Null(),ql(:,:,:)=>Null(),ql1(:,:,:)=>Null()
 
   ! Private variables
   Integer(ipr), PRIVATE :: debug_gauss = 0
 
 Contains
+  !=======================================================================
+  !> Binds global pointers for this module to the State
+  !> Binds global pointers for this module to the State
+  Subroutine Bind_Gauss_Globals(State)
+    Use HFBTHO, Only : HFBTHO_State
+    Type(HFBTHO_State), Intent(In), Target :: State
+    
+    Call Flush(6)
+    
+    ngh => State%ngh
+    ngl => State%ngl
+    nghl => State%nghl
+    nleg => State%nleg
+    
+    If(Allocated(State%xh)) Then; xh => State%xh; Else; xh => Null(); End If
+    If(Allocated(State%wh)) Then; wh => State%wh; Else; wh => Null(); End If
+    If(Allocated(State%xl)) Then; xl => State%xl; Else; xl => Null(); End If
+    If(Allocated(State%sxl)) Then; sxl => State%sxl; Else; sxl => Null(); End If
+    If(Allocated(State%wl)) Then; wl => State%wl; Else; wl => Null(); End If
+    If(Allocated(State%xleg)) Then; xleg => State%xleg; Else; xleg => Null(); End If
+    If(Allocated(State%wleg)) Then; wleg => State%wleg; Else; wleg => Null(); End If
+    
+    If(Allocated(State%fh)) Then; fh => State%fh; Else; fh => Null(); End If
+    If(Allocated(State%fl)) Then; fl => State%fl; Else; fl => Null(); End If
+    If(Allocated(State%wdcor)) Then; wdcor => State%wdcor; Else; wdcor => Null(); End If
+    If(Allocated(State%wdcori)) Then; wdcori => State%wdcori; Else; wdcori => Null(); End If
+    
+    If(Allocated(State%COEF00)) Then; COEF00 => State%COEF00; Else; COEF00 => Null(); End If
+    If(Allocated(State%HERFAC)) Then; HERFAC => State%HERFAC; Else; HERFAC => Null(); End If
+    
+    If(Allocated(State%qh)) Then; qh => State%qh; Else; qh => Null(); End If
+    If(Allocated(State%qh1)) Then; qh1 => State%qh1; Else; qh1 => Null(); End If
+    If(Allocated(State%ql)) Then; ql => State%ql; Else; ql => Null(); End If
+    If(Allocated(State%ql1)) Then; ql1 => State%ql1; Else; ql1 => Null(); End If
+    
+    Call Flush(6)
+  End Subroutine Bind_Gauss_Globals
+
   !=======================================================================
   !> Subroutine gaupol() computes the harmonic oscillator wave functions
   !> and their first derivatives in cylindrical coordinates \f$ (\rho,\theta,z )\f$. The full HO
@@ -380,7 +419,7 @@ Contains
   !>   - \f$ \mathtt{FIU2D-xlapy2*FIU } \f$ contains the Laplacian(r,z,phy) FIU
   !=======================================================================
   Subroutine optHFBTHO_HO()
-    Use HFBTHO, Only : bp,bz,ntx,NB,ID,ia,nl,nr,nz,ns,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,y_opt
+    Use HFBTHO, Only : bp,bz,ntx,NB,ID,ia,nl,nr,nz,ns,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,y_opt,Main_State,Bind_Globals
 
     Integer(ipr) :: ih,il,ihil,ib,nd,nza,nra,nla,nsa,im,ja,n1
     Real(pr) :: qla,v2,v4,yi,y,y2,fi1r,fi1z,fi2d,qha,qhla,qhl1a,qh1la,cnraa,cnzaa,sml2
@@ -389,8 +428,12 @@ Contains
     bpi=one/bp; bpi2=bpi*bpi; bzi=one/bz; bzi2=bzi*bzi
 
     ! Allocate the optimization arrays
-    If(Allocated(QHLA_opt)) Deallocate(QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,y_opt)
-    Allocate(QHLA_opt(ntx,nghl),FI1R_opt(ntx,nghl),FI1Z_opt(ntx,nghl),FI2D_opt(ntx,nghl),y_opt(nghl))
+    ! Allocate the optimization arrays
+    If(Allocated(Main_State%QHLA_opt)) Deallocate(Main_State%QHLA_opt,Main_State%FI1R_opt, &
+                           Main_State%FI1Z_opt,Main_State%FI2D_opt,Main_State%y_opt)
+    Allocate(Main_State%QHLA_opt(ntx,nghl),Main_State%FI1R_opt(ntx,nghl), &
+             Main_State%FI1Z_opt(ntx,nghl),Main_State%FI2D_opt(ntx,nghl),Main_State%y_opt(nghl))
+    Call Bind_Globals(Main_State)
 
     ! Start blocks
     Do ib=1,NB
@@ -877,7 +920,7 @@ Contains
   !> are stored in HERFAC (also a global variable.
   !=======================================================================
   Subroutine DEVHER(NOSACT)
-    Use HFBTHO, Only : nzm
+    Use HFBTHO, Only : nzm, Main_State, Bind_Globals, HFBTHO_State
 
     Integer(ipr), Intent(In) :: NOSACT
 
@@ -889,10 +932,11 @@ Contains
     NORDER=2*NOSACT
     HERPLN = 0.0_pr; PHERMI = 0.0_pr
 
-    If(Allocated(COEF00)) Deallocate(COEF00)
-    Allocate(COEF00(0:NORDER,0:NOSACT,0:NOSACT)); COEF00 = 0.0_pr
-    If(Allocated(HERFAC)) Deallocate(HERFAC)
-    Allocate(HERFAC(0:NORDER)); HERFAC = 1.0_pr
+    If(Allocated(Main_State%COEF00)) Deallocate(Main_State%COEF00)
+    Allocate(Main_State%COEF00(0:NORDER,0:NOSACT,0:NOSACT)); Main_State%COEF00 = 0.0_pr
+    If(Allocated(Main_State%HERFAC)) Deallocate(Main_State%HERFAC)
+    Allocate(Main_State%HERFAC(0:NORDER)); Main_State%HERFAC = 1.0_pr
+    Call Bind_Gauss_Globals(Main_State)
 
     HERFAC(0)=Sqrt(Sqrt(pi))
     Do I=1,NORDER

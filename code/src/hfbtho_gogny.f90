@@ -167,6 +167,14 @@ Module HFBTHO_Gogny
   Real(pr), Private, Allocatable, Save :: ME1D(:,:,:,:,:) !< Two body potential matrix elements in one dimension
                                                                !< \f$ \langle n_1 n_2|\hat{V}|n_3 n_4\rangle \f$ = ME1D(n1,n2,n3,n4)
   Real(pr), Private, Allocatable, Save :: Vr_ig(:)
+  !$OMP THREADPRIVATE(NumVz, NumVr)
+  !$OMP THREADPRIVATE(ib_zrls,i_zrls)
+  !$OMP THREADPRIVATE(VzGogny,VrGogny)
+  !$OMP THREADPRIVATE(gamma_g_dir,gamma_g_exc,delta_g_dir)
+  !$OMP THREADPRIVATE(coulf_g_dir,coulf_g_exc,coulf_d_dir)
+  !$OMP THREADPRIVATE(Vz_Gogny,Vr_Gogny)
+  !$OMP THREADPRIVATE(matrix_elements_calculated)
+  !$OMP THREADPRIVATE(Zblock,NBlock,T_z,T_r,Cp2c,ME1D)
 
 !$omp threadprivate(Vr_ig)
 Contains
@@ -237,6 +245,7 @@ Contains
     Integer(ipr) :: rd,zd,sd,jd,nd,imd
     Integer(ipr) :: nac,ndb,sac,sdb,n_rlx
     Integer(ipr) :: ita,itb,itc,itd,npb,npd,izb,izd
+    Integer(ipr) :: ibcx,ibdx,idc,idd
 
     gamma_g_dir = zero
     gamma_g_exc = zero
@@ -1012,7 +1021,7 @@ Contains
     Integer(ipr) , Allocatable :: index_flag(:), nr_flag(:,:), nl_flag(:,:),ir_flag(:)
     Integer(ipr) :: ilauf
 #else
-    Integer(ipr) :: n,nra,nrb,nrc,nrd,nla,nlb,nlc,nld,ig
+    Integer(ipr) :: n,nra,nrb,nrc,nrd,nla,nlb,nlc,nld,ig,im
 #endif
 
     N = Max(2*nrx,nlx)
@@ -1344,7 +1353,7 @@ Contains
     Allocate(T_z(0:nz,0:nz,0:2*nz))
     T_z = zero
     !$OMP Parallel Default(None) &
-    !$OMP& SHARED(nz,T_z) &
+    !$OMP& SHARED(nz) &
     !$OMP& PRIVATE(n1,n2,n,n1f,n2f,nf,m1f,m2f,m3f)
     !$OMP DO SCHEDULE(DYNAMIC)
     Do n1 = 0, nz
@@ -1561,7 +1570,7 @@ Contains
     Allocate(cp2c(0:Nshells,-2*Nshells:2*Nshells,0:2*Nshells))
     cp2c = zero
     !$OMP Parallel Default(None) &
-    !$OMP& SHARED(Nshells,Cp2c) &
+    !$OMP& SHARED(Nshells) &
     !$OMP& PRIVATE(n,k,ny,nx,A,xsum,qmax,q)
     !$OMP DO SCHEDULE(DYNAMIC)
     Do n = 0,Nshells
@@ -1603,7 +1612,7 @@ Contains
     Allocate(ME1D(1:n_g_all,0:n,0:n,0:n,0:n))
     ME1D = zero
     !$OMP Parallel Default(None) &
-    !$OMP& SHARED(n,ME1D,mu_g_all,bp,n_g_all) &
+    !$OMP& SHARED(n) &
     !$OMP& PRIVATE(ni,nj,nk,nl,ig,ME)
     !$OMP DO SCHEDULE(DYNAMIC)
     Do ni = 0,n
@@ -1772,7 +1781,8 @@ Contains
   !> Gogny transformation, is used.
   !======================================================================
   Subroutine radial_matrix_elements(ni,li,nj,lj,nk,lk,nl,ll)
-    Use UNEDF, Only : n_g_all
+    Use UNEDF, Only : n_g_all,mu_g_all
+    Use HFBTHO, Only : bp
 
     Integer(ipr), Intent(In) :: ni !< - first  radial principal quantum number
     Integer(ipr), Intent(In) :: nj !< - second radial principal quantum number
@@ -2901,14 +2911,14 @@ Contains
   Function trace_product(A,B) result(tr)
     Use HFBTHO, Only : nb,nbx,id
 
-    Real(pr), Allocatable :: A(:,:) !< - First  Matrix
-    Real(pr), Allocatable :: B(:,:) !< - Second Matrix
+    Real(pr), Dimension(:,:), Intent(In) :: A !< - First  Matrix
+    Real(pr), Dimension(:,:), Intent(In) :: B !< - Second Matrix
     Real(pr) :: tr,fac
 
     Integer(ipr) :: ib,ibx,n1,n2,nd,n12
 
     tr = 0.0_pr
-    If(.not. Allocated(A) .Or. .not. Allocated(B)) Return
+    ! If(.not. Allocated(A) .Or. .not. Allocated(B)) Return
 
     tr = 0.0_pr
     Do ib = 1,nb
@@ -2942,8 +2952,8 @@ Contains
   Subroutine trace_product_2(A,B,tr1,tr2)
     Use HFBTHO, Only : nb,nbx,id
 
-    Real(pr), Allocatable , Dimension(:,:) :: A !< - First  Matrix
-    Real(pr), Allocatable , Dimension(:,:) :: B !< - Second Matrix
+    Real(pr), Dimension(:,:), Intent(In) :: A !< - First  Matrix
+    Real(pr), Dimension(:,:), Intent(In) :: B !< - Second Matrix
     Real(pr), Intent(Out) :: tr1 !< - First half of the trace
     Real(pr), Intent(Out) :: tr2 !< - Second half of the trace
 
@@ -2952,7 +2962,7 @@ Contains
 
     tr1 = zero
     tr2 = zero
-    If(.Not. Allocated(A) .Or. .Not. Allocated(B)) Return
+    ! If(.Not. Allocated(A) .Or. .Not. Allocated(B)) Return
 
     tr1 = zero
     tr2 = zero
@@ -2986,7 +2996,7 @@ Contains
   Subroutine bdiag_trace(A,tr1,tr2)
     Use HFBTHO, Only : nb,nbx,id
 
-    Real(pr), Allocatable , Dimension(:,:), Intent(In) :: A !< - Block diagonal matrix
+    Real(pr), Dimension(:,:), Intent(In) :: A !< - Block diagonal matrix
     Real(pr) , intent(out) :: tr1 !< - First  half of the trace
     Real(pr) , intent(out) :: tr2 !< - Second half of the trace
 
@@ -2994,7 +3004,7 @@ Contains
 
     tr1 = zero
     tr2 = zero
-    If(.not. Allocated(A)) Return
+    ! If(.not. Allocated(A)) Return
 
     Do ib = 1,nb
        ibx = ib+nbx
@@ -3016,10 +3026,10 @@ Contains
   Subroutine bdiag_print(A)
     Use HFBTHO, Only : nb,nbx,id
 
-    Real(pr), Allocatable , Dimension(:,:) :: A !< - Block diagonal matrix
+    Real(pr), Dimension(:,:), Intent(In) :: A !< - Block diagonal matrix
     Integer(ipr) :: ib,ibx,n1,n2,nd,n12
 
-    If(.not. Allocated(A)) Return
+    ! If(.not. Allocated(A)) Return
 
     Do ib = 1,nb
        ibx = ib+nbx

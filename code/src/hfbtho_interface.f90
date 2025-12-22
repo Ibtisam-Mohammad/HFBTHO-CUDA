@@ -77,7 +77,7 @@ Module HFBTHO_interface
     Type(C_PTR), Intent(Out) :: c_ek_ptr, c_vk_ptr, c_dk_ptr
     Integer(C_INT), Intent(Out) :: c_rows, c_cols
     
-    If (Allocated(ek)) Then
+    If (Associated(ek)) Then
         c_ek_ptr = C_LOC(ek(1,1))
         c_vk_ptr = C_LOC(vk(1,1))
         c_dk_ptr = C_LOC(dk(1,1))

@@ -113,6 +113,7 @@ Module math
   Real(pr), Allocatable, Public, Save :: sqi(:)    !< \f$ \mathtt{fi(n)} = 1/n!        \f$
   Real(pr), Allocatable, Public, Save :: wf(:)     !< \f$ \mathtt{wf(n) } = \sqrt{n!} \f$
   Real(pr), Allocatable, Public, Save :: wfi(:)    !< \f$ \mathtt{wfi(n)} = 1/\sqrt{n!}\f$
+  !$OMP THREADPRIVATE(iv,fak,fi,sq,sqi,wf,wfi)
 
 Contains
   !=======================================================================

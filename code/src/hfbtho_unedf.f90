@@ -150,7 +150,19 @@ Module UNEDF
                              dhrho1Drho0,dhrho1Drho1,dhrho0tau0,dhrho1tau0,dhrho1tau1,dhJ0dr0,dhrho0DJ0, &
                              dhJ1dr1,dhrho1DJ1,dhJ0dr1,dhrho1DJ0,dhJ1dr0,dhJ0J0,dhJ0J1,dhJ1J1
   Real(pr), Private, Save :: ddhrho0rho0,ddhrho1rho1,ddhrho0Drho0,ddhrho1Drho0, &
-                             ddhrho1Drho1,ddhrho0tau0,ddhrho1tau0,ddhrho1tau1
+                             ddhrho1Drho1,ddhrho0tau0,ddhrho1tau0,ddhrho1tau1,ddhdr0dr0,ddhdr1dr1,ddhrho0rho1
+  !$OMP THREADPRIVATE(is_gogny_force,mu_g,W_g,B_g,H_g,M_g,mu_g_all,n_g,n_g_all)
+  !$OMP THREADPRIVATE(mu_g_coul,V_g_coul,alfa_dme)
+  !$OMP THREADPRIVATE(nuCrho,nuCdrho,nuCtau,nuCrDr,nuCrdJ,nuCJ,nuCpV0,nuCpV1)
+  !$OMP THREADPRIVATE(t0,t1,t2,t3,x0,x1,x2,x3,b4,b4p,te,to)
+  !$OMP THREADPRIVATE(nuLambda,nufpi,eps,kfconst,CK)
+  !$OMP THREADPRIVATE(rho,tau,nrho2,lrho)
+  !$OMP THREADPRIVATE(arhorho,brhorho,arhodrho,brhodrho,arhotau,brhotau,ajj,bjj,adrdr,bdrdr)
+  !$OMP THREADPRIVATE(darhorho,dbrhorho,darhodrho,dbrhodrho,darhotau,dbrhotau,dajj,dbjj,dadrdr,dbdrdr)
+  !$OMP THREADPRIVATE(ddarhodrho,ddbrhodrho,ddarhotau,ddbrhotau,ddarhorho,ddbrhorho)
+  !$OMP THREADPRIVATE(hrho0rho0,hrho1rho1,hdr0dr0,hdr1dr1,hrho0Drho0,hrho1Drho0,hrho1Drho1,hrho0tau0,hrho1tau0,hrho1tau1,hJ0dr0,hrho0DJ0,hJ1dr1,hrho1DJ1,hJ0dr1,hrho1DJ0,hJ1dr0,hJ0J0,hJ0J1,hJ1J1)
+  !$OMP THREADPRIVATE(dhrho0rho0,dhrho1rho1,dhdr0dr0,dhdr1dr1,dhrho0Drho0,dhrho1Drho0,dhrho1Drho1,dhrho0tau0,dhrho1tau0,dhrho1tau1,dhJ0dr0,dhrho0DJ0,dhJ1dr1,dhrho1DJ1,dhJ0dr1,dhrho1DJ0,dhJ1dr0,dhJ0J0,dhJ0J1,dhJ1J1)
+  !$OMP THREADPRIVATE(ddhrho0rho0,ddhrho1rho1,ddhrho0Drho0,ddhrho1Drho0,ddhrho1Drho1,ddhrho0tau0,ddhrho1tau0,ddhrho1tau1,ddhdr0dr0,ddhdr1dr1,ddhrho0rho1)
   Real(pr), Private :: ac2,ac3,acoord
   Parameter(acoord=0.50_pr,ac2=4.0_pr*(acoord**2-acoord+0.50_pr),ac3=2.0_pr*(acoord**2-acoord+0.50_pr))
   Character(Len=30) :: FunctionalName

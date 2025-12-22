@@ -175,8 +175,10 @@ Module HFBTHO_projections
   Real(pr), Allocatable, Private, Save :: projected_NP(:,:,:),projected_NP_norm(:)
   ! Simplex basis
   Integer(ipr), Allocatable, Private, Save :: nz_sim(:),nr_sim(:),nl_sim(:)
+  !$OMP THREADPRIVATE(nz_sim, nr_sim, nl_sim)
   ! Rperp nad z in fm, with (ih,il) indices
   Real(pr), Allocatable, Private, Save :: xl_ihil(:),xh_ihil(:)
+  !$OMP THREADPRIVATE(xl_ihil, xh_ihil)
   ! Timing variables
   Integer(ipr), Private, Save :: tstart,tfinish,clock_rate
   Real(pr), Private, Save :: time_ibet(6),time_fragments(4)
@@ -327,7 +329,9 @@ Contains
                        team_size,row_string,RVqpN,RVqpP,RUqpN,RUqpP,KpwiN,KpwiP,n00,beta0,skyrme,blocking_mode
 #endif
 
-    Integer(ipr) :: ibet,it,kcount,ib,nd,kaib,kdib,ki,kf,k1,iphicyl,ih,il,ihil,ihil_iphicyl,iosc1,iosc2,iosc_pair,iit,iphi,iit_iphi,nn_neut,nn_prot
+    Integer(ipr) :: ibet,it,kcount,ib,nd,kaib,kdib,ki,kf,k1
+    Integer(ipr) :: iphicyl,ih,il,ihil,ihil_iphicyl,iosc1,iosc2,iosc_pair
+    Integer(ipr) :: iit,iphi,iit_iphi,nn_neut,nn_prot
     Integer(ipr) :: maxbet_old
 #if(USE_MPI>0)
     Integer(ipr) :: block_size,block_mod,buffer,i
@@ -503,8 +507,10 @@ Contains
 
     rotated_overlap=c_zero;detR=c_zero
     projected_overlap=zero; projected_ekinN=zero; projected_ekinP=zero; projected_ecodi=zero; projected_ecoex=zero; projected_EVOL_rho_tau=zero
-    projected_EVOL_rho_rho=zero; projected_ESURF_rho_drho=zero; projected_ESO_rho_nablaj=zero; projected_eptN=zero; projected_eptP=zero
-    projected_ess0=zero; projected_essD=zero; projected_ecurr=zero; projected_esDs=zero; projected_ejNxs=zero; projected_ETENS=zero; projected_esT=zero
+    projected_EVOL_rho_rho=zero; projected_ESURF_rho_drho=zero; projected_ESO_rho_nablaj=zero
+    projected_eptN=zero; projected_eptP=zero
+    projected_ess0=zero; projected_essD=zero; projected_ecurr=zero; projected_esDs=zero
+    projected_ejNxs=zero; projected_ETENS=zero; projected_esT=zero
     projected_xn1=zero; projected_xn2=zero; projected_rms1=zero; projected_rms2=zero
     projected_delN=zero; projected_delP=zero; projected_NP=zero; projected_NP_norm=zero
 
@@ -814,7 +820,7 @@ Contains
     !$OMP  PARALLEL DO       &
     !$OMP& DEFAULT(NONE)     &
     !$OMP& SCHEDULE(DYNAMIC) &
-    !$OMP& SHARED(nt_pair,beta,bp,bz,nz_sim,nr_sim,nl_sim,iv,rotation_matrix,iosc1_pair,iosc2_pair) &
+    !$OMP& SHARED(nt_pair,beta,rotation_matrix,iosc1_pair,iosc2_pair) &
     !$OMP& PRIVATE(iosc_pair,iosc1,nza1,nra1,nla1,iosc2,nza2,nra2,nla2,rotel1,rotel3)
     Do iosc_pair=1,nt_pair
        iosc1=iosc1_pair(iosc_pair); nza1=nz_sim(iosc1); nra1=nr_sim(iosc1); nla1=nl_sim(iosc1)
@@ -875,7 +881,9 @@ Contains
     Integer(ipr) :: it,ifl,iosc1,iosc2,iosc_contributing,iit,iphi,iit_iphi,isimplex
     Integer(ipr) :: tstart_ibet,tfinish_ibet
     Real(pr), Parameter :: eps=1.d-15
-    Complex(pr), Allocatable :: OverlapMatrixTmp(:,:),AuxiliaryMatrix(:,:),AuxiliaryRotUMatrix(:,:),AuxiliaryDensity(:,:),aUmatrix(:,:),aVmatrix(:,:),AuxiliaryConjg(:,:)
+    Complex(pr), Allocatable :: OverlapMatrixTmp(:,:),AuxiliaryMatrix(:,:)
+    Complex(pr), Allocatable :: AuxiliaryRotUMatrix(:,:),AuxiliaryDensity(:,:)
+    Complex(pr), Allocatable :: aUmatrix(:,:),aVmatrix(:,:),AuxiliaryConjg(:,:)
     Type(ptr_to_cmplx2darray), Allocatable :: rotated_Vmatrix(:,:),rotated_invUmatrix(:,:),InverseOverlapMatrix(:,:,:),Vmatrix(:),Umatrix(:)
     Complex(pr) :: prefac,detA(2)
 
@@ -911,7 +919,7 @@ Contains
        !$OMP  PARALLEL DO       &
        !$OMP& DEFAULT(NONE)     &
        !$OMP& SCHEDULE(DYNAMIC) &
-       !$OMP& SHARED(itiphi_pair1,itiphi_pair2,nt,kdim,ibet,rotation_matrix,inverse_rotation_matrix,Vmatrix,Umatrix,rotated_Vmatrix,rotated_invUmatrix,&
+       !$OMP& SHARED(itiphi_pair1,itiphi_pair2,kdim,ibet,rotation_matrix,inverse_rotation_matrix,Vmatrix,Umatrix,rotated_Vmatrix,rotated_invUmatrix,&
        !$OMP&        InverseOverlapMatrix,detR,maxphi_eff,maxphi,all_overlaps,team_rank,beta_size,offset) &
        !$OMP& PRIVATE(iit,iphi,ifl,detA,aUmatrix,aVmatrix,AuxiliaryConjg,OverlapMatrixTmp,isimplex)
        Do iit_iphi=1,4*maxphi_eff
@@ -945,7 +953,7 @@ Contains
        !$OMP  PARALLEL DO       &
        !$OMP& DEFAULT(NONE)     &
        !$OMP& SCHEDULE(DYNAMIC) &
-       !$OMP& SHARED(nt,kdim,rotation_matrix,rotated_Vmatrix,InverseOverlapMatrix,Vmatrix,rotated_density,Umatrix,rotated_kappa,rotated_kappac,itiphi_pair1,itiphi_pair2,maxphi_eff) &
+       !$OMP& SHARED(kdim,rotation_matrix,rotated_Vmatrix,InverseOverlapMatrix,Vmatrix,rotated_density,Umatrix,rotated_kappa,rotated_kappac,itiphi_pair1,itiphi_pair2,maxphi_eff) &
        !$OMP& PRIVATE(it,iphi,AuxiliaryMatrix,AuxiliaryRotUMatrix,AuxiliaryDensity,AuxiliaryConjg)
        Do iit_iphi=1,2*maxphi_eff
           it=itiphi_pair1(iit_iphi); iphi=itiphi_pair2(iit_iphi)
@@ -1019,7 +1027,7 @@ Contains
        !$OMP  PARALLEL DO       &
        !$OMP& DEFAULT(NONE)     &
        !$OMP& SCHEDULE(DYNAMIC) &
-       !$OMP& SHARED(itiphi_pair1,itiphi_pair2,nt,kdim,ibet,rotation_matrix,inverse_rotation_matrix,Vmatrix,Umatrix,rotated_Vmatrix,rotated_invUmatrix,&
+       !$OMP& SHARED(itiphi_pair1,itiphi_pair2,kdim,ibet,rotation_matrix,inverse_rotation_matrix,Vmatrix,Umatrix,rotated_Vmatrix,rotated_invUmatrix,&
        !$OMP&        InverseOverlapMatrix,detR,phiabs,ephi,ephic,maxphi_eff,maxphi,all_overlaps,beta_size,team_rank,offset) &
        !$OMP& PRIVATE(iit,iphi,ifl,detA,OverlapMatrixTmp,aUmatrix,aVmatrix,AuxiliaryConjg,isimplex,prefac)
        Do iit_iphi=1,4*maxphi_eff
@@ -1063,7 +1071,7 @@ Contains
        !$OMP  PARALLEL DO       &
        !$OMP& DEFAULT(NONE)     &
        !$OMP& SCHEDULE(DYNAMIC) &
-       !$OMP& SHARED(nt,kdim,rotation_matrix,rotated_Vmatrix,InverseOverlapMatrix,Vmatrix,rotated_density,Umatrix,rotated_kappa,rotated_kappac,itiphi_pair1,itiphi_pair2,ephi,ephic,maxphi_eff,maxphi) &
+       !$OMP& SHARED(kdim,rotation_matrix,rotated_Vmatrix,InverseOverlapMatrix,Vmatrix,rotated_density,Umatrix,rotated_kappa,rotated_kappac,itiphi_pair1,itiphi_pair2,ephi,ephic,maxphi_eff,maxphi) &
        !$OMP& PRIVATE(it,iit_iphi,iphi,AuxiliaryMatrix,AuxiliaryRotUMatrix,AuxiliaryDensity,AuxiliaryConjg)
        Do iit_iphi=1,2*maxphi_eff
           it=itiphi_pair1(iit_iphi); iphi=itiphi_pair2(iit_iphi)
@@ -1148,8 +1156,9 @@ Contains
                    fac_srfi,fac_szfi,fac_szz,fac_srz,fac_srr,fac_szr,fac_sfifi,fac_stauz,fac_staur,fac_staufi,facmul
     Complex(pr) :: ro_projN,ro_projP,ro_normN,ro_normP,overlapN,overlapP,rotated_roN,rotated_roP
     Real(pr) :: y,y2,phy
-    Real(pr) :: q_h0l0a_h0l0b,q_h1l0a_h1l0b,q_h0l1a_h0l1b,q_h0l0a_h0l1b,q_h0l1a_h0l0b,q_h0l0a_h1l0b,q_h1l0a_h0l0b,q_h1l0a_h0l1b,q_h0l1a_h1l0b,&
-                fac1,fac2,fac3,fac4,fac5
+    Real(pr) :: q_h0l0a_h0l0b,q_h1l0a_h1l0b,q_h0l1a_h0l1b,q_h0l0a_h0l1b
+    Real(pr) :: q_h0l1a_h0l0b,q_h0l0a_h1l0b,q_h1l0a_h0l0b,q_h1l0a_h0l1b,q_h0l1a_h1l0b
+    Real(pr) :: fac1,fac2,fac3,fac4,fac5
     Real(pr) :: bpi,bpi2,bzi,bzi2
     Complex(pr) :: densNpl,densPpl,densNmi,densPmi,kappNmi,kappPmi,kappcNmi,kappcPmi
     Complex(pr), Allocatable :: vc_pr(:,:),cou_rotated_tmp(:),rotated_ro_tmp(:)
@@ -1165,12 +1174,12 @@ Contains
     !$OMP  PARALLEL DO       &
     !$OMP& DEFAULT(NONE)     &
     !$OMP& SCHEDULE(DYNAMIC) &
-    !$OMP& SHARED(bpi2,bzi2,nghl,ihil_convert,iphicyl_convert,phicyl,y_opt,nl_sim,rotated_density,rotated_kappa,rotated_kappac,&
-    !$OMP&       qhla_opt,fi1z_opt,fi1r_opt,rotated_ro,rotated_tau,rotated_dj,rotated_dro,rotated_aka,rotated_akac,&
+    !$OMP& SHARED(bpi2,bzi2,nghl,ihil_convert,iphicyl_convert,phicyl,rotated_density,rotated_kappa,rotated_kappac,&
+    !$OMP&       rotated_ro,rotated_tau,rotated_dj,rotated_dro,rotated_aka,rotated_akac,&
     !$OMP&       rotated_sroz,rotated_sror,rotated_srofi,rotated_jz,rotated_jr,rotated_jfi,rotated_dsroz,rotated_dsror,rotated_dsrofi,&
     !$OMP&       rotated_csroz,rotated_csror,rotated_csrofi,rotated_sfiz,rotated_sfir,rotated_srfi,rotated_szfi,rotated_szz,rotated_srz,&
     !$OMP&       rotated_srr,rotated_szr,rotated_sfifi,rotated_stauz,rotated_staur,rotated_staufi,&
-    !$OMP&       xl_ihil,xh_ihil,nr,nz,nt_contributing,iosc1_contributing,iosc2_contributing,maxphi,maxphi_eff,ibet,use_j2terms) &
+    !$OMP&       nt_contributing,iosc1_contributing,iosc2_contributing,maxphi,maxphi_eff,ibet,use_j2terms) &
     !$OMP& PRIVATE(ihil_iphicyl,ihil,iphicyl,phy,y,y2,iphi,ro_sumN,ro_sumP,tau_sumN,tau_sumP,dj_sumN,dj_sumP,dro_sumN,dro_sumP,&
     !$OMP&         aka_sumN,aka_sumP,akac_sumN,akac_sumP,sroz_sumN,sroz_sumP,sror_sumN,sror_sumP,srofi_sumN,srofi_sumP,&
     !$OMP&         jz_sumN,jz_sumP,jr_sumN,jr_sumP,jfi_sumN,jfi_sumP,dsroz_sumN,dsroz_sumP,dsror_sumN,dsror_sumP,dsrofi_sumN,dsrofi_sumP,&
@@ -1479,7 +1488,7 @@ Contains
     !$OMP  PARALLEL DO       &
     !$OMP& DEFAULT(NONE)     &
     !$OMP& SCHEDULE(DYNAMIC) &
-    !$OMP& SHARED(nghl,vc_pr,vc) &
+    !$OMP& SHARED(nghl,vc_pr) &
     !$OMP& PRIVATE(ihil2,ihil1)
     Do ihil2=1,nghl
        Do ihil1=1,nghl
@@ -1530,20 +1539,29 @@ Contains
     Real(pr) :: z,zz,rrr,p2,twopii,whl
     Complex(pr) :: ekinN,ekinP,ecodi,ecoex,EVOL_rho_tau,EVOL_rho_rho,ESURF_rho_drho,ESO_rho_nablaj,eptN,eptP,&
                    ess0,essD,ecurr,esDs,ejNxs,ETENS,esT,xn1,rms1,xn2,rms2,delN,delP
-    Complex(pr) :: rn,rp,tnt,tpt,dn,dp,djn,djp,akn,akp,aknc,akpc,akn2,akp2,rprojn,rprojp,adn,adp,srozn,srorn,srofin,srozp,srorp,srofip,&
-                   jzn,jzp,jrn,jrp,jfin,jfip,dsrozn,dsrorn,dsrofin,dsrozp,dsrorp,dsrofip,csrozn,csrozp,csrorn,csrorp,csrofin,csrofip,&
-                   sfizn,sfizp,sfirn,sfirp,szfin,szfip,srfin,srfip,szzn,szzp,srzn,srzp,srrn,srrp,szrn,szrp,sfifin,sfifip,&
-                   stauzn,stauzp,staurn,staurp,staufin,staufip
-    Complex(pr) :: RHO_0,RHO_1,TAU_0,TAU_1,DRHO_0,DRHO_1,DJ_0,DJ_1,RHOPROJ_0,RHOPROJ_1,S2_0,S2_1,J2_0,J2_1,SDS_0,SDS_1,JDS_0,JDS_1,&
-                   SFIZ_0,SFIZ_1,SFIR_0,SFIR_1,SZFI_0,SZFI_1,SRFI_0,SRFI_1,SZZ_0,SZZ_1,SRZ_0,SRZ_1,SRR_0,SRR_1,SZR_0,SZR_1,SFIFI_0,SFIFI_1,&
-                   TENS_0,TENS_1,ST_0,ST_1
-    Complex(pr) :: ekinN_phicyl(ngphi),ekinP_phicyl(ngphi),ecodi_phicyl(ngphi),ecoex_phicyl(ngphi),EVOL_rho_tau_phicyl(ngphi),&
-                   EVOL_rho_rho_phicyl(ngphi),ESURF_rho_drho_phicyl(ngphi),ESO_rho_nablaj_phicyl(ngphi),eptN_phicyl(ngphi),eptP_phicyl(ngphi),&
-                   ess0_phicyl(ngphi),essD_phicyl(ngphi),ecurr_phicyl(ngphi),esDs_phicyl(ngphi),ejNxs_phicyl(ngphi),ETENS_phicyl(ngphi),esT_phicyl(ngphi),&
+    Complex(pr) :: rn,rp,tnt,tpt,dn,dp,djn,djp,akn,akp,aknc,akpc,akn2,akp2
+    Complex(pr) :: rprojn,rprojp,adn,adp,srozn,srorn,srofin,srozp,srorp,srofip
+    Complex(pr) :: jzn,jzp,jrn,jrp,jfin,jfip,dsrozn,dsrorn,dsrofin
+    Complex(pr) :: dsrozp,dsrorp,dsrofip,csrozn,csrozp,csrorn,csrorp,csrofin,csrofip
+    Complex(pr) :: sfizn,sfizp,sfirn,sfirp,szfin,szfip,srfin,srfip,szzn,szzp
+    Complex(pr) :: srzn,srzp,srrn,srrp,szrn,szrp,sfifin,sfifip,stauzn,stauzp,staurn,staurp,staufin,staufip
+    Complex(pr) :: RHO_0,RHO_1,TAU_0,TAU_1,DRHO_0,DRHO_1,DJ_0,DJ_1
+    Complex(pr) :: RHOPROJ_0,RHOPROJ_1,S2_0,S2_1,J2_0,J2_1,SDS_0,SDS_1,JDS_0,JDS_1
+    Complex(pr) :: SFIZ_0,SFIZ_1,SFIR_0,SFIR_1,SZFI_0,SZFI_1,SRFI_0,SRFI_1
+    Complex(pr) :: SZZ_0,SZZ_1,SRZ_0,SRZ_1,SRR_0,SRR_1,SZR_0,SZR_1,SFIFI_0,SFIFI_1
+    Complex(pr) :: TENS_0,TENS_1,ST_0,ST_1
+    Complex(pr) :: ekinN_phicyl(ngphi),ekinP_phicyl(ngphi),ecodi_phicyl(ngphi),&
+                   ecoex_phicyl(ngphi),EVOL_rho_tau_phicyl(ngphi)
+    Complex(pr) :: EVOL_rho_rho_phicyl(ngphi),ESURF_rho_drho_phicyl(ngphi),&
+                   ESO_rho_nablaj_phicyl(ngphi),eptN_phicyl(ngphi),eptP_phicyl(ngphi)
+    Complex(pr) :: ess0_phicyl(ngphi),essD_phicyl(ngphi),ecurr_phicyl(ngphi),&
+                   esDs_phicyl(ngphi),ejNxs_phicyl(ngphi),ETENS_phicyl(ngphi),esT_phicyl(ngphi),&
                    row1_phicyl(ngphi),row2_phicyl(ngphi),delN_phicyl(ngphi),delP_phicyl(ngphi)
-    Complex(pr) :: ekinN_integral,ekinP_integral,ecodi_integral,ecoex_integral,EVOL_rho_tau_integral,EVOL_rho_rho_integral,ESURF_rho_drho_integral,&
-                   ESO_rho_nablaj_integral,eptN_integral,eptP_integral,ess0_integral,essD_integral,ecurr_integral,esDs_integral,ejNxs_integral,&
-                   ETENS_integral,esT_integral,row1_integral,row2_integral,delN_integral,delP_integral
+    Complex(pr) :: ekinN_integral,ekinP_integral,ecodi_integral,ecoex_integral
+    Complex(pr) :: EVOL_rho_tau_integral,EVOL_rho_rho_integral,ESURF_rho_drho_integral
+    Complex(pr) :: ESO_rho_nablaj_integral,eptN_integral,eptP_integral,ess0_integral
+    Complex(pr) :: essD_integral,ecurr_integral,esDs_integral,ejNxs_integral
+    Complex(pr) :: ETENS_integral,esT_integral,row1_integral,row2_integral,delN_integral,delP_integral
     Complex(pr) :: rho_coupling,rho_exchange,ccou
 
     If(beta_active(ibet-offset(team_rank)) == 0) Return
@@ -1915,20 +1933,29 @@ Contains
   !==============================================================
   Subroutine project()
     Use math, Only : wigner,iv
-    Use HFBTHO, Only : AMP_is_on,PNP_is_on,force_parity,team_size
+    Use HFBTHO, Only : AMP_is_on,PNP_is_on,force_parity,team_size,lproj
 
     Integer(ipr) :: ibet,iphi,jj,iphin,iphip,jjmax,nn_neut,nn_prot,icount,itask,i_beta,it
+    Integer(ipr) :: tstart,tfinish,clock_rate
     Real(pr) :: beta,facj,betafac,parity_prefac,parity_prefac_pi
-    Complex(pr) :: fac_overlap,fac_overlap_pi,cj,ekinN,ekinP,ecodi,ecoex,EVOL_rho_tau,EVOL_rho_rho,ESURF_rho_drho,ESO_rho_nablaj,&
+    Complex(pr) :: fac_overlap,fac_overlap_pi,cj,ekinN,ekinP,ecodi,ecoex
+    Complex(pr) :: EVOL_rho_tau,EVOL_rho_rho,ESURF_rho_drho,ESO_rho_nablaj,&
                    eptN,eptP,ess0,essD,ecurr,esDs,ejNxs,ETENS,esT,xn1,xn2,rms1,rms2,delN,delP
-    Complex(pr) :: cj_phi,ekinN_phi,ekinP_phi,ecodi_phi,ecoex_phi,EVOL_rho_tau_phi,EVOL_rho_rho_phi,ESURF_rho_drho_phi,ESO_rho_nablaj_phi,eptN_phi,eptP_phi,&
-                   ess0_phi,essD_phi,ecurr_phi,esDs_phi,ejNxs_phi,ETENS_phi,esT_phi,xn1_phi,xn2_phi,rms1_phi,rms2_phi,delN_phi,delP_phi,cj_jj
+    Complex(pr) :: cj_phi,ekinN_phi,ekinP_phi,ecodi_phi,ecoex_phi,EVOL_rho_tau_phi
+    Complex(pr) :: EVOL_rho_rho_phi,ESURF_rho_drho_phi,ESO_rho_nablaj_phi
+    Complex(pr) :: eptN_phi,eptP_phi,ess0_phi,essD_phi,ecurr_phi,esDs_phi
+    Complex(pr) :: ejNxs_phi,ETENS_phi,esT_phi,xn1_phi,xn2_phi,rms1_phi
+    Complex(pr) :: rms2_phi,delN_phi,delP_phi,cj_jj
     Complex(pr), Allocatable :: cj_NP(:,:)
     Integer(ipr) :: tstart_ibet,tfinish_ibet
-    Complex(pr), Allocatable :: ekinN_rotated(:,:,:),ekinP_rotated(:,:,:),ecodi_rotated(:,:,:),ecoex_rotated(:,:,:),EVOL_rho_tau_rotated(:,:,:),&
-                                EVOL_rho_rho_rotated(:,:,:),ESURF_rho_drho_rotated(:,:,:),ESO_rho_nablaj_rotated(:,:,:),eptN_rotated(:,:,:),eptP_rotated(:,:,:),&
-                                ess0_rotated(:,:,:),essD_rotated(:,:,:),ecurr_rotated(:,:,:),esDs_rotated(:,:,:), ejNxs_rotated(:,:,:),ETENS_rotated(:,:,:),&
-                                esT_rotated(:,:,:),xn1_rotated(:,:,:),xn2_rotated(:,:,:),rms1_rotated(:,:,:),rms2_rotated(:,:,:),delN_rotated(:,:,:),delP_rotated(:,:,:)
+    Complex(pr), Allocatable :: ekinN_rotated(:,:,:),ekinP_rotated(:,:,:),ecodi_rotated(:,:,:),ecoex_rotated(:,:,:)
+    Complex(pr), Allocatable :: EVOL_rho_tau_rotated(:,:,:),EVOL_rho_rho_rotated(:,:,:)
+    Complex(pr), Allocatable :: ESURF_rho_drho_rotated(:,:,:),ESO_rho_nablaj_rotated(:,:,:)
+    Complex(pr), Allocatable :: eptN_rotated(:,:,:),eptP_rotated(:,:,:)
+    Complex(pr), Allocatable :: ess0_rotated(:,:,:),essD_rotated(:,:,:),ecurr_rotated(:,:,:),esDs_rotated(:,:,:)
+    Complex(pr), Allocatable :: ejNxs_rotated(:,:,:),ETENS_rotated(:,:,:),esT_rotated(:,:,:)
+    Complex(pr), Allocatable :: xn1_rotated(:,:,:),xn2_rotated(:,:,:),rms1_rotated(:,:,:),rms2_rotated(:,:,:)
+    Complex(pr), Allocatable :: delN_rotated(:,:,:),delP_rotated(:,:,:)
     ! Timing
     Call system_clock(tstart_ibet,clock_rate)
 
@@ -2005,7 +2032,9 @@ Contains
 
     Do jj=0,jjmax,jjstep
        facj=half*(two*jj+one)*integration_prefactor
-       cj=c_zero; ekinN=c_zero; ekinP=c_zero; ecodi=c_zero; ecoex=c_zero; EVOL_rho_tau=c_zero; EVOL_rho_rho=c_zero; ESURF_rho_drho=c_zero
+       cj=c_zero
+       ekinN=c_zero; ekinP=c_zero
+       ecodi=c_zero; ecoex=c_zero; EVOL_rho_tau=c_zero; EVOL_rho_rho=c_zero; ESURF_rho_drho=c_zero
        ESO_rho_nablaj=c_zero; eptN=c_zero; eptP=c_zero; ess0=c_zero; essD=c_zero; ecurr=c_zero; esDs=c_zero; ejNxs=c_zero
        ETENS=c_zero; esT=c_zero; xn1=c_zero; xn2=c_zero; rms1=c_zero; rms2=c_zero; delN=c_zero; delP=c_zero
        ! Angular momentum projection
@@ -2019,45 +2048,71 @@ Contains
           xn1_phi = c_zero; xn2_phi = c_zero; rms1_phi = c_zero; rms2_phi = c_zero; delN_phi = c_zero; delP_phi = c_zero
           Do iphin=1,maxphi
              Do iphip=1,maxphi
-                fac_overlap        = parity_prefac*rotated_overlap(ibet,iphin,1)*rotated_overlap(ibet,iphip,2)*ephicN(iphin,0)*ephicP(iphip,0)
-                fac_overlap_pi     = parity_prefac_pi*iv(jj)*rotated_overlap(maxbet+1-ibet,iphin,1)*rotated_overlap(maxbet+1-ibet,iphip,2)*ephicN(iphin,0)*ephicP(iphip,0)
+                fac_overlap        = parity_prefac*rotated_overlap(ibet,iphin,1)*rotated_overlap(ibet,iphip,2)
+                fac_overlap        = fac_overlap * ephicN(iphin,0)*ephicP(iphip,0)
+                fac_overlap_pi     = parity_prefac_pi*iv(jj)*rotated_overlap(maxbet+1-ibet,iphin,1)*rotated_overlap(maxbet+1-ibet,iphip,2)
+                fac_overlap_pi     = fac_overlap_pi * ephicN(iphin,0)*ephicP(iphip,0)
                 cj_phi             = cj_phi + fac_overlap+fac_overlap_pi
 
-                ekinN_phi          = ekinN_phi + fac_overlap*ekinN_rotated(ibet,iphin,iphip)+fac_overlap_pi*ekinN_rotated(maxbet+1-ibet,iphin,iphip)
-                ekinP_phi          = ekinP_phi + fac_overlap*ekinP_rotated(ibet,iphin,iphip)+fac_overlap_pi*ekinP_rotated(maxbet+1-ibet,iphin,iphip)
-                ecodi_phi          = ecodi_phi + fac_overlap*ecodi_rotated(ibet,iphin,iphip)+fac_overlap_pi*ecodi_rotated(maxbet+1-ibet,iphin,iphip)
-                ecoex_phi          = ecoex_phi + fac_overlap*ecoex_rotated(ibet,iphin,iphip)+fac_overlap_pi*ecoex_rotated(maxbet+1-ibet,iphin,iphip)
-                EVOL_rho_tau_phi   = EVOL_rho_tau_phi + fac_overlap*EVOL_rho_tau_rotated(ibet,iphin,iphip)+fac_overlap_pi*EVOL_rho_tau_rotated(maxbet+1-ibet,iphin,iphip)
-                EVOL_rho_rho_phi   = EVOL_rho_rho_phi + fac_overlap*EVOL_rho_rho_rotated(ibet,iphin,iphip)+fac_overlap_pi*EVOL_rho_rho_rotated(maxbet+1-ibet,iphin,iphip)
+                ekinN_phi          = ekinN_phi + fac_overlap*ekinN_rotated(ibet,iphin,iphip)
+                ekinN_phi          = ekinN_phi + fac_overlap_pi*ekinN_rotated(maxbet+1-ibet,iphin,iphip)
+                ekinP_phi          = ekinP_phi + fac_overlap*ekinP_rotated(ibet,iphin,iphip)
+                ekinP_phi          = ekinP_phi + fac_overlap_pi*ekinP_rotated(maxbet+1-ibet,iphin,iphip)
+                ecodi_phi          = ecodi_phi + fac_overlap*ecodi_rotated(ibet,iphin,iphip)
+                ecodi_phi          = ecodi_phi + fac_overlap_pi*ecodi_rotated(maxbet+1-ibet,iphin,iphip)
+                ecoex_phi          = ecoex_phi + fac_overlap*ecoex_rotated(ibet,iphin,iphip)
+                ecoex_phi          = ecoex_phi + fac_overlap_pi*ecoex_rotated(maxbet+1-ibet,iphin,iphip)
+                EVOL_rho_tau_phi = EVOL_rho_tau_phi + fac_overlap*EVOL_rho_tau_rotated(ibet,iphin,iphip)
+                EVOL_rho_tau_phi = EVOL_rho_tau_phi + fac_overlap_pi*EVOL_rho_tau_rotated(maxbet+1-ibet,iphin,iphip)
+                EVOL_rho_rho_phi = EVOL_rho_rho_phi + fac_overlap*EVOL_rho_rho_rotated(ibet,iphin,iphip)
+                EVOL_rho_rho_phi = EVOL_rho_rho_phi + fac_overlap_pi*EVOL_rho_rho_rotated(maxbet+1-ibet,iphin,iphip)
                 ESURF_rho_drho_phi = ESURF_rho_drho_phi + fac_overlap*ESURF_rho_drho_rotated(ibet,iphin,iphip) &
                                                          +fac_overlap_pi*ESURF_rho_drho_rotated(maxbet+1-ibet,iphin,iphip)
                 ESO_rho_nablaj_phi = ESO_rho_nablaj_phi + fac_overlap*ESO_rho_nablaj_rotated(ibet,iphin,iphip) &
                                                         + fac_overlap_pi*ESO_rho_nablaj_rotated(maxbet+1-ibet,iphin,iphip)
-                eptN_phi           = eptN_phi  + fac_overlap*eptN_rotated(ibet,iphin,iphip)  + fac_overlap_pi*eptN_rotated(maxbet+1-ibet,iphin,iphip)
-                eptP_phi           = eptP_phi  + fac_overlap*eptP_rotated(ibet,iphin,iphip)  + fac_overlap_pi*eptP_rotated(maxbet+1-ibet,iphin,iphip)
+                eptN_phi           = eptN_phi  + fac_overlap*eptN_rotated(ibet,iphin,iphip)
+                eptN_phi           = eptN_phi  + fac_overlap_pi*eptN_rotated(maxbet+1-ibet,iphin,iphip)
+                eptP_phi           = eptP_phi  + fac_overlap*eptP_rotated(ibet,iphin,iphip)
+                eptP_phi           = eptP_phi  + fac_overlap_pi*eptP_rotated(maxbet+1-ibet,iphin,iphip)
 
-                ess0_phi           = ess0_phi  + fac_overlap*ess0_rotated(ibet,iphin,iphip)  + fac_overlap_pi*ess0_rotated(maxbet+1-ibet,iphin,iphip)
-                essD_phi           = essD_phi  + fac_overlap*essD_rotated(ibet,iphin,iphip)  + fac_overlap_pi*essD_rotated(maxbet+1-ibet,iphin,iphip)
-                ecurr_phi          = ecurr_phi + fac_overlap*ecurr_rotated(ibet,iphin,iphip) + fac_overlap_pi*ecurr_rotated(maxbet+1-ibet,iphin,iphip)
-                esDs_phi           = esDs_phi  + fac_overlap*esDs_rotated(ibet,iphin,iphip)  + fac_overlap_pi*esDs_rotated(maxbet+1-ibet,iphin,iphip)
-                ejNxs_phi          = ejNxs_phi + fac_overlap*ejNxs_rotated(ibet,iphin,iphip) + fac_overlap_pi*ejNxs_rotated(maxbet+1-ibet,iphin,iphip)
+                ess0_phi           = ess0_phi  + fac_overlap*ess0_rotated(ibet,iphin,iphip)
+                ess0_phi           = ess0_phi  + fac_overlap_pi*ess0_rotated(maxbet+1-ibet,iphin,iphip)
+                essD_phi           = essD_phi  + fac_overlap*essD_rotated(ibet,iphin,iphip)
+                essD_phi           = essD_phi  + fac_overlap_pi*essD_rotated(maxbet+1-ibet,iphin,iphip)
+                ecurr_phi          = ecurr_phi + fac_overlap*ecurr_rotated(ibet,iphin,iphip)
+                ecurr_phi          = ecurr_phi + fac_overlap_pi*ecurr_rotated(maxbet+1-ibet,iphin,iphip)
+                esDs_phi           = esDs_phi  + fac_overlap*esDs_rotated(ibet,iphin,iphip)
+                esDs_phi           = esDs_phi  + fac_overlap_pi*esDs_rotated(maxbet+1-ibet,iphin,iphip)
+                ejNxs_phi          = ejNxs_phi + fac_overlap*ejNxs_rotated(ibet,iphin,iphip) 
+                ejNxs_phi          = ejNxs_phi + fac_overlap_pi*ejNxs_rotated(maxbet+1-ibet,iphin,iphip)
 
-                ETENS_phi          = ETENS_phi + fac_overlap*ETENS_rotated(ibet,iphin,iphip) + fac_overlap_pi*ETENS_rotated(maxbet+1-ibet,iphin,iphip)
-                esT_phi            = esT_phi   + fac_overlap*esT_rotated(ibet,iphin,iphip)   + fac_overlap_pi*esT_rotated(maxbet+1-ibet,iphin,iphip)
+                ETENS_phi          = ETENS_phi + fac_overlap*ETENS_rotated(ibet,iphin,iphip)
+                ETENS_phi          = ETENS_phi + fac_overlap_pi*ETENS_rotated(maxbet+1-ibet,iphin,iphip)
+                esT_phi            = esT_phi   + fac_overlap*esT_rotated(ibet,iphin,iphip)
+                esT_phi            = esT_phi   + fac_overlap_pi*esT_rotated(maxbet+1-ibet,iphin,iphip)
 
-                xn1_phi            = xn1_phi   + fac_overlap*xn1_rotated(ibet,iphin,iphip)   + fac_overlap_pi*xn1_rotated(maxbet+1-ibet,iphin,iphip)
-                xn2_phi            = xn2_phi   + fac_overlap*xn2_rotated(ibet,iphin,iphip)   + fac_overlap_pi*xn2_rotated(maxbet+1-ibet,iphin,iphip)
-                rms1_phi           = rms1_phi  + fac_overlap*rms1_rotated(ibet,iphin,iphip)  + fac_overlap_pi*rms1_rotated(maxbet+1-ibet,iphin,iphip)
-                rms2_phi           = rms2_phi  + fac_overlap*rms2_rotated(ibet,iphin,iphip)  + fac_overlap_pi*rms2_rotated(maxbet+1-ibet,iphin,iphip)
-                delN_phi           = delN_phi  + fac_overlap*delN_rotated(ibet,iphin,iphip)  + fac_overlap_pi*delN_rotated(maxbet+1-ibet,iphin,iphip)
-                delP_phi           = delP_phi  + fac_overlap*delP_rotated(ibet,iphin,iphip)  + fac_overlap_pi*delP_rotated(maxbet+1-ibet,iphin,iphip)
+                xn1_phi            = xn1_phi   + fac_overlap*xn1_rotated(ibet,iphin,iphip)
+                xn1_phi            = xn1_phi   + fac_overlap_pi*xn1_rotated(maxbet+1-ibet,iphin,iphip)
+                xn2_phi            = xn2_phi   + fac_overlap*xn2_rotated(ibet,iphin,iphip)
+                xn2_phi            = xn2_phi   + fac_overlap_pi*xn2_rotated(maxbet+1-ibet,iphin,iphip)
+                rms1_phi = rms1_phi  + fac_overlap*rms1_rotated(ibet,iphin,iphip)
+                rms1_phi = rms1_phi  + fac_overlap_pi*rms1_rotated(maxbet+1-ibet,iphin,iphip)
+                rms2_phi = rms2_phi  + fac_overlap*rms2_rotated(ibet,iphin,iphip)
+                rms2_phi = rms2_phi  + fac_overlap_pi*rms2_rotated(maxbet+1-ibet,iphin,iphip)
+                delN_phi = delN_phi  + fac_overlap*delN_rotated(ibet,iphin,iphip)
+                delN_phi = delN_phi  + fac_overlap_pi*delN_rotated(maxbet+1-ibet,iphin,iphip)
+                delP_phi = delP_phi  + fac_overlap*delP_rotated(ibet,iphin,iphip)
+                delP_phi = delP_phi  + fac_overlap_pi*delP_rotated(maxbet+1-ibet,iphin,iphip)
              End Do ! iphip
           End Do ! iphin
-          cj_phi=cj_phi/maxphi**2; ekinN_phi=ekinN_phi/maxphi**2; ekinP_phi=ekinP_phi/maxphi**2; ecodi_phi=ecodi_phi/maxphi**2; ecoex_phi=ecoex_phi/maxphi**2
-          EVOL_rho_tau_phi=EVOL_rho_tau_phi/maxphi**2; EVOL_rho_rho_phi=EVOL_rho_rho_phi/maxphi**2; ESURF_rho_drho_phi=ESURF_rho_drho_phi/maxphi**2
+          cj_phi=cj_phi/maxphi**2; ekinN_phi=ekinN_phi/maxphi**2
+          ekinP_phi=ekinP_phi/maxphi**2; ecodi_phi=ecodi_phi/maxphi**2; ecoex_phi=ecoex_phi/maxphi**2
+          EVOL_rho_tau_phi=EVOL_rho_tau_phi/maxphi**2
+          EVOL_rho_rho_phi=EVOL_rho_rho_phi/maxphi**2; ESURF_rho_drho_phi=ESURF_rho_drho_phi/maxphi**2
           ESO_rho_nablaj_phi=ESO_rho_nablaj_phi/maxphi**2; eptN_phi=eptN_phi/maxphi**2; eptP_phi=eptP_phi/maxphi**2
-          ess0_phi=ess0_phi/maxphi**2; essD_phi=essD_phi/maxphi**2; ecurr_phi=ecurr_phi/maxphi**2; esDs_phi=esDs_phi/maxphi**2; ejNxs_phi=ejNxs_phi/maxphi**2
-          ETENS_phi=ETENS_phi/maxphi**2; esT_phi=esT_phi/maxphi**2; xn1_phi=xn1_phi/maxphi**2; xn2_phi=xn2_phi/maxphi**2;
+          ess0_phi=ess0_phi/maxphi**2; essD_phi=essD_phi/maxphi**2; ecurr_phi=ecurr_phi/maxphi**2
+          esDs_phi=esDs_phi/maxphi**2; ejNxs_phi=ejNxs_phi/maxphi**2
+          ETENS_phi=ETENS_phi/maxphi**2; esT_phi=esT_phi/maxphi**2; xn1_phi=xn1_phi/maxphi**2; xn2_phi=xn2_phi/maxphi**2
           rms1_phi=rms1_phi/maxphi**2; rms2_phi=rms2_phi/maxphi**2; delN_phi=delN_phi/maxphi**2; delP_phi=delP_phi/maxphi**2
 
           If(AMP_is_on == 1) Then
@@ -2132,8 +2187,11 @@ Contains
                    cj_phi=c_zero
                    Do iphin=1,maxphi
                       Do iphip=1,maxphi
-                         fac_overlap=parity_prefac*rotated_overlap(ibet,iphin,1)*rotated_overlap(ibet,iphip,2)*ephicN(iphin,nn_neut)*ephicP(iphip,nn_prot)
-                         fac_overlap_pi=parity_prefac_pi*iv(jj)*rotated_overlap(maxbet+1-ibet,iphin,1)*rotated_overlap(maxbet+1-ibet,iphip,2)*ephicN(iphin,nn_neut)*ephicP(iphip,nn_prot)
+                         fac_overlap=parity_prefac*rotated_overlap(ibet,iphin,1)*rotated_overlap(ibet,iphip,2)
+                         fac_overlap=fac_overlap*ephicN(iphin,nn_neut)*ephicP(iphip,nn_prot)
+                         fac_overlap_pi=parity_prefac_pi*iv(jj)*rotated_overlap(maxbet+1-ibet,iphin,1)
+                         fac_overlap_pi=fac_overlap_pi*rotated_overlap(maxbet+1-ibet,iphip,2)
+                         fac_overlap_pi=fac_overlap_pi*ephicN(iphin,nn_neut)*ephicP(iphip,nn_prot)
                          cj_phi=cj_phi+fac_overlap+fac_overlap_pi
                       End Do
                    End Do
@@ -2166,9 +2224,10 @@ Contains
        Deallocate(cj_NP)
     End If
 
-    Deallocate(ekinN_rotated,ekinP_rotated,ecodi_rotated,ecoex_rotated,EVOL_rho_tau_rotated,EVOL_rho_rho_rotated,ESURF_rho_drho_rotated,&
-               ESO_rho_nablaj_rotated,eptN_rotated,eptP_rotated,ess0_rotated,essD_rotated,ecurr_rotated,esDs_rotated,ejNxs_rotated,&
-               ETENS_rotated,esT_rotated,xn1_rotated,xn2_rotated,rms1_rotated,rms2_rotated,delN_rotated,delP_rotated)
+    Deallocate(ekinN_rotated,ekinP_rotated,ecodi_rotated,ecoex_rotated,EVOL_rho_tau_rotated,EVOL_rho_rho_rotated)
+    Deallocate(ESURF_rho_drho_rotated,ESO_rho_nablaj_rotated,eptN_rotated,eptP_rotated,ess0_rotated,essD_rotated,ecurr_rotated)
+    Deallocate(esDs_rotated,ejNxs_rotated,ETENS_rotated,esT_rotated,xn1_rotated)
+    Deallocate(xn2_rotated,rms1_rotated,rms2_rotated,delN_rotated,delP_rotated)
 
     ! Timing
     Call system_clock(tfinish_ibet,clock_rate)
@@ -2179,10 +2238,11 @@ Contains
   !> This routine prints to file the symmetry-projected quantities.
   !==================================================================
   Subroutine print_project()
-    Use HFBTHO, Only : AMP_is_on,PNP_is_on,amas,r00,tz
+    Use HFBTHO, Only : AMP_is_on,PNP_is_on,amas,r00,tz,lproj
     Use UNEDF, Only : use_j2terms
 
     Integer(ipr) :: ibet,jj,beta_active_sum,jjmax,iphi,nn_neut,nn_prot
+    Integer(ipr) :: tstart,tfinish,clock_rate
     Real(pr) :: cjtot,cnztot,ekt(3),ecoul,evol,esurf,eso,ept(3),ess0,essD,ecurr,esDs,ejNxs,etens,esT,eteven,etodd,eproj,&
                 cjnorm,cjnormtot,cnznorm,cnznormtot
     Real(pr) :: xn(3),rms(3),del(2),r212,r222,RpRMSsq,RnRMSsq,DarwinFoldy,rc
@@ -2196,8 +2256,8 @@ Contains
        Write(lproj,'(3x,a,4x,a,2x,a,5x,a,5x,a)') '---','-------','---','-----------------------','-----------------------'
        beta_active_sum=0
        Do ibet=1,maxbet
-          Write(lproj,'(2x,i3,3x,f9.6,2x,i2,3x,f12.9,1x,f12.9,"i",2x,f12.9,1x,f12.9,"i")') ibet,betabs(ibet),beta_active_gthr(ibet), &
-                        rotated_overlap(ibet,1,1),rotated_overlap(ibet,1,2)
+          Write(lproj,'(2x,i3,3x,f9.6,2x,i2,3x,f12.9,1x,f12.9,"i",2x,f12.9,1x,f12.9,"i")') ibet,betabs(ibet), &
+                beta_active_gthr(ibet),rotated_overlap(ibet,1,1),rotated_overlap(ibet,1,2)
           beta_active_sum=beta_active_sum+beta_active_gthr(ibet)
        End Do
        Write(lproj,'(19x,a)') '---'
@@ -2236,7 +2296,8 @@ Contains
        Do nn_neut=-maxN/2,maxN/2
           Do nn_prot=-maxP/2,maxP/2
              cnztot=cnztot+projected_NP(0,nn_neut,nn_prot)
-             Write(lproj,'(16x,f6.2,2x,f6.2,3x,f12.9,2x,f12.9)') tz(1)+nn_neut*2, tz(2)+nn_prot*2, projected_NP(0,nn_neut,nn_prot),cnztot
+                     Write(lproj, '(i12,14x,i12,7x,f12.9,2x,f12.9)') tz(1)+nn_neut*2, tz(2)+nn_prot*2, &
+                                                  projected_NP(0,nn_neut,nn_prot),cnztot
           End Do
        End Do
        Write(lproj,'(50x,a)') '---------'
@@ -2248,8 +2309,10 @@ Contains
        Write(lproj,'(a)')     '  ============================================================================'
        Write(lproj,'(a)')     '  ==========   Mesh in rotational angle beta and gauge angle phi    =========='
        Write(lproj,'(a)')     '  ============================================================================'
-       Write(lproj,'(3x,a,4x,a,3x,a,2x,a,4x,a,10x,a,13x,a)') 'ibet','beta','active','iphi','phi','overlap neutrons','overlap protons'
-       Write(lproj,'(3x,a,4x,a,2x,a,4x,a,3x,a,5x,a,5x,a)') '---','-------','---','---','-------','-----------------------','-----------------------'
+       Write(lproj,'(3x,a,4x,a,3x,a,2x,a,4x,a,10x,a,13x,a)') 'ibet','beta','active', &
+            'iphi','phi','overlap neutrons','overlap protons'
+       Write(lproj,'(3x,a,4x,a,3x,a,2x,a,5x,a,5x,a,5x,a)') '---','-------','---', &
+            '---','-------','-----------------------','-----------------------'
        beta_active_sum=0
        Do ibet=1,maxbet
           beta_active_sum=beta_active_sum+beta_active_gthr(ibet)
@@ -2274,7 +2337,8 @@ Contains
        Do jj=0,maxj,jjstep
           cjtot=cjtot+abs(projected_overlap(jj))
           cjnormtot=cjnormtot+abs(projected_overlap(jj))/cjnorm
-          Write(lproj,'(5x,i3,7x,f10.7,7x,f10.7,7x,f10.7,7x,f10.7)')  jj,projected_overlap(jj),cjtot,projected_overlap(jj)/cjnorm,cjnormtot
+          Write(lproj,'(f4.1,7x,f10.7,7x,f10.7,7x,f10.7,7x,f10.7)') jj,projected_overlap(jj),cjtot,&
+                                                            projected_overlap(jj)/cjnorm,cjnormtot
        End Do
        Write(lproj,'(32x,a,24x,a)') ' ---------',' ---------'
        Write(lproj,'(32x,f10.7,24x,f10.7)') cjtot,cjnormtot
@@ -2391,15 +2455,23 @@ Contains
     Write(lproj,'(a)')     '  ============================================================================'
     Write(lproj,'(43x,a,7x,a,8x,a)') 'seconds','minutes','hours'
     Write(lproj,'(43x,a,7x,a,7x,a)') '-------','-------','-------'
-    Write(lproj,'(a37,1x,f12.2,2x,f12.2,2x,f12.2)') '  Total clock time:                  ', Real(tfinish-tstart)/ Real(clock_rate),Real(tfinish-tstart)/(Real(clock_rate)*60_pr),&
-                                                                                             Real(tfinish-tstart)/(Real(clock_rate)*60_pr*60_pr)
+    Write(lproj,'(a37,1x,f12.2,2x,f12.2,2x,f12.2)') '  Total clock time:                  ', &
+         Real(tfinish-tstart)/ Real(clock_rate), &
+         Real(tfinish-tstart)/(Real(clock_rate)*60_pr), &
+         Real(tfinish-tstart)/(Real(clock_rate)*60_pr*60_pr)
     Write(lproj,'(43x,a)') '-----------------------------------'
-    Write(lproj,'(a37,1x,f12.2,2x,f12.2,2x,f12.2)') '  Time in initialization routines:   ',time_ibet(1),time_ibet(1)/60_pr,time_ibet(1)/(60_pr*60_pr)
-    Write(lproj,'(a37,1x,f12.2,2x,f12.2,2x,f12.2)') '  Time in calculate_rotation_matrix: ',time_ibet(2),time_ibet(2)/60_pr,time_ibet(2)/(60_pr*60_pr)
-    Write(lproj,'(a37,1x,f12.2,2x,f12.2,2x,f12.2)') '  Time in calculate_overlaps:        ',time_ibet(3),time_ibet(3)/60_pr,time_ibet(3)/(60_pr*60_pr)
-    Write(lproj,'(a37,1x,f12.2,2x,f12.2,2x,f12.2)') '  Time in calculate_densities:       ',time_ibet(4),time_ibet(4)/60_pr,time_ibet(4)/(60_pr*60_pr)
-    Write(lproj,'(a37,1x,f12.2,2x,f12.2,2x,f12.2)') '  Time in calculate_energies:        ',time_ibet(5),time_ibet(5)/60_pr,time_ibet(5)/(60_pr*60_pr)
-    Write(lproj,'(a37,1x,f12.2,2x,f12.2,2x,f12.2)') '  Time in project:                   ',time_ibet(6),time_ibet(6)/60_pr,time_ibet(6)/(60_pr*60_pr)
+    Write(lproj,'(a37,1x,f12.2,2x,f12.2,2x,f12.2)') '  Time in initialization routines:   ',time_ibet(1),time_ibet(1)/60_pr,&
+                                       time_ibet(1)/(60_pr*60_pr)
+     Write(lproj,'(a37,1x,f12.2,2x,f12.2,2x,f12.2)') '  Time in calculate_rotation_matrix: ',time_ibet(2),time_ibet(2)/60_pr,&
+                                                      time_ibet(2)/(60_pr*60_pr)
+    Write(lproj,'(a37,1x,f12.2,2x,f12.2,2x,f12.2)') '  Time in calculate_overlaps:        ',time_ibet(3),time_ibet(3)/60_pr,&
+                                                      time_ibet(3)/(60_pr*60_pr)
+    Write(lproj,'(a37,1x,f12.2,2x,f12.2,2x,f12.2)') '  Time in calculate_densities:       ',time_ibet(4),time_ibet(4)/60_pr,&
+                                                      time_ibet(4)/(60_pr*60_pr)
+    Write(lproj,'(a37,1x,f12.2,2x,f12.2,2x,f12.2)') '  Time in calculate_energies:        ',time_ibet(5),time_ibet(5)/60_pr,&
+                                                      time_ibet(5)/(60_pr*60_pr)
+    Write(lproj,'(a37,1x,f12.2,2x,f12.2,2x,f12.2)') '  Time in project:                   ',time_ibet(6),time_ibet(6)/60_pr,&
+                                                      time_ibet(6)/(60_pr*60_pr)
 
   End Subroutine print_project
   !==========================================================
@@ -2597,7 +2669,8 @@ Contains
                                Do jj1=0,(lim1+lim3)/2
                                   Do kk1=0,(lim1+lim2)/2
                                      If(lim3-ii1-jj1+kk1 >= 0 .And. lim2-ii1-kk1+jj1 >= 0 .And. lim1-jj1-kk1+ii1 >= 0) Then
-                                        csum1=(ggmat11**ii1)*(ggmat22**jj1)*(ggmat33**kk1)*fi(ii1)*fi(jj1)*fi(kk1)*two**(-ii1-jj1-kk1)
+                                        csum1=(ggmat11**ii1)*(ggmat22**jj1)*(ggmat33**kk1)
+                 csum1=csum1*fi(ii1)*fi(jj1)*fi(kk1)*two**(-ii1-jj1-kk1)
                                         csum2=ggmat12**(lim3-ii1-jj1+kk1)*fi(lim3-ii1-jj1+kk1)
                                         csum3=ggmat13**(lim2-ii1-kk1+jj1)*fi(lim2-ii1-kk1+jj1)
                                         csum4=ggmat23**(lim1-jj1-kk1+ii1)*fi(lim1-jj1-kk1+ii1)
@@ -2613,7 +2686,8 @@ Contains
                                      Do ll1=0,mm2
                                         If(mm4-ii1-jj1 >= 0 .And. mm5-kk1-ll1 >= 0 .And. mm1-ii1-kk1 >= 0 .And. mm2-jj1-ll1 >= 0 &
                                                                                    .And. mm6-mm1-mm2+ii1+jj1+kk1+ll1 >= 0) Then
-                                           asum1=(kkmat11**ii1)*(kkmat12**jj1)*(kkmat21**kk1)*(kkmat22**ll1)*fi(ii1)*fi(jj1)*fi(kk1)*fi(ll1)
+                                           asum1=(kkmat11**ii1)*(kkmat12**jj1)*(kkmat21**kk1)*(kkmat22**ll1)
+                 asum1=asum1*fi(ii1)*fi(jj1)*fi(kk1)*fi(ll1)
                                            asum2=kkmat13**(mm4-ii1-jj1)*fi(mm4-ii1-jj1)
                                            asum3=kkmat23**(mm5-kk1-ll1)*fi(mm5-kk1-ll1)
                                            asum4=kkmat31**(mm1-ii1-kk1)*fi(mm1-ii1-kk1)
