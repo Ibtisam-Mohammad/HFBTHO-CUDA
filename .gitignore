@@ -24,6 +24,8 @@ __pycache__/
 # HFBTHO Output Files (Binary/Restart)
 *.rec
 *.log
+fort.*
+
 
 # Editors
 .vscode/
@@ -37,3 +39,6 @@ Thumbs.db
 
 # Explicit Exceptions (Keep reference outputs if needed, though usually gitignoring large outputs is best)
 !tests/baseline_results.json
+# HANDOFF_GPU_PORTING.md
+# HFBTHO_Python_Wrapper_Report.md
+# refactoring_plan.md

@@ -7,7 +7,17 @@ else
       THREAD_LIBRARY =
 endif
 
+
+# Additional flags
+OPTIONS += -DGOGNY_SYMMETRIES=1
+
+NVC = nvcc
+CUDA_FLAGS = -O3 -c
+CUDA_LIBS = -lcudart -lcublas
+
 # Object files
+HFBTHO_GPU_KERNELS_OBJ        = hfbtho_gpu_kernels.o
+HFBTHO_GPU_BRIDGE_OBJ         = hfbtho_gpu_bridge.o
 HFBTHO_VERSION_OBJ            = hfbtho_version.o
 HFBTHO_UTILITIES_OBJ          = hfbtho_utilities.o
 HFBTHO_ELLIPTIC_INTEGRALS_OBJ = hfbtho_elliptic_integrals.o
@@ -99,7 +109,8 @@ HFBTHO_ALL_DEPS = $(HFBTHO_LIBRARY_OBJ) $(HFBTHO_SOLVER_OBJ) $(HFBTHO_IO_OBJ) $(
                   $(HFBTHO_LIPKIN_OBJ) $(HFBTHO_LARGE_SCALE_OBJ) $(HFBTHO_MULTIPOLE_MOMENTS_OBJ) $(HFBTHO_LOCALIZATION_OBJ) \
                   $(HFBTHO_GOGNY_OBJ) $(HFBTHO_STORAGE_OBJ) $(HFBTHO_CANONICAL_OBJ) $(HFBTHO_GAUSS_OBJ) $(HFBTHO_MATH_OBJ) \
                   $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_UNEDF_OBJ) $(HFBTHO_BESSEL_OBJ) $(HFBTHO_ELLIPTIC_INTEGRALS_OBJ) \
-                  $(HFBTHO_UTILITIES_OBJ) $(HFBTHO_VERSION_OBJ) $(HFBTHO_INTERFACE_OBJ)
+                  $(HFBTHO_UTILITIES_OBJ) $(HFBTHO_VERSION_OBJ) $(HFBTHO_INTERFACE_OBJ) \
+                  $(HFBTHO_GPU_KERNELS_OBJ) $(HFBTHO_GPU_BRIDGE_OBJ)
 
 # ============================== RULES ===============================
 $(HFBTHO_VERSION_OBJ)            : hfbtho_version.f90 $(HFBTHO_VERSION_DEPS)
@@ -124,12 +135,21 @@ $(HFBTHO_THO_OBJ)                : hfbtho_tho.f90 $(HFBTHO_THO_DEPS)
 $(HFBTHO_PNP_OBJ)                : hfbtho_pnp.f90 $(HFBTHO_PNP_DEPS)
 $(HFBTHO_PROJECTIONS_OBJ)        : hfbtho_projections.f90 $(HFBTHO_PROJECTIONS_DEPS)
 $(HFBTHO_IO_OBJ)                 : hfbtho_io.f90 $(HFBTHO_IO_DEPS)
-$(HFBTHO_SOLVER_OBJ)             : hfbtho_solver.f90 $(HFBTHO_SOLVER_DEPS)
+$(HFBTHO_SOLVER_OBJ)             : hfbtho_solver.f90 $(HFBTHO_SOLVER_DEPS) $(HFBTHO_GPU_BRIDGE_OBJ)
 $(HFBTHO_LIBRARY_OBJ)            : hfbtho_library.f90 $(HFBTHO_LIBRARY_DEPS)
 $(HFBTHO_MAIN_OBJ)               : hfbtho_main.f90 $(HFBTHO_MAIN_DEPS)
 $(HFBTHO_INTERFACE_OBJ)          : hfbtho_interface.f90 $(HFBTHO_INTERFACE_DEPS)
 
+
 # Compiling
+%.o: %.cu
+ifeq ($(VERBOSE),1)
+	$(NVC) -c $< $(CUDA_FLAGS)
+else
+	@echo "Compiling  \"$@\"..."
+	@$(NVC) -c $< $(CUDA_FLAGS)
+endif
+
 %.o: %.f90
 ifeq ($(VERBOSE),1)
 	$(FORTRAN_MPI) -c $< $(FORMAT_F90) $(OPTIONS)
@@ -141,10 +161,10 @@ endif
 # HFBTHO: executable
 $(HFBTHO_EXE): $(HFBTHO_ALL_DEPS) $(HFBTHO_MAIN_OBJ)
 ifeq ($(VERBOSE),1)
-	$(FORTRAN_MPI) $(FORMAT_F90) $(OPTIONS) -o $@ $^ $(LINEAR_ALGEBRA)
+	$(FORTRAN_MPI) $(FORMAT_F90) $(OPTIONS) -o $@ $^ $(LINEAR_ALGEBRA) $(CUDA_LIBS)
 else
 	@echo "Linking \"$@\"..."
-	@$(FORTRAN_MPI) $(FORMAT_F90) $(OPTIONS) -o $@ $^ $(LINEAR_ALGEBRA)
+	@$(FORTRAN_MPI) $(FORMAT_F90) $(OPTIONS) -o $@ $^ $(LINEAR_ALGEBRA) $(CUDA_LIBS)
 endif
 
 # HFBTHO: static library

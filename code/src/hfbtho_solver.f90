@@ -141,12 +141,14 @@ Contains
   ! nuclei (even-even, odd-even, odd-odd), and neutron drops.
   !=======================================================================
   Subroutine HFBTHO_DFT_SOLVER(filename_binary)
+    Use HFBTHO_GPU
     Use UNEDF, Only : read_UNEDF_NAMELIST,print_functional_parameters,is_NEDF
     Use HFBTHO_io, Only : set_ASCII_filenames,inout,VERSION_READ
     Use HFBTHO_Gauss, Only : gausspoints,gaupol
     Use HFBTHO_Gogny, Only : matrix_elements_calculated
     Use HFBTHO_multipole_moments, Only : numberCons,multLambda,multLag,multRequested
     Use HFBTHO_PNP, Only : keypjn,keypjp,iproj,npr1pj,npr2pj
+
 #if(USE_QRPA==1)
     Use HFBTHO_storage, Only : save_HFBTHO_solution
 #endif
@@ -168,6 +170,7 @@ Contains
 #endif
     
     Call Bind_Globals(Main_State)
+    Call gpu_init(0)
 
     !-------------------------------------------------------------
     ! Initializing all according to *_INI values

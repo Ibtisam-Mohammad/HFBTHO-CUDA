@@ -26,6 +26,7 @@ class ScalarResults:
 class SimulationResult:
     scalars: ScalarResults = field(default_factory=ScalarResults)
     canonical: Dict[str, Any] = field(default_factory=dict)
+    density: Optional[Any] = None # Numpy array or list
     
 def read_thoout(filename: str) -> SimulationResult:
     """Parses thoout.dat and returns a structured SimulationResult."""

@@ -23,8 +23,8 @@ def run_solver(thread_id):
     solver.iterations.number_iterations = 20
     
     # Run
-    solver.run(output_prefix=f"thread_{thread_id}")
-    energy = solver.scalars.total_energy
+    result = solver.run(output_prefix=f"thread_{thread_id}")
+    energy = result.scalars.total_energy
     print(f"Thread {thread_id} Finished. Energy: {energy}")
     return energy
 

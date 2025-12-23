@@ -172,7 +172,9 @@ Module HFBTHO_Gogny
   !$OMP THREADPRIVATE(VzGogny,VrGogny)
   !$OMP THREADPRIVATE(gamma_g_dir,gamma_g_exc,delta_g_dir)
   !$OMP THREADPRIVATE(coulf_g_dir,coulf_g_exc,coulf_d_dir)
+#if(GOGNY_SYMMETRIES==0)
   !$OMP THREADPRIVATE(Vz_Gogny,Vr_Gogny)
+#endif
   !$OMP THREADPRIVATE(matrix_elements_calculated)
   !$OMP THREADPRIVATE(Zblock,NBlock,T_z,T_r,Cp2c,ME1D)
 
@@ -257,12 +259,8 @@ Contains
 #if(GOGNY_SYMMETRIES==1)
     n_rlx = Max(2*nrx,nlx)
     If(.not.force_is_dme) Then
-       !$OMP Parallel Default(None)&
-       !$OMP& SHARED(nzx,nttx,nrr,nll,nss,noo,nzzx,nzz,ib_zrls,id,ia,nbx,&
-       !$OMP&        i_zrls,rk,ak,VzGogny,ntx,nz,nr,nl,ns,nox,nrx,nrlx,n_rlx,&
-       !$OMP&        W_g,B_g,H_g,M_g,VrGogny,allibro,nhhdim,nhhdim2,nhhdim3,&
-       !$OMP&        gamma_g_dir,gamma_g_exc,delta_g_dir,brout,n_g_all,n_g, &
-       !$OMP&        V_g_coul,coulf_g_dir,coulf_g_exc,coulf_d_dir,icou,e2charg) &
+       !$OMP Parallel &
+       !$OMP& SHARED(e2charg, n_rlx) &
        !$OMP& PRIVATE(nzac,Zrho_n_dir,Zrho_p_dir,Zrho_n_exc,Zrho_p_exc,&
        !$OMP&         Zkap_n_dir,Zkap_p_dir,zc,za,itb,rb,lb,sb,npb,nlb,itd,npd,&
        !$OMP&         rd,ld,sd,nld,izb,zb,ibb,idb,imb,ibbx,jb,nb,izd,zd,ibd,jd,&
@@ -622,11 +620,7 @@ Contains
        !$OMP End Do
        !$OMP End Parallel
     Else
-       !$OMP Parallel Default(None)&
-       !$OMP& SHARED(nzx,nttx,nrr,nll,nss,noo,nzzx,nzz,ib_zrls,id,ia,nbx,&
-       !$OMP&        i_zrls,rk,ak,VzGogny,ntx,nz,nr,nl,ns,nox,nrx,nrlx,n_rlx,&
-       !$OMP&        W_g,B_g,H_g,M_g,VrGogny,allibro,nhhdim,nhhdim2,nhhdim3,&
-       !$OMP&        gamma_g_dir,gamma_g_exc,delta_g_dir,brout,n_g,force_is_dme) &
+       !$OMP Parallel &
        !$OMP& PRIVATE(nzac,Zrho_n_dir,Zrho_p_dir,Zrho_n_exc,Zrho_p_exc,&
        !$OMP&         Zkap_n_dir,Zkap_p_dir,zc,za,itb,rb,lb,sb,npb,nlb,itd,npd,&
        !$OMP&         rd,ld,sd,nld,izb,zb,ibb,idb,imb,ibbx,jb,nb,izd,zd,ibd,jd,&
@@ -959,8 +953,8 @@ Contains
     If(Allocated(VzGogny)) Deallocate(VzGogny)
     Allocate(VzGogny(1:n_g_all,0:ii))
     VzGogny(1:n_g_all,0) = zero
-    !$OMP Parallel Default(None) &
-    !$OMP& SHARED(n,Zblock,VzGogny,mu_g_all,bz,n_g_all) &
+    !$OMP Parallel &
+    !$OMP& SHARED(n) &
     !$OMP& PRIVATE(nzi,nzj,nzk,nzl,ii,ig,Vz)
     !$OMP DO SCHEDULE(DYNAMIC)
     Do nzi = 0,n
@@ -1277,8 +1271,8 @@ Contains
     ! The actual calculation of the matrix elements is done below using
     ! the flags that were set on the previous loop
 
-    !$OMP Parallel Default(None) &
-    !$OMP& SHARED(ilauf,nr_flag,nl_flag,ir_flag,VrGogny,n_g_all) &
+    !$OMP Parallel &
+    !$OMP& SHARED(ilauf,nr_flag,nl_flag,ir_flag) &
     !$OMP& PRIVATE(ii,nra,nrb,nrc,nrd,nla,nlb,nlc,nld,ir_abcd,ig)
     !$OMP DO SCHEDULE(DYNAMIC)
     Do ii = 0,ilauf-1

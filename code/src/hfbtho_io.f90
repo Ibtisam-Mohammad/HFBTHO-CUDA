@@ -179,15 +179,15 @@ Contains
 #if(USE_MPI==0)
     do_print = 1
     If(toggle_output) Then
-       Open(lout,file=output_name,status='unknown')
-       If(lout < lfile) Open(lfile,file=dat_name,status='unknown')
+       Open(unit=lout,file=output_name,status='unknown')
+       Open(unit=lfile,file=dat_name,status='unknown')
     End If
 #else
     If(team_rank == 0) Then
        do_print = 1
        If(toggle_output) Then
-          Open(lout,file=output_name,status='unknown')
-          If(lout < lfile) Open(lfile,file=dat_name,status='unknown')
+          Open(NewUnit=lout,file=output_name,status='unknown')
+          Open(NewUnit=lfile,file=dat_name,status='unknown')
        End If
     Else
        do_print = 0

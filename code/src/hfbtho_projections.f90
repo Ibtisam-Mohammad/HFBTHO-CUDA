@@ -2296,7 +2296,7 @@ Contains
        Do nn_neut=-maxN/2,maxN/2
           Do nn_prot=-maxP/2,maxP/2
              cnztot=cnztot+projected_NP(0,nn_neut,nn_prot)
-                     Write(lproj, '(i12,14x,i12,7x,f12.9,2x,f12.9)') tz(1)+nn_neut*2, tz(2)+nn_prot*2, &
+                     Write(lproj, '(i12,14x,i12,7x,f12.9,2x,f12.9)') Nint(tz(1)+nn_neut*2), Nint(tz(2)+nn_prot*2), &
                                                   projected_NP(0,nn_neut,nn_prot),cnztot
           End Do
        End Do
