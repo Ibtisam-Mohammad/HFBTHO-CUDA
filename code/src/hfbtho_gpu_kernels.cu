@@ -145,6 +145,19 @@ __device__ int dev_i_zrls(int z, int r, int l, int s_idx, int nzx, int nrx, int 
 
 
 // ----------------------------------------------------------------------
+// DEBUG KERNELS
+// ----------------------------------------------------------------------
+__global__ void k_debug_check_nan(double* data, int size, int id) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= size) return;
+    if (isnan(data[idx]) || isinf(data[idx])) {
+        // Limit printing to avoid flooding
+        if (idx < 100 || idx % 1000 == 0)
+            printf("GPU_FATAL: NaN/Inf detected in Array ID %d at idx=%d val=%f\n", id, idx, data[idx]);
+    }
+}
+
+// ----------------------------------------------------------------------
 // KERNELS
 // ----------------------------------------------------------------------
 
@@ -215,11 +228,15 @@ __global__ void k_phase1_zrho(
             int ndb_idx = (nd - 1) + (nb - 1) * idb;
             
             // Accessing d_rk:
-            // d_rk[ndb_idx + (ibb-1)*ndx] (Neutron)
-            double val_rho_n = d_rk[ndb_idx + (ibb-1)*ndx] * 0.5;
-            double val_rho_p = d_rk[ndb_idx + (ibbx-1)*ndx] * 0.5;
-            double val_kap_n = d_ak[ndb_idx + (ibb-1)*ndx];
-            double val_kap_p = d_ak[ndb_idx + (ibbx-1)*ndx];
+            // Stride is ndx*ndx because rk is (ndx^2, 2*nbx)
+            long long rk_stride = (long long)ndx * ndx;
+            long long ind_rk = ndb_idx + (ibb-1)*rk_stride;
+            
+            double val_rho_n = d_rk[ind_rk] * 0.5;
+            double val_rho_p = d_rk[ind_rk + nbx*rk_stride] * 0.5; 
+            
+            double val_kap_n = d_ak[ind_rk];
+            double val_kap_p = d_ak[ind_rk + nbx*rk_stride];
 
             // Vz Indices
             int iz_abcd, iz_abdc, iz_acbd;
@@ -238,8 +255,16 @@ __global__ void k_phase1_zrho(
             double V_acbd = d_VzGogny[(ig) + n_g_all * (iz_acbd)];
             
 
-            
             // Accumulate Zrho
+            double term_n = V_abcd * val_rho_n;
+            
+            if (isnan(term_n)) {
+                 printf("GPU_FATAL: Phase1 NaN Gen. ig=%d itb=%d itd=%d ind_rk=%d iz=%d rho=%f V=%f\n", 
+                        ig, itb, itd, ind_rk, iz_abcd, val_rho_n, V_abcd);
+                 // Force crash or return to avoid spam
+                 // asm("trap;"); 
+                 return;
+            }
             // Indexing: (ig, rd, rb, nld, nlb, npb)
             // Dims: (n_g, nrx+1, nrx+1, 2, 2, nox+1)
             int dim_g = n_g_all;
@@ -419,10 +444,11 @@ __global__ void k_phase2_gamma(
 
 
 
-                        atomicAdd(&d_gamma_g_dir[nac_idx + (iba-1)*ndx], gamma_n_inc);
-                        atomicAdd(&d_gamma_g_dir[nac_idx + (ibax-1)*ndx], gamma_p_inc);
-                        atomicAdd(&d_delta_g_dir[nac_idx + (iba-1)*ndx], delta_n_inc);
-                        atomicAdd(&d_delta_g_dir[nac_idx + (ibax-1)*ndx], delta_p_inc);
+                        long long gamma_stride = (long long)ndx * ndx;
+                        atomicAdd(&d_gamma_g_dir[nac_idx + (iba-1)*gamma_stride], gamma_n_inc);
+                        atomicAdd(&d_gamma_g_dir[nac_idx + (ibax-1)*gamma_stride], gamma_p_inc);
+                        atomicAdd(&d_delta_g_dir[nac_idx + (iba-1)*gamma_stride], delta_n_inc);
+                        atomicAdd(&d_delta_g_dir[nac_idx + (ibax-1)*gamma_stride], delta_p_inc);
                     }
                 }
             }
@@ -474,6 +500,26 @@ void gpu_launch_gogny_kernel(
 
     dim3 grid_phase2( (n_g_all + 127)/128, ntx, ntx ); 
     dim3 block_phase2(128, 1, 1);
+    
+    // DEBUG: Check Inputs Once
+    static bool checked_inputs = false;
+    if (!checked_inputs) {
+        printf("GPU_DEBUG: Checking Inputs for NaN...\n");
+        // Check RK/AK
+        int rk_size = ndx * ndx;
+        k_debug_check_nan<<<(rk_size+255)/256, 256>>>(d_rk, rk_size, 1);
+        k_debug_check_nan<<<(rk_size+255)/256, 256>>>(d_ak, rk_size, 2);
+
+        int Vz_Size = 25000; // Increased safety
+        int Vr_Size = 500000;
+        k_debug_check_nan<<<(Vz_Size+255)/256, 256>>>(d_VzGogny, Vz_Size, 3);
+        k_debug_check_nan<<<(Vr_Size+255)/256, 256>>>(d_VrGogny, Vr_Size, 4);
+        
+        k_debug_check_nan<<<(n_g_all+255)/256, 256>>>(d_Wg, n_g_all, 6);
+        
+        CHECK_CUDA(cudaDeviceSynchronize());
+        checked_inputs = true;
+    }
 
     for (int nzac = 1; nzac <= nzac_max; nzac++) {
         int zc = (nzac - 1) % nzx_dim;
@@ -490,6 +536,13 @@ void gpu_launch_gogny_kernel(
             d_nzz, d_nzzx, d_ib_zrls, d_i_zrls, d_id, d_ia,
             za, zc
         );
+        CHECK_CUDA(cudaGetLastError());
+        
+        // DEBUG: Check Zrho after Phase 1
+        // ID 5: Zrho
+        int zrho_elems = (int)(zrho_chunk_size * 6);
+        k_debug_check_nan<<<(zrho_elems+255)/256, 256>>>(d_work_zrho, zrho_elems, 5);
+        CHECK_CUDA(cudaGetLastError());
         
         // Launch Phase 2
         k_phase2_gamma<<<grid_phase2, block_phase2>>>(

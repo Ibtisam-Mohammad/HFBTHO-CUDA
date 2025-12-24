@@ -7,7 +7,7 @@ HFBTHO_EXE = hfbtho
 
 # Unconditional GFORTRAN setup
 THREAD_LIBRARY = -lgomp
-FFLAGS = -O3 -cpp -fmax-errors=3 -ffree-line-length-none
+FFLAGS = -O3 -cpp -fmax-errors=3 -ffree-line-length-none -fPIC
 
 
 
@@ -16,7 +16,7 @@ OPTIONS += -DGOGNY_SYMMETRIES=1 -DDEBUG_GPU=1 -DUSE_OPENMP=0
 LINEAR_ALGEBRA = -llapack -lblas
 
 NVC = nvcc
-CUDA_FLAGS = -O3 -c -arch=sm_70
+CUDA_FLAGS = -O3 -c -arch=sm_70 -Xcompiler -fPIC
 CUDA_LIBS = -lcudart -lcublas
 
 # Object files

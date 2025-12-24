@@ -124,6 +124,7 @@
 Module HFBTHO_Gogny
 
   Use HFBTHO_utilities
+  Use, Intrinsic :: IEEE_ARITHMETIC
   Use Iso_C_Binding
   Use HFBTHO_GPU
 
@@ -310,6 +311,8 @@ Contains
        End If
 
        ! 1. Copy density RK to GPU
+       Call gpu_zero_matrix(Int(Size(Main_State%rk,1), C_Int), Int(Size(Main_State%rk,2), C_Int), Main_State%d_rk)
+       Call gpu_zero_matrix(Int(Size(Main_State%ak,1), C_Int), Int(Size(Main_State%ak,2), C_Int), Main_State%d_ak)
        Call gpu_copy_matrix_h2d(Int(Size(Main_State%rk,1),C_Int), Int(Size(Main_State%rk,2),C_Int), &
                                 Main_State%rk, Main_State%d_rk)
        Call gpu_copy_matrix_h2d(Int(Size(Main_State%ak,1),C_Int), Int(Size(Main_State%ak,2),C_Int), &
@@ -328,8 +331,17 @@ Contains
          Call gpu_zero_matrix(n_rows, n_cols, d_coulf_d_dir)
        End Block
 
+       ! Debug Dimensions
+       Write(*,*) "GPU_DEBUG_DIMS: ndx=", ndx, " Size(rk)=", Size(Main_State%rk,1), Size(Main_State%rk,2)
+       If (Any(IEEE_IS_NAN(Main_State%rk))) Then
+           Write(*,*) "GPU_FATAL_HOST: Host rk contains NaNs!"
+       End If
+       If (Any(IEEE_IS_NAN(VzGogny))) Then
+           Write(*,*) "GPU_FATAL_HOST: Host VzGogny contains NaNs!"
+       End If
+       
        ! 3. Launch Kernel
-       Call gpu_launch_gogny_kernel(Int(ndx**2, C_Int), Int(nbx, C_Int), &
+       Call gpu_launch_gogny_kernel(Int(ndx, C_Int), Int(nbx, C_Int), &
                                     Int(nzx, C_Int), Int(nrx, C_Int), Int(nlx, C_Int), Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), Int(n_g, C_Int), Int(n_g_all, C_Int), Int(n_rlx, C_Int), &
                                     Main_State%d_rk, Main_State%d_ak, &
                                     d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
