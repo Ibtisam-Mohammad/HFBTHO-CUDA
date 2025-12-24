@@ -1,0 +1,40 @@
+&HFBTHO_GENERAL
+ proton_number = 12
+ neutron_number = 12
+ number_of_shells = 10
+ oscillator_length = -1.0
+/
+&HFBTHO_INITIAL
+ beta2_deformation = 0.2
+/
+&HFBTHO_ITERATIONS
+ number_iterations = 10
+ restart_file = -1
+/
+&HFBTHO_FUNCTIONAL
+ functional = 'D1S'
+/
+&HFBTHO_PAIRING
+/
+&HFBTHO_CONSTRAINTS
+/
+&HFBTHO_BLOCKING
+/
+&HFBTHO_PROJECTION
+/
+&HFBTHO_TEMPERATURE
+/
+&HFBTHO_FEATURES
+/
+&HFBTHO_FISSION
+/
+&HFBTHO_EXPERT
+/
+&HFBTHO_LATTICE
+/
+&HFBTHO_NECK
+/
+&HFBTHO_DEBUG
+/
+&HFBTHO_RESTORATION
+/

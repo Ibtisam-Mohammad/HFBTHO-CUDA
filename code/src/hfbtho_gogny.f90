@@ -300,6 +300,15 @@ Contains
        ! Calculate n_rlx for kernel indexing
        n_rlx = Max(2*nrx, nlx)
        
+       ! Lazy Alloc d_work_zrho
+       If(.not. C_Associated(Main_State%d_work_zrho)) Then
+          ! Size: n_g_all * (nrx+1)^2 * 4 (mix terms) * (nox+1) * 6 (components)
+          ! 6 components: Zrho_n_dir, p_dir, n_exc, p_exc, Zkap_n, p
+          ! Dimensions: (n_g_all, nrx+1, nrx+1, 2, 2, nox+1)
+          ! Total Elements = n_g_all * (nrx+1)*(nrx+1) * 2 * 2 * (nox+1) * 6
+          Call gpu_allocate_matrices(Int(1, C_Int), Int(n_g_all * (nrx+1)**2 * 4 * (nox+1) * 6, C_Int), Main_State%d_work_zrho)
+       End If
+
        ! 1. Copy density RK to GPU
        Call gpu_copy_matrix_h2d(Int(Size(Main_State%rk,1),C_Int), Int(Size(Main_State%rk,2),C_Int), &
                                 Main_State%rk, Main_State%d_rk)
@@ -320,8 +329,8 @@ Contains
        End Block
 
        ! 3. Launch Kernel
-       Call gpu_launch_gogny_kernel(Int(ndx, C_Int), Int(nbx, C_Int), &
-                                    Int(nzx, C_Int), Int(nrx, C_Int), Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), Int(n_g, C_Int), Int(n_g_all, C_Int), Int(n_rlx, C_Int), &
+       Call gpu_launch_gogny_kernel(Int(ndx**2, C_Int), Int(nbx, C_Int), &
+                                    Int(nzx, C_Int), Int(nrx, C_Int), Int(nlx, C_Int), Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), Int(n_g, C_Int), Int(n_g_all, C_Int), Int(n_rlx, C_Int), &
                                     Main_State%d_rk, Main_State%d_ak, &
                                     d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
                                     d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &

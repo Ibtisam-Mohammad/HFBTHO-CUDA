@@ -1,0 +1,102 @@
+&HFBTHO_GENERAL
+  number_of_shells = 8
+  oscillator_length = -1.0
+  basis_deformation = 0.0
+  proton_number = 12
+  neutron_number = 12
+  type_of_calculation = 1
+/
+&HFBTHO_INITIAL
+  beta2_deformation = 0.4
+  beta3_deformation = 0.0
+  beta4_deformation = 0.0
+/
+&HFBTHO_ITERATIONS
+  number_iterations = 20
+  accuracy = 1e-06
+  restart_file = -1
+/
+&HFBTHO_FUNCTIONAL
+  functional = 'SKM*'
+  add_initial_pairing = .TRUE.
+  type_of_coulomb = 1
+  include_3N_force = .FALSE.
+/
+&HFBTHO_PAIRING
+  user_pairing = .FALSE.
+  vpair_n = -300.0
+  vpair_p = -300.0
+  pairing_cutoff = 60.0
+  pairing_feature = 0.5
+/
+&HFBTHO_CONSTRAINTS
+  lambda_values = 0, 0, 0, 0, 0, 0, 0, 0
+  lambda_active = 0, 0, 0, 0, 0, 0, 0, 0
+  expectation_values = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+/
+&HFBTHO_BLOCKING
+  proton_blocking = 0, 0, 0, 0, 0
+  neutron_blocking = 0, 0, 0, 0, 0
+/
+&HFBTHO_PROJECTION
+  switch_to_THO = 0
+  projection_is_on = 0
+  gauge_points = 1
+  delta_Z = 0
+  delta_N = 0
+/
+&HFBTHO_TEMPERATURE
+  set_temperature = .FALSE.
+  temperature = 0.0
+/
+&HFBTHO_FEATURES
+  collective_inertia = .FALSE.
+  fission_fragments = .FALSE.
+  pairing_regularization = .FALSE.
+  automatic_basis = .FALSE.
+  localization_functions = .FALSE.
+  canonical_wavefunctions = .TRUE.
+/
+&HFBTHO_FISSION
+  fragment_properties = .FALSE.
+  AMP_fragments = .FALSE.
+  PNP_fragments = .FALSE.
+  real_Z = 0.0
+  real_N = 0.0
+  filter = .FALSE.
+/
+&HFBTHO_EXPERT
+  density_constraint = .FALSE.
+  restart_from_canonical = .FALSE.
+  record_HFB_matrix = .FALSE.
+/
+&HFBTHO_LATTICE
+  spinors_on_grid = .FALSE.
+  Nx_lattice = 20
+  Ny_lattice = 20
+  Nz_lattice = 20
+  lattice_step = 1.0
+/
+&HFBTHO_NECK
+  set_neck_constrain = .FALSE.
+  neck_value = 5.0
+/
+&HFBTHO_DEBUG
+  number_Gauss = 40
+  number_Laguerre = 40
+  number_Legendre = 80
+  compatibility_HFODD = .FALSE.
+  number_states = 500
+  force_parity = .TRUE.
+  write_hel = .FALSE.
+  print_time = 0
+/
+&HFBTHO_RESTORATION
+  PNP_is_on = 0
+  number_of_gauge_points = 9
+  delta_neutrons = 0
+  delta_protons = 0
+  AMP_is_on = 0
+  number_of_rotational_angles = 9
+  maximal_angular_momentum = 10
+/

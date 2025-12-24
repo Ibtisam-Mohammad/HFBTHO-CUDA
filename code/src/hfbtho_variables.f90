@@ -80,6 +80,7 @@
 Module HFBTHO
 
   Use HFBTHO_utilities
+  Use Iso_C_Binding
   
   Implicit None
 
@@ -153,6 +154,26 @@ Module HFBTHO
     Real(pr) :: skass,varmas,v0ws,akv,hqc,amu,amn,r0,r00,r02,r04,chargee2,EBASECUT
     Real(pr) :: rho_c,cdef,b1_0,b2_0,b3_0,b4_0,wct_gogny,hb0n,hb0p
     Logical :: initialized = .False.
+    ! GPU Handles
+    Type(C_Ptr) :: d_ro = C_Null_Ptr
+    Type(C_Ptr) :: d_rk = C_Null_Ptr
+    Type(C_Ptr) :: d_ak = C_Null_Ptr
+    Type(C_Ptr) :: d_brout = C_Null_Ptr
+    Type(C_Ptr) :: d_U  = C_Null_Ptr
+    
+    ! GPU Basis Constants (Blocks)
+    Type(C_Ptr) :: d_id = C_Null_Ptr, d_ia = C_Null_Ptr
+    Type(C_Ptr) :: d_nzz = C_Null_Ptr, d_nzzx = C_Null_Ptr
+    Type(C_Ptr) :: d_nrr = C_Null_Ptr, d_nll = C_Null_Ptr
+    Type(C_Ptr) :: d_nss = C_Null_Ptr, d_noo = C_Null_Ptr
+    
+    ! GPU Basis Constants (Single Particle)
+    Type(C_Ptr) :: d_nz = C_Null_Ptr, d_nr = C_Null_Ptr
+    Type(C_Ptr) :: d_nl = C_Null_Ptr, d_ns = C_Null_Ptr
+    Type(C_Ptr) :: d_allibro = C_Null_Ptr
+    
+    ! GPU Workspace
+    Type(C_Ptr) :: d_work_zrho = C_Null_Ptr
   End Type HFBTHO_State
 
   ! Global Target for the "Active" State (Single-Threaded Mode)
@@ -184,10 +205,18 @@ Module HFBTHO
   ! Frequent constants
   Real(pr) :: ffdef3,ffdef4,ffdef5,ffdef6,ffdef7
   ! Single constants (Refactored to State Pointers)
-  Real(pr), Pointer :: bet=>Null(),q=>Null(),bp=>Null(),bpp=>Null(),bz=>Null(),hom=>Null(),hb0=>Null(),b0=>Null(),etot=>Null(),coex=>Null(),cex=>Null(),vin=>Null(),rin=>Null(),ain=>Null(),  &
-                       qin=>Null(),pwi=>Null(),si=>Null(),siold=>Null(),epsi=>Null(),xmix=>Null(),xmix0=>Null(),xmax=>Null(),alst=>Null(),clst=>Null(),sklst=>Null(),alphi=>Null(),amas=>Null(), &
-                       skass=>Null(),varmas=>Null(),v0ws=>Null(),akv=>Null(),hqc=>Null(),amu=>Null(),amn=>Null(),r0=>Null(),r00=>Null(),r02=>Null(),r04=>Null(),chargee2=>Null(),EBASECUT=>Null(), &
-                       rho_c=>Null(),cdef=>Null(),b1_0=>Null(),b2_0=>Null(),b3_0=>Null(),b4_0=>Null(),wct_gogny=>Null(),hb0n=>Null(),hb0p=>Null()
+  Real(pr), Pointer :: bet=>Null(),q=>Null(),bp=>Null(),bpp=>Null(),bz=>Null()
+  Real(pr), Pointer :: hom=>Null(),hb0=>Null(),b0=>Null(),etot=>Null(),coex=>Null(),cex=>Null()
+  Real(pr), Pointer :: vin=>Null(),rin=>Null(),ain=>Null()
+  Real(pr), Pointer :: qin=>Null(),pwi=>Null(),si=>Null(),siold=>Null(),epsi=>Null()
+  Real(pr), Pointer :: xmix=>Null(),xmix0=>Null(),xmax=>Null(),alst=>Null(),clst=>Null(),sklst=>Null()
+  Real(pr), Pointer :: alphi=>Null(),amas=>Null()
+  Real(pr), Pointer :: skass=>Null(),varmas=>Null(),v0ws=>Null(),akv=>Null(),hqc=>Null()
+  Real(pr), Pointer :: amu=>Null(),amn=>Null(),r0=>Null(),r00=>Null(),r02=>Null(),r04=>Null()
+  Real(pr), Pointer :: chargee2=>Null(),EBASECUT=>Null()
+  Real(pr), Pointer :: rho_c=>Null(),cdef=>Null()
+  Real(pr), Pointer :: b1_0=>Null(),b2_0=>Null(),b3_0=>Null(),b4_0=>Null()
+  Real(pr), Pointer :: wct_gogny=>Null(),hb0n=>Null(),hb0p=>Null()
   !$OMP THREADPRIVATE(bet,q,bp,bpp,bz,hom,hb0,b0,etot,coex,cex,vin,rin,ain) 
   !$OMP THREADPRIVATE(qin,pwi,si,siold,epsi,xmix,xmix0,xmax,alst,clst,sklst,alphi,amas)
   !$OMP THREADPRIVATE(skass,varmas,v0ws,akv,hqc,amu,amn,r0,r00,r02,r04,chargee2,EBASECUT)
@@ -280,7 +309,9 @@ Module HFBTHO
   Real(pr), Pointer :: fn_T(:)=>Null(),fp_T(:)=>Null()
   ! Arrays depending on mesh points
   ! Arrays depending on mesh points
-  Integer(ipr), Pointer :: nbx=>Null(),ntx=>Null(),nzx=>Null(),nrx=>Null(),nlx=>Null(),ndx=>Null(),ndx2=>Null(),ndxs=>Null(),nqx=>Null(),nnx=>Null(),nrlx=>Null(),nttx=>Null(),nox=>Null()
+  Integer(ipr), Pointer :: nbx=>Null(),ntx=>Null(),nzx=>Null(),nrx=>Null()
+  Integer(ipr), Pointer :: nlx=>Null(),ndx=>Null(),ndx2=>Null(),ndxs=>Null()
+  Integer(ipr), Pointer :: nqx=>Null(),nnx=>Null(),nrlx=>Null(),nttx=>Null(),nox=>Null()
   !$OMP THREADPRIVATE(nbx, ntx, nzx, nrx, nlx, ndx, ndx2, ndxs, nqx, nnx, nrlx, nttx, nox)
   Integer(ipr), Pointer :: nhfbqx=>Null(),nb2x=>Null(),nhfbx=>Null(),nkx=>Null(),nzrlx=>Null(),iqqmax=>Null()
   !$OMP THREADPRIVATE(nhfbqx, nb2x, nhfbx, nkx, nzrlx, iqqmax)

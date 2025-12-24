@@ -1,0 +1,615 @@
+Distributed parallelism with MPI     : 1 tasks/HFBTHO
+Multi-threading framework with OpenMP: 4 threads/task
+
+  ==========================================
+           FORTRAN 95 CODE (KIND= 8) 
+ git: parent: 3cae9cc3ec7a0c93cd724b300dc0d972f613f33e
+  ==========================================
+       AXIALLY DEFORMED CONFIGURATIONAL     
+     HARTREE-FOCK-BOGOLIUBOV CALCULATIONS   
+                     WITH                   
+      SKYRME+DELTA PAIRING OR GOGNY EDFs    
+                  USING THE                 
+             HARMONIC-OSCILLATOR            
+                    AND/OR                  
+        TRANSFORMED HARMONIC-OSCILLATOR     
+                    BASIS                   
+                     ---                    
+                v1.66  (2005)               
+    Stoitsov, Dobaczewski, Nazarewicz, Ring 
+                v2.00d (2012)               
+        Stoitsov, Schunck, Kortelainen      
+                v3.00  (2016)               
+            Schunck, Navarro Perez          
+  ==========================================
+    Nucleus: Cr (A=  48, N= 24, Z= 24)
+      No Reflection Symmetry Imposed     
+            (12/19/2025,  0:14)                               
+  ==========================================
+
+
+  ---------------------------------------
+           UNEDF Module Version: 17
+         M.Kortelainen & M.Stoitsov 
+  ---------------------------------------
+
+  SKM* functional
+  ----------------------------------------
+  Crho(0)=   -991.875000000000000    ; Crho(1)=    390.137499999999989    
+  CDrho(0)=   974.687500000000000    ; CDrho(1)=  -324.895833333333314    
+  Ctau(0)=    34.6875000000000000    ; Ctau(1)=   -34.0625000000000000    
+  CrDr(0)=   -68.2031250000000000    ; CrDr(1)=    17.1093750000000000    
+  CrdJ(0)=   -97.5000000000000000    ; CrdJ(1)=   -32.5000000000000000    
+  CJ(0)=      34.0625000000000000    ; CJ(1)=      34.0625000000000000    
+  CpV0(0)=   -265.250000000000000    ; CpV0(1)=   -340.062500000000000    
+  CpV1(0)=   0.500000000000000000    ; CpV1(1)=   0.500000000000000000    
+  sigma=     0.166666666666666657    ; hbzero=     20.7300000000000004    
+  functional has DME couplings: F
+  use 3-Nucleon DME couplings: F
+  e^2 chrg=   1.43997840859651349    ; CExPar=     1.00000000000000000    
+  c.m. correction: T, chr. density in direct Coul: F
+  use tensor terms: F
+
+  Coupling constants in natural units
+  ----------------------------------------
+  Crho_nu(0)=   -1.11697019706649536    ; Crho_nu(1)=   0.439341610846154806    
+  CDrho_nu(0)=   1.05494661920042843    ; CDrho_nu(1)= -0.351648873066809475    
+  Ctau_nu(0)=   0.491699256216479808    ; Ctau_nu(1)=  -0.482839810158525229    
+  CrDr_nu(0)=  -0.966787051074294745    ; CrDr_nu(1)=   0.242527335836506930    
+  CrdJ_nu(0)=   -1.38207358504091626    ; CrdJ_nu(1)=  -0.460691195013638755    
+  CJ_nu(0)=     0.482839810158525229    ; CJ_nu(1)=     0.482839810158525229    
+  CpV0_nu(0)=  -0.298703309158803165    ; CpV0_nu(1)=  -0.382951155780642816    
+  CpV1_nu(0)=   0.443851127103029534E-03; CpV1_nu(1)=   0.443851127103029534E-03
+  fpi_nu=        93.0000000000000000    ; Lambda_nu=     700.000000000000000    
+
+  Nuclear matter properties
+  ----------------------------------------
+  E_NM=      -15.7762359616147627    ; K_NM=        216.657542303868922    
+  P_NM=     -0.973994040923366954E-15; RHO_NM=     0.160318515964671421    
+  ASS_NM=     30.0323865018228524    ; LASS_NM=     45.7703887670943033    
+  SMASS_NM=   1.26826090316085582    ; VMASS_NM=    1.53168827653502948    
+
+  Associated (t,x)-coupling constants
+  ----------------------------------------
+  t0=      -2645.00000000000000    ; x0=       0.899999999999999689E-01
+  t1=       410.000000000000000    ; x1=        0.00000000000000000    
+  t2=      -135.000000000000000    ; x2=        0.00000000000000000    
+  t3=       15595.0000000000000    ; x3=       -0.00000000000000000    
+  b4=       65.0000000000000000    ; b4p=       65.0000000000000000    
+  te=       0.00000000000000000    ; to=        0.00000000000000000    
+  sigma=   0.166666666666666657    ; hbzero=    20.7300000000000004    
+
+  ---------------------------------------
+        Characteristics of the run       
+  ---------------------------------------
+  Output file ................:    57
+  Nucleus ....................:   Cr  48
+  Number of HO shells ........:    12
+  HO length b0 (fm) ..........:     1.75000371403579
+  Basis deformation ..........:  beta0=   0.000 q=   1.000
+  HO: b0,1/b0,bp,bz,q ........:   0.17500037E+01  0.57142736E+00  0.17500037E+01  0.17500037E+01  0.10000000E+01
+  h**2/(2m_n), cmc, e**2 .....:   0.20730000E+02  0.20298125E+02  0.14399784E+01
+  h**2/(2m_p), cmc, e**2 .....:   0.20730000E+02  0.20298125E+02  0.14399784E+01
+  hom=f*41.0_pr*A^{-1/3}, f...:   0.13537902E+02  0.12000000E+01
+  THO basis is ...............:  OFF
+  Maximal number of iterations:   500
+  Initial mixing parameter ...:  0.300
+  Initial wave functions from :  tape
+  Energy functional ..........:    SKM*                          
+    direct Coulomb by substitution method
+  Pairing cutoff energy ......:    60.00 MeV
+  Lipkin-Nogami procedure is .:  OFF
+  PAV procedure is ...........:  OFF
+  Constraint calculation is ..:   ON
+    Constraint 1 .............: lambda=1 Ql=   0.300
+  Temperature T ..............:   0.00 MeV
+  Pairing regularization is ..:  OFF
+  Collective inertia is ......:  OFF
+  Fission fragments are ......:  OFF
+  Restart indicator ..........:  -1
+  Broyden mixing (#iterations):   7
+
+  ---------------------------------------
+        Harmonic Oscillator Basis        
+  ---------------------------------------
+  NUV, NQP:                       26663     455
+  Comparison with bookkeeping spherical basis:
+  n00:                               12      12  Maximal number of shells
+  nbx, 2*n00+1:                      13      25  Maximal number of K-blocks
+  ntx, (n00+1)*(n00+2)*(n00+3)/6    455     455  Max.num. p/n levels
+  nzx, n00:                          12      12  Maximal nz-quantum number
+  nrx, n00/2  :                       6       6  Maximal nr-quantum number
+  nlx, n00:                          12      12  Maximal ml-quantum number
+  ndx, (n00+2)*(n00+2)/4:            91      49  Maximal dim. of one k-block
+
+  Actual basis used
+  Number of blocks: nb .......:   13
+  Number of levels: nt .......:  455
+  Maximal 2*omega : nom ......:   25
+  Maximal nz:       nzm ......:   12
+  Maximal nr:       nrm ......:    6
+  Maximal ml:       nlm ......:   12
+  Maximal N=nz+2*nr+nl .......:   12
+  2 x biggest block dim. .....:  182
+  Non-zero elements of h .....:    13559
+  Number of Broyden elements .:    54236
+
+  ---------------------------------------
+            Integration Meshes           
+  ---------------------------------------
+  Number of Gauss-Hermite mesh points ngh ....:  80
+  Number of Gauss-Laguerre mesh points ngl ...:  40
+  Number of Gauss-Legendre mesh points nleg ..:  80
+  Integration boundaries
+    Hermite  - from xh(1)  =-11.88786356 to xh(ngh)   = 11.88786356
+    Laguerre - From xl(1)  =  0.03570039 to xl(ngl)   =142.28004447
+    Legendre - From xleg(1)=  0.00978669 to xleg(nleg)=  0.99988775
+  Max.dev.in:     Orthogonality            Normalization
+  Hermite     3.9048898203611368E-015   6.5503158452884236E-015
+  Laguerre    5.7480706671393902E-015   9.3258734068513149E-015
+
+  Scratch initialization for the nucleus: Cr  24  24
+
+
+  Initial potentials of Saxon-Woods shape 
+  v0ws   =  -71.28000000
+  kappa  =    0.46160000
+  vs0    =   11.11750000   11.11750000
+  r0     =    1.23340000    1.23340000
+  a      =    0.61500000    0.61500000
+  r0-so  =    1.14430000    1.14430000
+  a-so   =    0.64760000    0.64760000
+  b2_ws  =    0.00000000
+  b3_ws  =    0.00000000
+  b4_ws  =    0.00000000
+
+  ### REGULAR STAGE (no reflection symmetry imposed)
+  |HFB+HO> iterations(b0=  1.750, Nsh= 12, inin=  1, N= 24, Z= 24)...
+  ----------------------------------------------------------------------------------------------------------------------------------
+  i          si     mix   beta      Etot       A       rn      rp         En      Dn      Ep      Dp        Ln      Lp     time  time(Gog.)
+  ----------------------------------------------------------------------------------------------------------------------------------
+   0L  86.46207264 0.30  0.000     0.000000    0.0   0.000   0.000 |   -2.000   1.000  -2.000   1.000 |   -7.000  -7.000   0.000   0.000
+   1B  44.43709939 0.20  0.000  -200.842541   48.0   3.205   3.205 |   -3.090   0.728  -3.961   0.933 |  -19.754 -19.754 172.078   0.000
+   2B  23.91648735 0.22 -0.330  -214.069973   48.0   3.434   3.512 |   -2.070   0.695  -4.004   1.095 |  -20.291 -13.961   1.281   0.000
+   3B  25.11147492 0.20 -0.611  -191.839656   48.0   3.759   3.843 |   -2.331   0.777  -4.795   1.246 |  -28.504 -21.046   2.203   0.000
+   4L  28.26804976 0.20 -0.656  -205.223665   48.0   3.894   3.997 |   -1.405   0.618  -4.216   1.198 |  -34.814 -26.850   1.750   0.000
+   5L  41.24835811 0.20 -0.712   -83.724244   48.0   4.178   4.255 |   -1.407   0.612  -4.270   1.199 |  -45.153 -37.405   1.438   0.000
+   6L  65.87340778 0.20 -0.728     1.275043   48.0   4.337   4.413 |   -1.419   0.626  -4.565   1.269 |  -63.133 -55.412   2.172   0.000
+   7L 129.21679409 0.20 -0.739   167.409637   48.0   4.467   4.538 |   -1.396   0.628  -4.710   1.310 |  -94.661 -86.946   2.562   0.000
+   8L 335.67026550 0.20 -0.744   455.630944   48.0   4.523   4.584 |   -1.311   0.600  -4.415   1.257 | -160.315-152.604   2.235   0.000
+   9L ************ 0.20 -0.737   995.510804   48.0   4.372   4.417 |   -1.037   0.464  -3.262   0.948 | -339.299-331.451   2.625   0.000
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55999E+02   0.31999E+02   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.55981E+02   0.31981E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.55983E+02   0.31983E+02   for N,Z=   24.0000   24.0000 it= 2
+  10L ************ 0.20 -0.718  2147.195577  112.0   4.435   4.449 |   -0.006   0.034  -0.036   0.098 | ****************   4.875   0.000
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.30400E+03   0.28000E+03   for N,Z=   24.0000   24.0000 it= 2
+  11L ************ 0.20 -0.618  3292.859884  608.0   5.156   5.156 |   -0.000   0.001  -0.000   0.001 | ****************   4.922   0.000
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.61000E+03   0.58600E+03   for N,Z=   24.0000   24.0000 it= 2
+  12L ************ 0.20 -0.376  3407.072128 1220.0   5.425   5.425 |   -0.000   0.000  -0.000   0.000 | ****************   4.625   0.000
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.87600E+03   0.85200E+03   for N,Z=   24.0000   24.0000 it= 2
+  13L ************ 0.20 -0.061  3114.137865 1752.0   5.631   5.631 |   -0.000   0.000  -0.000   0.000 | ****************   3.796   0.000
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+  14L ************ 0.20  0.000  3036.546947 1820.0   5.671   5.671 |   -0.000   0.000  -0.000   0.000 | ****************   3.485   0.000
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+  15L ************ 0.20  0.000  3036.546947 1820.0   5.671   5.671 |   -0.000  -0.000  -0.000   0.000 | ****************   3.828   0.000
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+  16L ************ 0.20  0.000  3036.546947 1820.0   5.671   5.671 |   -0.000  -0.000  -0.000   0.000 | ****************   3.078   0.000
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+  17L ************ 0.20  0.000  3036.546947 1820.0   5.671   5.671 |   -0.000   0.000  -0.000   0.000 | ****************   2.969   0.000
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.91000E+03   0.88600E+03   for N,Z=   24.0000   24.0000 it= 2
+  18B ************ 0.20  0.000  3036.546947 1820.0   5.671   5.671 |   -0.000  -0.000  -0.000   0.000 | ****************   3.531   0.000
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.83356E+03   0.80956E+03   for N,Z=   24.0000   24.0000 it= 1
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+ Low accuracy= 0.84992E+03   0.82592E+03   for N,Z=   24.0000   24.0000 it= 2
+  19B ************ 0.20 -0.108  3176.253207 1683.5   5.596   5.614 |   -0.000   0.001  -0.000   0.002 | ****************   4.125   0.000
+
+ ERRORS IN HFBTHO_SOLVER, process   0
+ Z=  24 N=  24 basis deformation   0.0
+ process   0, error_flag 1   STOP: in iter(), iter_fail=420 exceeds iter_fail_max=400   
+
