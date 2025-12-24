@@ -265,7 +265,7 @@ __global__ void k_phase1_zrho(
             int dim_g = n_g_all;
             int dim_r = nrx + 1;
             int dim_nl = 2;
-            int dim_np = nox + 1;
+            int dim_np = nox + 2; // Increased to handle npb > nox
             
             // Offset logic
             // ig + dim_g * (rd + dim_r * (rb + dim_r * (nld + dim_nl * (nlb + dim_nl * (npb-1)))))
@@ -391,7 +391,7 @@ __global__ void k_phase2_gamma(
                         int dim_g = n_g_all;
                         int dim_r = nrx + 1;
                         int dim_nl = 2;
-                        int dim_np = nox + 1;
+                        int dim_np = nox + 2; // Increased to handle npb > nox
                         long long zrho_idx = ig + dim_g * (rd + dim_r * (rb + dim_r * (nld + dim_nl * (nlb + dim_nl * (ibb - 1)))));
                         long long chunk = (long long)dim_g * dim_r * dim_r * dim_nl * dim_nl * dim_np;
 

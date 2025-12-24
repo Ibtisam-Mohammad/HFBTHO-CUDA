@@ -331,18 +331,13 @@ Contains
          Call gpu_zero_matrix(n_rows, n_cols, d_coulf_d_dir)
        End Block
 
-       ! Debug Dimensions
-       Write(*,*) "GPU_DEBUG_DIMS: ndx=", ndx, " Size(rk)=", Size(Main_State%rk,1), Size(Main_State%rk,2)
-       If (Any(IEEE_IS_NAN(Main_State%rk))) Then
-           Write(*,*) "GPU_FATAL_HOST: Host rk contains NaNs!"
-       End If
-       If (Any(IEEE_IS_NAN(VzGogny))) Then
-           Write(*,*) "GPU_FATAL_HOST: Host VzGogny contains NaNs!"
-       End If
        
        ! 3. Launch Kernel
        Call gpu_launch_gogny_kernel(Int(ndx, C_Int), Int(nbx, C_Int), &
-                                    Int(nzx, C_Int), Int(nrx, C_Int), Int(nlx, C_Int), Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), Int(n_g, C_Int), Int(n_g_all, C_Int), Int(n_rlx, C_Int), &
+                                    Int(nzx, C_Int), Int(nrx, C_Int), Int(nlx, C_Int), Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), &
+                                    Int(n_g, C_Int), Int(n_g_all, C_Int), Int(n_rlx, C_Int), &
+                                    Int(Size(Main_State%rk, 1), C_Int), &
+                                    Int(Size(gamma_g_dir, 1), C_Int), &
                                     Main_State%d_rk, Main_State%d_ak, &
                                     d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
                                     d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
@@ -441,6 +436,7 @@ Contains
                       ndb = nd + (nb-1)*idb
                       rho_n = rk(ndb,ibb )*0.5_pr !rho_db
                       rho_p = rk(ndb,ibbx)*0.5_pr
+                      
                       kap_n = ak(ndb,ibb )        !kappa_db
                       kap_p = ak(ndb,ibbx)
                       iz_abdc=zindex(za,zb,zd,zc)
@@ -3487,7 +3483,8 @@ Contains
     Use HFBTHO_GPU
     Use HFBTHO, Only : Main_State, nz, nr, nl, ns, allibro, &
                        nbx, nttx, ntx, nzrlx, id, ia, &
-                       nzz, nzzx, nrr, nll, nss, noo
+                       nzz, nzzx, nrr, nll, nss, noo, &
+                       nzx, nrx, nlx
     
     If (Allocated(VzGogny)) Then
        Block
@@ -3563,33 +3560,58 @@ Contains
     ! Copy Basis Mapping Arrays
     ! ib_zrls is unavailable (Threadprivate/Symm=1).
     ! We construct state->block map (linear size ntx) and store in d_ib_zrls.
-    If (Associated(id) .And. Associated(ia)) Then
-       Block
-         Integer(C_Int) :: sz, k, ib, start, dim_b, idx_lin
-         Integer(ipr), Allocatable :: map_arr(:)
-         
-         ! ntx is total states. (Module variable, assume active)
-         sz = Int(ntx, C_Int)
-         Allocate(map_arr(ntx))
-         map_arr = 0
-         
-         Do ib = 1, nbx
-            start = ia(ib)
-            dim_b = id(ib)
-            Do k = 1, dim_b
-               idx_lin = start + k ! 1-based index of state
-               If(idx_lin <= ntx) map_arr(idx_lin) = ib
-            End Do
-         End Do
-         
-         If(C_Associated(d_ib_zrls)) Call gpu_free(d_ib_zrls)
-         Call gpu_allocate_integers(sz, d_ib_zrls)
-         Call gpu_copy_integers_h2d(sz, map_arr, d_ib_zrls)
-         ! d_i_zrls unused?
-         Write(*,*) "[GPU] Constructed state-to-block map (d_ib_zrls). Size:", sz
-         Deallocate(map_arr)
-       End Block
-    End If
+     ! Copy Basis Mapping Arrays
+     ! ib_zrls and i_zrls are unavailable (Threadprivate/Symm=1).
+     ! We MUST reconstruct the full 4D table (z,r,l,s) -> block_index
+     ! AND (z,r,l,s) -> state_index ("i_zrls")
+     ! to match the GPU kernel's logic.
+     If (Associated(id) .And. Associated(ia)) Then
+        Block
+          Integer(C_Int) :: sz, k, ib, start, dim_b, i_state
+          Integer(ipr) :: z, r, l, s
+          Integer(ipr), Allocatable :: map_arr(:,:,:,:) ! For ib_zrls
+          Integer(ipr), Allocatable :: map_i_arr(:,:,:,:) ! For i_zrls (state index)
+          
+          ! Dimensions
+          Allocate(map_arr(0:nzx, 0:nrx, 0:nlx, 0:1))
+          Allocate(map_i_arr(0:nzx, 0:nrx, 0:nlx, 0:1))
+          map_arr = 0
+          map_i_arr = 0
+          
+          ! Reconstruct table by iterating through blocks and states
+          Do ib = 1, nbx
+             start = ia(ib)
+             dim_b = id(ib)
+             Do k = 1, dim_b
+                i_state = start + k
+                If (i_state <= ntx) Then
+                    z = nz(i_state)
+                    r = nr(i_state)
+                    l = nl(i_state)
+                    s = ns(i_state)
+                    
+                    ! s is -1 or 1. Map to 0 or 1.
+                    map_arr(z, r, l, (s+1)/2) = ib
+                    map_i_arr(z, r, l, (s+1)/2) = i_state
+                End If
+             End Do
+          End Do
+          
+          sz = Int(Size(map_arr), C_Int)
+          
+          If(C_Associated(d_ib_zrls)) Call gpu_free(d_ib_zrls)
+          Call gpu_allocate_integers(sz, d_ib_zrls)
+          Call gpu_copy_integers_h2d(sz, map_arr, d_ib_zrls)
+
+          If(C_Associated(d_i_zrls)) Call gpu_free(d_i_zrls)
+          Call gpu_allocate_integers(sz, d_i_zrls)
+          Call gpu_copy_integers_h2d(sz, map_i_arr, d_i_zrls)
+          
+          Write(*,*) "[GPU] Reconstructed 4D ib_zrls and i_zrls tables. Size:", sz
+          Deallocate(map_arr)
+          Deallocate(map_i_arr)
+        End Block
+     End If
     
     ! Copy Block info (id, ia)
     If (Associated(id)) Then
