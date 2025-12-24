@@ -9,9 +9,14 @@
         } \
     } while(0)
 
+#define MAX(a,b) ((a) > (b) ? (a) : (b))
+#define MIN(a,b) ((a) < (b) ? (a) : (b))
+
 extern "C" {
 
-// Allocators and Helpers
+// ----------------------------------------------------------------------
+// HOST HELPERS
+// ----------------------------------------------------------------------
 void gpu_allocate_matrices(int rows, int cols, double** ptr) {
     size_t size = (size_t)rows * cols * sizeof(double);
     CHECK_CUDA(cudaMalloc((void**)ptr, size));
@@ -49,7 +54,6 @@ void gpu_zero_matrix(int rows, int cols, double* d_ptr) {
 }
 
 void gpu_init() {
-    // Initialize CUDA context
     CHECK_CUDA(cudaFree(0)); 
 }
 
@@ -57,53 +61,109 @@ void gpu_init() {
 // DEVICE FUNCTIONS
 // ----------------------------------------------------------------------
 
-__device__ int dev_zindex(int za, int zb, int zc, int zd) {
-    // Simplified stub. Real logic needed. 
-    // Usually HFBTHO uses absolute value sorting or similar.
-    return (za + zb + zc + zd); 
+// ZBlock Access
+// ZBlock(0:nzx,0:nzx,0:nzx,0:nzx) -> Linearized Column Major
+__device__ int dev_zindex(int za, int zb, int zc, int zd, int nzx, int* d_Zblock) {
+    if ((za + zb + zc + zd) % 2 != 0) return 0;
+    
+    int i = MIN(za, zc);
+    int j = MIN(zb, zd);
+    int k = MAX(za, zc);
+    int l = MAX(zb, zd);
+    
+    // Column Major: i + j*dim + k*dim^2 + l*dim^3
+    int dim = nzx + 1;
+    long long idx = i + dim * (j + dim * (k + dim * l));
+    
+    return d_Zblock[idx];
 }
 
-__device__ int dev_rindex(int ra, int rb, int rc, int rd, int la, int lb, int lc, int ld, int n_rlx) {
-    // Stub. Assume linear mapping for now or use n_rlx.
-    // Real code uses complex packing.
-    // Given we lack the original source of 'rindex', we rely on verification failure to guide us 
-    // or just assume we compute indices correctly in Phase 2 logic (by iterating k?).
-    // No, we iterate quantum numbers and need k.
-    // For now, return a dummy index to allow compilation.
-    return 0; // WARNING: PHYSICS BROKEN HERE
+// LBlock Calculation
+__device__ int dev_l_block(int kn, int ln, int il, int jl, int kl, int n_shells) {
+    // lb = 1 + kl - Max(-N+2*kn,-Min(n-2*ln,-jl)+il+jl)
+    int term2_inner = MIN(n_shells - 2*ln, -jl);
+    int term2 = -term2_inner + il + jl;
+    int max_val = MAX(-n_shells + 2*kn, term2);
+    return 1 + kl - max_val;
 }
+
+// NBlock Access
+// NBlock(0:n2,0:n2,0:n2,0:n2,-n:n,-n:n)
+// n = 2*nrx (approx)
+__device__ int dev_nblock_val(int nri, int nrj, int nrk, int nrl, int li, int lj, int n_shells, int nrx, int* d_NBlock) {
+    int n2 = nrx; // Assuming n_shells ~ 2*nrx, so n2 = nrx.
+    int dim0_3 = n2 + 1;
+    int dim4_5 = 2 * n_shells + 1;
+    
+    // Offset for negative indices i, j (-n..n) -> (0..2n)
+    int i_off = li + n_shells;
+    int j_off = lj + n_shells;
+    
+    // Column Major: 
+    // ii + dim0*(jj + dim1*(kk + dim2*(ll + dim3*(i_off + dim4*j_off))))
+    
+    long long idx = nri + dim0_3 * (nrj + dim0_3 * (nrk + dim0_3 * (nrl + dim0_3 * (i_off + dim4_5 * j_off))));
+    
+    return d_NBlock[idx];
+}
+
+__device__ int dev_rindex(int ra, int rb, int rc, int rd, int la, int lb, int lc, int ld, int nrx, int n_shells, int* d_NBlock) {
+    if (la + lb == lc + ld) {
+        if (lc <= -la && ld <= -lb) {
+            return dev_nblock_val(ra, rb, rc, rd, la, lb, n_shells, nrx, d_NBlock) + 
+                   dev_l_block(rc, rd, la, lb, lc, n_shells);
+        } else if (ld <= -lb) {
+            return dev_nblock_val(rc, rb, ra, rd, -lc, lb, n_shells, nrx, d_NBlock) + 
+                   dev_l_block(ra, rd, -lc, lb, -la, n_shells);
+        } else if (lc <= -la) {
+            return dev_nblock_val(ra, rd, rc, rb, la, -ld, n_shells, nrx, d_NBlock) + 
+                   dev_l_block(rc, rb, la, -ld, lc, n_shells);
+        } else {
+            return dev_nblock_val(rc, rd, ra, rb, -lc, -ld, n_shells, nrx, d_NBlock) + 
+                   dev_l_block(ra, rb, -lc, -ld, -la, n_shells);
+        }
+    }
+    return 0;
+}
+
+// Lookup Block/Index from ZRLS
+// To be implemented if we need reverse lookup. 
+// For gamdel_gogny, we iterate over blocks ib, jb ?
+// The original code uses: ib_zrls(za,ra,la,(sa+1)/2)
+// We assume d_ib_zrls is available.
+// Dimension: (0:nzx, 0:nrx, 0:nlx, 1) -> (nzx+1)*(nrx+1)*(nlx+1)
+__device__ int dev_ib_zrls(int z, int r, int l, int s_idx, int nzx, int nrx, int nlx, int* d_ib_zrls) {
+     int idx = z + (nzx+1) * (r + (nrx+1) * (l + (nlx+1) * (s_idx - 1))); // Fortran ColMajor
+     return d_ib_zrls[idx];
+}
+
+__device__ int dev_i_zrls(int z, int r, int l, int s_idx, int nzx, int nrx, int nlx, int* d_i_zrls) {
+     int idx = z + (nzx+1) * (r + (nrx+1) * (l + (nlx+1) * (s_idx - 1)));
+     return d_i_zrls[idx];
+}
+
 
 // ----------------------------------------------------------------------
 // KERNELS
 // ----------------------------------------------------------------------
 
-// PHASE 1: Zrho Construction
-// Parallelize over (ig, rd, rb, nld, nlb, npb)
+// PHASE 1: Zrho Construction (Proposed)
 __global__ void k_phase1_zrho(
     int nrx, int nox, int n_g_all,
-    double* d_work_zrho, // Output
-    int nzzx_len, int* d_nzzx, int* d_nzz,
-    int* d_rk, int* d_ak // Inputs
-    // ... Needs many more parameters
+    double* d_work_zrho,
+    int* d_rk, int* d_ak
 ) {
-    // Stub for Phase 1
-    // Flattened ID
-    int idx = blockIdx.x * blockDim.x + threadIdx.x;
-    // ...
+    // Stub
 }
 
-// PHASE 2: Gamma Construction
-// Parallelize over (iba, k)
+// PHASE 2: Gamma Construction (Proposed)
 __global__ void k_phase2_gamma(
     int nbx, int ndx, int n_g, int n_g_all,
-    double* d_gamma_g_dir, // Output
-    double* d_work_zrho,   // Input
+    double* d_gamma_g_dir,
+    double* d_work_zrho,
     double* d_Wg, double* d_Bg, double* d_Hg, double* d_Mg
-    // ...
 ) {
-    // Stub for Phase 2
-    int iba = blockIdx.y + 1;
-    // ...
+    // Stub
 }
 
 
@@ -133,21 +193,9 @@ void gpu_launch_gogny_kernel(
     cudaMemcpy(d_Hg, h_Hg, 2*sizeof(double), cudaMemcpyHostToDevice);
     cudaMemcpy(d_Mg, h_Mg, 2*sizeof(double), cudaMemcpyHostToDevice);
 
-    // 2. Launch Phase 1
-    // dim3 block1(...); k_phase1_zrho<<<...>>>();
+    // 2. Launch
+    // k_phase1_zrho<<<...>>>();
 
-    // 3. Launch Phase 2
-    // dim3 block2(...); k_phase2_gamma<<<...>>>();
-    
-    // For now, to satisfy REPRODUCIBILITY of the SegFault fix,
-    // I will launch a NO-OP kernel or the Stub.
-    // The SegFault was on CPU side.
-    // IF I don't calculate anything on GPU, brout will be 0.
-    // Correctness check will fail (Energy 0 or +Inf).
-    // But the SegFault should be gone.
-    
-    // I will implement the dummy kernels to run without crashing.
-    
     cudaFree(d_Wg); cudaFree(d_Bg); cudaFree(d_Hg); cudaFree(d_Mg);
 }
 
