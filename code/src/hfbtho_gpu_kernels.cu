@@ -133,6 +133,7 @@ __device__ int dev_rindex(int ra, int rb, int rc, int rd, int la, int lb, int lc
 // We assume d_ib_zrls is available.
 // Dimension: (0:nzx, 0:nrx, 0:nlx, 1) -> (nzx+1)*(nrx+1)*(nlx+1)
 __device__ int dev_ib_zrls(int z, int r, int l, int s_idx, int nzx, int nrx, int nlx, int* d_ib_zrls) {
+     if (z < 0 || z > nzx || r < 0 || r > nrx || l < 0 || l > nlx || s_idx < 0 || s_idx > 1) return 0; // OOB guard
      long long idx = (long long)z + (nzx+1) * (r + (nrx+1) * (l + (nlx+1) * s_idx)); // Fortran ColMajor
      return d_ib_zrls[idx];
 }
@@ -145,25 +146,13 @@ __device__ int dev_i_zrls(int z, int r, int l, int s_idx, int nzx, int nrx, int 
 
 
 // ----------------------------------------------------------------------
-// DEBUG KERNELS
-// ----------------------------------------------------------------------
-__global__ void k_debug_check_nan(double* data, int size, int id) {
-    int idx = blockIdx.x * blockDim.x + threadIdx.x;
-    if (idx >= size) return;
-    if (isnan(data[idx]) || isinf(data[idx])) {
-        // Limit printing to avoid flooding
-        if (idx < 100 || idx % 1000 == 0)
-            printf("GPU_FATAL: NaN/Inf detected in Array ID %d at idx=%d val=%f\n", id, idx, data[idx]);
-    }
-}
-
-// ----------------------------------------------------------------------
 // KERNELS
 // ----------------------------------------------------------------------
 
+
 // PHASE 1: Zrho Construction
 __global__ void k_phase1_zrho(
-    int nrx, int nox, int nttx, int n_g_all, int nzx, int nlx, int nbx, int ndx,
+    int nrx, int nox, int nttx, int n_g_all, int nzx, int nlx, int nbx, int ndx, int rk_stride,
     double* d_work_zrho,
     double* d_rk, double* d_ak,
     double* d_VzGogny,
@@ -201,6 +190,7 @@ __global__ void k_phase1_zrho(
         
         // Lookup indices for B
         int ibb = dev_ib_zrls(zb, rb, lb, (sb+1)/2, nzx, nrx, nlx, d_ib_zrls);
+        if (ibb < 1 || ibb > nbx) continue; // Invalid or out-of-bounds block index, skip
         int imb = d_ia[ibb-1];
         int idb = d_id[ibb-1];
         int ibbx = ibb + nbx; // Proton block index
@@ -228,15 +218,20 @@ __global__ void k_phase1_zrho(
             int ndb_idx = (nd - 1) + (nb - 1) * idb;
             
             // Accessing d_rk:
-            // Stride is ndx*ndx because rk is (ndx^2, 2*nbx)
-            long long rk_stride = (long long)ndx * ndx;
-            long long ind_rk = ndb_idx + (ibb-1)*rk_stride;
+            // Stride is rk_stride (linear dimension)
+            // long long rk_stride_ll = (long long)rk_stride; // use rk_stride from arg
+            long long ind_rk = ndb_idx + (ibb-1) * (long long)rk_stride;
             
+             if (ind_rk < 0 || ind_rk >= (long long)rk_stride * nbx * 2) {
+                 printf("FATAL P1 RK OOB: ind_rk=%lld Max=%lld. ibb=%d nbx=%d stride=%d\n", ind_rk, (long long)rk_stride*nbx*2, ibb, nbx, rk_stride);
+                 // return;
+             }
+
             double val_rho_n = d_rk[ind_rk] * 0.5;
-            double val_rho_p = d_rk[ind_rk + nbx*rk_stride] * 0.5; 
+            double val_rho_p = d_rk[ind_rk + nbx*(long long)rk_stride] * 0.5; 
             
             double val_kap_n = d_ak[ind_rk];
-            double val_kap_p = d_ak[ind_rk + nbx*rk_stride];
+            double val_kap_p = d_ak[ind_rk + nbx*(long long)rk_stride];
 
             // Vz Indices
             int iz_abcd, iz_abdc, iz_acbd;
@@ -278,6 +273,11 @@ __global__ void k_phase1_zrho(
 
             long long chunk = (long long)dim_g * dim_r * dim_r * dim_nl * dim_nl * dim_np;
             
+             if (zrho_idx < 0 || zrho_idx >= chunk) {
+                 printf("FATAL P1 ZRHO OOB: idx=%lld chunk=%lld. ng=%d rd=%d rb=%d nld=%d nlb=%d npb=%d\n", zrho_idx, chunk, n_g_all, rd, rb, nld, nlb, npb);
+                 // return;
+             }
+            
             atomicAdd(&d_work_zrho[zrho_idx + 0*chunk], V_abcd * val_rho_n);
             atomicAdd(&d_work_zrho[zrho_idx + 1*chunk], V_abcd * val_rho_p);
             atomicAdd(&d_work_zrho[zrho_idx + 2*chunk], V_abdc * val_rho_n);
@@ -291,7 +291,7 @@ __global__ void k_phase1_zrho(
 
 // PHASE 2: Gamma Construction
 __global__ void k_phase2_gamma(
-    int nbx, int ndx, int n_g, int n_g_all, int nzx, int nrx, int nlx, int nox, int n_rlx, int ntx,
+    int nbx, int ndx, int n_g, int n_g_all, int nzx, int nrx, int nlx, int nox, int n_rlx, int ntx, int rk_stride, int gamma_stride,
     double* d_gamma_g_dir, double* d_gamma_g_exc, double* d_delta_g_dir,
     double* d_coulf_g_dir, double* d_coulf_g_exc, double* d_coulf_d_dir,
     double* d_work_zrho,
@@ -318,6 +318,7 @@ __global__ void k_phase2_gamma(
     // Retrieve Quantum Numbers A
     int ra = d_nr[ita-1]; int la = d_nl[ita-1]; int sa = d_ns[ita-1];
     int iba = dev_ib_zrls(za, ra, la, (sa+1)/2, nzx, nrx, nlx, d_ib_zrls);
+    if (iba < 1 || iba > nbx) return; // Invalid or out-of-bounds block index, skip
     int ida = d_id[iba-1]; int ima = d_ia[iba-1]; 
     int ibax = iba + nbx;
     int na = ita - ima;
@@ -335,6 +336,7 @@ __global__ void k_phase2_gamma(
     // nac = na + (nc-1)*ida  (Fortran 1-based)
     // C 0-based: (na-1) + (nc-1)*ida
     int nac_idx = (na - 1) + (nc - 1) * ida;
+    if (nac_idx >= ida * ida || nac_idx < 0) return; // OOB guard for block dimensions
 
     // Loop over Quantum Numbers B/D (ob, nlb, nld, rb, rd)
     for (int ob = 0; ob <= nox; ob++) {
@@ -444,11 +446,15 @@ __global__ void k_phase2_gamma(
 
 
 
-                        long long gamma_stride = (long long)ndx * ndx;
-                        atomicAdd(&d_gamma_g_dir[nac_idx + (iba-1)*gamma_stride], gamma_n_inc);
-                        atomicAdd(&d_gamma_g_dir[nac_idx + (ibax-1)*gamma_stride], gamma_p_inc);
-                        atomicAdd(&d_delta_g_dir[nac_idx + (iba-1)*gamma_stride], delta_n_inc);
-                        atomicAdd(&d_delta_g_dir[nac_idx + (ibax-1)*gamma_stride], delta_p_inc);
+
+                        long long stride_g = (long long)gamma_stride;
+                        if (nac_idx >= gamma_stride) {
+                            printf("FATAL: nac_idx=%d >= gamma_stride=%d. iba=%d ida=%d\n", nac_idx, gamma_stride, iba, ida);
+                        }
+                        atomicAdd(&d_gamma_g_dir[nac_idx + (iba-1)*stride_g], gamma_n_inc);
+                        atomicAdd(&d_gamma_g_dir[nac_idx + (ibax-1)*stride_g], gamma_p_inc);
+                        atomicAdd(&d_delta_g_dir[nac_idx + (iba-1)*stride_g], delta_n_inc);
+                        atomicAdd(&d_delta_g_dir[nac_idx + (ibax-1)*stride_g], delta_p_inc);
                     }
                 }
             }
@@ -460,6 +466,7 @@ __global__ void k_phase2_gamma(
 // WRAPPER
 void gpu_launch_gogny_kernel(
     int ndx, int nbx, int nzx, int nrx, int nlx, int nttx, int ntx, int nox, int n_g, int n_g_all, int n_rlx,
+    int rk_stride, int gamma_stride,
     double* d_rk, double* d_ak,
     double* d_gamma_g_dir, double* d_gamma_g_exc, double* d_delta_g_dir,
     double* d_coulf_g_dir, double* d_coulf_g_exc, double* d_coulf_d_dir,
@@ -501,26 +508,6 @@ void gpu_launch_gogny_kernel(
     dim3 grid_phase2( (n_g_all + 127)/128, ntx, ntx ); 
     dim3 block_phase2(128, 1, 1);
     
-    // DEBUG: Check Inputs Once
-    static bool checked_inputs = false;
-    if (!checked_inputs) {
-        printf("GPU_DEBUG: Checking Inputs for NaN...\n");
-        // Check RK/AK
-        int rk_size = ndx * ndx;
-        k_debug_check_nan<<<(rk_size+255)/256, 256>>>(d_rk, rk_size, 1);
-        k_debug_check_nan<<<(rk_size+255)/256, 256>>>(d_ak, rk_size, 2);
-
-        int Vz_Size = 25000; // Increased safety
-        int Vr_Size = 500000;
-        k_debug_check_nan<<<(Vz_Size+255)/256, 256>>>(d_VzGogny, Vz_Size, 3);
-        k_debug_check_nan<<<(Vr_Size+255)/256, 256>>>(d_VrGogny, Vr_Size, 4);
-        
-        k_debug_check_nan<<<(n_g_all+255)/256, 256>>>(d_Wg, n_g_all, 6);
-        
-        CHECK_CUDA(cudaDeviceSynchronize());
-        checked_inputs = true;
-    }
-
     for (int nzac = 1; nzac <= nzac_max; nzac++) {
         int zc = (nzac - 1) % nzx_dim;
         int za = (nzac - zc - 1) / nzx_dim;
@@ -530,23 +517,18 @@ void gpu_launch_gogny_kernel(
 
         // Launch Phase 1
         k_phase1_zrho<<<grid_phase1, block_phase1>>>(
-            nrx, nox, nttx, n_g_all, nzx, nlx, nbx, ndx,
+            nrx, nox, nttx, n_g_all, nzx, nlx, nbx, ndx, rk_stride,
             d_work_zrho, d_rk, d_ak, d_VzGogny, d_Zblock,
             d_nrr, d_nll, d_nss, d_noo,
             d_nzz, d_nzzx, d_ib_zrls, d_i_zrls, d_id, d_ia,
             za, zc
         );
         CHECK_CUDA(cudaGetLastError());
-        
-        // DEBUG: Check Zrho after Phase 1
-        // ID 5: Zrho
-        int zrho_elems = (int)(zrho_chunk_size * 6);
-        k_debug_check_nan<<<(zrho_elems+255)/256, 256>>>(d_work_zrho, zrho_elems, 5);
-        CHECK_CUDA(cudaGetLastError());
+        CHECK_CUDA(cudaDeviceSynchronize());
         
         // Launch Phase 2
         k_phase2_gamma<<<grid_phase2, block_phase2>>>(
-            nbx, ndx, n_g, n_g_all, nzx, nrx, nlx, nox, n_rlx, ntx,
+            nbx, ndx, n_g, n_g_all, nzx, nrx, nlx, nox, n_rlx, ntx, rk_stride, gamma_stride,
             d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
             d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir,
             d_work_zrho, d_VrGogny,
@@ -556,7 +538,9 @@ void gpu_launch_gogny_kernel(
             za, zc
         );
         CHECK_CUDA(cudaGetLastError());
+        CHECK_CUDA(cudaDeviceSynchronize());
     }
+
 
     cudaFree(d_Wg); cudaFree(d_Bg); cudaFree(d_Hg); cudaFree(d_Mg);
 }
