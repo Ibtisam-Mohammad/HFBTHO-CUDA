@@ -8,24 +8,80 @@ Module HFBTHO_GPU
             Use Iso_C_Binding
             Integer(C_Int), Value :: device_id
         End Subroutine gpu_init
-
-        Subroutine gpu_allocate_matrices(nhfb, d_ptr) Bind(C, Name="gpu_allocate_matrices")
+        
+        Subroutine gpu_finalize() Bind(C, Name="gpu_finalize")
             Use Iso_C_Binding
-            Integer(C_Int), Value :: nhfb
+        End Subroutine gpu_finalize
+
+        Subroutine gpu_allocate_matrices(rows, cols, d_ptr) Bind(C, Name="gpu_allocate_matrices")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: rows, cols
             Type(C_Ptr), Intent(Out) :: d_ptr
         End Subroutine gpu_allocate_matrices
 
-        Subroutine gpu_copy_matrix_h2d(nhfb, h_data, d_data) Bind(C, Name="gpu_copy_matrix_h2d")
+        Subroutine gpu_copy_matrix_h2d(rows, cols, h_data, d_data) Bind(C, Name="gpu_copy_matrix_h2d")
             Use Iso_C_Binding
-            Integer(C_Int), Value :: nhfb
+            Integer(C_Int), Value :: rows, cols
             Real(C_Double), Intent(In) :: h_data(*)
             Type(C_Ptr), Value :: d_data
         End Subroutine gpu_copy_matrix_h2d
+
+        Subroutine gpu_allocate_integers(size, d_ptr) Bind(C, Name="gpu_allocate_integers")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: size
+            Type(C_Ptr), Intent(Out) :: d_ptr
+        End Subroutine gpu_allocate_integers
+
+        Subroutine gpu_copy_integers_h2d(size, h_data, d_data) Bind(C, Name="gpu_copy_integers_h2d")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: size
+            Integer(C_Int), Intent(In) :: h_data(*)
+            Type(C_Ptr), Value :: d_data
+        End Subroutine gpu_copy_integers_h2d
+        
+        Subroutine gpu_get_matrix_d2h(rows, cols, d_data, h_data) Bind(C, Name="gpu_get_matrix_d2h")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: rows, cols
+            Type(C_Ptr), Value :: d_data
+            Real(C_Double), Intent(Out) :: h_data(*)
+        End Subroutine gpu_get_matrix_d2h
+
+        Subroutine gpu_launch_potential_kernel(d_ro, d_U, dim) Bind(C, Name="gpu_launch_potential_kernel")
+          Use Iso_C_Binding
+          Type(C_Ptr), Value :: d_ro
+          Type(C_Ptr), Value :: d_U
+          Integer(C_Int), Value :: dim
+        End Subroutine gpu_launch_potential_kernel
 
         Subroutine gpu_free(d_ptr) Bind(C, Name="gpu_free")
             Use Iso_C_Binding
             Type(C_Ptr), Value :: d_ptr
         End Subroutine gpu_free
+
+        Subroutine gpu_zero_matrix(rows, cols, d_ptr) Bind(C, Name="gpu_zero_matrix")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: rows, cols
+            Type(C_Ptr), Value :: d_ptr
+        End Subroutine gpu_zero_matrix
+
+        Subroutine gpu_launch_gogny_kernel(ndx, nbx, nzx, nrx, nttx, ntx, nox, n_g, n_g_all, n_rlx, d_rk, d_ak, &
+             d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
+             d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
+             d_work_zrho, d_Zblock, d_NBlock, d_VzGogny, d_VrGogny, &
+             d_ib_zrls, d_i_zrls, d_id, d_ia, d_nzz, d_nzzx, d_nrr, d_nll, d_nss, d_noo, &
+             d_nz, d_nr, d_nl, d_ns, d_allibro, Wg, Bg, Hg, Mg) Bind(C, Name="gpu_launch_gogny_kernel")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: ndx, nbx, nzx, nrx, nttx, ntx, nox, n_g, n_g_all, n_rlx
+             Type(C_Ptr), Value :: d_rk, d_ak
+             Type(C_Ptr), Value :: d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir
+             Type(C_Ptr), Value :: d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir
+             Type(C_Ptr), Value :: d_work_zrho
+             Type(C_Ptr), Value :: d_Zblock, d_NBlock, d_VzGogny, d_VrGogny
+             Type(C_Ptr), Value :: d_ib_zrls, d_i_zrls
+             Type(C_Ptr), Value :: d_id, d_ia, d_nzz, d_nzzx, d_nrr, d_nll, d_nss, d_noo
+             Type(C_Ptr), Value :: d_nz, d_nr, d_nl, d_ns, d_allibro
+             Real(C_Double), Intent(In) :: Wg(*), Bg(*), Hg(*), Mg(*)
+        End Subroutine gpu_launch_gogny_kernel
 
     End Interface
 

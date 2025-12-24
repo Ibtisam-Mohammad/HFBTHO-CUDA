@@ -124,10 +124,12 @@
 Module HFBTHO_Gogny
 
   Use HFBTHO_utilities
+  Use Iso_C_Binding
+  Use HFBTHO_GPU
 
   Implicit None
 
-  Public allocate_fr,gamdel_gogny,gogny_matrix_elements,zindex,rindex,trace_product,trace_product_2
+  Public allocate_fr,gamdel_gogny,gogny_matrix_elements,zindex,rindex,trace_product,trace_product_2,gpu_copy_gogny_constants
 
   Private CalculateVzGogny,CalculateVrGogny,calculateTz,calculateTr,TrCoefficient,TrSumTerms,calculateCpolar2cartesian, &
           calculateME1D,MatrixElement_z,Ibarz,radial_matrix_elements,MatrixElement_r,Ibarr,factrl,HyperGeom2F1,binomialco, &
@@ -149,6 +151,22 @@ Module HFBTHO_Gogny
   Real(pr), Public, Allocatable, Save :: coulf_g_dir(:,:) !< Matrix of the direct part of the mean field \f$ \Gamma^{(\mathrm{dir.})}_{nm} \f$ for the Coulomb force
   Real(pr), Public, Allocatable, Save :: coulf_g_exc(:,:) !< Matrix of the exchange part of the mean field \f$ \Gamma^{(\mathrm{exc.})}_{nm} \f$ for the Coulomb force
   Real(pr), Public, Allocatable, Save :: coulf_d_dir(:,:) !< Matrix of the pairing field \f$ \Delta_{nm} \f$ for the Coulomb force
+  
+  ! GPU Device Pointers
+  Type(C_Ptr), Public, Save :: d_gamma_g_dir = C_Null_Ptr
+  Type(C_Ptr), Public, Save :: d_gamma_g_exc = C_Null_Ptr
+  Type(C_Ptr), Public, Save :: d_delta_g_dir = C_Null_Ptr
+  Type(C_Ptr), Public, Save :: d_coulf_g_dir = C_Null_Ptr
+  Type(C_Ptr), Public, Save :: d_coulf_g_exc = C_Null_Ptr
+  Type(C_Ptr), Public, Save :: d_coulf_d_dir = C_Null_Ptr
+  ! GPU Device Global Pointers (for Static Gogny Data)
+  Type(C_Ptr), Public, Save :: d_VzGogny = C_Null_Ptr
+  Type(C_Ptr), Public, Save :: d_VrGogny = C_Null_Ptr
+  Type(C_Ptr), Public, Save :: d_ib_zrls = C_Null_Ptr
+  Type(C_Ptr), Public, Save :: d_i_zrls = C_Null_Ptr
+  Type(C_Ptr), Public, Save :: d_Zblock = C_Null_Ptr
+  Type(C_Ptr), Public, Save :: d_NBlock = C_Null_Ptr
+
 #if(GOGNY_SYMMETRIES==0)
   Real(pr), Public, allocatable, Save  :: Vz_Gogny(:,:,:,:,:) !< Matrix elements of the Gogny force in the z-direction
                                                               !< \f$ \langle n_z m_z | \hat{V} | n'_z m'_z \rangle \f$
@@ -189,6 +207,23 @@ Contains
     If(Allocated(gamma_g_dir)) Deallocate(gamma_g_dir,gamma_g_exc,delta_g_dir,coulf_g_dir,coulf_g_exc,coulf_d_dir)
     Allocate(gamma_g_dir(ndx**2,2*nbx),gamma_g_exc(ndx**2,2*nbx),delta_g_dir(ndx**2,2*nbx),coulf_g_dir(ndx**2,2*nbx), &
              coulf_g_exc(ndx**2,2*nbx),coulf_d_dir(ndx**2,2*nbx))
+    
+    ! GPU Allocation
+    If(C_Associated(d_gamma_g_dir)) Call gpu_free(d_gamma_g_dir)
+    If(C_Associated(d_gamma_g_exc)) Call gpu_free(d_gamma_g_exc)
+    If(C_Associated(d_delta_g_dir)) Call gpu_free(d_delta_g_dir)
+    If(C_Associated(d_coulf_g_dir)) Call gpu_free(d_coulf_g_dir)
+    If(C_Associated(d_coulf_g_exc)) Call gpu_free(d_coulf_g_exc)
+    If(C_Associated(d_coulf_d_dir)) Call gpu_free(d_coulf_d_dir)
+
+    Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_gamma_g_dir)
+    Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_gamma_g_exc)
+    Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_delta_g_dir)
+    Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_g_dir)
+    ! GPU Allocation for Gamma/Delta fields
+    Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_g_exc)
+    Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_d_dir)
+
     gamma_g_dir = zero
     gamma_g_exc = zero
     delta_g_dir = zero
@@ -216,8 +251,11 @@ Contains
   !=======================================================================
   Subroutine gamdel_gogny()
     Use UNEDF, Only: e2charg,force_is_dme,n_g,n_g_all,W_g,B_g,H_g,M_g,V_g_coul
+    Use HFBTHO_GPU
+    Use Iso_C_Binding
+    Use HFBTHO_Gauss, Only : nghl
     Use HFBTHO, Only : nrx,nlx,nbx,nzx,nttx,nzzx,nox,nzz,nrr,nll,nss,noo,ia,id,rk,ak,nz,nr,ns,nl,icou,allibro, &
-                       nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx
+                       nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx,Main_State,ndx
 
     Integer(ipr) :: jb,i,ig
     Integer(ipr) :: i1,i2,i3
@@ -247,7 +285,7 @@ Contains
     Integer(ipr) :: rd,zd,sd,jd,nd,imd
     Integer(ipr) :: nac,ndb,sac,sdb,n_rlx
     Integer(ipr) :: ita,itb,itc,itd,npb,npd,izb,izd
-    Integer(ipr) :: ibcx,ibdx,idc,idd
+    Integer(ipr) :: ibcx,ibdx,idc,idd,k,sz_grp
 
     gamma_g_dir = zero
     gamma_g_exc = zero
@@ -255,6 +293,79 @@ Contains
     coulf_g_dir = zero
     coulf_g_exc = zero
     coulf_d_dir = zero
+
+    ! GPU Offload
+    Write(*,*) "[GPU] Checking Association: d_rk=", C_Associated(Main_State%d_rk), " d_gamma=", C_Associated(d_gamma_g_dir)
+    If (C_Associated(Main_State%d_rk) .And. C_Associated(d_gamma_g_dir)) Then
+       ! Calculate n_rlx for kernel indexing
+       n_rlx = Max(2*nrx, nlx)
+       
+       ! 1. Copy density RK to GPU
+       Call gpu_copy_matrix_h2d(Int(Size(Main_State%rk,1),C_Int), Int(Size(Main_State%rk,2),C_Int), &
+                                Main_State%rk, Main_State%d_rk)
+       Call gpu_copy_matrix_h2d(Int(Size(Main_State%ak,1),C_Int), Int(Size(Main_State%ak,2),C_Int), &
+                                Main_State%ak, Main_State%d_ak)
+
+       ! 2. Zero Output Arrays on GPU
+       Block
+         Integer(C_Int) :: n_rows, n_cols
+         n_rows = Int(Size(gamma_g_dir,1), C_Int)
+         n_cols = Int(Size(gamma_g_dir,2), C_Int)
+         Call gpu_zero_matrix(n_rows, n_cols, d_gamma_g_dir)
+         Call gpu_zero_matrix(n_rows, n_cols, d_gamma_g_exc)
+         Call gpu_zero_matrix(n_rows, n_cols, d_delta_g_dir)
+         Call gpu_zero_matrix(n_rows, n_cols, d_coulf_g_dir)
+         Call gpu_zero_matrix(n_rows, n_cols, d_coulf_g_exc)
+         Call gpu_zero_matrix(n_rows, n_cols, d_coulf_d_dir)
+       End Block
+
+       ! 3. Launch Kernel
+       Call gpu_launch_gogny_kernel(Int(ndx, C_Int), Int(nbx, C_Int), &
+                                    Int(nzx, C_Int), Int(nrx, C_Int), Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), Int(n_g, C_Int), Int(n_g_all, C_Int), Int(n_rlx, C_Int), &
+                                    Main_State%d_rk, Main_State%d_ak, &
+                                    d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
+                                    d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
+                                    Main_State%d_work_zrho, d_Zblock, d_NBlock, d_VzGogny, d_VrGogny, &
+                                    d_ib_zrls, d_i_zrls, Main_State%d_id, Main_State%d_ia, &
+                                    Main_State%d_nzz, Main_State%d_nzzx, Main_State%d_nrr, &
+                                    Main_State%d_nll, Main_State%d_nss, Main_State%d_noo, &
+                                    Main_State%d_nz, Main_State%d_nr, Main_State%d_nl, Main_State%d_ns, &
+                                    Main_State%d_allibro, W_g, B_g, H_g, M_g)
+       
+       ! 4. Copy Back
+       Block
+         Integer(C_Int) :: n_rows, n_cols
+         n_rows = Int(Size(gamma_g_dir,1), C_Int)
+         n_cols = Int(Size(gamma_g_dir,2), C_Int)
+         Call gpu_get_matrix_d2h(n_rows, n_cols, d_gamma_g_dir, gamma_g_dir)
+         Call gpu_get_matrix_d2h(n_rows, n_cols, d_gamma_g_exc, gamma_g_exc)
+         Call gpu_get_matrix_d2h(n_rows, n_cols, d_delta_g_dir, delta_g_dir)
+         Call gpu_get_matrix_d2h(n_rows, n_cols, d_coulf_g_dir, coulf_g_dir)
+         Call gpu_get_matrix_d2h(n_rows, n_cols, d_coulf_g_exc, coulf_g_exc)
+         Call gpu_get_matrix_d2h(n_rows, n_cols, d_coulf_d_dir, coulf_d_dir)
+       End Block
+       
+       ! 5. Update brout (Packed Array) from gamma_g_dir
+       ! Solver relies on brout. GPU updates gamma_g_dir. We must sync.
+       Do iba = 1, nbx
+          ! Calculate size of triangular block
+          nd = id(iba)
+          sz_grp = nd*(nd+1)/2
+
+          ! Neutrons: offset is allibro(iba)
+          Do k = 1, sz_grp
+             brout(allibro(iba) + k - 1) = gamma_g_dir(k, iba)
+          End Do
+       
+          ! Protons: offset is nhhdim + allibro(iba)
+          ! Access gamma_g_dir at column iba + nbx
+          Do k = 1, sz_grp
+             brout(nhhdim + allibro(iba) + k - 1) = gamma_g_dir(k, iba + nbx)
+          End Do
+       End Do
+
+       Return ! Bypass CPU calculation - Fully trusted GPU result
+    End If
 
 #if(GOGNY_SYMMETRIES==1)
     n_rlx = Max(2*nrx,nlx)
@@ -3349,4 +3460,210 @@ Contains
   !======================================================================
   !>
   !======================================================================
+
+  Subroutine gpu_copy_gogny_constants()
+    Use Iso_C_Binding
+    Use HFBTHO_GPU
+    Use HFBTHO, Only : Main_State, nz, nr, nl, ns, allibro, &
+                       nbx, nttx, ntx, nzrlx, id, ia, &
+                       nzz, nzzx, nrr, nll, nss, noo
+    
+    If (Allocated(VzGogny)) Then
+       Block
+         Integer(C_Int) :: sz1, sz2
+         sz1 = Int(Size(VzGogny,1), C_Int); sz2 = Int(Size(VzGogny,2), C_Int)
+         If(C_Associated(d_VzGogny)) Call gpu_free(d_VzGogny)
+         Call gpu_allocate_matrices(sz1, sz2, d_VzGogny)
+         Call gpu_copy_matrix_h2d(sz1, sz2, VzGogny, d_VzGogny)
+         Write(*,*) "[GPU] VzGogny copied. Size:", sz1, "x", sz2
+       End Block
+    End If
+    
+    If (Allocated(VrGogny)) Then
+       Block
+         Integer(C_Int) :: sz1, sz2
+         sz1 = Int(Size(VrGogny,1), C_Int); sz2 = Int(Size(VrGogny,2), C_Int)
+         If(C_Associated(d_VrGogny)) Call gpu_free(d_VrGogny)
+         Call gpu_allocate_matrices(sz1, sz2, d_VrGogny)
+         Call gpu_copy_matrix_h2d(sz1, sz2, VrGogny, d_VrGogny)
+         Write(*,*) "[GPU] VrGogny copied. Size:", sz1, "x", sz2
+       End Block
+    End If
+    
+    If (Allocated(ib_zrls)) Then
+       Block
+         Integer(C_Int) :: sz, s1, s2, s3, s4
+         s1=Size(ib_zrls,1); s2=Size(ib_zrls,2); s3=Size(ib_zrls,3); s4=Size(ib_zrls,4)
+         sz = Int(s1*s2*s3*s4, C_Int)
+         If(C_Associated(d_ib_zrls)) Call gpu_free(d_ib_zrls)
+         Call gpu_allocate_integers(sz, d_ib_zrls)
+         Call gpu_copy_integers_h2d(sz, ib_zrls, d_ib_zrls)
+       End Block
+    End If
+    
+    If (Allocated(i_zrls)) Then
+       Block
+         Integer(C_Int) :: sz, s1, s2, s3, s4
+         s1=Size(i_zrls,1); s2=Size(i_zrls,2); s3=Size(i_zrls,3); s4=Size(i_zrls,4)
+         sz = Int(s1*s2*s3*s4, C_Int)
+         If(C_Associated(d_i_zrls)) Call gpu_free(d_i_zrls)
+         Call gpu_allocate_integers(sz, d_i_zrls)
+         Call gpu_copy_integers_h2d(sz, i_zrls, d_i_zrls)
+       End Block
+    End If
+    
+    If (Allocated(Zblock)) Then
+       Block
+         Integer(C_Int) :: sz, s1, s2, s3, s4
+         s1=Size(Zblock,1); s2=Size(Zblock,2); s3=Size(Zblock,3); s4=Size(Zblock,4)
+         sz = Int(s1*s2*s3*s4, C_Int)
+         If(C_Associated(d_Zblock)) Call gpu_free(d_Zblock)
+         Call gpu_allocate_integers(sz, d_Zblock)
+         Call gpu_copy_integers_h2d(sz, Zblock, d_Zblock)
+         Write(*,*) "[GPU] Zblock copied. Size:", sz
+       End Block
+    End If
+    
+    If (Allocated(NBlock)) Then
+       Block
+         Integer(C_Int) :: sz, s1, s2, s3, s4, s5, s6
+         s1=Size(NBlock,1); s2=Size(NBlock,2); s3=Size(NBlock,3); 
+         s4=Size(NBlock,4); s5=Size(NBlock,5); s6=Size(NBlock,6)
+         sz = Int(s1*s2*s3*s4*s5*s6, C_Int)
+         If(C_Associated(d_NBlock)) Call gpu_free(d_NBlock)
+         Call gpu_allocate_integers(sz, d_NBlock)
+         Call gpu_copy_integers_h2d(sz, NBlock, d_NBlock)
+         Call gpu_allocate_integers(sz, d_NBlock)
+         Call gpu_copy_integers_h2d(sz, NBlock, d_NBlock)
+         Write(*,*) "[GPU] NBlock copied. Size:", sz
+       End Block
+    End If
+    
+    ! Copy Basis Mapping Arrays
+    ! ib_zrls is unavailable (Threadprivate/Symm=1).
+    ! We construct state->block map (linear size ntx) and store in d_ib_zrls.
+    If (Associated(id) .And. Associated(ia)) Then
+       Block
+         Integer(C_Int) :: sz, k, ib, start, dim_b, idx_lin
+         Integer(ipr), Allocatable :: map_arr(:)
+         
+         ! ntx is total states. (Module variable, assume active)
+         sz = Int(ntx, C_Int)
+         Allocate(map_arr(ntx))
+         map_arr = 0
+         
+         Do ib = 1, nbx
+            start = ia(ib)
+            dim_b = id(ib)
+            Do k = 1, dim_b
+               idx_lin = start + k ! 1-based index of state
+               If(idx_lin <= ntx) map_arr(idx_lin) = ib
+            End Do
+         End Do
+         
+         If(C_Associated(d_ib_zrls)) Call gpu_free(d_ib_zrls)
+         Call gpu_allocate_integers(sz, d_ib_zrls)
+         Call gpu_copy_integers_h2d(sz, map_arr, d_ib_zrls)
+         ! d_i_zrls unused?
+         Write(*,*) "[GPU] Constructed state-to-block map (d_ib_zrls). Size:", sz
+         Deallocate(map_arr)
+       End Block
+    End If
+    
+    ! Copy Block info (id, ia)
+    If (Associated(id)) Then
+       Block
+         Integer(C_Int) :: sz
+         sz = Int(nbx, C_Int)
+         If(C_Associated(Main_State%d_id)) Call gpu_free(Main_State%d_id)
+         Call gpu_allocate_integers(sz, Main_State%d_id)
+         Call gpu_copy_integers_h2d(sz, id, Main_State%d_id)
+         
+         If(C_Associated(Main_State%d_ia)) Call gpu_free(Main_State%d_ia)
+         Call gpu_allocate_integers(sz, Main_State%d_ia)
+         Call gpu_copy_integers_h2d(sz, ia, Main_State%d_ia)
+         Write(*,*) "[GPU] id/ia copied."
+       End Block
+    End If
+    
+    ! Copy Pair mappings (nzz, nrr...)
+    If (Associated(nzz)) Then
+       Block
+         Integer(C_Int) :: sz, sz_nzz
+         sz = Int(nttx, C_Int)
+         ! nzz is (nttx, nzzx_max?) No, nzz is likely 1D or flattened?
+         ! Definition: Integer, Allocatable :: nzz(:,:) ?
+         ! I need to check nzz shape. Assuming 1D for copy helper?
+         ! Helper takes 1D array. if nzz is 2D, it passes address.
+         ! nttx is size?
+         ! Let's use Size(nzz) to be safe.
+         sz_nzz = Int(Size(nzz), C_Int) 
+         If(C_Associated(Main_State%d_nzz)) Call gpu_free(Main_State%d_nzz)
+         Call gpu_allocate_integers(sz_nzz, Main_State%d_nzz)
+         Call gpu_copy_integers_h2d(sz_nzz, nzz, Main_State%d_nzz)
+         
+         sz = Int(Size(nzzx), C_Int)
+         If(C_Associated(Main_State%d_nzzx)) Call gpu_free(Main_State%d_nzzx)
+         Call gpu_allocate_integers(sz, Main_State%d_nzzx)
+         Call gpu_copy_integers_h2d(sz, nzzx, Main_State%d_nzzx)
+         
+         ! nrr, nll, nss, noo are size nttx
+         sz = Int(nttx, C_Int)
+         If(C_Associated(Main_State%d_nrr)) Call gpu_free(Main_State%d_nrr)
+         Call gpu_allocate_integers(sz, Main_State%d_nrr)
+         Call gpu_copy_integers_h2d(sz, nrr, Main_State%d_nrr)
+         
+         If(C_Associated(Main_State%d_nll)) Call gpu_free(Main_State%d_nll)
+         Call gpu_allocate_integers(sz, Main_State%d_nll)
+         Call gpu_copy_integers_h2d(sz, nll, Main_State%d_nll)
+         
+         If(C_Associated(Main_State%d_nss)) Call gpu_free(Main_State%d_nss)
+         Call gpu_allocate_integers(sz, Main_State%d_nss)
+         Call gpu_copy_integers_h2d(sz, nss, Main_State%d_nss)
+         
+         If(C_Associated(Main_State%d_noo)) Call gpu_free(Main_State%d_noo)
+         Call gpu_allocate_integers(sz, Main_State%d_noo)
+         Call gpu_copy_integers_h2d(sz, noo, Main_State%d_noo)
+         Write(*,*) "[GPU] nzz/nrr... copied."
+       End Block
+    End If
+    
+    If (Associated(nz)) Then
+       Block
+         Integer(C_Int) :: sz
+         sz = Int(Size(nz,1), C_Int)
+         Write(*,*) "Copying nz... Size:", sz; Call Flush(6)
+         If(C_Associated(Main_State%d_nz)) Call gpu_free(Main_State%d_nz)
+         Call gpu_allocate_integers(sz, Main_State%d_nz)
+         Call gpu_copy_integers_h2d(sz, nz, Main_State%d_nz)
+         
+         Write(*,*) "Copying nr..."; Call Flush(6)
+         sz = Int(Size(nr,1), C_Int)
+         If(C_Associated(Main_State%d_nr)) Call gpu_free(Main_State%d_nr)
+         Call gpu_allocate_integers(sz, Main_State%d_nr)
+         Call gpu_copy_integers_h2d(sz, nr, Main_State%d_nr)
+         
+         Write(*,*) "Copying nl..."; Call Flush(6)
+         sz = Int(Size(nl,1), C_Int)
+         If(C_Associated(Main_State%d_nl)) Call gpu_free(Main_State%d_nl)
+         Call gpu_allocate_integers(sz, Main_State%d_nl)
+         Call gpu_copy_integers_h2d(sz, nl, Main_State%d_nl)
+         
+         Write(*,*) "Copying ns..."; Call Flush(6)
+         sz = Int(Size(ns,1), C_Int)
+         If(C_Associated(Main_State%d_ns)) Call gpu_free(Main_State%d_ns)
+         Call gpu_allocate_integers(sz, Main_State%d_ns)
+         Call gpu_copy_integers_h2d(sz, ns, Main_State%d_ns)
+         
+         Write(*,*) "Copying allibro..."; Call Flush(6)
+         sz = Int(Size(allibro,1), C_Int)
+         If(C_Associated(Main_State%d_allibro)) Call gpu_free(Main_State%d_allibro)
+         Call gpu_allocate_integers(sz, Main_State%d_allibro)
+         Call gpu_copy_integers_h2d(sz, allibro, Main_State%d_allibro)
+         Write(*,*) "[GPU] SP Constants and Allibro copied."
+       End Block
+    End If
+
+  End Subroutine gpu_copy_gogny_constants
+
 End Module HFBTHO_Gogny

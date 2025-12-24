@@ -121,6 +121,11 @@
 Module HFBTHO_solver
 
   Use HFBTHO_utilities
+  Use Iso_C_Binding
+  Use HFBTHO_utilities
+  Use Iso_C_Binding
+  Use HFBTHO_GPU
+  Use HFBTHO_Gogny, Only : gpu_copy_gogny_constants
 
   Implicit None
 
@@ -520,7 +525,8 @@ Contains
   !=======================================================================
   Subroutine thoalloc()
     Use HFBTHO_Gauss, Only : Bind_Gauss_Globals
-    Use UNEDF, Only : finite_range,coulomb_gaussian
+    Use UNEDF, Only : finite_range,coulomb_gaussian,n_g_all
+
     Use HFBTHO_Gogny, Only : allocate_fr
     Use HFBTHO_Gauss, Only : ngh,ngl,nghl,nleg,xh,wh,xl,sxl,wl,xleg,wleg,qh,ql,qh1,ql1,fl,fh,wdcor,wdcori
     Use HFBTHO_canonical, Only : numax,ek,dk,vk,vkmax,ddc,hfbcan,evvkcan,Bind_Canonical_Globals
@@ -531,7 +537,7 @@ Contains
                        cou,vDHartree,vhart00,vhart01,vhart11,qfield,fd,alwork,lwork, &
                        MEFFn,MEFFp,geff_inv,rk,ak,nz,nr,nl,ns,npar,id,nrr,nll,nss,noo,nzz,nzzx,  &
                        ia,ikb,ipb,ka,kd,tb,txb,uk,hfb1,lcanon, &
-                       nbx,ntx,nzx,nrx,nlx,ndx,ndx2,ndxs,nqx,nb2x,nhfbqx,nhfbx,nkx,nzrlx,ialwork,ilwork, &
+                       nbx,ntx,nzx,nrx,nlx,ndx,ndx2,ndxs,nqx,nb2x,nhfbqx,nhfbx,nkx,nzrlx,ialwork,ilwork,nox,&
                        erhfb,drhfb,hfb,zhfb,evvk,nqp,nuv,oldnb,lambdamax, &
                        AN,ANk,PFIU,PFID,FIU,FID,FIUR,FIDR,FIUD2N,FIDD2N,FIUZ,FIDZ, &
                        RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiP,KpwiN,KqpN,KqpP,fn_T,fp_T, &
@@ -596,6 +602,43 @@ Contains
       Main_State%NABLAR,Main_State%NABLAZ,Main_State%SZFI,Main_State%SFIZ,Main_State%SRFI,Main_State%SFIR)
     Allocate(Main_State%aka(nghl,2),Main_State%ro(nghl,2),Main_State%tau(nghl,2),Main_State%dro(nghl,2),Main_State%dj(nghl,2),  &
              Main_State%SZFI(nghl,2),Main_State%SFIZ(nghl,2),Main_State%SRFI(nghl,2),Main_State%SFIR(nghl,2),Main_State%NABLAR(nghl,2),Main_State%NABLAZ(nghl,2))
+    
+    ! GPU Allocation (Phase 1)
+    If (.Not. C_Associated(Main_State%d_ro)) Then
+        Call gpu_allocate_matrices(nghl, 2, Main_State%d_ro)
+    End If
+    If (.Not. C_Associated(Main_State%d_U)) Then
+        Call gpu_allocate_matrices(nghl, 2, Main_State%d_U)
+    End If
+    If (.Not. C_Associated(Main_State%d_ak)) Then
+        ! rk and ak have same dimensions: nqx rows, nb2x cols (flattened logic in bridge allocates rows*cols)
+        ! Wait, nqx is ndx*ndx. nb2x is 2*nbx.
+        ! But bridge gpu_allocate_matrices takes rows, cols.
+        ! What dimensions does d_rk use?
+        ! thoalloc for rk: Allocate(Main_State%rk(nqx,nb2x)...)
+        ! So we use nqx, nb2x.
+        Call gpu_allocate_matrices(nqx, nb2x, Main_State%d_ak)
+    End If
+    
+    ! GPU Workspace Allocation (Zrho)
+    ! Size = n_g_gogny * (nrx+1)^2 * 4 * (nox+1) * nzac_max
+    ! nzac_max = (nzx+1)^2
+    If (finite_range .Or. coulomb_gaussian) Then
+       Block
+         Integer(C_Int) :: sz_zrho, n_nzac, n_dims, n_g
+         n_nzac = (nzx+1)**2
+         n_dims = (nrx+1)**2 * 4 * (nox+1)
+         n_g    = n_g_all
+         ! Note: We allocate flat array of doubles
+         ! We need 6 arrays: Zrho_n/p_dir/exc, Zkap_n/p_dir
+         sz_zrho = 6 * Int(n_nzac, C_Int) * Int(n_g, C_Int) * Int(n_dims, C_Int)
+         
+         If (C_Associated(Main_State%d_work_zrho)) Call gpu_free(Main_State%d_work_zrho)
+         Call gpu_allocate_matrices(sz_zrho, 1, Main_State%d_work_zrho)
+         Write(*,*) "[GPU] Allocated Zrho Workspace: ", sz_zrho, " doubles."
+       End Block
+    End If
+
     Call Flush(6)
     Call Bind_Globals(Main_State)
 
@@ -627,6 +670,11 @@ Contains
                                  Main_State%id,Main_State%ia,Main_State%ikb,Main_State%ipb,Main_State%ka,Main_State%kd,Main_State%tb,Main_State%txb,Main_State%lcanon)
 
     Allocate(Main_State%rk(nqx,nb2x),Main_State%ak(nqx,nb2x),Main_State%uk(nkx,2),Main_State%hfb1(nhfbx,2))
+    
+    ! GPU Allocation (rk)
+    If (C_Associated(Main_State%d_rk)) Call gpu_free(Main_State%d_rk)
+    Call gpu_allocate_matrices(Int(nqx, C_Int), Int(nb2x, C_Int), Main_State%d_rk)
+
     Call Flush(6)
     Call Bind_Globals(Main_State)
     Allocate(Main_State%qh(0:nzx,1:ngh+1),  &
@@ -789,6 +837,11 @@ Contains
     If(Allocated(Main_State%qh)) Deallocate(Main_State%qh,Main_State%qh1,Main_State%ql,Main_State%ql1,Main_State%nz,Main_State%nr,Main_State%nl,Main_State%ns,Main_State%npar,Main_State%id,  &
                                  Main_State%ia,Main_State%ikb,Main_State%ipb,Main_State%ka,Main_State%kd,Main_State%tb,Main_State%txb,Main_State%numax,Main_State%ek,Main_State%dk,Main_State%vk,Main_State%vkmax,Main_State%ddc,Main_State%lcanon)
     Allocate(Main_State%rk(nqx,nb2x),Main_State%ak(nqx,nb2x),Main_State%uk(nkx,2),Main_State%hfb1(nhfbx,2))
+    
+    ! GPU Allocation (rk)
+    If (C_Associated(Main_State%d_rk)) Call gpu_free(Main_State%d_rk)
+    Call gpu_allocate_matrices(Int(nqx, C_Int), Int(nb2x, C_Int), Main_State%d_rk)
+
     Call Bind_Globals(Main_State)
     Allocate(Main_State%qh(0:nzx,1:ngh+1),  &
              Main_State%qh1(0:nzx,1:ngh+1),Main_State%ql(0:nrx,0:nlx,1:ngl+1),Main_State%ql1(0:nrx,0:nlx,1:ngl+1),  &
@@ -861,7 +914,7 @@ Contains
     Use math, Only : gfv
     Use UNEDF, Only : print_functional_parameters,hb0_charge_dependent,hbzero,hbzeron,hbzerop,use_cm_cor, &
                       finite_range,coulomb_gaussian,e2charg,set_all_gaussians,n_g_coul
-    Use HFBTHO_Gogny, Only : gogny_matrix_elements
+    Use HFBTHO_Gogny, Only : gogny_matrix_elements, gpu_copy_gogny_constants
     Use HFBTHO_Gauss, Only : gausspoints,gaupol
     Use HFBTHO_multipole_moments, Only : multRequested
     Use HFBTHO_PNP, Only : keypjn,keypjp,ilpjn,ilpjp,ilpjmax,ilpj2,iproj,npr1pj,npr2pj
@@ -1149,9 +1202,12 @@ Contains
     Call gfv()                    ! factorials
     If(ierror_flag /= 0) Return
     Call Flush(6)
+    Call Flush(6)
     Call base0(lpr)               ! basis space (calculate configurational space)
     If(ierror_flag /= 0) Return
     Call Flush(6)
+    
+    ! GPU Basis Constants Transfer (Moved to end)
     Call set_all_gaussians(icou)
     If(ierror_flag /= 0) Return
     Call Flush(6)
@@ -1171,6 +1227,8 @@ Contains
     If(ierror_flag /= 0) Return
     If(finite_range .Or. coulomb_gaussian) Call gogny_matrix_elements()
     If(ierror_flag /= 0) Return
+    
+
 
   End Subroutine preparer
   !=======================================================================
@@ -1401,7 +1459,7 @@ Contains
   !> density matrix and pairing tensor in configuration space.
   !=======================================================================
   Subroutine hfbdiag(it,icanon)
-    Use UNEDF, Only : finite_range
+    Use UNEDF, Only : finite_range, coulomb_gaussian
     Use HFBTHO_Lipkin, Only : ala2
     Use HFBTHO_canonical, Only : v2min,Dispersion,hfbcan,Canonical
     Use HFBTHO, Only : Main_State, Bind_Globals, RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiP,KpwiN,KqpN,KqpP,fn_T,fp_T,eqpmin,klmax,sumnz,oldnb, &
@@ -1474,6 +1532,9 @@ Contains
           Main_State%allibro(ib) = Main_State%allibro(ib-1) + (ID(ib-1)*(ID(ib-1)+1)/2)
        End Do
        Call Bind_Globals(Main_State)
+       
+       ! GPU Transfer: allibro is now ready
+       If(finite_range .Or. coulomb_gaussian) Call gpu_copy_gogny_constants()
     End If
 
     !------------------------------------------------------------------
@@ -3215,6 +3276,11 @@ Contains
     Else
        Allocate(Main_State%brin(nhhdim4+lambdaMax),Main_State%brout(nhhdim4+lambdaMax))
     End If
+    
+    ! GPU Allocation (brout)
+    If (C_Associated(Main_State%d_brout)) Call gpu_free(Main_State%d_brout)
+    Call gpu_allocate_matrices(Int(Size(Main_State%brout), C_Int), 1, Main_State%d_brout)
+
     Call Bind_Globals(Main_State)
     !-----------------------------------------------
     ! Print statistics
@@ -3823,9 +3889,9 @@ Contains
     !$OMP PARALLEL DO        &
     !$OMP& DEFAULT(NONE)     &
     !$OMP& SCHEDULE(DYNAMIC) &
-    !$OMP& SHARED(NB,npr_INI,ID,ia,nghl,NS,Parity,bloblo,keyblo,blo123d,ka,kd,KpwiN,RVqpN,RUqpN,&
-    !$OMP&        fn_T,KpwiP,RVqpP,RUqpP,fp_T,y_opt,QHLA_opt,FI2D_opt,FI1Z_opt,FI1R_opt,&
+    !$OMP& SHARED(npr_INI,nghl,Parity,bloblo,keyblo,blo123d,&
     !$OMP&        switch_on_temperature,OMPTaka,OMPTro,OMPTdj,OMPTtau,OMPTdro,OMPTSRFI,&
+
     !$OMP&        OMPTSFIR,OMPTSFIZ,OMPTSZFI,OMPTNABLAR,OMPTNABLAZ) &
     !$OMP& PRIVATE(bb,it,ib,ND,IM,LAPLUS,XLAP,XLAM,xlap2,xlam2,ibiblo,K0,k1,k2,imen,&
     !$OMP&         ompan,ompank,f_T,f1_T,J,JJ,K,ihil,y,xlamy,xlapy,XLAMPY,y2,xlamy2,&
@@ -4655,6 +4721,7 @@ Contains
           Main_State%allibro(ib) = Main_State%allibro(ib-1) + (ID(ib-1)*(ID(ib-1)+1)/2)
        End Do
        Call Bind_Globals(Main_State)
+       If(finite_range .Or. coulomb_gaussian) Call gpu_copy_gogny_constants()
     End If
     !$OMP PARALLEL DO        &
     !$OMP& DEFAULT(NONE)     &
@@ -6357,4 +6424,41 @@ Contains
   !=======================================================================
   !
   !=======================================================================
+  Subroutine gpu_copy_basis_constants()
+    Use Iso_C_Binding
+    Use HFBTHO_GPU
+    Use HFBTHO, Only: Main_State, id, ia, nzz, nzzx, nrr, nll, nss, noo, nbx, ntx
+    
+    Integer(C_Int) :: n_nbx, n_ntx, n_nzz
+    
+    If (.Not. C_Associated(Main_State%d_id)) Then
+       n_nbx = Int(nbx, C_Int)
+       n_ntx = Int(ntx, C_Int)
+       n_nzz = Int(ntx*ntx, C_Int)
+       
+       ! Allocate
+       Call gpu_allocate_integers(n_nbx, Main_State%d_id)
+       Call gpu_allocate_integers(n_nbx, Main_State%d_ia)
+       Call gpu_allocate_integers(n_nzz, Main_State%d_nzz) ! Flattened 2D (ntx*ntx)
+       Call gpu_allocate_integers(n_ntx, Main_State%d_nzzx)
+       Call gpu_allocate_integers(n_ntx, Main_State%d_nrr)
+       Call gpu_allocate_integers(n_ntx, Main_State%d_nll)
+       Call gpu_allocate_integers(n_ntx, Main_State%d_nss)
+       Call gpu_allocate_integers(n_ntx, Main_State%d_noo)
+       
+       ! Copy
+       Call gpu_copy_integers_h2d(n_nbx, id, Main_State%d_id)
+       Call gpu_copy_integers_h2d(n_nbx, ia, Main_State%d_ia)
+       ! Copy 2D array as flattened 1D
+       Call gpu_copy_integers_h2d(n_nzz, nzz, Main_State%d_nzz)
+       Call gpu_copy_integers_h2d(n_ntx, nzzx, Main_State%d_nzzx)
+       Call gpu_copy_integers_h2d(n_ntx, nrr, Main_State%d_nrr)
+       Call gpu_copy_integers_h2d(n_ntx, nll, Main_State%d_nll)
+       Call gpu_copy_integers_h2d(n_ntx, nss, Main_State%d_nss)
+       Call gpu_copy_integers_h2d(n_ntx, noo, Main_State%d_noo)
+       
+       Write(*,*) "[GPU] Basis Constants Copied to Device."
+    End If
+  End Subroutine gpu_copy_basis_constants
+
 End Module HFBTHO_solver
