@@ -71,14 +71,14 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_ptr
         End Subroutine gpu_zero_matrix
 
-        Subroutine gpu_launch_gogny_kernel(ndx, nbx, nzx, nrx, nlx, nttx, ntx, nox, n_g, n_g_all, n_rlx, rk_stride, gamma_stride, d_rk, d_ak, &
+        Subroutine gpu_launch_gogny_kernel(ndx, nbx, nzx, nrx, nlx, nttx, ntx, nox, n_g, n_g_all, n_rlx, n_block_dim, rk_stride, gamma_stride, d_rk, d_ak, &
              d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
              d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
              d_work_zrho, d_Zblock, d_NBlock, d_VzGogny, d_VrGogny, &
              d_ib_zrls, d_i_zrls, d_id, d_ia, d_nzz, d_nzzx, d_nrr, d_nll, d_nss, d_noo, &
-             d_nz, d_nr, d_nl, d_ns, d_allibro, Wg, Bg, Hg, Mg) Bind(C, Name="gpu_launch_gogny_kernel")
+             d_nz, d_nr, d_nl, d_ns, d_allibro, d_debug_count, Wg, Bg, Hg, Mg) Bind(C, Name="gpu_launch_gogny_kernel")
              Use Iso_C_Binding
-             Integer(C_Int), Value :: ndx, nbx, nzx, nrx, nlx, nttx, ntx, nox, n_g, n_g_all, n_rlx, rk_stride, gamma_stride
+             Integer(C_Int), Value :: ndx, nbx, nzx, nrx, nlx, nttx, ntx, nox, n_g, n_g_all, n_rlx, n_block_dim, rk_stride, gamma_stride
              Type(C_Ptr), Value :: d_rk, d_ak
              Type(C_Ptr), Value :: d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir
              Type(C_Ptr), Value :: d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir
@@ -87,6 +87,7 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_ib_zrls, d_i_zrls
              Type(C_Ptr), Value :: d_id, d_ia, d_nzz, d_nzzx, d_nrr, d_nll, d_nss, d_noo
              Type(C_Ptr), Value :: d_nz, d_nr, d_nl, d_ns, d_allibro
+             Type(C_Ptr), Value :: d_debug_count
              Real(C_Double), Intent(In) :: Wg(*), Bg(*), Hg(*), Mg(*)
         End Subroutine gpu_launch_gogny_kernel
 
