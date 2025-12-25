@@ -39,6 +39,13 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_data
         End Subroutine gpu_copy_integers_h2d
         
+        Subroutine gpu_copy_integers_d2h(size, d_data, h_data) Bind(C, Name="gpu_copy_integers_d2h")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: size
+            Type(C_Ptr), Value :: d_data
+            Integer(C_Int), Intent(Out) :: h_data(*)
+        End Subroutine gpu_copy_integers_d2h
+        
         Subroutine gpu_get_matrix_d2h(rows, cols, d_data, h_data) Bind(C, Name="gpu_get_matrix_d2h")
             Use Iso_C_Binding
             Integer(C_Int), Value :: rows, cols
@@ -64,14 +71,14 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_ptr
         End Subroutine gpu_zero_matrix
 
-        Subroutine gpu_launch_gogny_kernel(ndx, nbx, nzx, nrx, nlx, nttx, ntx, nox, n_g, n_g_all, n_rlx, d_rk, d_ak, &
+        Subroutine gpu_launch_gogny_kernel(ndx, nbx, nzx, nrx, nlx, nttx, ntx, nox, n_g, n_g_all, n_rlx, rk_stride, gamma_stride, d_rk, d_ak, &
              d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
              d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
              d_work_zrho, d_Zblock, d_NBlock, d_VzGogny, d_VrGogny, &
              d_ib_zrls, d_i_zrls, d_id, d_ia, d_nzz, d_nzzx, d_nrr, d_nll, d_nss, d_noo, &
              d_nz, d_nr, d_nl, d_ns, d_allibro, Wg, Bg, Hg, Mg) Bind(C, Name="gpu_launch_gogny_kernel")
              Use Iso_C_Binding
-             Integer(C_Int), Value :: ndx, nbx, nzx, nrx, nlx, nttx, ntx, nox, n_g, n_g_all, n_rlx
+             Integer(C_Int), Value :: ndx, nbx, nzx, nrx, nlx, nttx, ntx, nox, n_g, n_g_all, n_rlx, rk_stride, gamma_stride
              Type(C_Ptr), Value :: d_rk, d_ak
              Type(C_Ptr), Value :: d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir
              Type(C_Ptr), Value :: d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir

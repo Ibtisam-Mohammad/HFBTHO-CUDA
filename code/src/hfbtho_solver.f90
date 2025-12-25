@@ -164,6 +164,7 @@ Contains
                        lambda_values,nkblo,iparenti,icacou,icahartree,tz,epsi,functional,expectation_values, &
                        ierror_info,ehfb,record_HFB_matrix, Main_State, Bind_Globals
 
+
     Character(Len=256), Intent(In), Optional :: filename_binary !<- Name of the binary file
 
     ! Local variables
@@ -1259,6 +1260,7 @@ Contains
                        mini,maxi,iiter,ass,del,frdel,bbroyden,si,xmix,bet,etot,varmas,rms,ept,frept,alast, &
                        wct_gogny,iter_fail,iter_fail_max,ierror_flag,ierror_info,epsi,siold,xmax,kindhfb, &
                        itass,itmin,itmax
+
 
     Logical, Intent(In) :: lpr !< - Prints (or not) some information on the output
     Logical, Intent(In) :: history !< - Flags that allows performing a final iteration without any mixing
@@ -4682,6 +4684,7 @@ Contains
                        vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp, &
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp, &
                        debug_solver,neck_constraints,neckLag,alphamix,si,iiter,nbroyden,bbroyden,n00max
+    Use, Intrinsic :: IEEE_ARITHMETIC
 
     logical, Intent(In) :: WoodsSaxon !< - In the case of the Gogny force, the WS field must not be included
     logical, Intent(In) :: DoMixing !< -  Activates or deactivates the mixing of the fields between iterations
@@ -4705,9 +4708,7 @@ Contains
     Real(pr) :: OMPFIU(ndxmax),OMPFID(ndxmax),OMPFIUR(ndxmax),OMPFIDR(ndxmax),OMPFIUZ(ndxmax), &
                 OMPFIDZ(ndxmax),OMPFIUD2N(ndxmax),OMPFIDD2N(ndxmax)
     integer(ipr) ::  t1,t2,countrate,countmax
-
-    If(debug_solver >= 1) Call get_CPU_time('gamdel',0)
-
+    
     If(neck_constraints) Call QNFIND()
 
     !----------------------------------------------
@@ -4738,9 +4739,10 @@ Contains
     !$OMP&         FI2D,i1,i2,i3,NSB,NSAB,SNABLARh, SNABLAZh,FI1R,FI1Z, &
     !$OMP&         FIUD2N1,FIDD2N1,FIUD2N2,FIDD2N2,FITW3,FITW4,&
     !$OMP&         OMPFIUD2N,OMPFIDD2N,OMPFIU,OMPFIUR,OMPFIUZ,OMPFID,OMPFIDR,OMPFIDZ, &
-    !$OMP&         FIUN1,FIDN1,FIURN1,FIDRN1,FIUZN1,FIDZN1,N2,FIUN2,FIDN2,FIURN2,  &
-    !$OMP&         FIDRN2,FIUZN2,FIDZN2,FIUN12,FIDN12,FIURN12,FIDRN12,FIUZN12,FIDZN12,VH,&
-    !$OMP&         HBH,VDH,VSH,SRFIH,SFIRH,SFIZH,SZFIH,UN,UP,N12,QHLA)
+     !$OMP&         FIUN1,FIDN1,FIURN1,FIDRN1,FIUZN1,FIDZN1,N2,FIUN2,FIDN2,FIURN2,  &
+     !$OMP&         FIDRN2,FIUZN2,FIDZN2,FIUN12,FIDN12,FIURN12,FIDRN12,FIUZN12,FIDZN12,VH,&
+     !$OMP&         HBH,VDH,VSH,SRFIH,SFIRH,SFIZH,SZFIH,UN,UP,N12,QHLA)
+    
     Do ib=1,NB
        ND=ID(ib); IM=ia(ib); ibx=ib+nbx
        If(Parity) Then
@@ -4852,8 +4854,7 @@ Contains
        End Do !ihil
     End Do !IB
     !$OMP End Parallel Do
-    If(debug_solver >= 1) Call get_CPU_time('gamdel',1)
-
+    
     If(finite_range .Or. coulomb_gaussian) Then
        If(.not.WoodsSaxon) Then
           Call system_clock(t1,countrate,countmax)
@@ -6427,7 +6428,8 @@ Contains
   Subroutine gpu_copy_basis_constants()
     Use Iso_C_Binding
     Use HFBTHO_GPU
-    Use HFBTHO, Only: Main_State, id, ia, nzz, nzzx, nrr, nll, nss, noo, nbx, ntx
+    Use HFBTHO, Only: Main_State, id, ia, nzz, nzzx, nrr, nll, nss, noo, nbx, ntx, &
+                      nz, nr, nl, ns
     
     Integer(C_Int) :: n_nbx, n_ntx, n_nzz
     
@@ -6445,6 +6447,10 @@ Contains
        Call gpu_allocate_integers(n_ntx, Main_State%d_nll)
        Call gpu_allocate_integers(n_ntx, Main_State%d_nss)
        Call gpu_allocate_integers(n_ntx, Main_State%d_noo)
+       Call gpu_allocate_integers(n_ntx, Main_State%d_nz)
+       Call gpu_allocate_integers(n_ntx, Main_State%d_nr)
+       Call gpu_allocate_integers(n_ntx, Main_State%d_nl)
+       Call gpu_allocate_integers(n_ntx, Main_State%d_ns)
        
        ! Copy
        Call gpu_copy_integers_h2d(n_nbx, id, Main_State%d_id)
@@ -6456,6 +6462,10 @@ Contains
        Call gpu_copy_integers_h2d(n_ntx, nll, Main_State%d_nll)
        Call gpu_copy_integers_h2d(n_ntx, nss, Main_State%d_nss)
        Call gpu_copy_integers_h2d(n_ntx, noo, Main_State%d_noo)
+       ! Call gpu_copy_integers_h2d(n_ntx, nz, Main_State%d_nz) ! Moved to gamdel_gogny
+       ! Call gpu_copy_integers_h2d(n_ntx, nr, Main_State%d_nr)
+       ! Call gpu_copy_integers_h2d(n_ntx, nl, Main_State%d_nl)
+       ! Call gpu_copy_integers_h2d(n_ntx, ns, Main_State%d_ns)
        
        Write(*,*) "[GPU] Basis Constants Copied to Device."
     End If

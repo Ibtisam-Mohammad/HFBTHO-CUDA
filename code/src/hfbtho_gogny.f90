@@ -257,8 +257,16 @@ Contains
     Use HFBTHO_Gauss, Only : nghl
     Use HFBTHO, Only : nrx,nlx,nbx,nzx,nttx,nzzx,nox,nzz,nrr,nll,nss,noo,ia,id,rk,ak,nz,nr,ns,nl,icou,allibro, &
                        nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx,Main_State,ndx
+                       
+    ! Debug Temp Array
+    Real(pr), Allocatable :: gamma_gpu_temp(:,:)
+    Real(pr) :: max_diff, diff_val, sum_cpu, sum_gpu
+    Integer :: idx_max_1, idx_max_2
+    Integer(C_Int) :: n_rows, n_cols
+    ! Debug Round Trip
+    Integer(C_Int), Allocatable :: nz_check(:)
 
-    Integer(ipr) :: jb,i,ig
+    Integer(ipr) :: jb,i,j,ig
     Integer(ipr) :: i1,i2,i3
     Integer(ipr) :: nlb,nld,nzac
     Integer(ipr) :: iz_abcd,iz_abdc,iz_acbd
@@ -303,11 +311,11 @@ Contains
        
        ! Lazy Alloc d_work_zrho
        If(.not. C_Associated(Main_State%d_work_zrho)) Then
-          ! Size: n_g_all * (nrx+1)^2 * 4 (mix terms) * (nox+1) * 6 (components)
+          ! Size: n_g_all * (nrx+1)^2 * 4 (mix terms) * (nox+2) * 6 (components)
           ! 6 components: Zrho_n_dir, p_dir, n_exc, p_exc, Zkap_n, p
-          ! Dimensions: (n_g_all, nrx+1, nrx+1, 2, 2, nox+1)
-          ! Total Elements = n_g_all * (nrx+1)*(nrx+1) * 2 * 2 * (nox+1) * 6
-          Call gpu_allocate_matrices(Int(1, C_Int), Int(n_g_all * (nrx+1)**2 * 4 * (nox+1) * 6, C_Int), Main_State%d_work_zrho)
+          ! Dimensions: (n_g_all, nrx+1, nrx+1, 2, 2, nox+2)
+          ! Total Elements = n_g_all * (nrx+1)*(nrx+1) * 2 * 2 * (nox+2) * 6
+          Call gpu_allocate_matrices(Int(1, C_Int), Int(n_g_all * (nrx+1)**2 * 4 * (nox+2) * 6, C_Int), Main_State%d_work_zrho)
        End If
 
        ! 1. Copy density RK to GPU
@@ -323,7 +331,27 @@ Contains
          Integer(C_Int) :: n_rows, n_cols
          n_rows = Int(Size(gamma_g_dir,1), C_Int)
          n_cols = Int(Size(gamma_g_dir,2), C_Int)
-         Call gpu_zero_matrix(n_rows, n_cols, d_gamma_g_dir)
+         ! Ensure Basis Constants are on GPU (Redundant but Safe Check/Copy)
+    ! Assuming Main_State%d_nz etc are Allocated in thoalloc (Solver)
+    If (C_Associated(Main_State%d_nz)) Then
+       Call gpu_copy_integers_h2d(Int(ntx,C_Int), nz, Main_State%d_nz)
+       Call gpu_copy_integers_h2d(Int(ntx,C_Int), nr, Main_State%d_nr)
+       Call gpu_copy_integers_h2d(Int(ntx,C_Int), nl, Main_State%d_nl)
+       Call gpu_copy_integers_h2d(Int(ntx,C_Int), ns, Main_State%d_ns)
+
+       ! Round Trip Check
+       Allocate(nz_check(ntx))
+       Call gpu_copy_integers_d2h(Int(ntx,C_Int), Main_State%d_nz, nz_check)
+       If (nz_check(1) .ne. nz(1)) Then
+           Print *, "FATAL: nz Round Trip Failed! Host:", nz(1), " GPU:", nz_check(1)
+           Stop
+       Else
+           Print *, "SUCCESS: nz Round Trip Passed. Host:", nz(1), " GPU:", nz_check(1)
+       End If
+       Deallocate(nz_check)
+    End If
+
+    Call gpu_zero_matrix(n_rows, n_cols, d_gamma_g_dir)
          Call gpu_zero_matrix(n_rows, n_cols, d_gamma_g_exc)
          Call gpu_zero_matrix(n_rows, n_cols, d_delta_g_dir)
          Call gpu_zero_matrix(n_rows, n_cols, d_coulf_g_dir)
@@ -333,6 +361,9 @@ Contains
 
        
        ! 3. Launch Kernel
+       Print *, "DEBUG_LAUNCH: ndx=", ndx, " nbx=", nbx, " Size(rk,1)=", Size(Main_State%rk,1), " Size(rk,2)=", Size(Main_State%rk,2)
+       Print *, "DEBUG_LAUNCH: Size(gamma,1)=", Size(gamma_g_dir,1), " Size(gamma,2)=", Size(gamma_g_dir,2)
+       
        Call gpu_launch_gogny_kernel(Int(ndx, C_Int), Int(nbx, C_Int), &
                                     Int(nzx, C_Int), Int(nrx, C_Int), Int(nlx, C_Int), Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), &
                                     Int(n_g, C_Int), Int(n_g_all, C_Int), Int(n_rlx, C_Int), &
@@ -348,39 +379,22 @@ Contains
                                     Main_State%d_nz, Main_State%d_nr, Main_State%d_nl, Main_State%d_ns, &
                                     Main_State%d_allibro, W_g, B_g, H_g, M_g)
        
-       ! 4. Copy Back
-       Block
-         Integer(C_Int) :: n_rows, n_cols
-         n_rows = Int(Size(gamma_g_dir,1), C_Int)
-         n_cols = Int(Size(gamma_g_dir,2), C_Int)
-         Call gpu_get_matrix_d2h(n_rows, n_cols, d_gamma_g_dir, gamma_g_dir)
-         Call gpu_get_matrix_d2h(n_rows, n_cols, d_gamma_g_exc, gamma_g_exc)
-         Call gpu_get_matrix_d2h(n_rows, n_cols, d_delta_g_dir, delta_g_dir)
-         Call gpu_get_matrix_d2h(n_rows, n_cols, d_coulf_g_dir, coulf_g_dir)
-         Call gpu_get_matrix_d2h(n_rows, n_cols, d_coulf_g_exc, coulf_g_exc)
-         Call gpu_get_matrix_d2h(n_rows, n_cols, d_coulf_d_dir, coulf_d_dir)
-       End Block
-       
-       ! 5. Update brout (Packed Array) from gamma_g_dir
-       ! Solver relies on brout. GPU updates gamma_g_dir. We must sync.
-       Do iba = 1, nbx
-          ! Calculate size of triangular block
-          nd = id(iba)
-          sz_grp = nd*(nd+1)/2
-
-          ! Neutrons: offset is allibro(iba)
-          Do k = 1, sz_grp
-             brout(allibro(iba) + k - 1) = gamma_g_dir(k, iba)
-          End Do
-       
-          ! Protons: offset is nhhdim + allibro(iba)
-          ! Access gamma_g_dir at column iba + nbx
-          Do k = 1, sz_grp
-             brout(nhhdim + allibro(iba) + k - 1) = gamma_g_dir(k, iba + nbx)
-          End Do
-       End Do
-
-       Return ! Bypass CPU calculation - Fully trusted GPU result
+          ! Copy GPU result to TEMP array for comparison (Validation Mode)
+          n_rows = Int(Size(gamma_g_dir,1), C_Int)
+          n_cols = Int(Size(gamma_g_dir,2), C_Int)
+          
+          If(.Not. Allocated(gamma_gpu_temp)) Allocate(gamma_gpu_temp(ndx**2, 2*nbx))
+          gamma_gpu_temp = 0.0_pr
+          
+          Call gpu_get_matrix_d2h(n_rows, n_cols, d_gamma_g_dir, gamma_gpu_temp)
+          ! Ignore other fields for now (Validation Focus)
+          
+          ! Do NOT Update brout yet. Do NOT Return. Proceed to CPU Calculation.
+        
+        ! 5. Update brout (Packed Array) from gamma_g_dir
+        ! DISABLED FOR COMPARISON TEST
+        ! We let CPU calculation proceed below to populate gamma_g_dir
+        
     End If
 
 #if(GOGNY_SYMMETRIES==1)
@@ -453,6 +467,9 @@ Contains
                          iz_acbd=zindex(za,zc,zb,zd)
                       End If
                       Do ig = 1,n_g_all
+                         If (nzac==1 .And. itb==1 .And. itd==1 .And. izb==1 .And. izd==1 .And. ig==1) Then
+                            Print *, "DEBUG_CPU_RHO: ig=",ig, " rho_n=", rho_n, " rho_p=", rho_p, " ibb=", ibb, " nb=", nb
+                         End If
                          V_abcd = VzGogny(ig,iz_abcd)
                          V_abdc = VzGogny(ig,iz_abdc)
                          V_acbd = VzGogny(ig,iz_acbd)
@@ -583,6 +600,9 @@ Contains
                                      End If
                                      gamma_n_dir = gamma_n_dir + Vdir*((W+B-M-H)*zrho_nd + (W+B)*zrho_pd) &
                                                                + Udir*(    (W-H)*zrho_nd + W*zrho_pd)
+                                     If (ig==1 .And. ita==1 .And. itc==1 .And. nzac==1 .And. ob==0) Then
+                                        Print *, "DEBUG_CPU_PH2: ig=",ig, " Vdir=", Vdir, " Udir=", Udir, " Zrho_nd=", zrho_nd, " Zrho_pd=", zrho_pd, " G_inc_n=", (Vdir*((W+B-M-H)*zrho_nd + (W+B)*zrho_pd) + Udir*((W-H)*zrho_nd + W*zrho_pd))
+                                     End If
                                      gamma_p_dir = gamma_p_dir + Vdir*((W+B-M-H)*zrho_pd + (W+B)*zrho_nd) &
                                                                + Udir*(    (W-H)*zrho_pd + W*zrho_nd)
                                      gamma_n_exc = gamma_n_exc + Vexc*((M+H-W-B)*zrho_ne + (M+H)*zrho_pe) &
@@ -1001,6 +1021,51 @@ Contains
        End Do !itc
     End Do !ita
 #endif
+
+    ! --- SNAPSHOT COMPARISON ---
+    If (Allocated(gamma_gpu_temp)) Then
+       Print *, "========================================="
+       Print *, " DEBUG: CPU vs GPU Comparison (Gamma Dir)"
+       Print *, "========================================="
+             
+       max_diff = 0.0_pr
+       sum_cpu = 0.0_pr
+       sum_gpu = 0.0_pr
+       
+       Do i = 1, Size(gamma_g_dir, 1)
+          Do j = 1, Size(gamma_g_dir, 2)
+             diff_val = Abs(gamma_g_dir(i,j) - gamma_gpu_temp(i,j))
+             sum_cpu = sum_cpu + Abs(gamma_g_dir(i,j))
+             sum_gpu = sum_gpu + Abs(gamma_gpu_temp(i,j))
+             
+             If (diff_val > max_diff) Then
+                max_diff = diff_val
+                idx_max_1 = i
+                idx_max_2 = j
+             End If
+          End Do
+       End Do
+       
+       Print *, "Sum Abs CPU: ", sum_cpu
+       Print *, "Sum Abs GPU: ", sum_gpu
+       Print *, "Max Diff:    ", max_diff
+       Print *, "Location:    (", idx_max_1, ",", idx_max_2, ")"
+       Print *, "CPU Value:   ", gamma_g_dir(idx_max_1, idx_max_2)
+       Print *, "GPU Value:   ", gamma_gpu_temp(idx_max_1, idx_max_2)
+       
+       If (max_diff > 1.0E-6) Then
+           Print *, "FAILURE: Significant Discrepancy Detected!"
+       Else
+           If (sum_cpu < 1.0E-7) Then
+               Print *, "WARNING: CPU Result is Zero (Did Physics Run?)"
+           Else   
+               Print *, "SUCCESS: Matrices Match!"
+           End If
+       End If
+       
+       Print *, "========================================="
+       Stop "Debug Snapshot Complete"
+    End If
 
   End Subroutine gamdel_gogny
   !======================================================================
@@ -3560,11 +3625,8 @@ Contains
     ! Copy Basis Mapping Arrays
     ! ib_zrls is unavailable (Threadprivate/Symm=1).
     ! We construct state->block map (linear size ntx) and store in d_ib_zrls.
-     ! Copy Basis Mapping Arrays
-     ! ib_zrls and i_zrls are unavailable (Threadprivate/Symm=1).
-     ! We MUST reconstruct the full 4D table (z,r,l,s) -> block_index
-     ! AND (z,r,l,s) -> state_index ("i_zrls")
-     ! to match the GPU kernel's logic.
+     ! ib_zrls is unavailable (Threadprivate/Symm=1) or requires reconstruction for GPU.
+     ! We construct state->block map (linear size ntx) and store in d_ib_zrls.
      If (Associated(id) .And. Associated(ia)) Then
         Block
           Integer(C_Int) :: sz, k, ib, start, dim_b, i_state

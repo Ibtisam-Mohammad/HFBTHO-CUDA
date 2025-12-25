@@ -232,6 +232,11 @@ __global__ void k_phase1_zrho(
             
             double val_kap_n = d_ak[ind_rk];
             double val_kap_p = d_ak[ind_rk + nbx*(long long)rk_stride];
+            
+            if (ig == 0 && blockIdx.x == 0 && threadIdx.x == 0) {
+               printf("DEBUG_GPU_RHO: ig=%d, rho_n=%e, rho_p=%e, ibb=%d, nb=%d, itd=%d, ind_rk=%lld, d_rk=%.6e\n", 
+                      ig+1, val_rho_n, val_rho_p, ibb, nb, itd, ind_rk, d_rk[ind_rk]);
+            }
 
             // Vz Indices
             int iz_abcd, iz_abdc, iz_acbd;
@@ -277,8 +282,9 @@ __global__ void k_phase1_zrho(
                  printf("FATAL P1 ZRHO OOB: idx=%lld chunk=%lld. ng=%d rd=%d rb=%d nld=%d nlb=%d npb=%d\n", zrho_idx, chunk, n_g_all, rd, rb, nld, nlb, npb);
                  // return;
              }
-            
-            atomicAdd(&d_work_zrho[zrho_idx + 0*chunk], V_abcd * val_rho_n);
+
+            double zrho_val_nd = V_abcd * val_rho_n; 
+            atomicAdd(&d_work_zrho[zrho_idx + 0*chunk], zrho_val_nd);
             atomicAdd(&d_work_zrho[zrho_idx + 1*chunk], V_abcd * val_rho_p);
             atomicAdd(&d_work_zrho[zrho_idx + 2*chunk], V_abdc * val_rho_n);
             atomicAdd(&d_work_zrho[zrho_idx + 3*chunk], V_abdc * val_rho_p);
@@ -307,6 +313,10 @@ __global__ void k_phase2_gamma(
     int itc = blockIdx.z + 1;
 
     if (ig >= n_g_all || ita > ntx || itc > ita) return;
+    
+    if (ig==0 && ita==1 && itc==1 && blockIdx.x==0) {
+        printf("DEBUG_GPU_PH2: d_nz[0]=%d za_chk=%d\n", d_nz[0], d_nz[ita-1]);
+    }
 
     // Check Z constraints
     int za_chk = d_nz[ita-1];
@@ -431,6 +441,11 @@ __global__ void k_phase2_gamma(
                              gamma_n_inc = Vdir*((W+B-M-H)*zrho_nd + (W+B)*zrho_pd) + Udir*((W-H)*zrho_nd + W*zrho_pd);
                              gamma_p_inc = Vdir*((W+B-M-H)*zrho_pd + (W+B)*zrho_nd) + Udir*((W-H)*zrho_pd + W*zrho_nd);
                              
+                             if (ig == 0 && ita == 1 && itc == 1 && nac_idx == 0) { // Debug first element
+                                 printf("DEBUG_GPU_PH2: ig=%d Vdir=%e Udir=%e Zrho_nd=%e Zrho_pd=%e G_inc_n=%e\n", 
+                                        ig+1, Vdir, Udir, zrho_nd, zrho_pd, gamma_n_inc);
+                             }
+                             
                              delta_n_inc = (Vdel*(W-H)+Udel*(M-B))*zkap_n;
                              delta_p_inc = (Vdel*(W-H)+Udel*(M-B))*zkap_p;
                         } else if (sac==0 && sdb==0) {
@@ -494,7 +509,7 @@ void gpu_launch_gogny_kernel(
     int dim_g = n_g_all;
     int dim_r = nrx + 1;
     int dim_nl = 2;
-    int dim_np = nox + 1;
+    int dim_np = nox + 2;
     size_t zrho_chunk_size = (size_t)dim_g * dim_r * dim_r * dim_nl * dim_nl * dim_np;
     size_t zrho_total_size = zrho_chunk_size * 6 * sizeof(double);
 
@@ -516,11 +531,16 @@ void gpu_launch_gogny_kernel(
         CHECK_CUDA(cudaMemset(d_work_zrho, 0, zrho_total_size));
 
         // Launch Phase 1
+        // Launch Phase 1
         k_phase1_zrho<<<grid_phase1, block_phase1>>>(
             nrx, nox, nttx, n_g_all, nzx, nlx, nbx, ndx, rk_stride,
-            d_work_zrho, d_rk, d_ak, d_VzGogny, d_Zblock,
+            d_work_zrho,
+            d_rk, d_ak,
+            d_VzGogny,
+            d_Zblock,
             d_nrr, d_nll, d_nss, d_noo,
-            d_nzz, d_nzzx, d_ib_zrls, d_i_zrls, d_id, d_ia,
+            d_nzz, d_nzzx,
+            d_ib_zrls, d_i_zrls, d_id, d_ia,
             za, zc
         );
         CHECK_CUDA(cudaGetLastError());
@@ -543,6 +563,11 @@ void gpu_launch_gogny_kernel(
 
 
     cudaFree(d_Wg); cudaFree(d_Bg); cudaFree(d_Hg); cudaFree(d_Mg);
+}
+
+void gpu_copy_integers_d2h(int size, int* d_data, int* h_data) {
+    if (d_data == NULL || h_data == NULL) return;
+    cudaMemcpy(h_data, d_data, size * sizeof(int), cudaMemcpyDeviceToHost);
 }
 
 } // extern C
