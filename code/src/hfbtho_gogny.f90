@@ -311,6 +311,7 @@ Contains
 
     ! GPU Offload
     Write(*,*) "[GPU] Checking Association: d_rk=", C_Associated(Main_State%d_rk), " d_gamma=", C_Associated(d_gamma_g_dir)
+    ! [AUDIT] RE-ENABLE GPU PATH
     If (C_Associated(Main_State%d_rk) .And. C_Associated(d_gamma_g_dir)) Then
        ! Calculate n_rlx for kernel indexing
        n_rlx = Max(2*nrx, nlx)
@@ -666,6 +667,7 @@ Contains
                                      End If
                                      !$OMP ATOMIC UPDATE
                                      debug_event_count = debug_event_count + 1
+                                     
                                      gamma_n_dir = gamma_n_dir + Vdir*((W+B-M-H)*zrho_nd + (W+B)*zrho_pd) &
                                                                + Udir*(    (W-H)*zrho_nd + W*zrho_pd)
 

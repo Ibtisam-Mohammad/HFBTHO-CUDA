@@ -5,9 +5,10 @@ import glob
 def run_regression():
     print("Running Regression Test (Shadow Mode)...")
     
-    # 1. Clean previous outputs
-    if os.path.exists("gpu_test_hfbtho.out"):
-        os.remove("gpu_test_hfbtho.out")
+    # 1. Clean previous outputs and restart files
+    for f in glob.glob("hfbtho_*.out") + glob.glob("*.hel") + ["hfbtho.out", "hfbtho_NAMELIST.dat", "thoout.dat"]:
+        if os.path.exists(f):
+            os.remove(f)
         
     # 2. Run HFBTHO (assuming OMP_NUM_THREADS=1 from environment or set here)
     env = os.environ.copy()

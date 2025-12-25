@@ -234,8 +234,8 @@ __global__ void k_phase1_zrho(
                  // return;
              }
 
-            double val_rho_n = d_rk[ind_rk]; // Was * 0.5. Removing to check scaling.
-            double val_rho_p = d_rk[ind_rk + nbx*(long long)rk_stride]; // Was * 0.5 
+            double val_rho_n = d_rk[ind_rk] * 0.5; 
+            double val_rho_p = d_rk[ind_rk + nbx*(long long)rk_stride] * 0.5; 
             
             double val_kap_n = d_ak[ind_rk];
             double val_kap_p = d_ak[ind_rk + nbx*(long long)rk_stride];
@@ -315,6 +315,11 @@ __global__ void k_phase2_gamma(
     int itc = blockIdx.z + 1;
 
     if (ig >= n_g_all || ita > ntx || itc > ita) return;
+
+    // [FIX] Filter ita/itc to match the current Zrho(za, zc) batch
+    int nza = d_nz[ita-1];
+    int nzc = d_nz[itc-1];
+    if (nza != za || nzc != zc) return;
     
     if (ig==0 && ita==1 && itc==1 && blockIdx.x==0) {
         int sa_dbg = d_ns[ita-1];
@@ -466,9 +471,6 @@ __global__ void k_phase2_gamma(
 
                              gamma_n_exc_inc = Vexc*((M+H-W-B)*zrho_ne + (M+H)*zrho_pe) + Uexc*((M-B)*zrho_ne + M*zrho_pe);
                              gamma_p_exc_inc = Vexc*((M+H-W-B)*zrho_pe + (M+H)*zrho_ne) + Uexc*((M-B)*zrho_pe + M*zrho_ne);
-                             
-                             // Debug print removed
-
                              
                              delta_n_inc = (Vdel*(W-H)+Udel*(M-B))*zkap_n;
                              delta_p_inc = (Vdel*(W-H)+Udel*(M-B))*zkap_p;
