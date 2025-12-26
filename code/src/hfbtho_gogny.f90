@@ -167,6 +167,7 @@ Module HFBTHO_Gogny
   Type(C_Ptr), Public, Save :: d_i_zrls = C_Null_Ptr
   Type(C_Ptr), Public, Save :: d_Zblock = C_Null_Ptr
   Type(C_Ptr), Public, Save :: d_NBlock = C_Null_Ptr
+  Type(C_Ptr), Public, Save :: d_V_g_coul = C_Null_Ptr
 
 #if(GOGNY_SYMMETRIES==0)
   Real(pr), Public, allocatable, Save  :: Vz_Gogny(:,:,:,:,:) !< Matrix elements of the Gogny force in the z-direction
@@ -204,6 +205,7 @@ Contains
   !======================================================================
   Subroutine allocate_fr()
     Use HFBTHO, Only : ndx,nbx
+    Use UNEDF, Only : n_g, n_g_all, V_g_coul
 
     If(Allocated(gamma_g_dir)) Deallocate(gamma_g_dir,gamma_g_exc,delta_g_dir,coulf_g_dir,coulf_g_exc,coulf_d_dir)
     Allocate(gamma_g_dir(ndx**2,2*nbx),gamma_g_exc(ndx**2,2*nbx),delta_g_dir(ndx**2,2*nbx),coulf_g_dir(ndx**2,2*nbx), &
@@ -216,6 +218,7 @@ Contains
     If(C_Associated(d_coulf_g_dir)) Call gpu_free(d_coulf_g_dir)
     If(C_Associated(d_coulf_g_exc)) Call gpu_free(d_coulf_g_exc)
     If(C_Associated(d_coulf_d_dir)) Call gpu_free(d_coulf_d_dir)
+    If(C_Associated(d_V_g_coul)) Call gpu_free(d_V_g_coul)
 
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_gamma_g_dir)
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_gamma_g_exc)
@@ -223,7 +226,15 @@ Contains
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_g_dir)
     ! GPU Allocation for Gamma/Delta fields
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_g_exc)
+    Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_g_exc)
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_d_dir)
+
+    ! GPU Coulomb Potential (1D Array)
+    ! Size: n_g_all - n_g
+    If (n_g_all > n_g) Then
+       Call gpu_allocate_matrices(Int(n_g_all - n_g, C_Int), Int(1, C_Int), d_V_g_coul)
+       Call gpu_copy_matrix_h2d(Int(n_g_all - n_g, C_Int), Int(1, C_Int), V_g_coul, d_V_g_coul)
+    End If
 
     gamma_g_dir = zero
     gamma_g_exc = zero
@@ -310,8 +321,9 @@ Contains
     coulf_d_dir = zero
 
     ! GPU Offload
+    Write(*,*) "[GPU_DEBUG] n_g=", n_g, " n_g_all=", n_g_all, " icou=", icou
     Write(*,*) "[GPU] Checking Association: d_rk=", C_Associated(Main_State%d_rk), " d_gamma=", C_Associated(d_gamma_g_dir)
-    ! [AUDIT] RE-ENABLE GPU PATH
+    ! [AUDIT] RE-ENABLE GPU PATH (v24)
     If (C_Associated(Main_State%d_rk) .And. C_Associated(d_gamma_g_dir)) Then
        ! Calculate n_rlx for kernel indexing
        n_rlx = Max(2*nrx, nlx)
@@ -347,17 +359,9 @@ Contains
        Call gpu_copy_integers_h2d(Int(ntx,C_Int), ns, Main_State%d_ns)
 
        ! Round Trip Check
-       Allocate(nz_check(ntx))
-       Call gpu_copy_integers_d2h(Int(ntx,C_Int), Main_State%d_nz, nz_check)
-       If (nz_check(1) .ne. nz(1)) Then
-           Print *, "FATAL: nz Round Trip Failed! Host:", nz(1), " GPU:", nz_check(1)
-           Stop
-       Else
-           Print *, "SUCCESS: nz Round Trip Passed. Host:", nz(1), " GPU:", nz_check(1)
        End If
-       Deallocate(nz_check)
-    End If
 
+    
     Call gpu_zero_matrix(n_rows, n_cols, d_gamma_g_dir)
          Call gpu_zero_matrix(n_rows, n_cols, d_gamma_g_exc)
          Call gpu_zero_matrix(n_rows, n_cols, d_delta_g_dir)
@@ -365,7 +369,6 @@ Contains
          Call gpu_zero_matrix(n_rows, n_cols, d_coulf_g_exc)
          Call gpu_zero_matrix(n_rows, n_cols, d_coulf_d_dir)
        End Block
-
        
        ! [FIX] Zero Zrho Workspace (Prevent Accumulation Bug)
        Block
@@ -375,40 +378,43 @@ Contains
          Call gpu_zero_matrix(zrho_sz, 1_4, Main_State%d_work_zrho)
        End Block
 
-       ! [FIX] Initialize n_rlx BEFORE GPU Launch (Critical for Loop Bounds)
-       n_rlx = Max(Max(2*nrx,nlx), nox+1)
 
-       ! [COUNTER-STRIKE] 2. Allocate and Init GPU Counter
-       Call gpu_allocate_integers(1, d_debug_count)
-       debug_count_gpu(1) = 0
-       Call gpu_copy_integers_h2d(1, debug_count_gpu, d_debug_count)
-
-
-
-       ! 3. Launch Kernel
-       Print *, "DEBUG_LAUNCH: ndx=", ndx, " nbx=", nbx, " Size(rk,1)=", Size(Main_State%rk,1), " Size(rk,2)=", Size(Main_State%rk,2)
-       Print *, "DEBUG_LAUNCH: Size(gamma,1)=", Size(gamma_g_dir,1), " Size(gamma,2)=", Size(gamma_g_dir,2)
-       
+       ! [FIX] Use n_rlx_cutoff for Physics Logic (14), n_rlx for Allocation Logic (15)
        Block
-         ! Pass n_block_dim = n/2 + 1 (Stride for NBlock)
-         Integer(C_Int) :: n_blk_dim
-         n_blk_dim = Int((n_rlx/2) + 1, C_Int)
-
-         Call gpu_launch_gogny_kernel(Int(ndx, C_Int), Int(nbx, C_Int), &
-                                      Int(nzx, C_Int), Int(nrx, C_Int), Int(nlx, C_Int), Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), &
-                                      Int(n_g, C_Int), Int(n_g_all, C_Int), Int(n_rlx, C_Int), n_blk_dim, &
-                                    Int(Size(Main_State%rk, 1), C_Int), &
-                                    Int(Size(gamma_g_dir, 1), C_Int), &
-                                    Main_State%d_rk, Main_State%d_ak, &
-                                    d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
-                                    d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
-                                    Main_State%d_work_zrho, d_Zblock, d_NBlock, d_VzGogny, d_VrGogny, &
-                                    d_ib_zrls, d_i_zrls, Main_State%d_id, Main_State%d_ia, &
-                                    Main_State%d_nzz, Main_State%d_nzzx, Main_State%d_nrr, &
-                                    Main_State%d_nll, Main_State%d_nss, Main_State%d_noo, &
-                                    Main_State%d_nz, Main_State%d_nr, Main_State%d_nl, Main_State%d_ns, &
-                                    Main_State%d_allibro, d_debug_count, W_g, B_g, H_g, M_g)
+         Integer(C_Int) :: n_rlx_cutoff
+         n_rlx_cutoff = Max(2*nrx, nlx)
+         n_rlx = Max(Max(2*nrx,nlx), nox+1) 
+       
+         ! [COUNTER-STRIKE] 2. Allocate and Init GPU Counter
+         Call gpu_allocate_integers(1, d_debug_count)
+         debug_count_gpu(1) = 0
+         Call gpu_copy_integers_h2d(1, debug_count_gpu, d_debug_count)
+ 
+         ! 3. Launch Kernel
+         Block
+           ! Pass n_block_dim = n/2 + 1 (Stride for NBlock)
+           Integer(C_Int) :: n_blk_dim
+           n_blk_dim = Int((n_rlx/2) + 1, C_Int)
+ 
+           Call gpu_launch_gogny_kernel(Int(ndx, C_Int), Int(nbx, C_Int), &
+                                        Int(nzx, C_Int), Int(nrx, C_Int), Int(nlx, C_Int), Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), &
+                                        Int(n_g, C_Int), Int(n_g_all, C_Int), Int(n_rlx, C_Int), n_blk_dim, &
+                                        Int(Size(Main_State%rk, 1), C_Int), &
+                                        Int(Size(gamma_g_dir, 1), C_Int), n_rlx_cutoff, &
+                                        Main_State%d_rk, Main_State%d_ak, &
+                                        d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
+                                        d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
+                                        Main_State%d_work_zrho, d_Zblock, d_NBlock, d_VzGogny, d_VrGogny, &
+                                        d_ib_zrls, d_i_zrls, Main_State%d_id, Main_State%d_ia, &
+                                        Main_State%d_nzz, Main_State%d_nzzx, Main_State%d_nrr, &
+                                        Main_State%d_nll, Main_State%d_nss, Main_State%d_noo, &
+                                        Main_State%d_nz, Main_State%d_nr, Main_State%d_nl, &
+                                        Main_State%d_ns, Main_State%d_allibro, d_debug_count, &
+                                        icou, e2charg, d_V_g_coul, &
+                                        W_g, B_g, H_g, M_g)
+         End Block
        End Block
+
        
        ! [COUNTER-STRIKE] 3. Retrieve GPU Counter
        Call gpu_copy_integers_d2h(1, d_debug_count, debug_count_gpu)

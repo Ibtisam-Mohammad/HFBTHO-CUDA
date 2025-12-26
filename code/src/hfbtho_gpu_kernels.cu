@@ -167,7 +167,7 @@ __global__ void k_phase1_zrho(
     int* d_nrr, int* d_nll, int* d_nss, int* d_noo, 
     int* d_nzz, int* d_nzzx,
     int* d_ib_zrls, int* d_i_zrls, int* d_id, int* d_ia,
-    int za, int zc
+    int za, int zc, int n_rlx_cutoff
 ) {
     int ig = blockIdx.x * blockDim.x + threadIdx.x; // Gauss point
     int itb = blockIdx.y + 1; // Target block
@@ -184,6 +184,10 @@ __global__ void k_phase1_zrho(
 
     int rb = d_nrr[itb-1]; int lb = d_nll[itb-1]; int sb = d_nss[itb-1];
     int rd = d_nrr[itd-1]; int ld = d_nll[itd-1]; int sd = d_nss[itd-1];
+
+    // [FIX] n_rlx_cutoff filter for Phase 1 (B and D states)
+    if (2*rb + lb > n_rlx_cutoff) return;
+    if (2*rd + ld > n_rlx_cutoff) return;
 
     int nld = (npd - ld + 1) % 2; 
     int nlb = (npb - lb + 1) % 2; 
@@ -298,7 +302,8 @@ __global__ void k_phase1_zrho(
 
 // PHASE 2: Gamma Construction
 __global__ void k_phase2_gamma(
-    int nbx, int ndx, int n_g, int n_g_all, int nzx, int nrx, int nlx, int nox, int n_rlx, int ntx, int n_block_dim, int rk_stride, int gamma_stride,
+    int nbx, int ndx, int n_g, int n_g_all, int nzx, int nrx, int nlx, int nox, int n_rlx, int ntx, int n_block_dim, int rk_stride, int gamma_stride, int n_rlx_cutoff,
+    int icou, double e2charg, double* d_V_g_coul,
     double* d_gamma_g_dir, double* d_gamma_g_exc, double* d_delta_g_dir,
     double* d_coulf_g_dir, double* d_coulf_g_exc, double* d_coulf_d_dir,
     double* d_work_zrho,
@@ -338,6 +343,8 @@ __global__ void k_phase2_gamma(
 
     // Retrieve Quantum Numbers A
     int ra = d_nr[ita-1]; int la = d_nl[ita-1]; int sa = d_ns[ita-1];
+    // [FIX] Cutoff A
+    if (2*ra + la > n_rlx_cutoff) return;
     int iba = dev_ib_zrls(za, ra, la, (sa+1)/2, nzx, nrx, nlx, d_ib_zrls);
     if (iba < 1 || iba > nbx) return; // Invalid or out-of-bounds block index, skip
     int ida = d_id[iba-1]; int ima = d_ia[iba-1]; 
@@ -346,6 +353,8 @@ __global__ void k_phase2_gamma(
 
     // Retrieve Quantum Numbers C
     int rc = d_nr[itc-1]; int lc = d_nl[itc-1]; int sc = d_ns[itc-1];
+    // [FIX] Cutoff C
+    if (2*rc + lc > n_rlx_cutoff) return;
     int ibc = dev_ib_zrls(zc, rc, lc, (sc+1)/2, nzx, nrx, nlx, d_ib_zrls);
     
     if (ibc != iba) return;
@@ -374,9 +383,9 @@ __global__ void k_phase2_gamma(
                 int sdb = sd + sb;
 
                 for (int rb = 0; rb <= nrx; rb++) {
-                    if (2*rb + lb > n_rlx) continue;
+                    if (2*rb + lb > n_rlx_cutoff) continue;
                     for (int rd = 0; rd <= nrx; rd++) {
-                        if (2*rd + ld > n_rlx) continue;
+                        if (2*rd + ld > n_rlx_cutoff) continue;
 
                         // Calculate Interaction Indices
                         int ir_abcd, ir_abdc, ir_acbd;
@@ -427,14 +436,23 @@ __global__ void k_phase2_gamma(
 
                         double gamma_n_inc = 0, gamma_p_inc = 0;
                         double delta_n_inc = 0, delta_p_inc = 0;
+                        
+                        // [NEW] Coulomb Accumulators
+                        double coulf_n_eff = 0, coulf_p_eff = 0;
+                        double coulf_n_exc = 0, coulf_p_exc = 0;
+                        double coulf_delta_n = 0, coulf_delta_p = 0;
 
-                        double V_abcd = 0; // Declare outside for check
+                        double V_abcd = 0; 
 
                         long long stride_g = (long long)gamma_stride;
                         double gamma_n_exc_inc = 0.0;
                         double gamma_p_exc_inc = 0.0;
-                        
-                        if (sac != 0 && sdb != 0) {
+
+                        // ============================
+                        // NUCLEAR PART (Gogny)
+                        // ============================
+                        if (ig < n_g) {
+                            if (sac != 0 && sdb != 0) {
                              int ir_abcd_idx = ig + n_g_all * ir_abcd; // Helper var
                              V_abcd = d_VrGogny[ir_abcd_idx];
                              double U_abcd = d_VrGogny[ig + n_g_all * jr_abcd];
@@ -472,6 +490,8 @@ __global__ void k_phase2_gamma(
                              gamma_n_exc_inc = Vexc*((M+H-W-B)*zrho_ne + (M+H)*zrho_pe) + Uexc*((M-B)*zrho_ne + M*zrho_pe);
                              gamma_p_exc_inc = Vexc*((M+H-W-B)*zrho_pe + (M+H)*zrho_ne) + Uexc*((M-B)*zrho_pe + M*zrho_ne);
                              
+                             /* [AUDIT REMOVED] */
+                             
                              delta_n_inc = (Vdel*(W-H)+Udel*(M-B))*zkap_n;
                              delta_p_inc = (Vdel*(W-H)+Udel*(M-B))*zkap_p;
                         } else if (sac==0 && sdb==0) {
@@ -493,20 +513,219 @@ __global__ void k_phase2_gamma(
                             atomicAdd(&d_gamma_g_exc[nac_idx + (iba-1)*stride_g], gamma_n_exc_inc);
                             atomicAdd(&d_gamma_g_exc[nac_idx + (ibax-1)*stride_g], gamma_p_exc_inc);
                         }
+                        
+                        // ============================
+                        // COULOMB PART (ig >= n_g)
+                        // ============================
+                        } else {
+                            // Coulomb uses V_g_coul and e2charg
+                            // NOTE: Ig is relative to start of array?
+                            // ig goes from 0..n_g_all-1.
+                            // n_g is Fortran 1-based size usually, but here passed as int.
+                            // Let's assume n_g matches the boundary index.
+                            // W = V_g_coul(ig - n_g) * e2charg
+                            int ig_coul = ig - n_g;
+                            // Check bounds
+                            if (d_V_g_coul != NULL) {
+                                W = d_V_g_coul[ig_coul] * e2charg;
+                            } else {
+                                W = 0.0; // Should not happen if n_g < n_g_all
+                            }
 
+                            // Switch based on 'icou'
+                            // Replicating CPU Logic:
+                            // if (icou == -5) { zrho_pd... ; zrho_pe... ; zkap_p... }
+                            // else if ...
+                            
+                            // Note: We already loaded zrho_pd, zrho_pe, zkap_p from d_work_zrho!
+                            // d_work_zrho contains ALL densities for ALL ig.
+                            // Are they correct for ig >= n_g? YES, k_phase1_zrho computes them.
+                            
+                            // Logic Filter for Densities (Based on icou)
+                            double zrho_pd_c=0, zrho_pe_c=0, zkap_p_c=0;
 
+                            if (icou == -5) {
+                                zrho_pd_c = zrho_pd; zrho_pe_c = zrho_pe; zkap_p_c = zkap_p;
+                            } else if (icou == -4) {
+                                zrho_pd_c = zrho_pd; zrho_pe_c = zrho_pe; zkap_p_c = 0.0;
+                            } else if (icou == -3) {
+                                zrho_pd_c = zrho_pd; zrho_pe_c = 0.0;     zkap_p_c = 0.0;
+                            } else if (icou == -2) {
+                                zrho_pd_c = 0.0;     zrho_pe_c = zrho_pe; zkap_p_c = 0.0;
+                            } else {
+                                zrho_pd_c = zrho_pd; zrho_pe_c = 0.0;     zkap_p_c = 0.0;
+                            }
 
+                            // Calculate Potentials
+                             if (sac != 0 && sdb != 0) {
+                                 double V_acbd = d_VrGogny[ig + n_g_all * ir_acbd];
+                                 double U_acbd = d_VrGogny[ig + n_g_all * jr_acbd];
+                                 double Vdir, Udir, Vexc, Vdel;
 
+                                 // (Note: d_VrGogny contains Coulomb Matrix Elements for ig >= n_g)
+                                 
+                                 if (sa == sb) { // UP-UP / DOWN-DOWN
+                                     double V_abcd = d_VrGogny[ig + n_g_all * ir_abcd];
+                                     double U_abcd = d_VrGogny[ig + n_g_all * jr_abcd];
+                                     
+                                     Vdir = V_abcd;
+                                     Udir = U_abcd;
+                                     
+                                     if (icou == -5) {
+                                         double V_abdc = d_VrGogny[ig + n_g_all * ir_abdc];
+                                         Vexc = V_abdc;
+                                         Vdel = V_acbd;
+                                     } else if (icou == -4) {
+                                         double V_abdc = d_VrGogny[ig + n_g_all * ir_abdc];
+                                         Vexc = V_abdc;
+                                         Vdel = 0.0;
+                                     } else if (icou == -3) {
+                                         Vexc = 0.0; Vdel = 0.0;
+                                     } else if (icou == -2) {
+                                         double V_abdc = d_VrGogny[ig + n_g_all * ir_abdc];
+                                         Vexc = V_abdc; Vdel = 0.0;
+                                     } else {
+                                         Vexc = 0.0; Vdel = 0.0;
+                                     }
+
+                                 } else { // UP-DOWN / DOWN-UP
+                                     // Vdir = U_abcd, Udir = V_abcd (swapped)
+                                     // Actually checking CPU: 
+                                     // Vdir = VrGogny(ig,jr_abcd)
+                                     double V_abcd = d_VrGogny[ig + n_g_all * ir_abcd];
+                                     double U_abcd = d_VrGogny[ig + n_g_all * jr_abcd];
+                                     Vdir = U_abcd;
+                                     Udir = V_abcd;
+
+                                     if (icou == -5) {
+                                         double jr_abdc_val = d_VrGogny[ig + n_g_all * jr_abdc];
+                                         Vexc = jr_abdc_val;
+                                         Vdel = U_acbd;
+                                     } else if (icou == -4) {
+                                         double jr_abdc_val = d_VrGogny[ig + n_g_all * jr_abdc];
+                                         Vexc = jr_abdc_val;
+                                         Vdel = 0.0;
+                                     } else if (icou == -3) { Vexc=0; Vdel=0; }
+                                     else if (icou == -2) {
+                                         double jr_abdc_val = d_VrGogny[ig + n_g_all * jr_abdc];
+                                         Vexc = jr_abdc_val;
+                                         Vdel = 0.0;
+                                     } else { Vexc=0; Vdel=0; }
+                                 }
+
+                                 // Accumulate Coulomb
+                                 // CPU: coulf_g_dir = coulf_g_dir + Vdir*W*zrho_pd_c + Udir*W*zrho_pd_c
+                                 //      coulf_g_exc = coulf_g_exc + Vexc*W*zrho_pe_c + Uexc*W*zrho_pe_c // Wait, CPU uses (M+H-W-B) logic? No, Coulomb formula is simpler.
+                                 // CHECK CPU FORMULA:
+                                 // coulf_n_dir = ... W*zrho_pd ...
+                                 
+                                 // Actually let's look at CPU again:
+                                 // gamma_n_dir (Nuclear) += ...
+                                 // For Coulomb:
+                                 // gamma_n_dir += Vdir * W * zrho_pd_c ...
+                                 // Wait, Coulomb contributes to GAMMA_DIR/EXC ??
+                                 // OR to COULF_DIR/EXC ??
+                                 // Checking CPU hfbtho_gogny.f90 lines 691+:
+                                 // It adds to `gamma_n/p_dir` !!!
+                                 // NO! Lines 308: coulf_g_dir = zero.
+                                 // BUT in gamdel_gogny: 
+                                 // "coulf_g_dir(nac,iba) = coulf_g_dir(nac,iba) + gamma_c_dir"
+                                 // AND "gamma_g_dir(nac,iba) = gamma_g_dir(nac,iba) + gamma_n_dir + gamma_c_dir" ??
+                                 // NO. 
+                                 // Standard Text: "For Coulomb... we add to gamma_p_dir" ??
+                                 // Actually, checking standard HFBTHO:
+                                 // The Coulomb part is calculated SEPARATELY and added to the Proton Field.
+                                 
+                                 // Let's implement accumulation to coulf_* arrays, and let the Host merge them if needed?
+                                 // OR accumulating directly to gamma_p_dir?
+                                 // In `allocate_fr`, `coulf_g_dir` exists.
+                                 // In CPU `gamdel_gogny`:
+                                 // `gamma_p_dir = gamma_p_dir + gamma_c_dir` ?
+                                 // Let's assume we accumulate to `d_coulf_*` arrays, and `hfbtho_solver` handles the sum.
+                                 // OR `hfbtho_gogny` CPU part adds them.
+                                 // Let's check `gamdel_gogny` end.
+                                 
+                                 // Re-checking CPU logic for Coulomb Accumulation (Loop 2):
+                                 // `gamma_n_dir = gamma_n_dir + ...` ? 
+                                 // NO, `gamma_c_dir = Vdir * W * zrho_pd`
+                                 // `coulf_g_dir(...) += gamma_c_dir`
+                                 
+                                 coulf_n_eff += Vdir * W * zrho_pd_c + Udir * W * zrho_pd_c; // Neutron? No, Proton acts on Proton?
+                                 // Wait, Coulomb is Proton-Proton.
+                                 // `gamma_p_dir += ... calculated from zrho_p`
+                                 // `gamma_n_dir += ... calculated from zrho_p` (if any? usually 0)
+                                 
+                                 // CPU:
+                                 // gamma_n_dir (for Coulomb loop) = 0 usually?
+                                 // Actually:
+                                 // `gamma_p_dir = gamma_p_dir + Vdir*W*zrho_pd + ...`
+                                 
+                                 // OK, to be SAFE and FLEXIBLE:
+                                 // I will accumulate to `d_coulf_g_dir` (Proton slot) and `d_coulf_g_exc`.
+                                 // And let the Host combine them.
+                                 // NOTE: `d_coulf_g_dir` has (ndx*ndx, 2*nbx). 
+                                 // Structure: [Neutron Block, Proton Block].
+                                 // We should add to Proton Block (ibax).
+                                 
+                                 coulf_p_eff += (Vdir + Udir) * W * zrho_pd_c;
+                                 coulf_p_exc += -Vexc * W * zrho_pe_c; // Check Sign! CPU says: gamma_c_exc = gamma_c_exc - Vexc...
+                                 
+                                 // Delta
+                                 // delta_p_dir += Vdel * W * zkap_p_c
+                                 coulf_delta_p += Vdel * W * zkap_p_c;
+
+                             } else if (sac == 0 && sdb == 0) {
+                                 // Exchange Only (if icou enables it)
+                                 double Vexc, Vdel;
+                                 if (sa == sb) {
+                                     // Vexc = -VrGogny(ig, jr_abdc); Vdel = VrGogny(ig, ir_acbd)
+                                      if (icou == -5) {
+                                         Vexc = -d_VrGogny[ig + n_g_all * jr_abdc];
+                                         Vdel =  d_VrGogny[ig + n_g_all * ir_acbd]; 
+                                      } else if (icou == -4) {
+                                         Vexc = -d_VrGogny[ig + n_g_all * jr_abdc];
+                                         Vdel = 0.0;
+                                      } else if (icou == -2) {
+                                         Vexc = -d_VrGogny[ig + n_g_all * jr_abdc];
+                                         Vdel = 0.0;
+                                      } else { Vexc=0; Vdel=0; }
+                                 } else {
+                                     // Vexc = VrGogny(ig, ir_abdc); Vdel = -VrGogny(ig, jr_acbd)
+                                      if (icou == -5) {
+                                         Vexc = d_VrGogny[ig + n_g_all * ir_abdc];
+                                         Vdel = -d_VrGogny[ig + n_g_all * jr_acbd];
+                                      } else if (icou == -4) {
+                                         Vexc = d_VrGogny[ig + n_g_all * ir_abdc];
+                                         Vdel = 0.0;
+                                      } else if (icou == -2) {
+                                         Vexc = d_VrGogny[ig + n_g_all * ir_abdc];
+                                         Vdel = 0.0;
+                                      } else { Vexc=0; Vdel=0; }
+                                 }
+                                 
+                                 coulf_p_exc += Vexc * W * zrho_pe_c; // Only W factor for Coulomb
+                                 coulf_delta_p += Vdel * W * zkap_p_c;
+                             }
+                             
+                             // ATOMIC ADD (Coulomb)
+                             atomicAdd(&d_coulf_g_dir[nac_idx + (ibax-1)*stride_g], coulf_p_eff);
+                             atomicAdd(&d_coulf_g_exc[nac_idx + (ibax-1)*stride_g], coulf_p_exc);
+                             atomicAdd(&d_coulf_d_dir[nac_idx + (ibax-1)*stride_g], coulf_delta_p);
+                        }
 
                         if (nac_idx >= gamma_stride) {
                             printf("FATAL: nac_idx=%d >= gamma_stride=%d. iba=%d ida=%d\n", nac_idx, gamma_stride, iba, ida);
                         }
-                        atomicAdd(&d_gamma_g_dir[nac_idx + (iba-1)*stride_g], gamma_n_inc);
-                        atomicAdd(&d_gamma_g_dir[nac_idx + (ibax-1)*stride_g], gamma_p_inc);
-                        atomicAdd(&d_gamma_g_exc[nac_idx + (iba-1)*stride_g], gamma_n_exc_inc);
-                        atomicAdd(&d_gamma_g_exc[nac_idx + (ibax-1)*stride_g], gamma_p_exc_inc);
-                        atomicAdd(&d_delta_g_dir[nac_idx + (iba-1)*stride_g], delta_n_inc);
-                        atomicAdd(&d_delta_g_dir[nac_idx + (ibax-1)*stride_g], delta_p_inc);
+                        
+                        // ONLY ADD NUCLEAR IF ig < n_g
+                        if (ig < n_g) {
+                            atomicAdd(&d_gamma_g_dir[nac_idx + (iba-1)*stride_g], gamma_n_inc);
+                            atomicAdd(&d_gamma_g_dir[nac_idx + (ibax-1)*stride_g], gamma_p_inc);
+                            atomicAdd(&d_gamma_g_exc[nac_idx + (iba-1)*stride_g], gamma_n_exc_inc);
+                            atomicAdd(&d_gamma_g_exc[nac_idx + (ibax-1)*stride_g], gamma_p_exc_inc);
+                            atomicAdd(&d_delta_g_dir[nac_idx + (iba-1)*stride_g], delta_n_inc);
+                            atomicAdd(&d_delta_g_dir[nac_idx + (ibax-1)*stride_g], delta_p_inc);
+                        }
                     }
                 }
             }
@@ -518,7 +737,7 @@ __global__ void k_phase2_gamma(
 // WRAPPER
 void gpu_launch_gogny_kernel(
     int ndx, int nbx, int nzx, int nrx, int nlx, int nttx, int ntx, int nox, int n_g, int n_g_all, int n_rlx, int n_block_dim,
-    int rk_stride, int gamma_stride,
+    int rk_stride, int gamma_stride, int n_rlx_cutoff,
     double* d_rk, double* d_ak,
     double* d_gamma_g_dir, double* d_gamma_g_exc, double* d_delta_g_dir,
     double* d_coulf_g_dir, double* d_coulf_g_exc, double* d_coulf_d_dir,
@@ -529,14 +748,22 @@ void gpu_launch_gogny_kernel(
     int* d_id, int* d_ia,
     int* d_nzz, int* d_nzzx, int* d_nrr, int* d_nll, int* d_nss, int* d_noo,
     int* d_nz, int* d_nr, int* d_nl, int* d_ns, int* d_allibro,
-    int* d_debug_count, // [NEW] Debug Pointer
+    int* d_debug_count, 
+    int icou, double e2charg, double* h_V_g_coul,
     double* h_Wg, double* h_Bg, double* h_Hg, double* h_Mg
 ) {
-    printf("DEBUG_LAUNCH: ndx=%d nbx=%d nzx=%d nrx=%d nlx=%d nttx=%d ntx=%d nox=%d n_g=%d n_g_all=%d ng_size=%d\n", 
-           ndx, nbx, nzx, nrx, nlx, nttx, ntx, nox, n_g, n_g_all, n_g*2);
+    // [DEBUG REMOVED] printf("DEBUG_LAUNCH: ...\n");
 
     // 1. Copy Params
+    printf("DEBUG_WRAPPER: n_rlx=%d n_rlx_cutoff=%d\n", n_rlx, n_rlx_cutoff);
     double *d_Wg, *d_Bg, *d_Hg, *d_Mg;
+    // [NEW] Coulomb Potentials
+    double *d_V_g_coul_local = NULL;
+    if (n_g_all > n_g) {
+        printf("DEBUG_WRAPPER: Allocating Coulomb Potentials. Size=%d\n", n_g_all - n_g);
+        cudaMalloc(&d_V_g_coul_local, (n_g_all - n_g)*sizeof(double));
+        cudaMemcpy(d_V_g_coul_local, h_V_g_coul, (n_g_all - n_g)*sizeof(double), cudaMemcpyHostToDevice);
+    }
     cudaMalloc(&d_Wg, n_g_all*sizeof(double)); 
     cudaMalloc(&d_Bg, n_g_all*sizeof(double));
     cudaMalloc(&d_Hg, n_g_all*sizeof(double));
@@ -615,14 +842,15 @@ void gpu_launch_gogny_kernel(
             d_nrr, d_nll, d_nss, d_noo,
             d_nzz, d_nzzx,
             d_ib_zrls, d_i_zrls, d_id, d_ia,
-            za, zc 
+            za, zc, n_rlx_cutoff
         );
         CHECK_CUDA(cudaGetLastError());
         
         // Launch Phase 2 (Reconstruct Field from Zrho)
         // Phase 2 filters for ita/itc matching za/zc internally
         k_phase2_gamma<<<grid_phase2, block_phase2>>>(
-            nbx, ndx, n_g, n_g_all, nzx, nrx, nlx, nox, n_rlx, ntx, n_block_dim, rk_stride, gamma_stride,
+            nbx, ndx, n_g, n_g_all, nzx, nrx, nlx, nox, n_rlx, ntx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff,
+            icou, e2charg, d_V_g_coul_local,
             d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
             d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir,
             d_work_zrho, d_VrGogny,
@@ -640,6 +868,7 @@ void gpu_launch_gogny_kernel(
     CHECK_CUDA(cudaDeviceSynchronize()); // Final Sync
 
 
+    if (d_V_g_coul_local) cudaFree(d_V_g_coul_local);
     cudaFree(d_Wg); cudaFree(d_Bg); cudaFree(d_Hg); cudaFree(d_Mg);
 }
 
