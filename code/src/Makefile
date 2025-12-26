@@ -7,17 +7,29 @@ HFBTHO_EXE = hfbtho
 
 # Unconditional GFORTRAN setup
 THREAD_LIBRARY = -lgomp
-FFLAGS = -O3 -cpp -fmax-errors=3 -ffree-line-length-none -fPIC
+FFLAGS = -O3 -cpp -fmax-errors=3 -ffree-line-length-none
 
 
 
 # Additional flags
 OPTIONS += -DGOGNY_SYMMETRIES=1 -DDEBUG_GPU=1 -DUSE_OPENMP=0
-LINEAR_ALGEBRA = -llapack -lblas
+
+# Default to CPU if not specified
+USE_GPU ?= 0
+
+ifeq ($(USE_GPU), 1)
+  OPTIONS += -DUSE_GPU
+  HFBTHO_EXE = hfbtho_gpu
+  CUDA_LIBS = -lcudart -lcublas
+  LINEAR_ALGEBRA = -llapack -lblas
+else
+  HFBTHO_EXE = hfbtho_cpu
+  CUDA_LIBS =
+  LINEAR_ALGEBRA = -llapack -lblas
+endif
 
 NVC = nvcc
-CUDA_FLAGS = -O3 -c -arch=sm_70 -Xcompiler -fPIC
-CUDA_LIBS = -lcudart -lcublas
+CUDA_FLAGS = -O3 -c -arch=sm_70
 
 # Object files
 HFBTHO_GPU_KERNELS_OBJ        = hfbtho_gpu_kernels.o
@@ -192,3 +204,14 @@ endif
 python : $(HFBTHO_ALL_DEPS) $(HFBTHO_LIBRARY_OBJ)
 	@echo "Creating Python bindings..."
 	$(F2PY) -c --f90exec=$(FORTRAN_MPI) --f90flags='$(FORMAT_F2PY)' --opt='$(OPTIONS_F2PY)' -m hfbtho -I. hfbtho_library.f90 $(HFBTHO_ALL_DEPS) $(LINEAR_ALGEBRA) $(THREAD_LIBRARY)
+
+# Helpers for dual builds
+.PHONY: cpu gpu
+
+cpu:
+	$(MAKE) clean
+	$(MAKE) all USE_GPU=0
+
+gpu:
+	$(MAKE) clean
+	$(MAKE) all USE_GPU=1

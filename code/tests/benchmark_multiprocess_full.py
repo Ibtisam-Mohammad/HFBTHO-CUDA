@@ -65,12 +65,23 @@ def benchmark_full_parallel():
         case_name = os.path.basename(test_file).replace("hfbtho_NAMELIST_", "").replace(".dat", "")
         output_prefix = f"parallel_run_{i}_{case_name}"
         tasks.append((case_name, test_file, dll_path, output_prefix))
-        
+        # Parse arguments
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--pool', type=int, default=4, help='Number of parallel processes')
+    args = parser.parse_args()
+
+    # Define test cases (nucleus, Z, N, deformation, iterations)
+    # Using the standard regression set plus some heavy ones
+    
+    # [Reduced for Debugging]
+    num_workers = args.pool  # Use CLI argument
+    print(f"Starting Parallel Execution with {num_workers} processes...")
+    
     start_total = time.time()
     
     # Execute in Parallel Using Pool
     # Use max CPUs
-    num_workers = min(len(tasks), multiprocessing.cpu_count())
     if num_workers < 1: num_workers = 1
     
     print(f"Pool Size: {num_workers}")

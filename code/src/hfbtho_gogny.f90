@@ -323,7 +323,8 @@ Contains
     ! GPU Offload
     Write(*,*) "[GPU_DEBUG] n_g=", n_g, " n_g_all=", n_g_all, " icou=", icou
     Write(*,*) "[GPU] Checking Association: d_rk=", C_Associated(Main_State%d_rk), " d_gamma=", C_Associated(d_gamma_g_dir)
-    ! [AUDIT] RE-ENABLE GPU PATH (v24)
+    ! [AUDIT] GPU Offload switch
+#if defined(USE_GPU)
     If (C_Associated(Main_State%d_rk) .And. C_Associated(d_gamma_g_dir)) Then
        ! Calculate n_rlx for kernel indexing
        n_rlx = Max(2*nrx, nlx)
@@ -467,6 +468,7 @@ Contains
           Goto 9999
           
     End If
+#endif
     
 
 
