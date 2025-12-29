@@ -313,7 +313,8 @@ __global__ void k_phase2_gamma(
     int* d_ib_zrls, int* d_id, int* d_ia,
     int* d_nz, int* d_nr, int* d_nl, int* d_ns, int* d_allibro,
     int* d_debug_count, // [NEW] Debug Counter
-    int za, int zc
+    int za, int zc,
+    long long max_vr_idx // [NEW] Upper bound for VrGogny
 ) {
     int ig = blockIdx.x * blockDim.x + threadIdx.x;
     int ita = blockIdx.y + 1;
@@ -437,12 +438,12 @@ __global__ void k_phase2_gamma(
                         double gamma_n_inc = 0, gamma_p_inc = 0;
                         double delta_n_inc = 0, delta_p_inc = 0;
                         
-                        // [NEW] Coulomb Accumulators
-                        double coulf_n_eff = 0, coulf_p_eff = 0;
-                        double coulf_n_exc = 0, coulf_p_exc = 0;
-                        double coulf_delta_n = 0, coulf_delta_p = 0;
+                         // [NEW] Coulomb Accumulators
+                         double coulf_n_eff = 0, coulf_p_eff = 0;
+                         double coulf_n_exc = 0, coulf_p_exc = 0;
+                         double coulf_delta_n = 0, coulf_delta_p = 0;
 
-                        double V_abcd = 0; 
+                         double V_abcd = 0; 
 
                         long long stride_g = (long long)gamma_stride;
                         double gamma_n_exc_inc = 0.0;
@@ -453,13 +454,22 @@ __global__ void k_phase2_gamma(
                         // ============================
                         if (ig < n_g) {
                             if (sac != 0 && sdb != 0) {
-                             int ir_abcd_idx = ig + n_g_all * ir_abcd; // Helper var
-                             V_abcd = d_VrGogny[ir_abcd_idx];
-                             double U_abcd = d_VrGogny[ig + n_g_all * jr_abcd];
-                             double V_abdc = d_VrGogny[ig + n_g_all * ir_abdc];
-                             double U_abdc = d_VrGogny[ig + n_g_all * jr_abdc];
-                             double V_acbd = d_VrGogny[ig + n_g_all * ir_acbd];
-                             double U_acbd = d_VrGogny[ig + n_g_all * jr_acbd];
+                                // [DEBUG OMNI GPU]
+                                if (ig==0 && rb==0 && rd==0 && nlb==0 && nld==0 && ibb==1 && threadIdx.x==0 && blockIdx.y==0) {
+                                    // Use printf
+                                     int ir_abcd_idx = ig + n_g_all * ir_abcd;
+                                     int jr_abcd_idx = ig + n_g_all * jr_abcd;
+                                     printf("DEBUG_OMNI_GPU: ig=0 rb=0 rd=0 ir=%d V=%e U=%e Zn=%e Zp=%e\n", 
+                                            ir_abcd, d_VrGogny[ir_abcd_idx], d_VrGogny[jr_abcd_idx], zrho_nd, zrho_pd);
+                                }
+                                     // Original: No -1 (Assumes ir is 0-based or allocation handles it)
+                                     int ir_abcd_idx = ig + n_g_all * ir_abcd; 
+                                     V_abcd = d_VrGogny[ir_abcd_idx];
+                                     double U_abcd = d_VrGogny[ig + n_g_all * jr_abcd];
+                                     double V_abdc = d_VrGogny[ig + n_g_all * ir_abdc];
+                                     double U_abdc = d_VrGogny[ig + n_g_all * jr_abdc];
+                                     double V_acbd = d_VrGogny[ig + n_g_all * ir_acbd];
+                                     double U_acbd = d_VrGogny[ig + n_g_all * jr_acbd];
 
 
 
@@ -519,17 +529,15 @@ __global__ void k_phase2_gamma(
                         // ============================
                         } else {
                             // Coulomb uses V_g_coul and e2charg
-                            // NOTE: Ig is relative to start of array?
-                            // ig goes from 0..n_g_all-1.
-                            // n_g is Fortran 1-based size usually, but here passed as int.
-                            // Let's assume n_g matches the boundary index.
-                            // W = V_g_coul(ig - n_g) * e2charg
-                            int ig_coul = ig - n_g;
+                            // NOTE: d_V_g_coul now allocated with size n_g_all.
+                            // So we can access with ig directly (0-based).
+                            // W = d_V_g_coul[ig] * e2charg
+                            int ig_coul = ig;
                             // Check bounds
                             if (d_V_g_coul != NULL) {
                                 W = d_V_g_coul[ig_coul] * e2charg;
                             } else {
-                                W = 0.0; // Should not happen if n_g < n_g_all
+                                W = 0.0; 
                             }
 
                             // Switch based on 'icou'
@@ -558,31 +566,51 @@ __global__ void k_phase2_gamma(
 
                             // Calculate Potentials
                              if (sac != 0 && sdb != 0) {
-                                 double V_acbd = d_VrGogny[ig + n_g_all * ir_acbd];
-                                 double U_acbd = d_VrGogny[ig + n_g_all * jr_acbd];
+                                 // Reverting to 1-based mapping (no -1), relying on larger allocation
+                                 long long idx_acbd = (long long)ig + (long long)n_g_all * ir_acbd;
+                                 long long idx_jr_acbd = (long long)ig + (long long)n_g_all * jr_acbd;
+                                 
+                                 // Bounds Check
+                                 if (idx_acbd < 0 || idx_jr_acbd < 0 || idx_acbd >= max_vr_idx || idx_jr_acbd >= max_vr_idx) {
+                                     printf("FATAL: VrGogny Index OOB. ig=%d ir_acbd=%d idx=%lld limit=%lld\n", ig, ir_acbd, idx_acbd, max_vr_idx);
+                                     return;
+                                 }
+
+                                 double V_acbd = d_VrGogny[idx_acbd];
+                                 double U_acbd = d_VrGogny[idx_jr_acbd];
                                  double Vdir, Udir, Vexc, Vdel;
 
-                                 // (Note: d_VrGogny contains Coulomb Matrix Elements for ig >= n_g)
-                                 
                                  if (sa == sb) { // UP-UP / DOWN-DOWN
-                                     double V_abcd = d_VrGogny[ig + n_g_all * ir_abcd];
-                                     double U_abcd = d_VrGogny[ig + n_g_all * jr_abcd];
+                                     long long idx_abcd = (long long)ig + (long long)n_g_all * ir_abcd;
+                                     long long idx_jr_abcd = (long long)ig + (long long)n_g_all * jr_abcd;
+                                     if (idx_abcd < 0 || idx_jr_abcd < 0 || idx_abcd >= max_vr_idx || idx_jr_abcd >= max_vr_idx) {
+                                         printf("FATAL: VrGogny Index OOB. ig=%d ir_abcd=%d idx=%lld limit=%lld\n", ig, ir_abcd, idx_abcd, max_vr_idx);
+                                         return;
+                                     }
+                                     double V_abcd = d_VrGogny[idx_abcd];
+                                     double U_abcd = d_VrGogny[idx_jr_abcd];
                                      
                                      Vdir = V_abcd;
                                      Udir = U_abcd;
                                      
                                      if (icou == -5) {
-                                         double V_abdc = d_VrGogny[ig + n_g_all * ir_abdc];
+                                         long long idx_abdc = (long long)ig + (long long)n_g_all * ir_abdc;
+                                         if (idx_abdc < 0) { printf("FATAL: VrGogny abdc Index < 0\n"); return; }
+                                         double V_abdc = d_VrGogny[idx_abdc];
                                          Vexc = V_abdc;
                                          Vdel = V_acbd;
                                      } else if (icou == -4) {
-                                         double V_abdc = d_VrGogny[ig + n_g_all * ir_abdc];
+                                         long long idx_abdc = (long long)ig + (long long)n_g_all * ir_abdc;
+                                         if (idx_abdc < 0) { printf("FATAL: VrGogny abdc Index < 0\n"); return; }
+                                         double V_abdc = d_VrGogny[idx_abdc];
                                          Vexc = V_abdc;
                                          Vdel = 0.0;
                                      } else if (icou == -3) {
                                          Vexc = 0.0; Vdel = 0.0;
                                      } else if (icou == -2) {
-                                         double V_abdc = d_VrGogny[ig + n_g_all * ir_abdc];
+                                         long long idx_abdc = (long long)ig + (long long)n_g_all * ir_abdc;
+                                         if (idx_abdc < 0) { printf("FATAL: VrGogny abdc Index < 0\n"); return; }
+                                         double V_abdc = d_VrGogny[idx_abdc];
                                          Vexc = V_abdc; Vdel = 0.0;
                                      } else {
                                          Vexc = 0.0; Vdel = 0.0;
@@ -598,16 +626,22 @@ __global__ void k_phase2_gamma(
                                      Udir = V_abcd;
 
                                      if (icou == -5) {
-                                         double jr_abdc_val = d_VrGogny[ig + n_g_all * jr_abdc];
+                                         long long idx_abdc = (long long)ig + (long long)n_g_all * jr_abdc; // Note: jr_abdc_val logic uses jr_abdc
+                                         if (idx_abdc < 0) { printf("FATAL: VrGogny abdc Index < 0\n"); return; }
+                                         double jr_abdc_val = d_VrGogny[idx_abdc];
                                          Vexc = jr_abdc_val;
                                          Vdel = U_acbd;
                                      } else if (icou == -4) {
-                                         double jr_abdc_val = d_VrGogny[ig + n_g_all * jr_abdc];
+                                         long long idx_abdc = (long long)ig + (long long)n_g_all * jr_abdc;
+                                         if (idx_abdc < 0) { printf("FATAL: VrGogny abdc Index < 0\n"); return; }
+                                         double jr_abdc_val = d_VrGogny[idx_abdc];
                                          Vexc = jr_abdc_val;
                                          Vdel = 0.0;
                                      } else if (icou == -3) { Vexc=0; Vdel=0; }
                                      else if (icou == -2) {
-                                         double jr_abdc_val = d_VrGogny[ig + n_g_all * jr_abdc];
+                                         long long idx_abdc = (long long)ig + (long long)n_g_all * jr_abdc;
+                                         if (idx_abdc < 0) { printf("FATAL: VrGogny abdc Index < 0\n"); return; }
+                                         double jr_abdc_val = d_VrGogny[idx_abdc];
                                          Vexc = jr_abdc_val;
                                          Vdel = 0.0;
                                      } else { Vexc=0; Vdel=0; }
@@ -749,6 +783,7 @@ void gpu_launch_gogny_kernel(
     int* d_nzz, int* d_nzzx, int* d_nrr, int* d_nll, int* d_nss, int* d_noo,
     int* d_nz, int* d_nr, int* d_nl, int* d_ns, int* d_allibro,
     int* d_debug_count, 
+    long long max_vr_idx, // [NEW]
     int icou, double e2charg, double* h_V_g_coul,
     double* h_Wg, double* h_Bg, double* h_Hg, double* h_Mg
 ) {
@@ -760,9 +795,10 @@ void gpu_launch_gogny_kernel(
     // [NEW] Coulomb Potentials
     double *d_V_g_coul_local = NULL;
     if (n_g_all > n_g) {
-        printf("DEBUG_WRAPPER: Allocating Coulomb Potentials. Size=%d\n", n_g_all - n_g);
-        cudaMalloc(&d_V_g_coul_local, (n_g_all - n_g)*sizeof(double));
-        cudaMemcpy(d_V_g_coul_local, h_V_g_coul, (n_g_all - n_g)*sizeof(double), cudaMemcpyHostToDevice);
+        printf("DEBUG_WRAPPER: Allocating Coulomb Potentials. Size=%d (Full=%d)\n", n_g_all - n_g, n_g_all);
+        cudaMalloc(&d_V_g_coul_local, n_g_all * sizeof(double));
+        cudaMemset(d_V_g_coul_local, 0, n_g_all * sizeof(double)); // Zero out first part
+        cudaMemcpy(d_V_g_coul_local + n_g, h_V_g_coul, (n_g_all - n_g) * sizeof(double), cudaMemcpyHostToDevice);
     }
     cudaMalloc(&d_Wg, n_g_all*sizeof(double)); 
     cudaMalloc(&d_Bg, n_g_all*sizeof(double));
@@ -858,7 +894,8 @@ void gpu_launch_gogny_kernel(
             d_NBlock, d_ib_zrls, d_id, d_ia,
             d_nz, d_nr, d_nl, d_ns, d_allibro,
             d_debug_count, 
-            za, zc
+            za, zc,
+            max_vr_idx // [NEW] Pass Size
         );
         CHECK_CUDA(cudaGetLastError());
         

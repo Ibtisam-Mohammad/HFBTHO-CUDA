@@ -146,7 +146,7 @@ class HFBTHO:
         self._write_unedf(unedf_file)
                             
         # Handle Restart
-        binary_file = "hfbtho_output.hel"
+        binary_file = f"{output_prefix}_output.hel"
         if restart_mode:
             # We assume restart file is already in place or managed by user via shutil before call if not default name
             # Ideally restart_file arg should be passed if we want to copy it in.

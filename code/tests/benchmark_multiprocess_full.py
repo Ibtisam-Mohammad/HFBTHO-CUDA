@@ -87,7 +87,7 @@ def benchmark_full_parallel():
     print(f"Pool Size: {num_workers}")
     print("-" * 80)
     
-    with multiprocessing.Pool(processes=num_workers) as pool:
+    with multiprocessing.Pool(processes=num_workers, maxtasksperchild=1) as pool:
         results = pool.map(run_case, tasks)
         
     end_total = time.time()
