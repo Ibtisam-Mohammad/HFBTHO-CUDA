@@ -1260,7 +1260,7 @@ Contains
   !======================================================================
   Subroutine CalculateVrGogny()
     Use UNEDF, Only : n_g_all,force_is_DME,mu_g_all
-    Use HFBTHO, Only : nr,nz,nl,ns,ntx,nrx,nlx,nttx,nrr,nll,nss,noo,nox
+    Use HFBTHO, Only : nr,nz,nl,ns,ntx,nrx,nlx,nttx,nrr,nll,nss,noo,nox,bp
 
 #if(GOGNY_SYMMETRIES==1)
     Integer(ipr) :: ii,ig,im,n
@@ -1275,6 +1275,8 @@ Contains
 
     N = Max(Max(2*nrx,nlx), nox+1)
     im = mod(N,2)
+
+
 #if(GOGNY_SYMMETRIES==1)
     Call calculate_Nblock()
     ii = nblock(n/2,n/2,n/2,n/2,im,-im)+l_block(n/2,n/2,im,-im,-im,n); NumVr = ii
@@ -1284,6 +1286,7 @@ Contains
     Allocate(nr_flag(1:4,0:ii))
     Allocate(nl_flag(1:4,0:ii))
     Allocate(ir_flag(0:ii))
+
 
     ! We go over the loop that the field calculation will go through in
     ! order to identify the matrix elements that will be necesary and
@@ -1525,38 +1528,56 @@ Contains
 
     ! The actual calculation of the matrix elements is done below using
     ! the flags that were set on the previous loop
-    Write(*,*) "DEBUG_VR: ilauf =", ilauf, " n_g_all =", n_g_all
-    If(Allocated(mu_g_all)) Then
-       Write(*,*) "DEBUG_VR: mu_g_all =", mu_g_all
+    ! The actual calculation of the matrix elements is done below using
+    ! the flags that were set on the previous loop
+    Open(NewUnit=ii, File='vr_tr.dat', Access='Stream', Status='Replace')
+    If(Allocated(T_r)) Then
+        Write(ii) T_r
+        Write(*,*) "HFBTHO DEBUG: Dumped T_r."
     Else
-       Write(*,*) "DEBUG_VR: mu_g_all NOT ALLOCATED"
+        Write(*,*) "HFBTHO DEBUG: T_r NOT ALLOCATED!"
     End If
+    Close(ii)
+    Call Flush(6)
+    
+    Write(*,*) "HFBTHO DEBUG: MatrixElement_r(0,0,0,0,0,0,0,0) (mu1) = ", MatrixElement_r(0,0,0,0,0,0,0,0, mu_g_all(1), bp)
     Call Flush(6)
 
-    !$OMP Parallel &
-    !$OMP& SHARED(ilauf,nr_flag,nl_flag,ir_flag) &
-    !$OMP& PRIVATE(ii,nra,nrb,nrc,nrd,nla,nlb,nlc,nld,ir_abcd,ig)
-    !$OMP DO SCHEDULE(DYNAMIC)
-    Do ii = 0,ilauf-1
-       nra = nr_flag(1,ii)
-       nrb = nr_flag(2,ii)
-       nrc = nr_flag(3,ii)
-       nrd = nr_flag(4,ii)
-       nla = nl_flag(1,ii)
-       nlb = nl_flag(2,ii)
-       nlc = nl_flag(3,ii)
-       nld = nl_flag(4,ii)
-       ir_abcd = ir_flag(ii)
-       Call radial_matrix_elements(nra,nla,nrb,nlb,nrc,nlc,nrd,nld)
-       Do ig = 1,n_g_all
-          VrGogny(ig,ir_abcd) = Vr_ig(ig)
-          If(ir_abcd == 1025 .Or. ir_abcd == 1024) Then
-              Write(*,*) "DEBUG_VR: ir_abcd=", ir_abcd, " ig=", ig, " Vr_ig=", Vr_ig(ig)
-          End If
+     ! SPY OPTIMIZATION: Open file ONCE before parallel region
+     Block
+       Integer :: dump_unit_spy
+       Open(NewUnit=dump_unit_spy, File='../gpu_optimization/vr_gogny/vr_values_ref.txt', &
+            Status='Replace', Access='Sequential', Action='Write')
+
+       !$OMP PARALLEL &
+       !$OMP& SHARED(ilauf,nr_flag,nl_flag,ir_flag,n_g_all,VrGogny,Vr_ig,dump_unit_spy) &
+       !$OMP& PRIVATE(ii,nra,nrb,nrc,nrd,nla,nlb,nlc,nld,ir_abcd,ig)
+       !$OMP DO SCHEDULE(DYNAMIC)
+       Do ii = 0,ilauf-1
+          nra = nr_flag(1,ii)
+          nrb = nr_flag(2,ii)
+          nrc = nr_flag(3,ii)
+          nrd = nr_flag(4,ii)
+          nla = nl_flag(1,ii)
+          nlb = nl_flag(2,ii)
+          nlc = nl_flag(3,ii)
+          nld = nl_flag(4,ii)
+          ir_abcd = ir_flag(ii)
+          Call radial_matrix_elements(nra,nla,nrb,nlb,nrc,nlc,nrd,nld)
+          Do ig = 1,n_g_all
+             VrGogny(ig,ir_abcd) = Vr_ig(ig)
+             
+             ! HFBTHO DEBUG SPY: Dump values
+             !$OMP CRITICAL
+               Write(dump_unit_spy, '(I8, I4, E26.16E3)') ir_abcd, ig, Vr_ig(ig)
+             !$OMP END CRITICAL
+          End Do
        End Do
-    End Do
-    !$OMP End Do
-    !$OMP End Parallel
+       !$OMP End Do
+       !$OMP End Parallel
+       
+       Close(dump_unit_spy)
+     End Block
 #else
     If(Allocated(Vr_Gogny)) Deallocate(Vr_Gogny)
     Allocate(Vr_Gogny(1:n_g_all,0:n/2,-n:n,0:n/2,-n:n,0:n/2,-n:n,0:n/2,-n:n))
@@ -1582,6 +1603,102 @@ Contains
        End Do
     End Do
 #endif
+
+    ! =========================================================
+    ! CHECKSUM FOR STANDALONE VERIFICATION (ANTIGRAVITY)
+    ! =========================================================
+    Block
+      Real(pr) :: checksum
+      Integer(ipr) :: k, ig_sum
+      checksum = 0.0_pr
+      Do k = 0, NumVr
+         Do ig_sum = 1, n_g_all
+            checksum = checksum + Abs(VrGogny(ig_sum, k))
+         End Do
+      End Do
+      Write(*,*) "VrGogny Reference Checksum:", checksum
+    End Block
+    ! =========================================================
+
+    !=========================================================
+    ! DATA DUMP FOR STANDALONE VERIFICATION (ANTIGRAVITY)
+    ! All integers are cast to 4-byte for binary format compatibility
+    ! Moved to END of subroutine to ensure ib_zrls is populated
+    !=========================================================
+    Block
+      Integer :: dump_unit
+      Integer(4) :: sh4(4)
+      Integer(4), Allocatable :: tmp_nr(:), tmp_nz(:), tmp_nl(:), tmp_ns(:)
+      Integer(4), Allocatable :: tmp_nrr(:), tmp_nll(:), tmp_nss(:), tmp_noo(:)
+      Integer(4), Allocatable :: tmp_ib(:,:,:,:)
+      
+      Open(NewUnit=dump_unit, File='../gpu_optimization/vr_gogny/vr_inputs.dat', &
+           Access='Stream', Status='Replace')
+      Write(*,*) "HFBTHO DEBUG: Opened dump file on unit", dump_unit
+           
+      ! 1. Scalars (cast to 4-byte)
+      Write(dump_unit) Int(nrx,4), Int(nlx,4), Int(nox,4), Int(ntx,4), Int(nttx,4), Int(n_g_all,4), bp
+      
+      ! 2. Gogny params (Real(8) - keep as is)
+      Write(dump_unit) mu_g_all
+      
+      ! 3. Quantum arrays (cast to 4-byte)
+      ! IMPORTANT: Only dump valid elements 1:ntx / 1:nttx
+      ! Full array allocation Size(nr) may be larger than ntx
+      Allocate(tmp_nr(ntx), tmp_nz(ntx), tmp_nl(ntx), tmp_ns(ntx))
+      tmp_nr = Int(nr(1:ntx), 4); tmp_nz = Int(nz(1:ntx), 4)
+      tmp_nl = Int(nl(1:ntx), 4); tmp_ns = Int(ns(1:ntx), 4)
+      Write(dump_unit) tmp_nr
+      Write(dump_unit) tmp_nz
+      Write(dump_unit) tmp_nl
+      Write(dump_unit) tmp_ns
+      Deallocate(tmp_nr, tmp_nz, tmp_nl, tmp_ns)
+      
+      Allocate(tmp_nrr(nttx), tmp_nll(nttx), tmp_nss(nttx), tmp_noo(nttx))
+      tmp_nrr = Int(nrr(1:nttx), 4); tmp_nll = Int(nll(1:nttx), 4)
+      tmp_nss = Int(nss(1:nttx), 4); tmp_noo = Int(noo(1:nttx), 4)
+      Write(dump_unit) tmp_nrr
+      Write(dump_unit) tmp_nll
+      Write(dump_unit) tmp_nss
+      Write(dump_unit) tmp_noo
+      Deallocate(tmp_nrr, tmp_nll, tmp_nss, tmp_noo)
+      
+      ! 4. ib_zrls (cast to 4-byte)
+      Write(*,*) "HFBTHO DEBUG: ib_zrls shape =", Shape(ib_zrls)
+      Write(*,*) "HFBTHO DEBUG: ib_zrls allocated =", Allocated(ib_zrls)
+      sh4 = Int(Shape(ib_zrls), 4)
+      Write(*,*) "HFBTHO DEBUG: sh4 after conversion =", sh4
+      Write(dump_unit) sh4
+      
+      Allocate(tmp_ib(LBound(ib_zrls,1):Ubound(ib_zrls,1), &
+                      LBound(ib_zrls,2):Ubound(ib_zrls,2), &
+                      LBound(ib_zrls,3):Ubound(ib_zrls,3), &
+                      LBound(ib_zrls,4):Ubound(ib_zrls,4)))
+      tmp_ib = Int(ib_zrls, 4)
+      Write(dump_unit) tmp_ib
+      Deallocate(tmp_ib)
+      
+      Flush(dump_unit)
+      Close(dump_unit)
+      Write(*,*) "HFBTHO DEBUG: Dumped vr_inputs.dat"
+      
+      ! Read-back verification
+      Block
+        Integer :: verify_unit
+        Integer(4) :: verify_sh4(4)
+        Open(NewUnit=verify_unit, File='../gpu_optimization/vr_gogny/vr_inputs.dat', Access='Stream', Status='Old')
+        ! Seek to shape position (offset 3408 = 0-indexed, so position 3409)
+        Read(verify_unit, POS=3409) verify_sh4
+        Close(verify_unit)
+        Write(*,*) "HFBTHO DEBUG: Read-back sh4 =", verify_sh4
+        If(ANY(verify_sh4 /= sh4)) Then
+          Write(*,*) "ERROR: File data mismatch! Expected:", sh4
+        Else
+          Write(*,*) "HFBTHO DEBUG: Read-back verification PASSED!"
+        End If
+      End Block
+    End Block
+    !=========================================================
 
   End Subroutine CalculateVrGogny
   !======================================================================
