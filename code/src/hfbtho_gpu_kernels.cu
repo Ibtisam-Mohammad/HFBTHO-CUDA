@@ -91,7 +91,8 @@ __device__ int dev_l_block(int kn, int ln, int il, int jl, int kl, int n_shells)
 // NBlock(0:n2,0:n2,0:n2,0:n2,-n:n,-n:n)
 // n = 2*nrx (approx)
 __device__ int dev_nblock_val(int nri, int nrj, int nrk, int nrl, int li, int lj, int n_shells, int n_block_dim, int* d_NBlock) {
-    int dim0_3 = n_block_dim;
+    // [FIX] dim0_3 corresponds to 0:n2 where n2=n/2. Stride is n2+1.
+    int dim0_3 = n_shells / 2 + 1;
     int dim4_5 = 2 * n_shells + 1;
     
     // Offset for negative indices i, j (-n..n) -> (0..2n)
@@ -159,7 +160,7 @@ __device__ int dev_i_zrls(int z, int r, int l, int s_idx, int nzx, int nrx, int 
 
 // PHASE 1: Zrho Construction
 __global__ void k_phase1_zrho(
-    int nrx, int nox, int nttx, int ntx, int n_g_all, int nzx, int nlx, int nbx, int ndx, int rk_stride,
+    int nrx, int nox, int nttx, int ntx, int n_g_all, int nzx, int nlx, int nbx, int ndx, int rk_stride, int n_rlx,
     double* d_work_zrho,
     double* d_rk, double* d_ak,
     double* d_VzGogny,
@@ -268,7 +269,7 @@ __global__ void k_phase1_zrho(
             // Indexing: (ig, rd, rb, nld, nlb, npb)
             // Dims: (n_g, nrx+1, nrx+1, 2, 2, nox+1)
             int dim_g = n_g_all;
-            int dim_r = nrx + 1;
+            int dim_r = n_rlx + 1; // [FIX] Use n_rlx to match allocation stride
             int dim_nl = 2;
             int dim_np = nox + 2; // Increased to handle npb > nox
             
@@ -314,7 +315,8 @@ __global__ void k_phase2_gamma(
     int* d_nz, int* d_nr, int* d_nl, int* d_ns, int* d_allibro,
     int* d_debug_count, // [NEW] Debug Counter
     int za, int zc,
-    long long max_vr_idx // [NEW] Upper bound for VrGogny
+    long long max_vr_idx, // [NEW] Upper bound for VrGogny
+    long long zrho_limit  // [NEW] Upper bound for Zrho Check
 ) {
     int ig = blockIdx.x * blockDim.x + threadIdx.x;
     int ita = blockIdx.y + 1;
@@ -420,13 +422,19 @@ __global__ void k_phase2_gamma(
                         
                         // Zrho Indexing
                         int dim_g = n_g_all;
-                        int dim_r = nrx + 1;
+                        int dim_r = n_rlx + 1; // [FIX] Use n_rlx to match allocation stride
                         int dim_nl = 2;
                         int dim_np = nox + 2; // Increased to handle npb > nox
                         long long zrho_idx = ig + dim_g * (rd + dim_r * (rb + dim_r * (nld + dim_nl * (nlb + dim_nl * (ibb - 1)))));
 
                         // DEBUG INDEX P2 removed
                         long long chunk = (long long)dim_g * dim_r * dim_r * dim_nl * dim_nl * dim_np;
+
+                        // [FIX] Guard Zrho Access
+                        if (zrho_idx < 0 || zrho_idx + 5*chunk >= zrho_limit) {
+                             printf("FATAL: Zrho OOB idx=%lld limit=%lld. ig=%d rd=%d rb=%d\n", zrho_idx, zrho_limit, ig, rd, rb);
+                             return;
+                        }
 
                         double zrho_nd = d_work_zrho[zrho_idx + 0*chunk];
                         double zrho_pd = d_work_zrho[zrho_idx + 1*chunk];
@@ -463,13 +471,28 @@ __global__ void k_phase2_gamma(
                                             ir_abcd, d_VrGogny[ir_abcd_idx], d_VrGogny[jr_abcd_idx], zrho_nd, zrho_pd);
                                 }
                                      // Original: No -1 (Assumes ir is 0-based or allocation handles it)
-                                     int ir_abcd_idx = ig + n_g_all * ir_abcd; 
+                                     // Original: No -1 (Assumes ir is 0-based or allocation handles it)
+                                     long long ir_abcd_idx = (long long)ig + (long long)n_g_all * ir_abcd; 
+                                     long long jr_abcd_idx = (long long)ig + (long long)n_g_all * jr_abcd;
+                                     long long ir_abdc_idx = (long long)ig + (long long)n_g_all * ir_abdc;
+                                     long long jr_abdc_idx = (long long)ig + (long long)n_g_all * jr_abdc;
+                                     long long ir_acbd_idx = (long long)ig + (long long)n_g_all * ir_acbd;
+                                     long long jr_acbd_idx = (long long)ig + (long long)n_g_all * jr_acbd;
+
+                                     if (ir_abcd_idx >= max_vr_idx || ir_abcd_idx < 0) { printf("FATAL: VrGogny NUC OOB ir_abcd=%d idx=%lld max=%lld\n", ir_abcd, ir_abcd_idx, max_vr_idx); return; }
                                      V_abcd = d_VrGogny[ir_abcd_idx];
-                                     double U_abcd = d_VrGogny[ig + n_g_all * jr_abcd];
-                                     double V_abdc = d_VrGogny[ig + n_g_all * ir_abdc];
-                                     double U_abdc = d_VrGogny[ig + n_g_all * jr_abdc];
-                                     double V_acbd = d_VrGogny[ig + n_g_all * ir_acbd];
-                                     double U_acbd = d_VrGogny[ig + n_g_all * jr_acbd];
+                                     if (jr_abcd_idx >= max_vr_idx || jr_abcd_idx < 0) { printf("FATAL: VrGogny NUC OOB jr_abcd=%d idx=%lld max=%lld\n", jr_abcd, jr_abcd_idx, max_vr_idx); return; }
+                                     double U_abcd = d_VrGogny[jr_abcd_idx];
+
+                                     if (ir_abdc_idx >= max_vr_idx || ir_abdc_idx < 0) { printf("FATAL: VrGogny NUC OOB ir_abdc=%d idx=%lld max=%lld\n", ir_abdc, ir_abdc_idx, max_vr_idx); return; }
+                                     double V_abdc = d_VrGogny[ir_abdc_idx];
+                                     if (jr_abdc_idx >= max_vr_idx || jr_abdc_idx < 0) { printf("FATAL: VrGogny NUC OOB jr_abdc=%d idx=%lld max=%lld\n", jr_abdc, jr_abdc_idx, max_vr_idx); return; }
+                                     double U_abdc = d_VrGogny[jr_abdc_idx];
+
+                                     if (ir_acbd_idx >= max_vr_idx || ir_acbd_idx < 0) { printf("FATAL: VrGogny NUC OOB ir_acbd=%d idx=%lld max=%lld\n", ir_acbd, ir_acbd_idx, max_vr_idx); return; }
+                                     double V_acbd = d_VrGogny[ir_acbd_idx];
+                                     if (jr_acbd_idx >= max_vr_idx || jr_acbd_idx < 0) { printf("FATAL: VrGogny NUC OOB jr_acbd=%d idx=%lld max=%lld\n", jr_acbd, jr_acbd_idx, max_vr_idx); return; }
+                                     double U_acbd = d_VrGogny[jr_acbd_idx];
 
 
 
@@ -507,11 +530,19 @@ __global__ void k_phase2_gamma(
                         } else if (sac==0 && sdb==0) {
                             double Vdel, Vexc;
                             if (sa == sb) {
-                                Vdel = d_VrGogny[ig + n_g_all * ir_acbd];
-                                Vexc = -d_VrGogny[ig + n_g_all * jr_abdc];
+                                long long idx1 = (long long)ig + (long long)n_g_all * ir_acbd;
+                                long long idx2 = (long long)ig + (long long)n_g_all * jr_abdc;
+                                if(idx1 >= max_vr_idx || idx1 < 0) { printf("FATAL: VrGogny NUC OOB Exc1 idx=%lld\n", idx1); return; }
+                                Vdel = d_VrGogny[idx1];
+                                if(idx2 >= max_vr_idx || idx2 < 0) { printf("FATAL: VrGogny NUC OOB Exc2 idx=%lld\n", idx2); return; }
+                                Vexc = -d_VrGogny[idx2];
                             } else {
-                                Vdel = -d_VrGogny[ig + n_g_all * jr_acbd];
-                                Vexc = d_VrGogny[ig + n_g_all * ir_abdc];
+                                long long idx1 = (long long)ig + (long long)n_g_all * jr_acbd;
+                                long long idx2 = (long long)ig + (long long)n_g_all * ir_abdc;
+                                if(idx1 >= max_vr_idx || idx1 < 0) { printf("FATAL: VrGogny NUC OOB Exc3 idx=%lld\n", idx1); return; }
+                                Vdel = -d_VrGogny[idx1];
+                                if(idx2 >= max_vr_idx || idx2 < 0) { printf("FATAL: VrGogny NUC OOB Exc4 idx=%lld\n", idx2); return; }
+                                Vexc = d_VrGogny[idx2];
                             }
                             delta_n_inc = Vdel*zkap_n*(W-H+B-M);
                             delta_p_inc = Vdel*zkap_p*(W-H+B-M);
@@ -528,240 +559,71 @@ __global__ void k_phase2_gamma(
                         // COULOMB PART (ig >= n_g)
                         // ============================
                         } else {
-                            // Coulomb uses V_g_coul and e2charg
-                            // NOTE: d_V_g_coul now allocated with size n_g_all.
-                            // So we can access with ig directly (0-based).
-                            // W = d_V_g_coul[ig] * e2charg
-                            int ig_coul = ig;
-                            // Check bounds
-                            if (d_V_g_coul != NULL) {
-                                W = d_V_g_coul[ig_coul] * e2charg;
-                            } else {
-                                W = 0.0; 
-                            }
-
-                            // Switch based on 'icou'
-                            // Replicating CPU Logic:
-                            // if (icou == -5) { zrho_pd... ; zrho_pe... ; zkap_p... }
-                            // else if ...
-                            
-                            // Note: We already loaded zrho_pd, zrho_pe, zkap_p from d_work_zrho!
-                            // d_work_zrho contains ALL densities for ALL ig.
-                            // Are they correct for ig >= n_g? YES, k_phase1_zrho computes them.
-                            
-                            // Logic Filter for Densities (Based on icou)
-                            double zrho_pd_c=0, zrho_pe_c=0, zkap_p_c=0;
-
-                            if (icou == -5) {
-                                zrho_pd_c = zrho_pd; zrho_pe_c = zrho_pe; zkap_p_c = zkap_p;
-                            } else if (icou == -4) {
-                                zrho_pd_c = zrho_pd; zrho_pe_c = zrho_pe; zkap_p_c = 0.0;
-                            } else if (icou == -3) {
-                                zrho_pd_c = zrho_pd; zrho_pe_c = 0.0;     zkap_p_c = 0.0;
-                            } else if (icou == -2) {
-                                zrho_pd_c = 0.0;     zrho_pe_c = zrho_pe; zkap_p_c = 0.0;
-                            } else {
-                                zrho_pd_c = zrho_pd; zrho_pe_c = 0.0;     zkap_p_c = 0.0;
-                            }
-
-                            // Calculate Potentials
-                             if (sac != 0 && sdb != 0) {
-                                 // Reverting to 1-based mapping (no -1), relying on larger allocation
-                                 long long idx_acbd = (long long)ig + (long long)n_g_all * ir_acbd;
-                                 long long idx_jr_acbd = (long long)ig + (long long)n_g_all * jr_acbd;
-                                 
-                                 // Bounds Check
-                                 if (idx_acbd < 0 || idx_jr_acbd < 0 || idx_acbd >= max_vr_idx || idx_jr_acbd >= max_vr_idx) {
-                                     printf("FATAL: VrGogny Index OOB. ig=%d ir_acbd=%d idx=%lld limit=%lld\n", ig, ir_acbd, idx_acbd, max_vr_idx);
-                                     return;
-                                 }
-
-                                 double V_acbd = d_VrGogny[idx_acbd];
-                                 double U_acbd = d_VrGogny[idx_jr_acbd];
-                                 double Vdir, Udir, Vexc, Vdel;
-
-                                 if (sa == sb) { // UP-UP / DOWN-DOWN
-                                     long long idx_abcd = (long long)ig + (long long)n_g_all * ir_abcd;
-                                     long long idx_jr_abcd = (long long)ig + (long long)n_g_all * jr_abcd;
-                                     if (idx_abcd < 0 || idx_jr_abcd < 0 || idx_abcd >= max_vr_idx || idx_jr_abcd >= max_vr_idx) {
-                                         printf("FATAL: VrGogny Index OOB. ig=%d ir_abcd=%d idx=%lld limit=%lld\n", ig, ir_abcd, idx_abcd, max_vr_idx);
-                                         return;
-                                     }
-                                     double V_abcd = d_VrGogny[idx_abcd];
-                                     double U_abcd = d_VrGogny[idx_jr_abcd];
-                                     
-                                     Vdir = V_abcd;
-                                     Udir = U_abcd;
-                                     
-                                     if (icou == -5) {
-                                         long long idx_abdc = (long long)ig + (long long)n_g_all * ir_abdc;
-                                         if (idx_abdc < 0) { printf("FATAL: VrGogny abdc Index < 0\n"); return; }
-                                         double V_abdc = d_VrGogny[idx_abdc];
-                                         Vexc = V_abdc;
-                                         Vdel = V_acbd;
-                                     } else if (icou == -4) {
-                                         long long idx_abdc = (long long)ig + (long long)n_g_all * ir_abdc;
-                                         if (idx_abdc < 0) { printf("FATAL: VrGogny abdc Index < 0\n"); return; }
-                                         double V_abdc = d_VrGogny[idx_abdc];
-                                         Vexc = V_abdc;
-                                         Vdel = 0.0;
-                                     } else if (icou == -3) {
-                                         Vexc = 0.0; Vdel = 0.0;
-                                     } else if (icou == -2) {
-                                         long long idx_abdc = (long long)ig + (long long)n_g_all * ir_abdc;
-                                         if (idx_abdc < 0) { printf("FATAL: VrGogny abdc Index < 0\n"); return; }
-                                         double V_abdc = d_VrGogny[idx_abdc];
-                                         Vexc = V_abdc; Vdel = 0.0;
+                            // COULOMB PART (ig >= n_g) - Protons Only
+                            if (icou == -4) {
+                                int coul_idx = (ig - n_g);
+                                double W = d_V_g_coul[coul_idx] * e2charg;
+                                
+                                // Load Proton Densities (pd=1, pe=3)
+                                double zrho_pd = d_work_zrho[zrho_idx + 1*chunk];
+                                double zrho_pe = d_work_zrho[zrho_idx + 3*chunk];
+                                
+                                double Vdir, Udir, Vexc, Vdel;
+                                
+                                if (sac != 0 && sdb != 0) { // Same Spin Channel
+                                    if (sa == sb) {
+                                        Vdir = d_VrGogny[(long long)ig + (long long)n_g_all * ir_abcd];
+                                        Udir = d_VrGogny[(long long)ig + (long long)n_g_all * jr_abcd];
+                                        Vexc = d_VrGogny[(long long)ig + (long long)n_g_all * ir_abdc];
+                                        // Vdel = 0 for icou=-4
+                                    } else {
+                                        Vdir = d_VrGogny[(long long)ig + (long long)n_g_all * jr_abcd];
+                                        Udir = d_VrGogny[(long long)ig + (long long)n_g_all * ir_abcd];
+                                        Vexc = d_VrGogny[(long long)ig + (long long)n_g_all * jr_abdc];
+                                    }
+                                    gamma_p_inc += (Vdir + Udir) * W * zrho_pd;
+                                    gamma_p_exc_inc -= Vexc * W * zrho_pe;
+                                    
+                                } else { // Opposite Spin Channel
+                                     Vexc = 0.0;
+                                     if (sa == sb) {
+                                          Vexc = -d_VrGogny[(long long)ig + (long long)n_g_all * jr_abdc];
                                      } else {
-                                         Vexc = 0.0; Vdel = 0.0;
+                                          Vexc = d_VrGogny[(long long)ig + (long long)n_g_all * ir_abdc];
                                      }
-
-                                 } else { // UP-DOWN / DOWN-UP
-                                     // Vdir = U_abcd, Udir = V_abcd (swapped)
-                                     // Actually checking CPU: 
-                                     // Vdir = VrGogny(ig,jr_abcd)
-                                     double V_abcd = d_VrGogny[ig + n_g_all * ir_abcd];
-                                     double U_abcd = d_VrGogny[ig + n_g_all * jr_abcd];
-                                     Vdir = U_abcd;
-                                     Udir = V_abcd;
-
-                                     if (icou == -5) {
-                                         long long idx_abdc = (long long)ig + (long long)n_g_all * jr_abdc; // Note: jr_abdc_val logic uses jr_abdc
-                                         if (idx_abdc < 0) { printf("FATAL: VrGogny abdc Index < 0\n"); return; }
-                                         double jr_abdc_val = d_VrGogny[idx_abdc];
-                                         Vexc = jr_abdc_val;
-                                         Vdel = U_acbd;
-                                     } else if (icou == -4) {
-                                         long long idx_abdc = (long long)ig + (long long)n_g_all * jr_abdc;
-                                         if (idx_abdc < 0) { printf("FATAL: VrGogny abdc Index < 0\n"); return; }
-                                         double jr_abdc_val = d_VrGogny[idx_abdc];
-                                         Vexc = jr_abdc_val;
-                                         Vdel = 0.0;
-                                     } else if (icou == -3) { Vexc=0; Vdel=0; }
-                                     else if (icou == -2) {
-                                         long long idx_abdc = (long long)ig + (long long)n_g_all * jr_abdc;
-                                         if (idx_abdc < 0) { printf("FATAL: VrGogny abdc Index < 0\n"); return; }
-                                         double jr_abdc_val = d_VrGogny[idx_abdc];
-                                         Vexc = jr_abdc_val;
-                                         Vdel = 0.0;
-                                     } else { Vexc=0; Vdel=0; }
-                                 }
-
-                                 // Accumulate Coulomb
-                                 // CPU: coulf_g_dir = coulf_g_dir + Vdir*W*zrho_pd_c + Udir*W*zrho_pd_c
-                                 //      coulf_g_exc = coulf_g_exc + Vexc*W*zrho_pe_c + Uexc*W*zrho_pe_c // Wait, CPU uses (M+H-W-B) logic? No, Coulomb formula is simpler.
-                                 // CHECK CPU FORMULA:
-                                 // coulf_n_dir = ... W*zrho_pd ...
-                                 
-                                 // Actually let's look at CPU again:
-                                 // gamma_n_dir (Nuclear) += ...
-                                 // For Coulomb:
-                                 // gamma_n_dir += Vdir * W * zrho_pd_c ...
-                                 // Wait, Coulomb contributes to GAMMA_DIR/EXC ??
-                                 // OR to COULF_DIR/EXC ??
-                                 // Checking CPU hfbtho_gogny.f90 lines 691+:
-                                 // It adds to `gamma_n/p_dir` !!!
-                                 // NO! Lines 308: coulf_g_dir = zero.
-                                 // BUT in gamdel_gogny: 
-                                 // "coulf_g_dir(nac,iba) = coulf_g_dir(nac,iba) + gamma_c_dir"
-                                 // AND "gamma_g_dir(nac,iba) = gamma_g_dir(nac,iba) + gamma_n_dir + gamma_c_dir" ??
-                                 // NO. 
-                                 // Standard Text: "For Coulomb... we add to gamma_p_dir" ??
-                                 // Actually, checking standard HFBTHO:
-                                 // The Coulomb part is calculated SEPARATELY and added to the Proton Field.
-                                 
-                                 // Let's implement accumulation to coulf_* arrays, and let the Host merge them if needed?
-                                 // OR accumulating directly to gamma_p_dir?
-                                 // In `allocate_fr`, `coulf_g_dir` exists.
-                                 // In CPU `gamdel_gogny`:
-                                 // `gamma_p_dir = gamma_p_dir + gamma_c_dir` ?
-                                 // Let's assume we accumulate to `d_coulf_*` arrays, and `hfbtho_solver` handles the sum.
-                                 // OR `hfbtho_gogny` CPU part adds them.
-                                 // Let's check `gamdel_gogny` end.
-                                 
-                                 // Re-checking CPU logic for Coulomb Accumulation (Loop 2):
-                                 // `gamma_n_dir = gamma_n_dir + ...` ? 
-                                 // NO, `gamma_c_dir = Vdir * W * zrho_pd`
-                                 // `coulf_g_dir(...) += gamma_c_dir`
-                                 
-                                 coulf_n_eff += Vdir * W * zrho_pd_c + Udir * W * zrho_pd_c; // Neutron? No, Proton acts on Proton?
-                                 // Wait, Coulomb is Proton-Proton.
-                                 // `gamma_p_dir += ... calculated from zrho_p`
-                                 // `gamma_n_dir += ... calculated from zrho_p` (if any? usually 0)
-                                 
-                                 // CPU:
-                                 // gamma_n_dir (for Coulomb loop) = 0 usually?
-                                 // Actually:
-                                 // `gamma_p_dir = gamma_p_dir + Vdir*W*zrho_pd + ...`
-                                 
-                                 // OK, to be SAFE and FLEXIBLE:
-                                 // I will accumulate to `d_coulf_g_dir` (Proton slot) and `d_coulf_g_exc`.
-                                 // And let the Host combine them.
-                                 // NOTE: `d_coulf_g_dir` has (ndx*ndx, 2*nbx). 
-                                 // Structure: [Neutron Block, Proton Block].
-                                 // We should add to Proton Block (ibax).
-                                 
-                                 coulf_p_eff += (Vdir + Udir) * W * zrho_pd_c;
-                                 coulf_p_exc += -Vexc * W * zrho_pe_c; // Check Sign! CPU says: gamma_c_exc = gamma_c_exc - Vexc...
-                                 
-                                 // Delta
-                                 // delta_p_dir += Vdel * W * zkap_p_c
-                                 coulf_delta_p += Vdel * W * zkap_p_c;
-
-                             } else if (sac == 0 && sdb == 0) {
-                                 // Exchange Only (if icou enables it)
-                                 double Vexc, Vdel;
-                                 if (sa == sb) {
-                                     // Vexc = -VrGogny(ig, jr_abdc); Vdel = VrGogny(ig, ir_acbd)
-                                      if (icou == -5) {
-                                         Vexc = -d_VrGogny[ig + n_g_all * jr_abdc];
-                                         Vdel =  d_VrGogny[ig + n_g_all * ir_acbd]; 
-                                      } else if (icou == -4) {
-                                         Vexc = -d_VrGogny[ig + n_g_all * jr_abdc];
-                                         Vdel = 0.0;
-                                      } else if (icou == -2) {
-                                         Vexc = -d_VrGogny[ig + n_g_all * jr_abdc];
-                                         Vdel = 0.0;
-                                      } else { Vexc=0; Vdel=0; }
-                                 } else {
-                                     // Vexc = VrGogny(ig, ir_abdc); Vdel = -VrGogny(ig, jr_acbd)
-                                      if (icou == -5) {
-                                         Vexc = d_VrGogny[ig + n_g_all * ir_abdc];
-                                         Vdel = -d_VrGogny[ig + n_g_all * jr_acbd];
-                                      } else if (icou == -4) {
-                                         Vexc = d_VrGogny[ig + n_g_all * ir_abdc];
-                                         Vdel = 0.0;
-                                      } else if (icou == -2) {
-                                         Vexc = d_VrGogny[ig + n_g_all * ir_abdc];
-                                         Vdel = 0.0;
-                                      } else { Vexc=0; Vdel=0; }
-                                 }
-                                 
-                                 coulf_p_exc += Vexc * W * zrho_pe_c; // Only W factor for Coulomb
-                                 coulf_delta_p += Vdel * W * zkap_p_c;
-                             }
-                             
-                             // ATOMIC ADD (Coulomb)
-                             atomicAdd(&d_coulf_g_dir[nac_idx + (ibax-1)*stride_g], coulf_p_eff);
-                             atomicAdd(&d_coulf_g_exc[nac_idx + (ibax-1)*stride_g], coulf_p_exc);
-                             atomicAdd(&d_coulf_d_dir[nac_idx + (ibax-1)*stride_g], coulf_delta_p);
+                                     gamma_p_exc_inc -= Vexc * W * zrho_pe;
+                                }
+                                
+                                if (ig == n_g && ita == 1 && itc == 1 && blockIdx.x==0) {
+                                     printf("DEBUG_COUL: ig=%d W=%e zrho=%e G=%e\n", ig, W, zrho_pd, gamma_p_inc);
+                                }
+                            }
                         }
 
                         if (nac_idx >= gamma_stride) {
                             printf("FATAL: nac_idx=%d >= gamma_stride=%d. iba=%d ida=%d\n", nac_idx, gamma_stride, iba, ida);
                         }
-                        
-                        // ONLY ADD NUCLEAR IF ig < n_g
+
+                        // ATOMIC UPDATE
                         if (ig < n_g) {
+                            // Nuclear (Neutron + Proton) -> Gamma Arrays
                             atomicAdd(&d_gamma_g_dir[nac_idx + (iba-1)*stride_g], gamma_n_inc);
                             atomicAdd(&d_gamma_g_dir[nac_idx + (ibax-1)*stride_g], gamma_p_inc);
                             atomicAdd(&d_gamma_g_exc[nac_idx + (iba-1)*stride_g], gamma_n_exc_inc);
                             atomicAdd(&d_gamma_g_exc[nac_idx + (ibax-1)*stride_g], gamma_p_exc_inc);
                             atomicAdd(&d_delta_g_dir[nac_idx + (iba-1)*stride_g], delta_n_inc);
                             atomicAdd(&d_delta_g_dir[nac_idx + (ibax-1)*stride_g], delta_p_inc);
+                        } else {
+                            // Coulomb (Proton Only) -> Coulf Arrays
+                            // Neutron contribution is 0, so skip
+                            if (icou != 0) {
+                                atomicAdd(&d_coulf_g_dir[nac_idx + (ibax-1)*stride_g], gamma_p_inc);
+                                atomicAdd(&d_coulf_g_exc[nac_idx + (ibax-1)*stride_g], gamma_p_exc_inc);
+                                // For icou=-4, delta is 0. If extended, add d_coulf_d_dir
+                            }
                         }
                     }
-                }
+                 }
             }
         }
     }
@@ -795,10 +657,11 @@ void gpu_launch_gogny_kernel(
     // [NEW] Coulomb Potentials
     double *d_V_g_coul_local = NULL;
     if (n_g_all > n_g) {
-        printf("DEBUG_WRAPPER: Allocating Coulomb Potentials. Size=%d (Full=%d)\n", n_g_all - n_g, n_g_all);
-        cudaMalloc(&d_V_g_coul_local, n_g_all * sizeof(double));
-        cudaMemset(d_V_g_coul_local, 0, n_g_all * sizeof(double)); // Zero out first part
-        cudaMemcpy(d_V_g_coul_local + n_g, h_V_g_coul, (n_g_all - n_g) * sizeof(double), cudaMemcpyHostToDevice);
+        int n_coul = n_g_all - n_g;
+        printf("DEBUG_WRAPPER: Allocating Coulomb Potentials. Size=%d (Full=%d)\\n", n_coul, n_g_all);
+        cudaMalloc(&d_V_g_coul_local, n_coul * sizeof(double));
+        // [FIX] Copy to BASE of array, kernel reads from index 0
+        cudaMemcpy(d_V_g_coul_local, h_V_g_coul, n_coul * sizeof(double), cudaMemcpyHostToDevice);
     }
     cudaMalloc(&d_Wg, n_g_all*sizeof(double)); 
     cudaMalloc(&d_Bg, n_g_all*sizeof(double));
@@ -870,7 +733,7 @@ void gpu_launch_gogny_kernel(
 
         // Launch Phase 1 (Construct Zrho for za, zc)
         k_phase1_zrho<<<grid_phase1, block_phase1>>>(
-            nrx, nox, nttx, ntx, n_g_all, nzx, nlx, nbx, ndx, rk_stride,
+            nrx, nox, nttx, ntx, n_g_all, nzx, nlx, nbx, ndx, rk_stride, n_rlx,
             d_work_zrho,
             d_rk, d_ak,
             d_VzGogny,
@@ -895,9 +758,12 @@ void gpu_launch_gogny_kernel(
             d_nz, d_nr, d_nl, d_ns, d_allibro,
             d_debug_count, 
             za, zc,
-            max_vr_idx // [NEW] Pass Size
+            max_vr_idx, // [NEW] Pass Size
+            (long long)(zrho_total_size / sizeof(double)) // Pass Limit (doubles)
         );
         CHECK_CUDA(cudaGetLastError());
+
+
         
         // Sync to ensure Zrho is consumed before clearing (unless streams are used, but serialized is validating)
         // CHECK_CUDA(cudaDeviceSynchronize()); 

@@ -126,7 +126,9 @@ Module HFBTHO_Gogny
   Use HFBTHO_utilities
   Use, Intrinsic :: IEEE_ARITHMETIC
   Use Iso_C_Binding
+#if defined(USE_GPU)
   Use HFBTHO_GPU
+#endif
 
   Implicit None
 
@@ -167,7 +169,7 @@ Module HFBTHO_Gogny
   Type(C_Ptr), Public, Save :: d_i_zrls = C_Null_Ptr
   Type(C_Ptr), Public, Save :: d_Zblock = C_Null_Ptr
   Type(C_Ptr), Public, Save :: d_NBlock = C_Null_Ptr
-  Type(C_Ptr), Public, Save :: d_V_g_coul = C_Null_Ptr
+  ! d_V_g_coul removed (passed as host pointer to wrapper)
 
 #if(GOGNY_SYMMETRIES==0)
   Real(pr), Public, allocatable, Save  :: Vz_Gogny(:,:,:,:,:) !< Matrix elements of the Gogny force in the z-direction
@@ -189,7 +191,7 @@ Module HFBTHO_Gogny
   Real(pr), Private, Allocatable, Save :: Vr_ig(:)
   !$OMP THREADPRIVATE(NumVz, NumVr)
   !$OMP THREADPRIVATE(ib_zrls,i_zrls)
-  !$OMP THREADPRIVATE(VzGogny,VrGogny)
+
   !$OMP THREADPRIVATE(gamma_g_dir,gamma_g_exc,delta_g_dir)
   !$OMP THREADPRIVATE(coulf_g_dir,coulf_g_exc,coulf_d_dir)
 #if(GOGNY_SYMMETRIES==0)
@@ -212,13 +214,14 @@ Contains
              coulf_g_exc(ndx**2,2*nbx),coulf_d_dir(ndx**2,2*nbx))
     
     ! GPU Allocation
+#if defined(USE_GPU)
     If(C_Associated(d_gamma_g_dir)) Call gpu_free(d_gamma_g_dir)
     If(C_Associated(d_gamma_g_exc)) Call gpu_free(d_gamma_g_exc)
     If(C_Associated(d_delta_g_dir)) Call gpu_free(d_delta_g_dir)
     If(C_Associated(d_coulf_g_dir)) Call gpu_free(d_coulf_g_dir)
     If(C_Associated(d_coulf_g_exc)) Call gpu_free(d_coulf_g_exc)
     If(C_Associated(d_coulf_d_dir)) Call gpu_free(d_coulf_d_dir)
-    If(C_Associated(d_V_g_coul)) Call gpu_free(d_V_g_coul)
+    ! d_V_g_coul free removed
 
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_gamma_g_dir)
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_gamma_g_exc)
@@ -228,12 +231,12 @@ Contains
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_g_exc)
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_g_exc)
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_d_dir)
+#endif
 
     ! GPU Coulomb Potential (1D Array)
     ! Size: n_g_all - n_g
     If (n_g_all > n_g) Then
-       Call gpu_allocate_matrices(Int(n_g_all - n_g, C_Int), Int(1, C_Int), d_V_g_coul)
-       Call gpu_copy_matrix_h2d(Int(n_g_all - n_g, C_Int), Int(1, C_Int), V_g_coul, d_V_g_coul)
+       ! d_V_g_coul allocation removed (handled in wrapper)
     End If
 
     gamma_g_dir = zero
@@ -242,6 +245,8 @@ Contains
     coulf_g_dir = zero
     coulf_g_exc = zero
     coulf_d_dir = zero
+
+    matrix_elements_calculated = .False.
 
   End Subroutine allocate_fr
   !=======================================================================
@@ -262,8 +267,10 @@ Contains
   !> only used when debugging the calculation of the fields.
   !=======================================================================
   Subroutine gamdel_gogny()
-    Use UNEDF, Only: e2charg,force_is_dme,n_g,n_g_all,W_g,B_g,H_g,M_g,V_g_coul
+    Use UNEDF, Only: e2charg,force_is_dme,n_g,n_g_all,W_g,B_g,H_g,M_g,V_g_coul,n_g_coul,set_all_gaussians
+#if defined(USE_GPU)
     Use HFBTHO_GPU
+#endif
     Use Iso_C_Binding
     Use HFBTHO_Gauss, Only : nghl
     Use HFBTHO, Only : nrx,nlx,nbx,nzx,nttx,nzzx,nox,nzz,nrr,nll,nss,noo,ia,id,rk,ak,nz,nr,ns,nl,icou,allibro, &
@@ -393,10 +400,20 @@ Contains
  
          ! 3. Launch Kernel
          Block
-           ! Pass n_block_dim = n/2 + 1 (Stride for NBlock)
+           ! Pass n_block_dim = 2*n_rlx + 1 (Stride for NBlock, which is -n:n)
            Integer(C_Int) :: n_blk_dim
-           n_blk_dim = Int((n_rlx/2) + 1, C_Int)
+           n_blk_dim = Int(2*n_rlx + 1, C_Int)
  
+            ! [FIX] Initialize V_g_coul if not allocated/set (Required for icou=-4 on GPU)
+            If (icou == -4 .and. V_g_coul(1) == 0.0_C_Double) Then
+                Print *, "[GPU_FIX] Initializing V_g_coul for GPU (icou=-4)..."
+                Call set_all_gaussians(n_g_coul) 
+            End If
+
+            ! [DEBUG] Monitor Coulomb Data
+            Print *, "[DEBUG_HOST] icou=", icou, " n_g=", n_g, " n_g_all=", n_g_all, " n_g_coul=", n_g_coul
+            Print *, "[DEBUG_HOST] V_g_coul(1)=", V_g_coul(1)
+            
            Call gpu_launch_gogny_kernel(Int(ndx, C_Int), Int(nbx, C_Int), &
                                         Int(nzx, C_Int), Int(nrx, C_Int), Int(nlx, C_Int), Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), &
                                         Int(n_g, C_Int), Int(n_g_all, C_Int), Int(n_rlx, C_Int), n_blk_dim, &
@@ -411,7 +428,8 @@ Contains
                                         Main_State%d_nll, Main_State%d_nss, Main_State%d_noo, &
                                         Main_State%d_nz, Main_State%d_nr, Main_State%d_nl, &
                                         Main_State%d_ns, Main_State%d_allibro, d_debug_count, &
-                                        icou, e2charg, d_V_g_coul, &
+                                        Int(NumVr, C_Long_Long) * Int(n_g_all, C_Long_Long), &
+                                         icou, e2charg, V_g_coul, &
                                         W_g, B_g, H_g, M_g)
          End Block
        End Block
@@ -1160,6 +1178,10 @@ Contains
        End Do
     End If
 
+#ifdef USE_GPU
+    Call gpu_copy_gogny_constants()
+#endif
+
     matrix_elements_calculated = .True.
 
   End Subroutine gogny_matrix_elements
@@ -1237,7 +1259,7 @@ Contains
   !> - \Lambda_j + \Lambda_k + \Lambda_l \neq 0 \f$ are not calculated since the matrix element is zero.
   !======================================================================
   Subroutine CalculateVrGogny()
-    Use UNEDF, Only : n_g_all,force_is_DME
+    Use UNEDF, Only : n_g_all,force_is_DME,mu_g_all
     Use HFBTHO, Only : nr,nz,nl,ns,ntx,nrx,nlx,nttx,nrr,nll,nss,noo,nox
 
 #if(GOGNY_SYMMETRIES==1)
@@ -1270,11 +1292,11 @@ Contains
     If(.not.force_is_DME) Then
     Do ita = 1,ntx
        nra = nr(ita); nza = nz(ita); nla = nl(ita); nsa = ns(ita)
-       If(nza > 1) Cycle
+       ! If(nza > 1) Cycle
        iba = ib_zrls(nza,nra,nla,(nsa+1)/2)
        Do itc = 1, ita
           nrc = nr(itc); nzc = nz(itc); nlc = nl(itc); nsc = ns(itc)
-          If(nzc > 1) Cycle
+          ! If(nzc > 1) Cycle
           ibc = ib_zrls(nzc,nrc,nlc,(nsc+1)/2)
           nsac = nsa + nsc
           If(ibc /= iba) Cycle
@@ -1448,11 +1470,11 @@ Contains
     Else
     Do ita = 1,ntx
        nra = nr(ita); nza = nz(ita); nla = nl(ita); nsa = ns(ita)
-       If(nza > 1) Cycle
+       ! If(nza > 1) Cycle
        iba = ib_zrls(nza,nra,nla,(nsa+1)/2)
        Do itc = 1, ita
           nrc = nr(itc); nzc = nz(itc); nlc = nl(itc); nsc = ns(itc)
-          If(nzc > 1) Cycle
+          ! If(nzc > 1) Cycle
           ibc = ib_zrls(nzc,nrc,nlc,(nsc+1)/2)
           nsac = nsa + nsc
           If(ibc /= iba) Cycle
@@ -1503,6 +1525,13 @@ Contains
 
     ! The actual calculation of the matrix elements is done below using
     ! the flags that were set on the previous loop
+    Write(*,*) "DEBUG_VR: ilauf =", ilauf, " n_g_all =", n_g_all
+    If(Allocated(mu_g_all)) Then
+       Write(*,*) "DEBUG_VR: mu_g_all =", mu_g_all
+    Else
+       Write(*,*) "DEBUG_VR: mu_g_all NOT ALLOCATED"
+    End If
+    Call Flush(6)
 
     !$OMP Parallel &
     !$OMP& SHARED(ilauf,nr_flag,nl_flag,ir_flag) &
@@ -1521,6 +1550,9 @@ Contains
        Call radial_matrix_elements(nra,nla,nrb,nlb,nrc,nlc,nrd,nld)
        Do ig = 1,n_g_all
           VrGogny(ig,ir_abcd) = Vr_ig(ig)
+          If(ir_abcd == 1025 .Or. ir_abcd == 1024) Then
+              Write(*,*) "DEBUG_VR: ir_abcd=", ir_abcd, " ig=", ig, " Vr_ig=", Vr_ig(ig)
+          End If
        End Do
     End Do
     !$OMP End Do
@@ -3583,7 +3615,9 @@ Contains
   !>
   !======================================================================
 
+#if defined(USE_GPU)
   Subroutine gpu_copy_gogny_constants()
+    Use UNEDF, Only : n_g_all, mu_g_all
     Use Iso_C_Binding
     Use HFBTHO_GPU
     Use HFBTHO, Only : Main_State, nz, nr, nl, ns, allibro, &
@@ -3609,7 +3643,7 @@ Contains
          If(C_Associated(d_VrGogny)) Call gpu_free(d_VrGogny)
          Call gpu_allocate_matrices(sz1, sz2, d_VrGogny)
          Call gpu_copy_matrix_h2d(sz1, sz2, VrGogny, d_VrGogny)
-         Write(*,*) "[GPU] VrGogny copied. Size:", sz1, "x", sz2
+         Write(*,*) "[GPU] VrGogny copied. Size:", sz1, "x", sz2; Call Flush(6)
        End Block
     End If
     
@@ -3794,20 +3828,34 @@ Contains
          Call gpu_copy_integers_h2d(sz, nl, Main_State%d_nl)
          
          Write(*,*) "Copying ns..."; Call Flush(6)
-         sz = Int(Size(ns,1), C_Int)
-         If(C_Associated(Main_State%d_ns)) Call gpu_free(Main_State%d_ns)
-         Call gpu_allocate_integers(sz, Main_State%d_ns)
-         Call gpu_copy_integers_h2d(sz, ns, Main_State%d_ns)
+         If(Associated(ns)) Then
+             sz = Int(Size(ns,1), C_Int)
+             If(C_Associated(Main_State%d_ns)) Call gpu_free(Main_State%d_ns)
+             Call gpu_allocate_integers(sz, Main_State%d_ns)
+             Call gpu_copy_integers_h2d(sz, ns, Main_State%d_ns)
+             Write(*,*) "ns copied."; Call Flush(6)
+         Else
+             Write(*,*) "WARNING: ns NOT Associated!"; Call Flush(6)
+         End If
          
-         Write(*,*) "Copying allibro..."; Call Flush(6)
-         sz = Int(Size(allibro,1), C_Int)
-         If(C_Associated(Main_State%d_allibro)) Call gpu_free(Main_State%d_allibro)
-         Call gpu_allocate_integers(sz, Main_State%d_allibro)
-         Call gpu_copy_integers_h2d(sz, allibro, Main_State%d_allibro)
-         Write(*,*) "[GPU] SP Constants and Allibro copied."
+          ! Write(*,*) "Copying allibro..."; Call Flush(6)
+          ! If (Associated(allibro)) Then
+          !     sz = Int(Size(allibro,1), C_Int)
+          !     If(C_Associated(Main_State%d_allibro)) Call gpu_free(Main_State%d_allibro)
+          !     Call gpu_allocate_integers(sz, Main_State%d_allibro)
+          !     Call gpu_copy_integers_h2d(sz, allibro, Main_State%d_allibro)
+          !     Write(*,*) "[GPU] SP Constants and Allibro copied."
+          ! Else
+          !     Write(*,*) "WARNING: allibro NOT Allocated on Host!"
+          ! End If
        End Block
     End If
 
   End Subroutine gpu_copy_gogny_constants
+#else
+  Subroutine gpu_copy_gogny_constants()
+    ! CPU stub - do nothing
+  End Subroutine gpu_copy_gogny_constants
+#endif
 
 End Module HFBTHO_Gogny

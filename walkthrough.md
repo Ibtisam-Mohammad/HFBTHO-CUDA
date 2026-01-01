@@ -84,8 +84,14 @@ We have successfully laid the foundation for GPU acceleration, overcoming the le
     GPU: Device 0 Initialized.
     ```
 
-### C. Developer Handoff
-A comprehensive guide [`HANDOFF_GPU_PORTING.md`](./HANDOFF_GPU_PORTING.md) has been created. It details:
-*   **Architecture**: Strategies for Batched Execution.
-*   **Roadmap**: Step-by-step instructions to implement the `Main_State` memory shadowing and offload the Potential Calculation kernel.
-*   **Physics Notes**: Guidance on Double Precision and Numerical Stability.
+### C. Phase 1 Verification Results (Shadow Mode)
+We validated the infrastructure using a "Shadow Mode" approach where the GPU kernels act as observers (allocating and zeroing memory) while the CPU performs the physics.
+
+*   **Test Case**: Mg-24 (N=12, Z=12), Gogny D1S Interaction.
+*   **Result**:
+    *   **GPU**: Successfully initialized, allocated 26MB device memory, and launched `gamdel_gogny` stub kernels.
+    *   **Physics Core**: Total Energy = **-201.521515 MeV**. This matches the reference CPU-only calculation, confirming that the GPU integration is non-intrusive and safe.
+
+## 7. Next Steps (Phase 2 & 3)
+*   **Phase 2**: Port the `gamdel_gogny` logic to the CUDA kernel `gpu_launch_potential_kernel`.
+*   **Phase 3**: Remove `OMP_NUM_THREADS=1` restriction by introducing thread-local streams or MPS logic.

@@ -176,7 +176,10 @@ Contains
 #endif
     
     Call Bind_Globals(Main_State)
+    ! Initialize GPU (if enabled)
+#if defined(USE_GPU)
     Call gpu_init(0)
+#endif
 
     !-------------------------------------------------------------
     ! Initializing all according to *_INI values
@@ -605,6 +608,7 @@ Contains
              Main_State%SZFI(nghl,2),Main_State%SFIZ(nghl,2),Main_State%SRFI(nghl,2),Main_State%SFIR(nghl,2),Main_State%NABLAR(nghl,2),Main_State%NABLAZ(nghl,2))
     
     ! GPU Allocation (Phase 1)
+#if defined(USE_GPU)
     If (.Not. C_Associated(Main_State%d_ro)) Then
         Call gpu_allocate_matrices(nghl, 2, Main_State%d_ro)
     End If
@@ -620,6 +624,7 @@ Contains
         ! So we use nqx, nb2x.
         Call gpu_allocate_matrices(nqx, nb2x, Main_State%d_ak)
     End If
+#endif
     
     ! GPU Workspace Allocation (Zrho)
     ! Size = n_g_gogny * (nrx+1)^2 * 4 * (nox+1) * nzac_max
@@ -628,15 +633,19 @@ Contains
        Block
          Integer(C_Int) :: sz_zrho, n_nzac, n_dims, n_g
          n_nzac = (nzx+1)**2
-         n_dims = (nrx+1)**2 * 4 * (nox+1)
+         ! [FIX] n_rlx ~ 2*nrx. Wrapper accesses up to n_rlx.
+         ! Also align dim_np with wrapper (nox+2).
+         n_dims = (2*nrx+1)**2 * 4 * (nox+2)
          n_g    = n_g_all
          ! Note: We allocate flat array of doubles
          ! We need 6 arrays: Zrho_n/p_dir/exc, Zkap_n/p_dir
          sz_zrho = 6 * Int(n_nzac, C_Int) * Int(n_g, C_Int) * Int(n_dims, C_Int)
          
+#if defined(USE_GPU)
          If (C_Associated(Main_State%d_work_zrho)) Call gpu_free(Main_State%d_work_zrho)
          Call gpu_allocate_matrices(sz_zrho, 1, Main_State%d_work_zrho)
          Write(*,*) "[GPU] Allocated Zrho Workspace: ", sz_zrho, " doubles."
+#endif
        End Block
     End If
 
@@ -673,8 +682,10 @@ Contains
     Allocate(Main_State%rk(nqx,nb2x),Main_State%ak(nqx,nb2x),Main_State%uk(nkx,2),Main_State%hfb1(nhfbx,2))
     
     ! GPU Allocation (rk)
+#if defined(USE_GPU)
     If (C_Associated(Main_State%d_rk)) Call gpu_free(Main_State%d_rk)
     Call gpu_allocate_matrices(Int(nqx, C_Int), Int(nb2x, C_Int), Main_State%d_rk)
+#endif
 
     Call Flush(6)
     Call Bind_Globals(Main_State)
@@ -840,8 +851,10 @@ Contains
     Allocate(Main_State%rk(nqx,nb2x),Main_State%ak(nqx,nb2x),Main_State%uk(nkx,2),Main_State%hfb1(nhfbx,2))
     
     ! GPU Allocation (rk)
+#if defined(USE_GPU)
     If (C_Associated(Main_State%d_rk)) Call gpu_free(Main_State%d_rk)
     Call gpu_allocate_matrices(Int(nqx, C_Int), Int(nb2x, C_Int), Main_State%d_rk)
+#endif
 
     Call Bind_Globals(Main_State)
     Allocate(Main_State%qh(0:nzx,1:ngh+1),  &
@@ -1611,7 +1624,16 @@ Contains
           ier=0; Allocate(ISUPPZ(2*nhfb))
           !Call DSYEVR(char1,char2,char3,nhfb,hfbmat,nhfb,VL,VU,IL,IU,ABSTOL,NUMFOU, &
           !            eigenv,eigenf,nhfb,ISUPPZ,alwork_p,ldw,lwork_p,ldi,ier)
-          ier=0; Call DSYEVD('V','L',nhfb,hfbmat,nhfb,eigenv,alwork_p,ldw,lwork_p,ldi,ier)
+#if defined(USE_GPU)
+          If (nhfb > 0) Then
+             Call gpu_diagonalize_syevd(nhfb, hfbmat, eigenv, ier)
+          Else
+             Call DSYEVD('V','L',nhfb,hfbmat,nhfb,eigenv,alwork_p,ldw,lwork_p,ldi,ier)
+          End If
+#else
+          Call DSYEVD('V','L',nhfb,hfbmat,nhfb,eigenv,alwork_p,ldw,lwork_p,ldi,ier)
+#endif
+
           eigenf(1:nhfb,1:nhfb) = hfbmat(1:nhfb,1:nhfb)
 #else
           ier=0; Allocate(ISUPPZ(nhfb))
@@ -3280,8 +3302,10 @@ Contains
     End If
     
     ! GPU Allocation (brout)
+#if defined(USE_GPU)
     If (C_Associated(Main_State%d_brout)) Call gpu_free(Main_State%d_brout)
     Call gpu_allocate_matrices(Int(Size(Main_State%brout), C_Int), 1, Main_State%d_brout)
+#endif
 
     Call Bind_Globals(Main_State)
     !-----------------------------------------------
@@ -6439,11 +6463,14 @@ Contains
        n_nzz = Int(ntx*ntx, C_Int)
        
        ! Allocate
+#if defined(USE_GPU)
        Call gpu_allocate_integers(n_nbx, Main_State%d_id)
        Call gpu_allocate_integers(n_nbx, Main_State%d_ia)
        Call gpu_allocate_integers(n_nzz, Main_State%d_nzz) ! Flattened 2D (ntx*ntx)
        Call gpu_allocate_integers(n_ntx, Main_State%d_nzzx)
        Call gpu_allocate_integers(n_ntx, Main_State%d_nrr)
+#endif
+#if defined(USE_GPU)
        Call gpu_allocate_integers(n_ntx, Main_State%d_nll)
        Call gpu_allocate_integers(n_ntx, Main_State%d_nss)
        Call gpu_allocate_integers(n_ntx, Main_State%d_noo)
@@ -6469,6 +6496,10 @@ Contains
        
        Write(*,*) "[GPU] Basis Constants Copied to Device."
     End If
+#else
+    ! CPU stub - do nothing
+    End If
+#endif
   End Subroutine gpu_copy_basis_constants
 
 End Module HFBTHO_solver

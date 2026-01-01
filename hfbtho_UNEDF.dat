@@ -1,0 +1,52 @@
+&UNEDF_NAMELIST
+  FunctionalName = 'Skyrme'
+  DMEorder = 0
+  DMElda = 0
+  use_INM = .FALSE.
+  hbzero = 20.73553
+  use_TMR_pairing = 0
+  Crho = 0.0, 0.0
+  Cdrho = 0.0, 0.0
+  Ctau = 0.0, 0.0
+  CrDr = 0.0, 0.0
+  CrdJ = 0.0, 0.0
+  CJ = 0.0, 0.0
+  sigma = 0.333333
+  CpV0 = 0.0, 0.0
+  CpV1 = 0.0, 0.0
+  e2charg = 1.439978
+  E_NM = -16.0
+  K_NM = 230.0
+  SMASS_NM = 1.0
+  RHO_NM = 0.16
+  ASS_NM = 30.0
+  LASS_NM = 0.0
+  VMASS_NM = 1.0
+  mass_pion = 138.0
+  gA = 1.25
+  fpi = 93.0
+  c1 = 0.0
+  c3 = 0.0
+  c4 = 0.0
+  cd = 0.0
+  ce = 0.0
+  LambdaX = 0.0
+  use_cm_cor = .FALSE.
+  use_charge_density = .FALSE.
+  use_DME3N_terms = .FALSE.
+  use_j2terms = .FALSE.
+  CExPar = 0.0
+  Print_Namelist = .FALSE.
+  finite_range = .FALSE.
+  hbzeron = 20.73553
+  hbzerop = 20.73553
+  alfa_dme = 0.0
+  force_is_dme = .FALSE.
+/
+&GOGNY_NAMELIST
+  mu_g = 0.7, 1.2
+  W_g = -402.4, -21.3
+  B_g = -100.0, -11.77
+  H_g = -49.62, 37.27
+  M_g = -23.56, -68.81
+/

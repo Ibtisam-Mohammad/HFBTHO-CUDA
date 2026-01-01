@@ -76,12 +76,12 @@ Module HFBTHO_GPU
              d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
              d_work_zrho, d_Zblock, d_NBlock, d_VzGogny, d_VrGogny, &
              d_ib_zrls, d_i_zrls, d_id, d_ia, d_nzz, d_nzzx, d_nrr, d_nll, d_nss, d_noo, &
-             d_nz, d_nr, d_nl, d_ns, d_allibro, d_debug_count,icou, e2charg, d_V_g_coul, Wg, Bg, Hg, Mg) Bind(C, Name="gpu_launch_gogny_kernel")
+             d_nz, d_nr, d_nl, d_ns, d_allibro, d_debug_count, max_vr_idx, icou, e2charg, h_V_g_coul, Wg, Bg, Hg, Mg) Bind(C, Name="gpu_launch_gogny_kernel")
              Use Iso_C_Binding
              Integer(C_Int), Value :: ndx, nbx, nzx, nrx, nlx, nttx, ntx, nox, n_g, n_g_all, n_rlx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou
              Type(C_Ptr), Value :: d_rk, d_ak
              Real(C_Double), Value :: e2charg
-             Type(C_Ptr), Value :: d_V_g_coul
+             Real(C_Double), Intent(In) :: h_V_g_coul(*)
              Type(C_Ptr), Value :: d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir
              Type(C_Ptr), Value :: d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir
              Type(C_Ptr), Value :: d_work_zrho
@@ -90,8 +90,17 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_id, d_ia, d_nzz, d_nzzx, d_nrr, d_nll, d_nss, d_noo
              Type(C_Ptr), Value :: d_nz, d_nr, d_nl, d_ns, d_allibro
              Type(C_Ptr), Value :: d_debug_count
+             Integer(C_Long_Long), Value :: max_vr_idx
              Real(C_Double), Intent(In) :: Wg(*), Bg(*), Hg(*), Mg(*)
         End Subroutine gpu_launch_gogny_kernel
+
+        Subroutine gpu_diagonalize_syevd(n, h_A, h_W, h_info) Bind(C, Name="gpu_diagonalize_syevd")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: n
+             Real(C_Double), Intent(Inout) :: h_A(*)
+             Real(C_Double), Intent(Out) :: h_W(*)
+             Integer(C_Int), Intent(Out) :: h_info
+        End Subroutine gpu_diagonalize_syevd
 
     End Interface
 

@@ -1,0 +1,249 @@
+Distributed parallelism with MPI     : 1 tasks/HFBTHO
+Multi-threading framework with OpenMP: 4 threads/task
+
+  ==========================================
+           FORTRAN 95 CODE (KIND= 8) 
+ git: parent: 3cae9cc3ec7a0c93cd724b300dc0d972f613f33e
+  ==========================================
+       AXIALLY DEFORMED CONFIGURATIONAL     
+     HARTREE-FOCK-BOGOLIUBOV CALCULATIONS   
+                     WITH                   
+      SKYRME+DELTA PAIRING OR GOGNY EDFs    
+                  USING THE                 
+             HARMONIC-OSCILLATOR            
+                    AND/OR                  
+        TRANSFORMED HARMONIC-OSCILLATOR     
+                    BASIS                   
+                     ---                    
+                v1.66  (2005)               
+    Stoitsov, Dobaczewski, Nazarewicz, Ring 
+                v2.00d (2012)               
+        Stoitsov, Schunck, Kortelainen      
+                v3.00  (2016)               
+            Schunck, Navarro Perez          
+  ==========================================
+    Nucleus: Cr (A=  50, N= 26, Z= 24)
+       Reflection Symmetry Imposed       
+            (12/17/2025, 19:14)                               
+  ==========================================
+
+
+  ---------------------------------------
+           UNEDF Module Version: 17
+         M.Kortelainen & M.Stoitsov 
+  ---------------------------------------
+
+  SLY4 functional
+  ----------------------------------------
+  Crho(0)=   -933.342374999999947    ; Crho(1)=    830.052485500000103    
+  CDrho(0)=   861.062500000000000    ; CDrho(1)=  -1064.27324999999996    
+  Ctau(0)=    57.1286874999999981    ; Ctau(1)=    24.6567364999999974    
+  CrDr(0)=   -76.9962031249999939    ; CrDr(1)=    15.6571351249999999    
+  CrdJ(0)=   -92.2500000000000000    ; CrdJ(1)=   -30.7500000000000000    
+  CJ(0)=      17.2096115000000012    ; CJ(1)=      64.5758124999999978    
+  CpV0(0)=   -300.000000000000000    ; CpV0(1)=   -300.000000000000000    
+  CpV1(0)=   0.500000000000000000    ; CpV1(1)=   0.500000000000000000    
+  sigma=     0.166666666666666657    ; hbzero=     20.7355300000000007    
+  functional has DME couplings: F
+  use 3-Nucleon DME couplings: F
+  e^2 chrg=   1.43997840859651349    ; CExPar=     1.00000000000000000    
+  c.m. correction: T, chr. density in direct Coul: F
+  use tensor terms: F
+
+  Coupling constants in natural units
+  ----------------------------------------
+  Crho_nu(0)=   -1.05105544200051493    ; Crho_nu(1)=   0.934738639752458078    
+  CDrho_nu(0)=  0.931965346118903359    ; CDrho_nu(1)=  -1.15190916780296471    
+  Ctau_nu(0)=   0.809805640428791551    ; Ctau_nu(1)=   0.349512043179120102    
+  CrDr_nu(0)=   -1.09142993320520354    ; CrDr_nu(1)=   0.221941670499269772    
+  CrdJ_nu(0)=   -1.30765423815409765    ; CrdJ_nu(1)=  -0.435884746051365901    
+  CJ_nu(0)=     0.243948199620168005    ; CJ_nu(1)=     0.915369483987743648    
+  CpV0_nu(0)=  -0.337835976428429607    ; CpV0_nu(1)=  -0.337835976428429607    
+  CpV1_nu(0)=   0.443851127103029534E-03; CpV1_nu(1)=   0.443851127103029534E-03
+  fpi_nu=        93.0000000000000000    ; Lambda_nu=     700.000000000000000    
+
+  Nuclear matter properties
+  ----------------------------------------
+  E_NM=      -15.9721491414446017    ; K_NM=        229.900964482603513    
+  P_NM=      0.964542432981854036E-15; RHO_NM=     0.159538756711733343    
+  ASS_NM=     32.0043028150520144    ; LASS_NM=     45.9617514804616079    
+  SMASS_NM=   1.43954698897607836    ; VMASS_NM=    1.24983854719625342    
+
+  Associated (t,x)-coupling constants
+  ----------------------------------------
+  t0=      -2488.91299999999956    ; x0=       0.834000000000000075    
+  t1=       486.817999999999984    ; x1=      -0.343999999999999917    
+  t2=      -546.394999999999982    ; x2=       -1.00000000000000000    
+  t3=       13777.0000000000000    ; x3=        1.35399999999999987    
+  b4=       61.5000000000000000    ; b4p=       61.5000000000000000    
+  te=      0.151582450295488038E-13; to=       0.113686837721616036E-13
+  sigma=   0.166666666666666657    ; hbzero=    20.7355300000000007    
+
+  ---------------------------------------
+        Characteristics of the run       
+  ---------------------------------------
+  Output file ................:    57
+  Nucleus ....................:   Cr  50
+  Number of HO shells ........:    12
+  HO length b0 (fm) ..........:     2.25629986545933
+  Basis deformation ..........:  beta0=   0.050 q=   1.048
+  HO: b0,1/b0,bp,bz,q ........:   0.22562999E+01  0.44320350E+00  0.22385794E+01  0.22921628E+01  0.10484457E+01
+  h**2/(2m_n), cmc, e**2 .....:   0.20735530E+02  0.20320819E+02  0.14399784E+01
+  h**2/(2m_p), cmc, e**2 .....:   0.20735530E+02  0.20320819E+02  0.14399784E+01
+  hom=f*41.0_pr*A^{-1/3}, f...:   0.81464000E+01  0.73199010E+00
+    Adjusted basis is ........:   ON
+  THO basis is ...............:  OFF
+  Maximal number of iterations:   100
+  Initial mixing parameter ...:  0.300
+  Initial wave functions from :  tape
+  Energy functional ..........:    SLY4                          
+    direct Coulomb by substitution method, exchange Coulomb with Slater approximation
+  Pairing cutoff energy ......:    60.00 MeV
+  Lipkin-Nogami procedure is .:  OFF
+  PAV procedure is ...........:  OFF
+  Constraint calculation is ..:   ON
+    Constraint 1 .............: lambda=2 Ql=   1.000
+  Temperature T ..............:   1.50 MeV
+  Pairing regularization is ..:  OFF
+  Collective inertia is ......:  OFF
+  Fission fragments are ......:  OFF
+  Restart indicator ..........:  -1
+  Broyden mixing (#iterations):   7
+
+  ---------------------------------------
+        Harmonic Oscillator Basis        
+  ---------------------------------------
+  NUV, NQP:                       13447     455
+  Comparison with bookkeeping spherical basis:
+  n00:                               12      12  Maximal number of shells
+  nbx, 2*n00+1:                      25      25  Maximal number of K-blocks
+  ntx, (n00+1)*(n00+2)*(n00+3)/6    455     455  Max.num. p/n levels
+  nzx, n00:                          12      12  Maximal nz-quantum number
+  nrx, n00/2  :                       6       6  Maximal nr-quantum number
+  nlx, n00:                          12      12  Maximal ml-quantum number
+  ndx, (n00+2)*(n00+2)/4:            49      49  Maximal dim. of one k-block
+
+  Actual basis used
+  Number of blocks: nb .......:   25
+  Number of levels: nt .......:  455
+  Maximal 2*omega : nom ......:   25
+  Maximal nz:       nzm ......:   12
+  Maximal nr:       nrm ......:    6
+  Maximal ml:       nlm ......:   12
+  Maximal N=nz+2*nr+nl .......:   12
+  2 x biggest block dim. .....:   98
+  Non-zero elements of h .....:     6951
+  Number of Broyden elements .:    27804
+
+  ---------------------------------------
+            Integration Meshes           
+  ---------------------------------------
+  Number of Gauss-Hermite mesh points ngh ....:  40
+  Number of Gauss-Laguerre mesh points ngl ...:  40
+  Number of Gauss-Legendre mesh points nleg ..:  80
+  Integration boundaries
+    Hermite  - from xh(1)  =  0.12379686 to xh(ngh)   = 11.88786356
+    Laguerre - From xl(1)  =  0.03570039 to xl(ngl)   =142.28004447
+    Legendre - From xleg(1)=  0.00978669 to xleg(nleg)=  0.99988775
+  Max.dev.in:     Orthogonality            Normalization
+  Hermite     5.1414207319057622E-015   1.0991207943789050E-014
+  Laguerre    5.6509261458672441E-015   9.3258734068513149E-015
+
+  Reading from wel_file: hfbtho_output.hel
+
+
+  ### REGULAR STAGE (reflection symmetry imposed)
+  |HFB+HO> iterations(b0=  2.256, Nsh= 12, inin= -1, N= 26, Z= 24)...
+  ----------------------------------------------------------------------------------------------------------------------------------
+  i          si     mix   beta      Etot       A       rn      rp         En      Dn      Ep      Dp        Ln      Lp     time  time(Gog.)
+  ----------------------------------------------------------------------------------------------------------------------------------
+   0N   0.00000000 0.90  0.122  -423.073922   50.0   3.609   3.613 |   -0.000  -0.000  -0.000  -0.000 |  -11.809  -6.979   0.000   0.000
+   1B   0.00000000 0.90  0.122  -423.073922   50.0   3.609   3.613 |   -0.000  -0.000  -0.000  -0.000 |  -11.809  -6.979  25.641   0.000
+   2B   0.00000000 0.90  0.122  -423.073922   50.0   3.609   3.613 |   -0.000  -0.000  -0.000  -0.000 |  -11.809  -6.979   0.922   0.000
+   2N   0.00000000 0.90  0.122  -423.073922   50.0   3.609   3.613 |   -0.000  -0.000  -0.000  -0.000 |  -11.809  -6.979   0.734   0.000
+  ----------------------------------------------------------------------------------------------------------------------------------
+  *   iteration converged   after   2 steps   si=     0.0000000001 ho=  0 tho=  0
+  ----------------------------------------------------------------------------------------------------------------------------------
+  Total CPU time=   0.455 minutes
+
+  NB! From expect (UNPROJECTED RESULTS)
+
+  pairing: CpV0,CpV1,...        -300.000000    -300.000000       0.500000       0.500000
+  forces:   SLY4                          
+
+
+                             neutrons         protons         total
+  Requested part.numbs.      26.000000      24.000000      50.000000
+  UnPj(av) part.numbs .      26.000000      24.000000      50.000000
+  b0, bz, bp ..........       2.256300       2.292163       2.238579
+
+  lambda (ala) ........     -11.809241      -6.979000
+  Lambda (alast) ......     -11.809241      -6.979000
+  delta(n,p), pwi .....      -0.000000      -0.000000      60.000000
+  pairing energy ......      -0.000000      -0.000000      -0.000000
+
+  rms-radius ..........       3.609470       3.612518       3.610934
+  charge-radius, r0 ...                      3.704931       2.696675
+  deformation beta2....       0.121620       0.121548       0.121585
+  dipole moment[fm] ...       0.000000       0.000000       0.000000
+  quadrupole moment[b]        0.519727       0.480273       1.000000
+  octupole moment .....       0.000000       0.000000       0.000000
+  hexadecapole moment .       0.005879       0.005904       0.011783
+  q5 ..................       0.000000       0.000000       0.000000
+  q6 ..................       0.000196       0.000216       0.000411
+  q7 ..................       0.000000       0.000000       0.000000
+  q8 ..................       0.000007       0.000009       0.000016
+
+  <Jx^2> from rho .....       4.160969       6.293263      10.454232
+  <Jx^2> from kappa ...      -0.000000      -0.000000      -0.000000
+  <J^2> = 2*<Jx^2> ....       8.321938      12.586527      20.908465
+
+  kinetic energy ......     458.516434     400.000224     858.516658
+  volume energy .......                                 -1480.794287
+        rho_tau .......                                   252.394565
+        rho_rho .......                                 -1733.188853
+  surface energy ......                                   134.951789
+   rho_DELTA_rho ......                                   134.951789
+   (NABLA_rho)^2 ......                                     0.000000
+  spin-orbit energy ...                                   -35.104755
+        rho_NABLA_J ...                                   -35.104755
+        NABLA_rho_J ...                                     0.000000
+  coulomb energy ......                                    99.356673
+          direct ......                                   108.435487
+          exchange ....                                    -9.078814
+          pairing .....                                     0.000000
+  tensor energy .......                                     0.000000
+  direct Hartree E  ...                                     0.000000
+  Extra E .............                                     0.000000
+  External field E ....                                     0.000000
+  Entropy .............       6.773606       6.819751      13.593356
+
+  tEnergy: ehfb (qp)...                                  -423.073922
+
+  Calculated but not added corrections
+  ====================================
+  cmc-diagonal part ...       9.357478       8.163270      17.520748
+  cmc-hfb .............       0.000000       0.000000       0.000000
+  cranking rot corr ...       0.000000       0.000000       0.000000
+
+  SQUJ ................       0.000000       0.000000       0.000000
+  CRAN x 4 ............       0.000000       0.000000       0.000000
+  Rigit Body ..........       0.000000       0.000000       0.000000
+
+
+   Blocking candidates are:
+   neutron eqpmin=  0.96834317752510723       pwiblo=   1.0000000000000000     
+    num=   1 block=   6 state=   1   188 Eqp=   0.96834318  (1-2N)E=  -0.96834318  overl=   0.90888998  5-[ 3, 1, 2]
+    num=   2 block=   8 state=   1   243 Eqp=   0.21410805  (1-2N)E=   0.21410805  overl=   0.95161702  7-[ 3, 0, 3]
+    num=   3 block=   4 state=   1   121 Eqp=   1.93049913  (1-2N)E=  -1.93049913  overl=   0.81977734  3-[ 3, 2, 1]
+
+   Blocking candidates are:
+   proton  eqpmin=  0.53443296134568363       pwiblo=   1.0000000000000000     
+    num=   1 block=   4 state=   1   110 Eqp=   0.53443296  (1-2N)E=  -0.53443296  overl=   0.82588793  3-[ 3, 2, 1]
+    num=   2 block=   6 state=   1   169 Eqp=   0.41375642  (1-2N)E=   0.41375642  overl=   0.91550854  5-[ 3, 1, 2]
+    num=   3 block=   2 state=   1    40 Eqp=   1.10300805  (1-2N)E=  -1.10300805  overl=   0.64615292  1-[ 3, 3, 0]
+
+
+
+ HFBTHO_SOLVER ended without errors
+
