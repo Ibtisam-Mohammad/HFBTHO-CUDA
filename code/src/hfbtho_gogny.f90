@@ -155,6 +155,8 @@ Module HFBTHO_Gogny
   Real(pr), Public, Allocatable, Save :: coulf_g_exc(:,:) !< Matrix of the exchange part of the mean field \f$ \Gamma^{(\mathrm{exc.})}_{nm} \f$ for the Coulomb force
   Real(pr), Public, Allocatable, Save :: coulf_d_dir(:,:) !< Matrix of the pairing field \f$ \Delta_{nm} \f$ for the Coulomb force
   
+  Integer, Public, Allocatable, Save :: exc_count(:,:)  !< [DEBUG] Counter for Exchange term contributions
+  
   ! GPU Device Pointers
   Type(C_Ptr), Public, Save :: d_gamma_g_dir = C_Null_Ptr
   Type(C_Ptr), Public, Save :: d_gamma_g_exc = C_Null_Ptr
@@ -162,6 +164,7 @@ Module HFBTHO_Gogny
   Type(C_Ptr), Public, Save :: d_coulf_g_dir = C_Null_Ptr
   Type(C_Ptr), Public, Save :: d_coulf_g_exc = C_Null_Ptr
   Type(C_Ptr), Public, Save :: d_coulf_d_dir = C_Null_Ptr
+  Type(C_Ptr), Public, Save :: d_exc_count = C_Null_Ptr
   ! GPU Device Global Pointers (for Static Gogny Data)
   Type(C_Ptr), Public, Save :: d_VzGogny = C_Null_Ptr
   Type(C_Ptr), Public, Save :: d_VrGogny = C_Null_Ptr
@@ -178,6 +181,7 @@ Module HFBTHO_Gogny
                                                                       !< \f$ \langle n_r \Lambda_n m_r \Lambda_m | \hat{V} | n'_r \Lambda'_n m'_r \Lambda'_m \rangle \f$
 #endif
   logical, Public, Save :: matrix_elements_calculated !< Logical flag that informs if matrix elements have been calculated
+  Integer(ipr), Private, Save :: nzx_on_gpu = -1 !< Tracks the Basis Size (nzx) currently loaded on GPU
 
   ! Private variables
   Integer(ipr), Private, Allocatable, Save :: Zblock(:,:,:,:) !< Indices corresponding to non-zero and different axial matrix elements
@@ -199,7 +203,7 @@ Module HFBTHO_Gogny
 #endif
   !$OMP THREADPRIVATE(matrix_elements_calculated)
   !$OMP THREADPRIVATE(Zblock,NBlock,T_z,T_r,Cp2c,ME1D)
-
+  
 !$omp threadprivate(Vr_ig)
 Contains
   !======================================================================
@@ -209,10 +213,13 @@ Contains
     Use HFBTHO, Only : ndx,nbx
     Use UNEDF, Only : n_g, n_g_all, V_g_coul
 
-    If(Allocated(gamma_g_dir)) Deallocate(gamma_g_dir,gamma_g_exc,delta_g_dir,coulf_g_dir,coulf_g_exc,coulf_d_dir)
+    If(Allocated(gamma_g_dir)) Deallocate(gamma_g_dir,gamma_g_exc,delta_g_dir,coulf_g_dir,coulf_g_exc,coulf_d_dir,exc_count)
     Allocate(gamma_g_dir(ndx**2,2*nbx),gamma_g_exc(ndx**2,2*nbx),delta_g_dir(ndx**2,2*nbx),coulf_g_dir(ndx**2,2*nbx), &
-             coulf_g_exc(ndx**2,2*nbx),coulf_d_dir(ndx**2,2*nbx))
+             coulf_g_exc(ndx**2,2*nbx),coulf_d_dir(ndx**2,2*nbx),exc_count(ndx**2,2*nbx))
+    exc_count = 0
     
+    Print *, "[DEBUG_ALLOC] allocate_fr called. ndx=", ndx, " nbx=", nbx, " USE_GPU defined"
+
     ! GPU Allocation
 #if defined(USE_GPU)
     If(C_Associated(d_gamma_g_dir)) Call gpu_free(d_gamma_g_dir)
@@ -221,6 +228,7 @@ Contains
     If(C_Associated(d_coulf_g_dir)) Call gpu_free(d_coulf_g_dir)
     If(C_Associated(d_coulf_g_exc)) Call gpu_free(d_coulf_g_exc)
     If(C_Associated(d_coulf_d_dir)) Call gpu_free(d_coulf_d_dir)
+    If(C_Associated(d_exc_count)) Call gpu_free(d_exc_count)
     ! d_V_g_coul free removed
 
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_gamma_g_dir)
@@ -229,8 +237,8 @@ Contains
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_g_dir)
     ! GPU Allocation for Gamma/Delta fields
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_g_exc)
-    Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_g_exc)
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_d_dir)
+    Call gpu_allocate_integers(Int(ndx**2 * 2*nbx, C_Int), d_exc_count)
 #endif
 
     ! GPU Coulomb Potential (1D Array)
@@ -305,18 +313,20 @@ Contains
     Real(pr) :: Vdir,Udir,Vexc,Uexc,Vdel,Udel
     Real(pr) :: W,B,H,M
     Integer(ipr) :: ob,la,lb,lc,ld,iba,ibb,ibc,ibd
-    Real(pr) :: Zrho_n_dir(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1)
-    Real(pr) :: Zrho_p_dir(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1)
-    Real(pr) :: Zrho_n_exc(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1)
-    Real(pr) :: Zrho_p_exc(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1)
-    Real(pr) :: Zkap_n_dir(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1)
-    Real(pr) :: Zkap_p_dir(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1)
+    Real(pr), Allocatable :: Zrho_n_dir(:,:,:,:,:,:)
+    Real(pr), Allocatable :: Zrho_p_dir(:,:,:,:,:,:)
+    Real(pr), Allocatable :: Zrho_n_exc(:,:,:,:,:,:)
+    Real(pr), Allocatable :: Zrho_p_exc(:,:,:,:,:,:)
+    Real(pr), Allocatable :: Zkap_n_dir(:,:,:,:,:,:)
+    Real(pr), Allocatable :: Zkap_p_dir(:,:,:,:,:,:)
     Real(pr) :: zrho_nd,zrho_pd,zrho_ne,zrho_pe,zkap_n,zkap_p
     Integer(ipr) :: ra,za,sa,na,ida,ima,ibax
     Integer(ipr) :: rb,zb,sb,nb,idb,imb,ibbx
     Integer(ipr) :: rc,zc,sc,nc,imc
     Integer(ipr) :: rd,zd,sd,jd,nd,imd
     Integer(ipr) :: nac,ndb,sac,sdb,n_rlx
+   ! [GPU Fix Cache]
+   Logical, Save :: first_call_gamdel = .True.
     Integer(ipr) :: ita,itb,itc,itd,npb,npd,izb,izd
     Integer(ipr) :: ibcx,ibdx,idc,idd,k,sz_grp
 
@@ -328,11 +338,28 @@ Contains
     coulf_d_dir = zero
 
     ! GPU Offload
-    Write(*,*) "[GPU_DEBUG] n_g=", n_g, " n_g_all=", n_g_all, " icou=", icou
-    Write(*,*) "[GPU] Checking Association: d_rk=", C_Associated(Main_State%d_rk), " d_gamma=", C_Associated(d_gamma_g_dir)
+    ! Write(*,*) "[GPU_DEBUG] n_g=", n_g, " n_g_all=", n_g_all, " icou=", icou
+    Allocate(Zrho_n_dir(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1), &
+             Zrho_p_dir(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1), &
+             Zrho_n_exc(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1), &
+             Zrho_p_exc(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1), &
+             Zkap_n_dir(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1), &
+             Zkap_p_dir(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1))
+    ! Write(*,*) "[GPU] Checking Association: d_rk=", C_Associated(Main_State%d_rk), " d_gamma=", C_Associated(d_gamma_g_dir)
     ! [AUDIT] GPU Offload switch
 #if defined(USE_GPU)
-    If (C_Associated(Main_State%d_rk) .And. C_Associated(d_gamma_g_dir)) Then
+    ! [EMERGENCY FIX] If d_gamma lost, re-allocate
+       If (.not. C_Associated(d_gamma_g_dir)) Then
+           ! Print *, "[GPU_FIX] d_gamma_g_dir not associated! Calling allocate_fr() inside gamdel..."
+           Call allocate_fr()
+       End If
+
+       Print *, "[GPU_TRACE] Post-Fix Association Check: d_rk=", C_Associated(Main_State%d_rk), " d_gamma=", C_Associated(d_gamma_g_dir)
+       Call Flush(6)
+
+       If (C_Associated(Main_State%d_rk) .And. C_Associated(d_gamma_g_dir)) Then
+           Print *, "[GPU_TRACE] GPU Block Entered!"
+           Call Flush(6)
        ! Calculate n_rlx for kernel indexing
        n_rlx = Max(2*nrx, nlx)
        
@@ -345,7 +372,24 @@ Contains
           Call gpu_allocate_matrices(Int(1, C_Int), Int(n_g_all * (nrx+1)**2 * 4 * (nox+2) * 6, C_Int), Main_State%d_work_zrho)
        End If
 
-       ! 1. Copy density RK to GPU
+       ! [FIX] Robust Check for Stale Constants
+       ! Ensure update runs at least once here (to fix initialization timing issues)
+       ! And re-runs if Basis Size (nzx) changes.
+       If (first_call_gamdel .Or. nzx /= nzx_on_gpu) Then
+          If (first_call_gamdel) Then
+             Write(*,*) "[GPU_FIX] First Call in Solver Loop. Initializing Constants. nzx=", nzx
+             first_call_gamdel = .False.
+          Else
+             Write(*,*) "[GPU_FIX] Basis Size Changed (", nzx_on_gpu, " -> ", nzx, "). Recalculating Matrix Elements & Updating GPU..."
+          End If
+          Call gogny_matrix_elements()
+          Call gpu_copy_gogny_constants()
+       End If
+        
+        ! [DEBUG] Check dimensions
+        Print *, "[DEBUG_DIMS] ntx=", ntx, " nttx=", nttx, " nzz_dim1=", Size(Main_State%nzz, 1)
+        
+        ! 1. Copy density RK to GPU
        Call gpu_zero_matrix(Int(Size(Main_State%rk,1), C_Int), Int(Size(Main_State%rk,2), C_Int), Main_State%d_rk)
        Call gpu_zero_matrix(Int(Size(Main_State%ak,1), C_Int), Int(Size(Main_State%ak,2), C_Int), Main_State%d_ak)
        Call gpu_copy_matrix_h2d(Int(Size(Main_State%rk,1),C_Int), Int(Size(Main_State%rk,2),C_Int), &
@@ -376,6 +420,7 @@ Contains
          Call gpu_zero_matrix(n_rows, n_cols, d_coulf_g_dir)
          Call gpu_zero_matrix(n_rows, n_cols, d_coulf_g_exc)
          Call gpu_zero_matrix(n_rows, n_cols, d_coulf_d_dir)
+         Call gpu_zero_integers(n_rows * n_cols, d_exc_count) ! Zero exc_count on GPU
        End Block
        
        ! [FIX] Zero Zrho Workspace (Prevent Accumulation Bug)
@@ -390,13 +435,11 @@ Contains
        ! [FIX] Use n_rlx_cutoff for Physics Logic (14), n_rlx for Allocation Logic (15)
        Block
          Integer(C_Int) :: n_rlx_cutoff
+         ! [PRODUCTION] Use cutoff=8 (nrx=4 limits basis to N<=8)
          n_rlx_cutoff = Max(2*nrx, nlx)
          n_rlx = Max(Max(2*nrx,nlx), nox+1) 
        
-         ! [COUNTER-STRIKE] 2. Allocate and Init GPU Counter
-         Call gpu_allocate_integers(1, d_debug_count)
-         debug_count_gpu(1) = 0
-         Call gpu_copy_integers_h2d(1, debug_count_gpu, d_debug_count)
+         ! [COUNTER-STRIKE REMOVED]
  
          ! 3. Launch Kernel
          Block
@@ -412,25 +455,59 @@ Contains
 
             ! [DEBUG] Monitor Coulomb Data
             Print *, "[DEBUG_HOST] icou=", icou, " n_g=", n_g, " n_g_all=", n_g_all, " n_g_coul=", n_g_coul
-            Print *, "[DEBUG_HOST] V_g_coul(1)=", V_g_coul(1)
-            
-           Call gpu_launch_gogny_kernel(Int(ndx, C_Int), Int(nbx, C_Int), &
-                                        Int(nzx, C_Int), Int(nrx, C_Int), Int(nlx, C_Int), Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), &
-                                        Int(n_g, C_Int), Int(n_g_all, C_Int), Int(n_rlx, C_Int), n_blk_dim, &
-                                        Int(Size(Main_State%rk, 1), C_Int), &
-                                        Int(Size(gamma_g_dir, 1), C_Int), n_rlx_cutoff, &
-                                        Main_State%d_rk, Main_State%d_ak, &
-                                        d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
-                                        d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
-                                        Main_State%d_work_zrho, d_Zblock, d_NBlock, d_VzGogny, d_VrGogny, &
-                                        d_ib_zrls, d_i_zrls, Main_State%d_id, Main_State%d_ia, &
-                                        Main_State%d_nzz, Main_State%d_nzzx, Main_State%d_nrr, &
-                                        Main_State%d_nll, Main_State%d_nss, Main_State%d_noo, &
-                                        Main_State%d_nz, Main_State%d_nr, Main_State%d_nl, &
-                                        Main_State%d_ns, Main_State%d_allibro, d_debug_count, &
-                                        Int(NumVr, C_Long_Long) * Int(n_g_all, C_Long_Long), &
-                                         icou, e2charg, V_g_coul, &
-                                        W_g, B_g, H_g, M_g)
+
+            ! [DEBUG] Dump CPU rk
+            If (.True.) Then
+               Block
+                  Integer :: rk_u, ios, sz
+                  sz = Size(Main_State%rk)
+                  rk_u = 998
+                  Open(Unit=rk_u, File='cpu_rk_dump.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
+                  If (ios == 0) Then
+                     Write(rk_u) Main_State%rk
+                     Close(rk_u)
+                     Print *, "[DEBUG_HOST] CPU rk dumped to cpu_rk_dump.bin (size=", sz, ")"
+                  End If
+               End Block
+            End If
+
+            ! [DEBUG] Dump CPU VzGogny
+            If (.True.) Then
+               Block
+                  Integer :: vz_u, ios, sz
+                  sz = Size(VzGogny)
+                  vz_u = 997
+                  Open(Unit=vz_u, File='cpu_vz_dump.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
+                  If (ios == 0) Then
+                     Write(vz_u) VzGogny
+                     Close(vz_u)
+                  End If
+               End Block
+            End If
+
+            ! [FIX] Use explicit variable for C_Long_Long value passing
+            Block
+              Integer(C_Long_Long) :: vr_idx_val
+              vr_idx_val = Int(NumVr, C_Long_Long) * Int(n_g_all, C_Long_Long)
+              
+              Call gpu_launch_gogny_kernel(Int(ndx, C_Int), Int(nbx, C_Int), &
+                                           Int(nzx, C_Int), Int(nrx, C_Int), Int(nlx, C_Int), Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), &
+                                           Int(n_g, C_Int), Int(n_g_all, C_Int), Int(n_rlx, C_Int), n_blk_dim, &
+                                           Int(Size(Main_State%rk, 1), C_Int), &
+                                           Int(Size(gamma_g_dir, 1), C_Int), n_rlx_cutoff, &
+                                           Main_State%d_rk, Main_State%d_ak, &
+                                           d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
+                                           d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
+                                           Main_State%d_work_zrho, d_Zblock, d_NBlock, d_VzGogny, d_VrGogny, &
+                                           d_ib_zrls, d_i_zrls, Main_State%d_id, Main_State%d_ia, &
+                                           Main_State%d_nzz, Main_State%d_nzzx, Main_State%d_nrr, &
+                                           Main_State%d_nll, Main_State%d_nss, Main_State%d_noo, &
+                                           Main_State%d_nz, Main_State%d_nr, Main_State%d_nl, &
+                                           Main_State%d_ns, Main_State%d_allibro, &
+                                           vr_idx_val, &
+                                           icou, e2charg, V_g_coul, &
+                                           W_g, B_g, H_g, M_g)
+            End Block
          End Block
        End Block
 
@@ -450,9 +527,49 @@ Contains
           Call gpu_get_matrix_d2h(n_rows, n_cols, d_gamma_g_dir, gamma_g_dir)
           Call gpu_get_matrix_d2h(n_rows, n_cols, d_gamma_g_exc, gamma_g_exc)
           Call gpu_get_matrix_d2h(n_rows, n_cols, d_delta_g_dir, delta_g_dir)
+          Call gpu_get_matrix_d2h(n_rows, n_cols, d_gamma_g_dir, gamma_g_dir)
+          Call gpu_get_matrix_d2h(n_rows, n_cols, d_gamma_g_exc, gamma_g_exc)
+          Call gpu_get_matrix_d2h(n_rows, n_cols, d_delta_g_dir, delta_g_dir)
           Call gpu_get_matrix_d2h(n_rows, n_cols, d_coulf_g_dir, coulf_g_dir)
           Call gpu_get_matrix_d2h(n_rows, n_cols, d_coulf_g_exc, coulf_g_exc)
           Call gpu_get_matrix_d2h(n_rows, n_cols, d_coulf_d_dir, coulf_d_dir)
+       ! ------------------------------------------
+          ! [AUDIT] Copy back exchange counts
+          If (Allocated(exc_count) .And. C_Associated(d_exc_count)) Then
+             Call gpu_copy_integers_d2h(Int(Size(exc_count), C_Int), d_exc_count, exc_count)
+             Open(Unit=991, File='gpu_exc_count.bin', Status='Replace', Access='Stream', Form='Unformatted')
+             Write(991) exc_count
+             Close(991)
+             Print *, "[DEBUG_GPU] GPU Exchange count dumped to gpu_exc_count.bin"
+          End If
+          
+          Print *, "[DEBUG_GPU] GPU Fields copied back from device. ndx=", ndx, " nbx=", nbx
+          ! [DEBUG] Dump GPU Gamma Fields
+          Block
+            Integer :: g_u, ios
+            Print *, "[DEBUG_GPU] Attempting to dump GPU Gamma fields..."
+            Open(Unit=996, File='gpu_gamma_dir.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
+            If (ios == 0) Then
+               Write(996) gamma_g_dir
+               Close(996)
+            End If
+            Open(Unit=995, File='gpu_gamma_exc.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
+            If (ios == 0) Then
+               Write(995) gamma_g_exc
+               Close(995)
+            End If
+            Print *, "[DEBUG_HOST] GPU Gamma fields dumped."
+          End Block
+          
+          ! HFBTHO DEBUG: GPU FIELD CHECKSUMS
+          Write(*,'(A,ES22.14)') "GPU_GAMMA_DIR =", Sum(gamma_g_dir)
+          Write(*,'(A,ES22.14)') "GPU_GAMMA_EXC =", Sum(gamma_g_exc)
+          Write(*,'(A,ES22.14)') "GPU_DELTA_DIR =", Sum(delta_g_dir)
+          Write(*,'(A,ES22.14)') "GPU_COUL_DIR  =", Sum(coulf_g_dir)
+          Write(*,'(A,ES22.14)') "GPU_COUL_EXC  =", Sum(coulf_g_exc)
+          Write(*,'(A,ES22.14)') "GPU_COUL_D_DIR=", Sum(coulf_d_dir)
+          Call Flush(6)
+
           
           ! PACKING LOOP (GPU Results -> brout)
           ! Iterate ita, itc to map (nac, iba) to brout(i)
@@ -468,7 +585,7 @@ Contains
                 imc=ia(ibc)
                 nc = itc-imc
                 
-                i=allibro(iba)+na*(na-1)/2+nc
+              i=allibro(iba)+na*(na-1)/2+nc
                 i1=i+nhhdim
                 i2=i+nhhdim2
                 i3=i+nhhdim3
@@ -481,9 +598,10 @@ Contains
                 brout(i3) = brout(i3) + delta_g_dir(nac,ibax) + coulf_d_dir(nac,ibax)
              End Do
           End Do
-          
-          ! Skip CPU Calculation
-          Goto 9999
+#if(USE_GPU==1)
+        goto 9999 ! [DEBUG] Allow CPU path to run after GPU for comparison
+        ! Print *, "[DEBUG_HOST] Skipping GPU jump to run CPU comparison path..."
+#endif
           
     End If
 #endif
@@ -491,10 +609,10 @@ Contains
 
 
 #if(GOGNY_SYMMETRIES==1)
-    n_rlx = Max(2*nrx,nlx)
+    n_rlx = Max(Max(2*nrx,nlx), nox+1)
     If(.not.force_is_dme) Then
        !$OMP Parallel &
-       !$OMP& SHARED(e2charg, n_rlx) &
+       !$OMP& SHARED(e2charg, n_rlx, exc_count) &
        !$OMP& PRIVATE(nzac,Zrho_n_dir,Zrho_p_dir,Zrho_n_exc,Zrho_p_exc,&
        !$OMP&         Zkap_n_dir,Zkap_p_dir,zc,za,itb,rb,lb,sb,npb,nlb,itd,npd,&
        !$OMP&         rd,ld,sd,nld,izb,zb,ibb,idb,imb,ibbx,jb,nb,izd,zd,ibd,jd,&
@@ -509,12 +627,14 @@ Contains
        !$OMP&         gamma_c_dir,gamma_c_exc,delta_c_dir)
        !$OMP DO SCHEDULE(DYNAMIC)
        Do nzac = 1,(nzx+1)**2
+          If (nzac == 1) Print *, "DEBUG_TRACE: Inside nzac loop. force_is_dme=", force_is_dme
           Zrho_n_dir = 0
           Zrho_p_dir = 0
           Zrho_n_exc = 0
           Zrho_p_exc = 0
           Zkap_n_dir = 0
           Zkap_p_dir = 0
+          ! [DIAG] Initialize counters for theory testing
           zc = mod(nzac-1,nzx+1)
           za = (nzac-zc-1)/(nzx+1)
           Do itb = 1,nttx
@@ -558,14 +678,29 @@ Contains
                          iz_acbd=iz_abcd
                       Else
                          iz_acbd=zindex(za,zc,zb,zd)
+                       If (nzac==1 .And. izb==1 .And. izd==1) Then
+                          Write(6,*) "DEBUG_CPU_REACH: Reached inner loops. ig loop next."
+                          Call Flush(6)
+                       End If
                       End If
                       Do ig = 1,n_g_all
                           V_abcd = VzGogny(ig,iz_abcd)
-                          If (nzac==1 .And. itb==1 .And. itd==1 .And. izb==1 .And. izd==1 .And. ig==1) Then
-                             Print *, "DEBUG_CPU_RHO: ig=",ig, " V=", V_abcd, " iz=", iz_abcd, " rho_n=", rho_n, " rho_p=", rho_p, " ibb=", ibb, " nb=", nb
+                          If (nzac==1 .And. ig==1) Then
+!                          If (nzac==1 .And. itb==1 .And. itd==1 .And. izb==1 .And. izd==1 .And. ig==1) Then
+                             ! Write(6,*) "DEBUG_CPU_RHO: ig=",ig, " V=", V_abcd, " iz=", iz_abcd, " rho_n=", rho_n, " rho_p=", rho_p, " ibb=", ibb, " nb=", nb
+                             Call Flush(6)
                           End If
                          V_abdc = VzGogny(ig,iz_abdc)
                          V_acbd = VzGogny(ig,iz_acbd)
+                         
+                         ! [DIAG] Ultimate Broad Trace
+                         If (ig==1) Then
+                            If ((rd==2 .And. rb==1) .Or. (rd==1 .And. rb==2)) Then
+                               ! Write(6, '(A,6I4,6E15.7)') "CPU_ELEM:", nzac, rd, rb, nld, nlb, npb, V_abcd, rho_n, V_abcd*rho_n, V_abdc, rho_n, V_abdc*rho_n
+                               Call Flush(6)
+                            End If
+                         End If
+                         
                          Zrho_n_dir(ig,rd,rb,nld,nlb,npb) = Zrho_n_dir(ig,rd,rb,nld,nlb,npb)+V_abcd*rho_n
                          Zrho_p_dir(ig,rd,rb,nld,nlb,npb) = Zrho_p_dir(ig,rd,rb,nld,nlb,npb)+V_abcd*rho_p
                          Zrho_n_exc(ig,rd,rb,nld,nlb,npb) = Zrho_n_exc(ig,rd,rb,nld,nlb,npb)+V_abdc*rho_n
@@ -577,6 +712,25 @@ Contains
                 End Do !izb
              End Do !itd
           End Do !itb
+          ! [DEBUG] Dump Zrho_n_exc After Phase 1 (za=0, zc=0 only)
+          Write(*,*) '[DEBUG_MARK] Checking nzac=', nzac
+          If (nzac == 1) Then
+             Block
+                Character(len=128) :: dump_file
+                Integer :: dump_unit, err_stat
+                dump_file = "cpu_zrho_n_exc_dump.bin"
+                dump_unit = 999
+                Open(Unit=dump_unit, File=Trim(dump_file), Status="Replace", &
+                     Access="Stream", Form="Unformatted", IOStat=err_stat)
+                If (err_stat == 0) Then
+                   Write(dump_unit) Zrho_n_exc
+                   Close(dump_unit)
+                   Print *, "[DEBUG] CPU Zrho_n_exc dumped to ", Trim(dump_file)
+                Else
+                   Print *, "[ERROR] Failed to open dump file ", Trim(dump_file)
+                End If
+             End Block
+          End If
           Do ita = 1,ntx
              If(za /= nz(ita)) Cycle
              ra = nr(ita); la = nl(ita); sa = ns(ita)
@@ -691,6 +845,15 @@ Contains
                                         Vdel = U_acbd
                                         Udel = V_acbd
                                      End If
+                                     ! [DEBUG_TRACE]
+                                     ! [DEBUG_TRACE]
+                                     If(ig==1 .And. ita==1 .And. itc==1) Then 
+                                        ! Relaxed condition
+                                        ! print *, "CPU_TRACE: Vdir=", Vdir, " Udir=", Udir, " Vexc=", Vexc, " Uexc=", Uexc
+                                        ! print *, "CPU_TRACE: Znd=", zrho_nd, " Zpd=", zrho_pd, " Zne=", zrho_ne, " Zpe=", zrho_pe
+                                        ! print *, "CPU_TRACE: V_abcd=", V_abcd, " U_abcd=", U_abcd, " V_abdc=", V_abdc
+                                        ! print *, "CPU_TRACE: Indices: ir_abcd=", ir_abcd, " jr_abcd=", jr_abcd, " ir_abdc=", ir_abdc
+                                     End If
                                      !$OMP ATOMIC UPDATE
                                      debug_event_count = debug_event_count + 1
                                      
@@ -703,6 +866,8 @@ Contains
                                                                + Uexc*(    (M-B)*zrho_ne + M*zrho_pe)
                                      gamma_p_exc = gamma_p_exc + Vexc*((M+H-W-B)*zrho_pe + (M+H)*zrho_ne) &
                                                                + Uexc*(    (M-B)*zrho_pe + M*zrho_ne)
+                                     !$OMP ATOMIC UPDATE
+                                     exc_count(nac,iba) = exc_count(nac,iba) + 1
                                      delta_n_dir = delta_n_dir + (Vdel*(W-H)+Udel*(M-B))*zkap_n
                                      delta_p_dir = delta_p_dir + (Vdel*(W-H)+Udel*(M-B))*zkap_p
                                   Else If(sac == 0 .And. sdb == 0) Then
@@ -717,6 +882,8 @@ Contains
                                      End If
                                      gamma_n_exc = gamma_n_exc + Vexc*((H-W)*zrho_ne + H*zrho_pe)
                                      gamma_p_exc = gamma_p_exc + Vexc*((H-W)*zrho_pe + H*zrho_ne)
+                                     !$OMP ATOMIC UPDATE
+                                     exc_count(nac,iba) = exc_count(nac,iba) + 1
                                      delta_n_dir = delta_n_dir + Vdel*zkap_n*(W-H+B-M)
                                      delta_p_dir = delta_p_dir + Vdel*zkap_p*(W-H+B-M)
                                   End If
@@ -861,6 +1028,36 @@ Contains
        End Do !nzac
        !$OMP End Do
        !$OMP End Parallel
+
+       ! HFBTHO DEBUG: CPU FIELD CHECKSUMS
+       Write(*,'(A,ES22.14)') "CPU_GAMMA_DIR =", Sum(gamma_g_dir)
+       Write(*,'(A,ES22.14)') "CPU_GAMMA_EXC =", Sum(gamma_g_exc)
+       Write(*,'(A,ES22.14)') "CPU_DELTA_DIR =", Sum(delta_g_dir)
+       Write(*,'(A,ES22.14)') "CPU_COUL_DIR  =", Sum(coulf_g_dir)
+       Write(*,'(A,ES22.14)') "CPU_COUL_EXC  =", Sum(coulf_g_exc)
+              ! [DEBUG] Unconditional CPU Dump
+        Block
+           Integer :: ios
+           Open(Unit=994, File='cpu_gamma_dir.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
+           If (ios == 0) Then
+              Write(994) gamma_g_dir
+              Close(994)
+           End If
+           Open(Unit=993, File='cpu_gamma_exc.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
+           If (ios == 0) Then
+              Write(993) gamma_g_exc
+              Close(993)
+           End If
+           Open(Unit=992, File='cpu_exc_count.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
+           If (ios == 0) Then
+              Write(992) exc_count
+              Close(992)
+           End If
+           Print *, "[DEBUG_HOST] CPU Exchange count dumped."
+        End Block
+       Write(*,'(A,ES22.14)') "CPU_COUL_D_DIR=", Sum(coulf_d_dir)
+       Call Flush(6)
+
     Else
        !$OMP Parallel &
        !$OMP& PRIVATE(nzac,Zrho_n_dir,Zrho_p_dir,Zrho_n_exc,Zrho_p_exc,&
@@ -910,7 +1107,7 @@ Contains
                       Do ig = 1,n_g
                          V_abcd = VzGogny(ig,iz_abcd)
                           If (ig == 1 .And. nzac == 1 .And. itb == 1 .And. itd == 1 .And. izb == 1 .And. izd == 1) Then
-                             Write(*,*) "DEBUG_CPU_RHO: ig=", ig, " V=", V_abcd, " iz=", iz_abcd, " idx=", -1, " npb=", npb, " rho_n=", rho_n
+                             ! Write(*,*) "DEBUG_CPU_RHO: ig=", ig, " V=", V_abcd, " iz=", iz_abcd, " idx=", -1, " npb=", npb, " rho_n=", rho_n
                           End If
                          Zrho_n_dir(ig,rd,rb,nld,nlb,npb) = Zrho_n_dir(ig,rd,rb,nld,nlb,npb)+V_abcd*rho_n
                          Zrho_p_dir(ig,rd,rb,nld,nlb,npb) = Zrho_p_dir(ig,rd,rb,nld,nlb,npb)+V_abcd*rho_p
@@ -999,7 +1196,9 @@ Contains
        End Do !nzac
        !$OMP End Do
        !$OMP End Parallel
-    End If
+
+        ! End Block Removed (Moved to line 1033)
+     End If
 #else
     Do ita = 1,ntx
        ra = nr(ita); za = nz(ita); la = nl(ita); sa = ns(ita)
@@ -1120,6 +1319,22 @@ Contains
           brout(i3)=brout(i3)+delta_p_dir
        End Do !itc
     End Do !ita
+
+    ! [DEBUG] Dump CPU Gamma Fields
+    Block
+      Integer :: g_u, ios
+      Open(Unit=994, File='cpu_gamma_dir.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
+      If (ios == 0) Then
+         Write(994) gamma_g_dir
+         Close(994)
+      End If
+      Open(Unit=993, File='cpu_gamma_exc.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
+      If (ios == 0) Then
+         Write(993) gamma_g_exc
+         Close(993)
+      End If
+      Print *, "[DEBUG_HOST] CPU Gamma fields dumped."
+    End Block
 
 #endif
 
@@ -1543,41 +1758,28 @@ Contains
     Write(*,*) "HFBTHO DEBUG: MatrixElement_r(0,0,0,0,0,0,0,0) (mu1) = ", MatrixElement_r(0,0,0,0,0,0,0,0, mu_g_all(1), bp)
     Call Flush(6)
 
-     ! SPY OPTIMIZATION: Open file ONCE before parallel region
-     Block
-       Integer :: dump_unit_spy
-       Open(NewUnit=dump_unit_spy, File='../gpu_optimization/vr_gogny/vr_values_ref.txt', &
-            Status='Replace', Access='Sequential', Action='Write')
-
-       !$OMP PARALLEL &
-       !$OMP& SHARED(ilauf,nr_flag,nl_flag,ir_flag,n_g_all,VrGogny,Vr_ig,dump_unit_spy) &
-       !$OMP& PRIVATE(ii,nra,nrb,nrc,nrd,nla,nlb,nlc,nld,ir_abcd,ig)
-       !$OMP DO SCHEDULE(DYNAMIC)
-       Do ii = 0,ilauf-1
-          nra = nr_flag(1,ii)
-          nrb = nr_flag(2,ii)
-          nrc = nr_flag(3,ii)
-          nrd = nr_flag(4,ii)
-          nla = nl_flag(1,ii)
-          nlb = nl_flag(2,ii)
-          nlc = nl_flag(3,ii)
-          nld = nl_flag(4,ii)
-          ir_abcd = ir_flag(ii)
-          Call radial_matrix_elements(nra,nla,nrb,nlb,nrc,nlc,nrd,nld)
-          Do ig = 1,n_g_all
-             VrGogny(ig,ir_abcd) = Vr_ig(ig)
-             
-             ! HFBTHO DEBUG SPY: Dump values
-             !$OMP CRITICAL
-               Write(dump_unit_spy, '(I8, I4, E26.16E3)') ir_abcd, ig, Vr_ig(ig)
-             !$OMP END CRITICAL
-          End Do
-       End Do
-       !$OMP End Do
-       !$OMP End Parallel
-       
-       Close(dump_unit_spy)
-     End Block
+     ! Calculate VrGogny matrix elements (clean loop)
+     !$OMP PARALLEL &
+     !$OMP& SHARED(ilauf,nr_flag,nl_flag,ir_flag,n_g_all,VrGogny,Vr_ig) &
+     !$OMP& PRIVATE(ii,nra,nrb,nrc,nrd,nla,nlb,nlc,nld,ir_abcd,ig)
+     !$OMP DO SCHEDULE(DYNAMIC)
+     Do ii = 0,ilauf-1
+        nra = nr_flag(1,ii)
+        nrb = nr_flag(2,ii)
+        nrc = nr_flag(3,ii)
+        nrd = nr_flag(4,ii)
+        nla = nl_flag(1,ii)
+        nlb = nl_flag(2,ii)
+        nlc = nl_flag(3,ii)
+        nld = nl_flag(4,ii)
+        ir_abcd = ir_flag(ii)
+        Call radial_matrix_elements(nra,nla,nrb,nlb,nrc,nlc,nrd,nld)
+        Do ig = 1,n_g_all
+           VrGogny(ig,ir_abcd) = Vr_ig(ig)
+        End Do
+     End Do
+     !$OMP End Do
+     !$OMP End Parallel
 #else
     If(Allocated(Vr_Gogny)) Deallocate(Vr_Gogny)
     Allocate(Vr_Gogny(1:n_g_all,0:n/2,-n:n,0:n/2,-n:n,0:n/2,-n:n,0:n/2,-n:n))
@@ -1620,85 +1822,6 @@ Contains
     End Block
     ! =========================================================
 
-    !=========================================================
-    ! DATA DUMP FOR STANDALONE VERIFICATION (ANTIGRAVITY)
-    ! All integers are cast to 4-byte for binary format compatibility
-    ! Moved to END of subroutine to ensure ib_zrls is populated
-    !=========================================================
-    Block
-      Integer :: dump_unit
-      Integer(4) :: sh4(4)
-      Integer(4), Allocatable :: tmp_nr(:), tmp_nz(:), tmp_nl(:), tmp_ns(:)
-      Integer(4), Allocatable :: tmp_nrr(:), tmp_nll(:), tmp_nss(:), tmp_noo(:)
-      Integer(4), Allocatable :: tmp_ib(:,:,:,:)
-      
-      Open(NewUnit=dump_unit, File='../gpu_optimization/vr_gogny/vr_inputs.dat', &
-           Access='Stream', Status='Replace')
-      Write(*,*) "HFBTHO DEBUG: Opened dump file on unit", dump_unit
-           
-      ! 1. Scalars (cast to 4-byte)
-      Write(dump_unit) Int(nrx,4), Int(nlx,4), Int(nox,4), Int(ntx,4), Int(nttx,4), Int(n_g_all,4), bp
-      
-      ! 2. Gogny params (Real(8) - keep as is)
-      Write(dump_unit) mu_g_all
-      
-      ! 3. Quantum arrays (cast to 4-byte)
-      ! IMPORTANT: Only dump valid elements 1:ntx / 1:nttx
-      ! Full array allocation Size(nr) may be larger than ntx
-      Allocate(tmp_nr(ntx), tmp_nz(ntx), tmp_nl(ntx), tmp_ns(ntx))
-      tmp_nr = Int(nr(1:ntx), 4); tmp_nz = Int(nz(1:ntx), 4)
-      tmp_nl = Int(nl(1:ntx), 4); tmp_ns = Int(ns(1:ntx), 4)
-      Write(dump_unit) tmp_nr
-      Write(dump_unit) tmp_nz
-      Write(dump_unit) tmp_nl
-      Write(dump_unit) tmp_ns
-      Deallocate(tmp_nr, tmp_nz, tmp_nl, tmp_ns)
-      
-      Allocate(tmp_nrr(nttx), tmp_nll(nttx), tmp_nss(nttx), tmp_noo(nttx))
-      tmp_nrr = Int(nrr(1:nttx), 4); tmp_nll = Int(nll(1:nttx), 4)
-      tmp_nss = Int(nss(1:nttx), 4); tmp_noo = Int(noo(1:nttx), 4)
-      Write(dump_unit) tmp_nrr
-      Write(dump_unit) tmp_nll
-      Write(dump_unit) tmp_nss
-      Write(dump_unit) tmp_noo
-      Deallocate(tmp_nrr, tmp_nll, tmp_nss, tmp_noo)
-      
-      ! 4. ib_zrls (cast to 4-byte)
-      Write(*,*) "HFBTHO DEBUG: ib_zrls shape =", Shape(ib_zrls)
-      Write(*,*) "HFBTHO DEBUG: ib_zrls allocated =", Allocated(ib_zrls)
-      sh4 = Int(Shape(ib_zrls), 4)
-      Write(*,*) "HFBTHO DEBUG: sh4 after conversion =", sh4
-      Write(dump_unit) sh4
-      
-      Allocate(tmp_ib(LBound(ib_zrls,1):Ubound(ib_zrls,1), &
-                      LBound(ib_zrls,2):Ubound(ib_zrls,2), &
-                      LBound(ib_zrls,3):Ubound(ib_zrls,3), &
-                      LBound(ib_zrls,4):Ubound(ib_zrls,4)))
-      tmp_ib = Int(ib_zrls, 4)
-      Write(dump_unit) tmp_ib
-      Deallocate(tmp_ib)
-      
-      Flush(dump_unit)
-      Close(dump_unit)
-      Write(*,*) "HFBTHO DEBUG: Dumped vr_inputs.dat"
-      
-      ! Read-back verification
-      Block
-        Integer :: verify_unit
-        Integer(4) :: verify_sh4(4)
-        Open(NewUnit=verify_unit, File='../gpu_optimization/vr_gogny/vr_inputs.dat', Access='Stream', Status='Old')
-        ! Seek to shape position (offset 3408 = 0-indexed, so position 3409)
-        Read(verify_unit, POS=3409) verify_sh4
-        Close(verify_unit)
-        Write(*,*) "HFBTHO DEBUG: Read-back sh4 =", verify_sh4
-        If(ANY(verify_sh4 /= sh4)) Then
-          Write(*,*) "ERROR: File data mismatch! Expected:", sh4
-        Else
-          Write(*,*) "HFBTHO DEBUG: Read-back verification PASSED!"
-        End If
-      End Block
-    End Block
-    !=========================================================
 
   End Subroutine CalculateVrGogny
   !======================================================================
@@ -2401,8 +2524,8 @@ Contains
     Real(pr) :: upf
 
     Integer(ipr) :: j
-
     If(i < 0) Then
+
        Write(*,*) 'negative integer in upperfactrl'
        Stop
     End If
@@ -2454,6 +2577,7 @@ Contains
              Do ll = jj+Mod(ii+kk,2),n,2
                 snl = xnl
                 ZBlock(ii,jj,kk,ll)=sni+snj+snk+snl+1
+
                 xni = xni + 1
                 xnj = xnj + 1
                 xnk = xnk + 1
@@ -3749,7 +3873,8 @@ Contains
          If(C_Associated(d_VzGogny)) Call gpu_free(d_VzGogny)
          Call gpu_allocate_matrices(sz1, sz2, d_VzGogny)
          Call gpu_copy_matrix_h2d(sz1, sz2, VzGogny, d_VzGogny)
-         Write(*,*) "[GPU] VzGogny copied. Size:", sz1, "x", sz2
+         Write(*,*) "[GPU_DEBUG] gpu_copy_gogny_constants: VzGogny copied. Size:", sz1, "x", sz2
+         Call Flush(6)
        End Block
     End If
     
@@ -3967,6 +4092,9 @@ Contains
           ! End If
        End Block
     End If
+
+     nzx_on_gpu = nzx
+     ! Write(*,*) "[GPU] nzx_on_gpu updated to:", nzx_on_gpu
 
   End Subroutine gpu_copy_gogny_constants
 #else
