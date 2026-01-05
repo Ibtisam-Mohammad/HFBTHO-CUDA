@@ -2,6 +2,8 @@
 #include <device_launch_parameters.h>
 #include <stdio.h>
 #include <malloc.h>
+#include <cusolverDn.h>
+#include <cublas_v2.h>
 
 #define CHECK_CUDA(call) \
 do { \
@@ -15,6 +17,36 @@ do { \
 #define MIN(a,b) ((a) < (b) ? (a) : (b))
 
 extern "C" {
+// Global Handle & Workspace Caching
+cusolverDnHandle_t cusolverH = NULL;
+double *d_work_cached = NULL;
+size_t d_work_size_cached = 0;
+int *d_info_cached = NULL;
+
+void gpu_solver_init() {
+    if (cusolverH == NULL) {
+        cusolverStatus_t status = cusolverDnCreate(&cusolverH);
+        if (status != CUSOLVER_STATUS_SUCCESS) {
+            printf("GPU_ERROR: cusolverDnCreate failed\n");
+        }
+    }
+}
+
+void gpu_solver_finalize() {
+    if (cusolverH != NULL) {
+        cusolverDnDestroy(cusolverH);
+        cusolverH = NULL;
+    }
+    if (d_work_cached != NULL) {
+        cudaFree(d_work_cached);
+        d_work_cached = NULL;
+        d_work_size_cached = 0;
+    }
+    if (d_info_cached != NULL) {
+        cudaFree(d_info_cached);
+        d_info_cached = NULL;
+    }
+}
 
 // ----------------------------------------------------------------------
 // HOST HELPERS
@@ -472,6 +504,99 @@ void gpu_launch_gogny_kernel(
     CHECK_CUDA(cudaDeviceSynchronize()); 
     cudaFree(d_Wg); cudaFree(d_Bg); cudaFree(d_Hg); cudaFree(d_Mg);
     if (d_V_g_coul_local) cudaFree(d_V_g_coul_local);
+}
+
+// ----------------------------------------------------------------------
+// SOLVER WRAPPERS (cuSolver)
+// ----------------------------------------------------------------------
+
+// Wrapper for DSYEVD (Divide and Conquer Diagonalization)
+// Computes all eigenvalues and eigenvectors of a real symmetric matrix A.
+// A is overwritten by eigenvectors. W contains eigenvalues.
+// Arguments:
+//   n:     Dimension of matrix
+//   d_A:   Pointer to matrix on DEVICE (n*n)
+//   d_W:   Pointer to eigenvalues on DEVICE (n)
+//   info:  Pointer to error code (host int)
+void gpu_dsyevd(int n, double* d_A, double* d_W, int* info) {
+    cusolverStatus_t status = CUSOLVER_STATUS_SUCCESS;
+    cudaError_t cudaStat1 = cudaSuccess;
+    
+    // Check if handle is initialized
+    if (cusolverH == NULL) {
+        printf("GPU_DSYEVD WARNING: Handle not initialized. Calling init.\n");
+        gpu_solver_init();
+    }
+
+    // Info Buffer (Persistent)
+    if (d_info_cached == NULL) {
+        cudaStat1 = cudaMalloc((void**)&d_info_cached, sizeof(int));
+        if (cudaStat1 != cudaSuccess) {
+            printf("GPU_DSYEVD ERROR: Malloc d_info_cached failed.\n");
+            *info = -2;
+            return;
+        }
+    }
+
+    // Workspace Query
+    int lwork = 0;
+    
+    // JobZ='V' (Vectors), Uplo='L' (Lower)
+    status = cusolverDnDsyevd_bufferSize(
+        cusolverH,
+        CUSOLVER_EIG_MODE_VECTOR, // Compute Eigenvectors
+        CUBLAS_FILL_MODE_LOWER,   // Lower triangle used
+        n,
+        d_A,
+        n,   // LDA
+        d_W,
+        &lwork);
+    
+    if (status != CUSOLVER_STATUS_SUCCESS) {
+        printf("GPU_DSYEVD ERROR: bufferSize failed. Status=%d\n", status);
+        *info = -3;
+        return;
+    }
+
+    // Check cached workspace size
+    size_t required_bytes = (size_t)lwork * sizeof(double);
+    if (d_work_cached == NULL || d_work_size_cached < required_bytes) {
+        // Reallocate
+        if (d_work_cached != NULL) cudaFree(d_work_cached);
+        
+        cudaStat1 = cudaMalloc((void**)&d_work_cached, required_bytes);
+        if (cudaStat1 != cudaSuccess) {
+            printf("GPU_DSYEVD ERROR: Malloc workspace (%lu bytes) failed.\n", required_bytes);
+            *info = -4;
+            d_work_size_cached = 0; 
+            return;
+        }
+        d_work_size_cached = required_bytes;
+        // printf("GPU_INFO: Reallocated workspace. Size: %lu bytes\n", required_bytes);
+    }
+
+    // Execute Solver
+    status = cusolverDnDsyevd(
+        cusolverH,
+        CUSOLVER_EIG_MODE_VECTOR,
+        CUBLAS_FILL_MODE_LOWER,
+        n,
+        d_A,
+        n,
+        d_W,
+        d_work_cached,
+        lwork,
+        d_info_cached);
+    
+    if (status != CUSOLVER_STATUS_SUCCESS) {
+         printf("GPU_DSYEVD ERROR: Execution failed. Status=%d\n", status);
+         *info = -5;
+    } else {
+        // Copy error code back to host to check for numerical failures (info > 0)
+        cudaMemcpy(info, d_info_cached, sizeof(int), cudaMemcpyDeviceToHost);
+    }
+
+    // NO CLEANUP of d_work or d_info here. They persist.
 }
 
 } // extern C

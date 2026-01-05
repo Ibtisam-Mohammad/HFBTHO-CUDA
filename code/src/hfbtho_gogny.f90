@@ -599,6 +599,7 @@ Contains
              End Do
           End Do
 #if(USE_GPU==1)
+        ! Print *, "[DEBUG_HOST] GPU Path Finished. Jumping to 9999."
         goto 9999 ! [DEBUG] Allow CPU path to run after GPU for comparison
         ! Print *, "[DEBUG_HOST] Skipping GPU jump to run CPU comparison path..."
 #endif

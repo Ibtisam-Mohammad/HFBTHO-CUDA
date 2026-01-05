@@ -18,7 +18,7 @@ OPTIONS += -DGOGNY_SYMMETRIES=1 -DDEBUG_GPU=1 -DUSE_OPENMP=0
 USE_GPU ?= 0
 
 ifeq ($(USE_GPU), 1)
-  OPTIONS += -DUSE_GPU
+  OPTIONS += -DUSE_GPU=1
   HFBTHO_EXE = hfbtho_gpu
   CUDA_LIBS = -lcudart -lcublas -lcusolver
   LINEAR_ALGEBRA = -llapack -lblas

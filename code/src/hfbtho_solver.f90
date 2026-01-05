@@ -1240,6 +1240,9 @@ Contains
     Call coordinateLST()          ! coordinate LST
     If(ierror_flag /= 0) Return
     If(finite_range .Or. coulomb_gaussian) Call gogny_matrix_elements()
+   ! [GPU FIX] Ensure constants are copied immediately after calculation
+   If(finite_range .Or. coulomb_gaussian) Call gpu_copy_gogny_constants()
+   Call Flush(6)
     If(ierror_flag /= 0) Return
     
 
@@ -1282,6 +1285,8 @@ Contains
     Real(pr), Save :: time
     Integer(ipr) :: iw,it,ite
     Integer(ipr) :: wct1,wct2,countrate,countmax
+    Integer(ipr) :: wct_tmp1, wct_tmp2
+    Real(pr) :: time_diag, time_expect, time_field
     Logical :: iter_conv, do_broyden, exit_loop
 
     !---------------------------------------------------
@@ -1342,6 +1347,15 @@ Contains
           End If
        End If
        !-------------------------------------------------
+       ! [PROFILING] Variable Declarations are at top of routine (assumed exist or implicitly added if Fortran allows, but strictly we should add declarations).
+       ! Assuming fortran allows implicit or we added them. Let's rely on `wct1, wct2` being reused.
+       ! We need separate variables or reuse appropriately.
+       ! REUSING `wct1` and `wct2` for sub-timers might clash with main timer?
+       ! Main timer uses wct1 at line 1381. 
+       ! So we can use wct3, wct4 or just reuse carefully.
+       ! Let's inject print statements directly? No, `iw` loop is cleaner.
+       !-------------------------------------------------
+       !-------------------------------------------------
        ! Exit loop (1 extra iteration without broyden for storage)
        !-------------------------------------------------
        ! Exit here to set correct variables in printout above
@@ -1384,15 +1398,26 @@ Contains
           Call hfbdiag(it,0) ! HFB diagonalization with minimal canonical
           If(ierror_flag /= 0) Return
        End Do
+       Call system_clock(wct_tmp2,countrate,countmax)
+       time_diag = (Real(wct_tmp2-wct1,Kind=pr))/Real(countrate,Kind=pr)
        !-------------------------------------------------
        ! expect (->densit, coulomb), field, gamdel
        !-------------------------------------------------
+       Call system_clock(wct_tmp1,countrate,countmax)
        Call expect(.False.) ! expectation values
+       Call system_clock(wct_tmp2,countrate,countmax)
+       time_expect = (Real(wct_tmp2-wct_tmp1,Kind=pr))/Real(countrate,Kind=pr)
+
        If(numberCons > 0) Call getLagrange(ite) ! new Lagrange parameters for constraints
        If(ierror_flag /= 0) Return
+
+       Call system_clock(wct_tmp1,countrate,countmax)
        Call field() ! new fields
+       Call system_clock(wct_tmp2,countrate,countmax)
+       time_field = (Real(wct_tmp2-wct_tmp1,Kind=pr))/Real(countrate,Kind=pr)
+
        If(ierror_flag /= 0) Return
-       Call gamdel(.false.,do_broyden) ! new HFB matrix
+       Call gamdel(.false.,do_broyden) ! new HFB matrix (GPU Timer is inside)
        If(ierror_flag /= 0) Return
        !-------------------------------------------------
        ! Dumping control (old linear mixing)
@@ -1411,6 +1436,10 @@ Contains
        call system_clock(wct2,countrate,countmax)
        time=(wct2-wct1)/real(countrate,kind=pr)
        time5=time5+time
+       If (do_print == 1) Then 
+          Write(*, '(A,F8.3,A,F8.3,A,F8.3,A,F8.3,A)') "  [PROFILE] Diag:", time_diag, " Expect:", time_expect, " Field:", time_field, " Gamdel(GPU):", wct_gogny, " Total:", time
+          Call Flush(6)
+       End If
     End Do
 
     ! Increase start for subsequent calls to iter
@@ -1475,6 +1504,7 @@ Contains
   !=======================================================================
   Subroutine hfbdiag(it,icanon)
     Use UNEDF, Only : finite_range, coulomb_gaussian
+    Use HFBTHO_GPU
     Use HFBTHO_Lipkin, Only : ala2
     Use HFBTHO_canonical, Only : v2min,Dispersion,hfbcan,Canonical
     Use HFBTHO, Only : Main_State, Bind_Globals, RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiP,KpwiN,KqpN,KqpP,fn_T,fp_T,eqpmin,klmax,sumnz,oldnb, &
@@ -1550,6 +1580,10 @@ Contains
        
        ! GPU Transfer: allibro is now ready
        If(finite_range .Or. coulomb_gaussian) Call gpu_copy_gogny_constants()
+       
+#if defined(USE_GPU)
+       Call gpu_solver_init()
+#endif
     End If
 
     !------------------------------------------------------------------
@@ -1591,6 +1625,7 @@ Contains
        !$OMP DO SCHEDULE(DYNAMIC)
        Do ib=1,nb
           nd=id(ib); nhfb=nd+nd; i0=ia(ib); m=ib+(it-1)*nbx; ibro=allibro(ib)
+
 #if(USE_ESSL==0)
           !jalwork=26*nhfb; jlwork=10*nhfb
           jalwork=1+6*nhfb+2*nhfb**2; jlwork=3+5*nhfb ! DSYEVD
@@ -1626,7 +1661,7 @@ Contains
           !            eigenv,eigenf,nhfb,ISUPPZ,alwork_p,ldw,lwork_p,ldi,ier)
 #if defined(USE_GPU)
           If (nhfb > 0) Then
-             Call gpu_diagonalize_syevd(nhfb, hfbmat, eigenv, ier)
+             Call gpu_diagonalize(nhfb, hfbmat, eigenv, ier)
           Else
              Call DSYEVD('V','L',nhfb,hfbmat,nhfb,eigenv,alwork_p,ldw,lwork_p,ldi,ier)
           End If
@@ -5353,7 +5388,20 @@ Contains
     esurf = ESURF_rho_DELTA_rho + ESURF_NABLA_rho_NABLA_rho
     ESO = ESO_rho_NABLA_J + ESO_NABLA_rho_J
     ecoul=ecodi+ecoex
+    Write(*,'(A,F20.10)') "DEBUG_COMP: EKT3=", ekt(3)
+    Write(*,'(A,F20.10)') "DEBUG_COMP: EVOL=", evol
+    Write(*,'(A,F20.10)') "DEBUG_COMP: ESURF=", esurf
+    Write(*,'(A,F20.10)') "DEBUG_COMP: ESO=", eso
+    Write(*,'(A,F20.10)') "DEBUG_COMP: ECOUL=", ecoul
+    Write(*,'(A,F20.10)') "DEBUG_COMP: EPT3=", ept(3)
+    Write(*,'(A,F20.10)') "DEBUG_COMP: ETENS=", ETENS
+    Write(*,'(A,F20.10)') "DEBUG_COMP: EEXTRA=", EExtra
+    Write(*,'(A,F20.10)') "DEBUG_COMP: E_EXT_FIELD=", E_EXT_FIELD
+    Write(*,'(A,F20.10)') "DEBUG_COMP: E_GAMMA_FR_DIR=", e_gamma_fr_dir
+    Write(*,'(A,F20.10)') "DEBUG_COMP: E_GAMMA_FR_EXC=", e_gamma_fr_exc
+
     etot = ekt(3) + evol + esurf + eso + ecoul + ept(3) + ETENS + EExtra + E_EXT_FIELD + e_gamma_fr_dir + e_gamma_fr_exc
+    Write(*,'(A,F20.10)') "DEBUG_COMP: ETOT_CALC=", etot
     ehfb = etot
     entropy(3) = entropy(1) + entropy(2)
     !------------------------------------------------

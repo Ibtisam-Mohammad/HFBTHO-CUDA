@@ -100,14 +100,66 @@ Module HFBTHO_GPU
              Real(C_Double), Intent(In) :: Wg(*), Bg(*), Hg(*), Mg(*)
         End Subroutine gpu_launch_gogny_kernel
 
-        Subroutine gpu_diagonalize_syevd(n, h_A, h_W, h_info) Bind(C, Name="gpu_diagonalize_syevd")
+
+        Subroutine gpu_solver_init() Bind(C, Name="gpu_solver_init")
+             Use Iso_C_Binding
+        End Subroutine gpu_solver_init
+
+        Subroutine gpu_solver_finalize() Bind(C, Name="gpu_solver_finalize")
+             Use Iso_C_Binding
+        End Subroutine gpu_solver_finalize
+
+        Subroutine gpu_dsyevd(n, d_A, d_W, info) Bind(C, Name="gpu_dsyevd")
              Use Iso_C_Binding
              Integer(C_Int), Value :: n
-             Real(C_Double), Intent(Inout) :: h_A(*)
-             Real(C_Double), Intent(Out) :: h_W(*)
-             Integer(C_Int), Intent(Out) :: h_info
-        End Subroutine gpu_diagonalize_syevd
+             Type(C_Ptr), Value :: d_A
+             Type(C_Ptr), Value :: d_W
+             Integer(C_Int), Intent(Out) :: info
+        End Subroutine gpu_dsyevd
 
     End Interface
+
+Contains
+
+    ! ------------------------------------------------------------------
+    ! High-Level Bridge: Handles Memory Allocation & Copy for Diagonalization
+    ! ------------------------------------------------------------------
+    Subroutine gpu_diagonalize(n, h_A, h_W, info)
+      Implicit None
+      Integer, Intent(In) :: n
+      Real(8), Intent(Inout) :: h_A(n,n) ! Replaced by Eigenvectors
+      Real(8), Intent(Out)   :: h_W(n)   ! Eigenvalues
+      Integer, Intent(Out)   :: info
+      
+      Type(C_Ptr) :: d_A, d_W
+      Integer(C_Int) :: c_n, c_info
+      
+      c_n = Int(n, C_Int)
+      
+      ! 1. Allocate Device Memory
+      Call gpu_allocate_matrices(c_n, c_n, d_A)
+      Call gpu_allocate_matrices(c_n, 1, d_W) ! Eigenvalues are vector
+      
+      ! 2. Copy Host -> Device (Matrix A)
+      Call gpu_copy_matrix_h2d(c_n, c_n, h_A, d_A)
+      
+      ! 3. Call Solver
+      Call gpu_dsyevd(c_n, d_A, d_W, c_info)
+      info = Int(c_info)
+      
+      ! 4. Copy Device -> Host
+      ! A (Eigenvectors)
+      Call gpu_get_matrix_d2h(c_n, c_n, d_A, h_A)
+      
+      ! W (Eigenvalues)
+      ! Note: gpu_get_matrix_d2h expects rows/cols. Vector is n x 1.
+      Call gpu_get_matrix_d2h(c_n, 1, d_W, h_W)
+      
+      ! 5. Free Memory
+      Call gpu_free(d_A)
+      Call gpu_free(d_W)
+      
+    End Subroutine gpu_diagonalize
+
 
 End Module HFBTHO_GPU
