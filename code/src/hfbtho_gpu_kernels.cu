@@ -599,4 +599,290 @@ void gpu_dsyevd(int n, double* d_A, double* d_W, int* info) {
     // NO CLEANUP of d_work or d_info here. They persist.
 }
 
+// ----------------------------------------------------------------------
+// DENSIT KERNEL PORT
+// ----------------------------------------------------------------------
+__global__ void k_densit(
+    int nghl, int nb, int n_states,
+    double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+    double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+    double* d_RVqp, double* d_RUqp,
+    double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
+    int* d_ka, int* d_kd, int* d_kpwi, double* d_fn_T, double* d_fp_T,
+    int switch_temp, double* d_y_opt, int it, int is_proton, int parity,
+    // Basis constants
+    int* d_id, int* d_ia, int* d_ns,
+    int rv_max, int offset // Size of RVqp buffer and offset
+) {
+    // Grid: x=ihil (0..nghl-1), y=ib (0..nb-1)
+    // Block: threads (128) handling K (0..imen-1)
+    
+    int ihil = blockIdx.x; // 0-based
+    int ib_idx = blockIdx.y; // 0-based (ib = ib_idx + 1)
+    int tid = threadIdx.x;
+    
+    if (ihil >= nghl || ib_idx >= nb) return;
+    
+    // 1. Setup Block Constants
+    int ib = ib_idx + 1;
+    int ND = d_id[ib_idx];
+    int IM = d_ia[ib_idx];
+    
+    // Parity / Shell Model Constants
+    int laplus;
+    if (parity) laplus = (ib + 1) / 2;
+    else        laplus = ib; 
+    
+    double xlap = (double)laplus;
+    double xlam = xlap - 1.0;
+    double y = d_y_opt[ihil];
+    double xlamy = xlam * y;
+    double xlapy = xlap * y;
+    double xlampy = xlamy + xlapy;
+    double xlamy2 = xlam * xlam * y * y;
+    double xlapy2 = xlap * xlap * y * y;
+    
+    // identify imen range
+    // d_ka is size nb*2. Access [ib_idx + (it-1)*nb]
+    // d_kpwi is size N_STATES. 0-based.
+    
+    int bit_offset = (it - 1) * nb;
+    int ka_val = d_ka[ib_idx + bit_offset];
+    int kd_val = d_kd[ib_idx + bit_offset];
+    
+    int k1 = ka_val + 1;
+    int k2 = ka_val + kd_val; // Inclusive range [k1, k2]
+    int imen = k2 - k1 + 1;
+    
+    // Safety check for imen
+    if (imen <= 0) return;
+
+    
+    // Accumulators for Densities (Scalar Reduction Targets)
+    double my_takaihil = 0.0;
+    double my_troihil = 0.0;
+    double my_tdjihil = 0.0;
+    double my_ttauihil = 0.0;
+    double my_tdroihil = 0.0;
+    double my_tsrfiihil = 0.0;
+    double my_tsfirihil = 0.0;
+    double my_tsfizihil = 0.0;
+    double my_tszfiihil = 0.0;
+    double my_tnablarihil = 0.0;
+    double my_tnablazihil = 0.0;
+
+// [RESET] Clean working version without complex accumulation refactoring
+// Loop over K states handled by this thread
+    // Loop over K states handled by this thread
+    for (int K_local = tid; K_local < imen; K_local += blockDim.x) {
+        int K_global = k1 + K_local; // 1-based index into Kpwi
+        int kpwi_val = d_kpwi[K_global - 1]; // 0-based offset
+        
+        int K = K_local + 1; // 1-based index within block (1..imen)
+        
+        // Global K index ?
+        int K_global_abs = d_ka[ib_idx] + K; 
+        
+        double occ = 1.0;
+        double fk = 1.0;
+        double f1k = 0.0;
+        
+        if (switch_temp) {
+             if (is_proton) {
+                 occ = d_fp_T[K_global_abs - 1];
+             } else {
+                 occ = d_fn_T[K_global_abs - 1];
+             } 
+             fk = 1.0 - occ;
+             f1k = occ;
+        }
+        
+        // Accumulators for V (f) and U (pf) terms
+        // f: V terms, pf: U terms
+        // u/d: up/down
+        double sum_fiu = 0.0, sum_fid = 0.0;
+        double sum_fir = 0.0, sum_fidr = 0.0;
+        double sum_fiz = 0.0, sum_fidz = 0.0;
+        double sum_fiud2 = 0.0, sum_fidd2 = 0.0;
+        
+        double sum_pfiu = 0.0, sum_pfid = 0.0;
+        double sum_pfir = 0.0, sum_pfidr = 0.0;
+        double sum_pfiz = 0.0, sum_pfidz = 0.0;
+        double sum_pfiud2 = 0.0, sum_pfidd2 = 0.0;
+        
+        for (int I = 1; I <= ND; I++) {
+           int JA = IM + I;
+           int nsa_val = d_ns[JA - 1];
+           
+           long long qhla_idx = (JA - 1) + (long long)n_states * ihil;
+           // Optimize: Pre-fetch constants? (Done by cache)
+           double qhla = d_QHLA[qhla_idx];
+           double fi2d = d_FI2D[qhla_idx];
+           double fi1r = d_FI1R[qhla_idx];
+           double fi1z = d_FI1Z[qhla_idx];
+           
+           // Correct Indexing:
+           long long rv_idx = (long long)kpwi_val + (I-1); 
+           
+           if (rv_idx >= 0 && rv_idx < rv_max) {
+               __ldg(&d_RVqp[rv_idx]); // hint
+               double val_v = d_RVqp[rv_idx];
+               double val_u = d_RUqp[rv_idx];
+
+               
+               if (nsa_val > 0) {
+                   // SPIN UP
+                   // V terms (Sum += QHLA * V)
+                   sum_fiu += qhla * val_v;
+                   sum_fiud2 += fi2d * val_v;
+                   sum_fir   += fi1r * val_v;
+                   sum_fiz   += fi1z * val_v;
+                   
+                   // U terms (Sum += -QHLA * U)
+                   sum_pfiu -= qhla * val_u;
+                   sum_pfiud2 -= fi2d * val_u;
+                   sum_pfir   -= fi1r * val_u;
+                   sum_pfiz   -= fi1z * val_u;
+               } else {
+                   // SPIN DOWN
+                   // V terms
+                   sum_fid += qhla * val_v;
+                   sum_fidd2 += fi2d * val_v;
+                   sum_fidr  += fi1r * val_v;
+                   sum_fidz  += fi1z * val_v;
+                   
+                   // U terms
+                   sum_pfid -= qhla * val_u;
+                   sum_pfidd2 -= fi2d * val_u;
+                   sum_pfidr  -= fi1r * val_u;
+                   sum_pfidz  -= fi1z * val_u;
+               }
+           }
+        }
+        
+        // Calculate Densities from Accumulators
+        // Formulae from hfbtho_solver.f90 (lines 4130+ or 4160+)
+        // Both Temp and No-Temp reduce to similar forms using fk/f1k?
+        // No-Temp: fk=1, f1k=0.
+        // TEMP1 (AKA) = TPFIU*TFIU + TPFID*TFID (if f1k=0? No. Check code)
+        // Code: If(switch) ... Else ...
+        // In Else (T=0):
+        // TEMP1 = TPFIU*TFIU + TPFID*TFID (This is U*V)
+        // TEMP2 = TFIU*TFIU + TFID*TFID (This is V*V)
+        
+        // In Then (T=On):
+        // TEMP1 = (TPFIU*TFIU + TPFID*TFID)*fk - (TFIU*TPFIU + TFID*TPFID)*f1k
+        //       = (UV + UV)*fk - (VU + VU)*f1k = UV(fk - f1k).
+        // TEMP2 = (V*V)*fk + (U*U)*f1k.
+        
+        // Let's implement the T=On general form (lines 4130+), which should cover T=0 if fk=1, f1k=0.
+        // Check T=0 case: TEMP2 = (V^2)*1 + (U^2)*0 = V^2. Matches.
+        // Check T=0 case: TEMP1 = (U*V)*1 - (V*U)*0 = U*V. Matches.
+        // So I can use the general T=On formulas for both cases if I set fk/f1k correctly.
+        
+        double temp1 = (sum_pfiu*sum_fiu + sum_pfid*sum_fid)*fk - (sum_fiu*sum_pfiu + sum_fid*sum_pfid)*f1k;
+        my_takaihil += temp1; // AKA (Pairing)
+        
+        double temp2 = (sum_fiu*sum_fiu + sum_fid*sum_fid)*fk + (sum_pfiu*sum_pfiu + sum_pfid*sum_pfid)*f1k;
+        my_troihil += temp2; // RO (Density)
+        
+        // TDJI (Current)
+        double term_v_j = (sum_fir *sum_fidz -sum_fidr *sum_fiz +xlamy*sum_fiu *(sum_fir -sum_fiz) -xlapy*sum_fid *(sum_fidr +sum_fiz));
+        double term_u_j = (sum_pfir*sum_pfidz-sum_pfidr*sum_pfiz+xlamy*sum_pfiu*(sum_pfir-sum_pfiz)-xlapy*sum_pfid*(sum_pfidr+sum_pfiz));
+        my_tdjihil += term_v_j*fk + term_u_j*f1k;
+        
+        double tw_t=(sum_fir *sum_fir +sum_fidr *sum_fidr +sum_fiz *sum_fiz +sum_fidz *sum_fidz)*fk
+                   +(sum_pfir*sum_pfir+sum_pfidr*sum_pfidr+sum_pfiz*sum_pfiz+sum_pfidz*sum_pfidz)*f1k;
+
+        // TAU (Kinetic)
+        double temp4  = (xlamy2*sum_fiu *sum_fiu +xlapy2*sum_fid *sum_fid) *fk 
+                      + (xlamy2*sum_pfiu*sum_pfiu+xlapy2*sum_pfid*sum_pfid)*f1k + tw_t;
+        my_ttauihil += temp4;
+        
+        // DRO (Laplacian?)
+        double temp5  = (sum_fiu*sum_fiud2+sum_fid*sum_fidd2)*fk + (sum_pfiu*sum_pfiud2+sum_pfid*sum_pfidd2)*f1k + tw_t;
+        my_tdroihil += temp5;
+        
+        // SRFI
+        double temp6  = (sum_fir*sum_fid-sum_fidr*sum_fiu)*fk + (sum_pfir*sum_pfid-sum_pfidr*sum_pfiu)*f1k;
+        my_tsrfiihil += temp6;
+        
+        // SFIR
+        double temp7  = (sum_fiu*sum_fid*xlampy)*fk + (sum_pfiu*sum_pfid*xlampy)*f1k;
+        my_tsfirihil += temp7;
+        
+        // SFIZ
+        double temp8  = (xlamy*sum_fiu*sum_fiu-xlapy*sum_fid*sum_fid)*fk + (xlamy*sum_pfiu*sum_pfiu-xlapy*sum_pfid*sum_pfid)*f1k;
+        my_tsfizihil += temp8;
+        
+        // SZFI
+        double temp9  = (sum_fiz*sum_fid-sum_fidz*sum_fiu)*fk + (sum_pfiz*sum_pfid-sum_pfidz*sum_pfiu)*f1k;
+        my_tszfiihil += temp9;
+        
+        // NABLA
+        double temp10 = (sum_fir*sum_fiu+sum_fidr*sum_fid)*fk + (sum_pfir*sum_pfiu+sum_pfidr*sum_pfid)*f1k;
+        my_tnablarihil += temp10;
+        
+        double temp11 = (sum_fiz*sum_fiu+sum_fidz*sum_fid)*fk + (sum_pfiz*sum_pfiu+sum_pfidz*sum_pfid)*f1k;
+        my_tnablazihil += temp11;
+        
+    }
+
+    // Accumulate to Global Memory
+
+
+    // Accumulate to Global Memory (with offset)
+    atomicAdd(&d_ro[ihil + offset], my_troihil);
+    atomicAdd(&d_tau[ihil + offset], my_ttauihil);
+    atomicAdd(&d_dro[ihil + offset], my_tdroihil);
+    atomicAdd(&d_dj[ihil + offset], my_tdjihil);
+    atomicAdd(&d_aka[ihil + offset], my_takaihil);
+    atomicAdd(&d_nablar[ihil + offset], my_tnablarihil);
+    atomicAdd(&d_nablaz[ihil + offset], my_tnablazihil);
+    // Be careful with SFIZ vs SZFI mapping. Assuming arguments pass d_szfi/d_sfiz correctly.
+    atomicAdd(&d_szfi[ihil + offset], my_tsfizihil);
+    atomicAdd(&d_sfiz[ihil + offset], my_tszfiihil); 
+    
+    atomicAdd(&d_sfir[ihil + offset], my_tsfirihil);
+    atomicAdd(&d_srfi[ihil + offset], my_tsrfiihil);
+}
+
+
+
+void gpu_launch_densit(
+    int nghl, int nb, int n_states,
+    double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+    double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+    double* d_RVqp, double* d_RUqp, double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
+    int* d_ka, int* d_kd, int* d_kpwi, double* d_fn_T, double* d_fp_T,
+    int switch_temp, double* d_y_opt, int it, int is_proton, int parity,
+    int* d_id, int* d_ia, int* d_ns,
+    int rv_max, int offset)
+{
+    // Check dims
+    if (nghl <= 0 || nb <= 0) return;
+
+    dim3 threads(256);
+    dim3 blocks(nghl, nb); // Grid: x=ihil (0..nghl-1), y=ib (0..nb-1)
+    
+    size_t shared_mem = 0; 
+    
+    k_densit<<<blocks, threads, shared_mem>>>(
+        nghl, nb, n_states,
+        d_ro, d_tau, d_dro, d_dj, d_aka, 
+        d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+        d_RVqp, d_RUqp, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
+        d_ka, d_kd, d_kpwi, d_fn_T, d_fp_T,
+        switch_temp, d_y_opt, it, is_proton, parity,
+        d_id, d_ia, d_ns,
+        rv_max, offset
+    );
+    cudaDeviceSynchronize();
+    
+    // Check for errors
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        printf("GPU Error in gpu_launch_densit: %s\n", cudaGetErrorString(err));
+    }
+}
 } // extern C

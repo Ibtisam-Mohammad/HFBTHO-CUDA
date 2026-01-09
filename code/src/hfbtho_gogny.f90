@@ -275,6 +275,7 @@ Contains
   !> only used when debugging the calculation of the fields.
   !=======================================================================
   Subroutine gamdel_gogny()
+    Use, Intrinsic :: IEEE_ARITHMETIC
     Use UNEDF, Only: e2charg,force_is_dme,n_g,n_g_all,W_g,B_g,H_g,M_g,V_g_coul,n_g_coul,set_all_gaussians
 #if defined(USE_GPU)
     Use HFBTHO_GPU
@@ -329,6 +330,18 @@ Contains
    Logical, Save :: first_call_gamdel = .True.
     Integer(ipr) :: ita,itb,itc,itd,npb,npd,izb,izd
     Integer(ipr) :: ibcx,ibdx,idc,idd,k,sz_grp
+
+    ! [DEBUG_NAN] Check INPUTS to gamdel
+    If (Any(IEEE_IS_NAN(rk))) Then
+       Print *, "[DEBUG] GAMDEL_INPUT: NaN detected in rk!"
+       Call Flush(6)
+       Stop
+    End If
+    If (Any(IEEE_IS_NAN(ak))) Then
+       Print *, "[DEBUG] GAMDEL_INPUT: NaN detected in ak!"
+       Call Flush(6)
+       Stop
+    End If
 
     gamma_g_dir = zero
     gamma_g_exc = zero
@@ -745,6 +758,7 @@ Contains
                 If(ibc /= iba) Cycle
                 imc=ia(ibc)
                 nc = itc-imc
+                nac = na + (nc-1)*ida  ! [FIX] Calculate nac (was missing, causing Line 871 crash)
                 sac = sa + sc
                 gamma_n_dir = zero
                 gamma_p_dir = zero

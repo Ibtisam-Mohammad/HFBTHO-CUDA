@@ -3887,6 +3887,8 @@ Contains
   !> This routine computes all Skyrme densities at Gauss quadrature points.
   !=======================================================================
   Subroutine densit()
+    Use, Intrinsic :: IEEE_ARITHMETIC
+    Use HFBTHO_Densit_Testing, Only: test_densit_gpu
     Use HFBTHO_Gauss, Only : nghl,nleg,wdcori
     Use HFBTHO, Only : n00max,aka,ro,tau,dro,dj,nablar,nablaz,szfi,sfiz,srfi,sfir,nb,npr_INI,id,ia,Parity, &
                        bloblo,keyblo,ka,kd,y_opt,QHLA_opt,FI2D_opt,FI1Z_opt,FI1R_opt,ns,iiter,blo123d, &
@@ -3945,6 +3947,10 @@ Contains
     OMPTaka   = ZERO; OMPTro     = ZERO; OMPTdj     = ZERO; OMPTtau  = ZERO
     OMPTdro   = ZERO; OMPTSRFI   = ZERO; OMPTSFIR   = ZERO; OMPTSFIZ = ZERO
     OMPTSZFI  = ZERO; OMPTNABLAR = ZERO; OMPTNABLAZ = ZERO;
+
+    ! [DEBUG_INIT] Removed harmful zeroing of inputs
+    ! If (Associated(RVqpN)) RVqpN = ZERO
+    ! ...
 
 #if(USE_OPENMP==1)
     !$OMP PARALLEL DO        &
@@ -4312,6 +4318,17 @@ Contains
        cou=zero
     End If
 
+    ! [DEBUG] Check for NaNs at end of densit
+    If (IEEE_IS_NAN(ro(1,1))) Then
+       Print *, "[DEBUG] DENSIT_OUTPUT: NaN detected in ro(1,1)! inputs were zeroed? Or calculation failed?"
+       Call Flush(6)
+       Error Stop "NaN in Densit Output"
+    End If
+
+#ifdef USE_GPU
+    Call test_densit_gpu()
+#endif
+
   End Subroutine densit
   !=======================================================================
   !> This routine computes the Hartree-Fock and pairing field associated with a Skyrme-like functional.
@@ -4381,6 +4398,12 @@ Contains
     Real(pr),Dimension(2) :: tUr,tUt,tUNr,tUNz,tUDr,tUDj,tUFIZ,tUZFI,tUFIR,tURFI
 
     If(debug_solver >= 1) Call get_CPU_time('field',0)
+
+    ! [DEBUG_INIT] Explicitly zero Field arrays locally
+    vhbn = ZERO; vn = ZERO; vrn = ZERO; vzn = ZERO; vdn = ZERO; vsn = ZERO; dvn = ZERO;
+    vhbp = ZERO; vp = ZERO; vrp = ZERO; vzp = ZERO; vdp = ZERO; vsp = ZERO; dvp = ZERO;
+    vSZFIn = ZERO; vSFIZn = ZERO; vSRFIn = ZERO; vSFIRn = ZERO;
+    vSZFIp = ZERO; vSFIZp = ZERO; vSRFIp = ZERO; vSFIRp = ZERO;
 
     ! fields
     Do ihli=1,nghl
@@ -4691,7 +4714,6 @@ Contains
     End Do !ihli
 
     If(debug_solver >= 1) Call get_CPU_time('field',1)
-
   End Subroutine field
   !=======================================================================
   !> This routine computes the constraining fields at the Gauss quadrature points.

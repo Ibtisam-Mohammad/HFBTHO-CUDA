@@ -35,6 +35,7 @@ CUDA_FLAGS = -O3 -c -arch=sm_70 -Xcompiler -fPIC
 HFBTHO_GPU_KERNELS_OBJ        = hfbtho_gpu_kernels.o
 HFBTHO_GPU_SOLVER_OBJ         = hfbtho_gpu_solver.o
 HFBTHO_GPU_BRIDGE_OBJ         = hfbtho_gpu_bridge.o
+HFBTHO_DENSIT_TESTING_OBJ     = hfbtho_densit_testing.o
 HFBTHO_VERSION_OBJ            = hfbtho_version.o
 HFBTHO_UTILITIES_OBJ          = hfbtho_utilities.o
 HFBTHO_ELLIPTIC_INTEGRALS_OBJ = hfbtho_elliptic_integrals.o
@@ -144,7 +145,8 @@ HFBTHO_ALL_DEPS = $(HFBTHO_LIBRARY_OBJ) $(HFBTHO_SOLVER_OBJ) $(HFBTHO_IO_OBJ) $(
                   $(HFBTHO_UTILITIES_OBJ) $(HFBTHO_VERSION_OBJ) $(HFBTHO_INTERFACE_OBJ)
 
 ifeq ($(USE_GPU), 1)
-  HFBTHO_ALL_DEPS += $(HFBTHO_GPU_KERNELS_OBJ) $(HFBTHO_GPU_BRIDGE_OBJ) $(HFBTHO_GPU_SOLVER_OBJ)
+  HFBTHO_ALL_DEPS += $(HFBTHO_GPU_KERNELS_OBJ) $(HFBTHO_GPU_BRIDGE_OBJ) $(HFBTHO_GPU_SOLVER_OBJ) $(HFBTHO_DENSIT_TESTING_OBJ)
+  HFBTHO_SOLVER_DEPS += $(HFBTHO_DENSIT_TESTING_OBJ)
 endif
 
 # ============================== RULES ===============================
@@ -174,7 +176,10 @@ $(HFBTHO_SOLVER_OBJ)             : hfbtho_solver.f90 $(HFBTHO_SOLVER_DEPS) $(HFB
 $(HFBTHO_LIBRARY_OBJ)            : hfbtho_library.f90 $(HFBTHO_LIBRARY_DEPS)
 $(HFBTHO_MAIN_OBJ)               : hfbtho_main.f90 $(HFBTHO_MAIN_DEPS)
 $(HFBTHO_INTERFACE_OBJ)          : hfbtho_interface.f90 $(HFBTHO_INTERFACE_DEPS)
+$(HFBTHO_DENSIT_TESTING_OBJ)     : hfbtho_densit_testing.f90 $(HFBTHO_DENSIT_TESTING_DEPS)
 
+HFBTHO_INTERFACE_DEPS = $(HFBTHO_UTILITIES_OBJ) $(HFBTHO_VARIABLES_OBJ) $(HFBTHO_CANONICAL_OBJ) $(HFBTHO_THO_OBJ)
+HFBTHO_DENSIT_TESTING_DEPS = $(HFBTHO_GPU_BRIDGE_OBJ) $(HFBTHO_UTILITIES_OBJ)
 
 # Compiling
 %.o: %.cu

@@ -8,6 +8,7 @@
 - **Gogny D1S Force**: Fully ported and verified
 - **Coulomb Interaction**: Fixed and working (icou=-4)
 - **Diagonalization**: cuSolver integrated
+- **CPU Baseline**: ✅ RECOVERED (Jan 7, 2026)
 
 ### Critical Bugs Fixed (Dec 31, 2025)
 
@@ -20,6 +21,21 @@
    - File: `hfbtho_gpu_kernels.cu` line 661
    - Bug: `cudaMemcpy(d_V_g_coul + n_g, ...)` but kernel read from index 0
    - Fix: Copy to base of array, kernel reads from base
+
+3. **Missing `nac` Calculation in Gogny Phase 2**
+   - File: `hfbtho_gogny.f90` line 748
+   - Bug: `nac` used in `exc_count` loop but not calculated
+   - Fix: Added `nac = na + (nc-1)*ida` (restored from original logic)
+
+4. **Stale Restart File Hazard**
+   - Symptom: `gamdel` called prematurely with NaNs
+   - Cause: `hfbtho_output.hel` existed -> `inout` loaded garbage -> `start` skipped
+   - Fix: `rm *.hel *.bin` before verification runs
+
+5. **Harmful Debug Code**
+   - Symptom: `densit` produced NaNs/Zero density
+   - Cause: `[DEBUG_INIT]` block zeroed input arrays `RVqpN` etc.
+   - Fix: Removed dangerous debug code
 
 ### Key File Paths
 
