@@ -3960,9 +3960,12 @@ Contains
      If (Associated(id) .And. Associated(ia)) Then
         Block
           Integer(C_Int) :: sz, k, ib, start, dim_b, i_state
-          Integer(ipr) :: z, r, l, s
+          Integer(ipr) :: z, r, l, s, max_z, max_r, max_l
           Integer(ipr), Allocatable :: map_arr(:,:,:,:) ! For ib_zrls
           Integer(ipr), Allocatable :: map_i_arr(:,:,:,:) ! For i_zrls (state index)
+          
+          max_z=0; max_r=0; max_l=0
+          Print *, "[GPU_DEBUG] allocate map_arr: nzx=", nzx, " nrx=", nrx, " nlx=", nlx
           
           ! Dimensions
           Allocate(map_arr(0:nzx, 0:nrx, 0:nlx, 0:1))
@@ -3981,6 +3984,14 @@ Contains
                     r = nr(i_state)
                     l = nl(i_state)
                     s = ns(i_state)
+                    max_z = Max(max_z, z)
+                    max_r = Max(max_r, r)
+                    max_l = Max(max_l, l)
+                    
+                    If (z > nzx .Or. r > nrx .Or. l > nlx) Then
+                       Print *, "FATAL: State OOB! i=", i_state, " z=", z, " r=", r, " l=", l, " Limits:", nzx, nrx, nlx
+                       Stop "GPU constant copy failed"
+                    End If
                     
                     ! s is -1 or 1. Map to 0 or 1.
                     map_arr(z, r, l, (s+1)/2) = ib

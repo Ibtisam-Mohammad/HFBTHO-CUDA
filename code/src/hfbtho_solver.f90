@@ -4325,9 +4325,9 @@ Contains
        Error Stop "NaN in Densit Output"
     End If
 
-#ifdef USE_GPU
-    Call test_densit_gpu()
-#endif
+! #ifdef USE_GPU
+!     Call test_densit_gpu()
+! #endif
 
   End Subroutine densit
   !=======================================================================
@@ -5148,7 +5148,10 @@ Contains
     Use UNEDF, Only: calculate_U_parameters,Urhorho,Urhotau,UrhoDrho,Unablarho,UJnablarho,UrhonablaJ,UJJ,UJabJba, &
                      UEnonstdr,Vexternal,Crho,Ctau,Cdrho,CrDr,CrdJ,CJ,CpV0,CpV1,sigma,finite_range,hbzeron,hbzerop, &
                      coulomb_gaussian,CExPar
-    Use HFBTHO_Gauss, Only : nghl,wdcor,fh,fl
+#ifdef USE_GPU
+    Use HFBTHO_Densit_GPU, Only: compute_densit_gpu
+#endif
+    Use HFBTHO_Gauss, Only : nghl,wdcor,fh,fl,nleg
     Use HFBTHO_canonical, Only : v2min,Dispersion,vkmax,numax,statistical_PNP,sample_occupations
     Use HFBTHO_multipole_moments, Only : qmoment,moments_computeValue,J_computeValue,qmoment
     Use HFBTHO_collective, Only : calculate_collective_mass,print_collective,E0_ATD,E0_GCM
@@ -5205,7 +5208,24 @@ Contains
     Else
        basis = 1
     End If
+#ifdef USE_GPU
+    If(basis == 1) Then
+       ! PRODUCTION MODE: GPU Densit Only
+       Call compute_densit_gpu()
+       ! Calculate Coulomb Field
+       If(icou > 0 .Or. icou == -2) Then
+          If(nleg < 0) Then
+             Call coulom1()
+          Else
+             Call coulom()
+          End If
+       Else
+          cou=zero
+       End If
+    End If
+#else
     If(basis == 1) Call densit()            ! computing densities in the Bogoliubov basis
+#endif
     If(ierror_flag /= 0) Return
 
     If(debug_solver == 1) Call get_CPU_time('expect',0)

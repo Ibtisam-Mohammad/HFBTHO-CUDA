@@ -612,7 +612,8 @@ __global__ void k_densit(
     int switch_temp, double* d_y_opt, int it, int is_proton, int parity,
     // Basis constants
     int* d_id, int* d_ia, int* d_ns,
-    int rv_max, int offset // Size of RVqp buffer and offset
+    int rv_max, int offset,
+    int qhla_stride // New argument
 ) {
     // Grid: x=ihil (0..nghl-1), y=ib (0..nb-1)
     // Block: threads (128) handling K (0..imen-1)
@@ -622,6 +623,10 @@ __global__ void k_densit(
     int tid = threadIdx.x;
     
     if (ihil >= nghl || ib_idx >= nb) return;
+    
+    if (ihil == 0 && ib_idx == 0 && tid == 0) {
+        printf("[GPU_DEBUG] k_densit: stride=%d, nghl=%d, nb=%d, n_states=%d\n", qhla_stride, nghl, nb, n_states);
+    }
     
     // 1. Setup Block Constants
     int ib = ib_idx + 1;
@@ -714,10 +719,21 @@ __global__ void k_densit(
            int JA = IM + I;
            int nsa_val = d_ns[JA - 1];
            
-           long long qhla_idx = (JA - 1) + (long long)n_states * ihil;
+           long long qhla_idx = (JA - 1) + (long long)qhla_stride * ihil;
+           long long qhla_max = (long long)qhla_stride * nghl;
+           if (qhla_idx < 0 || qhla_idx >= qhla_max) {
+                printf("[GPU_ERROR] QHLA OOB: JA=%d, ihil=%d, idx=%lld, max=%lld\n", JA, ihil, qhla_idx, qhla_max);
+                continue;
+           }
+           
            // Optimize: Pre-fetch constants? (Done by cache)
            double qhla = d_QHLA[qhla_idx];
+           // [DEBUG] Check for NaNs
+           if (isnan(qhla)) {
+                printf("[GPU_ERROR] NaN in QHLA at idx %lld (JA=%d, ihil=%d)\n", qhla_idx, JA, ihil);
+           }
            double fi2d = d_FI2D[qhla_idx];
+
            double fi1r = d_FI1R[qhla_idx];
            double fi1z = d_FI1Z[qhla_idx];
            
@@ -728,6 +744,10 @@ __global__ void k_densit(
                __ldg(&d_RVqp[rv_idx]); // hint
                double val_v = d_RVqp[rv_idx];
                double val_u = d_RUqp[rv_idx];
+               
+               if (isnan(val_v) || isnan(val_u)) {
+                   printf("[GPU_ERROR] NaN in RV/RU at idx %lld (K=%d)\n", rv_idx, kpwi_val);
+               }
 
                
                if (nsa_val > 0) {
@@ -786,9 +806,9 @@ __global__ void k_densit(
         double temp2 = (sum_fiu*sum_fiu + sum_fid*sum_fid)*fk + (sum_pfiu*sum_pfiu + sum_pfid*sum_pfid)*f1k;
         my_troihil += temp2; // RO (Density)
         
-        // TDJI (Current)
-        double term_v_j = (sum_fir *sum_fidz -sum_fidr *sum_fiz +xlamy*sum_fiu *(sum_fir -sum_fiz) -xlapy*sum_fid *(sum_fidr +sum_fiz));
-        double term_u_j = (sum_pfir*sum_pfidz-sum_pfidr*sum_pfiz+xlamy*sum_pfiu*(sum_pfir-sum_pfiz)-xlapy*sum_pfid*(sum_pfidr+sum_pfiz));
+        // TDJI (Current) - CPU: TFIUR*TFIDZ-TFIDR*TFIUZ + XLAMY*TFIU*(TFIUR-TFIDZ) - XLAPY*TFID*(TFIDR+TFIUZ)
+        double term_v_j = (sum_fir *sum_fidz -sum_fidr *sum_fiz +xlamy*sum_fiu *(sum_fir -sum_fidz) -xlapy*sum_fid *(sum_fidr +sum_fiz));
+        double term_u_j = (sum_pfir*sum_pfidz-sum_pfidr*sum_pfiz+xlamy*sum_pfiu*(sum_pfir-sum_pfidz)-xlapy*sum_pfid*(sum_pfidr+sum_pfiz));
         my_tdjihil += term_v_j*fk + term_u_j*f1k;
         
         double tw_t=(sum_fir *sum_fir +sum_fidr *sum_fidr +sum_fiz *sum_fiz +sum_fidz *sum_fidz)*fk
@@ -857,7 +877,8 @@ void gpu_launch_densit(
     int* d_ka, int* d_kd, int* d_kpwi, double* d_fn_T, double* d_fp_T,
     int switch_temp, double* d_y_opt, int it, int is_proton, int parity,
     int* d_id, int* d_ia, int* d_ns,
-    int rv_max, int offset)
+    int rv_max, int offset,
+    int qhla_stride)
 {
     // Check dims
     if (nghl <= 0 || nb <= 0) return;
@@ -875,7 +896,7 @@ void gpu_launch_densit(
         d_ka, d_kd, d_kpwi, d_fn_T, d_fp_T,
         switch_temp, d_y_opt, it, is_proton, parity,
         d_id, d_ia, d_ns,
-        rv_max, offset
+        rv_max, offset, qhla_stride
     );
     cudaDeviceSynchronize();
     
