@@ -907,3 +907,52 @@ void gpu_launch_densit(
     }
 }
 } // extern C
+
+// ----------------------------------------------------------------------
+// NORMALIZATION KERNEL
+// ----------------------------------------------------------------------
+__global__ void k_normalize_density(
+    double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+    double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+    const double* d_wdcori, double piu, int nghl, int offset
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= nghl) return;
+
+    double factor = d_wdcori[idx] * piu;
+    // d_ro is (nghl, 2). offset is 0 or nghl.
+    // Memory layout is Column-Major or flattened?
+    // HFBTHO Fortran is Column-Major: ro(1:nghl, 1:2).
+    // So ro(i,1) is at i-1. ro(i,2) is at (i-1) + nghl.
+    // Yes, offset should be 0 for it=1, nghl for it=2.
+    int global_idx = idx + offset; 
+
+    d_ro[global_idx]     *= factor;
+    d_tau[global_idx]    *= factor;
+    d_aka[global_idx]    *= (0.5 * factor); // Note: aka scaling is 0.5 * factor in CPU code
+    d_szfi[global_idx]   *= factor;
+    d_sfiz[global_idx]   *= factor;
+    d_srfi[global_idx]   *= factor;
+    d_sfir[global_idx]   *= factor;
+
+    double factor2 = 2.0 * factor;
+    d_dro[global_idx]    *= factor2;
+    d_dj[global_idx]     *= factor2;
+    d_nablar[global_idx] *= factor2;
+    d_nablaz[global_idx] *= factor2;
+}
+
+extern "C" void gpu_normalize_density(
+    double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+    double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+    double* d_wdcori, double piu, int nghl, int offset
+) {
+    int threads = 256;
+    int blocks = (nghl + threads - 1) / threads;
+    k_normalize_density<<<blocks, threads>>>(
+        d_ro, d_tau, d_dro, d_dj, d_aka,
+        d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+        d_wdcori, piu, nghl, offset
+    );
+    CHECK_CUDA(cudaGetLastError());
+}

@@ -1,0 +1,95 @@
+!------------------------------------------------------------------------------
+! HFBTHO_GPU_State - Persistent GPU Memory Management
+!------------------------------------------------------------------------------
+! This module manages persistent device pointers for density fields and
+! other shared GPU resources. It prevents redundant allocation/deallocation
+! and enables data to stay on the GPU between densit and gamdel phases.
+!------------------------------------------------------------------------------
+Module HFBTHO_GPU_State
+  Use, Intrinsic :: ISO_C_BINDING
+  Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_free, gpu_copy_matrix_h2d, gpu_zero_matrix
+  Implicit None
+
+  ! Persistent device pointers for density fields (11 fields)
+  Type(C_PTR), Save :: d_ro_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_tau_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_dro_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_dj_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_aka_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_nablar_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_nablaz_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_szfi_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_sfiz_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_srfi_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_sfir_persist = C_NULL_PTR
+
+  ! Normalized Density Pointers (Aliases or separate buffers? Alias for now)
+  ! We will normalize in-place, so these point to the same memory.
+  
+  ! Normalization factors (copied once per iteration set)
+  Type(C_PTR), Save :: d_wdcori_persist = C_NULL_PTR
+  
+  ! State tracking
+  Logical, Save :: gpu_state_initialized = .False.
+  Integer(C_INT), Save :: current_nghl = 0
+
+Contains
+
+  !----------------------------------------------------------------------------
+  ! Ensure Capacity - Allocates buffers if needed or resized
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_ensure_capacity(nghl)
+    Integer(C_INT), Intent(In) :: nghl
+    
+    If (gpu_state_initialized .And. current_nghl == nghl) Return
+    
+    ! If size changed, free old memory first
+    If (gpu_state_initialized) Call gpu_state_free()
+    
+    ! Allocate new buffers (nghl x 2 columns for N/P or Total)
+    ! Note: HFBTHO uses (nghl, 2) layout
+    Call gpu_allocate_matrices(nghl, 2_4, d_ro_persist)
+    Call gpu_allocate_matrices(nghl, 2_4, d_tau_persist)
+    Call gpu_allocate_matrices(nghl, 2_4, d_dro_persist)
+    Call gpu_allocate_matrices(nghl, 2_4, d_dj_persist)
+    Call gpu_allocate_matrices(nghl, 2_4, d_aka_persist)
+    Call gpu_allocate_matrices(nghl, 2_4, d_nablar_persist)
+    Call gpu_allocate_matrices(nghl, 2_4, d_nablaz_persist)
+    Call gpu_allocate_matrices(nghl, 2_4, d_szfi_persist)
+    Call gpu_allocate_matrices(nghl, 2_4, d_sfiz_persist)
+    Call gpu_allocate_matrices(nghl, 2_4, d_srfi_persist)
+    Call gpu_allocate_matrices(nghl, 2_4, d_sfir_persist)
+    
+    ! Allocate normalization weights (nghl x 1)
+    Call gpu_allocate_matrices(nghl, 1_4, d_wdcori_persist)
+    
+    current_nghl = nghl
+    gpu_state_initialized = .True.
+    
+  End Subroutine gpu_state_ensure_capacity
+
+  !----------------------------------------------------------------------------
+  ! Free generic GPU state
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_free()
+    If (.Not. gpu_state_initialized) Return
+    
+    Call gpu_free(d_ro_persist)
+    Call gpu_free(d_tau_persist)
+    Call gpu_free(d_dro_persist)
+    Call gpu_free(d_dj_persist)
+    Call gpu_free(d_aka_persist)
+    Call gpu_free(d_nablar_persist)
+    Call gpu_free(d_nablaz_persist)
+    Call gpu_free(d_szfi_persist)
+    Call gpu_free(d_sfiz_persist)
+    Call gpu_free(d_srfi_persist)
+    Call gpu_free(d_sfir_persist)
+    Call gpu_free(d_wdcori_persist)
+    
+    d_ro_persist = C_NULL_PTR
+    gpu_state_initialized = .False.
+    current_nghl = 0
+  End Subroutine gpu_state_free
+
+End Module HFBTHO_GPU_State
