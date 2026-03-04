@@ -210,8 +210,11 @@ Contains
   !> This routine allocates arrays related to finite-range potentials.
   !======================================================================
   Subroutine allocate_fr()
-    Use HFBTHO, Only : ndx,nbx
+    Use HFBTHO, Only : ndx,nbx,nz,nr,nl,ns,id,ia,allibro,Main_State
     Use UNEDF, Only : n_g, n_g_all, V_g_coul
+#if(USE_GPU==1)
+    Use HFBTHO_GPU, Only: gpu_allocate_integers, gpu_copy_integers_h2d, gpu_free
+#endif
 
     If(Allocated(gamma_g_dir)) Deallocate(gamma_g_dir,gamma_g_exc,delta_g_dir,coulf_g_dir,coulf_g_exc,coulf_d_dir,exc_count)
     Allocate(gamma_g_dir(ndx**2,2*nbx),gamma_g_exc(ndx**2,2*nbx),delta_g_dir(ndx**2,2*nbx),coulf_g_dir(ndx**2,2*nbx), &
@@ -255,6 +258,10 @@ Contains
     coulf_d_dir = zero
 
     matrix_elements_calculated = .False.
+
+#if(USE_GPU==1)
+    ! Array allocations moved to gpu_copy_gogny_constants to ensure they are properly sized
+#endif
 
   End Subroutine allocate_fr
   !=======================================================================
@@ -534,18 +541,32 @@ Contains
 
        
        ! --- GPU PRODUCTION COPY-BACK ---
-          n_rows = Int(Size(gamma_g_dir,1), C_Int)
-          n_cols = Int(Size(gamma_g_dir,2), C_Int)
           
-          Call gpu_get_matrix_d2h(n_rows, n_cols, d_gamma_g_dir, gamma_g_dir)
-          Call gpu_get_matrix_d2h(n_rows, n_cols, d_gamma_g_exc, gamma_g_exc)
-          Call gpu_get_matrix_d2h(n_rows, n_cols, d_delta_g_dir, delta_g_dir)
-          Call gpu_get_matrix_d2h(n_rows, n_cols, d_gamma_g_dir, gamma_g_dir)
-          Call gpu_get_matrix_d2h(n_rows, n_cols, d_gamma_g_exc, gamma_g_exc)
-          Call gpu_get_matrix_d2h(n_rows, n_cols, d_delta_g_dir, delta_g_dir)
-          Call gpu_get_matrix_d2h(n_rows, n_cols, d_coulf_g_dir, coulf_g_dir)
-          Call gpu_get_matrix_d2h(n_rows, n_cols, d_coulf_g_exc, coulf_g_exc)
-          Call gpu_get_matrix_d2h(n_rows, n_cols, d_coulf_d_dir, coulf_d_dir)
+          ! [PHASE 3B] Copy brout to GPU (contains Skyrme/Kinetic terms)
+          Call gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)
+          
+          ! [PHASE 3B] Execute GPU Packing
+          Write(*,*) "[GPU_DEBUG_HOST] Calling pack_brout... d_nz is associated: ", C_Associated(Main_State%d_nz)
+          Write(*,*) "[GPU_DEBUG_HOST] Calling pack_brout... d_ib_zrls is associated: ", C_Associated(d_ib_zrls)
+          Call Flush(6)
+          Call gpu_pack_brout(Int(ntx,C_Int), Int(nbx,C_Int), Int(ndx,C_Int), Int(nhhdim,C_Int), &
+             d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
+             d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
+             Main_State%d_brout, Int(Size(brout),C_Int), &
+             Main_State%d_nz, Main_State%d_nr, Main_State%d_nl, Main_State%d_ns, &
+             d_ib_zrls, Main_State%d_id, Main_State%d_ia, Main_State%d_allibro, &
+             Int(nzx,C_Int), Int(nrx,C_Int), Int(nlx,C_Int), Int(Size(gamma_g_dir, 1),C_Int), Int(icou,C_Int))
+             
+          ! [PHASE 3B] Copy packed brout back to CPU (Temporary, for Constraints and Mixing hook)
+          Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout)
+          
+          ! Restore field copies because CPU field() subroutine still uses them to calculate Gogny Energy!
+          Call gpu_get_matrix_d2h(Int(Size(gamma_g_dir, 1),C_Int), Int(Size(gamma_g_dir, 2),C_Int), d_gamma_g_dir, gamma_g_dir)
+          Call gpu_get_matrix_d2h(Int(Size(gamma_g_dir, 1),C_Int), Int(Size(gamma_g_dir, 2),C_Int), d_gamma_g_exc, gamma_g_exc)
+          Call gpu_get_matrix_d2h(Int(Size(gamma_g_dir, 1),C_Int), Int(Size(gamma_g_dir, 2),C_Int), d_delta_g_dir, delta_g_dir)
+          Call gpu_get_matrix_d2h(Int(Size(gamma_g_dir, 1),C_Int), Int(Size(gamma_g_dir, 2),C_Int), d_coulf_g_dir, coulf_g_dir)
+          Call gpu_get_matrix_d2h(Int(Size(gamma_g_dir, 1),C_Int), Int(Size(gamma_g_dir, 2),C_Int), d_coulf_g_exc, coulf_g_exc)
+          Call gpu_get_matrix_d2h(Int(Size(gamma_g_dir, 1),C_Int), Int(Size(gamma_g_dir, 2),C_Int), d_coulf_d_dir, coulf_d_dir)
        ! ------------------------------------------
           ! [AUDIT] Copy back exchange counts
           If (Allocated(exc_count) .And. C_Associated(d_exc_count)) Then
@@ -584,33 +605,7 @@ Contains
           Call Flush(6)
 
           
-          ! PACKING LOOP (GPU Results -> brout)
-          ! Iterate ita, itc to map (nac, iba) to brout(i)
-          Do ita = 1,ntx
-             ra = nr(ita); za = nz(ita); la = nl(ita); sa = ns(ita)
-             iba = ib_zrls(za,ra,la,(sa+1)/2)
-             ida=id(iba); ima=ia(iba); ibax=iba+nbx
-             na = ita-ima
-             Do itc = 1, ita
-                rc = nr(itc); zc = nz(itc); lc = nl(itc); sc = ns(itc)
-                ibc = ib_zrls(zc,rc,lc,(sc+1)/2)
-                If(ibc /= iba) Cycle
-                imc=ia(ibc)
-                nc = itc-imc
-                
-              i=allibro(iba)+na*(na-1)/2+nc
-                i1=i+nhhdim
-                i2=i+nhhdim2
-                i3=i+nhhdim3
-                nac = na+(nc-1)*ida
-                
-                ! Sum components for brout
-                brout(i ) = brout(i ) + gamma_g_dir(nac,iba) + gamma_g_exc(nac,iba)
-                brout(i1) = brout(i1) + gamma_g_dir(nac,ibax) + gamma_g_exc(nac,ibax) + coulf_g_dir(nac,ibax) + coulf_g_exc(nac,ibax)
-                brout(i2) = brout(i2) + delta_g_dir(nac,iba)
-                brout(i3) = brout(i3) + delta_g_dir(nac,ibax) + coulf_d_dir(nac,ibax)
-             End Do
-          End Do
+
 #if(USE_GPU==1)
         ! Print *, "[DEBUG_HOST] GPU Path Finished. Jumping to 9999."
         goto 9999 ! [DEBUG] Allow CPU path to run after GPU for comparison
@@ -1758,22 +1753,8 @@ Contains
 
     ! The actual calculation of the matrix elements is done below using
     ! the flags that were set on the previous loop
-    ! The actual calculation of the matrix elements is done below using
-    ! the flags that were set on the previous loop
-    Open(NewUnit=ii, File='vr_tr.dat', Access='Stream', Status='Replace')
-    If(Allocated(T_r)) Then
-        Write(ii) T_r
-        Write(*,*) "HFBTHO DEBUG: Dumped T_r."
-    Else
-        Write(*,*) "HFBTHO DEBUG: T_r NOT ALLOCATED!"
-    End If
-    Close(ii)
-    Call Flush(6)
-    
-    Write(*,*) "HFBTHO DEBUG: MatrixElement_r(0,0,0,0,0,0,0,0) (mu1) = ", MatrixElement_r(0,0,0,0,0,0,0,0, mu_g_all(1), bp)
-    Call Flush(6)
-
-     ! Calculate VrGogny matrix elements (clean loop)
+    ! Debug block removed
+    ! Calculate VrGogny matrix elements (clean loop)
      !$OMP PARALLEL &
      !$OMP& SHARED(ilauf,nr_flag,nl_flag,ir_flag,n_g_all,VrGogny,Vr_ig) &
      !$OMP& PRIVATE(ii,nra,nrb,nrc,nrd,nla,nlb,nlc,nld,ir_abcd,ig)
@@ -3871,7 +3852,7 @@ Contains
   !>
   !======================================================================
 
-#if defined(USE_GPU)
+#if(USE_GPU==1)
   Subroutine gpu_copy_gogny_constants()
     Use UNEDF, Only : n_g_all, mu_g_all
     Use Iso_C_Binding
@@ -3881,6 +3862,47 @@ Contains
                        nzz, nzzx, nrr, nll, nss, noo, &
                        nzx, nrx, nlx
     
+    ! [FIX] Allocate and copy SP Constants and Blocks to GPU here, since they are fully initialized
+    Block
+       Integer(C_Int) :: sz
+       If(Associated(nz)) Then
+           sz = Int(Size(nz,1), C_Int)
+           If(C_Associated(Main_State%d_nz)) Call gpu_free(Main_State%d_nz)
+           Call gpu_allocate_integers(sz, Main_State%d_nz)
+           Call gpu_copy_integers_h2d(sz, nz, Main_State%d_nz)
+           
+           sz = Int(Size(nr,1), C_Int)
+           If(C_Associated(Main_State%d_nr)) Call gpu_free(Main_State%d_nr)
+           Call gpu_allocate_integers(sz, Main_State%d_nr)
+           Call gpu_copy_integers_h2d(sz, nr, Main_State%d_nr)
+           
+           sz = Int(Size(nl,1), C_Int)
+           If(C_Associated(Main_State%d_nl)) Call gpu_free(Main_State%d_nl)
+           Call gpu_allocate_integers(sz, Main_State%d_nl)
+           Call gpu_copy_integers_h2d(sz, nl, Main_State%d_nl)
+           
+           sz = Int(Size(ns,1), C_Int)
+           If(C_Associated(Main_State%d_ns)) Call gpu_free(Main_State%d_ns)
+           Call gpu_allocate_integers(sz, Main_State%d_ns)
+           Call gpu_copy_integers_h2d(sz, ns, Main_State%d_ns)
+           
+           sz = Int(Size(id,1), C_Int)
+           If(C_Associated(Main_State%d_id)) Call gpu_free(Main_State%d_id)
+           Call gpu_allocate_integers(sz, Main_State%d_id)
+           Call gpu_copy_integers_h2d(sz, id, Main_State%d_id)
+           
+           sz = Int(Size(ia,1), C_Int)
+           If(C_Associated(Main_State%d_ia)) Call gpu_free(Main_State%d_ia)
+           Call gpu_allocate_integers(sz, Main_State%d_ia)
+           Call gpu_copy_integers_h2d(sz, ia, Main_State%d_ia)
+           
+           sz = Int(Size(allibro,1), C_Int)
+           If(C_Associated(Main_State%d_allibro)) Call gpu_free(Main_State%d_allibro)
+           Call gpu_allocate_integers(sz, Main_State%d_allibro)
+           Call gpu_copy_integers_h2d(sz, allibro, Main_State%d_allibro)
+       End If
+    End Block
+
     If (Allocated(VzGogny)) Then
        Block
          Integer(C_Int) :: sz1, sz2
@@ -4005,6 +4027,7 @@ Contains
           If(C_Associated(d_ib_zrls)) Call gpu_free(d_ib_zrls)
           Call gpu_allocate_integers(sz, d_ib_zrls)
           Call gpu_copy_integers_h2d(sz, map_arr, d_ib_zrls)
+          Write(*,*) "[GPU_DEBUG_ALLOC] d_ib_zrls allocated? ", C_Associated(d_ib_zrls)
 
           If(C_Associated(d_i_zrls)) Call gpu_free(d_i_zrls)
           Call gpu_allocate_integers(sz, d_i_zrls)

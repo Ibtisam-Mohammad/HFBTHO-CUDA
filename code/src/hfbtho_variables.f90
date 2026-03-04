@@ -159,6 +159,7 @@ Module HFBTHO
     Type(C_Ptr) :: d_rk = C_Null_Ptr
     Type(C_Ptr) :: d_ak = C_Null_Ptr
     Type(C_Ptr) :: d_brout = C_Null_Ptr
+    Type(C_Ptr) :: d_brin = C_Null_Ptr
     Type(C_Ptr) :: d_U  = C_Null_Ptr
     
     ! GPU Basis Constants (Blocks)

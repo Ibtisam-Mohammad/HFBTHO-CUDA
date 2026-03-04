@@ -199,14 +199,13 @@ Contains
        c_offset = Int((it - 1), C_Int) * c_nghl
 
        Print *, "[DENSIT_TEST] Launching Kernel for it=", it, " offset=", c_offset, " n_RVqp=", c_n_RVqp, " n_states=", c_n_states
-       Call gpu_launch_densit(c_nghl, c_nb, c_n_states, d_ro, d_tau, d_dro, d_dj, d_aka, &
-             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
-             d_RVqp, d_RUqp, d_QHLA, d_FI2D, d_FI1Z, d_FI1R, &
-             d_ka, d_kd, d_kpwi, d_fn_T, d_fp_T, &
-             c_switch_temp, d_y_opt, c_it, c_is_proton, c_parity, &
-             Main_State%d_id, Main_State%d_ia, Main_State%d_ns, &
-             c_n_RVqp, c_offset)
-       
+               Call gpu_launch_densit(c_nghl, c_nb, c_n_states, d_ro, d_tau, d_dro, d_dj, d_aka, &
+                    d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
+                    d_RVqp, d_RUqp, d_QHLA, d_FI2D, d_FI1Z, d_FI1R, &
+                    d_ka, d_kd, d_kpwi, d_fn_T, d_fp_T, &
+                    c_switch_temp, d_y_opt, c_it, c_is_proton, c_parity, &
+                    Main_State%d_id, Main_State%d_ia, Main_State%d_ns, &
+                    c_n_RVqp, c_offset, 0_C_Int)       
        ! 6. Copy Back Results (Raw Density) - FIX: Preserve previously normalized column
        ! WORKAROUND: Copy entire buffer, but preserve previously normalized column
        If (it == 1) Then

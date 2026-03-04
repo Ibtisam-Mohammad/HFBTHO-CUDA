@@ -3336,10 +3336,12 @@ Contains
        Allocate(Main_State%brin(nhhdim4+lambdaMax),Main_State%brout(nhhdim4+lambdaMax))
     End If
     
-    ! GPU Allocation (brout)
+    ! GPU Allocation (brout and brin)
 #if defined(USE_GPU)
     If (C_Associated(Main_State%d_brout)) Call gpu_free(Main_State%d_brout)
-    Call gpu_allocate_matrices(Int(Size(Main_State%brout), C_Int), 1, Main_State%d_brout)
+    Call gpu_allocate_matrices(Int(Size(Main_State%brout), C_Int), 1_C_Int, Main_State%d_brout)
+    If (C_Associated(Main_State%d_brin)) Call gpu_free(Main_State%d_brin)
+    Call gpu_allocate_matrices(Int(Size(Main_State%brin), C_Int), 1_C_Int, Main_State%d_brin)
 #endif
 
     Call Bind_Globals(Main_State)
@@ -3888,7 +3890,9 @@ Contains
   !=======================================================================
   Subroutine densit()
     Use, Intrinsic :: IEEE_ARITHMETIC
+#if(USE_GPU==1)
     Use HFBTHO_Densit_Testing, Only: test_densit_gpu
+#endif
     Use HFBTHO_Gauss, Only : nghl,nleg,wdcori
     Use HFBTHO, Only : n00max,aka,ro,tau,dro,dj,nablar,nablaz,szfi,sfiz,srfi,sfir,nb,npr_INI,id,ia,Parity, &
                        bloblo,keyblo,ka,kd,y_opt,QHLA_opt,FI2D_opt,FI1Z_opt,FI1R_opt,ns,iiter,blo123d, &
@@ -4960,11 +4964,32 @@ Contains
     !----------------------------------------------
     If(debug_solver >= 1) Call get_CPU_time('broyden',0)
     If(DoMixing) Then
+#if(USE_GPU==1)
+       ! --- GPU Phase 3b: Broyden Update ---
+       ! Ensure brout is synced to GPU (gamdel_gogny might have partially done this, but for Phase 3b bridging we sync)
+       Write(*,*) "[GPU_DEBUG] Copying brout to GPU. Associated=", C_Associated(Main_State%d_brout)
+       Call Flush(6)
+       Call gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)
+       ! Also ensure d_brin is initialized with current brin (needed for mixing)
+       Write(*,*) "[GPU_DEBUG] Copying brin to GPU. Associated=", C_Associated(Main_State%d_brin)
+       Call Flush(6)
+       Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
+       
+       If(neck_constraints) Then
+          Call gpu_broyden_update(Int(nhhdim4+lambdaMax+2, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
+       Else
+          Call gpu_broyden_update(Int(nhhdim4+lambdaMax, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
+       End If
+       
+       ! Copy mixed result back to CPU
+       Call gpu_get_matrix_d2h(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin, brin)
+#else
        If(neck_constraints) Then
           Call broyden_min(nhhdim4+lambdaMax+2,brout,brin,alphamix,si,iiter,nbroyden,bbroyden)
        Else
           Call broyden_min(nhhdim4+lambdaMax,brout,brin,alphamix,si,iiter,nbroyden,bbroyden)
        End If
+#endif
     Else
        bbroyden='N'
        brin=brout

@@ -31,7 +31,7 @@ VERBOSE       = 1
 #                              1: Multi-core mode, single HFBTHO calculation on a subcommunicator; used in standalone
 #                                 applications or ANL optimization
 #                              2: Parallel mass table, driplines or PES mode
-USE_OPENMP = 1
+USE_OPENMP = 0
 USE_MPI    = 0
 # Physics options
 #   - DRIP_LINES ..........: 1, calculates a mass table from dripline to dripline; 0, inactive

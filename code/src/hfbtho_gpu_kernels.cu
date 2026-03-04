@@ -19,6 +19,7 @@ do { \
 extern "C" {
 // Global Handle & Workspace Caching
 cusolverDnHandle_t cusolverH = NULL;
+cublasHandle_t cublasH = NULL;  // Added for linear mixing
 double *d_work_cached = NULL;
 size_t d_work_size_cached = 0;
 int *d_info_cached = NULL;
@@ -30,12 +31,22 @@ void gpu_solver_init() {
             printf("GPU_ERROR: cusolverDnCreate failed\n");
         }
     }
+    if (cublasH == NULL) {
+        cublasStatus_t status = cublasCreate(&cublasH);
+        if (status != CUBLAS_STATUS_SUCCESS) {
+            printf("GPU_ERROR: cublasCreate failed\n");
+        }
+    }
 }
 
 void gpu_solver_finalize() {
     if (cusolverH != NULL) {
         cusolverDnDestroy(cusolverH);
         cusolverH = NULL;
+    }
+    if (cublasH != NULL) {
+        cublasDestroy(cublasH);
+        cublasH = NULL;
     }
     if (d_work_cached != NULL) {
         cudaFree(d_work_cached);
@@ -69,7 +80,14 @@ void gpu_free(void* ptr) {
 
 void gpu_copy_integers_h2d(int size, int* h_ptr, int* d_ptr) {
     size_t sz = (size_t)size * sizeof(int);
-    CHECK_CUDA(cudaMemcpy(d_ptr, h_ptr, sz, cudaMemcpyHostToDevice));
+    // DEBUG PRINT
+    // printf("[DEBUG] gpu_copy_integers_h2d: size=%d, h_ptr=%p, d_ptr=%p\n", size, h_ptr, d_ptr);
+    cudaError_t err = cudaMemcpy(d_ptr, h_ptr, sz, cudaMemcpyHostToDevice);
+    if (err != cudaSuccess) {
+         printf("[GPU_ERROR] gpu_copy_integers_h2d FAILED: size=%d, h_ptr=%p, d_ptr=%p, err=%s\n", 
+                size, h_ptr, d_ptr, cudaGetErrorString(err));
+    }
+    // CHECK_CUDA(cudaMemcpy(d_ptr, h_ptr, sz, cudaMemcpyHostToDevice));
 }
 
 void gpu_get_matrix_d2h(int rows, int cols, double* d_ptr, double* h_ptr) {
@@ -150,12 +168,13 @@ __device__ int dev_rindex(int ra, int rb, int rc, int rd, int la, int lb, int lc
 
 __device__ int dev_ib_zrls(int z, int r, int l, int s_idx, int nzx, int nrx, int nlx, int* d_ib_zrls) {
      if (z < 0 || z > nzx || r < 0 || r > nrx || l < 0 || l > nlx || s_idx < 0 || s_idx > 1) return 0;
-     long long idx = (long long)z + (nzx+1) * (r + (nrx+1) * (l + (nlx+1) * s_idx));
+     long long idx = (long long)(z) + (nzx+1) * (r + (nrx+1) * (l + (nlx+1) * s_idx));
      return d_ib_zrls[idx];
 }
 
 __device__ int dev_i_zrls(int z, int r, int l, int s_idx, int nzx, int nrx, int nlx, int* d_i_zrls) {
-     long long idx = (long long)z + (nzx+1) * (r + (nrx+1) * (l + (nlx+1) * s_idx));
+     if (z < 0 || z > nzx || r < 0 || r > nrx || l < 0 || l > nlx || s_idx < 0 || s_idx > 1) return 0;
+     long long idx = (long long)(z) + (nzx+1) * (r + (nrx+1) * (l + (nlx+1) * s_idx));
      return d_i_zrls[idx];
 }
 
@@ -492,7 +511,7 @@ void gpu_launch_gogny_kernel(
     dim3 grid_p2((n_g_all + 31)/32, ntx, ntx);
 
     int n_z_dim = nzx + 1;
-    size_t zrho_total_size = (size_t)n_g_all * (n_rlx+1)*(n_rlx+1) * 2 * 2 * (nox+2) * 6 * sizeof(double);
+    size_t zrho_total_size = (size_t)n_g_all * (nrx+1)*(nrx+1) * 2 * 2 * (nox+2) * 6 * sizeof(double);
 
     for(int nzac = 1; nzac <= n_z_dim*n_z_dim; nzac++) {
         int zc = (nzac - 1) % n_z_dim;
@@ -507,7 +526,438 @@ void gpu_launch_gogny_kernel(
 }
 
 // ----------------------------------------------------------------------
-// SOLVER WRAPPERS (cuSolver)
+// PACK BROUT KERNEL (Phase 3b: GPU Packing)
+// ----------------------------------------------------------------------
+// Packs d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir into d_brout on GPU
+// Parallelization: One thread per (ita, itc) pair
+__global__ void k_pack_brout(
+    int ntx, int nbx, int ndx, int nhhdim,
+    double* d_gamma_g_dir, double* d_gamma_g_exc, double* d_delta_g_dir,
+    double* d_coulf_g_dir, double* d_coulf_g_exc, double* d_coulf_d_dir,
+    double* d_brout, int brout_size,
+    int* d_nz, int* d_nr, int* d_nl, int* d_ns,
+    int* d_ib_zrls, int* d_id, int* d_ia, int* d_allibro,
+    int nzx, int nrx, int nlx, int gamma_stride, int icou
+) {
+    int ita = blockIdx.x * blockDim.x + threadIdx.x + 1; // 1-based
+    int itc = blockIdx.y * blockDim.y + threadIdx.y + 1; // 1-based
+    
+    if (ita > ntx || itc > ita) return;
+    
+    // Get quantum numbers for A
+    int za = d_nz[ita-1];
+    int ra = d_nr[ita-1];
+    int la = d_nl[ita-1];
+    int sa = d_ns[ita-1];
+    
+    // Lookup iba using d_ib_zrls
+    int iba = dev_ib_zrls(za, ra, la, (sa+1)/2, nzx, nrx, nlx, d_ib_zrls);
+    
+    if (iba < 1 || iba > nbx) return;
+    
+    int ida = d_id[iba-1];
+    int ima = d_ia[iba-1];
+    int ibax = iba + nbx;
+    int na = ita - ima;
+    
+    // Get quantum numbers for C
+    int zc = d_nz[itc-1];
+    int rc = d_nr[itc-1];
+    int lc = d_nl[itc-1];
+    int sc = d_ns[itc-1];
+    
+    // Lookup ibc
+    int ibc = dev_ib_zrls(zc, rc, lc, (sc+1)/2, nzx, nrx, nlx, d_ib_zrls);
+    
+    if (ibc != iba) return;
+    
+    int imc = d_ia[ibc-1];
+    int nc = itc - imc;
+    
+    // Calculate index i into brout (1-based)
+    // Fortran: i=allibro(iba)+na*(na-1)/2+nc
+    int i = d_allibro[iba-1] + na*(na-1)/2 + nc;
+    
+    int i1 = i + nhhdim;
+    int i2 = i + 2*nhhdim;  // Approximate
+    int i3 = i + 3*nhhdim;
+    
+    int nac = na + (nc-1)*ida;
+    
+    // Gamma index logic (nac, iba)
+    size_t gamma_idx_n = (size_t)(nac-1) + (size_t)(iba-1) * gamma_stride;
+    size_t gamma_idx_x = (size_t)(nac-1) + (size_t)(ibax-1) * gamma_stride;
+    
+    // Bounds Check for writes
+    if (i-1 < 0 || i3-1 >= brout_size) {
+        printf("[GPU_ERROR] k_pack_brout OOB Write! i=%d, i3=%d, brout_size=%d, iba=%d, Thread=(%d,%d), Block=(%d,%d)\n", 
+               i, i3, brout_size, iba, threadIdx.x, threadIdx.y, blockIdx.x, blockIdx.y);
+        return; 
+    }
+
+    // Pack to brout (atomic to handle potential race conditions)
+    double gamma_n = d_gamma_g_dir[gamma_idx_n] + d_gamma_g_exc[gamma_idx_n];
+    double delta_n = d_delta_g_dir[gamma_idx_n];
+    
+    double gamma_p = d_gamma_g_dir[gamma_idx_x] + d_gamma_g_exc[gamma_idx_x];
+    double delta_p = d_delta_g_dir[gamma_idx_x];
+    
+    if (icou != 0) {
+        // Coulomb is enabled, add Coulomb terms (pointers must be valid)
+        gamma_p += d_coulf_g_dir[gamma_idx_x] + d_coulf_g_exc[gamma_idx_x];
+        delta_p += d_coulf_d_dir[gamma_idx_x];
+    }
+
+    if (i-1 < 5) {
+        printf("[GPU_TRACE_PACK] i=%d sum=%.4e dir=%.4e exc=%.4e idx=%llu\n", 
+               i, gamma_n, d_gamma_g_dir[gamma_idx_n], d_gamma_g_exc[gamma_idx_n], (unsigned long long)gamma_idx_n);
+    }
+
+    atomicAdd(&d_brout[i-1],  gamma_n);
+    atomicAdd(&d_brout[i1-1], gamma_p);
+    atomicAdd(&d_brout[i2-1], delta_n);
+    atomicAdd(&d_brout[i3-1], delta_p);
+}
+
+// Wrapper
+void gpu_pack_brout(
+    int ntx, int nbx, int ndx, int nhhdim,
+    double* d_gamma_g_dir, double* d_gamma_g_exc, double* d_delta_g_dir,
+    double* d_coulf_g_dir, double* d_coulf_g_exc, double* d_coulf_d_dir,
+    double* d_brout, int brout_size,
+    int* d_nz, int* d_nr, int* d_nl, int* d_ns,
+    int* d_ib_zrls, int* d_id, int* d_ia, int* d_allibro,
+    int nzx, int nrx, int nlx, int gamma_stride, int icou
+) {
+    if (d_brout == NULL) {
+        fprintf(stderr, "GPU_FATAL: d_brout is NULL in gpu_pack_brout\n");
+        return;
+    }
+
+    // DEBUG ARGS
+    printf("[GPU_DEBUG_WRAPPER] Args: ntx=%d nbx=%d ndx=%d nhhdim=%d stride=%d icou=%d brout_sz=%d\n", 
+           ntx, nbx, ndx, nhhdim, gamma_stride, icou, brout_size);
+    printf("[GPU_DEBUG_WRAPPER] Ptrs: gamma=%p delta=%p brout=%p ib=%p nz=%p\n",
+           d_gamma_g_dir, d_delta_g_dir, d_brout, d_ib_zrls, d_nz);
+
+    dim3 threads(16, 16);
+    dim3 blocks((ntx + 15)/16, (ntx + 15)/16);
+    
+    k_pack_brout<<<blocks, threads>>>(
+        ntx, nbx, ndx, nhhdim,
+        d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
+        d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir,
+        d_brout, brout_size,
+        d_nz, d_nr, d_nl, d_ns,
+        d_ib_zrls, d_id, d_ia, d_allibro,
+        nzx, nrx, nlx, gamma_stride, icou
+    );
+    cudaDeviceSynchronize();
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+       printf("[GPU_ERROR] k_pack_brout LAUNCH/EXEC FAILED: %s\n", cudaGetErrorString(err));
+    } else {
+       printf("[DEBUG] k_pack_brout exec success (Sync checked).\n");
+    }
+}
+// ----------------------------------------------------------------------
+
+// ----------------------------------------------------------------------
+// LINEAR MIXING KERNEL (Phase 3b: GPU Mixing)
+// ----------------------------------------------------------------------
+// Performs linear mixing on GPU:
+//   vout = vout - vin  (compute residual)
+//   si = max(|vout|)   (convergence check)
+//   vin = vin + alpha * vout (mixing step)
+// Arguments:
+//   n:      Size of vectors
+//   alpha:  Mixing parameter
+//   d_vout: Device pointer to vout (modified: becomes residual)
+//   d_vin:  Device pointer to vin (modified: mixed result)
+//   si:     Host pointer to store max residual
+void gpu_linear_mixing(int n, double alpha, double* d_vout, double* d_vin, double* si) {
+    if (cublasH == NULL) {
+        printf("[GPU_WARN] gpu_linear_mixing: cuBLAS not initialized. Calling gpu_solver_init.\n");
+        gpu_solver_init();
+    }
+    
+    // Step 1: vout = vout - vin (compute residual: sf = -1)
+    double sf = -1.0;
+    cublasStatus_t status = cublasDaxpy(cublasH, n, &sf, d_vin, 1, d_vout, 1);
+    if (status != CUBLAS_STATUS_SUCCESS) {
+        printf("[GPU_ERROR] gpu_linear_mixing: cublasDaxpy (residual) failed. Status=%d\n", status);
+        return;
+    }
+    
+    // Step 2: si = max(|vout|) using cublasIdamax
+    int max_idx = 0;
+    status = cublasIdamax(cublasH, n, d_vout, 1, &max_idx);
+    if (status != CUBLAS_STATUS_SUCCESS) {
+        printf("[GPU_ERROR] gpu_linear_mixing: cublasIdamax failed. Status=%d\n", status);
+        *si = 0.0;
+    } else if (max_idx > 0 && max_idx <= n) {
+        // Copy max value from device to host (max_idx is 1-based)
+        double max_val;
+        cudaMemcpy(&max_val, d_vout + max_idx - 1, sizeof(double), cudaMemcpyDeviceToHost);
+        *si = fabs(max_val);
+    } else {
+        *si = 0.0;
+    }
+    
+    // Step 3: vin = vin + alpha * vout (DAXPY: y = y + alpha*x)
+    status = cublasDaxpy(cublasH, n, &alpha, d_vout, 1, d_vin, 1);
+    if (status != CUBLAS_STATUS_SUCCESS) {
+        printf("[GPU_ERROR] gpu_linear_mixing: cublasDaxpy (mixing) failed. Status=%d\n", status);
+        return;
+    }
+    
+    cudaDeviceSynchronize();
+    printf("[DEBUG] gpu_linear_mixing complete. n=%d, alpha=%.4f, si=%.6e\n", n, alpha, *si);
+}
+
+// ----------------------------------------------------------------------
+// BROYDEN UPDATE KERNEL (Phase 3b: Full GPU Mixing)
+// ----------------------------------------------------------------------
+// Implements Modified Broyden's method with history on GPU.
+// Based on D.D. Johnson, PRB 38, 12807 (1988).
+//
+// Arguments:
+//   n:         Vector dimension
+//   m:         History depth (max iterations to store)
+//   iter:      Current iteration (1-based)
+//   alpha:     Mixing parameter
+//   d_vout:    Current output (will become residual: vout = vout - vin)
+//   d_vin:     Previous input (will become mixed result)
+//   d_df:      History matrix for df (n x m), device pointer
+//   d_dv:      History matrix for dv (n x m), device pointer  
+//   d_curv:    Temporary workspace (size n), device pointer
+//   h_work:    Host workspace (size m), host pointer
+//   si:        Max residual (output)
+//   bbroyden:  'B' for Broyden, 'L' for linear (output)
+
+// Persistent global storage for Broyden history
+static double* d_df_global = NULL;
+static double* d_dv_global = NULL;
+static double* d_curv_global = NULL;
+static double* d_work_broyden = NULL;  // GPU workspace for beta matrix operations
+static double* h_beta = NULL;          // Host beta matrix
+static double* h_work_cpu = NULL;      // Host workspace for work(m)
+static int broyden_n_cached = 0;
+static int broyden_m_cached = 0;
+static double w0_global = 0.01;
+
+void gpu_broyden_update(int n, int m, int iter, double alpha, 
+                        double* d_vout, double* d_vin,
+                        double* si, char* bbroyden) {
+    if (cublasH == NULL) {
+        printf("[GPU_WARN] gpu_broyden_update: cuBLAS not initialized.\n");
+        gpu_solver_init();
+    }
+    
+    cublasStatus_t cstat;
+    double one = 1.0, neg_one = -1.0, zero_d = 0.0;
+    
+    // Step 1: vout = vout - vin (compute residual)
+    cstat = cublasDaxpy(cublasH, n, &neg_one, d_vin, 1, d_vout, 1);
+    if (cstat != CUBLAS_STATUS_SUCCESS) {
+        printf("[GPU_ERROR] gpu_broyden_update: residual DAXPY failed.\n");
+        return;
+    }
+    
+    // Step 2: si = max(|vout|)
+    int max_idx = 0;
+    cstat = cublasIdamax(cublasH, n, d_vout, 1, &max_idx);
+    if (cstat == CUBLAS_STATUS_SUCCESS && max_idx > 0 && max_idx <= n) {
+        double max_val;
+        cudaMemcpy(&max_val, d_vout + max_idx - 1, sizeof(double), cudaMemcpyDeviceToHost);
+        *si = fabs(max_val);
+    } else {
+        *si = 0.0;
+    }
+    
+    // Linear mixing fallback for m <= 0 or first iteration
+    if (m <= 0) {
+        *bbroyden = 'L';
+        double xmix = alpha;
+        cstat = cublasDaxpy(cublasH, n, &xmix, d_vout, 1, d_vin, 1);
+        cudaDeviceSynchronize();
+        printf("[DEBUG] gpu_broyden_update: Linear mixing (m<=0). si=%.6e\n", *si);
+        return;
+    }
+    
+    if (iter == 0) {
+        *bbroyden = 'L';
+        cstat = cublasDaxpy(cublasH, n, &alpha, d_vout, 1, d_vin, 1);
+        cudaDeviceSynchronize();
+        printf("[DEBUG] gpu_broyden_update: Linear mixing (iter=0). si=%.6e\n", *si);
+        return;
+    }
+    
+    // Allocate/reallocate history if needed
+    if (d_df_global == NULL || broyden_n_cached != n || broyden_m_cached != m) {
+        // Free old allocations
+        if (d_df_global) cudaFree(d_df_global);
+        if (d_dv_global) cudaFree(d_dv_global);
+        if (d_curv_global) cudaFree(d_curv_global);
+        if (d_work_broyden) cudaFree(d_work_broyden);
+        if (h_beta) free(h_beta);
+        if (h_work_cpu) free(h_work_cpu);
+        
+        // Allocate new
+        cudaMalloc(&d_df_global, (size_t)n * m * sizeof(double));
+        cudaMalloc(&d_dv_global, (size_t)n * m * sizeof(double));
+        cudaMalloc(&d_curv_global, (size_t)n * sizeof(double));
+        cudaMalloc(&d_work_broyden, (size_t)m * m * sizeof(double));
+        cudaMemset(d_df_global, 0, (size_t)n * m * sizeof(double));
+        cudaMemset(d_dv_global, 0, (size_t)n * m * sizeof(double));
+        
+        h_beta = (double*)malloc(m * m * sizeof(double));
+        h_work_cpu = (double*)malloc(m * sizeof(double));
+        
+        broyden_n_cached = n;
+        broyden_m_cached = m;
+        w0_global = 0.01;
+        
+        printf("[DEBUG] gpu_broyden_update: Allocated history. n=%d, m=%d\n", n, m);
+    }
+    
+    int iter_used = (iter - 1 < m) ? (iter - 1) : m;
+    int ipos = ((iter - 2) % m);  // 0-based position for previous iteration
+    int inext = ((iter - 1) % m); // 0-based position for current iteration
+    
+    // Update history from previous iteration (if iter > 1)
+    if (iter > 1 && ipos >= 0) {
+        // df(:,ipos) = vout - df(:,ipos)  and  dv(:,ipos) = vin - dv(:,ipos)
+        double* d_df_col = d_df_global + (size_t)ipos * n;
+        double* d_dv_col = d_dv_global + (size_t)ipos * n;
+        
+        // First scale current df/dv by -1, then add vout/vin
+        cstat = cublasDscal(cublasH, n, &neg_one, d_df_col, 1);
+        cstat = cublasDaxpy(cublasH, n, &one, d_vout, 1, d_df_col, 1);
+        cstat = cublasDscal(cublasH, n, &neg_one, d_dv_col, 1);
+        cstat = cublasDaxpy(cublasH, n, &one, d_vin, 1, d_dv_col, 1);
+        
+        // Normalize: normi = 1 / ||df(:,ipos)||
+        double norm_df;
+        cstat = cublasDnrm2(cublasH, n, d_df_col, 1, &norm_df);
+        if (norm_df > 1e-14) {
+            double normi = 1.0 / norm_df;
+            cstat = cublasDscal(cublasH, n, &normi, d_df_col, 1);
+            cstat = cublasDscal(cublasH, n, &normi, d_dv_col, 1);
+        }
+    }
+    
+    // Build beta matrix: beta(i,j) = df(:,j)' * df(:,i) for i <= j
+    // beta(i,i) = 1 + w0^2
+    memset(h_beta, 0, m * m * sizeof(double));
+    for (int i = 0; i < iter_used; i++) {
+        double* d_df_i = d_df_global + (size_t)i * n;
+        for (int j = i; j < iter_used; j++) {
+            double* d_df_j = d_df_global + (size_t)j * n;
+            double dot_val;
+            cstat = cublasDdot(cublasH, n, d_df_j, 1, d_df_i, 1, &dot_val);
+            h_beta[i + j * m] = dot_val;
+            h_beta[j + i * m] = dot_val; // Symmetric
+        }
+        h_beta[i + i * m] = 1.0 + w0_global * w0_global;
+    }
+    
+    // Invert beta using LAPACK on CPU (beta is small: m x m, typically 7x7)
+    // For simplicity, we use Cholesky since beta is SPD: dpotrf + dpotri
+    int info = 0;
+    extern void dpotrf_(char*, int*, double*, int*, int*);
+    extern void dpotri_(char*, int*, double*, int*, int*);
+    char uplo = 'U';
+    dpotrf_(&uplo, &iter_used, h_beta, &m, &info);
+    if (info != 0) {
+        printf("[GPU_WARN] gpu_broyden_update: dpotrf failed (info=%d). Falling back to linear.\n", info);
+        *bbroyden = 'L';
+        double sf = alpha * 0.5;
+        cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
+        cudaDeviceSynchronize();
+        return;
+    }
+    dpotri_(&uplo, &iter_used, h_beta, &m, &info);
+    if (info != 0) {
+        printf("[GPU_WARN] gpu_broyden_update: dpotri failed (info=%d). Falling back to linear.\n", info);
+        *bbroyden = 'L';
+        double sf = alpha * 0.5;
+        cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
+        cudaDeviceSynchronize();
+        return;
+    }
+    // Fill symmetric part
+    for (int i = 0; i < iter_used; i++) {
+        for (int j = i + 1; j < iter_used; j++) {
+            h_beta[j + i * m] = h_beta[i + j * m];
+        }
+    }
+    
+    // Compute work(i) = df(:,i)' * vout
+    for (int i = 0; i < iter_used; i++) {
+        double* d_df_i = d_df_global + (size_t)i * n;
+        double dot_val;
+        cstat = cublasDdot(cublasH, n, d_df_i, 1, d_vout, 1, &dot_val);
+        h_work_cpu[i] = dot_val;
+    }
+    
+    // Compute curv = alpha * vout
+    cstat = cublasDcopy(cublasH, n, d_vout, 1, d_curv_global, 1);
+    cstat = cublasDscal(cublasH, n, &alpha, d_curv_global, 1);
+    
+    // curv = curv - sum_i gamma_i * (dv(:,i) + alpha * df(:,i))
+    // where gamma_i = sum_j beta(j,i) * work(j)
+    for (int i = 0; i < iter_used; i++) {
+        double gamma = 0.0;
+        for (int j = 0; j < iter_used; j++) {
+            gamma += h_beta[j + i * m] * h_work_cpu[j];
+        }
+        double neg_gamma = -gamma;
+        double neg_gamma_alpha = -gamma * alpha;
+        double* d_dv_i = d_dv_global + (size_t)i * n;
+        double* d_df_i = d_df_global + (size_t)i * n;
+        cstat = cublasDaxpy(cublasH, n, &neg_gamma, d_dv_i, 1, d_curv_global, 1);
+        cstat = cublasDaxpy(cublasH, n, &neg_gamma_alpha, d_df_i, 1, d_curv_global, 1);
+    }
+    
+    // Save current vout and vin to history for next iteration
+    double* d_df_next = d_df_global + (size_t)inext * n;
+    double* d_dv_next = d_dv_global + (size_t)inext * n;
+    cstat = cublasDcopy(cublasH, n, d_vout, 1, d_df_next, 1);
+    cstat = cublasDcopy(cublasH, n, d_vin, 1, d_dv_next, 1);
+    
+    // Curvature check: curvature = vout' * curv
+    double curvature;
+    cstat = cublasDdot(cublasH, n, d_vout, 1, d_curv_global, 1, &curvature);
+    
+    if (curvature > -1.0) {
+        // Broyden mixing: vin = vin + curv
+        *bbroyden = 'B';
+        cstat = cublasDaxpy(cublasH, n, &one, d_curv_global, 1, d_vin, 1);
+    } else {
+        // Fallback to linear with reduced mixing
+        *bbroyden = 'L';
+        double sf = alpha * 0.5;
+        cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
+    }
+    
+    cudaDeviceSynchronize();
+    printf("[DEBUG] gpu_broyden_update: iter=%d, iter_used=%d, curv=%.4f, bbroyden='%c', si=%.6e\n", 
+           iter, iter_used, curvature, *bbroyden, *si);
+}
+
+// Cleanup function for Broyden history
+void gpu_broyden_cleanup() {
+    if (d_df_global) { cudaFree(d_df_global); d_df_global = NULL; }
+    if (d_dv_global) { cudaFree(d_dv_global); d_dv_global = NULL; }
+    if (d_curv_global) { cudaFree(d_curv_global); d_curv_global = NULL; }
+    if (d_work_broyden) { cudaFree(d_work_broyden); d_work_broyden = NULL; }
+    if (h_beta) { free(h_beta); h_beta = NULL; }
+    if (h_work_cpu) { free(h_work_cpu); h_work_cpu = NULL; }
+    broyden_n_cached = 0;
+    broyden_m_cached = 0;
+    printf("[DEBUG] gpu_broyden_cleanup: Broyden history freed.\n");
+}
 // ----------------------------------------------------------------------
 
 // Wrapper for DSYEVD (Divide and Conquer Diagonalization)

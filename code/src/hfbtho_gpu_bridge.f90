@@ -101,6 +101,39 @@ Module HFBTHO_GPU
         End Subroutine gpu_launch_gogny_kernel
 
 
+        Subroutine gpu_pack_brout(ntx, nbx, ndx, nhhdim, &
+             d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
+             d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
+             d_brout, brout_size, &
+             d_nz, d_nr, d_nl, d_ns, &
+             d_ib_zrls, d_id, d_ia, d_allibro, &
+             nzx, nrx, nlx, gamma_stride, icou) Bind(C, Name="gpu_pack_brout")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: ntx, nbx, ndx, nhhdim, brout_size, nzx, nrx, nlx, gamma_stride, icou
+             Type(C_Ptr), Value :: d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir
+             Type(C_Ptr), Value :: d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir
+             Type(C_Ptr), Value :: d_brout
+             Type(C_Ptr), Value :: d_nz, d_nr, d_nl, d_ns, d_ib_zrls, d_id, d_ia, d_allibro
+        End Subroutine gpu_pack_brout
+
+        Subroutine gpu_broyden_update(n, m, iter, alpha, d_vout, d_vin, si, bbroyden) Bind(C, Name="gpu_broyden_update")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: n, m, iter
+             Real(C_Double), Value :: alpha
+             Type(C_Ptr), Value :: d_vout, d_vin
+             Real(C_Double), Intent(Out) :: si
+             Character(Kind=C_Char), Intent(Out) :: bbroyden
+        End Subroutine gpu_broyden_update
+
+        Subroutine gpu_normalize_density(d_ro, d_tau, d_dro, d_dj, d_aka, &
+             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, piu, nghl, offset) Bind(C, Name="gpu_normalize_density")
+             Use Iso_C_Binding
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori
+             Real(C_Double), Value :: piu
+             Integer(C_Int), Value :: nghl, offset
+        End Subroutine gpu_normalize_density
+
         Subroutine gpu_launch_densit(nghl, nb, n_states, d_ro, d_tau, d_dro, d_dj, d_aka, &
              d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
              d_RVqp, d_RUqp, d_QHLA, d_FI2D, d_FI1Z, d_FI1R, &
