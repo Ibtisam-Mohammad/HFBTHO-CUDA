@@ -116,6 +116,31 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_nz, d_nr, d_nl, d_ns, d_ib_zrls, d_id, d_ia, d_allibro
         End Subroutine gpu_pack_brout
 
+        Subroutine gpu_launch_field_skyrme(nghl, d_scalars, d_ro, d_tau, d_dro, d_dj, d_aka, &
+             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp) Bind(C, Name="gpu_launch_field_skyrme")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl
+             Type(C_Ptr), Value :: d_scalars
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+             Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+        End Subroutine gpu_launch_field_skyrme
+
+        Subroutine gpu_launch_pack_skyrme(nghl, nbx, nhhdim, brout_size, d_id, d_ia, d_ns, d_allibro, d_y, &
+             d_QHLA, d_FI1R, d_FI1Z, d_FI2D, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, d_brout) Bind(C, Name="gpu_launch_pack_skyrme")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, nbx, nhhdim, brout_size
+             Type(C_Ptr), Value :: d_id, d_ia, d_ns, d_allibro, d_y
+             Type(C_Ptr), Value :: d_QHLA, d_FI1R, d_FI1Z, d_FI2D
+             Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, d_brout
+        End Subroutine gpu_launch_pack_skyrme
+
         Subroutine gpu_broyden_update(n, m, iter, alpha, d_vout, d_vin, si, bbroyden) Bind(C, Name="gpu_broyden_update")
              Use Iso_C_Binding
              Integer(C_Int), Value :: n, m, iter

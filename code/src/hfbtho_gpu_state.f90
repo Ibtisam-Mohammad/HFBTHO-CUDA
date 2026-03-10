@@ -23,6 +23,22 @@ Module HFBTHO_GPU_State
   Type(C_PTR), Save :: d_srfi_persist = C_NULL_PTR
   Type(C_PTR), Save :: d_sfir_persist = C_NULL_PTR
 
+  ! Persistent device pointers for skyrme fields (14 fields)
+  Type(C_PTR), Save :: d_vn_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_vp_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_dvn_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_dvp_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_vrn_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_vrp_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_vzn_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_vzp_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_vdn_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_vdp_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_vsn_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_vsp_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_vhbn_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_vhbp_persist = C_NULL_PTR
+
   ! Normalized Density Pointers (Aliases or separate buffers? Alias for now)
   ! We will normalize in-place, so these point to the same memory.
   
@@ -60,6 +76,22 @@ Contains
     Call gpu_allocate_matrices(nghl, 2_4, d_srfi_persist)
     Call gpu_allocate_matrices(nghl, 2_4, d_sfir_persist)
     
+    ! Allocate skyrme fields
+    Call gpu_allocate_matrices(nghl, 1_4, d_vn_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vp_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_dvn_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_dvp_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vrn_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vrp_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vzn_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vzp_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vdn_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vdp_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vsn_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vsp_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vhbn_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vhbp_persist)
+    
     ! Allocate normalization weights (nghl x 1)
     Call gpu_allocate_matrices(nghl, 1_4, d_wdcori_persist)
     
@@ -85,6 +117,22 @@ Contains
     Call gpu_free(d_sfiz_persist)
     Call gpu_free(d_srfi_persist)
     Call gpu_free(d_sfir_persist)
+    
+    Call gpu_free(d_vn_persist)
+    Call gpu_free(d_vp_persist)
+    Call gpu_free(d_dvn_persist)
+    Call gpu_free(d_dvp_persist)
+    Call gpu_free(d_vrn_persist)
+    Call gpu_free(d_vrp_persist)
+    Call gpu_free(d_vzn_persist)
+    Call gpu_free(d_vzp_persist)
+    Call gpu_free(d_vdn_persist)
+    Call gpu_free(d_vdp_persist)
+    Call gpu_free(d_vsn_persist)
+    Call gpu_free(d_vsp_persist)
+    Call gpu_free(d_vhbn_persist)
+    Call gpu_free(d_vhbp_persist)
+    
     Call gpu_free(d_wdcori_persist)
     
     d_ro_persist = C_NULL_PTR
