@@ -62,33 +62,30 @@ Contains
     ! 2. ONE-TIME CONSTANT INITIALIZATION
     ! --------------------------------------------------------------------------
     Block
-       Type(C_Ptr), Save :: d_QHLA=C_Null_Ptr, d_FI2D=C_Null_Ptr, d_FI1Z=C_Null_Ptr, d_FI1R=C_Null_Ptr
        Type(C_Ptr), Save :: d_ka=C_Null_Ptr, d_kd=C_Null_Ptr, d_fn_T=C_Null_Ptr, d_fp_T=C_Null_Ptr
-       Type(C_Ptr), Save :: d_y_opt=C_Null_Ptr
        Type(C_Ptr), Save :: d_id=C_Null_Ptr, d_ia=C_Null_Ptr, d_ns=C_Null_Ptr
        Logical, Save :: constants_initialized = .False.
-       
+
        If (.Not. constants_initialized) Then
             dim_QHLA_1 = Size(QHLA_opt, 1)
             dim_QHLA_2 = Size(QHLA_opt, 2)
             n_ka = Size(ka)
-            
-            Call gpu_allocate_matrices(Int(dim_QHLA_1, C_Int), Int(dim_QHLA_2, C_Int), d_QHLA)
-            Call gpu_copy_matrix_h2d(Int(dim_QHLA_1, C_Int), Int(dim_QHLA_2, C_Int), QHLA_opt, d_QHLA)
-            
-            Call gpu_allocate_matrices(Int(dim_QHLA_1, C_Int), Int(dim_QHLA_2, C_Int), d_FI2D)
-            Call gpu_copy_matrix_h2d(Int(dim_QHLA_1, C_Int), Int(dim_QHLA_2, C_Int), FI2D_opt, d_FI2D)
-            
-            Call gpu_allocate_matrices(Int(dim_QHLA_1, C_Int), Int(dim_QHLA_2, C_Int), d_FI1Z)
-            Call gpu_copy_matrix_h2d(Int(dim_QHLA_1, C_Int), Int(dim_QHLA_2, C_Int), FI1Z_opt, d_FI1Z)
-            
-            Call gpu_allocate_matrices(Int(dim_QHLA_1, C_Int), Int(dim_QHLA_2, C_Int), d_FI1R)
-            Call gpu_copy_matrix_h2d(Int(dim_QHLA_1, C_Int), Int(dim_QHLA_2, C_Int), FI1R_opt, d_FI1R)
-            
+
+            Call gpu_allocate_matrices(Int(dim_QHLA_1, C_Int), Int(dim_QHLA_2, C_Int), d_QHLA_persist)
+            Call gpu_copy_matrix_h2d(Int(dim_QHLA_1, C_Int), Int(dim_QHLA_2, C_Int), QHLA_opt, d_QHLA_persist)
+
+            Call gpu_allocate_matrices(Int(dim_QHLA_1, C_Int), Int(dim_QHLA_2, C_Int), d_FI2D_persist)
+            Call gpu_copy_matrix_h2d(Int(dim_QHLA_1, C_Int), Int(dim_QHLA_2, C_Int), FI2D_opt, d_FI2D_persist)
+
+            Call gpu_allocate_matrices(Int(dim_QHLA_1, C_Int), Int(dim_QHLA_2, C_Int), d_FI1Z_persist)
+            Call gpu_copy_matrix_h2d(Int(dim_QHLA_1, C_Int), Int(dim_QHLA_2, C_Int), FI1Z_opt, d_FI1Z_persist)
+
+            Call gpu_allocate_matrices(Int(dim_QHLA_1, C_Int), Int(dim_QHLA_2, C_Int), d_FI1R_persist)
+            Call gpu_copy_matrix_h2d(Int(dim_QHLA_1, C_Int), Int(dim_QHLA_2, C_Int), FI1R_opt, d_FI1R_persist)
+
             ! Y_opt
-            Call gpu_allocate_matrices(c_nghl, 1, d_y_opt)
-            Call gpu_copy_matrix_h2d(c_nghl, 1, y_opt, d_y_opt)
-            
+            Call gpu_allocate_matrices(c_nghl, 1, d_y_opt_persist)
+            Call gpu_copy_matrix_h2d(c_nghl, 1, y_opt, d_y_opt_persist)            
             ! Integers ka, kd, id, ia, ns
             Call gpu_allocate_integers(Int(n_ka, C_Int), d_ka)
             Call gpu_copy_integers_h2d(Int(n_ka, C_Int), ka, d_ka)
@@ -168,9 +165,14 @@ Contains
           Call gpu_allocate_matrices(c_n_RVqp, 1, d_RUqp)
           Call gpu_copy_matrix_h2d(c_n_RVqp, 1, p_RUqp, d_RUqp)
           
-          c_n_states = Int(Size(p_Kpwi), C_Int)
-          Call gpu_allocate_integers(c_n_states, d_kpwi)
-          Call gpu_copy_integers_h2d(c_n_states, p_Kpwi, d_kpwi)
+          If (Associated(p_Kpwi)) Then
+             c_n_states = Int(Size(p_Kpwi), C_Int)
+             Call gpu_allocate_integers(c_n_states, d_kpwi)
+             Call gpu_copy_integers_h2d(c_n_states, p_Kpwi, d_kpwi)
+          Else
+             c_n_states = 0
+             d_kpwi = C_Null_Ptr
+          End If
           
           c_offset = Int((it - 1), C_Int) * c_nghl
           dim_QHLA_1 = Size(QHLA_opt, 1)
@@ -178,9 +180,9 @@ Contains
           Call gpu_launch_densit(c_nghl, c_nb, c_n_states, &
                 d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, d_aka_persist, &
                 d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
-                d_RVqp, d_RUqp, d_QHLA, d_FI2D, d_FI1Z, d_FI1R, &
+                d_RVqp, d_RUqp, d_QHLA_persist, d_FI2D_persist, d_FI1Z_persist, d_FI1R_persist, &
                 d_ka, d_kd, d_kpwi, d_fn_T, d_fp_T, &
-                c_switch_temp, d_y_opt, c_it, c_is_proton, c_parity, &
+                c_switch_temp, d_y_opt_persist, c_it, c_is_proton, c_parity, &
                 d_id, d_ia, d_ns, &
                 c_n_RVqp, c_offset, Int(dim_QHLA_1, C_Int))
                 

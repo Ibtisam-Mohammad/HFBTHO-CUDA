@@ -11,39 +11,46 @@ Module HFBTHO_GPU_State
   Implicit None
 
   ! Persistent device pointers for density fields (11 fields)
-  Type(C_PTR), Save :: d_ro_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_tau_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_dro_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_dj_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_aka_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_nablar_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_nablaz_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_szfi_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_sfiz_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_srfi_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_sfir_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_ro_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_tau_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_dro_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_dj_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_aka_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_nablar_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_nablaz_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_szfi_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_sfiz_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_srfi_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_sfir_persist = C_NULL_PTR
+
+  ! Persistent device pointers for packing inputs
+  Type(C_PTR), Save, Public :: d_QHLA_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_FI2D_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_FI1Z_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_FI1R_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_y_opt_persist = C_NULL_PTR
 
   ! Persistent device pointers for skyrme fields (14 fields)
-  Type(C_PTR), Save :: d_vn_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_vp_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_dvn_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_dvp_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_vrn_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_vrp_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_vzn_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_vzp_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_vdn_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_vdp_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_vsn_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_vsp_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_vhbn_persist = C_NULL_PTR
-  Type(C_PTR), Save :: d_vhbp_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vn_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vp_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_dvn_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_dvp_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vrn_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vrp_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vzn_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vzp_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vdn_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vdp_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vsn_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vsp_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vhbn_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vhbp_persist = C_NULL_PTR
 
   ! Normalized Density Pointers (Aliases or separate buffers? Alias for now)
   ! We will normalize in-place, so these point to the same memory.
   
   ! Normalization factors (copied once per iteration set)
-  Type(C_PTR), Save :: d_wdcori_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_wdcori_persist = C_NULL_PTR
   
   ! State tracking
   Logical, Save :: gpu_state_initialized = .False.

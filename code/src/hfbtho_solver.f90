@@ -4380,7 +4380,8 @@ Contains
   !=======================================================================
   Subroutine field()
     Use UNEDF, Only: calculate_U_parameters,TDDFT_compatibility,Urhorho,Urhotau,UrhoDrho,Unablarho, &
-                     UJnablarho,UrhonablaJ,UJJ,UJabJba,UFnonstdr,Vexternal,Ctau,CpV0,CpV1,CExPar,use_TMR_pairing
+                     UJnablarho,UrhonablaJ,UJJ,UJabJba,UFnonstdr,Vexternal,Ctau,CpV0,CpV1,CExPar,use_TMR_pairing, &
+                     Crho,Cdrho,sigma,Crdr,Crdj,CJ,Cnrho,Cjdr
     Use HFBTHO_Gauss, Only : nghl,fh,fl
     Use HFBTHO_multipole_moments, Only : moments_valueMesh,numberCons,multLambda,multLag
     Use HFBTHO_fission_fragments, Only : Z_NECK,AN_VAL
@@ -4408,6 +4409,82 @@ Contains
     vhbp = ZERO; vp = ZERO; vrp = ZERO; vzp = ZERO; vdp = ZERO; vsp = ZERO; dvp = ZERO;
     vSZFIn = ZERO; vSFIZn = ZERO; vSRFIn = ZERO; vSFIRn = ZERO;
     vSZFIp = ZERO; vSFIZp = ZERO; vSRFIp = ZERO; vSFIRp = ZERO;
+
+#if(USE_GPU==1)
+    ! --- GPU Phase 4 A: Launch Field Kernel ---
+    Block
+       Use Iso_C_Binding
+       Use HFBTHO, Only: Main_State
+       Use HFBTHO_GPU_State
+       Use HFBTHO_GPU, Only: gpu_allocate_matrices, gpu_copy_matrix_h2d, gpu_get_matrix_d2h, gpu_free, gpu_launch_field_skyrme
+       
+       Type(C_Ptr) :: d_scalars = C_Null_Ptr
+       Real(pr) :: gpu_scalars(32)
+       Integer(C_Int) :: c_nghl
+       
+       c_nghl = Int(nghl, C_Int)
+       
+       gpu_scalars = 0.0_pr
+       gpu_scalars(1) = Crho(0); gpu_scalars(2) = Crho(1)
+       gpu_scalars(3) = Cdrho(0); gpu_scalars(4) = Cdrho(1)
+       gpu_scalars(5) = Ctau(0); gpu_scalars(6) = Ctau(1)
+       gpu_scalars(7) = CpV0(0); gpu_scalars(8) = CpV1(0)
+       gpu_scalars(9) = CpV0(1); gpu_scalars(10) = CpV1(1)
+       gpu_scalars(11) = hb0n; gpu_scalars(12) = hb0p
+       gpu_scalars(13) = rho_c; gpu_scalars(14) = sigma
+       gpu_scalars(15) = pwi; gpu_scalars(16) = facECM
+       gpu_scalars(17) = CExPar; gpu_scalars(18) = ala(1)
+       gpu_scalars(19) = ala(2)
+       gpu_scalars(20) = Crdr(0); gpu_scalars(21) = Crdr(1)
+       gpu_scalars(22) = Crdj(0); gpu_scalars(23) = Crdj(1)
+       gpu_scalars(24) = CJ(0); gpu_scalars(25) = CJ(1)
+       gpu_scalars(26) = Cnrho(0); gpu_scalars(27) = Cnrho(1)
+       gpu_scalars(28) = Cjdr(0); gpu_scalars(29) = Cjdr(1)
+       
+       Call gpu_allocate_matrices(32_4, 1_4, d_scalars)
+       Call gpu_copy_matrix_h2d(32_4, 1_4, gpu_scalars, d_scalars)
+       
+       ! Ensure persistent arrays are alive
+       If (.Not. C_Associated(d_vn_persist)) Then
+          Write(*,*) "[GPU_FATAL] Field persist pointers not allocated!"
+          Stop
+       End If
+       
+       Call gpu_launch_field_skyrme(c_nghl, d_scalars, &
+             d_ro_persist, d_tau_persist, d_dro_persist, &
+             d_dj_persist, d_aka_persist, &
+             d_nablar_persist, d_nablaz_persist, &
+             d_szfi_persist, d_sfiz_persist, &
+             d_srfi_persist, d_sfir_persist, &
+             d_vn_persist, d_vp_persist, &
+             d_dvn_persist, d_dvp_persist, &
+             d_vrn_persist, d_vrp_persist, &
+             d_vzn_persist, d_vzp_persist, &
+             d_vdn_persist, d_vdp_persist, &
+             d_vsn_persist, d_vsp_persist, &
+             d_vhbn_persist, d_vhbp_persist)
+             
+       ! Temporarily fetch fields back to CPU for subsequent functions (Phase 4A)
+       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vn_persist, vn)
+       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vp_persist, vp)
+       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_dvn_persist, dvn)
+       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_dvp_persist, dvp)
+       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vrn_persist, vrn)
+       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vrp_persist, vrp)
+       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vzn_persist, vzn)
+       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vzp_persist, vzp)
+       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vdn_persist, vdn)
+       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vdp_persist, vdp)
+       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vsn_persist, vsn)
+       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vsp_persist, vsp)
+       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vhbn_persist, vhbn)
+       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vhbp_persist, vhbp)
+       
+       Call gpu_free(d_scalars)
+    End Block
+    ! Skip CPU loop
+    goto 7777
+#endif
 
     ! fields
     Do ihli=1,nghl
@@ -4716,6 +4793,9 @@ Contains
        vSRFIn(ihli)=pURFI(1) ; vSRFIp(ihli)=pURFI(2)  !* JRFI_ij
 
     End Do !ihli
+#if(USE_GPU==1)
+7777 continue
+#endif
 
     If(debug_solver >= 1) Call get_CPU_time('field',1)
   End Subroutine field
@@ -4809,6 +4889,46 @@ Contains
        Call Bind_Globals(Main_State)
        If(finite_range .Or. coulomb_gaussian) Call gpu_copy_gogny_constants()
     End If
+    
+#if(USE_GPU==1)
+    ! --- GPU Phase 4 B: Launch Skyrme Packing Kernel ---
+    Block
+       Use Iso_C_Binding
+       Use HFBTHO_GPU_State
+       Use HFBTHO, Only: Main_State
+       Use HFBTHO_GPU, Only: gpu_launch_pack_skyrme, gpu_get_matrix_d2h
+       
+       Integer(C_Int) :: c_nghl, c_nbx, c_nhhdim, c_brout_size
+       c_nghl = Int(nghl, C_Int)
+       c_nbx = Int(nbx, C_Int)
+       c_nhhdim = Int(nhhdim, C_Int)
+       c_brout_size = Int(Size(brout), C_Int)
+       
+       ! Ensure persistent arrays are alive (Fallback to CPU on Iter 0 before Densit runs)
+       If (.Not. C_Associated(d_vn_persist)) Then
+          Write(*,*) "[GPU_INFO] Field persist pointers not allocated yet (Iter 0). Falling back to CPU packing."
+          goto 7779
+       End If
+       
+       ! **CRITICAL**: Clear the GPU brout array before accumulating Skyrme fields!
+       Call gpu_zero_matrix(c_brout_size, 1_4, Main_State%d_brout)
+       
+       Call gpu_launch_pack_skyrme(c_nghl, c_nbx, c_nhhdim, c_brout_size, &
+             Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
+             d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
+             d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
+             d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
+             d_vdn_persist, d_vdp_persist, d_vsn_persist, d_vsp_persist, &
+             d_vhbn_persist, d_vhbp_persist, &
+             Main_State%d_brout)
+             
+       ! Temporarily fetch brout back to CPU to allow Gogny/Broyden to continue seamlessly (Phase 4B bridge)
+       Call gpu_get_matrix_d2h(c_brout_size, 1_4, Main_State%d_brout, brout)
+       goto 7778
+7779 continue
+    End Block
+#endif
+
     !$OMP PARALLEL DO        &
     !$OMP& DEFAULT(NONE)     &
     !$OMP& SCHEDULE(DYNAMIC) &
@@ -4939,6 +5059,9 @@ Contains
        End Do !ihil
     End Do !IB
     !$OMP End Parallel Do
+#if(USE_GPU==1)
+7778 continue
+#endif
     
     If(finite_range .Or. coulomb_gaussian) Then
        If(.not.WoodsSaxon) Then
