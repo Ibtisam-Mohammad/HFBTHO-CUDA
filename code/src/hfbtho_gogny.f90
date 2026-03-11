@@ -542,8 +542,8 @@ Contains
        
        ! --- GPU PRODUCTION COPY-BACK ---
           
-          ! [PHASE 3B] Copy brout to GPU (contains Skyrme/Kinetic terms)
-          Call gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)
+          ! [PHASE 4] brout already contains Skyrme/Kinetic terms on the GPU!
+          ! We DO NOT copy brout from CPU here anymore.
           
           ! [PHASE 3B] Execute GPU Packing
           Write(*,*) "[GPU_DEBUG_HOST] Calling pack_brout... d_nz is associated: ", C_Associated(Main_State%d_nz)
@@ -557,7 +557,7 @@ Contains
              d_ib_zrls, Main_State%d_id, Main_State%d_ia, Main_State%d_allibro, &
              Int(nzx,C_Int), Int(nrx,C_Int), Int(nlx,C_Int), Int(Size(gamma_g_dir, 1),C_Int), Int(icou,C_Int))
              
-          ! [PHASE 3B] Copy packed brout back to CPU (Temporary, for Constraints and Mixing hook)
+          ! [PHASE 4] Copy packed brout back to CPU (Temporary, just to allow constraints to be appended)
           Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout)
           
           ! Restore field copies because CPU field() subroutine still uses them to calculate Gogny Energy!

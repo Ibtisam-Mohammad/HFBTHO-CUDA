@@ -141,6 +141,20 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, d_brout
         End Subroutine gpu_launch_pack_skyrme
 
+        Subroutine gpu_launch_trace_product(nb, nbx, ndx, d_id, d_A, d_B, tr_out) Bind(C, Name="gpu_launch_trace_product")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nb, nbx, ndx
+             Type(C_Ptr), Value :: d_id, d_A, d_B
+             Type(C_Ptr), Value :: tr_out
+        End Subroutine gpu_launch_trace_product
+
+        Subroutine gpu_launch_trace_product_2(nb, nbx, ndx, d_id, d_A, d_B, tr1_out, tr2_out) Bind(C, Name="gpu_launch_trace_product_2")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nb, nbx, ndx
+             Type(C_Ptr), Value :: d_id, d_A, d_B
+             Type(C_Ptr), Value :: tr1_out, tr2_out
+        End Subroutine gpu_launch_trace_product_2
+
         Subroutine gpu_broyden_update(n, m, iter, alpha, d_vout, d_vin, si, bbroyden) Bind(C, Name="gpu_broyden_update")
              Use Iso_C_Binding
              Integer(C_Int), Value :: n, m, iter

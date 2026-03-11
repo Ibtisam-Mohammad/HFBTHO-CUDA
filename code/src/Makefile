@@ -32,7 +32,7 @@ NVC = nvcc
 CUDA_FLAGS = -O3 -c -arch=sm_70 -Xcompiler -fPIC
 
 # Object files
-HFBTHO_GPU_KERNELS_OBJ        = hfbtho_gpu_kernels.o hfbtho_gpu_field.o hfbtho_gpu_pack_skyrme.o
+HFBTHO_GPU_KERNELS_OBJ        = hfbtho_gpu_kernels.o hfbtho_gpu_field.o hfbtho_gpu_pack_skyrme.o hfbtho_gpu_reductions.o
 HFBTHO_GPU_SOLVER_OBJ         = hfbtho_gpu_solver.o
 HFBTHO_GPU_BRIDGE_OBJ         = hfbtho_gpu_bridge.o
 HFBTHO_GPU_STATE_OBJ          = hfbtho_gpu_state.o
@@ -179,7 +179,7 @@ $(HFBTHO_THO_OBJ)                : hfbtho_tho.f90 $(HFBTHO_THO_DEPS)
 $(HFBTHO_PNP_OBJ)                : hfbtho_pnp.f90 $(HFBTHO_PNP_DEPS)
 $(HFBTHO_PROJECTIONS_OBJ)        : hfbtho_projections.f90 $(HFBTHO_PROJECTIONS_DEPS)
 $(HFBTHO_IO_OBJ)                 : hfbtho_io.f90 $(HFBTHO_IO_DEPS)
-$(HFBTHO_SOLVER_OBJ)             : hfbtho_solver.f90 $(HFBTHO_SOLVER_DEPS) $(HFBTHO_GPU_BRIDGE_OBJ)
+$(HFBTHO_SOLVER_OBJ)             : hfbtho_solver.f90 $(HFBTHO_SOLVER_DEPS) $(HFBTHO_GPU_BRIDGE_OBJ) $(HFBTHO_GPU_STATE_OBJ)
 $(HFBTHO_LIBRARY_OBJ)            : hfbtho_library.f90 $(HFBTHO_LIBRARY_DEPS)
 $(HFBTHO_MAIN_OBJ)               : hfbtho_main.f90 $(HFBTHO_MAIN_DEPS)
 $(HFBTHO_INTERFACE_OBJ)          : hfbtho_interface.f90 $(HFBTHO_INTERFACE_DEPS)

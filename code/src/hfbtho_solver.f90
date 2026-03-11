@@ -4464,21 +4464,7 @@ Contains
              d_vsn_persist, d_vsp_persist, &
              d_vhbn_persist, d_vhbp_persist)
              
-       ! Temporarily fetch fields back to CPU for subsequent functions (Phase 4A)
-       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vn_persist, vn)
-       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vp_persist, vp)
-       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_dvn_persist, dvn)
-       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_dvp_persist, dvp)
-       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vrn_persist, vrn)
-       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vrp_persist, vrp)
-       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vzn_persist, vzn)
-       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vzp_persist, vzp)
-       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vdn_persist, vdn)
-       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vdp_persist, vdp)
-       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vsn_persist, vsn)
-       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vsp_persist, vsp)
-       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vhbn_persist, vhbn)
-       Call gpu_get_matrix_d2h(c_nghl, 1_4, d_vhbp_persist, vhbp)
+       ! No need to pull fields back to CPU since GPU gamdel uses the persist pointers directly!
        
        Call gpu_free(d_scalars)
     End Block
@@ -4922,8 +4908,6 @@ Contains
              d_vhbn_persist, d_vhbp_persist, &
              Main_State%d_brout)
              
-       ! Temporarily fetch brout back to CPU to allow Gogny/Broyden to continue seamlessly (Phase 4B bridge)
-       Call gpu_get_matrix_d2h(c_brout_size, 1_4, Main_State%d_brout, brout)
        goto 7778
 7779 continue
     End Block
