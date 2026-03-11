@@ -5066,6 +5066,36 @@ Contains
        brout(nhhdim4+lambdaMax+1)=neckLag
        brout(nhhdim4+lambdaMax+2)=Z_NECK
     End If
+    
+#if(USE_GPU==1)
+    ! Append constraints to the GPU brout array directly
+    Block
+       Use Iso_C_Binding
+       Use HFBTHO_GPU, Only: gpu_append_constraints_to_brout
+       Use HFBTHO, Only: Main_State
+       
+       Integer(C_Int) :: c_offset, c_n_const
+       Type(C_Ptr) :: d_const_ptr
+       Real(pr), Target :: host_constraints(lambdaMax + 2)
+       
+       c_offset = Int(nhhdim4, C_Int)
+       If (neck_constraints) Then
+          c_n_const = Int(lambdaMax + 2, C_Int)
+       Else
+          c_n_const = Int(lambdaMax, C_Int)
+       End If
+       
+       host_constraints(1:lambdaMax) = multLag(1:lambdaMax)
+       If (neck_constraints) Then
+          host_constraints(lambdaMax+1) = neckLag
+          host_constraints(lambdaMax+2) = Z_NECK
+       End If
+       
+       d_const_ptr = C_Loc(host_constraints(1))
+       Call gpu_append_constraints_to_brout(Main_State%d_brout, c_offset, c_n_const, d_const_ptr)
+    End Block
+#endif
+
     !----------------------------------------------
     ! BROYDEN/LINEAR MIXING
     !----------------------------------------------
@@ -5073,14 +5103,8 @@ Contains
     If(DoMixing) Then
 #if(USE_GPU==1)
        ! --- GPU Phase 3b: Broyden Update ---
-       ! Ensure brout is synced to GPU (gamdel_gogny might have partially done this, but for Phase 3b bridging we sync)
-       Write(*,*) "[GPU_DEBUG] Copying brout to GPU. Associated=", C_Associated(Main_State%d_brout)
-       Call Flush(6)
-       Call gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)
-       ! Also ensure d_brin is initialized with current brin (needed for mixing)
-       Write(*,*) "[GPU_DEBUG] Copying brin to GPU. Associated=", C_Associated(Main_State%d_brin)
-       Call Flush(6)
-       Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
+       ! No need to copy brout from CPU since Phase 4 populates it entirely on the device.
+       ! We DO NOT copy `brin` back from CPU either; it's maintained fully on the GPU by the kernel!
        
        If(neck_constraints) Then
           Call gpu_broyden_update(Int(nhhdim4+lambdaMax+2, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
@@ -5088,7 +5112,8 @@ Contains
           Call gpu_broyden_update(Int(nhhdim4+lambdaMax, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
        End If
        
-       ! Copy mixed result back to CPU
+       ! Copy mixed result back to CPU ONLY for getLagrange to read (broyden updates d_brin in place)
+       ! Actually, if CPU needs brin for multLag, copy it down just to be safe.
        Call gpu_get_matrix_d2h(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin, brin)
 #else
        If(neck_constraints) Then
@@ -5291,8 +5316,9 @@ Contains
     Use HFBTHO_Lipkin, Only : densitln,tracesln,etr,ala2,Geff
     Use HFBTHO_fission_fragments, Only : QNFIND,center_of_mass,wave_localization,average_J_in_fragments,print_moments, &
                                          QLMFRA,Z_NECK,CENLEF,CENRIG,QLMTOT,QLMPRO,qp_occupation
-    Use HFBTHO_Gogny, Only : trace_product,trace_product_2,gamma_g_dir,gamma_g_exc,delta_g_dir,coulf_g_dir,coulf_g_exc,coulf_d_dir
-    Use HFBTHO, Only : ierror_flag,DO_FITT,efit_0,efit_rhorho,efit_rhorhoD,efit_rhotau,efit_rhoDrho, &
+    Use HFBTHO_Gogny, Only : trace_product,trace_product_2,gamma_g_dir,gamma_g_exc,delta_g_dir,coulf_g_dir,coulf_g_exc,coulf_d_dir, &
+                             d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir
+    Use HFBTHO, Only : Main_State, nb, nbx, ndx, ierror_flag,DO_FITT,efit_0,efit_rhorho,efit_rhorhoD,efit_rhotau,efit_rhoDrho, &
                        efit_rhonablaJ,efit_JJ,efitV0,dfitV0,efV_0,icou,cou,cex,rho_c,rk,ak,npr, &
                        aka,ro,tau,dro,dj,nablar,nablaz,szfi,sfiz,srfi,sfir,pairing_regularization, &
                        geff_inv,rms,q2,ept,frept,coept,del,frdel,codel,ehfb,itmin,itmax,entropy,iLST1,pwi, &
@@ -5517,10 +5543,32 @@ Contains
     ! Finite range traces
     !------------------------------------------------
     If(finite_range) Then
+#if(USE_GPU==1)
+       Block
+          Use Iso_C_Binding
+          Use HFBTHO_GPU_State
+          Use HFBTHO_GPU, Only: gpu_launch_trace_product, gpu_launch_trace_product_2
+          
+          Call gpu_launch_trace_product(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+               Main_State%d_id, d_gamma_g_dir, Main_State%d_rk, e_gamma_fr_dir)
+          e_gamma_fr_dir = e_gamma_fr_dir * 0.5_pr
+          
+          Call gpu_launch_trace_product(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+               Main_State%d_id, d_gamma_g_exc, Main_State%d_rk, e_gamma_fr_exc)
+          e_gamma_fr_exc = e_gamma_fr_exc * 0.5_pr
+          
+          Call gpu_launch_trace_product_2(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+               Main_State%d_id, d_delta_g_dir, Main_State%d_rk, delrho1, delrho2)
+               
+          Call gpu_launch_trace_product_2(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+               Main_State%d_id, d_delta_g_dir, Main_State%d_ak, delkap1, delkap2)
+       End Block
+#else
        e_gamma_fr_dir = trace_product(gamma_g_dir,rk)*0.5_pr
        e_gamma_fr_exc = trace_product(gamma_g_exc,rk)*0.5_pr
        call trace_product_2(delta_g_dir,rk,delrho1,delrho2)
        call trace_product_2(delta_g_dir,ak,delkap1,delkap2)
+#endif
        delrho1 = -delrho1; delrho2 = -delrho2
     Else
        e_gamma_fr_dir = zero; e_gamma_fr_exc = zero
@@ -5531,10 +5579,36 @@ Contains
     ! Coulomb Gaussians traces
     !------------------------------------------------
     If(coulomb_gaussian) Then
+#if(USE_GPU==1)
+       Block
+          Use Iso_C_Binding
+          Use HFBTHO_GPU_State
+          Use HFBTHO_GPU, Only: gpu_launch_trace_product, gpu_launch_trace_product_2
+          
+          If(icou == -1 .Or. icou <= -3) Then
+             Call gpu_launch_trace_product(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+                  Main_State%d_id, d_coulf_g_dir, Main_State%d_rk, ecodi)
+             ecodi = ecodi * 0.5_pr
+          End If
+          
+          If(icou == -2 .Or. icou <= -4) Then
+             Call gpu_launch_trace_product(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+                  Main_State%d_id, d_coulf_g_exc, Main_State%d_rk, ecoex)
+             ecoex = ecoex * 0.5_pr
+          End If
+          
+          Call gpu_launch_trace_product_2(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+               Main_State%d_id, d_coulf_d_dir, Main_State%d_rk, cdelrho1, cdelrho2)
+               
+          Call gpu_launch_trace_product_2(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+               Main_State%d_id, d_coulf_d_dir, Main_State%d_ak, cdelkap1, cdelkap2)
+       End Block
+#else
        If(icou == -1 .Or. icou <= -3) ecodi = trace_product(coulf_g_dir,rk)*0.5_pr
        If(icou == -2 .Or. icou <= -4) ecoex = trace_product(coulf_g_exc,rk)*0.5_pr
        call trace_product_2(coulf_d_dir,rk,cdelrho1,cdelrho2)
        call trace_product_2(coulf_d_dir,ak,cdelkap1,cdelkap2)
+#endif
        cdelrho1 = -cdelrho1; cdelrho2 = -cdelrho2
     Else
        cdelrho1 = zero; cdelrho2 = zero

@@ -560,13 +560,8 @@ Contains
           ! [PHASE 4] Copy packed brout back to CPU (Temporary, just to allow constraints to be appended)
           Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout)
           
-          ! Restore field copies because CPU field() subroutine still uses them to calculate Gogny Energy!
-          Call gpu_get_matrix_d2h(Int(Size(gamma_g_dir, 1),C_Int), Int(Size(gamma_g_dir, 2),C_Int), d_gamma_g_dir, gamma_g_dir)
-          Call gpu_get_matrix_d2h(Int(Size(gamma_g_dir, 1),C_Int), Int(Size(gamma_g_dir, 2),C_Int), d_gamma_g_exc, gamma_g_exc)
-          Call gpu_get_matrix_d2h(Int(Size(gamma_g_dir, 1),C_Int), Int(Size(gamma_g_dir, 2),C_Int), d_delta_g_dir, delta_g_dir)
-          Call gpu_get_matrix_d2h(Int(Size(gamma_g_dir, 1),C_Int), Int(Size(gamma_g_dir, 2),C_Int), d_coulf_g_dir, coulf_g_dir)
-          Call gpu_get_matrix_d2h(Int(Size(gamma_g_dir, 1),C_Int), Int(Size(gamma_g_dir, 2),C_Int), d_coulf_g_exc, coulf_g_exc)
-          Call gpu_get_matrix_d2h(Int(Size(gamma_g_dir, 1),C_Int), Int(Size(gamma_g_dir, 2),C_Int), d_coulf_d_dir, coulf_d_dir)
+          ! [PHASE 4] We no longer restore field copies because CPU field() subroutine is skipped 
+          ! and Gogny Energy is calculated directly on the GPU in expect()!
        ! ------------------------------------------
           ! [AUDIT] Copy back exchange counts
           If (Allocated(exc_count) .And. C_Associated(d_exc_count)) Then

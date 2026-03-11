@@ -145,15 +145,22 @@ Module HFBTHO_GPU
              Use Iso_C_Binding
              Integer(C_Int), Value :: nb, nbx, ndx
              Type(C_Ptr), Value :: d_id, d_A, d_B
-             Type(C_Ptr), Value :: tr_out
+             Real(C_Double) :: tr_out
         End Subroutine gpu_launch_trace_product
 
         Subroutine gpu_launch_trace_product_2(nb, nbx, ndx, d_id, d_A, d_B, tr1_out, tr2_out) Bind(C, Name="gpu_launch_trace_product_2")
              Use Iso_C_Binding
              Integer(C_Int), Value :: nb, nbx, ndx
              Type(C_Ptr), Value :: d_id, d_A, d_B
-             Type(C_Ptr), Value :: tr1_out, tr2_out
+             Real(C_Double) :: tr1_out, tr2_out
         End Subroutine gpu_launch_trace_product_2
+
+        Subroutine gpu_append_constraints_to_brout(d_brout, offset, n_constraints, h_constraints) Bind(C, Name="gpu_append_constraints_to_brout")
+             Use Iso_C_Binding
+             Type(C_Ptr), Value :: d_brout
+             Integer(C_Int), Value :: offset, n_constraints
+             Type(C_Ptr), Value :: h_constraints
+        End Subroutine gpu_append_constraints_to_brout
 
         Subroutine gpu_broyden_update(n, m, iter, alpha, d_vout, d_vin, si, bbroyden) Bind(C, Name="gpu_broyden_update")
              Use Iso_C_Binding
