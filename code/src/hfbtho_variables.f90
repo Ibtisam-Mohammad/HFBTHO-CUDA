@@ -175,6 +175,11 @@ Module HFBTHO
     
     ! GPU Workspace
     Type(C_Ptr) :: d_work_zrho = C_Null_Ptr
+    
+    ! Phase 5: Batched Eigensolver State
+    Type(C_Ptr) :: d_all_eigenvectors = C_Null_Ptr
+    Type(C_Ptr) :: d_all_eigenvalues = C_Null_Ptr
+    Type(C_Ptr) :: d_hfbdiag_info = C_Null_Ptr
   End Type HFBTHO_State
 
   ! Global Target for the "Active" State (Single-Threaded Mode)

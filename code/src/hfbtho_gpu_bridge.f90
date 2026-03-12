@@ -162,6 +162,14 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: h_constraints
         End Subroutine gpu_append_constraints_to_brout
 
+        Subroutine gpu_hfbdiag_eigensolver(nb, d_id, d_allibro, h_id, nhhph, nhhpp, al, d_brin, d_eigenvectors, d_eigenvalues, h_info) Bind(C, Name="gpu_hfbdiag_eigensolver")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nb, nhhph, nhhpp
+             Type(C_Ptr), Value :: d_id, d_allibro, h_id
+             Real(C_Double), Value :: al
+             Type(C_Ptr), Value :: d_brin, d_eigenvectors, d_eigenvalues, h_info
+        End Subroutine gpu_hfbdiag_eigensolver
+
         Subroutine gpu_broyden_update(n, m, iter, alpha, d_vout, d_vin, si, bbroyden) Bind(C, Name="gpu_broyden_update")
              Use Iso_C_Binding
              Integer(C_Int), Value :: n, m, iter

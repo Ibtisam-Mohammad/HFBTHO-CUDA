@@ -1275,7 +1275,7 @@ Contains
     Use HFBTHO, Only : do_print,iLST1,iLST,b0,n00,inin,npr,iasswrong,iError_in_HO,iError_in_THO,iter_fail, &
                        mini,maxi,iiter,ass,del,frdel,bbroyden,si,xmix,bet,etot,varmas,rms,ept,frept,alast, &
                        wct_gogny,iter_fail,iter_fail_max,ierror_flag,ierror_info,epsi,siold,xmax,kindhfb, &
-                       itass,itmin,itmax
+                       itass,itmin,itmax,brin
 
 
     Logical, Intent(In) :: lpr !< - Prints (or not) some information on the output
@@ -1394,6 +1394,33 @@ Contains
        !-------------------------------------------------
        ! hfbdiag
        !-------------------------------------------------
+       ! [GOLDEN DUMP] Dump the full brin array directly before it is used to construct block matrices.
+       Block
+          Integer :: ios
+          If(iiter == 2) Then
+             Open(Unit=981, File='data/golden_phase5/cpu_brin_dump.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
+             If (ios == 0) Then
+                Write(981) brin
+                Close(981)
+                Write(*,*) "[GOLDEN] Dumped cpu_brin_dump.bin at iter=", iiter
+             End If
+          End If
+       End Block
+       
+#if(USE_GPU==1)
+       ! Phase 5: Ensure brin is synced to the GPU at the very beginning of each iteration
+       ! (Especially critical for Iteration 0 and testing without full GPU Broyden residency)
+       Block
+          Use Iso_C_Binding
+          Use HFBTHO_GPU
+          Use HFBTHO, Only : Main_State
+          If (.Not. C_Associated(Main_State%d_brin)) Then
+             Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
+          End If
+          Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
+       End Block
+#endif
+
        Do it=itmin,itmax
           Call hfbdiag(it,0) ! HFB diagonalization with minimal canonical
           If(ierror_flag /= 0) Return
@@ -1555,8 +1582,6 @@ Contains
 #if(USE_ESSL==0)
           jalwork=1+6*nhfb+2*nhfb**2; Main_State%allIALWORK(ib)=jalwork  ! DSYEVD
           jlwork=3+5*nhfb; Main_State%allILWORK(ib)=jlwork               ! DSYEVD
-          !jalwork=26*nhfb; allIALWORK(ib)=jalwork  ! DSYEVR
-          !jlwork=10*nhfb; allILWORK(ib)=jlwork     ! DSYEVR
 #else
           jalwork=8*nhfb; Main_State%allIALWORK(ib)=jalwork   ! DSYEVX
           jlwork=5*nhfb; Main_State%allILWORK(ib)=jlwork      ! DSYEVX
@@ -1566,6 +1591,23 @@ Contains
           Allocate(Main_State%allISUPPZ(ib)%arr(1:2*nhfb)) ! DSYEVR
        End Do
        Call Bind_Globals(Main_State)
+       
+#if(USE_GPU==1)
+       ! Phase 5: Allocate Batched Eigensolver arrays
+       If(.Not. C_Associated(Main_State%d_all_eigenvectors)) Then
+          Block
+             Integer(C_Int) :: total_mat_size, total_vec_size
+             total_mat_size = 0; total_vec_size = 0
+             Do ib=1, nb
+                nhfb = 2*id(ib)
+                total_mat_size = total_mat_size + nhfb*nhfb
+                total_vec_size = total_vec_size + nhfb
+             End Do
+             Call gpu_allocate_matrices(total_mat_size, 1_C_Int, Main_State%d_all_eigenvectors)
+             Call gpu_allocate_matrices(total_vec_size, 1_C_Int, Main_State%d_all_eigenvalues)
+          End Block
+       End If
+#endif
     End If
 
     ABSTOL=2.0_pr*DLAMCH('S')
@@ -1612,6 +1654,63 @@ Contains
        !------------------------------------------------------------------
        i_uv=0; i_eqp=0
        lc=0; lcanon(0,it)=0; klmax=0
+
+#if(USE_GPU==1)
+       ! --- Phase 5: Batched Eigensolver on GPU ---
+       Block
+          Integer(C_Int), Target :: h_info(nb)
+          Integer(C_Int) :: c_nb, c_nhhph, c_nhhpp
+          Real(C_Double) :: c_al
+          Integer(C_Int) :: total_mat_size, total_vec_size, offset_mat, offset_vec
+          Real(C_Double), Pointer :: flat_eigenvectors(:), flat_eigenvalues(:)
+          
+          c_nb = Int(nb, C_Int)
+          c_nhhph = Int(nhhph, C_Int)
+          c_nhhpp = Int(nhhpp, C_Int)
+          c_al = Real(al, C_Double)
+          
+          Call gpu_hfbdiag_eigensolver(c_nb, Main_State%d_id, Main_State%d_allibro, C_LOC(id(1)), &
+               c_nhhph, c_nhhpp, c_al, Main_State%d_brin, &
+               Main_State%d_all_eigenvectors, Main_State%d_all_eigenvalues, C_LOC(h_info(1)))
+               
+          ! Calculate sizes for memory pull
+          total_mat_size = 0; total_vec_size = 0
+          Do ib=1, nb
+             nhfb = 2*id(ib)
+             total_mat_size = total_mat_size + nhfb*nhfb
+             total_vec_size = total_vec_size + nhfb
+          End Do
+          
+          ! Pull data back
+          Allocate(flat_eigenvectors(total_mat_size), flat_eigenvalues(total_vec_size))
+          Call gpu_get_matrix_d2h(total_mat_size, 1_C_Int, Main_State%d_all_eigenvectors, flat_eigenvectors)
+          Call gpu_get_matrix_d2h(total_vec_size, 1_C_Int, Main_State%d_all_eigenvalues, flat_eigenvalues)
+          
+          ! Unpack into Fortran structures
+          offset_mat = 0; offset_vec = 0
+          Do ib=1, nb
+             nhfb = 2*id(ib)
+             If (nhfb > 0) Then
+                allevvk(ib)%arr(1:nhfb) = flat_eigenvalues(offset_vec+1 : offset_vec+nhfb)
+                allhfb(ib)%arr(1:nhfb,1:nhfb) = Reshape(flat_eigenvectors(offset_mat+1 : offset_mat+nhfb*nhfb), (/nhfb, nhfb/))
+                offset_mat = offset_mat + nhfb*nhfb
+                offset_vec = offset_vec + nhfb
+                
+                If(h_info(ib) /= 0) Then
+                   If(do_print == 1) Then
+                      Do iw=lout,lfile
+                         Write(iw,'("The algorithm failed to compute eigenvalues (GPU)")')
+                         Write(iw,'("Block ib=",i4," - Error code: ",i4)') ib, h_info(ib)
+                      End Do
+                   End If
+                   Write(*,*) "[GPU_ERROR] hfbdiag batched eigensolver failed for block ", ib, " with info=", h_info(ib)
+                End If
+             End If
+          End Do
+          
+          Deallocate(flat_eigenvectors, flat_eigenvalues)
+       End Block
+#else
        !$OMP Parallel Default(None) &
        !$OMP& SHARED(it,do_print,lout,lfile,iw, &
        !$OMP&        nhhph,nhhpp,al, &
@@ -1655,6 +1754,24 @@ Contains
           Allocate(eigenv(nhfb)); eigenv(1:nhfb)=0.0_pr
           Allocate(eigenf(nhfb,nhfb)); eigenf(1:nhfb,1:nhfb)=0.0_pr
           Allocate(alwork_p(ldw)); Allocate(lwork_p(ldi))
+          
+          ! [GOLDEN DUMP] Dump the generated block matrix BEFORE it is destroyed by LAPACK
+          Block
+             Integer :: ios
+             If(iiter == 2 .And. ib == 1) Then
+                Write(*,*) "[GOLDEN] DUMPING hfbmat. it=", it, " nhhph=", nhhph, " nhhpp=", nhhpp, " nd=", nd, " nhhdim=", nhhdim
+                Write(*,*) "[GOLDEN] hfbmat(1,1)=", hfbmat(1,1), " hla=", brin(nhhph+1), " al=", al
+                Write(*,*) "[GOLDEN] hfbmat(2,1)=", hfbmat(2,1), " hla=", brin(nhhph+2)
+                Open(Unit=982, File='data/golden_phase5/cpu_hfbmat_b1_it2.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
+                Write(982) hfbmat
+                Close(982)
+                Open(Unit=985, File='data/golden_phase5/cpu_al_it2.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
+                Write(985) al
+                Close(985)
+                Write(*,*) "[GOLDEN] Dumped block 1 hfbmat at iter=2 for ", it
+             End If
+          End Block
+
 #if(USE_ESSL==0)
           ier=0; Allocate(ISUPPZ(2*nhfb))
           !Call DSYEVR(char1,char2,char3,nhfb,hfbmat,nhfb,VL,VU,IL,IU,ABSTOL,NUMFOU, &
@@ -1677,6 +1794,21 @@ Contains
 #endif
           allevvk(ib)%arr(1:nhfb) = eigenv(1:nhfb)
           allhfb(ib)%arr(1:nhfb,1:nhfb) = eigenf(1:nhfb,1:nhfb)
+          
+          ! [GOLDEN DUMP] Dump the generated eigenvalues/eigenvectors for verification
+          Block
+             Integer :: ios
+             If(iiter == 2 .And. ib == 1) Then
+                Open(Unit=983, File='data/golden_phase5/cpu_eigenv_b1_it2.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
+                Write(983) eigenv
+                Close(983)
+                Open(Unit=984, File='data/golden_phase5/cpu_eigenf_b1_it2.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
+                Write(984) eigenf
+                Close(984)
+                Write(*,*) "[GOLDEN] Dumped block 1 eigensystem at iter=2 for ", it
+             End If
+          End Block
+          
           If(ier /= 0) Then
 #if(USE_OPENMP==1)
              If(do_print == 1) Then
@@ -1701,6 +1833,7 @@ Contains
        End Do ! ib
        !$OMP End Do
        !$OMP End Parallel
+#endif
        Do ib=1,NB
           nd=id(ib); nhfb=nd+nd; i0=ia(ib); m=ib+(it-1)*nbx; ibro=allibro(ib)
           !------------------------------------------------------------------

@@ -32,7 +32,7 @@ NVC = nvcc
 CUDA_FLAGS = -O3 -c -arch=sm_70 -Xcompiler -fPIC
 
 # Object files
-HFBTHO_GPU_KERNELS_OBJ        = hfbtho_gpu_kernels.o hfbtho_gpu_field.o hfbtho_gpu_pack_skyrme.o hfbtho_gpu_reductions.o hfbtho_gpu_broyden_bridge.o
+HFBTHO_GPU_KERNELS_OBJ        = hfbtho_gpu_kernels.o hfbtho_gpu_field.o hfbtho_gpu_pack_skyrme.o hfbtho_gpu_reductions.o hfbtho_gpu_broyden_bridge.o hfbtho_gpu_hfbdiag.o
 HFBTHO_GPU_SOLVER_OBJ         = hfbtho_gpu_solver.o
 HFBTHO_GPU_BRIDGE_OBJ         = hfbtho_gpu_bridge.o
 HFBTHO_GPU_STATE_OBJ          = hfbtho_gpu_state.o
