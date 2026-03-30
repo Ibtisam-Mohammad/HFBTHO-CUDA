@@ -22,6 +22,9 @@
 
 extern "C" {
     extern cusolverDnHandle_t cusolverH;
+    extern double* d_work_cached;
+    extern size_t d_work_size_cached;
+    extern int* d_info_cached;
     extern void gpu_solver_init();
 }
 
@@ -80,10 +83,11 @@ __global__ void k_construct_hfbmat_all(
         int nhfb = 2 * nd;
         double* my_mat = &d_hfbmat[mat_offset];
         
-        my_mat[n2_0 * nhfb + n1_0] = hla;
-        my_mat[n1_0 * nhfb + nd2_0] = dla;
-        my_mat[n2_0 * nhfb + nd1_0] = dla;
-        my_mat[nd2_0 * nhfb + nd1_0] = -hla;
+        // cuSolver expects LAPACK-style column-major storage and will read
+        // the lower triangle only for CUBLAS_FILL_MODE_LOWER.
+        my_mat[n2_0 * nhfb + n1_0] = hla;      // A(n1,  n2)
+        my_mat[n2_0 * nhfb + nd1_0] = dla;     // A(nd1, n2)
+        my_mat[nd2_0 * nhfb + nd1_0] = -hla;   // A(nd1, nd2)
         
         if (n1 == n2) {
             my_mat[n1_0 * nhfb + n1_0] -= al;
@@ -107,7 +111,9 @@ void gpu_hfbdiag_eigensolver(
     double* d_eigenvalues,  // Pre-allocated flattened array
     int* h_info             // Array of infos
 ) {
-    init_streams();
+    if (cusolverH == NULL) {
+        gpu_solver_init();
+    }
     
     // Compute offsets on CPU
     int* h_matrix_offsets = (int*)malloc(nb * sizeof(int));
@@ -125,73 +131,62 @@ void gpu_hfbdiag_eigensolver(
         current_vec_offset += nhfb;
         if (nhfb > max_nhfb) max_nhfb = nhfb;
     }
+
+    CHECK_CUDA(cudaMemset(d_eigenvectors, 0, (size_t)current_mat_offset * sizeof(double)));
+    CHECK_CUDA(cudaMemset(d_eigenvalues, 0, (size_t)current_vec_offset * sizeof(double)));
     
     int* d_matrix_offsets;
     CHECK_CUDA(cudaMalloc(&d_matrix_offsets, nb * sizeof(int)));
     CHECK_CUDA(cudaMemcpy(d_matrix_offsets, h_matrix_offsets, nb * sizeof(int), cudaMemcpyHostToDevice));
     
     // Launch construction kernel on default stream
-    dim3 grid(1, nb);
+    int max_nd = max_nhfb / 2;
+    int max_total_pairs = max_nd * (max_nd + 1) / 2;
+    int blocks_x = (max_total_pairs + 511) / 512;
+    if (blocks_x < 1) blocks_x = 1;
+    dim3 grid(blocks_x, nb);
     dim3 block(512);
     k_construct_hfbmat_all<<<grid, block>>>(nb, d_id, d_allibro, d_matrix_offsets, nhhph, nhhpp, al, d_brin, d_eigenvectors);
     CHECK_CUDA(cudaDeviceSynchronize()); // Wait for construction to finish
     
-    int* d_info;
-    CHECK_CUDA(cudaMalloc(&d_info, nb * sizeof(int)));
-    
-    // Get workspace size per stream
-    int* lwork_arr = (int*)malloc(nb * sizeof(int));
-    double** d_work_arr = (double**)malloc(nb * sizeof(double*));
-    
-    for (int i = 0; i < nb; i++) {
-        int nhfb = 2 * h_id[i];
-        if (nhfb == 0) continue;
-        
-        int stream_idx = i % MAX_STREAMS;
-        double* d_A = &d_eigenvectors[h_matrix_offsets[i]];
-        double* d_W = &d_eigenvalues[h_vector_offsets[i]];
-        
-        CHECK_CUSOLVER(cusolverDnDsyevd_bufferSize(
-            cusolver_handles[stream_idx], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
-            nhfb, d_A, nhfb, d_W, &lwork_arr[i]));
-            
-        CHECK_CUDA(cudaMalloc(&d_work_arr[i], lwork_arr[i] * sizeof(double)));
+    if (d_info_cached == NULL) {
+        CHECK_CUDA(cudaMalloc((void**)&d_info_cached, sizeof(int)));
     }
-    
-    // Launch all diagonalizations asynchronously
+
     for (int i = 0; i < nb; i++) {
         int nhfb = 2 * h_id[i];
         if (nhfb == 0) {
             h_info[i] = 0;
             continue;
         }
-        
-        int stream_idx = i % MAX_STREAMS;
+
         double* d_A = &d_eigenvectors[h_matrix_offsets[i]];
         double* d_W = &d_eigenvalues[h_vector_offsets[i]];
-        
-        CHECK_CUSOLVER(cusolverDnDsyevd(
-            cusolver_handles[stream_idx], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
-            nhfb, d_A, nhfb, d_W, d_work_arr[i], lwork_arr[i], &d_info[i]));
-    }
-    
-    // Wait for all streams to finish
-    CHECK_CUDA(cudaDeviceSynchronize());
-    
-    CHECK_CUDA(cudaMemcpy(h_info, d_info, nb * sizeof(int), cudaMemcpyDeviceToHost));
-    
-    for (int i = 0; i < nb; i++) {
-        if (2 * h_id[i] > 0) {
-            CHECK_CUDA(cudaFree(d_work_arr[i]));
+        int lwork = 0;
+
+        CHECK_CUSOLVER(cusolverDnDsyevd_bufferSize(
+            cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+            nhfb, d_A, nhfb, d_W, &lwork));
+
+        size_t required_bytes = (size_t)lwork * sizeof(double);
+        if (d_work_cached == NULL || d_work_size_cached < required_bytes) {
+            if (d_work_cached != NULL) {
+                CHECK_CUDA(cudaFree(d_work_cached));
+            }
+            CHECK_CUDA(cudaMalloc((void**)&d_work_cached, required_bytes));
+            d_work_size_cached = required_bytes;
         }
+
+        CHECK_CUDA(cudaMemset(d_info_cached, 0, sizeof(int)));
+        CHECK_CUSOLVER(cusolverDnDsyevd(
+            cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+            nhfb, d_A, nhfb, d_W, d_work_cached, lwork, d_info_cached));
+        CHECK_CUDA(cudaMemcpy(&h_info[i], d_info_cached, sizeof(int), cudaMemcpyDeviceToHost));
     }
-    
-    CHECK_CUDA(cudaFree(d_info));
+
     CHECK_CUDA(cudaFree(d_matrix_offsets));
     free(h_matrix_offsets);
     free(h_vector_offsets);
-    free(lwork_arr);
-    free(d_work_arr);
 }
 
 }

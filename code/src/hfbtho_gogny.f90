@@ -287,6 +287,7 @@ Contains
 #if defined(USE_GPU)
     Use HFBTHO_GPU
 #endif
+    Use HFBTHO_GPU_State, Only : gpu_state_rkak_is_ready, gpu_state_sync_rkak_host_to_device
     Use Iso_C_Binding
     Use HFBTHO_Gauss, Only : nghl
     Use HFBTHO, Only : nrx,nlx,nbx,nzx,nttx,nzzx,nox,nzz,nrr,nll,nss,noo,ia,id,rk,ak,nz,nr,ns,nl,icou,allibro, &
@@ -306,7 +307,7 @@ Contains
     ! Debug Round Trip
     Integer(C_Int), Allocatable :: nz_check(:)
 
-    Integer(ipr) :: jb,i,j,ig
+    Integer(ipr) :: jb,i,j,ig,audit_t0
     Integer(ipr) :: i1,i2,i3
     Integer(ipr) :: nlb,nld,nzac
     Integer(ipr) :: iz_abcd,iz_abdc,iz_acbd
@@ -370,16 +371,10 @@ Contains
 #if defined(USE_GPU)
     ! [EMERGENCY FIX] If d_gamma lost, re-allocate
        If (.not. C_Associated(d_gamma_g_dir)) Then
-           ! Print *, "[GPU_FIX] d_gamma_g_dir not associated! Calling allocate_fr() inside gamdel..."
            Call allocate_fr()
        End If
 
-       Print *, "[GPU_TRACE] Post-Fix Association Check: d_rk=", C_Associated(Main_State%d_rk), " d_gamma=", C_Associated(d_gamma_g_dir)
-       Call Flush(6)
-
        If (C_Associated(Main_State%d_rk) .And. C_Associated(d_gamma_g_dir)) Then
-           Print *, "[GPU_TRACE] GPU Block Entered!"
-           Call Flush(6)
        ! Calculate n_rlx for kernel indexing
        n_rlx = Max(2*nrx, nlx)
        
@@ -397,25 +392,16 @@ Contains
        ! And re-runs if Basis Size (nzx) changes.
        If (first_call_gamdel .Or. nzx /= nzx_on_gpu) Then
           If (first_call_gamdel) Then
-             Write(*,*) "[GPU_FIX] First Call in Solver Loop. Initializing Constants. nzx=", nzx
              first_call_gamdel = .False.
-          Else
-             Write(*,*) "[GPU_FIX] Basis Size Changed (", nzx_on_gpu, " -> ", nzx, "). Recalculating Matrix Elements & Updating GPU..."
           End If
           Call gogny_matrix_elements()
           Call gpu_copy_gogny_constants()
        End If
         
-        ! [DEBUG] Check dimensions
-        Print *, "[DEBUG_DIMS] ntx=", ntx, " nttx=", nttx, " nzz_dim1=", Size(Main_State%nzz, 1)
-        
-        ! 1. Copy density RK to GPU
-       Call gpu_zero_matrix(Int(Size(Main_State%rk,1), C_Int), Int(Size(Main_State%rk,2), C_Int), Main_State%d_rk)
-       Call gpu_zero_matrix(Int(Size(Main_State%ak,1), C_Int), Int(Size(Main_State%ak,2), C_Int), Main_State%d_ak)
-       Call gpu_copy_matrix_h2d(Int(Size(Main_State%rk,1),C_Int), Int(Size(Main_State%rk,2),C_Int), &
-                                Main_State%rk, Main_State%d_rk)
-       Call gpu_copy_matrix_h2d(Int(Size(Main_State%ak,1),C_Int), Int(Size(Main_State%ak,2),C_Int), &
-                                Main_State%ak, Main_State%d_ak)
+       ! 1. Ensure current density matrices are already resident on the device.
+       If (.Not. gpu_state_rkak_is_ready()) Then
+          Call gpu_state_sync_rkak_host_to_device(Main_State%rk, Main_State%ak, Main_State%d_rk, Main_State%d_ak, 'gamdel_fallback')
+       End If
 
        ! 2. Zero Output Arrays on GPU
        Block
@@ -425,10 +411,18 @@ Contains
          ! Ensure Basis Constants are on GPU (Redundant but Safe Check/Copy)
     ! Assuming Main_State%d_nz etc are Allocated in thoalloc (Solver)
     If (C_Associated(Main_State%d_nz)) Then
+       Call gpu_transfer_audit_begin(audit_t0)
        Call gpu_copy_integers_h2d(Int(ntx,C_Int), nz, Main_State%d_nz)
+       Call gpu_transfer_audit_end('gamdel_gogny.nz', 'H2D', Int(ntx, i8) * 4_i8, audit_t0)
+       Call gpu_transfer_audit_begin(audit_t0)
        Call gpu_copy_integers_h2d(Int(ntx,C_Int), nr, Main_State%d_nr)
+       Call gpu_transfer_audit_end('gamdel_gogny.nr', 'H2D', Int(ntx, i8) * 4_i8, audit_t0)
+       Call gpu_transfer_audit_begin(audit_t0)
        Call gpu_copy_integers_h2d(Int(ntx,C_Int), nl, Main_State%d_nl)
+       Call gpu_transfer_audit_end('gamdel_gogny.nl', 'H2D', Int(ntx, i8) * 4_i8, audit_t0)
+       Call gpu_transfer_audit_begin(audit_t0)
        Call gpu_copy_integers_h2d(Int(ntx,C_Int), ns, Main_State%d_ns)
+       Call gpu_transfer_audit_end('gamdel_gogny.ns', 'H2D', Int(ntx, i8) * 4_i8, audit_t0)
 
        ! Round Trip Check
        End If
@@ -459,50 +453,14 @@ Contains
          n_rlx_cutoff = Max(2*nrx, nlx)
          n_rlx = Max(Max(2*nrx,nlx), nox+1) 
        
-         ! [COUNTER-STRIKE REMOVED]
- 
          ! 3. Launch Kernel
          Block
            ! Pass n_block_dim = 2*n_rlx + 1 (Stride for NBlock, which is -n:n)
            Integer(C_Int) :: n_blk_dim
            n_blk_dim = Int(2*n_rlx + 1, C_Int)
  
-            ! [FIX] Initialize V_g_coul if not allocated/set (Required for icou=-4 on GPU)
             If (icou == -4 .and. V_g_coul(1) == 0.0_C_Double) Then
-                Print *, "[GPU_FIX] Initializing V_g_coul for GPU (icou=-4)..."
                 Call set_all_gaussians(n_g_coul) 
-            End If
-
-            ! [DEBUG] Monitor Coulomb Data
-            Print *, "[DEBUG_HOST] icou=", icou, " n_g=", n_g, " n_g_all=", n_g_all, " n_g_coul=", n_g_coul
-
-            ! [DEBUG] Dump CPU rk
-            If (.True.) Then
-               Block
-                  Integer :: rk_u, ios, sz
-                  sz = Size(Main_State%rk)
-                  rk_u = 998
-                  Open(Unit=rk_u, File='cpu_rk_dump.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
-                  If (ios == 0) Then
-                     Write(rk_u) Main_State%rk
-                     Close(rk_u)
-                     Print *, "[DEBUG_HOST] CPU rk dumped to cpu_rk_dump.bin (size=", sz, ")"
-                  End If
-               End Block
-            End If
-
-            ! [DEBUG] Dump CPU VzGogny
-            If (.True.) Then
-               Block
-                  Integer :: vz_u, ios, sz
-                  sz = Size(VzGogny)
-                  vz_u = 997
-                  Open(Unit=vz_u, File='cpu_vz_dump.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
-                  If (ios == 0) Then
-                     Write(vz_u) VzGogny
-                     Close(vz_u)
-                  End If
-               End Block
             End If
 
             ! [FIX] Use explicit variable for C_Long_Long value passing
@@ -546,9 +504,6 @@ Contains
           ! We DO NOT copy brout from CPU here anymore.
           
           ! [PHASE 3B] Execute GPU Packing
-          Write(*,*) "[GPU_DEBUG_HOST] Calling pack_brout... d_nz is associated: ", C_Associated(Main_State%d_nz)
-          Write(*,*) "[GPU_DEBUG_HOST] Calling pack_brout... d_ib_zrls is associated: ", C_Associated(d_ib_zrls)
-          Call Flush(6)
           Call gpu_pack_brout(Int(ntx,C_Int), Int(nbx,C_Int), Int(ndx,C_Int), Int(nhhdim,C_Int), &
              d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
              d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
@@ -558,49 +513,13 @@ Contains
              Int(nzx,C_Int), Int(nrx,C_Int), Int(nlx,C_Int), Int(Size(gamma_g_dir, 1),C_Int), Int(icou,C_Int))
              
           ! [PHASE 4] Copy packed brout back to CPU (Temporary, just to allow constraints to be appended)
+          Call gpu_transfer_audit_begin(audit_t0)
           Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout)
+          Call gpu_transfer_audit_end('gamdel_gogny.brout', 'D2H', Int(Size(brout), i8) * 8_i8, audit_t0)
           
           ! [PHASE 4] We no longer restore field copies because CPU field() subroutine is skipped 
           ! and Gogny Energy is calculated directly on the GPU in expect()!
        ! ------------------------------------------
-          ! [AUDIT] Copy back exchange counts
-          If (Allocated(exc_count) .And. C_Associated(d_exc_count)) Then
-             Call gpu_copy_integers_d2h(Int(Size(exc_count), C_Int), d_exc_count, exc_count)
-             Open(Unit=991, File='gpu_exc_count.bin', Status='Replace', Access='Stream', Form='Unformatted')
-             Write(991) exc_count
-             Close(991)
-             Print *, "[DEBUG_GPU] GPU Exchange count dumped to gpu_exc_count.bin"
-          End If
-          
-          Print *, "[DEBUG_GPU] GPU Fields copied back from device. ndx=", ndx, " nbx=", nbx
-          ! [DEBUG] Dump GPU Gamma Fields
-          Block
-            Integer :: g_u, ios
-            Print *, "[DEBUG_GPU] Attempting to dump GPU Gamma fields..."
-            Open(Unit=996, File='gpu_gamma_dir.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
-            If (ios == 0) Then
-               Write(996) gamma_g_dir
-               Close(996)
-            End If
-            Open(Unit=995, File='gpu_gamma_exc.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
-            If (ios == 0) Then
-               Write(995) gamma_g_exc
-               Close(995)
-            End If
-            Print *, "[DEBUG_HOST] GPU Gamma fields dumped."
-          End Block
-          
-          ! HFBTHO DEBUG: GPU FIELD CHECKSUMS
-          Write(*,'(A,ES22.14)') "GPU_GAMMA_DIR =", Sum(gamma_g_dir)
-          Write(*,'(A,ES22.14)') "GPU_GAMMA_EXC =", Sum(gamma_g_exc)
-          Write(*,'(A,ES22.14)') "GPU_DELTA_DIR =", Sum(delta_g_dir)
-          Write(*,'(A,ES22.14)') "GPU_COUL_DIR  =", Sum(coulf_g_dir)
-          Write(*,'(A,ES22.14)') "GPU_COUL_EXC  =", Sum(coulf_g_exc)
-          Write(*,'(A,ES22.14)') "GPU_COUL_D_DIR=", Sum(coulf_d_dir)
-          Call Flush(6)
-
-          
-
 #if(USE_GPU==1)
         ! Print *, "[DEBUG_HOST] GPU Path Finished. Jumping to 9999."
         goto 9999 ! [DEBUG] Allow CPU path to run after GPU for comparison
@@ -3865,32 +3784,44 @@ Contains
            If(C_Associated(Main_State%d_nz)) Call gpu_free(Main_State%d_nz)
            Call gpu_allocate_integers(sz, Main_State%d_nz)
            Call gpu_copy_integers_h2d(sz, nz, Main_State%d_nz)
-           
+       End If
+
+       If(Associated(nr)) Then
            sz = Int(Size(nr,1), C_Int)
            If(C_Associated(Main_State%d_nr)) Call gpu_free(Main_State%d_nr)
            Call gpu_allocate_integers(sz, Main_State%d_nr)
            Call gpu_copy_integers_h2d(sz, nr, Main_State%d_nr)
-           
+       End If
+
+       If(Associated(nl)) Then
            sz = Int(Size(nl,1), C_Int)
            If(C_Associated(Main_State%d_nl)) Call gpu_free(Main_State%d_nl)
            Call gpu_allocate_integers(sz, Main_State%d_nl)
            Call gpu_copy_integers_h2d(sz, nl, Main_State%d_nl)
-           
+       End If
+
+       If(Associated(ns)) Then
            sz = Int(Size(ns,1), C_Int)
            If(C_Associated(Main_State%d_ns)) Call gpu_free(Main_State%d_ns)
            Call gpu_allocate_integers(sz, Main_State%d_ns)
            Call gpu_copy_integers_h2d(sz, ns, Main_State%d_ns)
-           
+       End If
+
+       If(Associated(id)) Then
            sz = Int(Size(id,1), C_Int)
            If(C_Associated(Main_State%d_id)) Call gpu_free(Main_State%d_id)
            Call gpu_allocate_integers(sz, Main_State%d_id)
            Call gpu_copy_integers_h2d(sz, id, Main_State%d_id)
-           
+       End If
+
+       If(Associated(ia)) Then
            sz = Int(Size(ia,1), C_Int)
            If(C_Associated(Main_State%d_ia)) Call gpu_free(Main_State%d_ia)
            Call gpu_allocate_integers(sz, Main_State%d_ia)
            Call gpu_copy_integers_h2d(sz, ia, Main_State%d_ia)
-           
+       End If
+
+       If(Associated(allibro)) Then
            sz = Int(Size(allibro,1), C_Int)
            If(C_Associated(Main_State%d_allibro)) Call gpu_free(Main_State%d_allibro)
            Call gpu_allocate_integers(sz, Main_State%d_allibro)

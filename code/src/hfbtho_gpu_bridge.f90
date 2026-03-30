@@ -155,6 +155,13 @@ Module HFBTHO_GPU
              Real(C_Double) :: tr1_out, tr2_out
         End Subroutine gpu_launch_trace_product_2
 
+        Subroutine gpu_sum_density_columns(nghl, d_ro, d_dro, sums_out) Bind(C, Name="gpu_sum_density_columns")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl
+             Type(C_Ptr), Value :: d_ro, d_dro
+             Real(C_Double), Intent(Out) :: sums_out(*)
+        End Subroutine gpu_sum_density_columns
+
         Subroutine gpu_append_constraints_to_brout(d_brout, offset, n_constraints, h_constraints) Bind(C, Name="gpu_append_constraints_to_brout")
              Use Iso_C_Binding
              Type(C_Ptr), Value :: d_brout

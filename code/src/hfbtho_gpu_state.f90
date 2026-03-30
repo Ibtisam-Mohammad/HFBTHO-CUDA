@@ -7,7 +7,8 @@
 !------------------------------------------------------------------------------
 Module HFBTHO_GPU_State
   Use, Intrinsic :: ISO_C_BINDING
-  Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_free, gpu_copy_matrix_h2d, gpu_zero_matrix
+  Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_allocate_integers, gpu_free, gpu_copy_matrix_h2d, gpu_copy_integers_h2d, gpu_zero_matrix
+  Use HFBTHO_utilities, Only : pr, ipr, i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
   Implicit None
 
   ! Persistent device pointers for density fields (11 fields)
@@ -51,10 +52,22 @@ Module HFBTHO_GPU_State
   
   ! Normalization factors (copied once per iteration set)
   Type(C_PTR), Save, Public :: d_wdcori_persist = C_NULL_PTR
+
+  ! Persistent quasiparticle buffers for the density kernel
+  Type(C_PTR), Save, Public :: d_RVqpN_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_RVqpP_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_RUqpN_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_RUqpP_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_KpwiN_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_KpwiP_persist = C_NULL_PTR
   
   ! State tracking
   Logical, Save :: gpu_state_initialized = .False.
   Integer(C_INT), Save :: current_nghl = 0
+  Integer(C_INT), Save :: current_nuv = 0
+  Integer(C_INT), Save :: current_nqp = 0
+  Logical, Save :: qp_ready(2) = (/ .False., .False. /)
+  Logical, Save :: rkak_ready = .False.
 
 Contains
 
@@ -108,6 +121,148 @@ Contains
   End Subroutine gpu_state_ensure_capacity
 
   !----------------------------------------------------------------------------
+  ! Ensure Capacity - Quasiparticle buffers for density kernel
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_ensure_qp_capacity(nuv, nqp)
+    Integer(C_INT), Intent(In) :: nuv, nqp
+
+    If (current_nuv == nuv .And. current_nqp == nqp .And. &
+        C_Associated(d_RVqpN_persist) .And. C_Associated(d_RVqpP_persist) .And. &
+        C_Associated(d_RUqpN_persist) .And. C_Associated(d_RUqpP_persist) .And. &
+        C_Associated(d_KpwiN_persist) .And. C_Associated(d_KpwiP_persist)) Return
+
+    If (C_Associated(d_RVqpN_persist)) Call gpu_free(d_RVqpN_persist)
+    If (C_Associated(d_RVqpP_persist)) Call gpu_free(d_RVqpP_persist)
+    If (C_Associated(d_RUqpN_persist)) Call gpu_free(d_RUqpN_persist)
+    If (C_Associated(d_RUqpP_persist)) Call gpu_free(d_RUqpP_persist)
+    If (C_Associated(d_KpwiN_persist)) Call gpu_free(d_KpwiN_persist)
+    If (C_Associated(d_KpwiP_persist)) Call gpu_free(d_KpwiP_persist)
+
+    Call gpu_allocate_matrices(nuv, 1_4, d_RVqpN_persist)
+    Call gpu_allocate_matrices(nuv, 1_4, d_RVqpP_persist)
+    Call gpu_allocate_matrices(nuv, 1_4, d_RUqpN_persist)
+    Call gpu_allocate_matrices(nuv, 1_4, d_RUqpP_persist)
+    Call gpu_allocate_integers(nqp, d_KpwiN_persist)
+    Call gpu_allocate_integers(nqp, d_KpwiP_persist)
+
+    current_nuv = nuv
+    current_nqp = nqp
+    qp_ready = (/ .False., .False. /)
+  End Subroutine gpu_state_ensure_qp_capacity
+
+  !----------------------------------------------------------------------------
+  ! Query whether one isospin's qp device buffers are ready for consumption
+  !----------------------------------------------------------------------------
+  Logical Function gpu_state_qp_is_ready(it)
+    Integer(ipr), Intent(In) :: it
+
+    gpu_state_qp_is_ready = .False.
+    If (it < 1 .Or. it > 2) Return
+    gpu_state_qp_is_ready = qp_ready(it)
+  End Function gpu_state_qp_is_ready
+
+  !----------------------------------------------------------------------------
+  ! Synchronize host qp amplitudes/indices into persistent device buffers
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_sync_qp_host_to_device(it, h_RVqp, h_RUqp, h_Kpwi, source_label)
+    Integer(ipr), Intent(In) :: it
+    Real(pr), Intent(In) :: h_RVqp(:), h_RUqp(:)
+    Integer(ipr), Intent(In) :: h_Kpwi(:)
+    Character(Len=*), Intent(In), Optional :: source_label
+
+    Integer(C_INT) :: c_nuv, c_nqp
+    Integer(ipr) :: audit_t0
+    Type(C_PTR) :: d_RVqp, d_RUqp, d_Kpwi
+    Character(Len=64) :: label_base
+
+    If (it < 1 .Or. it > 2) Return
+
+    c_nuv = Int(Size(h_RVqp), C_INT)
+    c_nqp = Int(Size(h_Kpwi), C_INT)
+    Call gpu_state_ensure_qp_capacity(c_nuv, c_nqp)
+
+    If (Present(source_label)) Then
+      label_base = Trim(source_label)
+    Else
+      label_base = 'qp_sync'
+    End If
+
+    If (it == 1) Then
+      d_RVqp = d_RVqpN_persist
+      d_RUqp = d_RUqpN_persist
+      d_Kpwi = d_KpwiN_persist
+    Else
+      d_RVqp = d_RVqpP_persist
+      d_RUqp = d_RUqpP_persist
+      d_Kpwi = d_KpwiP_persist
+    End If
+
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_copy_matrix_h2d(c_nuv, 1_C_INT, h_RVqp, d_RVqp)
+    Call gpu_transfer_audit_end(Trim(label_base)//'.RVqp', 'H2D', Int(c_nuv, i8) * 8_i8, audit_t0)
+
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_copy_matrix_h2d(c_nuv, 1_C_INT, h_RUqp, d_RUqp)
+    Call gpu_transfer_audit_end(Trim(label_base)//'.RUqp', 'H2D', Int(c_nuv, i8) * 8_i8, audit_t0)
+
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_copy_integers_h2d(c_nqp, h_Kpwi, d_Kpwi)
+    Call gpu_transfer_audit_end(Trim(label_base)//'.Kpwi', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
+
+    qp_ready(it) = .True.
+  End Subroutine gpu_state_sync_qp_host_to_device
+
+  !----------------------------------------------------------------------------
+  ! Mark rk/ak device state stale
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_mark_rkak_dirty()
+    rkak_ready = .False.
+  End Subroutine gpu_state_mark_rkak_dirty
+
+  !----------------------------------------------------------------------------
+  ! Query whether d_rk/d_ak hold current host density matrices
+  !----------------------------------------------------------------------------
+  Logical Function gpu_state_rkak_is_ready()
+    gpu_state_rkak_is_ready = rkak_ready
+  End Function gpu_state_rkak_is_ready
+
+  !----------------------------------------------------------------------------
+  ! Synchronize host rk/ak to device ownership buffers
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_sync_rkak_host_to_device(h_rk, h_ak, d_rk, d_ak, source_label)
+    Real(pr), Intent(In) :: h_rk(:,:), h_ak(:,:)
+    Type(C_PTR), Intent(In) :: d_rk, d_ak
+    Character(Len=*), Intent(In), Optional :: source_label
+
+    Integer(C_INT) :: rk_rows, rk_cols, ak_rows, ak_cols
+    Integer(ipr) :: audit_t0
+    Character(Len=64) :: label_base
+
+    If (.Not. C_Associated(d_rk) .Or. .Not. C_Associated(d_ak)) Return
+
+    rk_rows = Int(Size(h_rk, 1), C_INT)
+    rk_cols = Int(Size(h_rk, 2), C_INT)
+    ak_rows = Int(Size(h_ak, 1), C_INT)
+    ak_cols = Int(Size(h_ak, 2), C_INT)
+
+    If (Present(source_label)) Then
+      label_base = Trim(source_label)
+    Else
+      label_base = 'rkak_sync'
+    End If
+
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_copy_matrix_h2d(rk_rows, rk_cols, h_rk, d_rk)
+    Call gpu_transfer_audit_end(Trim(label_base)//'.rk', 'H2D', Int(Size(h_rk), i8) * 8_i8, audit_t0)
+
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_copy_matrix_h2d(ak_rows, ak_cols, h_ak, d_ak)
+    Call gpu_transfer_audit_end(Trim(label_base)//'.ak', 'H2D', Int(Size(h_ak), i8) * 8_i8, audit_t0)
+
+    rkak_ready = .True.
+  End Subroutine gpu_state_sync_rkak_host_to_device
+
+  !----------------------------------------------------------------------------
   ! Free generic GPU state
   !----------------------------------------------------------------------------
   Subroutine gpu_state_free()
@@ -141,10 +296,51 @@ Contains
     Call gpu_free(d_vhbp_persist)
     
     Call gpu_free(d_wdcori_persist)
+    Call gpu_free(d_RVqpN_persist)
+    Call gpu_free(d_RVqpP_persist)
+    Call gpu_free(d_RUqpN_persist)
+    Call gpu_free(d_RUqpP_persist)
+    Call gpu_free(d_KpwiN_persist)
+    Call gpu_free(d_KpwiP_persist)
     
     d_ro_persist = C_NULL_PTR
+    d_tau_persist = C_NULL_PTR
+    d_dro_persist = C_NULL_PTR
+    d_dj_persist = C_NULL_PTR
+    d_aka_persist = C_NULL_PTR
+    d_nablar_persist = C_NULL_PTR
+    d_nablaz_persist = C_NULL_PTR
+    d_szfi_persist = C_NULL_PTR
+    d_sfiz_persist = C_NULL_PTR
+    d_srfi_persist = C_NULL_PTR
+    d_sfir_persist = C_NULL_PTR
+    d_vn_persist = C_NULL_PTR
+    d_vp_persist = C_NULL_PTR
+    d_dvn_persist = C_NULL_PTR
+    d_dvp_persist = C_NULL_PTR
+    d_vrn_persist = C_NULL_PTR
+    d_vrp_persist = C_NULL_PTR
+    d_vzn_persist = C_NULL_PTR
+    d_vzp_persist = C_NULL_PTR
+    d_vdn_persist = C_NULL_PTR
+    d_vdp_persist = C_NULL_PTR
+    d_vsn_persist = C_NULL_PTR
+    d_vsp_persist = C_NULL_PTR
+    d_vhbn_persist = C_NULL_PTR
+    d_vhbp_persist = C_NULL_PTR
+    d_wdcori_persist = C_NULL_PTR
+    d_RVqpN_persist = C_NULL_PTR
+    d_RVqpP_persist = C_NULL_PTR
+    d_RUqpN_persist = C_NULL_PTR
+    d_RUqpP_persist = C_NULL_PTR
+    d_KpwiN_persist = C_NULL_PTR
+    d_KpwiP_persist = C_NULL_PTR
     gpu_state_initialized = .False.
     current_nghl = 0
+    current_nuv = 0
+    current_nqp = 0
+    qp_ready = (/ .False., .False. /)
+    rkak_ready = .False.
   End Subroutine gpu_state_free
 
 End Module HFBTHO_GPU_State

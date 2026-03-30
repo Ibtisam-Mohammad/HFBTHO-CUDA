@@ -530,6 +530,7 @@ Contains
   Subroutine thoalloc()
     Use HFBTHO_Gauss, Only : Bind_Gauss_Globals
     Use UNEDF, Only : finite_range,coulomb_gaussian,n_g_all
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_rkak_dirty
 
     Use HFBTHO_Gogny, Only : allocate_fr
     Use HFBTHO_Gauss, Only : ngh,ngl,nghl,nleg,xh,wh,xl,sxl,wl,xleg,wleg,qh,ql,qh1,ql1,fl,fh,wdcor,wdcori
@@ -685,6 +686,7 @@ Contains
 #if defined(USE_GPU)
     If (C_Associated(Main_State%d_rk)) Call gpu_free(Main_State%d_rk)
     Call gpu_allocate_matrices(Int(nqx, C_Int), Int(nb2x, C_Int), Main_State%d_rk)
+    Call gpu_state_mark_rkak_dirty()
 #endif
 
     Call Flush(6)
@@ -819,6 +821,7 @@ Contains
     Use HFBTHO_Gogny, Only : allocate_fr
     Use HFBTHO_Gauss, Only : gausspoints,ngh,ngl,nghl,qh,ql,qh1,ql1,Bind_Gauss_Globals
     Use HFBTHO_canonical, Only : numax,ek,dk,vk,vkmax,ddc,hfbcan,evvkcan,Bind_Canonical_Globals
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_rkak_dirty
     Use HFBTHO, Only : rk,ak,nz,nr,nl,ns,npar,id,nrr,nll,nss,noo,nzz,nzzx,alwork,lwork,  &
                        ia,ikb,ipb,ka,kd,tb,txb,uk,hfb1,lcanon, &
                        nbx,ntx,nzx,nrx,nlx,ndx,ndx2,ndxs,nqx,nb2x,nhfbqx,nhfbx,nkx,nzrlx,ialwork,ilwork, &
@@ -854,6 +857,7 @@ Contains
 #if defined(USE_GPU)
     If (C_Associated(Main_State%d_rk)) Call gpu_free(Main_State%d_rk)
     Call gpu_allocate_matrices(Int(nqx, C_Int), Int(nb2x, C_Int), Main_State%d_rk)
+    Call gpu_state_mark_rkak_dirty()
 #endif
 
     Call Bind_Globals(Main_State)
@@ -1272,10 +1276,12 @@ Contains
     Use HFBTHO_THO, Only : decay
     Use HFBTHO_multipole_moments, Only : numberCons
     Use HFBTHO_Lipkin, Only : ala2
+    Use, Intrinsic :: IEEE_ARITHMETIC
+    Use HFBTHO_GPU_State, Only : gpu_state_sync_rkak_host_to_device
     Use HFBTHO, Only : do_print,iLST1,iLST,b0,n00,inin,npr,iasswrong,iError_in_HO,iError_in_THO,iter_fail, &
                        mini,maxi,iiter,ass,del,frdel,bbroyden,si,xmix,bet,etot,varmas,rms,ept,frept,alast, &
-                       wct_gogny,iter_fail,iter_fail_max,ierror_flag,ierror_info,epsi,siold,xmax,kindhfb, &
-                       itass,itmin,itmax,brin
+                       wct_gogny,iter_fail,iter_fail_max,ierror_flag,ierror_info,epsi,siold,xmax,kindhfb,ala, &
+                       itass,itmin,itmax,brin,Main_State
 
 
     Logical, Intent(In) :: lpr !< - Prints (or not) some information on the output
@@ -1283,7 +1289,7 @@ Contains
 
     Real(pr) :: time5,assprn,delln(2)
     Real(pr), Save :: time
-    Integer(ipr) :: iw,it,ite
+    Integer(ipr) :: iw,it,ite,audit_t0
     Integer(ipr) :: wct1,wct2,countrate,countmax
     Integer(ipr) :: wct_tmp1, wct_tmp2
     Real(pr) :: time_diag, time_expect, time_field
@@ -1391,22 +1397,15 @@ Contains
        !-------------------------------------------------
        Call system_clock(wct1,countrate,countmax)
        If(do_broyden) iiter=ite
+       If(IEEE_IS_NAN(ala(1)) .Or. IEEE_IS_NAN(ala(2))) Then
+          ierror_flag=ierror_flag+1
+          Write(ierror_info(ierror_flag),'("STOP: ala became NaN before hfbdiag at iteration ",i0)') iiter
+          Return
+       End If
+       Call gpu_transfer_audit_reset_iteration(iiter)
        !-------------------------------------------------
        ! hfbdiag
        !-------------------------------------------------
-       ! [GOLDEN DUMP] Dump the full brin array directly before it is used to construct block matrices.
-       Block
-          Integer :: ios
-          If(iiter == 2) Then
-             Open(Unit=981, File='data/golden_phase5/cpu_brin_dump.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
-             If (ios == 0) Then
-                Write(981) brin
-                Close(981)
-                Write(*,*) "[GOLDEN] Dumped cpu_brin_dump.bin at iter=", iiter
-             End If
-          End If
-       End Block
-       
 #if(USE_GPU==1)
        ! Phase 5: Ensure brin is synced to the GPU at the very beginning of each iteration
        ! (Especially critical for Iteration 0 and testing without full GPU Broyden residency)
@@ -1417,7 +1416,9 @@ Contains
           If (.Not. C_Associated(Main_State%d_brin)) Then
              Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
           End If
+          Call gpu_transfer_audit_begin(audit_t0)
           Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
+          Call gpu_transfer_audit_end('iter.brin', 'H2D', Int(Size(brin), i8) * 8_i8, audit_t0)
        End Block
 #endif
 
@@ -1425,6 +1426,9 @@ Contains
           Call hfbdiag(it,0) ! HFB diagonalization with minimal canonical
           If(ierror_flag /= 0) Return
        End Do
+#if(USE_GPU==1)
+       Call gpu_state_sync_rkak_host_to_device(Main_State%rk, Main_State%ak, Main_State%d_rk, Main_State%d_ak, 'iter')
+#endif
        Call system_clock(wct_tmp2,countrate,countmax)
        time_diag = (Real(wct_tmp2-wct1,Kind=pr))/Real(countrate,Kind=pr)
        !-------------------------------------------------
@@ -1467,6 +1471,7 @@ Contains
           Write(*, '(A,F8.3,A,F8.3,A,F8.3,A,F8.3,A)') "  [PROFILE] Diag:", time_diag, " Expect:", time_expect, " Field:", time_field, " Gamdel(GPU):", wct_gogny, " Total:", time
           Call Flush(6)
        End If
+       Call gpu_transfer_audit_report_iteration(iiter)
     End Do
 
     ! Increase start for subsequent calls to iter
@@ -1531,7 +1536,9 @@ Contains
   !=======================================================================
   Subroutine hfbdiag(it,icanon)
     Use UNEDF, Only : finite_range, coulomb_gaussian
+    Use, Intrinsic :: IEEE_ARITHMETIC
     Use HFBTHO_GPU
+    Use HFBTHO_GPU_State, Only : gpu_state_sync_qp_host_to_device
     Use HFBTHO_Lipkin, Only : ala2
     Use HFBTHO_canonical, Only : v2min,Dispersion,hfbcan,Canonical
     Use HFBTHO, Only : Main_State, Bind_Globals, RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiP,KpwiN,KqpN,KqpP,fn_T,fp_T,eqpmin,klmax,sumnz,oldnb, &
@@ -1539,7 +1546,7 @@ Contains
                        nhhdim,nb,si,sumnz,inner,entropy,ala,iparenti,blomax,debug_solver,kindhfb, &
                        blo123d,blok1k2d,blok1k2,blocanon,bloblo,lcanon,id,ia,iiter,blocking_never_done,hb0n,hb0p, &
                        keyblo,ierror_flag,blocross,do_print,nkblo_INI,iasswrong,tz,cutoff_tol,ndx2, &
-                       switch_on_temperature,temper,zhfb,hfb1,eresbl,erhfb,drhfb,rk,ak,brin,ierror_info,blo123,protn, &
+                       switch_on_temperature,temper,zhfb,hfb,hfb1,eresbl,erhfb,drhfb,rk,ak,brin,ierror_info,blo123,protn, &
                        tb,ereslbl,uk,ka,kd,alast,frept,ass,ept
 #if(USE_OPENMP==1)
     Use omp_lib
@@ -1548,10 +1555,11 @@ Contains
     Integer(ipr), Intent(In) :: it !< - Type of particle: 1 neutrons, 2 protons
     Integer(ipr), Intent(In) :: icanon !< - If 1, computes canonical energies and pairing gaps
 
-    Logical :: lpr_pwi,norm_to_improve
+    Logical :: lpr_pwi,norm_to_improve,has_nan_block
     Character(Len=1) :: char1,char2,char3
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
-                    n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,counter
+                    n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
+    Integer(ipr) :: audit_t0
     Real(pr) :: al,al2,emin,hla,dla,pn,eqpe,ela,enb,ekb,s1,s2,s3,alnorm,sitest,fac1,fac2,fT,exponent, &
                 VL,VU,ABSTOL,buffer
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
@@ -1642,7 +1650,6 @@ Contains
        sumnz(it)=zero; entropy(it)=zero; v2min(it)=one; Dispersion(it)=zero
 
        kl=0; emin=1000.0_pr; al=ala(it)
-
        !------------------------------------------------------------------
        !                          BLOCKING
        !------------------------------------------------------------------
@@ -1654,9 +1661,11 @@ Contains
        !------------------------------------------------------------------
        i_uv=0; i_eqp=0
        lc=0; lcanon(0,it)=0; klmax=0
-
-#if(USE_GPU==1)
+#if(0)
        ! --- Phase 5: Batched Eigensolver on GPU ---
+       ! Temporarily disabled in the clean Phase 6 branch while we stabilize
+       ! the solver path. The conservative per-block GPU diagonalization path
+       ! below is currently the trustworthy baseline for residency work.
        Block
           Integer(C_Int), Target :: h_info(nb)
           Integer(C_Int) :: c_nb, c_nhhph, c_nhhpp
@@ -1683,8 +1692,12 @@ Contains
           
           ! Pull data back
           Allocate(flat_eigenvectors(total_mat_size), flat_eigenvalues(total_vec_size))
+          Call gpu_transfer_audit_begin(audit_t0)
           Call gpu_get_matrix_d2h(total_mat_size, 1_C_Int, Main_State%d_all_eigenvectors, flat_eigenvectors)
+          Call gpu_transfer_audit_end('hfbdiag.all_eigenvectors', 'D2H', Int(total_mat_size, i8) * 8_i8, audit_t0)
+          Call gpu_transfer_audit_begin(audit_t0)
           Call gpu_get_matrix_d2h(total_vec_size, 1_C_Int, Main_State%d_all_eigenvalues, flat_eigenvalues)
+          Call gpu_transfer_audit_end('hfbdiag.all_eigenvalues', 'D2H', Int(total_vec_size, i8) * 8_i8, audit_t0)
           
           ! Unpack into Fortran structures
           offset_mat = 0; offset_vec = 0
@@ -1711,19 +1724,13 @@ Contains
           Deallocate(flat_eigenvectors, flat_eigenvalues)
        End Block
 #else
-       !$OMP Parallel Default(None) &
-       !$OMP& SHARED(it,do_print,lout,lfile,iw, &
-       !$OMP&        nhhph,nhhpp,al, &
-       !$OMP&        ABSTOL) &
-       !$OMP& PRIVATE(ib,nd,nhfb,i0,m,ibro,n1,nd1,n2,nd2,hla,dla,ier,tid,char1,char2, &
-       !$OMP&         NUMFOU,IL,IU,VL,VU,eigenf,eigenv,hfbmat,ISUPPZ,alwork_p,lwork_p, &
-       !$OMP&         ldw,ldi,char3,jalwork,jlwork)
-#if(USE_OPENMP==1)
-       tid = OMP_GET_THREAD_NUM()
-#endif
-       !$OMP DO SCHEDULE(DYNAMIC)
+       ! Temporarily force a fully serial per-block path while stabilizing
+       ! the conservative hfbdiag implementation in the clean Phase 6 branch.
+       tid = 0
        Do ib=1,nb
           nd=id(ib); nhfb=nd+nd; i0=ia(ib); m=ib+(it-1)*nbx; ibro=allibro(ib)
+          buffer = ala(it)
+          ibro_end = ibro + nd*(nd+1)/2
 
 #if(USE_ESSL==0)
           !jalwork=26*nhfb; jlwork=10*nhfb
@@ -1731,46 +1738,142 @@ Contains
 #else
           jalwork=8*nhfb; jlwork=5*nhfb
 #endif
-          allhfb(ib)%arr(1:nhfb,1:nhfb)=0.0_pr; allevvk(ib)%arr(1:nhfb)=0.0_pr
-          allALWORK(ib)%arr(1:jalwork)=0.0_pr; allLWORK(ib)%arr(1:jlwork)=0;
-          allISUPPZ(ib)%arr(1:2*nhfb)=0
+          ! These block work arrays are fully overwritten later on the active
+          ! conservative path. Keep them untouched while we isolate the
+          ! pre-solve corruption in the clean Phase 6 branch.
           !------------------------------------------------------------------
           !  hfb-matrix
           !------------------------------------------------------------------
-          Allocate(hfbmat(nhfb,nhfb)); hfbmat=0.0_pr
+          If((.Not. Associated(hfb)) .Or. nhfb > Size(hfb,1) .Or. nhfb > Size(hfb,2)) Then
+             Write(*,'(A,L1,A,5(I0,1X))') '[GPU_HFBDIAG_GUARD] invalid hfb workspace association/shape=', Associated(hfb), ' shape=', &
+                  Size(hfb,1), Size(hfb,2), nhfb, ndx2, nd
+             ierror_flag = ierror_flag + 1
+             Write(ierror_info(ierror_flag),'(A,I0,1X,I0,1X,I0)') 'STOP: hfb shape ', Size(hfb,1), Size(hfb,2), nhfb
+             Return
+          End If
+          Do ii=1,nhfb
+             Do jj=1,nhfb
+                hfb(ii,jj)=0.0_pr
+             End Do
+          End Do
+          If((.Not. IEEE_IS_FINITE(buffer)) .Or. (.Not. IEEE_IS_FINITE(ala(it))) .Or. (.Not. IEEE_IS_FINITE(hfb(1,1)))) Then
+             Write(*,'(a,3(i0,1x),3(a,es24.16))') '[GPU_HFBDIAG_GUARD] non-finite right after hfb workspace zero-fill at it/ib/nhfb=', &
+                  it, ib, nhfb, ' buffer=', buffer, ' ala(it)=', ala(it), ' h11=', hfb(1,1)
+             ierror_flag = ierror_flag + 1
+             Write(ierror_info(ierror_flag),'(a,3(i0,1x))') 'STOP: hfb0 ', it, ib, nhfb
+             Return
+          End If
           Do n1=1,nd
              nd1=n1+nd
+             If((.Not. IEEE_IS_FINITE(buffer)) .Or. (.Not. IEEE_IS_FINITE(ala(it))) .Or. (.Not. IEEE_IS_FINITE(al))) Then
+                Write(*,'(a,3(i0,1x),3(a,es24.16))') '[GPU_HFBDIAG_GUARD] non-finite at row entry it/ib/n1=', &
+                     it, ib, n1, ' buffer=', buffer, ' ala(it)=', ala(it), ' al=', al
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag),'(a,3(i0,1x))') 'STOP: row ', it, ib, n1
+                Return
+             End If
              Do n2=1,n1
                 nd2=n2+nd; ibro=ibro+1
+                If((.Not. IEEE_IS_FINITE(buffer)) .Or. (.Not. IEEE_IS_FINITE(ala(it))) .Or. (.Not. IEEE_IS_FINITE(al))) Then
+                   Write(*,'(a,4(i0,1x),3(a,es24.16))') '[GPU_HFBDIAG_GUARD] non-finite before brin loads at it/ib/n1/ibro=', &
+                        it, ib, n1, ibro, ' buffer=', buffer, ' ala(it)=', ala(it), ' al=', al
+                   ierror_flag = ierror_flag + 1
+                   Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: load0 ', it, ib, n1, ibro
+                   Return
+                End If
                 hla=brin(nhhph+ibro); dla=brin(nhhpp+ibro)
-                hfbmat(n1,n2)=hla;    hfbmat(nd2,n1)=dla
-                hfbmat(nd1,n2)=dla;   hfbmat(nd1,nd2)=-hla
+                If((.Not. IEEE_IS_FINITE(hla)) .Or. (.Not. IEEE_IS_FINITE(dla)) .Or. (.Not. IEEE_IS_FINITE(buffer)) .Or. (.Not. IEEE_IS_FINITE(ala(it))) .Or. (.Not. IEEE_IS_FINITE(al))) Then
+                   Write(*,'(a,4(i0,1x),5(a,es24.16))') '[GPU_HFBDIAG_GUARD] non-finite after brin loads at it/ib/n1/ibro=', &
+                        it, ib, n1, ibro, ' hla=', hla, ' dla=', dla, ' buffer=', buffer, ' ala(it)=', ala(it), ' al=', al
+                   ierror_flag = ierror_flag + 1
+                   Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: prewrite ', it, ib, n1, ibro
+                   Return
+                End If
+                hfb(n1,n2)=hla;    hfb(nd2,n1)=dla
+                If((.Not. IEEE_IS_FINITE(buffer)) .Or. (.Not. IEEE_IS_FINITE(ala(it))) .Or. (.Not. IEEE_IS_FINITE(hfb(n1,n2))) .Or. (.Not. IEEE_IS_FINITE(hfb(nd2,n1)))) Then
+                   Write(*,'(a,4(i0,1x),4(a,es24.16))') '[GPU_HFBDIAG_GUARD] non-finite after first pair writes at it/ib/n1/ibro=', &
+                        it, ib, n1, ibro, ' hla=', hfb(n1,n2), ' dla=', hfb(nd2,n1), ' buffer=', buffer, ' ala(it)=', ala(it)
+                   ierror_flag = ierror_flag + 1
+                   Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: pair1 ', it, ib, n1, ibro
+                   Return
+                End If
+                hfb(nd1,n2)=dla;   hfb(nd1,nd2)=-hla
+                If((.Not. IEEE_IS_FINITE(buffer)) .Or. (.Not. IEEE_IS_FINITE(ala(it))) .Or. (.Not. IEEE_IS_FINITE(hfb(nd1,n2))) .Or. (.Not. IEEE_IS_FINITE(hfb(nd1,nd2)))) Then
+                   Write(*,'(a,4(i0,1x),4(a,es24.16))') '[GPU_HFBDIAG_GUARD] non-finite after second pair writes at it/ib/n1/ibro=', &
+                        it, ib, n1, ibro, ' h21=', hfb(nd1,n2), ' h22=', hfb(nd1,nd2), ' buffer=', buffer, ' ala(it)=', ala(it)
+                   ierror_flag = ierror_flag + 1
+                   Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: pair2 ', it, ib, n1, ibro
+                   Return
+                End If
              End Do
-             hfbmat(n1,n1)  =hfbmat(n1,n1)  -al
-             hfbmat(nd1,nd1)=hfbmat(nd1,nd1)+al
+             If((.Not. IEEE_IS_FINITE(buffer)) .Or. (.Not. IEEE_IS_FINITE(ala(it)))) Then
+                Write(*,'(a,4(i0,1x),2(a,es24.16),2(a,es24.16))') '[GPU_HFBDIAG_GUARD] non-finite after offdiag fill at it/ib/n1/ibro=', &
+                     it, ib, n1, ibro, ' buffer=', buffer, ' ala(it)=', ala(it), ' h11=', hfb(n1,n1), ' h22=', hfb(nd1,nd1)
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: non-finite after offdiag fill at it/ib/n1/ibro=', it, ib, n1, ibro
+                Return
+             End If
+             has_nan_block = .False.
+             Do ii=1,nd1
+                Do jj=1,nd1
+                   If(IEEE_IS_NAN(hfb(ii,jj))) Then
+                      has_nan_block = .True.
+                      Exit
+                   End If
+                End Do
+                If(has_nan_block) Exit
+             End Do
+             If(has_nan_block) Then
+                Write(*,'(a,4(i0,1x),2(a,es24.16),2(a,es24.16))') '[GPU_HFBDIAG_GUARD] NaN found by explicit scan after offdiag fill at it/ib/n1/ibro=', &
+                     it, ib, n1, ibro, ' buffer=', buffer, ' ala(it)=', ala(it), ' h11=', hfb(n1,n1), ' h22=', hfb(nd1,nd1)
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: scan ', it, ib, n1, ibro
+                Return
+             End If
+             hfb(n1,n1)  =hfb(n1,n1)  -buffer
+             If((.Not. IEEE_IS_FINITE(buffer)) .Or. (.Not. IEEE_IS_FINITE(ala(it))) .Or. (.Not. IEEE_IS_FINITE(hfb(n1,n1)))) Then
+                Write(*,'(a,4(i0,1x),2(a,es24.16),a,es24.16)') '[GPU_HFBDIAG_GUARD] non-finite after neutron diag shift at it/ib/n1/ibro=', &
+                     it, ib, n1, ibro, ' buffer=', buffer, ' ala(it)=', ala(it), ' h11=', hfb(n1,n1)
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: non-finite after neutron diag shift at it/ib/n1/ibro=', it, ib, n1, ibro
+                Return
+             End If
+             hfb(nd1,nd1)=hfb(nd1,nd1)+buffer
+             If((.Not. IEEE_IS_FINITE(buffer)) .Or. (.Not. IEEE_IS_FINITE(ala(it)))) Then
+                Write(*,'(a,4(i0,1x),2(a,es24.16),a,es24.16)') '[GPU_HFBDIAG_GUARD] non-finite scalar during fill at it/ib/n1/ibro=', &
+                     it, ib, n1, ibro, ' buffer=', buffer, ' ala(it)=', ala(it), ' h11=', hfb(n1,n1)
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: non-finite scalar during fill at it/ib/n1/ibro=', it, ib, n1, ibro
+                Return
+             End If
+             If(Any(IEEE_IS_NAN(hfb(1:nd1,1:nd1)))) Then
+                Write(*,'(a,4(i0,1x),a,es24.16,a,es24.16)') '[GPU_HFBDIAG_GUARD] first NaN appears during fill at it/ib/n1/ibro=', &
+                     it, ib, n1, ibro, ' buffer=', buffer, ' ala(it)=', ala(it)
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: first NaN appears during fill at it/ib/n1/ibro=', it, ib, n1, ibro
+                Return
+             End If
           End Do
+          If(Any(IEEE_IS_NAN(hfb(1:nhfb,1:nhfb)))) Then
+             Write(*,'(a,3(i0,1x),a,es24.16)') '[GPU_HFBDIAG_GUARD] NaN immediately after fill at it/ib/nd=', &
+                  it, ib, nd, ' al=', buffer
+             ierror_flag = ierror_flag + 1
+             Write(ierror_info(ierror_flag),'(a,3(i0,1x))') 'STOP: NaN immediately after fill at it/ib/nd=', it, ib, nd
+             Return
+          End If
           char1='V'; char2='I'; char3='L'; NUMFOU=0
           VL=0.0_pr ;VU=0.0_pr; IL=1; IU=nhfb; ldw=allIALWORK(ib); ldi=allILWORK(ib)
           Allocate(eigenv(nhfb)); eigenv(1:nhfb)=0.0_pr
           Allocate(eigenf(nhfb,nhfb)); eigenf(1:nhfb,1:nhfb)=0.0_pr
           Allocate(alwork_p(ldw)); Allocate(lwork_p(ldi))
           
-          ! [GOLDEN DUMP] Dump the generated block matrix BEFORE it is destroyed by LAPACK
-          Block
-             Integer :: ios
-             If(iiter == 2 .And. ib == 1) Then
-                Write(*,*) "[GOLDEN] DUMPING hfbmat. it=", it, " nhhph=", nhhph, " nhhpp=", nhhpp, " nd=", nd, " nhhdim=", nhhdim
-                Write(*,*) "[GOLDEN] hfbmat(1,1)=", hfbmat(1,1), " hla=", brin(nhhph+1), " al=", al
-                Write(*,*) "[GOLDEN] hfbmat(2,1)=", hfbmat(2,1), " hla=", brin(nhhph+2)
-                Open(Unit=982, File='data/golden_phase5/cpu_hfbmat_b1_it2.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
-                Write(982) hfbmat
-                Close(982)
-                Open(Unit=985, File='data/golden_phase5/cpu_al_it2.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
-                Write(985) al
-                Close(985)
-                Write(*,*) "[GOLDEN] Dumped block 1 hfbmat at iter=2 for ", it
-             End If
-          End Block
+          If(Any(IEEE_IS_NAN(hfb(1:nhfb,1:nhfb)))) Then
+             Write(*,'(a,3(i0,1x),a,es24.16)') '[GPU_HFBDIAG_GUARD] NaN in hfbmat before solve at it/ib/nd=', &
+                  it, ib, nd, ' al=', buffer
+             ierror_flag = ierror_flag + 1
+             Write(ierror_info(ierror_flag),'(a,3(i0,1x))') 'STOP: NaN in hfbmat before solve at it/ib/nd=', it, ib, nd
+             Return
+          End If
 
 #if(USE_ESSL==0)
           ier=0; Allocate(ISUPPZ(2*nhfb))
@@ -1778,15 +1881,22 @@ Contains
           !            eigenv,eigenf,nhfb,ISUPPZ,alwork_p,ldw,lwork_p,ldi,ier)
 #if defined(USE_GPU)
           If (nhfb > 0) Then
-             Call gpu_diagonalize(nhfb, hfbmat, eigenv, ier)
+             Call gpu_diagonalize(nhfb, hfb(1:nhfb,1:nhfb), eigenv, ier)
           Else
-             Call DSYEVD('V','L',nhfb,hfbmat,nhfb,eigenv,alwork_p,ldw,lwork_p,ldi,ier)
+             Call DSYEVD('V','L',nhfb,hfb(1:nhfb,1:nhfb),nhfb,eigenv,alwork_p,ldw,lwork_p,ldi,ier)
           End If
 #else
-          Call DSYEVD('V','L',nhfb,hfbmat,nhfb,eigenv,alwork_p,ldw,lwork_p,ldi,ier)
+          Call DSYEVD('V','L',nhfb,hfb(1:nhfb,1:nhfb),nhfb,eigenv,alwork_p,ldw,lwork_p,ldi,ier)
 #endif
 
-          eigenf(1:nhfb,1:nhfb) = hfbmat(1:nhfb,1:nhfb)
+          eigenf(1:nhfb,1:nhfb) = hfb(1:nhfb,1:nhfb)
+
+          If(Any(IEEE_IS_NAN(eigenv)) .Or. Any(IEEE_IS_NAN(eigenf))) Then
+             Write(*,'(a,3(i0,1x),a,i0)') '[GPU_HFBDIAG_GUARD] NaN after solve at it/ib/nd=', it, ib, nd, ' ier=', ier
+             ierror_flag = ierror_flag + 1
+             Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: NaN after solve at it/ib/nd/ier=', it, ib, nd, ier
+             Return
+          End If
 #else
           ier=0; Allocate(ISUPPZ(nhfb))
           Call DSYEVX('V','A','L',nhfb,hfbmat,nhfb,VL,VU,IL,IU,ABSTOL,NUMFOU, &
@@ -1795,27 +1905,13 @@ Contains
           allevvk(ib)%arr(1:nhfb) = eigenv(1:nhfb)
           allhfb(ib)%arr(1:nhfb,1:nhfb) = eigenf(1:nhfb,1:nhfb)
           
-          ! [GOLDEN DUMP] Dump the generated eigenvalues/eigenvectors for verification
-          Block
-             Integer :: ios
-             If(iiter == 2 .And. ib == 1) Then
-                Open(Unit=983, File='data/golden_phase5/cpu_eigenv_b1_it2.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
-                Write(983) eigenv
-                Close(983)
-                Open(Unit=984, File='data/golden_phase5/cpu_eigenf_b1_it2.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
-                Write(984) eigenf
-                Close(984)
-                Write(*,*) "[GOLDEN] Dumped block 1 eigensystem at iter=2 for ", it
-             End If
-          End Block
-          
           If(ier /= 0) Then
 #if(USE_OPENMP==1)
              If(do_print == 1) Then
                 Do iw=lout,lfile
                    If(tid == 0) Then
                       Write(iw,'("The algorithm failed to compute eigenvalues")')
-                      Write(iw,'("Fermi level: ",f20.14," block size: ",i4," vector sizes:",2i8)') al,nd,nhhph,nhhpp
+                      Write(iw,'("Fermi level: ",f20.14," block size: ",i4," vector sizes:",2i8)') buffer,nd,nhhph,nhhpp
                    End If
                    Write(iw,'("Thread ",i4," block ib=",i4," - Error code: ",i4)') tid,ib,ier
                 End Do
@@ -1829,10 +1925,9 @@ Contains
              End If
 #endif
           End If
-          Deallocate(eigenf,eigenv,hfbmat,ISUPPZ,alwork_p,lwork_p)
+          Deallocate(eigenf,eigenv,ISUPPZ,alwork_p,lwork_p)
+          If(Allocated(hfbmat)) Deallocate(hfbmat)
        End Do ! ib
-       !$OMP End Do
-       !$OMP End Parallel
 #endif
        Do ib=1,NB
           nd=id(ib); nhfb=nd+nd; i0=ia(ib); m=ib+(it-1)*nbx; ibro=allibro(ib)
@@ -1950,6 +2045,14 @@ Contains
              End If
              eqpe=allevvk(ib)%arr(nd+k); ela=eqpe*(one-two*pn)
              enb=ela+al;                 ekb=Sqrt(Abs(eqpe**2-ela**2))
+             If((.Not. IEEE_IS_FINITE(eqpe)) .Or. (.Not. IEEE_IS_FINITE(pn)) .Or. (.Not. IEEE_IS_FINITE(ela)) .Or. &
+                  (.Not. IEEE_IS_FINITE(enb)) .Or. (.Not. IEEE_IS_FINITE(ekb))) Then
+                Write(*,'(a,4(i0,1x),5(a,es24.16,1x))') '[GPU_HFBDIAG_GUARD] invalid qp scalars at ib/k/nd/kl=', &
+                     ib, k, nd, kl, ' eqpe=', eqpe, ' pn=', pn, ' ela=', ela, ' enb=', enb, ' ekb=', ekb
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: invalid qp scalars at ib/k/nd/kl=', ib, k, nd, kl
+                Return
+             End If
              i_eqp=i_eqp+1
              !------------------------------------------------------------------
              ! cut-off condition: energy pwi + Fermi cut-off function
@@ -1977,6 +2080,13 @@ Contains
                 !            cut-off.
                 Do n2=1,nd
                    nd2=n2+nd; i_uv=i_uv+1
+                   If(IEEE_IS_NAN(allhfb(ib)%arr(n2,ndk)) .Or. IEEE_IS_NAN(allhfb(ib)%arr(nd2,ndk))) Then
+                      Write(*,'(a,5(i0,1x),2(es24.16,1x),a,es24.16)') '[GPU_HFBDIAG_GUARD] NaN qp amplitude at ib/k/n2/ndk/i_uv=', &
+                           ib, k, n2, ndk, i_uv, allhfb(ib)%arr(n2,ndk), allhfb(ib)%arr(nd2,ndk), ' eqp=', allevvk(ib)%arr(ndk)
+                      ierror_flag = ierror_flag + 1
+                      Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: NaN in qp amplitudes at ib/k/n2/ndk=', ib, k, n2, ndk
+                      Return
+                   End If
                    UqpPo(i_uv)=allhfb(ib)%arr(n2,ndk)   ! U_ak
                    VqpPo(i_uv)=allhfb(ib)%arr(nd2,ndk)  ! V_ak
                 End Do
@@ -2169,6 +2279,15 @@ Contains
        !------------------------------------------------------------------
        ! Lambda search
        !------------------------------------------------------------------
+       Do k=1,kl
+          If((.Not. IEEE_IS_FINITE(erhfb(k))) .Or. (.Not. IEEE_IS_FINITE(drhfb(k)))) Then
+             Write(*,'(a,3(i0,1x),2(a,es24.16,1x))') '[GPU_HFBDIAG_GUARD] invalid lambda input at it/k/kl=', &
+                  it, k, kl, ' erhfb=', erhfb(k), ' drhfb=', drhfb(k)
+             ierror_flag = ierror_flag + 1
+             Write(ierror_info(ierror_flag),'(a,3(i0,1x))') 'STOP: invalid lambda input at it/k/kl=', it, k, kl
+             Return
+          End If
+       End Do
        Call ALambda(al,it,kl)
        If(ierror_flag /= 0) Return
        If(keyblo(it) == 0) Then
@@ -2205,6 +2324,12 @@ Contains
 
     End Do ! While(norm_to_improve)
 
+#if defined(USE_GPU)
+    If (icanon == 0) Then
+       Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, 'hfbdiag')
+    End If
+#endif
+
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',1)
 
   End Subroutine hfbdiag
@@ -2214,7 +2339,8 @@ Contains
   !=======================================================================
   Subroutine ALambda(al,it,kl)
     Use UNEDF, Only : CpV0
-    Use HFBTHO, Only : switch_on_temperature,temper,fn_T,fp_T,skyrme,tz,drhfb,erhfb,blok1k2d,do_print,iter_fail
+    Use, Intrinsic :: IEEE_ARITHMETIC
+    Use HFBTHO, Only : switch_on_temperature,temper,fn_T,fp_T,skyrme,tz,drhfb,erhfb,blok1k2d,do_print,iter_fail,ierror_flag,ierror_info
 
     Integer(ipr), Intent(In) :: it !< - Type of particle: 1 neutrons, 2 protons
     Integer(ipr), Intent(In) :: kl !< - Size of the current K-block
@@ -2222,7 +2348,7 @@ Contains
 
     Integer(ipr) :: i,k,icze,lit,ntz,iw
     Real(pr), Save :: fm7=1.0e-7_pr,fm10=1.0e-10_pr
-    Real(pr) :: vh,xinf,xsup,esup,ez,dez,dfz,dvh,y,a,b,einf,absez,sn
+    Real(pr) :: vh,xinf,xsup,esup,ez,dez,dfz,dvh,y,a,b,einf,absez,sn,scale,ys,dels,smetric
     Real(pr) :: fT,dfT
     Real(pr), Pointer :: f_T(:)
 
@@ -2259,8 +2385,36 @@ Contains
     Do lit=1,500
        sn=zero;dez=zero;dfz=zero
        Do i=1,kl
+          If((.Not. IEEE_IS_FINITE(al)) .Or. (.Not. IEEE_IS_FINITE(erhfb(i))) .Or. (.Not. IEEE_IS_FINITE(drhfb(i)))) Then
+             Write(*,'(a,3(i0,1x),3(a,es24.16,1x))') '[GPU_ALAMBDA_GUARD] invalid input at lit/i/kl=', &
+                  lit, i, kl, ' al=', al, ' erhfb=', erhfb(i), ' drhfb=', drhfb(i)
+             ierror_flag = ierror_flag + 1
+             Write(ierror_info(ierror_flag),'(a,3(i0,1x))') 'STOP: invalid ALambda input at lit/i/kl=', lit, i, kl
+             Return
+          End If
           vh=zero; dvh=zero; fT=zero; dfT=zero
-          y=erhfb(i)-al; a=y*y+drhfb(i)**2; b=Sqrt(a)
+          y=erhfb(i)-al
+          scale=Max(Abs(y),Abs(drhfb(i)))
+          If(scale > Tiny(one)) Then
+             ys=y/scale
+             dels=drhfb(i)/scale
+             smetric=ys*ys+dels*dels
+             a=scale*scale*smetric
+             b=scale*Sqrt(smetric)
+          Else
+             ys=zero
+             dels=zero
+             smetric=zero
+             a=zero
+             b=zero
+          End If
+          If((.Not. IEEE_IS_FINITE(y)) .Or. (.Not. IEEE_IS_FINITE(a)) .Or. (.Not. IEEE_IS_FINITE(b)) .Or. a < zero) Then
+             Write(*,'(a,3(i0,1x),4(a,es24.16,1x))') '[GPU_ALAMBDA_GUARD] invalid spectrum at lit/i/kl=', &
+                  lit, i, kl, ' y=', y, ' a=', a, ' b=', b, ' dr=', drhfb(i)
+             ierror_flag = ierror_flag + 1
+             Write(ierror_info(ierror_flag),'(a,3(i0,1x))') 'STOP: invalid ALambda spectrum at lit/i/kl=', lit, i, kl
+             Return
+          End If
           If(switch_on_temperature .And. temper > 1.e-12_pr) Then
              fT =half*(one-Tanh(half*b/temper))
              dfT=y/b/temper*fT*(one-fT)
@@ -2273,7 +2427,19 @@ Contains
           !If(b < fm7 .And. icze == 1) vh=-einf/(esup-einf) !no pairing
           If(vh < 1.e-12_pr) vh = zero
           If((vh-one) > 1.e-12_pr)  vh = one
-          If(b > zero) dvh=half*drhfb(i)**2/(a*b)         ! D[ez,al](i)
+          If(b > zero) Then
+             If(Abs(drhfb(i)) <= fm10) Then
+                dvh=zero
+             Else If(scale > Tiny(one) .And. smetric > zero) Then
+                dvh=half*dels*dels/(scale*smetric*Sqrt(smetric))
+             Else
+                Write(*,'(a,3(i0,1x),6(a,es24.16,1x))') '[GPU_ALAMBDA_GUARD] invalid derivative scaling at lit/i/kl=', &
+                     lit, i, kl, ' y=', y, ' dr=', drhfb(i), ' scale=', scale, ' sm=', smetric, ' a=', a, ' b=', b
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag),'(a,3(i0,1x))') 'STOP: invalid ALambda derivative scaling at lit/i/kl=', lit, i, kl
+                Return
+             End If
+          End If
           ! blocking
           If(i == blok1k2d(it)) Then
              vh=half; dvh=zero
@@ -3573,14 +3739,15 @@ Contains
   !>
   !=======================================================================
   Subroutine start()
+    Use, Intrinsic :: IEEE_ARITHMETIC
     Use HFBTHO_Gauss, Only : ngh,ngl,nghl,xh,xl,wh,wl
     Use HFBTHO_PNP, Only : iproj,npr1pj,npr2pj
-    Use HFBTHO, Only : ierror_flag,inin_INI,inin,icstr,itmin,itmax,blocking_mode,fragment_properties,npr,npr_INI, &
+    Use HFBTHO, Only : ierror_flag,ierror_info,inin_INI,inin,icstr,itmin,itmax,blocking_mode,fragment_properties,npr,npr_INI, &
                        odd_noBlock,nucname,n00,b0,q,iLST,maxi,inin,skyrme,kindhfb,n00_INI,b0_INI,q_INI,iLST_INI, &
                        MAX_ITER_INI,inin_INI,skyrme_INI,kindhfb_INI,iproj_INI,npr1pj_INI,npr2pj_INI,icacou, &
                        icahartree,do_print,b1_0,b2_0,b3_0,b4_0,v0ws,akv,r0v,av,vso,rso,aso,amas,amu,hqc,bz,bp, &
                        vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp,cou,alphi,ak,rk,brin,iiter,r0,  &
-                       vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp,ro,aka,tz,bet,hb0n,hb0p,icou
+                       vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp,ro,aka,tz,bet,hb0n,hb0p,icou,ala
 
     Integer(ipr) :: iw,ih,il,ihl,it,ita
     Real(pr) :: zb(ngh),rrb(ngl),rb(ngl),rav,rao,vpws,vls,fac,facb,zz,rr,r,ctet,s,u,w,f,rc,c,beta00, &
@@ -3759,6 +3926,11 @@ Contains
     brin=zero             ! initial matrix elements to zero
     iiter=0               ! iteration number iiter to zero
     Call gamdel(.true.,.true.)
+    If(IEEE_IS_NAN(ala(1)) .Or. IEEE_IS_NAN(ala(2))) Then
+       ierror_flag=ierror_flag+1
+       ierror_info(ierror_flag)='STOP: ala became NaN during start() setup'
+       Return
+    End If
 
   End Subroutine start
   !=======================================================================
@@ -4991,9 +5163,11 @@ Contains
     Parameter(ndxmax=(n00max+2)*(n00max+2)/4)
     Real(pr) :: OMPFIU(ndxmax),OMPFID(ndxmax),OMPFIUR(ndxmax),OMPFIDR(ndxmax),OMPFIUZ(ndxmax), &
                 OMPFIDZ(ndxmax),OMPFIUD2N(ndxmax),OMPFIDD2N(ndxmax)
-    integer(ipr) ::  t1,t2,countrate,countmax
+    integer(ipr) ::  t1,t2,countrate,countmax,audit_t0
+    Logical :: used_cpu_pack_fallback
     
     If(neck_constraints) Call QNFIND()
+    used_cpu_pack_fallback = .False.
 
     !----------------------------------------------
     ! START BLOCKS
@@ -5025,7 +5199,7 @@ Contains
        
        ! Ensure persistent arrays are alive (Fallback to CPU on Iter 0 before Densit runs)
        If (.Not. C_Associated(d_vn_persist)) Then
-          Write(*,*) "[GPU_INFO] Field persist pointers not allocated yet (Iter 0). Falling back to CPU packing."
+          used_cpu_pack_fallback = .True.
           goto 7779
        End If
        
@@ -5227,6 +5401,21 @@ Contains
        d_const_ptr = C_Loc(host_constraints(1))
        Call gpu_append_constraints_to_brout(Main_State%d_brout, c_offset, c_n_const, d_const_ptr)
     End Block
+
+    If(used_cpu_pack_fallback) Then
+       Block
+          Use Iso_C_Binding
+          Use HFBTHO_GPU, Only: gpu_allocate_matrices, gpu_copy_matrix_h2d
+          Use HFBTHO, Only: Main_State
+
+          If (.Not. C_Associated(Main_State%d_brout)) Then
+             Call gpu_allocate_matrices(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout)
+          End If
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)
+          Call gpu_transfer_audit_end('gamdel.brout_cpu_fallback', 'H2D', Int(Size(brout), i8) * 8_i8, audit_t0)
+       End Block
+    End If
 #endif
 
     !----------------------------------------------
@@ -5247,7 +5436,9 @@ Contains
        
        ! Copy mixed result back to CPU ONLY for getLagrange to read (broyden updates d_brin in place)
        ! Actually, if CPU needs brin for multLag, copy it down just to be safe.
+       Call gpu_transfer_audit_begin(audit_t0)
        Call gpu_get_matrix_d2h(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin, brin)
+       Call gpu_transfer_audit_end('gamdel.brin_after_broyden', 'D2H', Int(Size(brin), i8) * 8_i8, audit_t0)
 #else
        If(neck_constraints) Then
           Call broyden_min(nhhdim4+lambdaMax+2,brout,brin,alphamix,si,iiter,nbroyden,bbroyden)

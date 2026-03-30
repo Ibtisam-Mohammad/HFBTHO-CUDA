@@ -85,6 +85,7 @@ Module HFBTHO_utilities
 
   Integer, Parameter, Public :: ipr=Kind(1)     ! to set the precision of the DFT solver
   Integer, Parameter, Public :: pr =Kind(1.0d0) ! to set the precision of the DFT solver
+  Integer, Parameter, Public :: i8 = Selected_Int_Kind(18)
 
   ! I/O
   Integer(ipr), Public :: lout = 56, lfile = 57, lproj = 58
@@ -108,6 +109,13 @@ Module HFBTHO_utilities
   Complex(pr), Parameter, Public :: c_zero = Cmplx(0.0_pr,0.0_pr,Kind=pr)
   Complex(pr), Parameter, Public :: c_unit = Cmplx(1.0_pr,0.0_pr,Kind=pr)
   Complex(pr), Parameter, Public :: unit_i = Cmplx(0.0_pr,1.0_pr,Kind=pr)
+
+  Logical, Save, Public :: gpu_transfer_audit_enabled = .False.
+  Logical, Save :: gpu_transfer_audit_initialized = .False.
+  Integer(i8), Save :: gpu_transfer_iter_h2d_bytes = 0_i8, gpu_transfer_iter_d2h_bytes = 0_i8
+  Integer(i8), Save :: gpu_transfer_total_h2d_bytes = 0_i8, gpu_transfer_total_d2h_bytes = 0_i8
+  Real(pr), Save :: gpu_transfer_iter_h2d_time = zero, gpu_transfer_iter_d2h_time = zero
+  Real(pr), Save :: gpu_transfer_total_h2d_time = zero, gpu_transfer_total_d2h_time = zero
 
 Contains
   !=======================================================================
@@ -157,6 +165,113 @@ Contains
     End If
 
   End Subroutine get_CPU_time
+  !=======================================================================
+  !> Initialize optional GPU transfer audit logging from the environment
+  !=======================================================================
+  Subroutine init_gpu_transfer_audit()
+    Character(Len=32) :: env_value
+    Integer(ipr) :: env_length, env_status
+
+    If(gpu_transfer_audit_initialized) Return
+
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_GPU_TRANSFER_AUDIT', env_value, Length=env_length, Status=env_status)
+
+    gpu_transfer_audit_enabled = .False.
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('0','f','F','n','N')
+          gpu_transfer_audit_enabled = .False.
+       Case Default
+          gpu_transfer_audit_enabled = .True.
+       End Select
+    End If
+
+    gpu_transfer_audit_initialized = .True.
+  End Subroutine init_gpu_transfer_audit
+  !=======================================================================
+  !> Reset per-iteration GPU transfer counters
+  !=======================================================================
+  Subroutine gpu_transfer_audit_reset_iteration(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_gpu_transfer_audit()
+    If(.Not. gpu_transfer_audit_enabled) Return
+
+    gpu_transfer_iter_h2d_bytes = 0_i8
+    gpu_transfer_iter_d2h_bytes = 0_i8
+    gpu_transfer_iter_h2d_time = zero
+    gpu_transfer_iter_d2h_time = zero
+
+    Write(*,'(a,i0)') '[GPU_AUDIT] Iteration begin ', iteration
+    Call Flush(6)
+  End Subroutine gpu_transfer_audit_reset_iteration
+  !=======================================================================
+  !> Mark the start of a timed GPU transfer region
+  !=======================================================================
+  Subroutine gpu_transfer_audit_begin(t_start)
+    Integer(ipr), Intent(Out) :: t_start
+    Integer(ipr) :: countrate, countmax
+
+    Call init_gpu_transfer_audit()
+    t_start = 0
+    If(.Not. gpu_transfer_audit_enabled) Return
+
+    Call System_Clock(t_start, countrate, countmax)
+  End Subroutine gpu_transfer_audit_begin
+  !=======================================================================
+  !> Record one GPU transfer with bytes and elapsed time
+  !=======================================================================
+  Subroutine gpu_transfer_audit_end(label,direction,nbytes,t_start)
+    Character(Len=*), Intent(In) :: label, direction
+    Integer(i8), Intent(In) :: nbytes
+    Integer(ipr), Intent(In) :: t_start
+
+    Integer(ipr) :: t_end, countrate, countmax
+    Real(pr) :: elapsed
+
+    Call init_gpu_transfer_audit()
+    If(.Not. gpu_transfer_audit_enabled) Return
+
+    Call System_Clock(t_end, countrate, countmax)
+    elapsed = zero
+    If(countrate > 0) elapsed = Real(t_end - t_start, Kind=pr) / Real(countrate, Kind=pr)
+
+    Select Case(direction)
+    Case('H2D')
+       gpu_transfer_iter_h2d_bytes = gpu_transfer_iter_h2d_bytes + nbytes
+       gpu_transfer_total_h2d_bytes = gpu_transfer_total_h2d_bytes + nbytes
+       gpu_transfer_iter_h2d_time = gpu_transfer_iter_h2d_time + elapsed
+       gpu_transfer_total_h2d_time = gpu_transfer_total_h2d_time + elapsed
+    Case('D2H')
+       gpu_transfer_iter_d2h_bytes = gpu_transfer_iter_d2h_bytes + nbytes
+       gpu_transfer_total_d2h_bytes = gpu_transfer_total_d2h_bytes + nbytes
+       gpu_transfer_iter_d2h_time = gpu_transfer_iter_d2h_time + elapsed
+       gpu_transfer_total_d2h_time = gpu_transfer_total_d2h_time + elapsed
+    End Select
+
+    Write(*,'(a,1x,a,1x,a,1x,i0,1x,a,1x,f10.6,1x,a)') '[GPU_AUDIT]', Trim(direction), Trim(label), nbytes, 'bytes', elapsed, 's'
+    Call Flush(6)
+  End Subroutine gpu_transfer_audit_end
+  !=======================================================================
+  !> Print per-iteration and cumulative GPU transfer totals
+  !=======================================================================
+  Subroutine gpu_transfer_audit_report_iteration(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_gpu_transfer_audit()
+    If(.Not. gpu_transfer_audit_enabled) Return
+
+    Write(*,'(a,i0,a,i0,a,f10.6,a,i0,a,f10.6,a)') '[GPU_AUDIT] Iteration ', iteration, ': H2D=', &
+         gpu_transfer_iter_h2d_bytes, ' bytes in ', gpu_transfer_iter_h2d_time, ' s, D2H=', &
+         gpu_transfer_iter_d2h_bytes, ' bytes in ', gpu_transfer_iter_d2h_time, ' s'
+    Write(*,'(a,i0,a,f10.6,a,i0,a,f10.6,a)') '[GPU_AUDIT] Cumulative: H2D=', gpu_transfer_total_h2d_bytes, &
+         ' bytes in ', gpu_transfer_total_h2d_time, ' s, D2H=', gpu_transfer_total_d2h_bytes, &
+         ' bytes in ', gpu_transfer_total_d2h_time, ' s'
+    Call Flush(6)
+  End Subroutine gpu_transfer_audit_report_iteration
   !=======================================================================
   !
   !=======================================================================

@@ -99,6 +99,53 @@ __global__ void k_trace_product_2(int nb, int nbx, int ndx, int* d_id, double* d
     }
 }
 
+__global__ void k_sum_density_columns(int nghl, const double* d_ro, const double* d_dro, double* d_out) {
+    extern __shared__ double sdata[];
+    double* s_ro_n = sdata;
+    double* s_ro_p = &sdata[blockDim.x];
+    double* s_dro_n = &sdata[2 * blockDim.x];
+    double* s_dro_p = &sdata[3 * blockDim.x];
+
+    int tid = threadIdx.x;
+    int stride = blockDim.x * gridDim.x;
+    int idx = blockIdx.x * blockDim.x + tid;
+
+    double sum_ro_n = 0.0;
+    double sum_ro_p = 0.0;
+    double sum_dro_n = 0.0;
+    double sum_dro_p = 0.0;
+
+    for (int i = idx; i < nghl; i += stride) {
+        sum_ro_n += d_ro[i];
+        sum_ro_p += d_ro[i + nghl];
+        sum_dro_n += d_dro[i];
+        sum_dro_p += d_dro[i + nghl];
+    }
+
+    s_ro_n[tid] = sum_ro_n;
+    s_ro_p[tid] = sum_ro_p;
+    s_dro_n[tid] = sum_dro_n;
+    s_dro_p[tid] = sum_dro_p;
+    __syncthreads();
+
+    for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+        if (tid < offset) {
+            s_ro_n[tid] += s_ro_n[tid + offset];
+            s_ro_p[tid] += s_ro_p[tid + offset];
+            s_dro_n[tid] += s_dro_n[tid + offset];
+            s_dro_p[tid] += s_dro_p[tid + offset];
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        atomicAdd(&d_out[0], s_ro_n[0]);
+        atomicAdd(&d_out[1], s_ro_p[0]);
+        atomicAdd(&d_out[2], s_dro_n[0]);
+        atomicAdd(&d_out[3], s_dro_p[0]);
+    }
+}
+
 extern "C" {
     void gpu_launch_trace_product(int nb, int nbx, int ndx, int* d_id, double* d_A, double* d_B, double* tr_out) {
         double* d_tr_out;
@@ -129,5 +176,22 @@ extern "C" {
         cudaMemcpy(tr2_out, d_tr2, sizeof(double), cudaMemcpyDeviceToHost);
         cudaFree(d_tr1);
         cudaFree(d_tr2);
+    }
+
+    void gpu_sum_density_columns(int nghl, double* d_ro, double* d_dro, double* sums_out) {
+        double* d_out;
+        cudaMalloc(&d_out, 4 * sizeof(double));
+        cudaMemset(d_out, 0, 4 * sizeof(double));
+
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+
+        k_sum_density_columns<<<blocks, threads, 4 * threads * sizeof(double)>>>(nghl, d_ro, d_dro, d_out);
+        cudaDeviceSynchronize();
+
+        cudaMemcpy(sums_out, d_out, 4 * sizeof(double), cudaMemcpyDeviceToHost);
+        cudaFree(d_out);
     }
 }
