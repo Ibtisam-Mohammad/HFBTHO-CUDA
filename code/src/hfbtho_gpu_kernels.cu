@@ -613,11 +613,6 @@ __global__ void k_pack_brout(
         delta_p += d_coulf_d_dir[gamma_idx_x];
     }
 
-    if (i-1 < 5) {
-        printf("[GPU_TRACE_PACK] i=%d sum=%.4e dir=%.4e exc=%.4e idx=%llu\n", 
-               i, gamma_n, d_gamma_g_dir[gamma_idx_n], d_gamma_g_exc[gamma_idx_n], (unsigned long long)gamma_idx_n);
-    }
-
     atomicAdd(&d_brout[i-1],  gamma_n);
     atomicAdd(&d_brout[i1-1], gamma_p);
     atomicAdd(&d_brout[i2-1], delta_n);
@@ -639,12 +634,6 @@ void gpu_pack_brout(
         return;
     }
 
-    // DEBUG ARGS
-    printf("[GPU_DEBUG_WRAPPER] Args: ntx=%d nbx=%d ndx=%d nhhdim=%d stride=%d icou=%d brout_sz=%d\n", 
-           ntx, nbx, ndx, nhhdim, gamma_stride, icou, brout_size);
-    printf("[GPU_DEBUG_WRAPPER] Ptrs: gamma=%p delta=%p brout=%p ib=%p nz=%p\n",
-           d_gamma_g_dir, d_delta_g_dir, d_brout, d_ib_zrls, d_nz);
-
     dim3 threads(16, 16);
     dim3 blocks((ntx + 15)/16, (ntx + 15)/16);
     
@@ -661,8 +650,6 @@ void gpu_pack_brout(
     cudaError_t err = cudaGetLastError();
     if (err != cudaSuccess) {
        printf("[GPU_ERROR] k_pack_brout LAUNCH/EXEC FAILED: %s\n", cudaGetErrorString(err));
-    } else {
-       printf("[DEBUG] k_pack_brout exec success (Sync checked).\n");
     }
 }
 // ----------------------------------------------------------------------
@@ -682,7 +669,6 @@ void gpu_pack_brout(
 //   si:     Host pointer to store max residual
 void gpu_linear_mixing(int n, double alpha, double* d_vout, double* d_vin, double* si) {
     if (cublasH == NULL) {
-        printf("[GPU_WARN] gpu_linear_mixing: cuBLAS not initialized. Calling gpu_solver_init.\n");
         gpu_solver_init();
     }
     
@@ -717,7 +703,6 @@ void gpu_linear_mixing(int n, double alpha, double* d_vout, double* d_vin, doubl
     }
     
     cudaDeviceSynchronize();
-    printf("[DEBUG] gpu_linear_mixing complete. n=%d, alpha=%.4f, si=%.6e\n", n, alpha, *si);
 }
 
 // ----------------------------------------------------------------------
@@ -755,7 +740,6 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                         double* d_vout, double* d_vin,
                         double* si, char* bbroyden) {
     if (cublasH == NULL) {
-        printf("[GPU_WARN] gpu_broyden_update: cuBLAS not initialized.\n");
         gpu_solver_init();
     }
     
@@ -786,7 +770,6 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         double xmix = alpha;
         cstat = cublasDaxpy(cublasH, n, &xmix, d_vout, 1, d_vin, 1);
         cudaDeviceSynchronize();
-        printf("[DEBUG] gpu_broyden_update: Linear mixing (m<=0). si=%.6e\n", *si);
         return;
     }
     
@@ -794,7 +777,6 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         *bbroyden = 'L';
         cstat = cublasDaxpy(cublasH, n, &alpha, d_vout, 1, d_vin, 1);
         cudaDeviceSynchronize();
-        printf("[DEBUG] gpu_broyden_update: Linear mixing (iter=0). si=%.6e\n", *si);
         return;
     }
     
@@ -823,7 +805,6 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         broyden_m_cached = m;
         w0_global = 0.01;
         
-        printf("[DEBUG] gpu_broyden_update: Allocated history. n=%d, m=%d\n", n, m);
     }
     
     int iter_used = (iter - 1 < m) ? (iter - 1) : m;
@@ -947,8 +928,6 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     }
     
     cudaDeviceSynchronize();
-    printf("[DEBUG] gpu_broyden_update: iter=%d, iter_used=%d, curv=%.4f, bbroyden='%c', si=%.6e\n", 
-           iter, iter_used, curvature, *bbroyden, *si);
 }
 
 // Cleanup function for Broyden history
@@ -961,7 +940,6 @@ void gpu_broyden_cleanup() {
     if (h_work_cpu) { free(h_work_cpu); h_work_cpu = NULL; }
     broyden_n_cached = 0;
     broyden_m_cached = 0;
-    printf("[DEBUG] gpu_broyden_cleanup: Broyden history freed.\n");
 }
 // ----------------------------------------------------------------------
 
@@ -979,7 +957,6 @@ void gpu_dsyevd(int n, double* d_A, double* d_W, int* info) {
     
     // Check if handle is initialized
     if (cusolverH == NULL) {
-        printf("GPU_DSYEVD WARNING: Handle not initialized. Calling init.\n");
         gpu_solver_init();
     }
 
@@ -1078,10 +1055,6 @@ __global__ void k_densit(
     int tid = threadIdx.x;
     
     if (ihil >= nghl || ib_idx >= nb) return;
-    
-    if (ihil == 0 && ib_idx == 0 && tid == 0) {
-        printf("[GPU_DEBUG] k_densit: stride=%d, nghl=%d, nb=%d, n_states=%d\n", qhla_stride, nghl, nb, n_states);
-    }
     
     // 1. Setup Block Constants
     int ib = ib_idx + 1;

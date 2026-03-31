@@ -221,7 +221,6 @@ Contains
              coulf_g_exc(ndx**2,2*nbx),coulf_d_dir(ndx**2,2*nbx),exc_count(ndx**2,2*nbx))
     exc_count = 0
     
-    Print *, "[DEBUG_ALLOC] allocate_fr called. ndx=", ndx, " nbx=", nbx, " USE_GPU defined"
 
     ! GPU Allocation
 #if defined(USE_GPU)
@@ -1696,24 +1695,6 @@ Contains
        End Do
     End Do
 #endif
-
-    ! =========================================================
-    ! CHECKSUM FOR STANDALONE VERIFICATION (ANTIGRAVITY)
-    ! =========================================================
-    Block
-      Real(pr) :: checksum
-      Integer(ipr) :: k, ig_sum
-      checksum = 0.0_pr
-      Do k = 0, NumVr
-         Do ig_sum = 1, n_g_all
-            checksum = checksum + Abs(VrGogny(ig_sum, k))
-         End Do
-      End Do
-      Write(*,*) "VrGogny Reference Checksum:", checksum
-    End Block
-    ! =========================================================
-
-
   End Subroutine CalculateVrGogny
   !======================================================================
   !> This routine calculates all the non-zero \f$ T_{n_1 n_2}^n \f$ coefficients. These coefficients
@@ -3817,9 +3798,7 @@ Contains
          If(C_Associated(d_VzGogny)) Call gpu_free(d_VzGogny)
          Call gpu_allocate_matrices(sz1, sz2, d_VzGogny)
          Call gpu_copy_matrix_h2d(sz1, sz2, VzGogny, d_VzGogny)
-         Write(*,*) "[GPU_DEBUG] gpu_copy_gogny_constants: VzGogny copied. Size:", sz1, "x", sz2
-         Call Flush(6)
-       End Block
+      End Block
     End If
     
     If (Allocated(VrGogny)) Then
@@ -3829,8 +3808,7 @@ Contains
          If(C_Associated(d_VrGogny)) Call gpu_free(d_VrGogny)
          Call gpu_allocate_matrices(sz1, sz2, d_VrGogny)
          Call gpu_copy_matrix_h2d(sz1, sz2, VrGogny, d_VrGogny)
-         Write(*,*) "[GPU] VrGogny copied. Size:", sz1, "x", sz2; Call Flush(6)
-       End Block
+      End Block
     End If
     
     If (Allocated(ib_zrls)) Then
@@ -3863,8 +3841,7 @@ Contains
          If(C_Associated(d_Zblock)) Call gpu_free(d_Zblock)
          Call gpu_allocate_integers(sz, d_Zblock)
          Call gpu_copy_integers_h2d(sz, Zblock, d_Zblock)
-         Write(*,*) "[GPU] Zblock copied. Size:", sz
-       End Block
+      End Block
     End If
     
     If (Allocated(NBlock)) Then
@@ -3877,8 +3854,7 @@ Contains
          Call gpu_allocate_integers(sz, d_NBlock)
          Call gpu_copy_integers_h2d(sz, NBlock, d_NBlock)
 
-         Write(*,*) "[GPU] NBlock copied. Size:", sz
-       End Block
+      End Block
     End If
     
     ! Copy Basis Mapping Arrays
@@ -3894,8 +3870,6 @@ Contains
           Integer(ipr), Allocatable :: map_i_arr(:,:,:,:) ! For i_zrls (state index)
           
           max_z=0; max_r=0; max_l=0
-          Print *, "[GPU_DEBUG] allocate map_arr: nzx=", nzx, " nrx=", nrx, " nlx=", nlx
-          
           ! Dimensions
           Allocate(map_arr(0:nzx, 0:nrx, 0:nlx, 0:1))
           Allocate(map_i_arr(0:nzx, 0:nrx, 0:nlx, 0:1))
@@ -3934,13 +3908,9 @@ Contains
           If(C_Associated(d_ib_zrls)) Call gpu_free(d_ib_zrls)
           Call gpu_allocate_integers(sz, d_ib_zrls)
           Call gpu_copy_integers_h2d(sz, map_arr, d_ib_zrls)
-          Write(*,*) "[GPU_DEBUG_ALLOC] d_ib_zrls allocated? ", C_Associated(d_ib_zrls)
-
           If(C_Associated(d_i_zrls)) Call gpu_free(d_i_zrls)
           Call gpu_allocate_integers(sz, d_i_zrls)
           Call gpu_copy_integers_h2d(sz, map_i_arr, d_i_zrls)
-          
-          Write(*,*) "[GPU] Reconstructed 4D ib_zrls and i_zrls tables. Size:", sz
           Deallocate(map_arr)
           Deallocate(map_i_arr)
         End Block
@@ -3958,8 +3928,7 @@ Contains
          If(C_Associated(Main_State%d_ia)) Call gpu_free(Main_State%d_ia)
          Call gpu_allocate_integers(sz, Main_State%d_ia)
          Call gpu_copy_integers_h2d(sz, ia, Main_State%d_ia)
-         Write(*,*) "[GPU] id/ia copied."
-       End Block
+      End Block
     End If
     
     ! Copy Pair mappings (nzz, nrr...)
@@ -4000,38 +3969,29 @@ Contains
          If(C_Associated(Main_State%d_noo)) Call gpu_free(Main_State%d_noo)
          Call gpu_allocate_integers(sz, Main_State%d_noo)
          Call gpu_copy_integers_h2d(sz, noo, Main_State%d_noo)
-         Write(*,*) "[GPU] nzz/nrr... copied."
-       End Block
+      End Block
     End If
     
     If (Associated(nz)) Then
        Block
          Integer(C_Int) :: sz
          sz = Int(Size(nz,1), C_Int)
-         Write(*,*) "Copying nz... Size:", sz; Call Flush(6)
          If(C_Associated(Main_State%d_nz)) Call gpu_free(Main_State%d_nz)
          Call gpu_allocate_integers(sz, Main_State%d_nz)
          Call gpu_copy_integers_h2d(sz, nz, Main_State%d_nz)
-         
-         Write(*,*) "Copying nr..."; Call Flush(6)
          sz = Int(Size(nr,1), C_Int)
          If(C_Associated(Main_State%d_nr)) Call gpu_free(Main_State%d_nr)
          Call gpu_allocate_integers(sz, Main_State%d_nr)
          Call gpu_copy_integers_h2d(sz, nr, Main_State%d_nr)
-         
-         Write(*,*) "Copying nl..."; Call Flush(6)
          sz = Int(Size(nl,1), C_Int)
          If(C_Associated(Main_State%d_nl)) Call gpu_free(Main_State%d_nl)
          Call gpu_allocate_integers(sz, Main_State%d_nl)
          Call gpu_copy_integers_h2d(sz, nl, Main_State%d_nl)
-         
-         Write(*,*) "Copying ns..."; Call Flush(6)
          If(Associated(ns)) Then
              sz = Int(Size(ns,1), C_Int)
              If(C_Associated(Main_State%d_ns)) Call gpu_free(Main_State%d_ns)
              Call gpu_allocate_integers(sz, Main_State%d_ns)
              Call gpu_copy_integers_h2d(sz, ns, Main_State%d_ns)
-             Write(*,*) "ns copied."; Call Flush(6)
          Else
              Write(*,*) "WARNING: ns NOT Associated!"; Call Flush(6)
          End If

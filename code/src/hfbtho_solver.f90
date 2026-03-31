@@ -186,7 +186,6 @@ Contains
     !-------------------------------------------------------------
     Call Flush(6)
     Call initialize_HFBTHO_SOLVER()
-    Write(*,*) "Initialized Solver"
     Call Flush(6)
     If(ierror_flag /= 0) Return
     !-------------------------------------------------------------
@@ -194,7 +193,6 @@ Contains
     !-------------------------------------------------------------
     Call Flush(6)
     Call Constraint_or_not(inin_INI,inin,icstr)
-    Write(*,*) "Passed Constraint Check"
     Call Flush(6)
     If(ierror_flag /= 0) Return
     !-------------------------------------------------------------------------
@@ -648,7 +646,6 @@ Contains
 #if defined(USE_GPU)
          If (C_Associated(Main_State%d_work_zrho)) Call gpu_free(Main_State%d_work_zrho)
          Call gpu_allocate_matrices(sz_zrho, 1, Main_State%d_work_zrho)
-         Write(*,*) "[GPU] Allocated Zrho Workspace: ", sz_zrho, " doubles."
 #endif
        End Block
     End If
@@ -1234,9 +1231,7 @@ Contains
     Call set_all_gaussians(icou)
     If(ierror_flag /= 0) Return
     Call Flush(6)
-    Write(*,*) "Calling thoalloc"
     Call thoalloc()               ! global allocation
-    Write(*,*) "Returned from thoalloc"
     Call Flush(6)
     If(ierror_flag /= 0) Return
     Call gausspoints()            ! GAUSS mesh points
@@ -1480,10 +1475,6 @@ Contains
        call system_clock(wct2,countrate,countmax)
        time=(wct2-wct1)/real(countrate,kind=pr)
        time5=time5+time
-       If (do_print == 1) Then 
-          Write(*, '(A,F8.3,A,F8.3,A,F8.3,A,F8.3,A)') "  [PROFILE] Diag:", time_diag, " Expect:", time_expect, " Field:", time_field, " Gamdel(GPU):", wct_gogny, " Total:", time
-          Call Flush(6)
-       End If
        Call gpu_transfer_audit_report_iteration(iiter)
     End Do
 
