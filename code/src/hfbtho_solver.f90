@@ -2524,7 +2524,8 @@ Contains
 #if defined(USE_GPU)
     If (icanon == 0) Then
        If (qpvec_device_sync_enabled) Then
-          Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag', .True.)
+          Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag', .True., &
+               reuse_structure=finite_range, sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr))
        Else
           Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag')
        End If

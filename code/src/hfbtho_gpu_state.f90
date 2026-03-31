@@ -7,7 +7,7 @@
 !------------------------------------------------------------------------------
 Module HFBTHO_GPU_State
   Use, Intrinsic :: ISO_C_BINDING
-  Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_allocate_integers, gpu_free, gpu_copy_matrix_h2d, gpu_copy_integers_h2d, gpu_zero_matrix
+  Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_allocate_integers, gpu_free, gpu_copy_matrix_h2d, gpu_copy_integers_h2d, gpu_zero_matrix, gpu_zero_integers
   Use HFBTHO_utilities, Only : pr, ipr, i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
   Implicit None
 
@@ -76,6 +76,8 @@ Module HFBTHO_GPU_State
   Integer(C_INT), Save :: current_nuv = 0
   Integer(C_INT), Save :: current_nqp = 0
   Logical, Save :: qp_ready(2) = (/ .False., .False. /)
+  Logical, Save :: qp_structure_ready(2) = (/ .False., .False. /)
+  Logical, Save :: qp_temperature_zeroed(2) = (/ .False., .False. /)
   Logical, Save :: rkak_ready = .False.
   Logical, Save :: brin_ready = .False.
   Logical, Save :: wdcori_ready = .False.
@@ -173,10 +175,18 @@ Contains
     Call gpu_allocate_integers(nqp, d_KqpP_persist)
     Call gpu_allocate_matrices(nqp, 1_4, d_fn_T_persist)
     Call gpu_allocate_matrices(nqp, 1_4, d_fp_T_persist)
+    Call gpu_zero_integers(nqp, d_KpwiN_persist)
+    Call gpu_zero_integers(nqp, d_KpwiP_persist)
+    Call gpu_zero_integers(nqp, d_KqpN_persist)
+    Call gpu_zero_integers(nqp, d_KqpP_persist)
+    Call gpu_zero_matrix(nqp, 1_4, d_fn_T_persist)
+    Call gpu_zero_matrix(nqp, 1_4, d_fp_T_persist)
 
     current_nuv = nuv
     current_nqp = nqp
     qp_ready = (/ .False., .False. /)
+    qp_structure_ready = (/ .False., .False. /)
+    qp_temperature_zeroed = (/ .True., .True. /)
   End Subroutine gpu_state_ensure_qp_capacity
 
   !----------------------------------------------------------------------------
@@ -252,23 +262,27 @@ Contains
     Call gpu_transfer_audit_end(Trim(label_base)//'.fT', 'H2D', Int(c_nqp, i8) * 8_i8, audit_t0)
 
     qp_ready(it) = .True.
+    qp_structure_ready(it) = .True.
+    qp_temperature_zeroed(it) = .False.
   End Subroutine gpu_state_sync_qp_host_to_device
 
   !----------------------------------------------------------------------------
   ! Synchronize only qp metadata after device-side V/U extraction
   !----------------------------------------------------------------------------
-  Subroutine gpu_state_sync_qp_metadata_host_to_device(it, h_qp_ref, h_Kpwi, h_Kqp, h_fT, source_label, skip_ensure)
+  Subroutine gpu_state_sync_qp_metadata_host_to_device(it, h_qp_ref, h_Kpwi, h_Kqp, h_fT, source_label, skip_ensure, reuse_structure, sync_temperature)
     Integer(ipr), Intent(In) :: it
     Real(pr), Intent(In) :: h_qp_ref(:), h_fT(:)
     Integer(ipr), Intent(In) :: h_Kpwi(:), h_Kqp(:)
     Character(Len=*), Intent(In), Optional :: source_label
     Logical, Intent(In), Optional :: skip_ensure
+    Logical, Intent(In), Optional :: reuse_structure
+    Logical, Intent(In), Optional :: sync_temperature
 
     Integer(C_INT) :: c_nuv, c_nqp
     Integer(ipr) :: audit_t0
     Type(C_PTR) :: d_Kpwi, d_Kqp, d_fT
     Character(Len=64) :: label_base
-    Logical :: do_ensure
+    Logical :: do_ensure, keep_structure, upload_structure, upload_temperature
 
     If (it < 1 .Or. it > 2) Return
 
@@ -277,6 +291,11 @@ Contains
     do_ensure = .True.
     If (Present(skip_ensure)) do_ensure = .Not. skip_ensure
     If (do_ensure) Call gpu_state_ensure_qp_capacity(c_nuv, c_nqp)
+    keep_structure = .False.
+    If (Present(reuse_structure)) keep_structure = reuse_structure
+    upload_structure = (.Not. keep_structure) .Or. (.Not. qp_structure_ready(it))
+    upload_temperature = .True.
+    If (Present(sync_temperature)) upload_temperature = sync_temperature
 
     If (Present(source_label)) Then
       label_base = Trim(source_label)
@@ -294,19 +313,32 @@ Contains
       d_fT = d_fp_T_persist
     End If
 
-    Call gpu_transfer_audit_begin(audit_t0)
-    Call gpu_copy_integers_h2d(c_nqp, h_Kpwi, d_Kpwi)
-    Call gpu_transfer_audit_end(Trim(label_base)//'.Kpwi', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
+    If (upload_structure) Then
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_copy_integers_h2d(c_nqp, h_Kpwi, d_Kpwi)
+      Call gpu_transfer_audit_end(Trim(label_base)//'.Kpwi', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
 
-    Call gpu_transfer_audit_begin(audit_t0)
-    Call gpu_copy_integers_h2d(c_nqp, h_Kqp, d_Kqp)
-    Call gpu_transfer_audit_end(Trim(label_base)//'.Kqp', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_copy_integers_h2d(c_nqp, h_Kqp, d_Kqp)
+      Call gpu_transfer_audit_end(Trim(label_base)//'.Kqp', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
+    End If
 
-    Call gpu_transfer_audit_begin(audit_t0)
-    Call gpu_copy_matrix_h2d(c_nqp, 1_C_INT, h_fT, d_fT)
-    Call gpu_transfer_audit_end(Trim(label_base)//'.fT', 'H2D', Int(c_nqp, i8) * 8_i8, audit_t0)
+    If (upload_temperature) Then
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_copy_matrix_h2d(c_nqp, 1_C_INT, h_fT, d_fT)
+      Call gpu_transfer_audit_end(Trim(label_base)//'.fT', 'H2D', Int(c_nqp, i8) * 8_i8, audit_t0)
+      qp_temperature_zeroed(it) = .False.
+    Else If (.Not. qp_temperature_zeroed(it)) Then
+      Call gpu_zero_matrix(c_nqp, 1_C_INT, d_fT)
+      qp_temperature_zeroed(it) = .True.
+    End If
 
     qp_ready(it) = .True.
+    If (keep_structure) Then
+      qp_structure_ready(it) = .True.
+    Else
+      qp_structure_ready(it) = .False.
+    End If
   End Subroutine gpu_state_sync_qp_metadata_host_to_device
 
   !----------------------------------------------------------------------------
@@ -545,6 +577,8 @@ Contains
     current_nuv = 0
     current_nqp = 0
     qp_ready = (/ .False., .False. /)
+    qp_structure_ready = (/ .False., .False. /)
+    qp_temperature_zeroed = (/ .False., .False. /)
     rkak_ready = .False.
     brin_ready = .False.
     wdcori_ready = .False.

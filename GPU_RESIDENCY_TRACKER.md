@@ -49,6 +49,8 @@ Golden-reference switch:
 - [x] Conservative `hfbdiag()` no longer fails in `ALambda()` for near-zero pairing-gap states
 - [x] Iteration-0 CPU field-packing fallback is now synchronized back to GPU before GPU Broyden
 - [x] Post-diagonalization qp-vector ownership moved to the GPU default path
+- [x] Structural post-`hfbdiag()` qp metadata now persists on the GPU for the finite-range path
+- [x] Zero-temperature Gogny path no longer uploads qp metadata in the steady iterative loop
 - [x] GPU-native `rk` / `ak` construction implemented for the active Gogny GPU path
 - [x] Narrow `rk` / `ak` golden-reference harness added at the CPU construction boundary
 - [x] Persistent qp bundle now includes `Kqp` and finite-temperature occupations
@@ -258,6 +260,19 @@ Current status note:
 - the persistent device qp bundle survives the full `hfbdiag()` lifecycle correctly,
 - and the old `RVqp` / `RUqp` host sync has been removed from the steady-state loop.
 - The remaining steady-state H2D traffic after this fix is compact metadata, not bulk qp-vector motion:
+- For the active finite-range Gogny path, that compact metadata has now been split into:
+- structural metadata that does not change iteration to iteration (`Kpwi`, `Kqp`)
+- and thermal occupations that only matter when `switch_on_temperature` is active (`fT`)
+- The GPU state layer now keeps `Kpwi` / `Kqp` persistent once they have been synchronized for the current qp capacity, and leaves device `fT` zeroed when temperature is off.
+- Reference successful validation runs:
+- `audit_runs/cr50_qpmeta_trim1`
+- `audit_runs/cr50_coulomb_qpmeta_check1`
+- On the validated Cr50 D1S no-Coulomb reference case:
+- final `ehfb` remains `-542.724909`
+- steady-state iterative traffic is now `H2D=0` bytes and `D2H=64` bytes
+- On the direct-Coulomb sanity check:
+- final `ehfb` remains `-430.690578`
+- This means the active zero-temperature Gogny production loop is now fully GPU-resident in steady state, except for the `64`-byte constraint-tail readback.
 - `hfbdiag.Kpwi`
 - `hfbdiag.Kqp`
 - `hfbdiag.fT`
