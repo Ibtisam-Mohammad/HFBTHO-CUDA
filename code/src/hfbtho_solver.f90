@@ -5579,7 +5579,7 @@ Contains
   Subroutine gamdel(WoodsSaxon,DoMixing)
     Use UNEDF, Only : finite_range,coulomb_gaussian
     Use HFBTHO_Gauss, Only : nghl
-    Use HFBTHO_multipole_moments, Only : multLag
+    Use HFBTHO_multipole_moments, Only : multLag, numberCons
     Use HFBTHO_fission_fragments, Only : QNFIND,Z_NECK
     Use HFBTHO_Lipkin, Only : ala2
     Use HFBTHO_Gogny, Only : gamdel_gogny
@@ -5834,21 +5834,23 @@ Contains
        Type(C_Ptr) :: d_const_ptr
        Real(pr), Target :: host_constraints(lambdaMax + 2)
        
-       c_offset = Int(nhhdim4, C_Int)
-       If (neck_constraints) Then
-          c_n_const = Int(lambdaMax + 2, C_Int)
-       Else
-          c_n_const = Int(lambdaMax, C_Int)
+       If(numberCons > 0) Then
+          c_offset = Int(nhhdim4, C_Int)
+          If (neck_constraints) Then
+             c_n_const = Int(lambdaMax + 2, C_Int)
+          Else
+             c_n_const = Int(lambdaMax, C_Int)
+          End If
+          
+          host_constraints(1:lambdaMax) = multLag(1:lambdaMax)
+          If (neck_constraints) Then
+             host_constraints(lambdaMax+1) = neckLag
+             host_constraints(lambdaMax+2) = Z_NECK
+          End If
+          
+          d_const_ptr = C_Loc(host_constraints(1))
+          Call gpu_append_constraints_to_brout(Main_State%d_brout, c_offset, c_n_const, d_const_ptr)
        End If
-       
-       host_constraints(1:lambdaMax) = multLag(1:lambdaMax)
-       If (neck_constraints) Then
-          host_constraints(lambdaMax+1) = neckLag
-          host_constraints(lambdaMax+2) = Z_NECK
-       End If
-       
-       d_const_ptr = C_Loc(host_constraints(1))
-       Call gpu_append_constraints_to_brout(Main_State%d_brout, c_offset, c_n_const, d_const_ptr)
 
        ! The normal GPU path mixes d_brout directly on device. Refresh the host
        ! copy only for the no-mixing branch, where brin=brout still uses CPU data.
@@ -5896,30 +5898,32 @@ Contains
           Call gpu_get_matrix_d2h(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin, brin)
           Call gpu_transfer_audit_end('gamdel.brin_after_broyden', 'D2H', Int(Size(brin), i8) * 8_i8, audit_t0)
        Else
-          Block
-             Use Iso_C_Binding
-             Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
+          If(numberCons > 0) Then
+             Block
+                Use Iso_C_Binding
+                Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
 
-             Integer(C_Int) :: c_offset, c_n_const
-             Real(pr) :: host_constraints(lambdaMax + 2)
+                Integer(C_Int) :: c_offset, c_n_const
+                Real(pr) :: host_constraints(lambdaMax + 2)
 
-             c_offset = Int(nhhdim4, C_Int)
-             If(neck_constraints) Then
-                c_n_const = Int(lambdaMax + 2, C_Int)
-             Else
-                c_n_const = Int(lambdaMax, C_Int)
-             End If
+                c_offset = Int(nhhdim4, C_Int)
+                If(neck_constraints) Then
+                   c_n_const = Int(lambdaMax + 2, C_Int)
+                Else
+                   c_n_const = Int(lambdaMax, C_Int)
+                End If
 
-             Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_get_vector_segment_d2h(c_offset, c_n_const, Main_State%d_brin, host_constraints)
-             Call gpu_transfer_audit_end('gamdel.brin_constraints', 'D2H', Int(c_n_const, i8) * 8_i8, audit_t0)
+                Call gpu_transfer_audit_begin(audit_t0)
+                Call gpu_get_vector_segment_d2h(c_offset, c_n_const, Main_State%d_brin, host_constraints)
+                Call gpu_transfer_audit_end('gamdel.brin_constraints', 'D2H', Int(c_n_const, i8) * 8_i8, audit_t0)
 
-             brin(nhhdim4+1:nhhdim4+lambdaMax) = host_constraints(1:lambdaMax)
-             If(neck_constraints) Then
-                brin(nhhdim4+lambdaMax+1) = host_constraints(lambdaMax+1)
-                brin(nhhdim4+lambdaMax+2) = host_constraints(lambdaMax+2)
-             End If
-          End Block
+                brin(nhhdim4+1:nhhdim4+lambdaMax) = host_constraints(1:lambdaMax)
+                If(neck_constraints) Then
+                   brin(nhhdim4+lambdaMax+1) = host_constraints(lambdaMax+1)
+                   brin(nhhdim4+lambdaMax+2) = host_constraints(lambdaMax+2)
+                End If
+             End Block
+          End If
        End If
        Call gpu_state_mark_brin_ready()
 #else
@@ -5936,12 +5940,14 @@ Contains
     End If
     If(debug_solver >= 1) Call get_CPU_time('broyden',1)
 
-    Do lambda=1,lambdaMax
-       multLag(lambda)=brin(nhhdim4+lambda)
-    End Do
-    If(neck_constraints) Then
-       neckLag=brin(nhhdim4+lambdaMax+1)
-       Z_NECK =brin(nhhdim4+lambdaMax+2)
+    If(numberCons > 0) Then
+       Do lambda=1,lambdaMax
+          multLag(lambda)=brin(nhhdim4+lambda)
+       End Do
+       If(neck_constraints) Then
+          neckLag=brin(nhhdim4+lambdaMax+1)
+          Z_NECK =brin(nhhdim4+lambdaMax+2)
+       End If
     End If
 
   End Subroutine gamdel
