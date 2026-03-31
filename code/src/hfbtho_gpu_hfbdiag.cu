@@ -203,6 +203,21 @@ __global__ void k_compute_pn_block(
     d_pn[k] = sum;
 }
 
+__global__ void k_store_qp_block_metadata(
+    int nd,
+    int qp_offset,
+    const double* d_pn_block,
+    const double* d_eigenvalues,
+    double* d_pn_all,
+    double* d_qp_eval_all
+) {
+    int k = blockIdx.x * blockDim.x + threadIdx.x;
+    if (k >= nd) return;
+
+    d_pn_all[qp_offset + k] = d_pn_block[k];
+    d_qp_eval_all[qp_offset + k] = d_eigenvalues[nd + k];
+}
+
 extern "C" {
 
 void gpu_build_hfb_block_from_brin(
@@ -399,6 +414,24 @@ void gpu_compute_pn_from_block(
     if (blocks < 1) blocks = 1;
 
     k_compute_pn_block<<<blocks, threads>>>(nd, d_eigenvectors, d_pn);
+    CHECK_CUDA(cudaDeviceSynchronize());
+}
+
+void gpu_store_qp_block_metadata(
+    int nd,
+    int qp_offset,
+    double* d_pn_block,
+    double* d_eigenvalues,
+    double* d_pn_all,
+    double* d_qp_eval_all
+) {
+    if (nd <= 0) return;
+
+    int threads = 256;
+    int blocks = (nd + threads - 1) / threads;
+    if (blocks < 1) blocks = 1;
+
+    k_store_qp_block_metadata<<<blocks, threads>>>(nd, qp_offset, d_pn_block, d_eigenvalues, d_pn_all, d_qp_eval_all);
     CHECK_CUDA(cudaDeviceSynchronize());
 }
 

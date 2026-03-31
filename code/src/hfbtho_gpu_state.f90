@@ -69,6 +69,10 @@ Module HFBTHO_GPU_State
   Type(C_PTR), Save, Public :: d_KqpP_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_fn_T_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_fp_T_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_qp_pnN_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_qp_pnP_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_qp_evalN_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_qp_evalP_persist = C_NULL_PTR
   
   ! State tracking
   Logical, Save :: gpu_state_initialized = .False.
@@ -78,6 +82,7 @@ Module HFBTHO_GPU_State
   Logical, Save :: qp_ready(2) = (/ .False., .False. /)
   Logical, Save :: qp_structure_ready(2) = (/ .False., .False. /)
   Logical, Save :: qp_temperature_zeroed(2) = (/ .False., .False. /)
+  Logical, Save :: qp_scalar_metadata_ready(2) = (/ .False., .False. /)
   Logical, Save :: rkak_ready = .False.
   Logical, Save :: brin_ready = .False.
   Logical, Save :: wdcori_ready = .False.
@@ -152,7 +157,9 @@ Contains
         C_Associated(d_RUqpN_persist) .And. C_Associated(d_RUqpP_persist) .And. &
         C_Associated(d_KpwiN_persist) .And. C_Associated(d_KpwiP_persist) .And. &
         C_Associated(d_KqpN_persist) .And. C_Associated(d_KqpP_persist) .And. &
-        C_Associated(d_fn_T_persist) .And. C_Associated(d_fp_T_persist)) Return
+        C_Associated(d_fn_T_persist) .And. C_Associated(d_fp_T_persist) .And. &
+        C_Associated(d_qp_pnN_persist) .And. C_Associated(d_qp_pnP_persist) .And. &
+        C_Associated(d_qp_evalN_persist) .And. C_Associated(d_qp_evalP_persist)) Return
 
     If (C_Associated(d_RVqpN_persist)) Call gpu_free(d_RVqpN_persist)
     If (C_Associated(d_RVqpP_persist)) Call gpu_free(d_RVqpP_persist)
@@ -164,6 +171,10 @@ Contains
     If (C_Associated(d_KqpP_persist)) Call gpu_free(d_KqpP_persist)
     If (C_Associated(d_fn_T_persist)) Call gpu_free(d_fn_T_persist)
     If (C_Associated(d_fp_T_persist)) Call gpu_free(d_fp_T_persist)
+    If (C_Associated(d_qp_pnN_persist)) Call gpu_free(d_qp_pnN_persist)
+    If (C_Associated(d_qp_pnP_persist)) Call gpu_free(d_qp_pnP_persist)
+    If (C_Associated(d_qp_evalN_persist)) Call gpu_free(d_qp_evalN_persist)
+    If (C_Associated(d_qp_evalP_persist)) Call gpu_free(d_qp_evalP_persist)
 
     Call gpu_allocate_matrices(nuv, 1_4, d_RVqpN_persist)
     Call gpu_allocate_matrices(nuv, 1_4, d_RVqpP_persist)
@@ -175,18 +186,27 @@ Contains
     Call gpu_allocate_integers(nqp, d_KqpP_persist)
     Call gpu_allocate_matrices(nqp, 1_4, d_fn_T_persist)
     Call gpu_allocate_matrices(nqp, 1_4, d_fp_T_persist)
+    Call gpu_allocate_matrices(nqp, 1_4, d_qp_pnN_persist)
+    Call gpu_allocate_matrices(nqp, 1_4, d_qp_pnP_persist)
+    Call gpu_allocate_matrices(nqp, 1_4, d_qp_evalN_persist)
+    Call gpu_allocate_matrices(nqp, 1_4, d_qp_evalP_persist)
     Call gpu_zero_integers(nqp, d_KpwiN_persist)
     Call gpu_zero_integers(nqp, d_KpwiP_persist)
     Call gpu_zero_integers(nqp, d_KqpN_persist)
     Call gpu_zero_integers(nqp, d_KqpP_persist)
     Call gpu_zero_matrix(nqp, 1_4, d_fn_T_persist)
     Call gpu_zero_matrix(nqp, 1_4, d_fp_T_persist)
+    Call gpu_zero_matrix(nqp, 1_4, d_qp_pnN_persist)
+    Call gpu_zero_matrix(nqp, 1_4, d_qp_pnP_persist)
+    Call gpu_zero_matrix(nqp, 1_4, d_qp_evalN_persist)
+    Call gpu_zero_matrix(nqp, 1_4, d_qp_evalP_persist)
 
     current_nuv = nuv
     current_nqp = nqp
     qp_ready = (/ .False., .False. /)
     qp_structure_ready = (/ .False., .False. /)
     qp_temperature_zeroed = (/ .True., .True. /)
+    qp_scalar_metadata_ready = (/ .False., .False. /)
   End Subroutine gpu_state_ensure_qp_capacity
 
   !----------------------------------------------------------------------------
@@ -199,6 +219,34 @@ Contains
     If (it < 1 .Or. it > 2) Return
     gpu_state_qp_is_ready = qp_ready(it)
   End Function gpu_state_qp_is_ready
+  !----------------------------------------------------------------------------
+  ! Query whether one isospin's qp scalar metadata buffers are ready
+  !----------------------------------------------------------------------------
+  Logical Function gpu_state_qp_scalar_metadata_is_ready(it)
+    Integer(ipr), Intent(In) :: it
+
+    gpu_state_qp_scalar_metadata_is_ready = .False.
+    If (it < 1 .Or. it > 2) Return
+    gpu_state_qp_scalar_metadata_is_ready = qp_scalar_metadata_ready(it)
+  End Function gpu_state_qp_scalar_metadata_is_ready
+  !----------------------------------------------------------------------------
+  ! Mark qp scalar metadata as dirty
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_mark_qp_scalar_metadata_dirty(it)
+    Integer(ipr), Intent(In) :: it
+
+    If (it < 1 .Or. it > 2) Return
+    qp_scalar_metadata_ready(it) = .False.
+  End Subroutine gpu_state_mark_qp_scalar_metadata_dirty
+  !----------------------------------------------------------------------------
+  ! Mark qp scalar metadata as ready
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_mark_qp_scalar_metadata_ready(it)
+    Integer(ipr), Intent(In) :: it
+
+    If (it < 1 .Or. it > 2) Return
+    qp_scalar_metadata_ready(it) = .True.
+  End Subroutine gpu_state_mark_qp_scalar_metadata_ready
 
   !----------------------------------------------------------------------------
   ! Synchronize host qp amplitudes/indices into persistent device buffers
@@ -264,6 +312,7 @@ Contains
     qp_ready(it) = .True.
     qp_structure_ready(it) = .True.
     qp_temperature_zeroed(it) = .False.
+    qp_scalar_metadata_ready(it) = .False.
   End Subroutine gpu_state_sync_qp_host_to_device
 
   !----------------------------------------------------------------------------
@@ -339,6 +388,7 @@ Contains
     Else
       qp_structure_ready(it) = .False.
     End If
+    qp_scalar_metadata_ready(it) = .False.
   End Subroutine gpu_state_sync_qp_metadata_host_to_device
 
   !----------------------------------------------------------------------------
@@ -530,6 +580,10 @@ Contains
     Call gpu_free(d_KqpP_persist)
     Call gpu_free(d_fn_T_persist)
     Call gpu_free(d_fp_T_persist)
+    Call gpu_free(d_qp_pnN_persist)
+    Call gpu_free(d_qp_pnP_persist)
+    Call gpu_free(d_qp_evalN_persist)
+    Call gpu_free(d_qp_evalP_persist)
     
     d_ro_persist = C_NULL_PTR
     d_tau_persist = C_NULL_PTR
@@ -572,6 +626,10 @@ Contains
     d_KqpP_persist = C_NULL_PTR
     d_fn_T_persist = C_NULL_PTR
     d_fp_T_persist = C_NULL_PTR
+    d_qp_pnN_persist = C_NULL_PTR
+    d_qp_pnP_persist = C_NULL_PTR
+    d_qp_evalN_persist = C_NULL_PTR
+    d_qp_evalP_persist = C_NULL_PTR
     gpu_state_initialized = .False.
     current_nghl = 0
     current_nuv = 0
@@ -579,6 +637,7 @@ Contains
     qp_ready = (/ .False., .False. /)
     qp_structure_ready = (/ .False., .False. /)
     qp_temperature_zeroed = (/ .False., .False. /)
+    qp_scalar_metadata_ready = (/ .False., .False. /)
     rkak_ready = .False.
     brin_ready = .False.
     wdcori_ready = .False.

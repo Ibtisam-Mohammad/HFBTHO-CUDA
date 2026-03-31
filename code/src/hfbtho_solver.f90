@@ -1542,11 +1542,14 @@ Contains
     Use UNEDF, Only : finite_range, coulomb_gaussian
     Use, Intrinsic :: IEEE_ARITHMETIC
 	    Use HFBTHO_utilities, Only : rkak_golden_handle, rkak_golden_target_matches, rkak_golden_compare_candidate, rkak_shadow_all_is_enabled, &
-	                                 rkak_gpu_takeover_is_enabled, qpvec_shadow_target_matches, qpvec_device_sync_is_enabled
+	                                 rkak_gpu_takeover_is_enabled, qpvec_shadow_target_matches, qpvec_device_sync_is_enabled, &
+	                                 rkak_golden_mode_is_enabled, qpvec_shadow_is_enabled
 	    Use HFBTHO_GPU
 	    Use HFBTHO_GPU_State, Only : gpu_state_sync_qp_host_to_device, gpu_state_sync_qp_metadata_host_to_device, gpu_state_ensure_qp_capacity, &
-	                                 gpu_state_mark_rkak_ready, d_RVqpN_persist, d_RVqpP_persist, d_RUqpN_persist, d_RUqpP_persist, &
-	                                 d_KpwiN_persist, d_KpwiP_persist, d_KqpN_persist, d_KqpP_persist, d_fn_T_persist, d_fp_T_persist
+	                                 gpu_state_mark_rkak_ready, gpu_state_mark_qp_scalar_metadata_dirty, gpu_state_mark_qp_scalar_metadata_ready, &
+	                                 d_RVqpN_persist, d_RVqpP_persist, d_RUqpN_persist, d_RUqpP_persist, &
+	                                 d_KpwiN_persist, d_KpwiP_persist, d_KqpN_persist, d_KqpP_persist, d_fn_T_persist, d_fp_T_persist, &
+	                                 d_qp_pnN_persist, d_qp_pnP_persist, d_qp_evalN_persist, d_qp_evalP_persist
     Use HFBTHO_Lipkin, Only : ala2
     Use HFBTHO_canonical, Only : v2min,Dispersion,hfbcan,Canonical
     Use HFBTHO, Only : Main_State, Bind_Globals, RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiP,KpwiN,KqpN,KqpP,fn_T,fp_T,eqpmin,klmax,sumnz,oldnb, &
@@ -1564,14 +1567,14 @@ Contains
     Integer(ipr), Intent(In) :: icanon !< - If 1, computes canonical energies and pairing gaps
 
     Logical :: lpr_pwi,norm_to_improve,has_nan_block,shadow_ready,shadow_all_enabled,takeover_enabled,cpu_rkak_reference_needed,use_device_hfb_build, &
-               qpvec_shadow_enabled, qpvec_device_sync_enabled, qp_metadata_only_block, blocked_block_known
+               qpvec_shadow_enabled, qpvec_device_sync_enabled, qp_metadata_only_block, blocked_block_known, gpu_scalar_metadata_enabled
     Character(Len=1) :: char1,char2,char3
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
                     n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
-    Integer(ipr) :: audit_t0,shadow_nd,shadow_kaib,shadow_kdib,shadow_blocked,shadow_ib,takeover_blocks, qpvec_diag_uv_offset, qpvec_block_uv_offset
+    Integer(ipr) :: audit_t0,shadow_nd,shadow_kaib,shadow_kdib,shadow_blocked,shadow_ib,takeover_blocks, qpvec_diag_uv_offset, qpvec_block_uv_offset, qpmeta_diag_offset
     Real(pr) :: al,al2,emin,hla,dla,pn,eqpe,ela,enb,ekb,s1,s2,s3,alnorm,sitest,fac1,fac2,fT,exponent, &
                 VL,VU,ABSTOL,buffer,shadow_all_max_rk,shadow_all_max_ak,block_max_rk,block_max_ak,qpvec_max_pos,qpvec_max_pos_swap, &
-                qpvec_max_neg,qpvec_max_neg_swap,qpvec_col_diff
+                qpvec_max_neg,qpvec_max_neg_swap,qpvec_col_diff, al_ref_hfb, gpu_sum_pn, gpu_emin, gpu_alnorm
     Integer(ipr) :: shadow_all_blocks,shadow_all_worst_ib,blocked_ib
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Real(pr), Pointer :: EqpPo(:),VqpPo(:),UqpPo(:),f_T(:)
@@ -1579,7 +1582,8 @@ Contains
     Real(pr), Allocatable :: alwork_p(:),eigenv(:),eigenf(:,:),hfbmat(:,:),qp_eval(:),qp_cols(:,:),qp_pn(:)
     Real(pr), Allocatable :: H_diag(:,:),Wmat(:,:),bufmat(:,:),diag_elems(:),Ub(:),Vb(:),rk_shadow(:),ak_shadow(:),rk_shadow_full(:), ak_shadow_full(:), &
                              qp_u_shadow(:), qp_v_shadow(:)
-    Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active
+    Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active, &
+                   d_qp_pn_active, d_qp_eval_active
     Real(pr), External :: DLAMCH
 
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',0)
@@ -1598,9 +1602,17 @@ Contains
     takeover_blocks = 0
     use_device_hfb_build = .False.
     qpvec_device_sync_enabled = .False.
+    gpu_scalar_metadata_enabled = .False.
+    al_ref_hfb = zero
+    gpu_sum_pn = zero
+    gpu_emin = zero
+    gpu_alnorm = zero
 #if(USE_GPU==1)
     If(debug_solver < 2) use_device_hfb_build = .True.
     If(use_device_hfb_build .And. icanon == 0) qpvec_device_sync_enabled = qpvec_device_sync_is_enabled()
+    gpu_scalar_metadata_enabled = use_device_hfb_build .And. qpvec_device_sync_enabled .And. takeover_enabled .And. finite_range .And. (icanon == 0) .And. &
+         (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. (.Not. shadow_all_enabled) .And. &
+         (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. qpvec_shadow_is_enabled())
 #endif
 
     If(it == 1) Then
@@ -1611,15 +1623,21 @@ Contains
     KpwiPo=0; KqpPo=0; f_T=zero
     d_RVqp_active = C_NULL_PTR
     d_RUqp_active = C_NULL_PTR
+    d_qp_pn_active = C_NULL_PTR
+    d_qp_eval_active = C_NULL_PTR
 #if(USE_GPU==1)
     If (qpvec_device_sync_enabled) Then
        Call gpu_state_ensure_qp_capacity(Int(Size(VqpPo), C_INT), Int(Size(KpwiPo), C_INT))
        If (it == 1) Then
           d_RVqp_active = d_RVqpN_persist
           d_RUqp_active = d_RUqpN_persist
+          d_qp_pn_active = d_qp_pnN_persist
+          d_qp_eval_active = d_qp_evalN_persist
        Else
           d_RVqp_active = d_RVqpP_persist
           d_RUqp_active = d_RUqpP_persist
+          d_qp_pn_active = d_qp_pnP_persist
+          d_qp_eval_active = d_qp_evalP_persist
        End If
     End If
 #endif
@@ -1696,6 +1714,8 @@ Contains
        sumnz(it)=zero; entropy(it)=zero; v2min(it)=one; Dispersion(it)=zero
 
        kl=0; emin=1000.0_pr; al=ala(it)
+       al_ref_hfb = al
+       If(gpu_scalar_metadata_enabled) Call gpu_state_mark_qp_scalar_metadata_dirty(it)
        !------------------------------------------------------------------
        !                          BLOCKING
        !------------------------------------------------------------------
@@ -1708,6 +1728,7 @@ Contains
        !------------------------------------------------------------------
        i_uv=0; i_eqp=0
        qpvec_diag_uv_offset = 0
+       qpmeta_diag_offset = 0
        lc=0; lcanon(0,it)=0; klmax=0
 #if(0)
        ! --- Phase 5: Batched Eigensolver on GPU ---
@@ -1798,16 +1819,23 @@ Contains
                   (.Not. qpvec_shadow_enabled) .And. (.Not. cpu_rkak_reference_needed) .And. &
                   ((iparenti(it) == 0) .Or. (blocked_block_known .And. ib /= ibiblo))
              If (qp_metadata_only_block) Then
-                Allocate(qp_eval(nd), qp_pn(nd))
-                qp_eval = zero
-                qp_pn = zero
                 ier = 0
-                Call gpu_diagonalize_brin_block_even_even_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_pn, qp_eval, ier, &
-                     d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
                 allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
                 allevvk(ib)%arr(1:nhfb) = zero
-                allevvk(ib)%arr(1:nd) = qp_pn(1:nd)
-                allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
+                If (gpu_scalar_metadata_enabled) Then
+                   Call gpu_diagonalize_brin_block_device_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, ier, &
+                        d_qp_pn_active, d_qp_eval_active, qpmeta_diag_offset, d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+                   qpmeta_diag_offset = qpmeta_diag_offset + nd
+                Else
+                   Allocate(qp_eval(nd), qp_pn(nd))
+                   qp_eval = zero
+                   qp_pn = zero
+                   Call gpu_diagonalize_brin_block_even_even_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_pn, qp_eval, ier, &
+                        d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+                   allevvk(ib)%arr(1:nd) = qp_pn(1:nd)
+                   allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
+                   Deallocate(qp_eval, qp_pn)
+                End If
 
                 If(ier /= 0) Then
                    If(do_print == 1) Then
@@ -1818,7 +1846,6 @@ Contains
                    End If
                 End If
 
-                Deallocate(qp_eval, qp_pn)
                 Cycle
              End If
 
@@ -2258,6 +2285,25 @@ Contains
                 End If
              End If
           End If
+          If(gpu_scalar_metadata_enabled .And. qp_metadata_only_block) Then
+             kaib=kl
+             Do k=1,nd
+                i_eqp=i_eqp+1
+                kl=kl+1
+                If(.Not.norm_to_improve) Then
+                   KqpPo(kl)=i_eqp
+                   KpwiPo(kl)=i_uv
+                End If
+                i_uv=i_uv+nd
+             End Do
+             If(.Not.norm_to_improve) Then
+                kdib=kl-kaib
+                ka(ib,it)=kaib
+                kd(ib,it)=kdib
+                lcanon(ib,it)=lc
+             End If
+             Cycle
+          End If
           !------------------------------------------------------------------
           ! Run over all qp states k in the block
           !------------------------------------------------------------------
@@ -2530,21 +2576,35 @@ Contains
           ierror_info(ierror_flag)='STOP: No blocking candidate found (2)!!!'
           Return
        End If
-       eqpmin(it)=emin; klmax(it)=kl; sumnz(it)=sumnz(it)-tz(it)
+       If(gpu_scalar_metadata_enabled) Then
+          Call gpu_qp_static_zero_temp_metadata(kl, d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, gpu_alnorm)
+          emin = gpu_emin
+          alnorm = gpu_alnorm
+          sumnz(it) = two*gpu_sum_pn - tz(it)
+          eqpmin(it)=emin
+          klmax(it)=kl
+          Call gpu_state_mark_qp_scalar_metadata_ready(it)
+       Else
+          eqpmin(it)=emin; klmax(it)=kl; sumnz(it)=sumnz(it)-tz(it)
+       End If
 
        !------------------------------------------------------------------
        ! Lambda search
        !------------------------------------------------------------------
-       Do k=1,kl
-          If((.Not. IEEE_IS_FINITE(erhfb(k))) .Or. (.Not. IEEE_IS_FINITE(drhfb(k)))) Then
-             Write(*,'(a,3(i0,1x),2(a,es24.16,1x))') '[GPU_HFBDIAG_GUARD] invalid lambda input at it/k/kl=', &
-                  it, k, kl, ' erhfb=', erhfb(k), ' drhfb=', drhfb(k)
-             ierror_flag = ierror_flag + 1
-             Write(ierror_info(ierror_flag),'(a,3(i0,1x))') 'STOP: invalid lambda input at it/k/kl=', it, k, kl
-             Return
-          End If
-       End Do
-       Call ALambda(al,it,kl)
+       If(.Not. gpu_scalar_metadata_enabled) Then
+          Do k=1,kl
+             If((.Not. IEEE_IS_FINITE(erhfb(k))) .Or. (.Not. IEEE_IS_FINITE(drhfb(k)))) Then
+                Write(*,'(a,3(i0,1x),2(a,es24.16,1x))') '[GPU_HFBDIAG_GUARD] invalid lambda input at it/k/kl=', &
+                     it, k, kl, ' erhfb=', erhfb(k), ' drhfb=', drhfb(k)
+                ierror_flag = ierror_flag + 1
+                Write(ierror_info(ierror_flag),'(a,3(i0,1x))') 'STOP: invalid lambda input at it/k/kl=', it, k, kl
+                Return
+             End If
+          End Do
+          Call ALambda(al,it,kl)
+       Else
+          Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active)
+       End If
        If(ierror_flag /= 0) Return
        If(keyblo(it) == 0) Then
           ala(it)=al
@@ -2668,6 +2728,57 @@ Contains
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',1)
 
   End Subroutine hfbdiag
+  !=======================================================================
+  !> Zero-temperature GPU-assisted chemical-potential search based on
+  !> device-resident qp scalar metadata.
+  !=======================================================================
+  Subroutine ALambda_gpu_zero_temp(al,it,kl,al_ref,d_pn_all,d_qp_eval_all)
+    Use HFBTHO_GPU, Only : gpu_qp_alambda_zero_temp_metadata
+    Use, Intrinsic :: ISO_C_BINDING
+    Use HFBTHO, Only : tz, do_print, iter_fail, ierror_flag, ierror_info
+
+    Integer(ipr), Intent(In) :: it, kl
+    Real(pr), Intent(Inout) :: al
+    Real(pr), Intent(In) :: al_ref
+    Type(C_PTR), Intent(In) :: d_pn_all, d_qp_eval_all
+
+    Integer(ipr) :: lit, iw
+    Real(pr), Save :: fm7=1.0e-7_pr,fm10=1.0e-10_pr
+    Real(pr) :: xinf,xsup,esup,ez,dez,einf,absez,sn
+
+    xinf=-1000.0_pr; xsup=1000.0_pr; esup=one
+    Do lit=1,500
+       Call gpu_qp_alambda_zero_temp_metadata(kl, 0_ipr, al_ref, al, d_pn_all, d_qp_eval_all, sn, dez)
+       ez=sn-tz(it)
+       absez=Abs(ez)/tz(it)
+       If(ez < zero) Then
+          xinf=Max(xinf,al); einf=ez
+       Else
+          xsup=Min(xsup,al); esup=ez
+       End If
+       If(lit == 1) Then
+          If(absez <= 0.10_pr) Then
+             al=al-ez
+          Else
+             al=al-0.10_pr*Sign(one,ez)
+          End If
+       Else
+          al=al-ez/(dez+1.e-20_pr)
+       End If
+       If(al < xinf .Or. al > xsup) al=half*(xinf+xsup)
+       If(absez <= fm10) Return
+       If(xsup-xinf < fm7 .And. absez <= fm7) Return
+    End Do
+
+    If(do_print == 1) Then
+       Do iw=lout,lfile
+         Write(iw,'(a,2(e12.5,2x),a,2(2x,f8.4),a,i2)') ' Low accuracy=',sn,ez,' for N,Z=',tz,' it=',it
+       End Do
+    End If
+    iter_fail=iter_fail+1
+    ierror_flag = ierror_flag + 1
+    ierror_info(ierror_flag)='STOP: ALambda_gpu_zero_temp did not converge'
+  End Subroutine ALambda_gpu_zero_temp
   !=======================================================================
   !> This routine determines the Fermi energy based on the value of the particle
   !> number and the current density matrix.

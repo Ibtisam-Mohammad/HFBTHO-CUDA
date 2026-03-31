@@ -404,6 +404,13 @@ Contains
     rkak_gpu_takeover_is_enabled = rkak_gpu_takeover_enabled
   End Function rkak_gpu_takeover_is_enabled
   !=======================================================================
+  !> True if any rk/ak golden capture or compare mode is active
+  !=======================================================================
+  Logical Function rkak_golden_mode_is_enabled()
+    Call init_rkak_golden()
+    rkak_golden_mode_is_enabled = rkak_golden_capture_enabled .Or. rkak_golden_compare_enabled
+  End Function rkak_golden_mode_is_enabled
+  !=======================================================================
   !> Initialize the one-block qp-vector shadow harness controls
   !=======================================================================
   Subroutine init_qpvec_shadow()
@@ -443,6 +450,13 @@ Contains
 
     qpvec_shadow_target_matches = .True.
   End Function qpvec_shadow_target_matches
+  !=======================================================================
+  !> True if any qp-vector shadow mode is active
+  !=======================================================================
+  Logical Function qpvec_shadow_is_enabled()
+    Call init_qpvec_shadow()
+    qpvec_shadow_is_enabled = qpvec_shadow_enabled
+  End Function qpvec_shadow_is_enabled
   !=======================================================================
   !> Initialize the gated qp-vector device-sync switch
   !=======================================================================

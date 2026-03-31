@@ -52,6 +52,8 @@ Golden-reference switch:
 - [x] Iterative `hfbdiag(it,0)` no longer rebuilds the host canonical density matrix unless a CPU reference path actually needs it
 - [x] Iterative GPU `hfbdiag(it,0)` now pulls back only positive-energy qp columns and qp eigenvalues, not full block eigensystems
 - [x] Validated even-even GPU production path now reduces iterative post-diagonalization D2H to qp scalar metadata (`pn`, `Eqp`) only
+- [x] Even-even zero-temperature Gogny `hfbdiag(it,0)` now keeps qp scalar metadata on the GPU and solves `ALambda()` from device-resident qp scalars
+- [x] Validated even-even zero-temperature Gogny steady loop now reaches `H2D=0`, `D2H=64` (constraint tail only)
 - [x] Iterative odd/blocking `hfbdiag(it,0)` now narrows metadata-only pullback to non-blocked blocks when the blocked block is already known
 - [x] Structural post-`hfbdiag()` qp metadata now persists on the GPU for the finite-range path
 - [x] Zero-temperature Gogny path no longer uploads qp metadata in the steady iterative loop
@@ -218,6 +220,22 @@ Current status note:
 - On the no-Coulomb Cr50 D1S reference case:
 - `audit_runs/cr50_brin_tail_audit2`
 - iteration-1 D2H now drops again from `42720` bytes to `64` bytes
+- The final even-even scalar-only host residue in `hfbdiag(it,0)` is now gone on the validated zero-temperature Gogny path.
+- `hfbdiag()` still diagonalizes each block on the GPU, but the per-state occupation/eigenvalue metadata is retained on-device and fed into a GPU-assisted zero-temperature `ALambda()` Newton solve instead of being pulled back block-by-block.
+- Reference successful zero-copy steady-loop audit run:
+- `audit_runs/cr50_fullres_batch1`
+- On that Cr50 D1S no-Coulomb reference case:
+- steady iteration-2 traffic is now `H2D=0 bytes`, `D2H=64 bytes`
+- final `ehfb = -542.724909`
+- Direct-Coulomb sanity remains preserved after the same `hfbdiag()` change:
+- `audit_runs/cr50_coulomb_fullres_batch1`
+- final `ehfb = -430.690578`
+- The active odd Gogny blocked path still validates end-to-end after this change:
+- `audit_runs/cr49_gogny_block_fullres_batch1`
+- final `ehfb = -510.866754`
+- What still remains physically host-coupled is narrower now:
+- odd/blocking overlap tracking still needs host-visible qp columns on the actually blocked block
+- final output / maximal-canonical passes still rebuild host-visible qp structures by design
 - and the only steady iterative D2H in that slice is `gamdel.brin_constraints`
 - The next `hfbdiag()` narrowing step now applies the metadata-only path to odd/blocking iterations as well, but only on non-blocked blocks and only once the blocked block is already known.
 - This preserves host qp columns where the blocking overlap physics actually uses them while shrinking the non-blocked surface toward the validated even-even behavior.

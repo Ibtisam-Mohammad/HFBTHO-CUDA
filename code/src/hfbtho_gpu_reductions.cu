@@ -1,6 +1,7 @@
 #include <cuda_runtime.h>
 #include <stdio.h>
 #include <cmath>
+#include <cstdlib>
 
 __global__ void k_trace_product(int nb, int nbx, int ndx, int* d_id, double* d_A, double* d_B, double* d_tr_out) {
     int ib = blockIdx.x + 1; // 1-based block index
@@ -419,6 +420,116 @@ __global__ void k_expect_ro_scalar_reductions(int nghl, const double* d_ro, cons
     }
 }
 
+__global__ void k_qp_static_zero_temp_reductions(int kl, const double* d_pn_all, const double* d_qp_eval_all,
+                                                 double* d_sum_out, double* d_min_eval_out, double* d_min_alnorm_out) {
+    extern __shared__ double sdata[];
+    double* s_sum = sdata;
+    double* s_min_eval = &sdata[blockDim.x];
+    double* s_min_alnorm = &sdata[2 * blockDim.x];
+
+    int tid = threadIdx.x;
+    int stride = blockDim.x * gridDim.x;
+    int idx = blockIdx.x * blockDim.x + tid;
+
+    double local_sum = 0.0;
+    double local_min_eval = 1.0e300;
+    double local_min_alnorm = 0.0;
+
+    for (int i = idx; i < kl; i += stride) {
+        double pn = d_pn_all[i];
+        double eqp = d_qp_eval_all[i];
+        local_sum += pn;
+        if (pn > 1.0e-4 && eqp < local_min_eval) {
+            local_min_eval = eqp;
+            local_min_alnorm = pn;
+        }
+    }
+
+    s_sum[tid] = local_sum;
+    s_min_eval[tid] = local_min_eval;
+    s_min_alnorm[tid] = local_min_alnorm;
+    __syncthreads();
+
+    for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+        if (tid < offset) {
+            s_sum[tid] += s_sum[tid + offset];
+            if (s_min_eval[tid + offset] < s_min_eval[tid]) {
+                s_min_eval[tid] = s_min_eval[tid + offset];
+                s_min_alnorm[tid] = s_min_alnorm[tid + offset];
+            }
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        d_sum_out[blockIdx.x] = s_sum[0];
+        d_min_eval_out[blockIdx.x] = s_min_eval[0];
+        d_min_alnorm_out[blockIdx.x] = s_min_alnorm[0];
+    }
+}
+
+__global__ void k_qp_alambda_zero_temp_reduction(int kl, int blocked_k, double al_ref, double al_curr,
+                                                 const double* d_pn_all, const double* d_qp_eval_all,
+                                                 double* d_sn_out, double* d_dez_out) {
+    extern __shared__ double sdata[];
+    double* s_sn = sdata;
+    double* s_dez = &sdata[blockDim.x];
+
+    int tid = threadIdx.x;
+    int stride = blockDim.x * gridDim.x;
+    int idx = blockIdx.x * blockDim.x + tid;
+
+    double local_sn = 0.0;
+    double local_dez = 0.0;
+
+    for (int i = idx; i < kl; i += stride) {
+        double pn = d_pn_all[i];
+        double eqp = d_qp_eval_all[i];
+        double ela = eqp * (1.0 - 2.0 * pn);
+        double dr2 = fabs(eqp * eqp - ela * ela);
+        double dr = sqrt(dr2);
+        double y = ela + al_ref - al_curr;
+        double b2 = y * y + dr * dr;
+        double b = sqrt(b2);
+        double vh = 0.0;
+        double dvh = 0.0;
+
+        if (b > 0.0) {
+            vh = 0.5 * (1.0 - y / b);
+            if (dr > 1.0e-10) {
+                dvh = 0.5 * dr2 / (b2 * b);
+            }
+        }
+        if (vh < 1.0e-12) vh = 0.0;
+        if ((vh - 1.0) > 1.0e-12) vh = 1.0;
+
+        if (blocked_k > 0 && (i + 1) == blocked_k) {
+            vh = 0.5;
+            dvh = 0.0;
+        }
+
+        local_sn += 2.0 * vh;
+        local_dez += 2.0 * dvh;
+    }
+
+    s_sn[tid] = local_sn;
+    s_dez[tid] = local_dez;
+    __syncthreads();
+
+    for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+        if (tid < offset) {
+            s_sn[tid] += s_sn[tid + offset];
+            s_dez[tid] += s_dez[tid + offset];
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        d_sn_out[blockIdx.x] = s_sn[0];
+        d_dez_out[blockIdx.x] = s_dez[0];
+    }
+}
+
 extern "C" {
     void gpu_launch_trace_product(int nb, int nbx, int ndx, int* d_id, double* d_A, double* d_B, double* tr_out) {
         double* d_tr_out;
@@ -565,5 +676,86 @@ extern "C" {
         cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
 
         cudaFree(d_out);
+    }
+
+    void gpu_qp_static_zero_temp_reductions(int kl, double* d_pn_all, double* d_qp_eval_all, double* out_vals) {
+        int threads = 256;
+        int blocks = (kl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+
+        double *d_sum = nullptr, *d_min_eval = nullptr, *d_min_alnorm = nullptr;
+        cudaMalloc(&d_sum, blocks * sizeof(double));
+        cudaMalloc(&d_min_eval, blocks * sizeof(double));
+        cudaMalloc(&d_min_alnorm, blocks * sizeof(double));
+
+        k_qp_static_zero_temp_reductions<<<blocks, threads, 3 * threads * sizeof(double)>>>(
+            kl, d_pn_all, d_qp_eval_all, d_sum, d_min_eval, d_min_alnorm);
+        cudaDeviceSynchronize();
+
+        double* h_sum = (double*)malloc(blocks * sizeof(double));
+        double* h_min_eval = (double*)malloc(blocks * sizeof(double));
+        double* h_min_alnorm = (double*)malloc(blocks * sizeof(double));
+        cudaMemcpy(h_sum, d_sum, blocks * sizeof(double), cudaMemcpyDeviceToHost);
+        cudaMemcpy(h_min_eval, d_min_eval, blocks * sizeof(double), cudaMemcpyDeviceToHost);
+        cudaMemcpy(h_min_alnorm, d_min_alnorm, blocks * sizeof(double), cudaMemcpyDeviceToHost);
+
+        double sum_pn = 0.0;
+        double emin = 1.0e300;
+        double alnorm = 0.0;
+        for (int i = 0; i < blocks; ++i) {
+            sum_pn += h_sum[i];
+            if (h_min_eval[i] < emin) {
+                emin = h_min_eval[i];
+                alnorm = h_min_alnorm[i];
+            }
+        }
+
+        out_vals[0] = sum_pn;
+        out_vals[1] = emin;
+        out_vals[2] = alnorm;
+
+        free(h_sum);
+        free(h_min_eval);
+        free(h_min_alnorm);
+        cudaFree(d_sum);
+        cudaFree(d_min_eval);
+        cudaFree(d_min_alnorm);
+    }
+
+    void gpu_qp_alambda_zero_temp_reduction(int kl, int blocked_k, double al_ref, double al_curr,
+                                            double* d_pn_all, double* d_qp_eval_all, double* out_vals) {
+        int threads = 256;
+        int blocks = (kl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+
+        double *d_sn = nullptr, *d_dez = nullptr;
+        cudaMalloc(&d_sn, blocks * sizeof(double));
+        cudaMalloc(&d_dez, blocks * sizeof(double));
+
+        k_qp_alambda_zero_temp_reduction<<<blocks, threads, 2 * threads * sizeof(double)>>>(
+            kl, blocked_k, al_ref, al_curr, d_pn_all, d_qp_eval_all, d_sn, d_dez);
+        cudaDeviceSynchronize();
+
+        double* h_sn = (double*)malloc(blocks * sizeof(double));
+        double* h_dez = (double*)malloc(blocks * sizeof(double));
+        cudaMemcpy(h_sn, d_sn, blocks * sizeof(double), cudaMemcpyDeviceToHost);
+        cudaMemcpy(h_dez, d_dez, blocks * sizeof(double), cudaMemcpyDeviceToHost);
+
+        double sn = 0.0;
+        double dez = 0.0;
+        for (int i = 0; i < blocks; ++i) {
+            sn += h_sn[i];
+            dez += h_dez[i];
+        }
+
+        out_vals[0] = sn;
+        out_vals[1] = dez;
+
+        free(h_sn);
+        free(h_dez);
+        cudaFree(d_sn);
+        cudaFree(d_dez);
     }
 }

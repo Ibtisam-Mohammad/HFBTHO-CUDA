@@ -238,6 +238,27 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_eigenvectors, d_pn
         End Subroutine gpu_compute_pn_from_block
 
+        Subroutine gpu_store_qp_block_metadata(nd, qp_offset, d_pn_block, d_eigenvalues, d_pn_all, d_qp_eval_all) Bind(C, Name="gpu_store_qp_block_metadata")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nd, qp_offset
+            Type(C_Ptr), Value :: d_pn_block, d_eigenvalues, d_pn_all, d_qp_eval_all
+        End Subroutine gpu_store_qp_block_metadata
+
+        Subroutine gpu_qp_static_zero_temp_reductions(kl, d_pn_all, d_qp_eval_all, out_vals) Bind(C, Name="gpu_qp_static_zero_temp_reductions")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: kl
+            Type(C_Ptr), Value :: d_pn_all, d_qp_eval_all
+            Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_qp_static_zero_temp_reductions
+
+        Subroutine gpu_qp_alambda_zero_temp_reduction(kl, blocked_k, al_ref, al_curr, d_pn_all, d_qp_eval_all, out_vals) Bind(C, Name="gpu_qp_alambda_zero_temp_reduction")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: kl, blocked_k
+            Real(C_Double), Value :: al_ref, al_curr
+            Type(C_Ptr), Value :: d_pn_all, d_qp_eval_all
+            Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_qp_alambda_zero_temp_reduction
+
         Subroutine gpu_broyden_update(n, m, iter, alpha, d_vout, d_vin, si, bbroyden) Bind(C, Name="gpu_broyden_update")
              Use Iso_C_Binding
              Integer(C_Int), Value :: n, m, iter
@@ -521,6 +542,87 @@ Contains
       Call gpu_free(d_A)
       Call gpu_free(d_W)
     End Subroutine gpu_diagonalize_brin_block_even_even_metadata
+
+    ! ------------------------------------------------------------------
+    ! High-Level Bridge: Build one HFB block, diagonalize, and keep the
+    ! qp occupations/eigenvalues entirely on the device for the even-even
+    ! iterative metadata path.
+    ! ------------------------------------------------------------------
+    Subroutine gpu_diagonalize_brin_block_device_metadata(nd, ibro_start, nhhph, nhhpp, al, d_brin, info, d_pn_all, d_qp_eval_all, qp_offset, d_Vqp, d_Uqp, uv_offset)
+      Implicit None
+      Integer, Intent(In) :: nd, ibro_start, nhhph, nhhpp, qp_offset
+      Real(8), Intent(In) :: al
+      Type(C_Ptr), Intent(In) :: d_brin, d_pn_all, d_qp_eval_all
+      Integer, Intent(Out) :: info
+      Type(C_Ptr), Intent(In), Optional :: d_Vqp, d_Uqp
+      Integer, Intent(In), Optional :: uv_offset
+
+      Type(C_Ptr) :: d_A, d_W, d_pn
+      Integer(C_Int) :: c_nd, c_nhfb, c_ibro_start, c_nhhph, c_nhhpp, c_info, c_uv_offset, c_qp_offset
+
+      c_nd = Int(nd, C_Int)
+      c_nhfb = Int(2*nd, C_Int)
+      c_ibro_start = Int(ibro_start, C_Int)
+      c_nhhph = Int(nhhph, C_Int)
+      c_nhhpp = Int(nhhpp, C_Int)
+      c_qp_offset = Int(qp_offset, C_Int)
+
+      Call gpu_allocate_matrices(c_nhfb, c_nhfb, d_A)
+      Call gpu_allocate_matrices(c_nhfb, 1_C_Int, d_W)
+      Call gpu_allocate_matrices(c_nd, 1_C_Int, d_pn)
+      Call gpu_build_hfb_block_from_brin(c_nd, c_ibro_start, c_nhhph, c_nhhpp, Real(al, C_Double), d_brin, d_A)
+      Call gpu_dsyevd(c_nhfb, d_A, d_W, c_info)
+      info = Int(c_info)
+
+      Call gpu_compute_pn_from_block(c_nd, d_A, d_pn)
+      Call gpu_store_qp_block_metadata(c_nd, c_qp_offset, d_pn, d_W, d_pn_all, d_qp_eval_all)
+
+      If (Present(d_Vqp) .And. Present(d_Uqp) .And. Present(uv_offset)) Then
+         c_uv_offset = Int(uv_offset, C_Int)
+         Call gpu_extract_vu_from_block(c_nd, c_uv_offset, d_A, d_Vqp, d_Uqp)
+      End If
+
+      Call gpu_free(d_pn)
+      Call gpu_free(d_A)
+      Call gpu_free(d_W)
+    End Subroutine gpu_diagonalize_brin_block_device_metadata
+
+    ! ------------------------------------------------------------------
+    ! High-Level Bridge: Compute static zero-temperature qp scalar metadata
+    ! from persistent device buffers.
+    ! ------------------------------------------------------------------
+    Subroutine gpu_qp_static_zero_temp_metadata(kl, d_pn_all, d_qp_eval_all, sum_pn, emin, alnorm)
+      Implicit None
+      Integer, Intent(In) :: kl
+      Type(C_Ptr), Intent(In) :: d_pn_all, d_qp_eval_all
+      Real(8), Intent(Out) :: sum_pn, emin, alnorm
+      Real(C_Double) :: out_vals(3)
+
+      out_vals = 0.0_C_Double
+      Call gpu_qp_static_zero_temp_reductions(Int(kl, C_Int), d_pn_all, d_qp_eval_all, out_vals)
+      sum_pn = Real(out_vals(1), Kind=8)
+      emin = Real(out_vals(2), Kind=8)
+      alnorm = Real(out_vals(3), Kind=8)
+    End Subroutine gpu_qp_static_zero_temp_metadata
+
+    ! ------------------------------------------------------------------
+    ! High-Level Bridge: Compute the zero-temperature ALambda Newton sums
+    ! from persistent device qp scalar metadata.
+    ! ------------------------------------------------------------------
+    Subroutine gpu_qp_alambda_zero_temp_metadata(kl, blocked_k, al_ref, al_curr, d_pn_all, d_qp_eval_all, sn, dez)
+      Implicit None
+      Integer, Intent(In) :: kl, blocked_k
+      Real(8), Intent(In) :: al_ref, al_curr
+      Type(C_Ptr), Intent(In) :: d_pn_all, d_qp_eval_all
+      Real(8), Intent(Out) :: sn, dez
+      Real(C_Double) :: out_vals(2)
+
+      out_vals = 0.0_C_Double
+      Call gpu_qp_alambda_zero_temp_reduction(Int(kl, C_Int), Int(blocked_k, C_Int), Real(al_ref, C_Double), Real(al_curr, C_Double), &
+           d_pn_all, d_qp_eval_all, out_vals)
+      sn = Real(out_vals(1), Kind=8)
+      dez = Real(out_vals(2), Kind=8)
+    End Subroutine gpu_qp_alambda_zero_temp_metadata
 
     ! ------------------------------------------------------------------
     ! High-Level Bridge: Build one block-local rk/ak shadow from device qp data
