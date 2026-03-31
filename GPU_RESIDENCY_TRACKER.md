@@ -225,9 +225,13 @@ Current status note:
 - `audit_runs/cr50_oddnarrow_evencheck1`
 - `audit_runs/cr50_oddnarrow_evenaudit1`
 - On the Cr50 D1S reference case, the final `ehfb` remains `-542.724908` and the steady iterative audit remains `H2D=0`, `D2H=18544`.
-- An attempted blocked GPU validation currently fails later in the GPU density path, outside the new `hfbdiag()` narrowing itself:
+- Reference odd Gogny blocked validation after this change:
+- `audit_runs/cr49_gogny_block_quick1`
+- On that reduced-tolerance Cr49 D1S blocked run, the GPU path reaches the blocking output stage and ends without errors with final `ehfb = -510.866754`.
+- A separate blocked GPU validation on the non-Gogny SKM* path currently fails later in the GPU density path, outside the new `hfbdiag()` narrowing itself:
 - `audit_runs/ca49_blockconf_audit1`
-- The immediate next frontier for odd/blocking residency is therefore no longer blanket qp-column pullback inside `hfbdiag()`, but the downstream blocked-path `densit` / GPU `rkak` stability issue.
+- The immediate next frontier for odd/blocking Gogny residency is therefore no longer blanket qp-column pullback inside `hfbdiag()`, but the remaining blocked-block device/host bookkeeping itself.
+- The broader blocked GPU stability issue outside the active Gogny path is now isolated separately in the SKM* `densit`/GPU `rkak` branch.
 - The same device-built `hfbdiag()` path was sanity-checked on the direct-Coulomb substitution slices:
 - `audit_runs/cr50_coulomb_brin_tail_check1`
 - `audit_runs/cr50_coulom1_brin_tail_check1`
