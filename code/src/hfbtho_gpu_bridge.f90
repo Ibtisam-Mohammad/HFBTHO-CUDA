@@ -227,10 +227,16 @@ Module HFBTHO_GPU
         End Subroutine gpu_extract_vu_from_eigensystem
 
         Subroutine gpu_extract_vu_from_block(nd, uv_offset, d_eigenvectors, d_Vqp, d_Uqp) Bind(C, Name="gpu_extract_vu_from_block")
-             Use Iso_C_Binding
-             Integer(C_Int), Value :: nd, uv_offset
-             Type(C_Ptr), Value :: d_eigenvectors, d_Vqp, d_Uqp
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nd, uv_offset
+            Type(C_Ptr), Value :: d_eigenvectors, d_Vqp, d_Uqp
         End Subroutine gpu_extract_vu_from_block
+
+        Subroutine gpu_compute_pn_from_block(nd, d_eigenvectors, d_pn) Bind(C, Name="gpu_compute_pn_from_block")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nd
+            Type(C_Ptr), Value :: d_eigenvectors, d_pn
+        End Subroutine gpu_compute_pn_from_block
 
         Subroutine gpu_broyden_update(n, m, iter, alpha, d_vout, d_vin, si, bbroyden) Bind(C, Name="gpu_broyden_update")
              Use Iso_C_Binding
@@ -464,6 +470,57 @@ Contains
       Call gpu_free(d_W)
       Deallocate(h_v_flat, h_u_flat)
     End Subroutine gpu_diagonalize_brin_block_qp_columns
+
+    ! ------------------------------------------------------------------
+    ! High-Level Bridge: Build one HFB block, diagonalize, and pull back only
+    ! the qp energies and even-even occupation probabilities needed by the
+    ! steady iterative metadata path.
+    ! ------------------------------------------------------------------
+    Subroutine gpu_diagonalize_brin_block_even_even_metadata(nd, ibro_start, nhhph, nhhpp, al, d_brin, h_pn, h_qp_eval, info, d_Vqp, d_Uqp, uv_offset)
+      Use HFBTHO_utilities, Only : i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
+      Implicit None
+      Integer, Intent(In) :: nd, ibro_start, nhhph, nhhpp
+      Real(8), Intent(In) :: al
+      Type(C_Ptr), Intent(In) :: d_brin
+      Real(8), Intent(Out) :: h_pn(nd), h_qp_eval(nd)
+      Integer, Intent(Out) :: info
+      Type(C_Ptr), Intent(In), Optional :: d_Vqp, d_Uqp
+      Integer, Intent(In), Optional :: uv_offset
+
+      Type(C_Ptr) :: d_A, d_W, d_pn
+      Integer(C_Int) :: c_nd, c_nhfb, c_ibro_start, c_nhhph, c_nhhpp, c_info, c_uv_offset
+      Integer :: audit_t0
+
+      c_nd = Int(nd, C_Int)
+      c_nhfb = Int(2*nd, C_Int)
+      c_ibro_start = Int(ibro_start, C_Int)
+      c_nhhph = Int(nhhph, C_Int)
+      c_nhhpp = Int(nhhpp, C_Int)
+
+      Call gpu_allocate_matrices(c_nhfb, c_nhfb, d_A)
+      Call gpu_allocate_matrices(c_nhfb, 1_C_Int, d_W)
+      Call gpu_allocate_matrices(c_nd, 1_C_Int, d_pn)
+      Call gpu_build_hfb_block_from_brin(c_nd, c_ibro_start, c_nhhph, c_nhhpp, Real(al, C_Double), d_brin, d_A)
+      Call gpu_dsyevd(c_nhfb, d_A, d_W, c_info)
+      info = Int(c_info)
+
+      Call gpu_compute_pn_from_block(c_nd, d_A, d_pn)
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_get_matrix_d2h(c_nd, 1_C_Int, d_pn, h_pn)
+      Call gpu_transfer_audit_end('hfbdiag.pn', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_get_vector_segment_d2h(c_nd, c_nd, d_W, h_qp_eval)
+      Call gpu_transfer_audit_end('hfbdiag.qp_eigenvalues', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
+
+      If (Present(d_Vqp) .And. Present(d_Uqp) .And. Present(uv_offset)) Then
+         c_uv_offset = Int(uv_offset, C_Int)
+         Call gpu_extract_vu_from_block(c_nd, c_uv_offset, d_A, d_Vqp, d_Uqp)
+      End If
+
+      Call gpu_free(d_pn)
+      Call gpu_free(d_A)
+      Call gpu_free(d_W)
+    End Subroutine gpu_diagonalize_brin_block_even_even_metadata
 
     ! ------------------------------------------------------------------
     ! High-Level Bridge: Build one block-local rk/ak shadow from device qp data

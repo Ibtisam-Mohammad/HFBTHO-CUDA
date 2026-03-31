@@ -1573,7 +1573,7 @@ Contains
     Integer(ipr), Intent(In) :: icanon !< - If 1, computes canonical energies and pairing gaps
 
     Logical :: lpr_pwi,norm_to_improve,has_nan_block,shadow_ready,shadow_all_enabled,takeover_enabled,cpu_rkak_reference_needed,use_device_hfb_build, &
-               qpvec_shadow_enabled, qpvec_device_sync_enabled
+               qpvec_shadow_enabled, qpvec_device_sync_enabled, qp_metadata_only_even_even
     Character(Len=1) :: char1,char2,char3
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
                     n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
@@ -1585,7 +1585,7 @@ Contains
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Real(pr), Pointer :: EqpPo(:),VqpPo(:),UqpPo(:),f_T(:)
     Integer(ipr), Allocatable :: ISUPPZ(:),lwork_p(:)
-    Real(pr), Allocatable :: alwork_p(:),eigenv(:),eigenf(:,:),hfbmat(:,:),qp_eval(:),qp_cols(:,:)
+    Real(pr), Allocatable :: alwork_p(:),eigenv(:),eigenf(:,:),hfbmat(:,:),qp_eval(:),qp_cols(:,:),qp_pn(:)
     Real(pr), Allocatable :: H_diag(:,:),Wmat(:,:),bufmat(:,:),diag_elems(:),Ub(:),Vb(:),rk_shadow(:),ak_shadow(:),rk_shadow_full(:), ak_shadow_full(:), &
                              qp_u_shadow(:), qp_v_shadow(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active
@@ -1789,6 +1789,9 @@ Contains
           qpvec_diag_uv_offset = qpvec_diag_uv_offset + nd*nd
           buffer = ala(it)
           ibro_end = ibro + nd*(nd+1)/2
+          cpu_rkak_reference_needed = (icanon /= 0) .Or. (.Not. takeover_enabled) .Or. shadow_all_enabled .Or. &
+               rkak_golden_target_matches(iiter, it, ib)
+          qp_metadata_only_even_even = .False.
 
 #if(USE_ESSL==0)
           !jalwork=26*nhfb; jlwork=10*nhfb
@@ -1799,6 +1802,33 @@ Contains
           ldw=allIALWORK(ib); ldi=allILWORK(ib)
           If(use_device_hfb_build) Then
              qpvec_shadow_enabled = qpvec_shadow_target_matches(iiter, it, ib)
+             qp_metadata_only_even_even = (icanon == 0) .And. qpvec_device_sync_enabled .And. &
+                  (.Not. qpvec_shadow_enabled) .And. (.Not. cpu_rkak_reference_needed) .And. (iparenti(it) == 0)
+             If (qp_metadata_only_even_even) Then
+                Allocate(qp_eval(nd), qp_pn(nd))
+                qp_eval = zero
+                qp_pn = zero
+                ier = 0
+                Call gpu_diagonalize_brin_block_even_even_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_pn, qp_eval, ier, &
+                     d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
+                allevvk(ib)%arr(1:nhfb) = zero
+                allevvk(ib)%arr(1:nd) = qp_pn(1:nd)
+                allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
+
+                If(ier /= 0) Then
+                   If(do_print == 1) Then
+                      Do iw=lout,lfile
+                         Write(iw,'("The algorithm failed to compute eigenvalues (GPU even-even metadata)")')
+                         Write(iw,'("Block ib=",i4," - Error code: ",i4)') ib,ier
+                      End Do
+                   End If
+                End If
+
+                Deallocate(qp_eval, qp_pn)
+                Cycle
+             End If
+
              If (icanon == 0 .And. .Not. qpvec_shadow_enabled) Then
                 Allocate(qp_eval(nd), qp_cols(nhfb, nd))
                 qp_eval = zero
@@ -2137,6 +2167,10 @@ Contains
 #endif
        Do ib=1,NB
           nd=id(ib); nhfb=nd+nd; i0=ia(ib); m=ib+(it-1)*nbx; ibro=allibro(ib)
+          cpu_rkak_reference_needed = (icanon /= 0) .Or. (.Not. takeover_enabled) .Or. shadow_all_enabled .Or. &
+               rkak_golden_target_matches(iiter, it, ib)
+          qp_metadata_only_even_even = (icanon == 0) .And. qpvec_device_sync_enabled .And. &
+               (.Not. qpvec_shadow_target_matches(iiter, it, ib)) .And. (.Not. cpu_rkak_reference_needed) .And. (iparenti(it) == 0)
           !------------------------------------------------------------------
           !                          BLOCKING
           ! Specific blocking:
@@ -2237,10 +2271,14 @@ Contains
           Do k=1,nd
              ndk=k+nd
              ! referent spectra
-             pn=zero
-             Do i=1,nd
-                hla=allhfb(ib)%arr(i+nd,ndk)**2; pn=pn+hla
-             End Do
+             If(qp_metadata_only_even_even) Then
+                pn=allevvk(ib)%arr(k)
+             Else
+                pn=zero
+                Do i=1,nd
+                   hla=allhfb(ib)%arr(i+nd,ndk)**2; pn=pn+hla
+                End Do
+             End If
              ! Blocking
              If(k == k0) Then
                 If(nkblo_INI(it,1) /= 0) blocking_never_done(it) = .False.
@@ -2284,18 +2322,22 @@ Contains
                 !            In other words, UqpPo and VqpPO (to be assigned to
                 !            RVqpN and RUqpN contain *all* spinors irrespective
                 !            cut-off.
-                Do n2=1,nd
-                   nd2=n2+nd; i_uv=i_uv+1
-                   If(IEEE_IS_NAN(allhfb(ib)%arr(n2,ndk)) .Or. IEEE_IS_NAN(allhfb(ib)%arr(nd2,ndk))) Then
-                      Write(*,'(a,5(i0,1x),2(es24.16,1x),a,es24.16)') '[GPU_HFBDIAG_GUARD] NaN qp amplitude at ib/k/n2/ndk/i_uv=', &
-                           ib, k, n2, ndk, i_uv, allhfb(ib)%arr(n2,ndk), allhfb(ib)%arr(nd2,ndk), ' eqp=', allevvk(ib)%arr(ndk)
-                      ierror_flag = ierror_flag + 1
-                      Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: NaN in qp amplitudes at ib/k/n2/ndk=', ib, k, n2, ndk
-                      Return
-                   End If
-                   UqpPo(i_uv)=allhfb(ib)%arr(n2,ndk)   ! U_ak
-                   VqpPo(i_uv)=allhfb(ib)%arr(nd2,ndk)  ! V_ak
-                End Do
+                If(qp_metadata_only_even_even) Then
+                   i_uv=i_uv+nd
+                Else
+                   Do n2=1,nd
+                      nd2=n2+nd; i_uv=i_uv+1
+                      If(IEEE_IS_NAN(allhfb(ib)%arr(n2,ndk)) .Or. IEEE_IS_NAN(allhfb(ib)%arr(nd2,ndk))) Then
+                         Write(*,'(a,5(i0,1x),2(es24.16,1x),a,es24.16)') '[GPU_HFBDIAG_GUARD] NaN qp amplitude at ib/k/n2/ndk/i_uv=', &
+                              ib, k, n2, ndk, i_uv, allhfb(ib)%arr(n2,ndk), allhfb(ib)%arr(nd2,ndk), ' eqp=', allevvk(ib)%arr(ndk)
+                         ierror_flag = ierror_flag + 1
+                         Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: NaN in qp amplitudes at ib/k/n2/ndk=', ib, k, n2, ndk
+                         Return
+                      End If
+                      UqpPo(i_uv)=allhfb(ib)%arr(n2,ndk)   ! U_ak
+                      VqpPo(i_uv)=allhfb(ib)%arr(nd2,ndk)  ! V_ak
+                   End Do
+                End If
              End If
              !------------------------------------------------------------------
              ! Define Fermi-Dirac occupations
@@ -2374,8 +2416,6 @@ Contains
              !------------------------------------------------------------------
              kdib=kl-kaib; ka(ib,it)=kaib; kd(ib,it)=kdib
              k1=kaib+1; k2=kaib+kdib
-             cpu_rkak_reference_needed = (icanon /= 0) .Or. (.Not. takeover_enabled) .Or. shadow_all_enabled .Or. &
-                  rkak_golden_target_matches(iiter, it, ib)
              If(cpu_rkak_reference_needed) Then
                 eqpe=0.0_pr; hfbcan=0.0_pr
                 Do n2=1,nd

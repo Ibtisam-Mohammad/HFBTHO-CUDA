@@ -185,6 +185,24 @@ __global__ void k_extract_vu_block(
     d_Vqp[uv_offset + idx] = d_eigenvectors[(nd + n) + col * nhfb];
 }
 
+__global__ void k_compute_pn_block(
+    int nd,
+    const double* d_eigenvectors,
+    double* d_pn
+) {
+    int k = blockIdx.x * blockDim.x + threadIdx.x;
+    if (k >= nd) return;
+
+    int nhfb = 2 * nd;
+    int col = nd + k;
+    double sum = 0.0;
+    for (int n = 0; n < nd; ++n) {
+        double v = d_eigenvectors[(nd + n) + col * nhfb];
+        sum += v * v;
+    }
+    d_pn[k] = sum;
+}
+
 extern "C" {
 
 void gpu_build_hfb_block_from_brin(
@@ -366,6 +384,21 @@ void gpu_extract_vu_from_block(
     if (blocks < 1) blocks = 1;
 
     k_extract_vu_block<<<blocks, threads>>>(nd, uv_offset, d_eigenvectors, d_Vqp, d_Uqp);
+    CHECK_CUDA(cudaDeviceSynchronize());
+}
+
+void gpu_compute_pn_from_block(
+    int nd,
+    double* d_eigenvectors,
+    double* d_pn
+) {
+    if (nd <= 0) return;
+
+    int threads = 256;
+    int blocks = (nd + threads - 1) / threads;
+    if (blocks < 1) blocks = 1;
+
+    k_compute_pn_block<<<blocks, threads>>>(nd, d_eigenvectors, d_pn);
     CHECK_CUDA(cudaDeviceSynchronize());
 }
 

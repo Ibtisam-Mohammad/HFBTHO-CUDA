@@ -51,6 +51,7 @@ Golden-reference switch:
 - [x] Post-diagonalization qp-vector ownership moved to the GPU default path
 - [x] Iterative `hfbdiag(it,0)` no longer rebuilds the host canonical density matrix unless a CPU reference path actually needs it
 - [x] Iterative GPU `hfbdiag(it,0)` now pulls back only positive-energy qp columns and qp eigenvalues, not full block eigensystems
+- [x] Validated even-even GPU production path now reduces iterative post-diagonalization D2H to qp scalar metadata (`pn`, `Eqp`) only
 - [x] Structural post-`hfbdiag()` qp metadata now persists on the GPU for the finite-range path
 - [x] Zero-temperature Gogny path no longer uploads qp metadata in the steady iterative loop
 - [x] GPU-native `rk` / `ak` construction implemented for the active Gogny GPU path
@@ -238,6 +239,22 @@ Current status note:
 - steady-state iterative `H2D` remains `0` bytes
 - steady-state iterative `hfbdiag()` D2H is now `289352` bytes of qp columns/eigenvalues plus the `64`-byte `gamdel.brin_constraints` tail
 - compared with an estimated old full block-eigensystem pullback of `578704` bytes per steady iteration for the same case
+- For the validated even-even GPU production slice, the post-diagonalization boundary is now tighter still.
+- Since the steady even-even loop does not need blocked-state overlap tracking or host-side qp columns, `hfbdiag(it,0)` now has a metadata-only path that pulls back only:
+- `pn(k)` per qp state
+- `Eqp(k)` per qp state
+- while keeping the device qp bundle authoritative on the GPU.
+- Reference successful quiet run:
+- `audit_runs/cr50_eveneven_metadata1`
+- Reference successful audited run:
+- `audit_runs/cr50_eveneven_metadata_audit2`
+- On the Cr50 even-even D1S no-Coulomb reference case:
+- final `ehfb` remains `-542.724908`
+- steady-state iterative `H2D` remains `0` bytes
+- steady-state iterative D2H drops from `289416` bytes to `18544` bytes
+- of that, `18480` bytes are `hfbdiag.pn` + `hfbdiag.qp_eigenvalues`
+- and the remaining `64` bytes are `gamdel.brin_constraints`
+- This validated slice is now effectively free of bulk qp-vector pullback in the steady loop.
 - Both preserve the earlier reference energies:
 - `ehfb = -430.690578` for `coulom()`
 - `ehfb = -430.689916` for `coulom1()`
