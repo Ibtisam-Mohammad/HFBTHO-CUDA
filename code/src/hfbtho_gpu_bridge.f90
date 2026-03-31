@@ -244,6 +244,14 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_pn_block, d_eigenvalues, d_pn_all, d_qp_eval_all
         End Subroutine gpu_store_qp_block_metadata
 
+        Subroutine gpu_compute_block_overlaps(nd, ncols, uv_offset, h_ref_u, h_ref_v, d_Vqp, d_Uqp, h_overlaps) Bind(C, Name="gpu_compute_block_overlaps")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nd, ncols, uv_offset
+            Real(C_Double), Intent(In) :: h_ref_u(*), h_ref_v(*)
+            Type(C_Ptr), Value :: d_Vqp, d_Uqp
+            Real(C_Double), Intent(Out) :: h_overlaps(*)
+        End Subroutine gpu_compute_block_overlaps
+
         Subroutine gpu_qp_static_zero_temp_reductions(kl, d_pn_all, d_qp_eval_all, out_vals) Bind(C, Name="gpu_qp_static_zero_temp_reductions")
             Use Iso_C_Binding
             Integer(C_Int), Value :: kl
@@ -586,6 +594,20 @@ Contains
       Call gpu_free(d_A)
       Call gpu_free(d_W)
     End Subroutine gpu_diagonalize_brin_block_device_metadata
+
+    ! ------------------------------------------------------------------
+    ! High-Level Bridge: Compute blocked-overlap scores on the GPU from
+    ! one host reference [U;V] vector and the persistent qp buffers.
+    ! ------------------------------------------------------------------
+    Subroutine gpu_blocking_overlap_scores(nd, ncols, uv_offset, d_Vqp, d_Uqp, h_ref, h_overlaps)
+      Implicit None
+      Integer, Intent(In) :: nd, ncols, uv_offset
+      Type(C_Ptr), Intent(In) :: d_Vqp, d_Uqp
+      Real(8), Intent(In) :: h_ref(2*nd)
+      Real(8), Intent(Out) :: h_overlaps(ncols)
+
+      Call gpu_compute_block_overlaps(Int(nd, C_Int), Int(ncols, C_Int), Int(uv_offset, C_Int), h_ref(1:nd), h_ref(nd+1:2*nd), d_Vqp, d_Uqp, h_overlaps)
+    End Subroutine gpu_blocking_overlap_scores
 
     ! ------------------------------------------------------------------
     ! High-Level Bridge: Compute static zero-temperature qp scalar metadata

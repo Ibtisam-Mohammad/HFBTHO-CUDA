@@ -136,6 +136,8 @@ Module HFBTHO_utilities
   Logical, Save :: block_golden_initialized = .False.
   Logical, Save :: block_golden_capture_enabled = .False.
   Logical, Save :: block_golden_compare_enabled = .False.
+  Logical, Save :: block_gpu_takeover_enabled = .True.
+  Logical, Save :: block_gpu_compare_enabled = .False.
   Logical, Save :: block_golden_fired = .False.
   Integer(ipr), Save :: block_golden_iteration = 1
   Integer(ipr), Save :: block_golden_isospin = 1
@@ -517,6 +519,8 @@ Contains
     Call load_rkak_golden_integer_env('HFBTHO_BLOCK_GOLDEN_ITER', block_golden_iteration)
     Call load_rkak_golden_integer_env('HFBTHO_BLOCK_GOLDEN_IT', block_golden_isospin)
     Call load_rkak_golden_integer_env('HFBTHO_BLOCK_GOLDEN_IB', block_golden_block)
+    Call load_rkak_golden_logical_env('HFBTHO_BLOCK_GPU_TAKEOVER', block_gpu_takeover_enabled)
+    Call load_rkak_golden_logical_env('HFBTHO_BLOCK_GPU_COMPARE', block_gpu_compare_enabled)
 
     env_value = ''
     env_length = 0
@@ -542,6 +546,20 @@ Contains
 
     block_golden_target_matches = .True.
   End Function block_golden_target_matches
+  !=======================================================================
+  !> True if blocked-overlap scoring should use the GPU qp buffers
+  !=======================================================================
+  Logical Function block_gpu_takeover_is_enabled()
+    Call init_block_golden()
+    block_gpu_takeover_is_enabled = block_gpu_takeover_enabled
+  End Function block_gpu_takeover_is_enabled
+  !=======================================================================
+  !> True if blocked-overlap scoring should also compare GPU and CPU arrays
+  !=======================================================================
+  Logical Function block_gpu_compare_is_enabled()
+    Call init_block_golden()
+    block_gpu_compare_is_enabled = block_gpu_compare_enabled
+  End Function block_gpu_compare_is_enabled
   !=======================================================================
   !> Capture or compare one blocked-overlap target against a golden file
   !=======================================================================

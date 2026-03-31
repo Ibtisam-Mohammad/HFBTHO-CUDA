@@ -1543,7 +1543,8 @@ Contains
     Use, Intrinsic :: IEEE_ARITHMETIC
 	    Use HFBTHO_utilities, Only : rkak_golden_handle, rkak_golden_target_matches, rkak_golden_compare_candidate, rkak_shadow_all_is_enabled, &
 	                                 rkak_gpu_takeover_is_enabled, qpvec_shadow_target_matches, qpvec_device_sync_is_enabled, &
-	                                 rkak_golden_mode_is_enabled, qpvec_shadow_is_enabled, block_golden_target_matches, block_golden_handle
+	                                 rkak_golden_mode_is_enabled, qpvec_shadow_is_enabled, block_golden_target_matches, block_golden_handle, &
+                                   block_gpu_takeover_is_enabled, block_gpu_compare_is_enabled
 	    Use HFBTHO_GPU
 	    Use HFBTHO_GPU_State, Only : gpu_state_sync_qp_host_to_device, gpu_state_sync_qp_metadata_host_to_device, gpu_state_ensure_qp_capacity, &
 	                                 gpu_state_mark_rkak_ready, gpu_state_mark_qp_scalar_metadata_dirty, gpu_state_mark_qp_scalar_metadata_ready, &
@@ -1567,7 +1568,8 @@ Contains
     Integer(ipr), Intent(In) :: icanon !< - If 1, computes canonical energies and pairing gaps
 
     Logical :: lpr_pwi,norm_to_improve,has_nan_block,shadow_ready,shadow_all_enabled,takeover_enabled,cpu_rkak_reference_needed,use_device_hfb_build, &
-               qpvec_shadow_enabled, qpvec_device_sync_enabled, qp_metadata_only_block, blocked_block_known, gpu_scalar_metadata_enabled, qpvec_live_sync_enabled
+               qpvec_shadow_enabled, qpvec_device_sync_enabled, qp_metadata_only_block, blocked_block_known, gpu_scalar_metadata_enabled, qpvec_live_sync_enabled, &
+               block_gpu_takeover_enabled, block_gpu_compare_enabled, block_gpu_scoring_active
     Character(Len=1) :: char1,char2,char3
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
                     n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
@@ -1581,7 +1583,7 @@ Contains
     Integer(ipr), Allocatable :: ISUPPZ(:),lwork_p(:)
     Real(pr), Allocatable :: alwork_p(:),eigenv(:),eigenf(:,:),hfbmat(:,:),qp_eval(:),qp_cols(:,:),qp_pn(:)
     Real(pr), Allocatable :: H_diag(:,:),Wmat(:,:),bufmat(:,:),diag_elems(:),Ub(:),Vb(:),rk_shadow(:),ak_shadow(:),rk_shadow_full(:), ak_shadow_full(:), &
-                             qp_u_shadow(:), qp_v_shadow(:), block_overlap_shadow(:), blocked_ref_shadow(:)
+                             qp_u_shadow(:), qp_v_shadow(:), block_overlap_shadow(:), blocked_ref_shadow(:), block_overlap_gpu(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active, &
                    d_qp_pn_active, d_qp_eval_active
     Real(pr), External :: DLAMCH
@@ -1602,6 +1604,8 @@ Contains
     takeover_blocks = 0
     use_device_hfb_build = .False.
     qpvec_device_sync_enabled = .False.
+    block_gpu_takeover_enabled = .False.
+    block_gpu_compare_enabled = .False.
     gpu_scalar_metadata_enabled = .False.
     al_ref_hfb = zero
     gpu_sum_pn = zero
@@ -1610,6 +1614,8 @@ Contains
 #if(USE_GPU==1)
     If(debug_solver < 2) use_device_hfb_build = .True.
     If(use_device_hfb_build .And. icanon == 0) qpvec_device_sync_enabled = qpvec_device_sync_is_enabled()
+    If(use_device_hfb_build .And. icanon == 0) block_gpu_takeover_enabled = block_gpu_takeover_is_enabled()
+    If(use_device_hfb_build .And. icanon == 0) block_gpu_compare_enabled = block_gpu_compare_is_enabled()
     gpu_scalar_metadata_enabled = use_device_hfb_build .And. qpvec_device_sync_enabled .And. takeover_enabled .And. finite_range .And. (icanon == 0) .And. &
          (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. (.Not. shadow_all_enabled) .And. &
          (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. qpvec_shadow_is_enabled())
@@ -2245,25 +2251,55 @@ Contains
                 block_overlap_shadow = zero
                 blocked_ref_shadow = hfb1(1:2*nd,it)
              End If
+             block_gpu_scoring_active = block_gpu_takeover_enabled .And. qpvec_device_sync_enabled .And. use_device_hfb_build
+             If(block_gpu_scoring_active) Then
+                If(Allocated(block_overlap_gpu)) Deallocate(block_overlap_gpu)
+                Allocate(block_overlap_gpu(blocross(it)))
+                block_overlap_gpu = zero
+                Call gpu_blocking_overlap_scores(nd, blocross(it), qpvec_block_uv_offset, d_RVqp_active, d_RUqp_active, hfb1(1:2*nd,it), block_overlap_gpu)
+             End If
              ! overlap between new and old blocked levels
              s3=zero
              Do n1=1,blocross(it)
-                ndk=n1+nd; s1=zero
-                Do n2=1,nd
-                   nd2=n2+nd
-                   s1=s1+Abs(hfb1(nd2,it)*allhfb(ib)%arr(nd2,ndk)) !VV
-                   s1=s1+Abs(hfb1(n2,it)*allhfb(ib)%arr(n2,ndk))   !UU
-                End Do
+                If(block_gpu_scoring_active) Then
+                   s1=block_overlap_gpu(n1)
+                Else
+                   ndk=n1+nd; s1=zero
+                   Do n2=1,nd
+                      nd2=n2+nd
+                      s1=s1+Abs(hfb1(nd2,it)*allhfb(ib)%arr(nd2,ndk)) !VV
+                      s1=s1+Abs(hfb1(n2,it)*allhfb(ib)%arr(n2,ndk))   !UU
+                   End Do
+                End If
                 ! Maximum overlap
                 If(s1 > s3) Then
                    s3=s1; k0=n1
                 End If
                 If(Allocated(block_overlap_shadow)) block_overlap_shadow(n1)=s1
              End Do
+             If(block_gpu_scoring_active .And. block_gpu_compare_enabled) Then
+                Do n1=1,blocross(it)
+                   ndk=n1+nd; s1=zero
+                   Do n2=1,nd
+                      nd2=n2+nd
+                      s1=s1+Abs(hfb1(nd2,it)*allhfb(ib)%arr(nd2,ndk))
+                      s1=s1+Abs(hfb1(n2,it)*allhfb(ib)%arr(n2,ndk))
+                   End Do
+                   If(Allocated(block_overlap_shadow)) block_overlap_shadow(n1)=s1
+                End Do
+                Write(*,'(a,1x,3(a,i0,1x),a,es13.5)') '[BLOCK_GPU_COMPARE]', 'iter=', iiter, 'it=', it, 'ib=', ib, &
+                     'max|gpu-cpu|=', Maxval(Abs(block_overlap_gpu - block_overlap_shadow))
+                Call Flush(6)
+             End If
              If(Allocated(block_overlap_shadow) .And. Allocated(blocked_ref_shadow)) Then
-                Call block_golden_handle('blocked_overlap', iiter, it, ib, nd, blocross(it), k0, blocked_ref_shadow, block_overlap_shadow)
+                If(block_gpu_scoring_active) Then
+                   Call block_golden_handle('blocked_overlap', iiter, it, ib, nd, blocross(it), k0, blocked_ref_shadow, block_overlap_gpu)
+                Else
+                   Call block_golden_handle('blocked_overlap', iiter, it, ib, nd, blocross(it), k0, blocked_ref_shadow, block_overlap_shadow)
+                End If
                 Deallocate(block_overlap_shadow, blocked_ref_shadow)
              End If
+             If(Allocated(block_overlap_gpu)) Deallocate(block_overlap_gpu)
              ! Update for possibly new state being blocked
              blo123d(it)=k0
              blo123(keyblo(it),it)=k0

@@ -218,6 +218,28 @@ __global__ void k_store_qp_block_metadata(
     d_qp_eval_all[qp_offset + k] = d_eigenvalues[nd + k];
 }
 
+__global__ void k_compute_block_overlaps(
+    int nd,
+    int ncols,
+    int uv_offset,
+    const double* d_ref_u,
+    const double* d_ref_v,
+    const double* d_Vqp,
+    const double* d_Uqp,
+    double* d_overlaps
+) {
+    int k = blockIdx.x * blockDim.x + threadIdx.x;
+    if (k >= ncols) return;
+
+    double sum = 0.0;
+    int base = uv_offset + k * nd;
+    for (int n = 0; n < nd; ++n) {
+        sum += fabs(d_ref_v[n] * d_Vqp[base + n]);
+        sum += fabs(d_ref_u[n] * d_Uqp[base + n]);
+    }
+    d_overlaps[k] = sum;
+}
+
 extern "C" {
 
 void gpu_build_hfb_block_from_brin(
@@ -433,6 +455,43 @@ void gpu_store_qp_block_metadata(
 
     k_store_qp_block_metadata<<<blocks, threads>>>(nd, qp_offset, d_pn_block, d_eigenvalues, d_pn_all, d_qp_eval_all);
     CHECK_CUDA(cudaDeviceSynchronize());
+}
+
+void gpu_compute_block_overlaps(
+    int nd,
+    int ncols,
+    int uv_offset,
+    const double* h_ref_u,
+    const double* h_ref_v,
+    double* d_Vqp,
+    double* d_Uqp,
+    double* h_overlaps
+) {
+    if (nd <= 0 || ncols <= 0) return;
+
+    double* d_ref_u = nullptr;
+    double* d_ref_v = nullptr;
+    double* d_overlaps = nullptr;
+
+    CHECK_CUDA(cudaMalloc(&d_ref_u, (size_t)nd * sizeof(double)));
+    CHECK_CUDA(cudaMalloc(&d_ref_v, (size_t)nd * sizeof(double)));
+    CHECK_CUDA(cudaMalloc(&d_overlaps, (size_t)ncols * sizeof(double)));
+
+    CHECK_CUDA(cudaMemcpy(d_ref_u, h_ref_u, (size_t)nd * sizeof(double), cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_ref_v, h_ref_v, (size_t)nd * sizeof(double), cudaMemcpyHostToDevice));
+
+    int threads = 256;
+    int blocks = (ncols + threads - 1) / threads;
+    if (blocks < 1) blocks = 1;
+
+    k_compute_block_overlaps<<<blocks, threads>>>(nd, ncols, uv_offset, d_ref_u, d_ref_v, d_Vqp, d_Uqp, d_overlaps);
+    CHECK_CUDA(cudaGetLastError());
+    CHECK_CUDA(cudaDeviceSynchronize());
+    CHECK_CUDA(cudaMemcpy(h_overlaps, d_overlaps, (size_t)ncols * sizeof(double), cudaMemcpyDeviceToHost));
+
+    CHECK_CUDA(cudaFree(d_ref_u));
+    CHECK_CUDA(cudaFree(d_ref_v));
+    CHECK_CUDA(cudaFree(d_overlaps));
 }
 
 }

@@ -124,16 +124,19 @@ Status:
 
 ### Tier 2: Odd/Blocking Host Coupling
 These are the main real physics leftovers:
-- [ ] move blocked-block overlap tracking off the CPU, or explicitly freeze it as an intentional host-coupled boundary
 - [ ] reduce blocked-path dependence on host-visible qp columns on the actually blocked block
 
 Status:
 - non-blocked blocks are already narrowed
-- the physically blocked block still uses host-visible qp columns for overlap tracking and blocked-state bookkeeping
+- blocked-block overlap scoring now uses the persistent GPU qp columns on the validated Gogny path
+- the physically blocked block still uses host-visible qp columns for later blocked-state bookkeeping and final blocked-state reporting
 - a blocked-overlap golden harness now exists at the exact host bookkeeping boundary, so future ownership changes can be checked against a saved odd Gogny reference before touching production logic
 - the blocked-path residency blocker that came from stale persistent qp slices is resolved:
   second-pass `qpvec` block offsets are now recomputed correctly inside [hfbdiag()](/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/code/src/hfbtho_solver.f90)
   and the actually blocked block keeps its device qp columns synchronized through inner-normalization passes
+- validated blocked overlap GPU takeover:
+  [cr49_blockgpu_compare1](/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/cr49_blockgpu_compare1)
+  with golden result `max|doverl| = 1.34487e-07`, `k0 = 2`
 
 ### Tier 3: Canonical / Final Output / Reporting Path
 These are not the steady iterative hot loop, but they are still not fully resident:
