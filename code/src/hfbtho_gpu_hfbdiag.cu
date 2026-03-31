@@ -87,6 +87,7 @@ __global__ void k_construct_hfbmat_all(
         // the lower triangle only for CUBLAS_FILL_MODE_LOWER.
         my_mat[n2_0 * nhfb + n1_0] = hla;      // A(n1,  n2)
         my_mat[n2_0 * nhfb + nd1_0] = dla;     // A(nd1, n2)
+        my_mat[n1_0 * nhfb + nd2_0] = dla;     // A(nd2, n1)
         my_mat[nd2_0 * nhfb + nd1_0] = -hla;   // A(nd1, nd2)
         
         if (n1 == n2) {
@@ -96,7 +97,116 @@ __global__ void k_construct_hfbmat_all(
     }
 }
 
+__global__ void k_construct_hfbmat_block(
+    int nd,
+    int ibro_start,
+    int nhhph,
+    int nhhpp,
+    double al,
+    const double* d_brin,
+    double* d_hfbmat
+) {
+    int total_pairs = nd * (nd + 1) / 2;
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+
+    if (idx < total_pairs) {
+        int n1 = (int)((sqrt(8.0 * idx + 1.0) - 1.0) / 2.0) + 1;
+        int t_prev = n1 * (n1 - 1) / 2;
+        int n2 = idx - t_prev + 1;
+
+        int n1_0 = n1 - 1;
+        int n2_0 = n2 - 1;
+        int nd1_0 = n1_0 + nd;
+        int nd2_0 = n2_0 + nd;
+        int ibro = ibro_start + idx;
+        int nhfb = 2 * nd;
+
+        double hla = d_brin[nhhph + ibro];
+        double dla = d_brin[nhhpp + ibro];
+
+        d_hfbmat[n2_0 * nhfb + n1_0] = hla;
+        d_hfbmat[n2_0 * nhfb + nd1_0] = dla;
+        d_hfbmat[n1_0 * nhfb + nd2_0] = dla;
+        d_hfbmat[nd2_0 * nhfb + nd1_0] = -hla;
+
+        if (n1 == n2) {
+            d_hfbmat[n1_0 * nhfb + n1_0] -= al;
+            d_hfbmat[nd1_0 * nhfb + nd1_0] += al;
+        }
+    }
+}
+
+__global__ void k_extract_vu_all(
+    int nb,
+    const int* d_id,
+    const int* d_matrix_offsets,
+    const int* d_uv_offsets,
+    const double* d_eigenvectors,
+    double* d_Vqp,
+    double* d_Uqp
+) {
+    int ib = blockIdx.y;
+    if (ib >= nb) return;
+
+    int nd = d_id[ib];
+    int uv_size = nd * nd;
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= uv_size) return;
+
+    int nhfb = 2 * nd;
+    int k = idx / nd;
+    int n = idx - k * nd;
+    int col = nd + k;
+
+    int mat_offset = d_matrix_offsets[ib];
+    int uv_offset = d_uv_offsets[ib];
+
+    d_Uqp[uv_offset + idx] = d_eigenvectors[mat_offset + n + col * nhfb];
+    d_Vqp[uv_offset + idx] = d_eigenvectors[mat_offset + (nd + n) + col * nhfb];
+}
+
+__global__ void k_extract_vu_block(
+    int nd,
+    int uv_offset,
+    const double* d_eigenvectors,
+    double* d_Vqp,
+    double* d_Uqp
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int uv_size = nd * nd;
+    if (idx >= uv_size) return;
+
+    int nhfb = 2 * nd;
+    int k = idx / nd;
+    int n = idx - k * nd;
+    int col = nd + k;
+
+    d_Uqp[uv_offset + idx] = d_eigenvectors[n + col * nhfb];
+    d_Vqp[uv_offset + idx] = d_eigenvectors[(nd + n) + col * nhfb];
+}
+
 extern "C" {
+
+void gpu_build_hfb_block_from_brin(
+    int nd,
+    int ibro_start,
+    int nhhph,
+    int nhhpp,
+    double al,
+    double* d_brin,
+    double* d_A
+) {
+    int nhfb = 2 * nd;
+    CHECK_CUDA(cudaMemset(d_A, 0, (size_t)nhfb * nhfb * sizeof(double)));
+
+    int total_pairs = nd * (nd + 1) / 2;
+    int threads = 256;
+    int blocks = (total_pairs + threads - 1) / threads;
+    if (blocks < 1) blocks = 1;
+
+    k_construct_hfbmat_block<<<blocks, threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_A);
+    CHECK_CUDA(cudaDeviceSynchronize());
+}
 
 void gpu_hfbdiag_eigensolver(
     int nb,
@@ -187,6 +297,76 @@ void gpu_hfbdiag_eigensolver(
     CHECK_CUDA(cudaFree(d_matrix_offsets));
     free(h_matrix_offsets);
     free(h_vector_offsets);
+}
+
+void gpu_extract_vu_from_eigensystem(
+    int nb,
+    int* d_id,
+    int* h_id,
+    double* d_eigenvectors,
+    double* d_Vqp,
+    double* d_Uqp
+) {
+    int* h_matrix_offsets = (int*)malloc(nb * sizeof(int));
+    int* h_uv_offsets = (int*)malloc(nb * sizeof(int));
+
+    int current_mat_offset = 0;
+    int current_uv_offset = 0;
+    int max_uv_size = 0;
+
+    for (int i = 0; i < nb; i++) {
+        int nd = h_id[i];
+        int nhfb = 2 * nd;
+        int uv_size = nd * nd;
+        h_matrix_offsets[i] = current_mat_offset;
+        h_uv_offsets[i] = current_uv_offset;
+        current_mat_offset += nhfb * nhfb;
+        current_uv_offset += uv_size;
+        if (uv_size > max_uv_size) max_uv_size = uv_size;
+    }
+
+    if (current_uv_offset > 0) {
+        CHECK_CUDA(cudaMemset(d_Vqp, 0, (size_t)current_uv_offset * sizeof(double)));
+        CHECK_CUDA(cudaMemset(d_Uqp, 0, (size_t)current_uv_offset * sizeof(double)));
+    }
+
+    int* d_matrix_offsets = NULL;
+    int* d_uv_offsets = NULL;
+    CHECK_CUDA(cudaMalloc(&d_matrix_offsets, nb * sizeof(int)));
+    CHECK_CUDA(cudaMalloc(&d_uv_offsets, nb * sizeof(int)));
+    CHECK_CUDA(cudaMemcpy(d_matrix_offsets, h_matrix_offsets, nb * sizeof(int), cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_uv_offsets, h_uv_offsets, nb * sizeof(int), cudaMemcpyHostToDevice));
+
+    int threads = 256;
+    int blocks_x = (max_uv_size + threads - 1) / threads;
+    if (blocks_x < 1) blocks_x = 1;
+    dim3 grid(blocks_x, nb);
+    dim3 block(threads);
+    k_extract_vu_all<<<grid, block>>>(nb, d_id, d_matrix_offsets, d_uv_offsets, d_eigenvectors, d_Vqp, d_Uqp);
+    CHECK_CUDA(cudaDeviceSynchronize());
+
+    CHECK_CUDA(cudaFree(d_matrix_offsets));
+    CHECK_CUDA(cudaFree(d_uv_offsets));
+    free(h_matrix_offsets);
+    free(h_uv_offsets);
+}
+
+void gpu_extract_vu_from_block(
+    int nd,
+    int uv_offset,
+    double* d_eigenvectors,
+    double* d_Vqp,
+    double* d_Uqp
+) {
+    int uv_size = nd * nd;
+    if (uv_size <= 0) return;
+
+    int threads = 256;
+    int blocks = (uv_size + threads - 1) / threads;
+    if (blocks < 1) blocks = 1;
+
+    k_extract_vu_block<<<blocks, threads>>>(nd, uv_offset, d_eigenvectors, d_Vqp, d_Uqp);
+    CHECK_CUDA(cudaDeviceSynchronize());
 }
 
 }

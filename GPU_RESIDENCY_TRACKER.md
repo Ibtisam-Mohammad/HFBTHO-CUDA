@@ -30,6 +30,14 @@ Static audit note:
 Runtime audit switch:
 - set `HFBTHO_GPU_TRANSFER_AUDIT=1` to log per-iteration transfer bytes and timings for the dominant iterative-loop copies
 
+Golden-reference switch:
+- set `HFBTHO_RKAK_GOLDEN_MODE=capture` or `compare` together with:
+- `HFBTHO_RKAK_GOLDEN_ITER`
+- `HFBTHO_RKAK_GOLDEN_IT`
+- `HFBTHO_RKAK_GOLDEN_IB`
+- `HFBTHO_RKAK_GOLDEN_PATH`
+- This targets one selected `rk` / `ak` block column at the exact CPU construction boundary inside `hfbdiag()`.
+
 ## Progress Snapshot
 - [x] Phase 5 baseline preserved in a clean branch
 - [x] Static per-iteration transfer map documented
@@ -40,14 +48,24 @@ Runtime audit switch:
 - [x] Stable optimized Gogny run completed on the same Cr50 D1S reference case
 - [x] Conservative `hfbdiag()` no longer fails in `ALambda()` for near-zero pairing-gap states
 - [x] Iteration-0 CPU field-packing fallback is now synchronized back to GPU before GPU Broyden
-- [ ] Post-diagonalization metadata path redesigned
-- [ ] GPU-native `rk` / `ak` construction implemented
+- [x] Post-diagonalization qp-vector ownership moved to the GPU default path
+- [x] GPU-native `rk` / `ak` construction implemented for the active Gogny GPU path
+- [x] Narrow `rk` / `ak` golden-reference harness added at the CPU construction boundary
+- [x] Persistent qp bundle now includes `Kqp` and finite-temperature occupations
+- [x] First GPU shadow build for one `rk` / `ak` block matches the CPU golden reference
+- [x] Whole-isospin GPU shadow comparison matches CPU `rk` / `ak` to roundoff
+- [x] Optional GPU takeover mode can replace host `rk` / `ak` block columns without changing convergence
+- [x] Optional direct device-fill mode removes the `iter.rk` / `iter.ak` upload in takeover runs
+- [x] GPU `rk` / `ak` takeover is now the default GPU path, with env opt-out only
+- [x] Default GPU path no longer forms the host `ak` algebra inside `hfbdiag()` unless a CPU reference is explicitly needed
 - [x] Density kernel now reuses persistent GPU qp buffers instead of per-call allocate/free churn
 - [x] Density path no longer re-uploads `RVqp` / `RUqp` / `Kpwi`
+- [x] Density path no longer re-uploads `fn_T` / `fp_T`
 - [x] Normalization scalars computed on GPU
-- [ ] `expect()` scalar reductions computed on GPU
+- [x] Iterative `expect()` scalar reductions now run from GPU reductions on the validated direct-Coulomb production slices
 - [x] Main iteration path now uploads host `rk` / `ak` before `gamdel_gogny()`, not inside it
 - [ ] `gamdel_gogny()` no longer uploads host `rk` / `ak`
+- [x] `gamdel_gogny()` no longer re-uploads persistent Gogny basis quantum numbers (`nz/nr/nl/ns`)
 - [ ] `brout` no longer copied back to host in the main loop
 - [ ] `brin` no longer copied back to host after GPU Broyden
 - [ ] Convergence and physics verified against CPU reference
@@ -82,6 +100,172 @@ Current status note:
 - A conservative fallback upload is still kept inside `gamdel_gogny()` if the normal iteration-boundary sync was not reached.
 - Reference successful run for the `rk` / `ak` boundary shift:
 - `audit_runs/cr50_release_rkaksync1`
+- A one-shot golden-reference harness now captures or compares a selected `rk` / `ak` block column directly inside `hfbdiag()` without enabling a broad dump path.
+- First validated reference:
+- capture run `audit_runs/cr50_rkak_golden_capture1`
+- compare run `audit_runs/cr50_rkak_golden_compare1`
+- current Cr50 neutron block-1 iteration-1 comparison returns exact agreement:
+- `max|drk| = 0`
+- `max|dak| = 0`
+- The persistent post-`hfbdiag()` qp bundle now also carries `Kqp` and `f_T`, which are part of the CPU-side `rk` / `ak` bookkeeping.
+- `compute_densit_gpu()` now consumes those persistent thermal arrays instead of uploading `fn_T` / `fp_T` itself every iteration.
+- Reference successful audit run for that metadata shift:
+- `audit_runs/cr50_release_qpmeta1`
+- A first GPU shadow builder for one selected `rk` / `ak` block now runs after post-`hfbdiag()` qp sync and compares against the saved block golden file.
+- Reference successful shadow-compare run:
+- `audit_runs/cr50_rkak_golden_compare2`
+- current Cr50 neutron block-1 iteration-1 shadow comparison is at roundoff:
+- `max|drk| = 0`
+- `max|dak| = 6.94e-18`
+- The GPU block builder has now been widened to compare every active block in both isospin channels during a run.
+- Reference successful whole-path shadow run:
+- `audit_runs/cr50_rkak_shadow_all2`
+- The validated GPU `rk` / `ak` takeover path is now the normal Gogny GPU path.
+- `hfbdiag()` still computes the host density matrix `hfbcan` needed by the canonical basis, but on the default GPU path it no longer forms the host pairing-density algebra just to overwrite it later.
+- The CPU-side `rk` / `ak` reference is still built when it is actually needed:
+- when GPU takeover is disabled,
+- when `HFBTHO_RKAK_SHADOW_ALL=1`,
+- or when the one-shot golden-reference block target is enabled.
+- Reference successful runs for the host-loop split:
+- quiet default path: `audit_runs/cr50_rkak_hostsplit_default1`
+- whole-path shadow validation: `audit_runs/cr50_rkak_hostsplit_shadow1`
+- transfer-audit confirmation: `audit_runs/cr50_rkak_hostsplit_audit1`
+- The full `gamdel_gogny.brout` device-to-host copy has now been removed from the normal GPU mixing path.
+- Host `brout` is refreshed only in the explicit no-mixing fallback, where `brin=brout` still consumes the CPU vector.
+- Reference successful audit run for that cut:
+- `audit_runs/cr50_brinbrout_trim_audit1`
+- On the Cr50 D1S reference case, iteration-1 D2H traffic dropped from `367040` bytes to `324320` bytes with unchanged final `ehfb = -542.724908`.
+- Across the Cr50 reference trajectory, whole-isospin shadow comparisons stay at roundoff:
+- `max|drk| = 0`
+- typical `max|dak| ~ 1e-16`
+- An optional GPU takeover mode now overwrites the host `rk` / `ak` columns with GPU-built blocks and still converges to the same Cr50 result.
+- Reference successful takeover run:
+- `audit_runs/cr50_rkak_takeover1`
+- A further direct device-fill step now writes those same GPU-built blocks into `d_rk` / `d_ak` and allows the main loop to skip the old `iter.rk` / `iter.ak` upload in takeover mode.
+- Reference successful takeover + audit run:
+- `audit_runs/cr50_rkak_takeover2`
+- In that audited run, the Cr50 case still ends at `ehfb = -542.724908`, while `iter.rk` / `iter.ak` are absent from the transfer log.
+- The validated GPU takeover path is now the default in this branch for GPU runs; `HFBTHO_RKAK_GPU_TAKEOVER=0` remains as a conservative off-switch.
+- Reference successful default-path audit run:
+- `audit_runs/cr50_rkak_default1`
+- Reference successful quiet default-path run:
+- `audit_runs/cr50_rkak_default2`
+- The steady GPU loop now keeps `d_brin` authoritative across iterations and skips the old `iter.brin` host-to-device upload.
+- Reference successful audit run for that cut:
+- `audit_runs/cr50_brin_ready_audit1`
+- In that audited run, `iter.brin` is absent from the transfer log and the Cr50 D1S case still ends at `ehfb = -542.724908`.
+- A first `expect()` shadow-reduction slice is now in place for the basic coordinate-space observables:
+- particle numbers,
+- raw rms numerators,
+- raw quadrupole / hexadecapole numerators,
+- kinetic energies.
+- Reference successful shadow-validation run:
+- `audit_runs/cr50_expect_shadow_basic1`
+- In that run, the GPU reductions match the CPU loop at roundoff (`~1e-13` to `1e-14` on Cr50), while the production path remains quiet and unchanged in:
+- `audit_runs/cr50_expect_cleanup_default1`
+- The `expect()` shadow path now also covers the local pairing terms `ept(1:2)` and `del(1:2)` before finite-range / Coulomb additions.
+- Reference successful shadow-validation run:
+- `audit_runs/cr50_expect_shadow_pairing1`
+- On the Cr50 D1S reference case, the local pairing shadow matches exactly to print precision (`max|dept| = 0`, `max|ddel| = 0`) with unchanged final `ehfb = -542.724908`.
+- The `expect()` shadow path now also covers the D1S local EDF energy bundle:
+- `EVOL_rho_tau`
+- `EVOL_rho_rho`
+- `ESURF_rho_DELTA_rho`
+- `ESURF_NABLA_rho_NABLA_rho`
+- `ESO_rho_NABLA_J`
+- `ESO_NABLA_rho_J`
+- `ETENS`
+- `EExtra`
+- Reference successful shadow-validation run:
+- `audit_runs/cr50_expect_shadow_localedf1`
+- On the Cr50 D1S reference case, that local EDF bundle matches the CPU loop at roundoff (`max|dE| ~ 1e-12` or better per iteration) with unchanged final `ehfb = -542.724908`.
+- A conservative iterative `expect()` GPU takeover mode now exists for the no-Coulomb, non-fitting production path. In that mode:
+- the iterative basic observables,
+- local pairing terms,
+- and D1S local EDF bundle
+- are taken directly from GPU reductions, while the CPU keeps only the light `ro`-based mesh pass needed for moments and final scalar assembly.
+- Reference successful audit run:
+- `audit_runs/cr50_expect_takeover1`
+- On the Cr50 D1S reference case, the iterative density mirror collapses from the full 11-field pullback to `ro` only, cutting per-iteration D2H from `324320` bytes to `68320` bytes while preserving `ehfb = -542.724908`.
+- The full host density bundle is still copied back once on the final print/output path.
+- The same iterative GPU `expect()` takeover path is now validated on both direct-Coulomb substitution branches:
+- `coulom()` with positive `number_Legendre`, reference runs:
+- `audit_runs/cr50_coulomb_expect_takeover1`
+- `audit_runs/cr50_coulomb_defaultcheck1`
+- `coulom1()` with negative `number_Legendre`, reference runs:
+- `audit_runs/cr50_coulom1_expect_takeover1`
+- `audit_runs/cr50_coulom1_defaultcheck1`
+- In the `coulom()` branch, the iterative host mirror stays at `ro` only and preserves the final `ehfb = -430.690578`.
+- In the `coulom1()` branch, the iterative host mirror stays at `ro + dro` only and preserves the final `ehfb = -430.689916`.
+- With those direct-Coulomb slices validated, `HFBTHO_EXPECT_GPU_TAKEOVER` is now default-on for the iterative GPU production path; `HFBTHO_EXPECT_GPU_TAKEOVER=0` remains as the conservative off-switch.
+- The pure no-Coulomb iterative path now also removes the last density-field device-to-host pullback from `expect()`.
+- A new GPU `ro`-scalar reduction covers:
+- `E_EXT_FIELD`
+- `tempE_Crho0`
+- `tempREARR`
+- so the no-Coulomb production loop no longer needs even the `ro` mirror during iterations.
+- Reference successful audit run:
+- `audit_runs/cr50_nocoul_zero_d2h_audit1`
+- On that Cr50 D1S no-Coulomb reference case, iteration-1 D2H drops further from `68320` bytes to `42720` bytes, and the remaining iterative D2H is just `gamdel.brin_after_broyden`.
+- Production GPU `hfbdiag()` now builds each block HFB matrix directly from device-resident `d_brin` before diagonalization, instead of first reconstructing the block from host `brin`.
+- That change allows GPU Broyden to keep `d_brin` authoritative through the iteration boundary and reduces the post-Broyden readback to the constraint tail only.
+- On the no-Coulomb Cr50 D1S reference case:
+- `audit_runs/cr50_brin_tail_audit2`
+- iteration-1 D2H now drops again from `42720` bytes to `64` bytes
+- and the only steady iterative D2H in that slice is `gamdel.brin_constraints`
+- The same device-built `hfbdiag()` path was sanity-checked on the direct-Coulomb substitution slices:
+- `audit_runs/cr50_coulomb_brin_tail_check1`
+- `audit_runs/cr50_coulom1_brin_tail_check1`
+- Both preserve the earlier reference energies:
+- `ehfb = -430.690578` for `coulom()`
+- `ehfb = -430.689916` for `coulom1()`
+- Fixed mesh/geometry arrays are now also cached persistently on the GPU:
+- `wdcori`
+- `wdcor`
+- `fh`
+- `fl`
+- external-field mesh values
+- Reference successful audit run:
+- `audit_runs/cr50_meshcache_audit1`
+- On the Cr50 D1S no-Coulomb reference case:
+- the one-time mesh uploads occur only during the first setup-heavy iteration
+- final `ehfb` remains `-542.724908`
+- steady-state iteration-2 traffic is now `H2D=87952` bytes and `D2H=64` bytes
+- `gamdel_gogny()` no longer re-uploads the persistent Gogny basis quantum numbers (`nz/nr/nl/ns`) inside the iterative hot path.
+- Reference successful audit run:
+- `audit_runs/cr50_gognyconst_trim_audit2`
+- On the same Cr50 D1S no-Coulomb reference case:
+- final `ehfb` remains unchanged and the solver ends without errors
+- steady-state iteration-2 traffic drops again from `H2D=87952` bytes to `H2D=85312` bytes while `D2H=64` bytes is unchanged
+- That leaves the steady-state H2D loop entirely dominated by the post-`hfbdiag()` qp bundle:
+- The final `hfbdiag()` qp-vector residency bug was a block-offset ownership error in the GPU block-diagonalization loop.
+- During the first per-block GPU `hfbdiag()` pass, extracted device `U/V` data was being written with a stale offset, so later blocks overwrote earlier qp slices in the persistent device qp bundle.
+- Fix:
+- a dedicated cumulative diagonalization-loop offset is now advanced per block before qp extraction/writeback,
+- the corrected device qp bundle remains stable through the rest of `hfbdiag()`,
+- and the GPU path no longer needs the old host `RVqp` / `RUqp` upload in the default production loop.
+- Reference successful validation runs:
+- `audit_runs/cr50_qpvec_device_shadow_fix1`
+- `audit_runs/cr50_qpvec_device_audit_fix1`
+- `audit_runs/cr50_default_qpdevice1`
+- On the no-Coulomb Cr50 D1S reference case with no special env flags:
+- the solver still ends without errors,
+- final `ehfb` remains `-542.724908`,
+- steady-state iterative traffic is now `H2D=5280` bytes and `D2H=64` bytes.
+- At this point, `hfbdiag()` is effectively complete for the validated production GPU path:
+- block HFB matrices are built directly from `d_brin`,
+- per-block GPU diagonalization produces the authoritative device qp vectors,
+- the persistent device qp bundle survives the full `hfbdiag()` lifecycle correctly,
+- and the old `RVqp` / `RUqp` host sync has been removed from the steady-state loop.
+- The remaining steady-state H2D traffic after this fix is compact metadata, not bulk qp-vector motion:
+- `hfbdiag.Kpwi`
+- `hfbdiag.Kqp`
+- `hfbdiag.fT`
+- `RVqp`
+- `RUqp`
+- `Kpwi`
+- `Kqp`
+- `fT`
 
 ## Checklist
 
@@ -117,8 +301,13 @@ Current status note:
 - [ ] Keep full eigenvector pullback as a fallback path during bring-up
 
 ### 3. GPU `rk` / `ak`
-- [ ] Implement device-side construction of `rk`
-- [ ] Implement device-side construction of `ak`
+- [x] Add a narrow golden-reference hook for one selected block / isospin / iteration
+- [x] Prove one GPU shadow block against the saved CPU golden reference
+- [x] Prove the whole active isospin path against CPU `rk` / `ak`
+- [x] Validate an optional GPU takeover mode on a full Gogny run
+- [x] Implement device-side construction of `rk` for the active Gogny path
+- [x] Implement device-side construction of `ak` for the active Gogny path
+- [ ] Remove the now-redundant host-side `rk` / `ak` construction work from `hfbdiag()`
 - [ ] Include temperature occupations `f_T`
 - [ ] Include `Kqp`
 - [ ] Include `Kpwi`
@@ -132,7 +321,10 @@ Current status note:
 - [x] Remove transient upload of `RVqp`
 - [x] Remove transient upload of `RUqp`
 - [x] Remove transient upload of `Kpwi`
+- [x] Remove transient upload of `fn_T`
+- [x] Remove transient upload of `fp_T`
 - [ ] Keep a debug switch for old path vs new path comparison
+- [x] Add a light-host-mirror mode that refreshes `ro` only during the iterative GPU-takeover path
 
 ### 5. Normalization Residency
 - [x] Compute particle-number normalization sums on GPU
@@ -144,6 +336,10 @@ Current status note:
 
 ### 6. `expect()` GPU Reductions
 - [ ] Define compact scalar output layout for GPU reductions
+- [x] Add a shadow-validation path for basic coordinate-space observables
+- [x] Add a shadow-validation path for local pairing observables
+- [x] Add a shadow-validation path for the D1S local EDF energy bundle
+- [x] Add an optional iterative GPU-takeover path for the no-Coulomb, non-fitting production loop
 - [ ] Implement GPU reductions for:
 - particle numbers
 - RMS radii
@@ -157,15 +353,17 @@ Current status note:
 ### 7. Gogny Upload Removal
 - [ ] Make `d_rk` authoritative
 - [ ] Make `d_ak` authoritative
-- [ ] Remove host -> device copy of `rk` in `gamdel_gogny()`
-- [ ] Remove host -> device copy of `ak` in `gamdel_gogny()`
+- [x] Remove host -> device copy of `rk` in `gamdel_gogny()` on the normal path
+- [x] Remove host -> device copy of `ak` in `gamdel_gogny()` on the normal path
+- [x] Remove `iter.rk` / `iter.ak` upload in optional GPU takeover mode
+- [x] Remove `iter.rk` / `iter.ak` upload in the default GPU path
 
 ### 8. Mixing-State Residency
 - [ ] Keep `d_brout` authoritative through full packing path
 - [ ] Remove default device -> host copy of `brout`
-- [ ] Keep `d_brin` authoritative after GPU Broyden
+- [x] Keep `d_brin` authoritative after GPU Broyden
 - [ ] Remove default device -> host copy of `brin`
-- [ ] Ensure next iteration starts from device-owned `d_brin`
+- [x] Ensure next iteration starts from device-owned `d_brin`
 
 ### 9. Verification
 - [ ] Verify one fast Gogny case every milestone

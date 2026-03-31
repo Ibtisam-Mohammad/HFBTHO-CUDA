@@ -53,6 +53,13 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: h_data(*)
         End Subroutine gpu_get_matrix_d2h
 
+        Subroutine gpu_get_vector_segment_d2h(offset, nvals, d_data, h_data) Bind(C, Name="gpu_get_vector_segment_d2h")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: offset, nvals
+            Type(C_Ptr), Value :: d_data
+            Real(C_Double), Intent(Out) :: h_data(*)
+        End Subroutine gpu_get_vector_segment_d2h
+
         Subroutine gpu_launch_potential_kernel(d_ro, d_U, dim) Bind(C, Name="gpu_launch_potential_kernel")
           Use Iso_C_Binding
           Type(C_Ptr), Value :: d_ro
@@ -162,6 +169,42 @@ Module HFBTHO_GPU
              Real(C_Double), Intent(Out) :: sums_out(*)
         End Subroutine gpu_sum_density_columns
 
+        Subroutine gpu_expect_basic_reductions(nghl, d_ro, d_tau, d_wdcor, d_fh, d_fl, hb0n, hb0p, facECM, out_vals) Bind(C, Name="gpu_expect_basic_reductions")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl
+             Type(C_Ptr), Value :: d_ro, d_tau, d_wdcor, d_fh, d_fl
+             Real(C_Double), Value :: hb0n, hb0p, facECM
+             Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_expect_basic_reductions
+
+        Subroutine gpu_expect_pairing_reductions(nghl, d_ro, d_aka, d_wdcor, reg_active, h_geff_inv, cpv0n, cpv1n, cpv0p, cpv1p, rho_c, out_vals) &
+             Bind(C, Name="gpu_expect_pairing_reductions")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, reg_active
+             Type(C_Ptr), Value :: d_ro, d_aka, d_wdcor
+             Real(C_Double), Intent(In) :: h_geff_inv(*)
+             Real(C_Double), Value :: cpv0n, cpv1n, cpv0p, cpv1p, rho_c
+             Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_expect_pairing_reductions
+
+        Subroutine gpu_expect_local_edf_reductions(nghl, d_ro, d_tau, d_dro, d_dj, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcor, h_scalars, out_vals) &
+             Bind(C, Name="gpu_expect_local_edf_reductions")
+             Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcor
+            Real(C_Double), Intent(In) :: h_scalars(*)
+            Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_expect_local_edf_reductions
+
+        Subroutine gpu_expect_ro_scalar_reductions(nghl, d_ro, d_wdcor, d_ext0, d_ext1, cdrho0, cdrho1, sigma, out_vals) &
+             Bind(C, Name="gpu_expect_ro_scalar_reductions")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl
+             Type(C_Ptr), Value :: d_ro, d_wdcor, d_ext0, d_ext1
+             Real(C_Double), Value :: cdrho0, cdrho1, sigma
+             Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_expect_ro_scalar_reductions
+
         Subroutine gpu_append_constraints_to_brout(d_brout, offset, n_constraints, h_constraints) Bind(C, Name="gpu_append_constraints_to_brout")
              Use Iso_C_Binding
              Type(C_Ptr), Value :: d_brout
@@ -176,6 +219,18 @@ Module HFBTHO_GPU
              Real(C_Double), Value :: al
              Type(C_Ptr), Value :: d_brin, d_eigenvectors, d_eigenvalues, h_info
         End Subroutine gpu_hfbdiag_eigensolver
+
+        Subroutine gpu_extract_vu_from_eigensystem(nb, d_id, h_id, d_eigenvectors, d_Vqp, d_Uqp) Bind(C, Name="gpu_extract_vu_from_eigensystem")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nb
+             Type(C_Ptr), Value :: d_id, h_id, d_eigenvectors, d_Vqp, d_Uqp
+        End Subroutine gpu_extract_vu_from_eigensystem
+
+        Subroutine gpu_extract_vu_from_block(nd, uv_offset, d_eigenvectors, d_Vqp, d_Uqp) Bind(C, Name="gpu_extract_vu_from_block")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nd, uv_offset
+             Type(C_Ptr), Value :: d_eigenvectors, d_Vqp, d_Uqp
+        End Subroutine gpu_extract_vu_from_block
 
         Subroutine gpu_broyden_update(n, m, iter, alpha, d_vout, d_vin, si, bbroyden) Bind(C, Name="gpu_broyden_update")
              Use Iso_C_Binding
@@ -215,6 +270,20 @@ Module HFBTHO_GPU
              Integer(C_Int), Value :: rv_max, offset, qhla_stride
         End Subroutine gpu_launch_densit
 
+        Subroutine gpu_build_rkak_block(nd, k1, k2, blocked_k, switch_temp, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block) &
+             Bind(C, Name="gpu_build_rkak_block")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nd, k1, k2, blocked_k, switch_temp
+             Type(C_Ptr), Value :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block
+        End Subroutine gpu_build_rkak_block
+
+        Subroutine gpu_build_rkak_into_full(nd, k1, k2, blocked_k, switch_temp, ld_rk, column_offset, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full) &
+             Bind(C, Name="gpu_build_rkak_into_full")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nd, k1, k2, blocked_k, switch_temp, ld_rk, column_offset
+             Type(C_Ptr), Value :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full
+        End Subroutine gpu_build_rkak_into_full
+
 
         Subroutine gpu_solver_init() Bind(C, Name="gpu_solver_init")
              Use Iso_C_Binding
@@ -231,6 +300,13 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_W
              Integer(C_Int), Intent(Out) :: info
         End Subroutine gpu_dsyevd
+
+        Subroutine gpu_build_hfb_block_from_brin(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_A) Bind(C, Name="gpu_build_hfb_block_from_brin")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nd, ibro_start, nhhph, nhhpp
+             Real(C_Double), Value :: al
+             Type(C_Ptr), Value :: d_brin, d_A
+        End Subroutine gpu_build_hfb_block_from_brin
 
     End Interface
 
@@ -275,6 +351,118 @@ Contains
       Call gpu_free(d_W)
       
     End Subroutine gpu_diagonalize
+
+    ! ------------------------------------------------------------------
+    ! High-Level Bridge: Build one HFB block from device brin and diagonalize
+    ! ------------------------------------------------------------------
+    Subroutine gpu_diagonalize_brin_block(nd, ibro_start, nhhph, nhhpp, al, d_brin, h_A, h_W, info, d_Vqp, d_Uqp, uv_offset, h_Vqp_shadow, h_Uqp_shadow)
+      Implicit None
+      Integer, Intent(In) :: nd, ibro_start, nhhph, nhhpp
+      Real(8), Intent(In) :: al
+      Type(C_Ptr), Intent(In) :: d_brin
+      Real(8), Intent(Out) :: h_A(2*nd,2*nd)
+      Real(8), Intent(Out) :: h_W(2*nd)
+      Integer, Intent(Out) :: info
+      Type(C_Ptr), Intent(In), Optional :: d_Vqp, d_Uqp
+      Integer, Intent(In), Optional :: uv_offset
+      Real(8), Intent(Out), Optional :: h_Vqp_shadow(nd*nd), h_Uqp_shadow(nd*nd)
+
+      Type(C_Ptr) :: d_A, d_W, d_Vshadow, d_Ushadow
+      Integer(C_Int) :: c_nd, c_nhfb, c_ibro_start, c_nhhph, c_nhhpp, c_info, c_uv_offset
+
+      c_nd = Int(nd, C_Int)
+      c_nhfb = Int(2*nd, C_Int)
+      c_ibro_start = Int(ibro_start, C_Int)
+      c_nhhph = Int(nhhph, C_Int)
+      c_nhhpp = Int(nhhpp, C_Int)
+
+      Call gpu_allocate_matrices(c_nhfb, c_nhfb, d_A)
+      Call gpu_allocate_matrices(c_nhfb, 1_C_Int, d_W)
+      Call gpu_build_hfb_block_from_brin(c_nd, c_ibro_start, c_nhhph, c_nhhpp, Real(al, C_Double), d_brin, d_A)
+      Call gpu_dsyevd(c_nhfb, d_A, d_W, c_info)
+      info = Int(c_info)
+
+      If (Present(h_Vqp_shadow) .And. Present(h_Uqp_shadow)) Then
+         Call gpu_allocate_matrices(Int(nd*nd, C_Int), 1_C_Int, d_Vshadow)
+         Call gpu_allocate_matrices(Int(nd*nd, C_Int), 1_C_Int, d_Ushadow)
+         Call gpu_extract_vu_from_block(c_nd, 0_C_Int, d_A, d_Vshadow, d_Ushadow)
+         Call gpu_get_matrix_d2h(Int(nd*nd, C_Int), 1_C_Int, d_Vshadow, h_Vqp_shadow)
+         Call gpu_get_matrix_d2h(Int(nd*nd, C_Int), 1_C_Int, d_Ushadow, h_Uqp_shadow)
+         Call gpu_free(d_Vshadow)
+         Call gpu_free(d_Ushadow)
+      End If
+
+      If (Present(d_Vqp) .And. Present(d_Uqp) .And. Present(uv_offset)) Then
+         c_uv_offset = Int(uv_offset, C_Int)
+         Call gpu_extract_vu_from_block(c_nd, c_uv_offset, d_A, d_Vqp, d_Uqp)
+      End If
+
+      Call gpu_get_matrix_d2h(c_nhfb, c_nhfb, d_A, h_A)
+      Call gpu_get_matrix_d2h(c_nhfb, 1_C_Int, d_W, h_W)
+
+      Call gpu_free(d_A)
+      Call gpu_free(d_W)
+    End Subroutine gpu_diagonalize_brin_block
+
+    ! ------------------------------------------------------------------
+    ! High-Level Bridge: Build one block-local rk/ak shadow from device qp data
+    ! ------------------------------------------------------------------
+    Subroutine gpu_build_rkak_shadow(nd, kaib, kdib, blocked_k, switch_temp, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, h_rk_block, h_ak_block)
+      Use HFBTHO_utilities, Only : pr
+      Implicit None
+
+      Integer, Intent(In) :: nd, kaib, kdib, blocked_k, switch_temp
+      Type(C_Ptr), Intent(In) :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT
+      Real(pr), Intent(Out) :: h_rk_block(:), h_ak_block(:)
+
+      Type(C_Ptr) :: d_rk_block, d_ak_block
+      Integer(C_Int) :: c_nd, c_k1, c_k2, c_blocked, c_switch
+
+      h_rk_block = 0.0_pr
+      h_ak_block = 0.0_pr
+      If (nd <= 0 .Or. kdib <= 0) Return
+
+      c_nd = Int(nd, C_Int)
+      c_k1 = Int(kaib + 1, C_Int)
+      c_k2 = Int(kaib + kdib, C_Int)
+      c_blocked = Int(blocked_k, C_Int)
+      c_switch = Int(switch_temp, C_Int)
+
+      Call gpu_allocate_matrices(c_nd, c_nd, d_rk_block)
+      Call gpu_allocate_matrices(c_nd, c_nd, d_ak_block)
+
+      Call gpu_build_rkak_block(c_nd, c_k1, c_k2, c_blocked, c_switch, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block)
+      Call gpu_get_matrix_d2h(c_nd, c_nd, d_rk_block, h_rk_block)
+      Call gpu_get_matrix_d2h(c_nd, c_nd, d_ak_block, h_ak_block)
+
+      Call gpu_free(d_rk_block)
+      Call gpu_free(d_ak_block)
+    End Subroutine gpu_build_rkak_shadow
+
+    ! ------------------------------------------------------------------
+    ! High-Level Bridge: Build one block directly into the global device rk/ak columns
+    ! ------------------------------------------------------------------
+    Subroutine gpu_build_rkak_device_column(nd, kaib, kdib, blocked_k, switch_temp, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full, ld_rk, column_index)
+      Implicit None
+
+      Integer, Intent(In) :: nd, kaib, kdib, blocked_k, switch_temp, ld_rk, column_index
+      Type(C_Ptr), Intent(In) :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full
+
+      Integer(C_Int) :: c_nd, c_k1, c_k2, c_blocked, c_switch, c_ld_rk, c_column_offset
+
+      If (nd <= 0 .Or. kdib <= 0) Return
+
+      c_nd = Int(nd, C_Int)
+      c_k1 = Int(kaib + 1, C_Int)
+      c_k2 = Int(kaib + kdib, C_Int)
+      c_blocked = Int(blocked_k, C_Int)
+      c_switch = Int(switch_temp, C_Int)
+      c_ld_rk = Int(ld_rk, C_Int)
+      c_column_offset = Int((column_index - 1) * ld_rk, C_Int)
+
+      Call gpu_build_rkak_into_full(c_nd, c_k1, c_k2, c_blocked, c_switch, c_ld_rk, c_column_offset, &
+           d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full)
+    End Subroutine gpu_build_rkak_device_column
 
 
 End Module HFBTHO_GPU

@@ -12,7 +12,7 @@ Module HFBTHO_Densit_GPU
                      bloblo,keyblo,ka,kd,y_opt,QHLA_opt,FI2D_opt,FI1Z_opt,FI1R_opt,ns,iiter,blo123d, &
                      Main_State, &
                      switch_on_temperature, &
-                     RVqpN, RVqpP, RUqpN, RUqpP, KpwiP, KpwiN, fn_T, fp_T, &
+                     RVqpN, RVqpP, RUqpN, RUqpP, KpwiP, KpwiN, &
                      tz, &
                      DNFactor, Sumnz, varmas, drhoi, ierror_flag, ierror_info
   Use HFBTHO_Gauss, Only : nghl, wdcori
@@ -36,7 +36,7 @@ Contains
     Real(pr), Pointer :: p_RVqp(:), p_RUqp(:)
     Integer(ipr), Pointer :: p_Kpwi(:)
     Integer :: it
-    Integer(ipr) :: audit_t0
+    Integer(ipr) :: audit_t0, host_mirror_mode
     
     ! Normalization scalars
     Real(pr) :: s_gpu, sd_gpu, piu, density_sums(4)
@@ -65,7 +65,7 @@ Contains
     ! 2. ONE-TIME CONSTANT INITIALIZATION
     ! --------------------------------------------------------------------------
     Block
-       Type(C_Ptr), Save :: d_ka=C_Null_Ptr, d_kd=C_Null_Ptr, d_fn_T=C_Null_Ptr, d_fp_T=C_Null_Ptr
+       Type(C_Ptr), Save :: d_ka=C_Null_Ptr, d_kd=C_Null_Ptr
        Type(C_Ptr), Save :: d_id=C_Null_Ptr, d_ia=C_Null_Ptr, d_ns=C_Null_Ptr
        Logical, Save :: constants_initialized = .False.
 
@@ -105,35 +105,11 @@ Contains
             Call gpu_allocate_integers(Int(Size(ns), C_Int), d_ns)
             Call gpu_copy_integers_h2d(Int(Size(ns), C_Int), ns, d_ns)
             
-            ! Initialize Temp Occupations
-            If (switch_on_temperature) Then
-                Call gpu_allocate_matrices(Int(Size(fn_T), C_Int), 1, d_fn_T)
-                Call gpu_allocate_matrices(Int(Size(fp_T), C_Int), 1, d_fp_T)
-            Else
-                 d_fn_T = C_Null_Ptr; d_fp_T = C_Null_Ptr
-            End If
-            
             constants_initialized = .True.
        End If
        
-       ! Update Temps
-       If (switch_on_temperature) Then
-          If (Associated(fn_T)) Then
-             Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_copy_matrix_h2d(Int(Size(fn_T), C_Int), 1, fn_T, d_fn_T)
-             Call gpu_transfer_audit_end('densit.fn_T', 'H2D', Int(Size(fn_T), i8) * 8_i8, audit_t0)
-          End If
-          If (Associated(fp_T)) Then
-             Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_copy_matrix_h2d(Int(Size(fp_T), C_Int), 1, fp_T, d_fp_T)
-             Call gpu_transfer_audit_end('densit.fp_T', 'H2D', Int(Size(fp_T), i8) * 8_i8, audit_t0)
-          End If
-       End If
-       
-       ! Update Normalization Weights (Persistent)
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_copy_matrix_h2d(c_nghl, 1, wdcori, d_wdcori_persist)
-       Call gpu_transfer_audit_end('densit.wdcori', 'H2D', Int(c_nghl, i8) * 8_i8, audit_t0)
+       ! Update normalization weights once per mesh lifetime.
+       Call gpu_state_sync_wdcori(wdcori)
        
        ! Zero Output Buffers (Persistent)
        Call gpu_zero_matrix(c_nghl, 2, d_ro_persist)
@@ -183,7 +159,11 @@ Contains
              d_kpwi = d_KpwiP_persist
           End If
           If (.Not. gpu_state_qp_is_ready(it)) Then
-             Call gpu_state_sync_qp_host_to_device(it, p_RVqp, p_RUqp, p_Kpwi, 'densit_fallback')
+             If (it == 1) Then
+                Call gpu_state_sync_qp_host_to_device(it, p_RVqp, p_RUqp, p_Kpwi, Main_State%KqpN, Main_State%fn_T, 'densit_fallback')
+             Else
+                Call gpu_state_sync_qp_host_to_device(it, p_RVqp, p_RUqp, p_Kpwi, Main_State%KqpP, Main_State%fp_T, 'densit_fallback')
+             End If
           End If
           
           If (Associated(p_Kpwi)) Then
@@ -200,7 +180,7 @@ Contains
                 d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, d_aka_persist, &
                 d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
                 d_RVqp, d_RUqp, d_QHLA_persist, d_FI2D_persist, d_FI1Z_persist, d_FI1R_persist, &
-                d_ka, d_kd, d_kpwi, d_fn_T, d_fp_T, &
+                d_ka, d_kd, d_kpwi, d_fn_T_persist, d_fp_T_persist, &
                 c_switch_temp, d_y_opt_persist, c_it, c_is_proton, c_parity, &
                 d_id, d_ia, d_ns, &
                 c_n_RVqp, c_offset, Int(dim_QHLA_1, C_Int))
@@ -237,40 +217,51 @@ Contains
        
        DNFactor(3) = DNFactor(1) + DNFactor(2)
        
-       ! 6. Retrieve ALL Normalized Fields (Req. for Field & Output)
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_get_matrix_d2h(c_nghl, 2, d_ro_persist, ro)
-       Call gpu_transfer_audit_end('densit.ro', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_get_matrix_d2h(c_nghl, 2, d_tau_persist, tau)
-       Call gpu_transfer_audit_end('densit.tau', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_get_matrix_d2h(c_nghl, 2, d_dro_persist, dro)
-       Call gpu_transfer_audit_end('densit.dro', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_get_matrix_d2h(c_nghl, 2, d_dj_persist, dj)
-       Call gpu_transfer_audit_end('densit.dj', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_get_matrix_d2h(c_nghl, 2, d_aka_persist, aka)
-       Call gpu_transfer_audit_end('densit.aka', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_get_matrix_d2h(c_nghl, 2, d_nablar_persist, nablar)
-       Call gpu_transfer_audit_end('densit.nablar', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_get_matrix_d2h(c_nghl, 2, d_nablaz_persist, nablaz)
-       Call gpu_transfer_audit_end('densit.nablaz', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_get_matrix_d2h(c_nghl, 2, d_szfi_persist, szfi)
-       Call gpu_transfer_audit_end('densit.szfi', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_get_matrix_d2h(c_nghl, 2, d_sfiz_persist, sfiz)
-       Call gpu_transfer_audit_end('densit.sfiz', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_get_matrix_d2h(c_nghl, 2, d_srfi_persist, srfi)
-       Call gpu_transfer_audit_end('densit.srfi', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_get_matrix_d2h(c_nghl, 2, d_sfir_persist, sfir)
-       Call gpu_transfer_audit_end('densit.sfir', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+       host_mirror_mode = get_densit_host_mirror_mode()
+       If(host_mirror_mode /= densit_host_mirror_none) Then
+          ! 6. Retrieve the host mirror needed by the active CPU path.
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_get_matrix_d2h(c_nghl, 2, d_ro_persist, ro)
+          Call gpu_transfer_audit_end('densit.ro', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+       End If
+       If(host_mirror_mode /= densit_host_mirror_none .And. host_mirror_mode /= densit_host_mirror_ro_only) Then
+          If(host_mirror_mode == densit_host_mirror_ro_dro) Then
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_get_matrix_d2h(c_nghl, 2, d_dro_persist, dro)
+             Call gpu_transfer_audit_end('densit.dro', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+          Else
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_get_matrix_d2h(c_nghl, 2, d_tau_persist, tau)
+             Call gpu_transfer_audit_end('densit.tau', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_get_matrix_d2h(c_nghl, 2, d_dro_persist, dro)
+             Call gpu_transfer_audit_end('densit.dro', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_get_matrix_d2h(c_nghl, 2, d_dj_persist, dj)
+             Call gpu_transfer_audit_end('densit.dj', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_get_matrix_d2h(c_nghl, 2, d_aka_persist, aka)
+             Call gpu_transfer_audit_end('densit.aka', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_get_matrix_d2h(c_nghl, 2, d_nablar_persist, nablar)
+             Call gpu_transfer_audit_end('densit.nablar', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_get_matrix_d2h(c_nghl, 2, d_nablaz_persist, nablaz)
+             Call gpu_transfer_audit_end('densit.nablaz', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_get_matrix_d2h(c_nghl, 2, d_szfi_persist, szfi)
+             Call gpu_transfer_audit_end('densit.szfi', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_get_matrix_d2h(c_nghl, 2, d_sfiz_persist, sfiz)
+             Call gpu_transfer_audit_end('densit.sfiz', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_get_matrix_d2h(c_nghl, 2, d_srfi_persist, srfi)
+             Call gpu_transfer_audit_end('densit.srfi', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_get_matrix_d2h(c_nghl, 2, d_sfir_persist, sfir)
+             Call gpu_transfer_audit_end('densit.sfir', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+          End If
+       End If
        
     End Block
     

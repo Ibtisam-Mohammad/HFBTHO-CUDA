@@ -307,7 +307,7 @@ Contains
     ! Debug Round Trip
     Integer(C_Int), Allocatable :: nz_check(:)
 
-    Integer(ipr) :: jb,i,j,ig,audit_t0
+    Integer(ipr) :: jb,i,j,ig
     Integer(ipr) :: i1,i2,i3
     Integer(ipr) :: nlb,nld,nzac
     Integer(ipr) :: iz_abcd,iz_abdc,iz_acbd
@@ -408,24 +408,9 @@ Contains
          Integer(C_Int) :: n_rows, n_cols
          n_rows = Int(Size(gamma_g_dir,1), C_Int)
          n_cols = Int(Size(gamma_g_dir,2), C_Int)
-         ! Ensure Basis Constants are on GPU (Redundant but Safe Check/Copy)
-    ! Assuming Main_State%d_nz etc are Allocated in thoalloc (Solver)
-    If (C_Associated(Main_State%d_nz)) Then
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_copy_integers_h2d(Int(ntx,C_Int), nz, Main_State%d_nz)
-       Call gpu_transfer_audit_end('gamdel_gogny.nz', 'H2D', Int(ntx, i8) * 4_i8, audit_t0)
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_copy_integers_h2d(Int(ntx,C_Int), nr, Main_State%d_nr)
-       Call gpu_transfer_audit_end('gamdel_gogny.nr', 'H2D', Int(ntx, i8) * 4_i8, audit_t0)
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_copy_integers_h2d(Int(ntx,C_Int), nl, Main_State%d_nl)
-       Call gpu_transfer_audit_end('gamdel_gogny.nl', 'H2D', Int(ntx, i8) * 4_i8, audit_t0)
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_copy_integers_h2d(Int(ntx,C_Int), ns, Main_State%d_ns)
-       Call gpu_transfer_audit_end('gamdel_gogny.ns', 'H2D', Int(ntx, i8) * 4_i8, audit_t0)
-
-       ! Round Trip Check
-       End If
+         ! Basis quantum numbers are now treated as persistent Gogny constants.
+         ! gpu_copy_gogny_constants() refreshes them on first use and whenever the
+         ! active basis changes, so they do not need to be re-uploaded here.
 
     
     Call gpu_zero_matrix(n_rows, n_cols, d_gamma_g_dir)
@@ -512,13 +497,9 @@ Contains
              d_ib_zrls, Main_State%d_id, Main_State%d_ia, Main_State%d_allibro, &
              Int(nzx,C_Int), Int(nrx,C_Int), Int(nlx,C_Int), Int(Size(gamma_g_dir, 1),C_Int), Int(icou,C_Int))
              
-          ! [PHASE 4] Copy packed brout back to CPU (Temporary, just to allow constraints to be appended)
-          Call gpu_transfer_audit_begin(audit_t0)
-          Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout)
-          Call gpu_transfer_audit_end('gamdel_gogny.brout', 'D2H', Int(Size(brout), i8) * 8_i8, audit_t0)
-          
-          ! [PHASE 4] We no longer restore field copies because CPU field() subroutine is skipped 
-          ! and Gogny Energy is calculated directly on the GPU in expect()!
+          ! The packed Gogny contribution stays device-resident on the normal GPU
+          ! mixing path. Host brout is only refreshed later if a no-mixing
+          ! fallback explicitly needs the CPU vector.
        ! ------------------------------------------
 #if(USE_GPU==1)
         ! Print *, "[DEBUG_HOST] GPU Path Finished. Jumping to 9999."

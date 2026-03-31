@@ -116,6 +116,32 @@ Module HFBTHO_utilities
   Integer(i8), Save :: gpu_transfer_total_h2d_bytes = 0_i8, gpu_transfer_total_d2h_bytes = 0_i8
   Real(pr), Save :: gpu_transfer_iter_h2d_time = zero, gpu_transfer_iter_d2h_time = zero
   Real(pr), Save :: gpu_transfer_total_h2d_time = zero, gpu_transfer_total_d2h_time = zero
+  Logical, Save :: rkak_golden_initialized = .False.
+  Logical, Save :: rkak_golden_capture_enabled = .False.
+  Logical, Save :: rkak_golden_compare_enabled = .False.
+  Logical, Save :: rkak_shadow_all_enabled = .False.
+  Logical, Save :: rkak_gpu_takeover_enabled = .False.
+  Logical, Save :: rkak_golden_fired = .False.
+  Integer(ipr), Save :: rkak_golden_iteration = 1
+  Integer(ipr), Save :: rkak_golden_isospin = 1
+  Integer(ipr), Save :: rkak_golden_block = 1
+  Character(Len=256), Save :: rkak_golden_path = 'rkak_golden'
+  Logical, Save :: qpvec_shadow_initialized = .False.
+  Logical, Save :: qpvec_shadow_enabled = .False.
+  Integer(ipr), Save :: qpvec_shadow_iteration = 1
+  Integer(ipr), Save :: qpvec_shadow_isospin = 1
+  Integer(ipr), Save :: qpvec_shadow_block = 1
+  Logical, Save :: qpvec_device_sync_initialized = .False.
+  Logical, Save :: qpvec_device_sync_enabled = .False.
+  Logical, Save :: expect_shadow_initialized = .False.
+  Logical, Save :: expect_shadow_enabled = .False.
+  Logical, Save :: expect_gpu_takeover_initialized = .False.
+  Logical, Save :: expect_gpu_takeover_enabled = .False.
+  Integer(ipr), Parameter, Public :: densit_host_mirror_none = 0_ipr
+  Integer(ipr), Parameter, Public :: densit_host_mirror_full = 1_ipr
+  Integer(ipr), Parameter, Public :: densit_host_mirror_ro_only = 2_ipr
+  Integer(ipr), Parameter, Public :: densit_host_mirror_ro_dro = 3_ipr
+  Integer(ipr), Save :: densit_host_mirror_mode = densit_host_mirror_full
 
 Contains
   !=======================================================================
@@ -272,6 +298,451 @@ Contains
          ' bytes in ', gpu_transfer_total_d2h_time, ' s'
     Call Flush(6)
   End Subroutine gpu_transfer_audit_report_iteration
+  !=======================================================================
+  !> Initialize the optional rk/ak golden-reference harness from the environment
+  !=======================================================================
+  Subroutine init_rkak_golden()
+    Character(Len=256) :: env_value
+    Integer(ipr) :: env_length, env_status
+
+    If(rkak_golden_initialized) Return
+
+    rkak_golden_capture_enabled = .False.
+    rkak_golden_compare_enabled = .False.
+    rkak_shadow_all_enabled = .False.
+    rkak_gpu_takeover_enabled = .True.
+    rkak_golden_fired = .False.
+    rkak_golden_iteration = 1
+    rkak_golden_isospin = 1
+    rkak_golden_block = 1
+    rkak_golden_path = 'rkak_golden'
+
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_RKAK_GOLDEN_MODE', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(Trim(env_value(1:env_length)))
+       Case('capture','CAPTURE','Capture')
+          rkak_golden_capture_enabled = .True.
+       Case('compare','COMPARE','Compare')
+          rkak_golden_compare_enabled = .True.
+       Case('capture+compare','CAPTURE+COMPARE','Capture+Compare')
+          rkak_golden_capture_enabled = .True.
+          rkak_golden_compare_enabled = .True.
+       End Select
+    End If
+
+    Call load_rkak_golden_integer_env('HFBTHO_RKAK_GOLDEN_ITER', rkak_golden_iteration)
+    Call load_rkak_golden_integer_env('HFBTHO_RKAK_GOLDEN_IT', rkak_golden_isospin)
+    Call load_rkak_golden_integer_env('HFBTHO_RKAK_GOLDEN_IB', rkak_golden_block)
+    Call load_rkak_golden_logical_env('HFBTHO_RKAK_SHADOW_ALL', rkak_shadow_all_enabled)
+    Call load_rkak_golden_logical_env('HFBTHO_RKAK_GPU_TAKEOVER', rkak_gpu_takeover_enabled)
+
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_RKAK_GOLDEN_PATH', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) rkak_golden_path = Trim(env_value(1:env_length))
+
+    rkak_golden_initialized = .True.
+  End Subroutine init_rkak_golden
+  !=======================================================================
+  !> Parse one optional integer environment variable for the rk/ak harness
+  !=======================================================================
+  Subroutine load_rkak_golden_integer_env(env_name, value)
+    Character(Len=*), Intent(In) :: env_name
+    Integer(ipr), Intent(Inout) :: value
+
+    Character(Len=64) :: env_value
+    Integer(ipr) :: env_length, env_status, read_status
+
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    read_status = 0
+    Call Get_Environment_Variable(env_name, env_value, Length=env_length, Status=env_status)
+    If(env_status /= 0 .Or. env_length <= 0) Return
+
+    Read(env_value(1:env_length), *, Iostat=read_status) value
+  End Subroutine load_rkak_golden_integer_env
+  !=======================================================================
+  !> Parse one optional logical-like environment variable for the rk/ak harness
+  !=======================================================================
+  Subroutine load_rkak_golden_logical_env(env_name, value)
+    Character(Len=*), Intent(In) :: env_name
+    Logical, Intent(Inout) :: value
+
+    Character(Len=64) :: env_value
+    Integer(ipr) :: env_length, env_status
+
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable(env_name, env_value, Length=env_length, Status=env_status)
+    If(env_status /= 0 .Or. env_length <= 0) Return
+
+    Select Case(env_value(1:1))
+    Case('0','f','F','n','N')
+       value = .False.
+    Case Default
+       value = .True.
+    End Select
+  End Subroutine load_rkak_golden_logical_env
+  !=======================================================================
+  !> True if whole-isospin GPU shadow comparison is enabled
+  !=======================================================================
+  Logical Function rkak_shadow_all_is_enabled()
+    Call init_rkak_golden()
+    rkak_shadow_all_is_enabled = rkak_shadow_all_enabled
+  End Function rkak_shadow_all_is_enabled
+  !=======================================================================
+  !> True if host rk/ak should be overwritten by the GPU shadow builder
+  !=======================================================================
+  Logical Function rkak_gpu_takeover_is_enabled()
+    Call init_rkak_golden()
+    rkak_gpu_takeover_is_enabled = rkak_gpu_takeover_enabled
+  End Function rkak_gpu_takeover_is_enabled
+  !=======================================================================
+  !> Initialize the one-block qp-vector shadow harness controls
+  !=======================================================================
+  Subroutine init_qpvec_shadow()
+    Character(Len=64) :: env_value
+    Integer(ipr) :: env_length, env_status
+
+    If(qpvec_shadow_initialized) Return
+
+    qpvec_shadow_enabled = .False.
+    qpvec_shadow_iteration = 1
+    qpvec_shadow_isospin = 1
+    qpvec_shadow_block = 1
+
+    Call load_rkak_golden_logical_env('HFBTHO_QPVEC_SHADOW', qpvec_shadow_enabled)
+    Call load_rkak_golden_integer_env('HFBTHO_QPVEC_ITER', qpvec_shadow_iteration)
+    Call load_rkak_golden_integer_env('HFBTHO_QPVEC_IT', qpvec_shadow_isospin)
+    Call load_rkak_golden_integer_env('HFBTHO_QPVEC_IB', qpvec_shadow_block)
+
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    qpvec_shadow_initialized = .True.
+  End Subroutine init_qpvec_shadow
+  !=======================================================================
+  !> True when the configured qp-vector shadow target matches this block
+  !=======================================================================
+  Logical Function qpvec_shadow_target_matches(iteration, isospin, ib)
+    Integer(ipr), Intent(In) :: iteration, isospin, ib
+
+    Call init_qpvec_shadow()
+
+    qpvec_shadow_target_matches = .False.
+    If(.Not. qpvec_shadow_enabled) Return
+    If(iteration /= qpvec_shadow_iteration) Return
+    If(isospin /= qpvec_shadow_isospin) Return
+    If(ib /= qpvec_shadow_block) Return
+
+    qpvec_shadow_target_matches = .True.
+  End Function qpvec_shadow_target_matches
+  !=======================================================================
+  !> Initialize the gated qp-vector device-sync switch
+  !=======================================================================
+  Subroutine init_qpvec_device_sync()
+    If(qpvec_device_sync_initialized) Return
+    qpvec_device_sync_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_QPVEC_DEVICE_SYNC', qpvec_device_sync_enabled)
+    qpvec_device_sync_initialized = .True.
+  End Subroutine init_qpvec_device_sync
+  !=======================================================================
+  !> True if corrected device-side qp extraction should replace host V/U sync
+  !=======================================================================
+  Logical Function qpvec_device_sync_is_enabled()
+    Call init_qpvec_device_sync()
+    qpvec_device_sync_is_enabled = qpvec_device_sync_enabled
+  End Function qpvec_device_sync_is_enabled
+  !=======================================================================
+  !> True if the one-shot rk/ak harness should trigger for this iteration/block
+  !=======================================================================
+  Logical Function rkak_golden_should_handle(iteration, isospin, ib)
+    Integer(ipr), Intent(In) :: iteration, isospin, ib
+
+    Call init_rkak_golden()
+
+    rkak_golden_should_handle = .False.
+    If(rkak_golden_fired) Return
+    If(.Not. rkak_golden_target_matches(iteration, isospin, ib)) Return
+
+    rkak_golden_should_handle = .True.
+  End Function rkak_golden_should_handle
+  !=======================================================================
+  !> True if the configured rk/ak golden target matches this iteration/block
+  !=======================================================================
+  Logical Function rkak_golden_target_matches(iteration, isospin, ib)
+    Integer(ipr), Intent(In) :: iteration, isospin, ib
+
+    Call init_rkak_golden()
+
+    rkak_golden_target_matches = .False.
+    If(.Not. rkak_golden_capture_enabled .And. .Not. rkak_golden_compare_enabled) Return
+    If(iteration /= rkak_golden_iteration) Return
+    If(isospin /= rkak_golden_isospin) Return
+    If(ib /= rkak_golden_block) Return
+
+    rkak_golden_target_matches = .True.
+  End Function rkak_golden_target_matches
+  !=======================================================================
+  !> Capture or compare one selected rk/ak block column against a golden file
+  !=======================================================================
+  Subroutine rkak_golden_handle(stage_label, iteration, isospin, ib, nd, kaib, kdib, blocked_k, rk_col, ak_col)
+    Character(Len=*), Intent(In) :: stage_label
+    Integer(ipr), Intent(In) :: iteration, isospin, ib, nd, kaib, kdib, blocked_k
+    Real(pr), Intent(In) :: rk_col(:), ak_col(:)
+
+    Integer(ipr) :: ios, unit_no
+    Integer(ipr) :: ref_iteration, ref_isospin, ref_ib, ref_nd, ref_kaib, ref_kdib, ref_blocked_k
+    Integer(ipr) :: ref_rk_size, ref_ak_size
+    Real(pr), Allocatable :: rk_ref(:), ak_ref(:)
+    Real(pr) :: max_abs_rk, max_abs_ak, rms_rk, rms_ak
+
+    Call init_rkak_golden()
+    If(.Not. rkak_golden_should_handle(iteration, isospin, ib)) Return
+
+    If(rkak_golden_capture_enabled) Then
+       Open(Newunit=unit_no, File=Trim(rkak_golden_path)//'.bin', Access='Stream', Form='Unformatted', Status='Replace', Iostat=ios)
+       If(ios /= 0) Then
+          Write(*,'(a,1x,a,1x,i0)') '[RKAK_GOLDEN] failed to open capture file', Trim(rkak_golden_path)//'.bin', ios
+          Call Flush(6)
+          Return
+       End If
+
+       Write(unit_no) iteration, isospin, ib, nd, kaib, kdib, blocked_k, Size(rk_col), Size(ak_col)
+       Write(unit_no) rk_col
+       Write(unit_no) ak_col
+       Close(unit_no)
+
+       Write(*,'(a,1x,a,1x,a,1x,3(a,i0,1x),3(a,i0,1x))') '[RKAK_GOLDEN] captured', Trim(stage_label), &
+            Trim(rkak_golden_path)//'.bin', 'iter=', iteration, 'it=', isospin, 'ib=', ib, 'nd=', nd, 'ka=', kaib, 'kd=', kdib
+       Call Flush(6)
+    End If
+
+    If(rkak_golden_compare_enabled) Then
+       Open(Newunit=unit_no, File=Trim(rkak_golden_path)//'.bin', Access='Stream', Form='Unformatted', Status='Old', Iostat=ios)
+       If(ios /= 0) Then
+          Write(*,'(a,1x,a,1x,i0)') '[RKAK_GOLDEN] failed to open compare file', Trim(rkak_golden_path)//'.bin', ios
+          Call Flush(6)
+          Return
+       End If
+
+       Read(unit_no, Iostat=ios) ref_iteration, ref_isospin, ref_ib, ref_nd, ref_kaib, ref_kdib, ref_blocked_k, ref_rk_size, ref_ak_size
+       If(ios /= 0) Then
+          Close(unit_no)
+          Write(*,'(a,1x,a,1x,i0)') '[RKAK_GOLDEN] failed to read header from', Trim(rkak_golden_path)//'.bin', ios
+          Call Flush(6)
+          Return
+       End If
+
+       Allocate(rk_ref(ref_rk_size), ak_ref(ref_ak_size))
+       Read(unit_no, Iostat=ios) rk_ref
+       If(ios == 0) Read(unit_no, Iostat=ios) ak_ref
+       Close(unit_no)
+       If(ios /= 0) Then
+          Deallocate(rk_ref, ak_ref)
+          Write(*,'(a,1x,a,1x,i0)') '[RKAK_GOLDEN] failed to read payload from', Trim(rkak_golden_path)//'.bin', ios
+          Call Flush(6)
+          Return
+       End If
+
+       If(ref_rk_size /= Size(rk_col) .Or. ref_ak_size /= Size(ak_col)) Then
+          Write(*,'(a,1x,a,1x,2(a,i0,1x),2(a,i0,1x))') '[RKAK_GOLDEN] size mismatch for', Trim(stage_label), &
+               'rk_ref=', ref_rk_size, 'rk=', Size(rk_col), 'ak_ref=', ref_ak_size, 'ak=', Size(ak_col)
+          Deallocate(rk_ref, ak_ref)
+          Call Flush(6)
+          Return
+       End If
+
+       max_abs_rk = Maxval(Abs(rk_col - rk_ref))
+       max_abs_ak = Maxval(Abs(ak_col - ak_ref))
+       rms_rk = Sqrt(Sum((rk_col - rk_ref)**2) / Real(Max(1, Size(rk_col)), Kind=pr))
+       rms_ak = Sqrt(Sum((ak_col - ak_ref)**2) / Real(Max(1, Size(ak_col)), Kind=pr))
+
+       Write(*,'(a,1x,a,1x,3(a,i0,1x),2(a,es13.5,1x),2(a,es13.5,1x))') '[RKAK_GOLDEN] compare', Trim(stage_label), &
+            'iter=', iteration, 'it=', isospin, 'ib=', ib, 'max|drk|=', max_abs_rk, 'rms_rk=', rms_rk, 'max|dak|=', max_abs_ak, 'rms_ak=', rms_ak
+       If(ref_iteration /= iteration .Or. ref_isospin /= isospin .Or. ref_ib /= ib .Or. ref_nd /= nd .Or. &
+            ref_kaib /= kaib .Or. ref_kdib /= kdib .Or. ref_blocked_k /= blocked_k) Then
+          Write(*,'(a,1x,7(a,i0,1x),7(a,i0,1x))') '[RKAK_GOLDEN] metadata current/reference', &
+               'iter=', iteration, 'it=', isospin, 'ib=', ib, 'nd=', nd, 'ka=', kaib, 'kd=', kdib, 'blk=', blocked_k, &
+               'ref_iter=', ref_iteration, 'ref_it=', ref_isospin, 'ref_ib=', ref_ib, 'ref_nd=', ref_nd, 'ref_ka=', ref_kaib, 'ref_kd=', ref_kdib, 'ref_blk=', ref_blocked_k
+       End If
+       Call Flush(6)
+       Deallocate(rk_ref, ak_ref)
+    End If
+
+    rkak_golden_fired = .True.
+  End Subroutine rkak_golden_handle
+  !=======================================================================
+  !> Compare a candidate rk/ak block column against an existing golden file
+  !=======================================================================
+  Subroutine rkak_golden_compare_candidate(stage_label, iteration, isospin, ib, nd, kaib, kdib, blocked_k, rk_col, ak_col)
+    Character(Len=*), Intent(In) :: stage_label
+    Integer(ipr), Intent(In) :: iteration, isospin, ib, nd, kaib, kdib, blocked_k
+    Real(pr), Intent(In) :: rk_col(:), ak_col(:)
+
+    Integer(ipr) :: ios, unit_no
+    Integer(ipr) :: ref_iteration, ref_isospin, ref_ib, ref_nd, ref_kaib, ref_kdib, ref_blocked_k
+    Integer(ipr) :: ref_rk_size, ref_ak_size
+    Real(pr), Allocatable :: rk_ref(:), ak_ref(:)
+    Real(pr) :: max_abs_rk, max_abs_ak, rms_rk, rms_ak
+
+    Call init_rkak_golden()
+    If(.Not. rkak_golden_compare_enabled) Return
+    If(.Not. rkak_golden_target_matches(iteration, isospin, ib)) Return
+
+    Open(Newunit=unit_no, File=Trim(rkak_golden_path)//'.bin', Access='Stream', Form='Unformatted', Status='Old', Iostat=ios)
+    If(ios /= 0) Then
+       Write(*,'(a,1x,a,1x,i0)') '[RKAK_GOLDEN] failed to open compare file', Trim(rkak_golden_path)//'.bin', ios
+       Call Flush(6)
+       Return
+    End If
+
+    Read(unit_no, Iostat=ios) ref_iteration, ref_isospin, ref_ib, ref_nd, ref_kaib, ref_kdib, ref_blocked_k, ref_rk_size, ref_ak_size
+    If(ios /= 0) Then
+       Close(unit_no)
+       Write(*,'(a,1x,a,1x,i0)') '[RKAK_GOLDEN] failed to read header from', Trim(rkak_golden_path)//'.bin', ios
+       Call Flush(6)
+       Return
+    End If
+
+    Allocate(rk_ref(ref_rk_size), ak_ref(ref_ak_size))
+    Read(unit_no, Iostat=ios) rk_ref
+    If(ios == 0) Read(unit_no, Iostat=ios) ak_ref
+    Close(unit_no)
+    If(ios /= 0) Then
+       Deallocate(rk_ref, ak_ref)
+       Write(*,'(a,1x,a,1x,i0)') '[RKAK_GOLDEN] failed to read payload from', Trim(rkak_golden_path)//'.bin', ios
+       Call Flush(6)
+       Return
+    End If
+
+    If(ref_rk_size /= Size(rk_col) .Or. ref_ak_size /= Size(ak_col)) Then
+       Write(*,'(a,1x,a,1x,2(a,i0,1x),2(a,i0,1x))') '[RKAK_GOLDEN] size mismatch for', Trim(stage_label), &
+            'rk_ref=', ref_rk_size, 'rk=', Size(rk_col), 'ak_ref=', ref_ak_size, 'ak=', Size(ak_col)
+       Deallocate(rk_ref, ak_ref)
+       Call Flush(6)
+       Return
+    End If
+
+    max_abs_rk = Maxval(Abs(rk_col - rk_ref))
+    max_abs_ak = Maxval(Abs(ak_col - ak_ref))
+    rms_rk = Sqrt(Sum((rk_col - rk_ref)**2) / Real(Max(1, Size(rk_col)), Kind=pr))
+    rms_ak = Sqrt(Sum((ak_col - ak_ref)**2) / Real(Max(1, Size(ak_col)), Kind=pr))
+
+    Write(*,'(a,1x,a,1x,3(a,i0,1x),2(a,es13.5,1x),2(a,es13.5,1x))') '[RKAK_GOLDEN] compare', Trim(stage_label), &
+         'iter=', iteration, 'it=', isospin, 'ib=', ib, 'max|drk|=', max_abs_rk, 'rms_rk=', rms_rk, 'max|dak|=', max_abs_ak, 'rms_ak=', rms_ak
+    If(ref_iteration /= iteration .Or. ref_isospin /= isospin .Or. ref_ib /= ib .Or. ref_nd /= nd .Or. &
+         ref_kaib /= kaib .Or. ref_kdib /= kdib .Or. ref_blocked_k /= blocked_k) Then
+       Write(*,'(a,1x,7(a,i0,1x),7(a,i0,1x))') '[RKAK_GOLDEN] metadata current/reference', &
+            'iter=', iteration, 'it=', isospin, 'ib=', ib, 'nd=', nd, 'ka=', kaib, 'kd=', kdib, 'blk=', blocked_k, &
+            'ref_iter=', ref_iteration, 'ref_it=', ref_isospin, 'ref_ib=', ref_ib, 'ref_nd=', ref_nd, 'ref_ka=', ref_kaib, 'ref_kd=', ref_kdib, 'ref_blk=', ref_blocked_k
+    End If
+    Call Flush(6)
+    Deallocate(rk_ref, ak_ref)
+  End Subroutine rkak_golden_compare_candidate
+  !=======================================================================
+  !> Initialize the optional expect() shadow-reduction harness from the environment
+  !=======================================================================
+  Subroutine init_expect_shadow()
+    If(expect_shadow_initialized) Return
+
+    expect_shadow_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_EXPECT_SHADOW', expect_shadow_enabled)
+    expect_shadow_initialized = .True.
+  End Subroutine init_expect_shadow
+  !=======================================================================
+  !> Initialize the optional expect() GPU-takeover mode from the environment
+  !=======================================================================
+  Subroutine init_expect_gpu_takeover()
+    If(expect_gpu_takeover_initialized) Return
+
+    expect_gpu_takeover_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_EXPECT_GPU_TAKEOVER', expect_gpu_takeover_enabled)
+    expect_gpu_takeover_initialized = .True.
+  End Subroutine init_expect_gpu_takeover
+  !=======================================================================
+  !> True if GPU shadow reductions should be compared inside expect()
+  !=======================================================================
+  Logical Function expect_shadow_is_enabled()
+    Call init_expect_shadow()
+    expect_shadow_is_enabled = expect_shadow_enabled
+  End Function expect_shadow_is_enabled
+  !=======================================================================
+  !> True if the iterative expect() path may use GPU-authoritative reductions
+  !=======================================================================
+  Logical Function expect_gpu_takeover_is_enabled()
+    Call init_expect_gpu_takeover()
+    expect_gpu_takeover_is_enabled = expect_gpu_takeover_enabled
+  End Function expect_gpu_takeover_is_enabled
+  !=======================================================================
+  !> Set the host mirror mode requested from compute_densit_gpu()
+  !=======================================================================
+  Subroutine set_densit_host_mirror_mode(mode)
+    Integer(ipr), Intent(In) :: mode
+
+    densit_host_mirror_mode = mode
+  End Subroutine set_densit_host_mirror_mode
+  !=======================================================================
+  !> Return the host mirror mode requested from compute_densit_gpu()
+  !=======================================================================
+  Integer(ipr) Function get_densit_host_mirror_mode()
+    get_densit_host_mirror_mode = densit_host_mirror_mode
+  End Function get_densit_host_mirror_mode
+  !=======================================================================
+  !> Report CPU vs GPU differences for the basic expect() observables
+  !=======================================================================
+  Subroutine expect_shadow_report_basic(stage_label, xn_cpu, rms_cpu, q2_cpu, q4_cpu, ekt_cpu, xn_gpu, rms_gpu, q2_gpu, q4_gpu, ekt_gpu)
+    Character(Len=*), Intent(In) :: stage_label
+    Real(pr), Intent(In) :: xn_cpu(2), rms_cpu(2), q2_cpu(2), q4_cpu(2), ekt_cpu(2)
+    Real(pr), Intent(In) :: xn_gpu(2), rms_gpu(2), q2_gpu(2), q4_gpu(2), ekt_gpu(2)
+
+    Real(pr) :: max_xn, max_rms, max_q2, max_q4, max_ekt
+
+    max_xn = Maxval(Abs(xn_cpu - xn_gpu))
+    max_rms = Maxval(Abs(rms_cpu - rms_gpu))
+    max_q2 = Maxval(Abs(q2_cpu - q2_gpu))
+    max_q4 = Maxval(Abs(q4_cpu - q4_gpu))
+    max_ekt = Maxval(Abs(ekt_cpu - ekt_gpu))
+
+    Write(*,'(a,1x,a,1x,5(a,es13.5,1x))') '[EXPECT_SHADOW] basic', Trim(stage_label), &
+         'max|dxn|=', max_xn, 'max|drms|=', max_rms, 'max|dq2|=', max_q2, 'max|dq4|=', max_q4, 'max|dekt|=', max_ekt
+    Call Flush(6)
+  End Subroutine expect_shadow_report_basic
+  !=======================================================================
+  !> Report CPU vs GPU differences for the local pairing terms in expect()
+  !=======================================================================
+  Subroutine expect_shadow_report_pairing(stage_label, ept_cpu, del_cpu, ept_gpu, del_gpu)
+    Character(Len=*), Intent(In) :: stage_label
+    Real(pr), Intent(In) :: ept_cpu(2), del_cpu(2), ept_gpu(2), del_gpu(2)
+
+    Real(pr) :: max_ept, max_del
+
+    max_ept = Maxval(Abs(ept_cpu - ept_gpu))
+    max_del = Maxval(Abs(del_cpu - del_gpu))
+
+    Write(*,'(a,1x,a,1x,2(a,es13.5,1x))') '[EXPECT_SHADOW] pairing', Trim(stage_label), &
+         'max|dept|=', max_ept, 'max|ddel|=', max_del
+    Call Flush(6)
+  End Subroutine expect_shadow_report_pairing
+  !=======================================================================
+  !> Report CPU vs GPU differences for local EDF energy components
+  !=======================================================================
+  Subroutine expect_shadow_report_local_edf(stage_label, cpu_vals, gpu_vals)
+    Character(Len=*), Intent(In) :: stage_label
+    Real(pr), Intent(In) :: cpu_vals(:), gpu_vals(:)
+
+    Real(pr) :: max_diff
+
+    max_diff = Maxval(Abs(cpu_vals - gpu_vals))
+    Write(*,'(a,1x,a,1x,a,es13.5)') '[EXPECT_SHADOW] local_edf', Trim(stage_label), 'max|dE|=', max_diff
+    Call Flush(6)
+  End Subroutine expect_shadow_report_local_edf
   !=======================================================================
   !
   !=======================================================================

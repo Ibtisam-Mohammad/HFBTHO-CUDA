@@ -95,6 +95,11 @@ void gpu_get_matrix_d2h(int rows, int cols, double* d_ptr, double* h_ptr) {
     CHECK_CUDA(cudaMemcpy(h_ptr, d_ptr, size, cudaMemcpyDeviceToHost));
 }
 
+void gpu_get_vector_segment_d2h(int offset, int nvals, double* d_ptr, double* h_ptr) {
+    size_t size = (size_t)nvals * sizeof(double);
+    CHECK_CUDA(cudaMemcpy(h_ptr, d_ptr + offset, size, cudaMemcpyDeviceToHost));
+}
+
 void gpu_copy_matrix_h2d(int rows, int cols, double* h_ptr, double* d_ptr) {
     size_t size = (size_t)rows * cols * sizeof(double);
     CHECK_CUDA(cudaMemcpy(d_ptr, h_ptr, size, cudaMemcpyHostToDevice));
@@ -1319,6 +1324,143 @@ __global__ void k_densit(
 
 
 
+__global__ void k_build_rkak_block(
+    int nd, int k1, int k2, int blocked_k, int switch_temp,
+    const double* d_RVqp, const double* d_RUqp,
+    const int* d_Kpwi, const int* d_Kqp, const double* d_fT,
+    double* d_rk_block, double* d_ak_block)
+{
+    int total_pairs = nd * (nd + 1) / 2;
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= total_pairs) return;
+
+    int n1 = (int)((sqrt(8.0 * idx + 1.0) - 1.0) / 2.0) + 1;
+    int t_prev = n1 * (n1 - 1) / 2;
+    int n2 = idx - t_prev + 1;
+
+    int n1_0 = n1 - 1;
+    int n2_0 = n2 - 1;
+    double s1 = 0.0;
+    double s2 = 0.0;
+
+    if (k1 <= k2) {
+        for (int k = k1; k <= k2; ++k) {
+            double fac1 = 1.0;
+            double fac2 = 0.0;
+            if (switch_temp != 0 && d_fT != nullptr) {
+                int ii = d_Kqp[k - 1] - 1;
+                if (ii >= 0) {
+                    fac2 = d_fT[ii];
+                    fac1 = 1.0 - fac2;
+                }
+            }
+
+            int base = d_Kpwi[k - 1];
+            int idx1 = base + n1_0;
+            int idx2 = base + n2_0;
+            double v1 = d_RVqp[idx1];
+            double v2 = d_RVqp[idx2];
+            double u1 = d_RUqp[idx1];
+            double u2 = d_RUqp[idx2];
+
+            s1 += v1 * fac1 * v2 + u1 * fac2 * u2;
+            s2 += u1 * fac1 * v2 + v1 * fac2 * u2 + v2 * fac1 * u1 + u2 * fac2 * v1;
+        }
+
+        s1 *= 2.0;
+        s2 *= 0.5;
+
+        if (blocked_k > 0) {
+            int base = d_Kpwi[blocked_k - 1];
+            int idx1 = base + n1_0;
+            int idx2 = base + n2_0;
+            double v1 = d_RVqp[idx1];
+            double v2 = d_RVqp[idx2];
+            double u1 = d_RUqp[idx1];
+            double u2 = d_RUqp[idx2];
+
+            s1 = s1 - v1 * v2 + u1 * u2;
+            s2 = s2 - 0.5 * (u1 * v2 + v1 * u2);
+        }
+    }
+
+    int n12 = n1_0 + n2_0 * nd;
+    int n21 = n2_0 + n1_0 * nd;
+    d_rk_block[n12] = s1;
+    d_rk_block[n21] = s1;
+    d_ak_block[n12] = -s2;
+    d_ak_block[n21] = -s2;
+}
+
+__global__ void k_build_rkak_into_full(
+    int nd, int k1, int k2, int blocked_k, int switch_temp, int ld_rk, int column_offset,
+    const double* d_RVqp, const double* d_RUqp,
+    const int* d_Kpwi, const int* d_Kqp, const double* d_fT,
+    double* d_rk_full, double* d_ak_full)
+{
+    int total_pairs = nd * (nd + 1) / 2;
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= total_pairs) return;
+
+    int n1 = (int)((sqrt(8.0 * idx + 1.0) - 1.0) / 2.0) + 1;
+    int t_prev = n1 * (n1 - 1) / 2;
+    int n2 = idx - t_prev + 1;
+
+    int n1_0 = n1 - 1;
+    int n2_0 = n2 - 1;
+    double s1 = 0.0;
+    double s2 = 0.0;
+
+    if (k1 <= k2) {
+        for (int k = k1; k <= k2; ++k) {
+            double fac1 = 1.0;
+            double fac2 = 0.0;
+            if (switch_temp != 0 && d_fT != nullptr) {
+                int ii = d_Kqp[k - 1] - 1;
+                if (ii >= 0) {
+                    fac2 = d_fT[ii];
+                    fac1 = 1.0 - fac2;
+                }
+            }
+
+            int base = d_Kpwi[k - 1];
+            int idx1 = base + n1_0;
+            int idx2 = base + n2_0;
+            double v1 = d_RVqp[idx1];
+            double v2 = d_RVqp[idx2];
+            double u1 = d_RUqp[idx1];
+            double u2 = d_RUqp[idx2];
+
+            s1 += v1 * fac1 * v2 + u1 * fac2 * u2;
+            s2 += u1 * fac1 * v2 + v1 * fac2 * u2 + v2 * fac1 * u1 + u2 * fac2 * v1;
+        }
+
+        s1 *= 2.0;
+        s2 *= 0.5;
+
+        if (blocked_k > 0) {
+            int base = d_Kpwi[blocked_k - 1];
+            int idx1 = base + n1_0;
+            int idx2 = base + n2_0;
+            double v1 = d_RVqp[idx1];
+            double v2 = d_RVqp[idx2];
+            double u1 = d_RUqp[idx1];
+            double u2 = d_RUqp[idx2];
+
+            s1 = s1 - v1 * v2 + u1 * u2;
+            s2 = s2 - 0.5 * (u1 * v2 + v1 * u2);
+        }
+    }
+
+    int n12 = n1_0 + n2_0 * nd;
+    int n21 = n2_0 + n1_0 * nd;
+    d_rk_full[column_offset + n12] = s1;
+    d_rk_full[column_offset + n21] = s1;
+    d_ak_full[column_offset + n12] = -s2;
+    d_ak_full[column_offset + n21] = -s2;
+}
+
+
 void gpu_launch_densit(
     int nghl, int nb, int n_states,
     double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
@@ -1355,6 +1497,49 @@ void gpu_launch_densit(
     if (err != cudaSuccess) {
         printf("GPU Error in gpu_launch_densit: %s\n", cudaGetErrorString(err));
     }
+}
+
+void gpu_build_rkak_block(
+    int nd, int k1, int k2, int blocked_k, int switch_temp,
+    double* d_RVqp, double* d_RUqp, int* d_Kpwi, int* d_Kqp, double* d_fT,
+    double* d_rk_block, double* d_ak_block)
+{
+    if (nd <= 0) return;
+
+    int total_pairs = nd * (nd + 1) / 2;
+    int threads = 256;
+    int blocks = (total_pairs + threads - 1) / threads;
+    if (blocks < 1) blocks = 1;
+
+    CHECK_CUDA(cudaMemset(d_rk_block, 0, (size_t)nd * nd * sizeof(double)));
+    CHECK_CUDA(cudaMemset(d_ak_block, 0, (size_t)nd * nd * sizeof(double)));
+
+    k_build_rkak_block<<<blocks, threads>>>(
+        nd, k1, k2, blocked_k, switch_temp,
+        d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
+        d_rk_block, d_ak_block);
+    CHECK_CUDA(cudaGetLastError());
+    CHECK_CUDA(cudaDeviceSynchronize());
+}
+
+void gpu_build_rkak_into_full(
+    int nd, int k1, int k2, int blocked_k, int switch_temp, int ld_rk, int column_offset,
+    double* d_RVqp, double* d_RUqp, int* d_Kpwi, int* d_Kqp, double* d_fT,
+    double* d_rk_full, double* d_ak_full)
+{
+    if (nd <= 0) return;
+
+    int total_pairs = nd * (nd + 1) / 2;
+    int threads = 256;
+    int blocks = (total_pairs + threads - 1) / threads;
+    if (blocks < 1) blocks = 1;
+
+    k_build_rkak_into_full<<<blocks, threads>>>(
+        nd, k1, k2, blocked_k, switch_temp, ld_rk, column_offset,
+        d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
+        d_rk_full, d_ak_full);
+    CHECK_CUDA(cudaGetLastError());
+    CHECK_CUDA(cudaDeviceSynchronize());
 }
 } // extern C
 

@@ -146,6 +146,279 @@ __global__ void k_sum_density_columns(int nghl, const double* d_ro, const double
     }
 }
 
+__global__ void k_expect_basic_reductions(int nghl, const double* d_ro, const double* d_tau, const double* d_wdcor,
+                                          const double* d_fh, const double* d_fl, double hb0n, double hb0p,
+                                          double facECM, double* d_out) {
+    extern __shared__ double sdata[];
+    int tid = threadIdx.x;
+    int stride = blockDim.x * gridDim.x;
+    int idx = blockIdx.x * blockDim.x + tid;
+
+    double local[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+
+    for (int i = idx; i < nghl; i += stride) {
+        double rn = d_ro[i];
+        double rp = d_ro[i + nghl];
+        double tnt = d_tau[i];
+        double tpt = d_tau[i + nghl];
+        double whl = d_wdcor[i];
+        double z = d_fh[i];
+        double r = d_fl[i];
+        double zz = z * z;
+        double rrr = zz + r * r;
+        double p2 = 1.5 * zz - 0.5 * rrr;
+        double p3 = (5.0 / 3.0) * z * p2 - (2.0 / 3.0) * rrr * z;
+        double p4 = 1.75 * z * p3 - 0.75 * rrr * p2;
+        double row = whl * rn;
+
+        local[0] += row;
+        local[2] += row * rrr;
+        local[4] += row * p2;
+        local[6] += row * p4;
+
+        row = whl * rp;
+        local[1] += row;
+        local[3] += row * rrr;
+        local[5] += row * p2;
+        local[7] += row * p4;
+
+        local[8] += hb0n * tnt * whl * facECM;
+        local[9] += hb0p * tpt * whl * facECM;
+    }
+
+    for (int j = 0; j < 10; ++j) {
+        sdata[j * blockDim.x + tid] = local[j];
+    }
+    __syncthreads();
+
+    for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+        if (tid < offset) {
+            for (int j = 0; j < 10; ++j) {
+                sdata[j * blockDim.x + tid] += sdata[j * blockDim.x + tid + offset];
+            }
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        for (int j = 0; j < 10; ++j) {
+            atomicAdd(&d_out[j], sdata[j * blockDim.x]);
+        }
+    }
+}
+
+__global__ void k_expect_pairing_reductions(int nghl, const double* d_ro, const double* d_aka, const double* d_wdcor,
+                                            int reg_active, const double* d_geff_inv, double cpv0n, double cpv1n,
+                                            double cpv0p, double cpv1p, double rho_c, double* d_out) {
+    extern __shared__ double sdata[];
+    int tid = threadIdx.x;
+    int stride = blockDim.x * gridDim.x;
+    int idx = blockIdx.x * blockDim.x + tid;
+
+    double local[4] = {0.0, 0.0, 0.0, 0.0};
+
+    for (int i = idx; i < nghl; i += stride) {
+        double rn = d_ro[i];
+        double rp = d_ro[i + nghl];
+        double rho0 = rn + rp;
+        double akn = d_aka[i];
+        double akp = d_aka[i + nghl];
+        double akn2 = akn * akn;
+        double akp2 = akp * akp;
+        double adn = akn * rn;
+        double adp = akp * rp;
+        double whl = d_wdcor[i];
+
+        if (reg_active != 0) {
+            double geffn = d_geff_inv[i];
+            double geffp = d_geff_inv[i + nghl];
+            local[0] += akn2 * whl / geffn;
+            local[1] += akp2 * whl / geffp;
+            local[2] -= adn * whl / geffn;
+            local[3] -= adp * whl / geffp;
+        } else {
+            double rsa0 = rho0 / rho_c;
+            double dd1n = cpv0n * (1.0 - rsa0 * cpv1n) * whl;
+            double dd1p = cpv0p * (1.0 - rsa0 * cpv1p) * whl;
+            local[0] += dd1n * akn2;
+            local[1] += dd1p * akp2;
+            local[2] -= dd1n * adn;
+            local[3] -= dd1p * adp;
+        }
+    }
+
+    for (int j = 0; j < 4; ++j) {
+        sdata[j * blockDim.x + tid] = local[j];
+    }
+    __syncthreads();
+
+    for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+        if (tid < offset) {
+            for (int j = 0; j < 4; ++j) {
+                sdata[j * blockDim.x + tid] += sdata[j * blockDim.x + tid + offset];
+            }
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        for (int j = 0; j < 4; ++j) {
+            atomicAdd(&d_out[j], sdata[j * blockDim.x]);
+        }
+    }
+}
+
+__global__ void k_expect_local_edf_reductions(int nghl, const double* d_ro, const double* d_tau, const double* d_dro,
+                                              const double* d_dj, const double* d_nablar, const double* d_nablaz,
+                                              const double* d_szfi, const double* d_sfiz, const double* d_srfi, const double* d_sfir,
+                                              const double* d_wdcor, const double* d_scalars, double* d_out) {
+    extern __shared__ double sdata[];
+    int tid = threadIdx.x;
+    int stride = blockDim.x * gridDim.x;
+    int idx = blockIdx.x * blockDim.x + tid;
+
+    double Crho0 = d_scalars[0];   double Crho1 = d_scalars[1];
+    double Cdrho0 = d_scalars[2];  double Cdrho1 = d_scalars[3];
+    double Ctau0 = d_scalars[4];   double Ctau1 = d_scalars[5];
+    double Crdr0 = d_scalars[6];   double Crdr1 = d_scalars[7];
+    double Crdj0 = d_scalars[8];   double Crdj1 = d_scalars[9];
+    double CJ0 = d_scalars[10];    double CJ1 = d_scalars[11];
+    double Cnrho0 = d_scalars[12]; double Cnrho1 = d_scalars[13];
+    double Cjdr0 = d_scalars[14];  double Cjdr1 = d_scalars[15];
+    double sigma = d_scalars[16];
+    double UEnon0 = d_scalars[17]; double UEnon1 = d_scalars[18];
+
+    double local[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+
+    for (int i = idx; i < nghl; i += stride) {
+        int in = i;
+        int ip = i + nghl;
+        double rn = d_ro[in];
+        double rp = d_ro[ip];
+        double tnt = d_tau[in];
+        double tpt = d_tau[ip];
+        double dn = d_dro[in];
+        double dp = d_dro[ip];
+        double djn = d_dj[in];
+        double djp = d_dj[ip];
+        double whl = d_wdcor[i];
+
+        double SFIZN = d_sfiz[in];
+        double SFIZP = d_sfiz[ip];
+        double SFIRN = d_sfir[in];
+        double SFIRP = d_sfir[ip];
+        double SZFIN = d_szfi[in];
+        double SZFIP = d_szfi[ip];
+        double SRFIN = d_srfi[in];
+        double SRFIP = d_srfi[ip];
+        double SNABLARN = d_nablar[in];
+        double SNABLARP = d_nablar[ip];
+        double SNABLAZN = d_nablaz[in];
+        double SNABLAZP = d_nablaz[ip];
+
+        double RHO_0 = rn + rp;
+        double RHO_1 = rn - rp;
+        double TAU_0 = tnt + tpt;
+        double TAU_1 = tnt - tpt;
+        double DRHO_0 = dn + dp;
+        double DRHO_1 = dn - dp;
+        double DJ_0 = djn + djp;
+        double DJ_1 = djn - djp;
+        double SFIZ_0 = SFIZN + SFIZP;
+        double SFIZ_1 = SFIZN - SFIZP;
+        double SFIR_0 = SFIRN + SFIRP;
+        double SFIR_1 = SFIRN - SFIRP;
+        double SZFI_0 = SZFIN + SZFIP;
+        double SZFI_1 = SZFIN - SZFIP;
+        double SRFI_0 = SRFIN + SRFIP;
+        double SRFI_1 = SRFIN - SRFIP;
+        double SNABLAR_0 = SNABLARN + SNABLARP;
+        double SNABLAR_1 = SNABLARN - SNABLARP;
+        double SNABLAZ_0 = SNABLAZN + SNABLAZP;
+        double SNABLAZ_1 = SNABLAZN - SNABLAZP;
+        double J2_0 = SFIZ_0*SFIZ_0 + SFIR_0*SFIR_0 + SZFI_0*SZFI_0 + SRFI_0*SRFI_0;
+        double J2_1 = SFIZ_1*SFIZ_1 + SFIR_1*SFIR_1 + SZFI_1*SZFI_1 + SRFI_1*SRFI_1;
+        double JabJba_0 = 2.0 * (SFIZ_0*SZFI_0 + SFIR_0*SRFI_0);
+        double JabJba_1 = 2.0 * (SFIZ_1*SZFI_1 + SFIR_1*SRFI_1);
+
+        double Urhorho_0_0 = Crho0 + Cdrho0 * pow(RHO_0, sigma);
+        double Urhorho_1_0 = Crho1 + Cdrho1 * pow(RHO_0, sigma);
+
+        local[0] += (Ctau0*RHO_0*TAU_0 + Ctau1*RHO_1*TAU_1) * whl;
+        local[1] += (Urhorho_0_0*RHO_0*RHO_0 + Urhorho_1_0*RHO_1*RHO_1) * whl;
+        local[2] += (Crdr0*RHO_0*DRHO_0 + Crdr1*RHO_1*DRHO_1) * whl;
+        local[3] += (Cnrho0*(SNABLAR_0*SNABLAR_0 + SNABLAZ_0*SNABLAZ_0) + Cnrho1*(SNABLAR_1*SNABLAR_1 + SNABLAZ_1*SNABLAZ_1)) * whl;
+        local[4] += (Crdj0*RHO_0*DJ_0 + Crdj1*RHO_1*DJ_1) * whl;
+        local[5] += (Cjdr0*(SNABLAR_0*(SFIZ_0-SZFI_0)-SNABLAZ_0*(SFIR_0-SRFI_0)) +
+                     Cjdr1*(SNABLAR_1*(SFIZ_1-SZFI_1)-SNABLAZ_1*(SFIR_1-SRFI_1))) * whl;
+        local[6] += (CJ0*J2_0 + CJ1*J2_1 + 0.0*JabJba_0 + 0.0*JabJba_1) * whl;
+        local[7] += (UEnon0 + UEnon1) * whl;
+    }
+
+    for (int j = 0; j < 8; ++j) {
+        sdata[j * blockDim.x + tid] = local[j];
+    }
+    __syncthreads();
+
+    for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+        if (tid < offset) {
+            for (int j = 0; j < 8; ++j) {
+                sdata[j * blockDim.x + tid] += sdata[j * blockDim.x + tid + offset];
+            }
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        for (int j = 0; j < 8; ++j) {
+            atomicAdd(&d_out[j], sdata[j * blockDim.x]);
+        }
+    }
+}
+
+__global__ void k_expect_ro_scalar_reductions(int nghl, const double* d_ro, const double* d_wdcor,
+                                              const double* d_ext0, const double* d_ext1,
+                                              double cdrho0, double cdrho1, double sigma, double* d_out) {
+    extern __shared__ double sdata[];
+    int tid = threadIdx.x;
+    int stride = blockDim.x * gridDim.x;
+    int idx = blockIdx.x * blockDim.x + tid;
+
+    double local[3] = {0.0, 0.0, 0.0};
+
+    for (int i = idx; i < nghl; i += stride) {
+        double rn = d_ro[i];
+        double rp = d_ro[i + nghl];
+        double rho0 = rn + rp;
+        double rho1 = rn - rp;
+        double whl = d_wdcor[i];
+
+        local[0] += (d_ext0[i] * rho0 + d_ext1[i] * rho1) * whl;
+        local[1] += rho0 * rho0 * whl;
+        local[2] += (cdrho0 * rho0 * rho0 + cdrho1 * rho1 * rho1) * pow(rho0, sigma) * whl;
+    }
+
+    for (int j = 0; j < 3; ++j) {
+        sdata[j * blockDim.x + tid] = local[j];
+    }
+    __syncthreads();
+
+    for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+        if (tid < offset) {
+            for (int j = 0; j < 3; ++j) {
+                sdata[j * blockDim.x + tid] += sdata[j * blockDim.x + tid + offset];
+            }
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        for (int j = 0; j < 3; ++j) {
+            atomicAdd(&d_out[j], sdata[j * blockDim.x]);
+        }
+    }
+}
+
 extern "C" {
     void gpu_launch_trace_product(int nb, int nbx, int ndx, int* d_id, double* d_A, double* d_B, double* tr_out) {
         double* d_tr_out;
@@ -192,6 +465,105 @@ extern "C" {
         cudaDeviceSynchronize();
 
         cudaMemcpy(sums_out, d_out, 4 * sizeof(double), cudaMemcpyDeviceToHost);
+        cudaFree(d_out);
+    }
+
+    void gpu_expect_basic_reductions(int nghl, double* d_ro, double* d_tau, double* d_wdcor, double* d_fh,
+                                     double* d_fl, double hb0n, double hb0p, double facECM, double* out_vals) {
+        double* d_out;
+
+        cudaMalloc(&d_out, 10 * sizeof(double));
+        cudaMemset(d_out, 0, 10 * sizeof(double));
+
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+
+        k_expect_basic_reductions<<<blocks, threads, 10 * threads * sizeof(double)>>>(
+            nghl, d_ro, d_tau, d_wdcor, d_fh, d_fl, hb0n, hb0p, facECM, d_out);
+        cudaDeviceSynchronize();
+
+        cudaMemcpy(out_vals, d_out, 10 * sizeof(double), cudaMemcpyDeviceToHost);
+
+        cudaFree(d_out);
+    }
+
+    void gpu_expect_pairing_reductions(int nghl, double* d_ro, double* d_aka, double* d_wdcor, int reg_active,
+                                       const double* h_geff_inv, double cpv0n, double cpv1n, double cpv0p, double cpv1p,
+                                       double rho_c, double* out_vals) {
+        double* d_out;
+        double* d_geff_inv = nullptr;
+
+        cudaMalloc(&d_out, 4 * sizeof(double));
+        cudaMemset(d_out, 0, 4 * sizeof(double));
+
+        if (reg_active != 0) {
+            cudaMalloc(&d_geff_inv, 2 * nghl * sizeof(double));
+            cudaMemcpy(d_geff_inv, h_geff_inv, 2 * nghl * sizeof(double), cudaMemcpyHostToDevice);
+        }
+
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+
+        k_expect_pairing_reductions<<<blocks, threads, 4 * threads * sizeof(double)>>>(
+            nghl, d_ro, d_aka, d_wdcor, reg_active, d_geff_inv, cpv0n, cpv1n, cpv0p, cpv1p, rho_c, d_out);
+        cudaDeviceSynchronize();
+
+        cudaMemcpy(out_vals, d_out, 4 * sizeof(double), cudaMemcpyDeviceToHost);
+
+        cudaFree(d_out);
+        if (d_geff_inv != nullptr) cudaFree(d_geff_inv);
+    }
+
+    void gpu_expect_local_edf_reductions(int nghl, double* d_ro, double* d_tau, double* d_dro, double* d_dj,
+                                         double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz,
+                                         double* d_srfi, double* d_sfir, double* d_wdcor, const double* h_scalars,
+                                         double* out_vals) {
+        double* d_out;
+        double* d_scalars;
+
+        cudaMalloc(&d_out, 8 * sizeof(double));
+        cudaMalloc(&d_scalars, 19 * sizeof(double));
+        cudaMemset(d_out, 0, 8 * sizeof(double));
+        cudaMemcpy(d_scalars, h_scalars, 19 * sizeof(double), cudaMemcpyHostToDevice);
+
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+
+        k_expect_local_edf_reductions<<<blocks, threads, 8 * threads * sizeof(double)>>>(
+            nghl, d_ro, d_tau, d_dro, d_dj, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcor, d_scalars, d_out);
+        cudaDeviceSynchronize();
+
+        cudaMemcpy(out_vals, d_out, 8 * sizeof(double), cudaMemcpyDeviceToHost);
+
+        cudaFree(d_out);
+        cudaFree(d_scalars);
+    }
+
+    void gpu_expect_ro_scalar_reductions(int nghl, double* d_ro, double* d_wdcor, double* d_ext0,
+                                         double* d_ext1, double cdrho0, double cdrho1, double sigma,
+                                         double* out_vals) {
+        double* d_out;
+
+        cudaMalloc(&d_out, 3 * sizeof(double));
+        cudaMemset(d_out, 0, 3 * sizeof(double));
+
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+
+        k_expect_ro_scalar_reductions<<<blocks, threads, 3 * threads * sizeof(double)>>>(
+            nghl, d_ro, d_wdcor, d_ext0, d_ext1, cdrho0, cdrho1, sigma, d_out);
+        cudaDeviceSynchronize();
+
+        cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
+
         cudaFree(d_out);
     }
 }
