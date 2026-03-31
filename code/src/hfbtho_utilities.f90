@@ -133,6 +133,14 @@ Module HFBTHO_utilities
   Integer(ipr), Save :: qpvec_shadow_block = 1
   Logical, Save :: qpvec_device_sync_initialized = .False.
   Logical, Save :: qpvec_device_sync_enabled = .False.
+  Logical, Save :: block_golden_initialized = .False.
+  Logical, Save :: block_golden_capture_enabled = .False.
+  Logical, Save :: block_golden_compare_enabled = .False.
+  Logical, Save :: block_golden_fired = .False.
+  Integer(ipr), Save :: block_golden_iteration = 1
+  Integer(ipr), Save :: block_golden_isospin = 1
+  Integer(ipr), Save :: block_golden_block = 1
+  Character(Len=256), Save :: block_golden_path = 'blocked_golden'
   Logical, Save :: expect_shadow_initialized = .False.
   Logical, Save :: expect_shadow_enabled = .False.
   Logical, Save :: expect_gpu_takeover_initialized = .False.
@@ -473,6 +481,154 @@ Contains
     Call init_qpvec_device_sync()
     qpvec_device_sync_is_enabled = qpvec_device_sync_enabled
   End Function qpvec_device_sync_is_enabled
+  !=======================================================================
+  !> Initialize the optional blocked-overlap golden harness from the environment
+  !=======================================================================
+  Subroutine init_block_golden()
+    Character(Len=256) :: env_value
+    Integer(ipr) :: env_length, env_status
+
+    If(block_golden_initialized) Return
+
+    block_golden_capture_enabled = .False.
+    block_golden_compare_enabled = .False.
+    block_golden_fired = .False.
+    block_golden_iteration = 1
+    block_golden_isospin = 1
+    block_golden_block = 1
+    block_golden_path = 'blocked_golden'
+
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_BLOCK_GOLDEN_MODE', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(Trim(env_value(1:env_length)))
+       Case('capture','CAPTURE','Capture')
+          block_golden_capture_enabled = .True.
+       Case('compare','COMPARE','Compare')
+          block_golden_compare_enabled = .True.
+       Case('capture+compare','CAPTURE+COMPARE','Capture+Compare')
+          block_golden_capture_enabled = .True.
+          block_golden_compare_enabled = .True.
+       End Select
+    End If
+
+    Call load_rkak_golden_integer_env('HFBTHO_BLOCK_GOLDEN_ITER', block_golden_iteration)
+    Call load_rkak_golden_integer_env('HFBTHO_BLOCK_GOLDEN_IT', block_golden_isospin)
+    Call load_rkak_golden_integer_env('HFBTHO_BLOCK_GOLDEN_IB', block_golden_block)
+
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_BLOCK_GOLDEN_PATH', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) block_golden_path = Trim(env_value(1:env_length))
+
+    block_golden_initialized = .True.
+  End Subroutine init_block_golden
+  !=======================================================================
+  !> True if the configured blocked-overlap golden target matches this block
+  !=======================================================================
+  Logical Function block_golden_target_matches(iteration, isospin, ib)
+    Integer(ipr), Intent(In) :: iteration, isospin, ib
+
+    Call init_block_golden()
+
+    block_golden_target_matches = .False.
+    If(.Not. block_golden_capture_enabled .And. .Not. block_golden_compare_enabled) Return
+    If(iteration /= block_golden_iteration) Return
+    If(isospin /= block_golden_isospin) Return
+    If(ib /= block_golden_block) Return
+
+    block_golden_target_matches = .True.
+  End Function block_golden_target_matches
+  !=======================================================================
+  !> Capture or compare one blocked-overlap target against a golden file
+  !=======================================================================
+  Subroutine block_golden_handle(stage_label, iteration, isospin, ib, nd, blocross, selected_k, blocked_ref, overlaps)
+    Character(Len=*), Intent(In) :: stage_label
+    Integer(ipr), Intent(In) :: iteration, isospin, ib, nd, blocross, selected_k
+    Real(pr), Intent(In) :: blocked_ref(:), overlaps(:)
+
+    Integer(ipr) :: ios, unit_no
+    Integer(ipr) :: ref_iteration, ref_isospin, ref_ib, ref_nd, ref_blocross, ref_selected_k
+    Integer(ipr) :: ref_ref_size, ref_overlap_size
+    Real(pr), Allocatable :: blocked_ref_saved(:), overlap_saved(:)
+    Real(pr) :: max_ref_diff, max_overlap_diff
+
+    Call init_block_golden()
+    If(.Not. block_golden_target_matches(iteration, isospin, ib)) Return
+    If(block_golden_fired) Return
+
+    If(block_golden_capture_enabled) Then
+       Open(Newunit=unit_no, File=Trim(block_golden_path)//'.bin', Access='Stream', Form='Unformatted', Status='Replace', Iostat=ios)
+       If(ios /= 0) Then
+          Write(*,'(a,1x,a,1x,i0)') '[BLOCK_GOLDEN] failed to open capture file', Trim(block_golden_path)//'.bin', ios
+          Call Flush(6)
+          Return
+       End If
+
+       Write(unit_no) iteration, isospin, ib, nd, blocross, selected_k, Size(blocked_ref), Size(overlaps)
+       Write(unit_no) blocked_ref
+       Write(unit_no) overlaps
+       Close(unit_no)
+
+       Write(*,'(a,1x,a,1x,3(a,i0,1x),3(a,i0,1x))') '[BLOCK_GOLDEN] captured', Trim(stage_label), &
+            'iter=', iteration, 'it=', isospin, 'ib=', ib, 'nd=', nd, 'cross=', blocross, 'k0=', selected_k
+       Call Flush(6)
+    End If
+
+    If(block_golden_compare_enabled) Then
+      Open(Newunit=unit_no, File=Trim(block_golden_path)//'.bin', Access='Stream', Form='Unformatted', Status='Old', Iostat=ios)
+      If(ios /= 0) Then
+         Write(*,'(a,1x,a,1x,i0)') '[BLOCK_GOLDEN] failed to open compare file', Trim(block_golden_path)//'.bin', ios
+         Call Flush(6)
+         Return
+      End If
+
+      Read(unit_no, Iostat=ios) ref_iteration, ref_isospin, ref_ib, ref_nd, ref_blocross, ref_selected_k, ref_ref_size, ref_overlap_size
+      If(ios /= 0) Then
+         Close(unit_no)
+         Write(*,'(a,1x,a,1x,i0)') '[BLOCK_GOLDEN] failed to read header from', Trim(block_golden_path)//'.bin', ios
+         Call Flush(6)
+         Return
+      End If
+
+      Allocate(blocked_ref_saved(ref_ref_size), overlap_saved(ref_overlap_size))
+      Read(unit_no, Iostat=ios) blocked_ref_saved
+      If(ios == 0) Read(unit_no, Iostat=ios) overlap_saved
+      Close(unit_no)
+      If(ios /= 0) Then
+         Deallocate(blocked_ref_saved, overlap_saved)
+         Write(*,'(a,1x,a,1x,i0)') '[BLOCK_GOLDEN] failed to read payload from', Trim(block_golden_path)//'.bin', ios
+         Call Flush(6)
+         Return
+      End If
+
+      If(ref_ref_size /= Size(blocked_ref) .Or. ref_overlap_size /= Size(overlaps)) Then
+         Write(*,'(a,1x,a,1x,2(a,i0,1x),2(a,i0,1x))') '[BLOCK_GOLDEN] size mismatch for', Trim(stage_label), &
+              'ref_vec=', ref_ref_size, 'vec=', Size(blocked_ref), 'ref_ov=', ref_overlap_size, 'ov=', Size(overlaps)
+         Deallocate(blocked_ref_saved, overlap_saved)
+         Call Flush(6)
+         Return
+      End If
+
+      max_ref_diff = Maxval(Abs(blocked_ref - blocked_ref_saved))
+      max_overlap_diff = Maxval(Abs(overlaps - overlap_saved))
+      Write(*,'(a,1x,a,1x,3(a,i0,1x),2(a,es13.5,1x),2(a,i0,1x))') '[BLOCK_GOLDEN] compare', Trim(stage_label), &
+           'iter=', iteration, 'it=', isospin, 'ib=', ib, 'max|dref|=', max_ref_diff, 'max|doverl|=', max_overlap_diff, &
+           'k0=', selected_k, 'ref_k0=', ref_selected_k
+      If(ref_iteration /= iteration .Or. ref_isospin /= isospin .Or. ref_ib /= ib .Or. ref_nd /= nd .Or. ref_blocross /= blocross) Then
+         Write(*,'(a,1x,5(a,i0,1x),5(a,i0,1x))') '[BLOCK_GOLDEN] metadata current/reference', &
+              'iter=', iteration, 'it=', isospin, 'ib=', ib, 'nd=', nd, 'cross=', blocross, &
+              'ref_iter=', ref_iteration, 'ref_it=', ref_isospin, 'ref_ib=', ref_ib, 'ref_nd=', ref_nd, 'ref_cross=', ref_blocross
+      End If
+      Call Flush(6)
+      Deallocate(blocked_ref_saved, overlap_saved)
+    End If
+
+    block_golden_fired = .True.
+  End Subroutine block_golden_handle
   !=======================================================================
   !> True if the one-shot rk/ak harness should trigger for this iteration/block
   !=======================================================================

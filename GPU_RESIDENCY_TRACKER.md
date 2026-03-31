@@ -3,7 +3,7 @@
 ## Branch
 - Branch: `phase6-gpu-residency-clean`
 - Current source milestone:
-  `d9446fa` (`Move even-even qp scalar bookkeeping fully onto GPU`)
+  `628553b` (`Eliminate unconstrained constraint-tail readback`)
 - Base commit: `5eaebc4`
 - Worktree: `/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean`
 
@@ -130,6 +130,7 @@ These are the main real physics leftovers:
 Status:
 - non-blocked blocks are already narrowed
 - the physically blocked block still uses host-visible qp columns for overlap tracking and blocked-state bookkeeping
+- a blocked-overlap golden harness now exists at the exact host bookkeeping boundary, so future ownership changes can be checked against a saved odd Gogny reference before touching production logic
 
 ### Tier 3: Canonical / Final Output / Reporting Path
 These are not the steady iterative hot loop, but they are still not fully resident:
@@ -230,6 +231,14 @@ Concrete dependency map:
   - move blocked-state selection bookkeeping
   - only then consider removing blocked-block qp-column pullback
 
+Current blocked golden reference:
+- capture run: [cr49_blocked_golden_capture1](/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/cr49_blocked_golden_capture1)
+- compare run: [cr49_blocked_golden_compare1](/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/cr49_blocked_golden_compare1)
+- current comparison result from [run.log](/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/cr49_blocked_golden_compare1/run.log):
+  - `max|dref| = 6.33e-15`
+  - `max|doverl| = 1.43e-14`
+  - selected blocked state unchanged: `k0 = 2`
+
 ### Path 3: Canonical / Final-Path Clarification
 Target:
 - decide whether canonical/output path should be ported or formally declared outside the residency target
@@ -287,6 +296,7 @@ Suggested regression set expansion:
 - [cr50_rkak_takeover2](/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/cr50_rkak_takeover2)
 - [cr50_expect_takeover1](/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/cr50_expect_takeover1)
 - [cr50_brin_tail_audit2](/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/cr50_brin_tail_audit2)
+- [cr49_blocked_golden_compare1](/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/cr49_blocked_golden_compare1)
 
 ## Practical Rules For Future Work
 
@@ -312,6 +322,11 @@ Suggested regression set expansion:
 - `HFBTHO_RKAK_GPU_TAKEOVER=0|1`
 - `HFBTHO_QPVEC_SHADOW=1`
 - `HFBTHO_QPVEC_DEVICE_SYNC=0|1`
+- `HFBTHO_BLOCK_GOLDEN_MODE=capture|compare`
+- `HFBTHO_BLOCK_GOLDEN_ITER`
+- `HFBTHO_BLOCK_GOLDEN_IT`
+- `HFBTHO_BLOCK_GOLDEN_IB`
+- `HFBTHO_BLOCK_GOLDEN_PATH`
 - `HFBTHO_EXPECT_SHADOW=1`
 - `HFBTHO_EXPECT_GPU_TAKEOVER=0|1`
 

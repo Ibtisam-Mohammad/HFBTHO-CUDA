@@ -1543,7 +1543,7 @@ Contains
     Use, Intrinsic :: IEEE_ARITHMETIC
 	    Use HFBTHO_utilities, Only : rkak_golden_handle, rkak_golden_target_matches, rkak_golden_compare_candidate, rkak_shadow_all_is_enabled, &
 	                                 rkak_gpu_takeover_is_enabled, qpvec_shadow_target_matches, qpvec_device_sync_is_enabled, &
-	                                 rkak_golden_mode_is_enabled, qpvec_shadow_is_enabled
+	                                 rkak_golden_mode_is_enabled, qpvec_shadow_is_enabled, block_golden_target_matches, block_golden_handle
 	    Use HFBTHO_GPU
 	    Use HFBTHO_GPU_State, Only : gpu_state_sync_qp_host_to_device, gpu_state_sync_qp_metadata_host_to_device, gpu_state_ensure_qp_capacity, &
 	                                 gpu_state_mark_rkak_ready, gpu_state_mark_qp_scalar_metadata_dirty, gpu_state_mark_qp_scalar_metadata_ready, &
@@ -1581,7 +1581,7 @@ Contains
     Integer(ipr), Allocatable :: ISUPPZ(:),lwork_p(:)
     Real(pr), Allocatable :: alwork_p(:),eigenv(:),eigenf(:,:),hfbmat(:,:),qp_eval(:),qp_cols(:,:),qp_pn(:)
     Real(pr), Allocatable :: H_diag(:,:),Wmat(:,:),bufmat(:,:),diag_elems(:),Ub(:),Vb(:),rk_shadow(:),ak_shadow(:),rk_shadow_full(:), ak_shadow_full(:), &
-                             qp_u_shadow(:), qp_v_shadow(:)
+                             qp_u_shadow(:), qp_v_shadow(:), block_overlap_shadow(:), blocked_ref_shadow(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active, &
                    d_qp_pn_active, d_qp_eval_active
     Real(pr), External :: DLAMCH
@@ -2233,6 +2233,14 @@ Contains
                 ! number of states in the block to be tested
                 blocross(it)=Min(blomax(it)+10,nd)
              End If
+             If(block_golden_target_matches(iiter, it, ib)) Then
+                If(Allocated(block_overlap_shadow)) Deallocate(block_overlap_shadow)
+                If(Allocated(blocked_ref_shadow)) Deallocate(blocked_ref_shadow)
+                Allocate(block_overlap_shadow(blocross(it)))
+                Allocate(blocked_ref_shadow(2*nd))
+                block_overlap_shadow = zero
+                blocked_ref_shadow = hfb1(1:2*nd,it)
+             End If
              ! overlap between new and old blocked levels
              s3=zero
              Do n1=1,blocross(it)
@@ -2246,7 +2254,12 @@ Contains
                 If(s1 > s3) Then
                    s3=s1; k0=n1
                 End If
+                If(Allocated(block_overlap_shadow)) block_overlap_shadow(n1)=s1
              End Do
+             If(Allocated(block_overlap_shadow) .And. Allocated(blocked_ref_shadow)) Then
+                Call block_golden_handle('blocked_overlap', iiter, it, ib, nd, blocross(it), k0, blocked_ref_shadow, block_overlap_shadow)
+                Deallocate(block_overlap_shadow, blocked_ref_shadow)
+             End If
              ! Update for possibly new state being blocked
              blo123d(it)=k0
              blo123(keyblo(it),it)=k0
