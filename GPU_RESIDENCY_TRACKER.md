@@ -3,7 +3,7 @@
 ## Branch
 - Branch: `phase6-gpu-residency-clean`
 - Current source milestone:
-  `628553b` (`Eliminate unconstrained constraint-tail readback`)
+  `6a8103a` (`Add blocked-overlap golden harness`)
 - Base commit: `5eaebc4`
 - Worktree: `/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean`
 
