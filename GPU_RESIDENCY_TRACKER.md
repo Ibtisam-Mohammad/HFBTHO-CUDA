@@ -49,6 +49,8 @@ Golden-reference switch:
 - [x] Conservative `hfbdiag()` no longer fails in `ALambda()` for near-zero pairing-gap states
 - [x] Iteration-0 CPU field-packing fallback is now synchronized back to GPU before GPU Broyden
 - [x] Post-diagonalization qp-vector ownership moved to the GPU default path
+- [x] Iterative `hfbdiag(it,0)` no longer rebuilds the host canonical density matrix unless a CPU reference path actually needs it
+- [x] Iterative GPU `hfbdiag(it,0)` now pulls back only positive-energy qp columns and qp eigenvalues, not full block eigensystems
 - [x] Structural post-`hfbdiag()` qp metadata now persists on the GPU for the finite-range path
 - [x] Zero-temperature Gogny path no longer uploads qp metadata in the steady iterative loop
 - [x] GPU-native `rk` / `ak` construction implemented for the active Gogny GPU path
@@ -218,6 +220,24 @@ Current status note:
 - The same device-built `hfbdiag()` path was sanity-checked on the direct-Coulomb substitution slices:
 - `audit_runs/cr50_coulomb_brin_tail_check1`
 - `audit_runs/cr50_coulom1_brin_tail_check1`
+- The remaining host-side `hfbdiag(it,0)` dependency was traced more carefully after an earlier failed “eigenvalues + occupations only” experiment.
+- The live iterative path still needs the positive-energy Bogoliubov columns on the CPU for:
+- blocking overlap tracking,
+- qp occupation bookkeeping,
+- and CPU-reference `rk` / `ak` shadow modes.
+- It does not need the full `2nd x 2nd` eigensystem or the canonical-density reconstruction during the steady GPU path.
+- That split is now implemented:
+- `hfbdiag(it,0)` skips the host `hfbcan` / `Canonical()` rebuild unless `icanon /= 0` or a CPU reference mode explicitly needs it.
+- the GPU bridge now returns only the positive-energy qp columns and qp eigenvalues on the iterative path.
+- Reference successful quiet run for this split:
+- `audit_runs/cr50_hfbdiag_iter_split1`
+- Reference successful audited run for this split:
+- `audit_runs/cr50_hfbdiag_iter_split_audit1`
+- On the Cr50 D1S no-Coulomb reference case:
+- final `ehfb` remains `-542.724908`
+- steady-state iterative `H2D` remains `0` bytes
+- steady-state iterative `hfbdiag()` D2H is now `289352` bytes of qp columns/eigenvalues plus the `64`-byte `gamdel.brin_constraints` tail
+- compared with an estimated old full block-eigensystem pullback of `578704` bytes per steady iteration for the same case
 - Both preserve the earlier reference energies:
 - `ehfb = -430.690578` for `coulom()`
 - `ehfb = -430.689916` for `coulom1()`

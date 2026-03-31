@@ -1585,7 +1585,7 @@ Contains
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Real(pr), Pointer :: EqpPo(:),VqpPo(:),UqpPo(:),f_T(:)
     Integer(ipr), Allocatable :: ISUPPZ(:),lwork_p(:)
-    Real(pr), Allocatable :: alwork_p(:),eigenv(:),eigenf(:,:),hfbmat(:,:)
+    Real(pr), Allocatable :: alwork_p(:),eigenv(:),eigenf(:,:),hfbmat(:,:),qp_eval(:),qp_cols(:,:)
     Real(pr), Allocatable :: H_diag(:,:),Wmat(:,:),bufmat(:,:),diag_elems(:),Ub(:),Vb(:),rk_shadow(:),ak_shadow(:),rk_shadow_full(:), ak_shadow_full(:), &
                              qp_u_shadow(:), qp_v_shadow(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active
@@ -1798,10 +1798,39 @@ Contains
 #endif
           ldw=allIALWORK(ib); ldi=allILWORK(ib)
           If(use_device_hfb_build) Then
+             qpvec_shadow_enabled = qpvec_shadow_target_matches(iiter, it, ib)
+             If (icanon == 0 .And. .Not. qpvec_shadow_enabled) Then
+                Allocate(qp_eval(nd), qp_cols(nhfb, nd))
+                qp_eval = zero
+                qp_cols = zero
+                ier = 0
+                If (qpvec_device_sync_enabled .And. (.Not. norm_to_improve)) Then
+                   Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier, &
+                        d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+                Else
+                   Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier)
+                End If
+                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
+                allevvk(ib)%arr(1:nhfb) = zero
+                allhfb(ib)%arr(1:nhfb,nd+1:nhfb) = qp_cols(1:nhfb,1:nd)
+                allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
+
+                If(ier /= 0) Then
+                   If(do_print == 1) Then
+                      Do iw=lout,lfile
+                         Write(iw,'("The algorithm failed to compute eigenvalues (GPU compact)")')
+                         Write(iw,'("Block ib=",i4," - Error code: ",i4)') ib,ier
+                      End Do
+                   End If
+                End If
+
+                Deallocate(qp_eval, qp_cols)
+                Cycle
+             End If
+
              Allocate(eigenv(nhfb)); eigenv(1:nhfb)=0.0_pr
              Allocate(eigenf(nhfb,nhfb)); eigenf(1:nhfb,1:nhfb)=0.0_pr
              Allocate(alwork_p(ldw)); Allocate(lwork_p(ldi))
-             qpvec_shadow_enabled = qpvec_shadow_target_matches(iiter, it, ib)
              If (qpvec_shadow_enabled) Then
                 Allocate(qp_v_shadow(nd*nd), qp_u_shadow(nd*nd))
                 qp_v_shadow = zero
@@ -2347,59 +2376,55 @@ Contains
              k1=kaib+1; k2=kaib+kdib
              cpu_rkak_reference_needed = (icanon /= 0) .Or. (.Not. takeover_enabled) .Or. shadow_all_enabled .Or. &
                   rkak_golden_target_matches(iiter, it, ib)
-             eqpe=0.0_pr; hfbcan=0.0_pr
-             Do n2=1,nd
-                Do n1=n2,nd
-                   s1=zero
-                   If(cpu_rkak_reference_needed) s2=zero
-                   If(k1 <= k2) Then
-                      Do k=k1,k2
-                         ! temperature
-                         fac1 = one; fac2 = zero
-                         If(switch_on_temperature) Then
-                            ii=KqpPo(k); fac1=one-f_T(ii); fac2=f_T(ii)
-                         End If
-                         nd1=KpwiPo(k)+n1; nd2=KpwiPo(k)+n2
-                         s1=s1+VqpPo(nd1)*fac1*VqpPo(nd2)+UqpPo(nd1)*fac2*UqpPo(nd2)
-                         If(cpu_rkak_reference_needed) Then
+             If(cpu_rkak_reference_needed) Then
+                eqpe=0.0_pr; hfbcan=0.0_pr
+                Do n2=1,nd
+                   Do n1=n2,nd
+                      s1=zero
+                      s2=zero
+                      If(k1 <= k2) Then
+                         Do k=k1,k2
+                            ! temperature
+                            fac1 = one; fac2 = zero
+                            If(switch_on_temperature) Then
+                               ii=KqpPo(k); fac1=one-f_T(ii); fac2=f_T(ii)
+                            End If
+                            nd1=KpwiPo(k)+n1; nd2=KpwiPo(k)+n2
+                            s1=s1+VqpPo(nd1)*fac1*VqpPo(nd2)+UqpPo(nd1)*fac2*UqpPo(nd2)
                             s2=s2+UqpPo(nd1)*fac1*VqpPo(nd2)+VqpPo(nd1)*fac2*UqpPo(nd2) &
                                  +VqpPo(nd2)*fac1*UqpPo(nd1)+UqpPo(nd2)*fac2*VqpPo(nd1)
+                         End Do
+                         s1=two*s1
+                         s2=half*s2 ! two:due to m-projection, half:due to symmetrization
+                         ! blocking
+                         If(ibiblo == ib) Then
+                            If(blok1k2d(it) == 0) Then
+                               ierror_flag=ierror_flag+1
+                               ierror_info(ierror_flag)=' STOP: No blocking candidate found (1)!!!'
+                               Return
+                            End If
+                            i=blok1k2d(it); id1=KpwiPo(i)+n1; id2=KpwiPo(i)+n2
+                            s1=s1-VqpPo(id1)*VqpPo(id2)+UqpPo(id1)*UqpPo(id2)
+                            s2=s2-half*(UqpPo(id1)*VqpPo(id2)+VqpPo(id1)*UqpPo(id2))
                          End If
-                      End Do
-                      s1=two*s1
-                      If(cpu_rkak_reference_needed) s2=half*s2 ! two:due to m-projection, half:due to symmetrization
-                      ! blocking
-                      If(ibiblo == ib) Then
-                         If(blok1k2d(it) == 0) Then
-                            ierror_flag=ierror_flag+1
-                            ierror_info(ierror_flag)=' STOP: No blocking candidate found (1)!!!'
-                            Return
-                         End If
-                         i=blok1k2d(it); id1=KpwiPo(i)+n1; id2=KpwiPo(i)+n2
-                         s1=s1-VqpPo(id1)*VqpPo(id2)+UqpPo(id1)*UqpPo(id2)
-                         If(cpu_rkak_reference_needed) s2=s2-half*(UqpPo(id1)*VqpPo(id2)+VqpPo(id1)*UqpPo(id2))
                       End If
-                   End If
-                   n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
-                   If(cpu_rkak_reference_needed) Then
+                      n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
                       rk(n12,m)= s1; rk(n21,m)= s1   !  V V'
                       ak(n12,m)=-s2; ak(n21,m)=-s2   !- U V', ak=half*(pairing density)
-                   End If
-                   ! Store the density matrix \rho
-                   hfbcan(n1,n2)=s1; allhfb(ib)%arr(n1,n2)=s1
-                End Do !n1
-             End Do !n2
-             If(cpu_rkak_reference_needed) Then
+                      ! Store the density matrix \rho for the canonical pass.
+                      hfbcan(n1,n2)=s1; allhfb(ib)%arr(n1,n2)=s1
+                   End Do !n1
+                End Do !n2
                 Call rkak_golden_handle('cpu_ref', iiter, it, ib, nd, kaib, kdib, blok1k2d(it), rk(:,m), ak(:,m))
-             End If
-             If (rkak_golden_target_matches(iiter, it, ib)) Then
-                shadow_ready = .True.
-                shadow_nd = nd
-                shadow_kaib = kaib
-                shadow_kdib = kdib
-                shadow_blocked = 0
-                If (ibiblo == ib) shadow_blocked = blok1k2d(it)
-                shadow_ib = ib
+                If (rkak_golden_target_matches(iiter, it, ib)) Then
+                   shadow_ready = .True.
+                   shadow_nd = nd
+                   shadow_kaib = kaib
+                   shadow_kdib = kdib
+                   shadow_blocked = 0
+                   If (ibiblo == ib) shadow_blocked = blok1k2d(it)
+                   shadow_ib = ib
+                End If
              End If
              ! Debugging: For blocking, test the structure of the HFB matrix in the
              !            quasiparticle basis after blocking
@@ -2451,7 +2476,7 @@ Contains
              !------------------------------------------------------------------
              ! Canonical basis
              !------------------------------------------------------------------
-             If(k1 <= k2) Then
+             If(cpu_rkak_reference_needed .And. k1 <= k2) Then
                 Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro)
                 If(ierror_flag /= 0) Return
              End If

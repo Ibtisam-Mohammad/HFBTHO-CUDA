@@ -405,6 +405,67 @@ Contains
     End Subroutine gpu_diagonalize_brin_block
 
     ! ------------------------------------------------------------------
+    ! High-Level Bridge: Build one HFB block, diagonalize, and pull back only
+    ! the positive-energy qp columns and eigenvalues needed by hfbdiag(it,0).
+    ! ------------------------------------------------------------------
+    Subroutine gpu_diagonalize_brin_block_qp_columns(nd, ibro_start, nhhph, nhhpp, al, d_brin, h_qp_cols, h_qp_eval, info, d_Vqp, d_Uqp, uv_offset)
+      Use HFBTHO_utilities, Only : i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
+      Implicit None
+      Integer, Intent(In) :: nd, ibro_start, nhhph, nhhpp
+      Real(8), Intent(In) :: al
+      Type(C_Ptr), Intent(In) :: d_brin
+      Real(8), Intent(Out) :: h_qp_cols(2*nd,nd)
+      Real(8), Intent(Out) :: h_qp_eval(nd)
+      Integer, Intent(Out) :: info
+      Type(C_Ptr), Intent(In), Optional :: d_Vqp, d_Uqp
+      Integer, Intent(In), Optional :: uv_offset
+
+      Type(C_Ptr) :: d_A, d_W, d_Vcols, d_Ucols
+      Integer(C_Int) :: c_nd, c_nhfb, c_ibro_start, c_nhhph, c_nhhpp, c_info, c_uv_offset
+      Integer :: audit_t0
+      Real(C_Double), Allocatable :: h_v_flat(:), h_u_flat(:)
+
+      c_nd = Int(nd, C_Int)
+      c_nhfb = Int(2*nd, C_Int)
+      c_ibro_start = Int(ibro_start, C_Int)
+      c_nhhph = Int(nhhph, C_Int)
+      c_nhhpp = Int(nhhpp, C_Int)
+
+      Call gpu_allocate_matrices(c_nhfb, c_nhfb, d_A)
+      Call gpu_allocate_matrices(c_nhfb, 1_C_Int, d_W)
+      Call gpu_build_hfb_block_from_brin(c_nd, c_ibro_start, c_nhhph, c_nhhpp, Real(al, C_Double), d_brin, d_A)
+      Call gpu_dsyevd(c_nhfb, d_A, d_W, c_info)
+      info = Int(c_info)
+
+      Allocate(h_v_flat(nd*nd), h_u_flat(nd*nd))
+      Call gpu_allocate_matrices(Int(nd*nd, C_Int), 1_C_Int, d_Vcols)
+      Call gpu_allocate_matrices(Int(nd*nd, C_Int), 1_C_Int, d_Ucols)
+      Call gpu_extract_vu_from_block(c_nd, 0_C_Int, d_A, d_Vcols, d_Ucols)
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_get_matrix_d2h(Int(nd*nd, C_Int), 1_C_Int, d_Vcols, h_v_flat)
+      Call gpu_transfer_audit_end('hfbdiag.qp_v_columns', 'D2H', Int(nd*nd, i8) * 8_i8, audit_t0)
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_get_matrix_d2h(Int(nd*nd, C_Int), 1_C_Int, d_Ucols, h_u_flat)
+      Call gpu_transfer_audit_end('hfbdiag.qp_u_columns', 'D2H', Int(nd*nd, i8) * 8_i8, audit_t0)
+      h_qp_cols(1:nd,1:nd) = Reshape(h_u_flat, (/ nd, nd /))
+      h_qp_cols(nd+1:2*nd,1:nd) = Reshape(h_v_flat, (/ nd, nd /))
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_get_vector_segment_d2h(c_nd, c_nd, d_W, h_qp_eval)
+      Call gpu_transfer_audit_end('hfbdiag.qp_eigenvalues', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
+
+      If (Present(d_Vqp) .And. Present(d_Uqp) .And. Present(uv_offset)) Then
+         c_uv_offset = Int(uv_offset, C_Int)
+         Call gpu_extract_vu_from_block(c_nd, c_uv_offset, d_A, d_Vqp, d_Uqp)
+      End If
+
+      Call gpu_free(d_Vcols)
+      Call gpu_free(d_Ucols)
+      Call gpu_free(d_A)
+      Call gpu_free(d_W)
+      Deallocate(h_v_flat, h_u_flat)
+    End Subroutine gpu_diagonalize_brin_block_qp_columns
+
+    ! ------------------------------------------------------------------
     ! High-Level Bridge: Build one block-local rk/ak shadow from device qp data
     ! ------------------------------------------------------------------
     Subroutine gpu_build_rkak_shadow(nd, kaib, kdib, blocked_k, switch_temp, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, h_rk_block, h_ak_block)
