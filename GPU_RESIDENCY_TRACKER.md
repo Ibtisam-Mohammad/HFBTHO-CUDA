@@ -52,6 +52,7 @@ Golden-reference switch:
 - [x] Iterative `hfbdiag(it,0)` no longer rebuilds the host canonical density matrix unless a CPU reference path actually needs it
 - [x] Iterative GPU `hfbdiag(it,0)` now pulls back only positive-energy qp columns and qp eigenvalues, not full block eigensystems
 - [x] Validated even-even GPU production path now reduces iterative post-diagonalization D2H to qp scalar metadata (`pn`, `Eqp`) only
+- [x] Iterative odd/blocking `hfbdiag(it,0)` now narrows metadata-only pullback to non-blocked blocks when the blocked block is already known
 - [x] Structural post-`hfbdiag()` qp metadata now persists on the GPU for the finite-range path
 - [x] Zero-temperature Gogny path no longer uploads qp metadata in the steady iterative loop
 - [x] GPU-native `rk` / `ak` construction implemented for the active Gogny GPU path
@@ -218,6 +219,15 @@ Current status note:
 - `audit_runs/cr50_brin_tail_audit2`
 - iteration-1 D2H now drops again from `42720` bytes to `64` bytes
 - and the only steady iterative D2H in that slice is `gamdel.brin_constraints`
+- The next `hfbdiag()` narrowing step now applies the metadata-only path to odd/blocking iterations as well, but only on non-blocked blocks and only once the blocked block is already known.
+- This preserves host qp columns where the blocking overlap physics actually uses them while shrinking the non-blocked surface toward the validated even-even behavior.
+- Reference even-even revalidation after this change:
+- `audit_runs/cr50_oddnarrow_evencheck1`
+- `audit_runs/cr50_oddnarrow_evenaudit1`
+- On the Cr50 D1S reference case, the final `ehfb` remains `-542.724908` and the steady iterative audit remains `H2D=0`, `D2H=18544`.
+- An attempted blocked GPU validation currently fails later in the GPU density path, outside the new `hfbdiag()` narrowing itself:
+- `audit_runs/ca49_blockconf_audit1`
+- The immediate next frontier for odd/blocking residency is therefore no longer blanket qp-column pullback inside `hfbdiag()`, but the downstream blocked-path `densit` / GPU `rkak` stability issue.
 - The same device-built `hfbdiag()` path was sanity-checked on the direct-Coulomb substitution slices:
 - `audit_runs/cr50_coulomb_brin_tail_check1`
 - `audit_runs/cr50_coulom1_brin_tail_check1`

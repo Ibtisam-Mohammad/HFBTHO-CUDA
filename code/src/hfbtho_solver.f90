@@ -1564,7 +1564,7 @@ Contains
     Integer(ipr), Intent(In) :: icanon !< - If 1, computes canonical energies and pairing gaps
 
     Logical :: lpr_pwi,norm_to_improve,has_nan_block,shadow_ready,shadow_all_enabled,takeover_enabled,cpu_rkak_reference_needed,use_device_hfb_build, &
-               qpvec_shadow_enabled, qpvec_device_sync_enabled, qp_metadata_only_even_even
+               qpvec_shadow_enabled, qpvec_device_sync_enabled, qp_metadata_only_block, blocked_block_known
     Character(Len=1) :: char1,char2,char3
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
                     n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
@@ -1702,6 +1702,7 @@ Contains
        If(iparenti(it) == 0) blomax(it)=0
        blo123d(it)=0; blok1k2d(it)=0; blocanon(it)=0;
        ibiblo=bloblo(keyblo(it),it)
+       blocked_block_known = (iparenti(it) /= 0) .And. (keyblo(it) /= 0) .And. (ibiblo > 0)
        !------------------------------------------------------------------
        ! Runs over Omega blocks
        !------------------------------------------------------------------
@@ -1782,7 +1783,7 @@ Contains
           ibro_end = ibro + nd*(nd+1)/2
           cpu_rkak_reference_needed = (icanon /= 0) .Or. (.Not. takeover_enabled) .Or. shadow_all_enabled .Or. &
                rkak_golden_target_matches(iiter, it, ib)
-          qp_metadata_only_even_even = .False.
+          qp_metadata_only_block = .False.
 
 #if(USE_ESSL==0)
           !jalwork=26*nhfb; jlwork=10*nhfb
@@ -1793,9 +1794,10 @@ Contains
           ldw=allIALWORK(ib); ldi=allILWORK(ib)
           If(use_device_hfb_build) Then
              qpvec_shadow_enabled = qpvec_shadow_target_matches(iiter, it, ib)
-             qp_metadata_only_even_even = (icanon == 0) .And. qpvec_device_sync_enabled .And. &
-                  (.Not. qpvec_shadow_enabled) .And. (.Not. cpu_rkak_reference_needed) .And. (iparenti(it) == 0)
-             If (qp_metadata_only_even_even) Then
+             qp_metadata_only_block = (icanon == 0) .And. qpvec_device_sync_enabled .And. &
+                  (.Not. qpvec_shadow_enabled) .And. (.Not. cpu_rkak_reference_needed) .And. &
+                  ((iparenti(it) == 0) .Or. (blocked_block_known .And. ib /= ibiblo))
+             If (qp_metadata_only_block) Then
                 Allocate(qp_eval(nd), qp_pn(nd))
                 qp_eval = zero
                 qp_pn = zero
@@ -2160,8 +2162,9 @@ Contains
           nd=id(ib); nhfb=nd+nd; i0=ia(ib); m=ib+(it-1)*nbx; ibro=allibro(ib)
           cpu_rkak_reference_needed = (icanon /= 0) .Or. (.Not. takeover_enabled) .Or. shadow_all_enabled .Or. &
                rkak_golden_target_matches(iiter, it, ib)
-          qp_metadata_only_even_even = (icanon == 0) .And. qpvec_device_sync_enabled .And. &
-               (.Not. qpvec_shadow_target_matches(iiter, it, ib)) .And. (.Not. cpu_rkak_reference_needed) .And. (iparenti(it) == 0)
+          qp_metadata_only_block = (icanon == 0) .And. qpvec_device_sync_enabled .And. &
+               (.Not. qpvec_shadow_target_matches(iiter, it, ib)) .And. (.Not. cpu_rkak_reference_needed) .And. &
+               ((iparenti(it) == 0) .Or. (blocked_block_known .And. ib /= ibiblo))
           !------------------------------------------------------------------
           !                          BLOCKING
           ! Specific blocking:
@@ -2262,7 +2265,7 @@ Contains
           Do k=1,nd
              ndk=k+nd
              ! referent spectra
-             If(qp_metadata_only_even_even) Then
+             If(qp_metadata_only_block) Then
                 pn=allevvk(ib)%arr(k)
              Else
                 pn=zero
@@ -2313,7 +2316,7 @@ Contains
                 !            In other words, UqpPo and VqpPO (to be assigned to
                 !            RVqpN and RUqpN contain *all* spinors irrespective
                 !            cut-off.
-                If(qp_metadata_only_even_even) Then
+                If(qp_metadata_only_block) Then
                    i_uv=i_uv+nd
                 Else
                    Do n2=1,nd
