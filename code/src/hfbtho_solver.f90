@@ -1567,7 +1567,7 @@ Contains
     Integer(ipr), Intent(In) :: icanon !< - If 1, computes canonical energies and pairing gaps
 
     Logical :: lpr_pwi,norm_to_improve,has_nan_block,shadow_ready,shadow_all_enabled,takeover_enabled,cpu_rkak_reference_needed,use_device_hfb_build, &
-               qpvec_shadow_enabled, qpvec_device_sync_enabled, qp_metadata_only_block, blocked_block_known, gpu_scalar_metadata_enabled
+               qpvec_shadow_enabled, qpvec_device_sync_enabled, qp_metadata_only_block, blocked_block_known, gpu_scalar_metadata_enabled, qpvec_live_sync_enabled
     Character(Len=1) :: char1,char2,char3
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
                     n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
@@ -1805,6 +1805,7 @@ Contains
           cpu_rkak_reference_needed = (icanon /= 0) .Or. (.Not. takeover_enabled) .Or. shadow_all_enabled .Or. &
                rkak_golden_target_matches(iiter, it, ib)
           qp_metadata_only_block = .False.
+          qpvec_live_sync_enabled = qpvec_device_sync_enabled .And. ((.Not. norm_to_improve) .Or. ((iparenti(it) /= 0) .And. (ib == ibiblo)))
 
 #if(USE_ESSL==0)
           !jalwork=26*nhfb; jlwork=10*nhfb
@@ -1854,7 +1855,7 @@ Contains
                 qp_eval = zero
                 qp_cols = zero
                 ier = 0
-                If (qpvec_device_sync_enabled .And. (.Not. norm_to_improve)) Then
+                If (qpvec_live_sync_enabled) Then
                    Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier, &
                         d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
                 Else
@@ -1889,14 +1890,14 @@ Contains
 
              ier = 0
              If (qpvec_shadow_enabled) Then
-                If (qpvec_device_sync_enabled .And. (.Not. norm_to_improve)) Then
+                If (qpvec_live_sync_enabled) Then
                    Call gpu_diagonalize_brin_block(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, eigenf, eigenv, ier, &
                         d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset, h_Vqp_shadow=qp_v_shadow, h_Uqp_shadow=qp_u_shadow)
                 Else
                    Call gpu_diagonalize_brin_block(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, eigenf, eigenv, ier, &
                         h_Vqp_shadow=qp_v_shadow, h_Uqp_shadow=qp_u_shadow)
                 End If
-             Else If (qpvec_device_sync_enabled .And. (.Not. norm_to_improve)) Then
+             Else If (qpvec_live_sync_enabled) Then
                 Call gpu_diagonalize_brin_block(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, eigenf, eigenv, ier, &
                      d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
              Else
@@ -2185,8 +2186,11 @@ Contains
           If(Allocated(hfbmat)) Deallocate(hfbmat)
        End Do ! ib
 #endif
+       qpvec_diag_uv_offset = 0
        Do ib=1,NB
           nd=id(ib); nhfb=nd+nd; i0=ia(ib); m=ib+(it-1)*nbx; ibro=allibro(ib)
+          qpvec_block_uv_offset = qpvec_diag_uv_offset
+          qpvec_diag_uv_offset = qpvec_diag_uv_offset + nd*nd
           cpu_rkak_reference_needed = (icanon /= 0) .Or. (.Not. takeover_enabled) .Or. shadow_all_enabled .Or. &
                rkak_golden_target_matches(iiter, it, ib)
           qp_metadata_only_block = (icanon == 0) .And. qpvec_device_sync_enabled .And. &

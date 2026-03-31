@@ -131,6 +131,9 @@ Status:
 - non-blocked blocks are already narrowed
 - the physically blocked block still uses host-visible qp columns for overlap tracking and blocked-state bookkeeping
 - a blocked-overlap golden harness now exists at the exact host bookkeeping boundary, so future ownership changes can be checked against a saved odd Gogny reference before touching production logic
+- the blocked-path residency blocker that came from stale persistent qp slices is resolved:
+  second-pass `qpvec` block offsets are now recomputed correctly inside [hfbdiag()](/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/code/src/hfbtho_solver.f90)
+  and the actually blocked block keeps its device qp columns synchronized through inner-normalization passes
 
 ### Tier 3: Canonical / Final Output / Reporting Path
 These are not the steady iterative hot loop, but they are still not fully resident:
