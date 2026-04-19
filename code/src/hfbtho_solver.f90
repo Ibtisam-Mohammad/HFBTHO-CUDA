@@ -125,7 +125,7 @@ Module HFBTHO_solver
   Use HFBTHO_utilities
   Use Iso_C_Binding
   Use HFBTHO_GPU
-  Use HFBTHO_Gogny, Only : gpu_copy_gogny_constants
+  Use HFBTHO_Gogny, Only : gpu_copy_gogny_constants, gogny_fields_device_authoritative
 
   Implicit None
 
@@ -147,10 +147,10 @@ Contains
   !=======================================================================
   Subroutine HFBTHO_DFT_SOLVER(filename_binary)
     Use HFBTHO_GPU
-    Use UNEDF, Only : read_UNEDF_NAMELIST,print_functional_parameters,is_NEDF
+    Use UNEDF, Only : read_UNEDF_NAMELIST,print_functional_parameters,is_NEDF,finite_range,coulomb_gaussian
     Use HFBTHO_io, Only : set_ASCII_filenames,inout,VERSION_READ
     Use HFBTHO_Gauss, Only : gausspoints,gaupol
-    Use HFBTHO_Gogny, Only : matrix_elements_calculated
+    Use HFBTHO_Gogny, Only : matrix_elements_calculated,gogny_matrix_elements,gpu_copy_gogny_constants
     Use HFBTHO_multipole_moments, Only : numberCons,multLambda,multLag,multRequested
     Use HFBTHO_PNP, Only : keypjn,keypjp,iproj,npr1pj,npr2pj
 
@@ -264,7 +264,7 @@ Contains
        If(ILST <= 0) Then
           icacou=0; icahartree=0
           Call Flush(6)
-          Call preparer(.True.)
+          Call preparer(.True., .True.)
           Call Flush(6)
           If(ierror_flag /= 0) Return
           ! Reading input file: if not possible, start from scratch
@@ -290,6 +290,10 @@ Contains
                    Call read_UNEDF_NAMELIST(skyrme,noForces)
                 End If
                 If(do_print == 1) Call print_functional_parameters(skyrme) ! print new coupling constants (read from file)
+             End If
+             If(finite_range .Or. coulomb_gaussian) Then
+                Call gogny_matrix_elements()
+                Call gpu_copy_gogny_constants()
              End If
              Do it=1,2
                 tz(it) = Real(npr(it),Kind=pr)
@@ -930,7 +934,7 @@ Contains
   !> quadrature grid; computes matrix elements of the Gogny force (if finite range); prints a
   !> summary information of the run.
   !=======================================================================
-  Subroutine preparer(lpr)
+  Subroutine preparer(lpr, defer_finite_range)
     Use math, Only : gfv
     Use UNEDF, Only : print_functional_parameters,hb0_charge_dependent,hbzero,hbzeron,hbzerop,use_cm_cor, &
                       finite_range,coulomb_gaussian,e2charg,set_all_gaussians,n_g_coul
@@ -950,9 +954,14 @@ Contains
                        nbroyden,amn,drhoi,icou,icstr,kindhfb,neckRequested,pjmassNZ,q,r0,r02,r04
 
     Logical, Intent(In) :: lpr !< - Prints (or not) some information
+    Logical, Intent(In), Optional :: defer_finite_range !< Skip expensive finite-range matrix build until restart/read decision
 
     Integer(ipr) :: iw,l,icount
+    Logical :: build_finite_range
     Real(pr) :: amas_base
+
+    build_finite_range = .True.
+    If(Present(defer_finite_range)) build_finite_range = .Not. defer_finite_range
 
     If(n00 == 0) Then
        ierror_flag=ierror_flag+1
@@ -1243,9 +1252,11 @@ Contains
     Call gaupol(lpr)              ! basis wf at gauss mesh points
     Call coordinateLST()          ! coordinate LST
     If(ierror_flag /= 0) Return
-    If(finite_range .Or. coulomb_gaussian) Call gogny_matrix_elements()
-   ! [GPU FIX] Ensure constants are copied immediately after calculation
-   If(finite_range .Or. coulomb_gaussian) Call gpu_copy_gogny_constants()
+    If((finite_range .Or. coulomb_gaussian) .And. build_finite_range) Then
+       Call gogny_matrix_elements()
+       ! [GPU FIX] Ensure constants are copied immediately after calculation
+       Call gpu_copy_gogny_constants()
+    End If
    Call Flush(6)
     If(ierror_flag /= 0) Return
     
@@ -1276,14 +1287,14 @@ Contains
     Use HFBTHO_THO, Only : decay
     Use HFBTHO_multipole_moments, Only : numberCons
     Use HFBTHO_Lipkin, Only : ala2
-    Use HFBTHO_utilities, Only : rkak_golden_handle
+    Use HFBTHO_utilities, Only : rkak_golden_handle, hfbdiag_gpu_is_enabled, hfbdiag_gpu_large_is_enabled, hfbdiag_trace_is_enabled
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use HFBTHO_GPU_State, Only : gpu_state_sync_rkak_host_to_device, gpu_state_mark_rkak_dirty, gpu_state_rkak_is_ready, &
                                  gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO, Only : do_print,iLST1,iLST,b0,n00,inin,npr,iasswrong,iError_in_HO,iError_in_THO,iter_fail, &
                        mini,maxi,iiter,ass,del,frdel,bbroyden,si,xmix,bet,etot,varmas,rms,ept,frept,alast, &
                        wct_gogny,iter_fail,iter_fail_max,ierror_flag,ierror_info,epsi,siold,xmax,kindhfb,ala, &
-                       itass,itmin,itmax,brin,Main_State
+                       itass,itmin,itmax,brin,Main_State,switch_on_temperature,wel_file_read_attempted,nkblo_INI
 
 
     Logical, Intent(In) :: lpr !< - Prints (or not) some information on the output
@@ -1294,8 +1305,8 @@ Contains
     Integer(ipr) :: iw,it,ite,audit_t0
     Integer(ipr) :: wct1,wct2,countrate,countmax
     Integer(ipr) :: wct_tmp1, wct_tmp2
-    Real(pr) :: time_diag, time_expect, time_field
-    Logical :: iter_conv, do_broyden, exit_loop
+    Real(pr) :: time_diag, time_expect, time_field, time_gamdel
+    Logical :: iter_conv, do_broyden, exit_loop, iter_trace_enabled
 
     !---------------------------------------------------
     ! print to screen('lout')/thoout.dat('lfile')
@@ -1338,6 +1349,7 @@ Contains
     !---------------------------------------------------------------------
     iError_in_HO=0; iError_in_THO=0; time=0.0_pr; time5=0.0_pr; iter_fail=0
     iter_conv=.false.; do_broyden=.true.; exit_loop=.false.
+    iter_trace_enabled = hfbdiag_trace_is_enabled() .And. (n00 > 12)
     If(maxi == 0) exit_loop=.true.
     Do ite=mini,maxi+2 ! +1 for no broyden, +1 for final printout
        !-------------------------------------------------
@@ -1399,6 +1411,11 @@ Contains
        !-------------------------------------------------
        Call system_clock(wct1,countrate,countmax)
        If(do_broyden) iiter=ite
+       If(iter_trace_enabled) Then
+          Write(*,'(a,3(a,i0,1x),2(a,l1,1x))') '[ITER_TRACE] begin', ' iter=', iiter, ' ite=', ite, ' n00=', n00, &
+               ' do_broyden=', do_broyden, ' exit_loop=', exit_loop
+          Call Flush(6)
+       End If
        If(IEEE_IS_NAN(ala(1)) .Or. IEEE_IS_NAN(ala(2))) Then
           ierror_flag=ierror_flag+1
           Write(ierror_info(ierror_flag),'("STOP: ala became NaN before hfbdiag at iteration ",i0)') iiter
@@ -1409,54 +1426,110 @@ Contains
        ! hfbdiag
        !-------------------------------------------------
 #if(USE_GPU==1)
-       Call gpu_state_mark_rkak_dirty()
-       ! d_brin already holds the post-Broyden mixed vector on the steady GPU path.
-       ! Only re-upload host brin when the CPU has actually changed ownership.
-       Block
-          Use Iso_C_Binding
-          Use HFBTHO_GPU
-          Use HFBTHO, Only : Main_State
-          If (.Not. C_Associated(Main_State%d_brin)) Then
-             Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
-          End If
-          If (.Not. gpu_state_brin_is_ready()) Then
-             Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
-             Call gpu_transfer_audit_end('iter.brin', 'H2D', Int(Size(brin), i8) * 8_i8, audit_t0)
-             Call gpu_state_mark_brin_ready()
-          End If
-       End Block
+       If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+            (.Not. Any(nkblo_INI /= 0))) Then
+          Call gpu_state_mark_rkak_dirty()
+          ! d_brin already holds the post-Broyden mixed vector on the steady GPU path.
+          ! Only re-upload host brin when the CPU has actually changed ownership.
+          Block
+             Use Iso_C_Binding
+             Use HFBTHO_GPU
+             Use HFBTHO, Only : Main_State
+             If (.Not. C_Associated(Main_State%d_brin)) Then
+                Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
+             End If
+             If (.Not. gpu_state_brin_is_ready()) Then
+                Call gpu_transfer_audit_begin(audit_t0)
+                Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
+                Call gpu_transfer_audit_end('iter.brin', 'H2D', Int(Size(brin), i8) * 8_i8, audit_t0)
+                Call gpu_state_mark_brin_ready()
+             End If
+          End Block
+       End If
 #endif
 
        Do it=itmin,itmax
+          If(iter_trace_enabled) Then
+             Write(*,'(a,2(a,i0,1x))') '[ITER_TRACE] hfbdiag_start', ' iter=', iiter, ' it=', it
+             Call Flush(6)
+          End If
           Call hfbdiag(it,0) ! HFB diagonalization with minimal canonical
           If(ierror_flag /= 0) Return
+          If(iter_trace_enabled) Then
+             Call system_clock(wct_tmp2,countrate,countmax)
+             Write(*,'(a,2(a,i0,1x),a,es13.5)') '[ITER_TRACE] hfbdiag_end', ' iter=', iiter, ' it=', it, &
+                  ' elapsed_since_iter_begin=', Real(wct_tmp2-wct1,Kind=pr)/Real(countrate,Kind=pr)
+             Call Flush(6)
+          End If
        End Do
 #if(USE_GPU==1)
-       If (.Not. gpu_state_rkak_is_ready()) Then
+       If (((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+            (.Not. Any(nkblo_INI /= 0)) .And. (.Not. gpu_state_rkak_is_ready())) Then
+          If(iter_trace_enabled) Then
+             Call system_clock(wct_tmp1,countrate,countmax)
+             Write(*,'(a,a,i0)') '[ITER_TRACE] rkak_sync_start', ' iter=', iiter
+             Call Flush(6)
+          End If
           Call gpu_state_sync_rkak_host_to_device(Main_State%rk, Main_State%ak, Main_State%d_rk, Main_State%d_ak, 'iter')
+          If(iter_trace_enabled) Then
+             Call system_clock(wct_tmp2,countrate,countmax)
+             Write(*,'(a,a,i0,a,es13.5)') '[ITER_TRACE] rkak_sync_end', ' iter=', iiter, &
+                  ' seconds=', Real(wct_tmp2-wct_tmp1,Kind=pr)/Real(countrate,Kind=pr)
+             Call Flush(6)
+          End If
        End If
 #endif
        Call system_clock(wct_tmp2,countrate,countmax)
        time_diag = (Real(wct_tmp2-wct1,Kind=pr))/Real(countrate,Kind=pr)
+       If(iter_trace_enabled) Then
+          Write(*,'(a,a,i0,a,es13.5)') '[ITER_TRACE] diag_stage_end', ' iter=', iiter, ' seconds=', time_diag
+          Call Flush(6)
+       End If
        !-------------------------------------------------
        ! expect (->densit, coulomb), field, gamdel
        !-------------------------------------------------
        Call system_clock(wct_tmp1,countrate,countmax)
+       If(iter_trace_enabled) Then
+          Write(*,'(a,a,i0)') '[ITER_TRACE] expect_start', ' iter=', iiter
+          Call Flush(6)
+       End If
        Call expect(.False.) ! expectation values
        Call system_clock(wct_tmp2,countrate,countmax)
        time_expect = (Real(wct_tmp2-wct_tmp1,Kind=pr))/Real(countrate,Kind=pr)
+       If(iter_trace_enabled) Then
+          Write(*,'(a,a,i0,a,es13.5)') '[ITER_TRACE] expect_end', ' iter=', iiter, ' seconds=', time_expect
+          Call Flush(6)
+       End If
 
        If(numberCons > 0) Call getLagrange(ite) ! new Lagrange parameters for constraints
        If(ierror_flag /= 0) Return
 
        Call system_clock(wct_tmp1,countrate,countmax)
+       If(iter_trace_enabled) Then
+          Write(*,'(a,a,i0)') '[ITER_TRACE] field_start', ' iter=', iiter
+          Call Flush(6)
+       End If
        Call field() ! new fields
        Call system_clock(wct_tmp2,countrate,countmax)
        time_field = (Real(wct_tmp2-wct_tmp1,Kind=pr))/Real(countrate,Kind=pr)
+       If(iter_trace_enabled) Then
+          Write(*,'(a,a,i0,a,es13.5)') '[ITER_TRACE] field_end', ' iter=', iiter, ' seconds=', time_field
+          Call Flush(6)
+       End If
 
        If(ierror_flag /= 0) Return
+       Call system_clock(wct_tmp1,countrate,countmax)
+       If(iter_trace_enabled) Then
+          Write(*,'(a,a,i0)') '[ITER_TRACE] gamdel_start', ' iter=', iiter
+          Call Flush(6)
+       End If
        Call gamdel(.false.,do_broyden) ! new HFB matrix (GPU Timer is inside)
+       Call system_clock(wct_tmp2,countrate,countmax)
+       time_gamdel = (Real(wct_tmp2-wct_tmp1,Kind=pr))/Real(countrate,Kind=pr)
+       If(iter_trace_enabled) Then
+          Write(*,'(a,a,i0,a,es13.5)') '[ITER_TRACE] gamdel_end', ' iter=', iiter, ' seconds=', time_gamdel
+          Call Flush(6)
+       End If
        If(ierror_flag /= 0) Return
        !-------------------------------------------------
        ! Dumping control (old linear mixing)
@@ -1475,6 +1548,11 @@ Contains
        call system_clock(wct2,countrate,countmax)
        time=(wct2-wct1)/real(countrate,kind=pr)
        time5=time5+time
+       If(iter_trace_enabled) Then
+          Write(*,'(a,a,i0,5(a,es13.5,1x))') '[ITER_TRACE] end', ' iter=', iiter, ' total_seconds=', time, &
+               ' diag=', time_diag, ' expect=', time_expect, ' field=', time_field, ' gamdel=', time_gamdel
+          Call Flush(6)
+       End If
        Call gpu_transfer_audit_report_iteration(iiter)
     End Do
 
@@ -1541,13 +1619,16 @@ Contains
   Subroutine hfbdiag(it,icanon)
     Use UNEDF, Only : finite_range, coulomb_gaussian
     Use, Intrinsic :: IEEE_ARITHMETIC
+    Use HFBTHO_multipole_moments, Only : numberCons
 	    Use HFBTHO_utilities, Only : rkak_golden_handle, rkak_golden_target_matches, rkak_golden_compare_candidate, rkak_shadow_all_is_enabled, &
 	                                 rkak_gpu_takeover_is_enabled, qpvec_shadow_target_matches, qpvec_device_sync_is_enabled, &
 	                                 rkak_golden_mode_is_enabled, qpvec_shadow_is_enabled, block_golden_target_matches, block_golden_handle, &
-                                   block_gpu_takeover_is_enabled, block_gpu_compare_is_enabled
+	                                   block_gpu_takeover_is_enabled, block_gpu_compare_is_enabled, hfbdiag_gpu_is_enabled, hfbdiag_gpu_large_is_enabled, &
+	                                   force_cpu_densit_is_enabled, hfbdiag_gpu_large_device_qp_is_enabled, metadata_rkak_shadow_is_enabled, &
+	                                   metadata_rkak_shadow_target_matches, hfbdiag_trace_is_enabled, densit_gpu_large_is_enabled
 	    Use HFBTHO_GPU
 	    Use HFBTHO_GPU_State, Only : gpu_state_sync_qp_host_to_device, gpu_state_sync_qp_metadata_host_to_device, gpu_state_ensure_qp_capacity, &
-	                                 gpu_state_mark_rkak_ready, gpu_state_mark_qp_scalar_metadata_dirty, gpu_state_mark_qp_scalar_metadata_ready, &
+	                                 gpu_state_mark_rkak_dirty, gpu_state_mark_rkak_ready, gpu_state_mark_qp_scalar_metadata_dirty, gpu_state_mark_qp_scalar_metadata_ready, &
 	                                 d_RVqpN_persist, d_RVqpP_persist, d_RUqpN_persist, d_RUqpP_persist, &
 	                                 d_KpwiN_persist, d_KpwiP_persist, d_KqpN_persist, d_KqpP_persist, d_fn_T_persist, d_fp_T_persist, &
 	                                 d_qp_pnN_persist, d_qp_pnP_persist, d_qp_evalN_persist, d_qp_evalP_persist
@@ -1557,9 +1638,9 @@ Contains
                        allhfb,allevvk,allalwork,alllwork,allIALWORK,allILWORK,allISUPPZ,allibro,basis_HFODD,nbx,pwi, &
                        nhhdim,nb,si,sumnz,inner,entropy,ala,iparenti,blomax,debug_solver,kindhfb, &
                        blo123d,blok1k2d,blok1k2,blocanon,bloblo,lcanon,id,ia,iiter,blocking_never_done,hb0n,hb0p, &
-                       keyblo,ierror_flag,blocross,do_print,nkblo_INI,iasswrong,tz,cutoff_tol,ndx2, &
+                       keyblo,ierror_flag,blocross,do_print,nkblo_INI,iasswrong,tz,cutoff_tol,ndx2,wel_file_read_attempted, &
                        switch_on_temperature,temper,zhfb,hfb,hfb1,eresbl,erhfb,drhfb,rk,ak,brin,ierror_info,blo123,protn, &
-                       tb,ereslbl,uk,ka,kd,alast,frept,ass,ept
+                       tb,ereslbl,uk,ka,kd,alast,frept,ass,ept,n00
 #if(USE_OPENMP==1)
     Use omp_lib
 #endif
@@ -1569,14 +1650,19 @@ Contains
 
     Logical :: lpr_pwi,norm_to_improve,has_nan_block,shadow_ready,shadow_all_enabled,takeover_enabled,cpu_rkak_reference_needed,use_device_hfb_build, &
                qpvec_shadow_enabled, qpvec_device_sync_enabled, qp_metadata_only_block, blocked_block_known, gpu_scalar_metadata_enabled, qpvec_live_sync_enabled, &
-               block_gpu_takeover_enabled, block_gpu_compare_enabled, block_gpu_scoring_active
+               block_gpu_takeover_enabled, block_gpu_compare_enabled, block_gpu_scoring_active, metadata_shadow_enabled, metadata_shadow_block, metadata_shadow_ready, &
+               hfbdiag_trace_enabled_local, large_device_qp_cpu_reference
     Character(Len=1) :: char1,char2,char3
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
                     n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
-    Integer(ipr) :: audit_t0,shadow_nd,shadow_kaib,shadow_kdib,shadow_blocked,shadow_ib,takeover_blocks, qpvec_diag_uv_offset, qpvec_block_uv_offset, qpmeta_diag_offset
+    Integer(ipr) :: audit_t0,shadow_nd,shadow_kaib,shadow_kdib,shadow_blocked,shadow_ib,takeover_blocks, qpvec_diag_uv_offset, qpvec_block_uv_offset, qpmeta_diag_offset, &
+                    brin_block_max_index, brin_size_host, trace_gpu_calls, trace_metadata_calls, trace_qpcol_calls, trace_full_calls, trace_cpu_calls, &
+                    trace_loop_blocks
+    Integer :: trace_count_rate, trace_loop_start, trace_loop_end, trace_diag_start, trace_diag_end
     Real(pr) :: al,al2,emin,hla,dla,pn,eqpe,ela,enb,ekb,s1,s2,s3,alnorm,sitest,fac1,fac2,fT,exponent, &
                 VL,VU,ABSTOL,buffer,shadow_all_max_rk,shadow_all_max_ak,block_max_rk,block_max_ak,qpvec_max_pos,qpvec_max_pos_swap, &
-                qpvec_max_neg,qpvec_max_neg_swap,qpvec_col_diff, al_ref_hfb, gpu_sum_pn, gpu_emin, gpu_alnorm
+                qpvec_max_neg,qpvec_max_neg_swap,qpvec_col_diff, al_ref_hfb, gpu_sum_pn, gpu_emin, gpu_alnorm, trace_loop_seconds, trace_diag_seconds, &
+                trace_gpu_seconds, trace_cpu_seconds
     Integer(ipr) :: shadow_all_blocks,shadow_all_worst_ib,blocked_ib
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Real(pr), Pointer :: EqpPo(:),VqpPo(:),UqpPo(:),f_T(:)
@@ -1589,6 +1675,7 @@ Contains
     Real(pr), External :: DLAMCH
 
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',0)
+    hfbdiag_trace_enabled_local = hfbdiag_trace_is_enabled() .And. (n00 > 12)
     shadow_ready = .False.
     shadow_nd = 0
     shadow_kaib = 0
@@ -1596,6 +1683,8 @@ Contains
     shadow_blocked = 0
     shadow_ib = 0
     shadow_all_enabled = rkak_shadow_all_is_enabled()
+    metadata_shadow_enabled = metadata_rkak_shadow_is_enabled()
+    metadata_shadow_ready = .False.
     shadow_all_max_rk = zero
     shadow_all_max_ak = zero
     shadow_all_blocks = 0
@@ -1607,16 +1696,44 @@ Contains
     block_gpu_takeover_enabled = .False.
     block_gpu_compare_enabled = .False.
     gpu_scalar_metadata_enabled = .False.
+    large_device_qp_cpu_reference = .False.
     al_ref_hfb = zero
     gpu_sum_pn = zero
     gpu_emin = zero
     gpu_alnorm = zero
 #if(USE_GPU==1)
-    If(debug_solver < 2) use_device_hfb_build = .True.
+    If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0))) use_device_hfb_build = .True.
+    If(.Not. use_device_hfb_build) takeover_enabled = .False.
     If(use_device_hfb_build .And. icanon == 0) qpvec_device_sync_enabled = qpvec_device_sync_is_enabled()
     If(use_device_hfb_build .And. icanon == 0) block_gpu_takeover_enabled = block_gpu_takeover_is_enabled()
     If(use_device_hfb_build .And. icanon == 0) block_gpu_compare_enabled = block_gpu_compare_is_enabled()
-    gpu_scalar_metadata_enabled = use_device_hfb_build .And. qpvec_device_sync_enabled .And. takeover_enabled .And. finite_range .And. (icanon == 0) .And. &
+    If(use_device_hfb_build .And. force_cpu_densit_is_enabled()) Then
+       ! CPU densit() consumes host qp amplitudes, so do not take a
+       ! metadata-only/device-owned qp path when that fallback is forced.
+       takeover_enabled = .False.
+       qpvec_device_sync_enabled = .False.
+       block_gpu_takeover_enabled = .False.
+       block_gpu_compare_enabled = .False.
+    End If
+    If(use_device_hfb_build .And. n00 > 12 .And. hfbdiag_gpu_large_is_enabled() .And. (.Not. hfbdiag_gpu_large_device_qp_is_enabled())) Then
+       ! Large-basis opt-in only covers GPU HFB block diagonalization for now.
+       ! Keep qp vectors and rk/ak CPU-owned until the device-owned path is validated.
+       takeover_enabled = .False.
+       qpvec_device_sync_enabled = .False.
+       block_gpu_takeover_enabled = .False.
+       block_gpu_compare_enabled = .False.
+    End If
+    If(use_device_hfb_build .And. n00 > 12 .And. hfbdiag_gpu_large_is_enabled() .And. hfbdiag_gpu_large_device_qp_is_enabled()) Then
+       ! The large-basis metadata-only path leaves host qp amplitudes invalid
+       ! for CPU densit(). It is only allowed to skip the CPU rk/ak reference
+       ! when the large-basis GPU density path owns densit() as well.
+       large_device_qp_cpu_reference = .Not. densit_gpu_large_is_enabled()
+    End If
+    gpu_scalar_metadata_enabled = use_device_hfb_build .And. qpvec_device_sync_enabled .And. takeover_enabled .And. finite_range .And. &
+         (icanon == 0) .And. (.Not. basis_HFODD) .And. &
+         (numberCons == 0) .And. &
          (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. (.Not. shadow_all_enabled) .And. &
          (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. qpvec_shadow_is_enabled())
 #endif
@@ -1671,8 +1788,9 @@ Contains
        Call Bind_Globals(Main_State)
        
 #if(USE_GPU==1)
-       ! Phase 5: Allocate Batched Eigensolver arrays
-       If(.Not. C_Associated(Main_State%d_all_eigenvectors)) Then
+       ! Phase 5 batched eigensolver storage is large and only useful when
+       ! the HFB diagonalization GPU path is actually eligible.
+       If(use_device_hfb_build .And. (.Not. C_Associated(Main_State%d_all_eigenvectors))) Then
           Block
              Integer(C_Int) :: total_mat_size, total_vec_size
              total_mat_size = 0; total_vec_size = 0
@@ -1684,6 +1802,13 @@ Contains
              Call gpu_allocate_matrices(total_mat_size, 1_C_Int, Main_State%d_all_eigenvectors)
              Call gpu_allocate_matrices(total_vec_size, 1_C_Int, Main_State%d_all_eigenvalues)
           End Block
+       Else If((.Not. use_device_hfb_build) .And. C_Associated(Main_State%d_all_eigenvectors)) Then
+          Call gpu_free(Main_State%d_all_eigenvectors)
+          Main_State%d_all_eigenvectors = C_NULL_PTR
+          If(C_Associated(Main_State%d_all_eigenvalues)) Then
+             Call gpu_free(Main_State%d_all_eigenvalues)
+             Main_State%d_all_eigenvalues = C_NULL_PTR
+          End If
        End If
 #endif
     End If
@@ -1715,6 +1840,21 @@ Contains
     Do While(norm_to_improve)
 
        inner(it)=inner(it)+1
+       trace_gpu_calls = 0
+       trace_metadata_calls = 0
+       trace_qpcol_calls = 0
+       trace_full_calls = 0
+       trace_cpu_calls = 0
+       trace_loop_blocks = 0
+       trace_gpu_seconds = zero
+       trace_cpu_seconds = zero
+       trace_loop_seconds = zero
+       If(hfbdiag_trace_enabled_local) Then
+          Call system_clock(trace_loop_start, trace_count_rate)
+          Write(*,'(a,4(a,i0,1x),2(a,es13.5,1x),a,l1)') '[HFBDIAG_TRACE] loop_begin', ' iter=', iiter, ' it=', it, &
+               ' inner=', inner(it), ' n00=', n00, ' sumnz_in=', sumnz(it), ' sitest=', sitest, ' norm_to_improve=', norm_to_improve
+          Call Flush(6)
+       End If
 
        If(Abs(sumnz(it)) < sitest .Or. inner(it) == 20) norm_to_improve=.False.
        sumnz(it)=zero; entropy(it)=zero; v2min(it)=one; Dispersion(it)=zero
@@ -1804,12 +1944,14 @@ Contains
        tid = 0
        Do ib=1,nb
           nd=id(ib); nhfb=nd+nd; i0=ia(ib); m=ib+(it-1)*nbx; ibro=allibro(ib)
+          If(hfbdiag_trace_enabled_local) trace_loop_blocks = trace_loop_blocks + 1
           qpvec_block_uv_offset = qpvec_diag_uv_offset
           qpvec_diag_uv_offset = qpvec_diag_uv_offset + nd*nd
           buffer = ala(it)
           ibro_end = ibro + nd*(nd+1)/2
-          cpu_rkak_reference_needed = (icanon /= 0) .Or. (.Not. takeover_enabled) .Or. shadow_all_enabled .Or. &
-               rkak_golden_target_matches(iiter, it, ib)
+          metadata_shadow_block = metadata_rkak_shadow_target_matches(iiter, it, ib)
+          cpu_rkak_reference_needed = (icanon /= 0) .Or. (.Not. takeover_enabled) .Or. large_device_qp_cpu_reference .Or. shadow_all_enabled .Or. &
+               rkak_golden_target_matches(iiter, it, ib) .Or. metadata_shadow_block
           qp_metadata_only_block = .False.
           qpvec_live_sync_enabled = qpvec_device_sync_enabled .And. ((.Not. norm_to_improve) .Or. ((iparenti(it) /= 0) .And. (ib == ibiblo)))
 
@@ -1821,8 +1963,24 @@ Contains
 #endif
           ldw=allIALWORK(ib); ldi=allILWORK(ib)
           If(use_device_hfb_build) Then
+             brin_size_host = Size(brin)
+             brin_block_max_index = nhhpp + ibro + nd*(nd+1)/2
+             If(brin_block_max_index > brin_size_host .Or. nhhph + ibro + 1 < 1 .Or. nhhpp + ibro + 1 < 1) Then
+                Write(*,'(a,8(a,i0,1x))') '[GPU_HFBDIAG_BOUNDS] falling back to CPU:', ' iter=', iiter, ' it=', it, ' ib=', ib, &
+                     ' nd=', nd, ' ibro=', ibro, ' nhhph=', nhhph, ' nhhpp=', nhhpp, ' brin_size=', brin_size_host
+                Call Flush(6)
+                use_device_hfb_build = .False.
+             Else If(hfbdiag_gpu_large_is_enabled() .And. n00 > 12 .And. iiter <= 1 .And. hfbdiag_trace_enabled_local) Then
+                Write(*,'(a,9(a,i0,1x))') '[GPU_HFBDIAG_BOUNDS] large opt-in block:', ' iter=', iiter, ' it=', it, ' ib=', ib, &
+                     ' nd=', nd, ' ibro=', ibro, ' pairs=', nd*(nd+1)/2, ' nhhph=', nhhph, ' nhhpp=', nhhpp, &
+                     ' max_index=', brin_block_max_index, ' brin_size=', brin_size_host
+                Call Flush(6)
+             End If
+          End If
+          If(use_device_hfb_build) Then
              qpvec_shadow_enabled = qpvec_shadow_target_matches(iiter, it, ib)
-             qp_metadata_only_block = (icanon == 0) .And. qpvec_device_sync_enabled .And. &
+             qp_metadata_only_block = (icanon == 0) .And. qpvec_device_sync_enabled .And. (.Not. switch_on_temperature) .And. &
+                  (numberCons == 0) .And. &
                   (.Not. qpvec_shadow_enabled) .And. (.Not. cpu_rkak_reference_needed) .And. &
                   ((iparenti(it) == 0) .Or. (blocked_block_known .And. ib /= ibiblo))
              If (qp_metadata_only_block) Then
@@ -1830,15 +1988,47 @@ Contains
                 allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
                 allevvk(ib)%arr(1:nhfb) = zero
                 If (gpu_scalar_metadata_enabled) Then
+                   If(hfbdiag_trace_enabled_local) Then
+                      Call system_clock(trace_diag_start, trace_count_rate)
+                      Write(*,'(a,5(a,i0,1x),a)') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
+                           ' ib=', ib, ' nd=', nd, ' branch=metadata_device'
+                      Call Flush(6)
+                   End If
                    Call gpu_diagonalize_brin_block_device_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, ier, &
                         d_qp_pn_active, d_qp_eval_active, qpmeta_diag_offset, d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+                   If(hfbdiag_trace_enabled_local) Then
+                      Call system_clock(trace_diag_end)
+                      trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
+                      trace_gpu_seconds = trace_gpu_seconds + trace_diag_seconds
+                      trace_gpu_calls = trace_gpu_calls + 1
+                      trace_metadata_calls = trace_metadata_calls + 1
+                      Write(*,'(a,6(a,i0,1x),a,es13.5)') '[HFBDIAG_TRACE_BLOCK] end', ' iter=', iiter, ' it=', it, &
+                           ' inner=', inner(it), ' ib=', ib, ' nd=', nd, ' ier=', ier, ' seconds=', trace_diag_seconds
+                      Call Flush(6)
+                   End If
                    qpmeta_diag_offset = qpmeta_diag_offset + nd
                 Else
                    Allocate(qp_eval(nd), qp_pn(nd))
                    qp_eval = zero
                    qp_pn = zero
+                   If(hfbdiag_trace_enabled_local) Then
+                      Call system_clock(trace_diag_start, trace_count_rate)
+                      Write(*,'(a,5(a,i0,1x),a)') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
+                           ' ib=', ib, ' nd=', nd, ' branch=metadata_even_even'
+                      Call Flush(6)
+                   End If
                    Call gpu_diagonalize_brin_block_even_even_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_pn, qp_eval, ier, &
                         d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+                   If(hfbdiag_trace_enabled_local) Then
+                      Call system_clock(trace_diag_end)
+                      trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
+                      trace_gpu_seconds = trace_gpu_seconds + trace_diag_seconds
+                      trace_gpu_calls = trace_gpu_calls + 1
+                      trace_metadata_calls = trace_metadata_calls + 1
+                      Write(*,'(a,6(a,i0,1x),a,es13.5)') '[HFBDIAG_TRACE_BLOCK] end', ' iter=', iiter, ' it=', it, &
+                           ' inner=', inner(it), ' ib=', ib, ' nd=', nd, ' ier=', ier, ' seconds=', trace_diag_seconds
+                      Call Flush(6)
+                   End If
                    allevvk(ib)%arr(1:nd) = qp_pn(1:nd)
                    allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
                    Deallocate(qp_eval, qp_pn)
@@ -1861,11 +2051,27 @@ Contains
                 qp_eval = zero
                 qp_cols = zero
                 ier = 0
+                If(hfbdiag_trace_enabled_local) Then
+                   Call system_clock(trace_diag_start, trace_count_rate)
+                   Write(*,'(a,5(a,i0,1x),a,l1)') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
+                        ' ib=', ib, ' nd=', nd, ' branch=qp_columns live_sync=', qpvec_live_sync_enabled
+                   Call Flush(6)
+                End If
                 If (qpvec_live_sync_enabled) Then
                    Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier, &
                         d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
                 Else
                    Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier)
+                End If
+                If(hfbdiag_trace_enabled_local) Then
+                   Call system_clock(trace_diag_end)
+                   trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
+                   trace_gpu_seconds = trace_gpu_seconds + trace_diag_seconds
+                   trace_gpu_calls = trace_gpu_calls + 1
+                   trace_qpcol_calls = trace_qpcol_calls + 1
+                   Write(*,'(a,6(a,i0,1x),a,es13.5)') '[HFBDIAG_TRACE_BLOCK] end', ' iter=', iiter, ' it=', it, &
+                        ' inner=', inner(it), ' ib=', ib, ' nd=', nd, ' ier=', ier, ' seconds=', trace_diag_seconds
+                   Call Flush(6)
                 End If
                 allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
                 allevvk(ib)%arr(1:nhfb) = zero
@@ -1895,6 +2101,13 @@ Contains
              End If
 
              ier = 0
+             If(hfbdiag_trace_enabled_local) Then
+                Call system_clock(trace_diag_start, trace_count_rate)
+                Write(*,'(a,5(a,i0,1x),2(a,l1,1x))') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, &
+                     ' inner=', inner(it), ' ib=', ib, ' nd=', nd, ' branch=full live_sync=', qpvec_live_sync_enabled, &
+                     ' qp_shadow=', qpvec_shadow_enabled
+                Call Flush(6)
+             End If
              If (qpvec_shadow_enabled) Then
                 If (qpvec_live_sync_enabled) Then
                    Call gpu_diagonalize_brin_block(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, eigenf, eigenv, ier, &
@@ -1908,6 +2121,16 @@ Contains
                      d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
              Else
                 Call gpu_diagonalize_brin_block(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, eigenf, eigenv, ier)
+             End If
+             If(hfbdiag_trace_enabled_local) Then
+                Call system_clock(trace_diag_end)
+                trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
+                trace_gpu_seconds = trace_gpu_seconds + trace_diag_seconds
+                trace_gpu_calls = trace_gpu_calls + 1
+                trace_full_calls = trace_full_calls + 1
+                Write(*,'(a,6(a,i0,1x),a,es13.5)') '[HFBDIAG_TRACE_BLOCK] end', ' iter=', iiter, ' it=', it, &
+                     ' inner=', inner(it), ' ib=', ib, ' nd=', nd, ' ier=', ier, ' seconds=', trace_diag_seconds
+                Call Flush(6)
              End If
              allevvk(ib)%arr(1:nhfb) = eigenv(1:nhfb)
              allhfb(ib)%arr(1:nhfb,1:nhfb) = eigenf(1:nhfb,1:nhfb)
@@ -2143,10 +2366,43 @@ Contains
           !Call DSYEVR(char1,char2,char3,nhfb,hfbmat,nhfb,VL,VU,IL,IU,ABSTOL,NUMFOU, &
           !            eigenv,eigenf,nhfb,ISUPPZ,alwork_p,ldw,lwork_p,ldi,ier)
 #if defined(USE_GPU)
-          If (nhfb > 0) Then
+          If (hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. nhfb > 0 .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+               (numberCons == 0) .And. &
+               (.Not. Any(nkblo_INI /= 0))) Then
+             If(hfbdiag_trace_enabled_local) Then
+                Call system_clock(trace_diag_start, trace_count_rate)
+                Write(*,'(a,5(a,i0,1x),a)') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
+                     ' ib=', ib, ' nd=', nd, ' branch=legacy_gpu_full'
+                Call Flush(6)
+             End If
              Call gpu_diagonalize(nhfb, hfb(1:nhfb,1:nhfb), eigenv, ier)
+             If(hfbdiag_trace_enabled_local) Then
+                Call system_clock(trace_diag_end)
+                trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
+                trace_gpu_seconds = trace_gpu_seconds + trace_diag_seconds
+                trace_gpu_calls = trace_gpu_calls + 1
+                trace_full_calls = trace_full_calls + 1
+                Write(*,'(a,6(a,i0,1x),a,es13.5)') '[HFBDIAG_TRACE_BLOCK] end', ' iter=', iiter, ' it=', it, &
+                     ' inner=', inner(it), ' ib=', ib, ' nd=', nd, ' ier=', ier, ' seconds=', trace_diag_seconds
+                Call Flush(6)
+             End If
           Else
+             If(hfbdiag_trace_enabled_local) Then
+                Call system_clock(trace_diag_start, trace_count_rate)
+                Write(*,'(a,5(a,i0,1x),a)') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
+                     ' ib=', ib, ' nd=', nd, ' branch=legacy_cpu_dsyevd'
+                Call Flush(6)
+             End If
              Call DSYEVD('V','L',nhfb,hfb(1:nhfb,1:nhfb),nhfb,eigenv,alwork_p,ldw,lwork_p,ldi,ier)
+             If(hfbdiag_trace_enabled_local) Then
+                Call system_clock(trace_diag_end)
+                trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
+                trace_cpu_seconds = trace_cpu_seconds + trace_diag_seconds
+                trace_cpu_calls = trace_cpu_calls + 1
+                Write(*,'(a,6(a,i0,1x),a,es13.5)') '[HFBDIAG_TRACE_BLOCK] end', ' iter=', iiter, ' it=', it, &
+                     ' inner=', inner(it), ' ib=', ib, ' nd=', nd, ' ier=', ier, ' seconds=', trace_diag_seconds
+                Call Flush(6)
+             End If
           End If
 #else
           Call DSYEVD('V','L',nhfb,hfb(1:nhfb,1:nhfb),nhfb,eigenv,alwork_p,ldw,lwork_p,ldi,ier)
@@ -2191,15 +2447,26 @@ Contains
           Deallocate(eigenf,eigenv,ISUPPZ,alwork_p,lwork_p)
           If(Allocated(hfbmat)) Deallocate(hfbmat)
        End Do ! ib
+       If(hfbdiag_trace_enabled_local) Then
+          Call system_clock(trace_loop_end)
+          trace_loop_seconds = Real(trace_loop_end - trace_loop_start, pr) / Real(trace_count_rate, pr)
+          Write(*,'(a,8(a,i0,1x),3(a,es13.5,1x))') '[HFBDIAG_TRACE] diag_done', ' iter=', iiter, ' it=', it, &
+               ' inner=', inner(it), ' blocks=', trace_loop_blocks, ' gpu_calls=', trace_gpu_calls, ' metadata=', trace_metadata_calls, &
+               ' qp_columns=', trace_qpcol_calls, ' full=', trace_full_calls, ' gpu_seconds=', trace_gpu_seconds, ' cpu_seconds=', trace_cpu_seconds, &
+               ' elapsed_seconds=', trace_loop_seconds
+          Call Flush(6)
+       End If
 #endif
        qpvec_diag_uv_offset = 0
        Do ib=1,NB
           nd=id(ib); nhfb=nd+nd; i0=ia(ib); m=ib+(it-1)*nbx; ibro=allibro(ib)
           qpvec_block_uv_offset = qpvec_diag_uv_offset
           qpvec_diag_uv_offset = qpvec_diag_uv_offset + nd*nd
-          cpu_rkak_reference_needed = (icanon /= 0) .Or. (.Not. takeover_enabled) .Or. shadow_all_enabled .Or. &
-               rkak_golden_target_matches(iiter, it, ib)
-          qp_metadata_only_block = (icanon == 0) .And. qpvec_device_sync_enabled .And. &
+          metadata_shadow_block = metadata_rkak_shadow_target_matches(iiter, it, ib)
+          cpu_rkak_reference_needed = (icanon /= 0) .Or. (.Not. takeover_enabled) .Or. large_device_qp_cpu_reference .Or. shadow_all_enabled .Or. &
+               rkak_golden_target_matches(iiter, it, ib) .Or. metadata_shadow_block
+          qp_metadata_only_block = (icanon == 0) .And. qpvec_device_sync_enabled .And. (.Not. switch_on_temperature) .And. &
+               (numberCons == 0) .And. &
                (.Not. qpvec_shadow_target_matches(iiter, it, ib)) .And. (.Not. cpu_rkak_reference_needed) .And. &
                ((iparenti(it) == 0) .Or. (blocked_block_known .And. ib /= ibiblo))
           !------------------------------------------------------------------
@@ -2549,7 +2816,7 @@ Contains
                    End Do !n1
                 End Do !n2
                 Call rkak_golden_handle('cpu_ref', iiter, it, ib, nd, kaib, kdib, blok1k2d(it), rk(:,m), ak(:,m))
-                If (rkak_golden_target_matches(iiter, it, ib)) Then
+                If (rkak_golden_target_matches(iiter, it, ib) .Or. metadata_shadow_block) Then
                    shadow_ready = .True.
                    shadow_nd = nd
                    shadow_kaib = kaib
@@ -2557,6 +2824,7 @@ Contains
                    shadow_blocked = 0
                    If (ibiblo == ib) shadow_blocked = blok1k2d(it)
                    shadow_ib = ib
+                   If(metadata_shadow_block) metadata_shadow_ready = .True.
                 End If
              End If
              ! Debugging: For blocking, test the structure of the HFB matrix in the
@@ -2618,6 +2886,14 @@ Contains
           End If
 
        End Do !ib
+       If(hfbdiag_trace_enabled_local) Then
+          Call system_clock(trace_loop_end)
+          trace_loop_seconds = Real(trace_loop_end - trace_loop_start, pr) / Real(trace_count_rate, pr)
+          Write(*,'(a,5(a,i0,1x),4(a,es13.5,1x),a,l1)') '[HFBDIAG_TRACE] qp_reduce_done', ' iter=', iiter, ' it=', it, &
+               ' inner=', inner(it), ' kl=', kl, ' klmax=', klmax(it), ' sumnz=', sumnz(it), ' sitest=', sitest, &
+               ' gpu_seconds=', trace_gpu_seconds, ' elapsed_seconds=', trace_loop_seconds, ' norm_to_improve=', norm_to_improve
+          Call Flush(6)
+       End If
 
        If(kl == 0) Then
           ierror_flag=ierror_flag+1
@@ -2654,9 +2930,35 @@ Contains
                 Return
              End If
           End Do
+          If(hfbdiag_trace_enabled_local) Then
+             Call system_clock(trace_diag_start, trace_count_rate)
+             Write(*,'(a,4(a,i0,1x),2(a,es13.5,1x))') '[HFBDIAG_TRACE] alambda_start', ' iter=', iiter, ' it=', it, &
+                  ' inner=', inner(it), ' kl=', kl, ' al_in=', al, ' sumnz=', sumnz(it)
+             Call Flush(6)
+          End If
           Call ALambda(al,it,kl)
+          If(hfbdiag_trace_enabled_local) Then
+             Call system_clock(trace_diag_end)
+             trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
+             Write(*,'(a,4(a,i0,1x),3(a,es13.5,1x))') '[HFBDIAG_TRACE] alambda_end', ' iter=', iiter, ' it=', it, &
+                  ' inner=', inner(it), ' kl=', kl, ' al_out=', al, ' sumnz=', sumnz(it), ' seconds=', trace_diag_seconds
+             Call Flush(6)
+          End If
        Else
+          If(hfbdiag_trace_enabled_local) Then
+             Call system_clock(trace_diag_start, trace_count_rate)
+             Write(*,'(a,4(a,i0,1x),2(a,es13.5,1x))') '[HFBDIAG_TRACE] alambda_gpu_start', ' iter=', iiter, ' it=', it, &
+                  ' inner=', inner(it), ' kl=', kl, ' al_in=', al, ' sumnz=', sumnz(it)
+             Call Flush(6)
+          End If
           Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active)
+          If(hfbdiag_trace_enabled_local) Then
+             Call system_clock(trace_diag_end)
+             trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
+             Write(*,'(a,4(a,i0,1x),3(a,es13.5,1x))') '[HFBDIAG_TRACE] alambda_gpu_end', ' iter=', iiter, ' it=', it, &
+                  ' inner=', inner(it), ' kl=', kl, ' al_out=', al, ' sumnz=', sumnz(it), ' seconds=', trace_diag_seconds
+             Call Flush(6)
+          End If
        End If
        If(ierror_flag /= 0) Return
        If(keyblo(it) == 0) Then
@@ -2690,11 +2992,20 @@ Contains
        End If
        ! wrong asymptotic
        iasswrong(it)=0; If(al2 <= zero) iasswrong(it)=1; ass(it)=two*Sqrt(Abs(al2))
+       If(hfbdiag_trace_enabled_local) Then
+          Call system_clock(trace_loop_end)
+          trace_loop_seconds = Real(trace_loop_end - trace_loop_start, pr) / Real(trace_count_rate, pr)
+          Write(*,'(a,4(a,i0,1x),5(a,es13.5,1x),a,l1)') '[HFBDIAG_TRACE] loop_end', ' iter=', iiter, ' it=', it, &
+               ' inner=', inner(it), ' kl=', kl, ' sumnz_out=', sumnz(it), ' sitest=', sitest, ' al=', ala(it), &
+               ' ass=', ass(it), ' elapsed_seconds=', trace_loop_seconds, ' norm_to_improve=', norm_to_improve
+          Call Flush(6)
+       End If
 
     End Do ! While(norm_to_improve)
 
 #if defined(USE_GPU)
-    If (icanon == 0) Then
+    If (icanon == 0 .And. (.Not. switch_on_temperature) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0))) Then
        If (qpvec_device_sync_enabled) Then
           Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag', .True., &
                reuse_structure=finite_range, sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr))
@@ -2721,12 +3032,21 @@ Contains
           Allocate(rk_shadow_full(Size(rk,1)), ak_shadow_full(Size(ak,1)))
           rk_shadow_full = zero
           ak_shadow_full = zero
-          Call gpu_build_rkak_shadow(shadow_nd, shadow_kaib, shadow_kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
-               d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, rk_shadow, ak_shadow)
-          rk_shadow_full(1:shadow_nd*shadow_nd) = rk_shadow
-          ak_shadow_full(1:shadow_nd*shadow_nd) = ak_shadow
-          Call rkak_golden_compare_candidate('gpu_shadow', iiter, it, shadow_ib, shadow_nd, shadow_kaib, shadow_kdib, shadow_blocked, &
-               rk_shadow_full, ak_shadow_full)
+	          Call gpu_build_rkak_shadow(shadow_nd, shadow_kaib, shadow_kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
+	               d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, rk_shadow, ak_shadow)
+	          rk_shadow_full(1:shadow_nd*shadow_nd) = rk_shadow
+	          ak_shadow_full(1:shadow_nd*shadow_nd) = ak_shadow
+	          If(metadata_shadow_ready) Then
+	             m = shadow_ib + (it-1)*nbx
+	             block_max_rk = Maxval(Abs(rk_shadow - rk(1:shadow_nd*shadow_nd,m)))
+	             block_max_ak = Maxval(Abs(ak_shadow - ak(1:shadow_nd*shadow_nd,m)))
+	             Write(*,'(a,1x,3(a,i0,1x),2(a,es13.5,1x),3(a,i0,1x))') '[METADATA_RKAK_SHADOW]', 'iter=', iiter, &
+	                  'it=', it, 'ib=', shadow_ib, 'max|drk|=', block_max_rk, 'max|dak|=', block_max_ak, &
+	                  'nd=', shadow_nd, 'ka=', shadow_kaib, 'kd=', shadow_kdib
+	             Call Flush(6)
+	          End If
+	          Call rkak_golden_compare_candidate('gpu_shadow', iiter, it, shadow_ib, shadow_nd, shadow_kaib, shadow_kdib, shadow_blocked, &
+	               rk_shadow_full, ak_shadow_full)
           Deallocate(rk_shadow, ak_shadow, rk_shadow_full, ak_shadow_full)
        End If
        If (shadow_all_enabled .Or. takeover_enabled) Then
@@ -2778,6 +3098,7 @@ Contains
     End If
 #endif
 
+    If(.Not. takeover_enabled) Call gpu_state_mark_rkak_dirty()
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',1)
 
   End Subroutine hfbdiag
@@ -4438,7 +4759,7 @@ Contains
   !> This routine provides a lookup table between proton number and element symbol.
   !=======================================================================
   Subroutine nucleus(is,npr2,te)
-    Use HFBTHO_utilities, Only: pr,ipr
+    Use HFBTHO_utilities, Only: pr,ipr,brpack_shadow_is_enabled,brpack_shadow_target_iteration,brpack_shadow_report
     Use HFBTHO, Only: ierror_flag,ierror_info
 
     Integer(ipr), Intent(In) :: is !< - Looks up symbol of current element (1) or proton number (2)
@@ -5187,7 +5508,7 @@ Contains
   Subroutine field()
     Use UNEDF, Only: calculate_U_parameters,TDDFT_compatibility,Urhorho,Urhotau,UrhoDrho,Unablarho, &
                      UJnablarho,UrhonablaJ,UJJ,UJabJba,UFnonstdr,Vexternal,Ctau,CpV0,CpV1,CExPar,use_TMR_pairing, &
-                     Crho,Cdrho,sigma,Crdr,Crdj,CJ,Cnrho,Cjdr
+                     Crho,Cdrho,sigma,Crdr,Crdj,CJ,Cnrho,Cjdr,finite_range
     Use HFBTHO_Gauss, Only : nghl,fh,fl
     Use HFBTHO_multipole_moments, Only : moments_valueMesh,numberCons,multLambda,multLag
     Use HFBTHO_fission_fragments, Only : Z_NECK,AN_VAL
@@ -5195,7 +5516,7 @@ Contains
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp, &
                        aka,ro,tau,dro,dj,NABLAR,NABLAZ,SZFI,SFIZ,SRFI,SFIR,vDHartree, &
                        itmin,itmax,neckLag,bz,icou,cou,coex,rho_c,pairing_regularization,pwi,ala, &
-                       MEFFn,MEFFp,hb0n,hb0p,geff_inv,lambdaMax,debug_solver,facECM
+                       MEFFn,MEFFp,hb0n,hb0p,geff_inv,lambdaMax,debug_solver,facECM,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00
 
     Integer(ipr) :: it,ita,ihli,lambda,icons
     Real(pr) :: rsa0,z,rrr,rear_pair
@@ -5218,64 +5539,65 @@ Contains
 
 #if(USE_GPU==1)
     ! --- GPU Phase 4 A: Launch Field Kernel ---
-    Block
-       Use Iso_C_Binding
-       Use HFBTHO, Only: Main_State
-       Use HFBTHO_GPU_State
-       Use HFBTHO_GPU, Only: gpu_allocate_matrices, gpu_copy_matrix_h2d, gpu_get_matrix_d2h, gpu_free, gpu_launch_field_skyrme
-       
-       Type(C_Ptr) :: d_scalars = C_Null_Ptr
-       Real(pr) :: gpu_scalars(32)
-       Integer(C_Int) :: c_nghl
-       
-       c_nghl = Int(nghl, C_Int)
-       
-       gpu_scalars = 0.0_pr
-       gpu_scalars(1) = Crho(0); gpu_scalars(2) = Crho(1)
-       gpu_scalars(3) = Cdrho(0); gpu_scalars(4) = Cdrho(1)
-       gpu_scalars(5) = Ctau(0); gpu_scalars(6) = Ctau(1)
-       gpu_scalars(7) = CpV0(0); gpu_scalars(8) = CpV1(0)
-       gpu_scalars(9) = CpV0(1); gpu_scalars(10) = CpV1(1)
-       gpu_scalars(11) = hb0n; gpu_scalars(12) = hb0p
-       gpu_scalars(13) = rho_c; gpu_scalars(14) = sigma
-       gpu_scalars(15) = pwi; gpu_scalars(16) = facECM
-       gpu_scalars(17) = CExPar; gpu_scalars(18) = ala(1)
-       gpu_scalars(19) = ala(2)
-       gpu_scalars(20) = Crdr(0); gpu_scalars(21) = Crdr(1)
-       gpu_scalars(22) = Crdj(0); gpu_scalars(23) = Crdj(1)
-       gpu_scalars(24) = CJ(0); gpu_scalars(25) = CJ(1)
-       gpu_scalars(26) = Cnrho(0); gpu_scalars(27) = Cnrho(1)
-       gpu_scalars(28) = Cjdr(0); gpu_scalars(29) = Cjdr(1)
-       
-       Call gpu_allocate_matrices(32_4, 1_4, d_scalars)
-       Call gpu_copy_matrix_h2d(32_4, 1_4, gpu_scalars, d_scalars)
-       
-       ! Ensure persistent arrays are alive
-       If (.Not. C_Associated(d_vn_persist)) Then
-          Write(*,*) "[GPU_FATAL] Field persist pointers not allocated!"
-          Stop
-       End If
-       
-       Call gpu_launch_field_skyrme(c_nghl, d_scalars, &
-             d_ro_persist, d_tau_persist, d_dro_persist, &
-             d_dj_persist, d_aka_persist, &
-             d_nablar_persist, d_nablaz_persist, &
-             d_szfi_persist, d_sfiz_persist, &
-             d_srfi_persist, d_sfir_persist, &
-             d_vn_persist, d_vp_persist, &
-             d_dvn_persist, d_dvp_persist, &
-             d_vrn_persist, d_vrp_persist, &
-             d_vzn_persist, d_vzp_persist, &
-             d_vdn_persist, d_vdp_persist, &
-             d_vsn_persist, d_vsp_persist, &
-             d_vhbn_persist, d_vhbp_persist)
-             
-       ! No need to pull fields back to CPU since GPU gamdel uses the persist pointers directly!
-       
-       Call gpu_free(d_scalars)
-    End Block
-    ! Skip CPU loop
-    goto 7777
+    If((n00 <= 12) .And. (.Not. finite_range) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0))) Then
+       Block
+          Use Iso_C_Binding
+          Use HFBTHO, Only: Main_State
+          Use HFBTHO_GPU_State
+          Use HFBTHO_GPU, Only: gpu_allocate_matrices, gpu_copy_matrix_h2d, gpu_get_matrix_d2h, gpu_free, gpu_launch_field_skyrme
+
+          Type(C_Ptr) :: d_scalars = C_Null_Ptr
+          Real(pr) :: gpu_scalars(32)
+          Integer(C_Int) :: c_nghl
+
+          c_nghl = Int(nghl, C_Int)
+
+          gpu_scalars = 0.0_pr
+          gpu_scalars(1) = Crho(0); gpu_scalars(2) = Crho(1)
+          gpu_scalars(3) = Cdrho(0); gpu_scalars(4) = Cdrho(1)
+          gpu_scalars(5) = Ctau(0); gpu_scalars(6) = Ctau(1)
+          gpu_scalars(7) = CpV0(0); gpu_scalars(8) = CpV1(0)
+          gpu_scalars(9) = CpV0(1); gpu_scalars(10) = CpV1(1)
+          gpu_scalars(11) = hb0n; gpu_scalars(12) = hb0p
+          gpu_scalars(13) = rho_c; gpu_scalars(14) = sigma
+          gpu_scalars(15) = pwi; gpu_scalars(16) = facECM
+          gpu_scalars(17) = CExPar; gpu_scalars(18) = ala(1)
+          gpu_scalars(19) = ala(2)
+          gpu_scalars(20) = Crdr(0); gpu_scalars(21) = Crdr(1)
+          gpu_scalars(22) = Crdj(0); gpu_scalars(23) = Crdj(1)
+          gpu_scalars(24) = CJ(0); gpu_scalars(25) = CJ(1)
+          gpu_scalars(26) = Cnrho(0); gpu_scalars(27) = Cnrho(1)
+          gpu_scalars(28) = Cjdr(0); gpu_scalars(29) = Cjdr(1)
+
+          Call gpu_allocate_matrices(32_4, 1_4, d_scalars)
+          Call gpu_copy_matrix_h2d(32_4, 1_4, gpu_scalars, d_scalars)
+
+          If (.Not. C_Associated(d_vn_persist)) Then
+             Write(*,*) "[GPU_FATAL] Field persist pointers not allocated!"
+             Stop
+          End If
+
+          Call gpu_launch_field_skyrme(c_nghl, d_scalars, &
+                d_ro_persist, d_tau_persist, d_dro_persist, &
+                d_dj_persist, d_aka_persist, &
+                d_nablar_persist, d_nablaz_persist, &
+                d_szfi_persist, d_sfiz_persist, &
+                d_srfi_persist, d_sfir_persist, &
+                d_vn_persist, d_vp_persist, &
+                d_dvn_persist, d_dvp_persist, &
+                d_vrn_persist, d_vrp_persist, &
+                d_vzn_persist, d_vzp_persist, &
+                d_vdn_persist, d_vdp_persist, &
+                d_vsn_persist, d_vsp_persist, &
+                d_vhbn_persist, d_vhbp_persist)
+
+          Call gpu_free(d_scalars)
+       End Block
+       ! Skip CPU loop
+       goto 7777
+    End If
 #endif
 
     ! fields
@@ -5635,13 +5957,13 @@ Contains
     Use HFBTHO_multipole_moments, Only : multLag, numberCons
     Use HFBTHO_fission_fragments, Only : QNFIND,Z_NECK
     Use HFBTHO_Lipkin, Only : ala2
-    Use HFBTHO_Gogny, Only : gamdel_gogny
+    Use HFBTHO_Gogny, Only : gamdel_gogny, gogny_fields_device_authoritative
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
                        y_opt,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,ns,kindhfb,rk,wct_gogny,lambdaMax, &
                        vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp, &
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp, &
-                       debug_solver,neck_constraints,neckLag,alphamix,si,iiter,nbroyden,bbroyden,n00max
+                       debug_solver,neck_constraints,neckLag,alphamix,si,iiter,nbroyden,bbroyden,n00max,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00
     Use, Intrinsic :: IEEE_ARITHMETIC
 
     logical, Intent(In) :: WoodsSaxon !< - In the case of the Gogny force, the WS field must not be included
@@ -5667,9 +5989,55 @@ Contains
                 OMPFIDZ(ndxmax),OMPFIUD2N(ndxmax),OMPFIDD2N(ndxmax)
     integer(ipr) ::  t1,t2,countrate,countmax,audit_t0
     Logical :: used_cpu_pack_fallback
+    Logical :: do_brpack_shadow
+    Logical :: gogny_gpu_requested
+    Logical :: brpack_gpu_large_enabled
+    Logical :: allow_gpu_skyrme_pack
+    Logical :: fields_synced_for_pack
+    Character(Len=32) :: env_value
+    Integer(ipr) :: env_length, env_status
+    Real(pr), Allocatable :: brout_shadow(:)
     
     If(neck_constraints) Call QNFIND()
     used_cpu_pack_fallback = .False.
+    fields_synced_for_pack = .False.
+    do_brpack_shadow = finite_range .And. brpack_shadow_is_enabled() .And. iiter == brpack_shadow_target_iteration()
+    gogny_gpu_requested = .True.
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_GOGNY_GPU', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('0','f','F','n','N')
+          gogny_gpu_requested = .False.
+       Case('1','t','T','y','Y')
+          gogny_gpu_requested = .True.
+       End Select
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_GOGNY_GPU_SHADOW', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          gogny_gpu_requested = .True.
+       End Select
+    End If
+    brpack_gpu_large_enabled = .True.
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_BRPACK_GPU_LARGE', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('0','f','F','n','N')
+          brpack_gpu_large_enabled = .False.
+       Case('1','t','T','y','Y')
+          brpack_gpu_large_enabled = .True.
+       End Select
+    End If
 
     !----------------------------------------------
     ! START BLOCKS
@@ -5693,28 +6061,50 @@ Contains
        Use HFBTHO, Only: Main_State
        Use HFBTHO_GPU, Only: gpu_launch_pack_skyrme, gpu_get_matrix_d2h
        
-       Integer(C_Int) :: c_nghl, c_nbx, c_nhhdim, c_brout_size
+       Integer(C_Int) :: c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride
        c_nghl = Int(nghl, C_Int)
        c_nbx = Int(nbx, C_Int)
        c_nhhdim = Int(nhhdim, C_Int)
        c_brout_size = Int(Size(brout), C_Int)
+       c_qhla_stride = Int(Size(QHLA_opt, 1), C_Int)
+       allow_gpu_skyrme_pack = finite_range .And. gogny_gpu_requested .And. brpack_gpu_large_enabled .And. &
+            (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+            (.Not. Any(nkblo_INI /= 0))
+
+       If (((n00 > 12) .Or. finite_range) .And. (.Not. allow_gpu_skyrme_pack)) Then
+          used_cpu_pack_fallback = .True.
+          goto 7779
+       End If
+       If (switch_on_temperature .Or. wel_file_read_attempted .Or. (numberCons > 0) .Or. Any(nkblo_INI /= 0)) Then
+          used_cpu_pack_fallback = .True.
+          goto 7779
+       End If
        
        ! Ensure persistent arrays are alive (Fallback to CPU on Iter 0 before Densit runs)
        If (.Not. C_Associated(d_vn_persist)) Then
           used_cpu_pack_fallback = .True.
           goto 7779
        End If
+
+       If(finite_range) Then
+          Call gpu_state_sync_field_arrays(vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, &
+               vdn, vdp, vsn, vsp, vhbn, vhbp, &
+               vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
+          fields_synced_for_pack = .True.
+       End If
        
        ! **CRITICAL**: Clear the GPU brout array before accumulating Skyrme fields!
        Call gpu_zero_matrix(c_brout_size, 1_4, Main_State%d_brout)
        
-       Call gpu_launch_pack_skyrme(c_nghl, c_nbx, c_nhhdim, c_brout_size, &
+       Call gpu_launch_pack_skyrme(c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
              Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
              d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
              d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
              d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
              d_vdn_persist, d_vdp_persist, d_vsn_persist, d_vsp_persist, &
              d_vhbn_persist, d_vhbp_persist, &
+             d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+             d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
              Main_State%d_brout)
              
        goto 7778
@@ -5854,10 +6244,72 @@ Contains
     !$OMP End Parallel Do
 #if(USE_GPU==1)
 7778 continue
+    If(finite_range .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0)) Then
+       Block
+          Use HFBTHO_GPU_State, Only : gpu_state_sync_field_arrays
+
+          If(.Not. fields_synced_for_pack) Then
+             Call gpu_state_sync_field_arrays(vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, &
+                  vdn, vdp, vsn, vsp, vhbn, vhbp, &
+                  vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
+          End If
+       End Block
+       If(do_brpack_shadow) Then
+          Block
+             Use Iso_C_Binding
+             Use HFBTHO_GPU, Only : gpu_zero_matrix, gpu_get_matrix_d2h, gpu_launch_pack_skyrme
+             Use HFBTHO_GPU_State
+             Use HFBTHO, Only : Main_State
+             Integer(C_Int) :: c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride
+
+             c_nghl = Int(nghl, C_Int)
+             c_nbx = Int(nbx, C_Int)
+             c_nhhdim = Int(nhhdim, C_Int)
+             c_brout_size = Int(Size(brout), C_Int)
+             c_qhla_stride = Int(Size(QHLA_opt, 1), C_Int)
+
+             If(Allocated(brout_shadow)) Deallocate(brout_shadow)
+             Allocate(brout_shadow(Size(brout)))
+             brout_shadow = zero
+
+             Call gpu_zero_matrix(c_brout_size, 1_C_Int, Main_State%d_brout)
+             Call gpu_launch_pack_skyrme(c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
+                  Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
+                  d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
+                  d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
+                  d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
+                  d_vdn_persist, d_vdp_persist, d_vsn_persist, d_vsp_persist, &
+                  d_vhbn_persist, d_vhbp_persist, &
+                  d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+                  d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
+                  Main_State%d_brout)
+             Call gpu_get_matrix_d2h(c_brout_size, 1_C_Int, Main_State%d_brout, brout_shadow)
+             Call brpack_shadow_report(iiter, brout(1:nhhdim4), brout_shadow(1:nhhdim4))
+             Deallocate(brout_shadow)
+          End Block
+       End If
+    End If
 #endif
     
     If(finite_range .Or. coulomb_gaussian) Then
        If(.not.WoodsSaxon) Then
+#if(USE_GPU==1)
+          If(used_cpu_pack_fallback .And. finite_range .And. gogny_gpu_requested .And. (.Not. wel_file_read_attempted) .And. &
+               (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))) Then
+             Block
+                Use Iso_C_Binding
+                Use HFBTHO_GPU, Only: gpu_allocate_matrices, gpu_copy_matrix_h2d
+                Use HFBTHO, Only: Main_State
+
+                If (.Not. C_Associated(Main_State%d_brout)) Then
+                   Call gpu_allocate_matrices(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout)
+                End If
+                Call gpu_transfer_audit_begin(audit_t0)
+                Call gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)
+                Call gpu_transfer_audit_end('gamdel.brout_cpu_prefinite', 'H2D', Int(Size(brout), i8) * 8_i8, audit_t0)
+             End Block
+          End If
+#endif
           Call system_clock(t1,countrate,countmax)
           Call gamdel_gogny()
           Call system_clock(t2,countrate,countmax)
@@ -5887,7 +6339,8 @@ Contains
        Type(C_Ptr) :: d_const_ptr
        Real(pr), Target :: host_constraints(lambdaMax + 2)
        
-       If(numberCons > 0) Then
+       If(numberCons > 0 .And. (.Not. used_cpu_pack_fallback) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+            (.Not. Any(nkblo_INI /= 0))) Then
           c_offset = Int(nhhdim4, C_Int)
           If (neck_constraints) Then
              c_n_const = Int(lambdaMax + 2, C_Int)
@@ -5914,7 +6367,9 @@ Contains
        End If
     End Block
 
-    If(used_cpu_pack_fallback) Then
+    If(used_cpu_pack_fallback .And. (n00 <= 12) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. gogny_fields_device_authoritative)) Then
        Block
           Use Iso_C_Binding
           Use HFBTHO_GPU, Only: gpu_allocate_matrices, gpu_copy_matrix_h2d
@@ -5939,6 +6394,58 @@ Contains
        ! --- GPU Phase 3b: Broyden Update ---
        ! No need to copy brout from CPU since Phase 4 populates it entirely on the device.
        ! We DO NOT copy `brin` back from CPU either; it's maintained fully on the GPU by the kernel!
+
+	       If((n00 > 12) .Or. switch_on_temperature .Or. wel_file_read_attempted .Or. (numberCons > 0) .Or. Any(nkblo_INI /= 0)) Then
+	          If(gogny_fields_device_authoritative) Then
+	             Block
+	                Use Iso_C_Binding
+	                Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
+	                Use HFBTHO, Only : Main_State
+
+	                Call gpu_transfer_audit_begin(audit_t0)
+	                Call gpu_get_matrix_d2h(Int(nhhdim4, C_Int), 1_C_Int, Main_State%d_brout, brout)
+	                Call gpu_transfer_audit_end('gamdel.brout_cpu_fallback_mix', 'D2H', Int(nhhdim4, i8) * 8_i8, audit_t0)
+	             End Block
+	          End If
+	          If(neck_constraints) Then
+	             Call broyden_min(nhhdim4+lambdaMax+2, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
+	          Else
+             Call broyden_min(nhhdim4+lambdaMax, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
+          End If
+          Call gpu_state_mark_brin_dirty()
+          goto 7780
+       End If
+
+       If(finite_range) Then
+          Block
+             Use Iso_C_Binding
+             Use HFBTHO_GPU, Only : gpu_get_matrix_d2h, gpu_allocate_matrices, gpu_copy_matrix_h2d
+             Use HFBTHO, Only : Main_State
+
+             ! CPU gamdel_gogny updates host brout directly.  Only pull brout from
+             ! device when the Gogny field path made the device copy authoritative.
+             If(gogny_fields_device_authoritative) Then
+                Call gpu_transfer_audit_begin(audit_t0)
+                Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout)
+                Call gpu_transfer_audit_end('gamdel.brout_cpu_mix', 'D2H', Int(Size(brout), i8) * 8_i8, audit_t0)
+             End If
+
+             If(neck_constraints) Then
+                Call broyden_min(nhhdim4+lambdaMax+2, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
+             Else
+                Call broyden_min(nhhdim4+lambdaMax, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
+             End If
+
+             If (.Not. C_Associated(Main_State%d_brin)) Then
+                Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
+             End If
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
+             Call gpu_transfer_audit_end('gamdel.brin_cpu_mix', 'H2D', Int(Size(brin), i8) * 8_i8, audit_t0)
+          End Block
+          Call gpu_state_mark_brin_ready()
+          goto 7780
+       End If
        
        If(neck_constraints) Then
           Call gpu_broyden_update(Int(nhhdim4+lambdaMax+2, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
@@ -5979,18 +6486,30 @@ Contains
           End If
        End If
        Call gpu_state_mark_brin_ready()
+7780   continue
 #else
-       If(neck_constraints) Then
-          Call broyden_min(nhhdim4+lambdaMax+2,brout,brin,alphamix,si,iiter,nbroyden,bbroyden)
-       Else
-          Call broyden_min(nhhdim4+lambdaMax,brout,brin,alphamix,si,iiter,nbroyden,bbroyden)
-       End If
+	       If(neck_constraints) Then
+	          Call broyden_min(nhhdim4+lambdaMax+2,brout,brin,alphamix,si,iiter,nbroyden,bbroyden)
+	       Else
+	          Call broyden_min(nhhdim4+lambdaMax,brout,brin,alphamix,si,iiter,nbroyden,bbroyden)
+	       End If
 #endif
-    Else
-       bbroyden='N'
-       brin=brout
-       Call gpu_state_mark_brin_dirty()
-    End If
+	    Else
+	       bbroyden='N'
+	       If(gogny_fields_device_authoritative) Then
+	          Block
+	             Use Iso_C_Binding
+	             Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
+	             Use HFBTHO, Only : Main_State
+
+	             Call gpu_transfer_audit_begin(audit_t0)
+	             Call gpu_get_matrix_d2h(Int(nhhdim4, C_Int), 1_C_Int, Main_State%d_brout, brout)
+	             Call gpu_transfer_audit_end('gamdel.brout_no_mixing_fallback', 'D2H', Int(nhhdim4, i8) * 8_i8, audit_t0)
+	          End Block
+	       End If
+	       brin=brout
+	       Call gpu_state_mark_brin_dirty()
+	    End If
     If(debug_solver >= 1) Call get_CPU_time('broyden',1)
 
     If(numberCons > 0) Then
@@ -6177,11 +6696,13 @@ Contains
     Use HFBTHO_Densit_GPU, Only: compute_densit_gpu
 #endif
     Use HFBTHO_utilities, Only : expect_shadow_is_enabled, expect_shadow_report_basic, expect_shadow_report_pairing, &
-                                 expect_shadow_report_local_edf, expect_gpu_takeover_is_enabled, set_densit_host_mirror_mode, &
-                                 densit_host_mirror_none, densit_host_mirror_full, densit_host_mirror_ro_only, densit_host_mirror_ro_dro
+                                 expect_shadow_report_local_edf, expect_gpu_takeover_is_enabled, force_cpu_densit_is_enabled, &
+                                 set_densit_host_mirror_mode, &
+                                 densit_host_mirror_none, densit_host_mirror_full, densit_host_mirror_ro_only, densit_host_mirror_ro_dro, &
+                                 hfbdiag_trace_is_enabled, expect_skip_iter_j_is_enabled, densit_gpu_large_is_enabled
     Use HFBTHO_Gauss, Only : nghl,wdcor,wdcori,fh,fl,nleg
     Use HFBTHO_canonical, Only : v2min,Dispersion,vkmax,numax,statistical_PNP,sample_occupations
-    Use HFBTHO_multipole_moments, Only : qmoment,moments_computeValue,J_computeValue,qmoment
+    Use HFBTHO_multipole_moments, Only : qmoment,moments_computeValue,J_computeValue,numberCons
     Use HFBTHO_collective, Only : calculate_collective_mass,print_collective,E0_ATD,E0_GCM
     Use HFBTHO_PNP, Only : iproj,npr1pj,npr2pj,expectpj
     Use HFBTHO_Lipkin, Only : densitln,tracesln,etr,ala2,Geff
@@ -6198,12 +6719,12 @@ Contains
                        SQUJ,CRAN,ERIGHFB,iasswrong,bloblo,keyblo,skyrme,tz,b0,bz,bp,ala,hb0n,hb0p, &
                        jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP,eresl,debug_solver,fission_fragments, &
                        r00,r02,r04,protn,eqpmin,REqpN,RVqpN,RUqpN,KpwiN,KqpN,REqpP,RVqpP,RUqpP,KpwiP,KqpP, &
-                       vDHartree,blo123,blok1k2,blomax,uk,tb
+                       vDHartree,blo123,blok1k2,blomax,uk,tb,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00
 
     Logical, Intent(In) :: lpr !< - Prints (or not) information on the output
     Integer(ipr), Intent(In), Optional :: type_basis !< - Placeholder for restart from canonical wave functions
 
-    Integer(ipr) :: i,it,ihli,iw,LAMACT,I_TYPE,basis
+    Integer(ipr) :: i,it,ihli,iw,LAMACT,I_TYPE,basis, expect_t1, expect_t2, expect_rate, expect_countmax
     Real(pr) :: ekt(3),xn(3),q4(3),def(3),bet2(3),het4(3)
     Real(pr) :: z,zz,rrr,p2,p3,p4,row,r212,r222,rc
     Real(pr) :: eso,ecodi,ecoex,rn,rp,rnp1,rnp2,whl,tnt,tpt
@@ -6230,9 +6751,14 @@ Contains
     Real(pr), Allocatable :: ext_field_iso0(:), ext_field_iso1(:)
     Real(pr), Pointer     :: EqpPo(:),VqpPo(:),UqpPo(:)
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
-    Logical :: average_J, gpu_expect_takeover_active
+    Logical :: average_J, gpu_expect_takeover_active, expect_trace_enabled
 
     average_J=.True.
+    ! Large-basis <J^2> is an expensive observable and is not used to drive
+    ! the self-consistent iteration. Keep historical behavior by default;
+    ! allow an explicit validation/performance opt-in for long audits.
+    If(expect_skip_iter_j_is_enabled() .And. n00 > 12 .And. (.Not. lpr)) average_J = .False.
+    expect_trace_enabled = hfbdiag_trace_is_enabled() .And. (n00 > 12) .And. (.Not. lpr)
 
     !------------------------------------------------
     ! Part called during iterations (lpr=F)
@@ -6242,8 +6768,16 @@ Contains
     Else
        basis = 1
     End If
-    gpu_expect_takeover_active = basis == 1 .And. (.Not. lpr) .And. expect_gpu_takeover_is_enabled() .And. (.Not. DO_FITT) .And. &
-                                 (icou == 0 .Or. icou > 0 .Or. icou == -2)
+    gpu_expect_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. expect_gpu_takeover_is_enabled() .And. (.Not. DO_FITT) .And. &
+                                 (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+                                 (numberCons == 0) .And. &
+                                 (.Not. Any(nkblo_INI /= 0)) .And. &
+                                 (.Not. finite_range) .And. (icou == 0 .Or. icou > 0 .Or. icou == -2)
+    If(expect_trace_enabled) Then
+       Write(*,'(a,2(a,i0,1x),3(a,l1,1x))') '[EXPECT_TRACE] begin', ' basis=', basis, ' n00=', n00, &
+            ' gpu_takeover=', gpu_expect_takeover_active, ' finite_range=', finite_range, ' coulomb_gaussian=', coulomb_gaussian
+       Call Flush(6)
+    End If
     If(gpu_expect_takeover_active) Then
        If(icou > 0 .Or. icou == -2) Then
           If(nleg < 0) Then
@@ -6258,9 +6792,21 @@ Contains
        Call set_densit_host_mirror_mode(densit_host_mirror_full)
     End If
 #ifdef USE_GPU
-    If(basis == 1) Then
+    If(basis == 1 .And. ((n00 <= 12) .Or. densit_gpu_large_is_enabled()) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+       (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. .Not. force_cpu_densit_is_enabled()) Then
        ! PRODUCTION MODE: GPU Densit Only
+       If(expect_trace_enabled) Then
+          Call system_clock(expect_t1,expect_rate,expect_countmax)
+          Write(*,'(a)') '[EXPECT_TRACE] densit_gpu_start'
+          Call Flush(6)
+       End If
        Call compute_densit_gpu()
+       If(expect_trace_enabled) Then
+          Call system_clock(expect_t2,expect_rate,expect_countmax)
+          Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] densit_gpu_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
+          Call Flush(6)
+       End If
        Block
           Use HFBTHO_GPU_State, Only : gpu_state_mesh_is_ready, gpu_state_sync_mesh_arrays
 
@@ -6278,16 +6824,60 @@ Contains
        ! Calculate Coulomb Field
        If(icou > 0 .Or. icou == -2) Then
           If(nleg < 0) Then
+             If(expect_trace_enabled) Then
+                Call system_clock(expect_t1,expect_rate,expect_countmax)
+                Write(*,'(a)') '[EXPECT_TRACE] coulom1_start'
+                Call Flush(6)
+             End If
              Call coulom1()
+             If(expect_trace_enabled) Then
+                Call system_clock(expect_t2,expect_rate,expect_countmax)
+                Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] coulom1_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
+                Call Flush(6)
+             End If
           Else
+             If(expect_trace_enabled) Then
+                Call system_clock(expect_t1,expect_rate,expect_countmax)
+                Write(*,'(a)') '[EXPECT_TRACE] coulom_start'
+                Call Flush(6)
+             End If
              Call coulom()
+             If(expect_trace_enabled) Then
+                Call system_clock(expect_t2,expect_rate,expect_countmax)
+                Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] coulom_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
+                Call Flush(6)
+             End If
           End If
        Else
           cou=zero
        End If
+    Else If(basis == 1) Then
+       If(expect_trace_enabled) Then
+          Call system_clock(expect_t1,expect_rate,expect_countmax)
+          Write(*,'(a)') '[EXPECT_TRACE] densit_cpu_start'
+          Call Flush(6)
+       End If
+       Call densit()
+       If(expect_trace_enabled) Then
+          Call system_clock(expect_t2,expect_rate,expect_countmax)
+          Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] densit_cpu_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
+          Call Flush(6)
+       End If
     End If
 #else
-    If(basis == 1) Call densit()            ! computing densities in the Bogoliubov basis
+    If(basis == 1) Then
+       If(expect_trace_enabled) Then
+          Call system_clock(expect_t1,expect_rate,expect_countmax)
+          Write(*,'(a)') '[EXPECT_TRACE] densit_cpu_start'
+          Call Flush(6)
+       End If
+       Call densit()            ! computing densities in the Bogoliubov basis
+       If(expect_trace_enabled) Then
+          Call system_clock(expect_t2,expect_rate,expect_countmax)
+          Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] densit_cpu_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
+          Call Flush(6)
+       End If
+    End If
 #endif
     If(ierror_flag /= 0) Return
 
@@ -6319,6 +6909,11 @@ Contains
     !------------------------------------------------
     ! Integration in coordinate space
     !------------------------------------------------
+    If(expect_trace_enabled) Then
+       Call system_clock(expect_t1,expect_rate,expect_countmax)
+       Write(*,'(a)') '[EXPECT_TRACE] coord_integral_start'
+       Call Flush(6)
+    End If
     If(gpu_expect_takeover_active) Then
        Block
           Use Iso_C_Binding
@@ -6499,30 +7094,51 @@ Contains
        End If
     End Do !ihli
     End If
+    If(expect_trace_enabled) Then
+       Call system_clock(expect_t2,expect_rate,expect_countmax)
+       Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] coord_integral_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
+       Call Flush(6)
+    End If
     !------------------------------------------------
     ! Finite range traces
     !------------------------------------------------
+    If(expect_trace_enabled) Then
+       Call system_clock(expect_t1,expect_rate,expect_countmax)
+       Write(*,'(a)') '[EXPECT_TRACE] finite_range_trace_start'
+       Call Flush(6)
+    End If
     If(finite_range) Then
 #if(USE_GPU==1)
-       Block
-          Use Iso_C_Binding
-          Use HFBTHO_GPU_State
-          Use HFBTHO_GPU, Only: gpu_launch_trace_product, gpu_launch_trace_product_2
-          
-          Call gpu_launch_trace_product(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
-               Main_State%d_id, d_gamma_g_dir, Main_State%d_rk, e_gamma_fr_dir)
-          e_gamma_fr_dir = e_gamma_fr_dir * 0.5_pr
-          
-          Call gpu_launch_trace_product(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
-               Main_State%d_id, d_gamma_g_exc, Main_State%d_rk, e_gamma_fr_exc)
-          e_gamma_fr_exc = e_gamma_fr_exc * 0.5_pr
-          
-          Call gpu_launch_trace_product_2(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
-               Main_State%d_id, d_delta_g_dir, Main_State%d_rk, delrho1, delrho2)
-               
-          Call gpu_launch_trace_product_2(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
-               Main_State%d_id, d_delta_g_dir, Main_State%d_ak, delkap1, delkap2)
-       End Block
+       If(gogny_fields_device_authoritative) Then
+          Block
+	             Use Iso_C_Binding
+	             Use HFBTHO_GPU_State
+	             Use HFBTHO_GPU, Only: gpu_launch_trace_product, gpu_launch_trace_product_2
+
+	             If(.Not. gpu_state_rkak_is_ready()) Then
+	                Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, 'expect_fr')
+	             End If
+
+	             Call gpu_launch_trace_product(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+	                  Main_State%d_id, d_gamma_g_dir, Main_State%d_rk, e_gamma_fr_dir)
+             e_gamma_fr_dir = e_gamma_fr_dir * 0.5_pr
+
+             Call gpu_launch_trace_product(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+                  Main_State%d_id, d_gamma_g_exc, Main_State%d_rk, e_gamma_fr_exc)
+             e_gamma_fr_exc = e_gamma_fr_exc * 0.5_pr
+
+             Call gpu_launch_trace_product_2(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+                  Main_State%d_id, d_delta_g_dir, Main_State%d_rk, delrho1, delrho2)
+
+             Call gpu_launch_trace_product_2(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+                  Main_State%d_id, d_delta_g_dir, Main_State%d_ak, delkap1, delkap2)
+          End Block
+       Else
+          e_gamma_fr_dir = trace_product(gamma_g_dir,rk)*0.5_pr
+          e_gamma_fr_exc = trace_product(gamma_g_exc,rk)*0.5_pr
+          call trace_product_2(delta_g_dir,rk,delrho1,delrho2)
+          call trace_product_2(delta_g_dir,ak,delkap1,delkap2)
+       End If
 #else
        e_gamma_fr_dir = trace_product(gamma_g_dir,rk)*0.5_pr
        e_gamma_fr_exc = trace_product(gamma_g_exc,rk)*0.5_pr
@@ -6535,34 +7151,55 @@ Contains
        delrho1 = zero; delrho2 = zero
        delkap1 = zero; delkap2 = zero
     End If
+    If(expect_trace_enabled) Then
+       Call system_clock(expect_t2,expect_rate,expect_countmax)
+       Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] finite_range_trace_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
+       Call Flush(6)
+    End If
     !------------------------------------------------
     ! Coulomb Gaussians traces
     !------------------------------------------------
+    If(expect_trace_enabled) Then
+       Call system_clock(expect_t1,expect_rate,expect_countmax)
+       Write(*,'(a)') '[EXPECT_TRACE] coulomb_gaussian_trace_start'
+       Call Flush(6)
+    End If
     If(coulomb_gaussian) Then
 #if(USE_GPU==1)
-       Block
-          Use Iso_C_Binding
-          Use HFBTHO_GPU_State
-          Use HFBTHO_GPU, Only: gpu_launch_trace_product, gpu_launch_trace_product_2
-          
-          If(icou == -1 .Or. icou <= -3) Then
-             Call gpu_launch_trace_product(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
-                  Main_State%d_id, d_coulf_g_dir, Main_State%d_rk, ecodi)
-             ecodi = ecodi * 0.5_pr
-          End If
-          
-          If(icou == -2 .Or. icou <= -4) Then
-             Call gpu_launch_trace_product(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
-                  Main_State%d_id, d_coulf_g_exc, Main_State%d_rk, ecoex)
-             ecoex = ecoex * 0.5_pr
-          End If
-          
-          Call gpu_launch_trace_product_2(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
-               Main_State%d_id, d_coulf_d_dir, Main_State%d_rk, cdelrho1, cdelrho2)
-               
-          Call gpu_launch_trace_product_2(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
-               Main_State%d_id, d_coulf_d_dir, Main_State%d_ak, cdelkap1, cdelkap2)
-       End Block
+       If(gogny_fields_device_authoritative) Then
+          Block
+	             Use Iso_C_Binding
+	             Use HFBTHO_GPU_State
+	             Use HFBTHO_GPU, Only: gpu_launch_trace_product, gpu_launch_trace_product_2
+
+	             If(.Not. gpu_state_rkak_is_ready()) Then
+	                Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, 'expect_coul_g')
+	             End If
+
+	             If(icou == -1 .Or. icou <= -3) Then
+                Call gpu_launch_trace_product(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+                     Main_State%d_id, d_coulf_g_dir, Main_State%d_rk, ecodi)
+                ecodi = ecodi * 0.5_pr
+             End If
+
+             If(icou == -2 .Or. icou <= -4) Then
+                Call gpu_launch_trace_product(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+                     Main_State%d_id, d_coulf_g_exc, Main_State%d_rk, ecoex)
+                ecoex = ecoex * 0.5_pr
+             End If
+
+             Call gpu_launch_trace_product_2(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+                  Main_State%d_id, d_coulf_d_dir, Main_State%d_rk, cdelrho1, cdelrho2)
+
+             Call gpu_launch_trace_product_2(Int(nb, C_Int), Int(nbx, C_Int), Int(ndx, C_Int), &
+                  Main_State%d_id, d_coulf_d_dir, Main_State%d_ak, cdelkap1, cdelkap2)
+          End Block
+       Else
+          If(icou == -1 .Or. icou <= -3) ecodi = trace_product(coulf_g_dir,rk)*0.5_pr
+          If(icou == -2 .Or. icou <= -4) ecoex = trace_product(coulf_g_exc,rk)*0.5_pr
+          call trace_product_2(coulf_d_dir,rk,cdelrho1,cdelrho2)
+          call trace_product_2(coulf_d_dir,ak,cdelkap1,cdelkap2)
+       End If
 #else
        If(icou == -1 .Or. icou <= -3) ecodi = trace_product(coulf_g_dir,rk)*0.5_pr
        If(icou == -2 .Or. icou <= -4) ecoex = trace_product(coulf_g_exc,rk)*0.5_pr
@@ -6574,9 +7211,19 @@ Contains
        cdelrho1 = zero; cdelrho2 = zero
        cdelkap1 = zero; cdelkap2 = zero
     End If
+    If(expect_trace_enabled) Then
+       Call system_clock(expect_t2,expect_rate,expect_countmax)
+       Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] coulomb_gaussian_trace_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
+       Call Flush(6)
+    End If
     !------------------------------------------------
     ! after the integration
     !------------------------------------------------
+    If(expect_trace_enabled) Then
+       Call system_clock(expect_t1,expect_rate,expect_countmax)
+       Write(*,'(a)') '[EXPECT_TRACE] post_scalar_start'
+       Call Flush(6)
+    End If
     xn(1)=xn1;              xn(2)=xn2;         xn(3)=xn1+xn2;
     rms(1)=rms1;            rms(2)=rms2
     q2(1)=q21;              q2(2)=q22;
@@ -6657,14 +7304,29 @@ Contains
     q4(3)=q4(1)+q4(2)          ! hexadecapole moment
     def(3)=Sqrt(pi/5.0_pr)*q2(3)/(rms(3)**2*amas) !deformation
     bet=def(3)
+    If(expect_trace_enabled) Then
+       Call system_clock(expect_t2,expect_rate,expect_countmax)
+       Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] post_scalar_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
+       Call Flush(6)
+    End If
     !bet=ffdef6*q2(3)/(amas*r02)  ! bet=Q2*Sqrt(5 Pi)/(3A x^2);  x=r0 A^(1/3)
     !------------------------------------------------
     ! Lipkin-Nogami energy
     !------------------------------------------------
     If(kindhfb < 0) Then
+       If(expect_trace_enabled) Then
+          Call system_clock(expect_t1,expect_rate,expect_countmax)
+          Write(*,'(a)') '[EXPECT_TRACE] lipkin_trace_start'
+          Call Flush(6)
+       End If
        Call tracesln()
        If(ierror_flag /= 0) Return
        etot=etot+etr(3)
+       If(expect_trace_enabled) Then
+          Call system_clock(expect_t2,expect_rate,expect_countmax)
+          Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] lipkin_trace_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
+          Call Flush(6)
+       End If
     End If
     !------------------------------------------------
     ! optimization quantities
@@ -6688,12 +7350,34 @@ Contains
     !------------------------------------------------
     ! expectation values of multipole moments
     !------------------------------------------------
+    If(expect_trace_enabled) Then
+       Call system_clock(expect_t1,expect_rate,expect_countmax)
+       Write(*,'(a)') '[EXPECT_TRACE] moments_start'
+       Call Flush(6)
+    End If
     Call moments_computeValue()
+    If(expect_trace_enabled) Then
+       Call system_clock(expect_t2,expect_rate,expect_countmax)
+       Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] moments_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
+       Call Flush(6)
+    End If
 
     !--------------------------------------
     ! expectation value of angular momentum
     !--------------------------------------
-    If(average_J) Call J_computeValue()
+    If(average_J) Then
+       If(expect_trace_enabled) Then
+          Call system_clock(expect_t1,expect_rate,expect_countmax)
+          Write(*,'(a)') '[EXPECT_TRACE] j_compute_start'
+          Call Flush(6)
+       End If
+       Call J_computeValue()
+       If(expect_trace_enabled) Then
+          Call system_clock(expect_t2,expect_rate,expect_countmax)
+          Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] j_compute_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
+          Call Flush(6)
+       End If
+    End If
 
     !--------------------------------------
     ! ATDHFB and GCM+GOA collective mass at the perturbative cranking approximation

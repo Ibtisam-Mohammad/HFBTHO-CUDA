@@ -133,6 +133,23 @@ Module HFBTHO_utilities
   Integer(ipr), Save :: qpvec_shadow_block = 1
   Logical, Save :: qpvec_device_sync_initialized = .False.
   Logical, Save :: qpvec_device_sync_enabled = .False.
+  Logical, Save :: hfbdiag_gpu_initialized = .False.
+  Logical, Save :: hfbdiag_gpu_enabled = .True.
+  Logical, Save :: hfbdiag_gpu_large_initialized = .False.
+  Logical, Save :: hfbdiag_gpu_large_enabled = .False.
+  Logical, Save :: hfbdiag_gpu_large_device_qp_initialized = .False.
+  Logical, Save :: hfbdiag_gpu_large_device_qp_enabled = .False.
+  Logical, Save :: hfbdiag_trace_initialized = .False.
+  Logical, Save :: hfbdiag_trace_enabled = .False.
+  Logical, Save :: densit_gpu_large_initialized = .False.
+  Logical, Save :: densit_gpu_large_enabled = .False.
+  Logical, Save :: expect_skip_iter_j_initialized = .False.
+  Logical, Save :: expect_skip_iter_j_enabled = .False.
+  Logical, Save :: metadata_rkak_shadow_initialized = .False.
+  Logical, Save :: metadata_rkak_shadow_enabled = .False.
+  Integer(ipr), Save :: metadata_rkak_shadow_iteration = 1
+  Integer(ipr), Save :: metadata_rkak_shadow_isospin = 1
+  Integer(ipr), Save :: metadata_rkak_shadow_block = 1
   Logical, Save :: block_golden_initialized = .False.
   Logical, Save :: block_golden_capture_enabled = .False.
   Logical, Save :: block_golden_compare_enabled = .False.
@@ -147,6 +164,11 @@ Module HFBTHO_utilities
   Logical, Save :: expect_shadow_enabled = .False.
   Logical, Save :: expect_gpu_takeover_initialized = .False.
   Logical, Save :: expect_gpu_takeover_enabled = .False.
+  Logical, Save :: force_cpu_densit_initialized = .False.
+  Logical, Save :: force_cpu_densit_enabled = .False.
+  Logical, Save :: brpack_shadow_initialized = .False.
+  Logical, Save :: brpack_shadow_enabled = .False.
+  Integer(ipr), Save :: brpack_shadow_iteration = 2
   Integer(ipr), Parameter, Public :: densit_host_mirror_none = 0_ipr
   Integer(ipr), Parameter, Public :: densit_host_mirror_full = 1_ipr
   Integer(ipr), Parameter, Public :: densit_host_mirror_ro_only = 2_ipr
@@ -483,6 +505,137 @@ Contains
     Call init_qpvec_device_sync()
     qpvec_device_sync_is_enabled = qpvec_device_sync_enabled
   End Function qpvec_device_sync_is_enabled
+  !=======================================================================
+  !> Initialize the HFB diagonalization GPU kill-switch
+  !=======================================================================
+  Subroutine init_hfbdiag_gpu()
+    If(hfbdiag_gpu_initialized) Return
+    hfbdiag_gpu_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFBDIAG_GPU', hfbdiag_gpu_enabled)
+    hfbdiag_gpu_initialized = .True.
+  End Subroutine init_hfbdiag_gpu
+  !=======================================================================
+  !> True if hfbdiag may use GPU block diagonalization kernels
+  !=======================================================================
+  Logical Function hfbdiag_gpu_is_enabled()
+    Call init_hfbdiag_gpu()
+    hfbdiag_gpu_is_enabled = hfbdiag_gpu_enabled
+  End Function hfbdiag_gpu_is_enabled
+  !=======================================================================
+  !> Initialize the opt-in large-basis HFB diagonalization GPU switch
+  !=======================================================================
+  Subroutine init_hfbdiag_gpu_large()
+    If(hfbdiag_gpu_large_initialized) Return
+    hfbdiag_gpu_large_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFBDIAG_GPU_LARGE', hfbdiag_gpu_large_enabled)
+    hfbdiag_gpu_large_initialized = .True.
+  End Subroutine init_hfbdiag_gpu_large
+  !=======================================================================
+  !> True if n00>12 may use the experimental GPU HFB diagonalization path
+  !=======================================================================
+  Logical Function hfbdiag_gpu_large_is_enabled()
+    Call init_hfbdiag_gpu_large()
+    hfbdiag_gpu_large_is_enabled = hfbdiag_gpu_large_enabled
+  End Function hfbdiag_gpu_large_is_enabled
+  !=======================================================================
+  !> Initialize the opt-in large-basis device-owned qp/rkak debug switch
+  !=======================================================================
+  Subroutine init_hfbdiag_gpu_large_device_qp()
+    If(hfbdiag_gpu_large_device_qp_initialized) Return
+    hfbdiag_gpu_large_device_qp_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFBDIAG_GPU_LARGE_DEVICE_QP', hfbdiag_gpu_large_device_qp_enabled)
+    hfbdiag_gpu_large_device_qp_initialized = .True.
+  End Subroutine init_hfbdiag_gpu_large_device_qp
+  !=======================================================================
+  !> True if n00>12 may use experimental device-owned qp/rkak metadata
+  !=======================================================================
+  Logical Function hfbdiag_gpu_large_device_qp_is_enabled()
+    Call init_hfbdiag_gpu_large_device_qp()
+    hfbdiag_gpu_large_device_qp_is_enabled = hfbdiag_gpu_large_device_qp_enabled
+  End Function hfbdiag_gpu_large_device_qp_is_enabled
+  !=======================================================================
+  !> Initialize the opt-in HFB diagonalization timing trace
+  !=======================================================================
+  Subroutine init_hfbdiag_trace()
+    If(hfbdiag_trace_initialized) Return
+    hfbdiag_trace_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFBDIAG_TRACE', hfbdiag_trace_enabled)
+    hfbdiag_trace_initialized = .True.
+  End Subroutine init_hfbdiag_trace
+  !=======================================================================
+  !> True if verbose HFB diagonalization timing trace is enabled
+  !=======================================================================
+  Logical Function hfbdiag_trace_is_enabled()
+    Call init_hfbdiag_trace()
+    hfbdiag_trace_is_enabled = hfbdiag_trace_enabled
+  End Function hfbdiag_trace_is_enabled
+  !=======================================================================
+  !> Initialize the default-on large-basis GPU density switch
+  !=======================================================================
+  Subroutine init_densit_gpu_large()
+    If(densit_gpu_large_initialized) Return
+    densit_gpu_large_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_DENSIT_GPU_LARGE', densit_gpu_large_enabled)
+    densit_gpu_large_initialized = .True.
+  End Subroutine init_densit_gpu_large
+  !=======================================================================
+  !> True if n00>12 may use the GPU density path
+  !=======================================================================
+  Logical Function densit_gpu_large_is_enabled()
+    Call init_densit_gpu_large()
+    densit_gpu_large_is_enabled = densit_gpu_large_enabled
+  End Function densit_gpu_large_is_enabled
+  !=======================================================================
+  !> Initialize the opt-in large-basis iterative <J^2> skip
+  !=======================================================================
+  Subroutine init_expect_skip_iter_j()
+    If(expect_skip_iter_j_initialized) Return
+    expect_skip_iter_j_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_EXPECT_SKIP_ITER_J', expect_skip_iter_j_enabled)
+    expect_skip_iter_j_initialized = .True.
+  End Subroutine init_expect_skip_iter_j
+  !=======================================================================
+  !> True if large-basis iterative <J^2> observables may be skipped
+  !=======================================================================
+  Logical Function expect_skip_iter_j_is_enabled()
+    Call init_expect_skip_iter_j()
+    expect_skip_iter_j_is_enabled = expect_skip_iter_j_enabled
+  End Function expect_skip_iter_j_is_enabled
+  !=======================================================================
+  !> Initialize targeted metadata/rkak shadow comparison
+  !=======================================================================
+  Subroutine init_metadata_rkak_shadow()
+    If(metadata_rkak_shadow_initialized) Return
+    metadata_rkak_shadow_enabled = .False.
+    metadata_rkak_shadow_iteration = 1
+    metadata_rkak_shadow_isospin = 1
+    metadata_rkak_shadow_block = 1
+    Call load_rkak_golden_logical_env('HFBTHO_METADATA_RKAK_SHADOW', metadata_rkak_shadow_enabled)
+    Call load_rkak_golden_integer_env('HFBTHO_METADATA_RKAK_ITER', metadata_rkak_shadow_iteration)
+    Call load_rkak_golden_integer_env('HFBTHO_METADATA_RKAK_IT', metadata_rkak_shadow_isospin)
+    Call load_rkak_golden_integer_env('HFBTHO_METADATA_RKAK_IB', metadata_rkak_shadow_block)
+    metadata_rkak_shadow_initialized = .True.
+  End Subroutine init_metadata_rkak_shadow
+  !=======================================================================
+  !> True if the targeted metadata/rkak shadow comparison is enabled
+  !=======================================================================
+  Logical Function metadata_rkak_shadow_is_enabled()
+    Call init_metadata_rkak_shadow()
+    metadata_rkak_shadow_is_enabled = metadata_rkak_shadow_enabled
+  End Function metadata_rkak_shadow_is_enabled
+  !=======================================================================
+  !> True if the metadata/rkak shadow target matches this block
+  !=======================================================================
+  Logical Function metadata_rkak_shadow_target_matches(iteration, isospin, ib)
+    Integer(ipr), Intent(In) :: iteration, isospin, ib
+    Call init_metadata_rkak_shadow()
+    metadata_rkak_shadow_target_matches = .False.
+    If(.Not. metadata_rkak_shadow_enabled) Return
+    If(iteration /= metadata_rkak_shadow_iteration) Return
+    If(isospin /= metadata_rkak_shadow_isospin) Return
+    If(ib /= metadata_rkak_shadow_block) Return
+    metadata_rkak_shadow_target_matches = .True.
+  End Function metadata_rkak_shadow_target_matches
   !=======================================================================
   !> Initialize the optional blocked-overlap golden harness from the environment
   !=======================================================================
@@ -868,6 +1021,71 @@ Contains
     Call init_expect_gpu_takeover()
     expect_gpu_takeover_is_enabled = expect_gpu_takeover_enabled
   End Function expect_gpu_takeover_is_enabled
+  !=======================================================================
+  !> Initialize optional CPU densit fallback switch from the environment
+  !=======================================================================
+  Subroutine init_force_cpu_densit()
+    If(force_cpu_densit_initialized) Return
+    force_cpu_densit_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_FORCE_CPU_DENSIT', force_cpu_densit_enabled)
+    force_cpu_densit_initialized = .True.
+  End Subroutine init_force_cpu_densit
+  !=======================================================================
+  !> True if expect() should bypass compute_densit_gpu() and use CPU densit()
+  !=======================================================================
+  Logical Function force_cpu_densit_is_enabled()
+    Call init_force_cpu_densit()
+    force_cpu_densit_is_enabled = force_cpu_densit_enabled
+  End Function force_cpu_densit_is_enabled
+  !=======================================================================
+  !> Initialize optional local brout pack shadow comparison
+  !=======================================================================
+  Subroutine init_brpack_shadow()
+    If(brpack_shadow_initialized) Return
+    brpack_shadow_enabled = .False.
+    brpack_shadow_iteration = 2
+    Call load_rkak_golden_logical_env('HFBTHO_BRPACK_SHADOW', brpack_shadow_enabled)
+    Call load_rkak_golden_integer_env('HFBTHO_BRPACK_ITER', brpack_shadow_iteration)
+    brpack_shadow_initialized = .True.
+  End Subroutine init_brpack_shadow
+  !=======================================================================
+  !> Whether local brout pack shadow comparison is enabled
+  !=======================================================================
+  Logical Function brpack_shadow_is_enabled()
+    Call init_brpack_shadow()
+    brpack_shadow_is_enabled = brpack_shadow_enabled
+  End Function brpack_shadow_is_enabled
+  !=======================================================================
+  !> Which iteration should fire the local brout pack shadow
+  !=======================================================================
+  Integer(ipr) Function brpack_shadow_target_iteration()
+    Call init_brpack_shadow()
+    brpack_shadow_target_iteration = brpack_shadow_iteration
+  End Function brpack_shadow_target_iteration
+  !=======================================================================
+  !> Report CPU vs GPU local brout pack difference
+  !=======================================================================
+  Subroutine brpack_shadow_report(iteration, host_vals, device_vals)
+    Integer(ipr), Intent(In) :: iteration
+    Real(pr), Intent(In) :: host_vals(:), device_vals(:)
+    Integer(ipr) :: i, imax
+    Real(pr) :: max_abs, diff
+
+    max_abs = zero
+    imax = 1
+    Do i=1, Min(Size(host_vals), Size(device_vals))
+       diff = Abs(host_vals(i) - device_vals(i))
+       If(diff > max_abs) Then
+          max_abs = diff
+          imax = i
+       End If
+    End Do
+
+    Write(*,'(a,i0,a,es14.6,a,i0,a,es14.6,a,es14.6)') &
+         '[BRPACK_SHADOW] iter=', iteration, ' max|d|=', max_abs, ' idx=', imax, &
+         ' cpu=', host_vals(imax), ' gpu=', device_vals(imax)
+    Call Flush(6)
+  End Subroutine brpack_shadow_report
   !=======================================================================
   !> Set the host mirror mode requested from compute_densit_gpu()
   !=======================================================================

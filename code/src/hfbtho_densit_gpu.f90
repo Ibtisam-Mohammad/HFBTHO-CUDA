@@ -107,6 +107,16 @@ Contains
             
             constants_initialized = .True.
        End If
+
+       ! The active quasiparticle ranges are updated by hfbdiag() every
+       ! iteration. Keep only geometry/basis data in the one-time block.
+       n_ka = Size(ka)
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_copy_integers_h2d(Int(n_ka, C_Int), ka, d_ka)
+       Call gpu_transfer_audit_end('densit.ka', 'H2D', Int(n_ka, i8) * 4_i8, audit_t0)
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_copy_integers_h2d(Int(n_ka, C_Int), kd, d_kd)
+       Call gpu_transfer_audit_end('densit.kd', 'H2D', Int(n_ka, i8) * 4_i8, audit_t0)
        
        ! Update normalization weights once per mesh lifetime.
        Call gpu_state_sync_wdcori(wdcori)

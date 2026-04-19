@@ -64,13 +64,29 @@ void gpu_solver_finalize() {
 // ----------------------------------------------------------------------
 void gpu_allocate_matrices(int rows, int cols, double** ptr) {
     size_t size = (size_t)rows * cols * sizeof(double);
-    CHECK_CUDA(cudaMalloc((void**)ptr, size));
+    size_t free_bytes = 0, total_bytes = 0;
+    *ptr = NULL;
+    cudaError_t err = cudaMalloc((void**)ptr, size);
+    if (err != cudaSuccess) {
+        cudaMemGetInfo(&free_bytes, &total_bytes);
+        printf("[GPU_ALLOC_ERROR] matrix rows=%d cols=%d bytes=%zu free=%zu total=%zu err=%s\n",
+               rows, cols, size, free_bytes, total_bytes, cudaGetErrorString(err));
+        return;
+    }
     CHECK_CUDA(cudaMemset(*ptr, 0, size));
 }
 
 void gpu_allocate_integers(int size, int** ptr) {
     size_t sz = (size_t)size * sizeof(int);
-    CHECK_CUDA(cudaMalloc((void**)ptr, sz));
+    size_t free_bytes = 0, total_bytes = 0;
+    *ptr = NULL;
+    cudaError_t err = cudaMalloc((void**)ptr, sz);
+    if (err != cudaSuccess) {
+        cudaMemGetInfo(&free_bytes, &total_bytes);
+        printf("[GPU_ALLOC_ERROR] integer size=%d bytes=%zu free=%zu total=%zu err=%s\n",
+               size, sz, free_bytes, total_bytes, cudaGetErrorString(err));
+        return;
+    }
     CHECK_CUDA(cudaMemset(*ptr, 0, sz));
 }
 
@@ -102,6 +118,11 @@ void gpu_get_vector_segment_d2h(int offset, int nvals, double* d_ptr, double* h_
 
 void gpu_copy_matrix_h2d(int rows, int cols, double* h_ptr, double* d_ptr) {
     size_t size = (size_t)rows * cols * sizeof(double);
+    if (h_ptr == NULL || d_ptr == NULL) {
+        printf("[GPU_COPY_ERROR] H2D matrix rows=%d cols=%d bytes=%zu h_ptr=%p d_ptr=%p\n",
+               rows, cols, size, (void*)h_ptr, (void*)d_ptr);
+        return;
+    }
     CHECK_CUDA(cudaMemcpy(d_ptr, h_ptr, size, cudaMemcpyHostToDevice));
 }
 
@@ -171,15 +192,15 @@ __device__ int dev_rindex(int ra, int rb, int rc, int rd, int la, int lb, int lc
     return 0;
 }
 
-__device__ int dev_ib_zrls(int z, int r, int l, int s_idx, int nzx, int nrx, int nlx, int* d_ib_zrls) {
-     if (z < 0 || z > nzx || r < 0 || r > nrx || l < 0 || l > nlx || s_idx < 0 || s_idx > 1) return 0;
-     long long idx = (long long)(z) + (nzx+1) * (r + (nrx+1) * (l + (nlx+1) * s_idx));
+__device__ int dev_ib_zrls(int z, int r, int l, int s_idx, int map_zmax, int map_rmax, int map_lmax, int* d_ib_zrls) {
+     if (z < 0 || z > map_zmax || r < 0 || r > map_rmax || l < 0 || l > map_lmax || s_idx < 0 || s_idx > 1) return 0;
+     long long idx = (long long)(z) + (map_zmax+1) * (r + (map_rmax+1) * (l + (map_lmax+1) * s_idx));
      return d_ib_zrls[idx];
 }
 
-__device__ int dev_i_zrls(int z, int r, int l, int s_idx, int nzx, int nrx, int nlx, int* d_i_zrls) {
-     if (z < 0 || z > nzx || r < 0 || r > nrx || l < 0 || l > nlx || s_idx < 0 || s_idx > 1) return 0;
-     long long idx = (long long)(z) + (nzx+1) * (r + (nrx+1) * (l + (nlx+1) * s_idx));
+__device__ int dev_i_zrls(int z, int r, int l, int s_idx, int map_zmax, int map_rmax, int map_lmax, int* d_i_zrls) {
+     if (z < 0 || z > map_zmax || r < 0 || r > map_rmax || l < 0 || l > map_lmax || s_idx < 0 || s_idx > 1) return 0;
+     long long idx = (long long)(z) + (map_zmax+1) * (r + (map_rmax+1) * (l + (map_lmax+1) * s_idx));
      return d_i_zrls[idx];
 }
 
@@ -189,7 +210,7 @@ __device__ int dev_i_zrls(int z, int r, int l, int s_idx, int nzx, int nrx, int 
 
 // PHASE 1: Zrho Construction
 __global__ void k_phase1_zrho(
-    int nrx, int nox, int nttx, int ntx, int n_g_all, int nzx, int nlx, int nbx, int ndx, int rk_stride, int n_rlx,
+    int nrx, int nox, int nttx, int ntx, int n_g_all, int nzx, int map_zmax, int map_rmax, int map_lmax, int nbx, int ndx, int rk_stride, int n_rlx,
     double* d_work_zrho,
     double* d_rk, double* d_ak,
     double* d_VzGogny,
@@ -223,21 +244,21 @@ __global__ void k_phase1_zrho(
 
     for (int izb_idx = 0; izb_idx < nzzx_b; izb_idx++) {
         int zb = d_nzz[itb + ntx * izb_idx - 1]; 
-        int ibb = dev_ib_zrls(zb, rb, lb, (sb+1)/2, nzx, nrx, nlx, d_ib_zrls);
+        int ibb = dev_ib_zrls(zb, rb, lb, (sb+1)/2, map_zmax, map_rmax, map_lmax, d_ib_zrls);
         if (ibb < 1 || ibb > nbx) continue;
         int imb = d_ia[ibb-1];
         int idb = d_id[ibb-1];
-        int jb = dev_i_zrls(zb, rb, lb, (sb+1)/2, nzx, nrx, nlx, d_i_zrls);
+        int jb = dev_i_zrls(zb, rb, lb, (sb+1)/2, map_zmax, map_rmax, map_lmax, d_i_zrls);
         int nb = jb - imb;
 
         for (int izd_idx = 0; izd_idx < nzzx_d; izd_idx++) {
             int zd = d_nzz[itd + ntx * izd_idx - 1];
             if ((za + zb + zc + zd) % 2 != 0) continue;
 
-            int ibd = dev_ib_zrls(zd, rd, ld, (sd+1)/2, nzx, nrx, nlx, d_ib_zrls);
+            int ibd = dev_ib_zrls(zd, rd, ld, (sd+1)/2, map_zmax, map_rmax, map_lmax, d_ib_zrls);
             if (ibb != ibd) continue;
 
-            int jd = dev_i_zrls(zd, rd, ld, (sd+1)/2, nzx, nrx, nlx, d_i_zrls);
+            int jd = dev_i_zrls(zd, rd, ld, (sd+1)/2, map_zmax, map_rmax, map_lmax, d_i_zrls);
             int imd = d_ia[ibd-1];
             int nd = jd - imd;
             int ndb_idx = (nd - 1) + (nb - 1) * idb;
@@ -276,7 +297,7 @@ __global__ void k_phase1_zrho(
 }
 // PHASE 2: Gamma Construction
 __global__ void k_phase2_gamma(
-    int nbx, int ndx, int n_g, int n_g_all, int nzx, int nrx, int nlx, int nox, int n_rlx, int ntx, int n_block_dim, int rk_stride, int gamma_stride, int n_rlx_cutoff,
+    int nbx, int ndx, int n_g, int n_g_all, int nzx, int nrx, int map_zmax, int map_rmax, int map_lmax, int nox, int n_rlx, int ntx, int n_block_dim, int rk_stride, int gamma_stride, int n_rlx_cutoff,
     int icou, double e2charg, double* d_V_g_coul,
     double* d_gamma_g_dir, double* d_gamma_g_exc, double* d_delta_g_dir,
     double* d_coulf_g_dir, double* d_coulf_g_exc, double* d_coulf_d_dir,
@@ -303,7 +324,7 @@ __global__ void k_phase2_gamma(
 
     int ra = d_nr[ita-1]; int la = d_nl[ita-1]; int sa = d_ns[ita-1];
     if (2*ra + la > n_rlx_cutoff) return;
-    int iba = dev_ib_zrls(za, ra, la, (sa+1)/2, nzx, nrx, nlx, d_ib_zrls);
+    int iba = dev_ib_zrls(za, ra, la, (sa+1)/2, map_zmax, map_rmax, map_lmax, d_ib_zrls);
     if (iba < 1 || iba > nbx) return;
     int ida = d_id[iba-1]; int ima = d_ia[iba-1]; 
     int ibax = iba + nbx;
@@ -311,7 +332,7 @@ __global__ void k_phase2_gamma(
 
     int rc = d_nr[itc-1]; int lc = d_nl[itc-1]; int sc = d_ns[itc-1];
     if (2*rc + lc > n_rlx_cutoff) return;
-    int ibc = dev_ib_zrls(zc, rc, lc, (sc+1)/2, nzx, nrx, nlx, d_ib_zrls);
+    int ibc = dev_ib_zrls(zc, rc, lc, (sc+1)/2, map_zmax, map_rmax, map_lmax, d_ib_zrls);
     if (ibc != iba) return;
     int imc = d_ia[ibc-1];
     int nc = itc - imc;
@@ -485,7 +506,7 @@ __global__ void k_phase2_gamma(
 
 // WRAPPER
 void gpu_launch_gogny_kernel(
-    int ndx, int nbx, int nzx, int nrx, int nlx, int nttx, int ntx, int nox, int n_g, int n_g_all, int n_rlx, int n_block_dim,
+    int ndx, int nbx, int nzx, int nrx, int map_zmax, int map_rmax, int map_lmax, int nttx, int ntx, int nox, int n_g, int n_g_all, int n_rlx, int n_block_dim,
     int rk_stride, int gamma_stride, int n_rlx_cutoff,
     double* d_rk, double* d_ak,
     double* d_gamma_g_dir, double* d_gamma_g_exc, double* d_delta_g_dir,
@@ -515,15 +536,15 @@ void gpu_launch_gogny_kernel(
     dim3 block_p2(32, 1, 1);
     dim3 grid_p2((n_g_all + 31)/32, ntx, ntx);
 
-    int n_z_dim = nzx + 1;
+    int n_z_dim = map_zmax + 1;
     size_t zrho_total_size = (size_t)n_g_all * (nrx+1)*(nrx+1) * 2 * 2 * (nox+2) * 6 * sizeof(double);
 
     for(int nzac = 1; nzac <= n_z_dim*n_z_dim; nzac++) {
         int zc = (nzac - 1) % n_z_dim;
         int za = (nzac - 1 - zc) / n_z_dim;
         cudaMemset(d_work_zrho, 0, zrho_total_size);
-        k_phase1_zrho<<<grid_p1, block_p1>>>(nrx, nox, nttx, ntx, n_g_all, nzx, nlx, nbx, ndx, rk_stride, n_rlx, d_work_zrho, d_rk, d_ak, d_VzGogny, d_Zblock, d_nrr, d_nll, d_nss, d_noo, d_nzz, d_nzzx, d_ib_zrls, d_i_zrls, d_id, d_ia, za, zc, n_rlx_cutoff);
-        k_phase2_gamma<<<grid_p2, block_p2>>>(nbx, ndx, n_g, n_g_all, nzx, nrx, nlx, nox, n_rlx, ntx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou, e2charg, d_V_g_coul_local, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, d_work_zrho, d_VrGogny, d_Wg, d_Bg, d_Hg, d_Mg, d_NBlock, d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns, d_allibro, za, zc, max_vr_idx);
+        k_phase1_zrho<<<grid_p1, block_p1>>>(nrx, nox, nttx, ntx, n_g_all, nzx, map_zmax, map_rmax, map_lmax, nbx, ndx, rk_stride, n_rlx, d_work_zrho, d_rk, d_ak, d_VzGogny, d_Zblock, d_nrr, d_nll, d_nss, d_noo, d_nzz, d_nzzx, d_ib_zrls, d_i_zrls, d_id, d_ia, za, zc, n_rlx_cutoff);
+        k_phase2_gamma<<<grid_p2, block_p2>>>(nbx, ndx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax, nox, n_rlx, ntx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou, e2charg, d_V_g_coul_local, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, d_work_zrho, d_VrGogny, d_Wg, d_Bg, d_Hg, d_Mg, d_NBlock, d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns, d_allibro, za, zc, max_vr_idx);
     }
     CHECK_CUDA(cudaDeviceSynchronize()); 
     cudaFree(d_Wg); cudaFree(d_Bg); cudaFree(d_Hg); cudaFree(d_Mg);
@@ -542,7 +563,7 @@ __global__ void k_pack_brout(
     double* d_brout, int brout_size,
     int* d_nz, int* d_nr, int* d_nl, int* d_ns,
     int* d_ib_zrls, int* d_id, int* d_ia, int* d_allibro,
-    int nzx, int nrx, int nlx, int gamma_stride, int icou
+    int map_zmax, int map_rmax, int map_lmax, int gamma_stride, int icou
 ) {
     int ita = blockIdx.x * blockDim.x + threadIdx.x + 1; // 1-based
     int itc = blockIdx.y * blockDim.y + threadIdx.y + 1; // 1-based
@@ -556,7 +577,7 @@ __global__ void k_pack_brout(
     int sa = d_ns[ita-1];
     
     // Lookup iba using d_ib_zrls
-    int iba = dev_ib_zrls(za, ra, la, (sa+1)/2, nzx, nrx, nlx, d_ib_zrls);
+    int iba = dev_ib_zrls(za, ra, la, (sa+1)/2, map_zmax, map_rmax, map_lmax, d_ib_zrls);
     
     if (iba < 1 || iba > nbx) return;
     
@@ -572,7 +593,7 @@ __global__ void k_pack_brout(
     int sc = d_ns[itc-1];
     
     // Lookup ibc
-    int ibc = dev_ib_zrls(zc, rc, lc, (sc+1)/2, nzx, nrx, nlx, d_ib_zrls);
+    int ibc = dev_ib_zrls(zc, rc, lc, (sc+1)/2, map_zmax, map_rmax, map_lmax, d_ib_zrls);
     
     if (ibc != iba) return;
     
@@ -627,7 +648,7 @@ void gpu_pack_brout(
     double* d_brout, int brout_size,
     int* d_nz, int* d_nr, int* d_nl, int* d_ns,
     int* d_ib_zrls, int* d_id, int* d_ia, int* d_allibro,
-    int nzx, int nrx, int nlx, int gamma_stride, int icou
+    int map_zmax, int map_rmax, int map_lmax, int gamma_stride, int icou
 ) {
     if (d_brout == NULL) {
         fprintf(stderr, "GPU_FATAL: d_brout is NULL in gpu_pack_brout\n");
@@ -644,7 +665,7 @@ void gpu_pack_brout(
         d_brout, brout_size,
         d_nz, d_nr, d_nl, d_ns,
         d_ib_zrls, d_id, d_ia, d_allibro,
-        nzx, nrx, nlx, gamma_stride, icou
+        map_zmax, map_rmax, map_lmax, gamma_stride, icou
     );
     cudaDeviceSynchronize();
     cudaError_t err = cudaGetLastError();

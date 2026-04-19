@@ -154,6 +154,7 @@ Module HFBTHO_Gogny
   Real(pr), Public, Allocatable, Save :: coulf_g_dir(:,:) !< Matrix of the direct part of the mean field \f$ \Gamma^{(\mathrm{dir.})}_{nm} \f$ for the Coulomb force
   Real(pr), Public, Allocatable, Save :: coulf_g_exc(:,:) !< Matrix of the exchange part of the mean field \f$ \Gamma^{(\mathrm{exc.})}_{nm} \f$ for the Coulomb force
   Real(pr), Public, Allocatable, Save :: coulf_d_dir(:,:) !< Matrix of the pairing field \f$ \Delta_{nm} \f$ for the Coulomb force
+  Logical, Public, Save :: gogny_fields_device_authoritative = .False.
   
   Integer, Public, Allocatable, Save :: exc_count(:,:)  !< [DEBUG] Counter for Exchange term contributions
   
@@ -255,6 +256,7 @@ Contains
     coulf_g_dir = zero
     coulf_g_exc = zero
     coulf_d_dir = zero
+    gogny_fields_device_authoritative = .False.
 
     matrix_elements_calculated = .False.
 
@@ -288,12 +290,15 @@ Contains
 #endif
     Use HFBTHO_GPU_State, Only : gpu_state_rkak_is_ready, gpu_state_sync_rkak_host_to_device
     Use Iso_C_Binding
+    Use HFBTHO_multipole_moments, Only : numberCons
     Use HFBTHO_Gauss, Only : nghl
     Use HFBTHO, Only : nrx,nlx,nbx,nzx,nttx,nzzx,nox,nzz,nrr,nll,nss,noo,ia,id,rk,ak,nz,nr,ns,nl,icou,allibro, &
-                       nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx,Main_State,ndx
+                       nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx,Main_State,ndx,wel_file_read_attempted,iiter
                        
     ! Debug Temp Array
     Real(pr), Allocatable :: gamma_gpu_temp(:,:)
+    Real(pr), Allocatable :: gamma_gpu_dir(:,:), gamma_gpu_exc(:,:), delta_gpu_dir(:,:)
+    Real(pr), Allocatable :: coulf_gpu_dir(:,:), coulf_gpu_exc(:,:), coulf_gpu_d_dir(:,:), brout_gpu(:)
     Real(pr) :: max_diff, diff_val, sum_cpu, sum_gpu
     Integer :: idx_max_1, idx_max_2
     Integer(C_Int) :: n_rows, n_cols
@@ -307,7 +312,14 @@ Contains
     Integer(C_Int), Allocatable :: nz_check(:)
 
     Integer(ipr) :: jb,i,j,ig
+    Character(Len=32) :: env_value
+    Integer(ipr) :: env_length, env_status
+    Logical :: use_gpu_gogny_path
+    Logical :: gogny_gpu_shadow
+    Logical :: gogny_gpu_shadow_ready
+    Logical :: debug_gogny_sums
     Integer(ipr) :: i1,i2,i3
+    Integer(C_Int) :: c_map_zmax, c_map_rmax, c_map_lmax
     Integer(ipr) :: nlb,nld,nzac
     Integer(ipr) :: iz_abcd,iz_abdc,iz_acbd
     Integer(ipr) :: ir_abcd,ir_abdc,ir_acbd
@@ -356,6 +368,46 @@ Contains
     coulf_g_dir = zero
     coulf_g_exc = zero
     coulf_d_dir = zero
+    gogny_fields_device_authoritative = .False.
+    use_gpu_gogny_path = .True.
+    gogny_gpu_shadow = .False.
+    gogny_gpu_shadow_ready = .False.
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_GOGNY_GPU', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('0','f','F','n','N')
+          use_gpu_gogny_path = .False.
+       Case('1','t','T','y','Y')
+          use_gpu_gogny_path = .True.
+       End Select
+    End If
+    If(wel_file_read_attempted) use_gpu_gogny_path = .False.
+    If(numberCons > 0) use_gpu_gogny_path = .False.
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_GOGNY_GPU_SHADOW', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          gogny_gpu_shadow = .True.
+       End Select
+    End If
+    If(gogny_gpu_shadow .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0)) use_gpu_gogny_path = .True.
+    debug_gogny_sums = .False.
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_DEBUG_GOGNY_SUMS', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          debug_gogny_sums = .True.
+       End Select
+    End If
 
     ! GPU Offload
     ! Write(*,*) "[GPU_DEBUG] n_g=", n_g, " n_g_all=", n_g_all, " icou=", icou
@@ -368,6 +420,7 @@ Contains
     ! Write(*,*) "[GPU] Checking Association: d_rk=", C_Associated(Main_State%d_rk), " d_gamma=", C_Associated(d_gamma_g_dir)
     ! [AUDIT] GPU Offload switch
 #if defined(USE_GPU)
+    If(use_gpu_gogny_path) Then
     ! [EMERGENCY FIX] If d_gamma lost, re-allocate
        If (.not. C_Associated(d_gamma_g_dir)) Then
            Call allocate_fr()
@@ -438,10 +491,13 @@ Contains
          n_rlx = Max(Max(2*nrx,nlx), nox+1) 
        
          ! 3. Launch Kernel
-         Block
-           ! Pass n_block_dim = 2*n_rlx + 1 (Stride for NBlock, which is -n:n)
-           Integer(C_Int) :: n_blk_dim
-           n_blk_dim = Int(2*n_rlx + 1, C_Int)
+        Block
+          ! Pass n_block_dim = 2*n_rlx + 1 (Stride for NBlock, which is -n:n)
+          Integer(C_Int) :: n_blk_dim
+          n_blk_dim = Int(2*n_rlx + 1, C_Int)
+          c_map_zmax = Int(Size(ib_zrls, 1) - 1, C_Int)
+          c_map_rmax = Int(Size(ib_zrls, 2) - 1, C_Int)
+          c_map_lmax = Int(Size(ib_zrls, 3) - 1, C_Int)
  
             If (icou == -4 .and. V_g_coul(1) == 0.0_C_Double) Then
                 Call set_all_gaussians(n_g_coul) 
@@ -453,7 +509,7 @@ Contains
               vr_idx_val = Int(NumVr, C_Long_Long) * Int(n_g_all, C_Long_Long)
               
               Call gpu_launch_gogny_kernel(Int(ndx, C_Int), Int(nbx, C_Int), &
-                                           Int(nzx, C_Int), Int(nrx, C_Int), Int(nlx, C_Int), Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), &
+                                           Int(nzx, C_Int), Int(nrx, C_Int), c_map_zmax, c_map_rmax, c_map_lmax, Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), &
                                            Int(n_g, C_Int), Int(n_g_all, C_Int), Int(n_rlx, C_Int), n_blk_dim, &
                                            Int(Size(Main_State%rk, 1), C_Int), &
                                            Int(Size(gamma_g_dir, 1), C_Int), n_rlx_cutoff, &
@@ -494,18 +550,35 @@ Contains
              Main_State%d_brout, Int(Size(brout),C_Int), &
              Main_State%d_nz, Main_State%d_nr, Main_State%d_nl, Main_State%d_ns, &
              d_ib_zrls, Main_State%d_id, Main_State%d_ia, Main_State%d_allibro, &
-             Int(nzx,C_Int), Int(nrx,C_Int), Int(nlx,C_Int), Int(Size(gamma_g_dir, 1),C_Int), Int(icou,C_Int))
+             c_map_zmax, c_map_rmax, c_map_lmax, Int(Size(gamma_g_dir, 1),C_Int), Int(icou,C_Int))
              
+          If(gogny_gpu_shadow) Then
+             Allocate(gamma_gpu_dir(Size(gamma_g_dir,1), Size(gamma_g_dir,2)))
+             Allocate(gamma_gpu_exc(Size(gamma_g_exc,1), Size(gamma_g_exc,2)))
+             Allocate(delta_gpu_dir(Size(delta_g_dir,1), Size(delta_g_dir,2)))
+             Allocate(coulf_gpu_dir(Size(coulf_g_dir,1), Size(coulf_g_dir,2)))
+             Allocate(coulf_gpu_exc(Size(coulf_g_exc,1), Size(coulf_g_exc,2)))
+             Allocate(coulf_gpu_d_dir(Size(coulf_d_dir,1), Size(coulf_d_dir,2)))
+             Allocate(brout_gpu(Size(brout)))
+             Call gpu_get_matrix_d2h(Int(Size(gamma_g_dir,1), C_Int), Int(Size(gamma_g_dir,2), C_Int), d_gamma_g_dir, gamma_gpu_dir)
+             Call gpu_get_matrix_d2h(Int(Size(gamma_g_exc,1), C_Int), Int(Size(gamma_g_exc,2), C_Int), d_gamma_g_exc, gamma_gpu_exc)
+             Call gpu_get_matrix_d2h(Int(Size(delta_g_dir,1), C_Int), Int(Size(delta_g_dir,2), C_Int), d_delta_g_dir, delta_gpu_dir)
+             Call gpu_get_matrix_d2h(Int(Size(coulf_g_dir,1), C_Int), Int(Size(coulf_g_dir,2), C_Int), d_coulf_g_dir, coulf_gpu_dir)
+             Call gpu_get_matrix_d2h(Int(Size(coulf_g_exc,1), C_Int), Int(Size(coulf_g_exc,2), C_Int), d_coulf_g_exc, coulf_gpu_exc)
+             Call gpu_get_matrix_d2h(Int(Size(coulf_d_dir,1), C_Int), Int(Size(coulf_d_dir,2), C_Int), d_coulf_d_dir, coulf_gpu_d_dir)
+             Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout_gpu)
+             gogny_gpu_shadow_ready = .True.
+          End If
+
           ! The packed Gogny contribution stays device-resident on the normal GPU
           ! mixing path. Host brout is only refreshed later if a no-mixing
           ! fallback explicitly needs the CPU vector.
+          gogny_fields_device_authoritative = .Not. gogny_gpu_shadow
        ! ------------------------------------------
 #if(USE_GPU==1)
-        ! Print *, "[DEBUG_HOST] GPU Path Finished. Jumping to 9999."
-        goto 9999 ! [DEBUG] Allow CPU path to run after GPU for comparison
-        ! Print *, "[DEBUG_HOST] Skipping GPU jump to run CPU comparison path..."
+        If(.Not. gogny_gpu_shadow) goto 9999
 #endif
-          
+    End If
     End If
 #endif
     
@@ -530,7 +603,6 @@ Contains
        !$OMP&         gamma_c_dir,gamma_c_exc,delta_c_dir)
        !$OMP DO SCHEDULE(DYNAMIC)
        Do nzac = 1,(nzx+1)**2
-          If (nzac == 1) Print *, "DEBUG_TRACE: Inside nzac loop. force_is_dme=", force_is_dme
           Zrho_n_dir = 0
           Zrho_p_dir = 0
           Zrho_n_exc = 0
@@ -615,25 +687,6 @@ Contains
                 End Do !izb
              End Do !itd
           End Do !itb
-          ! [DEBUG] Dump Zrho_n_exc After Phase 1 (za=0, zc=0 only)
-          Write(*,*) '[DEBUG_MARK] Checking nzac=', nzac
-          If (nzac == 1) Then
-             Block
-                Character(len=128) :: dump_file
-                Integer :: dump_unit, err_stat
-                dump_file = "cpu_zrho_n_exc_dump.bin"
-                dump_unit = 999
-                Open(Unit=dump_unit, File=Trim(dump_file), Status="Replace", &
-                     Access="Stream", Form="Unformatted", IOStat=err_stat)
-                If (err_stat == 0) Then
-                   Write(dump_unit) Zrho_n_exc
-                   Close(dump_unit)
-                   Print *, "[DEBUG] CPU Zrho_n_exc dumped to ", Trim(dump_file)
-                Else
-                   Print *, "[ERROR] Failed to open dump file ", Trim(dump_file)
-                End If
-             End Block
-          End If
           Do ita = 1,ntx
              If(za /= nz(ita)) Cycle
              ra = nr(ita); la = nl(ita); sa = ns(ita)
@@ -933,34 +986,15 @@ Contains
        !$OMP End Do
        !$OMP End Parallel
 
-       ! HFBTHO DEBUG: CPU FIELD CHECKSUMS
-       Write(*,'(A,ES22.14)') "CPU_GAMMA_DIR =", Sum(gamma_g_dir)
-       Write(*,'(A,ES22.14)') "CPU_GAMMA_EXC =", Sum(gamma_g_exc)
-       Write(*,'(A,ES22.14)') "CPU_DELTA_DIR =", Sum(delta_g_dir)
-       Write(*,'(A,ES22.14)') "CPU_COUL_DIR  =", Sum(coulf_g_dir)
-       Write(*,'(A,ES22.14)') "CPU_COUL_EXC  =", Sum(coulf_g_exc)
-              ! [DEBUG] Unconditional CPU Dump
-        Block
-           Integer :: ios
-           Open(Unit=994, File='cpu_gamma_dir.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
-           If (ios == 0) Then
-              Write(994) gamma_g_dir
-              Close(994)
-           End If
-           Open(Unit=993, File='cpu_gamma_exc.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
-           If (ios == 0) Then
-              Write(993) gamma_g_exc
-              Close(993)
-           End If
-           Open(Unit=992, File='cpu_exc_count.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
-           If (ios == 0) Then
-              Write(992) exc_count
-              Close(992)
-           End If
-           Print *, "[DEBUG_HOST] CPU Exchange count dumped."
-        End Block
-       Write(*,'(A,ES22.14)') "CPU_COUL_D_DIR=", Sum(coulf_d_dir)
-       Call Flush(6)
+       If(debug_gogny_sums) Then
+          Write(*,'(A,ES22.14)') "CPU_GAMMA_DIR =", Sum(gamma_g_dir)
+          Write(*,'(A,ES22.14)') "CPU_GAMMA_EXC =", Sum(gamma_g_exc)
+          Write(*,'(A,ES22.14)') "CPU_DELTA_DIR =", Sum(delta_g_dir)
+          Write(*,'(A,ES22.14)') "CPU_COUL_DIR  =", Sum(coulf_g_dir)
+          Write(*,'(A,ES22.14)') "CPU_COUL_EXC  =", Sum(coulf_g_exc)
+          Write(*,'(A,ES22.14)') "CPU_COUL_D_DIR=", Sum(coulf_d_dir)
+          Call Flush(6)
+       End If
 
     Else
        !$OMP Parallel &
@@ -1224,27 +1258,75 @@ Contains
        End Do !itc
     End Do !ita
 
-    ! [DEBUG] Dump CPU Gamma Fields
-    Block
-      Integer :: g_u, ios
-      Open(Unit=994, File='cpu_gamma_dir.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
-      If (ios == 0) Then
-         Write(994) gamma_g_dir
-         Close(994)
-      End If
-      Open(Unit=993, File='cpu_gamma_exc.bin', Status='Replace', Access='Stream', Form='Unformatted', IOStat=ios)
-      If (ios == 0) Then
-         Write(993) gamma_g_exc
-         Close(993)
-      End If
-      Print *, "[DEBUG_HOST] CPU Gamma fields dumped."
-    End Block
-
 #endif
 
-    9999 Continue
+    If(gogny_gpu_shadow_ready) Then
+       Call gogny_shadow_report_matrix('gamma_g_dir', iiter, gamma_g_dir, gamma_gpu_dir)
+       Call gogny_shadow_report_matrix('gamma_g_exc', iiter, gamma_g_exc, gamma_gpu_exc)
+       Call gogny_shadow_report_matrix('delta_g_dir', iiter, delta_g_dir, delta_gpu_dir)
+       Call gogny_shadow_report_matrix('coulf_g_dir', iiter, coulf_g_dir, coulf_gpu_dir)
+       Call gogny_shadow_report_matrix('coulf_g_exc', iiter, coulf_g_exc, coulf_gpu_exc)
+       Call gogny_shadow_report_matrix('coulf_d_dir', iiter, coulf_d_dir, coulf_gpu_d_dir)
+       Call gogny_shadow_report_vector('brout_after_gogny', iiter, brout, brout_gpu)
+       Deallocate(gamma_gpu_dir, gamma_gpu_exc, delta_gpu_dir, coulf_gpu_dir, coulf_gpu_exc, coulf_gpu_d_dir, brout_gpu)
+    End If
+
+9999 Continue
 
   End Subroutine gamdel_gogny
+  !======================================================================
+  !> Print CPU/GPU finite-range field comparison for shadow diagnostics.
+  !======================================================================
+  Subroutine gogny_shadow_report_matrix(label, iter, cpu, gpu)
+    Character(Len=*), Intent(In) :: label
+    Integer(ipr), Intent(In) :: iter
+    Real(pr), Intent(In) :: cpu(:,:), gpu(:,:)
+
+    Integer(ipr) :: i,j,imax,jmax
+    Real(pr) :: max_abs, diff
+
+    max_abs = zero
+    imax = 1
+    jmax = 1
+    Do j = 1, Size(cpu,2)
+       Do i = 1, Size(cpu,1)
+          diff = Abs(cpu(i,j)-gpu(i,j))
+          If(diff > max_abs) Then
+             max_abs = diff
+             imax = i
+             jmax = j
+          End If
+       End Do
+    End Do
+    Write(*,'(a,1x,a,1x,a,i0,1x,4(a,es24.16,1x),2(a,i0,1x))') '[GOGNY_GPU_SHADOW]', Trim(label), 'iter=', iter, &
+         'sum_cpu=', Sum(cpu), 'sum_gpu=', Sum(gpu), 'sum_diff=', Sum(cpu)-Sum(gpu), 'max_abs=', max_abs, &
+         'imax=', imax, 'jmax=', jmax
+    Call Flush(6)
+  End Subroutine gogny_shadow_report_matrix
+  !======================================================================
+  !> Print CPU/GPU packed vector comparison for shadow diagnostics.
+  !======================================================================
+  Subroutine gogny_shadow_report_vector(label, iter, cpu, gpu)
+    Character(Len=*), Intent(In) :: label
+    Integer(ipr), Intent(In) :: iter
+    Real(pr), Intent(In) :: cpu(:), gpu(:)
+
+    Integer(ipr) :: i,imax
+    Real(pr) :: max_abs, diff
+
+    max_abs = zero
+    imax = 1
+    Do i = 1, Size(cpu)
+       diff = Abs(cpu(i)-gpu(i))
+       If(diff > max_abs) Then
+          max_abs = diff
+          imax = i
+       End If
+    End Do
+    Write(*,'(a,1x,a,1x,a,i0,1x,4(a,es24.16,1x),a,i0)') '[GOGNY_GPU_SHADOW]', Trim(label), 'iter=', iter, &
+         'sum_cpu=', Sum(cpu), 'sum_gpu=', Sum(gpu), 'sum_diff=', Sum(cpu)-Sum(gpu), 'max_abs=', max_abs, 'imax=', imax
+    Call Flush(6)
+  End Subroutine gogny_shadow_report_vector
   !======================================================================
   !> This routine calculates the two-body matrix elements \f$ \langle n_1 n_2 |  V_i(r) | n_3 n_4 \rangle \f$
   !> for a Gaussian potential \f$ V_i(r) = e^{(\mathbf{r}_1-\mathbf{r}_2)^2/\mu_i^2}\f$. The matrix elements
@@ -3733,10 +3815,13 @@ Contains
     Use UNEDF, Only : n_g_all, mu_g_all
     Use Iso_C_Binding
     Use HFBTHO_GPU
+    Use HFBTHO_multipole_moments, Only : numberCons
     Use HFBTHO, Only : Main_State, nz, nr, nl, ns, allibro, &
                        nbx, nttx, ntx, nzrlx, id, ia, &
                        nzz, nzzx, nrr, nll, nss, noo, &
                        nzx, nrx, nlx
+
+    If(numberCons > 0) Return
     
     ! [FIX] Allocate and copy SP Constants and Blocks to GPU here, since they are fully initialized
     Block
@@ -3858,11 +3943,12 @@ Contains
     End If
     
     ! Copy Basis Mapping Arrays
-    ! ib_zrls is unavailable (Threadprivate/Symm=1).
-    ! We construct state->block map (linear size ntx) and store in d_ib_zrls.
-     ! ib_zrls is unavailable (Threadprivate/Symm=1) or requires reconstruction for GPU.
-     ! We construct state->block map (linear size ntx) and store in d_ib_zrls.
-     If (Associated(id) .And. Associated(ia)) Then
+    ! The host-built ib_zrls/i_zrls tables from base() are the authoritative
+    ! source of the Gogny basis ordering. Reconstructing them from block/state
+    ! lists can change the mapping on HFODD-compatible deformed runs, so only
+    ! fall back to reconstruction when the host tables are genuinely absent.
+     If (.Not. Allocated(ib_zrls) .And. .Not. Allocated(i_zrls) .And. &
+         Associated(id) .And. Associated(ia)) Then
         Block
           Integer(C_Int) :: sz, k, ib, start, dim_b, i_state
           Integer(ipr) :: z, r, l, s, max_z, max_r, max_l

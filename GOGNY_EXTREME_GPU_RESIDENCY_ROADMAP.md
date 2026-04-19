@@ -1,0 +1,551 @@
+# Gogny Extreme GPU Residency Roadmap
+
+## Purpose
+
+This document is the Gogny-only execution plan for pushing HFBTHO toward extreme speedup and full GPU residency across all Gogny cases.
+
+The goal is not just "GPU kernels exist." The goal is that the iterative Gogny solve behaves like a GPU-resident physics pipeline:
+
+- CPU sets up the problem, launches coarse phases, checks convergence, and writes output.
+- GPU owns the hot-loop state: HFB matrix inputs, quasiparticle data, densities, finite-range fields, traces, Broyden history, and convergence scalars.
+- Host/device transfers are either eliminated from steady iterations or documented as intentionally low-frequency boundaries.
+- Every Gogny variant has an explicit correctness gate before a GPU path becomes default.
+
+This is intentionally stricter than the current default behavior. The current branch has made major progress, but "all Gogny forms" still requires separate work for constrained, odd, finite-temperature, WEL/restart, Coulomb-Gaussian, and final-observable paths.
+
+## Gogny Scope
+
+### Force Family
+
+The finite-range Gogny path in this source is the priority path:
+
+| Force/input form | Current treatment | Notes |
+|---|---|---|
+| `D1` | Gogny finite-range | Defined in the force setup code. Needs explicit regression input if not already in the test matrix. |
+| `D1p` | Gogny finite-range | Same GPU machinery as D1S once parameters and Gaussian constants are copied correctly. |
+| `D1S` | Primary audited Gogny force | Current validation and performance work has focused here. |
+| `D1N` | Gogny finite-range | Same algorithmic path, but must be included in the force-parameter validation matrix. |
+| `READ` / restart finite-range content | Restart-dependent | Must preserve saved finite-range matrices and device constant ownership. |
+| Future/user finite-range parameter sets | Same architecture if mapped to `finite_range` | Treat as Gogny only after parameter loading and Gaussian constant copying are verified. |
+
+### Physics and Runtime Variants
+
+All Gogny work should be tracked by variant, not by one representative run:
+
+| Variant | Examples | Why it matters for residency |
+|---|---|---|
+| Even-even, zero temperature, unconstrained | D1S Cr50-like and Dy/Pb cases | Cleanest production path and best first target for full residency. |
+| Even-even with Coulomb options | `icou=-5..2` | Coulomb Gaussian and substitution branches add extra fields/traces. |
+| Constrained and fission paths | multipole constraints, neck constraints, fragment properties | Lagrange state and collective observables currently create host-owned tails. |
+| Odd-A specific blocking | odd neutron or odd proton with requested blocked level | Needs blocked-block candidate selection and overlap scoring on GPU. |
+| Odd-A automatic blocking | search over blocking candidates | Needs repeated candidate loops without broad qp pullbacks. |
+| Odd-odd blocking | neutron plus proton blocking | Hardest blocking path because both isospin channels can carry special state. |
+| Finite temperature | `switch_on_temperature` | Occupations and entropy/free-energy terms are CPU-coupled today. |
+| Weak pairing / pairing collapse | small or vanishing pairing gaps | Must preserve selection, chemical-potential, and numerical-stability behavior. |
+| WEL/restart/read paths | `wel_file_read_attempted`, binary restarts, `READ` | Host-visible loaded state must be mirrored or reconstructed on device. |
+| THO / basis-shape variants | `switch_to_THO`, large oscillator spaces | Setup and final basis transforms may dominate if not isolated from the hot loop. |
+| Projection / collective extras | PNP, AMP, collective inertia, localization, fission fragments | Usually final or auxiliary paths, but they can dominate production workflows. |
+
+## Current Audited State
+
+The large-basis Gogny audit series established a strong baseline but also showed where the next real speedups must come from.
+
+| Case/mode | Time | Result | Interpretation |
+|---|---:|---|---|
+| `run_000014` CPU-Gogny control | 1175 s | energy diff about `-2.1e-5`, 94/96 rows | CPU reference for the large Gogny path. |
+| `run_000014` GPU-Gogny opt-in | 590 s | matched CPU-authoritative control | First major finite-range GPU win, about `2.0x`. |
+| `run_000014` large GPU density | 513 s | correct | Removed a major density-side blocker. |
+| `run_000014` default GPU promoted | 470 s | correct | GPU Gogny and large density became default for eligible cases. |
+| `run_000014` large finite-range GPU `brout` pack | 434 s | correct, best audited large run | Current large-case speedup about `2.7x` vs CPU-Gogny. |
+| `run_000014` guarded large-HFB device-QP mode | 548-641 s | correct but slower | More GPU activity did not mean faster execution because qp-column D2H traffic and orchestration increased. |
+
+The current best large run is correct enough to use as the performance baseline for future Gogny optimization:
+
+- status: `ended_without_errors`
+- elapsed: `434 s`
+- final energy diff: `-2.30000000556e-05`
+- row count: `94/96`, already identified as earlier convergence rather than a new physics mismatch
+- GPU memory range: about `2658-4536 MiB`
+- GPU utilization shape: bursty, with high peaks
+
+The bursty GPU shape is real, but the audit does not support the simple hypothesis that PCIe bandwidth alone is the dominant cost. The larger issue is ownership fragmentation: CPU-owned HFB diagonalization for large cases, CPU Broyden fallback, `rk/ak` bridges, finite-temperature/blocking gates, and final observable paths break the workflow into GPU bursts separated by CPU orchestration.
+
+## Full Residency Definition
+
+For this roadmap, a Gogny path is "fully resident" only when the steady iterative loop satisfies the following:
+
+| State | Required owner in the hot loop |
+|---|---|
+| Gogny constants and basis maps | GPU after setup |
+| HFB input vector `brin` | GPU after first iteration seed |
+| HFB matrix blocks | Built from device state |
+| HFB diagonalization outputs | GPU-owned eigenvectors, eigenvalues, qp metadata |
+| Occupations and chemical-potential search inputs | GPU for the iterative path |
+| `rk` and `ak` | GPU-owned, not uploaded each iteration |
+| Local densities and pairing densities | GPU-owned |
+| Gogny fields and Coulomb Gaussian fields | GPU-owned |
+| Packed `brout` | GPU-owned |
+| Broyden history and mixed `brin` | GPU-owned |
+| Energy and convergence scalars | GPU reductions with scalar host readback only when needed |
+| Final output data | Host-visible only at output boundaries, not during steady iterations |
+
+Acceptable host boundaries:
+
+- initial namelist and force setup
+- low-frequency restart/input loading if mirrored onto device before iteration
+- scalar convergence and error status
+- final output/reporting
+- explicit CPU shadow checks in debug or validation modes
+
+Unacceptable in the final extreme path:
+
+- per-iteration full qp-column D2H pullback
+- per-iteration `rk/ak` H2D upload after HFB
+- per-iteration full `brout` D2H only to run CPU Broyden
+- disabling the GPU path for constraints, blocking, or finite temperature without an explicit staged fallback plan
+- promoting a slower GPU mode only because it shows higher Task Manager utilization
+
+## Execution Strategy
+
+The safest order is to finish the common even-even zero-temperature path first, then widen the same ownership model to each Gogny variant.
+
+Every phase has three gates:
+
+- Physics gate: final energy, component energies, densities, constraints, blocking choices, and printed rows must match the CPU-authoritative baseline within documented tolerances.
+- Residency gate: transfer audit must show the intended bridge is removed or reduced to scalar status.
+- Performance gate: wall time and GPU activity must improve or the mode remains opt-in/debug-only.
+
+## Phase Plan
+
+| Phase | Target | Main tasks | Validation gate | Expected speedup impact |
+|---|---|---|---|---:|
+| 0 | Freeze a Gogny truth set | Select representative inputs for every Gogny variant, record CPU and current-GPU baselines, store summaries and logs. | All baselines reproducible one-by-one without crashes. | None, but prevents false wins. |
+| 1 | Instrument variant-aware residency | Add per-iteration ownership and transfer labels for HFB, `rk/ak`, density, Gogny fields, Broyden, constraints, blocking, temperature, final observables. | Each run reports time, memory, active GPU percentage, burst/sustained shape, and top transfer sites. | None directly. |
+| 2 | Finish even-even large zero-temperature residency | Replace large-HFB CPU ownership with a device-resident path that does not download full qp columns. | `run_000014` and another large D1S case match CPU and beat 434 s. | High, likely 15-30 percent beyond current best. |
+| 3 | Device-owned `rk/ak` and qp metadata | Keep qp vectors, `Kqp`, `Kpwi`, active ranges, occupations, and `rk/ak` authoritative on device. | No `expect_fr.rk/ak` uploads and no broad `hfbdiag.RVqp/RUqp` transfers in steady iterations. | High, likely 10-25 percent. |
+| 4 | GPU Broyden for large Gogny | Move large-case Broyden history, residuals, norms, and mixing to GPU after HFB consumes device `brin`. | Remove `gamdel.brout_cpu_fallback_mix` while preserving convergence history. | Medium to high, likely 5-15 percent. |
+| 5 | Fuse finite-range trace and field bookkeeping | Fuse/reuse reductions for finite-range energies, fields, trace products, and packed output where possible. | Energy components match, `expect()` time and launch gaps shrink. | Medium, likely 5-15 percent. |
+| 6 | Coulomb option parity | Cover `icou=-5,-4,-3,-2,-1,0,1,2` with device fields/traces or documented scalar CPU tails. | Pb208-like Coulomb-Gaussian and substitution cases match. | Variant-dependent, high for Gaussian Coulomb. |
+| 7 | Constraint and fission residency | Move constraint tails, Lagrange updates, neck/fragment observables, and collective constraint reductions to GPU. | Constrained trajectory and final multipoles match CPU. | Medium for fission surveys, small for unconstrained runs. |
+| 8 | Odd-A and odd-odd blocking | Keep blocked-candidate scoring, overlap selection, and blocked-block qp data GPU-resident. | Specific and automatic blocking choose the same physical candidate as CPU. | Medium to high for blocking surveys. |
+| 9 | Finite-temperature Gogny | Move Fermi occupations, entropy/free-energy terms, and temperature-coupled density updates to GPU. | Free energy, entropy, occupations, and particle numbers match CPU. | High for thermal scans. |
+| 10 | WEL/restart/READ paths | Rehydrate saved finite-range matrices, qp metadata, densities, and Broyden state onto device after input. | Restarted and scratch runs converge to the same solution. | Medium, essential for production usability. |
+| 11 | Final observables and extras | Port or isolate canonical basis, final `hfbdiag(it,1)`, projection/collective outputs, localization, and reporting. | Final detailed `thoout` blocks match CPU; steady-loop speed not regressed. | Low for one run, high for workflows dominated by post-processing. |
+| 12 | Production default hardening | Make supported Gogny GPU paths default, leave precise kill switches, and add CI-style regression scripts. | Full Gogny matrix passes one-by-one with logged timing and memory. | Enables safe production. |
+
+## Phase Details
+
+### Phase 0: Gogny Truth Set
+
+Create a permanent Gogny validation matrix. This is the anchor that prevents us from optimizing only one happy path.
+
+Required cases:
+
+| Slot | Required example | Purpose |
+|---|---|---|
+| Small even-even D1S | Cr50-like small basis | Fast correctness smoke test. |
+| Large even-even D1S | `run_000014`-like | Main performance target. |
+| Deformed heavy Gogny | Dy152-like | Tests deformation and larger block structure. |
+| Heavy Coulomb Gaussian | Pb208 with `icou=-4` or stricter | Tests Coulomb-Gaussian fields and traces. |
+| Coulomb substitution | `icou=1` or `icou=2` | Tests non-Gaussian Coulomb branch. |
+| Constrained quadrupole | one D1S constrained case | Tests Lagrange and multipole state. |
+| Neck/fission | Pu-like or fission fragment case | Tests neck and fragment paths. |
+| Odd neutron | specific and auto blocking | Tests neutron blocked-block ownership. |
+| Odd proton | specific and auto blocking | Tests proton blocked-block ownership. |
+| Odd-odd | one neutron plus proton blocking case | Tests coupled blocking logic. |
+| Finite temperature | D1S with nonzero temperature | Tests occupations, entropy, free energy. |
+| WEL/restart | scratch plus restart pair | Tests device rehydration. |
+| Weak pairing | near pairing collapse | Tests numerical stability and selection logic. |
+| THO/projection if used | representative production input | Tests final workflow coverage. |
+
+For every case, record:
+
+- input file and executable hash
+- CPU wall time
+- current default-GPU wall time
+- GPU memory minimum, maximum, and delta
+- GPU active percentage and burst/sustained classification
+- top H2D and D2H transfer sites
+- final energy and component-energy diffs
+- row count and convergence reason
+- final physical selections, including blocked level and constraint values
+
+### Phase 1: Variant-Aware Instrumentation
+
+The existing transfer audit already found the dominant large-Gogny bridges. The next version should label ownership by physics role, not only by copy site.
+
+Add or standardize log sections:
+
+- `[GOGNY_TIMING] hfbdiag`, `densit`, `expect`, `field`, `gamdel`, `broyden`, `final_observables`
+- `[GOGNY_GPU_MEM]` minimum, maximum, allocation failures, and peak owner
+- `[GOGNY_TRANSFER_TOP]` sorted per case and per iteration window
+- `[GOGNY_RESIDENCY]` owner flags for `brin`, qp vectors, `rk/ak`, densities, fields, `brout`, Broyden
+- `[GOGNY_VARIANT]` force, `icou`, temperature, constraints, blocking mode, WEL/restart, THO/projection flags
+
+This phase should also make the "burst nature" visible:
+
+- sample GPU utilization at consistent intervals
+- record kernel launch gaps if possible
+- distinguish memory copies from CPU compute gaps
+- classify GPU shape as sustained, bursty due to CPU ownership, bursty due to small kernels, or bursty due to synchronization
+
+### Phase 2: Large HFB Device Residency
+
+This is the biggest remaining architectural gate for the large Gogny path.
+
+Current lesson:
+
+- Enabling large GPU HFB by itself is not enough.
+- A mode that downloads many qp columns can be correct but slower.
+- Higher GPU utilization is not a success metric unless wall time improves and transfers shrink.
+
+Required design:
+
+- build HFB blocks from device `brin`
+- diagonalize blocks on GPU
+- keep eigenvectors/eigenvalues on GPU
+- produce only scalar status and minimal convergence metadata on CPU
+- compute active qp ranges and `Kqp/Kpwi` on GPU
+- expose a debug-only shadow mode that downloads selected columns for comparison
+
+Do not promote this phase until:
+
+- no full qp-column D2H occurs in steady iterations
+- no `iter.rk/ak` upload is needed after HFB
+- density and `rk/ak` can consume device qp state directly
+- the large D1S case is faster than the 434 s default baseline
+
+Expected result:
+
+- first successful implementation target: `330-370 s` on `run_000014`-like large D1S
+- stretch target after cleanup: `300-340 s`
+
+### Phase 3: Device-Owned QP, `rk`, and `ak`
+
+This phase turns the HFB output into the finite-range input without returning through host arrays.
+
+Tasks:
+
+- keep `RVqp/RUqp` and qp metadata synchronized in persistent device buffers
+- build `rk/ak` on device from active qp columns
+- keep `ka/kd`, blocking masks, and active ranges device-visible
+- make finite-range `expect()` consume device `rk/ak`
+- keep CPU `rk/ak` only for shadow mode, final output, or explicit debug
+
+Validation:
+
+- compare one-block, whole-isospin, and whole-run `rk/ak`
+- verify density normalization and particle number
+- verify finite-range energy traces against CPU
+- verify weak-pairing edge cases
+
+Expected result:
+
+- remove the recurring `expect_fr.rk/ak` uploads
+- reduce CPU/GPU sawtooth gaps
+- improve large D1S runtime by another `10-25 percent` if paired with Phase 2
+
+### Phase 4: GPU Broyden for Large Gogny
+
+The large finite-range path still has a CPU Broyden bridge in the audited large case. This should be solved only after device HFB can consume device `brin`; otherwise GPU Broyden still has to hand the mixed vector back to CPU.
+
+Tasks:
+
+- keep `brout`, residuals, Broyden history, norms, and mixed `brin` on device
+- implement device reductions for Broyden scalar products
+- preserve existing damping, reset, and convergence behavior
+- make CPU Broyden a shadow/debug fallback, not the default large path
+
+Validation:
+
+- compare residual norms iteration by iteration
+- compare Broyden reset behavior
+- compare convergence row count and final energy
+- stress near-convergence and non-convergent runs
+
+Expected result:
+
+- remove `gamdel.brout_cpu_fallback_mix`
+- reduce burst gaps caused by CPU mixing
+- likely `5-15 percent` beyond the device-HFB and device-`rk/ak` path
+
+### Phase 5: Gogny Trace and Field Fusion
+
+Once ownership is correct, optimize launch structure and memory reuse.
+
+Tasks:
+
+- fuse finite-range field assembly with required trace products where safe
+- reuse loaded Gaussian constants, density matrices, and packed field tiles
+- avoid recomputing or reloading unchanged Gogny maps
+- reduce small scalar synchronizations inside `expect()` and `gamdel()`
+- evaluate CUDA graphs or persistent launch batches for the repeated iteration pattern
+
+Validation:
+
+- finite-range energy components match CPU
+- direct, exchange, and pairing pieces remain separately testable
+- shadow mode can isolate field and trace differences
+
+Expected result:
+
+- smoother GPU use
+- `5-15 percent` additional improvement
+- possible even-even large D1S target: `240-300 s`
+
+### Phase 6: Coulomb Options
+
+Gogny production cannot be called complete if only `icou=0` is fast.
+
+Required coverage:
+
+| `icou` | Branch | Required GPU work |
+|---:|---|---|
+| `-5` | direct, exchange, and pairing Coulomb by Gaussians | Full Gaussian Coulomb fields and traces on device. |
+| `-4` | direct and exchange Coulomb by Gaussians | Device direct/exchange fields and traces. |
+| `-3` | direct Gaussian, exchange Slater | Mixed Gaussian plus local Slater ownership. |
+| `-2` | direct substitution, exchange Gaussian | Preserve substitution path and Gaussian exchange. |
+| `-1` | direct Coulomb force only by Gaussians | Device direct field and energy. |
+| `0` | no Coulomb | Already the cleanest baseline. |
+| `1` | direct substitution | Local/direct CPU legacy branch must be GPU-owned or isolated. |
+| `2` | direct substitution plus Slater exchange | Device local exchange reduction. |
+
+Validation:
+
+- Pb208-like heavy Coulomb case
+- one deformed Coulomb case
+- energy component comparisons for `ecodi`, `ecoex`, and pairing Coulomb where active
+
+Expected result:
+
+- small impact for `icou=0`
+- high impact for heavy Gaussian Coulomb workflows
+- required for confidence that all Gogny forms are covered
+
+### Phase 7: Constraints, Neck, and Fission Paths
+
+Constraints are not a side detail in nuclear DFT production. They drive fission paths, PES scans, and collective coordinates.
+
+Tasks:
+
+- move constraint moments and tails to device reductions
+- keep Lagrange update inputs scalar or device-owned
+- port neck constraints and fragment-property reductions
+- keep deformation and multipole reporting consistent with CPU
+- ensure constrained paths do not force full `brout` or density readback each iteration
+
+Validation:
+
+- one quadrupole-constrained Gogny trajectory
+- one neck/fission input
+- iteration-by-iteration constraint values and final multipoles
+- same convergence direction and no artificial oscillation from GPU ordering
+
+Expected result:
+
+- moderate per-run speedup
+- large workflow speedup for PES/fission sweeps
+- removes one major reason GPU defaults are currently gated
+
+### Phase 8: Odd-A and Odd-Odd Blocking
+
+Blocking is both a physics-selection problem and a data-ownership problem. Correctness means choosing the same state, not merely matching a final energy after choosing a different blocked candidate.
+
+Tasks:
+
+- keep overlap scoring on GPU for each blocked block
+- keep candidate lists, active qp metadata, and blocked masks device-visible
+- avoid broad host qp-column pullbacks for the blocked block
+- support specific blocking and automatic blocking
+- support odd neutron, odd proton, and odd-odd cases
+- preserve final blocked-state reporting with one final output readback
+
+Validation:
+
+- compare blocked candidate scores
+- compare selected `k0`, blocked level, parity/signature labels, and final energy
+- run specific and automatic blocking
+- test weak-pairing cases where candidate ordering is fragile
+
+Expected result:
+
+- medium speedup for one odd run
+- high speedup for automatic blocking scans
+- essential before saying all Gogny production forms are default-GPU safe
+
+### Phase 9: Finite-Temperature Gogny
+
+Finite temperature changes the ownership problem because occupations are no longer simple zero-temperature selections.
+
+Tasks:
+
+- compute Fermi occupations on GPU
+- keep `fn_T/fp_T` device-owned
+- compute entropy and free-energy terms on GPU
+- update density and pairing density from thermal occupations without host refresh
+- preserve chemical-potential search and particle-number accuracy
+- support finite-temperature blocking interactions explicitly
+
+Validation:
+
+- compare occupations, entropy, free energy, particle numbers, and final `ehfb`
+- run several temperatures, including low-temperature limit and a hotter case
+- ensure zero-temperature path is not regressed
+
+Expected result:
+
+- high speedup for thermal scans
+- likely `2.5x-4.5x` vs CPU thermal Gogny once common residency phases are complete
+
+### Phase 10: WEL, Restart, and `READ`
+
+Restart support is a production feature. It should be treated as device rehydration, not as a reason to stay CPU-owned forever.
+
+Tasks:
+
+- after reading saved state, mirror finite-range matrices and maps to device
+- rebuild or load device qp metadata consistently
+- decide whether Broyden history is restored on device or intentionally restarted
+- support `READ` without stale host/device finite-range constants
+- add restart-pair tests: scratch to convergence, restart from saved state, compare final result
+
+Validation:
+
+- restarted run matches scratch final result
+- no duplicate finite-range matrix-element build unless intentional
+- device constants are valid after read/restart
+
+Expected result:
+
+- moderate performance impact for single runs
+- high usability impact for long production campaigns
+
+### Phase 11: Final Observables and Post-Processing
+
+Final observables are not always the steady-loop bottleneck, but for full workflow acceleration they must be classified.
+
+Tasks:
+
+- isolate final-only CPU readbacks from steady-loop readbacks
+- port final finite-range traces that are repeated at convergence
+- decide whether canonical-basis rebuild should be GPU-resident or final-output-only CPU
+- cover projection, localization, collective inertia, and fragment reporting if they are part of the Gogny workflow
+- ensure detailed `thoout` blocks match CPU
+
+Validation:
+
+- final energy table and detailed components match CPU
+- projection/collective outputs match for enabled cases
+- no steady-loop transfer regression
+
+Expected result:
+
+- small for normal one-shot HFB if final output is cheap
+- potentially high for projection-heavy or collective workflows
+
+## Expected Speedup Bands
+
+These are planning numbers, not promises. They should be replaced by audited measurements after each phase.
+
+| Path | Current/target | Expected outcome |
+|---|---:|---|
+| Large even-even D1S, current best | 434 s | About `2.7x` faster than 1175 s CPU-Gogny control. |
+| Large even-even after correct device-HFB | 330-370 s | Removes CPU-owned HFB and avoids qp-column D2H. |
+| Large even-even after device `rk/ak` plus GPU Broyden | 270-330 s | Removes major steady bridges and CPU mixing gaps. |
+| Large even-even after trace/launch fusion | 240-300 s | Smoother GPU use, fewer orchestration gaps. |
+| Mature even-even no-Coulomb Gogny | 220-280 s | Roughly `4x-5x` vs current CPU-Gogny control if convergence remains comparable. |
+| Heavy Coulomb-Gaussian Gogny | Variant-dependent | Could approach even-even gains if Gaussian Coulomb fields stay resident. |
+| Constrained/fission Gogny | Variant-dependent | Biggest benefit in scans, not necessarily one constrained point. |
+| Automatic blocking Gogny | Variant-dependent | Speedup grows with number of candidate solves avoided or accelerated. |
+| Finite-temperature Gogny | Variant-dependent | High potential after occupations and entropy are device-owned. |
+
+The final asymptotic speedup is limited by:
+
+- serial parts of diagonalization and convergence control
+- CPU-only final output if left unported
+- small basis cases where launch overhead dominates
+- memory capacity and allocation churn
+- numerical stability requirements that force shadow checks during development
+
+## Non-Negotiable Validation Gates
+
+No Gogny GPU mode should become default for a variant until these pass:
+
+- final `ehfb` within documented tolerance against CPU-authoritative baseline
+- component energy block matches, not only total energy
+- particle numbers and density normalization match
+- finite-range direct, exchange, and pairing traces match in shadow mode
+- constraints match for constrained runs
+- blocked candidate selection matches for blocked runs
+- entropy/free energy and occupations match for finite-temperature runs
+- restart result matches scratch result for restart paths
+- no new NaNs in density, fields, or HFB diagonalization
+- no slower "GPU" path is promoted just because utilization looks smoother
+
+Recommended tolerances:
+
+- use existing printed precision and baseline tolerances for accepted regression cases
+- start strict for shadow kernels, usually near roundoff for field/pack comparisons
+- allow documented last-digit differences only after component-level review
+- treat row-count changes as suspicious until final fields and convergence cause are understood
+
+## Development Kill Switches and Debug Modes
+
+Keep precise environment switches while widening defaults:
+
+| Switch class | Purpose |
+|---|---|
+| `HFBTHO_GOGNY_GPU=0` | Disable Gogny GPU fields for emergency fallback. |
+| `HFBTHO_GOGNY_GPU_SHADOW=1` | Compare CPU and GPU finite-range fields/packing. |
+| `HFBTHO_DENSIT_GPU_LARGE=0` | Disable large-basis GPU density if needed. |
+| `HFBTHO_BRPACK_GPU_LARGE=0` | Disable large finite-range GPU `brout` pack. |
+| large-HFB device switches | Keep opt-in until the no-full-qp-D2H design is faster and validated. |
+| transfer/timing audit switches | Always available for one-by-one full-suite investigations. |
+
+The philosophy should be:
+
+- default-on only after correctness and speed are both proven
+- opt-in for experimental residency work
+- shadow mode before takeover
+- CPU fallback retained until a variant has a complete truth set
+
+## Immediate Next Steps
+
+The next implementation sequence should be:
+
+1. Build the Gogny truth-set runner and summary collector for the variant matrix in Phase 0.
+2. Extend timing/transfer logs so every Gogny run reports variant flags, residency owners, GPU shape, and top transfer sites.
+3. Implement large-HFB residency without full qp-column D2H, guarded by a new shadow/takeover switch.
+4. Make device qp metadata feed density and `rk/ak` directly, with CPU `rk/ak` retained only for shadow/final output.
+5. Move large-Gogny Broyden to GPU after HFB consumes device `brin`.
+6. Re-run the large even-even D1S baseline one-by-one and only promote if it beats 434 s.
+7. Expand the same ownership model to Coulomb, constraints, blocking, finite temperature, restart, and final observables in that order.
+
+The reason for this order is simple: GPU Broyden, blocking, finite temperature, and constraints all become much easier and safer once the common even-even device-HFB plus device-`rk/ak` path is real. If we attack every variant before fixing that backbone, we will keep creating correct but slower GPU modes.
+
+## Risk Register
+
+| Risk | Why it matters | Mitigation |
+|---|---|---|
+| Correct but slower large-HFB GPU mode | Already observed when qp-column D2H increased. | Require no-full-qp-D2H before promotion. |
+| Candidate mismatch in blocking | Different blocked state can invalidate physics even if final energy looks plausible. | Compare overlap scores and selected candidate, not only final energy. |
+| Constraint drift | GPU reductions can change convergence path. | Track multipoles and Lagrange values iteration by iteration. |
+| Finite-temperature particle-number drift | Occupation differences can feed back strongly. | Validate occupations and chemical-potential search separately. |
+| Restart stale device constants | Read paths can overwrite host state without refreshing device state. | Add explicit device rehydration and restart-pair tests. |
+| Bursty GPU misdiagnosed as transfer-only | Copy time is not currently the whole bottleneck. | Log CPU gaps, launch gaps, transfers, and ownership flags together. |
+| Memory pressure on RTX 3060-class GPUs | Large basis plus persistent buffers can exceed 12 GiB. | Allocate lazily, reuse workspaces, log allocation sizes, and keep memory budgets per variant. |
+
+## Definition of Done for All Gogny Cases
+
+All Gogny cases can be considered on the extreme-speedup path when:
+
+- every force/input form in the Gogny family has at least one CPU and GPU reference run
+- even-even zero-temperature large Gogny is device-resident in steady state and materially faster than 434 s on the large audit case
+- Coulomb options have explicit GPU validation
+- constrained and fission paths do not force broad steady-loop host ownership
+- odd-A and odd-odd paths preserve blocked candidate selection on GPU
+- finite-temperature paths keep occupations, entropy, and density updates device-owned
+- WEL/restart/READ rehydrate device state correctly
+- final observables are either GPU-resident or documented as final-only CPU boundaries
+- full-suite Gogny runs are executed one-by-one with timing, memory, utilization shape, and transfer summaries
+- the default GPU behavior is enabled only for variants that pass the physics, residency, and performance gates

@@ -427,6 +427,7 @@ Module HFBTHO
   Namelist /HFBTHO_INITIAL/ beta2_deformation, beta3_deformation, beta4_deformation
 
   Integer(ipr) :: number_iterations, restart_file
+  Logical :: wel_file_read_attempted = .False.
   Real(pr) :: accuracy
   Namelist /HFBTHO_ITERATIONS/ number_iterations, accuracy, restart_file
 
@@ -795,4 +796,3 @@ Contains
   End Subroutine Bind_Globals
 
 End Module HFBTHO
-

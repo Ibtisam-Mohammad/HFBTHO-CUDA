@@ -125,6 +125,12 @@ Module HFBTHO_multipole_moments
   Integer(ipr), Dimension(1:ncons_max), Public, Save :: multLambda
   Real(pr), Dimension(0:lambdaMax), Public, Save :: q_units,multLag,multRequested
   Real(pr), Dimension(0:lambdaMax,1:3), Public, Save :: qmoment
+  Logical, Save :: jx_tot_cache_ready = .False.
+  Integer(ipr), Save :: jx_tot_cache_nt = -1
+  Integer(ipr), Save :: jx_tot_cache_nnz = 0
+  Real(pr), Save :: jx_tot_cache_bz = -one, jx_tot_cache_bp = -one
+  Integer(ipr), Allocatable, Save :: jx_tot_cache_row(:), jx_tot_cache_col(:)
+  Real(pr), Allocatable, Save :: jx_tot_cache_val(:)
 
 Contains
   !=======================================================================
@@ -340,49 +346,17 @@ Contains
   !> square angular momenta.
   !=====================================================
   Subroutine J_computeValue()
-    Use HFBTHO, Only : nb,id,ia,nr,nl,nz,ns,kd,nt,ka,RVqpN,RUqpN,KpwiN,RVqpP,RUqpP,KpwiP, &
+    Use HFBTHO, Only : nb,id,ia,kd,nt,ka,RVqpN,RUqpN,KpwiN,RVqpP,RUqpP,KpwiP, &
                        jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP
 
-    Integer(ipr) :: n1,n2,ib1,nd1,im1,nz1,nr1,nl1,ns1,ib2,nd2,im2,nz2,nr2,nl2,ns2,iosc1,iosc2,it,ib,nd,n_qp,im,k
-    Real(pr) :: rlx_tot,rsx_tot
-    Real(pr), Allocatable:: rhoN(:,:),rhoNm(:,:),rhoP(:,:),rhoPm(:,:),kappaN(:,:),kappaP(:,:),aux1(:,:),aux2(:,:),aux3(:,:)
-    Real(pr), Allocatable:: jx_tot(:,:)
+    Integer(ipr) :: n1,n2,iosc1,iosc2,it,ib,nd,n_qp,im,k
+    Real(pr) :: trace_jx_aux, trace_aux_aux
+    Real(pr), Allocatable:: rhoN(:,:),rhoP(:,:),kappaN(:,:),kappaP(:,:),aux(:,:)
 
-    Allocate(jx_tot(nt,nt)); jx_tot=zero
-    Allocate(rhoN(nt,nt),rhoNm(nt,nt),rhoP(nt,nt),rhoPm(nt,nt),kappaN(nt,nt),kappaP(nt,nt),aux1(nt,nt),aux2(nt,nt),aux3(nt,nt))
-    rhoN=zero; rhoNm=zero; rhoP=zero; rhoPm=zero; kappaN=zero; kappaP=zero
+    Call ensure_jx_tot_cache()
 
-    ! ---------------------------------------------
-    ! Calculate matrix elements of the jx operator
-    ! ---------------------------------------------
-    Do ib1=1,nb
-       nd1=id(ib1); im1=ia(ib1)
-       Do n1=1,nd1
-          iosc1=im1+n1; nr1=nr(iosc1); nl1=nl(iosc1); nz1=nz(iosc1); ns1=ns(iosc1)
-
-          Do ib2=1,nb
-             nd2=id(ib2); im2=ia(ib2)
-             Do n2=1,nd2
-                iosc2=im2+n2; nr2=nr(iosc2); nl2=nl(iosc2); nz2=nz(iosc2); ns2=ns(iosc2)
-
-                ! Orbital angular momentum part
-                rlx_tot=zero
-                If(ns1 == ns2) Then
-                   Call calc_lx_tot(nz1,nr1,nl1,nz2,nr2,nl2,rlx_tot)
-                End If
-
-                ! Spin part
-                rsx_tot=zero
-                If(nr1 == nr2 .And. nz1 == nz2 .And. nl1 == nl2 .And. ns1 == -ns2) rsx_tot=0.5_pr
-
-                ! Matrix elements
-                jx_tot(iosc1,iosc2)=rlx_tot+rsx_tot
-
-             End Do
-          End Do
-
-       End Do
-    End Do
+    Allocate(rhoN(nt,nt),rhoP(nt,nt),kappaN(nt,nt),kappaP(nt,nt),aux(nt,nt))
+    rhoN=zero; rhoP=zero; kappaN=zero; kappaP=zero
 
     ! --------------------------------------------
     ! Calculate total density matrix of the system
@@ -409,56 +383,143 @@ Contains
        End Do ! ib
     End Do ! it
 
-    rhoNm=-rhoN
-    rhoPm=-rhoP
-    Do iosc1=1,nt
-       rhoNm(iosc1,iosc1)=rhoNm(iosc1,iosc1)+1.0_pr
-       rhoPm(iosc1,iosc1)=rhoPm(iosc1,iosc1)+1.0_pr
-    End Do
-
     ! ----------------------------------------------------
     ! Calculate angular momentum Jx with respect to center
     ! ----------------------------------------------------
-    ! rho contribution
-    aux1=zero; aux2=zero; aux3=zero
-    Call dgemm('N','N',nt,nt,nt,one,jx_tot,nt,rhoN,nt,zero,aux2,nt)
-    Call dgemm('N','N',nt,nt,nt,one,jx_tot,nt,rhoNm,nt,zero,aux1,nt)
-    Call dgemm('N','N',nt,nt,nt,two,aux1,nt,aux2,nt,zero,aux3,nt)
-    jxsq_rhoN=zero
-    Do iosc1=1,nt
-       jxsq_rhoN=jxsq_rhoN+aux3(iosc1,iosc1)
-    End Do
+    Call sparse_jx_multiply(rhoN, aux)
+    Call trace_jx_auxiliary(aux, trace_jx_aux, trace_aux_aux)
+    jxsq_rhoN = two*(trace_jx_aux - trace_aux_aux)
 
-    aux1=zero; aux2=zero; aux3=zero
-    Call dgemm('N','N',nt,nt,nt,one,jx_tot,nt,rhoP,nt,zero,aux2,nt)
-    Call dgemm('N','N',nt,nt,nt,one,jx_tot,nt,rhoPm,nt,zero,aux1,nt)
-    Call dgemm('N','N',nt,nt,nt,two,aux1,nt,aux2,nt,zero,aux3,nt)
-    jxsq_rhoP=zero
-    Do iosc1=1,nt
-       jxsq_rhoP=jxsq_rhoP+aux3(iosc1,iosc1)
-    End Do
+    Call sparse_jx_multiply(rhoP, aux)
+    Call trace_jx_auxiliary(aux, trace_jx_aux, trace_aux_aux)
+    jxsq_rhoP = two*(trace_jx_aux - trace_aux_aux)
 
-    ! kappa contribution
-    aux1=zero; aux2=zero; aux3=zero
-    Call dgemm('N','N',nt,nt,nt,one,jx_tot,nt,kappaN,nt,zero,aux2,nt)
-    Call dgemm('N','N',nt,nt,nt,two,aux2,nt,aux2,nt,zero,aux3,nt)
-    jxsq_kappaN=zero
-    Do iosc1=1,nt
-       jxsq_kappaN=jxsq_kappaN+aux3(iosc1,iosc1)
-    End Do
+    Call sparse_jx_multiply(kappaN, aux)
+    Call trace_jx_auxiliary(aux, trace_jx_aux, trace_aux_aux)
+    jxsq_kappaN = two*trace_aux_aux
 
-    aux1=zero; aux2=zero; aux3=zero
-    Call dgemm('N','N',nt,nt,nt,one,jx_tot,nt,kappaP,nt,zero,aux2,nt)
-    Call dgemm('N','N',nt,nt,nt,two,aux2,nt,aux2,nt,zero,aux3,nt)
-    jxsq_kappaP=zero
-    Do iosc1=1,nt
-       jxsq_kappaP=jxsq_kappaP+aux3(iosc1,iosc1)
-    End Do
+    Call sparse_jx_multiply(kappaP, aux)
+    Call trace_jx_auxiliary(aux, trace_jx_aux, trace_aux_aux)
+    jxsq_kappaP = two*trace_aux_aux
 
-    Deallocate(jx_tot)
-    Deallocate(rhoN,rhoNm,rhoP,rhoPm,kappaN,kappaP,aux1,aux2,aux3)
+    Deallocate(rhoN,rhoP,kappaN,kappaP,aux)
 
   End Subroutine J_computeValue
+  !=====================================================
+  !> Ensure cached matrix elements of the jx operator match the active basis
+  !=====================================================
+  Subroutine ensure_jx_tot_cache()
+    Use HFBTHO, Only : nb,id,ia,nr,nl,nz,ns,nt,bz,bp
+
+    Integer(ipr) :: n1,n2,ib1,nd1,im1,nz1,nr1,nl1,ns1,ib2,nd2,im2,nz2,nr2,nl2,ns2,iosc1,iosc2,nnz
+    Real(pr) :: rlx_tot,rsx_tot,jx_value
+
+    If(jx_tot_cache_ready .And. jx_tot_cache_nt == nt .And. jx_tot_cache_bz == bz .And. jx_tot_cache_bp == bp) Return
+
+    If(Allocated(jx_tot_cache_row)) Deallocate(jx_tot_cache_row, jx_tot_cache_col, jx_tot_cache_val)
+
+    nnz = 0
+    Do ib1=1,nb
+       nd1=id(ib1); im1=ia(ib1)
+       Do n1=1,nd1
+          iosc1=im1+n1; nr1=nr(iosc1); nl1=nl(iosc1); nz1=nz(iosc1); ns1=ns(iosc1)
+
+          Do ib2=1,nb
+             nd2=id(ib2); im2=ia(ib2)
+             Do n2=1,nd2
+                iosc2=im2+n2; nr2=nr(iosc2); nl2=nl(iosc2); nz2=nz(iosc2); ns2=ns(iosc2)
+
+                rlx_tot=zero
+                If(ns1 == ns2) Call calc_lx_tot(nz1,nr1,nl1,nz2,nr2,nl2,rlx_tot)
+
+                rsx_tot=zero
+                If(nr1 == nr2 .And. nz1 == nz2 .And. nl1 == nl2 .And. ns1 == -ns2) rsx_tot=0.5_pr
+
+                jx_value = rlx_tot + rsx_tot
+                If(jx_value /= zero) nnz = nnz + 1
+             End Do
+          End Do
+       End Do
+    End Do
+
+    Allocate(jx_tot_cache_row(nnz), jx_tot_cache_col(nnz), jx_tot_cache_val(nnz))
+    nnz = 0
+    Do ib1=1,nb
+       nd1=id(ib1); im1=ia(ib1)
+       Do n1=1,nd1
+          iosc1=im1+n1; nr1=nr(iosc1); nl1=nl(iosc1); nz1=nz(iosc1); ns1=ns(iosc1)
+
+          Do ib2=1,nb
+             nd2=id(ib2); im2=ia(ib2)
+             Do n2=1,nd2
+                iosc2=im2+n2; nr2=nr(iosc2); nl2=nl(iosc2); nz2=nz(iosc2); ns2=ns(iosc2)
+
+                rlx_tot=zero
+                If(ns1 == ns2) Call calc_lx_tot(nz1,nr1,nl1,nz2,nr2,nl2,rlx_tot)
+
+                rsx_tot=zero
+                If(nr1 == nr2 .And. nz1 == nz2 .And. nl1 == nl2 .And. ns1 == -ns2) rsx_tot=0.5_pr
+
+                jx_value = rlx_tot + rsx_tot
+                If(jx_value /= zero) Then
+                   nnz = nnz + 1
+                   jx_tot_cache_row(nnz) = iosc1
+                   jx_tot_cache_col(nnz) = iosc2
+                   jx_tot_cache_val(nnz) = jx_value
+                End If
+             End Do
+          End Do
+       End Do
+    End Do
+
+    jx_tot_cache_ready = .True.
+    jx_tot_cache_nt = nt
+    jx_tot_cache_nnz = nnz
+    jx_tot_cache_bz = bz
+    jx_tot_cache_bp = bp
+  End Subroutine ensure_jx_tot_cache
+  !=====================================================
+  !> Dense aux = jx*mat using the cached sparse jx operator
+  !=====================================================
+  Subroutine sparse_jx_multiply(mat, aux)
+    Real(pr), Intent(In) :: mat(:,:)
+    Real(pr), Intent(Out) :: aux(:,:)
+
+    Integer(ipr) :: idx,j,row,col,n
+    Real(pr) :: value
+
+    n = Size(mat,1)
+    aux = zero
+    Do j=1,n
+       Do idx=1,jx_tot_cache_nnz
+          row = jx_tot_cache_row(idx)
+          col = jx_tot_cache_col(idx)
+          value = jx_tot_cache_val(idx)
+          aux(row,j) = aux(row,j) + value*mat(col,j)
+       End Do
+    End Do
+  End Subroutine sparse_jx_multiply
+  !=====================================================
+  !> Trace reductions needed after aux = jx*rho or aux = jx*kappa
+  !=====================================================
+  Subroutine trace_jx_auxiliary(aux, trace_jx_aux, trace_aux_aux)
+    Real(pr), Intent(In) :: aux(:,:)
+    Real(pr), Intent(Out) :: trace_jx_aux, trace_aux_aux
+
+    Integer(ipr) :: i,j,n
+
+    n = Size(aux,1)
+    trace_jx_aux = zero
+    trace_aux_aux = zero
+    Do i=1,jx_tot_cache_nnz
+       trace_jx_aux = trace_jx_aux + jx_tot_cache_val(i)*aux(jx_tot_cache_col(i),jx_tot_cache_row(i))
+    End Do
+    Do i=1,n
+       Do j=1,n
+          trace_aux_aux = trace_aux_aux + aux(i,j)*aux(j,i)
+       End Do
+    End Do
+  End Subroutine trace_jx_auxiliary
   !============================================================================
   !> This routine calculates the expectation value of the \f$ \hat{\ell}_x \f$ operator in the HO basis
   !> with respect to the center of mass of the coordinate system

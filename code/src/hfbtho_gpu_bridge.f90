@@ -84,14 +84,14 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_ptr
         End Subroutine gpu_zero_integers
 
-        Subroutine gpu_launch_gogny_kernel(ndx, nbx, nzx, nrx, nlx, nttx, ntx, nox, n_g, n_g_all, n_rlx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, d_rk, d_ak, &
+        Subroutine gpu_launch_gogny_kernel(ndx, nbx, nzx, nrx, map_zmax, map_rmax, map_lmax, nttx, ntx, nox, n_g, n_g_all, n_rlx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, d_rk, d_ak, &
              d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
              d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
              d_work_zrho, d_Zblock, d_NBlock, d_VzGogny, d_VrGogny, &
              d_ib_zrls, d_i_zrls, d_id, d_ia, d_nzz, d_nzzx, d_nrr, d_nll, d_nss, d_noo, &
              d_nz, d_nr, d_nl, d_ns, d_allibro, max_vr_idx, icou, e2charg, h_V_g_coul, Wg, Bg, Hg, Mg) Bind(C, Name="gpu_launch_gogny_kernel")
              Use Iso_C_Binding
-             Integer(C_Int), Value :: ndx, nbx, nzx, nrx, nlx, nttx, ntx, nox, n_g, n_g_all, n_rlx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou
+             Integer(C_Int), Value :: ndx, nbx, nzx, nrx, map_zmax, map_rmax, map_lmax, nttx, ntx, nox, n_g, n_g_all, n_rlx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou
              Type(C_Ptr), Value :: d_rk, d_ak
              Real(C_Double), Value :: e2charg
              Real(C_Double), Intent(In) :: h_V_g_coul(*)
@@ -114,9 +114,9 @@ Module HFBTHO_GPU
              d_brout, brout_size, &
              d_nz, d_nr, d_nl, d_ns, &
              d_ib_zrls, d_id, d_ia, d_allibro, &
-             nzx, nrx, nlx, gamma_stride, icou) Bind(C, Name="gpu_pack_brout")
+             map_zmax, map_rmax, map_lmax, gamma_stride, icou) Bind(C, Name="gpu_pack_brout")
              Use Iso_C_Binding
-             Integer(C_Int), Value :: ntx, nbx, ndx, nhhdim, brout_size, nzx, nrx, nlx, gamma_stride, icou
+             Integer(C_Int), Value :: ntx, nbx, ndx, nhhdim, brout_size, map_zmax, map_rmax, map_lmax, gamma_stride, icou
              Type(C_Ptr), Value :: d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir
              Type(C_Ptr), Value :: d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir
              Type(C_Ptr), Value :: d_brout
@@ -136,16 +136,19 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
         End Subroutine gpu_launch_field_skyrme
 
-        Subroutine gpu_launch_pack_skyrme(nghl, nbx, nhhdim, brout_size, d_id, d_ia, d_ns, d_allibro, d_y, &
+        Subroutine gpu_launch_pack_skyrme(nghl, nbx, nhhdim, brout_size, qhla_stride, d_id, d_ia, d_ns, d_allibro, d_y, &
              d_QHLA, d_FI1R, d_FI1Z, d_FI2D, &
              d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
-             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, d_brout) Bind(C, Name="gpu_launch_pack_skyrme")
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp, &
+             d_brout) Bind(C, Name="gpu_launch_pack_skyrme")
              Use Iso_C_Binding
-             Integer(C_Int), Value :: nghl, nbx, nhhdim, brout_size
+             Integer(C_Int), Value :: nghl, nbx, nhhdim, brout_size, qhla_stride
              Type(C_Ptr), Value :: d_id, d_ia, d_ns, d_allibro, d_y
              Type(C_Ptr), Value :: d_QHLA, d_FI1R, d_FI1Z, d_FI2D
              Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
-             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, d_brout
+             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp, d_brout
         End Subroutine gpu_launch_pack_skyrme
 
         Subroutine gpu_launch_trace_product(nb, nbx, ndx, d_id, d_A, d_B, tr_out) Bind(C, Name="gpu_launch_trace_product")
@@ -372,6 +375,12 @@ Contains
       ! 3. Call Solver
       Call gpu_dsyevd(c_n, d_A, d_W, c_info)
       info = Int(c_info)
+
+      If (info /= 0) Then
+         Call gpu_free(d_A)
+         Call gpu_free(d_W)
+         Return
+      End If
       
       ! 4. Copy Device -> Host
       ! A (Eigenvectors)
@@ -416,6 +425,12 @@ Contains
       Call gpu_build_hfb_block_from_brin(c_nd, c_ibro_start, c_nhhph, c_nhhpp, Real(al, C_Double), d_brin, d_A)
       Call gpu_dsyevd(c_nhfb, d_A, d_W, c_info)
       info = Int(c_info)
+
+      If (info /= 0) Then
+         Call gpu_free(d_A)
+         Call gpu_free(d_W)
+         Return
+      End If
 
       If (Present(h_Vqp_shadow) .And. Present(h_Uqp_shadow)) Then
          Call gpu_allocate_matrices(Int(nd*nd, C_Int), 1_C_Int, d_Vshadow)
@@ -471,6 +486,12 @@ Contains
       Call gpu_build_hfb_block_from_brin(c_nd, c_ibro_start, c_nhhph, c_nhhpp, Real(al, C_Double), d_brin, d_A)
       Call gpu_dsyevd(c_nhfb, d_A, d_W, c_info)
       info = Int(c_info)
+
+      If (info /= 0) Then
+         Call gpu_free(d_A)
+         Call gpu_free(d_W)
+         Return
+      End If
 
       Allocate(h_v_flat(nd*nd), h_u_flat(nd*nd))
       Call gpu_allocate_matrices(Int(nd*nd, C_Int), 1_C_Int, d_Vcols)
@@ -533,6 +554,13 @@ Contains
       Call gpu_dsyevd(c_nhfb, d_A, d_W, c_info)
       info = Int(c_info)
 
+      If (info /= 0) Then
+         Call gpu_free(d_pn)
+         Call gpu_free(d_A)
+         Call gpu_free(d_W)
+         Return
+      End If
+
       Call gpu_compute_pn_from_block(c_nd, d_A, d_pn)
       Call gpu_transfer_audit_begin(audit_t0)
       Call gpu_get_matrix_d2h(c_nd, 1_C_Int, d_pn, h_pn)
@@ -581,6 +609,13 @@ Contains
       Call gpu_build_hfb_block_from_brin(c_nd, c_ibro_start, c_nhhph, c_nhhpp, Real(al, C_Double), d_brin, d_A)
       Call gpu_dsyevd(c_nhfb, d_A, d_W, c_info)
       info = Int(c_info)
+
+      If (info /= 0) Then
+         Call gpu_free(d_pn)
+         Call gpu_free(d_A)
+         Call gpu_free(d_W)
+         Return
+      End If
 
       Call gpu_compute_pn_from_block(c_nd, d_A, d_pn)
       Call gpu_store_qp_block_metadata(c_nd, c_qp_offset, d_pn, d_W, d_pn_all, d_qp_eval_all)

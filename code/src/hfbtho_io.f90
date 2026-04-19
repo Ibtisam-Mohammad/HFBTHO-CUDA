@@ -232,9 +232,9 @@ Contains
 #if(USE_MPI>0)
     Use mpi
     Use HFBTHO_mpi_communication, Only : pack, broadcast_binary_to_team,unpack
-    Use HFBTHO, Only : inin,do_print,ierror_flag,iasswrong,HFB_cores,COMM_team,ierr_mpi
+    Use HFBTHO, Only : inin,do_print,ierror_flag,iasswrong,HFB_cores,COMM_team,ierr_mpi,wel_file_read_attempted
 #else
-    Use HFBTHO, Only : inin,do_print,ierror_flag,iasswrong
+    Use HFBTHO, Only : inin,do_print,ierror_flag,iasswrong,wel_file_read_attempted
 #endif
 
     Integer(ipr), Intent(In) :: is !< - Integer specifying if the file is read (=1) or written (=2,3)
@@ -255,6 +255,7 @@ Contains
     ! Read data to start the calculation
     !---------------------------------------------------------------------
     If(is == 1) Then
+       wel_file_read_attempted = .False.
        action = 'Read'
        ! Start from scratch
        If(inin > 0) Then
@@ -264,6 +265,7 @@ Contains
              ! Check the file is valid
              checked = check_file(welfile, action, is)
              If(checked==0) Then
+                wel_file_read_attempted = .True.
                 ! Read the version number of the file
                 VERSION_READ = version_number()
                 ! If version is current, try to read the data

@@ -46,6 +46,14 @@ Module HFBTHO_GPU_State
   Type(C_PTR), Save, Public :: d_vsp_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_vhbn_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_vhbp_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vSZFIn_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vSFIZn_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vSRFIn_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vSFIRn_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vSZFIp_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vSFIZp_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vSRFIp_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_vSFIRp_persist = C_NULL_PTR
 
   ! Normalized Density Pointers (Aliases or separate buffers? Alias for now)
   ! We will normalize in-place, so these point to the same memory.
@@ -130,6 +138,14 @@ Contains
     Call gpu_allocate_matrices(nghl, 1_4, d_vsp_persist)
     Call gpu_allocate_matrices(nghl, 1_4, d_vhbn_persist)
     Call gpu_allocate_matrices(nghl, 1_4, d_vhbp_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vSZFIn_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vSFIZn_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vSRFIn_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vSFIRn_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vSZFIp_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vSFIZp_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vSRFIp_persist)
+    Call gpu_allocate_matrices(nghl, 1_4, d_vSFIRp_persist)
     
     ! Allocate normalization weights (nghl x 1)
     Call gpu_allocate_matrices(nghl, 1_4, d_wdcori_persist)
@@ -441,6 +457,44 @@ Contains
   End Function gpu_state_mesh_is_ready
 
   !----------------------------------------------------------------------------
+  ! Synchronize host mean/pairing fields into persistent device buffers
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_sync_field_arrays(h_vn, h_vp, h_dvn, h_dvp, h_vrn, h_vrp, h_vzn, h_vzp, &
+                                         h_vdn, h_vdp, h_vsn, h_vsp, h_vhbn, h_vhbp, &
+                                         h_vSZFIn, h_vSFIZn, h_vSRFIn, h_vSFIRn, h_vSZFIp, h_vSFIZp, h_vSRFIp, h_vSFIRp)
+    Real(pr), Intent(In) :: h_vn(:), h_vp(:), h_dvn(:), h_dvp(:), h_vrn(:), h_vrp(:), h_vzn(:), h_vzp(:)
+    Real(pr), Intent(In) :: h_vdn(:), h_vdp(:), h_vsn(:), h_vsp(:), h_vhbn(:), h_vhbp(:)
+    Real(pr), Intent(In) :: h_vSZFIn(:), h_vSFIZn(:), h_vSRFIn(:), h_vSFIRn(:), h_vSZFIp(:), h_vSFIZp(:), h_vSRFIp(:), h_vSFIRp(:)
+    Integer(C_INT) :: c_nghl
+
+    c_nghl = Int(Size(h_vn), C_INT)
+    Call gpu_state_ensure_capacity(c_nghl)
+
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vn, d_vn_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vp, d_vp_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_dvn, d_dvn_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_dvp, d_dvp_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vrn, d_vrn_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vrp, d_vrp_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vzn, d_vzn_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vzp, d_vzp_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vdn, d_vdn_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vdp, d_vdp_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vsn, d_vsn_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vsp, d_vsp_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vhbn, d_vhbn_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vhbp, d_vhbp_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vSZFIn, d_vSZFIn_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vSFIZn, d_vSFIZn_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vSRFIn, d_vSRFIn_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vSFIRn, d_vSFIRn_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vSZFIp, d_vSZFIp_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vSFIZp, d_vSFIZp_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vSRFIp, d_vSRFIp_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vSFIRp, d_vSFIRp_persist)
+  End Subroutine gpu_state_sync_field_arrays
+
+  !----------------------------------------------------------------------------
   ! Synchronize only the normalization weights into persistent device buffers
   !----------------------------------------------------------------------------
   Subroutine gpu_state_sync_wdcori(h_wdcori)
@@ -563,6 +617,14 @@ Contains
     Call gpu_free(d_vsp_persist)
     Call gpu_free(d_vhbn_persist)
     Call gpu_free(d_vhbp_persist)
+    Call gpu_free(d_vSZFIn_persist)
+    Call gpu_free(d_vSFIZn_persist)
+    Call gpu_free(d_vSRFIn_persist)
+    Call gpu_free(d_vSFIRn_persist)
+    Call gpu_free(d_vSZFIp_persist)
+    Call gpu_free(d_vSFIZp_persist)
+    Call gpu_free(d_vSRFIp_persist)
+    Call gpu_free(d_vSFIRp_persist)
     
     Call gpu_free(d_wdcori_persist)
     Call gpu_free(d_wdcor_persist)
@@ -610,6 +672,14 @@ Contains
     d_vsp_persist = C_NULL_PTR
     d_vhbn_persist = C_NULL_PTR
     d_vhbp_persist = C_NULL_PTR
+    d_vSZFIn_persist = C_NULL_PTR
+    d_vSFIZn_persist = C_NULL_PTR
+    d_vSRFIn_persist = C_NULL_PTR
+    d_vSFIRn_persist = C_NULL_PTR
+    d_vSZFIp_persist = C_NULL_PTR
+    d_vSFIZp_persist = C_NULL_PTR
+    d_vSRFIp_persist = C_NULL_PTR
+    d_vSFIRp_persist = C_NULL_PTR
     d_wdcori_persist = C_NULL_PTR
     d_wdcor_persist = C_NULL_PTR
     d_fh_persist = C_NULL_PTR

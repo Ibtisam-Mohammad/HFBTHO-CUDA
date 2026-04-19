@@ -20,13 +20,15 @@ __device__ int find_ib(int local_idx, int* d_allibro, int nbx) {
 }
 
 __global__ void k_pack_skyrme(
-    int nghl, int nbx, int nhhdim, int brout_size,
+    int nghl, int nbx, int nhhdim, int brout_size, int qhla_stride,
     int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
     double* d_QHLA, double* d_FI1R, double* d_FI1Z, double* d_FI2D,
     double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
     double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
     double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
     double* d_vhbn, double* d_vhbp,
+    double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+    double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp,
     double* d_brout
 ) {
     int idx = blockIdx.x * blockDim.x + threadIdx.x; // 0 to nhhdim - 1
@@ -79,10 +81,10 @@ __global__ void k_pack_skyrme(
         double xlampy = xlamy + xlapy;
 
         // Fetch inputs
-        double qhla1 = d_QHLA[(ihil - 1) * 165 + ja1 - 1]; // Assuming size is (ntx, nghl), Fortran (ja, ihil) -> (ja-1) + (ihil-1)*ntx
-        double fi1r1 = d_FI1R[(ihil - 1) * 165 + ja1 - 1];
-        double fi1z1 = d_FI1Z[(ihil - 1) * 165 + ja1 - 1];
-        double fi2d1 = d_FI2D[(ihil - 1) * 165 + ja1 - 1];
+        double qhla1 = d_QHLA[(ihil - 1) * qhla_stride + ja1 - 1];
+        double fi1r1 = d_FI1R[(ihil - 1) * qhla_stride + ja1 - 1];
+        double fi1z1 = d_FI1Z[(ihil - 1) * qhla_stride + ja1 - 1];
+        double fi2d1 = d_FI2D[(ihil - 1) * qhla_stride + ja1 - 1];
 
         double fiu1 = qhla1 * ssu1;
         double fiur1 = fi1r1 * ssu1;
@@ -94,10 +96,10 @@ __global__ void k_pack_skyrme(
         double fidz1 = fi1z1 * ssd1;
         double fidd2n1 = (fi2d1 - xlapy2 * qhla1) * ssd1;
 
-        double qhla2 = d_QHLA[(ihil - 1) * 165 + ja2 - 1];
-        double fi1r2 = d_FI1R[(ihil - 1) * 165 + ja2 - 1];
-        double fi1z2 = d_FI1Z[(ihil - 1) * 165 + ja2 - 1];
-        double fi2d2 = d_FI2D[(ihil - 1) * 165 + ja2 - 1];
+        double qhla2 = d_QHLA[(ihil - 1) * qhla_stride + ja2 - 1];
+        double fi1r2 = d_FI1R[(ihil - 1) * qhla_stride + ja2 - 1];
+        double fi1z2 = d_FI1Z[(ihil - 1) * qhla_stride + ja2 - 1];
+        double fi2d2 = d_FI2D[(ihil - 1) * qhla_stride + ja2 - 1];
 
         double fiu2 = qhla2 * ssu2;
         double fiur2 = fi1r2 * ssu2;
@@ -117,8 +119,10 @@ __global__ void k_pack_skyrme(
         double vsnhl = d_vsn[ihil - 1]; double vsphl = d_vsp[ihil - 1];
         double vhbnhl = d_vhbn[ihil - 1]; double vhbphl = d_vhbp[ihil - 1];
         double dvnhl = d_dvn[ihil - 1]; double dvphl = d_dvp[ihil - 1];
-
-        // Let's assume spin-orbit fields (vSFIZ etc) are 0 for now as they are 0 for Gogny
+        double vSZFInhl = d_vSZFIn[ihil - 1]; double vSFIZnhl = d_vSFIZn[ihil - 1];
+        double vSRFInhl = d_vSRFIn[ihil - 1]; double vSFIRnhl = d_vSFIRn[ihil - 1];
+        double vSZFIphl = d_vSZFIp[ihil - 1]; double vSFIZphl = d_vSFIZp[ihil - 1];
+        double vSRFIphl = d_vSRFIp[ihil - 1]; double vSFIRphl = d_vSFIRp[ihil - 1];
 
         double vh = 0, hbh = 0, vdh = 0, snablarh = 0, snablazh = 0, vsh = 0, sfizh = 0;
         double srfih = 0, sfirh = 0, szfih = 0;
@@ -141,8 +145,8 @@ __global__ void k_pack_skyrme(
                 vsh = -snablarh * xlapy;
                 sfizh = -(vh + vh) * xlapy;
             }
-            sum_i0 += vh * vnhl + snablarh * vrnhl + snablazh * vznhl + vdh * vdnhl + vsh * vsnhl + hbh * vhbnhl;
-            sum_i1 += vh * vphl + snablarh * vrphl + snablazh * vzphl + vdh * vdphl + vsh * vsphl + hbh * vhbphl;
+            sum_i0 += vSFIZnhl * sfizh + vh * vnhl + snablarh * vrnhl + snablazh * vznhl + vdh * vdnhl + vsh * vsnhl + hbh * vhbnhl;
+            sum_i1 += vSFIZphl * sfizh + vh * vphl + snablarh * vrphl + snablazh * vzphl + vdh * vdphl + vsh * vsphl + hbh * vhbphl;
             sum_i2 += vh * dvnhl;
             sum_i3 += vh * dvphl;
         } else {
@@ -161,8 +165,8 @@ __global__ void k_pack_skyrme(
                 sfirh = fiu1 * fid2 * xlampy;
                 szfih = fitw3 + fitw4;
             }
-            sum_i0 += vsh * vsnhl;
-            sum_i1 += vsh * vsphl;
+            sum_i0 += vsh * vsnhl + vSRFInhl * srfih + vSFIRnhl * sfirh + vSZFInhl * szfih;
+            sum_i1 += vsh * vsphl + vSRFIphl * srfih + vSFIRphl * sfirh + vSZFIphl * szfih;
         }
     }
 
@@ -179,23 +183,27 @@ __global__ void k_pack_skyrme(
 
 extern "C" {
     void gpu_launch_pack_skyrme(
-        int nghl, int nbx, int nhhdim, int brout_size,
+        int nghl, int nbx, int nhhdim, int brout_size, int qhla_stride,
         int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
         double* d_QHLA, double* d_FI1R, double* d_FI1Z, double* d_FI2D,
         double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
         double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
         double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
         double* d_vhbn, double* d_vhbp,
+        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp,
         double* d_brout
     ) {
         int threads = 256;
         int blocks = (nhhdim + threads - 1) / threads;
         k_pack_skyrme<<<blocks, threads>>>(
-            nghl, nbx, nhhdim, brout_size,
+            nghl, nbx, nhhdim, brout_size, qhla_stride,
             d_id, d_ia, d_ns, d_allibro, d_y,
             d_QHLA, d_FI1R, d_FI1Z, d_FI2D,
             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp,
-            d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, d_brout
+            d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp,
+            d_brout
         );
         cudaDeviceSynchronize();
     }
