@@ -80,7 +80,7 @@ Latest Sn120 measurements:
 |---|---:|---|---|---|
 | GPU default | 480.0 s | `ended_without_errors`, `ehfb=-1385.166935` | bursty, max memory 4210 MiB | Large case no longer aborts and is correct against the available CPU trajectory. |
 | GPU audit | 489.5 s | same final energy, 94 rows | sustained, H2D 2067.5 MiB, D2H 246.1 MiB | Audit overhead is small; transfers remain large enough to target. |
-| CPU-Gogny control | timed out at 900.1 s | 65 rows, no final marker | first 65 rows match GPU default at printed precision | Full CPU baseline needs a longer slot, but partial trajectory agreement is exact through the timeout. |
+| CPU-Gogny control | 1243.5 s | `ended_without_errors`, `ehfb=-1385.166933`, 94 rows | no audited transfer copies | Completed final CPU reference; GPU-default is `2.591x` faster with final energy delta about `-2.0e-6`. |
 
 Top audited transfer sites for Sn120:
 
@@ -173,8 +173,7 @@ Legend:
 - [x] Run Dy152 CPU-Gogny and GPU-default controls.
 - [x] Run Pb208 CPU-Gogny and GPU-default controls.
 - [x] Run Sn120 GPU-default and GPU-audit after the large-density state fix.
-- [~] Run Sn120 CPU-Gogny control; current run timed out at 900.1 s after 65 matching rows.
-- [ ] Re-run Sn120 CPU-Gogny with a longer timeout slot, likely 1500 s or more.
+- [x] Run Sn120 CPU-Gogny full control: 1243.5 s, 94 rows, `ehfb=-1385.166933`.
 - [ ] Add at least one explicit `D1` force input.
 - [ ] Add at least one explicit `D1p` force input.
 - [ ] Add at least one explicit `D1N` force input.
@@ -202,7 +201,8 @@ Legend:
 - [x] Sn120 GPU default ends without solver errors after the allocation/readiness fix.
 - [x] Sn120 GPU-audit reproduces GPU-default final energy exactly at printed precision.
 - [x] Sn120 partial CPU-Gogny trajectory matches GPU-default for the first 65 rows at printed precision.
-- [ ] Sn120 completed CPU-Gogny final energy comparison with no timeout.
+- [x] Sn120 completed CPU-Gogny final energy comparison with no timeout.
+- [x] Sn120 CPU-vs-GPU row count and convergence row structure match: 94/94 rows, final row 92.
 - [ ] Component-energy comparison for Sn120 final CPU-vs-GPU run.
 - [ ] Density and pairing-density comparison for Sn120 final CPU-vs-GPU run.
 - [ ] Constraint-value trajectory comparison for all constrained cases.
@@ -215,8 +215,11 @@ Legend:
 - [x] Record Cr50 GPU-default timing and GPU shape.
 - [x] Record Dy152 GPU-default timing and GPU shape.
 - [x] Record Pb208 GPU-default timing and GPU shape.
+- [x] Record Sn120 CPU-Gogny full-control timing: 1243.5 s.
 - [x] Record Sn120 GPU-default timing: 480.0 s.
 - [x] Record Sn120 GPU-audit timing: 489.5 s.
+- [x] Record Sn120 GPU-default speedup over CPU-Gogny: 2.591x.
+- [x] Record Sn120 GPU-audit speedup over CPU-Gogny: 2.540x.
 - [x] Record Sn120 GPU-audit transfer totals: H2D 2067.5 MiB, D2H 246.1 MiB.
 - [x] Identify Sn120 top transfer blocker: `expect_fr.rk`, 820.4 MiB H2D over 93 copies.
 - [x] Identify Sn120 top transfer blocker: `expect_fr.ak`, 820.4 MiB H2D over 93 copies.
@@ -768,14 +771,13 @@ The philosophy should be:
 
 The next implementation sequence should be:
 
-1. Re-run the Sn120 CPU-Gogny control with a longer timeout slot so the large case has a completed final CPU reference, not only the exact 65-row partial match.
-2. Add `[GOGNY_RESIDENCY]` and `[GOGNY_TIMING]` summary lines so every run states which arrays are host-owned or device-owned.
-3. Remove the Sn120 `expect_fr.rk` and `expect_fr.ak` uploads by making `rk/ak` device-owned through finite-range `expect()`.
-4. Remove the `gamdel.brout_cpu_fallback_mix` pullback by moving large-Gogny Broyden state and mixing to GPU.
-5. Reduce `hfbdiag.RVqp/RUqp` uploads by making the large-HFB device-QP path consume and publish GPU-owned qp metadata without broad host bridges.
-6. Re-run Sn120, run_000014-like large D1S, Cr50, Dy152, and Pb208 one-by-one after each bridge removal.
-7. Promote a path only if it passes the physics gate, removes the intended transfer bridge, and beats the current large-case timing baseline.
-8. Expand the same ownership model to Coulomb, constraints, blocking, finite temperature, restart, and final observables in that order.
+1. Add `[GOGNY_RESIDENCY]` and `[GOGNY_TIMING]` summary lines so every run states which arrays are host-owned or device-owned.
+2. Remove the Sn120 `expect_fr.rk` and `expect_fr.ak` uploads by making `rk/ak` device-owned through finite-range `expect()`.
+3. Remove the `gamdel.brout_cpu_fallback_mix` pullback by moving large-Gogny Broyden state and mixing to GPU.
+4. Reduce `hfbdiag.RVqp/RUqp` uploads by making the large-HFB device-QP path consume and publish GPU-owned qp metadata without broad host bridges.
+5. Re-run Sn120, run_000014-like large D1S, Cr50, Dy152, and Pb208 one-by-one after each bridge removal.
+6. Promote a path only if it passes the physics gate, removes the intended transfer bridge, and beats the current large-case timing baseline.
+7. Expand the same ownership model to Coulomb, constraints, blocking, finite temperature, restart, and final observables in that order.
 
 The reason for this order is simple: GPU Broyden, blocking, finite temperature, and constraints all become much easier and safer once the common even-even device-HFB plus device-`rk/ak` path is real. If we attack every variant before fixing that backbone, we will keep creating correct but slower GPU modes.
 
