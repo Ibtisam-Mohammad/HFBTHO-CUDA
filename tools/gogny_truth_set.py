@@ -735,6 +735,80 @@ def command_summarize(args: argparse.Namespace) -> int:
     return 0
 
 
+def read_summary_rows(path: Path) -> list[dict[str, str]]:
+    if not path.exists():
+        raise SystemExit(f"missing summary: {path}")
+    with path.open(newline="") as handle:
+        return list(csv.DictReader(handle, delimiter="\t"))
+
+
+def row_float(row: dict[str, str], key: str) -> float | None:
+    try:
+        return float(row.get(key, ""))
+    except ValueError:
+        return None
+
+
+def command_compare(args: argparse.Namespace) -> int:
+    baseline_rows = read_summary_rows(args.baseline_summary)
+    candidate_rows = read_summary_rows(args.candidate_summary)
+    baseline_by_case = {row["case"]: row for row in baseline_rows}
+    candidate_by_case = {row["case"]: row for row in candidate_rows}
+    cases = sorted(set(baseline_by_case) & set(candidate_by_case))
+    if not cases:
+        raise SystemExit("no common cases to compare")
+
+    print(
+        "case\tbaseline_mode\tcandidate_mode\tbaseline_status\tcandidate_status\t"
+        "baseline_sec\tcandidate_sec\tspeedup\tbaseline_energy\tcandidate_energy\t"
+        "delta_energy\trows\tcandidate_gpu_shape\tcandidate_active10\tcandidate_max_mem\t"
+        "candidate_H2D\tcandidate_D2H"
+    )
+    worst = 0
+    for case in cases:
+        base = baseline_by_case[case]
+        cand = candidate_by_case[case]
+        base_sec = row_float(base, "elapsed_sec")
+        cand_sec = row_float(cand, "elapsed_sec")
+        base_energy = row_float(base, "current_energy")
+        cand_energy = row_float(cand, "current_energy")
+        speedup = ""
+        delta_energy = "nan"
+        if base_sec is not None and cand_sec is not None and cand_sec > 0:
+            speedup = f"{base_sec / cand_sec:.3f}"
+        if base_energy is not None and cand_energy is not None:
+            delta_energy = f"{cand_energy - base_energy:.12g}"
+        rows = f"{cand.get('current_rows', '')}/{base.get('current_rows', '')}"
+        base_ok = base.get("status") == "0" and base.get("solver_status") == "ended_without_errors"
+        cand_ok = cand.get("status") == "0" and cand.get("solver_status") == "ended_without_errors"
+        if not base_ok or not cand_ok:
+            worst = 1
+        print(
+            "\t".join(
+                (
+                    case,
+                    base.get("mode", ""),
+                    cand.get("mode", ""),
+                    base.get("solver_status", base.get("status", "")),
+                    cand.get("solver_status", cand.get("status", "")),
+                    base.get("elapsed_sec", ""),
+                    cand.get("elapsed_sec", ""),
+                    speedup,
+                    base.get("current_energy", ""),
+                    cand.get("current_energy", ""),
+                    delta_energy,
+                    rows,
+                    cand.get("gpu_shape", ""),
+                    cand.get("gpu_active10_pct", ""),
+                    cand.get("gpu_max_mem_mib", ""),
+                    cand.get("transfer_h2d_mib", ""),
+                    cand.get("transfer_d2h_mib", ""),
+                )
+            )
+        )
+    return worst
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, help="JSON manifest with a 'cases' array.")
@@ -763,6 +837,11 @@ def build_parser() -> argparse.ArgumentParser:
     summarize_parser = sub.add_parser("summarize", help="Print a compact table from a suite_summary.tsv.")
     summarize_parser.add_argument("--output-root", type=Path, required=True, help="Output root containing suite_summary.tsv.")
     summarize_parser.set_defaults(func=command_summarize)
+
+    compare_parser = sub.add_parser("compare", help="Compare candidate suite summary against a baseline summary.")
+    compare_parser.add_argument("--baseline-summary", type=Path, required=True, help="Baseline suite_summary.tsv.")
+    compare_parser.add_argument("--candidate-summary", type=Path, required=True, help="Candidate suite_summary.tsv.")
+    compare_parser.set_defaults(func=command_compare)
 
     return parser
 
