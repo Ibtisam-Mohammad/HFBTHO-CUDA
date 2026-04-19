@@ -506,7 +506,7 @@ Contains
             ! [FIX] Use explicit variable for C_Long_Long value passing
             Block
               Integer(C_Long_Long) :: vr_idx_val
-              vr_idx_val = Int(NumVr, C_Long_Long) * Int(n_g_all, C_Long_Long)
+              vr_idx_val = Int(NumVr + 1, C_Long_Long) * Int(n_g_all, C_Long_Long)
               
               Call gpu_launch_gogny_kernel(Int(ndx, C_Int), Int(nbx, C_Int), &
                                            Int(nzx, C_Int), Int(nrx, C_Int), c_map_zmax, c_map_rmax, c_map_lmax, Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), &

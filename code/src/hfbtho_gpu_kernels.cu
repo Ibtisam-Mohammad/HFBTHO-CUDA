@@ -1,6 +1,7 @@
 #include <cuda_runtime.h>
 #include <device_launch_parameters.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <malloc.h>
 #include <cusolverDn.h>
 #include <cublas_v2.h>
@@ -150,6 +151,7 @@ void gpu_init() {
 // ----------------------------------------------------------------------
 
 __device__ int dev_zindex(int za, int zb, int zc, int zd, int nzx, int* d_Zblock) {
+    if (za < 0 || za > nzx || zb < 0 || zb > nzx || zc < 0 || zc > nzx || zd < 0 || zd > nzx) return 0;
     if ((za + zb + zc + zd) % 2 != 0) return 0;
     int i = MIN(za, zc);
     int j = MIN(zb, zd);
@@ -172,9 +174,19 @@ __device__ int dev_nblock_val(int nri, int nrj, int nrk, int nrl, int li, int lj
     int dim4_5 = 2 * n_shells + 1;
     int i_off = li + n_shells;
     int j_off = lj + n_shells;
+    if (nri < 0 || nri >= dim0_3 || nrj < 0 || nrj >= dim0_3 ||
+        nrk < 0 || nrk >= dim0_3 || nrl < 0 || nrl >= dim0_3 ||
+        i_off < 0 || i_off >= dim4_5 || j_off < 0 || j_off >= dim4_5) {
+        return 0;
+    }
     long long idx = nri + dim0_3 * (nrj + dim0_3 * (nrk + dim0_3 * (nrl + dim0_3 * (i_off + dim4_5 * j_off))));
-    if (idx < 0) return 0; // Simple guard
     return d_NBlock[idx];
+}
+
+__device__ double dev_vr_value(double* d_VrGogny, int n_g_all, int ig, int ir, long long max_vr_idx) {
+    long long idx = (long long)ig + (long long)n_g_all * (long long)ir;
+    if (ir < 0 || idx < 0 || idx >= max_vr_idx) return 0.0;
+    return d_VrGogny[idx];
 }
 
 __device__ int dev_rindex(int ra, int rb, int rc, int rd, int la, int lb, int lc, int ld, int nrx, int n_shells, int* d_NBlock) {
@@ -407,12 +419,12 @@ __global__ void k_phase2_gamma(
                                      long long ir_acbd_idx = (long long)ig + (long long)n_g_all * ir_acbd;
                                      long long jr_acbd_idx = (long long)ig + (long long)n_g_all * jr_acbd;
 
-                                     double V_abcd = d_VrGogny[ir_abcd_idx];
-                                     double U_abcd = d_VrGogny[jr_abcd_idx];
-                                     double V_abdc = d_VrGogny[ir_abdc_idx];
-                                     double U_abdc = d_VrGogny[jr_abdc_idx];
-                                     double V_acbd = d_VrGogny[ir_acbd_idx];
-                                     double U_acbd = d_VrGogny[jr_acbd_idx];
+                                     double V_abcd = (ir_abcd_idx >= 0 && ir_abcd_idx < max_vr_idx) ? d_VrGogny[ir_abcd_idx] : 0.0;
+                                     double U_abcd = (jr_abcd_idx >= 0 && jr_abcd_idx < max_vr_idx) ? d_VrGogny[jr_abcd_idx] : 0.0;
+                                     double V_abdc = (ir_abdc_idx >= 0 && ir_abdc_idx < max_vr_idx) ? d_VrGogny[ir_abdc_idx] : 0.0;
+                                     double U_abdc = (jr_abdc_idx >= 0 && jr_abdc_idx < max_vr_idx) ? d_VrGogny[jr_abdc_idx] : 0.0;
+                                     double V_acbd = (ir_acbd_idx >= 0 && ir_acbd_idx < max_vr_idx) ? d_VrGogny[ir_acbd_idx] : 0.0;
+                                     double U_acbd = (jr_acbd_idx >= 0 && jr_acbd_idx < max_vr_idx) ? d_VrGogny[jr_acbd_idx] : 0.0;
 
                              double Vdir, Udir, Vdel, Vexc, Uexc; 
                              if (sa == sb) {
@@ -433,11 +445,11 @@ __global__ void k_phase2_gamma(
                         } else if (sac==0 && sdb==0) {
                             double Vdel, Vexc;
                             if (sa == sb) {
-                                Vdel = d_VrGogny[(long long)ig + (long long)n_g_all * ir_acbd];
-                                Vexc = -d_VrGogny[(long long)ig + (long long)n_g_all * jr_abdc];
+                                Vdel = dev_vr_value(d_VrGogny, n_g_all, ig, ir_acbd, max_vr_idx);
+                                Vexc = -dev_vr_value(d_VrGogny, n_g_all, ig, jr_abdc, max_vr_idx);
                             } else {
-                                Vdel = -d_VrGogny[(long long)ig + (long long)n_g_all * jr_acbd];
-                                Vexc = d_VrGogny[(long long)ig + (long long)n_g_all * ir_abdc];
+                                Vdel = -dev_vr_value(d_VrGogny, n_g_all, ig, jr_acbd, max_vr_idx);
+                                Vexc = dev_vr_value(d_VrGogny, n_g_all, ig, ir_abdc, max_vr_idx);
                             }
                             delta_n_inc = Vdel*zkap_n*(W-H+B-M);
                             delta_p_inc = Vdel*zkap_p*(W-H+B-M);
@@ -455,13 +467,13 @@ __global__ void k_phase2_gamma(
                                 double Vdir, Udir, Vexc, Vdel;
                                 if (sac != 0 && sdb != 0) { 
                                     if (sa == sb) {
-                                        Vdir = d_VrGogny[(long long)ig + (long long)n_g_all * ir_abcd];
-                                        Udir = d_VrGogny[(long long)ig + (long long)n_g_all * jr_abcd];
-                                        Vexc = d_VrGogny[(long long)ig + (long long)n_g_all * ir_abdc];
+                                        Vdir = dev_vr_value(d_VrGogny, n_g_all, ig, ir_abcd, max_vr_idx);
+                                        Udir = dev_vr_value(d_VrGogny, n_g_all, ig, jr_abcd, max_vr_idx);
+                                        Vexc = dev_vr_value(d_VrGogny, n_g_all, ig, ir_abdc, max_vr_idx);
                                     } else {
-                                        Vdir = d_VrGogny[(long long)ig + (long long)n_g_all * jr_abcd];
-                                        Udir = d_VrGogny[(long long)ig + (long long)n_g_all * ir_abcd];
-                                        Vexc = d_VrGogny[(long long)ig + (long long)n_g_all * jr_abdc];
+                                        Vdir = dev_vr_value(d_VrGogny, n_g_all, ig, jr_abcd, max_vr_idx);
+                                        Udir = dev_vr_value(d_VrGogny, n_g_all, ig, ir_abcd, max_vr_idx);
+                                        Vexc = dev_vr_value(d_VrGogny, n_g_all, ig, jr_abdc, max_vr_idx);
                                     }
                                     gamma_p_inc += (Vdir + Udir) * W * zrho_pd;
                                     gamma_p_exc_inc -= Vexc * W * zrho_pe;
@@ -469,9 +481,9 @@ __global__ void k_phase2_gamma(
                                 } else { 
                                      Vexc = 0.0;
                                      if (sa == sb) {
-                                          Vexc = -d_VrGogny[(long long)ig + (long long)n_g_all * jr_abdc];
+                                          Vexc = -dev_vr_value(d_VrGogny, n_g_all, ig, jr_abdc, max_vr_idx);
                                      } else {
-                                          Vexc = d_VrGogny[(long long)ig + (long long)n_g_all * ir_abdc];
+                                          Vexc = dev_vr_value(d_VrGogny, n_g_all, ig, ir_abdc, max_vr_idx);
                                      }
                                      gamma_p_exc_inc -= Vexc * W * zrho_pe;
                                 }
@@ -518,6 +530,7 @@ void gpu_launch_gogny_kernel(
     double* h_Wg, double* h_Bg, double* h_Hg, double* h_Mg
 ) {
     double *d_Wg, *d_Bg, *d_Hg, *d_Mg, *d_V_g_coul_local = NULL;
+    int sync_debug = getenv("HFBTHO_GOGNY_GPU_SYNC_DEBUG") != NULL;
     cudaMalloc(&d_Wg, n_g_all*sizeof(double)); cudaMalloc(&d_Bg, n_g_all*sizeof(double));
     cudaMalloc(&d_Hg, n_g_all*sizeof(double)); cudaMalloc(&d_Mg, n_g_all*sizeof(double));
     cudaMemcpy(d_Wg, h_Wg, n_g_all*sizeof(double), cudaMemcpyHostToDevice);
@@ -536,7 +549,7 @@ void gpu_launch_gogny_kernel(
     dim3 block_p2(32, 1, 1);
     dim3 grid_p2((n_g_all + 31)/32, ntx, ntx);
 
-    int n_z_dim = map_zmax + 1;
+    int n_z_dim = nzx + 1;
     size_t zrho_total_size = (size_t)n_g_all * (nrx+1)*(nrx+1) * 2 * 2 * (nox+2) * 6 * sizeof(double);
 
     for(int nzac = 1; nzac <= n_z_dim*n_z_dim; nzac++) {
@@ -544,7 +557,21 @@ void gpu_launch_gogny_kernel(
         int za = (nzac - 1 - zc) / n_z_dim;
         cudaMemset(d_work_zrho, 0, zrho_total_size);
         k_phase1_zrho<<<grid_p1, block_p1>>>(nrx, nox, nttx, ntx, n_g_all, nzx, map_zmax, map_rmax, map_lmax, nbx, ndx, rk_stride, n_rlx, d_work_zrho, d_rk, d_ak, d_VzGogny, d_Zblock, d_nrr, d_nll, d_nss, d_noo, d_nzz, d_nzzx, d_ib_zrls, d_i_zrls, d_id, d_ia, za, zc, n_rlx_cutoff);
+        if (sync_debug) {
+            cudaError_t phase1_err = cudaDeviceSynchronize();
+            if (phase1_err != cudaSuccess) {
+                printf("[GPU_DEBUG] k_phase1_zrho failed za=%d zc=%d err=%s\n", za, zc, cudaGetErrorString(phase1_err));
+                return;
+            }
+        }
         k_phase2_gamma<<<grid_p2, block_p2>>>(nbx, ndx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax, nox, n_rlx, ntx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou, e2charg, d_V_g_coul_local, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, d_work_zrho, d_VrGogny, d_Wg, d_Bg, d_Hg, d_Mg, d_NBlock, d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns, d_allibro, za, zc, max_vr_idx);
+        if (sync_debug) {
+            cudaError_t phase2_err = cudaDeviceSynchronize();
+            if (phase2_err != cudaSuccess) {
+                printf("[GPU_DEBUG] k_phase2_gamma failed za=%d zc=%d err=%s\n", za, zc, cudaGetErrorString(phase2_err));
+                return;
+            }
+        }
     }
     CHECK_CUDA(cudaDeviceSynchronize()); 
     cudaFree(d_Wg); cudaFree(d_Bg); cudaFree(d_Hg); cudaFree(d_Mg);
