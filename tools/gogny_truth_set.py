@@ -1,0 +1,779 @@
+#!/usr/bin/env python3
+"""Run and summarize Gogny truth-set cases one by one.
+
+The first job of the Gogny residency branch is to make every future timing
+claim reproducible.  This tool keeps the mechanics boring on purpose: copy one
+namelist into an isolated run directory, launch one executable, sample GPU
+state, parse the standard HFBTHO output, and write machine-readable summaries.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Iterable
+
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_EXE = ROOT / "code" / "src" / "hfbtho_gpu"
+DEFAULT_OUTPUT_ROOT = ROOT / "audit_runs" / f"gogny_truth_set_{datetime.now(timezone.utc):%Y%m%d}"
+
+
+@dataclass(frozen=True)
+class CaseSpec:
+    name: str
+    namelist: Path
+    description: str
+    tags: tuple[str, ...] = field(default_factory=tuple)
+    timeout_sec: int = 900
+
+
+DEFAULT_CASES: tuple[CaseSpec, ...] = (
+    CaseSpec(
+        name="cr50_d1s_n08_nocoul",
+        namelist=ROOT / "code" / "tests" / "gogny_5_Cr50.dat",
+        description="Small even-even D1S no-Coulomb smoke case",
+        tags=("even-even", "zero-temp", "no-coulomb", "small"),
+        timeout_sec=300,
+    ),
+    CaseSpec(
+        name="dy152_d1s_n14_q20",
+        namelist=ROOT / "code" / "tests" / "gogny_8_Dy152.dat",
+        description="Deformed constrained D1S case",
+        tags=("even-even", "constrained", "deformed", "medium"),
+        timeout_sec=1200,
+    ),
+    CaseSpec(
+        name="pb208_d1s_n12_coul_gauss",
+        namelist=ROOT / "code" / "tests" / "gogny_12_Pb208.dat",
+        description="Heavy D1S Coulomb-Gaussian case",
+        tags=("even-even", "coulomb-gaussian", "heavy"),
+        timeout_sec=1200,
+    ),
+)
+
+
+SUMMARY_FIELDS = (
+    "case",
+    "mode",
+    "status",
+    "solver_status",
+    "start",
+    "end",
+    "elapsed_sec",
+    "functional",
+    "n_shells",
+    "n_protons",
+    "n_neutrons",
+    "icou",
+    "variant",
+    "temperature_on",
+    "temperature",
+    "constraints_on",
+    "blocking_on",
+    "restart_file",
+    "tho_on",
+    "projection_on",
+    "collective_inertia",
+    "fission_fragments",
+    "neck_on",
+    "current_energy",
+    "reference_energy",
+    "energy_diff",
+    "current_rows",
+    "reference_rows",
+    "rows_physics_diff_status",
+    "gpu_samples",
+    "gpu_active_pct",
+    "gpu_active10_pct",
+    "gpu_mean_util_pct",
+    "gpu_max_util_pct",
+    "gpu_min_mem_mib",
+    "gpu_max_mem_mib",
+    "gpu_mem_delta_mib",
+    "gpu_burst_count",
+    "gpu_longest_idle_samples",
+    "gpu_shape",
+    "transfer_h2d_mib",
+    "transfer_d2h_mib",
+    "transfer_time_sec",
+    "top_transfer_1",
+    "top_transfer_2",
+    "top_transfer_3",
+    "run_dir",
+)
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def relpath(path: Path) -> str:
+    try:
+        return str(path.resolve().relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
+def parse_bool(value: str | None) -> bool:
+    if value is None:
+        return False
+    return value.strip().strip(",").upper().startswith("T")
+
+
+def scalar(text: str, name: str, default: str = "") -> str:
+    match = re.search(rf"\b{name}\s*=\s*([^,\n/]+)", text, flags=re.IGNORECASE)
+    if not match:
+        return default
+    return match.group(1).strip().strip("'\"")
+
+
+def scalar_int(text: str, name: str, default: int = 0) -> int:
+    raw = scalar(text, name, "")
+    try:
+        return int(float(raw.replace("D", "E").replace("d", "e")))
+    except ValueError:
+        return default
+
+
+def scalar_float(text: str, name: str, default: float = 0.0) -> float:
+    raw = scalar(text, name, "")
+    try:
+        return float(raw.replace("D", "E").replace("d", "e"))
+    except ValueError:
+        return default
+
+
+def array_values(text: str, name: str) -> list[str]:
+    match = re.search(
+        rf"\b{name}\s*=\s*(.*?)(?:\n\s*[A-Za-z_][A-Za-z0-9_]*\s*=|/)",
+        text,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    if not match:
+        return []
+    values = re.split(r"[,\s]+", match.group(1).strip())
+    return [value for value in values if value]
+
+
+def any_nonzero(values: Iterable[str]) -> bool:
+    for value in values:
+        try:
+            if abs(float(value.replace("D", "E").replace("d", "e"))) > 0:
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def parse_namelist(path: Path) -> dict[str, str]:
+    text = path.read_text(errors="replace")
+    n_protons = scalar_int(text, "proton_number")
+    n_neutrons = scalar_int(text, "neutron_number")
+    icou = scalar_int(text, "type_of_coulomb")
+    temperature_on = parse_bool(scalar(text, "set_temperature"))
+    constraints_on = any_nonzero(array_values(text, "lambda_active"))
+    blocking_on = any_nonzero(array_values(text, "proton_blocking")) or any_nonzero(array_values(text, "neutron_blocking"))
+    neck_on = parse_bool(scalar(text, "set_neck_constrain"))
+    tho_on = scalar_int(text, "switch_to_THO") != 0
+    projection_on = scalar_int(text, "projection_is_on") != 0 or scalar_int(text, "PNP_is_on") != 0
+    collective_inertia = parse_bool(scalar(text, "collective_inertia"))
+    fission_fragments = parse_bool(scalar(text, "fission_fragments"))
+
+    parity = "even-even"
+    if n_protons % 2 and n_neutrons % 2:
+        parity = "odd-odd"
+    elif n_protons % 2:
+        parity = "odd-proton"
+    elif n_neutrons % 2:
+        parity = "odd-neutron"
+
+    variant_parts = [parity]
+    variant_parts.append("finite-temp" if temperature_on else "zero-temp")
+    if blocking_on:
+        variant_parts.append("blocking")
+    if constraints_on or neck_on:
+        variant_parts.append("constrained")
+    if icou < 0:
+        variant_parts.append("coulomb-gaussian")
+    elif icou > 0:
+        variant_parts.append("coulomb-substitution")
+    else:
+        variant_parts.append("no-coulomb")
+    if tho_on:
+        variant_parts.append("tho")
+    if projection_on:
+        variant_parts.append("projection")
+    if collective_inertia:
+        variant_parts.append("collective-inertia")
+    if fission_fragments:
+        variant_parts.append("fission-fragments")
+
+    return {
+        "functional": scalar(text, "functional", "unknown"),
+        "n_shells": str(scalar_int(text, "number_of_shells")),
+        "n_protons": str(n_protons),
+        "n_neutrons": str(n_neutrons),
+        "icou": str(icou),
+        "variant": "+".join(variant_parts),
+        "temperature_on": str(temperature_on).lower(),
+        "temperature": f"{scalar_float(text, 'temperature'):.12g}",
+        "constraints_on": str(constraints_on or neck_on).lower(),
+        "blocking_on": str(blocking_on).lower(),
+        "restart_file": str(scalar_int(text, "restart_file", -1)),
+        "tho_on": str(tho_on).lower(),
+        "projection_on": str(projection_on).lower(),
+        "collective_inertia": str(collective_inertia).lower(),
+        "fission_fragments": str(fission_fragments).lower(),
+        "neck_on": str(neck_on).lower(),
+    }
+
+
+def mode_env(mode: str) -> dict[str, str]:
+    if mode == "gpu-default":
+        return {}
+    if mode == "gpu-audit":
+        return {"HFBTHO_GPU_TRANSFER_AUDIT": "1"}
+    if mode == "cpu-gogny":
+        return {
+            "HFBTHO_GOGNY_GPU": "0",
+            "HFBTHO_BRPACK_GPU_LARGE": "0",
+            "HFBTHO_DENSIT_GPU_LARGE": "0",
+            "HFBTHO_HFBDIAG_GPU_LARGE": "0",
+            "HFBTHO_HFBDIAG_GPU_LARGE_DEVICE_QP": "0",
+        }
+    raise ValueError(f"unknown mode: {mode}")
+
+
+def load_cases(manifest: Path | None) -> list[CaseSpec]:
+    if manifest is None:
+        return list(DEFAULT_CASES)
+    raw = json.loads(manifest.read_text())
+    cases = []
+    for item in raw.get("cases", raw if isinstance(raw, list) else []):
+        cases.append(
+            CaseSpec(
+                name=item["name"],
+                namelist=(manifest.parent / item["namelist"]).resolve()
+                if not Path(item["namelist"]).is_absolute()
+                else Path(item["namelist"]),
+                description=item.get("description", ""),
+                tags=tuple(item.get("tags", ())),
+                timeout_sec=int(item.get("timeout_sec", 900)),
+            )
+        )
+    return cases
+
+
+def gpu_sample_once() -> tuple[float, float, float, float, float] | None:
+    cmd = [
+        "nvidia-smi",
+        "--query-gpu=utilization.gpu,memory.used,memory.total,power.draw,temperature.gpu",
+        "--format=csv,noheader,nounits",
+    ]
+    try:
+        out = subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    line = out.splitlines()[0] if out.splitlines() else ""
+    parts = [part.strip() for part in line.split(",")]
+    if len(parts) < 5:
+        return None
+    try:
+        return tuple(float(part) for part in parts[:5])  # type: ignore[return-value]
+    except ValueError:
+        return None
+
+
+def monitor_gpu(path: Path, stop: threading.Event, interval_sec: float) -> None:
+    with path.open("w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(("epoch", "util_pct", "mem_used_mib", "mem_total_mib", "power_w", "temp_c"))
+        while not stop.is_set():
+            sample = gpu_sample_once()
+            if sample is not None:
+                writer.writerow((f"{time.time():.6f}", *[f"{value:.3f}" for value in sample]))
+                handle.flush()
+            stop.wait(interval_sec)
+
+
+def summarize_gpu_samples(path: Path) -> dict[str, str]:
+    if not path.exists():
+        return empty_gpu_summary("no_samples")
+    rows = []
+    with path.open(newline="") as handle:
+        for row in csv.DictReader(handle):
+            try:
+                rows.append(
+                    {
+                        "util": float(row["util_pct"]),
+                        "mem": float(row["mem_used_mib"]),
+                    }
+                )
+            except (KeyError, ValueError):
+                continue
+    if not rows:
+        return empty_gpu_summary("no_samples")
+
+    utils = [row["util"] for row in rows]
+    mems = [row["mem"] for row in rows]
+    active = sum(1 for util in utils if util > 0)
+    active10 = sum(1 for util in utils if util >= 10)
+    bursts = 0
+    in_burst = False
+    longest_idle = 0
+    current_idle = 0
+    for util in utils:
+        if util >= 10:
+            if not in_burst:
+                bursts += 1
+            in_burst = True
+            current_idle = 0
+        else:
+            in_burst = False
+            current_idle += 1
+            longest_idle = max(longest_idle, current_idle)
+
+    active_pct = 100.0 * active / len(rows)
+    active10_pct = 100.0 * active10 / len(rows)
+    if active10_pct >= 70.0:
+        shape = "sustained"
+    elif active10_pct >= 10.0:
+        shape = "bursty"
+    elif active_pct > 0.0:
+        shape = "tiny_bursts"
+    else:
+        shape = "idle"
+
+    return {
+        "gpu_samples": str(len(rows)),
+        "gpu_active_pct": f"{active_pct:.1f}",
+        "gpu_active10_pct": f"{active10_pct:.1f}",
+        "gpu_mean_util_pct": f"{sum(utils) / len(utils):.1f}",
+        "gpu_max_util_pct": f"{max(utils):.0f}",
+        "gpu_min_mem_mib": f"{min(mems):.0f}",
+        "gpu_max_mem_mib": f"{max(mems):.0f}",
+        "gpu_mem_delta_mib": f"{max(mems) - min(mems):.0f}",
+        "gpu_burst_count": str(bursts),
+        "gpu_longest_idle_samples": str(longest_idle),
+        "gpu_shape": shape,
+    }
+
+
+def empty_gpu_summary(shape: str) -> dict[str, str]:
+    return {
+        "gpu_samples": "0",
+        "gpu_active_pct": "0.0",
+        "gpu_active10_pct": "0.0",
+        "gpu_mean_util_pct": "0.0",
+        "gpu_max_util_pct": "0",
+        "gpu_min_mem_mib": "0",
+        "gpu_max_mem_mib": "0",
+        "gpu_mem_delta_mib": "0",
+        "gpu_burst_count": "0",
+        "gpu_longest_idle_samples": "0",
+        "gpu_shape": shape,
+    }
+
+
+def parse_energy(output: Path) -> str:
+    if not output.exists():
+        return ""
+    energy = ""
+    for line in output.read_text(errors="replace").splitlines():
+        if "tEnergy: ehfb" in line:
+            parts = line.split()
+            if parts:
+                energy = parts[-1]
+    return energy
+
+
+def count_iteration_rows(output: Path) -> int:
+    if not output.exists():
+        return 0
+    pattern = re.compile(r"^\s*\d+[A-Z]")
+    return sum(1 for line in output.read_text(errors="replace").splitlines() if pattern.search(line))
+
+
+def normalized_iteration_rows(output: Path) -> list[str]:
+    if not output.exists():
+        return []
+    rows = []
+    pattern = re.compile(r"^\s*\d+[A-Z]")
+    for line in output.read_text(errors="replace").splitlines():
+        if pattern.search(line):
+            parts = line.rstrip().split()
+            rows.append(" ".join(parts[:-2] if len(parts) > 2 else parts))
+    return rows
+
+
+def solver_status(output: Path) -> str:
+    if not output.exists():
+        return "missing"
+    text = output.read_text(errors="replace")
+    if "HFBTHO_SOLVER ended without errors" in text:
+        return "ended_without_errors"
+    if "ERROR" in text or "STOP" in text:
+        return "error_marker_seen"
+    return "ended_marker_missing"
+
+
+def compare_reference(run_output: Path, reference_output: Path | None, run_dir: Path) -> dict[str, str]:
+    current_energy = parse_energy(run_output)
+    current_rows = count_iteration_rows(run_output)
+    if reference_output is None or not reference_output.exists():
+        return {
+            "current_energy": current_energy,
+            "reference_energy": "",
+            "energy_diff": "nan",
+            "current_rows": str(current_rows),
+            "reference_rows": "0",
+            "rows_physics_diff_status": "no_reference",
+        }
+
+    reference_energy = parse_energy(reference_output)
+    try:
+        energy_diff = f"{float(current_energy) - float(reference_energy):.12g}"
+    except ValueError:
+        energy_diff = "nan"
+
+    current_norm = normalized_iteration_rows(run_output)
+    reference_norm = normalized_iteration_rows(reference_output)
+    rows_status = "0" if current_norm == reference_norm else "1"
+    (run_dir / "current_rows_physics.txt").write_text("\n".join(current_norm) + ("\n" if current_norm else ""))
+    (run_dir / "reference_rows_physics.txt").write_text("\n".join(reference_norm) + ("\n" if reference_norm else ""))
+
+    return {
+        "current_energy": current_energy,
+        "reference_energy": reference_energy,
+        "energy_diff": energy_diff,
+        "current_rows": str(current_rows),
+        "reference_rows": str(count_iteration_rows(reference_output)),
+        "rows_physics_diff_status": rows_status,
+    }
+
+
+def parse_transfer_audit(run_log: Path, out_path: Path) -> dict[str, str]:
+    pattern = re.compile(r"^\[GPU_AUDIT\]\s+(H2D|D2H)\s+(\S+)\s+(\d+)\s+bytes\s+([0-9.Ee+-]+)\s+s")
+    totals: dict[tuple[str, str], dict[str, float]] = {}
+    if run_log.exists():
+        for line in run_log.read_text(errors="replace").splitlines():
+            match = pattern.search(line)
+            if not match:
+                continue
+            direction, label, bytes_raw, seconds_raw = match.groups()
+            key = (direction, label)
+            entry = totals.setdefault(key, {"count": 0.0, "bytes": 0.0, "seconds": 0.0})
+            entry["count"] += 1
+            entry["bytes"] += float(bytes_raw)
+            entry["seconds"] += float(seconds_raw)
+
+    with out_path.open("w", newline="") as handle:
+        writer = csv.writer(handle, delimiter="\t")
+        writer.writerow(("direction", "label", "count", "mib", "seconds"))
+        for (direction, label), entry in sorted(totals.items(), key=lambda item: item[1]["bytes"], reverse=True):
+            writer.writerow(
+                (
+                    direction,
+                    label,
+                    f"{int(entry['count'])}",
+                    f"{entry['bytes'] / (1024.0 * 1024.0):.3f}",
+                    f"{entry['seconds']:.6f}",
+                )
+            )
+
+    h2d = sum(entry["bytes"] for (direction, _), entry in totals.items() if direction == "H2D")
+    d2h = sum(entry["bytes"] for (direction, _), entry in totals.items() if direction == "D2H")
+    seconds = sum(entry["seconds"] for entry in totals.values())
+    top = []
+    for (direction, label), entry in sorted(totals.items(), key=lambda item: item[1]["bytes"], reverse=True)[:3]:
+        top.append(f"{direction}:{label}:{entry['bytes'] / (1024.0 * 1024.0):.1f}MiB/{int(entry['count'])}x")
+    while len(top) < 3:
+        top.append("")
+    return {
+        "transfer_h2d_mib": f"{h2d / (1024.0 * 1024.0):.3f}",
+        "transfer_d2h_mib": f"{d2h / (1024.0 * 1024.0):.3f}",
+        "transfer_time_sec": f"{seconds:.6f}",
+        "top_transfer_1": top[0],
+        "top_transfer_2": top[1],
+        "top_transfer_3": top[2],
+    }
+
+
+def find_reference(case: CaseSpec, reference_root: Path | None) -> Path | None:
+    if reference_root is None:
+        return None
+    candidates = [
+        reference_root / case.name / "hfbtho.out",
+        reference_root / case.name / "thoout.dat",
+        reference_root / "data" / "outputs" / "reference_extracted" / case.name / "hfbtho.out",
+        reference_root / case.name,
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def write_key_value_tsv(path: Path, values: dict[str, str]) -> None:
+    with path.open("w", newline="") as handle:
+        writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
+        for field_name in SUMMARY_FIELDS:
+            writer.writerow((field_name, values.get(field_name, "")))
+
+
+def append_suite_summary(path: Path, values: dict[str, str]) -> None:
+    exists = path.exists()
+    with path.open("a", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=SUMMARY_FIELDS, delimiter="\t", lineterminator="\n")
+        if not exists:
+            writer.writeheader()
+        writer.writerow({field_name: values.get(field_name, "") for field_name in SUMMARY_FIELDS})
+
+
+def write_env(path: Path, exe: Path, mode: str, env_delta: dict[str, str], timeout_sec: int) -> None:
+    tracked_prefixes = ("HFBTHO_", "CUDA_", "OMP_", "RUN_")
+    lines = [
+        f"exe={exe}",
+        f"mode={mode}",
+        f"timeout_sec={timeout_sec}",
+        "env_delta:",
+    ]
+    lines.extend(f"  {key}={value}" for key, value in sorted(env_delta.items()))
+    lines.append("ambient_env:")
+    for key, value in sorted(os.environ.items()):
+        if key.startswith(tracked_prefixes):
+            lines.append(f"  {key}={value}")
+    path.write_text("\n".join(lines) + "\n")
+
+
+def run_case(
+    case: CaseSpec,
+    mode: str,
+    exe: Path,
+    output_root: Path,
+    timeout_override: int | None,
+    sample_interval: float,
+    reference_root: Path | None,
+    keep_existing: bool,
+) -> dict[str, str]:
+    if not case.namelist.exists():
+        raise FileNotFoundError(f"missing namelist for {case.name}: {case.namelist}")
+    if not exe.exists():
+        raise FileNotFoundError(f"missing executable: {exe}")
+
+    run_dir = output_root / mode / case.name
+    if run_dir.exists() and not keep_existing:
+        shutil.rmtree(run_dir)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(case.namelist, run_dir / "hfbtho_NAMELIST.dat")
+
+    env_delta = mode_env(mode)
+    env = os.environ.copy()
+    env.update(env_delta)
+    timeout_sec = timeout_override if timeout_override is not None else case.timeout_sec
+
+    write_env(run_dir / "env.txt", exe, mode, env_delta, timeout_sec)
+    metadata = parse_namelist(case.namelist)
+
+    gpu_stop = threading.Event()
+    gpu_thread = threading.Thread(
+        target=monitor_gpu,
+        args=(run_dir / "gpu_samples.csv", gpu_stop, sample_interval),
+        daemon=True,
+    )
+
+    start_iso = utc_now()
+    start = time.monotonic()
+    status = 0
+    timed_out = False
+    with (run_dir / "run.log").open("w") as stdout, (run_dir / "stderr.log").open("w") as stderr:
+        gpu_thread.start()
+        process = subprocess.Popen([str(exe)], cwd=run_dir, stdout=stdout, stderr=stderr, env=env, text=True)
+        try:
+            status = process.wait(timeout=timeout_sec)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            process.terminate()
+            try:
+                status = process.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                status = process.wait()
+    elapsed = time.monotonic() - start
+    end_iso = utc_now()
+    gpu_stop.set()
+    gpu_thread.join(timeout=max(2.0, sample_interval + 1.0))
+
+    if timed_out:
+        status = 124
+
+    run_output = run_dir / "hfbtho.out"
+    if not run_output.exists() and (run_dir / "thoout.dat").exists():
+        run_output = run_dir / "thoout.dat"
+
+    summary: dict[str, str] = {
+        "case": case.name,
+        "mode": mode,
+        "status": str(status),
+        "solver_status": solver_status(run_output),
+        "start": start_iso,
+        "end": end_iso,
+        "elapsed_sec": f"{elapsed:.1f}",
+        "run_dir": str(run_dir),
+    }
+    summary.update(metadata)
+    summary.update(compare_reference(run_output, find_reference(case, reference_root), run_dir))
+    summary.update(summarize_gpu_samples(run_dir / "gpu_samples.csv"))
+    summary.update(parse_transfer_audit(run_dir / "run.log", run_dir / "transfer_summary.tsv"))
+    write_key_value_tsv(run_dir / "summary.tsv", summary)
+    append_suite_summary(output_root / "suite_summary.tsv", summary)
+    return summary
+
+
+def print_cases(cases: list[CaseSpec]) -> None:
+    for case in cases:
+        metadata = parse_namelist(case.namelist) if case.namelist.exists() else {}
+        tags = ",".join(case.tags)
+        print(
+            f"{case.name}\t{relpath(case.namelist)}\t{metadata.get('variant', 'unknown')}\t"
+            f"timeout={case.timeout_sec}\ttags={tags}\t{case.description}"
+        )
+
+
+def command_list(args: argparse.Namespace) -> int:
+    print_cases(load_cases(args.manifest))
+    return 0
+
+
+def command_run(args: argparse.Namespace) -> int:
+    cases = load_cases(args.manifest)
+    if args.case:
+        wanted = set(args.case)
+        cases = [case for case in cases if case.name in wanted]
+        missing = wanted - {case.name for case in cases}
+        if missing:
+            raise SystemExit(f"unknown case(s): {', '.join(sorted(missing))}")
+    args.output_root.mkdir(parents=True, exist_ok=True)
+
+    worst_status = 0
+    for mode in args.mode:
+        for case in cases:
+            print(f"===== {case.name} mode={mode} =====", flush=True)
+            try:
+                summary = run_case(
+                    case=case,
+                    mode=mode,
+                    exe=args.exe,
+                    output_root=args.output_root,
+                    timeout_override=args.timeout_sec,
+                    sample_interval=args.sample_interval,
+                    reference_root=args.reference_root,
+                    keep_existing=args.keep_existing,
+                )
+            except Exception as exc:  # Keep one bad setup from hiding the rest.
+                print(f"[truth-set-error] {case.name} {mode}: {exc}", file=sys.stderr, flush=True)
+                worst_status = 1
+                continue
+            print(
+                f"{case.name}\t{mode}\tstatus={summary['status']}\tsolver={summary['solver_status']}\t"
+                f"elapsed={summary['elapsed_sec']}s\tenergy={summary['current_energy'] or 'nan'}\t"
+                f"gpu={summary['gpu_shape']}\tH2D={summary['transfer_h2d_mib']}MiB\t"
+                f"D2H={summary['transfer_d2h_mib']}MiB",
+                flush=True,
+            )
+            failed_solver = summary["solver_status"] != "ended_without_errors"
+            if (summary["status"] != "0" or failed_solver) and worst_status == 0:
+                worst_status = int(summary["status"]) if summary["status"].isdigit() and summary["status"] != "0" else 1
+    print(f"Suite summary: {args.output_root / 'suite_summary.tsv'}")
+    return worst_status
+
+
+def command_summarize(args: argparse.Namespace) -> int:
+    summary = args.output_root / "suite_summary.tsv"
+    if not summary.exists():
+        raise SystemExit(f"missing suite summary: {summary}")
+    with summary.open(newline="") as handle:
+        rows = list(csv.DictReader(handle, delimiter="\t"))
+    if not rows:
+        print("No rows.")
+        return 0
+    print(
+        "case\tmode\tstatus\telapsed_sec\tenergy_diff\trows\tgpu_shape\tactive10\tmax_mem\tH2D\tD2H\ttop_transfer"
+    )
+    for row in rows:
+        rows_text = f"{row.get('current_rows', '')}/{row.get('reference_rows', '')}"
+        print(
+            "\t".join(
+                (
+                    row.get("case", ""),
+                    row.get("mode", ""),
+                    row.get("status", ""),
+                    row.get("elapsed_sec", ""),
+                    row.get("energy_diff", ""),
+                    rows_text,
+                    row.get("gpu_shape", ""),
+                    row.get("gpu_active10_pct", ""),
+                    row.get("gpu_max_mem_mib", ""),
+                    row.get("transfer_h2d_mib", ""),
+                    row.get("transfer_d2h_mib", ""),
+                    row.get("top_transfer_1", ""),
+                )
+            )
+        )
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manifest", type=Path, help="JSON manifest with a 'cases' array.")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    list_parser = sub.add_parser("list", help="List configured Gogny truth-set cases.")
+    list_parser.set_defaults(func=command_list)
+
+    run_parser = sub.add_parser("run", help="Run cases sequentially.")
+    run_parser.add_argument("--case", action="append", help="Case name to run. Repeatable. Defaults to all cases.")
+    run_parser.add_argument(
+        "--mode",
+        action="append",
+        choices=("gpu-default", "gpu-audit", "cpu-gogny"),
+        default=None,
+        help="Execution mode. Repeatable. Default: gpu-audit.",
+    )
+    run_parser.add_argument("--exe", type=Path, default=DEFAULT_EXE, help=f"Executable path. Default: {DEFAULT_EXE}")
+    run_parser.add_argument("--output-root", type=Path, default=DEFAULT_OUTPUT_ROOT, help="Audit output directory.")
+    run_parser.add_argument("--timeout-sec", type=int, help="Override per-case timeout.")
+    run_parser.add_argument("--sample-interval", type=float, default=1.0, help="GPU sample interval in seconds.")
+    run_parser.add_argument("--reference-root", type=Path, help="Optional root containing reference outputs.")
+    run_parser.add_argument("--keep-existing", action="store_true", help="Do not delete an existing case run directory.")
+    run_parser.set_defaults(func=command_run)
+
+    summarize_parser = sub.add_parser("summarize", help="Print a compact table from a suite_summary.tsv.")
+    summarize_parser.add_argument("--output-root", type=Path, required=True, help="Output root containing suite_summary.tsv.")
+    summarize_parser.set_defaults(func=command_summarize)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if getattr(args, "mode", None) is None:
+        args.mode = ["gpu-audit"]
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
