@@ -70,6 +70,27 @@ The current best large run is correct enough to use as the performance baseline 
 
 The bursty GPU shape is real, but the audit does not support the simple hypothesis that PCIe bandwidth alone is the dominant cost. The larger issue is ownership fragmentation: CPU-owned HFB diagonalization for large cases, CPU Broyden fallback, `rk/ak` bridges, finite-temperature/blocking gates, and final observable paths break the workflow into GPU bursts separated by CPU orchestration.
 
+### 2026-04-19 Truth-Set Update
+
+The phase-7 truth-set runner now includes `sn120_d1s_n20_nocoul` as a large even-even D1S performance target. A regression in the large GPU-density allocation path was exposed first: partial device allocations could leave null pointers active and stop at iteration 1. The repaired path now validates persistent device state before launching density kernels.
+
+Latest Sn120 measurements:
+
+| Mode | Time | Result | GPU shape and transfers | Interpretation |
+|---|---:|---|---|---|
+| GPU default | 480.0 s | `ended_without_errors`, `ehfb=-1385.166935` | bursty, max memory 4210 MiB | Large case no longer aborts and is correct against the available CPU trajectory. |
+| GPU audit | 489.5 s | same final energy, 94 rows | sustained, H2D 2067.5 MiB, D2H 246.1 MiB | Audit overhead is small; transfers remain large enough to target. |
+| CPU-Gogny control | timed out at 900.1 s | 65 rows, no final marker | first 65 rows match GPU default at printed precision | Full CPU baseline needs a longer slot, but partial trajectory agreement is exact through the timeout. |
+
+Top audited transfer sites for Sn120:
+
+- `expect_fr.rk`: 820.4 MiB H2D over 93 copies.
+- `expect_fr.ak`: 820.4 MiB H2D over 93 copies.
+- `gamdel.brout_cpu_fallback_mix`: 202.2 MiB D2H over 92 copies.
+- `hfbdiag.RVqp/RUqp`: 403.8 MiB H2D total over 372 copies.
+
+This shifts the next Sn120-specific work from "make the large case run" to "remove the per-iteration `rk/ak`, qp, and CPU-Broyden bridges."
+
 ## Full Residency Definition
 
 For this roadmap, a Gogny path is "fully resident" only when the steady iterative loop satisfies the following:

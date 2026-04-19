@@ -55,6 +55,13 @@ DEFAULT_CASES: tuple[CaseSpec, ...] = (
         timeout_sec=1200,
     ),
     CaseSpec(
+        name="sn120_d1s_n20_nocoul",
+        namelist=ROOT / "data" / "hfbtho_NAMELIST_Sn120_N20_gogny.dat",
+        description="Large even-even D1S no-Coulomb performance target",
+        tags=("even-even", "zero-temp", "no-coulomb", "large", "performance"),
+        timeout_sec=1200,
+    ),
+    CaseSpec(
         name="pb208_d1s_n12_coul_gauss",
         namelist=ROOT / "code" / "tests" / "gogny_12_Pb208.dat",
         description="Heavy D1S Coulomb-Gaussian case",
@@ -736,6 +743,8 @@ def command_summarize(args: argparse.Namespace) -> int:
 
 
 def read_summary_rows(path: Path) -> list[dict[str, str]]:
+    if path.is_dir():
+        path = path / "suite_summary.tsv"
     if not path.exists():
         raise SystemExit(f"missing summary: {path}")
     with path.open(newline="") as handle:

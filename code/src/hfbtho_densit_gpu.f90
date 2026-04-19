@@ -21,11 +21,12 @@ Module HFBTHO_Densit_GPU
 
 Contains
 
-  Subroutine compute_densit_gpu()
+  Subroutine compute_densit_gpu(success)
     !--------------------------------------------------------------------------
     ! Production GPU density calculation - Using Persistent GPU State
     !--------------------------------------------------------------------------
     Implicit None
+    Logical, Intent(Out) :: success
     
     ! Dimensions & Types
     Integer(C_Int) :: c_nghl, c_nb, c_n_states, c_switch_temp
@@ -47,8 +48,13 @@ Contains
     ! Dimensions for constants
     Integer(ipr) :: dim_QHLA_1, dim_QHLA_2, n_ka
 
+    success = .False.
+
     ! Skip if no particles
-    If (npr_INI(1) == 0 .and. npr_INI(2) == 0) Return
+    If (npr_INI(1) == 0 .and. npr_INI(2) == 0) Then
+       success = .True.
+       Return
+    End If
     
     c_nghl = Int(nghl, C_Int)
     c_nb = Int(nb, C_Int)
@@ -60,6 +66,11 @@ Contains
     ! --------------------------------------------------------------------------
     Call gpu_state_ensure_capacity(c_nghl)
     Call gpu_state_ensure_qp_capacity(c_n_RVqp, c_n_qp)
+    If (.Not. gpu_state_density_buffers_ready() .Or. .Not. gpu_state_qp_buffers_ready()) Then
+       Write(*,'(A,I0,A,I0,A,I0)') '[GPU_DENSIT_FALLBACK] device state not ready nghl=', c_nghl, &
+            ' nuv=', c_n_RVqp, ' nqp=', c_n_qp
+       Return
+    End If
     
     ! --------------------------------------------------------------------------
     ! 2. ONE-TIME CONSTANT INITIALIZATION
@@ -104,8 +115,37 @@ Contains
             
             Call gpu_allocate_integers(Int(Size(ns), C_Int), d_ns)
             Call gpu_copy_integers_h2d(Int(Size(ns), C_Int), ns, d_ns)
-            
-            constants_initialized = .True.
+
+            constants_initialized = C_Associated(d_QHLA_persist) .And. C_Associated(d_FI2D_persist) .And. &
+                 C_Associated(d_FI1Z_persist) .And. C_Associated(d_FI1R_persist) .And. &
+                 C_Associated(d_y_opt_persist) .And. C_Associated(d_ka) .And. &
+                 C_Associated(d_kd) .And. C_Associated(d_id) .And. C_Associated(d_ia) .And. &
+                 C_Associated(d_ns)
+            If (.Not. constants_initialized) Then
+               Write(*,'(A,I0,A,I0)') '[GPU_DENSIT_FALLBACK] constant allocation incomplete qhla_rows=', &
+                    dim_QHLA_1, ' qhla_cols=', dim_QHLA_2
+               If (C_Associated(d_QHLA_persist)) Call gpu_free(d_QHLA_persist)
+               If (C_Associated(d_FI2D_persist)) Call gpu_free(d_FI2D_persist)
+               If (C_Associated(d_FI1Z_persist)) Call gpu_free(d_FI1Z_persist)
+               If (C_Associated(d_FI1R_persist)) Call gpu_free(d_FI1R_persist)
+               If (C_Associated(d_y_opt_persist)) Call gpu_free(d_y_opt_persist)
+               If (C_Associated(d_ka)) Call gpu_free(d_ka)
+               If (C_Associated(d_kd)) Call gpu_free(d_kd)
+               If (C_Associated(d_id)) Call gpu_free(d_id)
+               If (C_Associated(d_ia)) Call gpu_free(d_ia)
+               If (C_Associated(d_ns)) Call gpu_free(d_ns)
+               d_QHLA_persist = C_NULL_PTR
+               d_FI2D_persist = C_NULL_PTR
+               d_FI1Z_persist = C_NULL_PTR
+               d_FI1R_persist = C_NULL_PTR
+               d_y_opt_persist = C_NULL_PTR
+               d_ka = C_NULL_PTR
+               d_kd = C_NULL_PTR
+               d_id = C_NULL_PTR
+               d_ia = C_NULL_PTR
+               d_ns = C_NULL_PTR
+               Return
+            End If
        End If
 
        ! The active quasiparticle ranges are updated by hfbdiag() every
@@ -207,8 +247,6 @@ Contains
           If((.Not. IEEE_IS_FINITE(s_gpu)) .Or. (.Not. IEEE_IS_FINITE(sd_gpu)) .Or. Abs(s_gpu) <= Tiny(1.0_pr)) Then
              Write(*,'(A,I0,A,3ES24.16)') '[GPU_DENSIT_GUARD] invalid normalization scalar it=', it, &
                   ' s/sd/tz=', s_gpu, sd_gpu, tz(it)
-             ierror_flag = ierror_flag + 1
-             Write(ierror_info(ierror_flag),'(A,I0)') 'STOP: invalid GPU density normalization for it=', it
              Return
           End If
           drhoi(it) = sd_gpu
@@ -274,6 +312,8 @@ Contains
        End If
        
     End Block
+
+    success = .True.
     
   End Subroutine compute_densit_gpu
 

@@ -98,6 +98,65 @@ Module HFBTHO_GPU_State
 
 Contains
 
+  Logical Function gpu_state_density_buffers_ready()
+    gpu_state_density_buffers_ready = &
+         C_Associated(d_ro_persist) .And. C_Associated(d_tau_persist) .And. &
+         C_Associated(d_dro_persist) .And. C_Associated(d_dj_persist) .And. &
+         C_Associated(d_aka_persist) .And. C_Associated(d_nablar_persist) .And. &
+         C_Associated(d_nablaz_persist) .And. C_Associated(d_szfi_persist) .And. &
+         C_Associated(d_sfiz_persist) .And. C_Associated(d_srfi_persist) .And. &
+         C_Associated(d_sfir_persist) .And. C_Associated(d_wdcori_persist)
+  End Function gpu_state_density_buffers_ready
+
+  Logical Function gpu_state_qp_buffers_ready()
+    gpu_state_qp_buffers_ready = &
+         C_Associated(d_RVqpN_persist) .And. C_Associated(d_RVqpP_persist) .And. &
+         C_Associated(d_RUqpN_persist) .And. C_Associated(d_RUqpP_persist) .And. &
+         C_Associated(d_KpwiN_persist) .And. C_Associated(d_KpwiP_persist) .And. &
+         C_Associated(d_KqpN_persist) .And. C_Associated(d_KqpP_persist) .And. &
+         C_Associated(d_fn_T_persist) .And. C_Associated(d_fp_T_persist) .And. &
+         C_Associated(d_qp_pnN_persist) .And. C_Associated(d_qp_pnP_persist) .And. &
+         C_Associated(d_qp_evalN_persist) .And. C_Associated(d_qp_evalP_persist)
+  End Function gpu_state_qp_buffers_ready
+
+  Subroutine gpu_state_free_qp_buffers()
+    If (C_Associated(d_RVqpN_persist)) Call gpu_free(d_RVqpN_persist)
+    If (C_Associated(d_RVqpP_persist)) Call gpu_free(d_RVqpP_persist)
+    If (C_Associated(d_RUqpN_persist)) Call gpu_free(d_RUqpN_persist)
+    If (C_Associated(d_RUqpP_persist)) Call gpu_free(d_RUqpP_persist)
+    If (C_Associated(d_KpwiN_persist)) Call gpu_free(d_KpwiN_persist)
+    If (C_Associated(d_KpwiP_persist)) Call gpu_free(d_KpwiP_persist)
+    If (C_Associated(d_KqpN_persist)) Call gpu_free(d_KqpN_persist)
+    If (C_Associated(d_KqpP_persist)) Call gpu_free(d_KqpP_persist)
+    If (C_Associated(d_fn_T_persist)) Call gpu_free(d_fn_T_persist)
+    If (C_Associated(d_fp_T_persist)) Call gpu_free(d_fp_T_persist)
+    If (C_Associated(d_qp_pnN_persist)) Call gpu_free(d_qp_pnN_persist)
+    If (C_Associated(d_qp_pnP_persist)) Call gpu_free(d_qp_pnP_persist)
+    If (C_Associated(d_qp_evalN_persist)) Call gpu_free(d_qp_evalN_persist)
+    If (C_Associated(d_qp_evalP_persist)) Call gpu_free(d_qp_evalP_persist)
+
+    d_RVqpN_persist = C_NULL_PTR
+    d_RVqpP_persist = C_NULL_PTR
+    d_RUqpN_persist = C_NULL_PTR
+    d_RUqpP_persist = C_NULL_PTR
+    d_KpwiN_persist = C_NULL_PTR
+    d_KpwiP_persist = C_NULL_PTR
+    d_KqpN_persist = C_NULL_PTR
+    d_KqpP_persist = C_NULL_PTR
+    d_fn_T_persist = C_NULL_PTR
+    d_fp_T_persist = C_NULL_PTR
+    d_qp_pnN_persist = C_NULL_PTR
+    d_qp_pnP_persist = C_NULL_PTR
+    d_qp_evalN_persist = C_NULL_PTR
+    d_qp_evalP_persist = C_NULL_PTR
+    current_nuv = 0
+    current_nqp = 0
+    qp_ready = (/ .False., .False. /)
+    qp_structure_ready = (/ .False., .False. /)
+    qp_temperature_zeroed = (/ .False., .False. /)
+    qp_scalar_metadata_ready = (/ .False., .False. /)
+  End Subroutine gpu_state_free_qp_buffers
+
   !----------------------------------------------------------------------------
   ! Ensure Capacity - Allocates buffers if needed or resized
   !----------------------------------------------------------------------------
@@ -154,6 +213,13 @@ Contains
     Call gpu_allocate_matrices(nghl, 1_4, d_fl_persist)
     Call gpu_allocate_matrices(nghl, 1_4, d_extfield0_persist)
     Call gpu_allocate_matrices(nghl, 1_4, d_extfield1_persist)
+
+    If (.Not. gpu_state_density_buffers_ready()) Then
+       Write(*,'(A,I0)') '[GPU_STATE_FALLBACK] density buffer allocation incomplete nghl=', nghl
+       gpu_state_initialized = .True.
+       Call gpu_state_free()
+       Return
+    End If
     
     current_nghl = nghl
     gpu_state_initialized = .True.
@@ -177,20 +243,7 @@ Contains
         C_Associated(d_qp_pnN_persist) .And. C_Associated(d_qp_pnP_persist) .And. &
         C_Associated(d_qp_evalN_persist) .And. C_Associated(d_qp_evalP_persist)) Return
 
-    If (C_Associated(d_RVqpN_persist)) Call gpu_free(d_RVqpN_persist)
-    If (C_Associated(d_RVqpP_persist)) Call gpu_free(d_RVqpP_persist)
-    If (C_Associated(d_RUqpN_persist)) Call gpu_free(d_RUqpN_persist)
-    If (C_Associated(d_RUqpP_persist)) Call gpu_free(d_RUqpP_persist)
-    If (C_Associated(d_KpwiN_persist)) Call gpu_free(d_KpwiN_persist)
-    If (C_Associated(d_KpwiP_persist)) Call gpu_free(d_KpwiP_persist)
-    If (C_Associated(d_KqpN_persist)) Call gpu_free(d_KqpN_persist)
-    If (C_Associated(d_KqpP_persist)) Call gpu_free(d_KqpP_persist)
-    If (C_Associated(d_fn_T_persist)) Call gpu_free(d_fn_T_persist)
-    If (C_Associated(d_fp_T_persist)) Call gpu_free(d_fp_T_persist)
-    If (C_Associated(d_qp_pnN_persist)) Call gpu_free(d_qp_pnN_persist)
-    If (C_Associated(d_qp_pnP_persist)) Call gpu_free(d_qp_pnP_persist)
-    If (C_Associated(d_qp_evalN_persist)) Call gpu_free(d_qp_evalN_persist)
-    If (C_Associated(d_qp_evalP_persist)) Call gpu_free(d_qp_evalP_persist)
+    Call gpu_state_free_qp_buffers()
 
     Call gpu_allocate_matrices(nuv, 1_4, d_RVqpN_persist)
     Call gpu_allocate_matrices(nuv, 1_4, d_RVqpP_persist)
@@ -206,6 +259,13 @@ Contains
     Call gpu_allocate_matrices(nqp, 1_4, d_qp_pnP_persist)
     Call gpu_allocate_matrices(nqp, 1_4, d_qp_evalN_persist)
     Call gpu_allocate_matrices(nqp, 1_4, d_qp_evalP_persist)
+
+    If (.Not. gpu_state_qp_buffers_ready()) Then
+       Write(*,'(A,I0,A,I0)') '[GPU_STATE_FALLBACK] qp buffer allocation incomplete nuv=', nuv, ' nqp=', nqp
+       Call gpu_state_free_qp_buffers()
+       Return
+    End If
+
     Call gpu_zero_integers(nqp, d_KpwiN_persist)
     Call gpu_zero_integers(nqp, d_KpwiP_persist)
     Call gpu_zero_integers(nqp, d_KqpN_persist)

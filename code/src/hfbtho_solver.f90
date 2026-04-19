@@ -6719,7 +6719,7 @@ Contains
                        SQUJ,CRAN,ERIGHFB,iasswrong,bloblo,keyblo,skyrme,tz,b0,bz,bp,ala,hb0n,hb0p, &
                        jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP,eresl,debug_solver,fission_fragments, &
                        r00,r02,r04,protn,eqpmin,REqpN,RVqpN,RUqpN,KpwiN,KqpN,REqpP,RVqpP,RUqpP,KpwiP,KqpP, &
-                       vDHartree,blo123,blok1k2,blomax,uk,tb,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00
+                       vDHartree,blo123,blok1k2,blomax,uk,tb,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00,iiter
 
     Logical, Intent(In) :: lpr !< - Prints (or not) information on the output
     Integer(ipr), Intent(In), Optional :: type_basis !< - Placeholder for restart from canonical wave functions
@@ -6751,7 +6751,10 @@ Contains
     Real(pr), Allocatable :: ext_field_iso0(:), ext_field_iso1(:)
     Real(pr), Pointer     :: EqpPo(:),VqpPo(:),UqpPo(:)
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
-    Logical :: average_J, gpu_expect_takeover_active, expect_trace_enabled
+    Logical :: average_J, gpu_expect_takeover_active, expect_trace_enabled, densit_gpu_success
+#ifdef USE_GPU
+    Logical, Save :: densit_gpu_runtime_disabled = .False.
+#endif
 
     average_J=.True.
     ! Large-basis <J^2> is an expensive observable and is not used to drive
@@ -6768,11 +6771,15 @@ Contains
     Else
        basis = 1
     End If
+    densit_gpu_success = .False.
     gpu_expect_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. expect_gpu_takeover_is_enabled() .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
                                  (numberCons == 0) .And. &
                                  (.Not. Any(nkblo_INI /= 0)) .And. &
                                  (.Not. finite_range) .And. (icou == 0 .Or. icou > 0 .Or. icou == -2)
+#ifdef USE_GPU
+    gpu_expect_takeover_active = gpu_expect_takeover_active .And. (.Not. densit_gpu_runtime_disabled)
+#endif
     If(expect_trace_enabled) Then
        Write(*,'(a,2(a,i0,1x),3(a,l1,1x))') '[EXPECT_TRACE] begin', ' basis=', basis, ' n00=', n00, &
             ' gpu_takeover=', gpu_expect_takeover_active, ' finite_range=', finite_range, ' coulomb_gaussian=', coulomb_gaussian
@@ -6794,33 +6801,53 @@ Contains
 #ifdef USE_GPU
     If(basis == 1 .And. ((n00 <= 12) .Or. densit_gpu_large_is_enabled()) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
        (numberCons == 0) .And. &
-         (.Not. Any(nkblo_INI /= 0)) .And. .Not. force_cpu_densit_is_enabled()) Then
+         (.Not. Any(nkblo_INI /= 0)) .And. .Not. force_cpu_densit_is_enabled() .And. (.Not. densit_gpu_runtime_disabled)) Then
        ! PRODUCTION MODE: GPU Densit Only
        If(expect_trace_enabled) Then
           Call system_clock(expect_t1,expect_rate,expect_countmax)
           Write(*,'(a)') '[EXPECT_TRACE] densit_gpu_start'
           Call Flush(6)
        End If
-       Call compute_densit_gpu()
+       Call compute_densit_gpu(densit_gpu_success)
        If(expect_trace_enabled) Then
           Call system_clock(expect_t2,expect_rate,expect_countmax)
           Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] densit_gpu_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
           Call Flush(6)
        End If
-       Block
-          Use HFBTHO_GPU_State, Only : gpu_state_mesh_is_ready, gpu_state_sync_mesh_arrays
-
-          If(.Not. gpu_state_mesh_is_ready()) Then
-             Allocate(ext_field_iso0(nghl), ext_field_iso1(nghl))
-             Do ihli=1,nghl
-                z = fh(ihli)
-                ext_field_iso0(ihli) = Vexternal(0, zero, fl(ihli), z)
-                ext_field_iso1(ihli) = Vexternal(1, zero, fl(ihli), z)
-             End Do
-             Call gpu_state_sync_mesh_arrays(wdcori, wdcor, fh, fl, ext_field_iso0, ext_field_iso1)
-             Deallocate(ext_field_iso0, ext_field_iso1)
+       If(.Not. densit_gpu_success) Then
+          densit_gpu_runtime_disabled = .True.
+          gpu_expect_takeover_active = .False.
+          Call set_densit_host_mirror_mode(densit_host_mirror_full)
+          Write(*,'(A,I0,A)') '[GPU_DENSIT_FALLBACK] switching to CPU density for remaining run at iteration ', iiter, &
+               ' after GPU density setup/normalization failure'
+          If(expect_trace_enabled) Then
+             Call system_clock(expect_t1,expect_rate,expect_countmax)
+             Write(*,'(a)') '[EXPECT_TRACE] densit_cpu_fallback_start'
+             Call Flush(6)
           End If
-       End Block
+          Call densit()
+          If(expect_trace_enabled) Then
+             Call system_clock(expect_t2,expect_rate,expect_countmax)
+             Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] densit_cpu_fallback_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
+             Call Flush(6)
+          End If
+       End If
+       If(densit_gpu_success) Then
+          Block
+             Use HFBTHO_GPU_State, Only : gpu_state_mesh_is_ready, gpu_state_sync_mesh_arrays
+
+             If(.Not. gpu_state_mesh_is_ready()) Then
+                Allocate(ext_field_iso0(nghl), ext_field_iso1(nghl))
+                Do ihli=1,nghl
+                   z = fh(ihli)
+                   ext_field_iso0(ihli) = Vexternal(0, zero, fl(ihli), z)
+                   ext_field_iso1(ihli) = Vexternal(1, zero, fl(ihli), z)
+                End Do
+                Call gpu_state_sync_mesh_arrays(wdcori, wdcor, fh, fl, ext_field_iso0, ext_field_iso1)
+                Deallocate(ext_field_iso0, ext_field_iso1)
+             End If
+          End Block
+       End If
        ! Calculate Coulomb Field
        If(icou > 0 .Or. icou == -2) Then
           If(nleg < 0) Then
