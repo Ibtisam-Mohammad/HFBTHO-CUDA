@@ -1287,10 +1287,14 @@ Contains
     Use HFBTHO_THO, Only : decay
     Use HFBTHO_multipole_moments, Only : numberCons
     Use HFBTHO_Lipkin, Only : ala2
-    Use HFBTHO_utilities, Only : rkak_golden_handle, hfbdiag_gpu_is_enabled, hfbdiag_gpu_large_is_enabled, hfbdiag_trace_is_enabled
+    Use UNEDF, Only : finite_range, coulomb_gaussian
+    Use HFBTHO_utilities, Only : rkak_golden_handle, hfbdiag_gpu_is_enabled, hfbdiag_gpu_large_is_enabled, hfbdiag_trace_is_enabled, &
+                                 gogny_residency_trace_is_enabled
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use HFBTHO_GPU_State, Only : gpu_state_sync_rkak_host_to_device, gpu_state_mark_rkak_dirty, gpu_state_rkak_is_ready, &
-                                 gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
+                                 gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready, &
+                                 gpu_state_density_buffers_ready
+    Use HFBTHO_Gogny, Only : gogny_fields_device_authoritative
     Use HFBTHO, Only : do_print,iLST1,iLST,b0,n00,inin,npr,iasswrong,iError_in_HO,iError_in_THO,iter_fail, &
                        mini,maxi,iiter,ass,del,frdel,bbroyden,si,xmix,bet,etot,varmas,rms,ept,frept,alast, &
                        wct_gogny,iter_fail,iter_fail_max,ierror_flag,ierror_info,epsi,siold,xmax,kindhfb,ala, &
@@ -1306,7 +1310,8 @@ Contains
     Integer(ipr) :: wct1,wct2,countrate,countmax
     Integer(ipr) :: wct_tmp1, wct_tmp2
     Real(pr) :: time_diag, time_expect, time_field, time_gamdel
-    Logical :: iter_conv, do_broyden, exit_loop, iter_trace_enabled
+    Logical :: iter_conv, do_broyden, exit_loop, iter_trace_enabled, gogny_residency_trace_enabled_local
+    Logical :: brin_device_owner, rkak_device_owner, density_device_owner, field_device_owner
 
     !---------------------------------------------------
     ! print to screen('lout')/thoout.dat('lfile')
@@ -1350,6 +1355,7 @@ Contains
     iError_in_HO=0; iError_in_THO=0; time=0.0_pr; time5=0.0_pr; iter_fail=0
     iter_conv=.false.; do_broyden=.true.; exit_loop=.false.
     iter_trace_enabled = hfbdiag_trace_is_enabled() .And. (n00 > 12)
+    gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     If(maxi == 0) exit_loop=.true.
     Do ite=mini,maxi+2 ! +1 for no broyden, +1 for final printout
        !-------------------------------------------------
@@ -1551,6 +1557,28 @@ Contains
        If(iter_trace_enabled) Then
           Write(*,'(a,a,i0,5(a,es13.5,1x))') '[ITER_TRACE] end', ' iter=', iiter, ' total_seconds=', time, &
                ' diag=', time_diag, ' expect=', time_expect, ' field=', time_field, ' gamdel=', time_gamdel
+          Call Flush(6)
+       End If
+       If(gogny_residency_trace_enabled_local) Then
+#if(USE_GPU==1)
+          brin_device_owner = gpu_state_brin_is_ready()
+          rkak_device_owner = gpu_state_rkak_is_ready()
+          density_device_owner = gpu_state_density_buffers_ready()
+          field_device_owner = gogny_fields_device_authoritative
+#else
+          brin_device_owner = .False.
+          rkak_device_owner = .False.
+          density_device_owner = .False.
+          field_device_owner = .False.
+#endif
+          Write(*,'(a,1x,a,i0,5(1x,a,es13.5))') '[GOGNY_TIMING]', 'iter=', iiter, &
+               'total=', time, 'hfbdiag=', time_diag, 'expect=', time_expect, 'field=', time_field, 'gamdel=', time_gamdel
+          Write(*,'(a,1x,a,i0,1x,a,a,1x,a,a,1x,a,a,1x,a,a,1x,a,a)') '[GOGNY_RESIDENCY]', 'iter=', iiter, &
+               'brin=', Trim(Merge('device', 'host  ', brin_device_owner)), &
+               'rkak=', Trim(Merge('device', 'host  ', rkak_device_owner)), &
+               'density=', Trim(Merge('device', 'host  ', density_device_owner)), &
+               'fields=', Trim(Merge('device', 'host  ', field_device_owner)), &
+               'broyden=', Trim(Merge('gpu', 'cpu', (.Not. finite_range) .And. brin_device_owner))
           Call Flush(6)
        End If
        Call gpu_transfer_audit_report_iteration(iiter)
@@ -5958,6 +5986,7 @@ Contains
     Use HFBTHO_fission_fragments, Only : QNFIND,Z_NECK
     Use HFBTHO_Lipkin, Only : ala2
     Use HFBTHO_Gogny, Only : gamdel_gogny, gogny_fields_device_authoritative
+    Use HFBTHO_utilities, Only : gogny_residency_trace_is_enabled
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
                        y_opt,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,ns,kindhfb,rk,wct_gogny,lambdaMax, &
@@ -5994,6 +6023,7 @@ Contains
     Logical :: brpack_gpu_large_enabled
     Logical :: allow_gpu_skyrme_pack
     Logical :: fields_synced_for_pack
+    Logical :: brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, gogny_residency_trace_enabled_local
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
     Real(pr), Allocatable :: brout_shadow(:)
@@ -6001,6 +6031,9 @@ Contains
     If(neck_constraints) Call QNFIND()
     used_cpu_pack_fallback = .False.
     fields_synced_for_pack = .False.
+    brout_d2h_for_cpu_mix = .False.
+    brin_h2d_after_cpu_mix = .False.
+    gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     do_brpack_shadow = finite_range .And. brpack_shadow_is_enabled() .And. iiter == brpack_shadow_target_iteration()
     gogny_gpu_requested = .True.
     env_value = ''
@@ -6402,11 +6435,12 @@ Contains
 	                Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
 	                Use HFBTHO, Only : Main_State
 
-	                Call gpu_transfer_audit_begin(audit_t0)
-	                Call gpu_get_matrix_d2h(Int(nhhdim4, C_Int), 1_C_Int, Main_State%d_brout, brout)
-	                Call gpu_transfer_audit_end('gamdel.brout_cpu_fallback_mix', 'D2H', Int(nhhdim4, i8) * 8_i8, audit_t0)
-	             End Block
-	          End If
+		                Call gpu_transfer_audit_begin(audit_t0)
+		                Call gpu_get_matrix_d2h(Int(nhhdim4, C_Int), 1_C_Int, Main_State%d_brout, brout)
+		                Call gpu_transfer_audit_end('gamdel.brout_cpu_fallback_mix', 'D2H', Int(nhhdim4, i8) * 8_i8, audit_t0)
+		                brout_d2h_for_cpu_mix = .True.
+		             End Block
+		          End If
 	          If(neck_constraints) Then
 	             Call broyden_min(nhhdim4+lambdaMax+2, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
 	          Else
@@ -6425,10 +6459,11 @@ Contains
              ! CPU gamdel_gogny updates host brout directly.  Only pull brout from
              ! device when the Gogny field path made the device copy authoritative.
              If(gogny_fields_device_authoritative) Then
-                Call gpu_transfer_audit_begin(audit_t0)
-                Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout)
-                Call gpu_transfer_audit_end('gamdel.brout_cpu_mix', 'D2H', Int(Size(brout), i8) * 8_i8, audit_t0)
-             End If
+	                Call gpu_transfer_audit_begin(audit_t0)
+	                Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout)
+	                Call gpu_transfer_audit_end('gamdel.brout_cpu_mix', 'D2H', Int(Size(brout), i8) * 8_i8, audit_t0)
+	                brout_d2h_for_cpu_mix = .True.
+	             End If
 
              If(neck_constraints) Then
                 Call broyden_min(nhhdim4+lambdaMax+2, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
@@ -6439,10 +6474,11 @@ Contains
              If (.Not. C_Associated(Main_State%d_brin)) Then
                 Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
              End If
-             Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
-             Call gpu_transfer_audit_end('gamdel.brin_cpu_mix', 'H2D', Int(Size(brin), i8) * 8_i8, audit_t0)
-          End Block
+	             Call gpu_transfer_audit_begin(audit_t0)
+	             Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
+	             Call gpu_transfer_audit_end('gamdel.brin_cpu_mix', 'H2D', Int(Size(brin), i8) * 8_i8, audit_t0)
+	             brin_h2d_after_cpu_mix = .True.
+	          End Block
           Call gpu_state_mark_brin_ready()
           goto 7780
        End If
@@ -6502,17 +6538,29 @@ Contains
 	             Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
 	             Use HFBTHO, Only : Main_State
 
-	             Call gpu_transfer_audit_begin(audit_t0)
-	             Call gpu_get_matrix_d2h(Int(nhhdim4, C_Int), 1_C_Int, Main_State%d_brout, brout)
-	             Call gpu_transfer_audit_end('gamdel.brout_no_mixing_fallback', 'D2H', Int(nhhdim4, i8) * 8_i8, audit_t0)
-	          End Block
-	       End If
+		             Call gpu_transfer_audit_begin(audit_t0)
+		             Call gpu_get_matrix_d2h(Int(nhhdim4, C_Int), 1_C_Int, Main_State%d_brout, brout)
+		             Call gpu_transfer_audit_end('gamdel.brout_no_mixing_fallback', 'D2H', Int(nhhdim4, i8) * 8_i8, audit_t0)
+		             brout_d2h_for_cpu_mix = .True.
+		          End Block
+		       End If
 	       brin=brout
 	       Call gpu_state_mark_brin_dirty()
 	    End If
-    If(debug_solver >= 1) Call get_CPU_time('broyden',1)
+	    If(debug_solver >= 1) Call get_CPU_time('broyden',1)
 
-    If(numberCons > 0) Then
+	    If(gogny_residency_trace_enabled_local) Then
+	       Write(*,'(a,1x,a,i0,1x,a,a,1x,a,a,1x,a,a,1x,a,a,1x,a,a,1x,a,a)') '[GOGNY_RESIDENCY]', &
+	            'gamdel_iter=', iiter, &
+	            'field_path=', Trim(Merge('device', 'host  ', gogny_fields_device_authoritative)), &
+	            'pack_fallback=', Trim(Merge('yes', 'no ', used_cpu_pack_fallback)), &
+	            'brout_d2h_for_cpu_mix=', Trim(Merge('yes', 'no ', brout_d2h_for_cpu_mix)), &
+	            'brin_h2d_after_cpu_mix=', Trim(Merge('yes', 'no ', brin_h2d_after_cpu_mix)), &
+	            'broyden=', Trim(Merge('gpu', 'cpu', (.Not. finite_range) .And. (.Not. used_cpu_pack_fallback)))
+	       Call Flush(6)
+	    End If
+
+	    If(numberCons > 0) Then
        Do lambda=1,lambdaMax
           multLag(lambda)=brin(nhhdim4+lambda)
        End Do

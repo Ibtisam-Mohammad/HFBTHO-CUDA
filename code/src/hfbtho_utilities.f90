@@ -141,6 +141,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfbdiag_gpu_large_device_qp_enabled = .False.
   Logical, Save :: hfbdiag_trace_initialized = .False.
   Logical, Save :: hfbdiag_trace_enabled = .False.
+  Logical, Save :: gogny_residency_trace_initialized = .False.
+  Logical, Save :: gogny_residency_trace_enabled = .False.
   Logical, Save :: densit_gpu_large_initialized = .False.
   Logical, Save :: densit_gpu_large_enabled = .False.
   Logical, Save :: expect_skip_iter_j_initialized = .False.
@@ -569,6 +571,22 @@ Contains
     Call init_hfbdiag_trace()
     hfbdiag_trace_is_enabled = hfbdiag_trace_enabled
   End Function hfbdiag_trace_is_enabled
+  !=======================================================================
+  !> Initialize concise Gogny ownership/timing trace
+  !=======================================================================
+  Subroutine init_gogny_residency_trace()
+    If(gogny_residency_trace_initialized) Return
+    gogny_residency_trace_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_GOGNY_RESIDENCY_TRACE', gogny_residency_trace_enabled)
+    gogny_residency_trace_initialized = .True.
+  End Subroutine init_gogny_residency_trace
+  !=======================================================================
+  !> True if concise Gogny ownership/timing trace is enabled
+  !=======================================================================
+  Logical Function gogny_residency_trace_is_enabled()
+    Call init_gogny_residency_trace()
+    gogny_residency_trace_is_enabled = gogny_residency_trace_enabled
+  End Function gogny_residency_trace_is_enabled
   !=======================================================================
   !> Initialize the default-on large-basis GPU density switch
   !=======================================================================

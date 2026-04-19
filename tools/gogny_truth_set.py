@@ -248,12 +248,13 @@ def parse_namelist(path: Path) -> dict[str, str]:
 
 
 def mode_env(mode: str) -> dict[str, str]:
+    base = {"HFBTHO_GOGNY_RESIDENCY_TRACE": "1"}
     if mode == "gpu-default":
-        return {}
+        return base
     if mode == "gpu-audit":
-        return {"HFBTHO_GPU_TRANSFER_AUDIT": "1"}
+        return base | {"HFBTHO_GPU_TRANSFER_AUDIT": "1"}
     if mode == "cpu-gogny":
-        return {
+        return base | {
             "HFBTHO_GOGNY_GPU": "0",
             "HFBTHO_BRPACK_GPU_LARGE": "0",
             "HFBTHO_DENSIT_GPU_LARGE": "0",

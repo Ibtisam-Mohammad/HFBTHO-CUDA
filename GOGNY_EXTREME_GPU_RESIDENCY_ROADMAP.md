@@ -154,8 +154,8 @@ Legend:
 - [x] Avoid committing generated binaries, run directories, and transient output.
 - [x] Add explicit guardrails around partial GPU allocation failures.
 - [x] Add CPU-density fallback after GPU-density setup or normalization failure.
-- [ ] Add a one-line runtime summary of active Gogny GPU switches to every audited run.
-- [ ] Add a single machine-readable "residency status" record per iteration.
+- [x] Add runtime Gogny residency/timing breadcrumbs to truth-set runs.
+- [x] Add a structured per-iteration residency status line to run logs.
 - [ ] Add a memory-budget table for RTX 3060-class 12 GiB cards and larger cards.
 
 ### Truth Set and Baselines
@@ -249,11 +249,11 @@ Legend:
 - [x] Classify GPU activity shape as bursty, sustained, tiny bursts, or similar.
 - [x] Audit transfer labels for density, hfbdiag, finite-range expect, and gamdel paths.
 - [x] Summarize top transfer sites per case.
-- [ ] Add `[GOGNY_TIMING]` sections for `hfbdiag`, `densit`, `expect`, `field`, `gamdel`, `broyden`, and `final_observables`.
+- [~] Add `[GOGNY_TIMING]` sections; current trace covers per-iteration `hfbdiag`, `expect`, `field`, and `gamdel`, while detailed `broyden` and `final_observables` timing remain pending.
 - [ ] Add `[GOGNY_GPU_MEM]` allocation-size and owner labels.
-- [ ] Add `[GOGNY_RESIDENCY]` owner flags for `brin`, qp vectors, `rk/ak`, densities, fields, `brout`, and Broyden.
+- [~] Add `[GOGNY_RESIDENCY]` owner flags; current trace covers `brin`, `rk/ak`, densities, fields, gamdel pack fallback, `brout` D2H bridge, `brin` H2D bridge, and Broyden owner.
 - [ ] Add `[GOGNY_VARIANT]` line with force, `icou`, temperature, constraints, blocking, WEL/restart, THO/projection flags.
-- [ ] Separate burstiness causes into CPU ownership gaps, small-kernel launch cadence, memory-copy waits, and synchronization waits.
+- [~] Separate burstiness causes into CPU ownership gaps, small-kernel launch cadence, memory-copy waits, and synchronization waits; current trace exposes CPU-owned Broyden and bridge state, but launch-gap timing remains pending.
 - [ ] Add optional kernel-launch gap timing.
 
 ### Phase 2: Large HFB Device Residency
@@ -771,13 +771,12 @@ The philosophy should be:
 
 The next implementation sequence should be:
 
-1. Add `[GOGNY_RESIDENCY]` and `[GOGNY_TIMING]` summary lines so every run states which arrays are host-owned or device-owned.
-2. Remove the Sn120 `expect_fr.rk` and `expect_fr.ak` uploads by making `rk/ak` device-owned through finite-range `expect()`.
-3. Remove the `gamdel.brout_cpu_fallback_mix` pullback by moving large-Gogny Broyden state and mixing to GPU.
-4. Reduce `hfbdiag.RVqp/RUqp` uploads by making the large-HFB device-QP path consume and publish GPU-owned qp metadata without broad host bridges.
-5. Re-run Sn120, run_000014-like large D1S, Cr50, Dy152, and Pb208 one-by-one after each bridge removal.
-6. Promote a path only if it passes the physics gate, removes the intended transfer bridge, and beats the current large-case timing baseline.
-7. Expand the same ownership model to Coulomb, constraints, blocking, finite temperature, restart, and final observables in that order.
+1. Remove the Sn120 `expect_fr.rk` and `expect_fr.ak` uploads by making `rk/ak` device-owned through finite-range `expect()`.
+2. Remove the `gamdel.brout_cpu_fallback_mix` pullback by moving large-Gogny Broyden state and mixing to GPU.
+3. Reduce `hfbdiag.RVqp/RUqp` uploads by making the large-HFB device-QP path consume and publish GPU-owned qp metadata without broad host bridges.
+4. Re-run Sn120, run_000014-like large D1S, Cr50, Dy152, and Pb208 one-by-one after each bridge removal.
+5. Promote a path only if it passes the physics gate, removes the intended transfer bridge, and beats the current large-case timing baseline.
+6. Expand the same ownership model to Coulomb, constraints, blocking, finite temperature, restart, and final observables in that order.
 
 The reason for this order is simple: GPU Broyden, blocking, finite temperature, and constraints all become much easier and safer once the common even-even device-HFB plus device-`rk/ak` path is real. If we attack every variant before fixing that backbone, we will keep creating correct but slower GPU modes.
 
