@@ -136,6 +136,240 @@ Every phase has three gates:
 - Residency gate: transfer audit must show the intended bridge is removed or reduced to scalar status.
 - Performance gate: wall time and GPU activity must improve or the mode remains opt-in/debug-only.
 
+## Master Checklist
+
+Use this section as the working tracker. Mark an item complete only when it has code, a reproducible run, and a short note in this document or the audit summary.
+
+Legend:
+
+- `[x]` done and validated enough to build on
+- `[ ]` pending
+- `[~]` partially done, useful but not complete enough to close
+
+### Branch and Safety
+
+- [x] Create the Gogny-only residency roadmap.
+- [x] Keep GPU behavior default-on only for paths with correctness and performance evidence.
+- [x] Preserve kill switches for large density, large `brout` packing, CPU density, and shadow/audit modes.
+- [x] Avoid committing generated binaries, run directories, and transient output.
+- [x] Add explicit guardrails around partial GPU allocation failures.
+- [x] Add CPU-density fallback after GPU-density setup or normalization failure.
+- [ ] Add a one-line runtime summary of active Gogny GPU switches to every audited run.
+- [ ] Add a single machine-readable "residency status" record per iteration.
+- [ ] Add a memory-budget table for RTX 3060-class 12 GiB cards and larger cards.
+
+### Truth Set and Baselines
+
+- [x] Add a one-by-one Gogny truth-set runner.
+- [x] Add summary TSV output with elapsed time, solver status, energy, rows, GPU utilization, memory, and transfer totals.
+- [x] Add transfer summary output with top H2D/D2H sites.
+- [x] Add compare command for baseline-vs-candidate summary rows.
+- [x] Allow compare command to accept either run directories or `suite_summary.tsv` files.
+- [x] Add small even-even D1S case: `cr50_d1s_n08_nocoul`.
+- [x] Add deformed constrained D1S case: `dy152_d1s_n14_q20`.
+- [x] Add heavy Coulomb-Gaussian D1S case: `pb208_d1s_n12_coul_gauss`.
+- [x] Add large even-even D1S target: `sn120_d1s_n20_nocoul`.
+- [x] Run Cr50 CPU-Gogny control and GPU-default sanity case.
+- [x] Run Dy152 CPU-Gogny and GPU-default controls.
+- [x] Run Pb208 CPU-Gogny and GPU-default controls.
+- [x] Run Sn120 GPU-default and GPU-audit after the large-density state fix.
+- [~] Run Sn120 CPU-Gogny control; current run timed out at 900.1 s after 65 matching rows.
+- [ ] Re-run Sn120 CPU-Gogny with a longer timeout slot, likely 1500 s or more.
+- [ ] Add at least one explicit `D1` force input.
+- [ ] Add at least one explicit `D1p` force input.
+- [ ] Add at least one explicit `D1N` force input.
+- [ ] Add Coulomb substitution inputs for `icou=1` and/or `icou=2`.
+- [ ] Add remaining Coulomb option coverage for `icou=-5,-4,-3,-2,-1,0,1,2`.
+- [ ] Add odd-neutron specific-blocking input.
+- [ ] Add odd-neutron automatic-blocking input.
+- [ ] Add odd-proton specific-blocking input.
+- [ ] Add odd-proton automatic-blocking input.
+- [ ] Add odd-odd blocking input.
+- [ ] Add finite-temperature Gogny input.
+- [ ] Add weak-pairing or pairing-collapse input.
+- [ ] Add WEL/restart scratch-plus-restart pair.
+- [ ] Add neck/fission-fragment Gogny input.
+- [ ] Add THO/projection/final-observable-heavy input if used in production.
+
+### Correctness Evidence Completed
+
+- [x] Cr50 small GPU default ends without solver errors.
+- [x] Cr50 small GPU default matches CPU-Gogny energy at printed precision.
+- [x] Dy152 constrained GPU default ends without solver errors.
+- [x] Dy152 constrained GPU default matches CPU-Gogny final energy at printed precision.
+- [x] Pb208 Coulomb-Gaussian GPU default ends without solver errors.
+- [x] Pb208 Coulomb-Gaussian GPU default matches CPU-Gogny final energy at printed precision.
+- [x] Sn120 GPU default ends without solver errors after the allocation/readiness fix.
+- [x] Sn120 GPU-audit reproduces GPU-default final energy exactly at printed precision.
+- [x] Sn120 partial CPU-Gogny trajectory matches GPU-default for the first 65 rows at printed precision.
+- [ ] Sn120 completed CPU-Gogny final energy comparison with no timeout.
+- [ ] Component-energy comparison for Sn120 final CPU-vs-GPU run.
+- [ ] Density and pairing-density comparison for Sn120 final CPU-vs-GPU run.
+- [ ] Constraint-value trajectory comparison for all constrained cases.
+- [ ] Blocking candidate and overlap comparison for odd cases.
+- [ ] Entropy, free energy, occupation, and particle-number comparison for finite-temperature cases.
+- [ ] Restart-vs-scratch final energy and row trajectory comparison.
+
+### Performance Evidence Completed
+
+- [x] Record Cr50 GPU-default timing and GPU shape.
+- [x] Record Dy152 GPU-default timing and GPU shape.
+- [x] Record Pb208 GPU-default timing and GPU shape.
+- [x] Record Sn120 GPU-default timing: 480.0 s.
+- [x] Record Sn120 GPU-audit timing: 489.5 s.
+- [x] Record Sn120 GPU-audit transfer totals: H2D 2067.5 MiB, D2H 246.1 MiB.
+- [x] Identify Sn120 top transfer blocker: `expect_fr.rk`, 820.4 MiB H2D over 93 copies.
+- [x] Identify Sn120 top transfer blocker: `expect_fr.ak`, 820.4 MiB H2D over 93 copies.
+- [x] Identify Sn120 top transfer blocker: `gamdel.brout_cpu_fallback_mix`, 202.2 MiB D2H over 92 copies.
+- [x] Identify Sn120 top transfer blocker: `hfbdiag.RVqp/RUqp`, 403.8 MiB H2D total over 372 copies.
+- [ ] Beat the current best large audit baseline of 434 s on the run_000014-like case.
+- [ ] Beat 400 s on Sn120 without losing correctness.
+- [ ] Reach first large-D1S target band of 330-370 s.
+- [ ] Reach stretch large-D1S target band of 300-340 s.
+- [ ] Produce a per-phase speedup table after each residency bridge is removed.
+
+### Phase 0: Truth Set
+
+- [x] Create the runner.
+- [x] Add core even-even D1S cases.
+- [x] Add large Sn120 target.
+- [x] Add CPU/GPU compare support.
+- [x] Store timing, memory, utilization shape, and transfer summaries.
+- [ ] Complete force-family matrix for `D1`, `D1p`, `D1S`, `D1N`, and `READ`.
+- [ ] Complete physics-variant matrix for Coulomb, constraints, blocking, finite temperature, restart, fission, weak pairing, and final-observable paths.
+- [ ] Add automated "case missing required baseline" reporting.
+- [ ] Add executable hash and git commit hash to each summary row.
+
+### Phase 1: Instrumentation
+
+- [x] Sample GPU utilization and memory during one-by-one runs.
+- [x] Classify GPU activity shape as bursty, sustained, tiny bursts, or similar.
+- [x] Audit transfer labels for density, hfbdiag, finite-range expect, and gamdel paths.
+- [x] Summarize top transfer sites per case.
+- [ ] Add `[GOGNY_TIMING]` sections for `hfbdiag`, `densit`, `expect`, `field`, `gamdel`, `broyden`, and `final_observables`.
+- [ ] Add `[GOGNY_GPU_MEM]` allocation-size and owner labels.
+- [ ] Add `[GOGNY_RESIDENCY]` owner flags for `brin`, qp vectors, `rk/ak`, densities, fields, `brout`, and Broyden.
+- [ ] Add `[GOGNY_VARIANT]` line with force, `icou`, temperature, constraints, blocking, WEL/restart, THO/projection flags.
+- [ ] Separate burstiness causes into CPU ownership gaps, small-kernel launch cadence, memory-copy waits, and synchronization waits.
+- [ ] Add optional kernel-launch gap timing.
+
+### Phase 2: Large HFB Device Residency
+
+- [x] Demonstrate that naive/guarded large-HFB device-QP mode can be correct but slower.
+- [x] Keep large-HFB device modes opt-in until performance improves.
+- [ ] Build HFB blocks directly from device `brin`.
+- [ ] Keep eigenvectors/eigenvalues on device after diagonalization.
+- [ ] Compute active qp ranges and `Kqp/Kpwi` on GPU.
+- [ ] Return only scalar status and minimal convergence metadata to CPU.
+- [ ] Remove full qp-column D2H from steady iterations.
+- [ ] Add selected-column debug shadow mode for large HFB.
+- [ ] Validate against Sn120 and run_000014-like CPU trajectories.
+- [ ] Promote only if faster than the 434 s large audit baseline.
+
+### Phase 3: Device-Owned QP, `rk`, and `ak`
+
+- [x] Persistent device QP buffers exist and are synchronized for current GPU density use.
+- [x] Allocation readiness checks prevent null QP buffers from being consumed.
+- [ ] Build `rk` on device from active qp columns.
+- [ ] Build `ak` on device from active qp columns.
+- [ ] Keep `rk/ak` authoritative on GPU across finite-range `expect()`.
+- [ ] Remove steady-iteration `expect_fr.rk` H2D upload.
+- [ ] Remove steady-iteration `expect_fr.ak` H2D upload.
+- [ ] Keep CPU `rk/ak` only for shadow/debug/final-output boundaries.
+- [ ] Validate one-block, one-isospin, and whole-run `rk/ak` against CPU.
+- [ ] Verify finite-range direct, exchange, pairing, and total energies after `rk/ak` residency.
+
+### Phase 4: GPU Broyden
+
+- [x] GPU `brout` packing is available for large finite-range Gogny paths.
+- [x] CPU-Broyden pullback is identified as a remaining transfer blocker.
+- [ ] Keep `brout` device-owned after gamdel/field packing.
+- [ ] Move Broyden residual, history, norms, and mixed `brin` update to GPU.
+- [ ] Remove steady-iteration `gamdel.brout_cpu_fallback_mix` D2H.
+- [ ] Keep scalar convergence diagnostics visible on CPU.
+- [ ] Validate row trajectory and convergence step count against CPU/default GPU runs.
+- [ ] Verify GPU-Broyden does not introduce stagnation or different minima.
+
+### Phase 5: Gogny Trace and Field Fusion
+
+- [x] GPU finite-range field kernels are active for eligible even-even Gogny cases.
+- [x] GPU z-block bounds were fixed and validated on Cr50.
+- [ ] Fuse or reuse reductions for finite-range direct/exchange/pairing trace products.
+- [ ] Reduce launch gaps between finite-range field phases.
+- [ ] Keep finite-range fields device-owned until packed output consumes them.
+- [ ] Validate energy components, not only final `ehfb`.
+- [ ] Profile whether fusion improves wall time after `rk/ak` and Broyden bridges are removed.
+
+### Phase 6: Coulomb Options
+
+- [x] Pb208 Coulomb-Gaussian GPU-default case passes and matches CPU-Gogny final energy.
+- [x] Pb208 audit identifies `gamdel.brin_cpu_mix` and density mirrors as transfer sites.
+- [ ] Build explicit truth-set coverage for every required `icou` branch.
+- [ ] Keep Coulomb Gaussian fields device-owned through traces and packing.
+- [ ] Remove unnecessary density mirrors for Coulomb branches.
+- [ ] Validate Coulomb direct, exchange, pairing, and total components.
+- [ ] Promote only Coulomb branches that pass physics, residency, and performance gates.
+
+### Phase 7: Constraints, Neck, and Fission
+
+- [x] Dy152 constrained D1S GPU-default case passes and matches CPU-Gogny final energy.
+- [x] Dy152 audit showed tiny bursts and no major transfer labels, suggesting constrained paths may still bypass some GPU Gogny work.
+- [ ] Identify exactly which constrained paths are GPU-active versus CPU-fallback.
+- [ ] Move multipole constraints and Lagrange updates into device reductions where they are in the hot loop.
+- [ ] Add neck and fission-fragment truth-set cases.
+- [ ] Validate constraint trajectories, final multipoles, and fragment observables.
+- [ ] Ensure constrained/fission paths do not silently disable GPU residency without a summary flag.
+
+### Phase 8: Odd-A and Odd-Odd Blocking
+
+- [ ] Add specific odd-neutron Gogny baseline.
+- [ ] Add automatic odd-neutron Gogny baseline.
+- [ ] Add specific odd-proton Gogny baseline.
+- [ ] Add automatic odd-proton Gogny baseline.
+- [ ] Add odd-odd Gogny baseline.
+- [ ] Keep blocked qp metadata and masks device-visible.
+- [ ] Port candidate scoring and overlap reductions to GPU or isolate them as final-only boundaries.
+- [ ] Validate selected blocked level, overlap score, and final energy.
+- [ ] Confirm no broad qp pullback is introduced by blocking logic.
+
+### Phase 9: Finite-Temperature Gogny
+
+- [ ] Add finite-temperature D1S truth-set case.
+- [ ] Keep Fermi occupations on device.
+- [ ] Keep chemical-potential search inputs and particle-number reductions on device.
+- [ ] Keep entropy and free-energy terms on device.
+- [ ] Validate occupations, entropy, free energy, particle numbers, and final energy.
+- [ ] Check weak-pairing and pairing-collapse stability at finite temperature.
+
+### Phase 10: WEL, Restart, and `READ`
+
+- [ ] Add scratch-plus-restart truth-set pair.
+- [ ] Add `READ` or restart-dependent finite-range parameter/state coverage.
+- [ ] Rehydrate Gogny constants on device after restart/read.
+- [ ] Rehydrate densities, qp metadata, Broyden state, and finite-range buffers on device.
+- [ ] Validate scratch and restarted trajectories converge to the same result.
+- [ ] Add stale-device-state guards after every restart/read path.
+
+### Phase 11: Final Observables and Post-Processing
+
+- [ ] Identify final-only CPU boundaries that do not affect steady-loop performance.
+- [ ] Port or isolate final `hfbdiag(it,1)` behavior.
+- [ ] Validate canonical-basis output against CPU.
+- [ ] Validate blocking-candidate report output against CPU.
+- [ ] Validate projection, collective inertia, localization, and fission-fragment reporting if enabled.
+- [ ] Ensure final observables cannot mutate device state needed by subsequent iterations or restarts.
+
+### Phase 12: Production Default Hardening
+
+- [x] GPU finite-range Gogny is default for current eligible cases.
+- [x] Large GPU density is default for current eligible cases.
+- [x] Large GPU density now has allocation/readiness fallback instead of null-pointer continuation.
+- [ ] Add a support matrix that states which Gogny variants are default GPU, opt-in GPU, or CPU fallback.
+- [ ] Add default-path CI or scripted regression for the core truth set.
+- [ ] Add one-by-one full-suite command examples to this document.
+- [ ] Require all default-GPU promotions to include physics, residency, and performance evidence.
+- [ ] Remove or clearly label obsolete experimental switches after replacement paths are stable.
+
 ## Phase Plan
 
 | Phase | Target | Main tasks | Validation gate | Expected speedup impact |
@@ -534,13 +768,14 @@ The philosophy should be:
 
 The next implementation sequence should be:
 
-1. Build the Gogny truth-set runner and summary collector for the variant matrix in Phase 0.
-2. Extend timing/transfer logs so every Gogny run reports variant flags, residency owners, GPU shape, and top transfer sites.
-3. Implement large-HFB residency without full qp-column D2H, guarded by a new shadow/takeover switch.
-4. Make device qp metadata feed density and `rk/ak` directly, with CPU `rk/ak` retained only for shadow/final output.
-5. Move large-Gogny Broyden to GPU after HFB consumes device `brin`.
-6. Re-run the large even-even D1S baseline one-by-one and only promote if it beats 434 s.
-7. Expand the same ownership model to Coulomb, constraints, blocking, finite temperature, restart, and final observables in that order.
+1. Re-run the Sn120 CPU-Gogny control with a longer timeout slot so the large case has a completed final CPU reference, not only the exact 65-row partial match.
+2. Add `[GOGNY_RESIDENCY]` and `[GOGNY_TIMING]` summary lines so every run states which arrays are host-owned or device-owned.
+3. Remove the Sn120 `expect_fr.rk` and `expect_fr.ak` uploads by making `rk/ak` device-owned through finite-range `expect()`.
+4. Remove the `gamdel.brout_cpu_fallback_mix` pullback by moving large-Gogny Broyden state and mixing to GPU.
+5. Reduce `hfbdiag.RVqp/RUqp` uploads by making the large-HFB device-QP path consume and publish GPU-owned qp metadata without broad host bridges.
+6. Re-run Sn120, run_000014-like large D1S, Cr50, Dy152, and Pb208 one-by-one after each bridge removal.
+7. Promote a path only if it passes the physics gate, removes the intended transfer bridge, and beats the current large-case timing baseline.
+8. Expand the same ownership model to Coulomb, constraints, blocking, finite temperature, restart, and final observables in that order.
 
 The reason for this order is simple: GPU Broyden, blocking, finite temperature, and constraints all become much easier and safer once the common even-even device-HFB plus device-`rk/ak` path is real. If we attack every variant before fixing that backbone, we will keep creating correct but slower GPU modes.
 
