@@ -111,6 +111,28 @@ Transfer impact:
 - The remaining `expect_fr.rk/ak` copy is a final-observable boundary after convergence, not a steady-iteration bridge.
 - New top Sn120 blockers are `gamdel.brout_cpu_fallback_mix` D2H (`202.2 MiB / 92 copies`) and `hfbdiag.RVqp/RUqp` H2D (`403.8 MiB total / 372 copies`).
 
+### 2026-04-20 Device-HFB GPU-Broyden Update
+
+GPU Broyden is now default-on only for Gogny cases where the next HFB diagonalization already consumes device `brin`. This is deliberately narrower than "all Gogny": for large Sn120 default, HFB is still CPU-owned, so running Broyden on GPU would merely replace a `brout` D2H with a mixed-`brin` D2H. The large `gamdel.brout_cpu_fallback_mix` bridge therefore remains pending until large-HFB device residency is ready.
+
+Evidence:
+
+- Cr50 GPU audit with GPU Broyden: `15.0 s`, `ended_without_errors`, `ehfb=-542.724908`, H2D `0.171 MiB`, D2H `14.046 MiB`.
+- Cr50 GPU default with GPU Broyden: `17.5 s`, `ended_without_errors`, `ehfb=-542.724909`.
+- Pb208 Coulomb-Gaussian GPU audit with GPU Broyden: `24.8 s`, `ended_without_errors`, `ehfb=-1648.700670`, H2D `0.519 MiB`, D2H `10.898 MiB`.
+- Pb208 Coulomb-Gaussian GPU default with GPU Broyden: `21.2 s`, `ended_without_errors`, `ehfb=-1648.700670`.
+
+Transfer impact for eligible small/device-HFB cases:
+
+- Cr50 steady `gamdel.brout_cpu_mix` and `gamdel.brin_cpu_mix` copies are removed; only iteration-0/final-boundary copies remain.
+- Pb208 steady `gamdel.brout_cpu_mix` and `gamdel.brin_cpu_mix` copies are removed; only iteration-0/final-boundary copies remain.
+- Residency logs show `broyden=gpu`, `brout_d2h_for_cpu_mix=no`, and `brin_h2d_after_cpu_mix=no` throughout steady iterations.
+
+Scope caveat:
+
+- Cr50 reaches the same final energy while printed row counts vary across repeat runs. Observed GPU-Broyden audit repeats after the trace fix were `27.8 s / 90 rows / D2H 24.251 MiB` and `20.5 s / 64 rows / D2H 17.269 MiB`; a fresh CPU-Gogny control also reached the same final energy with `136` rows. This is acceptable as a current performance result but still needs residual/component trajectory review before using row-count equality as a hard regression gate for GPU Broyden.
+- Sn120 large default is intentionally unchanged by this switch until the large-HFB path owns device `brin`.
+
 ## Full Residency Definition
 
 For this roadmap, a Gogny path is "fully resident" only when the steady iterative loop satisfies the following:
@@ -218,6 +240,8 @@ Legend:
 - [x] Dy152 constrained GPU default matches CPU-Gogny final energy at printed precision.
 - [x] Pb208 Coulomb-Gaussian GPU default ends without solver errors.
 - [x] Pb208 Coulomb-Gaussian GPU default matches CPU-Gogny final energy at printed precision.
+- [x] Cr50 GPU-Broyden default ends without solver errors and matches CPU-Gogny final energy at printed precision.
+- [x] Pb208 Coulomb-Gaussian GPU-Broyden default ends without solver errors and matches CPU-Gogny final energy at printed precision.
 - [x] Sn120 GPU default ends without solver errors after the allocation/readiness fix.
 - [x] Sn120 GPU-audit reproduces GPU-default final energy exactly at printed precision.
 - [x] Sn120 partial CPU-Gogny trajectory matches GPU-default for the first 65 rows at printed precision.
@@ -246,6 +270,10 @@ Legend:
 - [x] Record Sn120 device-built `rk/ak` GPU-audit speedup over CPU-Gogny: 2.818x.
 - [x] Record Sn120 GPU-audit transfer totals: H2D 2067.5 MiB, D2H 246.1 MiB.
 - [x] Record Sn120 device-built `rk/ak` audit transfer totals: H2D 426.7 MiB, D2H 246.1 MiB.
+- [x] Record Cr50 GPU-Broyden default timing: 17.5 s.
+- [x] Record Cr50 GPU-Broyden audit timing and transfers: 15.0 s, H2D 0.171 MiB, D2H 14.046 MiB.
+- [x] Record Pb208 GPU-Broyden default timing: 21.2 s.
+- [x] Record Pb208 GPU-Broyden audit timing and transfers: 24.8 s, H2D 0.519 MiB, D2H 10.898 MiB.
 - [x] Identify Sn120 top transfer blocker: `expect_fr.rk`, 820.4 MiB H2D over 93 copies.
 - [x] Identify Sn120 top transfer blocker: `expect_fr.ak`, 820.4 MiB H2D over 93 copies.
 - [x] Identify Sn120 top transfer blocker: `gamdel.brout_cpu_fallback_mix`, 202.2 MiB D2H over 92 copies.
@@ -311,12 +339,12 @@ Legend:
 
 - [x] GPU `brout` packing is available for large finite-range Gogny paths.
 - [x] CPU-Broyden pullback is identified as a remaining transfer blocker.
-- [ ] Keep `brout` device-owned after gamdel/field packing.
-- [ ] Move Broyden residual, history, norms, and mixed `brin` update to GPU.
+- [x] Keep `brout` device-owned after gamdel/field packing for small/device-HFB Gogny cases.
+- [~] Move Broyden residual, history, norms, and mixed `brin` update to GPU; complete for small/device-HFB Gogny, pending for large CPU-HFB default.
 - [ ] Remove steady-iteration `gamdel.brout_cpu_fallback_mix` D2H.
-- [ ] Keep scalar convergence diagnostics visible on CPU.
-- [ ] Validate row trajectory and convergence step count against CPU/default GPU runs.
-- [ ] Verify GPU-Broyden does not introduce stagnation or different minima.
+- [x] Keep scalar convergence diagnostics visible on CPU for the GPU-Broyden path.
+- [~] Validate row trajectory and convergence step count against CPU/default GPU runs; Pb208 matches row count, Cr50 row counts vary across CPU/GPU repeats while final energy remains stable.
+- [~] Verify GPU-Broyden does not introduce stagnation or different minima; Cr50 and Pb208 final energies pass, broader matrix and residual/component trajectories remain pending.
 
 ### Phase 5: Gogny Trace and Field Fusion
 
@@ -530,7 +558,7 @@ Expected result:
 
 ### Phase 4: GPU Broyden for Large Gogny
 
-The large finite-range path still has a CPU Broyden bridge in the audited large case. This should be solved only after device HFB can consume device `brin`; otherwise GPU Broyden still has to hand the mixed vector back to CPU.
+The small/device-HFB finite-range path now uses GPU Broyden in steady iterations. The large finite-range path still has a CPU Broyden bridge in the audited large case. This should be solved only after device HFB can consume device `brin`; otherwise GPU Broyden still has to hand the mixed vector back to CPU.
 
 Tasks:
 
@@ -783,6 +811,7 @@ Keep precise environment switches while widening defaults:
 | `HFBTHO_DENSIT_GPU_LARGE=0` | Disable large-basis GPU density if needed. |
 | `HFBTHO_BRPACK_GPU_LARGE=0` | Disable large finite-range GPU `brout` pack. |
 | `HFBTHO_RKAK_DEVICE_BUILD=0` | Disable the default device rebuild of `rk/ak` from resident QP buffers. |
+| `HFBTHO_GOGNY_GPU_BROYDEN=0` | Disable default GPU Broyden for device-HFB-owned Gogny paths. |
 | large-HFB device switches | Keep opt-in until the no-full-qp-D2H design is faster and validated. |
 | transfer/timing audit switches | Always available for one-by-one full-suite investigations. |
 
@@ -797,8 +826,8 @@ The philosophy should be:
 
 The next implementation sequence should be:
 
-1. Remove the `gamdel.brout_cpu_fallback_mix` pullback by moving large-Gogny Broyden state and mixing to GPU.
-2. Reduce `hfbdiag.RVqp/RUqp` uploads by making the large-HFB device-QP path consume and publish GPU-owned qp metadata without broad host bridges.
+1. Make the large-HFB path consume device `brin` and publish GPU-owned qp metadata without broad host bridges.
+2. Remove the large-case `gamdel.brout_cpu_fallback_mix` pullback by using GPU Broyden once large HFB can consume mixed `d_brin`.
 3. Remove the final-observable `expect_fr.rk/ak` boundary or document it as output-only if it is not performance relevant.
 4. Re-run Sn120, run_000014-like large D1S, Cr50, Dy152, and Pb208 one-by-one after each bridge removal.
 5. Promote a path only if it passes the physics gate, removes the intended transfer bridge, and beats the current large-case timing baseline.

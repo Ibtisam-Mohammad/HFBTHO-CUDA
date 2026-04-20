@@ -145,6 +145,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfbdiag_trace_enabled = .False.
   Logical, Save :: gogny_residency_trace_initialized = .False.
   Logical, Save :: gogny_residency_trace_enabled = .False.
+  Logical, Save :: gogny_gpu_broyden_initialized = .False.
+  Logical, Save :: gogny_gpu_broyden_enabled = .True.
   Logical, Save :: densit_gpu_large_initialized = .False.
   Logical, Save :: densit_gpu_large_enabled = .False.
   Logical, Save :: expect_skip_iter_j_initialized = .False.
@@ -605,6 +607,22 @@ Contains
     Call init_gogny_residency_trace()
     gogny_residency_trace_is_enabled = gogny_residency_trace_enabled
   End Function gogny_residency_trace_is_enabled
+  !=======================================================================
+  !> Initialize default-on Gogny GPU Broyden for device-HFB-owned paths
+  !=======================================================================
+  Subroutine init_gogny_gpu_broyden()
+    If(gogny_gpu_broyden_initialized) Return
+    gogny_gpu_broyden_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_GOGNY_GPU_BROYDEN', gogny_gpu_broyden_enabled)
+    gogny_gpu_broyden_initialized = .True.
+  End Subroutine init_gogny_gpu_broyden
+  !=======================================================================
+  !> True if eligible Gogny paths may mix brout/brin on the GPU
+  !=======================================================================
+  Logical Function gogny_gpu_broyden_is_enabled()
+    Call init_gogny_gpu_broyden()
+    gogny_gpu_broyden_is_enabled = gogny_gpu_broyden_enabled
+  End Function gogny_gpu_broyden_is_enabled
   !=======================================================================
   !> Initialize the default-on large-basis GPU density switch
   !=======================================================================

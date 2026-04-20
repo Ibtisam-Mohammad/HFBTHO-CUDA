@@ -251,6 +251,7 @@ def mode_env(mode: str) -> dict[str, str]:
     base = {
         "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
         "HFBTHO_RKAK_DEVICE_BUILD": "1",
+        "HFBTHO_GOGNY_GPU_BROYDEN": "1",
     }
     if mode == "gpu-default":
         return base
@@ -264,6 +265,7 @@ def mode_env(mode: str) -> dict[str, str]:
             "HFBTHO_HFBDIAG_GPU_LARGE": "0",
             "HFBTHO_HFBDIAG_GPU_LARGE_DEVICE_QP": "0",
             "HFBTHO_RKAK_DEVICE_BUILD": "0",
+            "HFBTHO_GOGNY_GPU_BROYDEN": "0",
         }
     raise ValueError(f"unknown mode: {mode}")
 
