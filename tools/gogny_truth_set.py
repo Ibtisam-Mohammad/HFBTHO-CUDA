@@ -257,6 +257,20 @@ def mode_env(mode: str) -> dict[str, str]:
         return base
     if mode == "gpu-audit":
         return base | {"HFBTHO_GPU_TRANSFER_AUDIT": "1"}
+    large_device_qp = {
+        "HFBTHO_DENSIT_GPU_LARGE": "1",
+        "HFBTHO_HFBDIAG_GPU_LARGE": "1",
+        "HFBTHO_HFBDIAG_GPU_LARGE_DEVICE_QP": "1",
+    }
+    if mode == "gpu-large-device":
+        return base | large_device_qp
+    if mode == "gpu-large-device-audit":
+        return base | large_device_qp | {"HFBTHO_GPU_TRANSFER_AUDIT": "1"}
+    if mode == "gpu-large-device-trace":
+        return base | large_device_qp | {
+            "HFBTHO_GPU_TRANSFER_AUDIT": "1",
+            "HFBTHO_HFBDIAG_TRACE": "1",
+        }
     if mode == "cpu-gogny":
         return base | {
             "HFBTHO_GOGNY_GPU": "0",
@@ -838,7 +852,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument(
         "--mode",
         action="append",
-        choices=("gpu-default", "gpu-audit", "cpu-gogny"),
+        choices=("gpu-default", "gpu-audit", "gpu-large-device", "gpu-large-device-audit", "gpu-large-device-trace", "cpu-gogny"),
         default=None,
         help="Execution mode. Repeatable. Default: gpu-audit.",
     )

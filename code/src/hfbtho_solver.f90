@@ -1685,7 +1685,7 @@ Contains
                qpvec_shadow_enabled, qpvec_device_sync_enabled, qp_metadata_only_block, blocked_block_known, gpu_scalar_metadata_enabled, qpvec_live_sync_enabled, &
                block_gpu_takeover_enabled, block_gpu_compare_enabled, block_gpu_scoring_active, metadata_shadow_enabled, metadata_shadow_block, metadata_shadow_ready, &
 	               hfbdiag_trace_enabled_local, large_device_qp_cpu_reference, rkak_device_build_enabled_local, rkak_device_build_completed, &
-                   gogny_residency_trace_enabled_local
+                   large_device_qp_device_rkak_enabled, gogny_residency_trace_enabled_local
     Character(Len=1) :: char1,char2,char3
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
                     n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
@@ -1734,6 +1734,7 @@ Contains
 	    large_device_qp_cpu_reference = .False.
 	    rkak_device_build_enabled_local = .False.
 	    rkak_device_build_completed = .False.
+    large_device_qp_device_rkak_enabled = .False.
 	    device_build_blocks = 0
     al_ref_hfb = zero
     gpu_sum_pn = zero
@@ -1772,11 +1773,17 @@ Contains
 	    rkak_device_build_enabled_local = rkak_device_build_is_enabled() .And. (finite_range .Or. coulomb_gaussian) .And. (icanon == 0) .And. &
 	         debug_solver < 2 .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
 	         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))
-	    gpu_scalar_metadata_enabled = use_device_hfb_build .And. qpvec_device_sync_enabled .And. takeover_enabled .And. finite_range .And. &
-         (icanon == 0) .And. (.Not. basis_HFODD) .And. &
+    large_device_qp_device_rkak_enabled = use_device_hfb_build .And. (n00 > 12) .And. hfbdiag_gpu_large_is_enabled() .And. &
+         hfbdiag_gpu_large_device_qp_is_enabled() .And. densit_gpu_large_is_enabled() .And. rkak_device_build_enabled_local .And. &
+         (.Not. large_device_qp_cpu_reference) .And. (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_mode_is_enabled()) .And. &
+         (.Not. metadata_shadow_enabled)
+    If(large_device_qp_device_rkak_enabled) takeover_enabled = .False.
+	    gpu_scalar_metadata_enabled = use_device_hfb_build .And. qpvec_device_sync_enabled .And. (takeover_enabled .Or. large_device_qp_device_rkak_enabled) .And. finite_range .And. &
+         (icanon == 0) .And. &
          (numberCons == 0) .And. &
          (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. (.Not. shadow_all_enabled) .And. &
-         (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. qpvec_shadow_is_enabled())
+         (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_shadow_enabled) .And. (.Not. qpvec_shadow_is_enabled()) .And. &
+         (.Not. large_device_qp_cpu_reference)
 #endif
 
     If(it == 1) Then
@@ -1991,7 +1998,8 @@ Contains
           buffer = ala(it)
           ibro_end = ibro + nd*(nd+1)/2
           metadata_shadow_block = metadata_rkak_shadow_target_matches(iiter, it, ib)
-          cpu_rkak_reference_needed = (icanon /= 0) .Or. (.Not. takeover_enabled) .Or. large_device_qp_cpu_reference .Or. shadow_all_enabled .Or. &
+          cpu_rkak_reference_needed = (icanon /= 0) .Or. ((.Not. takeover_enabled) .And. (.Not. large_device_qp_device_rkak_enabled)) .Or. &
+               large_device_qp_cpu_reference .Or. shadow_all_enabled .Or. &
                rkak_golden_target_matches(iiter, it, ib) .Or. metadata_shadow_block
           qp_metadata_only_block = .False.
           qpvec_live_sync_enabled = qpvec_device_sync_enabled .And. ((.Not. norm_to_improve) .Or. ((iparenti(it) /= 0) .And. (ib == ibiblo)))
@@ -2504,7 +2512,8 @@ Contains
           qpvec_block_uv_offset = qpvec_diag_uv_offset
           qpvec_diag_uv_offset = qpvec_diag_uv_offset + nd*nd
           metadata_shadow_block = metadata_rkak_shadow_target_matches(iiter, it, ib)
-          cpu_rkak_reference_needed = (icanon /= 0) .Or. (.Not. takeover_enabled) .Or. large_device_qp_cpu_reference .Or. shadow_all_enabled .Or. &
+          cpu_rkak_reference_needed = (icanon /= 0) .Or. ((.Not. takeover_enabled) .And. (.Not. large_device_qp_device_rkak_enabled)) .Or. &
+               large_device_qp_cpu_reference .Or. shadow_all_enabled .Or. &
                rkak_golden_target_matches(iiter, it, ib) .Or. metadata_shadow_block
           qp_metadata_only_block = (icanon == 0) .And. qpvec_device_sync_enabled .And. (.Not. switch_on_temperature) .And. &
                (numberCons == 0) .And. &
@@ -6467,7 +6476,8 @@ Contains
        ! No need to copy brout from CPU since Phase 4 populates it entirely on the device.
        ! We DO NOT copy `brin` back from CPU either; it's maintained fully on the GPU by the kernel!
 
-       If((n00 > 12) .Or. switch_on_temperature .Or. wel_file_read_attempted .Or. (numberCons > 0) .Or. Any(nkblo_INI /= 0)) Then
+       If(((n00 > 12) .And. (.Not. (hfbdiag_gpu_is_enabled() .And. hfbdiag_gpu_large_is_enabled()))) .Or. &
+            switch_on_temperature .Or. wel_file_read_attempted .Or. (numberCons > 0) .Or. Any(nkblo_INI /= 0)) Then
           If(gogny_fields_device_authoritative) Then
              Block
                 Use Iso_C_Binding

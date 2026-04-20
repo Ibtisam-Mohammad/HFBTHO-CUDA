@@ -83,6 +83,7 @@ Latest Sn120 measurements:
 | CPU-Gogny control | 1243.5 s | `ended_without_errors`, `ehfb=-1385.166933`, 94 rows | no audited transfer copies | Completed final CPU reference; GPU-default is `2.591x` faster with final energy delta about `-2.0e-6`. |
 | GPU audit with device-built `rk/ak` | 441.2 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | bursty, H2D 426.7 MiB, D2H 246.1 MiB | Steady `expect_fr.rk/ak` uploads removed; speedup is `2.818x` over CPU-Gogny and `1.109x` over prior audit. |
 | GPU default with device-built `rk/ak` | 433.6 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | bursty, max memory 3795 MiB | Current best Sn120 default; speedup is `2.868x` over CPU-Gogny and `1.107x` over prior default. |
+| Large device-HFB/device-QP audit with GPU Broyden and device scalar metadata | 454.5 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Broad HFB/Broyden bridges are removed, but per-block GPU diagonalization/orchestration is still slower than the 441.2 s audit baseline. |
 
 Top audited transfer sites for Sn120:
 
@@ -132,6 +133,30 @@ Scope caveat:
 
 - Cr50 reaches the same final energy while printed row counts vary across repeat runs. Observed GPU-Broyden audit repeats after the trace fix were `27.8 s / 90 rows / D2H 24.251 MiB` and `20.5 s / 64 rows / D2H 17.269 MiB`; a fresh CPU-Gogny control also reached the same final energy with `136` rows. This is acceptable as a current performance result but still needs residual/component trajectory review before using row-count equality as a hard regression gate for GPU Broyden.
 - Sn120 large default is intentionally unchanged by this switch until the large-HFB path owns device `brin`.
+
+### 2026-04-20 Large Device-HFB Residency Probe
+
+The large Sn120 device-HFB path now has an opt-in no-broad-bridge mode: `gpu-large-device-audit`. It enables large GPU HFB, device-owned qp vectors, GPU Broyden, device-built `rk/ak`, and device scalar metadata while keeping the current faster default path unchanged.
+
+Evidence:
+
+- Sn120 3-iteration smoke before large GPU Broyden: `39.1 s`, `ended_without_errors`, H2D `8.937 MiB`, D2H `13.955 MiB`; broad `hfbdiag.RVqp/RUqp` uploads were absent, but `gamdel.brout_cpu_fallback_mix` remained.
+- Sn120 3-iteration smoke after large GPU Broyden: `39.7 s`, `ended_without_errors`, H2D `2.343 MiB`, D2H `7.360 MiB`; `gamdel.brout_cpu_fallback_mix` and repeated `iter.brin` uploads were removed.
+- Sn120 3-iteration trace after device scalar metadata: `38.1 s`, `ended_without_errors`, H2D `2.343 MiB`, D2H `6.495 MiB`; trace showed `branch=metadata_device` and `alambda_gpu`, and `hfbdiag.pn/qp_eigenvalues` D2H disappeared.
+- Sn120 full audit after device scalar metadata: `454.5 s`, `ended_without_errors`, `ehfb=-1385.166935`, 94 rows, sustained GPU, max memory `4822 MiB`, H2D `2.393 MiB`, D2H `43.840 MiB`.
+
+Transfer impact:
+
+- Removed steady `hfbdiag.RVqp/RUqp` H2D from the large opt-in path.
+- Removed steady `gamdel.brout_cpu_fallback_mix` D2H from the large opt-in path.
+- Removed steady `hfbdiag.pn/qp_eigenvalues` D2H by using device scalar metadata and `ALambda_gpu`.
+- Remaining full-audit D2H is dominated by density host mirrors: `densit.ro/tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir`, each `3.586 MiB / 94 copies`.
+
+Performance conclusion:
+
+- The opt-in path is `2.736x` faster than CPU-Gogny (`1243.5 s -> 454.5 s`) and matches the Sn120 GPU energy/row count at printed precision.
+- It is still slower than the current device-`rk/ak` audit baseline (`441.2 s -> 454.5 s`, speedup `0.971`) and slower than the current default (`433.6 s`).
+- Do not promote large device-HFB/device-QP by default yet. The next bottleneck is GPU HFB eigensolver orchestration and synchronization, not broad PCIe transfer volume.
 
 ## Full Residency Definition
 
@@ -313,14 +338,15 @@ Legend:
 
 - [x] Demonstrate that naive/guarded large-HFB device-QP mode can be correct but slower.
 - [x] Keep large-HFB device modes opt-in until performance improves.
-- [ ] Build HFB blocks directly from device `brin`.
-- [ ] Keep eigenvectors/eigenvalues on device after diagonalization.
-- [ ] Compute active qp ranges and `Kqp/Kpwi` on GPU.
-- [ ] Return only scalar status and minimal convergence metadata to CPU.
-- [ ] Remove full qp-column D2H from steady iterations.
+- [x] Build HFB blocks directly from device `brin` in the large opt-in path.
+- [x] Keep qp vectors device-owned after large opt-in diagonalization.
+- [~] Keep eigenvalues/scalar metadata on device after diagonalization; steady scalar metadata is device-owned, final/debug boundaries still use host paths.
+- [~] Compute active qp ranges and `Kqp/Kpwi` on GPU; scalar particle-number/ALambda metadata is on GPU, but host `ka/kd` and structure metadata remain for CPU-visible bookkeeping.
+- [x] Return only scalar status and minimal convergence metadata to CPU in the steady large opt-in path.
+- [x] Remove full qp-column D2H from steady iterations in the large opt-in path.
 - [ ] Add selected-column debug shadow mode for large HFB.
 - [ ] Validate against Sn120 and run_000014-like CPU trajectories.
-- [ ] Promote only if faster than the 434 s large audit baseline.
+- [ ] Promote only if faster than the 434 s large audit baseline; latest opt-in audit is correct but slower at `454.5 s`.
 
 ### Phase 3: Device-Owned QP, `rk`, and `ak`
 
@@ -331,7 +357,7 @@ Legend:
 - [x] Keep `rk/ak` authoritative on GPU across finite-range `expect()` for Sn120 default/audit.
 - [x] Remove steady-iteration `expect_fr.rk` H2D upload for Sn120; only one final-boundary copy remains.
 - [x] Remove steady-iteration `expect_fr.ak` H2D upload for Sn120; only one final-boundary copy remains.
-- [~] Keep CPU `rk/ak` only for shadow/debug/final-output boundaries; the steady Sn120 path is clean, but final canonical/observable cleanup remains.
+- [~] Keep CPU `rk/ak` only for shadow/debug/final-output boundaries; the steady Sn120 default path is clean, and the large device-HFB opt-in builds device `rk/ak` without host takeover, but final canonical/observable cleanup remains.
 - [ ] Validate one-block, one-isospin, and whole-run `rk/ak` against CPU.
 - [~] Verify finite-range direct, exchange, pairing, and total energies after `rk/ak` residency; final total energy and row trajectory are validated, component-energy comparison remains pending.
 
@@ -340,8 +366,8 @@ Legend:
 - [x] GPU `brout` packing is available for large finite-range Gogny paths.
 - [x] CPU-Broyden pullback is identified as a remaining transfer blocker.
 - [x] Keep `brout` device-owned after gamdel/field packing for small/device-HFB Gogny cases.
-- [~] Move Broyden residual, history, norms, and mixed `brin` update to GPU; complete for small/device-HFB Gogny, pending for large CPU-HFB default.
-- [ ] Remove steady-iteration `gamdel.brout_cpu_fallback_mix` D2H.
+- [~] Move Broyden residual, history, norms, and mixed `brin` update to GPU; complete for small/device-HFB Gogny and the large device-HFB opt-in path, pending for large CPU-HFB default.
+- [~] Remove steady-iteration `gamdel.brout_cpu_fallback_mix` D2H; complete for the large device-HFB opt-in path, still present in the faster large default because HFB remains CPU-owned there.
 - [x] Keep scalar convergence diagnostics visible on CPU for the GPU-Broyden path.
 - [~] Validate row trajectory and convergence step count against CPU/default GPU runs; Pb208 matches row count, Cr50 row counts vary across CPU/GPU repeats while final energy remains stable.
 - [~] Verify GPU-Broyden does not introduce stagnation or different minima; Cr50 and Pb208 final energies pass, broader matrix and residual/component trajectories remain pending.
@@ -826,10 +852,10 @@ The philosophy should be:
 
 The next implementation sequence should be:
 
-1. Make the large-HFB path consume device `brin` and publish GPU-owned qp metadata without broad host bridges.
-2. Remove the large-case `gamdel.brout_cpu_fallback_mix` pullback by using GPU Broyden once large HFB can consume mixed `d_brin`.
+1. Optimize the large GPU HFB eigensolver path before default promotion: batch blocks, reuse cuSOLVER workspaces, reduce per-block `cudaDeviceSynchronize`, and measure launch gaps.
+2. Reduce large density host mirrors or make them conditional on the downstream CPU consumer that truly needs them.
 3. Remove the final-observable `expect_fr.rk/ak` boundary or document it as output-only if it is not performance relevant.
-4. Re-run Sn120, run_000014-like large D1S, Cr50, Dy152, and Pb208 one-by-one after each bridge removal.
+4. Re-run Sn120, run_000014-like large D1S, Cr50, Dy152, and Pb208 one-by-one after each solver/orchestration change.
 5. Promote a path only if it passes the physics gate, removes the intended transfer bridge, and beats the current large-case timing baseline.
 6. Expand the same ownership model to Coulomb, constraints, blocking, finite temperature, restart, and final observables in that order.
 
@@ -840,6 +866,7 @@ The reason for this order is simple: GPU Broyden, blocking, finite temperature, 
 | Risk | Why it matters | Mitigation |
 |---|---|---|
 | Correct but slower large-HFB GPU mode | Already observed when qp-column D2H increased. | Require no-full-qp-D2H before promotion. |
+| Correct but still slower no-broad-transfer large-HFB mode | The latest Sn120 opt-in removes broad bridges but remains slower than the current default. | Treat GPU HFB batching/orchestration as the blocker before any default promotion. |
 | Candidate mismatch in blocking | Different blocked state can invalidate physics even if final energy looks plausible. | Compare overlap scores and selected candidate, not only final energy. |
 | Constraint drift | GPU reductions can change convergence path. | Track multipoles and Lagrange values iteration by iteration. |
 | Finite-temperature particle-number drift | Occupation differences can feed back strongly. | Validate occupations and chemical-potential search separately. |
