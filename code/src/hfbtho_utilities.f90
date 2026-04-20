@@ -121,6 +121,8 @@ Module HFBTHO_utilities
   Logical, Save :: rkak_golden_compare_enabled = .False.
   Logical, Save :: rkak_shadow_all_enabled = .False.
   Logical, Save :: rkak_gpu_takeover_enabled = .False.
+  Logical, Save :: rkak_device_build_initialized = .False.
+  Logical, Save :: rkak_device_build_enabled = .True.
   Logical, Save :: rkak_golden_fired = .False.
   Integer(ipr), Save :: rkak_golden_iteration = 1
   Integer(ipr), Save :: rkak_golden_isospin = 1
@@ -437,6 +439,22 @@ Contains
     Call init_rkak_golden()
     rkak_gpu_takeover_is_enabled = rkak_gpu_takeover_enabled
   End Function rkak_gpu_takeover_is_enabled
+  !=======================================================================
+  !> Initialize default-on device rk/ak construction from resident qp vectors
+  !=======================================================================
+  Subroutine init_rkak_device_build()
+    If(rkak_device_build_initialized) Return
+    rkak_device_build_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_RKAK_DEVICE_BUILD', rkak_device_build_enabled)
+    rkak_device_build_initialized = .True.
+  End Subroutine init_rkak_device_build
+  !=======================================================================
+  !> True if hfbdiag should refresh device rk/ak directly from device qp buffers
+  !=======================================================================
+  Logical Function rkak_device_build_is_enabled()
+    Call init_rkak_device_build()
+    rkak_device_build_is_enabled = rkak_device_build_enabled
+  End Function rkak_device_build_is_enabled
   !=======================================================================
   !> True if any rk/ak golden capture or compare mode is active
   !=======================================================================

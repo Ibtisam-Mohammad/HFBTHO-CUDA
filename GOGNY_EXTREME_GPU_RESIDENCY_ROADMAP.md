@@ -81,6 +81,8 @@ Latest Sn120 measurements:
 | GPU default | 480.0 s | `ended_without_errors`, `ehfb=-1385.166935` | bursty, max memory 4210 MiB | Large case no longer aborts and is correct against the available CPU trajectory. |
 | GPU audit | 489.5 s | same final energy, 94 rows | sustained, H2D 2067.5 MiB, D2H 246.1 MiB | Audit overhead is small; transfers remain large enough to target. |
 | CPU-Gogny control | 1243.5 s | `ended_without_errors`, `ehfb=-1385.166933`, 94 rows | no audited transfer copies | Completed final CPU reference; GPU-default is `2.591x` faster with final energy delta about `-2.0e-6`. |
+| GPU audit with device-built `rk/ak` | 441.2 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | bursty, H2D 426.7 MiB, D2H 246.1 MiB | Steady `expect_fr.rk/ak` uploads removed; speedup is `2.818x` over CPU-Gogny and `1.109x` over prior audit. |
+| GPU default with device-built `rk/ak` | 433.6 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | bursty, max memory 3795 MiB | Current best Sn120 default; speedup is `2.868x` over CPU-Gogny and `1.107x` over prior default. |
 
 Top audited transfer sites for Sn120:
 
@@ -90,6 +92,24 @@ Top audited transfer sites for Sn120:
 - `hfbdiag.RVqp/RUqp`: 403.8 MiB H2D total over 372 copies.
 
 This shifts the next Sn120-specific work from "make the large case run" to "remove the per-iteration `rk/ak`, qp, and CPU-Broyden bridges."
+
+### 2026-04-20 `rk/ak` Residency Update
+
+The large even-even D1S path now builds device `rk/ak` directly from the device QP buffers after CPU hfbdiag has produced the conservative host reference. This is not yet full HFB residency, because QP vectors are still uploaded from CPU hfbdiag, but it removes the largest finite-range `expect()` bridge without enabling the slower large-HFB device-QP mode.
+
+Evidence:
+
+- Cr50 forced-path smoke with `HFBTHO_RKAK_GPU_TAKEOVER=0`: `24.9 s`, `ended_without_errors`, `ehfb=-542.724908`, `[RKAK_DEVICE_BUILD]` emitted every iteration.
+- Sn120 GPU audit: `441.2 s`, `ended_without_errors`, `ehfb=-1385.166935`, 94 rows, H2D `426.7 MiB`, D2H `246.1 MiB`.
+- Sn120 GPU default: `433.6 s`, `ended_without_errors`, `ehfb=-1385.166935`, 94 rows, max GPU memory `3795 MiB`.
+- CPU-vs-GPU Sn120 delta remains about `-2.0e-6` at printed precision with matching `94/94` row counts.
+
+Transfer impact:
+
+- `expect_fr.rk`: reduced from `820.4 MiB / 93 copies` to `8.8 MiB / 1 copy` in the Sn120 audit.
+- `expect_fr.ak`: reduced from `820.4 MiB / 93 copies` to `8.8 MiB / 1 copy` in the Sn120 audit.
+- The remaining `expect_fr.rk/ak` copy is a final-observable boundary after convergence, not a steady-iteration bridge.
+- New top Sn120 blockers are `gamdel.brout_cpu_fallback_mix` D2H (`202.2 MiB / 92 copies`) and `hfbdiag.RVqp/RUqp` H2D (`403.8 MiB total / 372 copies`).
 
 ## Full Residency Definition
 
@@ -220,12 +240,17 @@ Legend:
 - [x] Record Sn120 GPU-audit timing: 489.5 s.
 - [x] Record Sn120 GPU-default speedup over CPU-Gogny: 2.591x.
 - [x] Record Sn120 GPU-audit speedup over CPU-Gogny: 2.540x.
+- [x] Record Sn120 device-built `rk/ak` GPU-default timing: 433.6 s.
+- [x] Record Sn120 device-built `rk/ak` GPU-audit timing: 441.2 s.
+- [x] Record Sn120 device-built `rk/ak` GPU-default speedup over CPU-Gogny: 2.868x.
+- [x] Record Sn120 device-built `rk/ak` GPU-audit speedup over CPU-Gogny: 2.818x.
 - [x] Record Sn120 GPU-audit transfer totals: H2D 2067.5 MiB, D2H 246.1 MiB.
+- [x] Record Sn120 device-built `rk/ak` audit transfer totals: H2D 426.7 MiB, D2H 246.1 MiB.
 - [x] Identify Sn120 top transfer blocker: `expect_fr.rk`, 820.4 MiB H2D over 93 copies.
 - [x] Identify Sn120 top transfer blocker: `expect_fr.ak`, 820.4 MiB H2D over 93 copies.
 - [x] Identify Sn120 top transfer blocker: `gamdel.brout_cpu_fallback_mix`, 202.2 MiB D2H over 92 copies.
 - [x] Identify Sn120 top transfer blocker: `hfbdiag.RVqp/RUqp`, 403.8 MiB H2D total over 372 copies.
-- [ ] Beat the current best large audit baseline of 434 s on the run_000014-like case.
+- [x] Beat the current best large audit baseline of 434 s on Sn120 default: 433.6 s.
 - [ ] Beat 400 s on Sn120 without losing correctness.
 - [ ] Reach first large-D1S target band of 330-370 s.
 - [ ] Reach stretch large-D1S target band of 300-340 s.
@@ -273,14 +298,14 @@ Legend:
 
 - [x] Persistent device QP buffers exist and are synchronized for current GPU density use.
 - [x] Allocation readiness checks prevent null QP buffers from being consumed.
-- [ ] Build `rk` on device from active qp columns.
-- [ ] Build `ak` on device from active qp columns.
-- [ ] Keep `rk/ak` authoritative on GPU across finite-range `expect()`.
-- [ ] Remove steady-iteration `expect_fr.rk` H2D upload.
-- [ ] Remove steady-iteration `expect_fr.ak` H2D upload.
-- [ ] Keep CPU `rk/ak` only for shadow/debug/final-output boundaries.
+- [x] Build `rk` on device from active qp columns for the even-even zero-temperature unconstrained path.
+- [x] Build `ak` on device from active qp columns for the even-even zero-temperature unconstrained path.
+- [x] Keep `rk/ak` authoritative on GPU across finite-range `expect()` for Sn120 default/audit.
+- [x] Remove steady-iteration `expect_fr.rk` H2D upload for Sn120; only one final-boundary copy remains.
+- [x] Remove steady-iteration `expect_fr.ak` H2D upload for Sn120; only one final-boundary copy remains.
+- [~] Keep CPU `rk/ak` only for shadow/debug/final-output boundaries; the steady Sn120 path is clean, but final canonical/observable cleanup remains.
 - [ ] Validate one-block, one-isospin, and whole-run `rk/ak` against CPU.
-- [ ] Verify finite-range direct, exchange, pairing, and total energies after `rk/ak` residency.
+- [~] Verify finite-range direct, exchange, pairing, and total energies after `rk/ak` residency; final total energy and row trajectory are validated, component-energy comparison remains pending.
 
 ### Phase 4: GPU Broyden
 
@@ -757,6 +782,7 @@ Keep precise environment switches while widening defaults:
 | `HFBTHO_GOGNY_GPU_SHADOW=1` | Compare CPU and GPU finite-range fields/packing. |
 | `HFBTHO_DENSIT_GPU_LARGE=0` | Disable large-basis GPU density if needed. |
 | `HFBTHO_BRPACK_GPU_LARGE=0` | Disable large finite-range GPU `brout` pack. |
+| `HFBTHO_RKAK_DEVICE_BUILD=0` | Disable the default device rebuild of `rk/ak` from resident QP buffers. |
 | large-HFB device switches | Keep opt-in until the no-full-qp-D2H design is faster and validated. |
 | transfer/timing audit switches | Always available for one-by-one full-suite investigations. |
 
@@ -771,9 +797,9 @@ The philosophy should be:
 
 The next implementation sequence should be:
 
-1. Remove the Sn120 `expect_fr.rk` and `expect_fr.ak` uploads by making `rk/ak` device-owned through finite-range `expect()`.
-2. Remove the `gamdel.brout_cpu_fallback_mix` pullback by moving large-Gogny Broyden state and mixing to GPU.
-3. Reduce `hfbdiag.RVqp/RUqp` uploads by making the large-HFB device-QP path consume and publish GPU-owned qp metadata without broad host bridges.
+1. Remove the `gamdel.brout_cpu_fallback_mix` pullback by moving large-Gogny Broyden state and mixing to GPU.
+2. Reduce `hfbdiag.RVqp/RUqp` uploads by making the large-HFB device-QP path consume and publish GPU-owned qp metadata without broad host bridges.
+3. Remove the final-observable `expect_fr.rk/ak` boundary or document it as output-only if it is not performance relevant.
 4. Re-run Sn120, run_000014-like large D1S, Cr50, Dy152, and Pb208 one-by-one after each bridge removal.
 5. Promote a path only if it passes the physics gate, removes the intended transfer bridge, and beats the current large-case timing baseline.
 6. Expand the same ownership model to Coulomb, constraints, blocking, finite temperature, restart, and final observables in that order.

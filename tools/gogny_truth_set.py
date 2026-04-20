@@ -248,7 +248,10 @@ def parse_namelist(path: Path) -> dict[str, str]:
 
 
 def mode_env(mode: str) -> dict[str, str]:
-    base = {"HFBTHO_GOGNY_RESIDENCY_TRACE": "1"}
+    base = {
+        "HFBTHO_GOGNY_RESIDENCY_TRACE": "1",
+        "HFBTHO_RKAK_DEVICE_BUILD": "1",
+    }
     if mode == "gpu-default":
         return base
     if mode == "gpu-audit":
@@ -260,6 +263,7 @@ def mode_env(mode: str) -> dict[str, str]:
             "HFBTHO_DENSIT_GPU_LARGE": "0",
             "HFBTHO_HFBDIAG_GPU_LARGE": "0",
             "HFBTHO_HFBDIAG_GPU_LARGE_DEVICE_QP": "0",
+            "HFBTHO_RKAK_DEVICE_BUILD": "0",
         }
     raise ValueError(f"unknown mode: {mode}")
 

@@ -727,7 +727,7 @@ Contains
 
       Integer(C_Int) :: c_nd, c_k1, c_k2, c_blocked, c_switch, c_ld_rk, c_column_offset
 
-      If (nd <= 0 .Or. kdib <= 0) Return
+      If (nd <= 0) Return
 
       c_nd = Int(nd, C_Int)
       c_k1 = Int(kaib + 1, C_Int)

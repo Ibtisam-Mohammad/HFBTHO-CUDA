@@ -1550,6 +1550,11 @@ void gpu_build_rkak_into_full(
 {
     if (nd <= 0) return;
 
+    size_t block_elems = (size_t)nd * (size_t)nd;
+    CHECK_CUDA(cudaMemset(d_rk_full + column_offset, 0, block_elems * sizeof(double)));
+    CHECK_CUDA(cudaMemset(d_ak_full + column_offset, 0, block_elems * sizeof(double)));
+    if (k1 > k2) return;
+
     int total_pairs = nd * (nd + 1) / 2;
     int threads = 256;
     int blocks = (total_pairs + threads - 1) / threads;

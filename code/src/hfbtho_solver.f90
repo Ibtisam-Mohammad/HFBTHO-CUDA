@@ -1649,11 +1649,12 @@ Contains
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use HFBTHO_multipole_moments, Only : numberCons
 	    Use HFBTHO_utilities, Only : rkak_golden_handle, rkak_golden_target_matches, rkak_golden_compare_candidate, rkak_shadow_all_is_enabled, &
-	                                 rkak_gpu_takeover_is_enabled, qpvec_shadow_target_matches, qpvec_device_sync_is_enabled, &
-	                                 rkak_golden_mode_is_enabled, qpvec_shadow_is_enabled, block_golden_target_matches, block_golden_handle, &
-	                                   block_gpu_takeover_is_enabled, block_gpu_compare_is_enabled, hfbdiag_gpu_is_enabled, hfbdiag_gpu_large_is_enabled, &
-	                                   force_cpu_densit_is_enabled, hfbdiag_gpu_large_device_qp_is_enabled, metadata_rkak_shadow_is_enabled, &
-	                                   metadata_rkak_shadow_target_matches, hfbdiag_trace_is_enabled, densit_gpu_large_is_enabled
+		                                 rkak_gpu_takeover_is_enabled, rkak_device_build_is_enabled, qpvec_shadow_target_matches, qpvec_device_sync_is_enabled, &
+		                                 rkak_golden_mode_is_enabled, qpvec_shadow_is_enabled, block_golden_target_matches, block_golden_handle, &
+		                                   block_gpu_takeover_is_enabled, block_gpu_compare_is_enabled, hfbdiag_gpu_is_enabled, hfbdiag_gpu_large_is_enabled, &
+		                                   force_cpu_densit_is_enabled, hfbdiag_gpu_large_device_qp_is_enabled, metadata_rkak_shadow_is_enabled, &
+		                                   metadata_rkak_shadow_target_matches, hfbdiag_trace_is_enabled, densit_gpu_large_is_enabled, &
+                                           gogny_residency_trace_is_enabled
 	    Use HFBTHO_GPU
 	    Use HFBTHO_GPU_State, Only : gpu_state_sync_qp_host_to_device, gpu_state_sync_qp_metadata_host_to_device, gpu_state_ensure_qp_capacity, &
 	                                 gpu_state_mark_rkak_dirty, gpu_state_mark_rkak_ready, gpu_state_mark_qp_scalar_metadata_dirty, gpu_state_mark_qp_scalar_metadata_ready, &
@@ -1679,13 +1680,14 @@ Contains
     Logical :: lpr_pwi,norm_to_improve,has_nan_block,shadow_ready,shadow_all_enabled,takeover_enabled,cpu_rkak_reference_needed,use_device_hfb_build, &
                qpvec_shadow_enabled, qpvec_device_sync_enabled, qp_metadata_only_block, blocked_block_known, gpu_scalar_metadata_enabled, qpvec_live_sync_enabled, &
                block_gpu_takeover_enabled, block_gpu_compare_enabled, block_gpu_scoring_active, metadata_shadow_enabled, metadata_shadow_block, metadata_shadow_ready, &
-               hfbdiag_trace_enabled_local, large_device_qp_cpu_reference
+	               hfbdiag_trace_enabled_local, large_device_qp_cpu_reference, rkak_device_build_enabled_local, rkak_device_build_completed, &
+                   gogny_residency_trace_enabled_local
     Character(Len=1) :: char1,char2,char3
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
                     n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
     Integer(ipr) :: audit_t0,shadow_nd,shadow_kaib,shadow_kdib,shadow_blocked,shadow_ib,takeover_blocks, qpvec_diag_uv_offset, qpvec_block_uv_offset, qpmeta_diag_offset, &
                     brin_block_max_index, brin_size_host, trace_gpu_calls, trace_metadata_calls, trace_qpcol_calls, trace_full_calls, trace_cpu_calls, &
-                    trace_loop_blocks
+	                    trace_loop_blocks, device_build_blocks
     Integer :: trace_count_rate, trace_loop_start, trace_loop_end, trace_diag_start, trace_diag_end
     Real(pr) :: al,al2,emin,hla,dla,pn,eqpe,ela,enb,ekb,s1,s2,s3,alnorm,sitest,fac1,fac2,fT,exponent, &
                 VL,VU,ABSTOL,buffer,shadow_all_max_rk,shadow_all_max_ak,block_max_rk,block_max_ak,qpvec_max_pos,qpvec_max_pos_swap, &
@@ -1703,8 +1705,9 @@ Contains
     Real(pr), External :: DLAMCH
 
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',0)
-    hfbdiag_trace_enabled_local = hfbdiag_trace_is_enabled() .And. (n00 > 12)
-    shadow_ready = .False.
+	    hfbdiag_trace_enabled_local = hfbdiag_trace_is_enabled() .And. (n00 > 12)
+	    gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
+	    shadow_ready = .False.
     shadow_nd = 0
     shadow_kaib = 0
     shadow_kdib = 0
@@ -1724,7 +1727,10 @@ Contains
     block_gpu_takeover_enabled = .False.
     block_gpu_compare_enabled = .False.
     gpu_scalar_metadata_enabled = .False.
-    large_device_qp_cpu_reference = .False.
+	    large_device_qp_cpu_reference = .False.
+	    rkak_device_build_enabled_local = .False.
+	    rkak_device_build_completed = .False.
+	    device_build_blocks = 0
     al_ref_hfb = zero
     gpu_sum_pn = zero
     gpu_emin = zero
@@ -1753,13 +1759,16 @@ Contains
        block_gpu_takeover_enabled = .False.
        block_gpu_compare_enabled = .False.
     End If
-    If(use_device_hfb_build .And. n00 > 12 .And. hfbdiag_gpu_large_is_enabled() .And. hfbdiag_gpu_large_device_qp_is_enabled()) Then
+	    If(use_device_hfb_build .And. n00 > 12 .And. hfbdiag_gpu_large_is_enabled() .And. hfbdiag_gpu_large_device_qp_is_enabled()) Then
        ! The large-basis metadata-only path leaves host qp amplitudes invalid
        ! for CPU densit(). It is only allowed to skip the CPU rk/ak reference
        ! when the large-basis GPU density path owns densit() as well.
        large_device_qp_cpu_reference = .Not. densit_gpu_large_is_enabled()
-    End If
-    gpu_scalar_metadata_enabled = use_device_hfb_build .And. qpvec_device_sync_enabled .And. takeover_enabled .And. finite_range .And. &
+	    End If
+	    rkak_device_build_enabled_local = rkak_device_build_is_enabled() .And. (finite_range .Or. coulomb_gaussian) .And. (icanon == 0) .And. &
+	         debug_solver < 2 .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+	         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))
+	    gpu_scalar_metadata_enabled = use_device_hfb_build .And. qpvec_device_sync_enabled .And. takeover_enabled .And. finite_range .And. &
          (icanon == 0) .And. (.Not. basis_HFODD) .And. &
          (numberCons == 0) .And. &
          (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. (.Not. shadow_all_enabled) .And. &
@@ -3115,18 +3124,41 @@ Contains
                   'max|drk|=', shadow_all_max_rk, 'max|dak|=', shadow_all_max_ak, 'worst_ib=', shadow_all_worst_ib
              Call Flush(6)
           End If
-          If (takeover_enabled) Then
-             Call gpu_state_mark_rkak_ready()
-             If (shadow_all_enabled) Then
-                Write(*,'(a,1x,2(a,i0,1x),a,i0)') '[RKAK_GPU_TAKEOVER]', 'iter=', iiter, 'it=', it, 'blocks=', takeover_blocks
-                Call Flush(6)
-             End If
-          End If
-       End If
-    End If
+	          If (takeover_enabled) Then
+	             Call gpu_state_mark_rkak_ready()
+	             If (shadow_all_enabled) Then
+	                Write(*,'(a,1x,2(a,i0,1x),a,i0)') '[RKAK_GPU_TAKEOVER]', 'iter=', iiter, 'it=', it, 'blocks=', takeover_blocks
+	                Call Flush(6)
+	             End If
+	          End If
+	       End If
+	       If (rkak_device_build_enabled_local .And. (.Not. takeover_enabled)) Then
+	          blocked_ib = bloblo(keyblo(it),it)
+	          device_build_blocks = 0
+	          Do ib = 1, nb
+	             nd = id(ib)
+	             If (nd <= 0) Cycle
+	             kdib = kd(ib,it)
+	             kaib = ka(ib,it)
+	             m = ib + (it-1)*nbx
+	             shadow_blocked = 0
+	             If (blocked_ib == ib) shadow_blocked = blok1k2d(it)
+
+	             Call gpu_build_rkak_device_column(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
+	                  d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+	             device_build_blocks = device_build_blocks + 1
+	          End Do
+	          Call gpu_state_mark_rkak_ready()
+	          rkak_device_build_completed = .True.
+	          If (gogny_residency_trace_enabled_local) Then
+	             Write(*,'(a,1x,3(a,i0,1x))') '[RKAK_DEVICE_BUILD]', 'iter=', iiter, 'it=', it, 'blocks=', device_build_blocks
+	             Call Flush(6)
+	          End If
+	       End If
+	    End If
 #endif
 
-    If(.Not. takeover_enabled) Call gpu_state_mark_rkak_dirty()
+	    If(.Not. takeover_enabled .And. .Not. rkak_device_build_completed) Call gpu_state_mark_rkak_dirty()
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',1)
 
   End Subroutine hfbdiag
