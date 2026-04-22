@@ -84,6 +84,7 @@ Latest Sn120 measurements:
 | GPU audit with device-built `rk/ak` | 441.2 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | bursty, H2D 426.7 MiB, D2H 246.1 MiB | Steady `expect_fr.rk/ak` uploads removed; speedup is `2.818x` over CPU-Gogny and `1.109x` over prior audit. |
 | GPU default with device-built `rk/ak` | 433.6 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | bursty, max memory 3795 MiB | Current best Sn120 default; speedup is `2.868x` over CPU-Gogny and `1.107x` over prior default. |
 | Large device-HFB/device-QP audit with GPU Broyden and device scalar metadata | 454.5 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Broad HFB/Broyden bridges are removed, but per-block GPU diagonalization/orchestration is still slower than the 441.2 s audit baseline. |
+| Large device-HFB/device-QP audit with cached metadata scratch | 421.6 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | First resident large-HFB path that beats the previous Sn120 default; speedup is `2.949x` over CPU-Gogny and `1.028x` over the 433.6 s default. |
 
 Top audited transfer sites for Sn120:
 
@@ -157,6 +158,29 @@ Performance conclusion:
 - The opt-in path is `2.736x` faster than CPU-Gogny (`1243.5 s -> 454.5 s`) and matches the Sn120 GPU energy/row count at printed precision.
 - It is still slower than the current device-`rk/ak` audit baseline (`441.2 s -> 454.5 s`, speedup `0.971`) and slower than the current default (`433.6 s`).
 - Do not promote large device-HFB/device-QP by default yet. The next bottleneck is GPU HFB eigensolver orchestration and synchronization, not broad PCIe transfer volume.
+
+### 2026-04-22 Cached Large-HFB Metadata Scratch
+
+The first GPU HFB orchestration optimization caches the per-block `A`, `W`, and `pn` scratch buffers used by `gpu_diagonalize_brin_block_device_metadata`. This removes repeated CUDA allocation/free churn from the fully resident metadata path while keeping the same cuSOLVER eigensolve and device-owned qp metadata semantics.
+
+Evidence:
+
+- Sn120 3-iteration smoke with cached scratch: `34.6 s` after the final error-handling cleanup, `ended_without_errors`, `ehfb=-1372.789952`, sustained GPU, H2D `2.343 MiB`, D2H `6.495 MiB`.
+- Sn120 full audit with cached scratch: `421.6 s`, `ended_without_errors`, `ehfb=-1385.166935`, 94 rows, sustained GPU, GPU active10 `93.6%`, mean utilization `85.1%`, max memory `3752 MiB`, H2D `2.393 MiB`, D2H `43.840 MiB`.
+- Cr50 audit smoke with cached scratch: `12.8 s`, `ended_without_errors`, `ehfb=-542.724908`, sustained GPU, H2D `0.170 MiB`, D2H `13.241 MiB`; final energy matches the prior GPU-Broyden Cr50 audit while row count remains part of the known Cr50 convergence-path variability.
+
+Comparisons:
+
+- Versus the previous large resident audit: `454.5 s -> 421.6 s`, speedup `1.078`, energy delta `0`, rows `94/94`.
+- Versus the device-`rk/ak` audit baseline: `441.2 s -> 421.6 s`, speedup `1.046`, energy delta `0`, rows `94/94`.
+- Versus the previous GPU default: `433.6 s -> 421.6 s`, speedup `1.028`, energy delta `0`, rows `94/94`.
+- Versus CPU-Gogny: `1243.5 s -> 421.6 s`, speedup `2.949`, energy delta about `-2.0e-6`, rows `94/94`.
+
+Performance conclusion:
+
+- Full large-HFB/device-QP residency is now achievable and faster for the Sn120 even-even, zero-temperature, no-Coulomb D1S target.
+- Promotion should still wait for the wider Gogny matrix: at minimum a repeated Sn120 run, Cr50, Pb208 Coulomb-Gaussian, Dy152 constrained, and a run_000014-like large D1S case.
+- The next bottleneck remains HFB eigensolver orchestration: cuSOLVER calls are still per block, `info` is still copied to host per block, and the block loop is still CPU-orchestrated.
 
 ## Full Residency Definition
 
@@ -346,7 +370,7 @@ Legend:
 - [x] Remove full qp-column D2H from steady iterations in the large opt-in path.
 - [ ] Add selected-column debug shadow mode for large HFB.
 - [ ] Validate against Sn120 and run_000014-like CPU trajectories.
-- [ ] Promote only if faster than the 434 s large audit baseline; latest opt-in audit is correct but slower at `454.5 s`.
+- [~] Promote only if faster than the 434 s large audit baseline; latest cached opt-in audit is faster for Sn120 at `421.6 s`, but broader Gogny coverage is still pending.
 
 ### Phase 3: Device-Owned QP, `rk`, and `ak`
 
@@ -852,7 +876,7 @@ The philosophy should be:
 
 The next implementation sequence should be:
 
-1. Optimize the large GPU HFB eigensolver path before default promotion: batch blocks, reuse cuSOLVER workspaces, reduce per-block `cudaDeviceSynchronize`, and measure launch gaps.
+1. Continue optimizing the large GPU HFB eigensolver path before default promotion: batch blocks, reduce per-block `info` synchronization, and measure launch gaps.
 2. Reduce large density host mirrors or make them conditional on the downstream CPU consumer that truly needs them.
 3. Remove the final-observable `expect_fr.rk/ak` boundary or document it as output-only if it is not performance relevant.
 4. Re-run Sn120, run_000014-like large D1S, Cr50, Dy152, and Pb208 one-by-one after each solver/orchestration change.

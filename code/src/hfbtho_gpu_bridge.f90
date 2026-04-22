@@ -346,6 +346,16 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_brin, d_A
         End Subroutine gpu_build_hfb_block_from_brin
 
+        Subroutine gpu_diagonalize_brin_block_device_metadata_cached_c(nd, ibro_start, nhhph, nhhpp, al, d_brin, info, &
+             d_pn_all, d_qp_eval_all, qp_offset, d_Vqp, d_Uqp, uv_offset) &
+             Bind(C, Name="gpu_diagonalize_brin_block_device_metadata_cached")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nd, ibro_start, nhhph, nhhpp, qp_offset, uv_offset
+             Real(C_Double), Value :: al
+             Type(C_Ptr), Value :: d_brin, d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp
+             Integer(C_Int), Intent(Out) :: info
+        End Subroutine gpu_diagonalize_brin_block_device_metadata_cached_c
+
     End Interface
 
 Contains
@@ -593,41 +603,27 @@ Contains
       Type(C_Ptr), Intent(In), Optional :: d_Vqp, d_Uqp
       Integer, Intent(In), Optional :: uv_offset
 
-      Type(C_Ptr) :: d_A, d_W, d_pn
-      Integer(C_Int) :: c_nd, c_nhfb, c_ibro_start, c_nhhph, c_nhhpp, c_info, c_uv_offset, c_qp_offset
+      Type(C_Ptr) :: c_d_Vqp, c_d_Uqp
+      Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_info, c_uv_offset, c_qp_offset
 
       c_nd = Int(nd, C_Int)
-      c_nhfb = Int(2*nd, C_Int)
       c_ibro_start = Int(ibro_start, C_Int)
       c_nhhph = Int(nhhph, C_Int)
       c_nhhpp = Int(nhhpp, C_Int)
       c_qp_offset = Int(qp_offset, C_Int)
-
-      Call gpu_allocate_matrices(c_nhfb, c_nhfb, d_A)
-      Call gpu_allocate_matrices(c_nhfb, 1_C_Int, d_W)
-      Call gpu_allocate_matrices(c_nd, 1_C_Int, d_pn)
-      Call gpu_build_hfb_block_from_brin(c_nd, c_ibro_start, c_nhhph, c_nhhpp, Real(al, C_Double), d_brin, d_A)
-      Call gpu_dsyevd(c_nhfb, d_A, d_W, c_info)
-      info = Int(c_info)
-
-      If (info /= 0) Then
-         Call gpu_free(d_pn)
-         Call gpu_free(d_A)
-         Call gpu_free(d_W)
-         Return
-      End If
-
-      Call gpu_compute_pn_from_block(c_nd, d_A, d_pn)
-      Call gpu_store_qp_block_metadata(c_nd, c_qp_offset, d_pn, d_W, d_pn_all, d_qp_eval_all)
+      c_uv_offset = 0_C_Int
+      c_d_Vqp = C_Null_Ptr
+      c_d_Uqp = C_Null_Ptr
 
       If (Present(d_Vqp) .And. Present(d_Uqp) .And. Present(uv_offset)) Then
+         c_d_Vqp = d_Vqp
+         c_d_Uqp = d_Uqp
          c_uv_offset = Int(uv_offset, C_Int)
-         Call gpu_extract_vu_from_block(c_nd, c_uv_offset, d_A, d_Vqp, d_Uqp)
       End If
 
-      Call gpu_free(d_pn)
-      Call gpu_free(d_A)
-      Call gpu_free(d_W)
+      Call gpu_diagonalize_brin_block_device_metadata_cached_c(c_nd, c_ibro_start, c_nhhph, c_nhhpp, Real(al, C_Double), d_brin, &
+           c_info, d_pn_all, d_qp_eval_all, c_qp_offset, c_d_Vqp, c_d_Uqp, c_uv_offset)
+      info = Int(c_info)
     End Subroutine gpu_diagonalize_brin_block_device_metadata
 
     ! ------------------------------------------------------------------
