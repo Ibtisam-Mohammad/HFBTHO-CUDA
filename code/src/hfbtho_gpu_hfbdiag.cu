@@ -494,17 +494,53 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
     }
     CHECK_CUDA(cudaMemset(d_hfbdiag_info_batch_cached, 0, (size_t)nb * sizeof(int)));
 
+    int max_nhfb = 0;
+    for (int ib = 0; ib < nb; ++ib) {
+        int nhfb = 2 * h_id[ib];
+        if (nhfb > max_nhfb) max_nhfb = nhfb;
+    }
+    if (max_nhfb <= 0) {
+        CHECK_CUDA(cudaMemcpy(h_info, d_hfbdiag_info_batch_cached, (size_t)nb * sizeof(int), cudaMemcpyDeviceToHost));
+        return;
+    }
+
+    if (!ensure_hfbdiag_scratch((size_t)max_nhfb * max_nhfb, (size_t)max_nhfb)) {
+        set_host_infos(nb, h_info, -4);
+        return;
+    }
+
+    int batch_lwork = 0;
+    cusolverStatus_t solver_status = cusolverDnDsyevd_bufferSize(
+        cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+        max_nhfb, d_hfbdiag_A_cached, max_nhfb, d_hfbdiag_W_cached, &batch_lwork);
+    if (solver_status != CUSOLVER_STATUS_SUCCESS) {
+        fprintf(stderr, "CUSOLVER Error: hfbdiag batch max bufferSize failed with status %d\n", solver_status);
+        set_host_infos(nb, h_info, -3);
+        return;
+    }
+
+    size_t required_bytes = (size_t)batch_lwork * sizeof(double);
+    if (d_work_cached == NULL || d_work_size_cached < required_bytes) {
+        if (d_work_cached != NULL) {
+            CHECK_CUDA(cudaFree(d_work_cached));
+            d_work_cached = NULL;
+            d_work_size_cached = 0;
+        }
+        cudaError_t work_err = cudaMalloc((void**)&d_work_cached, required_bytes);
+        if (work_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: hfbdiag batch solver workspace allocation failed: %s\n", cudaGetErrorString(work_err));
+            set_host_infos(nb, h_info, -4);
+            return;
+        }
+        d_work_size_cached = required_bytes;
+    }
+
     int qp_offset = 0;
     int uv_offset = 0;
     for (int ib = 0; ib < nb; ++ib) {
         int nd = h_id[ib];
         int nhfb = 2 * nd;
         if (nd <= 0 || nhfb <= 0) continue;
-
-        if (!ensure_hfbdiag_scratch((size_t)nhfb * nhfb, (size_t)nhfb)) {
-            set_host_infos(nb, h_info, -4);
-            return;
-        }
 
         CHECK_CUDA(cudaMemset(d_hfbdiag_A_cached, 0, (size_t)nhfb * nhfb * sizeof(double)));
         int ibro_start = h_allibro[ib];
@@ -516,36 +552,10 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
         k_construct_hfbmat_block<<<blocks, threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_cached);
         CHECK_CUDA(cudaGetLastError());
 
-        int lwork = 0;
-        cusolverStatus_t solver_status = cusolverDnDsyevd_bufferSize(
-            cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
-            nhfb, d_hfbdiag_A_cached, nhfb, d_hfbdiag_W_cached, &lwork);
-        if (solver_status != CUSOLVER_STATUS_SUCCESS) {
-            fprintf(stderr, "CUSOLVER Error: hfbdiag batch bufferSize failed with status %d\n", solver_status);
-            set_host_infos(nb, h_info, -3);
-            return;
-        }
-
-        size_t required_bytes = (size_t)lwork * sizeof(double);
-        if (d_work_cached == NULL || d_work_size_cached < required_bytes) {
-            if (d_work_cached != NULL) {
-                CHECK_CUDA(cudaFree(d_work_cached));
-                d_work_cached = NULL;
-                d_work_size_cached = 0;
-            }
-            cudaError_t work_err = cudaMalloc((void**)&d_work_cached, required_bytes);
-            if (work_err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: hfbdiag batch solver workspace allocation failed: %s\n", cudaGetErrorString(work_err));
-                set_host_infos(nb, h_info, -4);
-                return;
-            }
-            d_work_size_cached = required_bytes;
-        }
-
         solver_status = cusolverDnDsyevd(
             cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
             nhfb, d_hfbdiag_A_cached, nhfb, d_hfbdiag_W_cached,
-            d_work_cached, lwork, d_hfbdiag_info_batch_cached + ib);
+            d_work_cached, batch_lwork, d_hfbdiag_info_batch_cached + ib);
         if (solver_status != CUSOLVER_STATUS_SUCCESS) {
             fprintf(stderr, "CUSOLVER Error: hfbdiag batch Dsyevd failed with status %d\n", solver_status);
             set_host_infos(nb, h_info, -5);

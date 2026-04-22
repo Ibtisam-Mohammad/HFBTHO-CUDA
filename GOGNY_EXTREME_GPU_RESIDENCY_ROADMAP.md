@@ -87,6 +87,7 @@ Latest Sn120 measurements:
 | Large device-HFB/device-QP audit with cached metadata scratch | 421.6 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | First resident large-HFB path that beats the previous Sn120 default; speedup is `2.949x` over CPU-Gogny and `1.028x` over the 433.6 s default. |
 | Large device-HFB/device-QP audit with fused metadata and no terminal sync | 411.1 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Current best Sn120 resident path; speedup is `3.025x` over CPU-Gogny and `1.055x` over the previous 433.6 s default. |
 | Large device-HFB/device-QP audit with batched metadata `info` copy | 404.6 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Current best Sn120 resident path; speedup is `3.073x` over CPU-Gogny and `1.072x` over the previous 433.6 s default. |
+| Large device-HFB/device-QP audit with max workspace reuse | 399.9 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | First sub-400 s Sn120 resident path; speedup is `3.110x` over CPU-Gogny and `1.084x` over the previous 433.6 s default. |
 
 Top audited transfer sites for Sn120:
 
@@ -175,6 +176,8 @@ Evidence:
 - Cr50 audit smoke with fused metadata/no terminal sync: `16.6 s`, `ended_without_errors`, `ehfb=-542.724908`; final energy remains stable while row count again varied (`62` rows), so keep using Cr50 as a physics smoke rather than a timing gate.
 - Sn120 3-iteration trace with batched metadata `info` copy: `34.8 s`, `ended_without_errors`, `ehfb=-1372.789952`; trace confirms `branch=metadata_device_batch` and `max_info=0`.
 - Sn120 full audit with batched metadata `info` copy: `404.6 s`, `ended_without_errors`, `ehfb=-1385.166935`, 94 rows, sustained GPU, GPU active10 `92.6%`, mean utilization `85.7%`, max memory `3888 MiB`, H2D `2.393 MiB`, D2H `43.840 MiB`.
+- Sn120 3-iteration trace with max workspace reuse: `33.7 s`, `ended_without_errors`, `ehfb=-1372.789952`; trace confirms `branch=metadata_device_batch` and `max_info=0`.
+- Sn120 full audit with max workspace reuse: `399.9 s`, `ended_without_errors`, `ehfb=-1385.166935`, 94 rows, sustained GPU, GPU active10 `93.0%`, mean utilization `86.0%`, max memory `3907 MiB`, H2D `2.393 MiB`, D2H `43.840 MiB`.
 
 Comparisons:
 
@@ -188,10 +191,13 @@ Comparisons:
 - Batched metadata `info` copy versus fused/no-sync: `411.1 s -> 404.6 s`, speedup `1.016`, energy delta `0`, rows `94/94`.
 - Batched metadata `info` copy versus previous GPU default: `433.6 s -> 404.6 s`, speedup `1.072`, energy delta `0`, rows `94/94`.
 - Batched metadata `info` copy versus CPU-Gogny: `1243.5 s -> 404.6 s`, speedup `3.073`, energy delta about `-2.0e-6`, rows `94/94`.
+- Max workspace reuse versus batched metadata `info` copy: `404.6 s -> 399.9 s`, speedup `1.012`, energy delta `0`, rows `94/94`.
+- Max workspace reuse versus previous GPU default: `433.6 s -> 399.9 s`, speedup `1.084`, energy delta `0`, rows `94/94`.
+- Max workspace reuse versus CPU-Gogny: `1243.5 s -> 399.9 s`, speedup `3.110`, energy delta about `-2.0e-6`, rows `94/94`.
 
 Performance conclusion:
 
-- Full large-HFB/device-QP residency is now achievable and faster for the Sn120 even-even, zero-temperature, no-Coulomb D1S target, with the current best measured resident path at `404.6 s`.
+- Full large-HFB/device-QP residency is now achievable and faster for the Sn120 even-even, zero-temperature, no-Coulomb D1S target, with the current best measured resident path at `399.9 s`.
 - Promotion should still wait for the wider Gogny matrix: at minimum a repeated Sn120 run, Cr50, Pb208 Coulomb-Gaussian, Dy152 constrained, and a run_000014-like large D1S case.
 - The next bottleneck remains HFB eigensolver orchestration: cuSOLVER calls are still per block, `info` is still copied to host per block, and the block loop is still CPU-orchestrated.
 
@@ -383,7 +389,7 @@ Legend:
 - [x] Remove full qp-column D2H from steady iterations in the large opt-in path.
 - [ ] Add selected-column debug shadow mode for large HFB.
 - [ ] Validate against Sn120 and run_000014-like CPU trajectories.
-- [~] Promote only if faster than the 434 s large audit baseline; latest batched metadata opt-in audit is faster for Sn120 at `404.6 s`, but broader Gogny coverage is still pending.
+- [~] Promote only if faster than the 434 s large audit baseline; latest max-workspace opt-in audit is faster for Sn120 at `399.9 s`, but broader Gogny coverage is still pending.
 
 ### Phase 3: Device-Owned QP, `rk`, and `ak`
 
