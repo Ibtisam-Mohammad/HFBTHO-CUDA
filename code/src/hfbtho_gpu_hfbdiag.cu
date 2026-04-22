@@ -35,8 +35,10 @@ static cusolverDnHandle_t cusolver_handles[MAX_STREAMS];
 static bool streams_initialized = false;
 static double* d_hfbdiag_A_cached = nullptr;
 static double* d_hfbdiag_W_cached = nullptr;
+static int* d_hfbdiag_info_batch_cached = nullptr;
 static size_t d_hfbdiag_A_size_cached = 0;
 static size_t d_hfbdiag_W_size_cached = 0;
+static size_t d_hfbdiag_info_batch_size_cached = 0;
 
 void init_streams() {
     if (!streams_initialized) {
@@ -301,6 +303,11 @@ void gpu_hfbdiag_scratch_finalize() {
         d_hfbdiag_W_cached = nullptr;
         d_hfbdiag_W_size_cached = 0;
     }
+    if (d_hfbdiag_info_batch_cached != nullptr) {
+        CHECK_CUDA(cudaFree(d_hfbdiag_info_batch_cached));
+        d_hfbdiag_info_batch_cached = nullptr;
+        d_hfbdiag_info_batch_size_cached = 0;
+    }
 }
 
 static bool ensure_hfbdiag_scratch(size_t nA, size_t nW) {
@@ -433,6 +440,136 @@ void gpu_diagonalize_brin_block_device_metadata_cached(
         k_extract_vu_block<<<blocks, threads>>>(nd, uv_offset, d_hfbdiag_A_cached, d_Vqp, d_Uqp);
     }
     CHECK_CUDA(cudaGetLastError());
+}
+
+static bool ensure_hfbdiag_info_batch(size_t ninfo) {
+    if (d_hfbdiag_info_batch_size_cached >= ninfo && d_hfbdiag_info_batch_cached != nullptr) {
+        return true;
+    }
+
+    if (d_hfbdiag_info_batch_cached != nullptr) {
+        CHECK_CUDA(cudaFree(d_hfbdiag_info_batch_cached));
+        d_hfbdiag_info_batch_cached = nullptr;
+        d_hfbdiag_info_batch_size_cached = 0;
+    }
+
+    cudaError_t err = cudaMalloc((void**)&d_hfbdiag_info_batch_cached, ninfo * sizeof(int));
+    if (err != cudaSuccess) {
+        fprintf(stderr, "CUDA Error: hfbdiag batch info allocation failed: %s\n", cudaGetErrorString(err));
+        return false;
+    }
+    d_hfbdiag_info_batch_size_cached = ninfo;
+    return true;
+}
+
+static void set_host_infos(int nb, int* h_info, int value) {
+    for (int i = 0; i < nb; ++i) {
+        h_info[i] = value;
+    }
+}
+
+void gpu_diagonalize_brin_blocks_device_metadata_cached(
+    int nb,
+    int* h_id,
+    int* h_allibro,
+    int nhhph,
+    int nhhpp,
+    double al,
+    double* d_brin,
+    int* h_info,
+    double* d_pn_all,
+    double* d_qp_eval_all,
+    double* d_Vqp,
+    double* d_Uqp
+) {
+    if (cusolverH == NULL) {
+        gpu_solver_init();
+    }
+
+    if (nb <= 0) return;
+    set_host_infos(nb, h_info, 0);
+    if (!ensure_hfbdiag_info_batch((size_t)nb)) {
+        set_host_infos(nb, h_info, -2);
+        return;
+    }
+    CHECK_CUDA(cudaMemset(d_hfbdiag_info_batch_cached, 0, (size_t)nb * sizeof(int)));
+
+    int qp_offset = 0;
+    int uv_offset = 0;
+    for (int ib = 0; ib < nb; ++ib) {
+        int nd = h_id[ib];
+        int nhfb = 2 * nd;
+        if (nd <= 0 || nhfb <= 0) continue;
+
+        if (!ensure_hfbdiag_scratch((size_t)nhfb * nhfb, (size_t)nhfb)) {
+            set_host_infos(nb, h_info, -4);
+            return;
+        }
+
+        CHECK_CUDA(cudaMemset(d_hfbdiag_A_cached, 0, (size_t)nhfb * nhfb * sizeof(double)));
+        int ibro_start = h_allibro[ib];
+
+        int total_pairs = nd * (nd + 1) / 2;
+        int threads = 256;
+        int blocks = (total_pairs + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        k_construct_hfbmat_block<<<blocks, threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_cached);
+        CHECK_CUDA(cudaGetLastError());
+
+        int lwork = 0;
+        cusolverStatus_t solver_status = cusolverDnDsyevd_bufferSize(
+            cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+            nhfb, d_hfbdiag_A_cached, nhfb, d_hfbdiag_W_cached, &lwork);
+        if (solver_status != CUSOLVER_STATUS_SUCCESS) {
+            fprintf(stderr, "CUSOLVER Error: hfbdiag batch bufferSize failed with status %d\n", solver_status);
+            set_host_infos(nb, h_info, -3);
+            return;
+        }
+
+        size_t required_bytes = (size_t)lwork * sizeof(double);
+        if (d_work_cached == NULL || d_work_size_cached < required_bytes) {
+            if (d_work_cached != NULL) {
+                CHECK_CUDA(cudaFree(d_work_cached));
+                d_work_cached = NULL;
+                d_work_size_cached = 0;
+            }
+            cudaError_t work_err = cudaMalloc((void**)&d_work_cached, required_bytes);
+            if (work_err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: hfbdiag batch solver workspace allocation failed: %s\n", cudaGetErrorString(work_err));
+                set_host_infos(nb, h_info, -4);
+                return;
+            }
+            d_work_size_cached = required_bytes;
+        }
+
+        solver_status = cusolverDnDsyevd(
+            cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+            nhfb, d_hfbdiag_A_cached, nhfb, d_hfbdiag_W_cached,
+            d_work_cached, lwork, d_hfbdiag_info_batch_cached + ib);
+        if (solver_status != CUSOLVER_STATUS_SUCCESS) {
+            fprintf(stderr, "CUSOLVER Error: hfbdiag batch Dsyevd failed with status %d\n", solver_status);
+            set_host_infos(nb, h_info, -5);
+            return;
+        }
+
+        threads = 256;
+        blocks = (nd + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        k_compute_store_qp_block_metadata<<<blocks, threads>>>(nd, qp_offset, d_hfbdiag_A_cached, d_hfbdiag_W_cached, d_pn_all, d_qp_eval_all);
+
+        if (d_Vqp != nullptr && d_Uqp != nullptr) {
+            int uv_size = nd * nd;
+            blocks = (uv_size + threads - 1) / threads;
+            if (blocks < 1) blocks = 1;
+            k_extract_vu_block<<<blocks, threads>>>(nd, uv_offset, d_hfbdiag_A_cached, d_Vqp, d_Uqp);
+        }
+        CHECK_CUDA(cudaGetLastError());
+
+        qp_offset += nd;
+        uv_offset += nd * nd;
+    }
+
+    CHECK_CUDA(cudaMemcpy(h_info, d_hfbdiag_info_batch_cached, (size_t)nb * sizeof(int), cudaMemcpyDeviceToHost));
 }
 
 void gpu_hfbdiag_eigensolver(

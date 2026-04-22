@@ -356,6 +356,17 @@ Module HFBTHO_GPU
              Integer(C_Int), Intent(Out) :: info
         End Subroutine gpu_diagonalize_brin_block_device_metadata_cached_c
 
+        Subroutine gpu_diagonalize_brin_blocks_device_metadata_cached_c(nb, h_id, h_allibro, nhhph, nhhpp, al, d_brin, h_info, &
+             d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp) &
+             Bind(C, Name="gpu_diagonalize_brin_blocks_device_metadata_cached")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nb, nhhph, nhhpp
+             Integer(C_Int), Intent(In) :: h_id(*), h_allibro(*)
+             Real(C_Double), Value :: al
+             Type(C_Ptr), Value :: d_brin, d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp
+             Integer(C_Int), Intent(Out) :: h_info(*)
+        End Subroutine gpu_diagonalize_brin_blocks_device_metadata_cached_c
+
     End Interface
 
 Contains
@@ -625,6 +636,18 @@ Contains
            c_info, d_pn_all, d_qp_eval_all, c_qp_offset, c_d_Vqp, c_d_Uqp, c_uv_offset)
       info = Int(c_info)
     End Subroutine gpu_diagonalize_brin_block_device_metadata
+
+    Subroutine gpu_diagonalize_brin_blocks_device_metadata(nb, h_id, h_allibro, nhhph, nhhpp, al, d_brin, h_info, d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp)
+      Implicit None
+      Integer, Intent(In) :: nb, nhhph, nhhpp
+      Integer(C_Int), Intent(In) :: h_id(nb), h_allibro(nb)
+      Real(8), Intent(In) :: al
+      Type(C_Ptr), Intent(In) :: d_brin, d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp
+      Integer(C_Int), Intent(Out) :: h_info(nb)
+
+      Call gpu_diagonalize_brin_blocks_device_metadata_cached_c(Int(nb, C_Int), h_id, h_allibro, Int(nhhph, C_Int), Int(nhhpp, C_Int), &
+           Real(al, C_Double), d_brin, h_info, d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp)
+    End Subroutine gpu_diagonalize_brin_blocks_device_metadata
 
     ! ------------------------------------------------------------------
     ! High-Level Bridge: Compute blocked-overlap scores on the GPU from

@@ -1685,7 +1685,7 @@ Contains
                qpvec_shadow_enabled, qpvec_device_sync_enabled, qp_metadata_only_block, blocked_block_known, gpu_scalar_metadata_enabled, qpvec_live_sync_enabled, &
                block_gpu_takeover_enabled, block_gpu_compare_enabled, block_gpu_scoring_active, metadata_shadow_enabled, metadata_shadow_block, metadata_shadow_ready, &
 	               hfbdiag_trace_enabled_local, large_device_qp_cpu_reference, rkak_device_build_enabled_local, rkak_device_build_completed, &
-                   large_device_qp_device_rkak_enabled, gogny_residency_trace_enabled_local
+                   large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, gogny_residency_trace_enabled_local
     Character(Len=1) :: char1,char2,char3
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
                     n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
@@ -1701,6 +1701,7 @@ Contains
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Real(pr), Pointer :: EqpPo(:),VqpPo(:),UqpPo(:),f_T(:)
     Integer(ipr), Allocatable :: ISUPPZ(:),lwork_p(:)
+    Integer(C_Int), Allocatable :: hfbdiag_batch_id(:), hfbdiag_batch_allibro(:), hfbdiag_batch_info(:)
     Real(pr), Allocatable :: alwork_p(:),eigenv(:),eigenf(:,:),hfbmat(:,:),qp_eval(:),qp_cols(:,:),qp_pn(:)
     Real(pr), Allocatable :: H_diag(:,:),Wmat(:,:),bufmat(:,:),diag_elems(:),Ub(:),Vb(:),rk_shadow(:),ak_shadow(:),rk_shadow_full(:), ak_shadow_full(:), &
                              qp_u_shadow(:), qp_v_shadow(:), block_overlap_shadow(:), blocked_ref_shadow(:), block_overlap_gpu(:)
@@ -1735,6 +1736,7 @@ Contains
 	    rkak_device_build_enabled_local = .False.
 	    rkak_device_build_completed = .False.
     large_device_qp_device_rkak_enabled = .False.
+    large_metadata_batch_enabled = .False.
 	    device_build_blocks = 0
     al_ref_hfb = zero
     gpu_sum_pn = zero
@@ -1784,6 +1786,7 @@ Contains
          (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. (.Not. shadow_all_enabled) .And. &
          (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_shadow_enabled) .And. (.Not. qpvec_shadow_is_enabled()) .And. &
          (.Not. large_device_qp_cpu_reference)
+    large_metadata_batch_enabled = gpu_scalar_metadata_enabled .And. large_device_qp_device_rkak_enabled .And. (iparenti(it) == 0)
 #endif
 
     If(it == 1) Then
@@ -1990,6 +1993,60 @@ Contains
        ! Temporarily force a fully serial per-block path while stabilizing
        ! the conservative hfbdiag implementation in the clean Phase 6 branch.
        tid = 0
+       If(large_metadata_batch_enabled) Then
+          brin_size_host = Size(brin)
+          Do ib=1,nb
+             nd=id(ib); ibro=allibro(ib)
+             brin_block_max_index = nhhpp + ibro + nd*(nd+1)/2
+             If(brin_block_max_index > brin_size_host .Or. nhhph + ibro + 1 < 1 .Or. nhhpp + ibro + 1 < 1) Then
+                Write(*,'(a,8(a,i0,1x))') '[GPU_HFBDIAG_BOUNDS] disabling batch path:', ' iter=', iiter, ' it=', it, ' ib=', ib, &
+                     ' nd=', nd, ' ibro=', ibro, ' nhhph=', nhhph, ' nhhpp=', nhhpp, ' brin_size=', brin_size_host
+                Call Flush(6)
+                large_metadata_batch_enabled = .False.
+                Exit
+             End If
+          End Do
+       End If
+       If(large_metadata_batch_enabled) Then
+          buffer = ala(it)
+          Allocate(hfbdiag_batch_id(nb), hfbdiag_batch_allibro(nb), hfbdiag_batch_info(nb))
+          Do ib=1,nb
+             hfbdiag_batch_id(ib) = Int(id(ib), C_Int)
+             hfbdiag_batch_allibro(ib) = Int(allibro(ib), C_Int)
+             allhfb(ib)%arr = zero
+             allevvk(ib)%arr = zero
+          End Do
+          If(hfbdiag_trace_enabled_local) Then
+             Call system_clock(trace_diag_start, trace_count_rate)
+             Write(*,'(a,4(a,i0,1x),a)') '[HFBDIAG_TRACE_BATCH] start', ' iter=', iiter, ' it=', it, &
+                  ' inner=', inner(it), ' blocks=', nb, ' branch=metadata_device_batch'
+             Call Flush(6)
+          End If
+          Call gpu_diagonalize_brin_blocks_device_metadata(nb, hfbdiag_batch_id, hfbdiag_batch_allibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
+               hfbdiag_batch_info, d_qp_pn_active, d_qp_eval_active, d_RVqp_active, d_RUqp_active)
+          If(hfbdiag_trace_enabled_local) Then
+             Call system_clock(trace_diag_end)
+             trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
+             trace_gpu_seconds = trace_gpu_seconds + trace_diag_seconds
+             trace_gpu_calls = trace_gpu_calls + 1
+             trace_metadata_calls = trace_metadata_calls + nb
+             trace_loop_blocks = trace_loop_blocks + nb
+             Write(*,'(a,5(a,i0,1x),a,es13.5)') '[HFBDIAG_TRACE_BATCH] end', ' iter=', iiter, ' it=', it, &
+                  ' inner=', inner(it), ' blocks=', nb, ' max_info=', Maxval(Abs(hfbdiag_batch_info)), ' seconds=', trace_diag_seconds
+             Call Flush(6)
+          End If
+          Do ib=1,nb
+             If(hfbdiag_batch_info(ib) /= 0) Then
+                If(do_print == 1) Then
+                   Do iw=lout,lfile
+                      Write(iw,'("The algorithm failed to compute eigenvalues (GPU metadata batch)")')
+                      Write(iw,'("Block ib=",i4," - Error code: ",i4)') ib, hfbdiag_batch_info(ib)
+                   End Do
+                End If
+             End If
+          End Do
+          Deallocate(hfbdiag_batch_id, hfbdiag_batch_allibro, hfbdiag_batch_info)
+       Else
        Do ib=1,nb
           nd=id(ib); nhfb=nd+nd; i0=ia(ib); m=ib+(it-1)*nbx; ibro=allibro(ib)
           If(hfbdiag_trace_enabled_local) trace_loop_blocks = trace_loop_blocks + 1
@@ -2496,6 +2553,7 @@ Contains
           Deallocate(eigenf,eigenv,ISUPPZ,alwork_p,lwork_p)
           If(Allocated(hfbmat)) Deallocate(hfbmat)
        End Do ! ib
+       End If
        If(hfbdiag_trace_enabled_local) Then
           Call system_clock(trace_loop_end)
           trace_loop_seconds = Real(trace_loop_end - trace_loop_start, pr) / Real(trace_count_rate, pr)

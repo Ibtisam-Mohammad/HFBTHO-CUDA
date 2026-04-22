@@ -86,6 +86,7 @@ Latest Sn120 measurements:
 | Large device-HFB/device-QP audit with GPU Broyden and device scalar metadata | 454.5 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Broad HFB/Broyden bridges are removed, but per-block GPU diagonalization/orchestration is still slower than the 441.2 s audit baseline. |
 | Large device-HFB/device-QP audit with cached metadata scratch | 421.6 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | First resident large-HFB path that beats the previous Sn120 default; speedup is `2.949x` over CPU-Gogny and `1.028x` over the 433.6 s default. |
 | Large device-HFB/device-QP audit with fused metadata and no terminal sync | 411.1 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Current best Sn120 resident path; speedup is `3.025x` over CPU-Gogny and `1.055x` over the previous 433.6 s default. |
+| Large device-HFB/device-QP audit with batched metadata `info` copy | 404.6 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Current best Sn120 resident path; speedup is `3.073x` over CPU-Gogny and `1.072x` over the previous 433.6 s default. |
 
 Top audited transfer sites for Sn120:
 
@@ -172,6 +173,8 @@ Evidence:
 - Sn120 3-iteration smoke with fused metadata/no terminal sync: `34.1 s`, `ended_without_errors`, `ehfb=-1372.789952`, H2D `2.343 MiB`, D2H `6.495 MiB`.
 - Sn120 full audit with fused metadata/no terminal sync: `411.1 s`, `ended_without_errors`, `ehfb=-1385.166935`, 94 rows, sustained GPU, GPU active10 `90.9%`, mean utilization `85.4%`, max memory `3938 MiB`, H2D `2.393 MiB`, D2H `43.840 MiB`.
 - Cr50 audit smoke with fused metadata/no terminal sync: `16.6 s`, `ended_without_errors`, `ehfb=-542.724908`; final energy remains stable while row count again varied (`62` rows), so keep using Cr50 as a physics smoke rather than a timing gate.
+- Sn120 3-iteration trace with batched metadata `info` copy: `34.8 s`, `ended_without_errors`, `ehfb=-1372.789952`; trace confirms `branch=metadata_device_batch` and `max_info=0`.
+- Sn120 full audit with batched metadata `info` copy: `404.6 s`, `ended_without_errors`, `ehfb=-1385.166935`, 94 rows, sustained GPU, GPU active10 `92.6%`, mean utilization `85.7%`, max memory `3888 MiB`, H2D `2.393 MiB`, D2H `43.840 MiB`.
 
 Comparisons:
 
@@ -182,10 +185,13 @@ Comparisons:
 - Fused metadata/no terminal sync versus cached scratch: `421.6 s -> 411.1 s`, speedup `1.026`, energy delta `0`, rows `94/94`.
 - Fused metadata/no terminal sync versus previous GPU default: `433.6 s -> 411.1 s`, speedup `1.055`, energy delta `0`, rows `94/94`.
 - Fused metadata/no terminal sync versus CPU-Gogny: `1243.5 s -> 411.1 s`, speedup `3.025`, energy delta about `-2.0e-6`, rows `94/94`.
+- Batched metadata `info` copy versus fused/no-sync: `411.1 s -> 404.6 s`, speedup `1.016`, energy delta `0`, rows `94/94`.
+- Batched metadata `info` copy versus previous GPU default: `433.6 s -> 404.6 s`, speedup `1.072`, energy delta `0`, rows `94/94`.
+- Batched metadata `info` copy versus CPU-Gogny: `1243.5 s -> 404.6 s`, speedup `3.073`, energy delta about `-2.0e-6`, rows `94/94`.
 
 Performance conclusion:
 
-- Full large-HFB/device-QP residency is now achievable and faster for the Sn120 even-even, zero-temperature, no-Coulomb D1S target, with the current best measured resident path at `411.1 s`.
+- Full large-HFB/device-QP residency is now achievable and faster for the Sn120 even-even, zero-temperature, no-Coulomb D1S target, with the current best measured resident path at `404.6 s`.
 - Promotion should still wait for the wider Gogny matrix: at minimum a repeated Sn120 run, Cr50, Pb208 Coulomb-Gaussian, Dy152 constrained, and a run_000014-like large D1S case.
 - The next bottleneck remains HFB eigensolver orchestration: cuSOLVER calls are still per block, `info` is still copied to host per block, and the block loop is still CPU-orchestrated.
 
@@ -377,7 +383,7 @@ Legend:
 - [x] Remove full qp-column D2H from steady iterations in the large opt-in path.
 - [ ] Add selected-column debug shadow mode for large HFB.
 - [ ] Validate against Sn120 and run_000014-like CPU trajectories.
-- [~] Promote only if faster than the 434 s large audit baseline; latest fused/no-sync opt-in audit is faster for Sn120 at `411.1 s`, but broader Gogny coverage is still pending.
+- [~] Promote only if faster than the 434 s large audit baseline; latest batched metadata opt-in audit is faster for Sn120 at `404.6 s`, but broader Gogny coverage is still pending.
 
 ### Phase 3: Device-Owned QP, `rk`, and `ak`
 
@@ -883,7 +889,7 @@ The philosophy should be:
 
 The next implementation sequence should be:
 
-1. Continue optimizing the large GPU HFB eigensolver path before default promotion: batch blocks, reduce per-block `info` synchronization, and measure launch gaps.
+1. Continue optimizing the large GPU HFB eigensolver path before default promotion: remove remaining CPU orchestration around per-block cuSOLVER calls, evaluate streams/graphs, and measure launch gaps.
 2. Reduce large density host mirrors or make them conditional on the downstream CPU consumer that truly needs them.
 3. Remove the final-observable `expect_fr.rk/ak` boundary or document it as output-only if it is not performance relevant.
 4. Re-run Sn120, run_000014-like large D1S, Cr50, Dy152, and Pb208 one-by-one after each solver/orchestration change.
@@ -897,7 +903,7 @@ The reason for this order is simple: GPU Broyden, blocking, finite temperature, 
 | Risk | Why it matters | Mitigation |
 |---|---|---|
 | Correct but slower large-HFB GPU mode | Already observed when qp-column D2H increased. | Require no-full-qp-D2H before promotion. |
-| Correct but still slower no-broad-transfer large-HFB mode | The latest Sn120 opt-in removes broad bridges but remains slower than the current default. | Treat GPU HFB batching/orchestration as the blocker before any default promotion. |
+| Sn120-only promotion risk | The latest Sn120 opt-in is now faster than the previous default, but only the even-even no-Coulomb large case has full performance coverage. | Keep the path opt-in until Pb208 Coulomb-Gaussian, Dy152 constrained, run_000014-like large D1S, and repeat Sn120 pass. |
 | Candidate mismatch in blocking | Different blocked state can invalidate physics even if final energy looks plausible. | Compare overlap scores and selected candidate, not only final energy. |
 | Constraint drift | GPU reductions can change convergence path. | Track multipoles and Lagrange values iteration by iteration. |
 | Finite-temperature particle-number drift | Occupation differences can feed back strongly. | Validate occupations and chemical-potential search separately. |
