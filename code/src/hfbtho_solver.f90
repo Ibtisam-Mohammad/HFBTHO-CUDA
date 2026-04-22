@@ -5648,6 +5648,7 @@ Contains
                        aka,ro,tau,dro,dj,NABLAR,NABLAZ,SZFI,SFIZ,SRFI,SFIR,vDHartree, &
                        itmin,itmax,neckLag,bz,icou,cou,coex,rho_c,pairing_regularization,pwi,ala, &
                        MEFFn,MEFFp,hb0n,hb0p,geff_inv,lambdaMax,debug_solver,facECM,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00
+    Use HFBTHO_utilities, Only : gogny_large_gpu_field_is_enabled, set_gogny_large_gpu_field_runtime_active
 
     Integer(ipr) :: it,ita,ihli,lambda,icons
     Real(pr) :: rsa0,z,rrr,rear_pair
@@ -5659,8 +5660,10 @@ Contains
     Real(pr), Dimension(0:lambdaMax) :: Qval
     Real(pr),Dimension(2) :: pUr,pUt,pUNr,pUNz,pUDr,pUDj,pUFIZ,pUZFI,pUFIR,pURFI
     Real(pr),Dimension(2) :: tUr,tUt,tUNr,tUNz,tUDr,tUDj,tUFIZ,tUZFI,tUFIR,tURFI
+    Logical :: large_gogny_gpu_field_active
 
     If(debug_solver >= 1) Call get_CPU_time('field',0)
+    Call set_gogny_large_gpu_field_runtime_active(.False.)
 
     ! [DEBUG_INIT] Explicitly zero Field arrays locally
     vhbn = ZERO; vn = ZERO; vrn = ZERO; vzn = ZERO; vdn = ZERO; vsn = ZERO; dvn = ZERO;
@@ -5670,9 +5673,12 @@ Contains
 
 #if(USE_GPU==1)
     ! --- GPU Phase 4 A: Launch Field Kernel ---
-    If((n00 <= 12) .And. (.Not. finite_range) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+    large_gogny_gpu_field_active = (n00 > 12) .And. finite_range .And. gogny_large_gpu_field_is_enabled() .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (icou == 0) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+    If(((n00 <= 12) .And. (.Not. finite_range) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. &
-         (.Not. Any(nkblo_INI /= 0))) Then
+         (.Not. Any(nkblo_INI /= 0))) .Or. large_gogny_gpu_field_active) Then
        Block
           Use Iso_C_Binding
           Use HFBTHO, Only: Main_State
@@ -5725,6 +5731,7 @@ Contains
                 d_vhbn_persist, d_vhbp_persist)
 
           Call gpu_free(d_scalars)
+          If(large_gogny_gpu_field_active) Call set_gogny_large_gpu_field_runtime_active(.True.)
        End Block
        ! Skip CPU loop
        goto 7777
@@ -6089,7 +6096,8 @@ Contains
     Use HFBTHO_fission_fragments, Only : QNFIND,Z_NECK
     Use HFBTHO_Lipkin, Only : ala2
     Use HFBTHO_Gogny, Only : gamdel_gogny, gogny_fields_device_authoritative
-    Use HFBTHO_utilities, Only : gogny_residency_trace_is_enabled, gogny_gpu_broyden_is_enabled, hfbdiag_gpu_is_enabled, hfbdiag_gpu_large_is_enabled
+    Use HFBTHO_utilities, Only : gogny_residency_trace_is_enabled, gogny_gpu_broyden_is_enabled, hfbdiag_gpu_is_enabled, &
+                                 hfbdiag_gpu_large_is_enabled, gogny_large_gpu_field_runtime_is_active
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
                        y_opt,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,ns,kindhfb,rk,wct_gogny,lambdaMax, &
@@ -6225,7 +6233,7 @@ Contains
           goto 7779
        End If
 
-       If(finite_range) Then
+       If(finite_range .And. (.Not. gogny_large_gpu_field_runtime_is_active())) Then
           Call gpu_state_sync_field_arrays(vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, &
                vdn, vdp, vsn, vsp, vhbn, vhbp, &
                vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
@@ -6387,7 +6395,7 @@ Contains
        Block
           Use HFBTHO_GPU_State, Only : gpu_state_sync_field_arrays
 
-          If(.Not. fields_synced_for_pack) Then
+          If((.Not. fields_synced_for_pack) .And. (.Not. gogny_large_gpu_field_runtime_is_active())) Then
              Call gpu_state_sync_field_arrays(vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, &
                   vdn, vdp, vsn, vsp, vhbn, vhbp, &
                   vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
@@ -6861,7 +6869,7 @@ Contains
   Subroutine expect(lpr,type_basis)
     Use UNEDF, Only: calculate_U_parameters,Urhorho,Urhotau,UrhoDrho,Unablarho,UJnablarho,UrhonablaJ,UJJ,UJabJba, &
                      UEnonstdr,Vexternal,Crho,Ctau,Cdrho,CrDr,CrdJ,CJ,CpV0,CpV1,sigma,finite_range,hbzeron,hbzerop, &
-                     Cnrho,Cjdr, &
+                     Cnrho,Cjdr,use_TMR_pairing, &
                      coulomb_gaussian,CExPar
 #ifdef USE_GPU
     Use HFBTHO_Densit_GPU, Only: compute_densit_gpu
@@ -6871,7 +6879,7 @@ Contains
                                  set_densit_host_mirror_mode, &
                                  densit_host_mirror_none, densit_host_mirror_full, densit_host_mirror_ro_only, densit_host_mirror_ro_dro, &
                                  hfbdiag_trace_is_enabled, expect_skip_iter_j_is_enabled, densit_gpu_large_is_enabled, &
-                                 gogny_large_gpu_expect_is_enabled
+                                 gogny_large_gpu_expect_is_enabled, gogny_large_gpu_field_is_enabled
     Use HFBTHO_Gauss, Only : nghl,wdcor,wdcori,fh,fl,nleg
     Use HFBTHO_canonical, Only : v2min,Dispersion,vkmax,numax,statistical_PNP,sample_occupations
     Use HFBTHO_multipole_moments, Only : qmoment,moments_computeValue,J_computeValue,numberCons
@@ -6965,11 +6973,14 @@ Contains
        Call Flush(6)
     End If
     If(large_gogny_expect_takeover_active) Then
-       ! Keep the full host mirror until the large finite-range local field
-       ! stage is GPU-owned. It still consumes tau/dro/J/kappa density
-       ! families on the host after expect(), even when the coordinate-space
-       ! energy reductions themselves are GPU-owned.
-       Call set_densit_host_mirror_mode(densit_host_mirror_full)
+       If(gogny_large_gpu_field_is_enabled() .And. (icou == 0) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)) Then
+          ! moments_computeValue() still consumes host ro. Other density
+          ! families can remain device-resident only when the following
+          ! large finite-range local field stage is also GPU-owned.
+          Call set_densit_host_mirror_mode(densit_host_mirror_ro_only)
+       Else
+          Call set_densit_host_mirror_mode(densit_host_mirror_full)
+       End If
     Else If(gpu_expect_takeover_active) Then
        If(icou > 0 .Or. icou == -2) Then
           If(nleg < 0) Then

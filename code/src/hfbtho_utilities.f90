@@ -153,6 +153,9 @@ Module HFBTHO_utilities
   Logical, Save :: expect_skip_iter_j_enabled = .False.
   Logical, Save :: gogny_large_gpu_expect_initialized = .False.
   Logical, Save :: gogny_large_gpu_expect_enabled = .False.
+  Logical, Save :: gogny_large_gpu_field_initialized = .False.
+  Logical, Save :: gogny_large_gpu_field_enabled = .False.
+  Logical, Save :: gogny_large_gpu_field_runtime_active = .False.
   Logical, Save :: metadata_rkak_shadow_initialized = .False.
   Logical, Save :: metadata_rkak_shadow_enabled = .False.
   Integer(ipr), Save :: metadata_rkak_shadow_iteration = 1
@@ -673,6 +676,36 @@ Contains
     Call init_gogny_large_gpu_expect()
     gogny_large_gpu_expect_is_enabled = gogny_large_gpu_expect_enabled
   End Function gogny_large_gpu_expect_is_enabled
+  !=======================================================================
+  !> Initialize opt-in large finite-range Gogny local-field GPU path
+  !=======================================================================
+  Subroutine init_gogny_large_gpu_field()
+    If(gogny_large_gpu_field_initialized) Return
+    gogny_large_gpu_field_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_GOGNY_LARGE_GPU_FIELD', gogny_large_gpu_field_enabled)
+    gogny_large_gpu_field_initialized = .True.
+  End Subroutine init_gogny_large_gpu_field
+  !=======================================================================
+  !> True if large finite-range Gogny may compute local fields on the GPU
+  !=======================================================================
+  Logical Function gogny_large_gpu_field_is_enabled()
+    Call init_gogny_large_gpu_field()
+    gogny_large_gpu_field_is_enabled = gogny_large_gpu_field_enabled
+  End Function gogny_large_gpu_field_is_enabled
+  !=======================================================================
+  !> Record whether the current field() call populated local fields on device
+  !=======================================================================
+  Subroutine set_gogny_large_gpu_field_runtime_active(active)
+    Logical, Intent(In) :: active
+
+    gogny_large_gpu_field_runtime_active = active
+  End Subroutine set_gogny_large_gpu_field_runtime_active
+  !=======================================================================
+  !> True if the current local field arrays are device-authoritative
+  !=======================================================================
+  Logical Function gogny_large_gpu_field_runtime_is_active()
+    gogny_large_gpu_field_runtime_is_active = gogny_large_gpu_field_runtime_active
+  End Function gogny_large_gpu_field_runtime_is_active
   !=======================================================================
   !> Initialize targeted metadata/rkak shadow comparison
   !=======================================================================
