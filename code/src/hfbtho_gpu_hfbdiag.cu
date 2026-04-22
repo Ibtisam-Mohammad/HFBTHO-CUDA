@@ -35,10 +35,8 @@ static cusolverDnHandle_t cusolver_handles[MAX_STREAMS];
 static bool streams_initialized = false;
 static double* d_hfbdiag_A_cached = nullptr;
 static double* d_hfbdiag_W_cached = nullptr;
-static double* d_hfbdiag_pn_cached = nullptr;
 static size_t d_hfbdiag_A_size_cached = 0;
 static size_t d_hfbdiag_W_size_cached = 0;
-static size_t d_hfbdiag_pn_size_cached = 0;
 
 void init_streams() {
     if (!streams_initialized) {
@@ -224,6 +222,29 @@ __global__ void k_store_qp_block_metadata(
     d_qp_eval_all[qp_offset + k] = d_eigenvalues[nd + k];
 }
 
+__global__ void k_compute_store_qp_block_metadata(
+    int nd,
+    int qp_offset,
+    const double* d_eigenvectors,
+    const double* d_eigenvalues,
+    double* d_pn_all,
+    double* d_qp_eval_all
+) {
+    int k = blockIdx.x * blockDim.x + threadIdx.x;
+    if (k >= nd) return;
+
+    int nhfb = 2 * nd;
+    int col = nd + k;
+    double sum = 0.0;
+    for (int n = 0; n < nd; ++n) {
+        double v = d_eigenvectors[(nd + n) + col * nhfb];
+        sum += v * v;
+    }
+
+    d_pn_all[qp_offset + k] = sum;
+    d_qp_eval_all[qp_offset + k] = d_eigenvalues[nd + k];
+}
+
 __global__ void k_compute_block_overlaps(
     int nd,
     int ncols,
@@ -280,14 +301,9 @@ void gpu_hfbdiag_scratch_finalize() {
         d_hfbdiag_W_cached = nullptr;
         d_hfbdiag_W_size_cached = 0;
     }
-    if (d_hfbdiag_pn_cached != nullptr) {
-        CHECK_CUDA(cudaFree(d_hfbdiag_pn_cached));
-        d_hfbdiag_pn_cached = nullptr;
-        d_hfbdiag_pn_size_cached = 0;
-    }
 }
 
-static bool ensure_hfbdiag_scratch(size_t nA, size_t nW, size_t nPn) {
+static bool ensure_hfbdiag_scratch(size_t nA, size_t nW) {
     cudaError_t err = cudaSuccess;
 
     if (d_hfbdiag_A_size_cached < nA) {
@@ -316,21 +332,8 @@ static bool ensure_hfbdiag_scratch(size_t nA, size_t nW, size_t nPn) {
         }
         d_hfbdiag_W_size_cached = nW;
     }
-    if (d_hfbdiag_pn_size_cached < nPn) {
-        if (d_hfbdiag_pn_cached != nullptr) {
-            CHECK_CUDA(cudaFree(d_hfbdiag_pn_cached));
-            d_hfbdiag_pn_cached = nullptr;
-            d_hfbdiag_pn_size_cached = 0;
-        }
-        err = cudaMalloc((void**)&d_hfbdiag_pn_cached, nPn * sizeof(double));
-        if (err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: hfbdiag scratch pn allocation failed: %s\n", cudaGetErrorString(err));
-            return false;
-        }
-        d_hfbdiag_pn_size_cached = nPn;
-    }
 
-    return d_hfbdiag_A_cached != nullptr && d_hfbdiag_W_cached != nullptr && d_hfbdiag_pn_cached != nullptr;
+    return d_hfbdiag_A_cached != nullptr && d_hfbdiag_W_cached != nullptr;
 }
 
 void gpu_diagonalize_brin_block_device_metadata_cached(
@@ -356,7 +359,7 @@ void gpu_diagonalize_brin_block_device_metadata_cached(
     *info = 0;
     if (nd <= 0 || nhfb <= 0) return;
 
-    if (!ensure_hfbdiag_scratch((size_t)nhfb * nhfb, (size_t)nhfb, (size_t)nd)) {
+    if (!ensure_hfbdiag_scratch((size_t)nhfb * nhfb, (size_t)nhfb)) {
         *info = -4;
         return;
     }
@@ -421,8 +424,7 @@ void gpu_diagonalize_brin_block_device_metadata_cached(
     threads = 256;
     blocks = (nd + threads - 1) / threads;
     if (blocks < 1) blocks = 1;
-    k_compute_pn_block<<<blocks, threads>>>(nd, d_hfbdiag_A_cached, d_hfbdiag_pn_cached);
-    k_store_qp_block_metadata<<<blocks, threads>>>(nd, qp_offset, d_hfbdiag_pn_cached, d_hfbdiag_W_cached, d_pn_all, d_qp_eval_all);
+    k_compute_store_qp_block_metadata<<<blocks, threads>>>(nd, qp_offset, d_hfbdiag_A_cached, d_hfbdiag_W_cached, d_pn_all, d_qp_eval_all);
 
     if (d_Vqp != nullptr && d_Uqp != nullptr) {
         int uv_size = nd * nd;
@@ -431,7 +433,6 @@ void gpu_diagonalize_brin_block_device_metadata_cached(
         k_extract_vu_block<<<blocks, threads>>>(nd, uv_offset, d_hfbdiag_A_cached, d_Vqp, d_Uqp);
     }
     CHECK_CUDA(cudaGetLastError());
-    CHECK_CUDA(cudaDeviceSynchronize());
 }
 
 void gpu_hfbdiag_eigensolver(
