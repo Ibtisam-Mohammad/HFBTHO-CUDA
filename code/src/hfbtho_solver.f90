@@ -6870,7 +6870,8 @@ Contains
                                  expect_shadow_report_local_edf, expect_gpu_takeover_is_enabled, force_cpu_densit_is_enabled, &
                                  set_densit_host_mirror_mode, &
                                  densit_host_mirror_none, densit_host_mirror_full, densit_host_mirror_ro_only, densit_host_mirror_ro_dro, &
-                                 hfbdiag_trace_is_enabled, expect_skip_iter_j_is_enabled, densit_gpu_large_is_enabled
+                                 hfbdiag_trace_is_enabled, expect_skip_iter_j_is_enabled, densit_gpu_large_is_enabled, &
+                                 gogny_large_gpu_expect_is_enabled
     Use HFBTHO_Gauss, Only : nghl,wdcor,wdcori,fh,fl,nleg
     Use HFBTHO_canonical, Only : v2min,Dispersion,vkmax,numax,statistical_PNP,sample_occupations
     Use HFBTHO_multipole_moments, Only : qmoment,moments_computeValue,J_computeValue,numberCons
@@ -6922,7 +6923,7 @@ Contains
     Real(pr), Allocatable :: ext_field_iso0(:), ext_field_iso1(:)
     Real(pr), Pointer     :: EqpPo(:),VqpPo(:),UqpPo(:)
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
-    Logical :: average_J, gpu_expect_takeover_active, expect_trace_enabled, densit_gpu_success
+    Logical :: average_J, gpu_expect_takeover_active, large_gogny_expect_takeover_active, expect_trace_enabled, densit_gpu_success
 #ifdef USE_GPU
     Logical, Save :: densit_gpu_runtime_disabled = .False.
 #endif
@@ -6948,15 +6949,28 @@ Contains
                                  (numberCons == 0) .And. &
                                  (.Not. Any(nkblo_INI /= 0)) .And. &
                                  (.Not. finite_range) .And. (icou == 0 .Or. icou > 0 .Or. icou == -2)
+    large_gogny_expect_takeover_active = basis == 1 .And. (n00 > 12) .And. (.Not. lpr) .And. finite_range .And. &
+                                 (.Not. coulomb_gaussian) .And. (icou == 0) .And. gogny_large_gpu_expect_is_enabled() .And. &
+                                 densit_gpu_large_is_enabled() .And. expect_skip_iter_j_is_enabled() .And. (.Not. DO_FITT) .And. &
+                                 (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+                                 (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))
+    gpu_expect_takeover_active = gpu_expect_takeover_active .Or. large_gogny_expect_takeover_active
 #ifdef USE_GPU
     gpu_expect_takeover_active = gpu_expect_takeover_active .And. (.Not. densit_gpu_runtime_disabled)
+    large_gogny_expect_takeover_active = large_gogny_expect_takeover_active .And. (.Not. densit_gpu_runtime_disabled)
 #endif
     If(expect_trace_enabled) Then
        Write(*,'(a,2(a,i0,1x),3(a,l1,1x))') '[EXPECT_TRACE] begin', ' basis=', basis, ' n00=', n00, &
             ' gpu_takeover=', gpu_expect_takeover_active, ' finite_range=', finite_range, ' coulomb_gaussian=', coulomb_gaussian
        Call Flush(6)
     End If
-    If(gpu_expect_takeover_active) Then
+    If(large_gogny_expect_takeover_active) Then
+       ! Keep the full host mirror until the large finite-range local field
+       ! stage is GPU-owned. It still consumes tau/dro/J/kappa density
+       ! families on the host after expect(), even when the coordinate-space
+       ! energy reductions themselves are GPU-owned.
+       Call set_densit_host_mirror_mode(densit_host_mirror_full)
+    Else If(gpu_expect_takeover_active) Then
        If(icou > 0 .Or. icou == -2) Then
           If(nleg < 0) Then
              Call set_densit_host_mirror_mode(densit_host_mirror_ro_dro)

@@ -151,6 +151,8 @@ Module HFBTHO_utilities
   Logical, Save :: densit_gpu_large_enabled = .False.
   Logical, Save :: expect_skip_iter_j_initialized = .False.
   Logical, Save :: expect_skip_iter_j_enabled = .False.
+  Logical, Save :: gogny_large_gpu_expect_initialized = .False.
+  Logical, Save :: gogny_large_gpu_expect_enabled = .False.
   Logical, Save :: metadata_rkak_shadow_initialized = .False.
   Logical, Save :: metadata_rkak_shadow_enabled = .False.
   Integer(ipr), Save :: metadata_rkak_shadow_iteration = 1
@@ -655,6 +657,22 @@ Contains
     Call init_expect_skip_iter_j()
     expect_skip_iter_j_is_enabled = expect_skip_iter_j_enabled
   End Function expect_skip_iter_j_is_enabled
+  !=======================================================================
+  !> Initialize opt-in large finite-range Gogny GPU expect reductions
+  !=======================================================================
+  Subroutine init_gogny_large_gpu_expect()
+    If(gogny_large_gpu_expect_initialized) Return
+    gogny_large_gpu_expect_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_GOGNY_LARGE_GPU_EXPECT', gogny_large_gpu_expect_enabled)
+    gogny_large_gpu_expect_initialized = .True.
+  End Subroutine init_gogny_large_gpu_expect
+  !=======================================================================
+  !> True if large finite-range Gogny may use GPU coordinate-space expect()
+  !=======================================================================
+  Logical Function gogny_large_gpu_expect_is_enabled()
+    Call init_gogny_large_gpu_expect()
+    gogny_large_gpu_expect_is_enabled = gogny_large_gpu_expect_enabled
+  End Function gogny_large_gpu_expect_is_enabled
   !=======================================================================
   !> Initialize targeted metadata/rkak shadow comparison
   !=======================================================================

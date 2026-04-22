@@ -155,6 +155,8 @@ Transfer impact:
 - Removed steady `gamdel.brout_cpu_fallback_mix` D2H from the large opt-in path.
 - Removed steady `hfbdiag.pn/qp_eigenvalues` D2H by using device scalar metadata and `ALambda_gpu`.
 - Remaining full-audit D2H is dominated by density host mirrors: `densit.ro/tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir`, each `3.586 MiB / 94 copies`.
+- 2026-04-22 density-mirror canary: reducing the large finite-range mirror to `ro` while using GPU `expect()` reductions changed the Sn120 3-iteration energy from `-1372.789952` to `-1373.310287`. Restoring the full mirror returned the energy to `-1372.789952`.
+- Shadow evidence showed GPU `expect()` reductions matched the CPU coordinate loop at about `1e-12`; the failing dependency is the following host-owned local `field()` stage, which still consumes `tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir`.
 
 Performance conclusion:
 
@@ -419,6 +421,10 @@ Legend:
 
 - [x] GPU finite-range field kernels are active for eligible even-even Gogny cases.
 - [x] GPU z-block bounds were fixed and validated on Cr50.
+- [x] Test large finite-range GPU `expect()` coordinate reductions against the CPU coordinate loop; shadow deltas are at roundoff for the Sn120 3-iteration canary.
+- [x] Identify why density mirrors cannot yet be reduced to `ro` for large Gogny: host local `field()` still consumes the full density family after `expect()`.
+- [ ] Port or specialize the large finite-range local field stage so it consumes device density families directly.
+- [ ] After large local field residency, retry reduced density mirrors and require the Sn120 3-iteration canary to remain at `ehfb=-1372.789952`.
 - [ ] Fuse or reuse reductions for finite-range direct/exchange/pairing trace products.
 - [ ] Reduce launch gaps between finite-range field phases.
 - [ ] Keep finite-range fields device-owned until packed output consumes them.
@@ -896,7 +902,7 @@ The philosophy should be:
 The next implementation sequence should be:
 
 1. Continue optimizing the large GPU HFB eigensolver path before default promotion: remove remaining CPU orchestration around per-block cuSOLVER calls, evaluate streams/graphs, and measure launch gaps.
-2. Reduce large density host mirrors or make them conditional on the downstream CPU consumer that truly needs them.
+2. Port the large finite-range local `field()` stage to consume device density families, then reduce large density host mirrors; the 2026-04-22 canary proved `ro`-only mirroring is wrong while host `field()` remains active.
 3. Remove the final-observable `expect_fr.rk/ak` boundary or document it as output-only if it is not performance relevant.
 4. Re-run Sn120, run_000014-like large D1S, Cr50, Dy152, and Pb208 one-by-one after each solver/orchestration change.
 5. Promote a path only if it passes the physics gate, removes the intended transfer bridge, and beats the current large-case timing baseline.
