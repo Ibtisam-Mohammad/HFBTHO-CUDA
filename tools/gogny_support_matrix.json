@@ -1,0 +1,26 @@
+{
+  "support_tiers": {
+    "promoted-default-gpu": "Default GPU behavior is considered supported for this capability class.",
+    "promoted-default-gpu-with-branch-limits": "Default GPU behavior is supported, but not every optimized large-path feature applies.",
+    "stable-large-baseline": "Large even-even stable resident path is supported as the conservative large-case baseline.",
+    "stable-large-with-experimental-fast-option": "Stable large baseline exists; faster large combined path is experimental and gated.",
+    "runtime-fallback-expected": "The common campaign method may be used, but runtime fallback is expected for unsupported subpaths.",
+    "unpromoted-runtime-fallback": "The branch is not yet promoted; CPU-owned or mixed fallback should be assumed."
+  },
+  "capability_classes": {
+    "large-even-even-fast-eligible": "Large even-even zero-temperature unconstrained no-restart no-blocking icou=0 case, also without pairing regularization or TMR pairing.",
+    "large-even-even-stable": "Large even-even zero-temperature unconstrained no-restart no-blocking icou=0 case, but not eligible for the fast combined path.",
+    "small-or-medium-even-even": "Even-even zero-temperature Gogny case outside the large-core envelope.",
+    "coulomb-gaussian": "Even-even zero-temperature Coulomb-Gaussian Gogny case.",
+    "constrained": "Constraint or neck-enabled case.",
+    "odd-blocking": "Blocking-driven odd-A or odd-odd case.",
+    "finite-temperature": "Finite-temperature case.",
+    "restart-path": "Restart or WEL-read case.",
+    "tho-or-projection": "THO or projection-like workflow.",
+    "generic-gogny": "Any other Gogny combination not yet assigned to a more specific class."
+  },
+  "profiles": {
+    "stable-core": "Capability-based conservative campaign profile intended for broad regression/audit use.",
+    "fast-large-candidate": "Capability-based campaign profile that only enables the large fast combined path when the case falls inside the explicit fast-eligibility envelope."
+  }
+}

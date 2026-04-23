@@ -1,0 +1,24 @@
+{
+  "cases": {
+    "cr50_d1s_n08_nocoul": {
+      "reference_root": "../audit_runs/gogny_truth_set_phase7_gpu_broyden_cr50_audit_20260420/gpu-audit",
+      "compare_rows": false,
+      "note": "Final energy is stable, but row counts vary across repeats; treat row structure as advisory."
+    },
+    "dy152_d1s_n14_q20": {
+      "reference_root": "../audit_runs/gogny_truth_set_phase7_audit_20260419/gpu-audit",
+      "compare_rows": true,
+      "note": "Constrained D1S reference for fallback validation."
+    },
+    "sn120_d1s_n20_nocoul": {
+      "reference_root": "../audit_runs/gogny_truth_set_phase7_max_workspace_sn120_full_20260422/gpu-large-device-audit",
+      "compare_rows": true,
+      "note": "Stable large resident baseline for the large even-even zero-temperature no-Coulomb path."
+    },
+    "pb208_d1s_n12_coul_gauss": {
+      "reference_root": "../audit_runs/gogny_truth_set_phase7_gpu_broyden_pb208_audit_20260420/gpu-audit",
+      "compare_rows": true,
+      "note": "Pb208 Coulomb-Gaussian audited reference."
+    }
+  }
+}

@@ -28,6 +28,7 @@ from typing import Iterable
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_EXE = ROOT / "code" / "src" / "hfbtho_gpu"
 DEFAULT_OUTPUT_ROOT = ROOT / "audit_runs" / f"gogny_truth_set_{datetime.now(timezone.utc):%Y%m%d}"
+DEFAULT_REFERENCE_CATALOG = ROOT / "tools" / "gogny_reference_catalog.json"
 
 
 @dataclass
@@ -40,7 +41,15 @@ class CaseSpec:
     plan_mode: str | None = None
     reference_root: Path | None = None
     extra_env: tuple[tuple[str, str], ...] = field(default_factory=tuple)
+    compare_rows: bool | None = None
+
+
+@dataclass(frozen=True)
+class ReferenceSpec:
+    case: str
+    reference_root: Path
     compare_rows: bool = True
+    note: str = ""
 
 
 @dataclass(frozen=True)
@@ -52,6 +61,11 @@ class PlannedRun:
     compare_rows: bool
     profile: str
     note: str
+    capability_class: str
+    support_tier: str
+    fallback_expected: bool
+    fallback_reason: str
+    planner_source: str
 
 
 DEFAULT_CASES: tuple[CaseSpec, ...] = (
@@ -91,6 +105,11 @@ SUMMARY_FIELDS = (
     "mode",
     "plan_profile",
     "plan_note",
+    "capability_class",
+    "support_tier",
+    "fallback_expected",
+    "fallback_reason",
+    "planner_source",
     "reference_root",
     "rows_policy",
     "status",
@@ -343,18 +362,44 @@ def load_cases(manifest: Path | None) -> list[CaseSpec]:
                 if reference_root and not Path(reference_root).is_absolute()
                 else (Path(reference_root) if reference_root else None),
                 extra_env=extra_env,
-                compare_rows=bool(item.get("compare_rows", True)),
+                compare_rows=(bool(item["compare_rows"]) if "compare_rows" in item else None),
             )
         )
     return cases
 
 
-KNOWN_REFERENCE_ROOTS: dict[str, Path] = {
-    "cr50_d1s_n08_nocoul": ROOT / "audit_runs" / "gogny_truth_set_phase7_gpu_broyden_cr50_audit_20260420" / "gpu-audit",
-    "dy152_d1s_n14_q20": ROOT / "audit_runs" / "gogny_truth_set_phase7_audit_20260419" / "gpu-audit",
-    "sn120_d1s_n20_nocoul": ROOT / "audit_runs" / "gogny_truth_set_phase7_max_workspace_sn120_full_20260422" / "gpu-large-device-audit",
-    "pb208_d1s_n12_coul_gauss": ROOT / "audit_runs" / "gogny_truth_set_phase7_gpu_broyden_pb208_audit_20260420" / "gpu-audit",
-}
+def load_reference_catalog(path: Path | None) -> dict[str, ReferenceSpec]:
+    if path is None or not path.exists():
+        return {}
+    raw = json.loads(path.read_text())
+    entries = raw.get("cases", raw if isinstance(raw, list) else {})
+    result: dict[str, ReferenceSpec] = {}
+    if isinstance(entries, dict):
+        iterable = [{"case": key, **value} for key, value in entries.items()]
+    else:
+        iterable = list(entries)
+    for item in iterable:
+        case = str(item["case"])
+        raw_root = Path(item["reference_root"])
+        reference_root = (path.parent / raw_root).resolve() if not raw_root.is_absolute() else raw_root
+        result[case] = ReferenceSpec(
+            case=case,
+            reference_root=reference_root,
+            compare_rows=bool(item.get("compare_rows", True)),
+            note=str(item.get("note", "")),
+        )
+    return result
+
+
+def resolve_reference_spec(case: CaseSpec, catalog: dict[str, ReferenceSpec]) -> ReferenceSpec | None:
+    if case.reference_root is not None:
+        return ReferenceSpec(
+            case=case.name,
+            reference_root=case.reference_root,
+            compare_rows=True if case.compare_rows is None else case.compare_rows,
+            note="manifest override",
+        )
+    return catalog.get(case.name)
 
 
 def metadata_bool(metadata: dict[str, str], key: str) -> bool:
@@ -368,14 +413,43 @@ def metadata_int(metadata: dict[str, str], key: str, default: int = 0) -> int:
         return default
 
 
+def is_even_even(metadata: dict[str, str]) -> bool:
+    return metadata_int(metadata, "n_protons") % 2 == 0 and metadata_int(metadata, "n_neutrons") % 2 == 0
+
+
+def has_constraints(metadata: dict[str, str]) -> bool:
+    return metadata_bool(metadata, "constraints_on")
+
+
+def has_blocking(metadata: dict[str, str]) -> bool:
+    return metadata_bool(metadata, "blocking_on")
+
+
+def is_zero_temperature(metadata: dict[str, str]) -> bool:
+    return not metadata_bool(metadata, "temperature_on")
+
+
+def has_restart(metadata: dict[str, str]) -> bool:
+    return metadata.get("restart_file", "-1") not in {"-1", "0"}
+
+
+def is_coulomb_gaussian(metadata: dict[str, str]) -> bool:
+    return metadata_int(metadata, "icou") < 0
+
+
+def is_projection_like(metadata: dict[str, str]) -> bool:
+    return metadata_bool(metadata, "projection_on") or metadata_bool(metadata, "tho_on")
+
+
 def is_large_even_even_core(metadata: dict[str, str]) -> bool:
     return (
-        metadata.get("variant", "").startswith("even-even+zero-temp+")
+        is_even_even(metadata)
+        and is_zero_temperature(metadata)
         and metadata.get("icou") == "0"
         and metadata_int(metadata, "n_shells") > 12
-        and not metadata_bool(metadata, "constraints_on")
-        and not metadata_bool(metadata, "blocking_on")
-        and metadata.get("restart_file", "-1") in {"-1", "0"}
+        and not has_constraints(metadata)
+        and not has_blocking(metadata)
+        and not has_restart(metadata)
     )
 
 
@@ -387,62 +461,99 @@ def eligible_large_fast_combined(metadata: dict[str, str]) -> bool:
     )
 
 
-def resolve_campaign_plan(case: CaseSpec, profile: str) -> PlannedRun:
+def classify_capability(metadata: dict[str, str]) -> tuple[str, str, bool, str]:
+    if has_restart(metadata):
+        return ("restart-path", "unpromoted-runtime-fallback", True, "restart/WEL path is not promoted")
+    if metadata_bool(metadata, "temperature_on"):
+        return ("finite-temperature", "unpromoted-runtime-fallback", True, "finite-temperature path is not promoted")
+    if has_blocking(metadata):
+        return ("odd-blocking", "unpromoted-runtime-fallback", True, "blocking path is not promoted")
+    if has_constraints(metadata):
+        return ("constrained", "runtime-fallback-expected", True, "constraint path currently relies on fallback behavior")
+    if is_projection_like(metadata):
+        return ("tho-or-projection", "unpromoted-runtime-fallback", True, "THO/projection-like path is not promoted")
+    if eligible_large_fast_combined(metadata):
+        return ("large-even-even-fast-eligible", "stable-large-with-experimental-fast-option", False, "")
+    if is_large_even_even_core(metadata):
+        return ("large-even-even-stable", "stable-large-baseline", False, "")
+    if is_even_even(metadata) and is_zero_temperature(metadata) and not is_coulomb_gaussian(metadata):
+        return ("small-or-medium-even-even", "promoted-default-gpu", False, "")
+    if is_even_even(metadata) and is_zero_temperature(metadata) and is_coulomb_gaussian(metadata):
+        return ("coulomb-gaussian", "promoted-default-gpu-with-branch-limits", True, "Coulomb-Gaussian branch is supported, but not on the large fast combined path")
+    return ("generic-gogny", "runtime-fallback-expected", True, "feature combination is outside the promoted GPU set")
+
+
+def resolve_campaign_plan(
+    case: CaseSpec,
+    profile: str,
+    reference_catalog: dict[str, ReferenceSpec],
+) -> PlannedRun:
     metadata = parse_namelist(case.namelist)
+    reference_spec = resolve_reference_spec(case, reference_catalog)
+    capability_class, support_tier, fallback_expected, fallback_reason = classify_capability(metadata)
+    compare_rows = case.compare_rows if case.compare_rows is not None else (reference_spec.compare_rows if reference_spec else True)
+    reference_root = reference_spec.reference_root if reference_spec is not None else None
     if case.plan_mode is not None:
-        mode = case.plan_mode
-        reference_root = case.reference_root
-        extra_env = case.extra_env
-        note = "manifest override"
         return PlannedRun(
             case=case,
-            mode=mode,
+            mode=case.plan_mode,
             reference_root=reference_root,
-            extra_env=extra_env,
-            compare_rows=case.compare_rows,
+            extra_env=case.extra_env,
+            compare_rows=compare_rows,
             profile=profile,
-            note=note,
+            note="manifest override",
+            capability_class=capability_class,
+            support_tier=support_tier,
+            fallback_expected=fallback_expected,
+            fallback_reason=fallback_reason,
+            planner_source="manifest_override",
         )
 
     if profile == "stable-core":
-        if case.name == "cr50_d1s_n08_nocoul":
-            return PlannedRun(
-                case=case,
-                mode="gpu-audit",
-                reference_root=KNOWN_REFERENCE_ROOTS.get(case.name),
-                extra_env=(),
-                compare_rows=False,
-                profile=profile,
-                note="small promoted path; row counts can vary across Cr50 repeats",
-            )
         if is_large_even_even_core(metadata):
             return PlannedRun(
                 case=case,
                 mode="gpu-large-device-audit",
-                reference_root=KNOWN_REFERENCE_ROOTS.get(case.name),
+                reference_root=reference_root,
                 extra_env=(),
-                compare_rows=case.compare_rows,
+                compare_rows=compare_rows,
                 profile=profile,
                 note="stable large resident baseline",
+                capability_class=capability_class,
+                support_tier=support_tier,
+                fallback_expected=fallback_expected,
+                fallback_reason=fallback_reason,
+                planner_source="capability_resolver",
             )
-        if metadata_bool(metadata, "constraints_on") or metadata.get("icou", "0").startswith("-"):
+        if fallback_expected or is_coulomb_gaussian(metadata):
+            reason = fallback_reason if fallback_reason else "selected broad GPU mode with capability-gated runtime fallback"
             return PlannedRun(
                 case=case,
                 mode="gpu-large-device-expect-audit",
-                reference_root=KNOWN_REFERENCE_ROOTS.get(case.name),
+                reference_root=reference_root,
                 extra_env=(),
-                compare_rows=case.compare_rows,
+                compare_rows=compare_rows,
                 profile=profile,
-                note="single workflow path with expected clean fallback",
+                note="single workflow path with expected capability fallback",
+                capability_class=capability_class,
+                support_tier=support_tier,
+                fallback_expected=True,
+                fallback_reason=reason,
+                planner_source="capability_resolver",
             )
         return PlannedRun(
             case=case,
             mode="gpu-audit",
-            reference_root=KNOWN_REFERENCE_ROOTS.get(case.name),
+            reference_root=reference_root,
             extra_env=(),
-            compare_rows=case.compare_rows,
+            compare_rows=compare_rows,
             profile=profile,
             note="default promoted GPU path",
+            capability_class=capability_class,
+            support_tier=support_tier,
+            fallback_expected=fallback_expected,
+            fallback_reason=fallback_reason,
+            planner_source="capability_resolver",
         )
 
     if profile == "fast-large-candidate":
@@ -450,16 +561,21 @@ def resolve_campaign_plan(case: CaseSpec, profile: str) -> PlannedRun:
             return PlannedRun(
                 case=case,
                 mode="gpu-large-device-expect-audit",
-                reference_root=KNOWN_REFERENCE_ROOTS.get(case.name),
+                reference_root=reference_root,
                 extra_env=(
                     ("HFBTHO_GOGNY_LARGE_GPU_FIELD", "1"),
                     ("HFBTHO_GOGNY_LARGE_GPU_FIELD_UNSTABLE_OK", "1"),
                 ),
-                compare_rows=case.compare_rows,
+                compare_rows=compare_rows,
                 profile=profile,
                 note="fast combined large-expect plus large-field candidate",
+                capability_class=capability_class,
+                support_tier=support_tier,
+                fallback_expected=False,
+                fallback_reason="",
+                planner_source="capability_resolver",
             )
-        stable = resolve_campaign_plan(case, "stable-core")
+        stable = resolve_campaign_plan(case, "stable-core", reference_catalog)
         return PlannedRun(
             case=stable.case,
             mode=stable.mode,
@@ -468,6 +584,11 @@ def resolve_campaign_plan(case: CaseSpec, profile: str) -> PlannedRun:
             compare_rows=stable.compare_rows,
             profile=profile,
             note=f"fallback to stable-core: {stable.note}",
+            capability_class=capability_class,
+            support_tier=support_tier,
+            fallback_expected=True,
+            fallback_reason=fallback_reason if fallback_reason else "outside the fast large-case eligibility envelope",
+            planner_source="capability_resolver",
         )
 
     raise ValueError(f"unknown campaign profile: {profile}")
@@ -779,6 +900,11 @@ def run_case(
     compare_rows: bool = True,
     plan_profile: str = "",
     plan_note: str = "",
+    capability_class: str = "",
+    support_tier: str = "",
+    fallback_expected: bool = False,
+    fallback_reason: str = "",
+    planner_source: str = "",
 ) -> dict[str, str]:
     if not case.namelist.exists():
         raise FileNotFoundError(f"missing namelist for {case.name}: {case.namelist}")
@@ -842,6 +968,11 @@ def run_case(
         "mode": mode,
         "plan_profile": plan_profile,
         "plan_note": plan_note,
+        "capability_class": capability_class,
+        "support_tier": support_tier,
+        "fallback_expected": str(fallback_expected).lower(),
+        "fallback_reason": fallback_reason,
+        "planner_source": planner_source,
         "reference_root": relpath(reference_root) if reference_root is not None else "",
         "rows_policy": "compare" if compare_rows else "skip",
         "status": str(status),
@@ -903,6 +1034,11 @@ def command_run(args: argparse.Namespace) -> int:
                     compare_rows=True,
                     plan_profile="manual-run",
                     plan_note="explicit mode run",
+                    capability_class="manual-run",
+                    support_tier="manual-run",
+                    fallback_expected=False,
+                    fallback_reason="",
+                    planner_source="explicit_mode",
                 )
             except Exception as exc:  # Keep one bad setup from hiding the rest.
                 print(f"[truth-set-error] {case.name} {mode}: {exc}", file=sys.stderr, flush=True)
@@ -925,7 +1061,22 @@ def command_run(args: argparse.Namespace) -> int:
 def write_campaign_plan(path: Path, plans: list[PlannedRun]) -> None:
     with path.open("w", newline="") as handle:
         writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
-        writer.writerow(("case", "profile", "mode", "reference_root", "rows_policy", "extra_env", "note"))
+        writer.writerow(
+            (
+                "case",
+                "profile",
+                "mode",
+                "capability_class",
+                "support_tier",
+                "fallback_expected",
+                "fallback_reason",
+                "planner_source",
+                "reference_root",
+                "rows_policy",
+                "extra_env",
+                "note",
+            )
+        )
         for plan in plans:
             extra_env = ",".join(f"{key}={value}" for key, value in plan.extra_env)
             writer.writerow(
@@ -933,6 +1084,11 @@ def write_campaign_plan(path: Path, plans: list[PlannedRun]) -> None:
                     plan.case.name,
                     plan.profile,
                     plan.mode,
+                    plan.capability_class,
+                    plan.support_tier,
+                    str(plan.fallback_expected).lower(),
+                    plan.fallback_reason,
+                    plan.planner_source,
                     relpath(plan.reference_root) if plan.reference_root is not None else "",
                     "compare" if plan.compare_rows else "skip",
                     extra_env,
@@ -943,17 +1099,18 @@ def write_campaign_plan(path: Path, plans: list[PlannedRun]) -> None:
 
 def command_campaign(args: argparse.Namespace) -> int:
     cases = load_cases(args.manifest)
+    reference_catalog = load_reference_catalog(args.reference_catalog)
     if args.case:
         wanted = set(args.case)
         cases = [case for case in cases if case.name in wanted]
         missing = wanted - {case.name for case in cases}
         if missing:
             raise SystemExit(f"unknown case(s): {', '.join(sorted(missing))}")
-    plans = [resolve_campaign_plan(case, args.profile) for case in cases]
+    plans = [resolve_campaign_plan(case, args.profile, reference_catalog) for case in cases]
     args.output_root.mkdir(parents=True, exist_ok=True)
     write_campaign_plan(args.output_root / "campaign_plan.tsv", plans)
 
-    print("case\tprofile\tmode\trows_policy\treference_root\tnote")
+    print("case\tprofile\tmode\tcapability_class\tsupport_tier\tfallback_expected\trows_policy\treference_root\tnote")
     for plan in plans:
         print(
             "\t".join(
@@ -961,6 +1118,9 @@ def command_campaign(args: argparse.Namespace) -> int:
                     plan.case.name,
                     plan.profile,
                     plan.mode,
+                    plan.capability_class,
+                    plan.support_tier,
+                    str(plan.fallback_expected).lower(),
                     "compare" if plan.compare_rows else "skip",
                     relpath(plan.reference_root) if plan.reference_root is not None else "",
                     plan.note,
@@ -989,6 +1149,11 @@ def command_campaign(args: argparse.Namespace) -> int:
                 compare_rows=plan.compare_rows,
                 plan_profile=plan.profile,
                 plan_note=plan.note,
+                capability_class=plan.capability_class,
+                support_tier=plan.support_tier,
+                fallback_expected=plan.fallback_expected,
+                fallback_reason=plan.fallback_reason,
+                planner_source=plan.planner_source,
             )
         except Exception as exc:
             print(f"[truth-set-error] {plan.case.name} {plan.mode}: {exc}", file=sys.stderr, flush=True)
@@ -1167,6 +1332,12 @@ def build_parser() -> argparse.ArgumentParser:
     campaign_parser.add_argument("--output-root", type=Path, default=DEFAULT_OUTPUT_ROOT, help="Audit output directory.")
     campaign_parser.add_argument("--timeout-sec", type=int, help="Override per-case timeout.")
     campaign_parser.add_argument("--sample-interval", type=float, default=1.0, help="GPU sample interval in seconds.")
+    campaign_parser.add_argument(
+        "--reference-catalog",
+        type=Path,
+        default=DEFAULT_REFERENCE_CATALOG,
+        help=f"JSON reference catalog. Default: {DEFAULT_REFERENCE_CATALOG}",
+    )
     campaign_parser.add_argument("--keep-existing", action="store_true", help="Do not delete an existing case run directory.")
     campaign_parser.add_argument("--dry-run", action="store_true", help="Print the resolved campaign plan without running it.")
     campaign_parser.set_defaults(func=command_campaign)

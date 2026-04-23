@@ -1003,7 +1003,12 @@ python3 tools/gogny_truth_set.py campaign \
   --output-root audit_runs/manual_campaign_fast_candidate
 ```
 
-The `campaign` command is the recommended method going forward. It still runs cases one by one, but it centralizes case-to-mode selection, reference roots, row-comparison policy, and any extra environment needed by the fast large-case candidate path.
+The `campaign` command is the recommended method going forward. It still runs cases one by one, but it now uses capability-based planning rather than nucleus-name-specific dispatch:
+
+- case planning is derived from namelist features such as shell count, constraints, blocking, temperature, restart/WEL, Coulomb branch, pairing regularization, and TMR pairing
+- audited references come from the external catalog in `tools/gogny_reference_catalog.json`
+- machine-readable capability class, support tier, fallback expectation, and fallback reason are recorded in `campaign_plan.tsv` and `suite_summary.tsv`
+- the declared support tiers and capability classes are documented in `tools/gogny_support_matrix.json`
 
 Stable and fallback-check examples:
 
