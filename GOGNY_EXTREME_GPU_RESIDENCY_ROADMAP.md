@@ -88,7 +88,7 @@ Latest Sn120 measurements:
 | Large device-HFB/device-QP audit with fused metadata and no terminal sync | 411.1 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Current best Sn120 resident path; speedup is `3.025x` over CPU-Gogny and `1.055x` over the previous 433.6 s default. |
 | Large device-HFB/device-QP audit with batched metadata `info` copy | 404.6 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Current best Sn120 resident path; speedup is `3.073x` over CPU-Gogny and `1.072x` over the previous 433.6 s default. |
 | Large device-HFB/device-QP audit with max workspace reuse | 399.9 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | First sub-400 s Sn120 resident path; speedup is `3.110x` over CPU-Gogny and `1.084x` over the previous 433.6 s default. |
-| Large local-field GPU opt-in with `ro`-only iterative density mirror | 382.5 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 8.364 MiB | New best Sn120 resident path; speedup is `3.251x` over CPU-Gogny and `1.045x` over the previous 399.9 s resident best. |
+| Large local-field GPU experiment with `ro`-only iterative density mirror | 382.5 s | not reproducible; later full audits failed | sustained until failure | Experimental only; do not use as a baseline or promote. |
 
 Top audited transfer sites for Sn120:
 
@@ -159,7 +159,9 @@ Transfer impact:
 - 2026-04-22 density-mirror canary: reducing the large finite-range mirror to `ro` while using GPU `expect()` reductions changed the Sn120 3-iteration energy from `-1372.789952` to `-1373.310287`. Restoring the full mirror returned the energy to `-1372.789952`.
 - Shadow evidence showed GPU `expect()` reductions matched the CPU coordinate loop at about `1e-12`; the failing dependency is the following host-owned local `field()` stage, which still consumes `tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir`.
 - 2026-04-22 local-field canary: opt-in `HFBTHO_GOGNY_LARGE_GPU_FIELD=1` kept the Sn120 3-iteration energy at `-1372.789952` while reducing short-run D2H from `6.495 MiB` to `4.969 MiB`.
-- Full Sn120 local-field audit reduced density mirror D2H from `43.840 MiB` to `8.364 MiB` and runtime from `399.9 s` to `382.5 s`, with identical printed energy and row count.
+- Failed hypothesis: the large local-field GPU path produced one successful full Sn120 audit (`382.5 s`, D2H `8.364 MiB`) but was not reproducible. Later full audits failed at iterations 61 and 73 with CUDA failure in the finite-range GPU kernels followed by `ALambda_gpu_zero_temp did not converge`.
+- Mitigation: `HFBTHO_GOGNY_LARGE_GPU_FIELD` is now additionally gated by `HFBTHO_GOGNY_LARGE_GPU_FIELD_UNSTABLE_OK`; the truth-set runner no longer exposes this mode. The official stable Sn120 resident baseline remains the max-workspace path at `399.9 s`.
+- Failed hypothesis: suppressing the duplicate final/no-mixing `brout` readback passed the 3-iteration canary but failed the full Sn120 audit at iteration 61 with a CUDA `k_pack_brout` unknown error followed by `ALambda_gpu_zero_temp did not converge`. Leave both no-mixing readbacks intact until the final-observable/no-mixing ownership path is understood.
 
 Performance conclusion:
 
@@ -199,12 +201,11 @@ Comparisons:
 - Max workspace reuse versus batched metadata `info` copy: `404.6 s -> 399.9 s`, speedup `1.012`, energy delta `0`, rows `94/94`.
 - Max workspace reuse versus previous GPU default: `433.6 s -> 399.9 s`, speedup `1.084`, energy delta `0`, rows `94/94`.
 - Max workspace reuse versus CPU-Gogny: `1243.5 s -> 399.9 s`, speedup `3.110`, energy delta about `-2.0e-6`, rows `94/94`.
-- Large local-field GPU opt-in versus max workspace reuse: `399.9 s -> 382.5 s`, speedup `1.045`, energy delta `0`, rows `94/94`.
-- Large local-field GPU opt-in versus CPU-Gogny: `1243.5 s -> 382.5 s`, speedup `3.251`, energy delta about `-2.0e-6`, rows `94/94`.
+- Large local-field GPU experiment versus max workspace reuse: `399.9 s -> 382.5 s` in one successful run, but the result is not accepted because repeated full audits failed.
 
 Performance conclusion:
 
-- Full large-HFB/device-QP residency is now achievable and faster for the Sn120 even-even, zero-temperature, no-Coulomb D1S target, with the current best measured resident path at `382.5 s`.
+- Full large-HFB/device-QP residency is now achievable and faster for the Sn120 even-even, zero-temperature, no-Coulomb D1S target, with the current best reproducible measured resident path at `399.9 s`.
 - Promotion should still wait for the wider Gogny matrix: at minimum a repeated Sn120 run, Cr50, Pb208 Coulomb-Gaussian, Dy152 constrained, and a run_000014-like large D1S case.
 - The next bottleneck remains HFB eigensolver orchestration: cuSOLVER calls are still per block, `info` is still copied to host per block, and the block loop is still CPU-orchestrated.
 
@@ -396,7 +397,7 @@ Legend:
 - [x] Remove full qp-column D2H from steady iterations in the large opt-in path.
 - [ ] Add selected-column debug shadow mode for large HFB.
 - [ ] Validate against Sn120 and run_000014-like CPU trajectories.
-- [~] Promote only if faster than the 434 s large audit baseline; latest large local-field opt-in audit is faster for Sn120 at `382.5 s`, but broader Gogny coverage is still pending.
+- [~] Promote only if faster than the 434 s large audit baseline and reproducible; the `382.5 s` large local-field audit is faster but rejected because repeated full audits failed.
 
 ### Phase 3: Device-Owned QP, `rk`, and `ak`
 
@@ -428,9 +429,10 @@ Legend:
 - [x] GPU z-block bounds were fixed and validated on Cr50.
 - [x] Test large finite-range GPU `expect()` coordinate reductions against the CPU coordinate loop; shadow deltas are at roundoff for the Sn120 3-iteration canary.
 - [x] Identify why density mirrors cannot yet be reduced to `ro` for large Gogny: host local `field()` still consumes the full density family after `expect()`.
-- [x] Add an opt-in large finite-range local-field GPU path for the no-Coulomb, unconstrained, zero-temperature D1S canary.
-- [x] After large local field residency, retry reduced density mirrors and require the Sn120 3-iteration canary to remain at `ehfb=-1372.789952`.
-- [~] Port or specialize the large finite-range local field stage so it consumes device density families directly; no-Coulomb even-even D1S is opt-in and validated, while Coulomb, constraints, finite temperature, blocking, regularized pairing, and broader forces remain pending.
+- [~] Add an opt-in large finite-range local-field GPU path for the no-Coulomb, unconstrained, zero-temperature D1S canary; short canaries pass, but repeated full audits fail, so the path is gated as unstable.
+- [ ] After large local field residency, retry reduced density mirrors and require repeated full Sn120 audits to complete, not only the 3-iteration canary.
+- [ ] Port or specialize the large finite-range local field stage so it consumes device density families directly without destabilizing the full run.
+- [ ] Revisit final/no-mixing `brout` readbacks only with a dedicated full-run shadow; a simple duplicate-readback latch is not safe.
 - [ ] Fuse or reuse reductions for finite-range direct/exchange/pairing trace products.
 - [ ] Reduce launch gaps between finite-range field phases.
 - [ ] Keep finite-range fields device-owned until packed output consumes them.
@@ -841,7 +843,7 @@ These are planning numbers, not promises. They should be replaced by audited mea
 
 | Path | Current/target | Expected outcome |
 |---|---:|---|
-| Large even-even D1S, current best | 382.5 s | About `3.25x` faster than the 1243.5 s CPU-Gogny control. |
+| Large even-even D1S, reproducible current best | 399.9 s | About `3.11x` faster than the 1243.5 s CPU-Gogny control. |
 | Large even-even after correct device-HFB | 330-370 s | Removes CPU-owned HFB and avoids qp-column D2H. |
 | Large even-even after device `rk/ak` plus GPU Broyden | 270-330 s | Removes major steady bridges and CPU mixing gaps. |
 | Large even-even after trace/launch fusion | 240-300 s | Smoother GPU use, fewer orchestration gaps. |

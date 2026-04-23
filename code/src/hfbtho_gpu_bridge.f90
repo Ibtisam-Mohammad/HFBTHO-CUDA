@@ -126,7 +126,8 @@ Module HFBTHO_GPU
         Subroutine gpu_launch_field_skyrme(nghl, d_scalars, d_ro, d_tau, d_dro, d_dj, d_aka, &
              d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
              d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
-             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp) Bind(C, Name="gpu_launch_field_skyrme")
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) Bind(C, Name="gpu_launch_field_skyrme")
              Use Iso_C_Binding
              Integer(C_Int), Value :: nghl
              Type(C_Ptr), Value :: d_scalars
@@ -134,6 +135,7 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
              Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
              Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         End Subroutine gpu_launch_field_skyrme
 
         Subroutine gpu_launch_pack_skyrme(nghl, nbx, nhhdim, brout_size, qhla_stride, d_id, d_ia, d_ns, d_allibro, d_y, &

@@ -155,6 +155,7 @@ Module HFBTHO_utilities
   Logical, Save :: gogny_large_gpu_expect_enabled = .False.
   Logical, Save :: gogny_large_gpu_field_initialized = .False.
   Logical, Save :: gogny_large_gpu_field_enabled = .False.
+  Logical, Save :: gogny_large_gpu_field_unstable_ok = .False.
   Logical, Save :: gogny_large_gpu_field_runtime_active = .False.
   Logical, Save :: metadata_rkak_shadow_initialized = .False.
   Logical, Save :: metadata_rkak_shadow_enabled = .False.
@@ -682,7 +683,10 @@ Contains
   Subroutine init_gogny_large_gpu_field()
     If(gogny_large_gpu_field_initialized) Return
     gogny_large_gpu_field_enabled = .False.
+    gogny_large_gpu_field_unstable_ok = .False.
     Call load_rkak_golden_logical_env('HFBTHO_GOGNY_LARGE_GPU_FIELD', gogny_large_gpu_field_enabled)
+    Call load_rkak_golden_logical_env('HFBTHO_GOGNY_LARGE_GPU_FIELD_UNSTABLE_OK', gogny_large_gpu_field_unstable_ok)
+    gogny_large_gpu_field_enabled = gogny_large_gpu_field_enabled .And. gogny_large_gpu_field_unstable_ok
     gogny_large_gpu_field_initialized = .True.
   End Subroutine init_gogny_large_gpu_field
   !=======================================================================

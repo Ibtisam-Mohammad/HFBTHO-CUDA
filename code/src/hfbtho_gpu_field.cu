@@ -12,7 +12,9 @@ __global__ void k_field_skyrme(
     double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
     double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
     double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
-    double* d_vhbn, double* d_vhbp
+    double* d_vhbn, double* d_vhbp,
+    double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+    double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
 ) {
     int ihli = blockIdx.x * blockDim.x + threadIdx.x;
     if (ihli >= nghl) return;
@@ -124,6 +126,10 @@ __global__ void k_field_skyrme(
     // The rest (tensor, surface spin, etc) are zero for D1S
     d_vrn[ihli] = 0.0; d_vrp[ihli] = 0.0;
     d_vzn[ihli] = 0.0; d_vzp[ihli] = 0.0;
+    d_vSZFIn[ihli] = 0.0; d_vSFIZn[ihli] = 0.0;
+    d_vSRFIn[ihli] = 0.0; d_vSFIRn[ihli] = 0.0;
+    d_vSZFIp[ihli] = 0.0; d_vSFIZp[ihli] = 0.0;
+    d_vSRFIp[ihli] = 0.0; d_vSFIRp[ihli] = 0.0;
 }
 
 extern "C" {
@@ -137,14 +143,17 @@ extern "C" {
         double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
         double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
         double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
-        double* d_vhbn, double* d_vhbp
+        double* d_vhbn, double* d_vhbp,
+        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
     ) {
         int threads = 256;
         int blocks = (nghl + threads - 1) / threads;
         k_field_skyrme<<<blocks, threads>>>(
             nghl, d_scalars,
             d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
-            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         );
         cudaDeviceSynchronize();
     }

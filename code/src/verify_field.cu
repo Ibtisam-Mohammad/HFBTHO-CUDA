@@ -20,7 +20,9 @@ extern "C" {
         double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
         double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
         double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
-        double* d_vhbn, double* d_vhbp
+        double* d_vhbn, double* d_vhbp,
+        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
     );
 }
 
@@ -83,6 +85,7 @@ int main() {
 
     // Allocate output device arrays
     double *d_vn, *d_vp, *d_dvn, *d_dvp, *d_vrn, *d_vrp, *d_vzn, *d_vzp, *d_vdn, *d_vdp, *d_vsn, *d_vsp, *d_vhbn, *d_vhbp;
+    double *d_vSZFIn, *d_vSFIZn, *d_vSRFIn, *d_vSFIRn, *d_vSZFIp, *d_vSFIZp, *d_vSRFIp, *d_vSFIRp;
     cudaMalloc(&d_vn, nghl * sizeof(double)); cudaMalloc(&d_vp, nghl * sizeof(double));
     cudaMalloc(&d_dvn, nghl * sizeof(double)); cudaMalloc(&d_dvp, nghl * sizeof(double));
     cudaMalloc(&d_vrn, nghl * sizeof(double)); cudaMalloc(&d_vrp, nghl * sizeof(double));
@@ -90,12 +93,17 @@ int main() {
     cudaMalloc(&d_vdn, nghl * sizeof(double)); cudaMalloc(&d_vdp, nghl * sizeof(double));
     cudaMalloc(&d_vsn, nghl * sizeof(double)); cudaMalloc(&d_vsp, nghl * sizeof(double));
     cudaMalloc(&d_vhbn, nghl * sizeof(double)); cudaMalloc(&d_vhbp, nghl * sizeof(double));
+    cudaMalloc(&d_vSZFIn, nghl * sizeof(double)); cudaMalloc(&d_vSFIZn, nghl * sizeof(double));
+    cudaMalloc(&d_vSRFIn, nghl * sizeof(double)); cudaMalloc(&d_vSFIRn, nghl * sizeof(double));
+    cudaMalloc(&d_vSZFIp, nghl * sizeof(double)); cudaMalloc(&d_vSFIZp, nghl * sizeof(double));
+    cudaMalloc(&d_vSRFIp, nghl * sizeof(double)); cudaMalloc(&d_vSFIRp, nghl * sizeof(double));
 
     // Launch Field Kernel
     gpu_launch_field_skyrme(
         nghl, d_scalars,
         d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
-        d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+        d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+        d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
     );
 
     cudaDeviceSynchronize();

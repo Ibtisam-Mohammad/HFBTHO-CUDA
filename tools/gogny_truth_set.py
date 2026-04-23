@@ -275,24 +275,12 @@ def mode_env(mode: str) -> dict[str, str]:
         "HFBTHO_GOGNY_LARGE_GPU_EXPECT": "1",
         "HFBTHO_EXPECT_SKIP_ITER_J": "1",
     }
-    large_device_field = large_device_expect | {
-        "HFBTHO_GOGNY_LARGE_GPU_FIELD": "1",
-    }
     if mode == "gpu-large-device-expect":
         return base | large_device_expect
     if mode == "gpu-large-device-expect-audit":
         return base | large_device_expect | {"HFBTHO_GPU_TRANSFER_AUDIT": "1"}
     if mode == "gpu-large-device-expect-trace":
         return base | large_device_expect | {
-            "HFBTHO_GPU_TRANSFER_AUDIT": "1",
-            "HFBTHO_HFBDIAG_TRACE": "1",
-        }
-    if mode == "gpu-large-device-field":
-        return base | large_device_field
-    if mode == "gpu-large-device-field-audit":
-        return base | large_device_field | {"HFBTHO_GPU_TRANSFER_AUDIT": "1"}
-    if mode == "gpu-large-device-field-trace":
-        return base | large_device_field | {
             "HFBTHO_GPU_TRANSFER_AUDIT": "1",
             "HFBTHO_HFBDIAG_TRACE": "1",
         }
@@ -886,9 +874,6 @@ def build_parser() -> argparse.ArgumentParser:
             "gpu-large-device-expect",
             "gpu-large-device-expect-audit",
             "gpu-large-device-expect-trace",
-            "gpu-large-device-field",
-            "gpu-large-device-field-audit",
-            "gpu-large-device-field-trace",
             "cpu-gogny",
         ),
         default=None,

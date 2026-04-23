@@ -5728,7 +5728,9 @@ Contains
                 d_vzn_persist, d_vzp_persist, &
                 d_vdn_persist, d_vdp_persist, &
                 d_vsn_persist, d_vsp_persist, &
-                d_vhbn_persist, d_vhbp_persist)
+                d_vhbn_persist, d_vhbp_persist, &
+                d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+                d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
 
           Call gpu_free(d_scalars)
           If(large_gogny_gpu_field_active) Call set_gogny_large_gpu_field_runtime_active(.True.)
