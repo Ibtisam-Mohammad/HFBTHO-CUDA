@@ -119,6 +119,13 @@ void gpu_get_vector_segment_d2h(int offset, int nvals, double* d_ptr, double* h_
     CHECK_CUDA(cudaMemcpy(h_ptr, d_ptr + offset, size, cudaMemcpyDeviceToHost));
 }
 
+void gpu_debug_last_error(int clear_error, int* ierr) {
+    cudaError_t err = clear_error ? cudaGetLastError() : cudaPeekAtLastError();
+    if (ierr != NULL) {
+        *ierr = (int)err;
+    }
+}
+
 void gpu_copy_matrix_h2d(int rows, int cols, double* h_ptr, double* d_ptr) {
     size_t size = (size_t)rows * cols * sizeof(double);
     if (h_ptr == NULL || d_ptr == NULL) {

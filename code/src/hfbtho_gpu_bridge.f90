@@ -60,6 +60,12 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: h_data(*)
         End Subroutine gpu_get_vector_segment_d2h
 
+        Subroutine gpu_debug_last_error(clear_error, ierr) Bind(C, Name="gpu_debug_last_error")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: clear_error
+            Integer(C_Int), Intent(Out) :: ierr
+        End Subroutine gpu_debug_last_error
+
         Subroutine gpu_launch_potential_kernel(d_ro, d_U, dim) Bind(C, Name="gpu_launch_potential_kernel")
           Use Iso_C_Binding
           Type(C_Ptr), Value :: d_ro

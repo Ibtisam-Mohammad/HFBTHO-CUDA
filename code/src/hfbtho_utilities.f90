@@ -112,6 +112,8 @@ Module HFBTHO_utilities
 
   Logical, Save, Public :: gpu_transfer_audit_enabled = .False.
   Logical, Save :: gpu_transfer_audit_initialized = .False.
+  Logical, Save :: gpu_stage_error_trace_initialized = .False.
+  Logical, Save :: gpu_stage_error_trace_enabled = .False.
   Integer(i8), Save :: gpu_transfer_iter_h2d_bytes = 0_i8, gpu_transfer_iter_d2h_bytes = 0_i8
   Integer(i8), Save :: gpu_transfer_total_h2d_bytes = 0_i8, gpu_transfer_total_d2h_bytes = 0_i8
   Real(pr), Save :: gpu_transfer_iter_h2d_time = zero, gpu_transfer_iter_d2h_time = zero
@@ -157,6 +159,12 @@ Module HFBTHO_utilities
   Logical, Save :: gogny_large_gpu_field_enabled = .False.
   Logical, Save :: gogny_large_gpu_field_unstable_ok = .False.
   Logical, Save :: gogny_large_gpu_field_runtime_active = .False.
+  Logical, Save :: gogny_large_gpu_field_shadow_initialized = .False.
+  Logical, Save :: gogny_large_gpu_field_shadow_enabled = .False.
+  Integer(ipr), Save :: gogny_large_gpu_field_shadow_iteration = 2
+  Logical, Save :: gogny_broyden_shadow_initialized = .False.
+  Logical, Save :: gogny_broyden_shadow_enabled = .False.
+  Integer(ipr), Save :: gogny_broyden_shadow_iteration = 2
   Logical, Save :: metadata_rkak_shadow_initialized = .False.
   Logical, Save :: metadata_rkak_shadow_enabled = .False.
   Integer(ipr), Save :: metadata_rkak_shadow_iteration = 1
@@ -261,6 +269,51 @@ Contains
 
     gpu_transfer_audit_initialized = .True.
   End Subroutine init_gpu_transfer_audit
+  !=======================================================================
+  !> Initialize optional GPU stage-error tracing from the environment
+  !=======================================================================
+  Subroutine init_gpu_stage_error_trace()
+    Character(Len=32) :: env_value
+    Integer(ipr) :: env_length, env_status
+
+    If(gpu_stage_error_trace_initialized) Return
+
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_GPU_STAGE_ERROR_TRACE', env_value, Length=env_length, Status=env_status)
+
+    gpu_stage_error_trace_enabled = .False.
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('0','f','F','n','N')
+          gpu_stage_error_trace_enabled = .False.
+       Case Default
+          gpu_stage_error_trace_enabled = .True.
+       End Select
+    End If
+
+    gpu_stage_error_trace_initialized = .True.
+  End Subroutine init_gpu_stage_error_trace
+  !=======================================================================
+  !> Whether optional GPU stage-error tracing is enabled
+  !=======================================================================
+  Logical Function gpu_stage_error_trace_is_enabled()
+    Call init_gpu_stage_error_trace()
+    gpu_stage_error_trace_is_enabled = gpu_stage_error_trace_enabled
+  End Function gpu_stage_error_trace_is_enabled
+  !=======================================================================
+  !> Report a CUDA last-error code at a named stage when tracing is enabled
+  !=======================================================================
+  Subroutine gpu_stage_error_report(iteration, stage_label, ierr)
+    Integer(ipr), Intent(In) :: iteration, ierr
+    Character(Len=*), Intent(In) :: stage_label
+
+    If((.Not. gpu_stage_error_trace_is_enabled()) .Or. ierr == 0) Return
+    Write(*,'(a,1x,a,i0,1x,a,a,1x,a,i0)') '[GPU_STAGE_ERROR]', 'iter=', iteration, &
+         'stage=', Trim(stage_label), 'code=', ierr
+    Call Flush(6)
+  End Subroutine gpu_stage_error_report
   !=======================================================================
   !> Reset per-iteration GPU transfer counters
   !=======================================================================
@@ -710,6 +763,108 @@ Contains
   Logical Function gogny_large_gpu_field_runtime_is_active()
     gogny_large_gpu_field_runtime_is_active = gogny_large_gpu_field_runtime_active
   End Function gogny_large_gpu_field_runtime_is_active
+  !=======================================================================
+  !> Initialize optional large Gogny local-field shadow comparison
+  !=======================================================================
+  Subroutine init_gogny_large_gpu_field_shadow()
+    If(gogny_large_gpu_field_shadow_initialized) Return
+    gogny_large_gpu_field_shadow_enabled = .False.
+    gogny_large_gpu_field_shadow_iteration = 2
+    Call load_rkak_golden_logical_env('HFBTHO_GOGNY_FIELD_SHADOW', gogny_large_gpu_field_shadow_enabled)
+    Call load_rkak_golden_integer_env('HFBTHO_GOGNY_FIELD_ITER', gogny_large_gpu_field_shadow_iteration)
+    gogny_large_gpu_field_shadow_initialized = .True.
+  End Subroutine init_gogny_large_gpu_field_shadow
+  !=======================================================================
+  !> Whether large Gogny local fields should be shadow-compared on one iteration
+  !=======================================================================
+  Logical Function gogny_large_gpu_field_shadow_is_enabled()
+    Call init_gogny_large_gpu_field_shadow()
+    gogny_large_gpu_field_shadow_is_enabled = gogny_large_gpu_field_shadow_enabled
+  End Function gogny_large_gpu_field_shadow_is_enabled
+  !=======================================================================
+  !> Which iteration should fire the large Gogny local-field shadow
+  !=======================================================================
+  Integer(ipr) Function gogny_large_gpu_field_shadow_target_iteration()
+    Call init_gogny_large_gpu_field_shadow()
+    gogny_large_gpu_field_shadow_target_iteration = gogny_large_gpu_field_shadow_iteration
+  End Function gogny_large_gpu_field_shadow_target_iteration
+  !=======================================================================
+  !> Report CPU vs GPU differences for one large Gogny local-field array
+  !=======================================================================
+  Subroutine gogny_large_gpu_field_shadow_report(iteration, field_label, cpu_vals, gpu_vals)
+    Integer(ipr), Intent(In) :: iteration
+    Character(Len=*), Intent(In) :: field_label
+    Real(pr), Intent(In) :: cpu_vals(:), gpu_vals(:)
+    Integer(ipr) :: i, imax
+    Real(pr) :: max_abs, diff
+
+    max_abs = zero
+    imax = 1
+    Do i=1, Min(Size(cpu_vals), Size(gpu_vals))
+       diff = Abs(cpu_vals(i) - gpu_vals(i))
+       If(diff > max_abs) Then
+          max_abs = diff
+          imax = i
+       End If
+    End Do
+
+    Write(*,'(a,i0,1x,a,1x,a,es14.6,1x,a,i0,1x,a,es14.6,1x,a,es14.6)') &
+         '[GOGNY_FIELD_SHADOW] iter=', iteration, Trim(field_label), 'max|d|=', max_abs, 'idx=', imax, &
+         'cpu=', cpu_vals(imax), 'gpu=', gpu_vals(imax)
+    Call Flush(6)
+  End Subroutine gogny_large_gpu_field_shadow_report
+  !=======================================================================
+  !> Initialize optional large Gogny GPU-Broyden shadow comparison
+  !=======================================================================
+  Subroutine init_gogny_broyden_shadow()
+    If(gogny_broyden_shadow_initialized) Return
+    gogny_broyden_shadow_enabled = .False.
+    gogny_broyden_shadow_iteration = 2
+    Call load_rkak_golden_logical_env('HFBTHO_GOGNY_BROYDEN_SHADOW', gogny_broyden_shadow_enabled)
+    Call load_rkak_golden_integer_env('HFBTHO_GOGNY_BROYDEN_ITER', gogny_broyden_shadow_iteration)
+    gogny_broyden_shadow_initialized = .True.
+  End Subroutine init_gogny_broyden_shadow
+  !=======================================================================
+  !> Whether the large Gogny GPU-Broyden shadow harness is enabled
+  !=======================================================================
+  Logical Function gogny_broyden_shadow_is_enabled()
+    Call init_gogny_broyden_shadow()
+    gogny_broyden_shadow_is_enabled = gogny_broyden_shadow_enabled
+  End Function gogny_broyden_shadow_is_enabled
+  !=======================================================================
+  !> Which iteration should fire the large Gogny GPU-Broyden shadow report
+  !=======================================================================
+  Integer(ipr) Function gogny_broyden_shadow_target_iteration()
+    Call init_gogny_broyden_shadow()
+    gogny_broyden_shadow_target_iteration = gogny_broyden_shadow_iteration
+  End Function gogny_broyden_shadow_target_iteration
+  !=======================================================================
+  !> Report CPU-shadow vs GPU Broyden differences
+  !=======================================================================
+  Subroutine gogny_broyden_shadow_report(iteration, cpu_si, gpu_si, cpu_bbroyden, gpu_bbroyden, cpu_vals, gpu_vals)
+    Integer(ipr), Intent(In) :: iteration
+    Real(pr), Intent(In) :: cpu_si, gpu_si
+    Character(1), Intent(In) :: cpu_bbroyden, gpu_bbroyden
+    Real(pr), Intent(In) :: cpu_vals(:), gpu_vals(:)
+    Integer(ipr) :: i, imax
+    Real(pr) :: max_abs, diff
+
+    max_abs = zero
+    imax = 1
+    Do i=1, Min(Size(cpu_vals), Size(gpu_vals))
+       diff = Abs(cpu_vals(i) - gpu_vals(i))
+       If(diff > max_abs) Then
+          max_abs = diff
+          imax = i
+       End If
+    End Do
+
+    Write(*,'(a,i0,1x,a,es14.6,1x,a,i0,1x,a,es14.6,1x,a,es14.6,1x,a,a,1x,a,a)') &
+         '[GOGNY_BROYDEN_SHADOW] iter=', iteration, 'max|d|=', max_abs, 'idx=', imax, &
+         'cpu=', cpu_vals(imax), 'gpu=', gpu_vals(imax), 'cpu_mix=', cpu_bbroyden, 'gpu_mix=', gpu_bbroyden
+    Write(*,'(a,i0,1x,a,es14.6,1x,a,es14.6)') '[GOGNY_BROYDEN_SHADOW_SI] iter=', iteration, 'cpu_si=', cpu_si, 'gpu_si=', gpu_si
+    Call Flush(6)
+  End Subroutine gogny_broyden_shadow_report
   !=======================================================================
   !> Initialize targeted metadata/rkak shadow comparison
   !=======================================================================

@@ -1289,8 +1289,13 @@ Contains
     Use HFBTHO_Lipkin, Only : ala2
     Use UNEDF, Only : finite_range, coulomb_gaussian
     Use HFBTHO_utilities, Only : rkak_golden_handle, hfbdiag_gpu_is_enabled, hfbdiag_gpu_large_is_enabled, hfbdiag_trace_is_enabled, &
-                                 gogny_residency_trace_is_enabled, gogny_gpu_broyden_is_enabled
+                                 gogny_residency_trace_is_enabled, gogny_gpu_broyden_is_enabled, &
+                                 gpu_stage_error_trace_is_enabled, gpu_stage_error_report
     Use, Intrinsic :: IEEE_ARITHMETIC
+    Use Iso_C_Binding, Only : C_Int
+#if(USE_GPU==1)
+    Use HFBTHO_GPU, Only : gpu_debug_last_error
+#endif
     Use HFBTHO_GPU_State, Only : gpu_state_sync_rkak_host_to_device, gpu_state_mark_rkak_dirty, gpu_state_rkak_is_ready, &
                                  gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready, &
                                  gpu_state_density_buffers_ready
@@ -1309,6 +1314,7 @@ Contains
     Integer(ipr) :: iw,it,ite,audit_t0
     Integer(ipr) :: wct1,wct2,countrate,countmax
     Integer(ipr) :: wct_tmp1, wct_tmp2
+    Integer(C_Int) :: gpu_stage_ierr
     Real(pr) :: time_diag, time_expect, time_field, time_gamdel
     Logical :: iter_conv, do_broyden, exit_loop, iter_trace_enabled, gogny_residency_trace_enabled_local
     Logical :: brin_device_owner, rkak_device_owner, density_device_owner, field_device_owner, broyden_device_owner
@@ -1428,6 +1434,12 @@ Contains
           Return
        End If
        Call gpu_transfer_audit_reset_iteration(iiter)
+#if(USE_GPU==1)
+       If(gpu_stage_error_trace_is_enabled()) Then
+          Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)
+          Call gpu_stage_error_report(iiter, 'iter_begin_clear', Int(gpu_stage_ierr, ipr))
+       End If
+#endif
        !-------------------------------------------------
        ! hfbdiag
        !-------------------------------------------------
@@ -1491,6 +1503,12 @@ Contains
           Write(*,'(a,a,i0,a,es13.5)') '[ITER_TRACE] diag_stage_end', ' iter=', iiter, ' seconds=', time_diag
           Call Flush(6)
        End If
+#if(USE_GPU==1)
+       If(gpu_stage_error_trace_is_enabled()) Then
+          Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
+          Call gpu_stage_error_report(iiter, 'post_diag', Int(gpu_stage_ierr, ipr))
+       End If
+#endif
        !-------------------------------------------------
        ! expect (->densit, coulomb), field, gamdel
        !-------------------------------------------------
@@ -1506,6 +1524,12 @@ Contains
           Write(*,'(a,a,i0,a,es13.5)') '[ITER_TRACE] expect_end', ' iter=', iiter, ' seconds=', time_expect
           Call Flush(6)
        End If
+#if(USE_GPU==1)
+       If(gpu_stage_error_trace_is_enabled()) Then
+          Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
+          Call gpu_stage_error_report(iiter, 'post_expect', Int(gpu_stage_ierr, ipr))
+       End If
+#endif
 
        If(numberCons > 0) Call getLagrange(ite) ! new Lagrange parameters for constraints
        If(ierror_flag /= 0) Return
@@ -1522,6 +1546,12 @@ Contains
           Write(*,'(a,a,i0,a,es13.5)') '[ITER_TRACE] field_end', ' iter=', iiter, ' seconds=', time_field
           Call Flush(6)
        End If
+#if(USE_GPU==1)
+       If(gpu_stage_error_trace_is_enabled()) Then
+          Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
+          Call gpu_stage_error_report(iiter, 'post_field', Int(gpu_stage_ierr, ipr))
+       End If
+#endif
 
        If(ierror_flag /= 0) Return
        Call system_clock(wct_tmp1,countrate,countmax)
@@ -1536,6 +1566,12 @@ Contains
           Write(*,'(a,a,i0,a,es13.5)') '[ITER_TRACE] gamdel_end', ' iter=', iiter, ' seconds=', time_gamdel
           Call Flush(6)
        End If
+#if(USE_GPU==1)
+       If(gpu_stage_error_trace_is_enabled()) Then
+          Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
+          Call gpu_stage_error_report(iiter, 'post_gamdel', Int(gpu_stage_ierr, ipr))
+       End If
+#endif
        If(ierror_flag /= 0) Return
        !-------------------------------------------------
        ! Dumping control (old linear mixing)
@@ -5647,8 +5683,10 @@ Contains
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp, &
                        aka,ro,tau,dro,dj,NABLAR,NABLAZ,SZFI,SFIZ,SRFI,SFIR,vDHartree, &
                        itmin,itmax,neckLag,bz,icou,cou,coex,rho_c,pairing_regularization,pwi,ala, &
-                       MEFFn,MEFFp,hb0n,hb0p,geff_inv,lambdaMax,debug_solver,facECM,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00
-    Use HFBTHO_utilities, Only : gogny_large_gpu_field_is_enabled, set_gogny_large_gpu_field_runtime_active
+                       MEFFn,MEFFp,hb0n,hb0p,geff_inv,lambdaMax,debug_solver,facECM,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00,iiter
+    Use HFBTHO_utilities, Only : gogny_large_gpu_field_is_enabled, set_gogny_large_gpu_field_runtime_active, &
+                                 gogny_large_gpu_field_shadow_is_enabled, gogny_large_gpu_field_shadow_target_iteration, &
+                                 gogny_large_gpu_field_shadow_report
 
     Integer(ipr) :: it,ita,ihli,lambda,icons
     Real(pr) :: rsa0,z,rrr,rear_pair
@@ -5660,10 +5698,14 @@ Contains
     Real(pr), Dimension(0:lambdaMax) :: Qval
     Real(pr),Dimension(2) :: pUr,pUt,pUNr,pUNz,pUDr,pUDj,pUFIZ,pUZFI,pUFIR,pURFI
     Real(pr),Dimension(2) :: tUr,tUt,tUNr,tUNz,tUDr,tUDj,tUFIZ,tUZFI,tUFIR,tURFI
-    Logical :: large_gogny_gpu_field_active
+    Logical :: large_gogny_gpu_field_active, do_large_gogny_field_shadow
+    Real(pr), Allocatable :: gpu_field_shadow(:,:)
+
+    Integer(ipr), Parameter :: n_gogny_field_shadow_arrays = 22
 
     If(debug_solver >= 1) Call get_CPU_time('field',0)
     Call set_gogny_large_gpu_field_runtime_active(.False.)
+    do_large_gogny_field_shadow = .False.
 
     ! [DEBUG_INIT] Explicitly zero Field arrays locally
     vhbn = ZERO; vn = ZERO; vrn = ZERO; vzn = ZERO; vdn = ZERO; vsn = ZERO; dvn = ZERO;
@@ -5676,6 +5718,8 @@ Contains
     large_gogny_gpu_field_active = (n00 > 12) .And. finite_range .And. gogny_large_gpu_field_is_enabled() .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (icou == 0) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+    do_large_gogny_field_shadow = large_gogny_gpu_field_active .And. gogny_large_gpu_field_shadow_is_enabled() .And. &
+         iiter == gogny_large_gpu_field_shadow_target_iteration()
     If(((n00 <= 12) .And. (.Not. finite_range) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0))) .Or. large_gogny_gpu_field_active) Then
@@ -5732,11 +5776,40 @@ Contains
                 d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                 d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
 
+          If(do_large_gogny_field_shadow) Then
+             If(Allocated(gpu_field_shadow)) Deallocate(gpu_field_shadow)
+             Allocate(gpu_field_shadow(nghl, n_gogny_field_shadow_arrays))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vn_persist, gpu_field_shadow(:, 1))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vp_persist, gpu_field_shadow(:, 2))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_dvn_persist, gpu_field_shadow(:, 3))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_dvp_persist, gpu_field_shadow(:, 4))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vrn_persist, gpu_field_shadow(:, 5))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vrp_persist, gpu_field_shadow(:, 6))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vzn_persist, gpu_field_shadow(:, 7))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vzp_persist, gpu_field_shadow(:, 8))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vdn_persist, gpu_field_shadow(:, 9))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vdp_persist, gpu_field_shadow(:,10))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsn_persist, gpu_field_shadow(:,11))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsp_persist, gpu_field_shadow(:,12))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbn_persist, gpu_field_shadow(:,13))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbp_persist, gpu_field_shadow(:,14))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSZFIn_persist, gpu_field_shadow(:,15))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIZn_persist, gpu_field_shadow(:,16))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSRFIn_persist, gpu_field_shadow(:,17))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIRn_persist, gpu_field_shadow(:,18))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSZFIp_persist, gpu_field_shadow(:,19))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIZp_persist, gpu_field_shadow(:,20))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSRFIp_persist, gpu_field_shadow(:,21))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIRp_persist, gpu_field_shadow(:,22))
+          End If
+
           Call gpu_free(d_scalars)
-          If(large_gogny_gpu_field_active) Call set_gogny_large_gpu_field_runtime_active(.True.)
+          If(large_gogny_gpu_field_active .And. (.Not. do_large_gogny_field_shadow)) Call set_gogny_large_gpu_field_runtime_active(.True.)
        End Block
-       ! Skip CPU loop
-       goto 7777
+       If(.Not. do_large_gogny_field_shadow) Then
+          ! Skip CPU loop
+          goto 7777
+       End If
     End If
 #endif
 
@@ -6049,6 +6122,31 @@ Contains
     End Do !ihli
 #if(USE_GPU==1)
 7777 continue
+    If(do_large_gogny_field_shadow .And. Allocated(gpu_field_shadow)) Then
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vn', vn, gpu_field_shadow(:, 1))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vp', vp, gpu_field_shadow(:, 2))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'dvn', dvn, gpu_field_shadow(:, 3))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'dvp', dvp, gpu_field_shadow(:, 4))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vrn', vrn, gpu_field_shadow(:, 5))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vrp', vrp, gpu_field_shadow(:, 6))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vzn', vzn, gpu_field_shadow(:, 7))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vzp', vzp, gpu_field_shadow(:, 8))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vdn', vdn, gpu_field_shadow(:, 9))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vdp', vdp, gpu_field_shadow(:,10))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vsn', vsn, gpu_field_shadow(:,11))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vsp', vsp, gpu_field_shadow(:,12))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vhbn', vhbn, gpu_field_shadow(:,13))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vhbp', vhbp, gpu_field_shadow(:,14))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vSZFIn', vSZFIn, gpu_field_shadow(:,15))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vSFIZn', vSFIZn, gpu_field_shadow(:,16))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vSRFIn', vSRFIn, gpu_field_shadow(:,17))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vSFIRn', vSFIRn, gpu_field_shadow(:,18))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vSZFIp', vSZFIp, gpu_field_shadow(:,19))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vSFIZp', vSFIZp, gpu_field_shadow(:,20))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vSRFIp', vSRFIp, gpu_field_shadow(:,21))
+       Call gogny_large_gpu_field_shadow_report(iiter, 'vSFIRp', vSFIRp, gpu_field_shadow(:,22))
+       Deallocate(gpu_field_shadow)
+    End If
 #endif
 
     If(debug_solver >= 1) Call get_CPU_time('field',1)
@@ -6099,7 +6197,9 @@ Contains
     Use HFBTHO_Lipkin, Only : ala2
     Use HFBTHO_Gogny, Only : gamdel_gogny, gogny_fields_device_authoritative
     Use HFBTHO_utilities, Only : gogny_residency_trace_is_enabled, gogny_gpu_broyden_is_enabled, hfbdiag_gpu_is_enabled, &
-                                 hfbdiag_gpu_large_is_enabled, gogny_large_gpu_field_runtime_is_active
+                                 hfbdiag_gpu_large_is_enabled, gogny_large_gpu_field_runtime_is_active, &
+                                 gogny_broyden_shadow_is_enabled, gogny_broyden_shadow_target_iteration, &
+                                 gogny_broyden_shadow_report
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
                        y_opt,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,ns,kindhfb,rk,wct_gogny,lambdaMax, &
@@ -6138,9 +6238,13 @@ Contains
     Logical :: fields_synced_for_pack
     Logical :: brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, gogny_residency_trace_enabled_local
     Logical :: allow_gogny_gpu_broyden, gpu_broyden_used
+    Logical :: do_gogny_broyden_shadow
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
     Real(pr), Allocatable :: brout_shadow(:)
+    Real(pr), Allocatable :: broyden_shadow_vout(:), broyden_shadow_vin(:), broyden_gpu_vin(:)
+    Real(pr) :: si_shadow
+    Character(1) :: bbroyden_shadow
     
     If(neck_constraints) Call QNFIND()
     used_cpu_pack_fallback = .False.
@@ -6149,6 +6253,7 @@ Contains
     brin_h2d_after_cpu_mix = .False.
     allow_gogny_gpu_broyden = .False.
     gpu_broyden_used = .False.
+    do_gogny_broyden_shadow = .False.
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     do_brpack_shadow = finite_range .And. brpack_shadow_is_enabled() .And. iiter == brpack_shadow_target_iteration()
     gogny_gpu_requested = .True.
@@ -6255,8 +6360,8 @@ Contains
              d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
              d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
              Main_State%d_brout)
-             
-       goto 7778
+
+       If(.Not. do_brpack_shadow) goto 7778
 7779 continue
     End Block
 #endif
@@ -6573,12 +6678,62 @@ Contains
             (.Not. Any(nkblo_INI /= 0)) .And. gpu_state_brin_is_ready()
 
        If(finite_range .And. allow_gogny_gpu_broyden) Then
+          do_gogny_broyden_shadow = gogny_broyden_shadow_is_enabled()
+          If(do_gogny_broyden_shadow) Then
+             Block
+                Use Iso_C_Binding
+                Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
+                Use HFBTHO, Only : Main_State
+                Integer(C_Int) :: c_broyden_size
+
+                If(neck_constraints) Then
+                   c_broyden_size = Int(nhhdim4+lambdaMax+2, C_Int)
+                Else
+                   c_broyden_size = Int(nhhdim4+lambdaMax, C_Int)
+                End If
+
+                If(Allocated(broyden_shadow_vout)) Deallocate(broyden_shadow_vout)
+                If(Allocated(broyden_shadow_vin)) Deallocate(broyden_shadow_vin)
+                Allocate(broyden_shadow_vout(c_broyden_size), broyden_shadow_vin(c_broyden_size))
+
+                Call gpu_get_matrix_d2h(c_broyden_size, 1_C_Int, Main_State%d_brout, broyden_shadow_vout)
+                Call gpu_get_matrix_d2h(c_broyden_size, 1_C_Int, Main_State%d_brin, broyden_shadow_vin)
+             End Block
+             If(neck_constraints) Then
+                Call broyden_min_shadow(nhhdim4+lambdaMax+2, broyden_shadow_vout, broyden_shadow_vin, alphamix, si_shadow, iiter, nbroyden, bbroyden_shadow)
+             Else
+                Call broyden_min_shadow(nhhdim4+lambdaMax, broyden_shadow_vout, broyden_shadow_vin, alphamix, si_shadow, iiter, nbroyden, bbroyden_shadow)
+             End If
+          End If
+
           If(neck_constraints) Then
              Call gpu_broyden_update(Int(nhhdim4+lambdaMax+2, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
           Else
              Call gpu_broyden_update(Int(nhhdim4+lambdaMax, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
           End If
           gpu_broyden_used = .True.
+          If(do_gogny_broyden_shadow .And. iiter == gogny_broyden_shadow_target_iteration()) Then
+             Block
+                Use Iso_C_Binding
+                Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
+                Use HFBTHO, Only : Main_State
+                Integer(C_Int) :: c_broyden_size
+
+                If(neck_constraints) Then
+                   c_broyden_size = Int(nhhdim4+lambdaMax+2, C_Int)
+                Else
+                   c_broyden_size = Int(nhhdim4+lambdaMax, C_Int)
+                End If
+
+                If(Allocated(broyden_gpu_vin)) Deallocate(broyden_gpu_vin)
+                Allocate(broyden_gpu_vin(c_broyden_size))
+                Call gpu_get_matrix_d2h(c_broyden_size, 1_C_Int, Main_State%d_brin, broyden_gpu_vin)
+             End Block
+             Call gogny_broyden_shadow_report(iiter, si_shadow, si, bbroyden_shadow, bbroyden, broyden_shadow_vin, broyden_gpu_vin)
+             Deallocate(broyden_gpu_vin)
+          End If
+          If(Allocated(broyden_shadow_vout)) Deallocate(broyden_shadow_vout)
+          If(Allocated(broyden_shadow_vin)) Deallocate(broyden_shadow_vin)
           Call gpu_state_mark_brin_ready()
           goto 7780
        End If
@@ -6865,6 +7020,102 @@ Contains
     End If
 
   End Subroutine broyden_min
+  !=======================================================================
+  !> Shadow copy of Broyden with private saved history for GPU-comparison runs
+  !=======================================================================
+  Subroutine broyden_min_shadow(N,vout,vin,alpha,si,iter,M,bbroyden)
+    Use HFBTHO_utilities, Only: pr,ipr
+    Use HFBTHO, Only: ierror_flag,ierror_info,xmix
+
+    Integer(ipr), Intent(In) :: N,iter,M
+    Real(pr), Intent(In) :: alpha
+    Real(pr), Intent(Out) :: si
+    Character(1), Intent(Out) :: bbroyden
+    Real(pr), Intent(InOut) :: vout(N),vin(N)
+
+    Integer(ipr) :: i,j,iter_used,ipos,inext,info
+    Integer(ipr), Allocatable, Save :: iwork_shadow(:)
+    Real(pr), Allocatable, Save :: beta_shadow(:,:),work_shadow(:)
+    Real(pr), Allocatable, Save :: df_shadow(:,:),dv_shadow(:,:),curv_shadow(:)
+    Real(pr), Save :: w0_shadow
+    Real(pr) :: normi,gamma,curvature,sf
+    Real(pr) :: DNRM2,DDOT
+
+    sf=-1.0_pr; Call DAXPY(N,sf,vin,1,vout,1)
+    si=Maxval(Abs(vout))
+    If(M <= 0) Then
+       bbroyden='L'; Call DAXPY(N,xmix,vout,1,vin,1)
+       Return
+    End If
+    If(iter == 0) Then
+       bbroyden='L'; Call DAXPY(N,alpha,vout,1,vin,1)
+       Return
+    End If
+
+    iter_used=Min(iter-1,M)
+    ipos=iter-1-((iter-2)/M)*M
+    inext=iter-((iter-1)/M)*M
+    If(iter == 1) Then
+       w0_shadow=0.010_pr
+       If(Allocated(df_shadow)) Deallocate(curv_shadow,df_shadow,dv_shadow,beta_shadow,work_shadow,iwork_shadow)
+       Allocate(curv_shadow(N),df_shadow(N,M),dv_shadow(N,M),beta_shadow(M,M),work_shadow(M),iwork_shadow(M))
+    Else
+       df_shadow(:,ipos)=vout(:)-df_shadow(:,ipos)
+       dv_shadow(:,ipos)=vin(:)-dv_shadow(:,ipos)
+       Normi=1.0_pr/Sqrt((DNRM2(N,df_shadow(1,ipos),1))**2)
+       Call DSCAL(N,Normi,df_shadow(1,ipos),1)
+       Call DSCAL(N,Normi,dv_shadow(1,ipos),1)
+    End If
+    Do i=1,iter_used
+       Do j=i+1,iter_used
+          beta_shadow(i,j)=DDOT(N,df_shadow(1, j),1,df_shadow(1,i),1)
+       End Do
+       beta_shadow(i,i)=1.0_pr+w0_shadow*w0_shadow
+    End Do
+#if(USE_ESSL==0)
+    Call DSYTRF('U', iter_used, beta_shadow, M, iwork_shadow, work_shadow, M, info)
+#else
+    Call DPOTRF('U', iter_used, beta_shadow, M, info)
+#endif
+    If(info /= 0) Then
+       ierror_flag=ierror_flag+1
+       ierror_info(ierror_flag)='STOP: In Broyden shadow: info at DSYTRF '
+       Return
+    End If
+#if(USE_ESSL==0)
+    Call DSYTRI('U', iter_used, beta_shadow, M, iwork_shadow, work_shadow, info)
+#else
+    Call DPOTRI('U', iter_used, beta_shadow, M, info)
+#endif
+    If(info /= 0) Then
+       ierror_flag=ierror_flag+1
+       ierror_info(ierror_flag)='STOP: In Broyden shadow: info at DSYTRI '
+       Return
+    End If
+    Do i=1,iter_used
+       Do j=i+1,iter_used
+          beta_shadow(j,i)=beta_shadow(i,j)
+       End Do
+       work_shadow(i)=DDOT(N,df_shadow(1,i),1,vout,1)
+    End Do
+    curv_shadow=alpha*vout
+    Do i=1,iter_used
+       gamma=0.0_pr
+       Do j=1,iter_used
+          gamma=gamma+beta_shadow(j,i)*work_shadow(j)
+       End Do
+       curv_shadow=curv_shadow-gamma*(dv_shadow(:,i)+alpha*df_shadow(:,i))
+    End Do
+    Call DCOPY(N,vout,1,df_shadow(1,inext),1)
+    Call DCOPY(N,vin,1,dv_shadow(1,inext),1)
+    curvature=DDOT(N,vout,1,curv_shadow,1)
+    If(curvature > -1.0_pr) Then
+       bbroyden='B'; sf=+1.0_pr; Call DAXPY(N,sf,curv_shadow,1,vin,1)
+    Else
+       bbroyden='L'; sf=alpha*0.50_pr; Call DAXPY(N,sf,vout,1,vin,1)
+    End If
+
+  End Subroutine broyden_min_shadow
   !=======================================================================
   !> This routine computes expectation values of a number of observables.
   !=======================================================================

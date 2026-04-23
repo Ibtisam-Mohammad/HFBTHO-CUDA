@@ -89,6 +89,8 @@ Latest Sn120 measurements:
 | Large device-HFB/device-QP audit with batched metadata `info` copy | 404.6 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Current best Sn120 resident path; speedup is `3.073x` over CPU-Gogny and `1.072x` over the previous 433.6 s default. |
 | Large device-HFB/device-QP audit with max workspace reuse | 399.9 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | First sub-400 s Sn120 resident path; speedup is `3.110x` over CPU-Gogny and `1.084x` over the previous 433.6 s default. |
 | Large local-field GPU experiment with `ro`-only iterative density mirror | 382.5 s | not reproducible; later full audits failed | sustained until failure | Experimental only; do not use as a baseline or promote. |
+| Large local-field GPU with stage-error tracing | 415.4 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Full Sn120 completion on 2026-04-23 with no reported CUDA stage error; normalized physics rows match the 399.9 s stable baseline exactly, but tracing overhead makes it slower and the old failure did not reproduce. |
+| Large local-field GPU audit repro-check | 421.0 s | `ended_without_errors`, `ehfb=-1385.166935`, 94/94 reference rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Full audit rerun on 2026-04-23 also matches the 399.9 s stable baseline exactly (`rows_physics_diff_status=0`), so the blocker has moved from correctness to reproducible performance. Keep 399.9 s as the default baseline until the local-field path regains a repeatable speed advantage. |
 
 Top audited transfer sites for Sn120:
 
@@ -98,6 +100,17 @@ Top audited transfer sites for Sn120:
 - `hfbdiag.RVqp/RUqp`: 403.8 MiB H2D total over 372 copies.
 
 This shifts the next Sn120-specific work from "make the large case run" to "remove the per-iteration `rk/ak`, qp, and CPU-Broyden bridges."
+
+### 2026-04-23 Large-Field Revalidation Update
+
+The local-field GPU path is no longer in the "known wrong physics" bucket. New debug shadow checks showed that the large local-field kernel, the GPU `brout` pack, and GPU Broyden all match their CPU counterparts to roundoff through the late-iteration region that had previously failed. A full traced run then reached completion with no reported CUDA stage error, and a clean audit-mode rerun matched the stable 399.9 s baseline on both final energy and normalized iteration rows.
+
+What changed in the diagnosis:
+
+- The previous late `pack_brout`/`ALambda_gpu_zero_temp` failures did not reproduce in either a traced full run or a fresh audit-mode repro-check on 2026-04-23.
+- The large local-field path is therefore physics-correct again for the full Sn120 even-even zero-temperature D1S target tested here.
+- The remaining reason not to promote it is performance: the current repro-checks land at `415.4 s` and `421.0 s`, both slower than the reproducible `399.9 s` max-workspace baseline.
+- The next job on this branch is now performance forensics, not correctness triage: identify why the once-fast `382.5 s` local-field path lost its speed margin and recover that win reproducibly before changing defaults.
 
 ### 2026-04-20 `rk/ak` Residency Update
 

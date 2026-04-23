@@ -318,8 +318,10 @@ Contains
     Logical :: gogny_gpu_shadow
     Logical :: gogny_gpu_shadow_ready
     Logical :: debug_gogny_sums
+    Logical :: gpu_stage_trace_enabled
     Integer(ipr) :: i1,i2,i3
     Integer(C_Int) :: c_map_zmax, c_map_rmax, c_map_lmax
+    Integer(C_Int) :: gpu_stage_ierr
     Integer(ipr) :: nlb,nld,nzac
     Integer(ipr) :: iz_abcd,iz_abdc,iz_acbd
     Integer(ipr) :: ir_abcd,ir_abdc,ir_acbd
@@ -398,6 +400,7 @@ Contains
     End If
     If(gogny_gpu_shadow .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0)) use_gpu_gogny_path = .True.
     debug_gogny_sums = .False.
+    gpu_stage_trace_enabled = gpu_stage_error_trace_is_enabled()
     env_value = ''
     env_length = 0
     env_status = 0
@@ -427,6 +430,10 @@ Contains
        End If
 
        If (C_Associated(Main_State%d_rk) .And. C_Associated(d_gamma_g_dir)) Then
+       If(gpu_stage_trace_enabled) Then
+          Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
+          Call gpu_stage_error_report(iiter, 'gamdel_gogny.pre_launch', Int(gpu_stage_ierr, ipr))
+       End If
        ! Calculate n_rlx for kernel indexing
        n_rlx = Max(2*nrx, nlx)
        
@@ -472,6 +479,10 @@ Contains
          Call gpu_zero_matrix(n_rows, n_cols, d_coulf_g_exc)
          Call gpu_zero_matrix(n_rows, n_cols, d_coulf_d_dir)
          Call gpu_zero_integers(n_rows * n_cols, d_exc_count) ! Zero exc_count on GPU
+         If(gpu_stage_trace_enabled) Then
+            Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
+            Call gpu_stage_error_report(iiter, 'gamdel_gogny.after_zero', Int(gpu_stage_ierr, ipr))
+         End If
        End Block
        
        ! [FIX] Zero Zrho Workspace (Prevent Accumulation Bug)
@@ -525,6 +536,10 @@ Contains
                                            vr_idx_val, &
                                            icou, e2charg, V_g_coul, &
                                            W_g, B_g, H_g, M_g)
+              If(gpu_stage_trace_enabled) Then
+                 Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
+                 Call gpu_stage_error_report(iiter, 'gamdel_gogny.after_launch', Int(gpu_stage_ierr, ipr))
+              End If
             End Block
          End Block
        End Block
@@ -551,6 +566,10 @@ Contains
              Main_State%d_nz, Main_State%d_nr, Main_State%d_nl, Main_State%d_ns, &
              d_ib_zrls, Main_State%d_id, Main_State%d_ia, Main_State%d_allibro, &
              c_map_zmax, c_map_rmax, c_map_lmax, Int(Size(gamma_g_dir, 1),C_Int), Int(icou,C_Int))
+          If(gpu_stage_trace_enabled) Then
+             Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
+             Call gpu_stage_error_report(iiter, 'gamdel_gogny.after_pack', Int(gpu_stage_ierr, ipr))
+          End If
              
           If(gogny_gpu_shadow) Then
              Allocate(gamma_gpu_dir(Size(gamma_g_dir,1), Size(gamma_g_dir,2)))
