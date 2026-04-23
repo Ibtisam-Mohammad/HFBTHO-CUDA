@@ -147,6 +147,25 @@ So the immediate broader-validation milestone is no longer "unverified". The com
 
 This still does not justify blanket default promotion for every Gogny branch, but it does remove the earlier concern that the restored fast path might only be a single-case Sn120 artifact.
 
+### 2026-04-23 Sn120 Final-Observable Comparison Update
+
+The next large-case correctness milestone after broader matrix validation was to compare the final Sn120 CPU, stable-GPU, and fast-combined-GPU outputs at the component-energy and density-sensitive observable level. That comparison is now completed using the final `thoout.dat` block from:
+
+- `audit_runs/gogny_truth_set_phase7_large_cpu_full_20260419/cpu-gogny/sn120_d1s_n20_nocoul/thoout.dat`
+- `audit_runs/gogny_truth_set_phase7_max_workspace_sn120_full_20260422/gpu-large-device-audit/sn120_d1s_n20_nocoul/thoout.dat`
+- `audit_runs/gogny_truth_set_phase7_combined_expect_field_reprocheck_b_20260423/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul/thoout.dat`
+
+Evidence from the parsed final-observable block:
+
+- The stable GPU and fast combined GPU outputs match each other at printed precision across all parsed observables.
+- The overall maximum absolute drift versus the CPU control is `2.052e-06`, coming from the canonical-energy sum; all displayed component energies and final `ehfb` agree within `2e-6`.
+- Density-sensitive observables also match at printed precision: requested and unprojected particle numbers, `Lambda (alast)`, pairing gaps, pairing energy, rms and charge radii, `beta2`, multipoles, and `<J^2>`.
+- Finite-range energy components remain clean after the restored fast path: direct, exchange, total, and pairing terms match the stable GPU output exactly at printed precision and differ from CPU by at most `1e-6` to `2e-6`.
+
+Current caveat:
+
+- This closes the observable-level comparison, not a raw-array proof. The branch outputs do not yet archive a simple text or decoded binary dump of the final `rho` and `kappa` arrays, so an explicit array-by-array density/pairing-density comparison remains a separate optional debugging task if we decide that printed final observables are not sufficient for promotion.
+
 ### 2026-04-20 `rk/ak` Residency Update
 
 The large even-even D1S path now builds device `rk/ak` directly from the device QP buffers after CPU hfbdiag has produced the conservative host reference. This is not yet full HFB residency, because QP vectors are still uploaded from CPU hfbdiag, but it removes the largest finite-range `expect()` bridge without enabling the slower large-HFB device-QP mode.
@@ -371,8 +390,8 @@ Legend:
 - [x] Sn120 partial CPU-Gogny trajectory matches GPU-default for the first 65 rows at printed precision.
 - [x] Sn120 completed CPU-Gogny final energy comparison with no timeout.
 - [x] Sn120 CPU-vs-GPU row count and convergence row structure match: 94/94 rows, final row 92.
-- [ ] Component-energy comparison for Sn120 final CPU-vs-GPU run.
-- [ ] Density and pairing-density comparison for Sn120 final CPU-vs-GPU run.
+- [x] Component-energy comparison for the final Sn120 CPU, stable-GPU, and fast-combined-GPU runs: all displayed components agree within `2.052e-06`, and the two GPU paths match at printed precision.
+- [~] Density and pairing-density comparison for the final Sn120 CPU-vs-GPU run: all density-sensitive final observables match at printed precision, but no archived raw `rho/kappa` array dump exists yet for array-level proof.
 - [ ] Constraint-value trajectory comparison for all constrained cases.
 - [ ] Blocking candidate and overlap comparison for odd cases.
 - [ ] Entropy, free energy, occupation, and particle-number comparison for finite-temperature cases.
@@ -458,7 +477,7 @@ Legend:
 - [x] Remove steady-iteration `expect_fr.ak` H2D upload for Sn120; only one final-boundary copy remains.
 - [~] Keep CPU `rk/ak` only for shadow/debug/final-output boundaries; the steady Sn120 default path is clean, and the large device-HFB opt-in builds device `rk/ak` without host takeover, but final canonical/observable cleanup remains.
 - [ ] Validate one-block, one-isospin, and whole-run `rk/ak` against CPU.
-- [~] Verify finite-range direct, exchange, pairing, and total energies after `rk/ak` residency; final total energy and row trajectory are validated, component-energy comparison remains pending.
+- [x] Verify finite-range direct, exchange, pairing, and total energies after `rk/ak` residency; final Sn120 CPU, stable-GPU, and fast-combined-GPU outputs agree within `2e-6`, with the two GPU paths matching at printed precision.
 
 ### Phase 4: GPU Broyden
 
@@ -484,7 +503,7 @@ Legend:
 - [ ] Fuse or reuse reductions for finite-range direct/exchange/pairing trace products.
 - [ ] Reduce launch gaps between finite-range field phases.
 - [ ] Keep finite-range fields device-owned until packed output consumes them.
-- [ ] Validate energy components, not only final `ehfb`.
+- [~] Validate energy components, not only final `ehfb`; completed for the Sn120 CPU, stable-GPU, and fast-combined-GPU comparison, broader case coverage remains pending.
 - [ ] Profile whether fusion improves wall time after `rk/ak` and Broyden bridges are removed.
 
 ### Phase 6: Coulomb Options
