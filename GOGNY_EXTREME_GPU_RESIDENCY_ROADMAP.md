@@ -987,6 +987,24 @@ The philosophy should be:
 
 ## One-by-One Command Examples
 
+Preferred single entry point:
+
+```bash
+python3 tools/gogny_truth_set.py campaign \
+  --profile stable-core \
+  --output-root audit_runs/manual_campaign_stable_core
+```
+
+Fast large-case candidate using the same interface:
+
+```bash
+python3 tools/gogny_truth_set.py campaign \
+  --profile fast-large-candidate \
+  --output-root audit_runs/manual_campaign_fast_candidate
+```
+
+The `campaign` command is the recommended method going forward. It still runs cases one by one, but it centralizes case-to-mode selection, reference roots, row-comparison policy, and any extra environment needed by the fast large-case candidate path.
+
 Stable and fallback-check examples:
 
 ```bash

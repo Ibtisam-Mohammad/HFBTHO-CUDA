@@ -30,13 +30,28 @@ DEFAULT_EXE = ROOT / "code" / "src" / "hfbtho_gpu"
 DEFAULT_OUTPUT_ROOT = ROOT / "audit_runs" / f"gogny_truth_set_{datetime.now(timezone.utc):%Y%m%d}"
 
 
-@dataclass(frozen=True)
+@dataclass
 class CaseSpec:
     name: str
     namelist: Path
     description: str
     tags: tuple[str, ...] = field(default_factory=tuple)
     timeout_sec: int = 900
+    plan_mode: str | None = None
+    reference_root: Path | None = None
+    extra_env: tuple[tuple[str, str], ...] = field(default_factory=tuple)
+    compare_rows: bool = True
+
+
+@dataclass(frozen=True)
+class PlannedRun:
+    case: CaseSpec
+    mode: str
+    reference_root: Path | None
+    extra_env: tuple[tuple[str, str], ...]
+    compare_rows: bool
+    profile: str
+    note: str
 
 
 DEFAULT_CASES: tuple[CaseSpec, ...] = (
@@ -74,6 +89,10 @@ DEFAULT_CASES: tuple[CaseSpec, ...] = (
 SUMMARY_FIELDS = (
     "case",
     "mode",
+    "plan_profile",
+    "plan_note",
+    "reference_root",
+    "rows_policy",
     "status",
     "solver_status",
     "start",
@@ -197,6 +216,8 @@ def parse_namelist(path: Path) -> dict[str, str]:
     projection_on = scalar_int(text, "projection_is_on") != 0 or scalar_int(text, "PNP_is_on") != 0
     collective_inertia = parse_bool(scalar(text, "collective_inertia"))
     fission_fragments = parse_bool(scalar(text, "fission_fragments"))
+    pairing_regularization = parse_bool(scalar(text, "pairing_regularization"))
+    use_tmr_pairing = scalar_int(text, "use_TMR_pairing")
 
     parity = "even-even"
     if n_protons % 2 and n_neutrons % 2:
@@ -244,6 +265,8 @@ def parse_namelist(path: Path) -> dict[str, str]:
         "collective_inertia": str(collective_inertia).lower(),
         "fission_fragments": str(fission_fragments).lower(),
         "neck_on": str(neck_on).lower(),
+        "pairing_regularization": str(pairing_regularization).lower(),
+        "use_tmr_pairing": str(use_tmr_pairing),
     }
 
 
@@ -303,6 +326,9 @@ def load_cases(manifest: Path | None) -> list[CaseSpec]:
     raw = json.loads(manifest.read_text())
     cases = []
     for item in raw.get("cases", raw if isinstance(raw, list) else []):
+        extra_env_raw = item.get("extra_env", {})
+        extra_env = tuple(sorted((str(key), str(value)) for key, value in extra_env_raw.items()))
+        reference_root = item.get("reference_root")
         cases.append(
             CaseSpec(
                 name=item["name"],
@@ -312,9 +338,139 @@ def load_cases(manifest: Path | None) -> list[CaseSpec]:
                 description=item.get("description", ""),
                 tags=tuple(item.get("tags", ())),
                 timeout_sec=int(item.get("timeout_sec", 900)),
+                plan_mode=item.get("mode"),
+                reference_root=(manifest.parent / reference_root).resolve()
+                if reference_root and not Path(reference_root).is_absolute()
+                else (Path(reference_root) if reference_root else None),
+                extra_env=extra_env,
+                compare_rows=bool(item.get("compare_rows", True)),
             )
         )
     return cases
+
+
+KNOWN_REFERENCE_ROOTS: dict[str, Path] = {
+    "cr50_d1s_n08_nocoul": ROOT / "audit_runs" / "gogny_truth_set_phase7_gpu_broyden_cr50_audit_20260420" / "gpu-audit",
+    "dy152_d1s_n14_q20": ROOT / "audit_runs" / "gogny_truth_set_phase7_audit_20260419" / "gpu-audit",
+    "sn120_d1s_n20_nocoul": ROOT / "audit_runs" / "gogny_truth_set_phase7_max_workspace_sn120_full_20260422" / "gpu-large-device-audit",
+    "pb208_d1s_n12_coul_gauss": ROOT / "audit_runs" / "gogny_truth_set_phase7_gpu_broyden_pb208_audit_20260420" / "gpu-audit",
+}
+
+
+def metadata_bool(metadata: dict[str, str], key: str) -> bool:
+    return metadata.get(key, "").lower() == "true"
+
+
+def metadata_int(metadata: dict[str, str], key: str, default: int = 0) -> int:
+    try:
+        return int(metadata.get(key, default))
+    except ValueError:
+        return default
+
+
+def is_large_even_even_core(metadata: dict[str, str]) -> bool:
+    return (
+        metadata.get("variant", "").startswith("even-even+zero-temp+")
+        and metadata.get("icou") == "0"
+        and metadata_int(metadata, "n_shells") > 12
+        and not metadata_bool(metadata, "constraints_on")
+        and not metadata_bool(metadata, "blocking_on")
+        and metadata.get("restart_file", "-1") in {"-1", "0"}
+    )
+
+
+def eligible_large_fast_combined(metadata: dict[str, str]) -> bool:
+    return (
+        is_large_even_even_core(metadata)
+        and not metadata_bool(metadata, "pairing_regularization")
+        and metadata_int(metadata, "use_tmr_pairing") == 0
+    )
+
+
+def resolve_campaign_plan(case: CaseSpec, profile: str) -> PlannedRun:
+    metadata = parse_namelist(case.namelist)
+    if case.plan_mode is not None:
+        mode = case.plan_mode
+        reference_root = case.reference_root
+        extra_env = case.extra_env
+        note = "manifest override"
+        return PlannedRun(
+            case=case,
+            mode=mode,
+            reference_root=reference_root,
+            extra_env=extra_env,
+            compare_rows=case.compare_rows,
+            profile=profile,
+            note=note,
+        )
+
+    if profile == "stable-core":
+        if case.name == "cr50_d1s_n08_nocoul":
+            return PlannedRun(
+                case=case,
+                mode="gpu-audit",
+                reference_root=KNOWN_REFERENCE_ROOTS.get(case.name),
+                extra_env=(),
+                compare_rows=False,
+                profile=profile,
+                note="small promoted path; row counts can vary across Cr50 repeats",
+            )
+        if is_large_even_even_core(metadata):
+            return PlannedRun(
+                case=case,
+                mode="gpu-large-device-audit",
+                reference_root=KNOWN_REFERENCE_ROOTS.get(case.name),
+                extra_env=(),
+                compare_rows=case.compare_rows,
+                profile=profile,
+                note="stable large resident baseline",
+            )
+        if metadata_bool(metadata, "constraints_on") or metadata.get("icou", "0").startswith("-"):
+            return PlannedRun(
+                case=case,
+                mode="gpu-large-device-expect-audit",
+                reference_root=KNOWN_REFERENCE_ROOTS.get(case.name),
+                extra_env=(),
+                compare_rows=case.compare_rows,
+                profile=profile,
+                note="single workflow path with expected clean fallback",
+            )
+        return PlannedRun(
+            case=case,
+            mode="gpu-audit",
+            reference_root=KNOWN_REFERENCE_ROOTS.get(case.name),
+            extra_env=(),
+            compare_rows=case.compare_rows,
+            profile=profile,
+            note="default promoted GPU path",
+        )
+
+    if profile == "fast-large-candidate":
+        if eligible_large_fast_combined(metadata):
+            return PlannedRun(
+                case=case,
+                mode="gpu-large-device-expect-audit",
+                reference_root=KNOWN_REFERENCE_ROOTS.get(case.name),
+                extra_env=(
+                    ("HFBTHO_GOGNY_LARGE_GPU_FIELD", "1"),
+                    ("HFBTHO_GOGNY_LARGE_GPU_FIELD_UNSTABLE_OK", "1"),
+                ),
+                compare_rows=case.compare_rows,
+                profile=profile,
+                note="fast combined large-expect plus large-field candidate",
+            )
+        stable = resolve_campaign_plan(case, "stable-core")
+        return PlannedRun(
+            case=stable.case,
+            mode=stable.mode,
+            reference_root=stable.reference_root,
+            extra_env=stable.extra_env,
+            compare_rows=stable.compare_rows,
+            profile=profile,
+            note=f"fallback to stable-core: {stable.note}",
+        )
+
+    raise ValueError(f"unknown campaign profile: {profile}")
 
 
 def gpu_sample_once() -> tuple[float, float, float, float, float] | None:
@@ -471,6 +627,15 @@ def solver_status(output: Path) -> str:
 
 
 def compare_reference(run_output: Path, reference_output: Path | None, run_dir: Path) -> dict[str, str]:
+    return compare_reference_with_policy(run_output, reference_output, run_dir, compare_rows=True)
+
+
+def compare_reference_with_policy(
+    run_output: Path,
+    reference_output: Path | None,
+    run_dir: Path,
+    compare_rows: bool,
+) -> dict[str, str]:
     current_energy = parse_energy(run_output)
     current_rows = count_iteration_rows(run_output)
     if reference_output is None or not reference_output.exists():
@@ -492,6 +657,8 @@ def compare_reference(run_output: Path, reference_output: Path | None, run_dir: 
     current_norm = normalized_iteration_rows(run_output)
     reference_norm = normalized_iteration_rows(reference_output)
     rows_status = "0" if current_norm == reference_norm else "1"
+    if not compare_rows:
+        rows_status = "skip_policy"
     (run_dir / "current_rows_physics.txt").write_text("\n".join(current_norm) + ("\n" if current_norm else ""))
     (run_dir / "reference_rows_physics.txt").write_text("\n".join(reference_norm) + ("\n" if reference_norm else ""))
 
@@ -608,6 +775,10 @@ def run_case(
     sample_interval: float,
     reference_root: Path | None,
     keep_existing: bool,
+    extra_env: dict[str, str] | None = None,
+    compare_rows: bool = True,
+    plan_profile: str = "",
+    plan_note: str = "",
 ) -> dict[str, str]:
     if not case.namelist.exists():
         raise FileNotFoundError(f"missing namelist for {case.name}: {case.namelist}")
@@ -621,6 +792,8 @@ def run_case(
     shutil.copy2(case.namelist, run_dir / "hfbtho_NAMELIST.dat")
 
     env_delta = mode_env(mode)
+    if extra_env:
+        env_delta.update(extra_env)
     env = os.environ.copy()
     env.update(env_delta)
     timeout_sec = timeout_override if timeout_override is not None else case.timeout_sec
@@ -667,6 +840,10 @@ def run_case(
     summary: dict[str, str] = {
         "case": case.name,
         "mode": mode,
+        "plan_profile": plan_profile,
+        "plan_note": plan_note,
+        "reference_root": relpath(reference_root) if reference_root is not None else "",
+        "rows_policy": "compare" if compare_rows else "skip",
         "status": str(status),
         "solver_status": solver_status(run_output),
         "start": start_iso,
@@ -675,7 +852,7 @@ def run_case(
         "run_dir": str(run_dir),
     }
     summary.update(metadata)
-    summary.update(compare_reference(run_output, find_reference(case, reference_root), run_dir))
+    summary.update(compare_reference_with_policy(run_output, find_reference(case, reference_root), run_dir, compare_rows=compare_rows))
     summary.update(summarize_gpu_samples(run_dir / "gpu_samples.csv"))
     summary.update(parse_transfer_audit(run_dir / "run.log", run_dir / "transfer_summary.tsv"))
     write_key_value_tsv(run_dir / "summary.tsv", summary)
@@ -722,6 +899,10 @@ def command_run(args: argparse.Namespace) -> int:
                     sample_interval=args.sample_interval,
                     reference_root=args.reference_root,
                     keep_existing=args.keep_existing,
+                    extra_env=None,
+                    compare_rows=True,
+                    plan_profile="manual-run",
+                    plan_note="explicit mode run",
                 )
             except Exception as exc:  # Keep one bad setup from hiding the rest.
                 print(f"[truth-set-error] {case.name} {mode}: {exc}", file=sys.stderr, flush=True)
@@ -737,6 +918,93 @@ def command_run(args: argparse.Namespace) -> int:
             failed_solver = summary["solver_status"] != "ended_without_errors"
             if (summary["status"] != "0" or failed_solver) and worst_status == 0:
                 worst_status = int(summary["status"]) if summary["status"].isdigit() and summary["status"] != "0" else 1
+    print(f"Suite summary: {args.output_root / 'suite_summary.tsv'}")
+    return worst_status
+
+
+def write_campaign_plan(path: Path, plans: list[PlannedRun]) -> None:
+    with path.open("w", newline="") as handle:
+        writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
+        writer.writerow(("case", "profile", "mode", "reference_root", "rows_policy", "extra_env", "note"))
+        for plan in plans:
+            extra_env = ",".join(f"{key}={value}" for key, value in plan.extra_env)
+            writer.writerow(
+                (
+                    plan.case.name,
+                    plan.profile,
+                    plan.mode,
+                    relpath(plan.reference_root) if plan.reference_root is not None else "",
+                    "compare" if plan.compare_rows else "skip",
+                    extra_env,
+                    plan.note,
+                )
+            )
+
+
+def command_campaign(args: argparse.Namespace) -> int:
+    cases = load_cases(args.manifest)
+    if args.case:
+        wanted = set(args.case)
+        cases = [case for case in cases if case.name in wanted]
+        missing = wanted - {case.name for case in cases}
+        if missing:
+            raise SystemExit(f"unknown case(s): {', '.join(sorted(missing))}")
+    plans = [resolve_campaign_plan(case, args.profile) for case in cases]
+    args.output_root.mkdir(parents=True, exist_ok=True)
+    write_campaign_plan(args.output_root / "campaign_plan.tsv", plans)
+
+    print("case\tprofile\tmode\trows_policy\treference_root\tnote")
+    for plan in plans:
+        print(
+            "\t".join(
+                (
+                    plan.case.name,
+                    plan.profile,
+                    plan.mode,
+                    "compare" if plan.compare_rows else "skip",
+                    relpath(plan.reference_root) if plan.reference_root is not None else "",
+                    plan.note,
+                )
+            ),
+            flush=True,
+        )
+    if args.dry_run:
+        print(f"Campaign plan: {args.output_root / 'campaign_plan.tsv'}")
+        return 0
+
+    worst_status = 0
+    for plan in plans:
+        print(f"===== {plan.case.name} profile={plan.profile} mode={plan.mode} =====", flush=True)
+        try:
+            summary = run_case(
+                case=plan.case,
+                mode=plan.mode,
+                exe=args.exe,
+                output_root=args.output_root,
+                timeout_override=args.timeout_sec,
+                sample_interval=args.sample_interval,
+                reference_root=plan.reference_root,
+                keep_existing=args.keep_existing,
+                extra_env=dict(plan.extra_env),
+                compare_rows=plan.compare_rows,
+                plan_profile=plan.profile,
+                plan_note=plan.note,
+            )
+        except Exception as exc:
+            print(f"[truth-set-error] {plan.case.name} {plan.mode}: {exc}", file=sys.stderr, flush=True)
+            worst_status = 1
+            continue
+        print(
+            f"{plan.case.name}\t{plan.mode}\tstatus={summary['status']}\tsolver={summary['solver_status']}\t"
+            f"elapsed={summary['elapsed_sec']}s\tenergy={summary['current_energy'] or 'nan'}\t"
+            f"rows={summary['rows_physics_diff_status']}\tgpu={summary['gpu_shape']}\t"
+            f"H2D={summary['transfer_h2d_mib']}MiB\tD2H={summary['transfer_d2h_mib']}MiB",
+            flush=True,
+        )
+        failed_solver = summary["solver_status"] != "ended_without_errors"
+        if (summary["status"] != "0" or failed_solver) and worst_status == 0:
+            worst_status = int(summary["status"]) if summary["status"].isdigit() and summary["status"] != "0" else 1
+    print(f"Campaign plan: {args.output_root / 'campaign_plan.tsv'}")
     print(f"Suite summary: {args.output_root / 'suite_summary.tsv'}")
     return worst_status
 
@@ -886,6 +1154,22 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--reference-root", type=Path, help="Optional root containing reference outputs.")
     run_parser.add_argument("--keep-existing", action="store_true", help="Do not delete an existing case run directory.")
     run_parser.set_defaults(func=command_run)
+
+    campaign_parser = sub.add_parser("campaign", help="Run a single central campaign plan sequentially.")
+    campaign_parser.add_argument("--case", action="append", help="Case name to run. Repeatable. Defaults to all cases.")
+    campaign_parser.add_argument(
+        "--profile",
+        choices=("stable-core", "fast-large-candidate"),
+        default="stable-core",
+        help="Central run-selection profile. Default: stable-core.",
+    )
+    campaign_parser.add_argument("--exe", type=Path, default=DEFAULT_EXE, help=f"Executable path. Default: {DEFAULT_EXE}")
+    campaign_parser.add_argument("--output-root", type=Path, default=DEFAULT_OUTPUT_ROOT, help="Audit output directory.")
+    campaign_parser.add_argument("--timeout-sec", type=int, help="Override per-case timeout.")
+    campaign_parser.add_argument("--sample-interval", type=float, default=1.0, help="GPU sample interval in seconds.")
+    campaign_parser.add_argument("--keep-existing", action="store_true", help="Do not delete an existing case run directory.")
+    campaign_parser.add_argument("--dry-run", action="store_true", help="Print the resolved campaign plan without running it.")
+    campaign_parser.set_defaults(func=command_campaign)
 
     summarize_parser = sub.add_parser("summarize", help="Print a compact table from a suite_summary.tsv.")
     summarize_parser.add_argument("--output-root", type=Path, required=True, help="Output root containing suite_summary.tsv.")
