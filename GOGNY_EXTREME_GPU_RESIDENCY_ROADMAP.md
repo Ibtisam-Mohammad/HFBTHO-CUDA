@@ -572,7 +572,7 @@ Legend:
 - [x] Large GPU density now has allocation/readiness fallback instead of null-pointer continuation.
 - [~] Add a support matrix that states which Gogny variants are default GPU, opt-in GPU, or CPU fallback; the current branch-state matrix is now documented below, but several rows still need broader truth-set coverage before promotion decisions are final.
 - [ ] Add default-path CI or scripted regression for the core truth set.
-- [ ] Add one-by-one full-suite command examples to this document.
+- [x] Add one-by-one full-suite command examples to this document.
 - [ ] Require all default-GPU promotions to include physics, residency, and performance evidence.
 - [ ] Remove or clearly label obsolete experimental switches after replacement paths are stable.
 
@@ -984,6 +984,79 @@ The philosophy should be:
 - opt-in for experimental residency work
 - shadow mode before takeover
 - CPU fallback retained until a variant has a complete truth set
+
+## One-by-One Command Examples
+
+Stable and fallback-check examples:
+
+```bash
+python3 tools/gogny_truth_set.py run \
+  --case dy152_d1s_n14_q20 \
+  --mode gpu-large-device-expect-audit \
+  --reference-root audit_runs/gogny_truth_set_phase7_audit_20260419/gpu-audit \
+  --timeout-sec 1200 \
+  --output-root audit_runs/manual_dy152_serial_check
+```
+
+```bash
+python3 tools/gogny_truth_set.py run \
+  --case pb208_d1s_n12_coul_gauss \
+  --mode gpu-large-device-expect-audit \
+  --reference-root audit_runs/gogny_truth_set_phase7_gpu_broyden_pb208_audit_20260420/gpu-audit \
+  --timeout-sec 1200 \
+  --output-root audit_runs/manual_pb208_serial_check
+```
+
+```bash
+python3 tools/gogny_truth_set.py run \
+  --case sn120_d1s_n20_nocoul \
+  --mode gpu-large-device-audit \
+  --reference-root audit_runs/gogny_truth_set_phase7_max_workspace_sn120_full_20260422/gpu-large-device-audit \
+  --timeout-sec 1800 \
+  --output-root audit_runs/manual_sn120_stable_serial_check
+```
+
+Fast combined-path candidate example:
+
+```bash
+env \
+  HFBTHO_GOGNY_LARGE_GPU_FIELD=1 \
+  HFBTHO_GOGNY_LARGE_GPU_FIELD_UNSTABLE_OK=1 \
+  python3 tools/gogny_truth_set.py run \
+    --case sn120_d1s_n20_nocoul \
+    --mode gpu-large-device-expect-audit \
+    --reference-root audit_runs/gogny_truth_set_phase7_max_workspace_sn120_full_20260422/gpu-large-device-audit \
+    --timeout-sec 1800 \
+    --output-root audit_runs/manual_sn120_combined_serial_check
+```
+
+`run_000014`-style large-D1S reproduction example:
+
+```bash
+cat >/tmp/run000014_manifest.json <<'EOF'
+{
+  "cases": [
+    {
+      "name": "run_000014",
+      "namelist": "/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/data/outputs/reference_extracted/run_000014/hfbtho_NAMELIST.dat",
+      "description": "Large even-even D1S no-Coulomb run_000014 extracted reference case",
+      "tags": ["even-even", "zero-temp", "no-coulomb", "large", "performance"],
+      "timeout_sec": 1800
+    }
+  ]
+}
+EOF
+
+env \
+  HFBTHO_GOGNY_LARGE_GPU_FIELD=1 \
+  HFBTHO_GOGNY_LARGE_GPU_FIELD_UNSTABLE_OK=1 \
+  python3 tools/gogny_truth_set.py --manifest /tmp/run000014_manifest.json run \
+    --case run_000014 \
+    --mode gpu-large-device-expect-audit \
+    --reference-root data/outputs/reference_extracted \
+    --timeout-sec 1800 \
+    --output-root audit_runs/manual_run000014_serial_check
+```
 
 ## Immediate Next Steps
 
