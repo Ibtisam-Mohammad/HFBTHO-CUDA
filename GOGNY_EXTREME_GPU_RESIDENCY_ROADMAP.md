@@ -91,6 +91,8 @@ Latest Sn120 measurements:
 | Large local-field GPU experiment with `ro`-only iterative density mirror | 382.5 s | not reproducible; later full audits failed | sustained until failure | Experimental only; do not use as a baseline or promote. |
 | Large local-field GPU with stage-error tracing | 415.4 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Full Sn120 completion on 2026-04-23 with no reported CUDA stage error; normalized physics rows match the 399.9 s stable baseline exactly, but tracing overhead makes it slower and the old failure did not reproduce. |
 | Large local-field GPU audit repro-check | 421.0 s | `ended_without_errors`, `ehfb=-1385.166935`, 94/94 reference rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Full audit rerun on 2026-04-23 also matches the 399.9 s stable baseline exactly (`rows_physics_diff_status=0`), so the blocker has moved from correctness to reproducible performance. Keep 399.9 s as the default baseline until the local-field path regains a repeatable speed advantage. |
+| Combined large-`expect` + large-field repro-check A | 391.8 s | `ended_without_errors`, `ehfb=-1385.166935`, 94/94 reference rows | sustained, H2D 2.393 MiB, D2H 8.364 MiB | Full Sn120 rerun on 2026-04-23 restored the old `ro`-only iterative density mirror and beat the 399.9 s stable baseline by `1.021x` while matching reference physics exactly. |
+| Combined large-`expect` + large-field repro-check B | 383.7 s | `ended_without_errors`, `ehfb=-1385.166935`, 94/94 reference rows | sustained, H2D 2.393 MiB, D2H 8.364 MiB | Second consecutive full Sn120 rerun on 2026-04-23 also completed cleanly and matched reference physics exactly; performance is now back within about `1.2 s` of the original 382.5 s fast run. |
 
 Top audited transfer sites for Sn120:
 
@@ -111,6 +113,22 @@ What changed in the diagnosis:
 - The large local-field path is therefore physics-correct again for the full Sn120 even-even zero-temperature D1S target tested here.
 - The remaining reason not to promote it is performance: the current repro-checks land at `415.4 s` and `421.0 s`, both slower than the reproducible `399.9 s` max-workspace baseline.
 - The next job on this branch is now performance forensics, not correctness triage: identify why the once-fast `382.5 s` local-field path lost its speed margin and recover that win reproducibly before changing defaults.
+
+Performance forensics immediately after that revalidation identified the missing ingredient: the fast path was never "large field only". The old `382.5 s` run used the combined large-`expect` plus large-field configuration, which restored `densit_host_mirror_ro_only` and collapsed the iterative D2H density mirror from `43.840 MiB` back to `8.364 MiB`. Re-running that exact combined path on 2026-04-23 produced two consecutive clean full Sn120 completions:
+
+- Repro-check A: `391.8 s`, `ehfb=-1385.166935`, `94/94` normalized rows versus the 399.9 s baseline, D2H `8.364 MiB`.
+- Repro-check B: `383.7 s`, `ehfb=-1385.166935`, `94/94` normalized rows versus the 399.9 s baseline, D2H `8.364 MiB`.
+
+The stage split explains the regained speedup:
+
+- Field-only repro-check (`421.0 s`) kept full density mirrors, so `expect()` stayed near `0.495 s/iter`.
+- Combined large-`expect` plus large-field repro-check (`383.7 s`) restored `ro`-only density mirrors, so `expect()` dropped back to about `0.150 s/iter`.
+- Relative to the original `382.5 s` run, the new `383.7 s` run is effectively recovered: mean `expect()` differs by only about `4e-4 s/iter`, and mean `gamdel()` by about `6.5e-3 s/iter`.
+
+So the current safe interpretation is:
+
+- `399.9 s` remains the stable promoted baseline until the combined path is validated on a broader Gogny matrix.
+- The combined large-`expect` plus large-field path is again the leading Sn120 performance candidate and is now supported by two clean full-run reproductions on 2026-04-23.
 
 ### 2026-04-20 `rk/ak` Residency Update
 
