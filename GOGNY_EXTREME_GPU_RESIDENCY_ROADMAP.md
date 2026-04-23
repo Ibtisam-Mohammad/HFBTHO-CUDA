@@ -570,11 +570,24 @@ Legend:
 - [x] GPU finite-range Gogny is default for current eligible cases.
 - [x] Large GPU density is default for current eligible cases.
 - [x] Large GPU density now has allocation/readiness fallback instead of null-pointer continuation.
-- [ ] Add a support matrix that states which Gogny variants are default GPU, opt-in GPU, or CPU fallback.
+- [~] Add a support matrix that states which Gogny variants are default GPU, opt-in GPU, or CPU fallback; the current branch-state matrix is now documented below, but several rows still need broader truth-set coverage before promotion decisions are final.
 - [ ] Add default-path CI or scripted regression for the core truth set.
 - [ ] Add one-by-one full-suite command examples to this document.
 - [ ] Require all default-GPU promotions to include physics, residency, and performance evidence.
 - [ ] Remove or clearly label obsolete experimental switches after replacement paths are stable.
+
+Current branch-state support matrix:
+
+| Variant / path | Current branch behavior | Evidence on this branch | Main remaining blocker |
+|---|---|---|---|
+| Small even-even Gogny, zero-temperature, unconstrained, no restart, no blocking, `n00 <= 12`, standard Coulomb/no-Coulomb branches | Default GPU path is promoted. GPU HFB, density, `rk/ak`, and GPU Broyden can all stay active when the device-HFB path owns `brin`. | Cr50 default and GPU-Broyden runs pass; Pb208 Coulomb-Gaussian default and GPU-Broyden runs pass. | Broaden force coverage beyond the current D1S-centered matrix and finish component/trajectory audits across all required `icou` branches. |
+| Small even-even Coulomb-Gaussian (`icou = -4`), zero-temperature, unconstrained, no restart | Default GPU path is promoted for the current tested case, but the large combined Sn120-style fast path is not applicable. | Pb208 `n00=12` Coulomb-Gaussian case matches CPU and GPU-Broyden references. | Build explicit truth-set coverage for every Coulomb branch and validate Coulomb components beyond the current Pb208 case. |
+| Large even-even Gogny, zero-temperature, unconstrained, no restart, no blocking, `n00 > 12`, `icou = 0` | Stable default remains the device-`rk/ak` large path. Faster large resident paths are still opt-in: `399.9 s` stable resident path and `383.7 s` combined `large-expect + large-field` candidate. | Sn120 stable baseline `399.9 s`; combined fast reproductions `391.8 s` and `383.7 s`; run_000014-style large D1S reproduction `403.3 s`. | Decide promotion only after broader large-case coverage, remaining HFB orchestration cleanup, and explicit policy for the still-gated large local-field switch. |
+| Constrained Gogny (`numberCons > 0`) | Gogny GPU field path is explicitly disabled and the branch falls back cleanly to CPU-owned constraint handling. Large combined path is ineligible. | Dy152 constrained run with combined env falls back cleanly and matches the prior reference exactly. | Constraint-value trajectory comparison and explicit support for device-owned constrained traces if we want more than clean fallback. |
+| Restart / WEL read (`wel_file_read_attempted`) | Gogny GPU path is explicitly disabled; current expectation is CPU fallback. | Guard is present in `hfbtho_gogny.f90`, `densit`, `hfbdiag`, and large-field gates. | Add restart truth-set coverage and compare restart-vs-scratch row trajectories and final observables. |
+| Odd-A / odd-odd blocking (`Any(nkblo_INI /= 0)`) | Not promoted. Device-resident density/HFB/`rk/ak`/Broyden paths are gated off, so only mixed or CPU-owned behavior should be assumed. | Guard is present across `densit`, `hfbdiag`, `rk/ak`, large-field, and GPU-Broyden gates; no blocking truth-set evidence yet. | Build blocking truth-set coverage, compare blocked candidates/overlaps, and decide whether blocking gets a real GPU path or a deliberate CPU fallback contract. |
+| Finite temperature (`switch_on_temperature`) | Not promoted. Device-resident density/HFB/`rk/ak`/Broyden and the large-field fast path are gated off. | Guard is present across all resident subpaths; no finite-temperature truth-set evidence yet. | Add temperature truth-set coverage and validate entropy, free energy, occupations, and particle numbers before any promotion. |
+| Large fast combined path extras: pairing regularization / TMR pairing | Not eligible for the current large local-field fast path even if the case is otherwise large-even-even/no-Coulomb. | Code gate requires `.Not. pairing_regularization` and `use_TMR_pairing == 0` before `ro`-only density mirrors are allowed. | Decide whether to extend the large local-field implementation to these pairing variants or keep them on the stable large path. |
 
 ## Phase Plan
 
