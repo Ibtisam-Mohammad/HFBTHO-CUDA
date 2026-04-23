@@ -441,6 +441,14 @@ def is_projection_like(metadata: dict[str, str]) -> bool:
     return metadata_bool(metadata, "projection_on") or metadata_bool(metadata, "tho_on")
 
 
+def is_pairing_regularized(metadata: dict[str, str]) -> bool:
+    return metadata_bool(metadata, "pairing_regularization")
+
+
+def is_collective_or_fission(metadata: dict[str, str]) -> bool:
+    return metadata_bool(metadata, "collective_inertia") or metadata_bool(metadata, "fission_fragments")
+
+
 def is_large_even_even_core(metadata: dict[str, str]) -> bool:
     return (
         is_even_even(metadata)
@@ -468,10 +476,14 @@ def classify_capability(metadata: dict[str, str]) -> tuple[str, str, bool, str]:
         return ("finite-temperature", "unpromoted-runtime-fallback", True, "finite-temperature path is not promoted")
     if has_blocking(metadata):
         return ("odd-blocking", "unpromoted-runtime-fallback", True, "blocking path is not promoted")
-    if has_constraints(metadata):
-        return ("constrained", "runtime-fallback-expected", True, "constraint path currently relies on fallback behavior")
     if is_projection_like(metadata):
         return ("tho-or-projection", "unpromoted-runtime-fallback", True, "THO/projection-like path is not promoted")
+    if is_collective_or_fission(metadata):
+        return ("collective-or-fission", "unpromoted-runtime-fallback", True, "collective-inertia/fission path is not promoted")
+    if has_constraints(metadata):
+        return ("constrained", "runtime-fallback-expected", True, "constraint path currently relies on fallback behavior")
+    if is_pairing_regularized(metadata):
+        return ("pairing-regularized", "runtime-fallback-expected", True, "pairing-regularized path is outside the promoted GPU set")
     if eligible_large_fast_combined(metadata):
         return ("large-even-even-fast-eligible", "stable-large-with-experimental-fast-option", False, "")
     if is_large_even_even_core(metadata):
@@ -510,21 +522,6 @@ def resolve_campaign_plan(
         )
 
     if profile == "stable-core":
-        if is_large_even_even_core(metadata):
-            return PlannedRun(
-                case=case,
-                mode="gpu-large-device-audit",
-                reference_root=reference_root,
-                extra_env=(),
-                compare_rows=compare_rows,
-                profile=profile,
-                note="stable large resident baseline",
-                capability_class=capability_class,
-                support_tier=support_tier,
-                fallback_expected=fallback_expected,
-                fallback_reason=fallback_reason,
-                planner_source="capability_resolver",
-            )
         if fallback_expected or is_coulomb_gaussian(metadata):
             reason = fallback_reason if fallback_reason else "selected broad GPU mode with capability-gated runtime fallback"
             return PlannedRun(
@@ -539,6 +536,21 @@ def resolve_campaign_plan(
                 support_tier=support_tier,
                 fallback_expected=True,
                 fallback_reason=reason,
+                planner_source="capability_resolver",
+            )
+        if is_large_even_even_core(metadata):
+            return PlannedRun(
+                case=case,
+                mode="gpu-large-device-audit",
+                reference_root=reference_root,
+                extra_env=(),
+                compare_rows=compare_rows,
+                profile=profile,
+                note="stable large resident baseline",
+                capability_class=capability_class,
+                support_tier=support_tier,
+                fallback_expected=fallback_expected,
+                fallback_reason=fallback_reason,
                 planner_source="capability_resolver",
             )
         return PlannedRun(
@@ -843,10 +855,19 @@ def parse_transfer_audit(run_log: Path, out_path: Path) -> dict[str, str]:
 def find_reference(case: CaseSpec, reference_root: Path | None) -> Path | None:
     if reference_root is None:
         return None
+    direct_candidates = [
+        reference_root,
+        reference_root / "hfbtho.out",
+        reference_root / "thoout.dat",
+    ]
+    for candidate in direct_candidates:
+        if candidate.is_file():
+            return candidate
     candidates = [
         reference_root / case.name / "hfbtho.out",
         reference_root / case.name / "thoout.dat",
         reference_root / "data" / "outputs" / "reference_extracted" / case.name / "hfbtho.out",
+        reference_root / "data" / "outputs" / "reference_extracted" / case.name / "thoout.dat",
         reference_root / case.name,
     ]
     for candidate in candidates:

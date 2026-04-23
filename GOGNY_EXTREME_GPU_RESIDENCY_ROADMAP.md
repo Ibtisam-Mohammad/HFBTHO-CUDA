@@ -1009,6 +1009,12 @@ The `campaign` command is the recommended method going forward. It still runs ca
 - audited references come from the external catalog in `tools/gogny_reference_catalog.json`
 - machine-readable capability class, support tier, fallback expectation, and fallback reason are recorded in `campaign_plan.tsv` and `suite_summary.tsv`
 - the declared support tiers and capability classes are documented in `tools/gogny_support_matrix.json`
+- the broader repo-native feature matrix can be exercised through `tools/gogny_truth_set_broad_matrix_manifest.json`
+
+Early broad-matrix capability smoke results on 2026-04-23:
+
+- `ca47_block_all` completed under the unified `stable-core` campaign with `support_tier=unpromoted-runtime-fallback`, matched the extracted reference final energy exactly, and preserved the row count (`146/146`), but normalized iteration rows still differ (`rows_physics_diff_status=1`), so odd blocking remains unvalidated.
+- `cr50_n12_temp` also completed under the same workflow with `support_tier=unpromoted-runtime-fallback`, but differed significantly from the extracted finite-temperature reference (`energy_diff=0.385529`, `41/28` rows). This confirms that finite-temperature remains outside the validated GPU-port envelope and should continue to be treated as unsupported for publication claims.
 
 Stable and fallback-check examples:
 

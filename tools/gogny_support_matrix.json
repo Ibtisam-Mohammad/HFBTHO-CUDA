@@ -15,6 +15,8 @@
     "constrained": "Constraint or neck-enabled case.",
     "odd-blocking": "Blocking-driven odd-A or odd-odd case.",
     "finite-temperature": "Finite-temperature case.",
+    "pairing-regularized": "Pairing-regularized case.",
+    "collective-or-fission": "Collective inertia and/or fission-fragment style workflow.",
     "restart-path": "Restart or WEL-read case.",
     "tho-or-projection": "THO or projection-like workflow.",
     "generic-gogny": "Any other Gogny combination not yet assigned to a more specific class."

@@ -1,0 +1,133 @@
+{
+  "cases": [
+    {
+      "name": "ca47_block_all",
+      "namelist": "../data/hfbtho_NAMELIST_Ca47_blockAll.dat",
+      "description": "Odd-neutron blocking case",
+      "tags": ["odd-neutron", "blocking", "small"],
+      "timeout_sec": 600,
+      "reference_root": "../data/outputs/reference_extracted/run_000001"
+    },
+    {
+      "name": "ca49_block_conf",
+      "namelist": "../data/hfbtho_NAMELIST_Ca49_blockConf.dat",
+      "description": "Odd-neutron blocking configuration case",
+      "tags": ["odd-neutron", "blocking", "small"],
+      "timeout_sec": 600,
+      "reference_root": "../data/outputs/reference_extracted/run_000002"
+    },
+    {
+      "name": "ca49_weak_pairing",
+      "namelist": "../data/hfbtho_NAMELIST_Ca49_weakPairing.dat",
+      "description": "Odd-neutron weak-pairing case",
+      "tags": ["odd-neutron", "blocking", "weak-pairing", "small"],
+      "timeout_sec": 600,
+      "reference_root": "../data/outputs/reference_extracted/run_000003"
+    },
+    {
+      "name": "cr50_amp",
+      "namelist": "../data/hfbtho_NAMELIST_Cr50_AMP.dat",
+      "description": "Highly constrained Cr50 AMP-style case",
+      "tags": ["constrained", "amp-like", "small"],
+      "timeout_sec": 900,
+      "reference_root": "../data/outputs/reference_extracted/run_000004"
+    },
+    {
+      "name": "cr50_d1s_n08_nocoul_data",
+      "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_gogny.dat",
+      "description": "Cr50 D1S no-Coulomb data copy",
+      "tags": ["even-even", "zero-temp", "no-coulomb", "small"],
+      "timeout_sec": 600,
+      "reference_root": "../data/outputs/reference_extracted/run_000005",
+      "compare_rows": false
+    },
+    {
+      "name": "cr50_n08_pnp",
+      "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_pnp.dat",
+      "description": "Cr50 particle-number projection case",
+      "tags": ["projection", "pnp", "small"],
+      "timeout_sec": 900,
+      "reference_root": "../data/outputs/reference_extracted/run_000006"
+    },
+    {
+      "name": "cr50_n12_pnp",
+      "namelist": "../data/hfbtho_NAMELIST_Cr50_N12_pnp.dat",
+      "description": "Cr50 particle-number projection case with 12 shells",
+      "tags": ["projection", "pnp", "small"],
+      "timeout_sec": 900,
+      "reference_root": "../data/outputs/reference_extracted/run_000007"
+    },
+    {
+      "name": "cr50_n12_temp",
+      "namelist": "../data/hfbtho_NAMELIST_Cr50_N12_temp.dat",
+      "description": "Finite-temperature Cr50 case",
+      "tags": ["finite-temp", "constrained", "small"],
+      "timeout_sec": 900,
+      "reference_root": "../data/outputs/reference_extracted/run_000008"
+    },
+    {
+      "name": "dy152_d1s_n14_q20_data",
+      "namelist": "../data/hfbtho_NAMELIST_Dy152_N14_gogny.dat",
+      "description": "Dy152 constrained D1S data copy",
+      "tags": ["even-even", "constrained", "medium"],
+      "timeout_sec": 1200,
+      "reference_root": "../data/outputs/reference_extracted/run_000009"
+    },
+    {
+      "name": "k48_block_oddodd",
+      "namelist": "../data/hfbtho_NAMELIST_K48_blockOddOdd.dat",
+      "description": "Odd-odd blocking case",
+      "tags": ["odd-odd", "blocking", "small"],
+      "timeout_sec": 900,
+      "reference_root": "../data/outputs/reference_extracted/run_000010"
+    },
+    {
+      "name": "ni90_n20_tho",
+      "namelist": "../data/hfbtho_NAMELIST_Ni90_N20_tho.dat",
+      "description": "THO workflow case",
+      "tags": ["tho", "even-even", "medium"],
+      "timeout_sec": 1200,
+      "reference_root": "../data/outputs/reference_extracted/run_000011"
+    },
+    {
+      "name": "pb208_coul_exact",
+      "namelist": "../data/hfbtho_NAMELIST_Pb208_CoulExact.dat",
+      "description": "Pb208 Coulomb-Gaussian exact reference",
+      "tags": ["even-even", "coulomb-gaussian", "heavy"],
+      "timeout_sec": 1200,
+      "reference_root": "../data/outputs/reference_extracted/run_000012"
+    },
+    {
+      "name": "pu240_n20_lacm",
+      "namelist": "../data/hfbtho_NAMELIST_Pu240_N20_LACM.dat",
+      "description": "Collective inertia and fission-fragment style case",
+      "tags": ["collective-inertia", "fission-fragments", "heavy"],
+      "timeout_sec": 1800,
+      "reference_root": "../data/outputs/reference_extracted/run_000013"
+    },
+    {
+      "name": "sn120_n20_gogny_data",
+      "namelist": "../data/hfbtho_NAMELIST_Sn120_N20_gogny.dat",
+      "description": "Large Sn120 D1S data copy",
+      "tags": ["even-even", "zero-temp", "no-coulomb", "large"],
+      "timeout_sec": 1800,
+      "reference_root": "../data/outputs/reference_extracted/run_000014"
+    },
+    {
+      "name": "sn120_n20_regularization",
+      "namelist": "../data/hfbtho_NAMELIST_Sn120_N20_regularization.dat",
+      "description": "Pairing-regularized Sn120 case",
+      "tags": ["pairing-regularized", "even-even", "large"],
+      "timeout_sec": 1500,
+      "reference_root": "../data/outputs/reference_extracted/run_000015"
+    },
+    {
+      "name": "sn132_n20_localization",
+      "namelist": "../data/hfbtho_NAMELIST_Sn132_N20_localization.dat",
+      "description": "Localization-focused Sn132 case",
+      "tags": ["localization", "constrained", "large"],
+      "timeout_sec": 1500,
+      "reference_root": "../data/outputs/reference_extracted/run_000016"
+    }
+  ]
+}
