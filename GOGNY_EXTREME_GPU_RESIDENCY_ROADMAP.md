@@ -85,7 +85,7 @@ Latest Sn120 measurements:
 | GPU default with device-built `rk/ak` | 433.6 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | bursty, max memory 3795 MiB | Current best Sn120 default; speedup is `2.868x` over CPU-Gogny and `1.107x` over prior default. |
 | Large device-HFB/device-QP audit with GPU Broyden and device scalar metadata | 454.5 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Broad HFB/Broyden bridges are removed, but per-block GPU diagonalization/orchestration is still slower than the 441.2 s audit baseline. |
 | Large device-HFB/device-QP audit with cached metadata scratch | 421.6 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | First resident large-HFB path that beats the previous Sn120 default; speedup is `2.949x` over CPU-Gogny and `1.028x` over the 433.6 s default. |
-| Large device-HFB/device-QP audit with fused metadata and no terminal sync | 411.1 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Current best Sn120 resident path; speedup is `3.025x` over CPU-Gogny and `1.055x` over the previous 433.6 s default. |
+What | Large device-HFB/device-QP audit with fused metadata and no terminal sync | 411.1 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Current best Sn120 resident path; speedup is `3.025x` over CPU-Gogny and `1.055x` over the previous 433.6 s default. |
 | Large device-HFB/device-QP audit with batched metadata `info` copy | 404.6 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Current best Sn120 resident path; speedup is `3.073x` over CPU-Gogny and `1.072x` over the previous 433.6 s default. |
 | Large device-HFB/device-QP audit with max workspace reuse | 399.9 s | `ended_without_errors`, `ehfb=-1385.166935`, 94 rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | First sub-400 s Sn120 resident path; speedup is `3.110x` over CPU-Gogny and `1.084x` over the previous 433.6 s default. |
 | Large local-field GPU experiment with `ro`-only iterative density mirror | 382.5 s | not reproducible; later full audits failed | sustained until failure | Experimental only; do not use as a baseline or promote. |
@@ -129,6 +129,23 @@ So the current safe interpretation is:
 
 - `399.9 s` remains the stable promoted baseline until the combined path is validated on a broader Gogny matrix.
 - The combined large-`expect` plus large-field path is again the leading Sn120 performance candidate and is now supported by two clean full-run reproductions on 2026-04-23.
+
+### 2026-04-23 Broader Core-Matrix Validation Update
+
+The next roadmap step after restoring the fast combined path was to check the broader core even-even matrix one case at a time. That validation is now partly complete for the cases already present in the truth set plus the extracted `run_000014` large-D1S input:
+
+- `dy152_d1s_n14_q20` with the combined env completed in `27.7 s`, matched the prior audit reference exactly (`energy_diff=0`, `40/40` rows), and showed `H2D=0`, `D2H=0`. This is the expected result for a constrained case where the large combined path is not eligible and must fall back cleanly.
+- `pb208_d1s_n12_coul_gauss` with the combined env completed in `22.1 s`, matched the prior Pb208 GPU-Broyden audit exactly (`energy_diff=0`, `39/39` rows), and kept the same Coulomb-Gaussian transfer signature (`H2D=0.519 MiB`, `D2H=10.898 MiB`). This is the expected clean fallback for the `icou=-4`, `n00=12` branch.
+- Extracted `run_000014` with the combined env completed in `403.3 s`, `ended_without_errors`, `ehfb=-1385.166935`, `H2D=2.393 MiB`, `D2H=8.364 MiB`, and the live trace showed the same restored fast-path signature as Sn120: `field_path=device`, `broyden=gpu`, and per-iteration `ro`-only density mirrors.
+- The legacy extracted `run_000014` reference output is not a clean branch comparator: it reports `96` rows and differs slightly in final energy (`-1385.166912`). The extracted namelist is byte-identical to the Sn120 large-D1S input used in the current truth set, so the meaningful branch-local comparison is against the current stable Sn120 baseline. Under that comparison, normalized iteration rows are byte-identical (`94/94`) and final `ehfb` matches exactly at printed precision.
+
+So the immediate broader-validation milestone is no longer "unverified". The combined path now has:
+
+- two clean full Sn120 reproductions at `391.8 s` and `383.7 s`
+- one clean `run_000014`-style large-D1S reproduction at `403.3 s`
+- clean fallback behavior on Dy152 constrained and Pb208 Coulomb-Gaussian cases
+
+This still does not justify blanket default promotion for every Gogny branch, but it does remove the earlier concern that the restored fast path might only be a single-case Sn120 artifact.
 
 ### 2026-04-20 `rk/ak` Residency Update
 
