@@ -1291,6 +1291,7 @@ Contains
     Use HFBTHO_utilities, Only : rkak_golden_handle, hfbdiag_gpu_is_enabled, hfbdiag_gpu_large_is_enabled, hfbdiag_trace_is_enabled, &
                                  gogny_residency_trace_is_enabled, gogny_gpu_broyden_is_enabled, &
                                  gpu_stage_error_trace_is_enabled, gpu_stage_error_report
+    Use HFBTHO_PNP, Only : iproj
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use Iso_C_Binding, Only : C_Int
 #if(USE_GPU==1)
@@ -1303,7 +1304,7 @@ Contains
     Use HFBTHO, Only : do_print,iLST1,iLST,b0,n00,inin,npr,iasswrong,iError_in_HO,iError_in_THO,iter_fail, &
                        mini,maxi,iiter,ass,del,frdel,bbroyden,si,xmix,bet,etot,varmas,rms,ept,frept,alast, &
                        wct_gogny,iter_fail,iter_fail_max,ierror_flag,ierror_info,epsi,siold,xmax,kindhfb,ala, &
-                       itass,itmin,itmax,brin,Main_State,switch_on_temperature,wel_file_read_attempted,nkblo_INI
+                       itass,itmin,itmax,brin,Main_State,switch_on_temperature,wel_file_read_attempted,nkblo_INI,PNP_is_on,AMP_is_on
 
 
     Logical, Intent(In) :: lpr !< - Prints (or not) some information on the output
@@ -1316,8 +1317,9 @@ Contains
     Integer(ipr) :: wct_tmp1, wct_tmp2
     Integer(C_Int) :: gpu_stage_ierr
     Real(pr) :: time_diag, time_expect, time_field, time_gamdel
-    Logical :: iter_conv, do_broyden, exit_loop, iter_trace_enabled, gogny_residency_trace_enabled_local
+    Logical :: iter_conv, do_broyden, exit_loop, iter_trace_enabled, gogny_residency_trace_enabled_local, projection_like_runtime
     Logical :: brin_device_owner, rkak_device_owner, density_device_owner, field_device_owner, broyden_device_owner
+    projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
 
     !---------------------------------------------------
     ! print to screen('lout')/thoout.dat('lfile')
@@ -1444,7 +1446,8 @@ Contains
        ! hfbdiag
        !-------------------------------------------------
 #if(USE_GPU==1)
-       If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+       If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. (.Not. switch_on_temperature) .And. &
+            (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. projection_like_runtime) .And. &
             (.Not. Any(nkblo_INI /= 0))) Then
           Call gpu_state_mark_rkak_dirty()
           ! d_brin already holds the post-Broyden mixed vector on the steady GPU path.
@@ -1481,7 +1484,8 @@ Contains
           End If
        End Do
 #if(USE_GPU==1)
-       If (((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+       If (((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+            (numberCons == 0) .And. (.Not. projection_like_runtime) .And. &
             (.Not. Any(nkblo_INI /= 0)) .And. (.Not. gpu_state_rkak_is_ready())) Then
           If(iter_trace_enabled) Then
              Call system_clock(wct_tmp1,countrate,countmax)
@@ -1781,8 +1785,9 @@ Contains
     gpu_emin = zero
     gpu_alnorm = zero
 #if(USE_GPU==1)
-    If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
-         (numberCons == 0) .And. &
+    If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. projection_like_runtime) .And. &
          (.Not. Any(nkblo_INI /= 0))) use_device_hfb_build = .True.
     If(.Not. use_device_hfb_build) takeover_enabled = .False.
     If(use_device_hfb_build .And. icanon == 0) qpvec_device_sync_enabled = qpvec_device_sync_is_enabled()
@@ -2529,7 +2534,8 @@ Contains
           !Call DSYEVR(char1,char2,char3,nhfb,hfbmat,nhfb,VL,VU,IL,IU,ABSTOL,NUMFOU, &
           !            eigenv,eigenf,nhfb,ISUPPZ,alwork_p,ldw,lwork_p,ldi,ier)
 #if defined(USE_GPU)
-          If (hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. nhfb > 0 .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+          If (hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. nhfb > 0 .And. &
+               (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (.Not. projection_like_runtime) .And. &
                (numberCons == 0) .And. &
                (.Not. Any(nkblo_INI /= 0))) Then
              If(hfbdiag_trace_enabled_local) Then
@@ -3169,7 +3175,7 @@ Contains
     End Do ! While(norm_to_improve)
 
 #if defined(USE_GPU)
-    If (icanon == 0 .And. (.Not. switch_on_temperature) .And. (numberCons == 0) .And. &
+    If (icanon == 0 .And. (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (.Not. projection_like_runtime) .And. &
          (.Not. Any(nkblo_INI /= 0))) Then
        If (qpvec_device_sync_enabled) Then
           Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag', .True., &
@@ -6222,11 +6228,13 @@ Contains
                                  gogny_broyden_shadow_is_enabled, gogny_broyden_shadow_target_iteration, &
                                  gogny_broyden_shadow_report
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
+    Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
                        y_opt,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,ns,kindhfb,rk,wct_gogny,lambdaMax, &
                        vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp, &
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp, &
-                       debug_solver,neck_constraints,neckLag,alphamix,si,iiter,nbroyden,bbroyden,n00max,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00
+                       debug_solver,neck_constraints,neckLag,alphamix,si,iiter,nbroyden,bbroyden,n00max,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00, &
+                       iLST,PNP_is_on,AMP_is_on
     Use, Intrinsic :: IEEE_ARITHMETIC
 
     logical, Intent(In) :: WoodsSaxon !< - In the case of the Gogny force, the WS field must not be included
@@ -6260,6 +6268,7 @@ Contains
     Logical :: brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, gogny_residency_trace_enabled_local
     Logical :: allow_gogny_gpu_broyden, gpu_broyden_used
     Logical :: do_gogny_broyden_shadow
+    Logical :: projection_like_runtime
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
     Real(pr), Allocatable :: brout_shadow(:)
@@ -6275,6 +6284,7 @@ Contains
     allow_gogny_gpu_broyden = .False.
     gpu_broyden_used = .False.
     do_gogny_broyden_shadow = .False.
+    projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     do_brpack_shadow = finite_range .And. brpack_shadow_is_enabled() .And. iiter == brpack_shadow_target_iteration()
     gogny_gpu_requested = .True.
@@ -6344,13 +6354,13 @@ Contains
        c_qhla_stride = Int(Size(QHLA_opt, 1), C_Int)
        allow_gpu_skyrme_pack = finite_range .And. gogny_gpu_requested .And. brpack_gpu_large_enabled .And. &
             (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
-            (.Not. Any(nkblo_INI /= 0))
+            (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime)
 
        If (((n00 > 12) .Or. finite_range) .And. (.Not. allow_gpu_skyrme_pack)) Then
           used_cpu_pack_fallback = .True.
           goto 7779
        End If
-       If (switch_on_temperature .Or. wel_file_read_attempted .Or. (numberCons > 0) .Or. Any(nkblo_INI /= 0)) Then
+       If (switch_on_temperature .Or. wel_file_read_attempted .Or. (numberCons > 0) .Or. Any(nkblo_INI /= 0) .Or. projection_like_runtime) Then
           used_cpu_pack_fallback = .True.
           goto 7779
        End If
@@ -6789,6 +6799,16 @@ Contains
              brin_h2d_after_cpu_mix = .True.
           End Block
           Call gpu_state_mark_brin_ready()
+          goto 7780
+       End If
+
+       If((.Not. finite_range) .And. used_cpu_pack_fallback) Then
+          If(neck_constraints) Then
+             Call broyden_min(nhhdim4+lambdaMax+2, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
+          Else
+             Call broyden_min(nhhdim4+lambdaMax, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
+          End If
+          Call gpu_state_mark_brin_dirty()
           goto 7780
        End If
        

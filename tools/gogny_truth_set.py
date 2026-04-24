@@ -603,8 +603,8 @@ def resolve_campaign_plan(
             note=f"fallback to stable-core: {stable.note}",
             capability_class=capability_class,
             support_tier=support_tier,
-            fallback_expected=True,
-            fallback_reason=fallback_reason if fallback_reason else "outside the fast large-case eligibility envelope",
+            fallback_expected=stable.fallback_expected,
+            fallback_reason=stable.fallback_reason if stable.fallback_expected else "",
             planner_source="capability_resolver",
         )
 

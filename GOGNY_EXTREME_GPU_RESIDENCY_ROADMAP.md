@@ -427,8 +427,8 @@ Legend:
 - [x] Identify Sn120 top transfer blocker: `gamdel.brout_cpu_fallback_mix`, 202.2 MiB D2H over 92 copies.
 - [x] Identify Sn120 top transfer blocker: `hfbdiag.RVqp/RUqp`, 403.8 MiB H2D total over 372 copies.
 - [x] Beat the current best large audit baseline of 434 s on Sn120 default: 433.6 s.
-- [ ] Beat 400 s on Sn120 without losing correctness.
-- [ ] Reach first large-D1S target band of 330-370 s.
+- [x] Beat 400 s on Sn120 without losing correctness: stable resident path reached `399.9 s`, and experimental stream4+combined runs reached `350.1 s` and `356.0 s`.
+- [~] Reach first large-D1S target band of 330-370 s; achieved by the experimental stream4+combined path, but not yet promoted as default.
 - [ ] Reach stretch large-D1S target band of 300-340 s.
 - [ ] Produce a per-phase speedup table after each residency bridge is removed.
 
@@ -468,8 +468,8 @@ Legend:
 - [x] Return only scalar status and minimal convergence metadata to CPU in the steady large opt-in path.
 - [x] Remove full qp-column D2H from steady iterations in the large opt-in path.
 - [ ] Add selected-column debug shadow mode for large HFB.
-- [ ] Validate against Sn120 and run_000014-like CPU trajectories.
-- [~] Promote only if faster than the 434 s large audit baseline and reproducible; the `382.5 s` large local-field audit is faster but rejected because repeated full audits failed.
+- [~] Validate against Sn120 and run_000014-like CPU trajectories; Sn120 matches cleanly, while run_000014-style evidence is branch-local because the extracted legacy reference has a known 96-row mismatch.
+- [~] Promote only if faster than the 434 s large audit baseline and reproducible; stream4+combined is faster and repeatable on Sn120/run_000014-style inputs, but still remains experimental until runtime guards, broader coverage, and support policy are tightened.
 
 ### Phase 3: Device-Owned QP, `rk`, and `ak`
 
@@ -587,7 +587,7 @@ Current branch-state support matrix:
 |---|---|---|---|
 | Small even-even Gogny, zero-temperature, unconstrained, no restart, no blocking, `n00 <= 12`, standard Coulomb/no-Coulomb branches | Default GPU path is promoted. GPU HFB, density, `rk/ak`, and GPU Broyden can all stay active when the device-HFB path owns `brin`. | Cr50 default and GPU-Broyden runs pass; Pb208 Coulomb-Gaussian default and GPU-Broyden runs pass. | Broaden force coverage beyond the current D1S-centered matrix and finish component/trajectory audits across all required `icou` branches. |
 | Small even-even Coulomb-Gaussian (`icou = -4`), zero-temperature, unconstrained, no restart | Default GPU path is promoted for the current tested case, but the large combined Sn120-style fast path is not applicable. | Pb208 `n00=12` Coulomb-Gaussian case matches CPU and GPU-Broyden references. | Build explicit truth-set coverage for every Coulomb branch and validate Coulomb components beyond the current Pb208 case. |
-| Large even-even Gogny, zero-temperature, unconstrained, no restart, no blocking, `n00 > 12`, `icou = 0` | Stable default remains the device-`rk/ak` large path. Faster large resident paths are still opt-in: `399.9 s` stable resident path and `383.7 s` combined `large-expect + large-field` candidate. | Sn120 stable baseline `399.9 s`; combined fast reproductions `391.8 s` and `383.7 s`; run_000014-style large D1S reproduction `403.3 s`. | Decide promotion only after broader large-case coverage, remaining HFB orchestration cleanup, and explicit policy for the still-gated large local-field switch. |
+| Large even-even Gogny, zero-temperature, unconstrained, no restart, no blocking, `n00 > 12`, `icou = 0` | Stable conservative campaign path is `gpu-large-device-audit`; faster resident paths remain opt-in, including combined `large-expect + large-field` and stream4 variants. | Sn120 stable baseline `399.9 s`; combined fast reproductions `391.8 s` and `383.7 s`; run_000014-style large D1S reproduction `403.3 s`; stream4+combined repeats `350.1 s`, `356.0 s`, and `350.8 s`. | Decide promotion only after broader large-case coverage, runtime self-protection for unsupported variants, complete trace timing for stream4, and explicit policy for the still-gated large local-field switch. |
 | Large even-even Gogny with experimental stream4 HFB eigensolver (`HFBTHO_HFBDIAG_BATCH_STREAMS=4`) | Experimental opt-in acceleration layered on top of the stable large path or the fast combined path. Not yet promoted default. | Sn120 official repeat `391.5 s`, manual full Sn120 `353.7 s`, stream4+combined Sn120 runs `350.1 s` and `356.0 s`, stream4 stable `run_000014` `383.4 s`, stream4+combined `run_000014` `350.8 s`, Pb208 and Dy152 adjacent-branch checks stayed physics-clean. | Repeat the stream4+combined path on at least one more large eligible case or another independent Sn120 run, then decide whether to expose as a promoted large-path profile rather than an experimental switch. |
 | Constrained Gogny (`numberCons > 0`) | Gogny GPU field path is explicitly disabled and the branch falls back cleanly to CPU-owned constraint handling. Large combined path is ineligible. | Dy152 constrained run with combined env falls back cleanly and matches the prior reference exactly. | Constraint-value trajectory comparison and explicit support for device-owned constrained traces if we want more than clean fallback. |
 | Restart / WEL read (`wel_file_read_attempted`) | Gogny GPU path is explicitly disabled; current expectation is CPU fallback. | Guard is present in `hfbtho_gogny.f90`, `densit`, `hfbdiag`, and large-field gates. | Add restart truth-set coverage and compare restart-vs-scratch row trajectories and final observables. |
@@ -1036,9 +1036,12 @@ The `campaign` command is the recommended method going forward. It still runs ca
 
 Early broad-matrix capability smoke results on 2026-04-23:
 
+These are HFBTHO capability/fallback smokes, not all Gogny-residency evidence. Some inputs in `tools/gogny_truth_set_broad_matrix_manifest.json` use Skyrme-style functionals and are included to verify the common campaign resolver and conservative fallback behavior across production-like HFBTHO workflows.
+
 - `ca47_block_all` completed under the unified `stable-core` campaign with `support_tier=unpromoted-runtime-fallback`, matched the extracted reference final energy exactly, and preserved the row count (`146/146`), but normalized iteration rows still differ (`rows_physics_diff_status=1`), so odd blocking remains unvalidated.
 - `cr50_n12_temp` also completed under the same workflow with `support_tier=unpromoted-runtime-fallback`, but differed significantly from the extracted finite-temperature reference (`energy_diff=0.385529`, `41/28` rows). This confirms that finite-temperature remains outside the validated GPU-port envelope and should continue to be treated as unsupported for publication claims.
 - `ni90_n20_tho` no longer crashes under the unified planner after the 2026-04-24 fallback-mode fix: `stable-core` and `stream4-fast-large-candidate` now resolve THO/projection-like cases to the conservative `gpu-audit` mode instead of the unstable large-basis GPU HFB path. A real `stable-core` rerun finished `ended_without_errors` in `277.4 s` with `ehfb=-782.273907`, matching the extracted reference energy. THO/projection remains explicitly unpromoted, but it is now routed through a safe common workflow rather than a known-bad large-path mode.
+- Runtime self-protection was hardened after a manual forced-env THO audit exposed a remaining `gamdel()` fall-through: with `HFBTHO_HFBDIAG_GPU_LARGE=1`, `HFBTHO_DENSIT_GPU_LARGE=1`, `HFBTHO_GOGNY_GPU_BROYDEN=1`, and related large-path switches, the non-finite-range large CPU-pack fallback could still reach GPU Broyden with invalid device `brout/brin`. The branch now forces CPU mixing for that unsupported non-finite-range fallback and keeps THO/projection-like paths out of device-HFB/device-density ownership. The repeated forced-env Ni90 THO run completed with `status=0`, final `ehfb=-782.273907`, and transfer audit `H2D=0`, `D2H=0`, proving the raw binary no longer depends only on campaign routing for this guard.
 
 Stable and fallback-check examples:
 
@@ -1115,14 +1118,15 @@ env \
 
 The next implementation sequence should be:
 
-1. Continue optimizing the large GPU HFB eigensolver path before default promotion: remove remaining CPU orchestration around per-block cuSOLVER calls, evaluate streams/graphs, and measure launch gaps.
-2. Port the large finite-range local `field()` stage to consume device density families, then reduce large density host mirrors; the 2026-04-22 canary proved `ro`-only mirroring is wrong while host `field()` remains active.
-3. Remove the final-observable `expect_fr.rk/ak` boundary or document it as output-only if it is not performance relevant.
-4. Re-run Sn120, run_000014-like large D1S, Cr50, Dy152, and Pb208 one-by-one after each solver/orchestration change.
-5. Promote a path only if it passes the physics gate, removes the intended transfer bridge, and beats the current large-case timing baseline.
-6. Expand the same ownership model to Coulomb, constraints, blocking, finite temperature, restart, and final observables in that order.
+1. Runtime capability gates for THO/projection-like large paths are now hardened at both planner and compiled-solver levels; remaining unsupported classes still need the same forced-env audit pattern before promotion claims.
+2. Complete stream4 timing instrumentation for `HFBTHO_HFBDIAG_BATCH_STREAMS>1`, then repeat the stream4+combined large path on one more independent large eligible Gogny input before any default-promotion discussion.
+3. Port the large finite-range local `field()` stage to consume device density families, then reduce large density host mirrors; the combined path shows this is the main density-mirror lever, but it remains gated.
+4. Remove the final-observable `expect_fr.rk/ak` boundary or document it as output-only if it is not performance relevant.
+5. Re-run Sn120, run_000014-like large D1S, Cr50, Dy152, and Pb208 one-by-one after each solver/orchestration change.
+6. Promote a path only if it passes the physics gate, removes the intended transfer bridge, and beats the current large-case timing baseline.
+7. Expand the same ownership model to Coulomb, constraints, blocking, finite temperature, restart, and final observables in that order.
 
-The reason for this order is simple: GPU Broyden, blocking, finite temperature, and constraints all become much easier and safer once the common even-even device-HFB plus device-`rk/ak` path is real. If we attack every variant before fixing that backbone, we will keep creating correct but slower GPU modes.
+The reason for this order is simple: GPU Broyden, blocking, finite temperature, and constraints all become much easier and safer once the common even-even device-HFB plus device-`rk/ak` path is real and self-protected. The current runner already avoids known-bad large paths for unsupported capability classes; the compiled solver should enforce the same contract.
 
 ## Risk Register
 
