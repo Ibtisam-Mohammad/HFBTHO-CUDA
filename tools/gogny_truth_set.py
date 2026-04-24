@@ -569,7 +569,7 @@ def resolve_campaign_plan(
         )
 
     if profile == "fast-large-candidate":
-        if eligible_large_fast_combined(metadata):
+        if eligible_large_fast_combined(metadata) and not fallback_expected:
             return PlannedRun(
                 case=case,
                 mode="gpu-large-device-expect-audit",

@@ -1038,6 +1038,7 @@ Early broad-matrix capability smoke results on 2026-04-23:
 
 - `ca47_block_all` completed under the unified `stable-core` campaign with `support_tier=unpromoted-runtime-fallback`, matched the extracted reference final energy exactly, and preserved the row count (`146/146`), but normalized iteration rows still differ (`rows_physics_diff_status=1`), so odd blocking remains unvalidated.
 - `cr50_n12_temp` also completed under the same workflow with `support_tier=unpromoted-runtime-fallback`, but differed significantly from the extracted finite-temperature reference (`energy_diff=0.385529`, `41/28` rows). This confirms that finite-temperature remains outside the validated GPU-port envelope and should continue to be treated as unsupported for publication claims.
+- `ni90_n20_tho` remains a real unsupported-branch failure, not a planning bug: after the 2026-04-24 capability fix that stopped `fast-large-candidate` from over-selecting THO/projection-like cases, both `stable-core` and `stream4-fast-large-candidate` still fail early with `ERROR STOP NaN in Densit Output`. That path should remain explicitly unpromoted until the THO runtime issue itself is debugged.
 
 Stable and fallback-check examples:
 
