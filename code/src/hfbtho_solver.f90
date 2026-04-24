@@ -1728,7 +1728,7 @@ Contains
     Integer(ipr) :: audit_t0,shadow_nd,shadow_kaib,shadow_kdib,shadow_blocked,shadow_ib,takeover_blocks, qpvec_diag_uv_offset, qpvec_block_uv_offset, qpmeta_diag_offset, &
                     brin_block_max_index, brin_size_host, trace_gpu_calls, trace_metadata_calls, trace_qpcol_calls, trace_full_calls, trace_cpu_calls, &
 	                    trace_loop_blocks, device_build_blocks
-    Integer :: trace_count_rate, trace_loop_start, trace_loop_end, trace_diag_start, trace_diag_end
+    Integer :: trace_count_rate, trace_loop_start, trace_loop_end, trace_diag_start, trace_diag_end, trace_host_start, trace_host_end
     Real(pr) :: al,al2,emin,hla,dla,pn,eqpe,ela,enb,ekb,s1,s2,s3,alnorm,sitest,fac1,fac2,fT,exponent, &
                 VL,VU,ABSTOL,buffer,shadow_all_max_rk,shadow_all_max_ak,block_max_rk,block_max_ak,qpvec_max_pos,qpvec_max_pos_swap, &
                 qpvec_max_neg,qpvec_max_neg_swap,qpvec_col_diff, al_ref_hfb, gpu_sum_pn, gpu_emin, gpu_alnorm, trace_loop_seconds, trace_diag_seconds, &
@@ -1921,6 +1921,36 @@ Contains
     !------------------------------------------------------------------
     ! Loop the internal normalization
     !------------------------------------------------------------------
+    If(large_metadata_batch_enabled .And. hfbdiag_trace_enabled_local) Call system_clock(trace_host_start, trace_count_rate)
+    If(large_metadata_batch_enabled) Then
+       brin_size_host = Size(brin)
+       Do ib=1,nb
+          nd=id(ib); ibro=allibro(ib)
+          brin_block_max_index = nhhpp + ibro + nd*(nd+1)/2
+          If(brin_block_max_index > brin_size_host .Or. nhhph + ibro + 1 < 1 .Or. nhhpp + ibro + 1 < 1) Then
+             Write(*,'(a,8(a,i0,1x))') '[GPU_HFBDIAG_BOUNDS] disabling batch path:', ' iter=', iiter, ' it=', it, ' ib=', ib, &
+                  ' nd=', nd, ' ibro=', ibro, ' nhhph=', nhhph, ' nhhpp=', nhhpp, ' brin_size=', brin_size_host
+             Call Flush(6)
+             large_metadata_batch_enabled = .False.
+             Exit
+          End If
+       End Do
+    End If
+    If(large_metadata_batch_enabled) Then
+       If(.Not. Allocated(hfbdiag_batch_id)) Allocate(hfbdiag_batch_id(nb), hfbdiag_batch_allibro(nb), hfbdiag_batch_info(nb))
+       Do ib=1,nb
+          hfbdiag_batch_id(ib) = Int(id(ib), C_Int)
+          hfbdiag_batch_allibro(ib) = Int(allibro(ib), C_Int)
+       End Do
+    End If
+    If(large_metadata_batch_enabled .And. hfbdiag_trace_enabled_local) Then
+       Call system_clock(trace_host_end)
+       trace_diag_seconds = Real(trace_host_end - trace_host_start, pr) / Real(trace_count_rate, pr)
+       Write(*,'(a,4(a,i0,1x),a,es13.5)') '[HFBDIAG_TRACE_BATCH_HOSTPREP]', ' iter=', iiter, ' it=', it, ' blocks=', nb, &
+            ' large_batch=', Merge(1, 0, large_metadata_batch_enabled), ' seconds=', trace_diag_seconds
+       Call Flush(6)
+    End If
+
     !sitest=Max(Min(0.10_pr,si*0.010_pr),0.000010_pr)
     sitest=Min(0.10_pr,si*0.010_pr)
     norm_to_improve=.True.; inner(it)=-1; sumnz(it)=one
@@ -2030,28 +2060,7 @@ Contains
        ! the conservative hfbdiag implementation in the clean Phase 6 branch.
        tid = 0
        If(large_metadata_batch_enabled) Then
-          brin_size_host = Size(brin)
-          Do ib=1,nb
-             nd=id(ib); ibro=allibro(ib)
-             brin_block_max_index = nhhpp + ibro + nd*(nd+1)/2
-             If(brin_block_max_index > brin_size_host .Or. nhhph + ibro + 1 < 1 .Or. nhhpp + ibro + 1 < 1) Then
-                Write(*,'(a,8(a,i0,1x))') '[GPU_HFBDIAG_BOUNDS] disabling batch path:', ' iter=', iiter, ' it=', it, ' ib=', ib, &
-                     ' nd=', nd, ' ibro=', ibro, ' nhhph=', nhhph, ' nhhpp=', nhhpp, ' brin_size=', brin_size_host
-                Call Flush(6)
-                large_metadata_batch_enabled = .False.
-                Exit
-             End If
-          End Do
-       End If
-       If(large_metadata_batch_enabled) Then
           buffer = ala(it)
-          Allocate(hfbdiag_batch_id(nb), hfbdiag_batch_allibro(nb), hfbdiag_batch_info(nb))
-          Do ib=1,nb
-             hfbdiag_batch_id(ib) = Int(id(ib), C_Int)
-             hfbdiag_batch_allibro(ib) = Int(allibro(ib), C_Int)
-             allhfb(ib)%arr = zero
-             allevvk(ib)%arr = zero
-          End Do
           If(hfbdiag_trace_enabled_local) Then
              Call system_clock(trace_diag_start, trace_count_rate)
              Write(*,'(a,4(a,i0,1x),a)') '[HFBDIAG_TRACE_BATCH] start', ' iter=', iiter, ' it=', it, &
@@ -2071,6 +2080,7 @@ Contains
                   ' inner=', inner(it), ' blocks=', nb, ' max_info=', Maxval(Abs(hfbdiag_batch_info)), ' seconds=', trace_diag_seconds
              Call Flush(6)
           End If
+          If(hfbdiag_trace_enabled_local) Call system_clock(trace_host_start, trace_count_rate)
           Do ib=1,nb
              If(hfbdiag_batch_info(ib) /= 0) Then
                 If(do_print == 1) Then
@@ -2081,7 +2091,14 @@ Contains
                 End If
              End If
           End Do
-          Deallocate(hfbdiag_batch_id, hfbdiag_batch_allibro, hfbdiag_batch_info)
+          If(hfbdiag_trace_enabled_local) Then
+             Call system_clock(trace_host_end)
+             trace_diag_seconds = Real(trace_host_end - trace_host_start, pr) / Real(trace_count_rate, pr)
+             trace_cpu_seconds = trace_cpu_seconds + trace_diag_seconds
+             Write(*,'(a,5(a,i0,1x),a,es13.5)') '[HFBDIAG_TRACE_BATCH_POST]', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
+                  ' blocks=', nb, ' max_info=', Maxval(Abs(hfbdiag_batch_info)), ' seconds=', trace_diag_seconds
+             Call Flush(6)
+          End If
        Else
        Do ib=1,nb
           nd=id(ib); nhfb=nd+nd; i0=ia(ib); m=ib+(it-1)*nbx; ibro=allibro(ib)

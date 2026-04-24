@@ -603,6 +603,40 @@ def resolve_campaign_plan(
             planner_source="capability_resolver",
         )
 
+    if profile == "stream4-large-hfb-candidate":
+        stable = resolve_campaign_plan(case, "stable-core", reference_catalog)
+        return PlannedRun(
+            case=stable.case,
+            mode=stable.mode,
+            reference_root=stable.reference_root,
+            extra_env=tuple(stable.extra_env) + (("HFBTHO_HFBDIAG_BATCH_STREAMS", "4"),),
+            compare_rows=stable.compare_rows,
+            profile=profile,
+            note=f"stream4 large-HFB candidate on top of stable-core: {stable.note}",
+            capability_class=capability_class,
+            support_tier=support_tier,
+            fallback_expected=stable.fallback_expected,
+            fallback_reason=stable.fallback_reason,
+            planner_source="capability_resolver",
+        )
+
+    if profile == "stream4-fast-large-candidate":
+        fast = resolve_campaign_plan(case, "fast-large-candidate", reference_catalog)
+        return PlannedRun(
+            case=fast.case,
+            mode=fast.mode,
+            reference_root=fast.reference_root,
+            extra_env=tuple(fast.extra_env) + (("HFBTHO_HFBDIAG_BATCH_STREAMS", "4"),),
+            compare_rows=fast.compare_rows,
+            profile=profile,
+            note=f"stream4 large-HFB candidate on top of fast-large-candidate: {fast.note}",
+            capability_class=capability_class,
+            support_tier=support_tier,
+            fallback_expected=fast.fallback_expected,
+            fallback_reason=fast.fallback_reason,
+            planner_source="capability_resolver",
+        )
+
     raise ValueError(f"unknown campaign profile: {profile}")
 
 
@@ -1345,7 +1379,7 @@ def build_parser() -> argparse.ArgumentParser:
     campaign_parser.add_argument("--case", action="append", help="Case name to run. Repeatable. Defaults to all cases.")
     campaign_parser.add_argument(
         "--profile",
-        choices=("stable-core", "fast-large-candidate"),
+        choices=("stable-core", "fast-large-candidate", "stream4-large-hfb-candidate", "stream4-fast-large-candidate"),
         default="stable-core",
         help="Central run-selection profile. Default: stable-core.",
     )

@@ -93,6 +93,9 @@ What | Large device-HFB/device-QP audit with fused metadata and no terminal sync
 | Large local-field GPU audit repro-check | 421.0 s | `ended_without_errors`, `ehfb=-1385.166935`, 94/94 reference rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Full audit rerun on 2026-04-23 also matches the 399.9 s stable baseline exactly (`rows_physics_diff_status=0`), so the blocker has moved from correctness to reproducible performance. Keep 399.9 s as the default baseline until the local-field path regains a repeatable speed advantage. |
 | Combined large-`expect` + large-field repro-check A | 391.8 s | `ended_without_errors`, `ehfb=-1385.166935`, 94/94 reference rows | sustained, H2D 2.393 MiB, D2H 8.364 MiB | Full Sn120 rerun on 2026-04-23 restored the old `ro`-only iterative density mirror and beat the 399.9 s stable baseline by `1.021x` while matching reference physics exactly. |
 | Combined large-`expect` + large-field repro-check B | 383.7 s | `ended_without_errors`, `ehfb=-1385.166935`, 94/94 reference rows | sustained, H2D 2.393 MiB, D2H 8.364 MiB | Second consecutive full Sn120 rerun on 2026-04-23 also completed cleanly and matched reference physics exactly; performance is now back within about `1.2 s` of the original 382.5 s fast run. |
+| Experimental large-HFB stream4 stable-core repeat | 391.5 s | `ended_without_errors`, `ehfb=-1385.166935`, 94/94 reference rows | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Official campaign rerun on 2026-04-24 with `HFBTHO_HFBDIAG_BATCH_STREAMS=4`; proves the large-HFB solver bottleneck can be reduced without changing Sn120 physics. |
+| Experimental large-HFB stream4 manual full Sn120 | 353.7 s | `ended_without_errors`, `ehfb=-1385.166935`, 94/94 normalized rows versus stable baseline | sustained, H2D 2.393 MiB, D2H 43.840 MiB | Manual full-run confirmation on 2026-04-24; strongest end-to-end evidence so far that the sequential large-HFB eigensolver was the main remaining stable-path bottleneck. |
+| Experimental stream4 + combined large-`expect` + large-field interaction | 350.1 s | `ended_without_errors`, `ehfb=-1385.166935`, 94/94 reference rows | sustained, H2D 2.393 MiB, D2H 8.364 MiB | Official campaign rerun on 2026-04-24 showing the stream4 large-HFB candidate composes cleanly with the fast combined large path. |
 
 Top audited transfer sites for Sn120:
 
@@ -583,6 +586,7 @@ Current branch-state support matrix:
 | Small even-even Gogny, zero-temperature, unconstrained, no restart, no blocking, `n00 <= 12`, standard Coulomb/no-Coulomb branches | Default GPU path is promoted. GPU HFB, density, `rk/ak`, and GPU Broyden can all stay active when the device-HFB path owns `brin`. | Cr50 default and GPU-Broyden runs pass; Pb208 Coulomb-Gaussian default and GPU-Broyden runs pass. | Broaden force coverage beyond the current D1S-centered matrix and finish component/trajectory audits across all required `icou` branches. |
 | Small even-even Coulomb-Gaussian (`icou = -4`), zero-temperature, unconstrained, no restart | Default GPU path is promoted for the current tested case, but the large combined Sn120-style fast path is not applicable. | Pb208 `n00=12` Coulomb-Gaussian case matches CPU and GPU-Broyden references. | Build explicit truth-set coverage for every Coulomb branch and validate Coulomb components beyond the current Pb208 case. |
 | Large even-even Gogny, zero-temperature, unconstrained, no restart, no blocking, `n00 > 12`, `icou = 0` | Stable default remains the device-`rk/ak` large path. Faster large resident paths are still opt-in: `399.9 s` stable resident path and `383.7 s` combined `large-expect + large-field` candidate. | Sn120 stable baseline `399.9 s`; combined fast reproductions `391.8 s` and `383.7 s`; run_000014-style large D1S reproduction `403.3 s`. | Decide promotion only after broader large-case coverage, remaining HFB orchestration cleanup, and explicit policy for the still-gated large local-field switch. |
+| Large even-even Gogny with experimental stream4 HFB eigensolver (`HFBTHO_HFBDIAG_BATCH_STREAMS=4`) | Experimental opt-in acceleration layered on top of the stable large path or the fast combined path. Not yet promoted default. | Sn120 official repeat `391.5 s`, manual full Sn120 `353.7 s`, stream4+combined Sn120 `350.1 s`, run_000014-style large D1S `383.4 s`, Pb208 and Dy152 adjacent-branch checks stayed physics-clean. | Confirm reproducibility across more than one full repeat for each large case, then decide whether to expose as a promoted large-path profile rather than an experimental switch. |
 | Constrained Gogny (`numberCons > 0`) | Gogny GPU field path is explicitly disabled and the branch falls back cleanly to CPU-owned constraint handling. Large combined path is ineligible. | Dy152 constrained run with combined env falls back cleanly and matches the prior reference exactly. | Constraint-value trajectory comparison and explicit support for device-owned constrained traces if we want more than clean fallback. |
 | Restart / WEL read (`wel_file_read_attempted`) | Gogny GPU path is explicitly disabled; current expectation is CPU fallback. | Guard is present in `hfbtho_gogny.f90`, `densit`, `hfbdiag`, and large-field gates. | Add restart truth-set coverage and compare restart-vs-scratch row trajectories and final observables. |
 | Odd-A / odd-odd blocking (`Any(nkblo_INI /= 0)`) | Not promoted. Device-resident density/HFB/`rk/ak`/Broyden paths are gated off, so only mixed or CPU-owned behavior should be assumed. | Guard is present across `densit`, `hfbdiag`, `rk/ak`, large-field, and GPU-Broyden gates; no blocking truth-set evidence yet. | Build blocking truth-set coverage, compare blocked candidates/overlaps, and decide whether blocking gets a real GPU path or a deliberate CPU fallback contract. |
@@ -1003,12 +1007,29 @@ python3 tools/gogny_truth_set.py campaign \
   --output-root audit_runs/manual_campaign_fast_candidate
 ```
 
+Experimental stream4 large-HFB candidate using the same interface:
+
+```bash
+python3 tools/gogny_truth_set.py campaign \
+  --profile stream4-large-hfb-candidate \
+  --output-root audit_runs/manual_campaign_stream4_large_hfb
+```
+
+Experimental stream4 plus fast combined candidate:
+
+```bash
+python3 tools/gogny_truth_set.py campaign \
+  --profile stream4-fast-large-candidate \
+  --output-root audit_runs/manual_campaign_stream4_fast_large
+```
+
 The `campaign` command is the recommended method going forward. It still runs cases one by one, but it now uses capability-based planning rather than nucleus-name-specific dispatch:
 
 - case planning is derived from namelist features such as shell count, constraints, blocking, temperature, restart/WEL, Coulomb branch, pairing regularization, and TMR pairing
 - audited references come from the external catalog in `tools/gogny_reference_catalog.json`
 - machine-readable capability class, support tier, fallback expectation, and fallback reason are recorded in `campaign_plan.tsv` and `suite_summary.tsv`
 - the declared support tiers and capability classes are documented in `tools/gogny_support_matrix.json`
+- experimental large-HFB campaign profiles can add `HFBTHO_HFBDIAG_BATCH_STREAMS=4` without changing the capability-based dispatch logic
 - the broader repo-native feature matrix can be exercised through `tools/gogny_truth_set_broad_matrix_manifest.json`
 
 Early broad-matrix capability smoke results on 2026-04-23:
