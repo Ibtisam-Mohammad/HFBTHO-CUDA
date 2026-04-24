@@ -524,14 +524,19 @@ def resolve_campaign_plan(
     if profile == "stable-core":
         if fallback_expected or is_coulomb_gaussian(metadata):
             reason = fallback_reason if fallback_reason else "selected broad GPU mode with capability-gated runtime fallback"
+            fallback_mode = "gpu-audit"
+            fallback_note = "conservative audited GPU fallback path"
+            if capability_class == "constrained":
+                fallback_mode = "gpu-large-device-expect-audit"
+                fallback_note = "single workflow path with expected capability fallback"
             return PlannedRun(
                 case=case,
-                mode="gpu-large-device-expect-audit",
+                mode=fallback_mode,
                 reference_root=reference_root,
                 extra_env=(),
                 compare_rows=compare_rows,
                 profile=profile,
-                note="single workflow path with expected capability fallback",
+                note=fallback_note,
                 capability_class=capability_class,
                 support_tier=support_tier,
                 fallback_expected=True,

@@ -1695,7 +1695,8 @@ Contains
 		                                   force_cpu_densit_is_enabled, hfbdiag_gpu_large_device_qp_is_enabled, metadata_rkak_shadow_is_enabled, &
 		                                   metadata_rkak_shadow_target_matches, hfbdiag_trace_is_enabled, densit_gpu_large_is_enabled, &
                                            gogny_residency_trace_is_enabled
-	    Use HFBTHO_GPU
+    Use HFBTHO_GPU
+    Use HFBTHO_PNP, Only : iproj
 	    Use HFBTHO_GPU_State, Only : gpu_state_sync_qp_host_to_device, gpu_state_sync_qp_metadata_host_to_device, gpu_state_ensure_qp_capacity, &
 	                                 gpu_state_mark_rkak_dirty, gpu_state_mark_rkak_ready, gpu_state_mark_qp_scalar_metadata_dirty, gpu_state_mark_qp_scalar_metadata_ready, &
 	                                 d_RVqpN_persist, d_RVqpP_persist, d_RUqpN_persist, d_RUqpP_persist, &
@@ -1709,7 +1710,7 @@ Contains
                        blo123d,blok1k2d,blok1k2,blocanon,bloblo,lcanon,id,ia,iiter,blocking_never_done,hb0n,hb0p, &
                        keyblo,ierror_flag,blocross,do_print,nkblo_INI,iasswrong,tz,cutoff_tol,ndx2,wel_file_read_attempted, &
                        switch_on_temperature,temper,zhfb,hfb,hfb1,eresbl,erhfb,drhfb,rk,ak,brin,ierror_info,blo123,protn, &
-                       tb,ereslbl,uk,ka,kd,alast,frept,ass,ept,n00
+                       tb,ereslbl,uk,ka,kd,alast,frept,ass,ept,n00,iLST,PNP_is_on,AMP_is_on
 #if(USE_OPENMP==1)
     Use omp_lib
 #endif
@@ -1721,7 +1722,7 @@ Contains
                qpvec_shadow_enabled, qpvec_device_sync_enabled, qp_metadata_only_block, blocked_block_known, gpu_scalar_metadata_enabled, qpvec_live_sync_enabled, &
                block_gpu_takeover_enabled, block_gpu_compare_enabled, block_gpu_scoring_active, metadata_shadow_enabled, metadata_shadow_block, metadata_shadow_ready, &
 	               hfbdiag_trace_enabled_local, large_device_qp_cpu_reference, rkak_device_build_enabled_local, rkak_device_build_completed, &
-                   large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, gogny_residency_trace_enabled_local
+                   large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, gogny_residency_trace_enabled_local, projection_like_runtime
     Character(Len=1) :: char1,char2,char3
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
                     n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
@@ -1764,6 +1765,7 @@ Contains
     takeover_enabled = rkak_gpu_takeover_is_enabled()
     takeover_blocks = 0
     use_device_hfb_build = .False.
+    projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     qpvec_device_sync_enabled = .False.
     block_gpu_takeover_enabled = .False.
     block_gpu_compare_enabled = .False.
@@ -1786,9 +1788,10 @@ Contains
     If(use_device_hfb_build .And. icanon == 0) qpvec_device_sync_enabled = qpvec_device_sync_is_enabled()
     If(use_device_hfb_build .And. icanon == 0) block_gpu_takeover_enabled = block_gpu_takeover_is_enabled()
     If(use_device_hfb_build .And. icanon == 0) block_gpu_compare_enabled = block_gpu_compare_is_enabled()
-    If(use_device_hfb_build .And. force_cpu_densit_is_enabled()) Then
+    If(use_device_hfb_build .And. (force_cpu_densit_is_enabled() .Or. projection_like_runtime)) Then
        ! CPU densit() consumes host qp amplitudes, so do not take a
        ! metadata-only/device-owned qp path when that fallback is forced.
+       ! THO/projection-like workflows currently share that requirement.
        takeover_enabled = .False.
        qpvec_device_sync_enabled = .False.
        block_gpu_takeover_enabled = .False.
@@ -1806,13 +1809,14 @@ Contains
        ! The large-basis metadata-only path leaves host qp amplitudes invalid
        ! for CPU densit(). It is only allowed to skip the CPU rk/ak reference
        ! when the large-basis GPU density path owns densit() as well.
-       large_device_qp_cpu_reference = .Not. densit_gpu_large_is_enabled()
+       large_device_qp_cpu_reference = (.Not. densit_gpu_large_is_enabled()) .Or. projection_like_runtime
 	    End If
 	    rkak_device_build_enabled_local = rkak_device_build_is_enabled() .And. (finite_range .Or. coulomb_gaussian) .And. (icanon == 0) .And. &
 	         debug_solver < 2 .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
 	         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))
     large_device_qp_device_rkak_enabled = use_device_hfb_build .And. (n00 > 12) .And. hfbdiag_gpu_large_is_enabled() .And. &
          hfbdiag_gpu_large_device_qp_is_enabled() .And. densit_gpu_large_is_enabled() .And. rkak_device_build_enabled_local .And. &
+         (.Not. projection_like_runtime) .And. &
          (.Not. large_device_qp_cpu_reference) .And. (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_mode_is_enabled()) .And. &
          (.Not. metadata_shadow_enabled)
     If(large_device_qp_device_rkak_enabled) takeover_enabled = .False.
@@ -7163,13 +7167,13 @@ Contains
     Use HFBTHO, Only : Main_State, nb, nbx, ndx, ierror_flag,DO_FITT,efit_0,efit_rhorho,efit_rhorhoD,efit_rhotau,efit_rhoDrho, &
                        efit_rhonablaJ,efit_JJ,efitV0,dfitV0,efV_0,icou,cou,cex,rho_c,rk,ak,npr, &
                        aka,ro,tau,dro,dj,nablar,nablaz,szfi,sfiz,srfi,sfir,pairing_regularization, &
-                       geff_inv,rms,q2,ept,frept,coept,del,frdel,codel,ehfb,itmin,itmax,entropy,iLST1,pwi, &
+                       geff_inv,rms,q2,ept,frept,coept,del,frdel,codel,ehfb,itmin,itmax,entropy,iLST1,iLST,pwi, &
                        ffdef4,amas,bet,etot,kindhfb,collective_inertia,lambdaMax, &
                        Print_Screen,do_print,ffdef6,ffdef7,eresu,alast,ass,ECMHFB,DEROT,facECM,pwiblo, &
                        SQUJ,CRAN,ERIGHFB,iasswrong,bloblo,keyblo,skyrme,tz,b0,bz,bp,ala,hb0n,hb0p, &
                        jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP,eresl,debug_solver,fission_fragments, &
                        r00,r02,r04,protn,eqpmin,REqpN,RVqpN,RUqpN,KpwiN,KqpN,REqpP,RVqpP,RUqpP,KpwiP,KqpP, &
-                       vDHartree,blo123,blok1k2,blomax,uk,tb,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00,iiter
+                       vDHartree,blo123,blok1k2,blomax,uk,tb,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00,iiter,PNP_is_on,AMP_is_on
 
     Logical, Intent(In) :: lpr !< - Prints (or not) information on the output
     Integer(ipr), Intent(In), Optional :: type_basis !< - Placeholder for restart from canonical wave functions
@@ -7201,7 +7205,7 @@ Contains
     Real(pr), Allocatable :: ext_field_iso0(:), ext_field_iso1(:)
     Real(pr), Pointer     :: EqpPo(:),VqpPo(:),UqpPo(:)
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
-    Logical :: average_J, gpu_expect_takeover_active, large_gogny_expect_takeover_active, expect_trace_enabled, densit_gpu_success
+    Logical :: average_J, gpu_expect_takeover_active, large_gogny_expect_takeover_active, expect_trace_enabled, densit_gpu_success, projection_like_runtime
 #ifdef USE_GPU
     Logical, Save :: densit_gpu_runtime_disabled = .False.
 #endif
@@ -7221,17 +7225,18 @@ Contains
     Else
        basis = 1
     End If
+    projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     densit_gpu_success = .False.
     gpu_expect_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. expect_gpu_takeover_is_enabled() .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
                                  (numberCons == 0) .And. &
                                  (.Not. Any(nkblo_INI /= 0)) .And. &
-                                 (.Not. finite_range) .And. (icou == 0 .Or. icou > 0 .Or. icou == -2)
+                                 (.Not. finite_range) .And. (.Not. projection_like_runtime) .And. (icou == 0 .Or. icou > 0 .Or. icou == -2)
     large_gogny_expect_takeover_active = basis == 1 .And. (n00 > 12) .And. (.Not. lpr) .And. finite_range .And. &
                                  (.Not. coulomb_gaussian) .And. (icou == 0) .And. gogny_large_gpu_expect_is_enabled() .And. &
                                  densit_gpu_large_is_enabled() .And. expect_skip_iter_j_is_enabled() .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
-                                 (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))
+                                 (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime)
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. large_gogny_expect_takeover_active
 #ifdef USE_GPU
     gpu_expect_takeover_active = gpu_expect_takeover_active .And. (.Not. densit_gpu_runtime_disabled)
@@ -7267,7 +7272,7 @@ Contains
 #ifdef USE_GPU
     If(basis == 1 .And. ((n00 <= 12) .Or. densit_gpu_large_is_enabled()) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
        (numberCons == 0) .And. &
-         (.Not. Any(nkblo_INI /= 0)) .And. .Not. force_cpu_densit_is_enabled() .And. (.Not. densit_gpu_runtime_disabled)) Then
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. .Not. force_cpu_densit_is_enabled() .And. (.Not. densit_gpu_runtime_disabled)) Then
        ! PRODUCTION MODE: GPU Densit Only
        If(expect_trace_enabled) Then
           Call system_clock(expect_t1,expect_rate,expect_countmax)
