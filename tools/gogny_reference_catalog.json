@@ -15,6 +15,11 @@
       "compare_rows": true,
       "note": "Stable large resident baseline for the large even-even zero-temperature no-Coulomb path."
     },
+    "zr100_n20_gogny_nocoul": {
+      "reference_root": "../audit_runs/gogny_truth_set_zr100_cpu_20260425/cpu-gogny",
+      "compare_rows": true,
+      "note": "CPU-Gogny reference for the independent large even-even zero-temperature no-Coulomb Zr100 path."
+    },
     "pb208_d1s_n12_coul_gauss": {
       "reference_root": "../audit_runs/gogny_truth_set_phase7_gpu_broyden_pb208_audit_20260420/gpu-audit",
       "compare_rows": true,
