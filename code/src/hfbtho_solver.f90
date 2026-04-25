@@ -3141,11 +3141,17 @@ Contains
        alast(it)=al
        If(Abs(ept(it)+frept(it)) < 0.0001_pr .And. (.Not.switch_on_temperature)) Then
           ntz=Int(tz(it)+0.1_pr); ntz=ntz/2
-          Do k=1,kl
-             drhfb(k)=erhfb(k)
-          End Do
-          Call ord(kl,drhfb)
-          alast(it)=drhfb(ntz)  !last bound s.p. energy
+          If(gpu_scalar_metadata_enabled) Then
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_qp_last_bound_zero_temp_metadata(kl, al_ref_hfb, ntz, d_qp_pn_active, d_qp_eval_active, alast(it))
+             Call gpu_transfer_audit_end('hfbdiag.alast_last_bound_metadata', 'D2H', Int(2*kl, i8) * 8_i8, audit_t0)
+          Else
+             Do k=1,kl
+                drhfb(k)=erhfb(k)
+             End Do
+             Call ord(kl,drhfb)
+             alast(it)=drhfb(ntz)  !last bound s.p. energy
+          End If
        End If
        !------------------------------------------------------------------
        ! THO asymptotic decay

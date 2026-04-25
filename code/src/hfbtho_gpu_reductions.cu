@@ -531,6 +531,57 @@ __global__ void k_qp_alambda_zero_temp_reduction(int kl, int blocked_k, double a
 }
 
 extern "C" {
+    static int compare_double_ascending(const void* a, const void* b) {
+        const double da = *(const double*)a;
+        const double db = *(const double*)b;
+        return (da > db) - (da < db);
+    }
+
+    void gpu_qp_last_bound_zero_temp(int kl, double al_ref, int nth,
+                                     double* d_pn_all, double* d_qp_eval_all, double* out_val) {
+        if (out_val == nullptr) return;
+        *out_val = 0.0;
+        if (kl <= 0 || nth <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
+
+        double* h_pn = (double*)malloc((size_t)kl * sizeof(double));
+        double* h_eval = (double*)malloc((size_t)kl * sizeof(double));
+        double* h_enb = (double*)malloc((size_t)kl * sizeof(double));
+        if (h_pn == nullptr || h_eval == nullptr || h_enb == nullptr) {
+            free(h_pn);
+            free(h_eval);
+            free(h_enb);
+            return;
+        }
+
+        cudaError_t err = cudaMemcpy(h_pn, d_pn_all, (size_t)kl * sizeof(double), cudaMemcpyDeviceToHost);
+        if (err == cudaSuccess) {
+            err = cudaMemcpy(h_eval, d_qp_eval_all, (size_t)kl * sizeof(double), cudaMemcpyDeviceToHost);
+        }
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp copy failed: %s\n", cudaGetErrorString(err));
+            free(h_pn);
+            free(h_eval);
+            free(h_enb);
+            return;
+        }
+
+        for (int i = 0; i < kl; ++i) {
+            const double eqp = h_eval[i];
+            const double pn = h_pn[i];
+            h_enb[i] = eqp * (1.0 - 2.0 * pn) + al_ref;
+        }
+        qsort(h_enb, (size_t)kl, sizeof(double), compare_double_ascending);
+
+        int index = nth - 1;
+        if (index < 0) index = 0;
+        if (index >= kl) index = kl - 1;
+        *out_val = h_enb[index];
+
+        free(h_pn);
+        free(h_eval);
+        free(h_enb);
+    }
+
     void gpu_launch_trace_product(int nb, int nbx, int ndx, int* d_id, double* d_A, double* d_B, double* tr_out) {
         double* d_tr_out;
         cudaMalloc(&d_tr_out, sizeof(double));

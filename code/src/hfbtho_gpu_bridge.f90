@@ -278,6 +278,14 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: out_vals(*)
         End Subroutine gpu_qp_alambda_zero_temp_reduction
 
+        Subroutine gpu_qp_last_bound_zero_temp(kl, al_ref, nth, d_pn_all, d_qp_eval_all, out_val) Bind(C, Name="gpu_qp_last_bound_zero_temp")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: kl, nth
+            Real(C_Double), Value :: al_ref
+            Type(C_Ptr), Value :: d_pn_all, d_qp_eval_all
+            Real(C_Double), Intent(Out) :: out_val
+        End Subroutine gpu_qp_last_bound_zero_temp
+
         Subroutine gpu_broyden_update(n, m, iter, alpha, d_vout, d_vin, si, bbroyden) Bind(C, Name="gpu_broyden_update")
              Use Iso_C_Binding
              Integer(C_Int), Value :: n, m, iter
@@ -707,6 +715,20 @@ Contains
       sn = Real(out_vals(1), Kind=8)
       dez = Real(out_vals(2), Kind=8)
     End Subroutine gpu_qp_alambda_zero_temp_metadata
+
+    Subroutine gpu_qp_last_bound_zero_temp_metadata(kl, al_ref, nth, d_pn_all, d_qp_eval_all, last_bound)
+      Implicit None
+      Integer, Intent(In) :: kl, nth
+      Real(8), Intent(In) :: al_ref
+      Type(C_Ptr), Intent(In) :: d_pn_all, d_qp_eval_all
+      Real(8), Intent(Out) :: last_bound
+      Real(C_Double) :: out_val
+
+      out_val = 0.0_C_Double
+      Call gpu_qp_last_bound_zero_temp(Int(kl, C_Int), Real(al_ref, C_Double), Int(nth, C_Int), &
+           d_pn_all, d_qp_eval_all, out_val)
+      last_bound = Real(out_val, Kind=8)
+    End Subroutine gpu_qp_last_bound_zero_temp_metadata
 
     ! ------------------------------------------------------------------
     ! High-Level Bridge: Build one block-local rk/ak shadow from device qp data

@@ -47,6 +47,8 @@ static int* d_hfbdiag_info_stream_cached[MAX_STREAMS] = {nullptr};
 static size_t d_hfbdiag_A_stream_size_cached[MAX_STREAMS] = {0};
 static size_t d_hfbdiag_W_stream_size_cached[MAX_STREAMS] = {0};
 static size_t d_hfbdiag_work_stream_size_cached[MAX_STREAMS] = {0};
+static int hfbdiag_stream_lwork_cached[MAX_STREAMS] = {0};
+static int hfbdiag_stream_lwork_nhfb_cached[MAX_STREAMS] = {0};
 static bool hfbdiag_trace_env_initialized = false;
 static bool hfbdiag_trace_env_enabled = false;
 static bool hfbdiag_batch_streams_env_initialized = false;
@@ -149,6 +151,40 @@ static bool ensure_hfbdiag_stream_scratch(int lane, size_t nA, size_t nW, size_t
            d_hfbdiag_W_stream_cached[lane] != nullptr &&
            (work_bytes == 0 || d_hfbdiag_work_stream_cached[lane] != nullptr) &&
            d_hfbdiag_info_stream_cached[lane] != nullptr;
+}
+
+static bool ensure_hfbdiag_stream_solver_workspace(int lane, int nhfb, int* lwork_out) {
+    if (lwork_out == nullptr) return false;
+    *lwork_out = 0;
+    if (lane < 0 || lane >= MAX_STREAMS || nhfb <= 0) return false;
+
+    const size_t nA = (size_t)nhfb * nhfb;
+    const size_t nW = (size_t)nhfb;
+    if (!ensure_hfbdiag_stream_scratch(lane, nA, nW, 0)) {
+        return false;
+    }
+
+    if (hfbdiag_stream_lwork_cached[lane] <= 0 ||
+        hfbdiag_stream_lwork_nhfb_cached[lane] < nhfb) {
+        int lwork = 0;
+        cusolverStatus_t solver_status = cusolverDnDsyevd_bufferSize(
+            cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+            nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane], &lwork);
+        if (solver_status != CUSOLVER_STATUS_SUCCESS) {
+            fprintf(stderr, "CUSOLVER Error: hfbdiag parallel bufferSize failed with status %d\n", solver_status);
+            return false;
+        }
+
+        const size_t required_bytes = (size_t)lwork * sizeof(double);
+        if (!ensure_hfbdiag_stream_scratch(lane, nA, nW, required_bytes)) {
+            return false;
+        }
+        hfbdiag_stream_lwork_cached[lane] = lwork;
+        hfbdiag_stream_lwork_nhfb_cached[lane] = nhfb;
+    }
+
+    *lwork_out = hfbdiag_stream_lwork_cached[lane];
+    return true;
 }
 
 __global__ void k_construct_hfbmat_all(
@@ -424,6 +460,8 @@ void gpu_hfbdiag_scratch_finalize() {
             d_hfbdiag_work_stream_cached[lane] = nullptr;
             d_hfbdiag_work_stream_size_cached[lane] = 0;
         }
+        hfbdiag_stream_lwork_cached[lane] = 0;
+        hfbdiag_stream_lwork_nhfb_cached[lane] = 0;
         if (d_hfbdiag_info_stream_cached[lane] != nullptr) {
             CHECK_CUDA(cudaFree(d_hfbdiag_info_stream_cached[lane]));
             d_hfbdiag_info_stream_cached[lane] = nullptr;
@@ -831,23 +869,8 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 wave_valid_lanes += 1;
                 if (nhfb > wave_max_nhfb) wave_max_nhfb = nhfb;
 
-                if (!ensure_hfbdiag_stream_scratch(lane, (size_t)nhfb * nhfb, (size_t)nhfb, 0)) {
-                    set_host_infos(nb, h_info, -4);
-                    return;
-                }
-
                 int lwork = 0;
-                cusolverStatus_t solver_status = cusolverDnDsyevd_bufferSize(
-                    cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
-                    nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane], &lwork);
-                if (solver_status != CUSOLVER_STATUS_SUCCESS) {
-                    fprintf(stderr, "CUSOLVER Error: hfbdiag parallel bufferSize failed with status %d\n", solver_status);
-                    set_host_infos(nb, h_info, -3);
-                    return;
-                }
-
-                size_t required_bytes = (size_t)lwork * sizeof(double);
-                if (!ensure_hfbdiag_stream_scratch(lane, (size_t)nhfb * nhfb, (size_t)nhfb, required_bytes)) {
+                if (!ensure_hfbdiag_stream_solver_workspace(lane, nhfb, &lwork)) {
                     set_host_infos(nb, h_info, -4);
                     return;
                 }
@@ -893,7 +916,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(build_end_events[lane], streams[lane]));
 
                 if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(solve_start_events[lane], streams[lane]));
-                solver_status = cusolverDnDsyevd(
+                cusolverStatus_t solver_status = cusolverDnDsyevd(
                     cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
                     nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane],
                     d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_stream_cached[lane]);
