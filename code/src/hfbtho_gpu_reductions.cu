@@ -3,6 +3,14 @@
 #include <cmath>
 #include <cstdlib>
 
+static double* d_last_bound_enb_cached = nullptr;
+static size_t d_last_bound_enb_size_cached = 0;
+static double* d_last_bound_block_values_cached = nullptr;
+static int* d_last_bound_block_indices_cached = nullptr;
+static size_t d_last_bound_block_size_cached = 0;
+static double* d_last_bound_selected_value_cached = nullptr;
+static int* d_last_bound_selected_index_cached = nullptr;
+
 __global__ void k_trace_product(int nb, int nbx, int ndx, int* d_id, double* d_A, double* d_B, double* d_tr_out) {
     int ib = blockIdx.x + 1; // 1-based block index
     if (ib > nb) return;
@@ -530,11 +538,136 @@ __global__ void k_qp_alambda_zero_temp_reduction(int kl, int blocked_k, double a
     }
 }
 
+__global__ void k_qp_last_bound_zero_temp_values(int kl, double al_ref,
+                                                 const double* d_pn_all, const double* d_qp_eval_all,
+                                                 double* d_enb_out) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= kl) return;
+
+    const double eqp = d_qp_eval_all[i];
+    const double pn = d_pn_all[i];
+    d_enb_out[i] = eqp * (1.0 - 2.0 * pn) + al_ref;
+}
+
+__global__ void k_last_bound_find_block_min(int n, const double* d_values,
+                                            double* d_block_values, int* d_block_indices) {
+    extern __shared__ unsigned char shared[];
+    double* s_values = reinterpret_cast<double*>(shared);
+    int* s_indices = reinterpret_cast<int*>(&s_values[blockDim.x]);
+
+    const int tid = threadIdx.x;
+    const int stride = blockDim.x * gridDim.x;
+    int idx = blockIdx.x * blockDim.x + tid;
+
+    double local_value = 1.0e300;
+    int local_index = -1;
+    for (int i = idx; i < n; i += stride) {
+        const double value = d_values[i];
+        if (value < local_value || (value == local_value && (local_index < 0 || i < local_index))) {
+            local_value = value;
+            local_index = i;
+        }
+    }
+
+    s_values[tid] = local_value;
+    s_indices[tid] = local_index;
+    __syncthreads();
+
+    for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+        if (tid < offset) {
+            const double other_value = s_values[tid + offset];
+            const int other_index = s_indices[tid + offset];
+            if (other_value < s_values[tid] ||
+                (other_value == s_values[tid] && other_index >= 0 &&
+                 (s_indices[tid] < 0 || other_index < s_indices[tid]))) {
+                s_values[tid] = other_value;
+                s_indices[tid] = other_index;
+            }
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        d_block_values[blockIdx.x] = s_values[0];
+        d_block_indices[blockIdx.x] = s_indices[0];
+    }
+}
+
+__global__ void k_last_bound_reduce_block_mins(int nblocks, const double* d_block_values,
+                                               const int* d_block_indices,
+                                               double* d_selected_value, int* d_selected_index) {
+    extern __shared__ unsigned char shared[];
+    double* s_values = reinterpret_cast<double*>(shared);
+    int* s_indices = reinterpret_cast<int*>(&s_values[blockDim.x]);
+
+    const int tid = threadIdx.x;
+    double local_value = 1.0e300;
+    int local_index = -1;
+    for (int i = tid; i < nblocks; i += blockDim.x) {
+        const double value = d_block_values[i];
+        const int index = d_block_indices[i];
+        if (value < local_value ||
+            (value == local_value && index >= 0 && (local_index < 0 || index < local_index))) {
+            local_value = value;
+            local_index = index;
+        }
+    }
+
+    s_values[tid] = local_value;
+    s_indices[tid] = local_index;
+    __syncthreads();
+
+    for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+        if (tid < offset) {
+            const double other_value = s_values[tid + offset];
+            const int other_index = s_indices[tid + offset];
+            if (other_value < s_values[tid] ||
+                (other_value == s_values[tid] && other_index >= 0 &&
+                 (s_indices[tid] < 0 || other_index < s_indices[tid]))) {
+                s_values[tid] = other_value;
+                s_indices[tid] = other_index;
+            }
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        d_selected_value[0] = s_values[0];
+        d_selected_index[0] = s_indices[0];
+    }
+}
+
+__global__ void k_last_bound_mark_selected(double* d_values, const int* d_selected_index) {
+    const int index = d_selected_index[0];
+    if (index >= 0) {
+        d_values[index] = 1.0e300;
+    }
+}
+
 extern "C" {
-    static int compare_double_ascending(const void* a, const void* b) {
-        const double da = *(const double*)a;
-        const double db = *(const double*)b;
-        return (da > db) - (da < db);
+    void gpu_reductions_scratch_finalize() {
+        if (d_last_bound_enb_cached != nullptr) {
+            cudaFree(d_last_bound_enb_cached);
+            d_last_bound_enb_cached = nullptr;
+            d_last_bound_enb_size_cached = 0;
+        }
+        if (d_last_bound_block_values_cached != nullptr) {
+            cudaFree(d_last_bound_block_values_cached);
+            d_last_bound_block_values_cached = nullptr;
+        }
+        if (d_last_bound_block_indices_cached != nullptr) {
+            cudaFree(d_last_bound_block_indices_cached);
+            d_last_bound_block_indices_cached = nullptr;
+        }
+        d_last_bound_block_size_cached = 0;
+        if (d_last_bound_selected_value_cached != nullptr) {
+            cudaFree(d_last_bound_selected_value_cached);
+            d_last_bound_selected_value_cached = nullptr;
+        }
+        if (d_last_bound_selected_index_cached != nullptr) {
+            cudaFree(d_last_bound_selected_index_cached);
+            d_last_bound_selected_index_cached = nullptr;
+        }
     }
 
     void gpu_qp_last_bound_zero_temp(int kl, double al_ref, int nth,
@@ -542,44 +675,106 @@ extern "C" {
         if (out_val == nullptr) return;
         *out_val = 0.0;
         if (kl <= 0 || nth <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
+        if (nth > kl) nth = kl;
 
-        double* h_pn = (double*)malloc((size_t)kl * sizeof(double));
-        double* h_eval = (double*)malloc((size_t)kl * sizeof(double));
-        double* h_enb = (double*)malloc((size_t)kl * sizeof(double));
-        if (h_pn == nullptr || h_eval == nullptr || h_enb == nullptr) {
-            free(h_pn);
-            free(h_eval);
-            free(h_enb);
-            return;
+        if (d_last_bound_enb_size_cached < (size_t)kl) {
+            if (d_last_bound_enb_cached != nullptr) {
+                cudaFree(d_last_bound_enb_cached);
+                d_last_bound_enb_cached = nullptr;
+                d_last_bound_enb_size_cached = 0;
+            }
+            cudaError_t alloc_err = cudaMalloc((void**)&d_last_bound_enb_cached, (size_t)kl * sizeof(double));
+            if (alloc_err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp scratch allocation failed: %s\n",
+                        cudaGetErrorString(alloc_err));
+                return;
+            }
+            d_last_bound_enb_size_cached = (size_t)kl;
         }
 
-        cudaError_t err = cudaMemcpy(h_pn, d_pn_all, (size_t)kl * sizeof(double), cudaMemcpyDeviceToHost);
-        if (err == cudaSuccess) {
-            err = cudaMemcpy(h_eval, d_qp_eval_all, (size_t)kl * sizeof(double), cudaMemcpyDeviceToHost);
+        int threads = 256;
+        int blocks = (kl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        const size_t reduction_shared = (size_t)threads * (sizeof(double) + sizeof(int));
+
+        if (d_last_bound_block_size_cached < (size_t)blocks) {
+            if (d_last_bound_block_values_cached != nullptr) {
+                cudaFree(d_last_bound_block_values_cached);
+                d_last_bound_block_values_cached = nullptr;
+            }
+            if (d_last_bound_block_indices_cached != nullptr) {
+                cudaFree(d_last_bound_block_indices_cached);
+                d_last_bound_block_indices_cached = nullptr;
+            }
+            cudaError_t block_val_err = cudaMalloc((void**)&d_last_bound_block_values_cached,
+                                                   (size_t)blocks * sizeof(double));
+            cudaError_t block_idx_err = cudaMalloc((void**)&d_last_bound_block_indices_cached,
+                                                   (size_t)blocks * sizeof(int));
+            if (block_val_err != cudaSuccess || block_idx_err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp block scratch allocation failed: %s %s\n",
+                        cudaGetErrorString(block_val_err), cudaGetErrorString(block_idx_err));
+                gpu_reductions_scratch_finalize();
+                return;
+            }
+            d_last_bound_block_size_cached = (size_t)blocks;
         }
+        if (d_last_bound_selected_value_cached == nullptr) {
+            cudaError_t selected_val_err = cudaMalloc((void**)&d_last_bound_selected_value_cached, sizeof(double));
+            if (selected_val_err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp selected value allocation failed: %s\n",
+                        cudaGetErrorString(selected_val_err));
+                return;
+            }
+        }
+        if (d_last_bound_selected_index_cached == nullptr) {
+            cudaError_t selected_idx_err = cudaMalloc((void**)&d_last_bound_selected_index_cached, sizeof(int));
+            if (selected_idx_err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp selected index allocation failed: %s\n",
+                        cudaGetErrorString(selected_idx_err));
+                return;
+            }
+        }
+
+        k_qp_last_bound_zero_temp_values<<<blocks, threads>>>(kl, al_ref, d_pn_all, d_qp_eval_all, d_last_bound_enb_cached);
+        cudaError_t err = cudaGetLastError();
         if (err != cudaSuccess) {
-            fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp copy failed: %s\n", cudaGetErrorString(err));
-            free(h_pn);
-            free(h_eval);
-            free(h_enb);
+            fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp values failed: %s\n", cudaGetErrorString(err));
             return;
         }
 
-        for (int i = 0; i < kl; ++i) {
-            const double eqp = h_eval[i];
-            const double pn = h_pn[i];
-            h_enb[i] = eqp * (1.0 - 2.0 * pn) + al_ref;
+        for (int selected = 0; selected < nth; ++selected) {
+            k_last_bound_find_block_min<<<blocks, threads, reduction_shared>>>(
+                kl, d_last_bound_enb_cached, d_last_bound_block_values_cached, d_last_bound_block_indices_cached);
+            err = cudaGetLastError();
+            if (err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp block min failed: %s\n", cudaGetErrorString(err));
+                return;
+            }
+
+            k_last_bound_reduce_block_mins<<<1, threads, reduction_shared>>>(
+                blocks, d_last_bound_block_values_cached, d_last_bound_block_indices_cached,
+                d_last_bound_selected_value_cached, d_last_bound_selected_index_cached);
+            err = cudaGetLastError();
+            if (err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp global min failed: %s\n", cudaGetErrorString(err));
+                return;
+            }
+
+            if (selected + 1 < nth) {
+                k_last_bound_mark_selected<<<1, 1>>>(d_last_bound_enb_cached, d_last_bound_selected_index_cached);
+                err = cudaGetLastError();
+                if (err != cudaSuccess) {
+                    fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp mark failed: %s\n", cudaGetErrorString(err));
+                    return;
+                }
+            }
         }
-        qsort(h_enb, (size_t)kl, sizeof(double), compare_double_ascending);
 
-        int index = nth - 1;
-        if (index < 0) index = 0;
-        if (index >= kl) index = kl - 1;
-        *out_val = h_enb[index];
-
-        free(h_pn);
-        free(h_eval);
-        free(h_enb);
+        err = cudaMemcpy(out_val, d_last_bound_selected_value_cached, sizeof(double), cudaMemcpyDeviceToHost);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp result copy failed: %s\n", cudaGetErrorString(err));
+            *out_val = 0.0;
+        }
     }
 
     void gpu_launch_trace_product(int nb, int nbx, int ndx, int* d_id, double* d_A, double* d_B, double* tr_out) {

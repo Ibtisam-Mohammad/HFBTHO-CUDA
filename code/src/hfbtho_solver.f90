@@ -3144,7 +3144,7 @@ Contains
           If(gpu_scalar_metadata_enabled) Then
              Call gpu_transfer_audit_begin(audit_t0)
              Call gpu_qp_last_bound_zero_temp_metadata(kl, al_ref_hfb, ntz, d_qp_pn_active, d_qp_eval_active, alast(it))
-             Call gpu_transfer_audit_end('hfbdiag.alast_last_bound_metadata', 'D2H', Int(2*kl, i8) * 8_i8, audit_t0)
+             Call gpu_transfer_audit_end('hfbdiag.alast_last_bound_metadata', 'D2H', 8_i8, audit_t0)
           Else
              Do k=1,kl
                 drhfb(k)=erhfb(k)

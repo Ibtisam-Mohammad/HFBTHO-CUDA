@@ -25,6 +25,7 @@ double *d_work_cached = NULL;
 size_t d_work_size_cached = 0;
 int *d_info_cached = NULL;
 void gpu_hfbdiag_scratch_finalize();
+void gpu_reductions_scratch_finalize();
 
 void gpu_solver_init() {
     if (cusolverH == NULL) {
@@ -43,6 +44,7 @@ void gpu_solver_init() {
 
 void gpu_solver_finalize() {
     gpu_hfbdiag_scratch_finalize();
+    gpu_reductions_scratch_finalize();
     if (cusolverH != NULL) {
         cusolverDnDestroy(cusolverH);
         cusolverH = NULL;
