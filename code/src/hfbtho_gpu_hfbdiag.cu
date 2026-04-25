@@ -623,6 +623,13 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
     float solve_ms_total = 0.0f;
     float metadata_ms_total = 0.0f;
     float info_copy_ms = 0.0f;
+    float build_ms_path_total = 0.0f;
+    float solve_ms_path_total = 0.0f;
+    float metadata_ms_path_total = 0.0f;
+    float device_path_ms_total = 0.0f;
+    double submit_ms_total = 0.0;
+    double sync_copy_ms_total = 0.0;
+    int wave_count = 0;
 
     if (trace_enabled) {
         cudaError_t err_start = cudaEventCreate(&stage_start);
@@ -791,6 +798,27 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
         for (int base = 0; base < nb; base += lane_count) {
             int active_lanes = lane_count;
             if (base + active_lanes > nb) active_lanes = nb - base;
+            int wave_valid_lanes = 0;
+            int wave_max_nhfb = 0;
+            float wave_build_ms_sum = 0.0f;
+            float wave_solve_ms_sum = 0.0f;
+            float wave_metadata_ms_sum = 0.0f;
+            float wave_build_ms_path = 0.0f;
+            float wave_solve_ms_path = 0.0f;
+            float wave_metadata_ms_path = 0.0f;
+            float wave_device_path_ms = 0.0f;
+            double wave_submit_ms = 0.0;
+            double wave_sync_copy_ms = 0.0;
+            double wave_submit_start_ms = 0.0;
+            cudaEvent_t build_start_events[MAX_STREAMS] = {nullptr};
+            cudaEvent_t build_end_events[MAX_STREAMS] = {nullptr};
+            cudaEvent_t solve_start_events[MAX_STREAMS] = {nullptr};
+            cudaEvent_t solve_end_events[MAX_STREAMS] = {nullptr};
+            cudaEvent_t metadata_start_events[MAX_STREAMS] = {nullptr};
+            cudaEvent_t metadata_end_events[MAX_STREAMS] = {nullptr};
+            bool lane_trace_ready[MAX_STREAMS] = {false};
+
+            if (trace_enabled) wave_submit_start_ms = monotonic_time_ms();
 
             for (int lane = 0; lane < active_lanes; ++lane) {
                 int ib = base + lane;
@@ -800,6 +828,8 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     h_info[ib] = 0;
                     continue;
                 }
+                wave_valid_lanes += 1;
+                if (nhfb > wave_max_nhfb) wave_max_nhfb = nhfb;
 
                 if (!ensure_hfbdiag_stream_scratch(lane, (size_t)nhfb * nhfb, (size_t)nhfb, 0)) {
                     set_host_infos(nb, h_info, -4);
@@ -822,6 +852,34 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     return;
                 }
 
+                if (trace_enabled) {
+                    cudaError_t err = cudaSuccess;
+                    err = cudaEventCreate(&build_start_events[lane]);
+                    if (err == cudaSuccess) err = cudaEventCreate(&build_end_events[lane]);
+                    if (err == cudaSuccess) err = cudaEventCreate(&solve_start_events[lane]);
+                    if (err == cudaSuccess) err = cudaEventCreate(&solve_end_events[lane]);
+                    if (err == cudaSuccess) err = cudaEventCreate(&metadata_start_events[lane]);
+                    if (err == cudaSuccess) err = cudaEventCreate(&metadata_end_events[lane]);
+                    if (err == cudaSuccess) {
+                        lane_trace_ready[lane] = true;
+                    } else {
+                        if (build_start_events[lane] != nullptr) CHECK_CUDA(cudaEventDestroy(build_start_events[lane]));
+                        if (build_end_events[lane] != nullptr) CHECK_CUDA(cudaEventDestroy(build_end_events[lane]));
+                        if (solve_start_events[lane] != nullptr) CHECK_CUDA(cudaEventDestroy(solve_start_events[lane]));
+                        if (solve_end_events[lane] != nullptr) CHECK_CUDA(cudaEventDestroy(solve_end_events[lane]));
+                        if (metadata_start_events[lane] != nullptr) CHECK_CUDA(cudaEventDestroy(metadata_start_events[lane]));
+                        if (metadata_end_events[lane] != nullptr) CHECK_CUDA(cudaEventDestroy(metadata_end_events[lane]));
+                        build_start_events[lane] = nullptr;
+                        build_end_events[lane] = nullptr;
+                        solve_start_events[lane] = nullptr;
+                        solve_end_events[lane] = nullptr;
+                        metadata_start_events[lane] = nullptr;
+                        metadata_end_events[lane] = nullptr;
+                        fprintf(stderr, "CUDA Error: hfbdiag stream %d wave trace event allocation failed\n", lane);
+                    }
+                }
+
+                if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(build_start_events[lane], streams[lane]));
                 CHECK_CUDA(cudaMemsetAsync(d_hfbdiag_A_stream_cached[lane], 0, (size_t)nhfb * nhfb * sizeof(double), streams[lane]));
                 CHECK_CUDA(cudaMemsetAsync(d_hfbdiag_info_stream_cached[lane], 0, sizeof(int), streams[lane]));
 
@@ -832,7 +890,9 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 if (blocks < 1) blocks = 1;
                 k_construct_hfbmat_block<<<blocks, threads, 0, streams[lane]>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_stream_cached[lane]);
                 CHECK_CUDA(cudaGetLastError());
+                if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(build_end_events[lane], streams[lane]));
 
+                if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(solve_start_events[lane], streams[lane]));
                 solver_status = cusolverDnDsyevd(
                     cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
                     nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane],
@@ -843,7 +903,9 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     set_host_infos(nb, h_info, -5);
                     return;
                 }
+                if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(solve_end_events[lane], streams[lane]));
 
+                if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(metadata_start_events[lane], streams[lane]));
                 threads = 256;
                 blocks = (nd + threads - 1) / threads;
                 if (blocks < 1) blocks = 1;
@@ -858,7 +920,9 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                         nd, uv_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_Vqp, d_Uqp);
                 }
                 CHECK_CUDA(cudaGetLastError());
+                if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(metadata_end_events[lane], streams[lane]));
             }
+            if (trace_enabled) wave_submit_ms = monotonic_time_ms() - wave_submit_start_ms;
 
             double copy_start_ms = monotonic_time_ms();
             for (int lane = 0; lane < active_lanes; ++lane) {
@@ -868,8 +932,48 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 if (nd <= 0 || nhfb <= 0) continue;
                 CHECK_CUDA(cudaStreamSynchronize(streams[lane]));
                 CHECK_CUDA(cudaMemcpy(&h_info[ib], d_hfbdiag_info_stream_cached[lane], sizeof(int), cudaMemcpyDeviceToHost));
+                if (lane_trace_ready[lane]) {
+                    float build_ms = 0.0f;
+                    float solve_ms = 0.0f;
+                    float metadata_ms = 0.0f;
+                    CHECK_CUDA(cudaEventElapsedTime(&build_ms, build_start_events[lane], build_end_events[lane]));
+                    CHECK_CUDA(cudaEventElapsedTime(&solve_ms, solve_start_events[lane], solve_end_events[lane]));
+                    CHECK_CUDA(cudaEventElapsedTime(&metadata_ms, metadata_start_events[lane], metadata_end_events[lane]));
+                    wave_build_ms_sum += build_ms;
+                    wave_solve_ms_sum += solve_ms;
+                    wave_metadata_ms_sum += metadata_ms;
+                    if (build_ms > wave_build_ms_path) wave_build_ms_path = build_ms;
+                    if (solve_ms > wave_solve_ms_path) wave_solve_ms_path = solve_ms;
+                    if (metadata_ms > wave_metadata_ms_path) wave_metadata_ms_path = metadata_ms;
+                    float lane_device_ms = build_ms + solve_ms + metadata_ms;
+                    if (lane_device_ms > wave_device_path_ms) wave_device_path_ms = lane_device_ms;
+                }
+                if (build_start_events[lane] != nullptr) CHECK_CUDA(cudaEventDestroy(build_start_events[lane]));
+                if (build_end_events[lane] != nullptr) CHECK_CUDA(cudaEventDestroy(build_end_events[lane]));
+                if (solve_start_events[lane] != nullptr) CHECK_CUDA(cudaEventDestroy(solve_start_events[lane]));
+                if (solve_end_events[lane] != nullptr) CHECK_CUDA(cudaEventDestroy(solve_end_events[lane]));
+                if (metadata_start_events[lane] != nullptr) CHECK_CUDA(cudaEventDestroy(metadata_start_events[lane]));
+                if (metadata_end_events[lane] != nullptr) CHECK_CUDA(cudaEventDestroy(metadata_end_events[lane]));
             }
-            info_copy_ms += (float)(monotonic_time_ms() - copy_start_ms);
+            wave_sync_copy_ms = monotonic_time_ms() - copy_start_ms;
+            info_copy_ms += (float)wave_sync_copy_ms;
+            submit_ms_total += wave_submit_ms;
+            sync_copy_ms_total += wave_sync_copy_ms;
+            build_ms_total += wave_build_ms_sum;
+            solve_ms_total += wave_solve_ms_sum;
+            metadata_ms_total += wave_metadata_ms_sum;
+            build_ms_path_total += wave_build_ms_path;
+            solve_ms_path_total += wave_solve_ms_path;
+            metadata_ms_path_total += wave_metadata_ms_path;
+            device_path_ms_total += wave_device_path_ms;
+            wave_count += 1;
+            if (trace_enabled) {
+                fprintf(stdout,
+                        "[HFBDIAG_TRACE_BATCH_CUDA_WAVE] base=%d active_lanes=%d valid_lanes=%d max_nhfb=%d submit_ms=%.3f sync_copy_ms=%.3f build_sum_ms=%.3f solve_sum_ms=%.3f metadata_sum_ms=%.3f build_path_ms=%.3f solve_path_ms=%.3f metadata_path_ms=%.3f device_path_ms=%.3f\n",
+                        base, active_lanes, wave_valid_lanes, wave_max_nhfb, wave_submit_ms, wave_sync_copy_ms, wave_build_ms_sum, wave_solve_ms_sum,
+                        wave_metadata_ms_sum, wave_build_ms_path, wave_solve_ms_path, wave_metadata_ms_path, wave_device_path_ms);
+                fflush(stdout);
+            }
         }
         free(qp_offsets);
         free(uv_offsets);
@@ -877,11 +981,20 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
 
     if (trace_enabled) {
         const double wall_ms = monotonic_time_ms() - wall_start_ms;
-        double other_ms = wall_ms - (double)build_ms_total - (double)solve_ms_total - (double)metadata_ms_total - (double)info_copy_ms;
+        const bool parallel_trace = (lane_count > 1);
+        if (!parallel_trace) {
+            build_ms_path_total = build_ms_total;
+            solve_ms_path_total = solve_ms_total;
+            metadata_ms_path_total = metadata_ms_total;
+            device_path_ms_total = build_ms_total + solve_ms_total + metadata_ms_total;
+            sync_copy_ms_total = info_copy_ms;
+        }
+        double other_ms = wall_ms - submit_ms_total - sync_copy_ms_total - (double)device_path_ms_total;
         if (other_ms < 0.0) other_ms = 0.0;
         fprintf(stdout,
-                "[HFBDIAG_TRACE_BATCH_CUDA] blocks=%d lanes=%d max_nhfb=%d build_ms=%.3f solve_ms=%.3f metadata_ms=%.3f info_copy_ms=%.3f wall_ms=%.3f other_ms=%.3f\n",
-                nb, lane_count, max_nhfb, build_ms_total, solve_ms_total, metadata_ms_total, info_copy_ms, wall_ms, other_ms);
+                "[HFBDIAG_TRACE_BATCH_CUDA] blocks=%d lanes=%d waves=%d max_nhfb=%d build_ms=%.3f solve_ms=%.3f metadata_ms=%.3f build_path_ms=%.3f solve_path_ms=%.3f metadata_path_ms=%.3f device_path_ms=%.3f host_submit_ms=%.3f host_sync_copy_ms=%.3f info_copy_ms=%.3f wall_ms=%.3f other_ms=%.3f\n",
+                nb, lane_count, wave_count, max_nhfb, build_ms_total, solve_ms_total, metadata_ms_total, build_ms_path_total, solve_ms_path_total,
+                metadata_ms_path_total, device_path_ms_total, submit_ms_total, sync_copy_ms_total, info_copy_ms, wall_ms, other_ms);
         fflush(stdout);
     }
     if (stage_start != nullptr) CHECK_CUDA(cudaEventDestroy(stage_start));

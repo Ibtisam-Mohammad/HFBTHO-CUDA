@@ -450,11 +450,11 @@ Legend:
 - [x] Classify GPU activity shape as bursty, sustained, tiny bursts, or similar.
 - [x] Audit transfer labels for density, hfbdiag, finite-range expect, and gamdel paths.
 - [x] Summarize top transfer sites per case.
-- [~] Add `[GOGNY_TIMING]` sections; current trace covers per-iteration `hfbdiag`, `expect`, `field`, and `gamdel`, while detailed `broyden` and `final_observables` timing remain pending.
+- [~] Add `[GOGNY_TIMING]` sections; current trace covers per-iteration `hfbdiag`, `expect`, `field`, and `gamdel`, and the 2026-04-25 stream4 update now adds CUDA batch-wave timing with per-wave host submit/sync-copy timing plus summed and overlapped device-stage timings. Detailed `broyden` and `final_observables` timing remain pending.
 - [ ] Add `[GOGNY_GPU_MEM]` allocation-size and owner labels.
 - [~] Add `[GOGNY_RESIDENCY]` owner flags; current trace covers `brin`, `rk/ak`, densities, fields, gamdel pack fallback, `brout` D2H bridge, `brin` H2D bridge, and Broyden owner.
 - [ ] Add `[GOGNY_VARIANT]` line with force, `icou`, temperature, constraints, blocking, WEL/restart, THO/projection flags.
-- [~] Separate burstiness causes into CPU ownership gaps, small-kernel launch cadence, memory-copy waits, and synchronization waits; current trace exposes CPU-owned Broyden and bridge state, but launch-gap timing remains pending.
+- [~] Separate burstiness causes into CPU ownership gaps, small-kernel launch cadence, memory-copy waits, and synchronization waits; current trace now exposes CPU-owned Broyden and bridge state plus stream4 batch host-submit/sync-copy timing and overlapped device critical paths, but fine-grained launch-gap timing remains pending.
 - [ ] Add optional kernel-launch gap timing.
 
 ### Phase 2: Large HFB Device Residency
@@ -1042,6 +1042,7 @@ These are HFBTHO capability/fallback smokes, not all Gogny-residency evidence. S
 - `cr50_n12_temp` also completed under the same workflow with `support_tier=unpromoted-runtime-fallback`, but differed significantly from the extracted finite-temperature reference (`energy_diff=0.385529`, `41/28` rows). This confirms that finite-temperature remains outside the validated GPU-port envelope and should continue to be treated as unsupported for publication claims.
 - `ni90_n20_tho` no longer crashes under the unified planner after the 2026-04-24 fallback-mode fix: `stable-core` and `stream4-fast-large-candidate` now resolve THO/projection-like cases to the conservative `gpu-audit` mode instead of the unstable large-basis GPU HFB path. A real `stable-core` rerun finished `ended_without_errors` in `277.4 s` with `ehfb=-782.273907`, matching the extracted reference energy. THO/projection remains explicitly unpromoted, but it is now routed through a safe common workflow rather than a known-bad large-path mode.
 - Runtime self-protection was hardened after a manual forced-env THO audit exposed a remaining `gamdel()` fall-through: with `HFBTHO_HFBDIAG_GPU_LARGE=1`, `HFBTHO_DENSIT_GPU_LARGE=1`, `HFBTHO_GOGNY_GPU_BROYDEN=1`, and related large-path switches, the non-finite-range large CPU-pack fallback could still reach GPU Broyden with invalid device `brout/brin`. The branch now forces CPU mixing for that unsupported non-finite-range fallback and keeps THO/projection-like paths out of device-HFB/device-density ownership. The repeated forced-env Ni90 THO run completed with `status=0`, final `ehfb=-782.273907`, and transfer audit `H2D=0`, `D2H=0`, proving the raw binary no longer depends only on campaign routing for this guard.
+- A traced `stream4-fast-large-candidate` Sn120 run on 2026-04-25 completed `ended_without_errors` in `367.1 s` with `ehfb=-1385.166935`, sustained GPU usage, `H2D=2.393 MiB`, and `D2H=8.364 MiB`. The new `[HFBDIAG_TRACE_BATCH_CUDA_WAVE]` and `[HFBDIAG_TRACE_BATCH_CUDA]` lines showed that the large early waves have summed per-lane `solve_ms` around `180-200 ms`, while the overlapped device critical path is only about `50-56 ms`; host submit plus host sync/copy remain another `70-90 ms` per batch call. That makes the next stream4 tuning target clearer: reduce host orchestration and synchronization overhead, not the already-overlapped solver kernels alone.
 
 Stable and fallback-check examples:
 
@@ -1119,7 +1120,7 @@ env \
 The next implementation sequence should be:
 
 1. Runtime capability gates for THO/projection-like large paths are now hardened at both planner and compiled-solver levels; remaining unsupported classes still need the same forced-env audit pattern before promotion claims.
-2. Complete stream4 timing instrumentation for `HFBTHO_HFBDIAG_BATCH_STREAMS>1`, then repeat the stream4+combined large path on one more independent large eligible Gogny input before any default-promotion discussion.
+2. Stream4 timing instrumentation for `HFBTHO_HFBDIAG_BATCH_STREAMS>1` is now in place; the next evidence step is to add or identify one more independent large eligible Gogny truth-set input and rerun the stream4+combined path before any default-promotion discussion.
 3. Port the large finite-range local `field()` stage to consume device density families, then reduce large density host mirrors; the combined path shows this is the main density-mirror lever, but it remains gated.
 4. Remove the final-observable `expect_fr.rk/ak` boundary or document it as output-only if it is not performance relevant.
 5. Re-run Sn120, run_000014-like large D1S, Cr50, Dy152, and Pb208 one-by-one after each solver/orchestration change.
