@@ -114,6 +114,13 @@
       "reference_root": "../data/outputs/reference_extracted/run_000014"
     },
     {
+      "name": "zr100_n20_gogny_nocoul",
+      "namelist": "../data/hfbtho_NAMELIST_Zr100_N20_gogny.dat",
+      "description": "Independent large Zr100 D1S no-Coulomb branch-local truth case",
+      "tags": ["even-even", "zero-temp", "no-coulomb", "large", "branch-local"],
+      "timeout_sec": 1800
+    },
+    {
       "name": "sn120_n20_regularization",
       "namelist": "../data/hfbtho_NAMELIST_Sn120_N20_regularization.dat",
       "description": "Pairing-regularized Sn120 case",
