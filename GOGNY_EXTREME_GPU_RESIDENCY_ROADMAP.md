@@ -105,6 +105,8 @@ Latest Sn120 measurements:
 | Independent Zr100 stream4+combined with GPU-built `enb` and host last-bound sort | 198.6 s | `ended_without_errors`, `ehfb=-1096.280225`, strict row-trajectory status `0` versus CPU-Gogny | sustained, H2D 2.323 MiB, D2H 6.567 MiB | Practical compromise between the old broad metadata bridge and the full scalar-only cleanup: the GPU now builds `enb`, only that one compact array crosses to the CPU, and the last-bound order statistic is finished on the host. This cuts the `alast` bridge in half from `0.244 MiB / 9 copies` to `0.122 MiB / 9 copies`, stays `2.980x` faster than CPU-Gogny and `1.301x` faster than the stable Zr100 large-GPU baseline, and is only `1.017x` slower than the fastest `195.3 s` stream4 candidate while avoiding the larger `202.8 s` scalar-only penalty. |
 | Sn120 combined path with GPU multipole reduction and restored `ro`-only mirror | 412.5 s | `ended_without_errors`, `ehfb=-1385.166935`, observable diff versus prior stable combined Sn120 at most `4.184e-11` | sustained, H2D 2.393 MiB, D2H 9.297 MiB | 2026-04-27 validation of the new GPU `qmoment` reduction. Keeping the historical `ro`-only mirror preserves full-run stability and final observables while adding the now-audited `hfbdiag.alast_last_bound_metadata` bridge (`0.879 MiB / 65` copies) on this non-stream4 branch tip. |
 | Sn120 combined path with GPU multipole reduction and attempted `mirror_none` | 395.0 s | `error_marker_seen` at iteration 91, 92 rows, no final energy | sustained until failure, H2D 2.391 MiB, D2H 0.879 MiB | 2026-04-27 canary showing that full iterative density-mirror removal is not yet safe on the large combined path. The transfer collapse proves the host `ro` bridge can be removed mechanically, but a late `k_pack_brout`/GPU-Broyden failure appears before the historical CPU fallback window. |
+| Sn120 combined path with attempted `mirror_none` plus explicit post-density device sync | 43.6 s | `error_marker_seen`, no final energy | bursty, H2D 2.344 MiB, D2H 0.122 MiB | 2026-04-27 failed hypothesis test. Replacing the old `ro` D2H copy with an explicit device barrier did not stabilize `mirror_none`; it exposed an earlier CUDA failure near the Gogny field/GPU-Broyden handoff. The production path remains the validated `ro`-only mirror. |
+| Sn120 combined path with attempted `mirror_none` plus per-phase Gogny sync debug | 25.3 s | `error_marker_seen`, HFB diagonalization failure before a useful phase locator | bursty, H2D 2.198 MiB, D2H 0.000 MiB | 2026-04-27 diagnostic only. The extra synchronization perturbed the run enough to fail before the finite-range phase under investigation, so it is not accepted as phase-localization evidence. |
 
 Top audited transfer sites for Sn120:
 
@@ -456,7 +458,7 @@ Legend:
 - [ ] Complete force-family matrix for `D1`, `D1p`, `D1S`, `D1N`, and `READ`.
 - [ ] Complete physics-variant matrix for Coulomb, constraints, blocking, finite temperature, restart, fission, weak pairing, and final-observable paths.
 - [ ] Add automated "case missing required baseline" reporting.
-- [ ] Add executable hash and git commit hash to each summary row.
+- [x] Add executable hash and git commit hash to each summary row.
 
 ### Phase 1: Instrumentation
 
@@ -517,7 +519,7 @@ Legend:
 - [x] Move iterative multipole-moment (`qmoment`) reductions onto the GPU for GPU `expect()` takeover paths; Sn120 final observables match the prior stable combined run with overall max absolute diff `4.184e-11`.
 - [x] Identify why density mirrors cannot yet be reduced to `ro` for large Gogny: host local `field()` still consumes the full density family after `expect()`.
 - [~] Add an opt-in large finite-range local-field GPU path for the no-Coulomb, unconstrained, zero-temperature D1S canary; short canaries pass, but repeated full audits fail, so the path is gated as unstable.
-- [~] After large local field residency, retry reduced density mirrors and require repeated full Sn120 audits to complete, not only the 3-iteration canary; 2026-04-27 `mirror_none` validation reached only `0.879 MiB` D2H on Sn120 but failed late at iteration 91 before the historical fallback recovery.
+- [~] After large local field residency, retry reduced density mirrors and require repeated full Sn120 audits to complete, not only the 3-iteration canary; 2026-04-27 `mirror_none` validation reached only `0.879 MiB` D2H on Sn120 but failed late at iteration 91 before the historical fallback recovery. An explicit post-density device-sync hypothesis failed faster (`43.6 s`), so the next attempt needs field/Broyden state validation rather than a synchronization-only replacement.
 - [ ] Port or specialize the large finite-range local field stage so it consumes device density families directly without destabilizing the full run.
 - [ ] Revisit final/no-mixing `brout` readbacks only with a dedicated full-run shadow; a simple duplicate-readback latch is not safe.
 - [ ] Fuse or reuse reductions for finite-range direct/exchange/pairing trace products.

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import os
 import re
@@ -110,6 +111,9 @@ SUMMARY_FIELDS = (
     "fallback_expected",
     "fallback_reason",
     "planner_source",
+    "git_commit",
+    "git_dirty",
+    "executable_sha256",
     "reference_root",
     "rows_policy",
     "status",
@@ -169,6 +173,39 @@ def relpath(path: Path) -> str:
         return str(path.resolve().relative_to(ROOT))
     except ValueError:
         return str(path)
+
+
+def git_value(args: list[str], default: str = "") -> str:
+    try:
+        return subprocess.check_output(["git", *args], cwd=ROOT, text=True, stderr=subprocess.DEVNULL).strip()
+    except (OSError, subprocess.SubprocessError):
+        return default
+
+
+def git_metadata() -> dict[str, str]:
+    dirty = "unknown"
+    try:
+        status = subprocess.check_output(
+            ["git", "status", "--porcelain"],
+            cwd=ROOT,
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+        dirty = "true" if status.strip() else "false"
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return {
+        "git_commit": git_value(["rev-parse", "HEAD"], "unknown"),
+        "git_dirty": dirty,
+    }
+
+
+def file_sha256(path: Path) -> str:
+    hasher = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest()
 
 
 def parse_bool(value: str | None) -> bool:
@@ -986,6 +1023,8 @@ def run_case(
 
     write_env(run_dir / "env.txt", exe, mode, env_delta, timeout_sec)
     metadata = parse_namelist(case.namelist)
+    provenance = git_metadata()
+    provenance["executable_sha256"] = file_sha256(exe)
 
     gpu_stop = threading.Event()
     gpu_thread = threading.Thread(
@@ -1033,6 +1072,7 @@ def run_case(
         "fallback_expected": str(fallback_expected).lower(),
         "fallback_reason": fallback_reason,
         "planner_source": planner_source,
+        **provenance,
         "reference_root": relpath(reference_root) if reference_root is not None else "",
         "rows_policy": "compare" if compare_rows else "skip",
         "status": str(status),
