@@ -216,6 +216,15 @@ Module HFBTHO_GPU
              Real(C_Double), Intent(Out) :: out_vals(*)
         End Subroutine gpu_expect_ro_scalar_reductions
 
+        Subroutine gpu_expect_multipole_reductions(nghl, lambda_max, parity, d_ro, d_wdcor, d_fh, d_fl, h_q_units, out_vals) &
+             Bind(C, Name="gpu_expect_multipole_reductions")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, lambda_max, parity
+             Type(C_Ptr), Value :: d_ro, d_wdcor, d_fh, d_fl
+             Real(C_Double), Intent(In) :: h_q_units(*)
+             Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_expect_multipole_reductions
+
         Subroutine gpu_append_constraints_to_brout(d_brout, offset, n_constraints, h_constraints) Bind(C, Name="gpu_append_constraints_to_brout")
              Use Iso_C_Binding
              Type(C_Ptr), Value :: d_brout

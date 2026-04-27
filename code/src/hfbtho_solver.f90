@@ -7182,7 +7182,7 @@ Contains
                                  gogny_large_gpu_expect_is_enabled, gogny_large_gpu_field_is_enabled
     Use HFBTHO_Gauss, Only : nghl,wdcor,wdcori,fh,fl,nleg
     Use HFBTHO_canonical, Only : v2min,Dispersion,vkmax,numax,statistical_PNP,sample_occupations
-    Use HFBTHO_multipole_moments, Only : qmoment,moments_computeValue,J_computeValue,numberCons
+    Use HFBTHO_multipole_moments, Only : qmoment,q_units,moments_computeValue,J_computeValue,numberCons
     Use HFBTHO_collective, Only : calculate_collective_mass,print_collective,E0_ATD,E0_GCM
     Use HFBTHO_PNP, Only : iproj,npr1pj,npr2pj,expectpj
     Use HFBTHO_Lipkin, Only : densitln,tracesln,etr,ala2,Geff
@@ -7199,7 +7199,7 @@ Contains
                        SQUJ,CRAN,ERIGHFB,iasswrong,bloblo,keyblo,skyrme,tz,b0,bz,bp,ala,hb0n,hb0p, &
                        jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP,eresl,debug_solver,fission_fragments, &
                        r00,r02,r04,protn,eqpmin,REqpN,RVqpN,RUqpN,KpwiN,KqpN,REqpP,RVqpP,RUqpP,KpwiP,KqpP, &
-                       vDHartree,blo123,blok1k2,blomax,uk,tb,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00,iiter,PNP_is_on,AMP_is_on
+                       vDHartree,blo123,blok1k2,blomax,uk,tb,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00,iiter,PNP_is_on,AMP_is_on,Parity
 
     Logical, Intent(In) :: lpr !< - Prints (or not) information on the output
     Integer(ipr), Intent(In), Optional :: type_basis !< - Placeholder for restart from canonical wave functions
@@ -7227,6 +7227,7 @@ Contains
     Real(pr) :: expect_basic_gpu(10)
     Real(pr) :: expect_pairing_gpu(4)
     Real(pr) :: expect_local_edf_gpu(8), expect_local_edf_cpu(8), local_edf_scalars(19)
+    Real(pr) :: expect_multipole_gpu(2*(lambdaMax+1))
     Real(pr) :: expect_ro_scalar_gpu(3)
     Real(pr), Allocatable :: ext_field_iso0(:), ext_field_iso1(:)
     Real(pr), Pointer     :: EqpPo(:),VqpPo(:),UqpPo(:)
@@ -7275,9 +7276,10 @@ Contains
     End If
     If(large_gogny_expect_takeover_active) Then
        If(gogny_large_gpu_field_is_enabled() .And. (icou == 0) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)) Then
-          ! moments_computeValue() still consumes host ro. Other density
-          ! families can remain device-resident only when the following
-          ! large finite-range local field stage is also GPU-owned.
+          ! Keep the established ro-only mirror while validating the new GPU
+          ! multipole reduction. The large-field device path still relies on
+          ! historical host-side escape hatches during rare late-iteration
+          ! fallback events.
           Call set_densit_host_mirror_mode(densit_host_mirror_ro_only)
        Else
           Call set_densit_host_mirror_mode(densit_host_mirror_full)
@@ -7879,7 +7881,32 @@ Contains
        Write(*,'(a)') '[EXPECT_TRACE] moments_start'
        Call Flush(6)
     End If
-    Call moments_computeValue()
+    If(gpu_expect_takeover_active) Then
+#if(USE_GPU==1)
+       Block
+          Use Iso_C_Binding
+          Use HFBTHO_GPU_State, Only : d_ro_persist, d_wdcor_persist, d_fh_persist, d_fl_persist
+          Use HFBTHO_GPU, Only : gpu_expect_multipole_reductions
+
+          Integer(C_Int) :: parity_flag
+          Integer(ipr) :: lambda
+
+          parity_flag = 0_C_Int
+          If(Parity) parity_flag = 1_C_Int
+          Call gpu_expect_multipole_reductions(Int(nghl, C_Int), Int(lambdaMax, C_Int), parity_flag, d_ro_persist, d_wdcor_persist, &
+               d_fh_persist, d_fl_persist, q_units, expect_multipole_gpu)
+          Do lambda=0,lambdaMax
+             qmoment(lambda,1) = expect_multipole_gpu(lambda + 1)
+             qmoment(lambda,2) = expect_multipole_gpu((lambdaMax + 1) + lambda + 1)
+             qmoment(lambda,3) = qmoment(lambda,1) + qmoment(lambda,2)
+          End Do
+       End Block
+#else
+       Call moments_computeValue()
+#endif
+    Else
+       Call moments_computeValue()
+    End If
     If(expect_trace_enabled) Then
        Call system_clock(expect_t2,expect_rate,expect_countmax)
        Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] moments_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)

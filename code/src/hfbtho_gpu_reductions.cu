@@ -425,6 +425,90 @@ __global__ void k_expect_ro_scalar_reductions(int nghl, const double* d_ro, cons
     }
 }
 
+__device__ inline void fill_multipole_qvals(double z, double rrr, int parity, const double* q_units, double* qval) {
+    const double sqr4pi = 1.0 / sqrt(4.0 * M_PI);
+    const double z2 = z * z;
+    const double z3 = z2 * z;
+    const double z4 = z3 * z;
+    const double z5 = z4 * z;
+    const double z6 = z5 * z;
+    const double z7 = z6 * z;
+    const double z8 = z7 * z;
+    const double rrr4 = rrr * rrr;
+    const double rrr6 = rrr4 * rrr;
+
+    qval[0] = sqr4pi;
+    qval[1] = sqrt(3.0) * sqr4pi * z;
+    qval[2] = sqrt(5.0) * sqr4pi * 0.5 * (2.0 * z2 - rrr);
+    qval[3] = sqrt(7.0) * sqr4pi * 0.5 * (2.0 * z3 - 3.0 * z * rrr);
+    qval[4] = sqrt(9.0) * sqr4pi * 0.125 * (8.0 * z4 - 24.0 * z2 * rrr + 3.0 * rrr4);
+    qval[5] = sqrt(11.0) * sqr4pi * 0.125 * (8.0 * z5 - 40.0 * z3 * rrr + 15.0 * z * rrr4);
+    qval[6] = sqrt(13.0) * sqr4pi / 16.0 * (16.0 * z6 - 120.0 * z4 * rrr + 90.0 * z2 * rrr4 - 5.0 * rrr6);
+    qval[7] = sqrt(15.0) * sqr4pi / 16.0 * (16.0 * z7 - 168.0 * z5 * rrr + 210.0 * z3 * rrr4 - 35.0 * z * rrr6);
+    qval[8] = sqrt(17.0) * sqr4pi / 128.0 *
+              (128.0 * z8 - 1792.0 * z6 * rrr + 3360.0 * z4 * rrr4 - 1120.0 * z2 * rrr6 + 35.0 * rrr4 * rrr4);
+
+    if (parity != 0) {
+        qval[1] = 0.0;
+        qval[3] = 0.0;
+        qval[5] = 0.0;
+        qval[7] = 0.0;
+    }
+
+    for (int lambda = 0; lambda <= 8; ++lambda) {
+        qval[lambda] *= q_units[lambda];
+    }
+}
+
+__global__ void k_expect_multipole_reductions(int nghl, int lambda_max, int parity, const double* d_ro, const double* d_wdcor,
+                                              const double* d_fh, const double* d_fl, const double* d_q_units, double* d_out) {
+    extern __shared__ double sdata[];
+    int tid = threadIdx.x;
+    int stride = blockDim.x * gridDim.x;
+    int idx = blockIdx.x * blockDim.x + tid;
+    int n_lambda = lambda_max + 1;
+    int n_out = 2 * n_lambda;
+
+    double local[18];
+    double qval[9];
+    for (int j = 0; j < 18; ++j) local[j] = 0.0;
+
+    for (int i = idx; i < nghl; i += stride) {
+        double rn = d_ro[i];
+        double rp = d_ro[i + nghl];
+        double whl = d_wdcor[i];
+        double z = d_fh[i];
+        double rrr = d_fl[i] * d_fl[i];
+
+        fill_multipole_qvals(z, rrr, parity, d_q_units, qval);
+        for (int lambda = 0; lambda <= lambda_max; ++lambda) {
+            double weighted_q = whl * qval[lambda];
+            local[lambda] += rn * weighted_q;
+            local[n_lambda + lambda] += rp * weighted_q;
+        }
+    }
+
+    for (int j = 0; j < n_out; ++j) {
+        sdata[j * blockDim.x + tid] = local[j];
+    }
+    __syncthreads();
+
+    for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+        if (tid < offset) {
+            for (int j = 0; j < n_out; ++j) {
+                sdata[j * blockDim.x + tid] += sdata[j * blockDim.x + tid + offset];
+            }
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        for (int j = 0; j < n_out; ++j) {
+            atomicAdd(&d_out[j], sdata[j * blockDim.x]);
+        }
+    }
+}
+
 __global__ void k_qp_static_zero_temp_reductions(int kl, const double* d_pn_all, const double* d_qp_eval_all,
                                                  double* d_sum_out, double* d_min_eval_out, double* d_min_alnorm_out) {
     extern __shared__ double sdata[];
@@ -768,6 +852,33 @@ extern "C" {
         cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
 
         cudaFree(d_out);
+    }
+
+    void gpu_expect_multipole_reductions(int nghl, int lambda_max, int parity, double* d_ro, double* d_wdcor,
+                                         double* d_fh, double* d_fl, const double* h_q_units, double* out_vals) {
+        double* d_out = nullptr;
+        double* d_q_units = nullptr;
+        int n_lambda = lambda_max + 1;
+        int n_out = 2 * n_lambda;
+
+        cudaMalloc(&d_out, (size_t)n_out * sizeof(double));
+        cudaMalloc(&d_q_units, 9 * sizeof(double));
+        cudaMemset(d_out, 0, (size_t)n_out * sizeof(double));
+        cudaMemcpy(d_q_units, h_q_units, 9 * sizeof(double), cudaMemcpyHostToDevice);
+
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+
+        k_expect_multipole_reductions<<<blocks, threads, (size_t)n_out * threads * sizeof(double)>>>(
+            nghl, lambda_max, parity, d_ro, d_wdcor, d_fh, d_fl, d_q_units, d_out);
+        cudaDeviceSynchronize();
+
+        cudaMemcpy(out_vals, d_out, (size_t)n_out * sizeof(double), cudaMemcpyDeviceToHost);
+
+        cudaFree(d_out);
+        cudaFree(d_q_units);
     }
 
     void gpu_qp_static_zero_temp_reductions(int kl, double* d_pn_all, double* d_qp_eval_all, double* out_vals) {
