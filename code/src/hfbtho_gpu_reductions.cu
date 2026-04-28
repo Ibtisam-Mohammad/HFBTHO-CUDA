@@ -7,6 +7,33 @@ static double* d_last_bound_enb_cached = nullptr;
 static size_t d_last_bound_enb_size_cached = 0;
 static double* h_last_bound_enb_cached = nullptr;
 static size_t h_last_bound_enb_size_cached = 0;
+static bool last_bound_device_select_env_initialized = false;
+static bool last_bound_device_select_cached = false;
+static long long last_bound_copy_bytes = 0;
+
+static int next_power_of_two_int(int value) {
+    int out = 1;
+    while (out < value && out < (1 << 30)) out <<= 1;
+    return out;
+}
+
+static bool last_bound_device_select_enabled() {
+    if (!last_bound_device_select_env_initialized) {
+        const char* env = getenv("HFBTHO_LAST_BOUND_DEVICE_SELECT");
+        if (env == nullptr || env[0] == '\0') {
+            env = getenv("HFBTHO_LAST_BOUND_DEVICE_NTH");
+        }
+        last_bound_device_select_cached = false;
+        if (env != nullptr && env[0] != '\0') {
+            char c = env[0];
+            if (c == '1' || c == 't' || c == 'T' || c == 'y' || c == 'Y') {
+                last_bound_device_select_cached = true;
+            }
+        }
+        last_bound_device_select_env_initialized = true;
+    }
+    return last_bound_device_select_cached;
+}
 
 __global__ void k_trace_product(int nb, int nbx, int ndx, int* d_id, double* d_A, double* d_B, double* d_tr_out) {
     int ib = blockIdx.x + 1; // 1-based block index
@@ -630,6 +657,38 @@ __global__ void k_qp_last_bound_zero_temp_values(int kl, double al_ref,
     d_enb_out[i] = eqp * (1.0 - 2.0 * pn) + al_ref;
 }
 
+__global__ void k_select_nth_ascending_bitonic(int kl, int nth, int nsort, double* d_values) {
+    extern __shared__ double s_values[];
+    const int tid = threadIdx.x;
+
+    for (int i = tid; i < nsort; i += blockDim.x) {
+        s_values[i] = (i < kl) ? d_values[i] : 1.0e300;
+    }
+    __syncthreads();
+
+    for (int k = 2; k <= nsort; k <<= 1) {
+        for (int j = k >> 1; j > 0; j >>= 1) {
+            for (int i = tid; i < nsort; i += blockDim.x) {
+                int peer = i ^ j;
+                if (peer > i) {
+                    double a = s_values[i];
+                    double b = s_values[peer];
+                    bool ascending = ((i & k) == 0);
+                    if ((ascending && a > b) || (!ascending && a < b)) {
+                        s_values[i] = b;
+                        s_values[peer] = a;
+                    }
+                }
+            }
+            __syncthreads();
+        }
+    }
+
+    if (tid == 0) {
+        d_values[0] = s_values[nth - 1];
+    }
+}
+
 extern "C" {
     static int compare_double_ascending(const void* a, const void* b) {
         const double da = *(const double*)a;
@@ -648,12 +707,18 @@ extern "C" {
             h_last_bound_enb_cached = nullptr;
             h_last_bound_enb_size_cached = 0;
         }
+        last_bound_copy_bytes = 0;
+    }
+
+    long long gpu_qp_last_bound_zero_temp_last_copy_bytes() {
+        return last_bound_copy_bytes;
     }
 
     void gpu_qp_last_bound_zero_temp(int kl, double al_ref, int nth,
                                      double* d_pn_all, double* d_qp_eval_all, double* out_val) {
         if (out_val == nullptr) return;
         *out_val = 0.0;
+        last_bound_copy_bytes = 0;
         if (kl <= 0 || nth <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
         if (nth > kl) nth = kl;
 
@@ -697,11 +762,32 @@ extern "C" {
             return;
         }
 
+        const int nsort = next_power_of_two_int(kl);
+        if (last_bound_device_select_enabled() && nsort <= 4096) {
+            int select_threads = 256;
+            if (nsort < select_threads) select_threads = nsort;
+            k_select_nth_ascending_bitonic<<<1, select_threads, (size_t)nsort * sizeof(double)>>>(
+                kl, nth, nsort, d_last_bound_enb_cached);
+            err = cudaGetLastError();
+            if (err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp device select failed: %s\n", cudaGetErrorString(err));
+                return;
+            }
+            err = cudaMemcpy(out_val, d_last_bound_enb_cached, sizeof(double), cudaMemcpyDeviceToHost);
+            if (err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp scalar result copy failed: %s\n", cudaGetErrorString(err));
+                return;
+            }
+            last_bound_copy_bytes = (long long)sizeof(double);
+            return;
+        }
+
         err = cudaMemcpy(h_last_bound_enb_cached, d_last_bound_enb_cached, (size_t)kl * sizeof(double), cudaMemcpyDeviceToHost);
         if (err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp result copy failed: %s\n", cudaGetErrorString(err));
             return;
         }
+        last_bound_copy_bytes = (long long)kl * (long long)sizeof(double);
 
         qsort(h_last_bound_enb_cached, (size_t)kl, sizeof(double), compare_double_ascending);
         *out_val = h_last_bound_enb_cached[nth - 1];

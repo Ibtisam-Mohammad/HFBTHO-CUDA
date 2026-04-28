@@ -295,6 +295,11 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: out_val
         End Subroutine gpu_qp_last_bound_zero_temp
 
+        Function gpu_qp_last_bound_zero_temp_last_copy_bytes() Bind(C, Name="gpu_qp_last_bound_zero_temp_last_copy_bytes") Result(copy_bytes)
+            Use Iso_C_Binding
+            Integer(C_Long_Long) :: copy_bytes
+        End Function gpu_qp_last_bound_zero_temp_last_copy_bytes
+
         Subroutine gpu_broyden_update(n, m, iter, alpha, d_vout, d_vin, si, bbroyden) Bind(C, Name="gpu_broyden_update")
              Use Iso_C_Binding
              Integer(C_Int), Value :: n, m, iter
@@ -725,18 +730,20 @@ Contains
       dez = Real(out_vals(2), Kind=8)
     End Subroutine gpu_qp_alambda_zero_temp_metadata
 
-    Subroutine gpu_qp_last_bound_zero_temp_metadata(kl, al_ref, nth, d_pn_all, d_qp_eval_all, last_bound)
+    Subroutine gpu_qp_last_bound_zero_temp_metadata(kl, al_ref, nth, d_pn_all, d_qp_eval_all, last_bound, copy_bytes)
       Implicit None
       Integer, Intent(In) :: kl, nth
       Real(8), Intent(In) :: al_ref
       Type(C_Ptr), Intent(In) :: d_pn_all, d_qp_eval_all
       Real(8), Intent(Out) :: last_bound
+      Integer(C_Long_Long), Intent(Out), Optional :: copy_bytes
       Real(C_Double) :: out_val
 
       out_val = 0.0_C_Double
       Call gpu_qp_last_bound_zero_temp(Int(kl, C_Int), Real(al_ref, C_Double), Int(nth, C_Int), &
            d_pn_all, d_qp_eval_all, out_val)
       last_bound = Real(out_val, Kind=8)
+      If (Present(copy_bytes)) copy_bytes = gpu_qp_last_bound_zero_temp_last_copy_bytes()
     End Subroutine gpu_qp_last_bound_zero_temp_metadata
 
     ! ------------------------------------------------------------------

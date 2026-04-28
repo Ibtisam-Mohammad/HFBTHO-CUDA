@@ -1733,6 +1733,7 @@ Contains
     Integer(ipr) :: audit_t0,shadow_nd,shadow_kaib,shadow_kdib,shadow_blocked,shadow_ib,takeover_blocks, qpvec_diag_uv_offset, qpvec_block_uv_offset, qpmeta_diag_offset, &
                     brin_block_max_index, brin_size_host, trace_gpu_calls, trace_metadata_calls, trace_qpcol_calls, trace_full_calls, trace_cpu_calls, &
 	                    trace_loop_blocks, device_build_blocks
+    Integer(C_Long_Long) :: alast_copy_bytes
     Integer :: trace_count_rate, trace_loop_start, trace_loop_end, trace_diag_start, trace_diag_end, trace_host_start, trace_host_end
     Real(pr) :: al,al2,emin,hla,dla,pn,eqpe,ela,enb,ekb,s1,s2,s3,alnorm,sitest,fac1,fac2,fT,exponent, &
                 VL,VU,ABSTOL,buffer,shadow_all_max_rk,shadow_all_max_ak,block_max_rk,block_max_ak,qpvec_max_pos,qpvec_max_pos_swap, &
@@ -3142,9 +3143,10 @@ Contains
        If(Abs(ept(it)+frept(it)) < 0.0001_pr .And. (.Not.switch_on_temperature)) Then
           ntz=Int(tz(it)+0.1_pr); ntz=ntz/2
           If(gpu_scalar_metadata_enabled) Then
+             alast_copy_bytes = Int(kl, C_Long_Long) * 8_C_Long_Long
              Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_qp_last_bound_zero_temp_metadata(kl, al_ref_hfb, ntz, d_qp_pn_active, d_qp_eval_active, alast(it))
-             Call gpu_transfer_audit_end('hfbdiag.alast_last_bound_metadata', 'D2H', Int(kl, i8) * 8_i8, audit_t0)
+             Call gpu_qp_last_bound_zero_temp_metadata(kl, al_ref_hfb, ntz, d_qp_pn_active, d_qp_eval_active, alast(it), alast_copy_bytes)
+             Call gpu_transfer_audit_end('hfbdiag.alast_last_bound_metadata', 'D2H', Int(alast_copy_bytes, i8), audit_t0)
           Else
              Do k=1,kl
                 drhfb(k)=erhfb(k)
