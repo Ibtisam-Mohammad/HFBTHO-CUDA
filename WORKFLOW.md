@@ -1,3 +1,41 @@
+---
+tracker:
+  kind: linear
+  api_key: $LINEAR_API_KEY
+  project_slug: HFBTHO-GPU-RESIDENCY
+  active_states:
+    - Ready
+    - In Progress
+    - Needs GPU Run
+  terminal_states:
+    - Done
+    - Closed
+    - Cancelled
+    - Canceled
+    - Duplicate
+polling:
+  interval_ms: 30000
+workspace:
+  root: /mnt/i/AI/porting/HFBTHO/symphony_workspaces
+hooks:
+  timeout_ms: 120000
+  after_create: |
+    git clone /mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean .
+agent:
+  max_concurrent_agents: 1
+  max_turns: 20
+  max_retry_backoff_ms: 300000
+codex:
+  command: codex app-server
+  approval_policy: never
+  thread_sandbox: workspace-write
+  turn_timeout_ms: 21600000
+  read_timeout_ms: 5000
+  stall_timeout_ms: 600000
+server:
+  port: 4050
+---
+
 # HFBTHO Codex/Symphony Workflow
 
 This file is the agent contract for long-horizon work on the HFBTHO GPU port.

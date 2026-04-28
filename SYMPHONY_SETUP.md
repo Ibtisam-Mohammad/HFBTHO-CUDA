@@ -1,8 +1,8 @@
 # Symphony Setup for HFBTHO
 
-This repository is now prepared for a Symphony-style long-horizon workflow. It
-can run with a fully local board first, and later sync or migrate to Linear if a
-hosted dashboard is useful.
+This repository is now prepared for both the real OpenAI Symphony reference
+runtime and a fully local board fallback. The real Symphony runtime lives in the
+sibling checkout at `/mnt/i/AI/porting/HFBTHO/openai-symphony`.
 
 ## What Symphony Should Own
 
@@ -25,7 +25,8 @@ The repo should own:
 
 ## Local Board Setup
 
-The no-token path is the default starting point.
+The no-token path remains useful for offline planning and for work that should
+not involve an external issue tracker.
 
 ```bash
 python tools/local_board.py list
@@ -46,9 +47,52 @@ python tools/local_board.py init --force
 ```
 
 Use `orchestration/local_board.config.example.json` for a local tracker adapter
-or a simple runner. This avoids Linear credentials entirely.
+or a simple runner. This avoids Linear credentials entirely. The upstream
+OpenAI Symphony reference implementation does not consume this local JSON board
+without a custom adapter.
 
-## Optional Linear Setup
+## Real Symphony Runtime
+
+The official runtime was cloned as a sibling repo:
+
+```bash
+/mnt/i/AI/porting/HFBTHO/openai-symphony
+```
+
+It is an Elixir reference implementation. Run it through `mise` so the
+mise-managed Erlang/Elixir binaries are on PATH:
+
+```bash
+export LINEAR_API_KEY=<your-linear-token>
+./tools/run_symphony.sh
+```
+
+Equivalent manual command:
+
+```bash
+cd /mnt/i/AI/porting/HFBTHO/openai-symphony/elixir
+/home/ibtisam/.local/bin/mise exec -- ./bin/symphony \
+  --i-understand-that-this-will-be-running-without-the-usual-guardrails \
+  /mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/WORKFLOW.md \
+  --logs-root /mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/symphony_logs \
+  --port 4050
+```
+
+The acknowledgement flag is required by the upstream experimental runtime. It
+is not decoration: it means the service is trusted-environment automation and
+can launch Codex sessions continuously.
+
+The HFBTHO `WORKFLOW.md` now has Symphony YAML front matter:
+
+- `tracker.kind: linear`
+- `tracker.project_slug: HFBTHO-GPU-RESIDENCY`
+- `workspace.root: /mnt/i/AI/porting/HFBTHO/symphony_workspaces`
+- `agent.max_concurrent_agents: 1`
+- `codex.command: codex app-server`
+
+The workspace hook clones this HFBTHO repo into each issue workspace.
+
+## Required Linear Setup for Real Symphony
 
 1. Create a Linear project named `HFBTHO GPU Residency`.
 2. Create statuses: `Backlog`, `Ready`, `In Progress`, `Needs GPU Run`,
@@ -61,8 +105,9 @@ or a simple runner. This avoids Linear credentials entirely.
 7. Point the Symphony worker command at Codex App Server or the local Codex CLI
    wrapper available on this machine.
 
-Linear is optional. It is useful for a nicer UI and remote collaboration, not
-required for local long-horizon orchestration.
+Linear is required for the upstream OpenAI Symphony runtime as currently
+implemented. It is optional only if we use our local board or build a local
+tracker adapter.
 
 ## Local GPU Runner
 
@@ -105,7 +150,6 @@ Human review is required when:
 ## What Is Not Automated Yet
 
 - Creating Linear projects, statuses, or labels from the command line.
-- Installing the Symphony runtime itself.
 - Authenticating Codex/Symphony/Linear.
 - Scheduling runs on another machine.
 

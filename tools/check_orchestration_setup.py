@@ -11,6 +11,8 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+SYMPHONY_ROOT = ROOT.parent / "openai-symphony"
+MISE_BIN = Path(os.environ.get("MISE_BIN", "/home/ibtisam/.local/bin/mise"))
 
 
 def ok(message: str) -> None:
@@ -42,9 +44,17 @@ def command_exists(command: str, label: str | None = None) -> bool:
     return False
 
 
-def command_runs(command: list[str], label: str) -> bool:
+def executable_exists(path: Path, label: str) -> bool:
+    if path.exists() and os.access(path, os.X_OK):
+        ok(f"{label} found at {path}")
+        return True
+    warn(f"{label} not found or not executable at {path}")
+    return False
+
+
+def command_runs(command: list[str], label: str, cwd: Path | None = None) -> bool:
     try:
-        subprocess.check_output(command, cwd=ROOT, text=True, stderr=subprocess.DEVNULL, timeout=10)
+        subprocess.check_output(command, cwd=cwd or ROOT, text=True, stderr=subprocess.DEVNULL, timeout=10)
     except (OSError, subprocess.SubprocessError):
         warn(f"{label} did not run successfully")
         return False
@@ -63,6 +73,7 @@ def main() -> int:
         "orchestration/symphony.config.example.json",
         "tools/gpu_serial_run.py",
         "tools/local_board.py",
+        "tools/run_symphony.sh",
         "tools/gogny_truth_set.py",
         "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
     ]
@@ -78,6 +89,15 @@ def main() -> int:
 
     command_exists("codex", "Codex")
     command_exists("nvidia-smi", "NVIDIA SMI")
+    executable_exists(MISE_BIN, "mise")
+    if SYMPHONY_ROOT.exists():
+        ok(f"OpenAI Symphony checkout exists at {SYMPHONY_ROOT}")
+    else:
+        warn(f"OpenAI Symphony checkout is missing at {SYMPHONY_ROOT}")
+    if (SYMPHONY_ROOT / "elixir" / "bin" / "symphony").exists():
+        ok("OpenAI Symphony Elixir binary exists")
+    else:
+        warn("OpenAI Symphony Elixir binary is missing; run mise exec -- mix build in the Symphony elixir directory")
     command_runs(
         [
             sys.executable,
@@ -89,6 +109,12 @@ def main() -> int:
         ],
         "Python compile check",
     )
+    if MISE_BIN.exists() and (SYMPHONY_ROOT / "elixir").exists():
+        command_runs(
+            [str(MISE_BIN), "exec", "--", "elixir", "--version"],
+            "mise-managed Elixir check",
+            cwd=SYMPHONY_ROOT / "elixir",
+        )
     command_runs([sys.executable, "tools/local_board.py", "next"], "Local board next-issue check")
 
     lock_test = [
