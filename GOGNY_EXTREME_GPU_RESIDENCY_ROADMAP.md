@@ -359,6 +359,17 @@ Every phase has three gates:
 - Residency gate: transfer audit must show the intended bridge is removed or reduced to scalar status.
 - Performance gate: wall time and GPU activity must improve or the mode remains opt-in/debug-only.
 
+The truth-set runner now has a machine-checkable default-promotion guard:
+
+```bash
+python tools/gogny_truth_set.py promotion-gate \
+  --baseline-summary audit_runs/<current_default>/suite_summary.tsv \
+  --candidate-summary audit_runs/<candidate>/suite_summary.tsv \
+  --residency-policy total-transfer-reduction
+```
+
+The command rejects a candidate unless the baseline and candidate runs ended cleanly, candidate energy and normalized rows match the configured reference, the selected residency metric improves or satisfies an explicit ceiling, and candidate wall time is strictly faster than the baseline. Use a narrower residency policy such as `d2h-reduction` or a candidate-transfer ceiling when the intended bridge is directional or already scalar-sized.
+
 ## Master Checklist
 
 Use this section as the working tracker. Mark an item complete only when it has code, a reproducible run, and a short note in this document or the audit summary.
@@ -379,6 +390,7 @@ Legend:
 - [x] Add CPU-density fallback after GPU-density setup or normalization failure.
 - [x] Add runtime Gogny residency/timing breadcrumbs to truth-set runs.
 - [x] Add a structured per-iteration residency status line to run logs.
+- [x] Add a machine-readable promotion gate so default changes require physics, residency, and wall-time evidence.
 - [x] Add a memory-budget table for RTX 3060-class 12 GiB cards and larger cards.
 
 ### Truth Set and Baselines

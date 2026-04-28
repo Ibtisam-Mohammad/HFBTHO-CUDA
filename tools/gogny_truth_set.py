@@ -1522,6 +1522,185 @@ def row_float(row: dict[str, str], key: str) -> float | None:
         return None
 
 
+def finite_abs_leq(value: str, limit: float) -> bool:
+    try:
+        return abs(float(value)) <= limit
+    except ValueError:
+        return False
+
+
+def transfer_total(row: dict[str, str]) -> float | None:
+    h2d = row_float(row, "transfer_h2d_mib")
+    d2h = row_float(row, "transfer_d2h_mib")
+    if h2d is None or d2h is None:
+        return None
+    return h2d + d2h
+
+
+def promotion_residency_ok(
+    base: dict[str, str],
+    cand: dict[str, str],
+    args: argparse.Namespace,
+) -> tuple[bool, str]:
+    policy = args.residency_policy
+    if policy == "none":
+        return True, "residency_not_checked"
+
+    base_total = transfer_total(base)
+    cand_total = transfer_total(cand)
+    base_h2d = row_float(base, "transfer_h2d_mib")
+    cand_h2d = row_float(cand, "transfer_h2d_mib")
+    base_d2h = row_float(base, "transfer_d2h_mib")
+    cand_d2h = row_float(cand, "transfer_d2h_mib")
+
+    if policy == "total-transfer-reduction":
+        if base_total is None or cand_total is None:
+            return False, "missing_total_transfer"
+        return cand_total < base_total, f"total_transfer {base_total:.3f}->{cand_total:.3f} MiB"
+    if policy == "h2d-reduction":
+        if base_h2d is None or cand_h2d is None:
+            return False, "missing_h2d_transfer"
+        return cand_h2d < base_h2d, f"H2D {base_h2d:.3f}->{cand_h2d:.3f} MiB"
+    if policy == "d2h-reduction":
+        if base_d2h is None or cand_d2h is None:
+            return False, "missing_d2h_transfer"
+        return cand_d2h < base_d2h, f"D2H {base_d2h:.3f}->{cand_d2h:.3f} MiB"
+    if policy == "candidate-total-ceiling":
+        if cand_total is None or args.max_candidate_transfer_mib is None:
+            return False, "missing_candidate_total_or_ceiling"
+        return cand_total <= args.max_candidate_transfer_mib, (
+            f"candidate_total {cand_total:.3f} <= {args.max_candidate_transfer_mib:.3f} MiB"
+        )
+    if policy == "candidate-h2d-ceiling":
+        if cand_h2d is None or args.max_candidate_h2d_mib is None:
+            return False, "missing_candidate_h2d_or_ceiling"
+        return cand_h2d <= args.max_candidate_h2d_mib, (
+            f"candidate_H2D {cand_h2d:.3f} <= {args.max_candidate_h2d_mib:.3f} MiB"
+        )
+    if policy == "candidate-d2h-ceiling":
+        if cand_d2h is None or args.max_candidate_d2h_mib is None:
+            return False, "missing_candidate_d2h_or_ceiling"
+        return cand_d2h <= args.max_candidate_d2h_mib, (
+            f"candidate_D2H {cand_d2h:.3f} <= {args.max_candidate_d2h_mib:.3f} MiB"
+        )
+    raise ValueError(f"unknown residency policy: {policy}")
+
+
+def command_promotion_gate(args: argparse.Namespace) -> int:
+    baseline_rows = read_summary_rows(args.baseline_summary)
+    candidate_rows = read_summary_rows(args.candidate_summary)
+    baseline_by_case = {row["case"]: row for row in baseline_rows}
+    candidate_by_case = {row["case"]: row for row in candidate_rows}
+    cases = sorted(set(args.case or []) or (set(baseline_by_case) & set(candidate_by_case)))
+    if not cases:
+        raise SystemExit("no common cases to evaluate")
+
+    fieldnames = (
+        "case",
+        "decision",
+        "physics_gate",
+        "residency_gate",
+        "performance_gate",
+        "speedup",
+        "candidate_energy_diff",
+        "candidate_rows_status",
+        "baseline_transfer_mib",
+        "candidate_transfer_mib",
+        "reason",
+    )
+    rows: list[dict[str, str]] = []
+    worst = 0
+
+    for case in cases:
+        base = baseline_by_case.get(case)
+        cand = candidate_by_case.get(case)
+        if base is None or cand is None:
+            rows.append(
+                {
+                    "case": case,
+                    "decision": "reject",
+                    "physics_gate": "fail",
+                    "residency_gate": "fail",
+                    "performance_gate": "fail",
+                    "speedup": "",
+                    "candidate_energy_diff": "",
+                    "candidate_rows_status": "",
+                    "baseline_transfer_mib": "",
+                    "candidate_transfer_mib": "",
+                    "reason": "missing_case_in_baseline_or_candidate",
+                }
+            )
+            worst = 1
+            continue
+
+        base_ok = base.get("status") == "0" and base.get("solver_status") == "ended_without_errors"
+        cand_ok = cand.get("status") == "0" and cand.get("solver_status") == "ended_without_errors"
+        energy_ok = finite_abs_leq(cand.get("energy_diff", "nan"), args.energy_tolerance)
+        row_status = cand.get("rows_physics_diff_status", "")
+        rows_ok = row_status == "0" or (args.allow_skip_rows and row_status == "skip_policy")
+        physics_ok = base_ok and cand_ok and energy_ok and rows_ok
+
+        residency_ok, residency_reason = promotion_residency_ok(base, cand, args)
+
+        base_sec = row_float(base, "elapsed_sec")
+        cand_sec = row_float(cand, "elapsed_sec")
+        speedup = ""
+        performance_ok = False
+        if base_sec is not None and cand_sec is not None and cand_sec > 0:
+            speedup_value = base_sec / cand_sec
+            speedup = f"{speedup_value:.3f}"
+            performance_ok = cand_sec < base_sec and speedup_value >= args.min_speedup
+
+        base_transfer = transfer_total(base)
+        cand_transfer = transfer_total(cand)
+        reasons = []
+        if not base_ok:
+            reasons.append("baseline_not_clean")
+        if not cand_ok:
+            reasons.append("candidate_not_clean")
+        if not energy_ok:
+            reasons.append(f"energy_diff_exceeds_{args.energy_tolerance:g}")
+        if not rows_ok:
+            reasons.append(f"rows_status={row_status or 'missing'}")
+        if not residency_ok:
+            reasons.append(residency_reason)
+        if not performance_ok:
+            reasons.append(f"speedup={speedup or 'missing'}")
+
+        decision = "promote" if physics_ok and residency_ok and performance_ok else "reject"
+        if decision != "promote":
+            worst = 1
+        rows.append(
+            {
+                "case": case,
+                "decision": decision,
+                "physics_gate": "pass" if physics_ok else "fail",
+                "residency_gate": "pass" if residency_ok else "fail",
+                "performance_gate": "pass" if performance_ok else "fail",
+                "speedup": speedup,
+                "candidate_energy_diff": cand.get("energy_diff", ""),
+                "candidate_rows_status": row_status,
+                "baseline_transfer_mib": "" if base_transfer is None else f"{base_transfer:.3f}",
+                "candidate_transfer_mib": "" if cand_transfer is None else f"{cand_transfer:.3f}",
+                "reason": ";".join(reasons) if reasons else residency_reason,
+            }
+        )
+
+    if args.output is not None:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        with args.output.open("w", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fieldnames, delimiter="\t", lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+
+    print("\t".join(fieldnames))
+    for row in rows:
+        print("\t".join(row[field] for field in fieldnames))
+    if args.output is not None:
+        print(f"Promotion gate report: {args.output}")
+    return worst
+
+
 def command_compare(args: argparse.Namespace) -> int:
     baseline_rows = read_summary_rows(args.baseline_summary)
     candidate_rows = read_summary_rows(args.candidate_summary)
@@ -1703,6 +1882,50 @@ def build_parser() -> argparse.ArgumentParser:
     compare_parser.add_argument("--baseline-summary", type=Path, required=True, help="Baseline suite_summary.tsv.")
     compare_parser.add_argument("--candidate-summary", type=Path, required=True, help="Candidate suite_summary.tsv.")
     compare_parser.set_defaults(func=command_compare)
+
+    promotion_parser = sub.add_parser(
+        "promotion-gate",
+        help="Evaluate whether a candidate summary may be promoted to a Gogny default.",
+    )
+    promotion_parser.add_argument("--baseline-summary", type=Path, required=True, help="Current default/baseline summary.")
+    promotion_parser.add_argument("--candidate-summary", type=Path, required=True, help="Candidate summary to gate.")
+    promotion_parser.add_argument("--case", action="append", help="Case name to evaluate. Repeatable. Defaults to common cases.")
+    promotion_parser.add_argument(
+        "--energy-tolerance",
+        type=float,
+        default=5.0e-6,
+        help="Maximum absolute candidate energy_diff versus its reference. Default: 5e-6.",
+    )
+    promotion_parser.add_argument(
+        "--allow-skip-rows",
+        action="store_true",
+        help="Allow candidate rows_physics_diff_status=skip_policy to satisfy the physics gate.",
+    )
+    promotion_parser.add_argument(
+        "--min-speedup",
+        type=float,
+        default=1.0,
+        help="Minimum baseline/candidate elapsed-time speedup. Candidate must also be strictly faster. Default: 1.0.",
+    )
+    promotion_parser.add_argument(
+        "--residency-policy",
+        choices=(
+            "total-transfer-reduction",
+            "h2d-reduction",
+            "d2h-reduction",
+            "candidate-total-ceiling",
+            "candidate-h2d-ceiling",
+            "candidate-d2h-ceiling",
+            "none",
+        ),
+        default="total-transfer-reduction",
+        help="Residency evidence required for promotion. Default: total-transfer-reduction.",
+    )
+    promotion_parser.add_argument("--max-candidate-transfer-mib", type=float, help="Ceiling for candidate total transfer MiB.")
+    promotion_parser.add_argument("--max-candidate-h2d-mib", type=float, help="Ceiling for candidate H2D transfer MiB.")
+    promotion_parser.add_argument("--max-candidate-d2h-mib", type=float, help="Ceiling for candidate D2H transfer MiB.")
+    promotion_parser.add_argument("--output", type=Path, help="Optional TSV path for the gate report.")
+    promotion_parser.set_defaults(func=command_promotion_gate)
 
     coverage_parser = sub.add_parser("coverage", help="Report missing truth-set cases and usable baselines.")
     coverage_parser.add_argument(
