@@ -58,8 +58,11 @@ def main() -> int:
         "SYMPHONY_SETUP.md",
         "orchestration/linear_labels.md",
         "orchestration/linear_seed_issues.tsv",
+        "orchestration/local_board.json",
+        "orchestration/local_board.config.example.json",
         "orchestration/symphony.config.example.json",
         "tools/gpu_serial_run.py",
+        "tools/local_board.py",
         "tools/gogny_truth_set.py",
         "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
     ]
@@ -71,11 +74,22 @@ def main() -> int:
     if os.environ.get("LINEAR_API_KEY"):
         ok("LINEAR_API_KEY is set")
     else:
-        warn("LINEAR_API_KEY is not set; Symphony cannot connect to Linear yet")
+        warn("LINEAR_API_KEY is not set; Linear sync is unavailable, but the local board can still be used")
 
     command_exists("codex", "Codex")
     command_exists("nvidia-smi", "NVIDIA SMI")
-    command_runs([sys.executable, "-m", "py_compile", "tools/gpu_serial_run.py", "tools/gogny_truth_set.py"], "Python compile check")
+    command_runs(
+        [
+            sys.executable,
+            "-m",
+            "py_compile",
+            "tools/gpu_serial_run.py",
+            "tools/local_board.py",
+            "tools/gogny_truth_set.py",
+        ],
+        "Python compile check",
+    )
+    command_runs([sys.executable, "tools/local_board.py", "next"], "Local board next-issue check")
 
     lock_test = [
         sys.executable,
@@ -98,4 +112,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

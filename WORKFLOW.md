@@ -1,8 +1,8 @@
 # HFBTHO Codex/Symphony Workflow
 
 This file is the agent contract for long-horizon work on the HFBTHO GPU port.
-Any Codex, Symphony, Linear, or other orchestration worker must follow it before
-changing code or marking an issue complete.
+Any Codex, Symphony, local-board, Linear, or other orchestration worker must
+follow it before changing code or marking an issue complete.
 
 ## Mission
 
@@ -15,6 +15,7 @@ variant gates remain valid.
 
 1. Read `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`.
 2. Read the current issue body and all linked parent issues.
+   Use `python tools/local_board.py show <issue-id>` for local-board issues.
 3. Inspect `git status --short`.
 4. Inspect the relevant source and truth-set runner before making assumptions.
 
@@ -24,6 +25,8 @@ variant gates remain valid.
   and failed hypotheses.
 - `tools/gogny_truth_set.py` is the one-by-one validation runner.
 - `tools/compare_thoout_observables.py` is the final-observable comparator.
+- `orchestration/local_board.json` is the local issue board when no external
+  tracker is connected.
 - `audit_runs/` contains generated validation evidence and must not be
   committed unless a human explicitly asks.
 
@@ -96,3 +99,13 @@ launched one at a time and summarized in the issue comment.
 - If an agent creates child issues, link them back to the parent milestone and
   include the evidence that motivated them.
 
+## Local Board Commands
+
+```bash
+python tools/local_board.py list
+python tools/local_board.py next
+python tools/local_board.py claim HFBTHO-0001 --agent codex
+python tools/local_board.py move HFBTHO-0001 "Needs GPU Run" --note "smoke passed"
+python tools/local_board.py comment HFBTHO-0001 --message "Run evidence: ..."
+python tools/local_board.py create --title "New discovered blocker" --status Backlog --label discovery
+```

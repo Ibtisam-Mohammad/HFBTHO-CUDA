@@ -1,0 +1,432 @@
+{
+  "created_at": "2026-04-28T11:36:04+00:00",
+  "issues": [
+    {
+      "assignee": "",
+      "comments": [],
+      "created_at": "2026-04-28T11:36:04+00:00",
+      "definition_of_done": "Roadmap current state, blockers, and next child issues are updated with commit hash.",
+      "goal": "Refresh the roadmap from the current branch and identify the next unblocked milestone.",
+      "history": [
+        {
+          "actor": "local-board",
+          "event": "created",
+          "note": "seed issue",
+          "time": "2026-04-28T11:36:04+00:00"
+        }
+      ],
+      "id": "HFBTHO-0001",
+      "labels": [
+        "discovery",
+        "gogny",
+        "docs",
+        "cloud-ok"
+      ],
+      "links": [],
+      "parent": "",
+      "status": "Ready",
+      "title": "Audit current Gogny GPU residency state",
+      "updated_at": "2026-04-28T11:36:04+00:00"
+    },
+    {
+      "assignee": "",
+      "comments": [],
+      "created_at": "2026-04-28T11:36:04+00:00",
+      "definition_of_done": "Small smoke and one large serialized run are summarized; accepted/rejected hypotheses and next issue are recorded.",
+      "goal": "Determine whether stream4+combined timing is limited by HFB orchestration, field/Broyden handoff, density mirror policy, or final observables.",
+      "history": [
+        {
+          "actor": "local-board",
+          "event": "created",
+          "note": "seed issue",
+          "time": "2026-04-28T11:36:04+00:00"
+        }
+      ],
+      "id": "HFBTHO-0002",
+      "labels": [
+        "discovery",
+        "gogny",
+        "performance",
+        "gpu-local-required",
+        "serial-only"
+      ],
+      "links": [],
+      "parent": "",
+      "status": "Ready",
+      "title": "Localize remaining large Gogny performance bottleneck",
+      "updated_at": "2026-04-28T11:36:04+00:00"
+    },
+    {
+      "assignee": "",
+      "comments": [],
+      "created_at": "2026-04-28T11:36:04+00:00",
+      "definition_of_done": "Gate logic or documented checklist exists; one passing and one rejected candidate are demonstrated.",
+      "goal": "Prevent default GPU behavior from changing unless correctness, residency, and wall-time evidence are present.",
+      "history": [
+        {
+          "actor": "local-board",
+          "event": "created",
+          "note": "seed issue",
+          "time": "2026-04-28T11:36:04+00:00"
+        }
+      ],
+      "id": "HFBTHO-0003",
+      "labels": [
+        "implementation",
+        "validation",
+        "gogny",
+        "high-risk",
+        "publishability"
+      ],
+      "links": [],
+      "parent": "",
+      "status": "Backlog",
+      "title": "Create promotion gate for Gogny defaults",
+      "updated_at": "2026-04-28T11:36:04+00:00"
+    },
+    {
+      "assignee": "",
+      "comments": [],
+      "created_at": "2026-04-28T11:36:04+00:00",
+      "definition_of_done": "CPU/GPU baseline row exists in truth-set summary with force and variant metadata.",
+      "goal": "Add at least one explicit D1 Gogny input and baseline.",
+      "history": [
+        {
+          "actor": "local-board",
+          "event": "created",
+          "note": "seed issue",
+          "time": "2026-04-28T11:36:04+00:00"
+        }
+      ],
+      "id": "HFBTHO-0004",
+      "labels": [
+        "discovery",
+        "validation",
+        "gogny",
+        "blocked-by-baseline"
+      ],
+      "links": [],
+      "parent": "",
+      "status": "Backlog",
+      "title": "Expand truth set for D1 force",
+      "updated_at": "2026-04-28T11:36:04+00:00"
+    },
+    {
+      "assignee": "",
+      "comments": [],
+      "created_at": "2026-04-28T11:36:04+00:00",
+      "definition_of_done": "CPU/GPU baseline row exists in truth-set summary with force and variant metadata.",
+      "goal": "Add at least one explicit D1p Gogny input and baseline.",
+      "history": [
+        {
+          "actor": "local-board",
+          "event": "created",
+          "note": "seed issue",
+          "time": "2026-04-28T11:36:04+00:00"
+        }
+      ],
+      "id": "HFBTHO-0005",
+      "labels": [
+        "discovery",
+        "validation",
+        "gogny",
+        "blocked-by-baseline"
+      ],
+      "links": [],
+      "parent": "",
+      "status": "Backlog",
+      "title": "Expand truth set for D1p force",
+      "updated_at": "2026-04-28T11:36:04+00:00"
+    },
+    {
+      "assignee": "",
+      "comments": [],
+      "created_at": "2026-04-28T11:36:04+00:00",
+      "definition_of_done": "CPU/GPU baseline row exists in truth-set summary with force and variant metadata.",
+      "goal": "Add at least one explicit D1N Gogny input and baseline.",
+      "history": [
+        {
+          "actor": "local-board",
+          "event": "created",
+          "note": "seed issue",
+          "time": "2026-04-28T11:36:04+00:00"
+        }
+      ],
+      "id": "HFBTHO-0006",
+      "labels": [
+        "discovery",
+        "validation",
+        "gogny",
+        "blocked-by-baseline"
+      ],
+      "links": [],
+      "parent": "",
+      "status": "Backlog",
+      "title": "Expand truth set for D1N force",
+      "updated_at": "2026-04-28T11:36:04+00:00"
+    },
+    {
+      "assignee": "",
+      "comments": [],
+      "created_at": "2026-04-28T11:36:04+00:00",
+      "definition_of_done": "CPU baseline and current GPU/fallback behavior are recorded; entropy/free-energy fields identified.",
+      "goal": "Add a finite-temperature Gogny case before porting occupations/free-energy logic.",
+      "history": [
+        {
+          "actor": "local-board",
+          "event": "created",
+          "note": "seed issue",
+          "time": "2026-04-28T11:36:04+00:00"
+        }
+      ],
+      "id": "HFBTHO-0007",
+      "labels": [
+        "discovery",
+        "validation",
+        "gogny",
+        "gpu-local-required",
+        "serial-only",
+        "blocked-by-baseline"
+      ],
+      "links": [],
+      "parent": "",
+      "status": "Backlog",
+      "title": "Add finite-temperature Gogny baseline",
+      "updated_at": "2026-04-28T11:36:04+00:00"
+    },
+    {
+      "assignee": "",
+      "comments": [],
+      "created_at": "2026-04-28T11:36:04+00:00",
+      "definition_of_done": "Selected blocked level, overlap evidence, final energy, and row behavior are recorded.",
+      "goal": "Add a specific and/or automatic odd-neutron blocking case.",
+      "history": [
+        {
+          "actor": "local-board",
+          "event": "created",
+          "note": "seed issue",
+          "time": "2026-04-28T11:36:04+00:00"
+        }
+      ],
+      "id": "HFBTHO-0008",
+      "labels": [
+        "discovery",
+        "validation",
+        "gogny",
+        "gpu-local-required",
+        "serial-only",
+        "blocked-by-baseline"
+      ],
+      "links": [],
+      "parent": "",
+      "status": "Backlog",
+      "title": "Add odd-neutron blocking baseline",
+      "updated_at": "2026-04-28T11:36:04+00:00"
+    },
+    {
+      "assignee": "",
+      "comments": [],
+      "created_at": "2026-04-28T11:36:04+00:00",
+      "definition_of_done": "Selected blocked level, overlap evidence, final energy, and row behavior are recorded.",
+      "goal": "Add a specific and/or automatic odd-proton blocking case.",
+      "history": [
+        {
+          "actor": "local-board",
+          "event": "created",
+          "note": "seed issue",
+          "time": "2026-04-28T11:36:04+00:00"
+        }
+      ],
+      "id": "HFBTHO-0009",
+      "labels": [
+        "discovery",
+        "validation",
+        "gogny",
+        "gpu-local-required",
+        "serial-only",
+        "blocked-by-baseline"
+      ],
+      "links": [],
+      "parent": "",
+      "status": "Backlog",
+      "title": "Add odd-proton blocking baseline",
+      "updated_at": "2026-04-28T11:36:04+00:00"
+    },
+    {
+      "assignee": "",
+      "comments": [],
+      "created_at": "2026-04-28T11:36:04+00:00",
+      "definition_of_done": "Each supported Coulomb branch has a baseline or a documented blocked reason.",
+      "goal": "Cover missing `icou` branches with explicit truth-set cases.",
+      "history": [
+        {
+          "actor": "local-board",
+          "event": "created",
+          "note": "seed issue",
+          "time": "2026-04-28T11:36:04+00:00"
+        }
+      ],
+      "id": "HFBTHO-0010",
+      "labels": [
+        "discovery",
+        "validation",
+        "gogny",
+        "gpu-local-required",
+        "serial-only"
+      ],
+      "links": [],
+      "parent": "",
+      "status": "Backlog",
+      "title": "Add Coulomb option matrix coverage",
+      "updated_at": "2026-04-28T11:36:04+00:00"
+    },
+    {
+      "assignee": "",
+      "comments": [],
+      "created_at": "2026-04-28T11:36:04+00:00",
+      "definition_of_done": "Finite-temperature truth-set passes against CPU baseline; roadmap and support matrix updated.",
+      "goal": "Move finite-temperature occupation/free-energy hot-loop state toward GPU ownership after baselines exist.",
+      "history": [
+        {
+          "actor": "local-board",
+          "event": "created",
+          "note": "seed issue",
+          "time": "2026-04-28T11:36:04+00:00"
+        }
+      ],
+      "id": "HFBTHO-0011",
+      "labels": [
+        "implementation",
+        "gogny",
+        "correctness",
+        "high-risk"
+      ],
+      "links": [],
+      "parent": "",
+      "status": "Backlog",
+      "title": "Port finite-temperature occupation path",
+      "updated_at": "2026-04-28T11:36:04+00:00"
+    },
+    {
+      "assignee": "",
+      "comments": [],
+      "created_at": "2026-04-28T11:36:04+00:00",
+      "definition_of_done": "Odd baseline selected levels match CPU behavior; broad qp pullback is removed or documented.",
+      "goal": "Move blocking overlap/candidate scoring or isolate it as an intentional boundary.",
+      "history": [
+        {
+          "actor": "local-board",
+          "event": "created",
+          "note": "seed issue",
+          "time": "2026-04-28T11:36:04+00:00"
+        }
+      ],
+      "id": "HFBTHO-0012",
+      "labels": [
+        "implementation",
+        "gogny",
+        "correctness",
+        "high-risk"
+      ],
+      "links": [],
+      "parent": "",
+      "status": "Backlog",
+      "title": "Port odd blocking candidate scoring",
+      "updated_at": "2026-04-28T11:36:04+00:00"
+    },
+    {
+      "assignee": "",
+      "comments": [],
+      "created_at": "2026-04-28T11:36:04+00:00",
+      "definition_of_done": "Array-level comparison artifact exists or the roadmap explains why printed observables are accepted.",
+      "goal": "Add or run raw final `rho/kappa` comparison beyond printed observables.",
+      "history": [
+        {
+          "actor": "local-board",
+          "event": "created",
+          "note": "seed issue",
+          "time": "2026-04-28T11:36:04+00:00"
+        }
+      ],
+      "id": "HFBTHO-0013",
+      "labels": [
+        "discovery",
+        "validation",
+        "gogny",
+        "publishability",
+        "gpu-local-required",
+        "serial-only"
+      ],
+      "links": [],
+      "parent": "",
+      "status": "Backlog",
+      "title": "Validate final density/pairing-density arrays",
+      "updated_at": "2026-04-28T11:36:04+00:00"
+    },
+    {
+      "assignee": "",
+      "comments": [],
+      "created_at": "2026-04-28T11:36:04+00:00",
+      "definition_of_done": "Roadmap has per-path memory usage and recommended safe run settings.",
+      "goal": "Create a memory-budget table for 12 GiB and larger GPUs.",
+      "history": [
+        {
+          "actor": "local-board",
+          "event": "created",
+          "note": "seed issue",
+          "time": "2026-04-28T11:36:04+00:00"
+        }
+      ],
+      "id": "HFBTHO-0014",
+      "labels": [
+        "docs",
+        "performance",
+        "publishability",
+        "cloud-ok"
+      ],
+      "links": [],
+      "parent": "",
+      "status": "Backlog",
+      "title": "Document memory budget for RTX 3060 and larger cards",
+      "updated_at": "2026-04-28T11:36:04+00:00"
+    },
+    {
+      "assignee": "",
+      "comments": [],
+      "created_at": "2026-04-28T11:36:04+00:00",
+      "definition_of_done": "Command exits with a useful report; roadmap checklist references it.",
+      "goal": "Make the truth-set tooling report missing required baselines for each force/variant.",
+      "history": [
+        {
+          "actor": "local-board",
+          "event": "created",
+          "note": "seed issue",
+          "time": "2026-04-28T11:36:04+00:00"
+        }
+      ],
+      "id": "HFBTHO-0015",
+      "labels": [
+        "implementation",
+        "validation",
+        "cloud-ok"
+      ],
+      "links": [],
+      "parent": "",
+      "status": "Backlog",
+      "title": "Automate missing-baseline reporting",
+      "updated_at": "2026-04-28T11:36:04+00:00"
+    }
+  ],
+  "name": "HFBTHO GPU Residency Local Board",
+  "statuses": [
+    "Backlog",
+    "Ready",
+    "In Progress",
+    "Needs GPU Run",
+    "Agent Review",
+    "Human Review",
+    "Blocked",
+    "Done"
+  ],
+  "updated_at": "2026-04-28T11:36:04+00:00"
+}

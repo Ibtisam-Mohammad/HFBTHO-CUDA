@@ -1,0 +1,36 @@
+{
+  "tracker": {
+    "kind": "local-json",
+    "board_file": "orchestration/local_board.json",
+    "candidate_states": ["Ready"]
+  },
+  "repo": {
+    "path": "/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean",
+    "base_branch": "phase7-gogny-hfbdiag-orchestration",
+    "workflow_file": "WORKFLOW.md"
+  },
+  "agent": {
+    "kind": "codex-cli",
+    "command": ["codex"],
+    "workspace_root": "/mnt/i/AI/porting/HFBTHO/local_board_workspaces"
+  },
+  "states": {
+    "candidate": ["Ready"],
+    "running": "In Progress",
+    "needs_gpu": "Needs GPU Run",
+    "agent_review": "Agent Review",
+    "human_review": "Human Review",
+    "blocked": "Blocked",
+    "done": "Done"
+  },
+  "concurrency": {
+    "max_agents": 1,
+    "max_gpu_runs": 1
+  },
+  "notes": [
+    "This is for a local-board runner or a Symphony-compatible local tracker adapter.",
+    "The board is edited with tools/local_board.py.",
+    "Use Linear only when an external dashboard is desired."
+  ]
+}
+
