@@ -951,7 +951,7 @@ Contains
                        varmas,rms,ept,del,alast,siold,varmasNZ,skass,bet,frdel,frept,iLST,iLST1,temper, &
                        automatic_basis,inin,maxi,xmix,pwi,lambda_active,neck_constraints,iparenti, &
                        switch_on_temperature,pairing_regularization,collective_inertia,fission_fragments, &
-                       nbroyden,amn,drhoi,icou,icstr,kindhfb,neckRequested,pjmassNZ,q,r0,r02,r04
+                       nbroyden,amn,drhoi,icou,icstr,kindhfb,neckRequested,pjmassNZ,q,r0,r02,r04,PNP_is_on,AMP_is_on
 
     Logical, Intent(In) :: lpr !< - Prints (or not) some information
     Logical, Intent(In), Optional :: defer_finite_range !< Skip expensive finite-range matrix build until restart/read decision
@@ -1223,6 +1223,18 @@ Contains
              Write(iw,'(a,i3)')       '  Broyden mixing (#iterations): ',nbroyden
           End If
        End Do
+    End If
+    If(gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)) Then
+       Write(*,'(a,1x,a,a,5(1x,a,i0),1x,a,es12.5,12(1x,a,l1))') '[GOGNY_VARIANT]', &
+            'force=', Trim(skyrme), 'n_shells=', n00, 'N=', npr(1), 'Z=', npr(2), 'icou=', icou, 'restart_file=', inin, &
+            'temperature_MeV=', temper, &
+            'finite_range=', finite_range, 'coulomb_gaussian=', coulomb_gaussian, &
+            'temperature_on=', switch_on_temperature, 'constraints_on=', (icstr /= 0), &
+            'neutron_blocking=', Any(nkblo_INI(1,:) /= 0), 'proton_blocking=', Any(nkblo_INI(2,:) /= 0), &
+            'tho_on=', (iLST /= 0), 'projection_on=', ((iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)), &
+            'collective_inertia=', collective_inertia, 'fission_fragments=', fission_fragments, &
+            'neck_on=', neck_constraints, 'pairing_regularization=', pairing_regularization
+       Call Flush(6)
     End If
     !-----------------------------------------
     ! BASIS, GAUSS POINTS, HOWF

@@ -495,9 +495,16 @@ and completed final-observable reference coverage.
 - [~] Add `[GOGNY_TIMING]` sections; current trace covers per-iteration `hfbdiag`, `expect`, `field`, and `gamdel`, and the 2026-04-25 stream4 update now adds CUDA batch-wave timing with per-wave host submit/sync-copy timing plus summed and overlapped device-stage timings. Detailed `broyden` and `final_observables` timing remain pending.
 - [ ] Add `[GOGNY_GPU_MEM]` allocation-size and owner labels.
 - [~] Add `[GOGNY_RESIDENCY]` owner flags; current trace covers `brin`, `rk/ak`, densities, fields, gamdel pack fallback, `brout` D2H bridge, `brin` H2D bridge, and Broyden owner.
-- [ ] Add `[GOGNY_VARIANT]` line with force, `icou`, temperature, constraints, blocking, WEL/restart, THO/projection flags.
+- [x] Add `[GOGNY_VARIANT]` line with force, `icou`, temperature, constraints, blocking, WEL/restart, THO/projection flags.
 - [~] Separate burstiness causes into CPU ownership gaps, small-kernel launch cadence, memory-copy waits, and synchronization waits; current trace now exposes CPU-owned Broyden and bridge state plus stream4 batch host-submit/sync-copy timing and overlapped device critical paths, but fine-grained launch-gap timing remains pending.
 - [ ] Add optional kernel-launch gap timing.
+
+2026-04-28 update: residency-trace runs now emit `[GOGNY_VARIANT]` from the normalized solver setup for
+finite-range/Coulomb-Gaussian paths. The line records force, shell count, neutron/proton numbers, `icou`,
+raw `restart_file`, temperature, finite-range/Coulomb-Gaussian ownership, constraints, neutron/proton blocking,
+THO/projection, collective inertia, fission fragments, neck, and pairing-regularization flags. A Cr50 D1S
+`gpu-audit` smoke run completed cleanly in 16.7 s and showed the new line without changing the final energy
+(`ehfb=-542.724908`).
 
 ### Phase 2: Large HFB Device Residency
 
