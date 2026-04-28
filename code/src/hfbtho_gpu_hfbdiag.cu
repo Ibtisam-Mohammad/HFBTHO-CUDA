@@ -53,6 +53,8 @@ static bool hfbdiag_trace_env_initialized = false;
 static bool hfbdiag_trace_env_enabled = false;
 static bool hfbdiag_batch_streams_env_initialized = false;
 static int hfbdiag_batch_stream_count_cached = 1;
+static bool hfbdiag_batch_queue_all_env_initialized = false;
+static bool hfbdiag_batch_queue_all_cached = false;
 
 static bool hfbdiag_trace_runtime_enabled() {
     if (!hfbdiag_trace_env_initialized) {
@@ -82,6 +84,21 @@ static int hfbdiag_batch_stream_count() {
         hfbdiag_batch_streams_env_initialized = true;
     }
     return hfbdiag_batch_stream_count_cached;
+}
+
+static bool hfbdiag_batch_queue_all_enabled() {
+    if (!hfbdiag_batch_queue_all_env_initialized) {
+        const char* env = getenv("HFBTHO_HFBDIAG_BATCH_QUEUE_ALL");
+        hfbdiag_batch_queue_all_cached = false;
+        if (env != nullptr && env[0] != '\0') {
+            char c = env[0];
+            if (c == '1' || c == 't' || c == 'T' || c == 'y' || c == 'Y') {
+                hfbdiag_batch_queue_all_cached = true;
+            }
+        }
+        hfbdiag_batch_queue_all_env_initialized = true;
+    }
+    return hfbdiag_batch_queue_all_cached;
 }
 
 void init_streams(int count) {
@@ -833,6 +850,103 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
             }
         }
 
+        const bool queue_all_blocks = (!trace_enabled) && hfbdiag_batch_queue_all_enabled();
+        if (queue_all_blocks) {
+            if (!ensure_hfbdiag_info_batch((size_t)nb)) {
+                free(qp_offsets);
+                free(uv_offsets);
+                set_host_infos(nb, h_info, -2);
+                return;
+            }
+            CHECK_CUDA(cudaMemset(d_hfbdiag_info_batch_cached, 0, (size_t)nb * sizeof(int)));
+
+            int lane_max_nhfb[MAX_STREAMS] = {0};
+            for (int ib = 0; ib < nb; ++ib) {
+                int nd = h_id[ib];
+                int nhfb = 2 * nd;
+                if (nd <= 0 || nhfb <= 0) continue;
+                int lane = ib % lane_count;
+                if (nhfb > lane_max_nhfb[lane]) lane_max_nhfb[lane] = nhfb;
+            }
+
+            for (int lane = 0; lane < lane_count; ++lane) {
+                if (lane_max_nhfb[lane] <= 0) continue;
+                int lwork = 0;
+                if (!ensure_hfbdiag_stream_solver_workspace(lane, lane_max_nhfb[lane], &lwork)) {
+                    free(qp_offsets);
+                    free(uv_offsets);
+                    set_host_infos(nb, h_info, -4);
+                    return;
+                }
+            }
+
+            for (int ib = 0; ib < nb; ++ib) {
+                int nd = h_id[ib];
+                int nhfb = 2 * nd;
+                if (nd <= 0 || nhfb <= 0) continue;
+
+                int lane = ib % lane_count;
+                int lwork = hfbdiag_stream_lwork_cached[lane];
+                if (lwork <= 0) {
+                    free(qp_offsets);
+                    free(uv_offsets);
+                    set_host_infos(nb, h_info, -4);
+                    return;
+                }
+
+                CHECK_CUDA(cudaMemsetAsync(d_hfbdiag_A_stream_cached[lane], 0, (size_t)nhfb * nhfb * sizeof(double), streams[lane]));
+                CHECK_CUDA(cudaMemsetAsync(d_hfbdiag_info_stream_cached[lane], 0, sizeof(int), streams[lane]));
+
+                int ibro_start = h_allibro[ib];
+                int total_pairs = nd * (nd + 1) / 2;
+                int threads = 256;
+                int blocks = (total_pairs + threads - 1) / threads;
+                if (blocks < 1) blocks = 1;
+                k_construct_hfbmat_block<<<blocks, threads, 0, streams[lane]>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_stream_cached[lane]);
+                CHECK_CUDA(cudaGetLastError());
+
+                cusolverStatus_t solver_status = cusolverDnDsyevd(
+                    cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+                    nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane],
+                    d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_stream_cached[lane]);
+                if (solver_status != CUSOLVER_STATUS_SUCCESS) {
+                    fprintf(stderr, "CUSOLVER Error: hfbdiag queued Dsyevd failed with status %d\n", solver_status);
+                    for (int sync_lane = 0; sync_lane < lane_count; ++sync_lane) CHECK_CUDA(cudaStreamSynchronize(streams[sync_lane]));
+                    free(qp_offsets);
+                    free(uv_offsets);
+                    set_host_infos(nb, h_info, -5);
+                    return;
+                }
+
+                threads = 256;
+                blocks = (nd + threads - 1) / threads;
+                if (blocks < 1) blocks = 1;
+                k_compute_store_qp_block_metadata<<<blocks, threads, 0, streams[lane]>>>(
+                    nd, qp_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all);
+
+                if (d_Vqp != nullptr && d_Uqp != nullptr) {
+                    int uv_size = nd * nd;
+                    blocks = (uv_size + threads - 1) / threads;
+                    if (blocks < 1) blocks = 1;
+                    k_extract_vu_block<<<blocks, threads, 0, streams[lane]>>>(
+                        nd, uv_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_Vqp, d_Uqp);
+                }
+                CHECK_CUDA(cudaGetLastError());
+                CHECK_CUDA(cudaMemcpyAsync(
+                    d_hfbdiag_info_batch_cached + ib,
+                    d_hfbdiag_info_stream_cached[lane],
+                    sizeof(int),
+                    cudaMemcpyDeviceToDevice,
+                    streams[lane]));
+            }
+
+            for (int lane = 0; lane < lane_count; ++lane) {
+                CHECK_CUDA(cudaStreamSynchronize(streams[lane]));
+            }
+            CHECK_CUDA(cudaMemcpy(h_info, d_hfbdiag_info_batch_cached, (size_t)nb * sizeof(int), cudaMemcpyDeviceToHost));
+            free(qp_offsets);
+            free(uv_offsets);
+        } else {
         for (int base = 0; base < nb; base += lane_count) {
             int active_lanes = lane_count;
             if (base + active_lanes > nb) active_lanes = nb - base;
@@ -1000,6 +1114,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
         }
         free(qp_offsets);
         free(uv_offsets);
+        }
     }
 
     if (trace_enabled) {

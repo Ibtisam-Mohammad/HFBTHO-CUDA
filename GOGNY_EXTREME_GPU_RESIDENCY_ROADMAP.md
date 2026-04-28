@@ -113,8 +113,12 @@ Latest Sn120 measurements:
 | Independent Zr100 guarded `mirror_none` fast-combined candidate | 239.9 s | `ended_without_errors`, `ehfb=-1096.280225`, `46/46` rows versus CPU-Gogny, final printed-energy delta about `-1.0e-6` | sustained, H2D 2.323 MiB, D2H 4.850 MiB | 2026-04-28 independent-nucleus gate. Physics and row trajectory pass against the CPU-authoritative Zr100 reference, and the run is faster than the stable Zr100 large-GPU baseline (`252.5 s -> 239.9 s`), but slower than the existing stream4 practical best. |
 | Independent Zr100 guarded `mirror_none` stream4+combined candidate | 204.6 s | `ended_without_errors`, `ehfb=-1096.280225`, `46/46` rows versus CPU-Gogny, final printed-energy delta about `-1.0e-6` | sustained, H2D 2.323 MiB, D2H 4.850 MiB | 2026-04-28 stream4 composition gate. The path is physics-clean and reduces D2H below the previous stream4 half-bridge candidate (`6.567 MiB -> 4.850 MiB`), but remains slower (`198.6 s -> 204.6 s`), so residency improved without a promotion-level speed win. |
 | Sn120 guarded `mirror_none` stream4+combined candidate | 368.0 s | `ended_without_errors`, `ehfb=-1385.166935`, observable diff versus stable `ro`-only combined Sn120 at most `5.184e-11`, normalized rows match the branch-stable Sn120 rows | sustained, H2D 2.393 MiB, D2H 5.749 MiB | 2026-04-28 large Sn120 stream4 composition gate. This is faster than the current non-stream4 safe `ro`-only combined branch tip (`412.5 s -> 368.0 s`) and physics-clean, but slower than the best prior stream4+combined repeat (`356.0 s`), so mirror-none remains an opt-in residency probe rather than a default. |
+| Opt-in stream4 queue-all HFB submission on Zr100 | 200.4 s | `ended_without_errors`, `ehfb=-1096.280225`, `46/46` rows versus CPU-Gogny, final printed-energy delta about `-1.0e-6` | sustained, H2D 2.323 MiB, D2H 6.567 MiB | 2026-04-28 host-orchestration hypothesis test with `HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1`. Queueing all block diagonalizations before the final stream sync improved the current-binary Zr100 stream4 path over the queue-off control (`206.0 s -> 200.4 s`, `1.028x`) while preserving CPU-authoritative rows and final observables. |
+| Opt-in stream4 queue-all HFB submission on Sn120 | 357.7 s | `ended_without_errors`, `ehfb=-1385.166935`, normalized rows match both CPU-Gogny and the branch-stable `ro`-only Sn120 run; final observable diff versus stable GPU at most `5.411e-11` | sustained, H2D 2.393 MiB, D2H 9.297 MiB | 2026-04-28 full Sn120 gate for the same queue-all path. It is much faster than the current non-stream4 safe `ro`-only branch tip (`412.5 s -> 357.7 s`), but it is neutral/slightly slower than the prior stream4+combined repeat (`356.0 s -> 357.7 s`). Because performance is mixed, `HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1` stays opt-in instead of becoming the stream4 default. |
 
 2026-04-28 `mirror_none` interpretation: the previous iteration-91 failure is not reproducible on the rebuilt diagnostic binary. The guarded path now has repeated full Sn120 completions, an independent CPU-authoritative Zr100 pass, and stream4+combined composition passes for both Zr100 and Sn120. The conservative scientific policy is still to keep `densit_host_mirror_ro_only` as the default because the residency gain is not yet a consistent performance gain: D2H falls to `5.749 MiB` on Sn120 and `4.850 MiB` on Zr100, but the best stream4 timings remain the prior `ro`-only/half-bridge candidates. The next problem is therefore orchestration/performance, not basic physics correctness.
+
+2026-04-28 reference-catalog correction: `sn120_d1s_n20_nocoul` now uses the CPU-Gogny full control as the catalog reference. The older max-workspace GPU reference still has an obsolete zeroed neutron-`alast` trajectory tail after the later `alast` metadata fixes, so it can falsely report `rows_physics_diff_status=1` even when the current run matches the CPU and branch-stable Sn120 rows exactly. This is a validation-harness fix, not a loosened physics tolerance.
 
 Top audited transfer sites for Sn120:
 
@@ -382,6 +386,7 @@ Legend:
 - [x] Run Pb208 CPU-Gogny and GPU-default controls.
 - [x] Run Sn120 GPU-default and GPU-audit after the large-density state fix.
 - [x] Run Sn120 CPU-Gogny full control: 1243.5 s, 94 rows, `ehfb=-1385.166933`.
+- [x] Promote the Sn120 CPU-Gogny full control to the catalog reference after the older max-workspace GPU reference was found to contain an obsolete zeroed `alast` trajectory tail.
 - [x] Run Zr100 CPU-Gogny full control: 591.9 s, 46 rows, `ehfb=-1096.280224`.
 - [ ] Add at least one explicit `D1` force input.
 - [ ] Add at least one explicit `D1p` force input.
@@ -451,6 +456,7 @@ Legend:
 - [x] Record independent CPU-authoritative Zr100 large-D1S timing after the `alast` metadata fix: CPU-Gogny `591.9 s`, stable large-GPU `258.3 s`, stream4+combined `195.3 s`; speedups `2.292x` and `3.031x` versus CPU, stream4+combined `1.323x` versus stable large-GPU, D2H `23.855 MiB -> 6.689 MiB` versus stable large-GPU.
 - [x] Replace the broad Zr100 `hfbdiag.alast_last_bound_metadata` pullback with device-side last-bound selection: D2H `6.689 MiB -> 6.445 MiB`, strict row status remains `0`, but elapsed time regressed `195.3 s -> 202.8 s`, so this is a residency cleanup rather than a speedup.
 - [x] Test the intermediate Zr100 `alast` compromise where GPU builds `enb` and the CPU sorts only that compact array: strict row status remains `0`, D2H improves `6.689 MiB -> 6.567 MiB`, and elapsed time improves `202.8 s -> 198.6 s` while staying only about `1.7%` slower than the fastest `195.3 s` stream4 run.
+- [x] Test opt-in stream4 queue-all HFB submission: Zr100 current-binary stream4 improves `206.0 s -> 200.4 s` with CPU-authoritative rows, but Sn120 is neutral/slightly slower than the prior stream4 repeat (`356.0 s -> 357.7 s`), so the path remains opt-in.
 - [~] Reach first large-D1S target band of 330-370 s; achieved by the experimental stream4+combined path, but not yet promoted as default.
 - [ ] Reach stretch large-D1S target band of 300-340 s.
 - [ ] Produce a per-phase speedup table after each residency bridge is removed.
@@ -491,6 +497,7 @@ Legend:
 - [~] Compute active qp ranges and `Kqp/Kpwi` on GPU; scalar particle-number/ALambda metadata is on GPU, but host `ka/kd` and structure metadata remain for CPU-visible bookkeeping.
 - [x] Return only scalar status and minimal convergence metadata to CPU in the steady large opt-in path.
 - [x] Remove full qp-column D2H from steady iterations in the large opt-in path.
+- [~] Reduce stream4 HFB host synchronization overhead; an opt-in queue-all submission path removes per-wave host sync/copy and passes Sn120/Zr100 physics gates, but performance is mixed, so it is not promoted.
 - [ ] Add selected-column debug shadow mode for large HFB.
 - [~] Validate against Sn120, run_000014-like, and independent large trajectories; Sn120 and Zr100 now have CPU-authoritative comparators, while run_000014-style evidence remains branch-local because the extracted legacy reference has a known 96-row mismatch.
 - [~] Promote only if faster than the 434 s large audit baseline and reproducible; stream4+combined is faster and repeatable on Sn120/run_000014-style inputs, but still remains experimental until runtime guards, broader coverage, and support policy are tightened.
@@ -614,7 +621,7 @@ Current branch-state support matrix:
 | Small even-even Gogny, zero-temperature, unconstrained, no restart, no blocking, `n00 <= 12`, standard Coulomb/no-Coulomb branches | Default GPU path is promoted. GPU HFB, density, `rk/ak`, and GPU Broyden can all stay active when the device-HFB path owns `brin`. | Cr50 default and GPU-Broyden runs pass; Pb208 Coulomb-Gaussian default and GPU-Broyden runs pass. | Broaden force coverage beyond the current D1S-centered matrix and finish component/trajectory audits across all required `icou` branches. |
 | Small even-even Coulomb-Gaussian (`icou = -4`), zero-temperature, unconstrained, no restart | Default GPU path is promoted for the current tested case, but the large combined Sn120-style fast path is not applicable. | Pb208 `n00=12` Coulomb-Gaussian case matches CPU and GPU-Broyden references. | Build explicit truth-set coverage for every Coulomb branch and validate Coulomb components beyond the current Pb208 case. |
 | Large even-even Gogny, zero-temperature, unconstrained, no restart, no blocking, `n00 > 12`, `icou = 0` | Stable conservative campaign path is `gpu-large-device-audit`; faster resident paths remain opt-in, including combined `large-expect + large-field`, guarded `mirror_none`, and stream4 variants. | Sn120 stable baseline `399.9 s`; combined fast reproductions `391.8 s` and `383.7 s`; run_000014-style large D1S reproduction `403.3 s`; stream4+combined repeats `350.1 s`, `356.0 s`, and `350.8 s`; guarded `mirror_none` now has Sn120 `411.9 s` and independent Zr100 `239.9 s` completions; independent CPU-authoritative Zr100 sequence `591.9 s -> 258.3 s -> 195.3 s -> 202.8 s -> 198.6 s`, with latest GPU profiles at strict row status `0` and final energy agreement at about `1.0e-6`. | Broaden force/nucleus coverage beyond D1S no-Coulomb, then decide default-promotion policy for the still-gated large local-field/stream4/mirror-none switches. `mirror_none` is now physics-clean for tested large no-Coulomb cases but remains slower than the best stream4 practical path. |
-| Large even-even Gogny with experimental stream4 HFB eigensolver (`HFBTHO_HFBDIAG_BATCH_STREAMS=4`) | Experimental opt-in acceleration layered on top of the stable large path or the fast combined path. Not yet promoted default. | Sn120 official repeat `391.5 s`, manual full Sn120 `353.7 s`, stream4+combined Sn120 runs `350.1 s` and `356.0 s`, guarded stream4+`mirror_none` Sn120 `368.0 s`, stream4 stable `run_000014` `383.4 s`, stream4+combined `run_000014` `350.8 s`, independent Zr100 stream4+combined `195.3 s`, `202.8 s`, `198.6 s`, and guarded stream4+`mirror_none` Zr100 `204.6 s`, all with strict row or branch-stable row agreement; Pb208 and Dy152 adjacent-branch checks stayed physics-clean. | CPU-authoritative independent large-case evidence is now present; before promotion, add another official production reference or broader force coverage, reduce stream4 host sync/copy overhead, and decide whether default policy should favor the cleaner scalar-only `alast` boundary, near-fast compact-array compromise, or the more resident but slower guarded `mirror_none` path. |
+| Large even-even Gogny with experimental stream4 HFB eigensolver (`HFBTHO_HFBDIAG_BATCH_STREAMS=4`) | Experimental opt-in acceleration layered on top of the stable large path or the fast combined path. Not yet promoted default. The queue-all HFB submission variant is separately opt-in through `HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1`. | Sn120 official repeat `391.5 s`, manual full Sn120 `353.7 s`, stream4+combined Sn120 runs `350.1 s` and `356.0 s`, queue-all Sn120 `357.7 s`, guarded stream4+`mirror_none` Sn120 `368.0 s`, stream4 stable `run_000014` `383.4 s`, stream4+combined `run_000014` `350.8 s`, independent Zr100 stream4+combined `195.3 s`, `202.8 s`, `198.6 s`, queue-all Zr100 `200.4 s`, and guarded stream4+`mirror_none` Zr100 `204.6 s`, all with strict CPU or branch-stable row agreement; Pb208 and Dy152 adjacent-branch checks stayed physics-clean. | CPU-authoritative independent large-case evidence is now present; before promotion, add another official production reference or broader force coverage, reduce stream4 host sync/copy overhead with a consistently faster method, and decide whether default policy should favor the cleaner scalar-only `alast` boundary, near-fast compact-array compromise, or the more resident but slower guarded `mirror_none` path. |
 | Constrained Gogny (`numberCons > 0`) | Gogny GPU field path is explicitly disabled and the branch falls back cleanly to CPU-owned constraint handling. Large combined path is ineligible. | Dy152 constrained run with combined env falls back cleanly and matches the prior reference exactly. | Constraint-value trajectory comparison and explicit support for device-owned constrained traces if we want more than clean fallback. |
 | Restart / WEL read (`wel_file_read_attempted`) | Gogny GPU path is explicitly disabled; current expectation is CPU fallback. | Guard is present in `hfbtho_gogny.f90`, `densit`, `hfbdiag`, and large-field gates. | Add restart truth-set coverage and compare restart-vs-scratch row trajectories and final observables. |
 | Odd-A / odd-odd blocking (`Any(nkblo_INI /= 0)`) | Not promoted. Device-resident density/HFB/`rk/ak`/Broyden paths are gated off, so only mixed or CPU-owned behavior should be assumed. | Guard is present across `densit`, `hfbdiag`, `rk/ak`, large-field, and GPU-Broyden gates; no blocking truth-set evidence yet. | Build blocking truth-set coverage, compare blocked candidates/overlaps, and decide whether blocking gets a real GPU path or a deliberate CPU fallback contract. |
@@ -1051,6 +1058,15 @@ python3 tools/gogny_truth_set.py campaign \
   --output-root audit_runs/manual_campaign_stream4_fast_large
 ```
 
+Opt-in stream4 queue-all HFB submission experiment:
+
+```bash
+env HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1 \
+  python3 tools/gogny_truth_set.py campaign \
+    --profile stream4-fast-large-candidate \
+    --output-root audit_runs/manual_campaign_stream4_fast_large_queue_all
+```
+
 The `campaign` command is the recommended method going forward. It still runs cases one by one, but it now uses capability-based planning rather than nucleus-name-specific dispatch:
 
 - case planning is derived from namelist features such as shell count, constraints, blocking, temperature, restart/WEL, Coulomb branch, pairing regularization, and TMR pairing
@@ -1095,7 +1111,7 @@ python3 tools/gogny_truth_set.py run \
 python3 tools/gogny_truth_set.py run \
   --case sn120_d1s_n20_nocoul \
   --mode gpu-large-device-audit \
-  --reference-root audit_runs/gogny_truth_set_phase7_max_workspace_sn120_full_20260422/gpu-large-device-audit \
+  --reference-root audit_runs/gogny_truth_set_phase7_large_cpu_full_20260419/cpu-gogny \
   --timeout-sec 1800 \
   --output-root audit_runs/manual_sn120_stable_serial_check
 ```
@@ -1109,7 +1125,7 @@ env \
   python3 tools/gogny_truth_set.py run \
     --case sn120_d1s_n20_nocoul \
     --mode gpu-large-device-expect-audit \
-    --reference-root audit_runs/gogny_truth_set_phase7_max_workspace_sn120_full_20260422/gpu-large-device-audit \
+    --reference-root audit_runs/gogny_truth_set_phase7_large_cpu_full_20260419/cpu-gogny \
     --timeout-sec 1800 \
     --output-root audit_runs/manual_sn120_combined_serial_check
 ```

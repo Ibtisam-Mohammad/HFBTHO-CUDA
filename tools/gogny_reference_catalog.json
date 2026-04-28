@@ -11,9 +11,9 @@
       "note": "Constrained D1S reference for fallback validation."
     },
     "sn120_d1s_n20_nocoul": {
-      "reference_root": "../audit_runs/gogny_truth_set_phase7_max_workspace_sn120_full_20260422/gpu-large-device-audit",
+      "reference_root": "../audit_runs/gogny_truth_set_phase7_large_cpu_full_20260419/cpu-gogny",
       "compare_rows": true,
-      "note": "Stable large resident baseline for the large even-even zero-temperature no-Coulomb path."
+      "note": "CPU-Gogny authoritative Sn120 reference. Replaces the older max-workspace GPU reference whose printed alast trajectory tail is obsolete after the alast metadata fixes."
     },
     "zr100_n20_gogny_nocoul": {
       "reference_root": "../audit_runs/gogny_truth_set_zr100_cpu_20260425/cpu-gogny",
