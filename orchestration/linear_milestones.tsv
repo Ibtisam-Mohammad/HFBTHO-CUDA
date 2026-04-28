@@ -1,0 +1,14 @@
+name	description
+Branch and Safety Guardrails	Repository and runtime guardrails that keep the GPU port scientifically safe, reproducible, and non-destructive.
+Phase 0 - Truth Set and Baselines	Truth-set coverage, CPU/GPU baselines, force-family coverage, and missing-baseline reporting.
+Phase 1 - Instrumentation	GPU memory ownership, timing, transfer, utilization, launch-gap, and per-phase speedup instrumentation.
+Phase 2 - Large HFB Device Residency	Large-basis HFB diagonalization, device QP metadata, stream batching, and orchestration bottlenecks.
+Phase 3 - Device QP, rk, and ak	Device-owned quasiparticle buffers plus rk/ak construction and validation boundaries.
+Phase 4 - GPU Broyden	GPU-owned residuals, Broyden history, mixed brin, and convergence diagnostics.
+Phase 5 - Gogny Trace and Field Fusion	Finite-range field, local-field, density mirror, final-density, and trace/fusion residency work.
+Phase 6 - Coulomb Options	Coulomb Gaussian and substitution branch coverage, correctness, and residency.
+Phase 7 - Constraints, Neck, and Fission	Constrained, neck, fragment, and fission-path baselines and device reductions.
+Phase 8 - Odd-A and Odd-Odd Blocking	Specific and automatic blocking coverage, candidate scoring, overlap checks, and blocked metadata residency.
+Phase 9 - Finite-Temperature Gogny	Finite-temperature occupations, entropy, free energy, particle-number, and weak-pairing stability.
+Phase 10 - WEL, Restart, and READ	Restart/read finite-range state, WEL paths, rehydration, and stale-device-state guards.
+Promotion and Publication Gate	Default-behavior promotion, publishability evidence, final observable policy, and memory budget.

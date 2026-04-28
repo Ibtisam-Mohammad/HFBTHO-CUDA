@@ -145,6 +145,8 @@ launched one at a time and summarized in the issue comment.
 ## Issue State Policy
 
 - `Ready`: issue has a clear goal and acceptance criteria.
+- `Milestone`: roadmap parent/control issue; not directly executable by
+  Symphony unless a human explicitly says to work that container issue.
 - `In Progress`: an agent is actively editing or investigating.
 - `Needs GPU Run`: code is ready, but a serialized local GPU run is required.
 - `Agent Review`: agent believes the work is complete and evidence is attached.

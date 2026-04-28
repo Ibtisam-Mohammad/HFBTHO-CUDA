@@ -67,6 +67,7 @@ def main() -> int:
         "WORKFLOW.md",
         "SYMPHONY_SETUP.md",
         "orchestration/linear_labels.md",
+        "orchestration/linear_milestones.tsv",
         "orchestration/linear_seed_issues.tsv",
         "orchestration/local_board.json",
         "orchestration/local_board.config.example.json",

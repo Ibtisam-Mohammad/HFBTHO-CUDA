@@ -16,4 +16,27 @@ Use these labels for the HFBTHO GPU residency board.
 - `performance`: wall-time, transfer, memory, or burstiness work.
 - `correctness`: final energy, rows, components, density, or blocking choice.
 - `fallback-policy`: clarifies allowed fallback behavior.
-
+- `milestone`: non-executable roadmap parent/control issue.
+- `phase-0`: roadmap Phase 0 truth-set and baseline work.
+- `phase-1`: roadmap Phase 1 instrumentation work.
+- `phase-2`: roadmap Phase 2 large HFB device residency work.
+- `phase-3`: roadmap Phase 3 device QP/rk/ak work.
+- `phase-4`: roadmap Phase 4 GPU Broyden work.
+- `phase-5`: roadmap Phase 5 Gogny field/fusion work.
+- `phase-6`: roadmap Phase 6 Coulomb-option work.
+- `phase-7`: roadmap Phase 7 constraints, neck, and fission work.
+- `phase-8`: roadmap Phase 8 odd blocking work.
+- `phase-9`: roadmap Phase 9 finite-temperature work.
+- `phase-10`: roadmap Phase 10 WEL/restart/READ work.
+- `force-family`: D1/D1p/D1S/D1N/READ finite-range force coverage.
+- `coulomb`: Coulomb Gaussian or substitution branch work.
+- `constraints`: constrained, neck, fission, fragment, or Lagrange-path work.
+- `blocking`: odd-A or odd-odd blocking work.
+- `finite-temperature`: finite-temperature occupation/free-energy work.
+- `restart`: WEL, restart, READ, or device rehydration work.
+- `instrumentation`: timing, memory, transfer, utilization, or launch-gap tracing.
+- `hfbdiag`: HFB diagonalization, QP, stream, or metadata work.
+- `broyden`: GPU Broyden, residual, history, or mixed-brin work.
+- `field-fusion`: finite-range field, local-field, density mirror, or trace fusion work.
+- `promotion-gate`: default-behavior and publication-readiness gate work.
+- `memory-budget`: memory-capacity and safe-card-size planning.

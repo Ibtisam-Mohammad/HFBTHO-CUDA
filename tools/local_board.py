@@ -29,6 +29,7 @@ STATUSES = (
     "Agent Review",
     "Human Review",
     "Blocked",
+    "Milestone",
     "Done",
 )
 
@@ -100,7 +101,8 @@ def command_init(args: argparse.Namespace) -> int:
                 "labels": [label for label in row.get("labels", "").split(",") if label],
                 "goal": row.get("goal", ""),
                 "definition_of_done": row.get("definition_of_done", ""),
-                "parent": "",
+                "milestone": row.get("milestone", ""),
+                "parent": row.get("parent_title", ""),
                 "assignee": "",
                 "links": [],
                 "comments": [],
@@ -332,4 +334,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

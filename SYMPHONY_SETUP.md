@@ -109,12 +109,15 @@ The script creates or reuses:
 - project `HFBTHO GPU Residency`
 - project slugId `80aca8e057a4`
 - statuses `Backlog`, `Ready`, `In Progress`, `Needs GPU Run`, `Agent Review`,
-  `Human Review`, `Blocked`, and `Done`
+  `Human Review`, `Blocked`, `Milestone`, and `Done`
+- native Linear project milestones from `orchestration/linear_milestones.tsv`
 - labels from `orchestration/linear_labels.md`
 - seed issues from `orchestration/linear_seed_issues.tsv`
 
-The current seeded issue range is `HFB-5` through `HFB-19`; `HFB-5` and
-`HFB-6` are in `Ready` for Symphony pickup.
+The seed creates non-executable `Milestone: ...` parent issues for the roadmap
+phases and attaches executable child issues to the matching native Linear
+milestone. `HFB-5` and `HFB-6` remain in `Ready` for Symphony pickup; milestone
+parent issues stay out of Symphony's active states.
 
 ## Required Runtime Setup for Real Symphony
 
