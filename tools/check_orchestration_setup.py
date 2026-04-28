@@ -62,6 +62,14 @@ def command_runs(command: list[str], label: str, cwd: Path | None = None) -> boo
     return True
 
 
+def workflow_contains(text: str, needle: str, label: str) -> bool:
+    if needle in text:
+        ok(label)
+        return True
+    fail(label)
+    return False
+
+
 def main() -> int:
     required_files = [
         "WORKFLOW.md",
@@ -75,6 +83,8 @@ def main() -> int:
         "tools/gpu_serial_run.py",
         "tools/local_board.py",
         "tools/seed_linear_board.py",
+        "tools/start_symphony_tmux.sh",
+        "tools/symphony_issue_snapshot.sh",
         "tools/run_symphony.sh",
         "tools/gogny_truth_set.py",
         "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
@@ -82,6 +92,33 @@ def main() -> int:
     hard_failures = 0
     for path in required_files:
         if not file_exists(path):
+            hard_failures += 1
+
+    workflow_text = (ROOT / "WORKFLOW.md").read_text(encoding="utf-8")
+    workflow_checks = [
+        (
+            "missing .git/index; rebuilding index from HEAD",
+            "Workflow repairs workspaces with a missing Git index",
+        ),
+        (
+            "quarantined invalid workspace contents",
+            "Workflow quarantines invalid workspaces instead of deleting them",
+        ),
+        (
+            "detected $delete_count tracked deletions before run",
+            "Workflow rejects mass-deletion workspace corruption",
+        ),
+        (
+            "Do not run `tools/local_board.py claim`",
+            "Workflow forbids local-board mutation for Linear issues",
+        ),
+        (
+            "Linear is the active issue tracker for this workflow",
+            "Workflow declares Linear as the active tracker",
+        ),
+    ]
+    for needle, label in workflow_checks:
+        if not workflow_contains(workflow_text, needle, label):
             hard_failures += 1
 
     if os.environ.get("LINEAR_API_KEY"):

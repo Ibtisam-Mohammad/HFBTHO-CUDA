@@ -22,8 +22,26 @@ hooks:
   after_create: |
     git clone --shared --single-branch --branch experimental-symphony-orchestration /mnt/i/AI/porting/HFBTHO/capsule-5389629_symphony .
   before_run: |
-    if [ ! -d .git ] || [ ! -f WORKFLOW.md ] || ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-      find . -mindepth 1 -maxdepth 1 -exec rm -rf {} \;
+    needs_reclone=0
+    if [ -d .git ] && [ ! -f .git/index ]; then
+      echo "Symphony workspace repair: missing .git/index; rebuilding index from HEAD without deleting worktree files." >&2
+      git reset --mixed HEAD >/dev/null 2>&1 || true
+    fi
+    if [ -d .git ] && [ -f .git/index ]; then
+      delete_count="$(git status --porcelain -uno 2>/dev/null | awk 'substr($0, 1, 2) ~ /D/ {count++} END {print count + 0}')"
+      if [ "$delete_count" -gt 100 ]; then
+        echo "Symphony workspace repair: detected $delete_count tracked deletions before run; treating workspace as invalid." >&2
+        needs_reclone=1
+      fi
+    fi
+    if [ "$needs_reclone" -ne 0 ] || [ ! -d .git ] || [ ! -f .git/index ] || [ ! -f WORKFLOW.md ] || ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+      stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+      workspace_name="$(basename "$PWD")"
+      quarantine_root="../_quarantine"
+      quarantine_dir="$quarantine_root/${workspace_name}_${stamp}"
+      mkdir -p "$quarantine_dir"
+      find . -mindepth 1 -maxdepth 1 -exec mv {} "$quarantine_dir"/ \;
+      echo "Symphony workspace repair: quarantined invalid workspace contents in $quarantine_dir" >&2
       git clone --shared --single-branch --branch experimental-symphony-orchestration /mnt/i/AI/porting/HFBTHO/capsule-5389629_symphony .
     fi
 agent:
@@ -58,7 +76,10 @@ variant gates remain valid.
 
 1. Read `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`.
 2. Read the current issue body and all linked parent issues.
-   Use `python tools/local_board.py show <issue-id>` for local-board issues.
+   Use Linear issue text, comments, project milestones, and parent/child links
+   as the authoritative tracker when `tracker.kind: linear` is configured.
+   Use `python tools/local_board.py show <issue-id>` only for explicitly
+   local-board issues, not for Linear `HFB-*` issues.
 3. Inspect `git status --short`.
 4. Inspect the relevant source and truth-set runner before making assumptions.
 
@@ -68,8 +89,11 @@ variant gates remain valid.
   and failed hypotheses.
 - `tools/gogny_truth_set.py` is the one-by-one validation runner.
 - `tools/compare_thoout_observables.py` is the final-observable comparator.
-- `orchestration/local_board.json` is the local issue board when no external
-  tracker is connected.
+- Linear is the active issue tracker for this workflow. Do not claim, move,
+  comment on, or edit `orchestration/local_board.json` while working a Linear
+  `HFB-*` issue.
+- `orchestration/local_board.json` is the local fallback board only when no
+  external tracker is connected.
 - `audit_runs/` contains generated validation evidence and must not be
   committed unless a human explicitly asks.
 
@@ -96,6 +120,8 @@ When running under Symphony on a Linear issue:
 
 - Move a `Ready` issue to `In Progress` before substantive work if the Linear
   tool is available.
+- Do not run `tools/local_board.py claim`, `tools/local_board.py move`, or
+  manual edits to `orchestration/local_board.json` for Linear issues.
 - Keep `gpu-local-required` and `serial-only` issues on this machine and use
   `tools/gpu_serial_run.py` for any material GPU validation.
 - If a GPU run is required but not yet safe or available, move the issue to
