@@ -7179,7 +7179,8 @@ Contains
                                  set_densit_host_mirror_mode, &
                                  densit_host_mirror_none, densit_host_mirror_full, densit_host_mirror_ro_only, densit_host_mirror_ro_dro, &
                                  hfbdiag_trace_is_enabled, expect_skip_iter_j_is_enabled, densit_gpu_large_is_enabled, &
-                                 gogny_large_gpu_expect_is_enabled, gogny_large_gpu_field_is_enabled
+                                 gogny_large_gpu_expect_is_enabled, gogny_large_gpu_field_is_enabled, &
+                                 gogny_large_mirror_none_unstable_is_enabled
     Use HFBTHO_Gauss, Only : nghl,wdcor,wdcori,fh,fl,nleg
     Use HFBTHO_canonical, Only : v2min,Dispersion,vkmax,numax,statistical_PNP,sample_occupations
     Use HFBTHO_multipole_moments, Only : qmoment,q_units,moments_computeValue,J_computeValue,numberCons
@@ -7276,11 +7277,17 @@ Contains
     End If
     If(large_gogny_expect_takeover_active) Then
        If(gogny_large_gpu_field_is_enabled() .And. (icou == 0) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)) Then
-          ! Keep the established ro-only mirror while validating the new GPU
-          ! multipole reduction. The large-field device path still relies on
-          ! historical host-side escape hatches during rare late-iteration
-          ! fallback events.
-          Call set_densit_host_mirror_mode(densit_host_mirror_ro_only)
+          If(gogny_large_mirror_none_unstable_is_enabled()) Then
+             ! Debug-only residency probe. Full Sn120 validation has shown this
+             ! can fail late, so never make it the default path.
+             Call set_densit_host_mirror_mode(densit_host_mirror_none)
+          Else
+             ! Keep the established ro-only mirror while validating the new GPU
+             ! multipole reduction. The large-field device path still relies on
+             ! historical host-side escape hatches during rare late-iteration
+             ! fallback events.
+             Call set_densit_host_mirror_mode(densit_host_mirror_ro_only)
+          End If
        Else
           Call set_densit_host_mirror_mode(densit_host_mirror_full)
        End If

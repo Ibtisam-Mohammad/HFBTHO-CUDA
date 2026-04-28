@@ -530,7 +530,7 @@ __global__ void k_phase2_gamma(
 // WRAPPER
 void gpu_launch_gogny_kernel(
     int ndx, int nbx, int nzx, int nrx, int map_zmax, int map_rmax, int map_lmax, int nttx, int ntx, int nox, int n_g, int n_g_all, int n_rlx, int n_block_dim,
-    int rk_stride, int gamma_stride, int n_rlx_cutoff,
+    int rk_stride, int gamma_stride, int n_rlx_cutoff, int iteration,
     double* d_rk, double* d_ak,
     double* d_gamma_g_dir, double* d_gamma_g_exc, double* d_delta_g_dir,
     double* d_coulf_g_dir, double* d_coulf_g_exc, double* d_coulf_d_dir,
@@ -542,6 +542,14 @@ void gpu_launch_gogny_kernel(
 ) {
     double *d_Wg, *d_Bg, *d_Hg, *d_Mg, *d_V_g_coul_local = NULL;
     int sync_debug = getenv("HFBTHO_GOGNY_GPU_SYNC_DEBUG") != NULL;
+    const char* sync_iter_env = getenv("HFBTHO_GOGNY_GPU_SYNC_DEBUG_ITER");
+    if (sync_iter_env != NULL && sync_iter_env[0] != '\0') {
+        char* endptr = NULL;
+        long sync_iter = strtol(sync_iter_env, &endptr, 10);
+        if (endptr != sync_iter_env && sync_iter == iteration) {
+            sync_debug = 1;
+        }
+    }
     cudaMalloc(&d_Wg, n_g_all*sizeof(double)); cudaMalloc(&d_Bg, n_g_all*sizeof(double));
     cudaMalloc(&d_Hg, n_g_all*sizeof(double)); cudaMalloc(&d_Mg, n_g_all*sizeof(double));
     cudaMemcpy(d_Wg, h_Wg, n_g_all*sizeof(double), cudaMemcpyHostToDevice);
@@ -571,7 +579,7 @@ void gpu_launch_gogny_kernel(
         if (sync_debug) {
             cudaError_t phase1_err = cudaDeviceSynchronize();
             if (phase1_err != cudaSuccess) {
-                printf("[GPU_DEBUG] k_phase1_zrho failed za=%d zc=%d err=%s\n", za, zc, cudaGetErrorString(phase1_err));
+                printf("[GPU_DEBUG] iter=%d k_phase1_zrho failed za=%d zc=%d err=%s\n", iteration, za, zc, cudaGetErrorString(phase1_err));
                 return;
             }
         }
@@ -579,7 +587,7 @@ void gpu_launch_gogny_kernel(
         if (sync_debug) {
             cudaError_t phase2_err = cudaDeviceSynchronize();
             if (phase2_err != cudaSuccess) {
-                printf("[GPU_DEBUG] k_phase2_gamma failed za=%d zc=%d err=%s\n", za, zc, cudaGetErrorString(phase2_err));
+                printf("[GPU_DEBUG] iter=%d k_phase2_gamma failed za=%d zc=%d err=%s\n", iteration, za, zc, cudaGetErrorString(phase2_err));
                 return;
             }
         }

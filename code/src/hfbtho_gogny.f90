@@ -313,12 +313,13 @@ Contains
 
     Integer(ipr) :: jb,i,j,ig
     Character(Len=32) :: env_value
-    Integer(ipr) :: env_length, env_status
+    Integer(ipr) :: env_length, env_status, read_status
     Logical :: use_gpu_gogny_path
     Logical :: gogny_gpu_shadow
     Logical :: gogny_gpu_shadow_ready
     Logical :: debug_gogny_sums
     Logical :: gpu_stage_trace_enabled
+    Integer(ipr) :: gogny_gpu_shadow_iteration
     Integer(ipr) :: i1,i2,i3
     Integer(C_Int) :: c_map_zmax, c_map_rmax, c_map_lmax
     Integer(C_Int) :: gpu_stage_ierr
@@ -397,6 +398,16 @@ Contains
        Case('1','t','T','y','Y')
           gogny_gpu_shadow = .True.
        End Select
+    End If
+    gogny_gpu_shadow_iteration = -1_ipr
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    read_status = 0
+    Call Get_Environment_Variable('HFBTHO_GOGNY_GPU_SHADOW_ITER', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Read(env_value(1:env_length), *, Iostat=read_status) gogny_gpu_shadow_iteration
+       If(read_status == 0 .And. gogny_gpu_shadow_iteration == iiter) gogny_gpu_shadow = .True.
     End If
     If(gogny_gpu_shadow .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0)) use_gpu_gogny_path = .True.
     debug_gogny_sums = .False.
@@ -523,7 +534,7 @@ Contains
                                            Int(nzx, C_Int), Int(nrx, C_Int), c_map_zmax, c_map_rmax, c_map_lmax, Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), &
                                            Int(n_g, C_Int), Int(n_g_all, C_Int), Int(n_rlx, C_Int), n_blk_dim, &
                                            Int(Size(Main_State%rk, 1), C_Int), &
-                                           Int(Size(gamma_g_dir, 1), C_Int), n_rlx_cutoff, &
+                                           Int(Size(gamma_g_dir, 1), C_Int), n_rlx_cutoff, Int(iiter, C_Int), &
                                            Main_State%d_rk, Main_State%d_ak, &
                                            d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
                                            d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &

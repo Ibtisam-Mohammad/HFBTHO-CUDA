@@ -159,6 +159,8 @@ Module HFBTHO_utilities
   Logical, Save :: gogny_large_gpu_field_enabled = .False.
   Logical, Save :: gogny_large_gpu_field_unstable_ok = .False.
   Logical, Save :: gogny_large_gpu_field_runtime_active = .False.
+  Logical, Save :: gogny_large_mirror_none_initialized = .False.
+  Logical, Save :: gogny_large_mirror_none_enabled = .False.
   Logical, Save :: gogny_large_gpu_field_shadow_initialized = .False.
   Logical, Save :: gogny_large_gpu_field_shadow_enabled = .False.
   Integer(ipr), Save :: gogny_large_gpu_field_shadow_iteration = 2
@@ -749,6 +751,22 @@ Contains
     Call init_gogny_large_gpu_field()
     gogny_large_gpu_field_is_enabled = gogny_large_gpu_field_enabled
   End Function gogny_large_gpu_field_is_enabled
+  !=======================================================================
+  !> Initialize debug-only removal of the large Gogny iterative density mirror
+  !=======================================================================
+  Subroutine init_gogny_large_mirror_none()
+    If(gogny_large_mirror_none_initialized) Return
+    gogny_large_mirror_none_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK', gogny_large_mirror_none_enabled)
+    gogny_large_mirror_none_initialized = .True.
+  End Subroutine init_gogny_large_mirror_none
+  !=======================================================================
+  !> True if an explicitly unsafe large Gogny run should suppress ro mirroring
+  !=======================================================================
+  Logical Function gogny_large_mirror_none_unstable_is_enabled()
+    Call init_gogny_large_mirror_none()
+    gogny_large_mirror_none_unstable_is_enabled = gogny_large_mirror_none_enabled
+  End Function gogny_large_mirror_none_unstable_is_enabled
   !=======================================================================
   !> Record whether the current field() call populated local fields on device
   !=======================================================================
