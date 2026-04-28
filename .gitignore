@@ -12,6 +12,11 @@ __pycache__/
 *.venv
 .pytest_cache/
 
+# Local orchestration/runtime state
+.gpu_run.lock
+.symphony/runs/
+.symphony/*.local.*
+
 # HFBTHO Output Files (Text)
 # *.out
 # *.dat

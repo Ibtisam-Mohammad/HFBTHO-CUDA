@@ -1,0 +1,98 @@
+# HFBTHO Codex/Symphony Workflow
+
+This file is the agent contract for long-horizon work on the HFBTHO GPU port.
+Any Codex, Symphony, Linear, or other orchestration worker must follow it before
+changing code or marking an issue complete.
+
+## Mission
+
+Port HFBTHO toward fast, publishable GPU residency while preserving the
+physics behavior of the original code. Speed is never accepted without evidence
+that the relevant nuclear-physics observables, convergence behavior, and
+variant gates remain valid.
+
+## Required Reading Order
+
+1. Read `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`.
+2. Read the current issue body and all linked parent issues.
+3. Inspect `git status --short`.
+4. Inspect the relevant source and truth-set runner before making assumptions.
+
+## Source of Truth
+
+- `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md` tracks Gogny milestones, evidence,
+  and failed hypotheses.
+- `tools/gogny_truth_set.py` is the one-by-one validation runner.
+- `tools/compare_thoout_observables.py` is the final-observable comparator.
+- `audit_runs/` contains generated validation evidence and must not be
+  committed unless a human explicitly asks.
+
+## Hard Rules
+
+- Do not mark an issue done without updating the roadmap/checklist or explaining
+  why no roadmap change was needed.
+- Do not promote a GPU path to default based only on lower transfer volume.
+  A promotion needs correctness, residency, and wall-time evidence.
+- Run a small smoke before a long Sn120/Zr100-style run.
+- Run expensive GPU validations one at a time through `tools/gpu_serial_run.py`.
+- Never launch parallel long GPU runs on the local RTX 3060.
+- Do not commit generated binaries, `audit_runs/`, `hfbtho.out`, `thoout.dat`,
+  or transient run logs.
+- Preserve user or generated changes that are unrelated to the current issue.
+- If exact code changes are unknown, create or update a discovery issue instead
+  of guessing.
+- If a hypothesis fails, document the failed hypothesis and the next narrower
+  hypothesis.
+
+## Definition of Done
+
+Every issue must leave one of these outcomes:
+
+- Code change with commit hash, validation output, roadmap update, and next
+  issue if follow-up remains.
+- Discovery result with accepted/rejected hypotheses, evidence paths, and next
+  issue(s).
+- Blocked state with a concrete blocker and the smallest human decision needed.
+
+Minimum evidence for implementation issues:
+
+- Build command and result.
+- Small smoke result.
+- Applicable truth-set result with elapsed time, GPU shape, memory, H2D/D2H,
+  solver status, energy, and row/observable comparison.
+- Statement of whether behavior is default, opt-in, debug-only, or rejected.
+
+## GPU Validation Pattern
+
+Use the serialized wrapper for any run expected to touch the GPU materially:
+
+```bash
+python tools/gpu_serial_run.py --name cr50-smoke -- \
+  python tools/gogny_truth_set.py run \
+    --case cr50_d1s_n08_nocoul \
+    --mode gpu-audit \
+    --output-root audit_runs/<descriptive_name>
+```
+
+Then run broader cases only after the smoke passes. Long runs should be
+launched one at a time and summarized in the issue comment.
+
+## Issue State Policy
+
+- `Ready`: issue has a clear goal and acceptance criteria.
+- `In Progress`: an agent is actively editing or investigating.
+- `Needs GPU Run`: code is ready, but a serialized local GPU run is required.
+- `Agent Review`: agent believes the work is complete and evidence is attached.
+- `Human Review`: a human decision or scientific judgement is required.
+- `Blocked`: the next action is impossible without missing credentials,
+  hardware, data, or a policy decision.
+- `Done`: the Definition of Done above is satisfied.
+
+## Branch Policy
+
+- Use one issue branch or worktree per implementation issue when orchestrated.
+- Keep discovery/doc-only issues in small commits.
+- Do not amend commits unless explicitly requested.
+- If an agent creates child issues, link them back to the parent milestone and
+  include the evidence that motivated them.
+

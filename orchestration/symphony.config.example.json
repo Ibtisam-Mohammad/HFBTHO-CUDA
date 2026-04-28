@@ -1,0 +1,46 @@
+{
+  "tracker": {
+    "kind": "linear",
+    "endpoint": "https://api.linear.app/graphql",
+    "api_key": "$LINEAR_API_KEY",
+    "project_slug": "HFBTHO-GPU-RESIDENCY"
+  },
+  "repo": {
+    "path": "/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean",
+    "base_branch": "phase7-gogny-hfbdiag-orchestration",
+    "workflow_file": "WORKFLOW.md"
+  },
+  "agent": {
+    "kind": "codex-app-server",
+    "command": ["codex", "app-server"],
+    "workspace_root": "/mnt/i/AI/porting/HFBTHO/symphony_workspaces"
+  },
+  "states": {
+    "candidate": ["Ready"],
+    "running": "In Progress",
+    "needs_gpu": "Needs GPU Run",
+    "agent_review": "Agent Review",
+    "human_review": "Human Review",
+    "blocked": "Blocked",
+    "done": "Done"
+  },
+  "concurrency": {
+    "max_agents": 2,
+    "max_gpu_runs": 1
+  },
+  "local_gpu": {
+    "lock_command_prefix": [
+      "python",
+      "tools/gpu_serial_run.py",
+      "--name",
+      "$ISSUE_ID"
+    ],
+    "long_run_labels": ["gpu-local-required", "serial-only"]
+  },
+  "notes": [
+    "This is a template for a Symphony-compatible runtime. Adjust field names to the exact Symphony implementation you install.",
+    "Do not commit API tokens or local auth files.",
+    "Cloud agents may work on cloud-ok tasks; GPU-local-required tasks need this machine or an equivalent GPU runner."
+  ]
+}
+
