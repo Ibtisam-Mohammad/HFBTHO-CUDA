@@ -1147,6 +1147,8 @@ def command_run(args: argparse.Namespace) -> int:
             print(
                 f"{case.name}\t{mode}\tstatus={summary['status']}\tsolver={summary['solver_status']}\t"
                 f"elapsed={summary['elapsed_sec']}s\tenergy={summary['current_energy'] or 'nan'}\t"
+                f"rows={summary['current_rows']}/{summary['reference_rows']}\t"
+                f"row_status={summary['rows_physics_diff_status']}\t"
                 f"gpu={summary['gpu_shape']}\tH2D={summary['transfer_h2d_mib']}MiB\t"
                 f"D2H={summary['transfer_d2h_mib']}MiB",
                 flush=True,
@@ -1262,7 +1264,8 @@ def command_campaign(args: argparse.Namespace) -> int:
         print(
             f"{plan.case.name}\t{plan.mode}\tstatus={summary['status']}\tsolver={summary['solver_status']}\t"
             f"elapsed={summary['elapsed_sec']}s\tenergy={summary['current_energy'] or 'nan'}\t"
-            f"rows={summary['rows_physics_diff_status']}\tgpu={summary['gpu_shape']}\t"
+            f"rows={summary['current_rows']}/{summary['reference_rows']}\t"
+            f"row_status={summary['rows_physics_diff_status']}\tgpu={summary['gpu_shape']}\t"
             f"H2D={summary['transfer_h2d_mib']}MiB\tD2H={summary['transfer_d2h_mib']}MiB",
             flush=True,
         )
