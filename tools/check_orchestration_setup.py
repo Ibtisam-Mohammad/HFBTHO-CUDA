@@ -116,6 +116,22 @@ def main() -> int:
             "Linear is the active issue tracker for this workflow",
             "Workflow declares Linear as the active tracker",
         ),
+        (
+            "thread_sandbox: danger-full-access",
+            "Workflow permits Symphony workers to write Git metadata",
+        ),
+        (
+            "type: dangerFullAccess",
+            "Workflow passes full-access turn sandbox policy for commits",
+        ),
+        (
+            "git config user.name \"HFBTHO Symphony\"",
+            "Workflow configures Git author identity in issue workspaces",
+        ),
+        (
+            "include the commit hash in the Linear",
+            "Workflow requires commit hashes in Linear evidence comments",
+        ),
     ]
     for needle, label in workflow_checks:
         if not workflow_contains(workflow_text, needle, label):

@@ -21,6 +21,8 @@ hooks:
   timeout_ms: 120000
   after_create: |
     git clone --shared --single-branch --branch experimental-symphony-orchestration /mnt/i/AI/porting/HFBTHO/capsule-5389629_symphony .
+    git config user.name "HFBTHO Symphony"
+    git config user.email "hfbtho-symphony@local"
   before_run: |
     needs_reclone=0
     if [ -d .git ] && [ ! -f .git/index ]; then
@@ -44,6 +46,10 @@ hooks:
       echo "Symphony workspace repair: quarantined invalid workspace contents in $quarantine_dir" >&2
       git clone --shared --single-branch --branch experimental-symphony-orchestration /mnt/i/AI/porting/HFBTHO/capsule-5389629_symphony .
     fi
+    if [ -d .git ]; then
+      git config user.name "HFBTHO Symphony"
+      git config user.email "hfbtho-symphony@local"
+    fi
 agent:
   max_concurrent_agents: 1
   max_turns: 20
@@ -51,7 +57,9 @@ agent:
 codex:
   command: codex app-server
   approval_policy: never
-  thread_sandbox: workspace-write
+  thread_sandbox: danger-full-access
+  turn_sandbox_policy:
+    type: dangerFullAccess
   turn_timeout_ms: 21600000
   read_timeout_ms: 5000
   stall_timeout_ms: 600000
@@ -122,6 +130,9 @@ When running under Symphony on a Linear issue:
   tool is available.
 - Do not run `tools/local_board.py claim`, `tools/local_board.py move`, or
   manual edits to `orchestration/local_board.json` for Linear issues.
+- Commit completed code/doc changes in the issue workspace before moving the
+  Linear issue to `Agent Review`; include the commit hash in the Linear
+  evidence comment.
 - Keep `gpu-local-required` and `serial-only` issues on this machine and use
   `tools/gpu_serial_run.py` for any material GPU validation.
 - If a GPU run is required but not yet safe or available, move the issue to
