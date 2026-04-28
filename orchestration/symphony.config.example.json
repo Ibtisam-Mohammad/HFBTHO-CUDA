@@ -3,11 +3,11 @@
     "kind": "linear",
     "endpoint": "https://api.linear.app/graphql",
     "api_key": "$LINEAR_API_KEY",
-    "project_slug": "HFBTHO-GPU-RESIDENCY"
+    "project_slug": "80aca8e057a4"
   },
   "repo": {
-    "path": "/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean",
-    "base_branch": "phase7-gogny-hfbdiag-orchestration",
+    "path": "/mnt/i/AI/porting/HFBTHO/capsule-5389629_symphony",
+    "base_branch": "experimental-symphony-orchestration",
     "workflow_file": "WORKFLOW.md"
   },
   "agent": {
@@ -43,4 +43,3 @@
     "Cloud agents may work on cloud-ok tasks; GPU-local-required tasks need this machine or an equivalent GPU runner."
   ]
 }
-

@@ -2,7 +2,7 @@
 tracker:
   kind: linear
   api_key: $LINEAR_API_KEY
-  project_slug: HFBTHO-GPU-RESIDENCY
+  project_slug: 80aca8e057a4
   active_states:
     - Ready
     - In Progress
@@ -20,7 +20,12 @@ workspace:
 hooks:
   timeout_ms: 120000
   after_create: |
-    git clone /mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean .
+    git clone --shared --single-branch --branch experimental-symphony-orchestration /mnt/i/AI/porting/HFBTHO/capsule-5389629_symphony .
+  before_run: |
+    if [ ! -d .git ] || [ ! -f WORKFLOW.md ] || ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+      find . -mindepth 1 -maxdepth 1 -exec rm -rf {} \;
+      git clone --shared --single-branch --branch experimental-symphony-orchestration /mnt/i/AI/porting/HFBTHO/capsule-5389629_symphony .
+    fi
 agent:
   max_concurrent_agents: 1
   max_turns: 20
@@ -84,6 +89,25 @@ variant gates remain valid.
   of guessing.
 - If a hypothesis fails, document the failed hypothesis and the next narrower
   hypothesis.
+
+## Symphony Agent Procedure
+
+When running under Symphony on a Linear issue:
+
+- Move a `Ready` issue to `In Progress` before substantive work if the Linear
+  tool is available.
+- Keep `gpu-local-required` and `serial-only` issues on this machine and use
+  `tools/gpu_serial_run.py` for any material GPU validation.
+- If a GPU run is required but not yet safe or available, move the issue to
+  `Needs GPU Run` and comment with the exact command and expected runtime.
+- When implementation or discovery work is complete, add a Linear comment with
+  evidence paths, commands, elapsed times, and next risks.
+- Move completed agent work to `Agent Review`, not directly to `Done`, unless a
+  human explicitly allowed automatic closure for that issue.
+- Move issues to `Blocked` or `Human Review` only with a concrete blocker or
+  decision request.
+- If Linear tool calls fail, record the intended state transition in the final
+  response so a human can apply it.
 
 ## Definition of Done
 

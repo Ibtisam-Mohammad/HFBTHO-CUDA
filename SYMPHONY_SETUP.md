@@ -73,8 +73,8 @@ Equivalent manual command:
 cd /mnt/i/AI/porting/HFBTHO/openai-symphony/elixir
 /home/ibtisam/.local/bin/mise exec -- ./bin/symphony \
   --i-understand-that-this-will-be-running-without-the-usual-guardrails \
-  /mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/WORKFLOW.md \
-  --logs-root /mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/symphony_logs \
+  /mnt/i/AI/porting/HFBTHO/capsule-5389629_symphony/WORKFLOW.md \
+  --logs-root /mnt/i/AI/porting/HFBTHO/capsule-5389629_symphony/audit_runs/symphony_logs \
   --port 4050
 ```
 
@@ -85,24 +85,43 @@ can launch Codex sessions continuously.
 The HFBTHO `WORKFLOW.md` now has Symphony YAML front matter:
 
 - `tracker.kind: linear`
-- `tracker.project_slug: HFBTHO-GPU-RESIDENCY`
+- `tracker.project_slug: 80aca8e057a4`
 - `workspace.root: /mnt/i/AI/porting/HFBTHO/symphony_workspaces`
 - `agent.max_concurrent_agents: 1`
 - `codex.command: codex app-server`
 
-The workspace hook clones this HFBTHO repo into each issue workspace.
+The workspace hooks clone this HFBTHO repo into each issue workspace using a
+shared local clone of `experimental-symphony-orchestration`. The `before_run`
+hook also repairs a stale or incomplete workspace before Codex starts; this
+matters if a bounded smoke test or interrupted run stops during the first clone.
 
-## Required Linear Setup for Real Symphony
+## Linear Board Seeding
 
-1. Create a Linear project named `HFBTHO GPU Residency`.
-2. Create statuses: `Backlog`, `Ready`, `In Progress`, `Needs GPU Run`,
-   `Agent Review`, `Human Review`, `Blocked`, `Done`.
-3. Create labels from `orchestration/linear_labels.md`.
-4. Create seed issues from `orchestration/linear_seed_issues.tsv`.
-5. Copy `orchestration/symphony.config.example.json` to the Symphony runtime
+The Linear board can be recreated idempotently from repo-owned seed files:
+
+```bash
+export LINEAR_API_KEY=<your-linear-token>
+python tools/seed_linear_board.py
+```
+
+The script creates or reuses:
+
+- project `HFBTHO GPU Residency`
+- project slugId `80aca8e057a4`
+- statuses `Backlog`, `Ready`, `In Progress`, `Needs GPU Run`, `Agent Review`,
+  `Human Review`, `Blocked`, and `Done`
+- labels from `orchestration/linear_labels.md`
+- seed issues from `orchestration/linear_seed_issues.tsv`
+
+The current seeded issue range is `HFB-5` through `HFB-19`; `HFB-5` and
+`HFB-6` are in `Ready` for Symphony pickup.
+
+## Required Runtime Setup for Real Symphony
+
+1. Copy `orchestration/symphony.config.example.json` to the Symphony runtime
    config location and fill in local values.
-6. Export `LINEAR_API_KEY` in the environment used by Symphony.
-7. Point the Symphony worker command at Codex App Server or the local Codex CLI
+2. Export `LINEAR_API_KEY` in the environment used by Symphony.
+3. Point the Symphony worker command at Codex App Server or the local Codex CLI
    wrapper available on this machine.
 
 Linear is required for the upstream OpenAI Symphony runtime as currently
@@ -123,6 +142,22 @@ python tools/gpu_serial_run.py --name sn120-stable-core -- \
 
 The wrapper creates a repository-local lock, writes JSONL events under
 `audit_runs/gpu_serial_runs/`, and returns the wrapped command exit code.
+
+## Smoke Verification
+
+Recommended controlled checks before leaving Symphony running:
+
+```bash
+python tools/check_orchestration_setup.py
+export LINEAR_API_KEY=<your-linear-token>
+python tools/seed_linear_board.py
+SYMPHONY_PORT=4051 SYMPHONY_LOGS_ROOT=audit_runs/symphony_smoke_logs \
+  timeout 90s ./tools/run_symphony.sh
+```
+
+A timeout exit from the last command is expected for a bounded smoke. Confirm
+that the dashboard/log output shows a real issue such as `HFB-5` under project
+slug `80aca8e057a4`, and check that no unwanted Symphony/Codex process remains.
 
 ## Recommended First Board
 
@@ -149,10 +184,9 @@ Human review is required when:
 
 ## What Is Not Automated Yet
 
-- Creating Linear projects, statuses, or labels from the command line.
 - Authenticating Codex/Symphony/Linear.
 - Scheduling runs on another machine.
 
-These are intentionally external because credentials and account choices should
-not be committed to the repository. Local-board operation does not need any of
-these.
+These remain external because credentials, Codex sessions, and account choices
+should not be committed to the repository. Local-board operation does not need
+any of these.

@@ -5,8 +5,8 @@
     "candidate_states": ["Ready"]
   },
   "repo": {
-    "path": "/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean",
-    "base_branch": "phase7-gogny-hfbdiag-orchestration",
+    "path": "/mnt/i/AI/porting/HFBTHO/capsule-5389629_symphony",
+    "base_branch": "experimental-symphony-orchestration",
     "workflow_file": "WORKFLOW.md"
   },
   "agent": {
@@ -33,4 +33,3 @@
     "Use Linear only when an external dashboard is desired."
   ]
 }
-

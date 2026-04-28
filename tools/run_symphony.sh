@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SYMPHONY="/mnt/i/AI/porting/HFBTHO/openai-symphony/elixir"
 MISE="${MISE_BIN:-/home/ibtisam/.local/bin/mise}"
 WORKFLOW="${1:-$ROOT/WORKFLOW.md}"

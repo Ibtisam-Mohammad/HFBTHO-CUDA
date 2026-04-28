@@ -73,6 +73,7 @@ def main() -> int:
         "orchestration/symphony.config.example.json",
         "tools/gpu_serial_run.py",
         "tools/local_board.py",
+        "tools/seed_linear_board.py",
         "tools/run_symphony.sh",
         "tools/gogny_truth_set.py",
         "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
@@ -105,6 +106,7 @@ def main() -> int:
             "py_compile",
             "tools/gpu_serial_run.py",
             "tools/local_board.py",
+            "tools/seed_linear_board.py",
             "tools/gogny_truth_set.py",
         ],
         "Python compile check",
@@ -116,6 +118,7 @@ def main() -> int:
             cwd=SYMPHONY_ROOT / "elixir",
         )
     command_runs([sys.executable, "tools/local_board.py", "next"], "Local board next-issue check")
+    command_runs([sys.executable, "tools/seed_linear_board.py", "--dry-run"], "Linear seed dry-run check")
 
     lock_test = [
         sys.executable,
