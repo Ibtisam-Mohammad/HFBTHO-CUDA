@@ -21,7 +21,7 @@ if git -C "$WORKSPACE" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo "head=$(git -C "$WORKSPACE" rev-parse --short HEAD)"
   echo
   echo "--- status ---"
-  git -C "$WORKSPACE" status --short | sed -n '1,120p'
+  git -C "$WORKSPACE" status --short | grep -v '^?? \.codex$' | sed -n '1,120p' || true
   echo
   echo "--- diff stat ---"
   git -C "$WORKSPACE" diff --stat
@@ -34,5 +34,8 @@ fi
 
 echo
 echo "--- recently touched files ---"
-find "$WORKSPACE" -path "$WORKSPACE/.git" -prune -o -type f -mmin -30 \
+find "$WORKSPACE" \
+  -path "$WORKSPACE/.git" -prune -o \
+  -path "$WORKSPACE/.codex" -prune -o \
+  -type f -mmin -30 \
   -printf '%TY-%Tm-%Td %TH:%TM:%TS %p\n' 2>/dev/null | sort | tail -n 40
