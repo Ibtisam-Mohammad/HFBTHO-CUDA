@@ -475,8 +475,16 @@ Legend:
 - [x] Store timing, memory, utilization shape, and transfer summaries.
 - [ ] Complete force-family matrix for `D1`, `D1p`, `D1S`, `D1N`, and `READ`.
 - [ ] Complete physics-variant matrix for Coulomb, constraints, blocking, finite temperature, restart, fission, weak pairing, and final-observable paths.
-- [ ] Add automated "case missing required baseline" reporting.
+- [x] Add automated "case missing required baseline" reporting.
 - [x] Add executable hash and git commit hash to each summary row.
+
+2026-04-28 update: `tools/gogny_truth_set.py coverage` now reports required truth-set slots with `ready`,
+`missing_case`, or `missing_reference` status. The default scope is intentionally strict Gogny coverage:
+only `D1`, `D1p`, `D1S`, `D1N`, or `READ` functionals satisfy Gogny force and variant targets. This prevents
+the broad HFBTHO/Skyrme odd, finite-temperature, THO/projection, weak-pairing, and fission-like examples from
+being counted as Gogny publication evidence. Current strict broad-manifest result is 18 missing Gogny slots out
+of 25 targets; the ready slots are D1S, `icou=-4`, `icou=0`, small even-even, large even-even, constrained/deformed,
+and completed final-observable reference coverage.
 
 ### Phase 1: Instrumentation
 

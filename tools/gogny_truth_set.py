@@ -69,6 +69,13 @@ class PlannedRun:
     planner_source: str
 
 
+@dataclass(frozen=True)
+class CoverageTarget:
+    category: str
+    target: str
+    description: str
+
+
 DEFAULT_CASES: tuple[CaseSpec, ...] = (
     CaseSpec(
         name="cr50_d1s_n08_nocoul",
@@ -98,6 +105,38 @@ DEFAULT_CASES: tuple[CaseSpec, ...] = (
         tags=("even-even", "coulomb-gaussian", "heavy"),
         timeout_sec=1200,
     ),
+)
+
+
+GOGNY_FORCE_FAMILIES = frozenset(("D1", "D1P", "D1S", "D1N", "READ"))
+
+
+DEFAULT_COVERAGE_TARGETS: tuple[CoverageTarget, ...] = (
+    CoverageTarget("force-family", "D1", "Gogny finite-range force D1"),
+    CoverageTarget("force-family", "D1p", "Gogny finite-range force D1p"),
+    CoverageTarget("force-family", "D1S", "Gogny finite-range force D1S"),
+    CoverageTarget("force-family", "D1N", "Gogny finite-range force D1N"),
+    CoverageTarget("force-family", "READ", "User-supplied Gogny force read from input"),
+    CoverageTarget("coulomb", "icou=-5", "Gogny Coulomb Gaussian branch icou=-5"),
+    CoverageTarget("coulomb", "icou=-4", "Gogny Coulomb Gaussian branch icou=-4"),
+    CoverageTarget("coulomb", "icou=-3", "Gogny Coulomb Gaussian branch icou=-3"),
+    CoverageTarget("coulomb", "icou=-2", "Gogny Coulomb Gaussian branch icou=-2"),
+    CoverageTarget("coulomb", "icou=-1", "Gogny Coulomb Gaussian branch icou=-1"),
+    CoverageTarget("coulomb", "icou=0", "Gogny no-Coulomb branch"),
+    CoverageTarget("coulomb", "icou=1", "Gogny Coulomb substitution branch icou=1"),
+    CoverageTarget("coulomb", "icou=2", "Gogny Coulomb substitution branch icou=2"),
+    CoverageTarget("physics-variant", "small-even-even", "Small even-even zero-temperature Gogny smoke case"),
+    CoverageTarget("physics-variant", "large-even-even", "Large even-even zero-temperature Gogny performance case"),
+    CoverageTarget("physics-variant", "deformed-constrained", "Constrained or deformed Gogny trajectory"),
+    CoverageTarget("physics-variant", "neck-fission", "Neck, collective-inertia, or fission-fragment Gogny path"),
+    CoverageTarget("physics-variant", "odd-neutron", "Odd-neutron or neutron-blocked Gogny case"),
+    CoverageTarget("physics-variant", "odd-proton", "Odd-proton or proton-blocked Gogny case"),
+    CoverageTarget("physics-variant", "odd-odd", "Odd-odd or proton-plus-neutron-blocked Gogny case"),
+    CoverageTarget("physics-variant", "finite-temperature", "Finite-temperature Gogny occupations and entropy path"),
+    CoverageTarget("physics-variant", "restart", "Gogny WEL/restart rehydration path"),
+    CoverageTarget("physics-variant", "weak-pairing", "Weak-pairing or pairing-regularized Gogny path"),
+    CoverageTarget("physics-variant", "tho-projection", "THO or particle-number projection Gogny workflow"),
+    CoverageTarget("physics-variant", "final-observables", "Completed Gogny run with final observable comparison baseline"),
 )
 
 
@@ -239,7 +278,7 @@ def scalar_float(text: str, name: str, default: float = 0.0) -> float:
 
 def array_values(text: str, name: str) -> list[str]:
     match = re.search(
-        rf"\b{name}\s*=\s*(.*?)(?:\n\s*[A-Za-z_][A-Za-z0-9_]*\s*=|/)",
+        rf"\b{name}\s*=\s*(.*?)(?=(?:,\s*|\n\s*)[A-Za-z_][A-Za-z0-9_]*\s*=|/)",
         text,
         flags=re.IGNORECASE | re.DOTALL,
     )
@@ -266,7 +305,9 @@ def parse_namelist(path: Path) -> dict[str, str]:
     icou = scalar_int(text, "type_of_coulomb")
     temperature_on = parse_bool(scalar(text, "set_temperature"))
     constraints_on = any_nonzero(array_values(text, "lambda_active"))
-    blocking_on = any_nonzero(array_values(text, "proton_blocking")) or any_nonzero(array_values(text, "neutron_blocking"))
+    proton_blocking_on = any_nonzero(array_values(text, "proton_blocking"))
+    neutron_blocking_on = any_nonzero(array_values(text, "neutron_blocking"))
+    blocking_on = proton_blocking_on or neutron_blocking_on
     neck_on = parse_bool(scalar(text, "set_neck_constrain"))
     tho_on = scalar_int(text, "switch_to_THO") != 0
     projection_on = scalar_int(text, "projection_is_on") != 0 or scalar_int(text, "PNP_is_on") != 0
@@ -315,6 +356,8 @@ def parse_namelist(path: Path) -> dict[str, str]:
         "temperature": f"{scalar_float(text, 'temperature'):.12g}",
         "constraints_on": str(constraints_on or neck_on).lower(),
         "blocking_on": str(blocking_on).lower(),
+        "proton_blocking_on": str(proton_blocking_on).lower(),
+        "neutron_blocking_on": str(neutron_blocking_on).lower(),
         "restart_file": str(scalar_int(text, "restart_file", -1)),
         "tho_on": str(tho_on).lower(),
         "projection_on": str(projection_on).lower(),
@@ -324,6 +367,17 @@ def parse_namelist(path: Path) -> dict[str, str]:
         "pairing_regularization": str(pairing_regularization).lower(),
         "use_tmr_pairing": str(use_tmr_pairing),
     }
+
+
+def normalized_force_family(functional: str) -> str:
+    force = functional.strip().strip("'\"").upper()
+    if force == "D1P":
+        return "D1P"
+    return force
+
+
+def is_gogny_force(metadata: dict[str, str]) -> bool:
+    return normalized_force_family(metadata.get("functional", "")) in GOGNY_FORCE_FAMILIES
 
 
 def mode_env(mode: str) -> dict[str, str]:
@@ -952,6 +1006,146 @@ def find_reference(case: CaseSpec, reference_root: Path | None) -> Path | None:
     return None
 
 
+def coverage_inventory(cases: list[CaseSpec], catalog: dict[str, ReferenceSpec]) -> list[dict[str, object]]:
+    inventory: list[dict[str, object]] = []
+    for case in cases:
+        metadata = parse_namelist(case.namelist) if case.namelist.exists() else {}
+        reference_spec = resolve_reference_spec(case, catalog)
+        reference_root = reference_spec.reference_root if reference_spec is not None else None
+        reference_output = find_reference(case, reference_root)
+        inventory.append(
+            {
+                "case": case,
+                "metadata": metadata,
+                "reference_spec": reference_spec,
+                "reference_root": reference_root,
+                "reference_output": reference_output,
+            }
+        )
+    return inventory
+
+
+def has_tag(case: CaseSpec, tag: str) -> bool:
+    return tag in case.tags
+
+
+def coverage_target_matches(
+    target: CoverageTarget,
+    case: CaseSpec,
+    metadata: dict[str, str],
+    scope: str,
+) -> bool:
+    if not metadata:
+        return False
+
+    force_family = normalized_force_family(metadata.get("functional", ""))
+    if target.category == "force-family":
+        return force_family == normalized_force_family(target.target)
+
+    require_gogny = scope == "gogny"
+    if require_gogny and not is_gogny_force(metadata):
+        return False
+
+    icou = metadata_int(metadata, "icou")
+    n_shells = metadata_int(metadata, "n_shells")
+    target_name = target.target
+    if target.category == "coulomb":
+        try:
+            return icou == int(target_name.split("=", 1)[1])
+        except (IndexError, ValueError):
+            return False
+
+    if target.category != "physics-variant":
+        return False
+
+    if target_name == "small-even-even":
+        return is_even_even(metadata) and is_zero_temperature(metadata) and n_shells <= 12 and not has_blocking(metadata)
+    if target_name == "large-even-even":
+        return is_large_even_even_core(metadata)
+    if target_name == "deformed-constrained":
+        return has_constraints(metadata) or has_tag(case, "deformed") or has_tag(case, "constrained")
+    if target_name == "neck-fission":
+        return metadata_bool(metadata, "neck_on") or is_collective_or_fission(metadata)
+    if target_name == "odd-neutron":
+        return (
+            metadata_int(metadata, "n_neutrons") % 2 == 1
+            or metadata_bool(metadata, "neutron_blocking_on")
+            or has_tag(case, "odd-neutron")
+        )
+    if target_name == "odd-proton":
+        return (
+            metadata_int(metadata, "n_protons") % 2 == 1
+            or metadata_bool(metadata, "proton_blocking_on")
+            or has_tag(case, "odd-proton")
+        )
+    if target_name == "odd-odd":
+        return (
+            (metadata_int(metadata, "n_protons") % 2 == 1 and metadata_int(metadata, "n_neutrons") % 2 == 1)
+            or (metadata_bool(metadata, "proton_blocking_on") and metadata_bool(metadata, "neutron_blocking_on"))
+            or has_tag(case, "odd-odd")
+        )
+    if target_name == "finite-temperature":
+        return metadata_bool(metadata, "temperature_on") or has_tag(case, "finite-temp")
+    if target_name == "restart":
+        return has_restart(metadata) or has_tag(case, "restart") or has_tag(case, "wel")
+    if target_name == "weak-pairing":
+        return is_pairing_regularized(metadata) or has_tag(case, "weak-pairing") or has_tag(case, "pairing-regularized")
+    if target_name == "tho-projection":
+        return is_projection_like(metadata) or has_tag(case, "tho") or has_tag(case, "projection") or has_tag(case, "pnp")
+    if target_name == "final-observables":
+        return True
+    return False
+
+
+def coverage_reference_ready(target: CoverageTarget, reference_output: object) -> bool:
+    if not isinstance(reference_output, Path) or not reference_output.exists():
+        return False
+    if target.target == "final-observables":
+        return solver_status(reference_output) == "ended_without_errors"
+    return True
+
+
+def coverage_rows(
+    cases: list[CaseSpec],
+    catalog: dict[str, ReferenceSpec],
+    scope: str,
+) -> list[dict[str, str]]:
+    inventory = coverage_inventory(cases, catalog)
+    rows: list[dict[str, str]] = []
+    for target in DEFAULT_COVERAGE_TARGETS:
+        matches = [
+            entry
+            for entry in inventory
+            if coverage_target_matches(target, entry["case"], entry["metadata"], scope)  # type: ignore[arg-type]
+        ]
+        baseline_matches = [
+            entry for entry in matches if coverage_reference_ready(target, entry.get("reference_output"))
+        ]
+        configured_matches = [entry for entry in matches if entry.get("reference_spec") is not None]
+        if baseline_matches:
+            status = "ready"
+        elif matches:
+            status = "missing_reference"
+        else:
+            status = "missing_case"
+
+        rows.append(
+            {
+                "category": target.category,
+                "target": target.target,
+                "scope": scope,
+                "status": status,
+                "case_count": str(len(matches)),
+                "configured_reference_count": str(len(configured_matches)),
+                "usable_baseline_count": str(len(baseline_matches)),
+                "cases": ",".join(str(entry["case"].name) for entry in matches),  # type: ignore[union-attr]
+                "usable_baseline_cases": ",".join(str(entry["case"].name) for entry in baseline_matches),  # type: ignore[union-attr]
+                "description": target.description,
+            }
+        )
+    return rows
+
+
 def write_key_value_tsv(path: Path, values: dict[str, str]) -> None:
     with path.open("w", newline="") as handle:
         writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
@@ -1388,6 +1582,62 @@ def command_compare(args: argparse.Namespace) -> int:
     return worst
 
 
+def write_coverage_tsv(path: Path, rows: list[dict[str, str]]) -> None:
+    fieldnames = (
+        "category",
+        "target",
+        "scope",
+        "status",
+        "case_count",
+        "configured_reference_count",
+        "usable_baseline_count",
+        "cases",
+        "usable_baseline_cases",
+        "description",
+    )
+    with path.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames, delimiter="\t", lineterminator="\n")
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({field: row.get(field, "") for field in fieldnames})
+
+
+def command_coverage(args: argparse.Namespace) -> int:
+    cases = load_cases(args.manifest)
+    catalog = load_reference_catalog(args.reference_catalog)
+    rows = coverage_rows(cases, catalog, args.scope)
+    if args.output is not None:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        write_coverage_tsv(args.output, rows)
+
+    print(
+        "category\ttarget\tscope\tstatus\tcase_count\tconfigured_reference_count\t"
+        "usable_baseline_count\tcases\tusable_baseline_cases\tdescription"
+    )
+    for row in rows:
+        print(
+            "\t".join(
+                (
+                    row["category"],
+                    row["target"],
+                    row["scope"],
+                    row["status"],
+                    row["case_count"],
+                    row["configured_reference_count"],
+                    row["usable_baseline_count"],
+                    row["cases"],
+                    row["usable_baseline_cases"],
+                    row["description"],
+                )
+            )
+        )
+    missing_count = sum(1 for row in rows if row["status"] != "ready")
+    print(f"Coverage gaps: {missing_count}/{len(rows)}")
+    if args.output is not None:
+        print(f"Coverage report: {args.output}")
+    return 1 if args.fail_on_missing and missing_count else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, help="JSON manifest with a 'cases' array.")
@@ -1453,6 +1703,23 @@ def build_parser() -> argparse.ArgumentParser:
     compare_parser.add_argument("--baseline-summary", type=Path, required=True, help="Baseline suite_summary.tsv.")
     compare_parser.add_argument("--candidate-summary", type=Path, required=True, help="Candidate suite_summary.tsv.")
     compare_parser.set_defaults(func=command_compare)
+
+    coverage_parser = sub.add_parser("coverage", help="Report missing truth-set cases and usable baselines.")
+    coverage_parser.add_argument(
+        "--reference-catalog",
+        type=Path,
+        default=DEFAULT_REFERENCE_CATALOG,
+        help=f"JSON reference catalog. Default: {DEFAULT_REFERENCE_CATALOG}",
+    )
+    coverage_parser.add_argument(
+        "--scope",
+        choices=("gogny", "all"),
+        default="gogny",
+        help="Coverage scope for physics-variant targets. Default: gogny.",
+    )
+    coverage_parser.add_argument("--output", type=Path, help="Optional TSV path for the coverage report.")
+    coverage_parser.add_argument("--fail-on-missing", action="store_true", help="Return nonzero if any target is missing.")
+    coverage_parser.set_defaults(func=command_coverage)
 
     return parser
 
