@@ -8,7 +8,7 @@
 Module HFBTHO_GPU_State
   Use, Intrinsic :: ISO_C_BINDING
   Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_allocate_integers, gpu_free, gpu_copy_matrix_h2d, gpu_copy_integers_h2d, gpu_zero_matrix, gpu_zero_integers
-  Use HFBTHO_utilities, Only : pr, ipr, i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
+  Use HFBTHO_utilities, Only : pr, ipr, i8, gpu_transfer_audit_begin, gpu_transfer_audit_end, gogny_residency_trace_is_enabled
   Implicit None
 
   ! Persistent device pointers for density fields (11 fields)
@@ -162,6 +162,8 @@ Contains
   !----------------------------------------------------------------------------
   Subroutine gpu_state_ensure_capacity(nghl)
     Integer(C_INT), Intent(In) :: nghl
+    Integer(i8) :: bytes_total
+    Real(pr) :: mib
     
     If (gpu_state_initialized .And. current_nghl == nghl) Return
     
@@ -225,6 +227,13 @@ Contains
     gpu_state_initialized = .True.
     wdcori_ready = .False.
     mesh_ready = .False.
+    If (gogny_residency_trace_is_enabled()) Then
+       bytes_total = Int(nghl, i8) * 50_i8 * 8_i8
+       mib = Real(bytes_total, Kind=pr) / (1024.0_pr * 1024.0_pr)
+       Write(*,'(a,1x,a,a,1x,a,i0,1x,a,i0,1x,a,es12.5)') '[GOGNY_GPU_MEM]', &
+            'owner=', 'persistent_density_field_mesh', 'nghl=', Int(nghl, i8), 'bytes=', bytes_total, 'mib=', mib
+       Call Flush(6)
+    End If
     
   End Subroutine gpu_state_ensure_capacity
 
@@ -233,6 +242,8 @@ Contains
   !----------------------------------------------------------------------------
   Subroutine gpu_state_ensure_qp_capacity(nuv, nqp)
     Integer(C_INT), Intent(In) :: nuv, nqp
+    Integer(i8) :: bytes_total
+    Real(pr) :: mib
 
     If (current_nuv == nuv .And. current_nqp == nqp .And. &
         C_Associated(d_RVqpN_persist) .And. C_Associated(d_RVqpP_persist) .And. &
@@ -283,6 +294,14 @@ Contains
     qp_structure_ready = (/ .False., .False. /)
     qp_temperature_zeroed = (/ .True., .True. /)
     qp_scalar_metadata_ready = (/ .False., .False. /)
+    If (gogny_residency_trace_is_enabled()) Then
+       bytes_total = Int(nuv, i8) * 4_i8 * 8_i8 + Int(nqp, i8) * (4_i8 * 4_i8 + 6_i8 * 8_i8)
+       mib = Real(bytes_total, Kind=pr) / (1024.0_pr * 1024.0_pr)
+       Write(*,'(a,1x,a,a,2(1x,a,i0),1x,a,i0,1x,a,es12.5)') '[GOGNY_GPU_MEM]', &
+            'owner=', 'persistent_qp_metadata', 'nuv=', Int(nuv, i8), 'nqp=', Int(nqp, i8), &
+            'bytes=', bytes_total, 'mib=', mib
+       Call Flush(6)
+    End If
   End Subroutine gpu_state_ensure_qp_capacity
 
   !----------------------------------------------------------------------------

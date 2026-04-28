@@ -216,6 +216,8 @@ Contains
 #if(USE_GPU==1)
     Use HFBTHO_GPU, Only: gpu_allocate_integers, gpu_copy_integers_h2d, gpu_free
 #endif
+    Integer(i8) :: gpu_mem_bytes
+    Real(pr) :: gpu_mem_mib
 
     If(Allocated(gamma_g_dir)) Deallocate(gamma_g_dir,gamma_g_exc,delta_g_dir,coulf_g_dir,coulf_g_exc,coulf_d_dir,exc_count)
     Allocate(gamma_g_dir(ndx**2,2*nbx),gamma_g_exc(ndx**2,2*nbx),delta_g_dir(ndx**2,2*nbx),coulf_g_dir(ndx**2,2*nbx), &
@@ -242,6 +244,14 @@ Contains
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_g_exc)
     Call gpu_allocate_matrices(Int(ndx**2, C_Int), Int(2*nbx, C_Int), d_coulf_d_dir)
     Call gpu_allocate_integers(Int(ndx**2 * 2*nbx, C_Int), d_exc_count)
+    If(gogny_residency_trace_is_enabled()) Then
+       gpu_mem_bytes = Int(ndx, i8) * Int(ndx, i8) * Int(2*nbx, i8) * (6_i8 * 8_i8 + 4_i8)
+       gpu_mem_mib = Real(gpu_mem_bytes, Kind=pr) / (1024.0_pr * 1024.0_pr)
+       Write(*,'(a,1x,a,a,2(1x,a,i0),1x,a,i0,1x,a,es12.5)') '[GOGNY_GPU_MEM]', &
+            'owner=', 'finite_range_fields', 'ndx=', Int(ndx, i8), 'nbx=', Int(nbx, i8), &
+            'bytes=', gpu_mem_bytes, 'mib=', gpu_mem_mib
+       Call Flush(6)
+    End If
 #endif
 
     ! GPU Coulomb Potential (1D Array)
@@ -455,6 +465,18 @@ Contains
           ! Dimensions: (n_g_all, nrx+1, nrx+1, 2, 2, nox+2)
           ! Total Elements = n_g_all * (nrx+1)*(nrx+1) * 2 * 2 * (nox+2) * 6
           Call gpu_allocate_matrices(Int(1, C_Int), Int(n_g_all * (nrx+1)**2 * 4 * (nox+2) * 6, C_Int), Main_State%d_work_zrho)
+          If(gogny_residency_trace_is_enabled()) Then
+             Block
+               Integer(i8) :: gpu_mem_bytes
+               Real(pr) :: gpu_mem_mib
+               gpu_mem_bytes = Int(n_g_all, i8) * Int((nrx+1)**2, i8) * 4_i8 * Int(nox+2, i8) * 6_i8 * 8_i8
+               gpu_mem_mib = Real(gpu_mem_bytes, Kind=pr) / (1024.0_pr * 1024.0_pr)
+               Write(*,'(a,1x,a,a,3(1x,a,i0),1x,a,i0,1x,a,es12.5)') '[GOGNY_GPU_MEM]', &
+                    'owner=', 'finite_range_zrho_work', 'n_g_all=', Int(n_g_all, i8), 'nrx=', Int(nrx, i8), &
+                    'nox=', Int(nox, i8), 'bytes=', gpu_mem_bytes, 'mib=', gpu_mem_mib
+               Call Flush(6)
+             End Block
+          End If
        End If
 
        ! [FIX] Robust Check for Stale Constants

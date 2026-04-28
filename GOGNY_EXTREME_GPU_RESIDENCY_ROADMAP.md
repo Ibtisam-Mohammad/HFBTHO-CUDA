@@ -493,7 +493,7 @@ and completed final-observable reference coverage.
 - [x] Audit transfer labels for density, hfbdiag, finite-range expect, and gamdel paths.
 - [x] Summarize top transfer sites per case.
 - [~] Add `[GOGNY_TIMING]` sections; current trace covers per-iteration `hfbdiag`, `expect`, `field`, and `gamdel`, and the 2026-04-25 stream4 update now adds CUDA batch-wave timing with per-wave host submit/sync-copy timing plus summed and overlapped device-stage timings. Detailed `broyden` and `final_observables` timing remain pending.
-- [ ] Add `[GOGNY_GPU_MEM]` allocation-size and owner labels.
+- [~] Add `[GOGNY_GPU_MEM]` allocation-size and owner labels; current trace covers persistent density/field/mesh state, QP metadata buffers, finite-range field matrices, and the finite-range `Zrho` work buffer. Remaining coverage is CUDA-side hfbdiag/cache scratch allocations and transient reduction buffers.
 - [~] Add `[GOGNY_RESIDENCY]` owner flags; current trace covers `brin`, `rk/ak`, densities, fields, gamdel pack fallback, `brout` D2H bridge, `brin` H2D bridge, and Broyden owner.
 - [x] Add `[GOGNY_VARIANT]` line with force, `icou`, temperature, constraints, blocking, WEL/restart, THO/projection flags.
 - [~] Separate burstiness causes into CPU ownership gaps, small-kernel launch cadence, memory-copy waits, and synchronization waits; current trace now exposes CPU-owned Broyden and bridge state plus stream4 batch host-submit/sync-copy timing and overlapped device critical paths, but fine-grained launch-gap timing remains pending.
@@ -505,6 +505,12 @@ raw `restart_file`, temperature, finite-range/Coulomb-Gaussian ownership, constr
 THO/projection, collective inertia, fission fragments, neck, and pairing-regularization flags. A Cr50 D1S
 `gpu-audit` smoke run completed cleanly in 16.7 s and showed the new line without changing the final energy
 (`ehfb=-542.724908`).
+
+2026-04-28 update: `[GOGNY_GPU_MEM]` now reports owner-labeled allocation sizes for the first production
+Fortran-side residency owners. A Cr50 D1S `gpu-audit` smoke run emitted `finite_range_fields` (1.054 MiB),
+`persistent_density_field_mesh` (0.610 MiB), and `persistent_qp_metadata` (0.086 MiB) owners and completed
+cleanly in 18.3 s with `ehfb=-542.724908`. This is a partial instrumentation milestone, not a full memory
+budget table yet, because CUDA hfbdiag stream caches and transient reduction workspaces still need labels.
 
 ### Phase 2: Large HFB Device Residency
 
