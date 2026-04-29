@@ -17,6 +17,9 @@ polling:
   interval_ms: 30000
 workspace:
   root: /mnt/i/AI/porting/HFBTHO/symphony_workspaces
+orchestration:
+  mode: project_serial
+  project_key: hfbtho-gogny-residency
 hooks:
   timeout_ms: 120000
   after_create: |

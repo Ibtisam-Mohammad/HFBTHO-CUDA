@@ -125,6 +125,14 @@ def main() -> int:
             "Workflow passes full-access turn sandbox policy for commits",
         ),
         (
+            "mode: project_serial",
+            "Workflow enables persistent project-serial Symphony orchestration",
+        ),
+        (
+            "project_key: hfbtho-gogny-residency",
+            "Workflow pins the persistent Codex thread registry key",
+        ),
+        (
             "git config user.name \"HFBTHO Symphony\"",
             "Workflow configures Git author identity in issue workspaces",
         ),
