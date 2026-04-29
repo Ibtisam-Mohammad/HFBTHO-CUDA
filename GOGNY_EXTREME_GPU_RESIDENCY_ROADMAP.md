@@ -370,7 +370,7 @@ Legend:
 - [x] Add CPU-density fallback after GPU-density setup or normalization failure.
 - [x] Add runtime Gogny residency/timing breadcrumbs to truth-set runs.
 - [x] Add a structured per-iteration residency status line to run logs.
-- [ ] Add a memory-budget table for RTX 3060-class 12 GiB cards and larger cards.
+- [x] Add a memory-budget table for RTX 3060-class 12 GiB cards and larger cards.
 
 ### Truth Set and Baselines
 
@@ -511,6 +511,33 @@ Fortran-side residency owners. A Cr50 D1S `gpu-audit` smoke run emitted `finite_
 `persistent_density_field_mesh` (0.610 MiB), and `persistent_qp_metadata` (0.086 MiB) owners and completed
 cleanly in 18.3 s with `ehfb=-542.724908`. This is a partial instrumentation milestone, not a full memory
 budget table yet, because CUDA hfbdiag stream caches and transient reduction workspaces still need labels.
+
+2026-04-29 memory-budget update: current audited Gogny runs fit comfortably inside an RTX 3060-class
+12 GiB card when run serially. The largest archived peak in the current Gogny residency campaign is the
+Sn120 large device-HFB/device-QP audit with device scalar metadata at `4822 MiB`; newer cached, stream4,
+queue-all, and mirror-policy probes peak between about `3554 MiB` and `3929 MiB`. This closes the current
+memory-budget documentation item for the measured paths, but not the unresolved variant-coverage items:
+odd blocking, finite temperature, WEL/restart/READ, neck/fission, and larger-than-`n00=20` production inputs
+still need their own first-smoke memory rows before any default-promotion claim.
+
+| Gogny path or policy class | Representative measured peak | 12 GiB RTX 3060 policy | Larger-card policy | Notes |
+|---|---:|---|---|---|
+| Small even-even D1S smoke (`Cr50`, `n00=8`) | `2185-2663 MiB` | Safe for routine serial smoke and instrumentation checks. | Same; use for first-pass validation before long cases. | Latest memory-owner smoke peaked at `2212 MiB`; stream4 runtime-guard smoke peaked at `2663 MiB`. |
+| Constrained/deformed fallback (`Dy152`, `n00=14`) | `2341-2544 MiB` | Safe, but this is CPU/fallback evidence for constraints, not device-resident constraint support. | Same; larger cards do not remove the need for constraint trajectory validation. | Combined-env Dy152 runs showed `H2D=0`, `D2H=0`, confirming clean fallback rather than a resident constrained path. |
+| Heavy Coulomb-Gaussian D1S (`Pb208`, `n00=12`, `icou=-4`) | `3155-3403 MiB` | Safe serial run; keep Coulomb options gated by correctness/component evidence. | Same; can be used as the Coulomb-Gaussian canary before broader Coulomb matrix work. | Current transfer signature remains `H2D=0.519 MiB`, `D2H=10.898 MiB`. |
+| Legacy large run_000014-style D1S path | about `2658-4536 MiB` | Safe serial large run; no parallel long GPU jobs. | Same until larger basis inputs are measured. | This is the older large finite-range GPU baseline range used before the Sn120/Zr100 branch-local matrix. |
+| Sn120 stable large resident path (`n00=20`) | `3752-4822 MiB` | Safe serial run; prefer cached/max-workspace variants over older scalar-metadata probes for normal evidence runs. | Same, with headroom for selected debug shadows if run one at a time. | Worst archived peak is `4822 MiB`; cached scratch, fused metadata, batched metadata, and max-workspace reuse peak at `3752`, `3938`, `3888`, and `3907 MiB`. |
+| Sn120 stream4/queue-all/mirror probes | `3554-3913 MiB` | Safe serial opt-in probes with `HFBTHO_HFBDIAG_BATCH_STREAMS=4`; do not increase stream count without a new memory row. | Larger cards may test higher stream counts only as explicit opt-in experiments with `suite_summary.tsv` memory evidence. | Queue-all Sn120 peaked at `3554 MiB`; stream4 `mirror_none` peaked at `3875 MiB`; non-stream4 `mirror_none` repeat peaked at `3913 MiB`. |
+| Zr100 independent large D1S stream4/mirror probes | `3599-3929 MiB` | Safe serial independent-nucleus gate; use it to guard Sn120-only conclusions. | Same; larger cards should still keep Zr100 as the independent large-case comparator. | Queue-off, queue-all, scalar `alast`, fast `mirror_none`, and stream4 `mirror_none` peaked at `3599`, `3851`, `3728`, `3825`, and `3929 MiB`. |
+| Unsupported or not-yet-baselined variants | No accepted memory budget yet | Run only a small smoke first, then one full case through `tools/gpu_serial_run.py`; do not promote or batch. | Same policy; extra memory does not substitute for physics gates. | Includes odd-A/odd-odd blocking, finite temperature, WEL/restart/READ, weak pairing, neck/fission, THO/projection-heavy workflows, and larger basis inputs. |
+
+Safe-run settings derived from this budget:
+
+- Always run material GPU validations one at a time through `tools/gpu_serial_run.py`; the measured 12 GiB headroom assumes no parallel long HFBTHO GPU job.
+- Start each new path with `cr50_d1s_n08_nocoul` or the smallest representative variant, then run the large case only after the smoke records `gpu_max_mem_mib`, transfer totals, solver status, and row/observable comparison.
+- Keep `HFBTHO_HFBDIAG_BATCH_STREAMS=4` as the current measured stream4 setting; higher stream counts need a fresh smoke and a large-case memory row before they are considered safe.
+- Treat `mirror_none`, queue-all, scalar `alast`, selected-column shadows, and any future launch-gap or memory-owner tracing as opt-in unless the roadmap has correctness, wall-time, residency, and memory evidence for that exact path.
+- For 16 GiB and 24 GiB cards, the same one-by-one policy remains the publication baseline; larger memory mainly allows safer debug shadows or larger future basis probes, not relaxed correctness gates.
 
 ### Phase 2: Large HFB Device Residency
 
