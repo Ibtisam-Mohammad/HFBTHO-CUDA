@@ -55,6 +55,8 @@ static bool hfbdiag_batch_streams_env_initialized = false;
 static int hfbdiag_batch_stream_count_cached = 1;
 static bool hfbdiag_batch_queue_all_env_initialized = false;
 static bool hfbdiag_batch_queue_all_cached = false;
+static bool hfbdiag_batch_queue_balance_env_initialized = false;
+static bool hfbdiag_batch_queue_balance_cached = false;
 
 static bool hfbdiag_trace_runtime_enabled() {
     if (!hfbdiag_trace_env_initialized) {
@@ -99,6 +101,21 @@ static bool hfbdiag_batch_queue_all_enabled() {
         hfbdiag_batch_queue_all_env_initialized = true;
     }
     return hfbdiag_batch_queue_all_cached;
+}
+
+static bool hfbdiag_batch_queue_balance_enabled() {
+    if (!hfbdiag_batch_queue_balance_env_initialized) {
+        const char* env = getenv("HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE");
+        hfbdiag_batch_queue_balance_cached = false;
+        if (env != nullptr && env[0] != '\0') {
+            char c = env[0];
+            if (c == '1' || c == 't' || c == 'T' || c == 'y' || c == 'Y') {
+                hfbdiag_batch_queue_balance_cached = true;
+            }
+        }
+        hfbdiag_batch_queue_balance_env_initialized = true;
+    }
+    return hfbdiag_batch_queue_balance_cached;
 }
 
 void init_streams(int count) {
@@ -850,7 +867,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
             }
         }
 
-        const bool queue_all_blocks = (!trace_enabled) && hfbdiag_batch_queue_all_enabled();
+        const bool queue_all_blocks = hfbdiag_batch_queue_all_enabled();
         if (queue_all_blocks) {
             if (!ensure_hfbdiag_info_batch((size_t)nb)) {
                 free(qp_offsets);
@@ -860,19 +877,88 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
             }
             CHECK_CUDA(cudaMemset(d_hfbdiag_info_batch_cached, 0, (size_t)nb * sizeof(int)));
 
+            const bool queue_balance = hfbdiag_batch_queue_balance_enabled();
+            int* lane_assign = (int*)malloc((size_t)nb * sizeof(int));
+            if (lane_assign == nullptr) {
+                free(qp_offsets);
+                free(uv_offsets);
+                fprintf(stderr, "CUDA Error: hfbdiag queue-all host lane assignment allocation failed\n");
+                set_host_infos(nb, h_info, -6);
+                return;
+            }
+            for (int ib = 0; ib < nb; ++ib) lane_assign[ib] = 0;
+
             int lane_max_nhfb[MAX_STREAMS] = {0};
-            for (int ib = 0; ib < nb; ++ib) {
-                int nd = h_id[ib];
-                int nhfb = 2 * nd;
-                if (nd <= 0 || nhfb <= 0) continue;
-                int lane = ib % lane_count;
-                if (nhfb > lane_max_nhfb[lane]) lane_max_nhfb[lane] = nhfb;
+            if (queue_balance) {
+                // Independent HFB blocks can be queued in any order; balance
+                // by an nhfb^3 solve-cost proxy to shorten the stream tail.
+                long long lane_load[MAX_STREAMS] = {0};
+                bool* block_assigned = (bool*)calloc((size_t)nb, sizeof(bool));
+                if (block_assigned == nullptr) {
+                    free(lane_assign);
+                    free(qp_offsets);
+                    free(uv_offsets);
+                    fprintf(stderr, "CUDA Error: hfbdiag queue-all host balance allocation failed\n");
+                    set_host_infos(nb, h_info, -6);
+                    return;
+                }
+
+                int valid_blocks = 0;
+                for (int ib = 0; ib < nb; ++ib) {
+                    int nd = h_id[ib];
+                    int nhfb = 2 * nd;
+                    if (nd > 0 && nhfb > 0) valid_blocks += 1;
+                }
+
+                int assigned_blocks = 0;
+                while (assigned_blocks < valid_blocks) {
+                    int best_ib = -1;
+                    int best_nhfb = -1;
+                    for (int ib = 0; ib < nb; ++ib) {
+                        if (block_assigned[ib]) continue;
+                        int nd = h_id[ib];
+                        int nhfb = 2 * nd;
+                        if (nd <= 0 || nhfb <= 0) {
+                            block_assigned[ib] = true;
+                            continue;
+                        }
+                        if (nhfb > best_nhfb) {
+                            best_nhfb = nhfb;
+                            best_ib = ib;
+                        }
+                    }
+                    if (best_ib < 0) break;
+
+                    int best_lane = 0;
+                    for (int lane = 1; lane < lane_count; ++lane) {
+                        if (lane_load[lane] < lane_load[best_lane]) best_lane = lane;
+                    }
+
+                    lane_assign[best_ib] = best_lane;
+                    block_assigned[best_ib] = true;
+                    long long cost = (long long)best_nhfb * (long long)best_nhfb * (long long)best_nhfb;
+                    if (cost <= 0) cost = 1;
+                    lane_load[best_lane] += cost;
+                    if (best_nhfb > lane_max_nhfb[best_lane]) lane_max_nhfb[best_lane] = best_nhfb;
+                    assigned_blocks += 1;
+                }
+                free(block_assigned);
+            } else {
+                for (int ib = 0; ib < nb; ++ib) {
+                    int nd = h_id[ib];
+                    int nhfb = 2 * nd;
+                    if (nd <= 0 || nhfb <= 0) continue;
+                    int lane = ib % lane_count;
+                    lane_assign[ib] = lane;
+                    if (nhfb > lane_max_nhfb[lane]) lane_max_nhfb[lane] = nhfb;
+                }
             }
 
             for (int lane = 0; lane < lane_count; ++lane) {
                 if (lane_max_nhfb[lane] <= 0) continue;
                 int lwork = 0;
                 if (!ensure_hfbdiag_stream_solver_workspace(lane, lane_max_nhfb[lane], &lwork)) {
+                    free(lane_assign);
                     free(qp_offsets);
                     free(uv_offsets);
                     set_host_infos(nb, h_info, -4);
@@ -880,14 +966,18 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 }
             }
 
+            double queue_submit_start_ms = 0.0;
+            double queue_submit_ms = 0.0;
+            if (trace_enabled) queue_submit_start_ms = monotonic_time_ms();
             for (int ib = 0; ib < nb; ++ib) {
                 int nd = h_id[ib];
                 int nhfb = 2 * nd;
                 if (nd <= 0 || nhfb <= 0) continue;
 
-                int lane = ib % lane_count;
+                int lane = lane_assign[ib];
                 int lwork = hfbdiag_stream_lwork_cached[lane];
                 if (lwork <= 0) {
+                    free(lane_assign);
                     free(qp_offsets);
                     free(uv_offsets);
                     set_host_infos(nb, h_info, -4);
@@ -912,6 +1002,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 if (solver_status != CUSOLVER_STATUS_SUCCESS) {
                     fprintf(stderr, "CUSOLVER Error: hfbdiag queued Dsyevd failed with status %d\n", solver_status);
                     for (int sync_lane = 0; sync_lane < lane_count; ++sync_lane) CHECK_CUDA(cudaStreamSynchronize(streams[sync_lane]));
+                    free(lane_assign);
                     free(qp_offsets);
                     free(uv_offsets);
                     set_host_infos(nb, h_info, -5);
@@ -939,11 +1030,27 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     cudaMemcpyDeviceToDevice,
                     streams[lane]));
             }
+            if (trace_enabled) queue_submit_ms = monotonic_time_ms() - queue_submit_start_ms;
 
+            double queue_sync_start_ms = 0.0;
+            double queue_sync_copy_ms = 0.0;
+            if (trace_enabled) queue_sync_start_ms = monotonic_time_ms();
             for (int lane = 0; lane < lane_count; ++lane) {
                 CHECK_CUDA(cudaStreamSynchronize(streams[lane]));
             }
             CHECK_CUDA(cudaMemcpy(h_info, d_hfbdiag_info_batch_cached, (size_t)nb * sizeof(int), cudaMemcpyDeviceToHost));
+            if (trace_enabled) {
+                queue_sync_copy_ms = monotonic_time_ms() - queue_sync_start_ms;
+                submit_ms_total += queue_submit_ms;
+                sync_copy_ms_total += queue_sync_copy_ms;
+                info_copy_ms += (float)queue_sync_copy_ms;
+                wave_count = 1;
+                fprintf(stdout,
+                        "[HFBDIAG_TRACE_BATCH_QUEUE_ALL] blocks=%d lanes=%d balance=%d max_nhfb=%d submit_ms=%.3f sync_copy_ms=%.3f\n",
+                        nb, lane_count, queue_balance ? 1 : 0, max_nhfb, queue_submit_ms, queue_sync_copy_ms);
+                fflush(stdout);
+            }
+            free(lane_assign);
             free(qp_offsets);
             free(uv_offsets);
         } else {

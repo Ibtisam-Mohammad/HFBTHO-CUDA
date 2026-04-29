@@ -116,12 +116,19 @@ Latest Sn120 measurements:
 | Opt-in stream4 queue-all HFB submission on Zr100 | 200.4 s | `ended_without_errors`, `ehfb=-1096.280225`, `46/46` rows versus CPU-Gogny, final printed-energy delta about `-1.0e-6` | sustained, H2D 2.323 MiB, D2H 6.567 MiB | 2026-04-28 host-orchestration hypothesis test with `HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1`. Queueing all block diagonalizations before the final stream sync improved the current-binary Zr100 stream4 path over the queue-off control (`206.0 s -> 200.4 s`, `1.028x`) while preserving CPU-authoritative rows and final observables. |
 | Opt-in stream4 queue-all HFB submission on Sn120 | 357.7 s | `ended_without_errors`, `ehfb=-1385.166935`, normalized rows match both CPU-Gogny and the branch-stable `ro`-only Sn120 run; final observable diff versus stable GPU at most `5.411e-11` | sustained, H2D 2.393 MiB, D2H 9.297 MiB | 2026-04-28 full Sn120 gate for the same queue-all path. It is much faster than the current non-stream4 safe `ro`-only branch tip (`412.5 s -> 357.7 s`), but it is neutral/slightly slower than the prior stream4+combined repeat (`356.0 s -> 357.7 s`). Because performance is mixed, `HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1` stays opt-in instead of becoming the stream4 default. |
 | Opt-in device-side `alast` last-bound selector on Zr100 | 207.7 s | `ended_without_errors`, `ehfb=-1096.280225`, `46/46` rows versus CPU-Gogny, final observable max diff versus CPU `1.0e-6` | sustained, H2D 2.323 MiB, D2H 6.445 MiB | 2026-04-28 residency hypothesis test with `HFBTHO_LAST_BOUND_DEVICE_SELECT=1` (legacy alias: `HFBTHO_LAST_BOUND_DEVICE_NTH=1`). The one-block GPU selector removes the compact `hfbdiag.alast_last_bound_metadata` spectrum pullback (`0.122 MiB / 9 copies -> scalar copies`) and keeps strict physics agreement, but it is slower than the compact host-sort path (`198.6 s -> 207.7 s`) and slower than the current queue-off control (`206.0 s -> 207.7 s`). Do not promote; the useful lesson is that this bridge's bytes are not the dominant performance blocker. |
+| Opt-in stream4 queue-all with greedy stream balancing on Zr100 | 186.5 s | `ended_without_errors`, `ehfb=-1096.280225`, `46/46` rows versus CPU-Gogny, final printed-energy delta about `-1.0e-6` | sustained, active10 90.4%, max memory 4858 MiB, H2D 2.323 MiB, D2H 6.567 MiB | 2026-04-29 HFB-45 implementation test with `HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1` and `HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1`. Greedy `nhfb^3` stream assignment keeps transfer volume unchanged but improves the Zr100 queue-all path (`200.4 s -> 186.5 s`, `1.075x`) and beats the prior Zr100 stream4 practical best (`195.3 s -> 186.5 s`, `1.047x`). Accepted for Zr100 as an orchestration/critical-path win; keep opt-in until the Sn120 gate passes. |
 
 2026-04-28 `mirror_none` interpretation: the previous iteration-91 failure is not reproducible on the rebuilt diagnostic binary. The guarded path now has repeated full Sn120 completions, an independent CPU-authoritative Zr100 pass, and stream4+combined composition passes for both Zr100 and Sn120. The conservative scientific policy is still to keep `densit_host_mirror_ro_only` as the default because the residency gain is not yet a consistent performance gain: D2H falls to `5.749 MiB` on Sn120 and `4.850 MiB` on Zr100, but the best stream4 timings remain the prior `ro`-only/half-bridge candidates. The next problem is therefore orchestration/performance, not basic physics correctness.
 
 2026-04-28 reference-catalog correction: `sn120_d1s_n20_nocoul` now uses the CPU-Gogny full control as the catalog reference. The older max-workspace GPU reference still has an obsolete zeroed neutron-`alast` trajectory tail after the later `alast` metadata fixes, so it can falsely report `rows_physics_diff_status=1` even when the current run matches the CPU and branch-stable Sn120 rows exactly. This is a validation-harness fix, not a loosened physics tolerance.
 
 2026-04-28 `alast` selector interpretation: reducing the `alast` metadata transfer to a scalar improves the residency metric but worsens elapsed time on the independent Zr100 gate. This is another warning that full residency cannot be pursued by transfer volume alone; kernel launch count, synchronization placement, and algorithmic overhead must be part of every promotion decision.
+
+2026-04-29 HFB-45 queue-balance interpretation: the new opt-in queue balancer targets stream4 HFB orchestration rather
+than transfer volume. The Zr100 large D1S validation kept the same total transfer signature as queue-all (`H2D=2.323 MiB`,
+`D2H=6.567 MiB`) but reduced elapsed time to `186.5 s`, so the accepted narrower hypothesis is that round-robin queue-all
+left avoidable stream critical-path imbalance. This is not yet a default-promotion result because Sn120 has not been rerun
+with the same `HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1` setting.
 
 Top audited transfer sites for Sn120:
 
@@ -460,6 +467,7 @@ Legend:
 - [x] Replace the broad Zr100 `hfbdiag.alast_last_bound_metadata` pullback with device-side last-bound selection: D2H `6.689 MiB -> 6.445 MiB`, strict row status remains `0`, but elapsed time regressed `195.3 s -> 202.8 s`, so this is a residency cleanup rather than a speedup.
 - [x] Test the intermediate Zr100 `alast` compromise where GPU builds `enb` and the CPU sorts only that compact array: strict row status remains `0`, D2H improves `6.689 MiB -> 6.567 MiB`, and elapsed time improves `202.8 s -> 198.6 s` while staying only about `1.7%` slower than the fastest `195.3 s` stream4 run.
 - [x] Test opt-in stream4 queue-all HFB submission: Zr100 current-binary stream4 improves `206.0 s -> 200.4 s` with CPU-authoritative rows, but Sn120 is neutral/slightly slower than the prior stream4 repeat (`356.0 s -> 357.7 s`), so the path remains opt-in.
+- [x] Test opt-in greedy stream balancing for stream4 queue-all: Zr100 improves `200.4 s -> 186.5 s` with unchanged transfer totals and strict CPU-authoritative row status `0`; keep opt-in until the Sn120 stream4+combined gate passes.
 - [x] Test opt-in one-block device `alast` selector: Zr100 strict row status remains `0` and `hfbdiag.alast_last_bound_metadata` falls to scalar copies, but elapsed time regresses to `207.7 s`; keep it as a guarded residency probe only.
 - [~] Reach first large-D1S target band of 330-370 s; achieved by the experimental stream4+combined path, but not yet promoted as default.
 - [ ] Reach stretch large-D1S target band of 300-340 s.
@@ -549,7 +557,7 @@ Safe-run settings derived from this budget:
 - [~] Compute active qp ranges and `Kqp/Kpwi` on GPU; scalar particle-number/ALambda metadata is on GPU, but host `ka/kd` and structure metadata remain for CPU-visible bookkeeping.
 - [x] Return only scalar status and minimal convergence metadata to CPU in the steady large opt-in path.
 - [x] Remove full qp-column D2H from steady iterations in the large opt-in path.
-- [~] Reduce stream4 HFB host synchronization overhead; an opt-in queue-all submission path removes per-wave host sync/copy and passes Sn120/Zr100 physics gates, but performance is mixed, so it is not promoted.
+- [~] Reduce stream4 HFB host synchronization overhead; queue-all removes per-wave host sync/copy, and the new opt-in greedy stream balancer gives a Zr100 win (`200.4 s -> 186.5 s`) with CPU-authoritative rows, but the balanced path still needs a Sn120 gate before promotion.
 - [ ] Add selected-column debug shadow mode for large HFB.
 - [~] Validate against Sn120, run_000014-like, and independent large trajectories; Sn120 and Zr100 now have CPU-authoritative comparators, while run_000014-style evidence remains branch-local because the extracted legacy reference has a known 96-row mismatch.
 - [~] Promote only if faster than the 434 s large audit baseline and reproducible; stream4+combined is faster and repeatable on Sn120/run_000014-style inputs, but still remains experimental until runtime guards, broader coverage, and support policy are tightened.
@@ -1117,6 +1125,16 @@ env HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1 \
   python3 tools/gogny_truth_set.py campaign \
     --profile stream4-fast-large-candidate \
     --output-root audit_runs/manual_campaign_stream4_fast_large_queue_all
+```
+
+Opt-in stream4 queue-all plus greedy stream-balance experiment:
+
+```bash
+env HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1 \
+    HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1 \
+  python3 tools/gogny_truth_set.py campaign \
+    --profile stream4-fast-large-candidate \
+    --output-root audit_runs/manual_campaign_stream4_fast_large_queue_balance
 ```
 
 The `campaign` command is the recommended method going forward. It still runs cases one by one, but it now uses capability-based planning rather than nucleus-name-specific dispatch:
