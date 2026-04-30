@@ -22,7 +22,7 @@ The finite-range Gogny path in this source is the priority path:
 | Force/input form | Current treatment | Notes |
 |---|---|---|
 | `D1` | Gogny finite-range with conservative fallback | Explicit Cr50 `n00=8` baseline added in HFB-8. The D1S-promoted finite-range GPU field/pack path is not force-family safe for D1, so non-D1S Gogny forces now stay on the CPU-owned finite-range fallback unless shadow-debugged. |
-| `D1p` | Gogny finite-range | Same GPU machinery as D1S once parameters and Gaussian constants are copied correctly. |
+| `D1p` | Gogny finite-range with conservative fallback | Explicit Cr50 `n00=8` baseline added in HFB-9. Like D1, this is coverage evidence for the CPU-owned finite-range fallback, not a GPU-resident force-family promotion. |
 | `D1S` | Primary audited Gogny force | Current validation and performance work has focused here. |
 | `D1N` | Gogny finite-range | Same algorithmic path, but must be included in the force-parameter validation matrix. |
 | `READ` / restart finite-range content | Restart-dependent | Must preserve saved finite-range matrices and device constant ownership. |
@@ -121,6 +121,8 @@ Latest Sn120 measurements:
 | Cr50 explicit D1 CPU-Gogny baseline | 6.1 s | `ended_without_errors`, `ehfb=-456.375807`, 24 rows | no transfer traffic | 2026-04-30 HFB-8 force-family baseline. This is the first explicit D1 Gogny truth-set case and the CPU-authoritative reference for D1 force-family coverage. |
 | Cr50 explicit D1 GPU audit before force-family guard | 5.9 s | `ended_without_errors`, `ehfb=-534.388673`, `24/24` normalized rows versus CPU but final energy diff `-78.012866` | sustained, H2D 0.163 MiB, D2H 6.536 MiB | Rejected HFB-8 hypothesis. Row-shape agreement alone was insufficient: using the D1S-promoted finite-range GPU field/pack path authoritatively for D1 produced the wrong physical solution. |
 | Cr50 explicit D1 GPU audit with non-D1S force-family fallback | 5.7 s | `ended_without_errors`, `ehfb=-456.375807`, `24/24` rows versus CPU, final observable max diff `2.615e-12` | sustained, field path host, Broyden CPU, H2D 1.997 MiB, D2H 6.454 MiB | Accepted HFB-8 resolution. D1 is now covered in the truth set with a conservative CPU-owned finite-range fallback, not a GPU residency promotion. |
+| Cr50 explicit D1p CPU-Gogny baseline | 5.1 s | `ended_without_errors`, `ehfb=-456.489268`, 24 rows | no transfer traffic | 2026-04-30 HFB-9 force-family baseline. This is the first explicit D1p Gogny truth-set case and the CPU-authoritative reference for D1p force-family coverage. |
+| Cr50 explicit D1p GPU audit with non-D1S force-family fallback | 5.2 s | `ended_without_errors`, `ehfb=-456.489268`, `24/24` rows versus CPU, final observable max diff `1.558e-11` | sustained, field path host, Broyden CPU, H2D 1.997 MiB, D2H 6.454 MiB | Accepted HFB-9 coverage result. D1p is covered as `unpromoted-gogny-force-family` / `unpromoted-runtime-fallback`, not as a GPU-resident finite-range-field promotion. |
 
 2026-04-28 `mirror_none` interpretation: the previous iteration-91 failure is not reproducible on the rebuilt diagnostic binary. The guarded path now has repeated full Sn120 completions, an independent CPU-authoritative Zr100 pass, and stream4+combined composition passes for both Zr100 and Sn120. The conservative scientific policy is still to keep `densit_host_mirror_ro_only` as the default because the residency gain is not yet a consistent performance gain: D2H falls to `5.749 MiB` on Sn120 and `4.850 MiB` on Zr100, but the best stream4 timings remain the prior `ro`-only/half-bridge candidates. The next problem is therefore orchestration/performance, not basic physics correctness.
 
@@ -142,6 +144,12 @@ solver status and row-shape agreement are not enough for force-family promotion.
 Gogny forces (`D1`, `D1p`, `D1N`, and `READ`) on the conservative CPU-owned finite-range fallback unless explicitly
 shadow-debugged. This closes the D1 truth-set coverage item with correctness evidence, but it also creates a clear follow-up:
 force-family-specific GPU finite-range validation before any non-D1S GPU residency claim.
+
+2026-04-30 HFB-9 D1p force-family interpretation: explicit D1p coverage now exercises the same conservative non-D1S
+fallback policy. The Cr50 D1p CPU baseline and guarded GPU-audit fallback converge to the same final energy
+(`ehfb=-456.489268`), match normalized rows (`24/24`), and match final observables to `1.558e-11`. This accepts D1p as a
+truth-set-covered fallback force family, while preserving the publication rule that D1p finite-range GPU fields need
+force-specific component validation before any residency/default claim.
 
 Top audited transfer sites for Sn120:
 
@@ -425,7 +433,7 @@ Legend:
 - [x] Promote the Sn120 CPU-Gogny full control to the catalog reference after the older max-workspace GPU reference was found to contain an obsolete zeroed `alast` trajectory tail.
 - [x] Run Zr100 CPU-Gogny full control: 591.9 s, 46 rows, `ehfb=-1096.280224`.
 - [x] Add at least one explicit `D1` force input: `cr50_d1_n08_nocoul`, CPU baseline `ehfb=-456.375807`, guarded GPU fallback matches with final observable max diff `2.615e-12`.
-- [ ] Add at least one explicit `D1p` force input.
+- [x] Add at least one explicit `D1p` force input: `cr50_d1p_n08_nocoul`, CPU baseline `ehfb=-456.489268`, guarded GPU fallback matches with final observable max diff `1.558e-11`.
 - [ ] Add at least one explicit `D1N` force input.
 - [ ] Add Coulomb substitution inputs for `icou=1` and/or `icou=2`.
 - [ ] Add remaining Coulomb option coverage for `icou=-5,-4,-3,-2,-1,0,1,2`.
@@ -516,8 +524,8 @@ Legend:
 `missing_case`, or `missing_reference` status. The default scope is intentionally strict Gogny coverage:
 only `D1`, `D1p`, `D1S`, `D1N`, or `READ` functionals satisfy Gogny force and variant targets. This prevents
 the broad HFBTHO/Skyrme odd, finite-temperature, THO/projection, weak-pairing, and fission-like examples from
-being counted as Gogny publication evidence. Current strict broad-manifest result is 17 missing Gogny slots out
-of 25 targets; the ready slots are D1, D1S, `icou=-4`, `icou=0`, small even-even, large even-even,
+being counted as Gogny publication evidence. Current strict broad-manifest result is 16 missing Gogny slots out
+of 25 targets; the ready slots are D1, D1p, D1S, `icou=-4`, `icou=0`, small even-even, large even-even,
 constrained/deformed, and completed final-observable reference coverage.
 
 ### Phase 1: Instrumentation
@@ -706,7 +714,7 @@ Current branch-state support matrix:
 | Variant / path | Current branch behavior | Evidence on this branch | Main remaining blocker |
 |---|---|---|---|
 | Small even-even D1S Gogny, zero-temperature, unconstrained, no restart, no blocking, `n00 <= 12`, standard Coulomb/no-Coulomb branches | Default GPU path is promoted. GPU HFB, density, `rk/ak`, and GPU Broyden can all stay active when the device-HFB path owns `brin`. | Cr50 default and GPU-Broyden runs pass; Pb208 Coulomb-Gaussian default and GPU-Broyden runs pass. | Finish component/trajectory audits across all required `icou` branches and avoid extending this claim to non-D1S force families without force-specific evidence. |
-| Non-D1S Gogny force families (`D1`, `D1p`, `D1N`, `READ`) | Not promoted for authoritative finite-range GPU fields. The branch routes them through the conservative CPU-owned finite-range fallback unless shadow-debugging is explicitly requested. | HFB-8 Cr50 D1 CPU baseline `6.1 s`, guarded GPU audit `5.7 s`, `energy_diff=0`, `24/24` rows, final observable max diff `2.615e-12`. The rejected unguarded D1 GPU audit differed by `-78.012866` MeV. | Add D1p, D1N, and READ inputs; then isolate and validate the force-family GPU finite-range matrix/field/component path before any non-D1S residency promotion. |
+| Non-D1S Gogny force families (`D1`, `D1p`, `D1N`, `READ`) | Not promoted for authoritative finite-range GPU fields. The branch routes them through the conservative CPU-owned finite-range fallback unless shadow-debugging is explicitly requested. | HFB-8 Cr50 D1 CPU baseline `6.1 s`, guarded GPU audit `5.7 s`, `energy_diff=0`, `24/24` rows, final observable max diff `2.615e-12`. HFB-9 Cr50 D1p CPU baseline `5.1 s`, guarded GPU audit `5.2 s`, `energy_diff=0`, `24/24` rows, final observable max diff `1.558e-11`. The rejected unguarded D1 GPU audit differed by `-78.012866` MeV. | Add D1N and READ inputs; then isolate and validate the force-family GPU finite-range matrix/field/component path before any non-D1S residency promotion. |
 | Small even-even Coulomb-Gaussian (`icou = -4`), zero-temperature, unconstrained, no restart | Default GPU path is promoted for the current tested case, but the large combined Sn120-style fast path is not applicable. | Pb208 `n00=12` Coulomb-Gaussian case matches CPU and GPU-Broyden references. | Build explicit truth-set coverage for every Coulomb branch and validate Coulomb components beyond the current Pb208 case. |
 | Large even-even Gogny, zero-temperature, unconstrained, no restart, no blocking, `n00 > 12`, `icou = 0` | Stable conservative campaign path is `gpu-large-device-audit`; faster resident paths remain opt-in, including combined `large-expect + large-field`, guarded `mirror_none`, and stream4 variants. | Sn120 stable baseline `399.9 s`; combined fast reproductions `391.8 s` and `383.7 s`; run_000014-style large D1S reproduction `403.3 s`; stream4+combined repeats `350.1 s`, `356.0 s`, and `350.8 s`; guarded `mirror_none` now has Sn120 `411.9 s` and independent Zr100 `239.9 s` completions; independent CPU-authoritative Zr100 sequence `591.9 s -> 258.3 s -> 195.3 s -> 202.8 s -> 198.6 s`, with latest GPU profiles at strict row status `0` and final energy agreement at about `1.0e-6`. | Broaden force/nucleus coverage beyond D1S no-Coulomb, then decide default-promotion policy for the still-gated large local-field/stream4/mirror-none switches. `mirror_none` is now physics-clean for tested large no-Coulomb cases but remains slower than the best stream4 practical path. |
 | Large even-even Gogny with experimental stream4 HFB eigensolver (`HFBTHO_HFBDIAG_BATCH_STREAMS=4`) | Experimental opt-in acceleration layered on top of the stable large path or the fast combined path. Not yet promoted default. The queue-all HFB submission variant is separately opt-in through `HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1`; the greedy stream-balanced variant adds `HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1`; the scalar-copy `alast` selector is separately opt-in through `HFBTHO_LAST_BOUND_DEVICE_SELECT=1`. | Sn120 official repeat `391.5 s`, manual full Sn120 `353.7 s`, stream4+combined Sn120 runs `350.1 s` and `356.0 s`, queue-all Sn120 `357.7 s`, balanced queue-all Sn120 `330.1 s`, guarded stream4+`mirror_none` Sn120 `368.0 s`, stream4 stable `run_000014` `383.4 s`, stream4+combined `run_000014` `350.8 s`, independent Zr100 stream4+combined `195.3 s`, `202.8 s`, `198.6 s`, queue-all Zr100 `200.4 s`, balanced queue-all Zr100 `186.5 s`, scalar-copy `alast` Zr100 `207.7 s`, and guarded stream4+`mirror_none` Zr100 `204.6 s`, all with strict CPU or branch-stable row agreement; Pb208 and Dy152 adjacent-branch checks stayed physics-clean. | CPU-authoritative independent large-case evidence is now present and the balanced queue-all path is the current fastest tested Sn120/Zr100 large no-Coulomb D1S option. Before default promotion, add another official production reference or broader force coverage and decide the support policy for stream4 queue balancing. |

@@ -49,6 +49,13 @@
       "timeout_sec": 600
     },
     {
+      "name": "cr50_d1p_n08_nocoul",
+      "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_gogny_d1p.dat",
+      "description": "Cr50 D1p no-Coulomb force-family coverage case",
+      "tags": ["even-even", "zero-temp", "no-coulomb", "small", "force-family"],
+      "timeout_sec": 600
+    },
+    {
       "name": "cr50_n08_pnp",
       "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_pnp.dat",
       "description": "Cr50 particle-number projection case",
