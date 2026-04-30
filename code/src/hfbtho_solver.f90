@@ -1830,7 +1830,7 @@ Contains
        large_device_qp_cpu_reference = (.Not. densit_gpu_large_is_enabled()) .Or. projection_like_runtime
 	    End If
 	    rkak_device_build_enabled_local = rkak_device_build_is_enabled() .And. (finite_range .Or. coulomb_gaussian) .And. (icanon == 0) .And. &
-	         debug_solver < 2 .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+	         debug_solver < 2 .And. (.Not. wel_file_read_attempted) .And. &
 	         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))
     large_device_qp_device_rkak_enabled = use_device_hfb_build .And. (n00 > 12) .And. hfbdiag_gpu_large_is_enabled() .And. &
          hfbdiag_gpu_large_device_qp_is_enabled() .And. densit_gpu_large_is_enabled() .And. rkak_device_build_enabled_local .And. &
@@ -3195,7 +3195,7 @@ Contains
     End Do ! While(norm_to_improve)
 
 #if defined(USE_GPU)
-    If (icanon == 0 .And. (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (.Not. projection_like_runtime) .And. &
+    If (icanon == 0 .And. (numberCons == 0) .And. (.Not. projection_like_runtime) .And. &
          (.Not. Any(nkblo_INI /= 0))) Then
        If (qpvec_device_sync_enabled) Then
           Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag', .True., &
