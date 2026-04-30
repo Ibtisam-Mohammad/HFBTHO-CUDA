@@ -303,7 +303,7 @@ Contains
     Use HFBTHO_multipole_moments, Only : numberCons
     Use HFBTHO_Gauss, Only : nghl
     Use HFBTHO, Only : nrx,nlx,nbx,nzx,nttx,nzzx,nox,nzz,nrr,nll,nss,noo,ia,id,rk,ak,nz,nr,ns,nl,icou,allibro, &
-                       nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx,Main_State,ndx,wel_file_read_attempted,iiter,skyrme
+                       nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx,Main_State,ndx,wel_file_read_attempted,iiter,skyrme,nkblo_INI
                        
     ! Debug Temp Array
     Real(pr), Allocatable :: gamma_gpu_temp(:,:)
@@ -424,6 +424,9 @@ Contains
     ! Other Gogny force families may still be shadowed for diagnostics, but
     ! must not become authoritative until they have their own CPU/GPU gates.
     If(Trim(skyrme) /= 'D1S' .And. (.Not. gogny_gpu_shadow)) use_gpu_gogny_path = .False.
+    ! Blocking needs its own selected-candidate/overlap validation before the
+    ! finite-range field kernel can be authoritative in production.
+    If(Any(nkblo_INI /= 0) .And. (.Not. gogny_gpu_shadow)) use_gpu_gogny_path = .False.
     debug_gogny_sums = .False.
     gpu_stage_trace_enabled = gpu_stage_error_trace_is_enabled()
     env_value = ''

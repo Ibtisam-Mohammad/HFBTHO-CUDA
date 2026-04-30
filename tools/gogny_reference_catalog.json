@@ -20,6 +20,11 @@
       "compare_rows": true,
       "note": "CPU-Gogny finite-temperature D1S reference. Current GPU audit records fallback behavior for occupations, entropy, and free-energy-related terms; finite-temperature GPU residency is not promoted."
     },
+    "cr51_d1s_n08_blockn_specific": {
+      "reference_root": "../audit_runs/hfb12_cr51_blockn_cpu_20260430/cpu-gogny",
+      "compare_rows": true,
+      "note": "CPU-Gogny specific odd-neutron blocking reference. Current GPU audit is expected to remain on unpromoted blocking fallback until selected blocked-level and overlap behavior are validated."
+    },
     "cr50_d1s_n08_nocoul": {
       "reference_root": "../audit_runs/gogny_truth_set_phase7_gpu_broyden_cr50_audit_20260420/gpu-audit",
       "compare_rows": false,

@@ -6337,6 +6337,9 @@ Contains
     ! finite-range path. D1/D1p/D1N/READ need force-specific validation before
     ! the D1S GPU field/pack path can be authoritative for production.
     If(finite_range .And. Trim(skyrme) /= 'D1S' .And. (.Not. gogny_gpu_shadow_requested)) gogny_gpu_requested = .False.
+    ! Blocking changes the selected quasiparticle and overlap history, so keep
+    ! finite-range fields CPU-owned until blocking-specific GPU validation exists.
+    If(finite_range .And. Any(nkblo_INI /= 0) .And. (.Not. gogny_gpu_shadow_requested)) gogny_gpu_requested = .False.
     brpack_gpu_large_enabled = .True.
     env_value = ''
     env_length = 0
