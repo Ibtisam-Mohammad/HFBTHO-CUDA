@@ -41,6 +41,7 @@ PATTERNS = {
     "finite_range_exchange": r"finite range exchange\.\s+([-+]?\d*\.\d+)",
     "finite_range_total": r"finite range total\.{4}\s+([-+]?\d*\.\d+)",
     "finite_range_pairing": r"finite range pairing\.{2}\s+([-+]?\d*\.\d+)",
+    "entropy": r"Entropy \.+\s+([-+]?\d*\.\d+)\s+([-+]?\d*\.\d+)\s+([-+]?\d*\.\d+)",
     "total_energy": r"tEnergy: ehfb \(qp\)\.{3}\s+([-+]?\d*\.\d+)",
 }
 

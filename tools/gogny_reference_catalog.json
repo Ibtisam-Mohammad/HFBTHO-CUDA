@@ -15,6 +15,11 @@
       "compare_rows": true,
       "note": "CPU-Gogny D1N force-family reference. GPU audit is intentionally routed through the conservative non-D1S Gogny fallback until the finite-range GPU path has force-family-specific validation."
     },
+    "cr50_d1s_n08_temp_t15": {
+      "reference_root": "../audit_runs/hfb11_d1s_temp_cpu_20260430/cpu-gogny",
+      "compare_rows": true,
+      "note": "CPU-Gogny finite-temperature D1S reference. Current GPU audit records fallback behavior for occupations, entropy, and free-energy-related terms; finite-temperature GPU residency is not promoted."
+    },
     "cr50_d1s_n08_nocoul": {
       "reference_root": "../audit_runs/gogny_truth_set_phase7_gpu_broyden_cr50_audit_20260420/gpu-audit",
       "compare_rows": false,

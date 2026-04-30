@@ -125,6 +125,8 @@ Latest Sn120 measurements:
 | Cr50 explicit D1p GPU audit with non-D1S force-family fallback | 5.2 s | `ended_without_errors`, `ehfb=-456.489268`, `24/24` rows versus CPU, final observable max diff `1.558e-11` | sustained, field path host, Broyden CPU, H2D 1.997 MiB, D2H 6.454 MiB | Accepted HFB-9 coverage result. D1p is covered as `unpromoted-gogny-force-family` / `unpromoted-runtime-fallback`, not as a GPU-resident finite-range-field promotion. |
 | Cr50 explicit D1N CPU-Gogny baseline | 5.9 s | `ended_without_errors`, `ehfb=-532.176579`, 26 rows | no transfer traffic | 2026-04-30 HFB-10 force-family baseline. This is the first explicit D1N Gogny truth-set case and the CPU-authoritative reference for D1N force-family coverage. |
 | Cr50 explicit D1N GPU audit with non-D1S force-family fallback | 5.9 s | `ended_without_errors`, `ehfb=-532.176579`, `26/26` rows versus CPU, final observable max diff `9.550e-12` | sustained, field path host, Broyden CPU, H2D 2.160 MiB, D2H 6.991 MiB | Accepted HFB-10 coverage result. D1N is covered as `unpromoted-gogny-force-family` / `unpromoted-runtime-fallback`, not as a GPU-resident finite-range-field promotion. |
+| Cr50 D1S finite-temperature CPU-Gogny baseline (`T=1.5 MeV`) | 3.7 s | `ended_without_errors`, `ehfb=-538.912328`, 31 rows, entropy `(5.449036, 4.926335, 10.375371)` | no transfer traffic | 2026-04-30 HFB-11 finite-temperature baseline. This replaces the older broad-manifest temperature example for Gogny coverage because the older `cr50_n12_temp` input is SLY4, not Gogny. |
+| Cr50 D1S finite-temperature GPU audit/current fallback (`T=1.5 MeV`) | 3.8 s | `ended_without_errors`, `ehfb=-538.912328`, `31/31` rows versus CPU, final observable max diff `2.615e-12`, entropy matches exactly at printed precision | sustained, H2D 11.274 MiB, D2H 1.220 MiB | Accepted HFB-11 baseline result, not a residency promotion. Current finite-temperature behavior is mixed: finite-range fields run on device, but HFB and Broyden remain CPU-owned and `rk/ak` are uploaded every iteration. |
 
 2026-04-28 `mirror_none` interpretation: the previous iteration-91 failure is not reproducible on the rebuilt diagnostic binary. The guarded path now has repeated full Sn120 completions, an independent CPU-authoritative Zr100 pass, and stream4+combined composition passes for both Zr100 and Sn120. The conservative scientific policy is still to keep `densit_host_mirror_ro_only` as the default because the residency gain is not yet a consistent performance gain: D2H falls to `5.749 MiB` on Sn120 and `4.850 MiB` on Zr100, but the best stream4 timings remain the prior `ro`-only/half-bridge candidates. The next problem is therefore orchestration/performance, not basic physics correctness.
 
@@ -158,6 +160,15 @@ policy for the third built-in non-D1S parameter set. The Cr50 D1N CPU baseline a
 the same final energy (`ehfb=-532.176579`), match normalized rows (`26/26`), and match final observables to `9.550e-12`.
 This accepts D1N as a truth-set-covered fallback force family, leaving `READ`/restart-dependent force content as the last
 force-family coverage gap before force-specific GPU field validation can be planned.
+
+2026-04-30 HFB-11 finite-temperature interpretation: the first explicit Gogny finite-temperature truth-set case is now a
+small Cr50 D1S input at `T=1.5 MeV`. CPU and current GPU-audit/fallback behavior match final energy, normalized rows,
+particle numbers, entropy, finite-range components, and final observables. The ownership evidence is deliberately bounded:
+thermal occupations live in `fn_T/fp_T`, entropy is accumulated in `entropy(:)`, and no standalone free-energy observable is
+archived in `thoout.dat` yet. The current GPU run is not resident: `hfbdiag` and Broyden are CPU-owned, `brin=host`, and
+`expect_fr.rk/ak` are uploaded every iteration (`4.9 MiB/30x` each), while the finite-range field stage is still device-side.
+This makes finite temperature a covered baseline/fallback path only; GPU residency requires occupation/free-energy-specific
+work before any default-promotion claim.
 
 Top audited transfer sites for Sn120:
 
@@ -450,7 +461,7 @@ Legend:
 - [ ] Add odd-proton specific-blocking input.
 - [ ] Add odd-proton automatic-blocking input.
 - [ ] Add odd-odd blocking input.
-- [ ] Add finite-temperature Gogny input.
+- [x] Add finite-temperature Gogny input: `cr50_d1s_n08_temp_t15`, CPU baseline `ehfb=-538.912328`, entropy `(5.449036, 4.926335, 10.375371)`, guarded/current GPU fallback matches with final observable max diff `2.615e-12`.
 - [ ] Add weak-pairing or pairing-collapse input.
 - [ ] Add WEL/restart scratch-plus-restart pair.
 - [ ] Add neck/fission-fragment Gogny input.
@@ -476,7 +487,7 @@ Legend:
 - [~] Density and pairing-density comparison for the final Sn120 CPU-vs-GPU run: all density-sensitive final observables match at printed precision, but no archived raw `rho/kappa` array dump exists yet for array-level proof.
 - [ ] Constraint-value trajectory comparison for all constrained cases.
 - [ ] Blocking candidate and overlap comparison for odd cases.
-- [ ] Entropy, free energy, occupation, and particle-number comparison for finite-temperature cases.
+- [~] Entropy, free energy, occupation, and particle-number comparison for finite-temperature cases: HFB-11 validates entropy, particle numbers, final energy, and final observables for one D1S temperature case; raw `fn_T/fp_T` occupations and a standalone free-energy observable are not yet archived.
 - [ ] Restart-vs-scratch final energy and row trajectory comparison.
 
 ### Performance Evidence Completed
@@ -532,9 +543,9 @@ Legend:
 `missing_case`, or `missing_reference` status. The default scope is intentionally strict Gogny coverage:
 only `D1`, `D1p`, `D1S`, `D1N`, or `READ` functionals satisfy Gogny force and variant targets. This prevents
 the broad HFBTHO/Skyrme odd, finite-temperature, THO/projection, weak-pairing, and fission-like examples from
-being counted as Gogny publication evidence. Current strict broad-manifest result is 15 missing Gogny slots out
+being counted as Gogny publication evidence. Current strict broad-manifest result is 14 missing Gogny slots out
 of 25 targets; the ready slots are D1, D1p, D1S, D1N, `icou=-4`, `icou=0`, small even-even, large even-even,
-constrained/deformed, and completed final-observable reference coverage.
+constrained/deformed, finite-temperature, and completed final-observable reference coverage.
 
 ### Phase 1: Instrumentation
 
@@ -681,11 +692,11 @@ Safe-run settings derived from this budget:
 
 ### Phase 9: Finite-Temperature Gogny
 
-- [ ] Add finite-temperature D1S truth-set case.
+- [x] Add finite-temperature D1S truth-set case: `cr50_d1s_n08_temp_t15`.
 - [ ] Keep Fermi occupations on device.
 - [ ] Keep chemical-potential search inputs and particle-number reductions on device.
 - [ ] Keep entropy and free-energy terms on device.
-- [ ] Validate occupations, entropy, free energy, particle numbers, and final energy.
+- [~] Validate occupations, entropy, free energy, particle numbers, and final energy; HFB-11 covers printed entropy, particle numbers, final energy, rows, and final observables for one case, but raw occupations and a standalone free-energy observable remain pending.
 - [ ] Check weak-pairing and pairing-collapse stability at finite temperature.
 
 ### Phase 10: WEL, Restart, and `READ`
@@ -729,7 +740,7 @@ Current branch-state support matrix:
 | Constrained Gogny (`numberCons > 0`) | Gogny GPU field path is explicitly disabled and the branch falls back cleanly to CPU-owned constraint handling. Large combined path is ineligible. | Dy152 constrained run with combined env falls back cleanly and matches the prior reference exactly. | Constraint-value trajectory comparison and explicit support for device-owned constrained traces if we want more than clean fallback. |
 | Restart / WEL read (`wel_file_read_attempted`) | Gogny GPU path is explicitly disabled; current expectation is CPU fallback. | Guard is present in `hfbtho_gogny.f90`, `densit`, `hfbdiag`, and large-field gates. | Add restart truth-set coverage and compare restart-vs-scratch row trajectories and final observables. |
 | Odd-A / odd-odd blocking (`Any(nkblo_INI /= 0)`) | Not promoted. Device-resident density/HFB/`rk/ak`/Broyden paths are gated off, so only mixed or CPU-owned behavior should be assumed. | Guard is present across `densit`, `hfbdiag`, `rk/ak`, large-field, and GPU-Broyden gates; no blocking truth-set evidence yet. | Build blocking truth-set coverage, compare blocked candidates/overlaps, and decide whether blocking gets a real GPU path or a deliberate CPU fallback contract. |
-| Finite temperature (`switch_on_temperature`) | Not promoted. Device-resident density/HFB/`rk/ak`/Broyden and the large-field fast path are gated off. | Guard is present across all resident subpaths; no finite-temperature truth-set evidence yet. | Add temperature truth-set coverage and validate entropy, free energy, occupations, and particle numbers before any promotion. |
+| Finite temperature (`switch_on_temperature`) | Not promoted. Current behavior is mixed fallback: finite-range fields can still run on device, but HFB, Broyden, and steady `rk/ak` ownership remain CPU-coupled. | HFB-11 Cr50 D1S `T=1.5 MeV` CPU baseline `3.7 s`, GPU audit `3.8 s`, `energy_diff=0`, `31/31` rows, entropy matches at printed precision, final observable max diff `2.615e-12`, H2D `11.274 MiB`, D2H `1.220 MiB`. | Archive or compare raw `fn_T/fp_T` occupations, add a standalone free-energy observable/comparator if needed, and move occupations/entropy/free-energy terms to device before any promotion. |
 | Large fast combined path extras: pairing regularization / TMR pairing | Not eligible for the current large local-field fast path even if the case is otherwise large-even-even/no-Coulomb. | Code gate requires `.Not. pairing_regularization` and `use_TMR_pairing == 0` before `ro`-only density mirrors are allowed. | Decide whether to extend the large local-field implementation to these pairing variants or keep them on the stable large path. |
 
 ## Phase Plan

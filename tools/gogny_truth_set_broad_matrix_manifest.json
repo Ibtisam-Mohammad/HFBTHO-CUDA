@@ -87,6 +87,13 @@
       "reference_root": "../data/outputs/reference_extracted/run_000008"
     },
     {
+      "name": "cr50_d1s_n08_temp_t15",
+      "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_gogny_temp.dat",
+      "description": "Cr50 D1S finite-temperature no-Coulomb coverage case",
+      "tags": ["even-even", "finite-temp", "no-coulomb", "small"],
+      "timeout_sec": 600
+    },
+    {
       "name": "dy152_d1s_n14_q20_data",
       "namelist": "../data/hfbtho_NAMELIST_Dy152_N14_gogny.dat",
       "description": "Dy152 constrained D1S data copy",
