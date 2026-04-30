@@ -25,6 +25,11 @@
       "compare_rows": true,
       "note": "CPU-Gogny specific odd-neutron blocking reference. Current GPU audit is expected to remain on unpromoted blocking fallback until selected blocked-level and overlap behavior are validated."
     },
+    "mn51_d1s_n08_blockp_specific": {
+      "reference_root": "../audit_runs/hfb13_mn51_blockp_cpu_20260430/cpu-gogny",
+      "compare_rows": true,
+      "note": "CPU-Gogny specific odd-proton blocking reference. Current GPU audit is expected to remain on unpromoted blocking fallback until selected blocked-level and overlap behavior are validated."
+    },
     "cr50_d1s_n08_nocoul": {
       "reference_root": "../audit_runs/gogny_truth_set_phase7_gpu_broyden_cr50_audit_20260420/gpu-audit",
       "compare_rows": false,

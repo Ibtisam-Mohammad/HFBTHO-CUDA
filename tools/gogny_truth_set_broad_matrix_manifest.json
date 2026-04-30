@@ -101,6 +101,13 @@
       "timeout_sec": 900
     },
     {
+      "name": "mn51_d1s_n08_blockp_specific",
+      "namelist": "../data/hfbtho_NAMELIST_Mn51_N08_gogny_blockP.dat",
+      "description": "Mn51 D1S specific odd-proton blocking no-Coulomb coverage case",
+      "tags": ["odd-proton", "blocking", "specific-blocking", "no-coulomb", "small"],
+      "timeout_sec": 900
+    },
+    {
       "name": "dy152_d1s_n14_q20_data",
       "namelist": "../data/hfbtho_NAMELIST_Dy152_N14_gogny.dat",
       "description": "Dy152 constrained D1S data copy",
