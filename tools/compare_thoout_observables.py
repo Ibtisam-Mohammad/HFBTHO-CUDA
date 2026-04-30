@@ -41,6 +41,10 @@ PATTERNS = {
     "finite_range_exchange": r"finite range exchange\.\s+([-+]?\d*\.\d+)",
     "finite_range_total": r"finite range total\.{4}\s+([-+]?\d*\.\d+)",
     "finite_range_pairing": r"finite range pairing\.{2}\s+([-+]?\d*\.\d+)",
+    "coulomb_total": r"coulomb energy \.{6}\s+([-+]?\d*\.\d+)",
+    "coulomb_direct": r"coulomb energy \.{6}[\s\S]*?\n\s+direct \.{6}\s+([-+]?\d*\.\d+)",
+    "coulomb_exchange": r"coulomb energy \.{6}[\s\S]*?\n\s+direct \.{6}\s+[-+]?\d*\.\d+[\s\S]*?\n\s+exchange \.{4}\s+([-+]?\d*\.\d+)",
+    "coulomb_pairing": r"coulomb energy \.{6}[\s\S]*?\n\s+direct \.{6}\s+[-+]?\d*\.\d+[\s\S]*?\n\s+exchange \.{4}\s+[-+]?\d*\.\d+[\s\S]*?\n\s+pairing \.{5}\s+([-+]?\d*\.\d+)",
     "entropy": r"Entropy \.+\s+([-+]?\d*\.\d+)\s+([-+]?\d*\.\d+)\s+([-+]?\d*\.\d+)",
     "total_energy": r"tEnergy: ehfb \(qp\)\.{3}\s+([-+]?\d*\.\d+)",
 }

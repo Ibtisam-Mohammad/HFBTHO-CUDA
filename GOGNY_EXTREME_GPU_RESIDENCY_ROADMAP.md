@@ -751,8 +751,8 @@ Safe-run settings derived from this budget:
 - [x] Pb208 audit identifies `gamdel.brin_cpu_mix` and density mirrors as transfer sites.
 - [x] Build explicit truth-set coverage for every required `icou` branch: HFB-14 adds Cr50 N08 baselines for `icou=-5,-3,-2,-1,1,2`; prior cases cover `icou=-4,0`.
 - [~] Keep Coulomb Gaussian fields device-owned through traces and packing: Pb208 `icou=-4` remains clean, but HFB-14 shows Cr50 `icou=-5,-3,-2,-1` GPU audit is not physics-clean.
-- [ ] Remove unnecessary density mirrors for Coulomb branches.
-- [~] Validate Coulomb direct, exchange, pairing, and total components: substitution branches pass final observables; negative Gaussian/mixed Cr50 branches fail component/energy checks and need localization.
+- [~] Remove unnecessary density mirrors for Coulomb branches; HFB-39 identifies the current audited Coulomb mirror signature rather than removing it. Clean branches still show `densit.ro` as the top D2H site: Pb208 `icou=-4` D2H `11.295 MiB`, Cr50 `icou=1` D2H `13.785 MiB`, and Cr50 `icou=2` D2H `7.075 MiB`.
+- [x] Validate Coulomb direct, exchange, pairing, and total components. HFB-39 extends `tools/compare_thoout_observables.py` to extract `coulomb_total`, `coulomb_direct`, `coulomb_exchange`, and `coulomb_pairing`, then compares the existing CPU/GPU artifacts for `icou=-5,-4,-3,-2,-1,1,2`. Accepted clean branches: Pb208 `icou=-4` component max diff `0`, final observable max diff `1.137e-12`, H2D/D2H `0.516/11.295 MiB`; Cr50 `icou=1` component max diff `0`, final observable max diff `1.718e-08`, H2D/D2H `0.170/13.785 MiB`; Cr50 `icou=2` component max diff `0`, final observable max diff `1.635e-10`, H2D/D2H `0.162/7.075 MiB`. Blocked/rejected branches remain Cr50 `icou=-5,-3,-2,-1`, with Coulomb-component max diffs `109.729`, `109.925`, `9.2445`, and `109.506` MeV and large final-energy diffs; these are HFB-48 localization inputs, not promotion evidence.
 - [ ] Promote only Coulomb branches that pass physics, residency, and performance gates.
 
 ### Phase 7: Constraints, Neck, and Fission
