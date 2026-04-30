@@ -15,6 +15,36 @@
       "compare_rows": true,
       "note": "CPU-Gogny D1N force-family reference. GPU audit is intentionally routed through the conservative non-D1S Gogny fallback until the finite-range GPU path has force-family-specific validation."
     },
+    "cr50_d1s_n08_icou_m5": {
+      "reference_root": "../audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny",
+      "compare_rows": true,
+      "note": "CPU-Gogny icou=-5 Coulomb Gaussian matrix reference. HFB-14 records row behavior and final-observable agreement; no default promotion is made by this catalog entry."
+    },
+    "cr50_d1s_n08_icou_m3": {
+      "reference_root": "../audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny",
+      "compare_rows": true,
+      "note": "CPU-Gogny icou=-3 Coulomb Gaussian/Slater matrix reference. HFB-14 records row behavior and final-observable agreement; no default promotion is made by this catalog entry."
+    },
+    "cr50_d1s_n08_icou_m2": {
+      "reference_root": "../audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny",
+      "compare_rows": true,
+      "note": "CPU-Gogny icou=-2 Coulomb substitution/Gaussian matrix reference. HFB-14 records row behavior and final-observable agreement; no default promotion is made by this catalog entry."
+    },
+    "cr50_d1s_n08_icou_m1": {
+      "reference_root": "../audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny",
+      "compare_rows": true,
+      "note": "CPU-Gogny icou=-1 Coulomb Gaussian direct matrix reference. HFB-14 records row behavior and final-observable agreement; no default promotion is made by this catalog entry."
+    },
+    "cr50_d1s_n08_icou_p1": {
+      "reference_root": "../audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny",
+      "compare_rows": true,
+      "note": "CPU-Gogny icou=1 Coulomb substitution matrix reference. HFB-14 records row behavior and final-observable agreement; no default promotion is made by this catalog entry."
+    },
+    "cr50_d1s_n08_icou_p2": {
+      "reference_root": "../audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny",
+      "compare_rows": true,
+      "note": "CPU-Gogny icou=2 Coulomb substitution/Slater matrix reference. HFB-14 records row behavior and final-observable agreement; no default promotion is made by this catalog entry."
+    },
     "cr50_d1s_n08_temp_t15": {
       "reference_root": "../audit_runs/hfb11_d1s_temp_cpu_20260430/cpu-gogny",
       "compare_rows": true,

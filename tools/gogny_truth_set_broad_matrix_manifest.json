@@ -63,6 +63,48 @@
       "timeout_sec": 600
     },
     {
+      "name": "cr50_d1s_n08_icou_m5",
+      "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_gogny_icou_m5.dat",
+      "description": "Cr50 D1S Coulomb Gaussian icou=-5 coverage case",
+      "tags": ["even-even", "zero-temp", "coulomb-gaussian", "small"],
+      "timeout_sec": 600
+    },
+    {
+      "name": "cr50_d1s_n08_icou_m3",
+      "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_gogny_icou_m3.dat",
+      "description": "Cr50 D1S Coulomb Gaussian icou=-3 coverage case",
+      "tags": ["even-even", "zero-temp", "coulomb-gaussian", "small"],
+      "timeout_sec": 600
+    },
+    {
+      "name": "cr50_d1s_n08_icou_m2",
+      "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_gogny_icou_m2.dat",
+      "description": "Cr50 D1S Coulomb mixed icou=-2 coverage case",
+      "tags": ["even-even", "zero-temp", "coulomb-gaussian", "small"],
+      "timeout_sec": 600
+    },
+    {
+      "name": "cr50_d1s_n08_icou_m1",
+      "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_gogny_icou_m1.dat",
+      "description": "Cr50 D1S Coulomb Gaussian icou=-1 coverage case",
+      "tags": ["even-even", "zero-temp", "coulomb-gaussian", "small"],
+      "timeout_sec": 600
+    },
+    {
+      "name": "cr50_d1s_n08_icou_p1",
+      "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_gogny_icou_p1.dat",
+      "description": "Cr50 D1S Coulomb substitution icou=1 coverage case",
+      "tags": ["even-even", "zero-temp", "coulomb-substitution", "small"],
+      "timeout_sec": 600
+    },
+    {
+      "name": "cr50_d1s_n08_icou_p2",
+      "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_gogny_icou_p2.dat",
+      "description": "Cr50 D1S Coulomb substitution icou=2 coverage case",
+      "tags": ["even-even", "zero-temp", "coulomb-substitution", "small"],
+      "timeout_sec": 600
+    },
+    {
       "name": "cr50_n08_pnp",
       "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_pnp.dat",
       "description": "Cr50 particle-number projection case",
