@@ -613,6 +613,8 @@ being counted as Gogny publication evidence. Current strict broad-manifest resul
 of 25 targets; the ready slots are D1, D1p, D1S, D1N, `icou=-4`, `icou=0`, small even-even, large even-even,
 all explicit Coulomb branches `icou=-5..2`, constrained/deformed, odd-neutron blocking, odd-proton blocking, finite-temperature, and completed final-observable reference coverage.
 
+2026-04-30 HFB-19 verification: `python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --output audit_runs/hfb19_coverage_20260430/coverage.tsv` exits `0` in `0.83 s` and writes a TSV report. The companion `--fail-on-missing` check exits `1` in `0.75 s` with the same useful report and `Coverage gaps: 6/25`. The current strict Gogny missing slots are `READ`, `neck-fission`, `odd-odd`, `restart`, `weak-pairing`, and `tho-projection`.
+
 ### Phase 1: Instrumentation
 
 - [x] Sample GPU utilization and memory during one-by-one runs.
