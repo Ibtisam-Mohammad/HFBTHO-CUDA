@@ -51,6 +51,8 @@ static int hfbdiag_stream_lwork_cached[MAX_STREAMS] = {0};
 static int hfbdiag_stream_lwork_nhfb_cached[MAX_STREAMS] = {0};
 static bool hfbdiag_trace_env_initialized = false;
 static bool hfbdiag_trace_env_enabled = false;
+static bool gpu_launch_gap_trace_env_initialized = false;
+static bool gpu_launch_gap_trace_env_enabled = false;
 static bool hfbdiag_batch_streams_env_initialized = false;
 static int hfbdiag_batch_stream_count_cached = 1;
 static bool hfbdiag_batch_queue_all_env_initialized = false;
@@ -65,6 +67,15 @@ static bool hfbdiag_trace_runtime_enabled() {
         hfbdiag_trace_env_initialized = true;
     }
     return hfbdiag_trace_env_enabled;
+}
+
+static bool gpu_launch_gap_trace_runtime_enabled() {
+    if (!gpu_launch_gap_trace_env_initialized) {
+        const char* env = getenv("HFBTHO_GPU_LAUNCH_GAP_TRACE");
+        gpu_launch_gap_trace_env_enabled = (env != nullptr && env[0] != '\0' && env[0] != '0');
+        gpu_launch_gap_trace_env_initialized = true;
+    }
+    return gpu_launch_gap_trace_env_enabled;
 }
 
 static double monotonic_time_ms() {
@@ -687,6 +698,8 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
     }
 
     const bool trace_enabled = hfbdiag_trace_runtime_enabled();
+    const bool launch_gap_trace_enabled = gpu_launch_gap_trace_runtime_enabled();
+    const bool timing_enabled = trace_enabled || launch_gap_trace_enabled;
     const double wall_start_ms = monotonic_time_ms();
     cudaEvent_t stage_start = nullptr;
     cudaEvent_t stage_end = nullptr;
@@ -702,8 +715,9 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
     double submit_ms_total = 0.0;
     double sync_copy_ms_total = 0.0;
     int wave_count = 0;
+    int enqueue_ops_total = 0;
 
-    if (trace_enabled) {
+    if (timing_enabled) {
         cudaError_t err_start = cudaEventCreate(&stage_start);
         cudaError_t err_end = cudaEventCreate(&stage_end);
         if (err_start == cudaSuccess && err_end == cudaSuccess) {
@@ -968,7 +982,8 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
 
             double queue_submit_start_ms = 0.0;
             double queue_submit_ms = 0.0;
-            if (trace_enabled) queue_submit_start_ms = monotonic_time_ms();
+            int queue_enqueue_ops = 0;
+            if (timing_enabled) queue_submit_start_ms = monotonic_time_ms();
             for (int ib = 0; ib < nb; ++ib) {
                 int nd = h_id[ib];
                 int nhfb = 2 * nd;
@@ -986,6 +1001,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
 
                 CHECK_CUDA(cudaMemsetAsync(d_hfbdiag_A_stream_cached[lane], 0, (size_t)nhfb * nhfb * sizeof(double), streams[lane]));
                 CHECK_CUDA(cudaMemsetAsync(d_hfbdiag_info_stream_cached[lane], 0, sizeof(int), streams[lane]));
+                queue_enqueue_ops += 2;
 
                 int ibro_start = h_allibro[ib];
                 int total_pairs = nd * (nd + 1) / 2;
@@ -994,6 +1010,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 if (blocks < 1) blocks = 1;
                 k_construct_hfbmat_block<<<blocks, threads, 0, streams[lane]>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_stream_cached[lane]);
                 CHECK_CUDA(cudaGetLastError());
+                queue_enqueue_ops += 1;
 
                 cusolverStatus_t solver_status = cusolverDnDsyevd(
                     cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
@@ -1008,12 +1025,14 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     set_host_infos(nb, h_info, -5);
                     return;
                 }
+                queue_enqueue_ops += 1;
 
                 threads = 256;
                 blocks = (nd + threads - 1) / threads;
                 if (blocks < 1) blocks = 1;
                 k_compute_store_qp_block_metadata<<<blocks, threads, 0, streams[lane]>>>(
                     nd, qp_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all);
+                queue_enqueue_ops += 1;
 
                 if (d_Vqp != nullptr && d_Uqp != nullptr) {
                     int uv_size = nd * nd;
@@ -1021,6 +1040,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     if (blocks < 1) blocks = 1;
                     k_extract_vu_block<<<blocks, threads, 0, streams[lane]>>>(
                         nd, uv_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_Vqp, d_Uqp);
+                    queue_enqueue_ops += 1;
                 }
                 CHECK_CUDA(cudaGetLastError());
                 CHECK_CUDA(cudaMemcpyAsync(
@@ -1029,26 +1049,37 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     sizeof(int),
                     cudaMemcpyDeviceToDevice,
                     streams[lane]));
+                queue_enqueue_ops += 1;
             }
-            if (trace_enabled) queue_submit_ms = monotonic_time_ms() - queue_submit_start_ms;
+            if (timing_enabled) queue_submit_ms = monotonic_time_ms() - queue_submit_start_ms;
 
             double queue_sync_start_ms = 0.0;
             double queue_sync_copy_ms = 0.0;
-            if (trace_enabled) queue_sync_start_ms = monotonic_time_ms();
+            if (timing_enabled) queue_sync_start_ms = monotonic_time_ms();
             for (int lane = 0; lane < lane_count; ++lane) {
                 CHECK_CUDA(cudaStreamSynchronize(streams[lane]));
             }
             CHECK_CUDA(cudaMemcpy(h_info, d_hfbdiag_info_batch_cached, (size_t)nb * sizeof(int), cudaMemcpyDeviceToHost));
-            if (trace_enabled) {
+            if (timing_enabled) {
                 queue_sync_copy_ms = monotonic_time_ms() - queue_sync_start_ms;
                 submit_ms_total += queue_submit_ms;
                 sync_copy_ms_total += queue_sync_copy_ms;
                 info_copy_ms += (float)queue_sync_copy_ms;
                 wave_count = 1;
-                fprintf(stdout,
-                        "[HFBDIAG_TRACE_BATCH_QUEUE_ALL] blocks=%d lanes=%d balance=%d max_nhfb=%d submit_ms=%.3f sync_copy_ms=%.3f\n",
-                        nb, lane_count, queue_balance ? 1 : 0, max_nhfb, queue_submit_ms, queue_sync_copy_ms);
-                fflush(stdout);
+                enqueue_ops_total += queue_enqueue_ops;
+                if (trace_enabled) {
+                    fprintf(stdout,
+                            "[HFBDIAG_TRACE_BATCH_QUEUE_ALL] blocks=%d lanes=%d balance=%d max_nhfb=%d submit_ms=%.3f sync_copy_ms=%.3f\n",
+                            nb, lane_count, queue_balance ? 1 : 0, max_nhfb, queue_submit_ms, queue_sync_copy_ms);
+                    fflush(stdout);
+                }
+                if (launch_gap_trace_enabled) {
+                    fprintf(stdout,
+                            "[GPU_LAUNCH_GAP] scope=hfbdiag_queue_all blocks=%d lanes=%d balance=%d enqueue_ops=%d host_submit_ms=%.3f sync_copy_ms=%.3f host_gap_ms=%.3f\n",
+                            nb, lane_count, queue_balance ? 1 : 0, queue_enqueue_ops, queue_submit_ms, queue_sync_copy_ms,
+                            queue_submit_ms + queue_sync_copy_ms);
+                    fflush(stdout);
+                }
             }
             free(lane_assign);
             free(qp_offsets);
@@ -1069,6 +1100,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
             double wave_submit_ms = 0.0;
             double wave_sync_copy_ms = 0.0;
             double wave_submit_start_ms = 0.0;
+            int wave_enqueue_ops = 0;
             cudaEvent_t build_start_events[MAX_STREAMS] = {nullptr};
             cudaEvent_t build_end_events[MAX_STREAMS] = {nullptr};
             cudaEvent_t solve_start_events[MAX_STREAMS] = {nullptr};
@@ -1077,7 +1109,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
             cudaEvent_t metadata_end_events[MAX_STREAMS] = {nullptr};
             bool lane_trace_ready[MAX_STREAMS] = {false};
 
-            if (trace_enabled) wave_submit_start_ms = monotonic_time_ms();
+            if (timing_enabled) wave_submit_start_ms = monotonic_time_ms();
 
             for (int lane = 0; lane < active_lanes; ++lane) {
                 int ib = base + lane;
@@ -1096,7 +1128,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     return;
                 }
 
-                if (trace_enabled) {
+                if (timing_enabled) {
                     cudaError_t err = cudaSuccess;
                     err = cudaEventCreate(&build_start_events[lane]);
                     if (err == cudaSuccess) err = cudaEventCreate(&build_end_events[lane]);
@@ -1126,6 +1158,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(build_start_events[lane], streams[lane]));
                 CHECK_CUDA(cudaMemsetAsync(d_hfbdiag_A_stream_cached[lane], 0, (size_t)nhfb * nhfb * sizeof(double), streams[lane]));
                 CHECK_CUDA(cudaMemsetAsync(d_hfbdiag_info_stream_cached[lane], 0, sizeof(int), streams[lane]));
+                wave_enqueue_ops += 2;
 
                 int ibro_start = h_allibro[ib];
                 int total_pairs = nd * (nd + 1) / 2;
@@ -1134,6 +1167,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 if (blocks < 1) blocks = 1;
                 k_construct_hfbmat_block<<<blocks, threads, 0, streams[lane]>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_stream_cached[lane]);
                 CHECK_CUDA(cudaGetLastError());
+                wave_enqueue_ops += 1;
                 if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(build_end_events[lane], streams[lane]));
 
                 if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(solve_start_events[lane], streams[lane]));
@@ -1147,6 +1181,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     set_host_infos(nb, h_info, -5);
                     return;
                 }
+                wave_enqueue_ops += 1;
                 if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(solve_end_events[lane], streams[lane]));
 
                 if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(metadata_start_events[lane], streams[lane]));
@@ -1155,6 +1190,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 if (blocks < 1) blocks = 1;
                 k_compute_store_qp_block_metadata<<<blocks, threads, 0, streams[lane]>>>(
                     nd, qp_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all);
+                wave_enqueue_ops += 1;
 
                 if (d_Vqp != nullptr && d_Uqp != nullptr) {
                     int uv_size = nd * nd;
@@ -1162,11 +1198,12 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     if (blocks < 1) blocks = 1;
                     k_extract_vu_block<<<blocks, threads, 0, streams[lane]>>>(
                         nd, uv_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_Vqp, d_Uqp);
+                    wave_enqueue_ops += 1;
                 }
                 CHECK_CUDA(cudaGetLastError());
                 if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(metadata_end_events[lane], streams[lane]));
             }
-            if (trace_enabled) wave_submit_ms = monotonic_time_ms() - wave_submit_start_ms;
+            if (timing_enabled) wave_submit_ms = monotonic_time_ms() - wave_submit_start_ms;
 
             double copy_start_ms = monotonic_time_ms();
             for (int lane = 0; lane < active_lanes; ++lane) {
@@ -1203,6 +1240,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
             info_copy_ms += (float)wave_sync_copy_ms;
             submit_ms_total += wave_submit_ms;
             sync_copy_ms_total += wave_sync_copy_ms;
+            enqueue_ops_total += wave_enqueue_ops;
             build_ms_total += wave_build_ms_sum;
             solve_ms_total += wave_solve_ms_sum;
             metadata_ms_total += wave_metadata_ms_sum;
@@ -1218,13 +1256,20 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                         wave_metadata_ms_sum, wave_build_ms_path, wave_solve_ms_path, wave_metadata_ms_path, wave_device_path_ms);
                 fflush(stdout);
             }
+            if (launch_gap_trace_enabled) {
+                fprintf(stdout,
+                        "[GPU_LAUNCH_GAP] scope=hfbdiag_wave base=%d active_lanes=%d valid_lanes=%d enqueue_ops=%d host_submit_ms=%.3f sync_copy_ms=%.3f device_path_ms=%.3f host_gap_ms=%.3f\n",
+                        base, active_lanes, wave_valid_lanes, wave_enqueue_ops, wave_submit_ms, wave_sync_copy_ms,
+                        wave_device_path_ms, wave_submit_ms + wave_sync_copy_ms);
+                fflush(stdout);
+            }
         }
         free(qp_offsets);
         free(uv_offsets);
         }
     }
 
-    if (trace_enabled) {
+    if (timing_enabled) {
         const double wall_ms = monotonic_time_ms() - wall_start_ms;
         const bool parallel_trace = (lane_count > 1);
         if (!parallel_trace) {
@@ -1236,11 +1281,20 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
         }
         double other_ms = wall_ms - submit_ms_total - sync_copy_ms_total - (double)device_path_ms_total;
         if (other_ms < 0.0) other_ms = 0.0;
-        fprintf(stdout,
-                "[HFBDIAG_TRACE_BATCH_CUDA] blocks=%d lanes=%d waves=%d max_nhfb=%d build_ms=%.3f solve_ms=%.3f metadata_ms=%.3f build_path_ms=%.3f solve_path_ms=%.3f metadata_path_ms=%.3f device_path_ms=%.3f host_submit_ms=%.3f host_sync_copy_ms=%.3f info_copy_ms=%.3f wall_ms=%.3f other_ms=%.3f\n",
-                nb, lane_count, wave_count, max_nhfb, build_ms_total, solve_ms_total, metadata_ms_total, build_ms_path_total, solve_ms_path_total,
-                metadata_ms_path_total, device_path_ms_total, submit_ms_total, sync_copy_ms_total, info_copy_ms, wall_ms, other_ms);
-        fflush(stdout);
+        if (trace_enabled) {
+            fprintf(stdout,
+                    "[HFBDIAG_TRACE_BATCH_CUDA] blocks=%d lanes=%d waves=%d max_nhfb=%d build_ms=%.3f solve_ms=%.3f metadata_ms=%.3f build_path_ms=%.3f solve_path_ms=%.3f metadata_path_ms=%.3f device_path_ms=%.3f host_submit_ms=%.3f host_sync_copy_ms=%.3f info_copy_ms=%.3f wall_ms=%.3f other_ms=%.3f\n",
+                    nb, lane_count, wave_count, max_nhfb, build_ms_total, solve_ms_total, metadata_ms_total, build_ms_path_total, solve_ms_path_total,
+                    metadata_ms_path_total, device_path_ms_total, submit_ms_total, sync_copy_ms_total, info_copy_ms, wall_ms, other_ms);
+            fflush(stdout);
+        }
+        if (launch_gap_trace_enabled) {
+            fprintf(stdout,
+                    "[GPU_LAUNCH_GAP] scope=hfbdiag_batch blocks=%d lanes=%d waves=%d enqueue_ops=%d host_submit_ms=%.3f sync_copy_ms=%.3f device_path_ms=%.3f other_ms=%.3f wall_ms=%.3f host_gap_ms=%.3f\n",
+                    nb, lane_count, wave_count, enqueue_ops_total, submit_ms_total, sync_copy_ms_total, device_path_ms_total, other_ms,
+                    wall_ms, submit_ms_total + sync_copy_ms_total + other_ms);
+            fflush(stdout);
+        }
     }
     if (stage_start != nullptr) CHECK_CUDA(cudaEventDestroy(stage_start));
     if (stage_end != nullptr) CHECK_CUDA(cudaEventDestroy(stage_end));

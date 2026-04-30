@@ -1302,7 +1302,7 @@ Contains
     Use UNEDF, Only : finite_range, coulomb_gaussian
     Use HFBTHO_utilities, Only : rkak_golden_handle, hfbdiag_gpu_is_enabled, hfbdiag_gpu_large_is_enabled, hfbdiag_trace_is_enabled, &
                                  gogny_residency_trace_is_enabled, gogny_gpu_broyden_is_enabled, &
-                                 gpu_stage_error_trace_is_enabled, gpu_stage_error_report
+                                 gpu_stage_error_trace_is_enabled, gpu_stage_error_report, gpu_launch_gap_trace_is_enabled
     Use HFBTHO_PNP, Only : iproj
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use Iso_C_Binding, Only : C_Int
@@ -1328,8 +1328,9 @@ Contains
     Integer(ipr) :: wct1,wct2,countrate,countmax
     Integer(ipr) :: wct_tmp1, wct_tmp2
     Integer(C_Int) :: gpu_stage_ierr
-    Real(pr) :: time_diag, time_expect, time_field, time_gamdel
+    Real(pr) :: time_diag, time_expect, time_field, time_gamdel, time_stage_sum, time_cpu_gap
     Logical :: iter_conv, do_broyden, exit_loop, iter_trace_enabled, gogny_residency_trace_enabled_local, projection_like_runtime
+    Logical :: launch_gap_trace_enabled
     Logical :: brin_device_owner, rkak_device_owner, density_device_owner, field_device_owner, broyden_device_owner
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
 
@@ -1375,6 +1376,7 @@ Contains
     iError_in_HO=0; iError_in_THO=0; time=0.0_pr; time5=0.0_pr; iter_fail=0
     iter_conv=.false.; do_broyden=.true.; exit_loop=.false.
     iter_trace_enabled = hfbdiag_trace_is_enabled() .And. (n00 > 12)
+    launch_gap_trace_enabled = gpu_launch_gap_trace_is_enabled()
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     If(maxi == 0) exit_loop=.true.
     Do ite=mini,maxi+2 ! +1 for no broyden, +1 for final printout
@@ -1609,6 +1611,15 @@ Contains
        If(iter_trace_enabled) Then
           Write(*,'(a,a,i0,5(a,es13.5,1x))') '[ITER_TRACE] end', ' iter=', iiter, ' total_seconds=', time, &
                ' diag=', time_diag, ' expect=', time_expect, ' field=', time_field, ' gamdel=', time_gamdel
+          Call Flush(6)
+       End If
+       If(launch_gap_trace_enabled) Then
+          time_stage_sum = time_diag + time_expect + time_field + time_gamdel
+          time_cpu_gap = Max(0.0_pr, time - time_stage_sum)
+          Write(*,'(a,1x,a,i0,6(1x,a,f10.3))') '[GPU_LAUNCH_GAP]', 'iter=', iiter, &
+               'total_ms=', time * 1000.0_pr, 'stage_sum_ms=', time_stage_sum * 1000.0_pr, &
+               'cpu_orchestration_ms=', time_cpu_gap * 1000.0_pr, 'hfbdiag_ms=', time_diag * 1000.0_pr, &
+               'expect_ms=', time_expect * 1000.0_pr, 'field_gamdel_ms=', (time_field + time_gamdel) * 1000.0_pr
           Call Flush(6)
        End If
        If(gogny_residency_trace_enabled_local) Then

@@ -112,6 +112,8 @@ Module HFBTHO_utilities
 
   Logical, Save, Public :: gpu_transfer_audit_enabled = .False.
   Logical, Save :: gpu_transfer_audit_initialized = .False.
+  Logical, Save :: gpu_launch_gap_trace_initialized = .False.
+  Logical, Save :: gpu_launch_gap_trace_enabled = .False.
   Logical, Save :: gpu_stage_error_trace_initialized = .False.
   Logical, Save :: gpu_stage_error_trace_enabled = .False.
   Integer(i8), Save :: gpu_transfer_iter_h2d_bytes = 0_i8, gpu_transfer_iter_d2h_bytes = 0_i8
@@ -306,6 +308,23 @@ Contains
     Call init_gpu_stage_error_trace()
     gpu_stage_error_trace_is_enabled = gpu_stage_error_trace_enabled
   End Function gpu_stage_error_trace_is_enabled
+  !=======================================================================
+  !> Initialize optional GPU launch-gap timing from the environment
+  !=======================================================================
+  Subroutine init_gpu_launch_gap_trace()
+    If(gpu_launch_gap_trace_initialized) Return
+
+    gpu_launch_gap_trace_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_GPU_LAUNCH_GAP_TRACE', gpu_launch_gap_trace_enabled)
+    gpu_launch_gap_trace_initialized = .True.
+  End Subroutine init_gpu_launch_gap_trace
+  !=======================================================================
+  !> Whether optional GPU launch-gap timing is enabled
+  !=======================================================================
+  Logical Function gpu_launch_gap_trace_is_enabled()
+    Call init_gpu_launch_gap_trace()
+    gpu_launch_gap_trace_is_enabled = gpu_launch_gap_trace_enabled
+  End Function gpu_launch_gap_trace_is_enabled
   !=======================================================================
   !> Report a CUDA last-error code at a named stage when tracing is enabled
   !=======================================================================
