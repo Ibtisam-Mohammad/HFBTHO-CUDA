@@ -135,6 +135,8 @@ Module HFBTHO_utilities
   Integer(ipr), Save :: qpvec_shadow_iteration = 1
   Integer(ipr), Save :: qpvec_shadow_isospin = 1
   Integer(ipr), Save :: qpvec_shadow_block = 1
+  Logical, Save :: qpvec_column_shadow_enabled = .False.
+  Integer(ipr), Save :: qpvec_column_shadow_column = 1
   Logical, Save :: qpvec_device_sync_initialized = .False.
   Logical, Save :: qpvec_device_sync_enabled = .False.
   Logical, Save :: hfbdiag_gpu_initialized = .False.
@@ -538,11 +540,15 @@ Contains
     qpvec_shadow_iteration = 1
     qpvec_shadow_isospin = 1
     qpvec_shadow_block = 1
+    qpvec_column_shadow_enabled = .False.
+    qpvec_column_shadow_column = 1
 
     Call load_rkak_golden_logical_env('HFBTHO_QPVEC_SHADOW', qpvec_shadow_enabled)
+    Call load_rkak_golden_logical_env('HFBTHO_QPVEC_COLUMN_SHADOW', qpvec_column_shadow_enabled)
     Call load_rkak_golden_integer_env('HFBTHO_QPVEC_ITER', qpvec_shadow_iteration)
     Call load_rkak_golden_integer_env('HFBTHO_QPVEC_IT', qpvec_shadow_isospin)
     Call load_rkak_golden_integer_env('HFBTHO_QPVEC_IB', qpvec_shadow_block)
+    Call load_rkak_golden_integer_env('HFBTHO_QPVEC_COLUMN', qpvec_column_shadow_column)
 
     env_value = ''
     env_length = 0
@@ -565,6 +571,36 @@ Contains
 
     qpvec_shadow_target_matches = .True.
   End Function qpvec_shadow_target_matches
+  !=======================================================================
+  !> True when the selected-column qp-vector shadow target matches this block
+  !=======================================================================
+  Logical Function qpvec_column_shadow_target_matches(iteration, isospin, ib)
+    Integer(ipr), Intent(In) :: iteration, isospin, ib
+
+    Call init_qpvec_shadow()
+
+    qpvec_column_shadow_target_matches = .False.
+    If(.Not. qpvec_column_shadow_enabled) Return
+    If(iteration /= qpvec_shadow_iteration) Return
+    If(isospin /= qpvec_shadow_isospin) Return
+    If(ib /= qpvec_shadow_block) Return
+
+    qpvec_column_shadow_target_matches = .True.
+  End Function qpvec_column_shadow_target_matches
+  !=======================================================================
+  !> Selected positive-energy qp column for the selected-column shadow mode
+  !=======================================================================
+  Integer(ipr) Function qpvec_column_shadow_column_target()
+    Call init_qpvec_shadow()
+    qpvec_column_shadow_column_target = qpvec_column_shadow_column
+  End Function qpvec_column_shadow_column_target
+  !=======================================================================
+  !> True if any selected-column qp-vector shadow mode is active
+  !=======================================================================
+  Logical Function qpvec_column_shadow_is_enabled()
+    Call init_qpvec_shadow()
+    qpvec_column_shadow_is_enabled = qpvec_column_shadow_enabled
+  End Function qpvec_column_shadow_is_enabled
   !=======================================================================
   !> True if any qp-vector shadow mode is active
   !=======================================================================

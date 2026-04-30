@@ -680,6 +680,44 @@ Contains
     End Subroutine gpu_diagonalize_brin_blocks_device_metadata
 
     ! ------------------------------------------------------------------
+    ! High-Level Bridge: Pull back one selected positive-energy qp column
+    ! plus its scalar metadata from persistent device buffers.
+    ! ------------------------------------------------------------------
+    Subroutine gpu_qp_selected_column_shadow(nd, k, uv_offset, qp_offset, d_Vqp, d_Uqp, d_pn_all, d_qp_eval_all, h_v_col, h_u_col, h_pn, h_qp_eval)
+      Use HFBTHO_utilities, Only : i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
+      Implicit None
+      Integer, Intent(In) :: nd, k, uv_offset, qp_offset
+      Type(C_Ptr), Intent(In) :: d_Vqp, d_Uqp, d_pn_all, d_qp_eval_all
+      Real(8), Intent(Out) :: h_v_col(nd), h_u_col(nd), h_pn, h_qp_eval
+
+      Integer(C_Int) :: c_nd, c_uv_col_offset, c_qp_col_offset
+      Integer :: audit_t0
+      Real(C_Double) :: h_scalar(1)
+
+      c_nd = Int(nd, C_Int)
+      c_uv_col_offset = Int(uv_offset + (k - 1) * nd, C_Int)
+      c_qp_col_offset = Int(qp_offset + k - 1, C_Int)
+
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_get_vector_segment_d2h(c_uv_col_offset, c_nd, d_Vqp, h_v_col)
+      Call gpu_transfer_audit_end('hfbdiag.qp_selected.Vqp', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
+
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_get_vector_segment_d2h(c_uv_col_offset, c_nd, d_Uqp, h_u_col)
+      Call gpu_transfer_audit_end('hfbdiag.qp_selected.Uqp', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
+
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_get_vector_segment_d2h(c_qp_col_offset, 1_C_Int, d_pn_all, h_scalar)
+      Call gpu_transfer_audit_end('hfbdiag.qp_selected.pn', 'D2H', 8_i8, audit_t0)
+      h_pn = h_scalar(1)
+
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_get_vector_segment_d2h(c_qp_col_offset, 1_C_Int, d_qp_eval_all, h_scalar)
+      Call gpu_transfer_audit_end('hfbdiag.qp_selected.eval', 'D2H', 8_i8, audit_t0)
+      h_qp_eval = h_scalar(1)
+    End Subroutine gpu_qp_selected_column_shadow
+
+    ! ------------------------------------------------------------------
     ! High-Level Bridge: Compute blocked-overlap scores on the GPU from
     ! one host reference [U;V] vector and the persistent qp buffers.
     ! ------------------------------------------------------------------

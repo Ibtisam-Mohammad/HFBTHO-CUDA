@@ -1706,6 +1706,7 @@ Contains
     Use HFBTHO_multipole_moments, Only : numberCons
 	    Use HFBTHO_utilities, Only : rkak_golden_handle, rkak_golden_target_matches, rkak_golden_compare_candidate, rkak_shadow_all_is_enabled, &
 		                                 rkak_gpu_takeover_is_enabled, rkak_device_build_is_enabled, qpvec_shadow_target_matches, qpvec_device_sync_is_enabled, &
+		                                 qpvec_column_shadow_target_matches, qpvec_column_shadow_column_target, qpvec_column_shadow_is_enabled, &
 		                                 rkak_golden_mode_is_enabled, qpvec_shadow_is_enabled, block_golden_target_matches, block_golden_handle, &
 		                                   block_gpu_takeover_is_enabled, block_gpu_compare_is_enabled, hfbdiag_gpu_is_enabled, hfbdiag_gpu_large_is_enabled, &
 		                                   force_cpu_densit_is_enabled, hfbdiag_gpu_large_device_qp_is_enabled, metadata_rkak_shadow_is_enabled, &
@@ -1735,22 +1736,24 @@ Contains
     Integer(ipr), Intent(In) :: icanon !< - If 1, computes canonical energies and pairing gaps
 
     Logical :: lpr_pwi,norm_to_improve,has_nan_block,shadow_ready,shadow_all_enabled,takeover_enabled,cpu_rkak_reference_needed,use_device_hfb_build, &
-               qpvec_shadow_enabled, qpvec_device_sync_enabled, qp_metadata_only_block, blocked_block_known, gpu_scalar_metadata_enabled, qpvec_live_sync_enabled, &
+               qpvec_shadow_enabled, qpvec_device_sync_enabled, qpvec_column_shadow_enabled, qp_metadata_only_block, blocked_block_known, gpu_scalar_metadata_enabled, qpvec_live_sync_enabled, &
                block_gpu_takeover_enabled, block_gpu_compare_enabled, block_gpu_scoring_active, metadata_shadow_enabled, metadata_shadow_block, metadata_shadow_ready, &
 	               hfbdiag_trace_enabled_local, large_device_qp_cpu_reference, rkak_device_build_enabled_local, rkak_device_build_completed, &
-                   large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, gogny_residency_trace_enabled_local, projection_like_runtime
+                   large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, gogny_residency_trace_enabled_local, projection_like_runtime, &
+                   qpvec_column_shadow_ready
     Character(Len=1) :: char1,char2,char3
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
                     n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
     Integer(ipr) :: audit_t0,shadow_nd,shadow_kaib,shadow_kdib,shadow_blocked,shadow_ib,takeover_blocks, qpvec_diag_uv_offset, qpvec_block_uv_offset, qpmeta_diag_offset, &
                     brin_block_max_index, brin_size_host, trace_gpu_calls, trace_metadata_calls, trace_qpcol_calls, trace_full_calls, trace_cpu_calls, &
-	                    trace_loop_blocks, device_build_blocks
+	                    trace_loop_blocks, device_build_blocks, qpvec_column_shadow_k
     Integer(C_Long_Long) :: alast_copy_bytes
     Integer :: trace_count_rate, trace_loop_start, trace_loop_end, trace_diag_start, trace_diag_end, trace_host_start, trace_host_end
     Real(pr) :: al,al2,emin,hla,dla,pn,eqpe,ela,enb,ekb,s1,s2,s3,alnorm,sitest,fac1,fac2,fT,exponent, &
                 VL,VU,ABSTOL,buffer,shadow_all_max_rk,shadow_all_max_ak,block_max_rk,block_max_ak,qpvec_max_pos,qpvec_max_pos_swap, &
                 qpvec_max_neg,qpvec_max_neg_swap,qpvec_col_diff, al_ref_hfb, gpu_sum_pn, gpu_emin, gpu_alnorm, trace_loop_seconds, trace_diag_seconds, &
-                trace_gpu_seconds, trace_cpu_seconds
+                trace_gpu_seconds, trace_cpu_seconds, qpvec_column_shadow_pn, qpvec_column_shadow_eval, qpvec_column_cpu_pn, &
+                qpvec_column_max_u, qpvec_column_max_v, qpvec_column_max_uv, qpvec_column_dot, qpvec_column_sign
     Integer(ipr) :: shadow_all_blocks,shadow_all_worst_ib,blocked_ib
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Real(pr), Pointer :: EqpPo(:),VqpPo(:),UqpPo(:),f_T(:)
@@ -1758,7 +1761,7 @@ Contains
     Integer(C_Int), Allocatable :: hfbdiag_batch_id(:), hfbdiag_batch_allibro(:), hfbdiag_batch_info(:)
     Real(pr), Allocatable :: alwork_p(:),eigenv(:),eigenf(:,:),hfbmat(:,:),qp_eval(:),qp_cols(:,:),qp_pn(:)
     Real(pr), Allocatable :: H_diag(:,:),Wmat(:,:),bufmat(:,:),diag_elems(:),Ub(:),Vb(:),rk_shadow(:),ak_shadow(:),rk_shadow_full(:), ak_shadow_full(:), &
-                             qp_u_shadow(:), qp_v_shadow(:), block_overlap_shadow(:), blocked_ref_shadow(:), block_overlap_gpu(:)
+                             qp_u_shadow(:), qp_v_shadow(:), qp_u_col_shadow(:), qp_v_col_shadow(:), block_overlap_shadow(:), blocked_ref_shadow(:), block_overlap_gpu(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active, &
                    d_qp_pn_active, d_qp_eval_active
     Real(pr), External :: DLAMCH
@@ -1784,6 +1787,11 @@ Contains
     use_device_hfb_build = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     qpvec_device_sync_enabled = .False.
+    qpvec_column_shadow_enabled = .False.
+    qpvec_column_shadow_ready = .False.
+    qpvec_column_shadow_k = 1
+    qpvec_column_shadow_pn = zero
+    qpvec_column_shadow_eval = zero
     block_gpu_takeover_enabled = .False.
     block_gpu_compare_enabled = .False.
     gpu_scalar_metadata_enabled = .False.
@@ -1845,6 +1853,7 @@ Contains
          (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_shadow_enabled) .And. (.Not. qpvec_shadow_is_enabled()) .And. &
          (.Not. large_device_qp_cpu_reference)
     large_metadata_batch_enabled = gpu_scalar_metadata_enabled .And. large_device_qp_device_rkak_enabled .And. (iparenti(it) == 0)
+    If(qpvec_column_shadow_is_enabled()) large_metadata_batch_enabled = .False.
 #endif
 
     If(it == 1) Then
@@ -2160,6 +2169,53 @@ Contains
           End If
           If(use_device_hfb_build) Then
              qpvec_shadow_enabled = qpvec_shadow_target_matches(iiter, it, ib)
+             qpvec_column_shadow_enabled = qpvec_column_shadow_target_matches(iiter, it, ib) .And. (n00 > 12) .And. &
+                  (icanon == 0) .And. qpvec_device_sync_enabled
+             qpvec_column_shadow_ready = .False.
+             If(qpvec_column_shadow_enabled) Then
+                qpvec_column_shadow_k = Max(1, Min(nd, qpvec_column_shadow_column_target()))
+                If(Allocated(qp_v_col_shadow)) Deallocate(qp_v_col_shadow)
+                If(Allocated(qp_u_col_shadow)) Deallocate(qp_u_col_shadow)
+                Allocate(qp_v_col_shadow(nd), qp_u_col_shadow(nd))
+                qp_v_col_shadow = zero
+                qp_u_col_shadow = zero
+                qpvec_column_shadow_pn = zero
+                qpvec_column_shadow_eval = zero
+                ier = 0
+                If(hfbdiag_trace_enabled_local) Then
+                   Call system_clock(trace_diag_start, trace_count_rate)
+                   Write(*,'(a,6(a,i0,1x),a)') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, &
+                        ' inner=', inner(it), ' ib=', ib, ' nd=', nd, ' k=', qpvec_column_shadow_k, ' branch=qp_column_shadow_device'
+                   Call Flush(6)
+                End If
+                Call gpu_diagonalize_brin_block_device_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, ier, &
+                     d_qp_pn_active, d_qp_eval_active, qpmeta_diag_offset, d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+                If(ier == 0) Then
+                   Call gpu_qp_selected_column_shadow(nd, qpvec_column_shadow_k, qpvec_block_uv_offset, qpmeta_diag_offset, &
+                        d_RVqp_active, d_RUqp_active, d_qp_pn_active, d_qp_eval_active, qp_v_col_shadow, qp_u_col_shadow, &
+                        qpvec_column_shadow_pn, qpvec_column_shadow_eval)
+                   qpvec_column_shadow_ready = .True.
+                End If
+                If(hfbdiag_trace_enabled_local) Then
+                   Call system_clock(trace_diag_end)
+                   trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
+                   trace_gpu_seconds = trace_gpu_seconds + trace_diag_seconds
+                   trace_gpu_calls = trace_gpu_calls + 1
+                   trace_metadata_calls = trace_metadata_calls + 1
+                   Write(*,'(a,7(a,i0,1x),a,es13.5)') '[HFBDIAG_TRACE_BLOCK] end', ' iter=', iiter, ' it=', it, &
+                        ' inner=', inner(it), ' ib=', ib, ' nd=', nd, ' k=', qpvec_column_shadow_k, ' ier=', ier, &
+                        ' seconds=', trace_diag_seconds
+                   Call Flush(6)
+                End If
+                If(ier /= 0) Then
+                   Write(*,'(a,5(a,i0,1x))') '[QPVEC_COLUMN_SHADOW] device_diag_failed', 'iter=', iiter, 'it=', it, &
+                        'ib=', ib, 'k=', qpvec_column_shadow_k, 'ier=', ier
+                   Call Flush(6)
+                End If
+                qpmeta_diag_offset = qpmeta_diag_offset + nd
+             End If
+          End If
+          If(use_device_hfb_build .And. (.Not. qpvec_column_shadow_enabled)) Then
              qp_metadata_only_block = (icanon == 0) .And. qpvec_device_sync_enabled .And. (.Not. switch_on_temperature) .And. &
                   (numberCons == 0) .And. &
                   (.Not. qpvec_shadow_enabled) .And. (.Not. cpu_rkak_reference_needed) .And. &
@@ -2550,7 +2606,7 @@ Contains
           If (hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. nhfb > 0 .And. &
                (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (.Not. projection_like_runtime) .And. &
                (numberCons == 0) .And. &
-               (.Not. Any(nkblo_INI /= 0))) Then
+               (.Not. Any(nkblo_INI /= 0)) .And. (.Not. qpvec_column_shadow_enabled)) Then
              If(hfbdiag_trace_enabled_local) Then
                 Call system_clock(trace_diag_start, trace_count_rate)
                 Write(*,'(a,5(a,i0,1x),a)') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
@@ -2605,6 +2661,41 @@ Contains
 #endif
           allevvk(ib)%arr(1:nhfb) = eigenv(1:nhfb)
           allhfb(ib)%arr(1:nhfb,1:nhfb) = eigenf(1:nhfb,1:nhfb)
+
+          If(qpvec_column_shadow_ready) Then
+             qpvec_column_dot = zero
+             Do n2=1,nd
+                qpvec_column_dot = qpvec_column_dot + eigenf(n2,nd+qpvec_column_shadow_k) * qp_u_col_shadow(n2) + &
+                     eigenf(nd+n2,nd+qpvec_column_shadow_k) * qp_v_col_shadow(n2)
+             End Do
+             If(qpvec_column_dot < zero) Then
+                qpvec_column_sign = -one
+             Else
+                qpvec_column_sign = one
+             End If
+             qpvec_column_max_u = zero
+             qpvec_column_max_v = zero
+             qpvec_column_cpu_pn = zero
+             Do n2=1,nd
+                qpvec_column_max_u = Max(qpvec_column_max_u, &
+                     Abs(eigenf(n2,nd+qpvec_column_shadow_k) - qpvec_column_sign * qp_u_col_shadow(n2)))
+                qpvec_column_max_v = Max(qpvec_column_max_v, &
+                     Abs(eigenf(nd+n2,nd+qpvec_column_shadow_k) - qpvec_column_sign * qp_v_col_shadow(n2)))
+                qpvec_column_cpu_pn = qpvec_column_cpu_pn + eigenf(nd+n2,nd+qpvec_column_shadow_k)**2
+             End Do
+             qpvec_column_max_uv = Max(qpvec_column_max_u, qpvec_column_max_v)
+             Write(*,'(a,4(a,i0,1x),6(a,es13.5,1x))') '[QPVEC_COLUMN_SHADOW]', 'iter=', iiter, 'it=', it, &
+                  'ib=', ib, 'k=', qpvec_column_shadow_k, 'max_u=', qpvec_column_max_u, 'max_v=', qpvec_column_max_v, &
+                  'max_uv=', qpvec_column_max_uv, 'pn=', Abs(qpvec_column_shadow_pn - qpvec_column_cpu_pn), &
+                  'eval=', Abs(qpvec_column_shadow_eval - eigenv(nd+qpvec_column_shadow_k)), 'dot=', qpvec_column_dot
+             Call Flush(6)
+             If(Allocated(qp_v_col_shadow)) Deallocate(qp_v_col_shadow)
+             If(Allocated(qp_u_col_shadow)) Deallocate(qp_u_col_shadow)
+             qpvec_column_shadow_ready = .False.
+          Else If(qpvec_column_shadow_enabled) Then
+             If(Allocated(qp_v_col_shadow)) Deallocate(qp_v_col_shadow)
+             If(Allocated(qp_u_col_shadow)) Deallocate(qp_u_col_shadow)
+          End If
           
           If(ier /= 0) Then
 #if(USE_OPENMP==1)
