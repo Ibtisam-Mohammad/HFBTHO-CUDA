@@ -6254,7 +6254,7 @@ Contains
                        vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp, &
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp, &
                        debug_solver,neck_constraints,neckLag,alphamix,si,iiter,nbroyden,bbroyden,n00max,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00, &
-                       iLST,PNP_is_on,AMP_is_on
+                       iLST,PNP_is_on,AMP_is_on,skyrme
     Use, Intrinsic :: IEEE_ARITHMETIC
 
     logical, Intent(In) :: WoodsSaxon !< - In the case of the Gogny force, the WS field must not be included
@@ -6289,6 +6289,7 @@ Contains
     Logical :: allow_gogny_gpu_broyden, gpu_broyden_used
     Logical :: do_gogny_broyden_shadow
     Logical :: projection_like_runtime
+    Logical :: gogny_gpu_shadow_requested
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
     Real(pr), Allocatable :: brout_shadow(:)
@@ -6304,6 +6305,7 @@ Contains
     allow_gogny_gpu_broyden = .False.
     gpu_broyden_used = .False.
     do_gogny_broyden_shadow = .False.
+    gogny_gpu_shadow_requested = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     do_brpack_shadow = finite_range .And. brpack_shadow_is_enabled() .And. iiter == brpack_shadow_target_iteration()
@@ -6328,8 +6330,13 @@ Contains
        Select Case(env_value(1:1))
        Case('1','t','T','y','Y')
           gogny_gpu_requested = .True.
+          gogny_gpu_shadow_requested = .True.
        End Select
     End If
+    ! Keep unvalidated Gogny force families on the conservative CPU-owned
+    ! finite-range path. D1/D1p/D1N/READ need force-specific validation before
+    ! the D1S GPU field/pack path can be authoritative for production.
+    If(finite_range .And. Trim(skyrme) /= 'D1S' .And. (.Not. gogny_gpu_shadow_requested)) gogny_gpu_requested = .False.
     brpack_gpu_large_enabled = .True.
     env_value = ''
     env_length = 0

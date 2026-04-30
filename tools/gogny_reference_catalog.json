@@ -1,5 +1,10 @@
 {
   "cases": {
+    "cr50_d1_n08_nocoul": {
+      "reference_root": "../audit_runs/hfb8_d1_cpu_20260430/cpu-gogny",
+      "compare_rows": true,
+      "note": "CPU-Gogny D1 force-family reference. GPU audit is intentionally routed through the conservative non-D1S Gogny fallback until the finite-range GPU path has force-family-specific validation."
+    },
     "cr50_d1s_n08_nocoul": {
       "reference_root": "../audit_runs/gogny_truth_set_phase7_gpu_broyden_cr50_audit_20260420/gpu-audit",
       "compare_rows": false,

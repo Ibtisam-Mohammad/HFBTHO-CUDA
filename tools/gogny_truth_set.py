@@ -561,6 +561,14 @@ def eligible_large_fast_combined(metadata: dict[str, str]) -> bool:
 
 
 def classify_capability(metadata: dict[str, str]) -> tuple[str, str, bool, str]:
+    force_family = normalized_force_family(metadata.get("functional", ""))
+    if force_family in GOGNY_FORCE_FAMILIES and force_family != "D1S":
+        return (
+            "unpromoted-gogny-force-family",
+            "unpromoted-runtime-fallback",
+            True,
+            f"{force_family} finite-range GPU path is not promoted",
+        )
     if has_restart(metadata):
         return ("restart-path", "unpromoted-runtime-fallback", True, "restart/WEL path is not promoted")
     if metadata_bool(metadata, "temperature_on"):

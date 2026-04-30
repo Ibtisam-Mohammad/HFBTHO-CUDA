@@ -11,6 +11,7 @@
     "large-even-even-fast-eligible": "Large even-even zero-temperature unconstrained no-restart no-blocking icou=0 case, also without pairing regularization or TMR pairing.",
     "large-even-even-stable": "Large even-even zero-temperature unconstrained no-restart no-blocking icou=0 case, but not eligible for the fast combined path.",
     "small-or-medium-even-even": "Even-even zero-temperature Gogny case outside the large-core envelope.",
+    "unpromoted-gogny-force-family": "Non-D1S Gogny force-family case routed through conservative finite-range fallback pending force-specific GPU validation.",
     "coulomb-gaussian": "Even-even zero-temperature Coulomb-Gaussian Gogny case.",
     "constrained": "Constraint or neck-enabled case.",
     "odd-blocking": "Blocking-driven odd-A or odd-odd case.",

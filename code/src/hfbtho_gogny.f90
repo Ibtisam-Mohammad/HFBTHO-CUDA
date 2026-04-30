@@ -303,7 +303,7 @@ Contains
     Use HFBTHO_multipole_moments, Only : numberCons
     Use HFBTHO_Gauss, Only : nghl
     Use HFBTHO, Only : nrx,nlx,nbx,nzx,nttx,nzzx,nox,nzz,nrr,nll,nss,noo,ia,id,rk,ak,nz,nr,ns,nl,icou,allibro, &
-                       nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx,Main_State,ndx,wel_file_read_attempted,iiter
+                       nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx,Main_State,ndx,wel_file_read_attempted,iiter,skyrme
                        
     ! Debug Temp Array
     Real(pr), Allocatable :: gamma_gpu_temp(:,:)
@@ -420,6 +420,10 @@ Contains
        If(read_status == 0 .And. gogny_gpu_shadow_iteration == iiter) gogny_gpu_shadow = .True.
     End If
     If(gogny_gpu_shadow .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0)) use_gpu_gogny_path = .True.
+    ! The production finite-range GPU path has D1S validation evidence only.
+    ! Other Gogny force families may still be shadowed for diagnostics, but
+    ! must not become authoritative until they have their own CPU/GPU gates.
+    If(Trim(skyrme) /= 'D1S' .And. (.Not. gogny_gpu_shadow)) use_gpu_gogny_path = .False.
     debug_gogny_sums = .False.
     gpu_stage_trace_enabled = gpu_stage_error_trace_is_enabled()
     env_value = ''
