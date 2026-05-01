@@ -1,0 +1,95 @@
+{
+  "issue": "HFB-65",
+  "date_utc": "2026-05-01",
+  "classification": "read_gpu_shadow_request_guarded_as_cpu_owned_wel_read_boundary",
+  "validation_scope": "smallest_cr50_read_reference_seed_shadow_request",
+  "source_code_changes": true,
+  "physics_source_changes": false,
+  "build_required": true,
+  "is_repair_evidence": true,
+  "is_localization_evidence": true,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "decision": "keep READ finite-range defaults CPU-owned; debug shadow requests now fail closed to host field/pack instead of entering the unsafe READ device finite-range path",
+  "pre_guard_shadow_request": {
+    "command": "HFBTHO_GOGNY_GPU_SHADOW=1 HFBTHO_BRPACK_SHADOW=1 HFBTHO_BRPACK_ITER=1 HFBTHO_GOGNY_FIELD_SHADOW=1 HFBTHO_GOGNY_FIELD_ITER=1 python tools/gpu_serial_run.py --name hfb65-read-shadow-request -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb65_read_shadow_request_20260501",
+    "result": {
+      "status": -11,
+      "solver_status": "ended_marker_missing",
+      "elapsed_sec": 4.6,
+      "rows": "0/58",
+      "rows_physics_diff_status": 1,
+      "backtrace_tail": "__hfbtho_gogny_MOD_gogny_matrix_elements.part.0 -> gamdel_gogny -> gamdel -> hfbtho_dft_solver",
+      "interpretation": "forcing the READ finite-range device shadow branch is unsafe before a READ/WEL-specific matrix-state rehydration repair"
+    }
+  },
+  "implementation": {
+    "file": "code/src/hfbtho_gogny.f90",
+    "summary": "When HFBTHO_GOGNY_GPU_SHADOW is requested for a WEL/READ finite-range run, emit an explicit GOGNY_GPU_SHADOW diagnostic and force the existing CPU-owned path."
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings"
+  },
+  "smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb65-posttrim-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb65_posttrim_cr50_nocoul_smoke_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 14.2,
+      "ehfb": -542.724908,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.172,
+      "d2h_mib": 15.666
+    }
+  },
+  "guarded_read_shadow_request": {
+    "command": "HFBTHO_GOGNY_GPU_SHADOW=1 HFBTHO_BRPACK_SHADOW=1 HFBTHO_BRPACK_ITER=1 HFBTHO_GOGNY_FIELD_SHADOW=1 HFBTHO_GOGNY_FIELD_ITER=1 python tools/gpu_serial_run.py --name hfb65-read-shadow-posttrim -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb65_read_shadow_posttrim_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.8,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "58/58",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "idle",
+      "gpu_max_mem_mib": 3359,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "restart_seed_policy": "reference_root",
+      "restart_seed_sha256": "cda66db8d28e2a11e56e37e107725e6e6a66062a7a63f51940bebe7fca1da5e0",
+      "diagnostic": "[GOGNY_GPU_SHADOW] READ finite-range device shadow disabled: CPU-owned WEL/READ boundary"
+    }
+  },
+  "final_observable_compare": {
+    "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run hfb65=audit_runs/hfb65_read_shadow_posttrim_20260501/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 0.0,
+    "zero_diff_components": [
+      "requested_part_numbers",
+      "unproj_part_numbers",
+      "delta_pwi",
+      "pairing_energy",
+      "kinetic_energy",
+      "spin_orbit_energy",
+      "finite_range_direct",
+      "finite_range_exchange",
+      "finite_range_total",
+      "finite_range_pairing",
+      "coulomb_total",
+      "total_energy"
+    ]
+  },
+  "residency_policy": {
+    "field_path": "host",
+    "pack_fallback": "yes",
+    "brin": "host",
+    "rkak": "host",
+    "density": "host",
+    "fields": "host",
+    "broyden": "cpu",
+    "interpretation": "READ/WEL validation is row-clean and component-clean only on the CPU-owned host-field path. No READ GPU finite-range field ownership, speedup, or default promotion is accepted."
+  },
+  "repair_path": "A future READ GPU-residency issue must add READ/WEL-specific finite-range matrix/device-state rehydration and a dedicated shadow harness that reaches GOGNY_GPU_SHADOW matrix and brout comparisons without entering the pre-guard segfault path."
+}

@@ -419,6 +419,12 @@ Contains
        Read(env_value(1:env_length), *, Iostat=read_status) gogny_gpu_shadow_iteration
        If(read_status == 0 .And. gogny_gpu_shadow_iteration == iiter) gogny_gpu_shadow = .True.
     End If
+    If((wel_file_read_attempted .Or. Trim(skyrme) == 'READ') .And. gogny_gpu_shadow) Then
+       Write(*,'(a)') '[GOGNY_GPU_SHADOW] READ finite-range device shadow disabled: CPU-owned WEL/READ boundary'
+       Call Flush(6)
+       gogny_gpu_shadow = .False.
+       use_gpu_gogny_path = .False.
+    End If
     If(gogny_gpu_shadow .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0)) use_gpu_gogny_path = .True.
     ! The production finite-range GPU path has D1S validation evidence only.
     ! Other Gogny force families may still be shadowed for diagnostics, but
