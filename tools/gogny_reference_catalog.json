@@ -50,6 +50,11 @@
       "compare_rows": true,
       "note": "CPU-Gogny finite-temperature D1S reference. Current GPU audit records fallback behavior for occupations, entropy, and free-energy-related terms; finite-temperature GPU residency is not promoted."
     },
+    "ca48_d1s_n08_temp_t05_weakpair": {
+      "reference_root": "../audit_runs/hfb42_ca48_temp_weakpair_cpu_20260501/cpu-gogny",
+      "compare_rows": true,
+      "note": "CPU-Gogny finite-temperature D1S pairing-collapse reference. HFB-42 records zero neutron/proton pairing gaps, zero pairing energy, convergence behavior, and current GPU-audit fallback behavior; finite-temperature GPU residency is not promoted."
+    },
     "cr51_d1s_n08_blockn_specific": {
       "reference_root": "../audit_runs/hfb12_cr51_blockn_cpu_20260430/cpu-gogny",
       "compare_rows": true,

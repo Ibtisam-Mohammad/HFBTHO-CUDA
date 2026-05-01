@@ -136,6 +136,13 @@
       "timeout_sec": 600
     },
     {
+      "name": "ca48_d1s_n08_temp_t05_weakpair",
+      "namelist": "../data/hfbtho_NAMELIST_Ca48_N08_gogny_temp_weakPair.dat",
+      "description": "Ca48 D1S finite-temperature weak-pairing no-Coulomb coverage case",
+      "tags": ["even-even", "finite-temp", "weak-pairing", "pairing-collapse", "no-coulomb", "small"],
+      "timeout_sec": 600
+    },
+    {
       "name": "cr51_d1s_n08_blockn_specific",
       "namelist": "../data/hfbtho_NAMELIST_Cr51_N08_gogny_blockN.dat",
       "description": "Cr51 D1S specific odd-neutron blocking no-Coulomb coverage case",
