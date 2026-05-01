@@ -302,6 +302,7 @@ Contains
     Use Iso_C_Binding
     Use HFBTHO_multipole_moments, Only : numberCons
     Use HFBTHO_Gauss, Only : nghl
+    Use HFBTHO_utilities, Only : read_wel_upstream_trace_in_range
     Use HFBTHO, Only : nrx,nlx,nbx,nzx,nttx,nzzx,nox,nzz,nrr,nll,nss,noo,ia,id,rk,ak,nz,nr,ns,nl,icou,allibro, &
                        nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx,Main_State,ndx,wel_file_read_attempted,iiter,skyrme,nkblo_INI
                        
@@ -331,6 +332,7 @@ Contains
     Logical :: read_wel_shadow_enabled
     Logical :: read_wel_device_field_enabled
     Logical :: read_wel_shadow_matrix_ready
+    Logical :: read_wel_upstream_trace_active
     Logical :: debug_gogny_sums
     Logical :: gpu_stage_trace_enabled
     Integer(ipr) :: gogny_gpu_shadow_iteration
@@ -393,6 +395,7 @@ Contains
     read_wel_shadow_enabled = .False.
     read_wel_device_field_enabled = .False.
     read_wel_shadow_matrix_ready = .False.
+    read_wel_upstream_trace_active = .False.
     env_value = ''
     env_length = 0
     env_status = 0
@@ -479,6 +482,8 @@ Contains
           use_gpu_gogny_path = .False.
        End If
     End If
+    read_wel_upstream_trace_active = read_wel_case .And. read_wel_device_field_enabled .And. &
+         read_wel_upstream_trace_in_range(iiter)
     If(gogny_gpu_shadow .And. ((.Not. wel_file_read_attempted) .Or. read_wel_shadow_enabled) .And. &
          (numberCons == 0)) use_gpu_gogny_path = .True.
     If(read_wel_case .And. read_wel_shadow_enabled .And. (.Not. gogny_gpu_shadow)) Then
@@ -705,7 +710,7 @@ Contains
              Call gpu_stage_error_report(iiter, 'gamdel_gogny.after_pack', Int(gpu_stage_ierr, ipr))
           End If
              
-          If(gogny_gpu_shadow) Then
+          If(gogny_gpu_shadow .Or. read_wel_upstream_trace_active) Then
              Allocate(gamma_gpu_dir(Size(gamma_g_dir,1), Size(gamma_g_dir,2)))
              Allocate(gamma_gpu_exc(Size(gamma_g_exc,1), Size(gamma_g_exc,2)))
              Allocate(delta_gpu_dir(Size(delta_g_dir,1), Size(delta_g_dir,2)))
@@ -729,7 +734,7 @@ Contains
           gogny_fields_device_authoritative = .Not. gogny_gpu_shadow
        ! ------------------------------------------
 #if(USE_GPU==1)
-        If(.Not. gogny_gpu_shadow) goto 9999
+        If((.Not. gogny_gpu_shadow) .And. (.Not. read_wel_upstream_trace_active)) goto 9999
 #endif
     End If
     End If
@@ -1414,6 +1419,11 @@ Contains
 #endif
 
     If(gogny_gpu_shadow_ready) Then
+       If(read_wel_upstream_trace_active) Then
+          Write(*,'(a,1x,a,i0,1x,a)') '[READ_WEL_UPSTREAM_TRACE]', 'iter=', iiter, &
+               'stage=same_iteration_cpu_vs_device_field_pack'
+          Call Flush(6)
+       End If
        Call gogny_shadow_report_matrix('gamma_g_dir', iiter, gamma_g_dir, gamma_gpu_dir)
        Call gogny_shadow_report_matrix('gamma_g_exc', iiter, gamma_g_exc, gamma_gpu_exc)
        Call gogny_shadow_report_matrix('delta_g_dir', iiter, delta_g_dir, delta_gpu_dir)

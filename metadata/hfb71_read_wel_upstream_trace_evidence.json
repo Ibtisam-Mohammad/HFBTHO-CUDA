@@ -1,0 +1,173 @@
+{
+  "issue": "HFB-71",
+  "date_utc": "2026-05-01",
+  "classification": "read_wel_upstream_residual_trajectory_localization",
+  "validation_scope": "cr50_read_reference_seed_device_field_device_broyden_upstream_trace",
+  "source_code_changes": true,
+  "build_required": true,
+  "is_localization_evidence": true,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "opt_in_controls": {
+    "device_field": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1",
+    "device_broyden": "HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1",
+    "upstream_trace": "HFBTHO_READ_WEL_UPSTREAM_TRACE=1",
+    "trace_start": "HFBTHO_READ_WEL_UPSTREAM_TRACE_START=43",
+    "trace_end": "HFBTHO_READ_WEL_UPSTREAM_TRACE_END=45",
+    "default_behavior_changed": false
+  },
+  "decision": "The HFB-71 trace rejects same-iteration READ/WEL device-field construction and field-to-residual packing as the row-44 drift source. For the candidate trajectory, CPU and GPU field/pack results agree to roundoff at iterations 43-45, but the device pre-Broyden residual norms already differ from the CPU-authoritative HFB-69 trajectory. The remaining repair target is the trajectory state entering field evaluation, such as brin/rk/ak/density feedback, or a fully consistent device-owned HFB/density/field/Broyden loop.",
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings"
+  },
+  "smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb71-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb71_cr50_nocoul_smoke_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 29.8,
+      "ehfb": -542.724908,
+      "rows": "96/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.182,
+      "d2h_mib": 25.871
+    }
+  },
+  "default_boundary_regression": {
+    "command": "python tools/gpu_serial_run.py --name hfb71-read-default-boundary -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb71_read_default_boundary_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.7,
+      "ehfb": -542.511204,
+      "rows": "58/58",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "residency": "CPU-owned default boundary; no READ/WEL device-field or device-Broyden opt-ins enabled"
+    }
+  },
+  "upstream_trace_run": {
+    "command": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 HFBTHO_READ_WEL_UPSTREAM_TRACE=1 HFBTHO_READ_WEL_UPSTREAM_TRACE_START=43 HFBTHO_READ_WEL_UPSTREAM_TRACE_END=45 python tools/gpu_serial_run.py --name hfb71-read-wel-upstream-trace -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb71_read_wel_upstream_trace_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.5,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "56/58",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 83.3,
+      "gpu_max_mem_mib": 3000,
+      "h2d_mib": 18.523,
+      "d2h_mib": 2.281,
+      "top_transfer_1": "H2D:expect_fr.rk:9.1MiB/56x",
+      "top_transfer_2": "H2D:expect_fr.ak:9.1MiB/56x",
+      "top_transfer_3": "D2H:gamdel.read_wel_device_broyden_brin:2.2MiB/54x",
+      "steady_residency": "field_path=device pack_fallback=yes brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=no broyden=gpu; iter trace reports brin=device rkak=device density=host fields=device broyden=gpu"
+    }
+  },
+  "same_iteration_field_pack_shadow": {
+    "interpretation": "For the candidate trajectory at iterations 43-45, CPU recomputation and device field/pack output match to roundoff. This excludes same-input device finite-range field construction and pack math as the visible row-44 drift source.",
+    "iter_43": {
+      "gamma_g_dir_max_abs": 4.263256414560601e-13,
+      "gamma_g_exc_max_abs": 2.9309887850104133e-14,
+      "delta_g_dir_max_abs": 8.881784197001252e-16,
+      "coulomb_max_abs": 0.0,
+      "brout_after_gogny_max_abs": 4.334310688136611e-13,
+      "device_pre_broyden_residual_l2": 8.932677e-09,
+      "device_pre_broyden_residual_max": 1.421697e-09,
+      "device_vs_host_brout_max_abs": 4.334311e-13
+    },
+    "iter_44": {
+      "gamma_g_dir_max_abs": 3.979039320256561e-13,
+      "gamma_g_exc_max_abs": 3.730349362740526e-14,
+      "delta_g_dir_max_abs": 8.881784197001252e-16,
+      "coulomb_max_abs": 0.0,
+      "brout_after_gogny_max_abs": 3.694822225952521e-13,
+      "device_pre_broyden_residual_l2": 3.585683e-08,
+      "device_pre_broyden_residual_max": 5.886392e-09,
+      "device_vs_host_brout_max_abs": 3.694822e-13
+    },
+    "iter_45": {
+      "gamma_g_dir_max_abs": 4.263256414560601e-13,
+      "gamma_g_exc_max_abs": 3.197442310920451e-14,
+      "delta_g_dir_max_abs": 8.881784197001252e-16,
+      "coulomb_max_abs": 0.0,
+      "brout_after_gogny_max_abs": 4.121147867408581e-13,
+      "device_pre_broyden_residual_l2": 6.978279e-08,
+      "device_pre_broyden_residual_max": 1.153001e-08,
+      "device_vs_host_brout_max_abs": 4.121148e-13
+    }
+  },
+  "cpu_authoritative_hfb69_comparison": {
+    "command": "rg \"READ_WEL_BROYDEN_TRACE.*stage=pre_broyden|READ_WEL_BROYDEN_RESULT\" audit_runs/hfb69_read_wel_broyden_trace_cpu_ref_20260501/cpu-gogny/cr50_read_n08_nocoul/run.log",
+    "iter_43": {
+      "cpu_residual_l2": 1.165931e-08,
+      "cpu_residual_max": 1.862638e-09
+    },
+    "iter_44": {
+      "cpu_residual_l2": 2.680410e-08,
+      "cpu_residual_max": 4.419633e-09
+    },
+    "iter_45": {
+      "cpu_residual_l2": 6.385443e-08,
+      "cpu_residual_max": 1.057501e-08
+    }
+  },
+  "row_drift": {
+    "command": "diff -u audit_runs/hfb71_read_wel_upstream_trace_20260501/gpu-audit/cr50_read_n08_nocoul/reference_rows_physics.txt audit_runs/hfb71_read_wel_upstream_trace_20260501/gpu-audit/cr50_read_n08_nocoul/current_rows_physics.txt | sed -n '1,180p'",
+    "first_visible_row": 44,
+    "summary": "The candidate changes row 44 residual from 0.00000000 to 0.00000001 and compresses the late tail to 54B/54N instead of CPU 56B/56N."
+  },
+  "final_observable_compare": {
+    "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run hfb71=audit_runs/hfb71_read_wel_upstream_trace_20260501/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 1.475e-09,
+    "zero_diff_components": [
+      "requested_part_numbers",
+      "unproj_part_numbers",
+      "delta_pwi",
+      "pairing_energy",
+      "kinetic_energy",
+      "spin_orbit_energy",
+      "finite_range_direct",
+      "finite_range_exchange",
+      "finite_range_total",
+      "finite_range_pairing",
+      "coulomb_total",
+      "coulomb_direct",
+      "coulomb_exchange",
+      "coulomb_pairing",
+      "entropy",
+      "total_energy"
+    ],
+    "nonzero_printed_delta": {
+      "component": "sum_canonical_ev2",
+      "max_abs_diff": 1.475e-09
+    }
+  },
+  "suite_compare": {
+    "command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb61_cr50_read_cpu_20260501/suite_summary.tsv --candidate-summary audit_runs/hfb71_read_wel_upstream_trace_20260501/suite_summary.tsv",
+    "result": {
+      "baseline_status": "ended_without_errors",
+      "candidate_status": "ended_without_errors",
+      "baseline_sec": 4.6,
+      "candidate_sec": 5.5,
+      "reported_speedup": 0.836,
+      "speedup_interpretation": "rejected_as_speedup_evidence",
+      "delta_energy": 0.0,
+      "rows": "56/58",
+      "candidate_gpu_shape": "sustained",
+      "candidate_active10": 83.3,
+      "candidate_max_mem_mib": 3000,
+      "candidate_h2d_mib": 18.523,
+      "candidate_d2h_mib": 2.281
+    }
+  },
+  "next_narrow_hypothesis": "The remaining row drift is upstream of same-input READ/WEL finite-range field and pack math. Trace brin/rk/ak/density inputs entering iterations 43-45, or test a fully consistent device-owned HFB/density/field/Broyden loop, before any further READ/WEL device-field promotion attempt."
+}

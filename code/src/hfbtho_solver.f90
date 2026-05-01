@@ -6380,6 +6380,7 @@ Contains
                                  hfbdiag_gpu_large_is_enabled, gogny_large_gpu_field_runtime_is_active, &
                                  gogny_broyden_shadow_is_enabled, gogny_broyden_shadow_target_iteration, &
                                  gogny_broyden_shadow_report, read_wel_broyden_trace_in_range, &
+                                 read_wel_upstream_trace_in_range, &
                                  read_wel_broyden_trace_state_report, read_wel_broyden_trace_delta_report, &
                                  read_wel_broyden_trace_result_report, read_wel_device_broyden_is_enabled
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
@@ -6425,6 +6426,7 @@ Contains
     Logical :: do_gogny_broyden_shadow
     Logical :: read_wel_broyden_trace_active
     Logical :: read_wel_device_broyden_active
+    Logical :: read_wel_upstream_trace_active
     Logical :: projection_like_runtime
     Logical :: gogny_gpu_shadow_requested
     Character(Len=32) :: env_value
@@ -6446,6 +6448,7 @@ Contains
     do_gogny_broyden_shadow = .False.
     read_wel_broyden_trace_active = .False.
     read_wel_device_broyden_active = .False.
+    read_wel_upstream_trace_active = .False.
     read_wel_broyden_size = 0
     gogny_gpu_shadow_requested = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
@@ -6863,8 +6866,10 @@ Contains
           Else
              read_wel_broyden_size = nhhdim4+lambdaMax
           End If
+          read_wel_upstream_trace_active = finite_range .And. wel_file_read_attempted .And. &
+               read_wel_upstream_trace_in_range(iiter)
           read_wel_broyden_trace_active = finite_range .And. wel_file_read_attempted .And. &
-               read_wel_broyden_trace_in_range(iiter)
+               (read_wel_broyden_trace_in_range(iiter) .Or. read_wel_upstream_trace_active)
           If(read_wel_broyden_trace_active) Then
              If(Allocated(read_wel_trace_brout_before)) Deallocate(read_wel_trace_brout_before)
              If(Allocated(read_wel_trace_brin_before)) Deallocate(read_wel_trace_brin_before)
@@ -6889,6 +6894,17 @@ Contains
                    Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
                    Call gpu_transfer_audit_end('gamdel.read_wel_device_broyden_seed', 'H2D', Int(Size(brin), i8) * 8_i8, audit_t0)
                 End If
+                If(read_wel_broyden_trace_active) Then
+                   If(Allocated(read_wel_trace_device_brout)) Deallocate(read_wel_trace_device_brout)
+                   Allocate(read_wel_trace_device_brout(read_wel_broyden_size))
+                   read_wel_trace_device_brout(:) = zero
+                   Call gpu_get_matrix_d2h(Int(read_wel_broyden_size, C_Int), 1_C_Int, Main_State%d_brout, &
+                        read_wel_trace_device_brout)
+                   Call read_wel_broyden_trace_state_report(iiter, 'device_pre_broyden', read_wel_trace_device_brout, &
+                        brin(1:read_wel_broyden_size))
+                   Call read_wel_broyden_trace_delta_report(iiter, 'device_pre_broyden_host_delta', &
+                        'device_brout', 'host_brout', read_wel_trace_device_brout, read_wel_trace_brout_before)
+                End If
                 If(neck_constraints) Then
                    Call gpu_broyden_update(Int(read_wel_broyden_size, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), &
                         Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
@@ -6907,6 +6923,7 @@ Contains
                 Call read_wel_broyden_trace_result_report(iiter, si, bbroyden)
                 Call read_wel_broyden_trace_delta_report(iiter, 'device_broyden_brin_update', 'post_brin', 'pre_brin', &
                      brin(1:read_wel_broyden_size), read_wel_trace_brin_before)
+                If(Allocated(read_wel_trace_device_brout)) Deallocate(read_wel_trace_device_brout)
                 If(Allocated(read_wel_trace_brout_before)) Deallocate(read_wel_trace_brout_before)
                 If(Allocated(read_wel_trace_brin_before)) Deallocate(read_wel_trace_brin_before)
              End If

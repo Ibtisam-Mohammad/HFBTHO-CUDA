@@ -177,6 +177,10 @@ Module HFBTHO_utilities
   Logical, Save :: read_wel_broyden_trace_enabled = .False.
   Integer(ipr), Save :: read_wel_broyden_trace_start = 43
   Integer(ipr), Save :: read_wel_broyden_trace_end = 45
+  Logical, Save :: read_wel_upstream_trace_initialized = .False.
+  Logical, Save :: read_wel_upstream_trace_enabled = .False.
+  Integer(ipr), Save :: read_wel_upstream_trace_start = 43
+  Integer(ipr), Save :: read_wel_upstream_trace_end = 45
   Logical, Save :: metadata_rkak_shadow_initialized = .False.
   Logical, Save :: metadata_rkak_shadow_enabled = .False.
   Integer(ipr), Save :: metadata_rkak_shadow_iteration = 1
@@ -984,6 +988,30 @@ Contains
     read_wel_broyden_trace_in_range = read_wel_broyden_trace_enabled .And. &
          iteration >= read_wel_broyden_trace_start .And. iteration <= read_wel_broyden_trace_end
   End Function read_wel_broyden_trace_in_range
+  !=======================================================================
+  !> Initialize optional READ/WEL upstream device-field trace window
+  !=======================================================================
+  Subroutine init_read_wel_upstream_trace()
+    If(read_wel_upstream_trace_initialized) Return
+    read_wel_upstream_trace_enabled = .False.
+    read_wel_upstream_trace_start = 43
+    read_wel_upstream_trace_end = 45
+    Call load_rkak_golden_logical_env('HFBTHO_READ_WEL_UPSTREAM_TRACE', read_wel_upstream_trace_enabled)
+    Call load_rkak_golden_integer_env('HFBTHO_READ_WEL_UPSTREAM_TRACE_START', read_wel_upstream_trace_start)
+    Call load_rkak_golden_integer_env('HFBTHO_READ_WEL_UPSTREAM_TRACE_END', read_wel_upstream_trace_end)
+    If(read_wel_upstream_trace_end < read_wel_upstream_trace_start) read_wel_upstream_trace_end = read_wel_upstream_trace_start
+    read_wel_upstream_trace_initialized = .True.
+  End Subroutine init_read_wel_upstream_trace
+  !=======================================================================
+  !> Whether the READ/WEL upstream device-field trace is enabled here
+  !=======================================================================
+  Logical Function read_wel_upstream_trace_in_range(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_read_wel_upstream_trace()
+    read_wel_upstream_trace_in_range = read_wel_upstream_trace_enabled .And. &
+         iteration >= read_wel_upstream_trace_start .And. iteration <= read_wel_upstream_trace_end
+  End Function read_wel_upstream_trace_in_range
   !=======================================================================
   !> Report brout/brin state entering or leaving CPU Broyden
   !=======================================================================
