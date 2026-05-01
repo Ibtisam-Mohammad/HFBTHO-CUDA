@@ -88,7 +88,7 @@
     "cr50_read_n08_nocoul": {
       "reference_root": "../audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny",
       "compare_rows": true,
-      "note": "CPU-Gogny READ force-family reference seeded from the Cr50 D1S WEL scratch output after HFB-61 rehydrates built-in Gogny Gaussian constants before post-read finite-range allocation. Current GPU audit is final-observable clean but row-drifting, so READ remains unpromoted."
+      "note": "CPU-Gogny READ force-family reference seeded from the Cr50 D1S WEL scratch output after HFB-61 rehydrates built-in Gogny Gaussian constants before post-read finite-range allocation. HFB-64 makes READ validation use the CPU-authoritative reference WEL seed; that path is row-clean but remains CPU-owned host-field fallback evidence, so READ remains unpromoted."
     },
     "dy152_d1s_n14_q20": {
       "reference_root": "../audit_runs/gogny_truth_set_phase7_audit_20260419/gpu-audit",

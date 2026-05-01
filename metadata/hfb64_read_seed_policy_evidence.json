@@ -1,0 +1,121 @@
+{
+  "issue": "HFB-64",
+  "date_utc": "2026-05-01",
+  "classification": "read_validation_uses_cpu_authoritative_reference_seed_policy",
+  "validation_scope": "implementation_validation_runner_seed_policy",
+  "source_code_changes": true,
+  "physics_source_changes": false,
+  "build_required": true,
+  "is_repair_evidence": true,
+  "is_localization_evidence": true,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "decision": "enforce explicit CPU-authoritative seed policy for READ validation instead of treating the row-drifting gpu-audit scratch seed as authoritative",
+  "read_cpu_baseline_ready": true,
+  "read_reference_seed_policy_enabled": true,
+  "read_reference_seed_policy_row_clean": true,
+  "read_final_observables_clean": true,
+  "read_gpu_residency_promoted": false,
+  "implementation": {
+    "tool": "tools/gogny_truth_set.py",
+    "manifest": "tools/gogny_truth_set_broad_matrix_manifest.json",
+    "summary": "Add manifest-controlled seed_from_reference_root support and enable it only for cr50_read_n08_nocoul so READ validation copies the CPU-authoritative scratch WEL seed from --reference-root."
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings"
+  },
+  "smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb64-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb64_cr50_nocoul_smoke_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 26.0,
+      "ehfb": -542.724909,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.181,
+      "d2h_mib": 24.529
+    }
+  },
+  "read_reference_seed_gpu_audit": {
+    "command": "python tools/gpu_serial_run.py --name hfb64-read-reference-seed-gpu-audit -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb64_read_reference_seed_gpu_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.7,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "58/58",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "gpu_max_mem_mib": 3351,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "restart_seed_policy": "reference_root",
+      "restart_seed_source": "audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_d1s_n08_restart_scratch/hfbtho_output.hel",
+      "restart_seed_sha256": "cda66db8d28e2a11e56e37e107725e6e6a66062a7a63f51940bebe7fca1da5e0"
+    }
+  },
+  "suite_compare": {
+    "command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb61_cr50_read_cpu_20260501/suite_summary.tsv --candidate-summary audit_runs/hfb64_read_reference_seed_gpu_20260501/suite_summary.tsv",
+    "result": {
+      "baseline_status": "ended_without_errors",
+      "candidate_status": "ended_without_errors",
+      "baseline_sec": 4.6,
+      "candidate_sec": 4.7,
+      "reported_speedup": 0.979,
+      "speedup_interpretation": "rejected_as_speedup_evidence",
+      "delta_energy": 0.0,
+      "rows": "58/58",
+      "candidate_gpu_shape": "tiny_bursts",
+      "candidate_max_mem_mib": 3351,
+      "candidate_h2d_mib": 0.0,
+      "candidate_d2h_mib": 0.0
+    }
+  },
+  "final_observable_compare": {
+    "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run gpu=audit_runs/hfb64_read_reference_seed_gpu_20260501/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 0.0,
+    "zero_diff_components": [
+      "sum_canonical_ev2",
+      "requested_part_numbers",
+      "unproj_part_numbers",
+      "delta_pwi",
+      "pairing_energy",
+      "kinetic_energy",
+      "finite_range_direct",
+      "finite_range_exchange",
+      "finite_range_total",
+      "finite_range_pairing",
+      "coulomb_total",
+      "coulomb_direct",
+      "coulomb_exchange",
+      "coulomb_pairing",
+      "entropy",
+      "total_energy"
+    ]
+  },
+  "coverage_check": {
+    "command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny | rg 'READ|Coverage gaps|force-family|restart'",
+    "result": {
+      "force_family_READ": "ready",
+      "physics_variant_restart": "ready",
+      "coverage_gaps": "2/25"
+    }
+  },
+  "residency_policy": {
+    "field_path": "host",
+    "rkak": "host",
+    "density": "host",
+    "fields": "host",
+    "broyden": "cpu",
+    "interpretation": "READ validation is row-clean with the CPU-authoritative reference seed, but remains CPU-owned host-field fallback evidence and does not promote READ GPU residency."
+  },
+  "rejected_outcomes": [
+    "gpu-generated scratch seed as READ row reference",
+    "READ GPU residency promotion",
+    "READ speedup evidence",
+    "READ default promotion"
+  ]
+}

@@ -46,6 +46,7 @@ class CaseSpec:
     compare_rows: bool | None = None
     seed_from_case: str | None = None
     seed_file: str = "hfbtho_output.hel"
+    seed_from_reference_root: bool = False
 
 
 @dataclass(frozen=True)
@@ -159,6 +160,7 @@ SUMMARY_FIELDS = (
     "reference_root",
     "rows_policy",
     "restart_seed_from_case",
+    "restart_seed_policy",
     "restart_seed_source",
     "restart_seed_sha256",
     "status",
@@ -462,6 +464,7 @@ def load_cases(manifest: Path | None) -> list[CaseSpec]:
                 compare_rows=(bool(item["compare_rows"]) if "compare_rows" in item else None),
                 seed_from_case=item.get("seed_from_case"),
                 seed_file=str(item.get("seed_file", "hfbtho_output.hel")),
+                seed_from_reference_root=bool(item.get("seed_from_reference_root", False)),
             )
         )
     return cases
@@ -1064,6 +1067,19 @@ def find_reference(case: CaseSpec, reference_root: Path | None) -> Path | None:
     return None
 
 
+def find_reference_seed(seed_case: str, seed_file: str, reference_root: Path | None) -> Path | None:
+    if reference_root is None:
+        return None
+    candidates = [
+        reference_root / seed_case / seed_file,
+        reference_root / "data" / "outputs" / "reference_extracted" / seed_case / seed_file,
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def coverage_inventory(cases: list[CaseSpec], catalog: dict[str, ReferenceSpec]) -> list[dict[str, object]]:
     inventory: list[dict[str, object]] = []
     for case in cases:
@@ -1265,10 +1281,22 @@ def run_case(
         shutil.rmtree(run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(case.namelist, run_dir / "hfbtho_NAMELIST.dat")
+    restart_seed_policy = ""
     restart_seed_source = ""
     restart_seed_sha256 = ""
     if case.seed_from_case:
-        seed_source = output_root / mode / case.seed_from_case / case.seed_file
+        if case.seed_from_reference_root and reference_root is not None:
+            seed_source = find_reference_seed(case.seed_from_case, case.seed_file, reference_root)
+            restart_seed_policy = "reference_root"
+            if seed_source is None:
+                raise FileNotFoundError(
+                    f"missing reference restart seed for {case.name}: "
+                    f"seed_from_case={case.seed_from_case!r} seed_file={case.seed_file!r} "
+                    f"reference_root={reference_root}"
+                )
+        else:
+            seed_source = output_root / mode / case.seed_from_case / case.seed_file
+            restart_seed_policy = "same_mode_output"
         if not seed_source.exists():
             raise FileNotFoundError(
                 f"missing restart seed for {case.name}: {seed_source} "
@@ -1340,6 +1368,7 @@ def run_case(
         "reference_root": relpath(reference_root) if reference_root is not None else "",
         "rows_policy": "compare" if compare_rows else "skip",
         "restart_seed_from_case": case.seed_from_case or "",
+        "restart_seed_policy": restart_seed_policy,
         "restart_seed_source": restart_seed_source,
         "restart_seed_sha256": restart_seed_sha256,
         "status": str(status),
