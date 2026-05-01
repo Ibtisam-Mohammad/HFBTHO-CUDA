@@ -1,0 +1,103 @@
+{
+  "issue": "HFB-79",
+  "date_utc": "2026-05-01",
+  "classification": "read_wel_full_device_feedback_loop_rejected_prototype",
+  "validation_scope": "cr50_read_reference_seed_full_device_loop_default_off_probe",
+  "source_code_changes": true,
+  "build_required": true,
+  "is_localization_evidence": true,
+  "is_rejected_repair_evidence": true,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "opt_in_controls": {
+    "full_device_loop": "HFBTHO_READ_WEL_FULL_DEVICE_LOOP=1",
+    "device_field": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1",
+    "device_broyden": "HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1",
+    "residency_trace": "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+    "default_behavior_changed": false
+  },
+  "implementation": {
+    "files": [
+      "code/src/hfbtho_utilities.f90",
+      "code/src/hfbtho_solver.f90"
+    ],
+    "summary": "Adds a default-off READ/WEL full-loop validation flag that relaxes the WEL/read HFBdiag, rk/ak, density, residual-pack, and device-Broyden host-mirror guards only when explicitly requested. Production READ/WEL defaults remain CPU-owned."
+  },
+  "decision": "HFB-79 rejects the default-off fully device-owned READ/WEL feedback-loop prototype as a promotion path. A field/density/HFB/Broyden device loop with the residual pack still CPU-owned remains final-observable clean but strict-row drifting. Enabling the residual pack under the same opt-in removes the pack fallback but is physics-wrong immediately, with a +5862.88411 MeV total-energy error and 30/58 strict rows. The next repair target is READ/WEL GPU residual-pack/local-field ownership under the CPU-authoritative READ seed, not default promotion or speedup.",
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings only"
+  },
+  "smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb79-postpack-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb79_postpack_cr50_nocoul_smoke_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 14.5,
+      "ehfb": -542.724908,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.172,
+      "d2h_mib": 14.861
+    }
+  },
+  "partial_full_loop_probe_pack_cpu_owned": {
+    "command": "HFBTHO_READ_WEL_FULL_DEVICE_LOOP=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gpu_serial_run.py --name hfb79-read-full-device-loop -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb79_read_full_device_loop_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.8,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "56/58",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 87.5,
+      "gpu_max_mem_mib": 2950,
+      "h2d_mib": 0.455,
+      "d2h_mib": 15.12,
+      "residency": "steady iterations report brin=device, rkak=device, density=device, fields=device, broyden=gpu, but gamdel pack_fallback=yes",
+      "top_transfer_1": "D2H:densit.ro:1.4MiB/56x",
+      "top_transfer_2": "D2H:densit.tau:1.4MiB/56x",
+      "top_transfer_3": "D2H:densit.dro:1.4MiB/56x",
+      "overall_max_abs_diff_vs_cpu": 1.573e-08,
+      "component_interpretation": "selected finite-range direct, exchange, total, pairing, Coulomb, pairing energy, entropy, and total energy remain 0.000e+00 at printed precision"
+    }
+  },
+  "packed_full_loop_probe": {
+    "command": "HFBTHO_READ_WEL_FULL_DEVICE_LOOP=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gpu_serial_run.py --name hfb79-read-full-device-loop-pack -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb79_read_full_device_loop_pack_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.0,
+      "ehfb": 5320.372906,
+      "reference_ehfb": -542.511204,
+      "energy_diff": 5862.88411,
+      "rows": "30/58",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 83.3,
+      "gpu_max_mem_mib": 3039,
+      "h2d_mib": 0.489,
+      "d2h_mib": 8.214,
+      "residency": "steady iterations report brin=device, rkak=device, density=device, fields=device, broyden=gpu and gamdel pack_fallback=no",
+      "top_transfer_1": "D2H:densit.ro:0.7MiB/30x",
+      "top_transfer_2": "D2H:densit.tau:0.7MiB/30x",
+      "top_transfer_3": "D2H:densit.dro:0.7MiB/30x",
+      "overall_max_abs_diff_vs_cpu": 12780.0,
+      "selected_component_diffs": {
+        "total_energy": 5862.88411,
+        "finite_range_direct": 10580.66893,
+        "finite_range_exchange": 1291.013027,
+        "finite_range_total": 9289.655903,
+        "spin_orbit_energy": 46.123459,
+        "pairing_energy": 10.990513
+      }
+    }
+  },
+  "row_drift": {
+    "partial_probe": "first visible row difference remains row 44 residual 0.00000000 -> 0.00000001, with late tail 54B/54N instead of CPU 56B/56N",
+    "packed_probe": "trajectory diverges immediately after row 0; row 1 residual is 138.34162594 instead of 48.82247539 and final energy is physics-wrong"
+  },
+  "next_narrow_hypothesis": "Keep READ/WEL defaults CPU-owned. A future repair must validate READ/WEL residual-pack/local-field ownership against the CPU-authoritative seed before reattempting a packed device feedback loop; the component-clean CPU-pack loop may remain a localization aid but is not row-clean or speedup evidence."
+}

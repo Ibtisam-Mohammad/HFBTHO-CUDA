@@ -155,6 +155,8 @@ Module HFBTHO_utilities
   Logical, Save :: gogny_gpu_broyden_enabled = .True.
   Logical, Save :: read_wel_device_broyden_initialized = .False.
   Logical, Save :: read_wel_device_broyden_enabled = .False.
+  Logical, Save :: read_wel_full_device_loop_initialized = .False.
+  Logical, Save :: read_wel_full_device_loop_enabled = .False.
   Logical, Save :: densit_gpu_large_initialized = .False.
   Logical, Save :: densit_gpu_large_enabled = .False.
   Logical, Save :: expect_skip_iter_j_initialized = .False.
@@ -769,6 +771,22 @@ Contains
     Call init_read_wel_device_broyden()
     read_wel_device_broyden_is_enabled = read_wel_device_broyden_enabled
   End Function read_wel_device_broyden_is_enabled
+  !=======================================================================
+  !> Initialize READ/WEL full device feedback-loop validation probe
+  !=======================================================================
+  Subroutine init_read_wel_full_device_loop()
+    If(read_wel_full_device_loop_initialized) Return
+    read_wel_full_device_loop_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_READ_WEL_FULL_DEVICE_LOOP', read_wel_full_device_loop_enabled)
+    read_wel_full_device_loop_initialized = .True.
+  End Subroutine init_read_wel_full_device_loop
+  !=======================================================================
+  !> True if READ/WEL validation may relax HFB/density CPU-owned guards
+  !=======================================================================
+  Logical Function read_wel_full_device_loop_is_enabled()
+    Call init_read_wel_full_device_loop()
+    read_wel_full_device_loop_is_enabled = read_wel_full_device_loop_enabled
+  End Function read_wel_full_device_loop_is_enabled
   !=======================================================================
   !> Initialize the default-on large-basis GPU density switch
   !=======================================================================
