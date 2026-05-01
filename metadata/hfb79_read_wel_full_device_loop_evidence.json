@@ -61,7 +61,24 @@
       "top_transfer_2": "D2H:densit.tau:1.4MiB/56x",
       "top_transfer_3": "D2H:densit.dro:1.4MiB/56x",
       "overall_max_abs_diff_vs_cpu": 1.573e-08,
-      "component_interpretation": "selected finite-range direct, exchange, total, pairing, Coulomb, pairing energy, entropy, and total energy remain 0.000e+00 at printed precision"
+      "component_interpretation": "selected finite-range direct, exchange, total, pairing, Coulomb, pairing energy, entropy, and total energy remain 0.000e+00 at printed precision",
+      "structured_row_diffs": {
+        "row_comparison": "strict_rows",
+        "current_rows": 56,
+        "reference_rows": 58,
+        "first_visible_difference": {
+          "row": 44,
+          "field": "residual",
+          "reference_value": 0.0,
+          "candidate_value": 1.0e-08
+        },
+        "late_tail": {
+          "reference_final_mixed_row": "56B",
+          "candidate_final_mixed_row": "54B",
+          "reference_final_new_row": "56N",
+          "candidate_final_new_row": "54N"
+        }
+      }
     }
   },
   "packed_full_loop_probe": {
@@ -92,6 +109,89 @@
         "finite_range_total": 9289.655903,
         "spin_orbit_energy": 46.123459,
         "pairing_energy": 10.990513
+      },
+      "suite_compare": {
+        "command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb61_cr50_read_cpu_20260501/suite_summary.tsv --candidate-summary audit_runs/hfb79_read_full_device_loop_pack_20260501/suite_summary.tsv",
+        "baseline_status": "ended_without_errors",
+        "candidate_status": "ended_without_errors",
+        "baseline_sec": 4.6,
+        "candidate_sec": 6.0,
+        "reported_speedup": 0.767,
+        "reported_speedup_rejected": true,
+        "delta_energy": 5862.88411,
+        "rows": "30/58"
+      },
+      "final_observable_compare": {
+        "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run packed=audit_runs/hfb79_read_full_device_loop_pack_20260501/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+        "overall_max_abs_diff_vs_cpu": 12780.0,
+        "selected_diffs": {
+          "sum_canonical_ev2": 11436.604588,
+          "lambda_ala": 251.889383,
+          "lambda_alast": 267.542419,
+          "delta_pwi": 2.082834,
+          "pairing_energy": 10.990513,
+          "rms_radius": 1.164691,
+          "j2": 29.296535,
+          "kinetic_energy": 2315.379732,
+          "volume_energy": 12780.046309,
+          "finite_range_direct": 10580.66893,
+          "finite_range_exchange": 1291.013027,
+          "finite_range_total": 9289.655903,
+          "finite_range_pairing": 10.990513,
+          "spin_orbit_energy": 46.123459,
+          "total_energy": 5862.88411
+        }
+      },
+      "structured_row_diffs": {
+        "row_comparison": "strict_rows",
+        "current_rows": 30,
+        "reference_rows": 58,
+        "diverges_after_row": 0,
+        "row_samples": [
+          {
+            "row": 0,
+            "label": "N",
+            "reference_residual": 0.0,
+            "candidate_residual": 0.0,
+            "reference_energy": -542.724908,
+            "candidate_energy": -542.724908
+          },
+          {
+            "row": 1,
+            "label": "B",
+            "reference_residual": 48.82247539,
+            "candidate_residual": 138.34162594,
+            "residual_delta": 89.51915055,
+            "reference_energy": -567.807465,
+            "candidate_energy": -567.807465
+          },
+          {
+            "row": 2,
+            "label": "B",
+            "reference_residual": 12.70413603,
+            "candidate_residual": 142.74088173,
+            "residual_delta": 130.0367457,
+            "reference_energy": -479.402737,
+            "candidate_energy": 1285.579292
+          },
+          {
+            "row": 15,
+            "label": "B",
+            "reference_residual": 0.00020331,
+            "candidate_residual": 0.06470973,
+            "residual_delta": 0.06450642,
+            "reference_energy": -542.511179,
+            "candidate_energy": 5320.205928
+          },
+          {
+            "row": 28,
+            "label": "N",
+            "reference_residual": 0.00000002,
+            "candidate_residual": 0.0,
+            "reference_energy": -542.511204,
+            "candidate_energy": 5320.372906
+          }
+        ]
       }
     }
   },
