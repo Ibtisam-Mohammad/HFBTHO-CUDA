@@ -1242,6 +1242,97 @@ Contains
     Call Flush(6)
   End Subroutine read_wel_broyden_trace_state_report
   !=======================================================================
+  !> Report a compact vector summary for READ/WEL Broyden history tracing
+  !=======================================================================
+  Subroutine read_wel_broyden_trace_vector_report(iteration, path, stage, label, vals)
+    Integer(ipr), Intent(In) :: iteration
+    Character(*), Intent(In) :: path, stage, label
+    Real(pr), Intent(In) :: vals(:)
+
+    Integer(ipr) :: i, imax, n
+    Real(pr) :: val_abs, vals_l2, vals_sum, vals_max, vals_wsum
+
+    n = Size(vals)
+    vals_l2 = zero
+    vals_sum = zero
+    vals_max = zero
+    vals_wsum = zero
+    imax = 1
+    Do i=1,n
+       vals_sum = vals_sum + vals(i)
+       vals_l2 = vals_l2 + vals(i) * vals(i)
+       vals_wsum = vals_wsum + vals(i) * Real(i, Kind=pr)
+       val_abs = Abs(vals(i))
+       If(val_abs > vals_max) Then
+          vals_max = val_abs
+          imax = i
+       End If
+    End Do
+    vals_l2 = Sqrt(vals_l2)
+
+    Write(*,'(a,i0,1x,a,a,1x,a,a,1x,a,a,1x,a,i0,1x,a,es22.14,1x,a,es22.14,1x,a,es22.14,1x,a,es22.14,1x,a,i0,1x,a,es22.14)') &
+         '[READ_WEL_BROYDEN_HISTORY_VECTOR] iter=', iteration, 'path=', Trim(path), 'stage=', Trim(stage), &
+         'label=', Trim(label), 'n=', n, 'sum=', vals_sum, 'l2=', vals_l2, &
+         'weighted_sum=', vals_wsum, 'max_abs=', vals_max, 'idx=', imax, 'value=', vals(imax)
+    Call Flush(6)
+  End Subroutine read_wel_broyden_trace_vector_report
+  !=======================================================================
+  !> Report a compact matrix summary for READ/WEL Broyden history tracing
+  !=======================================================================
+  Subroutine read_wel_broyden_trace_matrix_report(iteration, path, stage, label, vals)
+    Integer(ipr), Intent(In) :: iteration
+    Character(*), Intent(In) :: path, stage, label
+    Real(pr), Intent(In) :: vals(:,:)
+
+    Integer(ipr) :: i, j, imax, jmax, n
+    Real(pr) :: val_abs, vals_l2, vals_sum, vals_max, vals_wsum
+
+    n = Size(vals)
+    vals_l2 = zero
+    vals_sum = zero
+    vals_max = zero
+    vals_wsum = zero
+    imax = 1
+    jmax = 1
+    Do j=1,Size(vals,2)
+       Do i=1,Size(vals,1)
+          vals_sum = vals_sum + vals(i,j)
+          vals_l2 = vals_l2 + vals(i,j) * vals(i,j)
+          vals_wsum = vals_wsum + vals(i,j) * Real(i + Size(vals,1) * (j - 1), Kind=pr)
+          val_abs = Abs(vals(i,j))
+          If(val_abs > vals_max) Then
+             vals_max = val_abs
+             imax = i
+             jmax = j
+          End If
+       End Do
+    End Do
+    vals_l2 = Sqrt(vals_l2)
+
+    Write(*,'(a,i0,1x,a,a,1x,a,a,1x,a,a,1x,a,i0,1x,a,i0,1x,a,i0,1x,a,es22.14,1x,a,es22.14,1x,a,es22.14,1x,a,es22.14,2(1x,a,i0),1x,a,es22.14)') &
+         '[READ_WEL_BROYDEN_HISTORY_MATRIX] iter=', iteration, 'path=', Trim(path), 'stage=', Trim(stage), &
+         'label=', Trim(label), 'rows=', Size(vals,1), 'cols=', Size(vals,2), 'n=', n, &
+         'sum=', vals_sum, 'l2=', vals_l2, 'weighted_sum=', vals_wsum, 'max_abs=', vals_max, &
+         'i=', imax, 'j=', jmax, 'value=', vals(imax,jmax)
+    Call Flush(6)
+  End Subroutine read_wel_broyden_trace_matrix_report
+  !=======================================================================
+  !> Report scalar READ/WEL Broyden history metadata
+  !=======================================================================
+  Subroutine read_wel_broyden_trace_scalar_report(iteration, path, stage, n, m, iter_used, ipos, inext, &
+       si_value, normi_value, curvature_value, mix_label)
+    Integer(ipr), Intent(In) :: iteration, n, m, iter_used, ipos, inext
+    Character(*), Intent(In) :: path, stage
+    Real(pr), Intent(In) :: si_value, normi_value, curvature_value
+    Character(1), Intent(In) :: mix_label
+
+    Write(*,'(a,i0,1x,a,a,1x,a,a,1x,a,i0,1x,a,i0,1x,a,i0,1x,a,i0,1x,a,i0,1x,a,es22.14,1x,a,es22.14,1x,a,es22.14,1x,a,a)') &
+         '[READ_WEL_BROYDEN_HISTORY] iter=', iteration, 'path=', Trim(path), 'stage=', Trim(stage), &
+         'n=', n, 'm=', m, 'iter_used=', iter_used, 'ipos=', ipos, 'inext=', inext, &
+         'si=', si_value, 'normi=', normi_value, 'curvature=', curvature_value, 'mix=', mix_label
+    Call Flush(6)
+  End Subroutine read_wel_broyden_trace_scalar_report
+  !=======================================================================
   !> Report max and norm delta between two READ/WEL Broyden vectors
   !=======================================================================
   Subroutine read_wel_broyden_trace_delta_report(iteration, stage, left_label, right_label, left_vals, right_vals)

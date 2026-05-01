@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <malloc.h>
+#include <math.h>
 #include <cusolverDn.h>
 #include <cublas_v2.h>
 
@@ -858,6 +859,128 @@ static int broyden_n_cached = 0;
 static int broyden_m_cached = 0;
 static double w0_global = 0.01;
 
+static int read_wel_broyden_trace_env_true(const char* name) {
+    const char* val = getenv(name);
+    if (val == NULL || val[0] == '\0') return 0;
+    return val[0] == '1' || val[0] == 'T' || val[0] == 't' ||
+           val[0] == 'Y' || val[0] == 'y';
+}
+
+static int read_wel_broyden_trace_env_int(const char* name, int default_value) {
+    const char* val = getenv(name);
+    if (val == NULL || val[0] == '\0') return default_value;
+    return atoi(val);
+}
+
+static int read_wel_broyden_trace_active(int iter) {
+    int start = read_wel_broyden_trace_env_int("HFBTHO_READ_WEL_BROYDEN_TRACE_START", 43);
+    int end = read_wel_broyden_trace_env_int("HFBTHO_READ_WEL_BROYDEN_TRACE_END", 45);
+    if (end < start) end = start;
+    return read_wel_broyden_trace_env_true("HFBTHO_READ_WEL_BROYDEN_TRACE") &&
+           iter >= start && iter <= end;
+}
+
+static void read_wel_broyden_history_scalar_gpu(
+        int iter, const char* stage, int n, int m, int iter_used,
+        int ipos_one_based, int inext_one_based, double si, double normi,
+        double curvature, char mix) {
+    printf("[READ_WEL_BROYDEN_HISTORY] iter=%d path=gpu stage=%s n=%d m=%d iter_used=%d ipos=%d inext=%d si=% .14e normi=% .14e curvature=% .14e mix=%c\n",
+           iter, stage, n, m, iter_used, ipos_one_based, inext_one_based,
+           si, normi, curvature, mix);
+    fflush(stdout);
+}
+
+static void read_wel_broyden_history_vector_host_gpu(
+        int iter, const char* stage, const char* label, const double* vals, int n) {
+    if (vals == NULL || n <= 0) return;
+    double sum = 0.0;
+    double l2 = 0.0;
+    double weighted_sum = 0.0;
+    double max_abs = 0.0;
+    int imax = 0;
+    for (int i = 0; i < n; ++i) {
+        double v = vals[i];
+        double av = fabs(v);
+        sum += v;
+        l2 += v * v;
+        weighted_sum += v * (double)(i + 1);
+        if (av > max_abs) {
+            max_abs = av;
+            imax = i;
+        }
+    }
+    l2 = sqrt(l2);
+    printf("[READ_WEL_BROYDEN_HISTORY_VECTOR] iter=%d path=gpu stage=%s label=%s n=%d sum=% .14e l2=% .14e weighted_sum=% .14e max_abs=% .14e idx=%d value=% .14e\n",
+           iter, stage, label, n, sum, l2, weighted_sum, max_abs, imax + 1, vals[imax]);
+    fflush(stdout);
+}
+
+static void read_wel_broyden_history_vector_device_gpu(
+        int iter, const char* stage, const char* label, const double* d_vals, int n) {
+    if (d_vals == NULL || n <= 0) return;
+    double* h_vals = (double*)malloc((size_t)n * sizeof(double));
+    if (h_vals == NULL) return;
+    cudaError_t err = cudaMemcpy(h_vals, d_vals, (size_t)n * sizeof(double), cudaMemcpyDeviceToHost);
+    if (err == cudaSuccess) {
+        read_wel_broyden_history_vector_host_gpu(iter, stage, label, h_vals, n);
+    } else {
+        printf("[READ_WEL_BROYDEN_HISTORY_ERROR] iter=%d path=gpu stage=%s label=%s copy=%s\n",
+               iter, stage, label, cudaGetErrorString(err));
+        fflush(stdout);
+    }
+    free(h_vals);
+}
+
+static void read_wel_broyden_history_matrix_host_gpu(
+        int iter, const char* stage, const char* label, const double* vals,
+        int rows, int cols, int ld) {
+    if (vals == NULL || rows <= 0 || cols <= 0 || ld <= 0) return;
+    double sum = 0.0;
+    double l2 = 0.0;
+    double weighted_sum = 0.0;
+    double max_abs = 0.0;
+    int imax = 0;
+    int jmax = 0;
+    for (int j = 0; j < cols; ++j) {
+        for (int i = 0; i < rows; ++i) {
+            double v = vals[i + (size_t)ld * j];
+            double av = fabs(v);
+            int flat = i + rows * j + 1;
+            sum += v;
+            l2 += v * v;
+            weighted_sum += v * (double)flat;
+            if (av > max_abs) {
+                max_abs = av;
+                imax = i;
+                jmax = j;
+            }
+        }
+    }
+    l2 = sqrt(l2);
+    printf("[READ_WEL_BROYDEN_HISTORY_MATRIX] iter=%d path=gpu stage=%s label=%s rows=%d cols=%d n=%d sum=% .14e l2=% .14e weighted_sum=% .14e max_abs=% .14e i=%d j=%d value=% .14e\n",
+           iter, stage, label, rows, cols, rows * cols, sum, l2, weighted_sum,
+           max_abs, imax + 1, jmax + 1, vals[imax + (size_t)ld * jmax]);
+    fflush(stdout);
+}
+
+static void read_wel_broyden_history_matrix_device_gpu(
+        int iter, const char* stage, const char* label, const double* d_vals,
+        int rows, int cols) {
+    if (d_vals == NULL || rows <= 0 || cols <= 0) return;
+    size_t nvals = (size_t)rows * (size_t)cols;
+    double* h_vals = (double*)malloc(nvals * sizeof(double));
+    if (h_vals == NULL) return;
+    cudaError_t err = cudaMemcpy(h_vals, d_vals, nvals * sizeof(double), cudaMemcpyDeviceToHost);
+    if (err == cudaSuccess) {
+        read_wel_broyden_history_matrix_host_gpu(iter, stage, label, h_vals, rows, cols, rows);
+    } else {
+        printf("[READ_WEL_BROYDEN_HISTORY_ERROR] iter=%d path=gpu stage=%s label=%s copy=%s\n",
+               iter, stage, label, cudaGetErrorString(err));
+        fflush(stdout);
+    }
+    free(h_vals);
+}
+
 void gpu_broyden_update(int n, int m, int iter, double alpha, 
                         double* d_vout, double* d_vin,
                         double* si, char* bbroyden) {
@@ -866,7 +989,10 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     }
     
     cublasStatus_t cstat;
-    double one = 1.0, neg_one = -1.0, zero_d = 0.0;
+    double one = 1.0, neg_one = -1.0;
+    int trace_history = read_wel_broyden_trace_active(iter);
+    double normi_print = -1.0;
+    double curvature_print = -1.0;
     
     // Step 1: vout = vout - vin (compute residual)
     cstat = cublasDaxpy(cublasH, n, &neg_one, d_vin, 1, d_vout, 1);
@@ -885,12 +1011,21 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     } else {
         *si = 0.0;
     }
+    if (trace_history) {
+        read_wel_broyden_history_scalar_gpu(iter, "entry", n, m, -1, -1, -1, *si, normi_print, curvature_print, '-');
+        read_wel_broyden_history_vector_device_gpu(iter, "entry", "vout_residual", d_vout, n);
+        read_wel_broyden_history_vector_device_gpu(iter, "entry", "vin_pre", d_vin, n);
+    }
     
     // Linear mixing fallback for m <= 0 or first iteration
     if (m <= 0) {
         *bbroyden = 'L';
         double xmix = alpha;
         cstat = cublasDaxpy(cublasH, n, &xmix, d_vout, 1, d_vin, 1);
+        if (trace_history) {
+            read_wel_broyden_history_scalar_gpu(iter, "linear_m_le_zero", n, m, -1, -1, -1,
+                                                *si, normi_print, curvature_print, *bbroyden);
+        }
         cudaDeviceSynchronize();
         return;
     }
@@ -898,6 +1033,10 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     if (iter == 0) {
         *bbroyden = 'L';
         cstat = cublasDaxpy(cublasH, n, &alpha, d_vout, 1, d_vin, 1);
+        if (trace_history) {
+            read_wel_broyden_history_scalar_gpu(iter, "linear_iter_zero", n, m, -1, -1, -1,
+                                                *si, normi_print, curvature_print, *bbroyden);
+        }
         cudaDeviceSynchronize();
         return;
     }
@@ -932,6 +1071,10 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     int iter_used = (iter - 1 < m) ? (iter - 1) : m;
     int ipos = ((iter - 2) % m);  // 0-based position for previous iteration
     int inext = ((iter - 1) % m); // 0-based position for current iteration
+    if (trace_history) {
+        read_wel_broyden_history_scalar_gpu(iter, "history_indices", n, m, iter_used, ipos + 1, inext + 1,
+                                            *si, normi_print, curvature_print, '-');
+    }
     
     // Update history from previous iteration (if iter > 1)
     if (iter > 1 && ipos >= 0) {
@@ -950,8 +1093,15 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         cstat = cublasDnrm2(cublasH, n, d_df_col, 1, &norm_df);
         if (norm_df > 1e-14) {
             double normi = 1.0 / norm_df;
+            normi_print = normi;
             cstat = cublasDscal(cublasH, n, &normi, d_df_col, 1);
             cstat = cublasDscal(cublasH, n, &normi, d_dv_col, 1);
+        }
+        if (trace_history) {
+            read_wel_broyden_history_scalar_gpu(iter, "history_update", n, m, iter_used, ipos + 1, inext + 1,
+                                                *si, normi_print, curvature_print, '-');
+            read_wel_broyden_history_vector_device_gpu(iter, "history_update", "df_ipos_norm", d_df_col, n);
+            read_wel_broyden_history_vector_device_gpu(iter, "history_update", "dv_ipos_norm", d_dv_col, n);
         }
     }
     
@@ -1008,6 +1158,12 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         cstat = cublasDdot(cublasH, n, d_df_i, 1, d_vout, 1, &dot_val);
         h_work_cpu[i] = dot_val;
     }
+    if (trace_history) {
+        read_wel_broyden_history_matrix_device_gpu(iter, "history_active", "df", d_df_global, n, iter_used);
+        read_wel_broyden_history_matrix_device_gpu(iter, "history_active", "dv", d_dv_global, n, iter_used);
+        read_wel_broyden_history_matrix_host_gpu(iter, "beta_inverse", "beta", h_beta, iter_used, iter_used, m);
+        read_wel_broyden_history_vector_host_gpu(iter, "work", "work", h_work_cpu, iter_used);
+    }
     
     // Compute curv = alpha * vout
     cstat = cublasDcopy(cublasH, n, d_vout, 1, d_curv_global, 1);
@@ -1037,6 +1193,14 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     // Curvature check: curvature = vout' * curv
     double curvature;
     cstat = cublasDdot(cublasH, n, d_vout, 1, d_curv_global, 1, &curvature);
+    curvature_print = curvature;
+    if (trace_history) {
+        read_wel_broyden_history_vector_device_gpu(iter, "curvature", "curv_pre_apply", d_curv_global, n);
+        read_wel_broyden_history_vector_device_gpu(iter, "saved_next", "df_inext", d_df_next, n);
+        read_wel_broyden_history_vector_device_gpu(iter, "saved_next", "dv_inext", d_dv_next, n);
+        read_wel_broyden_history_scalar_gpu(iter, "curvature", n, m, iter_used, ipos + 1, inext + 1,
+                                            *si, normi_print, curvature_print, '-');
+    }
     
     if (curvature > -1.0) {
         // Broyden mixing: vin = vin + curv
@@ -1047,6 +1211,11 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         *bbroyden = 'L';
         double sf = alpha * 0.5;
         cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
+    }
+    if (trace_history) {
+        read_wel_broyden_history_scalar_gpu(iter, "post_update", n, m, iter_used, ipos + 1, inext + 1,
+                                            *si, normi_print, curvature_print, *bbroyden);
+        read_wel_broyden_history_vector_device_gpu(iter, "post_update", "vin_post", d_vin, n);
     }
     
     cudaDeviceSynchronize();

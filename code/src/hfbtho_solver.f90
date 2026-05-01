@@ -7270,7 +7270,9 @@ Contains
   !>  @param[out] bbroyden - Information character: 'B' Broyden mixing, 'L' Linear mixing
   !=======================================================================
   Subroutine broyden_min(N,vout,vin,alpha,si,iter,M,bbroyden)
-    Use HFBTHO_utilities, Only: pr,ipr
+    Use HFBTHO_utilities, Only: pr,ipr, read_wel_broyden_trace_in_range, &
+         read_wel_broyden_trace_vector_report, read_wel_broyden_trace_matrix_report, &
+         read_wel_broyden_trace_scalar_report
     Use HFBTHO, Only: ierror_flag,ierror_info,xmix
 
     Integer(ipr), Intent(In) :: N,iter,M
@@ -7286,22 +7288,37 @@ Contains
     Real(pr), Save  :: w0
     Real(pr) :: normi,gamma,curvature,sf
     Real(pr) :: DNRM2,DDOT
+    Logical :: trace_history
 
     sf=-1.0_pr; Call DAXPY(N,sf,vin,1,vout,1)
     si=Maxval(Abs(vout))
+    trace_history = read_wel_broyden_trace_in_range(iter)
+    normi = -1.0_pr
+    curvature = -1.0_pr
+    If(trace_history) Then
+       Call read_wel_broyden_trace_scalar_report(iter, 'cpu', 'entry', N, M, -1, -1, -1, si, normi, curvature, '-')
+       Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'entry', 'vout_residual', vout)
+       Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'entry', 'vin_pre', vin)
+    End If
     ! Linear mixing
     If(M <= 0) Then
        bbroyden='L'; Call DAXPY(N,xmix,vout,1,vin,1)
+       If(trace_history) Call read_wel_broyden_trace_scalar_report(iter, 'cpu', 'linear_m_le_zero', &
+            N, M, -1, -1, -1, si, normi, curvature, bbroyden)
        Return
     End If
     If(iter == 0) Then
        bbroyden='L'; Call DAXPY(N,alpha,vout,1,vin,1)
+       If(trace_history) Call read_wel_broyden_trace_scalar_report(iter, 'cpu', 'linear_iter_zero', &
+            N, M, -1, -1, -1, si, normi, curvature, bbroyden)
        Return
     End If
     ! Broyden mixing
     iter_used=Min(iter-1,M)
     ipos=iter-1-((iter-2)/M)*M
     inext=iter-((iter-1)/M)*M
+    If(trace_history) Call read_wel_broyden_trace_scalar_report(iter, 'cpu', 'history_indices', &
+         N, M, iter_used, ipos, inext, si, normi, curvature, '-')
     If(iter == 1) Then
        w0=0.010_pr
        If(Allocated(df)) Deallocate(curv,df,dv,beta,work,iwork)
@@ -7311,6 +7328,12 @@ Contains
        Normi=1.0_pr/Sqrt((DNRM2(N,df(1,ipos),1))**2)
        Call DSCAL(N,Normi,df(1,ipos),1)
        Call DSCAL(N,Normi,dv(1,ipos),1)
+       If(trace_history) Then
+          Call read_wel_broyden_trace_scalar_report(iter, 'cpu', 'history_update', &
+               N, M, iter_used, ipos, inext, si, normi, curvature, '-')
+          Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_update', 'df_ipos_norm', df(1:N,ipos))
+          Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_update', 'dv_ipos_norm', dv(1:N,ipos))
+       End If
     End If
     Do i=1,iter_used
        Do j=i+1,iter_used
@@ -7344,6 +7367,12 @@ Contains
        End Do
        work(i)=DDOT(N,df(1,i),1,vout,1)
     End Do
+    If(trace_history) Then
+       Call read_wel_broyden_trace_matrix_report(iter, 'cpu', 'history_active', 'df', df(1:N,1:iter_used))
+       Call read_wel_broyden_trace_matrix_report(iter, 'cpu', 'history_active', 'dv', dv(1:N,1:iter_used))
+       Call read_wel_broyden_trace_matrix_report(iter, 'cpu', 'beta_inverse', 'beta', beta(1:iter_used,1:iter_used))
+       Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'work', 'work', work(1:iter_used))
+    End If
     curv=alpha*vout
     Do i=1,iter_used
        gamma=0.0_pr
@@ -7355,10 +7384,22 @@ Contains
     Call DCOPY(N,vout,1,df(1,inext),1)
     Call DCOPY(N,vin,1,dv(1,inext),1)
     curvature=DDOT(N,vout,1,curv,1)
+    If(trace_history) Then
+       Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'curvature', 'curv_pre_apply', curv)
+       Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'saved_next', 'df_inext', df(1:N,inext))
+       Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'saved_next', 'dv_inext', dv(1:N,inext))
+       Call read_wel_broyden_trace_scalar_report(iter, 'cpu', 'curvature', &
+            N, M, iter_used, ipos, inext, si, normi, curvature, '-')
+    End If
     If(curvature > -1.0_pr) Then
        bbroyden='B'; sf=+1.0_pr; Call DAXPY(N,sf,curv,1,vin,1)
     Else
        bbroyden='L'; sf=alpha*0.50_pr; Call DAXPY(N,sf,vout,1,vin,1)
+    End If
+    If(trace_history) Then
+       Call read_wel_broyden_trace_scalar_report(iter, 'cpu', 'post_update', &
+            N, M, iter_used, ipos, inext, si, normi, curvature, bbroyden)
+       Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'post_update', 'vin_post', vin)
     End If
 
   End Subroutine broyden_min

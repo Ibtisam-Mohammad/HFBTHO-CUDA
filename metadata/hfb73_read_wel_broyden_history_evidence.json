@@ -1,0 +1,186 @@
+{
+  "issue": "HFB-73",
+  "date_utc": "2026-05-01",
+  "classification": "read_wel_broyden_feedback_history_localization",
+  "validation_scope": "cr50_read_reference_seed_cpu_vs_device_field_device_broyden_history_trace",
+  "source_code_changes": true,
+  "build_required": true,
+  "is_localization_evidence": true,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "opt_in_controls": {
+    "broyden_trace": "HFBTHO_READ_WEL_BROYDEN_TRACE=1",
+    "trace_start": "HFBTHO_READ_WEL_BROYDEN_TRACE_START=41",
+    "trace_end": "HFBTHO_READ_WEL_BROYDEN_TRACE_END=45",
+    "device_field": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1",
+    "device_broyden": "HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1",
+    "default_behavior_changed": false
+  },
+  "decision": "HFB-73 traces CPU and GPU Broyden feedback-history state around iterations 41-45. The device-field/device-Broyden path is already different from the CPU-authoritative Broyden trajectory at the start of the traced window: iteration 41 has a post-update brin sum delta of -1.160e-08 and active-history differences in df/dv, beta, and work while ipos/inext and Broyden mix labels still match. By iteration 43, the post-update brin sum delta is -1.680e-08 and the entry residual max changes from 1.862638e-09 to 1.421697e-09. This localizes the row-44 drift upstream of field evaluation and upstream of the visible iteration-43 brin input to the accumulated device Broyden history/feedback producer. It is not a Broyden branch flip, not same-input finite-range field math, and not final component drift.",
+  "builds": [
+    {
+      "command": "make -C code/src all USE_GPU=1 -B",
+      "result": "success with existing CUDA unused-variable warnings; first build exposed a new trace-format runtime issue during CPU trace"
+    },
+    {
+      "command": "make -C code/src all USE_GPU=1 -B",
+      "reason": "fix trace-format output and remove the touched unused Broyden-kernel local",
+      "result": "success with existing CUDA unused-variable warnings only"
+    }
+  ],
+  "smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb73-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb73_cr50_nocoul_smoke_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 19.9,
+      "ehfb": -542.724908,
+      "rows": "71/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.176,
+      "d2h_mib": 19.158
+    }
+  },
+  "discarded_runs": [
+    {
+      "command": "HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=41 HFBTHO_READ_WEL_BROYDEN_TRACE_END=45 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode cpu-gogny --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb73_read_broyden_history_cpu_20260501",
+      "result": "discarded trace-format failure: status=2, ended_marker_missing, rows 41/58; stderr reports Fortran runtime error in read_wel_broyden_trace_vector_report"
+    }
+  ],
+  "cpu_authoritative_trace": {
+    "command": "HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=41 HFBTHO_READ_WEL_BROYDEN_TRACE_END=45 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode cpu-gogny --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb73_read_broyden_history_cpu_v2_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.8,
+      "ehfb": -542.511204,
+      "rows": "58/58",
+      "rows_physics_diff_status": 0,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    }
+  },
+  "device_broyden_history_trace": {
+    "command": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=41 HFBTHO_READ_WEL_BROYDEN_TRACE_END=45 python tools/gpu_serial_run.py --name hfb73-read-broyden-history-device -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb73_read_broyden_history_device_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.4,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "56/58",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "bursty",
+      "gpu_active10_pct": 50.0,
+      "gpu_max_mem_mib": 2962,
+      "h2d_mib": 18.523,
+      "d2h_mib": 2.281,
+      "top_transfer_1": "H2D:expect_fr.rk:9.1MiB/56x",
+      "top_transfer_2": "H2D:expect_fr.ak:9.1MiB/56x",
+      "top_transfer_3": "D2H:gamdel.read_wel_device_broyden_brin:2.2MiB/54x",
+      "steady_residency": "field_path=device brin=device rkak=device density=host fields=device broyden=gpu in trace; defaults remain CPU-owned"
+    }
+  },
+  "cpu_vs_device_history_summary": {
+    "command": "python inline parser over READ_WEL_BROYDEN_HISTORY lines in audit_runs/hfb73_read_broyden_history_cpu_v2_20260501 and audit_runs/hfb73_read_broyden_history_device_20260501",
+    "earliest_traced_difference": {
+      "iteration": 41,
+      "interpretation": "The CPU and device Broyden feedback-history trajectories are already offset at the start of the traced window.",
+      "post_update_brin_sum_delta_device_minus_cpu": -1.15996954264119e-08,
+      "post_update_brin_l2_delta_device_minus_cpu": -1.0197709343629e-10,
+      "post_update_brin_weighted_sum_delta_device_minus_cpu": -1.49011611938477e-05,
+      "history_active_df_sum_delta": 0.1833958297089,
+      "history_active_dv_sum_delta": 12.2471180368281,
+      "beta_inverse_sum_delta": -130.2998436378,
+      "work_sum_delta": -1.1190490463474e-10,
+      "mix_cpu": "B",
+      "mix_gpu": "B",
+      "ipos_cpu_gpu": "5/5",
+      "inext_cpu_gpu": "6/6"
+    },
+    "iteration_42": {
+      "entry_residual_si_cpu": 3.76890341158287e-09,
+      "entry_residual_si_gpu": 3.65574948091307e-09,
+      "post_update_brin_sum_delta_device_minus_cpu": -1.87992554856464e-08,
+      "history_active_df_sum_delta": 6.23009769188629,
+      "history_active_dv_sum_delta": 18.6054779938701,
+      "mix_cpu": "B",
+      "mix_gpu": "B"
+    },
+    "iteration_43": {
+      "entry_residual_si_cpu": 1.8626380438036e-09,
+      "entry_residual_si_gpu": 1.42169653827295e-09,
+      "entry_residual_l2_delta_device_minus_cpu": -2.72663696253643e-09,
+      "post_update_brin_sum_delta_device_minus_cpu": -1.68001861311495e-08,
+      "history_active_df_sum_delta": 6.3819159051112,
+      "history_active_dv_sum_delta": 17.043573034678,
+      "beta_inverse_sum_delta": -758.71425550745,
+      "work_sum_delta": -3.04571882055055e-09,
+      "mix_cpu": "B",
+      "mix_gpu": "B",
+      "ipos_cpu_gpu": "7/7",
+      "inext_cpu_gpu": "1/1"
+    },
+    "iteration_44": {
+      "entry_residual_si_cpu": 4.41963265984668e-09,
+      "entry_residual_si_gpu": 5.88639181842154e-09,
+      "post_update_brin_sum_delta_device_minus_cpu": 2.40106601268053e-09,
+      "history_active_df_sum_delta": 6.427284193937,
+      "history_active_dv_sum_delta": 16.162401646158,
+      "mix_cpu": "B",
+      "mix_gpu": "B"
+    }
+  },
+  "row_drift": {
+    "command": "diff -u audit_runs/hfb73_read_broyden_history_device_20260501/gpu-audit/cr50_read_n08_nocoul/reference_rows_physics.txt audit_runs/hfb73_read_broyden_history_device_20260501/gpu-audit/cr50_read_n08_nocoul/current_rows_physics.txt | sed -n '1,180p'",
+    "first_visible_row": 44,
+    "summary": "The candidate changes row 44 residual from 0.00000000 to 0.00000001 and compresses the late Broyden tail to 54B/54N instead of CPU 56B/56N."
+  },
+  "final_observable_compare": {
+    "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run hfb73=audit_runs/hfb73_read_broyden_history_device_20260501/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 1.475e-09,
+    "zero_diff_components": [
+      "requested_part_numbers",
+      "unproj_part_numbers",
+      "delta_pwi",
+      "pairing_energy",
+      "kinetic_energy",
+      "spin_orbit_energy",
+      "finite_range_direct",
+      "finite_range_exchange",
+      "finite_range_total",
+      "finite_range_pairing",
+      "coulomb_total",
+      "coulomb_direct",
+      "coulomb_exchange",
+      "coulomb_pairing",
+      "entropy",
+      "total_energy"
+    ],
+    "nonzero_printed_delta": {
+      "component": "sum_canonical_ev2",
+      "max_abs_diff": 1.475e-09
+    }
+  },
+  "suite_compare": {
+    "command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb73_read_broyden_history_cpu_v2_20260501/suite_summary.tsv --candidate-summary audit_runs/hfb73_read_broyden_history_device_20260501/suite_summary.tsv",
+    "result": {
+      "baseline_status": "ended_without_errors",
+      "candidate_status": "ended_without_errors",
+      "baseline_sec": 4.8,
+      "candidate_sec": 5.4,
+      "reported_speedup": 0.889,
+      "speedup_interpretation": "rejected_as_speedup_evidence",
+      "delta_energy": 0.0,
+      "rows": "56/58",
+      "candidate_gpu_shape": "bursty",
+      "candidate_active10": 50.0,
+      "candidate_max_mem_mib": 2962,
+      "candidate_h2d_mib": 18.523,
+      "candidate_d2h_mib": 2.281
+    }
+  },
+  "next_narrow_hypothesis": "The visible READ/WEL row drift is seeded by accumulated device-Broyden feedback history before iteration 41. The next repair/localization target is an earlier-window CPU-vs-device Broyden algorithm/history comparison, especially beta inversion/work/curvature construction and saved df/dv history update semantics, or a fully consistent device-owned HFB/density/field/Broyden loop. READ/WEL device-field and device-Broyden paths remain opt-in and rejected for speedup, default promotion, and completed GPU residency."
+}
