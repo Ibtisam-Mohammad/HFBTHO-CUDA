@@ -1,0 +1,60 @@
+{
+  "issue": "HFB-60",
+  "date_utc": "2026-05-01",
+  "classification": "linear_project_membership_repair",
+  "source_code_changes": false,
+  "gpu_validation_run": false,
+  "created_duplicate_issue": false,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_evidence": false,
+  "is_default_promotion_evidence": false,
+  "linear_repair": {
+    "target_issue": "HFB-57",
+    "title": "Add READ force-family Gogny baseline",
+    "linear_id": "9248fb93-66e5-47a0-8380-dbdd06162ef5",
+    "state": "Ready",
+    "priority": 0,
+    "before_project": null,
+    "after_project": {
+      "id": "92ea6146-82d3-4e38-9821-019cc0ec0ea5",
+      "name": "HFBTHO GPU Residency",
+      "slugId": "80aca8e057a4"
+    },
+    "before_project_milestone": null,
+    "after_project_milestone": {
+      "id": "c7e98723-b0a0-491f-b433-26895a4f10f6",
+      "name": "Phase 10 - WEL, Restart, and READ"
+    },
+    "labels": [
+      "discovery",
+      "validation",
+      "gogny",
+      "gpu-local-required",
+      "serial-only",
+      "blocked-by-baseline",
+      "force-family",
+      "phase-10"
+    ]
+  },
+  "comparison_issue": {
+    "identifier": "HFB-43",
+    "project": "HFBTHO GPU Residency",
+    "project_milestone": "Phase 10 - WEL, Restart, and READ",
+    "priority": 0
+  },
+  "coverage_command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny",
+  "coverage_result": {
+    "exit_code": 0,
+    "coverage_gaps": "3/25",
+    "remaining_missing_targets": [
+      "READ",
+      "neck-fission",
+      "tho-projection"
+    ],
+    "already_ready_targets_relevant_to_hfb42": [
+      "weak-pairing",
+      "restart"
+    ]
+  },
+  "promotion_policy": "No READ baseline, GPU run, speedup claim, residency completion, or default promotion is made by this Linear metadata repair."
+}
