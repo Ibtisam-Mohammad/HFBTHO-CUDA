@@ -1,0 +1,55 @@
+{
+  "issue": "HFB-57",
+  "date_utc": "2026-05-01",
+  "classification": "blocked_read_baseline_construction",
+  "source_code_changes": false,
+  "truth_set_input_added": true,
+  "gpu_validation_run": false,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_evidence": false,
+  "is_default_promotion_evidence": false,
+  "added_case": {
+    "name": "cr50_read_n08_nocoul",
+    "namelist": "data/hfbtho_NAMELIST_Cr50_N08_gogny_read.dat",
+    "manifest": "tools/gogny_truth_set_broad_matrix_manifest.json",
+    "functional": "READ",
+    "seed_from_case": "cr50_d1s_n08_restart_scratch",
+    "seed_file": "hfbtho_output.hel"
+  },
+  "coverage_check": {
+    "command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny | rg 'READ|Coverage gaps|force-family'",
+    "result": {
+      "force_family_READ": "missing_reference",
+      "case": "cr50_read_n08_nocoul",
+      "coverage_gaps": "3/25"
+    }
+  },
+  "cpu_baseline_attempt": {
+    "command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_restart_scratch --case cr50_read_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb57_cr50_read_cpu_20260501",
+    "seed_case": {
+      "case": "cr50_d1s_n08_restart_scratch",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 22.5,
+      "ehfb": -542.724908,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "read_case": {
+      "case": "cr50_read_n08_nocoul",
+      "status": -11,
+      "solver_status": "ended_marker_missing",
+      "elapsed_sec": 4.6,
+      "rows": 0,
+      "ehfb": null,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "restart_seed_source": "audit_runs/hfb57_cr50_read_cpu_20260501/cpu-gogny/cr50_d1s_n08_restart_scratch/hfbtho_output.hel",
+      "failure_marker": "SIGSEGV",
+      "backtrace_top": "__hfbtho_gogny_MOD_gogny_matrix_elements.part.0"
+    }
+  },
+  "blocked_reason": "The smallest READ/WEL-seeded finite-range candidate crashes before a CPU-authoritative baseline can be produced.",
+  "follow_up_issue": "HFB-61",
+  "promotion_policy": "No READ baseline, GPU run, speedup claim, residency completion, or default promotion is made by this blocked baseline attempt."
+}
