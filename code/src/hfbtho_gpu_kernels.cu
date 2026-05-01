@@ -1086,6 +1086,10 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         // df(:,ipos) = vout - df(:,ipos)  and  dv(:,ipos) = vin - dv(:,ipos)
         double* d_df_col = d_df_global + (size_t)ipos * n;
         double* d_dv_col = d_dv_global + (size_t)ipos * n;
+        if (trace_history) {
+            read_wel_broyden_history_vector_device_gpu(iter, "history_previous", "df_ipos_old", d_df_col, n);
+            read_wel_broyden_history_vector_device_gpu(iter, "history_previous", "dv_ipos_old", d_dv_col, n);
+        }
         
         // First scale current df/dv by -1, then add vout/vin
         cstat = cublasDscal(cublasH, n, &neg_one, d_df_col, 1);
@@ -1164,6 +1168,9 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
             h_beta[j + i * m] = dot_val; // Symmetric
         }
         h_beta[i + i * m] = 1.0 + w0_global * w0_global;
+    }
+    if (trace_history) {
+        read_wel_broyden_history_matrix_host_gpu(iter, "beta_pre_inverse", "beta", h_beta, iter_used, iter_used, m);
     }
     
     // Invert beta using LAPACK on CPU (beta is small: m x m, typically 7x7)

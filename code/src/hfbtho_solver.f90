@@ -7324,6 +7324,10 @@ Contains
        If(Allocated(df)) Deallocate(curv,df,dv,beta,work,iwork)
        Allocate(curv(N),df(N,M),dv(N,M),beta(M,M),work(M),iwork(M))
     Else
+       If(trace_history) Then
+          Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_previous', 'df_ipos_old', df(1:N,ipos))
+          Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_previous', 'dv_ipos_old', dv(1:N,ipos))
+       End If
        df(:,ipos)=vout(:)-df(:,ipos); dv(:,ipos)=vin(:)-dv(:,ipos)
        If(trace_history) Then
           Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_pre_norm', 'df_ipos_pre_norm', df(1:N,ipos))
@@ -7345,6 +7349,14 @@ Contains
        End Do
        beta(i,i)=1.0_pr+w0*w0
     End Do
+    If(trace_history) Then
+       Do i=1,iter_used
+          Do j=i+1,iter_used
+             beta(j,i)=beta(i,j)
+          End Do
+       End Do
+       Call read_wel_broyden_trace_matrix_report(iter, 'cpu', 'beta_pre_inverse', 'beta', beta(1:iter_used,1:iter_used))
+    End If
 #if(USE_ESSL==0)
     Call DSYTRF('U', iter_used, beta, M, iwork, work, M, info)
 #else

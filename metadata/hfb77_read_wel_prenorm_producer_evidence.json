@@ -1,0 +1,166 @@
+{
+  "issue": "HFB-77",
+  "date_utc": "2026-05-01",
+  "classification": "read_wel_prenormalization_broyden_history_producer_localization",
+  "validation_scope": "cr50_read_reference_seed_cpu_vs_device_field_device_broyden_trace_iterations_14_17",
+  "source_code_changes": true,
+  "build_required": true,
+  "is_localization_evidence": true,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "opt_in_controls": {
+    "broyden_trace": "HFBTHO_READ_WEL_BROYDEN_TRACE=1",
+    "trace_start": "HFBTHO_READ_WEL_BROYDEN_TRACE_START=14",
+    "trace_end": "HFBTHO_READ_WEL_BROYDEN_TRACE_END=17",
+    "device_field": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1",
+    "device_broyden": "HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1",
+    "default_behavior_changed": false
+  },
+  "trace_changes": {
+    "history_previous": "reports df_ipos_old and dv_ipos_old before df=vout-df and dv=vin-dv",
+    "beta_pre_inverse": "reports beta after df dot-products and before LAPACK inversion",
+    "existing_history_pre_norm": "reports df_ipos_pre_norm and dv_ipos_pre_norm after the producer update and before normalization"
+  },
+  "decision": "HFB-77 traces the pre-normalization producer and saved-history propagation around iterations 14-17. The saved history ordering is not the first material split: entry residuals, old history columns, and saved-next columns stay near roundoff-scale deltas. The visible growth begins when these small producer deltas enter normalization and beta inversion, especially around iterations 15-17. This points next to a fully CPU-compatible Broyden numerics path across normalization, dot products, and beta inversion, not to a wrong ipos/inext order or stale saved-history column.",
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings only"
+  },
+  "smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb77-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb77_cr50_nocoul_smoke_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 18.4,
+      "ehfb": -542.724908,
+      "rows": "70/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.175,
+      "d2h_mib": 18.889
+    }
+  },
+  "cpu_authoritative_trace": {
+    "command": "HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=14 HFBTHO_READ_WEL_BROYDEN_TRACE_END=17 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode cpu-gogny --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb77_read_broyden_producer_cpu_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.7,
+      "ehfb": -542.511204,
+      "rows": "58/58",
+      "row_status": 0,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    }
+  },
+  "device_trace": {
+    "command": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=14 HFBTHO_READ_WEL_BROYDEN_TRACE_END=17 python tools/gpu_serial_run.py --name hfb77-read-broyden-producer-device -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb77_read_broyden_producer_device_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.2,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "56/58",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 80.0,
+      "gpu_max_mem_mib": 3017,
+      "h2d_mib": 18.523,
+      "d2h_mib": 2.281,
+      "top_transfer_1": "H2D:expect_fr.rk:9.079MiB/56x",
+      "top_transfer_2": "H2D:expect_fr.ak:9.079MiB/56x",
+      "top_transfer_3": "D2H:gamdel.read_wel_device_broyden_brin:2.200MiB/54x"
+    }
+  },
+  "iteration_deltas": {
+    "iteration_15": {
+      "entry_vout_residual_weighted_sum_delta": -5.01669994434906e-08,
+      "entry_vin_pre_weighted_sum_delta": 2.99885869026184e-07,
+      "history_previous_df_weighted_sum_delta": -4.92374994109923e-08,
+      "history_previous_dv_weighted_sum_delta": 0.0,
+      "history_pre_norm_df_l2_delta": -7.44581998189881e-13,
+      "history_pre_norm_df_weighted_sum_delta": -9.29459009757494e-10,
+      "history_pre_norm_dv_l2_delta": -2.07556010139304e-11,
+      "history_pre_norm_dv_weighted_sum_delta": 2.72466589956721e-07,
+      "normi_delta": 0.00145384109782754,
+      "dv_ipos_norm_weighted_sum_delta": 0.0104162518982776,
+      "beta_pre_inverse_sum_delta": 5.15092999364697e-08,
+      "beta_inverse_sum_delta": -4.16689549531668e-07,
+      "work_sum_delta": 8.27500519956547e-12,
+      "curv_pre_apply_sum_delta": -1.58837169979276e-10,
+      "saved_next_df_weighted_sum_delta": -5.01669994434906e-08,
+      "saved_next_dv_weighted_sum_delta": 2.99885869026184e-07,
+      "post_update_brin_weighted_sum_delta": 9.87201929092407e-08
+    },
+    "iteration_17": {
+      "entry_vout_residual_weighted_sum_delta": 1.47800660244002e-06,
+      "entry_vin_pre_weighted_sum_delta": 3.20002436637878e-06,
+      "history_previous_df_weighted_sum_delta": 5.90322031257529e-08,
+      "history_previous_dv_weighted_sum_delta": 9.87201929092407e-08,
+      "history_pre_norm_df_l2_delta": 1.83965173959156e-11,
+      "history_pre_norm_df_weighted_sum_delta": 1.41897439298599e-06,
+      "history_pre_norm_dv_l2_delta": -3.65489179936576e-10,
+      "history_pre_norm_dv_weighted_sum_delta": 3.16100370056915e-06,
+      "normi_delta": -0.00254595700062055,
+      "dv_ipos_norm_weighted_sum_delta": 0.10556755104335,
+      "beta_pre_inverse_sum_delta": -8.00211799933948e-07,
+      "beta_inverse_sum_delta": 6.22556779994454e-06,
+      "curv_pre_apply_sum_delta": -3.36459859973104e-08,
+      "saved_next_df_weighted_sum_delta": 1.47800660244002e-06,
+      "saved_next_dv_weighted_sum_delta": 3.20002436637878e-06,
+      "post_update_brin_weighted_sum_delta": -4.14010137319565e-05
+    }
+  },
+  "row_drift": {
+    "command": "diff -u audit_runs/hfb77_read_broyden_producer_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/reference_rows_physics.txt audit_runs/hfb77_read_broyden_producer_device_20260501/gpu-audit/cr50_read_n08_nocoul/current_rows_physics.txt | sed -n '1,120p'",
+    "first_visible_row": 44,
+    "summary": "The candidate changes row 44 residual from 0.00000000 to 0.00000001 and compresses the late tail to 54B/54N instead of CPU 56B/56N."
+  },
+  "final_observable_compare": {
+    "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb77_read_broyden_producer_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run hfb77=audit_runs/hfb77_read_broyden_producer_device_20260501/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 1.475e-09,
+    "zero_diff_components": [
+      "requested_part_numbers",
+      "unproj_part_numbers",
+      "delta_pwi",
+      "pairing_energy",
+      "kinetic_energy",
+      "spin_orbit_energy",
+      "finite_range_direct",
+      "finite_range_exchange",
+      "finite_range_total",
+      "finite_range_pairing",
+      "coulomb_total",
+      "coulomb_direct",
+      "coulomb_exchange",
+      "coulomb_pairing",
+      "entropy",
+      "total_energy"
+    ],
+    "nonzero_printed_delta": {
+      "component": "sum_canonical_ev2",
+      "max_abs_diff": 1.475e-09
+    }
+  },
+  "suite_compare": {
+    "command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb77_read_broyden_producer_cpu_20260501/suite_summary.tsv --candidate-summary audit_runs/hfb77_read_broyden_producer_device_20260501/suite_summary.tsv",
+    "result": {
+      "baseline_status": "ended_without_errors",
+      "candidate_status": "ended_without_errors",
+      "baseline_sec": 4.7,
+      "candidate_sec": 5.2,
+      "reported_speedup": 0.904,
+      "speedup_interpretation": "rejected_as_speedup_evidence",
+      "delta_energy": 0.0,
+      "rows": "56/58",
+      "candidate_gpu_shape": "sustained",
+      "candidate_active10": 80.0,
+      "candidate_max_mem_mib": 3017,
+      "candidate_h2d_mib": 18.523,
+      "candidate_d2h_mib": 2.281
+    }
+  },
+  "next_narrow_hypothesis": "Saved-history ordering and stale ipos/inext columns are unlikely to be the row-drift source. The next target is a full CPU-compatible device-Broyden numerical path for the traced window, including residual DAXPY/update ordering, norm and dot reduction order, beta factorization/inversion semantics, and curvature accumulation, to determine which arithmetic step first turns roundoff-scale producer deltas into row-drifting brin history."
+}
