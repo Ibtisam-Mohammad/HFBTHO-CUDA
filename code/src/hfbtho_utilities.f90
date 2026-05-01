@@ -181,6 +181,10 @@ Module HFBTHO_utilities
   Logical, Save :: read_wel_upstream_trace_enabled = .False.
   Integer(ipr), Save :: read_wel_upstream_trace_start = 43
   Integer(ipr), Save :: read_wel_upstream_trace_end = 45
+  Logical, Save :: read_wel_feedback_trace_initialized = .False.
+  Logical, Save :: read_wel_feedback_trace_enabled = .False.
+  Integer(ipr), Save :: read_wel_feedback_trace_start = 43
+  Integer(ipr), Save :: read_wel_feedback_trace_end = 45
   Logical, Save :: metadata_rkak_shadow_initialized = .False.
   Logical, Save :: metadata_rkak_shadow_enabled = .False.
   Integer(ipr), Save :: metadata_rkak_shadow_iteration = 1
@@ -1012,6 +1016,186 @@ Contains
     read_wel_upstream_trace_in_range = read_wel_upstream_trace_enabled .And. &
          iteration >= read_wel_upstream_trace_start .And. iteration <= read_wel_upstream_trace_end
   End Function read_wel_upstream_trace_in_range
+  !=======================================================================
+  !> Initialize optional READ/WEL feedback input trace window
+  !=======================================================================
+  Subroutine init_read_wel_feedback_trace()
+    If(read_wel_feedback_trace_initialized) Return
+    read_wel_feedback_trace_enabled = .False.
+    read_wel_feedback_trace_start = 43
+    read_wel_feedback_trace_end = 45
+    Call load_rkak_golden_logical_env('HFBTHO_READ_WEL_FEEDBACK_TRACE', read_wel_feedback_trace_enabled)
+    Call load_rkak_golden_integer_env('HFBTHO_READ_WEL_FEEDBACK_TRACE_START', read_wel_feedback_trace_start)
+    Call load_rkak_golden_integer_env('HFBTHO_READ_WEL_FEEDBACK_TRACE_END', read_wel_feedback_trace_end)
+    If(read_wel_feedback_trace_end < read_wel_feedback_trace_start) read_wel_feedback_trace_end = read_wel_feedback_trace_start
+    read_wel_feedback_trace_initialized = .True.
+  End Subroutine init_read_wel_feedback_trace
+  !=======================================================================
+  !> Whether the READ/WEL feedback input trace is enabled here
+  !=======================================================================
+  Logical Function read_wel_feedback_trace_in_range(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_read_wel_feedback_trace()
+    read_wel_feedback_trace_in_range = read_wel_feedback_trace_enabled .And. &
+         iteration >= read_wel_feedback_trace_start .And. iteration <= read_wel_feedback_trace_end
+  End Function read_wel_feedback_trace_in_range
+  !=======================================================================
+  !> Report a compact vector summary for READ/WEL feedback tracing
+  !=======================================================================
+  Subroutine read_wel_feedback_trace_vector_report(iteration, stage, label, vals)
+    Integer(ipr), Intent(In) :: iteration
+    Character(*), Intent(In) :: stage, label
+    Real(pr), Intent(In) :: vals(:)
+
+    Integer(ipr) :: i, imax, n
+    Real(pr) :: val_abs, vals_l2, vals_sum, vals_max, vals_wsum
+
+    n = Size(vals)
+    vals_l2 = zero
+    vals_sum = zero
+    vals_max = zero
+    vals_wsum = zero
+    imax = 1
+    Do i=1,n
+       vals_sum = vals_sum + vals(i)
+       vals_l2 = vals_l2 + vals(i) * vals(i)
+       vals_wsum = vals_wsum + vals(i) * Real(i, Kind=pr)
+       val_abs = Abs(vals(i))
+       If(val_abs > vals_max) Then
+          vals_max = val_abs
+          imax = i
+       End If
+    End Do
+    vals_l2 = Sqrt(vals_l2)
+
+    Write(*,'(a,i0,1x,a,a,1x,a,a,1x,a,i0,1x,a,es22.14,1x,a,es22.14,1x,a,es22.14,1x,a,es22.14,1x,a,i0,1x,a,es22.14)') &
+         '[READ_WEL_FEEDBACK_TRACE] iter=', iteration, 'stage=', Trim(stage), 'label=', Trim(label), &
+         'n=', n, 'sum=', vals_sum, 'l2=', vals_l2, 'weighted_sum=', vals_wsum, &
+         'max_abs=', vals_max, 'idx=', imax, 'value=', vals(imax)
+    Call Flush(6)
+  End Subroutine read_wel_feedback_trace_vector_report
+  !=======================================================================
+  !> Report a compact matrix summary for READ/WEL feedback tracing
+  !=======================================================================
+  Subroutine read_wel_feedback_trace_matrix_report(iteration, stage, label, vals)
+    Integer(ipr), Intent(In) :: iteration
+    Character(*), Intent(In) :: stage, label
+    Real(pr), Intent(In) :: vals(:,:)
+
+    Integer(ipr) :: i, j, imax, jmax, n
+    Real(pr) :: val_abs, vals_l2, vals_sum, vals_max, vals_wsum
+
+    n = Size(vals)
+    vals_l2 = zero
+    vals_sum = zero
+    vals_max = zero
+    vals_wsum = zero
+    imax = 1
+    jmax = 1
+    Do j=1,Size(vals,2)
+       Do i=1,Size(vals,1)
+          vals_sum = vals_sum + vals(i,j)
+          vals_l2 = vals_l2 + vals(i,j) * vals(i,j)
+          vals_wsum = vals_wsum + vals(i,j) * Real(i + Size(vals,1) * (j - 1), Kind=pr)
+          val_abs = Abs(vals(i,j))
+          If(val_abs > vals_max) Then
+             vals_max = val_abs
+             imax = i
+             jmax = j
+          End If
+       End Do
+    End Do
+    vals_l2 = Sqrt(vals_l2)
+
+    Write(*,'(a,i0,1x,a,a,1x,a,a,1x,a,i0,1x,a,i0,1x,a,i0,1x,a,es22.14,1x,a,es22.14,1x,a,es22.14,1x,a,es22.14,2(1x,a,i0),1x,a,es22.14)') &
+         '[READ_WEL_FEEDBACK_TRACE] iter=', iteration, 'stage=', Trim(stage), 'label=', Trim(label), &
+         'rows=', Size(vals,1), 'cols=', Size(vals,2), 'n=', n, 'sum=', vals_sum, 'l2=', vals_l2, &
+         'weighted_sum=', vals_wsum, 'max_abs=', vals_max, 'i=', imax, 'j=', jmax, 'value=', vals(imax,jmax)
+    Call Flush(6)
+  End Subroutine read_wel_feedback_trace_matrix_report
+  !=======================================================================
+  !> Report max and norm delta between two READ/WEL feedback vectors
+  !=======================================================================
+  Subroutine read_wel_feedback_trace_vector_delta_report(iteration, stage, left_label, right_label, left_vals, right_vals)
+    Integer(ipr), Intent(In) :: iteration
+    Character(*), Intent(In) :: stage, left_label, right_label
+    Real(pr), Intent(In) :: left_vals(:), right_vals(:)
+
+    Integer(ipr) :: i, imax, n
+    Real(pr) :: delta, delta_l2, delta_max
+
+    n = Min(Size(left_vals), Size(right_vals))
+    delta_l2 = zero
+    delta_max = zero
+    imax = 1
+    Do i=1,n
+       delta = left_vals(i) - right_vals(i)
+       delta_l2 = delta_l2 + delta * delta
+       If(Abs(delta) > delta_max) Then
+          delta_max = Abs(delta)
+          imax = i
+       End If
+    End Do
+    delta_l2 = Sqrt(delta_l2)
+
+    Write(*,'(a,i0,1x,a,a,1x,a,a,1x,a,a,1x,a,i0,1x,a,es22.14,1x,a,es22.14,1x,a,i0,1x,a,es22.14,1x,a,es22.14)') &
+         '[READ_WEL_FEEDBACK_DELTA] iter=', iteration, 'stage=', Trim(stage), &
+         'left=', Trim(left_label), 'right=', Trim(right_label), 'n=', n, &
+         'max|d|=', delta_max, 'l2=', delta_l2, 'idx=', imax, 'left_val=', left_vals(imax), &
+         'right_val=', right_vals(imax)
+    Call Flush(6)
+  End Subroutine read_wel_feedback_trace_vector_delta_report
+  !=======================================================================
+  !> Report max and norm delta between two READ/WEL feedback matrices
+  !=======================================================================
+  Subroutine read_wel_feedback_trace_matrix_delta_report(iteration, stage, left_label, right_label, left_vals, right_vals)
+    Integer(ipr), Intent(In) :: iteration
+    Character(*), Intent(In) :: stage, left_label, right_label
+    Real(pr), Intent(In) :: left_vals(:,:), right_vals(:,:)
+
+    Integer(ipr) :: i, j, imax, jmax, rows, cols, n
+    Real(pr) :: delta, delta_l2, delta_max
+
+    rows = Min(Size(left_vals,1), Size(right_vals,1))
+    cols = Min(Size(left_vals,2), Size(right_vals,2))
+    n = rows * cols
+    delta_l2 = zero
+    delta_max = zero
+    imax = 1
+    jmax = 1
+    Do j=1,cols
+       Do i=1,rows
+          delta = left_vals(i,j) - right_vals(i,j)
+          delta_l2 = delta_l2 + delta * delta
+          If(Abs(delta) > delta_max) Then
+             delta_max = Abs(delta)
+             imax = i
+             jmax = j
+          End If
+       End Do
+    End Do
+    delta_l2 = Sqrt(delta_l2)
+
+    Write(*,'(a,i0,1x,a,a,1x,a,a,1x,a,a,3(1x,a,i0),1x,a,es22.14,1x,a,es22.14,2(1x,a,i0),1x,a,es22.14,1x,a,es22.14)') &
+         '[READ_WEL_FEEDBACK_DELTA] iter=', iteration, 'stage=', Trim(stage), &
+         'left=', Trim(left_label), 'right=', Trim(right_label), 'rows=', rows, 'cols=', cols, 'n=', n, &
+         'max|d|=', delta_max, 'l2=', delta_l2, 'i=', imax, 'j=', jmax, 'left_val=', left_vals(imax,jmax), &
+         'right_val=', right_vals(imax,jmax)
+    Call Flush(6)
+  End Subroutine read_wel_feedback_trace_matrix_delta_report
+  !=======================================================================
+  !> Report a READ/WEL feedback trace state marker
+  !=======================================================================
+  Subroutine read_wel_feedback_trace_marker(iteration, stage, label, value)
+    Integer(ipr), Intent(In) :: iteration
+    Character(*), Intent(In) :: stage, label, value
+
+    Write(*,'(a,i0,1x,a,a,1x,a,a,1x,a,a)') &
+         '[READ_WEL_FEEDBACK_TRACE] iter=', iteration, 'stage=', Trim(stage), &
+         'label=', Trim(label), 'value=', Trim(value)
+    Call Flush(6)
+  End Subroutine read_wel_feedback_trace_marker
   !=======================================================================
   !> Report brout/brin state entering or leaving CPU Broyden
   !=======================================================================

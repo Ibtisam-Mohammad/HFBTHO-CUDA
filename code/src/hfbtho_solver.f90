@@ -6382,7 +6382,9 @@ Contains
                                  gogny_broyden_shadow_report, read_wel_broyden_trace_in_range, &
                                  read_wel_upstream_trace_in_range, &
                                  read_wel_broyden_trace_state_report, read_wel_broyden_trace_delta_report, &
-                                 read_wel_broyden_trace_result_report, read_wel_device_broyden_is_enabled
+                                 read_wel_broyden_trace_result_report, read_wel_device_broyden_is_enabled, &
+                                 read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
+                                 read_wel_feedback_trace_vector_delta_report, read_wel_feedback_trace_marker
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
@@ -6427,6 +6429,7 @@ Contains
     Logical :: read_wel_broyden_trace_active
     Logical :: read_wel_device_broyden_active
     Logical :: read_wel_upstream_trace_active
+    Logical :: read_wel_feedback_trace_active
     Logical :: projection_like_runtime
     Logical :: gogny_gpu_shadow_requested
     Character(Len=32) :: env_value
@@ -6435,6 +6438,7 @@ Contains
     Real(pr), Allocatable :: brout_shadow(:)
     Real(pr), Allocatable :: broyden_shadow_vout(:), broyden_shadow_vin(:), broyden_gpu_vin(:)
     Real(pr), Allocatable :: read_wel_trace_brout_before(:), read_wel_trace_brin_before(:), read_wel_trace_device_brout(:)
+    Real(pr), Allocatable :: read_wel_trace_device_brin(:)
     Real(pr) :: si_shadow
     Character(1) :: bbroyden_shadow
     
@@ -6449,6 +6453,7 @@ Contains
     read_wel_broyden_trace_active = .False.
     read_wel_device_broyden_active = .False.
     read_wel_upstream_trace_active = .False.
+    read_wel_feedback_trace_active = .False.
     read_wel_broyden_size = 0
     gogny_gpu_shadow_requested = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
@@ -6507,6 +6512,35 @@ Contains
     ! START BLOCKS
     !----------------------------------------------
     brout=zero; ibro=0
+    read_wel_feedback_trace_active = finite_range .And. wel_file_read_attempted .And. &
+         read_wel_feedback_trace_in_range(iiter)
+    If(read_wel_feedback_trace_active) Then
+       If(neck_constraints) Then
+          read_wel_broyden_size = nhhdim4+lambdaMax+2
+       Else
+          read_wel_broyden_size = nhhdim4+lambdaMax
+       End If
+       Call read_wel_feedback_trace_vector_report(iiter, 'gamdel_entry', 'host_brin', brin(1:read_wel_broyden_size))
+#if(USE_GPU==1)
+       Block
+          Use Iso_C_Binding
+          Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
+          Use HFBTHO, Only : Main_State
+
+          If(C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()) Then
+             If(Allocated(read_wel_trace_device_brin)) Deallocate(read_wel_trace_device_brin)
+             Allocate(read_wel_trace_device_brin(read_wel_broyden_size))
+             Call gpu_get_matrix_d2h(Int(read_wel_broyden_size, C_Int), 1_C_Int, Main_State%d_brin, read_wel_trace_device_brin)
+             Call read_wel_feedback_trace_vector_report(iiter, 'gamdel_entry', 'device_brin', read_wel_trace_device_brin)
+             Call read_wel_feedback_trace_vector_delta_report(iiter, 'gamdel_entry', 'device_brin', 'host_brin', &
+                  read_wel_trace_device_brin, brin(1:read_wel_broyden_size))
+             Deallocate(read_wel_trace_device_brin)
+          Else
+             Call read_wel_feedback_trace_marker(iiter, 'gamdel_entry', 'device_brin_ready', 'no')
+          End If
+       End Block
+#endif
+    End If
     If(.Not. Allocated(Main_State%allibro)) Then
        Allocate(Main_State%allibro(1:NB))
        Main_State%allibro(1)=0

@@ -298,18 +298,25 @@ Contains
 #if defined(USE_GPU)
     Use HFBTHO_GPU
 #endif
-    Use HFBTHO_GPU_State, Only : gpu_state_rkak_is_ready, gpu_state_sync_rkak_host_to_device
+    Use HFBTHO_GPU_State, Only : gpu_state_rkak_is_ready, gpu_state_sync_rkak_host_to_device, &
+         gpu_state_density_buffers_ready, d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, d_aka_persist
     Use Iso_C_Binding
     Use HFBTHO_multipole_moments, Only : numberCons
     Use HFBTHO_Gauss, Only : nghl
-    Use HFBTHO_utilities, Only : read_wel_upstream_trace_in_range
+    Use HFBTHO_utilities, Only : read_wel_upstream_trace_in_range, read_wel_feedback_trace_in_range, &
+         read_wel_feedback_trace_matrix_report, read_wel_feedback_trace_matrix_delta_report, &
+         read_wel_feedback_trace_marker
     Use HFBTHO, Only : nrx,nlx,nbx,nzx,nttx,nzzx,nox,nzz,nrr,nll,nss,noo,ia,id,rk,ak,nz,nr,ns,nl,icou,allibro, &
-                       nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx,Main_State,ndx,wel_file_read_attempted,iiter,skyrme,nkblo_INI
+                       nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx,Main_State,ndx,wel_file_read_attempted,iiter,skyrme,nkblo_INI, &
+                       ro,tau,dro,dj,aka
                        
     ! Debug Temp Array
     Real(pr), Allocatable :: gamma_gpu_temp(:,:)
     Real(pr), Allocatable :: gamma_gpu_dir(:,:), gamma_gpu_exc(:,:), delta_gpu_dir(:,:)
     Real(pr), Allocatable :: coulf_gpu_dir(:,:), coulf_gpu_exc(:,:), coulf_gpu_d_dir(:,:), brout_gpu(:)
+    Real(pr), Allocatable :: rk_device_trace(:,:), ak_device_trace(:,:)
+    Real(pr), Allocatable :: ro_device_trace(:,:), tau_device_trace(:,:), dro_device_trace(:,:)
+    Real(pr), Allocatable :: dj_device_trace(:,:), aka_device_trace(:,:)
     Real(pr) :: max_diff, diff_val, sum_cpu, sum_gpu
     Integer :: idx_max_1, idx_max_2
     Integer(C_Int) :: n_rows, n_cols
@@ -333,6 +340,7 @@ Contains
     Logical :: read_wel_device_field_enabled
     Logical :: read_wel_shadow_matrix_ready
     Logical :: read_wel_upstream_trace_active
+    Logical :: read_wel_feedback_trace_active
     Logical :: debug_gogny_sums
     Logical :: gpu_stage_trace_enabled
     Integer(ipr) :: gogny_gpu_shadow_iteration
@@ -396,6 +404,7 @@ Contains
     read_wel_device_field_enabled = .False.
     read_wel_shadow_matrix_ready = .False.
     read_wel_upstream_trace_active = .False.
+    read_wel_feedback_trace_active = .False.
     env_value = ''
     env_length = 0
     env_status = 0
@@ -484,6 +493,7 @@ Contains
     End If
     read_wel_upstream_trace_active = read_wel_case .And. read_wel_device_field_enabled .And. &
          read_wel_upstream_trace_in_range(iiter)
+    read_wel_feedback_trace_active = read_wel_case .And. read_wel_feedback_trace_in_range(iiter)
     If(gogny_gpu_shadow .And. ((.Not. wel_file_read_attempted) .Or. read_wel_shadow_enabled) .And. &
          (numberCons == 0)) use_gpu_gogny_path = .True.
     If(read_wel_case .And. read_wel_shadow_enabled .And. (.Not. gogny_gpu_shadow)) Then
@@ -514,6 +524,60 @@ Contains
        Case('1','t','T','y','Y')
           debug_gogny_sums = .True.
        End Select
+    End If
+
+    If(read_wel_feedback_trace_active) Then
+       Call read_wel_feedback_trace_marker(iiter, 'gamdel_gogny_entry', 'device_field_opt_in', &
+            Trim(Merge('yes', 'no ', read_wel_device_field_enabled)))
+       Call read_wel_feedback_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'host_rk', rk)
+       Call read_wel_feedback_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'host_ak', ak)
+       Call read_wel_feedback_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'host_ro', ro)
+       Call read_wel_feedback_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'host_tau', tau)
+       Call read_wel_feedback_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'host_dro', dro)
+       Call read_wel_feedback_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'host_dj', dj)
+       Call read_wel_feedback_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'host_aka', aka)
+#if defined(USE_GPU)
+       If(C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak) .And. gpu_state_rkak_is_ready()) Then
+          Allocate(rk_device_trace(Size(rk,1), Size(rk,2)))
+          Allocate(ak_device_trace(Size(ak,1), Size(ak,2)))
+          Call gpu_get_matrix_d2h(Int(Size(rk,1), C_Int), Int(Size(rk,2), C_Int), Main_State%d_rk, rk_device_trace)
+          Call gpu_get_matrix_d2h(Int(Size(ak,1), C_Int), Int(Size(ak,2), C_Int), Main_State%d_ak, ak_device_trace)
+          Call read_wel_feedback_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'device_rk_pre', rk_device_trace)
+          Call read_wel_feedback_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'device_ak_pre', ak_device_trace)
+          Call read_wel_feedback_trace_matrix_delta_report(iiter, 'gamdel_gogny_entry', 'device_rk_pre', 'host_rk', &
+               rk_device_trace, rk)
+          Call read_wel_feedback_trace_matrix_delta_report(iiter, 'gamdel_gogny_entry', 'device_ak_pre', 'host_ak', &
+               ak_device_trace, ak)
+          Deallocate(rk_device_trace, ak_device_trace)
+       Else
+          Call read_wel_feedback_trace_marker(iiter, 'gamdel_gogny_entry', 'device_rkak_ready', 'no')
+       End If
+       If(gpu_state_density_buffers_ready()) Then
+          Allocate(ro_device_trace(Size(ro,1), Size(ro,2)))
+          Allocate(tau_device_trace(Size(tau,1), Size(tau,2)))
+          Allocate(dro_device_trace(Size(dro,1), Size(dro,2)))
+          Allocate(dj_device_trace(Size(dj,1), Size(dj,2)))
+          Allocate(aka_device_trace(Size(aka,1), Size(aka,2)))
+          Call gpu_get_matrix_d2h(Int(Size(ro,1), C_Int), Int(Size(ro,2), C_Int), d_ro_persist, ro_device_trace)
+          Call gpu_get_matrix_d2h(Int(Size(tau,1), C_Int), Int(Size(tau,2), C_Int), d_tau_persist, tau_device_trace)
+          Call gpu_get_matrix_d2h(Int(Size(dro,1), C_Int), Int(Size(dro,2), C_Int), d_dro_persist, dro_device_trace)
+          Call gpu_get_matrix_d2h(Int(Size(dj,1), C_Int), Int(Size(dj,2), C_Int), d_dj_persist, dj_device_trace)
+          Call gpu_get_matrix_d2h(Int(Size(aka,1), C_Int), Int(Size(aka,2), C_Int), d_aka_persist, aka_device_trace)
+          Call read_wel_feedback_trace_matrix_delta_report(iiter, 'gamdel_gogny_entry', 'device_ro', 'host_ro', &
+               ro_device_trace, ro)
+          Call read_wel_feedback_trace_matrix_delta_report(iiter, 'gamdel_gogny_entry', 'device_tau', 'host_tau', &
+               tau_device_trace, tau)
+          Call read_wel_feedback_trace_matrix_delta_report(iiter, 'gamdel_gogny_entry', 'device_dro', 'host_dro', &
+               dro_device_trace, dro)
+          Call read_wel_feedback_trace_matrix_delta_report(iiter, 'gamdel_gogny_entry', 'device_dj', 'host_dj', &
+               dj_device_trace, dj)
+          Call read_wel_feedback_trace_matrix_delta_report(iiter, 'gamdel_gogny_entry', 'device_aka', 'host_aka', &
+               aka_device_trace, aka)
+          Deallocate(ro_device_trace, tau_device_trace, dro_device_trace, dj_device_trace, aka_device_trace)
+       Else
+          Call read_wel_feedback_trace_marker(iiter, 'gamdel_gogny_entry', 'device_density_ready', 'no')
+       End If
+#endif
     End If
 
     ! GPU Offload
