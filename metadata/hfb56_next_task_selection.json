@@ -1,0 +1,48 @@
+{
+  "issue": "HFB-56",
+  "date_utc": "2026-05-01",
+  "classification": "governance_discovery_selection",
+  "source_code_changes": false,
+  "gpu_validation_run": false,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_evidence": false,
+  "is_default_promotion_evidence": false,
+  "hfb42_status_decision": {
+    "weak_pairing_baseline_blocker_resolved": true,
+    "remaining_hfb42_blocker": "governance/workflow remediation tracked by HFB-53",
+    "selection_depends_on_hfb42": false
+  },
+  "coverage_command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny",
+  "coverage_result": {
+    "exit_code": 0,
+    "coverage_gaps": "3/25",
+    "remaining_missing_targets": [
+      "READ",
+      "neck-fission",
+      "tho-projection"
+    ],
+    "already_ready_targets_relevant_to_hfb42": [
+      "weak-pairing",
+      "restart"
+    ]
+  },
+  "selected_next_issue": {
+    "identifier": "HFB-57",
+    "title": "Add READ force-family Gogny baseline",
+    "linear_id": "9248fb93-66e5-47a0-8380-dbdd06162ef5",
+    "state": "Backlog",
+    "parent": "HFB-31",
+    "reason": "READ is the narrowest remaining force-family coverage gap and is not blocked by HFB-42 weak-pairing evidence."
+  },
+  "deferred_gaps": [
+    {
+      "target": "neck-fission",
+      "reason": "Requires broader Gogny neck/fission input construction."
+    },
+    {
+      "target": "tho-projection",
+      "reason": "Requires a THO/projection Gogny workflow baseline and is broader than READ force-family coverage."
+    }
+  ],
+  "promotion_policy": "No GPU default promotion, speedup claim, or residency completion is made by this selection."
+}
