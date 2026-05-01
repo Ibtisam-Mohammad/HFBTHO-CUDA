@@ -2,11 +2,43 @@
   "issue": "HFB-61",
   "date_utc": "2026-05-01",
   "classification": "read_cpu_baseline_repaired_gpu_audit_rejected_for_rows",
+  "validation_scope": "implementation_crash_repair_plus_baseline_coverage",
   "source_code_changes": true,
   "build_required": true,
+  "is_crash_repair_evidence": true,
+  "is_cpu_authoritative_baseline_evidence": true,
+  "is_limited_fallback_boundary_evidence": true,
+  "is_discovery_only_baseline_evidence": false,
+  "is_non_promotion_evidence": true,
   "is_speedup_evidence": false,
   "is_gpu_residency_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
   "is_default_promotion_evidence": false,
+  "crash_repair_resolved": true,
+  "cpu_read_baseline_established": true,
+  "read_coverage_ready": true,
+  "gpu_audit_completed": true,
+  "gpu_audit_final_observable_clean": true,
+  "gpu_audit_row_clean": false,
+  "gpu_audit_row_status": "rejected",
+  "hfb57_baseline_blocker_resolved": true,
+  "hfb57_completion_accepted_by_this_issue": false,
+  "residency_class": "cpu_authoritative_read_baseline_with_rejected_row_drifting_gpu_audit",
+  "governance_acceptance": {
+    "ready_for_autonomous_acceptance": true,
+    "accepted_outcome": "resolved_crash_repair_and_cpu_baseline_coverage",
+    "rejected_outcomes": [
+      "read_gpu_residency_completion",
+      "speedup_progress",
+      "default_promotion",
+      "row_clean_gpu_read_path"
+    ],
+    "remaining_boundaries": [
+      "current READ GPU audit is row-drifting",
+      "READ remains unpromoted",
+      "HFB-57 completion should be evaluated separately from this repair issue"
+    ]
+  },
   "repair": {
     "file": "code/src/hfbtho_solver.f90",
     "summary": "Rehydrate built-in Gogny Gaussian constants with the WEL-loaded force name before READ finite-range allocation and matrix construction."
@@ -82,6 +114,14 @@
       "coulomb_total",
       "total_energy"
     ]
+  },
+  "coverage_check": {
+    "command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny | rg 'READ|Coverage gaps|force-family|restart'",
+    "result": {
+      "force_family_READ": "ready",
+      "case": "cr50_read_n08_nocoul",
+      "coverage_gaps": "2/25"
+    }
   },
   "promotion_policy": "READ CPU baseline coverage is repaired, but the current GPU audit is row-drifting and remains rejected for GPU-residency/default promotion."
 }
