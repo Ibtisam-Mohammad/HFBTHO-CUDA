@@ -7325,6 +7325,10 @@ Contains
        Allocate(curv(N),df(N,M),dv(N,M),beta(M,M),work(M),iwork(M))
     Else
        df(:,ipos)=vout(:)-df(:,ipos); dv(:,ipos)=vin(:)-dv(:,ipos)
+       If(trace_history) Then
+          Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_pre_norm', 'df_ipos_pre_norm', df(1:N,ipos))
+          Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_pre_norm', 'dv_ipos_pre_norm', dv(1:N,ipos))
+       End If
        Normi=1.0_pr/Sqrt((DNRM2(N,df(1,ipos),1))**2)
        Call DSCAL(N,Normi,df(1,ipos),1)
        Call DSCAL(N,Normi,dv(1,ipos),1)

@@ -880,6 +880,10 @@ static int read_wel_broyden_trace_active(int iter) {
            iter >= start && iter <= end;
 }
 
+static int read_wel_broyden_cpu_norm_enabled() {
+    return read_wel_broyden_trace_env_true("HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NORM");
+}
+
 static void read_wel_broyden_history_scalar_gpu(
         int iter, const char* stage, int n, int m, int iter_used,
         int ipos_one_based, int inext_one_based, double si, double normi,
@@ -991,6 +995,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     cublasStatus_t cstat;
     double one = 1.0, neg_one = -1.0;
     int trace_history = read_wel_broyden_trace_active(iter);
+    int cpu_norm_requested = read_wel_broyden_cpu_norm_enabled();
     double normi_print = -1.0;
     double curvature_print = -1.0;
     
@@ -1087,15 +1092,56 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         cstat = cublasDaxpy(cublasH, n, &one, d_vout, 1, d_df_col, 1);
         cstat = cublasDscal(cublasH, n, &neg_one, d_dv_col, 1);
         cstat = cublasDaxpy(cublasH, n, &one, d_vin, 1, d_dv_col, 1);
+        if (trace_history) {
+            read_wel_broyden_history_vector_device_gpu(iter, "history_pre_norm", "df_ipos_pre_norm", d_df_col, n);
+            read_wel_broyden_history_vector_device_gpu(iter, "history_pre_norm", "dv_ipos_pre_norm", d_dv_col, n);
+        }
         
-        // Normalize: normi = 1 / ||df(:,ipos)||
-        double norm_df;
-        cstat = cublasDnrm2(cublasH, n, d_df_col, 1, &norm_df);
-        if (norm_df > 1e-14) {
-            double normi = 1.0 / norm_df;
-            normi_print = normi;
-            cstat = cublasDscal(cublasH, n, &normi, d_df_col, 1);
-            cstat = cublasDscal(cublasH, n, &normi, d_dv_col, 1);
+        // Normalize: normi = 1 / ||df(:,ipos)||.  HFB-76 adds an
+        // explicit opt-in CPU-compatible path to isolate reduction semantics.
+        double norm_df = 0.0;
+        int used_cpu_norm = 0;
+        if (cpu_norm_requested) {
+            double* h_df_col = (double*)malloc((size_t)n * sizeof(double));
+            double* h_dv_col = (double*)malloc((size_t)n * sizeof(double));
+            if (h_df_col != NULL && h_dv_col != NULL) {
+                cudaError_t df_err = cudaMemcpy(h_df_col, d_df_col, (size_t)n * sizeof(double), cudaMemcpyDeviceToHost);
+                cudaError_t dv_err = cudaMemcpy(h_dv_col, d_dv_col, (size_t)n * sizeof(double), cudaMemcpyDeviceToHost);
+                if (df_err == cudaSuccess && dv_err == cudaSuccess) {
+                    extern double dnrm2_(int*, double*, int*);
+                    extern void dscal_(int*, double*, double*, int*);
+                    int n_blas = n;
+                    int inc = 1;
+                    norm_df = dnrm2_(&n_blas, h_df_col, &inc);
+                    if (norm_df > 1e-14) {
+                        double normi = 1.0 / norm_df;
+                        normi_print = normi;
+                        dscal_(&n_blas, &normi, h_df_col, &inc);
+                        dscal_(&n_blas, &normi, h_dv_col, &inc);
+                        cudaError_t df_set = cudaMemcpy(d_df_col, h_df_col, (size_t)n * sizeof(double), cudaMemcpyHostToDevice);
+                        cudaError_t dv_set = cudaMemcpy(d_dv_col, h_dv_col, (size_t)n * sizeof(double), cudaMemcpyHostToDevice);
+                        used_cpu_norm = (df_set == cudaSuccess && dv_set == cudaSuccess);
+                    } else {
+                        used_cpu_norm = 1;
+                    }
+                }
+            }
+            if (h_df_col != NULL) free(h_df_col);
+            if (h_dv_col != NULL) free(h_dv_col);
+        }
+        if (!used_cpu_norm) {
+            cstat = cublasDnrm2(cublasH, n, d_df_col, 1, &norm_df);
+            if (norm_df > 1e-14) {
+                double normi = 1.0 / norm_df;
+                normi_print = normi;
+                cstat = cublasDscal(cublasH, n, &normi, d_df_col, 1);
+                cstat = cublasDscal(cublasH, n, &normi, d_dv_col, 1);
+            }
+        }
+        if (trace_history && cpu_norm_requested) {
+            printf("[READ_WEL_BROYDEN_CPU_NORM] iter=%d requested=1 used=%d norm_df=% .14e normi=% .14e\n",
+                   iter, used_cpu_norm, norm_df, normi_print);
+            fflush(stdout);
         }
         if (trace_history) {
             read_wel_broyden_history_scalar_gpu(iter, "history_update", n, m, iter_used, ipos + 1, inext + 1,
