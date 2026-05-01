@@ -4,6 +4,11 @@
     "title": "Add weak-pairing or pairing-collapse Gogny baseline",
     "classification": "limited_fallback_boundary_baseline",
     "validation_scope": "discovery_only_baseline_coverage",
+    "is_speedup_evidence": false,
+    "is_limited_fallback_boundary_evidence": true,
+    "is_discovery_only_baseline_evidence": true,
+    "is_non_promotion_evidence": true,
+    "is_gpu_residency_completion_evidence": false,
     "source_code_changes": false,
     "build_required": false,
     "speedup_progress": false,
@@ -33,12 +38,15 @@
     "cpu_baseline": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case ca48_d1s_n08_temp_t05_weakpair --mode cpu-gogny --output-root audit_runs/hfb42_ca48_temp_weakpair_cpu_20260501",
     "serialized_smoke": "python tools/gpu_serial_run.py --name hfb42-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb42_cr50_nocoul_smoke_20260501",
     "gpu_audit": "python tools/gpu_serial_run.py --name hfb42-ca48-temp-weakpair-gpu-audit -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case ca48_d1s_n08_temp_t05_weakpair --mode gpu-audit --reference-root audit_runs/hfb42_ca48_temp_weakpair_cpu_20260501/cpu-gogny --output-root audit_runs/hfb42_ca48_temp_weakpair_gpu_20260501",
+    "truth_set_summary_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb42_ca48_temp_weakpair_cpu_20260501/suite_summary.tsv --candidate-summary audit_runs/hfb42_ca48_temp_weakpair_gpu_20260501/suite_summary.tsv",
     "final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb42_ca48_temp_weakpair_cpu_20260501/cpu-gogny/ca48_d1s_n08_temp_t05_weakpair/thoout.dat --run gpu=audit_runs/hfb42_ca48_temp_weakpair_gpu_20260501/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/thoout.dat",
     "coverage": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny | rg 'weak-pairing|finite-temperature|Coverage gaps|physics-variant'"
   },
   "artifacts": {
     "cpu_summary": "audit_runs/hfb42_ca48_temp_weakpair_cpu_20260501/cpu-gogny/ca48_d1s_n08_temp_t05_weakpair/summary.tsv",
     "gpu_summary": "audit_runs/hfb42_ca48_temp_weakpair_gpu_20260501/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/summary.tsv",
+    "cpu_suite_summary": "audit_runs/hfb42_ca48_temp_weakpair_cpu_20260501/suite_summary.tsv",
+    "gpu_suite_summary": "audit_runs/hfb42_ca48_temp_weakpair_gpu_20260501/suite_summary.tsv",
     "cpu_thoout": "audit_runs/hfb42_ca48_temp_weakpair_cpu_20260501/cpu-gogny/ca48_d1s_n08_temp_t05_weakpair/thoout.dat",
     "gpu_thoout": "audit_runs/hfb42_ca48_temp_weakpair_gpu_20260501/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/thoout.dat"
   },
@@ -125,6 +133,26 @@
       "entropy": 0.0,
       "total_energy": 0.0
     }
+  },
+  "truth_set_summary_compare_result": {
+    "baseline_mode": "cpu-gogny",
+    "candidate_mode": "gpu-audit",
+    "baseline_status": "ended_without_errors",
+    "candidate_status": "ended_without_errors",
+    "baseline_sec": 9.1,
+    "candidate_sec": 9.0,
+    "reported_speedup": 1.011,
+    "speedup_accepted": false,
+    "speedup_rejection_reason": "The candidate is classified as cpu_owned_fallback_boundary and does not prove finite-temperature GPU residency or default-promotion readiness.",
+    "baseline_energy": -495.609384,
+    "candidate_energy": -495.609384,
+    "delta_energy": 0.0,
+    "rows": "34/34",
+    "candidate_gpu_shape": "sustained",
+    "candidate_active10_pct": 88.9,
+    "candidate_max_mem_mib": 3203,
+    "candidate_h2d_mib": 0.0,
+    "candidate_d2h_mib": 0.0
   },
   "coverage_result": {
     "weak_pairing_status": "ready",
