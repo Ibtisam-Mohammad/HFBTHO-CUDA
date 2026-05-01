@@ -1,0 +1,172 @@
+{
+  "issue": "HFB-75",
+  "date_utc": "2026-05-01",
+  "classification": "read_wel_normalized_broyden_update_arithmetic_localization",
+  "validation_scope": "cr50_read_reference_seed_cpu_vs_device_field_device_broyden_trace_iterations_14_17",
+  "source_code_changes": false,
+  "build_required": true,
+  "is_localization_evidence": true,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "opt_in_controls": {
+    "broyden_trace": "HFBTHO_READ_WEL_BROYDEN_TRACE=1",
+    "trace_start": "HFBTHO_READ_WEL_BROYDEN_TRACE_START=14",
+    "trace_end": "HFBTHO_READ_WEL_BROYDEN_TRACE_END=17",
+    "device_field": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1",
+    "device_broyden": "HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1",
+    "default_behavior_changed": false
+  },
+  "decision": "HFB-75 compares the CPU and device normalized Broyden update arithmetic around iterations 14-17. The first material split is in the normalized history-update state, not a branch/cadence change: mix labels and ipos/inext remain matched. Iteration 15 shows normi differing by 1.454e-03 on a large normalization factor of about 4.419e+04, with normalized dv_ipos weighted-sum delta 1.042e-02. Beta, work, curvature, and saved-next history are downstream of this normalized df/dv state. By iteration 17, the normalized dv history delta has propagated into post-update brin with sum delta -3.060e-08 and weighted-sum delta -4.140e-05. READ/WEL device-field and device-Broyden paths remain validation-only opt-ins.",
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings only"
+  },
+  "smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb75-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb75_cr50_nocoul_smoke_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 14.9,
+      "ehfb": -542.724908,
+      "rows": "50/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.170,
+      "d2h_mib": 13.518
+    }
+  },
+  "cpu_authoritative_trace": {
+    "command": "HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=14 HFBTHO_READ_WEL_BROYDEN_TRACE_END=17 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode cpu-gogny --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb75_read_broyden_arith_cpu_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.3,
+      "ehfb": -542.511204,
+      "rows": "58/58",
+      "row_status": 0,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    }
+  },
+  "device_broyden_arithmetic_trace": {
+    "command": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=14 HFBTHO_READ_WEL_BROYDEN_TRACE_END=17 python tools/gpu_serial_run.py --name hfb75-read-broyden-arith-device -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb75_read_broyden_arith_device_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.0,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "56/58",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 83.3,
+      "gpu_max_mem_mib": 3058,
+      "h2d_mib": 18.523,
+      "d2h_mib": 2.281,
+      "top_transfer_1": "H2D:expect_fr.rk:9.079MiB/56x",
+      "top_transfer_2": "H2D:expect_fr.ak:9.079MiB/56x",
+      "top_transfer_3": "D2H:gamdel.read_wel_device_broyden_brin:2.200MiB/54x"
+    }
+  },
+  "source_arithmetic_comparison": {
+    "cpu_path": "code/src/hfbtho_solver.f90::broyden_min uses BLAS DAXPY for residual, MAXVAL for si, df=vout-df and dv=vin-dv, DNRM2 plus DSCAL for normalization, DDOT for beta/work, DSYTRF/DSYTRI when USE_ESSL is not defined, then vector updates in Fortran order.",
+    "device_path": "code/src/hfbtho_gpu_kernels.cu::gpu_broyden_update uses cuBLAS DAXPY/Idamax/Dnrm2/Ddot on device history, copies small beta/work to host, inverts beta with DPOTRF/DPOTRI, then applies curvature through device DAXPY operations.",
+    "interpretation": "Both paths are double precision and mathematically equivalent at the update level, but their norm/dot reduction order and beta inversion routine differ. The trace shows the first material growth before beta/work/curvature application dominates, at the normalized df/dv history update."
+  },
+  "iteration_deltas": {
+    "iteration_14": {
+      "normi_cpu": 2775.52750256728,
+      "normi_gpu": 2775.52750394453,
+      "normi_delta": 1.3772501006315e-06,
+      "dv_ipos_norm_weighted_sum_delta": 0.0001419889013050124,
+      "beta_inverse_sum_delta": -9.102739895183731e-09,
+      "post_update_brin_sum_delta": 2.000888343900442e-10
+    },
+    "iteration_15": {
+      "normi_cpu": 44187.7797702369,
+      "normi_gpu": 44187.781224078,
+      "normi_delta": 0.001453841097827535,
+      "df_ipos_norm_sum_delta": 7.881480001969976e-08,
+      "dv_ipos_norm_sum_delta": 7.87017280146074e-06,
+      "dv_ipos_norm_weighted_sum_delta": 0.01041625189827755,
+      "beta_inverse_sum_delta": -4.16689549531668e-07,
+      "work_sum_delta": 8.275005199565467e-12,
+      "curv_pre_apply_sum_delta": -1.588371699792757e-10,
+      "post_update_brin_sum_delta": 0.0,
+      "post_update_brin_weighted_sum_delta": 9.872019290924072e-08
+    },
+    "iteration_16": {
+      "normi_cpu": 52238.4027558196,
+      "normi_gpu": 52238.4084786865,
+      "normi_delta": 0.005722866895666812,
+      "df_ipos_norm_sum_delta": 2.60423743014826e-06,
+      "dv_ipos_norm_sum_delta": 1.021470126261192e-07,
+      "dv_history_sum_delta": 8.082058997160857e-06,
+      "post_update_brin_sum_delta": 2.901288098655641e-09,
+      "post_update_brin_weighted_sum_delta": 3.200024366378784e-06
+    },
+    "iteration_17": {
+      "normi_cpu": 11764.0745101359,
+      "normi_gpu": 11764.0719641789,
+      "normi_delta": -0.002545957000620547,
+      "df_ipos_norm_sum_delta": 7.172176320402457e-06,
+      "dv_ipos_norm_sum_delta": 8.752475301321283e-05,
+      "dv_history_sum_delta": 9.560824248922017e-05,
+      "beta_inverse_sum_delta": 6.225567799944542e-06,
+      "curv_pre_apply_sum_delta": -3.364598599731039e-08,
+      "post_update_brin_sum_delta": -3.060085873585194e-08,
+      "post_update_brin_weighted_sum_delta": -4.140101373195648e-05
+    }
+  },
+  "row_drift": {
+    "command": "diff -u audit_runs/hfb75_read_broyden_arith_device_20260501/gpu-audit/cr50_read_n08_nocoul/reference_rows_physics.txt audit_runs/hfb75_read_broyden_arith_device_20260501/gpu-audit/cr50_read_n08_nocoul/current_rows_physics.txt | sed -n '1,180p'",
+    "first_visible_row": 44,
+    "summary": "The candidate changes row 44 residual from 0.00000000 to 0.00000001 and compresses the late Broyden tail to 54B/54N instead of CPU 56B/56N."
+  },
+  "final_observable_compare": {
+    "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run hfb75=audit_runs/hfb75_read_broyden_arith_device_20260501/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 1.475e-09,
+    "zero_diff_components": [
+      "requested_part_numbers",
+      "unproj_part_numbers",
+      "delta_pwi",
+      "pairing_energy",
+      "kinetic_energy",
+      "spin_orbit_energy",
+      "finite_range_direct",
+      "finite_range_exchange",
+      "finite_range_total",
+      "finite_range_pairing",
+      "coulomb_total",
+      "coulomb_direct",
+      "coulomb_exchange",
+      "coulomb_pairing",
+      "entropy",
+      "total_energy"
+    ],
+    "nonzero_printed_delta": {
+      "component": "sum_canonical_ev2",
+      "max_abs_diff": 1.475e-09
+    }
+  },
+  "suite_compare": {
+    "command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb75_read_broyden_arith_cpu_20260501/suite_summary.tsv --candidate-summary audit_runs/hfb75_read_broyden_arith_device_20260501/suite_summary.tsv",
+    "result": {
+      "baseline_status": "ended_without_errors",
+      "candidate_status": "ended_without_errors",
+      "baseline_sec": 5.3,
+      "candidate_sec": 6.0,
+      "reported_speedup": 0.883,
+      "speedup_interpretation": "rejected_as_speedup_evidence",
+      "delta_energy": 0.0,
+      "rows": "56/58",
+      "candidate_gpu_shape": "sustained",
+      "candidate_active10": 83.3,
+      "candidate_max_mem_mib": 3058,
+      "candidate_h2d_mib": 18.523,
+      "candidate_d2h_mib": 2.281
+    }
+  },
+  "next_narrow_hypothesis": "The immediate repair/localization target is to isolate the normalization reduction by either shadowing the device history update with CPU-style DNRM2/DDOT/DSYTRF semantics or forcing the device path to consume CPU-normalized df/dv for iterations 14-17. If that removes the iteration-15 dv_ipos_norm split, the next repair is a CPU-matched device reduction path; if not, compare saved history write/read ordering before the beta solve."
+}
