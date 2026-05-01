@@ -1,0 +1,145 @@
+{
+  "issue": "HFB-78",
+  "date_utc": "2026-05-01",
+  "classification": "read_wel_cpu_compatible_device_broyden_numerics_validation",
+  "validation_scope": "cr50_read_reference_seed_cpu_vs_device_field_device_broyden_cpu_numerics_trace_iterations_14_17",
+  "source_code_changes": true,
+  "build_required": true,
+  "is_localization_evidence": true,
+  "is_rejected_repair_evidence": true,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "opt_in_controls": {
+    "device_field": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1",
+    "device_broyden": "HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1",
+    "cpu_compatible_device_broyden_numerics": "HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS=1",
+    "broyden_trace": "HFBTHO_READ_WEL_BROYDEN_TRACE=1",
+    "trace_start": "HFBTHO_READ_WEL_BROYDEN_TRACE_START=14",
+    "trace_end": "HFBTHO_READ_WEL_BROYDEN_TRACE_END=17",
+    "default_behavior_changed": false
+  },
+  "implementation": {
+    "file": "code/src/hfbtho_gpu_kernels.cu",
+    "summary": "Adds a default-off validation path that copies device Broyden inputs to host, applies CPU-like residual update, MAXVAL residual norm, BLAS DNRM2/DSCAL/DDOT, LAPACK DSYTRF/DSYTRI beta inversion, host curvature accumulation, and copies vout/vin back to the device. Production defaults and READ/WEL default CPU-owned boundaries are unchanged."
+  },
+  "decision": "HFB-78 rejects a fully CPU-compatible host BLAS/LAPACK device-Broyden numerics bridge as a sufficient READ/WEL row-drift repair. The opt-in executes for every Broyden iteration and matches the CPU arithmetic window closely, but the strict row comparison remains 56/58 with the same row-44 residual flip and compressed late tail. READ/WEL device-field and device-Broyden paths remain validation-only opt-ins and are not speedup, promotion, or completed GPU-residency evidence.",
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings only"
+  },
+  "smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb78-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb78_cr50_nocoul_smoke_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.2,
+      "ehfb": -542.724908,
+      "rows": "57/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.172,
+      "d2h_mib": 15.398
+    }
+  },
+  "cpu_authoritative_trace": {
+    "command": "HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=14 HFBTHO_READ_WEL_BROYDEN_TRACE_END=17 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode cpu-gogny --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb78_read_broyden_cpu_numeric_control_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.6,
+      "ehfb": -542.511204,
+      "rows": "58/58",
+      "row_status": 0,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    }
+  },
+  "device_cpu_numerics_trace": {
+    "command": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=14 HFBTHO_READ_WEL_BROYDEN_TRACE_END=17 python tools/gpu_serial_run.py --name hfb78-read-broyden-cpu-numerics-device -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb78_read_broyden_cpu_numerics_device_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.9,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "56/58",
+      "row_status": 1,
+      "gpu_shape": "bursty",
+      "gpu_active10_pct": 66.7,
+      "gpu_max_mem_mib": 3177,
+      "h2d_mib": 18.523,
+      "d2h_mib": 2.281,
+      "top_transfer_1": "H2D:expect_fr.rk:9.079MiB/56x",
+      "top_transfer_2": "H2D:expect_fr.ak:9.079MiB/56x",
+      "top_transfer_3": "D2H:gamdel.read_wel_device_broyden_brin:2.200MiB/54x"
+    }
+  },
+  "cpu_vs_cpu_numerics_deltas": {
+    "iteration_15": {
+      "entry_vout_residual_weighted_sum_delta": -1.019e-08,
+      "history_pre_norm_dv_weighted_sum_delta": 7.258e-07,
+      "normi_delta": 0.002558,
+      "dv_ipos_norm_weighted_sum_delta": 0.02921,
+      "beta_inverse_sum_delta": -6.543e-07,
+      "post_update_brin_weighted_sum_delta": -1.006e-07
+    },
+    "iteration_17": {
+      "entry_vout_residual_weighted_sum_delta": 2.357e-06,
+      "normi_delta": -0.005397,
+      "dv_ipos_norm_weighted_sum_delta": 0.2414,
+      "beta_inverse_sum_delta": 6.481e-06,
+      "post_update_brin_weighted_sum_delta": 3.337e-04
+    }
+  },
+  "row_drift": {
+    "command": "diff -u audit_runs/hfb78_read_broyden_cpu_numeric_control_20260501/cpu-gogny/cr50_read_n08_nocoul/current_rows_physics.txt audit_runs/hfb78_read_broyden_cpu_numerics_device_20260501/gpu-audit/cr50_read_n08_nocoul/current_rows_physics.txt | sed -n '1,120p'",
+    "first_visible_row": 44,
+    "summary": "The candidate changes row 44 residual from 0.00000000 to 0.00000001 and compresses the late tail to 54B/54N instead of the CPU 56B/56N tail."
+  },
+  "final_observable_compare": {
+    "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run hfb78=audit_runs/hfb78_read_broyden_cpu_numerics_device_20260501/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 2.128e-09,
+    "zero_diff_components": [
+      "requested_part_numbers",
+      "unproj_part_numbers",
+      "delta_pwi",
+      "pairing_energy",
+      "kinetic_energy",
+      "spin_orbit_energy",
+      "finite_range_direct",
+      "finite_range_exchange",
+      "finite_range_total",
+      "finite_range_pairing",
+      "coulomb_total",
+      "coulomb_direct",
+      "coulomb_exchange",
+      "coulomb_pairing",
+      "entropy",
+      "total_energy"
+    ],
+    "nonzero_printed_delta": {
+      "component": "sum_canonical_ev2",
+      "max_abs_diff": 2.128e-09
+    }
+  },
+  "suite_compare": {
+    "command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb78_read_broyden_cpu_numeric_control_20260501/suite_summary.tsv --candidate-summary audit_runs/hfb78_read_broyden_cpu_numerics_device_20260501/suite_summary.tsv",
+    "result": {
+      "baseline_status": "ended_without_errors",
+      "candidate_status": "ended_without_errors",
+      "baseline_sec": 5.6,
+      "candidate_sec": 5.9,
+      "reported_speedup": 0.949,
+      "speedup_interpretation": "rejected_as_speedup_evidence",
+      "delta_energy": 0.0,
+      "rows": "56/58",
+      "candidate_gpu_shape": "bursty",
+      "candidate_active10": 66.7,
+      "candidate_max_mem_mib": 3177,
+      "candidate_h2d_mib": 18.523,
+      "candidate_d2h_mib": 2.281
+    }
+  },
+  "next_narrow_hypothesis": "Because the CPU-compatible Broyden bridge still row-drifts while final components remain clean, the remaining strict-row blocker is not only device Broyden BLAS/LAPACK ordering. The next target is the upstream device-field residual trajectory or accepting this as a non-promotion row-cadence boundary unless a fully consistent device-owned HFB/density/field/Broyden loop is attempted."
+}

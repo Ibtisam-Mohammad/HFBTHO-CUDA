@@ -859,6 +859,16 @@ static int broyden_n_cached = 0;
 static int broyden_m_cached = 0;
 static double w0_global = 0.01;
 
+static double* h_cpu_num_df = NULL;
+static double* h_cpu_num_dv = NULL;
+static double* h_cpu_num_curv = NULL;
+static double* h_cpu_num_beta = NULL;
+static double* h_cpu_num_work = NULL;
+static int* h_cpu_num_iwork = NULL;
+static int cpu_num_n_cached = 0;
+static int cpu_num_m_cached = 0;
+static double cpu_num_w0 = 0.01;
+
 static int read_wel_broyden_trace_env_true(const char* name) {
     const char* val = getenv(name);
     if (val == NULL || val[0] == '\0') return 0;
@@ -882,6 +892,10 @@ static int read_wel_broyden_trace_active(int iter) {
 
 static int read_wel_broyden_cpu_norm_enabled() {
     return read_wel_broyden_trace_env_true("HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NORM");
+}
+
+static int read_wel_broyden_cpu_numerics_enabled() {
+    return read_wel_broyden_trace_env_true("HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS");
 }
 
 static void read_wel_broyden_history_scalar_gpu(
@@ -985,11 +999,286 @@ static void read_wel_broyden_history_matrix_device_gpu(
     free(h_vals);
 }
 
+static void read_wel_broyden_cpu_numerics_free() {
+    if (h_cpu_num_df) { free(h_cpu_num_df); h_cpu_num_df = NULL; }
+    if (h_cpu_num_dv) { free(h_cpu_num_dv); h_cpu_num_dv = NULL; }
+    if (h_cpu_num_curv) { free(h_cpu_num_curv); h_cpu_num_curv = NULL; }
+    if (h_cpu_num_beta) { free(h_cpu_num_beta); h_cpu_num_beta = NULL; }
+    if (h_cpu_num_work) { free(h_cpu_num_work); h_cpu_num_work = NULL; }
+    if (h_cpu_num_iwork) { free(h_cpu_num_iwork); h_cpu_num_iwork = NULL; }
+    cpu_num_n_cached = 0;
+    cpu_num_m_cached = 0;
+    cpu_num_w0 = 0.01;
+}
+
+static int gpu_broyden_update_cpu_numerics(
+        int n, int m, int iter, double alpha, double* d_vout, double* d_vin,
+        double* si, char* bbroyden) {
+    const int trace_history = read_wel_broyden_trace_active(iter);
+    const size_t n_bytes = (size_t)n * sizeof(double);
+    double* h_vout = NULL;
+    double* h_vin = NULL;
+    int used = 0;
+    double normi_print = -1.0;
+    double curvature_print = -1.0;
+    int iter_used = 0;
+    int ipos = 0;
+    int inext = 0;
+    int n_blas = n;
+    int inc = 1;
+    int info = 0;
+    char uplo = 'U';
+    int lwork = m;
+
+    if (n <= 0) return 0;
+
+    h_vout = (double*)malloc(n_bytes);
+    h_vin = (double*)malloc(n_bytes);
+    if (h_vout == NULL || h_vin == NULL) {
+        printf("[READ_WEL_BROYDEN_CPU_NUMERICS] iter=%d requested=1 used=0 reason=host_vector_alloc_failed\n", iter);
+        fflush(stdout);
+        goto cleanup;
+    }
+    if (cudaMemcpy(h_vout, d_vout, n_bytes, cudaMemcpyDeviceToHost) != cudaSuccess ||
+        cudaMemcpy(h_vin, d_vin, n_bytes, cudaMemcpyDeviceToHost) != cudaSuccess) {
+        printf("[READ_WEL_BROYDEN_CPU_NUMERICS] iter=%d requested=1 used=0 reason=device_to_host_copy_failed\n", iter);
+        fflush(stdout);
+        goto cleanup;
+    }
+
+    for (int i = 0; i < n; ++i) {
+        h_vout[i] -= h_vin[i];
+    }
+    *si = 0.0;
+    for (int i = 0; i < n; ++i) {
+        double av = fabs(h_vout[i]);
+        if (av > *si) *si = av;
+    }
+
+    if (trace_history) {
+        read_wel_broyden_history_scalar_gpu(iter, "cpu_numerics_entry", n, m, -1, -1, -1,
+                                            *si, normi_print, curvature_print, '-');
+        read_wel_broyden_history_vector_host_gpu(iter, "cpu_numerics_entry", "vout_residual", h_vout, n);
+        read_wel_broyden_history_vector_host_gpu(iter, "cpu_numerics_entry", "vin_pre", h_vin, n);
+    }
+
+    if (m <= 0) {
+        for (int i = 0; i < n; ++i) h_vin[i] += alpha * h_vout[i];
+        *bbroyden = 'L';
+        if (cudaMemcpy(d_vout, h_vout, n_bytes, cudaMemcpyHostToDevice) != cudaSuccess ||
+            cudaMemcpy(d_vin, h_vin, n_bytes, cudaMemcpyHostToDevice) != cudaSuccess) {
+            printf("[READ_WEL_BROYDEN_CPU_NUMERICS] iter=%d requested=1 used=0 reason=host_to_device_copy_failed\n", iter);
+            fflush(stdout);
+            goto cleanup;
+        }
+        printf("[READ_WEL_BROYDEN_CPU_NUMERICS] iter=%d requested=1 used=1 si=% .14e mix=%c\n",
+               iter, *si, *bbroyden);
+        fflush(stdout);
+        used = 1;
+        goto cleanup;
+    }
+
+    if (iter == 0) {
+        for (int i = 0; i < n; ++i) h_vin[i] += alpha * h_vout[i];
+        *bbroyden = 'L';
+        if (cudaMemcpy(d_vout, h_vout, n_bytes, cudaMemcpyHostToDevice) != cudaSuccess ||
+            cudaMemcpy(d_vin, h_vin, n_bytes, cudaMemcpyHostToDevice) != cudaSuccess) {
+            printf("[READ_WEL_BROYDEN_CPU_NUMERICS] iter=%d requested=1 used=0 reason=host_to_device_copy_failed\n", iter);
+            fflush(stdout);
+            goto cleanup;
+        }
+        printf("[READ_WEL_BROYDEN_CPU_NUMERICS] iter=%d requested=1 used=1 si=% .14e mix=%c\n",
+               iter, *si, *bbroyden);
+        fflush(stdout);
+        used = 1;
+        goto cleanup;
+    }
+
+    if (h_cpu_num_df == NULL || cpu_num_n_cached != n || cpu_num_m_cached != m || iter == 1) {
+        read_wel_broyden_cpu_numerics_free();
+        h_cpu_num_df = (double*)calloc((size_t)n * (size_t)m, sizeof(double));
+        h_cpu_num_dv = (double*)calloc((size_t)n * (size_t)m, sizeof(double));
+        h_cpu_num_curv = (double*)malloc(n_bytes);
+        h_cpu_num_beta = (double*)malloc((size_t)m * (size_t)m * sizeof(double));
+        h_cpu_num_work = (double*)malloc((size_t)m * sizeof(double));
+        h_cpu_num_iwork = (int*)malloc((size_t)m * sizeof(int));
+        if (h_cpu_num_df == NULL || h_cpu_num_dv == NULL || h_cpu_num_curv == NULL ||
+            h_cpu_num_beta == NULL || h_cpu_num_work == NULL || h_cpu_num_iwork == NULL) {
+            printf("[READ_WEL_BROYDEN_CPU_NUMERICS] iter=%d requested=1 used=0 reason=history_alloc_failed\n", iter);
+            fflush(stdout);
+            read_wel_broyden_cpu_numerics_free();
+            goto cleanup;
+        }
+        cpu_num_n_cached = n;
+        cpu_num_m_cached = m;
+        cpu_num_w0 = 0.01;
+    }
+
+    iter_used = (iter - 1 < m) ? (iter - 1) : m;
+    ipos = ((iter - 2) % m);
+    inext = ((iter - 1) % m);
+    if (trace_history) {
+        read_wel_broyden_history_scalar_gpu(iter, "cpu_numerics_history_indices", n, m, iter_used,
+                                            ipos + 1, inext + 1, *si, normi_print, curvature_print, '-');
+    }
+
+    if (iter > 1 && ipos >= 0) {
+        double* h_df_col = h_cpu_num_df + (size_t)ipos * n;
+        double* h_dv_col = h_cpu_num_dv + (size_t)ipos * n;
+        if (trace_history) {
+            read_wel_broyden_history_vector_host_gpu(iter, "cpu_numerics_history_previous", "df_ipos_old", h_df_col, n);
+            read_wel_broyden_history_vector_host_gpu(iter, "cpu_numerics_history_previous", "dv_ipos_old", h_dv_col, n);
+        }
+        for (int i = 0; i < n; ++i) {
+            h_df_col[i] = h_vout[i] - h_df_col[i];
+            h_dv_col[i] = h_vin[i] - h_dv_col[i];
+        }
+        if (trace_history) {
+            read_wel_broyden_history_vector_host_gpu(iter, "cpu_numerics_history_pre_norm", "df_ipos_pre_norm", h_df_col, n);
+            read_wel_broyden_history_vector_host_gpu(iter, "cpu_numerics_history_pre_norm", "dv_ipos_pre_norm", h_dv_col, n);
+        }
+
+        extern double dnrm2_(int*, double*, int*);
+        extern void dscal_(int*, double*, double*, int*);
+        double norm_df = dnrm2_(&n_blas, h_df_col, &inc);
+        if (norm_df > 1e-14) {
+            double normi = 1.0 / sqrt(norm_df * norm_df);
+            normi_print = normi;
+            dscal_(&n_blas, &normi, h_df_col, &inc);
+            dscal_(&n_blas, &normi, h_dv_col, &inc);
+        }
+        if (trace_history) {
+            read_wel_broyden_history_scalar_gpu(iter, "cpu_numerics_history_update", n, m, iter_used,
+                                                ipos + 1, inext + 1, *si, normi_print, curvature_print, '-');
+            read_wel_broyden_history_vector_host_gpu(iter, "cpu_numerics_history_update", "df_ipos_norm", h_df_col, n);
+            read_wel_broyden_history_vector_host_gpu(iter, "cpu_numerics_history_update", "dv_ipos_norm", h_dv_col, n);
+        }
+    }
+
+    memset(h_cpu_num_beta, 0, (size_t)m * (size_t)m * sizeof(double));
+    extern double ddot_(int*, double*, int*, double*, int*);
+    for (int i = 0; i < iter_used; ++i) {
+        for (int j = i + 1; j < iter_used; ++j) {
+            double dot_val = ddot_(&n_blas,
+                                   h_cpu_num_df + (size_t)j * n, &inc,
+                                   h_cpu_num_df + (size_t)i * n, &inc);
+            h_cpu_num_beta[i + (size_t)j * m] = dot_val;
+        }
+        h_cpu_num_beta[i + (size_t)i * m] = 1.0 + cpu_num_w0 * cpu_num_w0;
+    }
+    if (trace_history) {
+        for (int i = 0; i < iter_used; ++i) {
+            for (int j = i + 1; j < iter_used; ++j) {
+                h_cpu_num_beta[j + (size_t)i * m] = h_cpu_num_beta[i + (size_t)j * m];
+            }
+        }
+        read_wel_broyden_history_matrix_host_gpu(iter, "cpu_numerics_beta_pre_inverse", "beta",
+                                                 h_cpu_num_beta, iter_used, iter_used, m);
+    }
+
+    extern void dsytrf_(char*, int*, double*, int*, int*, double*, int*, int*);
+    extern void dsytri_(char*, int*, double*, int*, int*, double*, int*);
+    dsytrf_(&uplo, &iter_used, h_cpu_num_beta, &m, h_cpu_num_iwork, h_cpu_num_work, &lwork, &info);
+    if (info != 0) {
+        printf("[READ_WEL_BROYDEN_CPU_NUMERICS] iter=%d requested=1 used=0 reason=dsytrf_failed info=%d\n",
+               iter, info);
+        fflush(stdout);
+        goto cleanup;
+    }
+    dsytri_(&uplo, &iter_used, h_cpu_num_beta, &m, h_cpu_num_iwork, h_cpu_num_work, &info);
+    if (info != 0) {
+        printf("[READ_WEL_BROYDEN_CPU_NUMERICS] iter=%d requested=1 used=0 reason=dsytri_failed info=%d\n",
+               iter, info);
+        fflush(stdout);
+        goto cleanup;
+    }
+
+    for (int i = 0; i < iter_used; ++i) {
+        for (int j = i + 1; j < iter_used; ++j) {
+            h_cpu_num_beta[j + (size_t)i * m] = h_cpu_num_beta[i + (size_t)j * m];
+        }
+        h_cpu_num_work[i] = ddot_(&n_blas, h_cpu_num_df + (size_t)i * n, &inc, h_vout, &inc);
+    }
+    if (trace_history) {
+        read_wel_broyden_history_matrix_host_gpu(iter, "cpu_numerics_history_active", "df",
+                                                 h_cpu_num_df, n, iter_used, n);
+        read_wel_broyden_history_matrix_host_gpu(iter, "cpu_numerics_history_active", "dv",
+                                                 h_cpu_num_dv, n, iter_used, n);
+        read_wel_broyden_history_matrix_host_gpu(iter, "cpu_numerics_beta_inverse", "beta",
+                                                 h_cpu_num_beta, iter_used, iter_used, m);
+        read_wel_broyden_history_vector_host_gpu(iter, "cpu_numerics_work", "work", h_cpu_num_work, iter_used);
+    }
+
+    for (int i = 0; i < n; ++i) {
+        h_cpu_num_curv[i] = alpha * h_vout[i];
+    }
+    for (int i = 0; i < iter_used; ++i) {
+        double gamma = 0.0;
+        for (int j = 0; j < iter_used; ++j) {
+            gamma += h_cpu_num_beta[j + (size_t)i * m] * h_cpu_num_work[j];
+        }
+        const double* h_dv_i = h_cpu_num_dv + (size_t)i * n;
+        const double* h_df_i = h_cpu_num_df + (size_t)i * n;
+        for (int k = 0; k < n; ++k) {
+            h_cpu_num_curv[k] -= gamma * (h_dv_i[k] + alpha * h_df_i[k]);
+        }
+    }
+
+    memcpy(h_cpu_num_df + (size_t)inext * n, h_vout, n_bytes);
+    memcpy(h_cpu_num_dv + (size_t)inext * n, h_vin, n_bytes);
+    curvature_print = ddot_(&n_blas, h_vout, &inc, h_cpu_num_curv, &inc);
+    if (trace_history) {
+        read_wel_broyden_history_vector_host_gpu(iter, "cpu_numerics_curvature", "curv_pre_apply", h_cpu_num_curv, n);
+        read_wel_broyden_history_vector_host_gpu(iter, "cpu_numerics_saved_next", "df_inext",
+                                                 h_cpu_num_df + (size_t)inext * n, n);
+        read_wel_broyden_history_vector_host_gpu(iter, "cpu_numerics_saved_next", "dv_inext",
+                                                 h_cpu_num_dv + (size_t)inext * n, n);
+        read_wel_broyden_history_scalar_gpu(iter, "cpu_numerics_curvature", n, m, iter_used,
+                                            ipos + 1, inext + 1, *si, normi_print, curvature_print, '-');
+    }
+
+    if (curvature_print > -1.0) {
+        for (int i = 0; i < n; ++i) h_vin[i] += h_cpu_num_curv[i];
+        *bbroyden = 'B';
+    } else {
+        double sf = alpha * 0.5;
+        for (int i = 0; i < n; ++i) h_vin[i] += sf * h_vout[i];
+        *bbroyden = 'L';
+    }
+    if (trace_history) {
+        read_wel_broyden_history_scalar_gpu(iter, "cpu_numerics_post_update", n, m, iter_used,
+                                            ipos + 1, inext + 1, *si, normi_print, curvature_print, *bbroyden);
+        read_wel_broyden_history_vector_host_gpu(iter, "cpu_numerics_post_update", "vin_post", h_vin, n);
+    }
+
+    if (cudaMemcpy(d_vout, h_vout, n_bytes, cudaMemcpyHostToDevice) != cudaSuccess ||
+        cudaMemcpy(d_vin, h_vin, n_bytes, cudaMemcpyHostToDevice) != cudaSuccess) {
+        printf("[READ_WEL_BROYDEN_CPU_NUMERICS] iter=%d requested=1 used=0 reason=host_to_device_copy_failed\n", iter);
+        fflush(stdout);
+        goto cleanup;
+    }
+    printf("[READ_WEL_BROYDEN_CPU_NUMERICS] iter=%d requested=1 used=1 si=% .14e mix=%c\n",
+           iter, *si, *bbroyden);
+    fflush(stdout);
+    used = 1;
+
+cleanup:
+    if (h_vout) free(h_vout);
+    if (h_vin) free(h_vin);
+    cudaDeviceSynchronize();
+    return used;
+}
+
 void gpu_broyden_update(int n, int m, int iter, double alpha, 
                         double* d_vout, double* d_vin,
                         double* si, char* bbroyden) {
     if (cublasH == NULL) {
         gpu_solver_init();
+    }
+
+    if (read_wel_broyden_cpu_numerics_enabled() &&
+        gpu_broyden_update_cpu_numerics(n, m, iter, alpha, d_vout, d_vin, si, bbroyden)) {
+        return;
     }
     
     cublasStatus_t cstat;
@@ -1284,6 +1573,7 @@ void gpu_broyden_cleanup() {
     if (h_work_cpu) { free(h_work_cpu); h_work_cpu = NULL; }
     broyden_n_cached = 0;
     broyden_m_cached = 0;
+    read_wel_broyden_cpu_numerics_free();
 }
 // ----------------------------------------------------------------------
 
