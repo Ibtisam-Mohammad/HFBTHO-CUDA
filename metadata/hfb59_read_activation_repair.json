@@ -1,0 +1,45 @@
+{
+  "issue": "HFB-59",
+  "date_utc": "2026-05-01",
+  "classification": "linear_candidate_metadata_repair",
+  "source_code_changes": false,
+  "gpu_validation_run": false,
+  "created_duplicate_issue": false,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_evidence": false,
+  "is_default_promotion_evidence": false,
+  "linear_repair": {
+    "target_issue": "HFB-57",
+    "title": "Add READ force-family Gogny baseline",
+    "linear_id": "9248fb93-66e5-47a0-8380-dbdd06162ef5",
+    "before_state": "Ready",
+    "after_state": "Ready",
+    "before_labels": [],
+    "after_labels": [
+      "discovery",
+      "validation",
+      "gogny",
+      "gpu-local-required",
+      "serial-only",
+      "blocked-by-baseline",
+      "force-family",
+      "phase-10"
+    ]
+  },
+  "coverage_command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny",
+  "coverage_result": {
+    "exit_code": 0,
+    "coverage_gaps": "3/25",
+    "remaining_missing_targets": [
+      "READ",
+      "neck-fission",
+      "tho-projection"
+    ],
+    "already_ready_targets_relevant_to_hfb42": [
+      "weak-pairing",
+      "restart"
+    ]
+  },
+  "roadmap_update": "Recorded that HFB-57 was Ready but unlabeled, then repaired labels so it appears as the READ baseline candidate.",
+  "promotion_policy": "No READ baseline, GPU run, speedup claim, residency completion, or default promotion is made by this metadata repair."
+}
