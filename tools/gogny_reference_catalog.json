@@ -26,14 +26,14 @@
       "note": "CPU-Gogny icou=-3 Coulomb Gaussian/Slater matrix reference. HFB-14 records row behavior and final-observable agreement; no default promotion is made by this catalog entry."
     },
     "cr50_d1s_n08_icou_m2": {
-      "reference_root": "../audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny",
+      "reference_root": "../audit_runs/hfb50_current_cpu_icou_m2_20260501/cpu-gogny",
       "compare_rows": true,
-      "note": "CPU-Gogny icou=-2 Coulomb substitution/Gaussian matrix reference. HFB-14 records row behavior and final-observable agreement; no default promotion is made by this catalog entry."
+      "note": "Current-source CPU-Gogny icou=-2 Coulomb substitution/Gaussian matrix reference refreshed by HFB-50 after the HFB-14 archived row count proved stale. This is a CPU-authoritative row comparator only; no default promotion is made by this catalog entry."
     },
     "cr50_d1s_n08_icou_m1": {
-      "reference_root": "../audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny",
+      "reference_root": "../audit_runs/hfb50_current_cpu_icou_m1_20260501/cpu-gogny",
       "compare_rows": true,
-      "note": "CPU-Gogny icou=-1 Coulomb Gaussian direct matrix reference. HFB-14 records row behavior and final-observable agreement; no default promotion is made by this catalog entry."
+      "note": "Current-source CPU-Gogny icou=-1 Coulomb Gaussian direct matrix reference refreshed by HFB-50 after the HFB-14 archived row count proved stale. This is a CPU-authoritative row comparator only; no default promotion is made by this catalog entry."
     },
     "cr50_d1s_n08_icou_p1": {
       "reference_root": "../audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny",

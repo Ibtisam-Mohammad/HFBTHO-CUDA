@@ -1316,7 +1316,7 @@ Contains
     Use HFBTHO, Only : do_print,iLST1,iLST,b0,n00,inin,npr,iasswrong,iError_in_HO,iError_in_THO,iter_fail, &
                        mini,maxi,iiter,ass,del,frdel,bbroyden,si,xmix,bet,etot,varmas,rms,ept,frept,alast, &
                        wct_gogny,iter_fail,iter_fail_max,ierror_flag,ierror_info,epsi,siold,xmax,kindhfb,ala, &
-                       itass,itmin,itmax,brin,Main_State,switch_on_temperature,wel_file_read_attempted,nkblo_INI,PNP_is_on,AMP_is_on
+                       itass,itmin,itmax,brin,Main_State,switch_on_temperature,wel_file_read_attempted,nkblo_INI,PNP_is_on,AMP_is_on,icou
 
 
     Logical, Intent(In) :: lpr !< - Prints (or not) some information on the output
@@ -1332,7 +1332,9 @@ Contains
     Logical :: iter_conv, do_broyden, exit_loop, iter_trace_enabled, gogny_residency_trace_enabled_local, projection_like_runtime
     Logical :: launch_gap_trace_enabled
     Logical :: brin_device_owner, rkak_device_owner, density_device_owner, field_device_owner, broyden_device_owner
+    Logical :: negative_coulomb_cpu_owned
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
+    negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
 
     !---------------------------------------------------
     ! print to screen('lout')/thoout.dat('lfile')
@@ -1462,7 +1464,7 @@ Contains
 #if(USE_GPU==1)
        If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. (.Not. switch_on_temperature) .And. &
             (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. projection_like_runtime) .And. &
-            (.Not. Any(nkblo_INI /= 0))) Then
+            (.Not. Any(nkblo_INI /= 0)) .And. (.Not. negative_coulomb_cpu_owned)) Then
           Call gpu_state_mark_rkak_dirty()
           ! d_brin already holds the post-Broyden mixed vector on the steady GPU path.
           ! Only re-upload host brin when the CPU has actually changed ownership.
@@ -1500,7 +1502,7 @@ Contains
 #if(USE_GPU==1)
        If (((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
             (numberCons == 0) .And. (.Not. projection_like_runtime) .And. &
-            (.Not. Any(nkblo_INI /= 0)) .And. (.Not. gpu_state_rkak_is_ready())) Then
+            (.Not. Any(nkblo_INI /= 0)) .And. (.Not. negative_coulomb_cpu_owned) .And. (.Not. gpu_state_rkak_is_ready())) Then
           If(iter_trace_enabled) Then
              Call system_clock(wct_tmp1,countrate,countmax)
              Write(*,'(a,a,i0)') '[ITER_TRACE] rkak_sync_start', ' iter=', iiter
@@ -1738,7 +1740,7 @@ Contains
                        blo123d,blok1k2d,blok1k2,blocanon,bloblo,lcanon,id,ia,iiter,blocking_never_done,hb0n,hb0p, &
                        keyblo,ierror_flag,blocross,do_print,nkblo_INI,iasswrong,tz,cutoff_tol,ndx2,wel_file_read_attempted, &
                        switch_on_temperature,temper,zhfb,hfb,hfb1,eresbl,erhfb,drhfb,rk,ak,brin,ierror_info,blo123,protn, &
-                       tb,ereslbl,uk,ka,kd,alast,frept,ass,ept,n00,iLST,PNP_is_on,AMP_is_on
+                       tb,ereslbl,uk,ka,kd,alast,frept,ass,ept,n00,iLST,PNP_is_on,AMP_is_on,icou
 #if(USE_OPENMP==1)
     Use omp_lib
 #endif
@@ -1751,7 +1753,7 @@ Contains
                block_gpu_takeover_enabled, block_gpu_compare_enabled, block_gpu_scoring_active, metadata_shadow_enabled, metadata_shadow_block, metadata_shadow_ready, &
 	               hfbdiag_trace_enabled_local, large_device_qp_cpu_reference, rkak_device_build_enabled_local, rkak_device_build_completed, &
                    large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, gogny_residency_trace_enabled_local, projection_like_runtime, &
-                   qpvec_column_shadow_ready
+                   qpvec_column_shadow_ready, negative_coulomb_cpu_owned
     Character(Len=1) :: char1,char2,char3
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
                     n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
@@ -1806,6 +1808,7 @@ Contains
     block_gpu_takeover_enabled = .False.
     block_gpu_compare_enabled = .False.
     gpu_scalar_metadata_enabled = .False.
+    negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
 	    large_device_qp_cpu_reference = .False.
 	    rkak_device_build_enabled_local = .False.
 	    rkak_device_build_completed = .False.
@@ -1821,6 +1824,9 @@ Contains
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
          (.Not. projection_like_runtime) .And. &
          (.Not. Any(nkblo_INI /= 0))) use_device_hfb_build = .True.
+    ! Negative Coulomb Gaussian/mixed branches still need strict trajectory
+    ! localization. Keep them fully CPU-owned in production GPU-audit fallback.
+    If(negative_coulomb_cpu_owned) use_device_hfb_build = .False.
     If(.Not. use_device_hfb_build) takeover_enabled = .False.
     If(use_device_hfb_build .And. icanon == 0) qpvec_device_sync_enabled = qpvec_device_sync_is_enabled()
     If(use_device_hfb_build .And. icanon == 0) block_gpu_takeover_enabled = block_gpu_takeover_is_enabled()
@@ -1850,7 +1856,7 @@ Contains
 	    End If
 	    rkak_device_build_enabled_local = rkak_device_build_is_enabled() .And. (finite_range .Or. coulomb_gaussian) .And. (icanon == 0) .And. &
 	         debug_solver < 2 .And. (.Not. wel_file_read_attempted) .And. &
-	         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))
+	         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. negative_coulomb_cpu_owned)
     large_device_qp_device_rkak_enabled = use_device_hfb_build .And. (n00 > 12) .And. hfbdiag_gpu_large_is_enabled() .And. &
          hfbdiag_gpu_large_device_qp_is_enabled() .And. densit_gpu_large_is_enabled() .And. rkak_device_build_enabled_local .And. &
          (.Not. projection_like_runtime) .And. &
@@ -3298,7 +3304,7 @@ Contains
 
 #if defined(USE_GPU)
     If (icanon == 0 .And. (numberCons == 0) .And. (.Not. projection_like_runtime) .And. &
-         (.Not. Any(nkblo_INI /= 0))) Then
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. negative_coulomb_cpu_owned)) Then
        If (qpvec_device_sync_enabled) Then
           Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag', .True., &
                reuse_structure=finite_range, sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr))
@@ -6356,7 +6362,7 @@ Contains
                        vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp, &
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp, &
                        debug_solver,neck_constraints,neckLag,alphamix,si,iiter,nbroyden,bbroyden,n00max,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00, &
-                       iLST,PNP_is_on,AMP_is_on,skyrme
+                       iLST,PNP_is_on,AMP_is_on,skyrme,icou
     Use, Intrinsic :: IEEE_ARITHMETIC
 
     logical, Intent(In) :: WoodsSaxon !< - In the case of the Gogny force, the WS field must not be included
@@ -6442,6 +6448,10 @@ Contains
     ! Blocking changes the selected quasiparticle and overlap history, so keep
     ! finite-range fields CPU-owned until blocking-specific GPU validation exists.
     If(finite_range .And. Any(nkblo_INI /= 0) .And. (.Not. gogny_gpu_shadow_requested)) gogny_gpu_requested = .False.
+    ! Cr50 icou=-3/-2/-1 final components are repaired, but strict rows drift
+    ! on the device branch. Keep them CPU-owned until row localization exists.
+    If(finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1) .And. (.Not. gogny_gpu_shadow_requested)) &
+       gogny_gpu_requested = .False.
     brpack_gpu_large_enabled = .True.
     env_value = ''
     env_length = 0
@@ -7433,7 +7443,8 @@ Contains
 #ifdef USE_GPU
     If(basis == 1 .And. ((n00 <= 12) .Or. densit_gpu_large_is_enabled()) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
        (numberCons == 0) .And. &
-         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. .Not. force_cpu_densit_is_enabled() .And. (.Not. densit_gpu_runtime_disabled)) Then
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. .Not. force_cpu_densit_is_enabled() .And. &
+         (.Not. (finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1))) .And. (.Not. densit_gpu_runtime_disabled)) Then
        ! PRODUCTION MODE: GPU Densit Only
        If(expect_trace_enabled) Then
           Call system_clock(expect_t1,expect_rate,expect_countmax)

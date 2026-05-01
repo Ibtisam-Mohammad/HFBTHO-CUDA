@@ -427,6 +427,10 @@ Contains
     ! Blocking needs its own selected-candidate/overlap validation before the
     ! finite-range field kernel can be authoritative in production.
     If(Any(nkblo_INI /= 0) .And. (.Not. gogny_gpu_shadow)) use_gpu_gogny_path = .False.
+    ! The negative Coulomb Gaussian component repair is row-clean for icou=-5.
+    ! Keep the remaining negative branches CPU-owned until their trajectory
+    ! drift is localized; shadow mode may still exercise the device branch.
+    If((icou == -3 .Or. icou == -2 .Or. icou == -1) .And. (.Not. gogny_gpu_shadow)) use_gpu_gogny_path = .False.
     debug_gogny_sums = .False.
     gpu_stage_trace_enabled = gpu_stage_error_trace_is_enabled()
     env_value = ''
