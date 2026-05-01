@@ -153,6 +153,8 @@ Module HFBTHO_utilities
   Logical, Save :: gogny_residency_trace_enabled = .False.
   Logical, Save :: gogny_gpu_broyden_initialized = .False.
   Logical, Save :: gogny_gpu_broyden_enabled = .True.
+  Logical, Save :: read_wel_device_broyden_initialized = .False.
+  Logical, Save :: read_wel_device_broyden_enabled = .False.
   Logical, Save :: densit_gpu_large_initialized = .False.
   Logical, Save :: densit_gpu_large_enabled = .False.
   Logical, Save :: expect_skip_iter_j_initialized = .False.
@@ -743,6 +745,22 @@ Contains
     Call init_gogny_gpu_broyden()
     gogny_gpu_broyden_is_enabled = gogny_gpu_broyden_enabled
   End Function gogny_gpu_broyden_is_enabled
+  !=======================================================================
+  !> Initialize READ/WEL debug opt-in for device-owned Broyden feedback
+  !=======================================================================
+  Subroutine init_read_wel_device_broyden()
+    If(read_wel_device_broyden_initialized) Return
+    read_wel_device_broyden_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN', read_wel_device_broyden_enabled)
+    read_wel_device_broyden_initialized = .True.
+  End Subroutine init_read_wel_device_broyden
+  !=======================================================================
+  !> True if READ/WEL opt-in should mix brout/brin on the GPU
+  !=======================================================================
+  Logical Function read_wel_device_broyden_is_enabled()
+    Call init_read_wel_device_broyden()
+    read_wel_device_broyden_is_enabled = read_wel_device_broyden_enabled
+  End Function read_wel_device_broyden_is_enabled
   !=======================================================================
   !> Initialize the default-on large-basis GPU density switch
   !=======================================================================

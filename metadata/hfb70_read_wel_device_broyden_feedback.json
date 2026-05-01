@@ -1,0 +1,124 @@
+{
+  "issue": "HFB-70",
+  "date_utc": "2026-05-01",
+  "classification": "read_wel_device_broyden_feedback_rejected_prototype",
+  "validation_scope": "smallest_cr50_read_reference_seed_device_field_device_broyden",
+  "source_code_changes": true,
+  "build_required": true,
+  "is_localization_evidence": true,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "opt_in_controls": {
+    "device_field": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1",
+    "device_broyden": "HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1",
+    "default_behavior_changed": false
+  },
+  "decision": "The opt-in device brout/brin/Broyden feedback prototype replaces the steady gamdel.brout_cpu_fallback_mix bridge with GPU Broyden plus a mixed-brin D2H, but it does not make the READ/WEL device-field path row-stable. The prototype remains rejected for promotion, speedup, and default residency.",
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings"
+  },
+  "smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb70-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb70_cr50_nocoul_smoke_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.2,
+      "ehfb": -542.724908,
+      "rows": "64/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.174,
+      "d2h_mib": 17.278
+    }
+  },
+  "default_boundary_regression": {
+    "command": "python tools/gpu_serial_run.py --name hfb70-read-default-boundary -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb70_read_default_boundary_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.8,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "58/58",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "residency": "field_path=host pack_fallback=yes brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=no brin=host rkak=host density=host fields=host broyden=cpu"
+    }
+  },
+  "device_broyden_prototype": {
+    "command": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 python tools/gpu_serial_run.py --name hfb70-read-wel-device-broyden -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb70_read_wel_device_broyden_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.5,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "56/58",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 83.3,
+      "gpu_max_mem_mib": 2999,
+      "h2d_mib": 18.523,
+      "d2h_mib": 2.281,
+      "top_transfer_1": "H2D:expect_fr.rk:9.1MiB/56x",
+      "top_transfer_2": "H2D:expect_fr.ak:9.1MiB/56x",
+      "top_transfer_3": "D2H:gamdel.read_wel_device_broyden_brin:2.2MiB/54x",
+      "steady_residency": "field_path=device pack_fallback=yes brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=no brin=device rkak=device density=host fields=device broyden=gpu",
+      "final_no_mixing_boundary": "the final duplicate gamdel_iter=54 still reports brout_d2h_for_cpu_mix=yes and broyden=cpu"
+    },
+    "interpretation": "The prototype proves the steady brout D2H into CPU Broyden can be replaced by a device Broyden plus brin D2H bridge, but this replacement preserves the same strict-row drift pattern and is slower than the CPU reference."
+  },
+  "row_drift": {
+    "command": "diff -u audit_runs/hfb70_read_wel_device_broyden_20260501/gpu-audit/cr50_read_n08_nocoul/reference_rows_physics.txt audit_runs/hfb70_read_wel_device_broyden_20260501/gpu-audit/cr50_read_n08_nocoul/current_rows_physics.txt | sed -n '1,180p'",
+    "first_visible_row": 44,
+    "summary": "The candidate again changes row 44 residual from 0.00000000 to 0.00000001 and compresses the late tail to 54B/54N instead of CPU 56B/56N."
+  },
+  "final_observable_compare": {
+    "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run hfb70=audit_runs/hfb70_read_wel_device_broyden_20260501/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 1.475e-09,
+    "zero_diff_components": [
+      "requested_part_numbers",
+      "unproj_part_numbers",
+      "pairing_energy",
+      "kinetic_energy",
+      "spin_orbit_energy",
+      "finite_range_direct",
+      "finite_range_exchange",
+      "finite_range_total",
+      "finite_range_pairing",
+      "coulomb_total",
+      "coulomb_direct",
+      "coulomb_exchange",
+      "coulomb_pairing",
+      "entropy",
+      "total_energy"
+    ],
+    "nonzero_printed_delta": {
+      "component": "sum_canonical_ev2",
+      "max_abs_diff": 1.475e-09
+    }
+  },
+  "suite_compare": {
+    "command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb61_cr50_read_cpu_20260501/suite_summary.tsv --candidate-summary audit_runs/hfb70_read_wel_device_broyden_20260501/suite_summary.tsv",
+    "result": {
+      "baseline_status": "ended_without_errors",
+      "candidate_status": "ended_without_errors",
+      "baseline_sec": 4.6,
+      "candidate_sec": 5.5,
+      "reported_speedup": 0.836,
+      "speedup_interpretation": "rejected_as_speedup_evidence",
+      "delta_energy": 0.0,
+      "rows": "56/58",
+      "candidate_gpu_shape": "sustained",
+      "candidate_active10": 83.3,
+      "candidate_max_mem_mib": 2999,
+      "candidate_h2d_mib": 18.523,
+      "candidate_d2h_mib": 2.281
+    }
+  },
+  "next_narrow_hypothesis": "A READ/WEL device Broyden bridge alone is insufficient. The remaining repair target is the upstream device-field residual trajectory itself or a fully consistent device-owned HFB/density/field/Broyden loop; until then, keep READ/WEL device-field and device-Broyden paths explicit opt-ins and non-promotion evidence."
+}
