@@ -1,0 +1,151 @@
+{
+  "issue": {
+    "identifier": "HFB-42",
+    "title": "Add weak-pairing or pairing-collapse Gogny baseline",
+    "classification": "limited_fallback_boundary_baseline",
+    "validation_scope": "discovery_only_baseline_coverage",
+    "source_code_changes": false,
+    "build_required": false,
+    "speedup_progress": false,
+    "gpu_residency_promotion": false,
+    "default_promotion": false,
+    "interpretation": "CPU-owned finite-temperature pairing-collapse baseline evidence. Current gpu-audit behavior is row-clean against the CPU baseline, but this is fallback-boundary coverage rather than finite-temperature GPU residency or speedup evidence."
+  },
+  "case": {
+    "name": "ca48_d1s_n08_temp_t05_weakpair",
+    "input": "data/hfbtho_NAMELIST_Ca48_N08_gogny_temp_weakPair.dat",
+    "manifest": "tools/gogny_truth_set_broad_matrix_manifest.json",
+    "reference_catalog": "tools/gogny_reference_catalog.json",
+    "force": "D1S",
+    "nucleus": "Ca48",
+    "temperature_mev": 0.5,
+    "coulomb": "none",
+    "tags": [
+      "even-even",
+      "finite-temp",
+      "weak-pairing",
+      "pairing-collapse",
+      "no-coulomb",
+      "small"
+    ]
+  },
+  "commands": {
+    "cpu_baseline": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case ca48_d1s_n08_temp_t05_weakpair --mode cpu-gogny --output-root audit_runs/hfb42_ca48_temp_weakpair_cpu_20260501",
+    "serialized_smoke": "python tools/gpu_serial_run.py --name hfb42-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb42_cr50_nocoul_smoke_20260501",
+    "gpu_audit": "python tools/gpu_serial_run.py --name hfb42-ca48-temp-weakpair-gpu-audit -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case ca48_d1s_n08_temp_t05_weakpair --mode gpu-audit --reference-root audit_runs/hfb42_ca48_temp_weakpair_cpu_20260501/cpu-gogny --output-root audit_runs/hfb42_ca48_temp_weakpair_gpu_20260501",
+    "final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb42_ca48_temp_weakpair_cpu_20260501/cpu-gogny/ca48_d1s_n08_temp_t05_weakpair/thoout.dat --run gpu=audit_runs/hfb42_ca48_temp_weakpair_gpu_20260501/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/thoout.dat",
+    "coverage": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny | rg 'weak-pairing|finite-temperature|Coverage gaps|physics-variant'"
+  },
+  "artifacts": {
+    "cpu_summary": "audit_runs/hfb42_ca48_temp_weakpair_cpu_20260501/cpu-gogny/ca48_d1s_n08_temp_t05_weakpair/summary.tsv",
+    "gpu_summary": "audit_runs/hfb42_ca48_temp_weakpair_gpu_20260501/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/summary.tsv",
+    "cpu_thoout": "audit_runs/hfb42_ca48_temp_weakpair_cpu_20260501/cpu-gogny/ca48_d1s_n08_temp_t05_weakpair/thoout.dat",
+    "gpu_thoout": "audit_runs/hfb42_ca48_temp_weakpair_gpu_20260501/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/thoout.dat"
+  },
+  "cpu_baseline_result": {
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 9.1,
+    "rows": 34,
+    "ehfb": -495.609384,
+    "transfer_h2d_mib": 0.0,
+    "transfer_d2h_mib": 0.0,
+    "pairing_gaps_neutron_proton": [
+      0.0,
+      0.0
+    ],
+    "pairing_energy": -0.0,
+    "entropy_neutron_proton_total": [
+      0.433658,
+      0.131163,
+      0.564821
+    ],
+    "requested_particle_numbers_neutron_proton_total": [
+      28,
+      20,
+      48
+    ],
+    "unprojected_particle_numbers_neutron_proton_total": [
+      28,
+      20,
+      48
+    ]
+  },
+  "smoke_result": {
+    "case": "cr50_d1s_n08_nocoul",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 21.5
+  },
+  "gpu_audit_result": {
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 9.0,
+    "current_rows": 34,
+    "reference_rows": 34,
+    "rows_physics_diff_status": 0,
+    "ehfb": -495.609384,
+    "energy_diff": 0.0,
+    "gpu_shape": "sustained",
+    "gpu_samples": 9,
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 88.9,
+    "gpu_mean_util_pct": 36.7,
+    "gpu_max_util_pct": 67,
+    "gpu_min_mem_mib": 3031,
+    "gpu_max_mem_mib": 3203,
+    "gpu_mem_delta_mib": 172,
+    "transfer_h2d_mib": 0.0,
+    "transfer_d2h_mib": 0.0,
+    "residency_class": "cpu_owned_fallback_boundary",
+    "pairing_gaps_neutron_proton": [
+      0.0,
+      0.0
+    ],
+    "pairing_energy": -0.0,
+    "entropy_neutron_proton_total": [
+      0.433658,
+      0.131163,
+      0.564821
+    ]
+  },
+  "final_observable_compare_result": {
+    "overall_max_abs_diff_vs_cpu": 0.0,
+    "selected_max_abs_deltas": {
+      "requested_particle_numbers": 0.0,
+      "unprojected_particle_numbers": 0.0,
+      "delta_pwi": 0.0,
+      "pairing_energy": 0.0,
+      "kinetic_energy": 0.0,
+      "spin_orbit_energy": 0.0,
+      "finite_range_direct": 0.0,
+      "finite_range_exchange": 0.0,
+      "finite_range_total": 0.0,
+      "finite_range_pairing": 0.0,
+      "entropy": 0.0,
+      "total_energy": 0.0
+    }
+  },
+  "coverage_result": {
+    "weak_pairing_status": "ready",
+    "case": "ca48_d1s_n08_temp_t05_weakpair",
+    "coverage_gaps": "4/25",
+    "remaining_missing_targets": [
+      "READ",
+      "neck-fission",
+      "restart",
+      "tho-projection"
+    ]
+  },
+  "followups": [
+    "Archive or compare raw fn_T/fp_T finite-temperature occupations.",
+    "Add a standalone free-energy observable comparison.",
+    "Port real finite-temperature occupation/free-energy ownership before claiming finite-temperature GPU residency or speedup."
+  ],
+  "generated_artifact_policy": {
+    "audit_runs_committed": false,
+    "hfbtho_out_committed": false,
+    "thoout_dat_committed": false,
+    "binaries_committed": false
+  }
+}
