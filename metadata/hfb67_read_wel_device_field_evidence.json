@@ -111,7 +111,7 @@
     }
   },
   "row_drift_localization": {
-    "command": "diff -u audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/reference_rows_physics.txt audit_runs/hfb67_read_wel_device_field_20260501/gpu-audit/cr50_read_n08_nocoul/current_rows_physics.txt | sed -n '1,120p'",
+    "command": "diff -u audit_runs/hfb67_read_wel_device_field_20260501/gpu-audit/cr50_read_n08_nocoul/reference_rows_physics.txt audit_runs/hfb67_read_wel_device_field_20260501/gpu-audit/cr50_read_n08_nocoul/current_rows_physics.txt | sed -n '1,120p'",
     "summary": "First visible mismatch is in the late Broyden tail around row 44. The CPU reference continues through row 56 plus the final 56N marker; the opt-in device-field run shifts/compresses the tail and ends at 54B/54N.",
     "first_visible_row": 44
   },
