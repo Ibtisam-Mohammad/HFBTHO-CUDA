@@ -42,6 +42,21 @@
       "compare_rows": false
     },
     {
+      "name": "cr50_d1s_n08_restart_scratch",
+      "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_gogny.dat",
+      "description": "Cr50 D1S no-Coulomb scratch half of HFB-43 WEL restart pair",
+      "tags": ["even-even", "zero-temp", "no-coulomb", "small", "restart-scratch"],
+      "timeout_sec": 600
+    },
+    {
+      "name": "cr50_d1s_n08_restart_read",
+      "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_gogny.dat",
+      "description": "Cr50 D1S no-Coulomb WEL-read restart half of HFB-43 restart pair",
+      "tags": ["even-even", "zero-temp", "no-coulomb", "small", "restart", "wel"],
+      "timeout_sec": 600,
+      "seed_from_case": "cr50_d1s_n08_restart_scratch"
+    },
+    {
       "name": "cr50_d1_n08_nocoul",
       "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_gogny_d1.dat",
       "description": "Cr50 D1 no-Coulomb force-family coverage case",

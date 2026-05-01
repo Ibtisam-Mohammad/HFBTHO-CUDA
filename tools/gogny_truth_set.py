@@ -44,6 +44,8 @@ class CaseSpec:
     reference_root: Path | None = None
     extra_env: tuple[tuple[str, str], ...] = field(default_factory=tuple)
     compare_rows: bool | None = None
+    seed_from_case: str | None = None
+    seed_file: str = "hfbtho_output.hel"
 
 
 @dataclass(frozen=True)
@@ -156,6 +158,9 @@ SUMMARY_FIELDS = (
     "executable_sha256",
     "reference_root",
     "rows_policy",
+    "restart_seed_from_case",
+    "restart_seed_source",
+    "restart_seed_sha256",
     "status",
     "solver_status",
     "start",
@@ -455,6 +460,8 @@ def load_cases(manifest: Path | None) -> list[CaseSpec]:
                 else (Path(reference_root) if reference_root else None),
                 extra_env=extra_env,
                 compare_rows=(bool(item["compare_rows"]) if "compare_rows" in item else None),
+                seed_from_case=item.get("seed_from_case"),
+                seed_file=str(item.get("seed_file", "hfbtho_output.hel")),
             )
         )
     return cases
@@ -623,7 +630,13 @@ def resolve_campaign_plan(
 ) -> PlannedRun:
     metadata = parse_namelist(case.namelist)
     reference_spec = resolve_reference_spec(case, reference_catalog)
-    capability_class, support_tier, fallback_expected, fallback_reason = classify_capability(metadata)
+    if case.seed_from_case:
+        capability_class = "restart-path"
+        support_tier = "unpromoted-runtime-fallback"
+        fallback_expected = True
+        fallback_reason = "restart/WEL path is not promoted"
+    else:
+        capability_class, support_tier, fallback_expected, fallback_reason = classify_capability(metadata)
     compare_rows = case.compare_rows if case.compare_rows is not None else (reference_spec.compare_rows if reference_spec else True)
     reference_root = reference_spec.reference_root if reference_spec is not None else None
     if case.plan_mode is not None:
@@ -1252,6 +1265,18 @@ def run_case(
         shutil.rmtree(run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(case.namelist, run_dir / "hfbtho_NAMELIST.dat")
+    restart_seed_source = ""
+    restart_seed_sha256 = ""
+    if case.seed_from_case:
+        seed_source = output_root / mode / case.seed_from_case / case.seed_file
+        if not seed_source.exists():
+            raise FileNotFoundError(
+                f"missing restart seed for {case.name}: {seed_source} "
+                f"(run seed_from_case={case.seed_from_case!r} first in mode={mode})"
+            )
+        shutil.copy2(seed_source, run_dir / case.seed_file)
+        restart_seed_source = relpath(seed_source)
+        restart_seed_sha256 = file_sha256(seed_source)
 
     env_delta = mode_env(mode)
     if extra_env:
@@ -1314,6 +1339,9 @@ def run_case(
         **provenance,
         "reference_root": relpath(reference_root) if reference_root is not None else "",
         "rows_policy": "compare" if compare_rows else "skip",
+        "restart_seed_from_case": case.seed_from_case or "",
+        "restart_seed_source": restart_seed_source,
+        "restart_seed_sha256": restart_seed_sha256,
         "status": str(status),
         "solver_status": solver_status(run_output),
         "start": start_iso,
