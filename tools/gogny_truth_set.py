@@ -13,6 +13,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -528,6 +529,14 @@ def is_coulomb_gaussian(metadata: dict[str, str]) -> bool:
     return metadata_int(metadata, "icou") < 0
 
 
+def coulomb_flag(metadata: dict[str, str]) -> int:
+    return metadata_int(metadata, "icou")
+
+
+def is_cpu_owned_negative_coulomb_gaussian(metadata: dict[str, str]) -> bool:
+    return coulomb_flag(metadata) in {-3, -2, -1}
+
+
 def is_projection_like(metadata: dict[str, str]) -> bool:
     return metadata_bool(metadata, "projection_on") or metadata_bool(metadata, "tho_on")
 
@@ -587,10 +596,23 @@ def classify_capability(metadata: dict[str, str]) -> tuple[str, str, bool, str]:
         return ("large-even-even-fast-eligible", "stable-large-with-experimental-fast-option", False, "")
     if is_large_even_even_core(metadata):
         return ("large-even-even-stable", "stable-large-baseline", False, "")
+    if is_even_even(metadata) and is_zero_temperature(metadata) and is_cpu_owned_negative_coulomb_gaussian(metadata):
+        return (
+            f"coulomb-gaussian-icou{coulomb_flag(metadata)}-cpu-owned",
+            "unpromoted-runtime-fallback",
+            True,
+            f"icou={coulomb_flag(metadata)} Gaussian Coulomb branch is CPU-owned until branch-local trajectory drift is resolved",
+        )
     if is_even_even(metadata) and is_zero_temperature(metadata) and not is_coulomb_gaussian(metadata):
         return ("small-or-medium-even-even", "promoted-default-gpu", False, "")
     if is_even_even(metadata) and is_zero_temperature(metadata) and is_coulomb_gaussian(metadata):
-        return ("coulomb-gaussian", "promoted-default-gpu-with-branch-limits", True, "Coulomb-Gaussian branch is supported, but not on the large fast combined path")
+        icou = coulomb_flag(metadata)
+        return (
+            f"coulomb-gaussian-icou{icou}",
+            "branch-specific-gpu-audit-required",
+            False,
+            f"icou={icou} Gaussian Coulomb branch requires branch-local observable/component promotion evidence",
+        )
     return ("generic-gogny", "runtime-fallback-expected", True, "feature combination is outside the promoted GPU set")
 
 
@@ -621,10 +643,10 @@ def resolve_campaign_plan(
         )
 
     if profile == "stable-core":
-        if fallback_expected or is_coulomb_gaussian(metadata):
+        if fallback_expected:
             reason = fallback_reason if fallback_reason else "selected broad GPU mode with capability-gated runtime fallback"
             fallback_mode = "gpu-audit"
-            fallback_note = "conservative audited GPU fallback path"
+            fallback_note = "CPU-owned physics path with audited GPU synchronization traffic"
             if capability_class == "constrained":
                 fallback_mode = "gpu-large-device-expect-audit"
                 fallback_note = "single workflow path with expected capability fallback"
@@ -640,6 +662,21 @@ def resolve_campaign_plan(
                 support_tier=support_tier,
                 fallback_expected=True,
                 fallback_reason=reason,
+                planner_source="capability_resolver",
+            )
+        if is_coulomb_gaussian(metadata):
+            return PlannedRun(
+                case=case,
+                mode="gpu-audit",
+                reference_root=reference_root,
+                extra_env=(),
+                compare_rows=compare_rows,
+                profile=profile,
+                note="branch-specific Gaussian Coulomb GPU audit path",
+                capability_class=capability_class,
+                support_tier=support_tier,
+                fallback_expected=False,
+                fallback_reason=fallback_reason,
                 planner_source="capability_resolver",
             )
         if is_large_even_even_core(metadata):
@@ -1537,12 +1574,125 @@ def finite_abs_leq(value: str, limit: float) -> bool:
         return False
 
 
+def finite_float(value: str) -> float | None:
+    try:
+        parsed = float(value)
+    except ValueError:
+        return None
+    return parsed if math.isfinite(parsed) else None
+
+
 def transfer_total(row: dict[str, str]) -> float | None:
     h2d = row_float(row, "transfer_h2d_mib")
     d2h = row_float(row, "transfer_d2h_mib")
     if h2d is None or d2h is None:
         return None
     return h2d + d2h
+
+
+COMPONENT_OBSERVABLE_KEYS = (
+    "kinetic_energy",
+    "pairing_energy",
+    "finite_range_direct",
+    "finite_range_exchange",
+    "finite_range_total",
+    "finite_range_pairing",
+    "coulomb_total",
+    "coulomb_direct",
+    "coulomb_exchange",
+    "coulomb_pairing",
+    "total_energy",
+)
+
+
+def summary_path(raw: str) -> Path | None:
+    if not raw:
+        return None
+    path = Path(raw)
+    return path if path.is_absolute() else ROOT / path
+
+
+def output_from_summary(row: dict[str, str]) -> Path | None:
+    run_dir = summary_path(row.get("run_dir", ""))
+    if run_dir is None:
+        return None
+    for candidate in (run_dir / "thoout.dat", run_dir / "hfbtho.out"):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def reference_output_from_summary(row: dict[str, str], case: str) -> Path | None:
+    reference_root = summary_path(row.get("reference_root", ""))
+    if reference_root is None:
+        return None
+    candidates = (
+        reference_root,
+        reference_root / "thoout.dat",
+        reference_root / "hfbtho.out",
+        reference_root / case / "thoout.dat",
+        reference_root / case / "hfbtho.out",
+        reference_root / "data" / "outputs" / "reference_extracted" / case / "thoout.dat",
+        reference_root / "data" / "outputs" / "reference_extracted" / case / "hfbtho.out",
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def same_reference_root(base: dict[str, str], cand: dict[str, str]) -> bool:
+    base_ref = summary_path(base.get("reference_root", ""))
+    cand_ref = summary_path(cand.get("reference_root", ""))
+    if base_ref is None or cand_ref is None:
+        return False
+    try:
+        return base_ref.resolve() == cand_ref.resolve()
+    except OSError:
+        return base_ref == cand_ref
+
+
+def output_observable_diff(lhs: Path, rhs: Path, keys: Iterable[str] | None = None) -> tuple[float | None, str]:
+    try:
+        from compare_thoout_observables import PATTERNS, extract_last
+    except ImportError as exc:
+        return None, f"observable_parser_unavailable:{exc}"
+
+    lhs_text = lhs.read_text(errors="replace")
+    rhs_text = rhs.read_text(errors="replace")
+    selected_keys = tuple(PATTERNS) if keys is None else tuple(keys)
+    worst = 0.0
+    missing: list[str] = []
+    for key in selected_keys:
+        pattern = PATTERNS.get(key)
+        if pattern is None:
+            missing.append(key)
+            continue
+        try:
+            lhs_values = extract_last(pattern, lhs_text)
+            rhs_values = extract_last(pattern, rhs_text)
+        except ValueError:
+            missing.append(key)
+            continue
+        worst = max(worst, max(abs(a - b) for a, b in zip(lhs_values, rhs_values)))
+    if missing:
+        preview = ",".join(missing[:6])
+        suffix = "" if len(missing) <= 6 else f",+{len(missing) - 6}"
+        return None, f"missing_observables:{preview}{suffix}"
+    return worst, ""
+
+
+def max_required_observable_diff(paths: tuple[Path, ...], keys: Iterable[str] | None = None) -> tuple[float | None, str]:
+    if len(paths) < 2:
+        return None, "missing_observable_paths"
+    worst = 0.0
+    for lhs_index, lhs in enumerate(paths):
+        for rhs in paths[lhs_index + 1 :]:
+            diff, reason = output_observable_diff(lhs, rhs, keys=keys)
+            if diff is None:
+                return None, reason
+            worst = max(worst, diff)
+    return worst, ""
 
 
 def promotion_residency_ok(
@@ -1610,7 +1760,13 @@ def command_promotion_gate(args: argparse.Namespace) -> int:
         "residency_gate",
         "performance_gate",
         "speedup",
+        "baseline_energy_diff",
         "candidate_energy_diff",
+        "direct_energy_diff",
+        "final_observable_diff",
+        "component_energy_diff",
+        "reference_gate",
+        "baseline_rows_status",
         "candidate_rows_status",
         "baseline_transfer_mib",
         "candidate_transfer_mib",
@@ -1623,30 +1779,85 @@ def command_promotion_gate(args: argparse.Namespace) -> int:
         base = baseline_by_case.get(case)
         cand = candidate_by_case.get(case)
         if base is None or cand is None:
-            rows.append(
+            row = {field: "" for field in fieldnames}
+            row.update(
                 {
                     "case": case,
                     "decision": "reject",
                     "physics_gate": "fail",
                     "residency_gate": "fail",
                     "performance_gate": "fail",
-                    "speedup": "",
-                    "candidate_energy_diff": "",
-                    "candidate_rows_status": "",
-                    "baseline_transfer_mib": "",
-                    "candidate_transfer_mib": "",
+                    "reference_gate": "fail",
                     "reason": "missing_case_in_baseline_or_candidate",
                 }
             )
+            rows.append(row)
             worst = 1
             continue
 
         base_ok = base.get("status") == "0" and base.get("solver_status") == "ended_without_errors"
         cand_ok = cand.get("status") == "0" and cand.get("solver_status") == "ended_without_errors"
-        energy_ok = finite_abs_leq(cand.get("energy_diff", "nan"), args.energy_tolerance)
-        row_status = cand.get("rows_physics_diff_status", "")
-        rows_ok = row_status == "0" or (args.allow_skip_rows and row_status == "skip_policy")
-        physics_ok = base_ok and cand_ok and energy_ok and rows_ok
+        base_energy_ok = finite_abs_leq(base.get("energy_diff", "nan"), args.energy_tolerance)
+        cand_energy_ok = finite_abs_leq(cand.get("energy_diff", "nan"), args.energy_tolerance)
+        base_current = finite_float(base.get("current_energy", "nan"))
+        cand_current = finite_float(cand.get("current_energy", "nan"))
+        direct_energy_diff = ""
+        direct_energy_ok = False
+        if base_current is not None and cand_current is not None:
+            direct_energy_value = cand_current - base_current
+            direct_energy_diff = f"{direct_energy_value:.12g}"
+            direct_energy_ok = abs(direct_energy_value) <= args.energy_tolerance
+
+        base_row_status = base.get("rows_physics_diff_status", "")
+        cand_row_status = cand.get("rows_physics_diff_status", "")
+        base_rows_ok = base_row_status == "0" or (args.allow_skip_rows and base_row_status == "skip_policy")
+        cand_rows_ok = cand_row_status == "0" or (args.allow_skip_rows and cand_row_status == "skip_policy")
+        rows_ok = base_rows_ok and cand_rows_ok
+
+        reference_output = reference_output_from_summary(cand, case)
+        reference_energy_base = finite_float(base.get("reference_energy", "nan"))
+        reference_energy_cand = finite_float(cand.get("reference_energy", "nan"))
+        reference_energy_ok = False
+        if reference_energy_base is not None and reference_energy_cand is not None:
+            reference_energy_ok = abs(reference_energy_cand - reference_energy_base) <= args.energy_tolerance
+        reference_ok = same_reference_root(base, cand) and reference_output is not None and reference_energy_ok
+
+        base_output = output_from_summary(base)
+        cand_output = output_from_summary(cand)
+        final_diff = None
+        final_reason = "not_checked"
+        component_diff = None
+        component_reason = "not_checked"
+        if reference_output is not None and base_output is not None and cand_output is not None:
+            final_diff, final_reason = max_required_observable_diff((reference_output, base_output, cand_output))
+            component_diff, component_reason = max_required_observable_diff(
+                (reference_output, base_output, cand_output),
+                keys=COMPONENT_OBSERVABLE_KEYS,
+            )
+        else:
+            missing_paths = []
+            if reference_output is None:
+                missing_paths.append("reference_output")
+            if base_output is None:
+                missing_paths.append("baseline_output")
+            if cand_output is None:
+                missing_paths.append("candidate_output")
+            final_reason = "missing_" + "_".join(missing_paths)
+            component_reason = final_reason
+
+        final_ok = final_diff is not None and final_diff <= args.observable_tolerance
+        component_ok = component_diff is not None and component_diff <= args.component_tolerance
+        physics_ok = (
+            base_ok
+            and cand_ok
+            and base_energy_ok
+            and cand_energy_ok
+            and direct_energy_ok
+            and rows_ok
+            and reference_ok
+            and final_ok
+            and component_ok
+        )
 
         residency_ok, residency_reason = promotion_residency_ok(base, cand, args)
 
@@ -1666,10 +1877,26 @@ def command_promotion_gate(args: argparse.Namespace) -> int:
             reasons.append("baseline_not_clean")
         if not cand_ok:
             reasons.append("candidate_not_clean")
-        if not energy_ok:
-            reasons.append(f"energy_diff_exceeds_{args.energy_tolerance:g}")
+        if not base_energy_ok:
+            reasons.append(f"baseline_energy_diff_exceeds_{args.energy_tolerance:g}")
+        if not cand_energy_ok:
+            reasons.append(f"candidate_energy_diff_exceeds_{args.energy_tolerance:g}")
+        if not direct_energy_ok:
+            reasons.append(f"direct_energy_diff_exceeds_{args.energy_tolerance:g}")
         if not rows_ok:
-            reasons.append(f"rows_status={row_status or 'missing'}")
+            reasons.append(f"rows_status=baseline:{base_row_status or 'missing'},candidate:{cand_row_status or 'missing'}")
+        if not reference_ok:
+            reasons.append("reference_provenance_invalid")
+        if not final_ok:
+            if final_diff is None:
+                reasons.append(final_reason)
+            else:
+                reasons.append(f"final_observable_diff_exceeds_{args.observable_tolerance:g}")
+        if not component_ok:
+            if component_diff is None:
+                reasons.append(component_reason)
+            else:
+                reasons.append(f"component_energy_diff_exceeds_{args.component_tolerance:g}")
         if not residency_ok:
             reasons.append(residency_reason)
         if not performance_ok:
@@ -1686,8 +1913,14 @@ def command_promotion_gate(args: argparse.Namespace) -> int:
                 "residency_gate": "pass" if residency_ok else "fail",
                 "performance_gate": "pass" if performance_ok else "fail",
                 "speedup": speedup,
+                "baseline_energy_diff": base.get("energy_diff", ""),
                 "candidate_energy_diff": cand.get("energy_diff", ""),
-                "candidate_rows_status": row_status,
+                "direct_energy_diff": direct_energy_diff,
+                "final_observable_diff": "" if final_diff is None else f"{final_diff:.6e}",
+                "component_energy_diff": "" if component_diff is None else f"{component_diff:.6e}",
+                "reference_gate": "pass" if reference_ok else "fail",
+                "baseline_rows_status": base_row_status,
+                "candidate_rows_status": cand_row_status,
                 "baseline_transfer_mib": "" if base_transfer is None else f"{base_transfer:.3f}",
                 "candidate_transfer_mib": "" if cand_transfer is None else f"{cand_transfer:.3f}",
                 "reason": ";".join(reasons) if reasons else residency_reason,
@@ -1903,6 +2136,18 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=5.0e-6,
         help="Maximum absolute candidate energy_diff versus its reference. Default: 5e-6.",
+    )
+    promotion_parser.add_argument(
+        "--observable-tolerance",
+        type=float,
+        default=5.0e-6,
+        help="Maximum final-observable diff across reference, baseline, and candidate outputs. Default: 5e-6.",
+    )
+    promotion_parser.add_argument(
+        "--component-tolerance",
+        type=float,
+        default=5.0e-6,
+        help="Maximum component-energy diff across reference, baseline, and candidate outputs. Default: 5e-6.",
     )
     promotion_parser.add_argument(
         "--allow-skip-rows",

@@ -1870,7 +1870,13 @@ Contains
          (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_shadow_enabled) .And. (.Not. qpvec_shadow_is_enabled()) .And. &
          (.Not. large_device_qp_cpu_reference)
     large_metadata_batch_enabled = gpu_scalar_metadata_enabled .And. large_device_qp_device_rkak_enabled .And. (iparenti(it) == 0)
-    If(qpvec_column_shadow_is_enabled()) large_metadata_batch_enabled = .False.
+    If(qpvec_column_shadow_is_enabled()) Then
+       large_metadata_batch_enabled = .False.
+       If(hfbdiag_trace_enabled_local) Then
+          Write(*,'(a)') '[QPVEC_COLUMN_SHADOW] large metadata batch disabled; ' // &
+               'selected-column shadow validates per-block debug path only'
+       End If
+    End If
 #endif
 
     If(it == 1) Then

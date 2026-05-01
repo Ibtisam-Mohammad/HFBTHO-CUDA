@@ -599,8 +599,18 @@ Contains
        
        ! --- GPU PRODUCTION COPY-BACK ---
           
-          ! [PHASE 4] brout already contains Skyrme/Kinetic terms on the GPU!
-          ! We DO NOT copy brout from CPU here anymore.
+          ! [PHASE 4] Production brout already contains Skyrme/Kinetic terms
+          ! on the GPU; do not copy host brout on the normal path.
+          ! Shadow mode can force this branch after a CPU-owned local/Skyrme
+          ! pack. Seed the device vector from host brout before comparing the
+          ! packed Gogny update, otherwise brout_after_gogny can diagnose stale
+          ! base data instead of the finite-range kernel.
+          If(gogny_gpu_shadow) Then
+             If(.Not. C_Associated(Main_State%d_brout)) Then
+                Call gpu_allocate_matrices(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout)
+             End If
+             Call gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)
+          End If
           
           ! [PHASE 3B] Execute GPU Packing
           Call gpu_pack_brout(Int(ntx,C_Int), Int(nbx,C_Int), Int(ndx,C_Int), Int(nhhdim,C_Int), &
