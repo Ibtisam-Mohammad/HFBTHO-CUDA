@@ -1,0 +1,162 @@
+{
+  "issue": "HFB-74",
+  "date_utc": "2026-05-01",
+  "classification": "read_wel_early_broyden_feedback_history_localization",
+  "validation_scope": "cr50_read_reference_seed_cpu_vs_device_field_device_broyden_history_trace_iterations_1_41",
+  "source_code_changes": false,
+  "build_required": true,
+  "is_localization_evidence": true,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "opt_in_controls": {
+    "broyden_trace": "HFBTHO_READ_WEL_BROYDEN_TRACE=1",
+    "trace_start": "HFBTHO_READ_WEL_BROYDEN_TRACE_START=1",
+    "trace_end": "HFBTHO_READ_WEL_BROYDEN_TRACE_END=41",
+    "device_field": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1",
+    "device_broyden": "HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1",
+    "default_behavior_changed": false
+  },
+  "decision": "HFB-74 reuses the default-off HFB-73 Broyden-history trace over iterations 1-41. CPU and device Broyden keep matching mix labels and ipos/inext through the traced window, so the row drift is not a Broyden branch/cadence flip. The first material feedback-history growth appears around iteration 15 in the normalized dv history update: weighted-sum delta 1.042e-02 with matching mix/index state. The difference then amplifies through iteration 17 into a post-update brin sum delta of -3.060e-08 and weighted-sum delta -4.140e-05, and by iteration 41 reproduces the HFB-73 accumulated-history offset. READ/WEL device-field and device-Broyden paths remain validation-only opt-ins.",
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings only"
+  },
+  "smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb74-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb74_cr50_nocoul_smoke_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.0,
+      "ehfb": -542.724908,
+      "rows": "61/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.173,
+      "d2h_mib": 16.472
+    }
+  },
+  "cpu_authoritative_trace": {
+    "command": "HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=41 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode cpu-gogny --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb74_read_broyden_history_cpu_early_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.7,
+      "ehfb": -542.511204,
+      "rows": "58/58",
+      "row_status": 0,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    }
+  },
+  "device_broyden_history_trace": {
+    "command": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=41 python tools/gpu_serial_run.py --name hfb74-read-broyden-history-device-early -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb74_read_broyden_history_device_early_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.4,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "56/58",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 83.3,
+      "gpu_max_mem_mib": 2962,
+      "h2d_mib": 18.523,
+      "d2h_mib": 2.281,
+      "top_transfer_1": "H2D:expect_fr.rk:9.079MiB/56x",
+      "top_transfer_2": "H2D:expect_fr.ak:9.079MiB/56x",
+      "top_transfer_3": "D2H:gamdel.read_wel_device_broyden_brin:2.200MiB/54x"
+    }
+  },
+  "early_history_summary": {
+    "command": "python inline parser over READ_WEL_BROYDEN_HISTORY lines in audit_runs/hfb74_read_broyden_history_cpu_early_20260501 and audit_runs/hfb74_read_broyden_history_device_early_20260501",
+    "first_material_feedback_growth": {
+      "iteration": 15,
+      "stage": "history_update",
+      "label": "dv_ipos_norm",
+      "weighted_sum_delta_device_minus_cpu": 0.010416251898277551,
+      "dv_update_sum_delta_device_minus_cpu": 7.870173e-06,
+      "beta_inverse_sum_delta": -4.166895e-07,
+      "post_update_mix_cpu_gpu": "B/B",
+      "ipos_cpu_gpu": "7/7",
+      "inext_cpu_gpu": "1/1"
+    },
+    "iteration_16": {
+      "df_update_sum_delta": 2.604237e-06,
+      "dv_history_sum_delta": 8.082059e-06,
+      "post_update_brin_sum_delta": 2.901288e-09,
+      "post_update_brin_weighted_sum_delta": 3.200024e-06
+    },
+    "iteration_17": {
+      "dv_update_sum_delta": 8.752475e-05,
+      "dv_history_sum_delta": 9.560824e-05,
+      "beta_inverse_sum_delta": 6.225568e-06,
+      "post_update_brin_sum_delta": -3.060086e-08,
+      "post_update_brin_weighted_sum_delta": -4.140101e-05
+    },
+    "iteration_40": {
+      "vout_residual_sum_delta": -1.312891e-07,
+      "dv_history_sum_delta": 12.14544,
+      "beta_inverse_sum_delta": 67.42039,
+      "post_update_brin_sum_delta": -1.949957e-08
+    },
+    "iteration_41": {
+      "df_history_sum_delta": 0.1833958,
+      "dv_history_sum_delta": 12.24712,
+      "beta_inverse_sum_delta": -130.2998,
+      "post_update_brin_sum_delta": -1.15997e-08,
+      "post_update_brin_weighted_sum_delta": -1.490116e-05
+    }
+  },
+  "row_drift": {
+    "command": "diff -u audit_runs/hfb74_read_broyden_history_device_early_20260501/gpu-audit/cr50_read_n08_nocoul/reference_rows_physics.txt audit_runs/hfb74_read_broyden_history_device_early_20260501/gpu-audit/cr50_read_n08_nocoul/current_rows_physics.txt | sed -n '1,180p'",
+    "first_visible_row": 44,
+    "summary": "The candidate changes row 44 residual from 0.00000000 to 0.00000001 and compresses the late Broyden tail to 54B/54N instead of CPU 56B/56N."
+  },
+  "final_observable_compare": {
+    "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run hfb74=audit_runs/hfb74_read_broyden_history_device_early_20260501/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 1.475e-09,
+    "zero_diff_components": [
+      "requested_part_numbers",
+      "unproj_part_numbers",
+      "delta_pwi",
+      "pairing_energy",
+      "kinetic_energy",
+      "spin_orbit_energy",
+      "finite_range_direct",
+      "finite_range_exchange",
+      "finite_range_total",
+      "finite_range_pairing",
+      "coulomb_total",
+      "coulomb_direct",
+      "coulomb_exchange",
+      "coulomb_pairing",
+      "entropy",
+      "total_energy"
+    ],
+    "nonzero_printed_delta": {
+      "component": "sum_canonical_ev2",
+      "max_abs_diff": 1.475e-09
+    }
+  },
+  "suite_compare": {
+    "command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb74_read_broyden_history_cpu_early_20260501/suite_summary.tsv --candidate-summary audit_runs/hfb74_read_broyden_history_device_early_20260501/suite_summary.tsv",
+    "result": {
+      "baseline_status": "ended_without_errors",
+      "candidate_status": "ended_without_errors",
+      "baseline_sec": 4.7,
+      "candidate_sec": 5.4,
+      "reported_speedup": 0.87,
+      "speedup_interpretation": "rejected_as_speedup_evidence",
+      "delta_energy": 0.0,
+      "rows": "56/58",
+      "candidate_gpu_shape": "sustained",
+      "candidate_active10": 83.3,
+      "candidate_max_mem_mib": 2962,
+      "candidate_h2d_mib": 18.523,
+      "candidate_d2h_mib": 2.281
+    }
+  },
+  "next_narrow_hypothesis": "The first material READ/WEL feedback-history split appears in normalized Broyden history-update state around iteration 15 and then propagates into post-update brin by iterations 16-17. The next repair/localization target is the device Broyden history-update normalization and beta/work application path before iteration 15, or replacing the partial opt-in with a fully consistent device-owned HFB/density/field/Broyden loop. READ/WEL device-field and device-Broyden paths remain opt-in and rejected for speedup, default promotion, and completed GPU residency."
+}
