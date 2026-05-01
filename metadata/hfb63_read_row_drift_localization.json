@@ -1,0 +1,111 @@
+{
+  "issue": "HFB-63",
+  "date_utc": "2026-05-01",
+  "classification": "read_row_drift_localized_to_restart_seed_provenance",
+  "validation_scope": "localization_existing_read_baseline_plus_two_serialized_controls",
+  "source_code_changes": false,
+  "build_required": true,
+  "is_repair_evidence": false,
+  "is_localization_evidence": true,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "read_cpu_baseline_ready": true,
+  "normal_gpu_audit_row_clean": false,
+  "cpu_seeded_gpu_audit_row_clean": true,
+  "accepted_outcome": "row drift is inherited from the gpu-audit scratch WEL seed trajectory",
+  "rejected_outcomes": [
+    "READ finite-range matrix construction mismatch",
+    "READ final component mismatch",
+    "READ GPU residency promotion",
+    "READ speedup evidence",
+    "READ default promotion"
+  ],
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings"
+  },
+  "smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb63-rebuilt-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb63_rebuilt_cr50_nocoul_smoke_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.6,
+      "ehfb": -542.724908,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.173,
+      "d2h_mib": 16.741
+    }
+  },
+  "normal_scratch_read_gpu_audit": {
+    "command": "python tools/gpu_serial_run.py --name hfb63-rebuilt-read-gpu-repro -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_restart_scratch --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb63_rebuilt_read_gpu_repro_20260501",
+    "scratch_case": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 17.6,
+      "ehfb": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "63/86",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_max_mem_mib": 3483,
+      "h2d_mib": 0.174,
+      "d2h_mib": 17.009
+    },
+    "read_case": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.5,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "50/58",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "tiny_bursts",
+      "gpu_max_mem_mib": 3383,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "restart_seed_sha256": "3d7acc845b082e76ab333b5b9d956f8503062e791fe0ab4a93c3d33bf9d59791"
+    },
+    "final_observable_compare": {
+      "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run gpu_repro=audit_runs/hfb63_rebuilt_read_gpu_repro_20260501/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+      "overall_max_abs_diff_vs_cpu": 3.253e-09
+    }
+  },
+  "cpu_seeded_read_gpu_audit": {
+    "seed_setup": "Copied audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_d1s_n08_restart_scratch/hfbtho_output.hel into audit_runs/hfb63_rebuilt_read_cpu_seed_gpu_20260501/gpu-audit/cr50_d1s_n08_restart_scratch/hfbtho_output.hel before running the READ case with --keep-existing.",
+    "command": "python tools/gpu_serial_run.py --name hfb63-rebuilt-read-cpu-seed-gpu-audit -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb63_rebuilt_read_cpu_seed_gpu_20260501 --keep-existing",
+    "read_case": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.0,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "58/58",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "gpu_max_mem_mib": 3376,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "restart_seed_sha256": "cda66db8d28e2a11e56e37e107725e6e6a66062a7a63f51940bebe7fca1da5e0"
+    },
+    "final_observable_compare": {
+      "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run gpu_cpu_seed=audit_runs/hfb63_rebuilt_read_cpu_seed_gpu_20260501/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+      "overall_max_abs_diff_vs_cpu": 0.0
+    }
+  },
+  "seed_hashes": {
+    "cpu_scratch_seed_sha256": "cda66db8d28e2a11e56e37e107725e6e6a66062a7a63f51940bebe7fca1da5e0",
+    "rebuilt_gpu_scratch_seed_sha256": "3d7acc845b082e76ab333b5b9d956f8503062e791fe0ab4a93c3d33bf9d59791"
+  },
+  "residency_observation": {
+    "normal_read_host_fallback_iterations": 50,
+    "cpu_seeded_read_host_fallback_iterations": 58,
+    "field_path": "host",
+    "rkak": "host",
+    "density": "host",
+    "fields": "host",
+    "broyden": "cpu",
+    "interpretation": "The READ case is still a CPU-owned host-field fallback; this issue does not establish READ finite-range GPU residency."
+  },
+  "policy": "Do not promote READ/non-D1S defaults. The repair target is the upstream scratch/restart WEL seed trajectory or validation harness seed provenance, not READ final component physics."
+}
