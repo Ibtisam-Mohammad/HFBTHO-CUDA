@@ -329,6 +329,7 @@ Contains
     Logical :: gogny_gpu_shadow_ready
     Logical :: read_wel_case
     Logical :: read_wel_shadow_enabled
+    Logical :: read_wel_device_field_enabled
     Logical :: read_wel_shadow_matrix_ready
     Logical :: debug_gogny_sums
     Logical :: gpu_stage_trace_enabled
@@ -390,6 +391,7 @@ Contains
     gogny_gpu_shadow_ready = .False.
     read_wel_case = wel_file_read_attempted .Or. Trim(skyrme) == 'READ'
     read_wel_shadow_enabled = .False.
+    read_wel_device_field_enabled = .False.
     read_wel_shadow_matrix_ready = .False.
     env_value = ''
     env_length = 0
@@ -435,6 +437,16 @@ Contains
           read_wel_shadow_enabled = .True.
        End Select
     End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          read_wel_device_field_enabled = .True.
+       End Select
+    End If
     If(read_wel_case .And. gogny_gpu_shadow) Then
        read_wel_shadow_matrix_ready = matrix_elements_calculated .Or. &
             (Allocated(VzGogny) .And. Allocated(VrGogny) .And. Allocated(Zblock) .And. Allocated(NBlock))
@@ -453,6 +465,20 @@ Contains
           use_gpu_gogny_path = .False.
        End If
     End If
+    If(read_wel_case .And. read_wel_device_field_enabled) Then
+       read_wel_shadow_matrix_ready = matrix_elements_calculated .Or. &
+            (Allocated(VzGogny) .And. Allocated(VrGogny) .And. Allocated(Zblock) .And. Allocated(NBlock))
+       If(read_wel_shadow_matrix_ready .And. numberCons == 0) Then
+          Write(*,'(a)') '[GOGNY_GPU_FIELD] READ/WEL finite-range device field enabled: opt-in validation boundary'
+          Call Flush(6)
+          use_gpu_gogny_path = .True.
+       Else
+          Write(*,'(a)') '[GOGNY_GPU_FIELD] READ/WEL finite-range device field disabled: missing host matrix state'
+          Call Flush(6)
+          read_wel_device_field_enabled = .False.
+          use_gpu_gogny_path = .False.
+       End If
+    End If
     If(gogny_gpu_shadow .And. ((.Not. wel_file_read_attempted) .Or. read_wel_shadow_enabled) .And. &
          (numberCons == 0)) use_gpu_gogny_path = .True.
     If(read_wel_case .And. read_wel_shadow_enabled .And. (.Not. gogny_gpu_shadow)) Then
@@ -463,7 +489,8 @@ Contains
     ! The production finite-range GPU path has D1S validation evidence only.
     ! Other Gogny force families may still be shadowed for diagnostics, but
     ! must not become authoritative until they have their own CPU/GPU gates.
-    If(Trim(skyrme) /= 'D1S' .And. (.Not. gogny_gpu_shadow)) use_gpu_gogny_path = .False.
+    If(Trim(skyrme) /= 'D1S' .And. (.Not. gogny_gpu_shadow) .And. (.Not. read_wel_device_field_enabled)) &
+       use_gpu_gogny_path = .False.
     ! Blocking needs its own selected-candidate/overlap validation before the
     ! finite-range field kernel can be authoritative in production.
     If(Any(nkblo_INI /= 0) .And. (.Not. gogny_gpu_shadow)) use_gpu_gogny_path = .False.
@@ -499,7 +526,8 @@ Contains
     ! [EMERGENCY FIX] If d_gamma lost, re-allocate
        If (.not. C_Associated(d_gamma_g_dir)) Then
            Call allocate_fr()
-           If(read_wel_case .And. read_wel_shadow_enabled .And. read_wel_shadow_matrix_ready) Then
+           If(read_wel_case .And. (read_wel_shadow_enabled .Or. read_wel_device_field_enabled) .And. &
+                read_wel_shadow_matrix_ready) Then
               matrix_elements_calculated = .True.
               Write(*,'(a)') '[GOGNY_GPU_SHADOW] READ/WEL host matrix state retained after device-field allocation'
               Call Flush(6)
@@ -542,7 +570,7 @@ Contains
           If (first_call_gamdel) Then
              first_call_gamdel = .False.
           End If
-          If(read_wel_case .And. read_wel_shadow_enabled) Then
+          If(read_wel_case .And. (read_wel_shadow_enabled .Or. read_wel_device_field_enabled)) Then
              matrix_elements_calculated = .True.
              Call gpu_copy_gogny_constants()
              Write(*,'(a)') '[GOGNY_GPU_SHADOW] READ/WEL finite-range constants copied from existing host matrix state'
@@ -657,7 +685,7 @@ Contains
           ! pack. Seed the device vector from host brout before comparing the
           ! packed Gogny update, otherwise brout_after_gogny can diagnose stale
           ! base data instead of the finite-range kernel.
-          If(gogny_gpu_shadow) Then
+          If(gogny_gpu_shadow .Or. read_wel_device_field_enabled) Then
              If(.Not. C_Associated(Main_State%d_brout)) Then
                 Call gpu_allocate_matrices(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout)
              End If

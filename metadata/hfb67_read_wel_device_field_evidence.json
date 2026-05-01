@@ -1,0 +1,130 @@
+{
+  "issue": "HFB-67",
+  "date_utc": "2026-05-01",
+  "classification": "read_wel_opt_in_device_field_localization",
+  "validation_scope": "smallest_cr50_read_reference_seed_device_field_opt_in",
+  "source_code_changes": true,
+  "physics_source_changes": false,
+  "build_required": true,
+  "is_localization_evidence": true,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "read_defaults_remain_cpu_owned": true,
+  "device_field_opt_in_created": true,
+  "device_field_opt_in_rejected_for_rows": true,
+  "decision": "Keep READ/WEL defaults CPU-owned. HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 can exercise an opt-in finite-range device-field/pack path, but the path is strict-row drifting and is rejected for promotion, default residency, and speedup evidence.",
+  "implementation": {
+    "file": "code/src/hfbtho_gogny.f90",
+    "summary": "Add explicit HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 validation opt-in for READ/WEL cases with existing host finite-range matrix state. The opt-in preserves that matrix state across device-field allocation, copies finite-range constants to the device, seeds the device brout vector from host brout before finite-range packing, and leaves defaults on the conservative CPU-owned boundary."
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings"
+  },
+  "smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb67-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb67_cr50_nocoul_smoke_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.3,
+      "ehfb": -542.724909,
+      "rows": "52/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.171,
+      "d2h_mib": 14.055
+    }
+  },
+  "default_read_boundary_regression": {
+    "command": "python tools/gpu_serial_run.py --name hfb67-read-default-boundary -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb67_read_default_boundary_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.1,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "58/58",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "bursty",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "interpretation": "READ default remains a row-clean CPU-owned finite-range boundary."
+    }
+  },
+  "read_wel_device_field_opt_in": {
+    "command": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 python tools/gpu_serial_run.py --name hfb67-read-wel-device-field -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb67_read_wel_device_field_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.8,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "56/58",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 75.0,
+      "gpu_max_mem_mib": 3161,
+      "h2d_mib": 18.482,
+      "d2h_mib": 2.278,
+      "top_transfer_1": "H2D:expect_fr.rk:9.1MiB/56x",
+      "top_transfer_2": "H2D:expect_fr.ak:9.1MiB/56x",
+      "top_transfer_3": "D2H:gamdel.brout_cpu_fallback_mix:2.2MiB/54x",
+      "diagnostic": "[GOGNY_GPU_FIELD] READ/WEL finite-range device field enabled: opt-in validation boundary"
+    }
+  },
+  "final_observable_compare": {
+    "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run hfb67=audit_runs/hfb67_read_wel_device_field_20260501/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 2.128e-09,
+    "zero_diff_components": [
+      "requested_part_numbers",
+      "unproj_part_numbers",
+      "pairing_energy",
+      "finite_range_direct",
+      "finite_range_exchange",
+      "finite_range_total",
+      "finite_range_pairing",
+      "coulomb_total",
+      "total_energy"
+    ],
+    "nonzero_printed_delta": {
+      "component": "sum_canonical_ev2",
+      "max_abs_diff": 2.128e-09
+    }
+  },
+  "suite_compare": {
+    "command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb61_cr50_read_cpu_20260501/suite_summary.tsv --candidate-summary audit_runs/hfb67_read_wel_device_field_20260501/suite_summary.tsv",
+    "result": {
+      "baseline_status": "ended_without_errors",
+      "candidate_status": "ended_without_errors",
+      "baseline_sec": 4.6,
+      "candidate_sec": 5.8,
+      "reported_speedup": 0.793,
+      "speedup_interpretation": "rejected_as_speedup_evidence",
+      "delta_energy": 0.0,
+      "rows": "56/58",
+      "candidate_gpu_shape": "sustained",
+      "candidate_active10": 75.0,
+      "candidate_max_mem_mib": 3161,
+      "candidate_h2d_mib": 18.482,
+      "candidate_d2h_mib": 2.278
+    }
+  },
+  "row_drift_localization": {
+    "command": "diff -u audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/reference_rows_physics.txt audit_runs/hfb67_read_wel_device_field_20260501/gpu-audit/cr50_read_n08_nocoul/current_rows_physics.txt | sed -n '1,120p'",
+    "summary": "First visible mismatch is in the late Broyden tail around row 44. The CPU reference continues through row 56 plus the final 56N marker; the opt-in device-field run shifts/compresses the tail and ends at 54B/54N.",
+    "first_visible_row": 44
+  },
+  "residency_policy": {
+    "field_path": "device",
+    "pack_fallback": "yes",
+    "brout_d2h_for_cpu_mix": "yes",
+    "brin": "host",
+    "rkak": "device",
+    "density": "host",
+    "fields": "device",
+    "broyden": "cpu",
+    "interpretation": "The opt-in path validates that READ/WEL finite-range device fields can be exercised without final-component drift, but CPU Broyden/local packing remains in the loop and strict row trajectories drift. This is a rejected localization boundary, not promotion evidence."
+  },
+  "next_narrow_hypothesis": "Localize the late-row drift under READ/WEL opt-in device fields to the CPU-mix/Broyden cadence or rk/ak bridge before any future READ finite-range device-field promotion attempt."
+}
