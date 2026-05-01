@@ -1,0 +1,137 @@
+{
+  "issue": "HFB-66",
+  "date_utc": "2026-05-01",
+  "classification": "read_wel_debug_only_finite_range_shadow_harness",
+  "validation_scope": "small_cr50_read_reference_seed_shadow",
+  "source_code_changes": true,
+  "build_required": true,
+  "is_debug_only_evidence": true,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "read_defaults_remain_cpu_owned": true,
+  "implementation": {
+    "file": "code/src/hfbtho_gogny.f90",
+    "summary": "Keep READ/WEL finite-range shadow requests CPU-owned by default, and add explicit HFBTHO_GOGNY_READ_WEL_SHADOW=1 debug opt-in that preserves existing host finite-range matrix state across device-field allocation and copies constants to the device without re-entering the unsafe matrix-element rebuild path."
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings"
+  },
+  "smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb66-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb66_cr50_nocoul_smoke_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.4,
+      "ehfb": -542.724908,
+      "rows": "64/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.174,
+      "d2h_mib": 17.278
+    }
+  },
+  "default_guard_regression": {
+    "command": "HFBTHO_GOGNY_GPU_SHADOW=1 HFBTHO_BRPACK_SHADOW=1 HFBTHO_BRPACK_ITER=1 HFBTHO_GOGNY_FIELD_SHADOW=1 HFBTHO_GOGNY_FIELD_ITER=1 python tools/gpu_serial_run.py --name hfb66-read-shadow-default-guard -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb66_read_shadow_default_guard_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.7,
+      "ehfb": -542.511204,
+      "rows": "58/58",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "diagnostic": "[GOGNY_GPU_SHADOW] READ finite-range device shadow disabled: CPU-owned WEL/READ boundary",
+      "residency": "field_path=host pack_fallback=yes broyden=cpu"
+    }
+  },
+  "read_wel_shadow_opt_in": {
+    "command": "HFBTHO_GOGNY_GPU_SHADOW=1 HFBTHO_GOGNY_READ_WEL_SHADOW=1 HFBTHO_BRPACK_SHADOW=1 HFBTHO_BRPACK_ITER=1 HFBTHO_GOGNY_FIELD_SHADOW=1 HFBTHO_GOGNY_FIELD_ITER=1 python tools/gpu_serial_run.py --name hfb66-read-wel-shadow -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb66_read_wel_shadow_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.0,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "58/58",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 83.3,
+      "gpu_max_mem_mib": 3361,
+      "h2d_mib": 18.806,
+      "d2h_mib": 0.0,
+      "top_transfer_1": "H2D:gamdel_fallback.rk:9.4MiB/58x",
+      "top_transfer_2": "H2D:gamdel_fallback.ak:9.4MiB/58x",
+      "restart_seed_policy": "reference_root",
+      "restart_seed_sha256": "cda66db8d28e2a11e56e37e107725e6e6a66062a7a63f51940bebe7fca1da5e0"
+    },
+    "diagnostics": [
+      "[GOGNY_GPU_SHADOW] READ/WEL finite-range device shadow enabled: debug-only rehydration harness",
+      "[GOGNY_GPU_SHADOW] READ/WEL finite-range constants copied from existing host matrix state"
+    ]
+  },
+  "shadow_deltas": {
+    "source": "audit_runs/hfb66_read_wel_shadow_20260501/gpu-audit/cr50_read_n08_nocoul/run.log",
+    "max_abs_by_label": {
+      "gamma_g_dir": 7.105427357601e-13,
+      "gamma_g_exc": 5.506706202141e-14,
+      "delta_g_dir": 1.33226762955e-15,
+      "coulf_g_dir": 0.0,
+      "coulf_g_exc": 0.0,
+      "coulf_d_dir": 0.0,
+      "brout_after_gogny": 7.034373084025e-13
+    }
+  },
+  "final_observable_compare": {
+    "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run hfb66=audit_runs/hfb66_read_wel_shadow_20260501/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 0.0,
+    "zero_diff_components": [
+      "requested_part_numbers",
+      "unproj_part_numbers",
+      "delta_pwi",
+      "pairing_energy",
+      "kinetic_energy",
+      "finite_range_direct",
+      "finite_range_exchange",
+      "finite_range_total",
+      "finite_range_pairing",
+      "coulomb_total",
+      "coulomb_direct",
+      "coulomb_exchange",
+      "coulomb_pairing",
+      "entropy",
+      "total_energy"
+    ]
+  },
+  "suite_compare": {
+    "command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb61_cr50_read_cpu_20260501/suite_summary.tsv --candidate-summary audit_runs/hfb66_read_wel_shadow_20260501/suite_summary.tsv",
+    "result": {
+      "baseline_status": "ended_without_errors",
+      "candidate_status": "ended_without_errors",
+      "baseline_sec": 4.6,
+      "candidate_sec": 6.0,
+      "reported_speedup": 0.767,
+      "speedup_interpretation": "rejected_as_speedup_evidence",
+      "delta_energy": 0.0,
+      "rows": "58/58",
+      "candidate_gpu_shape": "sustained",
+      "candidate_active10": 83.3,
+      "candidate_max_mem_mib": 3361,
+      "candidate_h2d_mib": 18.806,
+      "candidate_d2h_mib": 0.0
+    }
+  },
+  "residency_policy": {
+    "field_path": "host",
+    "pack_fallback": "yes",
+    "brin": "host",
+    "rkak": "device",
+    "density": "host",
+    "fields": "host",
+    "broyden": "cpu",
+    "interpretation": "The opt-in harness safely exercises READ/WEL finite-range device shadow construction and pack comparison, but CPU fields remain authoritative and READ defaults stay CPU-owned until a future issue records complete promotion evidence."
+  }
+}

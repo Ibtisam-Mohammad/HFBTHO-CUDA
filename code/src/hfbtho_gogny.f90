@@ -327,6 +327,9 @@ Contains
     Logical :: use_gpu_gogny_path
     Logical :: gogny_gpu_shadow
     Logical :: gogny_gpu_shadow_ready
+    Logical :: read_wel_case
+    Logical :: read_wel_shadow_enabled
+    Logical :: read_wel_shadow_matrix_ready
     Logical :: debug_gogny_sums
     Logical :: gpu_stage_trace_enabled
     Integer(ipr) :: gogny_gpu_shadow_iteration
@@ -385,6 +388,9 @@ Contains
     use_gpu_gogny_path = .True.
     gogny_gpu_shadow = .False.
     gogny_gpu_shadow_ready = .False.
+    read_wel_case = wel_file_read_attempted .Or. Trim(skyrme) == 'READ'
+    read_wel_shadow_enabled = .False.
+    read_wel_shadow_matrix_ready = .False.
     env_value = ''
     env_length = 0
     env_status = 0
@@ -419,13 +425,41 @@ Contains
        Read(env_value(1:env_length), *, Iostat=read_status) gogny_gpu_shadow_iteration
        If(read_status == 0 .And. gogny_gpu_shadow_iteration == iiter) gogny_gpu_shadow = .True.
     End If
-    If((wel_file_read_attempted .Or. Trim(skyrme) == 'READ') .And. gogny_gpu_shadow) Then
-       Write(*,'(a)') '[GOGNY_GPU_SHADOW] READ finite-range device shadow disabled: CPU-owned WEL/READ boundary'
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_GOGNY_READ_WEL_SHADOW', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          read_wel_shadow_enabled = .True.
+       End Select
+    End If
+    If(read_wel_case .And. gogny_gpu_shadow) Then
+       read_wel_shadow_matrix_ready = matrix_elements_calculated .Or. &
+            (Allocated(VzGogny) .And. Allocated(VrGogny) .And. Allocated(Zblock) .And. Allocated(NBlock))
+       If(read_wel_shadow_enabled .And. read_wel_shadow_matrix_ready) Then
+          Write(*,'(a)') '[GOGNY_GPU_SHADOW] READ/WEL finite-range device shadow enabled: debug-only rehydration harness'
+          Call Flush(6)
+       Else If(read_wel_shadow_enabled) Then
+          Write(*,'(a)') '[GOGNY_GPU_SHADOW] READ/WEL finite-range device shadow disabled: missing host matrix state'
+          Call Flush(6)
+          gogny_gpu_shadow = .False.
+          use_gpu_gogny_path = .False.
+       Else
+          Write(*,'(a)') '[GOGNY_GPU_SHADOW] READ finite-range device shadow disabled: CPU-owned WEL/READ boundary'
+          Call Flush(6)
+          gogny_gpu_shadow = .False.
+          use_gpu_gogny_path = .False.
+       End If
+    End If
+    If(gogny_gpu_shadow .And. ((.Not. wel_file_read_attempted) .Or. read_wel_shadow_enabled) .And. &
+         (numberCons == 0)) use_gpu_gogny_path = .True.
+    If(read_wel_case .And. read_wel_shadow_enabled .And. (.Not. gogny_gpu_shadow)) Then
+       Write(*,'(a)') '[GOGNY_GPU_SHADOW] READ/WEL finite-range device shadow request remains CPU-owned'
        Call Flush(6)
-       gogny_gpu_shadow = .False.
        use_gpu_gogny_path = .False.
     End If
-    If(gogny_gpu_shadow .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0)) use_gpu_gogny_path = .True.
     ! The production finite-range GPU path has D1S validation evidence only.
     ! Other Gogny force families may still be shadowed for diagnostics, but
     ! must not become authoritative until they have their own CPU/GPU gates.
@@ -465,6 +499,11 @@ Contains
     ! [EMERGENCY FIX] If d_gamma lost, re-allocate
        If (.not. C_Associated(d_gamma_g_dir)) Then
            Call allocate_fr()
+           If(read_wel_case .And. read_wel_shadow_enabled .And. read_wel_shadow_matrix_ready) Then
+              matrix_elements_calculated = .True.
+              Write(*,'(a)') '[GOGNY_GPU_SHADOW] READ/WEL host matrix state retained after device-field allocation'
+              Call Flush(6)
+           End If
        End If
 
        If (C_Associated(Main_State%d_rk) .And. C_Associated(d_gamma_g_dir)) Then
@@ -503,8 +542,15 @@ Contains
           If (first_call_gamdel) Then
              first_call_gamdel = .False.
           End If
-          Call gogny_matrix_elements()
-          Call gpu_copy_gogny_constants()
+          If(read_wel_case .And. read_wel_shadow_enabled) Then
+             matrix_elements_calculated = .True.
+             Call gpu_copy_gogny_constants()
+             Write(*,'(a)') '[GOGNY_GPU_SHADOW] READ/WEL finite-range constants copied from existing host matrix state'
+             Call Flush(6)
+          Else
+             Call gogny_matrix_elements()
+             Call gpu_copy_gogny_constants()
+          End If
        End If
         
        ! 1. Ensure current density matrices are already resident on the device.
