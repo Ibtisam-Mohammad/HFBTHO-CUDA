@@ -1,0 +1,87 @@
+{
+  "issue": "HFB-61",
+  "date_utc": "2026-05-01",
+  "classification": "read_cpu_baseline_repaired_gpu_audit_rejected_for_rows",
+  "source_code_changes": true,
+  "build_required": true,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_evidence": false,
+  "is_default_promotion_evidence": false,
+  "repair": {
+    "file": "code/src/hfbtho_solver.f90",
+    "summary": "Rehydrate built-in Gogny Gaussian constants with the WEL-loaded force name before READ finite-range allocation and matrix construction."
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings"
+  },
+  "cpu_baseline": {
+    "command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_restart_scratch --case cr50_read_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb61_cr50_read_cpu_20260501",
+    "seed_case": {
+      "case": "cr50_d1s_n08_restart_scratch",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 23.3,
+      "ehfb": -542.724908,
+      "rows": 86,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "read_case": {
+      "case": "cr50_read_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.6,
+      "ehfb": -542.511204,
+      "rows": 58,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    }
+  },
+  "gpu_smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb61-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb61_cr50_nocoul_smoke_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.5,
+      "ehfb": -542.724908,
+      "rows": 51,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.170,
+      "d2h_mib": 13.787
+    }
+  },
+  "gpu_audit": {
+    "command": "python tools/gpu_serial_run.py --name hfb61-cr50-read-gpu-audit -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_restart_scratch --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb61_cr50_read_gpu_20260501",
+    "read_case": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.4,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "56/58",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "tiny_bursts",
+      "gpu_max_mem_mib": 3332,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    }
+  },
+  "final_observable_compare": {
+    "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run gpu=audit_runs/hfb61_cr50_read_gpu_20260501/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 5.529e-09,
+    "zero_diff_components": [
+      "requested_part_numbers",
+      "unproj_part_numbers",
+      "delta_pwi",
+      "pairing_energy",
+      "finite_range_direct",
+      "finite_range_exchange",
+      "finite_range_total",
+      "finite_range_pairing",
+      "coulomb_total",
+      "total_energy"
+    ]
+  },
+  "promotion_policy": "READ CPU baseline coverage is repaired, but the current GPU audit is row-drifting and remains rejected for GPU-residency/default promotion."
+}

@@ -147,7 +147,7 @@ Contains
   !=======================================================================
   Subroutine HFBTHO_DFT_SOLVER(filename_binary)
     Use HFBTHO_GPU
-    Use UNEDF, Only : read_UNEDF_NAMELIST,print_functional_parameters,is_NEDF,finite_range,coulomb_gaussian
+    Use UNEDF, Only : read_UNEDF_NAMELIST,print_functional_parameters,is_NEDF,finite_range,coulomb_gaussian,set_all_gaussians
     Use HFBTHO_io, Only : set_ASCII_filenames,inout,VERSION_READ
     Use HFBTHO_Gauss, Only : gausspoints,gaupol
     Use HFBTHO_Gogny, Only : matrix_elements_calculated,gogny_matrix_elements,gpu_copy_gogny_constants
@@ -164,7 +164,7 @@ Contains
                        n00_INI,b0_INI,q_INI,iLST_INI,MAX_ITER_INI,npr_INI,skyrme_INI,kindhfb_INI,basis_HFODD_INI, &
                        keypjn_INI,keypjp_INI,iproj_INI,npr1pj_INI,npr2pj_INI,n00,b0,q,iLST,skyrme,kindhfb, &
                        basis_HFODD,mini,maxi,iiter,lambdaMax,lambda_active,neck_constraints,neckLag, &
-                       lambda_values,nkblo,iparenti,icacou,icahartree,tz,epsi,functional,expectation_values, &
+                       lambda_values,nkblo,iparenti,icacou,icahartree,tz,epsi,functional,expectation_values,icou, &
                        wel_file_read_attempted, &
                        ierror_info,ehfb,record_HFB_matrix, Main_State, Bind_Globals
 
@@ -291,6 +291,12 @@ Contains
              Call start()
           Else
              If(Trim(functional) == 'READ') Then
+                If(finite_range .Or. coulomb_gaussian) Then
+                   ! WEL READ restores the force name/flags, but the live Gaussian
+                   ! constants need to be rebuilt before finite-range allocation.
+                   Call read_UNEDF_NAMELIST(skyrme,noForces)
+                   Call set_all_gaussians(icou)
+                End If
                 Call base0(.True.)  ! basis space (calculate configurational space)
                 Call realloc()      ! global allocation
                 Call gausspoints    ! Gauss mesh points
