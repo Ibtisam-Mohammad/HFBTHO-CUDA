@@ -157,11 +157,15 @@ Contains
 #if(USE_QRPA==1)
     Use HFBTHO_storage, Only : save_HFBTHO_solution
 #endif
+#if defined(USE_GPU)
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_restart_read_dirty
+#endif
     Use HFBTHO, Only : inin_INI,inin,icstr,ierror_flag,irestart,npr,iLST,iLST1,do_print,Parity,nkblo_INI, &
                        n00_INI,b0_INI,q_INI,iLST_INI,MAX_ITER_INI,npr_INI,skyrme_INI,kindhfb_INI,basis_HFODD_INI, &
                        keypjn_INI,keypjp_INI,iproj_INI,npr1pj_INI,npr2pj_INI,n00,b0,q,iLST,skyrme,kindhfb, &
                        basis_HFODD,mini,maxi,iiter,lambdaMax,lambda_active,neck_constraints,neckLag, &
                        lambda_values,nkblo,iparenti,icacou,icahartree,tz,epsi,functional,expectation_values, &
+                       wel_file_read_attempted, &
                        ierror_info,ehfb,record_HFB_matrix, Main_State, Bind_Globals
 
 
@@ -269,6 +273,12 @@ Contains
           If(ierror_flag /= 0) Return
           ! Reading input file: if not possible, start from scratch
           Call inout(1,iexit,filename_binary)
+#if defined(USE_GPU)
+          If(wel_file_read_attempted .Or. (inin <= 0 .And. iexit == 0)) Then
+             Call gpu_state_mark_restart_read_dirty('inout_wel')
+             gogny_fields_device_authoritative = .False.
+          End If
+#endif
           ! When skyrme='READ', we overwrite everything we can with what is contained in the binary file,
           ! among others, the oscillator lengths b0, bp and bz. Since these are used in the routine
           ! preparer() to set up the characteristics of the HO basis, we need to repeat a number of
@@ -3309,7 +3319,7 @@ Contains
     End Do ! While(norm_to_improve)
 
 #if defined(USE_GPU)
-    If (icanon == 0 .And. (numberCons == 0) .And. (.Not. projection_like_runtime) .And. &
+    If (use_device_hfb_build .And. icanon == 0 .And. (numberCons == 0) .And. (.Not. projection_like_runtime) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. negative_coulomb_cpu_owned)) Then
        If (qpvec_device_sync_enabled) Then
           Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag', .True., &

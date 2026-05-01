@@ -515,6 +515,35 @@ Contains
   End Subroutine gpu_state_mark_brin_dirty
 
   !----------------------------------------------------------------------------
+  ! Mark transient device ownership stale after WEL/restart/READ input mutates
+  ! host-side HFB, density, field, and finite-range state.
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_mark_restart_read_dirty(source_label)
+    Character(Len=*), Intent(In), Optional :: source_label
+    Character(Len=64) :: label_base
+
+    If (Present(source_label)) Then
+      label_base = Trim(source_label)
+    Else
+      label_base = 'restart_read'
+    End If
+
+    qp_ready = (/ .False., .False. /)
+    qp_structure_ready = (/ .False., .False. /)
+    qp_temperature_zeroed = (/ .False., .False. /)
+    qp_scalar_metadata_ready = (/ .False., .False. /)
+    rkak_ready = .False.
+    brin_ready = .False.
+    wdcori_ready = .False.
+    mesh_ready = .False.
+
+    If (gogny_residency_trace_is_enabled()) Then
+       Write(*,'(a,1x,a,a)') '[GOGNY_RESTART_GUARD]', 'source=', Trim(label_base)
+       Call Flush(6)
+    End If
+  End Subroutine gpu_state_mark_restart_read_dirty
+
+  !----------------------------------------------------------------------------
   ! Mark d_brin ready for downstream GPU consumers
   !----------------------------------------------------------------------------
   Subroutine gpu_state_mark_brin_ready()
