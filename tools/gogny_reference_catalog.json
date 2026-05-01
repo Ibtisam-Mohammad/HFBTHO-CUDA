@@ -60,6 +60,11 @@
       "compare_rows": true,
       "note": "CPU-Gogny specific odd-proton blocking reference. Current GPU audit is expected to remain on unpromoted blocking fallback until selected blocked-level and overlap behavior are validated."
     },
+    "mn52_d1s_n08_blockpn_specific": {
+      "reference_root": "../audit_runs/hfb41_mn52_blockpn_cpu_20260501/cpu-gogny",
+      "compare_rows": true,
+      "note": "CPU-Gogny specific odd-odd proton-plus-neutron blocking reference. HFB-41 records selected neutron/proton blocked levels, overlap scores, row behavior, and final energy; current GPU audit is expected to remain on the unpromoted blocking fallback."
+    },
     "cr50_d1s_n08_nocoul": {
       "reference_root": "../audit_runs/gogny_truth_set_phase7_gpu_broyden_cr50_audit_20260420/gpu-audit",
       "compare_rows": false,
