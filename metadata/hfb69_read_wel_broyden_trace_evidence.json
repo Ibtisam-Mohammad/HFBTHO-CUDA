@@ -1,0 +1,186 @@
+{
+  "issue": "HFB-69",
+  "date_utc": "2026-05-01",
+  "classification": "read_wel_device_brout_cpu_broyden_transition_trace",
+  "validation_scope": "smallest_cr50_read_reference_seed_iterations_43_45",
+  "source_code_changes": true,
+  "build_required": true,
+  "is_localization_evidence": true,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "debug_controls": {
+    "trace_enabled_by": "HFBTHO_READ_WEL_BROYDEN_TRACE=1",
+    "trace_window": "HFBTHO_READ_WEL_BROYDEN_TRACE_START=43, HFBTHO_READ_WEL_BROYDEN_TRACE_END=45",
+    "default_behavior_changed": false,
+    "reported_tags": [
+      "READ_WEL_BROYDEN_DELTA",
+      "READ_WEL_BROYDEN_TRACE",
+      "READ_WEL_BROYDEN_RESULT"
+    ]
+  },
+  "decision": "The first visible row-44 drift is already present in the brout/brin residual norm handed to CPU Broyden after the READ/WEL opt-in device brout is copied back through gamdel.brout_cpu_fallback_mix. CPU and GPU both select Broyden mixing, and final observables/components remain clean, so this is a row-cadence/non-promotion boundary rather than speedup or default-promotion evidence.",
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings"
+  },
+  "smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb69-cr50-nocoul-smoke-rerun -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb69_cr50_nocoul_smoke_rerun_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 21.9,
+      "ehfb": -542.724908,
+      "rows": "78/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.177,
+      "d2h_mib": 21.037
+    }
+  },
+  "cpu_authoritative_trace": {
+    "command": "HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=43 HFBTHO_READ_WEL_BROYDEN_TRACE_END=45 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode cpu-gogny --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb69_read_wel_broyden_trace_cpu_ref_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.8,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "58/58",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "idle",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "residency": "field_path=host pack_fallback=yes brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=no brin=host rkak=host density=host fields=host broyden=cpu"
+    },
+    "broyden_trace": {
+      "iter43": {
+        "residual_l2": 1.165931e-08,
+        "si": 1.862638e-09,
+        "mix": "B",
+        "brin_update_l2": 3.277862e-09,
+        "brin_update_max_abs": 4.478231e-10
+      },
+      "iter44": {
+        "residual_l2": 2.680410e-08,
+        "si": 4.419633e-09,
+        "mix": "B",
+        "brin_update_l2": 2.769379e-09,
+        "brin_update_max_abs": 3.719158e-10
+      },
+      "iter45": {
+        "residual_l2": 6.385443e-08,
+        "si": 1.057501e-08,
+        "mix": "B",
+        "brin_update_l2": 1.872289e-09,
+        "brin_update_max_abs": 2.397575e-10
+      }
+    }
+  },
+  "gpu_device_field_trace": {
+    "command": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=43 HFBTHO_READ_WEL_BROYDEN_TRACE_END=45 python tools/gpu_serial_run.py --name hfb69-read-wel-broyden-trace -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb69_read_wel_broyden_trace_20260501",
+    "result": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.2,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "56/58",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 83.3,
+      "gpu_max_mem_mib": 3004,
+      "h2d_mib": 18.482,
+      "d2h_mib": 2.278,
+      "top_transfer_1": "H2D:expect_fr.rk:9.1MiB/56x",
+      "top_transfer_2": "H2D:expect_fr.ak:9.1MiB/56x",
+      "top_transfer_3": "D2H:gamdel.brout_cpu_fallback_mix:2.2MiB/54x",
+      "residency": "field_path=device pack_fallback=yes brout_d2h_for_cpu_mix=yes brin_h2d_after_cpu_mix=no brin=host rkak=device density=host fields=device broyden=cpu"
+    },
+    "device_to_host_brout_delta_before_fallback_copy": {
+      "iter43_max_abs": 174.2962,
+      "iter43_l2": 1249.658,
+      "iter44_max_abs": 174.2962,
+      "iter44_l2": 1249.658,
+      "iter45_max_abs": 174.2962,
+      "iter45_l2": 1249.658,
+      "interpretation": "The host brout buffer is not authoritative in the opt-in device-field path; the D2H fallback copy overwrites it with the device brout that CPU Broyden will mix."
+    },
+    "broyden_trace": {
+      "iter43": {
+        "residual_l2": 8.907019e-09,
+        "si": 1.416929e-09,
+        "mix": "B",
+        "brin_update_l2": 3.484898e-09,
+        "brin_update_max_abs": 4.881322e-10
+      },
+      "iter44": {
+        "residual_l2": 3.588513e-08,
+        "si": 5.890811e-09,
+        "mix": "B",
+        "brin_update_l2": 4.366628e-09,
+        "brin_update_max_abs": 6.228866e-10
+      },
+      "iter45": {
+        "residual_l2": 6.982259e-08,
+        "si": 1.153639e-08,
+        "mix": "B",
+        "brin_update_l2": 1.092874e-09,
+        "brin_update_max_abs": 1.308536e-10
+      }
+    }
+  },
+  "row_drift": {
+    "command": "diff -u audit_runs/hfb69_read_wel_broyden_trace_20260501/gpu-audit/cr50_read_n08_nocoul/reference_rows_physics.txt audit_runs/hfb69_read_wel_broyden_trace_20260501/gpu-audit/cr50_read_n08_nocoul/current_rows_physics.txt | sed -n '1,180p'",
+    "first_visible_row": 44,
+    "summary": "The candidate changes row 44 residual from 0.00000000 to 0.00000001. The late Broyden tail then shifts and compresses to 54B/54N while the CPU reference continues to 56B/56N."
+  },
+  "final_observable_compare": {
+    "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run hfb69=audit_runs/hfb69_read_wel_broyden_trace_20260501/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 2.128e-09,
+    "zero_diff_components": [
+      "requested_part_numbers",
+      "unproj_part_numbers",
+      "pairing_energy",
+      "kinetic_energy",
+      "spin_orbit_energy",
+      "finite_range_direct",
+      "finite_range_exchange",
+      "finite_range_total",
+      "finite_range_pairing",
+      "coulomb_total",
+      "coulomb_direct",
+      "coulomb_exchange",
+      "coulomb_pairing",
+      "entropy",
+      "total_energy"
+    ],
+    "nonzero_printed_delta": {
+      "component": "sum_canonical_ev2",
+      "max_abs_diff": 2.128e-09
+    }
+  },
+  "suite_compare": {
+    "command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb69_read_wel_broyden_trace_cpu_ref_20260501/suite_summary.tsv --candidate-summary audit_runs/hfb69_read_wel_broyden_trace_20260501/suite_summary.tsv",
+    "result": {
+      "baseline_status": "ended_without_errors",
+      "candidate_status": "ended_without_errors",
+      "baseline_sec": 4.8,
+      "candidate_sec": 5.2,
+      "reported_speedup": 0.923,
+      "speedup_interpretation": "rejected_as_speedup_evidence",
+      "delta_energy": 0.0,
+      "rows": "56/58",
+      "candidate_gpu_shape": "sustained",
+      "candidate_active10": 83.3,
+      "candidate_max_mem_mib": 3004,
+      "candidate_h2d_mib": 18.482,
+      "candidate_d2h_mib": 2.278
+    }
+  },
+  "discarded_run": {
+    "path": "audit_runs/hfb69_read_wel_broyden_trace_cpu_20260501",
+    "reason": "The first CPU trace was run without --reference-root, so it regenerated a same-mode WEL seed and produced a non-authoritative 62-row READ trajectory. HFB-69 conclusions use the corrected CPU-authoritative reference-root trace."
+  },
+  "next_narrow_hypothesis": "The READ/WEL opt-in needs a consistent row-stable ownership boundary for brout, brin, and Broyden. Either keep the path host-field/CPU-owned, or add a dedicated device-owned Broyden/feedback path for READ/WEL before any finite-range device-field promotion attempt."
+}

@@ -171,6 +171,10 @@ Module HFBTHO_utilities
   Logical, Save :: gogny_broyden_shadow_initialized = .False.
   Logical, Save :: gogny_broyden_shadow_enabled = .False.
   Integer(ipr), Save :: gogny_broyden_shadow_iteration = 2
+  Logical, Save :: read_wel_broyden_trace_initialized = .False.
+  Logical, Save :: read_wel_broyden_trace_enabled = .False.
+  Integer(ipr), Save :: read_wel_broyden_trace_start = 43
+  Integer(ipr), Save :: read_wel_broyden_trace_end = 45
   Logical, Save :: metadata_rkak_shadow_initialized = .False.
   Logical, Save :: metadata_rkak_shadow_enabled = .False.
   Integer(ipr), Save :: metadata_rkak_shadow_iteration = 1
@@ -938,6 +942,119 @@ Contains
     Write(*,'(a,i0,1x,a,es14.6,1x,a,es14.6)') '[GOGNY_BROYDEN_SHADOW_SI] iter=', iteration, 'cpu_si=', cpu_si, 'gpu_si=', gpu_si
     Call Flush(6)
   End Subroutine gogny_broyden_shadow_report
+  !=======================================================================
+  !> Initialize optional READ/WEL CPU-Broyden trace window
+  !=======================================================================
+  Subroutine init_read_wel_broyden_trace()
+    If(read_wel_broyden_trace_initialized) Return
+    read_wel_broyden_trace_enabled = .False.
+    read_wel_broyden_trace_start = 43
+    read_wel_broyden_trace_end = 45
+    Call load_rkak_golden_logical_env('HFBTHO_READ_WEL_BROYDEN_TRACE', read_wel_broyden_trace_enabled)
+    Call load_rkak_golden_integer_env('HFBTHO_READ_WEL_BROYDEN_TRACE_START', read_wel_broyden_trace_start)
+    Call load_rkak_golden_integer_env('HFBTHO_READ_WEL_BROYDEN_TRACE_END', read_wel_broyden_trace_end)
+    If(read_wel_broyden_trace_end < read_wel_broyden_trace_start) read_wel_broyden_trace_end = read_wel_broyden_trace_start
+    read_wel_broyden_trace_initialized = .True.
+  End Subroutine init_read_wel_broyden_trace
+  !=======================================================================
+  !> Whether the READ/WEL CPU-Broyden trace is enabled for this iteration
+  !=======================================================================
+  Logical Function read_wel_broyden_trace_in_range(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_read_wel_broyden_trace()
+    read_wel_broyden_trace_in_range = read_wel_broyden_trace_enabled .And. &
+         iteration >= read_wel_broyden_trace_start .And. iteration <= read_wel_broyden_trace_end
+  End Function read_wel_broyden_trace_in_range
+  !=======================================================================
+  !> Report brout/brin state entering or leaving CPU Broyden
+  !=======================================================================
+  Subroutine read_wel_broyden_trace_state_report(iteration, stage, brout_vals, brin_vals, si_value, mix_label)
+    Integer(ipr), Intent(In) :: iteration
+    Character(*), Intent(In) :: stage
+    Real(pr), Intent(In) :: brout_vals(:), brin_vals(:)
+    Real(pr), Intent(In), Optional :: si_value
+    Character(1), Intent(In), Optional :: mix_label
+
+    Integer(ipr) :: i, imax, n
+    Real(pr) :: brout_l2, brin_l2, residual_l2, residual_abs, residual_max
+    Character(1) :: mix
+    Real(pr) :: si_print
+
+    n = Min(Size(brout_vals), Size(brin_vals))
+    brout_l2 = zero
+    brin_l2 = zero
+    residual_l2 = zero
+    residual_max = zero
+    imax = 1
+    Do i=1,n
+       brout_l2 = brout_l2 + brout_vals(i) * brout_vals(i)
+       brin_l2 = brin_l2 + brin_vals(i) * brin_vals(i)
+       residual_abs = Abs(brout_vals(i) - brin_vals(i))
+       residual_l2 = residual_l2 + (brout_vals(i) - brin_vals(i)) * (brout_vals(i) - brin_vals(i))
+       If(residual_abs > residual_max) Then
+          residual_max = residual_abs
+          imax = i
+       End If
+    End Do
+    brout_l2 = Sqrt(brout_l2)
+    brin_l2 = Sqrt(brin_l2)
+    residual_l2 = Sqrt(residual_l2)
+    si_print = -one
+    mix = '-'
+    If(Present(si_value)) si_print = si_value
+    If(Present(mix_label)) mix = mix_label
+
+    Write(*,'(a,i0,1x,a,a,1x,a,i0,1x,a,es14.6,1x,a,es14.6,1x,a,es14.6,1x,a,es14.6,1x,a,i0,1x,a,es14.6,1x,a,a)') &
+         '[READ_WEL_BROYDEN_TRACE] iter=', iteration, 'stage=', Trim(stage), 'n=', n, &
+         'brout_l2=', brout_l2, 'brin_l2=', brin_l2, 'residual_l2=', residual_l2, &
+         'residual_max=', residual_max, 'residual_idx=', imax, 'si=', si_print, 'mix=', mix
+    Call Flush(6)
+  End Subroutine read_wel_broyden_trace_state_report
+  !=======================================================================
+  !> Report max and norm delta between two READ/WEL Broyden vectors
+  !=======================================================================
+  Subroutine read_wel_broyden_trace_delta_report(iteration, stage, left_label, right_label, left_vals, right_vals)
+    Integer(ipr), Intent(In) :: iteration
+    Character(*), Intent(In) :: stage, left_label, right_label
+    Real(pr), Intent(In) :: left_vals(:), right_vals(:)
+
+    Integer(ipr) :: i, imax, n
+    Real(pr) :: delta, delta_l2, delta_max
+
+    n = Min(Size(left_vals), Size(right_vals))
+    delta_l2 = zero
+    delta_max = zero
+    imax = 1
+    Do i=1,n
+       delta = left_vals(i) - right_vals(i)
+       delta_l2 = delta_l2 + delta * delta
+       If(Abs(delta) > delta_max) Then
+          delta_max = Abs(delta)
+          imax = i
+       End If
+    End Do
+    delta_l2 = Sqrt(delta_l2)
+
+    Write(*,'(a,i0,1x,a,a,1x,a,a,1x,a,a,1x,a,i0,1x,a,es14.6,1x,a,es14.6,1x,a,i0,1x,a,es14.6,1x,a,es14.6)') &
+         '[READ_WEL_BROYDEN_DELTA] iter=', iteration, 'stage=', Trim(stage), &
+         'left=', Trim(left_label), 'right=', Trim(right_label), 'n=', n, &
+         'max|d|=', delta_max, 'l2=', delta_l2, 'idx=', imax, 'left_val=', left_vals(imax), &
+         'right_val=', right_vals(imax)
+    Call Flush(6)
+  End Subroutine read_wel_broyden_trace_delta_report
+  !=======================================================================
+  !> Report the CPU-Broyden decision for READ/WEL tracing
+  !=======================================================================
+  Subroutine read_wel_broyden_trace_result_report(iteration, si_value, mix_label)
+    Integer(ipr), Intent(In) :: iteration
+    Real(pr), Intent(In) :: si_value
+    Character(1), Intent(In) :: mix_label
+
+    Write(*,'(a,i0,1x,a,es14.6,1x,a,a)') &
+         '[READ_WEL_BROYDEN_RESULT] iter=', iteration, 'si=', si_value, 'mix=', mix_label
+    Call Flush(6)
+  End Subroutine read_wel_broyden_trace_result_report
   !=======================================================================
   !> Initialize targeted metadata/rkak shadow comparison
   !=======================================================================

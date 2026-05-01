@@ -6376,7 +6376,9 @@ Contains
     Use HFBTHO_utilities, Only : gogny_residency_trace_is_enabled, gogny_gpu_broyden_is_enabled, hfbdiag_gpu_is_enabled, &
                                  hfbdiag_gpu_large_is_enabled, gogny_large_gpu_field_runtime_is_active, &
                                  gogny_broyden_shadow_is_enabled, gogny_broyden_shadow_target_iteration, &
-                                 gogny_broyden_shadow_report
+                                 gogny_broyden_shadow_report, read_wel_broyden_trace_in_range, &
+                                 read_wel_broyden_trace_state_report, read_wel_broyden_trace_delta_report, &
+                                 read_wel_broyden_trace_result_report
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
@@ -6418,12 +6420,15 @@ Contains
     Logical :: brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, gogny_residency_trace_enabled_local
     Logical :: allow_gogny_gpu_broyden, gpu_broyden_used
     Logical :: do_gogny_broyden_shadow
+    Logical :: read_wel_broyden_trace_active
     Logical :: projection_like_runtime
     Logical :: gogny_gpu_shadow_requested
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
+    Integer(ipr) :: read_wel_broyden_size
     Real(pr), Allocatable :: brout_shadow(:)
     Real(pr), Allocatable :: broyden_shadow_vout(:), broyden_shadow_vin(:), broyden_gpu_vin(:)
+    Real(pr), Allocatable :: read_wel_trace_brout_before(:), read_wel_trace_brin_before(:), read_wel_trace_device_brout(:)
     Real(pr) :: si_shadow
     Character(1) :: bbroyden_shadow
     
@@ -6435,6 +6440,8 @@ Contains
     allow_gogny_gpu_broyden = .False.
     gpu_broyden_used = .False.
     do_gogny_broyden_shadow = .False.
+    read_wel_broyden_trace_active = .False.
+    read_wel_broyden_size = 0
     gogny_gpu_shadow_requested = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
@@ -6846,22 +6853,56 @@ Contains
 
        If(((n00 > 12) .And. (.Not. (hfbdiag_gpu_is_enabled() .And. hfbdiag_gpu_large_is_enabled()))) .Or. &
             switch_on_temperature .Or. wel_file_read_attempted .Or. (numberCons > 0) .Or. Any(nkblo_INI /= 0)) Then
+          If(neck_constraints) Then
+             read_wel_broyden_size = nhhdim4+lambdaMax+2
+          Else
+             read_wel_broyden_size = nhhdim4+lambdaMax
+          End If
+          read_wel_broyden_trace_active = finite_range .And. wel_file_read_attempted .And. &
+               read_wel_broyden_trace_in_range(iiter)
+          If(read_wel_broyden_trace_active) Then
+             If(Allocated(read_wel_trace_brout_before)) Deallocate(read_wel_trace_brout_before)
+             If(Allocated(read_wel_trace_brin_before)) Deallocate(read_wel_trace_brin_before)
+             Allocate(read_wel_trace_brout_before(read_wel_broyden_size), read_wel_trace_brin_before(read_wel_broyden_size))
+             read_wel_trace_brout_before(:) = brout(1:read_wel_broyden_size)
+             read_wel_trace_brin_before(:) = brin(1:read_wel_broyden_size)
+          End If
           If(gogny_fields_device_authoritative) Then
              Block
                 Use Iso_C_Binding
                 Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
                 Use HFBTHO, Only : Main_State
 
+                If(read_wel_broyden_trace_active) Then
+                   If(Allocated(read_wel_trace_device_brout)) Deallocate(read_wel_trace_device_brout)
+                   Allocate(read_wel_trace_device_brout(read_wel_broyden_size))
+                   read_wel_trace_device_brout(:) = read_wel_trace_brout_before(:)
+                   Call gpu_get_matrix_d2h(Int(nhhdim4, C_Int), 1_C_Int, Main_State%d_brout, read_wel_trace_device_brout)
+                   Call read_wel_broyden_trace_delta_report(iiter, 'pre_d2h', 'device_brout', 'host_brout', &
+                        read_wel_trace_device_brout, read_wel_trace_brout_before)
+                End If
                 Call gpu_transfer_audit_begin(audit_t0)
                 Call gpu_get_matrix_d2h(Int(nhhdim4, C_Int), 1_C_Int, Main_State%d_brout, brout)
                 Call gpu_transfer_audit_end('gamdel.brout_cpu_fallback_mix', 'D2H', Int(nhhdim4, i8) * 8_i8, audit_t0)
                 brout_d2h_for_cpu_mix = .True.
              End Block
           End If
+          If(read_wel_broyden_trace_active) Then
+             Call read_wel_broyden_trace_state_report(iiter, 'pre_broyden', brout(1:read_wel_broyden_size), &
+                  brin(1:read_wel_broyden_size))
+          End If
           If(neck_constraints) Then
              Call broyden_min(nhhdim4+lambdaMax+2, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
           Else
              Call broyden_min(nhhdim4+lambdaMax, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
+          End If
+          If(read_wel_broyden_trace_active) Then
+             Call read_wel_broyden_trace_result_report(iiter, si, bbroyden)
+             Call read_wel_broyden_trace_delta_report(iiter, 'brin_update', 'post_brin', 'pre_brin', &
+                  brin(1:read_wel_broyden_size), read_wel_trace_brin_before)
+             If(Allocated(read_wel_trace_device_brout)) Deallocate(read_wel_trace_device_brout)
+             If(Allocated(read_wel_trace_brout_before)) Deallocate(read_wel_trace_brout_before)
+             If(Allocated(read_wel_trace_brin_before)) Deallocate(read_wel_trace_brin_before)
           End If
           Call gpu_state_mark_brin_dirty()
           goto 7780
