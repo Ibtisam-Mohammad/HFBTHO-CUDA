@@ -1842,14 +1842,17 @@ Contains
                        block_hfbdiag_wel_device_proton_qp_sync, block_hfbdiag_wel_device_proton_hfbqp, block_hfbdiag_device_scope, &
                        block_hfbdiag_wel_device_rkak, block_hfbdiag_wel_device_rkak_cpu_arith, &
                        block_hfbdiag_wel_device_densit, block_hfbdiag_wel_qp_bridge_trace, &
-                       block_proton_hfbqp_trace_block, block_gpu_score_detail_active
+                       block_proton_hfbqp_trace_block, block_gpu_score_detail_active, &
+                       block_hfbdiag_wel_brin_pre_hfbdiag_sync, block_hfbdiag_wel_brin_seed_trace
     Character(Len=1) :: char1,char2,char3
+    Character(Len=32) :: block_brin_env
     Character(Len=64) :: block_restart_qp_gate_reason
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
                     n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
     Integer(ipr) :: audit_t0,shadow_nd,shadow_kaib,shadow_kdib,shadow_blocked,shadow_ib,takeover_blocks, qpvec_diag_uv_offset, qpvec_block_uv_offset, qpmeta_diag_offset, &
                     brin_block_max_index, brin_size_host, trace_gpu_calls, trace_metadata_calls, trace_qpcol_calls, trace_full_calls, trace_cpu_calls, &
-	                    trace_loop_blocks, device_build_blocks, qpvec_column_shadow_k
+	                    trace_loop_blocks, device_build_blocks, qpvec_column_shadow_k, block_brin_trace_idx_ph, block_brin_trace_idx_pair
+    Integer :: block_brin_env_status
     Integer(C_Long_Long) :: alast_copy_bytes
     Integer :: trace_count_rate, trace_loop_start, trace_loop_end, trace_diag_start, trace_diag_end, trace_host_start, trace_host_end
     Real(pr) :: al,al2,emin,hla,dla,pn,eqpe,ela,enb,ekb,s1,s2,s3,alnorm,sitest,fac1,fac2,fT,exponent, &
@@ -1979,6 +1982,22 @@ Contains
     block_hfbdiag_wel_qp_bridge_trace = Any(nkblo_INI /= 0) .And. wel_file_read_attempted .And. &
          block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_qp_bridge_trace_is_enabled() .And. &
          (icanon == 0) .And. (numberCons == 0) .And. (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
+    block_hfbdiag_wel_brin_pre_hfbdiag_sync = .False.
+    block_hfbdiag_wel_brin_seed_trace = .False.
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PRE_HFBDIAG_SYNC', &
+         Value=block_brin_env, Status=block_brin_env_status)
+    If(block_brin_env_status == 0) Then
+       block_brin_env = Adjustl(block_brin_env)
+       block_hfbdiag_wel_brin_pre_hfbdiag_sync = block_brin_env(1:1) == '1' .Or. block_brin_env(1:1) == 'T' .Or. &
+            block_brin_env(1:1) == 't' .Or. block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+    End If
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_SEED_TRACE', &
+         Value=block_brin_env, Status=block_brin_env_status)
+    If(block_brin_env_status == 0) Then
+       block_brin_env = Adjustl(block_brin_env)
+       block_hfbdiag_wel_brin_seed_trace = block_brin_env(1:1) == '1' .Or. block_brin_env(1:1) == 'T' .Or. &
+            block_brin_env(1:1) == 't' .Or. block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+    End If
     block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
          (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. (numberCons == 0) .And. &
@@ -2559,6 +2578,34 @@ Contains
                    Write(*,'(a,5(a,i0,1x),a,l1)') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
                         ' ib=', ib, ' nd=', nd, ' branch=qp_columns live_sync=', qpvec_live_sync_enabled
                    Call Flush(6)
+                End If
+                If(block_hfbdiag_wel_device_densit .And. blocking_hfbdiag_gpu_optin .And. &
+                     block_hfbdiag_wel_brin_pre_hfbdiag_sync .And. (ib == ibiblo)) Then
+                   block_brin_trace_idx_ph = nhhph + ibro + 1
+                   block_brin_trace_idx_pair = nhhpp + ibro + 1
+                   If(.Not. C_Associated(Main_State%d_brin)) Then
+                      Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
+                   End If
+                   Call gpu_transfer_audit_begin(audit_t0)
+                   Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
+                   Call gpu_transfer_audit_end('hfb101.block_brin_selected_hfbdiag_sync', 'H2D', &
+                        Int(Size(brin), i8) * 8_i8, audit_t0)
+                   Call gpu_state_mark_brin_ready()
+                   If(block_hfbdiag_wel_brin_seed_trace .And. block_brin_trace_idx_ph >= 1 .And. &
+                        block_brin_trace_idx_pair >= 1 .And. block_brin_trace_idx_ph <= Size(brin) .And. &
+                        block_brin_trace_idx_pair <= Size(brin)) Then
+                      Write(*,'(a,9(a,i0,1x),8(a,l1,1x),6(a,es24.16,1x))') '[BLOCK_BRIN_PRE_HFBDIAG_SYNC]', &
+                           'iter=', iiter, 'it=', it, 'keyblo=', keyblo(it), 'iparenti=', iparenti(it), &
+                           'nkblo_ini=', nkblo_INI(it,1), 'idx_ph=', block_brin_trace_idx_ph, &
+                           'idx_pair=', block_brin_trace_idx_pair, 'n=', Size(brin), 'stage=', 20, &
+                           'use_device=', use_device_hfb_build, 'unsafe=', block_hfbdiag_wel_device_unsafe, &
+                           'densit=', block_hfbdiag_wel_device_densit, 'residual_broyden=', block_hfbdiag_wel_device_residual_broyden_is_enabled(), &
+                           'brin_ready=', gpu_state_brin_is_ready(), 'sync_env=', block_hfbdiag_wel_brin_pre_hfbdiag_sync, &
+                           'trace_env=', block_hfbdiag_wel_brin_seed_trace, 'device_assoc=', C_Associated(Main_State%d_brin), &
+                           'max_abs=', -one, 'host_ph=', brin(block_brin_trace_idx_ph), 'dev_ph=', brin(block_brin_trace_idx_ph), &
+                           'host_pair=', brin(block_brin_trace_idx_pair), 'dev_pair=', brin(block_brin_trace_idx_pair), 'diff_l2=', zero
+                      Call Flush(6)
+                   End If
                 End If
                 If (qpvec_live_sync_enabled) Then
                    Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier, &
