@@ -170,6 +170,8 @@ Module HFBTHO_utilities
   Logical, Save :: block_hfbdiag_wel_device_residual_broyden_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_device_rkak_initialized = .False.
   Logical, Save :: block_hfbdiag_wel_device_rkak_enabled = .False.
+  Logical, Save :: block_hfbdiag_wel_device_rkak_cpu_arith_initialized = .False.
+  Logical, Save :: block_hfbdiag_wel_device_rkak_cpu_arith_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_device_densit_initialized = .False.
   Logical, Save :: block_hfbdiag_wel_device_densit_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_field_parity_trace_initialized = .False.
@@ -929,6 +931,23 @@ Contains
     Call init_block_hfbdiag_wel_device_rkak()
     block_hfbdiag_wel_device_rkak_is_enabled = block_hfbdiag_wel_device_rkak_enabled
   End Function block_hfbdiag_wel_device_rkak_is_enabled
+  !=======================================================================
+  !> Initialize CPU-order arithmetic for the unsafe WEL blocking rk/ak producer probe
+  !=======================================================================
+  Subroutine init_block_hfbdiag_wel_device_rkak_cpu_arith()
+    If(block_hfbdiag_wel_device_rkak_cpu_arith_initialized) Return
+    block_hfbdiag_wel_device_rkak_cpu_arith_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK_CPU_ARITH', &
+         block_hfbdiag_wel_device_rkak_cpu_arith_enabled)
+    block_hfbdiag_wel_device_rkak_cpu_arith_initialized = .True.
+  End Subroutine init_block_hfbdiag_wel_device_rkak_cpu_arith
+  !=======================================================================
+  !> True only for explicit unsafe WEL blocking rk/ak CPU-order arithmetic probes
+  !=======================================================================
+  Logical Function block_hfbdiag_wel_device_rkak_cpu_arith_is_enabled()
+    Call init_block_hfbdiag_wel_device_rkak_cpu_arith()
+    block_hfbdiag_wel_device_rkak_cpu_arith_is_enabled = block_hfbdiag_wel_device_rkak_cpu_arith_enabled
+  End Function block_hfbdiag_wel_device_rkak_cpu_arith_is_enabled
   !=======================================================================
   !> Initialize the unsafe WEL blocking resident density/local-field producer probe
   !=======================================================================

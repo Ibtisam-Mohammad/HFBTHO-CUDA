@@ -1792,6 +1792,7 @@ Contains
                                            block_hfbdiag_wel_device_proton_hfbqp_is_enabled, &
                                            block_hfbdiag_wel_device_residual_broyden_is_enabled, &
                                            block_hfbdiag_wel_device_rkak_is_enabled, &
+                                           block_hfbdiag_wel_device_rkak_cpu_arith_is_enabled, &
                                            block_hfbdiag_wel_device_densit_is_enabled, &
                                            block_hfbdiag_wel_qp_bridge_trace_is_enabled, &
                                            hfbdiag_gpu_large_is_enabled, &
@@ -1839,7 +1840,8 @@ Contains
 	                   block_hfbdiag_wel_trace_active, block_hfbdiag_wel_guarded, block_hfbdiag_wel_device_unsafe, &
                        block_qp_device_block_ready, block_qp_norm_bridge_active, block_qp_norm_cpu_input_active, &
                        block_hfbdiag_wel_device_proton_qp_sync, block_hfbdiag_wel_device_proton_hfbqp, block_hfbdiag_device_scope, &
-                       block_hfbdiag_wel_device_rkak, block_hfbdiag_wel_device_densit, block_hfbdiag_wel_qp_bridge_trace, &
+                       block_hfbdiag_wel_device_rkak, block_hfbdiag_wel_device_rkak_cpu_arith, &
+                       block_hfbdiag_wel_device_densit, block_hfbdiag_wel_qp_bridge_trace, &
                        block_proton_hfbqp_trace_block, block_gpu_score_detail_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=64) :: block_restart_qp_gate_reason
@@ -1926,6 +1928,7 @@ Contains
     block_hfbdiag_wel_device_proton_qp_sync = .False.
     block_hfbdiag_wel_device_proton_hfbqp = .False.
     block_hfbdiag_wel_device_rkak = .False.
+    block_hfbdiag_wel_device_rkak_cpu_arith = .False.
     block_hfbdiag_wel_device_densit = .False.
     block_hfbdiag_device_scope = .False.
     block_proton_hfbqp_trace_block = .False.
@@ -1970,6 +1973,8 @@ Contains
          block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &
          block_hfbdiag_wel_device_residual_broyden_is_enabled() .And. block_hfbdiag_wel_device_rkak_is_enabled() .And. &
          (icanon == 0) .And. (numberCons == 0) .And. (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
+    block_hfbdiag_wel_device_rkak_cpu_arith = block_hfbdiag_wel_device_rkak .And. &
+         block_hfbdiag_wel_device_rkak_cpu_arith_is_enabled()
     block_hfbdiag_wel_device_densit = block_hfbdiag_wel_device_rkak .And. block_hfbdiag_wel_device_densit_is_enabled()
     block_hfbdiag_wel_qp_bridge_trace = Any(nkblo_INI /= 0) .And. wel_file_read_attempted .And. &
          block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_qp_bridge_trace_is_enabled() .And. &
@@ -4164,9 +4169,15 @@ Contains
              shadow_blocked = 0
              If(blocked_ib == ib) shadow_blocked = blok1k2d(it)
 
-             Call gpu_build_rkak_device_column(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
-                  d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, &
-                  Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+             If(block_hfbdiag_wel_device_rkak_cpu_arith) Then
+                Call gpu_build_rkak_device_column_cpu_arith(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
+                     d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, &
+                     Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+             Else
+                Call gpu_build_rkak_device_column(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
+                     d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, &
+                     Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+             End If
              device_build_blocks = device_build_blocks + 1
           End Do
           If(device_build_blocks > 0) Then
@@ -4174,22 +4185,24 @@ Contains
              rkak_device_build_completed = .True.
           End If
           If(gogny_residency_trace_enabled_local .Or. hfbdiag_trace_enabled_local) Then
-             Write(*,'(a,1x,5(a,i0,1x),5(a,l1,1x))') '[BLOCK_WEL_DEVICE_RKAK]', &
+             Write(*,'(a,1x,5(a,i0,1x),6(a,l1,1x))') '[BLOCK_WEL_DEVICE_RKAK]', &
                   'iter=', iiter, 'it=', it, 'blocks=', device_build_blocks, 'keyblo=', keyblo(it), &
                   'blocked_ib=', blocked_ib, 'qp_ready=', gpu_state_qp_is_ready(it), &
                   'unsafe=', block_hfbdiag_wel_device_unsafe_is_enabled(), &
                   'proton_hfbqp=', block_hfbdiag_wel_device_proton_hfbqp_is_enabled(), &
                   'residual_broyden=', block_hfbdiag_wel_device_residual_broyden_is_enabled(), &
-                  'rkak_env=', block_hfbdiag_wel_device_rkak_is_enabled()
+                  'rkak_env=', block_hfbdiag_wel_device_rkak_is_enabled(), &
+                  'cpu_arith=', block_hfbdiag_wel_device_rkak_cpu_arith
              Call Flush(6)
           End If
        ElseIf(gogny_residency_trace_enabled_local .Or. hfbdiag_trace_enabled_local) Then
-          Write(*,'(a,1x,4(a,i0,1x),5(a,l1,1x))') '[BLOCK_WEL_DEVICE_RKAK]', &
+          Write(*,'(a,1x,4(a,i0,1x),6(a,l1,1x))') '[BLOCK_WEL_DEVICE_RKAK]', &
                'iter=', iiter, 'it=', it, 'blocks=', 0, 'keyblo=', keyblo(it), &
                'qp_ready=', gpu_state_qp_is_ready(it), 'unsafe=', block_hfbdiag_wel_device_unsafe_is_enabled(), &
                'proton_hfbqp=', block_hfbdiag_wel_device_proton_hfbqp_is_enabled(), &
                'residual_broyden=', block_hfbdiag_wel_device_residual_broyden_is_enabled(), &
-               'rkak_env=', block_hfbdiag_wel_device_rkak_is_enabled()
+               'rkak_env=', block_hfbdiag_wel_device_rkak_is_enabled(), &
+               'cpu_arith=', block_hfbdiag_wel_device_rkak_cpu_arith
           Call Flush(6)
        End If
     End If
