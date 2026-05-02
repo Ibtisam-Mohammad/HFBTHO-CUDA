@@ -1798,6 +1798,7 @@ Contains
                    large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, &
                    gogny_residency_trace_enabled_local, projection_like_runtime, blocking_hfbdiag_gpu_optin, &
                    qpvec_column_shadow_ready, negative_coulomb_cpu_owned, read_wel_full_device_loop_active, read_wel_feedback_trace_active, &
+                   block_hfb_shadow_active, &
                    block_hfbdiag_wel_trace_active, block_qp_device_block_ready
     Character(Len=1) :: char1,char2,char3
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
@@ -1818,7 +1819,10 @@ Contains
                     thermal_contrib_device_rk, thermal_contrib_device_ak, thermal_contrib_stored_rk, thermal_contrib_shadow_rk, &
                     thermal_contrib_stored_ak, thermal_contrib_shadow_ak, thermal_contrib_delta, thermal_contrib_term_delta, &
                     thermal_contrib_rk_v, thermal_contrib_rk_u, thermal_contrib_ak_1, thermal_contrib_ak_2, &
-                    thermal_contrib_ak_3, thermal_contrib_ak_4
+                    thermal_contrib_ak_3, thermal_contrib_ak_4, block_hfb_shadow_eval_max, block_hfb_shadow_u_max, &
+                    block_hfb_shadow_v_max, block_hfb_shadow_uv_max, block_hfb_shadow_pn_max, &
+                    block_hfb_shadow_dot_min, block_hfb_shadow_dot, block_hfb_shadow_sign, &
+                    block_hfb_shadow_cpu_pn, block_hfb_shadow_gpu_pn
     Integer(ipr) :: shadow_all_blocks,shadow_all_worst_ib,blocked_ib,thermal_rkak_input_trace_target_iter, &
                     thermal_rkak_input_trace_target_it, thermal_rkak_input_trace_target_ib, thermal_trace_k, thermal_trace_n, &
                     thermal_trace_idx_host, thermal_trace_idx_dev, thermal_trace_q_host, thermal_trace_q_dev, &
@@ -1826,7 +1830,8 @@ Contains
                     thermal_trace_worst_host_base, thermal_trace_worst_dev_base, thermal_trace_worst_host_q, thermal_trace_worst_dev_q, &
                     thermal_rkak_contrib_trace_target_iter, thermal_rkak_contrib_trace_target_it, thermal_rkak_contrib_trace_target_ib, &
                     thermal_contrib_stride, thermal_contrib_worst_flat, thermal_contrib_worst_n1, thermal_contrib_worst_n2, &
-                    thermal_contrib_trace_len, thermal_contrib_row, thermal_contrib_summary, thermal_contrib_worst_k
+                    thermal_contrib_trace_len, thermal_contrib_row, thermal_contrib_summary, thermal_contrib_worst_k, &
+                    block_hfb_shadow_ibro, block_hfb_shadow_info
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Real(pr), Pointer :: EqpPo(:),VqpPo(:),UqpPo(:),f_T(:)
     Integer(ipr), Allocatable :: ISUPPZ(:),lwork_p(:)
@@ -1864,6 +1869,7 @@ Contains
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
     read_wel_feedback_trace_active = finite_range .And. wel_file_read_attempted .And. read_wel_feedback_trace_in_range(iiter)
+    block_hfb_shadow_active = .False.
     block_hfbdiag_wel_trace_active = .False.
     block_qp_device_block_ready = .False.
     blocking_hfbdiag_gpu_optin = .False.
@@ -2460,6 +2466,85 @@ Contains
                 allhfb(ib)%arr(1:nhfb,nd+1:nhfb) = qp_cols(1:nhfb,1:nd)
                 allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
 
+                block_hfb_shadow_active = block_hfbdiag_wel_trace_active .And. read_wel_feedback_trace_active .And. &
+                     (icanon == 0) .And. (ib == ibiblo) .And. (ier == 0)
+                If(block_hfb_shadow_active) Then
+                   If(Allocated(hfbmat)) Deallocate(hfbmat)
+                   If(Allocated(diag_elems)) Deallocate(diag_elems)
+                   If(Allocated(alwork_p)) Deallocate(alwork_p)
+                   If(Allocated(lwork_p)) Deallocate(lwork_p)
+                   Allocate(hfbmat(nhfb,nhfb), diag_elems(nhfb), alwork_p(ldw), lwork_p(ldi))
+                   hfbmat = zero
+                   diag_elems = zero
+                   block_hfb_shadow_ibro = ibro
+                   Do n1=1,nd
+                      nd1=n1+nd
+                      Do n2=1,n1
+                         nd2=n2+nd
+                         block_hfb_shadow_ibro = block_hfb_shadow_ibro + 1
+                         hla=brin(nhhph+block_hfb_shadow_ibro)
+                         dla=brin(nhhpp+block_hfb_shadow_ibro)
+                         hfbmat(n1,n2)=hla
+                         hfbmat(nd2,n1)=dla
+                         hfbmat(nd1,n2)=dla
+                         hfbmat(nd1,nd2)=-hla
+                      End Do
+                      hfbmat(n1,n1)=hfbmat(n1,n1)-buffer
+                      hfbmat(nd1,nd1)=hfbmat(nd1,nd1)+buffer
+                   End Do
+                   block_hfb_shadow_info = 0
+                   Call DSYEVD('V','L',nhfb,hfbmat,nhfb,diag_elems,alwork_p,ldw,lwork_p,ldi,block_hfb_shadow_info)
+                   If(block_hfb_shadow_info == 0) Then
+                      block_hfb_shadow_eval_max = Maxval(Abs(diag_elems(nd+1:nhfb) - qp_eval(1:nd)))
+                      block_hfb_shadow_u_max = zero
+                      block_hfb_shadow_v_max = zero
+                      block_hfb_shadow_pn_max = zero
+                      block_hfb_shadow_dot_min = Huge(one)
+                      Do k=1,nd
+                         block_hfb_shadow_dot = zero
+                         Do n2=1,nd
+                            block_hfb_shadow_dot = block_hfb_shadow_dot + hfbmat(n2,nd+k)*qp_cols(n2,k) + &
+                                 hfbmat(nd+n2,nd+k)*qp_cols(nd+n2,k)
+                         End Do
+                         If(block_hfb_shadow_dot < zero) Then
+                            block_hfb_shadow_sign = -one
+                         Else
+                            block_hfb_shadow_sign = one
+                         End If
+                         block_hfb_shadow_cpu_pn = zero
+                         block_hfb_shadow_gpu_pn = zero
+                         block_hfb_shadow_dot_min = Min(block_hfb_shadow_dot_min, Abs(block_hfb_shadow_dot))
+                         Do n2=1,nd
+                            block_hfb_shadow_u_max = Max(block_hfb_shadow_u_max, &
+                                 Abs(hfbmat(n2,nd+k) - block_hfb_shadow_sign*qp_cols(n2,k)))
+                            block_hfb_shadow_v_max = Max(block_hfb_shadow_v_max, &
+                                 Abs(hfbmat(nd+n2,nd+k) - block_hfb_shadow_sign*qp_cols(nd+n2,k)))
+                            block_hfb_shadow_cpu_pn = block_hfb_shadow_cpu_pn + hfbmat(nd+n2,nd+k)**2
+                            block_hfb_shadow_gpu_pn = block_hfb_shadow_gpu_pn + qp_cols(nd+n2,k)**2
+                         End Do
+                         block_hfb_shadow_pn_max = Max(block_hfb_shadow_pn_max, &
+                              Abs(block_hfb_shadow_cpu_pn - block_hfb_shadow_gpu_pn))
+                      End Do
+                      block_hfb_shadow_uv_max = Max(block_hfb_shadow_u_max, block_hfb_shadow_v_max)
+                   Else
+                      block_hfb_shadow_eval_max = Huge(one)
+                      block_hfb_shadow_u_max = Huge(one)
+                      block_hfb_shadow_v_max = Huge(one)
+                      block_hfb_shadow_uv_max = Huge(one)
+                      block_hfb_shadow_pn_max = Huge(one)
+                      block_hfb_shadow_dot_min = -one
+                   End If
+                   Do iw=lout,lfile
+                      Write(iw,'(a,5(a,i0,1x),6(a,es13.5,1x))') '[BLOCK_HFB_SHADOW]', 'iter=', iiter, &
+                           'it=', it, 'inner=', inner(it), 'ib=', ib, 'info=', block_hfb_shadow_info, &
+                           'eval_pos=', block_hfb_shadow_eval_max, 'qp_u=', block_hfb_shadow_u_max, &
+                           'qp_v=', block_hfb_shadow_v_max, 'qp_uv=', block_hfb_shadow_uv_max, &
+                           'pn=', block_hfb_shadow_pn_max, 'min_abs_dot=', block_hfb_shadow_dot_min
+                   End Do
+                   Call Flush(6)
+                   Deallocate(hfbmat, diag_elems, alwork_p, lwork_p)
+                End If
+
                 If(ier /= 0) Then
                    If(do_print == 1) Then
                       Do iw=lout,lfile
@@ -2517,6 +2602,83 @@ Contains
              End If
              allevvk(ib)%arr(1:nhfb) = eigenv(1:nhfb)
              allhfb(ib)%arr(1:nhfb,1:nhfb) = eigenf(1:nhfb,1:nhfb)
+
+             block_hfb_shadow_active = block_hfbdiag_wel_trace_active .And. read_wel_feedback_trace_active .And. &
+                  (icanon == 0) .And. (ib == ibiblo) .And. (ier == 0)
+             If(block_hfb_shadow_active) Then
+                If(Allocated(hfbmat)) Deallocate(hfbmat)
+                If(Allocated(diag_elems)) Deallocate(diag_elems)
+                Allocate(hfbmat(nhfb,nhfb), diag_elems(nhfb))
+                hfbmat = zero
+                diag_elems = zero
+                block_hfb_shadow_ibro = ibro
+                Do n1=1,nd
+                   nd1=n1+nd
+                   Do n2=1,n1
+                      nd2=n2+nd
+                      block_hfb_shadow_ibro = block_hfb_shadow_ibro + 1
+                      hla=brin(nhhph+block_hfb_shadow_ibro)
+                      dla=brin(nhhpp+block_hfb_shadow_ibro)
+                      hfbmat(n1,n2)=hla
+                      hfbmat(nd2,n1)=dla
+                      hfbmat(nd1,n2)=dla
+                      hfbmat(nd1,nd2)=-hla
+                   End Do
+                   hfbmat(n1,n1)=hfbmat(n1,n1)-buffer
+                   hfbmat(nd1,nd1)=hfbmat(nd1,nd1)+buffer
+                End Do
+                block_hfb_shadow_info = 0
+                Call DSYEVD('V','L',nhfb,hfbmat,nhfb,diag_elems,alwork_p,ldw,lwork_p,ldi,block_hfb_shadow_info)
+                If(block_hfb_shadow_info == 0) Then
+                   block_hfb_shadow_eval_max = Maxval(Abs(diag_elems(nd+1:nhfb) - eigenv(nd+1:nhfb)))
+                   block_hfb_shadow_u_max = zero
+                   block_hfb_shadow_v_max = zero
+                   block_hfb_shadow_pn_max = zero
+                   block_hfb_shadow_dot_min = Huge(one)
+                   Do k=1,nd
+                      block_hfb_shadow_dot = zero
+                      Do n2=1,nd
+                         block_hfb_shadow_dot = block_hfb_shadow_dot + hfbmat(n2,nd+k)*eigenf(n2,nd+k) + &
+                              hfbmat(nd+n2,nd+k)*eigenf(nd+n2,nd+k)
+                      End Do
+                      If(block_hfb_shadow_dot < zero) Then
+                         block_hfb_shadow_sign = -one
+                      Else
+                         block_hfb_shadow_sign = one
+                      End If
+                      block_hfb_shadow_cpu_pn = zero
+                      block_hfb_shadow_gpu_pn = zero
+                      block_hfb_shadow_dot_min = Min(block_hfb_shadow_dot_min, Abs(block_hfb_shadow_dot))
+                      Do n2=1,nd
+                         block_hfb_shadow_u_max = Max(block_hfb_shadow_u_max, &
+                              Abs(hfbmat(n2,nd+k) - block_hfb_shadow_sign*eigenf(n2,nd+k)))
+                         block_hfb_shadow_v_max = Max(block_hfb_shadow_v_max, &
+                              Abs(hfbmat(nd+n2,nd+k) - block_hfb_shadow_sign*eigenf(nd+n2,nd+k)))
+                         block_hfb_shadow_cpu_pn = block_hfb_shadow_cpu_pn + hfbmat(nd+n2,nd+k)**2
+                         block_hfb_shadow_gpu_pn = block_hfb_shadow_gpu_pn + eigenf(nd+n2,nd+k)**2
+                      End Do
+                      block_hfb_shadow_pn_max = Max(block_hfb_shadow_pn_max, &
+                           Abs(block_hfb_shadow_cpu_pn - block_hfb_shadow_gpu_pn))
+                   End Do
+                   block_hfb_shadow_uv_max = Max(block_hfb_shadow_u_max, block_hfb_shadow_v_max)
+                Else
+                   block_hfb_shadow_eval_max = Huge(one)
+                   block_hfb_shadow_u_max = Huge(one)
+                   block_hfb_shadow_v_max = Huge(one)
+                   block_hfb_shadow_uv_max = Huge(one)
+                   block_hfb_shadow_pn_max = Huge(one)
+                   block_hfb_shadow_dot_min = -one
+                End If
+                Do iw=lout,lfile
+                   Write(iw,'(a,5(a,i0,1x),6(a,es13.5,1x))') '[BLOCK_HFB_SHADOW]', 'iter=', iiter, &
+                        'it=', it, 'inner=', inner(it), 'ib=', ib, 'info=', block_hfb_shadow_info, &
+                        'eval_pos=', block_hfb_shadow_eval_max, 'qp_u=', block_hfb_shadow_u_max, &
+                        'qp_v=', block_hfb_shadow_v_max, 'qp_uv=', block_hfb_shadow_uv_max, &
+                        'pn=', block_hfb_shadow_pn_max, 'min_abs_dot=', block_hfb_shadow_dot_min
+                End Do
+                Call Flush(6)
+                Deallocate(hfbmat, diag_elems)
+             End If
 
              If (qpvec_shadow_enabled) Then
                 qpvec_max_pos = zero
