@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-92",
+  "updated_utc": "2026-05-02T12:02:20Z",
+  "classification": "final_reporting_and_tho_projection_boundary",
+  "source_code_changes": false,
+  "build_required": false,
+  "gpu_validation_required": false,
+  "default_promotion": false,
+  "speedup_claim": false,
+  "gpu_residency_completion": false,
+  "publication_boundary_recorded": true,
+  "commands": {
+    "coverage": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny | rg 'Coverage gaps|tho-projection|final-observables|physics-variant'"
+  },
+  "coverage_result": {
+    "coverage_gaps": "2/25",
+    "tho_projection": {
+      "scope": "physics-variant",
+      "status": "missing_case",
+      "strict_gogny_cases": 0,
+      "usable_baseline_cases": 0,
+      "interpretation": "No strict Gogny THO/projection workflow is currently available for residency or publication-scope promotion."
+    },
+    "final_observables": {
+      "scope": "physics-variant",
+      "status": "ready",
+      "strict_gogny_cases": 23,
+      "candidate_cases": 22,
+      "usable_baseline_cases": 21,
+      "interpretation": "The truth set has final-observable comparison coverage, but this is validation coverage and not a blanket GPU-residency claim."
+    }
+  },
+  "source_audit": {
+    "truth_set_runner": [
+      "tools/gogny_truth_set.py defines `physics-variant:final-observables` as completed Gogny final-observable comparison coverage.",
+      "tools/gogny_truth_set.py detects THO/projection-like paths from `switch_to_THO`, `projection_is_on`, and `PNP_is_on` metadata.",
+      "tools/gogny_truth_set.py classifies projection-like cases as `tho-or-projection`, `unpromoted-runtime-fallback`, with fallback reason `THO/projection-like path is not promoted`."
+    ],
+    "broad_manifest": [
+      "tools/gogny_truth_set_broad_matrix_manifest.json contains projection/THO common-workflow cases such as `cr50_n08_pnp`, `cr50_n12_pnp`, and `ni90_n20_tho`, but the strict Gogny coverage query still reports `physics-variant:tho-projection` as missing.",
+      "The existing `ni90_n20_tho` guard remains non-strict-Gogny fallback evidence, not strict Gogny promotion evidence."
+    ],
+    "post_processing": [
+      "tools/compare_thoout_observables.py compares final observable blocks from `thoout.dat` artifacts and is validation/reporting infrastructure.",
+      "Roadmap Phase 11 keeps canonical basis, final `hfbdiag(it,1)`, projection/collective outputs, localization, and detailed reporting as port-or-isolate work, not automatic residency."
+    ]
+  },
+  "boundary_policy": {
+    "hot_loop_residency": [
+      "HFB matrix inputs, quasiparticle metadata, densities, finite-range fields, traces, Broyden state, convergence scalars, constraints, blocking, temperature, restart, and READ/WEL rehydration are hot-loop or repeated-work ownership targets.",
+      "A path is not considered GPU-resident merely because final printed observables match after CPU-owned fallback execution.",
+      "Fallback-only, shadow-only, row-drifting, and slower opt-in paths remain non-promotion evidence unless a narrower issue records accepted physics, residency, and timing gates."
+    ],
+    "final_only_cpu_reporting": [
+      "One-shot end-of-run formatting, `thoout` reporting, scalar metadata emission, and post-loop comparison artifacts may remain CPU-owned when they do not feed another iteration and are explicitly labeled as final-only.",
+      "Final-only CPU reporting is acceptable for publication claims only when hot-loop residency evidence names the remaining CPU tail and shows final observables/components still match CPU.",
+      "Raw final-array dumps remain optional publishability hardening unless a future claim depends on array-level proof rather than printed observable/component proof."
+    ],
+    "tho_projection": [
+      "Strict Gogny THO/projection is outside the currently promoted Gogny envelope because the coverage target is still missing.",
+      "The existing `ni90_n20_tho` common-workflow guard is Skyrme/non-strict-Gogny fallback evidence only and cannot satisfy strict Gogny THO/projection publication coverage.",
+      "Before THO/projection can be promoted, construct or acquire a strict Gogny THO/projection baseline, then validate row/final-observable/component behavior and residency traces one case at a time."
+    ]
+  },
+  "current_promoted_envelope": {
+    "allowed": "Eligible D1S even-even zero-temperature paths with branch-local row, final-observable, component, timing, and residency gates.",
+    "not_allowed_without_new_evidence": [
+      "THO/projection-like workflows",
+      "projection or collective extras",
+      "final-observable-heavy post-processing that is repeated or feeds subsequent production workflow stages",
+      "CPU fallback or final-only reporting presented as hot-loop GPU residency"
+    ]
+  },
+  "acceptance_interpretation": {
+    "accepted": [
+      "HFB-92 records a machine-readable final reporting boundary and updates the promotion ledger/roadmap.",
+      "Coverage confirms final-observable comparison is ready while THO/projection remains a missing strict Gogny case.",
+      "Publication language must distinguish hot-loop GPU residency from final-only CPU reporting."
+    ],
+    "not_accepted": [
+      "No THO/projection GPU path is promoted.",
+      "No final-observable CPU tail is counted as speedup or completed residency.",
+      "No build or GPU validation was required because this issue classifies existing coverage and promotion boundaries only."
+    ],
+    "next_gate": "Construct or acquire a strict Gogny THO/projection baseline if that workflow is needed in the promoted envelope; otherwise keep it explicitly outside publication-scope Gogny residency claims."
+  }
+}

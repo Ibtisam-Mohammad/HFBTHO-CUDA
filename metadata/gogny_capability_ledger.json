@@ -1,7 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "updated_utc": "2026-05-02T09:30:46Z",
+  "latest_issue": "HFB-92",
+  "updated_utc": "2026-05-02T12:02:20Z",
   "purpose": "Single machine-readable Gogny capability ledger for governor task selection and promotion gating.",
   "source_of_truth": {
     "roadmap": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
@@ -29,7 +30,27 @@
       "wall-time evidence against the CPU-authoritative baseline",
       "no CUDA/cuSOLVER errors, NaNs, or rejected physics branches"
     ],
-    "default_scope": "Default GPU residency remains limited to eligible D1S even-even zero-temperature paths with their branch-local gates. CPU fallback, debug shadow, and row-drifting opt-ins are non-promotion evidence."
+    "default_scope": "Default GPU residency remains limited to eligible D1S even-even zero-temperature paths with their branch-local gates. CPU fallback, debug shadow, row-drifting opt-ins, and final-only CPU reporting are non-promotion evidence."
+  },
+  "final_reporting_boundary": {
+    "issue": "HFB-92",
+    "metadata": "metadata/hfb92_final_reporting_boundary.json",
+    "hot_loop_gpu_residency_required_for_claims": [
+      "HFB matrix input and diagonalization feedback",
+      "quasiparticle metadata consumed by density, blocking, or temperature paths",
+      "density and pairing-density construction when used in steady iterations",
+      "finite-range field, trace, and pack state that feeds the next iteration",
+      "Broyden residual/history/convergence state",
+      "constraint, blocking, finite-temperature, restart, and READ/WEL feedback when the variant is in the promoted envelope"
+    ],
+    "final_only_cpu_reporting_allowed_when_explicit": [
+      "one-shot end-of-run `thoout` formatting",
+      "post-loop scalar reporting and labels",
+      "final comparison artifacts used for validation",
+      "raw final-array dumps when used only as optional publishability hardening"
+    ],
+    "non_promotion_rule": "Final-only CPU reporting may be scientifically harmless, but it cannot be counted as GPU residency, speedup, or default-promotion evidence. Repeated post-processing or projection-like work that dominates a workflow must be separately validated or kept outside the promoted envelope.",
+    "tho_projection_policy": "Strict Gogny THO/projection remains outside the promoted Gogny envelope until a representative strict Gogny case exists and passes row, final-observable, component, timing, transfer, and residency gates."
   },
   "status_definitions": {
     "cpu_baseline": "CPU-authoritative baseline exists and can be used for comparison.",
@@ -38,6 +59,7 @@
     "opt_in_candidate": "Default-off GPU-resident or partially resident path with some clean evidence, still awaiting broader gates or policy.",
     "promoted_default": "Current branch default for the stated eligible scope with physics, residency, and timing evidence.",
     "rejected": "Path or hypothesis is known unsafe, row-drifting outside accepted policy, physics-wrong, slower without compensating residency value, or otherwise not promotion-ready.",
+    "final_only_reporting_boundary": "Final-observable comparison or output reporting coverage exists, but remaining CPU work is one-shot post-loop reporting or validation and cannot be counted as hot-loop residency or speedup.",
     "missing_case": "No strict Gogny case currently covers this target."
   },
   "force_families": [
@@ -336,19 +358,20 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "Strict Gogny coverage still lacks a THO/projection case.",
-      "next_gate": "Construct or acquire a strict Gogny THO/projection baseline before residency work."
+      "evidence": "Strict Gogny coverage still lacks a THO/projection case. HFB-92 explicitly keeps THO/projection-like workflows outside the promoted Gogny envelope until a strict Gogny baseline and residency evidence exist.",
+      "next_gate": "Construct or acquire a strict Gogny THO/projection baseline before residency work or publication-scope promotion."
     },
     {
       "id": "final_observables",
       "target": "final observable comparison coverage",
       "coverage_status": "ready",
-      "capability_state": "cpu_baseline",
+      "capability_state": "final_only_reporting_boundary",
       "cpu_baseline": true,
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "Coverage command reports final-observables ready with 21 usable baseline cases; this is validation coverage, not a blanket GPU-residency claim."
+      "evidence": "Coverage command reports final-observables ready with 21 usable baseline cases; HFB-92 classifies this as comparison/reporting coverage, not a blanket GPU-residency claim. One-shot CPU `thoout` reporting or final validation artifacts are acceptable only when explicitly labeled final-only and not counted as hot-loop residency or speedup evidence.",
+      "next_gate": "Port final-observable work only when repeated or performance-relevant; otherwise keep CPU reporting tails explicitly final-only in promotion evidence."
     }
   ],
   "nucleus_coverage": [
@@ -439,12 +462,19 @@
       "state": "rejected",
       "evidence": "Mirror-none reduces transfer volume. HFB-86 shows tiny timing wins in current queue-balanced Zr100 and Sn120 retests, but Sn120 still carries the inherited strict reference-row boundary and remaining brout/brin bridges dominate D2H after densit.ro is removed.",
       "next_action": "Do not promote based on D2H reduction or tiny timing ratios alone; refresh the Sn120 current-reference row gate and remove or classify the remaining brout/brin bridges first."
+    },
+    {
+      "id": "final_reporting_as_residency",
+      "state": "rejected",
+      "evidence": "HFB-92 records that final-observable comparison coverage is ready, but final-only CPU reporting, output formatting, and post-loop validation artifacts do not prove hot-loop GPU ownership. Strict Gogny THO/projection remains missing and outside the promoted envelope.",
+      "next_action": "Publication or promotion claims must name whether final-observable work is GPU-resident, final-only CPU reporting, or an excluded THO/projection-like workflow."
     }
   ],
   "governor_selection_rules": [
     "Prefer missing strict coverage cases before broad promotion: neck-fission and THO/projection are the remaining coverage gaps.",
     "Treat READ/WEL device-field/full-loop work as high-risk opt-in localization only until strict rows or policy are resolved.",
     "Treat HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NORM and HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS as debug bridge flags only; they require an explicit READ/WEL Broyden debug context and never count as production GPU-reduction evidence.",
+    "Treat final-only CPU reporting as an allowed publication boundary only when explicitly labeled; never use it as speedup, hot-loop residency, or default-promotion evidence.",
     "Do not schedule a speedup/promotion issue from a fallback-boundary, shadow-debug, or rejected capability entry.",
     "A candidate default-promotion issue must name the exact capability id, accepted cases, row/final-observable/component gates, residency owner trace, timing baseline, and excluded variants.",
     "If evidence conflicts, trust the newest checked-in roadmap/metadata entry and require a fresh CPU-authoritative comparison."
