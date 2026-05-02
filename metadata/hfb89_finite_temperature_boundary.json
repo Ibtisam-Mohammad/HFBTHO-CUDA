@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-89",
-  "updated_utc": "2026-05-02T07:35:00Z",
-  "classification": "finite_temperature_thermal_loop_residency_boundary",
+  "updated_utc": "2026-05-02T08:20:00Z",
+  "classification": "finite_temperature_optin_rkak_row_clean_boundary",
   "source_code_changes": true,
   "build_required": true,
   "default_promotion": false,
@@ -45,7 +45,18 @@
     "high_temperature_thermal_rkak_input_trace": "python tools/gpu_serial_run.py --name hfb89-postcommit-high-temp-thermal-rkak-input-trace -- env HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1 HFBTHO_THERMAL_RKAK_INPUT_TRACE=1 HFBTHO_THERMAL_RKAK_INPUT_TRACE_ITER=3 HFBTHO_RKAK_SHADOW_ALL=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_temp_t30_high --mode gpu-audit --reference-root audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny --output-root audit_runs/hfb89_postcommit_high_temp_thermal_rkak_input_trace_20260502",
     "high_temperature_input_trace_suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb89_postcommit_high_temp_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb89_postcommit_high_temp_thermal_rkak_input_trace_20260502/suite_summary.tsv",
     "high_temperature_input_trace_final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/thoout.dat --run input_trace=audit_runs/hfb89_postcommit_high_temp_thermal_rkak_input_trace_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/thoout.dat",
-    "high_temperature_input_trace_occupation_free_energy_compare": "python tools/extract_hfbtho_thermal_occupations.py --pair input_trace=audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_postcommit_high_temp_thermal_rkak_input_trace_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/summary.tsv,audit_runs/hfb89_postcommit_high_temp_thermal_rkak_input_trace_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/summary.tsv"
+    "high_temperature_input_trace_occupation_free_energy_compare": "python tools/extract_hfbtho_thermal_occupations.py --pair input_trace=audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_postcommit_high_temp_thermal_rkak_input_trace_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/summary.tsv,audit_runs/hfb89_postcommit_high_temp_thermal_rkak_input_trace_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/summary.tsv",
+    "contrib_trace_build": "make -C code/src all USE_GPU=1 -B; cp code/src/hfbtho_gpu /tmp/hfbtho_gpu_hfb89_contrib_trace; git restore -- code/src/hfbtho_gpu",
+    "high_temperature_thermal_rkak_contrib_trace": "python tools/gpu_serial_run.py --name hfb89-high-temp-thermal-rkak-contrib-trace -- env HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1 HFBTHO_THERMAL_RKAK_CONTRIB_TRACE=1 HFBTHO_THERMAL_RKAK_CONTRIB_TRACE_ITER=3 HFBTHO_RKAK_SHADOW_ALL=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb89_contrib_trace --case cr50_d1s_n08_temp_t30_high --mode gpu-audit --reference-root audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny --output-root audit_runs/hfb89_high_temp_thermal_rkak_contrib_trace_20260502",
+    "high_temperature_contrib_trace_suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb89_postcommit_high_temp_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb89_high_temp_thermal_rkak_contrib_trace_20260502/suite_summary.tsv",
+    "high_temperature_contrib_trace_final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/thoout.dat --run contrib_trace=audit_runs/hfb89_high_temp_thermal_rkak_contrib_trace_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/thoout.dat",
+    "high_temperature_contrib_trace_occupation_free_energy_compare": "python tools/extract_hfbtho_thermal_occupations.py --pair contrib_trace=audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_high_temp_thermal_rkak_contrib_trace_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/summary.tsv,audit_runs/hfb89_high_temp_thermal_rkak_contrib_trace_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/summary.tsv",
+    "ft_snapshot_build": "make -C code/src all USE_GPU=1 -B; cp code/src/hfbtho_gpu /tmp/hfbtho_gpu_hfb89_ft_snapshot; git restore -- code/src/hfbtho_gpu",
+    "ft_snapshot_smoke": "python tools/gpu_serial_run.py --name hfb89-ft-snapshot-cr50-smoke -- python tools/gogny_truth_set.py run --exe /tmp/hfbtho_gpu_hfb89_ft_snapshot --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb89_ft_snapshot_cr50_smoke_20260502",
+    "high_temperature_thermal_rkak_ft_snapshot": "python tools/gpu_serial_run.py --name hfb89-high-temp-thermal-rkak-ft-snapshot -- env HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1 HFBTHO_THERMAL_RKAK_CONTRIB_TRACE=1 HFBTHO_THERMAL_RKAK_CONTRIB_TRACE_ITER=3 HFBTHO_RKAK_SHADOW_ALL=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb89_ft_snapshot --case cr50_d1s_n08_temp_t30_high --mode gpu-audit --reference-root audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny --output-root audit_runs/hfb89_high_temp_thermal_rkak_ft_snapshot_20260502",
+    "high_temperature_ft_snapshot_suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb89_postcommit_high_temp_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb89_high_temp_thermal_rkak_ft_snapshot_20260502/suite_summary.tsv",
+    "high_temperature_ft_snapshot_final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/thoout.dat --run ft_snapshot=audit_runs/hfb89_high_temp_thermal_rkak_ft_snapshot_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/thoout.dat",
+    "high_temperature_ft_snapshot_occupation_free_energy_compare": "python tools/extract_hfbtho_thermal_occupations.py --pair ft_snapshot=audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_high_temp_thermal_rkak_ft_snapshot_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/summary.tsv,audit_runs/hfb89_high_temp_thermal_rkak_ft_snapshot_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/summary.tsv"
   },
   "results": {
     "campaign_dry_run": {
@@ -142,23 +153,23 @@
         "solver_status": "ended_without_errors",
         "cpu_elapsed_sec": 3.2,
         "default_gpu_elapsed_sec": 3.4,
-        "thermal_rkak_elapsed_sec": 3.4,
+        "thermal_rkak_elapsed_sec": 3.7,
         "default_reported_speedup": 0.941,
-        "thermal_rkak_reported_speedup": 0.941,
+        "thermal_rkak_reported_speedup": 0.865,
         "ehfb": -515.114182,
         "default_energy_diff": 0.0,
         "thermal_rkak_energy_diff": 0.0,
         "default_rows": "30/30",
         "default_row_status": 0,
-        "thermal_rkak_rows": "29/30",
-        "thermal_rkak_row_status": 1,
+        "thermal_rkak_rows": "30/30",
+        "thermal_rkak_row_status": 0,
         "entropy": [
           11.789649,
           10.645669,
           22.435319
         ],
         "default_overall_max_abs_diff_vs_cpu": 3.524e-12,
-        "thermal_rkak_overall_max_abs_diff_vs_cpu": 2.615e-11,
+        "thermal_rkak_overall_max_abs_diff_vs_cpu": 1.023e-12,
         "selected_component_deltas": {
           "particle_numbers": 0.0,
           "delta_pwi": 0.0,
@@ -177,23 +188,25 @@
         "default_d2h_mib": 1.18,
         "thermal_rkak_gpu_shape": "sustained",
         "thermal_rkak_active10_pct": 75.0,
-        "thermal_rkak_max_memory_mib": 2956,
-        "thermal_rkak_h2d_mib": 3.743,
-        "thermal_rkak_d2h_mib": 1.139,
+        "thermal_rkak_max_memory_mib": 2883,
+        "thermal_rkak_h2d_mib": 3.865,
+        "thermal_rkak_d2h_mib": 1.18,
         "thermal_rkak_residency_markers": {
           "opt_in_env": "HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1",
-          "top_transfer_3": "H2D:thermal_rkak.RVqp:1.1MiB/56x",
-          "thermal_fT_upload": "H2D thermal_rkak.fT 56x 0.070 MiB",
-          "thermal_qp_uploads": "H2D thermal_rkak.RVqp/RUqp/Kpwi/Kqp"
+          "thermal_qp_uploads": "H2D thermal_rkak.RVqp/RUqp/Kpwi/Kqp from CPU HFB state",
+          "thermal_fT_upload": "pre-ALambda f_T snapshot uploaded for thermal rk/ak device build",
+          "steady_expect_fr_rkak_uploads": "removed for the opt-in build path"
         },
         "thermal_occupation_compare": {
           "default_max_abs_fp_T_delta": 8.10462807976e-15,
           "default_max_abs_fn_T_delta": 8.32667268469e-15,
           "default_free_energy_delta": 0.0,
-          "thermal_rkak_max_abs_fp_T_delta": 4.3008929751e-12,
-          "thermal_rkak_max_abs_fn_T_delta": 5.57703883075e-12,
-          "thermal_rkak_free_energy_delta": 8.93578544492e-11,
-          "free_energy_e_minus_t_s_cpu": -582.420138296
+          "thermal_rkak_max_abs_fp_T_delta": 4.55191440096e-15,
+          "thermal_rkak_max_abs_fn_T_delta": 5.21804821574e-15,
+          "thermal_rkak_free_energy_delta": 0.0,
+          "free_energy_e_minus_t_s_cpu": -582.420138296,
+          "thermal_rkak_max_abs_entropy_delta": 3.90798504668e-14,
+          "thermal_rkak_free_energy_e_minus_t_s_gpu": -582.420138296
         },
         "thermal_rkak_shadow_localization": {
           "status": 0,
@@ -364,7 +377,64 @@
           },
           "localization": "CPU and device source arrays feeding thermal rk/ak construction are identical for the whole iteration-3 trace window, including the prior worst blocks. The remaining row-drifting source is therefore narrower than QP/Kpwi/Kqp/fT provenance and points to per-element contribution or accumulation-expression semantics inside thermal rk/ak construction."
         },
-        "interpretation": "The strict high-temperature D1S baseline is now covered and row-clean on the default GPU-audit boundary. The default-off thermal rk/ak device-build probe proves thermal QP/fT upload and device rk/ak construction can run with clean final observables/components, but its strict row drift prevents residency, speedup, or default-promotion acceptance. HFB-89 shadow tracing localizes the remaining strict-row blocker to early thermal rk/ak device sensitivity, CPU-order arithmetic rejects simple FMA/contraction as a sufficient repair, and input-provenance tracing excludes stale or mismatched QP/Kpwi/Kqp/fT device inputs."
+        "interpretation": "The strict high-temperature D1S baseline is row-clean on the default GPU-audit boundary. The default-off thermal rk/ak device-build probe is now row-clean when it uploads the pre-ALambda f_T snapshot used by the CPU-authoritative rk/ak construction: rows 30/30, final observables/components clean, raw occupations/free energy clean, and sustained GPU shape. Timing remains slower than CPU and the broader thermal loop remains CPU-coupled, so this is an opt-in rk/ak slice repair, not speedup, default promotion, or completed thermal-loop residency.",
+        "thermal_rkak_contrib_trace": {
+          "status": 0,
+          "solver_status": "ended_without_errors",
+          "elapsed_sec": 3.6,
+          "git_commit": "74ab399",
+          "rows": "29/30",
+          "row_status": 1,
+          "reported_speedup": 0.889,
+          "overall_max_abs_diff_vs_cpu": 2.615e-11,
+          "h2d_mib": 3.743,
+          "d2h_mib": 1.139,
+          "thermal_occupation_compare": {
+            "max_abs_fp_T_delta": 4.3008929751e-12,
+            "max_abs_fn_T_delta": 5.57703883075e-12,
+            "max_entropy_delta": 2.97788460557e-11,
+            "free_energy_delta": 8.93578544492e-11
+          },
+          "localization": "Device per-element contribution terms and current host recomputation matched to roundoff, but stored CPU rk/ak differed by O(1e-5). The drift source was occupation provenance timing: CPU authoritative rk/ak used pre-ALambda f_T, while the opt-in device build consumed post-ALambda f_T."
+        },
+        "thermal_rkak_ft_snapshot_repair": {
+          "status": 0,
+          "solver_status": "ended_without_errors",
+          "elapsed_sec": 3.7,
+          "git_commit": "dc2554b",
+          "rows": "30/30",
+          "row_status": 0,
+          "reported_speedup": 0.865,
+          "ehfb": -515.114182,
+          "energy_diff": 0.0,
+          "overall_max_abs_diff_vs_cpu": 1.023e-12,
+          "selected_component_deltas": {
+            "particle_numbers": 0.0,
+            "delta_pwi": 0.0,
+            "pairing_energy": 0.0,
+            "finite_range_direct": 0.0,
+            "finite_range_exchange": 0.0,
+            "finite_range_total": 0.0,
+            "finite_range_pairing": 0.0,
+            "entropy": 0.0,
+            "total_energy": 0.0
+          },
+          "thermal_occupation_compare": {
+            "max_abs_fp_T_delta": 4.55191440096e-15,
+            "max_abs_fn_T_delta": 5.21804821574e-15,
+            "max_abs_entropy_delta": 3.90798504668e-14,
+            "free_energy_e_minus_t_s_cpu": -582.420138296,
+            "free_energy_e_minus_t_s_gpu": -582.420138296,
+            "free_energy_delta": 0.0
+          },
+          "gpu_shape": "sustained",
+          "active10_pct": 75.0,
+          "max_memory_mib": 2883,
+          "h2d_mib": 3.865,
+          "d2h_mib": 1.18,
+          "shadow_all_bound": "all traced iter=3 and later THERMAL_RKAK_SHADOW_ALL max|drk| <= 1.11022e-15 and max|dak| <= 3.88578e-16",
+          "interpretation": "Capturing f_T before ALambda and using that snapshot for the default-off thermal rk/ak device build restores strict row agreement for the high-temperature representative case. This is an opt-in rk/ak ownership repair only; HFB, chemical-potential search, entropy/free-energy reductions, density feedback, and Broyden remain CPU-coupled."
+        }
       },
       "ca48_d1s_n08_temp_t05_weakpair": {
         "temperature_mev": 0.5,
@@ -421,18 +491,37 @@
           "free_energy_delta": 0.0
         }
       }
+    },
+    "ft_snapshot_smoke": {
+      "case": "cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 18.5,
+      "ehfb": -542.724908,
+      "gpu_shape": "sustained",
+      "rows": "70/0",
+      "row_status": "no_reference",
+      "h2d_mib": 0.175,
+      "d2h_mib": 18.889
     }
   },
   "source_boundary": {
     "planner": "tools/gogny_truth_set.py classifies metadata_bool(temperature_on) as finite-temperature/unpromoted-runtime-fallback with fallback_expected=true.",
     "hfbdiag": "code/src/hfbtho_solver.f90 gates the device-HFB path with .Not. switch_on_temperature, so thermal occupations are still produced by the CPU HFB path.",
     "broyden": "GPU Broyden ownership remains gated away from switch_on_temperature=true paths.",
-    "density_and_rkak": "HFB-89 adds a default-off HFBTHO_THERMAL_RKAK_DEVICE_BUILD probe that uploads CPU-HFB thermal QP/fT state and builds rk/ak on device for the high-temperature case. It is final-observable/component clean but row-drifting, so it remains a rejected opt-in boundary rather than thermal-loop residency. The HFBTHO_RKAK_SHADOW_ALL trace localizes the row drift to early same-input thermal rk/ak device differences; late iterations are roundoff-clean. The HFBTHO_THERMAL_RKAK_CPU_ARITH debug prototype uses explicit CPU-order round-to-nearest multiply/add in the device rk/ak kernel, but leaves the row drift and early shadow deltas unchanged. The HFBTHO_THERMAL_RKAK_INPUT_TRACE debug path shows CPU and device QP/Kpwi/Kqp/fT source inputs are identical for the worst iteration-3 blocks.",
-    "observables": "The HFB-89 extractor compares raw fn_T/fp_T occupation vectors from the thermal hfbtho_output.hel block and derives E - T*S from current_energy, temperature, and total entropy. This closes the raw occupation/free-energy evidence gap for the existing low/moderate fallback cases only."
+    "density_and_rkak": "HFB-89 adds a default-off HFBTHO_THERMAL_RKAK_DEVICE_BUILD probe that uploads CPU-HFB thermal QP state plus the pre-ALambda f_T snapshot and builds rk/ak on device for the high-temperature case. Contribution tracing showed the former row drift came from using post-ALambda f_T on the device path, not from QP/K input mismatch or per-element arithmetic. Commit dc2554b restores row-clean 30/30 behavior for the representative opt-in rk/ak slice, but HFB, chemical-potential search, entropy/free-energy reductions, density feedback, and Broyden remain CPU-coupled.",
+    "observables": "The HFB-89 extractor compares raw fn_T/fp_T occupation vectors from the thermal hfbtho_output.hel block and derives E - T*S from current_energy, temperature, and total entropy. The repaired opt-in thermal rk/ak case matches raw occupations within about 5.3e-15 and E - T*S exactly at recorded precision."
   },
   "acceptance_interpretation": {
-    "accepted": "Low, moderate, and high strict Gogny finite-temperature CPU-vs-GPU-audit evidence is current. Raw thermal occupations, derived E - T*S, entropy, particle numbers, final observables, component energies, rows, timing, memory, and transfer data are recorded for the accepted fallback/default-boundary cases.",
-    "not_accepted": "HFB-89 does not complete finite-temperature thermal-loop GPU residency, does not promote defaults, and does not accept any timing ratio as speedup evidence. The default-off thermal rk/ak device-build probe is component/observable clean but strict-row drifting; CPU-order arithmetic and source-input tracing both remain strict-row drifting and are rejected for promotion.",
-    "next_gate": "Compare per-element contribution and accumulation-expression semantics for the worst early iteration-3 thermal rk/ak blocks, then only move to particle-number feedback, entropy/free-energy reductions, or temperature-coupled density updates behind row/component/residency/timing gates."
+    "accepted": "Low, moderate, and high strict Gogny finite-temperature CPU-vs-GPU-audit evidence is current. Raw thermal occupations, derived E - T*S, entropy, particle numbers, final observables, component energies, rows, timing, memory, and transfer data are recorded. The high-temperature default-off thermal rk/ak device-build slice is row-clean after pre-ALambda f_T snapshot repair.",
+    "not_accepted": "HFB-89 does not complete finite-temperature thermal-loop GPU residency, does not promote defaults, and does not accept any timing ratio as speedup evidence. The repaired thermal rk/ak device-build slice is opt-in and slower than CPU; HFB, chemical-potential search, entropy/free-energy reductions, density feedback, and Broyden remain CPU-coupled.",
+    "next_gate": "Port or shadow the next thermal-loop owner, such as chemical-potential/particle-number feedback or entropy/free-energy reductions, behind row/component/final-observable/occupation/residency/timing gates. Do not infer default finite-temperature residency from the repaired rk/ak slice."
+  },
+  "thermal_rkak_optin_row_clean": true,
+  "thermal_rkak_optin_speedup_claim": false,
+  "full_thermal_loop_residency": false,
+  "commits": {
+    "contribution_trace": "74ab399",
+    "pre_lambda_ft_snapshot_repair": "dc2554b"
   }
 }
