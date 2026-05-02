@@ -164,6 +164,8 @@ Module HFBTHO_utilities
   Logical, Save :: block_hfbdiag_wel_device_density_shadow_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_device_proton_qp_sync_initialized = .False.
   Logical, Save :: block_hfbdiag_wel_device_proton_qp_sync_enabled = .False.
+  Logical, Save :: block_hfbdiag_wel_device_proton_hfbqp_initialized = .False.
+  Logical, Save :: block_hfbdiag_wel_device_proton_hfbqp_enabled = .False.
   Logical, Save :: hfbdiag_gpu_large_initialized = .False.
   Logical, Save :: hfbdiag_gpu_large_enabled = .False.
   Logical, Save :: hfbdiag_gpu_large_device_qp_initialized = .False.
@@ -866,6 +868,23 @@ Contains
     Call init_block_hfbdiag_wel_device_proton_qp_sync()
     block_hfbdiag_wel_device_proton_qp_sync_is_enabled = block_hfbdiag_wel_device_proton_qp_sync_enabled
   End Function block_hfbdiag_wel_device_proton_qp_sync_is_enabled
+  !=======================================================================
+  !> Initialize the unsafe WEL blocking proton HFB/QP device producer probe
+  !=======================================================================
+  Subroutine init_block_hfbdiag_wel_device_proton_hfbqp()
+    If(block_hfbdiag_wel_device_proton_hfbqp_initialized) Return
+    block_hfbdiag_wel_device_proton_hfbqp_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP', &
+         block_hfbdiag_wel_device_proton_hfbqp_enabled)
+    block_hfbdiag_wel_device_proton_hfbqp_initialized = .True.
+  End Subroutine init_block_hfbdiag_wel_device_proton_hfbqp
+  !=======================================================================
+  !> True only for explicit unsafe WEL blocking proton HFB/QP device probes
+  !=======================================================================
+  Logical Function block_hfbdiag_wel_device_proton_hfbqp_is_enabled()
+    Call init_block_hfbdiag_wel_device_proton_hfbqp()
+    block_hfbdiag_wel_device_proton_hfbqp_is_enabled = block_hfbdiag_wel_device_proton_hfbqp_enabled
+  End Function block_hfbdiag_wel_device_proton_hfbqp_is_enabled
   !=======================================================================
   !> Initialize the opt-in large-basis HFB diagonalization GPU switch
   !=======================================================================

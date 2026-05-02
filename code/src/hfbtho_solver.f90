@@ -1758,7 +1758,9 @@ Contains
 		                                 qpvec_column_shadow_target_matches, qpvec_column_shadow_column_target, qpvec_column_shadow_is_enabled, &
 		                                 rkak_golden_mode_is_enabled, qpvec_shadow_is_enabled, block_golden_target_matches, block_golden_handle, &
 		                                   block_gpu_takeover_is_enabled, block_gpu_compare_is_enabled, hfbdiag_gpu_is_enabled, block_hfbdiag_gpu_is_enabled, block_hfbdiag_wel_trace_is_enabled, &
-                                           block_hfbdiag_wel_device_unsafe_is_enabled, block_hfbdiag_wel_device_proton_qp_sync_is_enabled, &
+                                           block_hfbdiag_wel_device_unsafe_is_enabled, block_hfbdiag_wel_device_density_shadow_is_enabled, &
+                                           block_hfbdiag_wel_device_proton_qp_sync_is_enabled, &
+                                           block_hfbdiag_wel_device_proton_hfbqp_is_enabled, &
                                            hfbdiag_gpu_large_is_enabled, &
 		                                   force_cpu_densit_is_enabled, hfbdiag_gpu_large_device_qp_is_enabled, metadata_rkak_shadow_is_enabled, &
 		                                   metadata_rkak_shadow_target_matches, hfbdiag_trace_is_enabled, densit_gpu_large_is_enabled, &
@@ -1803,7 +1805,8 @@ Contains
 	                   block_hfb_shadow_active, &
 	                   block_hfbdiag_wel_trace_active, block_hfbdiag_wel_guarded, block_hfbdiag_wel_device_unsafe, &
                        block_qp_device_block_ready, block_qp_norm_bridge_active, block_qp_norm_cpu_input_active, &
-                       block_hfbdiag_wel_device_proton_qp_sync
+                       block_hfbdiag_wel_device_proton_qp_sync, block_hfbdiag_wel_device_proton_hfbqp, block_hfbdiag_device_scope, &
+                       block_proton_hfbqp_trace_block
     Character(Len=1) :: char1,char2,char3
     Character(Len=64) :: block_restart_qp_gate_reason
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
@@ -1884,6 +1887,9 @@ Contains
     block_hfbdiag_wel_guarded = .False.
     block_hfbdiag_wel_device_unsafe = .False.
     block_hfbdiag_wel_device_proton_qp_sync = .False.
+    block_hfbdiag_wel_device_proton_hfbqp = .False.
+    block_hfbdiag_device_scope = .False.
+    block_proton_hfbqp_trace_block = .False.
     block_qp_device_block_ready = .False.
     block_qp_norm_bridge_active = .False.
     block_qp_norm_cpu_input_active = .False.
@@ -1916,10 +1922,15 @@ Contains
     block_hfbdiag_wel_device_unsafe = block_hfbdiag_wel_trace_active .And. block_hfbdiag_wel_device_unsafe_is_enabled()
     block_hfbdiag_wel_device_proton_qp_sync = Any(nkblo_INI /= 0) .And. wel_file_read_attempted .And. &
          block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_proton_qp_sync_is_enabled()
+    block_hfbdiag_wel_device_proton_hfbqp = Any(nkblo_INI /= 0) .And. wel_file_read_attempted .And. &
+         block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &
+         (it == 2) .And. (iparenti(it) == 0) .And. (icanon == 0) .And. &
+         (numberCons == 0) .And. (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
+    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
-         (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active) .And. (numberCons == 0) .And. &
+         (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. (numberCons == 0) .And. &
          (.Not. projection_like_runtime) .And. &
-         ((.Not. Any(nkblo_INI /= 0)) .Or. blocking_hfbdiag_gpu_optin)) use_device_hfb_build = .True.
+         ((.Not. Any(nkblo_INI /= 0)) .Or. block_hfbdiag_device_scope)) use_device_hfb_build = .True.
     ! Negative Coulomb Gaussian/mixed branches still need strict trajectory
     ! localization. Keep them fully CPU-owned in production GPU-audit fallback.
     If(negative_coulomb_cpu_owned) use_device_hfb_build = .False.
@@ -1930,12 +1941,12 @@ Contains
        block_hfbdiag_wel_guarded = .True.
     End If
     If(.Not. use_device_hfb_build) takeover_enabled = .False.
-    If(blocking_hfbdiag_gpu_optin) takeover_enabled = .False.
+    If(blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp) takeover_enabled = .False.
     If(use_device_hfb_build .And. icanon == 0) qpvec_device_sync_enabled = qpvec_device_sync_is_enabled()
     If(use_device_hfb_build .And. icanon == 0) block_gpu_takeover_enabled = block_gpu_takeover_is_enabled()
     If(use_device_hfb_build .And. icanon == 0) block_gpu_compare_enabled = block_gpu_compare_is_enabled()
     If(hfbdiag_trace_enabled_local .And. Any(nkblo_INI /= 0)) Then
-       Write(*,'(a,9(a,i0,1x),12(a,l1,1x))') '[BLOCK_HFBDIAG_GATE]', &
+       Write(*,'(a,9(a,i0,1x),15(a,l1,1x))') '[BLOCK_HFBDIAG_GATE]', &
             'iter=', iiter, 'it=', it, 'iparenti=', iparenti(it), 'keyblo=', keyblo(it), &
             'nkblo_ini=', nkblo_INI(it,1), 'icanon=', icanon, 'numberCons=', numberCons, &
             'n00=', n00, 'debug_solver=', debug_solver, 'block_optin=', blocking_hfbdiag_gpu_optin, &
@@ -1943,10 +1954,24 @@ Contains
             'readwel_full=', read_wel_full_device_loop_active, 'projection=', projection_like_runtime, &
             'block_wel_trace=', block_hfbdiag_wel_trace_active, &
             'wel_device_unsafe=', block_hfbdiag_wel_device_unsafe, &
+            'proton_hfbqp=', block_hfbdiag_wel_device_proton_hfbqp, &
+            'device_scope=', block_hfbdiag_device_scope, &
             'wel_block_guard=', block_hfbdiag_wel_guarded, &
             'force_cpu_densit=', force_cpu_densit_is_enabled(), 'use_device=', use_device_hfb_build, &
             'qp_sync=', qpvec_device_sync_enabled
        Call Flush(6)
+       If(block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. Any(nkblo_INI /= 0) .And. (it == 2)) Then
+          Write(*,'(a,8(a,i0,1x),10(a,l1,1x))') '[BLOCK_PROTON_HFBQP_GATE]', &
+               'iter=', iiter, 'it=', it, 'iparenti=', iparenti(it), 'keyblo=', keyblo(it), &
+               'nkblo_ini=', nkblo_INI(it,1), 'icanon=', icanon, 'numberCons=', numberCons, 'n00=', n00, &
+               'requested=', block_hfbdiag_wel_device_proton_hfbqp_is_enabled(), &
+               'unsafe_env=', block_hfbdiag_wel_device_unsafe_is_enabled(), 'wel=', wel_file_read_attempted, &
+               'active=', block_hfbdiag_wel_device_proton_hfbqp, 'use_device=', use_device_hfb_build, &
+               'qp_sync=', qpvec_device_sync_enabled, 'brin_ready=', gpu_state_brin_is_ready(), &
+               'qp_ready_n=', gpu_state_qp_is_ready(1), 'qp_ready_p=', gpu_state_qp_is_ready(2), &
+               'density_shadow=', block_hfbdiag_wel_device_density_shadow_is_enabled()
+          Call Flush(6)
+       End If
        If(block_hfbdiag_wel_guarded) Then
           Write(*,'(a,1x,4(a,i0,1x),a)') '[BLOCK_HFBDIAG_WEL_GUARD]', &
                'iter=', iiter, 'it=', it, 'iparenti=', iparenti(it), 'nkblo_ini=', nkblo_INI(it,1), &
@@ -2325,7 +2350,7 @@ Contains
           qp_metadata_only_block = .False.
           qpvec_live_sync_enabled = qpvec_device_sync_enabled .And. &
                ((.Not. norm_to_improve) .Or. ((iparenti(it) /= 0) .And. (ib == ibiblo)) .Or. &
-                (blocking_hfbdiag_gpu_optin .And. (ib == ibiblo)))
+                (blocking_hfbdiag_gpu_optin .And. (ib == ibiblo)) .Or. block_hfbdiag_wel_device_proton_hfbqp)
 
 #if(USE_ESSL==0)
           !jalwork=26*nhfb; jlwork=10*nhfb
@@ -2401,6 +2426,7 @@ Contains
              qp_metadata_only_block = (icanon == 0) .And. qpvec_device_sync_enabled .And. (.Not. switch_on_temperature) .And. &
                   (numberCons == 0) .And. &
                   (.Not. qpvec_shadow_enabled) .And. (.Not. cpu_rkak_reference_needed) .And. &
+                  (.Not. block_hfbdiag_wel_device_proton_hfbqp) .And. &
                   ((iparenti(it) == 0) .Or. (blocked_block_known .And. ib /= ibiblo))
              If (qp_metadata_only_block) Then
                 ier = 0
@@ -2487,6 +2513,23 @@ Contains
                      block_hfbdiag_wel_device_unsafe .And. &
                      (read_wel_feedback_trace_active .Or. read_wel_broyden_trace_in_range(iiter)) .And. &
                      (it == 2) .And. (ib == 2 .Or. ib == 4 .Or. ib == 6 .Or. ib == 8)
+                block_proton_hfbqp_trace_block = (ier == 0) .And. block_hfbdiag_wel_device_proton_hfbqp .And. &
+                     (read_wel_feedback_trace_active .Or. read_wel_broyden_trace_in_range(iiter)) .And. &
+                     (ib == 2 .Or. ib == 4 .Or. ib == 6 .Or. ib == 8)
+                If(block_proton_hfbqp_trace_block) Then
+                   block_qp_norm_gpu_u_sq = Sum(qp_cols(1:nd,1:nd) * qp_cols(1:nd,1:nd))
+                   block_qp_norm_gpu_v_sq = Sum(qp_cols(nd+1:nhfb,1:nd) * qp_cols(nd+1:nhfb,1:nd))
+                   block_qp_norm_eval_sum = Sum(qp_eval(1:nd))
+                   Write(*,'(a,6(a,i0,1x),7(a,l1,1x),4(a,es24.16,1x))') '[BLOCK_PROTON_HFBQP_BLOCK]', &
+                        'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, 'info=', ier, &
+                        'use_device=', use_device_hfb_build, 'live_sync=', qpvec_live_sync_enabled, &
+                        'qp_sync=', qpvec_device_sync_enabled, 'brin_ready=', gpu_state_brin_is_ready(), &
+                        'qp_ready_n=', gpu_state_qp_is_ready(1), 'qp_ready_p=', gpu_state_qp_is_ready(2), &
+                        'density_shadow=', block_hfbdiag_wel_device_density_shadow_is_enabled(), &
+                        'u_sq=', block_qp_norm_gpu_u_sq, 'v_sq=', block_qp_norm_gpu_v_sq, &
+                        'eval_sum=', block_qp_norm_eval_sum, 'uv_offset=', Real(qpvec_block_uv_offset, pr)
+                   Call Flush(6)
+                End If
                 If(block_qp_norm_bridge_active) Then
                    If(Allocated(hfbmat)) Deallocate(hfbmat)
                    If(Allocated(diag_elems)) Deallocate(diag_elems)

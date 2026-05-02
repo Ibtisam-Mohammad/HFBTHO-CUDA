@@ -624,6 +624,35 @@ proton HFBdiag/QP generation, or the lack of a consistently device-owned proton 
 for blocking density/normalization. No blocking speedup, default promotion, automatic scan, or
 odd-A/odd-odd residency completion is claimed.
 
+2026-05-02 HFB-91 proton HFB/QP device-ownership attempt: tracked machine-readable evidence is in
+`metadata/hfb91_proton_hfbqp_device_attempt.json`. HFB-91 adds default-off
+`HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1`, active only with the existing unsafe
+`HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1` probe, to let the WEL-backed blocked-restart proton
+HFB/QP pass enter the device `qp_columns` path instead of relying on CPU-generated proton QP
+columns mirrored into device buffers. Production defaults, the guarded CPU-owned path, mixed
+`brin` restore probes, and automatic blocking scans are unchanged. Build
+`make -C code/src all USE_GPU=1 -B` passes with existing CUDA unused-variable warnings. The Cr50
+smoke `audit_runs/hfb91_proton_hfbqp_v1_cr50_smoke_20260502` passes (`16.2 s`,
+`ehfb=-542.724908`, sustained, H2D/D2H `0.174/17.278 MiB`). The guarded Cr51 rerun remains
+CPU-owned boundary evidence (`17.4 s`, `106/106`, energy diff `0`, tiny bursts, H2D/D2H
+`0.000/0.000 MiB`); `[BLOCK_PROTON_HFBQP_GATE]` reports `requested=T` but `unsafe_env=F`,
+`active=F`, and `use_device=F`. The unsafe proton-HFB/QP rerun makes the representative proton
+blocks device-owned (`[BLOCK_PROTON_HFBQP_BLOCK]` fires 1300 times; at iteration 41 `ib=2,4,6,8`
+all have `use_device=T`, `live_sync=T`, and `info=0`) and the density shadow remains host/device
+roundoff-clean without the CPU proton-QP mirror sync (`delta_raw_p=0`, `delta_norm_s_p=0`,
+`delta_piu_p=0`, `delta_final_p=0`, `delta_rhorho_point=0`, `delta_rhorho_aggregate=0`). It is
+still rejected: strict rows are `191/106`, timing is far slower than CPU (`82.1 s` versus
+`9.2 s`), and D2H grows to `68.653 MiB` dominated by `hfbdiag.qp_v_columns` and
+`hfbdiag.qp_u_columns` readback (`32.381 MiB/28849x` each). Final observables/components remain
+clean at printed precision (`overall_max_abs_diff_vs_cpu=1.756e-08`, selected finite-range,
+pairing, Coulomb, `rho_rho`, volume, and total-energy components unchanged), with no CUDA,
+cuSOLVER, NaN, illegal-access, or solver-failure markers. This proves the first narrow proton
+HFB/QP device-owned attempt is possible but not a repair. HFB-91 remains active; the next blocker
+is earlier shared-feedback/Broyden ownership or QP-column readback/scoring semantics under true
+neutron+proton device HFB/QP ownership, not density-shadow population or CPU proton QP mirroring.
+No blocking speedup, default promotion, automatic scan, or odd-A/odd-odd residency completion is
+claimed.
+
 2026-04-30 HFB-13 odd-proton blocking interpretation: `mn51_d1s_n08_blockp_specific` extends the same specific-blocking
 fallback coverage to the proton channel. The CPU baseline and guarded GPU-audit fallback select the same final proton blocked
 state: `block=4`, `state=1`, `Eqp=1.15718252`, `Dqpe=0.00000000`, `Ovlp=1.00000000`, label `3-[3,2,1]`. The guarded
