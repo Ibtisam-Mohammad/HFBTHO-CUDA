@@ -15,7 +15,8 @@
     "Gated GPU blocking overlap scoring on a live-synced selected QP block; an unready selected block now emits reason=qp_device_block_not_live_synced instead of using stale device QP columns.",
     "Fixed debug-only GPU overlap comparison scratch allocation so HFBTHO_BLOCK_GPU_COMPARE reports deltas instead of dereferencing an unallocated shadow array.",
     "Synced host brin into device brin for the default-off blocking device-HFB opt-in before WEL-backed hfbdiag, recorded as H2D:hfbdiag.blocking_brin_seed.",
-    "Added a durable [BLOCK_ROW_TRACE] convergence-scalar trace for blocked iterations under the existing HFBTHO_READ_WEL_BROYDEN_TRACE window so the row-tail boundary is preserved in hfbtho.out artifacts."
+    "Added a durable [BLOCK_ROW_TRACE] convergence-scalar trace for blocked iterations under the existing HFBTHO_READ_WEL_BROYDEN_TRACE window so the row-tail boundary is preserved in hfbtho.out artifacts.",
+    "Added a durable [BLOCK_BROYDEN_TRACE] brout/brin and post-update brin pair trace for blocked CPU-Broyden fallback iterations so the pre-Broyden residual and Broyden cadence boundary are preserved in hfbtho.out artifacts."
   ],
   "cpu_control": {
     "command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking --case cr51_d1s_n08_blockn_specific --mode cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502",
@@ -222,5 +223,81 @@
       "interpretation": "The opt-in path keeps the correct blocked state and clean final observables/components, but the blocked-phase convergence scalar stays above the same epsi threshold in the late row window where the CPU/default path has already exited. This localizes the remaining rejected path to device-HFB-produced brin/residual roundoff feeding the blocked-phase convergence-tail decision, not candidate selection, finite-range components, or final observable physics."
     }
   },
-  "acceptance_interpretation": "HFB-91 is not complete: odd-A/odd-odd automatic or specific blocking GPU residency, candidate-scan speedup, and default promotion remain blocked. This issue records a safe default-off diagnostic gate, fixes a debug-only comparison crash, repairs the WEL-backed brin-to-device-HFB seed so the opt-in now selects the correct blocked state and final physics, and narrows the remaining rejected path to a blocked-phase convergence scalar threshold: default exits at iteration 42 with si below epsi, while the opt-in remains above epsi through the traced late row window."
+  "broyden_pair_trace_r20": {
+    "committed": true,
+    "required_smoke": {
+      "command": "python tools/gpu_serial_run.py --name hfb91-blocking-cr50-smoke-r20 -- python tools/gogny_truth_set.py run --exe /tmp/hfbtho_gpu_hfb91_blocking_r20 --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_blocking_cr50_smoke_r20_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.3,
+      "ehfb": -542.724908,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.173,
+      "d2h_mib": 15.935
+    },
+    "default_broyden_pair_trace": {
+      "command": "python tools/gpu_serial_run.py --name hfb91-cr51-blockn-default-broyden-pair-r20 -- env HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking_r20 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_default_broyden_pair_r20_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 8.6,
+      "rows": "106/106",
+      "row_status": 0,
+      "ehfb": -552.739449,
+      "energy_diff": 0,
+      "reported_speedup": 0.965,
+      "gpu_shape": "tiny_bursts",
+      "active10_pct": 0.0,
+      "max_memory_mib": 2921,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "exit_trace": "[BLOCK_ROW_TRACE] iter=42 mini=1 maxi=200 si=9.8894759048562264E-10 epsi=1.0000000000000001E-09 bet=-4.5935415151159564E-02 mix=B exit=T conv=T blocking=T",
+      "pre_broyden_trace": "[BLOCK_BROYDEN_TRACE] iter=42 stage=pre_cpu_broyden_residual left=brout right=brin n=5340 si=9.8894759048562264E-10 diff_max=9.8894759048562264E-10 mix=B do_mixing=T field_device=F brin_ready=F brout_d2h=F brin_h2d=F",
+      "post_broyden_trace": "[BLOCK_BROYDEN_TRACE] iter=42 stage=post_cpu_broyden_brin_update left=post_brin right=pre_brin n=5340 si=9.8894759048562264E-10 diff_max=1.2504544581579868E-10 mix=B do_mixing=T field_device=F brin_ready=F brout_d2h=F brin_h2d=F",
+      "interpretation": "The CPU-owned default boundary takes the same CPU-Broyden fallback branch and exits because the pre-Broyden brout-brin residual drops below epsi at iteration 42."
+    },
+    "optin_wel_device_hfb_broyden_pair_trace": {
+      "command": "python tools/gpu_serial_run.py --name hfb91-cr51-blockn-wel-broyden-pair-r20 -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking_r20 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_wel_broyden_pair_r20_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 44.6,
+      "cpu_elapsed_sec": 8.3,
+      "reported_speedup": 0.186,
+      "rows": "200/106",
+      "row_status": 1,
+      "ehfb": -552.739449,
+      "energy_diff": 0,
+      "gpu_shape": "sustained",
+      "active10_pct": 74.4,
+      "max_memory_mib": 2967,
+      "h2d_mib": 5.622,
+      "d2h_mib": 12.181,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_v_columns:5.9MiB/5253x",
+        "D2H:hfbdiag.qp_u_columns:5.9MiB/5253x",
+        "H2D:hfbdiag.blocking_brin_seed:5.6MiB/138x"
+      ],
+      "selected_neutron_block": "block=4 state=1 Eqp=2.40443325-2.40443326 Dqpe=0.37705553 Ovlp=1.00000000 label=3-[3,2,1]",
+      "overall_max_abs_diff_vs_cpu": 1.0e-6,
+      "selected_component_max_deltas": {
+        "requested_part_numbers": 0.0,
+        "unprojected_part_numbers": 0.0,
+        "pairing_energy": 0.0,
+        "finite_range_direct": 0.0,
+        "finite_range_exchange": 0.0,
+        "finite_range_total": 0.0,
+        "finite_range_pairing": 0.0,
+        "total_energy": 0.0
+      },
+      "trace_samples": [
+        "iter=42 pre_cpu_broyden_residual si=7.9668751595818321E-09 diff_max=7.9668751595818321E-09 post_brin_update_diff_max=6.9766059596076957E-10 mix=B do_mixing=T brin_ready=T",
+        "iter=43 pre_cpu_broyden_residual si=4.0934082790045068E-09 diff_max=4.0934082790045068E-09 post_brin_update_diff_max=2.2531310150952777E-10 mix=B do_mixing=T brin_ready=T",
+        "iter=54 pre_cpu_broyden_residual si=1.9837003151224053E-09 diff_max=1.9837003151224053E-09 post_brin_update_diff_max=1.2136780469518271E-10 mix=B do_mixing=T brin_ready=T",
+        "iter=56 pre_cpu_broyden_residual si=6.3299978592112893E-09 diff_max=6.3299978592112893E-09 post_brin_update_diff_max=3.9740655211062403E-11 mix=B do_mixing=T brin_ready=T",
+        "iter=59 pre_cpu_broyden_residual si=1.2395489079608524E-09 diff_max=1.2395489079608524E-09 post_brin_update_diff_max=1.0153655694011832E-10 mix=B do_mixing=T brin_ready=T",
+        "iter=60 pre_cpu_broyden_residual si=4.2458125903976907E-09 diff_max=4.2458125903976907E-09 post_brin_update_diff_max=3.6273206660553114E-11 mix=B do_mixing=T brin_ready=T"
+      ],
+      "interpretation": "The opt-in path still selects the correct neutron block and keeps final observables/components clean, but the strict row tail is rejected. The same CPU-Broyden fallback cadence is used as default (`mix=B`, `do_mixing=T`, no brout D2H or brin H2D inside the CPU-Broyden call). The row scalar equals the pre-Broyden brout-brin residual diff_max and is already above epsi before Broyden; post-Broyden brin-update deltas are smaller. This narrows the blocker to the device-HFB-produced pre-Broyden residual/feedback trajectory, not Broyden branch/cadence, selected-state handoff, overlap scoring, final components, or final observables."
+    }
+  },
+  "acceptance_interpretation": "HFB-91 is not complete: odd-A/odd-odd automatic or specific blocking GPU residency, candidate-scan speedup, and default promotion remain blocked. This issue records a safe default-off diagnostic gate, fixes a debug-only comparison crash, repairs the WEL-backed brin-to-device-HFB seed so the opt-in now selects the correct blocked state and final physics, and narrows the remaining rejected path to the device-HFB-produced pre-Broyden residual/feedback trajectory: default exits at iteration 42 with pre-Broyden brout-brin residual below epsi, while the opt-in enters CPU Broyden with above-epsi residuals through the traced late row window under the same Broyden branch/cadence."
 }

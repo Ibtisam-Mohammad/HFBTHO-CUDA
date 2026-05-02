@@ -134,7 +134,7 @@ Module HFBTHO_solver
 
   Private heading,thoalloc,realloc,preparer,iter,hfbdiag,ALambda,resu,initialize_HFBTHO_SOLVER,base0,base,nucleus, &
           coulom1,coulom,coulom_test,DENSIT,field,constraining_field,recompute_coulomb_expansion,broyden_min,expect, &
-          Constraint_or_not,getLagrange,requested_blocked_level,handle_blocking
+          Constraint_or_not,getLagrange,requested_blocked_level,handle_blocking,block_broyden_pair_trace_report
 
 Contains
   !=======================================================================
@@ -7516,6 +7516,11 @@ Contains
           If(read_wel_broyden_trace_active) Then
              Call read_wel_broyden_trace_state_report(iiter, 'pre_broyden', brout(1:read_wel_broyden_size), &
                   brin(1:read_wel_broyden_size))
+             If(Any(nkblo_INI /= 0)) Call block_broyden_pair_trace_report(iiter, 'pre_cpu_broyden_residual', &
+                  'brout', 'brin', brout(1:read_wel_broyden_size), brin(1:read_wel_broyden_size), &
+                  Maxval(Abs(brout(1:read_wel_broyden_size) - brin(1:read_wel_broyden_size))), bbroyden, DoMixing, &
+                  gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
+                  brin_h2d_after_cpu_mix)
           End If
           If(neck_constraints) Then
              Call broyden_min(nhhdim4+lambdaMax+2, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
@@ -7526,6 +7531,10 @@ Contains
              Call read_wel_broyden_trace_result_report(iiter, si, bbroyden)
              Call read_wel_broyden_trace_delta_report(iiter, 'brin_update', 'post_brin', 'pre_brin', &
                   brin(1:read_wel_broyden_size), read_wel_trace_brin_before)
+             If(Any(nkblo_INI /= 0)) Call block_broyden_pair_trace_report(iiter, 'post_cpu_broyden_brin_update', &
+                  'post_brin', 'pre_brin', brin(1:read_wel_broyden_size), read_wel_trace_brin_before, &
+                  si, bbroyden, DoMixing, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                  brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
              If(Allocated(read_wel_trace_device_brout)) Deallocate(read_wel_trace_device_brout)
              If(Allocated(read_wel_trace_brout_before)) Deallocate(read_wel_trace_brout_before)
              If(Allocated(read_wel_trace_brin_before)) Deallocate(read_wel_trace_brin_before)
@@ -7785,6 +7794,60 @@ Contains
     End If
 
   End Subroutine recompute_coulomb_expansion
+
+  !=======================================================================
+  !> Durable compact trace for blocked CPU-Broyden residual/update pairs.
+  !=======================================================================
+  Subroutine block_broyden_pair_trace_report(iteration, stage, left_label, right_label, left_vals, right_vals, &
+       si_value, mix_label, do_mixing, field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+    Integer(ipr), Intent(In) :: iteration
+    Character(*), Intent(In) :: stage, left_label, right_label
+    Real(pr), Intent(In) :: left_vals(:), right_vals(:)
+    Real(pr), Intent(In) :: si_value
+    Character(1), Intent(In) :: mix_label
+    Logical, Intent(In) :: do_mixing, field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+
+    Integer(ipr) :: i, n, imax, iw
+    Real(pr) :: diff, diff_abs, left_l2, right_l2, diff_l2, diff_max, diff_sum, diff_wsum
+
+    n = Min(Size(left_vals), Size(right_vals))
+    If(n <= 0) Return
+
+    left_l2 = zero
+    right_l2 = zero
+    diff_l2 = zero
+    diff_max = zero
+    diff_sum = zero
+    diff_wsum = zero
+    imax = 1
+    Do i=1,n
+       diff = left_vals(i) - right_vals(i)
+       diff_abs = Abs(diff)
+       left_l2 = left_l2 + left_vals(i) * left_vals(i)
+       right_l2 = right_l2 + right_vals(i) * right_vals(i)
+       diff_l2 = diff_l2 + diff * diff
+       diff_sum = diff_sum + diff
+       diff_wsum = diff_wsum + diff * Real(i, Kind=pr)
+       If(diff_abs > diff_max) Then
+          diff_max = diff_abs
+          imax = i
+       End If
+    End Do
+    left_l2 = Sqrt(left_l2)
+    right_l2 = Sqrt(right_l2)
+    diff_l2 = Sqrt(diff_l2)
+
+    Do iw=lout,lfile
+       Write(iw,'(a,1x,a,i0,1x,3(a,a,1x),a,i0,1x,6(a,es24.16,1x),a,i0,1x,a,es24.16,1x,a,a1,1x,5(a,l1,1x))') &
+            '[BLOCK_BROYDEN_TRACE]', 'iter=', iteration, 'stage=', Trim(stage), 'left=', Trim(left_label), &
+            'right=', Trim(right_label), 'n=', n, 'si=', si_value, 'left_l2=', left_l2, 'right_l2=', right_l2, &
+            'diff_l2=', diff_l2, 'diff_max=', diff_max, 'diff_sum=', diff_sum, 'diff_idx=', imax, &
+            'diff_val=', left_vals(imax) - right_vals(imax), 'mix=', mix_label, 'do_mixing=', do_mixing, &
+            'field_device=', field_device, 'brin_ready=', brin_ready, 'brout_d2h=', brout_d2h_for_cpu_mix, &
+            'brin_h2d=', brin_h2d_after_cpu_mix
+    End Do
+  End Subroutine block_broyden_pair_trace_report
+
   !=======================================================================
   !> This routine implemented the modified Broyden's method of REf. \cite johnson1988modified
   !> Adopted from: (C) 2001 PWSCF group
