@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-92",
-  "updated_utc": "2026-05-02T12:02:20Z",
+  "latest_issue": "HFB-93",
+  "updated_utc": "2026-05-02T12:06:55Z",
   "purpose": "Single machine-readable Gogny capability ledger for governor task selection and promotion gating.",
   "source_of_truth": {
     "roadmap": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
@@ -51,6 +51,22 @@
     ],
     "non_promotion_rule": "Final-only CPU reporting may be scientifically harmless, but it cannot be counted as GPU residency, speedup, or default-promotion evidence. Repeated post-processing or projection-like work that dominates a workflow must be separately validated or kept outside the promoted envelope.",
     "tho_projection_policy": "Strict Gogny THO/projection remains outside the promoted Gogny envelope until a representative strict Gogny case exists and passes row, final-observable, component, timing, transfer, and residency gates."
+  },
+  "speed_layer_boundary": {
+    "issue": "HFB-93",
+    "metadata": "metadata/hfb93_launch_stream_speed_layer.json",
+    "accepted_opt_in_large_d1s": [
+      "HFBTHO_HFBDIAG_BATCH_STREAMS=4",
+      "HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1",
+      "HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1"
+    ],
+    "accepted_cases": [
+      "zr100_n20_gogny_nocoul",
+      "sn120_d1s_n20_nocoul",
+      "run_000014_style_large_d1s"
+    ],
+    "promotion_scope": "Opt-in speed-layer evidence for tested large even-even no-Coulomb D1S paths only.",
+    "non_promotion_rule": "CUDA graphs, allocation-lifetime rewrites, guarded mirror_none timing deltas, fallback variants, row-drifting variants, and debug traces are not default-promotion evidence without fresh row/final-observable/component, timing, memory, transfer, and residency gates."
   },
   "status_definitions": {
     "cpu_baseline": "CPU-authoritative baseline exists and can be used for comparison.",
@@ -468,6 +484,12 @@
       "state": "rejected",
       "evidence": "HFB-92 records that final-observable comparison coverage is ready, but final-only CPU reporting, output formatting, and post-loop validation artifacts do not prove hot-loop GPU ownership. Strict Gogny THO/projection remains missing and outside the promoted envelope.",
       "next_action": "Publication or promotion claims must name whether final-observable work is GPU-resident, final-only CPU reporting, or an excluded THO/projection-like workflow."
+    },
+    {
+      "id": "speed_layer_as_default_without_fresh_gates",
+      "state": "rejected",
+      "evidence": "HFB-93 records accepted opt-in large-D1S speed-layer evidence for stream4 queue-all plus greedy balance: Zr100 186.5 s with 46/46 rows and active10 90.4%, Sn120 330.1 s with 94/94 rows and active10 95.2%, and run_000014-style composition evidence at 350.8 s. These are not broad default-promotion evidence and do not cover fallback, row-drifting, or non-D1S variants.",
+      "next_action": "Default speed-layer promotion requires current-source Sn/Zr/run_000014-style serialized validation plus memory, transfer, residency, and remaining brout/brin bridge decisions."
     }
   ],
   "governor_selection_rules": [
@@ -475,6 +497,7 @@
     "Treat READ/WEL device-field/full-loop work as high-risk opt-in localization only until strict rows or policy are resolved.",
     "Treat HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NORM and HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS as debug bridge flags only; they require an explicit READ/WEL Broyden debug context and never count as production GPU-reduction evidence.",
     "Treat final-only CPU reporting as an allowed publication boundary only when explicitly labeled; never use it as speedup, hot-loop residency, or default-promotion evidence.",
+    "Treat stream4 queue-all plus greedy balance as the current opt-in large-D1S speed-layer baseline, not a broad default; require fresh current-source validation before CUDA graph, allocation-lifetime, or default-speed promotion issues.",
     "Do not schedule a speedup/promotion issue from a fallback-boundary, shadow-debug, or rejected capability entry.",
     "A candidate default-promotion issue must name the exact capability id, accepted cases, row/final-observable/component gates, residency owner trace, timing baseline, and excluded variants.",
     "If evidence conflicts, trust the newest checked-in roadmap/metadata entry and require a fresh CPU-authoritative comparison."

@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-93",
+  "updated_utc": "2026-05-02T12:06:55Z",
+  "classification": "large_d1s_stream_orchestration_speed_layer_boundary",
+  "source_code_changes": false,
+  "build_required": false,
+  "new_gpu_validation_required": false,
+  "default_promotion": false,
+  "speedup_claim": "accepted only for previously validated opt-in large even-even D1S queue-balanced stream4 candidates",
+  "gpu_residency_completion": false,
+  "current_accepted_speed_layer": {
+    "mechanism": "HFBTHO_HFBDIAG_BATCH_STREAMS=4 with HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1 and HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1",
+    "implementation_status": "already implemented before HFB-93; HFB-93 records the milestone boundary and promotion limits",
+    "production_default": false,
+    "cuda_graphs_implemented": false,
+    "persistent_workspace_status": "stream-local HFBdiag workspaces are cached; broader allocation-lifetime and CUDA-graph work remains future gated optimization"
+  },
+  "evidence_sources": {
+    "roadmap": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "hfb45_zr100_summary": "audit_runs/hfb45_zr100_queue_balance_20260429/suite_summary.tsv",
+    "hfb45_sn120_summary": "audit_runs/hfb45_sn120_queue_balance_20260429/suite_summary.tsv",
+    "hfb86_zr100_ro_only_summary": "audit_runs/hfb86_zr100_stream4_balanced_roonly_20260502/suite_summary.tsv",
+    "hfb86_zr100_mirror_none_summary": "audit_runs/hfb86_zr100_stream4_balanced_mirror_none_20260502/suite_summary.tsv",
+    "hfb86_sn120_ro_only_summary": "audit_runs/hfb86_sn120_stream4_balanced_roonly_20260502/suite_summary.tsv",
+    "hfb86_sn120_mirror_none_summary": "audit_runs/hfb86_sn120_stream4_balanced_mirror_none_20260502/suite_summary.tsv"
+  },
+  "accepted_opt_in_results": [
+    {
+      "case": "zr100_n20_gogny_nocoul",
+      "profile": "stream4-fast-large-candidate plus queue_all plus queue_balance",
+      "status": "ended_without_errors",
+      "elapsed_sec": 186.5,
+      "cpu_baseline_sec": 591.9,
+      "speedup_vs_cpu": 3.174,
+      "speedup_vs_queue_all": 1.075,
+      "speedup_vs_prior_stream4_best": 1.047,
+      "rows": "46/46",
+      "row_status": 0,
+      "energy_diff": -9.99999883788e-7,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 97.2,
+      "gpu_active10_pct": 90.4,
+      "gpu_max_memory_mib": 4858,
+      "h2d_mib": 2.323,
+      "d2h_mib": 6.567,
+      "top_remaining_transfer_sites": [
+        "H2D:gamdel.brin_cpu_mix:2.2MiB/1x",
+        "D2H:gamdel.brout_no_mixing:2.2MiB/1x",
+        "D2H:gamdel.brout_no_mixing_fallback:2.2MiB/1x"
+      ],
+      "interpretation": "Accepted opt-in orchestration/critical-path win for the tested independent large D1S case."
+    },
+    {
+      "case": "sn120_d1s_n20_nocoul",
+      "profile": "stream4-fast-large-candidate plus queue_all plus queue_balance",
+      "status": "ended_without_errors",
+      "elapsed_sec": 330.1,
+      "cpu_baseline_sec": 1243.5,
+      "speedup_vs_cpu": 3.767,
+      "speedup_vs_queue_all": 1.084,
+      "rows": "94/94",
+      "row_status": 0,
+      "energy_diff": -1.99999999495e-6,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 97.1,
+      "gpu_active10_pct": 95.2,
+      "gpu_max_memory_mib": 4850,
+      "h2d_mib": 2.393,
+      "d2h_mib": 9.297,
+      "top_remaining_transfer_sites": [
+        "D2H:densit.ro:3.6MiB/94x",
+        "H2D:gamdel.brin_cpu_mix:2.2MiB/1x",
+        "D2H:gamdel.brout_no_mixing:2.2MiB/1x"
+      ],
+      "interpretation": "Accepted opt-in speed-layer result for the tested Sn120-style large D1S path; later HFB-86 shows density mirror removal composes but gives only tiny timing gains."
+    },
+    {
+      "case": "run_000014_style_large_d1s",
+      "profile": "stream4 plus combined large expect/field path",
+      "elapsed_sec": 350.8,
+      "speedup_vs_434_sec_large_pack_baseline": 1.237,
+      "speedup_vs_470_sec_default_baseline": 1.340,
+      "gpu_shape": "sustained",
+      "h2d_mib": 2.393,
+      "d2h_mib": 8.364,
+      "interpretation": "Existing roadmap evidence shows the speed layer composes on a run_000014-style large D1S input, but the legacy extracted reference still carries a known row-count mismatch; rerun before default promotion."
+    }
+  ],
+  "non_promotion_boundaries": [
+    {
+      "boundary": "cuda_graphs",
+      "state": "not_implemented",
+      "reason": "No CUDA graph path is currently accepted; graph capture should only be evaluated behind physics-clean gates."
+    },
+    {
+      "boundary": "mirror_none_as_speed_layer",
+      "state": "not_promoted",
+      "reason": "HFB-86 guarded mirror_none reduces D2H and remains final-observable/component clean, but timing gains are tiny: Zr100 179.7 -> 177.7 s and Sn120 318.2 -> 317.7 s. Sn120 also keeps the inherited strict reference-row boundary."
+    },
+    {
+      "boundary": "small_or_variant_paths",
+      "state": "not_generalized",
+      "reason": "Blocking, finite-temperature, constraints, READ/WEL, THO/projection, and non-D1S paths remain governed by their own physics gates; performance-layer evidence cannot override fallback or strict-row boundaries."
+    },
+    {
+      "boundary": "default_promotion",
+      "state": "not_promoted",
+      "reason": "The queue-balanced stream4 speed layer is accepted as opt-in for tested large even-even no-Coulomb D1S cases, but broader default promotion still needs current-source row policy, force/variant coverage, memory budget, and remaining brout/brin bridge decisions."
+    }
+  ],
+  "acceptance_interpretation": {
+    "accepted": [
+      "Zr100 and Sn120 large D1S opt-in stream4 queue-balanced runs show improved wall time and sustained high GPU activity without physics drift.",
+      "The run_000014-style large D1S roadmap evidence shows the same speed layer composes, but needs a current rerun before any default-promotion claim.",
+      "Remaining CPU orchestration and transfer sites are explicitly named rather than hidden."
+    ],
+    "not_accepted": [
+      "No CUDA graph, broad allocation-lifetime, or default GPU promotion is claimed.",
+      "No speedup is inferred for fallback, row-drifting, debug-only, or unvalidated variants.",
+      "No new GPU validation was run for HFB-93 because this issue records the existing accepted speed-layer evidence and boundaries."
+    ],
+    "next_gate": "Before a default speed-layer promotion, rerun current-source Sn120/Zr100/run_000014-style representatives through serialized validation with row/final-observable/component gates, memory budgets, transfer summaries, and an explicit decision on remaining brout/brin and density mirror bridges."
+  }
+}
