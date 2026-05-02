@@ -4098,19 +4098,26 @@ Contains
 #if defined(USE_GPU)
     If(block_hfbdiag_wel_device_proton_qp_sync .And. (it == 2) .And. (icanon == 0) .And. &
          (numberCons == 0) .And. (.Not. projection_like_runtime) .And. (.Not. switch_on_temperature)) Then
-       ! HFB-91 diagnostic/probe only: the unsafe WEL-backed neutron
-       ! selected-QP path can live-sync neutron QP columns to persistent
-       ! device buffers, while the proton hfbdiag pass remains CPU-owned.
-       ! Mirror the finalized CPU proton QP columns into the same persistent
-       ! device buffers so densit() can perform a cross-isospin device-density
-       ! shadow. This is not a production ownership claim.
-       Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, &
-            'block_density_shadow.proton_qp_sync')
+       If(block_hfbdiag_wel_device_densit .And. block_hfbdiag_wel_device_proton_hfbqp) Then
+          ! HFB-101 opt-in only: proton HFB/QP live-sync already writes QP
+          ! amplitudes into the persistent device buffers.  Refresh only scalar
+          ! metadata here; copying host V/U would overwrite device columns with
+          ! stale/zero CPU arrays before GPU densit().
+          Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, &
+               'block_density_shadow.proton_qp_metadata', .True., reuse_structure=.False., sync_temperature=.False.)
+       Else
+          ! HFB-91 diagnostic/probe only: mirror finalized CPU proton QP columns
+          ! into the same persistent device buffers for cross-isospin density
+          ! shadowing. This branch is not a production ownership claim.
+          Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, &
+               'block_density_shadow.proton_qp_sync')
+       End If
        If(hfbdiag_trace_enabled_local) Then
-          Write(*,'(a,6(a,i0,1x),4(a,l1,1x))') '[BLOCK_DEVICE_DENSITY_PROTON_SYNC]', &
+          Write(*,'(a,6(a,i0,1x),5(a,l1,1x))') '[BLOCK_DEVICE_DENSITY_PROTON_SYNC]', &
                'iter=', iiter, 'it=', it, 'kl=', kl, 'klmax=', klmax(it), 'keyblo=', keyblo(it), &
                'nkblo_ini=', nkblo_INI(1,1), 'unsafe=', block_hfbdiag_wel_device_unsafe_is_enabled(), &
                'sync_env=', block_hfbdiag_wel_device_proton_qp_sync_is_enabled(), &
+               'preserve_device_qp=', block_hfbdiag_wel_device_densit .And. block_hfbdiag_wel_device_proton_hfbqp, &
                'qp_ready_n=', gpu_state_qp_is_ready(1), 'qp_ready_p=', gpu_state_qp_is_ready(2)
           Call Flush(6)
        End If

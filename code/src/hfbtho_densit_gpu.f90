@@ -44,12 +44,20 @@ Contains
     Real(pr) :: s_gpu, sd_gpu, piu, density_sums(4)
     
     ! Device buffers selected per isospin
-    Type(C_Ptr) :: d_RVqp, d_RUqp, d_kpwi
+    Type(C_Ptr) :: d_RVqp, d_RUqp, d_kpwi, d_kqp, d_fT
     
     ! Dimensions for constants
     Integer(ipr) :: dim_QHLA_1, dim_QHLA_2, n_ka
+    Integer(ipr) :: trace_ib, trace_k1, trace_k2, trace_kmid, trace_k, trace_blocked_k0
+    Logical :: hfb101_densit_input_trace
+    Real(pr), Allocatable :: trace_rv(:), trace_ru(:), trace_ft(:)
+    Integer(ipr), Allocatable :: trace_kpwi(:), trace_kqp(:)
+    Real(pr) :: host_rv_abs, host_ru_abs, host_rv_sq, host_ru_sq
+    Real(pr) :: dev_rv_abs, dev_ru_abs, dev_rv_sq, dev_ru_sq
 
     success = .False.
+    hfb101_densit_input_trace = hfb101_densit_input_trace_is_enabled() .And. &
+         block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_densit_is_enabled()
 
     ! Skip if no particles
     If (npr_INI(1) == 0 .and. npr_INI(2) == 0) Then
@@ -225,10 +233,14 @@ Contains
              d_RVqp = d_RVqpN_persist
              d_RUqp = d_RUqpN_persist
              d_kpwi = d_KpwiN_persist
+             d_kqp = d_KqpN_persist
+             d_fT = d_fn_T_persist
           Else
              d_RVqp = d_RVqpP_persist
              d_RUqp = d_RUqpP_persist
              d_kpwi = d_KpwiP_persist
+             d_kqp = d_KqpP_persist
+             d_fT = d_fp_T_persist
           End If
           If (.Not. gpu_state_qp_is_ready(it)) Then
              If (it == 1) Then
@@ -248,6 +260,59 @@ Contains
           c_offset = Int((it - 1), C_Int) * c_nghl
           dim_QHLA_1 = Size(QHLA_opt, 1)
 
+          If(hfb101_densit_input_trace .And. it == 2) Then
+             Allocate(trace_rv(c_n_RVqp), trace_ru(c_n_RVqp), trace_kpwi(c_n_states), trace_kqp(c_n_states), trace_ft(c_n_states))
+             Call gpu_get_matrix_d2h(c_n_RVqp, 1_C_Int, d_RVqp, trace_rv)
+             Call gpu_get_matrix_d2h(c_n_RVqp, 1_C_Int, d_RUqp, trace_ru)
+             Call gpu_copy_integers_d2h(c_n_states, d_kpwi, trace_kpwi)
+             Call gpu_copy_integers_d2h(c_n_states, d_kqp, trace_kqp)
+             Call gpu_get_matrix_d2h(c_n_states, 1_C_Int, d_fT, trace_ft)
+             host_rv_abs = Sum(Abs(p_RVqp))
+             host_ru_abs = Sum(Abs(p_RUqp))
+             host_rv_sq = Sum(p_RVqp * p_RVqp)
+             host_ru_sq = Sum(p_RUqp * p_RUqp)
+             dev_rv_abs = Sum(Abs(trace_rv))
+             dev_ru_abs = Sum(Abs(trace_ru))
+             dev_rv_sq = Sum(trace_rv * trace_rv)
+             dev_ru_sq = Sum(trace_ru * trace_ru)
+             Write(*,'(a,1x,8(a,i0,1x),5(a,l1,1x),8(a,es24.16,1x))') '[HFB101_DENSIT_INPUT]', &
+                  'iter=', iiter, 'it=', it, 'nuv=', c_n_RVqp, 'n_states=', c_n_states, &
+                  'nb=', nb, 'keyblo=', keyblo(it), 'blocked_state=', blo123d(it), 'npr=', npr_INI(it), &
+                  'qp_ready=', gpu_state_qp_is_ready(it), 'switch_temp=', switch_on_temperature, &
+                  'unsafe=', block_hfbdiag_wel_device_unsafe_is_enabled(), &
+                  'densit_env=', block_hfbdiag_wel_device_densit_is_enabled(), &
+                  'proton_sync=', block_hfbdiag_wel_device_proton_qp_sync_is_enabled(), &
+                  'host_rv_abs=', host_rv_abs, 'dev_rv_abs=', dev_rv_abs, &
+                  'host_ru_abs=', host_ru_abs, 'dev_ru_abs=', dev_ru_abs, &
+                  'host_rv_sq=', host_rv_sq, 'dev_rv_sq=', dev_rv_sq, &
+                  'host_ru_sq=', host_ru_sq, 'dev_ru_sq=', dev_ru_sq
+             Do trace_ib = 1, nb
+                If(kd(trace_ib,it) <= 0) Cycle
+                trace_k1 = ka(trace_ib,it) + 1
+                trace_k2 = ka(trace_ib,it) + kd(trace_ib,it)
+                trace_kmid = (trace_k1 + trace_k2) / 2
+                trace_blocked_k0 = 0
+                If(keyblo(it) > 0) Then
+                   If(bloblo(keyblo(it),it) == trace_ib) trace_blocked_k0 = blo123d(it)
+                End If
+                Do trace_k = trace_k1, trace_k2, Max(1, trace_k2 - trace_k1)
+                   If(trace_k < 1 .Or. trace_k > c_n_states) Cycle
+                   Write(*,'(a,1x,10(a,i0,1x),3(a,es24.16,1x))') '[HFB101_DENSIT_META]', &
+                        'iter=', iiter, 'it=', it, 'ib=', trace_ib, 'k=', trace_k, &
+                        'ka=', ka(trace_ib,it), 'kd=', kd(trace_ib,it), &
+                        'blocked_k0=', trace_blocked_k0, &
+                        'kpwi_host=', p_Kpwi(trace_k), 'kpwi_dev=', trace_kpwi(trace_k), &
+                        'kqp_dev=', trace_kqp(trace_k), 'ft_dev=', trace_ft(trace_k), &
+                        'rv_dev=', trace_rv(Max(1, Min(c_n_RVqp, trace_kpwi(trace_k) + 1))), &
+                        'ru_dev=', trace_ru(Max(1, Min(c_n_RVqp, trace_kpwi(trace_k) + 1)))
+                   If(trace_k2 == trace_k1) Exit
+                   If(trace_k == trace_kmid) Exit
+                End Do
+             End Do
+             Deallocate(trace_rv, trace_ru, trace_kpwi, trace_kqp, trace_ft)
+             Call Flush(6)
+          End If
+
           Call gpu_launch_densit(c_nghl, c_nb, c_n_states, &
                 d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, d_aka_persist, &
                 d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
@@ -260,6 +325,12 @@ Contains
        
        ! 4. Reduce normalization scalars on the device
        Call gpu_sum_density_columns(c_nghl, d_ro_persist, d_dro_persist, density_sums)
+       If(hfb101_densit_input_trace) Then
+          Write(*,'(a,1x,4(a,es24.16,1x))') '[HFB101_DENSIT_SUMS]', &
+               'sum_ro_n=', density_sums(1), 'sum_ro_p=', density_sums(2), &
+               'sum_dro_n=', density_sums(3), 'sum_dro_p=', density_sums(4)
+          Call Flush(6)
+       End If
 
        ! 5. Calculate Scalar Factors & Normalize on GPU
        varmas = 0.0_pr
@@ -347,5 +418,19 @@ Contains
     success = .True.
     
   End Subroutine compute_densit_gpu
+
+  Logical Function hfb101_densit_input_trace_is_enabled()
+    Character(Len=32) :: value
+    Integer :: status
+
+    hfb101_densit_input_trace_is_enabled = .False.
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_DENSIT_INPUT_TRACE', value, Status=status)
+    If(status == 0) Then
+       Select Case(Trim(AdjustL(value)))
+       Case('1','T','t','TRUE','true','True','Y','y','YES','yes','Yes')
+          hfb101_densit_input_trace_is_enabled = .True.
+       End Select
+    End If
+  End Function hfb101_densit_input_trace_is_enabled
 
 End Module HFBTHO_Densit_GPU
