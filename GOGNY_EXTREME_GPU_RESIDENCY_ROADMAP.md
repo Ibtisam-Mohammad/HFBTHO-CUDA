@@ -502,6 +502,28 @@ device-HFB QP column numerical/normalization semantics feeding CPU `densit()`, o
 density producer. HFB-91 remains active; no blocking speedup, default promotion, automatic scan, or odd-A/odd-odd residency
 completion is claimed.
 
+2026-05-02 HFB-91 shared `brin` handoff trace: tracked machine-readable evidence is in
+`metadata/hfb91_brin_handoff_trace.json`. HFB-91 extends the existing default-off `[BLOCK_BROYDEN_TRACE]` with
+`[BLOCK_BROYDEN_BLOCK]`, which reports block-local proton particle-hole/pairing segment sums for the same implicated proton
+blocks `ib=2,4,6,8` under the iteration 38-60 WEL blocking trace window. Build `make -C code/src all USE_GPU=1 -B` passes
+with existing CUDA unused-variable warnings. The required Cr50 smoke
+`audit_runs/hfb91_brin_handoff_cr50_smoke_20260502` passes (`16.0 s`, `ehfb=-542.724909`, sustained, H2D/D2H
+`0.173/16.472 MiB`). The guarded Cr51 qpgate rerun remains CPU-owned boundary evidence only (`16.5 s`, `106/106`, energy
+diff `0`, tiny bursts, H2D/D2H `0.000/0.000 MiB`). The unsafe WEL-backed device-owned rerun remains rejected (`47.4 s`
+versus CPU `9.2 s`, energy diff `0`, strict rows `200/106`, sustained, H2D/D2H `5.622/12.181 MiB`; top transfers still
+`D2H:hfbdiag.qp_v_columns`, `D2H:hfbdiag.qp_u_columns`, and `H2D:hfbdiag.blocking_brin_seed`). Final-observable comparison
+keeps selected finite-range, Coulomb, pairing, and total-energy components clean at printed precision, with
+`overall_max_abs_diff_vs_cpu=1.000e-06` from printed `rho_rho`/volume precision. At common iteration 41, unsafe-minus-guarded
+`[BLOCK_BROYDEN_BLOCK]` shows the pre-CPU-Broyden proton particle-hole residual is already offset in the same blocks:
+`left_sum` deltas are `4.15e-08`, `3.01e-08`, `2.05e-08`, and `1.10e-08` for `ib=2,4,6,8`, while the `right_sum/right_sq`
+`brin` deltas reproduce the prior CPU proton HFB input drift (`right_sq` deltas about `-1.99e-08`, `-2.40e-08`,
+`-1.75e-08`, `-1.64e-08`). After CPU Broyden, post-`brin` remains offset (`left_sum` deltas from `2.60e-10` to `1.53e-09`
+and `left_sq` deltas from `3.39e-09` to `2.41e-08`). Together with the previous absent direct proton QP bridge trace, this
+makes a direct proton QP D2H/post-transfer normalization bug unlikely. The current HFB-91 blocker is the mixed neutron
+device-owned feedback to shared `brin`/CPU proton HFB input handoff, or the need for a consistently device-owned blocking
+density/normalization producer. No blocking speedup, default promotion, automatic scan, or odd-A/odd-odd residency completion
+is claimed.
+
 2026-04-30 HFB-13 odd-proton blocking interpretation: `mn51_d1s_n08_blockp_specific` extends the same specific-blocking
 fallback coverage to the proton channel. The CPU baseline and guarded GPU-audit fallback select the same final proton blocked
 state: `block=4`, `state=1`, `Eqp=1.15718252`, `Dqpe=0.00000000`, `Ovlp=1.00000000`, label `3-[3,2,1]`. The guarded

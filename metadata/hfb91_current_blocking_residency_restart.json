@@ -111,5 +111,9 @@
     "metadata": "metadata/hfb91_qp_norm_bridge_trace.json",
     "summary": "High-precision [BLOCK_QP_NORM_CPU_INPUT] plus absent [BLOCK_QP_NORM_BRIDGE] localize the unsafe Cr51 proton normalization drift upstream of any direct proton QP D2H bridge: proton blocks 2/4/6/8 are CPU DSYEVD in this neutron-blocking representative, but their brin/eigenvector summaries are already offset after unsafe device-owned neutron selected-QP feedback.",
     "residency_result": "unsafe opt-in still rejected: rows=200/106, final/component clean, slower than CPU, H2D/D2H=5.622/12.181 MiB; guarded default remains CPU-owned 106/106 with zero transfers."
-  }
+  },
+  "updated_utc": "2026-05-02T14:49:40.081417+00:00",
+  "latest_followup": "metadata/hfb91_brin_handoff_trace.json",
+  "latest_followup_summary": "HFB-91 shared brin handoff trace adds [BLOCK_BROYDEN_BLOCK] for proton ib=2/4/6/8. Guarded Cr51 remains CPU-owned and row-clean (106/106, zero transfers). Unsafe WEL-backed device-owned probe remains rejected (200/106, 47.4s vs CPU 9.2s, H2D/D2H 5.622/12.181 MiB) with final/component physics clean. Iter-41 block-local proton p-h residual is already offset before CPU Broyden, and post-Broyden brin remains offset; this localizes the active blocker to mixed neutron-device feedback into shared brin/CPU proton HFB input or the need for a device-owned blocking density/normalization producer.",
+  "current_residency_interpretation": "Guarded/default/CPU fallback evidence remains boundary evidence only. HFB-91 still lacks a strict-row-clean, timing-clean, device-owned odd-A/odd-odd blocking path; no automatic scan, speedup, default promotion, or residency-completion claim is accepted."
 }

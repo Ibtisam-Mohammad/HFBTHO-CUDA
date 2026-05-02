@@ -8485,7 +8485,7 @@ Contains
   !=======================================================================
   Subroutine block_broyden_pair_trace_report(iteration, stage, left_label, right_label, left_vals, right_vals, &
        si_value, mix_label, do_mixing, field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
-    Use HFBTHO, Only : nhhdim, nhhdim2, nhhdim3, nhhdim4
+    Use HFBTHO, Only : allibro, id, nb, nhhdim, nhhdim2, nhhdim3, nhhdim4
 
     Integer(ipr), Intent(In) :: iteration
     Character(*), Intent(In) :: stage, left_label, right_label
@@ -8495,10 +8495,16 @@ Contains
     Logical, Intent(In) :: do_mixing, field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
 
     Integer(ipr) :: i, n, imax, iw, ir, rlo, rhi, rimax, region_count
+    Integer(ipr) :: trace_ib, trace_ib_idx, trace_nd, trace_ntri
+    Integer(ipr) :: trace_idx, trace_lane, trace_offset, trace_lo, trace_hi, trace_lmax
     Integer(ipr) :: region_lo(5), region_hi(5)
     Character(Len=16) :: region_label(5)
     Real(pr) :: diff, diff_abs, left_l2, right_l2, diff_l2, diff_max, diff_sum, diff_wsum
     Real(pr) :: region_l2, region_max, region_sum
+    Real(pr) :: block_left_sum, block_right_sum, block_diff_sum
+    Real(pr) :: block_left_sq, block_right_sq, block_diff_sq, block_diff_max
+    Real(pr) :: block_left_wsum, block_right_wsum, block_diff_wsum
+    Character(Len=16) :: block_lane_label
 
     n = Min(Size(left_vals), Size(right_vals))
     If(n <= 0) Return
@@ -8597,6 +8603,79 @@ Contains
                'right_val=', right_vals(rimax), 'mix=', mix_label, 'do_mixing=', do_mixing, &
                'field_device=', field_device, 'brin_ready=', brin_ready, 'brout_d2h=', brout_d2h_for_cpu_mix, &
                'brin_h2d=', brin_h2d_after_cpu_mix
+       End Do
+    End Do
+
+    Do trace_ib_idx=1,4
+       Select Case(trace_ib_idx)
+       Case(1)
+          trace_ib = 2
+       Case(2)
+          trace_ib = 4
+       Case(3)
+          trace_ib = 6
+       Case Default
+          trace_ib = 8
+       End Select
+       If(trace_ib < 1 .Or. trace_ib > nb) Cycle
+       trace_nd = id(trace_ib)
+       If(trace_nd <= 0) Cycle
+       trace_ntri = trace_nd * (trace_nd + 1) / 2
+       Do trace_lane=1,2
+          If(trace_lane == 1) Then
+             trace_offset = nhhdim
+             block_lane_label = 'p_ph'
+          Else
+             trace_offset = nhhdim3
+             block_lane_label = 'p_pair'
+          End If
+          trace_lo = trace_offset + allibro(trace_ib) + 1
+          trace_hi = Min(n, trace_offset + allibro(trace_ib) + trace_ntri)
+          If(trace_hi < trace_lo) Cycle
+          block_left_sum = zero
+          block_right_sum = zero
+          block_diff_sum = zero
+          block_left_sq = zero
+          block_right_sq = zero
+          block_diff_sq = zero
+          block_left_wsum = zero
+          block_right_wsum = zero
+          block_diff_wsum = zero
+          block_diff_max = zero
+          trace_lmax = trace_lo
+          Do trace_idx=trace_lo,trace_hi
+             diff = left_vals(trace_idx) - right_vals(trace_idx)
+             diff_abs = Abs(diff)
+             block_left_sum = block_left_sum + left_vals(trace_idx)
+             block_right_sum = block_right_sum + right_vals(trace_idx)
+             block_diff_sum = block_diff_sum + diff
+             block_left_sq = block_left_sq + left_vals(trace_idx) * left_vals(trace_idx)
+             block_right_sq = block_right_sq + right_vals(trace_idx) * right_vals(trace_idx)
+             block_diff_sq = block_diff_sq + diff * diff
+             block_left_wsum = block_left_wsum + left_vals(trace_idx) * Real(trace_idx - trace_lo + 1, Kind=pr)
+             block_right_wsum = block_right_wsum + right_vals(trace_idx) * Real(trace_idx - trace_lo + 1, Kind=pr)
+             block_diff_wsum = block_diff_wsum + diff * Real(trace_idx - trace_lo + 1, Kind=pr)
+             If(diff_abs > block_diff_max) Then
+                block_diff_max = diff_abs
+                trace_lmax = trace_idx
+             End If
+          End Do
+          block_diff_sq = Sqrt(block_diff_sq)
+          Do iw=lout,lfile
+             Write(iw,'(a,1x,a,i0,1x,4(a,a,1x),a,i0,1x,a,i0,1x,a,i0,1x,a,i0,1x, &
+                  10(a,es24.16,1x),a,i0,1x,3(a,es24.16,1x),a,a1,1x,5(a,l1,1x))') &
+                  '[BLOCK_BROYDEN_BLOCK]', 'iter=', iteration, 'stage=', Trim(stage), 'left=', Trim(left_label), &
+                  'right=', Trim(right_label), 'lane=', Trim(block_lane_label), 'ib=', trace_ib, &
+                  'lo=', trace_lo, 'hi=', trace_hi, 'n=', trace_hi-trace_lo+1, &
+                  'left_sum=', block_left_sum, 'right_sum=', block_right_sum, 'diff_sum=', block_diff_sum, &
+                  'left_sq=', block_left_sq, 'right_sq=', block_right_sq, 'diff_l2=', block_diff_sq, &
+                  'left_wsum=', block_left_wsum, 'right_wsum=', block_right_wsum, 'diff_wsum=', block_diff_wsum, &
+                  'diff_max=', block_diff_max, 'diff_idx=', trace_lmax, &
+                  'diff_val=', left_vals(trace_lmax) - right_vals(trace_lmax), &
+                  'left_val=', left_vals(trace_lmax), 'right_val=', right_vals(trace_lmax), &
+                  'mix=', mix_label, 'do_mixing=', do_mixing, 'field_device=', field_device, &
+                  'brin_ready=', brin_ready, 'brout_d2h=', brout_d2h_for_cpu_mix, 'brin_h2d=', brin_h2d_after_cpu_mix
+          End Do
        End Do
     End Do
   End Subroutine block_broyden_pair_trace_report
