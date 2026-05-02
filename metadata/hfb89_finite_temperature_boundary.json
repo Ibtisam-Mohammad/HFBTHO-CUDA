@@ -36,11 +36,11 @@
     "high_temperature_thermal_rkak_shadow": "python tools/gpu_serial_run.py --name hfb89-high-temp-thermal-rkak-shadow -- env HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1 HFBTHO_RKAK_SHADOW_ALL=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_temp_t30_high --mode gpu-audit --reference-root audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny --output-root audit_runs/hfb89_high_temp_thermal_rkak_shadow_20260502",
     "high_temperature_shadow_final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/thoout.dat --run thermal_shadow=audit_runs/hfb89_high_temp_thermal_rkak_shadow_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/thoout.dat",
     "high_temperature_shadow_occupation_free_energy_compare": "python tools/extract_hfbtho_thermal_occupations.py --pair thermal_shadow=audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_high_temp_thermal_rkak_shadow_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/summary.tsv,audit_runs/hfb89_high_temp_thermal_rkak_shadow_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/summary.tsv",
-    "cpu_arith_smoke": "python tools/gpu_serial_run.py --name hfb89-cpu-arith-cr50-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb89_cpu_arith_cr50_smoke_20260502",
-    "high_temperature_thermal_rkak_cpu_arith": "python tools/gpu_serial_run.py --name hfb89-high-temp-thermal-rkak-cpu-arith -- env HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1 HFBTHO_THERMAL_RKAK_CPU_ARITH=1 HFBTHO_RKAK_SHADOW_ALL=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_temp_t30_high --mode gpu-audit --reference-root audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny --output-root audit_runs/hfb89_high_temp_thermal_rkak_cpu_arith_20260502",
-    "high_temperature_cpu_arith_suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb89_postcommit_high_temp_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb89_high_temp_thermal_rkak_cpu_arith_20260502/suite_summary.tsv",
-    "high_temperature_cpu_arith_final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/thoout.dat --run cpu_arith=audit_runs/hfb89_high_temp_thermal_rkak_cpu_arith_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/thoout.dat",
-    "high_temperature_cpu_arith_occupation_free_energy_compare": "python tools/extract_hfbtho_thermal_occupations.py --pair cpu_arith=audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_high_temp_thermal_rkak_cpu_arith_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/summary.tsv,audit_runs/hfb89_high_temp_thermal_rkak_cpu_arith_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/summary.tsv"
+    "cpu_arith_smoke": "python tools/gpu_serial_run.py --name hfb89-postcommit-cpu-arith-cr50-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb89_postcommit_cpu_arith_cr50_smoke_20260502",
+    "high_temperature_thermal_rkak_cpu_arith": "python tools/gpu_serial_run.py --name hfb89-postcommit-high-temp-thermal-rkak-cpu-arith -- env HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1 HFBTHO_THERMAL_RKAK_CPU_ARITH=1 HFBTHO_RKAK_SHADOW_ALL=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_temp_t30_high --mode gpu-audit --reference-root audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny --output-root audit_runs/hfb89_postcommit_high_temp_thermal_rkak_cpu_arith_20260502",
+    "high_temperature_cpu_arith_suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb89_postcommit_high_temp_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb89_postcommit_high_temp_thermal_rkak_cpu_arith_20260502/suite_summary.tsv",
+    "high_temperature_cpu_arith_final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/thoout.dat --run cpu_arith=audit_runs/hfb89_postcommit_high_temp_thermal_rkak_cpu_arith_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/thoout.dat",
+    "high_temperature_cpu_arith_occupation_free_energy_compare": "python tools/extract_hfbtho_thermal_occupations.py --pair cpu_arith=audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_postcommit_high_temp_thermal_rkak_cpu_arith_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/summary.tsv,audit_runs/hfb89_postcommit_high_temp_thermal_rkak_cpu_arith_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/summary.tsv"
   },
   "results": {
     "campaign_dry_run": {
@@ -252,14 +252,14 @@
         "thermal_rkak_cpu_arith_test": {
           "status": 0,
           "solver_status": "ended_without_errors",
-          "elapsed_sec": 3.6,
-          "git_commit": "6e1ded394cbbcf863a9976059792a265f322d7e4",
-          "git_dirty_reason": "prototype validation before the CPU-order arithmetic source commit; rebuilt tracked executable code/src/hfbtho_gpu was also dirty during validation",
+          "elapsed_sec": 3.8,
+          "git_commit": "25d3ec6fbb386d2d5adefaa12a5a1446315ffaf6",
+          "git_dirty_reason": "summary.tsv reports git_dirty=true because the rebuilt tracked executable code/src/hfbtho_gpu was dirty during validation; source was committed and the generated executable was restored before closure.",
           "opt_in_env": "HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1 HFBTHO_THERMAL_RKAK_CPU_ARITH=1 HFBTHO_RKAK_SHADOW_ALL=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1",
           "rows": "29/30",
           "row_status": 1,
           "first_row_diff": "1B residual 34.30343055 -> 34.30344892; candidate tail ends 27B/27N while CPU reference reaches 28B/28N",
-          "reported_speedup": 0.889,
+          "reported_speedup": 0.842,
           "overall_max_abs_diff_vs_cpu": 2.365e-11,
           "selected_component_deltas": {
             "particle_numbers": 0.0,
