@@ -1,0 +1,625 @@
+{
+  "issue": "HFB-91",
+  "date_utc": "2026-05-02",
+  "base_commit": "1659076e8819c333a0abf47dfe6858b6406e46ec",
+  "classification": "default-off unsafe Broyden-entry ownership sync probe; rejected as repair or promotion evidence",
+  "scope": {
+    "case": "cr51_d1s_n08_blockn_specific",
+    "reference_root": "audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny",
+    "target": "shared brin/CPU-Broyden residual ownership mismatch after convergence row-tail localization",
+    "not_revisited": [
+      "blocking score selection",
+      "density shadow population/arithmetic",
+      "QP-column readback",
+      "same-input proton device-HFB arithmetic",
+      "automatic odd-A/odd-odd scans"
+    ]
+  },
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_solver.f90"
+    ],
+    "summary": "Added default-off HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_CPU_ENTRY_SYNC, active only with the unsafe WEL blocking device-HFB path plus proton-HFB/QP opt-in. The probe traces brout-brin before CPU Broyden, copies the active d_brin vector to host brin, marks device brin dirty, and traces the post-sync CPU-Broyden residual.",
+    "opt_in": "HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_CPU_ENTRY_SYNC=1",
+    "default_behavior": "disabled; guarded CPU-owned path unchanged"
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "status": "passed",
+    "notes": "Existing CUDA unused-variable warnings only."
+  },
+  "commands": {
+    "smoke": "python tools/gpu_serial_run.py --name hfb91-brin-entry-v1-cr50-smoke -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_brin_entry_v1_cr50_smoke_20260502",
+    "guarded_cr51": "python tools/gpu_serial_run.py --name hfb91-brin-entry-v1-cr51-guarded -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=130 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_brin_entry_v1_cr51_guarded_20260502",
+    "unsafe_cr51": "python tools/gpu_serial_run.py --name hfb91-brin-entry-v1-cr51-unsafe -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_CPU_ENTRY_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=130 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_brin_entry_v1_cr51_unsafe_20260502",
+    "guarded_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_brin_entry_v1_cr51_guarded_20260502/suite_summary.tsv",
+    "unsafe_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_brin_entry_v1_cr51_unsafe_20260502/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded_brin_entry_v1=audit_runs/hfb91_brin_entry_v1_cr51_guarded_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run unsafe_brin_entry_v1=audit_runs/hfb91_brin_entry_v1_cr51_unsafe_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "runs": {
+    "cr50_smoke": {
+      "output_root": "audit_runs/hfb91_brin_entry_v1_cr50_smoke_20260502",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.7,
+      "energy": -542.724909,
+      "energy_diff": null,
+      "rows": "52/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "active10_pct": 92.9,
+      "max_mem_mib": 2639,
+      "h2d_mib": 0.171,
+      "d2h_mib": 14.055
+    },
+    "guarded_cr51": {
+      "output_root": "audit_runs/hfb91_brin_entry_v1_cr51_guarded_20260502",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.8,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "106/106",
+      "row_status": "0",
+      "gpu_shape": "tiny_bursts",
+      "active10_pct": 0.0,
+      "max_mem_mib": 2566,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "interpretation": "CPU-owned guarded boundary evidence only."
+    },
+    "unsafe_cr51_brin_entry_sync": {
+      "output_root": "audit_runs/hfb91_brin_entry_v1_cr51_unsafe_20260502",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 90.1,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "191/106",
+      "row_status": "1",
+      "gpu_shape": "sustained",
+      "active10_pct": 88.0,
+      "max_mem_mib": 2613,
+      "h2d_mib": 5.256,
+      "d2h_mib": 94.997,
+      "interpretation": "Rejected: strict rows still fail, timing and D2H are worse, and this explicit D2H sync is not a residency repair.",
+      "top_transfers": [
+        "D2H:hfbdiag.qp_v_columns:32.381 MiB/28849x",
+        "D2H:hfbdiag.qp_u_columns:32.381 MiB/28849x",
+        "D2H:hfbdiag.qp_norm_trace.persist_v:7.952 MiB/4732x",
+        "D2H:hfbdiag.qp_norm_trace.persist_u:7.952 MiB/4732x",
+        "H2D:hfbdiag.blocking_brin_seed:5.256 MiB/129x",
+        "D2H:gamdel.block_brin_cpu_entry_sync:5.174 MiB/127x",
+        "D2H:hfbdiag.qp_eigenvalues:2.136 MiB/28849x",
+        "D2H:densit.block_density_shadow.RVqpN:1.755 MiB/92x"
+      ]
+    }
+  },
+  "broyden_entry_sync_trace": {
+    "probe_effect": "The probe fires on every traced unsafe CPU-Broyden entry, copies active d_brin to host brin, and clears brin_ready before residual construction.",
+    "sync_actions_selected": {
+      "38": {
+        "brin_ready_before": true,
+        "n": 5340,
+        "action": "d2h_mark_dirty"
+      },
+      "39": {
+        "brin_ready_before": true,
+        "n": 5340,
+        "action": "d2h_mark_dirty"
+      },
+      "40": {
+        "brin_ready_before": true,
+        "n": 5340,
+        "action": "d2h_mark_dirty"
+      },
+      "41": {
+        "brin_ready_before": true,
+        "n": 5340,
+        "action": "d2h_mark_dirty"
+      },
+      "42": {
+        "brin_ready_before": true,
+        "n": 5340,
+        "action": "d2h_mark_dirty"
+      },
+      "43": {
+        "brin_ready_before": true,
+        "n": 5340,
+        "action": "d2h_mark_dirty"
+      },
+      "44": {
+        "brin_ready_before": true,
+        "n": 5340,
+        "action": "d2h_mark_dirty"
+      },
+      "45": {
+        "brin_ready_before": true,
+        "n": 5340,
+        "action": "d2h_mark_dirty"
+      },
+      "60": {
+        "brin_ready_before": true,
+        "n": 5340,
+        "action": "d2h_mark_dirty"
+      },
+      "127": {
+        "brin_ready_before": true,
+        "n": 5340,
+        "action": "d2h_mark_dirty"
+      }
+    },
+    "guarded_stop": {
+      "iter": 42,
+      "si": 9.889475904856226e-10,
+      "epsi": 1e-09
+    },
+    "unsafe_stop": {
+      "iter": 127,
+      "si": 4.519264962254965e-10,
+      "epsi": 1e-09
+    },
+    "unsafe_matches_previous_row_tail": {
+      "previous_stop": {
+        "iter": 127,
+        "si": 4.519264962254965e-10,
+        "epsi": 1e-09
+      },
+      "same_iter_42_si_as_previous": true,
+      "same_stop_iter_as_previous": true
+    },
+    "pre_cpu_broyden_residual_si_38_to_45": {
+      "guarded": {
+        "38": 3.2680418371455744e-09,
+        "39": 9.001787759643776e-09,
+        "40": 4.0622296637593536e-09,
+        "41": 6.546947872720921e-09,
+        "42": 9.889475904856226e-10
+      },
+      "unsafe_after_sync": {
+        "38": 4.588180502196337e-09,
+        "39": 7.210523733647278e-09,
+        "40": 7.424453940529929e-09,
+        "41": 1.6513737932655204e-08,
+        "42": 8.130882633849978e-09,
+        "43": 3.909242707322846e-09,
+        "44": 3.6431018202165433e-09,
+        "45": 6.643141148288123e-09
+      },
+      "previous_unsafe_without_sync": {
+        "38": 4.588180502196337e-09,
+        "39": 7.210523733647278e-09,
+        "40": 7.424453940529929e-09,
+        "41": 1.6513737932655204e-08,
+        "42": 8.130882633849978e-09,
+        "43": 3.909242707322846e-09,
+        "44": 3.6431018202165433e-09,
+        "45": 6.643141148288123e-09
+      }
+    },
+    "broyden_stage_samples": {
+      "guarded": {
+        "40": {
+          "pre_gogny_local_pack_residual": {
+            "si": 176.1803804348566,
+            "diff_l2": 1267.5304770249006,
+            "diff_max": 176.1803804348566,
+            "diff_sum": 19591.833645989747,
+            "diff_idx": 1334,
+            "diff_val": 176.1803804348566,
+            "brin_ready": false
+          },
+          "post_gogny_pre_constraints_residual": {
+            "si": 4.0622296637593536e-09,
+            "diff_l2": 2.4470658484099438e-08,
+            "diff_max": 4.0622296637593536e-09,
+            "diff_sum": 2.906769397281253e-07,
+            "diff_idx": 1,
+            "diff_val": 4.0622296637593536e-09,
+            "brin_ready": false
+          },
+          "pre_cpu_broyden_residual": {
+            "si": 4.0622296637593536e-09,
+            "diff_l2": 2.4470658484099438e-08,
+            "diff_max": 4.0622296637593536e-09,
+            "diff_sum": 2.906769397281253e-07,
+            "diff_idx": 1,
+            "diff_val": 4.0622296637593536e-09,
+            "brin_ready": false
+          },
+          "post_cpu_broyden_brin_update": {
+            "si": 4.0622296637593536e-09,
+            "diff_l2": 1.7701872402387377e-08,
+            "diff_max": 3.210011811916047e-09,
+            "diff_sum": -1.858758708645255e-07,
+            "diff_idx": 1,
+            "diff_val": -3.210011811916047e-09,
+            "brin_ready": false
+          }
+        },
+        "41": {
+          "pre_gogny_local_pack_residual": {
+            "si": 176.18038043956452,
+            "diff_l2": 1267.5304770408238,
+            "diff_max": 176.18038043956452,
+            "diff_sum": 19591.833646294854,
+            "diff_idx": 1334,
+            "diff_val": 176.18038043956452,
+            "brin_ready": false
+          },
+          "post_gogny_pre_constraints_residual": {
+            "si": 6.546947872720921e-09,
+            "diff_l2": 3.9886429762304465e-08,
+            "diff_max": 6.546947872720921e-09,
+            "diff_sum": -5.134621967691157e-07,
+            "diff_idx": 1,
+            "diff_val": -6.546947872720921e-09,
+            "brin_ready": false
+          },
+          "pre_cpu_broyden_residual": {
+            "si": 6.546947872720921e-09,
+            "diff_l2": 3.9886429762304465e-08,
+            "diff_max": 6.546947872720921e-09,
+            "diff_sum": -5.134621967691157e-07,
+            "diff_idx": 1,
+            "diff_val": -6.546947872720921e-09,
+            "brin_ready": false
+          },
+          "post_cpu_broyden_brin_update": {
+            "si": 6.546947872720921e-09,
+            "diff_l2": 2.627432034251973e-09,
+            "diff_max": 2.6857449597628147e-10,
+            "diff_sum": -3.5930109557759526e-08,
+            "diff_idx": 6,
+            "diff_val": -2.6857449597628147e-10,
+            "brin_ready": false
+          }
+        },
+        "42": {
+          "pre_gogny_local_pack_residual": {
+            "si": 176.18038044159997,
+            "diff_l2": 1267.5304770567243,
+            "diff_max": 176.18038044159997,
+            "diff_sum": 19591.833646538795,
+            "diff_idx": 1334,
+            "diff_val": 176.18038044159997,
+            "brin_ready": false
+          },
+          "post_gogny_pre_constraints_residual": {
+            "si": 4.083375415575574e-09,
+            "diff_l2": 2.4649549563847235e-08,
+            "diff_max": 4.083375415575574e-09,
+            "diff_sum": 3.136350334356798e-07,
+            "diff_idx": 1,
+            "diff_val": 4.083375415575574e-09,
+            "brin_ready": false
+          },
+          "pre_cpu_broyden_residual": {
+            "si": 9.889475904856226e-10,
+            "diff_l2": 6.1921697541688005e-09,
+            "diff_max": 9.889475904856226e-10,
+            "diff_sum": -7.993020634289116e-08,
+            "diff_idx": 1,
+            "diff_val": -9.889475904856226e-10,
+            "brin_ready": false
+          },
+          "post_cpu_broyden_brin_update": {
+            "si": 9.889475904856226e-10,
+            "diff_l2": 9.065448631556122e-10,
+            "diff_max": 1.2504544581579868e-10,
+            "diff_sum": -6.826593826447901e-09,
+            "diff_idx": 3202,
+            "diff_val": 1.2504544581579868e-10,
+            "brin_ready": false
+          }
+        }
+      },
+      "unsafe_with_sync": {
+        "40": {
+          "pre_gogny_local_pack_residual": {
+            "si": 176.18038044293218,
+            "diff_l2": 1267.530477064357,
+            "diff_max": 176.18038044293218,
+            "diff_sum": 19591.833646551313,
+            "diff_idx": 1334,
+            "diff_val": 176.18038044293218,
+            "brin_ready": true
+          },
+          "post_gogny_pre_constraints_residual": {
+            "si": 7.424453940529929e-09,
+            "diff_l2": 4.474186447973016e-08,
+            "diff_max": 7.424453940529929e-09,
+            "diff_sum": 5.600575569691787e-07,
+            "diff_idx": 1,
+            "diff_val": 7.424453940529929e-09,
+            "brin_ready": true
+          },
+          "pre_cpu_broyden_before_brin_entry_sync": {
+            "si": 7.424453940529929e-09,
+            "diff_l2": 4.474186447973016e-08,
+            "diff_max": 7.424453940529929e-09,
+            "diff_sum": 5.600575569691787e-07,
+            "diff_idx": 1,
+            "diff_val": 7.424453940529929e-09,
+            "brin_ready": true
+          },
+          "pre_cpu_broyden_after_brin_entry_sync": {
+            "si": 7.424453940529929e-09,
+            "diff_l2": 4.474186447973016e-08,
+            "diff_max": 7.424453940529929e-09,
+            "diff_sum": 5.600575569691787e-07,
+            "diff_idx": 1,
+            "diff_val": 7.424453940529929e-09,
+            "brin_ready": false
+          },
+          "pre_cpu_broyden_residual": {
+            "si": 7.424453940529929e-09,
+            "diff_l2": 4.474186447973016e-08,
+            "diff_max": 7.424453940529929e-09,
+            "diff_sum": 5.600575569691787e-07,
+            "diff_idx": 1,
+            "diff_val": 7.424453940529929e-09,
+            "brin_ready": false
+          },
+          "post_cpu_broyden_brin_update": {
+            "si": 7.424453940529929e-09,
+            "diff_l2": 2.478538406321349e-09,
+            "diff_max": 4.772502393279865e-10,
+            "diff_sum": 2.1293023783088327e-08,
+            "diff_idx": 1,
+            "diff_val": 4.772502393279865e-10,
+            "brin_ready": false
+          }
+        },
+        "41": {
+          "pre_gogny_local_pack_residual": {
+            "si": 176.18038044351889,
+            "diff_l2": 1267.5304770723042,
+            "diff_max": 176.18038044351889,
+            "diff_sum": 19591.833646612187,
+            "diff_idx": 1334,
+            "diff_val": 176.18038044351889,
+            "brin_ready": true
+          },
+          "post_gogny_pre_constraints_residual": {
+            "si": 1.6513737932655204e-08,
+            "diff_l2": 9.984741859593492e-08,
+            "diff_max": 1.6513737932655204e-08,
+            "diff_sum": 1.2611085777427977e-06,
+            "diff_idx": 1,
+            "diff_val": 1.6513737932655204e-08,
+            "brin_ready": true
+          },
+          "pre_cpu_broyden_before_brin_entry_sync": {
+            "si": 1.6513737932655204e-08,
+            "diff_l2": 9.984741859593492e-08,
+            "diff_max": 1.6513737932655204e-08,
+            "diff_sum": 1.2611085777427977e-06,
+            "diff_idx": 1,
+            "diff_val": 1.6513737932655204e-08,
+            "brin_ready": true
+          },
+          "pre_cpu_broyden_after_brin_entry_sync": {
+            "si": 1.6513737932655204e-08,
+            "diff_l2": 9.984741859593492e-08,
+            "diff_max": 1.6513737932655204e-08,
+            "diff_sum": 1.2611085777427977e-06,
+            "diff_idx": 1,
+            "diff_val": 1.6513737932655204e-08,
+            "brin_ready": false
+          },
+          "pre_cpu_broyden_residual": {
+            "si": 1.6513737932655204e-08,
+            "diff_l2": 9.984741859593492e-08,
+            "diff_max": 1.6513737932655204e-08,
+            "diff_sum": 1.2611085777427977e-06,
+            "diff_idx": 1,
+            "diff_val": 1.6513737932655204e-08,
+            "brin_ready": false
+          },
+          "post_cpu_broyden_brin_update": {
+            "si": 1.6513737932655204e-08,
+            "diff_l2": 2.632333050077292e-09,
+            "diff_max": 4.5712766905126045e-10,
+            "diff_sum": -2.0775153066140817e-08,
+            "diff_idx": 1,
+            "diff_val": -4.5712766905126045e-10,
+            "brin_ready": false
+          }
+        },
+        "42": {
+          "pre_gogny_local_pack_residual": {
+            "si": 176.18038044298328,
+            "diff_l2": 1267.5304770651496,
+            "diff_max": 176.18038044298328,
+            "diff_sum": 19591.833646559146,
+            "diff_idx": 1334,
+            "diff_val": 176.18038044298328,
+            "brin_ready": true
+          },
+          "post_gogny_pre_constraints_residual": {
+            "si": 8.130882633849978e-09,
+            "diff_l2": 4.910089318883254e-08,
+            "diff_max": 8.130882633849978e-09,
+            "diff_sum": 6.162024955751514e-07,
+            "diff_idx": 1,
+            "diff_val": 8.130882633849978e-09,
+            "brin_ready": true
+          },
+          "pre_cpu_broyden_before_brin_entry_sync": {
+            "si": 8.130882633849978e-09,
+            "diff_l2": 4.910089318883254e-08,
+            "diff_max": 8.130882633849978e-09,
+            "diff_sum": 6.162024955751514e-07,
+            "diff_idx": 1,
+            "diff_val": 8.130882633849978e-09,
+            "brin_ready": true
+          },
+          "pre_cpu_broyden_after_brin_entry_sync": {
+            "si": 8.130882633849978e-09,
+            "diff_l2": 4.910089318883254e-08,
+            "diff_max": 8.130882633849978e-09,
+            "diff_sum": 6.162024955751514e-07,
+            "diff_idx": 1,
+            "diff_val": 8.130882633849978e-09,
+            "brin_ready": false
+          },
+          "pre_cpu_broyden_residual": {
+            "si": 8.130882633849978e-09,
+            "diff_l2": 4.910089318883254e-08,
+            "diff_max": 8.130882633849978e-09,
+            "diff_sum": 6.162024955751514e-07,
+            "diff_idx": 1,
+            "diff_val": 8.130882633849978e-09,
+            "brin_ready": false
+          },
+          "post_cpu_broyden_brin_update": {
+            "si": 8.130882633849978e-09,
+            "diff_l2": 3.6082656372193464e-09,
+            "diff_max": 6.300808763626264e-10,
+            "diff_sum": -3.9435824310667306e-08,
+            "diff_idx": 1,
+            "diff_val": -6.300808763626264e-10,
+            "brin_ready": false
+          }
+        }
+      },
+      "previous_unsafe_without_sync": {
+        "40": {
+          "pre_gogny_local_pack_residual": {
+            "si": 176.18038044293218,
+            "diff_l2": 1267.530477064357,
+            "diff_max": 176.18038044293218,
+            "diff_sum": 19591.833646551313,
+            "diff_idx": 1334,
+            "diff_val": 176.18038044293218,
+            "brin_ready": true
+          },
+          "post_gogny_pre_constraints_residual": {
+            "si": 7.424453940529929e-09,
+            "diff_l2": 4.474186447973016e-08,
+            "diff_max": 7.424453940529929e-09,
+            "diff_sum": 5.600575569691787e-07,
+            "diff_idx": 1,
+            "diff_val": 7.424453940529929e-09,
+            "brin_ready": true
+          },
+          "pre_cpu_broyden_residual": {
+            "si": 7.424453940529929e-09,
+            "diff_l2": 4.474186447973016e-08,
+            "diff_max": 7.424453940529929e-09,
+            "diff_sum": 5.600575569691787e-07,
+            "diff_idx": 1,
+            "diff_val": 7.424453940529929e-09,
+            "brin_ready": true
+          },
+          "post_cpu_broyden_brin_update": {
+            "si": 7.424453940529929e-09,
+            "diff_l2": 2.478538406321349e-09,
+            "diff_max": 4.772502393279865e-10,
+            "diff_sum": 2.1293023783088327e-08,
+            "diff_idx": 1,
+            "diff_val": 4.772502393279865e-10,
+            "brin_ready": true
+          }
+        },
+        "41": {
+          "pre_gogny_local_pack_residual": {
+            "si": 176.18038044351889,
+            "diff_l2": 1267.5304770723042,
+            "diff_max": 176.18038044351889,
+            "diff_sum": 19591.833646612187,
+            "diff_idx": 1334,
+            "diff_val": 176.18038044351889,
+            "brin_ready": true
+          },
+          "post_gogny_pre_constraints_residual": {
+            "si": 1.6513737932655204e-08,
+            "diff_l2": 9.984741859593492e-08,
+            "diff_max": 1.6513737932655204e-08,
+            "diff_sum": 1.2611085777427977e-06,
+            "diff_idx": 1,
+            "diff_val": 1.6513737932655204e-08,
+            "brin_ready": true
+          },
+          "pre_cpu_broyden_residual": {
+            "si": 1.6513737932655204e-08,
+            "diff_l2": 9.984741859593492e-08,
+            "diff_max": 1.6513737932655204e-08,
+            "diff_sum": 1.2611085777427977e-06,
+            "diff_idx": 1,
+            "diff_val": 1.6513737932655204e-08,
+            "brin_ready": true
+          },
+          "post_cpu_broyden_brin_update": {
+            "si": 1.6513737932655204e-08,
+            "diff_l2": 2.632333050077292e-09,
+            "diff_max": 4.5712766905126045e-10,
+            "diff_sum": -2.0775153066140817e-08,
+            "diff_idx": 1,
+            "diff_val": -4.5712766905126045e-10,
+            "brin_ready": true
+          }
+        },
+        "42": {
+          "pre_gogny_local_pack_residual": {
+            "si": 176.18038044298328,
+            "diff_l2": 1267.5304770651496,
+            "diff_max": 176.18038044298328,
+            "diff_sum": 19591.833646559146,
+            "diff_idx": 1334,
+            "diff_val": 176.18038044298328,
+            "brin_ready": true
+          },
+          "post_gogny_pre_constraints_residual": {
+            "si": 8.130882633849978e-09,
+            "diff_l2": 4.910089318883254e-08,
+            "diff_max": 8.130882633849978e-09,
+            "diff_sum": 6.162024955751514e-07,
+            "diff_idx": 1,
+            "diff_val": 8.130882633849978e-09,
+            "brin_ready": true
+          },
+          "pre_cpu_broyden_residual": {
+            "si": 8.130882633849978e-09,
+            "diff_l2": 4.910089318883254e-08,
+            "diff_max": 8.130882633849978e-09,
+            "diff_sum": 6.162024955751514e-07,
+            "diff_idx": 1,
+            "diff_val": 8.130882633849978e-09,
+            "brin_ready": true
+          },
+          "post_cpu_broyden_brin_update": {
+            "si": 8.130882633849978e-09,
+            "diff_l2": 3.6082656372193464e-09,
+            "diff_max": 6.300808763626264e-10,
+            "diff_sum": -3.9435824310667306e-08,
+            "diff_idx": 1,
+            "diff_val": -6.300808763626264e-10,
+            "brin_ready": true
+          }
+        }
+      }
+    },
+    "interpretation": "Clearing/translating the device brin_ready ownership state at CPU-Broyden entry is not sufficient and is probably not causal by itself: before/after-sync residuals are identical, row count remains 191/106, iteration-42 si remains 8.130882633849978e-09, and the unsafe stop remains iteration 127. The actual residual values entering CPU Broyden are already on the unsafe trajectory."
+  },
+  "row_and_component_evidence": {
+    "first_strict_row_diff": "row index 102 / 40B remains the first visible row-tail difference versus CPU reference; unsafe prints si 0.00000001 while CPU/guarded prints 0.00000000.",
+    "iteration_42": {
+      "guarded_si": 9.889475904856226e-10,
+      "unsafe_si": 8.130882633849978e-09,
+      "epsi": 1e-09
+    },
+    "final_observables_and_components": "overall_max_abs_diff_vs_cpu=1.756e-08; energy_diff=0; selected finite-range direct/exchange/total/pairing, pairing energy, Coulomb, rho_rho/volume, and total-energy components remain clean at printed precision.",
+    "failure_marker_scan": {
+      "cuda_errors": false,
+      "cusolver_errors": false,
+      "nan_or_illegal_access_markers": false
+    }
+  },
+  "promotion_decision": {
+    "default_promotion": false,
+    "speedup_claim": false,
+    "gpu_residency_completion": false,
+    "decision": "rejected_non_promotion_boundary",
+    "reason": "The probe adds explicit D2H and clears brin_ready but does not recover strict rows or timing; it proves the blocker is residual trajectory content before CPU Broyden, not only stale brin_ready ownership metadata.",
+    "next_hypothesis": "Inspect/repair the device-feedback construction of brout/brin residual values before CPU Broyden, or make blocking Broyden/residual update consistently device-owned; do not continue with score, density, or QP readback traces unless new evidence contradicts this."
+  }
+}

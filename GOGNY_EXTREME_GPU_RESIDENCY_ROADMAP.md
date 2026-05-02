@@ -708,6 +708,31 @@ but the unsafe path carries `brin_ready=T` from the device-HFB/QP phase into the
 active and non-promoted: the next narrow target is the shared `brin`/Broyden residual trajectory under device-HFB feedback,
 or an explicit strict-row policy decision, not more score, density-shadow, or direct QP-readback tracing.
 
+2026-05-02 HFB-91 Broyden-entry `brin` ownership sync probe: tracked machine-readable evidence is in
+`metadata/hfb91_brin_cpu_entry_sync_probe.json`. HFB-91 adds default-off
+`HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_CPU_ENTRY_SYNC=1`, active only with
+`HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1` and
+`HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1`. The probe traces the active
+`brout-brin` vector before CPU Broyden, copies `d_brin` to host `brin`, marks device `brin` dirty, and traces the
+post-sync CPU-Broyden residual. It is disabled by default and does not alter the guarded CPU-owned path. Build
+`make -C code/src all USE_GPU=1 -B` passes with existing CUDA unused-variable warnings. The Cr50 smoke
+`audit_runs/hfb91_brin_entry_v1_cr50_smoke_20260502` passes (`13.7 s`, `ehfb=-542.724909`, sustained, H2D/D2H
+`0.171/14.055 MiB`). The guarded Cr51 rerun remains CPU-owned boundary evidence (`16.8 s`, `106/106`, energy diff `0`,
+tiny bursts, H2D/D2H `0.000/0.000 MiB`). The unsafe probe remains rejected (`191/106`, `90.1 s` versus CPU `9.2 s`,
+sustained, H2D/D2H `5.256/94.997 MiB`; new D2H label `gamdel.block_brin_cpu_entry_sync` is `5.174 MiB/127x`).
+Final observables/components remain clean at printed precision (`overall_max_abs_diff_vs_cpu=1.756e-08`, energy diff `0`,
+selected finite-range, pairing, Coulomb, `rho_rho`, volume, and total-energy components unchanged), and no
+CUDA/cuSOLVER/NaN/illegal-access markers appear.
+
+The probe proves that the stale `brin_ready` flag is not sufficient to explain the row-tail failure. In the unsafe run,
+`[BLOCK_BRIN_CPU_ENTRY_SYNC]` fires at every traced CPU-Broyden entry and changes the trace flag from `brin_ready=T` to
+`brin_ready=F`, but the before/after-sync residual is identical. The strict-row trajectory is also identical to the prior
+unsafe convergence trace: iteration `42` remains `si=8.130882633849978e-09`, the stop remains iteration `127`
+(`si=4.519264962254965e-10`), and the first visible row-tail difference remains row index `102` / `40B`
+(`0.00000000 -> 0.00000001`). HFB-91 remains active and non-promoted: the active blocker is the actual residual values
+produced by the unsafe device-feedback path before CPU Broyden, or the need for a consistently device-owned blocking
+Broyden/residual path, not a missing CPU-entry `brin` synchronization or ownership-flag translation.
+
 2026-04-30 HFB-13 odd-proton blocking interpretation: `mn51_d1s_n08_blockp_specific` extends the same specific-blocking
 fallback coverage to the proton channel. The CPU baseline and guarded GPU-audit fallback select the same final proton blocked
 state: `block=4`, `state=1`, `Eqp=1.15718252`, `Dqpe=0.00000000`, `Ovlp=1.00000000`, label `3-[3,2,1]`. The guarded

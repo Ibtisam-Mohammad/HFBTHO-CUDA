@@ -7967,7 +7967,8 @@ Contains
                                  read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
                                  read_wel_feedback_trace_matrix_report, read_wel_feedback_trace_vector_delta_report, &
                                  read_wel_feedback_trace_marker, &
-                                 read_wel_full_device_loop_is_enabled
+                                 read_wel_full_device_loop_is_enabled, block_hfbdiag_wel_device_unsafe_is_enabled, &
+                                 block_hfbdiag_wel_device_proton_hfbqp_is_enabled
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
@@ -7981,7 +7982,7 @@ Contains
     logical, Intent(In) :: WoodsSaxon !< - In the case of the Gogny force, the WS field must not be included
     logical, Intent(In) :: DoMixing !< -  Activates or deactivates the mixing of the fields between iterations
 
-    Integer(ipr) :: i,ih,il,ib,ibx,nd,nsa,nsb,nsab,lambda
+    Integer(ipr) :: i,ih,il,ib,ibx,nd,nsa,nsb,nsab,lambda,iw
     Integer(ipr) :: ihil,laplus,im,JA,N1,N2,n12,i1,i2,i3
     Real(pr) :: y,y2,qhla,un,up,SSU,SSD
     Real(pr) :: FITW3,FITW4,fi1r,fi1z,fi2d
@@ -8018,6 +8019,7 @@ Contains
     Logical :: gogny_gpu_shadow_requested
     Logical :: block_brin_proton_restore_requested, block_brin_proton_restore_active
     Logical :: block_brin_proton_pre_broyden_restore_requested, block_brin_proton_pre_broyden_restore_active
+    Logical :: block_brin_cpu_entry_sync_requested, block_brin_cpu_entry_sync_active
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
     Integer(ipr) :: read_wel_broyden_size
@@ -8047,6 +8049,8 @@ Contains
     block_brin_proton_restore_active = .False.
     block_brin_proton_pre_broyden_restore_requested = .False.
     block_brin_proton_pre_broyden_restore_active = .False.
+    block_brin_cpu_entry_sync_requested = .False.
+    block_brin_cpu_entry_sync_active = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
@@ -8094,6 +8098,17 @@ Contains
        Select Case(env_value(1:1))
        Case('1','t','T','y','Y')
           block_brin_proton_pre_broyden_restore_requested = .True.
+       End Select
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_CPU_ENTRY_SYNC', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          block_brin_cpu_entry_sync_requested = .True.
        End Select
     End If
     ! Keep unvalidated Gogny force families on the conservative CPU-owned
@@ -8631,6 +8646,45 @@ Contains
                 Call gpu_transfer_audit_end('gamdel.brout_cpu_fallback_mix', 'D2H', Int(nhhdim4, i8) * 8_i8, audit_t0)
                 brout_d2h_for_cpu_mix = .True.
              End Block
+          End If
+          block_brin_cpu_entry_sync_active = block_brin_cpu_entry_sync_requested .And. &
+               block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &
+               finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0)
+          If(block_brin_cpu_entry_sync_active) Then
+             If(read_wel_broyden_trace_active) Then
+                Call block_broyden_pair_trace_report(iiter, 'pre_cpu_broyden_before_brin_entry_sync', &
+                     'brout', 'brin', brout(1:read_wel_broyden_size), brin(1:read_wel_broyden_size), &
+                     Maxval(Abs(brout(1:read_wel_broyden_size) - brin(1:read_wel_broyden_size))), bbroyden, DoMixing, &
+                     gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
+                     brin_h2d_after_cpu_mix)
+             End If
+             Block
+                Use Iso_C_Binding
+                Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
+                Use HFBTHO, Only : Main_State
+
+                Do iw=lout,lfile
+                   Write(iw,'(a,1x,a,i0,1x,a,l1,1x,a,l1,1x,a,i0,1x,a,a)') '[BLOCK_BRIN_CPU_ENTRY_SYNC]', &
+                        'iter=', iiter, 'requested=', block_brin_cpu_entry_sync_requested, &
+                        'brin_ready_before=', gpu_state_brin_is_ready(), 'n=', read_wel_broyden_size, &
+                        'action=', Merge('d2h_mark_dirty', 'skip_no_ready ', &
+                        C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready())
+                End Do
+                If(C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()) Then
+                   Call gpu_transfer_audit_begin(audit_t0)
+                   Call gpu_get_matrix_d2h(Int(read_wel_broyden_size, C_Int), 1_C_Int, Main_State%d_brin, brin)
+                   Call gpu_transfer_audit_end('gamdel.block_brin_cpu_entry_sync', 'D2H', &
+                        Int(read_wel_broyden_size, i8) * 8_i8, audit_t0)
+                   Call gpu_state_mark_brin_dirty()
+                End If
+             End Block
+             If(read_wel_broyden_trace_active) Then
+                Call block_broyden_pair_trace_report(iiter, 'pre_cpu_broyden_after_brin_entry_sync', &
+                     'brout', 'brin', brout(1:read_wel_broyden_size), brin(1:read_wel_broyden_size), &
+                     Maxval(Abs(brout(1:read_wel_broyden_size) - brin(1:read_wel_broyden_size))), bbroyden, DoMixing, &
+                     gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
+                     brin_h2d_after_cpu_mix)
+             End If
           End If
           If(read_wel_broyden_trace_active) Then
              Call read_wel_broyden_trace_state_report(iiter, 'pre_broyden', brout(1:read_wel_broyden_size), &
