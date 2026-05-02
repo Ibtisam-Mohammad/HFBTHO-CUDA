@@ -7373,7 +7373,7 @@ Contains
                        aka,ro,tau,dro,dj,NABLAR,NABLAZ,SZFI,SFIZ,SRFI,SFIR,vDHartree, &
                        itmin,itmax,neckLag,bz,icou,cou,coex,rho_c,pairing_regularization,pwi,ala, &
                        MEFFn,MEFFp,hb0n,hb0p,geff_inv,lambdaMax,debug_solver,facECM,switch_on_temperature, &
-                       wel_file_read_attempted,nkblo_INI,n00,iiter, &
+                       wel_file_read_attempted,nkblo_INI,n00,iiter,keyblo,bloblo,blo123d, &
                        NB, ID, ia, allibro, ns, QHLA_opt
     Use HFBTHO_utilities, Only : gogny_large_gpu_field_is_enabled, set_gogny_large_gpu_field_runtime_active, &
                                  gogny_large_gpu_field_shadow_is_enabled, gogny_large_gpu_field_shadow_target_iteration, &
@@ -7381,7 +7381,8 @@ Contains
                                  block_hfbdiag_wel_device_unsafe_is_enabled, &
                                  block_hfbdiag_wel_device_residual_broyden_is_enabled, &
                                  block_hfbdiag_wel_device_rkak_is_enabled, &
-                                 block_hfbdiag_wel_device_densit_is_enabled
+                                 block_hfbdiag_wel_device_densit_is_enabled, &
+                                 block_hfbdiag_wel_field_parity_trace_is_enabled
 
     Integer(ipr) :: it,ita,ihli,lambda,icons
     Integer(ipr) :: block_trace_ib, block_trace_nd, block_trace_im, block_trace_n1, block_trace_n2
@@ -7406,14 +7407,19 @@ Contains
     Real(pr), Dimension(12) :: block_trace_comp, block_trace_sum
     Real(pr), Dimension(5) :: block_trace_rhorho_basis_sum
     Logical :: large_gogny_gpu_field_active, block_wel_device_field_active, do_large_gogny_field_shadow
+    Logical :: block_wel_field_parity_trace
     Logical :: block_trace_active, block_trace_found
     Real(pr), Allocatable :: gpu_field_shadow(:,:)
+    Real(pr), Allocatable :: trace_ro_save(:,:), trace_tau_save(:,:), trace_dro_save(:,:), trace_dj_save(:,:)
+    Real(pr), Allocatable :: trace_aka_save(:,:), trace_nablar_save(:,:), trace_nablaz_save(:,:)
+    Real(pr), Allocatable :: trace_szfi_save(:,:), trace_sfiz_save(:,:), trace_srfi_save(:,:), trace_sfir_save(:,:)
 
     Integer(ipr), Parameter :: n_gogny_field_shadow_arrays = 22
 
     If(debug_solver >= 1) Call get_CPU_time('field',0)
     Call set_gogny_large_gpu_field_runtime_active(.False.)
     do_large_gogny_field_shadow = .False.
+    block_wel_field_parity_trace = .False.
     block_trace_active = finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
          read_wel_broyden_trace_in_range(iiter)
     block_trace_found = .False.
@@ -7471,8 +7477,11 @@ Contains
          (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (icou == 0) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. block_wel_device_field_active
+    block_wel_field_parity_trace = block_wel_device_field_active .And. &
+         block_hfbdiag_wel_field_parity_trace_is_enabled() .And. read_wel_broyden_trace_in_range(iiter)
     do_large_gogny_field_shadow = large_gogny_gpu_field_active .And. gogny_large_gpu_field_shadow_is_enabled() .And. &
          iiter == gogny_large_gpu_field_shadow_target_iteration()
+    do_large_gogny_field_shadow = do_large_gogny_field_shadow .Or. block_wel_field_parity_trace
     If(((n00 <= 12) .And. (.Not. finite_range) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0))) .Or. large_gogny_gpu_field_active) Then
@@ -7554,6 +7563,36 @@ Contains
              Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIZp_persist, gpu_field_shadow(:,20))
              Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSRFIp_persist, gpu_field_shadow(:,21))
              Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIRp_persist, gpu_field_shadow(:,22))
+             If(block_wel_field_parity_trace) Then
+                If(Allocated(trace_ro_save)) Deallocate(trace_ro_save, trace_tau_save, trace_dro_save, trace_dj_save, &
+                     trace_aka_save, trace_nablar_save, trace_nablaz_save, trace_szfi_save, trace_sfiz_save, &
+                     trace_srfi_save, trace_sfir_save)
+                Allocate(trace_ro_save(nghl,2), trace_tau_save(nghl,2), trace_dro_save(nghl,2), trace_dj_save(nghl,2), &
+                     trace_aka_save(nghl,2), trace_nablar_save(nghl,2), trace_nablaz_save(nghl,2), &
+                     trace_szfi_save(nghl,2), trace_sfiz_save(nghl,2), trace_srfi_save(nghl,2), trace_sfir_save(nghl,2))
+                trace_ro_save = ro
+                trace_tau_save = tau
+                trace_dro_save = dro
+                trace_dj_save = dj
+                trace_aka_save = aka
+                trace_nablar_save = NABLAR
+                trace_nablaz_save = NABLAZ
+                trace_szfi_save = SZFI
+                trace_sfiz_save = SFIZ
+                trace_srfi_save = SRFI
+                trace_sfir_save = SFIR
+                Call gpu_get_matrix_d2h(c_nghl, 2_C_Int, d_ro_persist, ro)
+                Call gpu_get_matrix_d2h(c_nghl, 2_C_Int, d_tau_persist, tau)
+                Call gpu_get_matrix_d2h(c_nghl, 2_C_Int, d_dro_persist, dro)
+                Call gpu_get_matrix_d2h(c_nghl, 2_C_Int, d_dj_persist, dj)
+                Call gpu_get_matrix_d2h(c_nghl, 2_C_Int, d_aka_persist, aka)
+                Call gpu_get_matrix_d2h(c_nghl, 2_C_Int, d_nablar_persist, NABLAR)
+                Call gpu_get_matrix_d2h(c_nghl, 2_C_Int, d_nablaz_persist, NABLAZ)
+                Call gpu_get_matrix_d2h(c_nghl, 2_C_Int, d_szfi_persist, SZFI)
+                Call gpu_get_matrix_d2h(c_nghl, 2_C_Int, d_sfiz_persist, SFIZ)
+                Call gpu_get_matrix_d2h(c_nghl, 2_C_Int, d_srfi_persist, SRFI)
+                Call gpu_get_matrix_d2h(c_nghl, 2_C_Int, d_sfir_persist, SFIR)
+             End If
           End If
 
           Call gpu_free(d_scalars)
@@ -8027,6 +8066,61 @@ Contains
        Call gogny_large_gpu_field_shadow_report(iiter, 'vSFIZp', vSFIZp, gpu_field_shadow(:,20))
        Call gogny_large_gpu_field_shadow_report(iiter, 'vSRFIp', vSRFIp, gpu_field_shadow(:,21))
        Call gogny_large_gpu_field_shadow_report(iiter, 'vSFIRp', vSFIRp, gpu_field_shadow(:,22))
+       If(block_wel_field_parity_trace .And. Allocated(trace_ro_save)) Then
+          Do block_trace_iw=lout,lfile
+             Write(block_trace_iw,'(a,1x,10(a,i0,1x),11(a,es24.16,1x))') '[BLOCK_FIELD_PARITY]', &
+                  'iter=', iiter, 'keyblo_n=', keyblo(1), 'keyblo_p=', keyblo(2), &
+                  'blocked_ib_n=', bloblo(Max(0,keyblo(1)),1), 'blocked_ib_p=', bloblo(Max(0,keyblo(2)),2), &
+                  'blocked_k0_n=', blo123d(1), 'blocked_k0_p=', blo123d(2), &
+                  'nkblo_n=', nkblo_INI(1,1), 'nkblo_p=', nkblo_INI(2,1), 'same_input=', 1, &
+                  'max_d_vn=', Maxval(Abs(vn - gpu_field_shadow(:, 1))), &
+                  'max_d_vp=', Maxval(Abs(vp - gpu_field_shadow(:, 2))), &
+                  'max_d_vhbn=', Maxval(Abs(vhbn - gpu_field_shadow(:,13))), &
+                  'max_d_vhbp=', Maxval(Abs(vhbp - gpu_field_shadow(:,14))), &
+                  'max_d_dvn=', Maxval(Abs(dvn - gpu_field_shadow(:, 3))), &
+                  'max_d_dvp=', Maxval(Abs(dvp - gpu_field_shadow(:, 4))), &
+                  'max_d_szfin=', Maxval(Abs(vSZFIn - gpu_field_shadow(:,15))), &
+                  'max_d_sfizn=', Maxval(Abs(vSFIZn - gpu_field_shadow(:,16))), &
+                  'max_d_szfip=', Maxval(Abs(vSZFIp - gpu_field_shadow(:,19))), &
+                  'max_d_sfizp=', Maxval(Abs(vSFIZp - gpu_field_shadow(:,20))), &
+                  'stale_ro_delta=', Maxval(Abs(ro - trace_ro_save))
+          End Do
+          vn = gpu_field_shadow(:, 1)
+          vp = gpu_field_shadow(:, 2)
+          dvn = gpu_field_shadow(:, 3)
+          dvp = gpu_field_shadow(:, 4)
+          vrn = gpu_field_shadow(:, 5)
+          vrp = gpu_field_shadow(:, 6)
+          vzn = gpu_field_shadow(:, 7)
+          vzp = gpu_field_shadow(:, 8)
+          vdn = gpu_field_shadow(:, 9)
+          vdp = gpu_field_shadow(:,10)
+          vsn = gpu_field_shadow(:,11)
+          vsp = gpu_field_shadow(:,12)
+          vhbn = gpu_field_shadow(:,13)
+          vhbp = gpu_field_shadow(:,14)
+          vSZFIn = gpu_field_shadow(:,15)
+          vSFIZn = gpu_field_shadow(:,16)
+          vSRFIn = gpu_field_shadow(:,17)
+          vSFIRn = gpu_field_shadow(:,18)
+          vSZFIp = gpu_field_shadow(:,19)
+          vSFIZp = gpu_field_shadow(:,20)
+          vSRFIp = gpu_field_shadow(:,21)
+          vSFIRp = gpu_field_shadow(:,22)
+          ro = trace_ro_save
+          tau = trace_tau_save
+          dro = trace_dro_save
+          dj = trace_dj_save
+          aka = trace_aka_save
+          NABLAR = trace_nablar_save
+          NABLAZ = trace_nablaz_save
+          SZFI = trace_szfi_save
+          SFIZ = trace_sfiz_save
+          SRFI = trace_srfi_save
+          SFIR = trace_sfir_save
+          Deallocate(trace_ro_save, trace_tau_save, trace_dro_save, trace_dj_save, trace_aka_save, &
+               trace_nablar_save, trace_nablaz_save, trace_szfi_save, trace_sfiz_save, trace_srfi_save, trace_sfir_save)
+       End If
        Deallocate(gpu_field_shadow)
     End If
 #endif

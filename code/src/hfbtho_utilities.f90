@@ -172,6 +172,8 @@ Module HFBTHO_utilities
   Logical, Save :: block_hfbdiag_wel_device_rkak_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_device_densit_initialized = .False.
   Logical, Save :: block_hfbdiag_wel_device_densit_enabled = .False.
+  Logical, Save :: block_hfbdiag_wel_field_parity_trace_initialized = .False.
+  Logical, Save :: block_hfbdiag_wel_field_parity_trace_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_qp_bridge_trace_initialized = .False.
   Logical, Save :: block_hfbdiag_wel_qp_bridge_trace_enabled = .False.
   Logical, Save :: hfbdiag_gpu_large_initialized = .False.
@@ -944,6 +946,23 @@ Contains
     Call init_block_hfbdiag_wel_device_densit()
     block_hfbdiag_wel_device_densit_is_enabled = block_hfbdiag_wel_device_densit_enabled
   End Function block_hfbdiag_wel_device_densit_is_enabled
+  !=======================================================================
+  !> Initialize same-input local-field parity tracing for the unsafe WEL blocking path
+  !=======================================================================
+  Subroutine init_block_hfbdiag_wel_field_parity_trace()
+    If(block_hfbdiag_wel_field_parity_trace_initialized) Return
+    block_hfbdiag_wel_field_parity_trace_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_BLOCK_HFBDIAG_WEL_FIELD_PARITY_TRACE', &
+         block_hfbdiag_wel_field_parity_trace_enabled)
+    block_hfbdiag_wel_field_parity_trace_initialized = .True.
+  End Subroutine init_block_hfbdiag_wel_field_parity_trace
+  !=======================================================================
+  !> True only for explicit unsafe WEL blocking same-input local-field parity traces
+  !=======================================================================
+  Logical Function block_hfbdiag_wel_field_parity_trace_is_enabled()
+    Call init_block_hfbdiag_wel_field_parity_trace()
+    block_hfbdiag_wel_field_parity_trace_is_enabled = block_hfbdiag_wel_field_parity_trace_enabled
+  End Function block_hfbdiag_wel_field_parity_trace_is_enabled
   !=======================================================================
   !> Initialize the WEL blocking full-QP-column bridge consumer trace
   !=======================================================================
