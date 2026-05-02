@@ -1,0 +1,193 @@
+{
+  "issue": "HFB-91",
+  "date_utc": "2026-05-02",
+  "base_commit": "0f0b5484184710855ff14098c136c14858c9dad4",
+  "classification": "unsafe_wel_blocking_brout_producer_trace_rejected",
+  "scope": {
+    "case": "cr51_d1s_n08_blockn_specific",
+    "reference_root": "audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny",
+    "target": "active n_ph brout producer before CPU Broyden under unsafe neutron+proton device HFB/QP ownership",
+    "focused_indices": [
+      1,
+      326,
+      746,
+      328,
+      536
+    ],
+    "excluded_by_prior_evidence": [
+      "blocking score selection",
+      "density shadow population/arithmetic",
+      "QP-column readback",
+      "same-input HFB/QP arithmetic",
+      "stale brin_ready metadata alone",
+      "CPU-Broyden entry D2H synchronization"
+    ],
+    "automatic_blocking_scans": "out_of_scope"
+  },
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_solver.f90"
+    ],
+    "summary": "Added default-off HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1. The trace is coupled with HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 and prints local-field reconstruction, brin/residual, Gogny direct/exchange contribution, and ownership flags for the mapped active n_ph diagonal entries before and after gamdel_gogny().",
+    "opt_in": "HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1",
+    "default_behavior": "disabled; production defaults and guarded CPU-owned behavior unchanged",
+    "invalid_attempt": "The first guarded output root hfb91_brout_producer_v1_cr51_guarded_20260502 is invalid because an initial trace format string aborted at iteration 38; v2 evidence uses the corrected trace."
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "status": "passed_after_trace_format_fix",
+    "notes": "Existing CUDA unused-variable warnings only."
+  },
+  "commands": {
+    "smoke": "python tools/gpu_serial_run.py --name hfb91-brout-producer-v2-cr50-smoke -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_brout_producer_v2_cr50_smoke_20260502",
+    "guarded_cr51": "python tools/gpu_serial_run.py --name hfb91-brout-producer-v2-cr51-guarded -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=130 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_brout_producer_v2_cr51_guarded_20260502",
+    "unsafe_cr51": "python tools/gpu_serial_run.py --name hfb91-brout-producer-v2-cr51-unsafe -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=130 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_brout_producer_v2_cr51_unsafe_20260502",
+    "guarded_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_brout_producer_v2_cr51_guarded_20260502/suite_summary.tsv",
+    "unsafe_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_brout_producer_v2_cr51_unsafe_20260502/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded_brout_producer_v2=audit_runs/hfb91_brout_producer_v2_cr51_guarded_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run unsafe_brout_producer_v2=audit_runs/hfb91_brout_producer_v2_cr51_unsafe_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "runs": {
+    "cr50_smoke": {
+      "output_root": "audit_runs/hfb91_brout_producer_v2_cr50_smoke_20260502",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.0,
+      "energy": -542.724908,
+      "rows": "44/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.169,
+      "d2h_mib": 11.907
+    },
+    "guarded_cr51": {
+      "output_root": "audit_runs/hfb91_brout_producer_v2_cr51_guarded_20260502",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 17.4,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "106/106",
+      "row_status": "0",
+      "gpu_shape": "tiny_bursts",
+      "active10_pct": 0.0,
+      "max_mem_mib": 2588,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "stop_iteration": "42N",
+      "interpretation": "CPU-owned guarded boundary evidence only."
+    },
+    "unsafe_cr51": {
+      "output_root": "audit_runs/hfb91_brout_producer_v2_cr51_unsafe_20260502",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 89.2,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "191/106",
+      "row_status": "1",
+      "gpu_shape": "sustained",
+      "active10_pct": 85.4,
+      "max_mem_mib": 2635,
+      "h2d_mib": 10.463,
+      "d2h_mib": 89.822,
+      "stop_iteration": "127N",
+      "interpretation": "Rejected: true neutron+proton device HFB/QP ownership still fails strict rows, is slower than CPU, and remains transfer-heavy."
+    }
+  },
+  "comparisons": {
+    "suite_guarded_vs_cpu": "rows=106/106, energy_diff=0, speedup=0.529x (slower), H2D/D2H=0.000/0.000 MiB",
+    "suite_unsafe_vs_cpu": "rows=191/106, row_status=1, energy_diff=0, speedup=0.103x (slower), H2D/D2H=10.463/89.822 MiB",
+    "final_observables_components": "overall_max_abs_diff_vs_cpu=1.756e-08; selected finite_range_direct/exchange/total/pairing, pairing_energy, total_energy, Coulomb components, particle numbers, radii, beta2, quadrupole, and jx2 observables clean at printed precision"
+  },
+  "producer_decomposition_iteration_42B": {
+    "idx_1_guarded": {
+      "lane": "n_ph",
+      "ib": 1,
+      "n1": 1,
+      "n2": 1,
+      "branch": "same_up",
+      "brout": -55.42198624956722,
+      "brin": -55.42198624857827,
+      "residual": -9.889475904856226e-10,
+      "local_reconstructed": 113.51686969745525,
+      "gogny_total": -168.93885594702238,
+      "gogny_dir": -156.31804714673828,
+      "gogny_exc": -12.620808800284102,
+      "vn_term": 103.69706479036191,
+      "vhbn_term": 9.81980490709334
+    },
+    "idx_1_unsafe": {
+      "lane": "n_ph",
+      "ib": 1,
+      "n1": 1,
+      "n2": 1,
+      "branch": "same_up",
+      "brout": -55.42198624078204,
+      "brin": -55.42198624891292,
+      "residual": 8.130882633849978e-09,
+      "local_reconstructed": 113.51686970359744,
+      "gogny_total": -168.93885594437938,
+      "gogny_dir": -156.318047143929,
+      "gogny_exc": -12.620808800450398,
+      "vn_term": 103.69706479650409,
+      "vhbn_term": 9.81980490709334
+    },
+    "idx_1_unsafe_minus_guarded": {
+      "brout_delta": 8.785178806647309e-09,
+      "brin_delta": -3.34651417688292e-10,
+      "residual_delta": 9.119830224335601e-09,
+      "local_reconstructed_delta": 6.14218720329518e-09,
+      "gogny_total_delta": 2.6429916033521295e-09,
+      "gogny_dir_delta": 2.8092870252294233e-09,
+      "gogny_exc_delta": -1.6629542187729385e-10,
+      "vn_term_delta": 6.14218720329518e-09,
+      "vhbn_term_delta": 0.0
+    },
+    "top_entry_delta_summary": [
+      {
+        "idx": 1,
+        "local_delta": 6.14218720329518e-09,
+        "gogny_total_delta": 2.6429916033521295e-09,
+        "brout_delta": 8.785178806647309e-09,
+        "brin_delta": -3.34651417688292e-10,
+        "residual_delta": 9.119830224335601e-09
+      },
+      {
+        "idx": 326,
+        "local_delta": 4.110006557311863e-09,
+        "gogny_total_delta": 4.1270880046795355e-09,
+        "brout_delta": 8.237137194555544e-09,
+        "brin_delta": -3.249667201998818e-10,
+        "residual_delta": 8.562103914755426e-09
+      },
+      {
+        "idx": 746,
+        "local_delta": 3.982762564191944e-09,
+        "gogny_total_delta": 4.18086187892186e-09,
+        "brout_delta": 8.163645759395877e-09,
+        "brin_delta": -3.3093527918026666e-10,
+        "residual_delta": 8.494581038576143e-09
+      },
+      {
+        "idx": 328,
+        "local_delta": 3.441783746893634e-09,
+        "gogny_total_delta": 4.647176865546498e-09,
+        "brout_delta": 8.088960612440133e-09,
+        "brin_delta": -2.282192212987866e-10,
+        "residual_delta": 8.317179833738919e-09
+      },
+      {
+        "idx": 536,
+        "local_delta": 2.36022401622904e-09,
+        "gogny_total_delta": 4.9225974407818285e-09,
+        "brout_delta": 7.282878300429729e-09,
+        "brin_delta": -2.8676439001174e-10,
+        "residual_delta": 7.569642690441469e-09
+      }
+    ]
+  },
+  "interpretation": {
+    "producer_localization": "The active n_ph diagonal residual delta is introduced before constraints and CPU Broyden in brout construction. For idx=1 at iteration 42B, about 6.14e-09 of the brout delta is already in the local neutron p-h reconstruction, entirely through the vn term while vhbn is unchanged; about 2.64e-09 comes from the finite-range Gogny total, mainly direct. For the other top entries, local and Gogny contributions are both O(1e-09) and brin remains a smaller contributor.",
+    "packing_status": "At pre_gogny_local_pack_residual, brout_minus_local is roundoff. At post_gogny_pre_constraints_residual, brout_minus_local matches gamma_g_dir+gamma_g_exc to roundoff. The trace therefore excludes active-vector packing arithmetic and constraint insertion as the immediate source.",
+    "residency_interpretation": "Rejected non-promotion evidence. The unsafe path is device-HFB/QP-owned but not strict-row clean, not faster, and not transfer-clean. Guarded/default parity remains CPU-owned boundary evidence."
+  },
+  "next_minimal_step": "Trace or repair the upstream local neutron p-h field vn producer and finite-range direct/exchange input trajectory for the mapped active diagonal entries under the unsafe WEL-backed device-HFB/QP loop, or move brout/residual/Broyden construction consistently device-owned. Do not revisit scoring, density shadow, QP readback, same-input HFB/QP arithmetic, stale brin_ready, or CPU-entry D2H sync unless new evidence contradicts this trace.",
+  "linear_state_recommendation": "keep HFB-91 active"
+}

@@ -7956,7 +7956,7 @@ Contains
     Use HFBTHO_multipole_moments, Only : multLag, numberCons
     Use HFBTHO_fission_fragments, Only : QNFIND,Z_NECK
     Use HFBTHO_Lipkin, Only : ala2
-    Use HFBTHO_Gogny, Only : gamdel_gogny, gogny_fields_device_authoritative
+    Use HFBTHO_Gogny, Only : gamdel_gogny, gogny_fields_device_authoritative, gamma_g_dir, gamma_g_exc, delta_g_dir
     Use HFBTHO_utilities, Only : gogny_residency_trace_is_enabled, gogny_gpu_broyden_is_enabled, hfbdiag_gpu_is_enabled, &
                                  hfbdiag_gpu_large_is_enabled, gogny_large_gpu_field_runtime_is_active, &
                                  gogny_broyden_shadow_is_enabled, gogny_broyden_shadow_target_iteration, &
@@ -8021,6 +8021,7 @@ Contains
     Logical :: block_brin_proton_pre_broyden_restore_requested, block_brin_proton_pre_broyden_restore_active
     Logical :: block_brin_cpu_entry_sync_requested, block_brin_cpu_entry_sync_active
     Logical :: block_broyden_residual_map_requested, block_broyden_residual_map_active
+    Logical :: block_brout_producer_trace_requested, block_brout_producer_trace_active
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
     Integer(ipr) :: read_wel_broyden_size
@@ -8054,6 +8055,8 @@ Contains
     block_brin_cpu_entry_sync_active = .False.
     block_broyden_residual_map_requested = .False.
     block_broyden_residual_map_active = .False.
+    block_brout_producer_trace_requested = .False.
+    block_brout_producer_trace_active = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
@@ -8123,6 +8126,17 @@ Contains
        Select Case(env_value(1:1))
        Case('1','t','T','y','Y')
           block_broyden_residual_map_requested = .True.
+       End Select
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          block_brout_producer_trace_requested = .True.
        End Select
     End If
     ! Keep unvalidated Gogny force families on the conservative CPU-owned
@@ -8440,6 +8454,8 @@ Contains
     If(finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
          read_wel_broyden_trace_in_range(iiter)) Then
        block_broyden_residual_map_active = block_broyden_residual_map_requested
+       block_brout_producer_trace_active = block_brout_producer_trace_requested .And. &
+            block_broyden_residual_map_requested
        If(neck_constraints) Then
           read_wel_broyden_size = nhhdim4+lambdaMax+2
        Else
@@ -8454,7 +8470,10 @@ Contains
             brout(1:read_wel_broyden_size), brin(1:read_wel_broyden_size), '-', DoMixing, &
             gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
             brin_h2d_after_cpu_mix)
-       Call block_brout_source_trace_report(iiter, 1, brout(1))
+       If(block_brout_producer_trace_active) Call block_brout_producer_trace_report(iiter, &
+            'pre_gogny_local_pack_residual', brout(1:read_wel_broyden_size), brin(1:read_wel_broyden_size), &
+            gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
+            brin_h2d_after_cpu_mix)
     End If
 
     If(finite_range .Or. coulomb_gaussian) Then
@@ -8498,6 +8517,10 @@ Contains
                   brout(1:read_wel_broyden_size), brin(1:read_wel_broyden_size), '-', DoMixing, &
                   gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
                   brin_h2d_after_cpu_mix)
+             If(block_brout_producer_trace_active) Call block_brout_producer_trace_report(iiter, &
+                  'post_gogny_pre_constraints_residual', brout(1:read_wel_broyden_size), &
+                  brin(1:read_wel_broyden_size), gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                  brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
           End If
        End If
     Else
@@ -9532,10 +9555,36 @@ Contains
   End Subroutine block_brin_proton_pre_broyden_restore_probe
 
   !=======================================================================
+  !> Default-off HFB-91 producer trace for the active-vector entries that
+  !> dominate the rejected unsafe blocking residual tail.
+  !=======================================================================
+  Subroutine block_brout_producer_trace_report(iteration, stage, brout_vals, brin_vals, &
+       field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+
+    Integer(ipr), Intent(In) :: iteration
+    Character(*), Intent(In) :: stage
+    Real(pr), Intent(In) :: brout_vals(:), brin_vals(:)
+    Logical, Intent(In) :: field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+
+    Integer(ipr), Parameter :: trace_count = 5
+    Integer(ipr), Dimension(trace_count), Parameter :: target_indices = (/ 1_ipr, 326_ipr, 746_ipr, 328_ipr, 536_ipr /)
+    Integer(ipr) :: k, idx
+
+    Do k=1,trace_count
+       idx = target_indices(k)
+       If(idx <= 0 .Or. idx > Size(brout_vals) .Or. idx > Size(brin_vals)) Cycle
+       Call block_brout_source_trace_report(iteration, stage, idx, brout_vals(idx), brin_vals(idx), &
+            field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+    End Do
+  End Subroutine block_brout_producer_trace_report
+
+  !=======================================================================
   !> Trace the local-field contribution that builds a single blocked brout
   !> matrix element. This is intentionally narrow and default-off.
   !=======================================================================
-  Subroutine block_brout_source_trace_report(iteration, target_idx, brout_value)
+  Subroutine block_brout_source_trace_report(iteration, stage, target_idx, brout_value, brin_value, &
+       field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+    Use HFBTHO_Gogny, Only : gamma_g_dir, gamma_g_exc, delta_g_dir
     Use HFBTHO_Gauss, Only : nghl
     Use HFBTHO_Lipkin, Only : ala2
     Use HFBTHO, Only : NB, ID, ia, allibro, Parity, ns, y_opt, QHLA_opt, FI1R_opt, FI1Z_opt, FI2D_opt, &
@@ -9543,7 +9592,9 @@ Contains
                        ro, tau, dro, dj, aka, NABLAR, NABLAZ, SZFI, SFIZ, SRFI, SFIR
 
     Integer(ipr), Intent(In) :: iteration, target_idx
-    Real(pr), Intent(In) :: brout_value
+    Character(*), Intent(In) :: stage
+    Real(pr), Intent(In) :: brout_value, brin_value
+    Logical, Intent(In) :: field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
 
     Integer(ipr) :: ib, nd, im, n1, n2, i, ihil, laplus, ja, nsa, nsb, nsab, n12, iw
     Integer(ipr) :: target_ib, target_n1, target_n2
@@ -9556,6 +9607,8 @@ Contains
     Real(pr) :: vh, hbh, vdh, snablarh, snablazh, vsh, sfizh, srfih, sfirh, szfih, fitw3, fitw4
     Real(pr) :: un, contribution, term_vn, term_vrn, term_vzn, term_vdn, term_vsn, term_vhbn
     Real(pr) :: term_vsfiz, term_vsrfi, term_vsfir, term_vszfi, term_ln, reconstructed
+    Real(pr) :: gogny_dir, gogny_exc, gogny_pair, gogny_total, residual_value, residual_without_gogny
+    Real(pr) :: brout_minus_reconstructed
     Real(pr) :: sum_vh, sum_vh_ro_n, sum_vh_ro_p, sum_vh_tau_n, sum_vh_tau_p
     Real(pr) :: sum_vh_dro_n, sum_vh_dro_p, sum_vh_dj_n, sum_vh_dj_p
     Real(pr) :: sum_vh_aka_n, sum_vh_aka_p, sum_vh_nablar_n, sum_vh_nablar_p
@@ -9590,8 +9643,8 @@ Contains
 
     If(.Not. found) Then
        Do iw=lout,lfile
-          Write(iw,'(a,1x,2(a,i0,1x),a,es24.16)') '[BLOCK_BROUT_SOURCE]', &
-               'iter=', iteration, 'idx=', target_idx, 'brout_val=', brout_value
+          Write(iw,'(a,1x,a,i0,1x,a,a,1x,a,i0,1x,a,es24.16)') '[BLOCK_BROUT_PRODUCER]', &
+               'iter=', iteration, 'stage=', Trim(stage), 'idx=', target_idx, 'brout_val=', brout_value
        End Do
        Return
     End If
@@ -9808,13 +9861,34 @@ Contains
     reconstructed = term_vn + term_vrn + term_vzn + term_vdn + term_vsn + term_vhbn + &
          term_vsfiz + term_vsrfi + term_vsfir + term_vszfi + term_ln
 
+    n12 = n1 + (n2 - 1) * nd
+    gogny_dir = zero
+    gogny_exc = zero
+    gogny_pair = zero
+    If(Allocated(gamma_g_dir) .And. n12 <= Size(gamma_g_dir, 1) .And. ib <= Size(gamma_g_dir, 2)) &
+         gogny_dir = gamma_g_dir(n12, ib)
+    If(Allocated(gamma_g_exc) .And. n12 <= Size(gamma_g_exc, 1) .And. ib <= Size(gamma_g_exc, 2)) &
+         gogny_exc = gamma_g_exc(n12, ib)
+    If(Allocated(delta_g_dir) .And. n12 <= Size(delta_g_dir, 1) .And. ib <= Size(delta_g_dir, 2)) &
+         gogny_pair = delta_g_dir(n12, ib)
+    gogny_total = gogny_dir + gogny_exc
+    brout_minus_reconstructed = brout_value - reconstructed
+    residual_value = brout_value - brin_value
+    residual_without_gogny = reconstructed - brin_value
+
     Do iw=lout,lfile
-       Write(iw,'(a,1x,5(a,i0,1x),a,a,1x,14(a,es24.16,1x))') '[BLOCK_BROUT_SOURCE]', &
-            'iter=', iteration, 'idx=', target_idx, 'ib=', target_ib, 'n1=', target_n1, 'n2=', target_n2, &
-            'branch=', Trim(branch), 'brout_val=', brout_value, 'reconstructed=', reconstructed, &
-            'diff=', brout_value - reconstructed, 'vn=', term_vn, 'vrn=', term_vrn, 'vzn=', term_vzn, &
-            'vdn=', term_vdn, 'vsn=', term_vsn, 'vhbn=', term_vhbn, 'vSFIZn=', term_vsfiz, &
-            'vSRFIn=', term_vsrfi, 'vSFIRn=', term_vsfir, 'vSZFIn=', term_vszfi, 'ln=', term_ln
+       Write(iw,'(a,1x,a,i0,1x,a,a,1x,5(a,i0,1x),a,a,1x,21(a,es24.16,1x),4(a,l1,1x))') '[BLOCK_BROUT_PRODUCER]', &
+            'iter=', iteration, 'stage=', Trim(stage), 'idx=', target_idx, 'ib=', target_ib, &
+            'n1=', target_n1, 'n2=', target_n2, 'n12=', n12, 'branch=', Trim(branch), &
+            'brout_val=', brout_value, 'brin_val=', brin_value, 'residual=', residual_value, &
+            'local_reconstructed=', reconstructed, 'brout_minus_local=', brout_minus_reconstructed, &
+            'residual_without_gogny=', residual_without_gogny, 'gogny_dir=', gogny_dir, &
+            'gogny_exc=', gogny_exc, 'gogny_total=', gogny_total, 'gogny_pair_slot=', gogny_pair, &
+            'vn=', term_vn, 'vrn=', term_vrn, 'vzn=', term_vzn, 'vdn=', term_vdn, 'vsn=', term_vsn, &
+            'vhbn=', term_vhbn, 'vSFIZn=', term_vsfiz, 'vSRFIn=', term_vsrfi, &
+            'vSFIRn=', term_vsfir, 'vSZFIn=', term_vszfi, 'ln=', term_ln, &
+            'field_device=', field_device, 'brin_ready=', brin_ready, 'brout_d2h=', brout_d2h_for_cpu_mix, &
+            'brin_h2d=', brin_h2d_after_cpu_mix
        Write(iw,'(a,1x,3(a,i0,1x),27(a,es24.16,1x))') '[BLOCK_VN_FEEDBACK]', &
             'iter=', iteration, 'idx=', target_idx, 'max_ihil=', max_ihil, 'term_vn=', term_vn, &
             'sum_vh=', sum_vh, 'sum_ro_n=', sum_vh_ro_n, 'sum_ro_p=', sum_vh_ro_p, &
