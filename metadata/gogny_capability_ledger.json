@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-83",
-  "updated_utc": "2026-05-02T13:05:00Z",
+  "latest_issue": "HFB-84",
+  "updated_utc": "2026-05-02T13:25:00Z",
   "purpose": "Single machine-readable Gogny capability ledger for governor task selection and promotion gating.",
   "source_of_truth": {
     "roadmap": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
@@ -115,6 +115,33 @@
     ],
     "next_gate": "Run a serialized current-source cross-nucleus gate for Cr50, Sn120, Zr100, run_000014-style, and an agreed heavy/deformed representative before any D1S production default promotion."
   },
+  "non_d1s_force_family_promotion_matrix": {
+    "issue": "HFB-84",
+    "metadata": "metadata/hfb84_non_d1s_force_family_promotion_matrix.json",
+    "default_promotion": false,
+    "gpu_residency_completion": false,
+    "speedup_claim": false,
+    "decision": "Do not promote non-D1S force-family GPU finite-range residency from the current evidence set.",
+    "covered_force_families": [
+      "D1",
+      "D1p",
+      "D1N",
+      "READ"
+    ],
+    "accepted_boundaries": [
+      "D1 guarded fallback is row/final-observable clean but CPU-owned.",
+      "D1p guarded fallback is row/final-observable clean but CPU-owned.",
+      "D1N guarded fallback is row/final-observable clean but CPU-owned.",
+      "READ default boundary is row-clean, CPU-owned, and transfer-free for the physics path."
+    ],
+    "rejected_boundaries": [
+      "D1 unguarded D1S-promoted GPU finite-range field path is physics-wrong despite row-shape agreement.",
+      "D1/D1p/D1N fallback-only evidence cannot be counted as GPU residency or speedup.",
+      "READ/WEL default-off device-loop traces remain strict-row drifting or policy-blocked and slower.",
+      "Future finite-range parameter sets cannot inherit D1S or built-in non-D1S evidence."
+    ],
+    "next_gate": "Pick one force-family-specific implementation target, preferably D1 GPU finite-range field/component repair because HFB-8 has a concrete wrong-physics unguarded failure, or READ only after the HFB-99 strict-row policy is accepted or repaired."
+  },
   "publication_promotion_gate": {
     "issue": "HFB-94",
     "metadata": "metadata/hfb94_publication_promotion_gate.json",
@@ -177,8 +204,8 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-8: CPU baseline and guarded GPU fallback are row/final-observable clean; unguarded D1S-promoted finite-range path is physics-wrong for D1.",
-      "next_gate": "Force-specific finite-range GPU field/component validation before any D1 promotion."
+      "evidence": "HFB-8: CPU baseline and guarded GPU fallback are row/final-observable clean; unguarded D1S-promoted finite-range path is physics-wrong for D1. HFB-84 closes the promotion matrix by rejecting D1 promotion from fallback-only evidence.",
+      "next_gate": "Repair and validate D1-specific finite-range GPU field/component ownership before any D1 promotion."
     },
     {
       "id": "force_d1p",
@@ -192,7 +219,7 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-9: CPU baseline and guarded GPU fallback are row/final-observable clean.",
+      "evidence": "HFB-9: CPU baseline and guarded GPU fallback are row/final-observable clean. HFB-84 rejects D1p promotion from fallback-only evidence.",
       "next_gate": "Force-specific finite-range GPU field/component validation before any D1p promotion."
     },
     {
@@ -221,7 +248,7 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-10: CPU baseline and guarded GPU fallback are row/final-observable clean.",
+      "evidence": "HFB-10: CPU baseline and guarded GPU fallback are row/final-observable clean. HFB-84 rejects D1N promotion from fallback-only evidence.",
       "next_gate": "Force-specific finite-range GPU field/component validation before any D1N promotion."
     },
     {
@@ -236,7 +263,7 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-61/HFB-64 establish CPU-authoritative READ seed handling and row-clean host-field fallback. HFB-66 is debug-only shadow evidence. HFB-67 through HFB-99 localize default-off opt-in row-tail drift; HFB-99 leaves a strict row-threshold/promotion-policy blocker. HFB-87 enforces that CPU-compatible READ/WEL Broyden numerics bridges are debug-only and cannot silently support production evidence.",
+      "evidence": "HFB-61/HFB-64 establish CPU-authoritative READ seed handling and row-clean host-field fallback. HFB-66 is debug-only shadow evidence. HFB-67 through HFB-99 localize default-off opt-in row-tail drift; HFB-99 leaves a strict row-threshold/promotion-policy blocker. HFB-84 records the force-family promotion decision: READ remains CPU-owned/fallback and all device-loop evidence remains rejected for promotion. HFB-87 enforces that CPU-compatible READ/WEL Broyden numerics bridges are debug-only and cannot silently support production evidence.",
       "next_gate": "Resolve or explicitly accept READ/WEL strict row-tail policy before any device field/Broyden promotion; require production evidence to identify whether normal device reductions or an explicit debug bridge were used."
     }
   ],
@@ -538,8 +565,8 @@
     {
       "id": "non_d1s_authoritative_gpu_field_without_force_gate",
       "state": "rejected",
-      "evidence": "HFB-8 unguarded D1 GPU audit ended cleanly but produced a wrong physical solution with large final-energy error.",
-      "next_action": "Keep non-D1S force families on CPU-owned finite-range fallback until force-specific GPU validation exists."
+      "evidence": "HFB-8 unguarded D1 GPU audit ended cleanly but produced a wrong physical solution with large final-energy error. HFB-84 confirms D1, D1p, D1N, READ, and future finite-range sets cannot inherit D1S GPU finite-range promotion.",
+      "next_action": "Keep non-D1S force families on CPU-owned finite-range fallback until force-specific GPU validation exists; do not count fallback-only timing as GPU residency or speedup."
     },
     {
       "id": "read_wel_device_field_and_full_loop",
