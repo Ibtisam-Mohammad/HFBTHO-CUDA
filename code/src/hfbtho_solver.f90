@@ -1845,7 +1845,8 @@ Contains
                        block_proton_hfbqp_trace_block, block_gpu_score_detail_active, &
                        block_hfbdiag_wel_brin_pre_hfbdiag_sync, block_hfbdiag_wel_brin_seed_trace, &
                        block_hfbdiag_wel_selected_qp_trace, block_selected_qp_trace_active, &
-                       block_hfbdiag_wel_selected_hfbqp_trace, block_selected_hfbqp_trace_active
+                       block_hfbdiag_wel_selected_hfbqp_trace, block_selected_hfbqp_trace_active, &
+                       block_hfbdiag_wel_alambda_trace, block_alambda_trace_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
     Character(Len=64) :: block_restart_qp_gate_reason
@@ -1887,7 +1888,11 @@ Contains
                     block_hfbqp_dev_pair_abs, block_hfbqp_dev_ph_sq, block_hfbqp_dev_pair_sq, &
                     block_hfbqp_max_ph_delta, block_hfbqp_max_pair_delta, block_hfbqp_u_sum, &
                     block_hfbqp_v_sum, block_hfbqp_u_sq, block_hfbqp_v_sq, block_hfbqp_u_first, &
-                    block_hfbqp_v_first, block_hfbqp_overlap
+                    block_hfbqp_v_first, block_hfbqp_overlap, block_alambda_er_sum, block_alambda_dr_sum, &
+                    block_alambda_uk_sum, block_alambda_er_sq, block_alambda_dr_sq, block_alambda_uk_sq, &
+                    block_alambda_er_min, block_alambda_er_max, block_alambda_dr_min, block_alambda_dr_max, &
+                    block_alambda_sel_er, block_alambda_sel_dr, block_alambda_sel_uk, block_alambda_ala_before, &
+                    block_alambda_al_in, block_alambda_al_out, block_alambda_raw_sumnz
     Integer(ipr) :: shadow_all_blocks,shadow_all_worst_ib,blocked_ib,thermal_rkak_input_trace_target_iter, &
                     thermal_rkak_input_trace_target_it, thermal_rkak_input_trace_target_ib, thermal_trace_k, thermal_trace_n, &
                     thermal_trace_idx_host, thermal_trace_idx_dev, thermal_trace_q_host, thermal_trace_q_dev, &
@@ -2002,6 +2007,8 @@ Contains
 	    block_selected_qp_trace_active = .False.
 	    block_hfbdiag_wel_selected_hfbqp_trace = .False.
 	    block_selected_hfbqp_trace_active = .False.
+	    block_hfbdiag_wel_alambda_trace = .False.
+	    block_alambda_trace_active = .False.
 	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PRE_HFBDIAG_SYNC', &
 	         Value=block_brin_env, Status=block_brin_env_status)
     If(block_brin_env_status == 0) Then
@@ -2033,6 +2040,15 @@ Contains
 	            block_brin_env(1:1) == 't' .Or. block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
 	    End If
 	    block_hfbdiag_wel_selected_hfbqp_trace = block_hfbdiag_wel_selected_hfbqp_trace .And. &
+	         wel_file_read_attempted .And. Any(nkblo_INI /= 0)
+	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE', &
+	         Value=block_brin_env, Status=block_brin_env_status)
+	    If(block_brin_env_status == 0) Then
+	       block_brin_env = Adjustl(block_brin_env)
+	       block_hfbdiag_wel_alambda_trace = block_brin_env(1:1) == '1' .Or. block_brin_env(1:1) == 'T' .Or. &
+	            block_brin_env(1:1) == 't' .Or. block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+	    End If
+	    block_hfbdiag_wel_alambda_trace = block_hfbdiag_wel_alambda_trace .And. &
 	         wel_file_read_attempted .And. Any(nkblo_INI /= 0)
 	    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
@@ -4285,6 +4301,68 @@ Contains
        Else
           eqpmin(it)=emin; klmax(it)=kl; sumnz(it)=sumnz(it)-tz(it)
        End If
+       block_alambda_trace_active = block_hfbdiag_wel_alambda_trace .And. (icanon == 0) .And. &
+            (iiter == 1) .And. (inner(it) >= 1) .And. (inner(it) <= 3) .And. (iparenti(it) /= 0)
+       If(block_alambda_trace_active) Then
+          block_alambda_er_sum = zero
+          block_alambda_dr_sum = zero
+          block_alambda_uk_sum = zero
+          block_alambda_er_sq = zero
+          block_alambda_dr_sq = zero
+          block_alambda_uk_sq = zero
+          block_alambda_er_min = Huge(one)
+          block_alambda_er_max = -Huge(one)
+          block_alambda_dr_min = Huge(one)
+          block_alambda_dr_max = -Huge(one)
+          Do k=1,kl
+             block_alambda_er_sum = block_alambda_er_sum + erhfb(k)
+             block_alambda_dr_sum = block_alambda_dr_sum + drhfb(k)
+             block_alambda_uk_sum = block_alambda_uk_sum + uk(k,it)
+             block_alambda_er_sq = block_alambda_er_sq + erhfb(k)*erhfb(k)
+             block_alambda_dr_sq = block_alambda_dr_sq + drhfb(k)*drhfb(k)
+             block_alambda_uk_sq = block_alambda_uk_sq + uk(k,it)*uk(k,it)
+             block_alambda_er_min = Min(block_alambda_er_min, erhfb(k))
+             block_alambda_er_max = Max(block_alambda_er_max, erhfb(k))
+             block_alambda_dr_min = Min(block_alambda_dr_min, drhfb(k))
+             block_alambda_dr_max = Max(block_alambda_dr_max, drhfb(k))
+          End Do
+          block_alambda_sel_er = zero
+          block_alambda_sel_dr = zero
+          block_alambda_sel_uk = zero
+          If(blok1k2d(it) >= 1 .And. blok1k2d(it) <= kl) Then
+             block_alambda_sel_er = erhfb(blok1k2d(it))
+             block_alambda_sel_dr = drhfb(blok1k2d(it))
+             block_alambda_sel_uk = uk(blok1k2d(it),it)
+          End If
+          block_alambda_raw_sumnz = sumnz(it) + tz(it)
+          block_alambda_ala_before = ala(it)
+          block_alambda_al_in = al
+          Write(*,'(a,10(a,i0,1x),9(a,l1,1x),16(a,es24.16,1x))') '[BLOCK_ALAMBDA_TRACE]', &
+               'stage=', 0, 'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
+               'klmax=', klmax(it), 'keyblo=', keyblo(it), 'blok_idx=', blok1k2d(it), &
+               'nkblo_ini=', nkblo_INI(it,1), 'selected_state=', nkblo_INI(it,2), &
+               'gpu_scalar=', gpu_scalar_metadata_enabled, 'use_device=', use_device_hfb_build, &
+               'unsafe=', block_hfbdiag_wel_device_unsafe, 'qp_sync=', qpvec_device_sync_enabled, &
+               'live_sync=', qpvec_live_sync_enabled, 'score_ready=', block_qp_device_block_ready, &
+               'device_rkak=', block_hfbdiag_wel_device_rkak, 'device_densit=', block_hfbdiag_wel_device_densit, &
+               'brin_ready=', gpu_state_brin_is_ready(), &
+               'ala_before=', block_alambda_ala_before, 'al_in=', block_alambda_al_in, &
+               'sumnz=', sumnz(it), 'raw_sumnz=', block_alambda_raw_sumnz, 'tz=', tz(it), &
+               'eqpmin=', eqpmin(it), 'emin=', emin, 'alnorm=', alnorm, &
+               'sum_er=', block_alambda_er_sum, 'sum_dr=', block_alambda_dr_sum, &
+               'sum_uk=', block_alambda_uk_sum, 'sq_er=', block_alambda_er_sq, &
+               'sq_dr=', block_alambda_dr_sq, 'sel_er=', block_alambda_sel_er, &
+               'sel_dr=', block_alambda_sel_dr, 'sel_uk=', block_alambda_sel_uk
+          Call Flush(6)
+          block_hfbqp_kmax = Min(kl, 6)
+          Do k=1,block_hfbqp_kmax
+             Write(*,'(a,6(a,i0,1x),4(a,es24.16,1x))') '[BLOCK_ALAMBDA_ENTRY]', &
+                  'iter=', iiter, 'it=', it, 'inner=', inner(it), 'k=', k, 'kl=', kl, &
+                  'blok_idx=', blok1k2d(it), 'er=', erhfb(k), 'dr=', drhfb(k), &
+                  'uk=', uk(k,it), 'ala_before=', block_alambda_ala_before
+             Call Flush(6)
+          End Do
+       End If
 
        If(thermal_rkak_device_build_enabled_local .And. switch_on_temperature .And. (.Not. use_device_hfb_build) .And. &
             (.Not. norm_to_improve)) Then
@@ -4341,6 +4419,23 @@ Contains
           ala(it)=al
        Else
           ala(it)=ala(it)+0.50_pr*(al-ala(it))
+       End If
+       If(block_alambda_trace_active) Then
+          block_alambda_al_out = al
+          Write(*,'(a,9(a,i0,1x),9(a,l1,1x),10(a,es24.16,1x))') '[BLOCK_ALAMBDA_UPDATE]', &
+               'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
+               'keyblo=', keyblo(it), 'blok_idx=', blok1k2d(it), 'nkblo_ini=', nkblo_INI(it,1), &
+               'selected_state=', nkblo_INI(it,2), 'stage=', 1, &
+               'gpu_scalar=', gpu_scalar_metadata_enabled, 'use_device=', use_device_hfb_build, &
+               'unsafe=', block_hfbdiag_wel_device_unsafe, 'qp_sync=', qpvec_device_sync_enabled, &
+               'live_sync=', qpvec_live_sync_enabled, 'score_ready=', block_qp_device_block_ready, &
+               'device_rkak=', block_hfbdiag_wel_device_rkak, 'device_densit=', block_hfbdiag_wel_device_densit, &
+               'brin_ready=', gpu_state_brin_is_ready(), &
+               'ala_before=', block_alambda_ala_before, 'al_in=', block_alambda_al_in, &
+               'al_out=', block_alambda_al_out, 'ala_after=', ala(it), 'sumnz=', sumnz(it), &
+               'raw_sumnz=', block_alambda_raw_sumnz, 'eqpmin=', eqpmin(it), 'emin=', emin, &
+               'sel_er=', block_alambda_sel_er, 'sel_dr=', block_alambda_sel_dr
+          Call Flush(6)
        End If
        ! NB! 'alast' instead of 'al' at small pairing
        alast(it)=al
