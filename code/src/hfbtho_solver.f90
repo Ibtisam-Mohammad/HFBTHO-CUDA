@@ -7968,7 +7968,8 @@ Contains
                                  read_wel_feedback_trace_matrix_report, read_wel_feedback_trace_vector_delta_report, &
                                  read_wel_feedback_trace_marker, &
                                  read_wel_full_device_loop_is_enabled, block_hfbdiag_wel_device_unsafe_is_enabled, &
-                                 block_hfbdiag_wel_device_proton_hfbqp_is_enabled
+                                 block_hfbdiag_wel_device_proton_hfbqp_is_enabled, &
+                                 block_hfbdiag_wel_device_residual_broyden_is_enabled
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
@@ -8022,6 +8023,7 @@ Contains
     Logical :: block_brin_cpu_entry_sync_requested, block_brin_cpu_entry_sync_active
     Logical :: block_broyden_residual_map_requested, block_broyden_residual_map_active
     Logical :: block_brout_producer_trace_requested, block_brout_producer_trace_active
+    Logical :: block_residual_broyden_requested
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
     Integer(ipr) :: read_wel_broyden_size
@@ -8057,6 +8059,7 @@ Contains
     block_broyden_residual_map_active = .False.
     block_brout_producer_trace_requested = .False.
     block_brout_producer_trace_active = .False.
+    block_residual_broyden_requested = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
@@ -8150,6 +8153,27 @@ Contains
     ! on the device branch. Keep them CPU-owned until row localization exists.
     If(finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1) .And. (.Not. gogny_gpu_shadow_requested)) &
        gogny_gpu_requested = .False.
+    block_residual_broyden_requested = finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
+         block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &
+         block_hfbdiag_wel_device_residual_broyden_is_enabled()
+    If(block_residual_broyden_requested) Then
+       Do iw=lout,lfile
+          Write(iw,'(a,1x,a,i0,1x,a,l1,1x,a,l1,1x,a,l1,1x,a,i0)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
+               'iter=', iiter, 'unsafe=', block_hfbdiag_wel_device_unsafe_is_enabled(), &
+               'proton_hfbqp=', block_hfbdiag_wel_device_proton_hfbqp_is_enabled(), &
+               'residual_broyden=', block_hfbdiag_wel_device_residual_broyden_is_enabled(), &
+               'nkblo_n=', nkblo_INI(1,1)
+          Write(iw,'(a,1x,a,l1,1x,a,l1,1x,a,l1,1x,a,l1)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
+               'device_local_field_exact=', .False., 'device_gogny_blocking_authoritative=', .False., &
+               'device_active_residual=', .False., 'device_broyden_blocking_wel=', .False.
+          Write(iw,'(a,1x,a)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
+               'fatal=unsupported_blocking_wel_residual_field_broyden_ownership'
+          Write(iw,'(a,1x,a)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
+               'next=port exact field/gamdel_gogny/gamdel residual/gpu_broyden ownership as one coherent slice'
+          Flush(iw)
+       End Do
+       Error Stop 'HFB-101 blocking WEL residual-field/Broyden device ownership is not implemented'
+    End If
     brpack_gpu_large_enabled = .True.
     env_value = ''
     env_length = 0

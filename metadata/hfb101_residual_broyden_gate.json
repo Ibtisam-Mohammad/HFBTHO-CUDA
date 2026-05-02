@@ -1,0 +1,108 @@
+{
+  "issue": "HFB-101",
+  "date_utc": "2026-05-02",
+  "parent_issue": "HFB-91",
+  "input_evidence": [
+    "metadata/hfb91_residual_field_broyden_blocker.json",
+    "metadata/hfb91_upstream_field_producer_trace.json"
+  ],
+  "base_commit_before_work": "1718f23663fa03846b1d1d13f72fab2ffcff0541",
+  "source_change": {
+    "type": "default_off_fail_closed_gate",
+    "files": [
+      "code/src/hfbtho_utilities.f90",
+      "code/src/hfbtho_solver.f90"
+    ],
+    "new_opt_in": "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1",
+    "required_companion_opt_ins": [
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1"
+    ],
+    "diagnostic_tag": "[BLOCK_RESIDUAL_BROYDEN_GATE]",
+    "behavior": "When the explicitly requested blocking WEL residual-field/Broyden device-ownership slice is enabled, the solver fails closed because the required exact device-owned local-field, finite-range blocking field, active residual, and Broyden ownership path is not implemented."
+  },
+  "why_no_one_guard_residency_repair": [
+    "field() gates the large local-field GPU path away from WEL/restart and Any(nkblo_INI /= 0), while the current CUDA local-field kernel is not an exact replacement for the blocked WEL field() producer.",
+    "gamdel_gogny() keeps authoritative finite-range GPU fields CPU-owned for blocking outside shadow/debug paths.",
+    "gamdel() keeps the GPU local-field pack and production gpu_broyden_update paths gated away from blocking WEL.",
+    "Enabling any single downstream guard would recreate mixed CPU/device semantics or add broad D2H readback rather than true residency."
+  ],
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "passed",
+    "notes": "Existing CUDA unused-variable warnings remain in hfbtho_gpu_kernels.cu, hfbtho_gpu_field.cu, and hfbtho_gpu_pack_skyrme.cu."
+  },
+  "commands": {
+    "cr50_smoke": "python tools/gpu_serial_run.py --name hfb101-residual-gate-v1-cr50-smoke -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb101_residual_gate_v1_cr50_smoke_20260502",
+    "guarded_cr51": "python tools/gpu_serial_run.py --name hfb101-residual-gate-v1-cr51-guarded -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=130 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_residual_gate_v1_cr51_guarded_20260502",
+    "fatal_cr51": "python tools/gpu_serial_run.py --name hfb101-residual-gate-v1-cr51-fatal -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=130 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_residual_gate_v1_cr51_fatal_20260502",
+    "guarded_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_residual_gate_v1_cr51_guarded_20260502/suite_summary.tsv",
+    "fatal_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_residual_gate_v1_cr51_fatal_20260502/suite_summary.tsv",
+    "guarded_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded_hfb101=audit_runs/hfb101_residual_gate_v1_cr51_guarded_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+    "fatal_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run fatal_hfb101=audit_runs/hfb101_residual_gate_v1_cr51_fatal_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "runs": {
+    "cr50_smoke": {
+      "output_root": "audit_runs/hfb101_residual_gate_v1_cr50_smoke_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.2,
+      "energy": -542.724908,
+      "rows": "43/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 80.0,
+      "max_mem_mib": 2678,
+      "h2d_mib": 0.168,
+      "d2h_mib": 11.638
+    },
+    "guarded_cr51": {
+      "output_root": "audit_runs/hfb101_residual_gate_v1_cr51_guarded_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 17.4,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "106/106",
+      "row_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "gpu_active10_pct": 0.0,
+      "max_mem_mib": 2612,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "overall_max_abs_diff_vs_cpu": 0.0,
+      "interpretation": "Guarded/default path remains CPU-owned, row-clean boundary evidence only."
+    },
+    "fatal_cr51": {
+      "output_root": "audit_runs/hfb101_residual_gate_v1_cr51_fatal_20260502",
+      "status": 1,
+      "solver_status": "ended_marker_missing",
+      "elapsed_sec": 13.3,
+      "rows": "62/106",
+      "row_status": 1,
+      "gpu_shape": "tiny_bursts",
+      "gpu_active10_pct": 0.0,
+      "max_mem_mib": 2607,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "fatal_message": "ERROR STOP HFB-101 blocking WEL residual-field/Broyden device ownership is not implemented",
+      "gate_lines": [
+        "[BLOCK_RESIDUAL_BROYDEN_GATE] iter=0 unsafe=T proton_hfbqp=T residual_broyden=T nkblo_n=3",
+        "[BLOCK_RESIDUAL_BROYDEN_GATE] device_local_field_exact=F device_gogny_blocking_authoritative=F device_active_residual=F device_broyden_blocking_wel=F",
+        "[BLOCK_RESIDUAL_BROYDEN_GATE] fatal=unsupported_blocking_wel_residual_field_broyden_ownership",
+        "[BLOCK_RESIDUAL_BROYDEN_GATE] next=port exact field/gamdel_gogny/gamdel residual/gpu_broyden ownership as one coherent slice"
+      ],
+      "comparison_interpretation": "No final physics comparison is valid for this opt-in because the run fails closed before convergence; partial thoout differences are expected and are not promotion evidence."
+    }
+  },
+  "comparisons": {
+    "guarded_vs_cpu": "rows=106/106, energy_diff=0, speedup=0.529x, H2D/D2H=0.000/0.000 MiB",
+    "guarded_final_observables_components": "overall_max_abs_diff_vs_cpu=0.000e+00; selected finite-range direct/exchange/total/pairing, pairing-energy, Coulomb, particle-number, radius/multipole, and total-energy components match CPU at printed precision",
+    "fatal_vs_cpu": "status=1, solver=ended_marker_missing, rows=62/106, energy_diff=10.014541, H2D/D2H=0.000/0.000 MiB; invalid for physics comparison because the gate intentionally aborts"
+  },
+  "source_level_blocker": {
+    "current_boundary": "The representative Cr51 blocked path can own neutron+proton HFB/QP device phases, but the residual-field and Broyden path is not coherently device-owned.",
+    "narrower_next_step": "Port exact blocking/WEL local-field production, authoritative blocking finite-range direct/exchange, device active residual/convergence si, and device Broyden history/update as one coherent implementation slice; do not flip only one guard or add broad D2H synchronization.",
+    "promotion_status": "not_promoted"
+  }
+}
