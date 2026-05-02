@@ -364,6 +364,25 @@ odd-neutron/proton/odd-odd scans, blocking speedup claims, and default/residency
 device-owned repair handles the rho-rho weighted density-moment feedback at neutron-PH packed index 1 or a separate
 human-approved strict-row relaxation explicitly bars speedup/default/residency/automatic-scan claims.
 
+2026-05-02 HFB-91 post-HFB-100 validation: after HFB-100 was accepted as a fail-closed CPU-owned safety boundary, HFB-91
+was rerun from current HEAD `d855bbf` to confirm the milestone state. Build
+`make -C code/src all USE_GPU=1 -B && cp code/src/hfbtho_gpu /tmp/hfbtho_gpu_hfb91_post_hfb100 && git restore code/src/hfbtho_gpu`
+passes with existing CUDA unused-variable warnings. Required smoke
+`python tools/gpu_serial_run.py --name hfb91-posthfb100-cr50-smoke -- python tools/gogny_truth_set.py run --exe /tmp/hfbtho_gpu_hfb91_post_hfb100 --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_posthfb100_cr50_smoke_20260502`
+passes (`status=0`, `ended_without_errors`, `27.0 s`, `ehfb=-542.724909`, H2D/D2H `0.182/25.334 MiB`). The fresh
+Cr51 CPU baseline
+`python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_post_hfb100 --case cr51_d1s_n08_blockn_specific --mode cpu-gogny --output-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502`
+passes (`106` rows, `9.2 s`, `ehfb=-552.739449`, H2D/D2H `0.000/0.000 MiB`). Default boundary
+`python tools/gpu_serial_run.py --name hfb91-posthfb100-cr51-blockn-default -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_post_hfb100 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_posthfb100_cr51_blockn_default_20260502`
+is row-clean (`106/106`, `9.0 s`, `energy_diff=0`, tiny bursts, H2D/D2H `0.000/0.000 MiB`). The guarded WEL request
+`python tools/gpu_serial_run.py --name hfb91-posthfb100-cr51-blockn-guarded-wel -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_post_hfb100 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_posthfb100_cr51_blockn_guarded_wel_20260502`
+is also row/final/component clean (`106/106`, `16.1 s`, `energy_diff=0`, `overall_max_abs_diff_vs_cpu=0.000e+00`,
+selected finite-range, `rho_rho`, and total-energy deltas `0.000e+00`) but only because the guard forces CPU ownership:
+the log shows `wel_block_guard=T`, `use_device=F`, `[BLOCK_HFBDIAG_WEL_GUARD] ... reason=rhorho_density_moment_strict_row_boundary`,
+and `branch=legacy_cpu_dsyevd`; QP/brin transfer tags are absent and H2D/D2H is `0.000/0.000 MiB`. Reported guarded
+speedup is `0.571`, so no timing gate passes. HFB-91 therefore remains a non-promoted milestone after HFB-100: current
+evidence is a safe CPU-owned fallback boundary, not true device-owned blocking residency or automatic candidate-scan readiness.
+
 2026-04-30 HFB-13 odd-proton blocking interpretation: `mn51_d1s_n08_blockp_specific` extends the same specific-blocking
 fallback coverage to the proton channel. The CPU baseline and guarded GPU-audit fallback select the same final proton blocked
 state: `block=4`, `state=1`, `Eqp=1.15718252`, `Dqpe=0.00000000`, `Ovlp=1.00000000`, label `3-[3,2,1]`. The guarded

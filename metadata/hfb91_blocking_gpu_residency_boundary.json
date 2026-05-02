@@ -962,5 +962,113 @@
         },
         "interpretation": "The r30 trace preserves the default CPU-owned row-clean boundary and confirms the WEL opt-in remains rejected. It narrows the r28 rho-rho local-field source to weighted density-moment feedback under the device-HFB opt-in: the basis weight is identical and EDF coefficients are stable at display precision, while tiny changes in weighted rho moments drive the 1.381e-08 rho-rho delta at the blocked neutron-PH packed index. This is not speedup, default-promotion, automatic-scan, or completed blocking residency evidence."
     },
-    "acceptance_interpretation": "HFB-91 is not complete: odd-A/odd-odd automatic or specific blocking GPU residency, candidate-scan speedup, and default promotion remain blocked. This issue records a safe default-off diagnostic gate, fixes a debug-only comparison crash, repairs the WEL-backed brin-to-device-HFB seed so the opt-in now selects the correct blocked state and final physics, excludes same-input device-HFB QP arithmetic by [BLOCK_HFB_SHADOW] roundoff agreement, and localizes the remaining row-tail mismatch to the neutron particle-hole residual at packed index 1 after finite-range cancellation. The r25 raw point trace shows the above-epsi tail is carried by the post-Gogny brout/left value oscillating around a stable brin/right value near -55.421986249. The r26 source-component trace reconstructs that local brout source to roundoff and shows the variation is carried by the central neutron vn term with constant vhbn and zero derivative/spin/LN/local pairing terms. The r27 weighted-density projection trace shows basis weights match and weighted ro/tau/dro/dj/aka/spin-gradient projections are only roundoff-to-few-e-11 different before the default exits, while the central vn term differs by e-9 to e-8. The r28 EDF-term trace narrows that central vn tail to the local rho-rho field term plus a much smaller rho-nabla-J contribution; other local EDF groups and postlocal pairing/constraint/Coulomb are zero or roundoff. The r29 strict-row policy boundary records that final-observable-clean but row-divergent blocking opt-ins remain rejected and cannot count as speedup, residency, automatic-scan, or default-promotion evidence. The r30 rho-rho trace shows the remaining rho-rho delta is caused by tiny weighted density-moment feedback differences, not EDF coefficient drift. The rejected path is now a rho-rho density-moment feedback sensitivity or strict row-policy boundary under device-HFB-produced feedback, not a broad density-buffer, QP, pack, Broyden handoff, EDF coefficient, or final-component mismatch. Default blocking remains CPU-owned and row-clean; the opt-in remains non-promoted because strict rows and timing fail."
+    "post_hfb100_fail_closed_validation": {
+        "committed": true,
+        "source_code_changes": false,
+        "source_guard_commit": "c3f6718",
+        "evidence_commit": "d855bbf",
+        "classification": "cpu_owned_fail_closed_boundary",
+        "build": {
+            "command": "make -C code/src all USE_GPU=1 -B && cp code/src/hfbtho_gpu /tmp/hfbtho_gpu_hfb91_post_hfb100 && git restore code/src/hfbtho_gpu",
+            "status": 0,
+            "notes": "Passed with existing CUDA unused-variable warnings; tracked binary restored before validation."
+        },
+        "required_smoke": {
+            "command": "python tools/gpu_serial_run.py --name hfb91-posthfb100-cr50-smoke -- python tools/gogny_truth_set.py run --exe /tmp/hfbtho_gpu_hfb91_post_hfb100 --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_posthfb100_cr50_smoke_20260502",
+            "status": 0,
+            "solver_status": "ended_without_errors",
+            "elapsed_sec": 27.0,
+            "ehfb": -542.724909,
+            "rows": "94/0",
+            "gpu_shape": "sustained",
+            "h2d_mib": 0.182,
+            "d2h_mib": 25.334
+        },
+        "cpu_baseline": {
+            "command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_post_hfb100 --case cr51_d1s_n08_blockn_specific --mode cpu-gogny --output-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502",
+            "status": 0,
+            "solver_status": "ended_without_errors",
+            "elapsed_sec": 9.2,
+            "rows": 106,
+            "ehfb": -552.739449,
+            "git_commit": "d855bbfca61498eb61d561545616946740a8cc7a",
+            "git_dirty": false,
+            "executable_sha256": "976fca5ddbe0725e96dd55b523b140f57bf735e25407992b4577a187e580a7a7",
+            "h2d_mib": 0.0,
+            "d2h_mib": 0.0
+        },
+        "default_boundary": {
+            "command": "python tools/gpu_serial_run.py --name hfb91-posthfb100-cr51-blockn-default -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_post_hfb100 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_posthfb100_cr51_blockn_default_20260502",
+            "status": 0,
+            "solver_status": "ended_without_errors",
+            "elapsed_sec": 9.0,
+            "reported_speedup_vs_cpu": 1.022,
+            "rows": "106/106",
+            "row_status": 0,
+            "ehfb": -552.739449,
+            "energy_diff": 0,
+            "gpu_shape": "tiny_bursts",
+            "active10_pct": 0.0,
+            "max_memory_mib": 2747,
+            "h2d_mib": 0.0,
+            "d2h_mib": 0.0,
+            "interpretation": "CPU-owned default boundary only; no GPU blocking residency or speedup claim is accepted."
+        },
+        "guarded_wel_request": {
+            "command": "python tools/gpu_serial_run.py --name hfb91-posthfb100-cr51-blockn-guarded-wel -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_post_hfb100 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_posthfb100_cr51_blockn_guarded_wel_20260502",
+            "status": 0,
+            "solver_status": "ended_without_errors",
+            "elapsed_sec": 16.1,
+            "reported_speedup_vs_cpu": 0.571,
+            "rows": "106/106",
+            "row_status": 0,
+            "ehfb": -552.739449,
+            "energy_diff": 0,
+            "gpu_shape": "tiny_bursts",
+            "active10_pct": 0.0,
+            "max_memory_mib": 2747,
+            "h2d_mib": 0.0,
+            "d2h_mib": 0.0,
+            "guard_evidence": [
+                "[BLOCK_HFBDIAG_GATE] ... block_optin=T hfbdiag_gpu=T wel=T block_wel_trace=F wel_block_guard=T ... use_device=F qp_sync=F",
+                "[BLOCK_HFBDIAG_WEL_GUARD] iter=1 it=1 iparenti=-1 nkblo_ini=3 reason=rhorho_density_moment_strict_row_boundary",
+                "[HFBDIAG_TRACE_BLOCK] ... branch=legacy_cpu_dsyevd"
+            ],
+            "absent_transfers": [
+                "hfbdiag.blocking_brin_seed",
+                "hfbdiag.qp_v_columns",
+                "hfbdiag.qp_u_columns"
+            ],
+            "interpretation": "The WEL request is row-clean only because HFB-100 fail-closes the device-HFB path to CPU legacy diagonalization. This is explicit fallback-boundary evidence, not residency."
+        },
+        "comparison_commands": {
+            "default_suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_posthfb100_cr51_blockn_default_20260502/suite_summary.tsv -> rows 106/106, speedup 1.022, delta_energy 0, H2D/D2H 0.000/0.000 MiB",
+            "guarded_suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_posthfb100_cr51_blockn_guarded_wel_20260502/suite_summary.tsv -> rows 106/106, speedup 0.571, delta_energy 0, H2D/D2H 0.000/0.000 MiB",
+            "final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run default=audit_runs/hfb91_posthfb100_cr51_blockn_default_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb91_posthfb100_cr51_blockn_guarded_wel_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat -> overall_max_abs_diff_vs_cpu=0.000e+00"
+        },
+        "selected_component_max_deltas": {
+            "requested_part_numbers": 0.0,
+            "unprojected_part_numbers": 0.0,
+            "delta_pwi": 0.0,
+            "pairing_energy": 0.0,
+            "kinetic_energy": 0.0,
+            "spin_orbit_energy": 0.0,
+            "finite_range_direct": 0.0,
+            "finite_range_exchange": 0.0,
+            "finite_range_total": 0.0,
+            "finite_range_pairing": 0.0,
+            "coulomb_total": 0.0,
+            "rho_rho": 0.0,
+            "total_energy": 0.0
+        },
+        "promotion_decision": {
+            "default_promotion": false,
+            "speedup_evidence": false,
+            "gpu_residency_completion": false,
+            "automatic_blocking_scan_started": false,
+            "hfb91_resolved": false,
+            "blocked_until": "A true device-owned blocking path handles the WEL-backed rho-rho density-moment/HFB feedback boundary with strict-row-clean rows, final observables, components, residency, and timing, or a separate human-approved strict-row relaxation explicitly bars all promotion claims."
+        }
+    },
+    "acceptance_interpretation": "HFB-91 is not complete: odd-A/odd-odd automatic or specific blocking GPU residency, candidate-scan speedup, and default promotion remain blocked. This issue records a safe default-off diagnostic gate, fixes a debug-only comparison crash, repairs the WEL-backed brin-to-device-HFB seed so the opt-in selects the correct blocked state and final physics, excludes same-input device-HFB QP arithmetic by [BLOCK_HFB_SHADOW] roundoff agreement, and localizes the remaining row-tail mismatch to the neutron particle-hole residual at packed index 1 after finite-range cancellation. The r25 raw point trace shows the above-epsi tail is carried by the post-Gogny brout/left value oscillating around a stable brin/right value near -55.421986249. The r26 source-component trace reconstructs that local brout source to roundoff and shows the variation is carried by the central neutron vn term with constant vhbn and zero derivative/spin/LN/local pairing terms. The r27 weighted-density projection trace shows basis weights match and weighted ro/tau/dro/dj/aka/spin-gradient projections are only roundoff-to-few-e-11 different before the default exits, while the central vn term differs by e-9 to e-8. The r28 EDF-term trace narrows that central vn tail to the local rho-rho field term plus a much smaller rho-nabla-J contribution; other local EDF groups and postlocal pairing/constraint/Coulomb are zero or roundoff. The r29 strict-row policy boundary records that final-observable-clean but row-divergent blocking opt-ins remain rejected and cannot count as speedup, residency, automatic-scan, or default-promotion evidence. The r30 rho-rho trace shows the remaining rho-rho delta is caused by tiny weighted density-moment feedback differences, not EDF coefficient drift. HFB-100 then fail-closes the known unsafe blocking+WEL device-HFB path. The post-HFB-100 HFB-91 validation is row/final/component clean only because the guarded WEL request runs CPU legacy HFB diagonalization with use_device=F, zero QP/brin transfers, tiny-burst GPU shape, and slower timing. Therefore HFB-91 remains non-promoted and unresolved for true GPU-resident blocking; the remaining work is a real device-owned rho-rho density-moment/HFB feedback repair or a separately approved strict-row policy that bars speedup/default/residency/automatic-scan claims."
 }
