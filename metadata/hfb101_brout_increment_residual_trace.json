@@ -1,0 +1,122 @@
+{
+  "issue": "HFB-101",
+  "commit_base": "76deb680d0d45d13d2526ee0af056ce3dcc2b4bf",
+  "classification": "default_off_trace_rejected_as_promotion_evidence",
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_solver.f90"
+    ],
+    "summary": "Extends the existing default-off BLOCK_BROUT_PRODUCER trace to include the current HFB-101 first failing proton p-h active index 1334 and to decompose proton p-h local/Gogny source values. The trace now also reports producer decomposition for device_after_local_pack_residual and device_after_gogny_residual buffers, not just stale host brout.",
+    "opt_in_flags": [
+      "HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_HANDOFF_TRACE=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1"
+    ],
+    "production_defaults_changed": false,
+    "guarded_cpu_owned_path_changed": false
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "status": 0,
+    "notes": "Build passed with existing CUDA unused-variable warnings."
+  },
+  "commands": {
+    "guarded_cr51": "python tools/gpu_serial_run.py --name hfb101-brout-increment-v1b-cr51-guarded-trace -- env HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_brout_increment_v1b_cr51_guarded_trace_20260502",
+    "optin_cr51": "python tools/gpu_serial_run.py --name hfb101-brout-increment-v1-cr51-optin -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_HANDOFF_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_brout_increment_v1_cr51_optin_20260502",
+    "guarded_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_brout_increment_v1b_cr51_guarded_trace_20260502/suite_summary.tsv",
+    "optin_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_brout_increment_v1_cr51_optin_20260502/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb101_brout_increment_v1b_cr51_guarded_trace_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb101_brout_increment_v1_cr51_optin_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "validation": {
+    "cr50_smoke": {
+      "run": false,
+      "reason": "No shared non-blocking finite-range/residual behavior changed; the source change is default-off blocking/WEL trace instrumentation."
+    },
+    "guarded_cr51": {
+      "output_root": "audit_runs/hfb101_brout_increment_v1b_cr51_guarded_trace_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "106/106",
+      "row_status": 0,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "elapsed_sec": 10.0,
+      "gpu_shape": "tiny_bursts",
+      "gpu_active10_pct": 0.0,
+      "gpu_max_mem_mib": 2670,
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "interpretation": "Guarded/default Cr51 remains CPU-owned boundary evidence and row-clean."
+    },
+    "optin_cr51": {
+      "output_root": "audit_runs/hfb101_brout_increment_v1_cr51_optin_20260502",
+      "wrapper_status": 1,
+      "solver_status": "nan_marker_seen",
+      "rows": "81/106",
+      "row_status": 1,
+      "energy": -542.724908,
+      "reference_energy": -552.739449,
+      "energy_diff": 10.014541,
+      "elapsed_sec": 19.8,
+      "cpu_elapsed_sec": 9.2,
+      "speedup": 0.465,
+      "gpu_shape": "bursty",
+      "gpu_active10_pct": 58.8,
+      "gpu_max_mem_mib": 2764,
+      "transfer_h2d_mib": 9.224,
+      "transfer_d2h_mib": 2.106,
+      "top_transfers": [
+        "H2D:hfb101.pack_geometry.qhla 2.014 MiB/1 call",
+        "H2D:hfb101.pack_geometry.fi2d 2.014 MiB/1 call",
+        "H2D:hfb101.pack_geometry.fi1z 2.014 MiB/1 call",
+        "H2D:hfb101.pack_geometry.fi1r 2.014 MiB/1 call",
+        "D2H:hfbdiag.qp_eigenvalues 0.684 MiB/9231 calls",
+        "D2H:hfbdiag.pn 0.662 MiB/9050 calls",
+        "D2H:hfbdiag.qp_v_columns 0.339 MiB/181 calls",
+        "D2H:hfbdiag.qp_u_columns 0.339 MiB/181 calls"
+      ],
+      "final_observable_component_status": "rejected",
+      "overall_final_max_abs_diff": 77.95,
+      "selected_component_deltas": {
+        "finite_range_total": 77.95,
+        "finite_range_direct": 75.30,
+        "pairing_energy": 5.724,
+        "total_energy": 10.014541,
+        "requested_particle_numbers": "26,24,50 vs CPU 27,24,51"
+      }
+    }
+  },
+  "first_divergent_iteration_trace": {
+    "iteration": 1,
+    "active_index": 1334,
+    "lane": "p_ph",
+    "mapping": "ib=1 n1=1 n2=1 n12=1 same_up field_col=18",
+    "guarded_cpu_owned": {
+      "local_base_before_gogny": 119.86806932357433,
+      "gogny_direct": -165.05994330189208,
+      "gogny_exchange": -11.950797335477546,
+      "gogny_total_increment": -177.01074063736962,
+      "brout_after_gogny": -57.14267131379529,
+      "brin": -56.51593709456593,
+      "residual_after_gogny": -0.6267342192293626,
+      "si_after_gogny": 1.0904583109287365
+    },
+    "hfb101_device_optin": {
+      "device_local_base_before_gogny": 38.36322725335255,
+      "device_after_gogny": -281.3046817420386,
+      "device_gogny_minus_local_increment": -319.66790899539115,
+      "host_brin": -56.51593709456576,
+      "device_after_local_si": 94.8791643479183,
+      "device_after_gogny_si": 224.78874464747287,
+      "device_pre_broyden_si": 224.78874464747287,
+      "device_pre_broyden_same_as_after_gogny": true,
+      "host_side_rkak_gamma_trace": "host rk/ak/gamma fields remain zero/stale on the device-owned path, so they are not authoritative for the opt-in; device brout D2H shows the authoritative local base and post-Gogny values."
+    }
+  },
+  "conclusion": {
+    "accepted": false,
+    "reason": "The trace rejects active residual/si consumption as the first cause: device_pre_broyden consumes the device_after_gogny brout value unchanged. The first wrong value is producer-side, before Broyden, and includes both an incorrect device local-pack base and an over-large finite-range packed increment at idx=1334.",
+    "next_blocker": "Repair the blocked WEL device residual-field producer inputs feeding pack_skyrme and gamdel_gogny for the first blocked iteration: the device local p-h base and resident finite-range rk/ak/gamma trajectory must match the CPU-owned WEL restart semantics before active residual/si can be considered clean. Do not continue with LN, active residual/si consumer, QP scoring/readback, or Broyden beta-factorization unless this producer evidence is contradicted.",
+    "promotion_status": "rejected; no HFB-91 odd-A/odd-odd residency promotion or HFB-101 completion claim"
+  }
+}

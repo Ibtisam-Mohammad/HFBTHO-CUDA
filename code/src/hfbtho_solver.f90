@@ -8592,6 +8592,11 @@ Contains
                Maxval(Abs(block_trace_device_brout_local - brin(1:read_wel_broyden_size))), '-', DoMixing, &
                gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
                brin_h2d_after_cpu_mix)
+          If(block_brout_producer_trace_requested .And. block_broyden_residual_map_requested) &
+               Call block_brout_producer_trace_report(iiter, 'device_after_local_pack_residual', &
+               block_trace_device_brout_local, brin(1:read_wel_broyden_size), &
+               gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
+               brin_h2d_after_cpu_mix)
        End If
 
        ! In the READ/WEL upstream trace window, leave the device brout path
@@ -8868,6 +8873,11 @@ Contains
                         Maxval(Abs(block_trace_device_brout_gogny - brin(1:read_wel_broyden_size))), '-', &
                         DoMixing, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
                         brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+                   If(block_brout_producer_trace_active) &
+                        Call block_brout_producer_trace_report(iiter, 'device_after_gogny_residual', &
+                        block_trace_device_brout_gogny, brin(1:read_wel_broyden_size), &
+                        gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
+                        brin_h2d_after_cpu_mix)
                    If(Allocated(block_trace_device_brout_local)) Then
                       Call read_wel_broyden_trace_delta_report(iiter, 'device_gogny_minus_local', &
                            'device_brout_gogny', 'device_brout_local', block_trace_device_brout_gogny, &
@@ -9983,8 +9993,8 @@ Contains
     Real(pr), Intent(In) :: brout_vals(:), brin_vals(:)
     Logical, Intent(In) :: field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
 
-    Integer(ipr), Parameter :: trace_count = 5
-    Integer(ipr), Dimension(trace_count), Parameter :: target_indices = (/ 1_ipr, 326_ipr, 746_ipr, 328_ipr, 536_ipr /)
+    Integer(ipr), Parameter :: trace_count = 6
+    Integer(ipr), Dimension(trace_count), Parameter :: target_indices = (/ 1_ipr, 326_ipr, 746_ipr, 328_ipr, 536_ipr, 1334_ipr /)
     Integer(ipr) :: k, idx
 
     Do k=1,trace_count
@@ -10005,7 +10015,8 @@ Contains
     Use HFBTHO_Gauss, Only : nghl
     Use HFBTHO_Lipkin, Only : ala2
     Use HFBTHO, Only : NB, ID, ia, allibro, Parity, ns, y_opt, QHLA_opt, FI1R_opt, FI1Z_opt, FI2D_opt, &
-                       vn, vrn, vzn, vdn, vsn, vhbn, vSFIZn, vSZFIn, vSRFIn, vSFIRn, rk, kindhfb, &
+                       nbx, nhhdim, vn, vrn, vzn, vdn, vsn, vhbn, vp, vrp, vzp, vdp, vsp, vhbp, &
+                       vSFIZn, vSZFIn, vSRFIn, vSFIRn, vSFIZp, vSZFIp, vSRFIp, vSFIRp, rk, kindhfb, &
                        ak, ro, tau, dro, dj, aka, NABLAR, NABLAZ, SZFI, SFIZ, SRFI, SFIR
 
     Integer(ipr), Intent(In) :: iteration, target_idx
@@ -10014,9 +10025,9 @@ Contains
     Logical, Intent(In) :: field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
 
     Integer(ipr) :: ib, nd, im, n1, n2, i, ihil, laplus, ja, nsa, nsb, nsab, n12, iw
-    Integer(ipr) :: target_ib, target_n1, target_n2
-    Logical :: found
-    Character(Len=16) :: branch
+    Integer(ipr) :: target_ib, target_n1, target_n2, local_idx, field_col
+    Logical :: found, is_proton_ph
+    Character(Len=16) :: branch, lane
     Real(pr) :: y, y2, xlap, xlam, xlap2, xlam2, xlamy, xlapy, xlamy2, xlapy2, xlampy
     Real(pr) :: qhla, fi1r, fi1z, fi2d, ssu, ssd
     Real(pr) :: fiun1, fidn1, fiurn1, fidrn1, fiuzn1, fidzn1, fiud2n1, fidd2n1
@@ -10038,37 +10049,52 @@ Contains
     Integer(ipr) :: max_ihil, rk_block_idx, rk_block_n
 
     found = .False.
+    is_proton_ph = .False.
+    lane = 'n_ph'
+    local_idx = target_idx
+    If(target_idx > nhhdim .And. target_idx <= 2 * nhhdim) Then
+       is_proton_ph = .True.
+       lane = 'p_ph'
+       local_idx = target_idx - nhhdim
+    Else If(target_idx <= 0 .Or. target_idx > nhhdim) Then
+       lane = 'unsupported'
+    End If
     target_ib = 0
     target_n1 = 0
     target_n2 = 0
-    Do ib=1,NB
-       nd = ID(ib)
-       i = allibro(ib)
-       Do n1=1,nd
-          Do n2=1,n1
-             i = i + 1
-             If(i == target_idx) Then
-                target_ib = ib
-                target_n1 = n1
-                target_n2 = n2
-                found = .True.
-                Exit
-             End If
+    If(local_idx > 0 .And. local_idx <= nhhdim) Then
+       Do ib=1,NB
+          nd = ID(ib)
+          i = allibro(ib)
+          Do n1=1,nd
+             Do n2=1,n1
+                i = i + 1
+                If(i == local_idx) Then
+                   target_ib = ib
+                   target_n1 = n1
+                   target_n2 = n2
+                   found = .True.
+                   Exit
+                End If
+             End Do
+             If(found) Exit
           End Do
           If(found) Exit
        End Do
-       If(found) Exit
-    End Do
+    End If
 
     If(.Not. found) Then
        Do iw=lout,lfile
-          Write(iw,'(a,1x,a,i0,1x,a,a,1x,a,i0,1x,a,es24.16)') '[BLOCK_BROUT_PRODUCER]', &
-               'iter=', iteration, 'stage=', Trim(stage), 'idx=', target_idx, 'brout_val=', brout_value
+          Write(iw,'(a,1x,a,i0,1x,a,a,1x,a,i0,1x,a,a,1x,a,es24.16)') '[BLOCK_BROUT_PRODUCER]', &
+               'iter=', iteration, 'stage=', Trim(stage), 'idx=', target_idx, 'lane=', Trim(lane), &
+               'brout_val=', brout_value
        End Do
        Return
     End If
 
     ib = target_ib
+    field_col = ib
+    If(is_proton_ph) field_col = ib + nbx
     nd = ID(ib)
     im = ia(ib)
     n1 = target_n1
@@ -10204,7 +10230,11 @@ Contains
              vsh = -snablarh * xlapy
              sfizh = -(vh + vh) * xlapy
           End If
-          contribution = vh * vn(ihil)
+          If(is_proton_ph) Then
+             contribution = vh * vp(ihil)
+          Else
+             contribution = vh * vn(ihil)
+          End If
           sum_vh = sum_vh + vh
           sum_vh_ro_n = sum_vh_ro_n + vh * ro(ihil, 1)
           sum_vh_ro_p = sum_vh_ro_p + vh * ro(ihil, 2)
@@ -10231,7 +10261,11 @@ Contains
           If(Abs(contribution) > Abs(max_contrib)) Then
              max_contrib = contribution
              max_vh = vh
-             max_vn = vn(ihil)
+             If(is_proton_ph) Then
+                max_vn = vp(ihil)
+             Else
+                max_vn = vn(ihil)
+             End If
              max_ro_n = ro(ihil, 1)
              max_ro_p = ro(ihil, 2)
              max_tau_n = tau(ihil, 1)
@@ -10242,13 +10276,25 @@ Contains
              max_dj_p = dj(ihil, 2)
              max_ihil = ihil
           End If
-          term_vsfiz = term_vsfiz + vSFIZn(ihil) * sfizh
+          If(is_proton_ph) Then
+             term_vsfiz = term_vsfiz + vSFIZp(ihil) * sfizh
+          Else
+             term_vsfiz = term_vsfiz + vSFIZn(ihil) * sfizh
+          End If
           term_vn = term_vn + contribution
-          term_vrn = term_vrn + snablarh * vrn(ihil)
-          term_vzn = term_vzn + snablazh * vzn(ihil)
-          term_vdn = term_vdn + vdh * vdn(ihil)
-          term_vsn = term_vsn + vsh * vsn(ihil)
-          term_vhbn = term_vhbn + hbh * vhbn(ihil)
+          If(is_proton_ph) Then
+             term_vrn = term_vrn + snablarh * vrp(ihil)
+             term_vzn = term_vzn + snablazh * vzp(ihil)
+             term_vdn = term_vdn + vdh * vdp(ihil)
+             term_vsn = term_vsn + vsh * vsp(ihil)
+             term_vhbn = term_vhbn + hbh * vhbp(ihil)
+          Else
+             term_vrn = term_vrn + snablarh * vrn(ihil)
+             term_vzn = term_vzn + snablazh * vzn(ihil)
+             term_vdn = term_vdn + vdh * vdn(ihil)
+             term_vsn = term_vsn + vsh * vsn(ihil)
+             term_vhbn = term_vhbn + hbh * vhbn(ihil)
+          End If
        Else
           If(nsb > 0) Then
              branch = 'mixed_down_up'
@@ -10273,17 +10319,34 @@ Contains
              sfirh = fiun1 * fidn2 * xlampy
              szfih = fitw3 + fitw4
           End If
-          term_vsn = term_vsn + vsh * vsn(ihil)
-          term_vsrfi = term_vsrfi + vSRFIn(ihil) * srfih
-          term_vsfir = term_vsfir + vSFIRn(ihil) * sfirh
-          term_vszfi = term_vszfi + vSZFIn(ihil) * szfih
+          If(is_proton_ph) Then
+             term_vsn = term_vsn + vsh * vsp(ihil)
+             term_vsrfi = term_vsrfi + vSRFIp(ihil) * srfih
+             term_vsfir = term_vsfir + vSFIRp(ihil) * sfirh
+             term_vszfi = term_vszfi + vSZFIp(ihil) * szfih
+          Else
+             term_vsn = term_vsn + vsh * vsn(ihil)
+             term_vsrfi = term_vsrfi + vSRFIn(ihil) * srfih
+             term_vsfir = term_vsfir + vSFIRn(ihil) * sfirh
+             term_vszfi = term_vszfi + vSZFIn(ihil) * szfih
+          End If
        End If
 
        If(kindhfb < 0 .And. ihil == 1) Then
           un = zero
-          If(n1 == n2) un = -ala2(1)
+          If(n1 == n2) Then
+             If(is_proton_ph) Then
+                un = -ala2(2)
+             Else
+                un = -ala2(1)
+             End If
+          End If
           n12 = n1 + (n2 - 1) * nd
-          term_ln = term_ln + two * (ala2(1) * rk(n12, ib) + un)
+          If(is_proton_ph) Then
+             term_ln = term_ln + two * (ala2(2) * rk(n12, field_col) + un)
+          Else
+             term_ln = term_ln + two * (ala2(1) * rk(n12, field_col) + un)
+          End If
        End If
     End Do
 
@@ -10291,43 +10354,43 @@ Contains
          term_vsfiz + term_vsrfi + term_vsfir + term_vszfi + term_ln
 
     n12 = n1 + (n2 - 1) * nd
-    If(n12 <= Size(rk, 1) .And. ib <= Size(rk, 2)) rk_entry = rk(n12, ib)
-    If(n12 <= Size(ak, 1) .And. ib <= Size(ak, 2)) ak_entry = ak(n12, ib)
+    If(n12 <= Size(rk, 1) .And. field_col <= Size(rk, 2)) rk_entry = rk(n12, field_col)
+    If(n12 <= Size(ak, 1) .And. field_col <= Size(ak, 2)) ak_entry = ak(n12, field_col)
     rk_block_n = Min(nd * nd, Size(rk, 1))
-    If(ib <= Size(rk, 2)) Then
+    If(field_col <= Size(rk, 2)) Then
        Do rk_block_idx=1,rk_block_n
-          rk_block_sum = rk_block_sum + rk(rk_block_idx, ib)
-          rk_block_sq = rk_block_sq + rk(rk_block_idx, ib) * rk(rk_block_idx, ib)
-          rk_block_wsum = rk_block_wsum + rk(rk_block_idx, ib) * Real(rk_block_idx, Kind=pr)
-          If(Abs(rk(rk_block_idx, ib)) > Abs(rk_block_max)) rk_block_max = rk(rk_block_idx, ib)
+          rk_block_sum = rk_block_sum + rk(rk_block_idx, field_col)
+          rk_block_sq = rk_block_sq + rk(rk_block_idx, field_col) * rk(rk_block_idx, field_col)
+          rk_block_wsum = rk_block_wsum + rk(rk_block_idx, field_col) * Real(rk_block_idx, Kind=pr)
+          If(Abs(rk(rk_block_idx, field_col)) > Abs(rk_block_max)) rk_block_max = rk(rk_block_idx, field_col)
        End Do
     End If
-    If(ib <= Size(ak, 2)) Then
+    If(field_col <= Size(ak, 2)) Then
        Do rk_block_idx=1,Min(nd * nd, Size(ak, 1))
-          ak_block_sum = ak_block_sum + ak(rk_block_idx, ib)
-          ak_block_sq = ak_block_sq + ak(rk_block_idx, ib) * ak(rk_block_idx, ib)
-          ak_block_wsum = ak_block_wsum + ak(rk_block_idx, ib) * Real(rk_block_idx, Kind=pr)
-          If(Abs(ak(rk_block_idx, ib)) > Abs(ak_block_max)) ak_block_max = ak(rk_block_idx, ib)
+          ak_block_sum = ak_block_sum + ak(rk_block_idx, field_col)
+          ak_block_sq = ak_block_sq + ak(rk_block_idx, field_col) * ak(rk_block_idx, field_col)
+          ak_block_wsum = ak_block_wsum + ak(rk_block_idx, field_col) * Real(rk_block_idx, Kind=pr)
+          If(Abs(ak(rk_block_idx, field_col)) > Abs(ak_block_max)) ak_block_max = ak(rk_block_idx, field_col)
        End Do
     End If
     gogny_dir = zero
     gogny_exc = zero
     gogny_pair = zero
-    If(Allocated(gamma_g_dir) .And. n12 <= Size(gamma_g_dir, 1) .And. ib <= Size(gamma_g_dir, 2)) &
-         gogny_dir = gamma_g_dir(n12, ib)
-    If(Allocated(gamma_g_exc) .And. n12 <= Size(gamma_g_exc, 1) .And. ib <= Size(gamma_g_exc, 2)) &
-         gogny_exc = gamma_g_exc(n12, ib)
-    If(Allocated(delta_g_dir) .And. n12 <= Size(delta_g_dir, 1) .And. ib <= Size(delta_g_dir, 2)) &
-         gogny_pair = delta_g_dir(n12, ib)
+    If(Allocated(gamma_g_dir) .And. n12 <= Size(gamma_g_dir, 1) .And. field_col <= Size(gamma_g_dir, 2)) &
+         gogny_dir = gamma_g_dir(n12, field_col)
+    If(Allocated(gamma_g_exc) .And. n12 <= Size(gamma_g_exc, 1) .And. field_col <= Size(gamma_g_exc, 2)) &
+         gogny_exc = gamma_g_exc(n12, field_col)
+    If(Allocated(delta_g_dir) .And. n12 <= Size(delta_g_dir, 1) .And. field_col <= Size(delta_g_dir, 2)) &
+         gogny_pair = delta_g_dir(n12, field_col)
     gogny_total = gogny_dir + gogny_exc
     brout_minus_reconstructed = brout_value - reconstructed
     residual_value = brout_value - brin_value
     residual_without_gogny = reconstructed - brin_value
 
     Do iw=lout,lfile
-       Write(iw,'(a,1x,a,i0,1x,a,a,1x,5(a,i0,1x),a,a,1x,21(a,es24.16,1x),4(a,l1,1x))') '[BLOCK_BROUT_PRODUCER]', &
+       Write(iw,'(a,1x,a,i0,1x,a,a,1x,5(a,i0,1x),2(a,a,1x),21(a,es24.16,1x),4(a,l1,1x))') '[BLOCK_BROUT_PRODUCER]', &
             'iter=', iteration, 'stage=', Trim(stage), 'idx=', target_idx, 'ib=', target_ib, &
-            'n1=', target_n1, 'n2=', target_n2, 'n12=', n12, 'branch=', Trim(branch), &
+            'n1=', target_n1, 'n2=', target_n2, 'n12=', n12, 'lane=', Trim(lane), 'branch=', Trim(branch), &
             'brout_val=', brout_value, 'brin_val=', brin_value, 'residual=', residual_value, &
             'local_reconstructed=', reconstructed, 'brout_minus_local=', brout_minus_reconstructed, &
             'residual_without_gogny=', residual_without_gogny, 'gogny_dir=', gogny_dir, &
@@ -10352,8 +10415,9 @@ Contains
             'iter=', iteration, 'idx=', target_idx, 'ihil=', max_ihil, 'ro_n=', max_ro_n, 'ro_p=', max_ro_p, &
             'tau_n=', max_tau_n, 'tau_p=', max_tau_p, 'dro_n=', max_dro_n, 'dro_p=', max_dro_p, &
             'dj_n=', max_dj_n, 'dj_p=', max_dj_p, 'vh=', max_vh, 'vn=', max_vn
-       Write(iw,'(a,1x,5(a,i0,1x),10(a,es24.16,1x),4(a,l1,1x))') '[BLOCK_GOGNY_SOURCE]', &
+       Write(iw,'(a,1x,6(a,i0,1x),10(a,es24.16,1x),4(a,l1,1x))') '[BLOCK_GOGNY_SOURCE]', &
             'iter=', iteration, 'idx=', target_idx, 'ib=', target_ib, 'n12=', n12, 'n_block=', rk_block_n, &
+            'field_col=', field_col, &
             'rk_entry=', rk_entry, 'ak_entry=', ak_entry, 'rk_block_sum=', rk_block_sum, &
             'rk_block_sq=', rk_block_sq, 'rk_block_wsum=', rk_block_wsum, 'rk_block_max=', rk_block_max, &
             'ak_block_sum=', ak_block_sum, 'ak_block_sq=', ak_block_sq, 'ak_block_wsum=', ak_block_wsum, &
