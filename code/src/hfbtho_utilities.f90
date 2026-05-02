@@ -129,6 +129,7 @@ Module HFBTHO_utilities
   Logical, Save :: rkak_device_build_enabled = .True.
   Logical, Save :: thermal_rkak_device_build_initialized = .False.
   Logical, Save :: thermal_rkak_device_build_enabled = .False.
+  Logical, Save :: thermal_rkak_cpu_arith_enabled = .False.
   Logical, Save :: rkak_golden_fired = .False.
   Integer(ipr), Save :: rkak_golden_iteration = 1
   Integer(ipr), Save :: rkak_golden_isospin = 1
@@ -563,7 +564,9 @@ Contains
   Subroutine init_thermal_rkak_device_build()
     If(thermal_rkak_device_build_initialized) Return
     thermal_rkak_device_build_enabled = .False.
+    thermal_rkak_cpu_arith_enabled = .False.
     Call load_rkak_golden_logical_env('HFBTHO_THERMAL_RKAK_DEVICE_BUILD', thermal_rkak_device_build_enabled)
+    Call load_rkak_golden_logical_env('HFBTHO_THERMAL_RKAK_CPU_ARITH', thermal_rkak_cpu_arith_enabled)
     thermal_rkak_device_build_initialized = .True.
   End Subroutine init_thermal_rkak_device_build
   !=======================================================================
@@ -573,6 +576,13 @@ Contains
     Call init_thermal_rkak_device_build()
     thermal_rkak_device_build_is_enabled = thermal_rkak_device_build_enabled
   End Function thermal_rkak_device_build_is_enabled
+  !=======================================================================
+  !> True if finite-temperature device rk/ak should use CPU-order arithmetic
+  !=======================================================================
+  Logical Function thermal_rkak_cpu_arith_is_enabled()
+    Call init_thermal_rkak_device_build()
+    thermal_rkak_cpu_arith_is_enabled = thermal_rkak_cpu_arith_enabled
+  End Function thermal_rkak_cpu_arith_is_enabled
   !=======================================================================
   !> True if any rk/ak golden capture or compare mode is active
   !=======================================================================

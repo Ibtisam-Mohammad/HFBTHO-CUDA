@@ -345,12 +345,26 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block
         End Subroutine gpu_build_rkak_block
 
+        Subroutine gpu_build_rkak_block_cpu_arith(nd, k1, k2, blocked_k, switch_temp, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block) &
+             Bind(C, Name="gpu_build_rkak_block_cpu_arith")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nd, k1, k2, blocked_k, switch_temp
+             Type(C_Ptr), Value :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block
+        End Subroutine gpu_build_rkak_block_cpu_arith
+
         Subroutine gpu_build_rkak_into_full(nd, k1, k2, blocked_k, switch_temp, ld_rk, column_offset, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full) &
              Bind(C, Name="gpu_build_rkak_into_full")
              Use Iso_C_Binding
              Integer(C_Int), Value :: nd, k1, k2, blocked_k, switch_temp, ld_rk, column_offset
              Type(C_Ptr), Value :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full
         End Subroutine gpu_build_rkak_into_full
+
+        Subroutine gpu_build_rkak_into_full_cpu_arith(nd, k1, k2, blocked_k, switch_temp, ld_rk, column_offset, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full) &
+             Bind(C, Name="gpu_build_rkak_into_full_cpu_arith")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nd, k1, k2, blocked_k, switch_temp, ld_rk, column_offset
+             Type(C_Ptr), Value :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full
+        End Subroutine gpu_build_rkak_into_full_cpu_arith
 
 
         Subroutine gpu_solver_init() Bind(C, Name="gpu_solver_init")
@@ -819,6 +833,38 @@ Contains
       Call gpu_free(d_ak_block)
     End Subroutine gpu_build_rkak_shadow
 
+    Subroutine gpu_build_rkak_shadow_cpu_arith(nd, kaib, kdib, blocked_k, switch_temp, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, h_rk_block, h_ak_block)
+      Use HFBTHO_utilities, Only : pr
+      Implicit None
+
+      Integer, Intent(In) :: nd, kaib, kdib, blocked_k, switch_temp
+      Type(C_Ptr), Intent(In) :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT
+      Real(pr), Intent(Out) :: h_rk_block(:), h_ak_block(:)
+
+      Type(C_Ptr) :: d_rk_block, d_ak_block
+      Integer(C_Int) :: c_nd, c_k1, c_k2, c_blocked, c_switch
+
+      h_rk_block = 0.0_pr
+      h_ak_block = 0.0_pr
+      If (nd <= 0 .Or. kdib <= 0) Return
+
+      c_nd = Int(nd, C_Int)
+      c_k1 = Int(kaib + 1, C_Int)
+      c_k2 = Int(kaib + kdib, C_Int)
+      c_blocked = Int(blocked_k, C_Int)
+      c_switch = Int(switch_temp, C_Int)
+
+      Call gpu_allocate_matrices(c_nd, c_nd, d_rk_block)
+      Call gpu_allocate_matrices(c_nd, c_nd, d_ak_block)
+
+      Call gpu_build_rkak_block_cpu_arith(c_nd, c_k1, c_k2, c_blocked, c_switch, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block)
+      Call gpu_get_matrix_d2h(c_nd, c_nd, d_rk_block, h_rk_block)
+      Call gpu_get_matrix_d2h(c_nd, c_nd, d_ak_block, h_ak_block)
+
+      Call gpu_free(d_rk_block)
+      Call gpu_free(d_ak_block)
+    End Subroutine gpu_build_rkak_shadow_cpu_arith
+
     ! ------------------------------------------------------------------
     ! High-Level Bridge: Build one block directly into the global device rk/ak columns
     ! ------------------------------------------------------------------
@@ -843,6 +889,28 @@ Contains
       Call gpu_build_rkak_into_full(c_nd, c_k1, c_k2, c_blocked, c_switch, c_ld_rk, c_column_offset, &
            d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full)
     End Subroutine gpu_build_rkak_device_column
+
+    Subroutine gpu_build_rkak_device_column_cpu_arith(nd, kaib, kdib, blocked_k, switch_temp, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full, ld_rk, column_index)
+      Implicit None
+
+      Integer, Intent(In) :: nd, kaib, kdib, blocked_k, switch_temp, ld_rk, column_index
+      Type(C_Ptr), Intent(In) :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full
+
+      Integer(C_Int) :: c_nd, c_k1, c_k2, c_blocked, c_switch, c_ld_rk, c_column_offset
+
+      If (nd <= 0) Return
+
+      c_nd = Int(nd, C_Int)
+      c_k1 = Int(kaib + 1, C_Int)
+      c_k2 = Int(kaib + kdib, C_Int)
+      c_blocked = Int(blocked_k, C_Int)
+      c_switch = Int(switch_temp, C_Int)
+      c_ld_rk = Int(ld_rk, C_Int)
+      c_column_offset = Int((column_index - 1) * ld_rk, C_Int)
+
+      Call gpu_build_rkak_into_full_cpu_arith(c_nd, c_k1, c_k2, c_blocked, c_switch, c_ld_rk, c_column_offset, &
+           d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full)
+    End Subroutine gpu_build_rkak_device_column_cpu_arith
 
 
 End Module HFBTHO_GPU

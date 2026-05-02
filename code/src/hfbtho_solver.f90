@@ -1741,6 +1741,7 @@ Contains
     Use HFBTHO_multipole_moments, Only : numberCons
 	    Use HFBTHO_utilities, Only : rkak_golden_handle, rkak_golden_target_matches, rkak_golden_compare_candidate, rkak_shadow_all_is_enabled, &
 		                                 rkak_gpu_takeover_is_enabled, rkak_device_build_is_enabled, thermal_rkak_device_build_is_enabled, &
+                                             thermal_rkak_cpu_arith_is_enabled, &
                                          qpvec_shadow_target_matches, qpvec_device_sync_is_enabled, &
 		                                 qpvec_column_shadow_target_matches, qpvec_column_shadow_column_target, qpvec_column_shadow_is_enabled, &
 		                                 rkak_golden_mode_is_enabled, qpvec_shadow_is_enabled, block_golden_target_matches, block_golden_handle, &
@@ -1778,7 +1779,8 @@ Contains
                qpvec_shadow_enabled, qpvec_device_sync_enabled, qpvec_column_shadow_enabled, qp_metadata_only_block, blocked_block_known, gpu_scalar_metadata_enabled, qpvec_live_sync_enabled, &
                block_gpu_takeover_enabled, block_gpu_compare_enabled, block_gpu_scoring_active, metadata_shadow_enabled, metadata_shadow_block, metadata_shadow_ready, &
 	               hfbdiag_trace_enabled_local, large_device_qp_cpu_reference, rkak_device_build_enabled_local, rkak_device_build_completed, &
-                   thermal_rkak_device_build_enabled_local, large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, &
+	                   thermal_rkak_device_build_enabled_local, thermal_rkak_cpu_arith_enabled_local, &
+                       large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, &
                    gogny_residency_trace_enabled_local, projection_like_runtime, &
                    qpvec_column_shadow_ready, negative_coulomb_cpu_owned, read_wel_full_device_loop_active, read_wel_feedback_trace_active
     Character(Len=1) :: char1,char2,char3
@@ -1890,6 +1892,7 @@ Contains
 	         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. negative_coulomb_cpu_owned)
     thermal_rkak_device_build_enabled_local = switch_on_temperature .And. thermal_rkak_device_build_is_enabled() .And. &
          rkak_device_build_enabled_local .And. (.Not. wel_file_read_attempted) .And. (.Not. projection_like_runtime)
+    thermal_rkak_cpu_arith_enabled_local = thermal_rkak_device_build_enabled_local .And. thermal_rkak_cpu_arith_is_enabled()
     large_device_qp_device_rkak_enabled = use_device_hfb_build .And. (n00 > 12) .And. hfbdiag_gpu_large_is_enabled() .And. &
          hfbdiag_gpu_large_device_qp_is_enabled() .And. densit_gpu_large_is_enabled() .And. rkak_device_build_enabled_local .And. &
          (.Not. projection_like_runtime) .And. &
@@ -3499,8 +3502,13 @@ Contains
 
           If (shadow_all_enabled) Then
              Allocate(rk_shadow(nd*nd), ak_shadow(nd*nd))
-             Call gpu_build_rkak_shadow(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
-                  d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, rk_shadow, ak_shadow)
+             If(thermal_rkak_cpu_arith_enabled_local) Then
+                Call gpu_build_rkak_shadow_cpu_arith(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
+                     d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, rk_shadow, ak_shadow)
+             Else
+                Call gpu_build_rkak_shadow(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
+                     d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, rk_shadow, ak_shadow)
+             End If
              block_max_rk = Maxval(Abs(rk_shadow - rk(1:nd*nd,m)))
              block_max_ak = Maxval(Abs(ak_shadow - ak(1:nd*nd,m)))
              If (block_max_rk > shadow_all_max_rk .Or. block_max_ak > shadow_all_max_ak) shadow_all_worst_ib = ib
@@ -3510,8 +3518,13 @@ Contains
              Deallocate(rk_shadow, ak_shadow)
           End If
 
-          Call gpu_build_rkak_device_column(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
-               d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+          If(thermal_rkak_cpu_arith_enabled_local) Then
+             Call gpu_build_rkak_device_column_cpu_arith(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
+                  d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+          Else
+             Call gpu_build_rkak_device_column(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
+                  d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+          End If
           device_build_blocks = device_build_blocks + 1
        End Do
        Call gpu_state_mark_rkak_ready()
@@ -3523,7 +3536,8 @@ Contains
           Call Flush(6)
        End If
        If (gogny_residency_trace_enabled_local) Then
-          Write(*,'(a,1x,3(a,i0,1x))') '[THERMAL_RKAK_DEVICE_BUILD]', 'iter=', iiter, 'it=', it, 'blocks=', device_build_blocks
+          Write(*,'(a,1x,3(a,i0,1x),a,l1)') '[THERMAL_RKAK_DEVICE_BUILD]', 'iter=', iiter, 'it=', it, &
+               'blocks=', device_build_blocks, ' cpu_arith=', thermal_rkak_cpu_arith_enabled_local
           Call Flush(6)
        End If
     End If

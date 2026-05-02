@@ -1938,8 +1938,18 @@ __global__ void k_densit(
 
 
 
+__device__ inline double cpu_order_mul3(double a, double b, double c)
+{
+    return __dmul_rn(__dmul_rn(a, b), c);
+}
+
+__device__ inline double cpu_order_add2(double a, double b)
+{
+    return __dadd_rn(a, b);
+}
+
 __global__ void k_build_rkak_block(
-    int nd, int k1, int k2, int blocked_k, int switch_temp,
+    int nd, int k1, int k2, int blocked_k, int switch_temp, int cpu_arith,
     const double* d_RVqp, const double* d_RUqp,
     const int* d_Kpwi, const int* d_Kqp, const double* d_fT,
     double* d_rk_block, double* d_ak_block)
@@ -1965,7 +1975,7 @@ __global__ void k_build_rkak_block(
                 int ii = d_Kqp[k - 1] - 1;
                 if (ii >= 0) {
                     fac2 = d_fT[ii];
-                    fac1 = 1.0 - fac2;
+                    fac1 = (cpu_arith != 0) ? cpu_order_add2(1.0, -fac2) : (1.0 - fac2);
                 }
             }
 
@@ -1977,12 +1987,20 @@ __global__ void k_build_rkak_block(
             double u1 = d_RUqp[idx1];
             double u2 = d_RUqp[idx2];
 
-            s1 += v1 * fac1 * v2 + u1 * fac2 * u2;
-            s2 += u1 * fac1 * v2 + v1 * fac2 * u2 + v2 * fac1 * u1 + u2 * fac2 * v1;
+            if (cpu_arith != 0) {
+                s1 = cpu_order_add2(cpu_order_add2(s1, cpu_order_mul3(v1, fac1, v2)), cpu_order_mul3(u1, fac2, u2));
+                s2 = cpu_order_add2(cpu_order_add2(cpu_order_add2(cpu_order_add2(s2, cpu_order_mul3(u1, fac1, v2)),
+                                                              cpu_order_mul3(v1, fac2, u2)),
+                                                 cpu_order_mul3(v2, fac1, u1)),
+                                    cpu_order_mul3(u2, fac2, v1));
+            } else {
+                s1 += v1 * fac1 * v2 + u1 * fac2 * u2;
+                s2 += u1 * fac1 * v2 + v1 * fac2 * u2 + v2 * fac1 * u1 + u2 * fac2 * v1;
+            }
         }
 
-        s1 *= 2.0;
-        s2 *= 0.5;
+        s1 = (cpu_arith != 0) ? __dmul_rn(2.0, s1) : (s1 * 2.0);
+        s2 = (cpu_arith != 0) ? __dmul_rn(0.5, s2) : (s2 * 0.5);
 
         if (blocked_k > 0) {
             int base = d_Kpwi[blocked_k - 1];
@@ -1993,8 +2011,13 @@ __global__ void k_build_rkak_block(
             double u1 = d_RUqp[idx1];
             double u2 = d_RUqp[idx2];
 
-            s1 = s1 - v1 * v2 + u1 * u2;
-            s2 = s2 - 0.5 * (u1 * v2 + v1 * u2);
+            if (cpu_arith != 0) {
+                s1 = cpu_order_add2(cpu_order_add2(s1, -__dmul_rn(v1, v2)), __dmul_rn(u1, u2));
+                s2 = cpu_order_add2(s2, -__dmul_rn(0.5, cpu_order_add2(__dmul_rn(u1, v2), __dmul_rn(v1, u2))));
+            } else {
+                s1 = s1 - v1 * v2 + u1 * u2;
+                s2 = s2 - 0.5 * (u1 * v2 + v1 * u2);
+            }
         }
     }
 
@@ -2007,7 +2030,7 @@ __global__ void k_build_rkak_block(
 }
 
 __global__ void k_build_rkak_into_full(
-    int nd, int k1, int k2, int blocked_k, int switch_temp, int ld_rk, int column_offset,
+    int nd, int k1, int k2, int blocked_k, int switch_temp, int cpu_arith, int ld_rk, int column_offset,
     const double* d_RVqp, const double* d_RUqp,
     const int* d_Kpwi, const int* d_Kqp, const double* d_fT,
     double* d_rk_full, double* d_ak_full)
@@ -2033,7 +2056,7 @@ __global__ void k_build_rkak_into_full(
                 int ii = d_Kqp[k - 1] - 1;
                 if (ii >= 0) {
                     fac2 = d_fT[ii];
-                    fac1 = 1.0 - fac2;
+                    fac1 = (cpu_arith != 0) ? cpu_order_add2(1.0, -fac2) : (1.0 - fac2);
                 }
             }
 
@@ -2045,12 +2068,20 @@ __global__ void k_build_rkak_into_full(
             double u1 = d_RUqp[idx1];
             double u2 = d_RUqp[idx2];
 
-            s1 += v1 * fac1 * v2 + u1 * fac2 * u2;
-            s2 += u1 * fac1 * v2 + v1 * fac2 * u2 + v2 * fac1 * u1 + u2 * fac2 * v1;
+            if (cpu_arith != 0) {
+                s1 = cpu_order_add2(cpu_order_add2(s1, cpu_order_mul3(v1, fac1, v2)), cpu_order_mul3(u1, fac2, u2));
+                s2 = cpu_order_add2(cpu_order_add2(cpu_order_add2(cpu_order_add2(s2, cpu_order_mul3(u1, fac1, v2)),
+                                                              cpu_order_mul3(v1, fac2, u2)),
+                                                 cpu_order_mul3(v2, fac1, u1)),
+                                    cpu_order_mul3(u2, fac2, v1));
+            } else {
+                s1 += v1 * fac1 * v2 + u1 * fac2 * u2;
+                s2 += u1 * fac1 * v2 + v1 * fac2 * u2 + v2 * fac1 * u1 + u2 * fac2 * v1;
+            }
         }
 
-        s1 *= 2.0;
-        s2 *= 0.5;
+        s1 = (cpu_arith != 0) ? __dmul_rn(2.0, s1) : (s1 * 2.0);
+        s2 = (cpu_arith != 0) ? __dmul_rn(0.5, s2) : (s2 * 0.5);
 
         if (blocked_k > 0) {
             int base = d_Kpwi[blocked_k - 1];
@@ -2061,8 +2092,13 @@ __global__ void k_build_rkak_into_full(
             double u1 = d_RUqp[idx1];
             double u2 = d_RUqp[idx2];
 
-            s1 = s1 - v1 * v2 + u1 * u2;
-            s2 = s2 - 0.5 * (u1 * v2 + v1 * u2);
+            if (cpu_arith != 0) {
+                s1 = cpu_order_add2(cpu_order_add2(s1, -__dmul_rn(v1, v2)), __dmul_rn(u1, u2));
+                s2 = cpu_order_add2(s2, -__dmul_rn(0.5, cpu_order_add2(__dmul_rn(u1, v2), __dmul_rn(v1, u2))));
+            } else {
+                s1 = s1 - v1 * v2 + u1 * u2;
+                s2 = s2 - 0.5 * (u1 * v2 + v1 * u2);
+            }
         }
     }
 
@@ -2129,7 +2165,30 @@ void gpu_build_rkak_block(
     CHECK_CUDA(cudaMemset(d_ak_block, 0, (size_t)nd * nd * sizeof(double)));
 
     k_build_rkak_block<<<blocks, threads>>>(
-        nd, k1, k2, blocked_k, switch_temp,
+        nd, k1, k2, blocked_k, switch_temp, 0,
+        d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
+        d_rk_block, d_ak_block);
+    CHECK_CUDA(cudaGetLastError());
+    CHECK_CUDA(cudaDeviceSynchronize());
+}
+
+void gpu_build_rkak_block_cpu_arith(
+    int nd, int k1, int k2, int blocked_k, int switch_temp,
+    double* d_RVqp, double* d_RUqp, int* d_Kpwi, int* d_Kqp, double* d_fT,
+    double* d_rk_block, double* d_ak_block)
+{
+    if (nd <= 0) return;
+
+    int total_pairs = nd * (nd + 1) / 2;
+    int threads = 256;
+    int blocks = (total_pairs + threads - 1) / threads;
+    if (blocks < 1) blocks = 1;
+
+    CHECK_CUDA(cudaMemset(d_rk_block, 0, (size_t)nd * nd * sizeof(double)));
+    CHECK_CUDA(cudaMemset(d_ak_block, 0, (size_t)nd * nd * sizeof(double)));
+
+    k_build_rkak_block<<<blocks, threads>>>(
+        nd, k1, k2, blocked_k, switch_temp, 1,
         d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
         d_rk_block, d_ak_block);
     CHECK_CUDA(cudaGetLastError());
@@ -2154,7 +2213,32 @@ void gpu_build_rkak_into_full(
     if (blocks < 1) blocks = 1;
 
     k_build_rkak_into_full<<<blocks, threads>>>(
-        nd, k1, k2, blocked_k, switch_temp, ld_rk, column_offset,
+        nd, k1, k2, blocked_k, switch_temp, 0, ld_rk, column_offset,
+        d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
+        d_rk_full, d_ak_full);
+    CHECK_CUDA(cudaGetLastError());
+    CHECK_CUDA(cudaDeviceSynchronize());
+}
+
+void gpu_build_rkak_into_full_cpu_arith(
+    int nd, int k1, int k2, int blocked_k, int switch_temp, int ld_rk, int column_offset,
+    double* d_RVqp, double* d_RUqp, int* d_Kpwi, int* d_Kqp, double* d_fT,
+    double* d_rk_full, double* d_ak_full)
+{
+    if (nd <= 0) return;
+
+    size_t block_elems = (size_t)nd * (size_t)nd;
+    CHECK_CUDA(cudaMemset(d_rk_full + column_offset, 0, block_elems * sizeof(double)));
+    CHECK_CUDA(cudaMemset(d_ak_full + column_offset, 0, block_elems * sizeof(double)));
+    if (k1 > k2) return;
+
+    int total_pairs = nd * (nd + 1) / 2;
+    int threads = 256;
+    int blocks = (total_pairs + threads - 1) / threads;
+    if (blocks < 1) blocks = 1;
+
+    k_build_rkak_into_full<<<blocks, threads>>>(
+        nd, k1, k2, blocked_k, switch_temp, 1, ld_rk, column_offset,
         d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
         d_rk_full, d_ak_full);
     CHECK_CUDA(cudaGetLastError());
