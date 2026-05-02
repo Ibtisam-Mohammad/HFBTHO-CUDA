@@ -682,6 +682,32 @@ convergence-scalar/row-printing semantics under device-HFB feedback, not selecte
 QP-column readback, same-input proton device-HFB arithmetic, density-shadow population, final components, speedup, defaults,
 or automatic scans.
 
+2026-05-02 HFB-91 convergence/row-tail trace: tracked machine-readable evidence is in
+`metadata/hfb91_convergence_row_tail_trace.json`. HFB-91 extends the existing default-off `[BLOCK_ROW_TRACE]` in
+`iter()` to record the row-print source scalar `si`, `epsi`, energy and particle-number deltas, and the active
+`brout-brin` residual shape. This is behavior-neutral and runs only under the existing blocking READ/WEL Broyden trace
+window. Build `make -C code/src all USE_GPU=1 -B` passes with existing CUDA unused-variable warnings. The Cr50 smoke
+`audit_runs/hfb91_convergence_v1_cr50_smoke_20260502` passes (`18.4 s`, `ehfb=-542.724908`, sustained, H2D/D2H
+`0.176/19.426 MiB`). The guarded Cr51 rerun remains CPU-owned boundary evidence (`17.1 s`, `106/106`, energy diff `0`,
+tiny bursts, H2D/D2H `0.000/0.000 MiB`). The unsafe proton-HFB/QP rerun remains rejected (`191/106`, `89.6 s` versus
+CPU `9.2 s`, sustained, H2D/D2H `5.256/89.822 MiB`; top D2H transfers are still `hfbdiag.qp_v_columns` and
+`hfbdiag.qp_u_columns`, `32.381 MiB/28849x` each). Final observables/components remain clean at printed precision
+(`overall_max_abs_diff_vs_cpu=1.756e-08`, energy diff `0`, selected finite-range, pairing, Coulomb, `rho_rho`, volume,
+and total-energy components unchanged), and no CUDA/cuSOLVER/NaN/illegal-access markers appear.
+
+The trace identifies the first strict row difference as a real convergence-scalar trajectory difference, not a scoring,
+density, QP-readback, or final-observable issue. The first differing row is still row index `102`, blocked row `40B`:
+CPU prints `si=0.00000000`, unsafe prints `si=0.00000001`. The underlying values are guarded
+`si=4.062229663759354e-09` versus unsafe `si=7.424453940529929e-09`; both print through `f12.8`. The stopping gate is
+`iiter >= mini+1 .and. si < epsi` with `epsi=1e-09`. Guarded reaches `si=9.889475904856226e-10` at iteration `42` and
+stops; unsafe is still `8.130882633849978e-09` at iteration `42` and does not satisfy the same gate until iteration `127`
+(`si=4.519264962254965e-10`). The pre-CPU-Broyden residual max follows the same `si` values; at iterations `38-42` the
+guarded path reports `3.268e-09`, `9.002e-09`, `4.062e-09`, `6.547e-09`, `9.889e-10`, while unsafe reports
+`4.588e-09`, `7.211e-09`, `7.424e-09`, `1.651e-08`, `8.131e-09`. Both paths use CPU Broyden for this blocked WEL branch,
+but the unsafe path carries `brin_ready=T` from the device-HFB/QP phase into the shared residual trajectory. HFB-91 remains
+active and non-promoted: the next narrow target is the shared `brin`/Broyden residual trajectory under device-HFB feedback,
+or an explicit strict-row policy decision, not more score, density-shadow, or direct QP-readback tracing.
+
 2026-04-30 HFB-13 odd-proton blocking interpretation: `mn51_d1s_n08_blockp_specific` extends the same specific-blocking
 fallback coverage to the proton channel. The CPU baseline and guarded GPU-audit fallback select the same final proton blocked
 state: `block=4`, `state=1`, `Eqp=1.15718252`, `Dqpe=0.00000000`, `Ovlp=1.00000000`, label `3-[3,2,1]`. The guarded

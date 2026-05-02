@@ -1334,7 +1334,8 @@ Contains
     Use HFBTHO, Only : do_print,iLST1,iLST,b0,n00,inin,npr,iasswrong,iError_in_HO,iError_in_THO,iter_fail, &
                        mini,maxi,iiter,ass,del,frdel,bbroyden,si,xmix,bet,etot,varmas,rms,ept,frept,alast, &
                        wct_gogny,iter_fail,iter_fail_max,ierror_flag,ierror_info,epsi,siold,xmax,kindhfb,ala, &
-                       itass,itmin,itmax,brin,Main_State,switch_on_temperature,wel_file_read_attempted,nkblo_INI,PNP_is_on,AMP_is_on,icou
+                       itass,itmin,itmax,brin,brout,nhhdim4,lambdaMax,neck_constraints,Main_State, &
+                       switch_on_temperature,wel_file_read_attempted,nkblo_INI,PNP_is_on,AMP_is_on,icou
 
 
     Logical, Intent(In) :: lpr !< - Prints (or not) some information on the output
@@ -1347,6 +1348,9 @@ Contains
     Integer(ipr) :: wct_tmp1, wct_tmp2
     Integer(C_Int) :: gpu_stage_ierr
     Real(pr) :: time_diag, time_expect, time_field, time_gamdel, time_stage_sum, time_cpu_gap
+    Real(pr) :: trace_prev_etot, trace_delta_etot, trace_delta_n, trace_delta_p, trace_delta_total
+    Real(pr) :: trace_res_l2, trace_res_max, trace_res_sum, trace_res_abs_sum, trace_res_diff
+    Integer(ipr) :: trace_res_n, trace_i
     Logical :: iter_conv, do_broyden, exit_loop, iter_trace_enabled, gogny_residency_trace_enabled_local, projection_like_runtime
     Logical :: read_wel_full_device_loop_active
     Logical :: launch_gap_trace_enabled
@@ -1400,6 +1404,7 @@ Contains
     launch_gap_trace_enabled = gpu_launch_gap_trace_is_enabled()
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
+    trace_prev_etot = etot
     If(maxi == 0) exit_loop=.true.
     Do ite=mini,maxi+2 ! +1 for no broyden, +1 for final printout
        !-------------------------------------------------
@@ -1449,12 +1454,36 @@ Contains
        ! Iteration limit reached
        If(iiter+1 == maxi+1) exit_loop = .true.
        If(lpr .And. Any(nkblo_INI /= 0) .And. read_wel_broyden_trace_in_range(iiter)) Then
+          trace_delta_etot = etot - trace_prev_etot
+          trace_delta_n = ass(1) - Real(npr(1), Kind=pr)
+          trace_delta_p = ass(2) - Real(npr(2), Kind=pr)
+          trace_delta_total = varmas - Real(npr(1) + npr(2), Kind=pr)
+          trace_res_l2 = zero
+          trace_res_max = zero
+          trace_res_sum = zero
+          trace_res_abs_sum = zero
+          trace_res_n = nhhdim4 + lambdaMax
+          If(neck_constraints) trace_res_n = trace_res_n + 2
+          trace_res_n = Min(trace_res_n, Size(brin), Size(brout))
+          Do trace_i = 1, trace_res_n
+             trace_res_diff = brout(trace_i) - brin(trace_i)
+             trace_res_l2 = trace_res_l2 + trace_res_diff * trace_res_diff
+             trace_res_max = Max(trace_res_max, Abs(trace_res_diff))
+             trace_res_sum = trace_res_sum + trace_res_diff
+             trace_res_abs_sum = trace_res_abs_sum + Abs(trace_res_diff)
+          End Do
+          trace_res_l2 = Sqrt(trace_res_l2)
           Do iw=lout,lfile
-             Write(iw,'(a,1x,3(a,i0,1x),3(a,es24.16,1x),a,a1,1x,3(a,l1,1x))') '[BLOCK_ROW_TRACE]', &
-                  'iter=', iiter, 'mini=', mini, 'maxi=', maxi, 'si=', si, 'epsi=', epsi, 'bet=', bet, &
+             Write(iw,'(a,1x,4(a,i0,1x),13(a,es24.16,1x),a,a1,1x,3(a,l1,1x))') '[BLOCK_ROW_TRACE]', &
+                  'iter=', iiter, 'mini=', mini, 'maxi=', maxi, 'res_n=', trace_res_n, &
+                  'si=', si, 'epsi=', epsi, 'etot=', etot, 'detot=', trace_delta_etot, &
+                  'bet=', bet, 'varmas=', varmas, 'dvarmas=', trace_delta_total, &
+                  'dn=', trace_delta_n, 'dp=', trace_delta_p, 'res_l2=', trace_res_l2, &
+                  'res_max=', trace_res_max, 'res_sum=', trace_res_sum, 'res_abs_sum=', trace_res_abs_sum, &
                   'mix=', bbroyden, 'exit=', exit_loop, 'conv=', iter_conv, 'blocking=', Any(nkblo_INI /= 0)
           End Do
        End If
+       trace_prev_etot = etot
        ! Final iteration without broyden, for storage
        If(exit_loop) Then
           If(history) Then
