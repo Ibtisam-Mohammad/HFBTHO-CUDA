@@ -9589,7 +9589,7 @@ Contains
     Use HFBTHO_Lipkin, Only : ala2
     Use HFBTHO, Only : NB, ID, ia, allibro, Parity, ns, y_opt, QHLA_opt, FI1R_opt, FI1Z_opt, FI2D_opt, &
                        vn, vrn, vzn, vdn, vsn, vhbn, vSFIZn, vSZFIn, vSRFIn, vSFIRn, rk, kindhfb, &
-                       ro, tau, dro, dj, aka, NABLAR, NABLAZ, SZFI, SFIZ, SRFI, SFIR
+                       ak, ro, tau, dro, dj, aka, NABLAR, NABLAZ, SZFI, SFIZ, SRFI, SFIR
 
     Integer(ipr), Intent(In) :: iteration, target_idx
     Character(*), Intent(In) :: stage
@@ -9616,7 +9616,9 @@ Contains
     Real(pr) :: sum_vh_sfiz_n, sum_vh_sfiz_p, sum_vh_srfi_n, sum_vh_srfi_p, sum_vh_sfir_n, sum_vh_sfir_p
     Real(pr) :: max_contrib, max_vh, max_vn, max_ro_n, max_ro_p, max_tau_n, max_tau_p
     Real(pr) :: max_dro_n, max_dro_p, max_dj_n, max_dj_p
-    Integer(ipr) :: max_ihil
+    Real(pr) :: rk_entry, ak_entry, rk_block_sum, rk_block_sq, rk_block_wsum, rk_block_max
+    Real(pr) :: ak_block_sum, ak_block_sq, ak_block_wsum, ak_block_max
+    Integer(ipr) :: max_ihil, rk_block_idx, rk_block_n
 
     found = .False.
     target_ib = 0
@@ -9709,6 +9711,16 @@ Contains
     max_dro_p = zero
     max_dj_n = zero
     max_dj_p = zero
+    rk_entry = zero
+    ak_entry = zero
+    rk_block_sum = zero
+    rk_block_sq = zero
+    rk_block_wsum = zero
+    rk_block_max = zero
+    ak_block_sum = zero
+    ak_block_sq = zero
+    ak_block_wsum = zero
+    ak_block_max = zero
     max_ihil = 0
     branch = 'none'
 
@@ -9862,6 +9874,25 @@ Contains
          term_vsfiz + term_vsrfi + term_vsfir + term_vszfi + term_ln
 
     n12 = n1 + (n2 - 1) * nd
+    If(n12 <= Size(rk, 1) .And. ib <= Size(rk, 2)) rk_entry = rk(n12, ib)
+    If(n12 <= Size(ak, 1) .And. ib <= Size(ak, 2)) ak_entry = ak(n12, ib)
+    rk_block_n = Min(nd * nd, Size(rk, 1))
+    If(ib <= Size(rk, 2)) Then
+       Do rk_block_idx=1,rk_block_n
+          rk_block_sum = rk_block_sum + rk(rk_block_idx, ib)
+          rk_block_sq = rk_block_sq + rk(rk_block_idx, ib) * rk(rk_block_idx, ib)
+          rk_block_wsum = rk_block_wsum + rk(rk_block_idx, ib) * Real(rk_block_idx, Kind=pr)
+          If(Abs(rk(rk_block_idx, ib)) > Abs(rk_block_max)) rk_block_max = rk(rk_block_idx, ib)
+       End Do
+    End If
+    If(ib <= Size(ak, 2)) Then
+       Do rk_block_idx=1,Min(nd * nd, Size(ak, 1))
+          ak_block_sum = ak_block_sum + ak(rk_block_idx, ib)
+          ak_block_sq = ak_block_sq + ak(rk_block_idx, ib) * ak(rk_block_idx, ib)
+          ak_block_wsum = ak_block_wsum + ak(rk_block_idx, ib) * Real(rk_block_idx, Kind=pr)
+          If(Abs(ak(rk_block_idx, ib)) > Abs(ak_block_max)) ak_block_max = ak(rk_block_idx, ib)
+       End Do
+    End If
     gogny_dir = zero
     gogny_exc = zero
     gogny_pair = zero
@@ -9904,6 +9935,13 @@ Contains
             'iter=', iteration, 'idx=', target_idx, 'ihil=', max_ihil, 'ro_n=', max_ro_n, 'ro_p=', max_ro_p, &
             'tau_n=', max_tau_n, 'tau_p=', max_tau_p, 'dro_n=', max_dro_n, 'dro_p=', max_dro_p, &
             'dj_n=', max_dj_n, 'dj_p=', max_dj_p, 'vh=', max_vh, 'vn=', max_vn
+       Write(iw,'(a,1x,5(a,i0,1x),10(a,es24.16,1x),4(a,l1,1x))') '[BLOCK_GOGNY_SOURCE]', &
+            'iter=', iteration, 'idx=', target_idx, 'ib=', target_ib, 'n12=', n12, 'n_block=', rk_block_n, &
+            'rk_entry=', rk_entry, 'ak_entry=', ak_entry, 'rk_block_sum=', rk_block_sum, &
+            'rk_block_sq=', rk_block_sq, 'rk_block_wsum=', rk_block_wsum, 'rk_block_max=', rk_block_max, &
+            'ak_block_sum=', ak_block_sum, 'ak_block_sq=', ak_block_sq, 'ak_block_wsum=', ak_block_wsum, &
+            'ak_block_max=', ak_block_max, 'field_device=', field_device, 'brin_ready=', brin_ready, &
+            'brout_d2h=', brout_d2h_for_cpu_mix, 'brin_h2d=', brin_h2d_after_cpu_mix
     End Do
   End Subroutine block_brout_source_trace_report
 
