@@ -1,0 +1,172 @@
+{
+  "issue": "HFB-99",
+  "date_utc": "2026-05-02",
+  "classification": "read_wel_brin_broyden_row_tail_boundary",
+  "validation_scope": "cr50_read_reference_seed_broyden_trace_iterations_43_56",
+  "source_code_changes": false,
+  "build_required": true,
+  "is_localization_evidence": true,
+  "is_repair_progress": false,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "default_behavior_changed": false,
+  "decision": "Do not promote READ/WEL device field, residual pack, Broyden, full-loop, speedup, or default GPU residency from HFB-99. The current trace narrows the strict row-tail blocker to an eight-decimal convergence-scalar row-print threshold: CPU and opt-in device Broyden post-update brin remain roundoff-close and both use Broyden mixing, but the residual scalar at iteration 44 straddles the printed threshold, changing row 44 from 0.00000000 to 0.00000001 and compressing the late tail.",
+  "implementation": {
+    "files": [
+      "metadata/hfb99_read_wel_broyden_row_tail_boundary.json",
+      "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md"
+    ],
+    "summary": "No solver source was changed. HFB-99 uses the existing default-off READ/WEL Broyden trace to document the remaining strict-row boundary after HFB-98 excluded stale host QP feedback."
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings only"
+  },
+  "runs": {
+    "smoke": {
+      "command": "python tools/gpu_serial_run.py --name hfb99-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb99_cr50_nocoul_smoke_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.6,
+      "ehfb": -542.724908,
+      "rows": "63/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.174,
+      "d2h_mib": 17.009
+    },
+    "default_read_boundary": {
+      "command": "python tools/gpu_serial_run.py --name hfb99-read-default-boundary -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb99_read_default_boundary_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.5,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "58/58",
+      "row_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "gpu_active10_pct": 0.0,
+      "gpu_max_mem_mib": 2902,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "reported_speedup_vs_hfb61_cpu": 1.022,
+      "interpretation": "Default READ/WEL remains CPU-owned, row-clean, transfer-free for the physics path, and unpromoted."
+    },
+    "cpu_broyden_trace": {
+      "command": "HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=43 HFBTHO_READ_WEL_BROYDEN_TRACE_END=56 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode cpu-gogny --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb99_read_broyden_cpu_trace_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.5,
+      "ehfb": -542.511204,
+      "rows": "58/58",
+      "row_status": 0,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "device_broyden_trace": {
+      "command": "HFBTHO_READ_WEL_FULL_DEVICE_LOOP=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=43 HFBTHO_READ_WEL_BROYDEN_TRACE_END=56 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gpu_serial_run.py --name hfb99-read-broyden-device-trace -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb99_read_broyden_device_trace_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 14.0,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "56/58",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 92.9,
+      "gpu_max_mem_mib": 2975,
+      "h2d_mib": 0.496,
+      "d2h_mib": 15.161,
+      "reported_speedup_vs_cpu_trace": 0.321,
+      "overall_max_abs_diff_vs_cpu": 7.391e-09,
+      "selected_component_diffs": {
+        "requested_part_numbers": 0.0,
+        "unproj_part_numbers": 0.0,
+        "delta_pwi": 0.0,
+        "pairing_energy": 0.0,
+        "kinetic_energy": 0.0,
+        "spin_orbit_energy": 0.0,
+        "finite_range_direct": 0.0,
+        "finite_range_exchange": 0.0,
+        "finite_range_total": 0.0,
+        "finite_range_pairing": 0.0,
+        "coulomb_total": 0.0,
+        "total_energy": 0.0
+      },
+      "row_diff": {
+        "first_visible_difference": {
+          "reference": "44B 0.00000000",
+          "candidate": "44B 0.00000001"
+        },
+        "reference_tail": "56B/56N",
+        "candidate_tail": "54B/54N"
+      },
+      "residency": {
+        "steady_state": "brin=device rkak=device density=device fields=device broyden=gpu; pack_fallback=no through the traced opt-in iterations",
+        "top_transfers": [
+          "D2H:densit.ro:1.4 MiB/56x",
+          "D2H:densit.tau:1.4 MiB/56x",
+          "D2H:densit.dro:1.4 MiB/56x"
+        ],
+        "final_duplicate_boundary": "A final duplicate gamdel_iter=54 fallback/no-mixing boundary reports brin=host and broyden=cpu after the traced device-owned steady iterations; it is not the row-tail source."
+      }
+    }
+  },
+  "broyden_trace_findings": {
+    "window": "iterations 43-56",
+    "mix_labels": "CPU and opt-in device trace both report Broyden mixing in the compared row-tail window.",
+    "iteration_44_threshold": {
+      "cpu_si": 4.41963265984668e-09,
+      "device_si": 5.85738746394782e-09,
+      "delta_si": 1.43775480410114e-09,
+      "printed_row_effect": "The CPU value rounds to 0.00000000 at eight decimals while the device value rounds to 0.00000001."
+    },
+    "entry_si_deltas": {
+      "iter_43": -4.319e-10,
+      "iter_44": 1.438e-09,
+      "iter_45": 9.208e-10,
+      "iter_46": 1.531e-10,
+      "iter_47": 8.815e-10,
+      "iter_48": 1.142e-09,
+      "iter_49": 2.266e-09,
+      "iter_50": -3.496e-09,
+      "iter_51": -7.226e-09,
+      "iter_52": -7.708e-10,
+      "iter_53": -1.168e-09,
+      "iter_54": -2.063e-09
+    },
+    "post_update_brin_gpu_minus_cpu": {
+      "max_l2_delta": 7.299e-11,
+      "max_weighted_sum_delta": 3.700e-05,
+      "max_abs_delta_range": "from -3.600e-11 to 5.910e-11 in iterations 43-54",
+      "interpretation": "The post-update Broyden brin vector stays roundoff-close; the strict-row mismatch is the residual scalar/row-tail trajectory crossing a print threshold, not a large brin component failure."
+    },
+    "residual_vector_gpu_minus_cpu": {
+      "entry_vout_residual_largest_si_delta": -7.226e-09,
+      "entry_vout_residual_largest_weighted_sum_delta": 5.254e-04,
+      "interpretation": "Residuals are tiny in absolute terms but differ enough near convergence to alter the printed strict row sequence."
+    }
+  },
+  "comparison_commands": {
+    "suite_compare_trace": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb99_read_broyden_cpu_trace_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb99_read_broyden_device_trace_20260502/suite_summary.tsv",
+    "suite_compare_default": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb61_cr50_read_cpu_20260501/suite_summary.tsv --candidate-summary audit_runs/hfb99_read_default_boundary_20260502/suite_summary.tsv",
+    "final_observables_trace": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run gpu=audit_runs/hfb99_read_broyden_device_trace_20260502/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+    "row_diff": "diff -u audit_runs/hfb99_read_broyden_device_trace_20260502/gpu-audit/cr50_read_n08_nocoul/reference_rows_physics.txt audit_runs/hfb99_read_broyden_device_trace_20260502/gpu-audit/cr50_read_n08_nocoul/current_rows_physics.txt | sed -n '1,180p'"
+  },
+  "blocked_boundary": {
+    "blocked": true,
+    "blocking_failure": "strict_row_tail_threshold_mismatch",
+    "default_read_boundary_row_clean": true,
+    "physics_clean_final_observables": true,
+    "component_clean": true,
+    "no_cuda_errors_or_nans": true,
+    "post_update_brin_roundoff_close": true,
+    "broyden_branch_flip_excluded": true,
+    "row_printer_threshold_sensitivity_identified": true,
+    "speedup_rejected": true,
+    "default_promotion_rejected": true,
+    "gpu_residency_completion_rejected": true,
+    "next_narrow_hypothesis": "Further progress requires either a policy decision to relax strict row equality for READ/WEL near-zero residual tails when components and final observables are clean, or a targeted numerical experiment that forces the residual scalar/row-printer trajectory below the eight-decimal threshold without changing physics. No default promotion is justified until the strict row gate or its policy is resolved."
+  }
+}
