@@ -183,6 +183,7 @@ Module HFBTHO_Gogny
 #endif
   logical, Public, Save :: matrix_elements_calculated !< Logical flag that informs if matrix elements have been calculated
   Integer(ipr), Private, Save :: nzx_on_gpu = -1 !< Tracks the Basis Size (nzx) currently loaded on GPU
+  Logical, Private, Save :: block_residual_broyden_constants_reseeded = .False.
 
   ! Private variables
   Integer(ipr), Private, Allocatable, Save :: Zblock(:,:,:,:) !< Indices corresponding to non-zero and different axial matrix elements
@@ -779,7 +780,8 @@ Contains
              If(.Not. C_Associated(Main_State%d_brout)) Then
                 Call gpu_allocate_matrices(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout)
              End If
-             If(gogny_gpu_shadow .Or. (.Not. read_wel_full_device_loop_active)) Then
+             If(gogny_gpu_shadow .Or. ((.Not. read_wel_full_device_loop_active) .And. &
+                  (.Not. block_residual_broyden_field_requested))) Then
                 Call gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)
              End If
           End If
@@ -4079,12 +4081,61 @@ Contains
     Use Iso_C_Binding
     Use HFBTHO_GPU
     Use HFBTHO_multipole_moments, Only : numberCons
-    Use HFBTHO, Only : Main_State, nz, nr, nl, ns, allibro, &
+    Use HFBTHO_utilities, Only : block_hfbdiag_wel_device_unsafe_is_enabled, &
+         block_hfbdiag_wel_device_proton_hfbqp_is_enabled, block_hfbdiag_wel_device_residual_broyden_is_enabled
+    Use HFBTHO_GPU_State, Only : d_QHLA_persist, d_FI2D_persist, d_FI1Z_persist, d_FI1R_persist, d_y_opt_persist
+    Use HFBTHO, Only : Main_State, nz, nr, nl, ns, allibro, wel_file_read_attempted, nkblo_INI, &
                        nbx, nttx, ntx, nzrlx, id, ia, &
                        nzz, nzzx, nrr, nll, nss, noo, &
                        nzx, nrx, nlx
 
+    Logical :: block_residual_broyden_constant_reseed
+
     If(numberCons > 0) Return
+
+    block_residual_broyden_constant_reseed = wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
+         block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
+         block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &
+         block_hfbdiag_wel_device_residual_broyden_is_enabled()
+    If(block_residual_broyden_constant_reseed .And. (.Not. block_residual_broyden_constants_reseeded)) Then
+       Main_State%d_nz = C_NULL_PTR
+       Main_State%d_nr = C_NULL_PTR
+       Main_State%d_nl = C_NULL_PTR
+       Main_State%d_ns = C_NULL_PTR
+       Main_State%d_id = C_NULL_PTR
+       Main_State%d_ia = C_NULL_PTR
+       Main_State%d_allibro = C_NULL_PTR
+       Main_State%d_nzz = C_NULL_PTR
+       Main_State%d_nzzx = C_NULL_PTR
+       Main_State%d_nrr = C_NULL_PTR
+       Main_State%d_nll = C_NULL_PTR
+       Main_State%d_nss = C_NULL_PTR
+       Main_State%d_noo = C_NULL_PTR
+       Main_State%d_work_zrho = C_NULL_PTR
+       d_QHLA_persist = C_NULL_PTR
+       d_FI2D_persist = C_NULL_PTR
+       d_FI1Z_persist = C_NULL_PTR
+       d_FI1R_persist = C_NULL_PTR
+       d_y_opt_persist = C_NULL_PTR
+       d_gamma_g_dir = C_NULL_PTR
+       d_gamma_g_exc = C_NULL_PTR
+       d_delta_g_dir = C_NULL_PTR
+       d_coulf_g_dir = C_NULL_PTR
+       d_coulf_g_exc = C_NULL_PTR
+       d_coulf_d_dir = C_NULL_PTR
+       d_exc_count = C_NULL_PTR
+       d_VzGogny = C_NULL_PTR
+       d_VrGogny = C_NULL_PTR
+       d_ib_zrls = C_NULL_PTR
+       d_i_zrls = C_NULL_PTR
+       d_Zblock = C_NULL_PTR
+       d_NBlock = C_NULL_PTR
+       nzx_on_gpu = -1
+       block_residual_broyden_constants_reseeded = .True.
+       Write(*,'(a,1x,a)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
+            'stage=gogny_constants action=reseed_device_constants_without_stale_free'
+       Call Flush(6)
+    End If
     
     ! [FIX] Allocate and copy SP Constants and Blocks to GPU here, since they are fully initialized
     Block

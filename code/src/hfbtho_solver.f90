@@ -8156,6 +8156,7 @@ Contains
     block_residual_broyden_requested = finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
          block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &
          block_hfbdiag_wel_device_residual_broyden_is_enabled()
+    If(block_residual_broyden_requested) gogny_gpu_requested = .True.
     If(block_residual_broyden_requested) Then
        Do iw=lout,lfile
           Write(iw,'(a,1x,a,i0,1x,a,l1,1x,a,l1,1x,a,l1,1x,a,i0)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
@@ -8240,7 +8241,7 @@ Contains
        Use Iso_C_Binding
        Use HFBTHO_GPU_State
        Use HFBTHO, Only: Main_State
-       Use HFBTHO_GPU, Only: gpu_launch_pack_skyrme, gpu_get_matrix_d2h
+       Use HFBTHO_GPU, Only: gpu_launch_pack_skyrme, gpu_get_matrix_d2h, gpu_allocate_matrices, gpu_copy_matrix_h2d
        
        Integer(C_Int) :: c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride
        c_nghl = Int(nghl, C_Int)
@@ -8249,19 +8250,70 @@ Contains
        c_brout_size = Int(Size(brout), C_Int)
        c_qhla_stride = Int(Size(QHLA_opt, 1), C_Int)
        allow_gpu_skyrme_pack = finite_range .And. gogny_gpu_requested .And. brpack_gpu_large_enabled .And. &
-            (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. (numberCons == 0) .And. &
-            (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime)
+            (.Not. switch_on_temperature) .And. &
+            ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_residual_broyden_requested) .And. &
+            (numberCons == 0) .And. ((.Not. Any(nkblo_INI /= 0)) .Or. block_residual_broyden_requested) .And. &
+            (.Not. projection_like_runtime)
 
        If (((n00 > 12) .Or. finite_range) .And. (.Not. allow_gpu_skyrme_pack)) Then
           used_cpu_pack_fallback = .True.
           goto 7779
        End If
-       If (switch_on_temperature .Or. (wel_file_read_attempted .And. (.Not. read_wel_full_device_loop_active)) .Or. &
-            (numberCons > 0) .Or. Any(nkblo_INI /= 0) .Or. projection_like_runtime) Then
+       If (switch_on_temperature .Or. &
+            (wel_file_read_attempted .And. (.Not. read_wel_full_device_loop_active) .And. (.Not. block_residual_broyden_requested)) .Or. &
+            (numberCons > 0) .Or. (Any(nkblo_INI /= 0) .And. (.Not. block_residual_broyden_requested)) .Or. &
+            projection_like_runtime) Then
           used_cpu_pack_fallback = .True.
           goto 7779
        End If
        
+       If((.Not. C_Associated(d_vn_persist)) .And. block_residual_broyden_requested) Then
+          Call gpu_state_ensure_capacity(nghl)
+       End If
+
+       If(block_residual_broyden_requested) Then
+          If(.Not. C_Associated(d_QHLA_persist)) Then
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_allocate_matrices(Int(Size(QHLA_opt, 1), C_Int), Int(Size(QHLA_opt, 2), C_Int), d_QHLA_persist)
+             Call gpu_copy_matrix_h2d(Int(Size(QHLA_opt, 1), C_Int), Int(Size(QHLA_opt, 2), C_Int), QHLA_opt, d_QHLA_persist)
+             Call gpu_transfer_audit_end('hfb101.pack_geometry.qhla', 'H2D', Int(Size(QHLA_opt), i8) * 8_i8, audit_t0)
+          End If
+          If(.Not. C_Associated(d_FI2D_persist)) Then
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_allocate_matrices(Int(Size(FI2D_opt, 1), C_Int), Int(Size(FI2D_opt, 2), C_Int), d_FI2D_persist)
+             Call gpu_copy_matrix_h2d(Int(Size(FI2D_opt, 1), C_Int), Int(Size(FI2D_opt, 2), C_Int), FI2D_opt, d_FI2D_persist)
+             Call gpu_transfer_audit_end('hfb101.pack_geometry.fi2d', 'H2D', Int(Size(FI2D_opt), i8) * 8_i8, audit_t0)
+          End If
+          If(.Not. C_Associated(d_FI1Z_persist)) Then
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_allocate_matrices(Int(Size(FI1Z_opt, 1), C_Int), Int(Size(FI1Z_opt, 2), C_Int), d_FI1Z_persist)
+             Call gpu_copy_matrix_h2d(Int(Size(FI1Z_opt, 1), C_Int), Int(Size(FI1Z_opt, 2), C_Int), FI1Z_opt, d_FI1Z_persist)
+             Call gpu_transfer_audit_end('hfb101.pack_geometry.fi1z', 'H2D', Int(Size(FI1Z_opt), i8) * 8_i8, audit_t0)
+          End If
+          If(.Not. C_Associated(d_FI1R_persist)) Then
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_allocate_matrices(Int(Size(FI1R_opt, 1), C_Int), Int(Size(FI1R_opt, 2), C_Int), d_FI1R_persist)
+             Call gpu_copy_matrix_h2d(Int(Size(FI1R_opt, 1), C_Int), Int(Size(FI1R_opt, 2), C_Int), FI1R_opt, d_FI1R_persist)
+             Call gpu_transfer_audit_end('hfb101.pack_geometry.fi1r', 'H2D', Int(Size(FI1R_opt), i8) * 8_i8, audit_t0)
+          End If
+          If(.Not. C_Associated(d_y_opt_persist)) Then
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_allocate_matrices(c_nghl, 1_C_Int, d_y_opt_persist)
+             Call gpu_copy_matrix_h2d(c_nghl, 1_C_Int, y_opt, d_y_opt_persist)
+             Call gpu_transfer_audit_end('hfb101.pack_geometry.y', 'H2D', Int(Size(y_opt), i8) * 8_i8, audit_t0)
+          End If
+          If((.Not. C_Associated(d_QHLA_persist)) .Or. (.Not. C_Associated(d_FI2D_persist)) .Or. &
+               (.Not. C_Associated(d_FI1Z_persist)) .Or. (.Not. C_Associated(d_FI1R_persist)) .Or. &
+               (.Not. C_Associated(d_y_opt_persist))) Then
+             Do iw=lout,lfile
+                Write(iw,'(a,1x,a)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
+                     'fatal=blocking_wel_pack_geometry_device_buffers_missing'
+                Flush(iw)
+             End Do
+             Error Stop 'HFB-101 blocking WEL pack geometry buffers are not device-resident'
+          End If
+       End If
+
        ! Ensure persistent arrays are alive (Fallback to CPU on Iter 0 before Densit runs)
        If (.Not. C_Associated(d_vn_persist)) Then
           used_cpu_pack_fallback = .True.
@@ -8645,8 +8697,10 @@ Contains
              read_wel_trace_brin_before(:) = brin(1:read_wel_broyden_size)
           End If
           read_wel_device_broyden_active = finite_range .And. wel_file_read_attempted .And. &
-               read_wel_device_broyden_is_enabled() .And. gogny_fields_device_authoritative .And. &
-               (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))
+               gogny_fields_device_authoritative .And. (.Not. used_cpu_pack_fallback) .And. &
+               (.Not. switch_on_temperature) .And. (numberCons == 0) .And. &
+               ((read_wel_device_broyden_is_enabled() .And. (.Not. Any(nkblo_INI /= 0))) .Or. &
+               (block_residual_broyden_requested .And. Any(nkblo_INI /= 0)))
           If(read_wel_device_broyden_active) Then
              Block
                 Use Iso_C_Binding
@@ -8680,7 +8734,7 @@ Contains
                         Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
                 End If
                 gpu_broyden_used = .True.
-                If(.Not. read_wel_full_device_loop_active) Then
+                If((.Not. read_wel_full_device_loop_active) .And. (.Not. block_residual_broyden_requested)) Then
                    Call gpu_transfer_audit_begin(audit_t0)
                    Call gpu_get_matrix_d2h(Int(read_wel_broyden_size, C_Int), 1_C_Int, Main_State%d_brin, brin)
                    Call gpu_transfer_audit_end('gamdel.read_wel_device_broyden_brin', 'D2H', &

@@ -1,0 +1,145 @@
+{
+  "issue": "HFB-101",
+  "parent_issue": "HFB-91",
+  "date_utc": "2026-05-02",
+  "base_commit_before_work": "873dd538581cadda45102143bb8409f7f646697f",
+  "input_evidence": [
+    "metadata/hfb101_residual_broyden_gate.json",
+    "metadata/hfb101_blocking_gogny_field_slice.json",
+    "metadata/hfb91_residual_field_broyden_blocker.json",
+    "metadata/hfb91_upstream_field_producer_trace.json"
+  ],
+  "source_change": {
+    "type": "default_off_blocking_wel_local_pack_field_and_device_broyden_slice",
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "code/src/hfbtho_gogny.f90"
+    ],
+    "required_opt_ins": [
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1",
+      "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1"
+    ],
+    "new_behavior": [
+      "The HFB-101 unsafe stack now forces a Gogny GPU request for the representative WEL-backed blocking phase.",
+      "The blocking/WEL path is allowed through the GPU local-field pack gate instead of falling back solely because wel_file_read_attempted or Any(nkblo_INI /= 0).",
+      "Persistent local-field buffers and pack geometry buffers are explicitly seeded to device for the unsafe HFB-101 path before gpu_launch_pack_skyrme.",
+      "gamdel_gogny keeps device brout authoritative for the unsafe HFB-101 field path instead of reseeding it from host brout.",
+      "The blocking/WEL path may enter gpu_broyden_update when device fields are authoritative and no CPU pack fallback occurred; the device brin is not copied back every iteration for this opt-in."
+    ],
+    "safety_scope": "All behavior-changing pieces are default-off and require the unsafe HFB-91/HFB-101 opt-in stack. Production defaults and the guarded CPU-owned Cr51 boundary are unchanged.",
+    "not_a_residency_claim": "The opt-in still fails strict rows and is much slower than CPU; this is implementation progress and a narrowed blocker, not odd-A/odd-odd promotion evidence."
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "passed",
+    "notes": "Existing CUDA unused-variable warnings remain in hfbtho_gpu_kernels.cu, hfbtho_gpu_field.cu, and hfbtho_gpu_pack_skyrme.cu."
+  },
+  "commands": {
+    "cr50_smoke": "python tools/gpu_serial_run.py --name hfb101-broyden-slice-v8-cr50-smoke -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb101_broyden_slice_v8_cr50_smoke_20260502",
+    "guarded_cr51": "python tools/gpu_serial_run.py --name hfb101-broyden-slice-v8-cr51-guarded -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=130 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_broyden_slice_v8_cr51_guarded_20260502",
+    "optin_cr51": "python tools/gpu_serial_run.py --name hfb101-broyden-slice-v8-cr51-optin -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=130 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_broyden_slice_v8_cr51_optin_20260502",
+    "guarded_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_broyden_slice_v8_cr51_guarded_20260502/suite_summary.tsv",
+    "optin_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_broyden_slice_v8_cr51_optin_20260502/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded_hfb101=audit_runs/hfb101_broyden_slice_v8_cr51_guarded_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin_hfb101=audit_runs/hfb101_broyden_slice_v8_cr51_optin_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "runs": {
+    "cr50_smoke": {
+      "output_root": "audit_runs/hfb101_broyden_slice_v8_cr50_smoke_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 21.5,
+      "energy": -542.724908,
+      "rows": "78/0",
+      "gpu_shape": "sustained",
+      "active10_pct": 95.2,
+      "max_mem_mib": 2783,
+      "h2d_mib": 0.177,
+      "d2h_mib": 21.037,
+      "stderr_bytes": 0
+    },
+    "guarded_cr51": {
+      "output_root": "audit_runs/hfb101_broyden_slice_v8_cr51_guarded_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 17.2,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "106/106",
+      "row_status": 0,
+      "gpu_shape": "idle",
+      "active10_pct": 0.0,
+      "max_mem_mib": 2710,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "stderr_bytes": 0,
+      "interpretation": "Guarded/default Cr51 remains CPU-owned and row-clean; this is boundary evidence only."
+    },
+    "optin_cr51": {
+      "output_root": "audit_runs/hfb101_broyden_slice_v8_cr51_optin_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 78.0,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "177/106",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "active10_pct": 85.7,
+      "max_mem_mib": 2788,
+      "h2d_mib": 50.401,
+      "d2h_mib": 81.152,
+      "stderr_bytes": 0,
+      "top_transfers": [
+        "D2H hfbdiag.qp_v_columns: 29.442 MiB / 26231 calls",
+        "D2H hfbdiag.qp_u_columns: 29.442 MiB / 26231 calls",
+        "H2D expect_fr.rk: 18.644 MiB / 115 calls",
+        "H2D expect_fr.ak: 18.644 MiB / 115 calls",
+        "D2H hfbdiag.qp_norm_trace.persist_v: 7.105 MiB / 4228 calls",
+        "D2H hfbdiag.qp_norm_trace.persist_u: 7.105 MiB / 4228 calls"
+      ],
+      "residency_markers": [
+        "[GOGNY_GPU_FIELD] READ/WEL finite-range device field enabled: opt-in validation boundary",
+        "[BLOCK_RESIDUAL_BROYDEN_GATE] stage=gamdel_gogny device_field_optin=T blocking_gogny_field_slice=T full_device_loop=F rkak_ready=T",
+        "[GOGNY_RESIDENCY] gamdel_iter=<iter> field_path=device pack_fallback=no brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=no broyden=gpu",
+        "[GOGNY_RESIDENCY] iter=<iter> brin=device rkak=device density=device fields=device broyden=cpu"
+      ],
+      "row_tail": {
+        "first_strict_diff_line": 100,
+        "candidate": "37B 0.00000001 0.22 -0.046 -552.739449 51.0 ...",
+        "reference": "37B 0.00000000 0.22 -0.046 -552.739449 51.0 ...",
+        "candidate_stop": "113N",
+        "reference_stop": "42N",
+        "selected_phase_examples": [
+          "iteration 42 READ_WEL_BROYDEN_RESULT si=8.362747e-09",
+          "iteration 113 READ_WEL_BROYDEN_RESULT si=7.262670e-10"
+        ]
+      },
+      "final_observables": {
+        "overall_max_abs_diff_vs_cpu": 1.0e-6,
+        "total_energy_max_abs_diff": 0.0,
+        "finite_range_direct_max_abs_diff": 0.0,
+        "finite_range_exchange_max_abs_diff": 0.0,
+        "finite_range_total_max_abs_diff": 0.0,
+        "finite_range_pairing_max_abs_diff": 0.0,
+        "rho_rho_printed_max_abs_diff": 1.0e-6,
+        "volume_energy_printed_max_abs_diff": 1.0e-6
+      },
+      "interpretation": "The opt-in no longer fails closed and removes the CPU pack fallback for the representative blocking/WEL device-field and Broyden path. It is still rejected because strict rows fail, convergence length differs, runtime is slower than CPU, and transfer volume is high."
+    }
+  },
+  "comparisons": {
+    "guarded_vs_cpu": "rows=106/106, energy_diff=0, speedup=0.535x, H2D/D2H=0.000/0.000 MiB, gpu_shape=idle",
+    "optin_vs_cpu": "rows=177/106, energy_diff=0, speedup=0.118x, H2D/D2H=50.401/81.152 MiB, gpu_shape=sustained",
+    "observable_compare": "Guarded final observables/components match CPU exactly at printed precision. Opt-in final total energy and selected finite-range components match CPU at printed precision; overall max final-observable/component delta is 1.000e-06 from printed volume_energy/rho_rho."
+  },
+  "decision": {
+    "classification": "implementation_progress_rejected_for_promotion",
+    "removed_boundary": "Representative blocking/WEL local pack no longer falls back only because blocking/restart is active, and device finite-range field plus device Broyden are reachable behind explicit opt-ins.",
+    "remaining_blocker": "The candidate still has a strict-row and convergence trajectory mismatch under device-owned field/Broyden semantics. The next source-level slice is not another CPU bridge; it is to make the device Broyden/update path row-clean for the blocked WEL residual trajectory while also eliminating the QP-column trace/readback traffic that dominates D2H.",
+    "promotion_status": "not_promoted",
+    "hfb91_status": "still_blocked_on_true_odd_A_odd_odd_residency"
+  }
+}
