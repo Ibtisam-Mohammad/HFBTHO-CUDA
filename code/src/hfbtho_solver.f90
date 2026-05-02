@@ -8567,10 +8567,15 @@ Contains
           goto 7779
        End If
 
-       If(finite_range .And. (.Not. gogny_large_gpu_field_runtime_is_active())) Then
+       If(finite_range .And. (.Not. gogny_large_gpu_field_runtime_is_active()) .And. &
+            (.Not. block_residual_broyden_requested)) Then
           Call gpu_state_sync_field_arrays(vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, &
                vdn, vdp, vsn, vsp, vhbn, vhbp, &
                vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
+          fields_synced_for_pack = .True.
+       Else If(block_residual_broyden_requested) Then
+          ! HFB-101 blocking/WEL keeps local fields device-authoritative; do not
+          ! overwrite them with host mirrors before the device pack.
           fields_synced_for_pack = .True.
        End If
        
