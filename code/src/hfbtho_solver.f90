@@ -8030,13 +8030,13 @@ Contains
     diff_l2 = Sqrt(diff_l2)
 
     Do iw=lout,lfile
-       Write(iw,'(a,1x,a,i0,1x,3(a,a,1x),a,i0,1x,6(a,es24.16,1x),a,i0,1x,a,es24.16,1x,a,a1,1x,5(a,l1,1x))') &
+       Write(iw,'(a,1x,a,i0,1x,3(a,a,1x),a,i0,1x,6(a,es24.16,1x),a,i0,1x,3(a,es24.16,1x),a,a1,1x,5(a,l1,1x))') &
             '[BLOCK_BROYDEN_TRACE]', 'iter=', iteration, 'stage=', Trim(stage), 'left=', Trim(left_label), &
             'right=', Trim(right_label), 'n=', n, 'si=', si_value, 'left_l2=', left_l2, 'right_l2=', right_l2, &
             'diff_l2=', diff_l2, 'diff_max=', diff_max, 'diff_sum=', diff_sum, 'diff_idx=', imax, &
-            'diff_val=', left_vals(imax) - right_vals(imax), 'mix=', mix_label, 'do_mixing=', do_mixing, &
-            'field_device=', field_device, 'brin_ready=', brin_ready, 'brout_d2h=', brout_d2h_for_cpu_mix, &
-            'brin_h2d=', brin_h2d_after_cpu_mix
+            'diff_val=', left_vals(imax) - right_vals(imax), 'left_val=', left_vals(imax), &
+            'right_val=', right_vals(imax), 'mix=', mix_label, 'do_mixing=', do_mixing, 'field_device=', field_device, &
+            'brin_ready=', brin_ready, 'brout_d2h=', brout_d2h_for_cpu_mix, 'brin_h2d=', brin_h2d_after_cpu_mix
     End Do
 
     region_count = 0
@@ -8091,13 +8091,14 @@ Contains
        End Do
        region_l2 = Sqrt(region_l2)
        Do iw=lout,lfile
-          Write(iw,'(a,1x,a,i0,1x,4(a,a,1x),a,i0,1x,a,i0,1x,a,i0,1x,3(a,es24.16,1x),a,i0,1x,a,es24.16,1x,a,a1,1x,5(a,l1,1x))') &
+          Write(iw,'(a,1x,a,i0,1x,4(a,a,1x),a,i0,1x,a,i0,1x,a,i0,1x,3(a,es24.16,1x),a,i0,1x,3(a,es24.16,1x),a,a1,1x,5(a,l1,1x))') &
                '[BLOCK_BROYDEN_REGION]', 'iter=', iteration, 'stage=', Trim(stage), 'left=', Trim(left_label), &
                'right=', Trim(right_label), 'region=', Trim(region_label(ir)), 'lo=', rlo, 'hi=', rhi, &
                'n=', rhi-rlo+1, 'diff_l2=', region_l2, 'diff_max=', region_max, 'diff_sum=', region_sum, &
-               'diff_idx=', rimax, 'diff_val=', left_vals(rimax) - right_vals(rimax), 'mix=', mix_label, &
-               'do_mixing=', do_mixing, 'field_device=', field_device, 'brin_ready=', brin_ready, &
-               'brout_d2h=', brout_d2h_for_cpu_mix, 'brin_h2d=', brin_h2d_after_cpu_mix
+               'diff_idx=', rimax, 'diff_val=', left_vals(rimax) - right_vals(rimax), 'left_val=', left_vals(rimax), &
+               'right_val=', right_vals(rimax), 'mix=', mix_label, 'do_mixing=', do_mixing, &
+               'field_device=', field_device, 'brin_ready=', brin_ready, 'brout_d2h=', brout_d2h_for_cpu_mix, &
+               'brin_h2d=', brin_h2d_after_cpu_mix
        End Do
     End Do
   End Subroutine block_broyden_pair_trace_report
