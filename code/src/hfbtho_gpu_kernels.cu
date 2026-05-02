@@ -890,12 +890,19 @@ static int read_wel_broyden_trace_active(int iter) {
            iter >= start && iter <= end;
 }
 
+static int read_wel_broyden_debug_bridge_enabled() {
+    return read_wel_broyden_trace_env_true("HFBTHO_READ_WEL_BROYDEN_TRACE") ||
+           read_wel_broyden_trace_env_true("HFBTHO_READ_WEL_DEVICE_BROYDEN_DEBUG_BRIDGE");
+}
+
 static int read_wel_broyden_cpu_norm_enabled() {
-    return read_wel_broyden_trace_env_true("HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NORM");
+    return read_wel_broyden_debug_bridge_enabled() &&
+           read_wel_broyden_trace_env_true("HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NORM");
 }
 
 static int read_wel_broyden_cpu_numerics_enabled() {
-    return read_wel_broyden_trace_env_true("HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS");
+    return read_wel_broyden_debug_bridge_enabled() &&
+           read_wel_broyden_trace_env_true("HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS");
 }
 
 static void read_wel_broyden_history_scalar_gpu(

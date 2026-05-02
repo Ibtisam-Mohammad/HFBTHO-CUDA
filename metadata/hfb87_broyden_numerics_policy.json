@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-87",
+  "updated_utc": "2026-05-02T05:50:00Z",
+  "classification": "broyden_debug_bridge_policy_enforced",
+  "source_code_changes": true,
+  "default_promotion": false,
+  "speedup_claim": false,
+  "gpu_residency_completion": false,
+  "production_gpu_broyden_changed": false,
+  "debug_cpu_compatible_bridge_guarded": true,
+  "changed_files": [
+    "code/src/hfbtho_gpu_kernels.cu",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json",
+    "metadata/hfb87_broyden_numerics_policy.json"
+  ],
+  "policy": {
+    "production_path": "Normal GPU Broyden continues to use device residual update, cuBLAS norm/dot/reduction, GPU history vectors, and small host beta inversion.",
+    "debug_bridge_path": "READ/WEL CPU-compatible Broyden numerics and CPU-normalization bridges now require an explicit debug context: HFBTHO_READ_WEL_BROYDEN_TRACE=1 or HFBTHO_READ_WEL_DEVICE_BROYDEN_DEBUG_BRIDGE=1.",
+    "non_promotion_boundary": "CPU-compatible bridges remain validation-only and cannot be used as production residency or speedup evidence."
+  },
+  "commands": {
+    "build": "make -C code/src all USE_GPU=1 -B",
+    "smoke": "python tools/gpu_serial_run.py --name hfb87-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb87_cr50_nocoul_smoke_20260502",
+    "read_default_boundary": "python tools/gpu_serial_run.py --name hfb87-read-default-boundary -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb87_read_default_boundary_20260502",
+    "cpu_numerics_without_debug": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS=1 python tools/gpu_serial_run.py --name hfb87-read-cpu-numerics-without-debug -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb87_read_cpu_numerics_without_debug_20260502",
+    "cpu_numerics_debug_trace": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=14 HFBTHO_READ_WEL_BROYDEN_TRACE_END=17 python tools/gpu_serial_run.py --name hfb87-read-cpu-numerics-debug-trace -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb87_read_cpu_numerics_debug_trace_20260502",
+    "final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run no_debug=audit_runs/hfb87_read_cpu_numerics_without_debug_20260502/gpu-audit/cr50_read_n08_nocoul/thoout.dat --run debug_bridge=audit_runs/hfb87_read_cpu_numerics_debug_trace_20260502/gpu-audit/cr50_read_n08_nocoul/thoout.dat"
+  },
+  "results": {
+    "build": {
+      "status": "passed",
+      "warnings": "existing CUDA unused-variable warnings only"
+    },
+    "smoke": {
+      "case": "cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 21.9,
+      "ehfb": -542.724908,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.177,
+      "d2h_mib": 21.037
+    },
+    "read_default_boundary": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.4,
+      "ehfb": -542.511204,
+      "rows": "58/58",
+      "row_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "residency": "CPU-owned default READ boundary"
+    },
+    "cpu_numerics_without_debug": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.0,
+      "ehfb": -542.511204,
+      "rows": "56/58",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "h2d_mib": 18.523,
+      "d2h_mib": 2.281,
+      "cpu_numerics_log_lines": 0,
+      "interpretation": "The CPU-compatible bridge env was present but ignored because no debug context was enabled; the run follows the normal rejected READ/WEL device-Broyden trajectory."
+    },
+    "cpu_numerics_debug_trace": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.0,
+      "ehfb": -542.511204,
+      "rows": "56/58",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "h2d_mib": 18.523,
+      "d2h_mib": 2.281,
+      "cpu_numerics_log_lines": "present; run.log reports READ_WEL_BROYDEN_CPU_NUMERICS used=1 starting at iter=1",
+      "interpretation": "The CPU-compatible bridge remains available for explicit trace/debug evidence and remains non-promotion because strict rows still drift."
+    },
+    "final_observable_compare": {
+      "overall_max_abs_diff_vs_cpu": 2.128e-9,
+      "selected_component_deltas": {
+        "pairing_energy": 0.0,
+        "kinetic_energy": 0.0,
+        "spin_orbit_energy": 0.0,
+        "finite_range_direct": 0.0,
+        "finite_range_exchange": 0.0,
+        "finite_range_total": 0.0,
+        "finite_range_pairing": 0.0,
+        "total_energy": 0.0
+      }
+    }
+  },
+  "acceptance_interpretation": {
+    "promoted_paths": "No promoted production path now depends on CPU-compatible Broyden debug bridges. The source change only gates debug env handling.",
+    "read_wel": "READ/WEL device-Broyden remains rejected for promotion due strict row drift, even when final observables and components are clean.",
+    "large_d1s": "Large D1S production GPU Broyden numerics are unchanged by this guard; HFB-86 remains the latest large-case validation evidence.",
+    "next_gate": "Future Broyden promotion must name whether it used production device reductions or an explicit debug bridge and must reject any CPU-compatible debug bridge as speedup/residency evidence."
+  }
+}

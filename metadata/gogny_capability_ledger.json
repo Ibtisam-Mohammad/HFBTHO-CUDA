@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "updated_utc": "2026-05-02T05:20:00Z",
+  "updated_utc": "2026-05-02T05:50:00Z",
   "purpose": "Single machine-readable Gogny capability ledger for governor task selection and promotion gating.",
   "source_of_truth": {
     "roadmap": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
@@ -112,8 +112,8 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-61/HFB-64 establish CPU-authoritative READ seed handling and row-clean host-field fallback. HFB-66 is debug-only shadow evidence. HFB-67 through HFB-99 localize default-off opt-in row-tail drift; HFB-99 leaves a strict row-threshold/promotion-policy blocker.",
-      "next_gate": "Resolve or explicitly accept READ/WEL strict row-tail policy before any device field/Broyden promotion."
+      "evidence": "HFB-61/HFB-64 establish CPU-authoritative READ seed handling and row-clean host-field fallback. HFB-66 is debug-only shadow evidence. HFB-67 through HFB-99 localize default-off opt-in row-tail drift; HFB-99 leaves a strict row-threshold/promotion-policy blocker. HFB-87 enforces that CPU-compatible READ/WEL Broyden numerics bridges are debug-only and cannot silently support production evidence.",
+      "next_gate": "Resolve or explicitly accept READ/WEL strict row-tail policy before any device field/Broyden promotion; require production evidence to identify whether normal device reductions or an explicit debug bridge were used."
     }
   ],
   "physics_variants": [
@@ -410,8 +410,8 @@
     {
       "id": "read_wel_device_field_and_full_loop",
       "state": "rejected",
-      "evidence": "HFB-67 through HFB-99: final components may be clean, but strict rows drift and timing is slower. HFB-79 packed prototype was physics-wrong; HFB-80 repaired that component failure but not strict rows.",
-      "next_action": "Treat as debug/validation-only until the strict brin/Broyden row-tail policy or repair is resolved."
+      "evidence": "HFB-67 through HFB-99: final components may be clean, but strict rows drift and timing is slower. HFB-79 packed prototype was physics-wrong; HFB-80 repaired that component failure but not strict rows. HFB-87 keeps CPU-compatible Broyden numerics bridges behind explicit debug context only.",
+      "next_action": "Treat as debug/validation-only until the strict brin/Broyden row-tail policy or repair is resolved; reject any READ/WEL production claim that relies on CPU-compatible debug bridges."
     },
     {
       "id": "finite_temperature_speedup_from_fallback",
@@ -429,6 +429,7 @@
   "governor_selection_rules": [
     "Prefer missing strict coverage cases before broad promotion: neck-fission and THO/projection are the remaining coverage gaps.",
     "Treat READ/WEL device-field/full-loop work as high-risk opt-in localization only until strict rows or policy are resolved.",
+    "Treat HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NORM and HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS as debug bridge flags only; they require an explicit READ/WEL Broyden debug context and never count as production GPU-reduction evidence.",
     "Do not schedule a speedup/promotion issue from a fallback-boundary, shadow-debug, or rejected capability entry.",
     "A candidate default-promotion issue must name the exact capability id, accepted cases, row/final-observable/component gates, residency owner trace, timing baseline, and excluded variants.",
     "If evidence conflicts, trust the newest checked-in roadmap/metadata entry and require a fresh CPU-authoritative comparison."
