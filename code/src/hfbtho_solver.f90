@@ -2543,6 +2543,7 @@ Contains
                    Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier)
                 End If
                 block_qp_norm_bridge_active = (ier == 0) .And. block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
+                     block_hfbdiag_wel_device_density_shadow_is_enabled() .And. &
                      (block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. &
                      (read_wel_feedback_trace_active .Or. read_wel_broyden_trace_in_range(iiter)) .And. &
                      (it == 2) .And. (ib == 2 .Or. ib == 4 .Or. ib == 6 .Or. ib == 8)
@@ -8165,12 +8166,12 @@ Contains
                'residual_broyden=', block_hfbdiag_wel_device_residual_broyden_is_enabled(), &
                'nkblo_n=', nkblo_INI(1,1)
           Write(iw,'(a,1x,a,l1,1x,a,l1,1x,a,l1,1x,a,l1)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
-               'device_local_field_exact=', .False., 'device_gogny_blocking_authoritative=', .False., &
-               'device_active_residual=', .False., 'device_broyden_blocking_wel=', .False.
+               'device_local_field_requested=', gogny_gpu_requested, 'device_gogny_blocking_requested=', gogny_gpu_requested, &
+               'device_active_residual_requested=', .True., 'device_broyden_blocking_wel_requested=', .True.
           Write(iw,'(a,1x,a)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
-               'action=attempt_blocking_wel_device_gogny_field_then_fail_before_cpu_broyden'
+               'action=attempt_blocking_wel_device_field_residual_broyden_slice'
           Write(iw,'(a,1x,a)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
-               'next=port exact local-field producer plus device active residual/si/gpu_broyden update'
+               'next=validate residual-field producer and remove remaining QP/rkak host bridges'
           Flush(iw)
        End Do
     End If
