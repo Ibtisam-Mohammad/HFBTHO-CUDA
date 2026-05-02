@@ -1843,7 +1843,8 @@ Contains
                        block_hfbdiag_wel_device_rkak, block_hfbdiag_wel_device_rkak_cpu_arith, &
                        block_hfbdiag_wel_device_densit, block_hfbdiag_wel_qp_bridge_trace, &
                        block_proton_hfbqp_trace_block, block_gpu_score_detail_active, &
-                       block_hfbdiag_wel_brin_pre_hfbdiag_sync, block_hfbdiag_wel_brin_seed_trace
+                       block_hfbdiag_wel_brin_pre_hfbdiag_sync, block_hfbdiag_wel_brin_seed_trace, &
+                       block_hfbdiag_wel_selected_qp_trace, block_selected_qp_trace_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
     Character(Len=64) :: block_restart_qp_gate_reason
@@ -1875,7 +1876,10 @@ Contains
                     block_qp_norm_brin_d_sum, block_qp_norm_brin_h_abs, block_qp_norm_brin_d_abs, &
                     block_qp_norm_brin_h_sq, block_qp_norm_brin_d_sq, block_qp_norm_eval_sum, &
                     block_score_gpu_max, block_score_cpu_max, block_score_cpu_at_gpu, &
-                    block_score_gpu_at_cpu, block_score_max_abs
+                    block_score_gpu_at_cpu, block_score_max_abs, block_score_auth_top1, &
+                    block_score_auth_top2, block_score_auth_top3, block_score_cpu_top1, &
+                    block_score_cpu_top2, block_score_cpu_top3, block_score_auth_value, &
+                    block_score_cpu_value
     Integer(ipr) :: shadow_all_blocks,shadow_all_worst_ib,blocked_ib,thermal_rkak_input_trace_target_iter, &
                     thermal_rkak_input_trace_target_it, thermal_rkak_input_trace_target_ib, thermal_trace_k, thermal_trace_n, &
                     thermal_trace_idx_host, thermal_trace_idx_dev, thermal_trace_q_host, thermal_trace_q_dev, &
@@ -1885,7 +1889,8 @@ Contains
                     thermal_contrib_stride, thermal_contrib_worst_flat, thermal_contrib_worst_n1, thermal_contrib_worst_n2, &
                     thermal_contrib_trace_len, thermal_contrib_row, thermal_contrib_summary, thermal_contrib_worst_k, &
                     block_hfb_shadow_ibro, block_hfb_shadow_info, block_qp_norm_bridge_info, &
-                    block_score_gpu_k, block_score_cpu_k
+                    block_score_gpu_k, block_score_cpu_k, block_score_auth_k1, block_score_auth_k2, &
+                    block_score_auth_k3, block_score_cpu_k1, block_score_cpu_k2, block_score_cpu_k3
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Real(pr), Pointer :: EqpPo(:),VqpPo(:),UqpPo(:),f_T(:)
     Integer(ipr), Allocatable :: ISUPPZ(:),lwork_p(:)
@@ -1894,8 +1899,8 @@ Contains
     Real(pr), Allocatable :: H_diag(:,:),Wmat(:,:),bufmat(:,:),diag_elems(:),Ub(:),Vb(:),rk_shadow(:),ak_shadow(:),rk_shadow_full(:), ak_shadow_full(:), &
                              qp_u_shadow(:), qp_v_shadow(:), qp_u_col_shadow(:), qp_v_col_shadow(:), block_overlap_shadow(:), blocked_ref_shadow(:), block_overlap_gpu(:), &
                              qp_mirror_v(:), qp_mirror_u(:), qp_mirror_pn(:), qp_mirror_eval(:), qp_mirror_work(:), qp_mirror_ft(:), &
-                             thermal_contrib_trace(:), thermal_rkak_ft_snapshot(:), block_qp_norm_v_persist(:), block_qp_norm_u_persist(:), &
-                             block_qp_norm_v_host(:), block_qp_norm_u_host(:)
+	                             thermal_contrib_trace(:), thermal_rkak_ft_snapshot(:), block_qp_norm_v_persist(:), block_qp_norm_u_persist(:), &
+	                             block_qp_norm_v_host(:), block_qp_norm_u_host(:)
     Integer(C_Int), Allocatable :: qp_mirror_kpwi(:), qp_mirror_kqp(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active, &
                    d_qp_pn_active, d_qp_eval_active
@@ -1982,10 +1987,12 @@ Contains
     block_hfbdiag_wel_qp_bridge_trace = Any(nkblo_INI /= 0) .And. wel_file_read_attempted .And. &
          block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_qp_bridge_trace_is_enabled() .And. &
          (icanon == 0) .And. (numberCons == 0) .And. (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
-    block_hfbdiag_wel_brin_pre_hfbdiag_sync = .False.
-    block_hfbdiag_wel_brin_seed_trace = .False.
-    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PRE_HFBDIAG_SYNC', &
-         Value=block_brin_env, Status=block_brin_env_status)
+	    block_hfbdiag_wel_brin_pre_hfbdiag_sync = .False.
+	    block_hfbdiag_wel_brin_seed_trace = .False.
+	    block_hfbdiag_wel_selected_qp_trace = .False.
+	    block_selected_qp_trace_active = .False.
+	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PRE_HFBDIAG_SYNC', &
+	         Value=block_brin_env, Status=block_brin_env_status)
     If(block_brin_env_status == 0) Then
        block_brin_env = Adjustl(block_brin_env)
        block_hfbdiag_wel_brin_pre_hfbdiag_sync = block_brin_env(1:1) == '1' .Or. block_brin_env(1:1) == 'T' .Or. &
@@ -1993,12 +2000,21 @@ Contains
     End If
     Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_SEED_TRACE', &
          Value=block_brin_env, Status=block_brin_env_status)
-    If(block_brin_env_status == 0) Then
-       block_brin_env = Adjustl(block_brin_env)
-       block_hfbdiag_wel_brin_seed_trace = block_brin_env(1:1) == '1' .Or. block_brin_env(1:1) == 'T' .Or. &
-            block_brin_env(1:1) == 't' .Or. block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
-    End If
-    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
+	    If(block_brin_env_status == 0) Then
+	       block_brin_env = Adjustl(block_brin_env)
+	       block_hfbdiag_wel_brin_seed_trace = block_brin_env(1:1) == '1' .Or. block_brin_env(1:1) == 'T' .Or. &
+	            block_brin_env(1:1) == 't' .Or. block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+	    End If
+	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE', &
+	         Value=block_brin_env, Status=block_brin_env_status)
+	    If(block_brin_env_status == 0) Then
+	       block_brin_env = Adjustl(block_brin_env)
+	       block_hfbdiag_wel_selected_qp_trace = block_brin_env(1:1) == '1' .Or. block_brin_env(1:1) == 'T' .Or. &
+	            block_brin_env(1:1) == 't' .Or. block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+	    End If
+	    block_hfbdiag_wel_selected_qp_trace = block_hfbdiag_wel_selected_qp_trace .And. &
+	         wel_file_read_attempted .And. Any(nkblo_INI /= 0)
+	    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
          (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. (numberCons == 0) .And. &
          (.Not. projection_like_runtime) .And. &
@@ -3493,9 +3509,9 @@ Contains
                 End If
                 If(Allocated(block_overlap_shadow)) block_overlap_shadow(n1)=s1
              End Do
-             If(block_gpu_scoring_active .And. block_gpu_compare_enabled) Then
-                If(.Not. Allocated(block_overlap_shadow)) Allocate(block_overlap_shadow(blocross(it)))
-                block_overlap_shadow = zero
+	             If(block_gpu_scoring_active .And. block_gpu_compare_enabled) Then
+	                If(.Not. Allocated(block_overlap_shadow)) Allocate(block_overlap_shadow(blocross(it)))
+	                block_overlap_shadow = zero
                 Do n1=1,blocross(it)
                    ndk=n1+nd; s1=zero
                    Do n2=1,nd
@@ -3541,12 +3557,132 @@ Contains
                         'gpu_max=', block_score_gpu_max, 'cpu_max=', block_score_cpu_max, &
                         'cpu_at_gpu=', block_score_cpu_at_gpu, 'gpu_at_cpu=', block_score_gpu_at_cpu, &
                         'max_abs=', block_score_max_abs
-                   Call Flush(6)
-                End If
-             End If
-             If(Allocated(block_overlap_shadow) .And. Allocated(blocked_ref_shadow)) Then
-                If(block_gpu_scoring_active) Then
-                   Call block_golden_handle('blocked_overlap', iiter, it, ib, nd, blocross(it), k0, blocked_ref_shadow, block_overlap_gpu)
+	                   Call Flush(6)
+	                End If
+	             End If
+	             block_selected_qp_trace_active = block_hfbdiag_wel_selected_qp_trace .And. &
+	                  ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter) .Or. read_wel_feedback_trace_in_range(iiter))
+	             If(block_selected_qp_trace_active) Then
+	                If(.Not. Allocated(block_overlap_shadow)) Allocate(block_overlap_shadow(blocross(it)))
+	                block_overlap_shadow = zero
+	                Do n1=1,blocross(it)
+	                   ndk=n1+nd; s1=zero
+	                   Do n2=1,nd
+	                      nd2=n2+nd
+	                      s1=s1+Abs(hfb1(nd2,it)*allhfb(ib)%arr(nd2,ndk))
+	                      s1=s1+Abs(hfb1(n2,it)*allhfb(ib)%arr(n2,ndk))
+	                   End Do
+	                   block_overlap_shadow(n1)=s1
+	                End Do
+	                block_score_auth_top1 = -Huge(one)
+	                block_score_auth_top2 = -Huge(one)
+	                block_score_auth_top3 = -Huge(one)
+	                block_score_cpu_top1 = -Huge(one)
+	                block_score_cpu_top2 = -Huge(one)
+	                block_score_cpu_top3 = -Huge(one)
+	                block_score_auth_k1 = 0
+	                block_score_auth_k2 = 0
+	                block_score_auth_k3 = 0
+	                block_score_cpu_k1 = 0
+	                block_score_cpu_k2 = 0
+	                block_score_cpu_k3 = 0
+	                Do n1=1,blocross(it)
+	                   If(block_gpu_scoring_active) Then
+	                      block_score_auth_value = block_overlap_gpu(n1)
+	                   Else
+	                      block_score_auth_value = block_overlap_shadow(n1)
+	                   End If
+	                   block_score_cpu_value = block_overlap_shadow(n1)
+	                   If(block_score_auth_value > block_score_auth_top1) Then
+	                      block_score_auth_top3 = block_score_auth_top2
+	                      block_score_auth_k3 = block_score_auth_k2
+	                      block_score_auth_top2 = block_score_auth_top1
+	                      block_score_auth_k2 = block_score_auth_k1
+	                      block_score_auth_top1 = block_score_auth_value
+	                      block_score_auth_k1 = n1
+	                   Else If(block_score_auth_value > block_score_auth_top2) Then
+	                      block_score_auth_top3 = block_score_auth_top2
+	                      block_score_auth_k3 = block_score_auth_k2
+	                      block_score_auth_top2 = block_score_auth_value
+	                      block_score_auth_k2 = n1
+	                   Else If(block_score_auth_value > block_score_auth_top3) Then
+	                      block_score_auth_top3 = block_score_auth_value
+	                      block_score_auth_k3 = n1
+	                   End If
+	                   If(block_score_cpu_value > block_score_cpu_top1) Then
+	                      block_score_cpu_top3 = block_score_cpu_top2
+	                      block_score_cpu_k3 = block_score_cpu_k2
+	                      block_score_cpu_top2 = block_score_cpu_top1
+	                      block_score_cpu_k2 = block_score_cpu_k1
+	                      block_score_cpu_top1 = block_score_cpu_value
+	                      block_score_cpu_k1 = n1
+	                   Else If(block_score_cpu_value > block_score_cpu_top2) Then
+	                      block_score_cpu_top3 = block_score_cpu_top2
+	                      block_score_cpu_k3 = block_score_cpu_k2
+	                      block_score_cpu_top2 = block_score_cpu_value
+	                      block_score_cpu_k2 = n1
+	                   Else If(block_score_cpu_value > block_score_cpu_top3) Then
+	                      block_score_cpu_top3 = block_score_cpu_value
+	                      block_score_cpu_k3 = n1
+	                   End If
+	                End Do
+	                block_qp_norm_brin_h_sum = zero
+	                block_qp_norm_brin_d_sum = zero
+	                block_qp_norm_brin_h_abs = zero
+	                block_qp_norm_brin_d_abs = zero
+	                block_qp_norm_brin_h_sq = zero
+	                block_qp_norm_brin_d_sq = zero
+	                block_hfb_shadow_ibro = allibro(ib)
+	                Do n1=1,nd
+	                   Do n2=1,n1
+	                      block_hfb_shadow_ibro = block_hfb_shadow_ibro + 1
+	                      hla = brin(nhhph+block_hfb_shadow_ibro)
+	                      dla = brin(nhhpp+block_hfb_shadow_ibro)
+	                      block_qp_norm_brin_h_sum = block_qp_norm_brin_h_sum + hla
+	                      block_qp_norm_brin_d_sum = block_qp_norm_brin_d_sum + dla
+	                      block_qp_norm_brin_h_abs = block_qp_norm_brin_h_abs + Abs(hla)
+	                      block_qp_norm_brin_d_abs = block_qp_norm_brin_d_abs + Abs(dla)
+	                      block_qp_norm_brin_h_sq = block_qp_norm_brin_h_sq + hla*hla
+	                      block_qp_norm_brin_d_sq = block_qp_norm_brin_d_sq + dla*dla
+	                   End Do
+	                End Do
+	                Write(*,'(a,12(a,i0,1x),11(a,l1,1x),12(a,es24.16,1x))') '[BLOCK_SELECTED_QP_TRACE]', &
+	                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
+	                     'keyblo=', keyblo(it), 'iparenti=', iparenti(it), 'nkblo_ini=', nkblo_INI(it,1), &
+	                     'ncols=', blocross(it), 'selected=', k0, 'auth_top1=', block_score_auth_k1, &
+	                     'cpu_top1=', block_score_cpu_k1, &
+	                     'wel=', wel_file_read_attempted, 'unsafe=', block_hfbdiag_wel_device_unsafe, &
+	                     'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+	                     'block_ready=', block_qp_device_block_ready, 'score_active=', block_gpu_scoring_active, &
+	                     'brin_ready=', gpu_state_brin_is_ready(), 'proton_hfbqp=', block_hfbdiag_wel_device_proton_hfbqp, &
+	                     'device_rkak=', block_hfbdiag_wel_device_rkak, 'device_densit=', block_hfbdiag_wel_device_densit, &
+	                     'brin_seed_sync=', block_hfbdiag_wel_brin_pre_hfbdiag_sync, &
+	                     'selected_eqp=', allevvk(ib)%arr(k0+nd), 'selected_dqpe=', allevvk(ib)%arr(k0+nd)-eqpmin(it), &
+	                     'selected_score=', s3, 'auth_top1_score=', block_score_auth_top1, &
+	                     'auth_top2_score=', block_score_auth_top2, 'auth_top3_score=', block_score_auth_top3, &
+	                     'cpu_top1_score=', block_score_cpu_top1, 'cpu_top2_score=', block_score_cpu_top2, &
+	                     'cpu_top3_score=', block_score_cpu_top3, 'brin_h_sum=', block_qp_norm_brin_h_sum, &
+	                     'brin_d_sum=', block_qp_norm_brin_d_sum, 'brin_h_sq=', block_qp_norm_brin_h_sq
+	                Call Flush(6)
+	                Do n1=1,Min(12,blocross(it))
+	                   If(block_gpu_scoring_active) Then
+	                      block_score_auth_value = block_overlap_gpu(n1)
+	                   Else
+	                      block_score_auth_value = block_overlap_shadow(n1)
+	                   End If
+	                   Write(*,'(a,8(a,i0,1x),3(a,l1,1x),4(a,es24.16,1x))') '[BLOCK_SELECTED_QP_CAND]', &
+	                        'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'k=', n1, &
+	                        'selected=', k0, 'auth_rank1=', block_score_auth_k1, 'cpu_rank1=', block_score_cpu_k1, &
+	                        'is_selected=', n1 == k0, 'auth_owned=', block_gpu_scoring_active, &
+	                        'same_rank1=', block_score_auth_k1 == block_score_cpu_k1, &
+	                        'auth_score=', block_score_auth_value, 'cpu_score=', block_overlap_shadow(n1), &
+	                        'eqp=', allevvk(ib)%arr(n1+nd), 'dqpe=', allevvk(ib)%arr(n1+nd)-eqpmin(it)
+	                   Call Flush(6)
+	                End Do
+	             End If
+	             If(Allocated(block_overlap_shadow) .And. Allocated(blocked_ref_shadow)) Then
+	                If(block_gpu_scoring_active) Then
+	                   Call block_golden_handle('blocked_overlap', iiter, it, ib, nd, blocross(it), k0, blocked_ref_shadow, block_overlap_gpu)
                 Else
                    Call block_golden_handle('blocked_overlap', iiter, it, ib, nd, blocross(it), k0, blocked_ref_shadow, block_overlap_shadow)
                 End If
@@ -3786,10 +3922,26 @@ Contains
              !  Density matrices (computed only when norm_to_improve = False,
              !  e.g., when the particle number is conserved within 10^-5)
              !------------------------------------------------------------------
-             kdib=kl-kaib; ka(ib,it)=kaib; kd(ib,it)=kdib
-             k1=kaib+1; k2=kaib+kdib
-             If(cpu_rkak_reference_needed) Then
-                eqpe=0.0_pr; hfbcan=0.0_pr
+	             kdib=kl-kaib; ka(ib,it)=kaib; kd(ib,it)=kdib
+	             k1=kaib+1; k2=kaib+kdib
+	             If(block_selected_qp_trace_active .And. (ibiblo == ib) .And. (blok1k2d(it) > 0)) Then
+	                Write(*,'(a,14(a,i0,1x),10(a,l1,1x),6(a,es24.16,1x))') '[BLOCK_SELECTED_QP_META]', &
+	                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
+	                     'keyblo=', keyblo(it), 'iparenti=', iparenti(it), 'nkblo_ini=', nkblo_INI(it,1), &
+	                     'k0=', blo123d(it), 'blocked_kl=', blok1k2d(it), 'k1=', k1, 'k2=', k2, &
+	                     'kpwi=', KpwiPo(blok1k2d(it)), 'kqp=', KqpPo(blok1k2d(it)), &
+	                     'wel=', wel_file_read_attempted, 'unsafe=', block_hfbdiag_wel_device_unsafe, &
+	                     'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+	                     'block_ready=', block_qp_device_block_ready, 'score_active=', block_gpu_scoring_active, &
+	                     'brin_ready=', gpu_state_brin_is_ready(), 'proton_hfbqp=', block_hfbdiag_wel_device_proton_hfbqp, &
+	                     'device_rkak=', block_hfbdiag_wel_device_rkak, 'device_densit=', block_hfbdiag_wel_device_densit, &
+	                     'eqp=', EqpPo(KqpPo(blok1k2d(it))), 'ft=', f_T(KqpPo(blok1k2d(it))), &
+	                     'sumnz=', sumnz(it), 'emin=', emin, 'uk=', uk(blok1k2d(it),it), &
+	                     'erhfb=', erhfb(blok1k2d(it))
+	                Call Flush(6)
+	             End If
+	             If(cpu_rkak_reference_needed) Then
+	                eqpe=0.0_pr; hfbcan=0.0_pr
                 Do n2=1,nd
                    Do n1=n2,nd
                       s1=zero
