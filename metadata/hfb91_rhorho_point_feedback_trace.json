@@ -106,5 +106,10 @@
     }
   },
   "residency_interpretation": "Rejected unsafe opt-in remains the active HFB-91 blocker. The WEL-backed selected-QP phase is device-owned under HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1, and final observables/components stay clean, but rows still fail 200/106 and timing is slower than CPU. The new trace narrows the rho-rho mismatch from pack/component arithmetic to raw density feedback at the maximum point: the basis/reduction weight is identical, while the proton density contribution at ihli=81 shifts by about 1.37e-11 and drives the rho0/rho1 and aggregate rho-rho delta.",
-  "next_minimal_step": "Keep defaults CPU-owned and keep automatic blocking scans out of scope. The next repair target is the density producer feeding ro(ihli=81,1:2) for neutron-PH packed index 1 under the unsafe WEL-backed device HFB/QP loop, including the H2D/D2H sync path feeding BLOCK_GPU_SCORE and subsequent density/local-field feedback."
+  "next_minimal_step": "Keep defaults CPU-owned and keep automatic blocking scans out of scope. The next repair target is the density producer feeding ro(ihli=81,1:2) for neutron-PH packed index 1 under the unsafe WEL-backed device HFB/QP loop, including the H2D/D2H sync path feeding BLOCK_GPU_SCORE and subsequent density/local-field feedback.",
+  "follow_up_density_producer_trace": {
+    "metadata": "metadata/hfb91_density_point_producer_trace.json",
+    "result": "The [BLOCK_DENSITY_POINT] trace shows the iter-41 blocked-phase densit() final ro(81,1:2) values exactly match the later [BLOCK_RHORHO_POINT] ro/rho0/rho1 values, so the mismatch is already present at density output before local-field construction and rho-rho packing.",
+    "interpretation": "The HFB-91 blocker is now narrowed to host density production/normalization from the unsafe WEL-backed device-HFB/QP feedback path; local-field and rho-rho point handoff are not the source for the representative packed index."
+  }
 }

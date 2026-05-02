@@ -1,0 +1,130 @@
+{
+  "issue": "HFB-91",
+  "date_utc": "2026-05-02",
+  "updated_utc": "2026-05-02T14:01:46Z",
+  "classification": "unsafe_wel_blocking_density_producer_trace_rejected",
+  "source_commit_base": "88c48338d6342d6d14155bec441a7c1d8ecef41f",
+  "source_code_changes": true,
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_solver.f90"
+    ],
+    "new_trace": "[BLOCK_DENSITY_POINT]",
+    "default_off": true,
+    "activation_scope": "Requires Any(nkblo_INI /= 0), HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1, HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1, and the narrow HFB-91 iteration window 38-60.",
+    "purpose": "Trace raw and normalized ro(ihli=81,1:2) inside densit() for the representative Cr51 neutron-PH packed-index-1 rho-rho blocker."
+  },
+  "promotion_claims": {
+    "default_promotion": false,
+    "gpu_residency_completion": false,
+    "speedup_claim": false,
+    "automatic_blocking_scan_ready": false
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings"
+  },
+  "smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb91-density-gate-cr50-smoke -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_density_gate_cr50_smoke_20260502",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 17.1,
+    "ehfb": -542.724909,
+    "rows": "63/0",
+    "row_status": "no_reference",
+    "gpu_shape": "sustained",
+    "gpu_active10_pct": 94.1,
+    "gpu_max_mem_mib": 2635,
+    "h2d_mib": 0.174,
+    "d2h_mib": 17.009
+  },
+  "unsafe_cr51_device_attempt": {
+    "command": "python tools/gpu_serial_run.py --name hfb91-density-gate-cr51-blockn -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_density_gate_cr51_blockn_20260502",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 47.9,
+    "ehfb": -552.739449,
+    "energy_diff": 0.0,
+    "rows": "200/106",
+    "rows_physics_diff_status": 1,
+    "gpu_shape": "sustained",
+    "gpu_active10_pct": 75.0,
+    "gpu_max_mem_mib": 2609,
+    "h2d_mib": 5.622,
+    "d2h_mib": 12.181,
+    "top_transfers": [
+      "D2H:hfbdiag.qp_v_columns:5.9MiB/5253x",
+      "D2H:hfbdiag.qp_u_columns:5.9MiB/5253x",
+      "H2D:hfbdiag.blocking_brin_seed:5.6MiB/138x"
+    ],
+    "stderr_log_bytes": 0,
+    "fatal_gpu_or_nan_marker": false
+  },
+  "comparisons": {
+    "suite_compare_command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_density_gate_cr51_blockn_20260502/suite_summary.tsv",
+    "suite_compare_result": "status=ended_without_errors, elapsed 9.2s CPU versus 47.9s candidate, speedup=0.192, energy_diff=0, rows=200/106, row_status=1, gpu_shape=sustained, active10=75.0%, max_mem=2609 MiB, H2D/D2H=5.622/12.181 MiB",
+    "final_observable_compare_command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run density_gate=audit_runs/hfb91_density_gate_cr51_blockn_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+    "final_observable_compare_result": "overall_max_abs_diff_vs_cpu=1.000e-06; total_energy, finite_range_direct, finite_range_exchange, finite_range_total, finite_range_pairing, coulomb_total, coulomb_direct, coulomb_exchange, and coulomb_pairing deltas are 0.000e+00; rho_rho and volume_energy max diff is 1.000e-06; sum_canonical_ev2 diff is 7.307e-09."
+  },
+  "selected_blocking_trace": {
+    "source": "audit_runs/hfb91_density_gate_cr51_blockn_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/run.log",
+    "representative_iter_41": "[BLOCK_RESTART_QP_GATE]iter=41 it=1 inner=1 ib=4 keyblo=1 state=1 iparenti=-1 nkblo_ini=3 wel=T block_optin=T use_device=T qp_sync=T block_ready=T score_active=T unsafe=T eqp=2.40443E+00 dqpe=3.77056E-01 ovlp=1.00000E+00 reason=device_owned_block_gpu_scoring_authoritative",
+    "final_selected_neutron": "block=4 state=1 Eqp=2.40443326 Dqpe=0.37705553 Ovlp=1.00000000 label=3-[3,2,1]"
+  },
+  "density_point_trace_iter_41": {
+    "source": "audit_runs/hfb91_density_gate_cr51_blockn_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/run.log",
+    "keyblo_n": 1,
+    "state_n": 1,
+    "ihli": 81,
+    "raw_ro_n": 0.12171480694614174,
+    "raw_ro_p": 0.11871044905687618,
+    "raw_rho0": 0.24042525600301792,
+    "raw_rho1": 0.003004357889265563,
+    "norm_s_n": 27.000000000000025,
+    "norm_s_p": 23.99999999837298,
+    "piu_n": 1.9999999999999982,
+    "piu_p": 2.000000000135585,
+    "wdcori": 0.34986530388711096,
+    "final_ro_n": 0.08516757583954576,
+    "final_ro_p": 0.08306533467334999,
+    "final_rho0": 0.16823291051289574,
+    "final_rho1": 0.00210224116619577
+  },
+  "rho_rho_point_iter_41": {
+    "source": "audit_runs/hfb91_density_gate_cr51_blockn_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/hfbtho.out",
+    "ro_n": 0.08516757583954576,
+    "ro_p": 0.08306533467334999,
+    "rho0": 0.16823291051289574,
+    "rho1": 0.00210224116619577,
+    "vh": 0.058154299560026,
+    "point": 6.5010997421638566,
+    "aggregate": 105.09674773930399
+  },
+  "density_to_rhorho_handoff": {
+    "density_final_minus_rhorho_point": {
+      "ro_n": 0.0,
+      "ro_p": 0.0,
+      "rho0": 0.0,
+      "rho1": 0.0
+    },
+    "interpretation": "The rho-rho packed-index-1 mismatch is already present in densit() final ro(81,1:2) before local-field construction and rho-rho packing. Subsequent rho-rho point consumption is exact for these values."
+  },
+  "cpu_owned_qpgate_v2_iter_41_comparison": {
+    "source": "metadata/hfb91_rhorho_point_feedback_trace.json",
+    "cpu_ro_n_derived_from_rho0_rho1": 0.08516757583998344,
+    "cpu_ro_p_derived_from_rho0_rho1": 0.08306533465966817,
+    "cpu_rho0": 0.16823291049965161,
+    "cpu_rho1": 0.0021022411803152674,
+    "unsafe_minus_cpu": {
+      "ro_n": -4.376776718828523e-13,
+      "ro_p": 1.368181956618031e-11,
+      "rho0": 1.324412801650965e-11,
+      "rho1": -1.411949723806316e-11,
+      "max_rhorho_contrib": 1.1626859475200035e-09,
+      "rhorho_aggregate": 1.3811444432576536e-08
+    },
+    "raw_cpu_density_not_available": true
+  },
+  "residency_interpretation": "Rejected unsafe opt-in remains the active HFB-91 blocker. The selected-QP WEL-backed phase is device-owned under HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1, and final observables/components stay clean, but strict rows still fail 200/106 and timing is slower than CPU. The new trace excludes local-field/rho-rho pack handoff for the representative point: ro(81,1:2) is already offset when densit() finishes. The next source target is the density producer and QP/density normalization feedback consumed by densit(), not automatic blocking scans or default promotion.",
+  "next_minimal_step": "Keep defaults CPU-owned. Under the same unsafe probe only, compare the host QP arrays and proton particle-number normalization feeding densit() at the blocked phase, or implement a device-owned blocking density producer so the device HFB/QP state is consumed without the current strict-row-sensitive host density bridge."
+}

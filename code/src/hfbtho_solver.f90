@@ -6090,11 +6090,14 @@ Contains
 #if(USE_GPU==1)
     Use HFBTHO_Densit_Testing, Only: test_densit_gpu
 #endif
+    Use HFBTHO_utilities, Only : read_wel_broyden_trace_in_range, block_hfbdiag_wel_trace_is_enabled, &
+                                 block_hfbdiag_wel_device_unsafe_is_enabled
     Use HFBTHO_Gauss, Only : nghl,nleg,wdcori
     Use HFBTHO, Only : n00max,aka,ro,tau,dro,dj,nablar,nablaz,szfi,sfiz,srfi,sfir,nb,npr_INI,id,ia,Parity, &
                        bloblo,keyblo,ka,kd,y_opt,QHLA_opt,FI2D_opt,FI1Z_opt,FI1R_opt,ns,iiter,blo123d, &
                        switch_on_temperature,si,epsi,iError_in_HO,ro_normalization,drhoi,Sumnz,varmas, &
-                       DNfactor,tz,icou,cou,RVqpN,RVqpP,RUqpN,RUqpP,KpwiP,KpwiN,fn_T,fp_T,debug_solver
+                       DNfactor,tz,icou,cou,RVqpN,RVqpP,RUqpN,RUqpP,KpwiP,KpwiN,fn_T,fp_T,debug_solver, &
+                       nkblo_INI
 
     Integer(ipr) :: nsa,k,i,nd,ihil,laplus
     Integer(ipr) :: imen,ib,im,it,J,JJ,JA,JN,k0,k1,k2,ibiblo
@@ -6127,6 +6130,10 @@ Contains
     Real(pr) :: OMPPFIDZ(ndxmax),OMPPFIUD2N(ndxmax),OMPPFIDD2N(ndxmax)
     Real(pr), Allocatable :: OMPAN(:),OMPANK(:),f_T(:),f1_T(:)
     Real(pr) :: dnrm2
+    Logical :: block_density_trace_active
+    Integer(ipr) :: block_density_trace_ihli
+    Real(pr), Dimension(2) :: block_density_raw_ro, block_density_final_ro
+    Real(pr), Dimension(2) :: block_density_norm_s, block_density_norm_piu
     external dnrm2
 
     If(debug_solver >= 1) Call get_CPU_time('densit',0)
@@ -6137,6 +6144,15 @@ Contains
     !-----------------------------------------------
     ro=zero; tau=zero; dj=zero; dro=zero; aka=zero; szfi=zero; sfiz=zero
     srfi=zero; sfir=zero; nablar=zero; nablaz=zero; varmas=zero
+    ! The representative HFB-91 density probe must fire before the WEL-read flag is visible to field().
+    block_density_trace_active = Any(nkblo_INI /= 0) .And. block_hfbdiag_wel_trace_is_enabled() .And. &
+         block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
+         (read_wel_broyden_trace_in_range(iiter) .Or. (iiter >= 38 .And. iiter <= 60))
+    block_density_trace_ihli = 81
+    block_density_raw_ro = zero
+    block_density_final_ro = zero
+    block_density_norm_s = zero
+    block_density_norm_piu = zero
 
 #if(USE_OPENMP==1)
     Allocate(OMPTaka(1:NB,1:nghl,2),OMPTro(1:NB,1:nghl,2),OMPTdj(1:NB,1:nghl,2),&
@@ -6481,6 +6497,9 @@ Contains
        End Do
     End Do
 #endif
+    If(block_density_trace_active .And. block_density_trace_ihli <= nghl) Then
+       block_density_raw_ro = ro(block_density_trace_ihli, :)
+    End If
     If(iiter >= 2 .And. si < epsi .And. iError_in_HO == 0) ro_normalization=ro ! Save density for later normalization
     Do it = 1,2
        TRO=>ro(:,it);         TTAU=>tau(:,it);       TDJ=>dj(:,it);     TDRO=>dro(:,it)
@@ -6494,6 +6513,10 @@ Contains
        ! REMOVES INT.WEIGHTS AND MULTIPLIES BY THE JACOBIAN
        !----------------------------------------------------
        piu=two*tz(it)/s
+       If(block_density_trace_active .And. block_density_trace_ihli <= nghl) Then
+          block_density_norm_s(it) = s
+          block_density_norm_piu(it) = piu
+       End If
        WGT=wdcori
        Call dscal(NGHL,piu,WGT,1)
        Tro=Tro*WGT; Ttau=Ttau*WGT; Taka=Half*Taka*WGT;
@@ -6503,6 +6526,22 @@ Contains
        Tdro=Tdro*WGT; Tdj=Tdj*WGT
        TNABLAR=TNABLAR*WGT; TNABLAZ=TNABLAZ*WGT
     End Do !it
+    If(block_density_trace_active .And. block_density_trace_ihli <= nghl) Then
+       block_density_final_ro = ro(block_density_trace_ihli, :)
+       Write(*,'(a,1x,8(a,i0,1x),13(a,es24.16,1x))') '[BLOCK_DENSITY_POINT]', &
+            'iter=', iiter, 'idx=', 1, 'ib=', 1, 'n1=', 1, 'n2=', 1, 'ihli=', block_density_trace_ihli, &
+            'keyblo_n=', keyblo(1), 'state_n=', blo123d(1), &
+            'raw_ro_n=', block_density_raw_ro(1), 'raw_ro_p=', block_density_raw_ro(2), &
+            'raw_rho0=', block_density_raw_ro(1) + block_density_raw_ro(2), &
+            'raw_rho1=', block_density_raw_ro(1) - block_density_raw_ro(2), &
+            'norm_s_n=', block_density_norm_s(1), 'norm_s_p=', block_density_norm_s(2), &
+            'piu_n=', block_density_norm_piu(1), 'piu_p=', block_density_norm_piu(2), &
+            'wdcori=', wdcori(block_density_trace_ihli), &
+            'final_ro_n=', block_density_final_ro(1), 'final_ro_p=', block_density_final_ro(2), &
+            'final_rho0=', block_density_final_ro(1) + block_density_final_ro(2), &
+            'final_rho1=', block_density_final_ro(1) - block_density_final_ro(2)
+       Call Flush(6)
+    End If
     DNFactor(3)=DNFactor(1)+DNFactor(2)
 
     If(debug_solver >= 1) Call get_CPU_time('densit',1)
