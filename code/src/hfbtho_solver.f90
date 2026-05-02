@@ -6540,22 +6540,31 @@ Contains
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp, &
                        aka,ro,tau,dro,dj,NABLAR,NABLAZ,SZFI,SFIZ,SRFI,SFIR,vDHartree, &
                        itmin,itmax,neckLag,bz,icou,cou,coex,rho_c,pairing_regularization,pwi,ala, &
-                       MEFFn,MEFFp,hb0n,hb0p,geff_inv,lambdaMax,debug_solver,facECM,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00,iiter
+                       MEFFn,MEFFp,hb0n,hb0p,geff_inv,lambdaMax,debug_solver,facECM,switch_on_temperature, &
+                       wel_file_read_attempted,nkblo_INI,n00,iiter, &
+                       NB, ID, ia, allibro, ns, QHLA_opt
     Use HFBTHO_utilities, Only : gogny_large_gpu_field_is_enabled, set_gogny_large_gpu_field_runtime_active, &
                                  gogny_large_gpu_field_shadow_is_enabled, gogny_large_gpu_field_shadow_target_iteration, &
-                                 gogny_large_gpu_field_shadow_report
+                                 gogny_large_gpu_field_shadow_report, read_wel_broyden_trace_in_range
 
     Integer(ipr) :: it,ita,ihli,lambda,icons
+    Integer(ipr) :: block_trace_ib, block_trace_nd, block_trace_im, block_trace_n1, block_trace_n2
+    Integer(ipr) :: block_trace_i, block_trace_ja, block_trace_nsa, block_trace_nsb, block_trace_nsab, block_trace_iw
     Real(pr) :: rsa0,z,rrr,rear_pair
     Real(pr) :: RHO_0,RHO_1,TAU_0,TAU_1,DRHO_0,DRHO_1,DJ_0,DJ_1
     Real(pr) :: SZFI_0,SFIZ_0,SRFI_0,SFIR_0,SZFI_1,SFIZ_1,SRFI_1,SFIR_1
     Real(pr) :: SNABLAR_0,SNABLAZ_0,SNABLAR_1,SNABLAZ_1
     Real(pr) :: J2_0,J2_1,JabJba_0,JabJba_1
     Real(pr) :: fac_n,fac_p,gr,ec,kc,kf,lc,a,b
+    Real(pr) :: block_trace_qhla, block_trace_ssu, block_trace_ssd
+    Real(pr) :: block_trace_fiun1, block_trace_fidn1, block_trace_fiun2, block_trace_fidn2, block_trace_vh
+    Real(pr) :: block_trace_local_sum
     Real(pr), Dimension(0:lambdaMax) :: Qval
     Real(pr),Dimension(2) :: pUr,pUt,pUNr,pUNz,pUDr,pUDj,pUFIZ,pUZFI,pUFIR,pURFI
     Real(pr),Dimension(2) :: tUr,tUt,tUNr,tUNz,tUDr,tUDj,tUFIZ,tUZFI,tUFIR,tURFI
+    Real(pr), Dimension(12) :: block_trace_comp, block_trace_sum
     Logical :: large_gogny_gpu_field_active, do_large_gogny_field_shadow
+    Logical :: block_trace_active, block_trace_found
     Real(pr), Allocatable :: gpu_field_shadow(:,:)
 
     Integer(ipr), Parameter :: n_gogny_field_shadow_arrays = 22
@@ -6563,6 +6572,30 @@ Contains
     If(debug_solver >= 1) Call get_CPU_time('field',0)
     Call set_gogny_large_gpu_field_runtime_active(.False.)
     do_large_gogny_field_shadow = .False.
+    block_trace_active = finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
+         read_wel_broyden_trace_in_range(iiter)
+    block_trace_found = .False.
+    block_trace_ib = 0
+    block_trace_n1 = 0
+    block_trace_n2 = 0
+    block_trace_sum = zero
+    If(block_trace_active) Then
+       Do block_trace_ib=1,NB
+          block_trace_nd = ID(block_trace_ib)
+          block_trace_i = allibro(block_trace_ib)
+          Do block_trace_n1=1,block_trace_nd
+             Do block_trace_n2=1,block_trace_n1
+                block_trace_i = block_trace_i + 1
+                If(block_trace_i == 1) Then
+                   block_trace_found = .True.
+                   Exit
+                End If
+             End Do
+             If(block_trace_found) Exit
+          End Do
+          If(block_trace_found) Exit
+       End Do
+    End If
 
     ! [DEBUG_INIT] Explicitly zero Field arrays locally
     vhbn = ZERO; vn = ZERO; vrn = ZERO; vzn = ZERO; vdn = ZERO; vsn = ZERO; dvn = ZERO;
@@ -6965,6 +6998,86 @@ Contains
           End If
        End Do !it
 
+       If(block_trace_active .And. block_trace_found) Then
+          block_trace_vh = zero
+          block_trace_nd = ID(block_trace_ib)
+          block_trace_im = ia(block_trace_ib)
+          block_trace_ja = block_trace_im + block_trace_n1
+          block_trace_nsa = ns(block_trace_ja)
+          block_trace_nsb = ns(block_trace_n2 + block_trace_im)
+          block_trace_nsab = block_trace_nsa + block_trace_nsb
+          If(block_trace_nsab /= 0) Then
+             block_trace_qhla = QHLA_opt(block_trace_ja, ihli)
+             block_trace_ssu = Max(block_trace_nsa, 0)
+             block_trace_ssd = Max(-block_trace_nsa, 0)
+             block_trace_fiun1 = block_trace_qhla * block_trace_ssu
+             block_trace_fidn1 = block_trace_qhla * block_trace_ssd
+             block_trace_ja = block_trace_im + block_trace_n2
+             block_trace_qhla = QHLA_opt(block_trace_ja, ihli)
+             If(block_trace_nsb > 0) Then
+                block_trace_fiun2 = block_trace_qhla
+                block_trace_vh = block_trace_fiun1 * block_trace_fiun2
+             Else
+                block_trace_fidn2 = block_trace_qhla
+                block_trace_vh = block_trace_fidn1 * block_trace_fidn2
+             End If
+          End If
+
+          If(block_trace_vh /= zero) Then
+             block_trace_comp = zero
+             block_trace_comp(1) = &
+                  two*Urhorho(0,0)*RHO_0 + Urhorho(0,1)*RHO_0*RHO_0 + Urhorho(1,1)*RHO_1*RHO_1 &
+                  +(Urhorho(3,0)+Urhorho(2,0))*RHO_1 + (Urhorho(3,1)+ Urhorho(2,1))*RHO_0*RHO_1 &
+                  + two*Urhorho(1,0)*RHO_1+Urhorho(0,2)*RHO_0*RHO_0 + Urhorho(1,2)*RHO_1*RHO_1 &
+                  +(Urhorho(3,0)+Urhorho(2,0))*RHO_0 + (Urhorho(3,2)+Urhorho(2,2))*RHO_0*RHO_1
+             block_trace_comp(2) = vDHartree(ihli,1) + vDHartree(ihli,2)
+             block_trace_comp(3) = &
+                  Urhotau(0,0)*TAU_0 + Urhotau(0,1)*TAU_0*RHO_0 + Urhotau(1,1)*TAU_1*RHO_1 &
+                  + Urhotau(2,0)*TAU_1 + Urhotau(2,1)*RHO_0*TAU_1 + Urhotau(3,1)*RHO_1*TAU_0 &
+                  + Urhotau(1,0)*TAU_1 + Urhotau(1,2)*TAU_1*RHO_1 + Urhotau(0,2)*TAU_0*RHO_0 &
+                  + Urhotau(3,0)*TAU_0 + Urhotau(3,2)*RHO_1*TAU_0 + Urhotau(2,2)*RHO_0*TAU_1
+             block_trace_comp(4) = &
+                  UrhoDrho(0,0)*DRHO_0 + UrhoDrho(0,1)*RHO_0*DRHO_0 + UrhoDrho(1,1)*RHO_1*DRHO_1 &
+                  + UrhoDrho(2,0)*DRHO_1 + UrhoDrho(2,1)*RHO_0*DRHO_1 + UrhoDrho(3,1)*RHO_1*DRHO_0 &
+                  + UrhoDrho(1,0)*DRHO_1 + UrhoDrho(1,2)*RHO_1*DRHO_1 + UrhoDrho(0,2)*RHO_0*DRHO_0 &
+                  + UrhoDrho(3,0)*DRHO_0 + UrhoDrho(3,2)*RHO_1*DRHO_0 + UrhoDrho(2,2)*RHO_0*DRHO_1
+             block_trace_comp(5) = &
+                  Unablarho(0,1)*(SNABLAR_0**2+SNABLAZ_0**2) + Unablarho(1,1)*(SNABLAR_1**2+SNABLAZ_1**2) &
+                  + (Unablarho(2,1)+Unablarho(3,1))*(SNABLAR_0*SNABLAR_1+SNABLAZ_0*SNABLAZ_1) &
+                  + Unablarho(0,2)*(SNABLAR_0**2+SNABLAZ_0**2) + Unablarho(1,2)*(SNABLAR_1**2+SNABLAZ_1**2) &
+                  + (Unablarho(2,2)+Unablarho(3,2))*(SNABLAR_0*SNABLAR_1+SNABLAZ_0*SNABLAZ_1)
+             block_trace_comp(6) = &
+                  UrhonablaJ(0,0)*DJ_0+UrhonablaJ(0,1)*DJ_0*RHO_0+UrhonablaJ(1,1)*DJ_1*RHO_1 &
+                  + UrhonablaJ(2,0)*DJ_1+UrhonablaJ(2,1)*RHO_0*DJ_1+UrhonablaJ(3,1)*RHO_1*DJ_0 &
+                  + UrhonablaJ(1,0)*DJ_1+UrhonablaJ(1,2)*DJ_1*RHO_1+UrhonablaJ(0,2)*DJ_0*RHO_0 &
+                  + UrhonablaJ(3,0)*DJ_0+UrhonablaJ(3,2)*RHO_1*DJ_0+UrhonablaJ(2,2)*RHO_0*DJ_1
+             block_trace_comp(7) = &
+                  UJnablarho(0,1)*(SNABLAR_0*(SFIZ_0-SZFI_0)-SNABLAZ_0*(SFIR_0-SRFI_0)) &
+                  + UJnablarho(1,1)*(SNABLAR_1*(SFIZ_1-SZFI_1)-SNABLAZ_1*(SFIR_1-SRFI_1)) &
+                  + UJnablarho(2,1)*(SNABLAR_1*(SFIZ_0-SZFI_0)-SNABLAZ_1*(SFIR_0-SRFI_0)) &
+                  + UJnablarho(3,1)*(SNABLAR_0*(SFIZ_1-SZFI_1)-SNABLAZ_0*(SFIR_1-SRFI_1)) &
+                  + UJnablarho(0,2)*(SNABLAR_0*(SFIZ_0-SZFI_0)-SNABLAZ_0*(SFIR_0-SRFI_0)) &
+                  + UJnablarho(1,2)*(SNABLAR_1*(SFIZ_1-SZFI_1)-SNABLAZ_1*(SFIR_1-SRFI_1)) &
+                  + UJnablarho(2,2)*(SNABLAR_1*(SFIZ_0-SZFI_0)-SNABLAZ_1*(SFIR_0-SRFI_0)) &
+                  + UJnablarho(3,2)*(SNABLAR_0*(SFIZ_1-SZFI_1)-SNABLAZ_0*(SFIR_1-SRFI_1))
+             block_trace_comp(8) = &
+                  UJJ(0,1)*J2_0 + UJJ(1,1)*J2_1 &
+                  +(UJJ(3,1)+UJJ(2,1))*(SFIZ_0*SFIZ_1+SFIR_0*SFIR_1+SZFI_0*SZFI_1+SRFI_0*SRFI_1) &
+                  + UJJ(0,2)*J2_0 + UJJ(1,2)*J2_1 &
+                  +(UJJ(3,2)+UJJ(2,2))*(SFIZ_0*SFIZ_1+SFIR_0*SFIR_1+SZFI_0*SZFI_1+SRFI_0*SRFI_1)
+             block_trace_comp(9) = &
+                  UJabJba(0,1)*JabJba_0 + UJabJba(1,1)*JabJba_1 &
+                  +(UJabJba(3,1)+UJabJba(2,1))*(SFIZ_0*SZFI_1+SFIR_0*SRFI_1+SZFI_0*SFIZ_1+SRFI_0*SFIR_1) &
+                  + UJabJba(0,2)*JabJba_0 + UJabJba(1,2)*JabJba_1 &
+                  +(UJabJba(3,2)+UJabJba(2,2))*(SFIZ_0*SZFI_1+SFIR_0*SRFI_1+SZFI_0*SFIZ_1+SRFI_0*SFIR_1)
+             block_trace_comp(10) = UFnonstdr(0) + UFnonstdr(1)
+             block_trace_comp(11) = Vexternal(0,zero,fl(ihli),fh(ihli)) + Vexternal(1,zero,fl(ihli),fh(ihli))
+             block_trace_local_sum = Sum(block_trace_comp(1:11))
+             block_trace_comp(12) = pUr(1) - block_trace_local_sum
+             block_trace_sum = block_trace_sum + block_trace_vh * block_trace_comp
+          End If
+       End If
+
        vn(ihli)=pUr(1)       ; vp(ihli)=pUr(2)        !* RHO_ij
        vhbn(ihli)=pUt(1)     ; vhbp(ihli)=pUt(2)      !* TAU_ij
        vrn(ihli)=pUNr(1)     ; vrp(ihli)=pUNr(2)      !* NABLAr RHO__ij
@@ -6977,6 +7090,17 @@ Contains
        vSRFIn(ihli)=pURFI(1) ; vSRFIp(ihli)=pURFI(2)  !* JRFI_ij
 
     End Do !ihli
+    If(block_trace_active .And. block_trace_found) Then
+       Do block_trace_iw=lout,lfile
+          Write(block_trace_iw,'(a,1x,5(a,i0,1x),14(a,es24.16,1x))') '[BLOCK_VN_EDF_TERMS]', &
+               'iter=', iiter, 'idx=', 1, 'ib=', block_trace_ib, 'n1=', block_trace_n1, 'n2=', block_trace_n2, &
+               'term_vn=', Sum(block_trace_sum), 'rhorho=', block_trace_sum(1), 'hartree=', block_trace_sum(2), &
+               'rhotau=', block_trace_sum(3), 'rhodrho=', block_trace_sum(4), 'nablarho=', block_trace_sum(5), &
+               'rhonablaj=', block_trace_sum(6), 'jnablarho=', block_trace_sum(7), 'tensor_j2=', block_trace_sum(8), &
+               'tensor_jab=', block_trace_sum(9), 'nonstd=', block_trace_sum(10), 'external=', block_trace_sum(11), &
+               'postlocal=', block_trace_sum(12), 'component_sum=', Sum(block_trace_sum)
+       End Do
+    End If
 #if(USE_GPU==1)
 7777 continue
     If(do_large_gogny_field_shadow .And. Allocated(gpu_field_shadow)) Then

@@ -287,6 +287,23 @@ while the central `vn` term differs by `O(1e-9)-O(1e-8)` and carries the strict-
 mismatch unlikely; the remaining boundary is local-field functional sensitivity to tiny feedback differences or an explicit
 strict-row policy decision. No blocking speedup, default promotion, or odd-A/odd-odd residency completion is accepted.
 
+HFB-91 r28 decomposes that central-neutron `vn` source with `[BLOCK_VN_EDF_TERMS]` under the same default-off trace
+window. Build `make -C code/src all USE_GPU=1 -B` passes with existing CUDA unused-variable warnings; smoke
+`python tools/gpu_serial_run.py --name hfb91-blocking-cr50-smoke-r28 -- python tools/gogny_truth_set.py run --exe /tmp/hfbtho_gpu_hfb91_blocking_r28 --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_blocking_cr50_smoke_r28_20260502`
+passes (`status=0`, `ended_without_errors`, `14.6 s`, `ehfb=-542.724908`, H2D/D2H `0.173/15.935 MiB`). The default
+Cr51 boundary stays row-clean and CPU-owned:
+`python tools/gpu_serial_run.py --name hfb91-cr51-blockn-default-vn-edf-r28 -- env HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking_r28 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_default_vn_edf_r28_20260502`
+(`106/106`, `8.8 s`, `ehfb=-552.739449`, H2D/D2H `0.000/0.000 MiB`). The WEL opt-in remains rejected:
+`python tools/gpu_serial_run.py --name hfb91-cr51-blockn-wel-vn-edf-r28 -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking_r28 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_wel_vn_edf_r28_20260502`
+(`200/106`, `52.8 s` versus CPU `8.3 s`, H2D/D2H `5.622/12.181 MiB`, final-observable max diff `1.000e-06`, selected
+finite-range and total-energy deltas `0.000e+00`, selected neutron `block=4 state=1`). At comparable iterations before
+default exit, the maximum `term_vn` delta is `1.423e-08` at iter 41; `rhorho` accounts for `1.381e-08`, `rhonablaj`
+for `4.228e-10`, and `postlocal` is only `4.317e-15`. Hartree, `rho-tau`, `rho-Delta-rho`, `nabla-rho`,
+`J-nabla-rho`, tensor, nonstandard, external, and postlocal pairing/constraint/Coulomb groups are zero or roundoff for
+this no-Coulomb specific-blocking gate. HFB-91 therefore remains a non-promotion boundary with a narrower next target:
+repair or policy-gate `rho-rho` central local-field sensitivity to tiny device-HFB feedback differences; do not advance
+automatic blocking scans, speedup claims, default promotion, or odd-A/odd-odd residency completion from this opt-in evidence.
+
 2026-04-30 HFB-13 odd-proton blocking interpretation: `mn51_d1s_n08_blockp_specific` extends the same specific-blocking
 fallback coverage to the proton channel. The CPU baseline and guarded GPU-audit fallback select the same final proton blocked
 state: `block=4`, `state=1`, `Eqp=1.15718252`, `Dqpe=0.00000000`, `Ovlp=1.00000000`, label `3-[3,2,1]`. The guarded
