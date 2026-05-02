@@ -120,5 +120,10 @@
     "metadata": "metadata/hfb91_density_point_producer_trace.json",
     "result": "The unsafe device-owned probe still fails strict rows (200/106) with clean final/component physics. [BLOCK_DENSITY_POINT] shows the iter-41 blocked-phase densit() final ro(81,1:2) values are already equal to the later rho-rho point inputs, including ro_p=0.08306533467334999, rho0=0.16823291051289574, and rho1=0.00210224116619577.",
     "interpretation": "The remaining source target is density production/normalization from the unsafe device-HFB/QP feedback path, not subsequent local-field/rho-rho packed-index arithmetic."
+  },
+  "qp_density_normalization_follow_up": {
+    "metadata": "metadata/hfb91_qp_density_norm_trace.json",
+    "result": "The unsafe WEL device-owned rerun remains rejected (200/106 rows, 46.8s versus CPU 9.2s, H2D/D2H 5.622/12.181 MiB), while the guarded CPU-owned qpgate remains row-clean (106/106, zero transfers). At blocked iter 41, unsafe-minus-guarded norm_s_p=-4.217e-09 and piu_p=+3.514e-10; raw_ro_p at ihli=81 changes only -1.304e-12 but final_ro_p changes +1.368e-11.",
+    "interpretation": "Per-block norm_s_contrib deltas identify device-HFB QP column squared-norm shifts as the producer: proton blocks 4, 6, 2, and 8 dominate, with V^2 decreasing and U^2 increasing by matching roundoff-scale amounts. The next repair target is CPU-compatible device QP column normalization/density semantics or a true device-owned blocking density producer."
   }
 }

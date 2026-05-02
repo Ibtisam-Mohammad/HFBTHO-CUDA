@@ -126,5 +126,10 @@
     "raw_cpu_density_not_available": true
   },
   "residency_interpretation": "Rejected unsafe opt-in remains the active HFB-91 blocker. The selected-QP WEL-backed phase is device-owned under HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1, and final observables/components stay clean, but strict rows still fail 200/106 and timing is slower than CPU. The new trace excludes local-field/rho-rho pack handoff for the representative point: ro(81,1:2) is already offset when densit() finishes. The next source target is the density producer and QP/density normalization feedback consumed by densit(), not automatic blocking scans or default promotion.",
-  "next_minimal_step": "Keep defaults CPU-owned. Under the same unsafe probe only, compare the host QP arrays and proton particle-number normalization feeding densit() at the blocked phase, or implement a device-owned blocking density producer so the device HFB/QP state is consumed without the current strict-row-sensitive host density bridge."
+  "next_minimal_step": "Keep defaults CPU-owned. Under the same unsafe probe only, compare the host QP arrays and proton particle-number normalization feeding densit() at the blocked phase, or implement a device-owned blocking density producer so the device HFB/QP state is consumed without the current strict-row-sensitive host density bridge.",
+  "follow_up_qp_density_norm_trace": {
+    "metadata": "metadata/hfb91_qp_density_norm_trace.json",
+    "result": "The [BLOCK_DENSITY_QP_BLOCK] trace shows the blocked iter-41 final ro(81,p) mismatch is mostly proton normalization amplification. The point-local raw_ro_p delta is -1.304e-12, but norm_s_p differs by -4.217e-09 and piu_p by +3.514e-10, yielding final_ro_p +1.368e-11.",
+    "interpretation": "The norm_s_p delta is distributed across proton QP blocks and tracks host QP column squared-norm shifts from the unsafe device-HFB columns: V^2 decreases and U^2 increases by matching roundoff-scale amounts. This narrows the blocker to device-HFB QP column numerical/normalization semantics feeding CPU densit(), or the need for a device-owned blocking density producer."
+  }
 }

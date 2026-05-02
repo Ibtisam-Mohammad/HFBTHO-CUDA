@@ -6134,6 +6134,13 @@ Contains
     Integer(ipr) :: block_density_trace_ihli
     Real(pr), Dimension(2) :: block_density_raw_ro, block_density_final_ro
     Real(pr), Dimension(2) :: block_density_norm_s, block_density_norm_piu
+    Integer(ipr), Allocatable :: block_density_block_nd(:,:), block_density_block_k1(:,:), block_density_block_k2(:,:)
+    Integer(ipr), Allocatable :: block_density_block_imen(:,:), block_density_block_k0(:,:)
+    Real(pr), Allocatable :: block_density_block_raw_ro(:,:), block_density_block_v_sum(:,:)
+    Real(pr), Allocatable :: block_density_block_u_sum(:,:), block_density_block_v_abs(:,:)
+    Real(pr), Allocatable :: block_density_block_u_abs(:,:), block_density_block_v_sq(:,:)
+    Real(pr), Allocatable :: block_density_block_u_sq(:,:), block_density_block_norm_s(:,:)
+    Real(pr) :: block_density_block_fraction
     external dnrm2
 
     If(debug_solver >= 1) Call get_CPU_time('densit',0)
@@ -6146,13 +6153,32 @@ Contains
     srfi=zero; sfir=zero; nablar=zero; nablaz=zero; varmas=zero
     ! The representative HFB-91 density probe must fire before the WEL-read flag is visible to field().
     block_density_trace_active = Any(nkblo_INI /= 0) .And. block_hfbdiag_wel_trace_is_enabled() .And. &
-         block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
          (read_wel_broyden_trace_in_range(iiter) .Or. (iiter >= 38 .And. iiter <= 60))
     block_density_trace_ihli = 81
     block_density_raw_ro = zero
     block_density_final_ro = zero
     block_density_norm_s = zero
     block_density_norm_piu = zero
+    If(block_density_trace_active) Then
+       Allocate(block_density_block_nd(nb,2), block_density_block_k1(nb,2), block_density_block_k2(nb,2))
+       Allocate(block_density_block_imen(nb,2), block_density_block_k0(nb,2))
+       Allocate(block_density_block_raw_ro(nb,2), block_density_block_v_sum(nb,2), block_density_block_u_sum(nb,2))
+       Allocate(block_density_block_v_abs(nb,2), block_density_block_u_abs(nb,2))
+       Allocate(block_density_block_v_sq(nb,2), block_density_block_u_sq(nb,2), block_density_block_norm_s(nb,2))
+       block_density_block_nd = 0
+       block_density_block_k1 = 0
+       block_density_block_k2 = 0
+       block_density_block_imen = 0
+       block_density_block_k0 = 0
+       block_density_block_raw_ro = zero
+       block_density_block_v_sum = zero
+       block_density_block_u_sum = zero
+       block_density_block_v_abs = zero
+       block_density_block_u_abs = zero
+       block_density_block_v_sq = zero
+       block_density_block_u_sq = zero
+       block_density_block_norm_s = zero
+    End If
 
 #if(USE_OPENMP==1)
     Allocate(OMPTaka(1:NB,1:nghl,2),OMPTro(1:NB,1:nghl,2),OMPTdj(1:NB,1:nghl,2),&
@@ -6177,6 +6203,10 @@ Contains
     !$OMP&        switch_on_temperature,OMPTaka,OMPTro,OMPTdj,OMPTtau,OMPTdro,OMPTSRFI,&
 
     !$OMP&        OMPTSFIR,OMPTSFIZ,OMPTSZFI,OMPTNABLAR,OMPTNABLAZ) &
+    !$OMP& SHARED(block_density_trace_active,block_density_trace_ihli,block_density_block_nd,block_density_block_k1, &
+    !$OMP&        block_density_block_k2,block_density_block_imen,block_density_block_k0,block_density_block_raw_ro, &
+    !$OMP&        block_density_block_v_sum,block_density_block_u_sum,block_density_block_v_abs,block_density_block_u_abs, &
+    !$OMP&        block_density_block_v_sq,block_density_block_u_sq,block_density_block_norm_s) &
     !$OMP& PRIVATE(bb,it,ib,ND,IM,LAPLUS,XLAP,XLAM,xlap2,xlam2,ibiblo,K0,k1,k2,imen,&
     !$OMP&         ompan,ompank,f_T,f1_T,J,JJ,K,ihil,y,xlamy,xlapy,XLAMPY,y2,xlamy2,&
     !$OMP&         xlapy2,OMPFIU,OMPFIUZ,OMPFIUR,OMPFID,OMPFIDZ,OMPFIDR,OMPFIUD2N,OMPFIDD2N,&
@@ -6251,6 +6281,19 @@ Contains
                 J=J+1;JJ=K !KpwiP(K)
                 f_T(J)=one-fp_T(JJ);f1_T(J)=fp_T(JJ)
              End Do
+          End If
+          If(block_density_trace_active) Then
+             block_density_block_nd(ib,it) = nd
+             block_density_block_k1(ib,it) = k1
+             block_density_block_k2(ib,it) = k2
+             block_density_block_imen(ib,it) = imen
+             block_density_block_k0(ib,it) = k0
+             block_density_block_v_sum(ib,it) = Sum(ompan(1:nd*imen))
+             block_density_block_u_sum(ib,it) = Sum(ompank(1:nd*imen))
+             block_density_block_v_abs(ib,it) = Sum(Abs(ompan(1:nd*imen)))
+             block_density_block_u_abs(ib,it) = Sum(Abs(ompank(1:nd*imen)))
+             block_density_block_v_sq(ib,it) = Sum(ompan(1:nd*imen) * ompan(1:nd*imen))
+             block_density_block_u_sq(ib,it) = Sum(ompank(1:nd*imen) * ompank(1:nd*imen))
           End If
           !-----------------------------------------------
           ! SCAN OVER GAUSS INTEGRATION POINTS
@@ -6412,6 +6455,12 @@ Contains
                 TNABLARIHIL = TNABLARIHIL - HALF*(TEMP10- TEMP9);  TEMP10 = PIUZ*PIU+PIDZ*PID;
                 TNABLAZIHIL = TNABLAZIHIL - HALF*(TEMP11- TEMP10)
              End Do !K
+             If(block_density_trace_active .And. ihil == block_density_trace_ihli) Then
+                block_density_block_raw_ro(ib,it) = Troihil
+             End If
+             If(block_density_trace_active) Then
+                block_density_block_norm_s(ib,it) = block_density_block_norm_s(ib,it) + two * Troihil
+             End If
              ! For the definition of the densities below, see Eqs.(25)-(26) in CPC 167, 43 (2005)
 #if(USE_OPENMP==1)
              OMPTaka(ib,ihil,it)    = OMPTaka(ib,ihil,it)    + TAKAIHIL
@@ -6541,6 +6590,32 @@ Contains
             'final_rho0=', block_density_final_ro(1) + block_density_final_ro(2), &
             'final_rho1=', block_density_final_ro(1) - block_density_final_ro(2)
        Call Flush(6)
+       Do it = 1,2
+          Do ib = 1,nb
+             If(block_density_block_nd(ib,it) <= 0) Cycle
+             block_density_block_fraction = zero
+             If(Abs(block_density_raw_ro(it)) > zero) &
+                  block_density_block_fraction = block_density_block_raw_ro(ib,it) / block_density_raw_ro(it)
+             Write(*,'(a,1x,11(a,i0,1x),9(a,es24.16,1x),a,l1)') '[BLOCK_DENSITY_QP_BLOCK]', &
+                  'iter=', iiter, 'it=', it, 'ib=', ib, 'ihli=', block_density_trace_ihli, &
+                  'nd=', block_density_block_nd(ib,it), 'k1=', block_density_block_k1(ib,it), &
+                  'k2=', block_density_block_k2(ib,it), 'imen=', block_density_block_imen(ib,it), &
+                  'k0=', block_density_block_k0(ib,it), 'keyblo=', keyblo(it), 'state=', blo123d(it), &
+                  'norm_s_contrib=', block_density_block_norm_s(ib,it), &
+                  'raw_ro=', block_density_block_raw_ro(ib,it), 'raw_fraction=', block_density_block_fraction, &
+                  'host_v_sum=', block_density_block_v_sum(ib,it), 'host_u_sum=', block_density_block_u_sum(ib,it), &
+                  'host_v_abs=', block_density_block_v_abs(ib,it), 'host_u_abs=', block_density_block_u_abs(ib,it), &
+                  'host_v_sq=', block_density_block_v_sq(ib,it), 'host_u_sq=', block_density_block_u_sq(ib,it), &
+                  'unsafe=', block_hfbdiag_wel_device_unsafe_is_enabled()
+          End Do
+       End Do
+       Call Flush(6)
+    End If
+    If(Allocated(block_density_block_nd)) Then
+       Deallocate(block_density_block_nd, block_density_block_k1, block_density_block_k2, block_density_block_imen, &
+            block_density_block_k0, block_density_block_raw_ro, block_density_block_v_sum, block_density_block_u_sum, &
+            block_density_block_v_abs, block_density_block_u_abs, block_density_block_v_sq, block_density_block_u_sq, &
+            block_density_block_norm_s)
     End If
     DNFactor(3)=DNFactor(1)+DNFactor(2)
 
