@@ -1,0 +1,188 @@
+{
+  "issue": "HFB-98",
+  "date_utc": "2026-05-02",
+  "classification": "read_wel_device_hfb_qp_mirror_localization",
+  "validation_scope": "cr50_read_reference_seed_full_device_loop_qp_mirror_trace",
+  "source_code_changes": true,
+  "build_required": true,
+  "is_localization_evidence": true,
+  "is_repair_progress": false,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "default_behavior_changed": false,
+  "implementation": {
+    "files": [
+      "code/src/hfbtho_solver.f90"
+    ],
+    "summary": "Extend the default-off READ/WEL feedback trace inside hfbdiag with direct persistent-device QP V/U mirrors, sign-invariant V^2/U^2/VU summaries, host-authoritativeness markers, direct device f_T mirrors, and transfer-audit labels for the debug mirror D2H copies."
+  },
+  "decision": "Do not promote READ/WEL device field, residual pack, Broyden, full-loop, speedup, or default GPU residency from HFB-98. The direct device-HFB QP mirror shows density-relevant sign-invariant V/U summaries and zero-temperature f_T are roundoff-close to the CPU-authoritative trace, while host REqp/RVqp/RUqp arrays remain intentionally non-authoritative in the opt-in device-HFB path. The strict row-tail mismatch therefore is not explained by stale host QP mirrors or device-HFB V/U/f_T feedback; the remaining blocker is the already-localized device brin/Broyden trajectory reaching local-field construction with a strict-row-visible roundoff offset.",
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings only"
+  },
+  "runs": {
+    "cpu_qp_trace": {
+      "command": "HFBTHO_READ_WEL_FEEDBACK_TRACE=1 HFBTHO_READ_WEL_FEEDBACK_TRACE_START=43 HFBTHO_READ_WEL_FEEDBACK_TRACE_END=54 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_restart_scratch --case cr50_read_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb98_final_read_qp_cpu_trace_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "seed_case_elapsed_sec": 17.3,
+      "read_case_elapsed_sec": 5.4,
+      "ehfb": -542.511204,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "trace_note": "Trace output adds extra stdout lines and is used for QP summaries, not strict row-count acceptance."
+    },
+    "smoke": {
+      "command": "python tools/gpu_serial_run.py --name hfb98-closure-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb98_closure_cr50_nocoul_smoke_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.9,
+      "ehfb": -542.724908,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.174,
+      "d2h_mib": 17.009
+    },
+    "default_read_boundary": {
+      "command": "python tools/gpu_serial_run.py --name hfb98-closure-read-default-boundary -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb98_closure_read_default_boundary_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.7,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "58/58",
+      "row_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "gpu_max_mem_mib": 2839,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "overall_max_abs_diff_vs_cpu": 0.0,
+      "interpretation": "Default READ/WEL remains CPU-owned, row-clean, transfer-free for the physics path, and unpromoted."
+    },
+    "device_qp_trace": {
+      "command": "HFBTHO_READ_WEL_FULL_DEVICE_LOOP=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 HFBTHO_READ_WEL_FEEDBACK_TRACE=1 HFBTHO_READ_WEL_FEEDBACK_TRACE_START=43 HFBTHO_READ_WEL_FEEDBACK_TRACE_END=54 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gpu_serial_run.py --name hfb98-closure-read-device-qp-trace -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb98_closure_read_device_qp_trace_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.1,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "56/58",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 93.3,
+      "gpu_max_mem_mib": 2913,
+      "h2d_mib": 0.496,
+      "d2h_mib": 16.186,
+      "reported_speedup_vs_cpu": 0.305,
+      "overall_max_abs_diff_vs_cpu": 1.861e-08,
+      "selected_component_diffs": {
+        "finite_range_direct": 0.0,
+        "finite_range_exchange": 0.0,
+        "finite_range_total": 0.0,
+        "finite_range_pairing": 0.0,
+        "pairing_energy": 0.0,
+        "coulomb_total": 0.0,
+        "total_energy": 0.0
+      },
+      "row_diff": {
+        "first_visible_difference": {
+          "reference": "44B 0.00000000",
+          "candidate": "44B 0.00000001"
+        },
+        "reference_tail": "56B/56N",
+        "candidate_tail": "54B/54N"
+      },
+      "residency": {
+        "steady_state": "brin=device rkak=device density=device fields=device broyden=gpu; pack_fallback=no in the repaired full-loop opt-in",
+        "debug_trace_transfers": [
+          "D2H:hfbdiag.qp_mirror.RVqp:0.496 MiB/26x",
+          "D2H:hfbdiag.qp_mirror.RUqp:0.496 MiB/26x",
+          "D2H:hfbdiag.qp_mirror.fT:0.033 MiB/26x"
+        ],
+        "top_transfers": [
+          "D2H:densit.ro:1.367 MiB/56x",
+          "D2H:densit.tau:1.367 MiB/56x",
+          "D2H:densit.dro:1.367 MiB/56x"
+        ]
+      }
+    }
+  },
+  "trace_findings": {
+    "window": "iterations 43-54, first occurrence per iteration/label when duplicate final fallback trace lines appear",
+    "host_qp_trace_limitation": "In the opt-in full-device loop, host REqp/RVqp/RUqp arrays are not authoritative mirrors; HFB-98 marks this explicitly and uses direct device QP mirrors instead.",
+    "device_qp_mirror": {
+      "raw_vu_note": "Raw V/U vector sums are phase/sign sensitive and are not used as a promotion gate.",
+      "sign_invariant_cpu_vs_device_max_deltas": {
+        "RVqpN_sq": {
+          "sum": 3.12e-11,
+          "l2": 4.16e-12,
+          "weighted_sum": 4.18e-08,
+          "max_abs": 8.871e-13
+        },
+        "RUqpN_sq": {
+          "sum": 3.101e-11,
+          "l2": 2.599e-11,
+          "weighted_sum": 4.2e-08,
+          "max_abs": 0.0
+        },
+        "RVUqpN": {
+          "sum": 1.693e-11,
+          "l2": 7.894e-12,
+          "weighted_sum": 1.805e-08,
+          "max_abs": 1.291e-11
+        },
+        "RVqpP_sq": {
+          "sum": 6.998e-10,
+          "l2": 5.73e-12,
+          "weighted_sum": 1.105e-06,
+          "max_abs": 6.409e-13
+        },
+        "RUqpP_sq": {
+          "sum": 7.0e-10,
+          "l2": 1.604e-10,
+          "weighted_sum": 1.104e-06,
+          "max_abs": 9.992e-16
+        },
+        "RVUqpP": {
+          "sum": 2.19e-11,
+          "l2": 3.322e-12,
+          "weighted_sum": 5.45e-08,
+          "max_abs": 1.383e-12
+        },
+        "fTN": {
+          "sum": 0.0,
+          "l2": 0.0,
+          "weighted_sum": 0.0,
+          "max_abs": 0.0
+        },
+        "fTP": {
+          "sum": 0.0,
+          "l2": 0.0,
+          "weighted_sum": 0.0,
+          "max_abs": 0.0
+        }
+      },
+      "scalar_metadata_note": "The small READ/WEL full-loop trace uses host Kpwi/Kqp/f_T metadata with zero-temperature f_T mirrored on device; persistent device pn/eval scalar metadata is not marked ready in this path and is reported as such rather than used as evidence."
+    }
+  },
+  "comparison_commands": {
+    "suite_compare_trace": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb61_cr50_read_cpu_20260501/suite_summary.tsv --candidate-summary audit_runs/hfb98_closure_read_device_qp_trace_20260502/suite_summary.tsv",
+    "suite_compare_default": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb61_cr50_read_cpu_20260501/suite_summary.tsv --candidate-summary audit_runs/hfb98_closure_read_default_boundary_20260502/suite_summary.tsv",
+    "final_observables_trace": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run gpu=audit_runs/hfb98_closure_read_device_qp_trace_20260502/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+    "row_diff": "diff -u audit_runs/hfb98_closure_read_device_qp_trace_20260502/gpu-audit/cr50_read_n08_nocoul/reference_rows_physics.txt audit_runs/hfb98_closure_read_device_qp_trace_20260502/gpu-audit/cr50_read_n08_nocoul/current_rows_physics.txt | sed -n '1,140p'"
+  },
+  "blocked_boundary": {
+    "blocked": true,
+    "blocking_failure": "strict_row_mismatch",
+    "device_qp_sign_invariant_feedback_excluded": true,
+    "host_qp_arrays_not_authoritative": true,
+    "authoritative_device_brin_roundoff_offset_remains": true,
+    "physics_clean_final_observables": true,
+    "component_clean": true,
+    "speedup_rejected": true,
+    "default_promotion_rejected": true,
+    "gpu_residency_completion_rejected": true,
+    "next_narrow_hypothesis": "Treat READ/WEL device-HFB QP mirror feedback as roundoff-clean for density-relevant sign-invariant summaries. Further work should either repair the device brin/Broyden trajectory to satisfy strict rows or make an explicit promotion-policy decision that this strict row-tail sensitivity blocks READ/WEL residency despite clean final observables and components."
+  }
+}

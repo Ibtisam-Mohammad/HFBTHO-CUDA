@@ -1746,11 +1746,14 @@ Contains
 		                                   block_gpu_takeover_is_enabled, block_gpu_compare_is_enabled, hfbdiag_gpu_is_enabled, hfbdiag_gpu_large_is_enabled, &
 		                                   force_cpu_densit_is_enabled, hfbdiag_gpu_large_device_qp_is_enabled, metadata_rkak_shadow_is_enabled, &
 		                                   metadata_rkak_shadow_target_matches, hfbdiag_trace_is_enabled, densit_gpu_large_is_enabled, &
-                                           gogny_residency_trace_is_enabled, read_wel_full_device_loop_is_enabled
+                                           gogny_residency_trace_is_enabled, read_wel_full_device_loop_is_enabled, &
+                                           read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
+                                           read_wel_feedback_trace_marker
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
 	    Use HFBTHO_GPU_State, Only : gpu_state_sync_qp_host_to_device, gpu_state_sync_qp_metadata_host_to_device, gpu_state_ensure_qp_capacity, &
 	                                 gpu_state_mark_rkak_dirty, gpu_state_mark_rkak_ready, gpu_state_mark_qp_scalar_metadata_dirty, gpu_state_mark_qp_scalar_metadata_ready, &
+	                                 gpu_state_qp_is_ready, gpu_state_qp_scalar_metadata_is_ready, &
 	                                 d_RVqpN_persist, d_RVqpP_persist, d_RUqpN_persist, d_RUqpP_persist, &
 	                                 d_KpwiN_persist, d_KpwiP_persist, d_KqpN_persist, d_KqpP_persist, d_fn_T_persist, d_fp_T_persist, &
 	                                 d_qp_pnN_persist, d_qp_pnP_persist, d_qp_evalN_persist, d_qp_evalP_persist
@@ -1775,7 +1778,7 @@ Contains
                block_gpu_takeover_enabled, block_gpu_compare_enabled, block_gpu_scoring_active, metadata_shadow_enabled, metadata_shadow_block, metadata_shadow_ready, &
 	               hfbdiag_trace_enabled_local, large_device_qp_cpu_reference, rkak_device_build_enabled_local, rkak_device_build_completed, &
                    large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, gogny_residency_trace_enabled_local, projection_like_runtime, &
-                   qpvec_column_shadow_ready, negative_coulomb_cpu_owned, read_wel_full_device_loop_active
+                   qpvec_column_shadow_ready, negative_coulomb_cpu_owned, read_wel_full_device_loop_active, read_wel_feedback_trace_active
     Character(Len=1) :: char1,char2,char3
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
                     n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
@@ -1796,7 +1799,8 @@ Contains
     Integer(C_Int), Allocatable :: hfbdiag_batch_id(:), hfbdiag_batch_allibro(:), hfbdiag_batch_info(:)
     Real(pr), Allocatable :: alwork_p(:),eigenv(:),eigenf(:,:),hfbmat(:,:),qp_eval(:),qp_cols(:,:),qp_pn(:)
     Real(pr), Allocatable :: H_diag(:,:),Wmat(:,:),bufmat(:,:),diag_elems(:),Ub(:),Vb(:),rk_shadow(:),ak_shadow(:),rk_shadow_full(:), ak_shadow_full(:), &
-                             qp_u_shadow(:), qp_v_shadow(:), qp_u_col_shadow(:), qp_v_col_shadow(:), block_overlap_shadow(:), blocked_ref_shadow(:), block_overlap_gpu(:)
+                             qp_u_shadow(:), qp_v_shadow(:), qp_u_col_shadow(:), qp_v_col_shadow(:), block_overlap_shadow(:), blocked_ref_shadow(:), block_overlap_gpu(:), &
+                             qp_mirror_v(:), qp_mirror_u(:), qp_mirror_pn(:), qp_mirror_eval(:), qp_mirror_work(:), qp_mirror_ft(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active, &
                    d_qp_pn_active, d_qp_eval_active
     Real(pr), External :: DLAMCH
@@ -1822,6 +1826,7 @@ Contains
     use_device_hfb_build = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
+    read_wel_feedback_trace_active = finite_range .And. wel_file_read_attempted .And. read_wel_feedback_trace_in_range(iiter)
     qpvec_device_sync_enabled = .False.
     qpvec_column_shadow_enabled = .False.
     qpvec_column_shadow_ready = .False.
@@ -1908,6 +1913,11 @@ Contains
        EqpPo=>REqpP; VqpPo=>RVqpP; UqpPo=>RUqpP; KpwiPo=>KpwiP; KqpPo=>KqpP; f_T=>fp_T
     End If
     KpwiPo=0; KqpPo=0; f_T=zero
+    d_RVqp_shadow = C_NULL_PTR
+    d_RUqp_shadow = C_NULL_PTR
+    d_Kpwi_shadow = C_NULL_PTR
+    d_Kqp_shadow = C_NULL_PTR
+    d_fT_shadow = C_NULL_PTR
     d_RVqp_active = C_NULL_PTR
     d_RUqp_active = C_NULL_PTR
     d_qp_pn_active = C_NULL_PTR
@@ -3446,9 +3456,114 @@ Contains
 	             Write(*,'(a,1x,3(a,i0,1x))') '[RKAK_DEVICE_BUILD]', 'iter=', iiter, 'it=', it, 'blocks=', device_build_blocks
 	             Call Flush(6)
 	          End If
-	       End If
+	          End If
 	    End If
 #endif
+
+    If(read_wel_feedback_trace_active .And. icanon == 0) Then
+       If(it == 1) Then
+          Call read_wel_feedback_trace_marker(iiter, 'hfbdiag_qp_host', 'isospin', 'N')
+          Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_host', 'REqpN', EqpPo)
+          Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_host', 'RVqpN', VqpPo)
+          Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_host', 'RUqpN', UqpPo)
+          Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_host', 'fTN', f_T)
+          Allocate(qp_mirror_work(Size(VqpPo)))
+          qp_mirror_work = VqpPo * VqpPo
+          Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_host', 'RVqpN_sq', qp_mirror_work)
+          qp_mirror_work = UqpPo * UqpPo
+          Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_host', 'RUqpN_sq', qp_mirror_work)
+          qp_mirror_work = VqpPo * UqpPo
+          Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_host', 'RVUqpN', qp_mirror_work)
+          Deallocate(qp_mirror_work)
+       Else
+          Call read_wel_feedback_trace_marker(iiter, 'hfbdiag_qp_host', 'isospin', 'P')
+          Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_host', 'REqpP', EqpPo)
+          Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_host', 'RVqpP', VqpPo)
+          Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_host', 'RUqpP', UqpPo)
+          Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_host', 'fTP', f_T)
+          Allocate(qp_mirror_work(Size(VqpPo)))
+          qp_mirror_work = VqpPo * VqpPo
+          Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_host', 'RVqpP_sq', qp_mirror_work)
+          qp_mirror_work = UqpPo * UqpPo
+          Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_host', 'RUqpP_sq', qp_mirror_work)
+          qp_mirror_work = VqpPo * UqpPo
+          Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_host', 'RVUqpP', qp_mirror_work)
+          Deallocate(qp_mirror_work)
+       End If
+       If(use_device_hfb_build .And. qpvec_device_sync_enabled) Then
+          Call read_wel_feedback_trace_marker(iiter, 'hfbdiag_qp_host', 'authoritative', 'no')
+       Else
+          Call read_wel_feedback_trace_marker(iiter, 'hfbdiag_qp_host', 'authoritative', 'yes')
+       End If
+#if defined(USE_GPU)
+       If(C_Associated(d_RVqp_shadow) .And. C_Associated(d_RUqp_shadow) .And. gpu_state_qp_is_ready(it)) Then
+          Allocate(qp_mirror_v(Size(VqpPo)), qp_mirror_u(Size(UqpPo)), qp_mirror_work(Size(VqpPo)))
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_get_matrix_d2h(Int(Size(VqpPo), C_Int), 1_C_Int, d_RVqp_shadow, qp_mirror_v)
+          Call gpu_transfer_audit_end('hfbdiag.qp_mirror.RVqp', 'D2H', Int(Size(VqpPo), i8) * 8_i8, audit_t0)
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_get_matrix_d2h(Int(Size(UqpPo), C_Int), 1_C_Int, d_RUqp_shadow, qp_mirror_u)
+          Call gpu_transfer_audit_end('hfbdiag.qp_mirror.RUqp', 'D2H', Int(Size(UqpPo), i8) * 8_i8, audit_t0)
+          If(it == 1) Then
+             Call read_wel_feedback_trace_marker(iiter, 'hfbdiag_qp_device_mirror', 'isospin', 'N')
+             Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_device_mirror', 'RVqpN', qp_mirror_v)
+             Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_device_mirror', 'RUqpN', qp_mirror_u)
+             qp_mirror_work = qp_mirror_v * qp_mirror_v
+             Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_device_mirror', 'RVqpN_sq', qp_mirror_work)
+             qp_mirror_work = qp_mirror_u * qp_mirror_u
+             Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_device_mirror', 'RUqpN_sq', qp_mirror_work)
+             qp_mirror_work = qp_mirror_v * qp_mirror_u
+             Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_device_mirror', 'RVUqpN', qp_mirror_work)
+          Else
+             Call read_wel_feedback_trace_marker(iiter, 'hfbdiag_qp_device_mirror', 'isospin', 'P')
+             Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_device_mirror', 'RVqpP', qp_mirror_v)
+             Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_device_mirror', 'RUqpP', qp_mirror_u)
+             qp_mirror_work = qp_mirror_v * qp_mirror_v
+             Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_device_mirror', 'RVqpP_sq', qp_mirror_work)
+             qp_mirror_work = qp_mirror_u * qp_mirror_u
+             Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_device_mirror', 'RUqpP_sq', qp_mirror_work)
+             qp_mirror_work = qp_mirror_v * qp_mirror_u
+             Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_device_mirror', 'RVUqpP', qp_mirror_work)
+          End If
+          Deallocate(qp_mirror_v, qp_mirror_u, qp_mirror_work)
+       Else
+          Call read_wel_feedback_trace_marker(iiter, 'hfbdiag_qp_device_mirror', 'qp_ready', 'no')
+       End If
+       If(C_Associated(d_fT_shadow)) Then
+          Allocate(qp_mirror_ft(Size(f_T)))
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_get_matrix_d2h(Int(Size(f_T), C_Int), 1_C_Int, d_fT_shadow, qp_mirror_ft)
+          Call gpu_transfer_audit_end('hfbdiag.qp_mirror.fT', 'D2H', Int(Size(f_T), i8) * 8_i8, audit_t0)
+          If(it == 1) Then
+             Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_device_mirror', 'fTN', qp_mirror_ft)
+          Else
+             Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_device_mirror', 'fTP', qp_mirror_ft)
+          End If
+          Deallocate(qp_mirror_ft)
+       Else
+          Call read_wel_feedback_trace_marker(iiter, 'hfbdiag_qp_device_mirror', 'fT_ready', 'no')
+       End If
+       If(C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active) .And. gpu_state_qp_scalar_metadata_is_ready(it)) Then
+          Allocate(qp_mirror_pn(Size(EqpPo)), qp_mirror_eval(Size(EqpPo)))
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_get_matrix_d2h(Int(Size(EqpPo), C_Int), 1_C_Int, d_qp_pn_active, qp_mirror_pn)
+          Call gpu_transfer_audit_end('hfbdiag.qp_mirror.pn', 'D2H', Int(Size(EqpPo), i8) * 8_i8, audit_t0)
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_get_matrix_d2h(Int(Size(EqpPo), C_Int), 1_C_Int, d_qp_eval_active, qp_mirror_eval)
+          Call gpu_transfer_audit_end('hfbdiag.qp_mirror.eval', 'D2H', Int(Size(EqpPo), i8) * 8_i8, audit_t0)
+          If(it == 1) Then
+             Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_device_mirror', 'pnN', qp_mirror_pn)
+             Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_device_mirror', 'evalN', qp_mirror_eval)
+          Else
+             Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_device_mirror', 'pnP', qp_mirror_pn)
+             Call read_wel_feedback_trace_vector_report(iiter, 'hfbdiag_qp_device_mirror', 'evalP', qp_mirror_eval)
+          End If
+          Deallocate(qp_mirror_pn, qp_mirror_eval)
+       Else
+          Call read_wel_feedback_trace_marker(iiter, 'hfbdiag_qp_device_mirror', 'scalar_metadata_ready', 'no')
+       End If
+#endif
+    End If
 
 	    If(.Not. takeover_enabled .And. .Not. rkak_device_build_completed) Call gpu_state_mark_rkak_dirty()
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',1)
