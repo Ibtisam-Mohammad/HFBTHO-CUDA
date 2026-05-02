@@ -1,0 +1,71 @@
+{
+  "issue": "HFB-91",
+  "date_utc": "2026-05-02",
+  "updated_utc": "2026-05-02T13:49:10Z",
+  "classification": "blocking_restart_selected_qp_gate_cpu_owned",
+  "source_commit_base": "6af9167",
+  "source_code_changes": true,
+  "source_change": {
+    "file": "code/src/hfbtho_solver.f90",
+    "trace_marker": "[BLOCK_RESTART_QP_GATE]",
+    "default_off_conditions": [
+      "HFBTHO_HFBDIAG_TRACE=1",
+      "HFBTHO_BLOCK_HFBDIAG_GPU=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1",
+      "wel_file_read_attempted",
+      "Any(nkblo_INI /= 0)"
+    ],
+    "purpose": "Expose the WEL-backed blocked restart selected-QP phase as an explicit device-HFB/blocking ownership gate instead of relying only on earlier visible HFBdiag calls."
+  },
+  "promotion_claims": {
+    "default_promotion": false,
+    "gpu_residency_completion": false,
+    "speedup_claim": false,
+    "automatic_blocking_scan_ready": false
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings"
+  },
+  "smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb91-qpgate-v2-cr50-smoke -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_qpgate_v2_cr50_smoke_20260502",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 18.4,
+    "ehfb": -542.724908,
+    "rows": "70/0",
+    "row_status": "no_reference",
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.175,
+    "d2h_mib": 18.889
+  },
+  "smallest_cr51_trace": {
+    "command": "python tools/gpu_serial_run.py --name hfb91-qpgate-v2-cr51-blockn-guarded-wel -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_qpgate_v2_cr51_blockn_guarded_wel_20260502",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 17.1,
+    "ehfb": -552.739449,
+    "energy_diff": 0.0,
+    "rows": "106/106",
+    "rows_physics_diff_status": 0,
+    "gpu_shape": "tiny_bursts",
+    "gpu_active10_pct": 0.0,
+    "gpu_max_mem_mib": 2563,
+    "h2d_mib": 0.0,
+    "d2h_mib": 0.0,
+    "trace_evidence": {
+      "marker": "[BLOCK_RESTART_QP_GATE]",
+      "first_line": "iter=1 it=1 inner=20 ib=4 keyblo=1 state=2 iparenti=-1 nkblo_ini=3 wel=T block_optin=T use_device=F qp_sync=F block_ready=F score_active=F reason=cpu_owned_use_device_false_or_guarded",
+      "final_selected_state_lines": "iter=40-42 tail lines remain state=1 with iparenti=-1, wel=T, block_optin=T, use_device=F, qp_sync=F, block_ready=F, score_active=F, reason=cpu_owned_use_device_false_or_guarded",
+      "interpretation": "The WEL-backed blocked restart selected-QP phase is now explicitly traced. It is intentionally CPU-owned in the current source because use_device_hfb_build is false, so blocked-QP device scoring is not authoritative."
+    }
+  },
+  "comparisons": {
+    "suite_compare_command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_qpgate_v2_cr51_blockn_guarded_wel_20260502/suite_summary.tsv",
+    "suite_compare_result": "status=ended_without_errors, elapsed 9.2s CPU versus 17.1s candidate, speedup=0.538, energy_diff=0, rows=106/106, row_status=0, gpu_shape=tiny_bursts, active10=0.0%, max_mem=2563 MiB, H2D/D2H=0.000/0.000 MiB",
+    "final_observable_compare_command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run qpgate_v2=audit_runs/hfb91_qpgate_v2_cr51_blockn_guarded_wel_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+    "final_observable_compare_result": "overall_max_abs_diff_vs_cpu=0.000e+00; finite_range_direct, finite_range_exchange, finite_range_total, finite_range_pairing, coulomb_total, coulomb_direct, coulomb_exchange, coulomb_pairing, and total_energy deltas all 0.000e+00"
+  },
+  "residency_interpretation": "Non-promotion boundary. The diagnostic gate exists and is keyed to the WEL-backed blocked restart selected-QP phase, but it proves the current route is CPU-owned: use_device=F, qp_sync=F, score_active=F, zero H2D/D2H, tiny_bursts, and slower than CPU. This must not count as odd-A/odd-odd GPU residency, automatic blocking scan readiness, or speedup evidence.",
+  "next_minimal_step": "If HFB-91 continues, the next implementation target is to make use_device_hfb_build true for the WEL-backed blocked restart phase only behind a default-off unsafe/repair switch, then shadow selected-QP metadata and rho-rho packed-index-1 feedback before considering device-owned blocking promotion."
+}

@@ -404,6 +404,22 @@ that makes the WEL-backed blocked restart phase enter an explicit device-HFB gat
 a fatal diagnostic when that route remains CPU-owned, before any packed-index-1 rho-rho repair, residency, speedup,
 automatic-scan, or default-promotion claim.
 
+2026-05-02 HFB-91 blocked-restart selected-QP gate trace: tracked machine-readable evidence is in
+`metadata/hfb91_blocking_qp_gate_trace.json`. HFB-91 adds a default-off `[BLOCK_RESTART_QP_GATE]` trace in
+`code/src/hfbtho_solver.f90`, keyed to the WEL-backed selected blocking/QP phase and enabled only with the existing
+blocking HFBdiag/WEL trace switches. Build `make -C code/src all USE_GPU=1 -B` passes with existing CUDA unused-variable
+warnings. Required smoke `python tools/gpu_serial_run.py --name hfb91-qpgate-v2-cr50-smoke -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_qpgate_v2_cr50_smoke_20260502`
+passes (`18.4 s`, `ehfb=-542.724908`, rows `70/0`, H2D/D2H `0.175/18.889 MiB`). The smallest Cr51 rerun,
+`python tools/gpu_serial_run.py --name hfb91-qpgate-v2-cr51-blockn-guarded-wel -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_qpgate_v2_cr51_blockn_guarded_wel_20260502`,
+passes (`status=0`, `ended_without_errors`, `17.1 s`, `ehfb=-552.739449`, rows `106/106`, final-observable max diff
+`0`, selected finite-range/Coulomb/total-energy component deltas `0`, H2D/D2H `0.000/0.000 MiB`, `tiny_bursts`, speedup
+`0.538` versus CPU). The new trace proves this is still not device-owned: selected-QP lines report `iparenti=-1`, `wel=T`,
+`block_optin=T`, but `use_device=F`, `qp_sync=F`, `block_ready=F`, `score_active=F`, and
+`reason=cpu_owned_use_device_false_or_guarded`. This closes the missing diagnostic gate only; it does not promote blocking
+GPU residency. The next implementation step is a default-off unsafe/repair switch that makes `use_device_hfb_build` true for
+the WEL-backed blocked restart phase and shadows selected-QP metadata plus rho-rho packed-index-1 feedback before any
+automatic odd-neutron/proton/odd-odd scan or residency/speedup claim.
+
 2026-04-30 HFB-13 odd-proton blocking interpretation: `mn51_d1s_n08_blockp_specific` extends the same specific-blocking
 fallback coverage to the proton channel. The CPU baseline and guarded GPU-audit fallback select the same final proton blocked
 state: `block=4`, `state=1`, `Eqp=1.15718252`, `Dqpe=0.00000000`, `Ovlp=1.00000000`, label `3-[3,2,1]`. The guarded

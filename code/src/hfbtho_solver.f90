@@ -1801,6 +1801,7 @@ Contains
                    block_hfb_shadow_active, &
                    block_hfbdiag_wel_trace_active, block_hfbdiag_wel_guarded, block_qp_device_block_ready
     Character(Len=1) :: char1,char2,char3
+    Character(Len=64) :: block_restart_qp_gate_reason
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
                     n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
     Integer(ipr) :: audit_t0,shadow_nd,shadow_kaib,shadow_kdib,shadow_blocked,shadow_ib,takeover_blocks, qpvec_diag_uv_offset, qpvec_block_uv_offset, qpmeta_diag_offset, &
@@ -3210,6 +3211,31 @@ Contains
                            ' Dqpe=',allevvk(ib)%arr(k0+nd)-eqpmin(it),  &
                            ' Ovlp=',s3, keyblo(it),'/',blomax(it), tb(i)
                    End Do
+                End If
+                If(hfbdiag_trace_enabled_local .And. block_hfbdiag_wel_trace_is_enabled() .And. &
+                     wel_file_read_attempted .And. Any(nkblo_INI /= 0)) Then
+                   If(block_gpu_scoring_active) Then
+                      block_restart_qp_gate_reason = 'device_owned_block_gpu_scoring_authoritative'
+                   Else If(.Not. blocking_hfbdiag_gpu_optin) Then
+                      block_restart_qp_gate_reason = 'cpu_owned_blocking_optin_false'
+                   Else If(.Not. use_device_hfb_build) Then
+                      block_restart_qp_gate_reason = 'cpu_owned_use_device_false_or_guarded'
+                   Else If(.Not. qpvec_device_sync_enabled) Then
+                      block_restart_qp_gate_reason = 'cpu_owned_qp_sync_false'
+                   Else If(.Not. block_qp_device_block_ready) Then
+                      block_restart_qp_gate_reason = 'cpu_owned_qp_device_block_not_ready'
+                   Else
+                      block_restart_qp_gate_reason = 'cpu_owned_block_gpu_scoring_disabled'
+                   End If
+                   Write(*,'(a,8(a,i0,1x),6(a,l1,1x),3(a,es13.5,1x),2a)') '[BLOCK_RESTART_QP_GATE]', &
+                        'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'keyblo=', keyblo(it), &
+                        'state=', k0, 'iparenti=', iparenti(it), 'nkblo_ini=', nkblo_INI(it,1), &
+                        'wel=', wel_file_read_attempted, 'block_optin=', blocking_hfbdiag_gpu_optin, &
+                        'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+                        'block_ready=', block_qp_device_block_ready, 'score_active=', block_gpu_scoring_active, &
+                        'eqp=', allevvk(ib)%arr(k0+nd), 'dqpe=', allevvk(ib)%arr(k0+nd)-eqpmin(it), &
+                        'ovlp=', s3, 'reason=', Trim(block_restart_qp_gate_reason)
+                   Call Flush(6)
                 End If
                 ! ieresbl=6, 'BLKN','BLKZ'
                 ereslbl(it)=tb(i)

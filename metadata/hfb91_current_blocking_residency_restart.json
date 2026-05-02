@@ -4,6 +4,7 @@
   "classification": "blocking_residency_restart_cpu_boundary_blocked",
   "validation_scope": "cr51_d1s_n08_blockn_specific_post_hfb100_current_source",
   "source_code_changes": false,
+  "follow_up_metadata": "metadata/hfb91_blocking_qp_gate_trace.json",
   "build_required": true,
   "build_command": "make -C code/src all USE_GPU=1 -B",
   "build_result": "success with existing CUDA unused-variable warnings",
@@ -74,6 +75,13 @@
     "suite_compare_result": "status=ended_without_errors, elapsed 9.2s CPU versus 18.5s candidate, speedup=0.497, energy_diff=0, rows=106/106, row_status=0, gpu_shape=tiny_bursts, active10=0.0%, max_mem=2802 MiB, H2D/D2H=0.000/0.000 MiB",
     "final_observable_compare_command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb91_rebuild_cr51_blockn_guarded_wel_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
     "final_observable_compare_result": "overall_max_abs_diff_vs_cpu=0.000e+00; finite_range_direct, finite_range_exchange, finite_range_total, finite_range_pairing, coulomb_total, and total_energy deltas all 0.000e+00"
+  },
+  "follow_up_selected_qp_gate_trace": {
+    "source_change": "HFB-91 added a default-off [BLOCK_RESTART_QP_GATE] trace in code/src/hfbtho_solver.f90 after this restart evidence to expose the WEL-backed blocked restart selected-QP phase.",
+    "smoke": "audit_runs/hfb91_qpgate_v2_cr50_smoke_20260502: status=0, ended_without_errors, elapsed=18.4s, ehfb=-542.724908, rows=70/0, gpu=sustained, H2D/D2H=0.175/18.889 MiB.",
+    "cr51_trace": "audit_runs/hfb91_qpgate_v2_cr51_blockn_guarded_wel_20260502: status=0, ended_without_errors, elapsed=17.1s, ehfb=-552.739449, rows=106/106, energy_diff=0, gpu=tiny_bursts, H2D/D2H=0.000/0.000 MiB.",
+    "comparison": "suite compare reports speedup=0.538 versus CPU, rows=106/106, energy_diff=0; final-observable compare reports overall_max_abs_diff_vs_cpu=0.000e+00 with selected finite-range, Coulomb, and total-energy component deltas 0.",
+    "gate_result": "The new selected-QP gate lines report iparenti=-1, wel=T, block_optin=T, use_device=F, qp_sync=F, block_ready=F, score_active=F, reason=cpu_owned_use_device_false_or_guarded. This resolves the missing diagnostic but confirms the route is still CPU-owned and cannot count as blocking residency."
   },
   "source_level_blocker": {
     "file": "code/src/hfbtho_solver.f90",
