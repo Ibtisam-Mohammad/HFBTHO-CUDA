@@ -4,57 +4,70 @@
   "date_utc": "2026-05-02",
   "trigger_issue": "HFB-91",
   "trigger_commit": "836c019",
-  "classification": "strict_row_non_promotion_boundary",
-  "validation_scope": "fresh_cr51_strict_row_gate_validation",
+  "repair_commit": "c3f6718",
+  "classification": "fail_closed_cpu_owned_wel_blocking_boundary",
+  "validation_scope": "cr51_blocking_wel_guard_validation",
   "representative_case": "cr51_d1s_n08_blockn_specific",
-  "source_code_changes": false,
+  "source_code_changes": true,
   "build_required": true,
   "material_gpu_validation_run": true,
   "default_promotion": false,
   "speedup_evidence": false,
   "gpu_residency_completion": false,
   "automatic_blocking_scan_started": false,
-  "capability_state": "blocked_not_promoted",
+  "capability_state": "blocked_not_promoted_cpu_owned_guard",
   "evidence_sources": [
     "metadata/hfb91_blocking_gpu_residency_boundary.json:rhorho_density_moment_trace_r30",
     "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md:HFB-91 r30",
-    "audit_runs/hfb100_cr51_blockn_cpu_clean_20260502/suite_summary.tsv",
-    "audit_runs/hfb100_cr51_blockn_default_clean_20260502/suite_summary.tsv",
-    "audit_runs/hfb100_cr51_blockn_wel_optin_clean_20260502/suite_summary.tsv"
+    "audit_runs/hfb100_cr51_blockn_cpu_wel_guard_clean_20260502/suite_summary.tsv",
+    "audit_runs/hfb100_cr51_blockn_default_wel_guard_clean_20260502/suite_summary.tsv",
+    "audit_runs/hfb100_cr51_blockn_wel_guarded_optin_clean_20260502/suite_summary.tsv"
   ],
+  "guard": {
+    "source": "code/src/hfbtho_solver.f90:hfbdiag",
+    "condition": "use_device_hfb_build .and. blocking_hfbdiag_gpu_optin .and. wel_file_read_attempted",
+    "action": "force use_device_hfb_build=.false. and disable BLOCK_HFBDIAG_WEL_TRACE for blocking WEL/restart-backed HFB diagonalization",
+    "diagnostic": "[BLOCK_HFBDIAG_WEL_GUARD]",
+    "reason": "rhorho_density_moment_strict_row_boundary",
+    "interpretation": "The previously row-divergent WEL device-HFB opt-in is now fail-closed to the CPU-owned legacy dsyevd path. This is a safety/policy repair, not GPU residency."
+  },
   "build": {
-    "command": "make -C code/src all USE_GPU=1 -B && cp code/src/hfbtho_gpu /tmp/hfbtho_gpu_hfb100_blocking_gate",
+    "command": "make -C code/src all USE_GPU=1 -B && cp code/src/hfbtho_gpu /tmp/hfbtho_gpu_hfb100_wel_guard_clean && git restore code/src/hfbtho_gpu",
     "status": 0,
-    "notes": "Passed with existing CUDA unused-variable warnings. The generated tracked binary was restored before the clean validation rerun."
+    "notes": "Passed with existing CUDA unused-variable warnings. The generated tracked binary was restored before clean validation.",
+    "executable": "/tmp/hfbtho_gpu_hfb100_wel_guard_clean",
+    "executable_sha256": "0b1e00f5760eca65a95e04b84e49ef363ac6c17ccdfca544faadc4c4ba7314b0"
   },
   "required_smoke": {
-    "command": "python tools/gpu_serial_run.py --name hfb100-blocking-cr50-smoke-clean -- python tools/gogny_truth_set.py run --exe /tmp/hfbtho_gpu_hfb100_blocking_gate --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb100_blocking_cr50_smoke_clean_20260502",
+    "command": "python tools/gpu_serial_run.py --name hfb100-blocking-cr50-smoke-wel-guard-clean -- python tools/gogny_truth_set.py run --exe /tmp/hfbtho_gpu_hfb100_wel_guard_clean --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb100_blocking_cr50_smoke_wel_guard_clean_20260502",
     "status": 0,
     "solver_status": "ended_without_errors",
-    "elapsed_sec": 21.2,
+    "elapsed_sec": 14.7,
     "ehfb": -542.724909,
+    "rows": "57/0",
     "gpu_shape": "sustained",
-    "h2d_mib": 0.179,
-    "d2h_mib": 22.649
+    "h2d_mib": 0.172,
+    "d2h_mib": 15.398
   },
   "cpu_baseline": {
-    "command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb100_blocking_gate --case cr51_d1s_n08_blockn_specific --mode cpu-gogny --output-root audit_runs/hfb100_cr51_blockn_cpu_clean_20260502",
+    "command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb100_wel_guard_clean --case cr51_d1s_n08_blockn_specific --mode cpu-gogny --output-root audit_runs/hfb100_cr51_blockn_cpu_wel_guard_clean_20260502",
     "status": 0,
     "solver_status": "ended_without_errors",
-    "elapsed_sec": 9.3,
+    "elapsed_sec": 9.5,
     "rows": 106,
     "ehfb": -552.739449,
+    "git_commit": "c3f6718fafa1a9cbddde41a94dbff416e2e333d3",
     "git_dirty": false,
     "h2d_mib": 0.0,
     "d2h_mib": 0.0
   },
   "default_boundary": {
     "state": "cpu_owned_fallback_boundary",
-    "command": "python tools/gpu_serial_run.py --name hfb100-cr51-blockn-default-boundary-clean -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb100_blocking_gate --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb100_cr51_blockn_cpu_clean_20260502/cpu-gogny --output-root audit_runs/hfb100_cr51_blockn_default_clean_20260502",
+    "command": "python tools/gpu_serial_run.py --name hfb100-cr51-blockn-default-boundary-wel-guard-clean -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb100_wel_guard_clean --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb100_cr51_blockn_cpu_wel_guard_clean_20260502/cpu-gogny --output-root audit_runs/hfb100_cr51_blockn_default_wel_guard_clean_20260502",
     "status": 0,
     "solver_status": "ended_without_errors",
-    "elapsed_sec": 9.1,
-    "reported_speedup_vs_cpu": 1.022,
+    "elapsed_sec": 9.5,
+    "reported_speedup_vs_cpu": 1.0,
     "rows": "106/106",
     "row_status": 0,
     "energy_diff": 0,
@@ -62,53 +75,56 @@
     "git_dirty": false,
     "gpu_shape": "tiny_bursts",
     "active10_pct": 0.0,
-    "max_memory_mib": 2793,
+    "max_memory_mib": 2771,
     "h2d_mib": 0.0,
     "d2h_mib": 0.0,
     "interpretation": "Accepted as the current safe default boundary only; it is not GPU residency or speedup evidence."
   },
-  "rejected_wel_optin": {
-    "state": "default_off_diagnostic_rejected_for_promotion",
-    "command": "python tools/gpu_serial_run.py --name hfb100-cr51-blockn-wel-optin-gate-clean -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb100_blocking_gate --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb100_cr51_blockn_cpu_clean_20260502/cpu-gogny --output-root audit_runs/hfb100_cr51_blockn_wel_optin_clean_20260502",
+  "guarded_wel_optin": {
+    "state": "fail_closed_cpu_owned_boundary",
+    "command": "python tools/gpu_serial_run.py --name hfb100-cr51-blockn-wel-guarded-optin-clean -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb100_wel_guard_clean --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb100_cr51_blockn_cpu_wel_guard_clean_20260502/cpu-gogny --output-root audit_runs/hfb100_cr51_blockn_wel_guarded_optin_clean_20260502",
     "status": 0,
     "solver_status": "ended_without_errors",
-    "rows": "200/106",
-    "row_status": 1,
+    "rows": "106/106",
+    "row_status": 0,
     "energy_diff": 0,
     "selected_neutron_block": "block=4 state=1",
-    "elapsed_sec": 48.6,
-    "cpu_elapsed_sec": 9.3,
-    "reported_speedup": 0.191,
+    "selected_neutron_detail": "block=4 state=1 Eqp=2.40443339 Dqpe=0.37705553 Ovlp=1.00000000 label=3-[3,2,1]",
+    "elapsed_sec": 22.1,
+    "cpu_elapsed_sec": 9.5,
+    "reported_speedup": 0.43,
     "git_dirty": false,
-    "gpu_shape": "sustained",
-    "active10_pct": 72.3,
-    "max_memory_mib": 2839,
-    "h2d_mib": 5.622,
-    "d2h_mib": 12.181,
-    "top_transfers": [
-      "D2H:hfbdiag.qp_v_columns:5.9MiB/5253x",
-      "D2H:hfbdiag.qp_u_columns:5.9MiB/5253x",
-      "H2D:hfbdiag.blocking_brin_seed:5.6MiB/138x"
+    "gpu_shape": "tiny_bursts",
+    "active10_pct": 0.0,
+    "max_memory_mib": 2761,
+    "h2d_mib": 0.0,
+    "d2h_mib": 0.0,
+    "guard_log_command": "rg -n \"BLOCK_HFBDIAG_WEL_GUARD|BLOCK_HFBDIAG_GATE|branch=legacy_cpu_dsyevd\" audit_runs/hfb100_cr51_blockn_wel_guarded_optin_clean_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/run.log",
+    "guard_log_evidence": [
+      "[BLOCK_HFBDIAG_WEL_GUARD] iter=1 it=1 iparenti=-1 nkblo_ini=3 reason=rhorho_density_moment_strict_row_boundary",
+      "[BLOCK_HFBDIAG_GATE] ... block_wel_trace=F wel_block_guard=T ... use_device=F qp_sync=F",
+      "[HFBTHO][HFB_DIAG_TRACE] ... branch=legacy_cpu_dsyevd"
     ],
-    "overall_max_abs_diff_vs_cpu": 1.0e-06,
-    "selected_component_max_deltas": {
-      "requested_part_numbers": 0.0,
-      "unprojected_part_numbers": 0.0,
-      "pairing_energy": 0.0,
-      "kinetic_energy": 0.0,
-      "spin_orbit_energy": 0.0,
-      "finite_range_direct": 0.0,
-      "finite_range_exchange": 0.0,
-      "finite_range_total": 0.0,
-      "finite_range_pairing": 0.0,
-      "coulomb_total": 0.0,
-      "total_energy": 0.0
-    }
+    "interpretation": "The previously unsafe WEL device-HFB request is row-clean only because it is guarded onto the CPU-owned legacy HFB diagonalization path with zero transfer traffic. It is not a GPU-resident blocking repair."
   },
   "comparison_commands": {
-    "default_suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb100_cr51_blockn_cpu_clean_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb100_cr51_blockn_default_clean_20260502/suite_summary.tsv -> rows 106/106, speedup 1.022, delta_energy 0, H2D/D2H 0.000/0.000 MiB",
-    "optin_suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb100_cr51_blockn_cpu_clean_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb100_cr51_blockn_wel_optin_clean_20260502/suite_summary.tsv -> rows 200/106, speedup 0.191, delta_energy 0, sustained GPU, H2D/D2H 5.622/12.181 MiB",
-    "final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb100_cr51_blockn_cpu_clean_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run default=audit_runs/hfb100_cr51_blockn_default_clean_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb100_cr51_blockn_wel_optin_clean_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat -> overall_max_abs_diff_vs_cpu=1.000e-06"
+    "default_suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb100_cr51_blockn_cpu_wel_guard_clean_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb100_cr51_blockn_default_wel_guard_clean_20260502/suite_summary.tsv -> rows 106/106, speedup 1.000, delta_energy 0, H2D/D2H 0.000/0.000 MiB",
+    "guarded_suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb100_cr51_blockn_cpu_wel_guard_clean_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb100_cr51_blockn_wel_guarded_optin_clean_20260502/suite_summary.tsv -> rows 106/106, speedup 0.430, delta_energy 0, tiny_bursts, H2D/D2H 0.000/0.000 MiB",
+    "final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb100_cr51_blockn_cpu_wel_guard_clean_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run default=audit_runs/hfb100_cr51_blockn_default_wel_guard_clean_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb100_cr51_blockn_wel_guarded_optin_clean_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat -> overall_max_abs_diff_vs_cpu=0.000e+00"
+  },
+  "selected_component_max_deltas": {
+    "requested_part_numbers": 0.0,
+    "unprojected_part_numbers": 0.0,
+    "pairing_energy": 0.0,
+    "kinetic_energy": 0.0,
+    "spin_orbit_energy": 0.0,
+    "finite_range_direct": 0.0,
+    "finite_range_exchange": 0.0,
+    "finite_range_total": 0.0,
+    "finite_range_pairing": 0.0,
+    "coulomb_total": 0.0,
+    "rho_rho": 0.0,
+    "total_energy": 0.0
   },
   "rho_rho_gate": {
     "packed_region": "neutron particle-hole packed index 1",
@@ -137,8 +153,9 @@
   "policy_boundary": {
     "strict_rows_required_for_promotion": true,
     "final_observable_clean_strict_row_divergent_evidence_allowed_only_as": "rejected_localization_or_policy_boundary",
-    "blocked_until": "The rho-rho weighted density-moment feedback at neutron-PH packed index 1 is repaired to strict row agreement, or a separate human-approved strict-row relaxation explicitly bars speedup, default-promotion, automatic-scan, and residency-completion claims.",
+    "guarded_row_clean_evidence_allowed_only_as": "cpu_owned_fail_closed_boundary",
+    "blocked_until": "A real GPU-resident blocking path repairs the rho-rho weighted density-moment feedback at neutron-PH packed index 1 to strict row agreement, or a separate human-approved strict-row relaxation explicitly bars speedup, default-promotion, automatic-scan, and residency-completion claims.",
     "no_hidden_fallback_or_tolerance_change": true
   },
-  "acceptance_interpretation": "HFB-100 reran the smallest Cr51 strict-row gate from a clean git tree and did not produce a repair. The accepted default remains CPU-owned and row-clean. The WEL opt-in still selects the same physical blocked state and matches final observables/components, but strict rows remain 200/106 and the path is slower than CPU with nonzero transfer traffic. Therefore this is fresh non-promotion boundary evidence, not autonomous repair completion: no GPU blocking promotion, automatic scan, speedup claim, or odd-A/odd-odd residency completion is accepted."
+  "acceptance_interpretation": "HFB-100 adds a fail-closed guard for the known unsafe blocking+WEL device-HFB opt-in. The default boundary remains CPU-owned and row-clean. The same WEL opt-in command that previously produced final-observable-clean but strict-row-divergent evidence is now guarded onto the legacy CPU HFB diagonalization path and is row-clean with zero transfer traffic, matching selected neutron block=4 state=1 and all requested final/component observables. This resolves HFB-100 as an explicit non-promotion safety boundary, not GPU blocking residency: no blocking speedup, automatic candidate-scan residency, default promotion, or completed odd-A/odd-odd residency is accepted, and HFB-91 remains blocked on a true device-owned rho-rho density-moment/HFB feedback repair."
 }
