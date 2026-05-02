@@ -7488,6 +7488,7 @@ Contains
             'brout_local', 'brin', brout(1:read_wel_broyden_size), brin(1:read_wel_broyden_size), &
             Maxval(Abs(brout(1:read_wel_broyden_size) - brin(1:read_wel_broyden_size))), '-', DoMixing, &
             gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+       Call block_brout_source_trace_report(iiter, 1, brout(1))
     End If
 
     If(finite_range .Or. coulomb_gaussian) Then
@@ -8102,6 +8103,211 @@ Contains
        End Do
     End Do
   End Subroutine block_broyden_pair_trace_report
+
+  !=======================================================================
+  !> Trace the local-field contribution that builds a single blocked brout
+  !> matrix element. This is intentionally narrow and default-off.
+  !=======================================================================
+  Subroutine block_brout_source_trace_report(iteration, target_idx, brout_value)
+    Use HFBTHO_Gauss, Only : nghl
+    Use HFBTHO_Lipkin, Only : ala2
+    Use HFBTHO, Only : NB, ID, ia, allibro, Parity, ns, y_opt, QHLA_opt, FI1R_opt, FI1Z_opt, FI2D_opt, &
+                       vn, vrn, vzn, vdn, vsn, vhbn, vSFIZn, vSZFIn, vSRFIn, vSFIRn, rk, kindhfb
+
+    Integer(ipr), Intent(In) :: iteration, target_idx
+    Real(pr), Intent(In) :: brout_value
+
+    Integer(ipr) :: ib, nd, im, n1, n2, i, ihil, laplus, ja, nsa, nsb, nsab, n12, iw
+    Integer(ipr) :: target_ib, target_n1, target_n2
+    Logical :: found
+    Character(Len=16) :: branch
+    Real(pr) :: y, y2, xlap, xlam, xlap2, xlam2, xlamy, xlapy, xlamy2, xlapy2, xlampy
+    Real(pr) :: qhla, fi1r, fi1z, fi2d, ssu, ssd
+    Real(pr) :: fiun1, fidn1, fiurn1, fidrn1, fiuzn1, fidzn1, fiud2n1, fidd2n1
+    Real(pr) :: fiun2, fidn2, fiurn2, fidrn2, fiuzn2, fidzn2, fiud2n2, fidd2n2
+    Real(pr) :: vh, hbh, vdh, snablarh, snablazh, vsh, sfizh, srfih, sfirh, szfih, fitw3, fitw4
+    Real(pr) :: un, term_vn, term_vrn, term_vzn, term_vdn, term_vsn, term_vhbn
+    Real(pr) :: term_vsfiz, term_vsrfi, term_vsfir, term_vszfi, term_ln, reconstructed
+
+    found = .False.
+    target_ib = 0
+    target_n1 = 0
+    target_n2 = 0
+    Do ib=1,NB
+       nd = ID(ib)
+       i = allibro(ib)
+       Do n1=1,nd
+          Do n2=1,n1
+             i = i + 1
+             If(i == target_idx) Then
+                target_ib = ib
+                target_n1 = n1
+                target_n2 = n2
+                found = .True.
+                Exit
+             End If
+          End Do
+          If(found) Exit
+       End Do
+       If(found) Exit
+    End Do
+
+    If(.Not. found) Then
+       Do iw=lout,lfile
+          Write(iw,'(a,1x,2(a,i0,1x),a,es24.16)') '[BLOCK_BROUT_SOURCE]', &
+               'iter=', iteration, 'idx=', target_idx, 'brout_val=', brout_value
+       End Do
+       Return
+    End If
+
+    ib = target_ib
+    nd = ID(ib)
+    im = ia(ib)
+    n1 = target_n1
+    n2 = target_n2
+    If(Parity) Then
+       laplus = (ib + 1) / 2
+    Else
+       laplus = ib
+    End If
+    xlap = Real(laplus, Kind=pr)
+    xlam = xlap - one
+    xlap2 = xlap * xlap
+    xlam2 = xlam * xlam
+
+    term_vn = zero
+    term_vrn = zero
+    term_vzn = zero
+    term_vdn = zero
+    term_vsn = zero
+    term_vhbn = zero
+    term_vsfiz = zero
+    term_vsrfi = zero
+    term_vsfir = zero
+    term_vszfi = zero
+    term_ln = zero
+    branch = 'none'
+
+    ja = im + n1
+    nsa = ns(ja)
+    nsb = ns(n2 + im)
+    nsab = nsa + nsb
+
+    Do ihil=1,nghl
+       ja = im + n1
+       y = y_opt(ihil)
+       y2 = y * y
+       xlamy = xlam * y
+       xlapy = xlap * y
+       xlamy2 = xlam2 * y2
+       xlapy2 = xlap2 * y2
+       xlampy = xlamy + xlapy
+
+       qhla = QHLA_opt(ja, ihil)
+       fi1r = FI1R_opt(ja, ihil)
+       fi1z = FI1Z_opt(ja, ihil)
+       fi2d = FI2D_opt(ja, ihil)
+       ssu = Max(nsa, 0)
+       ssd = Max(-nsa, 0)
+       fiun1 = qhla * ssu
+       fiurn1 = fi1r * ssu
+       fiuzn1 = fi1z * ssu
+       fiud2n1 = (fi2d - xlamy2 * qhla) * ssu
+       fidn1 = qhla * ssd
+       fidrn1 = fi1r * ssd
+       fidzn1 = fi1z * ssd
+       fidd2n1 = (fi2d - xlapy2 * qhla) * ssd
+
+       ja = im + n2
+       qhla = QHLA_opt(ja, ihil)
+       fi1r = FI1R_opt(ja, ihil)
+       fi1z = FI1Z_opt(ja, ihil)
+       fi2d = FI2D_opt(ja, ihil)
+       If(nsab /= 0) Then
+          If(nsb > 0) Then
+             branch = 'same_up'
+             fiun2 = qhla
+             fiurn2 = fi1r
+             fiuzn2 = fi1z
+             fiud2n2 = fi2d - xlamy2 * qhla
+             vh = fiun1 * fiun2
+             hbh = vh * xlamy2 + fiurn1 * fiurn2 + fiuzn1 * fiuzn2
+             vdh = hbh + hbh + fiun1 * fiud2n2 + fiun2 * fiud2n1
+             snablarh = fiurn1 * fiun2 + fiurn2 * fiun1
+             snablazh = fiuzn1 * fiun2 + fiuzn2 * fiun1
+             vsh = snablarh * xlamy
+             sfizh = (vh + vh) * xlamy
+          Else
+             branch = 'same_down'
+             fidn2 = qhla
+             fidrn2 = fi1r
+             fidzn2 = fi1z
+             fidd2n2 = fi2d - xlapy2 * qhla
+             vh = fidn1 * fidn2
+             hbh = vh * xlapy2 + fidrn1 * fidrn2 + fidzn1 * fidzn2
+             vdh = hbh + hbh + fidn1 * fidd2n2 + fidn2 * fidd2n1
+             snablarh = fidrn1 * fidn2 + fidrn2 * fidn1
+             snablazh = fidzn1 * fidn2 + fidzn2 * fidn1
+             vsh = -snablarh * xlapy
+             sfizh = -(vh + vh) * xlapy
+          End If
+          term_vsfiz = term_vsfiz + vSFIZn(ihil) * sfizh
+          term_vn = term_vn + vh * vn(ihil)
+          term_vrn = term_vrn + snablarh * vrn(ihil)
+          term_vzn = term_vzn + snablazh * vzn(ihil)
+          term_vdn = term_vdn + vdh * vdn(ihil)
+          term_vsn = term_vsn + vsh * vsn(ihil)
+          term_vhbn = term_vhbn + hbh * vhbn(ihil)
+       Else
+          If(nsb > 0) Then
+             branch = 'mixed_down_up'
+             fiun2 = qhla
+             fiurn2 = fi1r
+             fiuzn2 = fi1z
+             fitw3 = -fidzn1 * fiun2
+             fitw4 = fiuzn2 * fidn1
+             vsh = -fidrn1 * fiuzn2 + fiurn2 * fidzn1 + fitw3 * xlamy - fitw4 * xlapy
+             srfih = -fidrn1 * fiun2 + fiurn2 * fidn1
+             sfirh = fidn1 * fiun2 * xlampy
+             szfih = fitw3 + fitw4
+          Else
+             branch = 'mixed_up_down'
+             fidn2 = qhla
+             fidrn2 = fi1r
+             fidzn2 = fi1z
+             fitw3 = -fidzn2 * fiun1
+             fitw4 = fiuzn1 * fidn2
+             vsh = fiurn1 * fidzn2 - fidrn2 * fiuzn1 - fitw4 * xlapy + fitw3 * xlamy
+             srfih = fiurn1 * fidn2 - fidrn2 * fiun1
+             sfirh = fiun1 * fidn2 * xlampy
+             szfih = fitw3 + fitw4
+          End If
+          term_vsn = term_vsn + vsh * vsn(ihil)
+          term_vsrfi = term_vsrfi + vSRFIn(ihil) * srfih
+          term_vsfir = term_vsfir + vSFIRn(ihil) * sfirh
+          term_vszfi = term_vszfi + vSZFIn(ihil) * szfih
+       End If
+
+       If(kindhfb < 0 .And. ihil == 1) Then
+          un = zero
+          If(n1 == n2) un = -ala2(1)
+          n12 = n1 + (n2 - 1) * nd
+          term_ln = term_ln + two * (ala2(1) * rk(n12, ib) + un)
+       End If
+    End Do
+
+    reconstructed = term_vn + term_vrn + term_vzn + term_vdn + term_vsn + term_vhbn + &
+         term_vsfiz + term_vsrfi + term_vsfir + term_vszfi + term_ln
+
+    Do iw=lout,lfile
+       Write(iw,'(a,1x,5(a,i0,1x),a,a,1x,14(a,es24.16,1x))') '[BLOCK_BROUT_SOURCE]', &
+            'iter=', iteration, 'idx=', target_idx, 'ib=', target_ib, 'n1=', target_n1, 'n2=', target_n2, &
+            'branch=', Trim(branch), 'brout_val=', brout_value, 'reconstructed=', reconstructed, &
+            'diff=', brout_value - reconstructed, 'vn=', term_vn, 'vrn=', term_vrn, 'vzn=', term_vzn, &
+            'vdn=', term_vdn, 'vsn=', term_vsn, 'vhbn=', term_vhbn, 'vSFIZn=', term_vsfiz, &
+            'vSRFIn=', term_vsrfi, 'vSFIRn=', term_vsfir, 'vSZFIn=', term_vszfi, 'ln=', term_ln
+    End Do
+  End Subroutine block_brout_source_trace_report
 
   !=======================================================================
   !> This routine implemented the modified Broyden's method of REf. \cite johnson1988modified

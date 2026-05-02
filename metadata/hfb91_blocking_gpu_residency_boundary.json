@@ -19,7 +19,8 @@
     "Added a durable [BLOCK_BROYDEN_TRACE] brout/brin and post-update brin pair trace for blocked CPU-Broyden fallback iterations so the pre-Broyden residual and Broyden cadence boundary are preserved in hfbtho.out artifacts.",
     "Added a default-off [BLOCK_HFB_SHADOW] CPU-vs-device QP/eigenvector mirror inside the active qp_columns branch for WEL-backed blocking hfbdiag traces.",
     "Extended the durable [BLOCK_BROYDEN_TRACE] path with [BLOCK_BROYDEN_REGION] packed-region summaries and pre/post finite-range residual stages for WEL-backed blocking trace windows.",
-    "Extended [BLOCK_BROYDEN_TRACE] and [BLOCK_BROYDEN_REGION] with raw left_val/right_val at the maximum residual index to identify which side of the brout/brin pair carries the late neutron particle-hole tail."
+    "Extended [BLOCK_BROYDEN_TRACE] and [BLOCK_BROYDEN_REGION] with raw left_val/right_val at the maximum residual index to identify which side of the brout/brin pair carries the late neutron particle-hole tail.",
+    "Added a default-off [BLOCK_BROUT_SOURCE] reconstruction trace for packed neutron particle-hole index 1 so the local-field source terms feeding the late brout tail can be separated."
   ],
   "cpu_control": {
     "command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking --case cr51_d1s_n08_blockn_specific --mode cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502",
@@ -573,5 +574,109 @@
         "final_observable_compare_command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run default=audit_runs/hfb91_cr51_blockn_default_point_r25_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb91_cr51_blockn_wel_point_r25_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
         "interpretation": "The r25 raw point trace keeps the default boundary row-clean and confirms the opt-in remains rejected. At the surviving neutron particle-hole packed index 1, the brin/right value stays near -55.421986249 through the late window while the post-Gogny brout/left value oscillates by a few e-9 to e-8 across the strict epsi threshold. This narrows the remaining blocker to brout-side incoming field/density feedback or an explicit strict-row policy decision, not the immediate CPU-Broyden handoff, selected blocking metadata, same-input device-HFB QP arithmetic, finite-range component physics, final observables, or speedup."
     },
-    "acceptance_interpretation": "HFB-91 is not complete: odd-A/odd-odd automatic or specific blocking GPU residency, candidate-scan speedup, and default promotion remain blocked. This issue records a safe default-off diagnostic gate, fixes a debug-only comparison crash, repairs the WEL-backed brin-to-device-HFB seed so the opt-in now selects the correct blocked state and final physics, excludes same-input device-HFB QP arithmetic by [BLOCK_HFB_SHADOW] roundoff agreement, and localizes the remaining row-tail mismatch to the neutron particle-hole residual at packed index 1 after finite-range cancellation. The r25 raw point trace shows the above-epsi tail is carried by the post-Gogny brout/left value oscillating around a stable brin/right value near -55.421986249, so the rejected path is now a brout-side incoming field/density feedback trajectory or strict row-policy boundary under device-HFB-produced feedback. Default blocking remains CPU-owned and row-clean; the opt-in remains non-promoted because strict rows and timing fail."
+    "brout_source_component_trace_r26": {
+        "committed": true,
+        "source_change": "Default-off [BLOCK_BROUT_SOURCE] trace reconstructs one blocked brout packed element from local-field source terms when the existing WEL blocking Broyden trace window is active.",
+        "build": {
+            "command": "make -C code/src all USE_GPU=1 -B && cp code/src/hfbtho_gpu /tmp/hfbtho_gpu_hfb91_blocking_r26",
+            "status": 0,
+            "result": "passed with existing CUDA unused-variable warnings"
+        },
+        "required_smoke": {
+            "command": "python tools/gpu_serial_run.py --name hfb91-blocking-cr50-smoke-r26 -- python tools/gogny_truth_set.py run --exe /tmp/hfbtho_gpu_hfb91_blocking_r26 --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_blocking_cr50_smoke_r26_20260502",
+            "status": 0,
+            "solver_status": "ended_without_errors",
+            "elapsed_sec": 10.7,
+            "ehfb": -542.724908,
+            "gpu_shape": "sustained",
+            "h2d_mib": 0.168,
+            "d2h_mib": 11.37
+        },
+        "default_source_trace": {
+            "command": "python tools/gpu_serial_run.py --name hfb91-cr51-blockn-default-source-r26 -- env HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking_r26 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_default_source_r26_20260502",
+            "status": 0,
+            "solver_status": "ended_without_errors",
+            "elapsed_sec": 9.2,
+            "cpu_elapsed_sec": 8.3,
+            "reported_speedup": 0.902,
+            "rows": "106/106",
+            "row_status": 0,
+            "ehfb": -552.739449,
+            "energy_diff": 0,
+            "gpu_shape": "tiny_bursts",
+            "max_memory_mib": 2678,
+            "h2d_mib": 0.0,
+            "d2h_mib": 0.0
+        },
+        "optin_wel_device_hfb_source_trace": {
+            "command": "python tools/gpu_serial_run.py --name hfb91-cr51-blockn-wel-source-r26 -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking_r26 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_wel_source_r26_20260502",
+            "status": 0,
+            "solver_status": "ended_without_errors",
+            "elapsed_sec": 56.0,
+            "cpu_elapsed_sec": 8.3,
+            "reported_speedup": 0.148,
+            "rows": "200/106",
+            "row_status": 1,
+            "ehfb": -552.739449,
+            "energy_diff": 0,
+            "gpu_shape": "sustained",
+            "active10_pct": 70.4,
+            "max_memory_mib": 2903,
+            "h2d_mib": 5.622,
+            "d2h_mib": 12.181,
+            "overall_max_abs_diff_vs_cpu": 1e-06,
+            "selected_component_max_deltas": {
+                "requested_part_numbers": 0.0,
+                "unprojected_part_numbers": 0.0,
+                "pairing_energy": 0.0,
+                "finite_range_direct": 0.0,
+                "finite_range_exchange": 0.0,
+                "finite_range_total": 0.0,
+                "finite_range_pairing": 0.0,
+                "coulomb_total": 0.0,
+                "total_energy": 0.0
+            },
+            "source_trace_samples": [
+                "default iter=42 do_mixing=T idx=1 brout_val=113.51686969745516 reconstructed diff=-5.684e-14 vn=103.69706479036191 vhbn=9.81980490709334; post-Gogny residual diff=9.889e-10.",
+                "optin iter=42 idx=1 brout_val=113.51686970337498 reconstructed diff=-7.105e-14 vn=103.69706479628169 vhbn=9.81980490709334; post-Gogny residual diff=7.967e-09.",
+                "optin iter=48 idx=1 brout_val=113.51686971096193 reconstructed diff=-8.527e-14 vn=103.69706480386867 vhbn=9.81980490709334; post-Gogny residual diff=1.849e-08.",
+                "optin iter=51 idx=1 brout_val=113.51686971179228 reconstructed diff=-8.527e-14 vn=103.69706480469902 vhbn=9.81980490709334; post-Gogny residual diff=2.032e-08.",
+                "optin iter=56 idx=1 brout_val=113.51686970250904 reconstructed diff=-5.684e-14 vn=103.69706479541578 vhbn=9.81980490709334; post-Gogny residual diff=6.330e-09.",
+                "optin iter=60 idx=1 brout_val=113.51686970112544 reconstructed diff=-5.684e-14 vn=103.69706479403217 vhbn=9.81980490709334; post-Gogny residual diff=4.246e-09."
+            ],
+            "source_decomposition": {
+                "packed_index": 1,
+                "block": 1,
+                "n1": 1,
+                "n2": 1,
+                "branch": "same_up",
+                "nonzero_terms": [
+                    "vn",
+                    "vhbn"
+                ],
+                "constant_terms": {
+                    "vhbn": 9.81980490709334
+                },
+                "zero_or_roundoff_terms": [
+                    "vrn",
+                    "vzn",
+                    "vdn",
+                    "vsn",
+                    "vSFIZn",
+                    "vSRFIn",
+                    "vSFIRn",
+                    "vSZFIn",
+                    "ln"
+                ],
+                "max_reconstruction_abs_diff": "about 1e-13"
+            }
+        },
+        "suite_compare": {
+            "default_vs_cpu": "ended_without_errors vs ended_without_errors; 8.3s vs 9.2s; reported speedup 0.902; delta_energy=0; rows 106/106; H2D/D2H 0.000/0.000 MiB.",
+            "optin_vs_cpu": "ended_without_errors vs ended_without_errors; 8.3s vs 56.0s; reported speedup 0.148; delta_energy=0; rows 200/106; H2D/D2H 5.622/12.181 MiB."
+        },
+        "final_observable_compare_command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run default=audit_runs/hfb91_cr51_blockn_default_source_r26_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb91_cr51_blockn_wel_source_r26_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+        "interpretation": "The r26 source-component trace keeps the default boundary row-clean and confirms the opt-in remains rejected. The failing neutron particle-hole packed index is ib=1 n1=1 n2=1 on the same_up branch. The brout reconstruction matches to about 1e-13, and the only varying local-field source term at this index is the central neutron vn contribution; vhbn is constant and derivative, spin, mixed spin-current, Lipkin-Nogami, and pairing-like local-field terms are zero. This narrows the remaining blocker to central neutron local-field/density feedback or an explicit strict-row policy decision, not local pack reconstruction, finite-range components, immediate Broyden handoff, selected-state metadata, same-input device-HFB QP arithmetic, final observables, or speedup."
+    },
+    "acceptance_interpretation": "HFB-91 is not complete: odd-A/odd-odd automatic or specific blocking GPU residency, candidate-scan speedup, and default promotion remain blocked. This issue records a safe default-off diagnostic gate, fixes a debug-only comparison crash, repairs the WEL-backed brin-to-device-HFB seed so the opt-in now selects the correct blocked state and final physics, excludes same-input device-HFB QP arithmetic by [BLOCK_HFB_SHADOW] roundoff agreement, and localizes the remaining row-tail mismatch to the neutron particle-hole residual at packed index 1 after finite-range cancellation. The r25 raw point trace shows the above-epsi tail is carried by the post-Gogny brout/left value oscillating around a stable brin/right value near -55.421986249. The r26 source-component trace reconstructs that local brout source to roundoff and shows the variation is carried by the central neutron vn term with constant vhbn and zero derivative/spin/LN/local pairing terms, so the rejected path is now a central neutron field/density feedback trajectory or strict row-policy boundary under device-HFB-produced feedback. Default blocking remains CPU-owned and row-clean; the opt-in remains non-promoted because strict rows and timing fail."
 }
