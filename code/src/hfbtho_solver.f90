@@ -1799,7 +1799,7 @@ Contains
                    gogny_residency_trace_enabled_local, projection_like_runtime, blocking_hfbdiag_gpu_optin, &
                    qpvec_column_shadow_ready, negative_coulomb_cpu_owned, read_wel_full_device_loop_active, read_wel_feedback_trace_active, &
                    block_hfb_shadow_active, &
-                   block_hfbdiag_wel_trace_active, block_qp_device_block_ready
+                   block_hfbdiag_wel_trace_active, block_hfbdiag_wel_guarded, block_qp_device_block_ready
     Character(Len=1) :: char1,char2,char3
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
                     n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
@@ -1871,6 +1871,7 @@ Contains
     read_wel_feedback_trace_active = finite_range .And. wel_file_read_attempted .And. read_wel_feedback_trace_in_range(iiter)
     block_hfb_shadow_active = .False.
     block_hfbdiag_wel_trace_active = .False.
+    block_hfbdiag_wel_guarded = .False.
     block_qp_device_block_ready = .False.
     blocking_hfbdiag_gpu_optin = .False.
     qpvec_device_sync_enabled = .False.
@@ -1905,22 +1906,34 @@ Contains
     ! Negative Coulomb Gaussian/mixed branches still need strict trajectory
     ! localization. Keep them fully CPU-owned in production GPU-audit fallback.
     If(negative_coulomb_cpu_owned) use_device_hfb_build = .False.
+    If(use_device_hfb_build .And. blocking_hfbdiag_gpu_optin .And. wel_file_read_attempted) Then
+       use_device_hfb_build = .False.
+       block_hfbdiag_wel_trace_active = .False.
+       block_hfbdiag_wel_guarded = .True.
+    End If
     If(.Not. use_device_hfb_build) takeover_enabled = .False.
     If(blocking_hfbdiag_gpu_optin) takeover_enabled = .False.
     If(use_device_hfb_build .And. icanon == 0) qpvec_device_sync_enabled = qpvec_device_sync_is_enabled()
     If(use_device_hfb_build .And. icanon == 0) block_gpu_takeover_enabled = block_gpu_takeover_is_enabled()
     If(use_device_hfb_build .And. icanon == 0) block_gpu_compare_enabled = block_gpu_compare_is_enabled()
     If(hfbdiag_trace_enabled_local .And. Any(nkblo_INI /= 0)) Then
-       Write(*,'(a,9(a,i0,1x),10(a,l1,1x))') '[BLOCK_HFBDIAG_GATE]', &
+       Write(*,'(a,9(a,i0,1x),11(a,l1,1x))') '[BLOCK_HFBDIAG_GATE]', &
             'iter=', iiter, 'it=', it, 'iparenti=', iparenti(it), 'keyblo=', keyblo(it), &
             'nkblo_ini=', nkblo_INI(it,1), 'icanon=', icanon, 'numberCons=', numberCons, &
             'n00=', n00, 'debug_solver=', debug_solver, 'block_optin=', blocking_hfbdiag_gpu_optin, &
             'hfbdiag_gpu=', hfbdiag_gpu_is_enabled(), 'temp=', switch_on_temperature, 'wel=', wel_file_read_attempted, &
             'readwel_full=', read_wel_full_device_loop_active, 'projection=', projection_like_runtime, &
             'block_wel_trace=', block_hfbdiag_wel_trace_active, &
+            'wel_block_guard=', block_hfbdiag_wel_guarded, &
             'force_cpu_densit=', force_cpu_densit_is_enabled(), 'use_device=', use_device_hfb_build, &
             'qp_sync=', qpvec_device_sync_enabled
        Call Flush(6)
+       If(block_hfbdiag_wel_guarded) Then
+          Write(*,'(a,1x,4(a,i0,1x),a)') '[BLOCK_HFBDIAG_WEL_GUARD]', &
+               'iter=', iiter, 'it=', it, 'iparenti=', iparenti(it), 'nkblo_ini=', nkblo_INI(it,1), &
+               'reason=rhorho_density_moment_strict_row_boundary'
+          Call Flush(6)
+       End If
     End If
     If(use_device_hfb_build .And. (force_cpu_densit_is_enabled() .Or. projection_like_runtime)) Then
        ! CPU densit() consumes host qp amplitudes, so do not take a
