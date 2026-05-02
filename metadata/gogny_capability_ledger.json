@@ -1,0 +1,436 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-82",
+  "updated_utc": "2026-05-02T00:00:00Z",
+  "purpose": "Single machine-readable Gogny capability ledger for governor task selection and promotion gating.",
+  "source_of_truth": {
+    "roadmap": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "truth_set_runner": "tools/gogny_truth_set.py",
+    "truth_set_manifest": "tools/gogny_truth_set_broad_matrix_manifest.json",
+    "reference_catalog": "tools/gogny_reference_catalog.json",
+    "coverage_command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny",
+    "coverage_result": {
+      "ready_targets": 23,
+      "total_targets": 25,
+      "coverage_gaps": [
+        "physics-variant:neck-fission",
+        "physics-variant:tho-projection"
+      ]
+    }
+  },
+  "promotion_policy": {
+    "fallback_or_shadow_counts_as_speedup": false,
+    "fallback_or_shadow_counts_as_gpu_residency_completion": false,
+    "required_for_default_or_residency_promotion": [
+      "row agreement or an explicitly accepted row policy for the variant",
+      "final observable agreement",
+      "component-energy agreement",
+      "residency trace showing the claimed owner path",
+      "wall-time evidence against the CPU-authoritative baseline",
+      "no CUDA/cuSOLVER errors, NaNs, or rejected physics branches"
+    ],
+    "default_scope": "Default GPU residency remains limited to eligible D1S even-even zero-temperature paths with their branch-local gates. CPU fallback, debug shadow, and row-drifting opt-ins are non-promotion evidence."
+  },
+  "status_definitions": {
+    "cpu_baseline": "CPU-authoritative baseline exists and can be used for comparison.",
+    "fallback_boundary": "Current GPU-audit behavior is intentionally CPU-owned or host-field fallback; correctness evidence may be accepted, but no GPU-residency or speedup claim is accepted.",
+    "shadow_debug": "Default-off instrumentation or shadow computation only; useful for localization and not promotion.",
+    "opt_in_candidate": "Default-off GPU-resident or partially resident path with some clean evidence, still awaiting broader gates or policy.",
+    "promoted_default": "Current branch default for the stated eligible scope with physics, residency, and timing evidence.",
+    "rejected": "Path or hypothesis is known unsafe, row-drifting outside accepted policy, physics-wrong, slower without compensating residency value, or otherwise not promotion-ready.",
+    "missing_case": "No strict Gogny case currently covers this target."
+  },
+  "force_families": [
+    {
+      "id": "force_d1",
+      "target": "D1",
+      "case": "cr50_d1_n08_nocoul",
+      "coverage_status": "ready",
+      "capability_state": "fallback_boundary",
+      "classification": "unpromoted-gogny-force-family",
+      "support_tier": "unpromoted-runtime-fallback",
+      "cpu_baseline": true,
+      "gpu_residency_completion": false,
+      "speedup_evidence": false,
+      "default_promotion": false,
+      "evidence": "HFB-8: CPU baseline and guarded GPU fallback are row/final-observable clean; unguarded D1S-promoted finite-range path is physics-wrong for D1.",
+      "next_gate": "Force-specific finite-range GPU field/component validation before any D1 promotion."
+    },
+    {
+      "id": "force_d1p",
+      "target": "D1p",
+      "case": "cr50_d1p_n08_nocoul",
+      "coverage_status": "ready",
+      "capability_state": "fallback_boundary",
+      "classification": "unpromoted-gogny-force-family",
+      "support_tier": "unpromoted-runtime-fallback",
+      "cpu_baseline": true,
+      "gpu_residency_completion": false,
+      "speedup_evidence": false,
+      "default_promotion": false,
+      "evidence": "HFB-9: CPU baseline and guarded GPU fallback are row/final-observable clean.",
+      "next_gate": "Force-specific finite-range GPU field/component validation before any D1p promotion."
+    },
+    {
+      "id": "force_d1s",
+      "target": "D1S",
+      "coverage_status": "ready",
+      "capability_state": "promoted_default",
+      "classification": "primary-audited-gogny-force",
+      "support_tier": "eligible-default-with-variant-gates",
+      "cpu_baseline": true,
+      "gpu_residency_completion": true,
+      "speedup_evidence": true,
+      "default_promotion": true,
+      "evidence": "Core small and large D1S even-even zero-temperature no-Coulomb paths have accepted GPU default/residency evidence; variant gates still apply for Coulomb, constraints, blocking, temperature, and restart/READ.",
+      "next_gate": "Do not infer variant support beyond each branch-local gate."
+    },
+    {
+      "id": "force_d1n",
+      "target": "D1N",
+      "case": "cr50_d1n_n08_nocoul",
+      "coverage_status": "ready",
+      "capability_state": "fallback_boundary",
+      "classification": "unpromoted-gogny-force-family",
+      "support_tier": "unpromoted-runtime-fallback",
+      "cpu_baseline": true,
+      "gpu_residency_completion": false,
+      "speedup_evidence": false,
+      "default_promotion": false,
+      "evidence": "HFB-10: CPU baseline and guarded GPU fallback are row/final-observable clean.",
+      "next_gate": "Force-specific finite-range GPU field/component validation before any D1N promotion."
+    },
+    {
+      "id": "force_read",
+      "target": "READ",
+      "case": "cr50_read_n08_nocoul",
+      "coverage_status": "ready",
+      "capability_state": "fallback_boundary",
+      "classification": "cpu-authoritative-read-baseline-with-debug-and-rejected-opt-ins",
+      "support_tier": "unpromoted-runtime-fallback",
+      "cpu_baseline": true,
+      "gpu_residency_completion": false,
+      "speedup_evidence": false,
+      "default_promotion": false,
+      "evidence": "HFB-61/HFB-64 establish CPU-authoritative READ seed handling and row-clean host-field fallback. HFB-66 is debug-only shadow evidence. HFB-67 through HFB-99 localize default-off opt-in row-tail drift; HFB-99 leaves a strict row-threshold/promotion-policy blocker.",
+      "next_gate": "Resolve or explicitly accept READ/WEL strict row-tail policy before any device field/Broyden promotion."
+    }
+  ],
+  "physics_variants": [
+    {
+      "id": "small_even_even_d1s_nocoul",
+      "target": "small-even-even D1S no-Coulomb",
+      "representative_cases": [
+        "cr50_d1s_n08_nocoul_data"
+      ],
+      "coverage_status": "ready",
+      "capability_state": "promoted_default",
+      "cpu_baseline": true,
+      "gpu_residency_completion": true,
+      "speedup_evidence": true,
+      "default_promotion": true,
+      "evidence": "Cr50 D1S no-Coulomb default/GPU-Broyden path is the fast smoke and eligible default branch; reference catalog treats row structure as advisory for this repeat-variable smoke."
+    },
+    {
+      "id": "large_even_even_d1s_nocoul",
+      "target": "large-even-even D1S no-Coulomb",
+      "representative_cases": [
+        "sn120_n20_gogny_data",
+        "zr100_n20_gogny_nocoul"
+      ],
+      "coverage_status": "ready",
+      "capability_state": "opt_in_candidate",
+      "cpu_baseline": true,
+      "gpu_residency_completion": false,
+      "speedup_evidence": true,
+      "default_promotion": false,
+      "evidence": "Sn120 and Zr100 have CPU-authoritative large-D1S evidence and multiple row-clean faster GPU candidates. Stream4/combined/queue-balanced paths remain opt-in pending broader production-default gates.",
+      "next_gate": "Broaden large-D1S production coverage and decide default policy for the fastest stable path."
+    },
+    {
+      "id": "coulomb_icou_0",
+      "target": "icou=0 no-Coulomb",
+      "representative_cases": [
+        "cr50_d1s_n08_nocoul_data",
+        "sn120_n20_gogny_data",
+        "zr100_n20_gogny_nocoul"
+      ],
+      "coverage_status": "ready",
+      "capability_state": "promoted_default",
+      "cpu_baseline": true,
+      "gpu_residency_completion": true,
+      "speedup_evidence": true,
+      "default_promotion": true,
+      "evidence": "Core D1S no-Coulomb path is the main promoted branch, with separate large-case opt-in acceleration gates."
+    },
+    {
+      "id": "coulomb_icou_p1",
+      "target": "icou=1 Coulomb substitution",
+      "representative_cases": [
+        "cr50_d1s_n08_icou_p1"
+      ],
+      "coverage_status": "ready",
+      "capability_state": "opt_in_candidate",
+      "cpu_baseline": true,
+      "gpu_residency_completion": false,
+      "speedup_evidence": false,
+      "default_promotion": false,
+      "evidence": "HFB-14/HFB-39 record component/final-observable agreement for icou=1, but row behavior was repeat-variable and no broad promotion is claimed."
+    },
+    {
+      "id": "coulomb_icou_p2",
+      "target": "icou=2 Coulomb substitution/Slater",
+      "representative_cases": [
+        "cr50_d1s_n08_icou_p2"
+      ],
+      "coverage_status": "ready",
+      "capability_state": "opt_in_candidate",
+      "cpu_baseline": true,
+      "gpu_residency_completion": false,
+      "speedup_evidence": false,
+      "default_promotion": false,
+      "evidence": "HFB-14/HFB-39 record row-clean component/final-observable agreement for icou=2, but no broad Coulomb-substitution default promotion is claimed."
+    },
+    {
+      "id": "coulomb_icou_m4",
+      "target": "icou=-4 Coulomb Gaussian exact",
+      "representative_cases": [
+        "pb208_coul_exact"
+      ],
+      "coverage_status": "ready",
+      "capability_state": "opt_in_candidate",
+      "cpu_baseline": true,
+      "gpu_residency_completion": false,
+      "speedup_evidence": false,
+      "default_promotion": false,
+      "evidence": "Pb208 icou=-4 is branch-clean with component/final-observable evidence, but Gaussian support is branch-local and not generalized."
+    },
+    {
+      "id": "coulomb_icou_m5",
+      "target": "icou=-5 Coulomb Gaussian mixed branch",
+      "representative_cases": [
+        "cr50_d1s_n08_icou_m5"
+      ],
+      "coverage_status": "ready",
+      "capability_state": "opt_in_candidate",
+      "cpu_baseline": true,
+      "gpu_residency_completion": false,
+      "speedup_evidence": false,
+      "default_promotion": false,
+      "evidence": "HFB-50 repairs icou=-5 to row-clean GPU-owned branch-local behavior; no broad negative-Coulomb default promotion is claimed."
+    },
+    {
+      "id": "coulomb_icou_m3_m2_m1",
+      "target": "icou=-3/-2/-1 Coulomb Gaussian/fallback branches",
+      "representative_cases": [
+        "cr50_d1s_n08_icou_m3",
+        "cr50_d1s_n08_icou_m2",
+        "cr50_d1s_n08_icou_m1"
+      ],
+      "coverage_status": "ready",
+      "capability_state": "fallback_boundary",
+      "cpu_baseline": true,
+      "gpu_residency_completion": false,
+      "speedup_evidence": false,
+      "default_promotion": false,
+      "evidence": "HFB-50 localizes these as row-clean CPU-owned fallback boundaries after the negative-Coulomb repair; they are not full GPU residency evidence."
+    },
+    {
+      "id": "constrained_deformed",
+      "target": "constrained/deformed Gogny",
+      "representative_cases": [
+        "dy152_d1s_n14_q20_data"
+      ],
+      "coverage_status": "ready",
+      "capability_state": "fallback_boundary",
+      "cpu_baseline": true,
+      "gpu_residency_completion": false,
+      "speedup_evidence": false,
+      "default_promotion": false,
+      "evidence": "Dy152-style constrained coverage is present, but constraint/Lagrange state remains outside promoted GPU residency."
+    },
+    {
+      "id": "neck_fission",
+      "target": "neck/fission/collective extras",
+      "representative_cases": [],
+      "coverage_status": "missing_case",
+      "capability_state": "missing_case",
+      "cpu_baseline": false,
+      "gpu_residency_completion": false,
+      "speedup_evidence": false,
+      "default_promotion": false,
+      "evidence": "Strict Gogny coverage still lacks a neck/fission case.",
+      "next_gate": "Construct or acquire one strict Gogny neck/fission baseline before residency work."
+    },
+    {
+      "id": "odd_blocking",
+      "target": "odd-neutron, odd-proton, odd-odd specific blocking",
+      "representative_cases": [
+        "cr51_d1s_n08_blockn_specific",
+        "mn51_d1s_n08_blockp_specific",
+        "mn52_d1s_n08_blockpn_specific"
+      ],
+      "coverage_status": "ready",
+      "capability_state": "fallback_boundary",
+      "cpu_baseline": true,
+      "gpu_residency_completion": false,
+      "speedup_evidence": false,
+      "default_promotion": false,
+      "evidence": "HFB-12/HFB-13/HFB-41 establish CPU-owned specific-blocking fallback coverage with selected blocked levels and overlaps; automatic blocking and GPU-resident candidate selection remain future work."
+    },
+    {
+      "id": "finite_temperature",
+      "target": "finite-temperature Gogny",
+      "representative_cases": [
+        "cr50_d1s_n08_temp_t15",
+        "ca48_d1s_n08_temp_t05_weakpair"
+      ],
+      "coverage_status": "ready",
+      "capability_state": "fallback_boundary",
+      "cpu_baseline": true,
+      "gpu_residency_completion": false,
+      "speedup_evidence": false,
+      "default_promotion": false,
+      "evidence": "HFB-11/HFB-15/HFB-42 cover finite-temperature and weak-pairing baselines; device rk/ak is bounded opt-in/final-observable clean but temperature HFB, occupations, entropy, and free-energy behavior remain CPU-coupled."
+    },
+    {
+      "id": "weak_pairing",
+      "target": "weak-pairing/pairing-collapse",
+      "representative_cases": [
+        "ca48_d1s_n08_temp_t05_weakpair"
+      ],
+      "coverage_status": "ready",
+      "capability_state": "fallback_boundary",
+      "cpu_baseline": true,
+      "gpu_residency_completion": false,
+      "speedup_evidence": false,
+      "default_promotion": false,
+      "evidence": "HFB-42/HFB-55 classify the Ca48 pairing-collapse case as discovery-only CPU-owned fallback-boundary evidence despite row-clean current GPU-audit behavior."
+    },
+    {
+      "id": "restart_wel",
+      "target": "scratch/restart/WEL",
+      "representative_cases": [
+        "cr50_d1s_n08_restart_scratch",
+        "cr50_d1s_n08_restart_read",
+        "cr50_read_n08_nocoul"
+      ],
+      "coverage_status": "ready",
+      "capability_state": "fallback_boundary",
+      "cpu_baseline": true,
+      "gpu_residency_completion": false,
+      "speedup_evidence": false,
+      "default_promotion": false,
+      "evidence": "HFB-43/HFB-44 validate scratch/read guards and row-clean CPU-seeded restart fallback; HFB-64 requires CPU-authoritative READ seed policy."
+    },
+    {
+      "id": "tho_projection",
+      "target": "THO/projection-like Gogny workflow",
+      "representative_cases": [],
+      "coverage_status": "missing_case",
+      "capability_state": "missing_case",
+      "cpu_baseline": false,
+      "gpu_residency_completion": false,
+      "speedup_evidence": false,
+      "default_promotion": false,
+      "evidence": "Strict Gogny coverage still lacks a THO/projection case.",
+      "next_gate": "Construct or acquire a strict Gogny THO/projection baseline before residency work."
+    },
+    {
+      "id": "final_observables",
+      "target": "final observable comparison coverage",
+      "coverage_status": "ready",
+      "capability_state": "cpu_baseline",
+      "cpu_baseline": true,
+      "gpu_residency_completion": false,
+      "speedup_evidence": false,
+      "default_promotion": false,
+      "evidence": "Coverage command reports final-observables ready with 21 usable baseline cases; this is validation coverage, not a blanket GPU-residency claim."
+    }
+  ],
+  "nucleus_coverage": [
+    {
+      "nucleus_style": "Cr50/Cr-chain",
+      "representative_cases": [
+        "cr50_d1s_n08_nocoul_data",
+        "cr50_d1_n08_nocoul",
+        "cr50_d1p_n08_nocoul",
+        "cr50_d1n_n08_nocoul",
+        "cr50_read_n08_nocoul",
+        "cr50_d1s_n08_icou_m5",
+        "cr50_d1s_n08_icou_m3",
+        "cr50_d1s_n08_icou_m2",
+        "cr50_d1s_n08_icou_m1",
+        "cr50_d1s_n08_icou_p1",
+        "cr50_d1s_n08_icou_p2",
+        "cr50_d1s_n08_temp_t15",
+        "cr51_d1s_n08_blockn_specific"
+      ],
+      "ledger_interpretation": "Cr-style coverage is broad for small smoke, force-family fallback, Coulomb branches, READ/WEL, finite-temperature, and odd-neutron blocking. Only eligible D1S clean branches are promoted; non-D1S, READ/WEL, blocking, and finite-temperature remain fallback/debug/opt-in boundaries."
+    },
+    {
+      "nucleus_style": "Sn120/Sn-chain",
+      "representative_cases": [
+        "sn120_n20_gogny_data"
+      ],
+      "ledger_interpretation": "Sn120 is the large D1S performance anchor with accepted speedup/residency candidates. Fast stream4/combined/queue-balanced variants are opt-in until production-default gates are complete."
+    },
+    {
+      "nucleus_style": "Zr100",
+      "representative_cases": [
+        "zr100_n20_gogny_nocoul"
+      ],
+      "ledger_interpretation": "Zr100 is the independent large D1S CPU-authoritative gate. It supports the large opt-in acceleration evidence but does not by itself promote all large variants."
+    },
+    {
+      "nucleus_style": "Dy/Pb-style heavy/deformed/Coulomb",
+      "representative_cases": [
+        "dy152_d1s_n14_q20_data",
+        "pb208_coul_exact"
+      ],
+      "ledger_interpretation": "Dy152 covers constrained/deformed fallback evidence; Pb208 covers the icou=-4 Gaussian Coulomb branch. These are branch-local gates and not blanket promotion for constraints or all Coulomb Gaussian forms."
+    },
+    {
+      "nucleus_style": "Ca/Mn blocking and weak-pairing",
+      "representative_cases": [
+        "ca48_d1s_n08_temp_t05_weakpair",
+        "mn51_d1s_n08_blockp_specific",
+        "mn52_d1s_n08_blockpn_specific"
+      ],
+      "ledger_interpretation": "Ca48 closes weak-pairing fallback coverage; Mn51/Mn52 close odd-proton and odd-odd specific-blocking fallback coverage. None is GPU-residency speedup evidence."
+    }
+  ],
+  "rejected_or_blocked_paths": [
+    {
+      "id": "non_d1s_authoritative_gpu_field_without_force_gate",
+      "state": "rejected",
+      "evidence": "HFB-8 unguarded D1 GPU audit ended cleanly but produced a wrong physical solution with large final-energy error.",
+      "next_action": "Keep non-D1S force families on CPU-owned finite-range fallback until force-specific GPU validation exists."
+    },
+    {
+      "id": "read_wel_device_field_and_full_loop",
+      "state": "rejected",
+      "evidence": "HFB-67 through HFB-99: final components may be clean, but strict rows drift and timing is slower. HFB-79 packed prototype was physics-wrong; HFB-80 repaired that component failure but not strict rows.",
+      "next_action": "Treat as debug/validation-only until the strict brin/Broyden row-tail policy or repair is resolved."
+    },
+    {
+      "id": "finite_temperature_speedup_from_fallback",
+      "state": "rejected",
+      "evidence": "HFB-42 reported a tiny timing ratio on CPU-owned fallback, explicitly rejected as speedup/residency evidence.",
+      "next_action": "Require real occupation/free-energy device ownership before finite-temperature speedup claims."
+    },
+    {
+      "id": "mirror_none_transfer_only_promotion",
+      "state": "rejected",
+      "evidence": "Mirror-none reduces transfer volume but lacks a consistent timing win over safe ro-only/stream4 candidates.",
+      "next_action": "Do not promote based on D2H reduction alone."
+    }
+  ],
+  "governor_selection_rules": [
+    "Prefer missing strict coverage cases before broad promotion: neck-fission and THO/projection are the remaining coverage gaps.",
+    "Treat READ/WEL device-field/full-loop work as high-risk opt-in localization only until strict rows or policy are resolved.",
+    "Do not schedule a speedup/promotion issue from a fallback-boundary, shadow-debug, or rejected capability entry.",
+    "A candidate default-promotion issue must name the exact capability id, accepted cases, row/final-observable/component gates, residency owner trace, timing baseline, and excluded variants.",
+    "If evidence conflicts, trust the newest checked-in roadmap/metadata entry and require a fresh CPU-authoritative comparison."
+  ]
+}
