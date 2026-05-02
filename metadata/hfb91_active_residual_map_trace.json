@@ -1,0 +1,198 @@
+{
+  "issue": "HFB-91",
+  "date_utc": "2026-05-02",
+  "base_commit": "44a91ae908c3431c500cee4083b3359ca4a64918",
+  "classification": "unsafe_wel_blocking_active_residual_map_trace_rejected",
+  "scope": {
+    "case": "cr51_d1s_n08_blockn_specific",
+    "reference_root": "audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny",
+    "target": "active Broyden residual content before CPU Broyden under unsafe neutron+proton device HFB/QP ownership",
+    "excluded_by_prior_evidence": [
+      "blocking score selection",
+      "density shadow population/arithmetic",
+      "QP-column readback",
+      "same-input HFB/QP arithmetic",
+      "stale brin_ready metadata alone"
+    ],
+    "automatic_blocking_scans": "out_of_scope"
+  },
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_solver.f90"
+    ],
+    "summary": "Added default-off HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1. The trace prints the top brout-brin active-vector entries with lane/block/n1/n2/branch mapping and ownership flags at pre_gogny_local_pack_residual, post_gogny_pre_constraints_residual, and pre_cpu_broyden_residual.",
+    "opt_in": "HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1",
+    "default_behavior": "disabled; production defaults and guarded CPU-owned behavior unchanged",
+    "invalid_attempt": "The first guarded output root hfb91_residual_map_v1_cr51_guarded_20260502 is invalid because an initial trace format string aborted at iteration 38; v2 evidence uses the corrected trace."
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "status": "passed_after_trace_format_fix",
+    "notes": "Existing CUDA unused-variable warnings only."
+  },
+  "commands": {
+    "smoke": "python tools/gpu_serial_run.py --name hfb91-residual-map-v2-cr50-smoke -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_residual_map_v2_cr50_smoke_20260502",
+    "guarded_cr51": "python tools/gpu_serial_run.py --name hfb91-residual-map-v2-cr51-guarded -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=130 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_residual_map_v2_cr51_guarded_20260502",
+    "unsafe_cr51": "python tools/gpu_serial_run.py --name hfb91-residual-map-v2-cr51-unsafe -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=130 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_residual_map_v2_cr51_unsafe_20260502",
+    "guarded_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_residual_map_v2_cr51_guarded_20260502/suite_summary.tsv",
+    "unsafe_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_residual_map_v2_cr51_unsafe_20260502/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded_residual_map_v2=audit_runs/hfb91_residual_map_v2_cr51_guarded_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run unsafe_residual_map_v2=audit_runs/hfb91_residual_map_v2_cr51_unsafe_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "runs": {
+    "cr50_smoke": {
+      "output_root": "audit_runs/hfb91_residual_map_v2_cr50_smoke_20260502",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.6,
+      "energy": -542.724908,
+      "rows": "60/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "active10_pct": 87.5,
+      "max_mem_mib": 2660,
+      "h2d_mib": 0.173,
+      "d2h_mib": 16.204
+    },
+    "guarded_cr51": {
+      "output_root": "audit_runs/hfb91_residual_map_v2_cr51_guarded_20260502",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 17.2,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "106/106",
+      "row_status": "0",
+      "gpu_shape": "tiny_bursts",
+      "active10_pct": 0.0,
+      "max_mem_mib": 2588,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "interpretation": "CPU-owned guarded boundary evidence only."
+    },
+    "unsafe_cr51_residual_map": {
+      "output_root": "audit_runs/hfb91_residual_map_v2_cr51_unsafe_20260502",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 90.4,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "191/106",
+      "row_status": "1",
+      "gpu_shape": "sustained",
+      "active10_pct": 87.7,
+      "max_mem_mib": 2635,
+      "h2d_mib": 10.463,
+      "d2h_mib": 89.822,
+      "interpretation": "Rejected: true neutron+proton device HFB/QP ownership still fails strict rows, is slower than CPU, and uses heavy QP-column readback/proton shadow sync traffic.",
+      "top_transfers": [
+        "D2H:hfbdiag.qp_v_columns:32.381 MiB/28849x",
+        "D2H:hfbdiag.qp_u_columns:32.381 MiB/28849x",
+        "D2H:hfbdiag.qp_norm_trace.persist_v:7.952 MiB/4732x",
+        "D2H:hfbdiag.qp_norm_trace.persist_u:7.952 MiB/4732x",
+        "H2D:hfbdiag.blocking_brin_seed:5.256 MiB/129x",
+        "H2D:block_density_shadow.proton_qp_sync.RVqp:2.442 MiB/128x",
+        "H2D:block_density_shadow.proton_qp_sync.RUqp:2.442 MiB/128x"
+      ]
+    }
+  },
+  "comparisons": {
+    "suite_guarded_vs_cpu": "rows=106/106, energy_diff=0, speedup=0.535x (slower), H2D/D2H=0.000/0.000 MiB",
+    "suite_unsafe_vs_cpu": "rows=191/106, row_status=1, energy_diff=0, speedup=0.102x (slower), H2D/D2H=10.463/89.822 MiB",
+    "final_observables_components": "overall_max_abs_diff_vs_cpu=1.756e-08; selected finite_range_direct/exchange/total/pairing, pairing_energy, total_energy, Coulomb components, particle numbers, radii, beta2, quadrupole, and jx2 observables clean at printed precision"
+  },
+  "active_residual_map": {
+    "mapped_active_index_1": {
+      "lane": "n_ph",
+      "ib": 1,
+      "n1": 1,
+      "n2": 1,
+      "branch": "same_up",
+      "producer_at_failing_stage": "post_gogny_pre_constraints_residual / pre_cpu_broyden_residual"
+    },
+    "iteration_42_pre_cpu_broyden": {
+      "guarded": {
+        "left_brout": -55.42198624956722,
+        "right_brin": -55.42198624857827,
+        "diff": -9.889475904856226e-10,
+        "brin_ready": false,
+        "stop_gate": "below epsi=1e-09"
+      },
+      "unsafe": {
+        "left_brout": -55.42198624078204,
+        "right_brin": -55.42198624891292,
+        "diff": 8.130882633849978e-09,
+        "brin_ready": true,
+        "stop_gate": "above epsi=1e-09"
+      },
+      "unsafe_minus_guarded": {
+        "brout_delta": 8.785179250990697e-09,
+        "brin_delta": -3.3465239478384617e-10,
+        "residual_delta": 9.119830224335604e-09
+      }
+    },
+    "unsafe_iteration_42_top5_pre_cpu_broyden": [
+      {
+        "rank": 1,
+        "idx": 1,
+        "lane": "n_ph",
+        "ib": 1,
+        "n1": 1,
+        "n2": 1,
+        "branch": "same_up",
+        "diff": 8.130882633849978e-09
+      },
+      {
+        "rank": 2,
+        "idx": 326,
+        "lane": "n_ph",
+        "ib": 2,
+        "n1": 1,
+        "n2": 1,
+        "branch": "same_down",
+        "diff": 7.629402887232573e-09
+      },
+      {
+        "rank": 3,
+        "idx": 746,
+        "lane": "n_ph",
+        "ib": 4,
+        "n1": 1,
+        "n2": 1,
+        "branch": "same_up",
+        "diff": 7.573675020466908e-09
+      },
+      {
+        "rank": 4,
+        "idx": 328,
+        "lane": "n_ph",
+        "ib": 2,
+        "n1": 2,
+        "n2": 2,
+        "branch": "same_up",
+        "diff": 7.382197964034276e-09
+      },
+      {
+        "rank": 5,
+        "idx": 536,
+        "lane": "n_ph",
+        "ib": 3,
+        "n1": 1,
+        "n2": 1,
+        "branch": "same_down",
+        "diff": 6.738012814366812e-09
+      }
+    ],
+    "unsafe_rank1_pre_cpu_broyden_diff_by_iteration": {
+      "38": 4.588180502196337e-09,
+      "39": 7.210523733647278e-09,
+      "40": 7.424453940529929e-09,
+      "41": 1.6513737932655204e-08,
+      "42": 8.130882633849978e-09,
+      "43": -3.909242707322846e-09,
+      "44": 3.6431018202165433e-09,
+      "45": 6.643141148288123e-09,
+      "127": 4.519264962254965e-10
+    },
+    "stage_interpretation": "For index 1, post_gogny_pre_constraints_residual and pre_cpu_broyden_residual have the same values, so constraint handling and CPU-Broyden entry do not introduce the failing residual. At iteration 42 the unsafe residual delta is dominated by brout/local+Gogny trajectory content, not by brin metadata or D2H freshness alone."
+  },
+  "residency_interpretation": "Rejected non-promotion evidence. HFB-91 remains active: guarded/default parity is CPU-owned boundary evidence only, and the unsafe neutron+proton device-HFB/QP path is strict-row divergent, slower than CPU, and transfer-heavy despite clean final observables/components.",
+  "next_minimal_step": "Repair or isolate the active p-h brout/local+Gogny residual producer for idx=1 and the other top n_ph diagonal entries before CPU Broyden, or move the active residual/Broyden update consistently device-owned. Do not revisit scoring, density shadow, QP readback, or same-input HFB/QP arithmetic unless new evidence contradicts this trace.",
+  "linear_state_recommendation": "keep HFB-91 active"
+}

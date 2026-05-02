@@ -8020,6 +8020,7 @@ Contains
     Logical :: block_brin_proton_restore_requested, block_brin_proton_restore_active
     Logical :: block_brin_proton_pre_broyden_restore_requested, block_brin_proton_pre_broyden_restore_active
     Logical :: block_brin_cpu_entry_sync_requested, block_brin_cpu_entry_sync_active
+    Logical :: block_broyden_residual_map_requested, block_broyden_residual_map_active
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
     Integer(ipr) :: read_wel_broyden_size
@@ -8051,6 +8052,8 @@ Contains
     block_brin_proton_pre_broyden_restore_active = .False.
     block_brin_cpu_entry_sync_requested = .False.
     block_brin_cpu_entry_sync_active = .False.
+    block_broyden_residual_map_requested = .False.
+    block_broyden_residual_map_active = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
@@ -8109,6 +8112,17 @@ Contains
        Select Case(env_value(1:1))
        Case('1','t','T','y','Y')
           block_brin_cpu_entry_sync_requested = .True.
+       End Select
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          block_broyden_residual_map_requested = .True.
        End Select
     End If
     ! Keep unvalidated Gogny force families on the conservative CPU-owned
@@ -8425,6 +8439,7 @@ Contains
 #endif
     If(finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
          read_wel_broyden_trace_in_range(iiter)) Then
+       block_broyden_residual_map_active = block_broyden_residual_map_requested
        If(neck_constraints) Then
           read_wel_broyden_size = nhhdim4+lambdaMax+2
        Else
@@ -8434,6 +8449,11 @@ Contains
             'brout_local', 'brin', brout(1:read_wel_broyden_size), brin(1:read_wel_broyden_size), &
             Maxval(Abs(brout(1:read_wel_broyden_size) - brin(1:read_wel_broyden_size))), '-', DoMixing, &
             gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+       If(block_broyden_residual_map_active) Call block_broyden_residual_map_report(iiter, &
+            'pre_gogny_local_pack_residual', 'brout_local', 'brin', &
+            brout(1:read_wel_broyden_size), brin(1:read_wel_broyden_size), '-', DoMixing, &
+            gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
+            brin_h2d_after_cpu_mix)
        Call block_brout_source_trace_report(iiter, 1, brout(1))
     End If
 
@@ -8471,6 +8491,11 @@ Contains
              Call block_broyden_pair_trace_report(iiter, 'post_gogny_pre_constraints_residual', &
                   'brout_gogny', 'brin', brout(1:read_wel_broyden_size), brin(1:read_wel_broyden_size), &
                   Maxval(Abs(brout(1:read_wel_broyden_size) - brin(1:read_wel_broyden_size))), '-', DoMixing, &
+                  gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
+                  brin_h2d_after_cpu_mix)
+             If(block_broyden_residual_map_requested) Call block_broyden_residual_map_report(iiter, &
+                  'post_gogny_pre_constraints_residual', 'brout_gogny', 'brin', &
+                  brout(1:read_wel_broyden_size), brin(1:read_wel_broyden_size), '-', DoMixing, &
                   gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
                   brin_h2d_after_cpu_mix)
           End If
@@ -8694,6 +8719,11 @@ Contains
                   Maxval(Abs(brout(1:read_wel_broyden_size) - brin(1:read_wel_broyden_size))), bbroyden, DoMixing, &
                   gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
                   brin_h2d_after_cpu_mix)
+             If(Any(nkblo_INI /= 0) .And. block_broyden_residual_map_requested) &
+                  Call block_broyden_residual_map_report(iiter, 'pre_cpu_broyden_residual', &
+                  'brout', 'brin', brout(1:read_wel_broyden_size), brin(1:read_wel_broyden_size), &
+                  bbroyden, DoMixing, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                  brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
              block_brin_proton_pre_broyden_restore_active = block_brin_proton_pre_broyden_restore_requested .And. &
                   block_hfbdiag_wel_device_unsafe_is_enabled() .And. finite_range .And. wel_file_read_attempted .And. &
                   Any(nkblo_INI /= 0) .And. Allocated(read_wel_trace_brin_before)
@@ -9187,6 +9217,133 @@ Contains
        End Do
     End Do
   End Subroutine block_broyden_pair_trace_report
+
+  !=======================================================================
+  !> Default-off HFB-91 active-vector residual map.  This records the top
+  !> brout-brin entries with physical lane/block coordinates before CPU
+  !> Broyden so the strict-row scalar can be tied to its producer.
+  !=======================================================================
+  Subroutine block_broyden_residual_map_report(iteration, stage, left_label, right_label, left_vals, right_vals, &
+       mix_label, do_mixing, field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+    Use HFBTHO, Only : allibro, id, ia, nb, nhhdim, nhhdim2, nhhdim3, nhhdim4, ns
+
+    Integer(ipr), Intent(In) :: iteration
+    Character(*), Intent(In) :: stage, left_label, right_label
+    Real(pr), Intent(In) :: left_vals(:), right_vals(:)
+    Character(1), Intent(In) :: mix_label
+    Logical, Intent(In) :: do_mixing, field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+
+    Integer(ipr) :: i, n, iw, rank, best_idx, idx, lane_base, local_idx
+    Integer(ipr) :: ib, nd, tri_pos, pos, n1, n2, ja1, ja2, nsa, nsb
+    Integer(ipr), Parameter :: top_count = 5
+    Logical, Allocatable :: selected(:)
+    Logical :: found
+    Real(pr) :: diff, diff_abs, best_abs
+    Character(Len=16) :: lane, branch
+    Character(Len=32) :: producer
+
+    n = Min(Size(left_vals), Size(right_vals))
+    If(n <= 0) Return
+    Allocate(selected(n))
+    selected = .False.
+
+    producer = 'unknown'
+    If(Index(stage, 'pre_gogny_local_pack') > 0) producer = 'local_pack'
+    If(Index(stage, 'post_gogny') > 0) producer = 'local_plus_gogny'
+    If(Index(stage, 'pre_cpu_broyden') > 0) producer = 'cpu_broyden_entry'
+
+    Do rank=1,Min(top_count, n)
+       best_idx = 0
+       best_abs = -one
+       Do i=1,n
+          If(selected(i)) Cycle
+          diff_abs = Abs(left_vals(i) - right_vals(i))
+          If(diff_abs > best_abs) Then
+             best_abs = diff_abs
+             best_idx = i
+          End If
+       End Do
+       If(best_idx <= 0) Exit
+       selected(best_idx) = .True.
+
+       idx = best_idx
+       lane = 'constraint'
+       lane_base = nhhdim4
+       If(idx <= nhhdim) Then
+          lane = 'n_ph'
+          lane_base = 0
+       Else If(idx <= nhhdim2) Then
+          lane = 'p_ph'
+          lane_base = nhhdim
+       Else If(idx <= nhhdim3) Then
+          lane = 'n_pair'
+          lane_base = nhhdim2
+       Else If(idx <= nhhdim4) Then
+          lane = 'p_pair'
+          lane_base = nhhdim3
+       End If
+       local_idx = idx - lane_base
+       ib = 0
+       n1 = 0
+       n2 = 0
+       branch = 'none'
+       found = .False.
+       If(idx <= nhhdim4) Then
+          Do ib=1,nb
+             nd = id(ib)
+             If(nd <= 0) Cycle
+             If(local_idx < allibro(ib) + 1) Cycle
+             If(local_idx > allibro(ib) + nd * (nd + 1) / 2) Cycle
+             tri_pos = local_idx - allibro(ib)
+             pos = 0
+             Do n1=1,nd
+                Do n2=1,n1
+                   pos = pos + 1
+                   If(pos == tri_pos) Then
+                      found = .True.
+                      Exit
+                   End If
+                End Do
+                If(found) Exit
+             End Do
+             If(found) Exit
+          End Do
+          If(found) Then
+             ja1 = ia(ib) + n1
+             ja2 = ia(ib) + n2
+             nsa = ns(ja1)
+             nsb = ns(ja2)
+             If(nsa + nsb /= 0) Then
+                If(nsb > 0) Then
+                   branch = 'same_up'
+                Else
+                   branch = 'same_down'
+                End If
+             Else
+                If(nsb > 0) Then
+                   branch = 'mixed_down_up'
+                Else
+                   branch = 'mixed_up_down'
+                End If
+             End If
+          End If
+       End If
+
+       diff = left_vals(idx) - right_vals(idx)
+       Do iw=lout,lfile
+          Write(iw,'(a,1x,a,i0,1x,6(a,a,1x),7(a,i0,1x),4(a,es24.16,1x),a,a1,1x,5(a,l1,1x))') &
+               '[BLOCK_BROYDEN_RESIDUAL_MAP]', 'iter=', iteration, 'stage=', Trim(stage), &
+               'producer=', Trim(producer), 'left=', Trim(left_label), 'right=', Trim(right_label), &
+               'lane=', Trim(lane), 'branch=', Trim(branch), 'rank=', rank, 'idx=', idx, &
+               'lane_base=', lane_base, 'local_idx=', local_idx, 'ib=', ib, 'n1=', n1, 'n2=', n2, &
+               'left_val=', left_vals(idx), 'right_val=', right_vals(idx), 'diff=', diff, &
+               'abs_diff=', Abs(diff), 'mix=', mix_label, 'do_mixing=', do_mixing, 'field_device=', field_device, &
+               'brin_ready=', brin_ready, 'brout_d2h=', brout_d2h_for_cpu_mix, 'brin_h2d=', brin_h2d_after_cpu_mix
+       End Do
+    End Do
+
+    Deallocate(selected)
+  End Subroutine block_broyden_residual_map_report
 
   !=======================================================================
   !> Default-off causality probe for HFB-91.  In the unsafe WEL-backed
