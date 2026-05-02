@@ -67,5 +67,10 @@
     "final_observable_compare_result": "overall_max_abs_diff_vs_cpu=0.000e+00; finite_range_direct, finite_range_exchange, finite_range_total, finite_range_pairing, coulomb_total, coulomb_direct, coulomb_exchange, coulomb_pairing, and total_energy deltas all 0.000e+00"
   },
   "residency_interpretation": "Non-promotion boundary. The diagnostic gate exists and is keyed to the WEL-backed blocked restart selected-QP phase, but it proves the current route is CPU-owned: use_device=F, qp_sync=F, score_active=F, zero H2D/D2H, tiny_bursts, and slower than CPU. This must not count as odd-A/odd-odd GPU residency, automatic blocking scan readiness, or speedup evidence.",
-  "next_minimal_step": "If HFB-91 continues, the next implementation target is to make use_device_hfb_build true for the WEL-backed blocked restart phase only behind a default-off unsafe/repair switch, then shadow selected-QP metadata and rho-rho packed-index-1 feedback before considering device-owned blocking promotion."
+  "follow_up_unsafe_device_attempt": {
+    "metadata": "metadata/hfb91_unsafe_wel_device_blocking_attempt.json",
+    "opt_in": "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1",
+    "result": "The follow-up unsafe opt-in made the WEL-backed selected-QP phase device-owned (`use_device=T`, `qp_sync=T`, `block_ready=T`, `score_active=T`) but is rejected for promotion because rows still fail (`200/106`), timing is slower (`48.8 s` versus CPU `9.2 s`), and the rho-rho packed-index-1 weighted density-moment delta reappears."
+  },
+  "next_minimal_step": "Keep defaults CPU-owned and do not broaden to automatic blocking scans. The next implementation target is the rho-rho weighted density-moment feedback under the now-authoritative WEL-backed device blocking loop, especially neutron particle-hole packed index 1 and its strict convergence-tail propagation."
 }

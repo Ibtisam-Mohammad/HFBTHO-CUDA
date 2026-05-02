@@ -5,6 +5,7 @@
   "validation_scope": "cr51_d1s_n08_blockn_specific_post_hfb100_current_source",
   "source_code_changes": false,
   "follow_up_metadata": "metadata/hfb91_blocking_qp_gate_trace.json",
+  "unsafe_device_attempt_metadata": "metadata/hfb91_unsafe_wel_device_blocking_attempt.json",
   "build_required": true,
   "build_command": "make -C code/src all USE_GPU=1 -B",
   "build_result": "success with existing CUDA unused-variable warnings",
@@ -82,6 +83,13 @@
     "cr51_trace": "audit_runs/hfb91_qpgate_v2_cr51_blockn_guarded_wel_20260502: status=0, ended_without_errors, elapsed=17.1s, ehfb=-552.739449, rows=106/106, energy_diff=0, gpu=tiny_bursts, H2D/D2H=0.000/0.000 MiB.",
     "comparison": "suite compare reports speedup=0.538 versus CPU, rows=106/106, energy_diff=0; final-observable compare reports overall_max_abs_diff_vs_cpu=0.000e+00 with selected finite-range, Coulomb, and total-energy component deltas 0.",
     "gate_result": "The new selected-QP gate lines report iparenti=-1, wel=T, block_optin=T, use_device=F, qp_sync=F, block_ready=F, score_active=F, reason=cpu_owned_use_device_false_or_guarded. This resolves the missing diagnostic but confirms the route is still CPU-owned and cannot count as blocking residency."
+  },
+  "follow_up_unsafe_device_attempt": {
+    "source_change": "HFB-91 added default-off HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE to bypass the fail-closed WEL blocking guard only when the existing WEL-backed blocking trace gate is active.",
+    "smoke": "audit_runs/hfb91_unsafe_wel_device_cr50_smoke_20260502: status=0, ended_without_errors, elapsed=19.3s, ehfb=-542.724908, rows=70/0, gpu=sustained, H2D/D2H=0.175/18.889 MiB.",
+    "cr51_trace": "audit_runs/hfb91_unsafe_wel_device_cr51_blockn_20260502: status=0, ended_without_errors, elapsed=48.8s, ehfb=-552.739449, energy_diff=0, rows=200/106, row_status=1, gpu=bursty, H2D/D2H=5.622/12.181 MiB.",
+    "comparison": "suite compare reports speedup=0.189 versus CPU and strict-row failure; final-observable compare reports overall_max_abs_diff_vs_cpu=1.000e-06 with total_energy and selected finite-range/Coulomb component deltas 0.",
+    "gate_result": "The unsafe opt-in now reaches device-owned selected-QP blocking for the representative neutron block: use_device=T, qp_sync=T, block_ready=T, score_active=T, unsafe=T, and reason=device_owned_block_gpu_scoring_authoritative. It is still rejected because strict rows fail and the rho-rho packed-index-1 weighted density-moment delta reappears."
   },
   "source_level_blocker": {
     "file": "code/src/hfbtho_solver.f90",

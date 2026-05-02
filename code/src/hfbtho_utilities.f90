@@ -158,6 +158,8 @@ Module HFBTHO_utilities
   Logical, Save :: block_hfbdiag_gpu_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_trace_initialized = .False.
   Logical, Save :: block_hfbdiag_wel_trace_enabled = .False.
+  Logical, Save :: block_hfbdiag_wel_device_unsafe_initialized = .False.
+  Logical, Save :: block_hfbdiag_wel_device_unsafe_enabled = .False.
   Logical, Save :: hfbdiag_gpu_large_initialized = .False.
   Logical, Save :: hfbdiag_gpu_large_enabled = .False.
   Logical, Save :: hfbdiag_gpu_large_device_qp_initialized = .False.
@@ -810,6 +812,22 @@ Contains
     Call init_block_hfbdiag_wel_trace()
     block_hfbdiag_wel_trace_is_enabled = block_hfbdiag_wel_trace_enabled
   End Function block_hfbdiag_wel_trace_is_enabled
+  !=======================================================================
+  !> Initialize the explicit unsafe WEL-backed blocking device-HFB opt-in
+  !=======================================================================
+  Subroutine init_block_hfbdiag_wel_device_unsafe()
+    If(block_hfbdiag_wel_device_unsafe_initialized) Return
+    block_hfbdiag_wel_device_unsafe_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE', block_hfbdiag_wel_device_unsafe_enabled)
+    block_hfbdiag_wel_device_unsafe_initialized = .True.
+  End Subroutine init_block_hfbdiag_wel_device_unsafe
+  !=======================================================================
+  !> True only for explicit unsafe WEL-backed blocking device-HFB probes
+  !=======================================================================
+  Logical Function block_hfbdiag_wel_device_unsafe_is_enabled()
+    Call init_block_hfbdiag_wel_device_unsafe()
+    block_hfbdiag_wel_device_unsafe_is_enabled = block_hfbdiag_wel_device_unsafe_enabled
+  End Function block_hfbdiag_wel_device_unsafe_is_enabled
   !=======================================================================
   !> Initialize the opt-in large-basis HFB diagonalization GPU switch
   !=======================================================================
