@@ -306,7 +306,7 @@ Contains
     Use HFBTHO_Gauss, Only : nghl
     Use HFBTHO_utilities, Only : read_wel_upstream_trace_in_range, read_wel_feedback_trace_in_range, &
          read_wel_feedback_trace_matrix_report, read_wel_feedback_trace_matrix_delta_report, &
-         read_wel_feedback_trace_marker, read_wel_full_device_loop_is_enabled, &
+         read_wel_feedback_trace_marker, read_wel_full_device_loop_is_enabled, read_wel_broyden_trace_in_range, &
          block_hfbdiag_wel_device_unsafe_is_enabled, block_hfbdiag_wel_device_proton_hfbqp_is_enabled, &
          block_hfbdiag_wel_device_residual_broyden_is_enabled
     Use HFBTHO, Only : nrx,nlx,nbx,nzx,nttx,nzzx,nox,nzz,nrr,nll,nss,noo,ia,id,rk,ak,nz,nr,ns,nl,icou,allibro, &
@@ -316,8 +316,10 @@ Contains
     ! Debug Temp Array
     Real(pr), Allocatable :: gamma_gpu_temp(:,:)
     Real(pr), Allocatable :: gamma_gpu_dir(:,:), gamma_gpu_exc(:,:), delta_gpu_dir(:,:)
+    Real(pr), Allocatable :: block_gamdel_gamma_dir(:,:), block_gamdel_gamma_exc(:,:), block_gamdel_delta_dir(:,:)
     Real(pr), Allocatable :: coulf_gpu_dir(:,:), coulf_gpu_exc(:,:), coulf_gpu_d_dir(:,:), brout_gpu(:)
     Real(pr), Allocatable :: brout_host_base(:), brout_gpu_base(:)
+    Real(pr), Allocatable :: block_gamdel_brout_base(:), block_gamdel_brout_after(:)
     Real(pr), Allocatable :: rk_device_trace(:,:), ak_device_trace(:,:)
     Real(pr), Allocatable :: ro_device_trace(:,:), tau_device_trace(:,:), dro_device_trace(:,:)
     Real(pr), Allocatable :: dj_device_trace(:,:), aka_device_trace(:,:)
@@ -347,6 +349,8 @@ Contains
     Logical :: read_wel_upstream_trace_active
     Logical :: read_wel_feedback_trace_active
     Logical :: block_residual_broyden_field_requested
+    Logical :: block_gamdel_producer_trace_requested
+    Logical :: block_gamdel_producer_trace_active
     Logical :: debug_gogny_sums
     Logical :: gpu_stage_trace_enabled
     Integer(ipr) :: gogny_gpu_shadow_iteration
@@ -413,6 +417,8 @@ Contains
     read_wel_upstream_trace_active = .False.
     read_wel_feedback_trace_active = .False.
     block_residual_broyden_field_requested = .False.
+    block_gamdel_producer_trace_requested = .False.
+    block_gamdel_producer_trace_active = .False.
     env_value = ''
     env_length = 0
     env_status = 0
@@ -508,6 +514,18 @@ Contains
          Any(nkblo_INI /= 0) .And. block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
          block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &
          block_hfbdiag_wel_device_residual_broyden_is_enabled()
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_GAMDEL_TRACE', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          block_gamdel_producer_trace_requested = .True.
+       End Select
+    End If
+    block_gamdel_producer_trace_active = block_residual_broyden_field_requested .And. &
+         block_gamdel_producer_trace_requested .And. read_wel_broyden_trace_in_range(iiter)
     If(gogny_gpu_shadow .And. ((.Not. wel_file_read_attempted) .Or. read_wel_shadow_enabled) .And. &
          (numberCons == 0)) use_gpu_gogny_path = .True.
     If(read_wel_case .And. read_wel_shadow_enabled .And. (.Not. gogny_gpu_shadow)) Then
@@ -792,6 +810,10 @@ Contains
              brout_host_base(:) = brout(:)
              Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout_gpu_base)
           End If
+          If(block_gamdel_producer_trace_active) Then
+             Allocate(block_gamdel_brout_base(Size(brout)))
+             Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, block_gamdel_brout_base)
+          End If
           
           ! [PHASE 3B] Execute GPU Packing
           Call gpu_pack_brout(Int(ntx,C_Int), Int(nbx,C_Int), Int(ndx,C_Int), Int(nhhdim,C_Int), &
@@ -822,6 +844,23 @@ Contains
              Call gpu_get_matrix_d2h(Int(Size(coulf_d_dir,1), C_Int), Int(Size(coulf_d_dir,2), C_Int), d_coulf_d_dir, coulf_gpu_d_dir)
              Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout_gpu)
              gogny_gpu_shadow_ready = .True.
+          End If
+          If(block_gamdel_producer_trace_active) Then
+             Allocate(block_gamdel_gamma_dir(Size(gamma_g_dir,1), Size(gamma_g_dir,2)))
+             Allocate(block_gamdel_gamma_exc(Size(gamma_g_exc,1), Size(gamma_g_exc,2)))
+             Allocate(block_gamdel_delta_dir(Size(delta_g_dir,1), Size(delta_g_dir,2)))
+             Allocate(block_gamdel_brout_after(Size(brout)))
+             Call gpu_get_matrix_d2h(Int(Size(gamma_g_dir,1), C_Int), Int(Size(gamma_g_dir,2), C_Int), &
+                  d_gamma_g_dir, block_gamdel_gamma_dir)
+             Call gpu_get_matrix_d2h(Int(Size(gamma_g_exc,1), C_Int), Int(Size(gamma_g_exc,2), C_Int), &
+                  d_gamma_g_exc, block_gamdel_gamma_exc)
+             Call gpu_get_matrix_d2h(Int(Size(delta_g_dir,1), C_Int), Int(Size(delta_g_dir,2), C_Int), &
+                  d_delta_g_dir, block_gamdel_delta_dir)
+             Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, block_gamdel_brout_after)
+             Call block_gamdel_producer_trace_report(iiter, block_gamdel_gamma_dir, block_gamdel_gamma_exc, &
+                  block_gamdel_delta_dir, block_gamdel_brout_base, block_gamdel_brout_after)
+             Deallocate(block_gamdel_gamma_dir, block_gamdel_gamma_exc, block_gamdel_delta_dir)
+             Deallocate(block_gamdel_brout_base, block_gamdel_brout_after)
           End If
 
           ! The packed Gogny contribution stays device-resident on the normal GPU
@@ -1539,6 +1578,126 @@ Contains
 9999 Continue
 
   End Subroutine gamdel_gogny
+  !======================================================================
+  !> HFB-101 debug-only trace for finite-range device accumulation over the
+  !> blocking/WEL local-pack base.  This is intentionally passive: it reads
+  !> device buffers after gpu_pack_brout() and does not run CPU finite-range
+  !> comparison loops or alter solver ownership.
+  !======================================================================
+  Subroutine block_gamdel_producer_trace_report(iter, gamma_dir, gamma_exc, delta_dir, brout_base, brout_after)
+    Use HFBTHO, Only : NB, ID, allibro, nbx, nhhdim, nkblo_INI
+    Integer(ipr), Intent(In) :: iter
+    Real(pr), Intent(In) :: gamma_dir(:,:), gamma_exc(:,:), delta_dir(:,:)
+    Real(pr), Intent(In) :: brout_base(:), brout_after(:)
+
+    Integer(ipr), Parameter :: n_targets = 6_ipr
+    Integer(ipr), Dimension(n_targets) :: targets
+    Integer(ipr) :: itarget, target_idx, local_idx, ib, nd, i, n1, n2, n12, field_col
+    Integer(ipr) :: target_ib, target_n1, target_n2, block_n, block_p
+    Logical :: found, is_proton_ph
+    Character(Len=16) :: lane, branch
+    Real(pr) :: base_value, after_value, increment
+    Real(pr) :: dir_value, exc_value, pair_value, total_value
+    Real(pr) :: dir_col_sum, exc_col_sum, pair_col_sum
+
+    targets = (/ 1_ipr, 326_ipr, 746_ipr, 328_ipr, 536_ipr, 1334_ipr /)
+    block_n = 0_ipr
+    block_p = 0_ipr
+    If(Size(nkblo_INI, 1) >= 1 .And. Size(nkblo_INI, 2) >= 1) block_n = nkblo_INI(1, 1)
+    If(Size(nkblo_INI, 1) >= 2 .And. Size(nkblo_INI, 2) >= 1) block_p = nkblo_INI(2, 1)
+
+    Do itarget = 1, n_targets
+       target_idx = targets(itarget)
+       If(target_idx <= 0 .Or. target_idx > Size(brout_after)) Cycle
+       found = .False.
+       is_proton_ph = .False.
+       lane = 'n_ph'
+       branch = 'none'
+       local_idx = target_idx
+       If(target_idx > nhhdim .And. target_idx <= 2 * nhhdim) Then
+          is_proton_ph = .True.
+          lane = 'p_ph'
+          local_idx = target_idx - nhhdim
+       Else If(target_idx > nhhdim) Then
+          lane = 'unsupported'
+       End If
+
+       target_ib = 0
+       target_n1 = 0
+       target_n2 = 0
+       If(local_idx > 0 .And. local_idx <= nhhdim) Then
+          Do ib = 1, NB
+             nd = ID(ib)
+             i = allibro(ib)
+             Do n1 = 1, nd
+                Do n2 = 1, n1
+                   i = i + 1
+                   If(i == local_idx) Then
+                      target_ib = ib
+                      target_n1 = n1
+                      target_n2 = n2
+                      found = .True.
+                      Exit
+                   End If
+                End Do
+                If(found) Exit
+             End Do
+             If(found) Exit
+          End Do
+       End If
+
+       base_value = brout_base(target_idx)
+       after_value = brout_after(target_idx)
+       increment = after_value - base_value
+       If(.Not. found) Then
+          Write(*,*) '[BLOCK_GAMDEL_PRODUCER]', 'iter=', iter, 'idx=', target_idx, 'lane=', Trim(lane), &
+               'mapped=', found, 'base=', base_value, 'after=', after_value, 'increment=', increment
+          Call Flush(6)
+          Cycle
+       End If
+
+       ib = target_ib
+       nd = ID(ib)
+       n1 = target_n1
+       n2 = target_n2
+       n12 = n1 + (n2 - 1) * nd
+       field_col = ib
+       If(is_proton_ph) field_col = ib + nbx
+       If(n1 == n2) Then
+          branch = 'same_diag'
+       Else
+          branch = 'offdiag'
+       End If
+
+       dir_value = zero
+       exc_value = zero
+       pair_value = zero
+       total_value = zero
+       dir_col_sum = zero
+       exc_col_sum = zero
+       pair_col_sum = zero
+       If(field_col >= 1 .And. field_col <= Size(gamma_dir,2)) Then
+          dir_col_sum = Sum(gamma_dir(:, field_col))
+          exc_col_sum = Sum(gamma_exc(:, field_col))
+          pair_col_sum = Sum(delta_dir(:, field_col))
+          If(n12 >= 1 .And. n12 <= Size(gamma_dir,1)) Then
+             dir_value = gamma_dir(n12, field_col)
+             exc_value = gamma_exc(n12, field_col)
+             pair_value = delta_dir(n12, field_col)
+             total_value = dir_value + exc_value
+          End If
+       End If
+
+       Write(*,*) '[BLOCK_GAMDEL_PRODUCER]', 'iter=', iter, 'idx=', target_idx, 'ib=', target_ib, &
+            'n1=', target_n1, 'n2=', target_n2, 'n12=', n12, 'lane=', Trim(lane), &
+            'branch=', Trim(branch), 'field_col=', field_col, 'block_n=', block_n, 'block_p=', block_p, &
+            'base=', base_value, 'after=', after_value, 'increment=', increment, &
+            'gogny_dir=', dir_value, 'gogny_exc=', exc_value, 'gogny_total=', total_value, &
+            'gogny_pair_slot=', pair_value, 'dir_col_sum=', dir_col_sum, 'exc_col_sum=', exc_col_sum, &
+            'pair_col_sum=', pair_col_sum
+       Call Flush(6)
+    End Do
+  End Subroutine block_gamdel_producer_trace_report
   !======================================================================
   !> Print CPU/GPU finite-range field comparison for shadow diagnostics.
   !======================================================================
