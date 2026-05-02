@@ -1,0 +1,140 @@
+{
+  "issue": "HFB-91",
+  "date_utc": "2026-05-02",
+  "baseline_commit": "211562b9245030bf823ce5b24e6dcef9783c8202",
+  "current_evidence": "metadata/hfb91_upstream_field_producer_trace.json",
+  "worktree_status_at_decision": {
+    "dirty_paths": [
+      "code/src/hfbtho_gpu"
+    ],
+    "interpretation": "generated GPU executable only; not committed"
+  },
+  "decision": {
+    "type": "source_level_blocker",
+    "implemented_this_turn": false,
+    "validation_rerun_this_turn": false,
+    "reason_no_validation_rerun": "No solver behavior or instrumentation changed in this turn; the latest Cr50 smoke, guarded Cr51, and unsafe Cr51 validation remains metadata/hfb91_upstream_field_producer_trace.json.",
+    "summary": "HFB-91 cannot be completed by another mixed CPU-compatible restore or D2H bridge. The strict-row blocker is localized to upstream residual-field producer drift under the unsafe WEL-backed neutron+proton device-HFB/QP loop, and the next implementation must make the blocking residual-field producer plus residual/Broyden update consistently device-owned or explicitly reject that residency path."
+  },
+  "latest_rejected_run": {
+    "case": "cr51_d1s_n08_blockn_specific",
+    "ownership_probe": "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 with neutron+proton device HFB/QP and producer trace",
+    "row_status": "191/106",
+    "energy_diff": 0.0,
+    "overall_max_abs_diff_vs_cpu": 1.756e-08,
+    "elapsed_s": 88.9,
+    "cpu_elapsed_s": 9.2,
+    "h2d_mib": 10.463,
+    "d2h_mib": 89.822,
+    "interpretation": "Rejected: final observables/components are clean, but strict rows fail, runtime is slower, transfer volume is high, and residual-field/Broyden residency is not coherent."
+  },
+  "validation_reused_from_current_evidence": {
+    "metadata": "metadata/hfb91_upstream_field_producer_trace.json",
+    "build": {
+      "command": "make -C code/src all USE_GPU=1 -B",
+      "result": "passed with existing CUDA unused-variable warnings"
+    },
+    "commands": {
+      "smoke": "metadata/hfb91_upstream_field_producer_trace.json:commands.smoke",
+      "guarded_cr51": "metadata/hfb91_upstream_field_producer_trace.json:commands.guarded_cr51",
+      "unsafe_cr51": "metadata/hfb91_upstream_field_producer_trace.json:commands.unsafe_cr51",
+      "guarded_compare": "metadata/hfb91_upstream_field_producer_trace.json:commands.guarded_compare",
+      "unsafe_compare": "metadata/hfb91_upstream_field_producer_trace.json:commands.unsafe_compare",
+      "observable_compare": "metadata/hfb91_upstream_field_producer_trace.json:commands.observable_compare"
+    },
+    "runs": {
+      "cr50_smoke": "ended_without_errors, 22.4 s, sustained GPU, active10 90.0%, max_mem 2660 MiB, H2D/D2H 0.179/22.112 MiB",
+      "guarded_cr51": "ended_without_errors, 106/106 rows, row_status 0, 17.6 s, tiny_bursts, max_mem 2588 MiB, H2D/D2H 0.000/0.000 MiB, CPU-owned boundary evidence",
+      "unsafe_cr51": "ended_without_errors, 191/106 rows, row_status 1, 88.9 s, sustained GPU, active10 89.0%, max_mem 2635 MiB, H2D/D2H 10.463/89.822 MiB, rejected"
+    },
+    "comparisons": {
+      "guarded_vs_cpu": "rows=106/106, energy_diff=0, speedup=0.523x, H2D/D2H=0.000/0.000 MiB",
+      "unsafe_vs_cpu": "rows=191/106, row_status=1, energy_diff=0, speedup=0.103x, H2D/D2H=10.463/89.822 MiB",
+      "final_observables_components": "overall_max_abs_diff_vs_cpu=1.756e-08; selected finite-range direct/exchange/total/pairing, pairing-energy, Coulomb, particle-number, radius/multipole, and total-energy components clean at printed precision"
+    }
+  },
+  "mapped_active_residual": {
+    "iteration_label": "42B",
+    "idx": 1,
+    "lane": "n_ph",
+    "ib": 1,
+    "n1": 1,
+    "n2": 1,
+    "branch": "same_up",
+    "unsafe_minus_guarded": {
+      "brout_delta": 8.785178806647309e-09,
+      "brin_delta": -3.34651417688292e-10,
+      "residual_delta": 9.119830224335601e-09,
+      "vn_delta": 6.14218720329518e-09,
+      "vhbn_delta": 0.0,
+      "gogny_dir_delta": 2.8092870252294233e-09,
+      "gogny_exc_delta": -1.6629542187729385e-10,
+      "gogny_total_delta": 2.6429916033521295e-09,
+      "rk_entry_delta": 9.614531393253856e-14,
+      "rk_block_wsum_delta": -3.277648374933051e-09,
+      "ak_entry_delta": -4.6160942526787824e-12,
+      "ak_block_wsum_delta": -1.4477005866602965e-08
+    },
+    "excluded_by_prior_evidence": [
+      "active-vector packing",
+      "constraint insertion/removal",
+      "candidate scoring and selected-state metadata",
+      "density shadow population",
+      "QP column readback and same-input device HFB/QP arithmetic",
+      "stale brin_ready metadata",
+      "CPU Broyden entry D2H synchronization"
+    ]
+  },
+  "source_barriers": [
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "function": "field",
+      "lines": "7350-7352",
+      "barrier": "The GPU local-field path requires no WEL/restart and no blocking: large_gogny_gpu_field_active excludes wel_file_read_attempted and Any(nkblo_INI /= 0). The exact blocking/WEL local vn producer therefore remains host-owned."
+    },
+    {
+      "file": "code/src/hfbtho_gpu_field.cu",
+      "function": "k_field_skyrme/gpu_launch_field_skyrme",
+      "lines": "5-152",
+      "barrier": "The existing local-field CUDA kernel is not an exact replacement for the host field() path used by blocked WEL residual production; it is currently gated away from blocking and cannot simply be enabled as a residency repair."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "function": "gamdel",
+      "lines": "8228-8239",
+      "barrier": "The GPU local-field pack path excludes Any(nkblo_INI /= 0), so blocking finite-range runs fall back to CPU brout packing before residual/Broyden ownership can be coherent."
+    },
+    {
+      "file": "code/src/hfbtho_gogny.f90",
+      "function": "gamdel_gogny",
+      "lines": "423, 458-501, 516",
+      "barrier": "READ/WEL finite-range GPU field is opt-in and blocking finite-range is forced CPU-owned unless shadow/debug; authoritative blocking WEL Gogny direct/exchange production is not currently supported."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "function": "gamdel",
+      "lines": "8678-8789",
+      "barrier": "The unsafe blocking/WEL path copies device brout back for CPU mixing and then calls CPU broyden_min, which is a mixed ownership bridge rather than residual/Broyden residency."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "function": "gamdel",
+      "lines": "8792-8795",
+      "barrier": "The production GPU Broyden gate explicitly excludes WEL/restart and Any(nkblo_INI /= 0), so blocking WEL cannot enter a coherent GPU Broyden path by enabling the existing production switch."
+    },
+    {
+      "file": "code/src/hfbtho_gpu_kernels.cu",
+      "function": "gpu_broyden_update",
+      "lines": "1021-1489",
+      "barrier": "A device Broyden implementation exists, but using it for blocking WEL would still be mixed unless d_brout and d_brin are produced and consumed authoritatively on device through the blocking residual-field path."
+    }
+  ],
+  "smallest_coherent_write_boundary": [
+    "Implement an exact device-owned blocking/WEL local-field producer for active p-h entries, including the mapped local neutron vn contribution and required companion local-field arrays from resident density inputs.",
+    "Make blocking/WEL finite-range direct/exchange field production authoritative on device from resident rk/ak and Gogny constants, not a shadow or CPU-fed brout reconstruction.",
+    "Construct the active brout-brin residual vector and convergence si from device-owned brout/brin for the selected WEL-backed blocking phase.",
+    "Update Broyden history on device, or define one consistent ownership transition that does not add broad D2H readback or CPU-compatible fallback as residency evidence.",
+    "Keep host output limited to final reporting or explicitly labelled diagnostics until strict rows, final observables/components, timing, transfer, and residency all pass."
+  ],
+  "next_action": "Keep HFB-91 active or create a narrow child implementation slice for consistently device-owned blocking residual-field plus residual/Broyden semantics. Do not continue with trace-only mixed CPU restore probes unless new evidence contradicts the upstream residual-field localization."
+}
