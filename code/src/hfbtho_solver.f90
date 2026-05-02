@@ -1758,7 +1758,8 @@ Contains
 		                                 qpvec_column_shadow_target_matches, qpvec_column_shadow_column_target, qpvec_column_shadow_is_enabled, &
 		                                 rkak_golden_mode_is_enabled, qpvec_shadow_is_enabled, block_golden_target_matches, block_golden_handle, &
 		                                   block_gpu_takeover_is_enabled, block_gpu_compare_is_enabled, hfbdiag_gpu_is_enabled, block_hfbdiag_gpu_is_enabled, block_hfbdiag_wel_trace_is_enabled, &
-                                           block_hfbdiag_wel_device_unsafe_is_enabled, hfbdiag_gpu_large_is_enabled, &
+                                           block_hfbdiag_wel_device_unsafe_is_enabled, block_hfbdiag_wel_device_proton_qp_sync_is_enabled, &
+                                           hfbdiag_gpu_large_is_enabled, &
 		                                   force_cpu_densit_is_enabled, hfbdiag_gpu_large_device_qp_is_enabled, metadata_rkak_shadow_is_enabled, &
 		                                   metadata_rkak_shadow_target_matches, hfbdiag_trace_is_enabled, densit_gpu_large_is_enabled, &
                                            gogny_residency_trace_is_enabled, read_wel_full_device_loop_is_enabled, &
@@ -1801,7 +1802,8 @@ Contains
                    qpvec_column_shadow_ready, negative_coulomb_cpu_owned, read_wel_full_device_loop_active, read_wel_feedback_trace_active, &
 	                   block_hfb_shadow_active, &
 	                   block_hfbdiag_wel_trace_active, block_hfbdiag_wel_guarded, block_hfbdiag_wel_device_unsafe, &
-                       block_qp_device_block_ready, block_qp_norm_bridge_active, block_qp_norm_cpu_input_active
+                       block_qp_device_block_ready, block_qp_norm_bridge_active, block_qp_norm_cpu_input_active, &
+                       block_hfbdiag_wel_device_proton_qp_sync
     Character(Len=1) :: char1,char2,char3
     Character(Len=64) :: block_restart_qp_gate_reason
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
@@ -1881,6 +1883,7 @@ Contains
     block_hfbdiag_wel_trace_active = .False.
     block_hfbdiag_wel_guarded = .False.
     block_hfbdiag_wel_device_unsafe = .False.
+    block_hfbdiag_wel_device_proton_qp_sync = .False.
     block_qp_device_block_ready = .False.
     block_qp_norm_bridge_active = .False.
     block_qp_norm_cpu_input_active = .False.
@@ -1911,6 +1914,8 @@ Contains
     block_hfbdiag_wel_trace_active = blocking_hfbdiag_gpu_optin .And. wel_file_read_attempted .And. &
          (.Not. read_wel_full_device_loop_active) .And. block_hfbdiag_wel_trace_is_enabled()
     block_hfbdiag_wel_device_unsafe = block_hfbdiag_wel_trace_active .And. block_hfbdiag_wel_device_unsafe_is_enabled()
+    block_hfbdiag_wel_device_proton_qp_sync = Any(nkblo_INI /= 0) .And. wel_file_read_attempted .And. &
+         block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_proton_qp_sync_is_enabled()
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
          (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active) .And. (numberCons == 0) .And. &
          (.Not. projection_like_runtime) .And. &
@@ -3938,6 +3943,28 @@ Contains
 	          End If
 	          End If
 	    End If
+#endif
+
+#if defined(USE_GPU)
+    If(block_hfbdiag_wel_device_proton_qp_sync .And. (it == 2) .And. (icanon == 0) .And. &
+         (numberCons == 0) .And. (.Not. projection_like_runtime) .And. (.Not. switch_on_temperature)) Then
+       ! HFB-91 diagnostic/probe only: the unsafe WEL-backed neutron
+       ! selected-QP path can live-sync neutron QP columns to persistent
+       ! device buffers, while the proton hfbdiag pass remains CPU-owned.
+       ! Mirror the finalized CPU proton QP columns into the same persistent
+       ! device buffers so densit() can perform a cross-isospin device-density
+       ! shadow. This is not a production ownership claim.
+       Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, &
+            'block_density_shadow.proton_qp_sync')
+       If(hfbdiag_trace_enabled_local) Then
+          Write(*,'(a,6(a,i0,1x),4(a,l1,1x))') '[BLOCK_DEVICE_DENSITY_PROTON_SYNC]', &
+               'iter=', iiter, 'it=', it, 'kl=', kl, 'klmax=', klmax(it), 'keyblo=', keyblo(it), &
+               'nkblo_ini=', nkblo_INI(1,1), 'unsafe=', block_hfbdiag_wel_device_unsafe_is_enabled(), &
+               'sync_env=', block_hfbdiag_wel_device_proton_qp_sync_is_enabled(), &
+               'qp_ready_n=', gpu_state_qp_is_ready(1), 'qp_ready_p=', gpu_state_qp_is_ready(2)
+          Call Flush(6)
+       End If
+    End If
 #endif
 
 #if defined(USE_GPU)

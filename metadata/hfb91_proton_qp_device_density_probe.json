@@ -1,0 +1,198 @@
+{
+  "issue": "HFB-91",
+  "date_utc": "2026-05-02",
+  "base_commit": "0a963da03becb7b40fa3dd145a1b6f78763b64cc",
+  "classification": "proton_qp_device_density_shadow_populated_but_unsafe_path_rejected",
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "code/src/hfbtho_utilities.f90"
+    ],
+    "summary": "Added default-off HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1. Under the existing unsafe WEL-backed selected-QP probe and density shadow, the finalized CPU proton QP columns are mirrored into persistent device QP buffers so densit() can perform a cross-isospin device density/normalization shadow. This is diagnostic/shadow-only, requires HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1, and does not change production defaults, ro, brin, hfbdiag behavior, automatic blocking scans, or promotion gates."
+  },
+  "scope": {
+    "case": "cr51_d1s_n08_blockn_specific",
+    "representative_point": {
+      "packed_index": 1,
+      "ib": 1,
+      "n1": 1,
+      "n2": 1,
+      "ihli": 81
+    },
+    "selected_blocking_phase": "WEL-backed blocked restart selected-QP phase",
+    "automatic_blocking_scans": "out_of_scope",
+    "mixed_restore_envs": "disabled for main unsafe run"
+  },
+  "opt_in_environment": {
+    "ownership_probe": "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1",
+    "density_shadow_probe": "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW=1",
+    "proton_qp_sync_probe": "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1",
+    "default_behavior": "safe CPU-owned guarded path unchanged"
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "status": "passed",
+    "notes": "Existing CUDA unused-variable warnings only."
+  },
+  "commands": {
+    "smoke": "python tools/gpu_serial_run.py --name hfb91-proton-sync-v1-cr50-smoke -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_proton_sync_v1_cr50_smoke_20260502",
+    "guarded_cr51": "python tools/gpu_serial_run.py --name hfb91-proton-sync-v1-cr51-guarded -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_proton_sync_v1_cr51_guarded_20260502",
+    "unsafe_cr51": "python tools/gpu_serial_run.py --name hfb91-proton-sync-v1-cr51-unsafe -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_proton_sync_v1_cr51_unsafe_20260502",
+    "guarded_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_proton_sync_v1_cr51_guarded_20260502/suite_summary.tsv",
+    "unsafe_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_proton_sync_v1_cr51_unsafe_20260502/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded_proton_sync=audit_runs/hfb91_proton_sync_v1_cr51_guarded_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run unsafe_proton_sync=audit_runs/hfb91_proton_sync_v1_cr51_unsafe_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "runs": {
+    "cr50_smoke": {
+      "output_root": "audit_runs/hfb91_proton_sync_v1_cr50_smoke_20260502",
+      "status": "ended_without_errors",
+      "elapsed_sec": 16.8,
+      "energy": -542.724908,
+      "rows": "62/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "active10_pct": 94.1,
+      "max_mem_mib": 2638,
+      "h2d_mib": 0.173,
+      "d2h_mib": 16.741
+    },
+    "guarded_cr51": {
+      "output_root": "audit_runs/hfb91_proton_sync_v1_cr51_guarded_20260502",
+      "status": "ended_without_errors",
+      "elapsed_sec": 17.6,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "106/106",
+      "row_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "active10_pct": 0.0,
+      "max_mem_mib": 2566,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "trace_activation": {
+        "BLOCK_DEVICE_DENSITY_PROTON_SYNC": "not material because unsafe path is disabled",
+        "BLOCK_DEVICE_DENSITY_SHADOW": "no selected unsafe density shadow"
+      },
+      "interpretation": "CPU-owned guarded boundary evidence only. The proton QP sync switch is inert for residency without the unsafe ownership probe."
+    },
+    "unsafe_cr51_proton_sync_shadow": {
+      "output_root": "audit_runs/hfb91_proton_sync_v1_cr51_unsafe_20260502",
+      "status": "ended_without_errors",
+      "elapsed_sec": 48.8,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "200/106",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "active10_pct": 75.0,
+      "max_mem_mib": 2613,
+      "h2d_mib": 11.195,
+      "d2h_mib": 13.937,
+      "trace_activation": {
+        "BLOCK_DEVICE_DENSITY_PROTON_SYNC": "fires for proton passes including iter=41",
+        "BLOCK_DEVICE_DENSITY_SHADOW": "selected unsafe density shadow now contains neutron and proton device QP contributions"
+      },
+      "top_transfers": [
+        "D2H:hfbdiag.qp_v_columns:5.9MiB/5253x",
+        "D2H:hfbdiag.qp_u_columns:5.9MiB/5253x",
+        "H2D:hfbdiag.blocking_brin_seed:5.6MiB/138x",
+        "H2D:block_density_shadow.proton_qp_sync.RVqpP/RUqpP/KpwiP/KqpP/fT added by the new probe"
+      ],
+      "interpretation": "Rejected unsafe device-owned probe: proton device density shadow is now populated and matches host, but strict rows still fail, timing is slower than CPU, and the new H2D mirror is diagnostic rather than ownership evidence for CPU-generated proton HFB/QP state."
+    }
+  },
+  "comparison": {
+    "baseline": "audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny",
+    "guarded_vs_cpu": {
+      "baseline_sec": 9.2,
+      "candidate_sec": 17.6,
+      "speedup": 0.523,
+      "energy_diff": 0.0,
+      "rows": "106/106",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "unsafe_vs_cpu": {
+      "baseline_sec": 9.2,
+      "candidate_sec": 48.8,
+      "speedup": 0.189,
+      "energy_diff": 0.0,
+      "rows": "200/106",
+      "h2d_mib": 11.195,
+      "d2h_mib": 13.937
+    },
+    "final_observables_and_components": {
+      "overall_max_abs_diff_vs_cpu": 1e-06,
+      "guarded_max_abs_diff_vs_cpu": 0.0,
+      "unsafe_selected_components_clean_at_printed_precision": [
+        "pairing_energy",
+        "finite_range_direct",
+        "finite_range_exchange",
+        "finite_range_total",
+        "finite_range_pairing",
+        "coulomb_total",
+        "coulomb_direct",
+        "coulomb_exchange",
+        "coulomb_pairing",
+        "total_energy"
+      ],
+      "unsafe_printed_volume_rho_rho_diff": 1e-06,
+      "unsafe_sum_canonical_ev2_diff": 7.307e-09
+    }
+  },
+  "iter41_shadow_selected_phase": {
+    "state_n": 1,
+    "state_p": 0,
+    "proton_sync_trace": {
+      "iter": 41,
+      "it": 2,
+      "kl": 165,
+      "klmax": 165,
+      "keyblo": 0,
+      "nkblo_ini": 3,
+      "unsafe": true,
+      "sync_env": true,
+      "qp_ready_n_at_sync_site": false,
+      "qp_ready_p_at_sync_site": true
+    },
+    "host_raw_n": 0.12171480694614174,
+    "device_raw_n": 0.12171480694614174,
+    "delta_raw_n": 0.0,
+    "host_raw_p": 0.11871044905687618,
+    "device_raw_p": 0.11871044905687618,
+    "delta_raw_p": 0.0,
+    "host_norm_s_n": 27.000000000000025,
+    "device_norm_s_n": 27.000000000000025,
+    "delta_norm_s_n": 0.0,
+    "host_norm_s_p": 23.99999999837298,
+    "device_norm_s_p": 23.99999999837298,
+    "delta_norm_s_p": 0.0,
+    "host_piu_n": 1.9999999999999982,
+    "device_piu_n": 1.9999999999999982,
+    "delta_piu_n": 0.0,
+    "host_piu_p": 2.000000000135585,
+    "device_piu_p": 2.000000000135585,
+    "delta_piu_p": 0.0,
+    "host_final_n": 0.08516757583954576,
+    "device_final_n": 0.08516757583954578,
+    "delta_final_n": 1.3877787807814457e-17,
+    "host_final_p": 0.08306533467334999,
+    "device_final_p": 0.08306533467334998,
+    "delta_final_p": -1.3877787807814457e-17,
+    "host_rhorho_point": 6.5010997421638566,
+    "device_rhorho_point": 6.501099742163856,
+    "delta_rhorho_point": -8.881784197001252e-16,
+    "host_rhorho_aggregate": 105.09674773930399,
+    "device_rhorho_aggregate": 105.09674773930399,
+    "delta_rhorho_aggregate": 0.0
+  },
+  "diagnostic_conclusion": {
+    "proton_density_shadow": "The new proton QP sync populates persistent device QP buffers for the selected phase. Device raw proton density, norm_s_p, piu_p, final ro(81,p), rho-rho point, and aggregate rho-rho now match host densit() at roundoff.",
+    "row_and_physics_status": "The unsafe path remains strict-row divergent and slower. Final observables/components remain clean at printed precision except the known rho_rho/volume 1e-6 printed difference, which is not sufficient for promotion.",
+    "residency_interpretation": "This is a shadow mirror of CPU-generated proton HFB/QP data into device buffers, not a true device-owned proton HFB/QP producer. Because the rows still fail after cross-isospin density shadow is host/device clean, the remaining blocker is earlier shared-feedback ownership or CPU proton hfbdiag trajectory coupling, not missing device density/normalization arithmetic.",
+    "current_gap_notes": "Guarded/default/CPU fallback evidence is boundary evidence only. HFB-91 still needs a true device-owned odd-A/odd-odd blocking path or a source-level blocker explaining why residency is not possible."
+  },
+  "next_blocker": "Investigate earlier shared-feedback ownership into the WEL-backed blocked restart before CPU proton hfbdiag/QP generation, or implement a consistently device-owned proton HFB/QP producer for the blocking density/normalization path. Do not spend further turns on density-shadow population unless new evidence contradicts this result.",
+  "promotion_decision": "rejected_non_promotion_boundary",
+  "linear_state_recommendation": "keep HFB-91 active"
+}
