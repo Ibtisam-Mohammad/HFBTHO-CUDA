@@ -1,0 +1,116 @@
+{
+  "issue": "HFB-101",
+  "date_utc": "2026-05-02",
+  "baseline_commit": "761f560a1473550fe0559539b121f542e8b908c4",
+  "classification": "rejected_hypothesis_no_source_retained",
+  "hypothesis": "The first invalid blocked WEL device brout residual might be caused by the GPU local-pack kernel omitting the CPU kindhfb<0 Lipkin-Nogami p-h contribution two*(ala2*rk + diagonal_shift).",
+  "decision": "rejected_for_representative_cr51",
+  "reason": "The representative cr51_d1s_n08_blockn_specific run has Lipkin-Nogami OFF, so the attempted local-pack LN p-h repair is inactive and the HFB-101 opt-in reproduces the prior residual handoff failure.",
+  "source_handling": {
+    "temporary_files_touched": [
+      "code/src/hfbtho_gpu_bridge.f90",
+      "code/src/hfbtho_gpu_pack_skyrme.cu",
+      "code/src/hfbtho_solver.f90"
+    ],
+    "retained_source_change": false,
+    "rationale": "The temporary source change built, but it did not remove a real CPU-owned boundary for the active HFB-101 Cr51 path and was reverted before commit."
+  },
+  "commands": {
+    "build_with_temporary_patch": "make -C code/src all USE_GPU=1 -B",
+    "invalid_cr50_first_attempt": "python tools/gpu_serial_run.py --name hfb101-lnph-pack-v1-cr50-smoke -- python tools/gogny_truth_set.py run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb101_lnph_pack_v1_cr50_smoke_20260502",
+    "cr50_smoke": "python tools/gpu_serial_run.py --name hfb101-lnph-pack-v1b-cr50-smoke -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb101_lnph_pack_v1b_cr50_smoke_20260502",
+    "guarded_cr51": "python tools/gpu_serial_run.py --name hfb101-lnph-pack-v1-cr51-guarded -- env HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_lnph_pack_v1_cr51_guarded_20260502",
+    "optin_cr51": "python tools/gpu_serial_run.py --name hfb101-lnph-pack-v1-cr51-optin -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_FIELD_PARITY_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_HANDOFF_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_lnph_pack_v1_cr51_optin_20260502",
+    "invalid_brpack_shadow_ab": "python tools/gpu_serial_run.py --name hfb101-lnph-pack-v1-cr51-optin-brpack-shadow -- env ... HFBTHO_BRPACK_SHADOW=1 HFBTHO_BRPACK_ITER=1 ... --output-root audit_runs/hfb101_lnph_pack_v1_cr51_optin_brpack_shadow_20260502",
+    "truth_compare_guarded": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_lnph_pack_v1_cr51_guarded_20260502/suite_summary.tsv",
+    "truth_compare_optin": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_lnph_pack_v1_cr51_optin_20260502/suite_summary.tsv",
+    "observable_compare_guarded": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb101_lnph_pack_v1_cr51_guarded_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+    "observable_compare_optin": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb101_lnph_pack_v1_cr51_optin_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "validation": {
+    "invalid_cr50_first_attempt": {
+      "output_root": "audit_runs/hfb101_lnph_pack_v1_cr50_smoke_20260502",
+      "status": 1,
+      "reason": "invalid command used relative --exe code/src/hfbtho_gpu and failed before solver launch"
+    },
+    "cr50_smoke": {
+      "output_root": "audit_runs/hfb101_lnph_pack_v1b_cr50_smoke_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.7,
+      "energy": -542.724909,
+      "rows": "50/0",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.177,
+      "d2h_mib": 13.518
+    },
+    "guarded_cr51": {
+      "output_root": "audit_runs/hfb101_lnph_pack_v1_cr51_guarded_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "106/106",
+      "row_status": 0,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "elapsed_sec": 9.3,
+      "gpu_shape": "tiny_bursts",
+      "max_mem_mib": 2670,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "final_observable_max_diff_vs_cpu": 0.0
+    },
+    "optin_cr51": {
+      "output_root": "audit_runs/hfb101_lnph_pack_v1_cr51_optin_20260502",
+      "status": 0,
+      "wrapper_return_code": 1,
+      "solver_status": "nan_marker_seen",
+      "rows": "81/106",
+      "row_status": 1,
+      "first_diff": "row 1B, same as residual handoff evidence",
+      "tail_stop": "18B versus CPU/guarded 42N",
+      "energy": -542.724908,
+      "reference_energy": -552.739449,
+      "energy_diff": 10.014541,
+      "elapsed_sec": 19.5,
+      "cpu_elapsed_sec": 9.2,
+      "reported_speedup": 0.472,
+      "gpu_shape": "sustained",
+      "active10_pct": 76.5,
+      "max_mem_mib": 2764,
+      "h2d_mib": 9.224,
+      "d2h_mib": 2.106,
+      "top_transfers": [
+        "H2D:hfb101.pack_geometry.qhla:2.014 MiB/1 call",
+        "H2D:hfb101.pack_geometry.fi2d:2.014 MiB/1 call",
+        "H2D:hfb101.pack_geometry.fi1z:2.014 MiB/1 call",
+        "D2H:hfbdiag.qp_eigenvalues:0.684 MiB/9231 calls",
+        "D2H:hfbdiag.pn:0.662 MiB/9050 calls",
+        "D2H:hfbdiag.qp_v_columns:0.339 MiB/181 calls",
+        "D2H:hfbdiag.qp_u_columns:0.339 MiB/181 calls"
+      ],
+      "final_observable_component_status": "rejected: overall final observable max diff 7.795e+01; finite_range_total delta 7.795e+01; finite_range_direct delta 7.530e+01; pairing_energy delta 5.724e+00; total_energy delta 1.001e+01; requested particle numbers 26,24,50 versus CPU 27,24,51"
+    },
+    "invalid_brpack_shadow_ab": {
+      "output_root": "audit_runs/hfb101_lnph_pack_v1_cr51_optin_brpack_shadow_20260502",
+      "status": 1,
+      "solver_status": "fatal_marker_seen",
+      "reason": "invalid for HFB-101 parity evidence because HFBTHO_BRPACK_SHADOW=1 forced the debug path at iteration 0 before HFB-101 pack geometry buffers were allocated, triggering fatal=blocking_wel_pack_geometry_device_buffers_missing"
+    }
+  },
+  "trace_conclusion": {
+    "ln_status": "Lipkin-Nogami procedure is OFF in the Cr51 output, so kindhfb<0 LN p-h local-pack terms are not active.",
+    "residual_handoff_reproduced": {
+      "device_after_local_pack_si": 94.8791643479183,
+      "device_after_gogny_si": 224.78874464747287,
+      "diff_idx": 1334,
+      "device_brin_pre_host_delta": 0.0
+    },
+    "next_blocker": "The first actionable HFB-101 blocker remains device brout construction for the blocked WEL restart, especially finite-range gamdel_gogny accumulation over the device local-pack base or the active residual/si consumer. The LN p-h local-pack hypothesis is not causal for the representative Cr51 path."
+  },
+  "promotion_decision": {
+    "accepted": false,
+    "hfb91_completion": false,
+    "hfb101_completion": false,
+    "reason": "The opt-in is still physically wrong, strict-row failing, slower than CPU, and trace-only/temporary source changes were not retained."
+  }
+}
