@@ -108,6 +108,12 @@
       "max_rhorho_contrib": 1.16269e-09
     }
   },
+  "follow_up_point_trace": {
+    "metadata": "metadata/hfb91_rhorho_point_feedback_trace.json",
+    "new_trace": "[BLOCK_RHORHO_POINT]",
+    "result": "The follow-up trace is observational only and reproduces the prior unsafe [BLOCK_RHORHO_TRACE] values exactly for iterations 38-42. It narrows the iteration-41 rho-rho mismatch to raw density feedback at the max point ihli=81: sum_vh/max_vh are identical to the CPU-owned qpgate-v2 trace, while unsafe-minus-CPU ro_n=-4.377e-13, ro_p=1.368e-11, rho0=1.324e-11, rho1=-1.412e-11, max_rhorho_contrib=1.163e-09, and aggregate rhorho=1.381e-08.",
+    "interpretation": "The remaining blocker is not the rho-rho pack/component coefficient arithmetic itself. The next repair target is the density producer and density/local-field feedback feeding ro(ihli=81,1:2) under the unsafe WEL-backed device HFB/QP loop."
+  },
   "residency_interpretation": "Rejected unsafe opt-in, not HFB-91 completion. The probe now makes the WEL-backed blocked-restart selected-QP phase device-owned for the representative neutron block: use_device=T, qp_sync=T, block_ready=T, score_active=T, H2D/D2H are nonzero, and BLOCK_GPU_SCORE runs. However, strict row comparison still fails (200/106, row_status=1), timing is much slower than CPU (48.8s versus 9.2s), and the known rho-rho packed-index-1 weighted density-moment delta reappears. Final observables and selected components remain clean, so this is a localized implementation blocker rather than a promotion result.",
   "next_minimal_step": "Keep defaults CPU-owned and do not start automatic blocking scans. The next repair target is the rho-rho weighted density-moment feedback under the now-authoritative WEL-backed device blocking loop, especially neutron particle-hole packed index 1 and its propagation into the strict convergence tail."
 }

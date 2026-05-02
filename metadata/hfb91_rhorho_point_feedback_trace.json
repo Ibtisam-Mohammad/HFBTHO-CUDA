@@ -1,0 +1,110 @@
+{
+  "issue": "HFB-91",
+  "date_utc": "2026-05-02",
+  "updated_utc": "2026-05-02T14:55:00Z",
+  "classification": "unsafe_wel_blocking_rhorho_point_feedback_trace_rejected",
+  "source_commit_base": "d49a1df03a0d6f0ddcb4ed6451ca69a4cd34faa2",
+  "source_code_changes": true,
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_solver.f90"
+    ],
+    "new_trace": "[BLOCK_RHORHO_POINT]",
+    "default_off": true,
+    "activation_scope": "Uses the existing blocked WEL trace window: finite_range, wel_file_read_attempted, Any(nkblo_INI /= 0), and HFBTHO_READ_WEL_BROYDEN_TRACE_START/END.",
+    "purpose": "Print the raw density values and rho-rho point inputs at the maximum packed-index-1 contribution so the unsafe WEL-backed device-owned blocking loop can be compared against the CPU-owned qpgate-v2 trace."
+  },
+  "promotion_claims": {
+    "default_promotion": false,
+    "gpu_residency_completion": false,
+    "speedup_claim": false,
+    "automatic_blocking_scan_ready": false
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings"
+  },
+  "smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb91-rhorho-point-cr50-smoke -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_rhorho_point_cr50_smoke_20260502",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 29.0,
+    "ehfb": -542.724908,
+    "rows": "103/0",
+    "row_status": "no_reference",
+    "gpu_shape": "sustained",
+    "gpu_active10_pct": 96.3,
+    "gpu_max_mem_mib": 2636,
+    "h2d_mib": 0.184,
+    "d2h_mib": 27.751
+  },
+  "unsafe_cr51_device_attempt": {
+    "command": "python tools/gpu_serial_run.py --name hfb91-rhorho-point-cr51-blockn -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_rhorho_point_cr51_blockn_20260502",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 48.1,
+    "ehfb": -552.739449,
+    "energy_diff": 0.0,
+    "rows": "200/106",
+    "rows_physics_diff_status": 1,
+    "gpu_shape": "sustained",
+    "gpu_active10_pct": 70.5,
+    "gpu_max_mem_mib": 2609,
+    "h2d_mib": 5.622,
+    "d2h_mib": 12.181,
+    "top_transfers": [
+      "D2H:hfbdiag.qp_v_columns:5.9MiB/5253x",
+      "D2H:hfbdiag.qp_u_columns:5.9MiB/5253x",
+      "H2D:hfbdiag.blocking_brin_seed:5.6MiB/138x"
+    ]
+  },
+  "comparisons": {
+    "suite_compare_command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_rhorho_point_cr51_blockn_20260502/suite_summary.tsv",
+    "suite_compare_result": "status=ended_without_errors, elapsed 9.2s CPU versus 48.1s candidate, speedup=0.191, energy_diff=0, rows=200/106, row_status=1, gpu_shape=sustained, active10=70.5%, max_mem=2609 MiB, H2D/D2H=5.622/12.181 MiB",
+    "final_observable_compare_command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run rhorho_point=audit_runs/hfb91_rhorho_point_cr51_blockn_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+    "final_observable_compare_result": "overall_max_abs_diff_vs_cpu=1.000e-06; total_energy, finite_range_direct, finite_range_exchange, finite_range_total, finite_range_pairing, coulomb_total, coulomb_direct, coulomb_exchange, and coulomb_pairing deltas are 0.000e+00; rho_rho and volume_energy max diff is 1.000e-06; sum_canonical_ev2 diff is 7.307e-09."
+  },
+  "trace_evidence": {
+    "new_trace_line_iter_41": "[BLOCK_RHORHO_POINT] iter=41 idx=1 ib=1 n1=1 n2=1 ihli=81 ro_n=8.5167575839545762E-02 ro_p=8.3065334673349991E-02 rho0=1.6823291051289574E-01 rho1=2.1022411661957702E-03 rho0_sq=2.8302312179639987E-02 rho1_sq=4.4194179208481521E-06 rho0rho1=3.5366614998913861E-04 vh=5.8154299560025997E-02 component=1.1179052608919343E+02 point=6.5010997421638566E+00 aggregate=1.0509674773930399E+02",
+    "unsafe_trace_reproducibility": "The new unsafe run matches the prior unsafe run exactly for all compared [BLOCK_RHORHO_TRACE] fields at common iterations 38-42; the added point trace is observational only for this window.",
+    "basis_weight_result": "sum_vh and max_vh match CPU at iterations 38-42. At iteration 41, sum_vh delta is 0 and max_vh delta is 0.",
+    "selected_block_scope": "neutron particle-hole packed index 1, ib=1, n1=1, n2=1, ihli=81; final selected neutron block remains block=4 state=1 from the unsafe device-owned run."
+  },
+  "rho_rho_packed_index_1_iter_41": {
+    "cpu_owned_qpgate_v2": {
+      "source": "audit_runs/hfb91_qpgate_v2_cr51_blockn_guarded_wel_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/hfbtho.out",
+      "ro_n_derived_from_rho0_rho1": 0.08516757583998344,
+      "ro_p_derived_from_rho0_rho1": 0.08306533465966817,
+      "rho0": 0.16823291049965161,
+      "rho1": 0.0021022411803152674,
+      "max_vh": 0.058154299560026,
+      "max_rhorho_contrib": 6.501099741001171,
+      "rhorho_aggregate": 105.09674772549255
+    },
+    "unsafe_device_point": {
+      "source": "audit_runs/hfb91_rhorho_point_cr51_blockn_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/hfbtho.out",
+      "ro_n": 0.08516757583954576,
+      "ro_p": 0.08306533467334999,
+      "rho0": 0.16823291051289574,
+      "rho1": 0.0021022411661957702,
+      "rho0_sq": 0.028302312179639987,
+      "rho1_sq": 0.000004419417920848152,
+      "rho0rho1": 0.0003536661499891386,
+      "max_vh": 0.058154299560026,
+      "component": 111.79052608919343,
+      "max_rhorho_contrib": 6.501099742163857,
+      "rhorho_aggregate": 105.09674773930399
+    },
+    "deltas_unsafe_minus_cpu": {
+      "ro_n": -4.376776718828523e-13,
+      "ro_p": 1.368181956618031e-11,
+      "rho0": 1.324412801650965e-11,
+      "rho1": -1.411949723806316e-11,
+      "max_vh": 0.0,
+      "max_rhorho_contrib": 1.1626859475200035e-09,
+      "rhorho_aggregate": 1.3811444432576536e-08
+    }
+  },
+  "residency_interpretation": "Rejected unsafe opt-in remains the active HFB-91 blocker. The WEL-backed selected-QP phase is device-owned under HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1, and final observables/components stay clean, but rows still fail 200/106 and timing is slower than CPU. The new trace narrows the rho-rho mismatch from pack/component arithmetic to raw density feedback at the maximum point: the basis/reduction weight is identical, while the proton density contribution at ihli=81 shifts by about 1.37e-11 and drives the rho0/rho1 and aggregate rho-rho delta.",
+  "next_minimal_step": "Keep defaults CPU-owned and keep automatic blocking scans out of scope. The next repair target is the density producer feeding ro(ihli=81,1:2) for neutron-PH packed index 1 under the unsafe WEL-backed device HFB/QP loop, including the H2D/D2H sync path feeding BLOCK_GPU_SCORE and subsequent density/local-field feedback."
+}
