@@ -283,7 +283,8 @@
       "target": "finite-temperature Gogny",
       "representative_cases": [
         "cr50_d1s_n08_temp_t15",
-        "ca48_d1s_n08_temp_t05_weakpair"
+        "ca48_d1s_n08_temp_t05_weakpair",
+        "cr50_d1s_n08_temp_t30_high"
       ],
       "coverage_status": "ready",
       "capability_state": "fallback_boundary",
@@ -291,7 +292,7 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-11/HFB-15/HFB-42 cover finite-temperature and weak-pairing baselines. HFB-89 refreshes current-source low/moderate strict Gogny finite-temperature fallback evidence: Cr50 T=1.5 and Ca48 T=0.5 both compare row-clean (`31/31`, `34/34`) with final-observable/component max diff `0.000e+00`, entropy matching at printed precision, raw `fp_T/fn_T` occupation deltas `0`, derived `E - T*S` deltas `0`, and H2D/D2H `0.000/0.000 MiB`; reported timing ratios `1.029` and `1.012` are rejected as speedup evidence. Device rk/ak remains bounded opt-in/history evidence, while temperature HFB, entropy/free-energy ownership, and high-temperature strict Gogny coverage remain CPU-coupled or missing."
+      "evidence": "HFB-11/HFB-15/HFB-42 cover finite-temperature and weak-pairing baselines. HFB-89 refreshes current-source low/moderate strict Gogny fallback evidence and adds high-temperature cr50_d1s_n08_temp_t30_high: the default high-temperature GPU-audit boundary is row-clean (30/30), final-observable/component clean (overall max 3.524e-12), raw fp_T/fn_T deltas are within 8.327e-15, derived E - T*S matches CPU, and H2D/D2H is 10.909/1.180 MiB. The default-off HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1 probe uploads thermal QP/f_T state and builds rk/ak on device with clean final observables/components, but strict rows drift (29/30) and timing is slower, so it is rejected as speedup, default-promotion, or completed thermal-loop residency evidence."
     },
     {
       "id": "weak_pairing",
@@ -416,8 +417,14 @@
     {
       "id": "finite_temperature_speedup_from_fallback",
       "state": "rejected",
-      "evidence": "HFB-42 and HFB-89 report tiny timing ratios on CPU-owned fallback, explicitly rejected as speedup/residency evidence.",
-      "next_action": "Require strict high-temperature Gogny coverage plus real thermal-loop device ownership before finite-temperature speedup claims."
+      "evidence": "HFB-42 and HFB-89 report tiny or slower timing ratios on CPU-owned/default-boundary fallback, explicitly rejected as speedup/residency evidence.",
+      "next_action": "Require row-clean real thermal-loop device ownership and wall-time evidence before finite-temperature speedup claims."
+    },
+    {
+      "id": "finite_temperature_thermal_rkak_optin_promotion",
+      "state": "rejected",
+      "evidence": "HFB-89 high-temperature HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1 reduces rk/ak transfer pressure and remains final-observable/component clean, but strict rows drift 29/30 and HFB, Broyden, entropy/free-energy, and particle-number feedback remain CPU-coupled.",
+      "next_action": "Localize the high-temperature thermal rk/ak row drift or port the next thermal-loop owner behind row/component/final-observable/residency/timing gates before any promotion."
     },
     {
       "id": "mirror_none_transfer_only_promotion",
