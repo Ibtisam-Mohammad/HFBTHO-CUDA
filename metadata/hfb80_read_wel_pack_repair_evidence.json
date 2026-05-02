@@ -158,6 +158,7 @@
     "speedup_rejected": true,
     "default_promotion_rejected": true,
     "gpu_residency_completion_rejected": true,
+    "next_issue": "HFB-95",
     "next_narrow_hypothesis": "Trace or repair READ/WEL device finite-range field/pack roundoff at the convergence-tail threshold under the CPU-authoritative READ seed. The HFB-80 repair shows the HFB-79 brout-base overwrite was real, but remaining row drift persists with device Broyden, CPU Broyden, and CPU-compatible Broyden numerics."
   }
 }
