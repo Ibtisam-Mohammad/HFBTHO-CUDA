@@ -168,6 +168,8 @@ Module HFBTHO_utilities
   Logical, Save :: block_hfbdiag_wel_device_proton_hfbqp_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_device_residual_broyden_initialized = .False.
   Logical, Save :: block_hfbdiag_wel_device_residual_broyden_enabled = .False.
+  Logical, Save :: block_hfbdiag_wel_device_rkak_initialized = .False.
+  Logical, Save :: block_hfbdiag_wel_device_rkak_enabled = .False.
   Logical, Save :: hfbdiag_gpu_large_initialized = .False.
   Logical, Save :: hfbdiag_gpu_large_enabled = .False.
   Logical, Save :: hfbdiag_gpu_large_device_qp_initialized = .False.
@@ -904,6 +906,23 @@ Contains
     Call init_block_hfbdiag_wel_device_residual_broyden()
     block_hfbdiag_wel_device_residual_broyden_is_enabled = block_hfbdiag_wel_device_residual_broyden_enabled
   End Function block_hfbdiag_wel_device_residual_broyden_is_enabled
+  !=======================================================================
+  !> Initialize the unsafe WEL blocking resident rk/ak producer probe
+  !=======================================================================
+  Subroutine init_block_hfbdiag_wel_device_rkak()
+    If(block_hfbdiag_wel_device_rkak_initialized) Return
+    block_hfbdiag_wel_device_rkak_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK', &
+         block_hfbdiag_wel_device_rkak_enabled)
+    block_hfbdiag_wel_device_rkak_initialized = .True.
+  End Subroutine init_block_hfbdiag_wel_device_rkak
+  !=======================================================================
+  !> True only for explicit unsafe WEL blocking resident rk/ak probes
+  !=======================================================================
+  Logical Function block_hfbdiag_wel_device_rkak_is_enabled()
+    Call init_block_hfbdiag_wel_device_rkak()
+    block_hfbdiag_wel_device_rkak_is_enabled = block_hfbdiag_wel_device_rkak_enabled
+  End Function block_hfbdiag_wel_device_rkak_is_enabled
   !=======================================================================
   !> Initialize the opt-in large-basis HFB diagonalization GPU switch
   !=======================================================================
