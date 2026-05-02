@@ -1825,7 +1825,7 @@ Contains
     Real(pr), Allocatable :: H_diag(:,:),Wmat(:,:),bufmat(:,:),diag_elems(:),Ub(:),Vb(:),rk_shadow(:),ak_shadow(:),rk_shadow_full(:), ak_shadow_full(:), &
                              qp_u_shadow(:), qp_v_shadow(:), qp_u_col_shadow(:), qp_v_col_shadow(:), block_overlap_shadow(:), blocked_ref_shadow(:), block_overlap_gpu(:), &
                              qp_mirror_v(:), qp_mirror_u(:), qp_mirror_pn(:), qp_mirror_eval(:), qp_mirror_work(:), qp_mirror_ft(:), &
-                             thermal_contrib_trace(:)
+                             thermal_contrib_trace(:), thermal_rkak_ft_snapshot(:)
     Integer(C_Int), Allocatable :: qp_mirror_kpwi(:), qp_mirror_kqp(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active, &
                    d_qp_pn_active, d_qp_eval_active
@@ -3287,6 +3287,13 @@ Contains
           eqpmin(it)=emin; klmax(it)=kl; sumnz(it)=sumnz(it)-tz(it)
        End If
 
+       If(thermal_rkak_device_build_enabled_local .And. switch_on_temperature .And. (.Not. use_device_hfb_build) .And. &
+            (.Not. norm_to_improve)) Then
+          If(Allocated(thermal_rkak_ft_snapshot)) Deallocate(thermal_rkak_ft_snapshot)
+          Allocate(thermal_rkak_ft_snapshot(Size(f_T)))
+          thermal_rkak_ft_snapshot = f_T
+       End If
+
        !------------------------------------------------------------------
        ! Lambda search
        !------------------------------------------------------------------
@@ -3501,14 +3508,22 @@ Contains
 #if defined(USE_GPU)
     If(thermal_rkak_device_build_enabled_local .And. (.Not. use_device_hfb_build)) Then
        If(it == 1) Then
-          Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, 'thermal_rkak')
+          If(Allocated(thermal_rkak_ft_snapshot)) Then
+             Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, thermal_rkak_ft_snapshot, 'thermal_rkak')
+          Else
+             Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, 'thermal_rkak')
+          End If
           d_RVqp_shadow = d_RVqpN_persist
           d_RUqp_shadow = d_RUqpN_persist
           d_Kpwi_shadow = d_KpwiN_persist
           d_Kqp_shadow = d_KqpN_persist
           d_fT_shadow = d_fn_T_persist
        Else
-          Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, 'thermal_rkak')
+          If(Allocated(thermal_rkak_ft_snapshot)) Then
+             Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, thermal_rkak_ft_snapshot, 'thermal_rkak')
+          Else
+             Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, 'thermal_rkak')
+          End If
           d_RVqp_shadow = d_RVqpP_persist
           d_RUqp_shadow = d_RUqpP_persist
           d_Kpwi_shadow = d_KpwiP_persist
@@ -3565,7 +3580,11 @@ Contains
                 If (thermal_trace_q_host /= thermal_trace_q_dev) thermal_trace_kqp_mismatch = thermal_trace_kqp_mismatch + 1
                 If (thermal_trace_q_host >= 1 .And. thermal_trace_q_host <= Size(f_T) .And. &
                      thermal_trace_q_dev >= 1 .And. thermal_trace_q_dev <= Size(qp_mirror_ft)) Then
-                   thermal_trace_delta = Abs(f_T(thermal_trace_q_host) - qp_mirror_ft(thermal_trace_q_dev))
+                   If(Allocated(thermal_rkak_ft_snapshot)) Then
+                      thermal_trace_delta = Abs(thermal_rkak_ft_snapshot(thermal_trace_q_host) - qp_mirror_ft(thermal_trace_q_dev))
+                   Else
+                      thermal_trace_delta = Abs(f_T(thermal_trace_q_host) - qp_mirror_ft(thermal_trace_q_dev))
+                   End If
                    If (thermal_trace_delta > thermal_trace_max_ft) Then
                       thermal_trace_max_ft = thermal_trace_delta
                       thermal_trace_worst_k = thermal_trace_k
@@ -3651,7 +3670,11 @@ Contains
                    fac1 = one
                    fac2 = zero
                    If(switch_on_temperature) Then
-                      fac2 = f_T(ii)
+                      If(Allocated(thermal_rkak_ft_snapshot)) Then
+                         fac2 = thermal_rkak_ft_snapshot(ii)
+                      Else
+                         fac2 = f_T(ii)
+                      End If
                       fac1 = one - fac2
                    End If
                    nd1 = KpwiPo(thermal_trace_k) + thermal_contrib_worst_n1
