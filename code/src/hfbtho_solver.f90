@@ -6243,16 +6243,25 @@ Contains
   Subroutine densit()
     Use, Intrinsic :: IEEE_ARITHMETIC
 #if(USE_GPU==1)
-    Use HFBTHO_Densit_Testing, Only: test_densit_gpu
+    Use, Intrinsic :: ISO_C_BINDING, Only : C_Associated, C_Int
 #endif
+#if(USE_GPU==1)
+    Use HFBTHO_Densit_Testing, Only: test_densit_gpu
+    Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
+    Use HFBTHO_GPU_State, Only : d_RVqpN_persist, d_RVqpP_persist, d_RUqpN_persist, d_RUqpP_persist, &
+                                 gpu_state_qp_is_ready
+#endif
+    Use UNEDF, Only: calculate_U_parameters, Urhorho
     Use HFBTHO_utilities, Only : read_wel_broyden_trace_in_range, block_hfbdiag_wel_trace_is_enabled, &
-                                 block_hfbdiag_wel_device_unsafe_is_enabled
+                                 block_hfbdiag_wel_device_unsafe_is_enabled, &
+                                 block_hfbdiag_wel_device_density_shadow_is_enabled, &
+                                 i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
     Use HFBTHO_Gauss, Only : nghl,nleg,wdcori
     Use HFBTHO, Only : n00max,aka,ro,tau,dro,dj,nablar,nablaz,szfi,sfiz,srfi,sfir,nb,npr_INI,id,ia,Parity, &
                        bloblo,keyblo,ka,kd,y_opt,QHLA_opt,FI2D_opt,FI1Z_opt,FI1R_opt,ns,iiter,blo123d, &
                        switch_on_temperature,si,epsi,iError_in_HO,ro_normalization,drhoi,Sumnz,varmas, &
                        DNfactor,tz,icou,cou,RVqpN,RVqpP,RUqpN,RUqpP,KpwiP,KpwiN,fn_T,fp_T,debug_solver, &
-                       nkblo_INI
+                       nkblo_INI, allibro
 
     Integer(ipr) :: nsa,k,i,nd,ihil,laplus
     Integer(ipr) :: imen,ib,im,it,J,JJ,JA,JN,k0,k1,k2,ibiblo
@@ -6732,6 +6741,266 @@ Contains
     End Do !it
     If(block_density_trace_active .And. block_density_trace_ihli <= nghl) Then
        block_density_final_ro = ro(block_density_trace_ihli, :)
+    End If
+#if(USE_GPU==1)
+    If(block_density_trace_active .And. block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
+         block_hfbdiag_wel_device_density_shadow_is_enabled() .And. (.Not. switch_on_temperature)) Then
+       Block
+          Logical :: shadow_ready, shadow_found
+          Integer(ipr) :: shadow_it, shadow_ib, shadow_nd, shadow_im, shadow_ihil, shadow_i, shadow_ja
+          Integer(ipr) :: shadow_nsa, shadow_k, shadow_k1, shadow_k2, shadow_imen, shadow_global_k, shadow_idx
+          Integer(ipr) :: shadow_ibiblo, shadow_k0, shadow_trace_ib, shadow_trace_nd, shadow_trace_im
+          Integer(ipr) :: shadow_trace_n1, shadow_trace_n2, shadow_trace_i, shadow_trace_ja
+          Integer(ipr) :: shadow_trace_nsa, shadow_trace_nsb, shadow_trace_nsab, shadow_trace_source
+          Integer(ipr) :: shadow_rhorho_max_ihli(2), shadow_audit_t0
+          Real(pr) :: shadow_qhla, shadow_v, shadow_u, shadow_tro, shadow_temp1, shadow_temp2
+          Real(pr) :: shadow_piu_block, shadow_pid_block, shadow_rho0, shadow_rho1, shadow_vh
+          Real(pr) :: shadow_ssu, shadow_ssd, shadow_fiun1, shadow_fidn1, shadow_fiun2, shadow_fidn2
+          Real(pr) :: shadow_point, shadow_comp
+          Real(pr), Dimension(2) :: shadow_raw_ro, shadow_final_ro, shadow_norm_s, shadow_norm_piu
+          Real(pr), Dimension(2) :: shadow_rhorho_aggregate, shadow_rhorho_point, shadow_rhorho_max_abs
+          Real(pr), Dimension(2) :: shadow_rhorho_max_ro_n, shadow_rhorho_max_ro_p
+          Real(pr), Dimension(2) :: shadow_rhorho_max_rho0, shadow_rhorho_max_rho1
+          Real(pr), Allocatable :: shadow_rv_n(:), shadow_rv_p(:), shadow_ru_n(:), shadow_ru_p(:)
+          Real(pr), Allocatable :: shadow_ro_raw_mesh(:,:), shadow_ro_final_mesh(:,:)
+          Real(pr), Allocatable :: shadow_fiu(:), shadow_fid(:), shadow_piu(:), shadow_pid(:)
+
+          shadow_ready = C_Associated(d_RVqpN_persist) .And. C_Associated(d_RVqpP_persist) .And. &
+               C_Associated(d_RUqpN_persist) .And. C_Associated(d_RUqpP_persist)
+          If(.Not. shadow_ready) Then
+             Write(*,'(a,1x,3(a,i0,1x),5(a,l1,1x),a)') '[BLOCK_DEVICE_DENSITY_SHADOW]', &
+                  'iter=', iiter, 'ihli=', block_density_trace_ihli, 'state_n=', blo123d(1), &
+                  'ready=', shadow_ready, 'qp_ready_n=', gpu_state_qp_is_ready(1), &
+                  'qp_ready_p=', gpu_state_qp_is_ready(2), 'ptr_v=', C_Associated(d_RVqpN_persist) .And. &
+                  C_Associated(d_RVqpP_persist), 'ptr_u=', C_Associated(d_RUqpN_persist) .And. &
+                  C_Associated(d_RUqpP_persist), 'reason=missing_persistent_device_qp_columns'
+             Call Flush(6)
+          Else
+             Allocate(shadow_rv_n(Size(RVqpN)), shadow_rv_p(Size(RVqpP)))
+             Allocate(shadow_ru_n(Size(RUqpN)), shadow_ru_p(Size(RUqpP)))
+             shadow_rv_n = zero; shadow_rv_p = zero; shadow_ru_n = zero; shadow_ru_p = zero
+             Call gpu_transfer_audit_begin(shadow_audit_t0)
+             Call gpu_get_matrix_d2h(Int(Size(shadow_rv_n), C_Int), 1_C_Int, d_RVqpN_persist, shadow_rv_n)
+             Call gpu_transfer_audit_end('densit.block_density_shadow.RVqpN', 'D2H', &
+                  Int(Size(shadow_rv_n), i8) * 8_i8, shadow_audit_t0)
+             Call gpu_transfer_audit_begin(shadow_audit_t0)
+             Call gpu_get_matrix_d2h(Int(Size(shadow_rv_p), C_Int), 1_C_Int, d_RVqpP_persist, shadow_rv_p)
+             Call gpu_transfer_audit_end('densit.block_density_shadow.RVqpP', 'D2H', &
+                  Int(Size(shadow_rv_p), i8) * 8_i8, shadow_audit_t0)
+             Call gpu_transfer_audit_begin(shadow_audit_t0)
+             Call gpu_get_matrix_d2h(Int(Size(shadow_ru_n), C_Int), 1_C_Int, d_RUqpN_persist, shadow_ru_n)
+             Call gpu_transfer_audit_end('densit.block_density_shadow.RUqpN', 'D2H', &
+                  Int(Size(shadow_ru_n), i8) * 8_i8, shadow_audit_t0)
+             Call gpu_transfer_audit_begin(shadow_audit_t0)
+             Call gpu_get_matrix_d2h(Int(Size(shadow_ru_p), C_Int), 1_C_Int, d_RUqpP_persist, shadow_ru_p)
+             Call gpu_transfer_audit_end('densit.block_density_shadow.RUqpP', 'D2H', &
+                  Int(Size(shadow_ru_p), i8) * 8_i8, shadow_audit_t0)
+
+             Allocate(shadow_ro_raw_mesh(nghl,2), shadow_ro_final_mesh(nghl,2))
+             shadow_ro_raw_mesh = zero
+             shadow_ro_final_mesh = zero
+             shadow_raw_ro = zero
+             shadow_final_ro = zero
+             shadow_norm_s = zero
+             shadow_norm_piu = zero
+             Do shadow_it = 1,2
+                If(npr_INI(1) == 0 .And. shadow_it == 1) Cycle
+                If(npr_INI(2) == 0 .And. shadow_it == 2) Cycle
+                Do shadow_ib = 1,nb
+                   shadow_nd = id(shadow_ib)
+                   shadow_im = ia(shadow_ib)
+                   shadow_ibiblo = bloblo(keyblo(shadow_it), shadow_it)
+                   shadow_k0 = 0
+                   If(shadow_ibiblo == shadow_ib) shadow_k0 = blo123d(shadow_it)
+                   shadow_k1 = ka(shadow_ib, shadow_it) + 1
+                   shadow_k2 = ka(shadow_ib, shadow_it) + kd(shadow_ib, shadow_it)
+                   shadow_imen = shadow_k2 - shadow_k1 + 1
+                   If(shadow_imen <= 0) Cycle
+                   Allocate(shadow_fiu(shadow_imen), shadow_fid(shadow_imen))
+                   Allocate(shadow_piu(shadow_imen), shadow_pid(shadow_imen))
+                   Do shadow_ihil = 1,nghl
+                      shadow_fiu = zero
+                      shadow_fid = zero
+                      shadow_piu = zero
+                      shadow_pid = zero
+                      shadow_piu_block = zero
+                      shadow_pid_block = zero
+                      Do shadow_i = 1,shadow_nd
+                         shadow_ja = shadow_im + shadow_i
+                         shadow_nsa = ns(shadow_ja)
+                         shadow_qhla = QHLA_opt(shadow_ja, shadow_ihil)
+                         Do shadow_k = 1,shadow_imen
+                            shadow_global_k = shadow_k1 + shadow_k - 1
+                            If(shadow_it == 1) Then
+                               shadow_idx = KpwiN(shadow_global_k) + shadow_i
+                               shadow_v = shadow_rv_n(shadow_idx)
+                               shadow_u = shadow_ru_n(shadow_idx)
+                            Else
+                               shadow_idx = KpwiP(shadow_global_k) + shadow_i
+                               shadow_v = shadow_rv_p(shadow_idx)
+                               shadow_u = shadow_ru_p(shadow_idx)
+                            End If
+                            If(shadow_nsa > 0) Then
+                               shadow_fiu(shadow_k) = shadow_fiu(shadow_k) + shadow_qhla * shadow_v
+                               shadow_piu(shadow_k) = shadow_piu(shadow_k) - shadow_qhla * shadow_u
+                               If(shadow_k == shadow_k0) shadow_piu_block = shadow_piu_block + shadow_qhla * shadow_u
+                            Else
+                               shadow_fid(shadow_k) = shadow_fid(shadow_k) + shadow_qhla * shadow_v
+                               shadow_pid(shadow_k) = shadow_pid(shadow_k) - shadow_qhla * shadow_u
+                               If(shadow_k == shadow_k0) shadow_pid_block = shadow_pid_block + shadow_qhla * shadow_u
+                            End If
+                         End Do
+                      End Do
+                      shadow_tro = zero
+                      Do shadow_k = 1,shadow_imen
+                         shadow_temp2 = shadow_fiu(shadow_k) * shadow_fiu(shadow_k) + &
+                              shadow_fid(shadow_k) * shadow_fid(shadow_k)
+                         shadow_tro = shadow_tro + shadow_temp2
+                         If(shadow_k == shadow_k0) Then
+                            shadow_temp1 = shadow_piu_block * shadow_piu_block + shadow_pid_block * shadow_pid_block
+                            shadow_tro = shadow_tro - half * (shadow_temp2 - shadow_temp1)
+                         End If
+                      End Do
+                      shadow_ro_raw_mesh(shadow_ihil, shadow_it) = shadow_ro_raw_mesh(shadow_ihil, shadow_it) + shadow_tro
+                   End Do
+                   Deallocate(shadow_fiu, shadow_fid, shadow_piu, shadow_pid)
+                End Do
+                shadow_norm_s(shadow_it) = two * Sum(shadow_ro_raw_mesh(:, shadow_it))
+                If(Abs(shadow_norm_s(shadow_it)) > zero) Then
+                   shadow_norm_piu(shadow_it) = two * tz(shadow_it) / shadow_norm_s(shadow_it)
+                   shadow_ro_final_mesh(:, shadow_it) = shadow_ro_raw_mesh(:, shadow_it) * shadow_norm_piu(shadow_it) * wdcori(:)
+                End If
+             End Do
+             If(block_density_trace_ihli <= nghl) Then
+                shadow_raw_ro = shadow_ro_raw_mesh(block_density_trace_ihli, :)
+                shadow_final_ro = shadow_ro_final_mesh(block_density_trace_ihli, :)
+             End If
+
+             shadow_found = .False.
+             shadow_trace_ib = 0
+             shadow_trace_n1 = 0
+             shadow_trace_n2 = 0
+             Do shadow_trace_ib = 1,nb
+                shadow_trace_nd = id(shadow_trace_ib)
+                shadow_trace_i = allibro(shadow_trace_ib)
+                Do shadow_trace_n1 = 1,shadow_trace_nd
+                   Do shadow_trace_n2 = 1,shadow_trace_n1
+                      shadow_trace_i = shadow_trace_i + 1
+                      If(shadow_trace_i == 1) Then
+                         shadow_found = .True.
+                         Exit
+                      End If
+                   End Do
+                   If(shadow_found) Exit
+                End Do
+                If(shadow_found) Exit
+             End Do
+             shadow_rhorho_aggregate = zero
+             shadow_rhorho_point = zero
+             shadow_rhorho_max_abs = zero
+             shadow_rhorho_max_ihli = 0
+             shadow_rhorho_max_ro_n = zero
+             shadow_rhorho_max_ro_p = zero
+             shadow_rhorho_max_rho0 = zero
+             shadow_rhorho_max_rho1 = zero
+             If(shadow_found) Then
+                shadow_trace_im = ia(shadow_trace_ib)
+                Do shadow_trace_source = 1,2
+                   Do shadow_ihil = 1,nghl
+                      shadow_vh = zero
+                      shadow_trace_ja = shadow_trace_im + shadow_trace_n1
+                      shadow_trace_nsa = ns(shadow_trace_ja)
+                      shadow_trace_nsb = ns(shadow_trace_n2 + shadow_trace_im)
+                      shadow_trace_nsab = shadow_trace_nsa + shadow_trace_nsb
+                      If(shadow_trace_nsab /= 0) Then
+                         shadow_qhla = QHLA_opt(shadow_trace_ja, shadow_ihil)
+                         shadow_ssu = Max(shadow_trace_nsa, 0)
+                         shadow_ssd = Max(-shadow_trace_nsa, 0)
+                         shadow_fiun1 = shadow_qhla * shadow_ssu
+                         shadow_fidn1 = shadow_qhla * shadow_ssd
+                         shadow_trace_ja = shadow_trace_im + shadow_trace_n2
+                         shadow_qhla = QHLA_opt(shadow_trace_ja, shadow_ihil)
+                         If(shadow_trace_nsb > 0) Then
+                            shadow_fiun2 = shadow_qhla
+                            shadow_vh = shadow_fiun1 * shadow_fiun2
+                         Else
+                            shadow_fidn2 = shadow_qhla
+                            shadow_vh = shadow_fidn1 * shadow_fidn2
+                         End If
+                      End If
+                      If(shadow_vh /= zero) Then
+                         If(shadow_trace_source == 1) Then
+                            shadow_rho0 = ro(shadow_ihil,1) + ro(shadow_ihil,2)
+                            shadow_rho1 = ro(shadow_ihil,1) - ro(shadow_ihil,2)
+                         Else
+                            shadow_rho0 = shadow_ro_final_mesh(shadow_ihil,1) + shadow_ro_final_mesh(shadow_ihil,2)
+                            shadow_rho1 = shadow_ro_final_mesh(shadow_ihil,1) - shadow_ro_final_mesh(shadow_ihil,2)
+                         End If
+                         Call calculate_U_parameters(shadow_rho0, shadow_rho1, zero, zero, zero, zero, zero, zero)
+                         shadow_comp = &
+                              two*Urhorho(0,0)*shadow_rho0 + Urhorho(0,1)*shadow_rho0*shadow_rho0 + &
+                              Urhorho(1,1)*shadow_rho1*shadow_rho1 &
+                              +(Urhorho(3,0)+Urhorho(2,0))*shadow_rho1 + &
+                              (Urhorho(3,1)+ Urhorho(2,1))*shadow_rho0*shadow_rho1 &
+                              + two*Urhorho(1,0)*shadow_rho1 + Urhorho(0,2)*shadow_rho0*shadow_rho0 + &
+                              Urhorho(1,2)*shadow_rho1*shadow_rho1 &
+                              +(Urhorho(3,0)+Urhorho(2,0))*shadow_rho0 + &
+                              (Urhorho(3,2)+Urhorho(2,2))*shadow_rho0*shadow_rho1
+                         shadow_point = shadow_vh * shadow_comp
+                         shadow_rhorho_aggregate(shadow_trace_source) = &
+                              shadow_rhorho_aggregate(shadow_trace_source) + shadow_point
+                         If(Abs(shadow_point) > shadow_rhorho_max_abs(shadow_trace_source)) Then
+                            shadow_rhorho_max_abs(shadow_trace_source) = Abs(shadow_point)
+                            shadow_rhorho_max_ihli(shadow_trace_source) = shadow_ihil
+                            shadow_rhorho_point(shadow_trace_source) = shadow_point
+                            If(shadow_trace_source == 1) Then
+                               shadow_rhorho_max_ro_n(shadow_trace_source) = ro(shadow_ihil,1)
+                               shadow_rhorho_max_ro_p(shadow_trace_source) = ro(shadow_ihil,2)
+                            Else
+                               shadow_rhorho_max_ro_n(shadow_trace_source) = shadow_ro_final_mesh(shadow_ihil,1)
+                               shadow_rhorho_max_ro_p(shadow_trace_source) = shadow_ro_final_mesh(shadow_ihil,2)
+                            End If
+                            shadow_rhorho_max_rho0(shadow_trace_source) = shadow_rho0
+                            shadow_rhorho_max_rho1(shadow_trace_source) = shadow_rho1
+                         End If
+                      End If
+                   End Do
+                End Do
+             End If
+
+             Write(*,'(a,1x,9(a,i0,1x),a,l1,1x,40(a,es24.16,1x))') '[BLOCK_DEVICE_DENSITY_SHADOW]', &
+                  'iter=', iiter, 'ihli=', block_density_trace_ihli, 'keyblo_n=', keyblo(1), &
+                  'state_n=', blo123d(1), 'keyblo_p=', keyblo(2), 'state_p=', blo123d(2), &
+                  'trace_ib=', shadow_trace_ib, 'trace_n1=', shadow_trace_n1, 'trace_n2=', shadow_trace_n2, &
+                  'ready=', shadow_ready, &
+                  'host_raw_n=', block_density_raw_ro(1), 'device_raw_n=', shadow_raw_ro(1), &
+                  'delta_raw_n=', shadow_raw_ro(1) - block_density_raw_ro(1), &
+                  'host_raw_p=', block_density_raw_ro(2), 'device_raw_p=', shadow_raw_ro(2), &
+                  'delta_raw_p=', shadow_raw_ro(2) - block_density_raw_ro(2), &
+                  'host_norm_s_n=', block_density_norm_s(1), 'device_norm_s_n=', shadow_norm_s(1), &
+                  'delta_norm_s_n=', shadow_norm_s(1) - block_density_norm_s(1), &
+                  'host_norm_s_p=', block_density_norm_s(2), 'device_norm_s_p=', shadow_norm_s(2), &
+                  'delta_norm_s_p=', shadow_norm_s(2) - block_density_norm_s(2), &
+                  'host_piu_n=', block_density_norm_piu(1), 'device_piu_n=', shadow_norm_piu(1), &
+                  'delta_piu_n=', shadow_norm_piu(1) - block_density_norm_piu(1), &
+                  'host_piu_p=', block_density_norm_piu(2), 'device_piu_p=', shadow_norm_piu(2), &
+                  'delta_piu_p=', shadow_norm_piu(2) - block_density_norm_piu(2), &
+                  'host_final_n=', block_density_final_ro(1), 'device_final_n=', shadow_final_ro(1), &
+                  'delta_final_n=', shadow_final_ro(1) - block_density_final_ro(1), &
+                  'host_final_p=', block_density_final_ro(2), 'device_final_p=', shadow_final_ro(2), &
+                  'delta_final_p=', shadow_final_ro(2) - block_density_final_ro(2), &
+                  'host_rhorho_point=', shadow_rhorho_point(1), 'device_rhorho_point=', shadow_rhorho_point(2), &
+                  'delta_rhorho_point=', shadow_rhorho_point(2) - shadow_rhorho_point(1), &
+                  'host_rhorho_aggregate=', shadow_rhorho_aggregate(1), &
+                  'device_rhorho_aggregate=', shadow_rhorho_aggregate(2), &
+                  'delta_rhorho_aggregate=', shadow_rhorho_aggregate(2) - shadow_rhorho_aggregate(1)
+             Call Flush(6)
+             Deallocate(shadow_rv_n, shadow_rv_p, shadow_ru_n, shadow_ru_p, shadow_ro_raw_mesh, shadow_ro_final_mesh)
+          End If
+       End Block
+    End If
+#endif
+    If(block_density_trace_active .And. block_density_trace_ihli <= nghl) Then
        Write(*,'(a,1x,8(a,i0,1x),13(a,es24.16,1x))') '[BLOCK_DENSITY_POINT]', &
             'iter=', iiter, 'idx=', 1, 'ib=', 1, 'n1=', 1, 'n2=', 1, 'ihli=', block_density_trace_ihli, &
             'keyblo_n=', keyblo(1), 'state_n=', blo123d(1), &

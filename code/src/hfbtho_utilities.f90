@@ -160,6 +160,8 @@ Module HFBTHO_utilities
   Logical, Save :: block_hfbdiag_wel_trace_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_device_unsafe_initialized = .False.
   Logical, Save :: block_hfbdiag_wel_device_unsafe_enabled = .False.
+  Logical, Save :: block_hfbdiag_wel_device_density_shadow_initialized = .False.
+  Logical, Save :: block_hfbdiag_wel_device_density_shadow_enabled = .False.
   Logical, Save :: hfbdiag_gpu_large_initialized = .False.
   Logical, Save :: hfbdiag_gpu_large_enabled = .False.
   Logical, Save :: hfbdiag_gpu_large_device_qp_initialized = .False.
@@ -828,6 +830,23 @@ Contains
     Call init_block_hfbdiag_wel_device_unsafe()
     block_hfbdiag_wel_device_unsafe_is_enabled = block_hfbdiag_wel_device_unsafe_enabled
   End Function block_hfbdiag_wel_device_unsafe_is_enabled
+  !=======================================================================
+  !> Initialize the WEL blocking device-QP density/normalization shadow
+  !=======================================================================
+  Subroutine init_block_hfbdiag_wel_device_density_shadow()
+    If(block_hfbdiag_wel_device_density_shadow_initialized) Return
+    block_hfbdiag_wel_device_density_shadow_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW', &
+         block_hfbdiag_wel_device_density_shadow_enabled)
+    block_hfbdiag_wel_device_density_shadow_initialized = .True.
+  End Subroutine init_block_hfbdiag_wel_device_density_shadow
+  !=======================================================================
+  !> True only for explicit WEL blocking device-QP density shadow probes
+  !=======================================================================
+  Logical Function block_hfbdiag_wel_device_density_shadow_is_enabled()
+    Call init_block_hfbdiag_wel_device_density_shadow()
+    block_hfbdiag_wel_device_density_shadow_is_enabled = block_hfbdiag_wel_device_density_shadow_enabled
+  End Function block_hfbdiag_wel_device_density_shadow_is_enabled
   !=======================================================================
   !> Initialize the opt-in large-basis HFB diagonalization GPU switch
   !=======================================================================
