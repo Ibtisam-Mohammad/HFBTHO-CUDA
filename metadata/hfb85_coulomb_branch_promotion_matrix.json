@@ -1,0 +1,327 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-85",
+  "title": "Residency milestone: Coulomb branch-by-branch GPU promotion",
+  "created_utc": "2026-05-02T12:55:00Z",
+  "goal": "Classify every Gogny Coulomb branch icou=-5,-4,-3,-2,-1,0,1,2 with branch-local CPU baseline, GPU candidate or fallback boundary, component/final-observable comparison, timing, transfer, and promotion decision.",
+  "source_artifacts": [
+    "audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/suite_summary.tsv",
+    "audit_runs/hfb14_cr50_coulomb_gpu_matrix_20260430/suite_summary.tsv",
+    "audit_runs/hfb35_cpu_components_20260430/cpu-gogny/pb208_d1s_n12_coul_gauss/summary.tsv",
+    "audit_runs/hfb35_pb208_broyden_shadow_20260430/gpu-audit/pb208_d1s_n12_coul_gauss/summary.tsv",
+    "audit_runs/hfb50_cpufallback3_negative_icou_20260501/suite_summary.tsv",
+    "audit_runs/hfb50_current_cpu_icou_m1_20260501/suite_summary.tsv",
+    "audit_runs/hfb50_current_cpu_icou_m2_20260501/suite_summary.tsv",
+    "audit_runs/hfb50_refreshed_catalog_icou_m2_m1_20260501/suite_summary.tsv"
+  ],
+  "comparison_tools": [
+    "python tools/compare_thoout_observables.py --run cpu=<cpu thoout.dat> --run gpu=<gpu thoout.dat>",
+    "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny"
+  ],
+  "new_gpu_runs_for_hfb85": false,
+  "new_gpu_runs_reason": "HFB-85 is a promotion-matrix closure over accepted serialized Coulomb artifacts from HFB-14, HFB-35/HFB-39, HFB-48, and HFB-50. No new material GPU validation was required because every branch already has a branch-local CPU baseline and an accepted GPU candidate or documented CPU-owned fallback boundary.",
+  "promotion_policy": {
+    "fallback_or_shadow_counts_as_gpu_residency": false,
+    "fallback_or_shadow_counts_as_speedup": false,
+    "branch_local_gpu_evidence_counts_as_broad_coulomb_promotion": false,
+    "required_for_future_broad_promotion": [
+      "strict row agreement or an explicit accepted row policy",
+      "final-observable agreement",
+      "Coulomb direct/exchange/pairing/total component agreement as active for the branch",
+      "residency trace showing the claimed owner path",
+      "wall-time evidence against the CPU-authoritative branch baseline",
+      "no CUDA/cuSOLVER fatal markers, NaNs, invalid final energy, or missing final observables"
+    ]
+  },
+  "branch_matrix": [
+    {
+      "icou": -5,
+      "branch": "negative Gaussian mixed direct/exchange/pairing Coulomb",
+      "representative_case": "cr50_d1s_n08_icou_m5",
+      "capability_state": "opt_in_candidate",
+      "residency_classification": "branch-local repaired device path",
+      "cpu_baseline": {
+        "summary": "audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/suite_summary.tsv",
+        "run_dir": "audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny/cr50_d1s_n08_icou_m5",
+        "elapsed_sec": 7.6,
+        "rows": 29,
+        "ehfb": -440.494273,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu_candidate": {
+        "summary": "audit_runs/hfb50_cpufallback3_negative_icou_20260501/suite_summary.tsv",
+        "run_dir": "audit_runs/hfb50_cpufallback3_negative_icou_20260501/gpu-audit/cr50_d1s_n08_icou_m5",
+        "elapsed_sec": 7.4,
+        "rows": "29/29",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "overall_max_abs_diff_vs_cpu": 7.049e-12,
+        "selected_coulomb_component_max_abs_delta": 0.0,
+        "h2d_mib": 0.165,
+        "d2h_mib": 7.877,
+        "top_transfer": [
+          "D2H:densit.ro:0.7MiB/29x",
+          "D2H:densit.tau:0.7MiB/29x",
+          "D2H:densit.dro:0.7MiB/29x"
+        ]
+      },
+      "promotion_decision": "Accepted only as branch-local repaired icou=-5 evidence; no broad negative-Gaussian Coulomb default or speedup claim."
+    },
+    {
+      "icou": -4,
+      "branch": "negative Gaussian exact direct/exchange Coulomb",
+      "representative_case": "pb208_d1s_n12_coul_gauss",
+      "capability_state": "opt_in_candidate",
+      "residency_classification": "branch-local heavy Gaussian candidate",
+      "cpu_baseline": {
+        "summary": "audit_runs/hfb35_cpu_components_20260430/cpu-gogny/pb208_d1s_n12_coul_gauss/summary.tsv",
+        "run_dir": "audit_runs/hfb35_cpu_components_20260430/cpu-gogny/pb208_d1s_n12_coul_gauss",
+        "elapsed_sec": 31.3,
+        "rows": 39,
+        "ehfb": -1648.70067,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu_candidate": {
+        "summary": "audit_runs/hfb35_pb208_broyden_shadow_20260430/gpu-audit/pb208_d1s_n12_coul_gauss/summary.tsv",
+        "run_dir": "audit_runs/hfb35_pb208_broyden_shadow_20260430/gpu-audit/pb208_d1s_n12_coul_gauss",
+        "elapsed_sec": 22.2,
+        "rows": "39/39",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "overall_max_abs_diff_vs_cpu": 1.137e-12,
+        "coulomb_direct_delta": 0.0,
+        "coulomb_exchange_delta": 0.0,
+        "coulomb_pairing_delta": 0.0,
+        "coulomb_total_delta": 0.0,
+        "h2d_mib": 0.519,
+        "d2h_mib": 11.297,
+        "top_transfer": [
+          "D2H:densit.ro:1.0MiB/39x",
+          "D2H:densit.tau:1.0MiB/39x",
+          "D2H:densit.dro:1.0MiB/39x"
+        ]
+      },
+      "promotion_decision": "Accepted only as branch-local Pb208 icou=-4 evidence; no generalized Gaussian Coulomb promotion."
+    },
+    {
+      "icou": -3,
+      "branch": "negative Gaussian exchange/pairing Coulomb boundary",
+      "representative_case": "cr50_d1s_n08_icou_m3",
+      "capability_state": "fallback_boundary",
+      "residency_classification": "CPU-owned fallback",
+      "cpu_baseline": {
+        "summary": "audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/suite_summary.tsv",
+        "run_dir": "audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny/cr50_d1s_n08_icou_m3",
+        "elapsed_sec": 9.9,
+        "rows": 32,
+        "ehfb": -441.141126,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu_candidate": {
+        "summary": "audit_runs/hfb50_cpufallback3_negative_icou_20260501/suite_summary.tsv",
+        "run_dir": "audit_runs/hfb50_cpufallback3_negative_icou_20260501/gpu-audit/cr50_d1s_n08_icou_m3",
+        "elapsed_sec": 9.9,
+        "rows": "32/32",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "overall_max_abs_diff_vs_cpu": 1.0e-06,
+        "selected_coulomb_component_max_abs_delta": 0.0,
+        "h2d_mib": 2.567,
+        "d2h_mib": 0.0,
+        "top_transfer": [
+          "H2D:gamdel.brout_cpu_fallback:1.3MiB/32x",
+          "H2D:gamdel.brin_cpu_mix:1.3MiB/31x"
+        ]
+      },
+      "promotion_decision": "Correctness-clean fallback only; not GPU residency, speedup, or default-promotion evidence."
+    },
+    {
+      "icou": -2,
+      "branch": "negative mixed Gaussian/substitution Coulomb boundary",
+      "representative_case": "cr50_d1s_n08_icou_m2",
+      "capability_state": "fallback_boundary",
+      "residency_classification": "CPU-owned fallback",
+      "cpu_baseline": {
+        "summary": "audit_runs/hfb50_current_cpu_icou_m2_20260501/suite_summary.tsv",
+        "run_dir": "audit_runs/hfb50_current_cpu_icou_m2_20260501/cpu-gogny/cr50_d1s_n08_icou_m2",
+        "elapsed_sec": 22.4,
+        "rows": 44,
+        "ehfb": -441.183182,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu_candidate": {
+        "summary": "audit_runs/hfb50_refreshed_catalog_icou_m2_m1_20260501/suite_summary.tsv",
+        "run_dir": "audit_runs/hfb50_refreshed_catalog_icou_m2_m1_20260501/gpu-audit/cr50_d1s_n08_icou_m2",
+        "elapsed_sec": 22.1,
+        "rows": "44/44",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "overall_max_abs_diff_vs_cpu": 0.0,
+        "selected_coulomb_component_max_abs_delta": 0.0,
+        "h2d_mib": 3.544,
+        "d2h_mib": 0.0,
+        "top_transfer": [
+          "H2D:gamdel.brout_cpu_fallback:1.8MiB/44x",
+          "H2D:gamdel.brin_cpu_mix:1.8MiB/43x"
+        ]
+      },
+      "promotion_decision": "Correctness-clean current-source fallback only; not GPU residency, speedup, or default-promotion evidence."
+    },
+    {
+      "icou": -1,
+      "branch": "negative direct Gaussian Coulomb boundary",
+      "representative_case": "cr50_d1s_n08_icou_m1",
+      "capability_state": "fallback_boundary",
+      "residency_classification": "CPU-owned fallback",
+      "cpu_baseline": {
+        "summary": "audit_runs/hfb50_current_cpu_icou_m1_20260501/suite_summary.tsv",
+        "run_dir": "audit_runs/hfb50_current_cpu_icou_m1_20260501/cpu-gogny/cr50_d1s_n08_icou_m1",
+        "elapsed_sec": 11.0,
+        "rows": 36,
+        "ehfb": -431.951462,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu_candidate": {
+        "summary": "audit_runs/hfb50_refreshed_catalog_icou_m2_m1_20260501/suite_summary.tsv",
+        "run_dir": "audit_runs/hfb50_refreshed_catalog_icou_m2_m1_20260501/gpu-audit/cr50_d1s_n08_icou_m1",
+        "elapsed_sec": 11.0,
+        "rows": "36/36",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "overall_max_abs_diff_vs_cpu": 3.033e-09,
+        "selected_coulomb_component_max_abs_delta": 0.0,
+        "h2d_mib": 2.893,
+        "d2h_mib": 0.0,
+        "top_transfer": [
+          "H2D:gamdel.brout_cpu_fallback:1.5MiB/36x",
+          "H2D:gamdel.brin_cpu_mix:1.4MiB/35x"
+        ]
+      },
+      "promotion_decision": "Correctness-clean current-source fallback only; not GPU residency, speedup, or default-promotion evidence."
+    },
+    {
+      "icou": 0,
+      "branch": "no Coulomb",
+      "representative_case": "cr50_d1s_n08_nocoul",
+      "capability_state": "promoted_default",
+      "residency_classification": "eligible core no-Coulomb D1S path",
+      "cpu_baseline": {
+        "summary": "audit_runs/hfb17_cr50_cpu_baseline_20260430/cpu-gogny/cr50_d1s_n08_nocoul/summary.tsv",
+        "run_dir": "audit_runs/hfb17_cr50_cpu_baseline_20260430/cpu-gogny/cr50_d1s_n08_nocoul",
+        "elapsed_sec": 28.7,
+        "rows": 67,
+        "ehfb": -542.724908,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu_candidate": {
+        "summary": "audit_runs/hfb17_cr50_final_observable_smoke_20260430/gpu-audit/cr50_d1s_n08_nocoul/summary.tsv",
+        "run_dir": "audit_runs/hfb17_cr50_final_observable_smoke_20260430/gpu-audit/cr50_d1s_n08_nocoul",
+        "elapsed_sec": 26.0,
+        "rows": "67/67",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "overall_max_abs_diff_vs_cpu": 0.0,
+        "coulomb_direct_delta": 0.0,
+        "coulomb_exchange_delta": 0.0,
+        "coulomb_pairing_delta": 0.0,
+        "coulomb_total_delta": 0.0,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "promotion_decision": "Promoted only for eligible D1S no-Coulomb core paths; not evidence for nonzero Coulomb branches."
+    },
+    {
+      "icou": 1,
+      "branch": "Coulomb substitution branch",
+      "representative_case": "cr50_d1s_n08_icou_p1",
+      "capability_state": "opt_in_candidate",
+      "residency_classification": "branch-local substitution candidate with row caveat",
+      "cpu_baseline": {
+        "summary": "audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/suite_summary.tsv",
+        "run_dir": "audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny/cr50_d1s_n08_icou_p1",
+        "elapsed_sec": 18.5,
+        "rows": 42,
+        "ehfb": -431.951492,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu_candidate": {
+        "summary": "audit_runs/hfb14_cr50_coulomb_gpu_matrix_20260430/suite_summary.tsv",
+        "run_dir": "audit_runs/hfb14_cr50_coulomb_gpu_matrix_20260430/gpu-audit/cr50_d1s_n08_icou_p1",
+        "elapsed_sec": 23.4,
+        "rows": "51/42",
+        "row_status": 1,
+        "energy_diff": 0.0,
+        "overall_max_abs_diff_vs_cpu": 1.718e-08,
+        "selected_coulomb_component_max_abs_delta": 0.0,
+        "h2d_mib": 0.170,
+        "d2h_mib": 13.785,
+        "top_transfer": [
+          "D2H:densit.ro:1.2MiB/51x",
+          "D2H:densit.tau:1.2MiB/51x",
+          "D2H:densit.dro:1.2MiB/51x"
+        ]
+      },
+      "promotion_decision": "Final-observable/component clean substitution evidence only; row caveat and slower timing block default or residency promotion."
+    },
+    {
+      "icou": 2,
+      "branch": "Coulomb substitution/Slater branch",
+      "representative_case": "cr50_d1s_n08_icou_p2",
+      "capability_state": "opt_in_candidate",
+      "residency_classification": "branch-local substitution candidate",
+      "cpu_baseline": {
+        "summary": "audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/suite_summary.tsv",
+        "run_dir": "audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny/cr50_d1s_n08_icou_p2",
+        "elapsed_sec": 14.1,
+        "rows": 26,
+        "ehfb": -441.141157,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu_candidate": {
+        "summary": "audit_runs/hfb14_cr50_coulomb_gpu_matrix_20260430/suite_summary.tsv",
+        "run_dir": "audit_runs/hfb14_cr50_coulomb_gpu_matrix_20260430/gpu-audit/cr50_d1s_n08_icou_p2",
+        "elapsed_sec": 15.4,
+        "rows": "26/26",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "overall_max_abs_diff_vs_cpu": 1.635e-10,
+        "selected_coulomb_component_max_abs_delta": 0.0,
+        "h2d_mib": 0.164,
+        "d2h_mib": 7.071,
+        "top_transfer": [
+          "D2H:densit.ro:0.6MiB/26x",
+          "D2H:densit.tau:0.6MiB/26x",
+          "D2H:densit.dro:0.6MiB/26x"
+        ]
+      },
+      "promotion_decision": "Branch-local row/component/final clean substitution evidence; no broad Coulomb default promotion without broader timing/residency gate."
+    }
+  ],
+  "summary_decision": {
+    "branch_local_gpu_owned_candidates": [
+      "icou=-5",
+      "icou=-4",
+      "icou=2"
+    ],
+    "promoted_default_scope": [
+      "icou=0 eligible D1S no-Coulomb core only"
+    ],
+    "opt_in_or_policy_candidates": [
+      "icou=1 substitution, final/component clean but row/timing gated"
+    ],
+    "fallback_boundaries": [
+      "icou=-3",
+      "icou=-2",
+      "icou=-1"
+    ],
+    "non_promotion_statement": "HFB-85 closes branch-by-branch Coulomb classification, not broad Coulomb-Gaussian promotion. CPU-owned negative-branch fallback, shadow-only evidence, row-caveated substitution evidence, and branch-local Gaussian successes must not be counted as global GPU residency or speedup."
+  }
+}

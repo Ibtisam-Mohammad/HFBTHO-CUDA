@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-81",
-  "updated_utc": "2026-05-02T12:45:00Z",
+  "latest_issue": "HFB-85",
+  "updated_utc": "2026-05-02T12:55:00Z",
   "purpose": "Single machine-readable Gogny capability ledger for governor task selection and promotion gating.",
   "source_of_truth": {
     "roadmap": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
@@ -113,6 +113,25 @@
     "accepted_scope": "icou=-5 is row/component/final-observable clean as a branch-local repaired device path.",
     "fallback_scope": "icou=-3/-2/-1 are correctness-clean CPU-owned fallback boundaries with synchronization traffic, not GPU-residency or speedup evidence.",
     "non_promotion_rule": "Do not promote broad negative Coulomb Gaussian defaults from HFB-48/HFB-50 evidence; future icou=-3/-2/-1 residency needs a new row/component/timing/residency gate."
+  },
+  "coulomb_branch_promotion_matrix": {
+    "issue": "HFB-85",
+    "metadata": "metadata/hfb85_coulomb_branch_promotion_matrix.json",
+    "branches_closed": [
+      "icou=-5",
+      "icou=-4",
+      "icou=-3",
+      "icou=-2",
+      "icou=-1",
+      "icou=0",
+      "icou=1",
+      "icou=2"
+    ],
+    "promoted_default_scope": "icou=0 eligible D1S no-Coulomb core paths only.",
+    "branch_local_gpu_owned_candidates": "icou=-5 and Pb208 icou=-4 have branch-local Gaussian Coulomb evidence; icou=2 is row/component/final clean substitution evidence. These do not imply broad Coulomb defaults.",
+    "fallback_boundaries": "icou=-3/-2/-1 are row/final/component-clean CPU-owned fallback boundaries with H2D brout/brin synchronization traffic and no speedup/residency claim.",
+    "row_or_timing_boundaries": "icou=1 is final/component clean but row-caveated and slower; no default promotion.",
+    "non_promotion_rule": "A CPU-owned fallback, row-caveated substitution run, or branch-local Gaussian success must not be counted as global Coulomb GPU residency or speedup."
   },
   "status_definitions": {
     "cpu_baseline": "CPU-authoritative baseline exists and can be used for comparison.",
@@ -245,7 +264,7 @@
       "gpu_residency_completion": true,
       "speedup_evidence": true,
       "default_promotion": true,
-      "evidence": "Core D1S no-Coulomb path is the main promoted branch, with separate large-case opt-in acceleration gates."
+      "evidence": "Core D1S no-Coulomb path is the main promoted branch, with separate large-case opt-in acceleration gates. HFB-85 records this as the only promoted default Coulomb-branch scope (`icou=0`), not evidence for nonzero Coulomb branches."
     },
     {
       "id": "coulomb_icou_p1",
@@ -259,7 +278,7 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-14/HFB-39 record component/final-observable agreement for icou=1, but row behavior was repeat-variable and no broad promotion is claimed."
+      "evidence": "HFB-14/HFB-39 record component/final-observable agreement for icou=1, but row behavior was repeat-variable and no broad promotion is claimed. HFB-85 preserves this as a row/timing-gated branch-local substitution candidate."
     },
     {
       "id": "coulomb_icou_p2",
@@ -273,7 +292,7 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-14/HFB-39 record row-clean component/final-observable agreement for icou=2, but no broad Coulomb-substitution default promotion is claimed."
+      "evidence": "HFB-14/HFB-39 record row-clean component/final-observable agreement for icou=2, but no broad Coulomb-substitution default promotion is claimed. HFB-85 classifies it as branch-local substitution evidence only."
     },
     {
       "id": "coulomb_icou_m4",
@@ -287,7 +306,7 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "Pb208 icou=-4 is branch-clean with component/final-observable evidence, but Gaussian support is branch-local and not generalized."
+      "evidence": "Pb208 icou=-4 is branch-clean with component/final-observable evidence, but Gaussian support is branch-local and not generalized. HFB-85 records the local CPU baseline, GPU candidate, timing, transfer, and Coulomb direct/exchange/total component agreement."
     },
     {
       "id": "coulomb_icou_m5",
@@ -301,7 +320,7 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-48 localizes the original HFB-14 failure to omitted negative-Coulomb direct/exchange/pairing branch semantics in k_phase2_gamma. HFB-50 repairs icou=-5 to row-clean GPU-owned branch-local behavior (`29/29`, final observable max diff 7.049e-12, Coulomb component deltas 0); no broad negative-Coulomb default promotion is claimed."
+      "evidence": "HFB-48 localizes the original HFB-14 failure to omitted negative-Coulomb direct/exchange/pairing branch semantics in k_phase2_gamma. HFB-50 repairs icou=-5 to row-clean GPU-owned branch-local behavior (`29/29`, final observable max diff 7.049e-12, Coulomb component deltas 0); HFB-85 records it as branch-local repaired evidence with no broad negative-Coulomb default promotion."
     },
     {
       "id": "coulomb_icou_m3_m2_m1",
@@ -317,7 +336,7 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-48/HFB-50 localize these as row-clean CPU-owned fallback boundaries after the negative-Coulomb component repair. Final Coulomb components match CPU at printed precision, but the paths use H2D synchronization traffic (`gamdel.brout_cpu_fallback`/`gamdel.brin_cpu_mix`) and are not full GPU residency evidence."
+      "evidence": "HFB-48/HFB-50 localize these as row-clean CPU-owned fallback boundaries after the negative-Coulomb component repair. Final Coulomb components match CPU at printed precision, but the paths use H2D synchronization traffic (`gamdel.brout_cpu_fallback`/`gamdel.brin_cpu_mix`) and are not full GPU residency evidence. HFB-85 records exact branch-local CPU baselines, refreshed current-source comparators for `icou=-2/-1`, timings, transfers, and non-promotion classification."
     },
     {
       "id": "constrained_deformed",
