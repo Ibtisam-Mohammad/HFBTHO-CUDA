@@ -1,0 +1,124 @@
+{
+  "issue": "HFB-96",
+  "date_utc": "2026-05-02",
+  "classification": "local_field_base_roundoff_excluded_hfb_density_feedback_boundary",
+  "validation_scope": "cr50_read_reference_seed_repaired_full_loop_local_base_trace",
+  "source_code_changes": true,
+  "build_required": true,
+  "is_localization_evidence": true,
+  "is_repair_progress": false,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "default_behavior_changed": false,
+  "implementation": {
+    "files": [
+      "code/src/hfbtho_solver.f90"
+    ],
+    "summary": "Extend the default-off READ/WEL upstream trace so the GPU local-field pack remains authoritative while the CPU local-field pack is also computed as a host shadow during the trace window."
+  },
+  "decision": "Do not promote READ/WEL device field, residual pack, Broyden, full-loop, speedup, or default GPU residency from HFB-96. With the host local-field shadow enabled, the device-owned brout local-field base entering finite-range packing matches the CPU local-field base at roundoff, and the post-pack host/device brout handoff also matches at roundoff. The strict row-tail drift therefore is not explained by local-field construction, isolated finite-range pack arithmetic, or same-iteration post-pack Broyden handoff. The remaining repair target is the upstream HFB/density feedback trajectory that produces the candidate state before the roundoff-clean local-field/pack stage.",
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings only"
+  },
+  "runs": {
+    "smoke": {
+      "command": "python tools/gpu_serial_run.py --name hfb96-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb96_cr50_nocoul_smoke_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.0,
+      "ehfb": -542.724908,
+      "rows": "56/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.172,
+      "d2h_mib": 15.129
+    },
+    "default_read_boundary": {
+      "command": "python tools/gpu_serial_run.py --name hfb96-read-default-boundary -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb96_read_default_boundary_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.5,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "58/58",
+      "row_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "interpretation": "Default READ/WEL remains CPU-owned and row-clean."
+    },
+    "local_base_trace": {
+      "command": "HFBTHO_READ_WEL_FULL_DEVICE_LOOP=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 HFBTHO_READ_WEL_UPSTREAM_TRACE=1 HFBTHO_READ_WEL_UPSTREAM_TRACE_START=43 HFBTHO_READ_WEL_UPSTREAM_TRACE_END=57 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gpu_serial_run.py --name hfb96-read-local-base-trace -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb96_read_local_base_trace_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.4,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "56/58",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 93.3,
+      "gpu_max_mem_mib": 2913,
+      "h2d_mib": 0.496,
+      "d2h_mib": 15.161,
+      "reported_speedup_vs_cpu": 0.299,
+      "overall_max_abs_diff_vs_cpu": 1.293e-08,
+      "selected_component_diffs": {
+        "finite_range_direct": 0.0,
+        "finite_range_exchange": 0.0,
+        "finite_range_total": 0.0,
+        "finite_range_pairing": 0.0,
+        "pairing_energy": 0.0,
+        "total_energy": 0.0
+      },
+      "row_diff": {
+        "first_visible_difference": {
+          "row_index": 45,
+          "reference_row": "44B 0.00000000 0.20 -0.000 -542.511204 50.0 3.520 3.483 | -10.878 3.600 -13.990 4.166 | -12.170 -14.864",
+          "candidate_row": "44B 0.00000001 0.20 -0.000 -542.511204 50.0 3.520 3.483 | -10.878 3.600 -13.990 4.166 | -12.170 -14.864"
+        },
+        "reference_tail": "56B/56N",
+        "candidate_tail": "54B/54N"
+      },
+      "trace_window": {
+        "iterations": "43-57 requested; run converged after iteration 54",
+        "max_gamma_g_dir_abs_delta": 7.389644451905042e-13,
+        "max_gamma_g_exc_abs_delta": 4.085620730620576e-14,
+        "max_delta_g_dir_abs_delta": 1.1102230246251565e-15,
+        "max_brout_base_before_pack_abs_delta": 4.263256414560601e-13,
+        "max_brout_gogny_increment_abs_delta": 7.389644451905042e-13,
+        "max_brout_after_gogny_abs_delta": 6.394884621840902e-13,
+        "max_device_pre_broyden_host_delta": 6.394885e-13,
+        "max_device_broyden_brin_update_delta": 0.0
+      },
+      "residency": {
+        "steady_state": "brin=device rkak=device density=device fields=device broyden=gpu; pack_fallback=no through traced device iterations",
+        "top_transfers": [
+          "D2H:densit.ro:1.367 MiB/56x",
+          "D2H:densit.tau:1.367 MiB/56x",
+          "D2H:densit.dro:1.367 MiB/56x"
+        ]
+      },
+      "interpretation": "The CPU local-field shadow and device local-field base agree to roundoff before finite-range packing. The same-iteration finite-range field/pack and device-pre-Broyden host/device brout handoff also agree to roundoff, while the strict row-tail mismatch remains."
+    }
+  },
+  "comparison_commands": {
+    "suite_compare_trace": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb61_cr50_read_cpu_20260501/suite_summary.tsv --candidate-summary audit_runs/hfb96_read_local_base_trace_20260502/suite_summary.tsv",
+    "final_observables_trace": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run gpu=audit_runs/hfb96_read_local_base_trace_20260502/gpu-audit/cr50_read_n08_nocoul/thoout.dat"
+  },
+  "blocked_boundary": {
+    "blocked": true,
+    "blocking_failure": "strict_row_mismatch",
+    "local_field_base_roundoff_excluded": true,
+    "finite_range_fieldpack_roundoff_excluded": true,
+    "post_pack_handoff_roundoff_excluded": true,
+    "physics_clean_final_observables": true,
+    "component_clean": true,
+    "speedup_rejected": true,
+    "default_promotion_rejected": true,
+    "gpu_residency_completion_rejected": true,
+    "next_narrow_hypothesis": "Trace the upstream READ/WEL HFB/density feedback state before local-field construction under the CPU-authoritative seed, because local-field construction, isolated finite-range packing, and same-iteration post-pack Broyden handoff are roundoff-clean in HFB-96."
+  }
+}

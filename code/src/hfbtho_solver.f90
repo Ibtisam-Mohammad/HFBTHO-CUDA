@@ -6521,6 +6521,8 @@ Contains
     ! START BLOCKS
     !----------------------------------------------
     brout=zero; ibro=0
+    read_wel_upstream_trace_active = finite_range .And. wel_file_read_attempted .And. &
+         read_wel_upstream_trace_in_range(iiter)
     read_wel_feedback_trace_active = finite_range .And. wel_file_read_attempted .And. &
          read_wel_feedback_trace_in_range(iiter)
     If(read_wel_feedback_trace_active) Then
@@ -6615,7 +6617,9 @@ Contains
              d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
              Main_State%d_brout)
 
-       If(.Not. do_brpack_shadow) goto 7778
+       ! In the READ/WEL upstream trace window, leave the device brout path
+       ! authoritative but compute the CPU local-field pack as a host shadow.
+       If((.Not. do_brpack_shadow) .And. (.Not. read_wel_upstream_trace_active)) goto 7778
 7779 continue
     End Block
 #endif
