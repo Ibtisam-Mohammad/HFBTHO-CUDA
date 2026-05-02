@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-94",
-  "updated_utc": "2026-05-02T12:11:57Z",
+  "latest_issue": "HFB-48",
+  "updated_utc": "2026-05-02T12:32:00Z",
   "purpose": "Single machine-readable Gogny capability ledger for governor task selection and promotion gating.",
   "source_of_truth": {
     "roadmap": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
@@ -77,6 +77,16 @@
     "dry_run_fallback_expected_cases": 27,
     "accepted_speedup_scope": "Reviewed opt-in large even-even D1S evidence only.",
     "remaining_gate": "Strict neck/fission and THO/projection coverage plus non-promoted residency boundaries must be resolved before launching or publishing a final full-suite promotion campaign."
+  },
+  "coulomb_gaussian_localization": {
+    "issue": "HFB-48",
+    "metadata": "metadata/hfb48_coulomb_gaussian_localization.json",
+    "classification": "negative_coulomb_gaussian_localized_and_policy_bounded",
+    "root_cause": "HFB-14 negative-icou GPU audits omitted the host direct/exchange/pairing branch semantics in k_phase2_gamma, zeroing or misconstructing Coulomb Gaussian components while solver status stayed clean.",
+    "repair_source": "HFB-50 commit 71ee468 Repair negative Coulomb Gaussian GPU fields",
+    "accepted_scope": "icou=-5 is row/component/final-observable clean as a branch-local repaired device path.",
+    "fallback_scope": "icou=-3/-2/-1 are correctness-clean CPU-owned fallback boundaries with synchronization traffic, not GPU-residency or speedup evidence.",
+    "non_promotion_rule": "Do not promote broad negative Coulomb Gaussian defaults from HFB-48/HFB-50 evidence; future icou=-3/-2/-1 residency needs a new row/component/timing/residency gate."
   },
   "status_definitions": {
     "cpu_baseline": "CPU-authoritative baseline exists and can be used for comparison.",
@@ -265,7 +275,7 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-50 repairs icou=-5 to row-clean GPU-owned branch-local behavior; no broad negative-Coulomb default promotion is claimed."
+      "evidence": "HFB-48 localizes the original HFB-14 failure to omitted negative-Coulomb direct/exchange/pairing branch semantics in k_phase2_gamma. HFB-50 repairs icou=-5 to row-clean GPU-owned branch-local behavior (`29/29`, final observable max diff 7.049e-12, Coulomb component deltas 0); no broad negative-Coulomb default promotion is claimed."
     },
     {
       "id": "coulomb_icou_m3_m2_m1",
@@ -281,7 +291,7 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-50 localizes these as row-clean CPU-owned fallback boundaries after the negative-Coulomb repair; they are not full GPU residency evidence."
+      "evidence": "HFB-48/HFB-50 localize these as row-clean CPU-owned fallback boundaries after the negative-Coulomb component repair. Final Coulomb components match CPU at printed precision, but the paths use H2D synchronization traffic (`gamdel.brout_cpu_fallback`/`gamdel.brin_cpu_mix`) and are not full GPU residency evidence."
     },
     {
       "id": "constrained_deformed",

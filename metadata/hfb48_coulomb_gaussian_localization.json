@@ -1,0 +1,132 @@
+{
+  "issue": "HFB-48",
+  "title": "Localize Coulomb Gaussian GPU component mismatch",
+  "date_utc": "2026-05-02",
+  "classification": "negative_coulomb_gaussian_localized_and_policy_bounded",
+  "source_code_changes": false,
+  "default_promotion": false,
+  "speedup_evidence": false,
+  "gpu_residency_completion": false,
+  "representative_cases": [
+    "cr50_d1s_n08_icou_m5",
+    "cr50_d1s_n08_icou_m1"
+  ],
+  "original_failure": {
+    "cpu_matrix": "audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/suite_summary.tsv",
+    "gpu_matrix": "audit_runs/hfb14_cr50_coulomb_gpu_matrix_20260430/suite_summary.tsv",
+    "smallest_reproduced_failures": {
+      "cr50_d1s_n08_icou_m5": {
+        "hfb14_cpu_rows": 29,
+        "hfb14_gpu_rows": 73,
+        "hfb14_cpu_energy": -440.494273,
+        "hfb14_gpu_energy": -542.724909,
+        "energy_diff": -102.230636,
+        "overall_max_abs_diff_vs_cpu": 197.6,
+        "hfb14_coulomb_component_deltas": {
+          "coulomb_total": 101.133103,
+          "coulomb_direct": 109.728735,
+          "coulomb_exchange": 9.259014,
+          "coulomb_pairing": 0.663382
+        },
+        "interpretation": "The HFB-14 GPU branch printed zero Coulomb total/direct/exchange/pairing where the CPU had nonzero Gaussian Coulomb components."
+      },
+      "cr50_d1s_n08_icou_m1": {
+        "hfb14_cpu_rows": 39,
+        "hfb14_gpu_rows": 55,
+        "hfb14_cpu_energy": -431.951462,
+        "hfb14_gpu_energy": -542.724908,
+        "energy_diff": -110.773446,
+        "overall_max_abs_diff_vs_cpu": 216.6,
+        "hfb14_coulomb_component_deltas": {
+          "coulomb_total": 109.506332,
+          "coulomb_direct": 109.506332,
+          "coulomb_exchange": 0.0,
+          "coulomb_pairing": 0.0
+        },
+        "interpretation": "The HFB-14 GPU branch printed zero direct Coulomb for icou=-1 while the CPU direct Coulomb term was nonzero."
+      }
+    }
+  },
+  "localization": {
+    "root_cause": "The negative Coulomb Gaussian CUDA phase-2 field path omitted the host direct/exchange/pairing branch semantics for the icou<0 Gaussian tail in k_phase2_gamma, so affected GPU runs could converge without solver errors while using the wrong Coulomb component construction.",
+    "excluded_by_evidence": [
+      "general D1S no-Coulomb finite-range failure",
+      "positive Coulomb-substitution failure",
+      "print-only accounting failure"
+    ],
+    "repair_commit": "71ee468 Repair negative Coulomb Gaussian GPU fields",
+    "policy_commit": "1f11b76 Record HFB-50 Coulomb promotion policy",
+    "repaired_source_site": "code/src/hfbtho_gpu_kernels.cu::k_phase2_gamma"
+  },
+  "closure_evidence": {
+    "icou_m5_repaired_gpu_owned_branch": {
+      "suite_summary": "audit_runs/hfb50_cpufallback3_negative_icou_20260501/suite_summary.tsv",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "29/29",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 7.4,
+      "h2d_mib": 0.165,
+      "d2h_mib": 7.877,
+      "gpu_shape": "sustained",
+      "overall_max_abs_diff_vs_cpu": 7.049e-12,
+      "selected_component_max_deltas": {
+        "coulomb_total": 0.0,
+        "coulomb_direct": 0.0,
+        "coulomb_exchange": 0.0,
+        "coulomb_pairing": 0.0,
+        "finite_range_direct": 0.0,
+        "finite_range_exchange": 0.0,
+        "finite_range_total": 0.0,
+        "finite_range_pairing": 0.0,
+        "total_energy": 0.0
+      },
+      "interpretation": "Branch-local icou=-5 Gaussian Coulomb path is row/component/final-observable clean after HFB-50. This does not promote all negative Coulomb branches."
+    },
+    "icou_m3_m2_m1_repaired_cpu_owned_fallback_boundary": {
+      "icou_m3": {
+        "suite_summary": "audit_runs/hfb50_cpufallback3_negative_icou_20260501/suite_summary.tsv",
+        "rows": "32/32",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "h2d_mib": 2.567,
+        "d2h_mib": 0.0,
+        "overall_max_abs_diff_vs_cpu": 1.0e-6,
+        "top_transfer": "H2D:gamdel.brout_cpu_fallback:1.3MiB/32x"
+      },
+      "icou_m2": {
+        "suite_summary": "audit_runs/hfb50_refreshed_catalog_icou_m2_m1_20260501/suite_summary.tsv",
+        "rows": "44/44",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "h2d_mib": 3.544,
+        "d2h_mib": 0.0,
+        "overall_max_abs_diff_vs_cpu": 0.0,
+        "top_transfer": "H2D:gamdel.brout_cpu_fallback:1.8MiB/44x"
+      },
+      "icou_m1": {
+        "suite_summary": "audit_runs/hfb50_refreshed_catalog_icou_m2_m1_20260501/suite_summary.tsv",
+        "rows": "36/36",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "h2d_mib": 2.893,
+        "d2h_mib": 0.0,
+        "overall_max_abs_diff_vs_cpu": 3.033e-9,
+        "top_transfer": "H2D:gamdel.brout_cpu_fallback:1.5MiB/36x"
+      },
+      "interpretation": "icou=-3/-2/-1 are correctness-clean only as conservative CPU-owned fallback boundaries with synchronization traffic. They are not GPU-residency or speedup evidence."
+    }
+  },
+  "commands_rerun_for_hfb48_closure": [
+    "sed -n '1,220p' audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/suite_summary.tsv",
+    "sed -n '1,220p' audit_runs/hfb14_cr50_coulomb_gpu_matrix_20260430/suite_summary.tsv",
+    "sed -n '1,220p' audit_runs/hfb50_cpufallback3_negative_icou_20260501/suite_summary.tsv",
+    "sed -n '1,220p' audit_runs/hfb50_refreshed_catalog_icou_m2_m1_20260501/suite_summary.tsv",
+    "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny/cr50_d1s_n08_icou_m5/thoout.dat --run hfb14_gpu=audit_runs/hfb14_cr50_coulomb_gpu_matrix_20260430/gpu-audit/cr50_d1s_n08_icou_m5/thoout.dat --run hfb50_gpu=audit_runs/hfb50_cpufallback3_negative_icou_20260501/gpu-audit/cr50_d1s_n08_icou_m5/thoout.dat",
+    "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny/cr50_d1s_n08_icou_m1/thoout.dat --run hfb14_gpu=audit_runs/hfb14_cr50_coulomb_gpu_matrix_20260430/gpu-audit/cr50_d1s_n08_icou_m1/thoout.dat --run hfb50_gpu=audit_runs/hfb50_refreshed_catalog_icou_m2_m1_20260501/gpu-audit/cr50_d1s_n08_icou_m1/thoout.dat",
+    "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny/cr50_d1s_n08_icou_m3/thoout.dat --run hfb50_gpu=audit_runs/hfb50_cpufallback3_negative_icou_20260501/gpu-audit/cr50_d1s_n08_icou_m3/thoout.dat",
+    "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb50_current_cpu_icou_m2_20260501/cpu-gogny/cr50_d1s_n08_icou_m2/thoout.dat --run hfb50_gpu=audit_runs/hfb50_refreshed_catalog_icou_m2_m1_20260501/gpu-audit/cr50_d1s_n08_icou_m2/thoout.dat"
+  ],
+  "promotion_boundary": "No Coulomb Gaussian default promotion is accepted from HFB-48. The accepted interpretation is branch-local icou=-5 repair plus explicit CPU-owned fallback for icou=-3/-2/-1 until a future issue provides row, component, residency, and timing evidence for those branches."
+}
