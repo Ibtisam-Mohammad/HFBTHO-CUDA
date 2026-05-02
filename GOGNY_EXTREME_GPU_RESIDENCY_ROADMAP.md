@@ -336,16 +336,29 @@ narrower repair target: align or bound the device-HFB density-moment feedback th
 packed index 1. No speedup, default promotion, automatic blocking scan, or odd-A/odd-odd residency completion is claimed.
 
 2026-05-02 HFB-100 Cr51 blocking rho-rho gate boundary: tracked machine-readable evidence is in
-`metadata/hfb100_blocking_rhorho_strict_row_gate.json`. HFB-100 consumes the HFB-91 r30 trace rather than adding another
-solver-side trace. No source code is changed and no build/GPU validation is required for this policy-bound step because there
-is no new candidate behavior to validate. The accepted default boundary remains CPU-owned and row-clean (`106/106`,
-`energy_diff=0`, selected neutron `block=4 state=1`, H2D/D2H `0.000/0.000 MiB`). The WEL opt-in remains rejected despite
-clean selected-state, final-observable, and component evidence because strict rows are still `200/106`, timing is slower
-(`54.7 s` versus CPU `8.3 s`), and the surviving row-tail source is the rho-rho weighted density-moment feedback at neutron-PH
-packed index 1 (`rhorho_delta=1.381144e-08` at iter 41 with only `O(1e-11)` weighted-moment deltas and displayed `Urhorho`
-coefficient deltas of `O(1e-30)` or smaller). This is a non-promotion boundary: automatic odd-neutron/proton/odd-odd scans,
-blocking speedup claims, and default/residency promotion stay blocked until that rho-rho strict-row gate is repaired or a
-separate human-approved strict-row relaxation explicitly bars speedup/default/residency/automatic-scan claims.
+`metadata/hfb100_blocking_rhorho_strict_row_gate.json`. HFB-100 consumes the HFB-91 r30 trace and reruns the smallest
+Cr51 gate from a clean git tree. Source code is unchanged; build
+`make -C code/src all USE_GPU=1 -B && cp code/src/hfbtho_gpu /tmp/hfbtho_gpu_hfb100_blocking_gate` passes with existing
+CUDA unused-variable warnings, then the generated tracked binary is restored before the clean validation. Required smoke
+`python tools/gpu_serial_run.py --name hfb100-blocking-cr50-smoke-clean -- python tools/gogny_truth_set.py run --exe /tmp/hfbtho_gpu_hfb100_blocking_gate --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb100_blocking_cr50_smoke_clean_20260502`
+passes (`status=0`, `ended_without_errors`, `21.2 s`, `ehfb=-542.724909`, H2D/D2H `0.179/22.649 MiB`). CPU baseline
+`python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb100_blocking_gate --case cr51_d1s_n08_blockn_specific --mode cpu-gogny --output-root audit_runs/hfb100_cr51_blockn_cpu_clean_20260502`
+passes (`106` rows, `9.3 s`, `ehfb=-552.739449`, H2D/D2H `0.000/0.000 MiB`, `git_dirty=false`). The accepted default
+boundary remains CPU-owned and row-clean:
+`python tools/gpu_serial_run.py --name hfb100-cr51-blockn-default-boundary-clean -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb100_blocking_gate --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb100_cr51_blockn_cpu_clean_20260502/cpu-gogny --output-root audit_runs/hfb100_cr51_blockn_default_clean_20260502`
+(`106/106`, `9.1 s`, `energy_diff=0`, selected neutron `block=4 state=1`, H2D/D2H `0.000/0.000 MiB`, `git_dirty=false`).
+The WEL opt-in remains rejected:
+`python tools/gpu_serial_run.py --name hfb100-cr51-blockn-wel-optin-gate-clean -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb100_blocking_gate --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb100_cr51_blockn_cpu_clean_20260502/cpu-gogny --output-root audit_runs/hfb100_cr51_blockn_wel_optin_clean_20260502`
+(`200/106`, `48.6 s` versus CPU `9.3 s`, reported speedup `0.191`, sustained GPU, active10 `72.3%`, max memory
+`2839 MiB`, H2D/D2H `5.622/12.181 MiB`, top transfers `hfbdiag.qp_v_columns`, `hfbdiag.qp_u_columns`, and
+`hfbdiag.blocking_brin_seed`). Suite compare reports default `106/106` and opt-in `200/106`; final-observable comparison
+reports `overall_max_abs_diff_vs_cpu=1.000e-06`, with requested/unprojected particle numbers, pairing energy, kinetic energy,
+spin-orbit energy, finite-range direct/exchange/total/pairing, Coulomb total, and total energy deltas `0.000e+00`. The
+surviving row-tail source remains the rho-rho weighted density-moment feedback at neutron-PH packed index 1 (`rhorho_delta=1.381144e-08`
+at iter 41 from HFB-91 r30, with only `O(1e-11)` weighted-moment deltas and displayed `Urhorho` coefficient deltas of
+`O(1e-30)` or smaller). This is a fresh non-promotion boundary, not repair completion: automatic odd-neutron/proton/odd-odd
+scans, blocking speedup claims, and default/residency promotion stay blocked until that rho-rho strict-row gate is repaired
+or a separate human-approved strict-row relaxation explicitly bars speedup/default/residency/automatic-scan claims.
 
 2026-04-30 HFB-13 odd-proton blocking interpretation: `mn51_d1s_n08_blockp_specific` extends the same specific-blocking
 fallback coverage to the proton channel. The CPU baseline and guarded GPU-audit fallback select the same final proton blocked
