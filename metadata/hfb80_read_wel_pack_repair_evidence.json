@@ -1,0 +1,163 @@
+{
+  "issue": "HFB-80",
+  "date_utc": "2026-05-02",
+  "classification": "partial_repair_strict_rows_blocked",
+  "validation_scope": "cr50_read_reference_seed_residual_pack_local_field_ownership",
+  "source_code_changes": true,
+  "build_required": true,
+  "is_localization_evidence": true,
+  "is_repair_progress": true,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "default_behavior_changed": false,
+  "implementation": {
+    "files": [
+      "code/src/hfbtho_gogny.f90"
+    ],
+    "summary": "For READ/WEL full-loop opt-in probes, gamdel_gogny now preserves an already device-owned d_brout local-field base before finite-range packing instead of unconditionally overwriting it from host brout. This repairs the HFB-79 packed-loop catastrophic physics error but does not make the path strict-row-clean."
+  },
+  "decision": "Do not promote READ/WEL device field, residual pack, Broyden, or full-loop defaults from HFB-80. The packed full-loop repair removes the HFB-79 missing-base physics failure and restores final observable/component agreement, but strict row comparison still fails. The next repair target is the remaining READ/WEL device finite-range field/pack roundoff trajectory that changes the convergence tail, before any broader Broyden or default-promotion attempt.",
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings only"
+  },
+  "runs": {
+    "smoke": {
+      "command": "python tools/gpu_serial_run.py --name hfb80-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb80_cr50_nocoul_smoke_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 14.8,
+      "ehfb": -542.724908,
+      "rows": "58/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.172,
+      "d2h_mib": 15.666
+    },
+    "default_read_boundary": {
+      "command": "python tools/gpu_serial_run.py --name hfb80-read-default-boundary -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb80_read_default_boundary_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.8,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "58/58",
+      "row_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "interpretation": "Default READ/WEL remains CPU-owned and row-clean."
+    },
+    "partial_device_loop_boundary": {
+      "command": "HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gpu_serial_run.py --name hfb80-read-partial-device-loop -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb80_read_partial_device_loop_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.5,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "56/58",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "h2d_mib": 18.523,
+      "d2h_mib": 2.281,
+      "top_transfers": [
+        "H2D:expect_fr.rk:9.079MiB/56x",
+        "H2D:expect_fr.ak:9.079MiB/56x",
+        "D2H:gamdel.read_wel_device_broyden_brin:2.200MiB/54x"
+      ],
+      "interpretation": "Reproduces the known partial opt-in strict-row drift."
+    },
+    "repaired_full_loop_device_broyden": {
+      "command": "HFBTHO_READ_WEL_FULL_DEVICE_LOOP=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gpu_serial_run.py --name hfb80-read-repaired-full-device-loop -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb80_read_repaired_full_device_loop_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.0,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "59/58",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 93.8,
+      "gpu_max_mem_mib": 2913,
+      "h2d_mib": 0.497,
+      "d2h_mib": 15.967,
+      "overall_max_abs_diff_vs_cpu": 2.548e-08,
+      "selected_component_diffs": {
+        "finite_range_direct": 0.0,
+        "finite_range_exchange": 0.0,
+        "finite_range_total": 0.0,
+        "finite_range_pairing": 0.0,
+        "pairing_energy": 0.0,
+        "total_energy": 0.0
+      },
+      "top_transfers": [
+        "D2H:densit.ro:1.440MiB/59x",
+        "D2H:densit.tau:1.440MiB/59x",
+        "D2H:densit.dro:1.440MiB/59x",
+        "H2D:gamdel.brout_cpu_prefinite:0.041MiB/1x"
+      ],
+      "row_diff": {
+        "first_visible_difference": {
+          "row": 44,
+          "field": "residual",
+          "reference_value": 0.0,
+          "candidate_value": 1.0e-08
+        },
+        "tail": {
+          "reference_final": "56N",
+          "candidate_final": "57N"
+        }
+      },
+      "interpretation": "Catastrophic HFB-79 packed-loop physics failure is repaired, but strict rows still fail and the path is not promotion evidence."
+    },
+    "repaired_field_pack_cpu_broyden": {
+      "command": "HFBTHO_READ_WEL_FULL_DEVICE_LOOP=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gpu_serial_run.py --name hfb80-read-repaired-field-pack-cpu-broyden -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb80_read_repaired_field_pack_cpu_broyden_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.3,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "56/58",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "h2d_mib": 2.696,
+      "d2h_mib": 17.358,
+      "overall_max_abs_diff_vs_cpu": 8.901e-09,
+      "top_transfers": [
+        "H2D:iter.brin:2.241MiB/55x",
+        "D2H:gamdel.brout_cpu_fallback_mix:2.197MiB/54x"
+      ],
+      "interpretation": "CPU Broyden does not make the repaired device field/pack row-clean."
+    },
+    "repaired_full_loop_cpu_numerics": {
+      "command": "HFBTHO_READ_WEL_FULL_DEVICE_LOOP=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gpu_serial_run.py --name hfb80-read-repaired-full-loop-cpu-numerics -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb80_read_repaired_full_loop_cpu_numerics_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.2,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "56/58",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.496,
+      "d2h_mib": 15.161,
+      "overall_max_abs_diff_vs_cpu": 8.901e-09,
+      "interpretation": "Combining the HFB-80 brout-base repair with the HFB-78 CPU-compatible Broyden numerics bridge still does not make rows strict-clean."
+    }
+  },
+  "comparison_commands": {
+    "multi_run_final_observables": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run default=audit_runs/hfb80_read_default_boundary_20260502/gpu-audit/cr50_read_n08_nocoul/thoout.dat --run partial=audit_runs/hfb80_read_partial_device_loop_20260502/gpu-audit/cr50_read_n08_nocoul/thoout.dat --run repaired=audit_runs/hfb80_read_repaired_full_device_loop_20260502/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+    "suite_compare_repaired": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb61_cr50_read_cpu_20260501/suite_summary.tsv --candidate-summary audit_runs/hfb80_read_repaired_full_device_loop_20260502/suite_summary.tsv"
+  },
+  "blocked_boundary": {
+    "blocked": true,
+    "blocking_failure": "strict_row_mismatch",
+    "physics_clean_final_observables": true,
+    "component_clean": true,
+    "speedup_rejected": true,
+    "default_promotion_rejected": true,
+    "gpu_residency_completion_rejected": true,
+    "next_narrow_hypothesis": "Trace or repair READ/WEL device finite-range field/pack roundoff at the convergence-tail threshold under the CPU-authoritative READ seed. The HFB-80 repair shows the HFB-79 brout-base overwrite was real, but remaining row drift persists with device Broyden, CPU Broyden, and CPU-compatible Broyden numerics."
+  }
+}

@@ -305,7 +305,7 @@ Contains
     Use HFBTHO_Gauss, Only : nghl
     Use HFBTHO_utilities, Only : read_wel_upstream_trace_in_range, read_wel_feedback_trace_in_range, &
          read_wel_feedback_trace_matrix_report, read_wel_feedback_trace_matrix_delta_report, &
-         read_wel_feedback_trace_marker
+         read_wel_feedback_trace_marker, read_wel_full_device_loop_is_enabled
     Use HFBTHO, Only : nrx,nlx,nbx,nzx,nttx,nzzx,nox,nzz,nrr,nll,nss,noo,ia,id,rk,ak,nz,nr,ns,nl,icou,allibro, &
                        nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx,Main_State,ndx,wel_file_read_attempted,iiter,skyrme,nkblo_INI, &
                        ro,tau,dro,dj,aka
@@ -338,6 +338,7 @@ Contains
     Logical :: read_wel_case
     Logical :: read_wel_shadow_enabled
     Logical :: read_wel_device_field_enabled
+    Logical :: read_wel_full_device_loop_active
     Logical :: read_wel_shadow_matrix_ready
     Logical :: read_wel_upstream_trace_active
     Logical :: read_wel_feedback_trace_active
@@ -402,6 +403,7 @@ Contains
     read_wel_case = wel_file_read_attempted .Or. Trim(skyrme) == 'READ'
     read_wel_shadow_enabled = .False.
     read_wel_device_field_enabled = .False.
+    read_wel_full_device_loop_active = .False.
     read_wel_shadow_matrix_ready = .False.
     read_wel_upstream_trace_active = .False.
     read_wel_feedback_trace_active = .False.
@@ -494,6 +496,8 @@ Contains
     read_wel_upstream_trace_active = read_wel_case .And. read_wel_device_field_enabled .And. &
          read_wel_upstream_trace_in_range(iiter)
     read_wel_feedback_trace_active = read_wel_case .And. read_wel_feedback_trace_in_range(iiter)
+    read_wel_full_device_loop_active = read_wel_case .And. read_wel_device_field_enabled .And. &
+         read_wel_full_device_loop_is_enabled()
     If(gogny_gpu_shadow .And. ((.Not. wel_file_read_attempted) .Or. read_wel_shadow_enabled) .And. &
          (numberCons == 0)) use_gpu_gogny_path = .True.
     If(read_wel_case .And. read_wel_shadow_enabled .And. (.Not. gogny_gpu_shadow)) Then
@@ -758,7 +762,9 @@ Contains
              If(.Not. C_Associated(Main_State%d_brout)) Then
                 Call gpu_allocate_matrices(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout)
              End If
-             Call gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)
+             If(gogny_gpu_shadow .Or. (.Not. read_wel_full_device_loop_active)) Then
+                Call gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)
+             End If
           End If
           
           ! [PHASE 3B] Execute GPU Packing
