@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-88",
+  "updated_utc": "2026-05-02T05:31:46Z",
+  "classification": "constraint_neck_fission_residency_boundary",
+  "source_code_changes": false,
+  "build_required": false,
+  "default_promotion": false,
+  "speedup_claim": false,
+  "gpu_residency_completion": false,
+  "constrained_defaults_remain_cpu_owned": true,
+  "neck_fission_strict_gogny_case_missing": true,
+  "commands": {
+    "coverage": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny | rg 'deformed-constrained|neck-fission|Coverage gaps|dy152|pu240|physics-variant'",
+    "smoke": "python tools/gpu_serial_run.py --name hfb88-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb88_cr50_nocoul_smoke_20260502",
+    "dy152_cpu_control": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case dy152_d1s_n14_q20_data --mode cpu-gogny --output-root audit_runs/hfb88_dy152_constrained_cpu_20260502",
+    "dy152_gpu_audit": "HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gpu_serial_run.py --name hfb88-dy152-constrained-fallback -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case dy152_d1s_n14_q20_data --mode gpu-audit --output-root audit_runs/hfb88_dy152_constrained_fallback_20260502",
+    "suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb88_dy152_constrained_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb88_dy152_constrained_fallback_20260502/suite_summary.tsv",
+    "final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb88_dy152_constrained_cpu_20260502/cpu-gogny/dy152_d1s_n14_q20_data/thoout.dat --run gpu=audit_runs/hfb88_dy152_constrained_fallback_20260502/gpu-audit/dy152_d1s_n14_q20_data/thoout.dat",
+    "row_table_diff": "diff -u <(sed -n '/^  i          si/,/^  ----------------------------------------------------------------------------------------------------------------------------------$/p' audit_runs/hfb88_dy152_constrained_cpu_20260502/cpu-gogny/dy152_d1s_n14_q20_data/hfbtho.out) <(sed -n '/^  i          si/,/^  ----------------------------------------------------------------------------------------------------------------------------------$/p' audit_runs/hfb88_dy152_constrained_fallback_20260502/gpu-audit/dy152_d1s_n14_q20_data/hfbtho.out)"
+  },
+  "results": {
+    "coverage": {
+      "deformed_constrained": "ready via dy152_d1s_n14_q20_data",
+      "neck_fission": "missing_case",
+      "coverage_gaps": "2/25",
+      "interpretation": "Dy152 constrained coverage exists, but strict Gogny neck/fission coverage is still missing."
+    },
+    "smoke": {
+      "case": "cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 21.3,
+      "ehfb": -542.724908,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "dy152_cpu_control": {
+      "case": "dy152_d1s_n14_q20_data",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 67.7,
+      "ehfb": -1816.287881,
+      "rows": 40,
+      "constraints_on": true,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "dy152_gpu_audit": {
+      "case": "dy152_d1s_n14_q20_data",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 68.1,
+      "ehfb": -1816.287881,
+      "rows": "40/40",
+      "row_status": 0,
+      "gpu_shape": "bursty",
+      "active10_pct": 68.2,
+      "max_memory_mib": 3077,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "residency": "CPU-owned fallback boundary for constrained Gogny; current HFB/rkak/density/field/Broyden device gates require numberCons == 0."
+    },
+    "suite_compare": {
+      "baseline_status": "ended_without_errors",
+      "candidate_status": "ended_without_errors",
+      "baseline_sec": 67.7,
+      "candidate_sec": 68.1,
+      "reported_speedup": 0.994,
+      "delta_energy": 0.0,
+      "rows": "40/40",
+      "candidate_gpu_shape": "bursty",
+      "candidate_h2d_mib": 0.0,
+      "candidate_d2h_mib": 0.0
+    },
+    "final_observable_compare": {
+      "overall_max_abs_diff_vs_cpu": 0.0,
+      "selected_component_deltas": {
+        "lambda_ala": 0.0,
+        "lambda_alast": 0.0,
+        "quadrupole": 0.0,
+        "pairing_energy": 0.0,
+        "kinetic_energy": 0.0,
+        "spin_orbit_energy": 0.0,
+        "finite_range_direct": 0.0,
+        "finite_range_exchange": 0.0,
+        "finite_range_total": 0.0,
+        "finite_range_pairing": 0.0,
+        "total_energy": 0.0
+      }
+    },
+    "row_table_diff": {
+      "exact_diff_output": "empty",
+      "interpretation": "Current-source CPU-Gogny and GPU-audit fallback constrained iteration tables match exactly."
+    }
+  },
+  "source_boundary": {
+    "constraints_gate": "code/src/hfbtho_solver.f90 and code/src/hfbtho_gogny.f90 keep HFB/rkak/density/field/Broyden and finite-range GPU ownership paths gated on numberCons == 0.",
+    "hot_loop_constraint_tail": "getLagrange remains called on the host when numberCons > 0.",
+    "neck_fission_gap": "The broad manifest has pu240_n20_lacm, but it is SKM* rather than strict Gogny; a D1S neck/fission baseline must be constructed or acquired before fragment/neck residency work."
+  },
+  "acceptance_interpretation": {
+    "accepted": "Current constrained Dy152 CPU-vs-GPU-audit fallback correctness is row, final-observable, component, timing, and transfer documented.",
+    "not_accepted": "HFB-88 does not complete constraint/neck/fission GPU residency, does not remove constraint-tail host ownership, and does not claim speedup or default promotion.",
+    "next_gate": "Create the smallest strict Gogny neck/fission CPU baseline, then separately port or isolate getLagrange, multipole/neck/fragment reductions, and constraint-tail Broyden state with row and trajectory gates."
+  }
+}

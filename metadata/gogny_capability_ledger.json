@@ -247,7 +247,7 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "Dy152-style constrained coverage is present, but constraint/Lagrange state remains outside promoted GPU residency."
+      "evidence": "Dy152-style constrained coverage is present. HFB-88 refreshed the current-source CPU control and GPU-audit fallback comparison: both ended cleanly, rows are 40/40 with an empty row-table diff, final-observable/component max diff is 0.000e+00, timing is 67.7 s vs 68.1 s, and H2D/D2H is 0.000/0.000 MiB. This is CPU-owned fallback evidence because constraint/Lagrange state remains outside promoted GPU residency."
     },
     {
       "id": "neck_fission",
@@ -259,8 +259,8 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "Strict Gogny coverage still lacks a neck/fission case.",
-      "next_gate": "Construct or acquire one strict Gogny neck/fission baseline before residency work."
+      "evidence": "HFB-88 confirms strict Gogny coverage still lacks a neck/fission case. The broad manifest contains pu240_n20_lacm, but that case is SKM*, not a Gogny finite-range neck/fission baseline.",
+      "next_gate": "Construct or acquire one strict Gogny neck/fission baseline before residency work; run CPU-Gogny first, then one serialized GPU audit only after the CPU baseline converges."
     },
     {
       "id": "odd_blocking",
@@ -388,7 +388,7 @@
         "dy152_d1s_n14_q20_data",
         "pb208_coul_exact"
       ],
-      "ledger_interpretation": "Dy152 covers constrained/deformed fallback evidence; Pb208 covers the icou=-4 Gaussian Coulomb branch. These are branch-local gates and not blanket promotion for constraints or all Coulomb Gaussian forms."
+      "ledger_interpretation": "Dy152 covers constrained/deformed fallback evidence; HFB-88 refreshes that evidence with exact current-source row/final-observable agreement and 0.000/0.000 MiB transfers, but still no constraint GPU-residency promotion. Pb208 covers the icou=-4 Gaussian Coulomb branch. These are branch-local gates and not blanket promotion for constraints or all Coulomb Gaussian forms."
     },
     {
       "nucleus_style": "Ca/Mn blocking and weak-pairing",
