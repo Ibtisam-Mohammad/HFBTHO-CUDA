@@ -1,0 +1,346 @@
+{
+  "issue": "HFB-91",
+  "date_utc": "2026-05-02",
+  "classification": "unsafe_wel_blocking_brin_proton_restore_probe_rejected",
+  "base_commit": "c242b804589a86aac030a59a040fb9929448d360",
+  "source_change": "Added default-off HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PROTON_RESTORE=1 causality probe in gamdel() for the existing unsafe WEL-backed blocking path. The probe restores proton p-h brin block segments ib=2,4,6,8 from the pre-Broyden snapshot after CPU Broyden and emits [BLOCK_BRIN_PROTON_RESTORE].",
+  "opt_in_environment": {
+    "unsafe_device_path": "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1",
+    "new_causality_probe": "HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PROTON_RESTORE=1",
+    "safe_default_changed": false
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings"
+  },
+  "commands": {
+    "cr50_smoke": "python tools/gpu_serial_run.py --name hfb91-brin-restore-cr50-smoke -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_brin_restore_cr50_smoke_20260502",
+    "cr51_guarded_restore": "python tools/gpu_serial_run.py --name hfb91-brin-restore-cr51-guarded -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PROTON_RESTORE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_brin_restore_cr51_guarded_20260502",
+    "cr51_unsafe_restore": "python tools/gpu_serial_run.py --name hfb91-brin-restore-cr51-unsafe -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PROTON_RESTORE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_brin_restore_cr51_unsafe_20260502",
+    "guarded_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_brin_restore_cr51_guarded_20260502/suite_summary.tsv",
+    "unsafe_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_brin_restore_cr51_unsafe_20260502/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded_restore=audit_runs/hfb91_brin_restore_cr51_guarded_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run unsafe_restore=audit_runs/hfb91_brin_restore_cr51_unsafe_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "runs": {
+    "cr50_smoke": {
+      "case": "cr50_d1s_n08_nocoul",
+      "mode": "gpu-audit",
+      "git_commit": "c242b804589a86aac030a59a040fb9929448d360",
+      "git_dirty": "true",
+      "executable_sha256": "1606fa6300f26a601f19b9b60bf36849384c12e1408552bb8e8322712e67d6f7",
+      "reference_root": null,
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 20.2,
+      "current_energy": -542.724908,
+      "reference_energy": null,
+      "energy_diff": NaN,
+      "current_rows": 76,
+      "reference_rows": 0,
+      "rows_physics_diff_status": "no_reference",
+      "gpu_active10_pct": 95.0,
+      "gpu_max_memory_mib": null,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.177,
+      "transfer_d2h_mib": 20.5,
+      "transfer_time_sec": 0.047,
+      "top_transfer_1": "D2H:densit.ro:1.9MiB/76x",
+      "top_transfer_2": "D2H:densit.tau:1.9MiB/76x",
+      "top_transfer_3": "D2H:densit.dro:1.9MiB/76x",
+      "run_dir": "audit_runs/hfb91_brin_restore_cr50_smoke_20260502/gpu-audit/cr50_d1s_n08_nocoul"
+    },
+    "cr51_guarded_restore": {
+      "case": "cr51_d1s_n08_blockn_specific",
+      "mode": "gpu-audit",
+      "git_commit": "c242b804589a86aac030a59a040fb9929448d360",
+      "git_dirty": "true",
+      "executable_sha256": "1606fa6300f26a601f19b9b60bf36849384c12e1408552bb8e8322712e67d6f7",
+      "reference_root": "audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 17.3,
+      "current_energy": -552.739449,
+      "reference_energy": -552.739449,
+      "energy_diff": 0,
+      "current_rows": 106,
+      "reference_rows": 106,
+      "rows_physics_diff_status": 0,
+      "gpu_active10_pct": 0.0,
+      "gpu_max_memory_mib": null,
+      "gpu_shape": "tiny_bursts",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "transfer_time_sec": 0.0,
+      "top_transfer_1": null,
+      "top_transfer_2": null,
+      "top_transfer_3": null,
+      "run_dir": "audit_runs/hfb91_brin_restore_cr51_guarded_20260502/gpu-audit/cr51_d1s_n08_blockn_specific"
+    },
+    "cr51_unsafe_restore": {
+      "case": "cr51_d1s_n08_blockn_specific",
+      "mode": "gpu-audit",
+      "git_commit": "c242b804589a86aac030a59a040fb9929448d360",
+      "git_dirty": "true",
+      "executable_sha256": "1606fa6300f26a601f19b9b60bf36849384c12e1408552bb8e8322712e67d6f7",
+      "reference_root": "audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 27.6,
+      "current_energy": -552.739449,
+      "reference_energy": -552.739449,
+      "energy_diff": 0,
+      "current_rows": 127,
+      "reference_rows": 106,
+      "rows_physics_diff_status": 1,
+      "gpu_active10_pct": 60.0,
+      "gpu_max_memory_mib": null,
+      "gpu_shape": "bursty",
+      "transfer_h2d_mib": 2.648,
+      "transfer_d2h_mib": 6.426,
+      "transfer_time_sec": 0.6,
+      "top_transfer_1": "D2H:hfbdiag.qp_v_columns:3.1MiB/2771x",
+      "top_transfer_2": "D2H:hfbdiag.qp_u_columns:3.1MiB/2771x",
+      "top_transfer_3": "H2D:hfbdiag.blocking_brin_seed:2.6MiB/65x",
+      "run_dir": "audit_runs/hfb91_brin_restore_cr51_unsafe_20260502/gpu-audit/cr51_d1s_n08_blockn_specific"
+    }
+  },
+  "comparisons": {
+    "guarded_vs_cpu": {
+      "rows": "106/106",
+      "row_status": 0,
+      "speedup": 0.532,
+      "energy_diff": 0.0,
+      "shape": "tiny_bursts",
+      "active10_pct": 0.0,
+      "max_mem_mib": 2573,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "interpretation": "CPU-owned guarded boundary remains row/final/component clean but has zero transfers and is not blocking GPU residency evidence."
+    },
+    "unsafe_restore_vs_cpu": {
+      "rows": "127/106",
+      "row_status": 1,
+      "speedup": 0.333,
+      "energy_diff": 0.0,
+      "shape": "bursty",
+      "active10_pct": 60.0,
+      "max_mem_mib": 2619,
+      "h2d_mib": 2.648,
+      "d2h_mib": 6.426,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_v_columns:3.1MiB/2771x",
+        "D2H:hfbdiag.qp_u_columns:3.1MiB/2771x",
+        "H2D:hfbdiag.blocking_brin_seed:2.6MiB/65x"
+      ],
+      "interpretation": "Rejected unsafe causality probe. Rows improve from the prior unsafe 200/106 to 127/106 and transfers/timing drop, but strict rows still fail and wall time remains slower than CPU."
+    },
+    "final_observables_and_components": {
+      "overall_max_abs_diff_vs_cpu": 1.816e-09,
+      "selected_clean_components": [
+        "finite_range_direct",
+        "finite_range_exchange",
+        "finite_range_total",
+        "finite_range_pairing",
+        "pairing_energy",
+        "rho_rho",
+        "total_energy",
+        "coulomb_total"
+      ],
+      "max_component_delta_reported": "0.000e+00 for selected finite-range, pairing, rho-rho, Coulomb, and total-energy components at printed precision",
+      "interpretation": "Final observables/components remain clean, but this does not override strict-row failure or mixed fallback semantics."
+    }
+  },
+  "trace_counts": {
+    "guarded_restore": {
+      "BLOCK_BROYDEN_BLOCK": 176,
+      "BLOCK_BRIN_PROTON_RESTORE": 0,
+      "BLOCK_RHORHO_POINT": 6
+    },
+    "unsafe_restore": {
+      "BLOCK_BROYDEN_BLOCK": 736,
+      "BLOCK_BRIN_PROTON_RESTORE": 92,
+      "BLOCK_RHORHO_POINT": 23
+    }
+  },
+  "trace_iter41": {
+    "rhorho_point": {
+      "guarded_restore": {
+        "ro_n": 0.08516757583998344,
+        "ro_p": 0.08306533465966817,
+        "rho0": 0.1682329104996516,
+        "rho1": 0.0021022411803152674,
+        "point": 6.501099741001171,
+        "aggregate": 105.09674772549255
+      },
+      "unsafe_restore": {
+        "ro_n": 0.08516757583979745,
+        "ro_p": 0.08306533467329394,
+        "rho0": 0.1682329105130914,
+        "rho1": 0.00210224116650351,
+        "point": 6.501099742163673,
+        "aggregate": 105.09674773930656
+      },
+      "unsafe_minus_guarded": {
+        "ro_n": -1.8599011220032935e-13,
+        "ro_p": 1.3625767181224546e-11,
+        "rho0": 1.3439777069024217e-11,
+        "rho1": -1.3811757293424876e-11,
+        "point": 1.1625020945871256e-09,
+        "aggregate": 1.3814016597279988e-08
+      }
+    },
+    "pre_cpu_broyden_p_ph": {
+      "guarded_restore": {
+        "2": {
+          "left_sum": 393.15004074152876,
+          "right_sum": 393.15004075427305,
+          "diff_sum": -1.274451747558308e-08,
+          "left_sq": 20271.88797693916,
+          "right_sq": 20271.88797712029,
+          "diff_l2": 3.3865657820274234e-09
+        },
+        "4": {
+          "left_sum": 373.6228404391526,
+          "right_sum": 373.6228404485139,
+          "diff_sum": -9.36167386927228e-09,
+          "left_sq": 16158.673514057884,
+          "right_sq": 16158.673514267495,
+          "diff_l2": 2.656035622280347e-09
+        },
+        "6": {
+          "left_sum": 352.5753216187474,
+          "right_sum": 352.57532162517316,
+          "diff_sum": -6.425628390482885e-09,
+          "left_sq": 11993.192530775823,
+          "right_sq": 11993.192531016826,
+          "diff_l2": 2.013913263917658e-09
+        },
+        "8": {
+          "left_sum": 279.1977095720737,
+          "right_sum": 279.19770957553294,
+          "diff_sum": -3.4592690413559612e-09,
+          "left_sq": 9680.762548282339,
+          "right_sq": 9680.762548434195,
+          "diff_l2": 1.2160137880394045e-09
+        }
+      },
+      "unsafe_restore": {
+        "2": {
+          "left_sum": 393.15004078212536,
+          "right_sum": 393.15004075348156,
+          "diff_sum": 2.8643731360433224e-08,
+          "left_sq": 20271.88797750315,
+          "right_sq": 20271.887977128008,
+          "diff_l2": 7.739344115104716e-09
+        },
+        "4": {
+          "left_sum": 373.6228404686992,
+          "right_sum": 373.62284044810355,
+          "diff_sum": 2.0595457651817473e-08,
+          "left_sq": 16158.673514703012,
+          "right_sq": 16158.673514281067,
+          "diff_l2": 6.053497316853256e-09
+        },
+        "6": {
+          "left_sum": 352.5753216390157,
+          "right_sum": 352.57532162538166,
+          "diff_sum": 1.3634062566436622e-08,
+          "left_sq": 11993.192531548568,
+          "right_sq": 11993.19253103435,
+          "diff_l2": 4.581117043144192e-09
+        },
+        "8": {
+          "left_sum": 279.1977095828646,
+          "right_sum": 279.1977095756795,
+          "diff_sum": 7.185149530908319e-09,
+          "left_sq": 9680.762548765679,
+          "right_sq": 9680.762548447006,
+          "diff_l2": 2.8153950382617336e-09
+        }
+      }
+    },
+    "post_restore_p_ph": {
+      "unsafe_restore": {
+        "2": {
+          "left_sum": 393.15004075348156,
+          "right_sum": 393.15004075348156,
+          "diff_sum": 0.0,
+          "left_sq": 20271.887977128008,
+          "right_sq": 20271.887977128008,
+          "diff_l2": 0.0
+        },
+        "4": {
+          "left_sum": 373.62284044810355,
+          "right_sum": 373.62284044810355,
+          "diff_sum": 0.0,
+          "left_sq": 16158.673514281067,
+          "right_sq": 16158.673514281067,
+          "diff_l2": 0.0
+        },
+        "6": {
+          "left_sum": 352.57532162538166,
+          "right_sum": 352.57532162538166,
+          "diff_sum": 0.0,
+          "left_sq": 11993.19253103435,
+          "right_sq": 11993.19253103435,
+          "diff_l2": 0.0
+        },
+        "8": {
+          "left_sum": 279.1977095756795,
+          "right_sum": 279.1977095756795,
+          "diff_sum": 0.0,
+          "left_sq": 9680.762548447006,
+          "right_sq": 9680.762548447006,
+          "diff_l2": 0.0
+        }
+      },
+      "interpretation": "The restore probe mechanically zeroes proton p-h post-Broyden block deltas for ib=2/4/6/8 at iteration 41."
+    },
+    "restore_action": {
+      "2": {
+        "before_sum": 393.1500407546479,
+        "reference_sum": 393.15004075348156,
+        "restore_delta_sum": 1.1660849785766203e-09,
+        "before_sq": 20271.88797713665,
+        "reference_sq": 20271.887977128008,
+        "restore_delta_l2": 4.854208113652349e-10
+      },
+      "4": {
+        "before_sum": 373.6228404486644,
+        "reference_sum": 373.62284044810355,
+        "restore_delta_sum": 5.606884375189414e-10,
+        "before_sq": 16158.6735142785,
+        "reference_sq": 16158.673514281067,
+        "restore_delta_l2": 3.7679929847483267e-10
+      },
+      "6": {
+        "before_sum": 352.57532162534295,
+        "reference_sum": 352.57532162538166,
+        "restore_delta_sum": -3.881555493689959e-11,
+        "before_sq": 11993.192531024573,
+        "reference_sq": 11993.19253103435,
+        "restore_delta_l2": 2.484264064237269e-10
+      },
+      "8": {
+        "before_sum": 279.19770957561224,
+        "reference_sum": 279.1977095756795,
+        "restore_delta_sum": -6.724433510019168e-11,
+        "before_sq": 9680.762548439454,
+        "reference_sq": 9680.762548447006,
+        "restore_delta_l2": 1.9228106962360443e-10
+      }
+    }
+  },
+  "causality_interpretation": [
+    "The probe proves that the mixed shared brin handoff contributes to the late convergence trajectory: restoring proton p-h block segments after CPU Broyden improves the unsafe path from 200/106 rows and 47.4 s to 127/106 rows and 27.6 s.",
+    "The probe is not sufficient as a repair. Strict rows still fail, timing remains slower than CPU, and the iteration-41 rho-rho point remains unsafe-like: ro_p delta is about +1.363e-11 and aggregate rho-rho delta about +1.381e-08 versus the guarded CPU-owned path.",
+    "Because the restore is a mixed CPU-compatibility intervention after Broyden, it cannot be counted as GPU residency. The next source target is earlier shared-feedback repair before density/normalization, or a consistently device-owned blocking density/normalization producer."
+  ],
+  "promotion_decision": {
+    "default_promotion": false,
+    "speedup_claim": false,
+    "gpu_residency_completion": false,
+    "automatic_blocking_scans_unblocked": false,
+    "hfb91_status": "active_blocked_by_strict_rows_and_mixed_shared_brin_density_feedback"
+  }
+}
