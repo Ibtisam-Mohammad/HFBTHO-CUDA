@@ -1730,7 +1730,7 @@ __global__ void k_densit(
     double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
     double* d_RVqp, double* d_RUqp,
     double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
-    int* d_ka, int* d_kd, int* d_kpwi, double* d_fn_T, double* d_fp_T,
+    int* d_ka, int* d_kd, int* d_kpwi, int* d_blocked_k0, double* d_fn_T, double* d_fp_T,
     int switch_temp, double* d_y_opt, int it, int is_proton, int parity,
     // Basis constants
     int* d_id, int* d_ia, int* d_ns,
@@ -1776,6 +1776,10 @@ __global__ void k_densit(
     int k1 = ka_val + 1;
     int k2 = ka_val + kd_val; // Inclusive range [k1, k2]
     int imen = k2 - k1 + 1;
+    int blocked_k0 = 0;
+    if (d_blocked_k0 != nullptr) {
+        blocked_k0 = d_blocked_k0[ib_idx + bit_offset];
+    }
     
     // Safety check for imen
     if (imen <= 0) return;
@@ -1963,6 +1967,36 @@ __global__ void k_densit(
         
         double temp11 = (sum_fiz*sum_fiu+sum_fidz*sum_fid)*fk + (sum_pfiz*sum_pfiu+sum_pfidz*sum_pfid)*f1k;
         my_tnablazihil += temp11;
+
+        if (blocked_k0 > 0 && K == blocked_k0 && switch_temp == 0) {
+            double block_aka = sum_pfiu*sum_fiu + sum_pfid*sum_fid;
+            double block_ro = sum_pfiu*sum_pfiu + sum_pfid*sum_pfid;
+            double block_dj = term_u_j;
+            double block_tau = xlamy2*sum_pfiu*sum_pfiu + xlapy2*sum_pfid*sum_pfid
+                             + sum_pfir*sum_pfir + sum_pfidr*sum_pfidr
+                             + sum_pfiz*sum_pfiz + sum_pfidz*sum_pfidz;
+            double block_dro = sum_pfiu*sum_pfiud2 + sum_pfid*sum_pfidd2
+                             + sum_pfir*sum_pfir + sum_pfidr*sum_pfidr
+                             + sum_pfiz*sum_pfiz + sum_pfidz*sum_pfidz;
+            double block_srfi = sum_pfir*sum_pfid - sum_pfidr*sum_pfiu;
+            double block_sfir = sum_pfiu*sum_pfid*xlampy;
+            double block_sfiz = xlamy*sum_pfiu*sum_pfiu - xlapy*sum_pfid*sum_pfid;
+            double block_szfi = sum_pfiz*sum_pfid - sum_pfidz*sum_pfiu;
+            double block_nablar = sum_pfir*sum_pfiu + sum_pfidr*sum_pfid;
+            double block_nablaz = sum_pfiz*sum_pfiu + sum_pfidz*sum_pfid;
+
+            my_takaihil -= block_aka;
+            my_troihil -= 0.5 * (temp2 - block_ro);
+            my_tdjihil -= 0.5 * (term_v_j - block_dj);
+            my_ttauihil -= 0.5 * (temp4 - block_tau);
+            my_tdroihil -= 0.5 * (temp5 - block_dro);
+            my_tsrfiihil -= 0.5 * (temp6 - block_srfi);
+            my_tsfirihil -= 0.5 * (temp7 - block_sfir);
+            my_tsfizihil -= 0.5 * (temp8 - block_sfiz);
+            my_tszfiihil -= 0.5 * (temp9 - block_szfi);
+            my_tnablarihil -= 0.5 * (temp10 - block_nablar);
+            my_tnablazihil -= 0.5 * (temp11 - block_nablaz);
+        }
         
     }
 
@@ -1977,9 +2011,8 @@ __global__ void k_densit(
     atomicAdd(&d_aka[ihil + offset], my_takaihil);
     atomicAdd(&d_nablar[ihil + offset], my_tnablarihil);
     atomicAdd(&d_nablaz[ihil + offset], my_tnablazihil);
-    // Be careful with SFIZ vs SZFI mapping. Assuming arguments pass d_szfi/d_sfiz correctly.
-    atomicAdd(&d_szfi[ihil + offset], my_tsfizihil);
-    atomicAdd(&d_sfiz[ihil + offset], my_tszfiihil); 
+    atomicAdd(&d_szfi[ihil + offset], my_tszfiihil);
+    atomicAdd(&d_sfiz[ihil + offset], my_tsfizihil);
     
     atomicAdd(&d_sfir[ihil + offset], my_tsfirihil);
     atomicAdd(&d_srfi[ihil + offset], my_tsrfiihil);
@@ -2283,7 +2316,7 @@ void gpu_launch_densit(
     double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
     double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
     double* d_RVqp, double* d_RUqp, double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
-    int* d_ka, int* d_kd, int* d_kpwi, double* d_fn_T, double* d_fp_T,
+    int* d_ka, int* d_kd, int* d_kpwi, int* d_blocked_k0, double* d_fn_T, double* d_fp_T,
     int switch_temp, double* d_y_opt, int it, int is_proton, int parity,
     int* d_id, int* d_ia, int* d_ns,
     int rv_max, int offset,
@@ -2302,7 +2335,7 @@ void gpu_launch_densit(
         d_ro, d_tau, d_dro, d_dj, d_aka, 
         d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
         d_RVqp, d_RUqp, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
-        d_ka, d_kd, d_kpwi, d_fn_T, d_fp_T,
+        d_ka, d_kd, d_kpwi, d_blocked_k0, d_fn_T, d_fp_T,
         switch_temp, d_y_opt, it, is_proton, parity,
         d_id, d_ia, d_ns,
         rv_max, offset, qhla_stride

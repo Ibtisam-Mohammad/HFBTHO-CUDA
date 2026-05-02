@@ -37,6 +37,7 @@ Contains
     Real(pr), Pointer :: p_RVqp(:), p_RUqp(:)
     Integer(ipr), Pointer :: p_Kpwi(:)
     Integer :: it
+    Integer(ipr) :: ib_loop
     Integer(ipr) :: audit_t0, host_mirror_mode
     
     ! Normalization scalars
@@ -78,7 +79,9 @@ Contains
     Block
        Type(C_Ptr), Save :: d_ka=C_Null_Ptr, d_kd=C_Null_Ptr
        Type(C_Ptr), Save :: d_id=C_Null_Ptr, d_ia=C_Null_Ptr, d_ns=C_Null_Ptr
+       Type(C_Ptr), Save :: d_blocked_k0=C_Null_Ptr
        Logical, Save :: constants_initialized = .False.
+       Integer(ipr), Allocatable :: blocked_k0(:)
 
        If (.Not. constants_initialized) Then
             dim_QHLA_1 = Size(QHLA_opt, 1)
@@ -106,6 +109,8 @@ Contains
             
             Call gpu_allocate_integers(Int(n_ka, C_Int), d_kd)
             Call gpu_copy_integers_h2d(Int(n_ka, C_Int), kd, d_kd)
+
+            Call gpu_allocate_integers(Int(n_ka, C_Int), d_blocked_k0)
             
             Call gpu_allocate_integers(c_nb, d_id)
             Call gpu_copy_integers_h2d(c_nb, id, d_id)
@@ -119,7 +124,8 @@ Contains
             constants_initialized = C_Associated(d_QHLA_persist) .And. C_Associated(d_FI2D_persist) .And. &
                  C_Associated(d_FI1Z_persist) .And. C_Associated(d_FI1R_persist) .And. &
                  C_Associated(d_y_opt_persist) .And. C_Associated(d_ka) .And. &
-                 C_Associated(d_kd) .And. C_Associated(d_id) .And. C_Associated(d_ia) .And. &
+                 C_Associated(d_kd) .And. C_Associated(d_blocked_k0) .And. &
+                 C_Associated(d_id) .And. C_Associated(d_ia) .And. &
                  C_Associated(d_ns)
             If (.Not. constants_initialized) Then
                Write(*,'(A,I0,A,I0)') '[GPU_DENSIT_FALLBACK] constant allocation incomplete qhla_rows=', &
@@ -131,6 +137,7 @@ Contains
                If (C_Associated(d_y_opt_persist)) Call gpu_free(d_y_opt_persist)
                If (C_Associated(d_ka)) Call gpu_free(d_ka)
                If (C_Associated(d_kd)) Call gpu_free(d_kd)
+               If (C_Associated(d_blocked_k0)) Call gpu_free(d_blocked_k0)
                If (C_Associated(d_id)) Call gpu_free(d_id)
                If (C_Associated(d_ia)) Call gpu_free(d_ia)
                If (C_Associated(d_ns)) Call gpu_free(d_ns)
@@ -141,6 +148,7 @@ Contains
                d_y_opt_persist = C_NULL_PTR
                d_ka = C_NULL_PTR
                d_kd = C_NULL_PTR
+               d_blocked_k0 = C_NULL_PTR
                d_id = C_NULL_PTR
                d_ia = C_NULL_PTR
                d_ns = C_NULL_PTR
@@ -157,6 +165,20 @@ Contains
        Call gpu_transfer_audit_begin(audit_t0)
        Call gpu_copy_integers_h2d(Int(n_ka, C_Int), kd, d_kd)
        Call gpu_transfer_audit_end('densit.kd', 'H2D', Int(n_ka, i8) * 4_i8, audit_t0)
+
+       Allocate(blocked_k0(n_ka))
+       blocked_k0 = 0
+       Do it = 1, 2
+          If(npr_INI(it) == 0) Cycle
+          If(keyblo(it) <= 0) Cycle
+          Do ib_loop = 1, nb
+             If(bloblo(keyblo(it), it) == ib_loop) blocked_k0(ib_loop + (it - 1) * nb) = blo123d(it)
+          End Do
+       End Do
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_copy_integers_h2d(Int(n_ka, C_Int), blocked_k0, d_blocked_k0)
+       Call gpu_transfer_audit_end('densit.blocked_k0', 'H2D', Int(n_ka, i8) * 4_i8, audit_t0)
+       Deallocate(blocked_k0)
        
        ! Update normalization weights once per mesh lifetime.
        Call gpu_state_sync_wdcori(wdcori)
@@ -230,7 +252,7 @@ Contains
                 d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, d_aka_persist, &
                 d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
                 d_RVqp, d_RUqp, d_QHLA_persist, d_FI2D_persist, d_FI1Z_persist, d_FI1R_persist, &
-                d_ka, d_kd, d_kpwi, d_fn_T_persist, d_fp_T_persist, &
+                d_ka, d_kd, d_kpwi, d_blocked_k0, d_fn_T_persist, d_fp_T_persist, &
                 c_switch_temp, d_y_opt_persist, c_it, c_is_proton, c_parity, &
                 d_id, d_ia, d_ns, &
                 c_n_RVqp, c_offset, Int(dim_QHLA_1, C_Int))

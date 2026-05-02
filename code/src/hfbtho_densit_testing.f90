@@ -27,13 +27,14 @@ Contains
     Type(C_Ptr) :: d_ro, d_tau, d_dro, d_dj, d_aka
     Type(C_Ptr) :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
     Type(C_Ptr) :: d_QHLA, d_FI2D, d_FI1Z, d_FI1R
-    Type(C_Ptr) :: d_ka, d_kd, d_fn_T, d_fp_T
+    Type(C_Ptr) :: d_ka, d_kd, d_blocked_k0, d_fn_T, d_fp_T
     Type(C_Ptr) :: d_kpwiN, d_kpwiP ! Specifics
     Type(C_Ptr) :: d_y_opt
     
     ! Dimensions and Temps
     Integer(ipr) :: n_states_N, n_states_P, dim_QHLA_1, dim_QHLA_2, dim_FI_1, dim_FI_2
     Integer(ipr) :: n_ka, n_kd, n_RVqp
+    Integer(ipr), Allocatable :: blocked_k0(:)
     Integer(C_Int) :: c_nghl, c_nb, c_n_states, c_switch_temp
     
     ! Validation
@@ -116,6 +117,11 @@ Contains
     
     Call gpu_allocate_integers(Int(n_ka, C_Int), d_kd)
     Call gpu_copy_integers_h2d(Int(n_ka, C_Int), kd, d_kd)
+
+    Allocate(blocked_k0(n_ka))
+    blocked_k0 = 0
+    Call gpu_allocate_integers(Int(n_ka, C_Int), d_blocked_k0)
+    Call gpu_copy_integers_h2d(Int(n_ka, C_Int), blocked_k0, d_blocked_k0)
 
 
 
@@ -202,7 +208,7 @@ Contains
                Call gpu_launch_densit(c_nghl, c_nb, c_n_states, d_ro, d_tau, d_dro, d_dj, d_aka, &
                     d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
                     d_RVqp, d_RUqp, d_QHLA, d_FI2D, d_FI1Z, d_FI1R, &
-                    d_ka, d_kd, d_kpwi, d_fn_T, d_fp_T, &
+                    d_ka, d_kd, d_kpwi, d_blocked_k0, d_fn_T, d_fp_T, &
                     c_switch_temp, d_y_opt, c_it, c_is_proton, c_parity, &
                     Main_State%d_id, Main_State%d_ia, Main_State%d_ns, &
                     c_n_RVqp, c_offset, 0_C_Int)       
@@ -297,10 +303,11 @@ Contains
     Call gpu_free(d_ro); Call gpu_free(d_tau); Call gpu_free(d_dro); Call gpu_free(d_dj); Call gpu_free(d_aka)
     Call gpu_free(d_nablar); Call gpu_free(d_nablaz); Call gpu_free(d_szfi); Call gpu_free(d_sfiz); Call gpu_free(d_srfi); Call gpu_free(d_sfir)
     Call gpu_free(d_QHLA); Call gpu_free(d_FI2D); Call gpu_free(d_FI1Z); Call gpu_free(d_FI1R)
-    Call gpu_free(d_ka); Call gpu_free(d_kd) 
+    Call gpu_free(d_ka); Call gpu_free(d_kd); Call gpu_free(d_blocked_k0)
     Call gpu_free(d_fn_T); Call gpu_free(d_fp_T); Call gpu_free(d_y_opt)
 
     ! 9. Cleanup Host
+    Deallocate(blocked_k0)
     Deallocate(ro_gpu, tau_gpu, dro_gpu, dj_gpu, aka_gpu)
     Deallocate(nablar_gpu, nablaz_gpu, szfi_gpu, sfiz_gpu)
     Deallocate(srfi_gpu, sfir_gpu)

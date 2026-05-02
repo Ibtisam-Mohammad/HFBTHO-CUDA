@@ -321,7 +321,7 @@ Module HFBTHO_GPU
         Subroutine gpu_launch_densit(nghl, nb, n_states, d_ro, d_tau, d_dro, d_dj, d_aka, &
              d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
              d_RVqp, d_RUqp, d_QHLA, d_FI2D, d_FI1Z, d_FI1R, &
-             d_ka, d_kd, d_kpwi, d_fn_T, d_fp_T, &
+             d_ka, d_kd, d_kpwi, d_blocked_k0, d_fn_T, d_fp_T, &
              switch_temp, d_y_opt, it, is_proton, parity, &
              d_id, d_ia, d_ns, rv_max, offset, qhla_stride) Bind(C, Name="gpu_launch_densit")
              Use Iso_C_Binding
@@ -330,7 +330,7 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
              Type(C_Ptr), Value :: d_RVqp, d_RUqp
              Type(C_Ptr), Value :: d_QHLA, d_FI2D, d_FI1Z, d_FI1R
-             Type(C_Ptr), Value :: d_ka, d_kd, d_kpwi, d_fn_T, d_fp_T
+             Type(C_Ptr), Value :: d_ka, d_kd, d_kpwi, d_blocked_k0, d_fn_T, d_fp_T
              Integer(C_Int), Value :: switch_temp
              Type(C_Ptr), Value :: d_y_opt
              Integer(C_Int), Value :: it, is_proton, parity
