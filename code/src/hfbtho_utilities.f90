@@ -170,6 +170,8 @@ Module HFBTHO_utilities
   Logical, Save :: block_hfbdiag_wel_device_residual_broyden_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_device_rkak_initialized = .False.
   Logical, Save :: block_hfbdiag_wel_device_rkak_enabled = .False.
+  Logical, Save :: block_hfbdiag_wel_qp_bridge_trace_initialized = .False.
+  Logical, Save :: block_hfbdiag_wel_qp_bridge_trace_enabled = .False.
   Logical, Save :: hfbdiag_gpu_large_initialized = .False.
   Logical, Save :: hfbdiag_gpu_large_enabled = .False.
   Logical, Save :: hfbdiag_gpu_large_device_qp_initialized = .False.
@@ -923,6 +925,23 @@ Contains
     Call init_block_hfbdiag_wel_device_rkak()
     block_hfbdiag_wel_device_rkak_is_enabled = block_hfbdiag_wel_device_rkak_enabled
   End Function block_hfbdiag_wel_device_rkak_is_enabled
+  !=======================================================================
+  !> Initialize the WEL blocking full-QP-column bridge consumer trace
+  !=======================================================================
+  Subroutine init_block_hfbdiag_wel_qp_bridge_trace()
+    If(block_hfbdiag_wel_qp_bridge_trace_initialized) Return
+    block_hfbdiag_wel_qp_bridge_trace_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE', &
+         block_hfbdiag_wel_qp_bridge_trace_enabled)
+    block_hfbdiag_wel_qp_bridge_trace_initialized = .True.
+  End Subroutine init_block_hfbdiag_wel_qp_bridge_trace
+  !=======================================================================
+  !> True only for explicit unsafe WEL blocking QP bridge consumer traces
+  !=======================================================================
+  Logical Function block_hfbdiag_wel_qp_bridge_trace_is_enabled()
+    Call init_block_hfbdiag_wel_qp_bridge_trace()
+    block_hfbdiag_wel_qp_bridge_trace_is_enabled = block_hfbdiag_wel_qp_bridge_trace_enabled
+  End Function block_hfbdiag_wel_qp_bridge_trace_is_enabled
   !=======================================================================
   !> Initialize the opt-in large-basis HFB diagonalization GPU switch
   !=======================================================================

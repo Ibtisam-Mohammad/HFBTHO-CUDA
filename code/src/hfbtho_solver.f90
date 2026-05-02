@@ -1792,6 +1792,7 @@ Contains
                                            block_hfbdiag_wel_device_proton_hfbqp_is_enabled, &
                                            block_hfbdiag_wel_device_residual_broyden_is_enabled, &
                                            block_hfbdiag_wel_device_rkak_is_enabled, &
+                                           block_hfbdiag_wel_qp_bridge_trace_is_enabled, &
                                            hfbdiag_gpu_large_is_enabled, &
 		                                   force_cpu_densit_is_enabled, hfbdiag_gpu_large_device_qp_is_enabled, metadata_rkak_shadow_is_enabled, &
 		                                   metadata_rkak_shadow_target_matches, hfbdiag_trace_is_enabled, densit_gpu_large_is_enabled, &
@@ -1837,7 +1838,7 @@ Contains
 	                   block_hfbdiag_wel_trace_active, block_hfbdiag_wel_guarded, block_hfbdiag_wel_device_unsafe, &
                        block_qp_device_block_ready, block_qp_norm_bridge_active, block_qp_norm_cpu_input_active, &
                        block_hfbdiag_wel_device_proton_qp_sync, block_hfbdiag_wel_device_proton_hfbqp, block_hfbdiag_device_scope, &
-                       block_hfbdiag_wel_device_rkak, &
+                       block_hfbdiag_wel_device_rkak, block_hfbdiag_wel_qp_bridge_trace, &
                        block_proton_hfbqp_trace_block, block_gpu_score_detail_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=64) :: block_restart_qp_gate_reason
@@ -1966,6 +1967,9 @@ Contains
     block_hfbdiag_wel_device_rkak = Any(nkblo_INI /= 0) .And. wel_file_read_attempted .And. &
          block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &
          block_hfbdiag_wel_device_residual_broyden_is_enabled() .And. block_hfbdiag_wel_device_rkak_is_enabled() .And. &
+         (icanon == 0) .And. (numberCons == 0) .And. (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
+    block_hfbdiag_wel_qp_bridge_trace = Any(nkblo_INI /= 0) .And. wel_file_read_attempted .And. &
+         block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_qp_bridge_trace_is_enabled() .And. &
          (icanon == 0) .And. (numberCons == 0) .And. (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
     block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
@@ -2693,6 +2697,24 @@ Contains
                 allevvk(ib)%arr(1:nhfb) = zero
                 allhfb(ib)%arr(1:nhfb,nd+1:nhfb) = qp_cols(1:nhfb,1:nd)
                 allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
+                If(block_hfbdiag_wel_qp_bridge_trace .And. &
+                     (block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. &
+                     (read_wel_broyden_trace_in_range(iiter) .Or. iiter <= 2)) Then
+                   Write(*,'(a,7(a,i0,1x),13(a,l1,1x),a)') '[BLOCK_QP_BRIDGE_CONSUMER]', &
+                        'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
+                        'uv_offset=', qpvec_block_uv_offset, 'qp_cols=', nd*nd, &
+                        'full_columns_d2h=', .True., 'live_sync=', qpvec_live_sync_enabled, &
+                        'use_device=', use_device_hfb_build, 'blocking_selected_block=', ib == ibiblo, &
+                        'device_score=', block_gpu_takeover_enabled .And. qpvec_device_sync_enabled .And. &
+                        use_device_hfb_build .And. block_qp_device_block_ready .And. (ib == ibiblo), &
+                        'host_block_metadata=', (ib == ibiblo), &
+                        'host_scalar_metadata=', .True., 'host_qp_density_local_field=', (.Not. norm_to_improve), &
+                        'host_rkak_reference=', cpu_rkak_reference_needed, 'device_rkak=', block_hfbdiag_wel_device_rkak, &
+                        'device_density_replacement=', .False., 'density_shadow=', block_hfbdiag_wel_device_density_shadow_is_enabled(), &
+                        'residual_broyden=', block_hfbdiag_wel_device_residual_broyden_is_enabled(), &
+                        'reason=host_allhfb_RVqp_RUqp_fill_for_cpu_density_and_blocking_metadata'
+                   Call Flush(6)
+                End If
 
                 block_hfb_shadow_active = block_hfbdiag_wel_trace_active .And. read_wel_feedback_trace_active .And. &
                      (icanon == 0) .And. (ib == ibiblo) .And. (ier == 0)
