@@ -305,7 +305,9 @@ Contains
     Use HFBTHO_Gauss, Only : nghl
     Use HFBTHO_utilities, Only : read_wel_upstream_trace_in_range, read_wel_feedback_trace_in_range, &
          read_wel_feedback_trace_matrix_report, read_wel_feedback_trace_matrix_delta_report, &
-         read_wel_feedback_trace_marker, read_wel_full_device_loop_is_enabled
+         read_wel_feedback_trace_marker, read_wel_full_device_loop_is_enabled, &
+         block_hfbdiag_wel_device_unsafe_is_enabled, block_hfbdiag_wel_device_proton_hfbqp_is_enabled, &
+         block_hfbdiag_wel_device_residual_broyden_is_enabled
     Use HFBTHO, Only : nrx,nlx,nbx,nzx,nttx,nzzx,nox,nzz,nrr,nll,nss,noo,ia,id,rk,ak,nz,nr,ns,nl,icou,allibro, &
                        nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx,Main_State,ndx,wel_file_read_attempted,iiter,skyrme,nkblo_INI, &
                        ro,tau,dro,dj,aka
@@ -343,6 +345,7 @@ Contains
     Logical :: read_wel_shadow_matrix_ready
     Logical :: read_wel_upstream_trace_active
     Logical :: read_wel_feedback_trace_active
+    Logical :: block_residual_broyden_field_requested
     Logical :: debug_gogny_sums
     Logical :: gpu_stage_trace_enabled
     Integer(ipr) :: gogny_gpu_shadow_iteration
@@ -408,6 +411,7 @@ Contains
     read_wel_shadow_matrix_ready = .False.
     read_wel_upstream_trace_active = .False.
     read_wel_feedback_trace_active = .False.
+    block_residual_broyden_field_requested = .False.
     env_value = ''
     env_length = 0
     env_status = 0
@@ -499,6 +503,10 @@ Contains
     read_wel_feedback_trace_active = read_wel_case .And. read_wel_feedback_trace_in_range(iiter)
     read_wel_full_device_loop_active = read_wel_case .And. read_wel_device_field_enabled .And. &
          read_wel_full_device_loop_is_enabled()
+    block_residual_broyden_field_requested = read_wel_case .And. read_wel_device_field_enabled .And. &
+         Any(nkblo_INI /= 0) .And. block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
+         block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &
+         block_hfbdiag_wel_device_residual_broyden_is_enabled()
     If(gogny_gpu_shadow .And. ((.Not. wel_file_read_attempted) .Or. read_wel_shadow_enabled) .And. &
          (numberCons == 0)) use_gpu_gogny_path = .True.
     If(read_wel_case .And. read_wel_shadow_enabled .And. (.Not. gogny_gpu_shadow)) Then
@@ -513,7 +521,15 @@ Contains
        use_gpu_gogny_path = .False.
     ! Blocking needs its own selected-candidate/overlap validation before the
     ! finite-range field kernel can be authoritative in production.
-    If(Any(nkblo_INI /= 0) .And. (.Not. gogny_gpu_shadow)) use_gpu_gogny_path = .False.
+    If(Any(nkblo_INI /= 0) .And. (.Not. gogny_gpu_shadow) .And. &
+         (.Not. block_residual_broyden_field_requested)) use_gpu_gogny_path = .False.
+    If(block_residual_broyden_field_requested) Then
+       Write(*,'(a,1x,a,i0,1x,a,l1,1x,a,l1,1x,a,l1,1x,a,l1)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
+            'stage=gamdel_gogny iter=', iiter, 'device_field_optin=', read_wel_device_field_enabled, &
+            'blocking_gogny_field_slice=', use_gpu_gogny_path, 'full_device_loop=', read_wel_full_device_loop_active, &
+            'rkak_ready=', gpu_state_rkak_is_ready()
+       Call Flush(6)
+    End If
     ! The negative Coulomb Gaussian component repair is row-clean for icou=-5.
     ! Keep the remaining negative branches CPU-owned until their trajectory
     ! drift is localized; shadow mode may still exercise the device branch.

@@ -8167,12 +8167,11 @@ Contains
                'device_local_field_exact=', .False., 'device_gogny_blocking_authoritative=', .False., &
                'device_active_residual=', .False., 'device_broyden_blocking_wel=', .False.
           Write(iw,'(a,1x,a)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
-               'fatal=unsupported_blocking_wel_residual_field_broyden_ownership'
+               'action=attempt_blocking_wel_device_gogny_field_then_fail_before_cpu_broyden'
           Write(iw,'(a,1x,a)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
-               'next=port exact field/gamdel_gogny/gamdel residual/gpu_broyden ownership as one coherent slice'
+               'next=port exact local-field producer plus device active residual/si/gpu_broyden update'
           Flush(iw)
        End Do
-       Error Stop 'HFB-101 blocking WEL residual-field/Broyden device ownership is not implemented'
     End If
     brpack_gpu_large_enabled = .True.
     env_value = ''
@@ -8698,6 +8697,24 @@ Contains
                 If(Allocated(read_wel_trace_brin_before)) Deallocate(read_wel_trace_brin_before)
              End If
              goto 7780
+          End If
+          If(block_residual_broyden_requested) Then
+             Do iw=lout,lfile
+                Write(iw,'(a,1x,a,i0,1x,a,l1,1x,a,l1,1x,a,l1,1x,a,l1)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
+                     'stage=pre_cpu_broyden iter=', iiter, 'device_local_field_exact=', .False., &
+                     'device_gogny_blocking_authoritative=', gogny_fields_device_authoritative, &
+                     'device_active_residual=', .False., 'device_broyden_blocking_wel=', .False.
+                Write(iw,'(a,1x,a,l1,1x,a,l1,1x,a,l1)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
+                     'used_cpu_pack_fallback=', used_cpu_pack_fallback, &
+                     'brout_d2h_for_cpu_mix=', brout_d2h_for_cpu_mix, &
+                     'brin_ready=', gpu_state_brin_is_ready()
+                Write(iw,'(a,1x,a)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
+                     'fatal=blocking_wel_active_residual_broyden_still_unimplemented'
+                Write(iw,'(a,1x,a)') '[BLOCK_RESIDUAL_BROYDEN_GATE]', &
+                     'next=port exact local-field producer plus device active residual/si/gpu_broyden update'
+                Flush(iw)
+             End Do
+             Error Stop 'HFB-101 blocking WEL active residual/Broyden device ownership is not implemented'
           End If
           If(gogny_fields_device_authoritative) Then
              Block
