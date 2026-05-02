@@ -905,6 +905,10 @@ static int read_wel_broyden_cpu_numerics_enabled() {
            read_wel_broyden_trace_env_true("HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS");
 }
 
+static int read_wel_broyden_dsytrf_enabled() {
+    return read_wel_broyden_trace_env_true("HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF");
+}
+
 static void read_wel_broyden_history_scalar_gpu(
         int iter, const char* stage, int n, int m, int iter_used,
         int ipos_one_based, int inext_one_based, double si, double normi,
@@ -1469,29 +1473,74 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         read_wel_broyden_history_matrix_host_gpu(iter, "beta_pre_inverse", "beta", h_beta, iter_used, iter_used, m);
     }
     
-    // Invert beta using LAPACK on CPU (beta is small: m x m, typically 7x7)
-    // For simplicity, we use Cholesky since beta is SPD: dpotrf + dpotri
+    // Invert beta using LAPACK on CPU (beta is small: m x m, typically 7x7).
+    // The default production path preserves the existing Cholesky behavior.
+    // HFB-101 can opt into DSYTRF/DSYTRI to match the CPU Broyden
+    // factorization without copying the active residual/history vectors.
     int info = 0;
-    extern void dpotrf_(char*, int*, double*, int*, int*);
-    extern void dpotri_(char*, int*, double*, int*, int*);
     char uplo = 'U';
-    dpotrf_(&uplo, &iter_used, h_beta, &m, &info);
-    if (info != 0) {
-        printf("[GPU_WARN] gpu_broyden_update: dpotrf failed (info=%d). Falling back to linear.\n", info);
-        *bbroyden = 'L';
-        double sf = alpha * 0.5;
-        cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
-        cudaDeviceSynchronize();
-        return;
-    }
-    dpotri_(&uplo, &iter_used, h_beta, &m, &info);
-    if (info != 0) {
-        printf("[GPU_WARN] gpu_broyden_update: dpotri failed (info=%d). Falling back to linear.\n", info);
-        *bbroyden = 'L';
-        double sf = alpha * 0.5;
-        cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
-        cudaDeviceSynchronize();
-        return;
+    int use_dsytrf = read_wel_broyden_dsytrf_enabled();
+    if (use_dsytrf) {
+        extern void dsytrf_(char*, int*, double*, int*, int*, double*, int*, int*);
+        extern void dsytri_(char*, int*, double*, int*, int*, double*, int*);
+        int workspace_len = (m > 1) ? m : 1;
+        int* iwork = (int*)malloc((size_t)workspace_len * sizeof(int));
+        double* work = (double*)malloc((size_t)workspace_len * sizeof(double));
+        int lwork = workspace_len;
+        if (iwork == NULL || work == NULL) {
+            info = -1000;
+        } else {
+            dsytrf_(&uplo, &iter_used, h_beta, &m, iwork, work, &lwork, &info);
+            if (info == 0) {
+                dsytri_(&uplo, &iter_used, h_beta, &m, iwork, work, &info);
+            }
+        }
+        if (iwork != NULL) free(iwork);
+        if (work != NULL) free(work);
+        if (trace_history) {
+            printf("[READ_WEL_BROYDEN_FACTOR] iter=%d path=gpu method=dsytrf_dsytri info=%d\n",
+                   iter, info);
+            fflush(stdout);
+        }
+        if (info != 0) {
+            printf("[GPU_WARN] gpu_broyden_update: dsytrf/dsytri failed (info=%d). Falling back to linear.\n", info);
+            *bbroyden = 'L';
+            double sf = alpha * 0.5;
+            cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
+            cudaDeviceSynchronize();
+            return;
+        }
+    } else {
+        extern void dpotrf_(char*, int*, double*, int*, int*);
+        extern void dpotri_(char*, int*, double*, int*, int*);
+        dpotrf_(&uplo, &iter_used, h_beta, &m, &info);
+        if (trace_history) {
+            printf("[READ_WEL_BROYDEN_FACTOR] iter=%d path=gpu method=dpotrf_dpotri info=%d\n",
+                   iter, info);
+            fflush(stdout);
+        }
+        if (info != 0) {
+            printf("[GPU_WARN] gpu_broyden_update: dpotrf failed (info=%d). Falling back to linear.\n", info);
+            *bbroyden = 'L';
+            double sf = alpha * 0.5;
+            cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
+            cudaDeviceSynchronize();
+            return;
+        }
+        dpotri_(&uplo, &iter_used, h_beta, &m, &info);
+        if (trace_history) {
+            printf("[READ_WEL_BROYDEN_FACTOR] iter=%d path=gpu method=dpotri info=%d\n",
+                   iter, info);
+            fflush(stdout);
+        }
+        if (info != 0) {
+            printf("[GPU_WARN] gpu_broyden_update: dpotri failed (info=%d). Falling back to linear.\n", info);
+            *bbroyden = 'L';
+            double sf = alpha * 0.5;
+            cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
+            cudaDeviceSynchronize();
+            return;
+        }
     }
     // Fill symmetric part
     for (int i = 0; i < iter_used; i++) {

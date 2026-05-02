@@ -1,0 +1,96 @@
+{
+  "issue": "HFB-101",
+  "commit_base": "798a46dd0df31808bd9f0294da1a6781b657214a",
+  "date_utc": "2026-05-02",
+  "classification": "default_off_partial_repair_rejected_for_promotion",
+  "new_opt_in": "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1",
+  "source_change": {
+    "file": "code/src/hfbtho_gpu_kernels.cu",
+    "description": "gpu_broyden_update keeps the active residual/history vectors device-owned but can now invert the small host beta matrix with DSYTRF/DSYTRI instead of DPOTRF/DPOTRI behind an explicit HFB-101 default-off switch.",
+    "residency_interpretation": "This removes a Broyden factorization-semantics mismatch without adding broad active-vector D2H synchronization. It is still an unsafe opt-in and not default promotion."
+  },
+  "commands": {
+    "build": "make -C code/src all USE_GPU=1 -B",
+    "invalid_first_optin": "python tools/gpu_serial_run.py --name hfb101-broyden-dsytrf-cr51-optin -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=130 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_broyden_dsytrf_cr51_optin_20260502",
+    "cr50_smoke": "python tools/gpu_serial_run.py --name hfb101-broyden-dsytrf-v2-cr50-smoke -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb101_broyden_dsytrf_v2_cr50_smoke_20260502",
+    "guarded_cr51": "python tools/gpu_serial_run.py --name hfb101-broyden-dsytrf-v2-cr51-guarded -- env HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=130 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_broyden_dsytrf_v2_cr51_guarded_20260502",
+    "optin_cr51": "python tools/gpu_serial_run.py --name hfb101-broyden-dsytrf-v2-cr51-optin -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=130 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_broyden_dsytrf_v2_cr51_optin_20260502",
+    "truth_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_broyden_dsytrf_v2_cr51_optin_20260502/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb101_broyden_dsytrf_v2_cr51_guarded_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run hfb101_broyden_dsytrf_v2=audit_runs/hfb101_broyden_dsytrf_v2_cr51_optin_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "build": {
+    "status": "passed",
+    "warnings": "existing CUDA unused-variable warnings only"
+  },
+  "validation": {
+    "invalid_first_optin": {
+      "output_root": "audit_runs/hfb101_broyden_dsytrf_cr51_optin_20260502",
+      "status": "invalid_wrapper_probe",
+      "result": "ended_marker_missing, 63/106 rows, energy_diff=+10.014541",
+      "cause": "Initial DSYTRF wrapper passed LWORK=0 when iter_used=0; LAPACK reported parameter 7 illegal. Fixed by allocating/passing at least the Broyden history size M."
+    },
+    "cr50_smoke": {
+      "output_root": "audit_runs/hfb101_broyden_dsytrf_v2_cr50_smoke_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.1,
+      "energy": -542.724909,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.173,
+      "d2h_mib": 16.204
+    },
+    "guarded_cr51": {
+      "output_root": "audit_runs/hfb101_broyden_dsytrf_v2_cr51_guarded_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "106/106",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 9.4,
+      "gpu_shape": "tiny_bursts",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "interpretation": "Production default/guarded path remains CPU-owned, row-clean boundary evidence."
+    },
+    "optin_cr51": {
+      "output_root": "audit_runs/hfb101_broyden_dsytrf_v2_cr51_optin_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "115/106",
+      "row_status": 1,
+      "energy_diff": 0.0,
+      "elapsed_sec": 24.9,
+      "cpu_elapsed_sec": 9.2,
+      "reported_speedup": 0.369,
+      "gpu_shape": "bursty",
+      "active10_pct": 63.6,
+      "max_mem_mib": 2749,
+      "h2d_mib": 10.915,
+      "d2h_mib": 21.726,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_v_columns:10.437 MiB/9299 calls",
+        "D2H:hfbdiag.qp_u_columns:10.437 MiB/9299 calls",
+        "H2D:hfb101.pack_geometry.qhla:2.014 MiB/1 call"
+      ],
+      "final_observable_max_diff_vs_cpu": 3.363e-09,
+      "selected_component_status": "finite-range direct/exchange/total/pairing, pairing energy, and total energy all match CPU at printed precision",
+      "iteration_42": {
+        "guarded_si": 9.88947590485623e-10,
+        "optin_si": 8.30697644005340e-09,
+        "epsi": 1.0e-09,
+        "guarded_stop_iteration": "42N",
+        "optin_stop_iteration": "51N",
+        "factorization": "dsytrf_dsytri",
+        "factorization_info": 0
+      },
+      "first_row_difference": "line 100 / row 37B: reference prints si 0.00000000 while opt-in prints 0.00000001; opt-in has tail rows 44B-51N beyond the 106-row reference.",
+      "comparison_to_previous_rkak_slice": "Improves rows from 179/106 to 115/106, stop from 115 to 51, elapsed from 55.6s to 24.9s, H2D from 13.519 MiB to 10.915 MiB, and D2H from 61.896 MiB to 21.726 MiB, but remains rejected."
+    }
+  },
+  "conclusion": {
+    "decision": "partial_repair_not_promotion",
+    "accepted": false,
+    "reason": "CPU-compatible DSYTRF/DSYTRI beta inversion is a real Broyden-semantics improvement and avoids broad active-vector D2H, but the representative device-owned Cr51 blocking path still fails strict rows, remains slower than CPU, and still carries QP-column D2H bridge traffic.",
+    "next_blocker": "The remaining first-divergence target is the active residual/si input reaching gpu_broyden_update under the device-owned blocked phase, plus the hfbdiag.qp_u/v_columns host bridge. At iteration 42 the opt-in enters Broyden with si=8.307e-09 while the guarded CPU path is below epsi at 9.889e-10, so small-beta factorization is no longer the only blocker."
+  }
+}
