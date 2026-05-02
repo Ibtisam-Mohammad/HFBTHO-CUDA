@@ -136,5 +136,15 @@
     "Update Broyden history on device, or define one consistent ownership transition that does not add broad D2H readback or CPU-compatible fallback as residency evidence.",
     "Keep host output limited to final reporting or explicitly labelled diagnostics until strict rows, final observables/components, timing, transfer, and residency all pass."
   ],
-  "next_action": "Keep HFB-91 active or create a narrow child implementation slice for consistently device-owned blocking residual-field plus residual/Broyden semantics. Do not continue with trace-only mixed CPU restore probes unless new evidence contradicts the upstream residual-field localization."
+  "next_action": "Keep HFB-91 active or create a narrow child implementation slice for consistently device-owned blocking residual-field plus residual/Broyden semantics. Do not continue with trace-only mixed CPU restore probes unless new evidence contradicts the upstream residual-field localization.",
+  "successor_issue": {
+    "identifier": "HFB-101",
+    "id": "3f77277b-b8cf-4cb6-821a-427c809b67a8",
+    "title": "Implement device-owned blocking residual-field/Broyden producer",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-101/implement-device-owned-blocking-residual-fieldbroyden-producer",
+    "state": "Ready",
+    "parent": "HFB-91",
+    "created_from": "HFB-91 source-level blocker record",
+    "scope": "Narrow child implementation slice for consistently device-owned blocking/WEL local residual-field, finite-range direct/exchange, active residual/convergence, and Broyden history/update semantics on the representative Cr51 specific odd-neutron blocking path."
+  }
 }

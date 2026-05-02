@@ -438,6 +438,7 @@
         "unsafe_result": "191/106 rows, energy diff 0, overall final/component max diff 1.756e-08, 88.9 s versus CPU 9.2 s, H2D/D2H 10.463/89.822 MiB",
         "producer_result": "iteration-42B idx=1 residual_delta=+9.120e-09 with local vn +6.142e-09 and finite-range direct/exchange +2.643e-09; rk/ak inputs already carry trajectory drift (rk_entry +9.615e-14, ak_entry -4.616e-12, ak_block_wsum -1.448e-08)",
         "source_blocker": "field() excludes WEL+blocking from the local-field GPU path, gamdel_gogny() blocks authoritative finite-range GPU fields for Any(nkblo_INI /= 0) outside shadow/debug, GPU pack excludes blocking, and production GPU Broyden excludes WEL+blocking; a one-guard flip would recreate mixed semantics.",
+        "successor_issue": "HFB-101 Implement device-owned blocking residual-field/Broyden producer",
         "decision": "blocked_on_consistent_device_owned_residual_field_broyden_slice"
       }
     },
@@ -612,6 +613,7 @@
         "unsafe_result": "191/106 rows, energy diff 0, overall final/component max diff 1.756e-08, 88.9 s versus CPU 9.2 s, H2D/D2H 10.463/89.822 MiB",
         "producer_result": "iteration-42B idx=1 residual_delta=+9.120e-09 with local vn +6.142e-09 and finite-range direct/exchange +2.643e-09; rk/ak inputs already carry trajectory drift (rk_entry +9.615e-14, ak_entry -4.616e-12, ak_block_wsum -1.448e-08)",
         "source_blocker": "field() excludes WEL+blocking from the local-field GPU path, gamdel_gogny() blocks authoritative finite-range GPU fields for Any(nkblo_INI /= 0) outside shadow/debug, GPU pack excludes blocking, and production GPU Broyden excludes WEL+blocking; a one-guard flip would recreate mixed semantics.",
+        "successor_issue": "HFB-101 Implement device-owned blocking residual-field/Broyden producer",
         "decision": "blocked_on_consistent_device_owned_residual_field_broyden_slice"
       }
     },
