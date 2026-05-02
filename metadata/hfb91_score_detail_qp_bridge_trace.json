@@ -1,0 +1,199 @@
+{
+  "issue": "HFB-91",
+  "date_utc": "2026-05-02",
+  "base_commit": "fa674e71b24eb0c6ed47732c1768d13df2477a39",
+  "classification": "unsafe_neutron_proton_device_hfbqp_score_qp_bridge_trace_rejected",
+  "scope": {
+    "case": "cr51_d1s_n08_blockn_specific",
+    "reference_root": "audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny",
+    "selected_phase": "WEL-backed blocked restart selected-QP phase",
+    "automatic_blocking_scans": "out_of_scope",
+    "density_shadow_status": "confirmation_only",
+    "production_defaults": "unchanged_cpu_owned"
+  },
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_solver.f90"
+    ],
+    "summary": "Added default-off [BLOCK_GPU_SCORE_DETAIL] for the unsafe blocking device-scoring path and extended [BLOCK_QP_NORM_BRIDGE] to the default-off proton HFB/QP device branch so same-input CPU DSYEVD shadows and persistent QP column checks run for proton blocks ib=2,4,6,8."
+  },
+  "opt_in_environment": {
+    "ownership_probe": "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1",
+    "proton_hfbqp_probe": "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1",
+    "density_shadow_probe": "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW=1",
+    "score_compare": "HFBTHO_BLOCK_GPU_COMPARE=1",
+    "trace_window": "HFBTHO_READ_WEL_BROYDEN_TRACE_START=38, HFBTHO_READ_WEL_BROYDEN_TRACE_END=60",
+    "not_set_for_main_unsafe_run": [
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PROTON_RESTORE",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PROTON_PRE_BROYDEN_RESTORE"
+    ]
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "status": "passed",
+    "notes": "Existing CUDA unused-variable warnings only."
+  },
+  "commands": {
+    "smoke": "python tools/gpu_serial_run.py --name hfb91-score-detail-v2-cr50-smoke -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_score_detail_v2_cr50_smoke_20260502",
+    "guarded_cr51": "python tools/gpu_serial_run.py --name hfb91-score-detail-v2-cr51-guarded -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_score_detail_v2_cr51_guarded_20260502",
+    "unsafe_cr51": "python tools/gpu_serial_run.py --name hfb91-score-detail-v2-cr51-unsafe -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_score_detail_v2_cr51_unsafe_20260502",
+    "guarded_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_score_detail_v2_cr51_guarded_20260502/suite_summary.tsv",
+    "unsafe_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_score_detail_v2_cr51_unsafe_20260502/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded_score_detail_v2=audit_runs/hfb91_score_detail_v2_cr51_guarded_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run unsafe_score_detail_v2=audit_runs/hfb91_score_detail_v2_cr51_unsafe_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "runs": {
+    "cr50_smoke": {
+      "output_root": "audit_runs/hfb91_score_detail_v2_cr50_smoke_20260502",
+      "status": "ended_without_errors",
+      "elapsed_sec": 16.1,
+      "energy": -542.724908,
+      "rows": "61/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "active10_pct": 93.8,
+      "max_mem_mib": 2638,
+      "h2d_mib": 0.173,
+      "d2h_mib": 16.472
+    },
+    "guarded_cr51": {
+      "output_root": "audit_runs/hfb91_score_detail_v2_cr51_guarded_20260502",
+      "status": "ended_without_errors",
+      "elapsed_sec": 17.1,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "106/106",
+      "row_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "active10_pct": 0.0,
+      "max_mem_mib": 2566,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "interpretation": "CPU-owned guarded boundary evidence only."
+    },
+    "unsafe_cr51": {
+      "output_root": "audit_runs/hfb91_score_detail_v2_cr51_unsafe_20260502",
+      "status": "ended_without_errors",
+      "elapsed_sec": 90.3,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "191/106",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "active10_pct": 82.7,
+      "max_mem_mib": 2613,
+      "h2d_mib": 5.256,
+      "d2h_mib": 73.022,
+      "transfer_time_sec": 5.707,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_v_columns:32.381MiB/28849x",
+        "D2H:hfbdiag.qp_u_columns:32.381MiB/28849x",
+        "H2D:hfbdiag.blocking_brin_seed:5.256MiB/129x",
+        "D2H:hfbdiag.qp_norm_trace.persist_v:2.184MiB/1300x",
+        "D2H:hfbdiag.qp_norm_trace.persist_u:2.184MiB/1300x",
+        "D2H:hfbdiag.qp_eigenvalues:2.136MiB/28849x"
+      ],
+      "fatal_error_scan": {
+        "CUDA": 0,
+        "cuSOLVER": 0,
+        "NaN": 0,
+        "illegal": 0,
+        "failed": 0,
+        "Error code": 0
+      }
+    }
+  },
+  "row_comparison": {
+    "first_diff_index": 102,
+    "first_diff_label": "40B",
+    "cpu_reference_row": "40B 0.00000000 0.22 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.605 -15.762",
+    "unsafe_row": "40B 0.00000001 0.20 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.605 -15.762",
+    "prior_unsafe_first_diff": "Same first exact diff at row index 102 / label 40B for hfb91_proton_sync_v1, hfb91_density_shadow_v3, and baseline unsafe WEL device attempts."
+  },
+  "final_observables_and_components": {
+    "overall_max_abs_diff_vs_cpu": 1.756e-08,
+    "guarded_max_abs_diff_vs_cpu": 0.0,
+    "unsafe_selected_components_clean_at_printed_precision": [
+      "pairing_energy",
+      "finite_range_direct",
+      "finite_range_exchange",
+      "finite_range_total",
+      "finite_range_pairing",
+      "coulomb_total",
+      "coulomb_direct",
+      "coulomb_exchange",
+      "coulomb_pairing",
+      "rho_rho",
+      "volume_energy",
+      "total_energy"
+    ],
+    "unsafe_sum_canonical_ev2_diff": 1.756e-08
+  },
+  "trace_summary": {
+    "score_detail_count": 46,
+    "score_detail_window": "iterations 38-60, neutron selected block ib=4",
+    "score_same_candidate_all": true,
+    "score_final_candidate_matches_gpu_and_cpu_all": true,
+    "score_max_abs_gpu_minus_cpu": 0.0,
+    "first_divergent_window": {
+      "iterations": [
+        38,
+        39,
+        40,
+        41,
+        42
+      ],
+      "gpu_k": 1,
+      "cpu_k": 1,
+      "final_k": 1,
+      "score_max_abs": 0.0,
+      "restart_gate": "state=1, block=4, use_device=T, qp_sync=T, block_ready=T, score_active=T, reason=device_owned_block_gpu_scoring_authoritative"
+    },
+    "proton_hfbqp_block_count": 1300,
+    "qp_norm_bridge_count": 1300,
+    "qp_norm_bridge_blocks": [
+      2,
+      4,
+      6,
+      8
+    ],
+    "qp_norm_bridge_max_eval_pos": 3.055333763768431e-13,
+    "qp_norm_bridge_max_uv": 5.0681681074138396e-14,
+    "qp_norm_bridge_max_abs_du_sq": 4.263256414560601e-14,
+    "qp_norm_bridge_max_abs_dv_sq": 1.176836406102666e-14,
+    "qp_norm_bridge_max_persist_u": 0.0,
+    "qp_norm_bridge_max_persist_v": 0.0,
+    "density_shadow_count": 48,
+    "density_shadow_max_abs_delta_raw_n": 0.0,
+    "density_shadow_max_abs_delta_raw_p": 0.0,
+    "density_shadow_max_abs_delta_norm_s_n": 0.0,
+    "density_shadow_max_abs_delta_norm_s_p": 0.0,
+    "density_shadow_max_abs_delta_piu_n": 0.0,
+    "density_shadow_max_abs_delta_piu_p": 0.0,
+    "density_shadow_max_abs_delta_final_n": 1.3877787807814457e-17,
+    "density_shadow_max_abs_delta_final_p": 1.3877787807814457e-17,
+    "density_shadow_max_abs_delta_rhorho_point": 2.6645352591003757e-15,
+    "density_shadow_max_abs_delta_rhorho_aggregate": 2.842170943040401e-14
+  },
+  "interpretation": {
+    "accepted": [
+      "The first strict row divergence under true neutron+proton device HFB/QP ownership is at blocked row 40B, row index 102.",
+      "Device overlap scoring is not the first-row source: CPU and GPU scoring choose the same neutron candidate k=1 with zero score-array delta through the first divergent window.",
+      "Proton same-input device HFB/QP arithmetic and QP-column readback are not the large source: the CPU DSYEVD bridge and device QP columns agree to roundoff for proton blocks ib=2,4,6,8, and persistent device QP column readback matches host copies exactly.",
+      "The density shadow remains roundoff-clean when both neutron and proton device QP paths are populated."
+    ],
+    "rejected_as_completion": [
+      "The unsafe opt-in remains strict-row divergent at 191/106.",
+      "The unsafe opt-in is much slower than CPU, 90.3 s versus 9.2 s.",
+      "D2H is dominated by repeated QP-column readback, 73.022 MiB total with 32.381 MiB each for U and V columns plus trace readbacks."
+    ],
+    "next_hypothesis": "The remaining HFB-91 blocker is earlier shared feedback/Broyden residual trajectory or convergence-scalar/row-printing semantics under true neutron+proton device-HFB feedback, not candidate selection, direct QP readback, same-input proton device-HFB arithmetic, density-shadow population, final components, or selected blocking metadata."
+  },
+  "promotion_decision": {
+    "blocking_default_promotion": false,
+    "odd_a_odd_odd_residency_completion": false,
+    "automatic_blocking_scan_started": false,
+    "speedup_claim": false,
+    "hfb91_status": "active"
+  }
+}

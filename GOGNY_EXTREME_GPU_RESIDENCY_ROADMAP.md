@@ -653,6 +653,35 @@ neutron+proton device HFB/QP ownership, not density-shadow population or CPU pro
 No blocking speedup, default promotion, automatic scan, or odd-A/odd-odd residency completion is
 claimed.
 
+2026-05-02 HFB-91 score/readback divergence trace: tracked machine-readable evidence is in
+`metadata/hfb91_score_detail_qp_bridge_trace.json`. HFB-91 adds default-off `[BLOCK_GPU_SCORE_DETAIL]` in the unsafe
+blocking device-scoring path and extends `[BLOCK_QP_NORM_BRIDGE]` to the default-off proton HFB/QP device branch so
+same-input CPU DSYEVD shadows and persistent QP column checks run for proton blocks `ib=2,4,6,8`. The switches remain
+behind `HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1` and `HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1`; production
+defaults, the guarded CPU-owned path, mixed restore probes, and automatic blocking scans are unchanged. Build
+`make -C code/src all USE_GPU=1 -B` passes with existing CUDA unused-variable warnings. The required Cr50 smoke
+`audit_runs/hfb91_score_detail_v2_cr50_smoke_20260502` passes (`16.1 s`, `ehfb=-542.724908`, sustained, H2D/D2H
+`0.173/16.472 MiB`). The guarded Cr51 rerun remains CPU-owned boundary evidence (`17.1 s`, `106/106`, energy diff `0`,
+tiny bursts, H2D/D2H `0.000/0.000 MiB`). The unsafe Cr51 proton-HFB/QP rerun remains rejected (`191/106`, `90.3 s`
+versus CPU `9.2 s`, sustained, H2D/D2H `5.256/73.022 MiB`; top D2H transfers are `hfbdiag.qp_v_columns` and
+`hfbdiag.qp_u_columns`, `32.381 MiB/28849x` each, plus trace readbacks). Final observables/components remain clean at
+printed precision (`overall_max_abs_diff_vs_cpu=1.756e-08`, selected finite-range, pairing, Coulomb, `rho_rho`, volume,
+and total-energy components unchanged), and no CUDA/cuSOLVER/NaN/illegal-access markers appear. The first strict row
+divergence under true neutron+proton device HFB/QP ownership is row index `102`, blocked row `40B`: CPU prints residual
+`0.00000000` and time `0.22`, while the unsafe path prints residual `0.00000001` and time `0.20`; this is the same first
+exact diff seen in prior unsafe proton-sync, density-shadow, and baseline unsafe runs. The new scoring trace excludes
+candidate selection and overlap scoring: for iterations 38-42, CPU and GPU score arrays choose neutron `gpu_k=1`,
+`cpu_k=1`, `final_k=1`, and `max_abs=0.000e+00`; `[BLOCK_RESTART_QP_GATE]` reports the same selected neutron
+`block=4 state=1`, `use_device=T`, `qp_sync=T`, `block_ready=T`, and `score_active=T`. The new proton QP bridge excludes
+same-input proton HFB/QP arithmetic and direct QP-column readback as the large blocker: 1300 `[BLOCK_QP_NORM_BRIDGE]`
+records for `ib=2,4,6,8` have max eigenvalue delta `3.055e-13`, max sign-invariant U/V vector delta `5.068e-14`,
+max `|du_sq|=4.263e-14`, max `|dv_sq|=1.177e-14`, and persistent device readback deltas `0`. Density shadow remains
+roundoff-clean (`raw`, `norm_s`, `piu`, final `ro(81,1:2)`, rho-rho point, and aggregate deltas all zero or roundoff).
+HFB-91 therefore remains active: the remaining blocker is earlier shared-feedback/Broyden residual trajectory or
+convergence-scalar/row-printing semantics under device-HFB feedback, not selected-state metadata, CPU/GPU overlap scoring,
+QP-column readback, same-input proton device-HFB arithmetic, density-shadow population, final components, speedup, defaults,
+or automatic scans.
+
 2026-04-30 HFB-13 odd-proton blocking interpretation: `mn51_d1s_n08_blockp_specific` extends the same specific-blocking
 fallback coverage to the proton channel. The CPU baseline and guarded GPU-audit fallback select the same final proton blocked
 state: `block=4`, `state=1`, `Eqp=1.15718252`, `Dqpe=0.00000000`, `Ovlp=1.00000000`, label `3-[3,2,1]`. The guarded

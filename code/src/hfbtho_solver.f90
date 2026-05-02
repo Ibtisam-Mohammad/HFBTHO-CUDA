@@ -1806,7 +1806,7 @@ Contains
 	                   block_hfbdiag_wel_trace_active, block_hfbdiag_wel_guarded, block_hfbdiag_wel_device_unsafe, &
                        block_qp_device_block_ready, block_qp_norm_bridge_active, block_qp_norm_cpu_input_active, &
                        block_hfbdiag_wel_device_proton_qp_sync, block_hfbdiag_wel_device_proton_hfbqp, block_hfbdiag_device_scope, &
-                       block_proton_hfbqp_trace_block
+                       block_proton_hfbqp_trace_block, block_gpu_score_detail_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=64) :: block_restart_qp_gate_reason
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
@@ -1834,7 +1834,9 @@ Contains
                     block_qp_norm_cpu_v_sq, block_qp_norm_gpu_u_sq, block_qp_norm_gpu_v_sq, &
                     block_qp_norm_persist_u_max, block_qp_norm_persist_v_max, block_qp_norm_brin_h_sum, &
                     block_qp_norm_brin_d_sum, block_qp_norm_brin_h_abs, block_qp_norm_brin_d_abs, &
-                    block_qp_norm_brin_h_sq, block_qp_norm_brin_d_sq, block_qp_norm_eval_sum
+                    block_qp_norm_brin_h_sq, block_qp_norm_brin_d_sq, block_qp_norm_eval_sum, &
+                    block_score_gpu_max, block_score_cpu_max, block_score_cpu_at_gpu, &
+                    block_score_gpu_at_cpu, block_score_max_abs
     Integer(ipr) :: shadow_all_blocks,shadow_all_worst_ib,blocked_ib,thermal_rkak_input_trace_target_iter, &
                     thermal_rkak_input_trace_target_it, thermal_rkak_input_trace_target_ib, thermal_trace_k, thermal_trace_n, &
                     thermal_trace_idx_host, thermal_trace_idx_dev, thermal_trace_q_host, thermal_trace_q_dev, &
@@ -1843,7 +1845,8 @@ Contains
                     thermal_rkak_contrib_trace_target_iter, thermal_rkak_contrib_trace_target_it, thermal_rkak_contrib_trace_target_ib, &
                     thermal_contrib_stride, thermal_contrib_worst_flat, thermal_contrib_worst_n1, thermal_contrib_worst_n2, &
                     thermal_contrib_trace_len, thermal_contrib_row, thermal_contrib_summary, thermal_contrib_worst_k, &
-                    block_hfb_shadow_ibro, block_hfb_shadow_info, block_qp_norm_bridge_info
+                    block_hfb_shadow_ibro, block_hfb_shadow_info, block_qp_norm_bridge_info, &
+                    block_score_gpu_k, block_score_cpu_k
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Real(pr), Pointer :: EqpPo(:),VqpPo(:),UqpPo(:),f_T(:)
     Integer(ipr), Allocatable :: ISUPPZ(:),lwork_p(:)
@@ -1890,6 +1893,7 @@ Contains
     block_hfbdiag_wel_device_proton_hfbqp = .False.
     block_hfbdiag_device_scope = .False.
     block_proton_hfbqp_trace_block = .False.
+    block_gpu_score_detail_active = .False.
     block_qp_device_block_ready = .False.
     block_qp_norm_bridge_active = .False.
     block_qp_norm_cpu_input_active = .False.
@@ -2509,8 +2513,8 @@ Contains
                 Else
                    Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier)
                 End If
-                block_qp_norm_bridge_active = (ier == 0) .And. block_hfbdiag_wel_trace_active .And. &
-                     block_hfbdiag_wel_device_unsafe .And. &
+                block_qp_norm_bridge_active = (ier == 0) .And. block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
+                     (block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. &
                      (read_wel_feedback_trace_active .Or. read_wel_broyden_trace_in_range(iiter)) .And. &
                      (it == 2) .And. (ib == 2 .Or. ib == 4 .Or. ib == 6 .Or. ib == 8)
                 block_proton_hfbqp_trace_block = (ier == 0) .And. block_hfbdiag_wel_device_proton_hfbqp .And. &
@@ -3384,6 +3388,41 @@ Contains
                 Write(*,'(a,1x,3(a,i0,1x),a,es13.5)') '[BLOCK_GPU_COMPARE]', 'iter=', iiter, 'it=', it, 'ib=', ib, &
                      'max|gpu-cpu|=', Maxval(Abs(block_overlap_gpu - block_overlap_shadow))
                 Call Flush(6)
+                block_gpu_score_detail_active = block_hfbdiag_wel_device_unsafe .And. &
+                     (read_wel_feedback_trace_active .Or. read_wel_broyden_trace_in_range(iiter)) .And. &
+                     Any(nkblo_INI /= 0)
+                If(block_gpu_score_detail_active) Then
+                   block_score_gpu_k = 1
+                   block_score_cpu_k = 1
+                   block_score_gpu_max = block_overlap_gpu(1)
+                   block_score_cpu_max = block_overlap_shadow(1)
+                   Do n1=2,blocross(it)
+                      If(block_overlap_gpu(n1) > block_score_gpu_max) Then
+                         block_score_gpu_max = block_overlap_gpu(n1)
+                         block_score_gpu_k = n1
+                      End If
+                      If(block_overlap_shadow(n1) > block_score_cpu_max) Then
+                         block_score_cpu_max = block_overlap_shadow(n1)
+                         block_score_cpu_k = n1
+                      End If
+                   End Do
+                   block_score_max_abs = Maxval(Abs(block_overlap_gpu - block_overlap_shadow))
+                   block_score_cpu_at_gpu = block_overlap_shadow(block_score_gpu_k)
+                   block_score_gpu_at_cpu = block_overlap_gpu(block_score_cpu_k)
+                   Write(*,'(a,10(a,i0,1x),9(a,l1,1x),5(a,es24.16,1x))') '[BLOCK_GPU_SCORE_DETAIL]', &
+                        'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
+                        'ncols=', blocross(it), 'keyblo=', keyblo(it), 'gpu_k=', block_score_gpu_k, &
+                        'cpu_k=', block_score_cpu_k, 'final_k=', k0, &
+                        'same_k=', block_score_gpu_k == block_score_cpu_k, 'final_is_gpu=', k0 == block_score_gpu_k, &
+                        'final_is_cpu=', k0 == block_score_cpu_k, 'use_device=', use_device_hfb_build, &
+                        'qp_sync=', qpvec_device_sync_enabled, 'block_ready=', block_qp_device_block_ready, &
+                        'brin_ready=', gpu_state_brin_is_ready(), 'proton_hfbqp=', block_hfbdiag_wel_device_proton_hfbqp, &
+                        'density_shadow=', block_hfbdiag_wel_device_density_shadow_is_enabled(), &
+                        'gpu_max=', block_score_gpu_max, 'cpu_max=', block_score_cpu_max, &
+                        'cpu_at_gpu=', block_score_cpu_at_gpu, 'gpu_at_cpu=', block_score_gpu_at_cpu, &
+                        'max_abs=', block_score_max_abs
+                   Call Flush(6)
+                End If
              End If
              If(Allocated(block_overlap_shadow) .And. Allocated(blocked_ref_shadow)) Then
                 If(block_gpu_scoring_active) Then
