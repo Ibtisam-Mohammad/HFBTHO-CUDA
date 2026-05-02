@@ -8112,7 +8112,8 @@ Contains
     Use HFBTHO_Gauss, Only : nghl
     Use HFBTHO_Lipkin, Only : ala2
     Use HFBTHO, Only : NB, ID, ia, allibro, Parity, ns, y_opt, QHLA_opt, FI1R_opt, FI1Z_opt, FI2D_opt, &
-                       vn, vrn, vzn, vdn, vsn, vhbn, vSFIZn, vSZFIn, vSRFIn, vSFIRn, rk, kindhfb
+                       vn, vrn, vzn, vdn, vsn, vhbn, vSFIZn, vSZFIn, vSRFIn, vSFIRn, rk, kindhfb, &
+                       ro, tau, dro, dj, aka, NABLAR, NABLAZ, SZFI, SFIZ, SRFI, SFIR
 
     Integer(ipr), Intent(In) :: iteration, target_idx
     Real(pr), Intent(In) :: brout_value
@@ -8126,8 +8127,16 @@ Contains
     Real(pr) :: fiun1, fidn1, fiurn1, fidrn1, fiuzn1, fidzn1, fiud2n1, fidd2n1
     Real(pr) :: fiun2, fidn2, fiurn2, fidrn2, fiuzn2, fidzn2, fiud2n2, fidd2n2
     Real(pr) :: vh, hbh, vdh, snablarh, snablazh, vsh, sfizh, srfih, sfirh, szfih, fitw3, fitw4
-    Real(pr) :: un, term_vn, term_vrn, term_vzn, term_vdn, term_vsn, term_vhbn
+    Real(pr) :: un, contribution, term_vn, term_vrn, term_vzn, term_vdn, term_vsn, term_vhbn
     Real(pr) :: term_vsfiz, term_vsrfi, term_vsfir, term_vszfi, term_ln, reconstructed
+    Real(pr) :: sum_vh, sum_vh_ro_n, sum_vh_ro_p, sum_vh_tau_n, sum_vh_tau_p
+    Real(pr) :: sum_vh_dro_n, sum_vh_dro_p, sum_vh_dj_n, sum_vh_dj_p
+    Real(pr) :: sum_vh_aka_n, sum_vh_aka_p, sum_vh_nablar_n, sum_vh_nablar_p
+    Real(pr) :: sum_vh_nablaz_n, sum_vh_nablaz_p, sum_vh_szfi_n, sum_vh_szfi_p
+    Real(pr) :: sum_vh_sfiz_n, sum_vh_sfiz_p, sum_vh_srfi_n, sum_vh_srfi_p, sum_vh_sfir_n, sum_vh_sfir_p
+    Real(pr) :: max_contrib, max_vh, max_vn, max_ro_n, max_ro_p, max_tau_n, max_tau_p
+    Real(pr) :: max_dro_n, max_dro_p, max_dj_n, max_dj_p
+    Integer(ipr) :: max_ihil
 
     found = .False.
     target_ib = 0
@@ -8186,6 +8195,41 @@ Contains
     term_vsfir = zero
     term_vszfi = zero
     term_ln = zero
+    sum_vh = zero
+    sum_vh_ro_n = zero
+    sum_vh_ro_p = zero
+    sum_vh_tau_n = zero
+    sum_vh_tau_p = zero
+    sum_vh_dro_n = zero
+    sum_vh_dro_p = zero
+    sum_vh_dj_n = zero
+    sum_vh_dj_p = zero
+    sum_vh_aka_n = zero
+    sum_vh_aka_p = zero
+    sum_vh_nablar_n = zero
+    sum_vh_nablar_p = zero
+    sum_vh_nablaz_n = zero
+    sum_vh_nablaz_p = zero
+    sum_vh_szfi_n = zero
+    sum_vh_szfi_p = zero
+    sum_vh_sfiz_n = zero
+    sum_vh_sfiz_p = zero
+    sum_vh_srfi_n = zero
+    sum_vh_srfi_p = zero
+    sum_vh_sfir_n = zero
+    sum_vh_sfir_p = zero
+    max_contrib = zero
+    max_vh = zero
+    max_vn = zero
+    max_ro_n = zero
+    max_ro_p = zero
+    max_tau_n = zero
+    max_tau_p = zero
+    max_dro_n = zero
+    max_dro_p = zero
+    max_dj_n = zero
+    max_dj_p = zero
+    max_ihil = 0
     branch = 'none'
 
     ja = im + n1
@@ -8251,8 +8295,46 @@ Contains
              vsh = -snablarh * xlapy
              sfizh = -(vh + vh) * xlapy
           End If
+          contribution = vh * vn(ihil)
+          sum_vh = sum_vh + vh
+          sum_vh_ro_n = sum_vh_ro_n + vh * ro(ihil, 1)
+          sum_vh_ro_p = sum_vh_ro_p + vh * ro(ihil, 2)
+          sum_vh_tau_n = sum_vh_tau_n + vh * tau(ihil, 1)
+          sum_vh_tau_p = sum_vh_tau_p + vh * tau(ihil, 2)
+          sum_vh_dro_n = sum_vh_dro_n + vh * dro(ihil, 1)
+          sum_vh_dro_p = sum_vh_dro_p + vh * dro(ihil, 2)
+          sum_vh_dj_n = sum_vh_dj_n + vh * dj(ihil, 1)
+          sum_vh_dj_p = sum_vh_dj_p + vh * dj(ihil, 2)
+          sum_vh_aka_n = sum_vh_aka_n + vh * aka(ihil, 1)
+          sum_vh_aka_p = sum_vh_aka_p + vh * aka(ihil, 2)
+          sum_vh_nablar_n = sum_vh_nablar_n + vh * NABLAR(ihil, 1)
+          sum_vh_nablar_p = sum_vh_nablar_p + vh * NABLAR(ihil, 2)
+          sum_vh_nablaz_n = sum_vh_nablaz_n + vh * NABLAZ(ihil, 1)
+          sum_vh_nablaz_p = sum_vh_nablaz_p + vh * NABLAZ(ihil, 2)
+          sum_vh_szfi_n = sum_vh_szfi_n + vh * SZFI(ihil, 1)
+          sum_vh_szfi_p = sum_vh_szfi_p + vh * SZFI(ihil, 2)
+          sum_vh_sfiz_n = sum_vh_sfiz_n + vh * SFIZ(ihil, 1)
+          sum_vh_sfiz_p = sum_vh_sfiz_p + vh * SFIZ(ihil, 2)
+          sum_vh_srfi_n = sum_vh_srfi_n + vh * SRFI(ihil, 1)
+          sum_vh_srfi_p = sum_vh_srfi_p + vh * SRFI(ihil, 2)
+          sum_vh_sfir_n = sum_vh_sfir_n + vh * SFIR(ihil, 1)
+          sum_vh_sfir_p = sum_vh_sfir_p + vh * SFIR(ihil, 2)
+          If(Abs(contribution) > Abs(max_contrib)) Then
+             max_contrib = contribution
+             max_vh = vh
+             max_vn = vn(ihil)
+             max_ro_n = ro(ihil, 1)
+             max_ro_p = ro(ihil, 2)
+             max_tau_n = tau(ihil, 1)
+             max_tau_p = tau(ihil, 2)
+             max_dro_n = dro(ihil, 1)
+             max_dro_p = dro(ihil, 2)
+             max_dj_n = dj(ihil, 1)
+             max_dj_p = dj(ihil, 2)
+             max_ihil = ihil
+          End If
           term_vsfiz = term_vsfiz + vSFIZn(ihil) * sfizh
-          term_vn = term_vn + vh * vn(ihil)
+          term_vn = term_vn + contribution
           term_vrn = term_vrn + snablarh * vrn(ihil)
           term_vzn = term_vzn + snablazh * vzn(ihil)
           term_vdn = term_vdn + vdh * vdn(ihil)
@@ -8306,6 +8388,21 @@ Contains
             'diff=', brout_value - reconstructed, 'vn=', term_vn, 'vrn=', term_vrn, 'vzn=', term_vzn, &
             'vdn=', term_vdn, 'vsn=', term_vsn, 'vhbn=', term_vhbn, 'vSFIZn=', term_vsfiz, &
             'vSRFIn=', term_vsrfi, 'vSFIRn=', term_vsfir, 'vSZFIn=', term_vszfi, 'ln=', term_ln
+       Write(iw,'(a,1x,3(a,i0,1x),27(a,es24.16,1x))') '[BLOCK_VN_FEEDBACK]', &
+            'iter=', iteration, 'idx=', target_idx, 'max_ihil=', max_ihil, 'term_vn=', term_vn, &
+            'sum_vh=', sum_vh, 'sum_ro_n=', sum_vh_ro_n, 'sum_ro_p=', sum_vh_ro_p, &
+            'sum_tau_n=', sum_vh_tau_n, 'sum_tau_p=', sum_vh_tau_p, 'sum_dro_n=', sum_vh_dro_n, &
+            'sum_dro_p=', sum_vh_dro_p, 'sum_dj_n=', sum_vh_dj_n, 'sum_dj_p=', sum_vh_dj_p, &
+            'sum_aka_n=', sum_vh_aka_n, 'sum_aka_p=', sum_vh_aka_p, 'sum_nablar_n=', sum_vh_nablar_n, &
+            'sum_nablar_p=', sum_vh_nablar_p, 'sum_nablaz_n=', sum_vh_nablaz_n, &
+            'sum_nablaz_p=', sum_vh_nablaz_p, 'sum_szfi_n=', sum_vh_szfi_n, 'sum_szfi_p=', sum_vh_szfi_p, &
+            'sum_sfiz_n=', sum_vh_sfiz_n, 'sum_sfiz_p=', sum_vh_sfiz_p, 'sum_srfi_n=', sum_vh_srfi_n, &
+            'sum_srfi_p=', sum_vh_srfi_p, 'sum_sfir_n=', sum_vh_sfir_n, 'sum_sfir_p=', sum_vh_sfir_p, &
+            'max_contrib=', max_contrib, 'max_vh=', max_vh, 'max_vn=', max_vn
+       Write(iw,'(a,1x,3(a,i0,1x),10(a,es24.16,1x))') '[BLOCK_VN_FEEDBACK_POINT]', &
+            'iter=', iteration, 'idx=', target_idx, 'ihil=', max_ihil, 'ro_n=', max_ro_n, 'ro_p=', max_ro_p, &
+            'tau_n=', max_tau_n, 'tau_p=', max_tau_p, 'dro_n=', max_dro_n, 'dro_p=', max_dro_p, &
+            'dj_n=', max_dj_n, 'dj_p=', max_dj_p, 'vh=', max_vh, 'vn=', max_vn
     End Do
   End Subroutine block_brout_source_trace_report
 
