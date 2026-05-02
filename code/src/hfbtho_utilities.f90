@@ -154,6 +154,8 @@ Module HFBTHO_utilities
   Logical, Save :: qpvec_device_sync_enabled = .False.
   Logical, Save :: hfbdiag_gpu_initialized = .False.
   Logical, Save :: hfbdiag_gpu_enabled = .True.
+  Logical, Save :: block_hfbdiag_gpu_initialized = .False.
+  Logical, Save :: block_hfbdiag_gpu_enabled = .False.
   Logical, Save :: hfbdiag_gpu_large_initialized = .False.
   Logical, Save :: hfbdiag_gpu_large_enabled = .False.
   Logical, Save :: hfbdiag_gpu_large_device_qp_initialized = .False.
@@ -774,6 +776,22 @@ Contains
     Call init_hfbdiag_gpu()
     hfbdiag_gpu_is_enabled = hfbdiag_gpu_enabled
   End Function hfbdiag_gpu_is_enabled
+  !=======================================================================
+  !> Initialize the default-off blocking HFB diagonalization GPU opt-in
+  !=======================================================================
+  Subroutine init_block_hfbdiag_gpu()
+    If(block_hfbdiag_gpu_initialized) Return
+    block_hfbdiag_gpu_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_BLOCK_HFBDIAG_GPU', block_hfbdiag_gpu_enabled)
+    block_hfbdiag_gpu_initialized = .True.
+  End Subroutine init_block_hfbdiag_gpu
+  !=======================================================================
+  !> True if blocking may opt into device HFB/QP buffers for overlap scoring
+  !=======================================================================
+  Logical Function block_hfbdiag_gpu_is_enabled()
+    Call init_block_hfbdiag_gpu()
+    block_hfbdiag_gpu_is_enabled = block_hfbdiag_gpu_enabled
+  End Function block_hfbdiag_gpu_is_enabled
   !=======================================================================
   !> Initialize the opt-in large-basis HFB diagonalization GPU switch
   !=======================================================================

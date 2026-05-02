@@ -1,0 +1,97 @@
+{
+  "issue": "HFB-91",
+  "title": "Residency milestone: odd-A and odd-odd blocking full residency",
+  "date_utc": "2026-05-02",
+  "classification": "blocking_gpu_residency_not_promoted",
+  "validation_scope": "specific_odd_neutron_localization",
+  "representative_case": "cr51_d1s_n08_blockn_specific",
+  "source_code_changes": true,
+  "default_promotion": false,
+  "speedup_evidence": false,
+  "gpu_residency_completion": false,
+  "capability_state": "fallback_boundary_with_default_off_trace",
+  "default_behavior": {
+    "state": "cpu_owned_fallback_boundary",
+    "command": "python tools/gpu_serial_run.py --name hfb91-cr51-blockn-default-boundary-r4 -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_default_boundary_r4_20260502",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 8.7,
+    "rows": "106/106",
+    "row_status": 0,
+    "ehfb": -552.739449,
+    "energy_diff": 0,
+    "gpu_shape": "idle",
+    "h2d_mib": 0.0,
+    "d2h_mib": 0.0
+  },
+  "cpu_control": {
+    "command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking --case cr51_d1s_n08_blockn_specific --mode cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 8.3,
+    "rows": 106,
+    "ehfb": -552.739449
+  },
+  "required_smoke": {
+    "command": "python tools/gpu_serial_run.py --name hfb91-blocking-cr50-smoke-r11 -- python tools/gogny_truth_set.py run --exe /tmp/hfbtho_gpu_hfb91_blocking --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_blocking_cr50_smoke_r11_20260502",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 18.6,
+    "ehfb": -542.724909,
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.177,
+    "d2h_mib": 20.232
+  },
+  "safe_trace_boundary": {
+    "command": "python tools/gpu_serial_run.py --name hfb91-cr51-blockn-gpu-overlap-trace-r10 -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_gpu_overlap_trace_r10_20260502",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 16.1,
+    "rows": "106/106",
+    "row_status": 0,
+    "ehfb": -552.739449,
+    "overall_max_abs_diff_vs_cpu": 0.0,
+    "selected_component_max_deltas": {
+      "requested_part_numbers": 0.0,
+      "unprojected_part_numbers": 0.0,
+      "pairing_energy": 0.0,
+      "finite_range_direct": 0.0,
+      "finite_range_exchange": 0.0,
+      "finite_range_total": 0.0,
+      "finite_range_pairing": 0.0,
+      "total_energy": 0.0
+    },
+    "residency_evidence": {
+      "gpu_shape": "tiny_bursts",
+      "active10_pct": 0.0,
+      "max_memory_mib": 2903,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "trace_gate": "block_optin=T hfbdiag_gpu=T temp=F wel=T readwel_full=F projection=F force_cpu_densit=F use_device=F qp_sync=F",
+      "interpretation": "The default-off blocking HFB opt-in becomes eligible at the logical blocking gate, but the existing WEL/restart safety guard prevents device HFB and overlap scoring for the specific-blocking path."
+    }
+  },
+  "rejected_experimental_wel_exception": {
+    "committed": false,
+    "command": "python tools/gpu_serial_run.py --name hfb91-cr51-blockn-gpu-overlap-trace-r11 -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_gpu_overlap_trace_r11_20260502",
+    "status": -11,
+    "solver_status": "ended_marker_missing",
+    "elapsed_sec": 15.0,
+    "rows": "62/106",
+    "row_status": 1,
+    "reported_energy": -542.724908,
+    "energy_diff": 10.014541,
+    "gpu_shape": "tiny_bursts",
+    "h2d_mib": 0.0,
+    "d2h_mib": 0.039,
+    "top_transfers": [
+      "D2H:hfbdiag.qp_v_columns:0.019MiB/17x",
+      "D2H:hfbdiag.qp_u_columns:0.019MiB/17x",
+      "D2H:hfbdiag.qp_eigenvalues:0.001MiB/17x"
+    ],
+    "trace": "use_device=T qp_sync=T; first active branch was qp_columns with live_sync=F for all 17 neutron blocks at iter=1 inner=0",
+    "failure": "SIGSEGV in __hfbtho_solver_MOD_hfbdiag before a blocking result was produced",
+    "interpretation": "Allowing device HFB across the WEL/restart boundary is not safe for specific blocking. The next repair must localize the WEL-backed QP-column lifecycle, allhfb/blocked-reference ownership, and live-sync condition before enabling GPU overlap scoring."
+  },
+  "acceptance_interpretation": "HFB-91 is not complete: odd-A/odd-odd automatic or specific blocking GPU residency, candidate-scan speedup, and default promotion remain blocked. This issue records a safe default-off diagnostic gate and a precise rejected WEL-backed QP-column device-HFB attempt."
+}

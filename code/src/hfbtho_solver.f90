@@ -1749,7 +1749,7 @@ Contains
                                          qpvec_shadow_target_matches, qpvec_device_sync_is_enabled, &
 		                                 qpvec_column_shadow_target_matches, qpvec_column_shadow_column_target, qpvec_column_shadow_is_enabled, &
 		                                 rkak_golden_mode_is_enabled, qpvec_shadow_is_enabled, block_golden_target_matches, block_golden_handle, &
-		                                   block_gpu_takeover_is_enabled, block_gpu_compare_is_enabled, hfbdiag_gpu_is_enabled, hfbdiag_gpu_large_is_enabled, &
+		                                   block_gpu_takeover_is_enabled, block_gpu_compare_is_enabled, hfbdiag_gpu_is_enabled, block_hfbdiag_gpu_is_enabled, hfbdiag_gpu_large_is_enabled, &
 		                                   force_cpu_densit_is_enabled, hfbdiag_gpu_large_device_qp_is_enabled, metadata_rkak_shadow_is_enabled, &
 		                                   metadata_rkak_shadow_target_matches, hfbdiag_trace_is_enabled, densit_gpu_large_is_enabled, &
                                            gogny_residency_trace_is_enabled, read_wel_full_device_loop_is_enabled, &
@@ -1784,10 +1784,10 @@ Contains
                block_gpu_takeover_enabled, block_gpu_compare_enabled, block_gpu_scoring_active, metadata_shadow_enabled, metadata_shadow_block, metadata_shadow_ready, &
 	               hfbdiag_trace_enabled_local, large_device_qp_cpu_reference, rkak_device_build_enabled_local, rkak_device_build_completed, &
 	                   thermal_rkak_device_build_enabled_local, thermal_rkak_cpu_arith_enabled_local, &
-                       thermal_rkak_input_trace_enabled_local, thermal_rkak_input_trace_this_block, &
-                       thermal_rkak_contrib_trace_enabled_local, thermal_rkak_contrib_trace_this_block, &
-                       large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, &
-                   gogny_residency_trace_enabled_local, projection_like_runtime, &
+                   thermal_rkak_input_trace_enabled_local, thermal_rkak_input_trace_this_block, &
+                   thermal_rkak_contrib_trace_enabled_local, thermal_rkak_contrib_trace_this_block, &
+                   large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, &
+                   gogny_residency_trace_enabled_local, projection_like_runtime, blocking_hfbdiag_gpu_optin, &
                    qpvec_column_shadow_ready, negative_coulomb_cpu_owned, read_wel_full_device_loop_active, read_wel_feedback_trace_active
     Character(Len=1) :: char1,char2,char3
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
@@ -1832,7 +1832,8 @@ Contains
     Real(pr), External :: DLAMCH
 
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',0)
-	    hfbdiag_trace_enabled_local = hfbdiag_trace_is_enabled() .And. (n00 > 12)
+	    hfbdiag_trace_enabled_local = hfbdiag_trace_is_enabled() .And. &
+         ((n00 > 12) .Or. (Any(nkblo_INI /= 0) .And. block_hfbdiag_gpu_is_enabled()))
 	    gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
 	    shadow_ready = .False.
     shadow_nd = 0
@@ -1853,6 +1854,7 @@ Contains
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
     read_wel_feedback_trace_active = finite_range .And. wel_file_read_attempted .And. read_wel_feedback_trace_in_range(iiter)
+    blocking_hfbdiag_gpu_optin = .False.
     qpvec_device_sync_enabled = .False.
     qpvec_column_shadow_enabled = .False.
     qpvec_column_shadow_ready = .False.
@@ -1875,17 +1877,30 @@ Contains
     gpu_emin = zero
     gpu_alnorm = zero
 #if(USE_GPU==1)
+    blocking_hfbdiag_gpu_optin = Any(nkblo_INI /= 0) .And. block_hfbdiag_gpu_is_enabled() .And. (iparenti(it) /= 0)
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
          (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. (numberCons == 0) .And. &
          (.Not. projection_like_runtime) .And. &
-         (.Not. Any(nkblo_INI /= 0))) use_device_hfb_build = .True.
+         ((.Not. Any(nkblo_INI /= 0)) .Or. blocking_hfbdiag_gpu_optin)) use_device_hfb_build = .True.
     ! Negative Coulomb Gaussian/mixed branches still need strict trajectory
     ! localization. Keep them fully CPU-owned in production GPU-audit fallback.
     If(negative_coulomb_cpu_owned) use_device_hfb_build = .False.
     If(.Not. use_device_hfb_build) takeover_enabled = .False.
+    If(blocking_hfbdiag_gpu_optin) takeover_enabled = .False.
     If(use_device_hfb_build .And. icanon == 0) qpvec_device_sync_enabled = qpvec_device_sync_is_enabled()
     If(use_device_hfb_build .And. icanon == 0) block_gpu_takeover_enabled = block_gpu_takeover_is_enabled()
     If(use_device_hfb_build .And. icanon == 0) block_gpu_compare_enabled = block_gpu_compare_is_enabled()
+    If(hfbdiag_trace_enabled_local .And. Any(nkblo_INI /= 0)) Then
+       Write(*,'(a,9(a,i0,1x),9(a,l1,1x))') '[BLOCK_HFBDIAG_GATE]', &
+            'iter=', iiter, 'it=', it, 'iparenti=', iparenti(it), 'keyblo=', keyblo(it), &
+            'nkblo_ini=', nkblo_INI(it,1), 'icanon=', icanon, 'numberCons=', numberCons, &
+            'n00=', n00, 'debug_solver=', debug_solver, 'block_optin=', blocking_hfbdiag_gpu_optin, &
+            'hfbdiag_gpu=', hfbdiag_gpu_is_enabled(), 'temp=', switch_on_temperature, 'wel=', wel_file_read_attempted, &
+            'readwel_full=', read_wel_full_device_loop_active, 'projection=', projection_like_runtime, &
+            'force_cpu_densit=', force_cpu_densit_is_enabled(), 'use_device=', use_device_hfb_build, &
+            'qp_sync=', qpvec_device_sync_enabled
+       Call Flush(6)
+    End If
     If(use_device_hfb_build .And. (force_cpu_densit_is_enabled() .Or. projection_like_runtime)) Then
        ! CPU densit() consumes host qp amplitudes, so do not take a
        ! metadata-only/device-owned qp path when that fallback is forced.
@@ -1934,7 +1949,7 @@ Contains
          (numberCons == 0) .And. &
          (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. (.Not. shadow_all_enabled) .And. &
          (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_shadow_enabled) .And. (.Not. qpvec_shadow_is_enabled()) .And. &
-         (.Not. large_device_qp_cpu_reference)
+         (.Not. large_device_qp_cpu_reference) .And. (.Not. blocking_hfbdiag_gpu_optin)
     large_metadata_batch_enabled = gpu_scalar_metadata_enabled .And. large_device_qp_device_rkak_enabled .And. (iparenti(it) == 0)
     If(qpvec_column_shadow_is_enabled()) Then
        large_metadata_batch_enabled = .False.
@@ -2237,7 +2252,9 @@ Contains
                large_device_qp_cpu_reference .Or. shadow_all_enabled .Or. &
                rkak_golden_target_matches(iiter, it, ib) .Or. metadata_shadow_block
           qp_metadata_only_block = .False.
-          qpvec_live_sync_enabled = qpvec_device_sync_enabled .And. ((.Not. norm_to_improve) .Or. ((iparenti(it) /= 0) .And. (ib == ibiblo)))
+          qpvec_live_sync_enabled = qpvec_device_sync_enabled .And. &
+               ((.Not. norm_to_improve) .Or. ((iparenti(it) /= 0) .And. (ib == ibiblo)) .Or. &
+                (blocking_hfbdiag_gpu_optin .And. (ib == ibiblo)))
 
 #if(USE_ESSL==0)
           !jalwork=26*nhfb; jlwork=10*nhfb
