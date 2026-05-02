@@ -8238,6 +8238,7 @@ Contains
     Logical :: block_brin_cpu_entry_sync_requested, block_brin_cpu_entry_sync_active
     Logical :: block_broyden_residual_map_requested, block_broyden_residual_map_active
     Logical :: block_brout_producer_trace_requested, block_brout_producer_trace_active
+    Logical :: block_residual_handoff_trace_requested, block_residual_handoff_trace_active
     Logical :: block_residual_broyden_requested
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
@@ -8246,6 +8247,8 @@ Contains
     Real(pr), Allocatable :: broyden_shadow_vout(:), broyden_shadow_vin(:), broyden_gpu_vin(:)
     Real(pr), Allocatable :: read_wel_trace_brout_before(:), read_wel_trace_brin_before(:), read_wel_trace_device_brout(:)
     Real(pr), Allocatable :: read_wel_trace_device_brin(:)
+    Real(pr), Allocatable :: block_trace_device_brout_local(:), block_trace_device_brout_gogny(:)
+    Real(pr), Allocatable :: block_trace_device_brin_before(:), block_trace_device_brin_after(:)
     Real(pr) :: si_shadow
     Character(1) :: bbroyden_shadow
     
@@ -8274,6 +8277,8 @@ Contains
     block_broyden_residual_map_active = .False.
     block_brout_producer_trace_requested = .False.
     block_brout_producer_trace_active = .False.
+    block_residual_handoff_trace_requested = .False.
+    block_residual_handoff_trace_active = .False.
     block_residual_broyden_requested = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
@@ -8357,6 +8362,17 @@ Contains
           block_brout_producer_trace_requested = .True.
        End Select
     End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_HANDOFF_TRACE', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          block_residual_handoff_trace_requested = .True.
+       End Select
+    End If
     ! Keep unvalidated Gogny force families on the conservative CPU-owned
     ! finite-range path. D1/D1p/D1N/READ need force-specific validation before
     ! the D1S GPU field/pack path can be authoritative for production.
@@ -8371,6 +8387,7 @@ Contains
     block_residual_broyden_requested = finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
          block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &
          block_hfbdiag_wel_device_residual_broyden_is_enabled()
+    block_residual_handoff_trace_requested = block_residual_handoff_trace_requested .And. block_residual_broyden_requested
     If(block_residual_broyden_requested) gogny_gpu_requested = .True.
     If(block_residual_broyden_requested) Then
        Do iw=lout,lfile
@@ -8411,6 +8428,14 @@ Contains
          read_wel_upstream_trace_in_range(iiter)
     read_wel_feedback_trace_active = finite_range .And. wel_file_read_attempted .And. &
          read_wel_feedback_trace_in_range(iiter)
+    If(block_residual_handoff_trace_requested .And. read_wel_broyden_trace_in_range(iiter)) Then
+       If(neck_constraints) Then
+          read_wel_broyden_size = nhhdim4+lambdaMax+2
+       Else
+          read_wel_broyden_size = nhhdim4+lambdaMax
+       End If
+       block_residual_handoff_trace_active = .True.
+    End If
     If(read_wel_feedback_trace_active) Then
        If(neck_constraints) Then
           read_wel_broyden_size = nhhdim4+lambdaMax+2
@@ -8555,6 +8580,19 @@ Contains
              d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
              d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
              Main_State%d_brout)
+
+       If(block_residual_handoff_trace_active) Then
+          If(Allocated(block_trace_device_brout_local)) Deallocate(block_trace_device_brout_local)
+          Allocate(block_trace_device_brout_local(read_wel_broyden_size))
+          block_trace_device_brout_local(:) = zero
+          Call gpu_get_matrix_d2h(Int(read_wel_broyden_size, C_Int), 1_C_Int, Main_State%d_brout, &
+               block_trace_device_brout_local)
+          Call block_broyden_pair_trace_report(iiter, 'device_after_local_pack_residual', &
+               'device_brout_local', 'host_brin', block_trace_device_brout_local, brin(1:read_wel_broyden_size), &
+               Maxval(Abs(block_trace_device_brout_local - brin(1:read_wel_broyden_size))), '-', DoMixing, &
+               gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
+               brin_h2d_after_cpu_mix)
+       End If
 
        ! In the READ/WEL upstream trace window, leave the device brout path
        ! authoritative but compute the CPU local-field pack as a host shadow.
@@ -8811,6 +8849,33 @@ Contains
                   'post_gogny_pre_constraints_residual', brout(1:read_wel_broyden_size), &
                   brin(1:read_wel_broyden_size), gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
                   brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+#if(USE_GPU==1)
+             If(block_residual_handoff_trace_active .And. gogny_fields_device_authoritative .And. &
+                  (.Not. used_cpu_pack_fallback)) Then
+                Block
+                   Use Iso_C_Binding
+                   Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
+                   Use HFBTHO, Only : Main_State
+
+                   If(Allocated(block_trace_device_brout_gogny)) Deallocate(block_trace_device_brout_gogny)
+                   Allocate(block_trace_device_brout_gogny(read_wel_broyden_size))
+                   block_trace_device_brout_gogny(:) = zero
+                   Call gpu_get_matrix_d2h(Int(read_wel_broyden_size, C_Int), 1_C_Int, Main_State%d_brout, &
+                        block_trace_device_brout_gogny)
+                   Call block_broyden_pair_trace_report(iiter, 'device_after_gogny_residual', &
+                        'device_brout_gogny', 'host_brin', block_trace_device_brout_gogny, &
+                        brin(1:read_wel_broyden_size), &
+                        Maxval(Abs(block_trace_device_brout_gogny - brin(1:read_wel_broyden_size))), '-', &
+                        DoMixing, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                        brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+                   If(Allocated(block_trace_device_brout_local)) Then
+                      Call read_wel_broyden_trace_delta_report(iiter, 'device_gogny_minus_local', &
+                           'device_brout_gogny', 'device_brout_local', block_trace_device_brout_gogny, &
+                           block_trace_device_brout_local)
+                   End If
+                End Block
+             End If
+#endif
           End If
        End If
     Else
@@ -8930,6 +8995,28 @@ Contains
                    Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
                    Call gpu_transfer_audit_end('gamdel.read_wel_device_broyden_seed', 'H2D', Int(Size(brin), i8) * 8_i8, audit_t0)
                 End If
+                If(block_residual_handoff_trace_active) Then
+                   If(Allocated(block_trace_device_brin_before)) Deallocate(block_trace_device_brin_before)
+                   Allocate(block_trace_device_brin_before(read_wel_broyden_size))
+                   block_trace_device_brin_before(:) = zero
+                   Call gpu_get_matrix_d2h(Int(read_wel_broyden_size, C_Int), 1_C_Int, Main_State%d_brin, &
+                        block_trace_device_brin_before)
+                   If(.Not. Allocated(block_trace_device_brout_gogny)) Then
+                      Allocate(block_trace_device_brout_gogny(read_wel_broyden_size))
+                      block_trace_device_brout_gogny(:) = zero
+                      Call gpu_get_matrix_d2h(Int(read_wel_broyden_size, C_Int), 1_C_Int, Main_State%d_brout, &
+                           block_trace_device_brout_gogny)
+                   End If
+                   Call block_broyden_pair_trace_report(iiter, 'device_pre_broyden_residual', &
+                        'device_brout_gogny', 'device_brin', block_trace_device_brout_gogny, &
+                        block_trace_device_brin_before, &
+                        Maxval(Abs(block_trace_device_brout_gogny - block_trace_device_brin_before)), '-', &
+                        DoMixing, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                        brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+                   Call read_wel_broyden_trace_delta_report(iiter, 'device_brin_pre_host_delta', &
+                        'device_brin', 'host_brin', block_trace_device_brin_before, &
+                        brin(1:read_wel_broyden_size))
+                End If
                 If(read_wel_broyden_trace_active) Then
                    If(Allocated(read_wel_trace_device_brout)) Deallocate(read_wel_trace_device_brout)
                    Allocate(read_wel_trace_device_brout(read_wel_broyden_size))
@@ -8956,6 +9043,22 @@ Contains
                         Int(read_wel_broyden_size, i8) * 8_i8, audit_t0)
                 End If
                 Call gpu_state_mark_brin_ready()
+                If(block_residual_handoff_trace_active) Then
+                   If(Allocated(block_trace_device_brin_after)) Deallocate(block_trace_device_brin_after)
+                   Allocate(block_trace_device_brin_after(read_wel_broyden_size))
+                   block_trace_device_brin_after(:) = zero
+                   Call gpu_get_matrix_d2h(Int(read_wel_broyden_size, C_Int), 1_C_Int, Main_State%d_brin, &
+                        block_trace_device_brin_after)
+                   If(Allocated(block_trace_device_brin_before)) Then
+                      Call block_broyden_pair_trace_report(iiter, 'device_broyden_brin_handoff', &
+                           'device_brin_post', 'device_brin_pre', block_trace_device_brin_after, &
+                           block_trace_device_brin_before, si, bbroyden, DoMixing, gogny_fields_device_authoritative, &
+                           gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+                   End If
+                   Call read_wel_broyden_trace_delta_report(iiter, 'device_brin_post_host_delta', &
+                        'device_brin_post', 'host_brin', block_trace_device_brin_after, &
+                        brin(1:read_wel_broyden_size))
+                End If
              End Block
              If(read_wel_broyden_trace_active) Then
                 Call read_wel_broyden_trace_result_report(iiter, si, bbroyden)
@@ -8964,6 +9067,10 @@ Contains
                 If(Allocated(read_wel_trace_device_brout)) Deallocate(read_wel_trace_device_brout)
                 If(Allocated(read_wel_trace_brout_before)) Deallocate(read_wel_trace_brout_before)
                 If(Allocated(read_wel_trace_brin_before)) Deallocate(read_wel_trace_brin_before)
+                If(Allocated(block_trace_device_brout_local)) Deallocate(block_trace_device_brout_local)
+                If(Allocated(block_trace_device_brout_gogny)) Deallocate(block_trace_device_brout_gogny)
+                If(Allocated(block_trace_device_brin_before)) Deallocate(block_trace_device_brin_before)
+                If(Allocated(block_trace_device_brin_after)) Deallocate(block_trace_device_brin_after)
              End If
              goto 7780
           End If
