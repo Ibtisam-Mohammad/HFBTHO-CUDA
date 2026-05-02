@@ -269,6 +269,15 @@ Contains
           If((.Not. IEEE_IS_FINITE(s_gpu)) .Or. (.Not. IEEE_IS_FINITE(sd_gpu)) .Or. Abs(s_gpu) <= Tiny(1.0_pr)) Then
              Write(*,'(A,I0,A,3ES24.16)') '[GPU_DENSIT_GUARD] invalid normalization scalar it=', it, &
                   ' s/sd/tz=', s_gpu, sd_gpu, tz(it)
+             If(block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_densit_is_enabled()) Then
+                Write(*,'(A,I0,A,3ES24.16)') '[HFB101_DENSIT_FATAL] blocking WEL device density normalization failed it=', it, &
+                     ' s/sd/tz=', s_gpu, sd_gpu, tz(it)
+                If(ierror_flag < Size(ierror_info)) Then
+                   ierror_flag = ierror_flag + 1
+                   Write(ierror_info(ierror_flag),'("STOP: HFB-101 blocking WEL device density normalization failed it=",i0," s=",es12.5," sd=",es12.5," tz=",es12.5)') &
+                        it, s_gpu, sd_gpu, tz(it)
+                End If
+             End If
              Return
           End If
           drhoi(it) = sd_gpu

@@ -10877,6 +10877,7 @@ Contains
           Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] densit_gpu_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
           Call Flush(6)
        End If
+       If(ierror_flag /= 0) Return
        If(.Not. densit_gpu_success) Then
           densit_gpu_runtime_disabled = .True.
           gpu_expect_takeover_active = .False.

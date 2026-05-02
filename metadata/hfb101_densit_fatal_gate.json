@@ -1,0 +1,132 @@
+{
+  "issue": "HFB-101",
+  "title": "Device density normalization fatal gate for blocking WEL opt-in",
+  "base_commit": "af879e0208ba95d757a53898e7b40b771863d6ad",
+  "date_utc": "2026-05-02",
+  "status": "rejected_opt_in_blocker",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_densit_gpu.f90",
+      "summary": "When the explicit HFB-101 blocking/WEL device-density opt-in sees a non-finite or zero GPU density normalization scalar, emit [HFB101_DENSIT_FATAL] and set ierror_flag instead of allowing CPU fallback to consume stale host density inputs."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Return immediately from expect() after compute_densit_gpu sets ierror_flag, so the unsafe device-owned path fails closed before CPU densit() fallback can generate NaN state."
+    }
+  ],
+  "ab_classification": {
+    "question": "Is the nan_marker_seen result trace-induced by HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1?",
+    "invalid_clean_binary_ab": {
+      "note": "The first A/B used the tracked generated executable before rebuilding current source. HFB-101 trace tags did not fire and the executable hash differed from the committed trace evidence, so those roots are not source-valid for classification.",
+      "trace_off_root": "audit_runs/hfb101_nan_ab_v1_cr51_traceoff_20260502",
+      "trace_on_root": "audit_runs/hfb101_nan_ab_v1_cr51_traceon_20260502"
+    },
+    "rebuilt_source_ab": {
+      "trace_off": {
+        "command": "python tools/gpu_serial_run.py --name hfb101-nan-ab-v2-cr51-traceoff -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_HANDOFF_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_nan_ab_v2_cr51_traceoff_20260502",
+        "root": "audit_runs/hfb101_nan_ab_v2_cr51_traceoff_20260502",
+        "solver_status": "nan_marker_seen",
+        "rows": "81/106",
+        "row_status": 1,
+        "energy_diff": 10.014541,
+        "elapsed_sec": 18.9,
+        "transfer_h2d_mib": 9.224,
+        "transfer_d2h_mib": 2.106
+      },
+      "trace_on": {
+        "command": "python tools/gpu_serial_run.py --name hfb101-nan-ab-v2-cr51-traceon -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_HANDOFF_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_nan_ab_v2_cr51_traceon_20260502",
+        "root": "audit_runs/hfb101_nan_ab_v2_cr51_traceon_20260502",
+        "solver_status": "nan_marker_seen",
+        "rows": "81/106",
+        "row_status": 1,
+        "energy_diff": 10.014541,
+        "elapsed_sec": 19.8,
+        "transfer_h2d_mib": 9.224,
+        "transfer_d2h_mib": 2.106
+      },
+      "classification": "nan_marker_seen is base HFB-101 opt-in behavior after rebuilding current source; it is not caused by BLOCK_BROUT_PRODUCER trace output."
+    }
+  },
+  "first_nonfinite_boundary": {
+    "log_root": "audit_runs/hfb101_densit_fatal_v1_cr51_optin_20260502/gpu-audit/cr51_d1s_n08_blockn_specific",
+    "stage": "compute_densit_gpu normalization scalar after resident blocking/WEL rk/ak metadata and proton QP sync",
+    "preceding_trace": "[BLOCK_WEL_DEVICE_RKAK] iter=1 it=2 blocks=17 keyblo=0 blocked_ib=0 qp_ready=T unsafe=T proton_hfbqp=T residual_broyden=T rkak_env=T",
+    "guard_message": "[GPU_DENSIT_GUARD] invalid normalization scalar it=2 s/sd/tz= 0.0000000000000000E+00 0.0000000000000000E+00 2.4000000000000000E+01",
+    "fatal_message": "[HFB101_DENSIT_FATAL] blocking WEL device density normalization failed it=2 s/sd/tz= 0.0000000000000000E+00 0.0000000000000000E+00 2.4000000000000000E+01",
+    "interpretation": "The unsafe device-density path has proton QP buffers marked ready and synchronized, but the GPU density normalization for proton is zero. Before this gate, the solver fell through to CPU densit() with stale host state and later printed NaN density/rho-rho values. The new gate makes that boundary explicit and fatal for the unsafe HFB-101 path."
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "status": 0,
+    "notes": "Build passed with existing CUDA unused-variable warnings."
+  },
+  "validation": {
+    "cr50_smoke": {
+      "run": false,
+      "reason": "The source change is guarded by HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 plus HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 and only changes the blocking/WEL fatal path after GPU density reports an invalid normalization scalar. Non-blocking shared behavior was not changed."
+    },
+    "guarded_cr51": {
+      "command": "python tools/gpu_serial_run.py --name hfb101-densit-fatal-v1-cr51-guarded -- env HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_densit_fatal_v1_cr51_guarded_20260502",
+      "root": "audit_runs/hfb101_densit_fatal_v1_cr51_guarded_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "106/106",
+      "row_status": 0,
+      "energy_diff": 0,
+      "elapsed_sec": 9.6,
+      "gpu_shape": "tiny_bursts",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "final_observable_max_diff": 0.0,
+      "component_status": "clean"
+    },
+    "hfb101_optin_cr51": {
+      "command": "python tools/gpu_serial_run.py --name hfb101-densit-fatal-v1-cr51-optin -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_HANDOFF_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_densit_fatal_v1_cr51_optin_20260502",
+      "root": "audit_runs/hfb101_densit_fatal_v1_cr51_optin_20260502",
+      "status": 2,
+      "solver_status": "ended_marker_missing",
+      "rows": "63/106",
+      "row_status": 1,
+      "energy_diff": 10.014541,
+      "elapsed_sec": 7.9,
+      "gpu_shape": "bursty",
+      "gpu_active10_pct": 12.5,
+      "gpu_max_mem_mib": 2748,
+      "transfer_h2d_mib": 8.490,
+      "transfer_d2h_mib": 0.300,
+      "top_transfers": [
+        "H2D:hfb101.pack_geometry.qhla:2.014MiB/1x",
+        "H2D:hfb101.pack_geometry.fi2d:2.014MiB/1x",
+        "H2D:hfb101.pack_geometry.fi1z:2.014MiB/1x",
+        "H2D:hfb101.pack_geometry.fi1r:2.014MiB/1x",
+        "H2D:gamdel_fallback.rk:0.162MiB/1x",
+        "H2D:gamdel_fallback.ak:0.162MiB/1x",
+        "D2H:hfbdiag.qp_v_columns:0.058MiB/37x",
+        "D2H:hfbdiag.qp_u_columns:0.058MiB/37x"
+      ],
+      "final_observable_status": "not_valid_final_physics_comparison_after_fatal",
+      "overall_max_abs_diff_vs_cpu": 77.95,
+      "component_status": "rejected_partial_output",
+      "fatal_message": "[HFB101_DENSIT_FATAL] blocking WEL device density normalization failed it=2 s/sd/tz=0,0,24"
+    },
+    "comparisons": [
+      {
+        "command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_densit_fatal_v1_cr51_guarded_20260502/suite_summary.tsv",
+        "result": "guarded ended_without_errors, rows 106/106, energy_diff 0, H2D/D2H 0.000/0.000 MiB"
+      },
+      {
+        "command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_densit_fatal_v1_cr51_optin_20260502/suite_summary.tsv",
+        "result": "opt-in ended_marker_missing, rows 63/106, energy_diff +10.014541, H2D/D2H 8.490/0.300 MiB"
+      },
+      {
+        "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb101_densit_fatal_v1_cr51_guarded_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb101_densit_fatal_v1_cr51_optin_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+        "result": "guarded max diff 0.000e+00; opt-in max diff 7.795e+01 from partial fatal output and is not promotion evidence"
+      }
+    ]
+  },
+  "residency_interpretation": {
+    "guarded_default": "CPU-owned boundary evidence only; unchanged and row-clean.",
+    "hfb101_optin": "Rejected. The path now fails closed at the first invalid GPU density normalization instead of producing NaN-contaminated fallback state. This is implementation hygiene and blocker localization, not strict-row or promotion evidence.",
+    "next_blocker": "Repair the blocked/WEL GPU density proton producer so it computes nonzero proton normalization for it=2 after proton device HFB/QP sync and resident rk/ak metadata. Focus on k_densit proton QP metadata/buffer indexing and blocked WEL density kernel inputs before returning to gamdel_gogny/brout producer work."
+  }
+}
