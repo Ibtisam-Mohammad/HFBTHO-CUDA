@@ -1844,7 +1844,8 @@ Contains
                        block_hfbdiag_wel_device_densit, block_hfbdiag_wel_qp_bridge_trace, &
                        block_proton_hfbqp_trace_block, block_gpu_score_detail_active, &
                        block_hfbdiag_wel_brin_pre_hfbdiag_sync, block_hfbdiag_wel_brin_seed_trace, &
-                       block_hfbdiag_wel_selected_qp_trace, block_selected_qp_trace_active
+                       block_hfbdiag_wel_selected_qp_trace, block_selected_qp_trace_active, &
+                       block_hfbdiag_wel_selected_hfbqp_trace, block_selected_hfbqp_trace_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
     Character(Len=64) :: block_restart_qp_gate_reason
@@ -1879,7 +1880,14 @@ Contains
                     block_score_gpu_at_cpu, block_score_max_abs, block_score_auth_top1, &
                     block_score_auth_top2, block_score_auth_top3, block_score_cpu_top1, &
                     block_score_cpu_top2, block_score_cpu_top3, block_score_auth_value, &
-                    block_score_cpu_value
+                    block_score_cpu_value, block_hfbqp_host_ph_sum, block_hfbqp_host_pair_sum, &
+                    block_hfbqp_host_ph_abs, block_hfbqp_host_pair_abs, block_hfbqp_host_ph_sq, &
+                    block_hfbqp_host_pair_sq, block_hfbqp_host_ph_first, block_hfbqp_host_pair_first, &
+                    block_hfbqp_dev_ph_sum, block_hfbqp_dev_pair_sum, block_hfbqp_dev_ph_abs, &
+                    block_hfbqp_dev_pair_abs, block_hfbqp_dev_ph_sq, block_hfbqp_dev_pair_sq, &
+                    block_hfbqp_max_ph_delta, block_hfbqp_max_pair_delta, block_hfbqp_u_sum, &
+                    block_hfbqp_v_sum, block_hfbqp_u_sq, block_hfbqp_v_sq, block_hfbqp_u_first, &
+                    block_hfbqp_v_first, block_hfbqp_overlap
     Integer(ipr) :: shadow_all_blocks,shadow_all_worst_ib,blocked_ib,thermal_rkak_input_trace_target_iter, &
                     thermal_rkak_input_trace_target_it, thermal_rkak_input_trace_target_ib, thermal_trace_k, thermal_trace_n, &
                     thermal_trace_idx_host, thermal_trace_idx_dev, thermal_trace_q_host, thermal_trace_q_dev, &
@@ -1890,7 +1898,8 @@ Contains
                     thermal_contrib_trace_len, thermal_contrib_row, thermal_contrib_summary, thermal_contrib_worst_k, &
                     block_hfb_shadow_ibro, block_hfb_shadow_info, block_qp_norm_bridge_info, &
                     block_score_gpu_k, block_score_cpu_k, block_score_auth_k1, block_score_auth_k2, &
-                    block_score_auth_k3, block_score_cpu_k1, block_score_cpu_k2, block_score_cpu_k3
+                    block_score_auth_k3, block_score_cpu_k1, block_score_cpu_k2, block_score_cpu_k3, &
+                    block_hfbqp_pairs, block_hfbqp_kmax
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Real(pr), Pointer :: EqpPo(:),VqpPo(:),UqpPo(:),f_T(:)
     Integer(ipr), Allocatable :: ISUPPZ(:),lwork_p(:)
@@ -1900,7 +1909,7 @@ Contains
                              qp_u_shadow(:), qp_v_shadow(:), qp_u_col_shadow(:), qp_v_col_shadow(:), block_overlap_shadow(:), blocked_ref_shadow(:), block_overlap_gpu(:), &
                              qp_mirror_v(:), qp_mirror_u(:), qp_mirror_pn(:), qp_mirror_eval(:), qp_mirror_work(:), qp_mirror_ft(:), &
 	                             thermal_contrib_trace(:), thermal_rkak_ft_snapshot(:), block_qp_norm_v_persist(:), block_qp_norm_u_persist(:), &
-	                             block_qp_norm_v_host(:), block_qp_norm_u_host(:)
+	                             block_qp_norm_v_host(:), block_qp_norm_u_host(:), block_hfbqp_dev_ph(:), block_hfbqp_dev_pair(:)
     Integer(C_Int), Allocatable :: qp_mirror_kpwi(:), qp_mirror_kqp(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active, &
                    d_qp_pn_active, d_qp_eval_active
@@ -1991,6 +2000,8 @@ Contains
 	    block_hfbdiag_wel_brin_seed_trace = .False.
 	    block_hfbdiag_wel_selected_qp_trace = .False.
 	    block_selected_qp_trace_active = .False.
+	    block_hfbdiag_wel_selected_hfbqp_trace = .False.
+	    block_selected_hfbqp_trace_active = .False.
 	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PRE_HFBDIAG_SYNC', &
 	         Value=block_brin_env, Status=block_brin_env_status)
     If(block_brin_env_status == 0) Then
@@ -2013,6 +2024,15 @@ Contains
 	            block_brin_env(1:1) == 't' .Or. block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
 	    End If
 	    block_hfbdiag_wel_selected_qp_trace = block_hfbdiag_wel_selected_qp_trace .And. &
+	         wel_file_read_attempted .And. Any(nkblo_INI /= 0)
+	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_HFBQP_TRACE', &
+	         Value=block_brin_env, Status=block_brin_env_status)
+	    If(block_brin_env_status == 0) Then
+	       block_brin_env = Adjustl(block_brin_env)
+	       block_hfbdiag_wel_selected_hfbqp_trace = block_brin_env(1:1) == '1' .Or. block_brin_env(1:1) == 'T' .Or. &
+	            block_brin_env(1:1) == 't' .Or. block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+	    End If
+	    block_hfbdiag_wel_selected_hfbqp_trace = block_hfbdiag_wel_selected_hfbqp_trace .And. &
 	         wel_file_read_attempted .And. Any(nkblo_INI /= 0)
 	    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
@@ -2452,6 +2472,104 @@ Contains
           jalwork=8*nhfb; jlwork=5*nhfb
 #endif
           ldw=allIALWORK(ib); ldi=allILWORK(ib)
+          block_selected_hfbqp_trace_active = block_hfbdiag_wel_selected_hfbqp_trace .And. (icanon == 0) .And. &
+               (iiter == 1) .And. (inner(it) >= 1) .And. (inner(it) <= 3) .And. (ib == ibiblo) .And. (iparenti(it) /= 0)
+          If(block_selected_hfbqp_trace_active) Then
+             block_hfbqp_pairs = nd*(nd+1)/2
+             block_hfbqp_host_ph_sum = zero
+             block_hfbqp_host_pair_sum = zero
+             block_hfbqp_host_ph_abs = zero
+             block_hfbqp_host_pair_abs = zero
+             block_hfbqp_host_ph_sq = zero
+             block_hfbqp_host_pair_sq = zero
+             block_hfbqp_host_ph_first = zero
+             block_hfbqp_host_pair_first = zero
+             block_hfbqp_dev_ph_sum = zero
+             block_hfbqp_dev_pair_sum = zero
+             block_hfbqp_dev_ph_abs = zero
+             block_hfbqp_dev_pair_abs = zero
+             block_hfbqp_dev_ph_sq = zero
+             block_hfbqp_dev_pair_sq = zero
+             block_hfbqp_max_ph_delta = -one
+             block_hfbqp_max_pair_delta = -one
+             counter = 0
+             block_hfb_shadow_ibro = ibro
+             Do n1=1,nd
+                Do n2=1,n1
+                   block_hfb_shadow_ibro = block_hfb_shadow_ibro + 1
+                   counter = counter + 1
+                   hla = brin(nhhph + block_hfb_shadow_ibro)
+                   dla = brin(nhhpp + block_hfb_shadow_ibro)
+                   If(counter == 1) Then
+                      block_hfbqp_host_ph_first = hla
+                      block_hfbqp_host_pair_first = dla
+                   End If
+                   block_hfbqp_host_ph_sum = block_hfbqp_host_ph_sum + hla
+                   block_hfbqp_host_pair_sum = block_hfbqp_host_pair_sum + dla
+                   block_hfbqp_host_ph_abs = block_hfbqp_host_ph_abs + Abs(hla)
+                   block_hfbqp_host_pair_abs = block_hfbqp_host_pair_abs + Abs(dla)
+                   block_hfbqp_host_ph_sq = block_hfbqp_host_ph_sq + hla*hla
+                   block_hfbqp_host_pair_sq = block_hfbqp_host_pair_sq + dla*dla
+                End Do
+             End Do
+             If(C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()) Then
+                If(Allocated(block_hfbqp_dev_ph)) Deallocate(block_hfbqp_dev_ph)
+                If(Allocated(block_hfbqp_dev_pair)) Deallocate(block_hfbqp_dev_pair)
+                Allocate(block_hfbqp_dev_ph(block_hfbqp_pairs), block_hfbqp_dev_pair(block_hfbqp_pairs))
+                block_hfbqp_dev_ph = zero
+                block_hfbqp_dev_pair = zero
+                Call gpu_transfer_audit_begin(audit_t0)
+                Call gpu_get_vector_segment_d2h(Int(nhhph + ibro, C_Int), Int(block_hfbqp_pairs, C_Int), &
+                     Main_State%d_brin, block_hfbqp_dev_ph)
+                Call gpu_transfer_audit_end('hfb101.selected_hfbqp_trace.brin_ph', 'D2H', &
+                     Int(block_hfbqp_pairs, i8) * 8_i8, audit_t0)
+                Call gpu_transfer_audit_begin(audit_t0)
+                Call gpu_get_vector_segment_d2h(Int(nhhpp + ibro, C_Int), Int(block_hfbqp_pairs, C_Int), &
+                     Main_State%d_brin, block_hfbqp_dev_pair)
+                Call gpu_transfer_audit_end('hfb101.selected_hfbqp_trace.brin_pair', 'D2H', &
+                     Int(block_hfbqp_pairs, i8) * 8_i8, audit_t0)
+                block_hfbqp_dev_ph_sum = Sum(block_hfbqp_dev_ph)
+                block_hfbqp_dev_pair_sum = Sum(block_hfbqp_dev_pair)
+                block_hfbqp_dev_ph_abs = Sum(Abs(block_hfbqp_dev_ph))
+                block_hfbqp_dev_pair_abs = Sum(Abs(block_hfbqp_dev_pair))
+                block_hfbqp_dev_ph_sq = Sum(block_hfbqp_dev_ph * block_hfbqp_dev_ph)
+                block_hfbqp_dev_pair_sq = Sum(block_hfbqp_dev_pair * block_hfbqp_dev_pair)
+                block_hfbqp_max_ph_delta = zero
+                block_hfbqp_max_pair_delta = zero
+                counter = 0
+                block_hfb_shadow_ibro = ibro
+                Do n1=1,nd
+                   Do n2=1,n1
+                      block_hfb_shadow_ibro = block_hfb_shadow_ibro + 1
+                      counter = counter + 1
+                      block_hfbqp_max_ph_delta = Max(block_hfbqp_max_ph_delta, &
+                           Abs(block_hfbqp_dev_ph(counter) - brin(nhhph + block_hfb_shadow_ibro)))
+                      block_hfbqp_max_pair_delta = Max(block_hfbqp_max_pair_delta, &
+                           Abs(block_hfbqp_dev_pair(counter) - brin(nhhpp + block_hfb_shadow_ibro)))
+                   End Do
+                End Do
+             End If
+             Write(*,'(a,9(a,i0,1x),8(a,l1,1x),17(a,es24.16,1x))') '[BLOCK_SELECTED_HFBQP_INPUT]', &
+                  'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
+                  'pairs=', block_hfbqp_pairs, 'ibro=', ibro, 'keyblo=', keyblo(it), &
+                  'nkblo_ini=', nkblo_INI(it,1), &
+                  'use_device=', use_device_hfb_build, 'unsafe=', block_hfbdiag_wel_device_unsafe, &
+                  'qp_sync=', qpvec_device_sync_enabled, 'live_sync=', qpvec_live_sync_enabled, &
+                  'brin_ready=', gpu_state_brin_is_ready(), 'device_assoc=', C_Associated(Main_State%d_brin), &
+                  'device_sampled=', block_hfbqp_max_ph_delta >= zero, 'score_ready=', block_qp_device_block_ready, &
+                  'al=', buffer, 'host_ph_sum=', block_hfbqp_host_ph_sum, &
+                  'host_pair_sum=', block_hfbqp_host_pair_sum, 'host_ph_sq=', block_hfbqp_host_ph_sq, &
+                  'host_pair_sq=', block_hfbqp_host_pair_sq, 'host_ph_abs=', block_hfbqp_host_ph_abs, &
+                  'host_pair_abs=', block_hfbqp_host_pair_abs, 'host_ph_first=', block_hfbqp_host_ph_first, &
+                  'host_pair_first=', block_hfbqp_host_pair_first, 'dev_ph_sum=', block_hfbqp_dev_ph_sum, &
+                  'dev_pair_sum=', block_hfbqp_dev_pair_sum, 'dev_ph_sq=', block_hfbqp_dev_ph_sq, &
+                  'dev_pair_sq=', block_hfbqp_dev_pair_sq, 'dev_ph_abs=', block_hfbqp_dev_ph_abs, &
+                  'dev_pair_abs=', block_hfbqp_dev_pair_abs, 'max_ph_delta=', block_hfbqp_max_ph_delta, &
+                  'max_pair_delta=', block_hfbqp_max_pair_delta
+             Call Flush(6)
+             If(Allocated(block_hfbqp_dev_ph)) Deallocate(block_hfbqp_dev_ph)
+             If(Allocated(block_hfbqp_dev_pair)) Deallocate(block_hfbqp_dev_pair)
+          End If
           If(use_device_hfb_build) Then
              brin_size_host = Size(brin)
              brin_block_max_index = nhhpp + ibro + nd*(nd+1)/2
@@ -2772,6 +2890,35 @@ Contains
                 allevvk(ib)%arr(1:nhfb) = zero
                 allhfb(ib)%arr(1:nhfb,nd+1:nhfb) = qp_cols(1:nhfb,1:nd)
                 allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
+                If(block_selected_hfbqp_trace_active .And. ier == 0) Then
+                   block_hfbqp_kmax = Min(nd, 6)
+                   Do k=1,block_hfbqp_kmax
+                      block_hfbqp_u_sum = Sum(allhfb(ib)%arr(1:nd,nd+k))
+                      block_hfbqp_v_sum = Sum(allhfb(ib)%arr(nd+1:nhfb,nd+k))
+                      block_hfbqp_u_sq = Sum(allhfb(ib)%arr(1:nd,nd+k) * allhfb(ib)%arr(1:nd,nd+k))
+                      block_hfbqp_v_sq = Sum(allhfb(ib)%arr(nd+1:nhfb,nd+k) * allhfb(ib)%arr(nd+1:nhfb,nd+k))
+                      block_hfbqp_u_first = allhfb(ib)%arr(1,nd+k)
+                      block_hfbqp_v_first = allhfb(ib)%arr(nd+1,nd+k)
+                      block_hfbqp_overlap = zero
+                      Do n2=1,nd
+                         block_hfbqp_overlap = block_hfbqp_overlap + Abs(hfb1(nd+n2,it)*allhfb(ib)%arr(nd+n2,nd+k)) + &
+                              Abs(hfb1(n2,it)*allhfb(ib)%arr(n2,nd+k))
+                      End Do
+                      Write(*,'(a,9(a,i0,1x),8(a,l1,1x),9(a,es24.16,1x))') '[BLOCK_SELECTED_HFBQP_OUTPUT]', &
+                           'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
+                           'k=', k, 'keyblo=', keyblo(it), 'nkblo_ini=', nkblo_INI(it,1), &
+                           'branch=', 1, 'use_device=', use_device_hfb_build, 'unsafe=', block_hfbdiag_wel_device_unsafe, &
+                           'qp_sync=', qpvec_device_sync_enabled, 'live_sync=', qpvec_live_sync_enabled, &
+                           'brin_ready=', gpu_state_brin_is_ready(), 'block_ready=', block_qp_device_block_ready, &
+                           'device_rkak=', block_hfbdiag_wel_device_rkak, 'device_densit=', block_hfbdiag_wel_device_densit, &
+                           'eqp=', allevvk(ib)%arr(nd+k), 'dqpe=', allevvk(ib)%arr(nd+k)-eqpmin(it), &
+                           'u_sum=', block_hfbqp_u_sum, 'v_sum=', block_hfbqp_v_sum, &
+                           'u_sq=', block_hfbqp_u_sq, 'v_sq=', block_hfbqp_v_sq, &
+                           'u_first=', block_hfbqp_u_first, 'v_first=', block_hfbqp_v_first, &
+                           'overlap_ref=', block_hfbqp_overlap
+                      Call Flush(6)
+                   End Do
+                End If
                 If(block_hfbdiag_wel_qp_bridge_trace .And. &
                      (block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. &
                      (read_wel_broyden_trace_in_range(iiter) .Or. iiter <= 2)) Then
@@ -2927,6 +3074,35 @@ Contains
              End If
              allevvk(ib)%arr(1:nhfb) = eigenv(1:nhfb)
              allhfb(ib)%arr(1:nhfb,1:nhfb) = eigenf(1:nhfb,1:nhfb)
+             If(block_selected_hfbqp_trace_active .And. ier == 0) Then
+                block_hfbqp_kmax = Min(nd, 6)
+                Do k=1,block_hfbqp_kmax
+                   block_hfbqp_u_sum = Sum(allhfb(ib)%arr(1:nd,nd+k))
+                   block_hfbqp_v_sum = Sum(allhfb(ib)%arr(nd+1:nhfb,nd+k))
+                   block_hfbqp_u_sq = Sum(allhfb(ib)%arr(1:nd,nd+k) * allhfb(ib)%arr(1:nd,nd+k))
+                   block_hfbqp_v_sq = Sum(allhfb(ib)%arr(nd+1:nhfb,nd+k) * allhfb(ib)%arr(nd+1:nhfb,nd+k))
+                   block_hfbqp_u_first = allhfb(ib)%arr(1,nd+k)
+                   block_hfbqp_v_first = allhfb(ib)%arr(nd+1,nd+k)
+                   block_hfbqp_overlap = zero
+                   Do n2=1,nd
+                      block_hfbqp_overlap = block_hfbqp_overlap + Abs(hfb1(nd+n2,it)*allhfb(ib)%arr(nd+n2,nd+k)) + &
+                           Abs(hfb1(n2,it)*allhfb(ib)%arr(n2,nd+k))
+                   End Do
+                   Write(*,'(a,9(a,i0,1x),8(a,l1,1x),9(a,es24.16,1x))') '[BLOCK_SELECTED_HFBQP_OUTPUT]', &
+                        'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
+                        'k=', k, 'keyblo=', keyblo(it), 'nkblo_ini=', nkblo_INI(it,1), &
+                        'branch=', 2, 'use_device=', use_device_hfb_build, 'unsafe=', block_hfbdiag_wel_device_unsafe, &
+                        'qp_sync=', qpvec_device_sync_enabled, 'live_sync=', qpvec_live_sync_enabled, &
+                        'brin_ready=', gpu_state_brin_is_ready(), 'block_ready=', block_qp_device_block_ready, &
+                        'device_rkak=', block_hfbdiag_wel_device_rkak, 'device_densit=', block_hfbdiag_wel_device_densit, &
+                        'eqp=', allevvk(ib)%arr(nd+k), 'dqpe=', allevvk(ib)%arr(nd+k)-eqpmin(it), &
+                        'u_sum=', block_hfbqp_u_sum, 'v_sum=', block_hfbqp_v_sum, &
+                        'u_sq=', block_hfbqp_u_sq, 'v_sq=', block_hfbqp_v_sq, &
+                        'u_first=', block_hfbqp_u_first, 'v_first=', block_hfbqp_v_first, &
+                        'overlap_ref=', block_hfbqp_overlap
+                   Call Flush(6)
+                End Do
+             End If
 
              block_hfb_shadow_active = block_hfbdiag_wel_trace_active .And. read_wel_feedback_trace_active .And. &
                   (icanon == 0) .And. (ib == ibiblo) .And. (ier == 0)
@@ -3295,6 +3471,35 @@ Contains
 #endif
           allevvk(ib)%arr(1:nhfb) = eigenv(1:nhfb)
           allhfb(ib)%arr(1:nhfb,1:nhfb) = eigenf(1:nhfb,1:nhfb)
+          If(block_selected_hfbqp_trace_active .And. ier == 0) Then
+             block_hfbqp_kmax = Min(nd, 6)
+             Do k=1,block_hfbqp_kmax
+                block_hfbqp_u_sum = Sum(allhfb(ib)%arr(1:nd,nd+k))
+                block_hfbqp_v_sum = Sum(allhfb(ib)%arr(nd+1:nhfb,nd+k))
+                block_hfbqp_u_sq = Sum(allhfb(ib)%arr(1:nd,nd+k) * allhfb(ib)%arr(1:nd,nd+k))
+                block_hfbqp_v_sq = Sum(allhfb(ib)%arr(nd+1:nhfb,nd+k) * allhfb(ib)%arr(nd+1:nhfb,nd+k))
+                block_hfbqp_u_first = allhfb(ib)%arr(1,nd+k)
+                block_hfbqp_v_first = allhfb(ib)%arr(nd+1,nd+k)
+                block_hfbqp_overlap = zero
+                Do n2=1,nd
+                   block_hfbqp_overlap = block_hfbqp_overlap + Abs(hfb1(nd+n2,it)*allhfb(ib)%arr(nd+n2,nd+k)) + &
+                        Abs(hfb1(n2,it)*allhfb(ib)%arr(n2,nd+k))
+                End Do
+                Write(*,'(a,9(a,i0,1x),8(a,l1,1x),9(a,es24.16,1x))') '[BLOCK_SELECTED_HFBQP_OUTPUT]', &
+                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
+                     'k=', k, 'keyblo=', keyblo(it), 'nkblo_ini=', nkblo_INI(it,1), &
+                     'branch=', 0, 'use_device=', use_device_hfb_build, 'unsafe=', block_hfbdiag_wel_device_unsafe, &
+                     'qp_sync=', qpvec_device_sync_enabled, 'live_sync=', qpvec_live_sync_enabled, &
+                     'brin_ready=', gpu_state_brin_is_ready(), 'block_ready=', block_qp_device_block_ready, &
+                     'device_rkak=', block_hfbdiag_wel_device_rkak, 'device_densit=', block_hfbdiag_wel_device_densit, &
+                     'eqp=', allevvk(ib)%arr(nd+k), 'dqpe=', allevvk(ib)%arr(nd+k)-eqpmin(it), &
+                     'u_sum=', block_hfbqp_u_sum, 'v_sum=', block_hfbqp_v_sum, &
+                     'u_sq=', block_hfbqp_u_sq, 'v_sq=', block_hfbqp_v_sq, &
+                     'u_first=', block_hfbqp_u_first, 'v_first=', block_hfbqp_v_first, &
+                     'overlap_ref=', block_hfbqp_overlap
+                Call Flush(6)
+             End Do
+          End If
 
           block_qp_norm_cpu_input_active = Any(nkblo_INI /= 0) .And. block_hfbdiag_wel_trace_is_enabled() .And. &
                (read_wel_feedback_trace_active .Or. read_wel_broyden_trace_in_range(iiter)) .And. (it == 2) .And. &
