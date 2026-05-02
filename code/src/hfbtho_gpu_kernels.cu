@@ -2110,6 +2110,124 @@ __global__ void k_build_rkak_into_full(
     d_ak_full[column_offset + n21] = -s2;
 }
 
+__global__ void k_trace_rkak_contrib(
+    int nd, int k1, int k2, int blocked_k, int switch_temp, int cpu_arith, int n1, int n2,
+    const double* d_RVqp, const double* d_RUqp,
+    const int* d_Kpwi, const int* d_Kqp, const double* d_fT,
+    double* d_trace)
+{
+    if (threadIdx.x != 0 || blockIdx.x != 0) return;
+
+    const int stride = 20;
+    int n1_0 = n1 - 1;
+    int n2_0 = n2 - 1;
+    double s1 = 0.0;
+    double s2 = 0.0;
+
+    if (nd <= 0 || n1 < 1 || n1 > nd || n2 < 1 || n2 > nd || k1 > k2) return;
+
+    for (int k = k1; k <= k2; ++k) {
+        int local = k - k1;
+        int row = local * stride;
+        double fac1 = 1.0;
+        double fac2 = 0.0;
+        int qp = 0;
+        if (switch_temp != 0 && d_fT != nullptr) {
+            qp = d_Kqp[k - 1];
+            int ii = qp - 1;
+            if (ii >= 0) {
+                fac2 = d_fT[ii];
+                fac1 = (cpu_arith != 0) ? cpu_order_add2(1.0, -fac2) : (1.0 - fac2);
+            }
+        }
+
+        int base = d_Kpwi[k - 1];
+        int idx1 = base + n1_0;
+        int idx2 = base + n2_0;
+        double v1 = d_RVqp[idx1];
+        double v2 = d_RVqp[idx2];
+        double u1 = d_RUqp[idx1];
+        double u2 = d_RUqp[idx2];
+        double rk_v, rk_u, ak_1, ak_2, ak_3, ak_4;
+
+        if (cpu_arith != 0) {
+            rk_v = cpu_order_mul3(v1, fac1, v2);
+            rk_u = cpu_order_mul3(u1, fac2, u2);
+            ak_1 = cpu_order_mul3(u1, fac1, v2);
+            ak_2 = cpu_order_mul3(v1, fac2, u2);
+            ak_3 = cpu_order_mul3(v2, fac1, u1);
+            ak_4 = cpu_order_mul3(u2, fac2, v1);
+            s1 = cpu_order_add2(cpu_order_add2(s1, rk_v), rk_u);
+            s2 = cpu_order_add2(cpu_order_add2(cpu_order_add2(cpu_order_add2(s2, ak_1), ak_2), ak_3), ak_4);
+        } else {
+            rk_v = v1 * fac1 * v2;
+            rk_u = u1 * fac2 * u2;
+            ak_1 = u1 * fac1 * v2;
+            ak_2 = v1 * fac2 * u2;
+            ak_3 = v2 * fac1 * u1;
+            ak_4 = u2 * fac2 * v1;
+            s1 += rk_v + rk_u;
+            s2 += ak_1 + ak_2 + ak_3 + ak_4;
+        }
+
+        d_trace[row + 0] = (double)k;
+        d_trace[row + 1] = (double)qp;
+        d_trace[row + 2] = (double)base;
+        d_trace[row + 3] = fac1;
+        d_trace[row + 4] = fac2;
+        d_trace[row + 5] = v1;
+        d_trace[row + 6] = v2;
+        d_trace[row + 7] = u1;
+        d_trace[row + 8] = u2;
+        d_trace[row + 9] = rk_v;
+        d_trace[row + 10] = rk_u;
+        d_trace[row + 11] = ak_1;
+        d_trace[row + 12] = ak_2;
+        d_trace[row + 13] = ak_3;
+        d_trace[row + 14] = ak_4;
+        d_trace[row + 15] = s1;
+        d_trace[row + 16] = s2;
+        d_trace[row + 17] = (double)n1;
+        d_trace[row + 18] = (double)n2;
+        d_trace[row + 19] = 0.0;
+    }
+
+    int summary = (k2 - k1 + 1) * stride;
+    double block_s1_delta = 0.0;
+    double block_s2_delta = 0.0;
+    if (blocked_k > 0) {
+        int base = d_Kpwi[blocked_k - 1];
+        int idx1 = base + n1_0;
+        int idx2 = base + n2_0;
+        double v1 = d_RVqp[idx1];
+        double v2 = d_RVqp[idx2];
+        double u1 = d_RUqp[idx1];
+        double u2 = d_RUqp[idx2];
+        if (cpu_arith != 0) {
+            block_s1_delta = cpu_order_add2(-__dmul_rn(v1, v2), __dmul_rn(u1, u2));
+            block_s2_delta = -__dmul_rn(0.5, cpu_order_add2(__dmul_rn(u1, v2), __dmul_rn(v1, u2)));
+            s1 = cpu_order_add2(s1, block_s1_delta);
+            s2 = cpu_order_add2(s2, block_s2_delta);
+        } else {
+            block_s1_delta = -v1 * v2 + u1 * u2;
+            block_s2_delta = -0.5 * (u1 * v2 + v1 * u2);
+            s1 += block_s1_delta;
+            s2 += block_s2_delta;
+        }
+    }
+
+    d_trace[summary + 0] = s1;
+    d_trace[summary + 1] = s2;
+    d_trace[summary + 2] = (cpu_arith != 0) ? __dmul_rn(2.0, s1) : (2.0 * s1);
+    d_trace[summary + 3] = (cpu_arith != 0) ? -__dmul_rn(0.5, s2) : (-0.5 * s2);
+    d_trace[summary + 4] = (double)n1;
+    d_trace[summary + 5] = (double)n2;
+    d_trace[summary + 6] = (double)(k2 - k1 + 1);
+    d_trace[summary + 7] = (double)blocked_k;
+    d_trace[summary + 8] = block_s1_delta;
+    d_trace[summary + 9] = block_s2_delta;
+}
+
 
 void gpu_launch_densit(
     int nghl, int nb, int n_states,
@@ -2241,6 +2359,21 @@ void gpu_build_rkak_into_full_cpu_arith(
         nd, k1, k2, blocked_k, switch_temp, 1, ld_rk, column_offset,
         d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
         d_rk_full, d_ak_full);
+    CHECK_CUDA(cudaGetLastError());
+    CHECK_CUDA(cudaDeviceSynchronize());
+}
+
+void gpu_trace_rkak_contrib(
+    int nd, int k1, int k2, int blocked_k, int switch_temp, int cpu_arith, int n1, int n2,
+    double* d_RVqp, double* d_RUqp, int* d_Kpwi, int* d_Kqp, double* d_fT,
+    double* d_trace)
+{
+    if (nd <= 0 || k1 > k2) return;
+    int kcount = k2 - k1 + 1;
+    CHECK_CUDA(cudaMemset(d_trace, 0, (size_t)(kcount + 1) * 20 * sizeof(double)));
+    k_trace_rkak_contrib<<<1, 1>>>(
+        nd, k1, k2, blocked_k, switch_temp, cpu_arith, n1, n2,
+        d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_trace);
     CHECK_CUDA(cudaGetLastError());
     CHECK_CUDA(cudaDeviceSynchronize());
 }

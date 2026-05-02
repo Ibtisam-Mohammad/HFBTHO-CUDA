@@ -366,6 +366,13 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full
         End Subroutine gpu_build_rkak_into_full_cpu_arith
 
+        Subroutine gpu_trace_rkak_contrib(nd, k1, k2, blocked_k, switch_temp, cpu_arith, n1, n2, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_trace) &
+             Bind(C, Name="gpu_trace_rkak_contrib")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nd, k1, k2, blocked_k, switch_temp, cpu_arith, n1, n2
+             Type(C_Ptr), Value :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_trace
+        End Subroutine gpu_trace_rkak_contrib
+
 
         Subroutine gpu_solver_init() Bind(C, Name="gpu_solver_init")
              Use Iso_C_Binding
@@ -911,6 +918,38 @@ Contains
       Call gpu_build_rkak_into_full_cpu_arith(c_nd, c_k1, c_k2, c_blocked, c_switch, c_ld_rk, c_column_offset, &
            d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_full, d_ak_full)
     End Subroutine gpu_build_rkak_device_column_cpu_arith
+
+    Subroutine gpu_trace_rkak_contrib_host(nd, kaib, kdib, blocked_k, switch_temp, cpu_arith, n1, n2, &
+         d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, h_trace)
+      Use HFBTHO_utilities, Only : pr
+      Implicit None
+
+      Integer, Intent(In) :: nd, kaib, kdib, blocked_k, switch_temp, cpu_arith, n1, n2
+      Type(C_Ptr), Intent(In) :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT
+      Real(pr), Intent(Out) :: h_trace(:)
+
+      Type(C_Ptr) :: d_trace
+      Integer(C_Int) :: c_nd, c_k1, c_k2, c_blocked, c_switch, c_cpu_arith, c_n1, c_n2, c_nelem
+
+      h_trace = 0.0_pr
+      If (nd <= 0 .Or. kdib <= 0) Return
+
+      c_nd = Int(nd, C_Int)
+      c_k1 = Int(kaib + 1, C_Int)
+      c_k2 = Int(kaib + kdib, C_Int)
+      c_blocked = Int(blocked_k, C_Int)
+      c_switch = Int(switch_temp, C_Int)
+      c_cpu_arith = Int(cpu_arith, C_Int)
+      c_n1 = Int(n1, C_Int)
+      c_n2 = Int(n2, C_Int)
+      c_nelem = Int(Size(h_trace), C_Int)
+
+      Call gpu_allocate_matrices(c_nelem, 1_C_Int, d_trace)
+      Call gpu_trace_rkak_contrib(c_nd, c_k1, c_k2, c_blocked, c_switch, c_cpu_arith, c_n1, c_n2, &
+           d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_trace)
+      Call gpu_get_matrix_d2h(c_nelem, 1_C_Int, d_trace, h_trace)
+      Call gpu_free(d_trace)
+    End Subroutine gpu_trace_rkak_contrib_host
 
 
 End Module HFBTHO_GPU

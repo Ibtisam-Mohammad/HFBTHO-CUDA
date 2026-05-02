@@ -131,9 +131,13 @@ Module HFBTHO_utilities
   Logical, Save :: thermal_rkak_device_build_enabled = .False.
   Logical, Save :: thermal_rkak_cpu_arith_enabled = .False.
   Logical, Save :: thermal_rkak_input_trace_enabled = .False.
+  Logical, Save :: thermal_rkak_contrib_trace_enabled = .False.
   Integer(ipr), Save :: thermal_rkak_input_trace_iteration = 3
   Integer(ipr), Save :: thermal_rkak_input_trace_isospin = 0
   Integer(ipr), Save :: thermal_rkak_input_trace_block = 0
+  Integer(ipr), Save :: thermal_rkak_contrib_trace_iteration = 3
+  Integer(ipr), Save :: thermal_rkak_contrib_trace_isospin = 0
+  Integer(ipr), Save :: thermal_rkak_contrib_trace_block = 0
   Logical, Save :: rkak_golden_fired = .False.
   Integer(ipr), Save :: rkak_golden_iteration = 1
   Integer(ipr), Save :: rkak_golden_isospin = 1
@@ -570,15 +574,26 @@ Contains
     thermal_rkak_device_build_enabled = .False.
     thermal_rkak_cpu_arith_enabled = .False.
     thermal_rkak_input_trace_enabled = .False.
+    thermal_rkak_contrib_trace_enabled = .False.
     thermal_rkak_input_trace_iteration = 3
     thermal_rkak_input_trace_isospin = 0
     thermal_rkak_input_trace_block = 0
+    thermal_rkak_contrib_trace_iteration = 3
+    thermal_rkak_contrib_trace_isospin = 0
+    thermal_rkak_contrib_trace_block = 0
     Call load_rkak_golden_logical_env('HFBTHO_THERMAL_RKAK_DEVICE_BUILD', thermal_rkak_device_build_enabled)
     Call load_rkak_golden_logical_env('HFBTHO_THERMAL_RKAK_CPU_ARITH', thermal_rkak_cpu_arith_enabled)
     Call load_rkak_golden_logical_env('HFBTHO_THERMAL_RKAK_INPUT_TRACE', thermal_rkak_input_trace_enabled)
+    Call load_rkak_golden_logical_env('HFBTHO_THERMAL_RKAK_CONTRIB_TRACE', thermal_rkak_contrib_trace_enabled)
     Call load_rkak_golden_integer_env('HFBTHO_THERMAL_RKAK_INPUT_TRACE_ITER', thermal_rkak_input_trace_iteration)
     Call load_rkak_golden_integer_env('HFBTHO_THERMAL_RKAK_INPUT_TRACE_IT', thermal_rkak_input_trace_isospin)
     Call load_rkak_golden_integer_env('HFBTHO_THERMAL_RKAK_INPUT_TRACE_IB', thermal_rkak_input_trace_block)
+    thermal_rkak_contrib_trace_iteration = thermal_rkak_input_trace_iteration
+    thermal_rkak_contrib_trace_isospin = thermal_rkak_input_trace_isospin
+    thermal_rkak_contrib_trace_block = thermal_rkak_input_trace_block
+    Call load_rkak_golden_integer_env('HFBTHO_THERMAL_RKAK_CONTRIB_TRACE_ITER', thermal_rkak_contrib_trace_iteration)
+    Call load_rkak_golden_integer_env('HFBTHO_THERMAL_RKAK_CONTRIB_TRACE_IT', thermal_rkak_contrib_trace_isospin)
+    Call load_rkak_golden_integer_env('HFBTHO_THERMAL_RKAK_CONTRIB_TRACE_IB', thermal_rkak_contrib_trace_block)
     thermal_rkak_device_build_initialized = .True.
   End Subroutine init_thermal_rkak_device_build
   !=======================================================================
@@ -617,6 +632,28 @@ Contains
     Call init_thermal_rkak_device_build()
     thermal_rkak_input_trace_ib = thermal_rkak_input_trace_block
   End Function thermal_rkak_input_trace_ib
+  !=======================================================================
+  !> True if finite-temperature rk/ak should trace contribution terms
+  !=======================================================================
+  Logical Function thermal_rkak_contrib_trace_is_enabled()
+    Call init_thermal_rkak_device_build()
+    thermal_rkak_contrib_trace_is_enabled = thermal_rkak_contrib_trace_enabled
+  End Function thermal_rkak_contrib_trace_is_enabled
+  !=======================================================================
+  Integer Function thermal_rkak_contrib_trace_iter()
+    Call init_thermal_rkak_device_build()
+    thermal_rkak_contrib_trace_iter = thermal_rkak_contrib_trace_iteration
+  End Function thermal_rkak_contrib_trace_iter
+  !=======================================================================
+  Integer Function thermal_rkak_contrib_trace_it()
+    Call init_thermal_rkak_device_build()
+    thermal_rkak_contrib_trace_it = thermal_rkak_contrib_trace_isospin
+  End Function thermal_rkak_contrib_trace_it
+  !=======================================================================
+  Integer Function thermal_rkak_contrib_trace_ib()
+    Call init_thermal_rkak_device_build()
+    thermal_rkak_contrib_trace_ib = thermal_rkak_contrib_trace_block
+  End Function thermal_rkak_contrib_trace_ib
   !=======================================================================
   !> True if any rk/ak golden capture or compare mode is active
   !=======================================================================

@@ -1744,6 +1744,8 @@ Contains
                                              thermal_rkak_cpu_arith_is_enabled, &
                                              thermal_rkak_input_trace_is_enabled, thermal_rkak_input_trace_iter, &
                                              thermal_rkak_input_trace_it, thermal_rkak_input_trace_ib, &
+                                             thermal_rkak_contrib_trace_is_enabled, thermal_rkak_contrib_trace_iter, &
+                                             thermal_rkak_contrib_trace_it, thermal_rkak_contrib_trace_ib, &
                                          qpvec_shadow_target_matches, qpvec_device_sync_is_enabled, &
 		                                 qpvec_column_shadow_target_matches, qpvec_column_shadow_column_target, qpvec_column_shadow_is_enabled, &
 		                                 rkak_golden_mode_is_enabled, qpvec_shadow_is_enabled, block_golden_target_matches, block_golden_handle, &
@@ -1783,6 +1785,7 @@ Contains
 	               hfbdiag_trace_enabled_local, large_device_qp_cpu_reference, rkak_device_build_enabled_local, rkak_device_build_completed, &
 	                   thermal_rkak_device_build_enabled_local, thermal_rkak_cpu_arith_enabled_local, &
                        thermal_rkak_input_trace_enabled_local, thermal_rkak_input_trace_this_block, &
+                       thermal_rkak_contrib_trace_enabled_local, thermal_rkak_contrib_trace_this_block, &
                        large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, &
                    gogny_residency_trace_enabled_local, projection_like_runtime, &
                    qpvec_column_shadow_ready, negative_coulomb_cpu_owned, read_wel_full_device_loop_active, read_wel_feedback_trace_active
@@ -1799,12 +1802,21 @@ Contains
 	                qpvec_max_neg,qpvec_max_neg_swap,qpvec_col_diff, al_ref_hfb, gpu_sum_pn, gpu_emin, gpu_alnorm, trace_loop_seconds, trace_diag_seconds, &
 	                trace_gpu_seconds, trace_cpu_seconds, qpvec_column_shadow_pn, qpvec_column_shadow_eval, qpvec_column_cpu_pn, &
 	                qpvec_column_max_u, qpvec_column_max_v, qpvec_column_max_uv, qpvec_column_dot, qpvec_column_sign, &
-                    thermal_trace_max_v, thermal_trace_max_u, thermal_trace_max_ft, thermal_trace_delta
+                    thermal_trace_max_v, thermal_trace_max_u, thermal_trace_max_ft, thermal_trace_delta, &
+                    thermal_contrib_max_term_delta, thermal_contrib_max_cum_delta, thermal_contrib_max_input_delta, &
+                    thermal_contrib_cpu_s1, thermal_contrib_cpu_s2, thermal_contrib_cpu_rk, thermal_contrib_cpu_ak, &
+                    thermal_contrib_device_rk, thermal_contrib_device_ak, thermal_contrib_stored_rk, thermal_contrib_shadow_rk, &
+                    thermal_contrib_stored_ak, thermal_contrib_shadow_ak, thermal_contrib_delta, thermal_contrib_term_delta, &
+                    thermal_contrib_rk_v, thermal_contrib_rk_u, thermal_contrib_ak_1, thermal_contrib_ak_2, &
+                    thermal_contrib_ak_3, thermal_contrib_ak_4
     Integer(ipr) :: shadow_all_blocks,shadow_all_worst_ib,blocked_ib,thermal_rkak_input_trace_target_iter, &
                     thermal_rkak_input_trace_target_it, thermal_rkak_input_trace_target_ib, thermal_trace_k, thermal_trace_n, &
                     thermal_trace_idx_host, thermal_trace_idx_dev, thermal_trace_q_host, thermal_trace_q_dev, &
                     thermal_trace_kpwi_mismatch, thermal_trace_kqp_mismatch, thermal_trace_worst_k, thermal_trace_worst_n, &
-                    thermal_trace_worst_host_base, thermal_trace_worst_dev_base, thermal_trace_worst_host_q, thermal_trace_worst_dev_q
+                    thermal_trace_worst_host_base, thermal_trace_worst_dev_base, thermal_trace_worst_host_q, thermal_trace_worst_dev_q, &
+                    thermal_rkak_contrib_trace_target_iter, thermal_rkak_contrib_trace_target_it, thermal_rkak_contrib_trace_target_ib, &
+                    thermal_contrib_stride, thermal_contrib_worst_flat, thermal_contrib_worst_n1, thermal_contrib_worst_n2, &
+                    thermal_contrib_trace_len, thermal_contrib_row, thermal_contrib_summary, thermal_contrib_worst_k
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Real(pr), Pointer :: EqpPo(:),VqpPo(:),UqpPo(:),f_T(:)
     Integer(ipr), Allocatable :: ISUPPZ(:),lwork_p(:)
@@ -1812,7 +1824,8 @@ Contains
     Real(pr), Allocatable :: alwork_p(:),eigenv(:),eigenf(:,:),hfbmat(:,:),qp_eval(:),qp_cols(:,:),qp_pn(:)
     Real(pr), Allocatable :: H_diag(:,:),Wmat(:,:),bufmat(:,:),diag_elems(:),Ub(:),Vb(:),rk_shadow(:),ak_shadow(:),rk_shadow_full(:), ak_shadow_full(:), &
                              qp_u_shadow(:), qp_v_shadow(:), qp_u_col_shadow(:), qp_v_col_shadow(:), block_overlap_shadow(:), blocked_ref_shadow(:), block_overlap_gpu(:), &
-                             qp_mirror_v(:), qp_mirror_u(:), qp_mirror_pn(:), qp_mirror_eval(:), qp_mirror_work(:), qp_mirror_ft(:)
+                             qp_mirror_v(:), qp_mirror_u(:), qp_mirror_pn(:), qp_mirror_eval(:), qp_mirror_work(:), qp_mirror_ft(:), &
+                             thermal_contrib_trace(:)
     Integer(C_Int), Allocatable :: qp_mirror_kpwi(:), qp_mirror_kqp(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active, &
                    d_qp_pn_active, d_qp_eval_active
@@ -1903,9 +1916,13 @@ Contains
          rkak_device_build_enabled_local .And. (.Not. wel_file_read_attempted) .And. (.Not. projection_like_runtime)
     thermal_rkak_cpu_arith_enabled_local = thermal_rkak_device_build_enabled_local .And. thermal_rkak_cpu_arith_is_enabled()
     thermal_rkak_input_trace_enabled_local = thermal_rkak_device_build_enabled_local .And. thermal_rkak_input_trace_is_enabled()
+    thermal_rkak_contrib_trace_enabled_local = thermal_rkak_device_build_enabled_local .And. thermal_rkak_contrib_trace_is_enabled()
     thermal_rkak_input_trace_target_iter = thermal_rkak_input_trace_iter()
     thermal_rkak_input_trace_target_it = thermal_rkak_input_trace_it()
     thermal_rkak_input_trace_target_ib = thermal_rkak_input_trace_ib()
+    thermal_rkak_contrib_trace_target_iter = thermal_rkak_contrib_trace_iter()
+    thermal_rkak_contrib_trace_target_it = thermal_rkak_contrib_trace_it()
+    thermal_rkak_contrib_trace_target_ib = thermal_rkak_contrib_trace_ib()
     large_device_qp_device_rkak_enabled = use_device_hfb_build .And. (n00 > 12) .And. hfbdiag_gpu_large_is_enabled() .And. &
          hfbdiag_gpu_large_device_qp_is_enabled() .And. densit_gpu_large_is_enabled() .And. rkak_device_build_enabled_local .And. &
          (.Not. projection_like_runtime) .And. &
@@ -3517,6 +3534,10 @@ Contains
                (thermal_rkak_input_trace_target_iter <= 0 .Or. iiter == thermal_rkak_input_trace_target_iter) .And. &
                (thermal_rkak_input_trace_target_it <= 0 .Or. it == thermal_rkak_input_trace_target_it) .And. &
                (thermal_rkak_input_trace_target_ib <= 0 .Or. ib == thermal_rkak_input_trace_target_ib)
+          thermal_rkak_contrib_trace_this_block = thermal_rkak_contrib_trace_enabled_local .And. &
+               (thermal_rkak_contrib_trace_target_iter <= 0 .Or. iiter == thermal_rkak_contrib_trace_target_iter) .And. &
+               (thermal_rkak_contrib_trace_target_it <= 0 .Or. it == thermal_rkak_contrib_trace_target_it) .And. &
+               (thermal_rkak_contrib_trace_target_ib <= 0 .Or. ib == thermal_rkak_contrib_trace_target_ib)
           If (thermal_rkak_input_trace_this_block) Then
              Allocate(qp_mirror_v(Size(VqpPo)), qp_mirror_u(Size(UqpPo)), qp_mirror_ft(Size(f_T)))
              Allocate(qp_mirror_kpwi(Size(KpwiPo)), qp_mirror_kqp(Size(KqpPo)))
@@ -3602,6 +3623,111 @@ Contains
              End If
              block_max_rk = Maxval(Abs(rk_shadow - rk(1:nd*nd,m)))
              block_max_ak = Maxval(Abs(ak_shadow - ak(1:nd*nd,m)))
+             If (thermal_rkak_contrib_trace_this_block) Then
+                thermal_contrib_stride = 20
+                thermal_contrib_delta = block_max_rk
+                thermal_contrib_worst_flat = MaxLoc(Abs(rk_shadow - rk(1:nd*nd,m)), Dim=1)
+                If (block_max_ak > thermal_contrib_delta) Then
+                   thermal_contrib_delta = block_max_ak
+                   thermal_contrib_worst_flat = MaxLoc(Abs(ak_shadow - ak(1:nd*nd,m)), Dim=1)
+                End If
+                thermal_contrib_worst_n2 = (thermal_contrib_worst_flat - 1) / nd + 1
+                thermal_contrib_worst_n1 = thermal_contrib_worst_flat - (thermal_contrib_worst_n2 - 1) * nd
+                thermal_contrib_trace_len = (kdib + 1) * thermal_contrib_stride
+                thermal_contrib_summary = kdib * thermal_contrib_stride + 1
+                Allocate(thermal_contrib_trace(thermal_contrib_trace_len))
+                Call gpu_trace_rkak_contrib_host(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
+                     Merge(1,0,thermal_rkak_cpu_arith_enabled_local), thermal_contrib_worst_n1, thermal_contrib_worst_n2, &
+                     d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, thermal_contrib_trace)
+                thermal_contrib_cpu_s1 = zero
+                thermal_contrib_cpu_s2 = zero
+                thermal_contrib_max_term_delta = zero
+                thermal_contrib_max_cum_delta = zero
+                thermal_contrib_max_input_delta = zero
+                thermal_contrib_worst_k = 0
+                Do thermal_trace_k = kaib + 1, kaib + kdib
+                   thermal_contrib_row = (thermal_trace_k - kaib - 1) * thermal_contrib_stride + 1
+                   ii = KqpPo(thermal_trace_k)
+                   fac1 = one
+                   fac2 = zero
+                   If(switch_on_temperature) Then
+                      fac2 = f_T(ii)
+                      fac1 = one - fac2
+                   End If
+                   nd1 = KpwiPo(thermal_trace_k) + thermal_contrib_worst_n1
+                   nd2 = KpwiPo(thermal_trace_k) + thermal_contrib_worst_n2
+                   thermal_contrib_rk_v = VqpPo(nd1) * fac1 * VqpPo(nd2)
+                   thermal_contrib_rk_u = UqpPo(nd1) * fac2 * UqpPo(nd2)
+                   thermal_contrib_ak_1 = UqpPo(nd1) * fac1 * VqpPo(nd2)
+                   thermal_contrib_ak_2 = VqpPo(nd1) * fac2 * UqpPo(nd2)
+                   thermal_contrib_ak_3 = VqpPo(nd2) * fac1 * UqpPo(nd1)
+                   thermal_contrib_ak_4 = UqpPo(nd2) * fac2 * VqpPo(nd1)
+                   thermal_contrib_cpu_s1 = thermal_contrib_cpu_s1 + thermal_contrib_rk_v + thermal_contrib_rk_u
+                   thermal_contrib_cpu_s2 = thermal_contrib_cpu_s2 + thermal_contrib_ak_1 + thermal_contrib_ak_2 + &
+                        thermal_contrib_ak_3 + thermal_contrib_ak_4
+                   thermal_contrib_max_input_delta = Max(thermal_contrib_max_input_delta, &
+                        Abs(Real(KqpPo(thermal_trace_k), pr) - thermal_contrib_trace(thermal_contrib_row + 1)), &
+                        Abs(Real(KpwiPo(thermal_trace_k), pr) - thermal_contrib_trace(thermal_contrib_row + 2)), &
+                        Abs(fac1 - thermal_contrib_trace(thermal_contrib_row + 3)), &
+                        Abs(fac2 - thermal_contrib_trace(thermal_contrib_row + 4)), &
+                        Abs(VqpPo(nd1) - thermal_contrib_trace(thermal_contrib_row + 5)), &
+                        Abs(VqpPo(nd2) - thermal_contrib_trace(thermal_contrib_row + 6)), &
+                        Abs(UqpPo(nd1) - thermal_contrib_trace(thermal_contrib_row + 7)), &
+                        Abs(UqpPo(nd2) - thermal_contrib_trace(thermal_contrib_row + 8)))
+                   thermal_contrib_term_delta = Max(Abs(thermal_contrib_rk_v - thermal_contrib_trace(thermal_contrib_row + 9)), &
+                        Abs(thermal_contrib_rk_u - thermal_contrib_trace(thermal_contrib_row + 10)), &
+                        Abs(thermal_contrib_ak_1 - thermal_contrib_trace(thermal_contrib_row + 11)), &
+                        Abs(thermal_contrib_ak_2 - thermal_contrib_trace(thermal_contrib_row + 12)), &
+                        Abs(thermal_contrib_ak_3 - thermal_contrib_trace(thermal_contrib_row + 13)), &
+                        Abs(thermal_contrib_ak_4 - thermal_contrib_trace(thermal_contrib_row + 14)))
+                   If (thermal_contrib_term_delta > thermal_contrib_max_term_delta) Then
+                      thermal_contrib_max_term_delta = thermal_contrib_term_delta
+                      thermal_contrib_worst_k = thermal_trace_k
+                   End If
+                   thermal_contrib_max_cum_delta = Max(thermal_contrib_max_cum_delta, &
+                        Abs(thermal_contrib_cpu_s1 - thermal_contrib_trace(thermal_contrib_row + 15)), &
+                        Abs(thermal_contrib_cpu_s2 - thermal_contrib_trace(thermal_contrib_row + 16)))
+                   Write(*,'(a,1x,6(a,i0,1x),6(a,es13.5,1x))') '[THERMAL_RKAK_CONTRIB_TRACE]', &
+                        'iter=', iiter, 'it=', it, 'ib=', ib, 'k=', thermal_trace_k, &
+                        'n1=', thermal_contrib_worst_n1, 'n2=', thermal_contrib_worst_n2, &
+                        'd_input=', thermal_contrib_max_input_delta, 'd_terms=', thermal_contrib_term_delta, &
+                        'd_cum_s1=', Abs(thermal_contrib_cpu_s1 - thermal_contrib_trace(thermal_contrib_row + 15)), &
+                        'd_cum_s2=', Abs(thermal_contrib_cpu_s2 - thermal_contrib_trace(thermal_contrib_row + 16)), &
+                        'cpu_s1=', thermal_contrib_cpu_s1, 'dev_s1=', thermal_contrib_trace(thermal_contrib_row + 15)
+                End Do
+                If (shadow_blocked > 0) Then
+                   nd1 = KpwiPo(shadow_blocked) + thermal_contrib_worst_n1
+                   nd2 = KpwiPo(shadow_blocked) + thermal_contrib_worst_n2
+                   thermal_contrib_cpu_s1 = thermal_contrib_cpu_s1 - VqpPo(nd1) * VqpPo(nd2) + UqpPo(nd1) * UqpPo(nd2)
+                   thermal_contrib_cpu_s2 = thermal_contrib_cpu_s2 - half * (UqpPo(nd1) * VqpPo(nd2) + VqpPo(nd1) * UqpPo(nd2))
+                End If
+                thermal_contrib_cpu_rk = two * thermal_contrib_cpu_s1
+                thermal_contrib_cpu_ak = -half * thermal_contrib_cpu_s2
+                thermal_contrib_device_rk = thermal_contrib_trace(thermal_contrib_summary + 2)
+                thermal_contrib_device_ak = thermal_contrib_trace(thermal_contrib_summary + 3)
+                thermal_contrib_stored_rk = rk(thermal_contrib_worst_flat,m)
+                thermal_contrib_shadow_rk = rk_shadow(thermal_contrib_worst_flat)
+                thermal_contrib_stored_ak = ak(thermal_contrib_worst_flat,m)
+                thermal_contrib_shadow_ak = ak_shadow(thermal_contrib_worst_flat)
+                Write(*,'(a,1x,7(a,i0,1x),8(a,es13.5,1x))') '[THERMAL_RKAK_CONTRIB_SUMMARY]', &
+                     'iter=', iiter, 'it=', it, 'ib=', ib, 'n1=', thermal_contrib_worst_n1, &
+                     'n2=', thermal_contrib_worst_n2, 'worst_flat=', thermal_contrib_worst_flat, &
+                     'worst_k=', thermal_contrib_worst_k, 'max_input_delta=', thermal_contrib_max_input_delta, &
+                     'max_term_delta=', thermal_contrib_max_term_delta, 'max_cum_delta=', thermal_contrib_max_cum_delta, &
+                     'cpu_rk=', thermal_contrib_cpu_rk, 'dev_rk=', thermal_contrib_device_rk, &
+                     'stored_rk=', thermal_contrib_stored_rk, 'shadow_rk=', thermal_contrib_shadow_rk, &
+                     'block_max_rk=', block_max_rk
+                Write(*,'(a,1x,7(a,i0,1x),8(a,es13.5,1x))') '[THERMAL_RKAK_CONTRIB_SUMMARY]', &
+                     'iter=', iiter, 'it=', it, 'ib=', ib, 'n1=', thermal_contrib_worst_n1, &
+                     'n2=', thermal_contrib_worst_n2, 'worst_flat=', thermal_contrib_worst_flat, &
+                     'worst_k=', thermal_contrib_worst_k, 'max_input_delta=', thermal_contrib_max_input_delta, &
+                     'max_term_delta=', thermal_contrib_max_term_delta, 'max_cum_delta=', thermal_contrib_max_cum_delta, &
+                     'cpu_ak=', thermal_contrib_cpu_ak, 'dev_ak=', thermal_contrib_device_ak, &
+                     'stored_ak=', thermal_contrib_stored_ak, 'shadow_ak=', thermal_contrib_shadow_ak, &
+                     'block_max_ak=', block_max_ak
+                Call Flush(6)
+                Deallocate(thermal_contrib_trace)
+             End If
              If (block_max_rk > shadow_all_max_rk .Or. block_max_ak > shadow_all_max_ak) shadow_all_worst_ib = ib
              shadow_all_max_rk = Max(shadow_all_max_rk, block_max_rk)
              shadow_all_max_ak = Max(shadow_all_max_ak, block_max_ak)
