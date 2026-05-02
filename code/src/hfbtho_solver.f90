@@ -3484,6 +3484,10 @@ Contains
        End If
        blocked_ib = bloblo(keyblo(it),it)
        device_build_blocks = 0
+       shadow_all_max_rk = zero
+       shadow_all_max_ak = zero
+       shadow_all_worst_ib = 0
+       shadow_all_blocks = 0
        Do ib = 1, nb
           nd = id(ib)
           If (nd <= 0) Cycle
@@ -3493,12 +3497,31 @@ Contains
           shadow_blocked = 0
           If (blocked_ib == ib) shadow_blocked = blok1k2d(it)
 
+          If (shadow_all_enabled) Then
+             Allocate(rk_shadow(nd*nd), ak_shadow(nd*nd))
+             Call gpu_build_rkak_shadow(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
+                  d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, rk_shadow, ak_shadow)
+             block_max_rk = Maxval(Abs(rk_shadow - rk(1:nd*nd,m)))
+             block_max_ak = Maxval(Abs(ak_shadow - ak(1:nd*nd,m)))
+             If (block_max_rk > shadow_all_max_rk .Or. block_max_ak > shadow_all_max_ak) shadow_all_worst_ib = ib
+             shadow_all_max_rk = Max(shadow_all_max_rk, block_max_rk)
+             shadow_all_max_ak = Max(shadow_all_max_ak, block_max_ak)
+             shadow_all_blocks = shadow_all_blocks + 1
+             Deallocate(rk_shadow, ak_shadow)
+          End If
+
           Call gpu_build_rkak_device_column(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
                d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
           device_build_blocks = device_build_blocks + 1
        End Do
        Call gpu_state_mark_rkak_ready()
        rkak_device_build_completed = .True.
+       If (shadow_all_enabled) Then
+          Write(*,'(a,1x,2(a,i0,1x),2(a,es13.5,1x),2(a,i0,1x))') '[THERMAL_RKAK_SHADOW_ALL]', &
+               'iter=', iiter, 'it=', it, 'max|drk|=', shadow_all_max_rk, 'max|dak|=', shadow_all_max_ak, &
+               'worst_ib=', shadow_all_worst_ib, 'blocks=', shadow_all_blocks
+          Call Flush(6)
+       End If
        If (gogny_residency_trace_enabled_local) Then
           Write(*,'(a,1x,3(a,i0,1x))') '[THERMAL_RKAK_DEVICE_BUILD]', 'iter=', iiter, 'it=', it, 'blocks=', device_build_blocks
           Call Flush(6)
