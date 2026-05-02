@@ -291,7 +291,7 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-11/HFB-15/HFB-42 cover finite-temperature and weak-pairing baselines; device rk/ak is bounded opt-in/final-observable clean but temperature HFB, occupations, entropy, and free-energy behavior remain CPU-coupled."
+      "evidence": "HFB-11/HFB-15/HFB-42 cover finite-temperature and weak-pairing baselines. HFB-89 refreshes current-source low/moderate strict Gogny finite-temperature fallback evidence: Cr50 T=1.5 and Ca48 T=0.5 both compare row-clean (`31/31`, `34/34`) with final-observable/component max diff `0.000e+00`, entropy matching at printed precision, and H2D/D2H `0.000/0.000 MiB`; reported timing ratios `1.029` and `1.012` are rejected as speedup evidence. Device rk/ak remains bounded opt-in/history evidence, while temperature HFB, raw occupations, entropy/free-energy ownership, and high-temperature strict Gogny coverage remain CPU-coupled or missing."
     },
     {
       "id": "weak_pairing",
@@ -416,8 +416,8 @@
     {
       "id": "finite_temperature_speedup_from_fallback",
       "state": "rejected",
-      "evidence": "HFB-42 reported a tiny timing ratio on CPU-owned fallback, explicitly rejected as speedup/residency evidence.",
-      "next_action": "Require real occupation/free-energy device ownership before finite-temperature speedup claims."
+      "evidence": "HFB-42 and HFB-89 report tiny timing ratios on CPU-owned fallback, explicitly rejected as speedup/residency evidence.",
+      "next_action": "Require raw occupation/free-energy comparison plus real thermal-loop device ownership before finite-temperature speedup claims."
     },
     {
       "id": "mirror_none_transfer_only_promotion",
