@@ -7477,7 +7477,19 @@ Contains
        End If
     End If
 #endif
-    
+    If(finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
+         read_wel_broyden_trace_in_range(iiter)) Then
+       If(neck_constraints) Then
+          read_wel_broyden_size = nhhdim4+lambdaMax+2
+       Else
+          read_wel_broyden_size = nhhdim4+lambdaMax
+       End If
+       Call block_broyden_pair_trace_report(iiter, 'pre_gogny_local_pack_residual', &
+            'brout_local', 'brin', brout(1:read_wel_broyden_size), brin(1:read_wel_broyden_size), &
+            Maxval(Abs(brout(1:read_wel_broyden_size) - brin(1:read_wel_broyden_size))), '-', DoMixing, &
+            gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+    End If
+
     If(finite_range .Or. coulomb_gaussian) Then
        If(.not.WoodsSaxon) Then
 #if(USE_GPU==1)
@@ -7502,6 +7514,19 @@ Contains
           Call gamdel_gogny()
           Call system_clock(t2,countrate,countmax)
           wct_gogny = (t2-t1)/real(countrate,kind=pr)
+          If(finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
+               read_wel_broyden_trace_in_range(iiter)) Then
+             If(neck_constraints) Then
+                read_wel_broyden_size = nhhdim4+lambdaMax+2
+             Else
+                read_wel_broyden_size = nhhdim4+lambdaMax
+             End If
+             Call block_broyden_pair_trace_report(iiter, 'post_gogny_pre_constraints_residual', &
+                  'brout_gogny', 'brin', brout(1:read_wel_broyden_size), brin(1:read_wel_broyden_size), &
+                  Maxval(Abs(brout(1:read_wel_broyden_size) - brin(1:read_wel_broyden_size))), '-', DoMixing, &
+                  gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
+                  brin_h2d_after_cpu_mix)
+          End If
        End If
     Else
        wct_gogny = 0.0_pr
@@ -7962,6 +7987,8 @@ Contains
   !=======================================================================
   Subroutine block_broyden_pair_trace_report(iteration, stage, left_label, right_label, left_vals, right_vals, &
        si_value, mix_label, do_mixing, field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+    Use HFBTHO, Only : nhhdim, nhhdim2, nhhdim3, nhhdim4
+
     Integer(ipr), Intent(In) :: iteration
     Character(*), Intent(In) :: stage, left_label, right_label
     Real(pr), Intent(In) :: left_vals(:), right_vals(:)
@@ -7969,8 +7996,11 @@ Contains
     Character(1), Intent(In) :: mix_label
     Logical, Intent(In) :: do_mixing, field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
 
-    Integer(ipr) :: i, n, imax, iw
+    Integer(ipr) :: i, n, imax, iw, ir, rlo, rhi, rimax, region_count
+    Integer(ipr) :: region_lo(5), region_hi(5)
+    Character(Len=16) :: region_label(5)
     Real(pr) :: diff, diff_abs, left_l2, right_l2, diff_l2, diff_max, diff_sum, diff_wsum
+    Real(pr) :: region_l2, region_max, region_sum
 
     n = Min(Size(left_vals), Size(right_vals))
     If(n <= 0) Return
@@ -8007,6 +8037,68 @@ Contains
             'diff_val=', left_vals(imax) - right_vals(imax), 'mix=', mix_label, 'do_mixing=', do_mixing, &
             'field_device=', field_device, 'brin_ready=', brin_ready, 'brout_d2h=', brout_d2h_for_cpu_mix, &
             'brin_h2d=', brin_h2d_after_cpu_mix
+    End Do
+
+    region_count = 0
+    If(nhhdim > 0) Then
+       region_count = region_count + 1
+       region_lo(region_count) = 1
+       region_hi(region_count) = Min(n, nhhdim)
+       region_label(region_count) = 'n_ph'
+    End If
+    If(nhhdim2 > nhhdim .And. n >= nhhdim + 1) Then
+       region_count = region_count + 1
+       region_lo(region_count) = nhhdim + 1
+       region_hi(region_count) = Min(n, nhhdim2)
+       region_label(region_count) = 'p_ph'
+    End If
+    If(nhhdim3 > nhhdim2 .And. n >= nhhdim2 + 1) Then
+       region_count = region_count + 1
+       region_lo(region_count) = nhhdim2 + 1
+       region_hi(region_count) = Min(n, nhhdim3)
+       region_label(region_count) = 'n_pair'
+    End If
+    If(nhhdim4 > nhhdim3 .And. n >= nhhdim3 + 1) Then
+       region_count = region_count + 1
+       region_lo(region_count) = nhhdim3 + 1
+       region_hi(region_count) = Min(n, nhhdim4)
+       region_label(region_count) = 'p_pair'
+    End If
+    If(n > nhhdim4) Then
+       region_count = region_count + 1
+       region_lo(region_count) = nhhdim4 + 1
+       region_hi(region_count) = n
+       region_label(region_count) = 'constraint'
+    End If
+
+    Do ir=1,region_count
+       rlo = region_lo(ir)
+       rhi = region_hi(ir)
+       If(rhi < rlo) Cycle
+       region_l2 = zero
+       region_max = zero
+       region_sum = zero
+       rimax = rlo
+       Do i=rlo,rhi
+          diff = left_vals(i) - right_vals(i)
+          diff_abs = Abs(diff)
+          region_l2 = region_l2 + diff * diff
+          region_sum = region_sum + diff
+          If(diff_abs > region_max) Then
+             region_max = diff_abs
+             rimax = i
+          End If
+       End Do
+       region_l2 = Sqrt(region_l2)
+       Do iw=lout,lfile
+          Write(iw,'(a,1x,a,i0,1x,4(a,a,1x),a,i0,1x,a,i0,1x,a,i0,1x,3(a,es24.16,1x),a,i0,1x,a,es24.16,1x,a,a1,1x,5(a,l1,1x))') &
+               '[BLOCK_BROYDEN_REGION]', 'iter=', iteration, 'stage=', Trim(stage), 'left=', Trim(left_label), &
+               'right=', Trim(right_label), 'region=', Trim(region_label(ir)), 'lo=', rlo, 'hi=', rhi, &
+               'n=', rhi-rlo+1, 'diff_l2=', region_l2, 'diff_max=', region_max, 'diff_sum=', region_sum, &
+               'diff_idx=', rimax, 'diff_val=', left_vals(rimax) - right_vals(rimax), 'mix=', mix_label, &
+               'do_mixing=', do_mixing, 'field_device=', field_device, 'brin_ready=', brin_ready, &
+               'brout_d2h=', brout_d2h_for_cpu_mix, 'brin_h2d=', brin_h2d_after_cpu_mix
+       End Do
     End Do
   End Subroutine block_broyden_pair_trace_report
 
