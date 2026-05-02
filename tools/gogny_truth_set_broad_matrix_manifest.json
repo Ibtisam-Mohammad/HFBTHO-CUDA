@@ -160,6 +160,13 @@
       "timeout_sec": 600
     },
     {
+      "name": "cr50_d1s_n08_temp_t30_high",
+      "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_gogny_temp_t30.dat",
+      "description": "Cr50 D1S high-temperature no-Coulomb coverage case",
+      "tags": ["even-even", "finite-temp", "high-temperature", "no-coulomb", "small"],
+      "timeout_sec": 600
+    },
+    {
       "name": "ca48_d1s_n08_temp_t05_weakpair",
       "namelist": "../data/hfbtho_NAMELIST_Ca48_N08_gogny_temp_weakPair.dat",
       "description": "Ca48 D1S finite-temperature weak-pairing no-Coulomb coverage case",
