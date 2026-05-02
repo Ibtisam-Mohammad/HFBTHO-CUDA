@@ -7403,7 +7403,6 @@ Contains
                                  block_hfbdiag_wel_device_rkak_is_enabled, &
                                  block_hfbdiag_wel_device_densit_is_enabled, &
                                  block_hfbdiag_wel_field_parity_trace_is_enabled
-
     Integer(ipr) :: it,ita,ihli,lambda,icons
     Integer(ipr) :: block_trace_ib, block_trace_nd, block_trace_im, block_trace_n1, block_trace_n2
     Integer(ipr) :: block_trace_i, block_trace_ja, block_trace_nsa, block_trace_nsb, block_trace_nsab, block_trace_iw
@@ -7427,12 +7426,14 @@ Contains
     Real(pr), Dimension(12) :: block_trace_comp, block_trace_sum
     Real(pr), Dimension(5) :: block_trace_rhorho_basis_sum
     Logical :: large_gogny_gpu_field_active, block_wel_device_field_active, do_large_gogny_field_shadow
-    Logical :: block_wel_field_parity_trace
+    Logical :: block_wel_field_parity_trace, block_field_state_trace_requested, block_field_state_trace_active
     Logical :: block_trace_active, block_trace_found
     Real(pr), Allocatable :: gpu_field_shadow(:,:)
     Real(pr), Allocatable :: trace_ro_save(:,:), trace_tau_save(:,:), trace_dro_save(:,:), trace_dj_save(:,:)
     Real(pr), Allocatable :: trace_aka_save(:,:), trace_nablar_save(:,:), trace_nablaz_save(:,:)
     Real(pr), Allocatable :: trace_szfi_save(:,:), trace_sfiz_save(:,:), trace_srfi_save(:,:), trace_sfir_save(:,:)
+    Character(Len=32) :: env_value
+    Integer(ipr) :: env_length, env_status
 
     Integer(ipr), Parameter :: n_gogny_field_shadow_arrays = 22
 
@@ -7440,6 +7441,7 @@ Contains
     Call set_gogny_large_gpu_field_runtime_active(.False.)
     do_large_gogny_field_shadow = .False.
     block_wel_field_parity_trace = .False.
+    block_field_state_trace_requested = .False.
     block_trace_active = finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
          read_wel_broyden_trace_in_range(iiter)
     block_trace_found = .False.
@@ -7496,6 +7498,19 @@ Contains
          block_hfbdiag_wel_device_rkak_is_enabled() .And. block_hfbdiag_wel_device_densit_is_enabled() .And. &
          (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (icou == 0) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_FIELD_STATE_TRACE', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          block_field_state_trace_requested = .True.
+       End Select
+    End If
+    block_field_state_trace_active = finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
+         block_field_state_trace_requested .And. read_wel_broyden_trace_in_range(iiter)
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. block_wel_device_field_active
     block_wel_field_parity_trace = block_wel_device_field_active .And. &
          block_hfbdiag_wel_field_parity_trace_is_enabled() .And. read_wel_broyden_trace_in_range(iiter)
@@ -7557,6 +7572,40 @@ Contains
                 d_vhbn_persist, d_vhbp_persist, &
                 d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                 d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+
+          If(block_field_state_trace_active .And. block_wel_device_field_active) Then
+             If(Allocated(gpu_field_shadow)) Deallocate(gpu_field_shadow)
+             Allocate(gpu_field_shadow(nghl, n_gogny_field_shadow_arrays))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vn_persist, gpu_field_shadow(:, 1))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vp_persist, gpu_field_shadow(:, 2))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_dvn_persist, gpu_field_shadow(:, 3))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_dvp_persist, gpu_field_shadow(:, 4))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vrn_persist, gpu_field_shadow(:, 5))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vrp_persist, gpu_field_shadow(:, 6))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vzn_persist, gpu_field_shadow(:, 7))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vzp_persist, gpu_field_shadow(:, 8))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vdn_persist, gpu_field_shadow(:, 9))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vdp_persist, gpu_field_shadow(:,10))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsn_persist, gpu_field_shadow(:,11))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsp_persist, gpu_field_shadow(:,12))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbn_persist, gpu_field_shadow(:,13))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbp_persist, gpu_field_shadow(:,14))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSZFIn_persist, gpu_field_shadow(:,15))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIZn_persist, gpu_field_shadow(:,16))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSRFIn_persist, gpu_field_shadow(:,17))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIRn_persist, gpu_field_shadow(:,18))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSZFIp_persist, gpu_field_shadow(:,19))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIZp_persist, gpu_field_shadow(:,20))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSRFIp_persist, gpu_field_shadow(:,21))
+             Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIRp_persist, gpu_field_shadow(:,22))
+             Call block_field_state_trace_report(iiter, 'after_device_field_production', 'device', 1_ipr, &
+                  gpu_field_shadow(:, 1), gpu_field_shadow(:, 2), gpu_field_shadow(:, 3), gpu_field_shadow(:, 4), &
+                  gpu_field_shadow(:, 5), gpu_field_shadow(:, 6), gpu_field_shadow(:, 7), gpu_field_shadow(:, 8), &
+                  gpu_field_shadow(:, 9), gpu_field_shadow(:,10), gpu_field_shadow(:,11), gpu_field_shadow(:,12), &
+                  gpu_field_shadow(:,13), gpu_field_shadow(:,14), gpu_field_shadow(:,15), gpu_field_shadow(:,16), &
+                  gpu_field_shadow(:,17), gpu_field_shadow(:,18), gpu_field_shadow(:,19), gpu_field_shadow(:,20), &
+                  gpu_field_shadow(:,21), gpu_field_shadow(:,22))
+          End If
 
           If(do_large_gogny_field_shadow) Then
              If(Allocated(gpu_field_shadow)) Deallocate(gpu_field_shadow)
@@ -8063,6 +8112,58 @@ Contains
     End If
 #if(USE_GPU==1)
 7777 continue
+    If(block_field_state_trace_active) Then
+#if(USE_GPU==1)
+       If(block_wel_device_field_active) Then
+          Block
+             Use Iso_C_Binding
+             Use HFBTHO_GPU_State
+             Use HFBTHO_GPU, Only: gpu_get_matrix_d2h
+
+             Integer(C_Int) :: c_nghl_trace
+
+             c_nghl_trace = Int(nghl, C_Int)
+             If(Allocated(gpu_field_shadow)) Deallocate(gpu_field_shadow)
+             Allocate(gpu_field_shadow(nghl, n_gogny_field_shadow_arrays))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vn_persist, gpu_field_shadow(:, 1))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vp_persist, gpu_field_shadow(:, 2))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_dvn_persist, gpu_field_shadow(:, 3))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_dvp_persist, gpu_field_shadow(:, 4))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vrn_persist, gpu_field_shadow(:, 5))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vrp_persist, gpu_field_shadow(:, 6))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vzn_persist, gpu_field_shadow(:, 7))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vzp_persist, gpu_field_shadow(:, 8))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vdn_persist, gpu_field_shadow(:, 9))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vdp_persist, gpu_field_shadow(:,10))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vsn_persist, gpu_field_shadow(:,11))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vsp_persist, gpu_field_shadow(:,12))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vhbn_persist, gpu_field_shadow(:,13))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vhbp_persist, gpu_field_shadow(:,14))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSZFIn_persist, gpu_field_shadow(:,15))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSFIZn_persist, gpu_field_shadow(:,16))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSRFIn_persist, gpu_field_shadow(:,17))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSFIRn_persist, gpu_field_shadow(:,18))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSZFIp_persist, gpu_field_shadow(:,19))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSFIZp_persist, gpu_field_shadow(:,20))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSRFIp_persist, gpu_field_shadow(:,21))
+             Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSFIRp_persist, gpu_field_shadow(:,22))
+             Call block_field_state_trace_report(iiter, 'field_return', 'device', 1_ipr, &
+                  gpu_field_shadow(:, 1), gpu_field_shadow(:, 2), gpu_field_shadow(:, 3), gpu_field_shadow(:, 4), &
+                  gpu_field_shadow(:, 5), gpu_field_shadow(:, 6), gpu_field_shadow(:, 7), gpu_field_shadow(:, 8), &
+                  gpu_field_shadow(:, 9), gpu_field_shadow(:,10), gpu_field_shadow(:,11), gpu_field_shadow(:,12), &
+                  gpu_field_shadow(:,13), gpu_field_shadow(:,14), gpu_field_shadow(:,15), gpu_field_shadow(:,16), &
+                  gpu_field_shadow(:,17), gpu_field_shadow(:,18), gpu_field_shadow(:,19), gpu_field_shadow(:,20), &
+                  gpu_field_shadow(:,21), gpu_field_shadow(:,22))
+          End Block
+       Else
+#endif
+          Call block_field_state_trace_report(iiter, 'field_return', 'host', 1_ipr, &
+               vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, vdn, vdp, vsn, vsp, vhbn, vhbp, &
+               vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
+#if(USE_GPU==1)
+       End If
+#endif
+    End If
     If(do_large_gogny_field_shadow .And. Allocated(gpu_field_shadow)) Then
        Call gogny_large_gpu_field_shadow_report(iiter, 'vn', vn, gpu_field_shadow(:, 1))
        Call gogny_large_gpu_field_shadow_report(iiter, 'vp', vp, gpu_field_shadow(:, 2))
@@ -8261,6 +8362,7 @@ Contains
     Logical :: block_residual_handoff_trace_requested, block_residual_handoff_trace_active
     Logical :: block_residual_broyden_requested
     Logical :: block_pack_input_trace_requested
+    Logical :: block_field_state_trace_requested, block_field_state_trace_active
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
     Integer(ipr) :: read_wel_broyden_size
@@ -8270,6 +8372,7 @@ Contains
     Real(pr), Allocatable :: read_wel_trace_device_brin(:)
     Real(pr), Allocatable :: block_trace_device_brout_local(:), block_trace_device_brout_gogny(:)
     Real(pr), Allocatable :: block_trace_device_brin_before(:), block_trace_device_brin_after(:)
+    Real(pr), Allocatable :: block_field_state_device(:,:)
     Real(pr) :: si_shadow
     Character(1) :: bbroyden_shadow
     
@@ -8302,6 +8405,8 @@ Contains
     block_residual_handoff_trace_active = .False.
     block_residual_broyden_requested = .False.
     block_pack_input_trace_requested = .False.
+    block_field_state_trace_requested = .False.
+    block_field_state_trace_active = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
@@ -8406,6 +8511,17 @@ Contains
           block_pack_input_trace_requested = .True.
        End Select
     End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_FIELD_STATE_TRACE', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          block_field_state_trace_requested = .True.
+       End Select
+    End If
     ! Keep unvalidated Gogny force families on the conservative CPU-owned
     ! finite-range path. D1/D1p/D1N/READ need force-specific validation before
     ! the D1S GPU field/pack path can be authoritative for production.
@@ -8421,6 +8537,8 @@ Contains
          block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &
          block_hfbdiag_wel_device_residual_broyden_is_enabled()
     block_residual_handoff_trace_requested = block_residual_handoff_trace_requested .And. block_residual_broyden_requested
+    block_field_state_trace_active = finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
+         block_field_state_trace_requested .And. read_wel_broyden_trace_in_range(iiter)
     If(block_residual_broyden_requested) gogny_gpu_requested = .True.
     If(block_residual_broyden_requested) Then
        Do iw=lout,lfile
@@ -8616,6 +8734,46 @@ Contains
           fields_synced_for_pack = .True.
        End If
 
+       If(block_field_state_trace_active .And. block_residual_broyden_requested .And. &
+            read_wel_broyden_trace_in_range(iiter)) Then
+          If(Allocated(block_field_state_device)) Deallocate(block_field_state_device)
+          Allocate(block_field_state_device(nghl, 22))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vn_persist, block_field_state_device(:, 1))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vp_persist, block_field_state_device(:, 2))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_dvn_persist, block_field_state_device(:, 3))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_dvp_persist, block_field_state_device(:, 4))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vrn_persist, block_field_state_device(:, 5))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vrp_persist, block_field_state_device(:, 6))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vzn_persist, block_field_state_device(:, 7))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vzp_persist, block_field_state_device(:, 8))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vdn_persist, block_field_state_device(:, 9))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vdp_persist, block_field_state_device(:,10))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsn_persist, block_field_state_device(:,11))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsp_persist, block_field_state_device(:,12))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbn_persist, block_field_state_device(:,13))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbp_persist, block_field_state_device(:,14))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSZFIn_persist, block_field_state_device(:,15))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIZn_persist, block_field_state_device(:,16))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSRFIn_persist, block_field_state_device(:,17))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIRn_persist, block_field_state_device(:,18))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSZFIp_persist, block_field_state_device(:,19))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIZp_persist, block_field_state_device(:,20))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSRFIp_persist, block_field_state_device(:,21))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIRp_persist, block_field_state_device(:,22))
+          Call block_field_state_trace_report(iiter, 'pre_pack', 'device', 1_ipr, &
+               block_field_state_device(:, 1), block_field_state_device(:, 2), &
+               block_field_state_device(:, 3), block_field_state_device(:, 4), &
+               block_field_state_device(:, 5), block_field_state_device(:, 6), &
+               block_field_state_device(:, 7), block_field_state_device(:, 8), &
+               block_field_state_device(:, 9), block_field_state_device(:,10), &
+               block_field_state_device(:,11), block_field_state_device(:,12), &
+               block_field_state_device(:,13), block_field_state_device(:,14), &
+               block_field_state_device(:,15), block_field_state_device(:,16), &
+               block_field_state_device(:,17), block_field_state_device(:,18), &
+               block_field_state_device(:,19), block_field_state_device(:,20), &
+               block_field_state_device(:,21), block_field_state_device(:,22))
+       End If
+
        If(block_pack_input_trace_requested .And. block_residual_broyden_requested .And. &
             read_wel_broyden_trace_in_range(iiter)) Then
           pack_trace_vals(:) = 0.0_C_Double
@@ -8780,6 +8938,11 @@ Contains
 7779 continue
     End Block
 #endif
+    If(block_field_state_trace_active .And. (.Not. block_residual_broyden_requested)) Then
+       Call block_field_state_trace_report(iiter, 'pre_pack', 'host', 1_ipr, &
+            vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, vdn, vdp, vsn, vsp, vhbn, vhbp, &
+            vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
+    End If
 
     !$OMP PARALLEL DO        &
     !$OMP& DEFAULT(NONE)     &
@@ -9005,6 +9168,63 @@ Contains
           End If
 #endif
           Call system_clock(t1,countrate,countmax)
+          If(block_field_state_trace_active) Then
+#if(USE_GPU==1)
+             If(block_residual_broyden_requested) Then
+                Block
+                   Use Iso_C_Binding
+                   Use HFBTHO_GPU_State
+                   Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
+
+                   Integer(C_Int) :: c_nghl_trace
+
+                   c_nghl_trace = Int(nghl, C_Int)
+                   If(Allocated(block_field_state_device)) Deallocate(block_field_state_device)
+                   Allocate(block_field_state_device(nghl, 22))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vn_persist, block_field_state_device(:, 1))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vp_persist, block_field_state_device(:, 2))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_dvn_persist, block_field_state_device(:, 3))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_dvp_persist, block_field_state_device(:, 4))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vrn_persist, block_field_state_device(:, 5))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vrp_persist, block_field_state_device(:, 6))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vzn_persist, block_field_state_device(:, 7))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vzp_persist, block_field_state_device(:, 8))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vdn_persist, block_field_state_device(:, 9))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vdp_persist, block_field_state_device(:,10))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vsn_persist, block_field_state_device(:,11))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vsp_persist, block_field_state_device(:,12))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vhbn_persist, block_field_state_device(:,13))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vhbp_persist, block_field_state_device(:,14))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSZFIn_persist, block_field_state_device(:,15))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSFIZn_persist, block_field_state_device(:,16))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSRFIn_persist, block_field_state_device(:,17))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSFIRn_persist, block_field_state_device(:,18))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSZFIp_persist, block_field_state_device(:,19))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSFIZp_persist, block_field_state_device(:,20))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSRFIp_persist, block_field_state_device(:,21))
+                   Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSFIRp_persist, block_field_state_device(:,22))
+                   Call block_field_state_trace_report(iiter, 'pre_gamdel', 'device', 1_ipr, &
+                        block_field_state_device(:, 1), block_field_state_device(:, 2), &
+                        block_field_state_device(:, 3), block_field_state_device(:, 4), &
+                        block_field_state_device(:, 5), block_field_state_device(:, 6), &
+                        block_field_state_device(:, 7), block_field_state_device(:, 8), &
+                        block_field_state_device(:, 9), block_field_state_device(:,10), &
+                        block_field_state_device(:,11), block_field_state_device(:,12), &
+                        block_field_state_device(:,13), block_field_state_device(:,14), &
+                        block_field_state_device(:,15), block_field_state_device(:,16), &
+                        block_field_state_device(:,17), block_field_state_device(:,18), &
+                        block_field_state_device(:,19), block_field_state_device(:,20), &
+                        block_field_state_device(:,21), block_field_state_device(:,22))
+                End Block
+             Else
+#endif
+                Call block_field_state_trace_report(iiter, 'pre_gamdel', 'host', 1_ipr, &
+                     vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, vdn, vdp, vsn, vsp, vhbn, vhbp, &
+                     vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
+#if(USE_GPU==1)
+             End If
+#endif
+          End If
           Call gamdel_gogny()
           Call system_clock(t2,countrate,countmax)
           wct_gogny = (t2-t1)/real(countrate,kind=pr)
@@ -10179,6 +10399,301 @@ Contains
             field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
     End Do
   End Subroutine block_brout_producer_trace_report
+
+  !=======================================================================
+  !> Trace the field-state arrays consumed by the blocked/WEL device pack.
+  !> This is default-off HFB-101 instrumentation and must not change state.
+  !=======================================================================
+  Subroutine block_field_state_trace_report(iteration, stage, source, target_idx, &
+       vn_vals, vp_vals, dvn_vals, dvp_vals, vrn_vals, vrp_vals, vzn_vals, vzp_vals, &
+       vdn_vals, vdp_vals, vsn_vals, vsp_vals, vhbn_vals, vhbp_vals, &
+       vSZFIn_vals, vSFIZn_vals, vSRFIn_vals, vSFIRn_vals, &
+       vSZFIp_vals, vSFIZp_vals, vSRFIp_vals, vSFIRp_vals)
+    Use HFBTHO_Gauss, Only : nghl
+    Use HFBTHO, Only : NB, ID, ia, allibro, Parity, ns, y_opt, QHLA_opt, FI1R_opt, FI1Z_opt, FI2D_opt, &
+                       nbx, nhhdim, keyblo, bloblo, blo123d, blok1k2d, KpwiN, KpwiP, KqpN, KqpP, fn_T, fp_T
+
+    Integer(ipr), Intent(In) :: iteration, target_idx
+    Character(*), Intent(In) :: stage, source
+    Real(pr), Intent(In) :: vn_vals(:), vp_vals(:), dvn_vals(:), dvp_vals(:)
+    Real(pr), Intent(In) :: vrn_vals(:), vrp_vals(:), vzn_vals(:), vzp_vals(:)
+    Real(pr), Intent(In) :: vdn_vals(:), vdp_vals(:), vsn_vals(:), vsp_vals(:)
+    Real(pr), Intent(In) :: vhbn_vals(:), vhbp_vals(:)
+    Real(pr), Intent(In) :: vSZFIn_vals(:), vSFIZn_vals(:), vSRFIn_vals(:), vSFIRn_vals(:)
+    Real(pr), Intent(In) :: vSZFIp_vals(:), vSFIZp_vals(:), vSRFIp_vals(:), vSFIRp_vals(:)
+
+    Integer(ipr) :: ib, nd, im, n1, n2, i, ihil, laplus, ja, nsa, nsb, nsab, iw
+    Integer(ipr) :: target_ib, target_n1, target_n2, local_idx
+    Integer(ipr) :: trace_key_n, trace_key_p, trace_block_n, trace_block_p
+    Integer(ipr) :: trace_k0_n, trace_k0_p, trace_k1_n, trace_k1_p
+    Integer(ipr) :: trace_kpwi_n, trace_kpwi_p, trace_kqp_n, trace_kqp_p
+    Logical :: found, is_proton_ph
+    Character(Len=16) :: branch, lane
+    Real(pr) :: y, y2, xlap, xlam, xlap2, xlam2, xlamy, xlapy, xlamy2, xlapy2, xlampy
+    Real(pr) :: qhla, fi1r, fi1z, fi2d, ssu, ssd
+    Real(pr) :: fiun1, fidn1, fiurn1, fidrn1, fiuzn1, fidzn1, fiud2n1, fidd2n1
+    Real(pr) :: fiun2, fidn2, fiurn2, fidrn2, fiuzn2, fidzn2, fiud2n2, fidd2n2
+    Real(pr) :: vh, hbh, vdh, snablarh, snablazh, vsh, sfizh, srfih, sfirh, szfih, fitw3, fitw4
+    Real(pr) :: term_vn, term_vrn, term_vzn, term_vdn, term_vsn, term_vhbn
+    Real(pr) :: term_vsfiz, term_vsrfi, term_vsfir, term_vszfi, reconstructed
+    Real(pr) :: max_contrib, max_field, max_vh
+    Integer(ipr) :: max_ihil
+    Real(pr) :: trace_ft_n, trace_ft_p
+
+    found = .False.
+    is_proton_ph = .False.
+    lane = 'n_ph'
+    local_idx = target_idx
+    If(target_idx > nhhdim .And. target_idx <= 2 * nhhdim) Then
+       is_proton_ph = .True.
+       lane = 'p_ph'
+       local_idx = target_idx - nhhdim
+    Else If(target_idx <= 0 .Or. target_idx > nhhdim) Then
+       lane = 'unsupported'
+    End If
+
+    target_ib = 0
+    target_n1 = 0
+    target_n2 = 0
+    If(local_idx > 0 .And. local_idx <= nhhdim) Then
+       Do ib=1,NB
+          nd = ID(ib)
+          i = allibro(ib)
+          Do n1=1,nd
+             Do n2=1,n1
+                i = i + 1
+                If(i == local_idx) Then
+                   target_ib = ib
+                   target_n1 = n1
+                   target_n2 = n2
+                   found = .True.
+                   Exit
+                End If
+             End Do
+             If(found) Exit
+          End Do
+          If(found) Exit
+       End Do
+    End If
+
+    If(.Not. found) Return
+
+    ib = target_ib
+    nd = ID(ib)
+    im = ia(ib)
+    n1 = target_n1
+    n2 = target_n2
+    If(Parity) Then
+       laplus = (ib + 1) / 2
+    Else
+       laplus = ib
+    End If
+    xlap = Real(laplus, Kind=pr)
+    xlam = xlap - one
+    xlap2 = xlap * xlap
+    xlam2 = xlam * xlam
+
+    trace_key_n = 0
+    trace_key_p = 0
+    trace_block_n = 0
+    trace_block_p = 0
+    trace_k0_n = 0
+    trace_k0_p = 0
+    trace_k1_n = 0
+    trace_k1_p = 0
+    trace_kpwi_n = 0
+    trace_kpwi_p = 0
+    trace_kqp_n = 0
+    trace_kqp_p = 0
+    trace_ft_n = zero
+    trace_ft_p = zero
+    If(Size(keyblo) >= 1) trace_key_n = keyblo(1)
+    If(Size(keyblo) >= 2) trace_key_p = keyblo(2)
+    If(trace_key_n > 0 .And. Size(bloblo, 2) >= 1 .And. trace_key_n <= Size(bloblo, 1)) &
+         trace_block_n = bloblo(trace_key_n, 1)
+    If(trace_key_p > 0 .And. Size(bloblo, 2) >= 2 .And. trace_key_p <= Size(bloblo, 1)) &
+         trace_block_p = bloblo(trace_key_p, 2)
+    If(Size(blo123d) >= 1) trace_k0_n = blo123d(1)
+    If(Size(blo123d) >= 2) trace_k0_p = blo123d(2)
+    If(Size(blok1k2d) >= 1) trace_k1_n = blok1k2d(1)
+    If(Size(blok1k2d) >= 2) trace_k1_p = blok1k2d(2)
+    If(trace_k1_n > 0 .And. trace_k1_n <= Size(KpwiN)) trace_kpwi_n = KpwiN(trace_k1_n)
+    If(trace_k1_p > 0 .And. trace_k1_p <= Size(KpwiP)) trace_kpwi_p = KpwiP(trace_k1_p)
+    If(trace_k1_n > 0 .And. trace_k1_n <= Size(KqpN)) trace_kqp_n = KqpN(trace_k1_n)
+    If(trace_k1_p > 0 .And. trace_k1_p <= Size(KqpP)) trace_kqp_p = KqpP(trace_k1_p)
+    If(trace_k1_n > 0 .And. trace_k1_n <= Size(fn_T)) trace_ft_n = fn_T(trace_k1_n)
+    If(trace_k1_p > 0 .And. trace_k1_p <= Size(fp_T)) trace_ft_p = fp_T(trace_k1_p)
+
+    term_vn = zero
+    term_vrn = zero
+    term_vzn = zero
+    term_vdn = zero
+    term_vsn = zero
+    term_vhbn = zero
+    term_vsfiz = zero
+    term_vsrfi = zero
+    term_vsfir = zero
+    term_vszfi = zero
+    max_contrib = zero
+    max_field = zero
+    max_vh = zero
+    max_ihil = 0
+    branch = 'none'
+
+    ja = im + n1
+    nsa = ns(ja)
+    nsb = ns(n2 + im)
+    nsab = nsa + nsb
+
+    Do ihil=1,nghl
+       ja = im + n1
+       y = y_opt(ihil)
+       y2 = y * y
+       xlamy = xlam * y
+       xlapy = xlap * y
+       xlamy2 = xlam2 * y2
+       xlapy2 = xlap2 * y2
+       xlampy = xlamy + xlapy
+
+       qhla = QHLA_opt(ja, ihil)
+       fi1r = FI1R_opt(ja, ihil)
+       fi1z = FI1Z_opt(ja, ihil)
+       fi2d = FI2D_opt(ja, ihil)
+       ssu = Max(nsa, 0)
+       ssd = Max(-nsa, 0)
+       fiun1 = qhla * ssu
+       fiurn1 = fi1r * ssu
+       fiuzn1 = fi1z * ssu
+       fiud2n1 = (fi2d - xlamy2 * qhla) * ssu
+       fidn1 = qhla * ssd
+       fidrn1 = fi1r * ssd
+       fidzn1 = fi1z * ssd
+       fidd2n1 = (fi2d - xlapy2 * qhla) * ssd
+
+       ja = im + n2
+       qhla = QHLA_opt(ja, ihil)
+       fi1r = FI1R_opt(ja, ihil)
+       fi1z = FI1Z_opt(ja, ihil)
+       fi2d = FI2D_opt(ja, ihil)
+       If(nsab /= 0) Then
+          If(nsb > 0) Then
+             branch = 'same_up'
+             fiun2 = qhla
+             fiurn2 = fi1r
+             fiuzn2 = fi1z
+             fiud2n2 = fi2d - xlamy2 * qhla
+             vh = fiun1 * fiun2
+             hbh = vh * xlamy2 + fiurn1 * fiurn2 + fiuzn1 * fiuzn2
+             vdh = hbh + hbh + fiun1 * fiud2n2 + fiun2 * fiud2n1
+             snablarh = fiurn1 * fiun2 + fiurn2 * fiun1
+             snablazh = fiuzn1 * fiun2 + fiuzn2 * fiun1
+             vsh = snablarh * xlamy
+             sfizh = (vh + vh) * xlamy
+          Else
+             branch = 'same_down'
+             fidn2 = qhla
+             fidrn2 = fi1r
+             fidzn2 = fi1z
+             fidd2n2 = fi2d - xlapy2 * qhla
+             vh = fidn1 * fidn2
+             hbh = vh * xlapy2 + fidrn1 * fidrn2 + fidzn1 * fidzn2
+             vdh = hbh + hbh + fidn1 * fidd2n2 + fidn2 * fidd2n1
+             snablarh = fidrn1 * fidn2 + fidrn2 * fidn1
+             snablazh = fidzn1 * fidn2 + fidzn2 * fidn1
+             vsh = -snablarh * xlapy
+             sfizh = -(vh + vh) * xlapy
+          End If
+          If(is_proton_ph) Then
+             term_vn = term_vn + vh * vp_vals(ihil)
+             term_vrn = term_vrn + snablarh * vrp_vals(ihil)
+             term_vzn = term_vzn + snablazh * vzp_vals(ihil)
+             term_vdn = term_vdn + vdh * vdp_vals(ihil)
+             term_vsn = term_vsn + vsh * vsp_vals(ihil)
+             term_vhbn = term_vhbn + hbh * vhbp_vals(ihil)
+             term_vsfiz = term_vsfiz + vSFIZp_vals(ihil) * sfizh
+             If(Abs(vh * vp_vals(ihil)) > Abs(max_contrib)) Then
+                max_contrib = vh * vp_vals(ihil)
+                max_field = vp_vals(ihil)
+                max_vh = vh
+                max_ihil = ihil
+             End If
+          Else
+             term_vn = term_vn + vh * vn_vals(ihil)
+             term_vrn = term_vrn + snablarh * vrn_vals(ihil)
+             term_vzn = term_vzn + snablazh * vzn_vals(ihil)
+             term_vdn = term_vdn + vdh * vdn_vals(ihil)
+             term_vsn = term_vsn + vsh * vsn_vals(ihil)
+             term_vhbn = term_vhbn + hbh * vhbn_vals(ihil)
+             term_vsfiz = term_vsfiz + vSFIZn_vals(ihil) * sfizh
+             If(Abs(vh * vn_vals(ihil)) > Abs(max_contrib)) Then
+                max_contrib = vh * vn_vals(ihil)
+                max_field = vn_vals(ihil)
+                max_vh = vh
+                max_ihil = ihil
+             End If
+          End If
+       Else
+          If(nsb > 0) Then
+             branch = 'mixed_down_up'
+             fiun2 = qhla
+             fiurn2 = fi1r
+             fiuzn2 = fi1z
+             fitw3 = -fidzn1 * fiun2
+             fitw4 = fiuzn2 * fidn1
+             vsh = -fidrn1 * fiuzn2 + fiurn2 * fidzn1 + fitw3 * xlamy - fitw4 * xlapy
+             srfih = -fidrn1 * fiun2 + fiurn2 * fidn1
+             sfirh = fidn1 * fiun2 * xlampy
+             szfih = fitw3 + fitw4
+          Else
+             branch = 'mixed_up_down'
+             fidn2 = qhla
+             fidrn2 = fi1r
+             fidzn2 = fi1z
+             fitw3 = -fidzn2 * fiun1
+             fitw4 = fiuzn1 * fidn2
+             vsh = fiurn1 * fidzn2 - fidrn2 * fiuzn1 - fitw4 * xlapy + fitw3 * xlamy
+             srfih = fiurn1 * fidn2 - fidrn2 * fiun1
+             sfirh = fiun1 * fidn2 * xlampy
+             szfih = fitw3 + fitw4
+          End If
+          If(is_proton_ph) Then
+             term_vsn = term_vsn + vsh * vsp_vals(ihil)
+             term_vsrfi = term_vsrfi + vSRFIp_vals(ihil) * srfih
+             term_vsfir = term_vsfir + vSFIRp_vals(ihil) * sfirh
+             term_vszfi = term_vszfi + vSZFIp_vals(ihil) * szfih
+          Else
+             term_vsn = term_vsn + vsh * vsn_vals(ihil)
+             term_vsrfi = term_vsrfi + vSRFIn_vals(ihil) * srfih
+             term_vsfir = term_vsfir + vSFIRn_vals(ihil) * sfirh
+             term_vszfi = term_vszfi + vSZFIn_vals(ihil) * szfih
+          End If
+       End If
+    End Do
+
+    reconstructed = term_vn + term_vrn + term_vzn + term_vdn + term_vsn + term_vhbn + &
+         term_vsfiz + term_vsrfi + term_vsfir + term_vszfi
+
+    Do iw=lout,lfile
+       Write(iw,*) '[BLOCK_FIELD_STATE]', 'iter=', iteration, 'stage=', Trim(stage), 'source=', Trim(source), &
+            'idx=', target_idx, 'ib=', target_ib, 'n1=', target_n1, 'n2=', target_n2, &
+            'max_ihli=', max_ihil, 'key_n=', trace_key_n, 'block_n=', trace_block_n, &
+            'lane=', Trim(lane), 'branch=', Trim(branch), 'first_vn=', vn_vals(1), &
+            'first_vp=', vp_vals(1), 'first_vhbn=', vhbn_vals(1), 'first_vhbp=', vhbp_vals(1), &
+            'sum_vn=', Sum(vn_vals), 'sum_vp=', Sum(vp_vals), 'sum_vhbn=', Sum(vhbn_vals), &
+            'sum_vhbp=', Sum(vhbp_vals), 'local_reconstructed=', reconstructed, 'term_vn=', term_vn, &
+            'term_vrn=', term_vrn, 'term_vzn=', term_vzn, 'term_vdn=', term_vdn, &
+            'term_vsn=', term_vsn, 'term_vhbn=', term_vhbn, 'term_vsfiz=', term_vsfiz, &
+            'term_vsrfi=', term_vsrfi, 'term_vsfir=', term_vsfir, 'term_vszfi=', term_vszfi, &
+            'max_contrib=', max_contrib, 'max_vh=', max_vh, 'max_field=', max_field
+       Write(iw,*) '[BLOCK_FIELD_STATE_META]', 'iter=', iteration, 'stage=', Trim(stage), &
+            'source=', Trim(source), 'idx=', target_idx, 'key_n=', trace_key_n, 'key_p=', trace_key_p, &
+            'block_n=', trace_block_n, 'block_p=', trace_block_p, 'k0_n=', trace_k0_n, &
+            'k0_p=', trace_k0_p, 'k1_n=', trace_k1_n, 'k1_p=', trace_k1_p, &
+            'kpwi_n=', trace_kpwi_n, 'kpwi_p=', trace_kpwi_p, 'kqp_n=', trace_kqp_n, &
+            'kqp_p=', trace_kqp_p, 'ft_n=', trace_ft_n, 'ft_p=', trace_ft_p
+       Flush(iw)
+    End Do
+  End Subroutine block_field_state_trace_report
 
   !=======================================================================
   !> Trace the local-field contribution that builds a single blocked brout
