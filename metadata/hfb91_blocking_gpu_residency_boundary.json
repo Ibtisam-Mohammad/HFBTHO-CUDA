@@ -13,7 +13,8 @@
   "source_changes": [
     "Added default-off HFBTHO_BLOCK_HFBDIAG_WEL_TRACE so blocking hfbdiag can be traced across the WEL/restart guard only when explicitly requested.",
     "Gated GPU blocking overlap scoring on a live-synced selected QP block; an unready selected block now emits reason=qp_device_block_not_live_synced instead of using stale device QP columns.",
-    "Fixed debug-only GPU overlap comparison scratch allocation so HFBTHO_BLOCK_GPU_COMPARE reports deltas instead of dereferencing an unallocated shadow array."
+    "Fixed debug-only GPU overlap comparison scratch allocation so HFBTHO_BLOCK_GPU_COMPARE reports deltas instead of dereferencing an unallocated shadow array.",
+    "Synced host brin into device brin for the default-off blocking device-HFB opt-in before WEL-backed hfbdiag, recorded as H2D:hfbdiag.blocking_brin_seed."
   ],
   "cpu_control": {
     "command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking --case cr51_d1s_n08_blockn_specific --mode cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502",
@@ -25,18 +26,18 @@
     "selected_neutron_block": "block=4 state=1 Eqp=2.40443339 Dqpe=0.37705553 Ovlp=1.00000000 label=3-[3,2,1]"
   },
   "required_smoke": {
-    "command": "python tools/gpu_serial_run.py --name hfb91-blocking-cr50-smoke-r14 -- python tools/gogny_truth_set.py run --exe /tmp/hfbtho_gpu_hfb91_blocking_r14 --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_blocking_cr50_smoke_r14_20260502",
+    "command": "cp code/src/hfbtho_gpu /tmp/hfbtho_gpu_hfb91_blocking_r15 && python tools/gpu_serial_run.py --name hfb91-blocking-cr50-smoke-r15 -- python tools/gogny_truth_set.py run --exe /tmp/hfbtho_gpu_hfb91_blocking_r15 --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_blocking_cr50_smoke_r15_20260502",
     "status": 0,
     "solver_status": "ended_without_errors",
-    "elapsed_sec": 9.6,
-    "ehfb": -542.724908,
+    "elapsed_sec": 16.1,
+    "ehfb": -542.724909,
     "gpu_shape": "sustained",
-    "h2d_mib": 0.168,
-    "d2h_mib": 11.101
+    "h2d_mib": 0.174,
+    "d2h_mib": 17.815
   },
   "default_behavior": {
     "state": "cpu_owned_fallback_boundary",
-    "command": "python tools/gpu_serial_run.py --name hfb91-cr51-blockn-default-boundary-r14 -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking_r14 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_default_boundary_r14_20260502",
+    "command": "python tools/gpu_serial_run.py --name hfb91-cr51-blockn-default-boundary-r15 -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking_r15 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_default_boundary_r15_20260502",
     "status": 0,
     "solver_status": "ended_without_errors",
     "elapsed_sec": 8.6,
@@ -48,7 +49,7 @@
     "h2d_mib": 0.0,
     "d2h_mib": 0.0,
     "selected_neutron_block": "block=4 state=1 Eqp=2.40443339 Dqpe=0.37705553 Ovlp=1.00000000 label=3-[3,2,1]",
-    "final_observable_compare_command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run default=audit_runs/hfb91_cr51_blockn_default_boundary_r14_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+    "final_observable_compare_command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run default=audit_runs/hfb91_cr51_blockn_default_boundary_r15_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
     "overall_max_abs_diff_vs_cpu": 0.0,
     "selected_component_max_deltas": {
       "requested_part_numbers": 0.0,
@@ -105,7 +106,50 @@
       "selected_neutron_block": "block=4 state=3 Eqp=0.00000000 Dqpe=-0.00000000 Ovlp=1.00000000 label=3-[3,2,1]",
       "end_marker": "STOP: in iter(), iter_fail=420 exceeds iter_fail_max=400"
     },
-    "interpretation": "The WEL-backed device-HFB/QP-column diagnostic no longer crashes, and the GPU overlap scores match the CPU overlap formula for the same device-produced QP columns. The run is still physics-invalid: it selects the wrong blocked state trajectory and stops at iter_fail=420 with 83/106 rows and +10.014541 energy error. This localizes the next blocker to WEL-backed QP-column/allhfb/blocked-reference production or handoff before candidate scoring, not to the overlap-score CUDA bridge."
+    "interpretation": "Superseded failure predecessor for the r15 brin-seed repair. The WEL-backed device-HFB/QP-column diagnostic no longer crashed, and the GPU overlap scores matched the CPU overlap formula for the same device-produced QP columns, but stale device brin made the run physics-invalid: wrong blocked-state trajectory, iter_fail=420, 83/106 rows, and +10.014541 energy error."
   },
-  "acceptance_interpretation": "HFB-91 is not complete: odd-A/odd-odd automatic or specific blocking GPU residency, candidate-scan speedup, and default promotion remain blocked. This issue records a safe default-off diagnostic gate, fixes a debug-only comparison crash, and narrows the rejected WEL-backed blocking path to the QP-column/allhfb trajectory before overlap scoring."
+  "repaired_wel_device_hfb_trace_r15": {
+    "committed": true,
+    "command": "python tools/gpu_serial_run.py --name hfb91-cr51-blockn-wel-trace-r15 -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking_r15 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_wel_trace_r15_20260502",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 46.3,
+    "cpu_elapsed_sec": 8.3,
+    "reported_speedup": 0.179,
+    "rows": "200/106",
+    "row_status": 1,
+    "first_row_mismatch": "current line 103: 40B residual 0.00000001 mlt 0.20; CPU reference line 103: 40B residual 0.00000000 mlt 0.22",
+    "ehfb": -552.739449,
+    "energy_diff": 0,
+    "gpu_shape": "sustained",
+    "active10_pct": 73.3,
+    "max_memory_mib": 2950,
+    "h2d_mib": 5.622,
+    "d2h_mib": 12.181,
+    "top_transfers": [
+      "D2H:hfbdiag.qp_v_columns:5.9MiB/5253x",
+      "D2H:hfbdiag.qp_u_columns:5.9MiB/5253x",
+      "H2D:hfbdiag.blocking_brin_seed:5.6MiB/138x"
+    ],
+    "trace": {
+      "brin_seed_transfer": "H2D:hfbdiag.blocking_brin_seed:5.622 MiB over 138 copies",
+      "overlap_score_compare_max_delta": 0.0,
+      "selected_neutron_block": "block=4 state=1 Eqp=2.40443326 Dqpe=0.37705553 Ovlp=1.00000000 label=3-[3,2,1]",
+      "end_marker": "ended_without_errors"
+    },
+    "final_observable_compare_command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb91_cr51_blockn_wel_trace_r15_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 1.0e-6,
+    "selected_component_max_deltas": {
+      "requested_part_numbers": 0.0,
+      "unprojected_part_numbers": 0.0,
+      "pairing_energy": 0.0,
+      "finite_range_direct": 0.0,
+      "finite_range_exchange": 0.0,
+      "finite_range_total": 0.0,
+      "finite_range_pairing": 0.0,
+      "total_energy": 0.0
+    },
+    "interpretation": "The r15 brin-seed sync repairs the r14 wrong-state/iter_fail physics failure: the WEL-backed opt-in ends without errors, matches final energy, selects the CPU/default neutron block=4 state=1 trajectory, and keeps selected component energies clean at printed precision. The path is still rejected for promotion because strict rows fail 200/106 and timing is much slower than CPU. The remaining narrow blocker is late blocked-phase strict row/convergence-tail/cadence under the opt-in device-HFB path after correct brin/QP handoff."
+  },
+  "acceptance_interpretation": "HFB-91 is not complete: odd-A/odd-odd automatic or specific blocking GPU residency, candidate-scan speedup, and default promotion remain blocked. This issue records a safe default-off diagnostic gate, fixes a debug-only comparison crash, repairs the WEL-backed brin-to-device-HFB seed so the opt-in now selects the correct blocked state and final physics, and narrows the remaining rejected path to a late blocked-phase strict row/convergence-tail/cadence boundary."
 }

@@ -1760,6 +1760,7 @@ Contains
 	    Use HFBTHO_GPU_State, Only : gpu_state_sync_qp_host_to_device, gpu_state_sync_qp_metadata_host_to_device, gpu_state_ensure_qp_capacity, &
 	                                 gpu_state_mark_rkak_dirty, gpu_state_mark_rkak_ready, gpu_state_mark_qp_scalar_metadata_dirty, gpu_state_mark_qp_scalar_metadata_ready, &
 	                                 gpu_state_qp_is_ready, gpu_state_qp_scalar_metadata_is_ready, &
+	                                 gpu_state_mark_brin_ready, gpu_state_brin_is_ready, &
 	                                 d_RVqpN_persist, d_RVqpP_persist, d_RUqpN_persist, d_RUqpP_persist, &
 	                                 d_KpwiN_persist, d_KpwiP_persist, d_KqpN_persist, d_KqpP_persist, d_fn_T_persist, d_fp_T_persist, &
 	                                 d_qp_pnN_persist, d_qp_pnP_persist, d_qp_evalN_persist, d_qp_evalP_persist
@@ -1998,10 +1999,28 @@ Contains
     End If
 #endif
 
-    nhhph=(it-1)*nhhdim; nhhpp=(it+1)*nhhdim
-    If(.Not. Allocated(Main_State%allhfb)) Then
-       oldnb = nb ! for destroying data structures in next computation
-       Allocate(Main_State%allhfb((nb)),Main_State%allevvk((nb)),Main_State%allalwork((nb)),Main_State%alllwork((nb)),Main_State%allIALWORK(nb),Main_State%allILWORK(nb))
+	    nhhph=(it-1)*nhhdim; nhhpp=(it+1)*nhhdim
+#if(USE_GPU==1)
+	    If(use_device_hfb_build .And. blocking_hfbdiag_gpu_optin) Then
+	       If (.Not. C_Associated(Main_State%d_brin)) Then
+	          Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
+	       End If
+	       If (.Not. gpu_state_brin_is_ready()) Then
+	          Call gpu_transfer_audit_begin(audit_t0)
+	          Call gpu_copy_matrix_h2d(Int(Size(brin), C_Int), 1_C_Int, brin, Main_State%d_brin)
+	          Call gpu_transfer_audit_end('hfbdiag.blocking_brin_seed', 'H2D', Int(Size(brin), i8) * 8_i8, audit_t0)
+	          Call gpu_state_mark_brin_ready()
+	          If(hfbdiag_trace_enabled_local) Then
+	             Write(*,'(a,4(a,i0,1x))') '[BLOCK_HFBDIAG_BRIN_SYNC]', 'iter=', iiter, 'it=', it, &
+	                  'size=', Size(brin), 'reason=blocking_device_hfb_seed'
+	             Call Flush(6)
+	          End If
+	       End If
+	    End If
+#endif
+	    If(.Not. Allocated(Main_State%allhfb)) Then
+	       oldnb = nb ! for destroying data structures in next computation
+	       Allocate(Main_State%allhfb((nb)),Main_State%allevvk((nb)),Main_State%allalwork((nb)),Main_State%alllwork((nb)),Main_State%allIALWORK(nb),Main_State%allILWORK(nb))
        Allocate(Main_State%allISUPPZ(nb))
        Do ib=1,nb
           nhfb=2*id(ib)
