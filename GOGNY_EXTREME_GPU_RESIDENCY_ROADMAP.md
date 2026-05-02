@@ -383,6 +383,27 @@ and `branch=legacy_cpu_dsyevd`; QP/brin transfer tags are absent and H2D/D2H is 
 speedup is `0.571`, so no timing gate passes. HFB-91 therefore remains a non-promoted milestone after HFB-100: current
 evidence is a safe CPU-owned fallback boundary, not true device-owned blocking residency or automatic candidate-scan readiness.
 
+2026-05-02 HFB-91 current restart after HFB-84/HFB-100: tracked machine-readable evidence is in
+`metadata/hfb91_current_blocking_residency_restart.json`. The current HFB-91 gap is unchanged: guarded/default/CPU
+fallback evidence is not GPU-residency progress; HFB-91 needs a device-owned odd-A/odd-odd blocking path or a precise
+source-level blocker. A first Cr51 probe using the stale `code/src/hfbtho_gpu` executable produced final/component-clean
+but row-drifting output (`123/106`, `39.3 s`, H2D/D2H `0.000/0.000 MiB`) and is rejected as provenance evidence because
+the executable hash differed from the accepted post-HFB-100 binary and no HFBdiag guard trace was emitted. After rebuilding
+with `make -C code/src all USE_GPU=1 -B`, the serialized Cr50 smoke passed (`20.4 s`, `ehfb=-542.724908`, sustained,
+H2D/D2H `0.177/20.500 MiB`), and the smallest Cr51 guarded WEL reproduction returned to the fail-closed boundary:
+`python tools/gpu_serial_run.py --name hfb91-rebuild-cr51-blockn-guarded-wel -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_rebuild_cr51_blockn_guarded_wel_20260502`
+reported `status=0`, `ended_without_errors`, `18.5 s`, `ehfb=-552.739449`, `106/106`, final-observable max diff `0`,
+selected finite-range/Coulomb/total-energy component deltas `0`, H2D/D2H `0.000/0.000 MiB`, and `tiny_bursts`. The run is
+still a CPU-owned boundary: the emitted HFBdiag gate trace has `block_optin=F`, `wel=F`, `wel_block_guard=F`, `use_device=F`,
+and `branch=legacy_cpu_dsyevd`, while `hfbtho.out` shows the later WEL-backed blocked restart and selected neutron block
+without a corresponding device-HFB gate trace for that phase. The source blocker is now more precise than the stale turn
+summary: the current truth-set Cr51 blocking route never makes the WEL-backed blocked phase authoritative on device, and
+the source still contains a separate fail-closed guard if a `use_device_hfb_build .And. blocking_hfbdiag_gpu_optin .And.
+wel_file_read_attempted` path is reached. The next minimal implementation step is a bounded default-off trace/repair harness
+that makes the WEL-backed blocked restart phase enter an explicit device-HFB gate with authoritative block metadata, or emits
+a fatal diagnostic when that route remains CPU-owned, before any packed-index-1 rho-rho repair, residency, speedup,
+automatic-scan, or default-promotion claim.
+
 2026-04-30 HFB-13 odd-proton blocking interpretation: `mn51_d1s_n08_blockp_specific` extends the same specific-blocking
 fallback coverage to the proton channel. The CPU baseline and guarded GPU-audit fallback select the same final proton blocked
 state: `block=4`, `state=1`, `Eqp=1.15718252`, `Dqpe=0.00000000`, `Ovlp=1.00000000`, label `3-[3,2,1]`. The guarded

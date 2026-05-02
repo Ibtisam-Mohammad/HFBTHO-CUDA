@@ -1,0 +1,94 @@
+{
+  "issue": "HFB-91",
+  "date_utc": "2026-05-02",
+  "classification": "blocking_residency_restart_cpu_boundary_blocked",
+  "validation_scope": "cr51_d1s_n08_blockn_specific_post_hfb100_current_source",
+  "source_code_changes": false,
+  "build_required": true,
+  "build_command": "make -C code/src all USE_GPU=1 -B",
+  "build_result": "success with existing CUDA unused-variable warnings",
+  "default_promotion": false,
+  "gpu_residency_completion": false,
+  "speedup_claim": false,
+  "hfb91_current_gap": "Guarded/default/CPU fallback evidence is boundary evidence only. HFB-91 still needs a true device-owned odd-A/odd-odd blocking path, or a precise source-level blocker proving why that residency path is not currently possible.",
+  "smallest_representative_case": "cr51_d1s_n08_blockn_specific",
+  "decision": "Keep HFB-91 active. The smallest current Cr51 blocking run is row/final/component clean but remains CPU-owned: visible HFBdiag gate traces have block_optin=F, wel=F, use_device=F, and the block diagonalization branch is legacy_cpu_dsyevd. This is not GPU-resident blocking or speedup evidence.",
+  "runs": {
+    "pre_rebuild_stale_executable_probe": {
+      "command": "python tools/gpu_serial_run.py --name hfb91-current-cr51-blockn-guarded-wel -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_current_cr51_blockn_guarded_wel_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 39.3,
+      "ehfb": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "123/106",
+      "rows_physics_diff_status": 1,
+      "overall_max_abs_diff_vs_cpu": 1.0e-06,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "executable_sha256": "508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1",
+      "interpretation": "Rejected as provenance evidence after comparison showed the executable did not match the accepted post-HFB100 binary and did not emit the expected HFBdiag guard trace. A source rebuild was required before making conclusions."
+    },
+    "rebuild_cr50_smoke": {
+      "command": "python tools/gpu_serial_run.py --name hfb91-rebuild-cr50-smoke -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_rebuild_cr50_smoke_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 20.4,
+      "ehfb": -542.724908,
+      "rows": "76/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.177,
+      "d2h_mib": 20.5
+    },
+    "rebuild_guarded_cr51_boundary": {
+      "command": "python tools/gpu_serial_run.py --name hfb91-rebuild-cr51-blockn-guarded-wel -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_rebuild_cr51_blockn_guarded_wel_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 18.5,
+      "ehfb": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "106/106",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "gpu_active10_pct": 0.0,
+      "gpu_max_mem_mib": 2802,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "executable_sha256": "b1d6350f2eb0cae3def3002ba16a86ff31fb9adab0633ceb134c15d15975e28e",
+      "overall_max_abs_diff_vs_cpu": 0.0,
+      "selected_component_diffs": {
+        "finite_range_direct": 0.0,
+        "finite_range_exchange": 0.0,
+        "finite_range_total": 0.0,
+        "finite_range_pairing": 0.0,
+        "coulomb_total": 0.0,
+        "total_energy": 0.0
+      },
+      "visible_gate_trace": "run.log shows BLOCK_HFBDIAG_GATE block_optin=F, wel=F, wel_block_guard=F, use_device=F, qp_sync=F during the traced HFBdiag calls; hfbtho.out shows the later WEL-backed blocked restart and selected neutron block, but no matching device-HFB gate trace is emitted for that phase.",
+      "residency_interpretation": "CPU-owned boundary. The HFBdiag trace shows legacy_cpu_dsyevd; zero transfer traffic and tiny_bursts confirm this is not a device-owned blocking path."
+    }
+  },
+  "post_run_comparisons": {
+    "suite_compare_command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_rebuild_cr51_blockn_guarded_wel_20260502/suite_summary.tsv",
+    "suite_compare_result": "status=ended_without_errors, elapsed 9.2s CPU versus 18.5s candidate, speedup=0.497, energy_diff=0, rows=106/106, row_status=0, gpu_shape=tiny_bursts, active10=0.0%, max_mem=2802 MiB, H2D/D2H=0.000/0.000 MiB",
+    "final_observable_compare_command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb91_rebuild_cr51_blockn_guarded_wel_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+    "final_observable_compare_result": "overall_max_abs_diff_vs_cpu=0.000e+00; finite_range_direct, finite_range_exchange, finite_range_total, finite_range_pairing, coulomb_total, and total_energy deltas all 0.000e+00"
+  },
+  "source_level_blocker": {
+    "file": "code/src/hfbtho_solver.f90",
+    "visible_gate": "blocking_hfbdiag_gpu_optin = Any(nkblo_INI /= 0) .And. block_hfbdiag_gpu_is_enabled() .And. (iparenti(it) /= 0). In the current representative run this is not satisfied in the emitted gate trace: iparenti=0, block_optin=F, wel=F, use_device=F.",
+    "wel_guard_if_reached": "If(use_device_hfb_build .And. blocking_hfbdiag_gpu_optin .And. wel_file_read_attempted) Then use_device_hfb_build = .False.; block_hfbdiag_wel_trace_active = .False.; block_hfbdiag_wel_guarded = .True.",
+    "observed_branch": "HFBDIAG_TRACE_BLOCK branch=legacy_cpu_dsyevd",
+    "why_this_blocks_hfb91": "The current truth-set Cr51 blocking route does not produce an authoritative device-HFB/blocked-QP scoring phase. The visible traced HFBdiag calls never satisfy the blocking opt-in gate, and the WEL-backed blocked restart in hfbtho.out has no corresponding device-HFB gate trace. Therefore row/final/component parity is safety evidence, not odd-A/odd-odd GPU residency evidence."
+  },
+  "next_minimal_implementation_step": {
+    "recommendation": "Do not broaden to automatic odd-neutron, odd-proton, or odd-odd scans. First add a bounded default-off implementation/trace target that makes the WEL-backed blocked restart phase enter an explicit device-HFB gate with authoritative block metadata, or emits a fatal diagnostic when that route remains CPU-owned. Only after that gate is observable should a repair attempt re-enable device ownership while shadowing packed neutron particle-hole index 1 rho-rho weighted moments, selected-state metadata, rows, final observables, components, timing, and transfers.",
+    "must_not_count_as_promotion": [
+      "legacy_cpu_dsyevd guarded WEL behavior",
+      "zero-transfer CPU fallback",
+      "final-observable parity without device-owned blocking HFB/QP feedback",
+      "row-clean guarded fallback"
+    ]
+  }
+}
