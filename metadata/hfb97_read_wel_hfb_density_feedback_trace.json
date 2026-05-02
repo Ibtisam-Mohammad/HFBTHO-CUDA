@@ -1,0 +1,192 @@
+{
+  "issue": "HFB-97",
+  "date_utc": "2026-05-02",
+  "classification": "read_wel_hfb_density_feedback_localization",
+  "validation_scope": "cr50_read_reference_seed_full_device_loop_feedback_trace",
+  "source_code_changes": true,
+  "build_required": true,
+  "is_localization_evidence": true,
+  "is_repair_progress": false,
+  "is_speedup_evidence": false,
+  "is_gpu_residency_completion_evidence": false,
+  "is_default_promotion_evidence": false,
+  "default_behavior_changed": false,
+  "implementation": {
+    "files": [
+      "code/src/hfbtho_solver.f90"
+    ],
+    "summary": "Extend the default-off READ/WEL feedback trace to summarize density inputs, post-density buffers, rk/ak, and brin at the local-field entry points."
+  },
+  "decision": "Do not promote READ/WEL device field, residual pack, Broyden, full-loop, speedup, or default GPU residency from HFB-97. The HFB/density feedback trace finds the CPU-authoritative and opt-in device-loop density buffers plus rk/ak are roundoff-close in the local-field entry window. The meaningful remaining CPU-vs-device trajectory offset is the authoritative device brin entering gamdel, at about 1e-8 in sum and 1e-5 in weighted sum around iteration 43, which is enough to preserve the strict row-tail mismatch but not enough to disturb final observables or component energies at printed precision.",
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings only"
+  },
+  "runs": {
+    "cpu_feedback_trace": {
+      "command": "HFBTHO_READ_WEL_FEEDBACK_TRACE=1 HFBTHO_READ_WEL_FEEDBACK_TRACE_START=43 HFBTHO_READ_WEL_FEEDBACK_TRACE_END=54 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode cpu-gogny --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb97_read_feedback_cpu_trace_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.9,
+      "ehfb": -542.511204,
+      "rows": "58/58",
+      "row_status": 0,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "smoke": {
+      "command": "python tools/gpu_serial_run.py --name hfb97-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb97_cr50_nocoul_smoke_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.7,
+      "ehfb": -542.724908,
+      "rows": "54/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.171,
+      "d2h_mib": 14.592
+    },
+    "default_read_boundary": {
+      "command": "python tools/gpu_serial_run.py --name hfb97-read-default-boundary -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb97_read_default_boundary_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.9,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "58/58",
+      "row_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "interpretation": "Default READ/WEL remains CPU-owned and row-clean."
+    },
+    "hfb_density_feedback_trace": {
+      "command": "HFBTHO_READ_WEL_FULL_DEVICE_LOOP=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 HFBTHO_READ_WEL_UPSTREAM_TRACE=1 HFBTHO_READ_WEL_UPSTREAM_TRACE_START=43 HFBTHO_READ_WEL_UPSTREAM_TRACE_END=57 HFBTHO_READ_WEL_FEEDBACK_TRACE=1 HFBTHO_READ_WEL_FEEDBACK_TRACE_START=43 HFBTHO_READ_WEL_FEEDBACK_TRACE_END=54 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gpu_serial_run.py --name hfb97-read-hfb-density-feedback-trace -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb97_read_hfb_density_feedback_trace_20260502",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.4,
+      "ehfb": -542.511204,
+      "energy_diff": 0.0,
+      "rows": "56/58",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 93.3,
+      "gpu_max_mem_mib": 2913,
+      "h2d_mib": 0.496,
+      "d2h_mib": 15.161,
+      "reported_speedup_vs_cpu": 0.318,
+      "overall_max_abs_diff_vs_cpu": 1.88e-08,
+      "selected_component_diffs": {
+        "finite_range_direct": 0.0,
+        "finite_range_exchange": 0.0,
+        "finite_range_total": 0.0,
+        "finite_range_pairing": 0.0,
+        "pairing_energy": 0.0,
+        "total_energy": 0.0
+      },
+      "row_diff": {
+        "first_visible_difference": {
+          "row_index": 45,
+          "reference_row": "44B 0.00000000 0.20 -0.000 -542.511204 50.0 3.520 3.483 | -10.878 3.600 -13.990 4.166 | -12.170 -14.864",
+          "candidate_row": "44B 0.00000001 0.20 -0.000 -542.511204 50.0 3.520 3.483 | -10.878 3.600 -13.990 4.166 | -12.170 -14.864"
+        },
+        "reference_tail": "56B/56N",
+        "candidate_tail": "54B/54N"
+      },
+      "residency": {
+        "steady_state": "brin=device rkak=device density=device fields=device broyden=gpu; pack_fallback=no through traced device iterations",
+        "top_transfers": [
+          "D2H:densit.ro:1.4 MiB/56x",
+          "D2H:densit.tau:1.4 MiB/56x",
+          "D2H:densit.dro:1.4 MiB/56x"
+        ]
+      }
+    }
+  },
+  "trace_findings": {
+    "window": "iterations 43-53 compared by first occurrence to avoid final fallback duplicate iteration 54 trace entries",
+    "host_qp_trace_limitation": "In the opt-in full-device loop, host REqp/RVqp/RUqp arrays are not authoritative mirrors of device HFB state before density construction; their denormal-looking summaries are a trace limitation and are not used for CPU-vs-device physics localization.",
+    "authoritative_device_brin_vs_cpu_brin": {
+      "iter43_sum_delta": -1.78e-08,
+      "iter43_weighted_sum_delta": -2.39e-05,
+      "iter43_l2_delta": -1.41e-10,
+      "iter43_max_abs_delta": 3.2e-11,
+      "iter44_sum_delta": -1.65e-08,
+      "iter44_weighted_sum_delta": -2.19e-05,
+      "interpretation": "The authoritative device brin entering gamdel is already on the row-tail drifting trajectory at roundoff scale; stale host brin inside the device run is not authoritative."
+    },
+    "density_buffers_cpu_vs_candidate_max_deltas": {
+      "ro": {
+        "sum": 8.06e-11,
+        "weighted_sum": 1.134e-07,
+        "max_abs_summary_delta": 1.595e-13
+      },
+      "tau": {
+        "sum": 2.43e-11,
+        "weighted_sum": 7.772e-08,
+        "max_abs_summary_delta": 2.56e-13
+      },
+      "dro": {
+        "sum": 4.463e-11,
+        "weighted_sum": 6.467e-08,
+        "max_abs_summary_delta": 2.014e-13
+      },
+      "dj": {
+        "sum": 4.709e-11,
+        "weighted_sum": 7.684e-08,
+        "max_abs_summary_delta": 2.97e-13
+      },
+      "aka": {
+        "sum": 4.177e-11,
+        "weighted_sum": 7.4e-08,
+        "max_abs_summary_delta": 6.117e-13
+      },
+      "nablar": {
+        "sum": 6.34e-11,
+        "weighted_sum": 9.87e-08,
+        "max_abs_summary_delta": 7.91e-14
+      },
+      "nablaz": {
+        "sum": 4.85e-11,
+        "weighted_sum": 7.96e-08,
+        "max_abs_summary_delta": 1.041e-13
+      },
+      "spin_density_note": "The compact summaries show a szfi/sfiz sign-orientation difference with matched max magnitudes; final spin-orbit and finite-range components remain clean, so this is recorded as a non-promoting trace observation rather than a READ finite-range blocker."
+    },
+    "rk_ak_cpu_vs_candidate_max_deltas": {
+      "rk": {
+        "sum": 3.899e-10,
+        "weighted_sum": 6.199e-06,
+        "max_abs_summary_delta": 2.998e-14
+      },
+      "ak": {
+        "sum": 4.002e-11,
+        "weighted_sum": 4.023e-07,
+        "max_abs_summary_delta": 5.52e-13
+      }
+    },
+    "same_process_device_host_deltas": {
+      "density_ro_tau_dro_dj_aka": "device-to-host deltas are exactly 0.000e+00 in the traced candidate at gamdel_gogny_entry.",
+      "device_brin": "device brin is authoritative in the opt-in path; host brin remains stale and differs by max 4.231e+01 within the candidate, so host brin is not a valid source for promotion evidence."
+    }
+  },
+  "comparison_commands": {
+    "suite_compare_trace": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb97_read_feedback_cpu_trace_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb97_read_hfb_density_feedback_trace_20260502/suite_summary.tsv",
+    "final_observables_trace": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb97_read_feedback_cpu_trace_20260502/cpu-gogny/cr50_read_n08_nocoul/thoout.dat --run gpu=audit_runs/hfb97_read_hfb_density_feedback_trace_20260502/gpu-audit/cr50_read_n08_nocoul/thoout.dat",
+    "row_diff": "diff -u audit_runs/hfb97_read_hfb_density_feedback_trace_20260502/gpu-audit/cr50_read_n08_nocoul/reference_rows_physics.txt audit_runs/hfb97_read_hfb_density_feedback_trace_20260502/gpu-audit/cr50_read_n08_nocoul/current_rows_physics.txt | sed -n '1,180p'"
+  },
+  "blocked_boundary": {
+    "blocked": true,
+    "blocking_failure": "strict_row_mismatch",
+    "density_buffer_roundoff_excluded": true,
+    "rk_ak_roundoff_excluded": true,
+    "hfb_host_qp_mirror_not_authoritative": true,
+    "authoritative_device_brin_roundoff_offset_present": true,
+    "physics_clean_final_observables": true,
+    "component_clean": true,
+    "speedup_rejected": true,
+    "default_promotion_rejected": true,
+    "gpu_residency_completion_rejected": true,
+    "next_narrow_hypothesis": "The strict row-tail mismatch is not explained by density buffers, rk/ak production, local-field construction, isolated finite-range packing, or same-iteration post-pack handoff. The remaining useful follow-up is either direct device-HFB occupation/eigenvector mirror instrumentation before density, to replace the non-authoritative host QP summaries, or a policy/validation decision about whether this roundoff-scale device-brin trajectory can ever satisfy strict row promotion gates."
+  }
+}

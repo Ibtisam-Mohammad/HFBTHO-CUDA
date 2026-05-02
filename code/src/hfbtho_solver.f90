@@ -6389,12 +6389,13 @@ Contains
                                  read_wel_broyden_trace_state_report, read_wel_broyden_trace_delta_report, &
                                  read_wel_broyden_trace_result_report, read_wel_device_broyden_is_enabled, &
                                  read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
-                                 read_wel_feedback_trace_vector_delta_report, read_wel_feedback_trace_marker, &
+                                 read_wel_feedback_trace_matrix_report, read_wel_feedback_trace_vector_delta_report, &
+                                 read_wel_feedback_trace_marker, &
                                  read_wel_full_device_loop_is_enabled
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
-                       y_opt,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,ns,kindhfb,rk,wct_gogny,lambdaMax, &
+                       y_opt,QHLA_opt,FI1R_opt,FI1Z_opt,FI2D_opt,ns,kindhfb,rk,ak,wct_gogny,lambdaMax, &
                        vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp, &
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp, &
                        debug_solver,neck_constraints,neckLag,alphamix,si,iiter,nbroyden,bbroyden,n00max,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00, &
@@ -6551,6 +6552,8 @@ Contains
           End If
        End Block
 #endif
+       Call read_wel_feedback_trace_matrix_report(iiter, 'gamdel_entry', 'rk', rk)
+       Call read_wel_feedback_trace_matrix_report(iiter, 'gamdel_entry', 'ak', ak)
     End If
     If(.Not. Allocated(Main_State%allibro)) Then
        Allocate(Main_State%allibro(1:NB))
@@ -7549,7 +7552,9 @@ Contains
                                  densit_host_mirror_none, densit_host_mirror_full, densit_host_mirror_ro_only, densit_host_mirror_ro_dro, &
                                  hfbdiag_trace_is_enabled, expect_skip_iter_j_is_enabled, densit_gpu_large_is_enabled, &
                                  gogny_large_gpu_expect_is_enabled, gogny_large_gpu_field_is_enabled, &
-                                 gogny_large_mirror_none_unstable_is_enabled, read_wel_full_device_loop_is_enabled
+                                 gogny_large_mirror_none_unstable_is_enabled, read_wel_full_device_loop_is_enabled, &
+                                 read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
+                                 read_wel_feedback_trace_matrix_report
     Use HFBTHO_Gauss, Only : nghl,wdcor,wdcori,fh,fl,nleg
     Use HFBTHO_canonical, Only : v2min,Dispersion,vkmax,numax,statistical_PNP,sample_occupations
     Use HFBTHO_multipole_moments, Only : qmoment,q_units,moments_computeValue,J_computeValue,numberCons
@@ -7604,6 +7609,7 @@ Contains
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Logical :: average_J, gpu_expect_takeover_active, large_gogny_expect_takeover_active, expect_trace_enabled, densit_gpu_success, projection_like_runtime
     Logical :: read_wel_full_device_loop_active
+    Logical :: read_wel_feedback_trace_active
 #ifdef USE_GPU
     Logical, Save :: densit_gpu_runtime_disabled = .False.
 #endif
@@ -7625,6 +7631,8 @@ Contains
     End If
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
+    read_wel_feedback_trace_active = finite_range .And. wel_file_read_attempted .And. &
+         read_wel_feedback_trace_in_range(iiter)
     densit_gpu_success = .False.
     gpu_expect_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. expect_gpu_takeover_is_enabled() .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
@@ -7674,6 +7682,14 @@ Contains
        End If
     Else
        Call set_densit_host_mirror_mode(densit_host_mirror_full)
+    End If
+    If(read_wel_feedback_trace_active) Then
+       Call read_wel_feedback_trace_vector_report(iiter, 'expect_density_inputs', 'REqpN', REqpN)
+       Call read_wel_feedback_trace_vector_report(iiter, 'expect_density_inputs', 'RVqpN', RVqpN)
+       Call read_wel_feedback_trace_vector_report(iiter, 'expect_density_inputs', 'RUqpN', RUqpN)
+       Call read_wel_feedback_trace_vector_report(iiter, 'expect_density_inputs', 'REqpP', REqpP)
+       Call read_wel_feedback_trace_vector_report(iiter, 'expect_density_inputs', 'RVqpP', RVqpP)
+       Call read_wel_feedback_trace_vector_report(iiter, 'expect_density_inputs', 'RUqpP', RUqpP)
     End If
 #ifdef USE_GPU
     If(basis == 1 .And. ((n00 <= 12) .Or. densit_gpu_large_is_enabled()) .And. (.Not. switch_on_temperature) .And. &
@@ -7785,6 +7801,19 @@ Contains
        End If
     End If
 #endif
+    If(read_wel_feedback_trace_active) Then
+       Call read_wel_feedback_trace_matrix_report(iiter, 'expect_after_densit', 'ro', ro)
+       Call read_wel_feedback_trace_matrix_report(iiter, 'expect_after_densit', 'tau', tau)
+       Call read_wel_feedback_trace_matrix_report(iiter, 'expect_after_densit', 'dro', dro)
+       Call read_wel_feedback_trace_matrix_report(iiter, 'expect_after_densit', 'dj', dj)
+       Call read_wel_feedback_trace_matrix_report(iiter, 'expect_after_densit', 'aka', aka)
+       Call read_wel_feedback_trace_matrix_report(iiter, 'expect_after_densit', 'nablar', nablar)
+       Call read_wel_feedback_trace_matrix_report(iiter, 'expect_after_densit', 'nablaz', nablaz)
+       Call read_wel_feedback_trace_matrix_report(iiter, 'expect_after_densit', 'szfi', szfi)
+       Call read_wel_feedback_trace_matrix_report(iiter, 'expect_after_densit', 'sfiz', sfiz)
+       Call read_wel_feedback_trace_matrix_report(iiter, 'expect_after_densit', 'srfi', srfi)
+       Call read_wel_feedback_trace_matrix_report(iiter, 'expect_after_densit', 'sfir', sfir)
+    End If
     If(ierror_flag /= 0) Return
 
     If(debug_solver == 1) Call get_CPU_time('expect',0)
