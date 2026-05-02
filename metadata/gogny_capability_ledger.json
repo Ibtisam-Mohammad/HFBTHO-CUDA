@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "updated_utc": "2026-05-02T00:00:00Z",
+  "updated_utc": "2026-05-02T05:20:00Z",
   "purpose": "Single machine-readable Gogny capability ledger for governor task selection and promotion gating.",
   "source_of_truth": {
     "roadmap": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
@@ -144,8 +144,8 @@
       "gpu_residency_completion": false,
       "speedup_evidence": true,
       "default_promotion": false,
-      "evidence": "Sn120 and Zr100 have CPU-authoritative large-D1S evidence and multiple row-clean faster GPU candidates. Stream4/combined/queue-balanced paths remain opt-in pending broader production-default gates.",
-      "next_gate": "Broaden large-D1S production coverage and decide default policy for the fastest stable path."
+      "evidence": "Sn120 and Zr100 have CPU-authoritative large-D1S evidence and multiple faster GPU candidates. Stream4/combined/queue-balanced paths remain opt-in pending broader production-default gates. HFB-86 retests guarded mirror_none on top of queue balancing: Zr100 and Sn120 are branch-stable and component-clean versus ro_only controls, but Sn120 still has the inherited strict reference-row boundary.",
+      "next_gate": "Broaden large-D1S production coverage, refresh the strict Sn120 current-reference row policy, and decide default policy for the fastest stable path."
     },
     {
       "id": "coulomb_icou_0",
@@ -373,14 +373,14 @@
       "representative_cases": [
         "sn120_n20_gogny_data"
       ],
-      "ledger_interpretation": "Sn120 is the large D1S performance anchor with accepted speedup/residency candidates. Fast stream4/combined/queue-balanced variants are opt-in until production-default gates are complete."
+      "ledger_interpretation": "Sn120 is the large D1S performance anchor with accepted speedup/residency candidates. Fast stream4/combined/queue-balanced variants are opt-in until production-default gates are complete. HFB-86 guarded mirror_none removes the steady ro mirror and is branch-stable versus ro_only, but it remains non-promoted because the strict reference row gate is still 94/96."
     },
     {
       "nucleus_style": "Zr100",
       "representative_cases": [
         "zr100_n20_gogny_nocoul"
       ],
-      "ledger_interpretation": "Zr100 is the independent large D1S CPU-authoritative gate. It supports the large opt-in acceleration evidence but does not by itself promote all large variants."
+      "ledger_interpretation": "Zr100 is the independent large D1S CPU-authoritative gate. It supports the large opt-in acceleration evidence but does not by itself promote all large variants. HFB-86 guarded mirror_none is branch-stable versus the queue-balanced ro_only control and reduces D2H to 4.850 MiB."
     },
     {
       "nucleus_style": "Dy/Pb-style heavy/deformed/Coulomb",
@@ -422,8 +422,8 @@
     {
       "id": "mirror_none_transfer_only_promotion",
       "state": "rejected",
-      "evidence": "Mirror-none reduces transfer volume but lacks a consistent timing win over safe ro-only/stream4 candidates.",
-      "next_action": "Do not promote based on D2H reduction alone."
+      "evidence": "Mirror-none reduces transfer volume. HFB-86 shows tiny timing wins in current queue-balanced Zr100 and Sn120 retests, but Sn120 still carries the inherited strict reference-row boundary and remaining brout/brin bridges dominate D2H after densit.ro is removed.",
+      "next_action": "Do not promote based on D2H reduction or tiny timing ratios alone; refresh the Sn120 current-reference row gate and remove or classify the remaining brout/brin bridges first."
     }
   ],
   "governor_selection_rules": [

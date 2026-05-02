@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-86",
+  "updated_utc": "2026-05-02T05:20:00Z",
+  "classification": "opt_in_density_mirror_none_candidate_with_row_policy_boundary",
+  "source_code_changes": false,
+  "build_required_for_validation": true,
+  "default_promotion": false,
+  "gpu_residency_completion": false,
+  "speedup_claim": false,
+  "steady_density_mirror_removed_in_tested_opt_in": true,
+  "promoted_path_changed": false,
+  "residency_class": "default_off_large_d1s_mirror_none_probe",
+  "commands": {
+    "build": "make -C code/src all USE_GPU=1 -B",
+    "smoke": "python tools/gpu_serial_run.py --name hfb86-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb86_cr50_nocoul_smoke_20260502",
+    "zr100_ro_only": "HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1 HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1 python tools/gpu_serial_run.py --name hfb86-zr100-stream4-balanced-roonly -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --output-root audit_runs/hfb86_zr100_stream4_balanced_roonly_20260502",
+    "zr100_mirror_none": "HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1 HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1 HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 python tools/gpu_serial_run.py --name hfb86-zr100-stream4-balanced-mirror-none -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --output-root audit_runs/hfb86_zr100_stream4_balanced_mirror_none_20260502",
+    "sn120_ro_only": "HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1 HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1 python tools/gpu_serial_run.py --name hfb86-sn120-stream4-balanced-roonly -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case sn120_n20_gogny_data --profile stream4-fast-large-candidate --output-root audit_runs/hfb86_sn120_stream4_balanced_roonly_20260502",
+    "sn120_mirror_none": "HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1 HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1 HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 python tools/gpu_serial_run.py --name hfb86-sn120-stream4-balanced-mirror-none -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case sn120_n20_gogny_data --profile stream4-fast-large-candidate --output-root audit_runs/hfb86_sn120_stream4_balanced_mirror_none_20260502",
+    "zr100_summary_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb86_zr100_stream4_balanced_roonly_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb86_zr100_stream4_balanced_mirror_none_20260502/suite_summary.tsv",
+    "sn120_summary_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb86_sn120_stream4_balanced_roonly_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb86_sn120_stream4_balanced_mirror_none_20260502/suite_summary.tsv",
+    "zr100_observable_compare": "python tools/compare_thoout_observables.py --run hfb45=audit_runs/hfb45_zr100_queue_balance_20260429/gpu-large-device-expect-audit/zr100_n20_gogny_nocoul/thoout.dat --run hfb86_mirror_none=audit_runs/hfb86_zr100_stream4_balanced_mirror_none_20260502/gpu-large-device-expect-audit/zr100_n20_gogny_nocoul/thoout.dat",
+    "sn120_observable_compare": "python tools/compare_thoout_observables.py --run ro=audit_runs/hfb86_sn120_stream4_balanced_roonly_20260502/gpu-large-device-expect-audit/sn120_n20_gogny_data/thoout.dat --run mirror_none=audit_runs/hfb86_sn120_stream4_balanced_mirror_none_20260502/gpu-large-device-expect-audit/sn120_n20_gogny_data/thoout.dat"
+  },
+  "build": {
+    "status": "passed",
+    "warnings": "existing CUDA unused-variable warnings only"
+  },
+  "smoke": {
+    "case": "cr50_d1s_n08_nocoul",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 16.1,
+    "ehfb": -542.724908,
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.172,
+    "d2h_mib": 15.398
+  },
+  "large_case_results": [
+    {
+      "case": "zr100_n20_gogny_nocoul",
+      "baseline": "stream4-fast-large-candidate queue-balanced ro_only",
+      "candidate": "stream4-fast-large-candidate queue-balanced guarded mirror_none",
+      "baseline_elapsed_sec": 179.7,
+      "candidate_elapsed_sec": 177.7,
+      "summary_speedup": 1.011,
+      "candidate_status": 0,
+      "candidate_solver_status": "ended_without_errors",
+      "ehfb": -1096.280225,
+      "energy_diff_vs_ro_only": 0.0,
+      "rows_vs_ro_only": "46/46",
+      "reference_rows_available_in_workspace": false,
+      "candidate_gpu_shape": "sustained",
+      "candidate_active10_pct": 90.8,
+      "candidate_max_mem_mib": 4801,
+      "baseline_h2d_mib": 2.323,
+      "baseline_d2h_mib": 6.567,
+      "candidate_h2d_mib": 2.323,
+      "candidate_d2h_mib": 4.850,
+      "observable_max_abs_diff_vs_ro_only": 2.508e-9,
+      "observable_max_abs_diff_vs_hfb45_queue_balanced_artifact": 6.273e-9,
+      "selected_component_deltas_vs_ro_only": {
+        "pairing_energy": 0.0,
+        "kinetic_energy": 0.0,
+        "spin_orbit_energy": 0.0,
+        "finite_range_direct": 0.0,
+        "finite_range_exchange": 0.0,
+        "finite_range_total": 0.0,
+        "finite_range_pairing": 0.0,
+        "total_energy": 0.0
+      }
+    },
+    {
+      "case": "sn120_n20_gogny_data",
+      "baseline": "stream4-fast-large-candidate queue-balanced ro_only",
+      "candidate": "stream4-fast-large-candidate queue-balanced guarded mirror_none",
+      "baseline_elapsed_sec": 318.2,
+      "candidate_elapsed_sec": 317.7,
+      "summary_speedup": 1.002,
+      "candidate_status": 0,
+      "candidate_solver_status": "ended_without_errors",
+      "ehfb": -1385.166935,
+      "energy_diff_vs_ro_only": 0.0,
+      "rows_vs_ro_only": "94/94",
+      "rows_vs_reference": "94/96",
+      "row_status_vs_reference": 1,
+      "candidate_gpu_shape": "sustained",
+      "candidate_active10_pct": 95.1,
+      "candidate_max_mem_mib": 4801,
+      "baseline_h2d_mib": 2.393,
+      "baseline_d2h_mib": 9.297,
+      "candidate_h2d_mib": 2.393,
+      "candidate_d2h_mib": 5.749,
+      "observable_max_abs_diff_vs_ro_only": 1.137e-11,
+      "selected_component_deltas_vs_ro_only": {
+        "pairing_energy": 0.0,
+        "kinetic_energy": 0.0,
+        "spin_orbit_energy": 0.0,
+        "finite_range_direct": 0.0,
+        "finite_range_exchange": 0.0,
+        "finite_range_total": 0.0,
+        "finite_range_pairing": 0.0,
+        "total_energy": 0.0
+      }
+    }
+  ],
+  "interpretation": {
+    "accepted": [
+      "Guarded mirror_none removes steady densit.ro D2H from the tested large D1S stream4 queue-balanced opt-in path.",
+      "The old Sn120 late mirror_none failure did not reproduce in this current-build retest.",
+      "Zr100 and Sn120 mirror_none candidates are final-observable and component clean versus their ro_only controls.",
+      "D2H is reduced from 6.567 to 4.850 MiB on Zr100 and from 9.297 to 5.749 MiB on Sn120."
+    ],
+    "not_accepted": [
+      "No default or broad promoted-path change is made.",
+      "No speedup claim is accepted from the small timing ratios alone.",
+      "Sn120 remains at the inherited 94/96 strict reference row boundary, so the candidate is branch-stable versus ro_only but not a strict CPU-row promotion.",
+      "The next transfer bottleneck is not density ro; top sites are the brout/no-mixing fallback and brin CPU-mix bridges."
+    ],
+    "next_hypothesis": "If mirror_none is considered for promotion, first resolve the Sn120 strict reference-row policy or rerun a current CPU-authoritative Sn120 reference, then target the remaining brout/brin fallback bridges that dominate D2H after density ro is removed."
+  }
+}
