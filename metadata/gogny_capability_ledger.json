@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-85",
-  "updated_utc": "2026-05-02T12:55:00Z",
+  "latest_issue": "HFB-83",
+  "updated_utc": "2026-05-02T13:05:00Z",
   "purpose": "Single machine-readable Gogny capability ledger for governor task selection and promotion gating.",
   "source_of_truth": {
     "roadmap": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
@@ -93,6 +93,27 @@
     ],
     "promotion_scope": "Opt-in speed-layer evidence for tested large even-even no-Coulomb D1S paths only.",
     "non_promotion_rule": "CUDA graphs, allocation-lifetime rewrites, guarded mirror_none timing deltas, fallback variants, row-drifting variants, and debug traces are not default-promotion evidence without fresh row/final-observable/component, timing, memory, transfer, and residency gates."
+  },
+  "cross_nucleus_d1s_default_gate": {
+    "issue": "HFB-83",
+    "metadata": "metadata/hfb83_cross_nucleus_d1s_default_gate.json",
+    "default_promotion": false,
+    "speedup_claim": "Accepted only for reviewed opt-in large even-even D1S stream4 queue-balanced evidence.",
+    "gate_decision": "Do not promote the D1S production default across nuclei from the current evidence set.",
+    "passing_branch_or_opt_in_evidence": [
+      "Cr50 D1S no-Coulomb small default/GPU-audit smoke is row/final/component clean.",
+      "Zr100 stream4 queue-balanced opt-in is row-clean and fast versus CPU; HFB-86 mirror_none composes but remains opt-in.",
+      "Sn120 HFB-45 stream4 queue-balanced evidence is accepted as opt-in speed evidence.",
+      "Pb208 icou=-4 is clean branch-local Coulomb-Gaussian evidence."
+    ],
+    "blocking_boundaries": [
+      "Sn120 current HFB-86 evidence remains at the inherited 94/96 strict reference-row boundary.",
+      "run_000014-style evidence needs a current-source serialized rerun before default promotion.",
+      "Dy152 heavy/deformed coverage is CPU-owned constrained fallback, not GPU-resident D1S production evidence.",
+      "Pb208 branch-local Coulomb-Gaussian evidence cannot generalize the no-Coulomb production default.",
+      "guarded mirror_none has tiny timing ratios and leaves brout/brin bridge traffic."
+    ],
+    "next_gate": "Run a serialized current-source cross-nucleus gate for Cr50, Sn120, Zr100, run_000014-style, and an agreed heavy/deformed representative before any D1S production default promotion."
   },
   "publication_promotion_gate": {
     "issue": "HFB-94",
@@ -247,7 +268,7 @@
       "gpu_residency_completion": false,
       "speedup_evidence": true,
       "default_promotion": false,
-      "evidence": "Sn120 and Zr100 have CPU-authoritative large-D1S evidence and multiple faster GPU candidates. Stream4/combined/queue-balanced paths remain opt-in pending broader production-default gates. HFB-86 retests guarded mirror_none on top of queue balancing: Zr100 and Sn120 are branch-stable and component-clean versus ro_only controls, but Sn120 still has the inherited strict reference-row boundary.",
+      "evidence": "Sn120 and Zr100 have CPU-authoritative large-D1S evidence and multiple faster GPU candidates. Stream4/combined/queue-balanced paths remain opt-in pending broader production-default gates. HFB-86 retests guarded mirror_none on top of queue balancing: Zr100 and Sn120 are branch-stable and component-clean versus ro_only controls, but Sn120 still has the inherited strict reference-row boundary. HFB-83 rejects cross-nucleus production default promotion until Sn120 current-reference, run_000014-style rerun, and heavy/deformed fallback boundaries are resolved.",
       "next_gate": "Broaden large-D1S production coverage, refresh the strict Sn120 current-reference row policy, and decide default policy for the fastest stable path."
     },
     {
@@ -508,6 +529,12 @@
     }
   ],
   "rejected_or_blocked_paths": [
+    {
+      "id": "cross_nucleus_d1s_default_before_gate_ready",
+      "state": "rejected",
+      "evidence": "HFB-83 records the cross-nucleus default gate: Cr50 is clean, Zr100 and Sn120 have accepted opt-in speed evidence, and Pb208 is branch-local clean, but Sn120 current evidence still has the inherited 94/96 strict reference-row boundary, run_000014-style needs a current-source rerun, Dy152 is CPU-owned constrained fallback, Pb208 is not a no-Coulomb default proof, and mirror_none has tiny timing ratios with remaining brout/brin bridges.",
+      "next_action": "Do not promote D1S production defaults across nuclei until a serialized current-source gate passes Cr50, Sn120, Zr100, run_000014-style, and an agreed heavy/deformed representative with rows, final observables, components, timing, memory, transfers, and residency owner traces."
+    },
     {
       "id": "non_d1s_authoritative_gpu_field_without_force_gate",
       "state": "rejected",
