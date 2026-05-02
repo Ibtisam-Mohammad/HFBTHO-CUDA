@@ -156,6 +156,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfbdiag_gpu_enabled = .True.
   Logical, Save :: block_hfbdiag_gpu_initialized = .False.
   Logical, Save :: block_hfbdiag_gpu_enabled = .False.
+  Logical, Save :: block_hfbdiag_wel_trace_initialized = .False.
+  Logical, Save :: block_hfbdiag_wel_trace_enabled = .False.
   Logical, Save :: hfbdiag_gpu_large_initialized = .False.
   Logical, Save :: hfbdiag_gpu_large_enabled = .False.
   Logical, Save :: hfbdiag_gpu_large_device_qp_initialized = .False.
@@ -792,6 +794,22 @@ Contains
     Call init_block_hfbdiag_gpu()
     block_hfbdiag_gpu_is_enabled = block_hfbdiag_gpu_enabled
   End Function block_hfbdiag_gpu_is_enabled
+  !=======================================================================
+  !> Initialize the default-off WEL-backed blocking hfbdiag diagnostic gate
+  !=======================================================================
+  Subroutine init_block_hfbdiag_wel_trace()
+    If(block_hfbdiag_wel_trace_initialized) Return
+    block_hfbdiag_wel_trace_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_BLOCK_HFBDIAG_WEL_TRACE', block_hfbdiag_wel_trace_enabled)
+    block_hfbdiag_wel_trace_initialized = .True.
+  End Subroutine init_block_hfbdiag_wel_trace
+  !=======================================================================
+  !> True if a blocking opt-in may trace device hfbdiag across WEL/restart
+  !=======================================================================
+  Logical Function block_hfbdiag_wel_trace_is_enabled()
+    Call init_block_hfbdiag_wel_trace()
+    block_hfbdiag_wel_trace_is_enabled = block_hfbdiag_wel_trace_enabled
+  End Function block_hfbdiag_wel_trace_is_enabled
   !=======================================================================
   !> Initialize the opt-in large-basis HFB diagonalization GPU switch
   !=======================================================================

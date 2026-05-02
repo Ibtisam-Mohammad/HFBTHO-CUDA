@@ -10,46 +10,45 @@
   "speedup_evidence": false,
   "gpu_residency_completion": false,
   "capability_state": "fallback_boundary_with_default_off_trace",
-  "default_behavior": {
-    "state": "cpu_owned_fallback_boundary",
-    "command": "python tools/gpu_serial_run.py --name hfb91-cr51-blockn-default-boundary-r4 -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_default_boundary_r4_20260502",
-    "status": 0,
-    "solver_status": "ended_without_errors",
-    "elapsed_sec": 8.7,
-    "rows": "106/106",
-    "row_status": 0,
-    "ehfb": -552.739449,
-    "energy_diff": 0,
-    "gpu_shape": "idle",
-    "h2d_mib": 0.0,
-    "d2h_mib": 0.0
-  },
+  "source_changes": [
+    "Added default-off HFBTHO_BLOCK_HFBDIAG_WEL_TRACE so blocking hfbdiag can be traced across the WEL/restart guard only when explicitly requested.",
+    "Gated GPU blocking overlap scoring on a live-synced selected QP block; an unready selected block now emits reason=qp_device_block_not_live_synced instead of using stale device QP columns.",
+    "Fixed debug-only GPU overlap comparison scratch allocation so HFBTHO_BLOCK_GPU_COMPARE reports deltas instead of dereferencing an unallocated shadow array."
+  ],
   "cpu_control": {
     "command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking --case cr51_d1s_n08_blockn_specific --mode cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502",
     "status": 0,
     "solver_status": "ended_without_errors",
     "elapsed_sec": 8.3,
     "rows": 106,
-    "ehfb": -552.739449
+    "ehfb": -552.739449,
+    "selected_neutron_block": "block=4 state=1 Eqp=2.40443339 Dqpe=0.37705553 Ovlp=1.00000000 label=3-[3,2,1]"
   },
   "required_smoke": {
-    "command": "python tools/gpu_serial_run.py --name hfb91-blocking-cr50-smoke-r11 -- python tools/gogny_truth_set.py run --exe /tmp/hfbtho_gpu_hfb91_blocking --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_blocking_cr50_smoke_r11_20260502",
+    "command": "python tools/gpu_serial_run.py --name hfb91-blocking-cr50-smoke-r14 -- python tools/gogny_truth_set.py run --exe /tmp/hfbtho_gpu_hfb91_blocking_r14 --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_blocking_cr50_smoke_r14_20260502",
     "status": 0,
     "solver_status": "ended_without_errors",
-    "elapsed_sec": 18.6,
-    "ehfb": -542.724909,
+    "elapsed_sec": 9.6,
+    "ehfb": -542.724908,
     "gpu_shape": "sustained",
-    "h2d_mib": 0.177,
-    "d2h_mib": 20.232
+    "h2d_mib": 0.168,
+    "d2h_mib": 11.101
   },
-  "safe_trace_boundary": {
-    "command": "python tools/gpu_serial_run.py --name hfb91-cr51-blockn-gpu-overlap-trace-r10 -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_gpu_overlap_trace_r10_20260502",
+  "default_behavior": {
+    "state": "cpu_owned_fallback_boundary",
+    "command": "python tools/gpu_serial_run.py --name hfb91-cr51-blockn-default-boundary-r14 -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking_r14 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_default_boundary_r14_20260502",
     "status": 0,
     "solver_status": "ended_without_errors",
-    "elapsed_sec": 16.1,
+    "elapsed_sec": 8.6,
     "rows": "106/106",
     "row_status": 0,
     "ehfb": -552.739449,
+    "energy_diff": 0,
+    "gpu_shape": "tiny_bursts",
+    "h2d_mib": 0.0,
+    "d2h_mib": 0.0,
+    "selected_neutron_block": "block=4 state=1 Eqp=2.40443339 Dqpe=0.37705553 Ovlp=1.00000000 label=3-[3,2,1]",
+    "final_observable_compare_command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run default=audit_runs/hfb91_cr51_blockn_default_boundary_r14_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
     "overall_max_abs_diff_vs_cpu": 0.0,
     "selected_component_max_deltas": {
       "requested_part_numbers": 0.0,
@@ -60,7 +59,17 @@
       "finite_range_total": 0.0,
       "finite_range_pairing": 0.0,
       "total_energy": 0.0
-    },
+    }
+  },
+  "safe_trace_boundary": {
+    "command": "python tools/gpu_serial_run.py --name hfb91-cr51-blockn-gpu-overlap-trace-r10 -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_gpu_overlap_trace_r10_20260502",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 16.1,
+    "rows": "106/106",
+    "row_status": 0,
+    "ehfb": -552.739449,
+    "overall_max_abs_diff_vs_cpu": 0.0,
     "residency_evidence": {
       "gpu_shape": "tiny_bursts",
       "active10_pct": 0.0,
@@ -71,27 +80,32 @@
       "interpretation": "The default-off blocking HFB opt-in becomes eligible at the logical blocking gate, but the existing WEL/restart safety guard prevents device HFB and overlap scoring for the specific-blocking path."
     }
   },
-  "rejected_experimental_wel_exception": {
-    "committed": false,
-    "command": "python tools/gpu_serial_run.py --name hfb91-cr51-blockn-gpu-overlap-trace-r11 -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_gpu_overlap_trace_r11_20260502",
-    "status": -11,
-    "solver_status": "ended_marker_missing",
-    "elapsed_sec": 15.0,
-    "rows": "62/106",
+  "rejected_wel_device_hfb_trace": {
+    "committed": true,
+    "command": "python tools/gpu_serial_run.py --name hfb91-cr51-blockn-wel-trace-r14 -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking_r14 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_wel_trace_r14_20260502",
+    "status": 0,
+    "solver_status": "error_marker_seen",
+    "elapsed_sec": 25.5,
+    "rows": "83/106",
     "row_status": 1,
     "reported_energy": -542.724908,
     "energy_diff": 10.014541,
-    "gpu_shape": "tiny_bursts",
+    "gpu_shape": "bursty",
     "h2d_mib": 0.0,
-    "d2h_mib": 0.039,
+    "d2h_mib": 16.557,
     "top_transfers": [
-      "D2H:hfbdiag.qp_v_columns:0.019MiB/17x",
-      "D2H:hfbdiag.qp_u_columns:0.019MiB/17x",
-      "D2H:hfbdiag.qp_eigenvalues:0.001MiB/17x"
+      "D2H:hfbdiag.qp_v_columns:8.0MiB/7140x",
+      "D2H:hfbdiag.qp_u_columns:8.0MiB/7140x",
+      "D2H:hfbdiag.qp_eigenvalues:0.5MiB/7140x"
     ],
-    "trace": "use_device=T qp_sync=T; first active branch was qp_columns with live_sync=F for all 17 neutron blocks at iter=1 inner=0",
-    "failure": "SIGSEGV in __hfbtho_solver_MOD_hfbdiag before a blocking result was produced",
-    "interpretation": "Allowing device HFB across the WEL/restart boundary is not safe for specific blocking. The next repair must localize the WEL-backed QP-column lifecycle, allhfb/blocked-reference ownership, and live-sync condition before enabling GPU overlap scoring."
+    "trace": {
+      "initial_unready_gate": "[BLOCK_GPU_SCORE_GATE] iter=1 it=1 inner=0 ib=4 keyblo=1 reason=qp_device_block_not_live_synced",
+      "overlap_score_calls": 419,
+      "overlap_score_compare_max_delta": 0.0,
+      "selected_neutron_block": "block=4 state=3 Eqp=0.00000000 Dqpe=-0.00000000 Ovlp=1.00000000 label=3-[3,2,1]",
+      "end_marker": "STOP: in iter(), iter_fail=420 exceeds iter_fail_max=400"
+    },
+    "interpretation": "The WEL-backed device-HFB/QP-column diagnostic no longer crashes, and the GPU overlap scores match the CPU overlap formula for the same device-produced QP columns. The run is still physics-invalid: it selects the wrong blocked state trajectory and stops at iter_fail=420 with 83/106 rows and +10.014541 energy error. This localizes the next blocker to WEL-backed QP-column/allhfb/blocked-reference production or handoff before candidate scoring, not to the overlap-score CUDA bridge."
   },
-  "acceptance_interpretation": "HFB-91 is not complete: odd-A/odd-odd automatic or specific blocking GPU residency, candidate-scan speedup, and default promotion remain blocked. This issue records a safe default-off diagnostic gate and a precise rejected WEL-backed QP-column device-HFB attempt."
+  "acceptance_interpretation": "HFB-91 is not complete: odd-A/odd-odd automatic or specific blocking GPU residency, candidate-scan speedup, and default promotion remain blocked. This issue records a safe default-off diagnostic gate, fixes a debug-only comparison crash, and narrows the rejected WEL-backed blocking path to the QP-column/allhfb trajectory before overlap scoring."
 }

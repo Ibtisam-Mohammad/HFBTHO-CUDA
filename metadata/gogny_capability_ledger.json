@@ -276,7 +276,7 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-12/HFB-13/HFB-41 establish CPU-owned specific-blocking fallback coverage with selected blocked levels and overlaps. HFB-91 adds a default-off blocking HFB/QP diagnostic gate and localizes the next blocker: the Cr51 specific-blocking path is WEL/restart-backed, so the existing safety guard prevents device HFB/overlap scoring; an experimental WEL exception reached device QP-column transfers but segfaulted in hfbdiag before producing a blocking result. Automatic blocking and GPU-resident candidate selection remain future work."
+      "evidence": "HFB-12/HFB-13/HFB-41 establish CPU-owned specific-blocking fallback coverage with selected blocked levels and overlaps. HFB-91 adds a default-off blocking HFB/QP diagnostic gate and localizes the next blocker: the Cr51 specific-blocking path is WEL/restart-backed, so the default safety guard prevents device HFB/overlap scoring; an explicit WEL diagnostic no longer crashes after the debug compare scratch repair, and GPU overlap scores match CPU overlap math for the same device-produced QP columns, but the device-HFB/QP-column trajectory remains physics-invalid (`83/106`, `iter_fail=420`, wrong selected state/energy). Automatic blocking and GPU-resident candidate selection remain future work."
     },
     {
       "id": "finite_temperature",
@@ -431,8 +431,8 @@
     {
       "id": "blocking_wel_backed_device_hfb_overlap_scoring",
       "state": "blocked_not_promoted",
-      "evidence": "HFB-91 shows Cr51 specific odd-neutron blocking stays row-clean and component-clean as a CPU-owned default boundary, but the default-off blocking HFB/QP opt-in is stopped by the WEL/restart guard (`wel=T readwel_full=F use_device=F`). A rejected uncommitted WEL exception reached `qp_columns` device-HFB transfers (`D2H=0.039 MiB`) and then segfaulted in `hfbdiag` at `62/106` rows with a wrong reported energy.",
-      "next_action": "Keep blocking defaults CPU-owned. Before any overlap-score or automatic-blocking GPU residency claim, repair or shadow the WEL-backed QP-column/allhfb/blocked-reference lifecycle and prove row, selected-state, component, timing, transfer, and residency gates."
+      "evidence": "HFB-91 shows Cr51 specific odd-neutron blocking stays row-clean and component-clean as a CPU-owned default boundary (`106/106`, `overall_max_abs_diff_vs_cpu=0`, H2D/D2H `0.000/0.000 MiB`). The default-off WEL diagnostic reaches `qp_columns` device-HFB and GPU overlap scoring without SIGSEGV after the compare-scratch fix; 419 `[BLOCK_GPU_COMPARE]` records report `max|gpu-cpu|=0`, but the path is still rejected with `error_marker_seen`, `83/106` rows, `+10.014541` energy error, and wrong selected neutron state `block=4 state=3` instead of CPU `block=4 state=1`.",
+      "next_action": "Keep blocking defaults CPU-owned. Before any overlap-score or automatic-blocking GPU residency claim, repair or shadow WEL-backed QP-column/allhfb/blocked-reference production and selected-state handoff before candidate scoring; the overlap-score CUDA bridge is not the current first blocker."
     },
     {
       "id": "mirror_none_transfer_only_promotion",

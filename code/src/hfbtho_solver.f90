@@ -1749,7 +1749,7 @@ Contains
                                          qpvec_shadow_target_matches, qpvec_device_sync_is_enabled, &
 		                                 qpvec_column_shadow_target_matches, qpvec_column_shadow_column_target, qpvec_column_shadow_is_enabled, &
 		                                 rkak_golden_mode_is_enabled, qpvec_shadow_is_enabled, block_golden_target_matches, block_golden_handle, &
-		                                   block_gpu_takeover_is_enabled, block_gpu_compare_is_enabled, hfbdiag_gpu_is_enabled, block_hfbdiag_gpu_is_enabled, hfbdiag_gpu_large_is_enabled, &
+	                                   block_gpu_takeover_is_enabled, block_gpu_compare_is_enabled, hfbdiag_gpu_is_enabled, block_hfbdiag_gpu_is_enabled, block_hfbdiag_wel_trace_is_enabled, hfbdiag_gpu_large_is_enabled, &
 		                                   force_cpu_densit_is_enabled, hfbdiag_gpu_large_device_qp_is_enabled, metadata_rkak_shadow_is_enabled, &
 		                                   metadata_rkak_shadow_target_matches, hfbdiag_trace_is_enabled, densit_gpu_large_is_enabled, &
                                            gogny_residency_trace_is_enabled, read_wel_full_device_loop_is_enabled, &
@@ -1788,7 +1788,8 @@ Contains
                    thermal_rkak_contrib_trace_enabled_local, thermal_rkak_contrib_trace_this_block, &
                    large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, &
                    gogny_residency_trace_enabled_local, projection_like_runtime, blocking_hfbdiag_gpu_optin, &
-                   qpvec_column_shadow_ready, negative_coulomb_cpu_owned, read_wel_full_device_loop_active, read_wel_feedback_trace_active
+                   qpvec_column_shadow_ready, negative_coulomb_cpu_owned, read_wel_full_device_loop_active, read_wel_feedback_trace_active, &
+                   block_hfbdiag_wel_trace_active, block_qp_device_block_ready
     Character(Len=1) :: char1,char2,char3
     Integer(ipr) :: iw,i0,ibiblo,ier,i,k,k0,kl,lc,ib,nd,nhfb,n1,n2,kaib,m,ndk,nd1,nd2,kdib,k1,k2,id1,id2,n12, &
                     n21,ntz,nhhph,nhhpp,ibro,i_uv,i_eqp,tid,IL,IU,NUMFOU,jlwork,jalwork,ldw,ldi,ii,jj,counter,ibro_end
@@ -1854,6 +1855,8 @@ Contains
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
     read_wel_feedback_trace_active = finite_range .And. wel_file_read_attempted .And. read_wel_feedback_trace_in_range(iiter)
+    block_hfbdiag_wel_trace_active = .False.
+    block_qp_device_block_ready = .False.
     blocking_hfbdiag_gpu_optin = .False.
     qpvec_device_sync_enabled = .False.
     qpvec_column_shadow_enabled = .False.
@@ -1878,8 +1881,10 @@ Contains
     gpu_alnorm = zero
 #if(USE_GPU==1)
     blocking_hfbdiag_gpu_optin = Any(nkblo_INI /= 0) .And. block_hfbdiag_gpu_is_enabled() .And. (iparenti(it) /= 0)
+    block_hfbdiag_wel_trace_active = blocking_hfbdiag_gpu_optin .And. wel_file_read_attempted .And. &
+         (.Not. read_wel_full_device_loop_active) .And. block_hfbdiag_wel_trace_is_enabled()
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
-         (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. (numberCons == 0) .And. &
+         (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active) .And. (numberCons == 0) .And. &
          (.Not. projection_like_runtime) .And. &
          ((.Not. Any(nkblo_INI /= 0)) .Or. blocking_hfbdiag_gpu_optin)) use_device_hfb_build = .True.
     ! Negative Coulomb Gaussian/mixed branches still need strict trajectory
@@ -1891,12 +1896,13 @@ Contains
     If(use_device_hfb_build .And. icanon == 0) block_gpu_takeover_enabled = block_gpu_takeover_is_enabled()
     If(use_device_hfb_build .And. icanon == 0) block_gpu_compare_enabled = block_gpu_compare_is_enabled()
     If(hfbdiag_trace_enabled_local .And. Any(nkblo_INI /= 0)) Then
-       Write(*,'(a,9(a,i0,1x),9(a,l1,1x))') '[BLOCK_HFBDIAG_GATE]', &
+       Write(*,'(a,9(a,i0,1x),10(a,l1,1x))') '[BLOCK_HFBDIAG_GATE]', &
             'iter=', iiter, 'it=', it, 'iparenti=', iparenti(it), 'keyblo=', keyblo(it), &
             'nkblo_ini=', nkblo_INI(it,1), 'icanon=', icanon, 'numberCons=', numberCons, &
             'n00=', n00, 'debug_solver=', debug_solver, 'block_optin=', blocking_hfbdiag_gpu_optin, &
             'hfbdiag_gpu=', hfbdiag_gpu_is_enabled(), 'temp=', switch_on_temperature, 'wel=', wel_file_read_attempted, &
             'readwel_full=', read_wel_full_device_loop_active, 'projection=', projection_like_runtime, &
+            'block_wel_trace=', block_hfbdiag_wel_trace_active, &
             'force_cpu_densit=', force_cpu_densit_is_enabled(), 'use_device=', use_device_hfb_build, &
             'qp_sync=', qpvec_device_sync_enabled
        Call Flush(6)
@@ -2408,6 +2414,7 @@ Contains
                 If (qpvec_live_sync_enabled) Then
                    Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier, &
                         d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+                   If(ier == 0 .And. blocking_hfbdiag_gpu_optin .And. (ib == ibiblo)) block_qp_device_block_ready = .True.
                 Else
                    Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier)
                 End If
@@ -2467,6 +2474,7 @@ Contains
              Else If (qpvec_live_sync_enabled) Then
                 Call gpu_diagonalize_brin_block(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, eigenf, eigenv, ier, &
                      d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+                If(ier == 0 .And. blocking_hfbdiag_gpu_optin .And. (ib == ibiblo)) block_qp_device_block_ready = .True.
              Else
                 Call gpu_diagonalize_brin_block(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, eigenf, eigenv, ier)
              End If
@@ -2905,12 +2913,30 @@ Contains
                 block_overlap_shadow = zero
                 blocked_ref_shadow = hfb1(1:2*nd,it)
              End If
-             block_gpu_scoring_active = block_gpu_takeover_enabled .And. qpvec_device_sync_enabled .And. use_device_hfb_build
+             block_gpu_scoring_active = block_gpu_takeover_enabled .And. qpvec_device_sync_enabled .And. use_device_hfb_build .And. &
+                  block_qp_device_block_ready .And. (ib == ibiblo)
+             If(block_gpu_takeover_enabled .And. qpvec_device_sync_enabled .And. use_device_hfb_build .And. &
+                  (ib == ibiblo) .And. (.Not. block_qp_device_block_ready) .And. hfbdiag_trace_enabled_local) Then
+                Write(*,'(a,5(a,i0,1x),a)') '[BLOCK_GPU_SCORE_GATE]', 'iter=', iiter, 'it=', it, &
+                     'inner=', inner(it), 'ib=', ib, 'keyblo=', keyblo(it), 'reason=qp_device_block_not_live_synced'
+                Call Flush(6)
+             End If
              If(block_gpu_scoring_active) Then
                 If(Allocated(block_overlap_gpu)) Deallocate(block_overlap_gpu)
                 Allocate(block_overlap_gpu(blocross(it)))
                 block_overlap_gpu = zero
+                If(hfbdiag_trace_enabled_local) Then
+                   Write(*,'(a,8(a,i0,1x),a,l1)') '[BLOCK_GPU_SCORE_CALL]', 'iter=', iiter, 'it=', it, &
+                        'inner=', inner(it), 'ib=', ib, 'nd=', nd, 'ncols=', blocross(it), &
+                        'uv_offset=', qpvec_block_uv_offset, 'keyblo=', keyblo(it), 'ready=', block_qp_device_block_ready
+                   Call Flush(6)
+                End If
                 Call gpu_blocking_overlap_scores(nd, blocross(it), qpvec_block_uv_offset, d_RVqp_active, d_RUqp_active, hfb1(1:2*nd,it), block_overlap_gpu)
+                If(hfbdiag_trace_enabled_local) Then
+                   Write(*,'(a,5(a,i0,1x))') '[BLOCK_GPU_SCORE_DONE]', 'iter=', iiter, 'it=', it, &
+                        'inner=', inner(it), 'ib=', ib, 'ncols=', blocross(it)
+                   Call Flush(6)
+                End If
              End If
              ! overlap between new and old blocked levels
              s3=zero
@@ -2932,6 +2958,8 @@ Contains
                 If(Allocated(block_overlap_shadow)) block_overlap_shadow(n1)=s1
              End Do
              If(block_gpu_scoring_active .And. block_gpu_compare_enabled) Then
+                If(.Not. Allocated(block_overlap_shadow)) Allocate(block_overlap_shadow(blocross(it)))
+                block_overlap_shadow = zero
                 Do n1=1,blocross(it)
                    ndk=n1+nd; s1=zero
                    Do n2=1,nd
