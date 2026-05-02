@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-93",
-  "updated_utc": "2026-05-02T12:06:55Z",
+  "latest_issue": "HFB-94",
+  "updated_utc": "2026-05-02T12:11:57Z",
   "purpose": "Single machine-readable Gogny capability ledger for governor task selection and promotion gating.",
   "source_of_truth": {
     "roadmap": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
@@ -67,6 +67,16 @@
     ],
     "promotion_scope": "Opt-in speed-layer evidence for tested large even-even no-Coulomb D1S paths only.",
     "non_promotion_rule": "CUDA graphs, allocation-lifetime rewrites, guarded mirror_none timing deltas, fallback variants, row-drifting variants, and debug traces are not default-promotion evidence without fresh row/final-observable/component, timing, memory, transfer, and residency gates."
+  },
+  "publication_promotion_gate": {
+    "issue": "HFB-94",
+    "metadata": "metadata/hfb94_publication_promotion_gate.json",
+    "full_publication_promotion_ready": false,
+    "full_serialized_campaign_executed": false,
+    "dry_run_cases": 35,
+    "dry_run_fallback_expected_cases": 27,
+    "accepted_speedup_scope": "Reviewed opt-in large even-even D1S evidence only.",
+    "remaining_gate": "Strict neck/fission and THO/projection coverage plus non-promoted residency boundaries must be resolved before launching or publishing a final full-suite promotion campaign."
   },
   "status_definitions": {
     "cpu_baseline": "CPU-authoritative baseline exists and can be used for comparison.",
@@ -490,6 +500,12 @@
       "state": "rejected",
       "evidence": "HFB-93 records accepted opt-in large-D1S speed-layer evidence for stream4 queue-all plus greedy balance: Zr100 186.5 s with 46/46 rows and active10 90.4%, Sn120 330.1 s with 94/94 rows and active10 95.2%, and run_000014-style composition evidence at 350.8 s. These are not broad default-promotion evidence and do not cover fallback, row-drifting, or non-D1S variants.",
       "next_action": "Default speed-layer promotion requires current-source Sn/Zr/run_000014-style serialized validation plus memory, transfer, residency, and remaining brout/brin bridge decisions."
+    },
+    {
+      "id": "publication_full_suite_before_gate_ready",
+      "state": "rejected",
+      "evidence": "HFB-94 dry-run planning resolves 35 campaign cases, 27 of which are fallback-expected, while coverage still reports missing strict Gogny neck/fission and THO/projection targets. The only accepted speedup table is the already-reviewed opt-in large even-even D1S evidence.",
+      "next_action": "Do not run or publish a final full-suite promotion campaign until missing coverage and non-promoted fallback/row-drift boundaries are resolved."
     }
   ],
   "governor_selection_rules": [
@@ -498,6 +514,7 @@
     "Treat HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NORM and HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS as debug bridge flags only; they require an explicit READ/WEL Broyden debug context and never count as production GPU-reduction evidence.",
     "Treat final-only CPU reporting as an allowed publication boundary only when explicitly labeled; never use it as speedup, hot-loop residency, or default-promotion evidence.",
     "Treat stream4 queue-all plus greedy balance as the current opt-in large-D1S speed-layer baseline, not a broad default; require fresh current-source validation before CUDA graph, allocation-lifetime, or default-speed promotion issues.",
+    "Do not dispatch a publication full-suite promotion campaign while the planner still resolves most cases to fallback-expected tiers or coverage has missing strict Gogny targets.",
     "Do not schedule a speedup/promotion issue from a fallback-boundary, shadow-debug, or rejected capability entry.",
     "A candidate default-promotion issue must name the exact capability id, accepted cases, row/final-observable/component gates, residency owner trace, timing baseline, and excluded variants.",
     "If evidence conflicts, trust the newest checked-in roadmap/metadata entry and require a fresh CPU-authoritative comparison."

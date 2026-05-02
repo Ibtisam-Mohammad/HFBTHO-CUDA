@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-94",
+  "updated_utc": "2026-05-02T12:11:57Z",
+  "classification": "publication_full_suite_gate_not_ready",
+  "source_code_changes": false,
+  "build_required": false,
+  "gpu_validation_run": false,
+  "full_serialized_campaign_executed": false,
+  "full_publication_promotion_ready": false,
+  "default_promotion": false,
+  "speedup_claim": "accepted only for already-reviewed opt-in large even-even D1S evidence",
+  "gpu_residency_completion": false,
+  "commands": {
+    "coverage": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny | rg 'Coverage gaps|missing_case|force-family|physics-variant|large-even-even|small-even-even|final-observables'",
+    "stream4_fast_large_dry_run": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stream4-fast-large-candidate --dry-run --output-root audit_runs/hfb94_publication_gate_dryrun_20260502",
+    "stable_core_dry_run": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --dry-run --output-root audit_runs/hfb94_stable_core_dryrun_20260502"
+  },
+  "coverage_result": {
+    "coverage_gaps": "2/25",
+    "missing_targets": [
+      "physics-variant:neck-fission",
+      "physics-variant:tho-projection"
+    ],
+    "large_even_even": "ready, 2 strict Gogny cases, 1 usable baseline in coverage output",
+    "small_even_even": "ready, 14 strict Gogny cases, 14 usable baselines",
+    "final_observables": "ready, 23 strict Gogny cases, 21 usable baselines",
+    "interpretation": "The coverage gate is not publication-complete because strict Gogny neck/fission and THO/projection cases are still missing."
+  },
+  "dry_run_summary": {
+    "campaign_cases": 35,
+    "fallback_expected_cases": 27,
+    "nonfallback_cases": 8,
+    "nonfallback_cases_by_class": {
+      "small_or_medium_promoted_default_gpu": 4,
+      "branch_specific_coulomb_gpu_audit_required": 2,
+      "large_even_even_stable_fast_option": 2
+    },
+    "fallback_or_runtime_expected_by_class": {
+      "unpromoted_runtime_fallback": 23,
+      "runtime_fallback_expected": 4
+    },
+    "interpretation": "Running the full matrix now would mostly produce fallback-boundary evidence. It would not be a publication-grade promotion campaign."
+  },
+  "accepted_speedup_table": [
+    {
+      "case": "zr100_n20_gogny_nocoul",
+      "accepted_scope": "opt-in large even-even D1S stream4 queue-balanced speed layer",
+      "cpu_baseline_sec": 591.9,
+      "gpu_candidate_sec": 186.5,
+      "accepted_speedup": 3.174,
+      "rows": "46/46",
+      "row_status": 0,
+      "final_energy_delta": -9.99999883788e-7,
+      "gpu_shape": "sustained",
+      "active10_pct": 90.4,
+      "max_memory_mib": 4858,
+      "h2d_mib": 2.323,
+      "d2h_mib": 6.567,
+      "promotion_decision": "accepted opt-in speed evidence; not broad default promotion"
+    },
+    {
+      "case": "sn120_d1s_n20_nocoul",
+      "accepted_scope": "opt-in large even-even D1S stream4 queue-balanced speed layer",
+      "cpu_baseline_sec": 1243.5,
+      "gpu_candidate_sec": 330.1,
+      "accepted_speedup": 3.767,
+      "rows": "94/94",
+      "row_status": 0,
+      "final_energy_delta": -1.99999999495e-6,
+      "gpu_shape": "sustained",
+      "active10_pct": 95.2,
+      "max_memory_mib": 4850,
+      "h2d_mib": 2.393,
+      "d2h_mib": 9.297,
+      "promotion_decision": "accepted opt-in speed evidence; not broad default promotion"
+    },
+    {
+      "case": "run_000014_style_large_d1s",
+      "accepted_scope": "composition evidence only",
+      "gpu_candidate_sec": 350.8,
+      "gpu_shape": "sustained",
+      "h2d_mib": 2.393,
+      "d2h_mib": 8.364,
+      "promotion_decision": "not default-promotion evidence until a current-source rerun resolves the old extracted-reference row-count mismatch"
+    }
+  ],
+  "remaining_non_promoted_paths": [
+    "non-D1S force-family finite-range GPU fields: D1, D1p, D1N, READ",
+    "READ/WEL device-field and device-Broyden strict-row paths",
+    "finite-temperature full thermal loop and weak-pairing default promotion",
+    "odd-A/odd-odd automatic blocking and WEL-backed blocking device-HFB scoring",
+    "constraint, neck, fission, projection, localization, THO, and collective extras",
+    "negative Coulomb branches beyond accepted branch-specific gates",
+    "guarded mirror_none, CUDA graphs, allocation-lifetime changes, and debug shadow paths"
+  ],
+  "publication_gate_decision": {
+    "accepted": [
+      "The gate records a concise accepted speedup table for reviewed large even-even D1S opt-in evidence.",
+      "The dry-run planner proves the matrix still contains many fallback-expected paths and should not be advertised as a full publication promotion suite.",
+      "No fallback-only timing, shadow-only trace, row-drifting opt-in, or unreviewed generated artifact is promoted."
+    ],
+    "rejected": [
+      "No final full-suite publication campaign was launched because the dry-run and coverage gates show the suite is not promotion-ready.",
+      "No broad Gogny residency completion or default speedup claim is made.",
+      "No generated golden artifact is accepted or committed."
+    ],
+    "next_gate": "Resolve missing strict Gogny neck/fission and THO/projection coverage, settle remaining non-promoted residency boundaries, then run the full matrix one case at a time through tools/gpu_serial_run.py with component/final-observable comparisons before any publication-grade promotion claim."
+  }
+}
