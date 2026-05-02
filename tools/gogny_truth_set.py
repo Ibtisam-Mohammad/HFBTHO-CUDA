@@ -920,6 +920,13 @@ def parse_energy(output: Path) -> str:
     return energy
 
 
+def is_finite_number(value: str) -> bool:
+    try:
+        return math.isfinite(float(value.replace("D", "E").replace("d", "e")))
+    except ValueError:
+        return False
+
+
 def count_iteration_rows(output: Path) -> int:
     if not output.exists():
         return 0
@@ -939,11 +946,51 @@ def normalized_iteration_rows(output: Path) -> list[str]:
     return rows
 
 
-def solver_status(output: Path) -> str:
+FATAL_GPU_MARKERS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bCUDA\s+Error\b", re.IGNORECASE),
+    re.compile(r"\billegal memory access\b", re.IGNORECASE),
+    re.compile(r"\bcuSolver error\b", re.IGNORECASE),
+    re.compile(r"\bcusolver\w*\s+failed\b", re.IGNORECASE),
+    re.compile(r"\bCUSOLVER_STATUS_[A-Z_]+", re.IGNORECASE),
+    re.compile(r"\bCUBLAS_STATUS_[A-Z_]+", re.IGNORECASE),
+    re.compile(r"\bgpu_dsyevd\b.*\binfo\s*=\s*[-+]?[1-9]\d*\b", re.IGNORECASE),
+    re.compile(r"\bcuSolver\b.*\binfo\s*=\s*[-+]?[1-9]\d*\b", re.IGNORECASE),
+)
+NONFINITE_MARKER = re.compile(r"\b(?:nan|NaN|Inf|Infinity)\b")
+
+
+def validation_log_paths(output: Path, run_dir: Path | None = None) -> list[Path]:
+    paths = [output]
+    if run_dir is not None:
+        for name in ("hfbtho.out", "thoout.dat", "run.log", "stderr.log"):
+            path = run_dir / name
+            if path not in paths:
+                paths.append(path)
+    return paths
+
+
+def validation_failure_status(output: Path, run_dir: Path | None = None) -> str:
+    for path in validation_log_paths(output, run_dir):
+        if not path.exists():
+            continue
+        text = path.read_text(errors="replace")
+        if any(pattern.search(text) for pattern in FATAL_GPU_MARKERS):
+            return "fatal_marker_seen"
+        if NONFINITE_MARKER.search(text):
+            return "nan_marker_seen"
+    return ""
+
+
+def solver_status(output: Path, run_dir: Path | None = None) -> str:
+    validation_status = validation_failure_status(output, run_dir)
+    if validation_status:
+        return validation_status
     if not output.exists():
         return "missing"
     text = output.read_text(errors="replace")
     if "HFBTHO_SOLVER ended without errors" in text:
+        if not is_finite_number(parse_energy(output)):
+            return "missing_final_energy"
         return "ended_without_errors"
     if "ERROR" in text or "STOP" in text:
         return "error_marker_seen"
@@ -1372,7 +1419,7 @@ def run_case(
         "restart_seed_source": restart_seed_source,
         "restart_seed_sha256": restart_seed_sha256,
         "status": str(status),
-        "solver_status": solver_status(run_output),
+        "solver_status": solver_status(run_output, run_dir),
         "start": start_iso,
         "end": end_iso,
         "elapsed_sec": f"{elapsed:.1f}",

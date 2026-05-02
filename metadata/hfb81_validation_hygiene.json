@@ -1,0 +1,74 @@
+{
+  "issue": "HFB-81",
+  "title": "Residency milestone: fatal GPU error and NaN validation hygiene",
+  "date_utc": "2026-05-02",
+  "classification": "validation_fatal_error_hygiene",
+  "source_code_changes": true,
+  "default_promotion": false,
+  "speedup_evidence": false,
+  "gpu_residency_completion": false,
+  "changed_files": [
+    "tools/gogny_truth_set.py",
+    "tools/test_gogny_validation_hygiene.py",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json",
+    "metadata/hfb81_validation_hygiene.json"
+  ],
+  "implemented_guards": {
+    "fatal_log_sources": [
+      "hfbtho.out",
+      "thoout.dat",
+      "run.log",
+      "stderr.log"
+    ],
+    "fatal_gpu_markers": [
+      "CUDA Error",
+      "illegal memory access",
+      "cuSolver error",
+      "cusolver* failed",
+      "CUSOLVER_STATUS_*",
+      "CUBLAS_STATUS_*",
+      "gpu_dsyevd info nonzero",
+      "cuSolver info nonzero"
+    ],
+    "nonfinite_markers": [
+      "NaN",
+      "nan",
+      "Inf",
+      "Infinity"
+    ],
+    "missing_final_energy_status": "missing_final_energy",
+    "fatal_marker_status": "fatal_marker_seen",
+    "nan_marker_status": "nan_marker_seen"
+  },
+  "acceptance_interpretation": {
+    "solver_summary_gate": "tools/gogny_truth_set.py now reports solver_status != ended_without_errors when a run log contains fatal CUDA/cuSOLVER markers, non-finite output markers, or an ended run lacks a finite tEnergy ehfb.",
+    "run_exit_gate": "The run and campaign commands already propagate any solver_status != ended_without_errors to a nonzero suite status; the new statuses therefore block validation and promotion evidence even if the executable return code is 0.",
+    "promotion_gate": "Promotion-gate logic already requires status=0, solver_status=ended_without_errors, finite energy_diff/direct energy, rows, final-observable, and component gates. The HFB-81 statuses make contaminated runs fail at the earliest solver-status gate."
+  },
+  "failure_path_test": {
+    "command": "python tools/test_gogny_validation_hygiene.py",
+    "status": 0,
+    "tests": 6,
+    "covered_cases": [
+      "clean ended run with finite energy remains ended_without_errors",
+      "CUDA Error in stderr.log becomes fatal_marker_seen",
+      "cuSolver error in run.log becomes fatal_marker_seen",
+      "NaN final energy becomes nan_marker_seen",
+      "ended run without tEnergy ehfb becomes missing_final_energy",
+      "run_case marks a process that exits 0 with CUDA stderr contamination as fatal_marker_seen"
+    ]
+  },
+  "additional_validation": [
+    {
+      "command": "python -m py_compile tools/gogny_truth_set.py tools/test_gogny_validation_hygiene.py",
+      "status": 0
+    },
+    {
+      "command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json compare --baseline-summary audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/suite_summary.tsv --candidate-summary audit_runs/hfb14_cr50_coulomb_gpu_matrix_20260430/suite_summary.tsv | head -12",
+      "status": 0,
+      "interpretation": "Existing clean-ended artifacts still parse and compare; HFB-14 negative Coulomb physics failures remain visible through energy and row/component gates rather than being reclassified as CUDA/cuSOLVER failures."
+    }
+  ],
+  "promotion_boundary": "HFB-81 is validation hygiene only. It makes contaminated logs fatal for evidence collection, but it does not promote any Gogny GPU path."
+}

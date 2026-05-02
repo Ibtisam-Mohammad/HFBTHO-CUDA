@@ -813,6 +813,7 @@ it is not a default-promotion decision by itself.
 - [ ] Complete physics-variant matrix for Coulomb, constraints, blocking, finite temperature, restart, fission, weak pairing, and final-observable paths.
 - [x] Add automated "case missing required baseline" reporting.
 - [x] Add executable hash and git commit hash to each summary row.
+- [x] Make fatal CUDA/cuSOLVER markers, non-finite output markers, and missing final energies validation-fatal before promotion evidence can be accepted.
 
 2026-04-28 update: `tools/gogny_truth_set.py coverage` now reports required truth-set slots with `ready`,
 `missing_case`, or `missing_reference` status. The default scope is intentionally strict Gogny coverage:
@@ -828,6 +829,8 @@ evidence only; they are not GPU-residency promotion evidence.
 2026-04-30 HFB-19 verification: `python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --output audit_runs/hfb19_coverage_20260430/coverage.tsv` exits `0` in `0.83 s` and writes a TSV report. The companion `--fail-on-missing` check exits `1` in `0.75 s` with the same useful report and, at that time, `Coverage gaps: 6/25` for `READ`, `neck-fission`, `odd-odd`, `restart`, `weak-pairing`, and `tho-projection`. HFB-41 closes the `odd-odd` strict-coverage slot; the current missing slots are `READ`, `neck-fission`, `restart`, `weak-pairing`, and `tho-projection`.
 
 2026-05-01 HFB-42 verification: `python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny | rg 'weak-pairing|finite-temperature|Coverage gaps|physics-variant'` reports `physics-variant weak-pairing` as `ready` through `ca48_d1s_n08_temp_t05_weakpair` and `Coverage gaps: 4/25`. The current missing slots are `READ`, `neck-fission`, `restart`, and `tho-projection`.
+
+2026-05-02 HFB-81 validation hygiene: tracked machine-readable evidence is in `metadata/hfb81_validation_hygiene.json`. `tools/gogny_truth_set.py` now scans `hfbtho.out`, `thoout.dat`, `run.log`, and `stderr.log` before accepting `solver_status=ended_without_errors`; CUDA/cuSOLVER fatal markers (`CUDA Error`, illegal memory access, `cuSolver error`, nonzero cuSOLVER info, `CUSOLVER_STATUS_*`, `CUBLAS_STATUS_*`), non-finite output markers (`NaN`, `Inf`), and ended runs without a finite `tEnergy: ehfb` are reported as `fatal_marker_seen`, `nan_marker_seen`, or `missing_final_energy`. The run/campaign commands already treat any non-clean `solver_status` as a nonzero suite result, and promotion-gate logic already requires clean solver status plus finite energy/final-observable/component gates, so contaminated outputs cannot be accepted as promotion or golden evidence. Failure-path validation `python tools/test_gogny_validation_hygiene.py` passes 6 tests covering clean output, CUDA stderr failure, cuSolver run-log failure, NaN energy, missing final energy, and a fake executable that exits `0` while emitting CUDA stderr contamination; the fake run is summarized as `status=0` but `solver_status=fatal_marker_seen`, which is validation-fatal. `python -m py_compile tools/gogny_truth_set.py tools/test_gogny_validation_hygiene.py` also passes. This is validation hygiene only and promotes no GPU path.
 
 ### Phase 1: Instrumentation
 

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-48",
-  "updated_utc": "2026-05-02T12:32:00Z",
+  "latest_issue": "HFB-81",
+  "updated_utc": "2026-05-02T12:45:00Z",
   "purpose": "Single machine-readable Gogny capability ledger for governor task selection and promotion gating.",
   "source_of_truth": {
     "roadmap": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
@@ -31,6 +31,32 @@
       "no CUDA/cuSOLVER errors, NaNs, or rejected physics branches"
     ],
     "default_scope": "Default GPU residency remains limited to eligible D1S even-even zero-temperature paths with their branch-local gates. CPU fallback, debug shadow, row-drifting opt-ins, and final-only CPU reporting are non-promotion evidence."
+  },
+  "validation_hygiene": {
+    "issue": "HFB-81",
+    "metadata": "metadata/hfb81_validation_hygiene.json",
+    "fatal_statuses": [
+      "fatal_marker_seen",
+      "nan_marker_seen",
+      "missing_final_energy"
+    ],
+    "fatal_log_sources": [
+      "hfbtho.out",
+      "thoout.dat",
+      "run.log",
+      "stderr.log"
+    ],
+    "fatal_markers": [
+      "CUDA Error",
+      "illegal memory access",
+      "cuSolver error",
+      "CUSOLVER_STATUS_*",
+      "CUBLAS_STATUS_*",
+      "nonzero cuSOLVER info",
+      "NaN/Inf output markers",
+      "missing finite tEnergy ehfb"
+    ],
+    "promotion_gate_effect": "Any fatal status is solver_status != ended_without_errors, so run/campaign summaries return nonzero and promotion gates reject the artifact before final-observable, component, residency, or timing claims can pass."
   },
   "final_reporting_boundary": {
     "issue": "HFB-92",
