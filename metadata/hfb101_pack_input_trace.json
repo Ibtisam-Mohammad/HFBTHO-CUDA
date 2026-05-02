@@ -1,0 +1,153 @@
+{
+  "issue": "HFB-101",
+  "baseline_commit": "952c67a8e6a1a6f32819220044c5a899079d519d",
+  "kind": "default_off_trace",
+  "status": "rejected_as_completion_evidence",
+  "summary": "Added HFBTHO_BLOCK_HFBDIAG_WEL_PACK_INPUT_TRACE=1 to sample the exact device inputs consumed by pack_skyrme for active idx=1 in the unsafe HFB-101 blocking/WEL path. The trace proves active-to-block mapping and uploaded geometry are same-input clean, while the device local-field state consumed by pack is already on the rejected trajectory.",
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_gpu_pack_skyrme.cu",
+      "details": "Added gpu_trace_pack_skyrme_input(), a debug-only one-element trace helper that reproduces the pack_skyrme mapping and local-pack arithmetic for a target active index without changing the production pack kernel."
+    },
+    {
+      "file": "code/src/hfbtho_gpu_bridge.f90",
+      "details": "Added the Fortran C binding for gpu_trace_pack_skyrme_input()."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "details": "Added HFBTHO_BLOCK_HFBDIAG_WEL_PACK_INPUT_TRACE=1 under the existing unsafe HFB-101 residual/Broyden path, emitting [BLOCK_PACK_INPUT] with device-consumed mapping, selected blocking/QP metadata, geometry values/checksums, local-pack sums, and host/device geometry comparison for idx=1."
+    }
+  ],
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "passed",
+    "notes": "Existing CUDA unused-variable warnings only."
+  },
+  "smoke": {
+    "cr50": "not_rerun",
+    "reason": "The change is a default-off blocking/WEL trace helper; it does not alter the production pack kernel behavior or shared non-blocking execution unless HFBTHO_BLOCK_HFBDIAG_WEL_PACK_INPUT_TRACE=1 is explicitly set."
+  },
+  "commands": {
+    "guarded_cr51": "python tools/gpu_serial_run.py --name hfb101-pack-input-v1-cr51-guarded -- env HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_pack_input_trace_v1_cr51_guarded_20260502",
+    "optin_cr51": "python tools/gpu_serial_run.py --name hfb101-pack-input-v1-cr51-optin -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_PACK_INPUT_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DENSIT_INPUT_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_HANDOFF_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_GAMDEL_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_pack_input_trace_v1_cr51_optin_20260502",
+    "compare_guarded": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_pack_input_trace_v1_cr51_guarded_20260502/suite_summary.tsv",
+    "compare_optin": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_pack_input_trace_v1_cr51_optin_20260502/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb101_pack_input_trace_v1_cr51_guarded_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb101_pack_input_trace_v1_cr51_optin_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "guarded_cr51": {
+    "root": "audit_runs/hfb101_pack_input_trace_v1_cr51_guarded_20260502",
+    "solver_status": "ended_without_errors",
+    "rows": "106/106",
+    "row_status": 0,
+    "elapsed_sec": 9.4,
+    "energy": -552.739449,
+    "energy_diff": 0.0,
+    "gpu_shape": "tiny_bursts",
+    "max_mem_mib": 2646,
+    "h2d_mib": 0.0,
+    "d2h_mib": 0.0,
+    "final_observable_max_diff": 0.0,
+    "interpretation": "CPU-owned guarded boundary remains row-clean and unregressed."
+  },
+  "optin_cr51": {
+    "root": "audit_runs/hfb101_pack_input_trace_v1_cr51_optin_20260502",
+    "solver_status": "error_marker_seen",
+    "status": 0,
+    "rows": "83/106",
+    "row_status": 1,
+    "first_diff": "line 64 / row 1B",
+    "tail": "20B plus solver error iter_fail=414 exceeds iter_fail_max=400",
+    "elapsed_sec": 20.3,
+    "energy": -542.724908,
+    "energy_diff": 10.014541,
+    "gpu_shape": "bursty",
+    "active10_pct": 64.7,
+    "max_mem_mib": 2740,
+    "h2d_mib": 8.590,
+    "d2h_mib": 2.086,
+    "top_transfers": [
+      "H2D:hfb101.pack_geometry.qhla:2.0MiB/1x",
+      "H2D:hfb101.pack_geometry.fi2d:2.0MiB/1x",
+      "H2D:hfb101.pack_geometry.fi1z:2.0MiB/1x"
+    ],
+    "fatal_marker_seen": false,
+    "nan_marker_seen": false,
+    "final_observable_component_status": "rejected_partial_output",
+    "overall_final_max_diff_vs_cpu": 77.95,
+    "finite_range_total_delta": 77.95,
+    "total_energy_delta": 10.014541
+  },
+  "pack_input_trace_idx1": {
+    "active_mapping": {
+      "idx": 1,
+      "ib": 1,
+      "local_i": 1,
+      "n1": 1,
+      "n2": 1,
+      "nd": 25,
+      "im": 0,
+      "ja1": 1,
+      "ja2": 1,
+      "nsa": 1,
+      "nsb": 1,
+      "laplus": 1,
+      "nsab": 2
+    },
+    "blocking_metadata": {
+      "key_n": 1,
+      "key_p": 0,
+      "block_n": 4,
+      "block_p": 0,
+      "k0_n": 12,
+      "k0_p": 0,
+      "k1_n": 77,
+      "k1_p": 0,
+      "kpwi_n": 1601,
+      "kpwi_p": 0,
+      "kqp_n": 77,
+      "kqp_p": 0,
+      "ft_n": 0.0,
+      "ft_p": 0.0
+    },
+    "geometry_first_values": {
+      "device_first_y": 3.0033075389301129,
+      "device_first_qhla1": 0.15596680672159841,
+      "host_first_qhla1": 0.15596680672159841,
+      "device_first_fi1r1": -0.01672264612696189,
+      "host_first_fi1r1": -0.01672264612696189,
+      "device_first_fi1z1": -0.010956658701094461,
+      "host_first_fi1z1": -0.010956658701094461,
+      "device_first_fi2d1": -0.14810705314414657,
+      "host_first_fi2d1": -0.14810705314414657
+    },
+    "geometry_checksums": {
+      "device_sum_qhla1": 7.7685087375447628,
+      "host_sum_qhla1": 7.7685087375447628,
+      "device_sum_fi1r1": -4.6376888794469782,
+      "host_sum_fi1r1": -4.6376888794469782,
+      "device_sum_fi1z1": -3.5208488257803592,
+      "host_sum_fi1z1": -3.5208488257803592,
+      "device_sum_fi2d1": -1.2457689061457839,
+      "host_sum_fi2d1": -1.2457689061457839
+    },
+    "device_field_state": {
+      "first_vn": 19.238693520284908,
+      "first_vp": 24.890518545798113,
+      "first_vhbn": 20.330074734623324,
+      "first_vhbp": 20.330074734623324,
+      "sum_vn": 3313.4068776782888,
+      "sum_vp": 3923.7615506693046,
+      "sum_vhbn": 32528.119575396435,
+      "sum_vhbp": 32528.119575396435,
+      "device_local_sum_i0": 39.436371419686786,
+      "device_local_sum_i1": 48.012369805198936
+    },
+    "guarded_cpu_reference": {
+      "idx1_local_base": 114.34105593856724,
+      "idx1_gogny_total": -169.85023526897322,
+      "idx1_post_gogny_brout": -55.509179330406077
+    },
+    "interpretation": "Geometry upload and active mapping are not the mismatch for idx=1. The device pack consumes the intended geometry but the resident local-field values are already different from the guarded CPU trajectory, yielding the bad local base. Since RK/AK CPU-order arithmetic was already rejected, the next narrow target is the blocked-WEL field-state metadata/trajectory that produces d_vn/d_vp/d_vhbn before pack_skyrme, plus the still-wrong gamdel_gogny direct/exchange accumulation from resident state."
+  },
+  "decision": "HFB-101 remains active. Do not return to RK/AK arithmetic, Broyden/residual si, density normalization, or broad D2H bridges unless new evidence contradicts this trace. Next implementation slice should target the blocked-WEL local-field state producer feeding persistent d_vn/d_vp/d_vhbn and the finite-range gamdel_gogny metadata/state handoff for idx=1."
+}

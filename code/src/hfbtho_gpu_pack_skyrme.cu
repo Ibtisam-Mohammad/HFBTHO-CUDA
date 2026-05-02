@@ -181,6 +181,205 @@ __global__ void k_pack_skyrme(
     atomicAdd(&d_brout[i3], sum_i3);
 }
 
+__global__ void k_trace_pack_skyrme_input(
+    int nghl, int nbx, int nhhdim, int qhla_stride, int target_idx_1based,
+    int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
+    double* d_QHLA, double* d_FI1R, double* d_FI1Z, double* d_FI2D,
+    double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
+    double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
+    double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
+    double* d_vhbn, double* d_vhbp,
+    double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+    double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp,
+    double* d_out
+) {
+    int idx = target_idx_1based - 1;
+    if (idx < 0 || idx >= nhhdim) return;
+
+    int ib = find_ib(idx, d_allibro, nbx);
+    int local_i = idx - d_allibro[ib - 1];
+    int N1 = (int)((sqrt(8.0 * local_i + 1.0) + 1.0) / 2.0);
+    int N2 = local_i - N1 * (N1 - 1) / 2 + 1;
+    int nd = d_id[ib - 1];
+    int im = d_ia[ib - 1];
+    int ja1 = im + N1;
+    int ja2 = im + N2;
+    int nsa = d_ns[ja1 - 1];
+    int nsb = d_ns[ja2 - 1];
+    int ssu1 = (nsa > 0) ? nsa : 0;
+    int ssd1 = (nsa < 0) ? -nsa : 0;
+    int ssu2 = (nsb > 0) ? nsb : 0;
+    int ssd2 = (nsb < 0) ? -nsb : 0;
+    int laplus = (ib + 1) / 2;
+    double xlap = (double)laplus;
+    double xlam = xlap - 1.0;
+    double xlap2 = xlap * xlap;
+    double xlam2 = xlam * xlam;
+    int nsab = nsa + nsb;
+
+    double sum_i0 = 0.0, sum_i1 = 0.0, sum_i2 = 0.0, sum_i3 = 0.0;
+    double sum_qhla1 = 0.0, sum_qhla2 = 0.0;
+    double sum_fi1r1 = 0.0, sum_fi1r2 = 0.0;
+    double sum_fi1z1 = 0.0, sum_fi1z2 = 0.0;
+    double sum_fi2d1 = 0.0, sum_fi2d2 = 0.0;
+    double sum_vn = 0.0, sum_vp = 0.0, sum_vhbn = 0.0, sum_vhbp = 0.0;
+    double first_y = 0.0, first_qhla1 = 0.0, first_qhla2 = 0.0;
+    double first_fi1r1 = 0.0, first_fi1r2 = 0.0, first_fi1z1 = 0.0, first_fi1z2 = 0.0;
+    double first_fi2d1 = 0.0, first_fi2d2 = 0.0;
+    double first_vn = 0.0, first_vp = 0.0, first_vhbn = 0.0, first_vhbp = 0.0;
+
+    for (int ihil = 1; ihil <= nghl; ihil++) {
+        double y = d_y[ihil - 1];
+        double y2 = y * y;
+        double xlamy = xlam * y;
+        double xlapy = xlap * y;
+        double xlamy2 = xlam2 * y2;
+        double xlapy2 = xlap2 * y2;
+        double xlampy = xlamy + xlapy;
+
+        double qhla1 = d_QHLA[(ihil - 1) * qhla_stride + ja1 - 1];
+        double fi1r1 = d_FI1R[(ihil - 1) * qhla_stride + ja1 - 1];
+        double fi1z1 = d_FI1Z[(ihil - 1) * qhla_stride + ja1 - 1];
+        double fi2d1 = d_FI2D[(ihil - 1) * qhla_stride + ja1 - 1];
+        double qhla2 = d_QHLA[(ihil - 1) * qhla_stride + ja2 - 1];
+        double fi1r2 = d_FI1R[(ihil - 1) * qhla_stride + ja2 - 1];
+        double fi1z2 = d_FI1Z[(ihil - 1) * qhla_stride + ja2 - 1];
+        double fi2d2 = d_FI2D[(ihil - 1) * qhla_stride + ja2 - 1];
+
+        double fiu1 = qhla1 * ssu1;
+        double fiur1 = fi1r1 * ssu1;
+        double fiuz1 = fi1z1 * ssu1;
+        double fiud2n1 = (fi2d1 - xlamy2 * qhla1) * ssu1;
+        double fid1 = qhla1 * ssd1;
+        double fidr1 = fi1r1 * ssd1;
+        double fidz1 = fi1z1 * ssd1;
+        double fidd2n1 = (fi2d1 - xlapy2 * qhla1) * ssd1;
+        double fiu2 = qhla2 * ssu2;
+        double fiur2 = fi1r2 * ssu2;
+        double fiuz2 = fi1z2 * ssu2;
+        double fiud2n2 = (fi2d2 - xlamy2 * qhla2) * ssu2;
+        double fid2 = qhla2 * ssd2;
+        double fidr2 = fi1r2 * ssd2;
+        double fidz2 = fi1z2 * ssd2;
+        double fidd2n2 = (fi2d2 - xlapy2 * qhla2) * ssd2;
+
+        double vnhl = d_vn[ihil - 1]; double vphl = d_vp[ihil - 1];
+        double vrnhl = d_vrn[ihil - 1]; double vrphl = d_vrp[ihil - 1];
+        double vznhl = d_vzn[ihil - 1]; double vzphl = d_vzp[ihil - 1];
+        double vdnhl = d_vdn[ihil - 1]; double vdphl = d_vdp[ihil - 1];
+        double vsnhl = d_vsn[ihil - 1]; double vsphl = d_vsp[ihil - 1];
+        double vhbnhl = d_vhbn[ihil - 1]; double vhbphl = d_vhbp[ihil - 1];
+        double dvnhl = d_dvn[ihil - 1]; double dvphl = d_dvp[ihil - 1];
+        double vSZFInhl = d_vSZFIn[ihil - 1]; double vSFIZnhl = d_vSFIZn[ihil - 1];
+        double vSRFInhl = d_vSRFIn[ihil - 1]; double vSFIRnhl = d_vSFIRn[ihil - 1];
+        double vSZFIphl = d_vSZFIp[ihil - 1]; double vSFIZphl = d_vSFIZp[ihil - 1];
+        double vSRFIphl = d_vSRFIp[ihil - 1]; double vSFIRphl = d_vSFIRp[ihil - 1];
+
+        if (ihil == 1) {
+            first_y = y;
+            first_qhla1 = qhla1; first_qhla2 = qhla2;
+            first_fi1r1 = fi1r1; first_fi1r2 = fi1r2;
+            first_fi1z1 = fi1z1; first_fi1z2 = fi1z2;
+            first_fi2d1 = fi2d1; first_fi2d2 = fi2d2;
+            first_vn = vnhl; first_vp = vphl;
+            first_vhbn = vhbnhl; first_vhbp = vhbphl;
+        }
+        sum_qhla1 += qhla1; sum_qhla2 += qhla2;
+        sum_fi1r1 += fi1r1; sum_fi1r2 += fi1r2;
+        sum_fi1z1 += fi1z1; sum_fi1z2 += fi1z2;
+        sum_fi2d1 += fi2d1; sum_fi2d2 += fi2d2;
+        sum_vn += vnhl; sum_vp += vphl;
+        sum_vhbn += vhbnhl; sum_vhbp += vhbphl;
+
+        double vh = 0.0, hbh = 0.0, vdh = 0.0, snablarh = 0.0, snablazh = 0.0;
+        double vsh = 0.0, sfizh = 0.0, srfih = 0.0, sfirh = 0.0, szfih = 0.0;
+        if (nsab != 0) {
+            if (nsb > 0) {
+                vh = fiu1 * fiu2;
+                hbh = vh * xlamy2 + fiur1 * fiur2 + fiuz1 * fiuz2;
+                vdh = hbh + hbh + fiu1 * fiud2n2 + fiu2 * fiud2n1;
+                snablarh = fiur1 * fiu2 + fiur2 * fiu1;
+                snablazh = fiuz1 * fiu2 + fiuz2 * fiu1;
+                vsh = snablarh * xlamy;
+                sfizh = (vh + vh) * xlamy;
+            } else {
+                vh = fid1 * fid2;
+                hbh = vh * xlapy2 + fidr1 * fidr2 + fidz1 * fidz2;
+                vdh = hbh + hbh + fid1 * fidd2n2 + fid2 * fidd2n1;
+                snablarh = fidr1 * fid2 + fidr2 * fid1;
+                snablazh = fidz1 * fid2 + fidz2 * fid1;
+                vsh = -snablarh * xlapy;
+                sfizh = -(vh + vh) * xlapy;
+            }
+            sum_i0 += vSFIZnhl * sfizh + vh * vnhl + snablarh * vrnhl + snablazh * vznhl + vdh * vdnhl + vsh * vsnhl + hbh * vhbnhl;
+            sum_i1 += vSFIZphl * sfizh + vh * vphl + snablarh * vrphl + snablazh * vzphl + vdh * vdphl + vsh * vsphl + hbh * vhbphl;
+            sum_i2 += vh * dvnhl;
+            sum_i3 += vh * dvphl;
+        } else {
+            if (nsb > 0) {
+                double fitw3 = -fidz1 * fiu2;
+                double fitw4 = fiuz2 * fid1;
+                vsh = -fidr1 * fiuz2 + fiur2 * fidz1 + fitw3 * xlamy - fitw4 * xlapy;
+                srfih = -fidr1 * fiu2 + fiur2 * fid1;
+                sfirh = fid1 * fiu2 * xlampy;
+                szfih = fitw3 + fitw4;
+            } else {
+                double fitw3 = -fidz2 * fiu1;
+                double fitw4 = fiuz1 * fid2;
+                vsh = fiur1 * fidz2 - fidr2 * fiuz1 - fitw4 * xlapy + fitw3 * xlamy;
+                srfih = fiur1 * fid2 - fidr2 * fiu1;
+                sfirh = fiu1 * fid2 * xlampy;
+                szfih = fitw3 + fitw4;
+            }
+            sum_i0 += vsh * vsnhl + vSRFInhl * srfih + vSFIRnhl * sfirh + vSZFInhl * szfih;
+            sum_i1 += vsh * vsphl + vSRFIphl * srfih + vSFIRphl * sfirh + vSZFIphl * szfih;
+        }
+    }
+
+    d_out[0] = (double)target_idx_1based;
+    d_out[1] = (double)ib;
+    d_out[2] = (double)(local_i + 1);
+    d_out[3] = (double)N1;
+    d_out[4] = (double)N2;
+    d_out[5] = (double)nd;
+    d_out[6] = (double)im;
+    d_out[7] = (double)ja1;
+    d_out[8] = (double)ja2;
+    d_out[9] = (double)nsa;
+    d_out[10] = (double)nsb;
+    d_out[11] = (double)laplus;
+    d_out[12] = (double)nsab;
+    d_out[13] = first_y;
+    d_out[14] = first_qhla1;
+    d_out[15] = first_qhla2;
+    d_out[16] = first_fi1r1;
+    d_out[17] = first_fi1r2;
+    d_out[18] = first_fi1z1;
+    d_out[19] = first_fi1z2;
+    d_out[20] = first_fi2d1;
+    d_out[21] = first_fi2d2;
+    d_out[22] = first_vn;
+    d_out[23] = first_vp;
+    d_out[24] = first_vhbn;
+    d_out[25] = first_vhbp;
+    d_out[26] = sum_i0;
+    d_out[27] = sum_i1;
+    d_out[28] = sum_i2;
+    d_out[29] = sum_i3;
+    d_out[30] = sum_qhla1;
+    d_out[31] = sum_qhla2;
+    d_out[32] = sum_fi1r1;
+    d_out[33] = sum_fi1r2;
+    d_out[34] = sum_fi1z1;
+    d_out[35] = sum_fi1z2;
+    d_out[36] = sum_fi2d1;
+    d_out[37] = sum_fi2d2;
+    d_out[38] = sum_vn;
+    d_out[39] = sum_vp;
+    d_out[40] = sum_vhbn;
+    d_out[41] = sum_vhbp;
+}
+
 extern "C" {
     void gpu_launch_pack_skyrme(
         int nghl, int nbx, int nhhdim, int brout_size, int qhla_stride,
@@ -206,5 +405,34 @@ extern "C" {
             d_brout
         );
         cudaDeviceSynchronize();
+    }
+
+    void gpu_trace_pack_skyrme_input(
+        int nghl, int nbx, int nhhdim, int qhla_stride, int target_idx_1based,
+        int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
+        double* d_QHLA, double* d_FI1R, double* d_FI1Z, double* d_FI2D,
+        double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
+        double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
+        double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
+        double* d_vhbn, double* d_vhbp,
+        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp,
+        double* h_out
+    ) {
+        double* d_out = nullptr;
+        cudaMalloc(&d_out, 64 * sizeof(double));
+        cudaMemset(d_out, 0, 64 * sizeof(double));
+        k_trace_pack_skyrme_input<<<1, 1>>>(
+            nghl, nbx, nhhdim, qhla_stride, target_idx_1based,
+            d_id, d_ia, d_ns, d_allibro, d_y,
+            d_QHLA, d_FI1R, d_FI1Z, d_FI2D,
+            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp,
+            d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp,
+            d_out
+        );
+        cudaDeviceSynchronize();
+        cudaMemcpy(h_out, d_out, 64 * sizeof(double), cudaMemcpyDeviceToHost);
+        cudaFree(d_out);
     }
 }

@@ -159,6 +159,22 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp, d_brout
         End Subroutine gpu_launch_pack_skyrme
 
+        Subroutine gpu_trace_pack_skyrme_input(nghl, nbx, nhhdim, qhla_stride, target_idx, d_id, d_ia, d_ns, d_allibro, d_y, &
+             d_QHLA, d_FI1R, d_FI1Z, d_FI2D, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp, &
+             out_vals) Bind(C, Name="gpu_trace_pack_skyrme_input")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, nbx, nhhdim, qhla_stride, target_idx
+             Type(C_Ptr), Value :: d_id, d_ia, d_ns, d_allibro, d_y
+             Type(C_Ptr), Value :: d_QHLA, d_FI1R, d_FI1Z, d_FI2D
+             Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+             Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_trace_pack_skyrme_input
+
         Subroutine gpu_launch_trace_product(nb, nbx, ndx, d_id, d_A, d_B, tr_out) Bind(C, Name="gpu_launch_trace_product")
              Use Iso_C_Binding
              Integer(C_Int), Value :: nb, nbx, ndx

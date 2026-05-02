@@ -8212,7 +8212,7 @@ Contains
                        vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp, &
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp, &
                        debug_solver,neck_constraints,neckLag,alphamix,si,iiter,nbroyden,bbroyden,n00max,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00, &
-                       iLST,PNP_is_on,AMP_is_on,skyrme,icou
+                       iLST,PNP_is_on,AMP_is_on,skyrme,icou,keyblo,bloblo,blo123d,blok1k2d,KpwiN,KpwiP,KqpN,KqpP,fn_T,fp_T
     Use, Intrinsic :: IEEE_ARITHMETIC
 
     logical, Intent(In) :: WoodsSaxon !< - In the case of the Gogny force, the WS field must not be included
@@ -8260,6 +8260,7 @@ Contains
     Logical :: block_brout_producer_trace_requested, block_brout_producer_trace_active
     Logical :: block_residual_handoff_trace_requested, block_residual_handoff_trace_active
     Logical :: block_residual_broyden_requested
+    Logical :: block_pack_input_trace_requested
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
     Integer(ipr) :: read_wel_broyden_size
@@ -8300,6 +8301,7 @@ Contains
     block_residual_handoff_trace_requested = .False.
     block_residual_handoff_trace_active = .False.
     block_residual_broyden_requested = .False.
+    block_pack_input_trace_requested = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
@@ -8391,6 +8393,17 @@ Contains
        Select Case(env_value(1:1))
        Case('1','t','T','y','Y')
           block_residual_handoff_trace_requested = .True.
+       End Select
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_PACK_INPUT_TRACE', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          block_pack_input_trace_requested = .True.
        End Select
     End If
     ! Keep unvalidated Gogny force families on the conservative CPU-owned
@@ -8501,9 +8514,20 @@ Contains
        Use Iso_C_Binding
        Use HFBTHO_GPU_State
        Use HFBTHO, Only: Main_State
-       Use HFBTHO_GPU, Only: gpu_launch_pack_skyrme, gpu_get_matrix_d2h, gpu_allocate_matrices, gpu_copy_matrix_h2d
+       Use HFBTHO_GPU, Only: gpu_launch_pack_skyrme, gpu_trace_pack_skyrme_input, &
+            gpu_get_matrix_d2h, gpu_allocate_matrices, gpu_copy_matrix_h2d
        
        Integer(C_Int) :: c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride
+       Real(C_Double) :: pack_trace_vals(64)
+       Integer(ipr) :: trace_key_n, trace_key_p, trace_block_n, trace_block_p
+       Integer(ipr) :: trace_k0_n, trace_k0_p, trace_k1_n, trace_k1_p
+       Integer(ipr) :: trace_kpwi_n, trace_kpwi_p, trace_kqp_n, trace_kqp_p
+       Integer(ipr) :: trace_ja1, trace_ja2, trace_ihil
+       Real(pr) :: trace_ft_n, trace_ft_p
+       Real(pr) :: trace_host_qhla1, trace_host_qhla2, trace_host_fi1r1, trace_host_fi1r2
+       Real(pr) :: trace_host_fi1z1, trace_host_fi1z2, trace_host_fi2d1, trace_host_fi2d2
+       Real(pr) :: trace_host_sum_qhla1, trace_host_sum_qhla2, trace_host_sum_fi1r1, trace_host_sum_fi1r2
+       Real(pr) :: trace_host_sum_fi1z1, trace_host_sum_fi1z2, trace_host_sum_fi2d1, trace_host_sum_fi2d2
        c_nghl = Int(nghl, C_Int)
        c_nbx = Int(nbx, C_Int)
        c_nhhdim = Int(nhhdim, C_Int)
@@ -8590,6 +8614,132 @@ Contains
           ! HFB-101 blocking/WEL keeps local fields device-authoritative; do not
           ! overwrite them with host mirrors before the device pack.
           fields_synced_for_pack = .True.
+       End If
+
+       If(block_pack_input_trace_requested .And. block_residual_broyden_requested .And. &
+            read_wel_broyden_trace_in_range(iiter)) Then
+          pack_trace_vals(:) = 0.0_C_Double
+          Call gpu_trace_pack_skyrme_input(c_nghl, c_nbx, c_nhhdim, c_qhla_stride, 1_C_Int, &
+               Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
+               d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
+               d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
+               d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
+               d_vdn_persist, d_vdp_persist, d_vsn_persist, d_vsp_persist, &
+               d_vhbn_persist, d_vhbp_persist, &
+               d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+               d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
+               pack_trace_vals)
+          trace_key_n = 0
+          trace_key_p = 0
+          trace_block_n = 0
+          trace_block_p = 0
+          trace_k0_n = 0
+          trace_k0_p = 0
+          trace_k1_n = 0
+          trace_k1_p = 0
+          trace_kpwi_n = 0
+          trace_kpwi_p = 0
+          trace_kqp_n = 0
+          trace_kqp_p = 0
+          trace_ja1 = Int(pack_trace_vals(8), ipr)
+          trace_ja2 = Int(pack_trace_vals(9), ipr)
+          trace_ft_n = zero
+          trace_ft_p = zero
+          trace_host_qhla1 = zero
+          trace_host_qhla2 = zero
+          trace_host_fi1r1 = zero
+          trace_host_fi1r2 = zero
+          trace_host_fi1z1 = zero
+          trace_host_fi1z2 = zero
+          trace_host_fi2d1 = zero
+          trace_host_fi2d2 = zero
+          trace_host_sum_qhla1 = zero
+          trace_host_sum_qhla2 = zero
+          trace_host_sum_fi1r1 = zero
+          trace_host_sum_fi1r2 = zero
+          trace_host_sum_fi1z1 = zero
+          trace_host_sum_fi1z2 = zero
+          trace_host_sum_fi2d1 = zero
+          trace_host_sum_fi2d2 = zero
+          If(Size(keyblo) >= 1) trace_key_n = keyblo(1)
+          If(Size(keyblo) >= 2) trace_key_p = keyblo(2)
+          If(trace_key_n > 0 .And. Size(bloblo, 2) >= 1 .And. trace_key_n <= Size(bloblo, 1)) &
+               trace_block_n = bloblo(trace_key_n, 1)
+          If(trace_key_p > 0 .And. Size(bloblo, 2) >= 2 .And. trace_key_p <= Size(bloblo, 1)) &
+               trace_block_p = bloblo(trace_key_p, 2)
+          If(Size(blo123d) >= 1) trace_k0_n = blo123d(1)
+          If(Size(blo123d) >= 2) trace_k0_p = blo123d(2)
+          If(Size(blok1k2d) >= 1) trace_k1_n = blok1k2d(1)
+          If(Size(blok1k2d) >= 2) trace_k1_p = blok1k2d(2)
+          If(trace_k1_n > 0 .And. trace_k1_n <= Size(KpwiN)) trace_kpwi_n = KpwiN(trace_k1_n)
+          If(trace_k1_p > 0 .And. trace_k1_p <= Size(KpwiP)) trace_kpwi_p = KpwiP(trace_k1_p)
+          If(trace_k1_n > 0 .And. trace_k1_n <= Size(KqpN)) trace_kqp_n = KqpN(trace_k1_n)
+          If(trace_k1_p > 0 .And. trace_k1_p <= Size(KqpP)) trace_kqp_p = KqpP(trace_k1_p)
+          If(trace_k1_n > 0 .And. trace_k1_n <= Size(fn_T)) trace_ft_n = fn_T(trace_k1_n)
+          If(trace_k1_p > 0 .And. trace_k1_p <= Size(fp_T)) trace_ft_p = fp_T(trace_k1_p)
+          If(trace_ja1 >= 1 .And. trace_ja1 <= Size(QHLA_opt, 1) .And. Size(QHLA_opt, 2) >= 1) Then
+             trace_host_qhla1 = QHLA_opt(trace_ja1, 1)
+             trace_host_fi1r1 = FI1R_opt(trace_ja1, 1)
+             trace_host_fi1z1 = FI1Z_opt(trace_ja1, 1)
+             trace_host_fi2d1 = FI2D_opt(trace_ja1, 1)
+          End If
+          If(trace_ja2 >= 1 .And. trace_ja2 <= Size(QHLA_opt, 1) .And. Size(QHLA_opt, 2) >= 1) Then
+             trace_host_qhla2 = QHLA_opt(trace_ja2, 1)
+             trace_host_fi1r2 = FI1R_opt(trace_ja2, 1)
+             trace_host_fi1z2 = FI1Z_opt(trace_ja2, 1)
+             trace_host_fi2d2 = FI2D_opt(trace_ja2, 1)
+          End If
+          If(trace_ja1 >= 1 .And. trace_ja1 <= Size(QHLA_opt, 1) .And. &
+               trace_ja2 >= 1 .And. trace_ja2 <= Size(QHLA_opt, 1)) Then
+             Do trace_ihil=1,nghl
+                trace_host_sum_qhla1 = trace_host_sum_qhla1 + QHLA_opt(trace_ja1, trace_ihil)
+                trace_host_sum_qhla2 = trace_host_sum_qhla2 + QHLA_opt(trace_ja2, trace_ihil)
+                trace_host_sum_fi1r1 = trace_host_sum_fi1r1 + FI1R_opt(trace_ja1, trace_ihil)
+                trace_host_sum_fi1r2 = trace_host_sum_fi1r2 + FI1R_opt(trace_ja2, trace_ihil)
+                trace_host_sum_fi1z1 = trace_host_sum_fi1z1 + FI1Z_opt(trace_ja1, trace_ihil)
+                trace_host_sum_fi1z2 = trace_host_sum_fi1z2 + FI1Z_opt(trace_ja2, trace_ihil)
+                trace_host_sum_fi2d1 = trace_host_sum_fi2d1 + FI2D_opt(trace_ja1, trace_ihil)
+                trace_host_sum_fi2d2 = trace_host_sum_fi2d2 + FI2D_opt(trace_ja2, trace_ihil)
+             End Do
+          End If
+          Do iw=lout,lfile
+             Write(iw,*) '[BLOCK_PACK_INPUT]', 'iter=', iiter, 'stage=device_pre_pack', &
+                  'idx=', Int(pack_trace_vals(1), ipr), 'ib=', Int(pack_trace_vals(2), ipr), &
+                  'local_i=', Int(pack_trace_vals(3), ipr), 'n1=', Int(pack_trace_vals(4), ipr), &
+                  'n2=', Int(pack_trace_vals(5), ipr), 'nd=', Int(pack_trace_vals(6), ipr), &
+                  'im=', Int(pack_trace_vals(7), ipr), 'ja1=', Int(pack_trace_vals(8), ipr), &
+                  'ja2=', Int(pack_trace_vals(9), ipr), 'nsa=', Int(pack_trace_vals(10), ipr), &
+                  'nsb=', Int(pack_trace_vals(11), ipr), 'laplus=', Int(pack_trace_vals(12), ipr), &
+                  'nsab=', Int(pack_trace_vals(13), ipr), 'key_n=', trace_key_n, 'key_p=', trace_key_p, &
+                  'block_n=', trace_block_n, 'block_p=', trace_block_p, 'k0_n=', trace_k0_n, &
+                  'k0_p=', trace_k0_p, 'k1_n=', trace_k1_n, 'k1_p=', trace_k1_p, &
+                  'kpwi_n=', trace_kpwi_n, 'kpwi_p=', trace_kpwi_p, 'kqp_n=', trace_kqp_n, &
+                  'kqp_p=', trace_kqp_p, 'ft_n=', trace_ft_n, 'ft_p=', trace_ft_p, &
+                  'first_y=', pack_trace_vals(14), 'first_qhla1=', pack_trace_vals(15), &
+                  'first_qhla2=', pack_trace_vals(16), 'first_fi1r1=', pack_trace_vals(17), &
+                  'first_fi1r2=', pack_trace_vals(18), 'first_fi1z1=', pack_trace_vals(19), &
+                  'first_fi1z2=', pack_trace_vals(20), 'first_fi2d1=', pack_trace_vals(21), &
+                  'first_fi2d2=', pack_trace_vals(22), 'first_vn=', pack_trace_vals(23), &
+                  'first_vp=', pack_trace_vals(24), 'first_vhbn=', pack_trace_vals(25), &
+                  'first_vhbp=', pack_trace_vals(26), 'sum_i0=', pack_trace_vals(27), &
+                  'sum_i1=', pack_trace_vals(28), 'sum_i2=', pack_trace_vals(29), &
+                  'sum_i3=', pack_trace_vals(30), 'sum_qhla1=', pack_trace_vals(31), &
+                  'sum_qhla2=', pack_trace_vals(32), 'sum_fi1r1=', pack_trace_vals(33), &
+                  'sum_fi1r2=', pack_trace_vals(34), 'sum_fi1z1=', pack_trace_vals(35), &
+                  'sum_fi1z2=', pack_trace_vals(36), 'sum_fi2d1=', pack_trace_vals(37), &
+                  'sum_fi2d2=', pack_trace_vals(38), 'sum_vn=', pack_trace_vals(39), &
+                  'sum_vp=', pack_trace_vals(40), 'sum_vhbn=', pack_trace_vals(41), &
+                  'sum_vhbp=', pack_trace_vals(42), 'host_first_qhla1=', trace_host_qhla1, &
+                  'host_first_qhla2=', trace_host_qhla2, 'host_first_fi1r1=', trace_host_fi1r1, &
+                  'host_first_fi1r2=', trace_host_fi1r2, 'host_first_fi1z1=', trace_host_fi1z1, &
+                  'host_first_fi1z2=', trace_host_fi1z2, 'host_first_fi2d1=', trace_host_fi2d1, &
+                  'host_first_fi2d2=', trace_host_fi2d2, 'host_sum_qhla1=', trace_host_sum_qhla1, &
+                  'host_sum_qhla2=', trace_host_sum_qhla2, 'host_sum_fi1r1=', trace_host_sum_fi1r1, &
+                  'host_sum_fi1r2=', trace_host_sum_fi1r2, 'host_sum_fi1z1=', trace_host_sum_fi1z1, &
+                  'host_sum_fi1z2=', trace_host_sum_fi1z2, 'host_sum_fi2d1=', trace_host_sum_fi2d1, &
+                  'host_sum_fi2d2=', trace_host_sum_fi2d2
+             Flush(iw)
+          End Do
        End If
        
        ! **CRITICAL**: Clear the GPU brout array before accumulating Skyrme fields!
