@@ -314,6 +314,27 @@ the `rho-rho` central local-field sensitivity at neutron-PH packed index 1 is re
 relaxation explicitly bars speedup/default/residency promotion. Guessing at tolerance changes or hidden CPU fallback is not
 accepted because it would either hide a physics trajectory difference or convert the path into fallback-only evidence.
 
+HFB-91 r30 adds a default-off `[BLOCK_RHORHO_TRACE]` line to the same trace window so the `rho-rho` packed-index source is
+split into weighted `RHO_0`, `RHO_1`, `RHO_0^2`, `RHO_1^2`, and `RHO_0 RHO_1` moments plus the max contributing mesh point.
+Build `make -C code/src all USE_GPU=1 -B && cp code/src/hfbtho_gpu /tmp/hfbtho_gpu_hfb91_blocking_r30` passes with existing
+CUDA unused-variable warnings. Required smoke
+`python tools/gpu_serial_run.py --name hfb91-blocking-cr50-smoke-r30 -- python tools/gogny_truth_set.py run --exe /tmp/hfbtho_gpu_hfb91_blocking_r30 --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_blocking_cr50_smoke_r30_20260502`
+passes (`status=0`, `ended_without_errors`, `15.5 s`, `ehfb=-542.724908`, H2D/D2H `0.173/15.935 MiB`). The default
+Cr51 boundary remains row-clean and CPU-owned:
+`python tools/gpu_serial_run.py --name hfb91-cr51-blockn-default-rhorho-r30 -- env HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking_r30 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_default_rhorho_r30_20260502`
+(`106/106`, `9.9 s`, `ehfb=-552.739449`, H2D/D2H `0.000/0.000 MiB`). The WEL opt-in still fails strict rows:
+`python tools/gpu_serial_run.py --name hfb91-cr51-blockn-wel-rhorho-r30 -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking_r30 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_wel_rhorho_r30_20260502`
+(`200/106`, `54.7 s` versus CPU `8.3 s`, H2D/D2H `5.622/12.181 MiB`, selected neutron `block=4 state=1`).
+Final-observable comparison remains clean enough for localization (`overall_max_abs_diff_vs_cpu=1.000e-06`; selected
+requested/unprojected particle numbers, pairing energy, kinetic energy, spin-orbit energy, finite-range direct/exchange/total/pairing,
+Coulomb total, and total energy deltas `0.000e+00`). The common-iteration trace shows the r28 `rho-rho` delta is produced by
+weighted density-moment feedback, not coefficient drift: at iter 41 `rhorho` differs by `1.381e-08`, while `sum_vh_rho0`,
+`sum_vh_rho1`, `sum_vh_rho0_sq`, `sum_vh_rho1_sq`, and `sum_vh_rho0rho1` differ by `9.078e-12`, `-9.805e-12`,
+`3.073e-12`, `-7.462e-14`, and `-1.624e-12`; the max mesh-point contribution differs by `1.163e-09`, and displayed
+`Urhorho` coefficient deltas are only `O(1e-30)` or smaller. HFB-91 therefore remains a non-promotion boundary with the
+narrower repair target: align or bound the device-HFB density-moment feedback that feeds `rho-rho` at the blocked neutron-PH
+packed index 1. No speedup, default promotion, automatic blocking scan, or odd-A/odd-odd residency completion is claimed.
+
 2026-04-30 HFB-13 odd-proton blocking interpretation: `mn51_d1s_n08_blockp_specific` extends the same specific-blocking
 fallback coverage to the proton channel. The CPU baseline and guarded GPU-audit fallback select the same final proton blocked
 state: `block=4`, `state=1`, `Eqp=1.15718252`, `Dqpe=0.00000000`, `Ovlp=1.00000000`, label `3-[3,2,1]`. The guarded

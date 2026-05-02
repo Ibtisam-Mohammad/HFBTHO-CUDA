@@ -21,7 +21,8 @@
     "Extended the durable [BLOCK_BROYDEN_TRACE] path with [BLOCK_BROYDEN_REGION] packed-region summaries and pre/post finite-range residual stages for WEL-backed blocking trace windows.",
     "Extended [BLOCK_BROYDEN_TRACE] and [BLOCK_BROYDEN_REGION] with raw left_val/right_val at the maximum residual index to identify which side of the brout/brin pair carries the late neutron particle-hole tail.",
     "Added a default-off [BLOCK_BROUT_SOURCE] reconstruction trace for packed neutron particle-hole index 1 so the local-field source terms feeding the late brout tail can be separated.",
-    "Extended [BLOCK_BROUT_SOURCE] with [BLOCK_VN_FEEDBACK] and [BLOCK_VN_FEEDBACK_POINT] weighted density/local-field projections for the exact central-neutron vn source term feeding the failing packed residual."
+        "Extended [BLOCK_BROUT_SOURCE] with [BLOCK_VN_FEEDBACK] and [BLOCK_VN_FEEDBACK_POINT] weighted density/local-field projections for the exact central-neutron vn source term feeding the failing packed residual.",
+        "Added default-off [BLOCK_RHORHO_TRACE] weighted density-moment and max mesh-point trace for the rho-rho central local-field contribution at the failing packed residual."
   ],
   "cpu_control": {
     "command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking --case cr51_d1s_n08_blockn_specific --mode cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502",
@@ -888,5 +889,78 @@
         "next_repair_target_if_work_continues": "Repair the nonlinear rho-rho central local-field sensitivity to tiny device-HFB feedback differences at neutron-PH packed index 1, or produce a human-approved relaxation of strict row comparison that is explicitly barred from speedup/default/residency promotion.",
         "implementation_risk": "A direct repair likely touches device-HFB/density feedback or local EDF numerical semantics. Guessing at tolerance changes or CPU fallback would either hide a physics trajectory difference or convert the opt-in into fallback evidence, so no source repair is attempted in this policy-bound closure."
     },
-    "acceptance_interpretation": "HFB-91 is not complete: odd-A/odd-odd automatic or specific blocking GPU residency, candidate-scan speedup, and default promotion remain blocked. This issue records a safe default-off diagnostic gate, fixes a debug-only comparison crash, repairs the WEL-backed brin-to-device-HFB seed so the opt-in now selects the correct blocked state and final physics, excludes same-input device-HFB QP arithmetic by [BLOCK_HFB_SHADOW] roundoff agreement, and localizes the remaining row-tail mismatch to the neutron particle-hole residual at packed index 1 after finite-range cancellation. The r25 raw point trace shows the above-epsi tail is carried by the post-Gogny brout/left value oscillating around a stable brin/right value near -55.421986249. The r26 source-component trace reconstructs that local brout source to roundoff and shows the variation is carried by the central neutron vn term with constant vhbn and zero derivative/spin/LN/local pairing terms. The r27 weighted-density projection trace shows basis weights match and weighted ro/tau/dro/dj/aka/spin-gradient projections are only roundoff-to-few-e-11 different before the default exits, while the central vn term differs by e-9 to e-8. The r28 EDF-term trace narrows that central vn tail to the local rho-rho field term plus a much smaller rho-nabla-J contribution; other local EDF groups and postlocal pairing/constraint/Coulomb are zero or roundoff. The r29 strict-row policy boundary records that final-observable-clean but row-divergent blocking opt-ins remain rejected and cannot count as speedup, residency, automatic-scan, or default-promotion evidence. The rejected path is now a rho-rho local-field sensitivity or strict row-policy boundary under device-HFB-produced feedback, not a broad density-buffer, QP, pack, Broyden handoff, or final-component mismatch. Default blocking remains CPU-owned and row-clean; the opt-in remains non-promoted because strict rows and timing fail."
+    "rhorho_density_moment_trace_r30": {
+        "committed": true,
+        "source_code_changes": true,
+        "trace_label": "[BLOCK_RHORHO_TRACE]",
+        "build": "make -C code/src all USE_GPU=1 -B && cp code/src/hfbtho_gpu /tmp/hfbtho_gpu_hfb91_blocking_r30 -> passed with existing CUDA unused-variable warnings",
+        "required_smoke": {
+            "command": "python tools/gpu_serial_run.py --name hfb91-blocking-cr50-smoke-r30 -- python tools/gogny_truth_set.py run --exe /tmp/hfbtho_gpu_hfb91_blocking_r30 --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_blocking_cr50_smoke_r30_20260502",
+            "status": 0,
+            "solver_status": "ended_without_errors",
+            "elapsed_sec": 15.5,
+            "ehfb": -542.724908,
+            "h2d_mib": 0.173,
+            "d2h_mib": 15.935
+        },
+        "default_boundary": {
+            "command": "python tools/gpu_serial_run.py --name hfb91-cr51-blockn-default-rhorho-r30 -- env HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking_r30 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_default_rhorho_r30_20260502",
+            "status": 0,
+            "solver_status": "ended_without_errors",
+            "elapsed_sec": 9.9,
+            "rows": "106/106",
+            "row_status": 0,
+            "ehfb": -552.739449,
+            "energy_diff": 0,
+            "h2d_mib": 0.0,
+            "d2h_mib": 0.0
+        },
+        "rejected_wel_optin": {
+            "command": "python tools/gpu_serial_run.py --name hfb91-cr51-blockn-wel-rhorho-r30 -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb91_blocking_r30 --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_cr51_blockn_cpu_r2_20260502/cpu-gogny --output-root audit_runs/hfb91_cr51_blockn_wel_rhorho_r30_20260502",
+            "status": 0,
+            "solver_status": "ended_without_errors",
+            "elapsed_sec": 54.7,
+            "cpu_elapsed_sec": 8.3,
+            "reported_speedup": 0.152,
+            "rows": "200/106",
+            "row_status": 1,
+            "ehfb": -552.739449,
+            "energy_diff": 0,
+            "gpu_shape": "sustained",
+            "active10_pct": 72.5,
+            "max_memory_mib": 2836,
+            "h2d_mib": 5.622,
+            "d2h_mib": 12.181,
+            "selected_neutron_block": "block=4 state=1 Eqp=2.40443325-2.40443326 Dqpe=0.37705553 Ovlp=1.00000000 label=3-[3,2,1]",
+            "overall_max_abs_diff_vs_cpu": 1e-06,
+            "selected_component_max_deltas": {
+                "requested_part_numbers": 0.0,
+                "unprojected_part_numbers": 0.0,
+                "pairing_energy": 0.0,
+                "kinetic_energy": 0.0,
+                "spin_orbit_energy": 0.0,
+                "finite_range_direct": 0.0,
+                "finite_range_exchange": 0.0,
+                "finite_range_total": 0.0,
+                "finite_range_pairing": 0.0,
+                "coulomb_total": 0.0,
+                "total_energy": 0.0
+            }
+        },
+        "rhorho_trace_comparison": {
+            "common_iterations": "38-42 before default exit",
+            "max_delta_iteration": 41,
+            "rhorho_delta": 1.381144e-08,
+            "sum_vh_delta": 0.0,
+            "sum_vh_rho0_delta": 9.078432e-12,
+            "sum_vh_rho1_delta": -9.805119e-12,
+            "sum_vh_rho0_sq_delta": 3.072813e-12,
+            "sum_vh_rho1_sq_delta": -7.462401e-14,
+            "sum_vh_rho0rho1_delta": -1.624159e-12,
+            "max_point_rhorho_contrib_delta": 1.162686e-09,
+            "coefficient_delta_scale": "Urhorho coefficient deltas are O(1e-30) or smaller in displayed trace output."
+        },
+        "interpretation": "The r30 trace preserves the default CPU-owned row-clean boundary and confirms the WEL opt-in remains rejected. It narrows the r28 rho-rho local-field source to weighted density-moment feedback under the device-HFB opt-in: the basis weight is identical and EDF coefficients are stable at display precision, while tiny changes in weighted rho moments drive the 1.381e-08 rho-rho delta at the blocked neutron-PH packed index. This is not speedup, default-promotion, automatic-scan, or completed blocking residency evidence."
+    },
+    "acceptance_interpretation": "HFB-91 is not complete: odd-A/odd-odd automatic or specific blocking GPU residency, candidate-scan speedup, and default promotion remain blocked. This issue records a safe default-off diagnostic gate, fixes a debug-only comparison crash, repairs the WEL-backed brin-to-device-HFB seed so the opt-in now selects the correct blocked state and final physics, excludes same-input device-HFB QP arithmetic by [BLOCK_HFB_SHADOW] roundoff agreement, and localizes the remaining row-tail mismatch to the neutron particle-hole residual at packed index 1 after finite-range cancellation. The r25 raw point trace shows the above-epsi tail is carried by the post-Gogny brout/left value oscillating around a stable brin/right value near -55.421986249. The r26 source-component trace reconstructs that local brout source to roundoff and shows the variation is carried by the central neutron vn term with constant vhbn and zero derivative/spin/LN/local pairing terms. The r27 weighted-density projection trace shows basis weights match and weighted ro/tau/dro/dj/aka/spin-gradient projections are only roundoff-to-few-e-11 different before the default exits, while the central vn term differs by e-9 to e-8. The r28 EDF-term trace narrows that central vn tail to the local rho-rho field term plus a much smaller rho-nabla-J contribution; other local EDF groups and postlocal pairing/constraint/Coulomb are zero or roundoff. The r29 strict-row policy boundary records that final-observable-clean but row-divergent blocking opt-ins remain rejected and cannot count as speedup, residency, automatic-scan, or default-promotion evidence. The r30 rho-rho trace shows the remaining rho-rho delta is caused by tiny weighted density-moment feedback differences, not EDF coefficient drift. The rejected path is now a rho-rho density-moment feedback sensitivity or strict row-policy boundary under device-HFB-produced feedback, not a broad density-buffer, QP, pack, Broyden handoff, EDF coefficient, or final-component mismatch. Default blocking remains CPU-owned and row-clean; the opt-in remains non-promoted because strict rows and timing fail."
 }

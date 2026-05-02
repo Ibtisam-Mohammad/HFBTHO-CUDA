@@ -6550,6 +6550,7 @@ Contains
     Integer(ipr) :: it,ita,ihli,lambda,icons
     Integer(ipr) :: block_trace_ib, block_trace_nd, block_trace_im, block_trace_n1, block_trace_n2
     Integer(ipr) :: block_trace_i, block_trace_ja, block_trace_nsa, block_trace_nsb, block_trace_nsab, block_trace_iw
+    Integer(ipr) :: block_trace_rhorho_max_ihli
     Real(pr) :: rsa0,z,rrr,rear_pair
     Real(pr) :: RHO_0,RHO_1,TAU_0,TAU_1,DRHO_0,DRHO_1,DJ_0,DJ_1
     Real(pr) :: SZFI_0,SFIZ_0,SRFI_0,SFIR_0,SZFI_1,SFIZ_1,SRFI_1,SFIR_1
@@ -6558,11 +6559,14 @@ Contains
     Real(pr) :: fac_n,fac_p,gr,ec,kc,kf,lc,a,b
     Real(pr) :: block_trace_qhla, block_trace_ssu, block_trace_ssd
     Real(pr) :: block_trace_fiun1, block_trace_fidn1, block_trace_fiun2, block_trace_fidn2, block_trace_vh
-    Real(pr) :: block_trace_local_sum
+    Real(pr) :: block_trace_local_sum, block_trace_rhorho_point, block_trace_rhorho_max_abs
+    Real(pr) :: block_trace_rhorho_max_vh, block_trace_rhorho_max_rho0, block_trace_rhorho_max_rho1
+    Real(pr) :: block_trace_rhorho_max_value, block_trace_vh_sum
     Real(pr), Dimension(0:lambdaMax) :: Qval
     Real(pr),Dimension(2) :: pUr,pUt,pUNr,pUNz,pUDr,pUDj,pUFIZ,pUZFI,pUFIR,pURFI
     Real(pr),Dimension(2) :: tUr,tUt,tUNr,tUNz,tUDr,tUDj,tUFIZ,tUZFI,tUFIR,tURFI
     Real(pr), Dimension(12) :: block_trace_comp, block_trace_sum
+    Real(pr), Dimension(5) :: block_trace_rhorho_basis_sum
     Logical :: large_gogny_gpu_field_active, do_large_gogny_field_shadow
     Logical :: block_trace_active, block_trace_found
     Real(pr), Allocatable :: gpu_field_shadow(:,:)
@@ -6579,6 +6583,14 @@ Contains
     block_trace_n1 = 0
     block_trace_n2 = 0
     block_trace_sum = zero
+    block_trace_rhorho_basis_sum = zero
+    block_trace_rhorho_max_ihli = 0
+    block_trace_rhorho_max_abs = zero
+    block_trace_rhorho_max_vh = zero
+    block_trace_rhorho_max_rho0 = zero
+    block_trace_rhorho_max_rho1 = zero
+    block_trace_rhorho_max_value = zero
+    block_trace_vh_sum = zero
     If(block_trace_active) Then
        Do block_trace_ib=1,NB
           block_trace_nd = ID(block_trace_ib)
@@ -7030,6 +7042,21 @@ Contains
                   +(Urhorho(3,0)+Urhorho(2,0))*RHO_1 + (Urhorho(3,1)+ Urhorho(2,1))*RHO_0*RHO_1 &
                   + two*Urhorho(1,0)*RHO_1+Urhorho(0,2)*RHO_0*RHO_0 + Urhorho(1,2)*RHO_1*RHO_1 &
                   +(Urhorho(3,0)+Urhorho(2,0))*RHO_0 + (Urhorho(3,2)+Urhorho(2,2))*RHO_0*RHO_1
+             block_trace_vh_sum = block_trace_vh_sum + block_trace_vh
+             block_trace_rhorho_basis_sum(1) = block_trace_rhorho_basis_sum(1) + block_trace_vh * RHO_0
+             block_trace_rhorho_basis_sum(2) = block_trace_rhorho_basis_sum(2) + block_trace_vh * RHO_1
+             block_trace_rhorho_basis_sum(3) = block_trace_rhorho_basis_sum(3) + block_trace_vh * RHO_0 * RHO_0
+             block_trace_rhorho_basis_sum(4) = block_trace_rhorho_basis_sum(4) + block_trace_vh * RHO_1 * RHO_1
+             block_trace_rhorho_basis_sum(5) = block_trace_rhorho_basis_sum(5) + block_trace_vh * RHO_0 * RHO_1
+             block_trace_rhorho_point = block_trace_vh * block_trace_comp(1)
+             If(Abs(block_trace_rhorho_point) > block_trace_rhorho_max_abs) Then
+                block_trace_rhorho_max_abs = Abs(block_trace_rhorho_point)
+                block_trace_rhorho_max_ihli = ihli
+                block_trace_rhorho_max_vh = block_trace_vh
+                block_trace_rhorho_max_rho0 = RHO_0
+                block_trace_rhorho_max_rho1 = RHO_1
+                block_trace_rhorho_max_value = block_trace_rhorho_point
+             End If
              block_trace_comp(2) = vDHartree(ihli,1) + vDHartree(ihli,2)
              block_trace_comp(3) = &
                   Urhotau(0,0)*TAU_0 + Urhotau(0,1)*TAU_0*RHO_0 + Urhotau(1,1)*TAU_1*RHO_1 &
@@ -7099,6 +7126,15 @@ Contains
                'rhonablaj=', block_trace_sum(6), 'jnablarho=', block_trace_sum(7), 'tensor_j2=', block_trace_sum(8), &
                'tensor_jab=', block_trace_sum(9), 'nonstd=', block_trace_sum(10), 'external=', block_trace_sum(11), &
                'postlocal=', block_trace_sum(12), 'component_sum=', Sum(block_trace_sum)
+          Write(block_trace_iw,'(a,1x,6(a,i0,1x),17(a,es24.16,1x))') '[BLOCK_RHORHO_TRACE]', &
+               'iter=', iiter, 'idx=', 1, 'ib=', block_trace_ib, 'n1=', block_trace_n1, 'n2=', block_trace_n2, &
+               'max_ihli=', block_trace_rhorho_max_ihli, 'rhorho=', block_trace_sum(1), 'sum_vh=', block_trace_vh_sum, &
+               'sum_vh_rho0=', block_trace_rhorho_basis_sum(1), 'sum_vh_rho1=', block_trace_rhorho_basis_sum(2), &
+               'sum_vh_rho0_sq=', block_trace_rhorho_basis_sum(3), 'sum_vh_rho1_sq=', block_trace_rhorho_basis_sum(4), &
+               'sum_vh_rho0rho1=', block_trace_rhorho_basis_sum(5), 'max_vh=', block_trace_rhorho_max_vh, &
+               'max_rho0=', block_trace_rhorho_max_rho0, 'max_rho1=', block_trace_rhorho_max_rho1, &
+               'max_rhorho_contrib=', block_trace_rhorho_max_value, 'c00=', Urhorho(0,0), 'c10=', Urhorho(1,0), &
+               'c01=', Urhorho(0,1), 'c02=', Urhorho(0,2), 'c11=', Urhorho(1,1), 'c12=', Urhorho(1,2)
        End Do
     End If
 #if(USE_GPU==1)
