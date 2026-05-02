@@ -335,6 +335,18 @@ weighted density-moment feedback, not coefficient drift: at iter 41 `rhorho` dif
 narrower repair target: align or bound the device-HFB density-moment feedback that feeds `rho-rho` at the blocked neutron-PH
 packed index 1. No speedup, default promotion, automatic blocking scan, or odd-A/odd-odd residency completion is claimed.
 
+2026-05-02 HFB-100 Cr51 blocking rho-rho gate boundary: tracked machine-readable evidence is in
+`metadata/hfb100_blocking_rhorho_strict_row_gate.json`. HFB-100 consumes the HFB-91 r30 trace rather than adding another
+solver-side trace. No source code is changed and no build/GPU validation is required for this policy-bound step because there
+is no new candidate behavior to validate. The accepted default boundary remains CPU-owned and row-clean (`106/106`,
+`energy_diff=0`, selected neutron `block=4 state=1`, H2D/D2H `0.000/0.000 MiB`). The WEL opt-in remains rejected despite
+clean selected-state, final-observable, and component evidence because strict rows are still `200/106`, timing is slower
+(`54.7 s` versus CPU `8.3 s`), and the surviving row-tail source is the rho-rho weighted density-moment feedback at neutron-PH
+packed index 1 (`rhorho_delta=1.381144e-08` at iter 41 with only `O(1e-11)` weighted-moment deltas and displayed `Urhorho`
+coefficient deltas of `O(1e-30)` or smaller). This is a non-promotion boundary: automatic odd-neutron/proton/odd-odd scans,
+blocking speedup claims, and default/residency promotion stay blocked until that rho-rho strict-row gate is repaired or a
+separate human-approved strict-row relaxation explicitly bars speedup/default/residency/automatic-scan claims.
+
 2026-04-30 HFB-13 odd-proton blocking interpretation: `mn51_d1s_n08_blockp_specific` extends the same specific-blocking
 fallback coverage to the proton channel. The CPU baseline and guarded GPU-audit fallback select the same final proton blocked
 state: `block=4`, `state=1`, `Eqp=1.15718252`, `Dqpe=0.00000000`, `Ovlp=1.00000000`, label `3-[3,2,1]`. The guarded

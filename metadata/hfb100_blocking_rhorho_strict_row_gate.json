@@ -1,0 +1,89 @@
+{
+  "issue": "HFB-100",
+  "title": "Repair Cr51 blocking rho-rho density-moment strict-row gate",
+  "date_utc": "2026-05-02",
+  "trigger_issue": "HFB-91",
+  "trigger_commit": "836c019",
+  "classification": "strict_row_non_promotion_boundary",
+  "validation_scope": "policy_boundary_from_hfb91_r30_evidence",
+  "representative_case": "cr51_d1s_n08_blockn_specific",
+  "source_code_changes": false,
+  "build_required": false,
+  "material_gpu_validation_run": false,
+  "default_promotion": false,
+  "speedup_evidence": false,
+  "gpu_residency_completion": false,
+  "automatic_blocking_scan_started": false,
+  "capability_state": "blocked_not_promoted",
+  "evidence_sources": [
+    "metadata/hfb91_blocking_gpu_residency_boundary.json:rhorho_density_moment_trace_r30",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md:HFB-91 r30"
+  ],
+  "default_boundary": {
+    "state": "cpu_owned_fallback_boundary",
+    "rows": "106/106",
+    "row_status": 0,
+    "energy_diff": 0,
+    "selected_neutron_block": "block=4 state=1",
+    "h2d_mib": 0.0,
+    "d2h_mib": 0.0,
+    "interpretation": "Accepted as the current safe default boundary only; it is not GPU residency or speedup evidence."
+  },
+  "rejected_wel_optin": {
+    "state": "default_off_diagnostic_rejected_for_promotion",
+    "rows": "200/106",
+    "row_status": 1,
+    "energy_diff": 0,
+    "selected_neutron_block": "block=4 state=1",
+    "elapsed_sec": 54.7,
+    "cpu_elapsed_sec": 8.3,
+    "reported_speedup": 0.152,
+    "h2d_mib": 5.622,
+    "d2h_mib": 12.181,
+    "overall_max_abs_diff_vs_cpu": 1.0e-06,
+    "selected_component_max_deltas": {
+      "requested_part_numbers": 0.0,
+      "unprojected_part_numbers": 0.0,
+      "pairing_energy": 0.0,
+      "kinetic_energy": 0.0,
+      "spin_orbit_energy": 0.0,
+      "finite_range_direct": 0.0,
+      "finite_range_exchange": 0.0,
+      "finite_range_total": 0.0,
+      "finite_range_pairing": 0.0,
+      "coulomb_total": 0.0,
+      "total_energy": 0.0
+    }
+  },
+  "rho_rho_gate": {
+    "packed_region": "neutron particle-hole packed index 1",
+    "max_delta_iteration": 41,
+    "rhorho_delta": 1.381144e-08,
+    "sum_vh_delta": 0.0,
+    "sum_vh_rho0_delta": 9.078432e-12,
+    "sum_vh_rho1_delta": -9.805119e-12,
+    "sum_vh_rho0_sq_delta": 3.072813e-12,
+    "sum_vh_rho1_sq_delta": -7.462401e-14,
+    "sum_vh_rho0rho1_delta": -1.624159e-12,
+    "max_point_rhorho_contrib_delta": 1.162686e-09,
+    "coefficient_delta_scale": "Displayed Urhorho coefficient deltas are O(1e-30) or smaller."
+  },
+  "excluded_primary_sources": [
+    "broad density-buffer mismatch",
+    "same-input device-HFB QP arithmetic",
+    "overlap candidate metadata handoff",
+    "local finite-range pack reconstruction",
+    "immediate Broyden handoff",
+    "Broyden branch or cadence flip",
+    "EDF coefficient drift",
+    "final component energy mismatch",
+    "final observable mismatch"
+  ],
+  "policy_boundary": {
+    "strict_rows_required_for_promotion": true,
+    "final_observable_clean_strict_row_divergent_evidence_allowed_only_as": "rejected_localization_or_policy_boundary",
+    "blocked_until": "The rho-rho weighted density-moment feedback at neutron-PH packed index 1 is repaired to strict row agreement, or a separate human-approved strict-row relaxation explicitly bars speedup, default-promotion, automatic-scan, and residency-completion claims.",
+    "no_hidden_fallback_or_tolerance_change": true
+  },
+  "acceptance_interpretation": "HFB-100 records the current safe non-promotion boundary rather than a solver repair. The HFB-91 r30 evidence has already narrowed the remaining Cr51 blocking WEL opt-in gate to rho-rho weighted density-moment feedback at one neutron-PH packed residual. Because the opt-in is still strict-row divergent and slower, and because a speculative numerical tweak would either hide a real convergence-trajectory difference or introduce fallback-only evidence, no GPU blocking promotion, automatic scan, speedup claim, or odd-A/odd-odd residency completion is accepted."
+}
