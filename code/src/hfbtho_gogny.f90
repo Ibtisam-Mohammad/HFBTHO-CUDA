@@ -314,6 +314,7 @@ Contains
     Real(pr), Allocatable :: gamma_gpu_temp(:,:)
     Real(pr), Allocatable :: gamma_gpu_dir(:,:), gamma_gpu_exc(:,:), delta_gpu_dir(:,:)
     Real(pr), Allocatable :: coulf_gpu_dir(:,:), coulf_gpu_exc(:,:), coulf_gpu_d_dir(:,:), brout_gpu(:)
+    Real(pr), Allocatable :: brout_host_base(:), brout_gpu_base(:)
     Real(pr), Allocatable :: rk_device_trace(:,:), ak_device_trace(:,:)
     Real(pr), Allocatable :: ro_device_trace(:,:), tau_device_trace(:,:), dro_device_trace(:,:)
     Real(pr), Allocatable :: dj_device_trace(:,:), aka_device_trace(:,:)
@@ -765,6 +766,13 @@ Contains
              If(gogny_gpu_shadow .Or. (.Not. read_wel_full_device_loop_active)) Then
                 Call gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)
              End If
+          End If
+
+          If(read_wel_upstream_trace_active) Then
+             Allocate(brout_host_base(Size(brout)))
+             Allocate(brout_gpu_base(Size(brout)))
+             brout_host_base(:) = brout(:)
+             Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout_gpu_base)
           End If
           
           ! [PHASE 3B] Execute GPU Packing
@@ -1501,7 +1509,13 @@ Contains
        Call gogny_shadow_report_matrix('coulf_g_exc', iiter, coulf_g_exc, coulf_gpu_exc)
        Call gogny_shadow_report_matrix('coulf_d_dir', iiter, coulf_d_dir, coulf_gpu_d_dir)
        Call gogny_shadow_report_vector('brout_after_gogny', iiter, brout, brout_gpu)
+       If(read_wel_upstream_trace_active .And. Allocated(brout_host_base) .And. Allocated(brout_gpu_base)) Then
+          Call gogny_shadow_report_vector('brout_base_before_pack', iiter, brout_host_base, brout_gpu_base)
+          Call gogny_shadow_report_vector('brout_gogny_increment', iiter, brout - brout_host_base, brout_gpu - brout_gpu_base)
+       End If
        Deallocate(gamma_gpu_dir, gamma_gpu_exc, delta_gpu_dir, coulf_gpu_dir, coulf_gpu_exc, coulf_gpu_d_dir, brout_gpu)
+       If(Allocated(brout_host_base)) Deallocate(brout_host_base)
+       If(Allocated(brout_gpu_base)) Deallocate(brout_gpu_base)
     End If
 
 9999 Continue
