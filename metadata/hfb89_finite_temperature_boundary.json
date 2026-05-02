@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "issue": "HFB-89",
-  "updated_utc": "2026-05-02T05:40:39Z",
+  "updated_utc": "2026-05-02T06:05:00Z",
   "classification": "finite_temperature_thermal_loop_residency_boundary",
   "source_code_changes": false,
   "build_required": false,
@@ -10,8 +10,8 @@
   "gpu_residency_completion": false,
   "finite_temperature_defaults_remain_cpu_owned": true,
   "high_temperature_strict_gogny_case_available": false,
-  "raw_occupation_comparison_available": false,
-  "standalone_free_energy_comparison_available": false,
+  "raw_occupation_comparison_available": true,
+  "standalone_free_energy_comparison_available": true,
   "commands": {
     "campaign_dry_run": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_temp_t15 --case ca48_d1s_n08_temp_t05_weakpair --profile stable-core --dry-run --output-root audit_runs/hfb89_finite_temperature_plan_20260502",
     "smoke": "python tools/gpu_serial_run.py --name hfb89-cr50-nocoul-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb89_cr50_nocoul_smoke_20260502",
@@ -19,7 +19,9 @@
     "gpu_audit": "python tools/gpu_serial_run.py --name hfb89-finite-temperature-gpu-audit -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_temp_t15 --case ca48_d1s_n08_temp_t05_weakpair --mode gpu-audit --reference-root audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny --output-root audit_runs/hfb89_finite_temperature_gpu_20260502",
     "suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb89_finite_temperature_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb89_finite_temperature_gpu_20260502/suite_summary.tsv",
     "cr50_final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t15/thoout.dat --run gpu=audit_runs/hfb89_finite_temperature_gpu_20260502/gpu-audit/cr50_d1s_n08_temp_t15/thoout.dat",
-    "ca48_final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny/ca48_d1s_n08_temp_t05_weakpair/thoout.dat --run gpu=audit_runs/hfb89_finite_temperature_gpu_20260502/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/thoout.dat"
+    "ca48_final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny/ca48_d1s_n08_temp_t05_weakpair/thoout.dat --run gpu=audit_runs/hfb89_finite_temperature_gpu_20260502/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/thoout.dat",
+    "thermal_occupation_and_free_energy_compare": "python tools/extract_hfbtho_thermal_occupations.py --pair cr50_d1s_n08_temp_t15=audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t15/hfbtho_output.hel,audit_runs/hfb89_finite_temperature_gpu_20260502/gpu-audit/cr50_d1s_n08_temp_t15/hfbtho_output.hel,audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t15/summary.tsv,audit_runs/hfb89_finite_temperature_gpu_20260502/gpu-audit/cr50_d1s_n08_temp_t15/summary.tsv --pair ca48_d1s_n08_temp_t05_weakpair=audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny/ca48_d1s_n08_temp_t05_weakpair/hfbtho_output.hel,audit_runs/hfb89_finite_temperature_gpu_20260502/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/hfbtho_output.hel,audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny/ca48_d1s_n08_temp_t05_weakpair/summary.tsv,audit_runs/hfb89_finite_temperature_gpu_20260502/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/summary.tsv",
+    "high_temperature_search": "rg -n \"temp|temperature|T=|_temp_|set_temperature\" tools/gogny_truth_set_broad_matrix_manifest.json data code/test* code/src/hfbtho_NAMELIST.dat | head -n 200"
   },
   "results": {
     "campaign_dry_run": {
@@ -85,7 +87,22 @@
         "active10_pct": 85.7,
         "max_memory_mib": 2966,
         "h2d_mib": 0.0,
-        "d2h_mib": 0.0
+        "d2h_mib": 0.0,
+        "thermal_occupation_compare": {
+          "nuv": 2501,
+          "nqp": 165,
+          "max_abs_fp_T_delta": 0.0,
+          "max_abs_fn_T_delta": 0.0,
+          "sum_abs_fp_T_delta": 0.0,
+          "sum_abs_fn_T_delta": 0.0,
+          "sum_fp_T_cpu": 0.963990721736,
+          "sum_fp_T_gpu": 0.963990721736,
+          "sum_fn_T_cpu": 1.0218023354,
+          "sum_fn_T_gpu": 1.0218023354,
+          "free_energy_e_minus_t_s_cpu": -554.475384739,
+          "free_energy_e_minus_t_s_gpu": -554.475384739,
+          "free_energy_delta": 0.0
+        }
       },
       "ca48_d1s_n08_temp_t05_weakpair": {
         "temperature_mev": 0.5,
@@ -125,7 +142,22 @@
         "active10_pct": 88.9,
         "max_memory_mib": 2966,
         "h2d_mib": 0.0,
-        "d2h_mib": 0.0
+        "d2h_mib": 0.0,
+        "thermal_occupation_compare": {
+          "nuv": 2501,
+          "nqp": 165,
+          "max_abs_fp_T_delta": 0.0,
+          "max_abs_fn_T_delta": 0.0,
+          "sum_abs_fp_T_delta": 0.0,
+          "sum_abs_fn_T_delta": 0.0,
+          "sum_fp_T_cpu": 0.00862028598684,
+          "sum_fp_T_gpu": 0.00862028598684,
+          "sum_fn_T_cpu": 0.0356510519098,
+          "sum_fn_T_gpu": 0.0356510519098,
+          "free_energy_e_minus_t_s_cpu": -495.891794745,
+          "free_energy_e_minus_t_s_gpu": -495.891794745,
+          "free_energy_delta": 0.0
+        }
       }
     }
   },
@@ -134,11 +166,11 @@
     "hfbdiag": "code/src/hfbtho_solver.f90 gates the device-HFB path with .Not. switch_on_temperature, so thermal occupations are still produced by the CPU HFB path.",
     "broyden": "GPU Broyden ownership remains gated away from switch_on_temperature=true paths.",
     "density_and_rkak": "Device-side rk/ak support can consume uploaded fn_T/fp_T in debug/opt-in history, but this HFB-89 current fallback evidence records no transfer traffic and no thermal-loop residency.",
-    "observables": "The current comparator covers entropy and final components but does not archive raw fn_T/fp_T occupation vectors or a standalone free-energy observable."
+    "observables": "The HFB-89 extractor compares raw fn_T/fp_T occupation vectors from the thermal hfbtho_output.hel block and derives E - T*S from current_energy, temperature, and total entropy. This closes the raw occupation/free-energy evidence gap for the existing low/moderate fallback cases only."
   },
   "acceptance_interpretation": {
     "accepted": "Low/moderate strict Gogny finite-temperature CPU-vs-GPU-audit fallback evidence is current, row-clean, final-observable clean, component-clean, and documented with timing/memory/transfer data.",
     "not_accepted": "HFB-89 does not complete finite-temperature thermal-loop GPU residency, does not promote defaults, and does not accept the small timing ratios as speedup evidence because the campaign planner classifies both cases as unpromoted runtime fallback.",
-    "next_gate": "Add a narrow trace/validation issue that archives raw fn_T/fp_T occupation vectors, exposes or derives a standalone free-energy comparison, constructs a high-temperature strict Gogny case, and then ports the thermal occupation/particle-number/entropy feedback loop only behind row/component/residency/timing gates."
+    "next_gate": "Construct or acquire a strict high-temperature Gogny case, then port the thermal occupation/particle-number/entropy feedback loop only behind row/component/residency/timing gates. The current low/moderate raw occupation and derived free-energy evidence remains CPU-owned fallback evidence."
   }
 }
