@@ -1,0 +1,302 @@
+{
+  "issue": "HFB-91",
+  "date_utc": "2026-05-02",
+  "classification": "unsafe_wel_blocking_pre_broyden_brin_restore_probe_rejected",
+  "base_commit": "39d5498ed9119ed6cc6ae250188870dd6fa16905",
+  "source_change": "Added default-off HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PROTON_PRE_BROYDEN_RESTORE=1 causality probe in gamdel(). The probe is active only with HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 on WEL-backed blocking runs, restores proton p-h brout segments ib=2,4,6,8 to the pre-Broyden brin input before CPU Broyden, and emits [BLOCK_BRIN_PROTON_PRE_BROYDEN_RESTORE] plus a pre_cpu_broyden_after_proton_restore [BLOCK_BROYDEN_BLOCK] trace.",
+  "opt_in_environment": {
+    "unsafe_device_path": "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1",
+    "new_pre_broyden_probe": "HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PROTON_PRE_BROYDEN_RESTORE=1",
+    "old_post_broyden_ab_probe": "HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PROTON_RESTORE=1",
+    "safe_default_changed": false,
+    "automatic_blocking_scans_in_scope": false
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "success with existing CUDA unused-variable warnings"
+  },
+  "commands": {
+    "cr50_smoke": "python tools/gpu_serial_run.py --name hfb91-prebrin-restore-cr50-smoke -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb91_prebrin_restore_cr50_smoke_20260502",
+    "cr51_guarded_pre_probe": "python tools/gpu_serial_run.py --name hfb91-prebrin-restore-cr51-guarded -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PROTON_PRE_BROYDEN_RESTORE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_prebrin_restore_cr51_guarded_20260502",
+    "cr51_unsafe_pre_probe": "python tools/gpu_serial_run.py --name hfb91-prebrin-restore-cr51-unsafe -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PROTON_PRE_BROYDEN_RESTORE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_prebrin_restore_cr51_unsafe_20260502",
+    "cr51_unsafe_post_broyden_ab": "python tools/gpu_serial_run.py --name hfb91-postbrin-ab-cr51-unsafe -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PROTON_RESTORE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=38 HFBTHO_READ_WEL_BROYDEN_TRACE_END=60 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb91_postbrin_ab_cr51_unsafe_20260502",
+    "guarded_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_prebrin_restore_cr51_guarded_20260502/suite_summary.tsv",
+    "unsafe_pre_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_prebrin_restore_cr51_unsafe_20260502/suite_summary.tsv",
+    "unsafe_post_ab_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb91_postbrin_ab_cr51_unsafe_20260502/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded_pre=audit_runs/hfb91_prebrin_restore_cr51_guarded_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run unsafe_pre=audit_runs/hfb91_prebrin_restore_cr51_unsafe_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run unsafe_post_ab=audit_runs/hfb91_postbrin_ab_cr51_unsafe_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "runs": {
+    "cr50_smoke": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.2,
+      "ehfb": -542.724908,
+      "rows": "54/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "active10_pct": 92.3,
+      "max_mem_mib": 2645,
+      "h2d_mib": 0.171,
+      "d2h_mib": 14.592,
+      "top_transfers": [
+        "D2H:densit.ro:1.3MiB/54x",
+        "D2H:densit.tau:1.3MiB/54x",
+        "D2H:densit.dro:1.3MiB/54x"
+      ],
+      "output_root": "audit_runs/hfb91_prebrin_restore_cr50_smoke_20260502"
+    },
+    "cr51_guarded_pre_probe": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.9,
+      "ehfb": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "106/106",
+      "row_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "active10_pct": 0.0,
+      "max_mem_mib": 2573,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "trace_result": "Guarded CPU-owned boundary did not activate [BLOCK_BRIN_PROTON_PRE_BROYDEN_RESTORE]."
+    },
+    "cr51_unsafe_pre_probe": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 31.3,
+      "ehfb": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "140/106",
+      "row_status": 1,
+      "gpu_shape": "bursty",
+      "active10_pct": 54.8,
+      "max_mem_mib": 2620,
+      "h2d_mib": 3.178,
+      "d2h_mib": 7.451,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_v_columns:3.6MiB/3213x",
+        "D2H:hfbdiag.qp_u_columns:3.6MiB/3213x",
+        "H2D:hfbdiag.blocking_brin_seed:3.2MiB/78x"
+      ],
+      "interpretation": "Rejected unsafe pre-Broyden causality probe. It mechanically zeroes the pre-Broyden proton p-h brout-brin residual for ib=2/4/6/8, but strict rows still fail and timing remains slower than CPU. It is worse than the post-Broyden A/B row count."
+    },
+    "cr51_unsafe_post_broyden_ab": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 27.3,
+      "ehfb": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "127/106",
+      "row_status": 1,
+      "gpu_shape": "bursty",
+      "active10_pct": 48.0,
+      "max_mem_mib": 2619,
+      "h2d_mib": 2.648,
+      "d2h_mib": 6.426,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_v_columns:3.1MiB/2771x",
+        "D2H:hfbdiag.qp_u_columns:3.1MiB/2771x",
+        "H2D:hfbdiag.blocking_brin_seed:2.6MiB/65x"
+      ],
+      "interpretation": "Same-build old post-Broyden restore A/B reproduces the prior rejected result and remains mixed semantics, strict-row failing, and slower than CPU."
+    }
+  },
+  "comparisons": {
+    "guarded_vs_cpu": {
+      "rows": "106/106",
+      "speedup": 0.544,
+      "energy_diff": 0.0,
+      "shape": "tiny_bursts",
+      "active10_pct": 0.0,
+      "max_mem_mib": 2573,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "unsafe_pre_vs_cpu": {
+      "rows": "140/106",
+      "speedup": 0.294,
+      "energy_diff": 0.0,
+      "shape": "bursty",
+      "active10_pct": 54.8,
+      "max_mem_mib": 2620,
+      "h2d_mib": 3.178,
+      "d2h_mib": 7.451
+    },
+    "unsafe_post_ab_vs_cpu": {
+      "rows": "127/106",
+      "speedup": 0.337,
+      "energy_diff": 0.0,
+      "shape": "bursty",
+      "active10_pct": 48.0,
+      "max_mem_mib": 2619,
+      "h2d_mib": 2.648,
+      "d2h_mib": 6.426
+    },
+    "final_observables_and_components": {
+      "overall_max_abs_diff_vs_cpu": 1e-06,
+      "source_of_max_diff": "unsafe_pre printed volume_energy/rho_rho 1580.288389 versus CPU 1580.288390",
+      "selected_clean_components": [
+        "finite_range_direct",
+        "finite_range_exchange",
+        "finite_range_total",
+        "finite_range_pairing",
+        "pairing_energy",
+        "coulomb_total",
+        "total_energy"
+      ],
+      "selected_component_delta_reported": "0.000e+00 at printed precision for selected finite-range, pairing, Coulomb, and total-energy components",
+      "sum_canonical_ev2_diffs": {
+        "guarded_pre": 0.0,
+        "unsafe_pre": 3.458e-08,
+        "unsafe_post_ab": 1.816e-09
+      }
+    }
+  },
+  "trace_counts": {
+    "guarded_pre": {
+      "BLOCK_BRIN_PROTON_PRE_BROYDEN_RESTORE": 0,
+      "BLOCK_BRIN_PROTON_RESTORE": 0,
+      "BLOCK_BROYDEN_BLOCK": 176,
+      "BLOCK_RHORHO_POINT": 6,
+      "BLOCK_DENSITY_POINT": 32,
+      "BLOCK_DENSITY_QP_BLOCK": 1088,
+      "BLOCK_QP_NORM_CPU_INPUT": 2108
+    },
+    "unsafe_pre": {
+      "BLOCK_BRIN_PROTON_PRE_BROYDEN_RESTORE": 92,
+      "BLOCK_BRIN_PROTON_RESTORE": 0,
+      "BLOCK_BROYDEN_BLOCK": 920,
+      "BLOCK_RHORHO_POINT": 23,
+      "BLOCK_DENSITY_POINT": 48,
+      "BLOCK_DENSITY_QP_BLOCK": 1632,
+      "BLOCK_QP_NORM_CPU_INPUT": 2928
+    },
+    "unsafe_post_ab": {
+      "BLOCK_BRIN_PROTON_PRE_BROYDEN_RESTORE": 0,
+      "BLOCK_BRIN_PROTON_RESTORE": 92,
+      "BLOCK_BROYDEN_BLOCK": 736,
+      "BLOCK_RHORHO_POINT": 23,
+      "BLOCK_DENSITY_POINT": 48,
+      "BLOCK_DENSITY_QP_BLOCK": 1632,
+      "BLOCK_QP_NORM_CPU_INPUT": 2728
+    }
+  },
+  "trace_iter41": {
+    "pre_broyden_restore_action_unsafe_pre": {
+      "ib2": {
+        "restore_delta_sum": 1.607601977194695e-08,
+        "restore_delta_l2": 4.645826398938648e-09
+      },
+      "ib4": {
+        "restore_delta_sum": 1.2041060843716311e-08,
+        "restore_delta_l2": 3.7068324899662203e-09
+      },
+      "ib6": {
+        "restore_delta_sum": 8.106608884173028e-09,
+        "restore_delta_l2": 2.7680084492135793e-09
+      },
+      "ib8": {
+        "restore_delta_sum": 4.379317613406597e-09,
+        "restore_delta_l2": 1.7165979744894205e-09
+      }
+    },
+    "pre_cpu_broyden_after_restore_unsafe_pre": "For ib=2,4,6,8, [BLOCK_BROYDEN_BLOCK] stage=pre_cpu_broyden_after_proton_restore reports left_sum==right_sum, left_sq==right_sq, diff_sum=0, diff_l2=0. The probe correctly zeroes the CPU Broyden input residual for the targeted proton p-h segments.",
+    "post_broyden_deltas_unsafe_pre": {
+      "ib2": {
+        "diff_sum": 2.8117936236738555e-09,
+        "diff_l2": 9.64717595092265e-10
+      },
+      "ib4": {
+        "diff_sum": 2.3107972133007415e-09,
+        "diff_l2": 7.800428231067492e-10
+      },
+      "ib6": {
+        "diff_sum": 1.3897079806368673e-09,
+        "diff_l2": 4.869197318746712e-10
+      },
+      "ib8": {
+        "diff_sum": 8.591113515032944e-10,
+        "diff_l2": 3.558697943404962e-10
+      }
+    },
+    "rhorho_point": {
+      "guarded_pre": {
+        "ro_n": 0.08516757583998344,
+        "ro_p": 0.08306533465966817,
+        "rho0": 0.1682329104996516,
+        "rho1": 0.0021022411803152674,
+        "point": 6.501099741001171,
+        "aggregate": 105.09674772549255
+      },
+      "unsafe_pre": {
+        "ro_n": 0.0851675758404494,
+        "ro_p": 0.083065334668796,
+        "rho0": 0.16823291050924538,
+        "rho1": 0.0021022411716534045,
+        "point": 6.501099741790744,
+        "aggregate": 105.09674773510983
+      },
+      "unsafe_pre_minus_guarded": {
+        "ro_n": 4.659606034461498e-13,
+        "ro_p": 9.127823497045995e-12,
+        "rho0": 9.593770222693365e-12,
+        "rho1": -8.661862893610817e-12,
+        "point": 7.89573739723437e-10,
+        "aggregate": 9.617281193641247e-09
+      },
+      "unsafe_post_ab_minus_guarded": {
+        "ro_n": -1.8599011220032935e-13,
+        "ro_p": 1.3625767181224546e-11,
+        "rho0": 1.3439777069024217e-11,
+        "rho1": -1.3811757293424876e-11,
+        "point": 1.1625020945871256e-09,
+        "aggregate": 1.3814016597279988e-08
+      }
+    },
+    "density_point_selected_phase": {
+      "unsafe_pre_minus_guarded": {
+        "raw_ro_p": 5.423855587823199e-13,
+        "norm_s_p": -2.527642095244184e-09,
+        "piu_p": 2.106367968483709e-10,
+        "final_ro_p": 9.127823497045995e-12
+      },
+      "unsafe_post_ab_minus_guarded": {
+        "raw_ro_p": -6.578876998449427e-13,
+        "norm_s_p": -4.069889314087776e-09,
+        "piu_p": 3.391574132688762e-10,
+        "final_ro_p": 1.3625767181224546e-11
+      }
+    },
+    "qp_block_unblocked_proton_it2_unsafe_pre_minus_guarded": {
+      "ib2": {
+        "host_v_sq": -3.064921205638483e-10,
+        "host_u_sq": 3.064950515526333e-10
+      },
+      "ib4": {
+        "host_v_sq": -3.220547828129719e-10,
+        "host_u_sq": 3.220768540461615e-10
+      },
+      "ib6": {
+        "host_v_sq": -3.305001828636941e-10,
+        "host_u_sq": 3.305016260053617e-10
+      },
+      "ib8": {
+        "host_v_sq": -2.824697140333194e-10,
+        "host_u_sq": 2.824728006780903e-10
+      }
+    }
+  },
+  "residency_interpretation": {
+    "guarded_default": "CPU-owned boundary evidence only: row/final/component clean, zero transfers, tiny_bursts, no pre-Broyden restore trace.",
+    "unsafe_pre_probe": "Rejected. The WEL-backed selected-QP phase remains a device-owned unsafe probe, but the added CPU-compatible proton p-h pre-Broyden restore is mixed semantics and does not recover strict rows or timing. It cannot count as blocking residency.",
+    "causality_result": "Moving the restore earlier proves the targeted pre-Broyden input residual can be mechanically zeroed, but downstream CPU Broyden/proton normalization and rho-rho density feedback remain offset. The old post-Broyden restore gives better rows than pre-Broyden restore, and neither is a sufficient repair.",
+    "next_source_target": "Further mixed CPU restore patches are unlikely to be a residency path. The next implementation route should be a consistently device-owned blocking density/normalization producer, or an earlier ownership repair of the shared feedback path before proton CPU hfbdiag/densit normalization."
+  },
+  "promotion_decision": {
+    "default_promotion": false,
+    "speedup_claim": false,
+    "odd_blocking_residency_complete": false,
+    "automatic_blocking_ready": false,
+    "hfb91_complete": false
+  }
+}

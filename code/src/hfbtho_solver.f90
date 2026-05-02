@@ -7610,6 +7610,7 @@ Contains
     Logical :: projection_like_runtime
     Logical :: gogny_gpu_shadow_requested
     Logical :: block_brin_proton_restore_requested, block_brin_proton_restore_active
+    Logical :: block_brin_proton_pre_broyden_restore_requested, block_brin_proton_pre_broyden_restore_active
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
     Integer(ipr) :: read_wel_broyden_size
@@ -7637,6 +7638,8 @@ Contains
     gogny_gpu_shadow_requested = .False.
     block_brin_proton_restore_requested = .False.
     block_brin_proton_restore_active = .False.
+    block_brin_proton_pre_broyden_restore_requested = .False.
+    block_brin_proton_pre_broyden_restore_active = .False.
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
@@ -7673,6 +7676,17 @@ Contains
        Select Case(env_value(1:1))
        Case('1','t','T','y','Y')
           block_brin_proton_restore_requested = .True.
+       End Select
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PROTON_PRE_BROYDEN_RESTORE', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          block_brin_proton_pre_broyden_restore_requested = .True.
        End Select
     End If
     ! Keep unvalidated Gogny force families on the conservative CPU-owned
@@ -8219,6 +8233,19 @@ Contains
                   Maxval(Abs(brout(1:read_wel_broyden_size) - brin(1:read_wel_broyden_size))), bbroyden, DoMixing, &
                   gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
                   brin_h2d_after_cpu_mix)
+             block_brin_proton_pre_broyden_restore_active = block_brin_proton_pre_broyden_restore_requested .And. &
+                  block_hfbdiag_wel_device_unsafe_is_enabled() .And. finite_range .And. wel_file_read_attempted .And. &
+                  Any(nkblo_INI /= 0) .And. Allocated(read_wel_trace_brin_before)
+             If(block_brin_proton_pre_broyden_restore_active) Then
+                Call block_brin_proton_pre_broyden_restore_probe(iiter, brout(1:read_wel_broyden_size), &
+                     brin(1:read_wel_broyden_size))
+                If(Any(nkblo_INI /= 0)) Call block_broyden_pair_trace_report(iiter, &
+                     'pre_cpu_broyden_after_proton_restore', &
+                     'brout', 'brin', brout(1:read_wel_broyden_size), brin(1:read_wel_broyden_size), &
+                     Maxval(Abs(brout(1:read_wel_broyden_size) - brin(1:read_wel_broyden_size))), &
+                     bbroyden, DoMixing, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                     brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+             End If
           End If
           If(neck_constraints) Then
              Call broyden_min(nhhdim4+lambdaMax+2, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
@@ -8791,6 +8818,100 @@ Contains
        End Do
     End Do
   End Subroutine block_brin_proton_ph_restore_probe
+
+  !=======================================================================
+  !> Default-off HFB-91 causality probe that moves the mixed-feedback
+  !> boundary earlier than the post-Broyden restore.  For proton p-h blocks
+  !> implicated by the Cr51 blocking trace, make the CPU Broyden input use
+  !> the pre-Broyden brin segment before Broyden history is updated.  This
+  !> deliberately preserves the guarded/default path and is not production
+  !> residency evidence.
+  !=======================================================================
+  Subroutine block_brin_proton_pre_broyden_restore_probe(iteration, brout_vals, brin_vals)
+    Use HFBTHO, Only : allibro, id, nb, nhhdim
+
+    Integer(ipr), Intent(In) :: iteration
+    Real(pr), Intent(Inout) :: brout_vals(:)
+    Real(pr), Intent(In) :: brin_vals(:)
+
+    Integer(ipr) :: trace_ib, trace_ib_idx, trace_nd, trace_ntri
+    Integer(ipr) :: trace_idx, trace_lo, trace_hi, n, iw
+    Real(pr) :: before_sum, reference_sum, restore_delta_sum
+    Real(pr) :: before_sq, reference_sq, restore_delta_l2
+    Real(pr) :: before_wsum, reference_wsum, restore_delta_wsum
+    Real(pr) :: restore_delta, restore_delta_abs, restore_delta_max
+    Integer(ipr) :: restore_delta_idx
+
+    n = Min(Size(brout_vals), Size(brin_vals))
+    If(n <= 0) Return
+
+    Do trace_ib_idx=1,4
+       Select Case(trace_ib_idx)
+       Case(1)
+          trace_ib = 2
+       Case(2)
+          trace_ib = 4
+       Case(3)
+          trace_ib = 6
+       Case Default
+          trace_ib = 8
+       End Select
+       If(trace_ib < 1 .Or. trace_ib > nb) Cycle
+       trace_nd = id(trace_ib)
+       If(trace_nd <= 0) Cycle
+       trace_ntri = trace_nd * (trace_nd + 1) / 2
+       trace_lo = nhhdim + allibro(trace_ib) + 1
+       trace_hi = Min(n, nhhdim + allibro(trace_ib) + trace_ntri)
+       If(trace_hi < trace_lo) Cycle
+
+       before_sum = zero
+       reference_sum = zero
+       restore_delta_sum = zero
+       before_sq = zero
+       reference_sq = zero
+       restore_delta_l2 = zero
+       before_wsum = zero
+       reference_wsum = zero
+       restore_delta_wsum = zero
+       restore_delta_max = zero
+       restore_delta_idx = trace_lo
+
+       Do trace_idx=trace_lo,trace_hi
+          restore_delta = brout_vals(trace_idx) - brin_vals(trace_idx)
+          restore_delta_abs = Abs(restore_delta)
+          before_sum = before_sum + brout_vals(trace_idx)
+          reference_sum = reference_sum + brin_vals(trace_idx)
+          restore_delta_sum = restore_delta_sum + restore_delta
+          before_sq = before_sq + brout_vals(trace_idx) * brout_vals(trace_idx)
+          reference_sq = reference_sq + brin_vals(trace_idx) * brin_vals(trace_idx)
+          restore_delta_l2 = restore_delta_l2 + restore_delta * restore_delta
+          before_wsum = before_wsum + brout_vals(trace_idx) * Real(trace_idx - trace_lo + 1, Kind=pr)
+          reference_wsum = reference_wsum + brin_vals(trace_idx) * Real(trace_idx - trace_lo + 1, Kind=pr)
+          restore_delta_wsum = restore_delta_wsum + restore_delta * Real(trace_idx - trace_lo + 1, Kind=pr)
+          If(restore_delta_abs > restore_delta_max) Then
+             restore_delta_max = restore_delta_abs
+             restore_delta_idx = trace_idx
+          End If
+       End Do
+       restore_delta_l2 = Sqrt(restore_delta_l2)
+       Do iw=lout,lfile
+          Write(iw,'(a,1x,a,i0,1x,a,i0,1x,a,i0,1x,a,i0,1x,a,i0,1x, &
+               9(a,es24.16,1x),a,i0,1x,3(a,es24.16,1x),a)') &
+               '[BLOCK_BRIN_PROTON_PRE_BROYDEN_RESTORE]', 'iter=', iteration, 'ib=', trace_ib, &
+               'lo=', trace_lo, 'hi=', trace_hi, 'n=', trace_hi-trace_lo+1, &
+               'before_sum=', before_sum, 'reference_sum=', reference_sum, 'restore_delta_sum=', restore_delta_sum, &
+               'before_sq=', before_sq, 'reference_sq=', reference_sq, 'restore_delta_l2=', restore_delta_l2, &
+               'before_wsum=', before_wsum, 'reference_wsum=', reference_wsum, &
+               'restore_delta_wsum=', restore_delta_wsum, 'restore_delta_idx=', restore_delta_idx, &
+               'restore_delta_val=', brout_vals(restore_delta_idx) - brin_vals(restore_delta_idx), &
+               'before_val=', brout_vals(restore_delta_idx), 'reference_val=', brin_vals(restore_delta_idx), &
+               'action=restore_proton_ph_brout_to_pre_broyden_brin'
+       End Do
+       Do trace_idx=trace_lo,trace_hi
+          brout_vals(trace_idx) = brin_vals(trace_idx)
+       End Do
+    End Do
+  End Subroutine block_brin_proton_pre_broyden_restore_probe
 
   !=======================================================================
   !> Trace the local-field contribution that builds a single blocked brout
