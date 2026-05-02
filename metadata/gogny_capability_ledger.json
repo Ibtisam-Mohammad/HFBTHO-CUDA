@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "updated_utc": "2026-05-02T08:20:00Z",
+  "updated_utc": "2026-05-02T08:35:00Z",
   "purpose": "Single machine-readable Gogny capability ledger for governor task selection and promotion gating.",
   "source_of_truth": {
     "roadmap": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
@@ -302,12 +302,13 @@
         "ca48_d1s_n08_temp_t05_weakpair"
       ],
       "coverage_status": "ready",
-      "capability_state": "fallback_boundary",
+      "capability_state": "opt_in_slice_row_clean_boundary",
       "cpu_baseline": true,
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-42/HFB-55 classify the Ca48 pairing-collapse case as discovery-only CPU-owned fallback-boundary evidence despite row-clean current GPU-audit behavior."
+      "evidence": "HFB-42/HFB-55 classify the Ca48 pairing-collapse case as discovery-only CPU-owned fallback-boundary baseline evidence. HFB-90 adds a repaired default-off thermal rk/ak device-build candidate for ca48_d1s_n08_temp_t05_weakpair: rows 34/34, final-observable max diff 2.615e-12, zero pairing gaps, pairing energy -0.000000, finite-range pairing -0.000000, entropy (0.433658, 0.131163, 0.564821), raw fp_T/fn_T deltas <=9.437e-16, E - T*S delta 0, sustained GPU shape, H2D/D2H 4.354/1.342 MiB. The candidate is slower than CPU (4.1 s vs 3.5 s) and still has CPU-coupled finite-temperature/fallback boundaries, including brout CPU fallback mix traffic, so it is not speedup/default/full weak-pairing residency evidence.",
+      "next_gate": "Before weak-pairing promotion, remove or explicitly gate remaining finite-temperature CPU fallback boundaries and validate another near-collapse or weak-pairing case with rows, components, observables, occupations, timing, memory, and transfers."
     },
     {
       "id": "restart_wel",
@@ -399,7 +400,7 @@
         "mn51_d1s_n08_blockp_specific",
         "mn52_d1s_n08_blockpn_specific"
       ],
-      "ledger_interpretation": "Ca48 closes weak-pairing fallback coverage; Mn51/Mn52 close odd-proton and odd-odd specific-blocking fallback coverage. None is GPU-residency speedup evidence."
+      "ledger_interpretation": "Ca48 closes weak-pairing fallback coverage and now has HFB-90 row-clean opt-in thermal rk/ak evidence for the zero-gap representative, but no default/speedup/full-residency promotion. Mn51/Mn52 close odd-proton and odd-odd specific-blocking fallback coverage."
     }
   ],
   "rejected_or_blocked_paths": [
@@ -418,13 +419,13 @@
     {
       "id": "finite_temperature_speedup_from_fallback",
       "state": "rejected",
-      "evidence": "HFB-42 and HFB-89 report tiny or slower timing ratios on CPU-owned/default-boundary fallback and on the repaired opt-in thermal rk/ak slice; these are explicitly rejected as speedup/residency evidence.",
+      "evidence": "HFB-42, HFB-89, and HFB-90 report tiny or slower timing ratios on CPU-owned/default-boundary fallback and repaired opt-in thermal rk/ak slices; these are explicitly rejected as speedup/residency evidence.",
       "next_action": "Require row-clean real thermal-loop device ownership with wall-time evidence before finite-temperature speedup claims."
     },
     {
       "id": "finite_temperature_thermal_rkak_optin_promotion",
       "state": "not_promoted",
-      "evidence": "HFB-89 repaired the high-temperature HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1 opt-in by uploading the CPU-authoritative pre-ALambda f_T snapshot: rows are now 30/30 with clean components/final observables and clean raw occupations/free energy. The path is still not promoted because timing is slower (3.7 s vs CPU 3.2 s) and the broader finite-temperature loop remains CPU-coupled for HFB, chemical-potential search, entropy/free-energy reductions, density feedback, and Broyden.",
+      "evidence": "HFB-89 and HFB-90 repaired row-clean thermal rk/ak opt-in slices for high-temperature Cr50 and zero-gap Ca48 weak-pairing representatives. The paths are still not promoted because timing is slower and the broader finite-temperature loop remains CPU-coupled for HFB, chemical-potential search, entropy/free-energy reductions, density feedback, Broyden, and brout fallback traffic.",
       "next_action": "Keep the repaired thermal rk/ak path opt-in; move next to one bounded thermal-loop owner behind full row/component/final-observable/occupation/residency/timing gates."
     },
     {

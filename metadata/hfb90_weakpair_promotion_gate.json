@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-90",
+  "updated_utc": "2026-05-02T08:35:00Z",
+  "classification": "weak_pairing_optin_rkak_row_clean_non_promotion_boundary",
+  "source_code_changes": false,
+  "build_required": true,
+  "default_promotion": false,
+  "speedup_claim": false,
+  "gpu_residency_completion": false,
+  "weak_pairing_defaults_remain_cpu_owned": true,
+  "representative_case": "ca48_d1s_n08_temp_t05_weakpair",
+  "baseline_sources": [
+    "HFB-42",
+    "HFB-54",
+    "metadata/hfb42_weakpair_evidence.json"
+  ],
+  "commands": {
+    "build": "make -C code/src all USE_GPU=1 -B; cp code/src/hfbtho_gpu /tmp/hfbtho_gpu_hfb90_weakpair; git restore -- code/src/hfbtho_gpu",
+    "coverage_check": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny | rg 'weak-pairing|finite-temperature|Coverage gaps|physics-variant'",
+    "smoke": "python tools/gpu_serial_run.py --name hfb90-weakpair-cr50-smoke -- python tools/gogny_truth_set.py run --exe /tmp/hfbtho_gpu_hfb90_weakpair --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb90_weakpair_cr50_smoke_20260502",
+    "cpu_control": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb90_weakpair --case ca48_d1s_n08_temp_t05_weakpair --mode cpu-gogny --output-root audit_runs/hfb90_ca48_weakpair_cpu_20260502",
+    "thermal_rkak_optin": "python tools/gpu_serial_run.py --name hfb90-ca48-weakpair-thermal-rkak-optin -- env HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1 HFBTHO_RKAK_SHADOW_ALL=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /tmp/hfbtho_gpu_hfb90_weakpair --case ca48_d1s_n08_temp_t05_weakpair --mode gpu-audit --reference-root audit_runs/hfb90_ca48_weakpair_cpu_20260502/cpu-gogny --output-root audit_runs/hfb90_ca48_weakpair_thermal_rkak_optin_20260502",
+    "suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb90_ca48_weakpair_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb90_ca48_weakpair_thermal_rkak_optin_20260502/suite_summary.tsv",
+    "final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb90_ca48_weakpair_cpu_20260502/cpu-gogny/ca48_d1s_n08_temp_t05_weakpair/thoout.dat --run optin=audit_runs/hfb90_ca48_weakpair_thermal_rkak_optin_20260502/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/thoout.dat",
+    "thermal_occupation_free_energy_compare": "python tools/extract_hfbtho_thermal_occupations.py --pair optin=audit_runs/hfb90_ca48_weakpair_cpu_20260502/cpu-gogny/ca48_d1s_n08_temp_t05_weakpair/hfbtho_output.hel,audit_runs/hfb90_ca48_weakpair_thermal_rkak_optin_20260502/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/hfbtho_output.hel,audit_runs/hfb90_ca48_weakpair_cpu_20260502/cpu-gogny/ca48_d1s_n08_temp_t05_weakpair/summary.tsv,audit_runs/hfb90_ca48_weakpair_thermal_rkak_optin_20260502/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/summary.tsv"
+  },
+  "results": {
+    "coverage_check": {
+      "finite_temperature": "ready",
+      "weak_pairing": "ready via ca48_d1s_n08_temp_t05_weakpair",
+      "coverage_gaps": "2/25"
+    },
+    "smoke": {
+      "case": "cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.6,
+      "ehfb": -542.724908,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.174,
+      "d2h_mib": 17.009
+    },
+    "cpu_control": {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 3.5,
+      "ehfb": -495.609384,
+      "rows": 34,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "thermal_rkak_optin": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.1,
+      "reported_speedup": 0.854,
+      "ehfb": -495.609384,
+      "energy_diff": 0.0,
+      "rows": "34/34",
+      "row_status": 0,
+      "gpu_shape": "sustained",
+      "active10_pct": 75.0,
+      "max_memory_mib": 2884,
+      "h2d_mib": 4.354,
+      "d2h_mib": 1.342,
+      "top_transfers": [
+        "H2D:gamdel.brout_cpu_prefinite:1.3MiB/33x",
+        "D2H:gamdel.brout_cpu_fallback_mix:1.3MiB/32x",
+        "H2D:thermal_rkak.RVqp:1.3MiB/66x"
+      ],
+      "max_shadow_drk": 4.44089e-16,
+      "max_shadow_dak": 1.11022e-16,
+      "overall_max_abs_diff_vs_cpu": 2.615e-12,
+      "selected_component_deltas": {
+        "requested_part_numbers": 0.0,
+        "unprojected_part_numbers": 0.0,
+        "delta_pwi": 0.0,
+        "pairing_energy": 0.0,
+        "finite_range_direct": 0.0,
+        "finite_range_exchange": 0.0,
+        "finite_range_total": 0.0,
+        "finite_range_pairing": 0.0,
+        "entropy": 0.0,
+        "total_energy": 0.0
+      },
+      "pairing_collapse_markers": {
+        "pairing_gaps": [
+          0.0,
+          0.0
+        ],
+        "pairing_energy": -0.0,
+        "finite_range_pairing": -0.0,
+        "entropy": [
+          0.433658,
+          0.131163,
+          0.564821
+        ],
+        "requested_particle_numbers": [
+          28.0,
+          20.0,
+          48.0
+        ]
+      },
+      "thermal_occupation_compare": {
+        "max_abs_fp_T_delta": 9.43689570931e-16,
+        "max_abs_fn_T_delta": 7.21644966006e-16,
+        "max_abs_entropy_delta": 3.49720252757e-14,
+        "sum_fp_T_cpu": 0.00862028598684,
+        "sum_fp_T_gpu": 0.00862028598684,
+        "sum_fn_T_cpu": 0.0356510519098,
+        "sum_fn_T_gpu": 0.0356510519098,
+        "free_energy_e_minus_t_s_cpu": -495.891794745,
+        "free_energy_e_minus_t_s_gpu": -495.891794745,
+        "free_energy_delta": 0.0
+      }
+    }
+  },
+  "acceptance_interpretation": {
+    "accepted": "The Ca48 low-temperature weak-pairing/pairing-collapse representative is row-clean and final-observable/component/occupation/free-energy clean under the repaired default-off thermal rk/ak device-build path.",
+    "not_accepted": "This does not promote weak-pairing or finite-temperature defaults. Timing is slower than CPU and the run still has CPU-coupled finite-temperature boundaries, including CPU HFB, Broyden, chemical-potential search, entropy/free-energy reductions, density feedback, and brout CPU fallback mix traffic.",
+    "next_gate": "Before promotion, remove or explicitly gate the remaining CPU fallback boundaries and validate another near-collapse or weak-pairing case with rows, components, observables, occupations, timing, memory, and transfers."
+  }
+}
