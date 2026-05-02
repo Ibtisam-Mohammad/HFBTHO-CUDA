@@ -1319,7 +1319,8 @@ Contains
     Use HFBTHO_utilities, Only : rkak_golden_handle, hfbdiag_gpu_is_enabled, hfbdiag_gpu_large_is_enabled, hfbdiag_trace_is_enabled, &
                                  gogny_residency_trace_is_enabled, gogny_gpu_broyden_is_enabled, &
                                  read_wel_device_broyden_is_enabled, gpu_stage_error_trace_is_enabled, gpu_stage_error_report, &
-                                 gpu_launch_gap_trace_is_enabled, read_wel_full_device_loop_is_enabled
+                                 gpu_launch_gap_trace_is_enabled, read_wel_full_device_loop_is_enabled, &
+                                 read_wel_broyden_trace_in_range
     Use HFBTHO_PNP, Only : iproj
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use Iso_C_Binding, Only : C_Int
@@ -1447,6 +1448,13 @@ Contains
        End If
        ! Iteration limit reached
        If(iiter+1 == maxi+1) exit_loop = .true.
+       If(lpr .And. Any(nkblo_INI /= 0) .And. read_wel_broyden_trace_in_range(iiter)) Then
+          Do iw=lout,lfile
+             Write(iw,'(a,1x,3(a,i0,1x),3(a,es24.16,1x),a,a1,1x,3(a,l1,1x))') '[BLOCK_ROW_TRACE]', &
+                  'iter=', iiter, 'mini=', mini, 'maxi=', maxi, 'si=', si, 'epsi=', epsi, 'bet=', bet, &
+                  'mix=', bbroyden, 'exit=', exit_loop, 'conv=', iter_conv, 'blocking=', Any(nkblo_INI /= 0)
+          End Do
+       End If
        ! Final iteration without broyden, for storage
        If(exit_loop) Then
           If(history) Then
