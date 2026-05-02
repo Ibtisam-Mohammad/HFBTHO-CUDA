@@ -25,7 +25,7 @@
       "energy_diff": 0.0,
       "rows": "123/106",
       "rows_physics_diff_status": 1,
-      "overall_max_abs_diff_vs_cpu": 1.0e-06,
+      "overall_max_abs_diff_vs_cpu": 1e-06,
       "h2d_mib": 0.0,
       "d2h_mib": 0.0,
       "executable_sha256": "508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1",
@@ -106,5 +106,10 @@
       "final-observable parity without device-owned blocking HFB/QP feedback",
       "row-clean guarded fallback"
     ]
+  },
+  "follow_up_qp_norm_bridge_trace": {
+    "metadata": "metadata/hfb91_qp_norm_bridge_trace.json",
+    "summary": "High-precision [BLOCK_QP_NORM_CPU_INPUT] plus absent [BLOCK_QP_NORM_BRIDGE] localize the unsafe Cr51 proton normalization drift upstream of any direct proton QP D2H bridge: proton blocks 2/4/6/8 are CPU DSYEVD in this neutron-blocking representative, but their brin/eigenvector summaries are already offset after unsafe device-owned neutron selected-QP feedback.",
+    "residency_result": "unsafe opt-in still rejected: rows=200/106, final/component clean, slower than CPU, H2D/D2H=5.622/12.181 MiB; guarded default remains CPU-owned 106/106 with zero transfers."
   }
 }

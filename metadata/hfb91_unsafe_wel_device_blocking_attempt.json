@@ -85,17 +85,17 @@
       "sum_vh_rho0": 0.16185831806243176,
       "sum_vh_rho1": 0.004656768577025562,
       "sum_vh_rho0_sq": 0.02658668009798995,
-      "sum_vh_rho1_sq": 0.000026001697657729768,
+      "sum_vh_rho1_sq": 2.6001697657729768e-05,
       "sum_vh_rho0rho1": 0.0007424192441935657,
       "max_rhorho_contrib": 6.501099741001171
     },
     "unsafe_device_iter_41": {
       "rhorho": 105.09674773930399,
-      "sum_vh_rho0": 0.16185831807151019,
+      "sum_vh_rho0": 0.1618583180715102,
       "sum_vh_rho1": 0.004656768567220444,
       "sum_vh_rho0_sq": 0.026586680101062764,
-      "sum_vh_rho1_sq": 0.000026001697583105755,
-      "sum_vh_rho0rho1": 0.0007424192425694068,
+      "sum_vh_rho1_sq": 2.6001697583105755e-05,
+      "sum_vh_rho0rho1": 0.0007424192425694067,
       "max_rhorho_contrib": 6.501099742163857
     },
     "deltas_unsafe_minus_cpu": {
@@ -125,5 +125,10 @@
     "metadata": "metadata/hfb91_qp_density_norm_trace.json",
     "result": "The unsafe WEL device-owned rerun remains rejected (200/106 rows, 46.8s versus CPU 9.2s, H2D/D2H 5.622/12.181 MiB), while the guarded CPU-owned qpgate remains row-clean (106/106, zero transfers). At blocked iter 41, unsafe-minus-guarded norm_s_p=-4.217e-09 and piu_p=+3.514e-10; raw_ro_p at ihli=81 changes only -1.304e-12 but final_ro_p changes +1.368e-11.",
     "interpretation": "Per-block norm_s_contrib deltas identify device-HFB QP column squared-norm shifts as the producer: proton blocks 4, 6, 2, and 8 dominate, with V^2 decreasing and U^2 increasing by matching roundoff-scale amounts. The next repair target is CPU-compatible device QP column normalization/density semantics or a true device-owned blocking density producer."
+  },
+  "follow_up_qp_norm_bridge_trace": {
+    "metadata": "metadata/hfb91_qp_norm_bridge_trace.json",
+    "summary": "High-precision [BLOCK_QP_NORM_CPU_INPUT] plus absent [BLOCK_QP_NORM_BRIDGE] localize the unsafe Cr51 proton normalization drift upstream of any direct proton QP D2H bridge: proton blocks 2/4/6/8 are CPU DSYEVD in this neutron-blocking representative, but their brin/eigenvector summaries are already offset after unsafe device-owned neutron selected-QP feedback.",
+    "residency_result": "unsafe opt-in still rejected: rows=200/106, final/component clean, slower than CPU, H2D/D2H=5.622/12.181 MiB; guarded default remains CPU-owned 106/106 with zero transfers."
   }
 }
