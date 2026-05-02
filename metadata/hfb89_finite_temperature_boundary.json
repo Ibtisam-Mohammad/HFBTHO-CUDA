@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "issue": "HFB-89",
-  "updated_utc": "2026-05-02T07:15:00Z",
+  "updated_utc": "2026-05-02T07:35:00Z",
   "classification": "finite_temperature_thermal_loop_residency_boundary",
   "source_code_changes": true,
   "build_required": true,
@@ -40,7 +40,12 @@
     "high_temperature_thermal_rkak_cpu_arith": "python tools/gpu_serial_run.py --name hfb89-postcommit-high-temp-thermal-rkak-cpu-arith -- env HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1 HFBTHO_THERMAL_RKAK_CPU_ARITH=1 HFBTHO_RKAK_SHADOW_ALL=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_temp_t30_high --mode gpu-audit --reference-root audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny --output-root audit_runs/hfb89_postcommit_high_temp_thermal_rkak_cpu_arith_20260502",
     "high_temperature_cpu_arith_suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb89_postcommit_high_temp_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb89_postcommit_high_temp_thermal_rkak_cpu_arith_20260502/suite_summary.tsv",
     "high_temperature_cpu_arith_final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/thoout.dat --run cpu_arith=audit_runs/hfb89_postcommit_high_temp_thermal_rkak_cpu_arith_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/thoout.dat",
-    "high_temperature_cpu_arith_occupation_free_energy_compare": "python tools/extract_hfbtho_thermal_occupations.py --pair cpu_arith=audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_postcommit_high_temp_thermal_rkak_cpu_arith_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/summary.tsv,audit_runs/hfb89_postcommit_high_temp_thermal_rkak_cpu_arith_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/summary.tsv"
+    "high_temperature_cpu_arith_occupation_free_energy_compare": "python tools/extract_hfbtho_thermal_occupations.py --pair cpu_arith=audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_postcommit_high_temp_thermal_rkak_cpu_arith_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/summary.tsv,audit_runs/hfb89_postcommit_high_temp_thermal_rkak_cpu_arith_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/summary.tsv",
+    "input_trace_smoke": "python tools/gpu_serial_run.py --name hfb89-input-trace-cr50-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb89_input_trace_cr50_smoke_20260502",
+    "high_temperature_thermal_rkak_input_trace": "python tools/gpu_serial_run.py --name hfb89-high-temp-thermal-rkak-input-trace -- env HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1 HFBTHO_THERMAL_RKAK_INPUT_TRACE=1 HFBTHO_THERMAL_RKAK_INPUT_TRACE_ITER=3 HFBTHO_RKAK_SHADOW_ALL=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_temp_t30_high --mode gpu-audit --reference-root audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny --output-root audit_runs/hfb89_high_temp_thermal_rkak_input_trace_20260502",
+    "high_temperature_input_trace_suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb89_postcommit_high_temp_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb89_high_temp_thermal_rkak_input_trace_20260502/suite_summary.tsv",
+    "high_temperature_input_trace_final_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/thoout.dat --run input_trace=audit_runs/hfb89_high_temp_thermal_rkak_input_trace_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/thoout.dat",
+    "high_temperature_input_trace_occupation_free_energy_compare": "python tools/extract_hfbtho_thermal_occupations.py --pair input_trace=audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_high_temp_thermal_rkak_input_trace_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/hfbtho_output.hel,audit_runs/hfb89_postcommit_high_temp_cpu_20260502/cpu-gogny/cr50_d1s_n08_temp_t30_high/summary.tsv,audit_runs/hfb89_high_temp_thermal_rkak_input_trace_20260502/gpu-audit/cr50_d1s_n08_temp_t30_high/summary.tsv"
   },
   "results": {
     "campaign_dry_run": {
@@ -312,7 +317,54 @@
           },
           "localization": "The default-off CPU-order/no-FMA arithmetic variant does not improve rows or the early same-input rk/ak shadow deltas. This rejects simple fused multiply-add or multiply/add contraction as the sufficient repair and leaves the next narrow blocker at input provenance/source-value tracing for the worst iteration-3 thermal QP/Kpwi/Kqp/fT blocks."
         },
-        "interpretation": "The strict high-temperature D1S baseline is now covered and row-clean on the default GPU-audit boundary. The default-off thermal rk/ak device-build probe proves thermal QP/fT upload and device rk/ak construction can run with clean final observables/components, but its strict row drift prevents residency, speedup, or default-promotion acceptance. HFB-89 shadow tracing localizes the remaining strict-row blocker to early thermal rk/ak device sensitivity, and the CPU-order arithmetic prototype rejects simple FMA/contraction as a sufficient repair."
+        "thermal_rkak_input_trace": {
+          "status": 0,
+          "solver_status": "ended_without_errors",
+          "elapsed_sec": 3.6,
+          "git_commit": "269888317d8e278dc78a38a6584e6fac34e1773b",
+          "git_dirty_reason": "prototype validation before the input-trace source commit; rebuilt tracked executable code/src/hfbtho_gpu was also dirty during validation",
+          "opt_in_env": "HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1 HFBTHO_THERMAL_RKAK_INPUT_TRACE=1 HFBTHO_THERMAL_RKAK_INPUT_TRACE_ITER=3 HFBTHO_RKAK_SHADOW_ALL=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+          "rows": "29/30",
+          "row_status": 1,
+          "first_row_diff": "1B residual 34.30343055 -> 34.30344892; candidate tail ends 27B/27N while CPU reference reaches 28B/28N",
+          "reported_speedup": 0.889,
+          "overall_max_abs_diff_vs_cpu": 2.615e-11,
+          "selected_component_deltas": {
+            "particle_numbers": 0.0,
+            "delta_pwi": 0.0,
+            "pairing_energy": 0.0,
+            "finite_range_direct": 0.0,
+            "finite_range_exchange": 0.0,
+            "finite_range_total": 0.0,
+            "finite_range_pairing": 0.0,
+            "entropy": 0.0,
+            "total_energy": 0.0
+          },
+          "thermal_occupation_compare": {
+            "max_abs_fp_T_delta": 4.3008929751e-12,
+            "max_abs_fn_T_delta": 5.57703883075e-12,
+            "max_entropy_delta": 2.97788460557e-11,
+            "free_energy_delta": 8.93578544492e-11,
+            "free_energy_e_minus_t_s_cpu": -582.420138296,
+            "free_energy_e_minus_t_s_gpu": -582.420138296
+          },
+          "gpu_shape": "sustained",
+          "active10_pct": 75.0,
+          "max_memory_mib": 2884,
+          "h2d_mib": 3.743,
+          "d2h_mib": 1.139,
+          "source_input_trace": {
+            "window": "iteration 3, all 17 blocks for neutron and proton isospins",
+            "worst_prior_blocks_covered": "it=1 ib=8 and it=2 ib=4",
+            "kpwi_mismatch_total": 0,
+            "kqp_mismatch_total": 0,
+            "max_abs_dv": 0.0,
+            "max_abs_du": 0.0,
+            "max_abs_dft": 0.0
+          },
+          "localization": "CPU and device source arrays feeding thermal rk/ak construction are identical for the whole iteration-3 trace window, including the prior worst blocks. The remaining row-drifting source is therefore narrower than QP/Kpwi/Kqp/fT provenance and points to per-element contribution or accumulation-expression semantics inside thermal rk/ak construction."
+        },
+        "interpretation": "The strict high-temperature D1S baseline is now covered and row-clean on the default GPU-audit boundary. The default-off thermal rk/ak device-build probe proves thermal QP/fT upload and device rk/ak construction can run with clean final observables/components, but its strict row drift prevents residency, speedup, or default-promotion acceptance. HFB-89 shadow tracing localizes the remaining strict-row blocker to early thermal rk/ak device sensitivity, CPU-order arithmetic rejects simple FMA/contraction as a sufficient repair, and input-provenance tracing excludes stale or mismatched QP/Kpwi/Kqp/fT device inputs."
       },
       "ca48_d1s_n08_temp_t05_weakpair": {
         "temperature_mev": 0.5,
@@ -375,12 +427,12 @@
     "planner": "tools/gogny_truth_set.py classifies metadata_bool(temperature_on) as finite-temperature/unpromoted-runtime-fallback with fallback_expected=true.",
     "hfbdiag": "code/src/hfbtho_solver.f90 gates the device-HFB path with .Not. switch_on_temperature, so thermal occupations are still produced by the CPU HFB path.",
     "broyden": "GPU Broyden ownership remains gated away from switch_on_temperature=true paths.",
-    "density_and_rkak": "HFB-89 adds a default-off HFBTHO_THERMAL_RKAK_DEVICE_BUILD probe that uploads CPU-HFB thermal QP/fT state and builds rk/ak on device for the high-temperature case. It is final-observable/component clean but row-drifting, so it remains a rejected opt-in boundary rather than thermal-loop residency. The HFBTHO_RKAK_SHADOW_ALL trace localizes the row drift to early same-input thermal rk/ak device differences; late iterations are roundoff-clean. The HFBTHO_THERMAL_RKAK_CPU_ARITH debug prototype uses explicit CPU-order round-to-nearest multiply/add in the device rk/ak kernel, but leaves the row drift and early shadow deltas unchanged.",
+    "density_and_rkak": "HFB-89 adds a default-off HFBTHO_THERMAL_RKAK_DEVICE_BUILD probe that uploads CPU-HFB thermal QP/fT state and builds rk/ak on device for the high-temperature case. It is final-observable/component clean but row-drifting, so it remains a rejected opt-in boundary rather than thermal-loop residency. The HFBTHO_RKAK_SHADOW_ALL trace localizes the row drift to early same-input thermal rk/ak device differences; late iterations are roundoff-clean. The HFBTHO_THERMAL_RKAK_CPU_ARITH debug prototype uses explicit CPU-order round-to-nearest multiply/add in the device rk/ak kernel, but leaves the row drift and early shadow deltas unchanged. The HFBTHO_THERMAL_RKAK_INPUT_TRACE debug path shows CPU and device QP/Kpwi/Kqp/fT source inputs are identical for the worst iteration-3 blocks.",
     "observables": "The HFB-89 extractor compares raw fn_T/fp_T occupation vectors from the thermal hfbtho_output.hel block and derives E - T*S from current_energy, temperature, and total entropy. This closes the raw occupation/free-energy evidence gap for the existing low/moderate fallback cases only."
   },
   "acceptance_interpretation": {
     "accepted": "Low, moderate, and high strict Gogny finite-temperature CPU-vs-GPU-audit evidence is current. Raw thermal occupations, derived E - T*S, entropy, particle numbers, final observables, component energies, rows, timing, memory, and transfer data are recorded for the accepted fallback/default-boundary cases.",
-    "not_accepted": "HFB-89 does not complete finite-temperature thermal-loop GPU residency, does not promote defaults, and does not accept any timing ratio as speedup evidence. The default-off thermal rk/ak device-build probe is component/observable clean but strict-row drifting; the CPU-order arithmetic variant remains strict-row drifting and is rejected for promotion.",
-    "next_gate": "Trace the CPU-vs-device thermal QP/Kpwi/Kqp/fT source values feeding the worst early iteration-3 rk/ak blocks, then only move to particle-number feedback, entropy/free-energy reductions, or temperature-coupled density updates behind row/component/residency/timing gates."
+    "not_accepted": "HFB-89 does not complete finite-temperature thermal-loop GPU residency, does not promote defaults, and does not accept any timing ratio as speedup evidence. The default-off thermal rk/ak device-build probe is component/observable clean but strict-row drifting; CPU-order arithmetic and source-input tracing both remain strict-row drifting and are rejected for promotion.",
+    "next_gate": "Compare per-element contribution and accumulation-expression semantics for the worst early iteration-3 thermal rk/ak blocks, then only move to particle-number feedback, entropy/free-energy reductions, or temperature-coupled density updates behind row/component/residency/timing gates."
   }
 }
