@@ -4003,6 +4003,7 @@ Contains
              block_alambda_scalar_sum_dr = zero
              block_alambda_scalar_sum_uk = zero
              block_alambda_scalar_added_sumnz = zero
+             kaib = kl
              Do k=1,nd
                 pn=allevvk(ib)%arr(k)
                 eqpe=allevvk(ib)%arr(nd+k)
@@ -4017,6 +4018,7 @@ Contains
                    Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: invalid ALambda scalar metadata at ib/k/nd/kl=', ib, k, nd, kl
                    Return
                 End If
+                i_eqp=i_eqp+1
                 exponent=Huge(1.0_pr)
                 If(Abs(100.0_pr*(enb-pwi)) < Log(Huge(1.0_pr))) exponent=Exp(100.0_pr*(enb-pwi))
                 If(basis_HFODD) Then
@@ -4026,6 +4028,10 @@ Contains
                 End If
                 If(finite_range) lpr_pwi = .True.
                 If(lpr_pwi) Then
+                   If(.Not.norm_to_improve) Then
+                      KqpPo(kl+1)=i_eqp
+                      KpwiPo(kl+1)=i_uv
+                   End If
                    kl=kl+1
                    If((eqpe <= emin) .And. (pn > 0.0001_pr)) Then
                       emin=eqpe
@@ -4040,16 +4046,24 @@ Contains
                    block_alambda_scalar_sum_uk = block_alambda_scalar_sum_uk + pn
                    block_alambda_scalar_added_sumnz = block_alambda_scalar_added_sumnz + two*pn
                 End If
+                If(.Not.norm_to_improve) i_uv=i_uv+nd
              End Do
+             If(.Not.norm_to_improve) Then
+                kdib=kl-kaib
+                ka(ib,it)=kaib
+                kd(ib,it)=kdib
+                lcanon(ib,it)=lc
+             End If
              If(block_hfbdiag_wel_alambda_trace .And. (iiter == 1) .And. (inner(it) >= 1) .And. (inner(it) <= 3)) Then
-                Write(*,'(a,9(a,i0,1x),8(a,l1,1x),8(a,es24.16,1x))') '[BLOCK_ALAMBDA_SCALAR_FILL]', &
+                Write(*,'(a,13(a,i0,1x),9(a,l1,1x),8(a,es24.16,1x))') '[BLOCK_ALAMBDA_SCALAR_FILL]', &
                      'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
                      'kl_before=', block_alambda_scalar_kl_before, 'kl_after=', kl, 'iparenti=', iparenti(it), &
-                     'nkblo_ini=', nkblo_INI(it,1), &
+                     'nkblo_ini=', nkblo_INI(it,1), 'ka=', ka(ib,it), 'kd=', kd(ib,it), &
+                     'i_eqp=', i_eqp, 'i_uv=', i_uv, &
                      'unsafe=', block_hfbdiag_wel_device_unsafe, 'use_device=', use_device_hfb_build, &
                      'qp_sync=', qpvec_device_sync_enabled, 'metadata_only=', qp_metadata_only_block, &
                      'gpu_scalar=', gpu_scalar_metadata_enabled, 'device_densit=', block_hfbdiag_wel_device_densit, &
-                     'mutates_host_qp=', .False., 'selected_block=', ib == ibiblo, &
+                     'mutates_host_qp=', .False., 'selected_block=', ib == ibiblo, 'publishes_offsets=', .Not.norm_to_improve, &
                      'sum_er=', block_alambda_scalar_sum_er, 'sum_dr=', block_alambda_scalar_sum_dr, &
                      'sum_uk=', block_alambda_scalar_sum_uk, 'added_sumnz=', block_alambda_scalar_added_sumnz, &
                      'sumnz_now=', sumnz(it), 'emin=', emin, 'alnorm=', alnorm, 'al=', al
