@@ -1,0 +1,197 @@
+{
+  "issue": "HFB-109",
+  "date_utc": "2026-05-03",
+  "baseline_commit": "48d5e57b41453ecb73d8a529d4733d04a2a3ff1a",
+  "status": "blocked_after_rejected_cpu_order_probe",
+  "summary": "No bounded source-selection or ordering repair was identified after the HFB-109 active scalar metadata gate, active tuple packing, and post-selected tuple ordering were repaired. The CPU-order ALambda reduction probe is rejected and worsens the trajectory, so the remaining blocker stays upstream of ALambda reduction and tuple copy: the resident selected-block HFB/QP scalar/current-lambda producer that creates the selected tuple before row 1B.",
+  "working_synthesis": "The device-source handoff is valid (qmeta_offset=0, resident metadata source valid), but the Cr51 opt-in still fails strict rows. The row-1B divergence is no longer a metadata-offset, ALambda-reduction-order, row-energy, PN-only, scalar-formula, or broad QP bridge problem. The best reduced-transfer baseline is the post-selected active tuple path from commit 11f7fc1; the later CPU-order reduction probe is negative evidence only.",
+  "commands": {
+    "status_before": {
+      "command": "git status --short",
+      "result": "clean"
+    },
+    "evidence_read": [
+      "sed -n '1,260p' metadata/hfb109_alambda_cpuorder_probe.json",
+      "sed -n '1,260p' metadata/hfb109_active_qp_scalar_postselected_pack.json",
+      "Linear GraphQL query for HFB-109 state/comments",
+      "source inspection of code/src/hfbtho_solver.f90 around selected no-takeover metadata, selected-column bridge, block_alambda_scalar_fill, active tuple packing, and device ALambda consumption"
+    ],
+    "validation": "not run; no solver behavior changed in this blocker-recording turn"
+  },
+  "best_reduced_transfer_baseline": {
+    "metadata": "metadata/hfb109_active_qp_scalar_postselected_pack.json",
+    "commit": "11f7fc1",
+    "classification": "bounded implementation progress, still rejected",
+    "guarded_cr51": {
+      "rows": "106/106",
+      "tail": "42N",
+      "energy_diff": 0.0,
+      "elapsed_sec": 10.3,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "final_observables": "clean",
+      "components": "clean"
+    },
+    "optin_cr51": {
+      "rows": "106/106",
+      "row_status": 1,
+      "first_diff": "line 64 / row 1B",
+      "row_1b": {
+        "cpu": {
+          "si": 1.09045831,
+          "energy": -511.190010
+        },
+        "optin": {
+          "si": 1.09046364,
+          "energy": -511.190112
+        }
+      },
+      "tail": "42N",
+      "current_neutron_lambda_ala": {
+        "cpu": -10.577819,
+        "optin": -10.601520,
+        "diff": 0.02370
+      },
+      "elapsed_sec": 22.7,
+      "cpu_elapsed_sec": 9.2,
+      "h2d_mib": 9.698,
+      "d2h_mib": 1.656,
+      "full_column_qp_d2h": {
+        "hfbdiag.qp_u_columns": "0.019 MiB / 17x",
+        "hfbdiag.qp_v_columns": "0.019 MiB / 17x"
+      },
+      "active_scalar_h2d": {
+        "hfb109.active_qp_scalar.pn": "0.324 MiB / 257x",
+        "hfb109.active_qp_scalar.eval": "0.324 MiB / 257x"
+      },
+      "selected_column_d2h": {
+        "hfb101.selected_qp.u_column": "0.031 MiB / 256x",
+        "hfb101.selected_qp.v_column": "0.031 MiB / 256x"
+      },
+      "fatal_marker": false,
+      "nan_marker": false,
+      "final_energy_components": "clean at printed precision",
+      "completion": "rejected: strict row parity, current lambda_ala, timing, transfers, and residency evidence do not pass"
+    }
+  },
+  "rejected_latest_probe": {
+    "metadata": "metadata/hfb109_alambda_cpuorder_probe.json",
+    "commit": "48d5e57",
+    "opt_in": "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA_CPU_ORDER=1",
+    "classification": "negative evidence; do not build on this path",
+    "guarded_cr51": {
+      "rows": "106/106",
+      "tail": "42N",
+      "energy_diff": 0.0,
+      "elapsed_sec": 9.2,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "cr50_smoke": {
+      "elapsed_sec": 19.6,
+      "h2d_mib": 0.186,
+      "d2h_mib": 19.963
+    },
+    "optin_cr51": {
+      "rows": "120/106",
+      "row_status": 1,
+      "first_diff": "line 64 / row 1B",
+      "tail": "56N versus CPU/guarded 42N",
+      "current_neutron_lambda_ala": {
+        "cpu": -10.577819,
+        "optin": -10.601436,
+        "diff": 0.02362
+      },
+      "elapsed_sec": 29.1,
+      "cpu_elapsed_sec": 9.2,
+      "h2d_mib": 9.923,
+      "d2h_mib": 2.209,
+      "gate_fired": false,
+      "fatal_marker": false,
+      "nan_marker": false,
+      "full_column_qp_d2h": {
+        "hfbdiag.qp_u_columns": "0.019 MiB / 17x",
+        "hfbdiag.qp_v_columns": "0.019 MiB / 17x"
+      }
+    },
+    "conclusion": "ALambda reduction order is not the repair. The path is worse than the post-selected tuple baseline, so HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA_CPU_ORDER=1 remains a rejected default-off diagnostic."
+  },
+  "row_1b_pre_alambda_divergence": {
+    "guarded_iter1_inner20": {
+      "selected_state": 2,
+      "blok_idx": 67,
+      "raw_sumnz": 26.9999978991791,
+      "sumnz": -2.1008209003525735e-06,
+      "ala_before": -9.60885486042309,
+      "sel_er": -9.608854860423092,
+      "sel_dr": 3.817630087460016,
+      "sel_uk": 0.5000000000000003,
+      "sum_er": 4788.24424698882,
+      "sum_dr": 138.72706347064508,
+      "sum_uk": 13.49999894958955
+    },
+    "optin_iter1_inner20": {
+      "selected_state": 2,
+      "blok_idx": 67,
+      "qmeta_offset": 0,
+      "device_source_valid": true,
+      "raw_sumnz": 27.907174761272753,
+      "sumnz": 0.9071747612727528,
+      "ala_before": -9.608848877895614,
+      "sel_er": -9.608848877895614,
+      "sel_dr": 3.8176355146583223,
+      "sel_uk": 0.5,
+      "source_eval": 3.8176355146583223,
+      "source_er": -9.608848877895614,
+      "pn_corrected": 0.5,
+      "sum_er": 4788.2442529681066,
+      "sum_dr": 138.72697022144925,
+      "sum_uk": 13.499999896320663
+    }
+  },
+  "source_inspection": [
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "region": "selected no-takeover metadata path before block_alambda_scalar_fill",
+      "finding": "The selected block uses gpu_diagonalize_brin_block_device_metadata() to publish resident PN/Eqp metadata, and the latest selected device-source probe shows the qmeta_offset is correct. The selected metadata slot is valid, but it is already populated from the opt-in selected-state/current-lambda trajectory."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "region": "selected-column bridge and block_alambda_scalar_fill",
+      "finding": "The reduced bridge fetches only the selected U/V column and full-column QP D2H remains collapsed. The ALambda selected scalar consumer reads resident selected metadata and selected U/V norms, but the selected er/dr/uk and aggregate tuple are already on the opt-in trajectory before row 1B."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "region": "active tuple packing and ALambda_gpu_zero_temp call",
+      "finding": "The active-order metadata gate and post-selected tuple copy ordering are repaired. The later CPU-order ALambda reduction probe rejects reduction order as the cause, leaving the producer of the selected tuple as the remaining boundary."
+    }
+  ],
+  "accepted_repairs_or_boundaries": [
+    "HFB109_DEVICE_ALAMBDA fail-closed gate is preserved and no longer fires after active tuple packing",
+    "active kl-order QP scalar metadata packing is implemented",
+    "post-selected active tuple copy ordering is repaired",
+    "selected metadata qmeta_offset/device source handoff is valid",
+    "full-column QP D2H remains collapsed to 0.019 MiB / 17x per U/V array",
+    "guarded Cr51 remains CPU-owned, row-clean, final/component-clean, and transfer-free"
+  ],
+  "rejected_hypotheses": [
+    "ALambda CPU-order reduction",
+    "ALambda math or row-energy math as an isolated repair",
+    "PN-only, selected-PN sums-only, coherent PN, or aggregate-only synchronization",
+    "ALambda-only, ALast-only, or stop-lambda-only probes",
+    "Rayleigh, CPU shadow/source, or another selected scalar formula",
+    "selected metadata offset/publication bug at the qmeta read site",
+    "local-field, density, geometry/mapping, RK/AK, field preserve/upload, or gamdel producer parity",
+    "host allhfb reconstruction or broad full-column QP D2H as residency evidence"
+  ],
+  "blocker": {
+    "statement": "The remaining HFB-109 deliverable is larger than a bounded local handoff patch: a deterministic resident selected-block HFB/QP current-lambda trajectory owner must publish the coherent selected Eqp/PN/er/dr/uk, raw_sumnz/sumnz, aggregate sums/squares, and ala/alast timing before ALambda, row-energy, and convergence consume them.",
+    "why_no_more_probes": "The latest local consumers either have been repaired, rejected, or consume values that are already on the opt-in trajectory before row 1B. Another one-field scalar, ALambda-order, or aggregate probe would not address the producer boundary and risks further trajectory perturbation.",
+    "why_final_components_do_not_complete": "Final total energy and selected components are clean at printed precision, but strict row 1B, current neutron lambda_ala, timing, transfers, and true resident selected-state/current-lambda ownership still fail.",
+    "recommended_linear_state": "Blocked, with HFB-109 unpromoted until a larger deterministic resident trajectory-owner design is implemented and validated."
+  },
+  "linear_plan": {
+    "comment": "Add evidence comment with this blocker metadata and rejected CPU-order conclusion.",
+    "state": "Move HFB-109 from In Progress to Blocked because no bounded in-issue repair was identified and further one-field probes are explicitly rejected."
+  }
+}
