@@ -1,0 +1,72 @@
+{
+  "issue": "HFB-111",
+  "title": "Create HFB-108 preflight synthesis prerequisite",
+  "created_utc": "2026-05-03T09:12:04Z",
+  "source_issue": {
+    "identifier": "HFB-111",
+    "linear_id": "474db953-2358-43b3-bfab-3a2921c0b78f",
+    "purpose": "Prevent circular direct activation of HFB-108 while non-promoted fallback-boundary workflows and blocked blocking-residency issues remain."
+  },
+  "created_preflight_issue": {
+    "identifier": "HFB-112",
+    "linear_id": "753307b7-89d0-4398-941c-3b77fc71d532",
+    "title": "Preflight HFB-108 publication promotion scope",
+    "state": "Ready",
+    "priority": 0,
+    "parent": "HFB-108",
+    "relation": "HFB-112 blocks HFB-108",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-112/preflight-hfb-108-publication-promotion-scope"
+  },
+  "hfb108_state": {
+    "identifier": "HFB-108",
+    "linear_id": "33988749-f332-4550-a630-d62748aed4d7",
+    "state": "Backlog",
+    "decision": "Do not activate the final all-Gogny publication promotion campaign until HFB-112 is complete and reviewed."
+  },
+  "synthesis_scope_required_by_hfb112": {
+    "fallback_boundary_workflows_to_classify": [
+      "READ/WEL/restart",
+      "constraints and deformed/constrained cases",
+      "neck/fission and collective-fragment reporting",
+      "THO/projection and particle-number projection",
+      "finite-temperature and weak-pairing variants",
+      "non-D1S force families",
+      "Coulomb branch variants",
+      "final-only reporting/post-processing"
+    ],
+    "blocked_blocking_residency_inputs": [
+      {
+        "issue": "HFB-109",
+        "status": "Blocked",
+        "effect_on_hfb108": "Resident selected-state/current-lambda trajectory remains unresolved for blocked WEL paths; odd-A/odd-odd/blocking cannot be promoted from clean final components."
+      },
+      {
+        "issue": "HFB-101",
+        "status": "Blocked by HFB-109 split",
+        "effect_on_hfb108": "Device-owned blocking residual-field/Broyden producer remains incomplete and unpromoted."
+      },
+      {
+        "issue": "HFB-91",
+        "status": "Source-level blocker",
+        "effect_on_hfb108": "WEL-backed Cr51 blocking path is localized but still strict-row/timing/residency rejected."
+      }
+    ],
+    "minimum_preflight_definition": [
+      "Run or recheck strict Gogny coverage command before campaign planning.",
+      "Run a campaign dry-run and record fallback_expected/support_tier classifications before launching any long GPU jobs.",
+      "Define the first serialized small current-source validation gate before Sn120/Zr100/heavy runs.",
+      "Require CPU/GPU rows, first diff, final observables, components, solver status, timing, memory, H2D/D2H, top transfers, utilization shape, residency markers, and CUDA/cuSOLVER/NaN/fatal status for each promoted candidate.",
+      "Reject fallback-only timing, row-drifting opt-ins, clean-final-only results, and debug shadows as promotion evidence."
+    ]
+  },
+  "local_changes": {
+    "solver_code_changed": false,
+    "gpu_validation_run": false,
+    "audit_runs_created": false,
+    "reason": "HFB-111 is a Linear planning and state-gating issue. No solver behavior or validation artifact was needed."
+  },
+  "outcome": {
+    "hfb111_completion_basis": "Created and linked HFB-112 as the concrete prerequisite preflight issue, left HFB-108 in Backlog, and recorded the planning dependency for roadmap/ledger discoverability.",
+    "promotion_claim": false
+  }
+}

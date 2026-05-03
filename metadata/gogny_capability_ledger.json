@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-104",
-  "updated_utc": "2026-05-03T09:01:30Z",
+  "latest_issue": "HFB-111",
+  "updated_utc": "2026-05-03T09:12:04Z",
+  "latest_hfb111_evidence": {
+    "metadata": "metadata/hfb111_hfb108_preflight_split.json",
+    "classification": "HFB-108 prerequisite preflight split; no promotion",
+    "summary": "HFB-111 created HFB-112 (`Preflight HFB-108 publication promotion scope`) as a Ready, priority-0 child/prerequisite of HFB-108 and linked it as blocking HFB-108. HFB-108 remains Backlog. HFB-112 must synthesize fallback-boundary workflows, blocked HFB-109/HFB-101/HFB-91 blocking-residency evidence, and the smallest safe HFB-108 dry-run/preflight before any long publication campaign. No solver code changed, no GPU validation was run, and no default GPU residency or publication promotion is claimed."
+  },
   "latest_hfb104_evidence": {
     "metadata": "metadata/hfb104_neck_fission_truth_set.json",
     "classification": "strict Gogny neck/fission truth-set coverage; unpromoted runtime fallback boundary",
@@ -182,10 +187,13 @@
     "metadata": "metadata/hfb94_publication_promotion_gate.json",
     "full_publication_promotion_ready": false,
     "full_serialized_campaign_executed": false,
+    "preflight_issue": "HFB-112",
+    "preflight_metadata": "metadata/hfb111_hfb108_preflight_split.json",
+    "hfb108_state_requirement": "HFB-108 remains Backlog until HFB-112 completes and is reviewed.",
     "dry_run_cases": 35,
     "dry_run_fallback_expected_cases": 27,
     "accepted_speedup_scope": "Reviewed opt-in large even-even D1S evidence only.",
-    "remaining_gate": "Strict neck/fission and THO/projection coverage slots are represented after HFB-104/HFB-105; non-promoted fallback/row-drift residency boundaries must still be resolved before launching or publishing a final full-suite promotion campaign."
+    "remaining_gate": "Strict neck/fission and THO/projection coverage slots are represented after HFB-104/HFB-105; HFB-112 must synthesize non-promoted fallback/row-drift residency boundaries and define the smallest safe preflight before HFB-108 can launch or publish a final full-suite promotion campaign."
   },
   "coulomb_gaussian_localization": {
     "issue": "HFB-48",
