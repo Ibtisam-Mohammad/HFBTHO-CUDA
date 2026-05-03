@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-127",
+  "created_utc": "2026-05-03T16:34:53Z",
+  "classification": "implementation blocker split from HFB-117 residual-point localization",
+  "linear": {
+    "identifier": "HFB-127",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-127/implement-small-d1s-brout1-upstream-producer-owner",
+    "state": "Ready",
+    "priority": 0,
+    "parent": "HFB-117",
+    "blocks": [
+      "HFB-108"
+    ]
+  },
+  "source_evidence": {
+    "commit": "c4f9722",
+    "metadata": "metadata/hfb117_small_d1s_residual_point_trace.json",
+    "summary": "HFB-117 residual-point tracing localizes the Cr50 D1S no-Coulomb publication blocker to packed residual index 1 and shows the iteration-29 split is dominated by brout(1) drift before Broyden. Same-state BRPACK and Gogny finite-range accumulation are roundoff-clean, and GPU Broyden/max-index selection have already been rejected."
+  },
+  "scope": [
+    "Trace one boundary earlier than finite-range accumulation: HFB/QP metadata, density point/moment inputs, local-field inputs, and host/device mirrors feeding brout(1) across iterations 28-30.",
+    "Repair the first upstream owner that changes brout(1), or classify it as a reviewed non-promoted publication boundary.",
+    "Preserve the HFB-117 guardrails and keep the rejected HFBTHO_HFB113_SMALL_GOGNY_EXPECT takeover disabled."
+  ],
+  "acceptance_gate": [
+    "Fresh Cr50 D1S no-Coulomb CPU-Gogny anchor and serialized GPU-audit candidate with a pinned executable or clean source build.",
+    "Strict rows repaired or explicitly policy-reviewed; final observables and finite-range components clean.",
+    "Timing, GPU memory, H2D/D2H totals, top transfers, utilization shape, and residency markers recorded.",
+    "No CUDA/cuSOLVER/fatal/NaN markers.",
+    "HFB-108 remains blocked until this gate passes or is explicitly excluded from the publication-promotion envelope."
+  ],
+  "non_goals": [
+    "Do not force row parity by loosening tolerances without review.",
+    "Do not re-enable the small-D1S device expect takeover as a transfer-only optimization.",
+    "Do not launch the long all-Gogny publication campaign from coverage readiness alone."
+  ]
+}

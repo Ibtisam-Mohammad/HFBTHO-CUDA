@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-117",
-  "updated_utc": "2026-05-03T16:29:19Z",
+  "latest_issue": "HFB-127",
+  "updated_utc": "2026-05-03T16:34:53Z",
+  "latest_hfb127_evidence": {
+    "metadata": "metadata/hfb127_small_d1s_brout_producer_split.json",
+    "classification": "implementation blocker split from HFB-117 residual-point localization",
+    "summary": "Linear HFB-127 was created as a priority-0 Ready child of HFB-117 and linked as blocking HFB-108. It starts from commit c4f9722 and metadata/hfb117_small_d1s_residual_point_trace.json: the Cr50 D1S no-Coulomb row-tail split is localized to packed residual index 1, dominated by brout(1) drift before Broyden, while same-state BRPACK/Gogny finite-range accumulation and GPU Broyden/max-index selection are rejected as first causes. HFB-127 scope is to trace one boundary earlier than finite-range accumulation, covering HFB/QP metadata, density point/moment inputs, local-field inputs, and host/device mirrors feeding brout(1) across iterations 28-30; then repair the first upstream owner or classify it as a reviewed non-promoted publication boundary. Acceptance requires a fresh Cr50 D1S no-Coulomb CPU/GPU gate with strict rows repaired or policy-reviewed, final observables/components clean, timing/memory/H2D/D2H/top transfers/utilization/residency recorded, and no CUDA/cuSOLVER/fatal/NaN markers. HFB-108 remains blocked."
+  },
   "latest_hfb117_evidence": {
     "metadata": "metadata/hfb117_small_d1s_preflight_guardrail.json",
     "classification": "small D1S publication preflight guardrail and next-owner split",
@@ -225,13 +230,13 @@
     "preflight_issue": "HFB-112",
     "preflight_metadata": "metadata/hfb112_hfb108_preflight_scope.json",
     "preflight_rejection_metadata": "metadata/hfb108_publication_preflight_rejection.json",
-    "blocking_follow_up": "HFB-117",
-    "hfb108_state_requirement": "HFB-108 remains blocked after HFB-117 guarded the current-source Cr50 small-D1S finite-range expect path as a non-promoted CPU-owned boundary. Long publication cases require a coherent small-D1S device owner across HFBdiag/rkak, density, finite-range field/pack, residual/Broyden trajectory, and final expectation reporting, or a reviewed publication policy that explicitly excludes this near-floor row-tail boundary.",
-    "preflight_decision": "Do not launch HFB-108 from coverage readiness alone. Current dry-run planning has 37 cases with 31 fallback_expected after HFB-117, and pinned current-source Cr50 validation rejects publication promotion: final energy matches but rows fail and density D2H remains. HFB-115/HFB-117 confirm the density mirror traffic is iterative CPU-owned expectation traffic, not optional final reporting; HFB-117 xmix tracing localizes the first row split to near-floor residual trajectory rather than GPU Broyden arithmetic.",
+    "blocking_follow_up": "HFB-127",
+    "hfb108_state_requirement": "HFB-108 remains blocked after HFB-117 guarded and localized the current-source Cr50 small-D1S preflight boundary. HFB-127 is now the concrete blocking implementation follow-up: repair or policy-classify the upstream HFB/QP-density-field trajectory feeding packed brout(1) before Broyden. Long publication cases require a coherent small-D1S device owner across HFBdiag/rkak, density, finite-range field/pack, residual/Broyden trajectory, and final expectation reporting, or a reviewed publication policy that explicitly excludes this near-floor row-tail boundary.",
+    "preflight_decision": "Do not launch HFB-108 from coverage readiness alone. Current dry-run planning has 37 cases with 31 fallback_expected after HFB-117, and pinned/current-source Cr50 validation rejects publication promotion: final energy matches but rows fail and density D2H remains. HFB-115/HFB-117 confirm the density mirror traffic is iterative CPU-owned expectation traffic, not optional final reporting; HFB-117 xmix/residual-point tracing localizes the first row split to near-floor brout(1) trajectory before Broyden rather than GPU Broyden arithmetic, max-index selection, or gross same-state finite-range arithmetic.",
     "dry_run_cases": 38,
     "dry_run_fallback_expected_cases": 31,
     "accepted_speedup_scope": "Reviewed opt-in large even-even D1S evidence only.",
-    "remaining_gate": "Strict neck/fission and THO/projection coverage slots are represented after HFB-104/HFB-105; HFB-112 records the required synthesis and smallest safe preflight. HFB-108 must not launch a full campaign while the current-source Cr50 small-D1S row/tail, residual/xmix trajectory split, mixed-owner switch failures, and iterative density-D2H boundary remain non-promoted under HFB-117."
+    "remaining_gate": "Strict neck/fission and THO/projection coverage slots are represented after HFB-104/HFB-105; HFB-112 records the required synthesis and smallest safe preflight. HFB-108 must not launch a full campaign while HFB-127 remains unresolved and the current-source Cr50 small-D1S row/tail, residual/xmix trajectory split, mixed-owner switch failures, and iterative density-D2H boundary remain non-promoted."
   },
   "coulomb_gaussian_localization": {
     "issue": "HFB-48",
