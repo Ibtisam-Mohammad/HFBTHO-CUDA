@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-127",
+  "created_utc": "2026-05-03T16:56:13Z",
+  "classification": "small D1S vn owner moved before field() to density/current inputs; no publication repair",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Extended the existing default-off residual-point field trace with GOGNY_DENSITY_POINT/BLOCK_DENSITY_POINT at the same automatically selected max rho-rho mesh point. The line records ro, tau, dro, dj, nablar, nablaz, szfi, sfiz, srfi, sfir, rho0/rho1, and dj0/dj1 inputs without changing solver state."
+    }
+  ],
+  "validation": {
+    "build": {
+      "command": "make -C code/src all USE_GPU=1 -B",
+      "status": "passed",
+      "notes": "Existing CUDA unused-variable warnings only."
+    },
+    "cpu_anchor": {
+      "command": "env HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=27 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=1 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=27 HFBTHO_GOGNY_XMIX_TRACE_END=30 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb127_cr50_densitypoint_cpu_20260503 --timeout-sec 300",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.3,
+      "energy": -542.724908,
+      "rows": 62,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "gpu_shape": "bursty"
+    },
+    "gpu_candidate": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb127-cr50-densitypoint-gpu -- env HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=27 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=1 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=27 HFBTHO_GOGNY_XMIX_TRACE_END=30 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb127_cr50_densitypoint_cpu_20260503/cpu-gogny --output-root audit_runs/hfb127_cr50_densitypoint_gpu_20260503 --timeout-sec 300",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.0,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "41/62",
+      "rows_physics_diff_status": 1,
+      "h2d_mib": 0.173,
+      "d2h_mib": 11.101,
+      "transfer_time_sec": 0.037,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 88.9,
+      "gpu_mean_util_pct": 60.1,
+      "gpu_max_util_pct": 76,
+      "gpu_memory_mib": {
+        "min": 2658,
+        "max": 2869,
+        "delta": 211
+      },
+      "top_transfers": [
+        "D2H:densit.ro:1.0MiB/41x",
+        "D2H:densit.tau:1.0MiB/41x",
+        "D2H:densit.dro:1.0MiB/41x"
+      ]
+    },
+    "fatal_marker_scan": {
+      "command": "rg -n \"CUDA Error|illegal memory|cuSolver|NaN|Inf|fatal|FATAL\" audit_runs/hfb127_cr50_densitypoint_cpu_20260503 audit_runs/hfb127_cr50_densitypoint_gpu_20260503",
+      "matches": 0
+    }
+  },
+  "point": {
+    "idx": 1,
+    "lane": "n_ph",
+    "block": 1,
+    "n1": 1,
+    "n2": 1,
+    "branch": "same_up",
+    "rhorho_max_ihli": 81
+  },
+  "gpu_minus_cpu_deltas": [
+    {
+      "iteration": 27,
+      "ro_n": -2.8449465006019636e-15,
+      "ro_p": 4.524158825347513e-15,
+      "rho0": 1.6930901125533637e-15,
+      "rho1": -7.3691053259494765e-15,
+      "dj_n": -2.1423834928313568e-16,
+      "dj_p": -2.1658022597570437e-15,
+      "dj0": -2.3800406090401793e-15,
+      "dj1": 1.951563910473908e-15,
+      "tau_n": -5.7592819402429996e-15,
+      "tau_p": 2.6367796834847468e-15,
+      "dro_n": -1.1835150914851766e-15,
+      "dro_p": -2.0139055353918245e-15,
+      "term_vn": 4.021671884402167e-12,
+      "rhorho": 3.794298208958935e-12,
+      "rhonablaj": 2.327027459614328e-13,
+      "pre_broyden_brout": 9.805489753489383e-12,
+      "pre_broyden_brin": 2.3590018827235326e-12,
+      "pre_broyden_residual": 7.44648787076585e-12
+    },
+    {
+      "iteration": 28,
+      "ro_n": 1.1957101975212936e-13,
+      "ro_p": 1.8443579996585413e-14,
+      "rho0": 1.380284775365226e-13,
+      "rho1": 1.0112743975554395e-13,
+      "dj_n": -2.7908231281514873e-14,
+      "dj_p": 1.5968129596366509e-15,
+      "dj0": -2.6310550960140233e-14,
+      "dj1": -2.9505044241151523e-14,
+      "tau_n": 1.49366630175507e-13,
+      "tau_p": 3.9648839766925903e-14,
+      "dro_n": 2.1350109180584553e-15,
+      "dro_p": 1.3489535009847398e-14,
+      "term_vn": 5.9188209888816345e-11,
+      "rhorho": 5.417177817435004e-11,
+      "rhonablaj": 5.015543536046607e-12,
+      "pre_broyden_brout": 3.9030112475302303e-11,
+      "pre_broyden_brin": -2.6190605240117293e-11,
+      "pre_broyden_residual": 6.52207177154196e-11
+    },
+    {
+      "iteration": 29,
+      "ro_n": 2.2912227670701668e-13,
+      "ro_p": -6.5003558091802915e-13,
+      "rho0": -4.2088554863539684e-13,
+      "rho1": 8.791578576250458e-13,
+      "dj_n": -2.928299963622649e-14,
+      "dj_p": 2.0952944240759663e-13,
+      "dj0": 1.8024644277137014e-13,
+      "dj1": -2.3881244204382313e-13,
+      "tau_n": 5.284800375093823e-13,
+      "tau_p": -4.5764780853829734e-13,
+      "dro_n": 1.7269345675696712e-13,
+      "dro_p": 2.5175955070677603e-13,
+      "term_vn": -6.28432417215663e-10,
+      "rhorho": -5.991580565023469e-10,
+      "rhonablaj": -2.927835751620478e-11,
+      "pre_broyden_brout": -1.240962888005015e-09,
+      "pre_broyden_brin": -2.171276491935714e-10,
+      "pre_broyden_residual": -1.0238352388114436e-09
+    },
+    {
+      "iteration": 30,
+      "ro_n": 1.4871298636975894e-12,
+      "ro_p": -3.269301496189314e-12,
+      "rho0": -1.7821577547039169e-12,
+      "rho1": 4.7564313598869035e-12,
+      "dj_n": -6.524173562505453e-13,
+      "dj_p": 8.126936623664704e-13,
+      "dj0": 1.6027457139244916e-13,
+      "dj1": -1.4651110186170158e-12,
+      "tau_n": 3.313738172749936e-12,
+      "tau_p": -2.104288965298906e-12,
+      "dro_n": 8.952760408020843e-13,
+      "dro_p": 1.1082098780312855e-12,
+      "term_vn": -3.076735310969525e-09,
+      "rhorho": -2.9195348361099605e-09,
+      "rhonablaj": -1.5719869850272516e-10,
+      "pre_broyden_brout": -6.7298060457687825e-09,
+      "pre_broyden_brin": -1.4120828950581199e-09,
+      "pre_broyden_residual": -5.317723150710663e-09
+    }
+  ],
+  "physics_conclusion": [
+    "The density/current companion trace moves the HFB-127 owner before field(): the same automatically selected max rho-rho mesh point is ihli=81, and the growing inputs are already different after density construction.",
+    "At iteration 29 the largest point-input deltas are rho1 (+8.792e-13), ro_p (-6.500e-13), tau_n (+5.285e-13), tau_p (-4.576e-13), and rho0 (-4.209e-13). At iteration 30 they grow to rho1 (+4.756e-12), tau_n (+3.314e-12), ro_p (-3.269e-12), tau_p (-2.104e-12), and rho0 (-1.782e-12).",
+    "The rho-rho EDF drift follows those ro/rho0/rho1 inputs; the smaller rho-nabla-J drift follows dj0/dj1. This rejects field() algebra and local-pack geometry as the first owner for this trace.",
+    "The next implementation/debug target is the density producer trajectory feeding ro/tau/dj at ihli=81: HFBdiag/QP amplitudes, rk/ak inputs, density GPU/host mirror ordering, or Broyden-driven trajectory state before densit()."
+  ],
+  "next_debug_targets": [
+    "Add a default-off densit producer point trace for ihli=81 that reports neutron/proton QP-column contributions to ro, tau, and dj across iterations 27-30.",
+    "Compare host density results against any device density mirrors before D2H to decide whether the repeated density D2H is only a mirror or still a producer requirement.",
+    "If density construction is roundoff-clean for the same QP inputs, trace the HFBdiag/QP amplitude and rk/ak inputs that feed densit()."
+  ],
+  "promotion_status": {
+    "hfb108_unblocked": false,
+    "default_gpu_promotion": false,
+    "speedup_claim": false,
+    "row_policy_accepted": false
+  }
+}

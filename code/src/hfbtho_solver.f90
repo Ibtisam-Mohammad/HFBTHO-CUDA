@@ -9416,7 +9416,14 @@ Contains
     Real(pr) :: block_trace_local_sum, block_trace_rhorho_point, block_trace_rhorho_max_abs
     Real(pr) :: block_trace_rhorho_max_vh, block_trace_rhorho_max_rho0, block_trace_rhorho_max_rho1
     Real(pr) :: block_trace_rhorho_max_value, block_trace_vh_sum, block_trace_rhorho_max_ro_n
-    Real(pr) :: block_trace_rhorho_max_ro_p, block_trace_rhorho_max_rho0_sq, block_trace_rhorho_max_rho1_sq
+    Real(pr) :: block_trace_rhorho_max_ro_p, block_trace_rhorho_max_tau_n, block_trace_rhorho_max_tau_p
+    Real(pr) :: block_trace_rhorho_max_dro_n, block_trace_rhorho_max_dro_p, block_trace_rhorho_max_dj_n
+    Real(pr) :: block_trace_rhorho_max_dj_p, block_trace_rhorho_max_nablar_n, block_trace_rhorho_max_nablar_p
+    Real(pr) :: block_trace_rhorho_max_nablaz_n, block_trace_rhorho_max_nablaz_p, block_trace_rhorho_max_szfi_n
+    Real(pr) :: block_trace_rhorho_max_szfi_p, block_trace_rhorho_max_sfiz_n, block_trace_rhorho_max_sfiz_p
+    Real(pr) :: block_trace_rhorho_max_srfi_n, block_trace_rhorho_max_srfi_p, block_trace_rhorho_max_sfir_n
+    Real(pr) :: block_trace_rhorho_max_sfir_p, block_trace_rhorho_max_dj0, block_trace_rhorho_max_dj1
+    Real(pr) :: block_trace_rhorho_max_rho0_sq, block_trace_rhorho_max_rho1_sq
     Real(pr) :: block_trace_rhorho_max_rho0rho1, block_trace_rhorho_max_component
     Real(pr), Dimension(0:lambdaMax) :: Qval
     Real(pr),Dimension(2) :: pUr,pUt,pUNr,pUNz,pUDr,pUDj,pUFIZ,pUZFI,pUFIR,pURFI
@@ -9431,6 +9438,7 @@ Contains
     Real(pr), Allocatable :: trace_aka_save(:,:), trace_nablar_save(:,:), trace_nablaz_save(:,:)
     Real(pr), Allocatable :: trace_szfi_save(:,:), trace_sfiz_save(:,:), trace_srfi_save(:,:), trace_sfir_save(:,:)
     Character(Len=32) :: env_value, block_trace_vn_label, block_trace_rhorho_label, block_trace_point_label
+    Character(Len=32) :: block_trace_density_label
     Integer(ipr) :: env_length, env_status
 
     Integer(ipr), Parameter :: n_gogny_field_shadow_arrays = 22
@@ -9463,6 +9471,26 @@ Contains
     block_trace_rhorho_max_value = zero
     block_trace_rhorho_max_ro_n = zero
     block_trace_rhorho_max_ro_p = zero
+    block_trace_rhorho_max_tau_n = zero
+    block_trace_rhorho_max_tau_p = zero
+    block_trace_rhorho_max_dro_n = zero
+    block_trace_rhorho_max_dro_p = zero
+    block_trace_rhorho_max_dj_n = zero
+    block_trace_rhorho_max_dj_p = zero
+    block_trace_rhorho_max_nablar_n = zero
+    block_trace_rhorho_max_nablar_p = zero
+    block_trace_rhorho_max_nablaz_n = zero
+    block_trace_rhorho_max_nablaz_p = zero
+    block_trace_rhorho_max_szfi_n = zero
+    block_trace_rhorho_max_szfi_p = zero
+    block_trace_rhorho_max_sfiz_n = zero
+    block_trace_rhorho_max_sfiz_p = zero
+    block_trace_rhorho_max_srfi_n = zero
+    block_trace_rhorho_max_srfi_p = zero
+    block_trace_rhorho_max_sfir_n = zero
+    block_trace_rhorho_max_sfir_p = zero
+    block_trace_rhorho_max_dj0 = zero
+    block_trace_rhorho_max_dj1 = zero
     block_trace_rhorho_max_rho0_sq = zero
     block_trace_rhorho_max_rho1_sq = zero
     block_trace_rhorho_max_rho0rho1 = zero
@@ -9471,10 +9499,12 @@ Contains
     block_trace_vn_label = '[BLOCK_VN_EDF_TERMS]'
     block_trace_rhorho_label = '[BLOCK_RHORHO_TRACE]'
     block_trace_point_label = '[BLOCK_RHORHO_POINT]'
+    block_trace_density_label = '[BLOCK_DENSITY_POINT]'
     If(gogny_residual_field_trace_active) Then
        block_trace_vn_label = '[GOGNY_VN_EDF_TERMS]'
        block_trace_rhorho_label = '[GOGNY_RHORHO_TRACE]'
        block_trace_point_label = '[GOGNY_RHORHO_POINT]'
+       block_trace_density_label = '[GOGNY_DENSITY_POINT]'
     End If
     If(block_trace_active) Then
        Do block_trace_ib=1,NB
@@ -10034,6 +10064,26 @@ Contains
                 block_trace_rhorho_max_rho0rho1 = RHO_0 * RHO_1
                 block_trace_rhorho_max_component = block_trace_comp(1)
                 block_trace_rhorho_max_value = block_trace_rhorho_point
+                block_trace_rhorho_max_tau_n = tau(ihli, 1)
+                block_trace_rhorho_max_tau_p = tau(ihli, 2)
+                block_trace_rhorho_max_dro_n = dro(ihli, 1)
+                block_trace_rhorho_max_dro_p = dro(ihli, 2)
+                block_trace_rhorho_max_dj_n = dj(ihli, 1)
+                block_trace_rhorho_max_dj_p = dj(ihli, 2)
+                block_trace_rhorho_max_nablar_n = NABLAR(ihli, 1)
+                block_trace_rhorho_max_nablar_p = NABLAR(ihli, 2)
+                block_trace_rhorho_max_nablaz_n = NABLAZ(ihli, 1)
+                block_trace_rhorho_max_nablaz_p = NABLAZ(ihli, 2)
+                block_trace_rhorho_max_szfi_n = SZFI(ihli, 1)
+                block_trace_rhorho_max_szfi_p = SZFI(ihli, 2)
+                block_trace_rhorho_max_sfiz_n = SFIZ(ihli, 1)
+                block_trace_rhorho_max_sfiz_p = SFIZ(ihli, 2)
+                block_trace_rhorho_max_srfi_n = SRFI(ihli, 1)
+                block_trace_rhorho_max_srfi_p = SRFI(ihli, 2)
+                block_trace_rhorho_max_sfir_n = SFIR(ihli, 1)
+                block_trace_rhorho_max_sfir_p = SFIR(ihli, 2)
+                block_trace_rhorho_max_dj0 = DJ_0
+                block_trace_rhorho_max_dj1 = DJ_1
              End If
              block_trace_comp(2) = vDHartree(ihli,1) + vDHartree(ihli,2)
              block_trace_comp(3) = &
@@ -10121,6 +10171,21 @@ Contains
                'rho1_sq=', block_trace_rhorho_max_rho1_sq, 'rho0rho1=', block_trace_rhorho_max_rho0rho1, &
                'vh=', block_trace_rhorho_max_vh, 'component=', block_trace_rhorho_max_component, &
                'point=', block_trace_rhorho_max_value, 'aggregate=', block_trace_sum(1)
+          Write(block_trace_iw,'(a,1x,6(a,i0,1x),24(a,es24.16,1x))') Trim(block_trace_density_label), &
+               'iter=', iiter, 'idx=', block_trace_idx, 'ib=', block_trace_ib, 'n1=', block_trace_n1, 'n2=', block_trace_n2, &
+               'ihli=', block_trace_rhorho_max_ihli, 'ro_n=', block_trace_rhorho_max_ro_n, &
+               'ro_p=', block_trace_rhorho_max_ro_p, 'tau_n=', block_trace_rhorho_max_tau_n, &
+               'tau_p=', block_trace_rhorho_max_tau_p, 'dro_n=', block_trace_rhorho_max_dro_n, &
+               'dro_p=', block_trace_rhorho_max_dro_p, 'dj_n=', block_trace_rhorho_max_dj_n, &
+               'dj_p=', block_trace_rhorho_max_dj_p, 'nablar_n=', block_trace_rhorho_max_nablar_n, &
+               'nablar_p=', block_trace_rhorho_max_nablar_p, 'nablaz_n=', block_trace_rhorho_max_nablaz_n, &
+               'nablaz_p=', block_trace_rhorho_max_nablaz_p, 'szfi_n=', block_trace_rhorho_max_szfi_n, &
+               'szfi_p=', block_trace_rhorho_max_szfi_p, 'sfiz_n=', block_trace_rhorho_max_sfiz_n, &
+               'sfiz_p=', block_trace_rhorho_max_sfiz_p, 'srfi_n=', block_trace_rhorho_max_srfi_n, &
+               'srfi_p=', block_trace_rhorho_max_srfi_p, 'sfir_n=', block_trace_rhorho_max_sfir_n, &
+               'sfir_p=', block_trace_rhorho_max_sfir_p, 'rho0=', block_trace_rhorho_max_rho0, &
+               'rho1=', block_trace_rhorho_max_rho1, 'dj0=', block_trace_rhorho_max_dj0, &
+               'dj1=', block_trace_rhorho_max_dj1
        End Do
     End If
 #if(USE_GPU==1)
