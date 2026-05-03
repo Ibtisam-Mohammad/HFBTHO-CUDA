@@ -2079,7 +2079,8 @@ Contains
 	                       block_hfbdiag_wel_no_takeover_selected_pn_sums, &
 	                       block_hfbdiag_wel_no_takeover_selected_scalar_alambda, &
 	                       block_hfbdiag_wel_no_takeover_selected_scalar_alast, &
-	                       block_hfbdiag_wel_selected_scalar_source, &
+		                       block_hfbdiag_wel_selected_scalar_source, &
+		                       block_hfbdiag_wel_selected_scalar_alambda_refine, &
 	                       block_selected_scalar_alambda_ready, &
 	                       block_selected_column_bridge_active
     Character(Len=1) :: char1,char2,char3
@@ -2258,9 +2259,10 @@ Contains
 	    block_hfbdiag_wel_no_takeover_selected_pn = .False.
 	    block_hfbdiag_wel_no_takeover_selected_pn_sums = .False.
 	    block_hfbdiag_wel_no_takeover_selected_scalar_alambda = .False.
-	    block_hfbdiag_wel_no_takeover_selected_scalar_alast = .False.
-	    block_hfbdiag_wel_selected_scalar_source = .False.
-	    block_selected_scalar_alambda_ready = .False.
+		    block_hfbdiag_wel_no_takeover_selected_scalar_alast = .False.
+		    block_hfbdiag_wel_selected_scalar_source = .False.
+		    block_hfbdiag_wel_selected_scalar_alambda_refine = .False.
+		    block_selected_scalar_alambda_ready = .False.
 	    block_alambda_trace_active = .False.
 	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PRE_HFBDIAG_SYNC', &
 	         Value=block_brin_env, Status=block_brin_env_status)
@@ -2380,10 +2382,22 @@ Contains
 	            block_brin_env(1:1) == 'T' .Or. block_brin_env(1:1) == 't' .Or. &
 	            block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
 	    End If
-	    block_hfbdiag_wel_selected_scalar_source = &
-	         block_hfbdiag_wel_selected_scalar_source .And. &
-	         block_hfbdiag_wel_no_takeover_metadata
-		    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
+		    block_hfbdiag_wel_selected_scalar_source = &
+		         block_hfbdiag_wel_selected_scalar_source .And. &
+		         block_hfbdiag_wel_no_takeover_metadata
+		    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_ALAMBDA_REFINE', &
+		         Value=block_brin_env, Status=block_brin_env_status)
+		    If(block_brin_env_status == 0) Then
+		       block_brin_env = Adjustl(block_brin_env)
+		       block_hfbdiag_wel_selected_scalar_alambda_refine = block_brin_env(1:1) == '1' .Or. &
+		            block_brin_env(1:1) == 'T' .Or. block_brin_env(1:1) == 't' .Or. &
+		            block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+		    End If
+		    block_hfbdiag_wel_selected_scalar_alambda_refine = &
+		         block_hfbdiag_wel_selected_scalar_alambda_refine .And. &
+		         block_hfbdiag_wel_selected_scalar_source .And. &
+		         block_hfbdiag_wel_no_takeover_selected_scalar_alambda
+			    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
          (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. (numberCons == 0) .And. &
          (.Not. projection_like_runtime) .And. &
@@ -5091,14 +5105,59 @@ Contains
              Call Flush(6)
           End If
           Call ALambda(al,it,kl)
-          If(hfbdiag_trace_enabled_local) Then
-             Call system_clock(trace_diag_end)
-             trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
-             Write(*,'(a,4(a,i0,1x),3(a,es13.5,1x))') '[HFBDIAG_TRACE] alambda_end', ' iter=', iiter, ' it=', it, &
-                  ' inner=', inner(it), ' kl=', kl, ' al_out=', al, ' sumnz=', sumnz(it), ' seconds=', trace_diag_seconds
-             Call Flush(6)
-          End If
-       Else
+	          If(hfbdiag_trace_enabled_local) Then
+	             Call system_clock(trace_diag_end)
+	             trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
+	             Write(*,'(a,4(a,i0,1x),3(a,es13.5,1x))') '[HFBDIAG_TRACE] alambda_end', ' iter=', iiter, ' it=', it, &
+	                  ' inner=', inner(it), ' kl=', kl, ' al_out=', al, ' sumnz=', sumnz(it), ' seconds=', trace_diag_seconds
+	             Call Flush(6)
+	          End If
+	          If(block_hfbdiag_wel_selected_scalar_alambda_refine .And. &
+	               block_selected_scalar_alambda_ready .And. block_selected_scalar_alambda_idx >= 1 .And. &
+	               block_selected_scalar_alambda_idx <= kl) Then
+	             block_selected_scalar_source_er = al
+	             block_selected_scalar_source_dr = Abs(block_selected_scalar_source_eval)
+	             block_alambda_corrected_er = block_selected_scalar_source_er
+	             block_alambda_corrected_dr = block_selected_scalar_source_dr
+	             block_alambda_corrected_uk = half
+	             erhfb(block_selected_scalar_alambda_idx) = block_alambda_corrected_er
+	             drhfb(block_selected_scalar_alambda_idx) = block_alambda_corrected_dr
+	             uk(block_selected_scalar_alambda_idx,it) = block_alambda_corrected_uk
+	             If(block_hfbdiag_wel_qp_bridge_trace .And. ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter))) Then
+	                Write(*,'(a,9(a,i0,1x),8(a,l1,1x),9(a,es24.16,1x))') '[BLOCK_SELECTED_SCALAR_ALAMBDA_REFINE]', &
+	                     'stage=', 0, 'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ibiblo, &
+	                     'idx=', block_selected_scalar_alambda_idx, 'selected=', blo123d(it), &
+	                     'blok_idx=', blok1k2d(it), 'nkblo_ini=', nkblo_INI(it,1), &
+	                     'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
+	                     'scalar_alambda=', block_hfbdiag_wel_no_takeover_selected_scalar_alambda, &
+	                     'scalar_source=', block_hfbdiag_wel_selected_scalar_source, &
+	                     'scalar_refine=', block_hfbdiag_wel_selected_scalar_alambda_refine, &
+	                     'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+	                     'full_columns_d2h=', .False., 'gpu_scalar=', gpu_scalar_metadata_enabled, &
+	                     'refine_er=', block_alambda_corrected_er, 'refine_dr=', block_alambda_corrected_dr, &
+	                     'refine_uk=', block_alambda_corrected_uk, 'source_eval=', block_selected_scalar_source_eval, &
+	                     'sumnz=', sumnz(it), 'ala_before=', ala(it), 'al_in=', al
+	                Call Flush(6)
+	             End If
+	             Call ALambda(al,it,kl)
+	             If(block_hfbdiag_wel_qp_bridge_trace .And. ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter))) Then
+	                Write(*,'(a,9(a,i0,1x),8(a,l1,1x),9(a,es24.16,1x))') '[BLOCK_SELECTED_SCALAR_ALAMBDA_REFINE]', &
+	                     'stage=', 1, 'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ibiblo, &
+	                     'idx=', block_selected_scalar_alambda_idx, 'selected=', blo123d(it), &
+	                     'blok_idx=', blok1k2d(it), 'nkblo_ini=', nkblo_INI(it,1), &
+	                     'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
+	                     'scalar_alambda=', block_hfbdiag_wel_no_takeover_selected_scalar_alambda, &
+	                     'scalar_source=', block_hfbdiag_wel_selected_scalar_source, &
+	                     'scalar_refine=', block_hfbdiag_wel_selected_scalar_alambda_refine, &
+	                     'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+	                     'full_columns_d2h=', .False., 'gpu_scalar=', gpu_scalar_metadata_enabled, &
+	                     'refine_er=', block_alambda_corrected_er, 'refine_dr=', block_alambda_corrected_dr, &
+	                     'refine_uk=', block_alambda_corrected_uk, 'source_eval=', block_selected_scalar_source_eval, &
+	                     'sumnz=', sumnz(it), 'ala_before=', ala(it), 'al_out=', al
+	                Call Flush(6)
+	             End If
+	          End If
+	       Else
           If(hfbdiag_trace_enabled_local) Then
              Call system_clock(trace_diag_start, trace_count_rate)
              Write(*,'(a,4(a,i0,1x),2(a,es13.5,1x))') '[HFBDIAG_TRACE] alambda_gpu_start', ' iter=', iiter, ' it=', it, &
