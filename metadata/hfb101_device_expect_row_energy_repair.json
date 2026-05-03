@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-101",
+  "base_commit": "c35ffec08557f21b8840e4bab20cbafedc5738b3",
+  "date_utc": "2026-05-03",
+  "classification": "validated bounded implementation progress; rejected for promotion",
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "code/src/hfbtho_utilities.f90"
+    ],
+    "summary": "Adds default-off HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT=1 so the explicit HFB-101 blocking/WEL device-density path can compute expectation/row-energy reductions from resident GPU density/field buffers instead of letting the row-energy path consume stale host density mirrors. Also adds [BLOCK_ROW_ENERGY_TRACE] to record the row-energy owner and component decomposition.",
+    "default_off_gates": [
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT=1"
+    ],
+    "production_defaults_changed": false,
+    "host_qp_columns_filled": false,
+    "broad_d2h_added": false
+  },
+  "build": {
+    "command": "git diff --check && make -C code/src all USE_GPU=1 -B",
+    "result": "passed",
+    "notes": "Existing CUDA unused-variable warnings only. Cr50 smoke was not rerun because the source change is default-off and gated to the blocking/WEL expectation path."
+  },
+  "reference": {
+    "cpu_reference_root": "audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502",
+    "cpu_reference_case": "audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific",
+    "cpu_elapsed_sec": 9.2,
+    "cpu_rows": 106,
+    "cpu_tail": "42N",
+    "cpu_energy": -552.739449
+  },
+  "commands": {
+    "guarded_cr51": "python tools/gpu_serial_run.py --name hfb101-device-expect-v1-cr51-guarded -- env HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_HFBQP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_FIELD_STATE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_device_expect_v1_cr51_guarded_20260503",
+    "optin_cr51": "python tools/gpu_serial_run.py --name hfb101-device-expect-v1-cr51-optin -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_HFBQP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_FIELD_STATE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_PACK_INPUT_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_HANDOFF_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_GAMDEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_device_expect_v1_cr51_optin_20260503",
+    "truth_set_compare_guarded": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_device_expect_v1_cr51_guarded_20260503/suite_summary.tsv",
+    "truth_set_compare_optin": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_device_expect_v1_cr51_optin_20260503/suite_summary.tsv",
+    "observable_compare_guarded": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb101_device_expect_v1_cr51_guarded_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+    "observable_compare_optin": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb101_device_expect_v1_cr51_optin_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "validation": {
+    "guarded": {
+      "output_root": "audit_runs/hfb101_device_expect_v1_cr51_guarded_20260503",
+      "status": "ended_without_errors",
+      "rows": "106/106",
+      "row_status": 0,
+      "tail": "42N",
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "elapsed_sec": 8.4,
+      "speedup_vs_cpu": 1.095,
+      "gpu_shape": "idle",
+      "active10_pct": 0.0,
+      "max_mem_mib": 2669,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "final_observables": "overall_max_abs_diff_vs_cpu=0.000e+00",
+      "component_status": "selected finite-range, pairing, Coulomb, and total-energy components match CPU at recorded precision"
+    },
+    "optin": {
+      "output_root": "audit_runs/hfb101_device_expect_v1_cr51_optin_20260503",
+      "status": "ended_without_errors",
+      "rows": "136/106",
+      "row_status": 1,
+      "first_diff": {
+        "line": 100,
+        "row": "37B",
+        "cpu": "37B 0.00000000 0.22 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 -0.000 -13.417 4.084 | -12.605 -15.762",
+        "optin": "37B 0.00000001 0.20 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 -0.000 -13.417 4.084 | -12.605 -15.762"
+      },
+      "visible_tail": "72N",
+      "reference_tail": "42N",
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "elapsed_sec": 32.2,
+      "speedup_vs_cpu": 0.286,
+      "gpu_shape": "sustained",
+      "active10_pct": 79.3,
+      "max_mem_mib": 2763,
+      "h2d_mib": 9.176,
+      "d2h_mib": 31.480,
+      "transfer_time_sec": 2.033,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_v_columns:15.0MiB/13317x",
+        "D2H:hfbdiag.qp_u_columns:15.0MiB/13317x",
+        "H2D:hfb101.pack_geometry.qhla:2.0MiB/1x"
+      ],
+      "fatal_marker_seen": false,
+      "nan_marker_seen": false,
+      "final_observables": "overall_max_abs_diff_vs_cpu=1.000e-06, from printed lambda_ala and volume/rho_rho",
+      "component_status": "finite_range_direct/exchange/total, finite_range_pairing, Coulomb, and total_energy deltas are 0.000e+00 at recorded precision",
+      "promotion_status": "rejected"
+    }
+  },
+  "row_energy_result": {
+    "pre_repair_context": "The previous HFB-101 opt-in had clean producer-boundary si but printed the blocked row 1B energy as -1447.372250 instead of CPU -511.190010, indicating a stale row-energy/expectation consumer after clean brout/brin.",
+    "after_repair_blocked_row_1b": {
+      "cpu": "1B 1.09045831 0.20 -0.005 -511.190010 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870",
+      "optin": "1B 1.09045831 0.20 -0.005 -511.190010 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870"
+    },
+    "trace_iter1": {
+      "device_densit": true,
+      "device_expect": true,
+      "gpu_expect": true,
+      "fields_authoritative": true,
+      "etot": -511.19001037309476,
+      "ekt": 936.2795872826359,
+      "evol": 1584.9777110424779,
+      "eso": -49.60339322275758,
+      "ept": -10.979923732261653,
+      "fr_dir": -2827.784220130554,
+      "fr_exc": -144.07977161263557,
+      "xn_n": 27.000000000000004,
+      "xn_p": 23.999999999999993
+    },
+    "interpretation": "The bad row-energy consumer is repaired under the default-off HFB-101 expectation gate: the blocked row-1B energy and components now match CPU/guarded, final energy/components remain clean, runtime drops from 84.0 s to 32.2 s, D2H drops from 99.736 MiB to 31.480 MiB, and rows improve from 264/106 to 136/106. The path is still rejected because strict rows fail and the blocked tail stops at 72N rather than CPU 42N."
+  },
+  "remaining_blocker": {
+    "strict_rows_clean": false,
+    "timing_acceptable": false,
+    "transfer_acceptable": false,
+    "residency_promotion": false,
+    "evidence": [
+      "At the final blocked tail, the first remaining strict row difference is line 100 / row 37B: printed si differs at the 1e-8 row threshold while row energy and final components match.",
+      "The opt-in remains CPU-Broyden at the tail: [GOGNY_RESIDENCY] iter=72 reports brin=host, rkak=device, density=device, fields=device, broyden=cpu and gamdel_iter=72 reports brout_d2h_for_cpu_mix=yes.",
+      "[BLOCK_QP_BRIDGE_CONSUMER] still records 483 full-column D2H bridge events with reason=host_allhfb_RVqp_RUqp_fill_for_cpu_density_and_blocking_metadata; top transfers remain hfbdiag.qp_v_columns and hfbdiag.qp_u_columns."
+    ],
+    "next_action": "Do not revisit ALambda scalar coverage, selected-state metadata, geometry/mapping, RK/AK arithmetic, density normalization, field preserve/upload, local/gamdel producer parity, or row-energy expectation unless contradicted. The next HFB-101 slice should target the remaining CPU Broyden/mixed brout-brin handoff after clean device fields and repaired row-energy, and separately remove or defer the full QP-column D2H bridge if it is still on the iterative trajectory."
+  }
+}

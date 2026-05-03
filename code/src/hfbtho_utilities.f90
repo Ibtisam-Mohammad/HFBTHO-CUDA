@@ -174,6 +174,8 @@ Module HFBTHO_utilities
   Logical, Save :: block_hfbdiag_wel_device_rkak_cpu_arith_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_device_densit_initialized = .False.
   Logical, Save :: block_hfbdiag_wel_device_densit_enabled = .False.
+  Logical, Save :: block_hfbdiag_wel_device_expect_initialized = .False.
+  Logical, Save :: block_hfbdiag_wel_device_expect_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_field_parity_trace_initialized = .False.
   Logical, Save :: block_hfbdiag_wel_field_parity_trace_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_qp_bridge_trace_initialized = .False.
@@ -965,6 +967,23 @@ Contains
     Call init_block_hfbdiag_wel_device_densit()
     block_hfbdiag_wel_device_densit_is_enabled = block_hfbdiag_wel_device_densit_enabled
   End Function block_hfbdiag_wel_device_densit_is_enabled
+  !=======================================================================
+  !> Initialize the unsafe WEL blocking resident expectation/row-energy producer probe
+  !=======================================================================
+  Subroutine init_block_hfbdiag_wel_device_expect()
+    If(block_hfbdiag_wel_device_expect_initialized) Return
+    block_hfbdiag_wel_device_expect_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT', &
+         block_hfbdiag_wel_device_expect_enabled)
+    block_hfbdiag_wel_device_expect_initialized = .True.
+  End Subroutine init_block_hfbdiag_wel_device_expect
+  !=======================================================================
+  !> True only for explicit unsafe WEL blocking resident expectation/row-energy probes
+  !=======================================================================
+  Logical Function block_hfbdiag_wel_device_expect_is_enabled()
+    Call init_block_hfbdiag_wel_device_expect()
+    block_hfbdiag_wel_device_expect_is_enabled = block_hfbdiag_wel_device_expect_enabled
+  End Function block_hfbdiag_wel_device_expect_is_enabled
   !=======================================================================
   !> Initialize same-input local-field parity tracing for the unsafe WEL blocking path
   !=======================================================================

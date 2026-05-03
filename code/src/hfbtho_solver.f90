@@ -11995,7 +11995,8 @@ Contains
                                  block_hfbdiag_wel_device_unsafe_is_enabled, &
                                  block_hfbdiag_wel_device_residual_broyden_is_enabled, &
                                  block_hfbdiag_wel_device_rkak_is_enabled, &
-                                 block_hfbdiag_wel_device_densit_is_enabled
+                                 block_hfbdiag_wel_device_densit_is_enabled, &
+                                 block_hfbdiag_wel_device_expect_is_enabled
     Use HFBTHO_Gauss, Only : nghl,wdcor,wdcori,fh,fl,nleg
     Use HFBTHO_canonical, Only : v2min,Dispersion,vkmax,numax,statistical_PNP,sample_occupations
     Use HFBTHO_multipole_moments, Only : qmoment,q_units,moments_computeValue,J_computeValue,numberCons
@@ -12051,7 +12052,7 @@ Contains
     Logical :: average_J, gpu_expect_takeover_active, large_gogny_expect_takeover_active, expect_trace_enabled, densit_gpu_success, projection_like_runtime
     Logical :: read_wel_full_device_loop_active
     Logical :: read_wel_feedback_trace_active
-    Logical :: block_wel_device_densit_active
+    Logical :: block_wel_device_densit_active, block_wel_device_expect_active
 #ifdef USE_GPU
     Logical, Save :: densit_gpu_runtime_disabled = .False.
 #endif
@@ -12084,6 +12085,8 @@ Contains
          (.Not. DO_FITT) .And. (.Not. switch_on_temperature) .And. &
          (numberCons == 0) .And. (.Not. projection_like_runtime) .And. &
          (.Not. force_cpu_densit_is_enabled())
+    block_wel_device_expect_active = block_wel_device_densit_active .And. &
+         block_hfbdiag_wel_device_expect_is_enabled()
     densit_gpu_success = .False.
     gpu_expect_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. expect_gpu_takeover_is_enabled() .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
@@ -12096,6 +12099,7 @@ Contains
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime)
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. large_gogny_expect_takeover_active
+    gpu_expect_takeover_active = gpu_expect_takeover_active .Or. block_wel_device_expect_active
 #ifdef USE_GPU
     gpu_expect_takeover_active = gpu_expect_takeover_active .And. (.Not. densit_gpu_runtime_disabled)
     large_gogny_expect_takeover_active = large_gogny_expect_takeover_active .And. (.Not. densit_gpu_runtime_disabled)
@@ -12678,6 +12682,20 @@ Contains
 
     etot = ekt(3) + evol + esurf + eso + ecoul + ept(3) + ETENS + EExtra + E_EXT_FIELD + e_gamma_fr_dir + e_gamma_fr_exc
     ehfb = etot
+    If(block_wel_device_densit_active .And. (block_wel_device_expect_active .Or. read_wel_broyden_trace_in_range(iiter) .Or. iiter <= 2)) Then
+       Write(*,'(a,2(a,i0,1x),8(a,l1,1x),17(a,es24.16,1x))') '[BLOCK_ROW_ENERGY_TRACE]', &
+            'iter=', iiter, 'nkblo_ini=', nkblo_INI(1,1), &
+            'device_densit=', block_wel_device_densit_active, 'device_expect=', block_wel_device_expect_active, &
+            'gpu_expect=', gpu_expect_takeover_active, 'fields_authoritative=', gogny_fields_device_authoritative, &
+            'wel=', wel_file_read_attempted, 'blocking=', Any(nkblo_INI /= 0), &
+            'lpr=', lpr, 'force_cpu_densit=', force_cpu_densit_is_enabled(), &
+            'etot=', etot, 'ekt=', ekt(3), 'evol=', evol, 'esurf=', esurf, &
+            'eso=', eso, 'ecoul=', ecoul, 'ept=', ept(3), 'etens=', ETENS, &
+            'eextra=', EExtra, 'e_ext=', E_EXT_FIELD, 'fr_dir=', e_gamma_fr_dir, &
+            'fr_exc=', e_gamma_fr_exc, 'xn_n=', xn(1), 'xn_p=', xn(2), &
+            'rms_n_raw=', rms(1), 'rms_p_raw=', rms(2), 'beta_pre=', bet
+       Call Flush(6)
+    End If
     entropy(3) = entropy(1) + entropy(2)
     !------------------------------------------------
     ! rms and deformations
