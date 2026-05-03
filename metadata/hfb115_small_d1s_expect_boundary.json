@@ -1,0 +1,138 @@
+{
+  "issue": "HFB-115",
+  "title": "Implement coherent small-D1S finite-range device expect owner",
+  "created_utc": "2026-05-03T11:08:00Z",
+  "base_commit": "6da3a40ffc01721ed17ec9b7f0730029f547c1ed",
+  "classification": "small D1S finite-range expect remains non-promoted CPU-owned publication boundary",
+  "source_change": {
+    "solver_code_changed": false,
+    "notes": "No additional solver behavior change was made for HFB-115. The existing default-off HFB-113 small expect takeover remains rejected, and HFB-115 uses one bounded EXPECT_SHADOW discriminator to classify the failed ownership split."
+  },
+  "commands": {
+    "build": "git diff --check && make -C code/src all USE_GPU=1 -B",
+    "bounded_discriminator": "HFBTHO_EXPECT_SHADOW=1 python tools/gpu_serial_run.py --name hfb115-cr50-expect-shadow-built -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb113_cr50_cpu_20260503/cpu-gogny --output-root audit_runs/hfb115_cr50_expect_shadow_built_20260503",
+    "summary_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb113_cr50_cpu_20260503/suite_summary.tsv --candidate-summary audit_runs/hfb115_cr50_expect_shadow_built_20260503/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb113_cr50_cpu_20260503/cpu-gogny/cr50_d1s_n08_nocoul/thoout.dat --run shadow=audit_runs/hfb115_cr50_expect_shadow_built_20260503/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat"
+  },
+  "invalidated_artifacts": {
+    "root": "audit_runs/hfb115_cr50_expect_shadow_20260503",
+    "reason": "The first EXPECT_SHADOW attempt used the stale tracked executable before the current source rebuild and emitted no EXPECT_SHADOW lines or transfer activity. It is excluded from evidence and not used for any decision."
+  },
+  "build_result": {
+    "status": "passed",
+    "notes": "Existing CUDA unused-variable warnings only. The rebuilt tracked hfbtho_gpu binary was restored and is not committed."
+  },
+  "fresh_cpu_baseline_from_hfb113": {
+    "output_root": "audit_runs/hfb113_cr50_cpu_20260503",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 12.0,
+    "rows": 44,
+    "energy": -542.724908,
+    "h2d_mib": 0.0,
+    "d2h_mib": 0.0,
+    "tail": "42N"
+  },
+  "hfb113_rejected_takeover_context": {
+    "gate": "HFBTHO_HFB113_SMALL_GOGNY_EXPECT=1",
+    "output_root": "audit_runs/hfb113_cr50_small_expect_20260503",
+    "solver_status": "ended_without_errors",
+    "rows": "166/44",
+    "row_status": 1,
+    "first_diff": "2B",
+    "tail": "164N versus CPU 42N",
+    "elapsed_sec": 29.9,
+    "energy": -153.003914,
+    "energy_diff_vs_cpu": 389.720994,
+    "finite_range_total_diff": "about 1.678e+03",
+    "lambda_ala_diff": "about 1.600e+01",
+    "h2d_mib": 0.222,
+    "d2h_mib": 0.627,
+    "top_transfers": [
+      "H2D:densit.blocked_k0:0.022 MiB/166x",
+      "H2D:densit.ka:0.022 MiB/166x",
+      "H2D:densit.kd:0.022 MiB/166x",
+      "D2H:densit.ro/tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir:0.049 MiB/2x each"
+    ],
+    "classification": "Transfer reduction without coherent finite-range expectation ownership; not a repair or promotion path."
+  },
+  "hfb115_expect_shadow": {
+    "output_root": "audit_runs/hfb115_cr50_expect_shadow_built_20260503",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 14.8,
+    "speedup_vs_cpu": 0.811,
+    "energy": -542.724908,
+    "energy_diff_vs_cpu": 0.0,
+    "rows": "56/44",
+    "row_status": 1,
+    "first_diff": {
+      "line": 30,
+      "row": "29B",
+      "cpu": "29B 0.00000000 0.20 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+      "gpu": "29B 0.00000000 0.22 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870"
+    },
+    "tail": {
+      "cpu": "42N",
+      "gpu": "54N"
+    },
+    "final_observables": {
+      "overall_max_abs_diff_vs_cpu": "1.000e-06",
+      "lambda_ala_diff": "0.000e+00",
+      "lambda_alast_diff": "0.000e+00",
+      "total_energy_diff_printed": "0.000e+00",
+      "finite_range_direct_diff": "0.000e+00",
+      "finite_range_exchange_diff": "0.000e+00",
+      "finite_range_total_diff": "1.000e-06",
+      "finite_range_pairing_diff": "0.000e+00"
+    },
+    "expect_shadow_max_deltas": {
+      "lines": 168,
+      "basic_dxn": 6.39488e-14,
+      "basic_drms": 7.95808e-13,
+      "basic_dq2": 5.58711e-14,
+      "basic_dq4": 2.94033e-13,
+      "basic_dekt": 9.09495e-13,
+      "pairing_dept": 0.0,
+      "pairing_ddel": 0.0,
+      "local_edf_dE": 2.27374e-12
+    },
+    "transfers": {
+      "h2d_mib": 0.179,
+      "d2h_mib": 15.129,
+      "top_labels": [
+        "D2H:densit.ro:1.367 MiB/56x",
+        "D2H:densit.tau:1.367 MiB/56x",
+        "D2H:densit.dro:1.367 MiB/56x",
+        "D2H:densit.dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir:1.367 MiB/56x each"
+      ]
+    },
+    "residency": {
+      "steady": "GOGNY_RESIDENCY reports brin=device, rkak=device, density=device, fields=device, broyden=gpu with pack_fallback=no and no steady brout_d2h_for_cpu_mix/brin_h2d_after_cpu_mix.",
+      "final_tail": "Final no-mix reporting still uses CPU mix with brout_d2h_for_cpu_mix=yes, brin=host, broyden=cpu."
+    }
+  },
+  "fatal_status": {
+    "cuda_error": false,
+    "cusolver_error": false,
+    "fatal_marker": false,
+    "nan_marker": false
+  },
+  "accepted_rejected_hypotheses": {
+    "accepted": [
+      "The existing device basic, pairing, and local EDF expect reductions are same-input clean against CPU coordinate integration when the guarded host density mirror remains authoritative.",
+      "The HFB-113 simple device-expect takeover fails because it removes iterative host density mirrors before all downstream small finite-range expectation/field consumers are coherently device-owned.",
+      "The repeated density D2H is therefore iterative CPU-owned expectation traffic in the current small-D1S publication gate, not optional final reporting."
+    ],
+    "rejected": [
+      "Wrong device basic, pairing, or local EDF reduction arithmetic as the first HFB-113 opt-in failure: EXPECT_SHADOW max deltas stay at roundoff.",
+      "HFBTHO_HFB113_SMALL_GOGNY_EXPECT=1 as a repair: it reduces D2H but produces wrong finite-range components, wrong total energy, row 2B first divergence, and a 164N tail.",
+      "Promotion from clean final components alone: guarded and shadow paths still fail strict rows and carry iterative density D2H."
+    ]
+  },
+  "decision": {
+    "hfb108_full_campaign_allowed": false,
+    "default_promotion_claim": false,
+    "hfb115_completion_basis": "non-promoted CPU-owned boundary classification with exact rejected takeover and same-input discriminator evidence",
+    "density_d2h_classification": "iterative CPU-owned expectation traffic for the current small-D1S finite-range publication preflight, not final-only traffic",
+    "candidate_repair_required_for_promotion": "A future implementation must make the full small-D1S finite-range expect/field ownership coherent before disabling host density mirrors: device-owned finite-range component/state publication, CPU-equivalent coordinate-integration semantics, final no-mix field source, row/tail parity, final components, timing, transfers, and residency must all pass from a fresh Cr50 gate."
+  }
+}

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-114",
-  "updated_utc": "2026-05-03T10:42:00Z",
+  "latest_issue": "HFB-115",
+  "updated_utc": "2026-05-03T11:08:00Z",
+  "latest_hfb115_evidence": {
+    "metadata": "metadata/hfb115_small_d1s_expect_boundary.json",
+    "classification": "small D1S finite-range expect remains non-promoted CPU-owned publication boundary",
+    "summary": "HFB-115 added no new solver behavior after the rejected HFB-113 takeover. A stale-binary EXPECT_SHADOW attempt is explicitly excluded; the valid rebuilt-source bounded discriminator used `HFBTHO_EXPECT_SHADOW=1` on `cr50_d1s_n08_nocoul` against the fresh HFB-113 CPU baseline. Build passed. The shadow run ended without CUDA/cuSOLVER/fatal/NaN markers and final observables/components stayed clean (`energy_diff=0`, finite-range direct/exchange clean, finite-range total diff `1.000e-06`, lambda_ala/lambda_alast diff `0`), but strict rows remain rejected (`56/44`, first diff `29B`, tail `54N` versus CPU `42N`), and D2H remains dominated by iterative density mirrors (`densit.ro/tau/dro` and related arrays, each `1.367 MiB/56x`; total H2D/D2H `0.179/15.129 MiB`). The EXPECT_SHADOW deltas reject wrong device basic/pairing/local-EDF reduction arithmetic as the HFB-113 failure source: max basic deltas are `<=9.095e-13`, pairing deltas `0`, and local EDF `<=2.274e-12`. Therefore the simple `HFBTHO_HFB113_SMALL_GOGNY_EXPECT=1` transfer reduction failed because it removed iterative host density mirrors before the full small-D1S finite-range expectation/field ownership path was coherently device-owned. Current small-D1S publication preflight remains a non-promoted CPU-owned boundary; HFB-108 long Sn120/Zr100/heavy campaign remains blocked."
+  },
   "latest_hfb114_evidence": {
     "metadata": "metadata/hfb114_hfb108_small_d1s_expect_split.json",
     "classification": "concrete HFB-108 blocker split created",
@@ -210,13 +215,13 @@
     "preflight_issue": "HFB-112",
     "preflight_metadata": "metadata/hfb112_hfb108_preflight_scope.json",
     "preflight_rejection_metadata": "metadata/hfb108_publication_preflight_rejection.json",
-    "blocking_follow_up": "HFB-113",
-    "hfb108_state_requirement": "HFB-108 remains blocked until HFB-113 repairs or explicitly classifies the current-source Cr50 row-tail/density-D2H gate.",
-    "preflight_decision": "Do not launch HFB-108 from coverage readiness alone. Current dry-run planning has 37 cases with 29 fallback_expected, and the current-source Cr50 serialized preflight rejects publication promotion.",
+    "blocking_follow_up": "HFB-115",
+    "hfb108_state_requirement": "HFB-108 remains blocked after HFB-115 classified the current-source Cr50 small-D1S finite-range expect path as a non-promoted CPU-owned boundary. Long publication cases require a new coherent small-D1S device expect/field owner or an reviewed publication policy that explicitly excludes this boundary.",
+    "preflight_decision": "Do not launch HFB-108 from coverage readiness alone. Current dry-run planning has 37 cases with 29 fallback_expected, and the current-source Cr50 serialized preflight rejects publication promotion. HFB-115 confirms the density mirror traffic is iterative CPU-owned expectation traffic, not optional final reporting.",
     "dry_run_cases": 37,
     "dry_run_fallback_expected_cases": 29,
     "accepted_speedup_scope": "Reviewed opt-in large even-even D1S evidence only.",
-    "remaining_gate": "Strict neck/fission and THO/projection coverage slots are represented after HFB-104/HFB-105; HFB-112 records the required synthesis and smallest safe preflight. HFB-108 must not launch a full campaign until HFB-113 repairs or explicitly classifies the current-source Cr50 row/tail and density-D2H rejection."
+    "remaining_gate": "Strict neck/fission and THO/projection coverage slots are represented after HFB-104/HFB-105; HFB-112 records the required synthesis and smallest safe preflight. HFB-108 must not launch a full campaign while the current-source Cr50 small-D1S row/tail and iterative density-D2H boundary remains non-promoted under HFB-115."
   },
   "coulomb_gaussian_localization": {
     "issue": "HFB-48",
