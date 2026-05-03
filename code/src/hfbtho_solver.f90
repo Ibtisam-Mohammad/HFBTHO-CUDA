@@ -1380,13 +1380,14 @@ Contains
     Logical :: launch_gap_trace_enabled
     Logical :: brin_device_owner, rkak_device_owner, density_device_owner, field_device_owner, broyden_device_owner
     Logical :: negative_coulomb_cpu_owned
-    Logical :: block_stop_trace, block_stop_buffer_trace, block_stop_lambda_guard
+    Logical :: block_stop_trace, block_stop_buffer_trace, block_stop_lambda_guard, block_row1b_consumer_trace
     Character(Len=32) :: stop_env_value
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
     block_stop_trace = .False.
     block_stop_buffer_trace = .False.
     block_stop_lambda_guard = .False.
+    block_row1b_consumer_trace = .False.
     stop_buffer_count = 0
     stop_trace_start = 34
     stop_trace_end = 42
@@ -1437,6 +1438,16 @@ Contains
 9024 Continue
     If(stop_lambda_guard_min_iter < 1) stop_lambda_guard_min_iter = 1
     block_stop_lambda_guard = block_stop_lambda_guard .And. finite_range .And. Any(nkblo_INI /= 0)
+    stop_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_ROW1B_CONSUMER_TRACE', Value=stop_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Then
+       stop_env_value = Adjustl(stop_env_value)
+       block_row1b_consumer_trace = stop_env_value(1:1) == '1' .Or. stop_env_value(1:1) == 'T' .Or. &
+            stop_env_value(1:1) == 't' .Or. stop_env_value(1:1) == 'Y' .Or. stop_env_value(1:1) == 'y'
+    End If
+    block_row1b_consumer_trace = block_row1b_consumer_trace .And. finite_range .And. wel_file_read_attempted .And. &
+         Any(nkblo_INI /= 0)
 
     !---------------------------------------------------
     ! print to screen('lout')/thoout.dat('lfile')
@@ -1492,6 +1503,19 @@ Contains
        If(lpr .And. iiter >= mini .Or. iiter == 0) Then
           assprn=ass(1); If(assprn > ass(2)) assprn=-ass(2) ! protons come with '-'
           delLN=del+frdel; If(kindhfb < 0) delLN=del+frdel+ala2 ! LN case
+          If(block_row1b_consumer_trace .And. iiter >= 0 .And. iiter <= 2) Then
+             Write(*,'(a,6(a,i0,1x),a,a1,1x,17(a,es24.16,1x),3(a,l1,1x))') '[BLOCK_ROW1B_ROW_CONSUMER]', &
+                  'iter=', iiter, 'inner_n=', inner(1), 'inner_p=', inner(2), 'keyblo_n=', keyblo(1), &
+                  'selected_n=', blo123d(1), 'blok_idx_n=', blok1k2d(1), 'bb=', bbroyden, &
+                  'si=', si, 'xmix=', xmix, 'bet=', bet, 'etot=', etot, 'varmas=', varmas, &
+                  'rms_n=', rms(1), 'rms_p=', rms(2), 'en_row=', ept(1)+frept(1), &
+                  'dn_row=', delLN(1), 'ep_row=', ept(2)+frept(2), 'dp_row=', delLN(2), &
+                  'alast_n=', alast(1), 'alast_p=', alast(2), 'ala_n=', ala(1), 'ala_p=', ala(2), &
+                  'time=', time, 'wct_gogny=', wct_gogny, 'brin_ready=', gpu_state_brin_is_ready(), &
+                  'device_loop=', read_wel_full_device_loop_active, &
+                  'block_unsafe=', block_hfbdiag_wel_device_unsafe_is_enabled()
+             Call Flush(6)
+          End If
           If(do_print == 1) Then
              Do iw=lout,lfile
                 Write(iw,'(i4,a1,1x,f12.8,f5.2,f7.3,f13.6,1x,f6.1,2(f8.3)," | ",4(f8.3)," | ",4(f8.3))') &
@@ -2085,6 +2109,7 @@ Contains
 		                       block_hfbdiag_wel_selected_scalar_rayleigh, &
 		                       block_hfbdiag_wel_selected_scalar_cpu_shadow, &
 		                       block_hfbdiag_wel_selected_scalar_cpu_source, &
+                           block_hfbdiag_wel_row1b_consumer_trace, &
 	                       block_selected_scalar_alambda_ready, &
 	                       block_selected_column_bridge_active
     Character(Len=1) :: char1,char2,char3
@@ -2274,6 +2299,7 @@ Contains
 		    block_hfbdiag_wel_selected_scalar_rayleigh = .False.
 		    block_hfbdiag_wel_selected_scalar_cpu_shadow = .False.
 		    block_hfbdiag_wel_selected_scalar_cpu_source = .False.
+        block_hfbdiag_wel_row1b_consumer_trace = .False.
 		    block_selected_scalar_alambda_ready = .False.
 	    block_alambda_trace_active = .False.
 	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PRE_HFBDIAG_SYNC', &
@@ -2452,6 +2478,16 @@ Contains
 		    block_hfbdiag_wel_selected_scalar_cpu_source = &
 		         block_hfbdiag_wel_selected_scalar_cpu_source .And. &
 		         block_hfbdiag_wel_selected_scalar_cpu_shadow
+        Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_ROW1B_CONSUMER_TRACE', &
+             Value=block_brin_env, Status=block_brin_env_status)
+        If(block_brin_env_status == 0) Then
+           block_brin_env = Adjustl(block_brin_env)
+           block_hfbdiag_wel_row1b_consumer_trace = block_brin_env(1:1) == '1' .Or. &
+                block_brin_env(1:1) == 'T' .Or. block_brin_env(1:1) == 't' .Or. &
+                block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+        End If
+        block_hfbdiag_wel_row1b_consumer_trace = block_hfbdiag_wel_row1b_consumer_trace .And. &
+             wel_file_read_attempted .And. Any(nkblo_INI /= 0)
 			    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
          (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. (numberCons == 0) .And. &
@@ -5415,6 +5451,39 @@ Contains
 	             Call Flush(6)
 	          End If
 	       End If
+       If(block_hfbdiag_wel_row1b_consumer_trace .And. (iiter == 1) .And. (it == 1) .And. &
+            (inner(it) >= 17) .And. (inner(it) <= 20) .And. (iparenti(it) /= 0)) Then
+          block_alambda_sel_er = zero
+          block_alambda_sel_dr = zero
+          block_alambda_sel_uk = zero
+          If(blok1k2d(it) >= 1 .And. blok1k2d(it) <= kl) Then
+             block_alambda_sel_er = erhfb(blok1k2d(it))
+             block_alambda_sel_dr = drhfb(blok1k2d(it))
+             block_alambda_sel_uk = uk(blok1k2d(it),it)
+          End If
+          Write(*,'(a,10(a,i0,1x),11(a,l1,1x),20(a,es24.16,1x))') '[BLOCK_ROW1B_SCALAR_CONSUMER]', &
+               'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, 'keyblo=', keyblo(it), &
+               'selected=', blo123d(it), 'blok_idx=', blok1k2d(it), 'nkblo_ini=', nkblo_INI(it,1), &
+               'selected_state=', nkblo_INI(it,2), 'idx=', block_selected_scalar_alambda_idx, &
+               'use_device=', use_device_hfb_build, 'unsafe=', block_hfbdiag_wel_device_unsafe, &
+               'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
+               'scalar_alambda=', block_hfbdiag_wel_no_takeover_selected_scalar_alambda, &
+               'scalar_source=', block_hfbdiag_wel_selected_scalar_source, &
+               'scalar_refine=', block_hfbdiag_wel_selected_scalar_alambda_refine, &
+               'scalar_rayleigh=', block_hfbdiag_wel_selected_scalar_rayleigh, &
+               'scalar_cpu_shadow=', block_hfbdiag_wel_selected_scalar_cpu_shadow, &
+               'scalar_cpu_source=', block_hfbdiag_wel_selected_scalar_cpu_source, &
+               'scalar_ready=', block_selected_scalar_alambda_ready, 'brin_ready=', gpu_state_brin_is_ready(), &
+               'si=', si, 'sitest=', sitest, 'sumnz=', sumnz(it), 'ala=', ala(it), 'al_out=', al, &
+               'alast=', alast(it), 'sel_er=', block_alambda_sel_er, 'sel_dr=', block_alambda_sel_dr, &
+               'sel_uk=', block_alambda_sel_uk, 'saved_er=', block_alambda_saved_er, &
+               'saved_dr=', block_alambda_saved_dr, 'saved_uk=', block_alambda_saved_uk, &
+               'corrected_er=', block_alambda_corrected_er, 'corrected_dr=', block_alambda_corrected_dr, &
+               'corrected_uk=', block_alambda_corrected_uk, 'source_eval=', block_selected_scalar_source_eval, &
+               'source_er=', block_selected_scalar_source_er, 'cpu_eval=', block_selected_scalar_cpu_eval, &
+               'cpu_er=', block_selected_scalar_cpu_er, 'cpu_dr=', block_selected_scalar_cpu_dr
+          Call Flush(6)
+       End If
        If(block_hfbdiag_wel_convergence_trace .And. (iparenti(it) /= 0) .And. &
             read_wel_broyden_trace_in_range(iiter)) Then
           block_alambda_sel_er = zero
