@@ -303,6 +303,15 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: out_vals(*)
         End Subroutine gpu_qp_alambda_zero_temp_reduction
 
+        Subroutine gpu_qp_selected_blocking_scalar(nd, k, uv_offset, qp_offset, al_ref, d_Vqp, d_Uqp, d_pn_all, d_qp_eval_all, out_vals) &
+            Bind(C, Name="gpu_qp_selected_blocking_scalar")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nd, k, uv_offset, qp_offset
+            Real(C_Double), Value :: al_ref
+            Type(C_Ptr), Value :: d_Vqp, d_Uqp, d_pn_all, d_qp_eval_all
+            Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_qp_selected_blocking_scalar
+
         Subroutine gpu_qp_last_bound_zero_temp(kl, al_ref, nth, d_pn_all, d_qp_eval_all, out_val) Bind(C, Name="gpu_qp_last_bound_zero_temp")
             Use Iso_C_Binding
             Integer(C_Int), Value :: kl, nth
@@ -820,6 +829,27 @@ Contains
       sn = Real(out_vals(1), Kind=8)
       dez = Real(out_vals(2), Kind=8)
     End Subroutine gpu_qp_alambda_zero_temp_metadata
+
+    Subroutine gpu_qp_selected_blocking_scalar_metadata(nd, k, uv_offset, qp_offset, al_ref, d_Vqp, d_Uqp, d_pn_all, d_qp_eval_all, &
+         pn_raw, qp_eval, u_sq, v_sq, pn_corrected, er, dr)
+      Implicit None
+      Integer, Intent(In) :: nd, k, uv_offset, qp_offset
+      Real(8), Intent(In) :: al_ref
+      Type(C_Ptr), Intent(In) :: d_Vqp, d_Uqp, d_pn_all, d_qp_eval_all
+      Real(8), Intent(Out) :: pn_raw, qp_eval, u_sq, v_sq, pn_corrected, er, dr
+      Real(C_Double) :: out_vals(7)
+
+      out_vals = 0.0_C_Double
+      Call gpu_qp_selected_blocking_scalar(Int(nd, C_Int), Int(k, C_Int), Int(uv_offset, C_Int), &
+           Int(qp_offset, C_Int), Real(al_ref, C_Double), d_Vqp, d_Uqp, d_pn_all, d_qp_eval_all, out_vals)
+      pn_raw = Real(out_vals(1), Kind=8)
+      qp_eval = Real(out_vals(2), Kind=8)
+      u_sq = Real(out_vals(3), Kind=8)
+      v_sq = Real(out_vals(4), Kind=8)
+      pn_corrected = Real(out_vals(5), Kind=8)
+      er = Real(out_vals(6), Kind=8)
+      dr = Real(out_vals(7), Kind=8)
+    End Subroutine gpu_qp_selected_blocking_scalar_metadata
 
     Subroutine gpu_qp_last_bound_zero_temp_metadata(kl, al_ref, nth, d_pn_all, d_qp_eval_all, last_bound, copy_bytes)
       Implicit None
