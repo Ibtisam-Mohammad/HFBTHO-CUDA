@@ -176,6 +176,8 @@ Module HFBTHO_utilities
   Logical, Save :: block_hfbdiag_wel_device_densit_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_device_expect_initialized = .False.
   Logical, Save :: block_hfbdiag_wel_device_expect_enabled = .False.
+  Logical, Save :: block_hfbdiag_wel_proton_metadata_only_initialized = .False.
+  Logical, Save :: block_hfbdiag_wel_proton_metadata_only_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_field_parity_trace_initialized = .False.
   Logical, Save :: block_hfbdiag_wel_field_parity_trace_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_qp_bridge_trace_initialized = .False.
@@ -984,6 +986,23 @@ Contains
     Call init_block_hfbdiag_wel_device_expect()
     block_hfbdiag_wel_device_expect_is_enabled = block_hfbdiag_wel_device_expect_enabled
   End Function block_hfbdiag_wel_device_expect_is_enabled
+  !=======================================================================
+  !> Initialize the WEL blocking proton scalar-metadata QP bridge probe
+  !=======================================================================
+  Subroutine init_block_hfbdiag_wel_proton_metadata_only()
+    If(block_hfbdiag_wel_proton_metadata_only_initialized) Return
+    block_hfbdiag_wel_proton_metadata_only_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_BLOCK_HFBDIAG_WEL_PROTON_METADATA_ONLY', &
+         block_hfbdiag_wel_proton_metadata_only_enabled)
+    block_hfbdiag_wel_proton_metadata_only_initialized = .True.
+  End Subroutine init_block_hfbdiag_wel_proton_metadata_only
+  !=======================================================================
+  !> True only for explicit WEL blocking proton scalar-metadata bridge probes
+  !=======================================================================
+  Logical Function block_hfbdiag_wel_proton_metadata_only_is_enabled()
+    Call init_block_hfbdiag_wel_proton_metadata_only()
+    block_hfbdiag_wel_proton_metadata_only_is_enabled = block_hfbdiag_wel_proton_metadata_only_enabled
+  End Function block_hfbdiag_wel_proton_metadata_only_is_enabled
   !=======================================================================
   !> Initialize same-input local-field parity tracing for the unsafe WEL blocking path
   !=======================================================================

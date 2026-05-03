@@ -2,11 +2,11 @@
   "schema_version": 1,
   "issue": "HFB-82",
   "latest_issue": "HFB-101",
-  "updated_utc": "2026-05-03T01:25:00Z",
+  "updated_utc": "2026-05-03T02:35:00Z",
   "latest_hfb101_evidence": {
-    "metadata": "metadata/hfb101_device_expect_row_energy_repair.json",
-    "classification": "validated bounded implementation progress; rejected for promotion",
-    "summary": "The default-off HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT=1 path makes the blocked WEL row-energy/expectation consumer use resident GPU density/field reductions. It fixes the prior row-1B energy mismatch: CPU/guarded and opt-in now print si=1.09045831 and energy=-511.190010, with final energy/components clean. HFB-101 remains rejected: rows are 136/106, first strict diff line 100 / row 37B, tail 72N versus CPU 42N, 32.2 s versus CPU 9.2 s, H2D/D2H 9.176/31.480 MiB, dominated by full QP-column D2H. The next blocker is the remaining mixed CPU Broyden/brout-brin handoff and full QP-column bridge after clean device fields and repaired row energy."
+    "metadata": "metadata/hfb101_qpbridge_proton_metadata_probe.json",
+    "classification": "rejected default-off QP bridge ownership probe; not promotion evidence",
+    "summary": "The explicit HFBTHO_BLOCK_HFBDIAG_WEL_PROTON_METADATA_ONLY=1 probe lets nonblocked proton blocks skip the CPU rk/ak reference requirement only under the existing unsafe proton-HFB/QP, device-density, resident-rk/ak, and ALambda scalar metadata gates. Guarded Cr51 remains clean and transfer-free (106/106, energy diff 0, H2D/D2H 0.000/0.000 MiB). The probe-enabled opt-in is rejected: rows are 145/106 with first diff line 100 / row 37B and tail 81N versus CPU 42N, elapsed 35.1 s versus CPU 9.2 s, H2D/D2H 9.214/34.611 MiB, and full QP-column D2H remains dominant (hfbdiag.qp_v_columns and hfbdiag.qp_u_columns, 16.543 MiB/14652x each). Final observables/components remain clean and no fatal/NaN markers appear. The next blocker is not this proton scalar-metadata probe; replace the remaining host allhfb/RVqp/RUqp full-column consumers with resident scalar/selected-column metadata or identify the exact still-required consumer, while preserving the strict-row tail blocker."
   },
   "purpose": "Single machine-readable Gogny capability ledger for governor task selection and promotion gating.",
   "source_of_truth": {

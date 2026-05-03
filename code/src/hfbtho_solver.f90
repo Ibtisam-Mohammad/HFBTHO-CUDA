@@ -1794,6 +1794,7 @@ Contains
                                            block_hfbdiag_wel_device_rkak_is_enabled, &
                                            block_hfbdiag_wel_device_rkak_cpu_arith_is_enabled, &
                                            block_hfbdiag_wel_device_densit_is_enabled, &
+                                           block_hfbdiag_wel_proton_metadata_only_is_enabled, &
                                            block_hfbdiag_wel_qp_bridge_trace_is_enabled, &
                                            hfbdiag_gpu_large_is_enabled, &
 		                                   force_cpu_densit_is_enabled, hfbdiag_gpu_large_device_qp_is_enabled, metadata_rkak_shadow_is_enabled, &
@@ -2488,6 +2489,17 @@ Contains
                rkak_golden_target_matches(iiter, it, ib) .Or. metadata_shadow_block
           If(block_hfbdiag_wel_alambda_scalar .And. (iparenti(it) /= 0) .And. (inner(it) >= 1) .And. &
                block_hfbdiag_wel_device_densit .And. block_hfbdiag_wel_device_rkak .And. qpvec_device_sync_enabled) Then
+             cpu_rkak_reference_needed = .False.
+          End If
+          If(block_hfbdiag_wel_proton_metadata_only_is_enabled() .And. block_hfbdiag_wel_alambda_scalar .And. &
+               block_hfbdiag_wel_device_unsafe .And. &
+               block_hfbdiag_wel_device_proton_hfbqp .And. block_hfbdiag_wel_device_densit .And. &
+               block_hfbdiag_wel_device_rkak .And. qpvec_device_sync_enabled .And. &
+               (icanon == 0) .And. (numberCons == 0) .And. (.Not. switch_on_temperature) .And. &
+               (iparenti(it) == 0) .And. (inner(it) >= 1)) Then
+             ! HFB-101: proton HFB/QP, density, and rk/ak are resident in this
+             ! opt-in slice, so nonblocked proton blocks only need scalar
+             ! metadata and should not force full QP-column D2H.
              cpu_rkak_reference_needed = .False.
           End If
           qp_metadata_only_block = .False.
@@ -3649,6 +3661,14 @@ Contains
                rkak_golden_target_matches(iiter, it, ib) .Or. metadata_shadow_block
           If(block_hfbdiag_wel_alambda_scalar .And. (iparenti(it) /= 0) .And. (inner(it) >= 1) .And. &
                block_hfbdiag_wel_device_densit .And. block_hfbdiag_wel_device_rkak .And. qpvec_device_sync_enabled) Then
+             cpu_rkak_reference_needed = .False.
+          End If
+          If(block_hfbdiag_wel_proton_metadata_only_is_enabled() .And. block_hfbdiag_wel_alambda_scalar .And. &
+               block_hfbdiag_wel_device_unsafe .And. &
+               block_hfbdiag_wel_device_proton_hfbqp .And. block_hfbdiag_wel_device_densit .And. &
+               block_hfbdiag_wel_device_rkak .And. qpvec_device_sync_enabled .And. &
+               (icanon == 0) .And. (numberCons == 0) .And. (.Not. switch_on_temperature) .And. &
+               (iparenti(it) == 0) .And. (inner(it) >= 1)) Then
              cpu_rkak_reference_needed = .False.
           End If
           qp_metadata_only_block = (icanon == 0) .And. qpvec_device_sync_enabled .And. (.Not. switch_on_temperature) .And. &
