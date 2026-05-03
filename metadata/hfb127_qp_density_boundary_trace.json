@@ -1,0 +1,207 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-127",
+  "created_utc": "2026-05-03T17:20:00Z",
+  "classification": "small D1S density producer handoff excluded; next owner is HFBdiag/QP trajectory or pointwise density contribution ordering",
+  "case": "cr50_d1s_n08_nocoul",
+  "force": "D1S",
+  "n_shells": 8,
+  "icou": 0,
+  "trace_controls": {
+    "residual_point_trace": {
+      "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE": "1",
+      "HFBTHO_GOGNY_RESIDUAL_POINT_IDX": "1",
+      "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START": "27",
+      "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END": "30"
+    },
+    "density_producer_trace": {
+      "HFBTHO_GOGNY_DENSIT_POINT_TRACE": "1",
+      "HFBTHO_GOGNY_DENSIT_POINT_TRACE_START": "27",
+      "HFBTHO_GOGNY_DENSIT_POINT_TRACE_END": "30",
+      "HFBTHO_GOGNY_DENSITY_POINT_IHLI": "81"
+    },
+    "xmix_trace": {
+      "HFBTHO_GOGNY_XMIX_TRACE": "1",
+      "HFBTHO_GOGNY_XMIX_TRACE_START": "27",
+      "HFBTHO_GOGNY_XMIX_TRACE_END": "30"
+    }
+  },
+  "source_changes": {
+    "code/src/hfbtho_densit_gpu.f90": [
+      "Added default-off HFBTHO_GOGNY_DENSIT_POINT_TRACE call-window support for compute_densit_gpu().",
+      "Added resident GPU QP aggregate summaries before gpu_launch_densit().",
+      "Added normalized GPU density/current point reporting after the density mirror boundary."
+    ],
+    "code/src/hfbtho_solver.f90": [
+      "Added default-off CPU densit() QP aggregate summaries under the residual-point trace window."
+    ]
+  },
+  "validation": {
+    "build": {
+      "command": "make -C code/src all USE_GPU=1 -B",
+      "status": 0,
+      "notes": "Passed with existing CUDA unused-variable warnings."
+    },
+    "default_off_smoke": {
+      "run": "audit_runs/hfb127_densitgpu_default_smoke_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 23.2,
+      "energy": -542.724909,
+      "reference_energy": -542.724908,
+      "energy_diff": -0.000001,
+      "rows": "70/62",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.184,
+      "transfer_d2h_mib": 18.889,
+      "trace_markers_present": false
+    },
+    "paired_cpu_trace": {
+      "run": "audit_runs/hfb127_qp_density_boundary_cpu_20260503/cpu-gogny/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.0,
+      "energy": -542.724908,
+      "rows": 62,
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "gpu_shape": "bursty"
+    },
+    "paired_gpu_trace": {
+      "run": "audit_runs/hfb127_qp_density_boundary_gpu_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 17.6,
+      "energy": -542.724909,
+      "reference_energy": -542.724908,
+      "energy_diff": -0.000001,
+      "rows": "63/62",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.182,
+      "transfer_d2h_mib": 17.009,
+      "top_transfers": [
+        "D2H:densit.ro",
+        "D2H:densit.tau",
+        "D2H:densit.dro"
+      ]
+    }
+  },
+  "physics_findings": {
+    "residual_point": {
+      "idx": 1,
+      "component": "neutron particle-hole",
+      "block": 1,
+      "n1": 1,
+      "n2": 1,
+      "density_mesh_point": 81
+    },
+    "gpu_density_producer_to_field_consumer": {
+      "iterations": [27, 28, 29, 30],
+      "max_abs_delta_for_ro_tau_dro_dj_rho_dj_combinations": 0.0,
+      "interpretation": "The normalized GPU density/current point consumed by field() is exactly the point produced by compute_densit_gpu(); D2H/mirror corruption is excluded as first row-tail owner."
+    },
+    "cpu_vs_gpu_density_point_deltas": {
+      "iteration_27": {
+        "top_deltas": {
+          "rho1": -7.674e-15,
+          "tau_n": -6.620e-15,
+          "ro_p": 4.385e-15
+        }
+      },
+      "iteration_28": {
+        "top_deltas": {
+          "tau_n": 1.233e-13,
+          "rho0": 1.227e-13,
+          "ro_n": 1.086e-13
+        }
+      },
+      "iteration_29": {
+        "top_deltas": {
+          "rho1": 8.826e-13,
+          "ro_p": -6.711e-13,
+          "tau_p": -4.956e-13,
+          "tau_n": 4.807e-13
+        }
+      },
+      "iteration_30": {
+        "top_deltas": {
+          "rho1": 4.718e-12,
+          "ro_p": -3.408e-12,
+          "tau_n": 2.856e-12,
+          "tau_p": -2.397e-12,
+          "rho0": -2.099e-12,
+          "dj1": -1.500e-12
+        }
+      }
+    },
+    "cpu_vs_gpu_qp_aggregate_deltas": {
+      "iteration_27": {
+        "neutron": {
+          "rv_abs": 1.364e-12,
+          "ru_abs": 1.194e-11,
+          "rv_sq": 5.151e-14,
+          "ru_sq": 3.126e-13
+        },
+        "proton": {
+          "rv_abs": -1.123e-12,
+          "ru_abs": 1.734e-11,
+          "rv_sq": -8.615e-13,
+          "ru_sq": 1.023e-12
+        }
+      },
+      "iteration_30": {
+        "neutron": {
+          "rv_abs": 2.841e-10,
+          "ru_abs": 2.433e-09,
+          "rv_sq": -5.327e-12,
+          "ru_sq": 5.286e-12
+        },
+        "proton": {
+          "rv_abs": 2.492e-09,
+          "ru_abs": 1.445e-08,
+          "rv_sq": 6.244e-10,
+          "ru_sq": -6.245e-10
+        }
+      },
+      "metadata": {
+        "Kpwi_sum_delta": 0,
+        "Kqp_sum_delta": 0,
+        "temperature_occupation_abs_delta": 0.0
+      },
+      "interpretation": "Metadata and zero-temperature occupations match at this aggregate level. Small but growing resident QP amplitude trajectory deltas are already visible before density construction."
+    },
+    "edf_response_gpu_minus_cpu": {
+      "iteration_27": {
+        "term_vn": 3.809e-12,
+        "rhorho": 3.581e-12,
+        "rhonablaj": 2.298e-13
+      },
+      "iteration_29": {
+        "term_vn": -6.608e-10,
+        "rhorho": -6.317e-10,
+        "rhonablaj": -2.907e-11
+      },
+      "iteration_30": {
+        "term_vn": -3.319e-09,
+        "rhorho": -3.165e-09,
+        "rhonablaj": -1.536e-10
+      }
+    }
+  },
+  "decision": {
+    "hfb108_unblocked": false,
+    "promotion_claim": false,
+    "speedup_claim": false,
+    "excluded_first_owners": [
+      "density D2H mirror corruption",
+      "field() local EDF algebra",
+      "local brout pack geometry",
+      "Broyden arithmetic",
+      "Kpwi/Kqp metadata sums",
+      "zero-temperature occupation arrays"
+    ],
+    "next_hypothesis": "The small-D1S row-tail owner is deterministic HFBdiag/QP amplitude trajectory or pointwise density contribution ordering at the affected ihli=81 mesh point. The next trace should decompose ro/tau/dj by block and QP column or compare affected HFBdiag/QP columns directly against CPU order."
+  }
+}

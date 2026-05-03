@@ -8520,12 +8520,13 @@ Contains
     Use HFBTHO_utilities, Only : read_wel_broyden_trace_in_range, block_hfbdiag_wel_trace_is_enabled, &
                                  block_hfbdiag_wel_device_unsafe_is_enabled, &
                                  block_hfbdiag_wel_device_density_shadow_is_enabled, &
+                                 gogny_residual_point_trace_in_range, &
                                  i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
     Use HFBTHO_Gauss, Only : nghl,nleg,wdcori
     Use HFBTHO, Only : n00max,aka,ro,tau,dro,dj,nablar,nablaz,szfi,sfiz,srfi,sfir,nb,npr_INI,id,ia,Parity, &
                        bloblo,keyblo,ka,kd,y_opt,QHLA_opt,FI2D_opt,FI1Z_opt,FI1R_opt,ns,iiter,blo123d, &
                        switch_on_temperature,si,epsi,iError_in_HO,ro_normalization,drhoi,Sumnz,varmas, &
-                       DNfactor,tz,icou,cou,RVqpN,RVqpP,RUqpN,RUqpP,KpwiP,KpwiN,fn_T,fp_T,debug_solver, &
+                       DNfactor,tz,icou,cou,RVqpN,RVqpP,RUqpN,RUqpP,KpwiP,KpwiN,KqpN,KqpP,fn_T,fp_T,debug_solver, &
                        nkblo_INI, allibro
 
     Integer(ipr) :: nsa,k,i,nd,ihil,laplus
@@ -8559,8 +8560,12 @@ Contains
     Real(pr) :: OMPPFIDZ(ndxmax),OMPPFIUD2N(ndxmax),OMPPFIDD2N(ndxmax)
     Real(pr), Allocatable :: OMPAN(:),OMPANK(:),f_T(:),f1_T(:)
     Real(pr) :: dnrm2
-    Logical :: block_density_trace_active
+    Logical :: block_density_trace_active, gogny_cpu_densit_qp_trace
     Integer(ipr) :: block_density_trace_ihli
+    Integer(ipr) :: trace_n_states_common, trace_it, trace_nuv, trace_n_states
+    Integer(i8) :: trace_kpwi_sum, trace_kqp_sum
+    Real(pr) :: trace_rv_abs, trace_ru_abs, trace_rv_sq, trace_ru_sq
+    Real(pr) :: trace_ft_abs, trace_ft_sq
     Real(pr), Dimension(2) :: block_density_raw_ro, block_density_final_ro
     Real(pr), Dimension(2) :: block_density_norm_s, block_density_norm_piu
     Integer(ipr), Allocatable :: block_density_block_nd(:,:), block_density_block_k1(:,:), block_density_block_k2(:,:)
@@ -8588,6 +8593,63 @@ Contains
     block_density_final_ro = zero
     block_density_norm_s = zero
     block_density_norm_piu = zero
+    gogny_cpu_densit_qp_trace = gogny_residual_point_trace_in_range(iiter)
+    If(gogny_cpu_densit_qp_trace) Then
+       Do trace_it = 1, 2
+          If(npr_INI(trace_it) == 0) Cycle
+          trace_nuv = 0
+          trace_n_states = 0
+          trace_n_states_common = 0
+          trace_kpwi_sum = 0_i8
+          trace_kqp_sum = 0_i8
+          trace_rv_abs = zero
+          trace_ru_abs = zero
+          trace_rv_sq = zero
+          trace_ru_sq = zero
+          trace_ft_abs = zero
+          trace_ft_sq = zero
+          If(trace_it == 1) Then
+             trace_nuv = Size(RVqpN)
+             trace_n_states = Size(KpwiN)
+             trace_rv_abs = Sum(Abs(RVqpN))
+             trace_ru_abs = Sum(Abs(RUqpN))
+             trace_rv_sq = Sum(RVqpN * RVqpN)
+             trace_ru_sq = Sum(RUqpN * RUqpN)
+             trace_n_states_common = Min(Int(trace_n_states, ipr), Int(Size(KpwiN), ipr), &
+                  Int(Size(KqpN), ipr), Int(Size(fn_T), ipr))
+             If(trace_n_states_common > 0) Then
+                trace_kpwi_sum = Sum(Int(KpwiN(1:trace_n_states_common), i8))
+                trace_kqp_sum = Sum(Int(KqpN(1:trace_n_states_common), i8))
+                trace_ft_abs = Sum(Abs(fn_T(1:trace_n_states_common)))
+                trace_ft_sq = Sum(fn_T(1:trace_n_states_common) * fn_T(1:trace_n_states_common))
+             End If
+          Else
+             trace_nuv = Size(RVqpP)
+             trace_n_states = Size(KpwiP)
+             trace_rv_abs = Sum(Abs(RVqpP))
+             trace_ru_abs = Sum(Abs(RUqpP))
+             trace_rv_sq = Sum(RVqpP * RVqpP)
+             trace_ru_sq = Sum(RUqpP * RUqpP)
+             trace_n_states_common = Min(Int(trace_n_states, ipr), Int(Size(KpwiP), ipr), &
+                  Int(Size(KqpP), ipr), Int(Size(fp_T), ipr))
+             If(trace_n_states_common > 0) Then
+                trace_kpwi_sum = Sum(Int(KpwiP(1:trace_n_states_common), i8))
+                trace_kqp_sum = Sum(Int(KqpP(1:trace_n_states_common), i8))
+                trace_ft_abs = Sum(Abs(fp_T(1:trace_n_states_common)))
+                trace_ft_sq = Sum(fp_T(1:trace_n_states_common) * fp_T(1:trace_n_states_common))
+             End If
+          End If
+          Write(*,'(a,1x,6(a,i0,1x),6(a,es24.16,1x),3(a,i0,1x))') '[GOGNY_CPU_DENSIT_QP_INPUT]', &
+               'iter=', iiter, 'it=', trace_it, 'nuv=', trace_nuv, 'n_states=', trace_n_states, &
+               'nb=', nb, 'npr=', npr_INI(trace_it), &
+               'rv_abs=', trace_rv_abs, 'ru_abs=', trace_ru_abs, &
+               'rv_sq=', trace_rv_sq, 'ru_sq=', trace_ru_sq, &
+               'ft_abs=', trace_ft_abs, 'ft_sq=', trace_ft_sq, &
+               'kpwi_sum=', trace_kpwi_sum, 'kqp_sum=', trace_kqp_sum, &
+               'n_states_common=', trace_n_states_common
+       End Do
+       Call Flush(6)
+    End If
     If(block_density_trace_active) Then
        Allocate(block_density_block_nd(nb,2), block_density_block_k1(nb,2), block_density_block_k2(nb,2))
        Allocate(block_density_block_imen(nb,2), block_density_block_k0(nb,2))
