@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-101",
+  "title": "Selected scalar ALambda-only no-takeover probe",
+  "commit_base": "424a895",
+  "classification": "bounded default-off implementation probe; selected scalar ALambda-only split rejected; HFB-101 remains strict-row rejected",
+  "source_change": {
+    "file": "code/src/hfbtho_solver.f90",
+    "env": "HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_SCALAR_ALAMBDA=1",
+    "semantics": "Temporarily substitutes CPU-compatible selected blocked-column er/dr/uk only for the ALambda call, then restores the resident no-takeover selected scalars before row-energy, scoring, and Broyden consumers.",
+    "cr50_smoke_reason": "Not rerun: change is default-off and restricted to the blocking/WEL selected scalar handoff; it does not alter shared non-blocking convergence, ALambda, QP metadata, bridge, finite-range, pairing, or Broyden behavior."
+  },
+  "commands": {
+    "build": "git diff --check && make -C code/src all USE_GPU=1 -B",
+    "guarded_cr51": "python tools/gpu_serial_run.py --name hfb101-selected-scalar-alambda-v2-cr51-guarded -- env HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=45 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_CONVERGENCE_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_selected_scalar_alambda_v2_cr51_guarded_20260503",
+    "optin_cr51": "python tools/gpu_serial_run.py --name hfb101-selected-scalar-alambda-v2-cr51-optin -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_METADATA=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_SCALAR_ALAMBDA=1 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_CONVERGENCE_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=45 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_selected_scalar_alambda_v2_cr51_optin_20260503",
+    "truth_set_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_selected_scalar_alambda_v2_cr51_optin_20260503/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb101_selected_scalar_alambda_v2_cr51_guarded_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb101_selected_scalar_alambda_v2_cr51_optin_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "results": {
+    "guarded_cr51": {
+      "output_root": "audit_runs/hfb101_selected_scalar_alambda_v2_cr51_guarded_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.7,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "106/106",
+      "row_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "optin_cr51": {
+      "output_root": "audit_runs/hfb101_selected_scalar_alambda_v2_cr51_optin_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 24.5,
+      "cpu_elapsed_sec": 9.2,
+      "speedup_vs_cpu": 0.3755102040816326,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "rows": "107/106",
+      "row_status": 1,
+      "first_diff": {
+        "line": 64,
+        "candidate": "1B 1.09046364 0.20 -0.005 -511.190112 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870",
+        "reference": "1B 1.09045831 0.20 -0.005 -511.190010 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870"
+      },
+      "tail_candidate": [
+        "33B 0.00000000 0.20 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.982 -15.762",
+        "34B 0.00000001 0.20 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.982 -15.762",
+        "35B 0.00000000 0.22 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.982 -15.762",
+        "36B 0.00000001 0.20 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.982 -15.762",
+        "37B 0.00000000 0.22 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.982 -15.762",
+        "38B 0.00000001 0.20 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.982 -15.762",
+        "39B 0.00000000 0.22 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.982 -15.762",
+        "40B 0.00000001 0.20 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.982 -15.762",
+        "41B 0.00000000 0.22 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.982 -15.762",
+        "42B 0.00000000 0.24 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.982 -15.762",
+        "43B 0.00000000 0.27 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.982 -15.762",
+        "43N 0.00000000 0.27 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.982 -15.762"
+      ],
+      "tail_reference": [
+        "32B 0.00000001 0.90 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.605 -15.762",
+        "33B 0.00000000 0.90 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.605 -15.762",
+        "34B 0.00000000 0.20 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.605 -15.762",
+        "35B 0.00000000 0.22 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.605 -15.762",
+        "36B 0.00000001 0.20 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.605 -15.762",
+        "37B 0.00000000 0.22 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 -0.000 -13.417 4.084 | -12.605 -15.762",
+        "38B 0.00000000 0.20 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 -0.000 -13.417 4.084 | -12.605 -15.762",
+        "39B 0.00000001 0.20 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.605 -15.762",
+        "40B 0.00000000 0.22 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.605 -15.762",
+        "41B 0.00000001 0.20 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 -0.000 -13.417 4.084 | -12.605 -15.762",
+        "42B 0.00000000 0.22 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.605 -15.762",
+        "42N 0.00000000 0.22 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.605 -15.762"
+      ],
+      "gpu_shape": "bursty",
+      "active10_pct": 68.2,
+      "max_mem_mib": 2761,
+      "h2d_mib": 9.055,
+      "d2h_mib": 1.828,
+      "top_transfers": [
+        "H2D\thfb101.pack_geometry.qhla\t1\t2.014\t0.001000",
+        "H2D\thfb101.pack_geometry.fi2d\t1\t2.014\t0.001000",
+        "H2D\thfb101.pack_geometry.fi1z\t1\t2.014\t0.000000",
+        "H2D\thfb101.pack_geometry.fi1r\t1\t2.014\t0.000000",
+        "D2H\thfbdiag.qp_eigenvalues\t10263\t0.747\t0.498000",
+        "D2H\thfbdiag.pn\t10246\t0.745\t0.648000",
+        "H2D\tgamdel_fallback.rk\t1\t0.162\t0.000000",
+        "H2D\tgamdel_fallback.ak\t1\t0.162\t0.000000",
+        "H2D\texpect_fr.rk\t1\t0.162\t0.000000",
+        "H2D\texpect_fr.ak\t1\t0.162\t0.000000",
+        "D2H\tgamdel.brout_no_mixing\t2\t0.081\t0.000000",
+        "H2D\thfbdiag.blocking_brin_seed\t2\t0.081\t0.000000"
+      ],
+      "fatal_or_nan_markers": []
+    }
+  },
+  "observable_component_comparison": {
+    "overall_max_abs_diff_vs_cpu": "2.625e-01 from printed current neutron lambda_ala",
+    "lambda_ala": {
+      "cpu": [
+        -10.577819,
+        -15.762019
+      ],
+      "optin": [
+        -10.840327,
+        -15.762019
+      ],
+      "max_abs_diff": 0.2625
+    },
+    "lambda_alast": "clean at printed precision",
+    "requested_and_unprojected_particle_numbers": "clean",
+    "selected_finite_range_components": "direct/exchange/total/pairing clean at printed precision",
+    "pairing_energy": "clean",
+    "rho_rho": "1.000e-06 printed diff",
+    "total_energy": "clean at printed precision"
+  },
+  "trace_evidence": {
+    "invalid_v1_note": "The first v1 validation did not exercise the ALambda-only substitution because the ready flag was reset by later block processing; v2 moved the reset to the HFBdiag pass start and is the valid evidence.",
+    "selected_scalar_alambda_iter1_inner20": [
+      "[BLOCK_SELECTED_SCALAR_ALAMBDA]stage=0 iter=1 it=1 inner=20 ib=4 idx=67 selected=2 blok_idx=67 nkblo_ini=3 no_takeover_metadata=T scalar_alambda=T sums_only=F broad_selected_pn=F use_device=T qp_sync=T full_columns_d2h=F raw_er= -1.3072112256151978E+01 raw_dr=  1.6062838153977361E+00 raw_uk=  9.5358748431571294E-01 alambda_er= -9.6088488778955981E+00 alambda_dr=  3.8176355146583201E+00 alambda_uk=  4.9999999999999972E-01 sumnz=  9.0717476127275987E-01 ala_before= -9.6088488778955998E+00 al_in= -9.6088488778955998E+00",
+      "[BLOCK_SELECTED_SCALAR_ALAMBDA]stage=1 iter=1 it=1 inner=20 ib=4 idx=67 selected=2 blok_idx=67 nkblo_ini=3 no_takeover_metadata=T scalar_alambda=T sums_only=F broad_selected_pn=F use_device=T qp_sync=T full_columns_d2h=F raw_er= -1.3072112256151978E+01 raw_dr=  1.6062838153977361E+00 raw_uk=  9.5358748431571294E-01 alambda_er= -9.6088488778955981E+00 alambda_dr=  3.8176355146583201E+00 alambda_uk=  4.9999999999999972E-01 sumnz=  9.0717476127275987E-01 ala_before= -9.6088488778955998E+00 al_out= -9.6088482460381570E+00"
+    ],
+    "convergence_hfbdiag_iter1_inner20": [
+      "[BLOCK_CONVERGENCE_HFBDIAG]iter=1 it=1 inner=20 kl=165 keyblo=1 selected=2 blok_idx=67 nkblo_ini=3 selected_state=-1 ka_sel_block=65 kd_sel_block=16 norm_to_improve=F gpu_scalar=F use_device=T unsafe=T qp_sync=T live_sync=T score_ready=T device_rkak=T device_densit=T brin_ready=T si=  8.7835871909192065E-10 sitest=  8.7835871909192069E-12 sumnz=  9.0717476127275987E-01 raw_sumnz=  2.7907174761272760E+01 ala= -9.6088485619668784E+00 al_out= -9.6088482460381570E+00 alast= -9.6088482460381570E+00 eqpmin=  2.5846060335980634E+00 emin=  2.5846060335980634E+00 alnorm=  4.0960313429103785E-02 ass=  7.1311197932014625E-01 sel_er= -1.3072112256151978E+01 sel_dr=  1.6062838153977361E+00 sel_uk=  9.5358748431571294E-01"
+    ],
+    "guarded_tail_convergence_rows": [
+      "[BLOCK_CONVERGENCE_ROW] iter=42 mini=1 maxi=200 inner_n=5 inner_p=20 keyblo_n=0 keyblo_p=0 sel_n=0 sel_p=0 blok_idx_n=0 blok_idx_p=0 nkblo_n=3 exit=F conv=F blocking=T brin_ready=F density_ready=T fields_ready=F si=  1.0458940380431159E-08 epsi=  1.0000000000000001E-09 ala_n= -1.2175926861900479E+01 ala_p= -1.4869941914362878E+01 alast_n= -1.2175926861900479E+01 alast_p= -1.4869941914362878E+01 dn= -2.5398426325764518E+01 dp= -2.3399720455249792E+01 dvarmas= -5.8477667153056245E-11 etot= -5.4272490831449454E+02 detot=  9.3160451797302812E-08 mix=B",
+      "[BLOCK_CONVERGENCE_ROW] iter=43 mini=1 maxi=200 inner_n=6 inner_p=6 keyblo_n=0 keyblo_p=0 sel_n=0 sel_p=0 blok_idx_n=0 blok_idx_p=0 nkblo_n=3 exit=F conv=F blocking=T brin_ready=F density_ready=T fields_ready=F si=  8.9236991129837406E-09 epsi=  1.0000000000000001E-09 ala_n= -1.2175926861531909E+01 ala_p= -1.4869941913873575E+01 alast_n= -1.2175926861531909E+01 alast_p= -1.4869941913873575E+01 dn= -2.5398426325785806E+01 dp= -2.3399720455253608E+01 dvarmas=  2.2936319510336034E-11 etot= -5.4272490837853366E+02 detot= -6.4039113567559980E-08 mix=B",
+      "[BLOCK_CONVERGENCE_ROW] iter=42 mini=1 maxi=200 inner_n=1 inner_p=20 keyblo_n=1 keyblo_p=0 sel_n=1 sel_p=0 blok_idx_n=66 blok_idx_p=0 nkblo_n=3 exit=T conv=T blocking=T brin_ready=F density_ready=T fields_ready=F si=  9.8894759048562264E-10 epsi=  1.0000000000000001E-09 ala_n= -1.0577818594593275E+01 ala_p= -1.5762019360661057E+01 alast_n= -1.2605196458966020E+01 alast_p= -1.5762019360661057E+01 dn= -2.6368420742576738E+01 dp= -2.3406130778358396E+01 dvarmas=  1.5689991528233804E-09 etot= -5.5273944903582208E+02 detot= -9.9841145129175857E-08 mix=B"
+    ],
+    "optin_tail_convergence_rows": [
+      "[BLOCK_CONVERGENCE_ROW] iter=42 mini=1 maxi=200 inner_n=5 inner_p=20 keyblo_n=0 keyblo_p=0 sel_n=0 sel_p=0 blok_idx_n=0 blok_idx_p=0 nkblo_n=3 exit=F conv=F blocking=T brin_ready=F density_ready=T fields_ready=F si=  1.0458940380431159E-08 epsi=  1.0000000000000001E-09 ala_n= -1.2175926861900479E+01 ala_p= -1.4869941914362878E+01 alast_n= -1.2175926861900479E+01 alast_p= -1.4869941914362878E+01 dn= -2.5398426325764518E+01 dp= -2.3399720455249792E+01 dvarmas= -5.8477667153056245E-11 etot= -5.4272490831449454E+02 detot=  9.3160451797302812E-08 mix=B",
+      "[BLOCK_CONVERGENCE_ROW] iter=43 mini=1 maxi=200 inner_n=6 inner_p=6 keyblo_n=0 keyblo_p=0 sel_n=0 sel_p=0 blok_idx_n=0 blok_idx_p=0 nkblo_n=3 exit=F conv=F blocking=T brin_ready=F density_ready=T fields_ready=F si=  8.9236991129837406E-09 epsi=  1.0000000000000001E-09 ala_n= -1.2175926861531909E+01 ala_p= -1.4869941913873575E+01 alast_n= -1.2175926861531909E+01 alast_p= -1.4869941913873575E+01 dn= -2.5398426325785806E+01 dp= -2.3399720455253608E+01 dvarmas=  2.2936319510336034E-11 etot= -5.4272490837853366E+02 detot= -6.4039113567559980E-08 mix=B",
+      "[BLOCK_CONVERGENCE_ROW] iter=42 mini=1 maxi=200 inner_n=1 inner_p=20 keyblo_n=1 keyblo_p=0 sel_n=1 sel_p=0 blok_idx_n=66 blok_idx_p=0 nkblo_n=3 exit=F conv=F blocking=T brin_ready=T density_ready=T fields_ready=T si=  3.9222882719514018E-09 epsi=  1.0000000000000001E-09 ala_n= -1.0840326910454335E+01 ala_p= -1.5762019360575097E+01 alast_n= -1.2982251982506039E+01 alast_p= -1.5762019360575097E+01 dn= -2.6410726633320255E+01 dp= -2.3406130778356221E+01 dvarmas=  1.5509584727624315E-09 etot= -5.5273944891176018E+02 detot= -4.4416310629458167E-09 mix=B",
+      "[BLOCK_CONVERGENCE_ROW] iter=43 mini=1 maxi=200 inner_n=1 inner_p=20 keyblo_n=1 keyblo_p=0 sel_n=1 sel_p=0 blok_idx_n=66 blok_idx_p=0 nkblo_n=3 exit=T conv=T blocking=T brin_ready=T density_ready=T fields_ready=T si=  9.0153662313241512E-10 epsi=  1.0000000000000001E-09 ala_n= -1.0840326910454317E+01 ala_p= -1.5762019360079819E+01 alast_n= -1.2982251982430485E+01 alast_p= -1.5762019360079819E+01 dn= -2.6410726633333173E+01 dp= -2.3406130778347272E+01 dvarmas=  6.3312910469903727E-10 etot= -5.5273944893292082E+02 detot= -2.1160644791962113E-08 mix=B"
+    ]
+  },
+  "interpretation": {
+    "accepted": false,
+    "decision": "The ALambda-only selected scalar split is rejected as promotion evidence. It is useful because it improves the no-selected-PN path from 99/106 rows and a 35N tail to 107/106 rows and a 43N tail without restoring broad full-column QP D2H, while preserving final energy/components. It still fails strict rows, remains slower than CPU, increases current lambda_ala drift, and carries an extra blocked row beyond CPU.",
+    "next_blocker": "The selected scalar er/dr/uk consumer split has isolated ALambda as partially causal but insufficient. The remaining blocker is the current-lambda/convergence handoff after ALambda-only correction: guarded selected blocking stops at 42B/42N with si=9.889e-10 and ala_n=-10.5778, while the opt-in stops at 43B/43N with si=9.015e-10 and ala_n=-10.8403. Next slice should target the current lambda_ala/alast handoff or convergence stop policy consuming restored resident selected scalars, without broad QP D2H or host allhfb reconstruction."
+  }
+}
