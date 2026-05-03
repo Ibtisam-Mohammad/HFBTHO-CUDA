@@ -1854,7 +1854,8 @@ Contains
                        block_hfbdiag_wel_selected_qp_trace, block_selected_qp_trace_active, &
                        block_hfbdiag_wel_selected_hfbqp_trace, block_selected_hfbqp_trace_active, &
                        block_hfbdiag_wel_alambda_trace, block_alambda_trace_active, &
-                       block_hfbdiag_wel_alambda_scalar, block_alambda_scalar_fill
+                       block_hfbdiag_wel_alambda_scalar, block_alambda_scalar_fill, &
+                       block_hfbdiag_wel_no_takeover_metadata, block_selected_column_bridge_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
     Character(Len=64) :: block_restart_qp_gate_reason
@@ -2019,6 +2020,7 @@ Contains
 	    block_selected_hfbqp_trace_active = .False.
 	    block_hfbdiag_wel_alambda_trace = .False.
 	    block_hfbdiag_wel_alambda_scalar = .False.
+	    block_hfbdiag_wel_no_takeover_metadata = .False.
 	    block_alambda_trace_active = .False.
 	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PRE_HFBDIAG_SYNC', &
 	         Value=block_brin_env, Status=block_brin_env_status)
@@ -2070,6 +2072,17 @@ Contains
 	    End If
 	    block_hfbdiag_wel_alambda_scalar = block_hfbdiag_wel_alambda_scalar .And. &
 	         wel_file_read_attempted .And. Any(nkblo_INI /= 0)
+	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_METADATA', &
+	         Value=block_brin_env, Status=block_brin_env_status)
+	    If(block_brin_env_status == 0) Then
+	       block_brin_env = Adjustl(block_brin_env)
+	       block_hfbdiag_wel_no_takeover_metadata = block_brin_env(1:1) == '1' .Or. block_brin_env(1:1) == 'T' .Or. &
+	            block_brin_env(1:1) == 't' .Or. block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+	    End If
+	    block_hfbdiag_wel_no_takeover_metadata = block_hfbdiag_wel_no_takeover_metadata .And. &
+	         (block_hfbdiag_wel_device_unsafe .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. &
+	         block_hfbdiag_wel_device_densit .And. block_hfbdiag_wel_device_rkak .And. &
+	         block_hfbdiag_wel_alambda_scalar .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0)
 	    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
          (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. (numberCons == 0) .And. &
@@ -2508,6 +2521,15 @@ Contains
              ! metadata and should not force full QP-column D2H.
              cpu_rkak_reference_needed = .False.
           End If
+          If(block_hfbdiag_wel_no_takeover_metadata .And. qpvec_device_sync_enabled .And. &
+               (icanon == 0) .And. (numberCons == 0) .And. (.Not. switch_on_temperature)) Then
+             ! HFB-101: explicit no-takeover bridge slice.  Resident density,
+             ! rk/ak, ALambda scalar metadata, and row-energy gates are already
+             ! active, so this path replaces the full host allhfb/RVqp/RUqp
+             ! reference fill with resident metadata and a later selected-column
+             ! handoff for the blocked block only.
+             cpu_rkak_reference_needed = .False.
+          End If
           qp_metadata_only_block = .False.
           qpvec_live_sync_enabled = qpvec_device_sync_enabled .And. &
                ((.Not. norm_to_improve) .Or. ((iparenti(it) /= 0) .And. (ib == ibiblo)) .Or. &
@@ -2686,7 +2708,8 @@ Contains
                   (numberCons == 0) .And. &
                   (.Not. qpvec_shadow_enabled) .And. (.Not. cpu_rkak_reference_needed) .And. &
                   ((.Not. block_hfbdiag_wel_device_proton_hfbqp) .Or. block_hfbdiag_wel_device_densit) .And. &
-                  ((iparenti(it) == 0) .Or. (blocked_block_known .And. ib /= ibiblo))
+                  ((iparenti(it) == 0) .Or. (blocked_block_known .And. &
+                  ((ib /= ibiblo) .Or. block_hfbdiag_wel_no_takeover_metadata)))
              If (qp_metadata_only_block) Then
                 ier = 0
                 allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
@@ -2736,6 +2759,10 @@ Contains
                    allevvk(ib)%arr(1:nd) = qp_pn(1:nd)
                    allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
                    Deallocate(qp_eval, qp_pn)
+                End If
+                If(ier == 0 .And. blocking_hfbdiag_gpu_optin .And. (ib == ibiblo) .And. &
+                     block_hfbdiag_wel_no_takeover_metadata .And. qpvec_live_sync_enabled) Then
+                   block_qp_device_block_ready = .True.
                 End If
 
                 If(ier /= 0) Then
@@ -2983,7 +3010,7 @@ Contains
                         'device_density_replacement=', block_hfbdiag_wel_device_densit, 'density_shadow=', block_hfbdiag_wel_device_density_shadow_is_enabled(), &
                         'residual_broyden=', block_hfbdiag_wel_device_residual_broyden_is_enabled(), &
                         'reason=host_allhfb_RVqp_RUqp_fill_for_cpu_density_and_blocking_metadata'
-                   Write(*,'(a,7(a,i0,1x),22(a,l1,1x))') '[BLOCK_QP_BRIDGE_CAUSE]', &
+                   Write(*,'(a,7(a,i0,1x),23(a,l1,1x))') '[BLOCK_QP_BRIDGE_CAUSE]', &
                         'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
                         'uv_offset=', qpvec_block_uv_offset, 'qp_cols=', nd*nd, &
                         'icanon_nonzero=', icanon /= 0, &
@@ -2993,6 +3020,7 @@ Contains
                         'alambda_scalar=', block_hfbdiag_wel_alambda_scalar, 'unsafe=', block_hfbdiag_wel_device_unsafe, &
                         'proton_hfbqp=', block_hfbdiag_wel_device_proton_hfbqp, &
                         'proton_metadata_env=', block_hfbdiag_wel_proton_metadata_only_is_enabled(), &
+                        'no_takeover_metadata_env=', block_hfbdiag_wel_no_takeover_metadata, &
                         'device_densit=', block_hfbdiag_wel_device_densit, 'device_rkak=', block_hfbdiag_wel_device_rkak, &
                         'qp_sync=', qpvec_device_sync_enabled, 'inner_ge1=', inner(it) >= 1, &
                         'iparenti_zero=', iparenti(it) == 0, 'numbercons_zero=', numberCons == 0, &
@@ -3001,7 +3029,8 @@ Contains
                         (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (.Not. qpvec_shadow_enabled) .And. &
                         (.Not. cpu_rkak_reference_needed) .And. &
                         (((.Not. block_hfbdiag_wel_device_proton_hfbqp) .Or. block_hfbdiag_wel_device_densit)) .And. &
-                        ((iparenti(it) == 0) .Or. (blocked_block_known .And. ib /= ibiblo)), &
+                        ((iparenti(it) == 0) .Or. (blocked_block_known .And. &
+                        ((ib /= ibiblo) .Or. block_hfbdiag_wel_no_takeover_metadata))), &
                         'host_density_need=', .Not. norm_to_improve, 'selected_block=', ib == ibiblo, &
                         'takeover=', takeover_enabled, 'large_device_rkak=', large_device_qp_device_rkak_enabled
                    Call Flush(6)
@@ -3698,10 +3727,15 @@ Contains
                (iparenti(it) == 0) .And. (inner(it) >= 1)) Then
              cpu_rkak_reference_needed = .False.
           End If
+          If(block_hfbdiag_wel_no_takeover_metadata .And. qpvec_device_sync_enabled .And. &
+               (icanon == 0) .And. (numberCons == 0) .And. (.Not. switch_on_temperature)) Then
+             cpu_rkak_reference_needed = .False.
+          End If
           qp_metadata_only_block = (icanon == 0) .And. qpvec_device_sync_enabled .And. (.Not. switch_on_temperature) .And. &
                (numberCons == 0) .And. &
                (.Not. qpvec_shadow_target_matches(iiter, it, ib)) .And. (.Not. cpu_rkak_reference_needed) .And. &
-               ((iparenti(it) == 0) .Or. (blocked_block_known .And. ib /= ibiblo))
+               ((iparenti(it) == 0) .Or. (blocked_block_known .And. &
+               ((ib /= ibiblo) .Or. block_hfbdiag_wel_no_takeover_metadata)))
           !------------------------------------------------------------------
           !                          BLOCKING
           ! Specific blocking:
@@ -3979,6 +4013,42 @@ Contains
              ! Update for possibly new state being blocked
              blo123d(it)=k0
              blo123(keyblo(it),it)=k0
+             block_selected_column_bridge_active = block_hfbdiag_wel_no_takeover_metadata .And. qp_metadata_only_block .And. &
+                  block_gpu_scoring_active .And. (k0 > 0) .And. qpvec_device_sync_enabled .And. &
+                  (ib == ibiblo)
+             If(block_selected_column_bridge_active) Then
+                If(Allocated(qp_v_col_shadow)) Deallocate(qp_v_col_shadow)
+                If(Allocated(qp_u_col_shadow)) Deallocate(qp_u_col_shadow)
+                Allocate(qp_v_col_shadow(nd), qp_u_col_shadow(nd))
+                qp_v_col_shadow = zero
+                qp_u_col_shadow = zero
+                Call gpu_transfer_audit_begin(audit_t0)
+                Call gpu_get_vector_segment_d2h(Int(qpvec_block_uv_offset + (k0-1)*nd, C_Int), &
+                     Int(nd, C_Int), d_RVqp_active, qp_v_col_shadow)
+                Call gpu_transfer_audit_end('hfb101.selected_qp_column_v', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
+                Call gpu_transfer_audit_begin(audit_t0)
+                Call gpu_get_vector_segment_d2h(Int(qpvec_block_uv_offset + (k0-1)*nd, C_Int), &
+                     Int(nd, C_Int), d_RUqp_active, qp_u_col_shadow)
+                Call gpu_transfer_audit_end('hfb101.selected_qp_column_u', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
+                ndk = k0 + nd
+                allhfb(ib)%arr(1:nhfb,ndk) = zero
+                allhfb(ib)%arr(1:nd,ndk) = qp_u_col_shadow(1:nd)
+                allhfb(ib)%arr(nd+1:nhfb,ndk) = qp_v_col_shadow(1:nd)
+                If(block_hfbdiag_wel_qp_bridge_trace .And. &
+                     (read_wel_broyden_trace_in_range(iiter) .Or. iiter <= 2)) Then
+                   Write(*,'(a,7(a,i0,1x),7(a,l1,1x),2(a,es24.16,1x))') '[BLOCK_QP_SELECTED_COLUMN_BRIDGE]', &
+                        'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
+                        'k=', k0, 'uv_offset=', qpvec_block_uv_offset + (k0-1)*nd, &
+                        'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
+                        'metadata_only=', qp_metadata_only_block, 'score_active=', block_gpu_scoring_active, &
+                        'block_ready=', block_qp_device_block_ready, 'use_device=', use_device_hfb_build, &
+                        'qp_sync=', qpvec_device_sync_enabled, 'full_columns_d2h=', .False., &
+                        'u_sq=', Sum(qp_u_col_shadow * qp_u_col_shadow), &
+                        'v_sq=', Sum(qp_v_col_shadow * qp_v_col_shadow)
+                   Call Flush(6)
+                End If
+                Deallocate(qp_v_col_shadow, qp_u_col_shadow)
+             End If
              If(.Not.norm_to_improve) Then
                 ! find maximal HO component
                 ndk=k0+nd
