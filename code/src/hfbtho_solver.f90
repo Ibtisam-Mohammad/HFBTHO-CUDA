@@ -2109,6 +2109,7 @@ Contains
 		                       block_hfbdiag_wel_selected_scalar_rayleigh, &
 		                       block_hfbdiag_wel_selected_scalar_cpu_shadow, &
 		                       block_hfbdiag_wel_selected_scalar_cpu_source, &
+		                       block_hfbdiag_wel_alambda_aggregate_sync, &
                            block_hfbdiag_wel_row1b_consumer_trace, &
 	                       block_selected_scalar_alambda_ready, &
 	                       block_selected_column_bridge_active
@@ -2158,6 +2159,7 @@ Contains
                     block_alambda_er_min, block_alambda_er_max, block_alambda_dr_min, block_alambda_dr_max, &
                     block_alambda_sel_er, block_alambda_sel_dr, block_alambda_sel_uk, block_alambda_ala_before, &
                     block_alambda_al_in, block_alambda_al_out, block_alambda_raw_sumnz, &
+	                    block_alambda_sumnz_before_sync, block_alambda_sumnz_after_sync, &
 	                    block_alambda_scalar_sum_er, block_alambda_scalar_sum_dr, block_alambda_scalar_sum_uk, &
 	                    block_alambda_scalar_added_sumnz, block_alambda_pn_for_sumnz, block_alambda_pn_corrected, &
 	                    block_alambda_saved_er, block_alambda_saved_dr, block_alambda_saved_uk, &
@@ -2299,6 +2301,7 @@ Contains
 		    block_hfbdiag_wel_selected_scalar_rayleigh = .False.
 		    block_hfbdiag_wel_selected_scalar_cpu_shadow = .False.
 		    block_hfbdiag_wel_selected_scalar_cpu_source = .False.
+		    block_hfbdiag_wel_alambda_aggregate_sync = .False.
         block_hfbdiag_wel_row1b_consumer_trace = .False.
 		    block_selected_scalar_alambda_ready = .False.
 	    block_alambda_trace_active = .False.
@@ -2478,6 +2481,18 @@ Contains
 		    block_hfbdiag_wel_selected_scalar_cpu_source = &
 		         block_hfbdiag_wel_selected_scalar_cpu_source .And. &
 		         block_hfbdiag_wel_selected_scalar_cpu_shadow
+		    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_AGGREGATE_SYNC', &
+		         Value=block_brin_env, Status=block_brin_env_status)
+		    If(block_brin_env_status == 0) Then
+		       block_brin_env = Adjustl(block_brin_env)
+		       block_hfbdiag_wel_alambda_aggregate_sync = block_brin_env(1:1) == '1' .Or. &
+		            block_brin_env(1:1) == 'T' .Or. block_brin_env(1:1) == 't' .Or. &
+		            block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+		    End If
+		    block_hfbdiag_wel_alambda_aggregate_sync = &
+		         block_hfbdiag_wel_alambda_aggregate_sync .And. &
+		         block_hfbdiag_wel_no_takeover_selected_scalar_alambda .And. &
+		         block_hfbdiag_wel_selected_scalar_source
         Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_ROW1B_CONSUMER_TRACE', &
              Value=block_brin_env, Status=block_brin_env_status)
         If(block_brin_env_status == 0) Then
@@ -2816,6 +2831,8 @@ Contains
       block_selected_scalar_cpu_pn_corr = zero
       block_selected_scalar_cpu_er = zero
       block_selected_scalar_cpu_dr = zero
+      block_alambda_sumnz_before_sync = zero
+      block_alambda_sumnz_after_sync = zero
       block_hfb_shadow_info = -1
 #if(0)
        ! --- Phase 5: Batched Eigensolver on GPU ---
@@ -5260,6 +5277,29 @@ Contains
           erhfb(block_selected_scalar_alambda_idx) = block_alambda_corrected_er
           drhfb(block_selected_scalar_alambda_idx) = block_alambda_corrected_dr
           uk(block_selected_scalar_alambda_idx,it) = block_alambda_corrected_uk
+          If(block_hfbdiag_wel_alambda_aggregate_sync) Then
+             block_alambda_sumnz_before_sync = sumnz(it)
+             sumnz(it) = sumnz(it) + two*(block_alambda_corrected_uk - block_alambda_saved_uk)
+             block_alambda_sumnz_after_sync = sumnz(it)
+             If(block_hfbdiag_wel_qp_bridge_trace .And. ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter))) Then
+                Write(*,'(a,8(a,i0,1x),8(a,l1,1x),8(a,es24.16,1x))') '[BLOCK_ALAMBDA_AGGREGATE_SYNC]', &
+                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'idx=', block_selected_scalar_alambda_idx, &
+                     'selected=', blo123d(it), 'blok_idx=', blok1k2d(it), 'nkblo_ini=', nkblo_INI(it,1), &
+                     'selected_state=', nkblo_INI(it,2), 'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
+                     'scalar_alambda=', block_hfbdiag_wel_no_takeover_selected_scalar_alambda, &
+                     'scalar_source=', block_hfbdiag_wel_selected_scalar_source, &
+                     'scalar_refine=', block_hfbdiag_wel_selected_scalar_alambda_refine, &
+                     'aggregate_sync=', block_hfbdiag_wel_alambda_aggregate_sync, &
+                     'use_device=', use_device_hfb_build, 'brin_ready=', gpu_state_brin_is_ready(), &
+                     'fields_ready=', gogny_fields_device_authoritative, 'sumnz_before=', block_alambda_sumnz_before_sync, &
+                     'sumnz_after=', block_alambda_sumnz_after_sync, &
+                     'raw_sumnz_after=', block_alambda_sumnz_after_sync + tz(it), &
+                     'raw_uk=', block_alambda_saved_uk, 'alambda_uk=', block_alambda_corrected_uk, &
+                     'delta=', two*(block_alambda_corrected_uk - block_alambda_saved_uk), &
+                     'ala_before=', ala(it), 'al_in=', al
+                Call Flush(6)
+             End If
+          End If
        End If
 
        If(block_hfbdiag_wel_row1b_consumer_trace .And. (iiter == 1) .And. (it == 1) .And. &
