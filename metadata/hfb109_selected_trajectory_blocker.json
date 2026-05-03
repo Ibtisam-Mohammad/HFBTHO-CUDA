@@ -1,0 +1,143 @@
+{
+  "issue": "HFB-109",
+  "date_utc": "2026-05-03",
+  "baseline_commit": "69bc3df209fd657d28c9bff8b064f5a98f7a63a1",
+  "status": "blocked_after_bounded_source_inspection",
+  "summary": "HFB-109 was activated as the child implementation slice for the remaining HFB-101 row-1B selected-state/current-lambda trajectory. Bounded source inspection found no safe local repair that is not already a rejected probe class or broad CPU/full-column reconstruction. No solver behavior changed and no GPU validation was rerun.",
+  "commands": {
+    "status_before": {
+      "command": "git status --short",
+      "result": "clean"
+    },
+    "linear_state_check": {
+      "command": "Linear GraphQL issue query for HFB-101 and HFB-109",
+      "result": "HFB-101 is Blocked; HFB-109 is In Progress and linked as child of HFB-101"
+    },
+    "validation": "not run; no solver behavior changed"
+  },
+  "decisive_evidence_read": [
+    "metadata/hfb101_selected_scalar_trajectory_blocker.json",
+    "metadata/hfb101_selected_scalar_device_source_probe.json",
+    "metadata/hfb101_row1b_alambda_consumer_trace.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json"
+  ],
+  "source_regions_inspected": [
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "lines": "3168-3248",
+      "finding": "The no-takeover selected blocked block writes resident device PN/Eqp metadata through gpu_diagonalize_brin_block_device_metadata() and small scalar D2H only; the selected metadata base is already valid for the latest device-source gate."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "lines": "4525-4563",
+      "finding": "The selected state k0 is published to blo123d/blo123 after resident GPU scoring, and the reduced bridge reads only the selected U/V column; broad allhfb/full-column reconstruction is not needed for the current metadata handoff."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "lines": "4625-4867",
+      "finding": "The selected scalar source now reads qmeta_offset=0 when HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_DEVICE_SOURCE=1 is active. The remaining row-1B values are therefore produced by the resident selected-block trajectory before this consumer, not by an offset/publication bug at this read site."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "lines": "5287-5507",
+      "finding": "ALambda and current ala update consume the already-divergent selected/current-lambda tuple. Existing gates can replace isolated PN, selected er/dr/uk, aggregate sumnz, or stop timing, but those classes are documented as rejected and do not create a deterministic resident trajectory owner."
+    },
+    {
+      "file": "code/src/hfbtho_gpu_reductions.cu",
+      "lines": "649-702",
+      "finding": "The selected scalar kernel correctly reads resident PN/Eqp and selected U/V norms from the selected metadata slot; it cannot repair the upstream current ala/Eqp trajectory by itself."
+    }
+  ],
+  "latest_guarded_reference": {
+    "rows": "106/106",
+    "tail": "42N",
+    "energy_diff": 0.0,
+    "h2d_mib": 0.0,
+    "d2h_mib": 0.0,
+    "final_observables": "clean",
+    "components": "clean"
+  },
+  "latest_hfb101_optin_rejected_reference": {
+    "metadata": "metadata/hfb101_selected_scalar_device_source_probe.json",
+    "rows": "113/106",
+    "first_diff": "line 64 / row 1B",
+    "tail": "49N versus CPU/guarded 42N",
+    "elapsed_sec": 33.4,
+    "cpu_baseline_sec": 9.2,
+    "h2d_mib": 9.08,
+    "d2h_mib": 2.258,
+    "full_column_qp_bridge": {
+      "hfbdiag.qp_u_columns": "0.019 MiB / 17x",
+      "hfbdiag.qp_v_columns": "0.019 MiB / 17x"
+    },
+    "selected_scalar_source": {
+      "qmeta_offset": 0,
+      "scalar_device_source": true,
+      "device_source_valid": true,
+      "source_eval": 3.8176355146583223,
+      "source_er": -9.608848877895614,
+      "pn_corrected": 0.5
+    },
+    "row_1b": {
+      "cpu": {
+        "si": 1.09045831,
+        "energy": -511.190010
+      },
+      "optin": {
+        "si": 1.09046364,
+        "energy": -511.190112
+      }
+    }
+  },
+  "row1b_pre_alambda_divergence": {
+    "guarded_inner20": {
+      "selected_state": 2,
+      "blok_idx": 67,
+      "raw_sumnz": 26.9999978991791,
+      "sumnz": -2.1008209003525735e-06,
+      "ala_before": -9.60885486042309,
+      "sel_er": -9.608854860423092,
+      "sel_dr": 3.817630087460016,
+      "sel_uk": 0.5000000000000003,
+      "sum_er": 4788.24424698882,
+      "sum_dr": 138.72706347064508,
+      "sum_uk": 13.49999894958955
+    },
+    "optin_inner20": {
+      "selected_state": 2,
+      "blok_idx": 67,
+      "raw_sumnz": 27.907174761272753,
+      "sumnz": 0.9071747612727528,
+      "ala_before": -9.608848877895614,
+      "sel_er": -9.608848877895614,
+      "sel_dr": 3.8176355146583223,
+      "sel_uk": 0.5,
+      "sum_er": 4788.2442529681066,
+      "sum_dr": 138.72697022144925,
+      "sum_uk": 13.499999896320663
+    }
+  },
+  "accepted_exclusions": [
+    "selected metadata qmeta offset/publication",
+    "row-energy expectation math",
+    "local-field and gamdel producer parity",
+    "geometry and active mapping",
+    "density normalization",
+    "RK/AK arithmetic",
+    "field preserve/upload lifetime",
+    "selected-PN-only, selected-PN-sums-only, coherent selected-PN, aggregate-only sync",
+    "ALambda-only, ALast-only, stop-lambda-only scalar probes",
+    "Rayleigh, CPU shadow/source, or another selected scalar formula",
+    "host allhfb reconstruction or broad full-column QP D2H"
+  ],
+  "blocker": {
+    "statement": "A bounded local handoff repair was not identified. The remaining requirement is an atomic deterministic owner for the selected-block current-lambda/QP scalar trajectory before row 1B, not another consumer-side scalar patch.",
+    "why_final_components_do_not_complete": "Final total energy and selected components are clean at printed precision, but strict rows, row 1B, current neutron lambda_ala, tail behavior, timing, transfers, and true resident trajectory ownership are still rejected.",
+    "smallest_next_design_slice": "Design and implement a resident selected-block HFB/QP current-lambda trajectory owner that computes and publishes the coherent tuple selected Eqp/PN/er/dr/uk, raw_sumnz/sumnz, aggregate sums/squares, and ala/alast timing before ALambda, row-energy, and convergence consume it. The implementation must preserve reduced QP bridge shape and avoid host allhfb/full-column reconstruction."
+  },
+  "linear_recommendation": {
+    "hfb101": "remain Blocked and unpromoted",
+    "hfb109": "mark Blocked or keep active only if the next worker is expected to implement the larger deterministic trajectory owner directly; do not route further one-field probes through HFB-109"
+  }
+}
