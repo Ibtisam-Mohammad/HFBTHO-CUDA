@@ -2107,11 +2107,13 @@ Contains
 		                       block_hfbdiag_wel_selected_scalar_alambda_refine, &
 		                       block_hfbdiag_wel_selected_scalar_coherent, &
 		                       block_hfbdiag_wel_selected_scalar_rayleigh, &
+		                       block_hfbdiag_wel_selected_scalar_device_source, &
 		                       block_hfbdiag_wel_selected_scalar_cpu_shadow, &
 		                       block_hfbdiag_wel_selected_scalar_cpu_source, &
 		                       block_hfbdiag_wel_alambda_aggregate_sync, &
                            block_hfbdiag_wel_row1b_consumer_trace, &
 	                       block_selected_scalar_alambda_ready, &
+	                       block_selected_scalar_device_source_valid, &
 	                       block_selected_column_bridge_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
@@ -2184,7 +2186,7 @@ Contains
                     block_score_gpu_k, block_score_cpu_k, block_score_auth_k1, block_score_auth_k2, &
                     block_score_auth_k3, block_score_cpu_k1, block_score_cpu_k2, block_score_cpu_k3, &
 	                    block_hfbqp_pairs, block_hfbqp_kmax, block_alambda_scalar_kl_before, &
-	                    block_selected_scalar_alambda_idx, qpmeta_block_offset
+	                    block_selected_scalar_alambda_idx, qpmeta_block_offset, block_selected_scalar_qpmeta_offset
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Real(pr), Pointer :: EqpPo(:),VqpPo(:),UqpPo(:),f_T(:)
     Integer(ipr), Allocatable :: ISUPPZ(:),lwork_p(:)
@@ -2299,6 +2301,7 @@ Contains
 		    block_hfbdiag_wel_selected_scalar_alambda_refine = .False.
 		    block_hfbdiag_wel_selected_scalar_coherent = .False.
 		    block_hfbdiag_wel_selected_scalar_rayleigh = .False.
+		    block_hfbdiag_wel_selected_scalar_device_source = .False.
 		    block_hfbdiag_wel_selected_scalar_cpu_shadow = .False.
 		    block_hfbdiag_wel_selected_scalar_cpu_source = .False.
 		    block_hfbdiag_wel_alambda_aggregate_sync = .False.
@@ -2460,6 +2463,16 @@ Contains
 		    block_hfbdiag_wel_selected_scalar_rayleigh = &
 		         block_hfbdiag_wel_selected_scalar_rayleigh .And. &
 		         block_hfbdiag_wel_selected_scalar_source .And. C_Associated(Main_State%d_brin)
+		    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_DEVICE_SOURCE', &
+		         Value=block_brin_env, Status=block_brin_env_status)
+		    If(block_brin_env_status == 0) Then
+		       block_brin_env = Adjustl(block_brin_env)
+		       block_hfbdiag_wel_selected_scalar_device_source = block_brin_env(1:1) == '1' .Or. &
+		            block_brin_env(1:1) == 'T' .Or. block_brin_env(1:1) == 't' .Or. &
+		            block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+		    End If
+		    block_hfbdiag_wel_selected_scalar_device_source = &
+		         block_hfbdiag_wel_selected_scalar_device_source .And. block_hfbdiag_wel_selected_scalar_source
 		    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_CPU_SHADOW', &
 		         Value=block_brin_env, Status=block_brin_env_status)
 		    If(block_brin_env_status == 0) Then
@@ -2831,6 +2844,7 @@ Contains
       block_selected_scalar_cpu_pn_corr = zero
       block_selected_scalar_cpu_er = zero
       block_selected_scalar_cpu_dr = zero
+      block_selected_scalar_device_source_valid = .False.
       block_alambda_sumnz_before_sync = zero
       block_alambda_sumnz_after_sync = zero
       block_hfb_shadow_info = -1
@@ -4641,10 +4655,14 @@ Contains
 	                   block_hfbqp_u_sq = Sum(allhfb(ib)%arr(1:nd,ndk) * allhfb(ib)%arr(1:nd,ndk))
 	                   block_hfbqp_v_sq = Sum(allhfb(ib)%arr(nd+1:nhfb,ndk) * allhfb(ib)%arr(nd+1:nhfb,ndk))
 	                   block_alambda_pn_corrected = pn - half * (block_hfbqp_v_sq - block_hfbqp_u_sq)
+	                   block_selected_scalar_qpmeta_offset = qpmeta_block_offset
 	                   If(block_hfbdiag_wel_selected_scalar_source) Then
+	                      If(block_hfbdiag_wel_selected_scalar_device_source .And. &
+	                           block_hfbdiag_wel_no_takeover_metadata .And. qp_metadata_only_block .And. &
+	                           (ib == ibiblo)) block_selected_scalar_qpmeta_offset = 0
 	                      Call gpu_transfer_audit_begin(audit_t0)
 	                      Call gpu_qp_selected_blocking_scalar_metadata(nd, k, &
-	                           qpvec_block_uv_offset, qpmeta_block_offset, al, d_RVqp_active, d_RUqp_active, &
+	                           qpvec_block_uv_offset, block_selected_scalar_qpmeta_offset, al, d_RVqp_active, d_RUqp_active, &
 	                           d_qp_pn_active, d_qp_eval_active, block_selected_scalar_source_pn, &
 	                           block_selected_scalar_source_eval, block_selected_scalar_source_u_sq, &
 	                           block_selected_scalar_source_v_sq, block_selected_scalar_source_pn_corr, &
@@ -4653,8 +4671,18 @@ Contains
 	                      ! The selected-block metadata slice above is the authoritative
 	                      ! resident scalar source for PN/Eqp; this narrow kernel supplies
 	                      ! only the selected-column U/V norm reduction without broad QP D2H.
-	                      block_selected_scalar_source_pn = pn
-	                      block_selected_scalar_source_eval = eqpe
+	                      block_selected_scalar_device_source_valid = &
+	                           block_hfbdiag_wel_selected_scalar_device_source .And. &
+	                           IEEE_IS_FINITE(block_selected_scalar_source_pn) .And. &
+	                           IEEE_IS_FINITE(block_selected_scalar_source_eval) .And. &
+	                           (Abs(block_selected_scalar_source_eval) > Tiny(one))
+	                      If(block_selected_scalar_device_source_valid) Then
+	                         pn = block_selected_scalar_source_pn
+	                         eqpe = block_selected_scalar_source_eval
+	                      Else
+	                         block_selected_scalar_source_pn = pn
+	                         block_selected_scalar_source_eval = eqpe
+	                      End If
 	                      block_hfbqp_u_sq = block_selected_scalar_source_u_sq
 	                      block_hfbqp_v_sq = block_selected_scalar_source_v_sq
 	                      If(block_hfbdiag_wel_selected_scalar_rayleigh) Then
@@ -4739,10 +4767,10 @@ Contains
 	                        block_alambda_pn_for_sumnz = block_alambda_pn_corrected
                    If(block_hfbdiag_wel_no_takeover_selected_pn) pn = block_alambda_pn_corrected
                    If(block_hfbdiag_wel_qp_bridge_trace .And. ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter))) Then
-	                      Write(*,'(a,8(a,i0,1x),14(a,l1,1x),15(a,es24.16,1x))') '[BLOCK_NO_TAKEOVER_SELECTED_PN]', &
+	                      Write(*,'(a,9(a,i0,1x),16(a,l1,1x),15(a,es24.16,1x))') '[BLOCK_NO_TAKEOVER_SELECTED_PN]', &
 	                           'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
 	                           'k=', k, 'uv_offset=', qpvec_block_uv_offset + (k-1)*nd, &
-	                           'cpu_info=', block_hfb_shadow_info, &
+	                           'qmeta_offset=', block_selected_scalar_qpmeta_offset, 'cpu_info=', block_hfb_shadow_info, &
 	                           'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
 	                           'metadata_only=', qp_metadata_only_block, 'selected_block=', ib == ibiblo, &
 	                           'selected_column=', block_selected_column_bridge_active, 'qp_sync=', qpvec_device_sync_enabled, &
@@ -4751,6 +4779,8 @@ Contains
 	                           'scalar_source=', block_hfbdiag_wel_selected_scalar_source, &
 	                           'scalar_coherent=', block_hfbdiag_wel_selected_scalar_coherent, &
 	                           'scalar_rayleigh=', block_hfbdiag_wel_selected_scalar_rayleigh, &
+	                           'scalar_device_source=', block_hfbdiag_wel_selected_scalar_device_source, &
+	                           'device_source_valid=', block_selected_scalar_device_source_valid, &
 	                           'scalar_cpu_shadow=', block_hfbdiag_wel_selected_scalar_cpu_shadow, &
 	                           'scalar_cpu_source=', block_hfbdiag_wel_selected_scalar_cpu_source, &
 	                           'full_columns_d2h=', .False., &
