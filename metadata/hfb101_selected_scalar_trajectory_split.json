@@ -1,0 +1,54 @@
+{
+  "issue": "HFB-101",
+  "date_utc": "2026-05-03",
+  "status": "linear_split_created",
+  "parent_issue": {
+    "identifier": "HFB-101",
+    "id": "3f77277b-b8cf-4cb6-821a-427c809b67a8",
+    "state": "In Progress"
+  },
+  "split_issue": {
+    "identifier": "HFB-109",
+    "id": "806e1642-bc15-4106-97f3-8d9b2ffe9e04",
+    "state": "Ready",
+    "title": "Implement deterministic blocking selected-state/current-lambda trajectory",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-109/implement-deterministic-blocking-selected-statecurrent-lambda"
+  },
+  "source_evidence": [
+    "metadata/hfb101_selected_scalar_trajectory_blocker.json",
+    "metadata/hfb101_selected_scalar_device_source_probe.json",
+    "metadata/hfb101_row1b_alambda_consumer_trace.json"
+  ],
+  "split_scope": {
+    "representative_case": "cr51_d1s_n08_blockn_specific",
+    "goal": "Repair the resident selected-state/current-lambda trajectory that populates selected metadata before scalar evaluation.",
+    "must_preserve": [
+      "production defaults",
+      "guarded CPU-owned behavior",
+      "reduced QP bridge shape",
+      "no host allhfb reconstruction",
+      "no broad full-column QP D2H reconstruction"
+    ],
+    "must_not_repeat": [
+      "another scalar formula probe",
+      "CPU shadow/source variant",
+      "aggregate-only sync",
+      "broad trace",
+      "promotion from clean final components"
+    ]
+  },
+  "acceptance_summary": [
+    "Guarded Cr51 remains 106/106 with clean final observables/components.",
+    "HFB-101 opt-in Cr51 reaches strict row parity, including row 1B and tail 42N.",
+    "Current/final lambda_ala and lambda_alast match CPU/guarded.",
+    "Selected er/dr/uk, selected eigen/current-al, raw_sumnz/sumnz, aggregate sums/squares, ALambda inputs/outputs, and row-energy components match at row 1B.",
+    "No fatal/NaN/CUDA/cuSOLVER errors.",
+    "Timing, memory, H2D/D2H, top transfers, QP bridge counts/labels, selected-column and remaining full-column D2H counts, and residency markers are recorded.",
+    "Cr50 smoke is required only if shared HFB/QP, Broyden, bridge, or production-visible paths change."
+  ],
+  "validation": {
+    "rerun_required": false,
+    "reason": "This was a Linear replan/split turn. No solver behavior changed and no audit-run artifacts were created."
+  },
+  "hfb101_completion_state": "not_complete_not_promoted"
+}
