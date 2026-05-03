@@ -1337,7 +1337,8 @@ Contains
                        mini,maxi,iiter,ass,del,frdel,bbroyden,si,xmix,bet,etot,varmas,rms,ept,frept,alast, &
                        wct_gogny,iter_fail,iter_fail_max,ierror_flag,ierror_info,epsi,siold,xmax,kindhfb,ala, &
                        itass,itmin,itmax,brin,brout,nhhdim4,lambdaMax,neck_constraints,Main_State, &
-                       switch_on_temperature,wel_file_read_attempted,nkblo_INI,PNP_is_on,AMP_is_on,icou
+                       switch_on_temperature,wel_file_read_attempted,nkblo_INI,PNP_is_on,AMP_is_on,icou, &
+                       inner,keyblo,blo123d,blok1k2d
 
 
     Logical, Intent(In) :: lpr !< - Prints (or not) some information on the output
@@ -1475,6 +1476,9 @@ Contains
              trace_res_abs_sum = trace_res_abs_sum + Abs(trace_res_diff)
           End Do
           trace_res_l2 = Sqrt(trace_res_l2)
+          brin_device_owner = gpu_state_brin_is_ready()
+          density_device_owner = gpu_state_density_buffers_ready()
+          field_device_owner = gogny_fields_device_authoritative
           Do iw=lout,lfile
              Write(iw,'(a,1x,4(a,i0,1x),13(a,es24.16,1x),a,a1,1x,3(a,l1,1x))') '[BLOCK_ROW_TRACE]', &
                   'iter=', iiter, 'mini=', mini, 'maxi=', maxi, 'res_n=', trace_res_n, &
@@ -1483,6 +1487,16 @@ Contains
                   'dn=', trace_delta_n, 'dp=', trace_delta_p, 'res_l2=', trace_res_l2, &
                   'res_max=', trace_res_max, 'res_sum=', trace_res_sum, 'res_abs_sum=', trace_res_abs_sum, &
                   'mix=', bbroyden, 'exit=', exit_loop, 'conv=', iter_conv, 'blocking=', Any(nkblo_INI /= 0)
+             Write(iw,'(a,1x,12(a,i0,1x),6(a,l1,1x),11(a,es24.16,1x),a,a1)') '[BLOCK_CONVERGENCE_ROW]', &
+                  'iter=', iiter, 'mini=', mini, 'maxi=', maxi, 'inner_n=', inner(1), 'inner_p=', inner(2), &
+                  'keyblo_n=', keyblo(1), 'keyblo_p=', keyblo(2), 'sel_n=', blo123d(1), 'sel_p=', blo123d(2), &
+                  'blok_idx_n=', blok1k2d(1), 'blok_idx_p=', blok1k2d(2), 'nkblo_n=', nkblo_INI(1,1), &
+                  'exit=', exit_loop, 'conv=', iter_conv, 'blocking=', Any(nkblo_INI /= 0), &
+                  'brin_ready=', brin_device_owner, 'density_ready=', density_device_owner, &
+                  'fields_ready=', field_device_owner, 'si=', si, 'epsi=', epsi, &
+                  'ala_n=', ala(1), 'ala_p=', ala(2), 'alast_n=', alast(1), 'alast_p=', alast(2), &
+                  'dn=', trace_delta_n, 'dp=', trace_delta_p, 'dvarmas=', trace_delta_total, &
+                  'etot=', etot, 'detot=', trace_delta_etot, 'mix=', bbroyden
           End Do
        End If
        trace_prev_etot = etot
@@ -1853,7 +1867,7 @@ Contains
                        block_hfbdiag_wel_brin_pre_hfbdiag_sync, block_hfbdiag_wel_brin_seed_trace, &
                        block_hfbdiag_wel_selected_qp_trace, block_selected_qp_trace_active, &
                        block_hfbdiag_wel_selected_hfbqp_trace, block_selected_hfbqp_trace_active, &
-                       block_hfbdiag_wel_alambda_trace, block_alambda_trace_active, &
+                       block_hfbdiag_wel_alambda_trace, block_hfbdiag_wel_convergence_trace, block_alambda_trace_active, &
                        block_hfbdiag_wel_alambda_scalar, block_alambda_scalar_fill, &
                        block_hfbdiag_wel_no_takeover_metadata, block_hfbdiag_wel_no_takeover_selected_pn, &
                        block_selected_column_bridge_active
@@ -2020,6 +2034,7 @@ Contains
 	    block_hfbdiag_wel_selected_hfbqp_trace = .False.
 	    block_selected_hfbqp_trace_active = .False.
 	    block_hfbdiag_wel_alambda_trace = .False.
+	    block_hfbdiag_wel_convergence_trace = .False.
 	    block_hfbdiag_wel_alambda_scalar = .False.
 	    block_hfbdiag_wel_no_takeover_metadata = .False.
 	    block_hfbdiag_wel_no_takeover_selected_pn = .False.
@@ -2064,6 +2079,15 @@ Contains
 	            block_brin_env(1:1) == 't' .Or. block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
 	    End If
 	    block_hfbdiag_wel_alambda_trace = block_hfbdiag_wel_alambda_trace .And. &
+	         wel_file_read_attempted .And. Any(nkblo_INI /= 0)
+	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_CONVERGENCE_TRACE', &
+	         Value=block_brin_env, Status=block_brin_env_status)
+	    If(block_brin_env_status == 0) Then
+	       block_brin_env = Adjustl(block_brin_env)
+	       block_hfbdiag_wel_convergence_trace = block_brin_env(1:1) == '1' .Or. block_brin_env(1:1) == 'T' .Or. &
+	            block_brin_env(1:1) == 't' .Or. block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+	    End If
+	    block_hfbdiag_wel_convergence_trace = block_hfbdiag_wel_convergence_trace .And. &
 	         wel_file_read_attempted .And. Any(nkblo_INI /= 0)
 	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR', &
 	         Value=block_brin_env, Status=block_brin_env_status)
@@ -4766,6 +4790,31 @@ Contains
              Call ord(kl,drhfb)
              alast(it)=drhfb(ntz)  !last bound s.p. energy
           End If
+       End If
+       If(block_hfbdiag_wel_convergence_trace .And. (iparenti(it) /= 0) .And. &
+            read_wel_broyden_trace_in_range(iiter)) Then
+          block_alambda_sel_er = zero
+          block_alambda_sel_dr = zero
+          block_alambda_sel_uk = zero
+          If(blok1k2d(it) >= 1 .And. blok1k2d(it) <= kl) Then
+             block_alambda_sel_er = erhfb(blok1k2d(it))
+             block_alambda_sel_dr = drhfb(blok1k2d(it))
+             block_alambda_sel_uk = uk(blok1k2d(it),it)
+          End If
+          Write(*,'(a,11(a,i0,1x),10(a,l1,1x),14(a,es24.16,1x))') '[BLOCK_CONVERGENCE_HFBDIAG]', &
+               'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, 'keyblo=', keyblo(it), &
+               'selected=', blo123d(it), 'blok_idx=', blok1k2d(it), 'nkblo_ini=', nkblo_INI(it,1), &
+               'selected_state=', nkblo_INI(it,2), 'ka_sel_block=', ka(ibiblo,it), 'kd_sel_block=', kd(ibiblo,it), &
+               'norm_to_improve=', norm_to_improve, 'gpu_scalar=', gpu_scalar_metadata_enabled, &
+               'use_device=', use_device_hfb_build, 'unsafe=', block_hfbdiag_wel_device_unsafe, &
+               'qp_sync=', qpvec_device_sync_enabled, 'live_sync=', qpvec_live_sync_enabled, &
+               'score_ready=', block_qp_device_block_ready, 'device_rkak=', block_hfbdiag_wel_device_rkak, &
+               'device_densit=', block_hfbdiag_wel_device_densit, 'brin_ready=', gpu_state_brin_is_ready(), &
+               'si=', si, 'sitest=', sitest, 'sumnz=', sumnz(it), 'raw_sumnz=', sumnz(it)+tz(it), &
+               'ala=', ala(it), 'al_out=', al, 'alast=', alast(it), 'eqpmin=', eqpmin(it), &
+               'emin=', emin, 'alnorm=', alnorm, 'ass=', ass(it), 'sel_er=', block_alambda_sel_er, &
+               'sel_dr=', block_alambda_sel_dr, 'sel_uk=', block_alambda_sel_uk
+          Call Flush(6)
        End If
        !------------------------------------------------------------------
        ! THO asymptotic decay

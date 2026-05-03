@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-101",
+  "title": "Selected-state and current-ALambda convergence trace after no-takeover offset repair",
+  "source_base_commit": "d67862dc01f8696ec882abffb093d6a7ade964aa",
+  "date_utc": "2026-05-03",
+  "classification": "default-off trace and A/B evidence; HFB-101 remains strict-row rejected",
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_solver.f90"
+    ],
+    "summary": [
+      "Adds [BLOCK_CONVERGENCE_ROW] to the existing default-off WEL Broyden row trace, recording selected state/index metadata, current ala/alast, particle-number residuals, si/epsi, stop decision, and device ownership flags.",
+      "Adds default-off HFBTHO_BLOCK_HFBDIAG_WEL_CONVERGENCE_TRACE=1 and [BLOCK_CONVERGENCE_HFBDIAG], recording selected state, score_ready, selected-block offsets, current ALambda outputs, selected scalar terms, and ALambda inner-loop particle-number state for the blocked WEL HFBdiag path.",
+      "No solver behavior is changed; production defaults and guarded CPU-owned behavior are unchanged."
+    ],
+    "default_off_gates": [
+      "HFBTHO_READ_WEL_BROYDEN_TRACE=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_CONVERGENCE_TRACE=1"
+    ],
+    "production_defaults_changed": false,
+    "broad_full_column_d2h_restored": false,
+    "cr50_smoke_required": false,
+    "cr50_smoke_reason": "The source change is trace-only, default-off, and restricted to WEL+blocking convergence diagnostics. It does not alter shared non-blocking convergence, ALambda, QP metadata, bridge, finite-range, pairing, or Broyden behavior."
+  },
+  "commands": {
+    "pre_status": "git status --short && git rev-parse --short HEAD",
+    "build": "git diff --check && make -C code/src all USE_GPU=1 -B",
+    "guarded_cr51": "python tools/gpu_serial_run.py --name hfb101-convergence-trace-v1-cr51-guarded -- env HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=45 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_CONVERGENCE_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_convergence_trace_v1_cr51_guarded_20260503",
+    "optin_cr51": "python tools/gpu_serial_run.py --name hfb101-convergence-trace-v1-cr51-optin -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_METADATA=1 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_CONVERGENCE_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=45 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_convergence_trace_v1_cr51_optin_20260503",
+    "selected_pn_ab": "python tools/gpu_serial_run.py --name hfb101-convergence-trace-v1-cr51-optin-selected-pn-ab -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_METADATA=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_PN=1 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_CONVERGENCE_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=45 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_convergence_trace_v1_cr51_optin_selectedpn_ab_20260503",
+    "truth_set_compare_optin": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_convergence_trace_v1_cr51_optin_20260503/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb101_convergence_trace_v1_cr51_guarded_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb101_convergence_trace_v1_cr51_optin_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "validation": {
+    "build": {
+      "command": "git diff --check && make -C code/src all USE_GPU=1 -B",
+      "result": "passed with existing CUDA unused-variable warnings"
+    },
+    "guarded_cr51": {
+      "output_root": "audit_runs/hfb101_convergence_trace_v1_cr51_guarded_20260503",
+      "status": "ended_without_errors",
+      "rows": "106/106",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 10.1,
+      "gpu_shape": "idle",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "final_observables": "overall max diff 0.000e+00 versus CPU"
+    },
+    "optin_cr51": {
+      "output_root": "audit_runs/hfb101_convergence_trace_v1_cr51_optin_20260503",
+      "status": "ended_without_errors",
+      "fatal_marker_seen": false,
+      "nan_marker_seen": false,
+      "rows": "99/106",
+      "row_status": 1,
+      "first_diff": "line 64 / row 1B",
+      "tail": "35N versus CPU 42N",
+      "energy_diff": 0.0,
+      "elapsed_sec": 20.2,
+      "cpu_elapsed_sec": 9.2,
+      "reported_speedup": 0.455,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 77.8,
+      "gpu_max_mem_mib": 2760,
+      "h2d_mib": 9.022,
+      "d2h_mib": 1.419,
+      "top_transfers": [
+        "H2D:hfb101.pack_geometry.qhla:2.014MiB/1x",
+        "H2D:hfb101.pack_geometry.fi2d:2.014MiB/1x",
+        "H2D:hfb101.pack_geometry.fi1z:2.014MiB/1x",
+        "H2D:hfb101.pack_geometry.fi1r:2.014MiB/1x",
+        "D2H:hfbdiag.qp_eigenvalues:0.546MiB/7542x",
+        "D2H:hfbdiag.pn:0.545MiB/7525x",
+        "D2H:hfb101.no_takeover.qp_pn:0.032MiB/261x",
+        "D2H:hfb101.no_takeover.qp_eigenvalues:0.032MiB/261x",
+        "D2H:hfb101.selected_qp_column_v:0.032MiB/261x",
+        "D2H:hfb101.selected_qp_column_u:0.032MiB/261x",
+        "D2H:hfbdiag.qp_v_columns:0.019MiB/17x",
+        "D2H:hfbdiag.qp_u_columns:0.019MiB/17x"
+      ],
+      "observable_compare": "overall max diff 1.795e-02 from printed current lambda_ala; lambda_alast, total_energy, requested/unprojected particle numbers, pairing energy, rho_rho within 1.000e-06, finite-range direct/exchange/total/pairing, Coulomb components, and selected total-energy components are clean at printed precision"
+    },
+    "selected_pn_ab": {
+      "output_root": "audit_runs/hfb101_convergence_trace_v1_cr51_optin_selectedpn_ab_20260503",
+      "status": "ended_without_errors",
+      "fatal_marker_seen": false,
+      "nan_marker_seen": false,
+      "rows": "185/106",
+      "row_status": 1,
+      "tail": "121N versus CPU 42N",
+      "energy_diff": 0.0,
+      "elapsed_sec": 49.3,
+      "cpu_elapsed_sec": 9.2,
+      "reported_speedup": 0.187,
+      "h2d_mib": 9.38,
+      "d2h_mib": 4.356,
+      "observable_compare": "overall max diff 3.450e-04 from printed current lambda_ala; final energy/components clean at printed precision",
+      "decision": "rejected as a repair: it fixes the first ALambda inner-loop particle-number residual but worsens strict rows, tail, runtime, and D2H"
+    }
+  },
+  "trace_interpretation": {
+    "guarded_baseline": {
+      "iter_1_inner_20": {
+        "selected": 2,
+        "blok_idx": 67,
+        "raw_sumnz": 26.9999978991791,
+        "sumnz": -2.1008209003525735e-06,
+        "ala": -9.60885165964098,
+        "alast": -9.608848458858867,
+        "sel_uk": 0.5000000000000003
+      },
+      "stop_decision": {
+        "iter": 42,
+        "si": 9.889475904856226e-10,
+        "epsi": 1.0e-09,
+        "exit": true,
+        "conv": true,
+        "tail": "42N"
+      }
+    },
+    "optin_no_selected_pn": {
+      "iter_1_inner_20": {
+        "selected": 2,
+        "blok_idx": 67,
+        "raw_sumnz": 27.90717476127276,
+        "sumnz": 0.9071747612727599,
+        "ala": -9.608848561966878,
+        "alast": -9.608848246038157,
+        "sel_uk": 0.9535874843157129,
+        "interpretation": "The no-takeover selected-block path still carries the raw selected-column occupation into ALambda at the hard inner=20 stop, leaving a neutron particle-number residual that guarded does not have."
+      },
+      "stop_decision": {
+        "iter": 35,
+        "si": 8.374416069300477e-10,
+        "epsi": 1.0e-09,
+        "exit": true,
+        "conv": true,
+        "ala_n": -10.595766603962563,
+        "alast_n": -12.982251979807847,
+        "tail": "35N",
+        "interpretation": "The opt-in consumes the device-owned convergence residual and stops early with si below threshold while current neutron ala/alast are on a different trajectory from the guarded row-clean path."
+      }
+    },
+    "selected_pn_ab": {
+      "iter_1_inner_20": {
+        "raw_sumnz": 26.999999792641333,
+        "sumnz": -2.073586671258454e-07,
+        "sel_uk": 0.4999999999999997,
+        "interpretation": "The selected-PN A/B corrects the first ALambda particle-number residual after the offset repair."
+      },
+      "rejection": "The same A/B worsens strict rows to 185/106, extends the tail to 121N, slows to 49.3 s, and raises D2H to 4.356 MiB, so selected-PN as currently implemented is not a valid repair or promotion path."
+    },
+    "next_blocker": "The selected blocked-column occupation needs a narrower semantics split than the rejected selected-PN A/B: ALambda particle-number convergence needs CPU-compatible selected PN, but propagating the same correction through the current selected scalar/trajectory path worsens strict rows. The next slice should isolate whether selected PN must feed only ALambda particle-number sums, selected scalar `er/dr/uk`, or the downstream device-Broyden convergence residual, without restoring broad full-column QP D2H."
+  },
+  "promotion_decision": {
+    "hfb101_complete": false,
+    "hfb91_complete": false,
+    "promoted": false,
+    "reason": "The opt-in is not strict-row clean, is slower than CPU, has nontrivial transfers, and still has current-lambda/convergence trajectory drift despite clean final energy/components."
+  }
+}
