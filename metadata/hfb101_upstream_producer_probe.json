@@ -1,0 +1,73 @@
+{
+  "issue": "HFB-101",
+  "base_commit": "4fcee390cc1fb07d608d5f841e240e1d3932940d",
+  "date_utc": "2026-05-03",
+  "scope": "no-source causality probe for the blocked/WEL upstream residual-field producer after the scalar-only ALambda repair",
+  "source_change": {
+    "files": [],
+    "new_opt_in": null,
+    "production_default_changed": false,
+    "guarded_cpu_owned_path_changed": false,
+    "build_required": false,
+    "build_required_reason": "no source changed in this probe; existing committed binary 508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1 was used"
+  },
+  "validation": {
+    "cpu_reference": {
+      "summary": "audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv",
+      "run_dir": "audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific",
+      "elapsed_sec": 9.2,
+      "energy": -552.739449,
+      "rows": 106,
+      "tail": "42N"
+    },
+    "guarded_cr51": {
+      "source": "metadata/hfb101_alambda_scalar_repair.json",
+      "output_root": "audit_runs/hfb101_alambda_scalar_v6_cr51_guarded_20260502",
+      "solver_status": "ended_without_errors",
+      "rows": "106/106",
+      "row_status": 0,
+      "elapsed_sec": 9.7,
+      "energy_diff": 0.0,
+      "gpu_shape": "tiny_bursts",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "final_observables_components": "clean; overall max diff 0.000e+00 and selected component deltas 0.000e+00"
+    },
+    "upstream_producer_cr51": {
+      "command": "python tools/gpu_serial_run.py --name hfb101-upstream-producer-v1-cr51-optin -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_HFBQP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_FIELD_STATE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_PACK_INPUT_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_HANDOFF_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_GAMDEL_TRACE=1 HFBTHO_READ_WEL_UPSTREAM_TRACE=1 HFBTHO_READ_WEL_UPSTREAM_TRACE_START=1 HFBTHO_READ_WEL_UPSTREAM_TRACE_END=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_upstream_producer_v1_cr51_optin_20260503",
+      "output_root": "audit_runs/hfb101_upstream_producer_v1_cr51_optin_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "123/106",
+      "row_status": 1,
+      "first_diff": "not recoverable from stored CPU row file; CPU reference artifact does not include current_rows_physics.txt",
+      "tail": "54N versus CPU reference tail 42N",
+      "elapsed_sec": 37.4,
+      "cpu_elapsed_sec": 9.2,
+      "speedup": 0.246,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 94.4,
+      "gpu_max_mem_mib": 2704,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "top_transfers": [],
+      "fatal_marker_seen": false,
+      "nan_marker_seen": false,
+      "final_observables_components": "clean final/component output; overall max diff 1.000e-06 from lambda_ala, total energy and selected finite-range/pairing/Coulomb components 0.000e+00"
+    },
+    "compare_commands": {
+      "suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_upstream_producer_v1_cr51_optin_20260503/suite_summary.tsv",
+      "observables": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run upstream=audit_runs/hfb101_upstream_producer_v1_cr51_optin_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+    }
+  },
+  "interpretation": {
+    "promotion_status": "rejected",
+    "hfb101_completion": false,
+    "implementation_progress": "no new implementation in this probe; it converts the post-ALambda failure into a narrower causality boundary",
+    "causality_result": "enabling the existing READ/WEL upstream trace for the first blocked/WEL restart recovers final energy and selected components, proving CPU-compatible upstream producer semantics remove the large local/gamdel energy failure; strict rows still fail and the run is much slower than CPU",
+    "residency_interpretation": "not residency evidence: the path is a debug/CPU-compatible upstream producer probe, not an authoritative device-owned residual-field/Broyden producer",
+    "remaining_blocker": "replace the broad upstream debug producer with a narrow, device-owned blocked/WEL residual-field producer or isolate which CPU-compatible producer substage is still missing on device; strict rows and convergence remain failing even when final/component outputs are recovered"
+  }
+}

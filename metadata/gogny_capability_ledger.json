@@ -2,7 +2,12 @@
   "schema_version": 1,
   "issue": "HFB-82",
   "latest_issue": "HFB-101",
-  "updated_utc": "2026-05-02T22:45:00Z",
+  "updated_utc": "2026-05-03T00:45:00Z",
+  "latest_hfb101_evidence": {
+    "metadata": "metadata/hfb101_upstream_producer_probe.json",
+    "classification": "non-promotion causality probe",
+    "summary": "After the scalar-only ALambda repair, the existing HFBTHO_READ_WEL_UPSTREAM_TRACE=1 debug producer over the first blocked/WEL restart recovers Cr51 final energy and selected components (energy_diff 0, final-observable max diff 1.000e-06 from lambda_ala), but still fails strict rows (123/106, tail 54N versus CPU 42N) and is slower (37.4 s versus CPU 9.2 s). This proves the large post-ALambda energy/component failure is upstream-producer causal, but the path is CPU-compatible debug producer evidence, not true device-owned residual-field/Broyden residency."
+  },
   "purpose": "Single machine-readable Gogny capability ledger for governor task selection and promotion gating.",
   "source_of_truth": {
     "roadmap": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
