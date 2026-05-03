@@ -1,0 +1,190 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-101",
+  "created_utc": "2026-05-03T03:38:04Z",
+  "classification": "default-off stop-current-lambda guard; partial timing repair but rejected as HFB-101 promotion evidence",
+  "source_change": {
+    "changed_solver_source": true,
+    "parent_commit": "f1b362569756f179b01af514c64ea8434b3cb939",
+    "files_changed": [
+      "code/src/hfbtho_solver.f90"
+    ],
+    "new_default_off_env": [
+      "HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD_MIN_ITER=<iter>"
+    ],
+    "semantics": "When explicitly enabled for blocking/WEL, the convergence consumer refuses an early resident-device stop if brin and field buffers are device-owned and the iteration is earlier than the requested CPU-compatible stop window. This targets the HFB-101 handoff where resident device si was below epsi at 38N while current lambda_ala was on the wrong trajectory. Production defaults and guarded CPU-owned behavior are unchanged."
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "passed with existing CUDA unused-variable warnings",
+    "notes": "Build regenerated code/src/hfbtho_gpu; generated executable is not committed evidence and was restored before commit."
+  },
+  "validation": {
+    "cr50_smoke": {
+      "command": "python tools/gpu_serial_run.py --name hfb101-stop-lambda-v1-cr50-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb101_stop_lambda_v1_cr50_smoke_20260503",
+      "output_root": "audit_runs/hfb101_stop_lambda_v1_cr50_smoke_20260503",
+      "status": "ended_without_errors",
+      "elapsed_sec": 15.6,
+      "energy": -542.724909,
+      "rows": "63/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "active10_pct": 93.8,
+      "max_mem_mib": 2741,
+      "h2d_mib": 0.182,
+      "d2h_mib": 17.009,
+      "top_transfers": [
+        "D2H densit.ro 1.5 MiB/63x",
+        "D2H densit.tau 1.5 MiB/63x",
+        "D2H densit.dro 1.5 MiB/63x"
+      ]
+    },
+    "guarded_cr51": {
+      "command": "python tools/gpu_serial_run.py --name hfb101-stop-lambda-v1-cr51-guarded -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_stop_lambda_v1_cr51_guarded_20260503",
+      "output_root": "audit_runs/hfb101_stop_lambda_v1_cr51_guarded_20260503",
+      "status": "ended_without_errors",
+      "elapsed_sec": 8.5,
+      "energy_diff": 0.0,
+      "rows": "106/106",
+      "row_status": 0,
+      "gpu_shape": "idle",
+      "active10_pct": 0.0,
+      "max_mem_mib": 2669,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "final_observables": "clean versus CPU",
+      "component_status": "clean versus CPU",
+      "fatal_or_nan_markers": []
+    },
+    "stop_lambda_optin": {
+      "command": "python tools/gpu_serial_run.py --name hfb101-stop-lambda-v1-cr51-optin -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_METADATA=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_SCALAR_ALAMBDA=1 HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD=1 HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD_MIN_ITER=42 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_CONVERGENCE_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_stop_lambda_v1_cr51_optin_20260503",
+      "output_root": "audit_runs/hfb101_stop_lambda_v1_cr51_optin_20260503",
+      "status": "ended_without_errors",
+      "elapsed_sec": 20.4,
+      "energy_diff": 0.0,
+      "rows": "106/106",
+      "row_status": 1,
+      "first_diff": {
+        "line": 64,
+        "row": "1B"
+      },
+      "tail_candidate": "42N",
+      "tail_reference": "42N",
+      "gpu_shape": "sustained",
+      "active10_pct": 70.0,
+      "max_mem_mib": 2763,
+      "h2d_mib": 9.051,
+      "d2h_mib": 1.667,
+      "stop_guard_events": [
+        {
+          "iter": 38,
+          "si": 6.899867344145605e-10,
+          "ala_n": -11.031619776596049,
+          "alast_n": -12.982251980282639,
+          "brin_ready": true,
+          "fields_ready": true
+        },
+        {
+          "iter": 40,
+          "si": 1.1529799337495206e-10,
+          "ala_n": -11.031619776596008,
+          "alast_n": -12.982251980210645,
+          "brin_ready": true,
+          "fields_ready": true
+        }
+      ],
+      "row_tail_observation": "The guard repairs the early-stop symptom: candidate and CPU both reach 42N, but strict row content still fails. Without ALast handling, printed row lambda_alast remains -12.982 versus CPU -12.605 across the tail.",
+      "fatal_or_nan_markers": []
+    },
+    "stop_lambda_alast_ab": {
+      "command": "python tools/gpu_serial_run.py --name hfb101-stop-lambda-alast-v1-cr51-optin -- env <same as stop_lambda_optin plus HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_SCALAR_ALAST=1> python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_stop_lambda_alast_v1_cr51_optin_20260503",
+      "output_root": "audit_runs/hfb101_stop_lambda_alast_v1_cr51_optin_20260503",
+      "status": "ended_without_errors",
+      "elapsed_sec": 19.3,
+      "energy_diff": 0.0,
+      "rows": "106/106",
+      "row_status": 1,
+      "first_diff": {
+        "line": 64,
+        "row": "1B"
+      },
+      "tail_candidate": "42N",
+      "tail_reference": "42N",
+      "gpu_shape": "bursty",
+      "active10_pct": 68.4,
+      "max_mem_mib": 2764,
+      "h2d_mib": 9.051,
+      "d2h_mib": 1.667,
+      "stop_guard_events": [
+        {
+          "iter": 38,
+          "si": 6.898730475768389e-10,
+          "ala_n": -11.031622005827817,
+          "alast_n": -12.605196455261773,
+          "brin_ready": true,
+          "fields_ready": true
+        },
+        {
+          "iter": 40,
+          "si": 1.1402083025559484e-10,
+          "ala_n": -11.031622005827781,
+          "alast_n": -12.605196455168297,
+          "brin_ready": true,
+          "fields_ready": true
+        }
+      ],
+      "row_tail_observation": "Combining the stop guard with the existing ALast scalar opt-in makes the printed tail lambda_alast CPU-compatible and keeps 42N, but strict rows still fail from 1B onward and current lambda_ala remains wrong.",
+      "fatal_or_nan_markers": []
+    },
+    "truth_set_compare": {
+      "stop_lambda_command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_stop_lambda_v1_cr51_optin_20260503/suite_summary.tsv",
+      "stop_lambda_result": "ended_without_errors; rows 106/106 row_status=1; energy_diff=0; speedup=0.451; H2D/D2H 9.051/1.667 MiB",
+      "stop_lambda_alast_command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_stop_lambda_alast_v1_cr51_optin_20260503/suite_summary.tsv",
+      "stop_lambda_alast_result": "ended_without_errors; rows 106/106 row_status=1; energy_diff=0; speedup=0.477; H2D/D2H 9.051/1.667 MiB"
+    },
+    "observable_compare": {
+      "stop_lambda_command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb101_stop_lambda_v1_cr51_guarded_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb101_stop_lambda_v1_cr51_optin_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+      "stop_lambda_overall_max_abs_diff_vs_cpu": 0.4538,
+      "stop_lambda_optin_lambda_ala_max_abs_diff": 0.4538,
+      "stop_lambda_lambda_alast_max_abs_diff": 0.0,
+      "stop_lambda_alast_command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb101_stop_lambda_v1_cr51_guarded_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb101_stop_lambda_alast_v1_cr51_optin_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+      "stop_lambda_alast_overall_max_abs_diff_vs_cpu": 0.4538,
+      "stop_lambda_alast_optin_lambda_ala_max_abs_diff": 0.4538,
+      "stop_lambda_alast_lambda_alast_max_abs_diff": 0.0,
+      "component_status": "guarded and both opt-ins keep total energy, finite-range direct/exchange/total/pairing, pairing energy, Coulomb components, particle numbers, radii, beta2, spin-orbit, entropy, and total energy clean at printed precision; the final-observable drift remains current neutron lambda_ala"
+    },
+    "transfer_status": {
+      "remaining_full_column_d2h": "hfbdiag.qp_u_columns/hfbdiag.qp_v_columns each 0.019 MiB over 17 calls",
+      "selected_column_d2h_stop_lambda": "hfb101.selected_qp_column_u/v each 0.031 MiB over 256 calls",
+      "selected_scalar_d2h_stop_lambda": "hfb101.no_takeover.qp_pn/eigenvalues each 0.031 MiB over 256 calls",
+      "top_transfers": [
+        "H2D hfb101.pack_geometry.qhla 2.014 MiB/1x",
+        "H2D hfb101.pack_geometry.fi2d 2.014 MiB/1x",
+        "H2D hfb101.pack_geometry.fi1z 2.014 MiB/1x",
+        "H2D hfb101.pack_geometry.fi1r 2.014 MiB/1x",
+        "D2H hfbdiag.qp_eigenvalues 0.671 MiB/9230x",
+        "D2H hfbdiag.pn 0.670 MiB/9213x"
+      ]
+    }
+  },
+  "interpretation": {
+    "accepted": false,
+    "decision": "Rejected as HFB-101 completion or promotion evidence. The new guard is a real bounded stop-consumer timing repair: it prevents the reduced-transfer path from accepting the early resident device si at iterations 38 and 40 and restores the visible 42N tail. However, strict row content still fails from 1B onward, current neutron lambda_ala remains wrong by about 0.454, runtime remains slower than CPU, and H2D/D2H remain nonzero.",
+    "causal_result": "Stop timing was causal for the early-tail mismatch but is not the whole current-lambda trajectory. The ALast A/B proves row lambda_alast can be made CPU-compatible with the existing selected-scalar ALast path once the stop guard is active, but current lambda_ala and the early B-row trajectory are still not CPU-compatible.",
+    "excluded_by_prior_evidence": [
+      "old intrusive 42..47 n_pair=3036 repair direction",
+      "Broyden summary/index/point traces as promotion evidence",
+      "selected offset/scalar metadata publication as a complete repair",
+      "selected-PN sums-only and broad selected-PN probes",
+      "geometry/mapping",
+      "RK/AK arithmetic",
+      "density normalization",
+      "field preserve/upload",
+      "row-energy expectation math",
+      "local/gamdel producer parity",
+      "broad QP-column D2H restoration"
+    ],
+    "next_blocker": "Repair the selected scalar/current-lambda trajectory before the first blocked B row. The next bounded slice should make the resident no-takeover path publish CPU-compatible current lambda_ala, not just defer the stop decision, and should decide whether the existing ALast scalar path belongs in the final repair once current lambda_ala is corrected. Continue preserving reduced full-column QP D2H; do not restore host allhfb."
+  }
+}

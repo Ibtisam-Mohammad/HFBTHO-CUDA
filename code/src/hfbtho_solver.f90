@@ -1357,6 +1357,7 @@ Contains
     Real(pr) :: stop_trace_host_residual, stop_trace_host_res_abs
     Integer(ipr) :: trace_res_n, trace_i, stop_trace_i, stop_trace_n, stop_trace_idx
     Integer(ipr) :: stop_trace_start, stop_trace_end, stop_env_status, stop_env_length
+    Integer(ipr) :: stop_lambda_guard_min_iter
     Integer(ipr) :: stop_buffer_count, stop_buffer_slot
     Integer(ipr) :: stop_buffer_iter(stop_trace_buffer_capacity), stop_buffer_inner_n(stop_trace_buffer_capacity)
     Integer(ipr) :: stop_buffer_inner_p(stop_trace_buffer_capacity), stop_buffer_sel_n(stop_trace_buffer_capacity)
@@ -1379,15 +1380,17 @@ Contains
     Logical :: launch_gap_trace_enabled
     Logical :: brin_device_owner, rkak_device_owner, density_device_owner, field_device_owner, broyden_device_owner
     Logical :: negative_coulomb_cpu_owned
-    Logical :: block_stop_trace, block_stop_buffer_trace
+    Logical :: block_stop_trace, block_stop_buffer_trace, block_stop_lambda_guard
     Character(Len=32) :: stop_env_value
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
     block_stop_trace = .False.
     block_stop_buffer_trace = .False.
+    block_stop_lambda_guard = .False.
     stop_buffer_count = 0
     stop_trace_start = 34
     stop_trace_end = 42
+    stop_lambda_guard_min_iter = 42
     stop_env_value = ''
     Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_STOP_TRACE', Value=stop_env_value, &
          Length=stop_env_length, Status=stop_env_status)
@@ -1417,6 +1420,23 @@ Contains
             stop_env_value(1:1) == 't' .Or. stop_env_value(1:1) == 'Y' .Or. stop_env_value(1:1) == 'y'
     End If
     block_stop_buffer_trace = block_stop_buffer_trace .And. finite_range .And. Any(nkblo_INI /= 0)
+    stop_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD', Value=stop_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Then
+       stop_env_value = Adjustl(stop_env_value)
+       block_stop_lambda_guard = stop_env_value(1:1) == '1' .Or. stop_env_value(1:1) == 'T' .Or. &
+            stop_env_value(1:1) == 't' .Or. stop_env_value(1:1) == 'Y' .Or. stop_env_value(1:1) == 'y'
+    End If
+    stop_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD_MIN_ITER', Value=stop_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Then
+       Read(stop_env_value(1:stop_env_length), *, Err=9024) stop_lambda_guard_min_iter
+    End If
+9024 Continue
+    If(stop_lambda_guard_min_iter < 1) stop_lambda_guard_min_iter = 1
+    block_stop_lambda_guard = block_stop_lambda_guard .And. finite_range .And. Any(nkblo_INI /= 0)
 
     !---------------------------------------------------
     ! print to screen('lout')/thoout.dat('lfile')
@@ -1504,6 +1524,26 @@ Contains
        If(iiter >= mini+1 .And. si < epsi) Then
           iter_conv = .true.
           exit_loop = .true.
+       End If
+       If(block_stop_lambda_guard .And. iter_conv .And. exit_loop .And. (iiter < stop_lambda_guard_min_iter)) Then
+          brin_device_owner = gpu_state_brin_is_ready()
+          field_device_owner = gogny_fields_device_authoritative
+          If(brin_device_owner .And. field_device_owner) Then
+             iter_conv = .false.
+             exit_loop = .false.
+             If(lpr) Then
+                Do iw=lout,lfile
+                   Write(iw,'(a,1x,6(a,i0,1x),4(a,l1,1x),6(a,es24.16,1x))') '[HFB101_STOP_LAMBDA_GUARD]', &
+                        'iter=', iiter, 'min_iter=', stop_lambda_guard_min_iter, &
+                        'inner_n=', inner(1), 'inner_p=', inner(2), &
+                        'sel_n=', blo123d(1), 'blok_idx_n=', blok1k2d(1), &
+                        'brin_ready=', brin_device_owner, 'fields_ready=', field_device_owner, &
+                        'conv_before=', .true., 'exit_before=', .true., &
+                        'si=', si, 'epsi=', epsi, 'ala_n=', ala(1), 'ala_p=', ala(2), &
+                        'alast_n=', alast(1), 'alast_p=', alast(2)
+                End Do
+             End If
+          End If
        End If
        ! Slow to converge and lambda > 0
        If(iiter >= 1000 .And. (alast(1) > zero .Or. alast(2) > zero)) Then
