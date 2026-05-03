@@ -952,6 +952,15 @@ static int hfb101_broyden_summary_trace_enabled(int iter) {
     return iter >= start && iter <= end;
 }
 
+static int hfb101_broyden_index_trace_enabled(int iter) {
+    if (!hfb101_broyden_summary_context_active) return 0;
+    if (!read_wel_broyden_trace_env_true("HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_INDEX_TRACE")) return 0;
+    int start = read_wel_broyden_trace_env_int("HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_INDEX_TRACE_START", 34);
+    int end = read_wel_broyden_trace_env_int("HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_INDEX_TRACE_END", 42);
+    if (end < start) end = start;
+    return iter >= start && iter <= end;
+}
+
 static const char* hfb101_broyden_summary_lane(int idx_one_based) {
     if (idx_one_based <= hfb101_broyden_summary_nhhdim) return "n_ph";
     if (idx_one_based <= hfb101_broyden_summary_nhhdim2) return "p_ph";
@@ -989,6 +998,14 @@ static void hfb101_broyden_summary_print(int iter, const char* stage, int n, int
            iter, stage, n, m, iter_used, ipos + 1, inext + 1, idx_one_based, lane,
            residual, fabs(residual), si, brout_pre, brin_pre, brin_post,
            update_delta, normi, curvature, mix);
+    fflush(stdout);
+}
+
+static void hfb101_broyden_index_print(int iter, const char* stage, int n, int m,
+        int idx_one_based, double residual, double si) {
+    const char* lane = hfb101_broyden_summary_lane(idx_one_based);
+    printf("[HFB101_BROYDEN_INDEX] iter=%d stage=%s n=%d m=%d idx=%d lane=%s residual=% .16e abs_residual=% .16e si=% .16e\n",
+           iter, stage, n, m, idx_one_based, lane, residual, fabs(residual), si);
     fflush(stdout);
 }
 
@@ -1381,6 +1398,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     int cpu_norm_requested = read_wel_broyden_cpu_norm_enabled();
     int point_trace = hfb101_broyden_point_trace_enabled(iter);
     int summary_trace = hfb101_broyden_summary_trace_enabled(iter);
+    int index_trace = hfb101_broyden_index_trace_enabled(iter);
     int point_idx = point_trace ? hfb101_broyden_point_trace_index(n) : 0;
     double point_brout_pre = 0.0;
     double point_brin_pre = 0.0;
@@ -1422,6 +1440,9 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         double max_val;
         cudaMemcpy(&max_val, d_vout + max_idx - 1, sizeof(double), cudaMemcpyDeviceToHost);
         *si = fabs(max_val);
+        if (index_trace) {
+            hfb101_broyden_index_print(iter, "entry_residual", n, m, max_idx, max_val, *si);
+        }
         if (summary_trace) {
             summary_idx0 = max_idx - 1;
             summary_idx_one_based = max_idx;

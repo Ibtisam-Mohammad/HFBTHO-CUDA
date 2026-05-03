@@ -1353,14 +1353,41 @@ Contains
     Real(pr) :: time_diag, time_expect, time_field, time_gamdel, time_stage_sum, time_cpu_gap
     Real(pr) :: trace_prev_etot, trace_delta_etot, trace_delta_n, trace_delta_p, trace_delta_total
     Real(pr) :: trace_res_l2, trace_res_max, trace_res_sum, trace_res_abs_sum, trace_res_diff
-    Integer(ipr) :: trace_res_n, trace_i
+    Real(pr) :: stop_trace_host_residual, stop_trace_host_res_abs
+    Integer(ipr) :: trace_res_n, trace_i, stop_trace_i, stop_trace_n, stop_trace_idx
+    Integer(ipr) :: stop_trace_start, stop_trace_end, stop_env_status, stop_env_length
     Logical :: iter_conv, do_broyden, exit_loop, iter_trace_enabled, gogny_residency_trace_enabled_local, projection_like_runtime
     Logical :: read_wel_full_device_loop_active
     Logical :: launch_gap_trace_enabled
     Logical :: brin_device_owner, rkak_device_owner, density_device_owner, field_device_owner, broyden_device_owner
     Logical :: negative_coulomb_cpu_owned
+    Logical :: block_stop_trace
+    Character(Len=32) :: stop_env_value
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
+    block_stop_trace = .False.
+    stop_trace_start = 34
+    stop_trace_end = 42
+    stop_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_STOP_TRACE', Value=stop_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Then
+       stop_env_value = Adjustl(stop_env_value)
+       block_stop_trace = stop_env_value(1:1) == '1' .Or. stop_env_value(1:1) == 'T' .Or. &
+            stop_env_value(1:1) == 't' .Or. stop_env_value(1:1) == 'Y' .Or. stop_env_value(1:1) == 'y'
+    End If
+    stop_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_STOP_TRACE_START', Value=stop_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Read(stop_env_value(1:stop_env_length), *, Err=9021) stop_trace_start
+9021 Continue
+    stop_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_STOP_TRACE_END', Value=stop_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Read(stop_env_value(1:stop_env_length), *, Err=9022) stop_trace_end
+9022 Continue
+    If(stop_trace_end < stop_trace_start) stop_trace_end = stop_trace_start
+    block_stop_trace = block_stop_trace .And. finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0)
 
     !---------------------------------------------------
     ! print to screen('lout')/thoout.dat('lfile')
@@ -1456,6 +1483,46 @@ Contains
        End If
        ! Iteration limit reached
        If(iiter+1 == maxi+1) exit_loop = .true.
+       If(lpr .And. block_stop_trace .And. (iiter >= stop_trace_start) .And. (iiter <= stop_trace_end)) Then
+          trace_delta_etot = etot - trace_prev_etot
+          trace_delta_n = ass(1) - Real(npr(1), Kind=pr)
+          trace_delta_p = ass(2) - Real(npr(2), Kind=pr)
+          trace_delta_total = varmas - Real(npr(1) + npr(2), Kind=pr)
+          stop_trace_n = nhhdim4 + lambdaMax
+          If(neck_constraints) stop_trace_n = stop_trace_n + 2
+          stop_trace_n = Min(stop_trace_n, Size(brin), Size(brout))
+          stop_trace_idx = 0
+          stop_trace_host_residual = zero
+          If(stop_trace_n > 0) Then
+             stop_trace_idx = 1
+             stop_trace_host_residual = brout(1) - brin(1)
+             stop_trace_host_res_abs = Abs(stop_trace_host_residual)
+             Do stop_trace_i = 2, stop_trace_n
+                trace_res_diff = brout(stop_trace_i) - brin(stop_trace_i)
+                If(Abs(trace_res_diff) > stop_trace_host_res_abs) Then
+                   stop_trace_host_res_abs = Abs(trace_res_diff)
+                   stop_trace_host_residual = trace_res_diff
+                   stop_trace_idx = stop_trace_i
+                End If
+             End Do
+          End If
+          brin_device_owner = gpu_state_brin_is_ready()
+          density_device_owner = gpu_state_density_buffers_ready()
+          field_device_owner = gogny_fields_device_authoritative
+          Do iw=lout,lfile
+             Write(iw,'(a,1x,13(a,i0,1x),6(a,l1,1x),13(a,es24.16,1x),a,a1)') '[HFB101_STOP_WINDOW]', &
+                  'iter=', iiter, 'mini=', mini, 'maxi=', maxi, 'inner_n=', inner(1), 'inner_p=', inner(2), &
+                  'keyblo_n=', keyblo(1), 'keyblo_p=', keyblo(2), 'sel_n=', blo123d(1), 'sel_p=', blo123d(2), &
+                  'blok_idx_n=', blok1k2d(1), 'blok_idx_p=', blok1k2d(2), 'host_idx=', stop_trace_idx, &
+                  'n=', stop_trace_n, 'exit=', exit_loop, 'conv=', iter_conv, 'brin_ready=', brin_device_owner, &
+                  'density_ready=', density_device_owner, 'fields_ready=', field_device_owner, &
+                  'host_residual_authoritative=', (.Not. brin_device_owner), 'si=', si, 'epsi=', epsi, &
+                  'ala_n=', ala(1), 'ala_p=', ala(2), 'alast_n=', alast(1), 'alast_p=', alast(2), &
+                  'dn=', trace_delta_n, 'dp=', trace_delta_p, 'dvarmas=', trace_delta_total, &
+                  'etot=', etot, 'detot=', trace_delta_etot, 'host_residual=', stop_trace_host_residual, &
+                  'host_abs_residual=', Abs(stop_trace_host_residual), 'mix=', bbroyden
+          End Do
+       End If
        If(lpr .And. Any(nkblo_INI /= 0) .And. read_wel_broyden_trace_in_range(iiter)) Then
           trace_delta_etot = etot - trace_prev_etot
           trace_delta_n = ass(1) - Real(npr(1), Kind=pr)
