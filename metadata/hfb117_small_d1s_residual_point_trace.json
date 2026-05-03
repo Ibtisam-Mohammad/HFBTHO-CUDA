@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-117",
+  "created_utc": "2026-05-03T16:29:19Z",
+  "classification": "small D1S residual-point producer localization; no publication repair",
+  "summary": "Adds a default-off scalar residual-point trace for the Cr50 D1S no-Coulomb HFB-108/HFB-117 blocker. The trace follows packed residual index 1 through local pack, finite-range Gogny accumulation, and pre-Broyden handoff. CPU and GPU agree at iterations 27-28 to near roundoff at the traced point, then split at iteration 29 mainly through brout(1), which drives the near-floor xmix decision difference. Same-state shadow evidence keeps the GPU local pack and finite-range field/pack arithmetic roundoff-clean at iteration 29, so the remaining owner is an upstream state/feedback trajectory that feeds brout(1), not Broyden arithmetic, max-index selection, or a simple optional density-reporting mirror.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Adds default-off HFBTHO_GOGNY_RESIDUAL_POINT_TRACE diagnostics with HFBTHO_GOGNY_RESIDUAL_POINT_IDX, HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START, and HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END controls. The diagnostic samples host or device brout/brin for one packed residual index at producer boundaries and prints packed-index metadata without changing solver ownership, mixing, or convergence decisions."
+    }
+  ],
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "status": "passed",
+    "notes": "Build completed with the existing CUDA unused-variable warnings. The generated tracked executable was rebuilt for validation only and must be restored before commit."
+  },
+  "runs": {
+    "cpu_residual_point_trace": {
+      "command": "env HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=27 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=1 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=27 HFBTHO_GOGNY_XMIX_TRACE_END=30 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb125_cr50_respoint_cpu_20260503 --timeout-sec 300",
+      "run_dir": "audit_runs/hfb125_cr50_respoint_cpu_20260503/cpu-gogny/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.1,
+      "energy": -542.724908,
+      "rows": 62,
+      "gpu_shape": "bursty",
+      "gpu_mean_util_pct": 9.6,
+      "gpu_max_memory_mib": 2796,
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0
+    },
+    "gpu_residual_point_trace": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb125-cr50-respoint-gpu -- env HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=27 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=1 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=27 HFBTHO_GOGNY_XMIX_TRACE_END=30 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb125_cr50_respoint_cpu_20260503/cpu-gogny --output-root audit_runs/hfb125_cr50_respoint_gpu_20260503 --timeout-sec 300",
+      "run_dir": "audit_runs/hfb125_cr50_respoint_gpu_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 14.4,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "52/62",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 100.0,
+      "gpu_mean_util_pct": 67.1,
+      "gpu_max_util_pct": 77,
+      "gpu_max_memory_mib": 2864,
+      "transfer_h2d_mib": 0.177,
+      "transfer_d2h_mib": 14.055,
+      "top_d2h": [
+        "densit.ro: 1.270 MiB/52x",
+        "densit.tau: 1.270 MiB/52x",
+        "densit.dro: 1.270 MiB/52x"
+      ]
+    },
+    "same_state_shadow_iter29": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb125-cr50-shadow-iter29 -- env HFBTHO_GOGNY_GPU_SHADOW_ITER=29 HFBTHO_BRPACK_SHADOW=1 HFBTHO_BRPACK_ITER=29 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=27 HFBTHO_GOGNY_XMIX_TRACE_END=30 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb117_cr50_xmixresidx_cpu_20260503/cpu-gogny --output-root audit_runs/hfb125_cr50_shadow_iter29_20260503 --timeout-sec 300",
+      "run_dir": "audit_runs/hfb125_cr50_shadow_iter29_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": -11,
+      "solver_status": "ended_marker_missing",
+      "elapsed_sec": 13.1,
+      "diagnostic_use_only": true,
+      "reason_not_promotion_evidence": "The all-in-one shadow harness segfaults after emitting the iteration-29 discriminator records, so it is unsafe as validation. The emitted same-state records are still useful for rejecting gross local-pack or finite-range arithmetic mismatch.",
+      "brpack_shadow_iter29": {
+        "max_abs_delta": 3.552714e-13,
+        "imax": 556
+      },
+      "gogny_shadow_iter29": {
+        "gamma_g_dir_max_abs": 5.968558980384842e-13,
+        "gamma_g_exc_max_abs": 3.4638958368304884e-14,
+        "delta_g_dir_max_abs": 6.661338147750939e-16,
+        "coulomb_arrays_max_abs": 0.0,
+        "brout_after_gogny_max_abs": 5.826450433232822e-13,
+        "brout_after_gogny_imax": 328
+      }
+    }
+  },
+  "residual_point": {
+    "packed_index": 1,
+    "lane": "n_ph",
+    "block": 1,
+    "n1": 1,
+    "n2": 1,
+    "branch": "same_up",
+    "pre_broyden_trace": [
+      {
+        "iteration": 27,
+        "cpu_brout": -55.365276958612924,
+        "cpu_brin": -55.365276961150748,
+        "cpu_residual": 2.537824173032277e-09,
+        "gpu_brout": -55.365276958608121,
+        "gpu_brin": -55.36527696114927,
+        "gpu_residual": 2.5411495130356343e-09,
+        "gpu_minus_cpu_residual": 3.325340003357269e-12
+      },
+      {
+        "iteration": 28,
+        "cpu_brout": -55.365276958740814,
+        "cpu_brin": -55.365276961447961,
+        "cpu_residual": 2.707146506963909e-09,
+        "gpu_brout": -55.365276958704683,
+        "gpu_brin": -55.365276961461703,
+        "gpu_residual": 2.7570195015869103e-09,
+        "gpu_minus_cpu_residual": 4.987299462300143e-11
+      },
+      {
+        "iteration": 29,
+        "cpu_brout": -55.365276959310933,
+        "cpu_brin": -55.365276962969936,
+        "cpu_residual": 3.6590037666428543e-09,
+        "gpu_brout": -55.365276960585092,
+        "gpu_brin": -55.365276963175418,
+        "gpu_residual": 2.5903261757775908e-09,
+        "gpu_minus_cpu_brout": -1.274159444619727e-09,
+        "gpu_minus_cpu_brin": -2.0548185375446337e-10,
+        "gpu_minus_cpu_residual": -1.0686775908652635e-09
+      },
+      {
+        "iteration": 30,
+        "cpu_brout": -55.365276964613287,
+        "cpu_brin": -55.365276971370534,
+        "cpu_residual": 6.757247206223838e-09,
+        "gpu_brout": -55.365276971377625,
+        "gpu_brin": -55.365276972594025,
+        "gpu_residual": 1.2163994256297883e-09,
+        "gpu_minus_cpu_brout": -6.764338422726723e-09,
+        "gpu_minus_cpu_brin": -1.2234906421326741e-09,
+        "gpu_minus_cpu_residual": -5.540847780594049e-09
+      }
+    ]
+  },
+  "accepted_rejected_hypotheses": {
+    "accepted": [
+      "The first visible row split is still controlled by the near-floor residual/xmix trajectory around iteration 29.",
+      "The traced packed point is neutron p-h index 1 in block 1, same-spin/up branch.",
+      "The iteration-29 divergence is dominated by brout(1) drift, with brin(1) drift smaller but nonzero.",
+      "Same-state local pack and Gogny finite-range accumulation are roundoff-clean at iteration 29 in the unsafe shadow discriminator."
+    ],
+    "rejected": [
+      "Different CPU/GPU max-residual index selection as the first visible split.",
+      "GPU Broyden arithmetic as the first visible split.",
+      "Gross same-state local-pack or finite-range formula/indexing mismatch.",
+      "Treating the repeated density D2H mirror as optional reporting for the current small-D1S path."
+    ]
+  },
+  "physics_decision": {
+    "publication_promotion_ready": false,
+    "default_promotion_ready": false,
+    "speedup_claim_ready": false,
+    "decision": "Keep HFB-108 blocked. Do not launch long Sn120/Zr100/heavy publication campaigns from this branch state. The next implementation target is a coherent small-D1S brout/residual producer owner: trace and repair the upstream HFB/QP-density-field feedback trajectory that feeds brout(1), while preserving the same-state finite-range arithmetic and avoiding broad host mirrors as the mechanism of correctness."
+  },
+  "next_milestones": [
+    "Add a default-off brout(1) producer trace one boundary earlier than finite-range accumulation: HFB/QP metadata, density point/moment inputs, local-field inputs, and any host/device mirror that can perturb the iteration-29 trajectory.",
+    "Compare CPU and GPU with the same pinned source and no all-in-one shadow segfault; split unsafe shadow probes so BRPACK, finite-range field, and Broyden shadows can run independently.",
+    "Repair the first upstream owner that changes brout(1) across iterations 28-30, then rerun the Cr50 D1S no-Coulomb CPU/GPU preflight with strict rows, final observables/components, timing, memory, transfers, top labels, and residency markers.",
+    "Only after the Cr50 gate is strict-row clean or policy-reviewed should HFB-108 reopen any broader publication campaign."
+  ]
+}

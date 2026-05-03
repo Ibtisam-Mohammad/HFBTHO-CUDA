@@ -10362,9 +10362,11 @@ Contains
     Logical :: block_residual_broyden_requested
     Logical :: block_pack_input_trace_requested
     Logical :: block_field_state_trace_requested, block_field_state_trace_active
+    Logical :: residual_point_trace_requested, residual_point_trace_active
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
     Integer(ipr) :: read_wel_broyden_size
+    Integer(ipr) :: residual_point_trace_idx, residual_point_trace_start, residual_point_trace_end
     Integer(ipr) :: block_broyden_pair_point_trace_idx
     Integer(ipr) :: block_broyden_pair_point_trace_start, block_broyden_pair_point_trace_end
     Integer(ipr) :: block_point_lane_base, block_point_local_idx, block_point_ib, block_point_nd
@@ -10419,6 +10421,11 @@ Contains
     block_pack_input_trace_requested = .False.
     block_field_state_trace_requested = .False.
     block_field_state_trace_active = .False.
+    residual_point_trace_requested = .False.
+    residual_point_trace_active = .False.
+    residual_point_trace_idx = 1
+    residual_point_trace_start = 1
+    residual_point_trace_end = Huge(0_ipr)
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
@@ -10615,6 +10622,47 @@ Contains
           block_field_state_trace_requested = .True.
        End Select
     End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_GOGNY_RESIDUAL_POINT_TRACE', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          residual_point_trace_requested = .True.
+       End Select
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_GOGNY_RESIDUAL_POINT_IDX', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Read(env_value(1:env_length), *, Iostat=env_status) residual_point_trace_idx
+       If(env_status /= 0 .Or. residual_point_trace_idx < 1) residual_point_trace_idx = 1
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Read(env_value(1:env_length), *, Iostat=env_status) residual_point_trace_start
+       If(env_status /= 0) residual_point_trace_start = 1
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Read(env_value(1:env_length), *, Iostat=env_status) residual_point_trace_end
+       If(env_status /= 0) residual_point_trace_end = Huge(0_ipr)
+    End If
+    If(residual_point_trace_end < residual_point_trace_start) residual_point_trace_end = residual_point_trace_start
+    residual_point_trace_active = residual_point_trace_requested .And. finite_range .And. &
+         iiter >= residual_point_trace_start .And. iiter <= residual_point_trace_end
     ! Keep unvalidated Gogny force families on the conservative CPU-owned
     ! finite-range path. D1/D1p/D1N/READ need force-specific validation before
     ! the D1S GPU field/pack path can be authoritative for production.
@@ -11010,6 +11058,10 @@ Contains
              d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
              Main_State%d_brout)
 
+       If(residual_point_trace_active) Call gogny_residual_point_trace_device(iiter, &
+            'device_after_local_pack', residual_point_trace_idx, gogny_fields_device_authoritative, &
+            gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+
        If(block_residual_handoff_trace_active) Then
           If(Allocated(block_trace_device_brout_local)) Deallocate(block_trace_device_brout_local)
           Allocate(block_trace_device_brout_local(read_wel_broyden_size))
@@ -11170,6 +11222,9 @@ Contains
        End Do !ihil
     End Do !IB
     !$OMP End Parallel Do
+    If(residual_point_trace_active) Call gogny_residual_point_trace_host(iiter, &
+         'host_after_local_pack', residual_point_trace_idx, gogny_fields_device_authoritative, &
+         gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
 #if(USE_GPU==1)
 7778 continue
     If(finite_range .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. (numberCons == 0)) Then
@@ -11322,6 +11377,17 @@ Contains
 #endif
           End If
           Call gamdel_gogny()
+          If(residual_point_trace_active) Then
+             If(gogny_fields_device_authoritative .And. (.Not. used_cpu_pack_fallback)) Then
+                Call gogny_residual_point_trace_device(iiter, 'device_after_gogny_pre_broyden', &
+                     residual_point_trace_idx, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                     brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+             Else
+                Call gogny_residual_point_trace_host(iiter, 'host_after_gogny_pre_broyden', &
+                     residual_point_trace_idx, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                     brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+             End If
+          End If
           Call system_clock(t2,countrate,countmax)
           wct_gogny = (t2-t1)/real(countrate,kind=pr)
           If(finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
@@ -11798,6 +11864,9 @@ Contains
             (.Not. Any(nkblo_INI /= 0)) .And. gpu_state_brin_is_ready()
 
        If(finite_range .And. allow_gogny_gpu_broyden) Then
+          If(residual_point_trace_active) Call gogny_residual_point_trace_device(iiter, &
+               'device_pre_broyden', residual_point_trace_idx, gogny_fields_device_authoritative, &
+               gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
           do_gogny_broyden_shadow = gogny_broyden_shadow_is_enabled()
           If(do_gogny_broyden_shadow) Then
              Block
@@ -11873,6 +11942,9 @@ Contains
                 brout_d2h_for_cpu_mix = .True.
              End If
 
+             If(residual_point_trace_active) Call gogny_residual_point_trace_host(iiter, &
+                  'host_pre_broyden', residual_point_trace_idx, gogny_fields_device_authoritative, &
+                  gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
              If(neck_constraints) Then
                 Call broyden_min(nhhdim4+lambdaMax+2, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
              Else
@@ -11989,6 +12061,159 @@ Contains
     End If
 
   End Subroutine gamdel
+  !=======================================================================
+  !> Default-off trace for one packed Gogny residual point.
+  !>
+  !> HFB-117 localized the small-D1S row split to packed residual index 1
+  !> near the xmix floor.  This trace reports brout, brin, and brout-brin at
+  !> selected producer boundaries without changing ownership or mixing.
+  !=======================================================================
+  Subroutine gogny_residual_point_trace_host(iteration, stage, idx, field_device, brin_ready, &
+       brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+    Use HFBTHO, Only : brout, brin
+
+    Integer(ipr), Intent(In) :: iteration, idx
+    Character(*), Intent(In) :: stage
+    Logical, Intent(In) :: field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+
+    If(idx < 1 .Or. idx > Min(Size(brout), Size(brin))) Return
+    Call gogny_residual_point_trace_report(iteration, stage, 'host', idx, brout(idx), brin(idx), .True., &
+         field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+  End Subroutine gogny_residual_point_trace_host
+  !=======================================================================
+  !> Device-side companion for gogny_residual_point_trace_host().
+  !=======================================================================
+  Subroutine gogny_residual_point_trace_device(iteration, stage, idx, field_device, brin_ready, &
+       brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+    Use HFBTHO, Only : Main_State, brout
+#if(USE_GPU==1)
+    Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
+    Use Iso_C_Binding, Only : C_Associated, C_Int
+#endif
+
+    Integer(ipr), Intent(In) :: iteration, idx
+    Character(*), Intent(In) :: stage
+    Logical, Intent(In) :: field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+
+    Real(pr) :: device_brout(1), device_brin(1)
+    Logical :: device_brin_valid
+
+    If(idx < 1 .Or. idx > Size(brout)) Return
+    device_brout = zero
+    device_brin = zero
+    device_brin_valid = .False.
+#if(USE_GPU==1)
+    If(.Not. C_Associated(Main_State%d_brout)) Return
+    Call gpu_get_vector_segment_d2h(Int(idx - 1, C_Int), 1_C_Int, Main_State%d_brout, device_brout)
+    If(C_Associated(Main_State%d_brin) .And. brin_ready) Then
+       Call gpu_get_vector_segment_d2h(Int(idx - 1, C_Int), 1_C_Int, Main_State%d_brin, device_brin)
+       device_brin_valid = .True.
+    End If
+#else
+    Return
+#endif
+    Call gogny_residual_point_trace_report(iteration, stage, 'device', idx, device_brout(1), device_brin(1), &
+         device_brin_valid, field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+  End Subroutine gogny_residual_point_trace_device
+  !=======================================================================
+  !> Print packed-index metadata and scalar residual value for a trace point.
+  !=======================================================================
+  Subroutine gogny_residual_point_trace_report(iteration, stage, source, idx, point_brout, point_brin, &
+       point_brin_valid, field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+    Use HFBTHO, Only : allibro, id, ia, nb, nhhdim, nhhdim2, nhhdim3, nhhdim4, ns
+
+    Integer(ipr), Intent(In) :: iteration, idx
+    Character(*), Intent(In) :: stage, source
+    Real(pr), Intent(In) :: point_brout, point_brin
+    Logical, Intent(In) :: point_brin_valid, field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+
+    Integer(ipr) :: lane_base, local_idx, trace_ib, trace_nd, tri_pos, pos, n1, n2, ja1, ja2
+    Character(Len=16) :: lane, branch
+    Real(pr) :: residual, abs_residual
+    Logical :: found
+
+    lane_base = 0
+    local_idx = idx
+    lane = 'constraint'
+    branch = 'none'
+    trace_ib = 0
+    n1 = 0
+    n2 = 0
+    ja1 = 0
+    ja2 = 0
+    found = .False.
+
+    If(idx <= nhhdim) Then
+       lane = 'n_ph'
+       lane_base = 0
+    Else If(idx <= nhhdim2) Then
+       lane = 'p_ph'
+       lane_base = nhhdim
+    Else If(idx <= nhhdim3) Then
+       lane = 'n_pair'
+       lane_base = nhhdim2
+    Else If(idx <= nhhdim4) Then
+       lane = 'p_pair'
+       lane_base = nhhdim3
+    End If
+    local_idx = idx - lane_base
+
+    If(idx <= nhhdim4) Then
+       Do trace_ib = 1, nb
+          trace_nd = id(trace_ib)
+          If(trace_nd <= 0) Cycle
+          If(local_idx < allibro(trace_ib) + 1) Cycle
+          If(local_idx > allibro(trace_ib) + trace_nd * (trace_nd + 1) / 2) Cycle
+          tri_pos = local_idx - allibro(trace_ib)
+          pos = 0
+          Do n1 = 1, trace_nd
+             Do n2 = 1, n1
+                pos = pos + 1
+                If(pos == tri_pos) Then
+                   found = .True.
+                   Exit
+                End If
+             End Do
+             If(found) Exit
+          End Do
+          If(found) Exit
+       End Do
+       If(found) Then
+          ja1 = ia(trace_ib) + n1
+          ja2 = ia(trace_ib) + n2
+          If(ns(ja1) + ns(ja2) /= 0) Then
+             If(ns(ja2) > 0) Then
+                branch = 'same_up'
+             Else
+                branch = 'same_down'
+             End If
+          Else
+             If(ns(ja2) > 0) Then
+                branch = 'mixed_down_up'
+             Else
+                branch = 'mixed_up_down'
+             End If
+          End If
+       End If
+    End If
+
+    residual = zero
+    abs_residual = zero
+    If(point_brin_valid) Then
+       residual = point_brout - point_brin
+       abs_residual = Abs(residual)
+    End If
+    Write(*,'(a,1x,a,i0,1x,3(a,a,1x),8(a,i0,1x),2(a,l1,1x),4(a,es24.16,1x),3(a,l1,1x))') &
+         '[GOGNY_RESIDUAL_POINT]', 'iter=', iteration, 'stage=', Trim(stage), 'source=', Trim(source), &
+         'lane=', Trim(lane), 'idx=', idx, 'local_idx=', local_idx, 'ib=', trace_ib, 'n1=', n1, 'n2=', n2, &
+         'ja1=', ja1, 'ja2=', ja2, 'lane_base=', lane_base, 'brin_valid=', point_brin_valid, &
+         'fields_device=', field_device, 'brout=', point_brout, 'brin=', point_brin, 'residual=', residual, &
+         'abs_residual=', abs_residual, 'brin_ready=', brin_ready, 'brout_d2h=', brout_d2h_for_cpu_mix, &
+         'brin_h2d=', brin_h2d_after_cpu_mix
+    Write(*,'(a,1x,a,i0,1x,2(a,a,1x))') '[GOGNY_RESIDUAL_POINT_MAP]', &
+         'iter=', iteration, 'stage=', Trim(stage), 'branch=', Trim(branch)
+    Call Flush(6)
+  End Subroutine gogny_residual_point_trace_report
   !=======================================================================
   !> The routine calculates the Legendre nodes and points needed to compute the integral
   !>
