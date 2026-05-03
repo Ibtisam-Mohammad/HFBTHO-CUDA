@@ -1,0 +1,112 @@
+{
+  "issue": "HFB-107",
+  "date_utc": "2026-05-03",
+  "classification": "early default-promotion rejection from Cr50 preflight",
+  "commit": "69529ba7fa02ee2c502ae81002cbeed3819dd234",
+  "scope": "current-source D1S default-promotion preflight; no Sn120/Zr100/heavy long campaign launched because the small Cr50 gate was not coherent",
+  "commands": {
+    "status_before": "git status --short # clean",
+    "linear_start": "Moved HFB-107 from Ready to In Progress",
+    "build": "make -C code/src all USE_GPU=1 -B",
+    "invalid_first_cpu_attempt": "python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul_data --mode cpu-gogny --output-root audit_runs/hfb107_cr50_current_cpu_20260503 # failed immediately: unknown case without broad manifest",
+    "cr50_data_cpu": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul_data --mode cpu-gogny --output-root audit_runs/hfb107_cr50_current_cpu_20260503",
+    "cr50_data_gpu": "python tools/gpu_serial_run.py --name hfb107-cr50-current-gpu -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb107_cr50_current_cpu_20260503/cpu-gogny --output-root audit_runs/hfb107_cr50_current_gpu_20260503",
+    "cr50_data_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb107_cr50_current_cpu_20260503/suite_summary.tsv --candidate-summary audit_runs/hfb107_cr50_current_gpu_20260503/suite_summary.tsv",
+    "cr50_default_cpu": "python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb107_cr50_default_cpu_20260503",
+    "cr50_default_gpu": "python tools/gpu_serial_run.py --name hfb107-cr50-default-gpu -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb107_cr50_default_cpu_20260503/cpu-gogny --output-root audit_runs/hfb107_cr50_default_gpu_20260503",
+    "cr50_default_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb107_cr50_default_cpu_20260503/suite_summary.tsv --candidate-summary audit_runs/hfb107_cr50_default_gpu_20260503/suite_summary.tsv",
+    "cr50_default_observables": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb107_cr50_default_cpu_20260503/cpu-gogny/cr50_d1s_n08_nocoul/thoout.dat --run gpu=audit_runs/hfb107_cr50_default_gpu_20260503/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat"
+  },
+  "build": {
+    "status": "passed",
+    "notes": "Current-source build completed with existing CUDA unused-variable warnings only. Generated code/src/hfbtho_gpu is build output and must not be committed."
+  },
+  "cr50_default_case": {
+    "case": "cr50_d1s_n08_nocoul",
+    "cpu": {
+      "output_root": "audit_runs/hfb107_cr50_default_cpu_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.3,
+      "energy": -542.724908,
+      "rows": "58/0",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "gpu": {
+      "output_root": "audit_runs/hfb107_cr50_default_gpu_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 24.0,
+      "cpu_elapsed_sec": 15.3,
+      "reported_speedup": 0.638,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "85/58",
+      "row_status": 1,
+      "first_common_rows": "common early rows match at printed precision; rejection is the extra GPU convergence tail",
+      "tail": {
+        "cpu": "56N",
+        "gpu": "83N"
+      },
+      "final_observable_max_abs_diff": 1.102e-08,
+      "component_status": "finite_range_direct/exchange/total/pairing, pairing_energy, spin_orbit_energy, Coulomb, entropy, and total_energy clean at printed precision",
+      "gpu_shape": "sustained",
+      "active10_pct": 95.7,
+      "max_mem_mib": 3137,
+      "h2d_mib": 0.190,
+      "d2h_mib": 22.917,
+      "top_transfers": [
+        "D2H:densit.ro:2.075MiB/85x",
+        "D2H:densit.tau:2.075MiB/85x",
+        "D2H:densit.dro:2.075MiB/85x"
+      ]
+    },
+    "interpretation": "Rejected for default promotion: final observables/components are clean, but strict rows fail through a convergence-tail mismatch, GPU is slower than CPU, and D2H is nonzero and dominated by density mirror traffic."
+  },
+  "cr50_data_case": {
+    "case": "cr50_d1s_n08_nocoul_data",
+    "cpu": {
+      "output_root": "audit_runs/hfb107_cr50_current_cpu_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 23.2,
+      "energy": -542.724908,
+      "rows": "88/0",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "gpu": {
+      "output_root": "audit_runs/hfb107_cr50_current_gpu_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 18.3,
+      "cpu_elapsed_sec": 23.2,
+      "reported_speedup": 1.268,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "69/88",
+      "row_status": 1,
+      "final_observable_max_abs_diff": 1.111e-08,
+      "component_status": "clean at printed precision",
+      "gpu_shape": "sustained",
+      "active10_pct": 100.0,
+      "max_mem_mib": 3177,
+      "h2d_mib": 0.184,
+      "d2h_mib": 18.621,
+      "top_transfers": [
+        "D2H:densit.ro:1.685MiB/69x",
+        "D2H:densit.tau:1.685MiB/69x",
+        "D2H:densit.dro:1.685MiB/69x"
+      ]
+    },
+    "interpretation": "Auxiliary broad-manifest Cr50 data copy also fails strict rows despite clean final observables/components, so the small D1S gate is not promotion-coherent."
+  },
+  "campaign_decision": {
+    "sn120_zr100_heavy_runs": "not launched",
+    "reason": "Governance guidance required the smallest representative D1S comparison first and expansion only if CPU/GPU correctness, timing, memory, transfers, and residency markers were coherent. The Cr50 default small gate failed strict rows, was slower than CPU, and retained density D2H traffic.",
+    "default_promotion": false,
+    "hfb107_completion_interpretation": "This is an early rejection gate for D1S default promotion, not a cross-nucleus promotion table."
+  },
+  "next_action": "Do not promote D1S production defaults from current-source HFB-107 evidence. Before a full cross-nucleus campaign, repair or accept a specific row-policy/tail explanation for the current Cr50 default GPU-audit path and reduce the density mirror D2H boundary, then rerun Cr50 before launching long Sn120/Zr100/heavy cases."
+}

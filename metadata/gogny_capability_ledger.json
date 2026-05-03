@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-109",
-  "updated_utc": "2026-05-03T08:05:00Z",
+  "latest_issue": "HFB-107",
+  "updated_utc": "2026-05-03T08:45:00Z",
+  "latest_hfb107_evidence": {
+    "metadata": "metadata/hfb107_cr50_preflight_rejection.json",
+    "classification": "current-source D1S default-promotion early rejection",
+    "summary": "HFB-107 started the serialized current-source D1S default-promotion campaign with the smallest Cr50 representative and stopped before long Sn120/Zr100/heavy runs because the small gate was not coherent. Build passed. The standard cr50_d1s_n08_nocoul CPU baseline ended cleanly in 15.3 s with 58 rows; GPU audit ended cleanly with final/component agreement (overall max diff 1.102e-08, energy diff 0), but is rejected: 85/58 rows with extra GPU tail 83N versus CPU 56N, 24.0 s versus CPU 15.3 s, H2D/D2H 0.190/22.917 MiB dominated by density D2H. The broad-manifest cr50_d1s_n08_nocoul_data copy also failed strict rows (69/88) despite clean final/components and speedup (18.3 s versus CPU 23.2 s, H2D/D2H 0.184/18.621 MiB). Do not promote D1S defaults or launch the long cross-nucleus campaign until the current Cr50 row-tail policy and density mirror D2H boundary are repaired or explicitly accepted."
+  },
   "latest_hfb109_evidence": {
     "metadata": "metadata/hfb109_selected_trajectory_producer_blocker.json",
     "classification": "blocked/replanned after rejected CPU-order and refine-reset probes",
@@ -109,7 +114,7 @@
     "metadata": "metadata/hfb83_cross_nucleus_d1s_default_gate.json",
     "default_promotion": false,
     "speedup_claim": "Accepted only for reviewed opt-in large even-even D1S stream4 queue-balanced evidence.",
-    "gate_decision": "Do not promote the D1S production default across nuclei from the current evidence set.",
+    "gate_decision": "Do not promote the D1S production default across nuclei from the current evidence set; HFB-107 current-source preflight now rejects promotion before long cross-nucleus runs because Cr50 strict rows/tail and transfer/timing fail.",
     "passing_branch_or_opt_in_evidence": [
       "Cr50 D1S no-Coulomb small default/GPU-audit smoke is row/final/component clean.",
       "Zr100 stream4 queue-balanced opt-in is row-clean and fast versus CPU; HFB-86 mirror_none composes but remains opt-in.",
@@ -121,9 +126,16 @@
       "run_000014-style evidence needs a current-source serialized rerun before default promotion.",
       "Dy152 heavy/deformed coverage is CPU-owned constrained fallback, not GPU-resident D1S production evidence.",
       "Pb208 branch-local Coulomb-Gaussian evidence cannot generalize the no-Coulomb production default.",
-      "guarded mirror_none has tiny timing ratios and leaves brout/brin bridge traffic."
+      "guarded mirror_none has tiny timing ratios and leaves brout/brin bridge traffic.",
+      "HFB-107 current-source Cr50 preflight fails strict rows/tail and timing/transfer requirements before launching long Sn120/Zr100/heavy runs."
     ],
-    "next_gate": "Run a serialized current-source cross-nucleus gate for Cr50, Sn120, Zr100, run_000014-style, and an agreed heavy/deformed representative before any D1S production default promotion."
+    "hfb107_current_preflight": {
+      "metadata": "metadata/hfb107_cr50_preflight_rejection.json",
+      "cr50_default": "CPU 15.3 s, 58 rows; GPU 24.0 s, rows 85/58, tail 83N versus CPU 56N, final-observable max diff 1.102e-08, H2D/D2H 0.190/22.917 MiB, top transfers densit.ro/tau/dro 2.075 MiB/85x each",
+      "cr50_data_copy": "CPU 23.2 s, 88 rows; GPU 18.3 s, rows 69/88, final-observable max diff 1.111e-08, H2D/D2H 0.184/18.621 MiB",
+      "decision": "Early rejection; no Sn120/Zr100/heavy long campaign launched from this source state."
+    },
+    "next_gate": "Repair or explicitly accept a row-tail policy for the current Cr50 default GPU-audit path and reduce the density mirror D2H boundary, then rerun Cr50 before launching serialized Sn120, Zr100, run_000014-style, and heavy/deformed promotion gates."
   },
   "non_d1s_force_family_promotion_matrix": {
     "issue": "HFB-84",
