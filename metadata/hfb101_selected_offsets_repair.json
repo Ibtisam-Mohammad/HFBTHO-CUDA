@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-101",
+  "title": "Selected-block no-takeover offset and scalar metadata repair",
+  "source_base_commit": "332149cb1435bd0c749d8cc8cc4d4c070b5d9ece",
+  "date_utc": "2026-05-03",
+  "classification": "bounded default-off repair; selected-block offset/scalar metadata recovered, HFB-101 still strict-row rejected",
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_solver.f90"
+    ],
+    "summary": [
+      "Extends the HFB-101 metadata-only ALambda scalar fill so the selected no-takeover blocked block publishes Kqp/Kpwi offsets during the norm-improvement inner loop without filling host all-block QP columns.",
+      "Publishes selected-block ka/kd/lcanon and selected blok1k2/blok1k2d mapping from resident device metadata for the blocked WEL no-takeover path.",
+      "Leaves the rejected selected-PN correction default-off and does not restore broad hfbdiag.qp_u_columns/hfbdiag.qp_v_columns D2H."
+    ],
+    "default_off_gates": [
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_METADATA=1"
+    ],
+    "production_defaults_changed": false,
+    "broad_full_column_d2h_restored": false,
+    "cr50_smoke_required": false,
+    "cr50_smoke_reason": "The change is default-off and restricted to the blocking/WEL selected no-takeover scalar metadata handoff. It does not alter shared non-blocking QP metadata, density/local-field, bridge, finite-range, pairing, or Broyden behavior."
+  },
+  "commands": {
+    "pre_status": "git status --short && git rev-parse --short HEAD",
+    "build": "git diff --check && make -C code/src all USE_GPU=1 -B",
+    "guarded_cr51": "python tools/gpu_serial_run.py --name hfb101-selected-offsets-v1-cr51-guarded -- env HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=37 HFBTHO_READ_WEL_BROYDEN_TRACE_END=42 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_selected_offsets_v1_cr51_guarded_20260503",
+    "optin_cr51": "python tools/gpu_serial_run.py --name hfb101-selected-offsets-v1-cr51-optin -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_METADATA=1 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=37 HFBTHO_READ_WEL_BROYDEN_TRACE_END=42 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_selected_offsets_v1_cr51_optin_20260503",
+    "truth_set_compare_optin": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_selected_offsets_v1_cr51_optin_20260503/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb101_selected_offsets_v1_cr51_guarded_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb101_selected_offsets_v1_cr51_optin_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "validation": {
+    "build": {
+      "command": "git diff --check && make -C code/src all USE_GPU=1 -B",
+      "result": "passed with existing CUDA unused-variable warnings"
+    },
+    "guarded_cr51": {
+      "output_root": "audit_runs/hfb101_selected_offsets_v1_cr51_guarded_20260503",
+      "status": "ended_without_errors",
+      "rows": "106/106",
+      "row_status": 0,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "elapsed_sec": 9.5,
+      "gpu_shape": "tiny_bursts",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "final_observables": "overall max diff 0.000e+00 versus CPU"
+    },
+    "optin_cr51": {
+      "output_root": "audit_runs/hfb101_selected_offsets_v1_cr51_optin_20260503",
+      "status": "ended_without_errors",
+      "fatal_marker_seen": false,
+      "nan_marker_seen": false,
+      "rows": "98/106",
+      "row_status": 1,
+      "first_diff": {
+        "line": 64,
+        "row": "1B",
+        "interpretation": "gross row-1B energy regression from the previous no-takeover metadata path is repaired; the remaining first printed difference is a small row scalar/current-lambda trajectory difference",
+        "cpu": "1B 1.09045831 0.20 -0.005 -511.190010 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870",
+        "optin": "1B 1.09046364 0.20 -0.005 -511.190112 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870"
+      },
+      "tail": "34N versus CPU 42N",
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "elapsed_sec": 18.8,
+      "cpu_elapsed_sec": 9.2,
+      "reported_speedup": 0.489,
+      "gpu_shape": "bursty",
+      "gpu_active10_pct": 68.4,
+      "gpu_max_mem_mib": 2760,
+      "h2d_mib": 9.018,
+      "d2h_mib": 1.432,
+      "top_transfers": [
+        "H2D:hfb101.pack_geometry.qhla:2.014MiB/1x",
+        "H2D:hfb101.pack_geometry.fi2d:2.014MiB/1x",
+        "H2D:hfb101.pack_geometry.fi1z:2.014MiB/1x",
+        "H2D:hfb101.pack_geometry.fi1r:2.014MiB/1x",
+        "D2H:hfbdiag.qp_eigenvalues:0.557MiB/7682x",
+        "D2H:hfbdiag.pn:0.556MiB/7665x",
+        "D2H:hfb101.no_takeover.qp_pn:0.029MiB/240x",
+        "D2H:hfb101.no_takeover.qp_eigenvalues:0.029MiB/240x",
+        "D2H:hfb101.selected_qp_column_v:0.029MiB/240x",
+        "D2H:hfb101.selected_qp_column_u:0.029MiB/240x",
+        "D2H:hfbdiag.qp_v_columns:0.019MiB/17x",
+        "D2H:hfbdiag.qp_u_columns:0.019MiB/17x"
+      ],
+      "final_observables": {
+        "overall_max_abs_diff_vs_cpu": "1.358e-01",
+        "only_nonzero_printed_observable_delta": "lambda_ala neutron value differs by 1.358e-01; lambda_alast, total_energy, requested/unprojected particle numbers, pairing energy, rho_rho, finite-range direct/exchange/total/pairing, Coulomb components, and total-energy components match CPU at printed precision"
+      },
+      "component_status": "selected finite-range direct/exchange/total/pairing, pairing energy, rho-rho, Coulomb components, and total energy match CPU at printed precision"
+    }
+  },
+  "trace_interpretation": {
+    "selected_metadata_counts": {
+      "BLOCK_NO_TAKEOVER_SELECTED_METADATA": 41,
+      "BLOCK_NO_TAKEOVER_SELECTED_PN": 0,
+      "BLOCK_QP_SELECTED_COLUMN_BRIDGE": 41,
+      "BLOCK_QP_BRIDGE_CONSUMER": 17,
+      "BLOCK_QP_BRIDGE_CAUSE": 17
+    },
+    "selected_offset_publication": {
+      "trace": "[BLOCK_ALAMBDA_SCALAR_FILL]",
+      "iter": 1,
+      "inner": 1,
+      "ib": 4,
+      "ka": 65,
+      "kd": 16,
+      "selected_block": true,
+      "publishes_offsets": true,
+      "mutates_host_qp": false
+    },
+    "selected_scalar_publication": {
+      "trace": "[BLOCK_ALAMBDA_TRACE]",
+      "iter": 1,
+      "inner": 1,
+      "kl": 165,
+      "blok_idx": 67,
+      "sel_er": -13.072204511261049,
+      "sel_dr": 1.60608985645506,
+      "sel_uk": 0.9492970355913103
+    },
+    "qp_bridge_status": "The hot all-block hfbdiag.qp_u_columns/hfbdiag.qp_v_columns bridge remains collapsed to 0.019 MiB/17x each; selected-column and selected scalar D2H are 0.029 MiB/240x each. Broad all-block host QP reconstruction was not restored.",
+    "residency_status": "B iterations report brin=device, rkak=device, density=device, fields=device, broyden=gpu. The final no-mix N tail still reports brout_d2h_for_cpu_mix=yes and broyden=cpu after brin returns host-owned.",
+    "conclusion": "The concrete missing canonical/offset/scalar metadata handoff after no-takeover bridge removal is repaired. This recovers final energy and selected component correctness and removes the large row-1B energy regression. HFB-101 remains rejected because strict rows are 98/106, the visible tail stops at 34N instead of CPU 42N, current lambda_ala differs at printed output, and timing remains slower than CPU. The next blocker is selected-state/current-ALambda convergence trajectory under the no-takeover resident metadata path, not broad full-column QP D2H, ALambda scalar coverage, selected offsets, local/gamdel producer parity, or row-energy expectation."
+  },
+  "promotion_decision": {
+    "hfb101_complete": false,
+    "hfb91_complete": false,
+    "promoted": false,
+    "reason": "The opt-in is not strict-row clean, is slower than CPU, retains nontrivial transfers, and has a printed current lambda_ala difference despite clean final energy/components. It is implementation progress only."
+  },
+  "next_blocker": "Localize and repair the selected-state/current-ALambda convergence trajectory after selected-block offset/scalar metadata is resident and row-energy/final components are clean. Do not restore broad full-column D2H; keep selected-PN as a rejected default-off A/B probe unless new evidence proves it is needed."
+}

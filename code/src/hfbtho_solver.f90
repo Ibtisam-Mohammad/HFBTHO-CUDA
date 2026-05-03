@@ -4231,11 +4231,20 @@ Contains
                 End If
                 If(finite_range) lpr_pwi = .True.
                 If(lpr_pwi) Then
-                   If(.Not.norm_to_improve) Then
+                   If((.Not.norm_to_improve) .Or. &
+                        (block_hfbdiag_wel_no_takeover_metadata .And. (ib == ibiblo))) Then
                       KqpPo(kl+1)=i_eqp
-                      KpwiPo(kl+1)=i_uv
+                      If(norm_to_improve .And. (ib == ibiblo)) Then
+                         KpwiPo(kl+1)=qpvec_block_uv_offset + (k-1)*nd
+                      Else
+                         KpwiPo(kl+1)=i_uv
+                      End If
                    End If
                    kl=kl+1
+                   If((ib == ibiblo) .And. (k == k0)) Then
+                      blok1k2d(it)=kl
+                      If(keyblo(it) > 0) blok1k2(keyblo(it),it)=kl
+                   End If
                    If((eqpe <= emin) .And. (pn > 0.0001_pr)) Then
                       emin=eqpe
                       alnorm=pn
@@ -4249,9 +4258,11 @@ Contains
                    block_alambda_scalar_sum_uk = block_alambda_scalar_sum_uk + pn
                    block_alambda_scalar_added_sumnz = block_alambda_scalar_added_sumnz + two*pn
                 End If
-                If(.Not.norm_to_improve) i_uv=i_uv+nd
+                If((.Not.norm_to_improve) .Or. &
+                     (block_hfbdiag_wel_no_takeover_metadata .And. (ib == ibiblo))) i_uv=i_uv+nd
              End Do
-             If(.Not.norm_to_improve) Then
+             If((.Not.norm_to_improve) .Or. &
+                  (block_hfbdiag_wel_no_takeover_metadata .And. (ib == ibiblo))) Then
                 kdib=kl-kaib
                 ka(ib,it)=kaib
                 kd(ib,it)=kdib
@@ -4266,7 +4277,9 @@ Contains
                      'unsafe=', block_hfbdiag_wel_device_unsafe, 'use_device=', use_device_hfb_build, &
                      'qp_sync=', qpvec_device_sync_enabled, 'metadata_only=', qp_metadata_only_block, &
                      'gpu_scalar=', gpu_scalar_metadata_enabled, 'device_densit=', block_hfbdiag_wel_device_densit, &
-                     'mutates_host_qp=', .False., 'selected_block=', ib == ibiblo, 'publishes_offsets=', .Not.norm_to_improve, &
+                     'mutates_host_qp=', .False., 'selected_block=', ib == ibiblo, &
+                     'publishes_offsets=', (.Not.norm_to_improve) .Or. &
+                     (block_hfbdiag_wel_no_takeover_metadata .And. (ib == ibiblo)), &
                      'sum_er=', block_alambda_scalar_sum_er, 'sum_dr=', block_alambda_scalar_sum_dr, &
                      'sum_uk=', block_alambda_scalar_sum_uk, 'added_sumnz=', block_alambda_scalar_added_sumnz, &
                      'sumnz_now=', sumnz(it), 'emin=', emin, 'alnorm=', alnorm, 'al=', al
