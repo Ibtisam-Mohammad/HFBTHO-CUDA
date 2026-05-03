@@ -2082,6 +2082,7 @@ Contains
 		                       block_hfbdiag_wel_selected_scalar_source, &
 		                       block_hfbdiag_wel_selected_scalar_alambda_refine, &
 		                       block_hfbdiag_wel_selected_scalar_coherent, &
+		                       block_hfbdiag_wel_selected_scalar_rayleigh, &
 	                       block_selected_scalar_alambda_ready, &
 	                       block_selected_column_bridge_active
     Character(Len=1) :: char1,char2,char3
@@ -2137,7 +2138,7 @@ Contains
 	                    block_selected_scalar_source_pn, block_selected_scalar_source_eval, &
 	                    block_selected_scalar_source_u_sq, block_selected_scalar_source_v_sq, &
 	                    block_selected_scalar_source_pn_corr, block_selected_scalar_source_er, &
-	                    block_selected_scalar_source_dr
+	                    block_selected_scalar_source_dr, block_selected_scalar_rayleigh_eval
     Integer(ipr) :: shadow_all_blocks,shadow_all_worst_ib,blocked_ib,thermal_rkak_input_trace_target_iter, &
                     thermal_rkak_input_trace_target_it, thermal_rkak_input_trace_target_ib, thermal_trace_k, thermal_trace_n, &
                     thermal_trace_idx_host, thermal_trace_idx_dev, thermal_trace_q_host, thermal_trace_q_dev, &
@@ -2264,6 +2265,7 @@ Contains
 		    block_hfbdiag_wel_selected_scalar_source = .False.
 		    block_hfbdiag_wel_selected_scalar_alambda_refine = .False.
 		    block_hfbdiag_wel_selected_scalar_coherent = .False.
+		    block_hfbdiag_wel_selected_scalar_rayleigh = .False.
 		    block_selected_scalar_alambda_ready = .False.
 	    block_alambda_trace_active = .False.
 	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PRE_HFBDIAG_SYNC', &
@@ -2410,6 +2412,17 @@ Contains
 		    block_hfbdiag_wel_selected_scalar_coherent = &
 		         block_hfbdiag_wel_selected_scalar_coherent .And. &
 		         block_hfbdiag_wel_selected_scalar_alambda_refine
+		    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_RAYLEIGH', &
+		         Value=block_brin_env, Status=block_brin_env_status)
+		    If(block_brin_env_status == 0) Then
+		       block_brin_env = Adjustl(block_brin_env)
+		       block_hfbdiag_wel_selected_scalar_rayleigh = block_brin_env(1:1) == '1' .Or. &
+		            block_brin_env(1:1) == 'T' .Or. block_brin_env(1:1) == 't' .Or. &
+		            block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+		    End If
+		    block_hfbdiag_wel_selected_scalar_rayleigh = &
+		         block_hfbdiag_wel_selected_scalar_rayleigh .And. &
+		         block_hfbdiag_wel_selected_scalar_source .And. C_Associated(Main_State%d_brin)
 			    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
          (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. (numberCons == 0) .And. &
@@ -2726,10 +2739,11 @@ Contains
        block_selected_scalar_source_pn = zero
        block_selected_scalar_source_eval = zero
        block_selected_scalar_source_u_sq = zero
-       block_selected_scalar_source_v_sq = zero
-       block_selected_scalar_source_pn_corr = zero
-       block_selected_scalar_source_er = zero
-       block_selected_scalar_source_dr = zero
+      block_selected_scalar_source_v_sq = zero
+      block_selected_scalar_source_pn_corr = zero
+      block_selected_scalar_source_er = zero
+      block_selected_scalar_source_dr = zero
+      block_selected_scalar_rayleigh_eval = zero
 #if(0)
        ! --- Phase 5: Batched Eigensolver on GPU ---
        ! Temporarily disabled in the clean Phase 6 branch while we stabilize
@@ -4553,6 +4567,16 @@ Contains
 	                      block_selected_scalar_source_eval = eqpe
 	                      block_hfbqp_u_sq = block_selected_scalar_source_u_sq
 	                      block_hfbqp_v_sq = block_selected_scalar_source_v_sq
+	                      If(block_hfbdiag_wel_selected_scalar_rayleigh) Then
+	                         block_selected_scalar_rayleigh_eval = zero
+	                         Call gpu_transfer_audit_begin(audit_t0)
+	                         Call gpu_qp_selected_blocking_rayleigh_metadata(nd, k, qpvec_block_uv_offset, ibro, &
+	                              nhhph, nhhpp, al, Main_State%d_brin, d_RVqp_active, d_RUqp_active, &
+	                              block_selected_scalar_rayleigh_eval)
+	                         Call gpu_transfer_audit_end('hfb101.selected_scalar_rayleigh', 'D2H', 8_i8, audit_t0)
+	                         block_selected_scalar_source_eval = block_selected_scalar_rayleigh_eval
+	                         eqpe = block_selected_scalar_source_eval
+	                      End If
 	                      block_selected_scalar_source_pn_corr = pn - half * &
 	                           (block_hfbqp_v_sq - block_hfbqp_u_sq)
 	                      block_alambda_pn_corrected = block_selected_scalar_source_pn_corr
@@ -4566,7 +4590,7 @@ Contains
 	                        block_alambda_pn_for_sumnz = block_alambda_pn_corrected
                    If(block_hfbdiag_wel_no_takeover_selected_pn) pn = block_alambda_pn_corrected
                    If(block_hfbdiag_wel_qp_bridge_trace .And. ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter))) Then
-	                      Write(*,'(a,7(a,i0,1x),11(a,l1,1x),7(a,es24.16,1x))') '[BLOCK_NO_TAKEOVER_SELECTED_PN]', &
+	                      Write(*,'(a,7(a,i0,1x),12(a,l1,1x),8(a,es24.16,1x))') '[BLOCK_NO_TAKEOVER_SELECTED_PN]', &
 	                           'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
 	                           'k=', k, 'uv_offset=', qpvec_block_uv_offset + (k-1)*nd, &
 	                           'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
@@ -4576,12 +4600,14 @@ Contains
 	                           'scalar_alambda=', block_hfbdiag_wel_no_takeover_selected_scalar_alambda, &
 	                           'scalar_source=', block_hfbdiag_wel_selected_scalar_source, &
 	                           'scalar_coherent=', block_hfbdiag_wel_selected_scalar_coherent, &
+	                           'scalar_rayleigh=', block_hfbdiag_wel_selected_scalar_rayleigh, &
 	                           'full_columns_d2h=', .False., &
 	                           'pn_raw=', block_alambda_sel_uk, 'u_sq=', block_hfbqp_u_sq, &
 	                           'v_sq=', block_hfbqp_v_sq, 'pn_corrected=', block_alambda_pn_corrected, &
 	                           'pn_for_sumnz=', block_alambda_pn_for_sumnz, &
 	                           'source_eval=', block_selected_scalar_source_eval, &
-	                           'source_er=', block_selected_scalar_source_er
+	                           'source_er=', block_selected_scalar_source_er, &
+	                           'rayleigh_eval=', block_selected_scalar_rayleigh_eval
 	                      Call Flush(6)
 	                   End If
 	                End If

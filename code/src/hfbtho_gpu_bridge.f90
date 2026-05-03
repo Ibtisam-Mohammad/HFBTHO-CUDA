@@ -312,6 +312,15 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: out_vals(*)
         End Subroutine gpu_qp_selected_blocking_scalar
 
+        Subroutine gpu_qp_selected_blocking_rayleigh(nd, k, uv_offset, ibro_start, nhhph, nhhpp, al_ref, &
+             d_brin, d_Vqp, d_Uqp, out_vals) Bind(C, Name="gpu_qp_selected_blocking_rayleigh")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nd, k, uv_offset, ibro_start, nhhph, nhhpp
+            Real(C_Double), Value :: al_ref
+            Type(C_Ptr), Value :: d_brin, d_Vqp, d_Uqp
+            Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_qp_selected_blocking_rayleigh
+
         Subroutine gpu_qp_last_bound_zero_temp(kl, al_ref, nth, d_pn_all, d_qp_eval_all, out_val) Bind(C, Name="gpu_qp_last_bound_zero_temp")
             Use Iso_C_Binding
             Integer(C_Int), Value :: kl, nth
@@ -850,6 +859,22 @@ Contains
       er = Real(out_vals(6), Kind=8)
       dr = Real(out_vals(7), Kind=8)
     End Subroutine gpu_qp_selected_blocking_scalar_metadata
+
+    Subroutine gpu_qp_selected_blocking_rayleigh_metadata(nd, k, uv_offset, ibro_start, nhhph, nhhpp, al_ref, &
+         d_brin, d_Vqp, d_Uqp, rayleigh_eval)
+      Implicit None
+      Integer, Intent(In) :: nd, k, uv_offset, ibro_start, nhhph, nhhpp
+      Real(8), Intent(In) :: al_ref
+      Type(C_Ptr), Intent(In) :: d_brin, d_Vqp, d_Uqp
+      Real(8), Intent(Out) :: rayleigh_eval
+      Real(C_Double) :: out_vals(1)
+
+      out_vals = 0.0_C_Double
+      Call gpu_qp_selected_blocking_rayleigh(Int(nd, C_Int), Int(k, C_Int), Int(uv_offset, C_Int), &
+           Int(ibro_start, C_Int), Int(nhhph, C_Int), Int(nhhpp, C_Int), Real(al_ref, C_Double), &
+           d_brin, d_Vqp, d_Uqp, out_vals)
+      rayleigh_eval = Real(out_vals(1), Kind=8)
+    End Subroutine gpu_qp_selected_blocking_rayleigh_metadata
 
     Subroutine gpu_qp_last_bound_zero_temp_metadata(kl, al_ref, nth, d_pn_all, d_qp_eval_all, last_bound, copy_bytes)
       Implicit None

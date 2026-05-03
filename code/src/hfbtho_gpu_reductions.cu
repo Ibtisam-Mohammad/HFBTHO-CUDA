@@ -702,6 +702,59 @@ __global__ void k_qp_selected_blocking_scalar(int nd, int k, int uv_offset, int 
     }
 }
 
+__global__ void k_qp_selected_blocking_rayleigh(int nd, int k, int uv_offset, int ibro_start,
+                                                int nhhph, int nhhpp, double al_ref,
+                                                const double* d_brin,
+                                                const double* d_Vqp, const double* d_Uqp,
+                                                double* d_out) {
+    extern __shared__ double sdata[];
+
+    const int tid = threadIdx.x;
+    const int selected = k - 1;
+    const int total_pairs = nd * (nd + 1) / 2;
+    double local = 0.0;
+
+    if (selected >= 0 && selected < nd) {
+        const int col_offset = uv_offset + selected * nd;
+        for (int idx = tid; idx < total_pairs; idx += blockDim.x) {
+            const int n1 = (int)((sqrt(8.0 * idx + 1.0) - 1.0) / 2.0) + 1;
+            const int t_prev = n1 * (n1 - 1) / 2;
+            const int n2 = idx - t_prev + 1;
+            const int n1_0 = n1 - 1;
+            const int n2_0 = n2 - 1;
+            const int ibro = ibro_start + idx;
+
+            const double hla = d_brin[nhhph + ibro];
+            const double dla = d_brin[nhhpp + ibro];
+            const double u1 = d_Uqp[col_offset + n1_0];
+            const double v1 = d_Vqp[col_offset + n1_0];
+            const double u2 = d_Uqp[col_offset + n2_0];
+            const double v2 = d_Vqp[col_offset + n2_0];
+
+            if (n1 == n2) {
+                local += u1 * u1 * (hla - al_ref);
+                local += v1 * v1 * (-hla + al_ref);
+                local += 2.0 * u1 * v1 * dla;
+            } else {
+                local += 2.0 * hla * (u1 * u2 - v1 * v2);
+                local += 2.0 * dla * (v1 * u2 + v2 * u1);
+            }
+        }
+    }
+
+    sdata[tid] = local;
+    __syncthreads();
+
+    for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+        if (tid < offset) {
+            sdata[tid] += sdata[tid + offset];
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) d_out[0] = sdata[0];
+}
+
 __global__ void k_qp_last_bound_zero_temp_values(int kl, double al_ref,
                                                  const double* d_pn_all, const double* d_qp_eval_all,
                                                  double* d_enb_out) {
@@ -1122,6 +1175,27 @@ extern "C" {
             nd, k, uv_offset, qp_offset, al_ref, d_Vqp, d_Uqp, d_pn_all, d_qp_eval_all, d_out);
         cudaDeviceSynchronize();
         cudaMemcpy(out_vals, d_out, 7 * sizeof(double), cudaMemcpyDeviceToHost);
+        cudaFree(d_out);
+    }
+
+    void gpu_qp_selected_blocking_rayleigh(int nd, int k, int uv_offset, int ibro_start,
+                                           int nhhph, int nhhpp, double al_ref,
+                                           double* d_brin, double* d_Vqp, double* d_Uqp,
+                                           double* out_vals) {
+        if (out_vals == nullptr) return;
+        out_vals[0] = 0.0;
+        if (nd <= 0 || k <= 0 || d_brin == nullptr || d_Vqp == nullptr || d_Uqp == nullptr) {
+            return;
+        }
+
+        const int threads = 256;
+        double* d_out = nullptr;
+        cudaMalloc(&d_out, sizeof(double));
+        cudaMemset(d_out, 0, sizeof(double));
+        k_qp_selected_blocking_rayleigh<<<1, threads, threads * sizeof(double)>>>(
+            nd, k, uv_offset, ibro_start, nhhph, nhhpp, al_ref, d_brin, d_Vqp, d_Uqp, d_out);
+        cudaDeviceSynchronize();
+        cudaMemcpy(out_vals, d_out, sizeof(double), cudaMemcpyDeviceToHost);
         cudaFree(d_out);
     }
 }
