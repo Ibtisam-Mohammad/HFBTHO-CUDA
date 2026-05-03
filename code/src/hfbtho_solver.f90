@@ -2110,9 +2110,10 @@ Contains
 		                       block_hfbdiag_wel_selected_scalar_device_source, &
 			                       block_hfbdiag_wel_selected_scalar_cpu_shadow, &
 			                       block_hfbdiag_wel_selected_scalar_cpu_source, &
-			                       block_hfbdiag_wel_alambda_aggregate_sync, &
+                               block_hfbdiag_wel_alambda_aggregate_sync, &
                                block_hfbdiag_wel_device_alambda, block_device_alambda_active, &
                                block_hfbdiag_wel_device_alambda_cpu_order, &
+                               block_hfbdiag_wel_device_alambda_refine_reset, &
                                block_device_alambda_pack_active, block_device_alambda_pack_valid, &
 	                           block_hfbdiag_wel_row1b_consumer_trace, &
 	                       block_selected_scalar_alambda_ready, &
@@ -2134,6 +2135,7 @@ Contains
 	                qpvec_max_neg,qpvec_max_neg_swap,qpvec_col_diff, al_ref_hfb, gpu_sum_pn, gpu_emin, gpu_alnorm, trace_loop_seconds, trace_diag_seconds, &
 	                trace_gpu_seconds, trace_cpu_seconds, qpvec_column_shadow_pn, qpvec_column_shadow_eval, qpvec_column_cpu_pn, &
 	                qpvec_column_max_u, qpvec_column_max_v, qpvec_column_max_uv, qpvec_column_dot, qpvec_column_sign, &
+	                block_device_alambda_pre_al, &
                     thermal_trace_max_v, thermal_trace_max_u, thermal_trace_max_ft, thermal_trace_delta, &
                     thermal_contrib_max_term_delta, thermal_contrib_max_cum_delta, thermal_contrib_max_input_delta, &
                     thermal_contrib_cpu_s1, thermal_contrib_cpu_s2, thermal_contrib_cpu_rk, thermal_contrib_cpu_ak, &
@@ -2310,6 +2312,7 @@ Contains
 			    block_hfbdiag_wel_alambda_aggregate_sync = .False.
 			    block_hfbdiag_wel_device_alambda = .False.
 			    block_hfbdiag_wel_device_alambda_cpu_order = .False.
+			    block_hfbdiag_wel_device_alambda_refine_reset = .False.
 			    block_device_alambda_active = .False.
 			    block_device_alambda_pack_active = .False.
 			    block_device_alambda_pack_valid = .False.
@@ -2534,6 +2537,18 @@ Contains
 	        End If
 	        block_hfbdiag_wel_device_alambda_cpu_order = &
 	             block_hfbdiag_wel_device_alambda_cpu_order .And. block_hfbdiag_wel_device_alambda
+	        Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA_REFINE_RESET', &
+	             Value=block_brin_env, Status=block_brin_env_status)
+	        If(block_brin_env_status == 0) Then
+	           block_brin_env = Adjustl(block_brin_env)
+	           block_hfbdiag_wel_device_alambda_refine_reset = block_brin_env(1:1) == '1' .Or. &
+	                block_brin_env(1:1) == 'T' .Or. block_brin_env(1:1) == 't' .Or. &
+	                block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+	        End If
+	        block_hfbdiag_wel_device_alambda_refine_reset = &
+	             block_hfbdiag_wel_device_alambda_refine_reset .And. &
+	             block_hfbdiag_wel_device_alambda .And. &
+	             block_hfbdiag_wel_selected_scalar_alambda_refine
 	        Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_ROW1B_CONSUMER_TRACE', &
              Value=block_brin_env, Status=block_brin_env_status)
         If(block_brin_env_status == 0) Then
@@ -5595,6 +5610,7 @@ Contains
 	                ierror_info(ierror_flag) = 'STOP: HFB109 device ALambda requires active-order resident QP scalar metadata'
 	                Return
 	             End If
+	             block_device_alambda_pre_al = al
 	             Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,blok1k2d(it), &
 	                  block_hfbdiag_wel_device_alambda_cpu_order)
 	             If(block_hfbdiag_wel_qp_bridge_trace .And. ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter))) Then
@@ -5623,6 +5639,24 @@ Contains
 	          If(block_hfbdiag_wel_selected_scalar_alambda_refine .And. &
 	               block_selected_scalar_alambda_ready .And. block_selected_scalar_alambda_idx >= 1 .And. &
 	               block_selected_scalar_alambda_idx <= kl) Then
+	             If(block_hfbdiag_wel_device_alambda_refine_reset .And. block_device_alambda_active) Then
+	                If(block_hfbdiag_wel_qp_bridge_trace .And. ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter))) Then
+	                   Write(*,'(a,8(a,i0,1x),7(a,l1,1x),4(a,es24.16,1x))') '[HFB109_ALAMBDA_REFINE_RESET]', &
+	                        'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
+	                        'blocked_k=', blok1k2d(it), 'selected=', blo123d(it), &
+	                        'nkblo_ini=', nkblo_INI(it,1), 'keyblo=', keyblo(it), &
+	                        'device_alambda=', block_hfbdiag_wel_device_alambda, &
+	                        'refine_reset=', block_hfbdiag_wel_device_alambda_refine_reset, &
+	                        'active=', block_device_alambda_active, &
+	                        'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+	                        'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
+	                        'scalar_refine=', block_hfbdiag_wel_selected_scalar_alambda_refine, &
+	                        'pre_device_al=', block_device_alambda_pre_al, 'post_device_al=', al, &
+	                        'ala_before=', ala(it), 'sumnz=', sumnz(it)
+	                   Call Flush(6)
+	                End If
+	                al = block_device_alambda_pre_al
+	             End If
 	             block_selected_scalar_source_er = al
 	             block_selected_scalar_source_dr = Abs(block_selected_scalar_source_eval)
 	             block_alambda_corrected_er = block_selected_scalar_source_er
