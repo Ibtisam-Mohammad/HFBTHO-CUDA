@@ -1,0 +1,113 @@
+{
+  "issue": "HFB-109",
+  "date_utc": "2026-05-03",
+  "baseline_commit": "814964fa9b7e677af55a96e8d78e7400c720b219",
+  "status": "validated_rejected_bounded_gate",
+  "summary": "A default-off HFB-109 device-ALambda/current-lambda gate was added behind the unsafe blocking/WEL no-takeover path. The first raw device-ALambda attempt exposed that the resident QP scalar metadata is not packed in active kl order for the blocked no-takeover path; the final source therefore fails closed with an explicit HFB109_DEVICE_ALAMBDA_GATE instead of letting ALambda_gpu_zero_temp consume an incomplete scalar spectrum.",
+  "source_changes": {
+    "file": "code/src/hfbtho_solver.f90",
+    "new_opt_in": "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA=1",
+    "gates": [
+      "HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_METADATA=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1",
+      "existing unsafe HFB-101/HFB-109 blocking/WEL opt-in stack"
+    ],
+    "implementation": [
+      "Passes the selected active blocked index blok1k2d(it) into ALambda_gpu_zero_temp for the blocked metadata path.",
+      "Adds [BLOCK_DEVICE_ALAMBDA] for successful opt-in ownership evidence.",
+      "Adds [HFB109_DEVICE_ALAMBDA_GATE] fail-closed behavior when active-order resident QP scalar metadata is not ready."
+    ],
+    "default_behavior": "unchanged",
+    "production_promotion": false
+  },
+  "commands": {
+    "status_before": "git status --short",
+    "build_1": "make -C code/src all USE_GPU=1 -B",
+    "cr50_smoke_1": "python tools/gpu_serial_run.py --name hfb109-device-alambda-v1-cr50-smoke -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb109_device_alambda_v1_cr50_smoke_20260503",
+    "cr51_guarded_1": "python tools/gpu_serial_run.py --name hfb109-device-alambda-v1-cr51-guarded -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb109_device_alambda_v1_cr51_guarded_20260503",
+    "cr51_optin_1": "python tools/gpu_serial_run.py --name hfb109-device-alambda-v1-cr51-optin -- env ... HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA=1 ... python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb109_device_alambda_v1_cr51_optin_20260503",
+    "build_2": "git diff --check && make -C code/src all USE_GPU=1 -B",
+    "cr50_smoke_2": "python tools/gpu_serial_run.py --name hfb109-device-alambda-gate-v2-cr50-smoke -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb109_device_alambda_gate_v2_cr50_smoke_20260503",
+    "cr51_guarded_2": "python tools/gpu_serial_run.py --name hfb109-device-alambda-gate-v2-cr51-guarded -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb109_device_alambda_gate_v2_cr51_guarded_20260503",
+    "cr51_optin_2": "python tools/gpu_serial_run.py --name hfb109-device-alambda-gate-v2-cr51-optin -- env ... HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA=1 ... python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb109_device_alambda_gate_v2_cr51_optin_20260503",
+    "truth_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb109_device_alambda_gate_v2_cr51_optin_20260503/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb109_device_alambda_gate_v2_cr51_guarded_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run device_alambda=audit_runs/hfb109_device_alambda_gate_v2_cr51_optin_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "validation": {
+    "build": {
+      "status": "passed",
+      "notes": "Existing CUDA unused-variable warnings only."
+    },
+    "cr50_smoke": {
+      "output_root": "audit_runs/hfb109_device_alambda_gate_v2_cr50_smoke_20260503",
+      "status": "ended_without_errors",
+      "elapsed_sec": 20.5,
+      "energy": -542.724909,
+      "rows": "75/0",
+      "h2d_mib": 0.186,
+      "d2h_mib": 20.232,
+      "gpu_shape": "sustained"
+    },
+    "guarded_cr51": {
+      "output_root": "audit_runs/hfb109_device_alambda_gate_v2_cr51_guarded_20260503",
+      "status": "ended_without_errors",
+      "rows": "106/106",
+      "row_status": 0,
+      "tail": "42N",
+      "energy_diff": 0.0,
+      "elapsed_sec": 9.8,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "gpu_shape": "tiny_bursts",
+      "final_observables": "clean",
+      "components": "clean"
+    },
+    "optin_cr51": {
+      "output_root": "audit_runs/hfb109_device_alambda_gate_v2_cr51_optin_20260503",
+      "status": "error_marker_seen",
+      "error": "STOP: HFB109 device ALambda requires active-order resident QP scalar metadata",
+      "gate_line": "[HFB109_DEVICE_ALAMBDA_GATE] iter=1 it=1 inner=1 kl=165 blocked_k=67 selected=2 nkblo_ini=3 keyblo=1 device_alambda=T use_device=T qp_sync=T no_takeover_metadata=T scalar_metadata_ready=F al_ref=-9.7830395568042299 sumnz=0.84397604130789006 ala_before=-9.7830395568042299",
+      "rows": "63/106",
+      "row_status": 1,
+      "first_common_row_diff": "none over 63 emitted rows; run stops before CPU tail",
+      "tail": "0N versus CPU/guarded 42N",
+      "energy_diff": 10.014541,
+      "elapsed_sec": 9.1,
+      "cpu_baseline_sec": 9.2,
+      "h2d_mib": 8.434,
+      "d2h_mib": 0.124,
+      "gpu_shape": "bursty",
+      "no_nan": true,
+      "final_observables": "partial/error output; overall observable max diff versus CPU is 7.795e+01 from finite_range_total",
+      "components": "partial/error output; total energy differs by +1.0014541e+01 and finite-range total by 7.795e+01",
+      "qp_bridge_counts": {
+        "hfbdiag.qp_u_columns": "0.019 MiB / 17x",
+        "hfbdiag.qp_v_columns": "0.019 MiB / 17x",
+        "hfb101.selected_qp_column_u": "one selected-column event before gate",
+        "hfb101.selected_qp_column_v": "one selected-column event before gate",
+        "hfb101.selected_scalar_source": "one selected-scalar event before gate"
+      },
+      "top_transfers": [
+        "H2D:hfb101.pack_geometry.qhla 2.014 MiB/1x",
+        "H2D:hfb101.pack_geometry.fi2d 2.014 MiB/1x",
+        "H2D:hfb101.pack_geometry.fi1z 2.014 MiB/1x"
+      ]
+    }
+  },
+  "superseded_pre_gate_attempt": {
+    "output_root": "audit_runs/hfb109_device_alambda_v1_cr51_optin_20260503",
+    "status": "error_marker_seen",
+    "finding": "Before the explicit gate, ALambda_gpu_zero_temp consumed incomplete/non-active-order resident scalar metadata and failed to converge with Low accuracy=4.9998 -22 for N,Z. This is superseded by the fail-closed v2 gate evidence."
+  },
+  "conclusion": {
+    "accepted": false,
+    "promotion": false,
+    "bounded_progress": "The first missing HFB-109 ownership slice is now explicit: the blocked no-takeover path does not publish active-order resident QP scalar metadata for the ALambda/current-lambda reduction.",
+    "why_rejected": [
+      "HFB-109 opt-in stops on the new fail-closed gate at iter=1 inner=1.",
+      "Strict rows, row 1B parity, tail 42N, final observables/components, and current lambda acceptance are not reached.",
+      "This is not a residency repair or promotion path."
+    ],
+    "next_blocker": "Implement active-order resident QP scalar metadata packing for the blocked no-takeover WEL path, including selected blocked-state handling, so device ALambda can consume the same coherent active tuple that CPU ALambda receives without host allhfb or full-column QP D2H."
+  }
+}

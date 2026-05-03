@@ -2108,10 +2108,11 @@ Contains
 		                       block_hfbdiag_wel_selected_scalar_coherent, &
 		                       block_hfbdiag_wel_selected_scalar_rayleigh, &
 		                       block_hfbdiag_wel_selected_scalar_device_source, &
-		                       block_hfbdiag_wel_selected_scalar_cpu_shadow, &
-		                       block_hfbdiag_wel_selected_scalar_cpu_source, &
-		                       block_hfbdiag_wel_alambda_aggregate_sync, &
-                           block_hfbdiag_wel_row1b_consumer_trace, &
+			                       block_hfbdiag_wel_selected_scalar_cpu_shadow, &
+			                       block_hfbdiag_wel_selected_scalar_cpu_source, &
+			                       block_hfbdiag_wel_alambda_aggregate_sync, &
+                               block_hfbdiag_wel_device_alambda, block_device_alambda_active, &
+	                           block_hfbdiag_wel_row1b_consumer_trace, &
 	                       block_selected_scalar_alambda_ready, &
 	                       block_selected_scalar_device_source_valid, &
 	                       block_selected_column_bridge_active
@@ -2303,9 +2304,11 @@ Contains
 		    block_hfbdiag_wel_selected_scalar_rayleigh = .False.
 		    block_hfbdiag_wel_selected_scalar_device_source = .False.
 		    block_hfbdiag_wel_selected_scalar_cpu_shadow = .False.
-		    block_hfbdiag_wel_selected_scalar_cpu_source = .False.
-		    block_hfbdiag_wel_alambda_aggregate_sync = .False.
-        block_hfbdiag_wel_row1b_consumer_trace = .False.
+			    block_hfbdiag_wel_selected_scalar_cpu_source = .False.
+			    block_hfbdiag_wel_alambda_aggregate_sync = .False.
+			    block_hfbdiag_wel_device_alambda = .False.
+			    block_device_alambda_active = .False.
+	        block_hfbdiag_wel_row1b_consumer_trace = .False.
 		    block_selected_scalar_alambda_ready = .False.
 	    block_alambda_trace_active = .False.
 	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PRE_HFBDIAG_SYNC', &
@@ -2502,11 +2505,21 @@ Contains
 		            block_brin_env(1:1) == 'T' .Or. block_brin_env(1:1) == 't' .Or. &
 		            block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
 		    End If
-		    block_hfbdiag_wel_alambda_aggregate_sync = &
-		         block_hfbdiag_wel_alambda_aggregate_sync .And. &
-		         block_hfbdiag_wel_no_takeover_selected_scalar_alambda .And. &
-		         block_hfbdiag_wel_selected_scalar_source
-        Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_ROW1B_CONSUMER_TRACE', &
+			    block_hfbdiag_wel_alambda_aggregate_sync = &
+			         block_hfbdiag_wel_alambda_aggregate_sync .And. &
+			         block_hfbdiag_wel_no_takeover_selected_scalar_alambda .And. &
+			         block_hfbdiag_wel_selected_scalar_source
+	        Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA', &
+	             Value=block_brin_env, Status=block_brin_env_status)
+	        If(block_brin_env_status == 0) Then
+	           block_brin_env = Adjustl(block_brin_env)
+	           block_hfbdiag_wel_device_alambda = block_brin_env(1:1) == '1' .Or. &
+	                block_brin_env(1:1) == 'T' .Or. block_brin_env(1:1) == 't' .Or. &
+	                block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+	        End If
+	        block_hfbdiag_wel_device_alambda = block_hfbdiag_wel_device_alambda .And. &
+	             block_hfbdiag_wel_no_takeover_metadata .And. block_hfbdiag_wel_alambda_scalar
+	        Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_ROW1B_CONSUMER_TRACE', &
              Value=block_brin_env, Status=block_brin_env_status)
         If(block_brin_env_status == 0) Then
            block_brin_env = Adjustl(block_brin_env)
@@ -5397,13 +5410,47 @@ Contains
                 Return
              End If
           End Do
-          If(hfbdiag_trace_enabled_local) Then
-             Call system_clock(trace_diag_start, trace_count_rate)
-             Write(*,'(a,4(a,i0,1x),2(a,es13.5,1x))') '[HFBDIAG_TRACE] alambda_start', ' iter=', iiter, ' it=', it, &
-                  ' inner=', inner(it), ' kl=', kl, ' al_in=', al, ' sumnz=', sumnz(it)
-             Call Flush(6)
-          End If
-          Call ALambda(al,it,kl)
+	          If(hfbdiag_trace_enabled_local) Then
+	             Call system_clock(trace_diag_start, trace_count_rate)
+	             Write(*,'(a,4(a,i0,1x),2(a,es13.5,1x))') '[HFBDIAG_TRACE] alambda_start', ' iter=', iiter, ' it=', it, &
+	                  ' inner=', inner(it), ' kl=', kl, ' al_in=', al, ' sumnz=', sumnz(it)
+	             Call Flush(6)
+	          End If
+	          block_device_alambda_active = block_hfbdiag_wel_device_alambda .And. &
+	               block_alambda_scalar_fill .And. C_Associated(d_qp_pn_active) .And. &
+	               C_Associated(d_qp_eval_active) .And. (blok1k2d(it) >= 1) .And. &
+	               (blok1k2d(it) <= kl)
+	          If(block_device_alambda_active) Then
+	             If(.Not. gpu_state_qp_scalar_metadata_is_ready(it)) Then
+	                Write(*,'(a,8(a,i0,1x),5(a,l1,1x),3(a,es24.16,1x))') '[HFB109_DEVICE_ALAMBDA_GATE]', &
+	                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
+	                     'blocked_k=', blok1k2d(it), 'selected=', blo123d(it), &
+	                     'nkblo_ini=', nkblo_INI(it,1), 'keyblo=', keyblo(it), &
+	                     'device_alambda=', block_hfbdiag_wel_device_alambda, &
+	                     'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+	                     'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
+	                     'scalar_metadata_ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
+	                     'al_ref=', al_ref_hfb, 'sumnz=', sumnz(it), 'ala_before=', ala(it)
+	                ierror_flag = ierror_flag + 1
+	                ierror_info(ierror_flag) = 'STOP: HFB109 device ALambda requires active-order resident QP scalar metadata'
+	                Return
+	             End If
+	             Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,blok1k2d(it))
+	             If(block_hfbdiag_wel_qp_bridge_trace .And. ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter))) Then
+	                Write(*,'(a,8(a,i0,1x),5(a,l1,1x),5(a,es24.16,1x))') '[BLOCK_DEVICE_ALAMBDA]', &
+	                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
+	                     'blocked_k=', blok1k2d(it), 'selected=', blo123d(it), &
+	                     'nkblo_ini=', nkblo_INI(it,1), 'keyblo=', keyblo(it), &
+	                     'device_alambda=', block_hfbdiag_wel_device_alambda, &
+	                     'active=', block_device_alambda_active, 'use_device=', use_device_hfb_build, &
+	                     'qp_sync=', qpvec_device_sync_enabled, 'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
+	                     'al_ref=', al_ref_hfb, 'al_out=', al, 'sumnz=', sumnz(it), &
+	                     'ala_before=', ala(it), 'si=', si
+	                Call Flush(6)
+	             End If
+	          Else
+	             Call ALambda(al,it,kl)
+	          End If
 	          If(hfbdiag_trace_enabled_local) Then
 	             Call system_clock(trace_diag_end)
 	             trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
@@ -5463,7 +5510,7 @@ Contains
                   ' inner=', inner(it), ' kl=', kl, ' al_in=', al, ' sumnz=', sumnz(it)
              Call Flush(6)
           End If
-          Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active)
+	          Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr)
           If(hfbdiag_trace_enabled_local) Then
              Call system_clock(trace_diag_end)
              trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
@@ -6268,12 +6315,12 @@ Contains
   !> Zero-temperature GPU-assisted chemical-potential search based on
   !> device-resident qp scalar metadata.
   !=======================================================================
-  Subroutine ALambda_gpu_zero_temp(al,it,kl,al_ref,d_pn_all,d_qp_eval_all)
+  Subroutine ALambda_gpu_zero_temp(al,it,kl,al_ref,d_pn_all,d_qp_eval_all,blocked_k)
     Use HFBTHO_GPU, Only : gpu_qp_alambda_zero_temp_metadata
     Use, Intrinsic :: ISO_C_BINDING
     Use HFBTHO, Only : tz, do_print, iter_fail, ierror_flag, ierror_info
 
-    Integer(ipr), Intent(In) :: it, kl
+    Integer(ipr), Intent(In) :: it, kl, blocked_k
     Real(pr), Intent(Inout) :: al
     Real(pr), Intent(In) :: al_ref
     Type(C_PTR), Intent(In) :: d_pn_all, d_qp_eval_all
@@ -6284,7 +6331,7 @@ Contains
 
     xinf=-1000.0_pr; xsup=1000.0_pr; esup=one
     Do lit=1,500
-       Call gpu_qp_alambda_zero_temp_metadata(kl, 0_ipr, al_ref, al, d_pn_all, d_qp_eval_all, sn, dez)
+       Call gpu_qp_alambda_zero_temp_metadata(kl, blocked_k, al_ref, al, d_pn_all, d_qp_eval_all, sn, dez)
        ez=sn-tz(it)
        absez=Abs(ez)/tz(it)
        If(ez < zero) Then
