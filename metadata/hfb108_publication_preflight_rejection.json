@@ -1,0 +1,110 @@
+{
+  "issue": "HFB-108",
+  "title": "Execute final all-Gogny publication promotion campaign",
+  "created_utc": "2026-05-03T09:24:24Z",
+  "classification": "publication campaign preflight rejection; no long campaign launched",
+  "preflight_source": "metadata/hfb112_hfb108_preflight_scope.json",
+  "commands": {
+    "build": "git diff --check && make -C code/src all USE_GPU=1 -B",
+    "coverage": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny > /tmp/hfb108_coverage.txt && rg 'Coverage gaps|missing_case|missing_reference|large-even-even|small-even-even|neck-fission|tho-projection|final-observables' /tmp/hfb108_coverage.txt",
+    "stable_core_dry_run": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --dry-run --output-root /tmp/hfb108_stable_core_dryrun_20260503",
+    "stream4_dry_run": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stream4-fast-large-candidate --dry-run --output-root /tmp/hfb108_stream4_dryrun_20260503",
+    "cpu_preflight": "python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb108_preflight_cr50_cpu_20260503",
+    "gpu_preflight": "python tools/gpu_serial_run.py --name hfb108-preflight-cr50 -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb108_preflight_cr50_cpu_20260503/cpu-gogny --output-root audit_runs/hfb108_preflight_cr50_gpu_20260503",
+    "summary_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb108_preflight_cr50_cpu_20260503/suite_summary.tsv --candidate-summary audit_runs/hfb108_preflight_cr50_gpu_20260503/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb108_preflight_cr50_cpu_20260503/cpu-gogny/cr50_d1s_n08_nocoul/thoout.dat --run gpu=audit_runs/hfb108_preflight_cr50_gpu_20260503/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat"
+  },
+  "build_result": {
+    "status": "passed",
+    "notes": "Build completed with existing CUDA unused-variable warnings. The rebuilt tracked binary code/src/hfbtho_gpu was restored before commit and is not part of evidence changes."
+  },
+  "coverage_result": {
+    "coverage_gaps": "0/25",
+    "status": "strict Gogny coverage represented",
+    "promotion_interpretation": "Coverage readiness alone is not publication-promotion evidence."
+  },
+  "dry_run_result": {
+    "stable_core": {
+      "cases": 37,
+      "fallback_expected": 29
+    },
+    "stream4_fast_large_candidate": {
+      "cases": 37,
+      "fallback_expected": 29
+    },
+    "decision": "Dry-run planning still contains too many fallback-boundary cases for direct publication promotion."
+  },
+  "cr50_preflight": {
+    "case": "cr50_d1s_n08_nocoul",
+    "cpu": {
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 18.4,
+      "energy": -542.724908,
+      "rows": 64,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "output_root": "audit_runs/hfb108_preflight_cr50_cpu_20260503"
+    },
+    "gpu": {
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.3,
+      "energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "52/64",
+      "row_status": 1,
+      "first_diff": "32B",
+      "cpu_tail": "62N",
+      "gpu_tail": "50N",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 93.8,
+      "gpu_max_mem_mib": 3415,
+      "h2d_mib": 0.177,
+      "d2h_mib": 14.055,
+      "top_transfers": [
+        "D2H:densit.ro:1.3MiB/52x",
+        "D2H:densit.tau:1.3MiB/52x",
+        "D2H:densit.dro:1.3MiB/52x"
+      ],
+      "residency_markers": [
+        "iter=1.. steady markers report brin=device, rkak=device, density=device, fields=device, broyden=gpu",
+        "gamdel_iter=0 reports field_path=host pack_fallback=yes brin_h2d_after_cpu_mix=yes broyden=cpu",
+        "steady iterations report pack_fallback=no, brout_d2h_for_cpu_mix=no, brin_h2d_after_cpu_mix=no"
+      ],
+      "output_root": "audit_runs/hfb108_preflight_cr50_gpu_20260503"
+    },
+    "final_observables": {
+      "overall_max_abs_diff_vs_cpu": "4.382e-08",
+      "total_energy_diff": 0.0,
+      "finite_range_direct_diff": 0.0,
+      "finite_range_exchange_diff": 0.0,
+      "finite_range_total_diff": 0.0,
+      "finite_range_pairing_diff": 0.0,
+      "lambda_ala_diff": 0.0,
+      "lambda_alast_diff": 0.0
+    },
+    "fatal_status": {
+      "cuda_error": false,
+      "cusolver_error": false,
+      "fatal_marker": false,
+      "nan_marker": false
+    }
+  },
+  "decision": {
+    "hfb108_full_campaign_allowed": false,
+    "reason": "The smallest current-source Cr50 preflight failed strict rows and tail behavior despite clean final observables/components and modest speedup.",
+    "long_cases_not_run": [
+      "sn120_n20_gogny_data",
+      "zr100_n20_gogny_nocoul",
+      "run_000014-style large D1S",
+      "heavy/deformed publication cases"
+    ],
+    "promotion_claim": false,
+    "follow_up_issue": {
+      "identifier": "HFB-113",
+      "linear_id": "3f04b0d5-df00-45c6-a64e-ea8e0cc5abc9",
+      "title": "Repair Cr50 D1S publication preflight row-tail and density D2H gate",
+      "state": "Ready",
+      "relation": "HFB-113 blocks HFB-108"
+    }
+  }
+}
