@@ -2112,6 +2112,7 @@ Contains
 			                       block_hfbdiag_wel_selected_scalar_cpu_source, &
 			                       block_hfbdiag_wel_alambda_aggregate_sync, &
                                block_hfbdiag_wel_device_alambda, block_device_alambda_active, &
+                               block_device_alambda_pack_active, block_device_alambda_pack_valid, &
 	                           block_hfbdiag_wel_row1b_consumer_trace, &
 	                       block_selected_scalar_alambda_ready, &
 	                       block_selected_scalar_device_source_valid, &
@@ -2308,6 +2309,8 @@ Contains
 			    block_hfbdiag_wel_alambda_aggregate_sync = .False.
 			    block_hfbdiag_wel_device_alambda = .False.
 			    block_device_alambda_active = .False.
+			    block_device_alambda_pack_active = .False.
+			    block_device_alambda_pack_valid = .False.
 	        block_hfbdiag_wel_row1b_consumer_trace = .False.
 		    block_selected_scalar_alambda_ready = .False.
 	    block_alambda_trace_active = .False.
@@ -2819,7 +2822,10 @@ Contains
 
        kl=0; emin=1000.0_pr; al=ala(it)
        al_ref_hfb = al
-       If(gpu_scalar_metadata_enabled) Call gpu_state_mark_qp_scalar_metadata_dirty(it)
+       If(gpu_scalar_metadata_enabled .Or. block_hfbdiag_wel_device_alambda) &
+            Call gpu_state_mark_qp_scalar_metadata_dirty(it)
+       block_device_alambda_pack_active = .False.
+       block_device_alambda_pack_valid = .False.
        !------------------------------------------------------------------
        !                          BLOCKING
        !------------------------------------------------------------------
@@ -5223,6 +5229,92 @@ Contains
           ierror_info(ierror_flag)='STOP: No blocking candidate found (2)!!!'
           Return
        End If
+       If((.Not. gpu_scalar_metadata_enabled) .And. block_hfbdiag_wel_device_alambda .And. &
+            block_hfbdiag_wel_no_takeover_metadata .And. block_hfbdiag_wel_alambda_scalar .And. &
+            blocking_hfbdiag_gpu_optin .And. block_hfbdiag_wel_device_unsafe .And. &
+            block_hfbdiag_wel_device_densit .And. qpvec_device_sync_enabled .And. &
+            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active) .And. &
+            (kl > 0) .And. (iparenti(it) /= 0) .And. &
+            (blok1k2d(it) >= 1) .And. (blok1k2d(it) <= kl)) Then
+          If(Allocated(qp_mirror_pn)) Deallocate(qp_mirror_pn)
+          If(Allocated(qp_mirror_eval)) Deallocate(qp_mirror_eval)
+          Allocate(qp_mirror_pn(kl), qp_mirror_eval(kl))
+          block_device_alambda_pack_valid = .True.
+          Do k=1,kl
+             ela = erhfb(k) - al_ref_hfb
+             eqpe = Sqrt(Max(zero, ela*ela + drhfb(k)*drhfb(k)))
+             If(eqpe > Tiny(one)) Then
+                pn = half * (one - ela / eqpe)
+             Else
+                pn = zero
+             End If
+             If((.Not. IEEE_IS_FINITE(eqpe)) .Or. (.Not. IEEE_IS_FINITE(pn)) .Or. &
+                  (pn < -Sqrt(Epsilon(one))) .Or. (pn > one + Sqrt(Epsilon(one)))) Then
+                block_device_alambda_pack_valid = .False.
+             End If
+             qp_mirror_eval(k) = eqpe
+             qp_mirror_pn(k) = Max(zero, Min(one, pn))
+          End Do
+          If(block_device_alambda_pack_valid) Then
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_copy_matrix_h2d(Int(kl, C_Int), 1_C_INT, qp_mirror_pn, d_qp_pn_active)
+             Call gpu_transfer_audit_end('hfb109.active_qp_scalar.pn', 'H2D', Int(kl, i8)*8_i8, audit_t0)
+             Call gpu_transfer_audit_begin(audit_t0)
+             Call gpu_copy_matrix_h2d(Int(kl, C_Int), 1_C_INT, qp_mirror_eval, d_qp_eval_active)
+             Call gpu_transfer_audit_end('hfb109.active_qp_scalar.eval', 'H2D', Int(kl, i8)*8_i8, audit_t0)
+             Call gpu_state_mark_qp_scalar_metadata_ready(it)
+             block_device_alambda_pack_active = .True.
+          Else
+             Write(*,'(a,8(a,i0,1x),5(a,l1,1x),4(a,es24.16,1x))') '[HFB109_ACTIVE_QP_SCALAR_PACK]', &
+                  'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
+                  'blocked_k=', blok1k2d(it), 'selected=', blo123d(it), &
+                  'nkblo_ini=', nkblo_INI(it,1), 'keyblo=', keyblo(it), &
+                  'valid=', block_device_alambda_pack_valid, &
+                  'device_alambda=', block_hfbdiag_wel_device_alambda, &
+                  'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+                  'ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
+                  'al_ref=', al_ref_hfb, 'sumnz=', sumnz(it), &
+                  'ala_before=', ala(it), 'emin=', emin
+             If(Allocated(qp_mirror_pn)) Deallocate(qp_mirror_pn)
+             If(Allocated(qp_mirror_eval)) Deallocate(qp_mirror_eval)
+             ierror_flag = ierror_flag + 1
+             ierror_info(ierror_flag) = 'STOP: HFB109 active-order QP scalar metadata pack invalid'
+             Return
+          End If
+          If(block_hfbdiag_wel_qp_bridge_trace .And. ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter))) Then
+             block_alambda_sel_er = zero
+             block_alambda_sel_dr = zero
+             block_alambda_sel_uk = zero
+             block_selected_scalar_source_eval = zero
+             block_selected_scalar_source_pn = zero
+             If(blok1k2d(it) >= 1 .And. blok1k2d(it) <= kl) Then
+                block_alambda_sel_er = erhfb(blok1k2d(it))
+                block_alambda_sel_dr = drhfb(blok1k2d(it))
+                block_alambda_sel_uk = uk(blok1k2d(it),it)
+                block_selected_scalar_source_eval = qp_mirror_eval(blok1k2d(it))
+                block_selected_scalar_source_pn = qp_mirror_pn(blok1k2d(it))
+             End If
+             Write(*,'(a,9(a,i0,1x),8(a,l1,1x),11(a,es24.16,1x))') '[HFB109_ACTIVE_QP_SCALAR_PACK]', &
+                  'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
+                  'blocked_k=', blok1k2d(it), 'selected=', blo123d(it), &
+                  'nkblo_ini=', nkblo_INI(it,1), 'keyblo=', keyblo(it), 'bytes=', kl*16, &
+                  'valid=', block_device_alambda_pack_valid, &
+                  'active=', block_device_alambda_pack_active, &
+                  'device_alambda=', block_hfbdiag_wel_device_alambda, &
+                  'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+                  'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
+                  'ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
+                  'al_ref=', al_ref_hfb, 'sumnz_raw=', sumnz(it), 'tz=', tz(it), &
+                  'ala_before=', ala(it), 'emin=', emin, &
+                  'sel_er=', block_alambda_sel_er, 'sel_dr=', block_alambda_sel_dr, &
+                  'sel_uk=', block_alambda_sel_uk, 'sel_eval=', block_selected_scalar_source_eval, &
+                  'sel_pn=', block_selected_scalar_source_pn, 'first_eval=', qp_mirror_eval(1), &
+                  'first_pn=', qp_mirror_pn(1)
+             Call Flush(6)
+          End If
+          If(Allocated(qp_mirror_pn)) Deallocate(qp_mirror_pn)
+          If(Allocated(qp_mirror_eval)) Deallocate(qp_mirror_eval)
+       End If
        If(gpu_scalar_metadata_enabled) Then
           Call gpu_qp_static_zero_temp_metadata(kl, d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, gpu_alnorm)
           emin = gpu_emin
@@ -5417,7 +5509,7 @@ Contains
 	             Call Flush(6)
 	          End If
 	          block_device_alambda_active = block_hfbdiag_wel_device_alambda .And. &
-	               block_alambda_scalar_fill .And. C_Associated(d_qp_pn_active) .And. &
+	               block_device_alambda_pack_active .And. C_Associated(d_qp_pn_active) .And. &
 	               C_Associated(d_qp_eval_active) .And. (blok1k2d(it) >= 1) .And. &
 	               (blok1k2d(it) <= kl)
 	          If(block_device_alambda_active) Then

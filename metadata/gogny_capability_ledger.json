@@ -2,11 +2,11 @@
   "schema_version": 1,
   "issue": "HFB-82",
   "latest_issue": "HFB-109",
-  "updated_utc": "2026-05-03T07:45:00Z",
+  "updated_utc": "2026-05-03T08:05:00Z",
   "latest_hfb109_evidence": {
-    "metadata": "metadata/hfb109_device_alambda_gate_probe.json",
-    "classification": "validated rejected device-ALambda gate",
-    "summary": "Default-off HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA=1 was added behind the unsafe blocking/WEL no-takeover path. Build passed; Cr50 smoke passed (20.5 s, H2D/D2H 0.186/20.232 MiB); guarded Cr51 stayed clean (106/106, tail 42N, energy diff 0, 9.8 s, H2D/D2H 0.000/0.000 MiB). The HFB-109 opt-in correctly fails closed at iter=1 inner=1 with [HFB109_DEVICE_ALAMBDA_GATE] because scalar_metadata_ready=F for blocked_k=67: rows 63/106, error_marker_seen, tail 0N versus CPU 42N, energy diff +10.014541, 9.1 s, H2D/D2H 8.434/0.124 MiB. Full-column QP D2H remains collapsed (hfbdiag.qp_u/v_columns each 0.019 MiB/17x), but strict rows, row 1B, final observables/components, and current-lambda acceptance are not reached. The next implementation slice is active-order resident QP scalar metadata packing for the blocked no-takeover WEL path, including selected blocked-state handling, so device ALambda can consume the same coherent active tuple as CPU ALambda without host allhfb or full-column QP D2H."
+    "metadata": "metadata/hfb109_active_qp_scalar_pack.json",
+    "classification": "validated rejected active-order scalar metadata pack",
+    "summary": "Default-off HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA=1 now packs active kl-order QP scalar metadata for the blocked no-takeover WEL path from the active ALambda tuple into resident d_qp_pn_active/d_qp_eval_active. Build passed; Cr50 smoke passed (21.6 s, H2D/D2H 0.188/21.306 MiB); guarded Cr51 stayed clean (106/106, tail 42N, energy diff 0, 9.3 s, H2D/D2H 0.000/0.000 MiB). The HFB-109 opt-in passes the previous HFB109_DEVICE_ALAMBDA_GATE and ends without solver errors, but remains rejected: 107/106 rows, first diff row 1B (si 1.09046364 vs CPU 1.09045831, energy -511.190112 vs -511.190010), tail 43N vs CPU 42N, current neutron lambda_ala -10.768070 vs CPU -10.577819, 26.9 s vs CPU 9.2 s, H2D/D2H 9.851/1.955 MiB. Final energy/components are clean at printed precision but lambda_ala final observable differs by 1.903e-01. Full-column QP D2H remains collapsed (hfbdiag.qp_u/v_columns each 0.019 MiB/17x), with new active scalar H2D labels hfb109.active_qp_scalar.pn/eval at 0.398 MiB/316x each. Next blocker: the selected-state/current-lambda trajectory that populates the active scalar tuple is still CPU-incompatible before row 1B; do not run more ALambda formula or stop-policy probes before repairing that deterministic tuple source."
   },
   "latest_hfb101_evidence": {
     "metadata": "metadata/hfb101_selected_scalar_trajectory_split.json",
