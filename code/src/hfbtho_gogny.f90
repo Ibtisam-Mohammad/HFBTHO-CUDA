@@ -348,7 +348,7 @@ Contains
     Logical :: read_wel_shadow_matrix_ready
     Logical :: read_wel_upstream_trace_active
     Logical :: read_wel_feedback_trace_active
-    Logical :: hfb106_d1_device_field_requested, hfb106_d1p_device_field_requested
+    Logical :: hfb106_d1_device_field_requested, hfb106_d1p_device_field_requested, hfb106_d1n_device_field_requested
     Logical :: block_residual_broyden_field_requested
     Logical :: block_gamdel_producer_trace_requested
     Logical :: block_gamdel_producer_trace_active
@@ -419,6 +419,7 @@ Contains
     read_wel_feedback_trace_active = .False.
     hfb106_d1_device_field_requested = .False.
     hfb106_d1p_device_field_requested = .False.
+    hfb106_d1n_device_field_requested = .False.
     block_residual_broyden_field_requested = .False.
     block_gamdel_producer_trace_requested = .False.
     block_gamdel_producer_trace_active = .False.
@@ -558,6 +559,17 @@ Contains
                icou == 0 .And. (.Not. read_wel_case) .And. numberCons == 0 .And. (.Not. Any(nkblo_INI /= 0))
        End Select
     End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB106_D1N_DEVICE_FIELD', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          hfb106_d1n_device_field_requested = Trim(skyrme) == 'D1N' .And. icou == 0 .And. &
+               (.Not. read_wel_case) .And. numberCons == 0 .And. (.Not. Any(nkblo_INI /= 0))
+       End Select
+    End If
     If(hfb106_d1_device_field_requested) Then
        use_gpu_gogny_path = .True.
        Write(*,'(a,1x,a,i0,1x,a,a)') '[HFB106_D1_DEVICE_FIELD]', 'iter=', iiter, &
@@ -570,11 +582,18 @@ Contains
             'force=', Trim(skyrme)
        Call Flush(6)
     End If
+    If(hfb106_d1n_device_field_requested) Then
+       use_gpu_gogny_path = .True.
+       Write(*,'(a,1x,a,i0,1x,a,a)') '[HFB106_D1N_DEVICE_FIELD]', 'iter=', iiter, &
+            'force=', Trim(skyrme)
+       Call Flush(6)
+    End If
     ! The production finite-range GPU path has D1S validation evidence only.
     ! Other Gogny force families may still be shadowed for diagnostics, but
     ! must not become authoritative until they have their own CPU/GPU gates.
     If(Trim(skyrme) /= 'D1S' .And. (.Not. gogny_gpu_shadow) .And. (.Not. read_wel_device_field_enabled) .And. &
-         (.Not. hfb106_d1_device_field_requested) .And. (.Not. hfb106_d1p_device_field_requested)) &
+         (.Not. hfb106_d1_device_field_requested) .And. (.Not. hfb106_d1p_device_field_requested) .And. &
+         (.Not. hfb106_d1n_device_field_requested)) &
        use_gpu_gogny_path = .False.
     ! Blocking needs its own selected-candidate/overlap validation before the
     ! finite-range field kernel can be authoritative in production.

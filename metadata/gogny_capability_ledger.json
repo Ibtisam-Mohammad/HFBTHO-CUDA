@@ -2,11 +2,11 @@
   "schema_version": 1,
   "issue": "HFB-82",
   "latest_issue": "HFB-106",
-  "updated_utc": "2026-05-03T09:55:00Z",
+  "updated_utc": "2026-05-03T10:25:00Z",
   "latest_hfb106_evidence": {
-    "metadata": "metadata/hfb106_d1p_device_field_repair.json",
-    "classification": "D1p device-field component repair; not default promotion",
-    "summary": "HFB-106 now has D1 and D1p component-clean default-off force-family candidates. The latest slice added HFBTHO_HFB106_D1P_DEVICE_FIELD=1 plus HFBTHO_HFB106_D1P_EXPECT_TRACE=1 for representative Cr50 D1p no-Coulomb, zero-temperature, unconstrained, nonblocking validation. Build passed. D1p CPU baseline is clean (5.2 s, ehfb=-456.489268, rows 24/0, H2D/D2H 0.000/0.000 MiB); guarded GPU stays clean (5.4 s, 24/24, energy diff 0, H2D/D2H 2.000/6.454 MiB). The D1p opt-in confirmation is row/component/final clean: 24/24, row_status 0, energy diff 0, finite-range direct/exchange/total/pairing clean, observable max diff 3.388e-11, sustained GPU, 5.8 s versus CPU 5.2 s, H2D/D2H 0.491/6.536 MiB. Steady B iterations keep device field/pack/GPU-Broyden ownership with no CPU-mix brout/brin traffic, but final reporting still includes final-only hfb106.d1p.final_expect_rkak.rk/ak H2D (0.162 MiB/1x each) and final no-mix D2H, and the candidate is slower than CPU. This is bounded D1p progress, not non-D1S default promotion; D1N and READ remain unvalidated."
+    "metadata": "metadata/hfb106_d1n_device_field_repair.json",
+    "classification": "D1N device-field component repair; not default promotion",
+    "summary": "HFB-106 now has D1, D1p, and D1N component-clean default-off built-in force-family candidates. The latest slice added HFBTHO_HFB106_D1N_DEVICE_FIELD=1 plus HFBTHO_HFB106_D1N_EXPECT_TRACE=1 for representative Cr50 D1N no-Coulomb, zero-temperature, unconstrained, nonblocking validation. Build passed. D1N CPU baseline is clean (5.8 s, ehfb=-532.176579, rows 26/0, H2D/D2H 0.000/0.000 MiB); guarded GPU stays clean (5.9 s, 26/26, energy diff 0, H2D/D2H 2.164/6.991 MiB). The D1N opt-in trace is row/component/final clean: 26/26, row_status 0, energy diff 0, finite-range direct/exchange/total/pairing clean, observable max diff 2.512e-11, sustained GPU, 6.2 s versus CPU 5.8 s, H2D/D2H 0.492/7.073 MiB. Steady B iterations keep device field/pack/GPU-Broyden ownership with no CPU-mix brout/brin traffic, but final reporting still includes final-only hfb106.d1n.final_expect_rkak.rk/ak H2D (0.162 MiB/1x each) and final no-mix D2H, and the candidate is slower than CPU. This is bounded D1N progress, not non-D1S default promotion. HFB-110 was created as the explicit READ/WEL follow-up because READ is restart/WEL-seeded and cannot inherit D1/D1p/D1N evidence."
   },
   "latest_hfb107_evidence": {
     "metadata": "metadata/hfb107_cr50_preflight_rejection.json",
@@ -163,12 +163,12 @@
     ],
     "rejected_boundaries": [
       "D1 unguarded D1S-promoted GPU finite-range field path is physics-wrong despite row-shape agreement.",
-      "HFB-106 narrow default-off D1 and D1p device-field candidates are now representative Cr50 row/component/final clean, but both remain slower than CPU and still have final-only rk/ak H2D plus final no-mix reporting D2H.",
-      "D1/D1p/D1N fallback-only evidence cannot be counted as GPU residency or speedup.",
+      "HFB-106 narrow default-off D1, D1p, and D1N device-field candidates are now representative Cr50 row/component/final clean, but all remain slower than CPU and still have final-only rk/ak H2D plus final no-mix reporting D2H.",
+      "D1/D1p/D1N fallback-only evidence and component-clean opt-ins without speedup/final-transfer cleanup cannot be counted as promoted GPU residency.",
       "READ/WEL default-off device-loop traces remain strict-row drifting or policy-blocked and slower.",
       "Future finite-range parameter sets cannot inherit D1S or built-in non-D1S evidence."
     ],
-    "next_gate": "Use the D1/D1p final expect handoff repairs as component-clean built-in force-family baselines, but do not promote non-D1S defaults: classify or remove final-only rk/ak H2D/no-mix reporting D2H and require separate D1N and READ strict row/component/timing/residency evidence."
+    "next_gate": "Use the D1/D1p/D1N final expect handoff repairs as component-clean built-in force-family baselines, but do not promote non-D1S defaults: classify or remove final-only rk/ak H2D/no-mix reporting D2H and require separate READ/WEL strict row/component/timing/residency evidence through HFB-110."
   },
   "publication_promotion_gate": {
     "issue": "HFB-94",
@@ -233,7 +233,7 @@
       "speedup_evidence": false,
       "default_promotion": false,
       "evidence": "HFB-8: CPU baseline and guarded GPU fallback are row/final-observable clean; unguarded D1S-promoted finite-range path is physics-wrong for D1. HFB-84 closes the promotion matrix by rejecting D1 promotion from fallback-only evidence. HFB-106 adds a narrow default-off HFBTHO_HFB106_D1_DEVICE_FIELD=1 gate that reaches steady device field/pack/GPU-Broyden ownership. Same-input iteration-1 finite-range shadow and BRPACK shadow are roundoff-clean. The HFBTHO_HFB106_D1_EXPECT_TRACE=1 discriminator showed D1 force parameters and steady-loop device trace products are clean, while final lpr=1 initially consumed stale last-steady device finite-range direct/exchange values (-1757.3256099924949/-1138.5471382974824) instead of guarded final values (-1707.9993428389334/-1109.5023116979157). HFB-106 now repairs representative Cr50 D1 final expect components by publishing final rk/ak to resident device state before expect(lpr=1): opt-in confirmation is 24/24 row-clean, energy diff 0, finite-range direct/exchange/total/pairing clean, observable max diff 1.580e-11, sustained GPU, 6.0 s versus CPU 5.6 s, H2D/D2H 0.491/6.536 MiB. This remains unpromoted because it is slower and includes final-only rk/ak H2D and final no-mix D2H/reporting traffic.",
-      "next_gate": "Classify or remove the final-only rk/ak H2D/no-mix reporting D2H before any D1 promotion claim; D1p now has matching representative evidence, while D1N and READ still require force-specific validation."
+      "next_gate": "Classify or remove the final-only rk/ak H2D/no-mix reporting D2H before any D1 promotion claim; D1p and D1N now have matching representative evidence, while READ requires separate HFB-110 validation."
     },
     {
       "id": "force_d1p",
@@ -248,7 +248,7 @@
       "speedup_evidence": false,
       "default_promotion": false,
       "evidence": "HFB-9: CPU baseline and guarded GPU fallback are row/final-observable clean. HFB-84 rejects D1p promotion from fallback-only evidence. HFB-106 adds a separate default-off HFBTHO_HFB106_D1P_DEVICE_FIELD=1 gate for representative Cr50 D1p no-Coulomb. The opt-in confirmation is row/component/final clean: 24/24, row_status 0, energy diff 0, finite-range direct/exchange/total/pairing clean, observable max diff 3.388e-11, sustained GPU, 5.8 s versus CPU 5.2 s, H2D/D2H 0.491/6.536 MiB. Steady B iterations use device fields/pack/GPU-Broyden with no CPU-mix brout/brin traffic, but final-only hfb106.d1p.final_expect_rkak H2D and final no-mix D2H remain, and there is no speedup.",
-      "next_gate": "Classify or remove final-only D1p rk/ak H2D/no-mix reporting D2H before any D1p promotion claim; proceed to D1N force-specific device-field validation next."
+      "next_gate": "Classify or remove final-only D1p rk/ak H2D/no-mix reporting D2H before any D1p promotion claim; D1N now has matching representative evidence, while READ requires separate HFB-110 validation."
     },
     {
       "id": "force_d1s",
@@ -269,15 +269,15 @@
       "target": "D1N",
       "case": "cr50_d1n_n08_nocoul",
       "coverage_status": "ready",
-      "capability_state": "fallback_boundary",
+      "capability_state": "opt_in_candidate",
       "classification": "unpromoted-gogny-force-family",
-      "support_tier": "unpromoted-runtime-fallback",
+      "support_tier": "default-off-force-family-candidate",
       "cpu_baseline": true,
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-10: CPU baseline and guarded GPU fallback are row/final-observable clean. HFB-84 rejects D1N promotion from fallback-only evidence.",
-      "next_gate": "Force-specific finite-range GPU field/component validation before any D1N promotion."
+      "evidence": "HFB-10: CPU baseline and guarded GPU fallback are row/final-observable clean. HFB-84 rejects D1N promotion from fallback-only evidence. HFB-106 adds a separate default-off HFBTHO_HFB106_D1N_DEVICE_FIELD=1 gate for representative Cr50 D1N no-Coulomb. The opt-in trace is row/component/final clean: 26/26, row_status 0, energy diff 0, finite-range direct/exchange/total/pairing clean, observable max diff 2.512e-11, sustained GPU, 6.2 s versus CPU 5.8 s, H2D/D2H 0.492/7.073 MiB. Steady B iterations use device fields/pack/GPU-Broyden with no CPU-mix brout/brin traffic, but final-only hfb106.d1n.final_expect_rkak H2D and final no-mix D2H remain, and there is no speedup.",
+      "next_gate": "Classify or remove final-only D1N rk/ak H2D/no-mix reporting D2H before any D1N promotion claim; route READ/WEL force-family ownership to HFB-110."
     },
     {
       "id": "force_read",
@@ -291,8 +291,8 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-61/HFB-64 establish CPU-authoritative READ seed handling and row-clean host-field fallback. HFB-66 is debug-only shadow evidence. HFB-67 through HFB-99 localize default-off opt-in row-tail drift; HFB-99 leaves a strict row-threshold/promotion-policy blocker. HFB-84 records the force-family promotion decision: READ remains CPU-owned/fallback and all device-loop evidence remains rejected for promotion. HFB-87 enforces that CPU-compatible READ/WEL Broyden numerics bridges are debug-only and cannot silently support production evidence.",
-      "next_gate": "Resolve or explicitly accept READ/WEL strict row-tail policy before any device field/Broyden promotion; require production evidence to identify whether normal device reductions or an explicit debug bridge were used."
+      "evidence": "HFB-61/HFB-64 establish CPU-authoritative READ seed handling and row-clean host-field fallback. HFB-66 is debug-only shadow evidence. HFB-67 through HFB-99 localize default-off opt-in row-tail drift; HFB-99 leaves a strict row-threshold/promotion-policy blocker. HFB-84 records the force-family promotion decision: READ remains CPU-owned/fallback and all device-loop evidence remains rejected for promotion. HFB-87 enforces that CPU-compatible READ/WEL Broyden numerics bridges are debug-only and cannot silently support production evidence. HFB-106 split READ/WEL force-family ownership to HFB-110 after D1/D1p/D1N representative opt-ins became component-clean.",
+      "next_gate": "Work HFB-110 for READ/WEL force-family GPU finite-range ownership; resolve or explicitly accept READ/WEL strict row-tail policy before any device field/Broyden promotion, and require production evidence to identify whether normal device reductions or an explicit debug bridge were used."
     }
   ],
   "physics_variants": [
