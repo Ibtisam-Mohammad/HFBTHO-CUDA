@@ -8521,13 +8521,14 @@ Contains
                                  block_hfbdiag_wel_device_unsafe_is_enabled, &
                                  block_hfbdiag_wel_device_density_shadow_is_enabled, &
                                  gogny_residual_point_trace_in_range, &
+                                 gogny_qp_trajectory_trace_in_range, gogny_qp_trajectory_trace_block_count, &
                                  i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
     Use HFBTHO_Gauss, Only : nghl,nleg,wdcori
     Use HFBTHO, Only : n00max,aka,ro,tau,dro,dj,nablar,nablaz,szfi,sfiz,srfi,sfir,nb,npr_INI,id,ia,Parity, &
                        bloblo,keyblo,ka,kd,y_opt,QHLA_opt,FI2D_opt,FI1Z_opt,FI1R_opt,ns,iiter,blo123d, &
                        switch_on_temperature,si,epsi,iError_in_HO,ro_normalization,drhoi,Sumnz,varmas, &
                        DNfactor,tz,icou,cou,RVqpN,RVqpP,RUqpN,RUqpP,KpwiP,KpwiN,KqpN,KqpP,fn_T,fp_T,debug_solver, &
-                       nkblo_INI, allibro
+                       nkblo_INI, allibro, REqpN, REqpP, ala
 
     Integer(ipr) :: nsa,k,i,nd,ihil,laplus
     Integer(ipr) :: imen,ib,im,it,J,JJ,JA,JN,k0,k1,k2,ibiblo
@@ -8560,12 +8561,17 @@ Contains
     Real(pr) :: OMPPFIDZ(ndxmax),OMPPFIUD2N(ndxmax),OMPPFIDD2N(ndxmax)
     Real(pr), Allocatable :: OMPAN(:),OMPANK(:),f_T(:),f1_T(:)
     Real(pr) :: dnrm2
-    Logical :: block_density_trace_active, gogny_cpu_densit_qp_trace
+    Logical :: block_density_trace_active, gogny_cpu_densit_qp_trace, gogny_qp_trajectory_trace
     Integer(ipr) :: block_density_trace_ihli
     Integer(ipr) :: trace_n_states_common, trace_it, trace_nuv, trace_n_states
     Integer(i8) :: trace_kpwi_sum, trace_kqp_sum
     Real(pr) :: trace_rv_abs, trace_ru_abs, trace_rv_sq, trace_ru_sq
     Real(pr) :: trace_ft_abs, trace_ft_sq
+    Integer(ipr) :: qp_trace_block_limit, qp_trace_ib, qp_trace_nd, qp_trace_k1, qp_trace_k2
+    Integer(ipr) :: qp_trace_kmid, qp_trace_k, qp_trace_kpwi, qp_trace_kqp, qp_trace_local_k
+    Integer(ipr) :: qp_trace_start_idx, qp_trace_end_idx, qp_trace_nvals
+    Real(pr) :: qp_trace_v_sum, qp_trace_u_sum, qp_trace_v_abs, qp_trace_u_abs
+    Real(pr) :: qp_trace_v_sq, qp_trace_u_sq, qp_trace_eval
     Real(pr), Dimension(2) :: block_density_raw_ro, block_density_final_ro
     Real(pr), Dimension(2) :: block_density_norm_s, block_density_norm_piu
     Integer(ipr), Allocatable :: block_density_block_nd(:,:), block_density_block_k1(:,:), block_density_block_k2(:,:)
@@ -8607,6 +8613,8 @@ Contains
     block_density_norm_s = zero
     block_density_norm_piu = zero
     gogny_cpu_densit_qp_trace = gogny_residual_point_trace_in_range(iiter)
+    gogny_qp_trajectory_trace = gogny_qp_trajectory_trace_in_range(iiter)
+    qp_trace_block_limit = Min(nb, gogny_qp_trajectory_trace_block_count())
     If(gogny_cpu_densit_qp_trace) Then
        Do trace_it = 1, 2
           If(npr_INI(trace_it) == 0) Cycle
@@ -8660,6 +8668,84 @@ Contains
                'ft_abs=', trace_ft_abs, 'ft_sq=', trace_ft_sq, &
                'kpwi_sum=', trace_kpwi_sum, 'kqp_sum=', trace_kqp_sum, &
                'n_states_common=', trace_n_states_common
+       End Do
+       Call Flush(6)
+    End If
+    If(gogny_qp_trajectory_trace) Then
+       Write(*,'(a,1x,5(a,i0,1x),2(a,es24.16,1x))') '[GOGNY_QP_TRAJECTORY_CONFIG]', &
+            'iter=', iiter, 'blocks=', qp_trace_block_limit, 'ihli=', block_density_trace_ihli, &
+            'npr_n=', npr_INI(1), 'npr_p=', npr_INI(2), 'ala_n=', ala(1), 'ala_p=', ala(2)
+       Do trace_it = 1, 2
+          If(npr_INI(trace_it) == 0) Cycle
+          Do qp_trace_ib = 1, qp_trace_block_limit
+             qp_trace_nd = id(qp_trace_ib)
+             qp_trace_k1 = ka(qp_trace_ib, trace_it) + 1
+             qp_trace_k2 = ka(qp_trace_ib, trace_it) + kd(qp_trace_ib, trace_it)
+             If(qp_trace_nd <= 0 .Or. qp_trace_k2 < qp_trace_k1) Cycle
+             qp_trace_kmid = (qp_trace_k1 + qp_trace_k2) / 2
+             Do qp_trace_k = qp_trace_k1, qp_trace_k2
+                If(qp_trace_k /= qp_trace_k1 .And. qp_trace_k /= qp_trace_kmid .And. &
+                     qp_trace_k /= qp_trace_k2) Cycle
+                If(trace_it == 1) Then
+                   If(qp_trace_k < 1 .Or. qp_trace_k > Size(KpwiN) .Or. qp_trace_k > Size(KqpN)) Cycle
+                   qp_trace_kpwi = KpwiN(qp_trace_k)
+                   qp_trace_kqp = KqpN(qp_trace_k)
+                   qp_trace_start_idx = qp_trace_kpwi + 1
+                   qp_trace_end_idx = qp_trace_kpwi + qp_trace_nd
+                   If(qp_trace_start_idx < 1 .Or. qp_trace_end_idx > Size(RVqpN) .Or. &
+                        qp_trace_end_idx > Size(RUqpN)) Cycle
+                   qp_trace_v_sum = Sum(RVqpN(qp_trace_start_idx:qp_trace_end_idx))
+                   qp_trace_u_sum = Sum(RUqpN(qp_trace_start_idx:qp_trace_end_idx))
+                   qp_trace_v_abs = Sum(Abs(RVqpN(qp_trace_start_idx:qp_trace_end_idx)))
+                   qp_trace_u_abs = Sum(Abs(RUqpN(qp_trace_start_idx:qp_trace_end_idx)))
+                   qp_trace_v_sq = Sum(RVqpN(qp_trace_start_idx:qp_trace_end_idx) * &
+                        RVqpN(qp_trace_start_idx:qp_trace_end_idx))
+                   qp_trace_u_sq = Sum(RUqpN(qp_trace_start_idx:qp_trace_end_idx) * &
+                        RUqpN(qp_trace_start_idx:qp_trace_end_idx))
+                   If(qp_trace_kqp >= 1 .And. qp_trace_kqp <= Size(REqpN)) Then
+                      qp_trace_eval = REqpN(qp_trace_kqp)
+                   Else
+                      qp_trace_eval = zero
+                   End If
+                Else
+                   If(qp_trace_k < 1 .Or. qp_trace_k > Size(KpwiP) .Or. qp_trace_k > Size(KqpP)) Cycle
+                   qp_trace_kpwi = KpwiP(qp_trace_k)
+                   qp_trace_kqp = KqpP(qp_trace_k)
+                   qp_trace_start_idx = qp_trace_kpwi + 1
+                   qp_trace_end_idx = qp_trace_kpwi + qp_trace_nd
+                   If(qp_trace_start_idx < 1 .Or. qp_trace_end_idx > Size(RVqpP) .Or. &
+                        qp_trace_end_idx > Size(RUqpP)) Cycle
+                   qp_trace_v_sum = Sum(RVqpP(qp_trace_start_idx:qp_trace_end_idx))
+                   qp_trace_u_sum = Sum(RUqpP(qp_trace_start_idx:qp_trace_end_idx))
+                   qp_trace_v_abs = Sum(Abs(RVqpP(qp_trace_start_idx:qp_trace_end_idx)))
+                   qp_trace_u_abs = Sum(Abs(RUqpP(qp_trace_start_idx:qp_trace_end_idx)))
+                   qp_trace_v_sq = Sum(RVqpP(qp_trace_start_idx:qp_trace_end_idx) * &
+                        RVqpP(qp_trace_start_idx:qp_trace_end_idx))
+                   qp_trace_u_sq = Sum(RUqpP(qp_trace_start_idx:qp_trace_end_idx) * &
+                        RUqpP(qp_trace_start_idx:qp_trace_end_idx))
+                   If(qp_trace_kqp >= 1 .And. qp_trace_kqp <= Size(REqpP)) Then
+                      qp_trace_eval = REqpP(qp_trace_kqp)
+                   Else
+                      qp_trace_eval = zero
+                   End If
+                End If
+                qp_trace_local_k = qp_trace_k - qp_trace_k1 + 1
+                qp_trace_nvals = qp_trace_end_idx - qp_trace_start_idx + 1
+                Write(*,'(a,1x,a,1x,14(a,i0,1x),11(a,es24.16,1x))') '[GOGNY_QP_TRAJECTORY_COL]', &
+                     'source=cpu_host', &
+                     'iter=', iiter, 'it=', trace_it, 'ib=', qp_trace_ib, 'k=', qp_trace_k, &
+                     'local_k=', qp_trace_local_k, 'nd=', qp_trace_nd, 'nvals=', qp_trace_nvals, &
+                     'k1=', qp_trace_k1, 'k2=', qp_trace_k2, 'kpwi=', qp_trace_kpwi, 'kqp=', qp_trace_kqp, &
+                     'keyblo=', keyblo(trace_it), 'state=', blo123d(trace_it), &
+                     'selected=', Merge(1_ipr, 0_ipr, bloblo(keyblo(trace_it), trace_it) == qp_trace_ib .And. &
+                     qp_trace_local_k == blo123d(trace_it)), &
+                     'eval=', qp_trace_eval, 'al_ref=', ala(trace_it), 'sumnz=', Sumnz(trace_it), &
+                     'dnfactor=', DNFactor(trace_it), 'tz=', tz(trace_it), &
+                     'v_sum=', qp_trace_v_sum, 'u_sum=', qp_trace_u_sum, &
+                     'v_abs=', qp_trace_v_abs, 'u_abs=', qp_trace_u_abs, &
+                     'v_sq=', qp_trace_v_sq, 'u_sq=', qp_trace_u_sq
+             End Do
+          End Do
        End Do
        Call Flush(6)
     End If

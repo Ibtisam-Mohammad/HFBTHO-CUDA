@@ -219,6 +219,11 @@ Module HFBTHO_utilities
   Integer(ipr), Save :: gogny_residual_point_trace_idx_value = 1
   Integer(ipr), Save :: gogny_residual_point_trace_start = 1
   Integer(ipr), Save :: gogny_residual_point_trace_end = Huge(0_ipr)
+  Logical, Save :: gogny_qp_trajectory_trace_initialized = .False.
+  Logical, Save :: gogny_qp_trajectory_trace_enabled = .False.
+  Integer(ipr), Save :: gogny_qp_trajectory_trace_start = 1
+  Integer(ipr), Save :: gogny_qp_trajectory_trace_end = Huge(0_ipr)
+  Integer(ipr), Save :: gogny_qp_trajectory_trace_block_limit = 4
   Logical, Save :: read_wel_broyden_trace_initialized = .False.
   Logical, Save :: read_wel_broyden_trace_enabled = .False.
   Integer(ipr), Save :: read_wel_broyden_trace_start = 43
@@ -1394,6 +1399,47 @@ Contains
     Call init_gogny_residual_point_trace()
     gogny_residual_point_trace_idx = gogny_residual_point_trace_idx_value
   End Function gogny_residual_point_trace_idx
+  !=======================================================================
+  !> Initialize the default-off HFBdiag/QP trajectory trace window.
+  !=======================================================================
+  Subroutine init_gogny_qp_trajectory_trace()
+    If(gogny_qp_trajectory_trace_initialized) Return
+    gogny_qp_trajectory_trace_enabled = .False.
+    gogny_qp_trajectory_trace_start = 1
+    gogny_qp_trajectory_trace_end = Huge(0_ipr)
+    gogny_qp_trajectory_trace_block_limit = 4
+    Call load_rkak_golden_logical_env('HFBTHO_GOGNY_QP_TRAJECTORY_TRACE', &
+         gogny_qp_trajectory_trace_enabled)
+    Call load_rkak_golden_integer_env('HFBTHO_GOGNY_QP_TRAJECTORY_TRACE_START', &
+         gogny_qp_trajectory_trace_start)
+    Call load_rkak_golden_integer_env('HFBTHO_GOGNY_QP_TRAJECTORY_TRACE_END', &
+         gogny_qp_trajectory_trace_end)
+    Call load_rkak_golden_integer_env('HFBTHO_GOGNY_QP_TRAJECTORY_BLOCK_LIMIT', &
+         gogny_qp_trajectory_trace_block_limit)
+    If(gogny_qp_trajectory_trace_start < 1) gogny_qp_trajectory_trace_start = 1
+    If(gogny_qp_trajectory_trace_end < gogny_qp_trajectory_trace_start) &
+         gogny_qp_trajectory_trace_end = gogny_qp_trajectory_trace_start
+    If(gogny_qp_trajectory_trace_block_limit < 1) gogny_qp_trajectory_trace_block_limit = 1
+    gogny_qp_trajectory_trace_initialized = .True.
+  End Subroutine init_gogny_qp_trajectory_trace
+  !=======================================================================
+  !> Whether the HFBdiag/QP trajectory trace is enabled for this iteration.
+  !=======================================================================
+  Logical Function gogny_qp_trajectory_trace_in_range(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_gogny_qp_trajectory_trace()
+    gogny_qp_trajectory_trace_in_range = gogny_qp_trajectory_trace_enabled .And. &
+         iteration >= gogny_qp_trajectory_trace_start .And. &
+         iteration <= gogny_qp_trajectory_trace_end
+  End Function gogny_qp_trajectory_trace_in_range
+  !=======================================================================
+  !> Number of leading blocks sampled by the HFBdiag/QP trajectory trace.
+  !=======================================================================
+  Integer(ipr) Function gogny_qp_trajectory_trace_block_count()
+    Call init_gogny_qp_trajectory_trace()
+    gogny_qp_trajectory_trace_block_count = gogny_qp_trajectory_trace_block_limit
+  End Function gogny_qp_trajectory_trace_block_count
   !=======================================================================
   !> Initialize optional READ/WEL CPU-Broyden trace window
   !=======================================================================

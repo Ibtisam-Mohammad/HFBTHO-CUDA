@@ -1,0 +1,247 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-127",
+  "created_utc": "2026-05-03T18:35:00Z",
+  "classification": "HFBdiag/QP selected-column trajectory localized upstream of density construction; no repair or promotion",
+  "case": "cr50_d1s_n08_nocoul",
+  "force": "D1S",
+  "n_shells": 8,
+  "icou": 0,
+  "executable_provenance": {
+    "build_command": "git diff --check && make -C code/src all USE_GPU=1 -B",
+    "build_status": 0,
+    "pinned_executable": "audit_runs/hfb127_pinned_bin_qptraj_20260503/hfbtho_gpu_verified",
+    "pinned_executable_sha256": "fdefb791588ca13feebf95ad71fdcb4f888eff1afb8f00f6ad8de7d674dc316f",
+    "required_string_checks_present": [
+      "[GOGNY_QP_TRAJECTORY_CONFIG]",
+      "[GOGNY_QP_TRAJECTORY_COL]",
+      "HFBTHO_GOGNY_QP_TRAJECTORY_TRACE"
+    ],
+    "required_string_checks_absent": [
+      "Post-Fix Association"
+    ]
+  },
+  "source_changes": {
+    "code/src/hfbtho_utilities.f90": [
+      "Added default-off HFBTHO_GOGNY_QP_TRAJECTORY_TRACE with start/end and leading-block controls."
+    ],
+    "code/src/hfbtho_solver.f90": [
+      "Added CPU host selected-column QP trajectory records for sampled block first/middle/last active columns, including Kpwi/Kqp, selected state markers, eigenvalue, current al reference, Sumnz, DNFactor, and V/U sums/norms."
+    ],
+    "code/src/hfbtho_densit_gpu.f90": [
+      "Added matching resident-device selected-column QP trajectory records using narrow selected-column V/U, pn, and eigenvalue D2H shadows rather than broad full-column QP reconstruction.",
+      "Recorded QP readiness and scalar metadata readiness for each sampled resident device column."
+    ]
+  },
+  "trace_controls": {
+    "accepted_anchor": {
+      "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE": "1",
+      "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START": "27",
+      "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END": "30",
+      "HFBTHO_GOGNY_RESIDUAL_POINT_IDX": "1",
+      "HFBTHO_GOGNY_QP_TRAJECTORY_TRACE": "1",
+      "HFBTHO_GOGNY_QP_TRAJECTORY_TRACE_START": "27",
+      "HFBTHO_GOGNY_QP_TRAJECTORY_TRACE_END": "30",
+      "HFBTHO_GOGNY_QP_TRAJECTORY_BLOCK_LIMIT": "4",
+      "HFBTHO_GOGNY_DENSITY_POINT_IHLI": "81"
+    },
+    "note": "The accepted trajectory trace is anchored to the existing residual-point window so the sampled HFBdiag/QP columns align with the packed brout(1) and density ihli=81 localization. Standalone QP-trace smoke without the residual-point anchor emitted no QP records and is not used as evidence."
+  },
+  "validation": {
+    "no_trace_control_cpu": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb127-qptraj-control-cpu -- python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode cpu-gogny --exe audit_runs/hfb127_pinned_bin_qptraj_20260503/hfbtho_gpu_verified --output-root audit_runs/hfb127_qp_trajectory_control_cpu_20260503 --timeout-sec 240 --sample-interval 1",
+      "run": "audit_runs/hfb127_qp_trajectory_control_cpu_20260503/cpu-gogny/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.9,
+      "energy": -542.724908,
+      "rows": 62,
+      "rows_physics_diff_status": "no_reference",
+      "gpu_shape": "tiny_bursts",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0
+    },
+    "no_trace_control_gpu": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb127-qptraj-control-gpu -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --exe audit_runs/hfb127_pinned_bin_qptraj_20260503/hfbtho_gpu_verified --reference-root audit_runs/hfb127_qp_trajectory_control_cpu_20260503/cpu-gogny --output-root audit_runs/hfb127_qp_trajectory_control_gpu_20260503 --timeout-sec 240 --sample-interval 1",
+      "run": "audit_runs/hfb127_qp_trajectory_control_gpu_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.9,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "47/62",
+      "rows_physics_diff_status": 1,
+      "first_diff": {
+        "line": 30,
+        "reference": "29B 0.00000000 0.20 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+        "current": "29B 0.00000000 0.22 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870"
+      },
+      "tail": {
+        "reference": "60N",
+        "current": "45N"
+      },
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.176,
+      "transfer_d2h_mib": 12.712,
+      "top_transfers": [
+        "D2H:densit.ro:1.1MiB/47x",
+        "D2H:densit.tau:1.1MiB/47x",
+        "D2H:densit.dro:1.1MiB/47x"
+      ]
+    },
+    "anchored_trace_cpu": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb127-qptraj-residual-cpu -- env HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=27 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=1 HFBTHO_GOGNY_QP_TRAJECTORY_TRACE=1 HFBTHO_GOGNY_QP_TRAJECTORY_TRACE_START=27 HFBTHO_GOGNY_QP_TRAJECTORY_TRACE_END=30 HFBTHO_GOGNY_QP_TRAJECTORY_BLOCK_LIMIT=4 HFBTHO_GOGNY_DENSITY_POINT_IHLI=81 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode cpu-gogny --exe audit_runs/hfb127_pinned_bin_qptraj_20260503/hfbtho_gpu_verified --output-root audit_runs/hfb127_qp_trajectory_residual_cpu_20260503 --timeout-sec 240 --sample-interval 1",
+      "run": "audit_runs/hfb127_qp_trajectory_residual_cpu_20260503/cpu-gogny/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.5,
+      "energy": -542.724908,
+      "rows": 62,
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "trace_records": 96
+    },
+    "anchored_trace_gpu": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb127-qptraj-residual-gpu -- env HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=27 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=1 HFBTHO_GOGNY_QP_TRAJECTORY_TRACE=1 HFBTHO_GOGNY_QP_TRAJECTORY_TRACE_START=27 HFBTHO_GOGNY_QP_TRAJECTORY_TRACE_END=30 HFBTHO_GOGNY_QP_TRAJECTORY_BLOCK_LIMIT=4 HFBTHO_GOGNY_DENSITY_POINT_IHLI=81 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --exe audit_runs/hfb127_pinned_bin_qptraj_20260503/hfbtho_gpu_verified --reference-root audit_runs/hfb127_qp_trajectory_residual_cpu_20260503/cpu-gogny --output-root audit_runs/hfb127_qp_trajectory_residual_gpu_20260503 --timeout-sec 240 --sample-interval 1",
+      "run": "audit_runs/hfb127_qp_trajectory_residual_gpu_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 18.8,
+      "energy": -542.724909,
+      "reference_energy": -542.724908,
+      "energy_diff": -0.000001,
+      "rows": "70/62",
+      "rows_physics_diff_status": 1,
+      "first_diff": {
+        "line": 30,
+        "reference": "29B 0.00000000 0.20 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+        "current": "29B 0.00000000 0.22 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870"
+      },
+      "tail": {
+        "reference": "60N",
+        "current": "68N"
+      },
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.184,
+      "transfer_d2h_mib": 18.920,
+      "top_transfers": [
+        "D2H:densit.ro:1.7MiB/70x",
+        "D2H:densit.tau:1.7MiB/70x",
+        "D2H:densit.dro:1.7MiB/70x"
+      ],
+      "selected_column_trace_transfers": [
+        "D2H:hfbdiag.qp_selected.Vqp:0.015MiB/96x",
+        "D2H:hfbdiag.qp_selected.Uqp:0.015MiB/96x",
+        "D2H:hfbdiag.qp_selected.pn:0.001MiB/96x",
+        "D2H:hfbdiag.qp_selected.eval:0.001MiB/96x"
+      ],
+      "trace_records": 96
+    },
+    "health_scan": {
+      "command": "rg -n \"CUDA Error|illegal memory|cuSolver|NaN|Inf|fatal|FATAL\" audit_runs/hfb127_qp_trajectory_control_cpu_20260503 audit_runs/hfb127_qp_trajectory_control_gpu_20260503 audit_runs/hfb127_qp_trajectory_residual_cpu_20260503 audit_runs/hfb127_qp_trajectory_residual_gpu_20260503",
+      "status": 1,
+      "interpretation": "No CUDA/cuSOLVER/fatal/NaN/Inf markers were found in the accepted control or anchored trace runs."
+    }
+  },
+  "trace_findings": {
+    "matched_column_records": 96,
+    "sampled_blocks": [1, 2, 3, 4],
+    "sampled_columns_per_block": "first/middle/last active column",
+    "readiness": {
+      "gpu_qp_ready_true_records": 96,
+      "gpu_scalar_metadata_ready_false_records": 96,
+      "interpretation": "Resident V/U columns are ready for all sampled records, but scalar metadata readiness is not asserted in the same pre-density window."
+    },
+    "global_max_deltas": {
+      "eval_vs_device_eval": {
+        "max_abs": 7.390283940367226e-10,
+        "delta": -7.390283940367226e-10,
+        "key": "iter=30 it=2 ib=3 k=55"
+      },
+      "v_sq_vs_device_pn": {
+        "max_abs": 1.153579454182818e-10,
+        "delta": 1.153579454182818e-10,
+        "key": "iter=30 it=2 ib=4 k=66"
+      },
+      "al_ref": {
+        "max_abs": 5.821672033334835e-10,
+        "delta": -5.821672033334835e-10,
+        "key": "iter=30 it=1 ib=1 k=1"
+      },
+      "sumnz": {
+        "max_abs": 1.230738178037427e-09,
+        "delta": 1.230738178037427e-09,
+        "key": "iter=30 it=2 ib=1 k=1",
+        "cpu": 1.0105480896527297e-09,
+        "gpu": 2.241286267690157e-09
+      },
+      "dnfactor": {
+        "max_abs": 9.821810031951372e-12,
+        "delta": -9.821810031951372e-12,
+        "key": "iter=30 it=2 ib=1 k=1"
+      },
+      "v_sq": {
+        "max_abs": 1.153580564405843e-10,
+        "delta": 1.153580564405843e-10,
+        "key": "iter=30 it=2 ib=4 k=66"
+      },
+      "u_sq": {
+        "max_abs": 1.15356779684106e-10,
+        "delta": -1.15356779684106e-10,
+        "key": "iter=30 it=2 ib=4 k=66"
+      }
+    },
+    "iteration_29_top_column_deltas": {
+      "proton_sumnz": {
+        "cpu": 1.2498801993388042e-10,
+        "gpu": 3.6065017638975405e-10,
+        "delta": 2.3566215645587363e-10
+      },
+      "largest_v_sq_delta": {
+        "key": "it=2 ib=4 k=66",
+        "cpu": 0.502563470399037,
+        "gpu": 0.5025634704263982,
+        "delta": 2.7361111154314114e-11
+      },
+      "neutron_sumnz": {
+        "cpu": -1.5987211554602254e-11,
+        "gpu": -1.8324897155252984e-11,
+        "delta": -2.3376856006507304e-12
+      }
+    },
+    "iteration_30_top_column_deltas": {
+      "proton_sumnz": {
+        "cpu": 1.0105480896527297e-09,
+        "gpu": 2.241286267690157e-09,
+        "delta": 1.230738178037427e-09
+      },
+      "largest_v_sq_delta": {
+        "key": "it=2 ib=4 k=66",
+        "cpu": 0.5025634707614545,
+        "gpu": 0.5025634708768125,
+        "delta": 1.153580564405843e-10
+      },
+      "neutron_sumnz": {
+        "cpu": 2.473754534548789e-11,
+        "gpu": 1.375255465063674e-11,
+        "delta": -1.098499069485115e-11
+      }
+    }
+  },
+  "interpretation": {
+    "accepted": [
+      "The sampled resident-device active columns can be read through narrow selected-column D2H and are QP-ready in the residual split window.",
+      "The sampled CPU/GPU active QP columns have exact active index matching for the traced blocks/columns and agree closely enough to confirm that the remaining density drift is upstream of density-kernel arithmetic but already present in the HFBdiag/QP particle-number and amplitude trajectory.",
+      "The proton path remains dominated by particle-number normalization/current-lambda drift: sampled proton Sumnz delta grows from 2.36e-10 at iteration 29 to 1.23e-09 at iteration 30.",
+      "The neutron path still shows smaller local raw QP-amplitude drift: sampled neutron Sumnz delta is -1.10e-11 at iteration 30 while v/u square deltas reach about 4.88e-11 in the sampled neutron columns."
+    ],
+    "rejected_as_completion_evidence": [
+      "Final printed-energy agreement from row-drifting runs.",
+      "The anchored trace itself, because it is diagnostic, adds narrow selected-column D2H, and perturbs row count/tail behavior.",
+      "The no-trace GPU control, because it still rejects strict rows and retains repeated density mirror D2H."
+    ],
+    "next_owner": "Repair or policy-classify the deterministic HFBdiag/QP particle-number/current-lambda and resident scalar-metadata readiness trajectory that feeds the next density construction. Do not spend further HFB-127 time on density-kernel arithmetic/order, density mirror corruption, local EDF algebra, Broyden arithmetic, or the rejected small-D1S expect takeover unless new source changes invalidate this trace."
+  },
+  "hfb108_status": "blocked"
+}

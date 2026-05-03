@@ -13,7 +13,7 @@ Module HFBTHO_Densit_GPU
                      Main_State, &
                      switch_on_temperature, &
                      RVqpN, RVqpP, RUqpN, RUqpP, KpwiP, KpwiN, &
-                     KqpN, KqpP, fn_T, fp_T, &
+                     KqpN, KqpP, REqpN, REqpP, fn_T, fp_T, ala, &
                      tz, &
                      DNFactor, Sumnz, varmas, drhoi, ierror_flag, ierror_info
   Use HFBTHO_Gauss, Only : nghl, wdcori
@@ -55,13 +55,14 @@ Contains
     Real(pr) :: trace_norm_s(2), trace_norm_sd(2), trace_norm_piu(2)
     
     ! Device buffers selected per isospin
-    Type(C_Ptr) :: d_RVqp, d_RUqp, d_kpwi, d_kqp, d_fT
+    Type(C_Ptr) :: d_RVqp, d_RUqp, d_kpwi, d_kqp, d_fT, d_qp_pn, d_qp_eval
     
     ! Dimensions for constants
     Integer(ipr) :: dim_QHLA_1, dim_QHLA_2, n_ka
     Integer(ipr) :: trace_ib, trace_k1, trace_k2, trace_kmid, trace_k, trace_blocked_k0
     Integer(ipr) :: gogny_density_trace_ihli, trace_n_states_common
     Logical :: hfb101_densit_input_trace, gogny_densit_point_trace, trace_qp_ready_before
+    Logical :: gogny_qp_trajectory_trace
     Real(pr), Allocatable :: trace_rv(:), trace_ru(:), trace_ft(:)
     Integer(ipr), Allocatable :: trace_kpwi(:), trace_kqp(:)
     Real(pr), Allocatable :: trace_ro(:,:), trace_tau(:,:), trace_dro(:,:), trace_dj(:,:), trace_aka(:,:)
@@ -72,6 +73,13 @@ Contains
     Real(pr) :: max_rv_delta, max_ru_delta, max_ft_delta
     Integer(i8) :: host_kpwi_sum, dev_kpwi_sum, host_kqp_sum, dev_kqp_sum
     Integer(ipr) :: max_kpwi_delta, max_kqp_delta
+    Integer(ipr) :: qp_trace_block_limit, qp_trace_ib, qp_trace_nd, qp_trace_k1, qp_trace_k2
+    Integer(ipr) :: qp_trace_kmid, qp_trace_k, qp_trace_local_k, qp_trace_kpwi, qp_trace_kqp
+    Integer(ipr) :: qp_trace_uv_offset
+    Real(pr), Allocatable :: qp_trace_v(:), qp_trace_u(:)
+    Real(pr) :: qp_trace_pn, qp_trace_eval, qp_trace_host_eval
+    Real(pr) :: qp_trace_v_sum, qp_trace_u_sum, qp_trace_v_abs, qp_trace_u_abs
+    Real(pr) :: qp_trace_v_sq, qp_trace_u_sq
 
     success = .False.
     gogny_densit_call_count = gogny_densit_call_count + 1_ipr
@@ -93,6 +101,8 @@ Contains
     If(.Not. gogny_densit_point_trace) gogny_densit_point_trace = gogny_densit_trace_enabled .And. &
          gogny_densit_call_count >= gogny_densit_trace_start .And. &
          gogny_densit_call_count <= gogny_densit_trace_end
+    gogny_qp_trajectory_trace = gogny_qp_trajectory_trace_in_range(iiter)
+    qp_trace_block_limit = Min(nb, gogny_qp_trajectory_trace_block_count())
     If(gogny_densit_trace_enabled .And. gogny_densit_call_count == gogny_densit_trace_start) Then
        Write(*,'(a,1x,5(a,i0,1x),a,l1)') '[GOGNY_DENSIT_TRACE_CONFIG]', &
             'iter=', iiter, 'densit_call=', gogny_densit_call_count, &
@@ -282,12 +292,16 @@ Contains
              d_kpwi = d_KpwiN_persist
              d_kqp = d_KqpN_persist
              d_fT = d_fn_T_persist
+             d_qp_pn = d_qp_pnN_persist
+             d_qp_eval = d_qp_evalN_persist
           Else
              d_RVqp = d_RVqpP_persist
              d_RUqp = d_RUqpP_persist
              d_kpwi = d_KpwiP_persist
              d_kqp = d_KqpP_persist
              d_fT = d_fp_T_persist
+             d_qp_pn = d_qp_pnP_persist
+             d_qp_eval = d_qp_evalP_persist
           End If
           trace_qp_ready_before = gpu_state_qp_is_ready(it)
           If (.Not. trace_qp_ready_before) Then
@@ -307,6 +321,81 @@ Contains
           
           c_offset = Int((it - 1), C_Int) * c_nghl
           dim_QHLA_1 = Size(QHLA_opt, 1)
+
+          If(gogny_qp_trajectory_trace .And. c_n_states > 0) Then
+             Write(*,'(a,1x,a,1x,7(a,i0,1x),4(a,l1,1x),4(a,es24.16,1x))') &
+                  '[GOGNY_QP_TRAJECTORY_CONFIG]', 'source=device_resident', &
+                  'iter=', iiter, 'densit_call=', gogny_densit_call_count, 'it=', it, &
+                  'blocks=', qp_trace_block_limit, 'nuv=', c_n_RVqp, 'n_states=', c_n_states, &
+                  'ihli=', gogny_density_trace_ihli, &
+                  'qp_ready_before=', trace_qp_ready_before, 'qp_ready_after=', gpu_state_qp_is_ready(it), &
+                  'scalar_metadata_ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
+                  'switch_temp=', switch_on_temperature, &
+                  'ala=', ala(it), 'sumnz=', Sumnz(it), 'dnfactor=', DNFactor(it), 'tz=', tz(it)
+             Do qp_trace_ib = 1, qp_trace_block_limit
+                qp_trace_nd = id(qp_trace_ib)
+                qp_trace_k1 = ka(qp_trace_ib, it) + 1
+                qp_trace_k2 = ka(qp_trace_ib, it) + kd(qp_trace_ib, it)
+                If(qp_trace_nd <= 0 .Or. qp_trace_k2 < qp_trace_k1) Cycle
+                qp_trace_kmid = (qp_trace_k1 + qp_trace_k2) / 2
+                Do qp_trace_k = qp_trace_k1, qp_trace_k2
+                   If(qp_trace_k /= qp_trace_k1 .And. qp_trace_k /= qp_trace_kmid .And. &
+                        qp_trace_k /= qp_trace_k2) Cycle
+                   If(qp_trace_k < 1 .Or. qp_trace_k > Size(p_Kpwi) .Or. qp_trace_k > Size(p_Kqp)) Cycle
+                   qp_trace_local_k = qp_trace_k - qp_trace_k1 + 1
+                   qp_trace_uv_offset = p_Kpwi(qp_trace_k1)
+                   qp_trace_kpwi = p_Kpwi(qp_trace_k)
+                   qp_trace_kqp = p_Kqp(qp_trace_k)
+                   Allocate(qp_trace_v(qp_trace_nd), qp_trace_u(qp_trace_nd))
+                   qp_trace_v = zero
+                   qp_trace_u = zero
+                   qp_trace_pn = zero
+                   qp_trace_eval = zero
+                   Call gpu_qp_selected_column_shadow(qp_trace_nd, qp_trace_local_k, qp_trace_uv_offset, &
+                        qp_trace_k1 - 1, d_RVqp, d_RUqp, d_qp_pn, d_qp_eval, &
+                        qp_trace_v, qp_trace_u, qp_trace_pn, qp_trace_eval)
+                   qp_trace_v_sum = Sum(qp_trace_v)
+                   qp_trace_u_sum = Sum(qp_trace_u)
+                   qp_trace_v_abs = Sum(Abs(qp_trace_v))
+                   qp_trace_u_abs = Sum(Abs(qp_trace_u))
+                   qp_trace_v_sq = Sum(qp_trace_v * qp_trace_v)
+                   qp_trace_u_sq = Sum(qp_trace_u * qp_trace_u)
+                   If(it == 1) Then
+                      If(qp_trace_kqp >= 1 .And. qp_trace_kqp <= Size(REqpN)) Then
+                         qp_trace_host_eval = REqpN(qp_trace_kqp)
+                      Else
+                         qp_trace_host_eval = zero
+                      End If
+                   Else
+                      If(qp_trace_kqp >= 1 .And. qp_trace_kqp <= Size(REqpP)) Then
+                         qp_trace_host_eval = REqpP(qp_trace_kqp)
+                      Else
+                         qp_trace_host_eval = zero
+                      End If
+                   End If
+                   Write(*,'(a,1x,a,1x,14(a,i0,1x),13(a,es24.16,1x),3(a,l1,1x))') &
+                        '[GOGNY_QP_TRAJECTORY_COL]', 'source=device_resident', &
+                        'iter=', iiter, 'densit_call=', gogny_densit_call_count, 'it=', it, &
+                        'ib=', qp_trace_ib, 'k=', qp_trace_k, 'local_k=', qp_trace_local_k, &
+                        'nd=', qp_trace_nd, 'k1=', qp_trace_k1, 'k2=', qp_trace_k2, &
+                        'kpwi=', qp_trace_kpwi, 'kqp=', qp_trace_kqp, &
+                        'keyblo=', keyblo(it), 'state=', blo123d(it), &
+                        'selected=', Merge(1_ipr, 0_ipr, bloblo(keyblo(it), it) == qp_trace_ib .And. &
+                        qp_trace_local_k == blo123d(it)), &
+                        'host_eval=', qp_trace_host_eval, 'device_eval=', qp_trace_eval, &
+                        'device_pn=', qp_trace_pn, 'al_ref=', ala(it), 'sumnz=', Sumnz(it), &
+                        'dnfactor=', DNFactor(it), 'tz=', tz(it), &
+                        'v_sum=', qp_trace_v_sum, 'u_sum=', qp_trace_u_sum, &
+                        'v_abs=', qp_trace_v_abs, 'u_abs=', qp_trace_u_abs, &
+                        'v_sq=', qp_trace_v_sq, 'u_sq=', qp_trace_u_sq, &
+                        'qp_ready=', gpu_state_qp_is_ready(it), &
+                        'scalar_metadata_ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
+                        'switch_temp=', switch_on_temperature
+                   Deallocate(qp_trace_v, qp_trace_u)
+                End Do
+             End Do
+             Call Flush(6)
+          End If
 
           If(gogny_densit_point_trace) Then
              Allocate(trace_rv(c_n_RVqp), trace_ru(c_n_RVqp))
