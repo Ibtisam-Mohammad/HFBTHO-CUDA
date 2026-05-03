@@ -1,0 +1,172 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-101",
+  "created_utc": "2026-05-03T02:41:57Z",
+  "classification": "default-off convergence/Broyden residual handoff trace rejected as promotion evidence; HFB-101 remains in progress",
+  "source_change": {
+    "changed_solver_source": false,
+    "commit_under_test": "f2247535624e63ee63c703563fc1df0fa4624b5a",
+    "trace_env": "HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_HANDOFF_TRACE=1",
+    "reason": "Used the existing residual-handoff trace to compare CPU/guarded and HFB-101 opt-in stop-window Broyden state after the rejected ALast probe localized lambda_alast separately from current lambda_ala."
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "passed with existing CUDA unused-variable warnings",
+    "notes": "Build regenerated code/src/hfbtho_gpu; generated binary is not source evidence and was restored before commit."
+  },
+  "validation": {
+    "cr50_smoke": {
+      "run": false,
+      "reason": "No solver source or shared non-blocking behavior changed; this slice used an existing default-off blocking/WEL trace."
+    },
+    "guarded_cr51": {
+      "command": "python tools/gpu_serial_run.py --name hfb101-convergence-broyden-v1-cr51-guarded -- env HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=47 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_HANDOFF_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_CONVERGENCE_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_convergence_broyden_v1_cr51_guarded_20260503",
+      "output_root": "audit_runs/hfb101_convergence_broyden_v1_cr51_guarded_20260503",
+      "status": "ended_without_errors",
+      "elapsed_sec": 10.1,
+      "energy_diff": 0.0,
+      "rows": "106/106",
+      "row_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "active10_pct": 0.0,
+      "max_mem_mib": 2666,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "optin_cr51": {
+      "command": "python tools/gpu_serial_run.py --name hfb101-convergence-broyden-v1-cr51-optin -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_METADATA=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_SCALAR_ALAMBDA=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_HANDOFF_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_CONVERGENCE_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=47 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_convergence_broyden_v1_cr51_optin_20260503",
+      "output_root": "audit_runs/hfb101_convergence_broyden_v1_cr51_optin_20260503",
+      "status": "ended_without_errors",
+      "elapsed_sec": 50.9,
+      "energy_diff": 0.0,
+      "rows": "144/106",
+      "row_status": 1,
+      "first_diff": {
+        "line": 64,
+        "row": "1B",
+        "candidate": "1B 1.09046364 0.20 -0.005 -511.190112 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870",
+        "reference": "1B 1.09045831 0.20 -0.005 -511.190010 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870"
+      },
+      "tail_candidate": "80N",
+      "tail_reference": "42N",
+      "gpu_shape": "sustained",
+      "active10_pct": 85.1,
+      "max_mem_mib": 2760,
+      "h2d_mib": 9.209,
+      "d2h_mib": 4.658,
+      "top_transfers": [
+        "H2D hfb101.pack_geometry.qhla 2.014 MiB/1x",
+        "H2D hfb101.pack_geometry.fi2d 2.014 MiB/1x",
+        "H2D hfb101.pack_geometry.fi1z 2.014 MiB/1x",
+        "D2H hfbdiag.qp_eigenvalues 1.986 MiB/27461x",
+        "D2H hfbdiag.pn 1.984 MiB/27444x",
+        "D2H hfbdiag.qp_v_columns 0.019 MiB/17x",
+        "D2H hfbdiag.qp_u_columns 0.019 MiB/17x"
+      ],
+      "fatal_or_nan_markers": []
+    },
+    "truth_set_compare": {
+      "command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_convergence_broyden_v1_cr51_optin_20260503/suite_summary.tsv",
+      "result": "ended_without_errors; rows 144/106 row_status=1; energy_diff=0; speedup=0.181; H2D/D2H 9.209/4.658 MiB"
+    },
+    "observable_compare": {
+      "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb101_convergence_broyden_v1_cr51_guarded_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb101_convergence_broyden_v1_cr51_optin_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+      "overall_max_abs_diff_vs_cpu": 0.7002,
+      "lambda_ala": {
+        "cpu": [-10.577819, -15.762019],
+        "optin": [-11.278037, -15.762019],
+        "max_abs_diff": 0.7002
+      },
+      "lambda_alast": {
+        "cpu": [-12.605196, -15.762019],
+        "optin": [-12.605196, -15.762019],
+        "max_abs_diff": 0.0
+      },
+      "final_energy_and_components": "total energy and selected finite-range/pairing/Coulomb components clean at printed precision; overall diff is current neutron lambda_ala"
+    }
+  },
+  "trace_findings": {
+    "trace_is_intrusive": true,
+    "intrusive_reason": "Adding residual-handoff trace over the stop window worsens the ALambda-only baseline from 107/106 rows, 43N tail, 24.5 s, and 1.828 MiB D2H to 144/106 rows, 80N tail, 50.9 s, and 4.658 MiB D2H. Treat this as localization evidence only.",
+    "guarded_stop": {
+      "row": "42B/42N",
+      "si": 9.889475904856226e-10,
+      "epsi": 1.0e-9,
+      "ala_n": -10.577818594593275,
+      "alast_n": -12.60519645896602,
+      "brin_ready": false,
+      "fields_ready": false,
+      "post_gogny_pre_constraints": {
+        "si": 9.889475904856226e-10,
+        "diff_idx": 1,
+        "dominant_region": "n_ph",
+        "field_device": false,
+        "brin_ready": false
+      }
+    },
+    "optin_iter_42": {
+      "row": "42B",
+      "si": 2.107545810279784e-8,
+      "epsi": 1.0e-9,
+      "ala_n": -10.489203124406316,
+      "alast_n": -12.982251880828393,
+      "brin_ready": true,
+      "fields_ready": true,
+      "device_pre_broyden_residual": {
+        "si": 2.107545810279784e-8,
+        "diff_idx": 3036,
+        "dominant_region": "n_pair",
+        "n_ph_max": 2.837339252437232e-9,
+        "n_pair_max": 2.107545810279784e-8,
+        "field_device": true,
+        "brin_ready": true
+      },
+      "device_broyden_brin_handoff": {
+        "diff_idx": 3036,
+        "dominant_region": "n_pair",
+        "max_delta": 1.9966990275538848e-6
+      }
+    },
+    "optin_iter_47": {
+      "row": "47B/47N",
+      "si": 2.692011400625663e-8,
+      "epsi": 1.0e-9,
+      "ala_n": -10.489220698641351,
+      "alast_n": -12.982251883228683,
+      "brin_ready": true,
+      "fields_ready": true,
+      "device_pre_broyden_residual": {
+        "si": 2.692011400625663e-8,
+        "diff_idx": 3036,
+        "dominant_region": "n_pair",
+        "n_ph_max": 2.3216202293951937e-9,
+        "n_pair_max": 2.692011400625663e-8,
+        "field_device": true,
+        "brin_ready": true
+      },
+      "device_broyden_brin_handoff": {
+        "diff_idx": 3036,
+        "dominant_region": "n_pair",
+        "max_delta": 3.8505740705602388e-6
+      }
+    },
+    "host_brin_comparison": "In the device opt-in, host-brin comparisons such as device_after_gogny_residual show large stale-host differences because brin_ready=T and the authoritative state is resident device brout versus device brin. The relevant stop residual is device_pre_broyden_residual."
+  },
+  "interpretation": {
+    "accepted": false,
+    "decision": "Rejected as HFB-101 completion or promotion evidence. Guarded remains clean, and the opt-in preserves final energy/components, but strict rows, current lambda_ala, timing, and transfer evidence fail. The trace itself is intrusive and must not be used as a repaired path.",
+    "excluded_by_prior_evidence": [
+      "selected offset/scalar metadata publication",
+      "ALambda selected scalar coverage as a complete repair",
+      "lambda_alast scalar handling",
+      "geometry/mapping",
+      "RK/AK arithmetic",
+      "density normalization",
+      "field preserve/upload",
+      "row-energy expectation math",
+      "local/gamdel producer parity",
+      "broad QP-column D2H restoration"
+    ],
+    "next_blocker": "Device-resident convergence/Broyden residual semantics after ALambda-only correction. In this trace, the authoritative opt-in stop residual is device brout versus device brin and is dominated by n_pair index 3036 at iterations 42 and 47, while guarded CPU stops at iteration 42 with an n_ph residual below epsi. The next slice should repair or isolate device Broyden pair-channel history/update or stop-policy timing without changing lambda_alast, restoring full QP D2H, or falling back to host allhfb."
+  }
+}
