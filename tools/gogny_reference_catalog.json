@@ -75,6 +75,11 @@
       "compare_rows": false,
       "note": "Final energy is stable, but row counts vary across repeats; treat row structure as advisory."
     },
+    "cr50_d1s_n08_pnp": {
+      "reference_root": "../audit_runs/hfb105_cr50_d1s_pnp_cpu_20260503/cpu-gogny",
+      "compare_rows": true,
+      "note": "Current-source CPU-Gogny Cr50 D1S N=8 particle-number projection reference. HFB-105 records row/final/component-clean GPU-audit fallback evidence, but THO/projection remains an unpromoted residency boundary rather than default GPU promotion."
+    },
     "cr50_d1s_n08_restart_scratch": {
       "reference_root": "../audit_runs/hfb43_cr50_restart_cpu_final_20260501/cpu-gogny",
       "compare_rows": true,

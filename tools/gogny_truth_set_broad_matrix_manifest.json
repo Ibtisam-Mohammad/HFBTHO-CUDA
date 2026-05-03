@@ -42,6 +42,13 @@
       "compare_rows": false
     },
     {
+      "name": "cr50_d1s_n08_pnp",
+      "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_gogny_pnp.dat",
+      "description": "Cr50 D1S no-Coulomb particle-number projection coverage case",
+      "tags": ["even-even", "zero-temp", "no-coulomb", "projection", "pnp", "small"],
+      "timeout_sec": 900
+    },
+    {
       "name": "cr50_d1s_n08_restart_scratch",
       "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_gogny.dat",
       "description": "Cr50 D1S no-Coulomb scratch half of HFB-43 WEL restart pair",

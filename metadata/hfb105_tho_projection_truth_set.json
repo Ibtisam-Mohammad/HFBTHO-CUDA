@@ -1,0 +1,96 @@
+{
+  "issue": "HFB-105",
+  "classification": "strict Gogny THO/projection truth-set coverage with unpromoted GPU-audit boundary",
+  "case": "cr50_d1s_n08_pnp",
+  "namelist": "data/hfbtho_NAMELIST_Cr50_N08_gogny_pnp.dat",
+  "manifest": "tools/gogny_truth_set_broad_matrix_manifest.json",
+  "reference_catalog": "tools/gogny_reference_catalog.json",
+  "scope": {
+    "functional": "D1S",
+    "nucleus": "Cr50",
+    "number_of_shells": 8,
+    "icou": 0,
+    "temperature": false,
+    "constraints": false,
+    "blocking": false,
+    "projection_is_on": true,
+    "pnp_is_on": true,
+    "gauge_points": 9
+  },
+  "commands": {
+    "manifest_check": "python -m json.tool tools/gogny_truth_set_broad_matrix_manifest.json >/tmp/hfb105_manifest_check.json",
+    "pre_reference_coverage": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny | rg 'Coverage gaps|tho-projection|cr50_d1s_n08_pnp'",
+    "cpu_baseline": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_pnp --mode cpu-gogny --output-root audit_runs/hfb105_cr50_d1s_pnp_cpu_20260503",
+    "gpu_audit": "python tools/gpu_serial_run.py --name hfb105-cr50-d1s-pnp-gpu -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_pnp --mode gpu-audit --reference-root audit_runs/hfb105_cr50_d1s_pnp_cpu_20260503/cpu-gogny --output-root audit_runs/hfb105_cr50_d1s_pnp_gpu_20260503",
+    "suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb105_cr50_d1s_pnp_cpu_20260503/suite_summary.tsv --candidate-summary audit_runs/hfb105_cr50_d1s_pnp_gpu_20260503/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb105_cr50_d1s_pnp_cpu_20260503/cpu-gogny/cr50_d1s_n08_pnp/thoout.dat --run gpu=audit_runs/hfb105_cr50_d1s_pnp_gpu_20260503/gpu-audit/cr50_d1s_n08_pnp/thoout.dat",
+    "planner_dry_run": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --case cr50_d1s_n08_pnp --dry-run --output-root audit_runs/hfb105_cr50_d1s_pnp_dryrun_20260503"
+  },
+  "cpu_baseline": {
+    "output_root": "audit_runs/hfb105_cr50_d1s_pnp_cpu_20260503",
+    "run_dir": "audit_runs/hfb105_cr50_d1s_pnp_cpu_20260503/cpu-gogny/cr50_d1s_n08_pnp",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 93.4,
+    "energy": -542.724908,
+    "rows": 67,
+    "row_status": "no_reference",
+    "h2d_mib": 0.0,
+    "d2h_mib": 0.0,
+    "gpu_shape": "bursty",
+    "max_memory_mib": 3284
+  },
+  "gpu_audit": {
+    "output_root": "audit_runs/hfb105_cr50_d1s_pnp_gpu_20260503",
+    "run_dir": "audit_runs/hfb105_cr50_d1s_pnp_gpu_20260503/gpu-audit/cr50_d1s_n08_pnp",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 88.1,
+    "speedup_vs_cpu": 1.06,
+    "energy": -542.724908,
+    "energy_diff_vs_cpu": 0.0,
+    "rows": "67/67",
+    "row_status": 0,
+    "first_diff": "none",
+    "h2d_mib": 0.0,
+    "d2h_mib": 0.0,
+    "top_transfers": [],
+    "gpu_shape": "bursty",
+    "gpu_active10_pct": 24.1,
+    "max_memory_mib": 3273,
+    "projection_output": "audit_runs/hfb105_cr50_d1s_pnp_gpu_20260503/gpu-audit/cr50_d1s_n08_pnp/projections.out"
+  },
+  "component_observable_comparison": {
+    "overall_max_abs_diff_vs_cpu": 0.0,
+    "final_total_energy": -542.724908,
+    "finite_range_direct": -2787.080052,
+    "finite_range_exchange": -143.505594,
+    "finite_range_total": -2930.585647,
+    "finite_range_pairing": -12.433015,
+    "lambda_ala": [
+      -12.175927,
+      -14.869942
+    ],
+    "lambda_alast": [
+      -12.175927,
+      -14.869942
+    ]
+  },
+  "planner_classification": {
+    "profile": "stable-core",
+    "mode": "gpu-audit",
+    "capability_class": "tho-or-projection",
+    "support_tier": "unpromoted-runtime-fallback",
+    "fallback_expected": true,
+    "note": "CPU-owned physics path with audited GPU synchronization traffic"
+  },
+  "coverage_effect": {
+    "before_reference_catalog": "physics-variant tho-projection moved from missing_case to missing_reference with case cr50_d1s_n08_pnp",
+    "after_reference_catalog": "physics-variant tho-projection is ready with usable baseline cr50_d1s_n08_pnp; remaining strict Gogny coverage gap is neck-fission"
+  },
+  "promotion_status": {
+    "default_promotion": false,
+    "full_residency_completion": false,
+    "reason": "The strict Gogny PNP case is row/final/component clean, but the planner classifies THO/projection-like workflows as unpromoted runtime fallback. This evidence closes the missing truth-set coverage slot and records a reproducible non-promoted boundary."
+  }
+}

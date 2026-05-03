@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-106",
-  "updated_utc": "2026-05-03T10:25:00Z",
+  "latest_issue": "HFB-105",
+  "updated_utc": "2026-05-03T08:49:50Z",
+  "latest_hfb105_evidence": {
+    "metadata": "metadata/hfb105_tho_projection_truth_set.json",
+    "classification": "strict Gogny THO/projection truth-set coverage; unpromoted runtime fallback boundary",
+    "summary": "HFB-105 adds representative Cr50 D1S N=8 no-Coulomb particle-number projection coverage as cr50_d1s_n08_pnp. The current-source CPU baseline is clean (93.4 s, ehfb=-542.724908, 67 rows, H2D/D2H 0.000/0.000 MiB). Serialized GPU audit against that CPU reference is strict-row/final/component clean (88.1 s, 67/67, row_status 0, energy diff 0, overall final-observable/component max diff 0.000e+00, finite-range direct/exchange/total/pairing clean, H2D/D2H 0.000/0.000 MiB, bursty GPU, max memory 3273 MiB). The stable-core planner still classifies the case as tho-or-projection with support_tier unpromoted-runtime-fallback, so this closes the missing strict coverage slot and records a reproducible non-promoted THO/projection boundary. It is not default GPU residency or publication promotion evidence."
+  },
   "latest_hfb106_evidence": {
     "metadata": "metadata/hfb106_d1n_device_field_repair.json",
     "classification": "D1N device-field component repair; not default promotion",
@@ -31,11 +36,10 @@
     "reference_catalog": "tools/gogny_reference_catalog.json",
     "coverage_command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny",
     "coverage_result": {
-      "ready_targets": 23,
+      "ready_targets": 24,
       "total_targets": 25,
       "coverage_gaps": [
-        "physics-variant:neck-fission",
-        "physics-variant:tho-projection"
+        "physics-variant:neck-fission"
       ]
     }
   },
@@ -96,7 +100,7 @@
       "raw final-array dumps when used only as optional publishability hardening"
     ],
     "non_promotion_rule": "Final-only CPU reporting may be scientifically harmless, but it cannot be counted as GPU residency, speedup, or default-promotion evidence. Repeated post-processing or projection-like work that dominates a workflow must be separately validated or kept outside the promoted envelope.",
-    "tho_projection_policy": "Strict Gogny THO/projection remains outside the promoted Gogny envelope until a representative strict Gogny case exists and passes row, final-observable, component, timing, transfer, and residency gates."
+    "tho_projection_policy": "Strict Gogny THO/projection now has representative row/final/component-clean coverage through HFB-105, but remains outside the promoted Gogny envelope until GPU-residency ownership and timing gates are accepted rather than fallback-boundary evidence."
   },
   "speed_layer_boundary": {
     "issue": "HFB-93",
@@ -567,15 +571,17 @@
     {
       "id": "tho_projection",
       "target": "THO/projection-like Gogny workflow",
-      "representative_cases": [],
-      "coverage_status": "missing_case",
-      "capability_state": "missing_case",
-      "cpu_baseline": false,
+      "representative_cases": [
+        "cr50_d1s_n08_pnp"
+      ],
+      "coverage_status": "ready",
+      "capability_state": "unpromoted_runtime_fallback_boundary",
+      "cpu_baseline": true,
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "Strict Gogny coverage still lacks a THO/projection case. HFB-92 explicitly keeps THO/projection-like workflows outside the promoted Gogny envelope until a strict Gogny baseline and residency evidence exist.",
-      "next_gate": "Construct or acquire a strict Gogny THO/projection baseline before residency work or publication-scope promotion."
+      "evidence": "HFB-105 adds cr50_d1s_n08_pnp, a strict Gogny D1S Cr50 N=8 no-Coulomb particle-number projection case. CPU baseline is clean (93.4 s, ehfb=-542.724908, 67 rows, zero transfers). Serialized GPU audit is row/final/component clean (88.1 s, 67/67, row_status 0, energy diff 0, overall final-observable/component max diff 0.000e+00, H2D/D2H 0.000/0.000 MiB), but the planner classifies THO/projection as unpromoted-runtime-fallback. This is coverage and boundary evidence, not default GPU-residency promotion.",
+      "next_gate": "Before THO/projection promotion, replace or explicitly classify the fallback-boundary path with accepted residency ownership, timing, memory, transfer, and projection-workflow evidence."
     },
     {
       "id": "final_observables",
@@ -758,7 +764,7 @@
     {
       "id": "final_reporting_as_residency",
       "state": "rejected",
-      "evidence": "HFB-92 records that final-observable comparison coverage is ready, but final-only CPU reporting, output formatting, and post-loop validation artifacts do not prove hot-loop GPU ownership. Strict Gogny THO/projection remains missing and outside the promoted envelope.",
+      "evidence": "HFB-92 records that final-observable comparison coverage is ready, but final-only CPU reporting, output formatting, and post-loop validation artifacts do not prove hot-loop GPU ownership. HFB-105 adds strict Gogny THO/projection coverage, but it remains outside the promoted envelope as an unpromoted fallback-boundary workflow.",
       "next_action": "Publication or promotion claims must name whether final-observable work is GPU-resident, final-only CPU reporting, or an excluded THO/projection-like workflow."
     },
     {
@@ -770,12 +776,12 @@
     {
       "id": "publication_full_suite_before_gate_ready",
       "state": "rejected",
-      "evidence": "HFB-94 dry-run planning resolves 35 campaign cases, 27 of which are fallback-expected, while coverage still reports missing strict Gogny neck/fission and THO/projection targets. The only accepted speedup table is the already-reviewed opt-in large even-even D1S evidence.",
+      "evidence": "HFB-94 dry-run planning resolved 35 campaign cases, 27 of which were fallback-expected, while coverage still reported missing strict Gogny neck/fission and THO/projection targets. HFB-105 has since closed THO/projection as coverage-only fallback-boundary evidence; neck/fission remains missing. The only accepted speedup table is the already-reviewed opt-in large even-even D1S evidence.",
       "next_action": "Do not run or publish a final full-suite promotion campaign until missing coverage and non-promoted fallback/row-drift boundaries are resolved."
     }
   ],
   "governor_selection_rules": [
-    "Prefer missing strict coverage cases before broad promotion: neck-fission and THO/projection are the remaining coverage gaps.",
+    "Prefer missing strict coverage cases before broad promotion: neck-fission is the remaining coverage gap after HFB-105; THO/projection is covered but remains an unpromoted fallback-boundary workflow.",
     "Treat READ/WEL device-field/full-loop work as high-risk opt-in localization only until strict rows or policy are resolved.",
     "Treat HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NORM and HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS as debug bridge flags only; they require an explicit READ/WEL Broyden debug context and never count as production GPU-reduction evidence.",
     "Treat final-only CPU reporting as an allowed publication boundary only when explicitly labeled; never use it as speedup, hot-loop residency, or default-promotion evidence.",
