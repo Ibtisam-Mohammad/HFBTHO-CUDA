@@ -1,0 +1,125 @@
+{
+  "issue": "HFB-101",
+  "date_utc": "2026-05-03",
+  "status": "source_level_blocker_split_proposal",
+  "based_on_commit": "f3c39b2efd629cefa19ac521c22e0b7fac9269ea",
+  "inputs_read": [
+    "metadata/hfb101_selected_scalar_device_source_probe.json",
+    "metadata/hfb101_row1b_alambda_consumer_trace.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json",
+    "code/src/hfbtho_solver.f90"
+  ],
+  "working_synthesis": "The selected-scalar device handoff is now valid: qmeta_offset=0 and device_source_valid=T, so the resident metadata slot is readable. The Cr51 opt-in still fails strict rows at row 1B (113/106, tail 49N versus CPU 42N, 33.4 s versus CPU 9.2 s, H2D/D2H 9.080/2.258 MiB). The row-1B blocker is the selected-block HFB/QP scalar/current-lambda trajectory itself: the resident slot contains the opt-in trajectory before ALambda, not the CPU/guarded trajectory.",
+  "latest_validation_boundary": {
+    "guarded_cr51": {
+      "rows": "106/106",
+      "row_status": 0,
+      "tail": "42N",
+      "energy_diff": 0.0,
+      "elapsed_sec": 9.9,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "final_observables": "clean",
+      "components": "clean"
+    },
+    "hfb101_optin": {
+      "rows": "113/106",
+      "row_status": 1,
+      "first_diff": "line 64 / row 1B",
+      "tail": "49N",
+      "energy_diff": 0.0,
+      "elapsed_sec": 33.4,
+      "cpu_baseline_sec": 9.2,
+      "h2d_mib": 9.080,
+      "d2h_mib": 2.258,
+      "final_observables": "overall max diff 3.404e-02 from current neutron lambda_ala; lambda_alast, total energy, and selected components clean at printed precision",
+      "full_column_qp_d2h": "collapsed: hfbdiag.qp_u_columns and hfbdiag.qp_v_columns each 0.019 MiB/17x",
+      "selected_column_d2h": "hfb101.selected_qp_column_u and hfb101.selected_qp_column_v each 0.038 MiB/308x"
+    }
+  },
+  "row1b_divergence": {
+    "guarded_inner20": {
+      "selected_state": 2,
+      "blok_idx": 67,
+      "raw_sumnz": 26.9999978991791,
+      "sumnz": -2.1008209003525735e-06,
+      "ala_before": -9.60885486042309,
+      "sel_er": -9.608854860423092,
+      "sel_dr": 3.817630087460016,
+      "sel_uk": 0.5000000000000003,
+      "sum_er": 4788.24424698882,
+      "sum_dr": 138.72706347064508,
+      "sum_uk": 13.49999894958955
+    },
+    "optin_inner20": {
+      "selected_state": 2,
+      "blok_idx": 67,
+      "qmeta_offset": 0,
+      "device_source_valid": true,
+      "raw_sumnz": 27.907174761272753,
+      "sumnz": 0.9071747612727528,
+      "ala_before": -9.608848877895614,
+      "sel_er": -9.608848877895614,
+      "sel_dr": 3.8176355146583223,
+      "sel_uk": 0.5,
+      "source_eval": 3.8176355146583223,
+      "source_er": -9.608848877895614,
+      "pn_corrected": 0.5,
+      "sum_er": 4788.2442529681066,
+      "sum_dr": 138.72697022144925,
+      "sum_uk": 13.499999896320663
+    },
+    "row_print": {
+      "cpu": "1B 1.09045831 0.20 -0.005 -511.190010 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870",
+      "optin": "1B 1.09046364 0.20 -0.005 -511.190112 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870"
+    }
+  },
+  "code_path_inspected": [
+    "hfbtho_solver.f90 initializes al=ala(it) before the block loop and passes buffer=ala(it) to selected-block HFBdiag.",
+    "The no-takeover selected metadata path calls gpu_diagonalize_brin_block_device_metadata() and publishes only small PN/Eqp metadata plus selected U/V columns, bypassing host allhfb.",
+    "The selected-state scorer updates blo123d/blo123 and the selected-column bridge supplies only the chosen U/V column.",
+    "The HFB-101 selected scalar source uses gpu_qp_selected_blocking_scalar_metadata() with qmeta_offset=0 after commit f3c39b2, so the selected metadata slot is no longer stale or mis-offset.",
+    "The ALambda consumer then constructs selected er/dr/uk and sumnz from the resident selected-block trajectory; the opt-in values are already different before ALambda and before row-energy printing."
+  ],
+  "accepted_hypotheses": [
+    "The selected metadata offset handoff was previously wrong and is now repaired: qmeta_offset=0 and device_source_valid=T.",
+    "The full-column QP D2H bridge is not required for the current selected-scalar metadata handoff; full U/V columns remain collapsed to 0.019 MiB/17x each.",
+    "Final total energy and selected components can remain clean even when strict rows and current lambda are wrong; final component cleanliness is not HFB-101 completion evidence."
+  ],
+  "rejected_hypotheses": [
+    "PN-only selected correction: rejected by selected-PN and sums-only probes.",
+    "Rayleigh scalar formula: rejected; Rayleigh matches resident cuSOLVER scalar, not CPU-compatible row-1B scalar.",
+    "CPU shadow/source substitution: rejected and not residency evidence.",
+    "ALambda-only, ALast-only, coherent/refine, and stop-lambda guard variants: rejected or partial only.",
+    "Aggregate-only sumnz synchronization: rejected and worsened rows.",
+    "Row-energy math, producer parity, selected metadata publication after scoring, geometry/mapping, RK/AK arithmetic, density normalization, and local/gamdel producer parity: excluded by prior evidence.",
+    "Restoring host allhfb or broad full-column QP D2H: rejected as non-residency bridge, despite being a possible source of CPU-compatible bookkeeping."
+  ],
+  "single_hypothesis_result": {
+    "hypothesis": "The resident selected scalar is now read from the right metadata slot, but that slot is populated from the wrong selected-state/current-lambda trajectory before row 1B.",
+    "classification": "supported, not locally repairable without a new deterministic selected-block HFB/QP scalar trajectory owner",
+    "reason": "Existing logs show selected state and metadata slot are coherent, but the resident scalar tuple evolves along the opt-in trajectory from inner 17 through 20. The remaining differences are the selected HFB/QP scalar/current-lambda outputs themselves, not a local stale publication point."
+  },
+  "split_proposal": {
+    "title": "Implement deterministic resident selected-block HFB/QP scalar/current-lambda trajectory for blocking/WEL",
+    "scope": [
+      "Representative cr51_d1s_n08_blockn_specific selected blocked WEL phase only.",
+      "Device-owned selected-block HFB/QP scalar publication for selected Eqp/PN/er/dr/uk and current al/ala before row 1B.",
+      "Atomic/coherent publication of the full selected scalar/current-lambda tuple consumed by ALambda and row-energy/convergence.",
+      "No host allhfb reconstruction, no broad full-column QP D2H, no CPU DSYEVD shadow/source path as residency evidence."
+    ],
+    "acceptance_criteria": [
+      "Row 1B strict parity against CPU/guarded, including si, row energy, selected er/dr/uk, raw_sumnz/sumnz, and current lambda.",
+      "Strict row count and tail match CPU/guarded, including 42N stop behavior.",
+      "Final observables and selected component energies remain clean.",
+      "Full-column QP D2H remains collapsed or is explicitly deferred as final-only.",
+      "Timing, memory, H2D/D2H, QP bridge labels/counts, selected-column traffic, and residency markers are recorded."
+    ]
+  },
+  "validation": {
+    "rerun_required": false,
+    "reason": "This turn records a source-level blocker/split proposal only. No solver behavior changed, so no GPU validation rerun was required."
+  },
+  "hfb101_state": "active_not_complete"
+}
