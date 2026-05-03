@@ -2112,6 +2112,7 @@ Contains
 			                       block_hfbdiag_wel_selected_scalar_cpu_source, &
 			                       block_hfbdiag_wel_alambda_aggregate_sync, &
                                block_hfbdiag_wel_device_alambda, block_device_alambda_active, &
+                               block_hfbdiag_wel_device_alambda_cpu_order, &
                                block_device_alambda_pack_active, block_device_alambda_pack_valid, &
 	                           block_hfbdiag_wel_row1b_consumer_trace, &
 	                       block_selected_scalar_alambda_ready, &
@@ -2308,6 +2309,7 @@ Contains
 			    block_hfbdiag_wel_selected_scalar_cpu_source = .False.
 			    block_hfbdiag_wel_alambda_aggregate_sync = .False.
 			    block_hfbdiag_wel_device_alambda = .False.
+			    block_hfbdiag_wel_device_alambda_cpu_order = .False.
 			    block_device_alambda_active = .False.
 			    block_device_alambda_pack_active = .False.
 			    block_device_alambda_pack_valid = .False.
@@ -2522,6 +2524,16 @@ Contains
 	        End If
 	        block_hfbdiag_wel_device_alambda = block_hfbdiag_wel_device_alambda .And. &
 	             block_hfbdiag_wel_no_takeover_metadata .And. block_hfbdiag_wel_alambda_scalar
+	        Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA_CPU_ORDER', &
+	             Value=block_brin_env, Status=block_brin_env_status)
+	        If(block_brin_env_status == 0) Then
+	           block_brin_env = Adjustl(block_brin_env)
+	           block_hfbdiag_wel_device_alambda_cpu_order = block_brin_env(1:1) == '1' .Or. &
+	                block_brin_env(1:1) == 'T' .Or. block_brin_env(1:1) == 't' .Or. &
+	                block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+	        End If
+	        block_hfbdiag_wel_device_alambda_cpu_order = &
+	             block_hfbdiag_wel_device_alambda_cpu_order .And. block_hfbdiag_wel_device_alambda
 	        Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_ROW1B_CONSUMER_TRACE', &
              Value=block_brin_env, Status=block_brin_env_status)
         If(block_brin_env_status == 0) Then
@@ -5583,15 +5595,17 @@ Contains
 	                ierror_info(ierror_flag) = 'STOP: HFB109 device ALambda requires active-order resident QP scalar metadata'
 	                Return
 	             End If
-	             Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,blok1k2d(it))
+	             Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,blok1k2d(it), &
+	                  block_hfbdiag_wel_device_alambda_cpu_order)
 	             If(block_hfbdiag_wel_qp_bridge_trace .And. ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter))) Then
-	                Write(*,'(a,8(a,i0,1x),5(a,l1,1x),5(a,es24.16,1x))') '[BLOCK_DEVICE_ALAMBDA]', &
+	                Write(*,'(a,8(a,i0,1x),6(a,l1,1x),5(a,es24.16,1x))') '[BLOCK_DEVICE_ALAMBDA]', &
 	                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
 	                     'blocked_k=', blok1k2d(it), 'selected=', blo123d(it), &
 	                     'nkblo_ini=', nkblo_INI(it,1), 'keyblo=', keyblo(it), &
 	                     'device_alambda=', block_hfbdiag_wel_device_alambda, &
 	                     'active=', block_device_alambda_active, 'use_device=', use_device_hfb_build, &
 	                     'qp_sync=', qpvec_device_sync_enabled, 'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
+	                     'cpu_order=', block_hfbdiag_wel_device_alambda_cpu_order, &
 	                     'al_ref=', al_ref_hfb, 'al_out=', al, 'sumnz=', sumnz(it), &
 	                     'ala_before=', ala(it), 'si=', si
 	                Call Flush(6)
@@ -5658,7 +5672,7 @@ Contains
                   ' inner=', inner(it), ' kl=', kl, ' al_in=', al, ' sumnz=', sumnz(it)
              Call Flush(6)
           End If
-	          Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr)
+	          Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr,.False.)
           If(hfbdiag_trace_enabled_local) Then
              Call system_clock(trace_diag_end)
              trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
@@ -6463,8 +6477,9 @@ Contains
   !> Zero-temperature GPU-assisted chemical-potential search based on
   !> device-resident qp scalar metadata.
   !=======================================================================
-  Subroutine ALambda_gpu_zero_temp(al,it,kl,al_ref,d_pn_all,d_qp_eval_all,blocked_k)
-    Use HFBTHO_GPU, Only : gpu_qp_alambda_zero_temp_metadata
+  Subroutine ALambda_gpu_zero_temp(al,it,kl,al_ref,d_pn_all,d_qp_eval_all,blocked_k,cpu_order)
+    Use HFBTHO_GPU, Only : gpu_qp_alambda_zero_temp_metadata, &
+                           gpu_qp_alambda_zero_temp_metadata_cpu_order
     Use, Intrinsic :: ISO_C_BINDING
     Use HFBTHO, Only : tz, do_print, iter_fail, ierror_flag, ierror_info
 
@@ -6472,14 +6487,22 @@ Contains
     Real(pr), Intent(Inout) :: al
     Real(pr), Intent(In) :: al_ref
     Type(C_PTR), Intent(In) :: d_pn_all, d_qp_eval_all
+    Logical, Intent(In), Optional :: cpu_order
 
     Integer(ipr) :: lit, iw
     Real(pr), Save :: fm7=1.0e-7_pr,fm10=1.0e-10_pr
     Real(pr) :: xinf,xsup,esup,ez,dez,einf,absez,sn
+    Logical :: use_cpu_order
 
     xinf=-1000.0_pr; xsup=1000.0_pr; esup=one
+    use_cpu_order = .False.
+    If(Present(cpu_order)) use_cpu_order = cpu_order
     Do lit=1,500
-       Call gpu_qp_alambda_zero_temp_metadata(kl, blocked_k, al_ref, al, d_pn_all, d_qp_eval_all, sn, dez)
+       If(use_cpu_order) Then
+          Call gpu_qp_alambda_zero_temp_metadata_cpu_order(kl, blocked_k, al_ref, al, d_pn_all, d_qp_eval_all, sn, dez)
+       Else
+          Call gpu_qp_alambda_zero_temp_metadata(kl, blocked_k, al_ref, al, d_pn_all, d_qp_eval_all, sn, dez)
+       End If
        ez=sn-tz(it)
        absez=Abs(ez)/tz(it)
        If(ez < zero) Then

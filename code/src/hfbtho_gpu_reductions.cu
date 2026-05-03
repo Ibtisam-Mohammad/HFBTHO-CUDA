@@ -646,6 +646,55 @@ __global__ void k_qp_alambda_zero_temp_reduction(int kl, int blocked_k, double a
     }
 }
 
+__global__ void k_qp_alambda_zero_temp_reduction_cpu_order(int kl, int blocked_k, double al_ref, double al_curr,
+                                                           const double* d_pn_all, const double* d_qp_eval_all,
+                                                           double* d_out) {
+    if (blockIdx.x != 0 || threadIdx.x != 0) return;
+
+    double sn = 0.0;
+    double dez = 0.0;
+    for (int i = 0; i < kl; ++i) {
+        const double pn = d_pn_all[i];
+        const double eqp = d_qp_eval_all[i];
+        const double ela = eqp * (1.0 - 2.0 * pn);
+        const double dr2 = fabs(eqp * eqp - ela * ela);
+        const double dr = sqrt(dr2);
+        const double y = ela + al_ref - al_curr;
+        const double scale = fmax(fabs(y), fabs(dr));
+        double smetric = 0.0;
+        double b = 0.0;
+        double vh = 0.0;
+        double dvh = 0.0;
+
+        if (scale > 2.2250738585072014e-308) {
+            const double ys = y / scale;
+            const double dels = dr / scale;
+            smetric = ys * ys + dels * dels;
+            b = scale * sqrt(smetric);
+            if (b > 0.0) {
+                vh = 0.5 * (1.0 - y / b);
+                if (fabs(dr) > 1.0e-10 && smetric > 0.0) {
+                    dvh = 0.5 * dels * dels / (scale * smetric * sqrt(smetric));
+                }
+            }
+        }
+
+        if (vh < 1.0e-12) vh = 0.0;
+        if ((vh - 1.0) > 1.0e-12) vh = 1.0;
+
+        if (blocked_k > 0 && (i + 1) == blocked_k) {
+            vh = 0.5;
+            dvh = 0.0;
+        }
+
+        sn += 2.0 * vh;
+        dez += 2.0 * dvh;
+    }
+
+    d_out[0] = sn;
+    d_out[1] = dez;
+}
+
 __global__ void k_qp_selected_blocking_scalar(int nd, int k, int uv_offset, int qp_offset, double al_ref,
                                               const double* d_Vqp, const double* d_Uqp,
                                               const double* d_pn_all, const double* d_qp_eval_all,
@@ -1155,6 +1204,25 @@ extern "C" {
         free(h_dez);
         cudaFree(d_sn);
         cudaFree(d_dez);
+    }
+
+    void gpu_qp_alambda_zero_temp_reduction_cpu_order(int kl, int blocked_k, double al_ref, double al_curr,
+                                                      double* d_pn_all, double* d_qp_eval_all, double* out_vals) {
+        if (out_vals == nullptr) return;
+        out_vals[0] = 0.0;
+        out_vals[1] = 0.0;
+        if (kl <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
+
+        double* d_out = nullptr;
+        cudaMalloc(&d_out, 2 * sizeof(double));
+        cudaMemset(d_out, 0, 2 * sizeof(double));
+
+        k_qp_alambda_zero_temp_reduction_cpu_order<<<1, 1>>>(
+            kl, blocked_k, al_ref, al_curr, d_pn_all, d_qp_eval_all, d_out);
+        cudaDeviceSynchronize();
+        cudaMemcpy(out_vals, d_out, 2 * sizeof(double), cudaMemcpyDeviceToHost);
+
+        cudaFree(d_out);
     }
 
     void gpu_qp_selected_blocking_scalar(int nd, int k, int uv_offset, int qp_offset, double al_ref,
