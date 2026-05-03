@@ -2,11 +2,11 @@
   "schema_version": 1,
   "issue": "HFB-82",
   "latest_issue": "HFB-101",
-  "updated_utc": "2026-05-03T02:35:00Z",
+  "updated_utc": "2026-05-03T03:05:00Z",
   "latest_hfb101_evidence": {
-    "metadata": "metadata/hfb101_qpbridge_proton_metadata_probe.json",
-    "classification": "rejected default-off QP bridge ownership probe; not promotion evidence",
-    "summary": "The explicit HFBTHO_BLOCK_HFBDIAG_WEL_PROTON_METADATA_ONLY=1 probe lets nonblocked proton blocks skip the CPU rk/ak reference requirement only under the existing unsafe proton-HFB/QP, device-density, resident-rk/ak, and ALambda scalar metadata gates. Guarded Cr51 remains clean and transfer-free (106/106, energy diff 0, H2D/D2H 0.000/0.000 MiB). The probe-enabled opt-in is rejected: rows are 145/106 with first diff line 100 / row 37B and tail 81N versus CPU 42N, elapsed 35.1 s versus CPU 9.2 s, H2D/D2H 9.214/34.611 MiB, and full QP-column D2H remains dominant (hfbdiag.qp_v_columns and hfbdiag.qp_u_columns, 16.543 MiB/14652x each). Final observables/components remain clean and no fatal/NaN markers appear. The next blocker is not this proton scalar-metadata probe; replace the remaining host allhfb/RVqp/RUqp full-column consumers with resident scalar/selected-column metadata or identify the exact still-required consumer, while preserving the strict-row tail blocker."
+    "metadata": "metadata/hfb101_qpbridge_cause_trace.json",
+    "classification": "rejected default-off QP bridge cause trace plus Broyden residency-label repair; not promotion evidence",
+    "summary": "The trace-only slice adds [BLOCK_QP_BRIDGE_CAUSE] for the unsafe blocking/WEL QP-column bridge and corrects the outer [GOGNY_RESIDENCY] label so B iterations under the HFB-101 opt-in report broyden=gpu when brin and fields are device-owned. Guarded Cr51 remains clean and transfer-free (106/106, energy diff 0, H2D/D2H 0.000/0.000 MiB). The HFB-101 opt-in without the rejected proton metadata-only probe is still rejected: rows are 118/106 with first diff line 100 / row 37B and tail 54N versus CPU 42N, elapsed 26.4 s versus CPU 9.2 s, H2D/D2H 9.101/23.088 MiB, and full QP-column D2H remains dominant (hfbdiag.qp_v_columns and hfbdiag.qp_u_columns, 11.0 MiB/9729x each). Final observables/components remain clean and no fatal/NaN markers appear. The cause trace records 2359 full-column bridge events; all have no_takeover_ref=T, none have metadata_only_candidate=T, 2193 have proton_hfbqp=T, and 144 have host_density_need=T. The next blocker is to replace the no-takeover host allhfb/RVqp/RUqp full-column consumers, including the host density/local-field subset, with resident scalar or selected-column device metadata without broad D2H/CPU fallback."
   },
   "purpose": "Single machine-readable Gogny capability ledger for governor task selection and promotion gating.",
   "source_of_truth": {

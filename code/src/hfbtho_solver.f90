@@ -1320,7 +1320,9 @@ Contains
                                  gogny_residency_trace_is_enabled, gogny_gpu_broyden_is_enabled, &
                                  read_wel_device_broyden_is_enabled, gpu_stage_error_trace_is_enabled, gpu_stage_error_report, &
                                  gpu_launch_gap_trace_is_enabled, read_wel_full_device_loop_is_enabled, &
-                                 read_wel_broyden_trace_in_range
+                                 read_wel_broyden_trace_in_range, block_hfbdiag_wel_device_unsafe_is_enabled, &
+                                 block_hfbdiag_wel_device_proton_hfbqp_is_enabled, &
+                                 block_hfbdiag_wel_device_residual_broyden_is_enabled
     Use HFBTHO_PNP, Only : iproj
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use Iso_C_Binding, Only : C_Int
@@ -1698,7 +1700,11 @@ Contains
                 ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. (.Not. switch_on_temperature) .And. &
                 (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))) .Or. &
                (read_wel_device_broyden_is_enabled() .And. field_device_owner .And. wel_file_read_attempted .And. &
-                (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))))
+                (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))) .Or. &
+               (block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &
+                block_hfbdiag_wel_device_residual_broyden_is_enabled() .And. field_device_owner .And. &
+                wel_file_read_attempted .And. (.Not. switch_on_temperature) .And. (numberCons == 0) .And. &
+                Any(nkblo_INI /= 0)))
           Write(*,'(a,1x,a,i0,5(1x,a,es13.5))') '[GOGNY_TIMING]', 'iter=', iiter, &
                'total=', time, 'hfbdiag=', time_diag, 'expect=', time_expect, 'field=', time_field, 'gamdel=', time_gamdel
           Write(*,'(a,1x,a,i0,1x,a,a,1x,a,a,1x,a,a,1x,a,a,1x,a,a)') '[GOGNY_RESIDENCY]', 'iter=', iiter, &
@@ -2977,6 +2983,27 @@ Contains
                         'device_density_replacement=', block_hfbdiag_wel_device_densit, 'density_shadow=', block_hfbdiag_wel_device_density_shadow_is_enabled(), &
                         'residual_broyden=', block_hfbdiag_wel_device_residual_broyden_is_enabled(), &
                         'reason=host_allhfb_RVqp_RUqp_fill_for_cpu_density_and_blocking_metadata'
+                   Write(*,'(a,7(a,i0,1x),22(a,l1,1x))') '[BLOCK_QP_BRIDGE_CAUSE]', &
+                        'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
+                        'uv_offset=', qpvec_block_uv_offset, 'qp_cols=', nd*nd, &
+                        'icanon_nonzero=', icanon /= 0, &
+                        'no_takeover_ref=', (.Not. takeover_enabled) .And. (.Not. large_device_qp_device_rkak_enabled), &
+                        'large_cpu_ref=', large_device_qp_cpu_reference, 'shadow_all=', shadow_all_enabled, &
+                        'rkak_golden=', rkak_golden_target_matches(iiter, it, ib), 'metadata_shadow=', metadata_shadow_block, &
+                        'alambda_scalar=', block_hfbdiag_wel_alambda_scalar, 'unsafe=', block_hfbdiag_wel_device_unsafe, &
+                        'proton_hfbqp=', block_hfbdiag_wel_device_proton_hfbqp, &
+                        'proton_metadata_env=', block_hfbdiag_wel_proton_metadata_only_is_enabled(), &
+                        'device_densit=', block_hfbdiag_wel_device_densit, 'device_rkak=', block_hfbdiag_wel_device_rkak, &
+                        'qp_sync=', qpvec_device_sync_enabled, 'inner_ge1=', inner(it) >= 1, &
+                        'iparenti_zero=', iparenti(it) == 0, 'numbercons_zero=', numberCons == 0, &
+                        'temp_off=', .Not. switch_on_temperature, &
+                        'metadata_only_candidate=', (icanon == 0) .And. qpvec_device_sync_enabled .And. &
+                        (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (.Not. qpvec_shadow_enabled) .And. &
+                        (.Not. cpu_rkak_reference_needed) .And. &
+                        (((.Not. block_hfbdiag_wel_device_proton_hfbqp) .Or. block_hfbdiag_wel_device_densit)) .And. &
+                        ((iparenti(it) == 0) .Or. (blocked_block_known .And. ib /= ibiblo)), &
+                        'host_density_need=', .Not. norm_to_improve, 'selected_block=', ib == ibiblo, &
+                        'takeover=', takeover_enabled, 'large_device_rkak=', large_device_qp_device_rkak_enabled
                    Call Flush(6)
                 End If
 

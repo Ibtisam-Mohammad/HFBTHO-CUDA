@@ -1,0 +1,98 @@
+{
+  "issue": "HFB-101",
+  "title": "QP bridge cause trace and Broyden residency label repair",
+  "source_base_commit": "61da46a6ae1f7307d57c3fecb929717ece4029bf",
+  "classification": "rejected default-off trace/label slice; implementation progress on evidence clarity, not promotion evidence",
+  "source_changes": {
+    "files": [
+      "code/src/hfbtho_solver.f90"
+    ],
+    "summary": [
+      "Adds default-off [BLOCK_QP_BRIDGE_CAUSE] beside the existing HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 output. The trace records the exact predicate family that forces full hfbdiag.qp_u_columns/qp_v_columns D2H in the unsafe blocking/WEL path.",
+      "Corrects the outer [GOGNY_RESIDENCY] per-iteration broyden label so the explicit HFB-101 blocking/WEL device-Broyden opt-in reports broyden=gpu for B iterations when brin and fields are device-owned. This is a label/diagnostic repair only."
+    ],
+    "defaults_changed": false,
+    "production_behavior_changed": false,
+    "cr50_smoke_required": false,
+    "cr50_smoke_reason": "The source change is default-off blocking/WEL trace output plus residency-label accounting. No shared non-blocking QP metadata, QP bridge, Broyden math, or solver behavior was changed."
+  },
+  "commands": {
+    "pre_status": "git status --short && git rev-parse --short HEAD",
+    "build": "make -C code/src all USE_GPU=1 -B",
+    "guarded_cr51": "python tools/gpu_serial_run.py --name hfb101-qpbridge-cause-v1-cr51-guarded -- env HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=37 HFBTHO_READ_WEL_BROYDEN_TRACE_END=42 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_HFBQP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_FIELD_STATE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_qpbridge_cause_v1_cr51_guarded_20260503",
+    "optin_cr51": "python tools/gpu_serial_run.py --name hfb101-qpbridge-cause-v1-cr51-optin -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_HFBQP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_FIELD_STATE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_PACK_INPUT_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_HANDOFF_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_GAMDEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=37 HFBTHO_READ_WEL_BROYDEN_TRACE_END=42 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_qpbridge_cause_v1_cr51_optin_20260503",
+    "truth_set_compare_guarded": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_qpbridge_cause_v1_cr51_guarded_20260503/suite_summary.tsv",
+    "truth_set_compare_optin": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_qpbridge_cause_v1_cr51_optin_20260503/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb101_qpbridge_cause_v1_cr51_guarded_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb101_qpbridge_cause_v1_cr51_optin_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+  },
+  "validation": {
+    "build": {
+      "command": "make -C code/src all USE_GPU=1 -B",
+      "result": "passed with existing CUDA unused-variable warnings"
+    },
+    "guarded_cr51": {
+      "output_root": "audit_runs/hfb101_qpbridge_cause_v1_cr51_guarded_20260503",
+      "status": "ended_without_errors",
+      "rows": "106/106",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 9.5,
+      "gpu_shape": "tiny_bursts",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "final_observables": "overall max diff 0.000e+00 versus CPU"
+    },
+    "optin_cr51": {
+      "output_root": "audit_runs/hfb101_qpbridge_cause_v1_cr51_optin_20260503",
+      "status": "ended_without_errors",
+      "fatal_marker_seen": false,
+      "nan_marker_seen": false,
+      "rows": "118/106",
+      "row_status": 1,
+      "first_diff": "line 100 / row 37B",
+      "tail": "54N versus CPU 42N",
+      "energy_diff": 0.0,
+      "elapsed_sec": 26.4,
+      "cpu_elapsed_sec": 9.2,
+      "reported_speedup": 0.348,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 70.8,
+      "gpu_max_mem_mib": 2770,
+      "h2d_mib": 9.101,
+      "d2h_mib": 23.088,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_v_columns:11.0MiB/9729x",
+        "D2H:hfbdiag.qp_u_columns:11.0MiB/9729x",
+        "H2D:hfb101.pack_geometry.qhla:2.0MiB/1x"
+      ],
+      "final_observables": "overall max diff 3.320e-09 versus CPU; selected finite-range direct/exchange/total/pairing and total-energy deltas 0.000e+00 at printed precision"
+    }
+  },
+  "bridge_cause_trace": {
+    "trace_flag": "HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1",
+    "consumer_events": 2359,
+    "cause_events": 2359,
+    "no_takeover_ref_true": 2359,
+    "metadata_only_candidate_true": 0,
+    "proton_hfbqp_true": 2193,
+    "proton_metadata_env_true": 0,
+    "host_density_need_true": 144,
+    "interpretation": "The remaining traced full-column QP bridge is not final-only reporting. Every bridge event is forced through the no_takeover_ref branch of the host allhfb/RVqp/RUqp fill path; 144 events also need host density/local-field state, while most events are proton-HFB/QP live-sync cases. The rejected proton metadata-only probe stays disabled here and is not a repair path."
+  },
+  "broyden_residency_label": {
+    "old_issue": "The outer per-iteration residency summary printed broyden=cpu even when the HFB-101 B-iteration path used gpu_broyden_update.",
+    "new_evidence": [
+      "gamdel_iter=37 field_path=device pack_fallback=no brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=no broyden=gpu",
+      "iter=37 brin=device rkak=device density=device fields=device broyden=gpu",
+      "gamdel_iter=42 field_path=device pack_fallback=no brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=no broyden=gpu",
+      "iter=42 brin=device rkak=device density=device fields=device broyden=gpu",
+      "final no-mix tail still reports gamdel_iter=54 brout_d2h_for_cpu_mix=yes broyden=cpu after brin returns host-owned"
+    ],
+    "interpretation": "The label repair separates real B-iteration GPU Broyden ownership from the remaining final no-mix CPU fallback tail. It does not repair strict-row drift or the full-column QP bridge."
+  },
+  "decision": {
+    "accepted_for_promotion": false,
+    "reason": "The opt-in is final/component clean but strict rows still fail, runtime is slower than CPU, and D2H is still dominated by full QP-column readback.",
+    "next_blocker": "Replace the no_takeover_ref host allhfb/RVqp/RUqp fill path for the unsafe blocking/WEL opt-in with resident scalar or selected-column device metadata, including the 144 host-density/local-field consumer events, without re-enabling the rejected proton metadata-only probe or adding broad D2H/CPU fallback."
+  }
+}
