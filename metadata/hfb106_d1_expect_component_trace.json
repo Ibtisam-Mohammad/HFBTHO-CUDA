@@ -1,0 +1,199 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-106",
+  "title": "D1 expect finite-range component discriminator",
+  "date_utc": "2026-05-03",
+  "start_commit": "a7b691126f502fff6bbf899bab0899494a7af858",
+  "classification": "bounded discriminator; rejected final-rkak sync repair",
+  "summary": "Added default-off HFBTHO_HFB106_D1_EXPECT_TRACE=1 to compare D1 guarded CPU finite-range component construction against the HFB-106 opt-in device component path at expect(). The trace proves steady-loop D1 device gamma/delta trace products agree with guarded values, but final lpr=1 finite-range components stay on the last steady-loop device trajectory instead of the guarded final no-mixing component trajectory. A bounded final rk/ak H2D sync was tested locally and rejected: it fired, increased H2D to 0.491 MiB, and left the wrong final components unchanged. The next D1 target is the final no-mixing finite-range field recomputation/expect timing and authoritative field-state owner, not force parameters, same-input local pack, or rk/ak H2D freshness alone.",
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "description": "Added HFBTHO_HFB106_D1_EXPECT_TRACE=1, a default-off D1-only expect() discriminator that reports guarded/opt-in finite-range trace-product inputs and outputs, device field/rkak readiness, resident gamma/delta/rk/ak scalar summaries, force parameters, and lpr/iteration context."
+    }
+  ],
+  "commands": {
+    "build_with_trace_format_bug": "git diff --check && make -C code/src all USE_GPU=1 -B",
+    "failed_guarded_trace_before_format_fix": "python tools/gpu_serial_run.py --name hfb106-d1-expect-trace-guarded -- env HFBTHO_HFB106_D1_EXPECT_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb106_d1_expect_trace_cpu_20260503/cpu-gogny --output-root audit_runs/hfb106_d1_expect_trace_guarded_20260503",
+    "build_after_format_fix": "git diff --check && make -C code/src all USE_GPU=1 -B",
+    "cpu_trace_reference": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb106_d1_expect_trace_v2_cpu_20260503",
+    "guarded_trace": "python tools/gpu_serial_run.py --name hfb106-d1-expect-trace-v2-guarded -- env HFBTHO_HFB106_D1_EXPECT_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb106_d1_expect_trace_v2_cpu_20260503/cpu-gogny --output-root audit_runs/hfb106_d1_expect_trace_v2_guarded_20260503",
+    "optin_trace": "python tools/gpu_serial_run.py --name hfb106-d1-expect-trace-v2-optin -- env HFBTHO_HFB106_D1_DEVICE_FIELD=1 HFBTHO_HFB106_D1_EXPECT_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb106_d1_expect_trace_v2_cpu_20260503/cpu-gogny --output-root audit_runs/hfb106_d1_expect_trace_v2_optin_20260503",
+    "component_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb106_d1_expect_trace_v2_cpu_20260503/cpu-gogny/cr50_d1_n08_nocoul/thoout.dat --run guarded=audit_runs/hfb106_d1_expect_trace_v2_guarded_20260503/gpu-audit/cr50_d1_n08_nocoul/thoout.dat --run optin=audit_runs/hfb106_d1_expect_trace_v2_optin_20260503/gpu-audit/cr50_d1_n08_nocoul/thoout.dat",
+    "rejected_final_rkak_build": "git diff --check && make -C code/src all USE_GPU=1 -B",
+    "rejected_final_rkak_cpu": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb106_d1_final_rkak_v1_cpu_20260503",
+    "rejected_final_rkak_guarded": "python tools/gpu_serial_run.py --name hfb106-d1-final-rkak-v1-guarded -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb106_d1_final_rkak_v1_cpu_20260503/cpu-gogny --output-root audit_runs/hfb106_d1_final_rkak_v1_guarded_20260503",
+    "rejected_final_rkak_optin": "python tools/gpu_serial_run.py --name hfb106-d1-final-rkak-v1-optin -- env HFBTHO_HFB106_D1_DEVICE_FIELD=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb106_d1_final_rkak_v1_cpu_20260503/cpu-gogny --output-root audit_runs/hfb106_d1_final_rkak_v1_optin_20260503",
+    "rejected_final_rkak_optin_trace": "python tools/gpu_serial_run.py --name hfb106-d1-final-rkak-v1-optin-trace -- env HFBTHO_HFB106_D1_DEVICE_FIELD=1 HFBTHO_HFB106_D1_EXPECT_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb106_d1_final_rkak_v1_cpu_20260503/cpu-gogny --output-root audit_runs/hfb106_d1_final_rkak_v1_optin_trace_20260503",
+    "build_after_dropping_rejected_repair": "git diff --check && make -C code/src all USE_GPU=1 -B"
+  },
+  "validation": {
+    "build": {
+      "status": "passed",
+      "notes": "Final retained source builds with existing CUDA unused-variable warnings only."
+    },
+    "failed_trace_format_attempt": {
+      "output_root": "audit_runs/hfb106_d1_expect_trace_guarded_20260503",
+      "status": 2,
+      "solver_status": "ended_marker_missing",
+      "rows": "1/24",
+      "classification": "tool/source trace-format failure only",
+      "stderr": "Fortran runtime error at hfbtho_solver.f90 trace write: Expected INTEGER for item 31 in formatted transfer.",
+      "evidence_effect": "Did not affect physics evidence; the trace format was changed to list-directed output and the guarded trace was rerun cleanly."
+    },
+    "cpu_reference": {
+      "output_root": "audit_runs/hfb106_d1_expect_trace_v2_cpu_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.0,
+      "energy": -456.375807,
+      "rows": "24/0",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "guarded_trace": {
+      "output_root": "audit_runs/hfb106_d1_expect_trace_v2_guarded_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.7,
+      "energy": -456.375807,
+      "energy_diff": 0.0,
+      "rows": "24/24",
+      "row_status": 0,
+      "h2d_mib": 2.0,
+      "d2h_mib": 6.454,
+      "top_transfers": [
+        "H2D:gamdel.brout_cpu_fallback:1.0MiB/24x",
+        "H2D:gamdel.brin_cpu_mix:0.9MiB/23x",
+        "D2H:densit.ro:0.6MiB/24x"
+      ],
+      "final_lpr1_trace": {
+        "authoritative": false,
+        "used_dir": -1707.9993428389334,
+        "used_exc": -1109.5023116979157,
+        "used_delrho_n": 48.897464426924827,
+        "used_delrho_p": 54.208466873124401,
+        "used_delkap_n": -6.9787647861533317,
+        "used_delkap_p": -7.9862232213898636,
+        "force_parameters": {
+          "W1": -402.4,
+          "B1": -100.0,
+          "H1": -496.2,
+          "M1": -23.56
+        }
+      }
+    },
+    "optin_trace": {
+      "output_root": "audit_runs/hfb106_d1_expect_trace_v2_optin_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.5,
+      "energy": -534.388673,
+      "energy_diff": -78.012866,
+      "rows": "24/24",
+      "row_status": 0,
+      "h2d_mib": 0.167,
+      "d2h_mib": 6.536,
+      "top_transfers": [
+        "D2H:densit.ro:0.6MiB/24x",
+        "D2H:densit.tau:0.6MiB/24x",
+        "D2H:densit.dro:0.6MiB/24x"
+      ],
+      "residency": "steady B iterations use field_path=device, pack_fallback=no, brout_d2h_for_cpu_mix=no, brin_h2d_after_cpu_mix=no, broyden=gpu; final no-mix still reports brin=host/broyden=cpu and brout D2H.",
+      "steady_loop_trace_conclusion": "Opt-in device trace products match guarded steady-loop lpr=0 values to roundoff; force parameters match D1 guarded values.",
+      "final_lpr1_trace": {
+        "authoritative": true,
+        "used_dir": -1757.3256099924949,
+        "used_exc": -1138.5471382974824,
+        "used_delrho_n": 52.400313160448519,
+        "used_delrho_p": 54.145810671164377,
+        "used_delkap_n": -6.6210306462561244,
+        "used_delkap_p": -7.9857289429017673,
+        "device_dir": -1757.3256099924959,
+        "device_exc": -1138.5471382974804,
+        "device_dk_n": -6.6210306462561235,
+        "device_dk_p": -7.9857289429017655,
+        "max_drk_vs_host": 0.45740692877249589,
+        "max_dak_vs_host": 0.1,
+        "sum_gdir": -13236.702392747491,
+        "sum_gexc": -5603.0898480562146,
+        "sum_ddir": -228.70974268573713,
+        "sum_rk": 39.479702358048613,
+        "sum_ak": 6.7190478177687911
+      }
+    },
+    "component_compare": {
+      "overall_max_abs_diff_vs_cpu": 78.37,
+      "finite_range_direct": {
+        "cpu": -1707.999343,
+        "guarded": -1707.999343,
+        "optin": -1757.32561,
+        "optin_abs_diff": 49.33
+      },
+      "finite_range_exchange": {
+        "cpu": -1109.502312,
+        "guarded": -1109.502312,
+        "optin": -1138.547138,
+        "optin_abs_diff": 29.04
+      },
+      "finite_range_total": {
+        "cpu": -2817.501655,
+        "guarded": -2817.501655,
+        "optin": -2895.872748,
+        "optin_abs_diff": 78.37
+      },
+      "finite_range_pairing": {
+        "cpu": -14.964988,
+        "guarded": -14.964988,
+        "optin": -14.60676,
+        "optin_abs_diff": 0.3582
+      },
+      "total_energy": {
+        "cpu": -456.375807,
+        "guarded": -456.375807,
+        "optin": -534.388673,
+        "optin_abs_diff": 78.01
+      }
+    },
+    "rejected_final_rkak_sync_probe": {
+      "retained_in_source": false,
+      "cpu_output_root": "audit_runs/hfb106_d1_final_rkak_v1_cpu_20260503",
+      "guarded_output_root": "audit_runs/hfb106_d1_final_rkak_v1_guarded_20260503",
+      "optin_output_root": "audit_runs/hfb106_d1_final_rkak_v1_optin_20260503",
+      "optin_trace_output_root": "audit_runs/hfb106_d1_final_rkak_v1_optin_trace_20260503",
+      "guarded": "5.8 s, 24/24, row_status=0, energy diff 0, H2D/D2H 2.000/6.454 MiB.",
+      "optin": "6.0 s, 24/24, row_status=0, energy -534.388673, energy diff -78.012866, H2D/D2H 0.491/6.536 MiB.",
+      "evidence": "The forced final hfb106.final_rkak.rk/ak H2D fired (170000 bytes each) and changed the device rk/ak trace sum at final lpr=1, but final finite-range direct/exchange/pairing and total energy stayed identical to the rejected baseline.",
+      "conclusion": "Final rk/ak H2D freshness alone is not the repair; the owner/timing problem is the final no-mixing finite-range field recomputation or the expect-side authoritative field state, so the forced sync was removed before commit."
+    }
+  },
+  "accepted_findings": [
+    "Guarded/default D1 remains clean through the CPU-owned fallback.",
+    "The HFB-106 opt-in steady-loop path reaches the intended device ownership shape but remains physics-rejected.",
+    "D1 force parameters are not the observed source: traced W1/B1/H1/M1 match between guarded and opt-in.",
+    "Same-input local pack and steady-loop finite-range trace products are roundoff-clean for D1.",
+    "The final component divergence first appears at final lpr=1: guarded uses CPU final finite-range direct/exchange -1707.9993428389334/-1109.5023116979157, while opt-in uses the last steady device trajectory -1757.3256099924949/-1138.5471382974824."
+  ],
+  "rejected_hypotheses": [
+    "D1 wrong final finite-range components are caused by wrong D1 force parameters.",
+    "D1 wrong final finite-range components are caused by same-input local pack arithmetic.",
+    "D1 wrong final finite-range components are repaired by forcing a final no-mixing rk/ak host-to-device sync before gamdel_gogny().",
+    "D1 can be promoted from clean 24/24 row shape while finite-range components and total energy are wrong."
+  ],
+  "next_blocker": {
+    "scope": "D1 final no-mixing finite-range field owner/timing",
+    "description": "The next bounded repair should make the HFB106 D1 opt-in recompute and publish final no-mixing finite-range device fields coherently for expect(lpr=1), or explicitly switch final component reporting to a classified non-residency fallback. The steady-loop device path and force parameters are clean; the wrong component values are the stale final authoritative d_gamma_g_dir/d_gamma_g_exc/d_delta_g_dir trajectory consumed by expect().",
+    "required_evidence": [
+      "Guarded Cr50 D1 remains 24/24 row-clean and final/component-clean.",
+      "HFB106 D1 opt-in finite-range direct/exchange/total/pairing match CPU/guarded at final lpr=1.",
+      "Total energy matches CPU/guarded.",
+      "Rows remain 24/24 row_status=0.",
+      "Timing, memory, H2D/D2H, top transfers, and residency markers classify whether final no-mixing fields are truly device-owned or final-only fallback."
+    ],
+    "do_not_repeat": [
+      "Do not broaden to D1p/D1N/READ before D1 final components are clean.",
+      "Do not promote from clean row shape or steady-loop ownership alone.",
+      "Do not keep the rejected final rk/ak sync as a repair path."
+    ]
+  }
+}

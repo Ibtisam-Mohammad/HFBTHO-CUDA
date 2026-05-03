@@ -13456,7 +13456,7 @@ Contains
     Use UNEDF, Only: calculate_U_parameters,Urhorho,Urhotau,UrhoDrho,Unablarho,UJnablarho,UrhonablaJ,UJJ,UJabJba, &
                      UEnonstdr,Vexternal,Crho,Ctau,Cdrho,CrDr,CrdJ,CJ,CpV0,CpV1,sigma,finite_range,hbzeron,hbzerop, &
                      Cnrho,Cjdr,use_TMR_pairing, &
-                     coulomb_gaussian,CExPar
+                     coulomb_gaussian,CExPar,n_g,n_g_all,W_g,B_g,H_g,M_g
 #ifdef USE_GPU
     Use HFBTHO_Densit_GPU, Only: compute_densit_gpu
 #endif
@@ -13499,6 +13499,7 @@ Contains
     Integer(ipr), Intent(In), Optional :: type_basis !< - Placeholder for restart from canonical wave functions
 
     Integer(ipr) :: i,it,ihli,iw,LAMACT,I_TYPE,basis, expect_t1, expect_t2, expect_rate, expect_countmax
+    Integer(ipr) :: hfb106_env_length, hfb106_env_status
     Real(pr) :: ekt(3),xn(3),q4(3),def(3),bet2(3),het4(3)
     Real(pr) :: z,zz,rrr,p2,p3,p4,row,r212,r222,rc
     Real(pr) :: eso,ecodi,ecoex,rn,rp,rnp1,rnp2,whl,tnt,tpt
@@ -13530,6 +13531,8 @@ Contains
     Logical :: read_wel_full_device_loop_active
     Logical :: read_wel_feedback_trace_active
     Logical :: block_wel_device_densit_active, block_wel_device_expect_active
+    Logical :: hfb106_d1_expect_trace_active
+    Character(Len=32) :: hfb106_env_value
 #ifdef USE_GPU
     Logical, Save :: densit_gpu_runtime_disabled = .False.
 #endif
@@ -13565,6 +13568,19 @@ Contains
     block_wel_device_expect_active = block_wel_device_densit_active .And. &
          block_hfbdiag_wel_device_expect_is_enabled()
     densit_gpu_success = .False.
+    hfb106_d1_expect_trace_active = .False.
+    hfb106_env_value = ''
+    hfb106_env_length = 0
+    hfb106_env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB106_D1_EXPECT_TRACE', hfb106_env_value, &
+         Length=hfb106_env_length, Status=hfb106_env_status)
+    If(hfb106_env_status == 0 .And. hfb106_env_length > 0) Then
+       Select Case(hfb106_env_value(1:1))
+       Case('1','t','T','y','Y')
+          hfb106_d1_expect_trace_active = finite_range .And. Trim(skyrme) == 'D1' .And. &
+               (icou == 0) .And. (basis == 1)
+       End Select
+    End If
     gpu_expect_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. expect_gpu_takeover_is_enabled() .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
                                  (numberCons == 0) .And. &
@@ -14022,6 +14038,108 @@ Contains
        delrho1 = zero; delrho2 = zero
        delkap1 = zero; delkap2 = zero
     End If
+#if(USE_GPU==1)
+    If(hfb106_d1_expect_trace_active) Then
+       Block
+          Use Iso_C_Binding
+          Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
+          Use HFBTHO_GPU_State, Only : gpu_state_rkak_is_ready
+
+          Real(pr), Allocatable :: hfb106_gamma_dir_dev(:,:), hfb106_gamma_exc_dev(:,:), hfb106_delta_dir_dev(:,:)
+          Real(pr), Allocatable :: hfb106_rk_dev(:,:), hfb106_ak_dev(:,:)
+          Real(pr) :: hfb106_host_dir, hfb106_host_exc, hfb106_host_dr1, hfb106_host_dr2, hfb106_host_dk1, hfb106_host_dk2
+          Real(pr) :: hfb106_dev_dir, hfb106_dev_exc, hfb106_dev_dr1, hfb106_dev_dr2, hfb106_dev_dk1, hfb106_dev_dk2
+          Real(pr) :: hfb106_max_drk, hfb106_max_dak
+          Real(pr) :: hfb106_sum_gdir, hfb106_sum_gexc, hfb106_sum_ddir
+          Real(pr) :: hfb106_sum_rk, hfb106_sum_ak
+          Logical :: hfb106_device_inputs_ready
+
+          hfb106_host_dir = zero
+          hfb106_host_exc = zero
+          hfb106_host_dr1 = zero
+          hfb106_host_dr2 = zero
+          hfb106_host_dk1 = zero
+          hfb106_host_dk2 = zero
+          hfb106_dev_dir = zero
+          hfb106_dev_exc = zero
+          hfb106_dev_dr1 = zero
+          hfb106_dev_dr2 = zero
+          hfb106_dev_dk1 = zero
+          hfb106_dev_dk2 = zero
+          hfb106_max_drk = zero
+          hfb106_max_dak = zero
+          hfb106_sum_gdir = zero
+          hfb106_sum_gexc = zero
+          hfb106_sum_ddir = zero
+          hfb106_sum_rk = zero
+          hfb106_sum_ak = zero
+
+          If(Allocated(gamma_g_dir)) Then
+             hfb106_host_dir = trace_product(gamma_g_dir, rk) * 0.5_pr
+             hfb106_host_exc = trace_product(gamma_g_exc, rk) * 0.5_pr
+             Call trace_product_2(delta_g_dir, rk, hfb106_host_dr1, hfb106_host_dr2)
+             Call trace_product_2(delta_g_dir, ak, hfb106_host_dk1, hfb106_host_dk2)
+          End If
+
+          hfb106_device_inputs_ready = gogny_fields_device_authoritative .And. C_Associated(d_gamma_g_dir) .And. &
+               C_Associated(d_gamma_g_exc) .And. C_Associated(d_delta_g_dir) .And. &
+               C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)
+          If(hfb106_device_inputs_ready) Then
+             Allocate(hfb106_gamma_dir_dev(Size(gamma_g_dir,1), Size(gamma_g_dir,2)))
+             Allocate(hfb106_gamma_exc_dev(Size(gamma_g_exc,1), Size(gamma_g_exc,2)))
+             Allocate(hfb106_delta_dir_dev(Size(delta_g_dir,1), Size(delta_g_dir,2)))
+             Allocate(hfb106_rk_dev(Size(rk,1), Size(rk,2)))
+             Allocate(hfb106_ak_dev(Size(ak,1), Size(ak,2)))
+             Call gpu_get_matrix_d2h(Int(Size(gamma_g_dir,1), C_Int), Int(Size(gamma_g_dir,2), C_Int), &
+                  d_gamma_g_dir, hfb106_gamma_dir_dev)
+             Call gpu_get_matrix_d2h(Int(Size(gamma_g_exc,1), C_Int), Int(Size(gamma_g_exc,2), C_Int), &
+                  d_gamma_g_exc, hfb106_gamma_exc_dev)
+             Call gpu_get_matrix_d2h(Int(Size(delta_g_dir,1), C_Int), Int(Size(delta_g_dir,2), C_Int), &
+                  d_delta_g_dir, hfb106_delta_dir_dev)
+             Call gpu_get_matrix_d2h(Int(Size(rk,1), C_Int), Int(Size(rk,2), C_Int), Main_State%d_rk, hfb106_rk_dev)
+             Call gpu_get_matrix_d2h(Int(Size(ak,1), C_Int), Int(Size(ak,2), C_Int), Main_State%d_ak, hfb106_ak_dev)
+             hfb106_dev_dir = trace_product(hfb106_gamma_dir_dev, hfb106_rk_dev) * 0.5_pr
+             hfb106_dev_exc = trace_product(hfb106_gamma_exc_dev, hfb106_rk_dev) * 0.5_pr
+             Call trace_product_2(hfb106_delta_dir_dev, hfb106_rk_dev, hfb106_dev_dr1, hfb106_dev_dr2)
+             Call trace_product_2(hfb106_delta_dir_dev, hfb106_ak_dev, hfb106_dev_dk1, hfb106_dev_dk2)
+             hfb106_max_drk = Maxval(Abs(hfb106_rk_dev - rk))
+             hfb106_max_dak = Maxval(Abs(hfb106_ak_dev - ak))
+             hfb106_sum_gdir = Sum(hfb106_gamma_dir_dev)
+             hfb106_sum_gexc = Sum(hfb106_gamma_exc_dev)
+             hfb106_sum_ddir = Sum(hfb106_delta_dir_dev)
+             hfb106_sum_rk = Sum(hfb106_rk_dev)
+             hfb106_sum_ak = Sum(hfb106_ak_dev)
+             Deallocate(hfb106_gamma_dir_dev, hfb106_gamma_exc_dev, hfb106_delta_dir_dev)
+             Deallocate(hfb106_rk_dev, hfb106_ak_dev)
+          End If
+
+          Write(*,*) &
+               '[HFB106_D1_EXPECT_TRACE]', &
+               'iter=', iiter, 'lpr=', Merge(1, 0, lpr), &
+               'authoritative=', gogny_fields_device_authoritative, &
+               'device_inputs=', hfb106_device_inputs_ready, &
+               'rkak_ready=', gpu_state_rkak_is_ready(), &
+               'finite_range=', finite_range, 'coulomb_gaussian=', coulomb_gaussian, &
+               'wel=', wel_file_read_attempted, 'blocking=', Any(nkblo_INI /= 0), &
+               'constraints=', numberCons > 0, 'temperature=', switch_on_temperature, &
+               'n_g=', n_g, 'n_g_all=', n_g_all, 'icou=', icou, &
+               'used_dir=', e_gamma_fr_dir, 'used_exc=', e_gamma_fr_exc, &
+               'used_delrho_n=', delrho1, 'used_delrho_p=', delrho2, &
+               'used_delkap_n=', delkap1, 'used_delkap_p=', delkap2, &
+               'host_dir=', hfb106_host_dir, 'host_exc=', hfb106_host_exc, &
+               'host_dr_n_raw=', hfb106_host_dr1, 'host_dr_p_raw=', hfb106_host_dr2, &
+               'host_dk_n=', hfb106_host_dk1, 'host_dk_p=', hfb106_host_dk2, &
+               'device_dir=', hfb106_dev_dir, 'device_exc=', hfb106_dev_exc, &
+               'device_dr_n_raw=', hfb106_dev_dr1, 'device_dr_p_raw=', hfb106_dev_dr2, &
+               'device_dk_n=', hfb106_dev_dk1, 'device_dk_p=', hfb106_dev_dk2, &
+               'max_drk=', hfb106_max_drk, 'max_dak=', hfb106_max_dak, &
+               'sum_gdir=', hfb106_sum_gdir, 'sum_gexc=', hfb106_sum_gexc, &
+               'sum_ddir=', hfb106_sum_ddir, 'sum_rk=', hfb106_sum_rk, 'sum_ak=', hfb106_sum_ak, &
+               'W1=', W_g(1), 'B1=', B_g(1), 'H1=', H_g(1), 'M1=', M_g(1)
+          Call Flush(6)
+       End Block
+    End If
+#endif
     If(expect_trace_enabled) Then
        Call system_clock(expect_t2,expect_rate,expect_countmax)
        Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] finite_range_trace_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
