@@ -1,0 +1,235 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-117",
+  "created_utc": "2026-05-03T14:43:05Z",
+  "updated_utc": "2026-05-03T15:40:57Z",
+  "classification": "small D1S publication preflight guardrail and next-owner split",
+  "summary": "HFB-117 codifies the HFB-108/HFB-113/HFB-115 decision in source-level guardrails and adds a corrected CPU-authoritative validation anchor. The current Cr50 D1S no-Coulomb path is not publication-promotable: guarded GPU final observables/components can match CPU, but strict row/tail behavior differs and iterative density D2H remains. HFB-117 row-tail localization now excludes GPU Broyden arithmetic as the first visible row-split source and identifies the row-29 split as a near-floor residual/xmix-controller trajectory difference at the same leading packed residual index 1. The HFB-113 mirror-none small-D1S expect takeover is explicitly rejected because it reduces D2H while producing wrong finite-range physics. The truth-set planner now classifies small even-even zero-temperature D1S no-Coulomb cases as small-d1s-preflight-blocked/preflight-blocked instead of promoted-default-gpu, the cpu-gogny mode now disables small-basis HFBdiag GPU and GPU density/expect takeover for a real CPU anchor, and HFBTHO_HFB113_SMALL_GOGNY_EXPECT is ignored with a rejection warning.",
+  "source_changes": [
+    {
+      "path": "tools/gogny_truth_set.py",
+      "summary": "Adds small-d1s-preflight-blocked capability classification for small even-even zero-temperature D1S no-Coulomb cases, marks the stable-core plan as preflight-blocked GPU audit only with row comparison skipped by default, and tightens cpu-gogny so HFBTHO_HFBDIAG_GPU, HFBTHO_FORCE_CPU_DENSIT, and HFBTHO_EXPECT_GPU_TAKEOVER cannot leak GPU ownership into the CPU anchor."
+    },
+    {
+      "path": "tools/gogny_support_matrix.json",
+      "summary": "Adds the preflight-blocked support tier and small-d1s-preflight-blocked capability description."
+    },
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "summary": "Keeps HFBTHO_HFB113_SMALL_GOGNY_EXPECT disabled even when requested and prints an explicit HFB-113/HFB-115 rejection warning."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Adds default-off HFBTHO_GOGNY_XMIX_TRACE diagnostics for finite-range runs. The trace is behavior-neutral and records the exact si, previous siold, xmix before/after, owner flags, and host/device max-residual indices/values at the scalar mixing-controller decision."
+    }
+  ],
+  "evidence_inputs": [
+    "metadata/hfb108_publication_preflight_rejection.json",
+    "metadata/hfb113_small_gogny_expect_probe.json",
+    "metadata/hfb115_small_d1s_expect_boundary.json"
+  ],
+  "planner_validation": {
+    "py_compile": {
+      "command": "python3 -m py_compile tools/gogny_truth_set.py",
+      "status": "passed"
+    },
+    "default_cr50_dry_run": {
+      "command": "python3 tools/gogny_truth_set.py campaign --profile stable-core --case cr50_d1s_n08_nocoul --dry-run",
+      "capability_class": "small-d1s-preflight-blocked",
+      "support_tier": "preflight-blocked",
+      "fallback_expected": true,
+      "note": "preflight-blocked GPU audit only; not promotion evidence"
+    },
+    "broad_manifest_cr50_dry_run": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --case cr50_d1s_n08_nocoul_data --dry-run",
+      "capability_class": "small-d1s-preflight-blocked",
+      "support_tier": "preflight-blocked",
+      "fallback_expected": true,
+      "rows_policy": "skip",
+      "note": "preflight-blocked GPU audit only; not promotion evidence"
+    },
+    "broad_manifest_stable_core_dry_run": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --dry-run",
+      "cases": 37,
+      "fallback_expected_cases_after_guardrail": 31,
+      "preflight_blocked_cases_seen": [
+        "cr50_d1s_n08_nocoul_data",
+        "cr50_d1s_n08_restart_scratch"
+      ]
+    }
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "status": "passed",
+    "notes": "Build completed with existing CUDA unused-variable warnings only. For validation, a rebuilt executable was pinned at audit_runs/bin/hfbtho_gpu_hfb117_current because the tracked generated executable can be restored by workspace hygiene and must not be confused with source evidence."
+  },
+  "current_source_validation": {
+    "pinned_executable": "audit_runs/bin/hfbtho_gpu_hfb117_current",
+    "pinned_executable_sha256": "9080ce6e4e1a71c55006c449c2187174236f2c2ed4f1bf9f6779c5bbdddbd00f",
+    "cpu_anchor": {
+      "run_dir": "audit_runs/hfb117_cr50_pinned_cpu_20260503/cpu-gogny/cr50_d1s_n08_nocoul",
+      "elapsed_sec": 6.4,
+      "energy": -542.724908,
+      "rows": 62,
+      "gpu_shape": "tiny_bursts",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "interpretation": "The corrected cpu-gogny mode is a CPU-authoritative anchor for this small Cr50 D1S no-Coulomb case; the GPU-enabled executable still performs startup allocations, but it does not enter the finite-range GPU block."
+    },
+    "gpu_default_vs_cpu": {
+      "run_dir": "audit_runs/hfb117_cr50_pinned_gpu_default_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+      "elapsed_sec": 16.5,
+      "energy_diff": 0.0,
+      "rows": "59/62",
+      "rows_physics_diff_status": 1,
+      "first_diff": "line 30: CPU row 29B xmix=0.20, GPU row 29B xmix=0.22 with displayed energy/observables otherwise equal to print precision",
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 67.0,
+      "transfer_h2d_mib": 0.180,
+      "transfer_d2h_mib": 15.935,
+      "top_d2h": [
+        "densit.ro: 1.4 MiB/59x",
+        "densit.tau: 1.4 MiB/59x",
+        "densit.dro: 1.4 MiB/59x"
+      ],
+      "interpretation": "Final energy is clean, but row promotion is rejected and density mirrors remain the transfer blocker."
+    },
+    "row_tail_localization": {
+      "instrumented_executable": "audit_runs/bin/hfbtho_gpu_hfb117_xmixtrace",
+      "instrumented_executable_sha256": "d80d0724df547e77605856e8485b57c68875bf8a989dd7270ecfd2fd33915098",
+      "instrumentation": {
+        "environment": "HFBTHO_GOGNY_XMIX_TRACE=1 with HFBTHO_GOGNY_XMIX_TRACE_START=24 and HFBTHO_GOGNY_XMIX_TRACE_END=34",
+        "source": "code/src/hfbtho_solver.f90",
+        "status": "default-off diagnostic only; no solver decision is changed; the latest version also reports host and device max-residual indices and values"
+      },
+      "cpu_trace": {
+        "run_dir": "audit_runs/hfb117_cr50_xmix_trace_cpu_20260503/cpu-gogny/cr50_d1s_n08_nocoul",
+        "elapsed_sec": 6.8,
+        "energy": -542.724908,
+        "rows": 62,
+        "iteration_29_decision": "CPU si rises from 2.7071465069639089e-09 to 3.6590037666428543e-09, so xmix resets from 0.20 to 0.20."
+      },
+      "gpu_trace_default": {
+        "run_dir": "audit_runs/hfb117_cr50_xmix_trace_gpu_default_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+        "elapsed_sec": 14.7,
+        "energy_diff": 0.0,
+        "rows": "55/62",
+        "first_diff": "row 29B: CPU xmix=0.20, GPU xmix=0.22",
+        "iteration_29_decision": "GPU si falls from 2.7667965696309693e-09 to 2.5876474296637753e-09, so xmix increases from 0.20 to 0.22.",
+        "transfer_h2d_mib": 0.179,
+        "transfer_d2h_mib": 14.861
+      },
+      "gpu_default_notrace_repeats": [
+        {
+          "run_dir": "audit_runs/hfb117_cr50_newbin_gpu_default_notrace_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+          "elapsed_sec": 19.8,
+          "energy_diff": 0.0,
+          "rows": "67/62",
+          "first_diff": "row 29B: CPU xmix=0.20, GPU xmix=0.22",
+          "transfer_h2d_mib": 0.183,
+          "transfer_d2h_mib": 18.083
+        },
+        {
+          "run_dir": "audit_runs/hfb117_cr50_newbin_gpu_default_notrace_repeat_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+          "elapsed_sec": 18.3,
+          "energy_diff": 0.0,
+          "rows": "63/62",
+          "first_diff": "row 29B: CPU xmix=0.20, GPU xmix=0.22",
+          "transfer_h2d_mib": 0.182,
+          "transfer_d2h_mib": 17.009
+        }
+      ],
+      "broyden_shadow_discriminator": {
+        "run_dirs": [
+          "audit_runs/hfb117_cr50_broyden_shadow_iter28_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+          "audit_runs/hfb117_cr50_broyden_shadow_iter29_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+          "audit_runs/hfb117_cr50_broyden_shadow_iter30_20260503/gpu-audit/cr50_d1s_n08_nocoul"
+        ],
+        "max_abs_gpu_vs_cpu_shadow_brin_delta": "8.898809e-21",
+        "si_shadow_result": "CPU-shadow and GPU Broyden si agree through iterations 28-30 to printed precision.",
+        "interpretation": "The GPU Broyden update arithmetic is not the first visible strict-row split. The active blocker is the residual trajectory feeding the scalar xmix/convergence controller, or the policy for treating near-floor residual trajectory differences."
+      },
+      "residual_index_trace": {
+        "instrumented_executable": "audit_runs/bin/hfbtho_gpu_hfb117_xmixresidx",
+        "instrumented_executable_sha256": "c2bfc094f5c92656edc072eeb261f8c91da3fbcbbf1226c44d39ce6b8c69f48c",
+        "cpu_run_dir": "audit_runs/hfb117_cr50_xmixresidx_cpu_20260503/cpu-gogny/cr50_d1s_n08_nocoul",
+        "gpu_run_dir": "audit_runs/hfb117_cr50_xmixresidx_gpu_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+        "iteration_29_cpu": "host_idx=1, si=3.6590037666428543e-09, host_residual=3.6590037666428543e-09, xmix reset 0.20 -> 0.20",
+        "iteration_29_gpu": "dev_idx=1, si=2.6016664378403220e-09, dev_residual=2.6016664378403220e-09, xmix increase 0.20 -> 0.22",
+        "interpretation": "The row-29 split is the same leading packed residual component, not different max-index selection. The next owner is the upstream residual value for packed index 1 before the scalar xmix controller."
+      },
+      "physics_interpretation": "All localized runs keep the final printed energy clean, but strict row/tail behavior is neither CPU-identical nor stable enough for publication promotion. The correct next owner is a coherent residual/field/density device-ownership repair, or an explicit reviewed publication policy that declares near-floor row tails non-promotional while retaining final-observable/component gates."
+    },
+    "valid_hypothesis_runs": [
+      {
+        "name": "finite_range_gogny_gpu_off",
+        "run_dir": "audit_runs/hfb117_cr50_rebuilt_hyp_gogny_off_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+        "executable_sha256": "8a48fe2b624d8d0e2756f6975f8adb028ffe32fd0d3377136a5e1704654d4af8",
+        "result": "Energy remains clean, but rows still fail at 59/62 and D2H remains 15.854 MiB; finite-range GPU field alone is not the row-tail root cause."
+      },
+      {
+        "name": "force_cpu_densit_with_gpu_field",
+        "run_dir": "audit_runs/hfb117_cr50_rebuilt_hyp_force_cpu_densit_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+        "executable_sha256": "8a48fe2b624d8d0e2756f6975f8adb028ffe32fd0d3377136a5e1704654d4af8",
+        "result": "Rejected: fatal marker after 1.8 s with CUDA illegal-memory-access markers and NaN in densit output. This exposes an invalid mixed-owner state, not a safe fallback."
+      },
+      {
+        "name": "hfbdiag_gpu_off_with_gpu_field",
+        "run_dir": "audit_runs/hfb117_cr50_rebuilt_hyp_hfbdiag_off_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+        "executable_sha256": "8a48fe2b624d8d0e2756f6975f8adb028ffe32fd0d3377136a5e1704654d4af8",
+        "result": "Rejected: solver ends but final energy is 1997.369964 versus -542.724908 and rows are 155/62; current GPU field/pack cannot be paired with CPU HFBdiag by switch alone."
+      },
+      {
+        "name": "gogny_gpu_broyden_off_pinned",
+        "run_dir": "audit_runs/hfb117_cr50_pinned_hyp_broyden_off_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+        "executable_sha256": "9080ce6e4e1a71c55006c449c2187174236f2c2ed4f1bf9f6779c5bbdddbd00f",
+        "result": "Energy remains clean, but rows worsen to 70/62 and D2H increases to 21.659 MiB; Broyden-off is not a resolution."
+      },
+      {
+        "name": "rkak_device_build_off_pinned",
+        "run_dir": "audit_runs/hfb117_cr50_pinned_hyp_rkak_off_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+        "executable_sha256": "9080ce6e4e1a71c55006c449c2187174236f2c2ed4f1bf9f6779c5bbdddbd00f",
+        "result": "Energy remains clean, but rows worsen to 97/62 and D2H increases to 26.140 MiB; rk/ak host rebuild is not a resolution."
+      }
+    ],
+    "discarded_runs": [
+      {
+        "run_dirs": [
+          "audit_runs/hfb117_cr50_rebuilt_hyp_broyden_off_20260503",
+          "audit_runs/hfb117_cr50_rebuilt_hyp_rkak_off_20260503"
+        ],
+        "reason": "Discarded as hypothesis evidence because code/src/hfbtho_gpu had been restored to stale executable sha256 508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1 before these direct runs."
+      }
+    ]
+  },
+  "physics_decision": {
+    "hfb108_campaign_status": "blocked",
+    "hfb113_takeover_status": "rejected and ignored",
+    "current_safe_boundary": "guarded GPU/CPU-owned finite-range publication boundary with iterative density mirrors",
+    "non_promotion_rule": "Clean final observables/components alone do not promote small D1S while row/tail parity and iterative density-D2H remain unresolved."
+  },
+  "next_milestones": [
+    {
+      "name": "row_tail_localization",
+      "status": "completed",
+      "goal": "Localized the first strict-row split to the near-floor residual/xmix scalar-controller trajectory. GPU Broyden arithmetic is excluded by CPU-shadow agreement; finite-range GPU-off, Broyden-off, rk/ak-off, force-CPU-density, and HFBdiag-off switch hypotheses are rejected."
+    },
+    {
+      "name": "residual_trajectory_owner",
+      "status": "next",
+      "goal": "Identify which upstream owner changes the residual sequence before iteration 29: density mirrors, finite-range host coordinate consumers, HFBdiag/rkak feedback, field packing order, or an asynchronous synchronization boundary. Do not force row parity with a tolerance until this is reviewed as a physics-policy decision."
+    },
+    {
+      "name": "small_d1s_coherent_device_owner",
+      "goal": "Implement a coherent small-D1S device ownership chain for density, local expect reductions, finite-range fields, finite-range trace products, Broyden, and final no-mix reporting before removing host density mirrors."
+    },
+    {
+      "name": "density_mirror_retirement_gate",
+      "goal": "Retire iterative density D2H only after same-input shadows prove every downstream small-D1S finite-range consumer is device-owned and CPU-equivalent."
+    },
+    {
+      "name": "fresh_cr50_publication_gate",
+      "goal": "Rerun fresh CPU and guarded/candidate GPU Cr50 gates with strict rows, final observables, finite-range components, timing, transfer summaries, memory, and GPU utilization shape before reopening HFB-108."
+    }
+  ]
+}

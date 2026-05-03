@@ -427,8 +427,11 @@ def mode_env(mode: str) -> dict[str, str]:
         }
     if mode == "cpu-gogny":
         return base | {
+            "HFBTHO_EXPECT_GPU_TAKEOVER": "0",
+            "HFBTHO_FORCE_CPU_DENSIT": "1",
             "HFBTHO_GOGNY_GPU": "0",
             "HFBTHO_BRPACK_GPU_LARGE": "0",
+            "HFBTHO_HFBDIAG_GPU": "0",
             "HFBTHO_DENSIT_GPU_LARGE": "0",
             "HFBTHO_HFBDIAG_GPU_LARGE": "0",
             "HFBTHO_HFBDIAG_GPU_LARGE_DEVICE_QP": "0",
@@ -579,6 +582,21 @@ def eligible_large_fast_combined(metadata: dict[str, str]) -> bool:
     )
 
 
+def is_small_d1s_preflight_boundary(metadata: dict[str, str]) -> bool:
+    return (
+        normalized_force_family(metadata.get("functional", "")) == "D1S"
+        and is_even_even(metadata)
+        and is_zero_temperature(metadata)
+        and metadata.get("icou") == "0"
+        and metadata_int(metadata, "n_shells") <= 12
+        and not has_constraints(metadata)
+        and not has_blocking(metadata)
+        and not has_restart(metadata)
+        and not is_projection_like(metadata)
+        and not is_collective_or_fission(metadata)
+    )
+
+
 def classify_capability(metadata: dict[str, str]) -> tuple[str, str, bool, str]:
     force_family = normalized_force_family(metadata.get("functional", ""))
     if force_family in GOGNY_FORCE_FAMILIES and force_family != "D1S":
@@ -602,6 +620,13 @@ def classify_capability(metadata: dict[str, str]) -> tuple[str, str, bool, str]:
         return ("constrained", "runtime-fallback-expected", True, "constraint path currently relies on fallback behavior")
     if is_pairing_regularized(metadata):
         return ("pairing-regularized", "runtime-fallback-expected", True, "pairing-regularized path is outside the promoted GPU set")
+    if is_small_d1s_preflight_boundary(metadata):
+        return (
+            "small-d1s-preflight-blocked",
+            "preflight-blocked",
+            True,
+            "current-source small D1S no-Coulomb path is blocked by strict row/tail drift and iterative density D2H",
+        )
     if eligible_large_fast_combined(metadata):
         return ("large-even-even-fast-eligible", "stable-large-with-experimental-fast-option", False, "")
     if is_large_even_even_core(metadata):
@@ -641,6 +666,8 @@ def resolve_campaign_plan(
     else:
         capability_class, support_tier, fallback_expected, fallback_reason = classify_capability(metadata)
     compare_rows = case.compare_rows if case.compare_rows is not None else (reference_spec.compare_rows if reference_spec else True)
+    if support_tier == "preflight-blocked" and case.compare_rows is None:
+        compare_rows = False
     reference_root = reference_spec.reference_root if reference_spec is not None else None
     if case.plan_mode is not None:
         return PlannedRun(
@@ -666,6 +693,8 @@ def resolve_campaign_plan(
             if capability_class == "constrained":
                 fallback_mode = "gpu-large-device-expect-audit"
                 fallback_note = "single workflow path with expected capability fallback"
+            if capability_class == "small-d1s-preflight-blocked":
+                fallback_note = "preflight-blocked GPU audit only; not promotion evidence"
             return PlannedRun(
                 case=case,
                 mode=fallback_mode,

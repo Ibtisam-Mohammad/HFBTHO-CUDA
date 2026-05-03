@@ -2179,16 +2179,27 @@ Contains
     expect_gpu_takeover_is_enabled = expect_gpu_takeover_enabled
   End Function expect_gpu_takeover_is_enabled
   !=======================================================================
-  !> Initialize default-off HFB-113 small D1S finite-range expect takeover
+  !> Initialize rejected HFB-113 small D1S finite-range expect takeover
   !=======================================================================
   Subroutine init_hfb113_small_gogny_expect()
+    Character(Len=64) :: value
+    Integer :: env_length, env_status
+
     If(hfb113_small_gogny_expect_initialized) Return
+    value = ''
+    env_length = 0
+    env_status = 0
     hfb113_small_gogny_expect_enabled = .False.
-    Call load_rkak_golden_logical_env('HFBTHO_HFB113_SMALL_GOGNY_EXPECT', hfb113_small_gogny_expect_enabled)
+    Call Get_Environment_Variable('HFBTHO_HFB113_SMALL_GOGNY_EXPECT', value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Write(*,'(a)') '[HFB113_SMALL_GOGNY_EXPECT_REJECTED] HFBTHO_HFB113_SMALL_GOGNY_EXPECT was requested but is ignored.'
+       Write(*,'(a)') '[HFB113_SMALL_GOGNY_EXPECT_REJECTED] HFB-113/HFB-115 reject this small-D1S mirror-none takeover.'
+       Call Flush(6)
+    End If
     hfb113_small_gogny_expect_initialized = .True.
   End Subroutine init_hfb113_small_gogny_expect
   !=======================================================================
-  !> True if the HFB-113 small D1S finite-range expect path is enabled
+  !> Always false: the HFB-113 small D1S finite-range expect path is rejected
   !=======================================================================
   Logical Function hfb113_small_gogny_expect_is_enabled()
     Call init_hfb113_small_gogny_expect()

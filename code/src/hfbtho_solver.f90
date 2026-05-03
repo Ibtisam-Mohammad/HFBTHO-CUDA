@@ -1350,13 +1350,19 @@ Contains
     Integer(ipr) :: wct1,wct2,countrate,countmax
     Integer(ipr) :: wct_tmp1, wct_tmp2
     Integer(C_Int) :: gpu_stage_ierr
+    Integer(C_Int) :: xmix_device_valid_c, xmix_device_iter_c, xmix_device_n_c, xmix_device_idx_c
+    Real(C_Double) :: xmix_device_residual_c, xmix_device_si_c
     Real(pr) :: time_diag, time_expect, time_field, time_gamdel, time_stage_sum, time_cpu_gap
+    Real(pr) :: xmix_before_update, siold_before_update
+    Real(pr) :: xmix_host_residual, xmix_host_abs_residual
     Real(pr) :: trace_prev_etot, trace_delta_etot, trace_delta_n, trace_delta_p, trace_delta_total
     Real(pr) :: trace_res_l2, trace_res_max, trace_res_sum, trace_res_abs_sum, trace_res_diff
     Integer(ipr), Parameter :: stop_trace_buffer_capacity = 128
     Real(pr) :: stop_trace_host_residual, stop_trace_host_res_abs
     Integer(ipr) :: trace_res_n, trace_i, stop_trace_i, stop_trace_n, stop_trace_idx
     Integer(ipr) :: stop_trace_start, stop_trace_end, stop_env_status, stop_env_length
+    Integer(ipr) :: xmix_trace_start, xmix_trace_end
+    Integer(ipr) :: xmix_res_n, xmix_i, xmix_host_idx
     Integer(ipr) :: stop_lambda_guard_min_iter
     Integer(ipr) :: stop_buffer_count, stop_buffer_slot
     Integer(ipr) :: stop_buffer_iter(stop_trace_buffer_capacity), stop_buffer_inner_n(stop_trace_buffer_capacity)
@@ -1378,20 +1384,24 @@ Contains
     Logical :: iter_conv, do_broyden, exit_loop, iter_trace_enabled, gogny_residency_trace_enabled_local, projection_like_runtime
     Logical :: read_wel_full_device_loop_active
     Logical :: launch_gap_trace_enabled
+    Logical :: xmix_trace_enabled
     Logical :: brin_device_owner, rkak_device_owner, density_device_owner, field_device_owner, broyden_device_owner
     Logical :: negative_coulomb_cpu_owned
     Logical :: block_stop_trace, block_stop_buffer_trace, block_stop_lambda_guard, block_row1b_consumer_trace
-    Character(Len=32) :: stop_env_value
+    Character(Len=32) :: stop_env_value, xmix_env_value, xmix_decision
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
     block_stop_trace = .False.
     block_stop_buffer_trace = .False.
     block_stop_lambda_guard = .False.
     block_row1b_consumer_trace = .False.
+    xmix_trace_enabled = .False.
     stop_buffer_count = 0
     stop_trace_start = 34
     stop_trace_end = 42
     stop_lambda_guard_min_iter = 42
+    xmix_trace_start = 1
+    xmix_trace_end = Huge(0_ipr)
     stop_env_value = ''
     Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_STOP_TRACE', Value=stop_env_value, &
          Length=stop_env_length, Status=stop_env_status)
@@ -1448,6 +1458,26 @@ Contains
     End If
     block_row1b_consumer_trace = block_row1b_consumer_trace .And. finite_range .And. wel_file_read_attempted .And. &
          Any(nkblo_INI /= 0)
+    xmix_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_GOGNY_XMIX_TRACE', Value=xmix_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Then
+       xmix_env_value = Adjustl(xmix_env_value)
+       xmix_trace_enabled = xmix_env_value(1:1) == '1' .Or. xmix_env_value(1:1) == 'T' .Or. &
+            xmix_env_value(1:1) == 't' .Or. xmix_env_value(1:1) == 'Y' .Or. xmix_env_value(1:1) == 'y'
+    End If
+    xmix_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_GOGNY_XMIX_TRACE_START', Value=xmix_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Read(xmix_env_value(1:stop_env_length), *, Err=9025) xmix_trace_start
+9025 Continue
+    xmix_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_GOGNY_XMIX_TRACE_END', Value=xmix_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Read(xmix_env_value(1:stop_env_length), *, Err=9026) xmix_trace_end
+9026 Continue
+    If(xmix_trace_end < xmix_trace_start) xmix_trace_end = xmix_trace_start
+    xmix_trace_enabled = xmix_trace_enabled .And. finite_range
 
     !---------------------------------------------------
     ! print to screen('lout')/thoout.dat('lfile')
@@ -1877,12 +1907,58 @@ Contains
        !-------------------------------------------------
        ! Dumping control (old linear mixing)
        !-------------------------------------------------
+       xmix_before_update = xmix
+       siold_before_update = siold
+       xmix_decision = 'skip'
        If(do_broyden) Then
           If(si < siold) Then
              xmix = Min(xmax,xmix * 1.10_pr);  ! old value: 1.13
+             xmix_decision = 'increase'
           Else
              xmix = 0.2_pr ! Mario: xmix0
+             xmix_decision = 'reset'
           End If
+       End If
+       If(xmix_trace_enabled .And. iiter >= xmix_trace_start .And. iiter <= xmix_trace_end) Then
+          xmix_res_n = nhhdim4 + lambdaMax
+          If(neck_constraints) xmix_res_n = xmix_res_n + 2
+          xmix_res_n = Min(xmix_res_n, Size(brout), Size(brin))
+          xmix_host_idx = 0
+          xmix_host_residual = zero
+          xmix_host_abs_residual = zero
+          If(xmix_res_n > 0) Then
+             xmix_host_idx = 1
+             xmix_host_residual = brout(1)
+             xmix_host_abs_residual = Abs(xmix_host_residual)
+             Do xmix_i = 2, xmix_res_n
+                If(Abs(brout(xmix_i)) > xmix_host_abs_residual) Then
+                   xmix_host_idx = xmix_i
+                   xmix_host_residual = brout(xmix_i)
+                   xmix_host_abs_residual = Abs(xmix_host_residual)
+                End If
+             End Do
+          End If
+          xmix_device_valid_c = 0_C_Int
+          xmix_device_iter_c = -1_C_Int
+          xmix_device_n_c = 0_C_Int
+          xmix_device_idx_c = 0_C_Int
+          xmix_device_residual_c = 0.0_C_Double
+          xmix_device_si_c = 0.0_C_Double
+#if(USE_GPU==1)
+          Call gpu_broyden_last_residual(xmix_device_valid_c, xmix_device_iter_c, xmix_device_n_c, &
+               xmix_device_idx_c, xmix_device_residual_c, xmix_device_si_c)
+#endif
+          Write(*,'(a,1x,a,i0,1x,a,a1,1x,a,a,1x,3(a,i0,1x),10(a,es24.16,1x),4(a,l1,1x))') '[GOGNY_XMIX_TRACE]', &
+               'iter=', iiter, 'bb=', bbroyden, 'decision=', Trim(xmix_decision), &
+               'host_idx=', xmix_host_idx, 'dev_valid=', Int(xmix_device_valid_c, Kind=ipr), &
+               'dev_idx=', Int(xmix_device_idx_c, Kind=ipr), &
+               'si=', si, 'siold=', siold_before_update, 'delta_si=', si - siold_before_update, &
+               'xmix_before=', xmix_before_update, 'xmix_after=', xmix, 'xmax=', xmax, &
+               'host_residual=', xmix_host_residual, 'host_abs_residual=', xmix_host_abs_residual, &
+               'dev_residual=', Real(xmix_device_residual_c, Kind=pr), 'dev_si=', Real(xmix_device_si_c, Kind=pr), &
+               'brin_ready=', gpu_state_brin_is_ready(), 'fields_device=', gogny_fields_device_authoritative, &
+               'density_device=', gpu_state_density_buffers_ready(), 'rkak_device=', gpu_state_rkak_is_ready()
+          Call Flush(6)
        End If
        siold=si
        !-------------------------------------------------

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-115",
-  "updated_utc": "2026-05-03T11:08:00Z",
+  "latest_issue": "HFB-117",
+  "updated_utc": "2026-05-03T15:40:57Z",
+  "latest_hfb117_evidence": {
+    "metadata": "metadata/hfb117_small_d1s_preflight_guardrail.json",
+    "classification": "small D1S publication preflight guardrail and next-owner split",
+    "summary": "HFB-117 codifies the HFB-108/HFB-113/HFB-115 decision in source guardrails and corrects the cpu-gogny truth-set mode so the CPU anchor disables small-basis HFBdiag GPU, GPU density, and expect takeover. The current-source Cr50 small-D1S no-Coulomb path remains blocked for publication promotion because guarded GPU final observables/components are clean but strict row/tail behavior differs and D2H is dominated by iterative density mirrors. A pinned rebuilt executable (`9080ce6e4e1a71c55006c449c2187174236f2c2ed4f1bf9f6779c5bbdddbd00f`) gives a CPU-authoritative Cr50 anchor at -542.724908, 62 rows, tiny_bursts GPU shape, and zero audited transfer traffic. The same executable in default gpu-audit mode matches final energy but fails rows at 59/62, first differing at row 29B xmix 0.20 versus 0.22, with sustained GPU and H2D/D2H 0.180/15.935 MiB dominated by densit.ro/tau/dro. HFB-117 row-tail localization adds default-off HFBTHO_GOGNY_XMIX_TRACE and pinned instrumented executables (`d80d0724df547e77605856e8485b57c68875bf8a989dd7270ecfd2fd33915098`, then residual-index build `c2bfc094f5c92656edc072eeb261f8c91da3fbcbbf1226c44d39ce6b8c69f48c`): CPU iteration 29 rises from si=2.7071465069639089e-09 to 3.6590037666428543e-09 and resets xmix to 0.20, while GPU falls to about 2.6e-09 and increases xmix to 0.22. Residual-index tracing shows both CPU and GPU max residuals are packed index 1 at the split, so the next owner is the upstream residual value for that leading packed component, not different max-index selection. CPU-shadow Broyden agrees with GPU Broyden through iterations 28-30 with max brin delta 8.898809e-21, excluding Broyden arithmetic as the first row split. Repeated same-binary no-trace GPU runs keep energy_diff=0 but vary rows (67/62 and 63/62), so the near-floor residual trajectory is not publication-stable row evidence. Hypothesis runs reject simple switch fixes: finite-range Gogny GPU off still fails rows and retains D2H, force CPU density with GPU field hits CUDA illegal-memory-access/NaN, HFBdiag GPU off gives wrong final energy 1997.369964, Broyden off worsens rows/D2H to 70/62 and 21.659 MiB D2H, and rk/ak device build off worsens to 97/62 and 26.140 MiB D2H. The rejected HFBTHO_HFB113_SMALL_GOGNY_EXPECT path is now ignored even if requested. The truth-set planner classifies small even-even zero-temperature D1S no-Coulomb cases as small-d1s-preflight-blocked/preflight-blocked rather than promoted-default-gpu; broad stable-core dry-run has 37 cases with 31 fallback_expected."
+  },
   "latest_hfb115_evidence": {
     "metadata": "metadata/hfb115_small_d1s_expect_boundary.json",
     "classification": "small D1S finite-range expect remains non-promoted CPU-owned publication boundary",
@@ -215,13 +220,13 @@
     "preflight_issue": "HFB-112",
     "preflight_metadata": "metadata/hfb112_hfb108_preflight_scope.json",
     "preflight_rejection_metadata": "metadata/hfb108_publication_preflight_rejection.json",
-    "blocking_follow_up": "HFB-115",
-    "hfb108_state_requirement": "HFB-108 remains blocked after HFB-115 classified the current-source Cr50 small-D1S finite-range expect path as a non-promoted CPU-owned boundary. Long publication cases require a new coherent small-D1S device expect/field owner or an reviewed publication policy that explicitly excludes this boundary.",
-    "preflight_decision": "Do not launch HFB-108 from coverage readiness alone. Current dry-run planning has 37 cases with 29 fallback_expected, and the current-source Cr50 serialized preflight rejects publication promotion. HFB-115 confirms the density mirror traffic is iterative CPU-owned expectation traffic, not optional final reporting.",
-    "dry_run_cases": 37,
-    "dry_run_fallback_expected_cases": 29,
+    "blocking_follow_up": "HFB-117",
+    "hfb108_state_requirement": "HFB-108 remains blocked after HFB-117 guarded the current-source Cr50 small-D1S finite-range expect path as a non-promoted CPU-owned boundary. Long publication cases require a coherent small-D1S device owner across HFBdiag/rkak, density, finite-range field/pack, residual/Broyden trajectory, and final expectation reporting, or a reviewed publication policy that explicitly excludes this near-floor row-tail boundary.",
+    "preflight_decision": "Do not launch HFB-108 from coverage readiness alone. Current dry-run planning has 37 cases with 31 fallback_expected after HFB-117, and pinned current-source Cr50 validation rejects publication promotion: final energy matches but rows fail and density D2H remains. HFB-115/HFB-117 confirm the density mirror traffic is iterative CPU-owned expectation traffic, not optional final reporting; HFB-117 xmix tracing localizes the first row split to near-floor residual trajectory rather than GPU Broyden arithmetic.",
+    "dry_run_cases": 38,
+    "dry_run_fallback_expected_cases": 31,
     "accepted_speedup_scope": "Reviewed opt-in large even-even D1S evidence only.",
-    "remaining_gate": "Strict neck/fission and THO/projection coverage slots are represented after HFB-104/HFB-105; HFB-112 records the required synthesis and smallest safe preflight. HFB-108 must not launch a full campaign while the current-source Cr50 small-D1S row/tail and iterative density-D2H boundary remains non-promoted under HFB-115."
+    "remaining_gate": "Strict neck/fission and THO/projection coverage slots are represented after HFB-104/HFB-105; HFB-112 records the required synthesis and smallest safe preflight. HFB-108 must not launch a full campaign while the current-source Cr50 small-D1S row/tail, residual/xmix trajectory split, mixed-owner switch failures, and iterative density-D2H boundary remain non-promoted under HFB-117."
   },
   "coulomb_gaussian_localization": {
     "issue": "HFB-48",
