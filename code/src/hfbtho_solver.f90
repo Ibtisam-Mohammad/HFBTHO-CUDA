@@ -2081,6 +2081,7 @@ Contains
 	                       block_hfbdiag_wel_no_takeover_selected_scalar_alast, &
 		                       block_hfbdiag_wel_selected_scalar_source, &
 		                       block_hfbdiag_wel_selected_scalar_alambda_refine, &
+		                       block_hfbdiag_wel_selected_scalar_coherent, &
 	                       block_selected_scalar_alambda_ready, &
 	                       block_selected_column_bridge_active
     Character(Len=1) :: char1,char2,char3
@@ -2262,6 +2263,7 @@ Contains
 		    block_hfbdiag_wel_no_takeover_selected_scalar_alast = .False.
 		    block_hfbdiag_wel_selected_scalar_source = .False.
 		    block_hfbdiag_wel_selected_scalar_alambda_refine = .False.
+		    block_hfbdiag_wel_selected_scalar_coherent = .False.
 		    block_selected_scalar_alambda_ready = .False.
 	    block_alambda_trace_active = .False.
 	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PRE_HFBDIAG_SYNC', &
@@ -2397,6 +2399,17 @@ Contains
 		         block_hfbdiag_wel_selected_scalar_alambda_refine .And. &
 		         block_hfbdiag_wel_selected_scalar_source .And. &
 		         block_hfbdiag_wel_no_takeover_selected_scalar_alambda
+		    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_COHERENT', &
+		         Value=block_brin_env, Status=block_brin_env_status)
+		    If(block_brin_env_status == 0) Then
+		       block_brin_env = Adjustl(block_brin_env)
+		       block_hfbdiag_wel_selected_scalar_coherent = block_brin_env(1:1) == '1' .Or. &
+		            block_brin_env(1:1) == 'T' .Or. block_brin_env(1:1) == 't' .Or. &
+		            block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+		    End If
+		    block_hfbdiag_wel_selected_scalar_coherent = &
+		         block_hfbdiag_wel_selected_scalar_coherent .And. &
+		         block_hfbdiag_wel_selected_scalar_alambda_refine
 			    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
          (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. (numberCons == 0) .And. &
@@ -4548,11 +4561,12 @@ Contains
 	                      block_selected_scalar_source_dr = Sqrt(Abs(eqpe**2 - ela**2))
 	                   End If
 	                   If(block_hfbdiag_wel_no_takeover_selected_pn .Or. &
-	                        block_hfbdiag_wel_no_takeover_selected_pn_sums) &
+	                        block_hfbdiag_wel_no_takeover_selected_pn_sums .Or. &
+	                        block_hfbdiag_wel_selected_scalar_coherent) &
 	                        block_alambda_pn_for_sumnz = block_alambda_pn_corrected
                    If(block_hfbdiag_wel_no_takeover_selected_pn) pn = block_alambda_pn_corrected
                    If(block_hfbdiag_wel_qp_bridge_trace .And. ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter))) Then
-	                      Write(*,'(a,7(a,i0,1x),10(a,l1,1x),7(a,es24.16,1x))') '[BLOCK_NO_TAKEOVER_SELECTED_PN]', &
+	                      Write(*,'(a,7(a,i0,1x),11(a,l1,1x),7(a,es24.16,1x))') '[BLOCK_NO_TAKEOVER_SELECTED_PN]', &
 	                           'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
 	                           'k=', k, 'uv_offset=', qpvec_block_uv_offset + (k-1)*nd, &
 	                           'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
@@ -4561,6 +4575,7 @@ Contains
 	                           'score_active=', block_gpu_scoring_active, 'sums_only=', block_hfbdiag_wel_no_takeover_selected_pn_sums, &
 	                           'scalar_alambda=', block_hfbdiag_wel_no_takeover_selected_scalar_alambda, &
 	                           'scalar_source=', block_hfbdiag_wel_selected_scalar_source, &
+	                           'scalar_coherent=', block_hfbdiag_wel_selected_scalar_coherent, &
 	                           'full_columns_d2h=', .False., &
 	                           'pn_raw=', block_alambda_sel_uk, 'u_sq=', block_hfbqp_u_sq, &
 	                           'v_sq=', block_hfbqp_v_sq, 'pn_corrected=', block_alambda_pn_corrected, &
@@ -5057,13 +5072,14 @@ Contains
        If(block_selected_scalar_alambda_ready .And. block_selected_scalar_alambda_idx >= 1 .And. &
             block_selected_scalar_alambda_idx <= kl) Then
           If(block_hfbdiag_wel_qp_bridge_trace .And. ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter))) Then
-             Write(*,'(a,9(a,i0,1x),7(a,l1,1x),9(a,es24.16,1x))') '[BLOCK_SELECTED_SCALAR_ALAMBDA]', &
+             Write(*,'(a,9(a,i0,1x),8(a,l1,1x),9(a,es24.16,1x))') '[BLOCK_SELECTED_SCALAR_ALAMBDA]', &
                   'stage=', 0, 'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ibiblo, &
                   'idx=', block_selected_scalar_alambda_idx, 'selected=', blo123d(it), &
                   'blok_idx=', blok1k2d(it), 'nkblo_ini=', nkblo_INI(it,1), &
                   'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
                   'scalar_alambda=', block_hfbdiag_wel_no_takeover_selected_scalar_alambda, &
                   'sums_only=', block_hfbdiag_wel_no_takeover_selected_pn_sums, &
+                  'scalar_coherent=', block_hfbdiag_wel_selected_scalar_coherent, &
                   'broad_selected_pn=', block_hfbdiag_wel_no_takeover_selected_pn, &
                   'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
                   'full_columns_d2h=', .False., &
