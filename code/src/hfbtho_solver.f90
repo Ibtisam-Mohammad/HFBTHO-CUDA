@@ -1325,9 +1325,9 @@ Contains
                                  block_hfbdiag_wel_device_residual_broyden_is_enabled
     Use HFBTHO_PNP, Only : iproj
     Use, Intrinsic :: IEEE_ARITHMETIC
-    Use Iso_C_Binding, Only : C_Int
+    Use Iso_C_Binding, Only : C_Int, C_Double
 #if(USE_GPU==1)
-    Use HFBTHO_GPU, Only : gpu_debug_last_error
+    Use HFBTHO_GPU, Only : gpu_debug_last_error, gpu_broyden_last_residual
 #endif
     Use HFBTHO_GPU_State, Only : gpu_state_sync_rkak_host_to_device, gpu_state_mark_rkak_dirty, gpu_state_rkak_is_ready, &
                                  gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready, &
@@ -1353,19 +1353,39 @@ Contains
     Real(pr) :: time_diag, time_expect, time_field, time_gamdel, time_stage_sum, time_cpu_gap
     Real(pr) :: trace_prev_etot, trace_delta_etot, trace_delta_n, trace_delta_p, trace_delta_total
     Real(pr) :: trace_res_l2, trace_res_max, trace_res_sum, trace_res_abs_sum, trace_res_diff
+    Integer(ipr), Parameter :: stop_trace_buffer_capacity = 128
     Real(pr) :: stop_trace_host_residual, stop_trace_host_res_abs
     Integer(ipr) :: trace_res_n, trace_i, stop_trace_i, stop_trace_n, stop_trace_idx
     Integer(ipr) :: stop_trace_start, stop_trace_end, stop_env_status, stop_env_length
+    Integer(ipr) :: stop_buffer_count, stop_buffer_slot
+    Integer(ipr) :: stop_buffer_iter(stop_trace_buffer_capacity), stop_buffer_inner_n(stop_trace_buffer_capacity)
+    Integer(ipr) :: stop_buffer_inner_p(stop_trace_buffer_capacity), stop_buffer_sel_n(stop_trace_buffer_capacity)
+    Integer(ipr) :: stop_buffer_sel_p(stop_trace_buffer_capacity), stop_buffer_blok_n(stop_trace_buffer_capacity)
+    Integer(ipr) :: stop_buffer_blok_p(stop_trace_buffer_capacity), stop_buffer_dev_valid(stop_trace_buffer_capacity)
+    Integer(ipr) :: stop_buffer_dev_iter(stop_trace_buffer_capacity), stop_buffer_dev_n(stop_trace_buffer_capacity)
+    Integer(ipr) :: stop_buffer_dev_idx(stop_trace_buffer_capacity)
+    Real(pr) :: stop_buffer_si(stop_trace_buffer_capacity), stop_buffer_eps(stop_trace_buffer_capacity)
+    Real(pr) :: stop_buffer_ala_n(stop_trace_buffer_capacity), stop_buffer_ala_p(stop_trace_buffer_capacity)
+    Real(pr) :: stop_buffer_alast_n(stop_trace_buffer_capacity), stop_buffer_alast_p(stop_trace_buffer_capacity)
+    Real(pr) :: stop_buffer_dn(stop_trace_buffer_capacity), stop_buffer_dp(stop_trace_buffer_capacity)
+    Real(pr) :: stop_buffer_dvarmas(stop_trace_buffer_capacity), stop_buffer_detot(stop_trace_buffer_capacity)
+    Real(pr) :: stop_buffer_dev_residual(stop_trace_buffer_capacity), stop_buffer_dev_si(stop_trace_buffer_capacity)
+    Logical :: stop_buffer_exit(stop_trace_buffer_capacity), stop_buffer_conv(stop_trace_buffer_capacity)
+    Logical :: stop_buffer_brin_ready(stop_trace_buffer_capacity), stop_buffer_fields_ready(stop_trace_buffer_capacity)
+    Integer(C_Int) :: stop_device_valid_c, stop_device_iter_c, stop_device_n_c, stop_device_idx_c
+    Real(C_Double) :: stop_device_residual_c, stop_device_si_c
     Logical :: iter_conv, do_broyden, exit_loop, iter_trace_enabled, gogny_residency_trace_enabled_local, projection_like_runtime
     Logical :: read_wel_full_device_loop_active
     Logical :: launch_gap_trace_enabled
     Logical :: brin_device_owner, rkak_device_owner, density_device_owner, field_device_owner, broyden_device_owner
     Logical :: negative_coulomb_cpu_owned
-    Logical :: block_stop_trace
+    Logical :: block_stop_trace, block_stop_buffer_trace
     Character(Len=32) :: stop_env_value
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
     block_stop_trace = .False.
+    block_stop_buffer_trace = .False.
+    stop_buffer_count = 0
     stop_trace_start = 34
     stop_trace_end = 42
     stop_env_value = ''
@@ -1388,6 +1408,15 @@ Contains
 9022 Continue
     If(stop_trace_end < stop_trace_start) stop_trace_end = stop_trace_start
     block_stop_trace = block_stop_trace .And. finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0)
+    stop_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_STOP_BUFFER_TRACE', Value=stop_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Then
+       stop_env_value = Adjustl(stop_env_value)
+       block_stop_buffer_trace = stop_env_value(1:1) == '1' .Or. stop_env_value(1:1) == 'T' .Or. &
+            stop_env_value(1:1) == 't' .Or. stop_env_value(1:1) == 'Y' .Or. stop_env_value(1:1) == 'y'
+    End If
+    block_stop_buffer_trace = block_stop_buffer_trace .And. finite_range .And. Any(nkblo_INI /= 0)
 
     !---------------------------------------------------
     ! print to screen('lout')/thoout.dat('lfile')
@@ -1522,6 +1551,54 @@ Contains
                   'etot=', etot, 'detot=', trace_delta_etot, 'host_residual=', stop_trace_host_residual, &
                   'host_abs_residual=', Abs(stop_trace_host_residual), 'mix=', bbroyden
           End Do
+       End If
+       If(lpr .And. block_stop_buffer_trace .And. (iiter >= stop_trace_start) .And. (iiter <= stop_trace_end) .And. &
+            (stop_buffer_count < stop_trace_buffer_capacity)) Then
+          trace_delta_etot = etot - trace_prev_etot
+          trace_delta_n = ass(1) - Real(npr(1), Kind=pr)
+          trace_delta_p = ass(2) - Real(npr(2), Kind=pr)
+          trace_delta_total = varmas - Real(npr(1) + npr(2), Kind=pr)
+          brin_device_owner = gpu_state_brin_is_ready()
+          field_device_owner = gogny_fields_device_authoritative
+          stop_device_valid_c = 0_C_Int
+          stop_device_iter_c = -1_C_Int
+          stop_device_n_c = 0_C_Int
+          stop_device_idx_c = 0_C_Int
+          stop_device_residual_c = 0.0_C_Double
+          stop_device_si_c = 0.0_C_Double
+#if(USE_GPU==1)
+          Call gpu_broyden_last_residual(stop_device_valid_c, stop_device_iter_c, stop_device_n_c, &
+               stop_device_idx_c, stop_device_residual_c, stop_device_si_c)
+#endif
+          stop_buffer_count = stop_buffer_count + 1
+          stop_buffer_slot = stop_buffer_count
+          stop_buffer_iter(stop_buffer_slot) = iiter
+          stop_buffer_inner_n(stop_buffer_slot) = inner(1)
+          stop_buffer_inner_p(stop_buffer_slot) = inner(2)
+          stop_buffer_sel_n(stop_buffer_slot) = blo123d(1)
+          stop_buffer_sel_p(stop_buffer_slot) = blo123d(2)
+          stop_buffer_blok_n(stop_buffer_slot) = blok1k2d(1)
+          stop_buffer_blok_p(stop_buffer_slot) = blok1k2d(2)
+          stop_buffer_exit(stop_buffer_slot) = exit_loop
+          stop_buffer_conv(stop_buffer_slot) = iter_conv
+          stop_buffer_brin_ready(stop_buffer_slot) = brin_device_owner
+          stop_buffer_fields_ready(stop_buffer_slot) = field_device_owner
+          stop_buffer_si(stop_buffer_slot) = si
+          stop_buffer_eps(stop_buffer_slot) = epsi
+          stop_buffer_ala_n(stop_buffer_slot) = ala(1)
+          stop_buffer_ala_p(stop_buffer_slot) = ala(2)
+          stop_buffer_alast_n(stop_buffer_slot) = alast(1)
+          stop_buffer_alast_p(stop_buffer_slot) = alast(2)
+          stop_buffer_dn(stop_buffer_slot) = trace_delta_n
+          stop_buffer_dp(stop_buffer_slot) = trace_delta_p
+          stop_buffer_dvarmas(stop_buffer_slot) = trace_delta_total
+          stop_buffer_detot(stop_buffer_slot) = trace_delta_etot
+          stop_buffer_dev_valid(stop_buffer_slot) = Int(stop_device_valid_c, Kind=ipr)
+          stop_buffer_dev_iter(stop_buffer_slot) = Int(stop_device_iter_c, Kind=ipr)
+          stop_buffer_dev_n(stop_buffer_slot) = Int(stop_device_n_c, Kind=ipr)
+          stop_buffer_dev_idx(stop_buffer_slot) = Int(stop_device_idx_c, Kind=ipr)
+          stop_buffer_dev_residual(stop_buffer_slot) = Real(stop_device_residual_c, Kind=pr)
+          stop_buffer_dev_si(stop_buffer_slot) = Real(stop_device_si_c, Kind=pr)
        End If
        If(lpr .And. Any(nkblo_INI /= 0) .And. read_wel_broyden_trace_in_range(iiter)) Then
           trace_delta_etot = etot - trace_prev_etot
@@ -1798,6 +1875,28 @@ Contains
        End If
        Call gpu_transfer_audit_report_iteration(iiter)
     End Do
+
+    If(lpr .And. block_stop_buffer_trace .And. stop_buffer_count > 0) Then
+       Do stop_trace_i = 1, stop_buffer_count
+          Do iw=lout,lfile
+             Write(iw,'(a,1x,11(a,i0,1x),4(a,l1,1x),12(a,es24.16,1x))') '[HFB101_STOP_BUFFER]', &
+                  'iter=', stop_buffer_iter(stop_trace_i), &
+                  'inner_n=', stop_buffer_inner_n(stop_trace_i), 'inner_p=', stop_buffer_inner_p(stop_trace_i), &
+                  'sel_n=', stop_buffer_sel_n(stop_trace_i), 'sel_p=', stop_buffer_sel_p(stop_trace_i), &
+                  'blok_idx_n=', stop_buffer_blok_n(stop_trace_i), 'blok_idx_p=', stop_buffer_blok_p(stop_trace_i), &
+                  'dev_valid=', stop_buffer_dev_valid(stop_trace_i), 'dev_iter=', stop_buffer_dev_iter(stop_trace_i), &
+                  'dev_n=', stop_buffer_dev_n(stop_trace_i), 'dev_idx=', stop_buffer_dev_idx(stop_trace_i), &
+                  'exit=', stop_buffer_exit(stop_trace_i), 'conv=', stop_buffer_conv(stop_trace_i), &
+                  'brin_ready=', stop_buffer_brin_ready(stop_trace_i), 'fields_ready=', stop_buffer_fields_ready(stop_trace_i), &
+                  'si=', stop_buffer_si(stop_trace_i), 'epsi=', stop_buffer_eps(stop_trace_i), &
+                  'ala_n=', stop_buffer_ala_n(stop_trace_i), 'ala_p=', stop_buffer_ala_p(stop_trace_i), &
+                  'alast_n=', stop_buffer_alast_n(stop_trace_i), 'alast_p=', stop_buffer_alast_p(stop_trace_i), &
+                  'dn=', stop_buffer_dn(stop_trace_i), 'dp=', stop_buffer_dp(stop_trace_i), &
+                  'dvarmas=', stop_buffer_dvarmas(stop_trace_i), 'detot=', stop_buffer_detot(stop_trace_i), &
+                  'dev_residual=', stop_buffer_dev_residual(stop_trace_i), 'dev_si=', stop_buffer_dev_si(stop_trace_i)
+          End Do
+       End Do
+    End If
 
     ! Increase start for subsequent calls to iter
     mini = iiter + 1

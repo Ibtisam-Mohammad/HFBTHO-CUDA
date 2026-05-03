@@ -1,0 +1,245 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-101",
+  "created_utc": "2026-05-03T03:30:14Z",
+  "classification": "default-off buffered Broyden stop-window trace; rejected as promotion evidence; HFB-101 remains in progress",
+  "source_change": {
+    "changed_solver_source": true,
+    "parent_commit": "78ec0483b970a5828b1e5752df4d19d0cf70e40f",
+    "files_changed": [
+      "code/src/hfbtho_gpu_bridge.f90",
+      "code/src/hfbtho_gpu_kernels.cu",
+      "code/src/hfbtho_solver.f90"
+    ],
+    "new_default_off_env": [
+      "HFBTHO_BLOCK_HFBDIAG_WEL_STOP_BUFFER_TRACE=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_STOP_TRACE_START=<iter>",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_STOP_TRACE_END=<iter>"
+    ],
+    "semantics": "Adds a buffered stop-window diagnostic for the HFB-101 blocking/WEL opt-in path. gpu_broyden_update stores the dominant residual index and scalar already copied for si; Fortran samples stop-window scalar state into a fixed buffer and prints after the iteration loop, avoiding per-iteration diagnostic I/O in the convergence path. The diagnostic is default-off and does not change production defaults."
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "passed with existing CUDA unused-variable warnings",
+    "notes": "Build regenerated code/src/hfbtho_gpu; generated executable is not committed evidence and was restored before commit."
+  },
+  "invalid_artifacts": [
+    {
+      "output_root": "audit_runs/hfb101_stop_only_v1_cr51_optin_20260503",
+      "reason": "Excluded from evidence because it used the stale tracked executable before the source rebuild; it emitted no stop-buffer trace and reported zero transfers."
+    }
+  ],
+  "validation": {
+    "cr50_smoke": {
+      "command": "python tools/gpu_serial_run.py --name hfb101-stop-buffer-v1-cr50-smoke -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb101_stop_buffer_v1_cr50_smoke_20260503",
+      "output_root": "audit_runs/hfb101_stop_buffer_v1_cr50_smoke_20260503",
+      "status": "ended_without_errors",
+      "elapsed_sec": 14.8,
+      "energy": -542.724908,
+      "rows": "63/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "active10_pct": 93.3,
+      "max_mem_mib": 2742,
+      "h2d_mib": 0.182,
+      "d2h_mib": 17.009,
+      "top_transfers": [
+        "D2H densit.ro 1.5 MiB/63x",
+        "D2H densit.tau 1.5 MiB/63x",
+        "D2H densit.dro 1.5 MiB/63x"
+      ]
+    },
+    "guarded_cr51_stop_buffer": {
+      "command": "python tools/gpu_serial_run.py --name hfb101-stop-buffer-v1-cr51-guarded -- env HFBTHO_BLOCK_HFBDIAG_WEL_STOP_BUFFER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_STOP_TRACE_START=34 HFBTHO_BLOCK_HFBDIAG_WEL_STOP_TRACE_END=42 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_stop_buffer_v1_cr51_guarded_20260503",
+      "output_root": "audit_runs/hfb101_stop_buffer_v1_cr51_guarded_20260503",
+      "status": "ended_without_errors",
+      "elapsed_sec": 8.8,
+      "energy_diff": 0.0,
+      "rows": "106/106",
+      "row_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "active10_pct": 0.0,
+      "max_mem_mib": 2670,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "final_observables": "clean versus CPU",
+      "component_status": "clean versus CPU",
+      "fatal_or_nan_markers": []
+    },
+    "optin_control_cr51": {
+      "command": "python tools/gpu_serial_run.py --name hfb101-current-control-v1-cr51-optin -- env <HFB-101 opt-in env without STOP_BUFFER_TRACE> python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_current_control_v1_cr51_optin_20260503",
+      "output_root": "audit_runs/hfb101_current_control_v1_cr51_optin_20260503",
+      "status": "ended_without_errors",
+      "elapsed_sec": 17.9,
+      "energy_diff": 0.0,
+      "rows": "102/106",
+      "row_status": 1,
+      "tail_candidate": "38N",
+      "tail_reference": "42N",
+      "gpu_shape": "bursty",
+      "active10_pct": 66.7,
+      "max_mem_mib": 2764,
+      "h2d_mib": 9.035,
+      "d2h_mib": 1.509,
+      "notes": "Fresh rebuilt opt-in control without stop-buffer printing. It matches the stop-buffer run in strict rows, tail, H2D/D2H, and energy, so the buffered trace is treated as low-perturbation localization evidence for the current reduced-transfer path."
+    },
+    "optin_stop_buffer_cr51": {
+      "command": "python tools/gpu_serial_run.py --name hfb101-stop-buffer-v1-cr51-optin -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_METADATA=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_SCALAR_ALAMBDA=1 HFBTHO_BLOCK_HFBDIAG_WEL_STOP_BUFFER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_STOP_TRACE_START=34 HFBTHO_BLOCK_HFBDIAG_WEL_STOP_TRACE_END=42 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_CONVERGENCE_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_stop_buffer_v1_cr51_optin_20260503",
+      "output_root": "audit_runs/hfb101_stop_buffer_v1_cr51_optin_20260503",
+      "status": "ended_without_errors",
+      "elapsed_sec": 19.0,
+      "energy_diff": 0.0,
+      "rows": "102/106",
+      "row_status": 1,
+      "first_diff": {
+        "line": 64,
+        "row": "1B"
+      },
+      "tail_candidate": "38N",
+      "tail_reference": "42N",
+      "gpu_shape": "bursty",
+      "active10_pct": 63.2,
+      "max_mem_mib": 2764,
+      "h2d_mib": 9.035,
+      "d2h_mib": 1.509,
+      "top_transfers": [
+        "H2D hfb101.pack_geometry.qhla 2.014 MiB/1x",
+        "H2D hfb101.pack_geometry.fi2d 2.014 MiB/1x",
+        "H2D hfb101.pack_geometry.fi1z 2.014 MiB/1x",
+        "H2D hfb101.pack_geometry.fi1r 2.014 MiB/1x",
+        "D2H hfbdiag.qp_eigenvalues 0.594 MiB/8184x",
+        "D2H hfbdiag.pn 0.593 MiB/8167x",
+        "D2H hfb101.no_takeover.qp_pn 0.030 MiB/248x",
+        "D2H hfb101.no_takeover.qp_eigenvalues 0.030 MiB/248x",
+        "D2H hfb101.selected_qp_column_v 0.030 MiB/248x",
+        "D2H hfb101.selected_qp_column_u 0.030 MiB/248x",
+        "D2H hfbdiag.qp_v_columns 0.019 MiB/17x",
+        "D2H hfbdiag.qp_u_columns 0.019 MiB/17x"
+      ],
+      "fatal_or_nan_markers": []
+    },
+    "truth_set_compare": {
+      "command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_stop_buffer_v1_cr51_optin_20260503/suite_summary.tsv",
+      "result": "ended_without_errors; rows 102/106 row_status=1; energy_diff=0; speedup=0.484; H2D/D2H 9.035/1.509 MiB"
+    },
+    "observable_compare": {
+      "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb101_stop_buffer_v1_cr51_guarded_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb101_stop_buffer_v1_cr51_optin_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+      "overall_max_abs_diff_vs_cpu": 0.4537,
+      "optin_lambda_ala_max_abs_diff": 0.4537,
+      "lambda_alast_max_abs_diff": 0.0,
+      "component_status": "guarded and opt-in total energy, finite-range direct/exchange/total/pairing, pairing energy, Coulomb components, particle numbers, radii, beta2, spin-orbit, entropy, and total energy are clean at printed precision; opt-in final-observable drift is current neutron lambda_ala only"
+    }
+  },
+  "stop_buffer_findings": {
+    "selected_block_filter": "Use only HFB101_STOP_BUFFER records with sel_n=1 and blok_idx_n=66. Earlier sel_n=0 records are from a preceding nonselected phase and are excluded from the blocked selected-QP stop comparison.",
+    "guarded_selected_window": [
+      {
+        "iter": 34,
+        "si": 4.6082320181994874e-9,
+        "ala_n": -10.577818594593484,
+        "alast_n": -12.605196455318426,
+        "brin_ready": false,
+        "fields_ready": false
+      },
+      {
+        "iter": 42,
+        "exit": true,
+        "converged": true,
+        "si": 9.889475904856226e-10,
+        "epsi": 1.0e-9,
+        "ala_n": -10.577818594593275,
+        "alast_n": -12.60519645896602,
+        "dn": -26.368420742576738,
+        "dp": -23.406130778358396,
+        "dvarmas": 1.5689991528233804e-9,
+        "detot": -9.984114512917586e-8,
+        "brin_ready": false,
+        "fields_ready": false,
+        "dev_valid": false
+      }
+    ],
+    "optin_selected_window": [
+      {
+        "iter": 34,
+        "dev_idx": 1,
+        "si": 1.1772861796544021e-8,
+        "ala_n": -11.031550517030119,
+        "alast_n": -12.982251980409261,
+        "brin_ready": true,
+        "fields_ready": true,
+        "dev_residual": 1.1772861796544021e-8
+      },
+      {
+        "iter": 35,
+        "dev_idx": 328,
+        "si": 1.2581722330651246e-9,
+        "ala_n": -11.031550517030103,
+        "alast_n": -12.982251980515212,
+        "brin_ready": true,
+        "fields_ready": true,
+        "dev_residual": 1.2581722330651246e-9
+      },
+      {
+        "iter": 36,
+        "dev_idx": 1,
+        "si": 1.0569465302978642e-9,
+        "ala_n": -11.031550517030084,
+        "alast_n": -12.982251980356134,
+        "brin_ready": true,
+        "fields_ready": true,
+        "dev_residual": 1.0569465302978642e-9
+      },
+      {
+        "iter": 37,
+        "dev_idx": 1,
+        "si": 1.0444331621783931e-8,
+        "ala_n": -11.03155051703007,
+        "alast_n": -12.982251980361811,
+        "brin_ready": true,
+        "fields_ready": true,
+        "dev_residual": -1.0444331621783931e-8
+      },
+      {
+        "iter": 38,
+        "dev_idx": 1,
+        "exit": true,
+        "converged": true,
+        "si": 6.8756378368561855e-10,
+        "epsi": 1.0e-9,
+        "ala_n": -11.031550517030059,
+        "alast_n": -12.982251980281458,
+        "dn": -26.443565536623343,
+        "dp": -23.406130778348238,
+        "dvarmas": -6.841105459898245e-11,
+        "detot": 3.436639417486731e-8,
+        "brin_ready": true,
+        "fields_ready": true,
+        "dev_residual": 6.8756378368561855e-10,
+        "dev_si": 6.8756378368561855e-10,
+        "stop_decision": "exit=T conv=T because resident device si is below epsi before the CPU-compatible 42N stop"
+      }
+    ],
+    "first_stop_behavior_difference": "CPU/guarded continues through iterations 39-42 and stops at 42N with host-owned brin/fields and current neutron ala=-10.577818594593275. The HFB-101 opt-in exits at 38N with device-owned brin/fields and current neutron ala=-11.031550517030059. The reduced-transfer opt-in is therefore stopping from the resident device residual while current lambda_ala is not CPU-compatible.",
+    "dominant_residual_status": "The actual current path is n_ph dominated in the stop window: opt-in dev_idx=328 at iter 35 and dev_idx=1 at iters 34, 36, 37, and 38. This supersedes the older intrusive n_pair idx=3036 repair direction."
+  },
+  "interpretation": {
+    "accepted": false,
+    "decision": "Rejected as HFB-101 completion or promotion evidence. Guarded Cr51 remains row-clean and transfer-free, and the opt-in keeps final energy/components clean, but the opt-in still fails strict rows, exits four iterations earlier than CPU, reports current neutron lambda_ala drift, remains slower than CPU, and carries H2D/D2H overhead.",
+    "excluded_by_prior_evidence": [
+      "old intrusive 42..47 n_pair=3036 repair direction",
+      "Broyden summary/index/point traces as promotion evidence",
+      "selected offset/scalar metadata publication as a complete repair",
+      "ALambda selected scalar coverage as a complete repair",
+      "selected-PN sums-only and broad selected-PN probes",
+      "lambda_alast scalar handling",
+      "geometry/mapping",
+      "RK/AK arithmetic",
+      "density normalization",
+      "field preserve/upload",
+      "row-energy expectation math",
+      "local/gamdel producer parity",
+      "broad QP-column D2H restoration"
+    ],
+    "next_blocker": "Repair the current-lambda/device-stop handoff for the reduced-transfer no-takeover path. The next bounded slice should either publish/consume CPU-compatible current lambda_ala before the device stop decision, or adjust the convergence stop consumer so it does not exit on resident device si while current lambda_ala remains on the wrong trajectory. Preserve reduced-transfer no-takeover behavior and avoid broad full-column D2H or host allhfb reconstruction."
+  }
+}

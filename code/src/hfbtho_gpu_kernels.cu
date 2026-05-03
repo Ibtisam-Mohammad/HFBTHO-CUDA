@@ -874,6 +874,12 @@ static int hfb101_broyden_summary_nhhdim = 0;
 static int hfb101_broyden_summary_nhhdim2 = 0;
 static int hfb101_broyden_summary_nhhdim3 = 0;
 static int hfb101_broyden_summary_nhhdim4 = 0;
+static int hfb101_broyden_last_valid = 0;
+static int hfb101_broyden_last_iter = -1;
+static int hfb101_broyden_last_n = 0;
+static int hfb101_broyden_last_idx = 0;
+static double hfb101_broyden_last_residual = 0.0;
+static double hfb101_broyden_last_si = 0.0;
 
 void gpu_broyden_point_trace_context(int active) {
     hfb101_broyden_point_context_active = active ? 1 : 0;
@@ -885,6 +891,15 @@ void gpu_broyden_summary_trace_context(int active, int nhhdim, int nhhdim2, int 
     hfb101_broyden_summary_nhhdim2 = nhhdim2;
     hfb101_broyden_summary_nhhdim3 = nhhdim3;
     hfb101_broyden_summary_nhhdim4 = nhhdim4;
+}
+
+void gpu_broyden_last_residual(int* valid, int* iter, int* n, int* idx, double* residual, double* si_value) {
+    if (valid) *valid = hfb101_broyden_last_valid;
+    if (iter) *iter = hfb101_broyden_last_iter;
+    if (n) *n = hfb101_broyden_last_n;
+    if (idx) *idx = hfb101_broyden_last_idx;
+    if (residual) *residual = hfb101_broyden_last_residual;
+    if (si_value) *si_value = hfb101_broyden_last_si;
 }
 
 static int read_wel_broyden_trace_env_true(const char* name) {
@@ -1418,6 +1433,13 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     double normi_print = -1.0;
     double curvature_print = -1.0;
 
+    hfb101_broyden_last_valid = 0;
+    hfb101_broyden_last_iter = iter;
+    hfb101_broyden_last_n = n;
+    hfb101_broyden_last_idx = 0;
+    hfb101_broyden_last_residual = 0.0;
+    hfb101_broyden_last_si = 0.0;
+
     if (point_trace) {
         point_brout_pre = hfb101_broyden_device_value(d_vout, point_idx);
         point_brin_pre = hfb101_broyden_device_value(d_vin, point_idx);
@@ -1440,6 +1462,12 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         double max_val;
         cudaMemcpy(&max_val, d_vout + max_idx - 1, sizeof(double), cudaMemcpyDeviceToHost);
         *si = fabs(max_val);
+        hfb101_broyden_last_valid = 1;
+        hfb101_broyden_last_iter = iter;
+        hfb101_broyden_last_n = n;
+        hfb101_broyden_last_idx = max_idx;
+        hfb101_broyden_last_residual = max_val;
+        hfb101_broyden_last_si = *si;
         if (index_trace) {
             hfb101_broyden_index_print(iter, "entry_residual", n, m, max_idx, max_val, *si);
         }
