@@ -2083,6 +2083,8 @@ Contains
 		                       block_hfbdiag_wel_selected_scalar_alambda_refine, &
 		                       block_hfbdiag_wel_selected_scalar_coherent, &
 		                       block_hfbdiag_wel_selected_scalar_rayleigh, &
+		                       block_hfbdiag_wel_selected_scalar_cpu_shadow, &
+		                       block_hfbdiag_wel_selected_scalar_cpu_source, &
 	                       block_selected_scalar_alambda_ready, &
 	                       block_selected_column_bridge_active
     Character(Len=1) :: char1,char2,char3
@@ -2138,7 +2140,11 @@ Contains
 	                    block_selected_scalar_source_pn, block_selected_scalar_source_eval, &
 	                    block_selected_scalar_source_u_sq, block_selected_scalar_source_v_sq, &
 	                    block_selected_scalar_source_pn_corr, block_selected_scalar_source_er, &
-	                    block_selected_scalar_source_dr, block_selected_scalar_rayleigh_eval
+	                    block_selected_scalar_source_dr, block_selected_scalar_rayleigh_eval, &
+	                    block_selected_scalar_cpu_eval, block_selected_scalar_cpu_pn, &
+	                    block_selected_scalar_cpu_u_sq, block_selected_scalar_cpu_v_sq, &
+	                    block_selected_scalar_cpu_pn_corr, block_selected_scalar_cpu_er, &
+	                    block_selected_scalar_cpu_dr
     Integer(ipr) :: shadow_all_blocks,shadow_all_worst_ib,blocked_ib,thermal_rkak_input_trace_target_iter, &
                     thermal_rkak_input_trace_target_it, thermal_rkak_input_trace_target_ib, thermal_trace_k, thermal_trace_n, &
                     thermal_trace_idx_host, thermal_trace_idx_dev, thermal_trace_q_host, thermal_trace_q_dev, &
@@ -2266,6 +2272,8 @@ Contains
 		    block_hfbdiag_wel_selected_scalar_alambda_refine = .False.
 		    block_hfbdiag_wel_selected_scalar_coherent = .False.
 		    block_hfbdiag_wel_selected_scalar_rayleigh = .False.
+		    block_hfbdiag_wel_selected_scalar_cpu_shadow = .False.
+		    block_hfbdiag_wel_selected_scalar_cpu_source = .False.
 		    block_selected_scalar_alambda_ready = .False.
 	    block_alambda_trace_active = .False.
 	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PRE_HFBDIAG_SYNC', &
@@ -2423,6 +2431,27 @@ Contains
 		    block_hfbdiag_wel_selected_scalar_rayleigh = &
 		         block_hfbdiag_wel_selected_scalar_rayleigh .And. &
 		         block_hfbdiag_wel_selected_scalar_source .And. C_Associated(Main_State%d_brin)
+		    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_CPU_SHADOW', &
+		         Value=block_brin_env, Status=block_brin_env_status)
+		    If(block_brin_env_status == 0) Then
+		       block_brin_env = Adjustl(block_brin_env)
+		       block_hfbdiag_wel_selected_scalar_cpu_shadow = block_brin_env(1:1) == '1' .Or. &
+		            block_brin_env(1:1) == 'T' .Or. block_brin_env(1:1) == 't' .Or. &
+		            block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+		    End If
+		    block_hfbdiag_wel_selected_scalar_cpu_shadow = &
+		         block_hfbdiag_wel_selected_scalar_cpu_shadow .And. block_hfbdiag_wel_selected_scalar_source
+		    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_CPU_SOURCE', &
+		         Value=block_brin_env, Status=block_brin_env_status)
+		    If(block_brin_env_status == 0) Then
+		       block_brin_env = Adjustl(block_brin_env)
+		       block_hfbdiag_wel_selected_scalar_cpu_source = block_brin_env(1:1) == '1' .Or. &
+		            block_brin_env(1:1) == 'T' .Or. block_brin_env(1:1) == 't' .Or. &
+		            block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+		    End If
+		    block_hfbdiag_wel_selected_scalar_cpu_source = &
+		         block_hfbdiag_wel_selected_scalar_cpu_source .And. &
+		         block_hfbdiag_wel_selected_scalar_cpu_shadow
 			    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
          (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. (numberCons == 0) .And. &
@@ -2744,6 +2773,14 @@ Contains
       block_selected_scalar_source_er = zero
       block_selected_scalar_source_dr = zero
       block_selected_scalar_rayleigh_eval = zero
+      block_selected_scalar_cpu_eval = zero
+      block_selected_scalar_cpu_pn = zero
+      block_selected_scalar_cpu_u_sq = zero
+      block_selected_scalar_cpu_v_sq = zero
+      block_selected_scalar_cpu_pn_corr = zero
+      block_selected_scalar_cpu_er = zero
+      block_selected_scalar_cpu_dr = zero
+      block_hfb_shadow_info = -1
 #if(0)
        ! --- Phase 5: Batched Eigensolver on GPU ---
        ! Temporarily disabled in the clean Phase 6 branch while we stabilize
@@ -4577,6 +4614,65 @@ Contains
 	                         block_selected_scalar_source_eval = block_selected_scalar_rayleigh_eval
 	                         eqpe = block_selected_scalar_source_eval
 	                      End If
+	                      If(block_hfbdiag_wel_selected_scalar_cpu_shadow) Then
+	                         block_selected_scalar_cpu_eval = zero
+	                         block_selected_scalar_cpu_pn = zero
+	                         block_selected_scalar_cpu_u_sq = zero
+	                         block_selected_scalar_cpu_v_sq = zero
+	                         block_selected_scalar_cpu_pn_corr = zero
+	                         block_selected_scalar_cpu_er = zero
+	                         block_selected_scalar_cpu_dr = zero
+	                         block_hfb_shadow_info = -1
+	                         If(Allocated(hfbmat)) Deallocate(hfbmat)
+	                         If(Allocated(diag_elems)) Deallocate(diag_elems)
+	                         If(Allocated(alwork_p)) Deallocate(alwork_p)
+	                         If(Allocated(lwork_p)) Deallocate(lwork_p)
+	                         Allocate(hfbmat(nhfb,nhfb), diag_elems(nhfb), &
+	                              alwork_p(allIALWORK(ib)), lwork_p(allILWORK(ib)))
+	                         hfbmat = zero
+	                         diag_elems = zero
+	                         block_hfb_shadow_ibro = allibro(ib)
+	                         Do n1=1,nd
+	                            nd1=n1+nd
+	                            Do n2=1,n1
+	                               nd2=n2+nd
+	                               block_hfb_shadow_ibro = block_hfb_shadow_ibro + 1
+	                               hla=brin(nhhph+block_hfb_shadow_ibro)
+	                               dla=brin(nhhpp+block_hfb_shadow_ibro)
+	                               hfbmat(n1,n2)=hla
+	                               hfbmat(nd2,n1)=dla
+	                               hfbmat(nd1,n2)=dla
+	                               hfbmat(nd1,nd2)=-hla
+	                            End Do
+	                            hfbmat(n1,n1)=hfbmat(n1,n1)-al
+	                            hfbmat(nd1,nd1)=hfbmat(nd1,nd1)+al
+	                         End Do
+	                         Call DSYEVD('V','L',nhfb,hfbmat,nhfb,diag_elems,alwork_p, &
+	                              allIALWORK(ib), lwork_p, allILWORK(ib), block_hfb_shadow_info)
+	                         If(block_hfb_shadow_info == 0) Then
+	                            block_selected_scalar_cpu_eval = diag_elems(nd+k)
+	                            block_selected_scalar_cpu_u_sq = Sum(hfbmat(1:nd,nd+k) * hfbmat(1:nd,nd+k))
+	                            block_selected_scalar_cpu_v_sq = Sum(hfbmat(nd+1:nhfb,nd+k) * &
+	                                 hfbmat(nd+1:nhfb,nd+k))
+	                            block_selected_scalar_cpu_pn = block_selected_scalar_cpu_v_sq
+	                            block_selected_scalar_cpu_pn_corr = pn - half * &
+	                                 (block_selected_scalar_cpu_v_sq - block_selected_scalar_cpu_u_sq)
+	                            ela = block_selected_scalar_cpu_eval * (one - two * block_selected_scalar_cpu_pn_corr)
+	                            block_selected_scalar_cpu_er = ela + al
+	                            block_selected_scalar_cpu_dr = Sqrt(Abs(block_selected_scalar_cpu_eval**2 - ela**2))
+	                            If(block_hfbdiag_wel_selected_scalar_cpu_source) Then
+	                               block_selected_scalar_source_eval = block_selected_scalar_cpu_eval
+	                               block_selected_scalar_source_pn = block_selected_scalar_cpu_pn
+	                               block_hfbqp_u_sq = block_selected_scalar_cpu_u_sq
+	                               block_hfbqp_v_sq = block_selected_scalar_cpu_v_sq
+	                               eqpe = block_selected_scalar_source_eval
+	                            End If
+	                         End If
+	                         If(Allocated(hfbmat)) Deallocate(hfbmat)
+	                         If(Allocated(diag_elems)) Deallocate(diag_elems)
+	                         If(Allocated(alwork_p)) Deallocate(alwork_p)
+	                         If(Allocated(lwork_p)) Deallocate(lwork_p)
+	                      End If
 	                      block_selected_scalar_source_pn_corr = pn - half * &
 	                           (block_hfbqp_v_sq - block_hfbqp_u_sq)
 	                      block_alambda_pn_corrected = block_selected_scalar_source_pn_corr
@@ -4590,9 +4686,10 @@ Contains
 	                        block_alambda_pn_for_sumnz = block_alambda_pn_corrected
                    If(block_hfbdiag_wel_no_takeover_selected_pn) pn = block_alambda_pn_corrected
                    If(block_hfbdiag_wel_qp_bridge_trace .And. ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter))) Then
-	                      Write(*,'(a,7(a,i0,1x),12(a,l1,1x),8(a,es24.16,1x))') '[BLOCK_NO_TAKEOVER_SELECTED_PN]', &
+	                      Write(*,'(a,8(a,i0,1x),14(a,l1,1x),15(a,es24.16,1x))') '[BLOCK_NO_TAKEOVER_SELECTED_PN]', &
 	                           'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
 	                           'k=', k, 'uv_offset=', qpvec_block_uv_offset + (k-1)*nd, &
+	                           'cpu_info=', block_hfb_shadow_info, &
 	                           'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
 	                           'metadata_only=', qp_metadata_only_block, 'selected_block=', ib == ibiblo, &
 	                           'selected_column=', block_selected_column_bridge_active, 'qp_sync=', qpvec_device_sync_enabled, &
@@ -4601,13 +4698,22 @@ Contains
 	                           'scalar_source=', block_hfbdiag_wel_selected_scalar_source, &
 	                           'scalar_coherent=', block_hfbdiag_wel_selected_scalar_coherent, &
 	                           'scalar_rayleigh=', block_hfbdiag_wel_selected_scalar_rayleigh, &
+	                           'scalar_cpu_shadow=', block_hfbdiag_wel_selected_scalar_cpu_shadow, &
+	                           'scalar_cpu_source=', block_hfbdiag_wel_selected_scalar_cpu_source, &
 	                           'full_columns_d2h=', .False., &
 	                           'pn_raw=', block_alambda_sel_uk, 'u_sq=', block_hfbqp_u_sq, &
 	                           'v_sq=', block_hfbqp_v_sq, 'pn_corrected=', block_alambda_pn_corrected, &
 	                           'pn_for_sumnz=', block_alambda_pn_for_sumnz, &
 	                           'source_eval=', block_selected_scalar_source_eval, &
 	                           'source_er=', block_selected_scalar_source_er, &
-	                           'rayleigh_eval=', block_selected_scalar_rayleigh_eval
+	                           'rayleigh_eval=', block_selected_scalar_rayleigh_eval, &
+	                           'cpu_eval=', block_selected_scalar_cpu_eval, &
+	                           'cpu_pn=', block_selected_scalar_cpu_pn, &
+	                           'cpu_pn_corr=', block_selected_scalar_cpu_pn_corr, &
+	                           'cpu_er=', block_selected_scalar_cpu_er, &
+	                           'cpu_dr=', block_selected_scalar_cpu_dr, &
+	                           'cpu_u_sq=', block_selected_scalar_cpu_u_sq, &
+	                           'cpu_v_sq=', block_selected_scalar_cpu_v_sq
 	                      Call Flush(6)
 	                   End If
 	                End If
