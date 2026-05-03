@@ -10275,7 +10275,7 @@ Contains
     Logical :: read_wel_feedback_trace_active
     Logical :: projection_like_runtime
     Logical :: gogny_gpu_shadow_requested
-    Logical :: hfb106_d1_device_field_requested
+    Logical :: hfb106_d1_device_field_requested, hfb106_d1p_device_field_requested
     Logical :: block_brin_proton_restore_requested, block_brin_proton_restore_active
     Logical :: block_brin_proton_pre_broyden_restore_requested, block_brin_proton_pre_broyden_restore_active
     Logical :: block_brin_cpu_entry_sync_requested, block_brin_cpu_entry_sync_active
@@ -10320,6 +10320,7 @@ Contains
     read_wel_broyden_size = 0
     gogny_gpu_shadow_requested = .False.
     hfb106_d1_device_field_requested = .False.
+    hfb106_d1p_device_field_requested = .False.
     block_brin_proton_restore_requested = .False.
     block_brin_proton_restore_active = .False.
     block_brin_proton_pre_broyden_restore_requested = .False.
@@ -10380,6 +10381,20 @@ Contains
                (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
                (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
           If(hfb106_d1_device_field_requested) gogny_gpu_requested = .True.
+       End Select
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB106_D1P_DEVICE_FIELD', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          hfb106_d1p_device_field_requested = finite_range .And. (Trim(skyrme) == 'D1p' .Or. Trim(skyrme) == 'D1P') .And. &
+               icou == 0 .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+               (.Not. Any(nkblo_INI /= 0)) .And. (.Not. switch_on_temperature) .And. &
+               (.Not. projection_like_runtime)
+          If(hfb106_d1p_device_field_requested) gogny_gpu_requested = .True.
        End Select
     End If
     env_value = ''
@@ -10513,7 +10528,8 @@ Contains
     ! finite-range path. D1/D1p/D1N/READ need force-specific validation before
     ! the D1S GPU field/pack path can be authoritative for production.
     If(finite_range .And. Trim(skyrme) /= 'D1S' .And. (.Not. gogny_gpu_shadow_requested) .And. &
-         (.Not. hfb106_d1_device_field_requested)) gogny_gpu_requested = .False.
+         (.Not. hfb106_d1_device_field_requested) .And. (.Not. hfb106_d1p_device_field_requested)) &
+       gogny_gpu_requested = .False.
     ! Blocking changes the selected quasiparticle and overlap history, so keep
     ! finite-range fields CPU-owned until blocking-specific GPU validation exists.
     If(finite_range .And. Any(nkblo_INI /= 0) .And. (.Not. gogny_gpu_shadow_requested)) gogny_gpu_requested = .False.
@@ -13532,7 +13548,9 @@ Contains
     Logical :: read_wel_feedback_trace_active
     Logical :: block_wel_device_densit_active, block_wel_device_expect_active
     Logical :: hfb106_d1_expect_trace_active, hfb106_d1_final_field_refresh_active
+    Logical :: hfb106_d1p_expect_trace_requested, hfb106_d1p_final_field_requested
     Character(Len=32) :: hfb106_env_value
+    Character(Len=48) :: hfb106_final_rkak_label
 #ifdef USE_GPU
     Logical, Save :: densit_gpu_runtime_disabled = .False.
 #endif
@@ -13570,6 +13588,9 @@ Contains
     densit_gpu_success = .False.
     hfb106_d1_expect_trace_active = .False.
     hfb106_d1_final_field_refresh_active = .False.
+    hfb106_d1p_expect_trace_requested = .False.
+    hfb106_d1p_final_field_requested = .False.
+    hfb106_final_rkak_label = 'hfb106.final_expect_rkak'
     hfb106_env_value = ''
     hfb106_env_length = 0
     hfb106_env_status = 0
@@ -13585,6 +13606,20 @@ Contains
     hfb106_env_value = ''
     hfb106_env_length = 0
     hfb106_env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB106_D1P_EXPECT_TRACE', hfb106_env_value, &
+         Length=hfb106_env_length, Status=hfb106_env_status)
+    If(hfb106_env_status == 0 .And. hfb106_env_length > 0) Then
+       Select Case(hfb106_env_value(1:1))
+       Case('1','t','T','y','Y')
+          hfb106_d1p_expect_trace_requested = .True.
+       End Select
+    End If
+    hfb106_d1_expect_trace_active = hfb106_d1_expect_trace_active .Or. &
+         (hfb106_d1p_expect_trace_requested .And. finite_range .And. &
+         (Trim(skyrme) == 'D1p' .Or. Trim(skyrme) == 'D1P') .And. (icou == 0) .And. (basis == 1))
+    hfb106_env_value = ''
+    hfb106_env_length = 0
+    hfb106_env_status = 0
     Call Get_Environment_Variable('HFBTHO_HFB106_D1_DEVICE_FIELD', hfb106_env_value, &
          Length=hfb106_env_length, Status=hfb106_env_status)
     If(hfb106_env_status == 0 .And. hfb106_env_length > 0) Then
@@ -13596,6 +13631,25 @@ Contains
                (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime) .And. &
                gogny_fields_device_authoritative
        End Select
+    End If
+    hfb106_env_value = ''
+    hfb106_env_length = 0
+    hfb106_env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB106_D1P_DEVICE_FIELD', hfb106_env_value, &
+         Length=hfb106_env_length, Status=hfb106_env_status)
+    If(hfb106_env_status == 0 .And. hfb106_env_length > 0) Then
+       Select Case(hfb106_env_value(1:1))
+       Case('1','t','T','y','Y')
+          hfb106_d1p_final_field_requested = lpr .And. finite_range .And. &
+               (Trim(skyrme) == 'D1p' .Or. Trim(skyrme) == 'D1P') .And. (icou == 0) .And. &
+               (basis == 1) .And. (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+               (numberCons == 0) .And. (.Not. switch_on_temperature) .And. &
+               (.Not. projection_like_runtime) .And. gogny_fields_device_authoritative
+       End Select
+    End If
+    If(hfb106_d1p_final_field_requested) Then
+       hfb106_d1_final_field_refresh_active = .True.
+       hfb106_final_rkak_label = 'hfb106.d1p.final_expect_rkak'
     End If
     gpu_expect_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. expect_gpu_takeover_is_enabled() .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
@@ -13790,9 +13844,14 @@ Contains
           Use HFBTHO_GPU_State, Only : gpu_state_sync_rkak_host_to_device
 
           Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, &
-               'hfb106.final_expect_rkak')
-          Write(*,'(a,1x,a,i0,1x,a)') '[HFB106_D1_FINAL_FIELD]', 'iter=', iiter, &
-               'source=device_field_expect_rkak_sync'
+               Trim(hfb106_final_rkak_label))
+          If(hfb106_d1p_final_field_requested) Then
+             Write(*,'(a,1x,a,i0,1x,a,a,1x,a)') '[HFB106_D1P_FINAL_FIELD]', 'iter=', iiter, &
+                  'force=', Trim(skyrme), 'source=device_field_expect_rkak_sync'
+          Else
+             Write(*,'(a,1x,a,i0,1x,a)') '[HFB106_D1_FINAL_FIELD]', 'iter=', iiter, &
+                  'source=device_field_expect_rkak_sync'
+          End If
           Call Flush(6)
        End Block
        If(ierror_flag /= 0) Return

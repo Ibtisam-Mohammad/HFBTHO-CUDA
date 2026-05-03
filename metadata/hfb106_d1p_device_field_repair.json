@@ -1,0 +1,205 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-106",
+  "title": "D1p default-off finite-range device-field validation",
+  "date_utc": "2026-05-03",
+  "start_commit": "c271dda8a42c3d444aa9a91c233e93b8b1f4fa52",
+  "classification": "bounded D1p implementation progress; component-clean with final-only transfer caveat",
+  "d1_synthesis": {
+    "metadata": "metadata/hfb106_d1_final_expect_sync_repair.json",
+    "summary": "D1 Cr50 is component-clean but not promoted: CPU and guarded are clean; the HFB106 D1 opt-in is 24/24 with row_status 0, finite-range direct/exchange/total/pairing and total energy match CPU/guarded, final observables are clean, but it is slower than CPU (6.0 s vs 5.6 s), has H2D/D2H 0.491/6.536 MiB, uses final-only rk/ak H2D and final no-mix D2H, and covers only D1 Cr50."
+  },
+  "summary": "Added a force-family-explicit HFBTHO_HFB106_D1P_DEVICE_FIELD=1 opt-in for the representative Cr50 D1p no-Coulomb, zero-temperature, unconstrained, nonblocking path. The path mirrors the D1 ownership shape without changing production defaults: steady B iterations use device finite-range fields, no pack fallback, no steady CPU-mix brout/brin traffic, and GPU Broyden; final lpr=1 uses a D1p-specific final rk/ak resident publication before expect() consumes the authoritative device fields. D1p Cr50 is row/component/final-observable clean under the opt-in, but remains unpromoted because it is slower than CPU and retains final-only rk/ak H2D plus final no-mix reporting D2H.",
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_gogny.f90",
+      "description": "Added HFBTHO_HFB106_D1P_DEVICE_FIELD=1 as a separate default-off gate for D1p Cr50-like nonblocking no-Coulomb device finite-range field ownership."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "description": "Added the matching HFBTHO_HFB106_D1P_DEVICE_FIELD=1 pack/Broyden opt-in and final expect(lpr=1) rk/ak publication label hfb106.d1p.final_expect_rkak. Added HFBTHO_HFB106_D1P_EXPECT_TRACE=1 to reuse the HFB106 expect-side component discriminator for D1p."
+    }
+  ],
+  "commands": {
+    "build": "git diff --check && make -C code/src all USE_GPU=1 -B",
+    "cpu_baseline": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1p_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb106_d1p_device_v1_cpu_20260503",
+    "guarded_gpu": "python tools/gpu_serial_run.py --name hfb106-d1p-device-v1-guarded -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1p_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb106_d1p_device_v1_cpu_20260503/cpu-gogny --output-root audit_runs/hfb106_d1p_device_v1_guarded_20260503",
+    "optin_trace": "python tools/gpu_serial_run.py --name hfb106-d1p-device-v1-optin -- env HFBTHO_HFB106_D1P_DEVICE_FIELD=1 HFBTHO_HFB106_D1P_EXPECT_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1p_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb106_d1p_device_v1_cpu_20260503/cpu-gogny --output-root audit_runs/hfb106_d1p_device_v1_optin_20260503",
+    "optin_confirm": "python tools/gpu_serial_run.py --name hfb106-d1p-device-v1-optin-confirm -- env HFBTHO_HFB106_D1P_DEVICE_FIELD=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1p_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb106_d1p_device_v1_cpu_20260503/cpu-gogny --output-root audit_runs/hfb106_d1p_device_v1_optin_confirm_20260503",
+    "truth_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb106_d1p_device_v1_cpu_20260503/suite_summary.tsv --candidate-summary audit_runs/hfb106_d1p_device_v1_optin_confirm_20260503/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb106_d1p_device_v1_cpu_20260503/cpu-gogny/cr50_d1p_n08_nocoul/thoout.dat --run guarded=audit_runs/hfb106_d1p_device_v1_guarded_20260503/gpu-audit/cr50_d1p_n08_nocoul/thoout.dat --run optin=audit_runs/hfb106_d1p_device_v1_optin_confirm_20260503/gpu-audit/cr50_d1p_n08_nocoul/thoout.dat"
+  },
+  "validation": {
+    "build": {
+      "status": "passed",
+      "notes": "Existing CUDA warnings only."
+    },
+    "cpu_baseline": {
+      "output_root": "audit_runs/hfb106_d1p_device_v1_cpu_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.2,
+      "energy": -456.489268,
+      "rows": "24/0",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "guarded_gpu": {
+      "output_root": "audit_runs/hfb106_d1p_device_v1_guarded_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.4,
+      "energy": -456.489268,
+      "energy_diff": 0.0,
+      "rows": "24/24",
+      "row_status": 0,
+      "h2d_mib": 2.0,
+      "d2h_mib": 6.454,
+      "top_transfers": [
+        "H2D:gamdel.brout_cpu_fallback:1.0MiB/24x",
+        "H2D:gamdel.brin_cpu_mix:0.9MiB/23x",
+        "D2H:densit.ro:0.6MiB/24x"
+      ],
+      "classification": "guarded CPU-owned fallback remains clean"
+    },
+    "optin_trace": {
+      "output_root": "audit_runs/hfb106_d1p_device_v1_optin_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.7,
+      "energy": -456.489268,
+      "energy_diff": 0.0,
+      "rows": "24/24",
+      "row_status": 0,
+      "h2d_mib": 0.491,
+      "d2h_mib": 6.536,
+      "force_marker": "[HFB106_D1P_DEVICE_FIELD] iter=... force=D1p",
+      "final_lpr1_field_source": "device_field_expect_rkak_sync",
+      "final_field_marker": "[HFB106_D1P_FINAL_FIELD] iter=22 force=D1p source=device_field_expect_rkak_sync",
+      "force_parameters_from_trace": {
+        "n_g": 2,
+        "n_g_all": 2,
+        "W1": -402.4,
+        "B1": -100.0,
+        "H1": -496.2,
+        "M1": -23.56
+      },
+      "final_lpr1_trace": {
+        "authoritative": true,
+        "device_inputs": true,
+        "rkak_ready": true,
+        "used_dir": -1723.2209618818551,
+        "used_exc": -1117.2075491029177,
+        "used_delrho_n": 47.551016883745582,
+        "used_delrho_p": 54.201376900795083,
+        "used_delkap_n": -6.6246058943407817,
+        "used_delkap_p": -7.9078109386125828,
+        "device_dir": -1723.2209618818558,
+        "device_exc": -1117.2075491029173,
+        "device_dk_n": -6.6246058943407675,
+        "device_dk_p": -7.907810938612581,
+        "max_drk_vs_host": 0.0,
+        "max_dak_vs_host": 0.0,
+        "sum_rk": 1663.6081985468145,
+        "sum_ak": 1631.2974957340643
+      }
+    },
+    "optin_confirm": {
+      "output_root": "audit_runs/hfb106_d1p_device_v1_optin_confirm_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.8,
+      "energy": -456.489268,
+      "energy_diff": 0.0,
+      "rows": "24/24",
+      "row_status": 0,
+      "speedup_vs_cpu": 0.897,
+      "gpu_shape": "sustained",
+      "active10_pct": 83.3,
+      "max_memory_mib": 3301,
+      "h2d_mib": 0.491,
+      "d2h_mib": 6.536,
+      "top_transfers": [
+        "D2H:densit.ro:0.6MiB/24x",
+        "D2H:densit.tau:0.6MiB/24x",
+        "D2H:densit.dro:0.6MiB/24x"
+      ],
+      "final_only_transfers": [
+        "H2D:hfb106.d1p.final_expect_rkak.rk:0.162MiB/1x",
+        "H2D:hfb106.d1p.final_expect_rkak.ak:0.162MiB/1x",
+        "D2H:gamdel.brout_no_mixing:0.041MiB/1x",
+        "D2H:gamdel.brout_no_mixing_fallback:0.041MiB/1x"
+      ],
+      "residency": "Steady B iterations keep field_path=device, pack_fallback=no, brout_d2h_for_cpu_mix=no, brin_h2d_after_cpu_mix=no, broyden=gpu. Final no-mix reporting remains brin=host/broyden=cpu with brout D2H labels.",
+      "no_fatal_or_nan": true
+    },
+    "truth_compare": {
+      "baseline_sec": 5.2,
+      "candidate_sec": 5.8,
+      "speedup": 0.897,
+      "delta_energy": 0.0,
+      "rows": "24/24",
+      "candidate_gpu_shape": "sustained",
+      "candidate_active10": 83.3,
+      "candidate_max_mem_mib": 3301,
+      "candidate_h2d_mib": 0.491,
+      "candidate_d2h_mib": 6.536
+    },
+    "observable_compare": {
+      "overall_max_abs_diff_vs_cpu": 3.388e-11,
+      "finite_range_direct": {
+        "cpu": -1723.220962,
+        "guarded": -1723.220962,
+        "optin": -1723.220962,
+        "optin_abs_diff": 0.0
+      },
+      "finite_range_exchange": {
+        "cpu": -1117.207549,
+        "guarded": -1117.207549,
+        "optin": -1117.207549,
+        "optin_abs_diff": 0.0
+      },
+      "finite_range_total": {
+        "cpu": -2840.428511,
+        "guarded": -2840.428511,
+        "optin": -2840.428511,
+        "optin_abs_diff": 0.0
+      },
+      "finite_range_pairing": {
+        "cpu": -14.532417,
+        "guarded": -14.532417,
+        "optin": -14.532417,
+        "optin_abs_diff": 0.0
+      },
+      "total_energy": {
+        "cpu": -456.489268,
+        "guarded": -456.489268,
+        "optin": -456.489268,
+        "optin_abs_diff": 0.0
+      },
+      "lambda_ala": "clean at printed precision",
+      "lambda_alast": "clean at printed precision"
+    }
+  },
+  "accepted_findings": [
+    "D1p follows the same force-family ownership shape as the repaired D1 Cr50 path under a separate default-off gate.",
+    "Guarded/default D1p remains row/final-observable/component clean through the CPU-owned fallback.",
+    "HFBTHO_HFB106_D1P_DEVICE_FIELD=1 reaches the desired steady ownership shape for representative D1p Cr50: device finite-range fields, no pack fallback, no steady CPU-mix brout/brin traffic, and GPU Broyden.",
+    "Final D1p finite-range components are clean when final rk/ak are published to the resident device state before final expect(lpr=1).",
+    "The opt-in is component-clean but not speedup or default-promotion evidence."
+  ],
+  "rejected_or_not_claimed": [
+    "No D1p default promotion is claimed from this single Cr50 case.",
+    "No D1N or READ evidence is added by this D1p slice.",
+    "Final-only rk/ak H2D and final no-mix D2H are not counted as hot-loop GPU residency.",
+    "The D1p candidate is slower than CPU, so no speedup claim is made."
+  ],
+  "next_scope": {
+    "recommended": "Proceed to D1N as the next non-D1S built-in force-family gate, preserving the same default-off and final-transfer caveat policy. READ remains distinct because it is WEL/restart-seeded and should not inherit D1/D1p evidence.",
+    "do_not_repeat": [
+      "Do not rerun D1 unless a new source change risks D1 regression.",
+      "Do not broaden to READ before D1N is either clean or explicitly split.",
+      "Do not promote non-D1S defaults until D1, D1p, D1N, and READ all have accepted force-specific evidence or explicit follow-up issues."
+    ]
+  }
+}
