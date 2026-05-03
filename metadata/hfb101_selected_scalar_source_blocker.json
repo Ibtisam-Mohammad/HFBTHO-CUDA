@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-101",
+  "created_utc": "2026-05-03T05:05:00Z",
+  "classification": "source-level blocker: no resident CPU-compatible selected-QP scalar source after no-takeover bridge removal",
+  "source_change": {
+    "changed_solver_source": false,
+    "parent_commit": "6670b33",
+    "files_changed": [],
+    "semantics": "No solver behavior changed. This record inspects the current HFB-101 selected scalar/current-lambda source path after the row-1B A/B rejection and documents the first remaining missing ownership slice."
+  },
+  "context": {
+    "current_evidence": "metadata/hfb101_row1b_current_lambda_probe.json",
+    "guarded_status": "rebuilt guarded Cr51 remains clean: 106/106, row_status=0, energy_diff=0, final/component clean, H2D/D2H 0.000/0.000 MiB",
+    "best_reduced_transfer_status": "stop guard plus selected scalar/PN A/Bs keep final components clean and full-column QP D2H collapsed, but still fail strict row 1B from a selected scalar/current-lambda mismatch",
+    "rejected_repairs": [
+      "HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD=1 as completion evidence",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_PN_SUMS=1 as a complete repair",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_SCALAR_ALAMBDA=1 as a complete repair",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_SCALAR_ALAST=1 as a complete repair",
+      "broad HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_PN=1",
+      "restoring host allhfb or broad full-column QP D2H"
+    ]
+  },
+  "source_boundary": {
+    "metadata_publication": {
+      "file": "code/src/hfbtho_solver.f90",
+      "lines": "3028-3049",
+      "detail": "When HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_METADATA=1 is active for the selected blocking block, gpu_diagonalize_brin_block_device_metadata publishes qp_pn and qp_eval from resident device data into d_qp_pn_active/d_qp_eval_active, then only small qp_pn/qp_eval slices are copied back into allevvk for scalar metadata. The broad allhfb/RVqp/RUqp fill is intentionally bypassed."
+    },
+    "selected_column_pn_correction": {
+      "file": "code/src/hfbtho_solver.f90",
+      "lines": "4470-4490",
+      "detail": "The selected-column bridge can compute the CPU-compatible blocked-column PN correction from the selected U/V column. This repairs only occupation semantics for selected PN sums; it does not provide a CPU-compatible selected eigenvalue or incoming current-lambda scalar."
+    },
+    "selected_scalar_construction": {
+      "file": "code/src/hfbtho_solver.f90",
+      "lines": "4507-4559",
+      "detail": "The selected er/dr scalar is constructed from eqpe=allevvk(ib)%arr(nd+k), pn, and the local al value. Under no-takeover metadata, eqpe is the resident device qp_eval value, and the selected-column bridge has no independent CPU-compatible eqpe or al source."
+    },
+    "alambda_and_restore": {
+      "file": "code/src/hfbtho_solver.f90",
+      "lines": "4986-5091 and 5127-5153",
+      "detail": "The ALambda and ALast split gates can substitute corrected er/dr/uk into ALambda or delay restoration through ALast, but they operate on the selected scalar already built from resident eqpe and current al. They cannot make row 1B CPU-compatible if those scalar inputs have already diverged."
+    }
+  },
+  "numeric_blocker": {
+    "guarded_reference_from_prior_trace": {
+      "source": "metadata/hfb101_selected_pn_sums_split_probe.json",
+      "iter": 1,
+      "inner": 20,
+      "selected": 2,
+      "blok_idx": 67,
+      "sel_er": -9.608854860423092,
+      "sel_dr": 3.817630087460016,
+      "sel_uk": 0.5,
+      "sumnz": -2.1008209003525735e-06,
+      "ala": -9.60885165964098,
+      "alast": -9.608848458858867
+    },
+    "best_existing_optin_scalar": {
+      "source": "metadata/hfb101_row1b_current_lambda_probe.json",
+      "iter": 1,
+      "inner": 20,
+      "selected": 2,
+      "blok_idx": 67,
+      "selected_eqp": 3.8176355146583201,
+      "alambda_er": -9.6088488778955981,
+      "alambda_dr": 3.8176355146583201,
+      "alambda_uk": 0.49999999999999972,
+      "sumnz": -2.0735866712584539e-07,
+      "al_out": -9.608848246038157
+    },
+    "row1b_symptom": {
+      "cpu_si": 1.09045831,
+      "optin_si": 1.09046364,
+      "cpu_energy": -511.190010,
+      "optin_energy": -511.190112,
+      "first_diff": "line 64 / row 1B"
+    }
+  },
+  "interpretation": {
+    "accepted": false,
+    "decision": "HFB-101 is not complete. The reduced-transfer no-takeover path now has clean selected offsets, selected PN correction machinery, ALambda/ALast split controls, clean producer parity, clean final components, and collapsed full-column QP D2H, but strict row 1B still fails because the selected scalar is built from a resident selected eigenvalue/current-al trajectory that is not CPU-compatible at the micro-eV row-printing level.",
+    "why_no_repair_this_slice": "The current source has no separate resident CPU-compatible selected eigenvalue/current-lambda scalar buffer. The only available selected eigenvalue source under no-takeover metadata is resident device qp_eval; the CPU-compatible alternatives are the rejected broad host allhfb/full-column bridge or a CPU selected-block eigensolve, both of which would be CPU fallback/bridge evidence rather than true device-owned residency.",
+    "next_implementation_slice": "Implement a genuinely device-owned selected-block scalar publication path that reproduces CPU-compatible selected eqpe/current-al semantics without host allhfb reconstruction. The smallest coherent slice is a deterministic resident selected-block HFB/QP scalar path for the blocking/WEL selected block: publish selected eqpe, selected PN, corrected selected er/dr/uk, and current al/ala handoff from one resident source, then validate row 1B and the 42N stop window. If exact CPU-compatible scalar equality is not achievable from device eigensolver semantics, HFB-101 needs an explicit row-policy decision or a child implementation issue for deterministic GPU HFBdiag scalar semantics before promotion can be claimed.",
+    "validation_rerun_required": false,
+    "validation_rerun_reason": "No source behavior changed. Existing validated runs in metadata/hfb101_row1b_current_lambda_probe.json remain the applicable evidence."
+  }
+}
