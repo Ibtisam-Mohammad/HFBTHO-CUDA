@@ -214,6 +214,11 @@ Module HFBTHO_utilities
   Logical, Save :: gogny_broyden_shadow_initialized = .False.
   Logical, Save :: gogny_broyden_shadow_enabled = .False.
   Integer(ipr), Save :: gogny_broyden_shadow_iteration = 2
+  Logical, Save :: gogny_residual_point_trace_initialized = .False.
+  Logical, Save :: gogny_residual_point_trace_enabled = .False.
+  Integer(ipr), Save :: gogny_residual_point_trace_idx_value = 1
+  Integer(ipr), Save :: gogny_residual_point_trace_start = 1
+  Integer(ipr), Save :: gogny_residual_point_trace_end = Huge(0_ipr)
   Logical, Save :: read_wel_broyden_trace_initialized = .False.
   Logical, Save :: read_wel_broyden_trace_enabled = .False.
   Integer(ipr), Save :: read_wel_broyden_trace_start = 43
@@ -1350,6 +1355,45 @@ Contains
     Write(*,'(a,i0,1x,a,es14.6,1x,a,es14.6)') '[GOGNY_BROYDEN_SHADOW_SI] iter=', iteration, 'cpu_si=', cpu_si, 'gpu_si=', gpu_si
     Call Flush(6)
   End Subroutine gogny_broyden_shadow_report
+  !=======================================================================
+  !> Initialize the default-off residual-point trace window used by Gogny audits
+  !=======================================================================
+  Subroutine init_gogny_residual_point_trace()
+    If(gogny_residual_point_trace_initialized) Return
+    gogny_residual_point_trace_enabled = .False.
+    gogny_residual_point_trace_idx_value = 1
+    gogny_residual_point_trace_start = 1
+    gogny_residual_point_trace_end = Huge(0_ipr)
+    Call load_rkak_golden_logical_env('HFBTHO_GOGNY_RESIDUAL_POINT_TRACE', &
+         gogny_residual_point_trace_enabled)
+    Call load_rkak_golden_integer_env('HFBTHO_GOGNY_RESIDUAL_POINT_IDX', &
+         gogny_residual_point_trace_idx_value)
+    Call load_rkak_golden_integer_env('HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START', &
+         gogny_residual_point_trace_start)
+    Call load_rkak_golden_integer_env('HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END', &
+         gogny_residual_point_trace_end)
+    If(gogny_residual_point_trace_idx_value < 1) gogny_residual_point_trace_idx_value = 1
+    If(gogny_residual_point_trace_end < gogny_residual_point_trace_start) &
+         gogny_residual_point_trace_end = gogny_residual_point_trace_start
+    gogny_residual_point_trace_initialized = .True.
+  End Subroutine init_gogny_residual_point_trace
+  !=======================================================================
+  !> Whether the residual-point trace is enabled for this iteration
+  !=======================================================================
+  Logical Function gogny_residual_point_trace_in_range(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_gogny_residual_point_trace()
+    gogny_residual_point_trace_in_range = gogny_residual_point_trace_enabled .And. &
+         iteration >= gogny_residual_point_trace_start .And. iteration <= gogny_residual_point_trace_end
+  End Function gogny_residual_point_trace_in_range
+  !=======================================================================
+  !> Packed residual index selected by the Gogny residual-point trace
+  !=======================================================================
+  Integer(ipr) Function gogny_residual_point_trace_idx()
+    Call init_gogny_residual_point_trace()
+    gogny_residual_point_trace_idx = gogny_residual_point_trace_idx_value
+  End Function gogny_residual_point_trace_idx
   !=======================================================================
   !> Initialize optional READ/WEL CPU-Broyden trace window
   !=======================================================================

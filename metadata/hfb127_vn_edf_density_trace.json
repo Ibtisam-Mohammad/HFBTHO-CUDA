@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-127",
+  "created_utc": "2026-05-03T16:49:15Z",
+  "classification": "small D1S brout(1) upstream producer localized to vn EDF density-input trajectory; no publication repair",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "summary": "Added shared default-off residual-point trace helpers for HFBTHO_GOGNY_RESIDUAL_POINT_TRACE, HFBTHO_GOGNY_RESIDUAL_POINT_IDX, and the trace start/end window."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Reused the residual-point trace window in field() to emit GOGNY_VN_EDF_TERMS, GOGNY_RHORHO_TRACE, and GOGNY_RHORHO_POINT for ordinary non-WEL neutron particle-hole points; formatted the local-pack point trace lines for parser-safe spacing."
+    }
+  ],
+  "validation": {
+    "build": {
+      "command": "make -C code/src all USE_GPU=1 -B",
+      "status": "passed",
+      "notes": "Existing CUDA unused-variable warnings only."
+    },
+    "cpu_anchor": {
+      "command": "env HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=27 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=1 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=27 HFBTHO_GOGNY_XMIX_TRACE_END=30 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb127_cr50_vnterms_cpu_20260503 --timeout-sec 300",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.5,
+      "energy": -542.724908,
+      "rows": 62,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "gpu_shape": "bursty"
+    },
+    "gpu_candidate": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb127-cr50-vnterms-gpu -- env HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=27 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=1 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=27 HFBTHO_GOGNY_XMIX_TRACE_END=30 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb127_cr50_vnterms_cpu_20260503/cpu-gogny --output-root audit_runs/hfb127_cr50_vnterms_gpu_20260503 --timeout-sec 300",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 22.9,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "78/62",
+      "rows_physics_diff_status": 1,
+      "h2d_mib": 0.188,
+      "d2h_mib": 21.037,
+      "transfer_time_sec": 0.071,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 100.0,
+      "gpu_mean_util_pct": 68.3,
+      "gpu_max_util_pct": 75,
+      "gpu_memory_mib": {
+        "min": 2664,
+        "max": 2867,
+        "delta": 203
+      },
+      "top_transfers": [
+        "D2H:densit.ro:1.9MiB/78x",
+        "D2H:densit.tau:1.9MiB/78x",
+        "D2H:densit.dro:1.9MiB/78x"
+      ]
+    },
+    "fatal_marker_scan": {
+      "command": "rg -n \"CUDA Error|illegal memory|cuSolver|NaN|Inf|fatal|FATAL\" audit_runs/hfb127_cr50_vnterms_cpu_20260503 audit_runs/hfb127_cr50_vnterms_gpu_20260503",
+      "matches": 0
+    },
+    "default_off_smoke": {
+      "command": "python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb127_vntrace_default_cpu_smoke_20260503 --timeout-sec 300",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 25.7,
+      "energy": -542.724908,
+      "rows": 67,
+      "trace_marker_scan": "No GOGNY_VN_EDF_TERMS, GOGNY_LOCAL_PACK, or GOGNY_RHORHO markers when HFBTHO_GOGNY_RESIDUAL_POINT_TRACE is unset."
+    }
+  },
+  "point": {
+    "idx": 1,
+    "lane": "n_ph",
+    "block": 1,
+    "n1": 1,
+    "n2": 1,
+    "branch": "same_up",
+    "rhorho_max_ihli": 81
+  },
+  "gpu_minus_cpu_deltas": [
+    {
+      "iteration": 27,
+      "term_vn": 1.3784529073745944e-12,
+      "rhorho": 1.2647660696529783e-12,
+      "rhonablaj": 1.1945999744966684e-13,
+      "postlocal": 5.3291905841747754e-16,
+      "ro_n_at_max_rhorho_point": -2.0539125955565396e-15,
+      "ro_p_at_max_rhorho_point": 1.8179902028236938e-15,
+      "rho0_at_max_rhorho_point": -2.4980018054066022e-16,
+      "rho1_at_max_rhorho_point": -3.8719027983802334e-15,
+      "local_pack_vn": 1.3216094885137863e-12,
+      "local_pack_vhbn": 0.0,
+      "pre_broyden_brout": 4.348521542851813e-12,
+      "pre_broyden_brin": 1.6839862837514374e-12,
+      "pre_broyden_residual": 2.6645352591003757e-12
+    },
+    {
+      "iteration": 28,
+      "term_vn": 4.364153483038535e-11,
+      "rhorho": 3.855404884234304e-11,
+      "rhonablaj": 5.083267140548742e-12,
+      "postlocal": -2.2660194185455225e-15,
+      "ro_n_at_max_rhorho_point": 1.089545120791513e-13,
+      "ro_p_at_max_rhorho_point": 8.520961713998076e-15,
+      "rho0_at_max_rhorho_point": 1.1748935158095719e-13,
+      "rho1_at_max_rhorho_point": 1.0043355036515322e-13,
+      "local_pack_vn": 4.3726799958676565e-11,
+      "local_pack_vhbn": 0.0,
+      "pre_broyden_brout": 3.270628212703741e-11,
+      "pre_broyden_brin": -1.681144112808397e-11,
+      "pre_broyden_residual": 4.951772325512138e-11
+    },
+    {
+      "iteration": 29,
+      "term_vn": -6.76337208460609e-10,
+      "rhorho": -6.471765345850145e-10,
+      "rhonablaj": -2.916489272308809e-11,
+      "postlocal": -1.0949458018629078e-15,
+      "ro_n_at_max_rhorho_point": 2.0518309273853674e-13,
+      "ro_p_at_max_rhorho_point": -6.847439282253731e-13,
+      "rho0_at_max_rhorho_point": -4.795608354868364e-13,
+      "rho1_at_max_rhorho_point": 8.899270209639098e-13,
+      "local_pack_vn": -6.763798410247546e-10,
+      "local_pack_vhbn": 0.0,
+      "pre_broyden_brout": -1.265306082132156e-09,
+      "pre_broyden_brin": -1.9398527228986495e-10,
+      "pre_broyden_residual": -1.071320809842291e-09
+    },
+    {
+      "iteration": 30,
+      "term_vn": -3.3533638088556472e-09,
+      "rhorho": -3.203069809387671e-09,
+      "rhonablaj": -1.5029599786942072e-10,
+      "postlocal": 6.888206417161008e-15,
+      "ro_n_at_max_rhorho_point": 1.2433387652777128e-12,
+      "ro_p_at_max_rhorho_point": -3.412839455485539e-12,
+      "rho0_at_max_rhorho_point": -2.169514567995634e-12,
+      "rho1_at_max_rhorho_point": 4.656178220763252e-12,
+      "local_pack_vn": -3.3532927545820712e-09,
+      "local_pack_vhbn": 0.0,
+      "pre_broyden_brout": -6.698485321976477e-09,
+      "pre_broyden_brin": -1.1722249837475829e-09,
+      "pre_broyden_residual": -5.5262603382288944e-09
+    }
+  ],
+  "physics_conclusion": [
+    "The local-pack brout(1) drift is carried by the neutron volume field vn; vhbn is invariant and all other local-pack terms are zero for this same_up point.",
+    "The vn drift is dominated by the rho-rho EDF contribution, with a smaller rho-nabla-J contribution. At iteration 29, rho-rho explains about 95.7 percent of the vn delta; at iteration 30 it explains about 95.5 percent.",
+    "The postlocal residual in the vn EDF decomposition stays at roundoff, so constraints, Coulomb, pairing rearrangement, and other postlocal corrections are not the first owner for this Cr50 no-Coulomb trace.",
+    "The next HFB-127 owner is the density/current trajectory feeding the local EDF at ihli=81, especially ro_n/ro_p and the spin-current/div-J input behind rho-nabla-J. This is not a repair and does not unblock HFB-108."
+  ],
+  "next_debug_targets": [
+    "Trace ro/tau/dro/dj/nablar/nablaz/szfi/sfiz/srfi/sfir inputs at ihli=81 immediately after densit() and before field() for iterations 27-30.",
+    "Separate whether the rho-rho density drift is caused by HFBdiag/QP amplitudes, rk/ak construction, density GPU path, or host mirror ordering.",
+    "If the remaining difference is only near-floor deterministic floating trajectory with final/component agreement, prepare an explicit row-policy proposal; otherwise repair the first density producer that changes ro_n/ro_p."
+  ],
+  "promotion_status": {
+    "hfb108_unblocked": false,
+    "default_gpu_promotion": false,
+    "speedup_claim": false,
+    "row_policy_accepted": false
+  }
+}

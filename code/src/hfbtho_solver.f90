@@ -9391,7 +9391,7 @@ Contains
                        itmin,itmax,neckLag,bz,icou,cou,coex,rho_c,pairing_regularization,pwi,ala, &
                        MEFFn,MEFFp,hb0n,hb0p,geff_inv,lambdaMax,debug_solver,facECM,switch_on_temperature, &
                        wel_file_read_attempted,nkblo_INI,n00,iiter,keyblo,bloblo,blo123d, &
-                       NB, ID, ia, allibro, ns, QHLA_opt
+                       NB, ID, ia, allibro, ns, QHLA_opt, nhhdim
     Use HFBTHO_utilities, Only : gogny_large_gpu_field_is_enabled, set_gogny_large_gpu_field_runtime_active, &
                                  gogny_large_gpu_field_shadow_is_enabled, gogny_large_gpu_field_shadow_target_iteration, &
                                  gogny_large_gpu_field_shadow_report, read_wel_broyden_trace_in_range, &
@@ -9399,9 +9399,10 @@ Contains
                                  block_hfbdiag_wel_device_residual_broyden_is_enabled, &
                                  block_hfbdiag_wel_device_rkak_is_enabled, &
                                  block_hfbdiag_wel_device_densit_is_enabled, &
-                                 block_hfbdiag_wel_field_parity_trace_is_enabled
+                                 block_hfbdiag_wel_field_parity_trace_is_enabled, &
+                                 gogny_residual_point_trace_in_range, gogny_residual_point_trace_idx
     Integer(ipr) :: it,ita,ihli,lambda,icons
-    Integer(ipr) :: block_trace_ib, block_trace_nd, block_trace_im, block_trace_n1, block_trace_n2
+    Integer(ipr) :: block_trace_ib, block_trace_nd, block_trace_im, block_trace_n1, block_trace_n2, block_trace_idx
     Integer(ipr) :: block_trace_i, block_trace_ja, block_trace_nsa, block_trace_nsb, block_trace_nsab, block_trace_iw
     Integer(ipr) :: block_trace_rhorho_max_ihli
     Real(pr) :: rsa0,z,rrr,rear_pair
@@ -9424,12 +9425,12 @@ Contains
     Real(pr), Dimension(5) :: block_trace_rhorho_basis_sum
     Logical :: large_gogny_gpu_field_active, block_wel_device_field_active, do_large_gogny_field_shadow
     Logical :: block_wel_field_parity_trace, block_field_state_trace_requested, block_field_state_trace_active
-    Logical :: block_trace_active, block_trace_found
+    Logical :: block_trace_active, block_trace_found, gogny_residual_field_trace_active
     Real(pr), Allocatable :: gpu_field_shadow(:,:)
     Real(pr), Allocatable :: trace_ro_save(:,:), trace_tau_save(:,:), trace_dro_save(:,:), trace_dj_save(:,:)
     Real(pr), Allocatable :: trace_aka_save(:,:), trace_nablar_save(:,:), trace_nablaz_save(:,:)
     Real(pr), Allocatable :: trace_szfi_save(:,:), trace_sfiz_save(:,:), trace_srfi_save(:,:), trace_sfir_save(:,:)
-    Character(Len=32) :: env_value
+    Character(Len=32) :: env_value, block_trace_vn_label, block_trace_rhorho_label, block_trace_point_label
     Integer(ipr) :: env_length, env_status
 
     Integer(ipr), Parameter :: n_gogny_field_shadow_arrays = 22
@@ -9439,8 +9440,15 @@ Contains
     do_large_gogny_field_shadow = .False.
     block_wel_field_parity_trace = .False.
     block_field_state_trace_requested = .False.
-    block_trace_active = finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
-         read_wel_broyden_trace_in_range(iiter)
+    block_trace_idx = 1
+    gogny_residual_field_trace_active = finite_range .And. (.Not. wel_file_read_attempted) .And. &
+         gogny_residual_point_trace_in_range(iiter)
+    If(gogny_residual_field_trace_active) Then
+       block_trace_idx = gogny_residual_point_trace_idx()
+       If(block_trace_idx < 1 .Or. block_trace_idx > nhhdim) gogny_residual_field_trace_active = .False.
+    End If
+    block_trace_active = (finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
+         read_wel_broyden_trace_in_range(iiter)) .Or. gogny_residual_field_trace_active
     block_trace_found = .False.
     block_trace_ib = 0
     block_trace_n1 = 0
@@ -9460,6 +9468,14 @@ Contains
     block_trace_rhorho_max_rho0rho1 = zero
     block_trace_rhorho_max_component = zero
     block_trace_vh_sum = zero
+    block_trace_vn_label = '[BLOCK_VN_EDF_TERMS]'
+    block_trace_rhorho_label = '[BLOCK_RHORHO_TRACE]'
+    block_trace_point_label = '[BLOCK_RHORHO_POINT]'
+    If(gogny_residual_field_trace_active) Then
+       block_trace_vn_label = '[GOGNY_VN_EDF_TERMS]'
+       block_trace_rhorho_label = '[GOGNY_RHORHO_TRACE]'
+       block_trace_point_label = '[GOGNY_RHORHO_POINT]'
+    End If
     If(block_trace_active) Then
        Do block_trace_ib=1,NB
           block_trace_nd = ID(block_trace_ib)
@@ -9467,7 +9483,7 @@ Contains
           Do block_trace_n1=1,block_trace_nd
              Do block_trace_n2=1,block_trace_n1
                 block_trace_i = block_trace_i + 1
-                If(block_trace_i == 1) Then
+                If(block_trace_i == block_trace_idx) Then
                    block_trace_found = .True.
                    Exit
                 End If
@@ -10081,15 +10097,15 @@ Contains
     End Do !ihli
     If(block_trace_active .And. block_trace_found) Then
        Do block_trace_iw=lout,lfile
-          Write(block_trace_iw,'(a,1x,5(a,i0,1x),14(a,es24.16,1x))') '[BLOCK_VN_EDF_TERMS]', &
-               'iter=', iiter, 'idx=', 1, 'ib=', block_trace_ib, 'n1=', block_trace_n1, 'n2=', block_trace_n2, &
+          Write(block_trace_iw,'(a,1x,5(a,i0,1x),14(a,es24.16,1x))') Trim(block_trace_vn_label), &
+               'iter=', iiter, 'idx=', block_trace_idx, 'ib=', block_trace_ib, 'n1=', block_trace_n1, 'n2=', block_trace_n2, &
                'term_vn=', Sum(block_trace_sum), 'rhorho=', block_trace_sum(1), 'hartree=', block_trace_sum(2), &
                'rhotau=', block_trace_sum(3), 'rhodrho=', block_trace_sum(4), 'nablarho=', block_trace_sum(5), &
                'rhonablaj=', block_trace_sum(6), 'jnablarho=', block_trace_sum(7), 'tensor_j2=', block_trace_sum(8), &
                'tensor_jab=', block_trace_sum(9), 'nonstd=', block_trace_sum(10), 'external=', block_trace_sum(11), &
                'postlocal=', block_trace_sum(12), 'component_sum=', Sum(block_trace_sum)
-          Write(block_trace_iw,'(a,1x,6(a,i0,1x),17(a,es24.16,1x))') '[BLOCK_RHORHO_TRACE]', &
-               'iter=', iiter, 'idx=', 1, 'ib=', block_trace_ib, 'n1=', block_trace_n1, 'n2=', block_trace_n2, &
+          Write(block_trace_iw,'(a,1x,6(a,i0,1x),17(a,es24.16,1x))') Trim(block_trace_rhorho_label), &
+               'iter=', iiter, 'idx=', block_trace_idx, 'ib=', block_trace_ib, 'n1=', block_trace_n1, 'n2=', block_trace_n2, &
                'max_ihli=', block_trace_rhorho_max_ihli, 'rhorho=', block_trace_sum(1), 'sum_vh=', block_trace_vh_sum, &
                'sum_vh_rho0=', block_trace_rhorho_basis_sum(1), 'sum_vh_rho1=', block_trace_rhorho_basis_sum(2), &
                'sum_vh_rho0_sq=', block_trace_rhorho_basis_sum(3), 'sum_vh_rho1_sq=', block_trace_rhorho_basis_sum(4), &
@@ -10097,8 +10113,8 @@ Contains
                'max_rho0=', block_trace_rhorho_max_rho0, 'max_rho1=', block_trace_rhorho_max_rho1, &
                'max_rhorho_contrib=', block_trace_rhorho_max_value, 'c00=', Urhorho(0,0), 'c10=', Urhorho(1,0), &
                'c01=', Urhorho(0,1), 'c02=', Urhorho(0,2), 'c11=', Urhorho(1,1), 'c12=', Urhorho(1,2)
-          Write(block_trace_iw,'(a,1x,6(a,i0,1x),12(a,es24.16,1x))') '[BLOCK_RHORHO_POINT]', &
-               'iter=', iiter, 'idx=', 1, 'ib=', block_trace_ib, 'n1=', block_trace_n1, 'n2=', block_trace_n2, &
+          Write(block_trace_iw,'(a,1x,6(a,i0,1x),12(a,es24.16,1x))') Trim(block_trace_point_label), &
+               'iter=', iiter, 'idx=', block_trace_idx, 'ib=', block_trace_ib, 'n1=', block_trace_n1, 'n2=', block_trace_n2, &
                'ihli=', block_trace_rhorho_max_ihli, 'ro_n=', block_trace_rhorho_max_ro_n, &
                'ro_p=', block_trace_rhorho_max_ro_p, 'rho0=', block_trace_rhorho_max_rho0, &
                'rho1=', block_trace_rhorho_max_rho1, 'rho0_sq=', block_trace_rhorho_max_rho0_sq, &
@@ -10302,7 +10318,8 @@ Contains
                                  read_wel_feedback_trace_marker, &
                                  read_wel_full_device_loop_is_enabled, block_hfbdiag_wel_device_unsafe_is_enabled, &
                                  block_hfbdiag_wel_device_proton_hfbqp_is_enabled, &
-                                 block_hfbdiag_wel_device_residual_broyden_is_enabled
+                                 block_hfbdiag_wel_device_residual_broyden_is_enabled, &
+                                 gogny_residual_point_trace_in_range, gogny_residual_point_trace_idx
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
@@ -10362,11 +10379,11 @@ Contains
     Logical :: block_residual_broyden_requested
     Logical :: block_pack_input_trace_requested
     Logical :: block_field_state_trace_requested, block_field_state_trace_active
-    Logical :: residual_point_trace_requested, residual_point_trace_active
+    Logical :: residual_point_trace_active
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
     Integer(ipr) :: read_wel_broyden_size
-    Integer(ipr) :: residual_point_trace_idx, residual_point_trace_start, residual_point_trace_end
+    Integer(ipr) :: residual_point_trace_idx
     Integer(ipr) :: block_broyden_pair_point_trace_idx
     Integer(ipr) :: block_broyden_pair_point_trace_start, block_broyden_pair_point_trace_end
     Integer(ipr) :: block_point_lane_base, block_point_local_idx, block_point_ib, block_point_nd
@@ -10421,11 +10438,8 @@ Contains
     block_pack_input_trace_requested = .False.
     block_field_state_trace_requested = .False.
     block_field_state_trace_active = .False.
-    residual_point_trace_requested = .False.
     residual_point_trace_active = .False.
     residual_point_trace_idx = 1
-    residual_point_trace_start = 1
-    residual_point_trace_end = Huge(0_ipr)
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
@@ -10622,47 +10636,8 @@ Contains
           block_field_state_trace_requested = .True.
        End Select
     End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_GOGNY_RESIDUAL_POINT_TRACE', &
-         env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Select Case(env_value(1:1))
-       Case('1','t','T','y','Y')
-          residual_point_trace_requested = .True.
-       End Select
-    End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_GOGNY_RESIDUAL_POINT_IDX', &
-         env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Read(env_value(1:env_length), *, Iostat=env_status) residual_point_trace_idx
-       If(env_status /= 0 .Or. residual_point_trace_idx < 1) residual_point_trace_idx = 1
-    End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START', &
-         env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Read(env_value(1:env_length), *, Iostat=env_status) residual_point_trace_start
-       If(env_status /= 0) residual_point_trace_start = 1
-    End If
-    env_value = ''
-    env_length = 0
-    env_status = 0
-    Call Get_Environment_Variable('HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END', &
-         env_value, Length=env_length, Status=env_status)
-    If(env_status == 0 .And. env_length > 0) Then
-       Read(env_value(1:env_length), *, Iostat=env_status) residual_point_trace_end
-       If(env_status /= 0) residual_point_trace_end = Huge(0_ipr)
-    End If
-    If(residual_point_trace_end < residual_point_trace_start) residual_point_trace_end = residual_point_trace_start
-    residual_point_trace_active = residual_point_trace_requested .And. finite_range .And. &
-         iiter >= residual_point_trace_start .And. iiter <= residual_point_trace_end
+    residual_point_trace_idx = gogny_residual_point_trace_idx()
+    residual_point_trace_active = finite_range .And. gogny_residual_point_trace_in_range(iiter)
     ! Keep unvalidated Gogny force families on the conservative CPU-owned
     ! finite-range path. D1/D1p/D1N/READ need force-specific validation before
     ! the D1S GPU field/pack path can be authoritative for production.
@@ -11043,6 +11018,10 @@ Contains
              Flush(iw)
           End Do
        End If
+
+       If(residual_point_trace_active) Call gogny_local_pack_point_trace_host(iiter, &
+            'host_fields_before_device_pack', residual_point_trace_idx, fields_synced_for_pack, &
+            gogny_fields_device_authoritative, gpu_state_brin_is_ready())
        
        ! **CRITICAL**: Clear the GPU brout array before accumulating Skyrme fields!
        Call gpu_zero_matrix(c_brout_size, 1_4, Main_State%d_brout)
@@ -11091,6 +11070,9 @@ Contains
             vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, vdn, vdp, vsn, vsp, vhbn, vhbp, &
             vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
     End If
+    If(residual_point_trace_active) Call gogny_local_pack_point_trace_host(iiter, &
+         'host_before_local_pack', residual_point_trace_idx, fields_synced_for_pack, &
+         gogny_fields_device_authoritative, gpu_state_brin_is_ready())
 
     !$OMP PARALLEL DO        &
     !$OMP& DEFAULT(NONE)     &
@@ -12214,6 +12196,284 @@ Contains
          'iter=', iteration, 'stage=', Trim(stage), 'branch=', Trim(branch)
     Call Flush(6)
   End Subroutine gogny_residual_point_trace_report
+  !=======================================================================
+  !> Decompose the host local-field pack contribution for one packed point.
+  !>
+  !> HFB-127 uses this together with GOGNY_RESIDUAL_POINT traces to decide
+  !> which local field term first feeds the near-floor brout(1) trajectory
+  !> split.  It is diagnostic-only and does not touch brout/brin.
+  !=======================================================================
+  Subroutine gogny_local_pack_point_trace_host(iteration, stage, idx, fields_synced, field_device, brin_ready)
+    Use HFBTHO, Only : allibro, id, ia, nb, nbx, nhhdim, nhhdim2, nhhdim3, nhhdim4, ns, Parity, &
+         y_opt, QHLA_opt, FI1R_opt, FI1Z_opt, FI2D_opt, vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, &
+         vdn, vdp, vsn, vsp, vhbn, vhbp, vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, &
+         vSRFIp, vSFIRp, kindhfb, rk
+    Use HFBTHO_Gauss, Only : nghl
+    Use HFBTHO_Lipkin, Only : ala2
+
+    Integer(ipr), Intent(In) :: iteration, idx
+    Character(*), Intent(In) :: stage
+    Logical, Intent(In) :: fields_synced, field_device, brin_ready
+
+    Integer(ipr) :: lane_base, local_idx, trace_ib, trace_nd, tri_pos, pos, n1, n2
+    Integer(ipr) :: ja1, ja2, nsa, nsb, ssu1, ssd1, ssu2, ssd2, nsab, laplus
+    Integer(ipr) :: ihil, n12
+    Character(Len=16) :: lane, branch
+    Real(pr) :: xlap, xlam, xlap2, xlam2, y, y2, xlamy, xlapy, xlamy2, xlapy2, xlampy
+    Real(pr) :: qhla1, qhla2, fi1r1, fi1r2, fi1z1, fi1z2, fi2d1, fi2d2
+    Real(pr) :: fiu1, fiu2, fiur1, fiur2, fiuz1, fiuz2, fiud2n1, fiud2n2
+    Real(pr) :: fid1, fid2, fidr1, fidr2, fidz1, fidz2, fidd2n1, fidd2n2
+    Real(pr) :: vh, hbh, vdh, snablarh, snablazh, vsh, sfizh, srfih, sfirh, szfih
+    Real(pr) :: fitw3, fitw4, un, up
+    Real(pr) :: sum_i0, sum_i1, sum_i2, sum_i3
+    Real(pr) :: term_sfiz_n, term_vn, term_vrn, term_vzn, term_vdn, term_vsn, term_vhbn
+    Real(pr) :: term_sfiz_p, term_vp, term_vrp, term_vzp, term_vdp, term_vsp, term_vhbp
+    Real(pr) :: term_srf_n, term_sfir_n, term_szfi_n, term_srf_p, term_sfir_p, term_szfi_p
+    Real(pr) :: term_pair_n, term_pair_p, ln_term_n, ln_term_p
+    Logical :: found
+
+    If(idx < 1 .Or. idx > nhhdim4) Return
+    lane = 'constraint'
+    lane_base = 0
+    If(idx <= nhhdim) Then
+       lane = 'n_ph'
+       lane_base = 0
+    Else If(idx <= nhhdim2) Then
+       lane = 'p_ph'
+       lane_base = nhhdim
+    Else If(idx <= nhhdim3) Then
+       lane = 'n_pair'
+       lane_base = nhhdim2
+    Else
+       lane = 'p_pair'
+       lane_base = nhhdim3
+    End If
+    local_idx = idx - lane_base
+    If(local_idx < 1) Return
+
+    found = .False.
+    trace_ib = 0
+    trace_nd = 0
+    n1 = 0
+    n2 = 0
+    Do trace_ib = 1, nb
+       trace_nd = id(trace_ib)
+       If(trace_nd <= 0) Cycle
+       If(local_idx < allibro(trace_ib) + 1) Cycle
+       If(local_idx > allibro(trace_ib) + trace_nd * (trace_nd + 1) / 2) Cycle
+       tri_pos = local_idx - allibro(trace_ib)
+       pos = 0
+       Do n1 = 1, trace_nd
+          Do n2 = 1, n1
+             pos = pos + 1
+             If(pos == tri_pos) Then
+                found = .True.
+                Exit
+             End If
+          End Do
+          If(found) Exit
+       End Do
+       If(found) Exit
+    End Do
+    If(.Not. found) Return
+
+    ja1 = ia(trace_ib) + n1
+    ja2 = ia(trace_ib) + n2
+    nsa = ns(ja1)
+    nsb = ns(ja2)
+    ssu1 = Max(nsa, 0)
+    ssd1 = Max(-nsa, 0)
+    ssu2 = Max(nsb, 0)
+    ssd2 = Max(-nsb, 0)
+    nsab = nsa + nsb
+    If(Parity) Then
+       laplus = (trace_ib + 1) / 2
+    Else
+       laplus = trace_ib
+    End If
+    xlap = Real(laplus, Kind=pr)
+    xlam = xlap - one
+    xlap2 = xlap * xlap
+    xlam2 = xlam * xlam
+    If(nsab /= 0) Then
+       If(nsb > 0) Then
+          branch = 'same_up'
+       Else
+          branch = 'same_down'
+       End If
+    Else
+       If(nsb > 0) Then
+          branch = 'mixed_down_up'
+       Else
+          branch = 'mixed_up_down'
+       End If
+    End If
+
+    sum_i0 = zero
+    sum_i1 = zero
+    sum_i2 = zero
+    sum_i3 = zero
+    term_sfiz_n = zero
+    term_vn = zero
+    term_vrn = zero
+    term_vzn = zero
+    term_vdn = zero
+    term_vsn = zero
+    term_vhbn = zero
+    term_sfiz_p = zero
+    term_vp = zero
+    term_vrp = zero
+    term_vzp = zero
+    term_vdp = zero
+    term_vsp = zero
+    term_vhbp = zero
+    term_srf_n = zero
+    term_sfir_n = zero
+    term_szfi_n = zero
+    term_srf_p = zero
+    term_sfir_p = zero
+    term_szfi_p = zero
+    term_pair_n = zero
+    term_pair_p = zero
+    ln_term_n = zero
+    ln_term_p = zero
+
+    Do ihil = 1, nghl
+       y = y_opt(ihil)
+       y2 = y * y
+       xlamy = xlam * y
+       xlapy = xlap * y
+       xlamy2 = xlam2 * y2
+       xlapy2 = xlap2 * y2
+       xlampy = xlamy + xlapy
+
+       qhla1 = QHLA_opt(ja1, ihil)
+       fi1r1 = FI1R_opt(ja1, ihil)
+       fi1z1 = FI1Z_opt(ja1, ihil)
+       fi2d1 = FI2D_opt(ja1, ihil)
+       qhla2 = QHLA_opt(ja2, ihil)
+       fi1r2 = FI1R_opt(ja2, ihil)
+       fi1z2 = FI1Z_opt(ja2, ihil)
+       fi2d2 = FI2D_opt(ja2, ihil)
+
+       fiu1 = qhla1 * ssu1
+       fiur1 = fi1r1 * ssu1
+       fiuz1 = fi1z1 * ssu1
+       fiud2n1 = (fi2d1 - xlamy2 * qhla1) * ssu1
+       fid1 = qhla1 * ssd1
+       fidr1 = fi1r1 * ssd1
+       fidz1 = fi1z1 * ssd1
+       fidd2n1 = (fi2d1 - xlapy2 * qhla1) * ssd1
+
+       fiu2 = qhla2 * ssu2
+       fiur2 = fi1r2 * ssu2
+       fiuz2 = fi1z2 * ssu2
+       fiud2n2 = (fi2d2 - xlamy2 * qhla2) * ssu2
+       fid2 = qhla2 * ssd2
+       fidr2 = fi1r2 * ssd2
+       fidz2 = fi1z2 * ssd2
+       fidd2n2 = (fi2d2 - xlapy2 * qhla2) * ssd2
+
+       If(nsab /= 0) Then
+          If(nsb > 0) Then
+             vh = fiu1 * fiu2
+             hbh = vh * xlamy2 + fiur1 * fiur2 + fiuz1 * fiuz2
+             vdh = hbh + hbh + fiu1 * fiud2n2 + fiu2 * fiud2n1
+             snablarh = fiur1 * fiu2 + fiur2 * fiu1
+             snablazh = fiuz1 * fiu2 + fiuz2 * fiu1
+             vsh = snablarh * xlamy
+             sfizh = (vh + vh) * xlamy
+          Else
+             vh = fid1 * fid2
+             hbh = vh * xlapy2 + fidr1 * fidr2 + fidz1 * fidz2
+             vdh = hbh + hbh + fid1 * fidd2n2 + fid2 * fidd2n1
+             snablarh = fidr1 * fid2 + fidr2 * fid1
+             snablazh = fidz1 * fid2 + fidz2 * fid1
+             vsh = -snablarh * xlapy
+             sfizh = -(vh + vh) * xlapy
+          End If
+          term_sfiz_n = term_sfiz_n + vSFIZn(ihil) * sfizh
+          term_vn = term_vn + vh * vn(ihil)
+          term_vrn = term_vrn + snablarh * vrn(ihil)
+          term_vzn = term_vzn + snablazh * vzn(ihil)
+          term_vdn = term_vdn + vdh * vdn(ihil)
+          term_vsn = term_vsn + vsh * vsn(ihil)
+          term_vhbn = term_vhbn + hbh * vhbn(ihil)
+          term_sfiz_p = term_sfiz_p + vSFIZp(ihil) * sfizh
+          term_vp = term_vp + vh * vp(ihil)
+          term_vrp = term_vrp + snablarh * vrp(ihil)
+          term_vzp = term_vzp + snablazh * vzp(ihil)
+          term_vdp = term_vdp + vdh * vdp(ihil)
+          term_vsp = term_vsp + vsh * vsp(ihil)
+          term_vhbp = term_vhbp + hbh * vhbp(ihil)
+          term_pair_n = term_pair_n + vh * dvn(ihil)
+          term_pair_p = term_pair_p + vh * dvp(ihil)
+       Else
+          If(nsb > 0) Then
+             fitw3 = -fidz1 * fiu2
+             fitw4 = fiuz2 * fid1
+             vsh = -fidr1 * fiuz2 + fiur2 * fidz1 + fitw3 * xlamy - fitw4 * xlapy
+             srfih = -fidr1 * fiu2 + fiur2 * fid1
+             sfirh = fid1 * fiu2 * xlampy
+             szfih = fitw3 + fitw4
+          Else
+             fitw3 = -fidz2 * fiu1
+             fitw4 = fiuz1 * fid2
+             vsh = fiur1 * fidz2 - fidr2 * fiuz1 - fitw4 * xlapy + fitw3 * xlamy
+             srfih = fiur1 * fid2 - fidr2 * fiu1
+             sfirh = fiu1 * fid2 * xlampy
+             szfih = fitw3 + fitw4
+          End If
+          term_vsn = term_vsn + vsh * vsn(ihil)
+          term_srf_n = term_srf_n + vSRFIn(ihil) * srfih
+          term_sfir_n = term_sfir_n + vSFIRn(ihil) * sfirh
+          term_szfi_n = term_szfi_n + vSZFIn(ihil) * szfih
+          term_vsp = term_vsp + vsh * vsp(ihil)
+          term_srf_p = term_srf_p + vSRFIp(ihil) * srfih
+          term_sfir_p = term_sfir_p + vSFIRp(ihil) * sfirh
+          term_szfi_p = term_szfi_p + vSZFIp(ihil) * szfih
+       End If
+    End Do
+
+    sum_i0 = term_sfiz_n + term_vn + term_vrn + term_vzn + term_vdn + term_vsn + term_vhbn + &
+         term_srf_n + term_sfir_n + term_szfi_n
+    sum_i1 = term_sfiz_p + term_vp + term_vrp + term_vzp + term_vdp + term_vsp + term_vhbp + &
+         term_srf_p + term_sfir_p + term_szfi_p
+    sum_i2 = term_pair_n
+    sum_i3 = term_pair_p
+    If(kindhfb < 0) Then
+       un = zero
+       up = zero
+       If(n1 == n2) Then
+          un = -ala2(1)
+          up = -ala2(2)
+       End If
+       n12 = n1 + (n2 - 1) * trace_nd
+       If(n12 >= 1 .And. n12 <= Size(rk, 1) .And. trace_ib <= Size(rk, 2)) &
+            ln_term_n = two * (ala2(1) * rk(n12, trace_ib) + un)
+       If(n12 >= 1 .And. n12 <= Size(rk, 1) .And. trace_ib + nbx <= Size(rk, 2)) &
+            ln_term_p = two * (ala2(2) * rk(n12, trace_ib + nbx) + up)
+       sum_i0 = sum_i0 + ln_term_n
+       sum_i1 = sum_i1 + ln_term_p
+    End If
+
+    Write(*,'(a,1x,8(a,i0,1x),6(a,a,1x),4(a,es24.16,1x))') '[GOGNY_LOCAL_PACK_POINT]', &
+         'iter=', iteration, 'idx=', idx, 'local_idx=', local_idx, 'ib=', trace_ib, &
+         'n1=', n1, 'n2=', n2, 'ja1=', ja1, 'ja2=', ja2, 'stage=', Trim(stage), &
+         'lane=', Trim(lane), 'branch=', Trim(branch), 'fields_synced=', Merge('T','F',fields_synced), &
+         'fields_device=', Merge('T','F',field_device), 'brin_ready=', Merge('T','F',brin_ready), &
+         'sum_i0=', sum_i0, 'sum_i1=', sum_i1, 'sum_i2=', sum_i2, 'sum_i3=', sum_i3
+    Write(*,'(a,1x,2(a,i0,1x),24(a,es24.16,1x))') '[GOGNY_LOCAL_PACK_TERMS]', &
+         'iter=', iteration, 'idx=', idx, 'sfiz_n=', term_sfiz_n, 'vn=', term_vn, 'vrn=', term_vrn, &
+         'vzn=', term_vzn, 'vdn=', term_vdn, 'vsn=', term_vsn, 'vhbn=', term_vhbn, &
+         'srf_n=', term_srf_n, 'sfir_n=', term_sfir_n, 'szfi_n=', term_szfi_n, &
+         'pair_n=', term_pair_n, 'ln_n=', ln_term_n, 'sfiz_p=', term_sfiz_p, &
+         'vp=', term_vp, 'vrp=', term_vrp, 'vzp=', term_vzp, 'vdp=', term_vdp, &
+         'vsp=', term_vsp, 'vhbp=', term_vhbp, 'srf_p=', term_srf_p, &
+         'sfir_p=', term_sfir_p, 'szfi_p=', term_szfi_p, 'pair_p=', term_pair_p, &
+         'ln_p=', ln_term_p
+    Call Flush(6)
+  End Subroutine gogny_local_pack_point_trace_host
   !=======================================================================
   !> The routine calculates the Legendre nodes and points needed to compute the integral
   !>
