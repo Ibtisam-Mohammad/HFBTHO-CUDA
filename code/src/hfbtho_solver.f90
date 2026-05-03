@@ -5262,6 +5262,51 @@ Contains
           uk(block_selected_scalar_alambda_idx,it) = block_alambda_corrected_uk
        End If
 
+       If(block_hfbdiag_wel_row1b_consumer_trace .And. (iiter == 1) .And. (it == 1) .And. &
+            (inner(it) >= 17) .And. (inner(it) <= 20) .And. (iparenti(it) /= 0)) Then
+          block_alambda_er_sum = zero
+          block_alambda_dr_sum = zero
+          block_alambda_uk_sum = zero
+          block_alambda_er_sq = zero
+          block_alambda_dr_sq = zero
+          block_alambda_uk_sq = zero
+          block_alambda_sel_er = zero
+          block_alambda_sel_dr = zero
+          block_alambda_sel_uk = zero
+          Do k=1,kl
+             block_alambda_er_sum = block_alambda_er_sum + erhfb(k)
+             block_alambda_dr_sum = block_alambda_dr_sum + drhfb(k)
+             block_alambda_uk_sum = block_alambda_uk_sum + uk(k,it)
+             block_alambda_er_sq = block_alambda_er_sq + erhfb(k)*erhfb(k)
+             block_alambda_dr_sq = block_alambda_dr_sq + drhfb(k)*drhfb(k)
+             block_alambda_uk_sq = block_alambda_uk_sq + uk(k,it)*uk(k,it)
+          End Do
+          If(blok1k2d(it) >= 1 .And. blok1k2d(it) <= kl) Then
+             block_alambda_sel_er = erhfb(blok1k2d(it))
+             block_alambda_sel_dr = drhfb(blok1k2d(it))
+             block_alambda_sel_uk = uk(blok1k2d(it),it)
+          End If
+          Write(*,'(a,10(a,i0,1x),9(a,l1,1x),18(a,es24.16,1x))') '[BLOCK_ROW1B_ALAMBDA_CONSUMER]', &
+               'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, 'keyblo=', keyblo(it), &
+               'selected=', blo123d(it), 'blok_idx=', blok1k2d(it), 'nkblo_ini=', nkblo_INI(it,1), &
+               'selected_state=', nkblo_INI(it,2), 'idx=', block_selected_scalar_alambda_idx, &
+               'use_device=', use_device_hfb_build, 'unsafe=', block_hfbdiag_wel_device_unsafe, &
+               'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
+               'scalar_alambda=', block_hfbdiag_wel_no_takeover_selected_scalar_alambda, &
+               'scalar_source=', block_hfbdiag_wel_selected_scalar_source, &
+               'scalar_refine=', block_hfbdiag_wel_selected_scalar_alambda_refine, &
+               'scalar_ready=', block_selected_scalar_alambda_ready, 'brin_ready=', gpu_state_brin_is_ready(), &
+               'fields_ready=', gogny_fields_device_authoritative, 'si=', si, 'sitest=', sitest, &
+               'sumnz=', sumnz(it), 'raw_sumnz=', sumnz(it)+tz(it), 'ala_before=', ala(it), &
+               'al_in=', al, 'sel_er=', block_alambda_sel_er, 'sel_dr=', block_alambda_sel_dr, &
+               'sel_uk=', block_alambda_sel_uk, 'sum_er=', block_alambda_er_sum, &
+               'sum_dr=', block_alambda_dr_sum, 'sum_uk=', block_alambda_uk_sum, &
+               'sq_er=', block_alambda_er_sq, 'sq_dr=', block_alambda_dr_sq, &
+               'sq_uk=', block_alambda_uk_sq, 'source_eval=', block_selected_scalar_source_eval, &
+               'source_er=', block_selected_scalar_source_er
+          Call Flush(6)
+       End If
+
        If(thermal_rkak_device_build_enabled_local .And. switch_on_temperature .And. (.Not. use_device_hfb_build) .And. &
             (.Not. norm_to_improve)) Then
           If(Allocated(thermal_rkak_ft_snapshot)) Deallocate(thermal_rkak_ft_snapshot)
