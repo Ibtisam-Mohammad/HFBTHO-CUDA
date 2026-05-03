@@ -1846,7 +1846,8 @@ Contains
                        block_hfbdiag_wel_brin_pre_hfbdiag_sync, block_hfbdiag_wel_brin_seed_trace, &
                        block_hfbdiag_wel_selected_qp_trace, block_selected_qp_trace_active, &
                        block_hfbdiag_wel_selected_hfbqp_trace, block_selected_hfbqp_trace_active, &
-                       block_hfbdiag_wel_alambda_trace, block_alambda_trace_active
+                       block_hfbdiag_wel_alambda_trace, block_alambda_trace_active, &
+                       block_hfbdiag_wel_alambda_scalar, block_alambda_scalar_fill
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
     Character(Len=64) :: block_restart_qp_gate_reason
@@ -1892,7 +1893,9 @@ Contains
                     block_alambda_uk_sum, block_alambda_er_sq, block_alambda_dr_sq, block_alambda_uk_sq, &
                     block_alambda_er_min, block_alambda_er_max, block_alambda_dr_min, block_alambda_dr_max, &
                     block_alambda_sel_er, block_alambda_sel_dr, block_alambda_sel_uk, block_alambda_ala_before, &
-                    block_alambda_al_in, block_alambda_al_out, block_alambda_raw_sumnz
+                    block_alambda_al_in, block_alambda_al_out, block_alambda_raw_sumnz, &
+                    block_alambda_scalar_sum_er, block_alambda_scalar_sum_dr, block_alambda_scalar_sum_uk, &
+                    block_alambda_scalar_added_sumnz
     Integer(ipr) :: shadow_all_blocks,shadow_all_worst_ib,blocked_ib,thermal_rkak_input_trace_target_iter, &
                     thermal_rkak_input_trace_target_it, thermal_rkak_input_trace_target_ib, thermal_trace_k, thermal_trace_n, &
                     thermal_trace_idx_host, thermal_trace_idx_dev, thermal_trace_q_host, thermal_trace_q_dev, &
@@ -1904,7 +1907,7 @@ Contains
                     block_hfb_shadow_ibro, block_hfb_shadow_info, block_qp_norm_bridge_info, &
                     block_score_gpu_k, block_score_cpu_k, block_score_auth_k1, block_score_auth_k2, &
                     block_score_auth_k3, block_score_cpu_k1, block_score_cpu_k2, block_score_cpu_k3, &
-                    block_hfbqp_pairs, block_hfbqp_kmax
+                    block_hfbqp_pairs, block_hfbqp_kmax, block_alambda_scalar_kl_before
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Real(pr), Pointer :: EqpPo(:),VqpPo(:),UqpPo(:),f_T(:)
     Integer(ipr), Allocatable :: ISUPPZ(:),lwork_p(:)
@@ -2008,6 +2011,7 @@ Contains
 	    block_hfbdiag_wel_selected_hfbqp_trace = .False.
 	    block_selected_hfbqp_trace_active = .False.
 	    block_hfbdiag_wel_alambda_trace = .False.
+	    block_hfbdiag_wel_alambda_scalar = .False.
 	    block_alambda_trace_active = .False.
 	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PRE_HFBDIAG_SYNC', &
 	         Value=block_brin_env, Status=block_brin_env_status)
@@ -2049,6 +2053,15 @@ Contains
 	            block_brin_env(1:1) == 't' .Or. block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
 	    End If
 	    block_hfbdiag_wel_alambda_trace = block_hfbdiag_wel_alambda_trace .And. &
+	         wel_file_read_attempted .And. Any(nkblo_INI /= 0)
+	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR', &
+	         Value=block_brin_env, Status=block_brin_env_status)
+	    If(block_brin_env_status == 0) Then
+	       block_brin_env = Adjustl(block_brin_env)
+	       block_hfbdiag_wel_alambda_scalar = block_brin_env(1:1) == '1' .Or. block_brin_env(1:1) == 'T' .Or. &
+	            block_brin_env(1:1) == 't' .Or. block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+	    End If
+	    block_hfbdiag_wel_alambda_scalar = block_hfbdiag_wel_alambda_scalar .And. &
 	         wel_file_read_attempted .And. Any(nkblo_INI /= 0)
 	    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
@@ -2473,7 +2486,8 @@ Contains
           cpu_rkak_reference_needed = (icanon /= 0) .Or. ((.Not. takeover_enabled) .And. (.Not. large_device_qp_device_rkak_enabled)) .Or. &
                large_device_qp_cpu_reference .Or. shadow_all_enabled .Or. &
                rkak_golden_target_matches(iiter, it, ib) .Or. metadata_shadow_block
-          If(block_hfbdiag_wel_device_densit .And. block_hfbdiag_wel_device_rkak .And. qpvec_device_sync_enabled) Then
+          If(block_hfbdiag_wel_alambda_scalar .And. (iparenti(it) /= 0) .And. (inner(it) >= 1) .And. &
+               block_hfbdiag_wel_device_densit .And. block_hfbdiag_wel_device_rkak .And. qpvec_device_sync_enabled) Then
              cpu_rkak_reference_needed = .False.
           End If
           qp_metadata_only_block = .False.
@@ -3633,6 +3647,10 @@ Contains
           cpu_rkak_reference_needed = (icanon /= 0) .Or. ((.Not. takeover_enabled) .And. (.Not. large_device_qp_device_rkak_enabled)) .Or. &
                large_device_qp_cpu_reference .Or. shadow_all_enabled .Or. &
                rkak_golden_target_matches(iiter, it, ib) .Or. metadata_shadow_block
+          If(block_hfbdiag_wel_alambda_scalar .And. (iparenti(it) /= 0) .And. (inner(it) >= 1) .And. &
+               block_hfbdiag_wel_device_densit .And. block_hfbdiag_wel_device_rkak .And. qpvec_device_sync_enabled) Then
+             cpu_rkak_reference_needed = .False.
+          End If
           qp_metadata_only_block = (icanon == 0) .And. qpvec_device_sync_enabled .And. (.Not. switch_on_temperature) .And. &
                (numberCons == 0) .And. &
                (.Not. qpvec_shadow_target_matches(iiter, it, ib)) .And. (.Not. cpu_rkak_reference_needed) .And. &
@@ -3664,6 +3682,7 @@ Contains
                 End If
              End If
           End If
+          blocked_block_known = (iparenti(it) /= 0) .And. (keyblo(it) /= 0) .And. (ibiblo > 0)
           ! Finding out actual qp to block
           k0=0
           If(ibiblo == ib) Then
@@ -3971,8 +3990,72 @@ Contains
                 Else
                    ! 'BlEqpZ','BlDEqpZ','BlOvrZ'
                    eresbl(4)=allevvk(ib)%arr(k0+nd); eresbl(5)=allevvk(ib)%arr(k0+nd)-eqpmin(it); eresbl(6)=s1
+	                End If
+	             End If
+	          End If
+          block_alambda_scalar_fill = block_hfbdiag_wel_alambda_scalar .And. blocking_hfbdiag_gpu_optin .And. &
+               block_hfbdiag_wel_device_unsafe .And. block_hfbdiag_wel_device_densit .And. qp_metadata_only_block .And. &
+               (.Not. gpu_scalar_metadata_enabled) .And. (icanon == 0) .And. (numberCons == 0) .And. &
+               (.Not. switch_on_temperature) .And. (iparenti(it) /= 0) .And. (inner(it) >= 1)
+          If(block_alambda_scalar_fill) Then
+             block_alambda_scalar_kl_before = kl
+             block_alambda_scalar_sum_er = zero
+             block_alambda_scalar_sum_dr = zero
+             block_alambda_scalar_sum_uk = zero
+             block_alambda_scalar_added_sumnz = zero
+             Do k=1,nd
+                pn=allevvk(ib)%arr(k)
+                eqpe=allevvk(ib)%arr(nd+k)
+                ela=eqpe*(one-two*pn)
+                enb=ela+al
+                ekb=Sqrt(Abs(eqpe**2-ela**2))
+                If((.Not. IEEE_IS_FINITE(eqpe)) .Or. (.Not. IEEE_IS_FINITE(pn)) .Or. (.Not. IEEE_IS_FINITE(ela)) .Or. &
+                     (.Not. IEEE_IS_FINITE(enb)) .Or. (.Not. IEEE_IS_FINITE(ekb))) Then
+                   Write(*,'(a,4(i0,1x),5(a,es24.16,1x))') '[BLOCK_ALAMBDA_SCALAR_GUARD] invalid qp scalars at ib/k/nd/kl=', &
+                        ib, k, nd, kl, ' eqpe=', eqpe, ' pn=', pn, ' ela=', ela, ' enb=', enb, ' ekb=', ekb
+                   ierror_flag = ierror_flag + 1
+                   Write(ierror_info(ierror_flag),'(a,4(i0,1x))') 'STOP: invalid ALambda scalar metadata at ib/k/nd/kl=', ib, k, nd, kl
+                   Return
                 End If
+                exponent=Huge(1.0_pr)
+                If(Abs(100.0_pr*(enb-pwi)) < Log(Huge(1.0_pr))) exponent=Exp(100.0_pr*(enb-pwi))
+                If(basis_HFODD) Then
+                   lpr_pwi=enb <= pwi
+                Else
+                   lpr_pwi=enb <= pwi .Or. Abs(one/(one+exponent)) > cutoff_tol
+                End If
+                If(finite_range) lpr_pwi = .True.
+                If(lpr_pwi) Then
+                   kl=kl+1
+                   If((eqpe <= emin) .And. (pn > 0.0001_pr)) Then
+                      emin=eqpe
+                      alnorm=pn
+                   End If
+                   erhfb(kl)=enb
+                   drhfb(kl)=ekb
+                   uk(kl,it)=pn
+                   sumnz(it)=sumnz(it)+two*pn
+                   block_alambda_scalar_sum_er = block_alambda_scalar_sum_er + enb
+                   block_alambda_scalar_sum_dr = block_alambda_scalar_sum_dr + ekb
+                   block_alambda_scalar_sum_uk = block_alambda_scalar_sum_uk + pn
+                   block_alambda_scalar_added_sumnz = block_alambda_scalar_added_sumnz + two*pn
+                End If
+             End Do
+             If(block_hfbdiag_wel_alambda_trace .And. (iiter == 1) .And. (inner(it) >= 1) .And. (inner(it) <= 3)) Then
+                Write(*,'(a,9(a,i0,1x),8(a,l1,1x),8(a,es24.16,1x))') '[BLOCK_ALAMBDA_SCALAR_FILL]', &
+                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
+                     'kl_before=', block_alambda_scalar_kl_before, 'kl_after=', kl, 'iparenti=', iparenti(it), &
+                     'nkblo_ini=', nkblo_INI(it,1), &
+                     'unsafe=', block_hfbdiag_wel_device_unsafe, 'use_device=', use_device_hfb_build, &
+                     'qp_sync=', qpvec_device_sync_enabled, 'metadata_only=', qp_metadata_only_block, &
+                     'gpu_scalar=', gpu_scalar_metadata_enabled, 'device_densit=', block_hfbdiag_wel_device_densit, &
+                     'mutates_host_qp=', .False., 'selected_block=', ib == ibiblo, &
+                     'sum_er=', block_alambda_scalar_sum_er, 'sum_dr=', block_alambda_scalar_sum_dr, &
+                     'sum_uk=', block_alambda_scalar_sum_uk, 'added_sumnz=', block_alambda_scalar_added_sumnz, &
+                     'sumnz_now=', sumnz(it), 'emin=', emin, 'alnorm=', alnorm, 'al=', al
+                Call Flush(6)
              End If
+             Cycle
           End If
           If(gpu_scalar_metadata_enabled .And. qp_metadata_only_block) Then
              kaib=kl

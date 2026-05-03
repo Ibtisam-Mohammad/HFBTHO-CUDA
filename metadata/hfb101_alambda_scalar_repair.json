@@ -1,0 +1,132 @@
+{
+  "issue": "HFB-101",
+  "base_commit": "cea4d01a799862f5b367728e2197d0a1b41cf445",
+  "date_utc": "2026-05-03",
+  "scope": "default-off blocking/WEL scalar-only ALambda producer for the representative Cr51 selected-QP phase",
+  "source_change": {
+    "files": [
+      "code/src/hfbtho_solver.f90"
+    ],
+    "new_opt_in": "HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1",
+    "required_parent_gates": [
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1",
+      "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1",
+      "HFBTHO_QPVEC_DEVICE_SYNC=1"
+    ],
+    "behavior": "for the blocked isospin only, metadata-only nonselected HFB blocks now contribute qp_pn/qp_eval scalars to ALambda without falling through the host QP bookkeeping fill",
+    "host_qp_bookkeeping_mutation": false,
+    "production_default_changed": false,
+    "guarded_cpu_owned_path_changed": false
+  },
+  "build": {
+    "commands": [
+      "git diff --check",
+      "make -C code/src all USE_GPU=1 -B"
+    ],
+    "result": "passed",
+    "notes": "existing CUDA unused-variable warnings only"
+  },
+  "validation": {
+    "cr50_smoke": {
+      "run": false,
+      "reason": "the committed behavior is default-off and gated to WEL+blocking selected-QP scalar metadata; shared non-blocking ALambda, particle-number, QP metadata, and reduction behavior are unchanged"
+    },
+    "cpu_reference": {
+      "summary": "audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv",
+      "run_dir": "audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific",
+      "elapsed_sec": 9.2,
+      "energy": -552.739449,
+      "rows": "106",
+      "tail": "42N"
+    },
+    "guarded_cr51": {
+      "command": "python tools/gpu_serial_run.py --name hfb101-alambda-scalar-v6-cr51-guarded -- env HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_HFBQP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_FIELD_STATE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_alambda_scalar_v6_cr51_guarded_20260502",
+      "output_root": "audit_runs/hfb101_alambda_scalar_v6_cr51_guarded_20260502",
+      "solver_status": "ended_without_errors",
+      "status": 0,
+      "rows": "106/106",
+      "row_status": 0,
+      "elapsed_sec": 9.7,
+      "energy": -552.739449,
+      "energy_diff": 0.0,
+      "gpu_shape": "tiny_bursts",
+      "gpu_active10_pct": 0.0,
+      "gpu_max_mem_mib": 2667,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "final_observables_components": "clean; overall max diff 0.000e+00 and selected component deltas 0.000e+00"
+    },
+    "optin_cr51_trace_ab": {
+      "with_densit_input_trace": {
+        "command": "same HFB-101 opt-in as optin_cr51 plus HFBTHO_BLOCK_HFBDIAG_WEL_DENSIT_INPUT_TRACE=1",
+        "output_root": "audit_runs/hfb101_alambda_scalar_v6_cr51_optin_20260502",
+        "status": 2,
+        "solver_status": "fatal_marker_seen",
+        "rows": "63/106",
+        "elapsed_sec": 7.4,
+        "energy_diff": 10.014541,
+        "h2d_mib": 8.450,
+        "d2h_mib": 1.081,
+        "classification": "diagnostic trace trips the known proton device-density fatal path at it=2 after ALambda scalar parity is restored; not used as the main physics comparison"
+      },
+      "without_densit_input_trace": {
+        "command": "python tools/gpu_serial_run.py --name hfb101-alambda-scalar-v6b-cr51-optin-no-densit-input-trace -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_HFBQP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_FIELD_STATE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_PACK_INPUT_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_HANDOFF_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_GAMDEL_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_alambda_scalar_v6b_cr51_optin_20260502",
+        "output_root": "audit_runs/hfb101_alambda_scalar_v6b_cr51_optin_20260502",
+        "status": 0,
+        "solver_status": "error_marker_seen",
+        "rows": "83/106",
+        "row_status": 1,
+        "first_diff": "line 64 / row 1B",
+        "tail": "20B plus iter_fail=414 exceeds iter_fail_max=400; CPU/guarded tail is 42N",
+        "elapsed_sec": 26.4,
+        "energy": -542.724908,
+        "energy_diff": 10.014541,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 73.1,
+        "gpu_max_mem_mib": 2761,
+        "h2d_mib": 8.590,
+        "d2h_mib": 15.580,
+        "top_transfers": [
+          "D2H:hfbdiag.qp_v_columns:7.2MiB/6219x",
+          "D2H:hfbdiag.qp_u_columns:7.2MiB/6219x",
+          "H2D:hfb101.pack_geometry.qhla:2.0MiB/1x"
+        ],
+        "no_fatal_density_gate": true,
+        "nan_marker_seen": false,
+        "final_observables_components": "rejected partial output; overall max diff 7.795e+01, finite_range_total delta 7.795e+01, total_energy delta +1.0014541e+01"
+      }
+    },
+    "compare_commands": {
+      "guarded": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_alambda_scalar_v6_cr51_guarded_20260502/suite_summary.tsv",
+      "optin": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_alambda_scalar_v6b_cr51_optin_20260502/suite_summary.tsv",
+      "observables": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb101_alambda_scalar_v6_cr51_guarded_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb101_alambda_scalar_v6b_cr51_optin_20260502/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat"
+    }
+  },
+  "scalar_parity": {
+    "guarded_inner1": {
+      "raw_sumnz": 26.502016882920575,
+      "sum_dr": 181.76216502318118,
+      "sum_uk": 13.251008441460288,
+      "al_out": -9.852071963991159,
+      "ala_after": -10.416070484895048
+    },
+    "optin_inner1_with_scalar_repair": {
+      "raw_sumnz": 26.502016882920511,
+      "sum_dr": 181.76216502319755,
+      "sum_uk": 13.251008441460256,
+      "al_out": -9.852071963991085,
+      "ala_after": -10.41607048489497,
+      "mutates_host_qp": false,
+      "nonselected_blocks_added": "ib=1,2,3,5..17 via [BLOCK_ALAMBDA_SCALAR_FILL]; selected ib=4 remains the selected blocked-column scalar contributor"
+    },
+    "inner2_status": "selected-block HFBdiag scalar now receives guarded-parity al=-10.416070484894970 instead of the prior rejected -5.482861181090388"
+  },
+  "conclusion": {
+    "promotion_status": "rejected",
+    "hfb101_completion": false,
+    "implementation_progress": "the first ALambda scalar blocker is repaired under a default-off blocking/WEL opt-in without mutating host QP mappings",
+    "remaining_blocker": "after ALambda parity, the HFB-101 opt-in returns to the producer-side rejected trajectory: first diff row 1B, selected state reaches k=2 by inner=20, local/gamdel producer values remain wrong, final observables/components are invalid, and D2H remains dominated by QP-column readback",
+    "next_implementation_step": "repair selected blocking state / field-producer trajectory after ALambda parity, starting from selected-QP decision/field-state/gamdel producer evidence; do not revisit ALambda scalar coverage, host scalar-loop fallthrough, selected-QP scoring arithmetic, selected metadata handoff, same-input selected HFBdiag, density normalization, geometry upload, RK/AK arithmetic, field preserve/upload, or Broyden/si unless new evidence contradicts this slice"
+  }
+}
