@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-107",
-  "updated_utc": "2026-05-03T08:45:00Z",
+  "latest_issue": "HFB-106",
+  "updated_utc": "2026-05-03T09:25:00Z",
+  "latest_hfb106_evidence": {
+    "metadata": "metadata/hfb106_d1_device_field_probe.json",
+    "classification": "D1 default-off device finite-range field probe rejected for physics",
+    "summary": "HFB-106 added a narrow default-off HFBTHO_HFB106_D1_DEVICE_FIELD=1 path for D1, icou=0, zero-temperature, unconstrained, nonblocking, non-READ/WEL Cr50. Guarded D1 remains clean through the CPU-owned fallback (6.3 s, 24/24, energy diff 0, H2D/D2H 2.000/6.454 MiB, host field/CPU Broyden). The opt-in enters device finite-range field/pack/GPU-Broyden ownership and reduces H2D to 0.167 MiB, but it is rejected: ehfb -534.388673 versus CPU -456.375807, energy diff -78.012866, finite-range direct/exchange/total deltas 49.33/29.04/78.37, finite-range pairing delta 0.3582, and H2D/D2H 0.167/6.536 MiB despite 24/24 row shape. Same-input D1 finite-range shadow and BRPACK shadow at iteration 1 are roundoff-clean, so the next D1 target is the authoritative device finite-range component/state trajectory consumed by expect()/gamdel, including d_gamma_g_dir/d_gamma_g_exc/d_delta_g_dir and resident d_rk/d_ak freshness/ownership, not another simple non-D1S guard lift or broad promotion."
+  },
   "latest_hfb107_evidence": {
     "metadata": "metadata/hfb107_cr50_preflight_rejection.json",
     "classification": "current-source D1S default-promotion early rejection",
@@ -158,11 +163,12 @@
     ],
     "rejected_boundaries": [
       "D1 unguarded D1S-promoted GPU finite-range field path is physics-wrong despite row-shape agreement.",
+      "HFB-106 narrow default-off D1 device-field ownership still reproduces the same wrong finite-range component trajectory: energy diff -78.012866 and finite-range direct/exchange/total deltas 49.33/29.04/78.37 despite 24/24 row shape.",
       "D1/D1p/D1N fallback-only evidence cannot be counted as GPU residency or speedup.",
       "READ/WEL default-off device-loop traces remain strict-row drifting or policy-blocked and slower.",
       "Future finite-range parameter sets cannot inherit D1S or built-in non-D1S evidence."
     ],
-    "next_gate": "Pick one force-family-specific implementation target, preferably D1 GPU finite-range field/component repair because HFB-8 has a concrete wrong-physics unguarded failure, or READ only after the HFB-99 strict-row policy is accepted or repaired."
+    "next_gate": "Continue D1 first, but target authoritative device finite-range component/state ownership consumed by expect()/gamdel (d_gamma_g_dir/d_gamma_g_exc/d_delta_g_dir plus resident d_rk/d_ak freshness/ownership and force-parameter timing). Do not broaden to D1p, D1N, or READ until D1 strict rows, final observables, components, timing, transfers, and residency pass."
   },
   "publication_promotion_gate": {
     "issue": "HFB-94",
@@ -226,8 +232,8 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-8: CPU baseline and guarded GPU fallback are row/final-observable clean; unguarded D1S-promoted finite-range path is physics-wrong for D1. HFB-84 closes the promotion matrix by rejecting D1 promotion from fallback-only evidence.",
-      "next_gate": "Repair and validate D1-specific finite-range GPU field/component ownership before any D1 promotion."
+      "evidence": "HFB-8: CPU baseline and guarded GPU fallback are row/final-observable clean; unguarded D1S-promoted finite-range path is physics-wrong for D1. HFB-84 closes the promotion matrix by rejecting D1 promotion from fallback-only evidence. HFB-106 adds a narrow default-off HFBTHO_HFB106_D1_DEVICE_FIELD=1 gate that reaches device field/pack/GPU-Broyden ownership and reduces H2D to 0.167 MiB, but is rejected for wrong components and total energy (energy diff -78.012866; finite-range total delta 78.37). Same-input iteration-1 finite-range shadow and BRPACK shadow are roundoff-clean.",
+      "next_gate": "Repair D1 authoritative finite-range component/state ownership at the expect()/gamdel consumer boundary: compare and fix resident d_gamma_g_dir/d_gamma_g_exc/d_delta_g_dir and d_rk/d_ak freshness/ownership before any D1 promotion."
     },
     {
       "id": "force_d1p",

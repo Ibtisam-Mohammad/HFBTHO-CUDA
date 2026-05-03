@@ -1,0 +1,154 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-106",
+  "title": "D1 default-off device finite-range field ownership probe",
+  "date_utc": "2026-05-03",
+  "start_commit": "be893495acc1b7c082eeb24b441c9dc631874778",
+  "classification": "bounded implementation progress; rejected for D1 promotion",
+  "summary": "A default-off HFBTHO_HFB106_D1_DEVICE_FIELD=1 gate was added for the representative Cr50 D1 no-Coulomb, zero-temperature, unconstrained, nonblocking path. Guarded/default D1 remains row/final/component clean through the CPU-owned fallback. The opt-in enters the device finite-range field/pack/GPU-Broyden ownership shape and collapses the brout/brin CPU mix traffic, but reproduces the known non-D1S wrong-physics trajectory: row shape is 24/24, yet finite-range direct/exchange/total and total energy are wrong. This rejects a simple non-D1S guard lift as a repair.",
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_gogny.f90",
+      "description": "Added HFBTHO_HFB106_D1_DEVICE_FIELD default-off gate to allow authoritative D1 finite-range GPU field production only for Cr50-like D1, icou=0, non-READ/WEL, unconstrained, nonblocking paths."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "description": "Added matching default-off gate so D1 can request device finite-range field/pack/Broyden ownership without changing production defaults."
+    }
+  ],
+  "commands": {
+    "build": "git diff --check && make -C code/src all USE_GPU=1 -B",
+    "cpu_baseline": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb106_d1_device_v1_cpu_20260503",
+    "guarded_gpu": "python tools/gpu_serial_run.py --name hfb106-d1-device-v1-guarded -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb106_d1_device_v1_cpu_20260503/cpu-gogny --output-root audit_runs/hfb106_d1_device_v1_guarded_20260503",
+    "optin_gpu": "python tools/gpu_serial_run.py --name hfb106-d1-device-v1-optin -- env HFBTHO_HFB106_D1_DEVICE_FIELD=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb106_d1_device_v1_cpu_20260503/cpu-gogny --output-root audit_runs/hfb106_d1_device_v1_optin_20260503",
+    "optin_truth_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb106_d1_device_v1_cpu_20260503/suite_summary.tsv --candidate-summary audit_runs/hfb106_d1_device_v1_optin_20260503/suite_summary.tsv",
+    "optin_observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb106_d1_device_v1_cpu_20260503/cpu-gogny/cr50_d1_n08_nocoul/thoout.dat --run optin=audit_runs/hfb106_d1_device_v1_optin_20260503/gpu-audit/cr50_d1_n08_nocoul/thoout.dat",
+    "pre_source_shadow": "python tools/gpu_serial_run.py --name hfb106-d1-cr50-shadow-iter1 -- env HFBTHO_GOGNY_GPU_SHADOW_ITER=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb106_d1_cr50_cpu_20260503/cpu-gogny --output-root audit_runs/hfb106_d1_cr50_shadow_iter1_20260503",
+    "optin_brpack_shadow": "python tools/gpu_serial_run.py --name hfb106-d1-brpack-shadow-iter1 -- env HFBTHO_HFB106_D1_DEVICE_FIELD=1 HFBTHO_BRPACK_SHADOW=1 HFBTHO_BRPACK_ITER=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb106_d1_device_v1_cpu_20260503/cpu-gogny --output-root audit_runs/hfb106_d1_brpack_shadow_iter1_20260503"
+  },
+  "validation": {
+    "build": {
+      "status": "passed",
+      "notes": "Existing CUDA unused-variable warnings only."
+    },
+    "cpu_baseline": {
+      "output_root": "audit_runs/hfb106_d1_device_v1_cpu_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.0,
+      "energy": -456.375807,
+      "rows": "24/0",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "guarded_gpu": {
+      "output_root": "audit_runs/hfb106_d1_device_v1_guarded_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.3,
+      "energy": -456.375807,
+      "energy_diff": 0.0,
+      "rows": "24/24",
+      "row_status": 0,
+      "gpu_shape": "sustained",
+      "max_memory_mib": 3311,
+      "h2d_mib": 2.0,
+      "d2h_mib": 6.454,
+      "top_transfers": [
+        "H2D:gamdel.brout_cpu_fallback:1.0MiB/24x",
+        "H2D:gamdel.brin_cpu_mix:0.9MiB/23x",
+        "D2H:densit.ro:0.6MiB/24x"
+      ],
+      "residency": "field_path=host, pack_fallback=yes, broyden=cpu"
+    },
+    "pre_source_same_input_shadow": {
+      "output_root": "audit_runs/hfb106_d1_cr50_shadow_iter1_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.9,
+      "energy_diff": 0.0,
+      "rows": "24/24",
+      "h2d_mib": 2.0,
+      "d2h_mib": 6.454,
+      "conclusion": "Same-input D1 finite-range GPU shadow at iteration 1 was roundoff-clean for gamma/delta/brout-after-Gogny while remaining on the guarded host-field fallback trajectory."
+    },
+    "optin_gpu": {
+      "output_root": "audit_runs/hfb106_d1_device_v1_optin_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.1,
+      "energy": -534.388673,
+      "reference_energy": -456.375807,
+      "energy_diff": -78.012866,
+      "rows": "24/24",
+      "row_status": 0,
+      "gpu_shape": "sustained",
+      "max_memory_mib": 3359,
+      "h2d_mib": 0.167,
+      "d2h_mib": 6.536,
+      "top_transfers": [
+        "D2H:densit.ro:0.6MiB/24x",
+        "D2H:densit.tau:0.6MiB/24x",
+        "D2H:densit.dro:0.6MiB/24x"
+      ],
+      "residency": "field_path=device, pack_fallback=no, brout_d2h_for_cpu_mix=no, brin_h2d_after_cpu_mix=no, broyden=gpu for steady B iterations; final no-mix reporting still performs small brout D2H."
+    },
+    "optin_component_compare": {
+      "overall_max_abs_diff_vs_cpu": 78.37,
+      "finite_range_direct": {
+        "cpu": -1707.999343,
+        "optin": -1757.32561,
+        "max_abs_diff": 49.33
+      },
+      "finite_range_exchange": {
+        "cpu": -1109.502312,
+        "optin": -1138.547138,
+        "max_abs_diff": 29.04
+      },
+      "finite_range_total": {
+        "cpu": -2817.501655,
+        "optin": -2895.872748,
+        "max_abs_diff": 78.37
+      },
+      "finite_range_pairing": {
+        "cpu": -14.964988,
+        "optin": -14.60676,
+        "max_abs_diff": 0.3582
+      },
+      "total_energy": {
+        "cpu": -456.375807,
+        "optin": -534.388673,
+        "max_abs_diff": 78.01
+      }
+    },
+    "optin_brpack_shadow": {
+      "output_root": "audit_runs/hfb106_d1_brpack_shadow_iter1_20260503",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "24/24",
+      "energy": -534.388673,
+      "brpack_shadow_iter1": "max|d|=3.979039E-13 at idx=1, cpu=1.467603E+02, gpu=1.467603E+02",
+      "conclusion": "Same-input local pack at iteration 1 is roundoff-clean, so the D1 wrong-physics opt-in is not explained by local pack arithmetic at the first iteration."
+    }
+  },
+  "accepted_findings": [
+    "Guarded/default D1 behavior remains row/final/component clean through the conservative CPU-owned fallback.",
+    "The default-off HFBTHO_HFB106_D1_DEVICE_FIELD gate is narrow: D1 only, no Coulomb, no READ/WEL, no constraints, no blocking, no temperature, no projection-like runtime.",
+    "The opt-in reaches the intended device ownership shape for steady B iterations: device finite-range fields, no pack fallback, no brout D2H for CPU mix, no brin H2D after CPU mix, and GPU Broyden.",
+    "Same-input D1 finite-range shadow and same-input local pack evidence are roundoff-clean at iteration 1."
+  ],
+  "rejected_hypotheses": [
+    "Lifting the non-D1S guard for D1 under a narrow opt-in is sufficient for correct D1 finite-range GPU ownership.",
+    "The D1 wrong finite-range components are explained by same-input iteration-1 local pack arithmetic.",
+    "Clean row shape alone is meaningful promotion evidence for non-D1S force families."
+  ],
+  "next_blocker": {
+    "scope": "D1 force-family finite-range component/state ownership",
+    "description": "The first bounded D1 device-field slice proves the remaining problem is downstream of same-input iteration-1 pack/shadow correctness and inside the authoritative device finite-range component/state trajectory. The next slice should compare CPU and opt-in device inputs consumed by expect()/finite-range trace products and steady-loop gamdel for D1: resident d_gamma_g_dir/d_gamma_g_exc/d_delta_g_dir plus d_rk/d_ak freshness, force-parameter selection, and final/iterative ownership timing.",
+    "do_not_repeat": [
+      "Do not claim D1 promotion from 24/24 row shape while components are wrong.",
+      "Do not broaden to D1p, D1N, or READ until D1 finite-range components are strict-clean.",
+      "Do not restore default non-D1S device ownership; keep HFBTHO_HFB106_D1_DEVICE_FIELD default-off."
+    ]
+  }
+}

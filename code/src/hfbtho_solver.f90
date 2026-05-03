@@ -10275,6 +10275,7 @@ Contains
     Logical :: read_wel_feedback_trace_active
     Logical :: projection_like_runtime
     Logical :: gogny_gpu_shadow_requested
+    Logical :: hfb106_d1_device_field_requested
     Logical :: block_brin_proton_restore_requested, block_brin_proton_restore_active
     Logical :: block_brin_proton_pre_broyden_restore_requested, block_brin_proton_pre_broyden_restore_active
     Logical :: block_brin_cpu_entry_sync_requested, block_brin_cpu_entry_sync_active
@@ -10318,6 +10319,7 @@ Contains
     read_wel_feedback_trace_active = .False.
     read_wel_broyden_size = 0
     gogny_gpu_shadow_requested = .False.
+    hfb106_d1_device_field_requested = .False.
     block_brin_proton_restore_requested = .False.
     block_brin_proton_restore_active = .False.
     block_brin_proton_pre_broyden_restore_requested = .False.
@@ -10365,6 +10367,19 @@ Contains
        Case('1','t','T','y','Y')
           gogny_gpu_requested = .True.
           gogny_gpu_shadow_requested = .True.
+       End Select
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB106_D1_DEVICE_FIELD', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          hfb106_d1_device_field_requested = finite_range .And. Trim(skyrme) == 'D1' .And. icou == 0 .And. &
+               (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+               (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
+          If(hfb106_d1_device_field_requested) gogny_gpu_requested = .True.
        End Select
     End If
     env_value = ''
@@ -10497,7 +10512,8 @@ Contains
     ! Keep unvalidated Gogny force families on the conservative CPU-owned
     ! finite-range path. D1/D1p/D1N/READ need force-specific validation before
     ! the D1S GPU field/pack path can be authoritative for production.
-    If(finite_range .And. Trim(skyrme) /= 'D1S' .And. (.Not. gogny_gpu_shadow_requested)) gogny_gpu_requested = .False.
+    If(finite_range .And. Trim(skyrme) /= 'D1S' .And. (.Not. gogny_gpu_shadow_requested) .And. &
+         (.Not. hfb106_d1_device_field_requested)) gogny_gpu_requested = .False.
     ! Blocking changes the selected quasiparticle and overlap history, so keep
     ! finite-range fields CPU-owned until blocking-specific GPU validation exists.
     If(finite_range .And. Any(nkblo_INI /= 0) .And. (.Not. gogny_gpu_shadow_requested)) gogny_gpu_requested = .False.
