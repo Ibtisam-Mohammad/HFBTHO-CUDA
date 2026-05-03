@@ -4124,6 +4124,30 @@ Contains
              Do k=1,nd
                 pn=allevvk(ib)%arr(k)
                 eqpe=allevvk(ib)%arr(nd+k)
+                If(block_hfbdiag_wel_no_takeover_metadata .And. (ib == ibiblo) .And. (k == k0) .And. &
+                     block_selected_column_bridge_active) Then
+                   ! HFB-101: when the selected blocked block is metadata-only,
+                   ! the selected-column bridge supplies just the blocked U/V
+                   ! column.  Apply the same blocking occupation correction as
+                   ! the full host-column path without reconstructing all columns.
+                   block_alambda_sel_uk = pn
+                   ndk = k + nd
+                   block_hfbqp_u_sq = Sum(allhfb(ib)%arr(1:nd,ndk) * allhfb(ib)%arr(1:nd,ndk))
+                   block_hfbqp_v_sq = Sum(allhfb(ib)%arr(nd+1:nhfb,ndk) * allhfb(ib)%arr(nd+1:nhfb,ndk))
+                   pn = pn - half * (block_hfbqp_v_sq - block_hfbqp_u_sq)
+                   If(block_hfbdiag_wel_qp_bridge_trace .And. ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter))) Then
+                      Write(*,'(a,7(a,i0,1x),7(a,l1,1x),4(a,es24.16,1x))') '[BLOCK_NO_TAKEOVER_SELECTED_PN]', &
+                           'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
+                           'k=', k, 'uv_offset=', qpvec_block_uv_offset + (k-1)*nd, &
+                           'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
+                           'metadata_only=', qp_metadata_only_block, 'selected_block=', ib == ibiblo, &
+                           'selected_column=', block_selected_column_bridge_active, 'qp_sync=', qpvec_device_sync_enabled, &
+                           'score_active=', block_gpu_scoring_active, 'full_columns_d2h=', .False., &
+                           'pn_raw=', block_alambda_sel_uk, 'u_sq=', block_hfbqp_u_sq, &
+                           'v_sq=', block_hfbqp_v_sq, 'pn_corrected=', pn
+                      Call Flush(6)
+                   End If
+                End If
                 ela=eqpe*(one-two*pn)
                 enb=ela+al
                 ekb=Sqrt(Abs(eqpe**2-ela**2))
