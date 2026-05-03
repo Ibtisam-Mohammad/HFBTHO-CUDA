@@ -1855,7 +1855,8 @@ Contains
                        block_hfbdiag_wel_selected_hfbqp_trace, block_selected_hfbqp_trace_active, &
                        block_hfbdiag_wel_alambda_trace, block_alambda_trace_active, &
                        block_hfbdiag_wel_alambda_scalar, block_alambda_scalar_fill, &
-                       block_hfbdiag_wel_no_takeover_metadata, block_selected_column_bridge_active
+                       block_hfbdiag_wel_no_takeover_metadata, block_hfbdiag_wel_no_takeover_selected_pn, &
+                       block_selected_column_bridge_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
     Character(Len=64) :: block_restart_qp_gate_reason
@@ -2021,6 +2022,7 @@ Contains
 	    block_hfbdiag_wel_alambda_trace = .False.
 	    block_hfbdiag_wel_alambda_scalar = .False.
 	    block_hfbdiag_wel_no_takeover_metadata = .False.
+	    block_hfbdiag_wel_no_takeover_selected_pn = .False.
 	    block_alambda_trace_active = .False.
 	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PRE_HFBDIAG_SYNC', &
 	         Value=block_brin_env, Status=block_brin_env_status)
@@ -2083,6 +2085,15 @@ Contains
 	         (block_hfbdiag_wel_device_unsafe .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. &
 	         block_hfbdiag_wel_device_densit .And. block_hfbdiag_wel_device_rkak .And. &
 	         block_hfbdiag_wel_alambda_scalar .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0)
+	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_PN', &
+	         Value=block_brin_env, Status=block_brin_env_status)
+	    If(block_brin_env_status == 0) Then
+	       block_brin_env = Adjustl(block_brin_env)
+	       block_hfbdiag_wel_no_takeover_selected_pn = block_brin_env(1:1) == '1' .Or. block_brin_env(1:1) == 'T' .Or. &
+	            block_brin_env(1:1) == 't' .Or. block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+	    End If
+	    block_hfbdiag_wel_no_takeover_selected_pn = block_hfbdiag_wel_no_takeover_selected_pn .And. &
+	         block_hfbdiag_wel_no_takeover_metadata
 	    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
          (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. (numberCons == 0) .And. &
@@ -2734,6 +2745,57 @@ Contains
                       Call Flush(6)
                    End If
                    qpmeta_diag_offset = qpmeta_diag_offset + nd
+                Else If(block_hfbdiag_wel_no_takeover_metadata .And. blocking_hfbdiag_gpu_optin .And. &
+                     (ib == ibiblo) .And. qpvec_live_sync_enabled) Then
+                   Allocate(qp_eval(nd), qp_pn(nd))
+                   qp_eval = zero
+                   qp_pn = zero
+                   If(hfbdiag_trace_enabled_local) Then
+                      Call system_clock(trace_diag_start, trace_count_rate)
+                      Write(*,'(a,5(a,i0,1x),a)') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
+                           ' ib=', ib, ' nd=', nd, ' branch=metadata_blocking_no_takeover'
+                      Call Flush(6)
+                   End If
+                   Call gpu_diagonalize_brin_block_device_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, ier, &
+                        d_qp_pn_active, d_qp_eval_active, qpmeta_diag_offset, d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+                   If(ier == 0) Then
+                      Call gpu_transfer_audit_begin(audit_t0)
+                      Call gpu_get_vector_segment_d2h(Int(qpmeta_diag_offset, C_Int), Int(nd, C_Int), d_qp_pn_active, qp_pn)
+                      Call gpu_transfer_audit_end('hfb101.no_takeover.qp_pn', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
+                      Call gpu_transfer_audit_begin(audit_t0)
+                      Call gpu_get_vector_segment_d2h(Int(qpmeta_diag_offset, C_Int), Int(nd, C_Int), d_qp_eval_active, qp_eval)
+                      Call gpu_transfer_audit_end('hfb101.no_takeover.qp_eigenvalues', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
+                      allevvk(ib)%arr(1:nd) = qp_pn(1:nd)
+                      allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
+                      If(block_hfbdiag_wel_qp_bridge_trace .And. &
+                           ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter))) Then
+                         Write(*,'(a,8(a,i0,1x),8(a,l1,1x),8(a,es24.16,1x))') '[BLOCK_NO_TAKEOVER_SELECTED_METADATA]', &
+                              'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
+                              'uv_offset=', qpvec_block_uv_offset, 'qpmeta_offset=', qpmeta_diag_offset, 'selected=', k0, &
+                              'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
+                              'selected_pn_env=', block_hfbdiag_wel_no_takeover_selected_pn, &
+                              'metadata_only=', qp_metadata_only_block, 'live_sync=', qpvec_live_sync_enabled, &
+                              'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+                              'full_columns_d2h=', .False., 'score_ready=', block_qp_device_block_ready, &
+                              'pn_sum=', Sum(qp_pn), 'eval_sum=', Sum(qp_eval), &
+                              'pn_selected=', qp_pn(Max(1, Min(nd, k0))), &
+                              'eval_selected=', qp_eval(Max(1, Min(nd, k0))), &
+                              'pn_first=', qp_pn(1), 'eval_first=', qp_eval(1), &
+                              'pn_min=', Minval(qp_pn), 'pn_max=', Maxval(qp_pn)
+                         Call Flush(6)
+                      End If
+                   End If
+                   If(hfbdiag_trace_enabled_local) Then
+                      Call system_clock(trace_diag_end)
+                      trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
+                      trace_gpu_seconds = trace_gpu_seconds + trace_diag_seconds
+                      trace_metadata_calls = trace_metadata_calls + 1
+                      Write(*,'(a,6(a,i0,1x),a,es13.5)') '[HFBDIAG_TRACE_BLOCK] end', ' iter=', iiter, ' it=', it, &
+                           ' inner=', inner(it), ' ib=', ib, ' nd=', nd, ' ier=', ier, ' seconds=', trace_diag_seconds
+                      Call Flush(6)
+                   End If
+                   qpmeta_diag_offset = qpmeta_diag_offset + nd
+                   Deallocate(qp_eval, qp_pn)
                 Else
                    Allocate(qp_eval(nd), qp_pn(nd))
                    qp_eval = zero
@@ -4124,7 +4186,7 @@ Contains
              Do k=1,nd
                 pn=allevvk(ib)%arr(k)
                 eqpe=allevvk(ib)%arr(nd+k)
-                If(block_hfbdiag_wel_no_takeover_metadata .And. (ib == ibiblo) .And. (k == k0) .And. &
+                If(block_hfbdiag_wel_no_takeover_selected_pn .And. (ib == ibiblo) .And. (k == k0) .And. &
                      block_selected_column_bridge_active) Then
                    ! HFB-101: when the selected blocked block is metadata-only,
                    ! the selected-column bridge supplies just the blocked U/V
