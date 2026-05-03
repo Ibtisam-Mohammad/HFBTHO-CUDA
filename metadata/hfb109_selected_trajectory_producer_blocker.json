@@ -1,10 +1,10 @@
 {
   "issue": "HFB-109",
   "date_utc": "2026-05-03",
-  "baseline_commit": "48d5e57b41453ecb73d8a529d4733d04a2a3ff1a",
-  "status": "blocked_after_rejected_cpu_order_probe",
-  "summary": "No bounded source-selection or ordering repair was identified after the HFB-109 active scalar metadata gate, active tuple packing, and post-selected tuple ordering were repaired. The CPU-order ALambda reduction probe is rejected and worsens the trajectory, so the remaining blocker stays upstream of ALambda reduction and tuple copy: the resident selected-block HFB/QP scalar/current-lambda producer that creates the selected tuple before row 1B.",
-  "working_synthesis": "The device-source handoff is valid (qmeta_offset=0, resident metadata source valid), but the Cr51 opt-in still fails strict rows. The row-1B divergence is no longer a metadata-offset, ALambda-reduction-order, row-energy, PN-only, scalar-formula, or broad QP bridge problem. The best reduced-transfer baseline is the post-selected active tuple path from commit 11f7fc1; the later CPU-order reduction probe is negative evidence only.",
+  "baseline_commit": "5a6cb001573e79b4d8fa210bb2bd7f8cb94d0c91",
+  "status": "blocked_after_rejected_cpu_order_and_refine_reset_probes",
+  "summary": "No bounded source-selection or ordering repair was identified after the HFB-109 active scalar metadata gate, active tuple packing, and post-selected tuple ordering were repaired. The CPU-order ALambda reduction probe and the pre-device-current-lambda refine-reset probe are both rejected and worsen the trajectory, so the remaining blocker stays upstream of ALambda reduction, selected-scalar refinement ordering, and tuple copy: the resident selected-block HFB/QP scalar/current-lambda producer that creates the selected tuple before row 1B.",
+  "working_synthesis": "The device-source handoff is valid (qmeta_offset=0, resident metadata source valid), but the Cr51 opt-in still fails strict rows. The row-1B divergence is no longer a metadata-offset, ALambda-reduction-order, selected-scalar refine ordering, row-energy, PN-only, scalar-formula, or broad QP bridge problem. The best reduced-transfer baseline is the post-selected active tuple path from commit 11f7fc1; the later CPU-order reduction and refine-reset probes are negative evidence only.",
   "commands": {
     "status_before": {
       "command": "git status --short",
@@ -12,11 +12,12 @@
     },
     "evidence_read": [
       "sed -n '1,260p' metadata/hfb109_alambda_cpuorder_probe.json",
+      "sed -n '1,260p' metadata/hfb109_alambda_refine_reset_probe.json",
       "sed -n '1,260p' metadata/hfb109_active_qp_scalar_postselected_pack.json",
       "Linear GraphQL query for HFB-109 state/comments",
       "source inspection of code/src/hfbtho_solver.f90 around selected no-takeover metadata, selected-column bridge, block_alambda_scalar_fill, active tuple packing, and device ALambda consumption"
     ],
-    "validation": "not run; no solver behavior changed in this blocker-recording turn"
+    "validation": "not run in this closure turn; no solver behavior changed after the rejected refine-reset evidence"
   },
   "best_reduced_transfer_baseline": {
     "metadata": "metadata/hfb109_active_qp_scalar_postselected_pack.json",
@@ -116,6 +117,48 @@
     },
     "conclusion": "ALambda reduction order is not the repair. The path is worse than the post-selected tuple baseline, so HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA_CPU_ORDER=1 remains a rejected default-off diagnostic."
   },
+  "rejected_refine_reset_probe": {
+    "metadata": "metadata/hfb109_alambda_refine_reset_probe.json",
+    "commit": "5a6cb001573e79b4d8fa210bb2bd7f8cb94d0c91",
+    "opt_in": "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA_REFINE_RESET=1",
+    "classification": "negative evidence; do not build on this path",
+    "guarded_cr51": {
+      "rows": "106/106",
+      "tail": "42N",
+      "energy_diff": 0.0,
+      "elapsed_sec": 9.6,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "cr50_smoke": {
+      "elapsed_sec": 17.5,
+      "h2d_mib": 0.182,
+      "d2h_mib": 17.278
+    },
+    "optin_cr51": {
+      "rows": "128/106",
+      "row_status": 1,
+      "first_diff": "line 64 / row 1B",
+      "tail": "64N versus CPU/guarded 42N",
+      "current_neutron_lambda_ala": {
+        "cpu": -10.577819,
+        "optin": -10.883493,
+        "diff": 0.3057
+      },
+      "elapsed_sec": 31.7,
+      "cpu_elapsed_sec": 9.2,
+      "h2d_mib": 9.996,
+      "d2h_mib": 2.706,
+      "gate_fired": false,
+      "fatal_marker": false,
+      "nan_marker": false,
+      "full_column_qp_d2h": {
+        "hfbdiag.qp_u_columns": "0.019 MiB / 17x",
+        "hfbdiag.qp_v_columns": "0.019 MiB / 17x"
+      }
+    },
+    "conclusion": "Pre-device-current-lambda reset before selected-scalar ALambda refinement is not the repair. The path is worse than the post-selected tuple baseline, so HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA_REFINE_RESET=1 remains a rejected default-off diagnostic."
+  },
   "row_1b_pre_alambda_divergence": {
     "guarded_iter1_inner20": {
       "selected_state": 2,
@@ -176,6 +219,7 @@
   ],
   "rejected_hypotheses": [
     "ALambda CPU-order reduction",
+    "pre-device-current-lambda reset before selected-scalar ALambda refinement",
     "ALambda math or row-energy math as an isolated repair",
     "PN-only, selected-PN sums-only, coherent PN, or aggregate-only synchronization",
     "ALambda-only, ALast-only, or stop-lambda-only probes",
@@ -186,7 +230,7 @@
   ],
   "blocker": {
     "statement": "The remaining HFB-109 deliverable is larger than a bounded local handoff patch: a deterministic resident selected-block HFB/QP current-lambda trajectory owner must publish the coherent selected Eqp/PN/er/dr/uk, raw_sumnz/sumnz, aggregate sums/squares, and ala/alast timing before ALambda, row-energy, and convergence consume them.",
-    "why_no_more_probes": "The latest local consumers either have been repaired, rejected, or consume values that are already on the opt-in trajectory before row 1B. Another one-field scalar, ALambda-order, or aggregate probe would not address the producer boundary and risks further trajectory perturbation.",
+    "why_no_more_probes": "The latest local consumers either have been repaired, rejected, or consume values that are already on the opt-in trajectory before row 1B. Another one-field scalar, ALambda-order, refine-order, or aggregate probe would not address the producer boundary and risks further trajectory perturbation.",
     "why_final_components_do_not_complete": "Final total energy and selected components are clean at printed precision, but strict row 1B, current neutron lambda_ala, timing, transfers, and true resident selected-state/current-lambda ownership still fail.",
     "recommended_linear_state": "Blocked, with HFB-109 unpromoted until a larger deterministic resident trajectory-owner design is implemented and validated."
   },
