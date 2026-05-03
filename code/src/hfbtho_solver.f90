@@ -13499,6 +13499,7 @@ Contains
                                  hfbdiag_trace_is_enabled, expect_skip_iter_j_is_enabled, densit_gpu_large_is_enabled, &
                                  gogny_large_gpu_expect_is_enabled, gogny_large_gpu_field_is_enabled, &
                                  gogny_large_mirror_none_unstable_is_enabled, read_wel_full_device_loop_is_enabled, &
+                                 hfb113_small_gogny_expect_is_enabled, &
                                  read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
                                  read_wel_feedback_trace_matrix_report, &
                                  block_hfbdiag_wel_device_unsafe_is_enabled, &
@@ -13559,7 +13560,8 @@ Contains
     Real(pr), Allocatable :: ext_field_iso0(:), ext_field_iso1(:)
     Real(pr), Pointer     :: EqpPo(:),VqpPo(:),UqpPo(:)
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
-    Logical :: average_J, gpu_expect_takeover_active, large_gogny_expect_takeover_active, expect_trace_enabled, densit_gpu_success, projection_like_runtime
+    Logical :: average_J, gpu_expect_takeover_active, large_gogny_expect_takeover_active, small_gogny_expect_takeover_active
+    Logical :: expect_trace_enabled, densit_gpu_success, projection_like_runtime
     Logical :: read_wel_full_device_loop_active
     Logical :: read_wel_feedback_trace_active
     Logical :: block_wel_device_densit_active, block_wel_device_expect_active
@@ -13713,7 +13715,14 @@ Contains
                                  densit_gpu_large_is_enabled() .And. expect_skip_iter_j_is_enabled() .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime)
+    small_gogny_expect_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
+                                 Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+                                 hfb113_small_gogny_expect_is_enabled() .And. gogny_fields_device_authoritative .And. &
+                                 (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+                                 (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+                                 (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime)
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. large_gogny_expect_takeover_active
+    gpu_expect_takeover_active = gpu_expect_takeover_active .Or. small_gogny_expect_takeover_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. block_wel_device_expect_active
 #ifdef USE_GPU
     gpu_expect_takeover_active = gpu_expect_takeover_active .And. (.Not. densit_gpu_runtime_disabled)

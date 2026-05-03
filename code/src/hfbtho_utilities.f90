@@ -245,6 +245,8 @@ Module HFBTHO_utilities
   Logical, Save :: expect_shadow_enabled = .False.
   Logical, Save :: expect_gpu_takeover_initialized = .False.
   Logical, Save :: expect_gpu_takeover_enabled = .False.
+  Logical, Save :: hfb113_small_gogny_expect_initialized = .False.
+  Logical, Save :: hfb113_small_gogny_expect_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
   Logical, Save :: force_cpu_densit_enabled = .False.
   Logical, Save :: brpack_shadow_initialized = .False.
@@ -2176,6 +2178,22 @@ Contains
     Call init_expect_gpu_takeover()
     expect_gpu_takeover_is_enabled = expect_gpu_takeover_enabled
   End Function expect_gpu_takeover_is_enabled
+  !=======================================================================
+  !> Initialize default-off HFB-113 small D1S finite-range expect takeover
+  !=======================================================================
+  Subroutine init_hfb113_small_gogny_expect()
+    If(hfb113_small_gogny_expect_initialized) Return
+    hfb113_small_gogny_expect_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB113_SMALL_GOGNY_EXPECT', hfb113_small_gogny_expect_enabled)
+    hfb113_small_gogny_expect_initialized = .True.
+  End Subroutine init_hfb113_small_gogny_expect
+  !=======================================================================
+  !> True if the HFB-113 small D1S finite-range expect path is enabled
+  !=======================================================================
+  Logical Function hfb113_small_gogny_expect_is_enabled()
+    Call init_hfb113_small_gogny_expect()
+    hfb113_small_gogny_expect_is_enabled = hfb113_small_gogny_expect_enabled
+  End Function hfb113_small_gogny_expect_is_enabled
   !=======================================================================
   !> Initialize optional CPU densit fallback switch from the environment
   !=======================================================================

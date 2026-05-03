@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-108",
-  "updated_utc": "2026-05-03T09:24:24Z",
+  "latest_issue": "HFB-113",
+  "updated_utc": "2026-05-03T10:18:00Z",
+  "latest_hfb113_evidence": {
+    "metadata": "metadata/hfb113_small_gogny_expect_probe.json",
+    "classification": "small D1S finite-range device expect takeover rejected; HFB-108 remains blocked",
+    "summary": "HFB-113 added a narrow default-off `HFBTHO_HFB113_SMALL_GOGNY_EXPECT=1` gate to test whether the Cr50 D1S publication preflight density D2H was only an optional host mirror. Build passed. A fresh current-source Cr50 CPU baseline ended cleanly in 12.0 s with 44 rows and zero transfers; this differs from the earlier HFB-108 64-row CPU artifact, so the fresh run is the HFB-113 comparator. Guarded GPU remains rejected: 83/44 rows, first diff row 32B, tail 81N versus CPU 42N, 26.9 s versus CPU 12.0 s, H2D/D2H 0.190/22.380 MiB, top density D2H labels `densit.ro/tau/dro` at 2.026 MiB/83x each, with final observables/components clean to about 1.000e-06. The HFB-113 opt-in collapses iterative density D2H to final-only copies (D2H 0.627 MiB; density arrays 0.049 MiB/2x each) but is physics-wrong: 166/44 rows, first diff row 2B, tail 164N, energy -153.003914 versus CPU -542.724908, finite-range total diff about 1.678e+03, overall observable diff 1.678e+03, and lambda_ala diff about 1.600e+01. This rejects the simple small finite-range device-expect takeover as a repair. The density mirror remains classified as an iterative CPU-owned expectation boundary for the current small D1S publication preflight; no row-policy exception or HFB-108 long-campaign launch is accepted."
+  },
   "latest_hfb108_evidence": {
     "metadata": "metadata/hfb108_publication_preflight_rejection.json",
     "classification": "publication campaign preflight rejection; HFB-113 follow-up created",

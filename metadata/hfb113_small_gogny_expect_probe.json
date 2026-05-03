@@ -1,0 +1,146 @@
+{
+  "issue": "HFB-113",
+  "title": "Repair Cr50 D1S publication preflight row-tail and density D2H gate",
+  "created_utc": "2026-05-03T10:18:00Z",
+  "base_commit": "b72a1f1148efedc5fb5f1c7243804de23c5442b9",
+  "classification": "default-off small D1S device expect probe rejected; density mirror remains non-promoted boundary",
+  "source_change": {
+    "gate": "HFBTHO_HFB113_SMALL_GOGNY_EXPECT=1",
+    "files": [
+      "code/src/hfbtho_utilities.f90",
+      "code/src/hfbtho_solver.f90"
+    ],
+    "scope": "Default-off only. Enables the existing device expect() reductions for small n00<=12 D1S, no-Coulomb, zero-temperature, unconstrained, nonblocking finite-range runs when Gogny fields are already device-authoritative.",
+    "production_defaults_changed": false,
+    "interpretation": "This was a bounded falsification of the hypothesis that the repeated density mirror D2H was only an optional host reporting bridge."
+  },
+  "commands": {
+    "build": "git diff --check && make -C code/src all USE_GPU=1 -B",
+    "cpu_baseline": "python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb113_cr50_cpu_20260503",
+    "guarded_gpu": "python tools/gpu_serial_run.py --name hfb113-cr50-guarded -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb113_cr50_cpu_20260503/cpu-gogny --output-root audit_runs/hfb113_cr50_guarded_20260503",
+    "hfb113_optin_gpu": "HFBTHO_HFB113_SMALL_GOGNY_EXPECT=1 python tools/gpu_serial_run.py --name hfb113-cr50-small-expect -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb113_cr50_cpu_20260503/cpu-gogny --output-root audit_runs/hfb113_cr50_small_expect_20260503",
+    "guarded_summary_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb113_cr50_cpu_20260503/suite_summary.tsv --candidate-summary audit_runs/hfb113_cr50_guarded_20260503/suite_summary.tsv",
+    "optin_summary_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb113_cr50_cpu_20260503/suite_summary.tsv --candidate-summary audit_runs/hfb113_cr50_small_expect_20260503/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb113_cr50_cpu_20260503/cpu-gogny/cr50_d1s_n08_nocoul/thoout.dat --run guarded=audit_runs/hfb113_cr50_guarded_20260503/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat --run optin=audit_runs/hfb113_cr50_small_expect_20260503/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat"
+  },
+  "build_result": {
+    "status": "passed",
+    "notes": "Existing CUDA unused-variable warnings only."
+  },
+  "fresh_cpu_baseline": {
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 12.0,
+    "energy": -542.724908,
+    "rows": 44,
+    "h2d_mib": 0.0,
+    "d2h_mib": 0.0,
+    "output_root": "audit_runs/hfb113_cr50_cpu_20260503",
+    "note": "This fresh current-source CPU baseline has 44 rows, while the HFB-108 preflight artifact recorded 64 rows. HFB-113 validation uses the fresh current-source CPU run as the comparator and records the discrepancy rather than reusing stale row counts."
+  },
+  "guarded_gpu": {
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 26.9,
+    "speedup_vs_cpu": 0.446,
+    "energy": -542.724909,
+    "energy_diff_vs_cpu": -9.99999997475e-07,
+    "rows": "83/44",
+    "row_status": 1,
+    "first_diff": {
+      "line": 33,
+      "row": "32B",
+      "cpu": "32B 0.00000001 0.20 -0.000 -542.724909 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+      "gpu": "32B 0.00000002 0.20 -0.000 -542.724909 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870"
+    },
+    "tail": {
+      "cpu": "42N",
+      "gpu": "81N"
+    },
+    "final_observables": {
+      "overall_max_abs_diff_vs_cpu": "1.000e-06",
+      "total_energy_diff_printed": "-1.000e-06",
+      "finite_range_component_status": "clean at printed precision"
+    },
+    "transfers": {
+      "h2d_mib": 0.190,
+      "d2h_mib": 22.380,
+      "top_labels": [
+        "D2H:densit.ro:2.026 MiB/83x",
+        "D2H:densit.tau:2.026 MiB/83x",
+        "D2H:densit.dro:2.026 MiB/83x",
+        "D2H:densit.dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir:2.026 MiB/83x each"
+      ]
+    },
+    "residency": {
+      "steady": "GOGNY_RESIDENCY reports brin=device, rkak=device, density=device, fields=device, broyden=gpu; pack_fallback=no; no steady brout_d2h_for_cpu_mix or brin_h2d_after_cpu_mix.",
+      "final_tail": "Final no-mix reporting falls back to CPU mix: brout_d2h_for_cpu_mix=yes, brin=host, broyden=cpu."
+    }
+  },
+  "hfb113_optin_gpu": {
+    "gate": "HFBTHO_HFB113_SMALL_GOGNY_EXPECT=1",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 29.9,
+    "speedup_vs_cpu": 0.401,
+    "energy": -153.003914,
+    "energy_diff_vs_cpu": 389.720994,
+    "rows": "166/44",
+    "row_status": 1,
+    "first_diff": {
+      "line": 3,
+      "row": "2B",
+      "cpu": "2B 9.27747319 0.22 -0.000 -828.979685 50.0 3.536 3.492 | -1.722 0.797 -5.630 2.172 | -12.274 -13.788",
+      "gpu": "2B 33.02652766 0.22 -0.000 -828.979685 50.0 3.536 3.492 | -1.722 0.797 -5.630 2.172 | -12.274 -13.788"
+    },
+    "tail": {
+      "cpu": "42N",
+      "gpu": "164N"
+    },
+    "final_observables": {
+      "overall_max_abs_diff_vs_cpu": "1.678e+03",
+      "total_energy_diff_printed": "3.897e+02",
+      "finite_range_direct_diff": "1.676e+03",
+      "finite_range_exchange_diff": "2.510e+00",
+      "finite_range_total_diff": "1.678e+03",
+      "finite_range_pairing_diff": "3.069e+01",
+      "lambda_ala_diff": "1.600e+01"
+    },
+    "transfers": {
+      "h2d_mib": 0.222,
+      "d2h_mib": 0.627,
+      "top_labels": [
+        "H2D:densit.blocked_k0:0.022 MiB/166x",
+        "H2D:densit.ka:0.022 MiB/166x",
+        "H2D:densit.kd:0.022 MiB/166x",
+        "D2H:densit.ro/tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir:0.049 MiB/2x each"
+      ],
+      "interpretation": "The default-off gate collapses iterative density mirrors to final-only density copies, but the physics trajectory is invalid."
+    },
+    "residency": {
+      "steady": "GOGNY_RESIDENCY reports brin=device, rkak=device, density=device, fields=device, broyden=gpu; pack_fallback=no; no steady brout_d2h_for_cpu_mix or brin_h2d_after_cpu_mix.",
+      "final_tail": "Final no-mix reporting still falls back to CPU mix: brout_d2h_for_cpu_mix=yes, brin=host, broyden=cpu."
+    }
+  },
+  "fatal_status": {
+    "cuda_error": false,
+    "cusolver_error": false,
+    "fatal_marker": false,
+    "nan_marker": false
+  },
+  "accepted_rejected_hypotheses": {
+    "accepted": [
+      "The publication preflight row/tail failure is real on fresh current-source validation; clean final components do not make the Cr50 gate promotable.",
+      "The repeated density D2H comes from full host mirrors in compute_densit_gpu() because small finite-range D1S is not in the device expect takeover path and CPU-side expectation still consumes ro/tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir.",
+      "Removing the full density mirror mechanically is possible under a narrow default-off gate, but the existing device expect reductions are not a coherent small finite-range D1S replacement."
+    ],
+    "rejected": [
+      "HFBTHO_HFB113_SMALL_GOGNY_EXPECT=1 as a repair or promotion path: it reduces D2H from 22.380 MiB to 0.627 MiB but produces wrong energy/components and a worse 166/44 row trajectory.",
+      "A row-policy exception for HFB-108 publication promotion: the guarded path remains 83/44 with tail 81N versus CPU 42N, and no accepted policy exists for promoting row-drifting, transfer-heavy results."
+    ]
+  },
+  "decision": {
+    "hfb108_full_campaign_allowed": false,
+    "default_promotion_claim": false,
+    "hfb113_completion_basis": "bounded rejected probe plus classification, not repair",
+    "density_d2h_classification": "iterative CPU-owned expectation boundary for current small D1S finite-range publication preflight; non-promoted until a coherent device finite-range expect owner is implemented and row-clean",
+    "next_owner_design": "Implement a small-D1S finite-range device expect owner that reproduces CPU coordinate integration and finite-range component semantics before disabling full density mirrors; validate first on Cr50 against fresh CPU rows, then only consider HFB-108 long cases after strict rows, final observables/components, timing, transfers, and residency all pass."
+  }
+}
