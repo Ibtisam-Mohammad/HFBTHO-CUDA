@@ -47,6 +47,8 @@ Contains
     Integer :: it
     Integer(ipr) :: ib_loop
     Integer(ipr) :: audit_t0, host_mirror_mode
+    Character(Len=64) :: trace_env_value
+    Integer :: trace_env_len, trace_env_status
     
     ! Normalization scalars
     Real(pr) :: s_gpu, sd_gpu, piu, density_sums(4)
@@ -73,10 +75,31 @@ Contains
 
     success = .False.
     gogny_densit_call_count = gogny_densit_call_count + 1_ipr
+    trace_env_value = ''
+    trace_env_len = 0
+    trace_env_status = 0
+    Call Get_Environment_Variable('HFBTHO_GOGNY_DENSIT_POINT_TRACE', trace_env_value, &
+         Length=trace_env_len, Status=trace_env_status)
+    If(trace_env_status == 0 .And. trace_env_len > 0 .And. gogny_densit_call_count == 1_ipr) Then
+       Write(*,'(a,1x,3(a,i0,1x),a)') '[GOGNY_DENSIT_TRACE_ENV]', &
+            'iter=', iiter, 'densit_call=', gogny_densit_call_count, &
+            'length=', trace_env_len, 'value='//Trim(trace_env_value(1:trace_env_len))
+       Call Flush(6)
+    End If
     hfb101_densit_input_trace = hfb101_densit_input_trace_is_enabled() .And. &
          block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_densit_is_enabled()
-    gogny_densit_point_trace = gogny_residual_point_trace_in_range(iiter) .Or. &
-         gogny_densit_trace_call_in_range(gogny_densit_call_count)
+    Call init_gogny_densit_trace()
+    gogny_densit_point_trace = gogny_residual_point_trace_in_range(iiter)
+    If(.Not. gogny_densit_point_trace) gogny_densit_point_trace = gogny_densit_trace_enabled .And. &
+         gogny_densit_call_count >= gogny_densit_trace_start .And. &
+         gogny_densit_call_count <= gogny_densit_trace_end
+    If(gogny_densit_trace_enabled .And. gogny_densit_call_count == gogny_densit_trace_start) Then
+       Write(*,'(a,1x,5(a,i0,1x),a,l1)') '[GOGNY_DENSIT_TRACE_CONFIG]', &
+            'iter=', iiter, 'densit_call=', gogny_densit_call_count, &
+            'start=', gogny_densit_trace_start, 'end=', gogny_densit_trace_end, &
+            'point_ihli=', gogny_densit_trace_ihli(81_ipr, nghl), 'active=', gogny_densit_point_trace
+       Call Flush(6)
+    End If
     host_mirror_mode = get_densit_host_mirror_mode()
     trace_norm_s = 0.0_pr
     trace_norm_sd = 0.0_pr
@@ -359,6 +382,9 @@ Contains
                   'iter_real=', Real(iiter, pr), 'it_real=', Real(it, pr), &
                   'max_ft_delta=', max_ft_delta, 'trace_n_states_common=', Real(trace_n_states_common, pr)
              If(c_n_states > 0) Then
+                Call gogny_densit_block_point_trace_from_qp('resident_qp_cpu_order', iiter, &
+                     gogny_densit_call_count, it, gogny_density_trace_ihli, trace_rv, trace_ru, &
+                     trace_kpwi, trace_ft)
                 Do trace_ib = 1, nb
                    If(kd(trace_ib,it) <= 0) Cycle
                    trace_k1 = ka(trace_ib,it) + 1
@@ -667,6 +693,286 @@ Contains
          call_count >= gogny_densit_trace_start .And. call_count <= gogny_densit_trace_end
   End Function gogny_densit_trace_call_in_range
 
+  Subroutine gogny_densit_block_point_trace_from_qp(source, iteration, densit_call, it, ihli, rv, ru, kpwi, ft)
+    Character(Len=*), Intent(In) :: source
+    Integer(ipr), Intent(In) :: iteration, densit_call, it, ihli
+    Real(pr), Intent(In) :: rv(:), ru(:), ft(:)
+    Integer(ipr), Intent(In) :: kpwi(:)
+
+    Integer(ipr) :: point, ib, nd, im, laplus, k1, k2, imen, k0, ibiblo
+    Integer(ipr) :: local_k, global_k, basis_i, ja, nsa, rv_idx
+    Real(pr) :: y, xlap, xlam, xlamy, xlapy, xlampy, xlamy2, xlapy2
+    Real(pr) :: qhla, fi2d, fi1r, fi1z, val_v, val_u, occ, fk, f1k
+    Real(pr) :: fiu, fid, fiur, fidr, fiuz, fidz, fiud2, fidd2
+    Real(pr) :: pfiu, pfid, pfiur, pfidr, pfiuz, pfidz, pfiud2, pfidd2
+    Real(pr) :: piu_block, pid_block, piur_block, pidr_block, piuz_block, pidz_block
+    Real(pr) :: piud2_block, pidd2_block, tw_t, pw_t
+    Real(pr) :: temp1, temp2, temp3, temp4, temp5, temp6, temp7, temp8, temp9, temp10, temp11
+    Real(pr) :: block_aka, block_ro, block_dj, block_tau, block_dro, block_srfi
+    Real(pr) :: block_sfir, block_sfiz, block_szfi, block_nablar, block_nablaz
+    Real(pr) :: raw_aka, raw_ro, raw_tau, raw_dro, raw_dj, raw_nablar, raw_nablaz
+    Real(pr) :: raw_szfi, raw_sfiz, raw_srfi, raw_sfir
+    Real(pr) :: total_aka, total_ro, total_tau, total_dro, total_dj, total_nablar, total_nablaz
+    Real(pr) :: total_szfi, total_sfiz, total_srfi, total_sfir
+    Real(pr) :: block_v_sum, block_u_sum, block_v_abs, block_u_abs, block_v_sq, block_u_sq
+    Real(pr) :: block_ft_abs, block_ft_sq
+    Integer(ipr) :: traced_blocks
+
+    If(it < 1 .Or. it > 2) Return
+    point = Max(1_ipr, Min(ihli, nghl))
+    y = y_opt(point)
+    total_aka = zero
+    total_ro = zero
+    total_tau = zero
+    total_dro = zero
+    total_dj = zero
+    total_nablar = zero
+    total_nablaz = zero
+    total_szfi = zero
+    total_sfiz = zero
+    total_srfi = zero
+    total_sfir = zero
+    traced_blocks = 0_ipr
+
+    Do ib = 1, nb
+       nd = id(ib)
+       im = ia(ib)
+       k1 = ka(ib,it) + 1
+       k2 = ka(ib,it) + kd(ib,it)
+       imen = k2 - k1 + 1
+       If(nd <= 0 .Or. imen <= 0) Cycle
+
+       ibiblo = bloblo(keyblo(it), it)
+       k0 = 0_ipr
+       If(ibiblo == ib) k0 = blo123d(it)
+       If(Parity) Then
+          laplus = (ib + 1) / 2
+       Else
+          laplus = ib
+       End If
+
+       xlap = Real(laplus, pr)
+       xlam = xlap - one
+       xlamy = xlam * y
+       xlapy = xlap * y
+       xlampy = xlamy + xlapy
+       xlamy2 = xlam * xlam * y * y
+       xlapy2 = xlap * xlap * y * y
+
+       raw_aka = zero
+       raw_ro = zero
+       raw_tau = zero
+       raw_dro = zero
+       raw_dj = zero
+       raw_nablar = zero
+       raw_nablaz = zero
+       raw_szfi = zero
+       raw_sfiz = zero
+       raw_srfi = zero
+       raw_sfir = zero
+       block_v_sum = zero
+       block_u_sum = zero
+       block_v_abs = zero
+       block_u_abs = zero
+       block_v_sq = zero
+       block_u_sq = zero
+       block_ft_abs = zero
+       block_ft_sq = zero
+
+       Do local_k = 1, imen
+          global_k = k1 + local_k - 1
+          If(global_k < 1 .Or. global_k > Size(kpwi)) Cycle
+
+          occ = zero
+          If(switch_on_temperature) Then
+             If(global_k <= Size(ft)) occ = ft(global_k)
+          Else If(global_k <= Size(ft)) Then
+             occ = ft(global_k)
+          End If
+          block_ft_abs = block_ft_abs + Abs(occ)
+          block_ft_sq = block_ft_sq + occ * occ
+          If(switch_on_temperature) Then
+             fk = one - occ
+             f1k = occ
+          Else
+             fk = one
+             f1k = zero
+          End If
+
+          fiu = zero
+          fid = zero
+          fiur = zero
+          fidr = zero
+          fiuz = zero
+          fidz = zero
+          fiud2 = zero
+          fidd2 = zero
+          pfiu = zero
+          pfid = zero
+          pfiur = zero
+          pfidr = zero
+          pfiuz = zero
+          pfidz = zero
+          pfiud2 = zero
+          pfidd2 = zero
+          piu_block = zero
+          pid_block = zero
+          piur_block = zero
+          pidr_block = zero
+          piuz_block = zero
+          pidz_block = zero
+          piud2_block = zero
+          pidd2_block = zero
+
+          Do basis_i = 1, nd
+             rv_idx = kpwi(global_k) + basis_i
+             If(rv_idx < 1 .Or. rv_idx > Size(rv) .Or. rv_idx > Size(ru)) Cycle
+             ja = im + basis_i
+             nsa = ns(ja)
+             qhla = QHLA_opt(ja, point)
+             fi2d = FI2D_opt(ja, point)
+             fi1r = FI1R_opt(ja, point)
+             fi1z = FI1Z_opt(ja, point)
+             val_v = rv(rv_idx)
+             val_u = ru(rv_idx)
+             block_v_sum = block_v_sum + val_v
+             block_u_sum = block_u_sum + val_u
+             block_v_abs = block_v_abs + Abs(val_v)
+             block_u_abs = block_u_abs + Abs(val_u)
+             block_v_sq = block_v_sq + val_v * val_v
+             block_u_sq = block_u_sq + val_u * val_u
+
+             If(nsa > 0) Then
+                fiu = fiu + qhla * val_v
+                fiud2 = fiud2 + fi2d * val_v
+                fiur = fiur + fi1r * val_v
+                fiuz = fiuz + fi1z * val_v
+                pfiu = pfiu - qhla * val_u
+                pfiud2 = pfiud2 - fi2d * val_u
+                pfiur = pfiur - fi1r * val_u
+                pfiuz = pfiuz - fi1z * val_u
+                If(local_k == k0) Then
+                   piu_block = piu_block + qhla * val_u
+                   piud2_block = piud2_block + fi2d * val_u
+                   piur_block = piur_block + fi1r * val_u
+                   piuz_block = piuz_block + fi1z * val_u
+                End If
+             Else
+                fid = fid + qhla * val_v
+                fidd2 = fidd2 + fi2d * val_v
+                fidr = fidr + fi1r * val_v
+                fidz = fidz + fi1z * val_v
+                pfid = pfid - qhla * val_u
+                pfidd2 = pfidd2 - fi2d * val_u
+                pfidr = pfidr - fi1r * val_u
+                pfidz = pfidz - fi1z * val_u
+                If(local_k == k0) Then
+                   pid_block = pid_block + qhla * val_u
+                   pidd2_block = pidd2_block + fi2d * val_u
+                   pidr_block = pidr_block + fi1r * val_u
+                   pidz_block = pidz_block + fi1z * val_u
+                End If
+             End If
+          End Do
+
+          temp1 = (pfiu * fiu + pfid * fid) * fk - (fiu * pfiu + fid * pfid) * f1k
+          temp2 = (fiu * fiu + fid * fid) * fk + (pfiu * pfiu + pfid * pfid) * f1k
+          temp3 = (fiur * fidz - fidr * fiuz + xlamy * fiu * (fiur - fidz) - &
+               xlapy * fid * (fidr + fiuz)) * fk + &
+               (pfiur * pfidz - pfidr * pfiuz + xlamy * pfiu * (pfiur - pfidz) - &
+               xlapy * pfid * (pfidr + pfiuz)) * f1k
+          tw_t = (fiur * fiur + fidr * fidr + fiuz * fiuz + fidz * fidz) * fk + &
+               (pfiur * pfiur + pfidr * pfidr + pfiuz * pfiuz + pfidz * pfidz) * f1k
+          temp4 = (xlamy2 * fiu * fiu + xlapy2 * fid * fid) * fk + &
+               (xlamy2 * pfiu * pfiu + xlapy2 * pfid * pfid) * f1k + tw_t
+          temp5 = (fiu * fiud2 + fid * fidd2) * fk + &
+               (pfiu * pfiud2 + pfid * pfidd2) * f1k + tw_t
+          temp6 = (fiur * fid - fidr * fiu) * fk + (pfiur * pfid - pfidr * pfiu) * f1k
+          temp7 = (fiu * fid * xlampy) * fk + (pfiu * pfid * xlampy) * f1k
+          temp8 = (xlamy * fiu * fiu - xlapy * fid * fid) * fk + &
+               (xlamy * pfiu * pfiu - xlapy * pfid * pfid) * f1k
+          temp9 = (fiuz * fid - fidz * fiu) * fk + (pfiuz * pfid - pfidz * pfiu) * f1k
+          temp10 = (fiur * fiu + fidr * fid) * fk + (pfiur * pfiu + pfidr * pfid) * f1k
+          temp11 = (fiuz * fiu + fidz * fid) * fk + (pfiuz * pfiu + pfidz * pfid) * f1k
+
+          raw_aka = raw_aka + temp1
+          raw_ro = raw_ro + temp2
+          raw_dj = raw_dj + temp3
+          raw_tau = raw_tau + temp4
+          raw_dro = raw_dro + temp5
+          raw_srfi = raw_srfi + temp6
+          raw_sfir = raw_sfir + temp7
+          raw_sfiz = raw_sfiz + temp8
+          raw_szfi = raw_szfi + temp9
+          raw_nablar = raw_nablar + temp10
+          raw_nablaz = raw_nablaz + temp11
+
+          If(local_k == k0) Then
+             block_aka = temp1
+             block_ro = piu_block * piu_block + pid_block * pid_block
+             block_dj = piur_block * pidz_block - pidr_block * piuz_block + &
+                  xlamy * piu_block * (piur_block - pidz_block) - &
+                  xlapy * pid_block * (pidr_block + piuz_block)
+             pw_t = piur_block * piur_block + pidr_block * pidr_block + &
+                  piuz_block * piuz_block + pidz_block * pidz_block
+             block_tau = pw_t + xlamy2 * piu_block * piu_block + xlapy2 * pid_block * pid_block
+             block_dro = pw_t + piu_block * piud2_block + pid_block * pidd2_block
+             block_srfi = piur_block * pid_block - pidr_block * piu_block
+             block_sfir = piu_block * pid_block * xlampy
+             block_sfiz = xlamy * piu_block * piu_block - xlapy * pid_block * pid_block
+             block_szfi = piuz_block * pid_block - pidz_block * piu_block
+             block_nablar = piur_block * piu_block + pidr_block * pid_block
+             block_nablaz = piuz_block * piu_block + pidz_block * pid_block
+
+             raw_aka = raw_aka - block_aka
+             raw_ro = raw_ro - half * (temp2 - block_ro)
+             raw_dj = raw_dj - half * (temp3 - block_dj)
+             raw_tau = raw_tau - half * (temp4 - block_tau)
+             raw_dro = raw_dro - half * (temp5 - block_dro)
+             raw_srfi = raw_srfi - half * (temp6 - block_srfi)
+             raw_sfir = raw_sfir - half * (temp7 - block_sfir)
+             raw_sfiz = raw_sfiz - half * (temp8 - block_sfiz)
+             raw_szfi = raw_szfi - half * (temp9 - block_szfi)
+             raw_nablar = raw_nablar - half * (temp10 - block_nablar)
+             raw_nablaz = raw_nablaz - half * (temp11 - block_nablaz)
+          End If
+       End Do
+
+       total_aka = total_aka + raw_aka
+       total_ro = total_ro + raw_ro
+       total_tau = total_tau + raw_tau
+       total_dro = total_dro + raw_dro
+       total_dj = total_dj + raw_dj
+       total_nablar = total_nablar + raw_nablar
+       total_nablaz = total_nablaz + raw_nablaz
+       total_szfi = total_szfi + raw_szfi
+       total_sfiz = total_sfiz + raw_sfiz
+       total_srfi = total_srfi + raw_srfi
+       total_sfir = total_sfir + raw_sfir
+       traced_blocks = traced_blocks + 1_ipr
+
+       Write(*,'(a,1x,a,1x,12(a,i0,1x),19(a,es24.16,1x))') '[GOGNY_DENSIT_BLOCK_POINT]', &
+            'source='//Trim(source), &
+            'iter=', iteration, 'densit_call=', densit_call, 'it=', it, 'ib=', ib, 'ihli=', point, &
+            'nd=', nd, 'k1=', k1, 'k2=', k2, 'imen=', imen, 'k0=', k0, 'keyblo=', keyblo(it), &
+            'state=', blo123d(it), &
+            'raw_ro=', raw_ro, 'raw_tau=', raw_tau, 'raw_dro=', raw_dro, 'raw_dj=', raw_dj, &
+            'raw_aka=', raw_aka, 'raw_nablar=', raw_nablar, 'raw_nablaz=', raw_nablaz, &
+            'raw_szfi=', raw_szfi, 'raw_sfiz=', raw_sfiz, 'raw_srfi=', raw_srfi, 'raw_sfir=', raw_sfir, &
+            'v_sum=', block_v_sum, 'u_sum=', block_u_sum, &
+            'v_abs=', block_v_abs, 'u_abs=', block_u_abs, &
+            'v_sq=', block_v_sq, 'u_sq=', block_u_sq, 'ft_abs=', block_ft_abs, 'ft_sq=', block_ft_sq
+    End Do
+
+    Write(*,'(a,1x,a,1x,5(a,i0,1x),11(a,es24.16,1x))') '[GOGNY_DENSIT_BLOCK_TOTAL]', &
+         'source='//Trim(source), &
+         'iter=', iteration, 'densit_call=', densit_call, 'it=', it, 'ihli=', point, 'blocks=', traced_blocks, &
+         'raw_ro=', total_ro, 'raw_tau=', total_tau, 'raw_dro=', total_dro, 'raw_dj=', total_dj, &
+         'raw_aka=', total_aka, 'raw_nablar=', total_nablar, 'raw_nablaz=', total_nablaz, &
+         'raw_szfi=', total_szfi, 'raw_sfiz=', total_sfiz, 'raw_srfi=', total_srfi, 'raw_sfir=', total_sfir
+    Call Flush(6)
+  End Subroutine gogny_densit_block_point_trace_from_qp
+
   Subroutine gogny_densit_point_trace_report(source, iteration, ihli, mirror_mode, densit_call, density_sums, norm_s, norm_sd, norm_piu, &
        trace_ro, trace_tau, trace_dro, trace_dj, trace_aka, trace_nablar, trace_nablaz, &
        trace_szfi, trace_sfiz, trace_srfi, trace_sfir)
@@ -686,14 +992,14 @@ Contains
     dj0 = trace_dj(point, 1) + trace_dj(point, 2)
     dj1 = trace_dj(point, 1) - trace_dj(point, 2)
 
-    Write(*,'(a,1x,a,1x,4(a,i0,1x),28(a,es24.16,1x))') '[GOGNY_GPU_DENSIT_POINT]', &
+    Write(*,'(a,1x,a,1x,4(a,i0,1x),29(a,es24.16,1x))') '[GOGNY_GPU_DENSIT_POINT]', &
          'source='//Trim(source), &
          'iter=', iteration, 'densit_call=', densit_call, 'ihli=', point, 'mirror_mode=', mirror_mode, &
          'sum_ro_n=', density_sums(1), 'sum_ro_p=', density_sums(2), &
          'sum_dro_n=', density_sums(3), 'sum_dro_p=', density_sums(4), &
          'norm_s_n=', norm_s(1), 'norm_s_p=', norm_s(2), &
          'norm_sd_n=', norm_sd(1), 'norm_sd_p=', norm_sd(2), &
-         'piu_n=', norm_piu(1), 'piu_p=', norm_piu(2), &
+         'piu_n=', norm_piu(1), 'piu_p=', norm_piu(2), 'wdcori=', wdcori(point), &
          'ro_n=', trace_ro(point, 1), 'ro_p=', trace_ro(point, 2), &
          'tau_n=', trace_tau(point, 1), 'tau_p=', trace_tau(point, 2), &
          'dro_n=', trace_dro(point, 1), 'dro_p=', trace_dro(point, 2), &

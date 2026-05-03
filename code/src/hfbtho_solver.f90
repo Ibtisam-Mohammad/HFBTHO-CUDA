@@ -8575,6 +8575,8 @@ Contains
     Real(pr), Allocatable :: block_density_block_u_abs(:,:), block_density_block_v_sq(:,:)
     Real(pr), Allocatable :: block_density_block_u_sq(:,:), block_density_block_norm_s(:,:)
     Real(pr) :: block_density_block_fraction
+    Character(Len=64) :: density_trace_ihli_env
+    Integer :: density_trace_env_len, density_trace_env_status, density_trace_read_status
     external dnrm2
 
     If(debug_solver >= 1) Call get_CPU_time('densit',0)
@@ -8588,7 +8590,18 @@ Contains
     ! The representative HFB-91 density probe must fire before the WEL-read flag is visible to field().
     block_density_trace_active = Any(nkblo_INI /= 0) .And. block_hfbdiag_wel_trace_is_enabled() .And. &
          (read_wel_broyden_trace_in_range(iiter) .Or. (iiter >= 38 .And. iiter <= 60))
+    block_density_trace_active = block_density_trace_active .Or. gogny_residual_point_trace_in_range(iiter)
     block_density_trace_ihli = 81
+    density_trace_ihli_env = ''
+    density_trace_env_len = 0
+    density_trace_env_status = 0
+    density_trace_read_status = 0
+    Call Get_Environment_Variable('HFBTHO_GOGNY_DENSITY_POINT_IHLI', density_trace_ihli_env, &
+         Length=density_trace_env_len, Status=density_trace_env_status)
+    If(density_trace_env_status == 0 .And. density_trace_env_len > 0) &
+         Read(density_trace_ihli_env(1:density_trace_env_len), *, Iostat=density_trace_read_status) &
+         block_density_trace_ihli
+    block_density_trace_ihli = Max(1_ipr, Min(block_density_trace_ihli, nghl))
     block_density_raw_ro = zero
     block_density_final_ro = zero
     block_density_norm_s = zero

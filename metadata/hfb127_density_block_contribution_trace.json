@@ -1,0 +1,265 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-127",
+  "created_utc": "2026-05-03T17:45:18Z",
+  "classification": "small D1S density kernel and mirror handoff excluded; active owner is upstream HFBdiag/QP trajectory with piu normalization drift",
+  "case": "cr50_d1s_n08_nocoul",
+  "force": "D1S",
+  "n_shells": 8,
+  "icou": 0,
+  "executable_provenance": {
+    "build_command": "make -C code/src all USE_GPU=1 -B",
+    "build_status": 0,
+    "pinned_executable": "audit_runs/hfb127_pinned_bin_20260503/hfbtho_gpu_verified",
+    "pinned_executable_sha256": "1ed7c1e35112328a9d224a0fbb0fab9b4786b606991b1421ab4f528ca517254f",
+    "required_string_checks_present": [
+      "[GOGNY_RESIDENCY]",
+      "[GOGNY_DENSIT_BLOCK_TOTAL]",
+      "[GOGNY_DENSIT_TRACE_ENV]",
+      "wdcori="
+    ],
+    "required_string_checks_absent": [
+      "Post-Fix Association"
+    ],
+    "hygiene_note": "A later unpinned blocking smoke was contaminated by the known small stale executable and is excluded. All accepted evidence in this file uses the pinned executable above."
+  },
+  "trace_controls": {
+    "density_producer_trace": {
+      "HFBTHO_GOGNY_DENSIT_POINT_TRACE": "1",
+      "HFBTHO_GOGNY_DENSIT_POINT_TRACE_START": "27",
+      "HFBTHO_GOGNY_DENSIT_POINT_TRACE_END": "30",
+      "HFBTHO_GOGNY_DENSITY_POINT_IHLI": "81"
+    },
+    "residual_point_trace": {
+      "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE": "1",
+      "HFBTHO_GOGNY_RESIDUAL_POINT_IDX": "1",
+      "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START": "27",
+      "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END": "30"
+    },
+    "xmix_trace": {
+      "HFBTHO_GOGNY_XMIX_TRACE": "1",
+      "HFBTHO_GOGNY_XMIX_TRACE_START": "27",
+      "HFBTHO_GOGNY_XMIX_TRACE_END": "30"
+    }
+  },
+  "source_changes": {
+    "code/src/hfbtho_densit_gpu.f90": [
+      "Made HFBTHO_GOGNY_DENSIT_POINT_TRACE initialization explicit and emitted trace configuration diagnostics.",
+      "Added default-off resident-QP host reconstruction of one selected density mesh point by block, using CPU-order density formulas and reporting GOGNY_DENSIT_BLOCK_POINT/GOGNY_DENSIT_BLOCK_TOTAL.",
+      "Added wdcori to GOGNY_GPU_DENSIT_POINT so raw block totals can be normalized directly."
+    ],
+    "code/src/hfbtho_solver.f90": [
+      "Allowed CPU densit() block/QP traces to fire under the residual-point trace window and to honor HFBTHO_GOGNY_DENSITY_POINT_IHLI."
+    ],
+    "code/src/hfbtho_gpu_kernels.cu": [
+      "Corrected finite-temperature density occupation lookup to use the isospin-local ka offset rather than the neutron d_ka slot.",
+      "Corrected blocked finite-temperature density subtraction to apply blocking whenever a blocked state is selected and to subtract the already temperature-weighted aka contribution."
+    ]
+  },
+  "validation": {
+    "pinned_cpu_trace": {
+      "run": "audit_runs/hfb127_block_density_cpu_pinned_b_20260503/cpu-gogny/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.5,
+      "energy": -542.724908,
+      "rows": 62,
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "gpu_shape": "tiny_bursts",
+      "trace_markers": [
+        "GOGNY_CPU_DENSIT_QP_INPUT",
+        "BLOCK_DENSITY_POINT",
+        "BLOCK_DENSITY_QP_BLOCK",
+        "GOGNY_DENSITY_POINT"
+      ]
+    },
+    "pinned_gpu_trace": {
+      "run": "audit_runs/hfb127_block_density_gpu_pinned_20260503/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.1,
+      "energy": -542.724909,
+      "reference_energy": -542.724908,
+      "energy_diff": -0.000001,
+      "rows": "58/62",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.180,
+      "transfer_d2h_mib": 15.666,
+      "top_transfers": [
+        "D2H:densit.ro:1.4MiB/58x",
+        "D2H:densit.tau:1.4MiB/58x",
+        "D2H:densit.dro:1.4MiB/58x"
+      ],
+      "trace_markers": [
+        "GOGNY_DENSIT_TRACE_CONFIG",
+        "GOGNY_DENSIT_QP_INPUT",
+        "GOGNY_DENSIT_BLOCK_POINT",
+        "GOGNY_DENSIT_BLOCK_TOTAL",
+        "GOGNY_GPU_DENSIT_POINT",
+        "GOGNY_DENSITY_POINT"
+      ]
+    },
+    "pinned_finite_temperature_smoke": {
+      "case": "cr50_d1s_n08_temp_t15",
+      "run": "audit_runs/hfb127_finite_temp_kernel_pinned_20260503/gpu-audit/cr50_d1s_n08_temp_t15",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.3,
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "rows": "31/31",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 11.274,
+      "transfer_d2h_mib": 1.220,
+      "top_transfers": [
+        "H2D:expect_fr.rk:4.9MiB/30x",
+        "H2D:expect_fr.ak:4.9MiB/30x",
+        "H2D:gamdel.brout_cpu_prefinite:1.2MiB/30x"
+      ],
+      "interpretation": "This is a regression smoke for the finite-temperature density-kernel index fix, not a finite-temperature residency or promotion claim."
+    },
+    "pinned_blocking_smoke": {
+      "case": "cr51_d1s_n08_blockn_specific",
+      "run": "audit_runs/hfb127_blocking_kernel_pinned_20260503/gpu-audit/cr51_d1s_n08_blockn_specific",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.2,
+      "energy": -552.739449,
+      "reference_energy": -552.739449,
+      "rows": "106/106",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "interpretation": "This is a zero-temperature blocking fallback guardrail. It does not validate finite-temperature blocking residency."
+    }
+  },
+  "physics_findings": {
+    "selected_point": {
+      "residual_idx": 1,
+      "component": "neutron particle-hole",
+      "block": 1,
+      "n1": 1,
+      "n2": 1,
+      "ihli": 81
+    },
+    "resident_qp_reconstruction_to_gpu_density": {
+      "iterations": [27, 28, 29, 30],
+      "normalization": {
+        "ro_tau": "raw * piu * wdcori",
+        "dro_dj_nablar_nablaz": "raw * 2 * piu * wdcori",
+        "aka": "raw * 0.5 * piu * wdcori"
+      },
+      "max_abs_delta": 5.551115e-17,
+      "max_delta_location": {
+        "iteration": 27,
+        "isospin": 1,
+        "field": "tau"
+      },
+      "interpretation": "The resident QP reconstruction reproduces the GPU density point to roundoff. The density kernel arithmetic/order is excluded as the current small-D1S row-tail owner."
+    },
+    "gpu_density_producer_to_field_consumer": {
+      "max_abs_delta_for_ro_tau_dro_dj_rho_dj_combinations": 0.0,
+      "interpretation": "The normalized GPU density point consumed by field() is exactly the point produced by compute_densit_gpu(); repeated density D2H remains a performance/residency blocker, not the first correctness owner."
+    },
+    "cpu_vs_gpu_density_point_deltas": {
+      "iteration_29_top_deltas": {
+        "rho1": 8.970e-13,
+        "ro_p": -6.864e-13,
+        "tau_p": -5.080e-13,
+        "tau_n": 4.796e-13,
+        "rho0": -4.758e-13,
+        "dro_p": 2.511e-13
+      },
+      "iteration_30_top_deltas": {
+        "rho1": 4.743e-12,
+        "ro_p": -3.418e-12,
+        "tau_n": 2.888e-12,
+        "tau_p": -2.394e-12,
+        "rho0": -2.094e-12,
+        "dj1": -1.507e-12
+      }
+    },
+    "cpu_vs_gpu_qp_aggregate_deltas_iteration_30": {
+      "neutron": {
+        "rv_abs": 2.806e-10,
+        "ru_abs": 2.418e-09,
+        "rv_sq": -5.308e-12,
+        "ru_sq": 5.116e-12
+      },
+      "proton": {
+        "rv_abs": 2.507e-09,
+        "ru_abs": 1.449e-08,
+        "rv_sq": 6.272e-10,
+        "ru_sq": -6.270e-10
+      },
+      "metadata": {
+        "Kpwi_sum_delta": 0,
+        "Kqp_sum_delta": 0
+      }
+    },
+    "ro_delta_decomposition": {
+      "iteration_29": {
+        "neutron": {
+          "total": 2.106e-13,
+          "raw_shape_term": 2.032e-13,
+          "piu_normalization_term": 7.441e-15,
+          "delta_piu": 1.750e-13
+        },
+        "proton": {
+          "total": -6.863e-13,
+          "raw_shape_term": 1.341e-13,
+          "piu_normalization_term": -8.204e-13,
+          "delta_piu": -1.969e-11
+        }
+      },
+      "iteration_30": {
+        "neutron": {
+          "total": 1.325e-12,
+          "raw_shape_term": 1.290e-12,
+          "piu_normalization_term": 3.458e-14,
+          "delta_piu": 8.131e-13
+        },
+        "proton": {
+          "total": -3.418e-12,
+          "raw_shape_term": 9.373e-13,
+          "piu_normalization_term": -4.356e-12,
+          "delta_piu": -1.045e-10
+        }
+      },
+      "interpretation": "The neutron local density drift is mainly raw block-shape amplitude drift, while the proton final ro drift is dominated by piu normalization drift. Both are upstream of density kernel arithmetic."
+    },
+    "dominant_iteration_30_raw_ro_blocks": {
+      "neutron": [
+        {"block": 1, "normalized_ro_delta": 7.78e-13, "cpu_raw_fraction": 0.6678},
+        {"block": 2, "normalized_ro_delta": 1.95e-13, "cpu_raw_fraction": 0.1457},
+        {"block": 3, "normalized_ro_delta": 1.21e-13, "cpu_raw_fraction": 0.0356},
+        {"block": 4, "normalized_ro_delta": 1.09e-13, "cpu_raw_fraction": 0.1254}
+      ],
+      "proton": [
+        {"block": 1, "normalized_ro_delta": 4.29e-13, "cpu_raw_fraction": 0.6750},
+        {"block": 2, "normalized_ro_delta": 2.03e-13, "cpu_raw_fraction": 0.1431},
+        {"block": 4, "normalized_ro_delta": 1.60e-13, "cpu_raw_fraction": 0.1232},
+        {"block": 3, "normalized_ro_delta": 5.85e-14, "cpu_raw_fraction": 0.0342}
+      ],
+      "interpretation": "Block 1 carries most of the local raw ro drift because it carries most of the density weight, but the drift is not a single exotic block pathology."
+    }
+  },
+  "decision": {
+    "hfb108_unblocked": false,
+    "promotion_claim": false,
+    "speedup_claim": false,
+    "excluded_first_owners": [
+      "GPU density kernel arithmetic/order for the tested point",
+      "density D2H/mirror corruption",
+      "field() local EDF density algebra",
+      "local finite-range pack/Gogny accumulation from same-state shadows",
+      "Broyden arithmetic",
+      "Kpwi/Kqp metadata sums"
+    ],
+    "remaining_owner_hypothesis": "The first actionable owner is the upstream HFBdiag/QP amplitude trajectory, including selected-block current-lambda/eigenvector ordering and global particle-number normalization piu. The next trace should compare affected HFBdiag/QP columns and normalization sums in CPU order before attempting a policy or promotion decision."
+  }
+}

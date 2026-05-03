@@ -2036,7 +2036,7 @@ __global__ void k_densit(
         int K = K_local + 1; // 1-based index within block (1..imen)
         
         // Global K index ?
-        int K_global_abs = d_ka[ib_idx] + K; 
+        int K_global_abs = ka_val + K;
         
         double occ = 1.0;
         double fk = 1.0;
@@ -2196,8 +2196,8 @@ __global__ void k_densit(
         double temp11 = (sum_fiz*sum_fiu+sum_fidz*sum_fid)*fk + (sum_pfiz*sum_pfiu+sum_pfidz*sum_pfid)*f1k;
         my_tnablazihil += temp11;
 
-        if (blocked_k0 > 0 && K == blocked_k0 && switch_temp == 0) {
-            double block_aka = sum_pfiu*sum_fiu + sum_pfid*sum_fid;
+        if (blocked_k0 > 0 && K == blocked_k0) {
+            double block_aka = temp1;
             double block_ro = sum_pfiu*sum_pfiu + sum_pfid*sum_pfid;
             double block_dj = term_u_j;
             double block_tau = xlamy2*sum_pfiu*sum_pfiu + xlapy2*sum_pfid*sum_pfid
