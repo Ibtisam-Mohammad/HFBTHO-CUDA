@@ -1,0 +1,227 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-101",
+  "created_utc": "2026-05-03T04:25:00Z",
+  "classification": "row-1B selected-scalar/current-lambda A/B rejected; HFB-101 remains active",
+  "source_change": {
+    "changed_solver_source": false,
+    "parent_commit": "dc66e999d9f6947fa048674394f462b522bb19a4",
+    "files_changed": [],
+    "semantics": "No solver source was changed in this slice. Existing default-off HFB-101 gates were combined to test whether selected PN sums plus ALambda selected-scalar substitution, with and without delayed ALast restoration, repair the remaining row-1B/current-lambda trajectory after the stop-lambda guard."
+  },
+  "build": {
+    "command": "git diff --check && make -C code/src all USE_GPU=1 -B",
+    "result": "passed with existing CUDA unused-variable warnings",
+    "notes": "An initial guarded run before rebuild was excluded because the tracked generated executable was stale relative to committed source. The rebuild regenerated code/src/hfbtho_gpu; generated executable evidence is not committed and was restored before commit."
+  },
+  "validation": {
+    "excluded_stale_executable_run": {
+      "command": "python tools/gpu_serial_run.py --name hfb101-row1b-combo-v1-cr51-guarded -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_row1b_combo_v1_cr51_guarded_20260503",
+      "output_root": "audit_runs/hfb101_row1b_combo_v1_cr51_guarded_20260503",
+      "reason_excluded": "Ran before rebuilding the generated executable from the current source. It produced 123/106 rows and is not used as physics or residency evidence."
+    },
+    "rebuilt_guarded_cr51": {
+      "command": "python tools/gpu_serial_run.py --name hfb101-row1b-combo-v1-rebuilt-cr51-guarded -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_row1b_combo_v1_rebuilt_cr51_guarded_20260503",
+      "output_root": "audit_runs/hfb101_row1b_combo_v1_rebuilt_cr51_guarded_20260503",
+      "status": "ended_without_errors",
+      "elapsed_sec": 8.2,
+      "energy_diff": 0.0,
+      "rows": "106/106",
+      "row_status": 0,
+      "gpu_shape": "tiny_bursts",
+      "active10_pct": 0.0,
+      "max_mem_mib": 2652,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "final_observables": "clean versus CPU",
+      "component_status": "clean versus CPU",
+      "fatal_or_nan_markers": []
+    },
+    "selected_pn_sums_plus_scalar_alambda_optin": {
+      "command": "python tools/gpu_serial_run.py --name hfb101-row1b-combo-v1-cr51-optin -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_METADATA=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_PN_SUMS=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_SCALAR_ALAMBDA=1 HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD=1 HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD_MIN_ITER=42 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_CONVERGENCE_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_row1b_combo_v1_cr51_optin_20260503",
+      "output_root": "audit_runs/hfb101_row1b_combo_v1_cr51_optin_20260503",
+      "status": "ended_without_errors",
+      "elapsed_sec": 27.0,
+      "speedup_vs_cpu": 0.341,
+      "energy_diff": 0.0,
+      "rows": "130/106",
+      "row_status": 1,
+      "first_diff": {
+        "line": 64,
+        "row": "1B",
+        "cpu_si": 1.09045831,
+        "optin_si": 1.09046364,
+        "cpu_energy": -511.190010,
+        "optin_energy": -511.190112
+      },
+      "tail_candidate": "66N",
+      "tail_reference": "42N",
+      "gpu_shape": "sustained",
+      "active10_pct": 77.8,
+      "max_mem_mib": 2746,
+      "h2d_mib": 9.151,
+      "d2h_mib": 2.242,
+      "final_observables": {
+        "overall_max_abs_diff_vs_cpu": 0.000345,
+        "dominant_diff": "current neutron lambda_ala",
+        "lambda_ala_max_abs_diff": 0.000345,
+        "lambda_alast_max_abs_diff": 0.0
+      },
+      "component_status": "total energy, finite-range direct/exchange/total/pairing, pairing energy, Coulomb components, particle numbers, radii, beta2, spin-orbit, entropy, and total energy clean at printed precision",
+      "fatal_or_nan_markers": []
+    },
+    "selected_pn_sums_plus_scalar_alambda_alast_optin": {
+      "command": "python tools/gpu_serial_run.py --name hfb101-row1b-combo-alast-v1-cr51-optin -- env <selected_pn_sums_plus_scalar_alambda_optin plus HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_SCALAR_ALAST=1> python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb101_row1b_combo_alast_v1_cr51_optin_20260503",
+      "output_root": "audit_runs/hfb101_row1b_combo_alast_v1_cr51_optin_20260503",
+      "status": "ended_without_errors",
+      "elapsed_sec": 22.6,
+      "speedup_vs_cpu": 0.407,
+      "energy_diff": 0.0,
+      "rows": "124/106",
+      "row_status": 1,
+      "first_diff": {
+        "line": 64,
+        "row": "1B",
+        "cpu_si": 1.09045831,
+        "optin_si": 1.09046364,
+        "cpu_energy": -511.190010,
+        "optin_energy": -511.190112
+      },
+      "tail_candidate": "60N",
+      "tail_reference": "42N",
+      "gpu_shape": "sustained",
+      "active10_pct": 72.7,
+      "max_mem_mib": 2746,
+      "h2d_mib": 9.126,
+      "d2h_mib": 1.917,
+      "final_observables": {
+        "overall_max_abs_diff_vs_cpu": 0.000345,
+        "dominant_diff": "current neutron lambda_ala",
+        "lambda_ala_max_abs_diff": 0.000345,
+        "lambda_alast_max_abs_diff": 0.0
+      },
+      "component_status": "total energy, finite-range direct/exchange/total/pairing, pairing energy, Coulomb components, particle numbers, radii, beta2, spin-orbit, entropy, and total energy clean at printed precision",
+      "fatal_or_nan_markers": []
+    },
+    "truth_set_compare": {
+      "selected_pn_sums_plus_scalar_alambda_command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_row1b_combo_v1_cr51_optin_20260503/suite_summary.tsv",
+      "selected_pn_sums_plus_scalar_alambda_result": "ended_without_errors; rows 130/106; row_status=1; energy_diff=0; speedup=0.341; H2D/D2H 9.151/2.242 MiB",
+      "selected_pn_sums_plus_scalar_alambda_alast_command": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/suite_summary.tsv --candidate-summary audit_runs/hfb101_row1b_combo_alast_v1_cr51_optin_20260503/suite_summary.tsv",
+      "selected_pn_sums_plus_scalar_alambda_alast_result": "ended_without_errors; rows 124/106; row_status=1; energy_diff=0; speedup=0.407; H2D/D2H 9.126/1.917 MiB"
+    },
+    "observable_compare": {
+      "selected_pn_sums_plus_scalar_alambda_command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb101_row1b_combo_v1_rebuilt_cr51_guarded_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb101_row1b_combo_v1_cr51_optin_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+      "selected_pn_sums_plus_scalar_alambda_overall_max_abs_diff_vs_cpu": 0.000345,
+      "selected_pn_sums_plus_scalar_alambda_alast_command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb101_row1b_combo_v1_rebuilt_cr51_guarded_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb101_row1b_combo_alast_v1_cr51_optin_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+      "selected_pn_sums_plus_scalar_alambda_alast_overall_max_abs_diff_vs_cpu": 0.000345
+    },
+    "transfer_status": {
+      "selected_pn_sums_plus_scalar_alambda_top_transfers": [
+        "H2D hfb101.pack_geometry.qhla 2.014 MiB/1x",
+        "H2D hfb101.pack_geometry.fi2d 2.014 MiB/1x",
+        "H2D hfb101.pack_geometry.fi1z 2.014 MiB/1x",
+        "H2D hfb101.pack_geometry.fi1r 2.014 MiB/1x",
+        "D2H hfbdiag.qp_eigenvalues 0.980 MiB/13347x",
+        "D2H hfbdiag.pn 0.979 MiB/13330x"
+      ],
+      "selected_pn_sums_plus_scalar_alambda_small_bridges": [
+        "D2H hfb101.no_takeover.qp_pn 0.021 MiB/168x",
+        "D2H hfb101.no_takeover.qp_eigenvalues 0.021 MiB/168x",
+        "D2H hfb101.selected_qp_column_v 0.021 MiB/168x",
+        "D2H hfb101.selected_qp_column_u 0.021 MiB/168x",
+        "D2H hfbdiag.qp_v_columns 0.019 MiB/17x",
+        "D2H hfbdiag.qp_u_columns 0.019 MiB/17x"
+      ],
+      "selected_pn_sums_plus_scalar_alambda_alast_top_transfers": [
+        "H2D hfb101.pack_geometry.qhla 2.014 MiB/1x",
+        "H2D hfb101.pack_geometry.fi2d 2.014 MiB/1x",
+        "H2D hfb101.pack_geometry.fi1z 2.014 MiB/1x",
+        "H2D hfb101.pack_geometry.fi1r 2.014 MiB/1x",
+        "D2H hfbdiag.qp_eigenvalues 0.821 MiB/11183x",
+        "D2H hfbdiag.pn 0.819 MiB/11166x"
+      ],
+      "selected_pn_sums_plus_scalar_alambda_alast_small_bridges": [
+        "D2H hfbdiag.qp_v_columns 0.019 MiB/17x",
+        "D2H hfbdiag.qp_u_columns 0.019 MiB/17x",
+        "D2H hfb101.no_takeover.qp_pn 0.019 MiB/156x",
+        "D2H hfb101.no_takeover.qp_eigenvalues 0.019 MiB/156x",
+        "D2H hfb101.selected_qp_column_v 0.019 MiB/156x",
+        "D2H hfb101.selected_qp_column_u 0.019 MiB/156x"
+      ]
+    }
+  },
+  "row1b_selected_scalar_context": {
+    "guarded_cpu_context_from_prior_trace": {
+      "source": "metadata/hfb101_selected_pn_sums_split_probe.json",
+      "iter": 1,
+      "inner": 20,
+      "selected": 2,
+      "blok_idx": 67,
+      "sel_er": -9.608854860423092,
+      "sel_dr": 3.817630087460016,
+      "sel_uk": 0.5,
+      "sumnz": -2.100820900e-06,
+      "ala": -9.60885165964098,
+      "alast": -9.608848458858867
+    },
+    "selected_pn_sums_plus_scalar_alambda_context": {
+      "source": "audit_runs/hfb101_row1b_combo_v1_cr51_optin_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/run.log",
+      "iter": 1,
+      "inner": 20,
+      "selected": 2,
+      "blok_idx": 67,
+      "selected_eqp": 3.8176355146583201,
+      "pn_raw": 0.9535874843157129,
+      "pn_corrected": 0.49999999999999972,
+      "sumnz": -2.0735866712584539e-07,
+      "raw_er": -13.072112256151978,
+      "raw_dr": 1.6062838153977361,
+      "raw_uk": 0.9535874843157129,
+      "alambda_er": -9.6088488778955981,
+      "alambda_dr": 3.8176355146583201,
+      "alambda_uk": 0.49999999999999972,
+      "ala_before": -9.6088488778955998,
+      "al_out": -9.608848246038157
+    },
+    "selected_pn_sums_plus_scalar_alambda_alast_context": {
+      "source": "audit_runs/hfb101_row1b_combo_alast_v1_cr51_optin_20260503/gpu-audit/cr51_d1s_n08_blockn_specific/run.log",
+      "iter": 1,
+      "inner": 20,
+      "selected": 2,
+      "blok_idx": 67,
+      "selected_eqp": 3.8176355146583201,
+      "pn_corrected": 0.49999999999999972,
+      "sumnz": -2.0735866712584539e-07,
+      "alambda_er": -9.6088488778955981,
+      "alambda_dr": 3.8176355146583201,
+      "alambda_uk": 0.49999999999999972,
+      "ala_after": -9.6088485619668784,
+      "al_out": -9.608848246038157,
+      "alast": -9.608848246038157
+    }
+  },
+  "interpretation": {
+    "accepted": false,
+    "decision": "Rejected as HFB-101 completion or promotion evidence. Combining selected PN sums-only with ALambda selected-scalar substitution keeps final energy/components clean and improves the final current lambda_ala observable relative to the stop-lambda guard, but strict rows still fail at row 1B and the convergence tail worsens to 66N. Adding ALast handling aligns lambda_alast and reduces the tail to 60N, but row 1B still fails with the same si/energy drift and runtime remains slower than CPU.",
+    "causal_result": "The remaining row-1B drift is not repaired by feeding CPU-compatible selected PN only to sums, by substituting selected er/dr/uk only during ALambda, or by delaying raw-scalar restoration through ALast. The first B row still sees a tiny selected-scalar/current-lambda trajectory mismatch: the opt-in corrected ALambda scalar is built from resident selected_eqp=3.8176355146583201, while prior guarded evidence has sel_dr=3.817630087460016 and sel_er=-9.608854860423092. This O(5e-06) selected scalar/current-lambda difference is enough to fail the strict row gate at 1B.",
+    "excluded_by_this_slice": [
+      "selected-PN sums plus ALambda selected-scalar substitution as a complete repair",
+      "selected-scalar ALast handling as a complete repair",
+      "stop-lambda guard as completion evidence",
+      "broad full-column QP D2H or host allhfb restoration"
+    ],
+    "still_excluded_by_prior_evidence": [
+      "old intrusive 42..47 n_pair=3036 repair direction",
+      "selected offset/canonical metadata publication",
+      "lambda_alast as the primary remaining blocker",
+      "geometry/mapping",
+      "RK/AK arithmetic",
+      "density normalization",
+      "field preserve/upload",
+      "row-energy expectation math",
+      "local/gamdel producer parity",
+      "B-iteration Broyden ownership as first row-1B cause"
+    ],
+    "next_blocker": "The next bounded HFB-101 slice should target the resident selected-QP scalar/eigenvalue/current-lambda publication before the first blocked B row. A valid repair must make the row-1B selected scalar/current lambda CPU-compatible without restoring host allhfb or broad full-column QP D2H. If no resident CPU-compatible scalar source exists without the broad bridge, record that as the precise source-level blocker for the no-takeover reduced-transfer path."
+  }
+}
