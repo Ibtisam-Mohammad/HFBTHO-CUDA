@@ -1,0 +1,54 @@
+{
+  "issue": "HFB-114",
+  "title": "Create concrete HFB-108 small-D1S finite-range expect blocker",
+  "created_utc": "2026-05-03T10:42:00Z",
+  "classification": "workflow split; no solver code or validation",
+  "source_issue": {
+    "identifier": "HFB-113",
+    "state": "Done",
+    "metadata": "metadata/hfb113_small_gogny_expect_probe.json",
+    "summary": "HFB-113 rejects the current Cr50 D1S publication preflight and rejects the simple default-off small finite-range device expect takeover. Guarded GPU remains row/tail rejected with iterative density D2H; the opt-in collapses density D2H but is physics-wrong."
+  },
+  "blocked_campaign": {
+    "identifier": "HFB-108",
+    "state": "Blocked",
+    "reason": "The smallest current-source Cr50 publication preflight still lacks strict-row-clean, component-clean, transfer-resident evidence."
+  },
+  "created_issue": {
+    "identifier": "HFB-115",
+    "id": "fd6f5be6-704d-419d-92fa-22637f785e91",
+    "title": "Implement coherent small-D1S finite-range device expect owner",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-115/implement-coherent-small-d1s-finite-range-device-expect-owner",
+    "state_at_creation": "Ready",
+    "priority": 0,
+    "relation": {
+      "type": "blocks",
+      "target": "HFB-108",
+      "linear_relation_id": "91bedfe2-503f-442d-b877-77a2c4b0cfb0"
+    }
+  },
+  "hfb115_scope": {
+    "goal": "Implement a coherent small-D1S finite-range device expect owner for the Cr50 publication preflight gate, or explicitly classify the small-D1S path as a non-promoted CPU-owned publication boundary with exact first-divergence evidence.",
+    "starting_evidence": [
+      "metadata/hfb113_small_gogny_expect_probe.json",
+      "audit_runs/hfb113_cr50_small_expect_20260503",
+      "audit_runs/hfb113_cr50_guarded_20260503"
+    ],
+    "required_first_step": "Identify the first CPU/GPU component divergence in the failed HFBTHO_HFB113_SMALL_GOGNY_EXPECT=1 trajectory before adding another gate.",
+    "validation_gate": "Fresh Cr50 D1S no-Coulomb CPU baseline, serialized guarded GPU, and serialized candidate GPU. No Sn120/Zr100/heavy HFB-108 campaign runs until Cr50 passes or is classified as non-promoted CPU-owned boundary."
+  },
+  "commands_run": {
+    "git_status": "git status --short",
+    "metadata_read": "python -m json.tool metadata/hfb113_small_gogny_expect_probe.json",
+    "linear_queries": "Queried HFB-114, HFB-113, HFB-108 states and created/linked HFB-115 through Linear GraphQL."
+  },
+  "validation": {
+    "gpu_validation_run": false,
+    "reason": "HFB-114 is a workflow split issue only. HFB-113 already contains the current Cr50 CPU/GPU evidence; no solver behavior changed."
+  },
+  "decision": {
+    "hfb108_full_campaign_allowed": false,
+    "new_active_implementation_issue": "HFB-115",
+    "promotion_claim": false
+  }
+}

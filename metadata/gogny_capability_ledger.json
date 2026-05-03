@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-113",
-  "updated_utc": "2026-05-03T10:18:00Z",
+  "latest_issue": "HFB-114",
+  "updated_utc": "2026-05-03T10:42:00Z",
+  "latest_hfb114_evidence": {
+    "metadata": "metadata/hfb114_hfb108_small_d1s_expect_split.json",
+    "classification": "concrete HFB-108 blocker split created",
+    "summary": "HFB-114 converts the HFB-113 rejection into a concrete implementation blocker instead of sending work back to HFB-108 or another generic discovery issue. HFB-115 (`Implement coherent small-D1S finite-range device expect owner`) was created as a priority-0 Ready issue and linked as blocking HFB-108. HFB-115 starts from `metadata/hfb113_small_gogny_expect_probe.json` and the failed HFB-113 opt-in artifacts, must identify the first CPU/GPU component divergence in the failed `HFBTHO_HFB113_SMALL_GOGNY_EXPECT=1` trajectory, and must validate only the fresh Cr50 D1S no-Coulomb CPU/guarded/candidate gate before any long campaign. HFB-108 remains Blocked and no default promotion or new GPU validation is claimed by HFB-114."
+  },
   "latest_hfb113_evidence": {
     "metadata": "metadata/hfb113_small_gogny_expect_probe.json",
     "classification": "small D1S finite-range device expect takeover rejected; HFB-108 remains blocked",
