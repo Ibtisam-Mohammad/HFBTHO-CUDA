@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-111",
-  "updated_utc": "2026-05-03T09:12:04Z",
+  "latest_issue": "HFB-112",
+  "updated_utc": "2026-05-03T09:14:53Z",
+  "latest_hfb112_evidence": {
+    "metadata": "metadata/hfb112_hfb108_preflight_scope.json",
+    "classification": "HFB-108 preflight scope synthesis; no campaign or promotion",
+    "summary": "HFB-112 synthesizes the current publication gate before HFB-108. Strict Gogny coverage is represented (`Coverage gaps: 0/25`), but dry-run planning still resolves 37 cases with 29 fallback_expected under both stable-core and stream4-fast-large-candidate. The preflight classifies fallback-boundary workflows, blocked HFB-109/HFB-101/HFB-91 blocking evidence, non-D1S, READ/WEL/restart, constraints, neck/fission, THO/projection, finite-temperature, Coulomb variants, and final-only reporting. The smallest HFB-108 preflight starts with coverage/dry-run review and a serialized current-source Cr50 gate before any Sn120/Zr100/heavy campaign. No solver code changed, no GPU validation or long campaign was run, and no default publication promotion is claimed."
+  },
   "latest_hfb111_evidence": {
     "metadata": "metadata/hfb111_hfb108_preflight_split.json",
     "classification": "HFB-108 prerequisite preflight split; no promotion",
@@ -188,12 +193,13 @@
     "full_publication_promotion_ready": false,
     "full_serialized_campaign_executed": false,
     "preflight_issue": "HFB-112",
-    "preflight_metadata": "metadata/hfb111_hfb108_preflight_split.json",
+    "preflight_metadata": "metadata/hfb112_hfb108_preflight_scope.json",
     "hfb108_state_requirement": "HFB-108 remains Backlog until HFB-112 completes and is reviewed.",
-    "dry_run_cases": 35,
-    "dry_run_fallback_expected_cases": 27,
+    "preflight_decision": "Do not launch HFB-108 from coverage readiness alone. Current dry-run planning has 37 cases with 29 fallback_expected; HFB-108 needs fallback scoping plus a current-source Cr50 serialized preflight before long cases.",
+    "dry_run_cases": 37,
+    "dry_run_fallback_expected_cases": 29,
     "accepted_speedup_scope": "Reviewed opt-in large even-even D1S evidence only.",
-    "remaining_gate": "Strict neck/fission and THO/projection coverage slots are represented after HFB-104/HFB-105; HFB-112 must synthesize non-promoted fallback/row-drift residency boundaries and define the smallest safe preflight before HFB-108 can launch or publish a final full-suite promotion campaign."
+    "remaining_gate": "Strict neck/fission and THO/projection coverage slots are represented after HFB-104/HFB-105; HFB-112 records the required synthesis and smallest safe preflight. HFB-108 must remain Backlog until the current-source Cr50 preflight row/timing/transfer gate and fallback-boundary scope are reviewed."
   },
   "coulomb_gaussian_localization": {
     "issue": "HFB-48",

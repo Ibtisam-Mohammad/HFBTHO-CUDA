@@ -1,0 +1,189 @@
+{
+  "issue": "HFB-112",
+  "title": "Preflight HFB-108 publication promotion scope",
+  "created_utc": "2026-05-03T09:14:53Z",
+  "purpose": "Define the smallest safe HFB-108 publication preflight before any long all-Gogny campaign is launched.",
+  "linear": {
+    "identifier": "HFB-112",
+    "id": "753307b7-89d0-4398-941c-3b77fc71d532",
+    "state": "In Progress",
+    "parent": "HFB-108",
+    "blocks": "HFB-108",
+    "hfb108_required_state_while_open": "Backlog"
+  },
+  "commands_run": {
+    "coverage": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny > /tmp/hfb112_coverage.txt && rg 'Coverage gaps|missing_case|missing_reference|force-family|physics-variant|large-even-even|small-even-even|final-observables|neck-fission|tho-projection' /tmp/hfb112_coverage.txt",
+    "stable_core_dry_run": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --dry-run --output-root /tmp/hfb112_stable_core_dryrun_20260503",
+    "stream4_dry_run": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stream4-fast-large-candidate --dry-run --output-root /tmp/hfb112_stream4_dryrun_20260503"
+  },
+  "coverage_result": {
+    "coverage_gaps": "0/25",
+    "strict_gogny_targets_ready": true,
+    "notes": [
+      "force families D1, D1p, D1S, D1N, and READ are represented",
+      "physics variants small-even-even, large-even-even, deformed-constrained, neck-fission, odd-neutron, odd-proton, odd-odd, finite-temperature, restart, weak-pairing, tho-projection, and final-observables are represented",
+      "coverage readiness is not residency or promotion evidence"
+    ]
+  },
+  "dry_run_result": {
+    "stable_core": {
+      "cases": 37,
+      "fallback_expected": 29,
+      "support_tier_counts": {
+        "branch-specific-gpu-audit-required": 2,
+        "promoted-default-gpu": 4,
+        "runtime-fallback-expected": 4,
+        "stable-large-with-experimental-fast-option": 2,
+        "unpromoted-runtime-fallback": 25
+      },
+      "non_fallback_candidates": [
+        "cr50_d1s_n08_nocoul_data",
+        "cr50_d1s_n08_restart_scratch",
+        "cr50_d1s_n08_icou_m5",
+        "cr50_d1s_n08_icou_p1",
+        "cr50_d1s_n08_icou_p2",
+        "pb208_coul_exact",
+        "sn120_n20_gogny_data",
+        "zr100_n20_gogny_nocoul"
+      ],
+      "plan_path": "/tmp/hfb112_stable_core_dryrun_20260503/campaign_plan.tsv"
+    },
+    "stream4_fast_large_candidate": {
+      "cases": 37,
+      "fallback_expected": 29,
+      "support_tier_counts": {
+        "branch-specific-gpu-audit-required": 2,
+        "promoted-default-gpu": 4,
+        "runtime-fallback-expected": 4,
+        "stable-large-with-experimental-fast-option": 2,
+        "unpromoted-runtime-fallback": 25
+      },
+      "large_candidate_mode": "sn120_n20_gogny_data and zr100_n20_gogny_nocoul resolve to gpu-large-device-expect-audit",
+      "plan_path": "/tmp/hfb112_stream4_dryrun_20260503/campaign_plan.tsv"
+    }
+  },
+  "workflow_classification": [
+    {
+      "class": "small even-even D1S default-like cases",
+      "hfb108_scope": "requires preflight before campaign",
+      "basis": "HFB-107 current-source Cr50 preflight rejected promotion: standard Cr50 GPU was 85/58 rows with extra 83N tail, slower than CPU, and had density D2H; broad-manifest Cr50 data also failed strict rows.",
+      "required_before_promotion": "Repair or explicitly accept the current-source Cr50 row-tail policy and density mirror D2H boundary, then rerun the small serialized gate."
+    },
+    {
+      "class": "large even-even D1S candidates",
+      "hfb108_scope": "candidate only after small preflight passes",
+      "basis": "Accepted speedup evidence is limited to reviewed opt-in Zr100/Sn120 paths, but HFB-107 blocks a long campaign because the small current-source gate failed.",
+      "required_before_promotion": "Run Sn120/Zr100/heavy cases one at a time only after Cr50 preflight passes, with rows, final observables, components, timing, memory, transfer, and residency markers."
+    },
+    {
+      "class": "blocking odd-A and odd-odd cases",
+      "hfb108_scope": "requires new residency work or explicit CPU-owned boundary; not promotable",
+      "basis": "HFB-109 is blocked after post-selected tuple ordering repair still fails row 1B/current lambda; HFB-101 remains blocked by HFB-109; HFB-91 unsafe WEL-backed blocking remains strict-row/timing/residency rejected.",
+      "required_before_promotion": "Do not promote blocking from clean final components. Either keep specific blocking as CPU-owned publication boundary or repair deterministic device selected-state/current-lambda and residual-field/Broyden ownership."
+    },
+    {
+      "class": "READ/WEL/restart",
+      "hfb108_scope": "CPU-owned publication boundary unless HFB-110 or later repairs residency",
+      "basis": "READ/restart coverage is row-clean through reference-seeded CPU-owned or fallback paths; READ/WEL device-loop traces remain row-drifting or guarded.",
+      "required_before_promotion": "Classify final campaign entries as fallback boundaries or require READ/WEL device-state rehydration, finite-range ownership, and strict-row/timing evidence."
+    },
+    {
+      "class": "non-D1S force families D1/D1p/D1N",
+      "hfb108_scope": "component-clean default-off candidates; not promoted",
+      "basis": "HFB-106 D1/D1p/D1N device-field gates are row/component/final clean but slower than CPU and retain final-only rk/ak H2D plus final no-mix D2H.",
+      "required_before_promotion": "Do not count fallback or final-only traffic as residency; require speed, transfer cleanup, and force-family-specific ownership evidence."
+    },
+    {
+      "class": "constraints, deformed, neck/fission, THO/projection",
+      "hfb108_scope": "coverage/fallback boundary, not residency promotion",
+      "basis": "HFB-104 and HFB-105 close strict coverage for neck/fission and THO/projection, but planner support remains unpromoted-runtime-fallback. Dy152 constrained/fission and projection paths are row/final/component clean as validation boundaries.",
+      "required_before_promotion": "Classify as CPU-owned publication boundaries or require separate GPU-residency ownership/timing work before promotion."
+    },
+    {
+      "class": "finite-temperature and weak-pairing",
+      "hfb108_scope": "fallback boundary or new residency work",
+      "basis": "Finite-temperature/weak-pairing cases have coverage and some clean fallback/candidate evidence, but thermal occupation and particle-number paths are not broadly promoted.",
+      "required_before_promotion": "Require occupation, entropy, chemical-potential, density, rows, timing, transfer, and residency evidence before promotion."
+    },
+    {
+      "class": "Coulomb variants",
+      "hfb108_scope": "branch-local only",
+      "basis": "icou=-5 and Pb208 icou=-4 have branch-local evidence; icou=-3/-2/-1 are CPU-owned fallback; icou=1/2 have their own row/timing constraints.",
+      "required_before_promotion": "Do not generalize branch-local Coulomb successes to global defaults; include branch-specific rows/components/timing/residency gates."
+    },
+    {
+      "class": "final-only reporting",
+      "hfb108_scope": "accepted CPU-owned publication boundary only when explicitly final-only",
+      "basis": "HFB-92 policy allows one-shot end-of-run reporting CPU tails if they do not feed iterations or dominate repeated workflows.",
+      "required_before_promotion": "Label final-only CPU work explicitly and exclude it from speedup/hot-loop residency claims."
+    }
+  ],
+  "smallest_preflight_validation": {
+    "do_not_launch_full_campaign_until": [
+      "coverage command returns zero gaps",
+      "dry-run plan is reviewed and fallback_expected cases are excluded or classified",
+      "current-source Cr50 small gate passes or its row/tail policy is explicitly accepted",
+      "HFB-108 scope states how HFB-109/HFB-101/HFB-91 blocking issues are handled"
+    ],
+    "commands": [
+      "git diff --check && make -C code/src all USE_GPU=1 -B",
+      "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny",
+      "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --dry-run --output-root audit_runs/hfb108_preflight_stable_core_dryrun_<date>",
+      "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stream4-fast-large-candidate --dry-run --output-root audit_runs/hfb108_preflight_stream4_dryrun_<date>",
+      "python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb108_preflight_cr50_cpu_<date>",
+      "python tools/gpu_serial_run.py --name hfb108-preflight-cr50 -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb108_preflight_cr50_cpu_<date>/cpu-gogny --output-root audit_runs/hfb108_preflight_cr50_gpu_<date>",
+      "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb108_preflight_cr50_cpu_<date>/suite_summary.tsv --candidate-summary audit_runs/hfb108_preflight_cr50_gpu_<date>/suite_summary.tsv",
+      "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb108_preflight_cr50_cpu_<date>/cpu-gogny/cr50_d1s_n08_nocoul/thoout.dat --run gpu=audit_runs/hfb108_preflight_cr50_gpu_<date>/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat"
+    ],
+    "required_columns": [
+      "case",
+      "scope_decision",
+      "support_tier",
+      "fallback_expected",
+      "cpu_rows",
+      "gpu_rows",
+      "row_status",
+      "first_diff",
+      "tail_stop",
+      "solver_status",
+      "energy",
+      "energy_diff",
+      "final_observable_max_diff",
+      "finite_range_direct",
+      "finite_range_exchange",
+      "finite_range_total",
+      "finite_range_pairing",
+      "component_max_diff",
+      "elapsed_cpu_sec",
+      "elapsed_gpu_sec",
+      "speedup",
+      "gpu_min_mem_mib",
+      "gpu_max_mem_mib",
+      "h2d_mib",
+      "d2h_mib",
+      "top_transfer_labels",
+      "gpu_shape",
+      "active10_pct",
+      "residency_markers",
+      "cuda_error",
+      "cusolver_error",
+      "fatal_marker",
+      "nan_marker",
+      "promotion_decision"
+    ],
+    "promotion_rejection_rules": [
+      "fallback_expected=true cannot be promoted as GPU residency",
+      "row_status != 0 rejects promotion unless a written row policy is accepted before the run",
+      "clean final observables/components alone cannot promote a path",
+      "debug shadow, CPU-owned fallback, broad host reconstruction, or final-only CPU reporting cannot count as speedup/residency evidence",
+      "long Sn120/Zr100/heavy runs are not launched until the small Cr50 preflight passes"
+    ]
+  },
+  "outcome": {
+    "hfb108_ready_to_launch": false,
+    "hfb108_should_remain_backlog": true,
+    "gpu_validation_run": false,
+    "long_campaign_run": false,
+    "default_promotion_claim": false
+  }
+}
