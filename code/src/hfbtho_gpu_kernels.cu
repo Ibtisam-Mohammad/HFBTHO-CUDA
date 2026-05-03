@@ -868,6 +868,11 @@ static int* h_cpu_num_iwork = NULL;
 static int cpu_num_n_cached = 0;
 static int cpu_num_m_cached = 0;
 static double cpu_num_w0 = 0.01;
+static int hfb101_broyden_point_context_active = 0;
+
+void gpu_broyden_point_trace_context(int active) {
+    hfb101_broyden_point_context_active = active ? 1 : 0;
+}
 
 static int read_wel_broyden_trace_env_true(const char* name) {
     const char* val = getenv(name);
@@ -907,6 +912,42 @@ static int read_wel_broyden_cpu_numerics_enabled() {
 
 static int read_wel_broyden_dsytrf_enabled() {
     return read_wel_broyden_trace_env_true("HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF");
+}
+
+static int hfb101_broyden_point_trace_enabled(int iter) {
+    if (!hfb101_broyden_point_context_active) return 0;
+    if (!read_wel_broyden_trace_env_true("HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_POINT_TRACE")) return 0;
+    int start = read_wel_broyden_trace_env_int("HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_START", 42);
+    int end = read_wel_broyden_trace_env_int("HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_END", 47);
+    if (end < start) end = start;
+    return iter >= start && iter <= end;
+}
+
+static int hfb101_broyden_point_trace_index(int n) {
+    int idx = read_wel_broyden_trace_env_int("HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_IDX", 3036);
+    if (idx < 1) idx = 1;
+    if (idx > n) idx = n;
+    return idx - 1;
+}
+
+static double hfb101_broyden_device_value(const double* d_vals, int idx) {
+    double val = 0.0;
+    if (d_vals != NULL && idx >= 0) {
+        cudaMemcpy(&val, d_vals + idx, sizeof(double), cudaMemcpyDeviceToHost);
+    }
+    return val;
+}
+
+static void hfb101_broyden_point_print(int iter, const char* stage, int n, int m,
+        int iter_used, int ipos, int inext, int idx0, double brout, double brin,
+        double residual, double si, double normi, double curvature, char mix,
+        double df_val, double dv_val, double curv_val, double gamma_sum,
+        double update_delta) {
+    printf("[HFB101_BROYDEN_POINT] iter=%d stage=%s n=%d m=%d iter_used=%d ipos=%d inext=%d idx=%d brout=% .16e brin=% .16e residual=% .16e abs_residual=% .16e si=% .16e normi=% .16e curvature=% .16e mix=%c df=% .16e dv=% .16e curv=% .16e gamma_sum=% .16e update_delta=% .16e\n",
+           iter, stage, n, m, iter_used, ipos + 1, inext + 1, idx0 + 1,
+           brout, brin, residual, fabs(residual), si, normi, curvature, mix,
+           df_val, dv_val, curv_val, gamma_sum, update_delta);
+    fflush(stdout);
 }
 
 static void read_wel_broyden_history_scalar_gpu(
@@ -1296,8 +1337,27 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     double one = 1.0, neg_one = -1.0;
     int trace_history = read_wel_broyden_trace_active(iter);
     int cpu_norm_requested = read_wel_broyden_cpu_norm_enabled();
+    int point_trace = hfb101_broyden_point_trace_enabled(iter);
+    int point_idx = point_trace ? hfb101_broyden_point_trace_index(n) : 0;
+    double point_brout_pre = 0.0;
+    double point_brin_pre = 0.0;
+    double point_residual = 0.0;
+    double point_df = 0.0;
+    double point_dv = 0.0;
+    double point_curv = 0.0;
+    double point_gamma_sum = 0.0;
+    double point_vin_pre_update = 0.0;
+    double point_vin_post_update = 0.0;
     double normi_print = -1.0;
     double curvature_print = -1.0;
+
+    if (point_trace) {
+        point_brout_pre = hfb101_broyden_device_value(d_vout, point_idx);
+        point_brin_pre = hfb101_broyden_device_value(d_vin, point_idx);
+        hfb101_broyden_point_print(iter, "entry_pre_residual", n, m, -1, -1, -1, point_idx,
+                                  point_brout_pre, point_brin_pre, point_brout_pre - point_brin_pre,
+                                  -1.0, -1.0, -1.0, '-', 0.0, 0.0, 0.0, 0.0, 0.0);
+    }
     
     // Step 1: vout = vout - vin (compute residual)
     cstat = cublasDaxpy(cublasH, n, &neg_one, d_vin, 1, d_vout, 1);
@@ -1315,6 +1375,12 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         *si = fabs(max_val);
     } else {
         *si = 0.0;
+    }
+    if (point_trace) {
+        point_residual = hfb101_broyden_device_value(d_vout, point_idx);
+        hfb101_broyden_point_print(iter, "entry_residual", n, m, -1, -1, -1, point_idx,
+                                  point_brout_pre, point_brin_pre, point_residual, *si,
+                                  -1.0, -1.0, '-', 0.0, 0.0, 0.0, 0.0, 0.0);
     }
     if (trace_history) {
         read_wel_broyden_history_scalar_gpu(iter, "entry", n, m, -1, -1, -1, *si, normi_print, curvature_print, '-');
@@ -1386,6 +1452,13 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         // df(:,ipos) = vout - df(:,ipos)  and  dv(:,ipos) = vin - dv(:,ipos)
         double* d_df_col = d_df_global + (size_t)ipos * n;
         double* d_dv_col = d_dv_global + (size_t)ipos * n;
+        if (point_trace) {
+            point_df = hfb101_broyden_device_value(d_df_col, point_idx);
+            point_dv = hfb101_broyden_device_value(d_dv_col, point_idx);
+            hfb101_broyden_point_print(iter, "history_previous", n, m, iter_used, ipos, inext, point_idx,
+                                      point_brout_pre, point_brin_pre, point_residual, *si,
+                                      normi_print, curvature_print, '-', point_df, point_dv, 0.0, 0.0, 0.0);
+        }
         if (trace_history) {
             read_wel_broyden_history_vector_device_gpu(iter, "history_previous", "df_ipos_old", d_df_col, n);
             read_wel_broyden_history_vector_device_gpu(iter, "history_previous", "dv_ipos_old", d_dv_col, n);
@@ -1396,6 +1469,13 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         cstat = cublasDaxpy(cublasH, n, &one, d_vout, 1, d_df_col, 1);
         cstat = cublasDscal(cublasH, n, &neg_one, d_dv_col, 1);
         cstat = cublasDaxpy(cublasH, n, &one, d_vin, 1, d_dv_col, 1);
+        if (point_trace) {
+            point_df = hfb101_broyden_device_value(d_df_col, point_idx);
+            point_dv = hfb101_broyden_device_value(d_dv_col, point_idx);
+            hfb101_broyden_point_print(iter, "history_pre_norm", n, m, iter_used, ipos, inext, point_idx,
+                                      point_brout_pre, point_brin_pre, point_residual, *si,
+                                      normi_print, curvature_print, '-', point_df, point_dv, 0.0, 0.0, 0.0);
+        }
         if (trace_history) {
             read_wel_broyden_history_vector_device_gpu(iter, "history_pre_norm", "df_ipos_pre_norm", d_df_col, n);
             read_wel_broyden_history_vector_device_gpu(iter, "history_pre_norm", "dv_ipos_pre_norm", d_dv_col, n);
@@ -1441,6 +1521,13 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                 cstat = cublasDscal(cublasH, n, &normi, d_df_col, 1);
                 cstat = cublasDscal(cublasH, n, &normi, d_dv_col, 1);
             }
+        }
+        if (point_trace) {
+            point_df = hfb101_broyden_device_value(d_df_col, point_idx);
+            point_dv = hfb101_broyden_device_value(d_dv_col, point_idx);
+            hfb101_broyden_point_print(iter, "history_post_norm", n, m, iter_used, ipos, inext, point_idx,
+                                      point_brout_pre, point_brin_pre, point_residual, *si,
+                                      normi_print, curvature_print, '-', point_df, point_dv, 0.0, 0.0, 0.0);
         }
         if (trace_history && cpu_norm_requested) {
             printf("[READ_WEL_BROYDEN_CPU_NORM] iter=%d requested=1 used=%d norm_df=% .14e normi=% .14e\n",
@@ -1574,6 +1661,15 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         for (int j = 0; j < iter_used; j++) {
             gamma += h_beta[j + i * m] * h_work_cpu[j];
         }
+        if (point_trace) {
+            double df_i_point = hfb101_broyden_device_value(d_df_global + (size_t)i * n, point_idx);
+            double dv_i_point = hfb101_broyden_device_value(d_dv_global + (size_t)i * n, point_idx);
+            point_gamma_sum += gamma * (dv_i_point + alpha * df_i_point);
+            printf("[HFB101_BROYDEN_POINT_HISTORY] iter=%d i=%d idx=%d gamma=% .16e df=% .16e dv=% .16e contribution=% .16e work=% .16e\n",
+                   iter, i + 1, point_idx + 1, gamma, df_i_point, dv_i_point,
+                   gamma * (dv_i_point + alpha * df_i_point), h_work_cpu[i]);
+            fflush(stdout);
+        }
         double neg_gamma = -gamma;
         double neg_gamma_alpha = -gamma * alpha;
         double* d_dv_i = d_dv_global + (size_t)i * n;
@@ -1592,6 +1688,14 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     double curvature;
     cstat = cublasDdot(cublasH, n, d_vout, 1, d_curv_global, 1, &curvature);
     curvature_print = curvature;
+    if (point_trace) {
+        point_curv = hfb101_broyden_device_value(d_curv_global, point_idx);
+        point_vin_pre_update = hfb101_broyden_device_value(d_vin, point_idx);
+        hfb101_broyden_point_print(iter, "curvature_pre_apply", n, m, iter_used, ipos, inext, point_idx,
+                                  point_brout_pre, point_brin_pre, point_residual, *si,
+                                  normi_print, curvature_print, '-', point_df, point_dv, point_curv,
+                                  point_gamma_sum, 0.0);
+    }
     if (trace_history) {
         read_wel_broyden_history_vector_device_gpu(iter, "curvature", "curv_pre_apply", d_curv_global, n);
         read_wel_broyden_history_vector_device_gpu(iter, "saved_next", "df_inext", d_df_next, n);
@@ -1609,6 +1713,13 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         *bbroyden = 'L';
         double sf = alpha * 0.5;
         cstat = cublasDaxpy(cublasH, n, &sf, d_vout, 1, d_vin, 1);
+    }
+    if (point_trace) {
+        point_vin_post_update = hfb101_broyden_device_value(d_vin, point_idx);
+        hfb101_broyden_point_print(iter, "post_update", n, m, iter_used, ipos, inext, point_idx,
+                                  point_brout_pre, point_vin_post_update, point_residual, *si,
+                                  normi_print, curvature_print, *bbroyden, point_df, point_dv, point_curv,
+                                  point_gamma_sum, point_vin_post_update - point_vin_pre_update);
     }
     if (trace_history) {
         read_wel_broyden_history_scalar_gpu(iter, "post_update", n, m, iter_used, ipos + 1, inext + 1,

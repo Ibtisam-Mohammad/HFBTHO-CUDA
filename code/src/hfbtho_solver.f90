@@ -9375,12 +9375,18 @@ Contains
     Logical :: block_broyden_residual_map_requested, block_broyden_residual_map_active
     Logical :: block_brout_producer_trace_requested, block_brout_producer_trace_active
     Logical :: block_residual_handoff_trace_requested, block_residual_handoff_trace_active
+    Logical :: block_broyden_pair_point_trace_requested, block_broyden_pair_point_trace_context
     Logical :: block_residual_broyden_requested
     Logical :: block_pack_input_trace_requested
     Logical :: block_field_state_trace_requested, block_field_state_trace_active
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
     Integer(ipr) :: read_wel_broyden_size
+    Integer(ipr) :: block_broyden_pair_point_trace_idx
+    Integer(ipr) :: block_broyden_pair_point_trace_start, block_broyden_pair_point_trace_end
+    Integer(ipr) :: block_point_lane_base, block_point_local_idx, block_point_ib, block_point_nd
+    Integer(ipr) :: block_point_tri_pos, block_point_pos, block_point_n1, block_point_n2
+    Integer(ipr) :: block_point_ja1, block_point_ja2, block_point_nsa, block_point_nsb
     Real(pr), Allocatable :: brout_shadow(:)
     Real(pr), Allocatable :: broyden_shadow_vout(:), broyden_shadow_vin(:), broyden_gpu_vin(:)
     Real(pr), Allocatable :: read_wel_trace_brout_before(:), read_wel_trace_brin_before(:), read_wel_trace_device_brout(:)
@@ -9418,6 +9424,11 @@ Contains
     block_brout_producer_trace_active = .False.
     block_residual_handoff_trace_requested = .False.
     block_residual_handoff_trace_active = .False.
+    block_broyden_pair_point_trace_requested = .False.
+    block_broyden_pair_point_trace_context = .False.
+    block_broyden_pair_point_trace_idx = 3036
+    block_broyden_pair_point_trace_start = 42
+    block_broyden_pair_point_trace_end = 47
     block_residual_broyden_requested = .False.
     block_pack_input_trace_requested = .False.
     block_field_state_trace_requested = .False.
@@ -9515,6 +9526,46 @@ Contains
           block_residual_handoff_trace_requested = .True.
        End Select
     End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_POINT_TRACE', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          block_broyden_pair_point_trace_requested = .True.
+       End Select
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_IDX', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Read(env_value(1:env_length), *, Iostat=env_status) block_broyden_pair_point_trace_idx
+       If(env_status /= 0 .Or. block_broyden_pair_point_trace_idx < 1) block_broyden_pair_point_trace_idx = 3036
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_START', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Read(env_value(1:env_length), *, Iostat=env_status) block_broyden_pair_point_trace_start
+       If(env_status /= 0) block_broyden_pair_point_trace_start = 42
+    End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_END', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Read(env_value(1:env_length), *, Iostat=env_status) block_broyden_pair_point_trace_end
+       If(env_status /= 0) block_broyden_pair_point_trace_end = 47
+    End If
+    If(block_broyden_pair_point_trace_end < block_broyden_pair_point_trace_start) &
+         block_broyden_pair_point_trace_end = block_broyden_pair_point_trace_start
     env_value = ''
     env_length = 0
     env_status = 0
@@ -10404,8 +10455,11 @@ Contains
           If(read_wel_device_broyden_active) Then
              Block
                 Use Iso_C_Binding
-                Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_copy_matrix_h2d, gpu_get_matrix_d2h, gpu_broyden_update
+                Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_copy_matrix_h2d, gpu_get_matrix_d2h, &
+                     gpu_broyden_update, gpu_broyden_point_trace_context
                 Use HFBTHO, Only : Main_State
+                Character(Len=16) :: block_point_lane, block_point_branch
+                Logical :: block_point_found
 
                 If (.Not. C_Associated(Main_State%d_brin)) Then
                    Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
@@ -10445,9 +10499,87 @@ Contains
                         read_wel_trace_device_brout)
                    Call read_wel_broyden_trace_state_report(iiter, 'device_pre_broyden', read_wel_trace_device_brout, &
                         brin(1:read_wel_broyden_size))
-                   Call read_wel_broyden_trace_delta_report(iiter, 'device_pre_broyden_host_delta', &
+                  Call read_wel_broyden_trace_delta_report(iiter, 'device_pre_broyden_host_delta', &
                         'device_brout', 'host_brout', read_wel_trace_device_brout, read_wel_trace_brout_before)
                 End If
+                block_broyden_pair_point_trace_context = block_broyden_pair_point_trace_requested .And. &
+                     Any(nkblo_INI /= 0) .And. (keyblo(1) /= 0) .And. &
+                     (iiter >= block_broyden_pair_point_trace_start) .And. &
+                     (iiter <= block_broyden_pair_point_trace_end)
+                If(block_broyden_pair_point_trace_context) Then
+                   block_point_lane = 'constraint'
+                   block_point_lane_base = nhhdim4
+                   If(block_broyden_pair_point_trace_idx <= nhhdim) Then
+                      block_point_lane = 'n_ph'
+                      block_point_lane_base = 0
+                   Else If(block_broyden_pair_point_trace_idx <= nhhdim2) Then
+                      block_point_lane = 'p_ph'
+                      block_point_lane_base = nhhdim
+                   Else If(block_broyden_pair_point_trace_idx <= nhhdim3) Then
+                      block_point_lane = 'n_pair'
+                      block_point_lane_base = nhhdim2
+                   Else If(block_broyden_pair_point_trace_idx <= nhhdim4) Then
+                      block_point_lane = 'p_pair'
+                      block_point_lane_base = nhhdim3
+                   End If
+                   block_point_local_idx = block_broyden_pair_point_trace_idx - block_point_lane_base
+                   block_point_ib = 0
+                   block_point_n1 = 0
+                   block_point_n2 = 0
+                   block_point_branch = 'none'
+                   block_point_found = .False.
+                   If(block_broyden_pair_point_trace_idx <= nhhdim4) Then
+                      Do block_point_ib=1,nb
+                         block_point_nd = id(block_point_ib)
+                         If(block_point_nd <= 0) Cycle
+                         If(block_point_local_idx < allibro(block_point_ib) + 1) Cycle
+                         If(block_point_local_idx > allibro(block_point_ib) + block_point_nd * (block_point_nd + 1) / 2) Cycle
+                         block_point_tri_pos = block_point_local_idx - allibro(block_point_ib)
+                         block_point_pos = 0
+                         Do block_point_n1=1,block_point_nd
+                            Do block_point_n2=1,block_point_n1
+                               block_point_pos = block_point_pos + 1
+                               If(block_point_pos == block_point_tri_pos) Then
+                                  block_point_found = .True.
+                                  Exit
+                               End If
+                            End Do
+                            If(block_point_found) Exit
+                         End Do
+                         If(block_point_found) Exit
+                      End Do
+                      If(block_point_found) Then
+                         block_point_ja1 = ia(block_point_ib) + block_point_n1
+                         block_point_ja2 = ia(block_point_ib) + block_point_n2
+                         block_point_nsa = ns(block_point_ja1)
+                         block_point_nsb = ns(block_point_ja2)
+                         If(block_point_nsa + block_point_nsb /= 0) Then
+                            If(block_point_nsb > 0) Then
+                               block_point_branch = 'same_up'
+                            Else
+                               block_point_branch = 'same_down'
+                            End If
+                         Else
+                            If(block_point_nsb > 0) Then
+                               block_point_branch = 'mixed_down_up'
+                            Else
+                               block_point_branch = 'mixed_up_down'
+                            End If
+                         End If
+                      End If
+                   End If
+                   Do iw=lout,lfile
+                      Write(iw,'(a,1x,a,i0,1x,2(a,l1,1x),3(a,i0,1x),2(a,a,1x),6(a,i0,1x))') &
+                           '[HFB101_BROYDEN_POINT_MAP]', 'iter=', iiter, 'context=', &
+                           block_broyden_pair_point_trace_context, 'field_device=', gogny_fields_device_authoritative, &
+                           'idx=', block_broyden_pair_point_trace_idx, 'n=', read_wel_broyden_size, &
+                           'lane_base=', block_point_lane_base, 'lane=', Trim(block_point_lane), &
+                           'branch=', Trim(block_point_branch), 'local_idx=', block_point_local_idx, &
+                           'ib=', block_point_ib, 'n1=', block_point_n1, 'n2=', block_point_n2, &
+                           'keyblo_n=', keyblo(1), 'nkblo_n=', nkblo_INI(1,1)
+                   End Do
+                End If
+                Call gpu_broyden_point_trace_context(Merge(1_C_Int, 0_C_Int, block_broyden_pair_point_trace_context))
                 If(neck_constraints) Then
                    Call gpu_broyden_update(Int(read_wel_broyden_size, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), &
                         Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
@@ -10455,6 +10587,7 @@ Contains
                    Call gpu_broyden_update(Int(read_wel_broyden_size, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), &
                         Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
                 End If
+                Call gpu_broyden_point_trace_context(0_C_Int)
                 gpu_broyden_used = .True.
                 If((.Not. read_wel_full_device_loop_active) .And. (.Not. block_residual_broyden_requested)) Then
                    Call gpu_transfer_audit_begin(audit_t0)
