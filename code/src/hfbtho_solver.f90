@@ -1870,6 +1870,7 @@ Contains
                        block_hfbdiag_wel_alambda_trace, block_hfbdiag_wel_convergence_trace, block_alambda_trace_active, &
                        block_hfbdiag_wel_alambda_scalar, block_alambda_scalar_fill, &
                        block_hfbdiag_wel_no_takeover_metadata, block_hfbdiag_wel_no_takeover_selected_pn, &
+                       block_hfbdiag_wel_no_takeover_selected_pn_sums, &
                        block_selected_column_bridge_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
@@ -1918,7 +1919,7 @@ Contains
                     block_alambda_sel_er, block_alambda_sel_dr, block_alambda_sel_uk, block_alambda_ala_before, &
                     block_alambda_al_in, block_alambda_al_out, block_alambda_raw_sumnz, &
                     block_alambda_scalar_sum_er, block_alambda_scalar_sum_dr, block_alambda_scalar_sum_uk, &
-                    block_alambda_scalar_added_sumnz
+                    block_alambda_scalar_added_sumnz, block_alambda_pn_for_sumnz, block_alambda_pn_corrected
     Integer(ipr) :: shadow_all_blocks,shadow_all_worst_ib,blocked_ib,thermal_rkak_input_trace_target_iter, &
                     thermal_rkak_input_trace_target_it, thermal_rkak_input_trace_target_ib, thermal_trace_k, thermal_trace_n, &
                     thermal_trace_idx_host, thermal_trace_idx_dev, thermal_trace_q_host, thermal_trace_q_dev, &
@@ -2038,6 +2039,7 @@ Contains
 	    block_hfbdiag_wel_alambda_scalar = .False.
 	    block_hfbdiag_wel_no_takeover_metadata = .False.
 	    block_hfbdiag_wel_no_takeover_selected_pn = .False.
+	    block_hfbdiag_wel_no_takeover_selected_pn_sums = .False.
 	    block_alambda_trace_active = .False.
 	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PRE_HFBDIAG_SYNC', &
 	         Value=block_brin_env, Status=block_brin_env_status)
@@ -2117,6 +2119,15 @@ Contains
 	            block_brin_env(1:1) == 't' .Or. block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
 	    End If
 	    block_hfbdiag_wel_no_takeover_selected_pn = block_hfbdiag_wel_no_takeover_selected_pn .And. &
+	         block_hfbdiag_wel_no_takeover_metadata
+	    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_PN_SUMS', &
+	         Value=block_brin_env, Status=block_brin_env_status)
+	    If(block_brin_env_status == 0) Then
+	       block_brin_env = Adjustl(block_brin_env)
+	       block_hfbdiag_wel_no_takeover_selected_pn_sums = block_brin_env(1:1) == '1' .Or. block_brin_env(1:1) == 'T' .Or. &
+	            block_brin_env(1:1) == 't' .Or. block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+	    End If
+	    block_hfbdiag_wel_no_takeover_selected_pn_sums = block_hfbdiag_wel_no_takeover_selected_pn_sums .And. &
 	         block_hfbdiag_wel_no_takeover_metadata
 	    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
@@ -4209,28 +4220,36 @@ Contains
              kaib = kl
              Do k=1,nd
                 pn=allevvk(ib)%arr(k)
+                block_alambda_pn_for_sumnz = pn
                 eqpe=allevvk(ib)%arr(nd+k)
-                If(block_hfbdiag_wel_no_takeover_selected_pn .And. (ib == ibiblo) .And. (k == k0) .And. &
+                If((block_hfbdiag_wel_no_takeover_selected_pn .Or. block_hfbdiag_wel_no_takeover_selected_pn_sums) .And. &
+                     (ib == ibiblo) .And. (k == k0) .And. &
                      block_selected_column_bridge_active) Then
                    ! HFB-101: when the selected blocked block is metadata-only,
                    ! the selected-column bridge supplies just the blocked U/V
-                   ! column.  Apply the same blocking occupation correction as
-                   ! the full host-column path without reconstructing all columns.
+                   ! column.  The rejected SELECTED_PN path applies the correction
+                   ! broadly; SELECTED_PN_SUMS applies it only to the particle-number
+                   ! normalization sum so selected er/dr/uk stay on the repaired
+                   ! no-takeover trajectory.
                    block_alambda_sel_uk = pn
                    ndk = k + nd
                    block_hfbqp_u_sq = Sum(allhfb(ib)%arr(1:nd,ndk) * allhfb(ib)%arr(1:nd,ndk))
                    block_hfbqp_v_sq = Sum(allhfb(ib)%arr(nd+1:nhfb,ndk) * allhfb(ib)%arr(nd+1:nhfb,ndk))
-                   pn = pn - half * (block_hfbqp_v_sq - block_hfbqp_u_sq)
+                   block_alambda_pn_corrected = pn - half * (block_hfbqp_v_sq - block_hfbqp_u_sq)
+                   block_alambda_pn_for_sumnz = block_alambda_pn_corrected
+                   If(block_hfbdiag_wel_no_takeover_selected_pn) pn = block_alambda_pn_corrected
                    If(block_hfbdiag_wel_qp_bridge_trace .And. ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter))) Then
-                      Write(*,'(a,7(a,i0,1x),7(a,l1,1x),4(a,es24.16,1x))') '[BLOCK_NO_TAKEOVER_SELECTED_PN]', &
+                      Write(*,'(a,7(a,i0,1x),8(a,l1,1x),5(a,es24.16,1x))') '[BLOCK_NO_TAKEOVER_SELECTED_PN]', &
                            'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
                            'k=', k, 'uv_offset=', qpvec_block_uv_offset + (k-1)*nd, &
                            'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
                            'metadata_only=', qp_metadata_only_block, 'selected_block=', ib == ibiblo, &
                            'selected_column=', block_selected_column_bridge_active, 'qp_sync=', qpvec_device_sync_enabled, &
-                           'score_active=', block_gpu_scoring_active, 'full_columns_d2h=', .False., &
+                           'score_active=', block_gpu_scoring_active, 'sums_only=', block_hfbdiag_wel_no_takeover_selected_pn_sums, &
+                           'full_columns_d2h=', .False., &
                            'pn_raw=', block_alambda_sel_uk, 'u_sq=', block_hfbqp_u_sq, &
-                           'v_sq=', block_hfbqp_v_sq, 'pn_corrected=', pn
+                           'v_sq=', block_hfbqp_v_sq, 'pn_corrected=', block_alambda_pn_corrected, &
+                           'pn_for_sumnz=', block_alambda_pn_for_sumnz
                       Call Flush(6)
                    End If
                 End If
@@ -4276,11 +4295,11 @@ Contains
                    erhfb(kl)=enb
                    drhfb(kl)=ekb
                    uk(kl,it)=pn
-                   sumnz(it)=sumnz(it)+two*pn
+                   sumnz(it)=sumnz(it)+two*block_alambda_pn_for_sumnz
                    block_alambda_scalar_sum_er = block_alambda_scalar_sum_er + enb
                    block_alambda_scalar_sum_dr = block_alambda_scalar_sum_dr + ekb
                    block_alambda_scalar_sum_uk = block_alambda_scalar_sum_uk + pn
-                   block_alambda_scalar_added_sumnz = block_alambda_scalar_added_sumnz + two*pn
+                   block_alambda_scalar_added_sumnz = block_alambda_scalar_added_sumnz + two*block_alambda_pn_for_sumnz
                 End If
                 If((.Not.norm_to_improve) .Or. &
                      (block_hfbdiag_wel_no_takeover_metadata .And. (ib == ibiblo))) i_uv=i_uv+nd
