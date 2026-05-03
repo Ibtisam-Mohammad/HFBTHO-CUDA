@@ -210,6 +210,13 @@
       "reference_root": "../data/outputs/reference_extracted/run_000009"
     },
     {
+      "name": "dy152_d1s_n14_q20_fragments",
+      "namelist": "../data/hfbtho_NAMELIST_Dy152_N14_gogny_fragments.dat",
+      "description": "Dy152 constrained D1S collective inertia and fission-fragment reporting case",
+      "tags": ["even-even", "zero-temp", "no-coulomb", "deformed", "constrained", "collective-inertia", "fission-fragments", "medium"],
+      "timeout_sec": 1200
+    },
+    {
       "name": "k48_block_oddodd",
       "namelist": "../data/hfbtho_NAMELIST_K48_blockOddOdd.dat",
       "description": "Odd-odd blocking case",

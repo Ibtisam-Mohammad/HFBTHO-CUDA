@@ -1,0 +1,121 @@
+{
+  "issue": "HFB-104",
+  "classification": "strict Gogny neck/fission truth-set coverage with unpromoted GPU-audit boundary",
+  "case": "dy152_d1s_n14_q20_fragments",
+  "namelist": "data/hfbtho_NAMELIST_Dy152_N14_gogny_fragments.dat",
+  "manifest": "tools/gogny_truth_set_broad_matrix_manifest.json",
+  "reference_catalog": "tools/gogny_reference_catalog.json",
+  "scope": {
+    "functional": "D1S",
+    "nucleus": "Dy152",
+    "number_of_shells": 14,
+    "icou": 0,
+    "temperature": false,
+    "constraints": true,
+    "blocking": false,
+    "collective_inertia": true,
+    "fission_fragments": true,
+    "neck_value": 8.5
+  },
+  "commands": {
+    "manifest_check": "python -m json.tool tools/gogny_truth_set_broad_matrix_manifest.json >/tmp/hfb104_manifest_check.json",
+    "pre_reference_coverage": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny | rg 'Coverage gaps|neck-fission|dy152_d1s_n14_q20_fragments'",
+    "cpu_baseline": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case dy152_d1s_n14_q20_fragments --mode cpu-gogny --output-root audit_runs/hfb104_dy152_fragments_cpu_20260503",
+    "gpu_audit": "python tools/gpu_serial_run.py --name hfb104-dy152-fragments-gpu -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case dy152_d1s_n14_q20_fragments --mode gpu-audit --reference-root audit_runs/hfb104_dy152_fragments_cpu_20260503/cpu-gogny --output-root audit_runs/hfb104_dy152_fragments_gpu_20260503",
+    "suite_compare": "python tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb104_dy152_fragments_cpu_20260503/suite_summary.tsv --candidate-summary audit_runs/hfb104_dy152_fragments_gpu_20260503/suite_summary.tsv",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb104_dy152_fragments_cpu_20260503/cpu-gogny/dy152_d1s_n14_q20_fragments/thoout.dat --run gpu=audit_runs/hfb104_dy152_fragments_gpu_20260503/gpu-audit/dy152_d1s_n14_q20_fragments/thoout.dat",
+    "fragment_block_diff": "diff -u <(sed -n '2360,2395p' audit_runs/hfb104_dy152_fragments_cpu_20260503/cpu-gogny/dy152_d1s_n14_q20_fragments/thoout.dat) <(sed -n '2360,2395p' audit_runs/hfb104_dy152_fragments_gpu_20260503/gpu-audit/dy152_d1s_n14_q20_fragments/thoout.dat) || true",
+    "planner_dry_run": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --case dy152_d1s_n14_q20_fragments --dry-run --output-root audit_runs/hfb104_dy152_fragments_dryrun_20260503"
+  },
+  "cpu_baseline": {
+    "output_root": "audit_runs/hfb104_dy152_fragments_cpu_20260503",
+    "run_dir": "audit_runs/hfb104_dy152_fragments_cpu_20260503/cpu-gogny/dy152_d1s_n14_q20_fragments",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 122.6,
+    "energy": -1816.28788,
+    "rows": 50,
+    "row_status": "no_reference",
+    "h2d_mib": 0.0,
+    "d2h_mib": 0.0,
+    "gpu_shape": "bursty",
+    "gpu_active10_pct": 56.9,
+    "max_memory_mib": 3427
+  },
+  "gpu_audit": {
+    "output_root": "audit_runs/hfb104_dy152_fragments_gpu_20260503",
+    "run_dir": "audit_runs/hfb104_dy152_fragments_gpu_20260503/gpu-audit/dy152_d1s_n14_q20_fragments",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 122.1,
+    "speedup_vs_cpu": 1.004,
+    "energy": -1816.28788,
+    "energy_diff_vs_cpu": 0.0,
+    "rows": "50/50",
+    "row_status": 0,
+    "first_diff": "none",
+    "h2d_mib": 0.0,
+    "d2h_mib": 0.0,
+    "top_transfers": [],
+    "gpu_shape": "bursty",
+    "gpu_active10_pct": 53.0,
+    "max_memory_mib": 3426
+  },
+  "component_observable_comparison": {
+    "overall_max_abs_diff_vs_cpu": 0.0,
+    "final_total_energy": -1816.28788,
+    "finite_range_direct": -9463.409992,
+    "finite_range_exchange": -411.011833,
+    "finite_range_total": -9874.421825,
+    "finite_range_pairing": -17.998801,
+    "quadrupole_total": 20.0,
+    "lambda_ala": [
+      -8.426608,
+      -20.220758
+    ],
+    "lambda_alast": [
+      -8.426608,
+      -20.220758
+    ]
+  },
+  "fragment_observables": {
+    "fragment_block_diff": "empty",
+    "gaussian_neck": [
+      25.13,
+      0.0
+    ],
+    "centers_of_mass": [
+      -2.9928,
+      2.9928
+    ],
+    "charge_z": [
+      33.0,
+      33.0
+    ],
+    "mass_a": [
+      76.0,
+      76.0
+    ],
+    "fragment_q20": [
+      -3.614717,
+      -3.614717
+    ]
+  },
+  "planner_classification": {
+    "profile": "stable-core",
+    "mode": "gpu-audit",
+    "capability_class": "collective-or-fission",
+    "support_tier": "unpromoted-runtime-fallback",
+    "fallback_expected": true,
+    "note": "CPU-owned physics path with audited GPU synchronization traffic"
+  },
+  "coverage_effect": {
+    "before_reference_catalog": "physics-variant neck-fission moved from missing_case to missing_reference with case dy152_d1s_n14_q20_fragments",
+    "after_reference_catalog": "physics-variant neck-fission is ready with usable baseline dy152_d1s_n14_q20_fragments; strict Gogny coverage gaps are 0/25"
+  },
+  "promotion_status": {
+    "default_promotion": false,
+    "full_residency_completion": false,
+    "reason": "The strict Gogny collective/fission case is row/final/component clean, but the planner classifies collective/fission workflows as unpromoted runtime fallback. This closes the missing truth-set coverage slot and records a reproducible non-promoted boundary."
+  }
+}

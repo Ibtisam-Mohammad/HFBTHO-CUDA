@@ -100,6 +100,11 @@
       "compare_rows": true,
       "note": "Constrained D1S reference for fallback validation."
     },
+    "dy152_d1s_n14_q20_fragments": {
+      "reference_root": "../audit_runs/hfb104_dy152_fragments_cpu_20260503/cpu-gogny",
+      "compare_rows": true,
+      "note": "Current-source CPU-Gogny Dy152 D1S constrained collective-inertia/fission-fragment reference. HFB-104 records row/final/component-clean GPU-audit fallback evidence, but collective/fission remains an unpromoted residency boundary rather than default GPU promotion."
+    },
     "sn120_d1s_n20_nocoul": {
       "reference_root": "../audit_runs/gogny_truth_set_phase7_large_cpu_full_20260419/cpu-gogny",
       "compare_rows": true,

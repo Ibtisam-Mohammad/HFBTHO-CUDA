@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-105",
-  "updated_utc": "2026-05-03T08:49:50Z",
+  "latest_issue": "HFB-104",
+  "updated_utc": "2026-05-03T09:01:30Z",
+  "latest_hfb104_evidence": {
+    "metadata": "metadata/hfb104_neck_fission_truth_set.json",
+    "classification": "strict Gogny neck/fission truth-set coverage; unpromoted runtime fallback boundary",
+    "summary": "HFB-104 adds representative Dy152 D1S N=14 no-Coulomb constrained collective-inertia/fission-fragment coverage as dy152_d1s_n14_q20_fragments. The current-source CPU baseline is clean (122.6 s, ehfb=-1816.287880, 50 rows, H2D/D2H 0.000/0.000 MiB). Serialized GPU audit against that CPU reference is strict-row/final/component clean (122.1 s, 50/50, row_status 0, energy diff 0, overall final-observable/component max diff 0.000e+00, finite-range direct/exchange/total/pairing clean, fragment block diff empty, H2D/D2H 0.000/0.000 MiB, bursty GPU, max memory 3426 MiB). The stable-core planner still classifies the case as collective-or-fission with support_tier unpromoted-runtime-fallback, so this closes the last missing strict Gogny coverage slot and records a reproducible non-promoted neck/fission boundary. It is not default GPU residency or publication promotion evidence."
+  },
   "latest_hfb105_evidence": {
     "metadata": "metadata/hfb105_tho_projection_truth_set.json",
     "classification": "strict Gogny THO/projection truth-set coverage; unpromoted runtime fallback boundary",
@@ -36,11 +41,9 @@
     "reference_catalog": "tools/gogny_reference_catalog.json",
     "coverage_command": "python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny",
     "coverage_result": {
-      "ready_targets": 24,
+      "ready_targets": 25,
       "total_targets": 25,
-      "coverage_gaps": [
-        "physics-variant:neck-fission"
-      ]
+      "coverage_gaps": []
     }
   },
   "promotion_policy": {
@@ -182,7 +185,7 @@
     "dry_run_cases": 35,
     "dry_run_fallback_expected_cases": 27,
     "accepted_speedup_scope": "Reviewed opt-in large even-even D1S evidence only.",
-    "remaining_gate": "Strict neck/fission and THO/projection coverage plus non-promoted residency boundaries must be resolved before launching or publishing a final full-suite promotion campaign."
+    "remaining_gate": "Strict neck/fission and THO/projection coverage slots are represented after HFB-104/HFB-105; non-promoted fallback/row-drift residency boundaries must still be resolved before launching or publishing a final full-suite promotion campaign."
   },
   "coulomb_gaussian_localization": {
     "issue": "HFB-48",
@@ -435,15 +438,17 @@
     {
       "id": "neck_fission",
       "target": "neck/fission/collective extras",
-      "representative_cases": [],
-      "coverage_status": "missing_case",
-      "capability_state": "missing_case",
-      "cpu_baseline": false,
+      "representative_cases": [
+        "dy152_d1s_n14_q20_fragments"
+      ],
+      "coverage_status": "ready",
+      "capability_state": "unpromoted_runtime_fallback_boundary",
+      "cpu_baseline": true,
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-88 confirms strict Gogny coverage still lacks a neck/fission case. The broad manifest contains pu240_n20_lacm, but that case is SKM*, not a Gogny finite-range neck/fission baseline.",
-      "next_gate": "Construct or acquire one strict Gogny neck/fission baseline before residency work; run CPU-Gogny first, then one serialized GPU audit only after the CPU baseline converges."
+      "evidence": "HFB-104 adds dy152_d1s_n14_q20_fragments, a strict Gogny D1S Dy152 N=14 constrained collective-inertia/fission-fragment case. CPU baseline is clean (122.6 s, ehfb=-1816.287880, 50 rows, zero transfers). Serialized GPU audit is row/final/component clean (122.1 s, 50/50, row_status 0, energy diff 0, overall final-observable/component max diff 0.000e+00, H2D/D2H 0.000/0.000 MiB), and the sampled fission-fragment block matches CPU exactly. The planner classifies collective/fission as unpromoted-runtime-fallback, so this is coverage and boundary evidence, not default GPU-residency promotion.",
+      "next_gate": "Before neck/fission promotion, replace or explicitly classify the fallback-boundary path with accepted residency ownership, timing, memory, transfer, collective-inertia, and fragment-reporting evidence."
     },
     {
       "id": "odd_blocking",
@@ -776,12 +781,12 @@
     {
       "id": "publication_full_suite_before_gate_ready",
       "state": "rejected",
-      "evidence": "HFB-94 dry-run planning resolved 35 campaign cases, 27 of which were fallback-expected, while coverage still reported missing strict Gogny neck/fission and THO/projection targets. HFB-105 has since closed THO/projection as coverage-only fallback-boundary evidence; neck/fission remains missing. The only accepted speedup table is the already-reviewed opt-in large even-even D1S evidence.",
-      "next_action": "Do not run or publish a final full-suite promotion campaign until missing coverage and non-promoted fallback/row-drift boundaries are resolved."
+      "evidence": "HFB-94 dry-run planning resolved 35 campaign cases, 27 of which were fallback-expected, while coverage still reported missing strict Gogny neck/fission and THO/projection targets. HFB-105 and HFB-104 have since closed those slots as coverage-only fallback-boundary evidence. The only accepted speedup table is the already-reviewed opt-in large even-even D1S evidence.",
+      "next_action": "Do not run or publish a final full-suite promotion campaign until non-promoted fallback/row-drift boundaries are resolved and publication-grade residency evidence exists."
     }
   ],
   "governor_selection_rules": [
-    "Prefer missing strict coverage cases before broad promotion: neck-fission is the remaining coverage gap after HFB-105; THO/projection is covered but remains an unpromoted fallback-boundary workflow.",
+    "All strict Gogny coverage targets are now represented after HFB-104/HFB-105; treat neck/fission and THO/projection as covered but unpromoted fallback-boundary workflows.",
     "Treat READ/WEL device-field/full-loop work as high-risk opt-in localization only until strict rows or policy are resolved.",
     "Treat HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NORM and HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS as debug bridge flags only; they require an explicit READ/WEL Broyden debug context and never count as production GPU-reduction evidence.",
     "Treat final-only CPU reporting as an allowed publication boundary only when explicitly labeled; never use it as speedup, hot-loop residency, or default-promotion evidence.",
