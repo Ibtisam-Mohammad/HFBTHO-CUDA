@@ -2,11 +2,11 @@
   "schema_version": 1,
   "issue": "HFB-82",
   "latest_issue": "HFB-106",
-  "updated_utc": "2026-05-03T09:25:00Z",
+  "updated_utc": "2026-05-03T09:45:00Z",
   "latest_hfb106_evidence": {
-    "metadata": "metadata/hfb106_d1_expect_component_trace.json",
-    "classification": "D1 expect-side component trace; final-rkak sync rejected",
-    "summary": "HFB-106 now has a default-off HFBTHO_HFB106_D1_EXPECT_TRACE=1 discriminator for D1 expect-side finite-range components. Guarded D1 remains clean (5.7 s, 24/24, energy diff 0, H2D/D2H 2.000/6.454 MiB). The HFBTHO_HFB106_D1_DEVICE_FIELD opt-in still reaches steady device field/pack/GPU-Broyden ownership but is rejected: 24/24 row shape with energy -534.388673 versus CPU -456.375807, finite-range direct/exchange/total deltas 49.33/29.04/78.37, finite-range pairing delta 0.3582, H2D/D2H 0.167/6.536 MiB. The new trace proves D1 force parameters and steady-loop device trace products match guarded values; the split is final lpr=1, where guarded uses direct/exchange -1707.9993428389334/-1109.5023116979157 but opt-in consumes stale last-steady device values -1757.3256099924949/-1138.5471382974824. A forced final rk/ak H2D sync was tested and rejected (H2D rose to 0.491 MiB, components unchanged wrong) and was not retained. Next D1 target: final no-mixing finite-range field recomputation/expect ownership for d_gamma_g_dir/d_gamma_g_exc/d_delta_g_dir."
+    "metadata": "metadata/hfb106_d1_final_expect_sync_repair.json",
+    "classification": "D1 final expect component repair; not default promotion",
+    "summary": "HFB-106 now has a narrow default-off D1-only final expect(lpr=1) handoff under HFBTHO_HFB106_D1_DEVICE_FIELD=1: final host rk/ak are published to resident Main_State%d_rk/d_ak with labels hfb106.final_expect_rkak.rk/ak before final finite-range trace products. Build passed. CPU Cr50 D1 baseline is clean (5.6 s, ehfb=-456.375807, rows 24/0, H2D/D2H 0.000/0.000 MiB); guarded GPU stays clean (5.6 s, 24/24, energy diff 0, H2D/D2H 2.000/6.454 MiB). The HFB106 D1 opt-in confirmation is now row/component/final clean for Cr50 D1: 24/24, row_status 0, energy diff 0, finite-range direct/exchange/total/pairing clean, observable max diff 1.580e-11, sustained GPU, 6.0 s versus CPU 5.6 s, H2D/D2H 0.491/6.536 MiB. Steady B iterations keep device field/pack/GPU-Broyden ownership with no CPU-mix brout/brin traffic, but final reporting still includes final-only rk/ak H2D (0.162 MiB/1x each) and final no-mix D2H, and the candidate is slower than CPU. This is bounded D1 progress, not non-D1S default promotion; D1p, D1N, and READ remain unvalidated."
   },
   "latest_hfb107_evidence": {
     "metadata": "metadata/hfb107_cr50_preflight_rejection.json",
@@ -163,12 +163,12 @@
     ],
     "rejected_boundaries": [
       "D1 unguarded D1S-promoted GPU finite-range field path is physics-wrong despite row-shape agreement.",
-      "HFB-106 narrow default-off D1 device-field ownership still reproduces the same wrong finite-range component trajectory: energy diff -78.012866 and finite-range direct/exchange/total deltas 49.33/29.04/78.37 despite 24/24 row shape.",
+      "HFB-106 narrow default-off D1 device-field ownership initially reproduced the same wrong final component trajectory; the later final expect(lpr=1) rk/ak publication repair makes representative Cr50 D1 row/component/final clean but remains slower than CPU and still has final-only transfer/reporting traffic.",
       "D1/D1p/D1N fallback-only evidence cannot be counted as GPU residency or speedup.",
       "READ/WEL default-off device-loop traces remain strict-row drifting or policy-blocked and slower.",
       "Future finite-range parameter sets cannot inherit D1S or built-in non-D1S evidence."
     ],
-    "next_gate": "Continue D1 first, but target authoritative device finite-range component/state ownership consumed by expect()/gamdel (d_gamma_g_dir/d_gamma_g_exc/d_delta_g_dir plus resident d_rk/d_ak freshness/ownership and force-parameter timing). Do not broaden to D1p, D1N, or READ until D1 strict rows, final observables, components, timing, transfers, and residency pass."
+    "next_gate": "Use the D1 final expect handoff repair as the component-clean D1 baseline, but do not promote non-D1S defaults: classify or remove the final-only rk/ak H2D/no-mix reporting D2H and require separate D1p, D1N, and READ strict row/component/timing/residency evidence."
   },
   "publication_promotion_gate": {
     "issue": "HFB-94",
@@ -232,8 +232,8 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-8: CPU baseline and guarded GPU fallback are row/final-observable clean; unguarded D1S-promoted finite-range path is physics-wrong for D1. HFB-84 closes the promotion matrix by rejecting D1 promotion from fallback-only evidence. HFB-106 adds a narrow default-off HFBTHO_HFB106_D1_DEVICE_FIELD=1 gate that reaches device field/pack/GPU-Broyden ownership and reduces H2D to 0.167 MiB, but is rejected for wrong components and total energy (energy diff -78.012866; finite-range total delta 78.37). Same-input iteration-1 finite-range shadow and BRPACK shadow are roundoff-clean. The HFBTHO_HFB106_D1_EXPECT_TRACE=1 discriminator shows D1 force parameters and steady-loop device trace products are clean, while final lpr=1 consumes stale last-steady device finite-range direct/exchange values (-1757.3256099924949/-1138.5471382974824) instead of guarded final values (-1707.9993428389334/-1109.5023116979157). A forced final rk/ak H2D sync was rejected and removed because components stayed wrong.",
-      "next_gate": "Repair D1 final no-mixing finite-range field recomputation/expect ownership for resident d_gamma_g_dir/d_gamma_g_exc/d_delta_g_dir; classify any final-only fallback separately and require strict finite-range components before D1p, D1N, READ, or default promotion."
+      "evidence": "HFB-8: CPU baseline and guarded GPU fallback are row/final-observable clean; unguarded D1S-promoted finite-range path is physics-wrong for D1. HFB-84 closes the promotion matrix by rejecting D1 promotion from fallback-only evidence. HFB-106 adds a narrow default-off HFBTHO_HFB106_D1_DEVICE_FIELD=1 gate that reaches steady device field/pack/GPU-Broyden ownership. Same-input iteration-1 finite-range shadow and BRPACK shadow are roundoff-clean. The HFBTHO_HFB106_D1_EXPECT_TRACE=1 discriminator showed D1 force parameters and steady-loop device trace products are clean, while final lpr=1 initially consumed stale last-steady device finite-range direct/exchange values (-1757.3256099924949/-1138.5471382974824) instead of guarded final values (-1707.9993428389334/-1109.5023116979157). HFB-106 now repairs representative Cr50 D1 final expect components by publishing final rk/ak to resident device state before expect(lpr=1): opt-in confirmation is 24/24 row-clean, energy diff 0, finite-range direct/exchange/total/pairing clean, observable max diff 1.580e-11, sustained GPU, 6.0 s versus CPU 5.6 s, H2D/D2H 0.491/6.536 MiB. This remains unpromoted because it is slower, includes final-only rk/ak H2D and final no-mix D2H/reporting traffic, and does not cover D1p, D1N, or READ.",
+      "next_gate": "Classify or remove the final-only rk/ak H2D/no-mix reporting D2H before any D1 promotion claim, then require force-specific D1p, D1N, and READ row/final/component/timing/residency evidence."
     },
     {
       "id": "force_d1p",

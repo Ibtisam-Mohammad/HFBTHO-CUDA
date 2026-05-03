@@ -13531,7 +13531,7 @@ Contains
     Logical :: read_wel_full_device_loop_active
     Logical :: read_wel_feedback_trace_active
     Logical :: block_wel_device_densit_active, block_wel_device_expect_active
-    Logical :: hfb106_d1_expect_trace_active
+    Logical :: hfb106_d1_expect_trace_active, hfb106_d1_final_field_refresh_active
     Character(Len=32) :: hfb106_env_value
 #ifdef USE_GPU
     Logical, Save :: densit_gpu_runtime_disabled = .False.
@@ -13569,6 +13569,7 @@ Contains
          block_hfbdiag_wel_device_expect_is_enabled()
     densit_gpu_success = .False.
     hfb106_d1_expect_trace_active = .False.
+    hfb106_d1_final_field_refresh_active = .False.
     hfb106_env_value = ''
     hfb106_env_length = 0
     hfb106_env_status = 0
@@ -13579,6 +13580,21 @@ Contains
        Case('1','t','T','y','Y')
           hfb106_d1_expect_trace_active = finite_range .And. Trim(skyrme) == 'D1' .And. &
                (icou == 0) .And. (basis == 1)
+       End Select
+    End If
+    hfb106_env_value = ''
+    hfb106_env_length = 0
+    hfb106_env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB106_D1_DEVICE_FIELD', hfb106_env_value, &
+         Length=hfb106_env_length, Status=hfb106_env_status)
+    If(hfb106_env_status == 0 .And. hfb106_env_length > 0) Then
+       Select Case(hfb106_env_value(1:1))
+       Case('1','t','T','y','Y')
+          hfb106_d1_final_field_refresh_active = lpr .And. finite_range .And. Trim(skyrme) == 'D1' .And. &
+               (icou == 0) .And. (basis == 1) .And. (.Not. wel_file_read_attempted) .And. &
+               (.Not. Any(nkblo_INI /= 0)) .And. (numberCons == 0) .And. &
+               (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime) .And. &
+               gogny_fields_device_authoritative
        End Select
     End If
     gpu_expect_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. expect_gpu_takeover_is_enabled() .And. (.Not. DO_FITT) .And. &
@@ -13767,6 +13783,21 @@ Contains
        Call read_wel_feedback_trace_matrix_report(iiter, 'expect_after_densit', 'sfir', sfir)
     End If
     If(ierror_flag /= 0) Return
+
+#if(USE_GPU==1)
+    If(hfb106_d1_final_field_refresh_active) Then
+       Block
+          Use HFBTHO_GPU_State, Only : gpu_state_sync_rkak_host_to_device
+
+          Call gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, &
+               'hfb106.final_expect_rkak')
+          Write(*,'(a,1x,a,i0,1x,a)') '[HFB106_D1_FINAL_FIELD]', 'iter=', iiter, &
+               'source=device_field_expect_rkak_sync'
+          Call Flush(6)
+       End Block
+       If(ierror_flag /= 0) Return
+    End If
+#endif
 
     If(debug_solver == 1) Call get_CPU_time('expect',0)
 
