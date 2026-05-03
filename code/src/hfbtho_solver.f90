@@ -10456,7 +10456,7 @@ Contains
              Block
                 Use Iso_C_Binding
                 Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_copy_matrix_h2d, gpu_get_matrix_d2h, &
-                     gpu_broyden_update, gpu_broyden_point_trace_context
+                     gpu_broyden_update, gpu_broyden_point_trace_context, gpu_broyden_summary_trace_context
                 Use HFBTHO, Only : Main_State
                 Character(Len=16) :: block_point_lane, block_point_branch
                 Logical :: block_point_found
@@ -10580,6 +10580,8 @@ Contains
                    End Do
                 End If
                 Call gpu_broyden_point_trace_context(Merge(1_C_Int, 0_C_Int, block_broyden_pair_point_trace_context))
+                Call gpu_broyden_summary_trace_context(Merge(1_C_Int, 0_C_Int, Any(nkblo_INI /= 0) .And. (keyblo(1) /= 0)), &
+                     Int(nhhdim, C_Int), Int(nhhdim2, C_Int), Int(nhhdim3, C_Int), Int(nhhdim4, C_Int))
                 If(neck_constraints) Then
                    Call gpu_broyden_update(Int(read_wel_broyden_size, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), &
                         Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
@@ -10588,6 +10590,7 @@ Contains
                         Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
                 End If
                 Call gpu_broyden_point_trace_context(0_C_Int)
+                Call gpu_broyden_summary_trace_context(0_C_Int, 0_C_Int, 0_C_Int, 0_C_Int, 0_C_Int)
                 gpu_broyden_used = .True.
                 If((.Not. read_wel_full_device_loop_active) .And. (.Not. block_residual_broyden_requested)) Then
                    Call gpu_transfer_audit_begin(audit_t0)

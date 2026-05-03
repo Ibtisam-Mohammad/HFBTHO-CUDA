@@ -330,6 +330,11 @@ Module HFBTHO_GPU
              Integer(C_Int), Value :: active
         End Subroutine gpu_broyden_point_trace_context
 
+        Subroutine gpu_broyden_summary_trace_context(active, nhhdim, nhhdim2, nhhdim3, nhhdim4) Bind(C, Name="gpu_broyden_summary_trace_context")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: active, nhhdim, nhhdim2, nhhdim3, nhhdim4
+        End Subroutine gpu_broyden_summary_trace_context
+
         Subroutine gpu_normalize_density(d_ro, d_tau, d_dro, d_dj, d_aka, &
              d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, piu, nghl, offset) Bind(C, Name="gpu_normalize_density")
              Use Iso_C_Binding
