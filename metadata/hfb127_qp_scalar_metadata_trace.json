@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-127",
+  "created_utc": "2026-05-04T02:10:00Z",
+  "classification": "default-off scalar metadata readiness trace added; no repair or promotion",
+  "case": "cr50_d1s_n08_nocoul",
+  "force": "D1S",
+  "n_shells": 8,
+  "icou": 0,
+  "source_changes": {
+    "code/src/hfbtho_utilities.f90": [
+      "Added default-off HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE with start/end and leading-block controls."
+    ],
+    "code/src/hfbtho_solver.f90": [
+      "Added GOGNY_QP_SCALAR_METADATA_TRACE per-block HFBdiag records before scalar metadata-producing branches.",
+      "Added GOGNY_QP_SCALAR_METADATA_SUMMARY records after scalar metadata is either published through the device path or left CPU-owned."
+    ]
+  },
+  "trace_controls": {
+    "accepted_gpu_smoke": {
+      "HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE": "1",
+      "HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE_START": "27",
+      "HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE_END": "30",
+      "HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE_BLOCK_LIMIT": "4",
+      "HFBTHO_GOGNY_RESIDENCY_TRACE": "1"
+    }
+  },
+  "build_validation": {
+    "commands": [
+      "git diff --check",
+      "make -C code/src all USE_GPU=1"
+    ],
+    "status": 0,
+    "required_string_checks_present": [
+      "HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE",
+      "[GOGNY_QP_SCALAR_METADATA_TRACE]",
+      "[GOGNY_QP_SCALAR_METADATA_SUMMARY]"
+    ],
+    "note": "The build updated the tracked hfbtho_gpu executable as a byproduct; that build artifact was restored before source commit, matching recent source/evidence commits."
+  },
+  "validation": {
+    "relative_exe_setup_error": {
+      "run": "audit_runs/hfb127_qp_scalar_metadata_gpu_20260504/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": 1,
+      "interpretation": "Excluded setup error: the truth-set wrapper resolves --exe relative to the run directory, so code/src/hfbtho_gpu was not found."
+    },
+    "gpu_trace_smoke": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb127-qpscalar-gpu-abs-20260504 -- env HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE=1 HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE_START=27 HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE_END=30 HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE_BLOCK_LIMIT=4 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb127_qp_trajectory_control_cpu_20260503/cpu-gogny --output-root audit_runs/hfb127_qp_scalar_metadata_gpu_20260504_abs --timeout-sec 240 --sample-interval 1",
+      "run": "audit_runs/hfb127_qp_scalar_metadata_gpu_20260504_abs/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.3,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "41/62",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "bursty",
+      "transfer_h2d_mib": 0.173,
+      "transfer_d2h_mib": 11.101,
+      "top_transfers": [
+        "D2H:densit.ro:1.0MiB/41x",
+        "D2H:densit.tau:1.0MiB/41x",
+        "D2H:densit.dro:1.0MiB/41x"
+      ],
+      "trace_output_file": "run.log",
+      "trace_records": {
+        "GOGNY_QP_SCALAR_METADATA_TRACE": 352,
+        "GOGNY_QP_SCALAR_METADATA_SUMMARY": 88
+      },
+      "health_scan_status": 1,
+      "health_scan_interpretation": "No CUDA/cuSOLVER/fatal/NaN/Inf markers were found in the accepted trace smoke run."
+    }
+  },
+  "findings": {
+    "interpretation": "The trace validates the new HFBdiag/QP scalar metadata hook and confirms that iteration-windowed records belong in run.log, not hfbtho.out. At iterations 27-30, the default Cr50 small-D1S path reports metadata_only=T, gpu_scalar=T, resident QP pointers associated, scalar_ready=F before each sampled block, and scalar_ready=T after the device static metadata summary. This differs from the later density-side selected-column trace, where gpu_state_sync_qp_host_to_device has mirrored QP V/U/K/fT and correctly invalidated scalar metadata readiness before density construction.",
+    "next_owner": "Trace or repair the publication boundary between HFBdiag's device scalar metadata-ready state and the later density-side host-to-device QP mirror that leaves scalar metadata dirty before densit(). Do not promote or re-enable HFBTHO_HFB113_SMALL_GOGNY_EXPECT from this trace."
+  }
+}

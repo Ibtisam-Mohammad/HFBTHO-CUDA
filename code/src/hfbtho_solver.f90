@@ -2122,12 +2122,14 @@ Contains
                                            block_hfbdiag_wel_device_densit_is_enabled, &
                                            block_hfbdiag_wel_proton_metadata_only_is_enabled, &
                                            block_hfbdiag_wel_qp_bridge_trace_is_enabled, &
-                                           hfbdiag_gpu_large_is_enabled, &
-		                                   force_cpu_densit_is_enabled, hfbdiag_gpu_large_device_qp_is_enabled, metadata_rkak_shadow_is_enabled, &
-		                                   metadata_rkak_shadow_target_matches, hfbdiag_trace_is_enabled, densit_gpu_large_is_enabled, &
-                                           gogny_residency_trace_is_enabled, read_wel_full_device_loop_is_enabled, &
-                                           read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
-                                           read_wel_feedback_trace_marker, read_wel_broyden_trace_in_range
+	                                           hfbdiag_gpu_large_is_enabled, &
+			                                   force_cpu_densit_is_enabled, hfbdiag_gpu_large_device_qp_is_enabled, metadata_rkak_shadow_is_enabled, &
+			                                   metadata_rkak_shadow_target_matches, hfbdiag_trace_is_enabled, densit_gpu_large_is_enabled, &
+	                                           gogny_residency_trace_is_enabled, read_wel_full_device_loop_is_enabled, &
+	                                           read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
+	                                           read_wel_feedback_trace_marker, read_wel_broyden_trace_in_range, &
+	                                           gogny_qp_scalar_metadata_trace_in_range, &
+	                                           gogny_qp_scalar_metadata_trace_block_count
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
 	    Use HFBTHO_GPU_State, Only : gpu_state_sync_qp_host_to_device, gpu_state_sync_qp_metadata_host_to_device, gpu_state_ensure_qp_capacity, &
@@ -2160,9 +2162,10 @@ Contains
 	                   thermal_rkak_device_build_enabled_local, thermal_rkak_cpu_arith_enabled_local, &
                    thermal_rkak_input_trace_enabled_local, thermal_rkak_input_trace_this_block, &
                    thermal_rkak_contrib_trace_enabled_local, thermal_rkak_contrib_trace_this_block, &
-                   large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, &
-                   gogny_residency_trace_enabled_local, projection_like_runtime, blocking_hfbdiag_gpu_optin, &
-                   qpvec_column_shadow_ready, negative_coulomb_cpu_owned, read_wel_full_device_loop_active, read_wel_feedback_trace_active, &
+	                   large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, &
+	                   gogny_residency_trace_enabled_local, projection_like_runtime, blocking_hfbdiag_gpu_optin, &
+	                   gogny_qp_scalar_metadata_trace_active, &
+	                   qpvec_column_shadow_ready, negative_coulomb_cpu_owned, read_wel_full_device_loop_active, read_wel_feedback_trace_active, &
 	                   block_hfb_shadow_active, &
 	                   block_hfbdiag_wel_trace_active, block_hfbdiag_wel_guarded, block_hfbdiag_wel_device_unsafe, &
                        block_qp_device_block_ready, block_qp_norm_bridge_active, block_qp_norm_cpu_input_active, &
@@ -2284,10 +2287,12 @@ Contains
     Real(pr), External :: DLAMCH
 
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',0)
-	    hfbdiag_trace_enabled_local = hfbdiag_trace_is_enabled() .And. &
-         ((n00 > 12) .Or. (Any(nkblo_INI /= 0) .And. block_hfbdiag_gpu_is_enabled()))
-	    gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
-	    shadow_ready = .False.
+		    hfbdiag_trace_enabled_local = hfbdiag_trace_is_enabled() .And. &
+	         ((n00 > 12) .Or. (Any(nkblo_INI /= 0) .And. block_hfbdiag_gpu_is_enabled()))
+		    gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
+	    gogny_qp_scalar_metadata_trace_active = &
+	         gogny_qp_scalar_metadata_trace_in_range(iiter) .And. (finite_range .Or. coulomb_gaussian)
+		    shadow_ready = .False.
     shadow_nd = 0
     shadow_kaib = 0
     shadow_kdib = 0
@@ -3290,12 +3295,35 @@ Contains
              qp_metadata_only_block = (icanon == 0) .And. qpvec_device_sync_enabled .And. (.Not. switch_on_temperature) .And. &
                   (numberCons == 0) .And. &
                   (.Not. qpvec_shadow_enabled) .And. (.Not. cpu_rkak_reference_needed) .And. &
-                  ((.Not. block_hfbdiag_wel_device_proton_hfbqp) .Or. block_hfbdiag_wel_device_densit) .And. &
-                  ((iparenti(it) == 0) .Or. (blocked_block_known .And. &
-                  ((ib /= ibiblo) .Or. block_hfbdiag_wel_no_takeover_metadata)))
-             If (qp_metadata_only_block) Then
-                ier = 0
-                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
+	                  ((.Not. block_hfbdiag_wel_device_proton_hfbqp) .Or. block_hfbdiag_wel_device_densit) .And. &
+	                  ((iparenti(it) == 0) .Or. (blocked_block_known .And. &
+	                  ((ib /= ibiblo) .Or. block_hfbdiag_wel_no_takeover_metadata)))
+	             If(gogny_qp_scalar_metadata_trace_active .And. &
+	                  (ib <= gogny_qp_scalar_metadata_trace_block_count())) Then
+	                Write(*,'(a,13(a,i0,1x),15(a,l1,1x),5(a,es24.16,1x))') &
+	                     '[GOGNY_QP_SCALAR_METADATA_TRACE]', &
+	                     'stage=', 0, 'iter=', iiter, 'it=', it, 'inner=', inner(it), &
+	                     'ib=', ib, 'nd=', nd, 'iparenti=', iparenti(it), 'icanon=', icanon, &
+	                     'numberCons=', numberCons, 'qpmeta_offset=', qpmeta_diag_offset, &
+	                     'uv_offset=', qpvec_block_uv_offset, 'kl=', kl, 'i_eqp=', i_eqp, &
+	                     'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+	                     'metadata_only=', qp_metadata_only_block, &
+	                     'gpu_scalar=', gpu_scalar_metadata_enabled, 'takeover=', takeover_enabled, &
+	                     'large_device_rkak=', large_device_qp_device_rkak_enabled, &
+	                     'cpu_ref=', cpu_rkak_reference_needed, 'blocking=', blocking_hfbdiag_gpu_optin, &
+	                     'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
+	                     'qp_ready=', gpu_state_qp_is_ready(it), &
+	                     'scalar_ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
+	                     'pn_assoc=', C_Associated(d_qp_pn_active), &
+	                     'eval_assoc=', C_Associated(d_qp_eval_active), &
+	                     'temp=', switch_on_temperature, 'projection=', projection_like_runtime, &
+	                     'sumnz=', sumnz(it), 'al=', al, 'al_ref=', al_ref_hfb, &
+	                     'emin=', emin, 'alnorm=', alnorm
+	                Call Flush(6)
+	             End If
+	             If (qp_metadata_only_block) Then
+	                ier = 0
+	                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
                 allevvk(ib)%arr(1:nhfb) = zero
                 If (gpu_scalar_metadata_enabled) Then
                    If(hfbdiag_trace_enabled_local) Then
@@ -5419,19 +5447,40 @@ Contains
           If(Allocated(qp_mirror_pn)) Deallocate(qp_mirror_pn)
           If(Allocated(qp_mirror_eval)) Deallocate(qp_mirror_eval)
        End If
-       If(gpu_scalar_metadata_enabled) Then
-          Call gpu_qp_static_zero_temp_metadata(kl, d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, gpu_alnorm)
-          emin = gpu_emin
-          alnorm = gpu_alnorm
-          sumnz(it) = two*gpu_sum_pn - tz(it)
-          eqpmin(it)=emin
-          klmax(it)=kl
-          Call gpu_state_mark_qp_scalar_metadata_ready(it)
-       Else
-          eqpmin(it)=emin; klmax(it)=kl; sumnz(it)=sumnz(it)-tz(it)
-       End If
-       block_alambda_trace_active = block_hfbdiag_wel_alambda_trace .And. (icanon == 0) .And. &
-            (iiter == 1) .And. (inner(it) >= 1) .And. (inner(it) <= 3) .And. (iparenti(it) /= 0)
+	       If(gpu_scalar_metadata_enabled) Then
+	          Call gpu_qp_static_zero_temp_metadata(kl, d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, gpu_alnorm)
+	          emin = gpu_emin
+	          alnorm = gpu_alnorm
+	          sumnz(it) = two*gpu_sum_pn - tz(it)
+	          eqpmin(it)=emin
+	          klmax(it)=kl
+	          Call gpu_state_mark_qp_scalar_metadata_ready(it)
+	       Else
+	          eqpmin(it)=emin; klmax(it)=kl; sumnz(it)=sumnz(it)-tz(it)
+	       End If
+	       If(gogny_qp_scalar_metadata_trace_active) Then
+	          Write(*,'(a,8(a,i0,1x),12(a,l1,1x),8(a,es24.16,1x))') &
+	               '[GOGNY_QP_SCALAR_METADATA_SUMMARY]', &
+	               'stage=', 1, 'iter=', iiter, 'it=', it, 'inner=', inner(it), &
+	               'kl=', kl, 'iparenti=', iparenti(it), 'icanon=', icanon, &
+	               'numberCons=', numberCons, &
+	               'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+	               'gpu_scalar=', gpu_scalar_metadata_enabled, &
+	               'takeover=', takeover_enabled, &
+	               'large_device_rkak=', large_device_qp_device_rkak_enabled, &
+	               'cpu_ref=', cpu_rkak_reference_needed, 'blocking=', blocking_hfbdiag_gpu_optin, &
+	               'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
+	               'qp_ready=', gpu_state_qp_is_ready(it), &
+	               'scalar_ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
+	               'pn_assoc=', C_Associated(d_qp_pn_active), &
+	               'eval_assoc=', C_Associated(d_qp_eval_active), &
+	               'sumnz=', sumnz(it), 'tz=', tz(it), 'al=', al, &
+	               'al_ref=', al_ref_hfb, 'emin=', emin, 'alnorm=', alnorm, &
+	               'eqpmin=', eqpmin(it), 'gpu_sum_pn=', gpu_sum_pn
+	          Call Flush(6)
+	       End If
+	       block_alambda_trace_active = block_hfbdiag_wel_alambda_trace .And. (icanon == 0) .And. &
+	            (iiter == 1) .And. (inner(it) >= 1) .And. (inner(it) <= 3) .And. (iparenti(it) /= 0)
        If(block_alambda_trace_active) Then
           block_alambda_er_sum = zero
           block_alambda_dr_sum = zero
