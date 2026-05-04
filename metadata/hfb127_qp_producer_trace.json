@@ -2,7 +2,7 @@
   "schema_version": 1,
   "issue": "HFB-127",
   "created_utc": "2026-05-04T03:15:00Z",
-  "classification": "corrected HFBdiag/QP producer trace excludes sampled pn/eigen arithmetic as first owner; corrected brin input checksums are already split before producer publication",
+  "classification": "corrected HFBdiag/QP producer trace shows actual GPU device brin input is roundoff-clean against CPU; sampled pn/eigen output drift remains inside device HFBdiag production while the GPU host brin mirror is stale",
   "case": "cr50_d1s_n08_nocoul",
   "trace_controls": {
     "HFBTHO_GOGNY_QP_PRODUCER_TRACE": "1",
@@ -180,7 +180,52 @@
         "delta": 8.892429873171283
       }
     },
-    "interpretation": "Corrected producer/post records show sampled pn/eigen summaries remain on the known small proton-block trajectory, while brin input checksums are split by O(10^2) in brin_h_sum before the HFBdiag QP producer publication. This excludes scalar aggregation and sampled pn/eigen producer arithmetic as the first owner for this slice and moves the next repair target to the brin/current-lambda input history feeding HFBdiag."
+    "interpretation": "Corrected producer/post records show sampled pn/eigen summaries remain on the known small proton-block trajectory. The host brin mirror in the GPU run is split by O(10^2) in brin_h_sum, but this is not the actual device input consumed by HFBdiag on the steady GPU path."
   },
-  "decision": "Do not repair QP producer arithmetic yet. The next discriminator should trace the HFBdiag brin/current-lambda input publication boundary that feeds blocks 2/4/6/8 in iterations 27-30, keeping the trace default-off and block-limited. HFB-108 remains blocked."
+  "device_brin_actual_input_analysis": {
+    "source": "post-offset CPU/GPU block-8 run logs already contain dev_brin_* checksums from the device brin segments consumed by HFBdiag",
+    "max_cpu_host_vs_gpu_device": {
+      "brin_h_sum": {
+        "key": "iter=30,it=2,inner=0,ib=1,produce",
+        "delta": 1.059106580214575e-08
+      },
+      "brin_d_sum": {
+        "key": "iter=30,it=1,inner=0,ib=2,produce",
+        "delta": 4.036397882600795e-10
+      },
+      "brin_h_sq": {
+        "key": "iter=30,it=1,inner=0,ib=3,produce",
+        "delta": -3.819659468717873e-07
+      },
+      "brin_d_sq": {
+        "key": "iter=30,it=2,inner=0,ib=1,produce",
+        "delta": 9.186820193463063e-10
+      }
+    },
+    "representative_actual_input_records": [
+      {
+        "key": "iter=29,it=1,inner=0,ib=1,post",
+        "cpu_brin_h_to_gpu_dev_brin_h_delta": -1.7223555914824829e-09,
+        "gpu_host_brin_h_to_gpu_dev_brin_h_delta": 528.8668420695615,
+        "cpu_brin_d_to_gpu_dev_brin_d_delta": -9.901945929868816e-11,
+        "gpu_host_brin_d_to_gpu_dev_brin_d_delta": -4.366424991644502
+      },
+      {
+        "key": "iter=30,it=2,inner=20,ib=2,post",
+        "cpu_brin_h_to_gpu_dev_brin_h_delta": 8.872120815794915e-09,
+        "gpu_host_brin_h_to_gpu_dev_brin_h_delta": 397.882628961751,
+        "cpu_brin_d_to_gpu_dev_brin_d_delta": -1.3496048723027343e-10,
+        "gpu_host_brin_d_to_gpu_dev_brin_d_delta": -8.892429873306243
+      },
+      {
+        "key": "iter=30,it=2,inner=20,ib=8,post",
+        "cpu_brin_h_to_gpu_dev_brin_h_delta": 3.0059368327783886e-09,
+        "gpu_host_brin_h_to_gpu_dev_brin_h_delta": 207.22832131278966,
+        "cpu_brin_d_to_gpu_dev_brin_d_delta": -6.814993014359061e-11,
+        "gpu_host_brin_d_to_gpu_dev_brin_d_delta": -2.376983416650272
+      }
+    ],
+    "interpretation": "The O(10^2) brin_h split is a stale GPU-run host mirror caused by device-owned brin after GPU Broyden, not the actual HFBdiag input. Actual CPU brin versus GPU device brin is roundoff-clean for the sampled blocks. The remaining owner is therefore inside device HFBdiag diagonalization/pn-eigen metadata production or a reviewed non-bitwise publication boundary, not upstream brin/current-lambda input history."
+  },
+  "decision": "Do not chase the stale host brin mirror as the first correctness owner. The next discriminator should compare the device HFBdiag matrix/eigensolver output for blocks 2/4/6/8 against a CPU-order same-input diagonalization or classify the device HFBdiag pn/eigen drift as a reviewed non-promoted publication boundary. HFB-108 remains blocked."
 }
