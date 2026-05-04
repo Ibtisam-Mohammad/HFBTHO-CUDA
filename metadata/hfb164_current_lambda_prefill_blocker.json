@@ -1,0 +1,152 @@
+{
+  "issue": "HFB-164",
+  "created_utc": "2026-05-04T08:28:00Z",
+  "base_commit": "3e1355d",
+  "classification": "current-lambda pre-fill boundary is a consumer of the previous ALambda commit, not an independent CPU-compatible producer",
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head": "3e1355d"
+  },
+  "scope_reviewed": {
+    "requested_owner": "Make incoming ala_before/al_ref_hfb and the resulting selected/nonselected er/dr/uk, selected PN/Eqp, aggregate sum_er/sum_dr, and raw_sumnz/sumnz CPU-compatible before WEL active scalar fill and before HFB-154 copies the tuple.",
+    "constraints_preserved": [
+      "production defaults unchanged",
+      "guarded CPU behavior unchanged",
+      "reduced QP bridge shape preserved",
+      "HFB-154 active tuple store preserved",
+      "HFB-159 lambda-history channel preserved",
+      "HFB-161 active-tuple ALambda contract preserved",
+      "no host allhfb",
+      "no broad full-column QP D2H",
+      "no CPU DSYEVD shadow/source",
+      "no downstream tuple-store substitution",
+      "no PN-only or aggregate-only repair",
+      "no local HFBdiag scalar substitution",
+      "no row-energy or convergence patch"
+    ]
+  },
+  "source_map": {
+    "pre_fill_lambda_read": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "3026-3027",
+      "symbols": [
+        "kl=0; emin=1000.0_pr; al=ala(it)",
+        "al_ref_hfb = al"
+      ],
+      "meaning": "This boundary reads the previously committed lambda. It does not have active kl, selected active index, active-order er/dr/uk, aggregate sums, or raw_sumnz/sumnz yet."
+    },
+    "active_fill_production": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "4938-5184",
+      "symbols": [
+        "block_alambda_scalar_fill",
+        "gpu_qp_selected_blocking_scalar_metadata(...)",
+        "block_selected_scalar_source_er = ela + al",
+        "erhfb(kl)=enb",
+        "drhfb(kl)=ekb",
+        "uk(kl,it)=pn",
+        "sumnz(it)=sumnz(it)+two*block_alambda_pn_for_sumnz"
+      ],
+      "meaning": "The required tuple values are created during active fill from HFBdiag metadata plus the incoming al. They are unavailable to a pre-fill current-lambda-only owner."
+    },
+    "hfb154_tuple_copy": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "5885-6004",
+      "symbols": [
+        "qp_tuple_er(k) = erhfb(k)",
+        "qp_tuple_dr(k) = drhfb(k)",
+        "qp_tuple_sums(9) = ala(it)",
+        "gpu_state_publish_qp_active_tuple(...)"
+      ],
+      "meaning": "The resident tuple store copies the fill output and cannot repair a wrong incoming lambda without downstream substitution."
+    },
+    "active_tuple_alambda_commit": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "6122-6332",
+      "symbols": [
+        "ALambda_gpu_zero_temp_erdr(...)",
+        "ALambda(al,it,kl)",
+        "ala(it)=al",
+        "ala(it)=ala(it)+0.50_pr*(al-ala(it))"
+      ],
+      "meaning": "This is the prior-pass commit that creates the next pre-fill lambda. HFB-161 already implemented the resident er/dr ALambda consumer here; it remains downstream of the bad active source tuple."
+    },
+    "resident_alambda_erdr_reduction": {
+      "paths": [
+        "code/src/hfbtho_gpu_reductions.cu:698-742",
+        "code/src/hfbtho_gpu_bridge.f90:898-911",
+        "code/src/hfbtho_solver.f90:7658-7703"
+      ],
+      "symbols": [
+        "k_qp_alambda_zero_temp_erdr_reduction_cpu_order",
+        "gpu_qp_alambda_zero_temp_erdr_metadata",
+        "ALambda_gpu_zero_temp_erdr"
+      ],
+      "meaning": "The HFB-161 reduction uses the active er/dr tuple and selected blocked override in CPU order. It cannot create CPU-compatible current-lambda output when the tuple it consumes is already on the opt-in trajectory."
+    }
+  },
+  "decisive_evidence": {
+    "hfb163_metadata": "metadata/hfb163_active_tuple_source_blocker.json",
+    "hfb161_metadata": "metadata/hfb161_active_tuple_alambda_contract.json",
+    "row1b_hfb161_tuple": {
+      "raw_sumnz": 27.907174761272753,
+      "sumnz": 0.9071747612727528,
+      "ala_before": -9.608848877895614,
+      "sel_er": -9.608848877895614,
+      "sel_dr": 3.8176355146583223,
+      "sum_er": 4788.244252968107,
+      "sum_dr": 138.72697022144925
+    },
+    "row1b_cpu_guarded_required": {
+      "raw_sumnz": 26.9999978991791,
+      "sumnz": -2.1008209003525735e-06,
+      "ala_before": -9.60885486042309,
+      "sel_er": -9.608854860423092,
+      "sel_dr": 3.817630087460016,
+      "sum_er": 4788.24424698882,
+      "sum_dr": 138.72706347064508
+    },
+    "interpretation": "The resident ALambda/current-lambda commit can only propagate the active tuple it receives. The pre-fill lambda boundary has no independent data with which to repair that tuple before fill."
+  },
+  "why_no_code_patch": [
+    "A patch at lines 3026-3027 would directly substitute HFBdiag input al, which is explicitly forbidden and already rejected as a local scalar-substitution boundary.",
+    "A patch at HFB-154 tuple copy lines 5885-6004 would be downstream tuple-store substitution.",
+    "A PN-only or aggregate-only patch during lines 4938-5184 repeats HFB-145/HFB-155 falsifiers: particle number can be moved near CPU while ala_before, selected er/dr, and aggregate source values remain wrong.",
+    "Another ALambda consumer variant at lines 6122-6332 repeats HFB-161 as a contract-only change unless the active fill source tuple is also owned coherently."
+  ],
+  "missing_dependency": "A coherent resident trajectory owner that spans the WEL active scalar fill source and the prior ALambda/current-lambda commit. The current code exposes these as separate consumer boundaries; no resident CPU-compatible source state exists before fill.",
+  "next_split": {
+    "linear_identifier": "HFB-165",
+    "linear_id": "7c6355d3-e7e4-4071-978b-c2b65edc970e",
+    "linear_url": "https://linear.app/hfbtho-gpu/issue/HFB-165/implement-coherent-wel-active-fill-and-current-lambda-trajectory-owner",
+    "title": "Implement coherent WEL active-fill and current-lambda trajectory owner",
+    "owner_boundary": "Own the active scalar fill values and current-lambda commit as one default-off trajectory for cr51_d1s_n08_blockn_specific, before HFB-154/HFB-159 publication and before HFB-161 consumption.",
+    "required_deliverable": "A resident owner that produces CPU-compatible incoming al/al_ref, selected/nonselected er/dr/uk, selected PN/Eqp, aggregate sums, raw_sumnz/sumnz, and committed ala/alast without host allhfb, broad full-column QP D2H, CPU DSYEVD shadow/source, local HFBdiag scalar substitution, tuple-store substitution, PN-only repair, aggregate-only sync, row patch, or convergence patch."
+  },
+  "validation": {
+    "solver_behavior_changed": false,
+    "gpu_validation_rerun": false,
+    "commands": [
+      {
+        "cmd": "git status --short && git log -4 --oneline",
+        "result": "clean workspace at 3e1355d before evidence edits"
+      },
+      {
+        "cmd": "sed/rg source inspection of pre-fill lambda read, WEL active scalar fill, HFB-154 tuple copy, HFB-161 ALambda commit, and er/dr reduction",
+        "result": "completed; source locations recorded in this artifact"
+      },
+      {
+        "cmd": "python -m json.tool metadata/hfb164_current_lambda_prefill_blocker.json",
+        "result": "passed"
+      },
+      {
+        "cmd": "python -m json.tool metadata/gogny_capability_ledger.json",
+        "result": "passed"
+      },
+      {
+        "cmd": "git diff --check",
+        "result": "passed"
+      }
+    ]
+  }
+}
