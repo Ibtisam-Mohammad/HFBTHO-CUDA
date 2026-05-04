@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-149",
-  "updated_utc": "2026-05-04T05:59:21Z",
+  "latest_issue": "HFB-152",
+  "updated_utc": "2026-05-04T06:35:00Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -101,6 +101,11 @@
     "metadata": "metadata/hfb149_hfbdiag_input_al_brin_blocker.json",
     "classification": "HFBdiag input al/brin boundary consumes ala(it); split to resident ALambda particle-number owner",
     "summary": "HFB-149 inspected the current source at `6a08652` plus the HFB-147 blocker and accepted HFB-101 ALambda trace evidence. No solver behavior changed. The requested HFBdiag input boundary cannot safely repair the Cr51 WEL selected trajectory locally: `hfbtho_solver.f90` assigns `al=ala(it)` / `al_ref_hfb=al`, then passes `buffer=ala(it)` and `Main_State%d_brin` into `gpu_diagonalize_brin_block_device_metadata(...)`; the CUDA wrapper constructs the HFB matrix from that supplied scalar and resident brin, runs cuSOLVER, and stores PN/Eqp metadata. Prior selected-HFB/QP evidence already shows selected-block brin and same-input HFBdiag are clean while `ala(it)` diverges before the next HFBdiag pass, and HFB-145 leaves the remaining row-1B source drift in current-lambda input (`ala_before=-9.6088488778955909` versus CPU `-9.60885486042309`). A brin refresh or HFBdiag-local scalar substitution cannot create a CPU-compatible resident `ala(it)` without shadowing the prior ALambda trajectory or repeating rejected downstream selected-scalar/row-energy/convergence patches. HFB-150 was created for the actual upstream owner: resident ALambda particle-number trajectory feeding HFBdiag input al, including nonselected metadata-only QP blocks and the selected blocked state without host allhfb or broad full-column QP D2H."
+  },
+  "latest_hfb151_evidence": {
+    "metadata": "metadata/hfb151_resident_alambda_rejection.json",
+    "classification": "resident ALambda particle-number trajectory slices rejected; remaining owner is upstream selected HFBdiag/current-lambda source trajectory",
+    "summary": "HFB-151 implemented and validated two default-off resident ALambda particle-number slices, then reverted them because both are falsifiers. Guarded Cr51 stayed clean (`106/106`, tail `42N`, `10.2 s`, final energy clean, H2D/D2H `0.000/0.000 MiB`). The resident nonselected metadata-source v4 path ended solver-clean but strict-row rejected (`107/106`, first diff row `1B`, tail `43N`, H2D/D2H `9.166/1.729 MiB`); its decisive row-1B marker showed selected scalar still reading the wrong resident active-map slot (`qmeta_offset=0`, `source_eval=11.265042950224300`, `sel_er=-10.492941468806297`, `sum_dr=146.13963180709808`). The selected qmeta/full-active plus half-occupancy v5 path also ended solver-clean, moved raw particle number near CPU (`raw_sumnz=26.999999792641344`, `sumnz=-2.0735865646770435e-07`, selected PN=0.5), but worsened strict rows (`153/106`, first diff row `1B`, tail `89N`, H2D/D2H `9.474/3.033 MiB`) while selected source values remained on the opt-in trajectory (`ala_before=-9.6088488778955963`, `sel_er=-9.6088488778955963`, `sel_dr=3.8176355146583298`, `sum_er=4788.2442529681066`, `sum_dr=138.72697022145240`) instead of CPU/guarded (`ala_before=-9.60885486042309`, `sel_er=-9.608854860423092`, `sel_dr=3.817630087460016`, `sum_er=4788.24424698882`, `sum_dr=138.72706347064508`). This rejects ALambda PN, qmeta offset, and half-occupancy as first owners. The next implementation boundary is the upstream selected HFBdiag/current-lambda source trajectory that produces CPU-compatible `ala_before`, selected `er/dr`, and aggregate `sum_er/sum_dr` before ALambda PN publication or HFBdiag input substitution."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",

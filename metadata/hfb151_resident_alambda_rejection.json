@@ -1,0 +1,269 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-152",
+  "evidence_for_issue": "HFB-151",
+  "title": "Resident ALambda particle-number trajectory feeding HFBdiag input al rejection evidence",
+  "status": "blocked_rejected",
+  "created_utc": "2026-05-04T06:35:00Z",
+  "base_commit": "6c818b8d267dcd61455443d35e339e8e0c625d92",
+  "source_behavior_changed": false,
+  "classification": "default-off resident ALambda particle-number slices were implemented, validated, rejected, and reverted; remaining owner is upstream selected HFBdiag/current-lambda source trajectory",
+  "audit_artifact_note": "The audit run directories preserve env.txt, summary.tsv, transfer_summary.tsv, row files, and run logs, but not the original full shell command line. The guarded command is recovered from the HFB-151 Linear comment; opt-in command evidence is reconstructed from env.txt plus the output-root/run-dir summaries.",
+  "implementation_slices_reverted": [
+    {
+      "name": "resident_metadata_source_v4",
+      "environment_flag": "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA_METADATA_SOURCE=1",
+      "description": "Use resident metadata-only block QP PN/Eqp extraction for nonselected blocks, mark the resident active map ready for device ALambda only after selected metadata is available, and keep the selected scalar source otherwise unchanged.",
+      "source_paths": [
+        "code/src/hfbtho_solver.f90 nonselected metadata_even_even branch",
+        "code/src/hfbtho_solver.f90 selected scalar/device ALambda readiness handoff"
+      ],
+      "rejection": "Solver clean but strict-row rejected at row 1B; selected scalar still read the wrong resident active-map slot with qmeta_offset=0 after nonselected resident metadata made the selected block live at the full active-map offset."
+    },
+    {
+      "name": "selected_qmeta_half_occupancy_v5",
+      "environment_flag": "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA_METADATA_SOURCE=1",
+      "description": "Use the full active-map selected qmeta offset and force the selected blocked state to half occupancy in the resident PN path.",
+      "source_paths": [
+        "code/src/hfbtho_solver.f90 selected scalar source qmeta offset",
+        "code/src/hfbtho_solver.f90 selected blocked PN correction before ALambda"
+      ],
+      "rejection": "Selected raw particle number moved near the CPU/guarded value, but row behavior worsened sharply and selected er/dr plus aggregate sum_er/sum_dr remained on the opt-in trajectory."
+    }
+  ],
+  "cleanup": {
+    "pre_cleanup_dirty_paths": [
+      "code/src/hfbtho_gpu",
+      "code/src/hfbtho_solver.f90"
+    ],
+    "revert_command": "git restore code/src/hfbtho_solver.f90 code/src/hfbtho_gpu",
+    "final_git_status_short": ""
+  },
+  "validation": {
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed before builds"
+    },
+    "build": {
+      "command": "make -C code/src all USE_GPU=1 -B",
+      "result": "passed with existing CUDA unused-variable warnings"
+    },
+    "guarded_cr51": {
+      "command": "python tools/gpu_serial_run.py --name hfb151-cr51-guarded-abs -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe \"$PWD/code/src/hfbtho_gpu\" --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb151_cr51_guarded_abs_20260504",
+      "run_dir": "audit_runs/hfb151_cr51_guarded_abs_20260504/gpu-audit/cr51_d1s_n08_blockn_specific",
+      "git_commit": "6c818b8d267dcd61455443d35e339e8e0c625d92",
+      "git_dirty_in_summary": true,
+      "executable_sha256": "e8abf392a1d71352a36f78d08335e0dc6adb924585e5b4b66e75f2f504100cdd",
+      "solver_status": "ended_without_errors",
+      "status": 0,
+      "elapsed_sec": 10.2,
+      "rows": "106/106",
+      "row_status": 0,
+      "tail": "42N",
+      "current_energy": -552.739449,
+      "reference_energy": -552.739449,
+      "energy_diff": 0.0,
+      "lambda_ala_final_neutron": -10.577819,
+      "lambda_ala_final_proton": -15.762019,
+      "lambda_alast_final_neutron": -12.605196,
+      "lambda_alast_final_proton": -15.762019,
+      "gpu_shape": "bursty",
+      "memory_mib": {
+        "min": 3802,
+        "max": 3939,
+        "delta": 137
+      },
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "transfer_time_sec": 0.0,
+      "top_transfers": []
+    },
+    "optin_cr51_v4": {
+      "command_reconstruction": "python tools/gpu_serial_run.py --name hfb151-cr51-optin-v4 -- env $(cat audit_runs/hfb151_cr51_optin_v4_20260504/gpu-audit/cr51_d1s_n08_blockn_specific/env.txt) python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb151_cr51_optin_v4_20260504",
+      "command_evidence": [
+        "audit_runs/hfb151_cr51_optin_v4_20260504/gpu-audit/cr51_d1s_n08_blockn_specific/env.txt",
+        "audit_runs/hfb151_cr51_optin_v4_20260504/gpu-audit/cr51_d1s_n08_blockn_specific/summary.tsv"
+      ],
+      "run_dir": "audit_runs/hfb151_cr51_optin_v4_20260504/gpu-audit/cr51_d1s_n08_blockn_specific",
+      "git_commit": "6c818b8d267dcd61455443d35e339e8e0c625d92",
+      "git_dirty_in_summary": true,
+      "executable_sha256": "9e3eed79378882b0adfd5077de9b45270bb2636a116c76ea9c0348659047ed49",
+      "solver_status": "ended_without_errors",
+      "status": 0,
+      "elapsed_sec": 24.5,
+      "rows": "107/106",
+      "row_status": 1,
+      "first_diff": {
+        "diff_line": 64,
+        "row": "1B",
+        "current": "1B 1.09046364 0.20 -0.005 -511.190112 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870",
+        "reference": "1B 1.09045831 0.20 -0.005 -511.190010 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870"
+      },
+      "tail": {
+        "current": "43N",
+        "reference": "42N"
+      },
+      "current_energy": -552.739449,
+      "reference_energy": -552.739449,
+      "energy_diff": 0.0,
+      "lambda_ala_final_neutron": -10.625722,
+      "lambda_ala_final_proton": -15.762019,
+      "lambda_alast_final_neutron": -12.605196,
+      "lambda_alast_final_proton": -15.762019,
+      "gpu_shape": "sustained",
+      "memory_mib": {
+        "min": 3706,
+        "max": 3978,
+        "delta": 272
+      },
+      "transfer_h2d_mib": 9.166,
+      "transfer_d2h_mib": 1.729,
+      "transfer_time_sec": 1.346,
+      "top_transfers": [
+        "H2D:hfb101.pack_geometry.qhla:2.0MiB/1x",
+        "H2D:hfb101.pack_geometry.fi2d:2.0MiB/1x",
+        "H2D:hfb101.pack_geometry.fi1z:2.0MiB/1x"
+      ],
+      "hfb151_transfer_labels": [
+        "D2H:hfb151.metadata_source.qp_pn:0.695MiB/9551x",
+        "D2H:hfb151.metadata_source.qp_eigenvalues:0.695MiB/9551x"
+      ],
+      "residency_markers": [
+        "[HFB151_METADATA_SOURCE_BLOCK]",
+        "[HFB151_ALAMBDA_METADATA_SOURCE]"
+      ],
+      "decisive_row1b_trace": {
+        "iter": 1,
+        "inner": 20,
+        "qmeta_offset": 0,
+        "pn_raw": 0.9535874843157138,
+        "pn_corrected": 0.5392405335167008,
+        "pn_for_sumnz": 0.9535874843157138,
+        "source_eval": 11.2650429502243,
+        "source_er": -10.492941468806297,
+        "raw_sumnz": 27.907174761272771,
+        "sumnz": 0.9071747612727705,
+        "ala_before": -9.6088488778955963,
+        "sel_er": -10.492941468806297,
+        "sel_dr": 11.230297100303936,
+        "sel_uk": 0.5392405335167008,
+        "sum_er": 4787.3601603771958,
+        "sum_dr": 146.13963180709808,
+        "sum_uk": 13.539240429837372
+      }
+    },
+    "optin_cr51_v5": {
+      "command_reconstruction": "python tools/gpu_serial_run.py --name hfb151-cr51-optin-v5 -- env $(cat audit_runs/hfb151_cr51_optin_v5_20260504/gpu-audit/cr51_d1s_n08_blockn_specific/env.txt) python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb151_cr51_optin_v5_20260504",
+      "command_evidence": [
+        "audit_runs/hfb151_cr51_optin_v5_20260504/gpu-audit/cr51_d1s_n08_blockn_specific/env.txt",
+        "audit_runs/hfb151_cr51_optin_v5_20260504/gpu-audit/cr51_d1s_n08_blockn_specific/summary.tsv"
+      ],
+      "run_dir": "audit_runs/hfb151_cr51_optin_v5_20260504/gpu-audit/cr51_d1s_n08_blockn_specific",
+      "git_commit": "6c818b8d267dcd61455443d35e339e8e0c625d92",
+      "git_dirty_in_summary": true,
+      "executable_sha256": "02fdbaac54929d194a1f7420d60d5e5b36623d2801e8a203c502c595a186389b",
+      "solver_status": "ended_without_errors",
+      "status": 0,
+      "elapsed_sec": 38.9,
+      "rows": "153/106",
+      "row_status": 1,
+      "first_diff": {
+        "diff_line": 64,
+        "row": "1B",
+        "current": "1B 1.09046364 0.20 -0.005 -511.190112 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870",
+        "reference": "1B 1.09045831 0.20 -0.005 -511.190010 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870"
+      },
+      "tail": {
+        "current": "89N",
+        "reference": "42N"
+      },
+      "current_energy": -552.739449,
+      "reference_energy": -552.739449,
+      "energy_diff": 0.0,
+      "lambda_ala_final_neutron": -10.578164,
+      "lambda_ala_final_proton": -15.762019,
+      "lambda_alast_final_neutron": -12.605196,
+      "lambda_alast_final_proton": -15.762019,
+      "gpu_shape": "sustained",
+      "memory_mib": {
+        "min": 3601,
+        "max": 3856,
+        "delta": 255
+      },
+      "transfer_h2d_mib": 9.474,
+      "transfer_d2h_mib": 3.033,
+      "transfer_time_sec": 2.12,
+      "top_transfers": [
+        "H2D:hfb101.pack_geometry.qhla:2.0MiB/1x",
+        "H2D:hfb101.pack_geometry.fi2d:2.0MiB/1x",
+        "H2D:hfb101.pack_geometry.fi1z:2.0MiB/1x"
+      ],
+      "hfb151_transfer_labels": [
+        "D2H:hfb151.metadata_source.qp_pn:1.360MiB/18503x",
+        "D2H:hfb151.metadata_source.qp_eigenvalues:1.360MiB/18503x"
+      ],
+      "residency_markers": [
+        "[HFB151_METADATA_SOURCE_BLOCK]",
+        "[HFB151_ALAMBDA_METADATA_SOURCE]"
+      ],
+      "decisive_row1b_trace": {
+        "iter": 1,
+        "inner": 20,
+        "qmeta_offset": 65,
+        "pn_raw": 0.9535874843157138,
+        "pn_corrected": 0.5,
+        "pn_for_sumnz": 0.5,
+        "source_eval": 3.8176355146583298,
+        "source_er": -9.6088488778955963,
+        "raw_sumnz": 26.999999792641344,
+        "sumnz": -2.0735865646770435e-7,
+        "ala_before": -9.6088488778955963,
+        "sel_er": -9.6088488778955963,
+        "sel_dr": 3.8176355146583298,
+        "sel_uk": 0.5,
+        "sum_er": 4788.2442529681066,
+        "sum_dr": 138.7269702214524,
+        "sum_uk": 13.499999896320672
+      }
+    },
+    "failed_inner0_variant": {
+      "output_root": "audit_runs/hfb151_cr51_optin_v2_20260504",
+      "result": "solver error marker",
+      "failure": "STOP: ALambda_gpu_zero_temp did not converge",
+      "interpretation": "Resident metadata source cannot be authoritative before the first complete active metadata source exists."
+    },
+    "marker_scan": {
+      "result": "guarded, v4, and v5 accepted solver runs had no fatal/NaN/CUDA/cuSOLVER failure markers; v2 is retained only as a rejected premature-activation discriminator."
+    },
+    "cr50_smoke": {
+      "run": false,
+      "reason": "The implementation slices were rejected and reverted; HFB-152 is documentation-only and does not change shared solver behavior."
+    }
+  },
+  "cpu_guarded_row1b_target": {
+    "raw_sumnz": 26.9999978991791,
+    "sumnz": -2.1008209003525735e-6,
+    "ala_before": -9.60885486042309,
+    "sel_er": -9.608854860423092,
+    "sel_dr": 3.817630087460016,
+    "sel_uk": 0.5000000000000003,
+    "sum_er": 4788.24424698882,
+    "sum_dr": 138.72706347064508,
+    "sum_uk": 13.49999894958955
+  },
+  "conclusion": {
+    "rejection_reason": "The resident metadata-source path proves nonselected metadata can be published into the resident active arrays, and the selected qmeta/half-occupancy variant proves the blocked PN/raw_sumnz symptom can be moved close to CPU. However row 1B still consumes the opt-in selected current-lambda/er/dr source, and the half-occupancy variant worsens the strict tail from 42N to 89N.",
+    "not_first_owner": [
+      "ALambda particle-number map alone",
+      "selected qmeta offset alone",
+      "selected half-occupancy correction alone",
+      "selected scalar consumer",
+      "active tuple publisher",
+      "row-energy consumer",
+      "convergence consumer",
+      "host allhfb reconstruction",
+      "broad full-column QP D2H"
+    ],
+    "next_source_boundary": "upstream selected HFBdiag/current-lambda source trajectory that produces CPU-compatible ala_before, selected er/dr, and aggregate sum_er/sum_dr before ALambda PN publication or HFBdiag input substitution"
+  }
+}
