@@ -81,6 +81,18 @@ Module HFBTHO_GPU_State
   Type(C_PTR), Save, Public :: d_qp_pnP_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_qp_evalN_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_qp_evalP_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_qp_tuple_pnN_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_qp_tuple_pnP_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_qp_tuple_evalN_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_qp_tuple_evalP_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_qp_tuple_erN_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_qp_tuple_erP_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_qp_tuple_drN_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_qp_tuple_drP_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_qp_tuple_ukN_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_qp_tuple_ukP_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_qp_tuple_sumsN_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_qp_tuple_sumsP_persist = C_NULL_PTR
   
   ! State tracking
   Logical, Save :: gpu_state_initialized = .False.
@@ -91,6 +103,7 @@ Module HFBTHO_GPU_State
   Logical, Save :: qp_structure_ready(2) = (/ .False., .False. /)
   Logical, Save :: qp_temperature_zeroed(2) = (/ .False., .False. /)
   Logical, Save :: qp_scalar_metadata_ready(2) = (/ .False., .False. /)
+  Logical, Save :: qp_active_tuple_ready(2) = (/ .False., .False. /)
   Logical, Save :: rkak_ready = .False.
   Logical, Save :: brin_ready = .False.
   Logical, Save :: wdcori_ready = .False.
@@ -119,7 +132,47 @@ Contains
          C_Associated(d_qp_evalN_persist) .And. C_Associated(d_qp_evalP_persist)
   End Function gpu_state_qp_buffers_ready
 
+  Logical Function gpu_state_qp_active_tuple_buffers_ready()
+    gpu_state_qp_active_tuple_buffers_ready = &
+         C_Associated(d_qp_tuple_pnN_persist) .And. C_Associated(d_qp_tuple_pnP_persist) .And. &
+         C_Associated(d_qp_tuple_evalN_persist) .And. C_Associated(d_qp_tuple_evalP_persist) .And. &
+         C_Associated(d_qp_tuple_erN_persist) .And. C_Associated(d_qp_tuple_erP_persist) .And. &
+         C_Associated(d_qp_tuple_drN_persist) .And. C_Associated(d_qp_tuple_drP_persist) .And. &
+         C_Associated(d_qp_tuple_ukN_persist) .And. C_Associated(d_qp_tuple_ukP_persist) .And. &
+         C_Associated(d_qp_tuple_sumsN_persist) .And. C_Associated(d_qp_tuple_sumsP_persist)
+  End Function gpu_state_qp_active_tuple_buffers_ready
+
+  Subroutine gpu_state_free_qp_active_tuple_buffers()
+    If (C_Associated(d_qp_tuple_pnN_persist)) Call gpu_free(d_qp_tuple_pnN_persist)
+    If (C_Associated(d_qp_tuple_pnP_persist)) Call gpu_free(d_qp_tuple_pnP_persist)
+    If (C_Associated(d_qp_tuple_evalN_persist)) Call gpu_free(d_qp_tuple_evalN_persist)
+    If (C_Associated(d_qp_tuple_evalP_persist)) Call gpu_free(d_qp_tuple_evalP_persist)
+    If (C_Associated(d_qp_tuple_erN_persist)) Call gpu_free(d_qp_tuple_erN_persist)
+    If (C_Associated(d_qp_tuple_erP_persist)) Call gpu_free(d_qp_tuple_erP_persist)
+    If (C_Associated(d_qp_tuple_drN_persist)) Call gpu_free(d_qp_tuple_drN_persist)
+    If (C_Associated(d_qp_tuple_drP_persist)) Call gpu_free(d_qp_tuple_drP_persist)
+    If (C_Associated(d_qp_tuple_ukN_persist)) Call gpu_free(d_qp_tuple_ukN_persist)
+    If (C_Associated(d_qp_tuple_ukP_persist)) Call gpu_free(d_qp_tuple_ukP_persist)
+    If (C_Associated(d_qp_tuple_sumsN_persist)) Call gpu_free(d_qp_tuple_sumsN_persist)
+    If (C_Associated(d_qp_tuple_sumsP_persist)) Call gpu_free(d_qp_tuple_sumsP_persist)
+
+    d_qp_tuple_pnN_persist = C_NULL_PTR
+    d_qp_tuple_pnP_persist = C_NULL_PTR
+    d_qp_tuple_evalN_persist = C_NULL_PTR
+    d_qp_tuple_evalP_persist = C_NULL_PTR
+    d_qp_tuple_erN_persist = C_NULL_PTR
+    d_qp_tuple_erP_persist = C_NULL_PTR
+    d_qp_tuple_drN_persist = C_NULL_PTR
+    d_qp_tuple_drP_persist = C_NULL_PTR
+    d_qp_tuple_ukN_persist = C_NULL_PTR
+    d_qp_tuple_ukP_persist = C_NULL_PTR
+    d_qp_tuple_sumsN_persist = C_NULL_PTR
+    d_qp_tuple_sumsP_persist = C_NULL_PTR
+    qp_active_tuple_ready = (/ .False., .False. /)
+  End Subroutine gpu_state_free_qp_active_tuple_buffers
+
   Subroutine gpu_state_free_qp_buffers()
+    Call gpu_state_free_qp_active_tuple_buffers()
     If (C_Associated(d_RVqpN_persist)) Call gpu_free(d_RVqpN_persist)
     If (C_Associated(d_RVqpP_persist)) Call gpu_free(d_RVqpP_persist)
     If (C_Associated(d_RUqpN_persist)) Call gpu_free(d_RUqpN_persist)
@@ -155,6 +208,7 @@ Contains
     qp_structure_ready = (/ .False., .False. /)
     qp_temperature_zeroed = (/ .False., .False. /)
     qp_scalar_metadata_ready = (/ .False., .False. /)
+    qp_active_tuple_ready = (/ .False., .False. /)
   End Subroutine gpu_state_free_qp_buffers
 
   !----------------------------------------------------------------------------
@@ -294,6 +348,7 @@ Contains
     qp_structure_ready = (/ .False., .False. /)
     qp_temperature_zeroed = (/ .True., .True. /)
     qp_scalar_metadata_ready = (/ .False., .False. /)
+    qp_active_tuple_ready = (/ .False., .False. /)
     If (gogny_residency_trace_is_enabled()) Then
        bytes_total = Int(nuv, i8) * 4_i8 * 8_i8 + Int(nqp, i8) * (4_i8 * 4_i8 + 6_i8 * 8_i8)
        mib = Real(bytes_total, Kind=pr) / (1024.0_pr * 1024.0_pr)
@@ -303,6 +358,58 @@ Contains
        Call Flush(6)
     End If
   End Subroutine gpu_state_ensure_qp_capacity
+
+  Subroutine gpu_state_ensure_qp_active_tuple_capacity(nqp)
+    Integer(C_INT), Intent(In) :: nqp
+    Integer(i8) :: bytes_total
+    Real(pr) :: mib
+
+    If (nqp <= 0) Return
+    If (gpu_state_qp_active_tuple_buffers_ready()) Return
+
+    Call gpu_state_free_qp_active_tuple_buffers()
+
+    Call gpu_allocate_matrices(nqp, 1_4, d_qp_tuple_pnN_persist)
+    Call gpu_allocate_matrices(nqp, 1_4, d_qp_tuple_pnP_persist)
+    Call gpu_allocate_matrices(nqp, 1_4, d_qp_tuple_evalN_persist)
+    Call gpu_allocate_matrices(nqp, 1_4, d_qp_tuple_evalP_persist)
+    Call gpu_allocate_matrices(nqp, 1_4, d_qp_tuple_erN_persist)
+    Call gpu_allocate_matrices(nqp, 1_4, d_qp_tuple_erP_persist)
+    Call gpu_allocate_matrices(nqp, 1_4, d_qp_tuple_drN_persist)
+    Call gpu_allocate_matrices(nqp, 1_4, d_qp_tuple_drP_persist)
+    Call gpu_allocate_matrices(nqp, 1_4, d_qp_tuple_ukN_persist)
+    Call gpu_allocate_matrices(nqp, 1_4, d_qp_tuple_ukP_persist)
+    Call gpu_allocate_matrices(32_4, 1_4, d_qp_tuple_sumsN_persist)
+    Call gpu_allocate_matrices(32_4, 1_4, d_qp_tuple_sumsP_persist)
+
+    If (.Not. gpu_state_qp_active_tuple_buffers_ready()) Then
+       Write(*,'(A,I0)') '[GPU_STATE_FALLBACK] qp active tuple allocation incomplete nqp=', nqp
+       Call gpu_state_free_qp_active_tuple_buffers()
+       Return
+    End If
+
+    Call gpu_zero_matrix(nqp, 1_4, d_qp_tuple_pnN_persist)
+    Call gpu_zero_matrix(nqp, 1_4, d_qp_tuple_pnP_persist)
+    Call gpu_zero_matrix(nqp, 1_4, d_qp_tuple_evalN_persist)
+    Call gpu_zero_matrix(nqp, 1_4, d_qp_tuple_evalP_persist)
+    Call gpu_zero_matrix(nqp, 1_4, d_qp_tuple_erN_persist)
+    Call gpu_zero_matrix(nqp, 1_4, d_qp_tuple_erP_persist)
+    Call gpu_zero_matrix(nqp, 1_4, d_qp_tuple_drN_persist)
+    Call gpu_zero_matrix(nqp, 1_4, d_qp_tuple_drP_persist)
+    Call gpu_zero_matrix(nqp, 1_4, d_qp_tuple_ukN_persist)
+    Call gpu_zero_matrix(nqp, 1_4, d_qp_tuple_ukP_persist)
+    Call gpu_zero_matrix(32_4, 1_4, d_qp_tuple_sumsN_persist)
+    Call gpu_zero_matrix(32_4, 1_4, d_qp_tuple_sumsP_persist)
+
+    If (gogny_residency_trace_is_enabled()) Then
+       bytes_total = Int(nqp, i8) * 10_i8 * 8_i8 + 64_i8 * 8_i8
+       mib = Real(bytes_total, Kind=pr) / (1024.0_pr * 1024.0_pr)
+       Write(*,'(a,1x,a,a,1x,a,i0,1x,a,i0,1x,a,es12.5)') '[GOGNY_GPU_MEM]', &
+            'owner=', 'persistent_qp_active_tuple', 'nqp=', Int(nqp, i8), &
+            'bytes=', bytes_total, 'mib=', mib
+       Call Flush(6)
+    End If
+  End Subroutine gpu_state_ensure_qp_active_tuple_capacity
 
   !----------------------------------------------------------------------------
   ! Query whether one isospin's qp device buffers are ready for consumption
@@ -325,6 +432,16 @@ Contains
     gpu_state_qp_scalar_metadata_is_ready = qp_scalar_metadata_ready(it)
   End Function gpu_state_qp_scalar_metadata_is_ready
   !----------------------------------------------------------------------------
+  ! Query whether one isospin's active-order HFB/QP tuple buffers are ready
+  !----------------------------------------------------------------------------
+  Logical Function gpu_state_qp_active_tuple_is_ready(it)
+    Integer(ipr), Intent(In) :: it
+
+    gpu_state_qp_active_tuple_is_ready = .False.
+    If (it < 1 .Or. it > 2) Return
+    gpu_state_qp_active_tuple_is_ready = qp_active_tuple_ready(it)
+  End Function gpu_state_qp_active_tuple_is_ready
+  !----------------------------------------------------------------------------
   ! Mark qp scalar metadata as dirty
   !----------------------------------------------------------------------------
   Subroutine gpu_state_mark_qp_scalar_metadata_dirty(it)
@@ -332,6 +449,7 @@ Contains
 
     If (it < 1 .Or. it > 2) Return
     qp_scalar_metadata_ready(it) = .False.
+    qp_active_tuple_ready(it) = .False.
   End Subroutine gpu_state_mark_qp_scalar_metadata_dirty
   !----------------------------------------------------------------------------
   ! Mark qp scalar metadata as ready
@@ -342,6 +460,81 @@ Contains
     If (it < 1 .Or. it > 2) Return
     qp_scalar_metadata_ready(it) = .True.
   End Subroutine gpu_state_mark_qp_scalar_metadata_ready
+
+  Subroutine gpu_state_mark_qp_active_tuple_dirty(it)
+    Integer(ipr), Intent(In) :: it
+
+    If (it < 1 .Or. it > 2) Return
+    qp_active_tuple_ready(it) = .False.
+  End Subroutine gpu_state_mark_qp_active_tuple_dirty
+
+  Subroutine gpu_state_mark_qp_active_tuple_ready(it)
+    Integer(ipr), Intent(In) :: it
+
+    If (it < 1 .Or. it > 2) Return
+    qp_active_tuple_ready(it) = .True.
+  End Subroutine gpu_state_mark_qp_active_tuple_ready
+
+  Subroutine gpu_state_publish_qp_active_tuple(it, kl, h_pn, h_eval, h_er, h_dr, h_uk, h_sums, source_label)
+    Integer(ipr), Intent(In) :: it, kl
+    Real(pr), Intent(In) :: h_pn(:), h_eval(:), h_er(:), h_dr(:), h_uk(:), h_sums(:)
+    Character(Len=*), Intent(In), Optional :: source_label
+
+    Integer(C_INT) :: c_kl, c_nsums
+    Integer(ipr) :: audit_t0
+    Type(C_PTR) :: d_pn, d_eval, d_er, d_dr, d_uk, d_sums
+    Character(Len=64) :: label_base
+
+    If (it < 1 .Or. it > 2) Return
+    If (kl <= 0) Return
+    If (Size(h_pn) < kl .Or. Size(h_eval) < kl .Or. Size(h_er) < kl .Or. &
+         Size(h_dr) < kl .Or. Size(h_uk) < kl .Or. Size(h_sums) <= 0) Return
+
+    Call gpu_state_ensure_qp_active_tuple_capacity(Int(Max(kl, current_nqp), C_INT))
+    If (.Not. gpu_state_qp_active_tuple_buffers_ready()) Return
+
+    If (it == 1) Then
+       d_pn = d_qp_tuple_pnN_persist
+       d_eval = d_qp_tuple_evalN_persist
+       d_er = d_qp_tuple_erN_persist
+       d_dr = d_qp_tuple_drN_persist
+       d_uk = d_qp_tuple_ukN_persist
+       d_sums = d_qp_tuple_sumsN_persist
+    Else
+       d_pn = d_qp_tuple_pnP_persist
+       d_eval = d_qp_tuple_evalP_persist
+       d_er = d_qp_tuple_erP_persist
+       d_dr = d_qp_tuple_drP_persist
+       d_uk = d_qp_tuple_ukP_persist
+       d_sums = d_qp_tuple_sumsP_persist
+    End If
+
+    label_base = 'hfb154.active_tuple'
+    If (Present(source_label)) label_base = source_label
+    c_kl = Int(kl, C_INT)
+    c_nsums = Int(Min(Size(h_sums), 32), C_INT)
+
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_copy_matrix_h2d(c_kl, 1_C_INT, h_pn, d_pn)
+    Call gpu_transfer_audit_end(Trim(label_base)//'.pn', 'H2D', Int(kl, i8)*8_i8, audit_t0)
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_copy_matrix_h2d(c_kl, 1_C_INT, h_eval, d_eval)
+    Call gpu_transfer_audit_end(Trim(label_base)//'.eval', 'H2D', Int(kl, i8)*8_i8, audit_t0)
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_copy_matrix_h2d(c_kl, 1_C_INT, h_er, d_er)
+    Call gpu_transfer_audit_end(Trim(label_base)//'.er', 'H2D', Int(kl, i8)*8_i8, audit_t0)
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_copy_matrix_h2d(c_kl, 1_C_INT, h_dr, d_dr)
+    Call gpu_transfer_audit_end(Trim(label_base)//'.dr', 'H2D', Int(kl, i8)*8_i8, audit_t0)
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_copy_matrix_h2d(c_kl, 1_C_INT, h_uk, d_uk)
+    Call gpu_transfer_audit_end(Trim(label_base)//'.uk', 'H2D', Int(kl, i8)*8_i8, audit_t0)
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_copy_matrix_h2d(c_nsums, 1_C_INT, h_sums, d_sums)
+    Call gpu_transfer_audit_end(Trim(label_base)//'.sums', 'H2D', Int(c_nsums, i8)*8_i8, audit_t0)
+
+    Call gpu_state_mark_qp_active_tuple_ready(it)
+  End Subroutine gpu_state_publish_qp_active_tuple
 
   !----------------------------------------------------------------------------
   ! Synchronize host qp amplitudes/indices into persistent device buffers

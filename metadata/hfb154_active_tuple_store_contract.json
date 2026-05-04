@@ -1,0 +1,128 @@
+{
+  "issue": "HFB-154",
+  "created_utc": "2026-05-04T07:20:00Z",
+  "base_commit": "700e0fe7c2049c03f14f6270d5f502ef483ff961",
+  "implementation": {
+    "status": "implemented_default_off_store_contract",
+    "env_flag": "HFBTHO_BLOCK_HFBDIAG_WEL_ACTIVE_TUPLE_STORE",
+    "source_files": [
+      "code/src/hfbtho_gpu_state.f90",
+      "code/src/hfbtho_solver.f90"
+    ],
+    "summary": "Added default-off persistent resident active-order HFB/QP scalar tuple buffers and a narrow solver-side publish contract for the Cr51 WEL selected path. The store publishes active-order PN/Eqp, er/dr/uk, raw_sumnz/sumnz, aggregate sum_er/sum_dr/sum_uk and squares, selected blocked tuple values, ala_before/al_in/al_ref, selected index/state metadata, and transfer labels under hfb154.active_tuple.*. Production defaults and guarded CPU-owned behavior remain unchanged.",
+    "default_behavior": "No allocation or tuple publication occurs unless HFBTHO_BLOCK_HFBDIAG_WEL_ACTIVE_TUPLE_STORE=1 is requested with the existing unsafe WEL blocking device path and QP-vector sync active.",
+    "excluded_by_design": [
+      "No host allhfb restoration",
+      "No broad full-column QP reconstruction as a new owner",
+      "No ALambda, row-energy, convergence, or selected-scalar consumer substitution",
+      "No default production behavior change"
+    ]
+  },
+  "validation": {
+    "commands": [
+      {
+        "cmd": "git diff --check",
+        "result": "passed"
+      },
+      {
+        "cmd": "make -C code/src all USE_GPU=1 -B",
+        "result": "passed; existing CUDA unused-variable warnings only"
+      },
+      {
+        "cmd": "make -C code/src all USE_GPU=1",
+        "result": "passed after the diagnostic format and gate correction"
+      },
+      {
+        "cmd": "python tools/gpu_serial_run.py --name hfb154-cr51-guarded-v2 -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe \"$PWD/code/src/hfbtho_gpu\" --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb154_cr51_guarded_v2_20260504",
+        "result": "status=0, solver=ended_without_errors, 106/106 rows, row_status=0, tail 42N, elapsed 9.1 s, energy_diff 0, H2D/D2H 0.000/0.000 MiB"
+      },
+      {
+        "cmd": "python tools/gpu_serial_run.py --name hfb154-cr51-optin-v3 -- env HFBTHO_GOGNY_GPU_BROYDEN=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_RKAK_DEVICE_BUILD=1 HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_METADATA=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_SCALAR_ALAMBDA=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_SOURCE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_ALAMBDA_REFINE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_DEVICE_SOURCE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA=1 HFBTHO_BLOCK_HFBDIAG_WEL_ACTIVE_TUPLE_STORE=1 HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD=1 HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD_MIN_ITER=42 HFBTHO_BLOCK_HFBDIAG_WEL_ROW1B_CONSUMER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_CONVERGENCE_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe \"$PWD/code/src/hfbtho_gpu\" --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb154_cr51_optin_v3_20260504",
+        "result": "status=0, solver=ended_without_errors, 106/106 rows, row_status=1, first diff line 64 row 1B, tail 42N, elapsed 25.3 s, energy_diff 0, H2D/D2H 11.525/1.833 MiB"
+      },
+      {
+        "cmd": "python tools/gpu_serial_run.py --name hfb154-cr50-smoke-v2 -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe \"$PWD/code/src/hfbtho_gpu\" --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb154_cr50_smoke_v2_20260504",
+        "result": "status=0, solver=ended_without_errors, no reference rows, elapsed 15.4 s, current_energy -542.724908, H2D/D2H 0.179/14.861 MiB"
+      },
+      {
+        "cmd": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb154_cr51_guarded_v2_20260504/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb154_cr51_optin_v3_20260504/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+        "result": "guarded overall max diff 0; opt-in overall_max_abs_diff_vs_cpu=1.071e-01 from current neutron lambda_ala, while total_energy, final lambda_alast, finite_range_direct/exchange/pairing, pairing_energy, and most observables remain clean at printed precision; volume/rho_rho/finite_range_total differ by 1.000e-06"
+      }
+    ],
+    "guarded_cr51": {
+      "run_dir": "audit_runs/hfb154_cr51_guarded_v2_20260504/gpu-audit/cr51_d1s_n08_blockn_specific",
+      "executable_sha256": "273dae58b4ed65e72b20840340055d8524a1e872f9181d73feec126fb3d3857e",
+      "rows": "106/106",
+      "row_status": 0,
+      "tail": "42N",
+      "lambda_ala": "matches CPU/guarded reference at printed precision",
+      "lambda_alast": "matches CPU/guarded reference at printed precision",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "markers": "no fatal, NaN, CUDA, or cuSOLVER error markers"
+    },
+    "optin_cr51": {
+      "run_dir": "audit_runs/hfb154_cr51_optin_v3_20260504/gpu-audit/cr51_d1s_n08_blockn_specific",
+      "executable_sha256": "273dae58b4ed65e72b20840340055d8524a1e872f9181d73feec126fb3d3857e",
+      "rows": "106/106",
+      "row_status": 1,
+      "first_diff": {
+        "line": 64,
+        "row": "1B",
+        "current": "1B 1.09046364 0.20 -0.005 -511.190112 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870",
+        "reference": "1B 1.09045831 0.20 -0.005 -511.190010 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870"
+      },
+      "tail": {
+        "current": "42N 0.00000000 0.20 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 -0.000 -13.417 4.084 | -12.982 -15.762",
+        "reference": "42N 0.00000000 0.22 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.605 -15.762"
+      },
+      "lambda_ala": "opt-in final current neutron lambda_ala -10.684884 versus CPU -10.577819; max diff 1.071e-01",
+      "lambda_alast": "opt-in final lambda_alast matches CPU at printed precision",
+      "transfer_h2d_mib": 11.525,
+      "transfer_d2h_mib": 1.833,
+      "tuple_store_markers": 276,
+      "top_tuple_transfers": {
+        "hfb154.active_tuple.pn": "0.347 MiB/276x",
+        "hfb154.active_tuple.eval": "0.347 MiB/276x",
+        "hfb154.active_tuple.er": "0.347 MiB/276x",
+        "hfb154.active_tuple.dr": "0.347 MiB/276x",
+        "hfb154.active_tuple.uk": "0.347 MiB/276x",
+        "hfb154.active_tuple.sums": "0.042 MiB/276x"
+      },
+      "row1b_marker": {
+        "marker": "[HFB154_ACTIVE_TUPLE_STORE]",
+        "iter": 2,
+        "it": 1,
+        "inner": 20,
+        "kl": 165,
+        "blocked_k": 67,
+        "selected": 2,
+        "raw_sumnz": 27.939264918079960,
+        "sumnz": 0.9392649180799602,
+        "sum_er": 4791.553339034346,
+        "sum_dr": 122.35223292144593,
+        "ala_before": -9.7766923302031046,
+        "sel_er": -9.7766923302031010,
+        "sel_dr": 3.6489570438407695,
+        "sel_uk": 0.49999999999999944,
+        "sel_pn": 0.4999999999999995,
+        "sel_eval": 3.6489570438407695
+      },
+      "markers": "no fatal, NaN, CUDA, or cuSOLVER error markers"
+    },
+    "cr50_smoke": {
+      "run_dir": "audit_runs/hfb154_cr50_smoke_v2_20260504/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_sec": 15.4,
+      "transfer_h2d_mib": 0.179,
+      "transfer_d2h_mib": 14.861,
+      "note": "summary energy_diff is nan only because no reference root was supplied for this smoke"
+    }
+  },
+  "conclusion": {
+    "classification": "store_contract_implemented_not_physics_owner",
+    "accepted_progress": "HFB-154 creates the missing resident active-order scalar tuple storage and audited bridge contract requested by HFB-153.",
+    "remaining_blocker": "The opt-in row-1B trajectory still rejects because downstream ALambda/selected-scalar consumers are not yet switched to a CPU-compatible tuple owner and the tuple itself records the existing opt-in trajectory at iter=2 inner=20. The next split should consume or produce the tuple coherently before ALambda, row-energy, convergence, and HFBdiag-input consumers, rather than adding another local scalar or PN-only patch."
+  }
+}
