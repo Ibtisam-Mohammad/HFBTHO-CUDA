@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-147",
+  "title": "Implement resident selected HFBdiag er/dr source producer before half-occupancy publish",
+  "status": "blocked",
+  "created_utc": "2026-05-04T05:52:51Z",
+  "base_commit": "97b01d8",
+  "classification": "selected er/dr source producer boundary is too late; remaining owner is resident current-lambda/HFBdiag input before eigensolve",
+  "source_inspection": {
+    "files_read": [
+      "metadata/hfb145_selected_source_half_occupancy_rejection.json",
+      "code/src/hfbtho_solver.f90",
+      "code/src/hfbtho_gpu_hfbdiag.cu",
+      "code/src/hfbtho_gpu_reductions.cu",
+      "code/src/hfbtho_gpu_bridge.f90"
+    ],
+    "key_paths": [
+      {
+        "path": "code/src/hfbtho_solver.f90:2955-2956",
+        "finding": "The HFBdiag loop sets al=ala(it) and al_ref_hfb=al before block diagonalization."
+      },
+      {
+        "path": "code/src/hfbtho_solver.f90:3115 and 3291-3292",
+        "finding": "The per-block GPU HFBdiag path sets buffer=ala(it), then calls gpu_diagonalize_brin_block_device_metadata(..., buffer, Main_State%d_brin, ...)."
+      },
+      {
+        "path": "code/src/hfbtho_gpu_hfbdiag.cu:557-645",
+        "finding": "The GPU HFBdiag wrapper constructs the HFB matrix from d_brin and the provided al, runs cuSOLVER Dsyevd, and stores the resulting PN/Eqp metadata."
+      },
+      {
+        "path": "code/src/hfbtho_gpu_hfbdiag.cu:408-428",
+        "finding": "k_compute_store_qp_block_metadata only stores block-order PN/Eqp from the completed eigensolve; it does not know CPU-compatible active order, selected row-1B state, aggregate sums, or alternate current-lambda timing."
+      },
+      {
+        "path": "code/src/hfbtho_solver.f90:4884-4987",
+        "finding": "The selected scalar source consumes d_qp_eval_active plus selected-column U/V norms and al_ref_hfb. At this point the selected Eqp/current-al source is already fixed by the earlier HFBdiag input trajectory."
+      },
+      {
+        "path": "code/src/hfbtho_solver.f90:5797-5838",
+        "finding": "The row-1B consumer trace reads selected er/dr and aggregate sum_er/sum_dr from arrays already produced by the earlier HFBdiag/scalar fill path."
+      }
+    ]
+  },
+  "hfb145_decisive_evidence": {
+    "optin_row1b": {
+      "ala_before": -9.6088488778955909,
+      "sel_er": -9.6088488778955927,
+      "sel_dr": 3.8176355146583427,
+      "sum_er": 4788.2442529681066,
+      "sum_dr": 138.72697022145567,
+      "published_pn": 0.5000000000000002,
+      "raw_sumnz": 26.999999792641333,
+      "sumnz": -2.0735866712584539e-7
+    },
+    "cpu_guarded_row1b": {
+      "ala_before": -9.60885486042309,
+      "sel_er": -9.608854860423092,
+      "sel_dr": 3.817630087460016,
+      "sum_er": 4788.24424698882,
+      "sum_dr": 138.72706347064508,
+      "raw_sumnz": 26.9999978991791,
+      "sumnz": -2.1008209003525735e-6
+    },
+    "interpretation": "HFB-145 moved the selected half-occupancy/raw_sumnz close to CPU, but selected er/dr and aggregate sums still carry the opt-in HFBdiag/current-lambda trajectory."
+  },
+  "blocker": {
+    "cannot_implement_safely_in_hfb147_slice": true,
+    "reason": "At the selected er/dr source boundary, changing the values would patch a downstream symptom. The source values are already determined by the GPU HFBdiag eigensolve inputs: current ala/al_ref and resident brin. The current source does not expose a resident CPU-compatible alternate selected Eqp/current-al owner at this point without reintroducing rejected CPU DSYEVD shadow/source, Rayleigh substitution, aggregate-only sync, ALambda-order patches, host allhfb, or broad full-column QP reconstruction.",
+    "missing_resident_dependency": "CPU-compatible current-lambda/HFBdiag input trajectory: ala(it)/al_ref_hfb and selected-block d_brin inputs before gpu_diagonalize_brin_block_device_metadata constructs and diagonalizes the HFB matrix.",
+    "not_first_owner": [
+      "selected scalar consumer",
+      "selected half-occupancy producer",
+      "active tuple publisher",
+      "ALambda consumer",
+      "row-energy consumer",
+      "convergence consumer",
+      "aggregate-only sumnz sync",
+      "Rayleigh substitute",
+      "CPU DSYEVD shadow/source",
+      "host allhfb reconstruction",
+      "broad full-column QP D2H"
+    ]
+  },
+  "validation": {
+    "solver_code_changed": false,
+    "gpu_validation_rerun": false,
+    "reason": "Source inspection closed the HFB-147 boundary as an implementation blocker; no solver behavior changed."
+  },
+  "child_issue": {
+    "identifier": "HFB-148",
+    "id": "be4fcf73-60fa-4d4a-892b-8b034afcb9a4",
+    "title": "Implement resident current-lambda HFBdiag input owner before selected er/dr",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-148/implement-resident-current-lambda-hfbdiag-input-owner-before-selected"
+  }
+}
