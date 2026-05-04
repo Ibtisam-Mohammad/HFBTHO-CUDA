@@ -229,6 +229,10 @@ Module HFBTHO_utilities
   Integer(ipr), Save :: gogny_qp_scalar_metadata_trace_start = 1
   Integer(ipr), Save :: gogny_qp_scalar_metadata_trace_end = Huge(0_ipr)
   Integer(ipr), Save :: gogny_qp_scalar_metadata_trace_block_limit = 4
+  Logical, Save :: gogny_qp_scalar_value_trace_initialized = .False.
+  Logical, Save :: gogny_qp_scalar_value_trace_enabled = .False.
+  Integer(ipr), Save :: gogny_qp_scalar_value_trace_start = 1
+  Integer(ipr), Save :: gogny_qp_scalar_value_trace_end = Huge(0_ipr)
   Logical, Save :: read_wel_broyden_trace_initialized = .False.
   Logical, Save :: read_wel_broyden_trace_enabled = .False.
   Integer(ipr), Save :: read_wel_broyden_trace_start = 43
@@ -1486,6 +1490,36 @@ Contains
     Call init_gogny_qp_scalar_metadata_trace()
     gogny_qp_scalar_metadata_trace_block_count = gogny_qp_scalar_metadata_trace_block_limit
   End Function gogny_qp_scalar_metadata_trace_block_count
+  !=======================================================================
+  !> Initialize the default-off HFBdiag/QP scalar value producer trace.
+  !=======================================================================
+  Subroutine init_gogny_qp_scalar_value_trace()
+    If(gogny_qp_scalar_value_trace_initialized) Return
+    gogny_qp_scalar_value_trace_enabled = .False.
+    gogny_qp_scalar_value_trace_start = 1
+    gogny_qp_scalar_value_trace_end = Huge(0_ipr)
+    Call load_rkak_golden_logical_env('HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE', &
+         gogny_qp_scalar_value_trace_enabled)
+    Call load_rkak_golden_integer_env('HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_START', &
+         gogny_qp_scalar_value_trace_start)
+    Call load_rkak_golden_integer_env('HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_END', &
+         gogny_qp_scalar_value_trace_end)
+    If(gogny_qp_scalar_value_trace_start < 1) gogny_qp_scalar_value_trace_start = 1
+    If(gogny_qp_scalar_value_trace_end < gogny_qp_scalar_value_trace_start) &
+         gogny_qp_scalar_value_trace_end = gogny_qp_scalar_value_trace_start
+    gogny_qp_scalar_value_trace_initialized = .True.
+  End Subroutine init_gogny_qp_scalar_value_trace
+  !=======================================================================
+  !> Whether the HFBdiag/QP scalar value producer trace is enabled.
+  !=======================================================================
+  Logical Function gogny_qp_scalar_value_trace_in_range(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_gogny_qp_scalar_value_trace()
+    gogny_qp_scalar_value_trace_in_range = gogny_qp_scalar_value_trace_enabled .And. &
+         iteration >= gogny_qp_scalar_value_trace_start .And. &
+         iteration <= gogny_qp_scalar_value_trace_end
+  End Function gogny_qp_scalar_value_trace_in_range
   !=======================================================================
   !> Initialize optional READ/WEL CPU-Broyden trace window
   !=======================================================================

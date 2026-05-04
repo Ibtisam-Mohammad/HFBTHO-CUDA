@@ -2129,7 +2129,8 @@ Contains
 	                                           read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
 	                                           read_wel_feedback_trace_marker, read_wel_broyden_trace_in_range, &
 	                                           gogny_qp_scalar_metadata_trace_in_range, &
-	                                           gogny_qp_scalar_metadata_trace_block_count
+	                                           gogny_qp_scalar_metadata_trace_block_count, &
+	                                           gogny_qp_scalar_value_trace_in_range
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
 	    Use HFBTHO_GPU_State, Only : gpu_state_sync_qp_host_to_device, gpu_state_sync_qp_metadata_host_to_device, gpu_state_ensure_qp_capacity, &
@@ -2164,7 +2165,7 @@ Contains
                    thermal_rkak_contrib_trace_enabled_local, thermal_rkak_contrib_trace_this_block, &
 	                   large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, &
 	                   gogny_residency_trace_enabled_local, projection_like_runtime, blocking_hfbdiag_gpu_optin, &
-	                   gogny_qp_scalar_metadata_trace_active, &
+	                   gogny_qp_scalar_metadata_trace_active, gogny_qp_scalar_value_trace_active, &
 	                   qpvec_column_shadow_ready, negative_coulomb_cpu_owned, read_wel_full_device_loop_active, read_wel_feedback_trace_active, &
 	                   block_hfb_shadow_active, &
 	                   block_hfbdiag_wel_trace_active, block_hfbdiag_wel_guarded, block_hfbdiag_wel_device_unsafe, &
@@ -2250,6 +2251,7 @@ Contains
 	                    block_alambda_scalar_added_sumnz, block_alambda_pn_for_sumnz, block_alambda_pn_corrected, &
 	                    block_alambda_saved_er, block_alambda_saved_dr, block_alambda_saved_uk, &
 	                    block_alambda_corrected_er, block_alambda_corrected_dr, block_alambda_corrected_uk, &
+	                    qp_scalar_value_ala_before, qp_scalar_value_al_in, &
 	                    block_selected_scalar_source_pn, block_selected_scalar_source_eval, &
 	                    block_selected_scalar_source_u_sq, block_selected_scalar_source_v_sq, &
 	                    block_selected_scalar_source_pn_corr, block_selected_scalar_source_er, &
@@ -2292,6 +2294,8 @@ Contains
 		    gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
 	    gogny_qp_scalar_metadata_trace_active = &
 	         gogny_qp_scalar_metadata_trace_in_range(iiter) .And. (finite_range .Or. coulomb_gaussian)
+	    gogny_qp_scalar_value_trace_active = &
+	         gogny_qp_scalar_value_trace_in_range(iiter) .And. (finite_range .Or. coulomb_gaussian)
 		    shadow_ready = .False.
     shadow_nd = 0
     shadow_kaib = 0
@@ -5479,6 +5483,22 @@ Contains
 	               'eqpmin=', eqpmin(it), 'gpu_sum_pn=', gpu_sum_pn
 	          Call Flush(6)
 	       End If
+	       If(gogny_qp_scalar_value_trace_active) Then
+	          Write(*,'(a,7(a,i0,1x),8(a,l1,1x),15(a,es24.16,1x))') '[GOGNY_QP_SCALAR_VALUE_TRACE]', &
+	               'stage=', 1, 'iter=', iiter, 'it=', it, 'inner=', inner(it), &
+	               'kl=', kl, 'klmax=', klmax(it), 'keyblo=', keyblo(it), &
+	               'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+	               'gpu_scalar=', gpu_scalar_metadata_enabled, 'qp_ready=', gpu_state_qp_is_ready(it), &
+	               'scalar_ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
+	               'pn_assoc=', C_Associated(d_qp_pn_active), 'eval_assoc=', C_Associated(d_qp_eval_active), &
+	               'switch_temp=', switch_on_temperature, 'sumnz=', sumnz(it), &
+	               'raw_sumnz=', sumnz(it)+tz(it), 'sum_pn=', half*(sumnz(it)+tz(it)), &
+	               'tz=', tz(it), 'ala_before=', ala(it), 'ala_after=', ala(it), 'al_value=', al, &
+	               'al_ref=', al_ref_hfb, 'alast=', alast(it), 'emin=', emin, &
+	               'alnorm=', alnorm, 'eqpmin=', eqpmin(it), 'sitest=', sitest, &
+	               'si=', si, 'temper=', temper
+	          Call Flush(6)
+	       End If
 	       block_alambda_trace_active = block_hfbdiag_wel_alambda_trace .And. (icanon == 0) .And. &
 	            (iiter == 1) .And. (inner(it) >= 1) .And. (inner(it) <= 3) .And. (iparenti(it) /= 0)
        If(block_alambda_trace_active) Then
@@ -5700,6 +5720,24 @@ Contains
        !------------------------------------------------------------------
        ! Lambda search
        !------------------------------------------------------------------
+       qp_scalar_value_ala_before = ala(it)
+       qp_scalar_value_al_in = al
+       If(gogny_qp_scalar_value_trace_active) Then
+          Write(*,'(a,7(a,i0,1x),8(a,l1,1x),15(a,es24.16,1x))') '[GOGNY_QP_SCALAR_VALUE_TRACE]', &
+               'stage=', 2, 'iter=', iiter, 'it=', it, 'inner=', inner(it), &
+               'kl=', kl, 'klmax=', klmax(it), 'keyblo=', keyblo(it), &
+               'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+               'gpu_scalar=', gpu_scalar_metadata_enabled, 'qp_ready=', gpu_state_qp_is_ready(it), &
+               'scalar_ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
+               'pn_assoc=', C_Associated(d_qp_pn_active), 'eval_assoc=', C_Associated(d_qp_eval_active), &
+               'switch_temp=', switch_on_temperature, 'sumnz=', sumnz(it), &
+               'raw_sumnz=', sumnz(it)+tz(it), 'sum_pn=', half*(sumnz(it)+tz(it)), &
+               'tz=', tz(it), 'ala_before=', qp_scalar_value_ala_before, 'ala_after=', ala(it), &
+               'al_value=', qp_scalar_value_al_in, 'al_ref=', al_ref_hfb, &
+               'alast=', alast(it), 'emin=', emin, 'alnorm=', alnorm, &
+               'eqpmin=', eqpmin(it), 'sitest=', sitest, 'si=', si, 'temper=', temper
+          Call Flush(6)
+       End If
        If(.Not. gpu_scalar_metadata_enabled) Then
           Do k=1,kl
              If((.Not. IEEE_IS_FINITE(erhfb(k))) .Or. (.Not. IEEE_IS_FINITE(drhfb(k)))) Then
@@ -5867,11 +5905,43 @@ Contains
              Call Flush(6)
           End If
        End If
+       If(gogny_qp_scalar_value_trace_active) Then
+          Write(*,'(a,7(a,i0,1x),8(a,l1,1x),15(a,es24.16,1x))') '[GOGNY_QP_SCALAR_VALUE_TRACE]', &
+               'stage=', 3, 'iter=', iiter, 'it=', it, 'inner=', inner(it), &
+               'kl=', kl, 'klmax=', klmax(it), 'keyblo=', keyblo(it), &
+               'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+               'gpu_scalar=', gpu_scalar_metadata_enabled, 'qp_ready=', gpu_state_qp_is_ready(it), &
+               'scalar_ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
+               'pn_assoc=', C_Associated(d_qp_pn_active), 'eval_assoc=', C_Associated(d_qp_eval_active), &
+               'switch_temp=', switch_on_temperature, 'sumnz=', sumnz(it), &
+               'raw_sumnz=', sumnz(it)+tz(it), 'sum_pn=', half*(sumnz(it)+tz(it)), &
+               'tz=', tz(it), 'ala_before=', qp_scalar_value_ala_before, 'ala_after=', ala(it), &
+               'al_value=', al, 'al_ref=', al_ref_hfb, 'alast=', alast(it), &
+               'emin=', emin, 'alnorm=', alnorm, 'eqpmin=', eqpmin(it), &
+               'sitest=', sitest, 'si=', si, 'temper=', temper
+          Call Flush(6)
+       End If
        If(ierror_flag /= 0) Return
        If(keyblo(it) == 0) Then
           ala(it)=al
        Else
           ala(it)=ala(it)+0.50_pr*(al-ala(it))
+       End If
+       If(gogny_qp_scalar_value_trace_active) Then
+          Write(*,'(a,7(a,i0,1x),8(a,l1,1x),15(a,es24.16,1x))') '[GOGNY_QP_SCALAR_VALUE_TRACE]', &
+               'stage=', 4, 'iter=', iiter, 'it=', it, 'inner=', inner(it), &
+               'kl=', kl, 'klmax=', klmax(it), 'keyblo=', keyblo(it), &
+               'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+               'gpu_scalar=', gpu_scalar_metadata_enabled, 'qp_ready=', gpu_state_qp_is_ready(it), &
+               'scalar_ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
+               'pn_assoc=', C_Associated(d_qp_pn_active), 'eval_assoc=', C_Associated(d_qp_eval_active), &
+               'switch_temp=', switch_on_temperature, 'sumnz=', sumnz(it), &
+               'raw_sumnz=', sumnz(it)+tz(it), 'sum_pn=', half*(sumnz(it)+tz(it)), &
+               'tz=', tz(it), 'ala_before=', qp_scalar_value_ala_before, 'ala_after=', ala(it), &
+               'al_value=', al, 'al_ref=', al_ref_hfb, 'alast=', alast(it), &
+               'emin=', emin, 'alnorm=', alnorm, 'eqpmin=', eqpmin(it), &
+               'sitest=', sitest, 'si=', si, 'temper=', temper
+          Call Flush(6)
        End If
        If(block_alambda_trace_active) Then
           block_alambda_al_out = al
@@ -5907,6 +5977,22 @@ Contains
 	             alast(it)=drhfb(ntz)  !last bound s.p. energy
 	          End If
 	       End If
+       If(gogny_qp_scalar_value_trace_active) Then
+          Write(*,'(a,7(a,i0,1x),8(a,l1,1x),15(a,es24.16,1x))') '[GOGNY_QP_SCALAR_VALUE_TRACE]', &
+               'stage=', 5, 'iter=', iiter, 'it=', it, 'inner=', inner(it), &
+               'kl=', kl, 'klmax=', klmax(it), 'keyblo=', keyblo(it), &
+               'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+               'gpu_scalar=', gpu_scalar_metadata_enabled, 'qp_ready=', gpu_state_qp_is_ready(it), &
+               'scalar_ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
+               'pn_assoc=', C_Associated(d_qp_pn_active), 'eval_assoc=', C_Associated(d_qp_eval_active), &
+               'switch_temp=', switch_on_temperature, 'sumnz=', sumnz(it), &
+               'raw_sumnz=', sumnz(it)+tz(it), 'sum_pn=', half*(sumnz(it)+tz(it)), &
+               'tz=', tz(it), 'ala_before=', qp_scalar_value_ala_before, 'ala_after=', ala(it), &
+               'al_value=', al, 'al_ref=', al_ref_hfb, 'alast=', alast(it), &
+               'emin=', emin, 'alnorm=', alnorm, 'eqpmin=', eqpmin(it), &
+               'sitest=', sitest, 'si=', si, 'temper=', temper
+          Call Flush(6)
+       End If
 	       If(block_selected_scalar_alambda_ready .And. block_selected_scalar_alambda_idx >= 1 .And. &
 	            block_selected_scalar_alambda_idx <= kl .And. &
 	            block_hfbdiag_wel_no_takeover_selected_scalar_alast) Then
