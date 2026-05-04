@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-127",
+  "created_utc": "2026-05-04T04:03:43Z",
+  "classification": "small_d1s_row_tail_reviewed_non_promoted_boundary",
+  "decision": {
+    "strict_rows_repaired": false,
+    "publication_boundary_reviewed": true,
+    "promote_default_gpu": false,
+    "enable_hfb113_small_gogny_expect": false,
+    "hfb108_gate": "HFB-108 remains blocked unless its publication envelope explicitly excludes this Cr50 small-D1S near-floor row-tail boundary or a later issue repairs the strict-row trajectory."
+  },
+  "reviewed_boundary": {
+    "case": "Cr50 D1S no-Coulomb small basis",
+    "packed_residual_index": 1,
+    "residual_kind": "n_ph block 1 n1=n2=1 same_up",
+    "original_split": {
+      "iteration": 29,
+      "cpu_residual": 3.6590037666428543e-09,
+      "gpu_residual": 2.5903261757775908e-09,
+      "dominant_term": "brout(1)",
+      "gpu_minus_cpu_brout_delta": -1.274e-09,
+      "gpu_minus_cpu_brin_delta": -2.055e-10
+    },
+    "boundary_statement": "The remaining mismatch is a near-floor row-tail trajectory split after density, finite-range, Broyden, QP scalar aggregation, same-input HFBdiag solve, and stronger brin input checks have all been traced or excluded as first-owner repair targets. Final observables and finite-range components remain clean, but strict row evidence is not publication-stable and is not promoted."
+  },
+  "fresh_validation": {
+    "cpu_trace": {
+      "run_dir": "audit_runs/hfb127_brin_weighted_cpu_20260504/cpu-gogny/cr50_d1s_n08_nocoul",
+      "wall_time_s": 6.3,
+      "strict_rows": "62/62",
+      "transfer_mib": {
+        "h2d": 0.0,
+        "d2h": 0.0
+      },
+      "weighted_records": 1360
+    },
+    "gpu_trace": {
+      "run_dir": "audit_runs/hfb127_brin_weighted_gpu_20260504/gpu-audit/cr50_d1s_n08_nocoul",
+      "wall_time_s": 29.7,
+      "strict_rows": "96/62 rejected",
+      "final_printed_energy_matches_cpu": true,
+      "transfer_mib": {
+        "h2d": 0.195,
+        "d2h": 31.302
+      },
+      "weighted_records": 1408,
+      "top_d2h_transfers": [
+        "densit.ro 2.344 MiB / 96x",
+        "densit.tau 2.344 MiB / 96x",
+        "densit.dro 2.344 MiB / 96x",
+        "hfb127.qp_producer.brin_ph 1.635 MiB / 1408x",
+        "hfb127.qp_producer.brin_pair 1.635 MiB / 1408x",
+        "hfb127.qp_solver_shadow.brin_ph 0.818 MiB / 704x",
+        "hfb127.qp_solver_shadow.brin_pair 0.818 MiB / 704x"
+      ]
+    },
+    "log_health": {
+      "cuda_markers": 0,
+      "cusolver_markers": 0,
+      "fatal_markers": 0,
+      "nan_markers": 0,
+      "standalone_inf_markers": 0
+    },
+    "final_observable_compare": {
+      "command": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb127_brin_weighted_cpu_20260504/cpu-gogny/cr50_d1s_n08_nocoul/thoout.dat --run gpu=audit_runs/hfb127_brin_weighted_gpu_20260504/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat",
+      "overall_max_abs_diff_vs_cpu": 1.0e-06,
+      "total_energy_max_abs_diff": 0.0,
+      "finite_range_direct_max_abs_diff": 0.0,
+      "finite_range_exchange_max_abs_diff": 0.0,
+      "finite_range_total_max_abs_diff": 0.0,
+      "finite_range_pairing_max_abs_diff": 0.0,
+      "pairing_energy_max_abs_diff": 0.0,
+      "lambda_ala_max_abs_diff": 0.0,
+      "lambda_alast_max_abs_diff": 0.0,
+      "largest_printed_component_diff": "volume_energy/rho_rho 1.0e-06"
+    },
+    "row_tail_diff": {
+      "gpu_reference_rows": "audit_runs/hfb127_brin_weighted_gpu_20260504/gpu-audit/cr50_d1s_n08_nocoul/reference_rows_physics.txt",
+      "gpu_current_rows": "audit_runs/hfb127_brin_weighted_gpu_20260504/gpu-audit/cr50_d1s_n08_nocoul/current_rows_physics.txt",
+      "first_diff": "29B xmix 0.20 in CPU reference versus 0.22 in GPU current",
+      "tail": "GPU current continues through 94N versus CPU reference 60N in this traced run"
+    }
+  },
+  "evidence_chain": [
+    {
+      "metadata": "metadata/hfb127_density_block_contribution_trace.json",
+      "classification": "density producer and field consumer match; density kernel order, density D2H/mirror corruption, and local EDF density algebra are not first-owner hypotheses"
+    },
+    {
+      "metadata": "metadata/hfb127_qp_reduction_allblocks_trace.json",
+      "classification": "all-block QP scalar accounting closes; scalar aggregation is not the first owner"
+    },
+    {
+      "metadata": "metadata/hfb127_qp_producer_trace.json",
+      "classification": "actual GPU resident brin input is roundoff-clean against CPU host brin; stale GPU host brin mirror is non-authoritative"
+    },
+    {
+      "metadata": "metadata/hfb127_qp_solver_shadow_trace.json",
+      "classification": "same-input CPU DSYEVD shadow reproduces device HFBdiag pn/eigen metadata to roundoff"
+    },
+    {
+      "metadata": "metadata/hfb127_brin_weighted_trace.json",
+      "classification": "position-sensitive brin checksums and selected values are roundoff-clean between CPU host brin and GPU resident device brin"
+    }
+  ],
+  "rejected_repair_targets": [
+    "GPU Broyden arithmetic",
+    "Broyden max-index selection",
+    "same-state finite-range local pack/Gogny arithmetic",
+    "density kernel arithmetic/order",
+    "density D2H or mirror corruption",
+    "local EDF density algebra",
+    "QP scalar aggregation",
+    "stale host brin mirror as authoritative device input",
+    "cuSOLVER/device HFBdiag metadata extraction for the exact resident brin matrix",
+    "hidden aggregate or position-weighted brin input drift"
+  ],
+  "review_policy": {
+    "accepted_for_hfb127": "HFB-127 can be closed only as a reviewed non-promoted boundary unless reviewers require one final one-record full element dump and that dump overturns the classification.",
+    "not_accepted_for_publication": "The Cr50 small-D1S row-tail trace is not strict-row clean, not publication-stable, and not speedup evidence.",
+    "hfb108_dependency": "HFB-108 must not use this boundary as promoted default-GPU evidence. A future HFB-108 campaign must either exclude this row-tail boundary from its publication envelope or depend on a later strict-row repair."
+  }
+}
