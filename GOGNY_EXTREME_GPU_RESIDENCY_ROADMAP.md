@@ -182,6 +182,21 @@ Total D2H falls from the HFB-168 profile run's `6.567 MiB` to `4.412 MiB`; the r
 cleanup rather than a new speed record. The remaining large-D1S transfer owners are the one-shot final `brin_cpu_mix` /
 `brout_no_mixing` boundary and the iterative `densit.ro` mirror.
 
+HFB-169 Sn120 follow-up: after the source/evidence commit, the generated executable had to be force-rebuilt with
+`make -C code/src all USE_GPU=1 -B` because a plain `make` left the restored checked-in debug binary in place. The invalid
+stale-binary attempt in `audit_runs/hfb169_sn120_stream4_post_cleanup_20260504` is excluded: it printed old dump markers
+and was terminated. The rebuilt executable (`sha256=36689981bc281d06257dcec6810e7264bd57c979fada73c1c35814d3aa22c3be`)
+has no stale debug markers, and the fresh serialized Sn120 run
+(`audit_runs/hfb169_sn120_stream4_post_cleanup_rebuilt_20260504`) ended solver-clean in `366.5 s` with sustained GPU
+(`active10=96.4%`, max memory `6375 MiB`) and H2D/D2H `2.419/7.099 MiB`. The suite summary missed the CPU reference due
+to the relative catalog path, but manual comparison against the CPU-Gogny Sn120 reference is strict-row clean (`94/94`,
+row status `0`) with final observables/components clean (`overall_max_abs_diff_vs_cpu=2.052e-06`; finite-range direct,
+total, pairing and lambdas clean at printed precision, exchange diff `1.0e-06`). The transfer table confirms
+`gamdel.brout_no_mixing_fallback` is absent; top transfer owners are `densit.ro` (`3.586 MiB/94x`), the one-shot
+`gamdel.brin_cpu_mix` H2D (`2.198 MiB/1x`), one-shot `gamdel.brout_no_mixing` D2H (`2.198 MiB/1x`), and
+`hfbdiag.alast_last_bound_metadata` (`0.933 MiB/69x`). This confirms the no-mixing cleanup across both Zr100 and Sn120,
+but it is slower than prior Sn120 queue-balanced timings and is not a new speed record or default-publication promotion.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "issue": "HFB-169",
-  "updated_utc": "2026-05-04T11:55:29Z",
+  "updated_utc": "2026-05-04T19:18:00Z",
   "classification": "large_d1s_final_no_mixing_duplicate_brout_d2h_repair",
   "source_code_changes": true,
   "build_required": true,
@@ -53,6 +53,75 @@
     "removed_transfer_site": "D2H gamdel.brout_no_mixing_fallback",
     "run_log_confirmation": "The final no-mixing gamdel_iter=44 now reports gamdel.brout_no_mixing only; no gamdel.brout_no_mixing_fallback label appears in the rerun log."
   },
+  "sn120_followup_validation": {
+    "purpose": "Confirm the no-mixing fallback D2H label remains absent and row/final-observable behavior stays clean on the second large even-even D1S queue-balanced case.",
+    "invalid_attempt": {
+      "output_root": "audit_runs/hfb169_sn120_stream4_post_cleanup_20260504",
+      "classification": "excluded_stale_binary_attempt",
+      "reason": "After the generated executable was restored out of the commit set, plain `make -C code/src all USE_GPU=1` reported nothing to be done and left the stale checked-in debug executable in place. The run log emitted old debug markers (`CPU rk dumped`, `GPU Exchange count dumped`, `Post-Fix Association`, `GPU Block Entered`) and per-iteration expect times around 36-44 s, so the run was terminated and is not validation evidence."
+    },
+    "rebuild": {
+      "command": "make -C code/src all USE_GPU=1 -B",
+      "result": "passed with existing CUDA unused-variable warnings",
+      "rebuilt_executable_sha256": "36689981bc281d06257dcec6810e7264bd57c979fada73c1c35814d3aa22c3be",
+      "stale_marker_scan": "absent for CPU rk dumped, GPU Exchange count dumped, Post-Fix Association, and GPU Block Entered"
+    },
+    "case": "sn120_d1s_n20_nocoul",
+    "command": "python3 tools/gpu_serial_run.py --name hfb169-sn120-stream4-post-cleanup-rebuilt -- python3 tools/gogny_truth_set.py campaign --case sn120_d1s_n20_nocoul --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb169_sn120_stream4_post_cleanup_rebuilt_20260504",
+    "output_root": "audit_runs/hfb169_sn120_stream4_post_cleanup_rebuilt_20260504",
+    "reference_root": "/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/gogny_truth_set_phase7_large_cpu_full_20260419/cpu-gogny",
+    "mode": "gpu-large-device-expect-audit",
+    "plan_profile": "stream4-fast-large-candidate",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 366.5,
+    "current_energy": -1385.166935,
+    "reference_energy": -1385.166933,
+    "energy_diff": -1.99999999495e-06,
+    "suite_summary_rows": "94/0",
+    "suite_summary_row_status": "no_reference",
+    "manual_cpu_reference_rows": "94/94",
+    "manual_rows_physics_diff_status": 0,
+    "manual_row_compare_command": "python3 import of tools/gogny_truth_set.compare_reference_with_policy using CPU-Gogny Sn120 reference hfbtho.out/thoout.dat",
+    "gpu_shape": "sustained",
+    "gpu_samples": 333,
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 96.4,
+    "gpu_mean_util_pct": 93.7,
+    "gpu_max_util_pct": 100,
+    "gpu_min_mem_mib": 4333,
+    "gpu_max_mem_mib": 6375,
+    "gpu_mem_delta_mib": 2042,
+    "gpu_burst_count": 5,
+    "gpu_longest_idle_samples": 6,
+    "h2d_mib": 2.419,
+    "d2h_mib": 7.099,
+    "transfer_time_sec": 0.028,
+    "top_transfer_sites": [
+      "D2H densit.ro 94 copies 3.586 MiB",
+      "H2D gamdel.brin_cpu_mix 1 copy 2.198 MiB",
+      "D2H gamdel.brout_no_mixing 1 copy 2.198 MiB",
+      "D2H hfbdiag.alast_last_bound_metadata 69 copies 0.933 MiB"
+    ],
+    "removed_transfer_site": "D2H gamdel.brout_no_mixing_fallback absent",
+    "marker_scan": {
+      "gamdel_brout_no_mixing_fallback": "absent",
+      "stale_debug_markers": "absent",
+      "fatal_nan_cuda_cusolver_markers": "absent"
+    },
+    "observable_compare": {
+      "command": "python3 tools/compare_thoout_observables.py --run cpu=/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/gogny_truth_set_phase7_large_cpu_full_20260419/cpu-gogny/sn120_d1s_n20_nocoul/thoout.dat --run gpu=audit_runs/hfb169_sn120_stream4_post_cleanup_rebuilt_20260504/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul/thoout.dat",
+      "overall_max_abs_diff_vs_cpu": 2.052e-06,
+      "total_energy_max_abs_diff": 2.0e-06,
+      "finite_range_direct_max_abs_diff": 0.0,
+      "finite_range_exchange_max_abs_diff": 1.0e-06,
+      "finite_range_total_max_abs_diff": 0.0,
+      "finite_range_pairing_max_abs_diff": 0.0,
+      "lambda_ala_max_abs_diff": 0.0,
+      "lambda_alast_max_abs_diff": 0.0
+    },
+    "interpretation": "Sn120 confirms the duplicate no-mixing fallback D2H label remains absent on the second large even-even D1S queue-balanced case. The run is row-clean and final-observable/component clean against the CPU-Gogny reference by manual comparison, but it is slower than prior HFB-45/HFB-86 Sn120 timings and is not a new speed record or publication-promotion gate."
+  },
   "comparison_to_hfb168_profile_run": {
     "hfb168_output_root": "audit_runs/hfb168_zr100_stream4_balanced_profile_rebuilt_20260504",
     "hfb168_elapsed_sec": 204.1,
@@ -98,6 +167,10 @@
   "verification": [
     "make -C code/src all USE_GPU=1",
     "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --reference-catalog /tmp/hfb169_zr100_reference_catalog.json --output-root audit_runs/hfb169_zr100_no_mixing_d2h_repair_rerun_20260504",
-    "python3 tools/compare_thoout_observables.py --run cpu=/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/gogny_truth_set_zr100_cpu_20260425/cpu-gogny/zr100_n20_gogny_nocoul/thoout.dat --run gpu=audit_runs/hfb169_zr100_no_mixing_d2h_repair_rerun_20260504/gpu-large-device-expect-audit/zr100_n20_gogny_nocoul/thoout.dat"
+    "python3 tools/compare_thoout_observables.py --run cpu=/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/gogny_truth_set_zr100_cpu_20260425/cpu-gogny/zr100_n20_gogny_nocoul/thoout.dat --run gpu=audit_runs/hfb169_zr100_no_mixing_d2h_repair_rerun_20260504/gpu-large-device-expect-audit/zr100_n20_gogny_nocoul/thoout.dat",
+    "make -C code/src all USE_GPU=1 -B",
+    "python3 tools/gpu_serial_run.py --name hfb169-sn120-stream4-post-cleanup-rebuilt -- python3 tools/gogny_truth_set.py campaign --case sn120_d1s_n20_nocoul --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb169_sn120_stream4_post_cleanup_rebuilt_20260504",
+    "manual Sn120 row comparison with tools.gogny_truth_set.compare_reference_with_policy against CPU-Gogny reference",
+    "python3 tools/compare_thoout_observables.py --run cpu=/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/gogny_truth_set_phase7_large_cpu_full_20260419/cpu-gogny/sn120_d1s_n20_nocoul/thoout.dat --run gpu=audit_runs/hfb169_sn120_stream4_post_cleanup_rebuilt_20260504/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul/thoout.dat"
   ]
 }
