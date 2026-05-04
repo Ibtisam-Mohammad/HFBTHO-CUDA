@@ -1,0 +1,185 @@
+{
+  "issue": "HFB-157",
+  "created_utc": "2026-05-04T08:15:00Z",
+  "base_commit": "3640dd9",
+  "classification": "requested pre-tuple ALambda/current-lambda producer is a circular boundary without a resident lambda-history/source-tuple API",
+  "scope_reviewed": {
+    "requested_owner": "Implement a resident ALambda/current-lambda trajectory producer before active HFB/QP tuple fill for cr51_d1s_n08_blockn_specific.",
+    "required_values": [
+      "CPU-compatible ala(it)",
+      "selected and nonselected er/dr",
+      "uk",
+      "aggregate sums",
+      "selected blocked PN/Eqp",
+      "raw_sumnz/sumnz"
+    ],
+    "constraints_preserved": [
+      "production defaults unchanged",
+      "guarded CPU behavior unchanged",
+      "reduced QP bridge shape preserved",
+      "no host allhfb",
+      "no broad full-column QP D2H",
+      "no CPU shadow/source substitution",
+      "no downstream tuple-store, PN-only, aggregate-only, ALambda-only, row-energy, or convergence patch"
+    ]
+  },
+  "source_map": {
+    "incoming_lambda_before_fill": [
+      {
+        "path": "code/src/hfbtho_solver.f90",
+        "lines": "2974-2975",
+        "symbols": [
+          "al=ala(it)",
+          "al_ref_hfb=al"
+        ],
+        "meaning": "The active fill receives an already-committed lambda from the previous ALambda trajectory."
+      },
+      {
+        "path": "code/src/hfbtho_solver.f90",
+        "lines": "3090,3136",
+        "symbols": [
+          "buffer = ala(it)"
+        ],
+        "meaning": "GPU HFBdiag consumes that incoming lambda before any active tuple exists for the current pass."
+      }
+    ],
+    "active_tuple_production": [
+      {
+        "path": "code/src/hfbtho_solver.f90",
+        "lines": "4871-5117",
+        "symbols": [
+          "block_alambda_scalar_fill",
+          "block_selected_scalar_source_*",
+          "erhfb(kl)=enb",
+          "drhfb(kl)=ekb",
+          "uk(kl,it)=pn",
+          "sumnz(it)=sumnz(it)+two*block_alambda_pn_for_sumnz"
+        ],
+        "meaning": "The selected/blocking scalar path creates active er/dr/uk and raw_sumnz from the current HFBdiag output and incoming lambda. It cannot run before it has per-block PN/Eqp/selected metadata."
+      },
+      {
+        "path": "code/src/hfbtho_solver.f90",
+        "lines": "5292",
+        "symbols": [
+          "erhfb(kl)=enb",
+          "drhfb(kl)=ekb",
+          "uk(kl,it)=pn"
+        ],
+        "meaning": "The normal active-state path likewise creates source values during fill, not before fill."
+      }
+    ],
+    "resident_gpu_metadata_boundary": [
+      {
+        "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+        "lines": "408-428,645",
+        "symbols": [
+          "k_compute_store_qp_block_metadata",
+          "d_pn_all[qp_offset + k]",
+          "d_qp_eval_all[qp_offset + k]"
+        ],
+        "meaning": "The resident HFBdiag metadata kernel stores block-order PN and Eqp only. It does not own active-order er/dr/uk, selected blocked correction, aggregate sums, or lambda-history publication."
+      },
+      {
+        "path": "code/src/hfbtho_gpu_bridge.f90",
+        "lines": "859-887",
+        "symbols": [
+          "gpu_qp_alambda_zero_temp_metadata",
+          "gpu_qp_alambda_zero_temp_metadata_cpu_order"
+        ],
+        "meaning": "The bridge exposes ALambda Newton sums from resident PN/Eqp only, returning sn/dez for one scalar iteration. It does not publish resident er/dr/uk or the next-pass source tuple."
+      }
+    ],
+    "current_alambda_commit": [
+      {
+        "path": "code/src/hfbtho_solver.f90",
+        "lines": "6046,6062,6141",
+        "symbols": [
+          "ALambda_gpu_zero_temp(...)",
+          "ALambda(al,it,kl)"
+        ],
+        "meaning": "ALambda is evaluated after the active tuple exists. Moving it before fill would lack kl, selected active index, selected/nonselected er/dr, and raw_sumnz inputs."
+      },
+      {
+        "path": "code/src/hfbtho_solver.f90",
+        "lines": "6195-6197",
+        "symbols": [
+          "ala(it)=al",
+          "ala(it)=ala(it)+0.50_pr*(al-ala(it))"
+        ],
+        "meaning": "The next HFBdiag lambda is committed after ALambda. This is the producer boundary for the next-pass incoming ala(it), but it currently commits only a host scalar and no coherent resident source tuple/history."
+      }
+    ],
+    "active_tuple_store_consumer": [
+      {
+        "path": "code/src/hfbtho_solver.f90",
+        "lines": "5818-5888",
+        "symbols": [
+          "HFB154_ACTIVE_TUPLE_STORE",
+          "gpu_state_publish_qp_active_tuple"
+        ],
+        "meaning": "The HFB-154 store remains a downstream copy of already-filled source values."
+      }
+    ]
+  },
+  "why_no_safe_code_slice_was_applied": {
+    "circular_dependency": "Before active fill, the current pass has no active kl, selected active index, active-order er/dr/uk, or raw_sumnz/sumnz. Those values are produced by the fill itself from HFBdiag PN/Eqp and the incoming ala(it).",
+    "wrong_input_lambda": "HFB-155 and HFB-156 show the incoming/source lambda is already on the opt-in trajectory. A producer inside or after active fill would derive er/dr from the wrong incoming ala(it), repeating the selected er/dr/current-lambda drift.",
+    "resident_api_gap": "The resident device metadata APIs expose PN/Eqp, selected-column scalar reductions, ALambda Newton sn/dez, and HFB-154 tuple copies. They do not expose a persistent resident lambda-history/source-tuple owner that commits CPU-compatible ala(it) together with selected/nonselected er/dr/uk before the next HFBdiag pass.",
+    "rejected_variants": [
+      "active tuple handoff after HFB-154",
+      "PN-only raw_sumnz repair",
+      "aggregate-only sync",
+      "selected half-occupancy source",
+      "selected er/dr local scalar source",
+      "HFBdiag-local scalar substitution",
+      "ALambda PN/qmeta offset variants",
+      "CPU DSYEVD shadow/source",
+      "host allhfb reconstruction",
+      "broad full-column QP D2H"
+    ]
+  },
+  "evidence_dependencies": [
+    {
+      "metadata": "metadata/hfb156_current_lambda_source_blocker.json",
+      "meaning": "HFB-154 active tuple store is downstream of ala(it) and er/dr/uk production."
+    },
+    {
+      "metadata": "metadata/hfb155_active_tuple_handoff_rejection.json",
+      "meaning": "Downstream tuple handoff fixed raw_sumnz/sumnz but left ala_before, selected er/dr, and aggregate sums wrong."
+    },
+    {
+      "metadata": "metadata/hfb151_resident_alambda_rejection.json",
+      "meaning": "ALambda PN/qmeta and half-occupancy variants were rejected as first owners."
+    }
+  ],
+  "recommended_next_split": {
+    "title": "Implement resident lambda-history/source-tuple publication at ALambda commit",
+    "owner_boundary": "The post-ALambda commit boundary that writes ala(it) for the next HFBdiag pass must also publish a coherent resident source tuple/history for the next pass, or a prior source must make ALambda itself CPU-compatible before commit.",
+    "required_deliverable": "A default-off resident owner that atomically commits next-pass ala(it)/al_ref semantics and enough selected/nonselected source tuple state to reproduce CPU active er/dr/uk, aggregate sums, selected PN/Eqp, and raw_sumnz/sumnz before the next HFBdiag active fill, without CPU shadow/source, host allhfb, broad QP D2H, or downstream tuple-store substitution."
+  },
+  "validation": {
+    "commands": [
+      {
+        "cmd": "git status --short && git rev-parse --short HEAD",
+        "result": "clean workspace at 3640dd9 before evidence edits"
+      },
+      {
+        "cmd": "python -m json.tool metadata/hfb156_current_lambda_source_blocker.json",
+        "result": "passed; existing blocker evidence readable"
+      },
+      {
+        "cmd": "python -m json.tool metadata/hfb157_pre_tuple_alambda_producer_blocker.json",
+        "result": "passed"
+      },
+      {
+        "cmd": "python -m json.tool metadata/gogny_capability_ledger.json",
+        "result": "passed"
+      },
+      {
+        "cmd": "git diff --check",
+        "result": "passed"
+      }
+    ],
+    "gpu_validation_rerun": "not run; no solver behavior changed"
+  }
+}
