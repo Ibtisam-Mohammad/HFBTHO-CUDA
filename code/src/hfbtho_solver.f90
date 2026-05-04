@@ -2132,7 +2132,10 @@ Contains
 	                                           gogny_qp_scalar_metadata_trace_block_count, &
 	                                           gogny_qp_scalar_value_trace_in_range, &
 	                                           gogny_qp_reduction_trace_in_range, &
-	                                           gogny_qp_reduction_trace_block_count
+	                                           gogny_qp_reduction_trace_block_count, &
+	                                           gogny_qp_producer_trace_in_range, &
+	                                           gogny_qp_producer_trace_is_enabled, &
+	                                           gogny_qp_producer_trace_block_count
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
 	    Use HFBTHO_GPU_State, Only : gpu_state_sync_qp_host_to_device, gpu_state_sync_qp_metadata_host_to_device, gpu_state_ensure_qp_capacity, &
@@ -2169,6 +2172,7 @@ Contains
 	                   gogny_residency_trace_enabled_local, projection_like_runtime, blocking_hfbdiag_gpu_optin, &
 	                   gogny_qp_scalar_metadata_trace_active, gogny_qp_scalar_value_trace_active, &
 	                   gogny_qp_reduction_trace_active, &
+	                   gogny_qp_producer_trace_active, &
 	                   qpvec_column_shadow_ready, negative_coulomb_cpu_owned, read_wel_full_device_loop_active, read_wel_feedback_trace_active, &
 	                   block_hfb_shadow_active, &
 	                   block_hfbdiag_wel_trace_active, block_hfbdiag_wel_guarded, block_hfbdiag_wel_device_unsafe, &
@@ -2303,6 +2307,15 @@ Contains
 	         gogny_qp_scalar_value_trace_in_range(iiter) .And. (finite_range .Or. coulomb_gaussian)
 	    gogny_qp_reduction_trace_active = &
 	         gogny_qp_reduction_trace_in_range(iiter) .And. (finite_range .Or. coulomb_gaussian)
+	    gogny_qp_producer_trace_active = &
+	         gogny_qp_producer_trace_in_range(iiter) .And. (finite_range .Or. coulomb_gaussian)
+	    If(gogny_qp_producer_trace_is_enabled()) Then
+	       Write(*,'(a,4(a,i0,1x),4(a,l1,1x))') '[GOGNY_QP_PRODUCER_GATE]', &
+	            'iter=', iiter, 'it=', it, 'inner=', inner(it), 'icanon=', icanon, &
+	            'active=', gogny_qp_producer_trace_active, 'finite=', finite_range, &
+	            'coulomb_gaussian=', coulomb_gaussian, 'trace_in_range=', gogny_qp_producer_trace_in_range(iiter)
+	       Call Flush(6)
+	    End If
 		    shadow_ready = .False.
     shadow_nd = 0
     shadow_kaib = 0
@@ -3345,6 +3358,13 @@ Contains
                    End If
                    Call gpu_diagonalize_brin_block_device_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, ier, &
                         d_qp_pn_active, d_qp_eval_active, qpmeta_diag_offset, d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+                   If(ier == 0 .And. gogny_qp_producer_trace_active .And. &
+                        (ib <= gogny_qp_producer_trace_block_count())) Then
+                      Call gogny_qp_producer_trace_report('device_metadata', iiter, it, inner(it), ib, nd, allibro(ib), &
+                           nhhph, nhhpp, qpmeta_diag_offset, qpvec_block_uv_offset, buffer, use_device_hfb_build, &
+                           .True., qpvec_device_sync_enabled, gpu_state_brin_is_ready(), &
+                           d_pn=d_qp_pn_active, d_eval=d_qp_eval_active, d_brin=Main_State%d_brin)
+                   End If
                    If(hfbdiag_trace_enabled_local) Then
                       Call system_clock(trace_diag_end)
                       trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
@@ -3396,6 +3416,13 @@ Contains
                          Call Flush(6)
                       End If
                    End If
+                   If(ier == 0 .And. gogny_qp_producer_trace_active .And. &
+                        (ib <= gogny_qp_producer_trace_block_count())) Then
+                      Call gogny_qp_producer_trace_report('device_metadata_selected', iiter, it, inner(it), ib, nd, allibro(ib), &
+                           nhhph, nhhpp, qpmeta_diag_offset, qpvec_block_uv_offset, buffer, use_device_hfb_build, &
+                           .True., qpvec_device_sync_enabled, gpu_state_brin_is_ready(), &
+                           h_pn=qp_pn, h_eval=qp_eval, d_brin=Main_State%d_brin)
+                   End If
                    If(hfbdiag_trace_enabled_local) Then
                       Call system_clock(trace_diag_end)
                       trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
@@ -3431,6 +3458,13 @@ Contains
                    End If
                    allevvk(ib)%arr(1:nd) = qp_pn(1:nd)
                    allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
+                   If(ier == 0 .And. gogny_qp_producer_trace_active .And. &
+                        (ib <= gogny_qp_producer_trace_block_count())) Then
+                      Call gogny_qp_producer_trace_report('device_even_even_metadata', iiter, it, inner(it), ib, nd, allibro(ib), &
+                           nhhph, nhhpp, qpmeta_diag_offset, qpvec_block_uv_offset, buffer, use_device_hfb_build, &
+                           .False., qpvec_device_sync_enabled, gpu_state_brin_is_ready(), &
+                           h_pn=qp_pn, h_eval=qp_eval, d_brin=Main_State%d_brin)
+                   End If
                    Deallocate(qp_eval, qp_pn)
                 End If
                 If(ier == 0 .And. blocking_hfbdiag_gpu_optin .And. (ib == ibiblo) .And. &
@@ -3495,6 +3529,13 @@ Contains
                    If(ier == 0 .And. blocking_hfbdiag_gpu_optin .And. (ib == ibiblo)) block_qp_device_block_ready = .True.
                 Else
                    Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier)
+                End If
+                If(ier == 0 .And. gogny_qp_producer_trace_active .And. &
+                     (ib <= gogny_qp_producer_trace_block_count())) Then
+                   Call gogny_qp_producer_trace_report('device_qp_columns', iiter, it, inner(it), ib, nd, allibro(ib), &
+                        nhhph, nhhpp, qpmeta_diag_offset, qpvec_block_uv_offset, buffer, use_device_hfb_build, &
+                        .False., qpvec_device_sync_enabled, gpu_state_brin_is_ready(), &
+                        h_vu=qp_cols, h_eval=qp_eval, d_brin=Main_State%d_brin)
                 End If
                 block_qp_norm_bridge_active = (ier == 0) .And. block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
                      block_hfbdiag_wel_device_density_shadow_is_enabled() .And. &
@@ -3845,6 +3886,13 @@ Contains
              End If
              allevvk(ib)%arr(1:nhfb) = eigenv(1:nhfb)
              allhfb(ib)%arr(1:nhfb,1:nhfb) = eigenf(1:nhfb,1:nhfb)
+             If(ier == 0 .And. gogny_qp_producer_trace_active .And. &
+                  (ib <= gogny_qp_producer_trace_block_count())) Then
+                Call gogny_qp_producer_trace_report('device_full', iiter, it, inner(it), ib, nd, allibro(ib), &
+                     nhhph, nhhpp, qpmeta_diag_offset, qpvec_block_uv_offset, buffer, use_device_hfb_build, &
+                     .False., qpvec_device_sync_enabled, gpu_state_brin_is_ready(), &
+                     h_vu=eigenf(1:nhfb,nd+1:nhfb), h_eval=eigenv(nd+1:nhfb), d_brin=Main_State%d_brin)
+             End If
              If(block_selected_hfbqp_trace_active .And. ier == 0) Then
                 block_hfbqp_kmax = Min(nd, 6)
                 Do k=1,block_hfbqp_kmax
@@ -4242,6 +4290,13 @@ Contains
 #endif
           allevvk(ib)%arr(1:nhfb) = eigenv(1:nhfb)
           allhfb(ib)%arr(1:nhfb,1:nhfb) = eigenf(1:nhfb,1:nhfb)
+          If(ier == 0 .And. gogny_qp_producer_trace_active .And. &
+               (ib <= gogny_qp_producer_trace_block_count())) Then
+             Call gogny_qp_producer_trace_report('host_full', iiter, it, inner(it), ib, nd, allibro(ib), &
+                  nhhph, nhhpp, qpmeta_diag_offset, qpvec_block_uv_offset, buffer, use_device_hfb_build, &
+                  .False., qpvec_device_sync_enabled, gpu_state_brin_is_ready(), &
+                  h_vu=eigenf(1:nhfb,nd+1:nhfb), h_eval=eigenv(nd+1:nhfb), d_brin=Main_State%d_brin)
+          End If
           If(block_selected_hfbqp_trace_active .And. ier == 0) Then
              block_hfbqp_kmax = Min(nd, 6)
              Do k=1,block_hfbqp_kmax
@@ -5084,10 +5139,10 @@ Contains
                 kd(ib,it)=kdib
                 lcanon(ib,it)=lc
              End If
-             If(gogny_qp_reduction_trace_active .And. (ib <= gogny_qp_reduction_trace_block_count())) Then
-                Call gpu_qp_static_zero_temp_metadata_segment(qpmeta_block_offset, nd, d_qp_pn_active, &
-                     d_qp_eval_active, qp_reduction_sum_pn, qp_reduction_emin, qp_reduction_alnorm)
-                Write(*,'(a,12(a,i0,1x),8(a,l1,1x),8(a,es24.16,1x))') '[GOGNY_QP_REDUCTION_BLOCK]', &
+	             If(gogny_qp_reduction_trace_active .And. (ib <= gogny_qp_reduction_trace_block_count())) Then
+	                Call gpu_qp_static_zero_temp_metadata_segment(qpmeta_block_offset, nd, d_qp_pn_active, &
+	                     d_qp_eval_active, qp_reduction_sum_pn, qp_reduction_emin, qp_reduction_alnorm)
+	                Write(*,'(a,12(a,i0,1x),8(a,l1,1x),8(a,es24.16,1x))') '[GOGNY_QP_REDUCTION_BLOCK]', &
                      'stage=', 1, 'iter=', iiter, 'it=', it, 'inner=', inner(it), &
                      'ib=', ib, 'nd=', nd, 'qpmeta_offset=', qpmeta_block_offset, &
                      'kl_before=', qp_reduction_kl_before, 'kl_after=', kl, &
@@ -5099,11 +5154,17 @@ Contains
                      'pn_assoc=', C_Associated(d_qp_pn_active), &
                      'sum_pn=', qp_reduction_sum_pn, 'sumnz_contrib=', two*qp_reduction_sum_pn, &
                      'emin=', qp_reduction_emin, 'alnorm=', qp_reduction_alnorm, &
-                     'sumnz_now=', sumnz(it), 'al=', al, 'al_ref=', al_ref_hfb, 'tz=', tz(it)
-                Call Flush(6)
-             End If
-             Cycle
-          End If
+	                     'sumnz_now=', sumnz(it), 'al=', al, 'al_ref=', al_ref_hfb, 'tz=', tz(it)
+	                Call Flush(6)
+	             End If
+	             If(gogny_qp_producer_trace_active .And. (ib <= gogny_qp_producer_trace_block_count())) Then
+	                Call gogny_qp_producer_trace_report('post_metadata', iiter, it, inner(it), ib, nd, ibro, &
+	                     nhhph, nhhpp, qpmeta_block_offset, qpvec_block_uv_offset, al, use_device_hfb_build, &
+	                     .True., qpvec_device_sync_enabled, gpu_state_brin_is_ready(), &
+	                     d_pn=d_qp_pn_active, d_eval=d_qp_eval_active, d_brin=Main_State%d_brin)
+	             End If
+	             Cycle
+	          End If
           !------------------------------------------------------------------
           ! Run over all qp states k in the block
           !------------------------------------------------------------------
@@ -5215,10 +5276,10 @@ Contains
              End If
           End Do ! End k
 
-          If(gogny_qp_reduction_trace_active .And. (ib <= gogny_qp_reduction_trace_block_count())) Then
-             Write(*,'(a,12(a,i0,1x),8(a,l1,1x),8(a,es24.16,1x))') '[GOGNY_QP_REDUCTION_BLOCK]', &
-                  'stage=', 0, 'iter=', iiter, 'it=', it, 'inner=', inner(it), &
-                  'ib=', ib, 'nd=', nd, 'qpmeta_offset=', qpmeta_block_offset, &
+	          If(gogny_qp_reduction_trace_active .And. (ib <= gogny_qp_reduction_trace_block_count())) Then
+	             Write(*,'(a,12(a,i0,1x),8(a,l1,1x),8(a,es24.16,1x))') '[GOGNY_QP_REDUCTION_BLOCK]', &
+	                  'stage=', 0, 'iter=', iiter, 'it=', it, 'inner=', inner(it), &
+	                  'ib=', ib, 'nd=', nd, 'qpmeta_offset=', qpmeta_block_offset, &
                   'kl_before=', qp_reduction_kl_before, 'kl_after=', kl, &
                   'ka=', qp_reduction_kl_before, 'kd=', kl-qp_reduction_kl_before, 'keyblo=', keyblo(it), &
                   'source_device=', .False., 'use_device=', use_device_hfb_build, &
@@ -5228,11 +5289,18 @@ Contains
                   'pn_assoc=', C_Associated(d_qp_pn_active), &
                   'sum_pn=', qp_reduction_sum_pn, 'sumnz_contrib=', two*qp_reduction_sum_pn, &
                   'emin=', qp_reduction_emin, 'alnorm=', qp_reduction_alnorm, &
-                  'sumnz_now=', sumnz(it), 'al=', al, 'al_ref=', al_ref_hfb, 'tz=', tz(it)
-             Call Flush(6)
-          End If
+	                  'sumnz_now=', sumnz(it), 'al=', al, 'al_ref=', al_ref_hfb, 'tz=', tz(it)
+	             Call Flush(6)
+	          End If
+	          If(gogny_qp_producer_trace_active .And. (ib <= gogny_qp_producer_trace_block_count())) Then
+	             Call gogny_qp_producer_trace_report('post_fill', iiter, it, inner(it), ib, nd, ibro, &
+	                  nhhph, nhhpp, qpmeta_block_offset, qpvec_block_uv_offset, al, use_device_hfb_build, &
+	                  qp_metadata_only_block, qpvec_device_sync_enabled, gpu_state_brin_is_ready(), &
+	                  h_vu=allhfb(ib)%arr(1:nhfb,nd+1:nhfb), h_eval=allevvk(ib)%arr(nd+1:nhfb), &
+	                  d_brin=Main_State%d_brin)
+	          End If
 
-          If(.Not.norm_to_improve) Then
+	          If(.Not.norm_to_improve) Then
              ! Debugging: For blocking, store the Bogoliubov matrix before it is overwritten,
              !            swap U and V to do the blocking and check that the resulting matrix
              !            is still unitary
@@ -6778,6 +6846,208 @@ Contains
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',1)
 
   End Subroutine hfbdiag
+  !=======================================================================
+  !> Default-off HFB-127 producer trace immediately after HFBdiag creates
+  !> per-block qp pn/eigen metadata.  This stays block-bounded and only pulls
+  !> the resident pn/eigen and input brin segments selected by the trace.
+  !=======================================================================
+  Subroutine gogny_qp_producer_trace_report(source, iteration, it, inner_value, ib, nd, ibro_start, &
+       nhhph, nhhpp, qpmeta_offset, uv_offset, al_in, use_device, metadata_only, qp_sync, brin_ready, &
+       h_vu, h_pn, h_eval, d_pn, d_eval, d_brin)
+    Use HFBTHO, Only : brin
+
+    Character(*), Intent(In) :: source
+    Integer(ipr), Intent(In) :: iteration, it, inner_value, ib, nd, ibro_start
+    Integer(ipr), Intent(In) :: nhhph, nhhpp, qpmeta_offset, uv_offset
+    Real(pr), Intent(In) :: al_in
+    Logical, Intent(In) :: use_device, metadata_only, qp_sync, brin_ready
+    Real(pr), Intent(In), Optional :: h_vu(:,:), h_pn(:), h_eval(:)
+    Type(C_PTR), Intent(In), Optional :: d_pn, d_eval, d_brin
+
+    Integer(ipr) :: k, pos, ntri, kmid, idx_ph, idx_pair
+    Integer :: audit_t0
+    Logical :: pn_assoc, eval_assoc, brin_assoc, host_pn, host_vu, host_eval, have_pn, have_eval
+    Real(pr) :: host_brin_h_sum, host_brin_d_sum, host_brin_h_abs, host_brin_d_abs
+    Real(pr) :: host_brin_h_sq, host_brin_d_sq
+    Real(pr) :: dev_brin_h_sum, dev_brin_d_sum, dev_brin_h_abs, dev_brin_d_abs
+    Real(pr) :: dev_brin_h_sq, dev_brin_d_sq, max_brin_h_delta, max_brin_d_delta
+    Real(pr) :: pn_sum, pn_abs, pn_sq, pn_min, pn_max, pn_first, pn_mid, pn_last
+    Real(pr) :: eval_sum, eval_abs, eval_sq, eval_min, eval_max, eval_first, eval_mid, eval_last
+    Real(pr), Allocatable :: pn_work(:), eval_work(:), brin_h_work(:), brin_d_work(:)
+
+    If(nd <= 0) Return
+    ntri = nd * (nd + 1) / 2
+    kmid = Max(1_ipr, Min(nd, (nd + 1) / 2))
+    Allocate(pn_work(nd), eval_work(nd))
+    pn_work = zero
+    eval_work = zero
+    have_pn = .False.
+    have_eval = .False.
+    host_pn = .False.
+    host_eval = .False.
+    host_vu = .False.
+    If(Present(h_pn)) host_pn = Size(h_pn) >= nd
+    If(Present(h_eval)) host_eval = Size(h_eval) >= nd
+    If(Present(h_vu)) host_vu = Size(h_vu, 1) >= 2 * nd .And. Size(h_vu, 2) >= nd
+
+    pn_assoc = .False.
+    eval_assoc = .False.
+    brin_assoc = .False.
+#if(USE_GPU==1)
+    If(Present(d_pn)) pn_assoc = C_Associated(d_pn)
+    If(Present(d_eval)) eval_assoc = C_Associated(d_eval)
+    If(Present(d_brin)) brin_assoc = C_Associated(d_brin)
+    If(pn_assoc) Then
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_get_vector_segment_d2h(Int(qpmeta_offset, C_Int), Int(nd, C_Int), d_pn, pn_work)
+       Call gpu_transfer_audit_end('hfb127.qp_producer.pn', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
+       have_pn = .True.
+    End If
+    If(eval_assoc) Then
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_get_vector_segment_d2h(Int(qpmeta_offset, C_Int), Int(nd, C_Int), d_eval, eval_work)
+       Call gpu_transfer_audit_end('hfb127.qp_producer.eval', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
+       have_eval = .True.
+    End If
+#endif
+    If((.Not. have_pn) .And. host_pn) Then
+       pn_work(1:nd) = h_pn(1:nd)
+       have_pn = .True.
+    End If
+    If((.Not. have_pn) .And. host_vu) Then
+       Do k=1,nd
+          pn_work(k) = Sum(h_vu(nd+1:2*nd, k) * h_vu(nd+1:2*nd, k))
+       End Do
+       have_pn = .True.
+    End If
+    If((.Not. have_eval) .And. host_eval) Then
+       eval_work(1:nd) = h_eval(1:nd)
+       have_eval = .True.
+    End If
+
+    host_brin_h_sum = zero
+    host_brin_d_sum = zero
+    host_brin_h_abs = zero
+    host_brin_d_abs = zero
+    host_brin_h_sq = zero
+    host_brin_d_sq = zero
+    Do pos=1,ntri
+       idx_ph = nhhph + ibro_start + pos
+       idx_pair = nhhpp + ibro_start + pos
+       If(idx_ph >= 1 .And. idx_ph <= Size(brin)) Then
+          host_brin_h_sum = host_brin_h_sum + brin(idx_ph)
+          host_brin_h_abs = host_brin_h_abs + Abs(brin(idx_ph))
+          host_brin_h_sq = host_brin_h_sq + brin(idx_ph) * brin(idx_ph)
+       End If
+       If(idx_pair >= 1 .And. idx_pair <= Size(brin)) Then
+          host_brin_d_sum = host_brin_d_sum + brin(idx_pair)
+          host_brin_d_abs = host_brin_d_abs + Abs(brin(idx_pair))
+          host_brin_d_sq = host_brin_d_sq + brin(idx_pair) * brin(idx_pair)
+       End If
+    End Do
+
+    dev_brin_h_sum = zero
+    dev_brin_d_sum = zero
+    dev_brin_h_abs = zero
+    dev_brin_d_abs = zero
+    dev_brin_h_sq = zero
+    dev_brin_d_sq = zero
+    max_brin_h_delta = -one
+    max_brin_d_delta = -one
+#if(USE_GPU==1)
+    If(brin_assoc .And. ntri > 0) Then
+       Allocate(brin_h_work(ntri), brin_d_work(ntri))
+       brin_h_work = zero
+       brin_d_work = zero
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_get_vector_segment_d2h(Int(nhhph + ibro_start, C_Int), Int(ntri, C_Int), d_brin, brin_h_work)
+       Call gpu_transfer_audit_end('hfb127.qp_producer.brin_ph', 'D2H', Int(ntri, i8) * 8_i8, audit_t0)
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_get_vector_segment_d2h(Int(nhhpp + ibro_start, C_Int), Int(ntri, C_Int), d_brin, brin_d_work)
+       Call gpu_transfer_audit_end('hfb127.qp_producer.brin_pair', 'D2H', Int(ntri, i8) * 8_i8, audit_t0)
+       dev_brin_h_sum = Sum(brin_h_work)
+       dev_brin_d_sum = Sum(brin_d_work)
+       dev_brin_h_abs = Sum(Abs(brin_h_work))
+       dev_brin_d_abs = Sum(Abs(brin_d_work))
+       dev_brin_h_sq = Sum(brin_h_work * brin_h_work)
+       dev_brin_d_sq = Sum(brin_d_work * brin_d_work)
+       max_brin_h_delta = zero
+       max_brin_d_delta = zero
+       Do pos=1,ntri
+          idx_ph = nhhph + ibro_start + pos
+          idx_pair = nhhpp + ibro_start + pos
+          If(idx_ph >= 1 .And. idx_ph <= Size(brin)) &
+               max_brin_h_delta = Max(max_brin_h_delta, Abs(brin_h_work(pos) - brin(idx_ph)))
+          If(idx_pair >= 1 .And. idx_pair <= Size(brin)) &
+               max_brin_d_delta = Max(max_brin_d_delta, Abs(brin_d_work(pos) - brin(idx_pair)))
+       End Do
+       Deallocate(brin_h_work, brin_d_work)
+    End If
+#endif
+
+    If(have_pn) Then
+       pn_sum = Sum(pn_work)
+       pn_abs = Sum(Abs(pn_work))
+       pn_sq = Sum(pn_work * pn_work)
+       pn_min = Minval(pn_work)
+       pn_max = Maxval(pn_work)
+       pn_first = pn_work(1)
+       pn_mid = pn_work(kmid)
+       pn_last = pn_work(nd)
+    Else
+       pn_sum = zero
+       pn_abs = zero
+       pn_sq = zero
+       pn_min = zero
+       pn_max = zero
+       pn_first = zero
+       pn_mid = zero
+       pn_last = zero
+    End If
+    If(have_eval) Then
+       eval_sum = Sum(eval_work)
+       eval_abs = Sum(Abs(eval_work))
+       eval_sq = Sum(eval_work * eval_work)
+       eval_min = Minval(eval_work)
+       eval_max = Maxval(eval_work)
+       eval_first = eval_work(1)
+       eval_mid = eval_work(kmid)
+       eval_last = eval_work(nd)
+    Else
+       eval_sum = zero
+       eval_abs = zero
+       eval_sq = zero
+       eval_min = zero
+       eval_max = zero
+       eval_first = zero
+       eval_mid = zero
+       eval_last = zero
+    End If
+
+    Write(*,'(a,1x,a,1x,14(a,i0,1x),10(a,l1,1x),31(a,es24.16,1x))') &
+         '[GOGNY_QP_PRODUCER_BLOCK]', 'source='//Trim(source), &
+         'iter=', iteration, 'it=', it, 'inner=', inner_value, 'ib=', ib, 'nd=', nd, &
+         'pairs=', ntri, 'qpmeta_offset=', qpmeta_offset, 'uv_offset=', uv_offset, &
+         'ibro=', ibro_start, 'nhhph=', nhhph, 'nhhpp=', nhhpp, 'n_pn=', Merge(nd, 0_ipr, have_pn), &
+         'n_eval=', Merge(nd, 0_ipr, have_eval), 'kmid=', kmid, 'use_device=', use_device, &
+         'metadata_only=', metadata_only, 'qp_sync=', qp_sync, 'brin_ready=', brin_ready, &
+         'pn_assoc=', pn_assoc, 'eval_assoc=', eval_assoc, 'brin_assoc=', brin_assoc, &
+         'host_pn=', host_pn, 'host_vu=', host_vu, 'host_eval=', host_eval, &
+         'al=', al_in, 'pn_sum=', pn_sum, 'pn_abs=', pn_abs, 'pn_sq=', pn_sq, &
+         'pn_min=', pn_min, 'pn_max=', pn_max, 'pn_first=', pn_first, 'pn_mid=', pn_mid, &
+         'pn_last=', pn_last, 'eval_sum=', eval_sum, 'eval_abs=', eval_abs, 'eval_sq=', eval_sq, &
+         'eval_min=', eval_min, 'eval_max=', eval_max, 'eval_first=', eval_first, &
+         'eval_mid=', eval_mid, 'eval_last=', eval_last, 'brin_h_sum=', host_brin_h_sum, &
+         'brin_d_sum=', host_brin_d_sum, 'brin_h_abs=', host_brin_h_abs, 'brin_d_abs=', host_brin_d_abs, &
+         'brin_h_sq=', host_brin_h_sq, 'brin_d_sq=', host_brin_d_sq, 'dev_brin_h_sum=', dev_brin_h_sum, &
+         'dev_brin_d_sum=', dev_brin_d_sum, 'dev_brin_h_abs=', dev_brin_h_abs, &
+         'dev_brin_d_abs=', dev_brin_d_abs, 'dev_brin_h_sq=', dev_brin_h_sq, &
+         'dev_brin_d_sq=', dev_brin_d_sq, 'max_brin_h_delta=', max_brin_h_delta, &
+         'max_brin_d_delta=', max_brin_d_delta
+    Call Flush(6)
+    Deallocate(pn_work, eval_work)
+  End Subroutine gogny_qp_producer_trace_report
+
   !=======================================================================
   !> Zero-temperature GPU-assisted chemical-potential search based on
   !> device-resident qp scalar metadata.
