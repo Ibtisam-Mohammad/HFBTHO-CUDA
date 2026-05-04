@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-109",
+  "created_utc": "2026-05-04T05:05:00Z",
+  "status": "reactivation_design_inspection_no_bounded_patch",
+  "trigger": "Linear governor reactivated HFB-109 as the concrete implementation target after earlier blocker closure.",
+  "inputs_read": [
+    "metadata/hfb101_selected_scalar_trajectory_blocker.json",
+    "metadata/hfb101_selected_scalar_device_source_probe.json",
+    "metadata/hfb101_row1b_alambda_consumer_trace.json",
+    "metadata/hfb109_selected_trajectory_blocker.json",
+    "metadata/hfb109_selected_trajectory_producer_blocker.json",
+    "metadata/gogny_capability_ledger.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_gpu_reductions.cu"
+  ],
+  "current_file_vs_issue_description": {
+    "issue_description": "HFB-109 starts from the selected scalar handoff blocker and asks for deterministic selected-state/current-lambda trajectory repair before row 1B.",
+    "current_files": "Later HFB-109 metadata and ledger entries already repair active metadata readiness, active tuple packing, post-selected tuple ordering, and reject CPU-order and refine-reset ALambda continuations.",
+    "discrepancy_resolution": "Trust the current files: the remaining deliverable is not another local scalar/ALambda consumer patch, but an owner-level selected-block HFB/QP trajectory producer."
+  },
+  "source_map": [
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "lines": "3140-3265",
+      "role": "selected-block HFBdiag entry and trace input",
+      "finding": "The selected block uses the resident/device HFBdiag path when enabled; selected-block brin and same-input selected HFB/QP were already traced as clean at inner=1, while later current-lambda input diverges before HFBdiag."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "lines": "4503-4788",
+      "role": "blocking selected-state scoring and reduced selected-column bridge",
+      "finding": "The selected state is scored and published into blo123d/blo123, and the bridge reads only the selected U/V column. The current best baseline keeps full-column QP D2H collapsed, so broad allhfb/full-column restoration is not a valid repair path."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "lines": "4850-5303",
+      "role": "selected scalar and ALambda scalar fill consumers",
+      "finding": "The selected scalar device-source handoff reads the valid qmeta_offset=0 resident metadata slot. These consumers see a tuple that has already diverged before row 1B."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "lines": "5496-5525",
+      "role": "active tuple packing for device ALambda",
+      "finding": "Active metadata packing and post-selected tuple ordering are already repaired in the current best baseline; CPU-order and refine-reset probes are rejected negative evidence."
+    },
+    {
+      "file": "code/src/hfbtho_gpu_reductions.cu",
+      "lines": "649-698",
+      "role": "device ALambda reduction and selected scalar kernels",
+      "finding": "The kernels operate on the already-published PN/Eqp/U/V tuple; they do not own the upstream current-lambda trajectory that creates the row-1B split."
+    }
+  ],
+  "best_current_baseline": {
+    "metadata": "metadata/hfb109_selected_trajectory_producer_blocker.json",
+    "commit": "11f7fc1",
+    "guarded_cr51": {
+      "rows": "106/106",
+      "tail": "42N",
+      "energy_diff": 0.0,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "final_observables": "clean",
+      "components": "clean"
+    },
+    "optin_cr51": {
+      "rows": "106/106",
+      "row_status": 1,
+      "first_diff": "row 1B",
+      "tail": "42N",
+      "current_neutron_lambda_ala_cpu": -10.577819,
+      "current_neutron_lambda_ala_optin": -10.60152,
+      "lambda_ala_diff": 0.0237,
+      "elapsed_sec": 22.7,
+      "cpu_elapsed_sec": 9.2,
+      "h2d_mib": 9.698,
+      "d2h_mib": 1.656,
+      "full_column_qp_d2h": "hfbdiag.qp_u_columns and hfbdiag.qp_v_columns each 0.019 MiB/17x",
+      "selected_column_d2h": "hfb101.selected_qp.u_column and hfb101.selected_qp.v_column each 0.031 MiB/256x"
+    }
+  },
+  "rejected_current_continuations": [
+    {
+      "metadata": "metadata/hfb109_alambda_cpuorder_probe.json",
+      "result": "Rejected: worsens to 120/106 rows, 56N tail, 29.1 s, H2D/D2H 9.923/2.209 MiB."
+    },
+    {
+      "metadata": "metadata/hfb109_alambda_refine_reset_probe.json",
+      "result": "Rejected: worsens to 128/106 rows, 64N tail, 31.7 s, H2D/D2H 9.996/2.706 MiB, lambda_ala max diff 3.057e-01."
+    }
+  ],
+  "row1b_still_bad_tuple": {
+    "guarded_iter1_inner20": {
+      "selected_state": 2,
+      "blok_idx": 67,
+      "raw_sumnz": 26.9999978991791,
+      "sumnz": -2.1008209003525735e-06,
+      "ala_before": -9.60885486042309,
+      "sel_er": -9.608854860423092,
+      "sel_dr": 3.817630087460016,
+      "sel_uk": 0.5000000000000003,
+      "sum_dr": 138.72706347064508
+    },
+    "optin_iter1_inner20": {
+      "selected_state": 2,
+      "blok_idx": 67,
+      "qmeta_offset": 0,
+      "device_source_valid": true,
+      "raw_sumnz": 27.907174761272753,
+      "sumnz": 0.9071747612727528,
+      "ala_before": -9.608848877895614,
+      "sel_er": -9.608848877895614,
+      "sel_dr": 3.8176355146583223,
+      "sel_uk": 0.5,
+      "sum_dr": 138.72697022144925
+    }
+  },
+  "patch_target": {
+    "not_safe": "No single consumer-site edit is safe: selected scalar, PN, aggregate, ALambda-order, refine-order, row-energy, metadata-offset, and bridge fixes are already repaired or rejected.",
+    "next_owner": "Introduce a default-off deterministic resident selected-block trajectory owner before ALambda, row-energy, and convergence consumption.",
+    "minimum_design_shape": [
+      "Gate behind a new explicit opt-in, for the representative blocked WEL path only.",
+      "Publish a coherent selected tuple immediately after selected state k0 is known and before selected scalar/ALambda consumers run.",
+      "Tuple must include selected Eqp/PN/er/dr/uk, raw_sumnz/sumnz, aggregate sums/squares, current al/ala, and final lambda_ala/lambda_alast timing semantics.",
+      "Use resident metadata and reduced selected-column data; do not restore host allhfb or broad full-column QP D2H.",
+      "Fail closed if any tuple field is unavailable rather than silently mixing guarded and opt-in ownership."
+    ]
+  },
+  "validation_plan": [
+    "Build with make -C code/src all USE_GPU=1 -B after any source patch.",
+    "Run guarded Cr51 cr51_d1s_n08_blockn_specific against the established CPU reference.",
+    "Run HFB-109 opt-in Cr51 without rejected CPU-order/refine-reset gates.",
+    "Require strict row parity, row 1B parity, tail 42N, current/final lambda_ala/lambda_alast parity, final observables/components, no fatal/NaN/CUDA/cuSOLVER markers, timing/memory/transfers/top labels, and collapsed or explicitly final-only full-column QP D2H.",
+    "Run Cr50 smoke if the implementation touches shared HFB/QP, Broyden, bridge, reductions, or production-visible paths."
+  ],
+  "linear_recommendation": {
+    "state": "Blocked or Human Review until a larger owner-level implementation is authorized; keep In Progress only if the next worker will implement the new trajectory owner directly.",
+    "comment": "Record that this reactivation did source-map the owner boundary and identified the precise new patch target, but did not make a source edit because another one-field patch would contradict current evidence."
+  }
+}
