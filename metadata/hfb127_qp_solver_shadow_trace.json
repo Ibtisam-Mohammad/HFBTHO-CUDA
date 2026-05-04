@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-127",
+  "created_utc": "2026-05-04T03:52:00Z",
+  "classification": "same-input CPU LAPACK shadow reproduces the device metadata-only HFBdiag pn/eigen publication to roundoff; the sampled drift is not caused by cuSOLVER metadata extraction for the resident device brin matrix",
+  "case": "cr50_d1s_n08_nocoul",
+  "trace_controls": {
+    "HFBTHO_GOGNY_QP_PRODUCER_TRACE": "1",
+    "HFBTHO_GOGNY_QP_PRODUCER_TRACE_START": "27",
+    "HFBTHO_GOGNY_QP_PRODUCER_TRACE_END": "30",
+    "HFBTHO_GOGNY_QP_PRODUCER_TRACE_BLOCK_LIMIT": "8",
+    "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE": "1",
+    "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START": "27",
+    "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END": "30",
+    "HFBTHO_GOGNY_RESIDUAL_POINT_IDX": "1"
+  },
+  "source_changes": {
+    "files": [
+      "code/src/hfbtho_solver.f90"
+    ],
+    "behavior_change": "none by default; extra same-input shadow only runs inside existing HFBTHO_GOGNY_QP_PRODUCER_TRACE block/window",
+    "new_marker": "GOGNY_QP_SOLVER_SHADOW",
+    "notes": [
+      "The trace is limited to metadata-only device HFBdiag records selected by the existing producer block limit.",
+      "It pulls only the selected block's resident device pn, eigen, brin_ph, and brin_pair segments.",
+      "It rebuilds the same HFB matrix on the host, calls DSYEVD, and compares positive-quasiparticle pn/eigen metadata against the device publication.",
+      "No full-column QP D2H is restored."
+    ]
+  },
+  "validation": {
+    "build": {
+      "commands": [
+        "git diff --check",
+        "make -C code/src all USE_GPU=1"
+      ],
+      "status": "passed"
+    },
+    "gpu_solver_shadow_trace": {
+      "command": "env HFBTHO_GOGNY_QP_PRODUCER_TRACE=1 HFBTHO_GOGNY_QP_PRODUCER_TRACE_START=27 HFBTHO_GOGNY_QP_PRODUCER_TRACE_END=30 HFBTHO_GOGNY_QP_PRODUCER_TRACE_BLOCK_LIMIT=8 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=27 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gpu_serial_run.py --name hfb127-qp-solver-shadow-gpu -- python tools/gogny_truth_set.py run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb127_qp_producer_offsetfix_cpu_block8_20260504/cpu-gogny --output-root audit_runs/hfb127_qp_solver_shadow_gpu_20260504",
+      "run": "audit_runs/hfb127_qp_solver_shadow_gpu_20260504/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 22.7,
+      "energy": -542.724908,
+      "rows": "74/62",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 95.5,
+      "transfer_h2d_mib": 0.186,
+      "transfer_d2h_mib": 25.393,
+      "shadow_records": 704,
+      "shadow_info_counts": {
+        "0": 704
+      },
+      "max_abs_pn_delta_max": {
+        "value": 3.1030733538273125e-14,
+        "record": "iter=30,it=2,inner=10,ib=2,nd=20,max_pn_k=9"
+      },
+      "max_abs_eval_delta_max": {
+        "value": 2.5579538487363607e-13,
+        "record": "iter=28,it=1,inner=8,ib=1,nd=25,max_eval_k=25"
+      },
+      "max_abs_pn_delta_sum": {
+        "value": 1.372567424301474e-14,
+        "record": "iter=29,it=2,inner=11,ib=2,nd=20"
+      },
+      "max_abs_eval_delta_sum": {
+        "value": 9.823253321883385e-13,
+        "record": "iter=29,it=2,inner=11,ib=1,nd=25"
+      },
+      "representative_records": [
+        {
+          "record": "iter=29,ib=1",
+          "sample_count": 35,
+          "pn_delta_max": 3.219646771412954e-15,
+          "eval_delta_max": 8.526512829121202e-14
+        },
+        {
+          "record": "iter=29,ib=2",
+          "sample_count": 35,
+          "pn_delta_max": 1.3766765505351941e-14,
+          "eval_delta_max": 7.815970093361102e-14
+        },
+        {
+          "record": "iter=30,ib=2",
+          "sample_count": 29,
+          "pn_delta_max": 3.1030733538273125e-14,
+          "eval_delta_max": 8.526512829121202e-14
+        },
+        {
+          "record": "iter=30,ib=8",
+          "sample_count": 29,
+          "pn_delta_max": 4.9960036108132044e-15,
+          "eval_delta_max": 6.394884621840902e-14
+        }
+      ],
+      "top_transfers": [
+        "D2H:densit.ro:1.807 MiB/74x",
+        "D2H:densit.tau:1.807 MiB/74x",
+        "D2H:densit.dro:1.807 MiB/74x",
+        "D2H:hfb127.qp_producer.brin_ph:1.635 MiB/1408x",
+        "D2H:hfb127.qp_producer.brin_pair:1.635 MiB/1408x",
+        "D2H:hfb127.qp_solver_shadow.brin_ph:0.818 MiB/704x",
+        "D2H:hfb127.qp_solver_shadow.brin_pair:0.818 MiB/704x"
+      ],
+      "health_scan_interpretation": "A targeted rg scan found no CUDA, cuSOLVER, fatal, NaN, or standalone Inf markers in run.log/stderr.log."
+    }
+  },
+  "interpretation": {
+    "excluded_owner": "device HFBdiag metadata-only solver publication for the resident device brin matrix",
+    "reasoning": "The device-published pn/eigen metadata is reproduced by a CPU DSYEVD solve of the exact resident device brin block with max pn/eigen differences at O(1e-14)-O(1e-13) across iterations 27-30 and blocks 1-8.",
+    "remaining_owner": "hidden elementwise HFBdiag input trajectory differences not visible in the existing aggregate brin checksums, or a reviewed non-bitwise trajectory/publication boundary upstream of row-tail promotion",
+    "next_discriminator": "Extend the trace or parser to compare CPU-run host brin against GPU-run resident device brin at element or stronger weighted-checksum level for the row-tail blocks/iterations; if that is roundoff-clean, move HFB-127 toward explicit non-promoted publication-boundary review instead of changing device HFBdiag arithmetic."
+  },
+  "decision": "Do not repair cuSOLVER/device metadata extraction based on this evidence. HFB-108 remains blocked until the remaining elementwise-input or reviewed-boundary gate is closed."
+}

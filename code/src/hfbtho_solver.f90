@@ -3360,12 +3360,14 @@ Contains
                         d_qp_pn_active, d_qp_eval_active, qpmeta_diag_offset, d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
                    If(ier == 0 .And. gogny_qp_producer_trace_active .And. &
                         (ib <= gogny_qp_producer_trace_block_count())) Then
-                      Call gogny_qp_producer_trace_report('device_metadata', iiter, it, inner(it), ib, nd, allibro(ib), &
-                           nhhph, nhhpp, qpmeta_diag_offset, qpvec_block_uv_offset, buffer, use_device_hfb_build, &
-                           .True., qpvec_device_sync_enabled, gpu_state_brin_is_ready(), &
-                           d_pn=d_qp_pn_active, d_eval=d_qp_eval_active, d_brin=Main_State%d_brin)
-                   End If
-                   If(hfbdiag_trace_enabled_local) Then
+	                      Call gogny_qp_producer_trace_report('device_metadata', iiter, it, inner(it), ib, nd, allibro(ib), &
+	                           nhhph, nhhpp, qpmeta_diag_offset, qpvec_block_uv_offset, buffer, use_device_hfb_build, &
+	                           .True., qpvec_device_sync_enabled, gpu_state_brin_is_ready(), &
+	                           d_pn=d_qp_pn_active, d_eval=d_qp_eval_active, d_brin=Main_State%d_brin)
+	                      Call gogny_qp_solver_shadow_report('device_metadata', iiter, it, inner(it), ib, nd, allibro(ib), &
+	                           nhhph, nhhpp, qpmeta_diag_offset, buffer, d_qp_pn_active, d_qp_eval_active, Main_State%d_brin)
+	                   End If
+	                   If(hfbdiag_trace_enabled_local) Then
                       Call system_clock(trace_diag_end)
                       trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
                       trace_gpu_seconds = trace_gpu_seconds + trace_diag_seconds
@@ -7046,10 +7048,162 @@ Contains
          'max_brin_d_delta=', max_brin_d_delta
     Call Flush(6)
     Deallocate(pn_work, eval_work)
-  End Subroutine gogny_qp_producer_trace_report
+	  End Subroutine gogny_qp_producer_trace_report
 
-  !=======================================================================
-  !> Zero-temperature GPU-assisted chemical-potential search based on
+	  !=======================================================================
+	  !> HFB-127 same-input discriminator for the metadata-only device HFBdiag
+	  !> path.  The normal path only publishes pn/eigen metadata, so this
+	  !> trace pulls the selected block's resident brin/pn/eigen segments and
+	  !> diagonalizes that same matrix with the CPU LAPACK path for comparison.
+	  !=======================================================================
+	  Subroutine gogny_qp_solver_shadow_report(source, iteration, it, inner_value, ib, nd, ibro_start, &
+	       nhhph, nhhpp, qpmeta_offset, al_in, d_pn, d_eval, d_brin)
+
+	    Character(*), Intent(In) :: source
+	    Integer(ipr), Intent(In) :: iteration, it, inner_value, ib, nd, ibro_start
+	    Integer(ipr), Intent(In) :: nhhph, nhhpp, qpmeta_offset
+	    Real(pr), Intent(In) :: al_in
+	    Type(C_PTR), Intent(In) :: d_pn, d_eval, d_brin
+
+	    Integer(ipr) :: nhfb_local, ntri, ldw_local, ldi_local, pos
+	    Integer(ipr) :: n1, n2, nd1, nd2, k, kmid, info
+	    Integer(ipr) :: max_pn_k, max_eval_k
+	    Integer :: audit_t0
+	    Logical :: pn_assoc, eval_assoc, brin_assoc
+	    Real(pr) :: hla, dla, pn_delta, eval_delta
+	    Real(pr) :: pn_dev_sum, pn_cpu_sum, pn_delta_sum, pn_delta_max
+	    Real(pr) :: eval_dev_sum, eval_cpu_sum, eval_delta_sum, eval_delta_max
+	    Real(pr) :: brin_h_sum, brin_d_sum, brin_h_abs, brin_d_abs
+	    Real(pr) :: brin_h_sq, brin_d_sq
+	    Real(pr), Allocatable :: pn_dev(:), eval_dev(:), pn_cpu(:), eval_cpu(:)
+	    Real(pr), Allocatable :: brin_h_work(:), brin_d_work(:), hfbmat(:,:), alwork_local(:)
+	    Integer(ipr), Allocatable :: lwork_local(:)
+
+	    If(nd <= 0) Return
+	    pn_assoc = .False.
+	    eval_assoc = .False.
+	    brin_assoc = .False.
+#if(USE_GPU==1)
+	    pn_assoc = C_Associated(d_pn)
+	    eval_assoc = C_Associated(d_eval)
+	    brin_assoc = C_Associated(d_brin)
+#endif
+	    If((.Not. pn_assoc) .Or. (.Not. eval_assoc) .Or. (.Not. brin_assoc)) Return
+
+	    nhfb_local = 2 * nd
+	    ntri = nd * (nd + 1) / 2
+	    kmid = Max(1_ipr, Min(nd, (nd + 1) / 2))
+	    ldw_local = 1 + 6 * nhfb_local + 2 * nhfb_local * nhfb_local
+	    ldi_local = 3 + 5 * nhfb_local
+	    Allocate(pn_dev(nd), eval_dev(nd), pn_cpu(nd), eval_cpu(nhfb_local))
+	    Allocate(brin_h_work(ntri), brin_d_work(ntri), hfbmat(nhfb_local,nhfb_local))
+	    Allocate(alwork_local(ldw_local), lwork_local(ldi_local))
+	    pn_dev = zero
+	    eval_dev = zero
+	    pn_cpu = zero
+	    eval_cpu = zero
+	    brin_h_work = zero
+	    brin_d_work = zero
+	    hfbmat = zero
+
+#if(USE_GPU==1)
+	    Call gpu_transfer_audit_begin(audit_t0)
+	    Call gpu_get_vector_segment_d2h(Int(qpmeta_offset, C_Int), Int(nd, C_Int), d_pn, pn_dev)
+	    Call gpu_transfer_audit_end('hfb127.qp_solver_shadow.pn', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
+	    Call gpu_transfer_audit_begin(audit_t0)
+	    Call gpu_get_vector_segment_d2h(Int(qpmeta_offset, C_Int), Int(nd, C_Int), d_eval, eval_dev)
+	    Call gpu_transfer_audit_end('hfb127.qp_solver_shadow.eval', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
+	    Call gpu_transfer_audit_begin(audit_t0)
+	    Call gpu_get_vector_segment_d2h(Int(nhhph + ibro_start, C_Int), Int(ntri, C_Int), d_brin, brin_h_work)
+	    Call gpu_transfer_audit_end('hfb127.qp_solver_shadow.brin_ph', 'D2H', Int(ntri, i8) * 8_i8, audit_t0)
+	    Call gpu_transfer_audit_begin(audit_t0)
+	    Call gpu_get_vector_segment_d2h(Int(nhhpp + ibro_start, C_Int), Int(ntri, C_Int), d_brin, brin_d_work)
+	    Call gpu_transfer_audit_end('hfb127.qp_solver_shadow.brin_pair', 'D2H', Int(ntri, i8) * 8_i8, audit_t0)
+#endif
+
+	    pos = 0
+	    Do n1=1,nd
+	       nd1 = n1 + nd
+	       Do n2=1,n1
+	          nd2 = n2 + nd
+	          pos = pos + 1
+	          hla = brin_h_work(pos)
+	          dla = brin_d_work(pos)
+	          hfbmat(n1,n2) = hla
+	          hfbmat(nd2,n1) = dla
+	          hfbmat(nd1,n2) = dla
+	          hfbmat(nd1,nd2) = -hla
+	       End Do
+	       hfbmat(n1,n1) = hfbmat(n1,n1) - al_in
+	       hfbmat(nd1,nd1) = hfbmat(nd1,nd1) + al_in
+	    End Do
+
+	    info = 0
+	    Call DSYEVD('V','L',nhfb_local,hfbmat,nhfb_local,eval_cpu,alwork_local,ldw_local,lwork_local,ldi_local,info)
+	    pn_dev_sum = Sum(pn_dev)
+	    eval_dev_sum = Sum(eval_dev)
+	    brin_h_sum = Sum(brin_h_work)
+	    brin_d_sum = Sum(brin_d_work)
+	    brin_h_abs = Sum(Abs(brin_h_work))
+	    brin_d_abs = Sum(Abs(brin_d_work))
+	    brin_h_sq = Sum(brin_h_work * brin_h_work)
+	    brin_d_sq = Sum(brin_d_work * brin_d_work)
+
+	    pn_cpu_sum = zero
+	    eval_cpu_sum = zero
+	    pn_delta_sum = zero
+	    eval_delta_sum = zero
+	    pn_delta_max = -one
+	    eval_delta_max = -one
+	    max_pn_k = 0
+	    max_eval_k = 0
+	    If(info == 0) Then
+	       Do k=1,nd
+	          pn_cpu(k) = Sum(hfbmat(nd+1:nhfb_local,nd+k) * hfbmat(nd+1:nhfb_local,nd+k))
+	       End Do
+	       pn_cpu_sum = Sum(pn_cpu)
+	       eval_cpu_sum = Sum(eval_cpu(nd+1:nhfb_local))
+	       Do k=1,nd
+	          pn_delta = Abs(pn_cpu(k) - pn_dev(k))
+	          eval_delta = Abs(eval_cpu(nd+k) - eval_dev(k))
+	          pn_delta_sum = pn_delta_sum + (pn_cpu(k) - pn_dev(k))
+	          eval_delta_sum = eval_delta_sum + (eval_cpu(nd+k) - eval_dev(k))
+	          If(pn_delta > pn_delta_max) Then
+	             pn_delta_max = pn_delta
+	             max_pn_k = k
+	          End If
+	          If(eval_delta > eval_delta_max) Then
+	             eval_delta_max = eval_delta
+	             max_eval_k = k
+	          End If
+	       End Do
+	    End If
+
+	    Write(*,'(a,1x,a,1x,13(a,i0,1x),3(a,l1,1x),27(a,es24.16,1x))') &
+	         '[GOGNY_QP_SOLVER_SHADOW]', 'source='//Trim(source), &
+	         'iter=', iteration, 'it=', it, 'inner=', inner_value, 'ib=', ib, 'nd=', nd, &
+	         'pairs=', ntri, 'qpmeta_offset=', qpmeta_offset, 'ibro=', ibro_start, &
+	         'nhhph=', nhhph, 'nhhpp=', nhhpp, 'info=', info, 'max_pn_k=', max_pn_k, &
+	         'max_eval_k=', max_eval_k, 'pn_assoc=', pn_assoc, 'eval_assoc=', eval_assoc, &
+	         'brin_assoc=', brin_assoc, 'al=', al_in, 'pn_dev_sum=', pn_dev_sum, &
+	         'pn_cpu_sum=', pn_cpu_sum, 'pn_delta_sum=', pn_delta_sum, 'pn_delta_max=', pn_delta_max, &
+	         'pn_dev_first=', pn_dev(1), 'pn_cpu_first=', Merge(pn_cpu(1), zero, info == 0), &
+	         'pn_dev_mid=', pn_dev(kmid), 'pn_cpu_mid=', Merge(pn_cpu(kmid), zero, info == 0), &
+	         'pn_dev_last=', pn_dev(nd), 'pn_cpu_last=', Merge(pn_cpu(nd), zero, info == 0), &
+	         'eval_dev_sum=', eval_dev_sum, 'eval_cpu_sum=', eval_cpu_sum, &
+	         'eval_delta_sum=', eval_delta_sum, 'eval_delta_max=', eval_delta_max, &
+	         'eval_dev_first=', eval_dev(1), 'eval_cpu_first=', Merge(eval_cpu(nd+1), zero, info == 0), &
+	         'eval_dev_mid=', eval_dev(kmid), 'eval_cpu_mid=', Merge(eval_cpu(nd+kmid), zero, info == 0), &
+	         'eval_dev_last=', eval_dev(nd), 'eval_cpu_last=', Merge(eval_cpu(nhfb_local), zero, info == 0), &
+	         'brin_h_sum=', brin_h_sum, 'brin_d_sum=', brin_d_sum, 'brin_h_abs=', brin_h_abs, &
+	         'brin_d_abs=', brin_d_abs, 'brin_h_sq=', brin_h_sq, 'brin_d_sq=', brin_d_sq
+	    Call Flush(6)
+
+	    Deallocate(pn_dev, eval_dev, pn_cpu, eval_cpu, brin_h_work, brin_d_work, hfbmat, alwork_local, lwork_local)
+	  End Subroutine gogny_qp_solver_shadow_report
+
+	  !=======================================================================
+	  !> Zero-temperature GPU-assisted chemical-potential search based on
   !> device-resident qp scalar metadata.
   !=======================================================================
   Subroutine ALambda_gpu_zero_temp(al,it,kl,al_ref,d_pn_all,d_qp_eval_all,blocked_k,cpu_order)
