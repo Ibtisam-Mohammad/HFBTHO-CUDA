@@ -2,15 +2,15 @@
   "schema_version": 1,
   "issue": "HFB-82",
   "latest_issue": "HFB-127",
-  "updated_utc": "2026-05-04T02:10:00Z",
+  "updated_utc": "2026-05-04T02:20:00Z",
   "latest_hfb127_evidence": {
-    "metadata": "metadata/hfb127_qp_scalar_metadata_trace.json",
-    "classification": "small D1S scalar metadata readiness boundary traced; HFBdiag metadata-ready state is later invalidated before density",
-    "summary": "HFB-127 now has a default-off HFBdiag/QP scalar metadata readiness trace. The new HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE emits per-block records before scalar-metadata-producing branches and per-isospin summaries after scalar metadata publication/fallback; it changes no arithmetic or ownership and restores no broad QP D2H. Build hygiene passed with git diff --check and make -C code/src all USE_GPU=1; the build artifact executable was restored before source commit. A serialized Cr50 D1S no-Coulomb GPU trace smoke ended without solver errors in 11.3 s, matched final energy, remained a row-tail rejection at 41/62, and had H2D/D2H 0.173/11.101 MiB dominated by densit.ro/tau/dro. The trace emitted 352 per-block records and 88 summaries in run.log with no CUDA/cuSOLVER/fatal/NaN/Inf markers. In HFBdiag iterations 27-30, blocks 1-4 report metadata_only=T, gpu_scalar=T, resident QP/scalar pointers associated, scalar_ready=F before each sampled block, then scalar_ready=T after static device metadata is summarized. This differs from the later density-side selected-column trace, where gpu_state_sync_qp_host_to_device has resident V/U/K/fT ready but scalar metadata readiness dirty before densit(). HFB-108 remains blocked; the next HFB-127 owner is the publication boundary between HFBdiag's device scalar metadata-ready state and the density-side QP mirror before densit(), not density-kernel arithmetic/order, density mirror corruption, local EDF algebra, Broyden, or the rejected HFBTHO_HFB113_SMALL_GOGNY_EXPECT takeover."
+    "metadata": "metadata/hfb127_scalar_metadata_preserve_repair.json",
+    "classification": "small D1S scalar metadata readiness publication boundary repaired; row-tail remains non-promoted",
+    "summary": "HFB-127 now preserves scalar metadata readiness across the HFBdiag metadata-only QP sync only when gpu_scalar_metadata_enabled is active and the isospin metadata is already marked ready; all other callers keep the prior invalidating default. Build hygiene passed with git diff --check and make -C code/src all USE_GPU=1. The Cr50 D1S no-Coulomb selected-column discriminator now has zero scalar_metadata_ready=F records and 104 true records (8 configs, 96 columns) across iterations 27-30, proving the stale publication flag boundary is repaired. The trace run still rejects strict rows at 58/62 with final printed energy within 1e-6 and H2D/D2H 0.180/15.698 MiB dominated by densit.ro/tau/dro. The no-extra-trace control remains non-promoted at 59/62 with final energy matched and H2D/D2H 0.180/15.935 MiB. No CUDA/cuSOLVER/fatal/NaN/Inf markers were found. HFB-108 remains blocked; the next HFB-127 owner is no longer scalar readiness publication, but the scalar values and HFBdiag/QP trajectory themselves: selected rv/ru, Kpwi/Kqp, eigen/current-lambda, sumnz, piu, and proton normalization drift. The rejected HFBTHO_HFB113_SMALL_GOGNY_EXPECT takeover remains disabled."
   },
   "previous_hfb127_evidence": {
-    "metadata": "metadata/hfb127_qp_trajectory_trace.json",
-    "classification": "HFBdiag/QP selected-column trajectory localized upstream of density construction; scalar metadata readiness false at density-side sampling"
+    "metadata": "metadata/hfb127_qp_scalar_metadata_trace.json",
+    "classification": "small D1S scalar metadata readiness boundary traced; HFBdiag metadata-ready state was later invalidated before density"
   },
   "latest_hfb117_evidence": {
     "metadata": "metadata/hfb117_small_d1s_preflight_guardrail.json",

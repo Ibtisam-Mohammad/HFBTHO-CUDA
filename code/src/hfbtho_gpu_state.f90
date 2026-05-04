@@ -413,7 +413,7 @@ Contains
   !----------------------------------------------------------------------------
   ! Synchronize only qp metadata after device-side V/U extraction
   !----------------------------------------------------------------------------
-  Subroutine gpu_state_sync_qp_metadata_host_to_device(it, h_qp_ref, h_Kpwi, h_Kqp, h_fT, source_label, skip_ensure, reuse_structure, sync_temperature)
+  Subroutine gpu_state_sync_qp_metadata_host_to_device(it, h_qp_ref, h_Kpwi, h_Kqp, h_fT, source_label, skip_ensure, reuse_structure, sync_temperature, preserve_scalar_metadata)
     Integer(ipr), Intent(In) :: it
     Real(pr), Intent(In) :: h_qp_ref(:), h_fT(:)
     Integer(ipr), Intent(In) :: h_Kpwi(:), h_Kqp(:)
@@ -421,12 +421,13 @@ Contains
     Logical, Intent(In), Optional :: skip_ensure
     Logical, Intent(In), Optional :: reuse_structure
     Logical, Intent(In), Optional :: sync_temperature
+    Logical, Intent(In), Optional :: preserve_scalar_metadata
 
     Integer(C_INT) :: c_nuv, c_nqp
     Integer(ipr) :: audit_t0
     Type(C_PTR) :: d_Kpwi, d_Kqp, d_fT
     Character(Len=64) :: label_base
-    Logical :: do_ensure, keep_structure, upload_structure, upload_temperature
+    Logical :: do_ensure, keep_structure, upload_structure, upload_temperature, keep_scalar_metadata
 
     If (it < 1 .Or. it > 2) Return
 
@@ -440,6 +441,8 @@ Contains
     upload_structure = (.Not. keep_structure) .Or. (.Not. qp_structure_ready(it))
     upload_temperature = .True.
     If (Present(sync_temperature)) upload_temperature = sync_temperature
+    keep_scalar_metadata = .False.
+    If (Present(preserve_scalar_metadata)) keep_scalar_metadata = preserve_scalar_metadata
 
     If (Present(source_label)) Then
       label_base = Trim(source_label)
@@ -483,7 +486,7 @@ Contains
     Else
       qp_structure_ready(it) = .False.
     End If
-    qp_scalar_metadata_ready(it) = .False.
+    If (.Not. keep_scalar_metadata) qp_scalar_metadata_ready(it) = .False.
   End Subroutine gpu_state_sync_qp_metadata_host_to_device
 
   !----------------------------------------------------------------------------

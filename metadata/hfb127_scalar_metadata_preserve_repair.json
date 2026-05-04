@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-127",
+  "created_utc": "2026-05-04T02:20:00Z",
+  "classification": "scalar metadata readiness publication boundary repaired; row-tail remains non-promoted",
+  "case": "cr50_d1s_n08_nocoul",
+  "force": "D1S",
+  "n_shells": 8,
+  "icou": 0,
+  "source_changes": {
+    "code/src/hfbtho_gpu_state.f90": [
+      "Added optional preserve_scalar_metadata to gpu_state_sync_qp_metadata_host_to_device.",
+      "Preserves qp_scalar_metadata_ready only when the caller explicitly proves scalar metadata is still valid; default behavior still invalidates readiness."
+    ],
+    "code/src/hfbtho_solver.f90": [
+      "The normal HFBdiag metadata-only QP sync now preserves scalar readiness when gpu_scalar_metadata_enabled is active and HFBdiag has already marked the isospin metadata ready."
+    ]
+  },
+  "build_validation": {
+    "commands": [
+      "git diff --check",
+      "make -C code/src all USE_GPU=1"
+    ],
+    "status": 0,
+    "executable_sha256": "101aa2792e4c83a5173227be47aa3b2f695c30cdc65e08bc5f6468699b771ee9",
+    "note": "The build updated the tracked hfbtho_gpu executable as a byproduct; that build artifact is restored before source commit."
+  },
+  "validation": {
+    "gpu_qp_trajectory_discriminator": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb127-scalar-preserve-qptraj-gpu-20260504 -- env HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=27 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=1 HFBTHO_GOGNY_QP_TRAJECTORY_TRACE=1 HFBTHO_GOGNY_QP_TRAJECTORY_TRACE_START=27 HFBTHO_GOGNY_QP_TRAJECTORY_TRACE_END=30 HFBTHO_GOGNY_QP_TRAJECTORY_BLOCK_LIMIT=4 HFBTHO_GOGNY_DENSITY_POINT_IHLI=81 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb127_qp_trajectory_residual_cpu_20260503/cpu-gogny --output-root audit_runs/hfb127_scalar_preserve_qptraj_gpu_20260504 --timeout-sec 240 --sample-interval 1",
+      "run": "audit_runs/hfb127_scalar_preserve_qptraj_gpu_20260504/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.3,
+      "energy": -542.724909,
+      "reference_energy": -542.724908,
+      "energy_diff": -9.99999997475e-07,
+      "rows": "58/62",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.180,
+      "transfer_d2h_mib": 15.698,
+      "top_transfers": [
+        "D2H:densit.ro:1.4MiB/58x",
+        "D2H:densit.tau:1.4MiB/58x",
+        "D2H:densit.dro:1.4MiB/58x"
+      ],
+      "trajectory_trace_counts": {
+        "scalar_metadata_ready_false": 0,
+        "scalar_metadata_ready_true": 104,
+        "GOGNY_QP_TRAJECTORY_CONFIG": 8,
+        "GOGNY_QP_TRAJECTORY_COL": 96
+      },
+      "health_scan_interpretation": "No CUDA/cuSOLVER/fatal/NaN/Inf markers were found."
+    },
+    "gpu_control": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb127-scalar-preserve-control-gpu-20260504 -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb127_qp_trajectory_control_cpu_20260503/cpu-gogny --output-root audit_runs/hfb127_scalar_preserve_control_gpu_20260504 --timeout-sec 240 --sample-interval 1",
+      "run": "audit_runs/hfb127_scalar_preserve_control_gpu_20260504/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.5,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "59/62",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.180,
+      "transfer_d2h_mib": 15.935,
+      "top_transfers": [
+        "D2H:densit.ro:1.4MiB/59x",
+        "D2H:densit.tau:1.4MiB/59x",
+        "D2H:densit.dro:1.4MiB/59x"
+      ],
+      "health_scan_interpretation": "No CUDA/cuSOLVER/fatal/NaN/Inf markers were found."
+    }
+  },
+  "findings": {
+    "repair_result": "The density-side selected-column trace now observes scalar_metadata_ready=T for every sampled configuration/column in iterations 27-30, proving the HFBdiag metadata-ready state survives the metadata-only QP sync.",
+    "non_promotion_reason": "Strict rows still fail in both the trace discriminator and the no-extra-trace control, and D2H remains dominated by iterative density mirrors.",
+    "next_owner": "Continue upstream comparison of the scalar values and QP/current-lambda trajectory themselves: selected rv/ru, Kpwi/Kqp, eigen/current-lambda, sumnz, piu, and proton normalization drift. The rejected HFBTHO_HFB113_SMALL_GOGNY_EXPECT takeover remains disabled."
+  }
+}

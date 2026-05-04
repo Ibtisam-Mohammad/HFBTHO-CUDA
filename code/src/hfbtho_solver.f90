@@ -6024,7 +6024,8 @@ Contains
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. negative_coulomb_cpu_owned)) Then
        If (qpvec_device_sync_enabled) Then
           Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag', .True., &
-               reuse_structure=finite_range, sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr))
+               reuse_structure=finite_range, sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr), &
+               preserve_scalar_metadata=(gpu_scalar_metadata_enabled .And. gpu_state_qp_scalar_metadata_is_ready(it)))
        Else
           Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag')
        End If
