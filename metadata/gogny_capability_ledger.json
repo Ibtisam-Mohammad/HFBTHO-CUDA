@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-167",
-  "updated_utc": "2026-05-04T09:20:00Z",
+  "latest_issue": "HFB-169",
+  "updated_utc": "2026-05-04T18:50:00Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -178,6 +178,16 @@
     "metadata": "metadata/hfb167_cr51_wel_source_authority_policy.json",
     "classification": "Cr51 WEL selected source-authority exception parked; path remains constrained non-promoted",
     "summary": "HFB-167 records the explicit governance outcome after HFB-163 through HFB-166: do not authorize a broader resident HFBdiag/current-lambda trajectory refactor now, do not relax any named source-authority constraint now, and park the Cr51 D1S WEL selected blocking path as a constrained non-promoted boundary. No solver behavior changed and no GPU validation was rerun. The path remains ineligible for default-GPU, publication, speedup, or residency-completion evidence because strict row parity remains rejected at row 1B and all local repair hooks are either downstream of the bad tuple, circular in the current data model, or one of the explicitly disallowed source-authority substitutions. Future Cr51 WEL selected work may resume only through a new governance issue that authorizes a broader first-authoritative resident HFBdiag/current-lambda trajectory refactor or relaxes exactly one named source-authority constraint with its own validation contract."
+  },
+  "latest_hfb168_evidence": {
+    "metadata": "metadata/hfb168_stream4_profile_speed_layer.json",
+    "classification": "stream4-fast-large-candidate now injects the accepted queue-balanced large-D1S speed layer for eligible non-fallback cases",
+    "summary": "HFB-168 makes the reviewed large even-even D1S stream4 queue-balanced speed layer one-command reproducible through the `stream4-fast-large-candidate` profile. Eligible non-fallback large-fast cases receive HFBTHO_HFBDIAG_BATCH_STREAMS=4, HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1, and HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1; fallback cases remain stream4-only. A rebuilt Zr100 validation through the profile is strict-row/final-observable/component clean against the CPU-Gogny reference (`46/46`, row status 0, final observable max diff 1.0e-6, finite-range components and lambdas clean), sustained on GPU, and records H2D/D2H 2.336/6.567 MiB with elapsed time 204.1 s. This is operational reproducibility for an accepted opt-in speed layer, not default publication readiness or a new speed record."
+  },
+  "latest_hfb169_evidence": {
+    "metadata": "metadata/hfb169_no_mixing_brout_d2h_repair.json",
+    "classification": "duplicate final no-mixing brout D2H removed for validated large-D1S stream4 queue-balanced path",
+    "summary": "HFB-169 removes the duplicate final `gamdel.brout_no_mixing_fallback` D2H copy when the preceding full `gamdel.brout_no_mixing` copy has already refreshed host brout for the no-mixing brin=brout branch. The Zr100 stream4-fast-large-candidate rerun remains strict-row and final-observable clean against the CPU-Gogny reference (`46/46`, row status 0, final observable max diff 1.0e-6, finite-range components and lambdas clean), sustained on GPU, and reduces D2H from 6.567 MiB to 4.412 MiB by removing the 2.154 MiB fallback copy. Elapsed time is neutral at 205.6 s, so this is accepted as a residency/transfer cleanup, not a speed record or broad publication-promotion claim. Remaining large-D1S transfer owners are the one-shot brin_cpu_mix/brout_no_mixing boundary and the iterative densit.ro mirror."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",

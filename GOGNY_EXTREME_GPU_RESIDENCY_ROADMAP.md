@@ -160,6 +160,28 @@ improving to `330.1 s`. The accepted narrower hypothesis is that round-robin que
 imbalance. This is now validated for the tested large even-even no-Coulomb D1S path, but still not a default-promotion
 result until broader force/variant coverage and production support policy catch up.
 
+2026-05-04 HFB-168 profile repair: `stream4-fast-large-candidate` now injects the full accepted opt-in speed layer
+(`HFBTHO_HFBDIAG_BATCH_STREAMS=4`, `HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1`,
+`HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1`) only for eligible non-fallback large-fast D1S cases, while fallback cases keep
+stream4-only dispatch. This removes a reproducibility trap where the roadmap-approved speed layer required manual
+environment variables outside the campaign profile. A rebuilt Zr100 one-command validation
+(`audit_runs/hfb168_zr100_stream4_balanced_profile_rebuilt_20260504`) is row-clean versus the CPU-Gogny reference
+(`46/46`, `rows_physics_diff_status=0`), final-observable clean (`overall_max_abs_diff_vs_cpu=1.0e-6`; finite-range
+components and lambdas identical at printed precision), and sustained on GPU (`active10=95.8%`, max memory `6330 MiB`,
+`H2D=2.336 MiB`, `D2H=6.567 MiB`). The elapsed time is `204.1 s`, so this is not a new speed record versus the HFB-45
+Zr100 best (`186.5 s`); its value is operational correctness: the accepted fast path is now one-command reproducible, and
+a stale checked-in executable with old hot-loop debug dump markers was identified and rebuilt out of the timing path.
+
+2026-05-04 HFB-169 final no-mixing D2H repair: the large D1S stream4 queue-balanced path no longer performs the duplicate
+final `gamdel.brout_no_mixing_fallback` D2H copy when the preceding full `gamdel.brout_no_mixing` copy has already refreshed
+host `brout` for `brin=brout`. The Zr100 rerun
+(`audit_runs/hfb169_zr100_no_mixing_d2h_repair_rerun_20260504`) remains CPU-reference clean (`46/46`, row status `0`,
+final observable max diff `1.0e-6`, finite-range components and lambdas identical at printed precision) and sustained on GPU.
+Total D2H falls from the HFB-168 profile run's `6.567 MiB` to `4.412 MiB`; the removed copy is exactly the `2.154 MiB`
+`gamdel.brout_no_mixing_fallback` transfer. Elapsed time is neutral (`205.6 s`), so this is accepted as a real residency
+cleanup rather than a new speed record. The remaining large-D1S transfer owners are the one-shot final `brin_cpu_mix` /
+`brout_no_mixing` boundary and the iterative `densit.ro` mirror.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

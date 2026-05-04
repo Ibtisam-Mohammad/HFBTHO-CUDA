@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-168",
+  "updated_utc": "2026-05-04T11:33:05Z",
+  "classification": "one_command_large_d1s_stream4_queue_balanced_profile_repair",
+  "source_code_changes": true,
+  "build_required": true,
+  "default_promotion": false,
+  "gpu_residency_completion": false,
+  "purpose": "Make the already accepted opt-in large even-even D1S stream4 queue-balanced speed layer reachable through a single campaign profile, without manually remembering queue-all and queue-balance environment variables.",
+  "source_changes": {
+    "tools/gogny_truth_set.py": [
+      "Added STREAM4_ENV and STREAM4_BALANCED_ENV constants.",
+      "Added append_env_unique() so planner profile defaults do not duplicate explicit case overrides.",
+      "Changed stream4-fast-large-candidate so eligible non-fallback large fast cases receive HFBTHO_HFBDIAG_BATCH_STREAMS=4, HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1, and HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1.",
+      "Kept fallback and non-promoted cases on stream4-only dispatch."
+    ],
+    "tools/gogny_support_matrix.json": [
+      "Documented that stream4-fast-large-candidate means queue-balanced stream4 only for eligible large fast cases and stream4-only dispatch for fallback cases."
+    ],
+    "tools/test_gogny_planner_profiles.py": [
+      "Added regression coverage for the eligible Zr100 large D1S profile and a fallback ca49 weak-pairing profile."
+    ],
+    "code/src/hfbtho_gpu": [
+      "Rebuilt executable from current source after a stale checked-in binary emitted old hot-loop debug dump markers and produced misleading per-iteration timing."
+    ]
+  },
+  "planner_evidence": {
+    "broad_manifest_dry_run_command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stream4-fast-large-candidate --dry-run --output-root /tmp/hfb168_stream4_dryrun2",
+    "plans": 37,
+    "fallback_expected": 31,
+    "queue_balanced_large_cases": [
+      "sn120_n20_gogny_data",
+      "zr100_n20_gogny_nocoul"
+    ],
+    "fallback_probe_command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stream4-fast-large-candidate --case ca49_weak_pairing --dry-run --output-root /tmp/hfb168_fallback_dryrun",
+    "fallback_probe_result": "ca49_weak_pairing remains gpu-audit with HFBTHO_HFBDIAG_BATCH_STREAMS=4 only; queue-all and queue-balance are not injected."
+  },
+  "stale_binary_discovery": {
+    "interrupted_output_root": "audit_runs/hfb168_zr100_stream4_balanced_profile_rerun_20260504",
+    "symptoms": [
+      "Per-iteration wall time was about 45-48 s on Zr100 after only a few iterations.",
+      "The executable printed old hot-loop debug markers such as CPU rk dumped, GPU Exchange count dumped, GPU Fields copied back from device, Post-Fix Association Check, and GPU Block Entered."
+    ],
+    "source_scan_result": "The debug strings were absent from current code/src/*.f90 and code/src/*.cu sources, indicating a stale executable rather than current source behavior.",
+    "repair_command": "make -C code/src all USE_GPU=1 -B",
+    "rebuilt_executable_sha256": "701deacfcc651165b41b23416eb68edaf622d3290e21d5aad7ff15339c41dbf1",
+    "post_rebuild_marker_scan": "rg -n \"CPU rk dumped|GPU Exchange count dumped|Post-Fix Association|GPU Block Entered\" code/src/hfbtho_gpu || true returned no matches."
+  },
+  "validation_run": {
+    "case": "zr100_n20_gogny_nocoul",
+    "command": "python3 tools/gpu_serial_run.py --name hfb168-zr100-stream4-balanced-profile-rebuilt -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --reference-catalog /tmp/hfb168_zr100_reference_catalog.json --output-root audit_runs/hfb168_zr100_stream4_balanced_profile_rebuilt_20260504",
+    "output_root": "audit_runs/hfb168_zr100_stream4_balanced_profile_rebuilt_20260504",
+    "reference_root": "/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/gogny_truth_set_zr100_cpu_20260425/cpu-gogny",
+    "mode": "gpu-large-device-expect-audit",
+    "plan_profile": "stream4-fast-large-candidate",
+    "plan_note": "stream4 queue-balanced large-HFB candidate on top of fast-large-candidate: fast combined large-expect plus large-field candidate",
+    "extra_env": [
+      "HFBTHO_GOGNY_LARGE_GPU_FIELD=1",
+      "HFBTHO_GOGNY_LARGE_GPU_FIELD_UNSTABLE_OK=1",
+      "HFBTHO_HFBDIAG_BATCH_STREAMS=4",
+      "HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1",
+      "HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1"
+    ],
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 204.1,
+    "current_energy": -1096.280225,
+    "reference_energy": -1096.280224,
+    "energy_diff": -9.99999883788e-7,
+    "rows": "46/46",
+    "rows_physics_diff_status": 0,
+    "gpu_shape": "sustained",
+    "gpu_samples": 191,
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 95.8,
+    "gpu_mean_util_pct": 89.6,
+    "gpu_max_util_pct": 100,
+    "gpu_min_mem_mib": 4223,
+    "gpu_max_mem_mib": 6330,
+    "gpu_mem_delta_mib": 2107,
+    "gpu_burst_count": 3,
+    "gpu_longest_idle_samples": 6,
+    "h2d_mib": 2.336,
+    "d2h_mib": 6.567,
+    "transfer_time_sec": 0.014,
+    "top_transfer_sites": [
+      "H2D gamdel.brin_cpu_mix 1 copy 2.154 MiB",
+      "D2H gamdel.brout_no_mixing 1 copy 2.154 MiB",
+      "D2H gamdel.brout_no_mixing_fallback 1 copy 2.154 MiB",
+      "D2H densit.ro 46 copies 1.755 MiB",
+      "D2H hfbdiag.alast_last_bound_metadata 9 copies 0.122 MiB"
+    ],
+    "observable_compare": {
+      "command": "python3 tools/compare_thoout_observables.py --run cpu=/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/gogny_truth_set_zr100_cpu_20260425/cpu-gogny/zr100_n20_gogny_nocoul/thoout.dat --run gpu=audit_runs/hfb168_zr100_stream4_balanced_profile_rebuilt_20260504/gpu-large-device-expect-audit/zr100_n20_gogny_nocoul/thoout.dat",
+      "overall_max_abs_diff_vs_cpu": 1.0e-6,
+      "total_energy_max_abs_diff": 1.0e-6,
+      "finite_range_direct_max_abs_diff": 0.0,
+      "finite_range_exchange_max_abs_diff": 0.0,
+      "finite_range_total_max_abs_diff": 0.0,
+      "finite_range_pairing_max_abs_diff": 0.0,
+      "lambda_ala_max_abs_diff": 0.0,
+      "lambda_alast_max_abs_diff": 0.0
+    }
+  },
+  "interpretation": {
+    "accepted": [
+      "The profile now matches the accepted HFB-45/HFB-93 opt-in speed-layer policy for eligible large even-even no-Coulomb D1S cases.",
+      "The Zr100 one-command profile run is physics-clean against the CPU-authoritative reference and keeps sustained GPU utilization.",
+      "Fallback cases are not silently promoted into queue-balanced large-fast behavior."
+    ],
+    "not_accepted": [
+      "This is not a default-promotion gate for all Gogny cases.",
+      "The rebuilt Zr100 run at 204.1 s is slower than the existing HFB-45 Zr100 queue-balanced best of 186.5 s, so it is not a new performance record.",
+      "Small-D1S Cr50/Cr51 strict-row and publication-boundary blockers remain unresolved."
+    ],
+    "next_real_performance_targets": [
+      "Remove or reclassify the remaining gamdel brin/brout one-shot host bridges after proving no row/final-observable dependency.",
+      "Reduce or safely eliminate the iterative densit.ro D2H mirror on the stream4 queue-balanced path without regressing elapsed time.",
+      "Keep small-D1S/odd/finite-temperature/coulomb variants on their own physics gates; do not use the large even-even speed layer to imply general Gogny publication readiness."
+    ]
+  },
+  "verification": [
+    "python3 -m py_compile tools/gogny_truth_set.py",
+    "python3 -m json.tool tools/gogny_support_matrix.json",
+    "python3 tools/test_gogny_planner_profiles.py",
+    "python3 tools/test_gogny_validation_hygiene.py"
+  ]
+}

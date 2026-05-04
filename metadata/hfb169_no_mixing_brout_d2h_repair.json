@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-169",
+  "updated_utc": "2026-05-04T11:55:29Z",
+  "classification": "large_d1s_final_no_mixing_duplicate_brout_d2h_repair",
+  "source_code_changes": true,
+  "build_required": true,
+  "default_promotion": false,
+  "gpu_residency_completion": false,
+  "purpose": "Remove a duplicate final no-mixing D2H copy on the eligible large even-even D1S stream4 queue-balanced path. The first no-mixing copy already refreshes host brout for brin=brout; the later fallback copy of the leading brout segment is redundant in that same gamdel call.",
+  "source_changes": {
+    "code/src/hfbtho_solver.f90": [
+      "After gamdel.brout_no_mixing copies full device brout to host, mark brout_d2h_for_cpu_mix true to record that host brout is current for the final no-mixing brin=brout branch.",
+      "Guard gamdel.brout_no_mixing_fallback with .Not. brout_d2h_for_cpu_mix so the fallback segment copy still occurs when needed, but is skipped when the full no-mixing copy already happened."
+    ]
+  },
+  "validation_run": {
+    "case": "zr100_n20_gogny_nocoul",
+    "command": "python3 tools/gpu_serial_run.py --name hfb169-zr100-no-mixing-d2h-repair-rerun -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --reference-catalog /tmp/hfb169_zr100_reference_catalog.json --output-root audit_runs/hfb169_zr100_no_mixing_d2h_repair_rerun_20260504",
+    "output_root": "audit_runs/hfb169_zr100_no_mixing_d2h_repair_rerun_20260504",
+    "reference_root": "/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/gogny_truth_set_zr100_cpu_20260425/cpu-gogny",
+    "mode": "gpu-large-device-expect-audit",
+    "plan_profile": "stream4-fast-large-candidate",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 205.6,
+    "current_energy": -1096.280225,
+    "reference_energy": -1096.280224,
+    "energy_diff": -9.99999883788e-7,
+    "rows": "46/46",
+    "rows_physics_diff_status": 0,
+    "gpu_shape": "sustained",
+    "gpu_samples": 190,
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 94.7,
+    "gpu_mean_util_pct": 89.5,
+    "gpu_max_util_pct": 100,
+    "gpu_min_mem_mib": 4245,
+    "gpu_max_mem_mib": 6284,
+    "gpu_mem_delta_mib": 2039,
+    "gpu_burst_count": 4,
+    "gpu_longest_idle_samples": 6,
+    "h2d_mib": 2.336,
+    "d2h_mib": 4.412,
+    "transfer_time_sec": 0.01,
+    "rebuilt_executable_sha256": "3c6bb3fe0cf6280d3aa8a8eb0ba26e209b40b3156cd25e49e228792de3a8288f",
+    "top_transfer_sites": [
+      "H2D gamdel.brin_cpu_mix 1 copy 2.154 MiB",
+      "D2H gamdel.brout_no_mixing 1 copy 2.154 MiB",
+      "D2H densit.ro 46 copies 1.755 MiB",
+      "D2H hfbdiag.alast_last_bound_metadata 9 copies 0.122 MiB"
+    ],
+    "removed_transfer_site": "D2H gamdel.brout_no_mixing_fallback",
+    "run_log_confirmation": "The final no-mixing gamdel_iter=44 now reports gamdel.brout_no_mixing only; no gamdel.brout_no_mixing_fallback label appears in the rerun log."
+  },
+  "comparison_to_hfb168_profile_run": {
+    "hfb168_output_root": "audit_runs/hfb168_zr100_stream4_balanced_profile_rebuilt_20260504",
+    "hfb168_elapsed_sec": 204.1,
+    "hfb168_d2h_mib": 6.567,
+    "hfb168_top_transfers": [
+      "H2D gamdel.brin_cpu_mix 1 copy 2.154 MiB",
+      "D2H gamdel.brout_no_mixing 1 copy 2.154 MiB",
+      "D2H gamdel.brout_no_mixing_fallback 1 copy 2.154 MiB",
+      "D2H densit.ro 46 copies 1.755 MiB"
+    ],
+    "d2h_reduction_mib": 2.155,
+    "d2h_reduction_fraction": 0.328,
+    "elapsed_interpretation": "Wall time is neutral within run-to-run noise (204.1 s to 205.6 s), as expected for a final 2.154 MiB transfer removal. This is accepted as a residency/transfer cleanup, not a new speed record."
+  },
+  "observable_compare": {
+    "command": "python3 tools/compare_thoout_observables.py --run cpu=/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/gogny_truth_set_zr100_cpu_20260425/cpu-gogny/zr100_n20_gogny_nocoul/thoout.dat --run gpu=audit_runs/hfb169_zr100_no_mixing_d2h_repair_rerun_20260504/gpu-large-device-expect-audit/zr100_n20_gogny_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 1.0e-6,
+    "total_energy_max_abs_diff": 1.0e-6,
+    "finite_range_direct_max_abs_diff": 0.0,
+    "finite_range_exchange_max_abs_diff": 0.0,
+    "finite_range_total_max_abs_diff": 0.0,
+    "finite_range_pairing_max_abs_diff": 0.0,
+    "lambda_ala_max_abs_diff": 0.0,
+    "lambda_alast_max_abs_diff": 0.0
+  },
+  "interpretation": {
+    "accepted": [
+      "The final no-mixing duplicate brout D2H copy is removed for the validated large D1S stream4 queue-balanced Zr100 path.",
+      "Rows, final energy, final observables, finite-range components, and lambdas remain CPU-authoritative clean.",
+      "The remaining largest large-D1S transfer sites are now the one-shot brin_cpu_mix/brout_no_mixing boundary and the iterative densit.ro mirror."
+    ],
+    "not_accepted": [
+      "This does not make full GPU residency complete.",
+      "This is not a new wall-time speed record.",
+      "This does not promote small-D1S, odd/blocking, finite-temperature, Coulomb, constrained, READ/WEL, or projection paths."
+    ],
+    "next_real_targets": [
+      "Decide whether the remaining final brin_cpu_mix/brout_no_mixing pair can be made device-owned or classified as an intentional final output boundary.",
+      "Revisit densit.ro with a timing-aware strategy, because prior mirror_none tests reduced D2H but were not a consistent elapsed-time win.",
+      "Keep using Zr100 plus Sn120 as the large even-even D1S gate before broadening to variant-specific physics paths."
+    ]
+  },
+  "verification": [
+    "make -C code/src all USE_GPU=1",
+    "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --reference-catalog /tmp/hfb169_zr100_reference_catalog.json --output-root audit_runs/hfb169_zr100_no_mixing_d2h_repair_rerun_20260504",
+    "python3 tools/compare_thoout_observables.py --run cpu=/mnt/i/AI/porting/HFBTHO/capsule-5389629_phase6_clean/audit_runs/gogny_truth_set_zr100_cpu_20260425/cpu-gogny/zr100_n20_gogny_nocoul/thoout.dat --run gpu=audit_runs/hfb169_zr100_no_mixing_d2h_repair_rerun_20260504/gpu-large-device-expect-audit/zr100_n20_gogny_nocoul/thoout.dat"
+  ]
+}

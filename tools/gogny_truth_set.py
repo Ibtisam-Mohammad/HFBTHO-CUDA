@@ -113,6 +113,12 @@ DEFAULT_CASES: tuple[CaseSpec, ...] = (
 
 
 GOGNY_FORCE_FAMILIES = frozenset(("D1", "D1P", "D1S", "D1N", "READ"))
+STREAM4_ENV = (("HFBTHO_HFBDIAG_BATCH_STREAMS", "4"),)
+STREAM4_BALANCED_ENV = (
+    ("HFBTHO_HFBDIAG_BATCH_STREAMS", "4"),
+    ("HFBTHO_HFBDIAG_BATCH_QUEUE_ALL", "1"),
+    ("HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE", "1"),
+)
 
 
 DEFAULT_COVERAGE_TARGETS: tuple[CoverageTarget, ...] = (
@@ -439,6 +445,20 @@ def mode_env(mode: str) -> dict[str, str]:
             "HFBTHO_GOGNY_GPU_BROYDEN": "0",
         }
     raise ValueError(f"unknown mode: {mode}")
+
+
+def append_env_unique(
+    base: tuple[tuple[str, str], ...],
+    additions: tuple[tuple[str, str], ...],
+) -> tuple[tuple[str, str], ...]:
+    """Append planner env defaults without duplicating explicit case overrides."""
+    present = {key for key, _ in base}
+    merged = list(base)
+    for key, value in additions:
+        if key not in present:
+            merged.append((key, value))
+            present.add(key)
+    return tuple(merged)
 
 
 def load_cases(manifest: Path | None) -> list[CaseSpec]:
@@ -808,14 +828,24 @@ def resolve_campaign_plan(
 
     if profile == "stream4-fast-large-candidate":
         fast = resolve_campaign_plan(case, "fast-large-candidate", reference_catalog)
+        stream_env = (
+            STREAM4_BALANCED_ENV
+            if eligible_large_fast_combined(metadata) and not fast.fallback_expected
+            else STREAM4_ENV
+        )
+        stream_note = (
+            "stream4 queue-balanced large-HFB candidate"
+            if stream_env == STREAM4_BALANCED_ENV
+            else "stream4 large-HFB candidate"
+        )
         return PlannedRun(
             case=fast.case,
             mode=fast.mode,
             reference_root=fast.reference_root,
-            extra_env=tuple(fast.extra_env) + (("HFBTHO_HFBDIAG_BATCH_STREAMS", "4"),),
+            extra_env=append_env_unique(tuple(fast.extra_env), stream_env),
             compare_rows=fast.compare_rows,
             profile=profile,
-            note=f"stream4 large-HFB candidate on top of fast-large-candidate: {fast.note}",
+            note=f"{stream_note} on top of fast-large-candidate: {fast.note}",
             capability_class=capability_class,
             support_tier=support_tier,
             fallback_expected=fast.fallback_expected,

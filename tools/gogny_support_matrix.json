@@ -28,6 +28,6 @@
     "stable-core": "Capability-based conservative campaign profile intended for broad regression/audit use.",
     "fast-large-candidate": "Capability-based campaign profile that only enables the large fast combined path when the case falls inside the explicit fast-eligibility envelope.",
     "stream4-large-hfb-candidate": "Capability-based campaign profile that follows stable-core planning but adds HFBTHO_HFBDIAG_BATCH_STREAMS=4 as an experimental large-HFB acceleration.",
-    "stream4-fast-large-candidate": "Capability-based campaign profile that follows fast-large-candidate planning and adds HFBTHO_HFBDIAG_BATCH_STREAMS=4 as an experimental large-HFB acceleration."
+    "stream4-fast-large-candidate": "Capability-based campaign profile that follows fast-large-candidate planning. Eligible large fast cases use the reviewed opt-in stream4 queue-balanced speed layer: HFBTHO_HFBDIAG_BATCH_STREAMS=4, HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1, and HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1; fallback cases keep stream4-only dispatch."
   }
 }

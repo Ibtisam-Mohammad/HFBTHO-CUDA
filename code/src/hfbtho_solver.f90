@@ -12760,6 +12760,7 @@ Contains
           Call gpu_transfer_audit_begin(audit_t0)
           Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout)
           Call gpu_transfer_audit_end('gamdel.brout_no_mixing', 'D2H', Int(Size(brout), i8) * 8_i8, audit_t0)
+          brout_d2h_for_cpu_mix = .True.
        End If
     End Block
 
@@ -13288,7 +13289,7 @@ Contains
 #endif
 	    Else
 	       bbroyden='N'
-	       If(gogny_fields_device_authoritative) Then
+	       If(gogny_fields_device_authoritative .And. (.Not. brout_d2h_for_cpu_mix)) Then
 	          Block
 	             Use Iso_C_Binding
 	             Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
