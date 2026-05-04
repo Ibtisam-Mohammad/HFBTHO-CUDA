@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-149",
+  "title": "Implement CPU-compatible HFBdiag input al/brin trajectory before GPU diagonalization",
+  "status": "blocked",
+  "created_utc": "2026-05-04T05:59:21Z",
+  "base_commit": "6a08652",
+  "classification": "HFBdiag input boundary is a consumer of ala(it) and brin; the remaining owner is the prior resident ALambda particle-number trajectory",
+  "source_inspection": {
+    "files_read": [
+      "metadata/hfb147_selected_erdr_source_blocker.json",
+      "metadata/hfb101_alambda_particle_number_trace.json",
+      "code/src/hfbtho_solver.f90",
+      "code/src/hfbtho_gpu_hfbdiag.cu",
+      "code/src/hfbtho_gpu_bridge.f90",
+      "code/src/hfbtho_gpu_reductions.cu"
+    ],
+    "key_paths": [
+      {
+        "path": "code/src/hfbtho_solver.f90:2955-2956",
+        "finding": "Each HFBdiag inner pass assigns al=ala(it) and al_ref_hfb=al before block diagonalization. At this point the current-lambda scalar has already been produced by the previous ALambda step."
+      },
+      {
+        "path": "code/src/hfbtho_solver.f90:3069-3077",
+        "finding": "The metadata batch path sets buffer=ala(it), then passes buffer and Main_State%d_brin into gpu_diagonalize_brin_blocks_device_metadata(...)."
+      },
+      {
+        "path": "code/src/hfbtho_solver.f90:3115 and 3291-3292",
+        "finding": "The per-block path sets buffer=ala(it), then passes buffer and Main_State%d_brin into gpu_diagonalize_brin_block_device_metadata(...)."
+      },
+      {
+        "path": "code/src/hfbtho_solver.f90:3157-3244",
+        "finding": "The selected HFB/QP input trace samples the selected-block brin host/device fingerprints and the scalar al at the HFBdiag boundary. Existing accepted evidence shows brin remains clean while al diverges before the next HFBdiag pass."
+      },
+      {
+        "path": "code/src/hfbtho_solver.f90:3501-3533",
+        "finding": "The existing default-off selected-block brin pre-HFBdiag sync can refresh Main_State%d_brin from host brin for the selected block path, but it cannot create an alternate CPU-compatible ala(it)."
+      },
+      {
+        "path": "code/src/hfbtho_gpu_hfbdiag.cu:557-645",
+        "finding": "The CUDA HFBdiag wrapper constructs the HFB matrix from the supplied al and d_brin, runs cuSOLVER Dsyevd, and stores resulting PN/Eqp metadata."
+      },
+      {
+        "path": "code/src/hfbtho_gpu_hfbdiag.cu:408-428",
+        "finding": "k_compute_store_qp_block_metadata only stores completed eigensolve PN/Eqp values; it does not own ala(it), ALambda particle-number history, or a CPU-compatible alternate current-lambda source."
+      },
+      {
+        "path": "code/src/hfbtho_solver.f90:5870-6099",
+        "finding": "ALambda or ALambda_gpu_zero_temp updates al after the QP scalar arrays have been assembled. The next HFBdiag pass consumes the damped ala(it) derived from that result."
+      },
+      {
+        "path": "code/src/hfbtho_solver.f90:6037-6069",
+        "finding": "For blocking, ala(it) is updated as ala(it)+0.5*(al-ala(it)); this is the scalar that becomes the next HFBdiag input."
+      }
+    ]
+  },
+  "accepted_prior_evidence": {
+    "selected_hfbqp_input_trace": {
+      "metadata": "metadata/hfb101_selected_hfbqp_trace.json",
+      "finding": "At iter=1 inner=1, guarded and opt-in selected-block al and brin match to roundoff and selected-block QP outputs match. At inner=2, selected-block brin remains host/device clean, but al has already diverged before HFBdiag: guarded al=-10.416070484895048 while the opt-in uses al=-5.4828611810903878."
+    },
+    "alambda_particle_number_trace": {
+      "metadata": "metadata/hfb101_alambda_particle_number_trace.json",
+      "finding": "The earliest accepted scalar cause is all-block particle-number/QP metadata coverage feeding ALambda between inner=1 and inner=2. Guarded inner=1 raw_sumnz=26.502016882920575 and updates ala to -10.416070484895048; the unsafe opt-in raw_sumnz=3.0559463769920434 and updates ala to -5.482861181090388."
+    },
+    "row1b_latest_rejection": {
+      "metadata": "metadata/hfb145_selected_source_half_occupancy_rejection.json",
+      "finding": "After the rejected half-occupancy repair, selected PN/raw_sumnz is near CPU, but current-lambda source values still differ: opt-in ala_before=-9.6088488778955909, sel_er=-9.6088488778955927, sel_dr=3.8176355146583427, sum_er=4788.2442529681066, sum_dr=138.72697022145567 versus CPU ala_before=-9.60885486042309, sel_er=-9.608854860423092, sel_dr=3.817630087460016, sum_er=4788.24424698882, sum_dr=138.72706347064508."
+    }
+  },
+  "blocker": {
+    "cannot_implement_safely_in_hfb149_slice": true,
+    "reason": "The requested HFBdiag input boundary only consumes host ala(it) and resident brin. The local code can choose which scalar to pass to HFBdiag, but there is no resident CPU-compatible alternate ala(it) at this point. Forcing buffer/al_ref_hfb downstream would invent a scalar or shadow the prior CPU ALambda trajectory, which is outside this boundary and would repeat rejected downstream scalar/current-lambda patches.",
+    "missing_resident_dependency": "A CPU-compatible resident ALambda particle-number trajectory that updates ala(it) before the next HFBdiag inner pass, including nonselected metadata-only QP blocks and the selected blocked state.",
+    "brin_not_first_owner": "The accepted selected-HFB/QP input trace already shows selected-block brin remains clean at the first large divergence, while al diverges before HFBdiag. The existing brin pre-HFBdiag sync is therefore not sufficient as a repair target.",
+    "not_first_owner": [
+      "selected scalar consumer",
+      "selected half-occupancy producer",
+      "active tuple publisher",
+      "selected er/dr publisher",
+      "HFBdiag metadata store",
+      "HFBdiag input brin refresh",
+      "row-energy consumer",
+      "convergence consumer",
+      "stop-lambda guard",
+      "CPU DSYEVD shadow/source",
+      "host allhfb reconstruction",
+      "broad full-column QP D2H"
+    ]
+  },
+  "validation": {
+    "solver_code_changed": false,
+    "gpu_validation_rerun": false,
+    "reason": "Source inspection closed the HFBdiag input al/brin boundary as a missing upstream dependency; no solver behavior changed.",
+    "checks": [
+      {
+        "command": "python -m json.tool metadata/hfb149_hfbdiag_input_al_brin_blocker.json >/dev/null && python -m json.tool metadata/gogny_capability_ledger.json >/dev/null",
+        "result": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      }
+    ]
+  },
+  "child_issue": {
+    "identifier": "HFB-150",
+    "id": "59feeb6d-5478-441b-8aaf-5276b4455f78",
+    "title": "Implement resident ALambda particle-number trajectory feeding HFBdiag input al",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-150/implement-resident-alambda-particle-number-trajectory-feeding-hfbdiag"
+  }
+}
