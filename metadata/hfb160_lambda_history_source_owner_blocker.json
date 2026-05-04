@@ -1,0 +1,112 @@
+{
+  "issue": "HFB-160",
+  "created_utc": "2026-05-04T09:35:00Z",
+  "base_commit": "2891066f32bc98014703c60569b5583e4af8e6d2",
+  "classification": "lambda-history consumer cannot create CPU-compatible source tuple; owner is tuple-aware ALambda commit",
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head": "2891066"
+  },
+  "evidence_inputs": [
+    "metadata/hfb159_lambda_history_contract.json",
+    "audit_runs/hfb159_cr51_optin_v1_20260504/gpu-audit/cr51_d1s_n08_blockn_specific/run.log"
+  ],
+  "hfb159_marker_facts": {
+    "history_lifecycle": "stage0 publish=600, stage1 publish=600, consume ready true=600, consume ready false=1",
+    "row1b_stage0": {
+      "iter": 1,
+      "inner": 20,
+      "raw_sumnz": 27.90717476127276,
+      "sumnz": 0.9071747612727599,
+      "ala_before": -9.608848877895591,
+      "selected_er": -9.608848877895593,
+      "selected_dr": 3.8176355146583427,
+      "sum_er": 4788.244252968107,
+      "sum_dr": 138.72697022145567
+    },
+    "row1b_stage1": {
+      "iter": 1,
+      "inner": 20,
+      "al_out": -9.60884824603813,
+      "ala_after": -9.60884856196686,
+      "alast": -9.60884824603813
+    },
+    "next_entry_consume": {
+      "iter": 2,
+      "inner": 0,
+      "ready": true,
+      "ala_in": -9.60884856196686,
+      "al_in": -9.60884856196686,
+      "al_ref": -9.60884856196686,
+      "alast": -9.60884824603813
+    },
+    "cpu_guarded_row1b_required": {
+      "raw_sumnz": 26.9999978991791,
+      "sumnz": -2.1008209003525735e-06,
+      "ala_before": -9.60885486042309,
+      "selected_er": -9.608854860423092,
+      "selected_dr": 3.817630087460016,
+      "sum_er": 4788.24424698882,
+      "sum_dr": 138.72706347064508
+    }
+  },
+  "source_boundary": {
+    "next_entry_lambda_copy": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "2997-3018",
+      "observation": "The next HFBdiag entry copies `al=ala(it)` and `al_ref_hfb=al` before history consumption. HFB-159 then only reports readiness and marks the history dirty. The ready history value for iter=2 inner=0 already matches the current host `ala(it)`, so consuming it as a scalar would be a no-op or a forbidden local HFBdiag scalar substitution, not a source repair."
+    },
+    "source_tuple_fill": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "4908-5127",
+      "observation": "Selected and nonselected `erhfb/drhfb/uk`, `raw_sumnz/sumnz`, selected PN/Eqp, and aggregate sums are produced during active fill from HFBdiag metadata and the incoming `al`. HFB-159 publication occurs after these values already exist, so the history channel cannot make them CPU-compatible unless it substitutes downstream tuple values."
+    },
+    "lambda_commit": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "6111-6263",
+      "observation": "The WEL opt-in can call `ALambda_gpu_zero_temp` from PN/Eqp metadata, then optionally runs the selected scalar refine path, and finally commits `ala(it)=al` or blocked mixing. This is the first boundary that can change the next-pass `ala(it)` before HFBdiag input, history publication, and the next active tuple fill."
+    },
+    "history_publication": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "6358-6406",
+      "observation": "The HFB-159 post-commit history publisher records the already-produced tuple plus committed lambda fields. It is correctly placed for durable history, but it has no independent CPU-compatible source values."
+    },
+    "device_alambda_bridge": {
+      "paths": [
+        "code/src/hfbtho_solver.f90:7530-7585",
+        "code/src/hfbtho_gpu_bridge.f90:856-887",
+        "code/src/hfbtho_gpu_reductions.cu:587-690"
+      ],
+      "observation": "The resident GPU ALambda bridge reduces PN/Eqp metadata with `al_ref/al_curr`; it does not consume resident active-order `er/dr/uk` or the selected scalar refine tuple. Therefore it cannot reproduce CPU `ALambda(al,it,kl)` semantics for the selected WEL source trajectory at the current boundary."
+    }
+  },
+  "blocked_implementation_attempt": {
+    "requested_owner": "Make HFB-159 lambda-history publisher source values CPU-compatible before storage, or apply history before HFB-154 tuple publication.",
+    "why_not_safe_in_this_slice": [
+      "The HFB-159 history payload is populated after the active tuple fill and already contains the rejected opt-in `ala_before`, selected `er/dr`, aggregate sums, and `raw_sumnz/sumnz`.",
+      "At next HFBdiag entry the committed history lambda equals the current host `ala(it)`, so a next-pass scalar consumer cannot alter the source trajectory without deliberately substituting a different local HFBdiag scalar.",
+      "Applying history arrays to the HFB-154 tuple would be downstream tuple-store substitution, explicitly outside the issue constraints and already falsified by HFB-155-style repairs.",
+      "No resident bridge currently computes ALambda from active-order `er/dr/uk` plus selected scalar refine semantics; the only resident ALambda bridge derives values from PN/Eqp metadata."
+    ]
+  },
+  "next_owner": {
+    "proposed_issue": "Implement resident active-tuple ALambda commit owner for WEL selected path",
+    "scope": "Add a default-off resident ALambda bridge that consumes the HFB-154/HFB-159 active-order `er/dr/uk` tuple, selected blocked override, aggregate state, and current `al/al_ref` before `ala(it)` is committed. It must publish CPU-compatible `al`, `ala_after`, `alast`, selected `er/dr`, aggregate sums, and `raw_sumnz/sumnz` into the HFB-159 history channel before the next HFBdiag pass.",
+    "non_goals": [
+      "No HFBdiag-local scalar substitution",
+      "No downstream tuple-store substitution",
+      "No PN-only or aggregate-only repair",
+      "No host allhfb restoration",
+      "No broad full-column QP D2H",
+      "No CPU DSYEVD shadow/source"
+    ]
+  },
+  "validation": {
+    "solver_behavior_changed": false,
+    "gpu_validation_rerun": false,
+    "commands": [
+      "git status --short",
+      "sed/rg source inspection of HFB-159 history, HFBdiag entry, active tuple fill, ALambda commit, and GPU ALambda bridge"
+    ]
+  }
+}
