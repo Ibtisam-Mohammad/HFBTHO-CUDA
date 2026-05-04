@@ -2130,7 +2130,9 @@ Contains
 	                                           read_wel_feedback_trace_marker, read_wel_broyden_trace_in_range, &
 	                                           gogny_qp_scalar_metadata_trace_in_range, &
 	                                           gogny_qp_scalar_metadata_trace_block_count, &
-	                                           gogny_qp_scalar_value_trace_in_range
+	                                           gogny_qp_scalar_value_trace_in_range, &
+	                                           gogny_qp_reduction_trace_in_range, &
+	                                           gogny_qp_reduction_trace_block_count
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
 	    Use HFBTHO_GPU_State, Only : gpu_state_sync_qp_host_to_device, gpu_state_sync_qp_metadata_host_to_device, gpu_state_ensure_qp_capacity, &
@@ -2166,6 +2168,7 @@ Contains
 	                   large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, &
 	                   gogny_residency_trace_enabled_local, projection_like_runtime, blocking_hfbdiag_gpu_optin, &
 	                   gogny_qp_scalar_metadata_trace_active, gogny_qp_scalar_value_trace_active, &
+	                   gogny_qp_reduction_trace_active, &
 	                   qpvec_column_shadow_ready, negative_coulomb_cpu_owned, read_wel_full_device_loop_active, read_wel_feedback_trace_active, &
 	                   block_hfb_shadow_active, &
 	                   block_hfbdiag_wel_trace_active, block_hfbdiag_wel_guarded, block_hfbdiag_wel_device_unsafe, &
@@ -2259,7 +2262,8 @@ Contains
 	                    block_selected_scalar_cpu_eval, block_selected_scalar_cpu_pn, &
 	                    block_selected_scalar_cpu_u_sq, block_selected_scalar_cpu_v_sq, &
 	                    block_selected_scalar_cpu_pn_corr, block_selected_scalar_cpu_er, &
-	                    block_selected_scalar_cpu_dr
+	                    block_selected_scalar_cpu_dr, qp_reduction_sum_pn, &
+	                    qp_reduction_emin, qp_reduction_alnorm
     Integer(ipr) :: shadow_all_blocks,shadow_all_worst_ib,blocked_ib,thermal_rkak_input_trace_target_iter, &
                     thermal_rkak_input_trace_target_it, thermal_rkak_input_trace_target_ib, thermal_trace_k, thermal_trace_n, &
                     thermal_trace_idx_host, thermal_trace_idx_dev, thermal_trace_q_host, thermal_trace_q_dev, &
@@ -2272,7 +2276,8 @@ Contains
                     block_score_gpu_k, block_score_cpu_k, block_score_auth_k1, block_score_auth_k2, &
                     block_score_auth_k3, block_score_cpu_k1, block_score_cpu_k2, block_score_cpu_k3, &
 	                    block_hfbqp_pairs, block_hfbqp_kmax, block_alambda_scalar_kl_before, &
-	                    block_selected_scalar_alambda_idx, qpmeta_block_offset, block_selected_scalar_qpmeta_offset
+	                    block_selected_scalar_alambda_idx, qpmeta_block_offset, block_selected_scalar_qpmeta_offset, &
+	                    qp_reduction_kl_before
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Real(pr), Pointer :: EqpPo(:),VqpPo(:),UqpPo(:),f_T(:)
     Integer(ipr), Allocatable :: ISUPPZ(:),lwork_p(:)
@@ -2296,6 +2301,8 @@ Contains
 	         gogny_qp_scalar_metadata_trace_in_range(iiter) .And. (finite_range .Or. coulomb_gaussian)
 	    gogny_qp_scalar_value_trace_active = &
 	         gogny_qp_scalar_value_trace_in_range(iiter) .And. (finite_range .Or. coulomb_gaussian)
+	    gogny_qp_reduction_trace_active = &
+	         gogny_qp_reduction_trace_in_range(iiter) .And. (finite_range .Or. coulomb_gaussian)
 		    shadow_ready = .False.
     shadow_nd = 0
     shadow_kaib = 0
@@ -4373,10 +4380,17 @@ Contains
        End If
 #endif
        qpvec_diag_uv_offset = 0
+       qpmeta_diag_offset = 0
        Do ib=1,NB
           nd=id(ib); nhfb=nd+nd; i0=ia(ib); m=ib+(it-1)*nbx; ibro=allibro(ib)
           qpvec_block_uv_offset = qpvec_diag_uv_offset
           qpvec_diag_uv_offset = qpvec_diag_uv_offset + nd*nd
+          qpmeta_block_offset = qpmeta_diag_offset
+          qpmeta_diag_offset = qpmeta_diag_offset + nd
+          qp_reduction_kl_before = kl
+          qp_reduction_sum_pn = zero
+          qp_reduction_emin = Huge(one)
+          qp_reduction_alnorm = zero
           metadata_shadow_block = metadata_rkak_shadow_target_matches(iiter, it, ib)
           cpu_rkak_reference_needed = (icanon /= 0) .Or. ((.Not. takeover_enabled) .And. (.Not. large_device_qp_device_rkak_enabled)) .Or. &
                large_device_qp_cpu_reference .Or. shadow_all_enabled .Or. &
@@ -5012,8 +5026,13 @@ Contains
 	                         block_alambda_corrected_er = ela+al
 	                         block_alambda_corrected_dr = Sqrt(Abs(eqpe**2-ela**2))
 	                      End If
-	                   End If
+                   End If
                    sumnz(it)=sumnz(it)+two*block_alambda_pn_for_sumnz
+                   qp_reduction_sum_pn = qp_reduction_sum_pn + block_alambda_pn_for_sumnz
+                   If((eqpe <= qp_reduction_emin) .And. (block_alambda_pn_for_sumnz > 0.0001_pr)) Then
+                      qp_reduction_emin = eqpe
+                      qp_reduction_alnorm = block_alambda_pn_for_sumnz
+                   End If
                    block_alambda_scalar_sum_er = block_alambda_scalar_sum_er + enb
                    block_alambda_scalar_sum_dr = block_alambda_scalar_sum_dr + ekb
                    block_alambda_scalar_sum_uk = block_alambda_scalar_sum_uk + pn
@@ -5064,6 +5083,24 @@ Contains
                 ka(ib,it)=kaib
                 kd(ib,it)=kdib
                 lcanon(ib,it)=lc
+             End If
+             If(gogny_qp_reduction_trace_active .And. (ib <= gogny_qp_reduction_trace_block_count())) Then
+                Call gpu_qp_static_zero_temp_metadata_segment(qpmeta_block_offset, nd, d_qp_pn_active, &
+                     d_qp_eval_active, qp_reduction_sum_pn, qp_reduction_emin, qp_reduction_alnorm)
+                Write(*,'(a,12(a,i0,1x),8(a,l1,1x),8(a,es24.16,1x))') '[GOGNY_QP_REDUCTION_BLOCK]', &
+                     'stage=', 1, 'iter=', iiter, 'it=', it, 'inner=', inner(it), &
+                     'ib=', ib, 'nd=', nd, 'qpmeta_offset=', qpmeta_block_offset, &
+                     'kl_before=', qp_reduction_kl_before, 'kl_after=', kl, &
+                     'ka=', qp_reduction_kl_before, 'kd=', kl-qp_reduction_kl_before, 'keyblo=', keyblo(it), &
+                     'source_device=', .True., 'use_device=', use_device_hfb_build, &
+                     'qp_sync=', qpvec_device_sync_enabled, 'metadata_only=', qp_metadata_only_block, &
+                     'gpu_scalar=', gpu_scalar_metadata_enabled, 'qp_ready=', gpu_state_qp_is_ready(it), &
+                     'scalar_ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
+                     'pn_assoc=', C_Associated(d_qp_pn_active), &
+                     'sum_pn=', qp_reduction_sum_pn, 'sumnz_contrib=', two*qp_reduction_sum_pn, &
+                     'emin=', qp_reduction_emin, 'alnorm=', qp_reduction_alnorm, &
+                     'sumnz_now=', sumnz(it), 'al=', al, 'al_ref=', al_ref_hfb, 'tz=', tz(it)
+                Call Flush(6)
              End If
              Cycle
           End If
@@ -5170,8 +5207,30 @@ Contains
                 End If
                 erhfb(kl)=enb; drhfb(kl)=ekb; uk(kl,it)=pn     !ref.s.p. energies, deltas, occupancies
                 sumnz(it)=sumnz(it)+two*pn+two*(one-two*pn)*fT !internal normalization
+                qp_reduction_sum_pn = qp_reduction_sum_pn + pn
+                If((eqpe <= qp_reduction_emin) .And. (pn > 0.0001_pr)) Then
+                   qp_reduction_emin = eqpe
+                   qp_reduction_alnorm = pn
+                End If
              End If
           End Do ! End k
+
+          If(gogny_qp_reduction_trace_active .And. (ib <= gogny_qp_reduction_trace_block_count())) Then
+             Write(*,'(a,12(a,i0,1x),8(a,l1,1x),8(a,es24.16,1x))') '[GOGNY_QP_REDUCTION_BLOCK]', &
+                  'stage=', 0, 'iter=', iiter, 'it=', it, 'inner=', inner(it), &
+                  'ib=', ib, 'nd=', nd, 'qpmeta_offset=', qpmeta_block_offset, &
+                  'kl_before=', qp_reduction_kl_before, 'kl_after=', kl, &
+                  'ka=', qp_reduction_kl_before, 'kd=', kl-qp_reduction_kl_before, 'keyblo=', keyblo(it), &
+                  'source_device=', .False., 'use_device=', use_device_hfb_build, &
+                  'qp_sync=', qpvec_device_sync_enabled, 'metadata_only=', qp_metadata_only_block, &
+                  'gpu_scalar=', gpu_scalar_metadata_enabled, 'qp_ready=', gpu_state_qp_is_ready(it), &
+                  'scalar_ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
+                  'pn_assoc=', C_Associated(d_qp_pn_active), &
+                  'sum_pn=', qp_reduction_sum_pn, 'sumnz_contrib=', two*qp_reduction_sum_pn, &
+                  'emin=', qp_reduction_emin, 'alnorm=', qp_reduction_alnorm, &
+                  'sumnz_now=', sumnz(it), 'al=', al, 'al_ref=', al_ref_hfb, 'tz=', tz(it)
+             Call Flush(6)
+          End If
 
           If(.Not.norm_to_improve) Then
              ! Debugging: For blocking, store the Bogoliubov matrix before it is overwritten,

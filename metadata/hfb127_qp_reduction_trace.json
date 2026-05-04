@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-127",
+  "created_utc": "2026-05-04T03:05:00Z",
+  "classification": "QP scalar reduction trace localizes sampled post-fill sum_pn drift; no repair/promotion",
+  "case": "cr50_d1s_n08_nocoul",
+  "force": "D1S",
+  "n_shells": 8,
+  "icou": 0,
+  "source_changes": {
+    "code/src/hfbtho_utilities.f90": [
+      "Added default-off HFBTHO_GOGNY_QP_REDUCTION_TRACE with START/END and BLOCK_LIMIT controls."
+    ],
+    "code/src/hfbtho_gpu_bridge.f90": [
+      "Added gpu_qp_static_zero_temp_metadata_segment wrapper for bounded resident scalar metadata reductions."
+    ],
+    "code/src/hfbtho_gpu_reductions.cu": [
+      "Added gpu_qp_static_zero_temp_reductions_segment, reusing the existing static zero-temperature reduction kernel on a device pointer segment."
+    ],
+    "code/src/hfbtho_solver.f90": [
+      "Emits GOGNY_QP_REDUCTION_BLOCK for leading blocks during HFBdiag post-fill, with block-local kl range, qp metadata offset, sum_pn, emin, and alnorm.",
+      "The trace returns only three scalar values per sampled device block and does not restore broad full-column QP D2H or change default arithmetic."
+    ]
+  },
+  "build_validation": {
+    "commands": [
+      "git diff --check",
+      "make -C code/src all USE_GPU=1"
+    ],
+    "status": 0,
+    "executable_sha256": "a8aaff68b365084638bca916973fc413eb0eb2110dea5247fafb8e53a7eec009",
+    "note": "The build updated the tracked hfbtho_gpu executable as a byproduct; restore it before committing source/metadata."
+  },
+  "validation": {
+    "cpu_reduction_trace": {
+      "command": "env HFBTHO_GOGNY_QP_REDUCTION_TRACE=1 HFBTHO_GOGNY_QP_REDUCTION_TRACE_START=27 HFBTHO_GOGNY_QP_REDUCTION_TRACE_END=30 HFBTHO_GOGNY_QP_REDUCTION_TRACE_BLOCK_LIMIT=4 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE=1 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_START=27 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=27 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=1 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode cpu-gogny --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --output-root audit_runs/hfb127_qp_reduction_block_cpu_20260504 --timeout-sec 240 --sample-interval 1",
+      "run": "audit_runs/hfb127_qp_reduction_block_cpu_20260504/cpu-gogny/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.9,
+      "energy": -542.724908,
+      "rows": "62/0",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "trace_counts": {
+        "GOGNY_QP_REDUCTION_BLOCK": 340,
+        "GOGNY_QP_SCALAR_VALUE_TRACE": 425,
+        "GOGNY_RESIDUAL_POINT": 12
+      }
+    },
+    "gpu_reduction_trace": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb127-qp-reduction-block-gpu-20260504 -- env HFBTHO_GOGNY_QP_REDUCTION_TRACE=1 HFBTHO_GOGNY_QP_REDUCTION_TRACE_START=27 HFBTHO_GOGNY_QP_REDUCTION_TRACE_END=30 HFBTHO_GOGNY_QP_REDUCTION_TRACE_BLOCK_LIMIT=4 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE=1 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_START=27 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=27 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb127_qp_reduction_block_cpu_20260504/cpu-gogny --output-root audit_runs/hfb127_qp_reduction_block_gpu_20260504 --timeout-sec 240 --sample-interval 1",
+      "run": "audit_runs/hfb127_qp_reduction_block_gpu_20260504/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 18.8,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "67/62",
+      "rows_physics_diff_status": 1,
+      "first_row_diff": {
+        "row": 30,
+        "current": "29B 0.00000000 0.22 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+        "reference": "29B 0.00000000 0.20 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870"
+      },
+      "tail": {
+        "current": "65N",
+        "reference": "60N"
+      },
+      "gpu_shape": "sustained",
+      "gpu_max_mem_mib": 2917,
+      "transfer_h2d_mib": 0.183,
+      "transfer_d2h_mib": 18.083,
+      "transfer_time_sec": 0.05,
+      "top_transfers": [
+        "D2H:densit.ro:1.6MiB/67x",
+        "D2H:densit.tau:1.6MiB/67x",
+        "D2H:densit.dro:1.6MiB/67x"
+      ],
+      "trace_counts": {
+        "GOGNY_QP_REDUCTION_BLOCK": 352,
+        "GOGNY_QP_SCALAR_VALUE_TRACE": 440,
+        "GOGNY_RESIDUAL_POINT": 12
+      },
+      "health_scan_interpretation": "No CUDA/cuSOLVER/fatal/NaN/Inf markers were found."
+    }
+  },
+  "reduction_comparison": {
+    "matched_records": 340,
+    "cpu_only_records": 0,
+    "gpu_only_records": 12,
+    "offset_validation": "For matched blocks, CPU and GPU qpmeta_offset/kd agree for blocks 1-4; the corrected accepted trace is block-local, not the discarded cumulative probe in audit_runs/hfb127_qp_reduction_cpu_20260504 and audit_runs/hfb127_qp_reduction_gpu_20260504.",
+    "largest_sampled_sum_pn_drift": {
+      "key": {
+        "iter": 30,
+        "it": 2,
+        "inner": 7,
+        "ib": 2
+      },
+      "cpu_sum_pn": 2.5194707019796296,
+      "gpu_sum_pn": 2.519470701578751,
+      "delta_sum_pn": -4.008784415532318e-10,
+      "cpu_alnorm": 0.502563470341336,
+      "gpu_alnorm": 0.5025634699471874,
+      "delta_alnorm": -3.941486026448615e-10,
+      "delta_emin": 1.4379830659549953e-11
+    },
+    "iteration_30_final_sampled_inner_20": [
+      {
+        "it": 2,
+        "ib": 1,
+        "delta_sum_pn": 3.079314581100334e-12,
+        "delta_emin": 4.0618797214619917e-10,
+        "delta_alnorm": 1.4659384817150567e-12
+      },
+      {
+        "it": 2,
+        "ib": 2,
+        "delta_sum_pn": 1.201381216731079e-10,
+        "delta_emin": 2.3998580900297384e-11,
+        "delta_alnorm": 1.1732925742080624e-10
+      },
+      {
+        "it": 2,
+        "ib": 3,
+        "delta_sum_pn": 3.391065206415078e-12,
+        "delta_emin": 6.806146757298848e-10,
+        "delta_alnorm": 2.787547970228843e-12
+      },
+      {
+        "it": 2,
+        "ib": 4,
+        "delta_sum_pn": 1.3527623465847682e-10,
+        "delta_emin": 2.8420821251984307e-11,
+        "delta_alnorm": 1.321758258399086e-10
+      }
+    ],
+    "scalar_context": {
+      "iteration_30_proton_inner_20_stage_1_delta_sum_pn": 6.342002478731956e-10,
+      "iteration_30_proton_inner_20_stage_1_delta_sumnz": 1.2684004957463912e-09,
+      "iteration_30_proton_inner_20_stage_1_delta_ala_before": 8.406200180388623e-10,
+      "interpretation": "Sampled blocks 2 and 4 carry the dominant block-local pn-reduction drift in the first four proton blocks, while blocks 1 and 3 are near roundoff for sum_pn at the final sampled inner. The sampled first-four-block pn drift explains part, not all, of the full proton post-fill sum_pn split."
+    }
+  },
+  "decision": {
+    "promotion_status": "not promoted",
+    "hfb108": "still blocked",
+    "first_owner_status": "narrowed but not repaired",
+    "excluded_hypotheses_preserved": [
+      "density-kernel arithmetic/order",
+      "density D2H or mirror corruption",
+      "local EDF density algebra",
+      "Broyden arithmetic and max-index selection",
+      "rejected HFBTHO_HFB113_SMALL_GOGNY_EXPECT takeover"
+    ],
+    "next_owner": "Trace or repair the HFBdiag resident pn/eigenvalue producer for proton blocks 2 and 4, plus enough later proton blocks to close the remaining post-fill sum_pn gap, and keep current-lambda/ALambda history in the same comparison window."
+  }
+}

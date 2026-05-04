@@ -2,15 +2,15 @@
   "schema_version": 1,
   "issue": "HFB-82",
   "latest_issue": "HFB-127",
-  "updated_utc": "2026-05-04T02:55:00Z",
+  "updated_utc": "2026-05-04T03:05:00Z",
   "latest_hfb127_evidence": {
-    "metadata": "metadata/hfb127_qp_scalar_value_trace.json",
-    "classification": "scalar-value producer trace localizes remaining split before density construction; no repair/promotion",
-    "summary": "HFB-127 added default-off HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE with start/end controls and host-scalar-only GOGNY_QP_SCALAR_VALUE_TRACE records at HFBdiag post particle-number fill, ALambda start/end, ala update, and alast update. git diff --check and make -C code/src all USE_GPU=1 passed. The paired Cr50 D1S no-Coulomb CPU trace ended cleanly in 6.1 s with 62 rows, zero transfers, and 425 scalar-value records. The serialized GPU trace ended cleanly and matched final printed energy, but strict rows still reject at 64/62 with first diff row 30 (29B xmix 0.22 versus CPU 0.20), D2H 17.278 MiB dominated by densit.ro/tau/dro 1.6 MiB/64x, and no CUDA/cuSOLVER/fatal/NaN/Inf markers. All 425 CPU scalar records match GPU keys by iter/it/inner/stage; GPU has 15 extra tail records. The remaining split is already present before density construction: at iteration 30 proton final sampled inner 20, post-fill sumnz delta is +1.2838583529628522e-09, sum_pn delta is +6.419291764814261e-10, and al_ref/ala_before drift is +8.529710271432123e-10; ALambda then returns al_value drift -4.3088022039228235e-10. This rejects density construction and scalar-readiness publication as first-owner hypotheses for the remaining scalar split. HFB-108 remains blocked; the next target is resident QP pn/eigenvalue reduction inputs and ALambda/current-lambda history before post-fill sumnz/sum_pn, without broad QP D2H and with HFBTHO_HFB113_SMALL_GOGNY_EXPECT still disabled."
+    "metadata": "metadata/hfb127_qp_reduction_trace.json",
+    "classification": "QP scalar reduction trace localizes sampled post-fill sum_pn drift; no repair/promotion",
+    "summary": "HFB-127 added default-off HFBTHO_GOGNY_QP_REDUCTION_TRACE with start/end and leading-block controls plus a bounded resident metadata segment-reduction bridge that returns only sum_pn, emin, and alnorm for sampled blocks. git diff --check and make -C code/src all USE_GPU=1 passed. The accepted Cr50 D1S no-Coulomb CPU trace ended cleanly in 5.9 s with 62 rows, zero transfers, 340 block-reduction records, and 425 scalar-value records. The serialized GPU trace ended cleanly and matched final printed energy, but strict rows still reject at 67/62 with first diff row 30 (29B xmix 0.22 versus CPU 0.20), tail 65N versus 60N, H2D/D2H 0.183/18.083 MiB dominated by densit.ro/tau/dro 1.6 MiB/67x, and no CUDA/cuSOLVER/fatal/NaN/Inf markers. The corrected block-local comparison matches all 340 CPU records by iter/it/inner/ib with identical CPU/GPU qpmeta_offset and kd for blocks 1-4. The largest sampled sum_pn drift is proton block 2 at iteration 30 inner 7 (delta -4.008784415532318e-10, alnorm delta -3.941486026448615e-10), with proton block 4 close behind (delta -3.837827833308438e-10). At iteration 30 final sampled inner 20, proton block sum_pn deltas are block 1 +3.079e-12, block 2 +1.201e-10, block 3 +3.391e-12, and block 4 +1.353e-10; the full proton post-fill scalar drift is still larger (sum_pn +6.342e-10, sumnz +1.268e-09, ala_before +8.406e-10). This localizes the sampled pn-reduction owner to ordinary proton density-carrying blocks 2/4 but does not repair the row-tail path. HFB-108 remains blocked; the next target is HFBdiag resident pn/eigenvalue production for proton blocks 2/4 and enough later proton blocks to close the remaining post-fill scalar gap, with current-lambda history in the same window and HFBTHO_HFB113_SMALL_GOGNY_EXPECT still disabled."
   },
   "previous_hfb127_evidence": {
-    "metadata": "metadata/hfb127_post_preserve_qp_scalar_comparison.json",
-    "classification": "post-preserve QP scalar comparison; scalar-value trajectory remains first owner"
+    "metadata": "metadata/hfb127_qp_scalar_value_trace.json",
+    "classification": "scalar-value producer trace localizes remaining split before density construction; no repair/promotion"
   },
   "latest_hfb117_evidence": {
     "metadata": "metadata/hfb117_small_d1s_preflight_guardrail.json",

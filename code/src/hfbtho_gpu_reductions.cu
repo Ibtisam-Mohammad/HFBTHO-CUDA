@@ -1170,6 +1170,16 @@ extern "C" {
         cudaFree(d_min_alnorm);
     }
 
+    void gpu_qp_static_zero_temp_reductions_segment(int offset, int n, double* d_pn_all, double* d_qp_eval_all, double* out_vals) {
+        if (n <= 0) {
+            out_vals[0] = 0.0;
+            out_vals[1] = 1.0e300;
+            out_vals[2] = 0.0;
+            return;
+        }
+        gpu_qp_static_zero_temp_reductions(n, d_pn_all + offset, d_qp_eval_all + offset, out_vals);
+    }
+
     void gpu_qp_alambda_zero_temp_reduction(int kl, int blocked_k, double al_ref, double al_curr,
                                             double* d_pn_all, double* d_qp_eval_all, double* out_vals) {
         int threads = 256;

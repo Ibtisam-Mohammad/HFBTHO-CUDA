@@ -295,6 +295,14 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: out_vals(*)
         End Subroutine gpu_qp_static_zero_temp_reductions
 
+        Subroutine gpu_qp_static_zero_temp_reductions_segment(offset, n, d_pn_all, d_qp_eval_all, out_vals) &
+            Bind(C, Name="gpu_qp_static_zero_temp_reductions_segment")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: offset, n
+            Type(C_Ptr), Value :: d_pn_all, d_qp_eval_all
+            Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_qp_static_zero_temp_reductions_segment
+
         Subroutine gpu_qp_alambda_zero_temp_reduction(kl, blocked_k, al_ref, al_curr, d_pn_all, d_qp_eval_all, out_vals) Bind(C, Name="gpu_qp_alambda_zero_temp_reduction")
             Use Iso_C_Binding
             Integer(C_Int), Value :: kl, blocked_k
@@ -828,6 +836,21 @@ Contains
       emin = Real(out_vals(2), Kind=8)
       alnorm = Real(out_vals(3), Kind=8)
     End Subroutine gpu_qp_static_zero_temp_metadata
+
+    Subroutine gpu_qp_static_zero_temp_metadata_segment(offset, n, d_pn_all, d_qp_eval_all, sum_pn, emin, alnorm)
+      Implicit None
+      Integer, Intent(In) :: offset, n
+      Type(C_Ptr), Intent(In) :: d_pn_all, d_qp_eval_all
+      Real(8), Intent(Out) :: sum_pn, emin, alnorm
+      Real(C_Double) :: out_vals(3)
+
+      out_vals = 0.0_C_Double
+      Call gpu_qp_static_zero_temp_reductions_segment(Int(offset, C_Int), Int(n, C_Int), &
+           d_pn_all, d_qp_eval_all, out_vals)
+      sum_pn = Real(out_vals(1), Kind=8)
+      emin = Real(out_vals(2), Kind=8)
+      alnorm = Real(out_vals(3), Kind=8)
+    End Subroutine gpu_qp_static_zero_temp_metadata_segment
 
     ! ------------------------------------------------------------------
     ! High-Level Bridge: Compute the zero-temperature ALambda Newton sums
