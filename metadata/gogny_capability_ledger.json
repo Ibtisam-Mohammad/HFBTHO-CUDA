@@ -2,15 +2,15 @@
   "schema_version": 1,
   "issue": "HFB-82",
   "latest_issue": "HFB-127",
-  "updated_utc": "2026-05-04T03:05:00Z",
+  "updated_utc": "2026-05-04T03:20:00Z",
   "latest_hfb127_evidence": {
-    "metadata": "metadata/hfb127_qp_reduction_trace.json",
-    "classification": "QP scalar reduction trace localizes sampled post-fill sum_pn drift; no repair/promotion",
-    "summary": "HFB-127 added default-off HFBTHO_GOGNY_QP_REDUCTION_TRACE with start/end and leading-block controls plus a bounded resident metadata segment-reduction bridge that returns only sum_pn, emin, and alnorm for sampled blocks. git diff --check and make -C code/src all USE_GPU=1 passed. The accepted Cr50 D1S no-Coulomb CPU trace ended cleanly in 5.9 s with 62 rows, zero transfers, 340 block-reduction records, and 425 scalar-value records. The serialized GPU trace ended cleanly and matched final printed energy, but strict rows still reject at 67/62 with first diff row 30 (29B xmix 0.22 versus CPU 0.20), tail 65N versus 60N, H2D/D2H 0.183/18.083 MiB dominated by densit.ro/tau/dro 1.6 MiB/67x, and no CUDA/cuSOLVER/fatal/NaN/Inf markers. The corrected block-local comparison matches all 340 CPU records by iter/it/inner/ib with identical CPU/GPU qpmeta_offset and kd for blocks 1-4. The largest sampled sum_pn drift is proton block 2 at iteration 30 inner 7 (delta -4.008784415532318e-10, alnorm delta -3.941486026448615e-10), with proton block 4 close behind (delta -3.837827833308438e-10). At iteration 30 final sampled inner 20, proton block sum_pn deltas are block 1 +3.079e-12, block 2 +1.201e-10, block 3 +3.391e-12, and block 4 +1.353e-10; the full proton post-fill scalar drift is still larger (sum_pn +6.342e-10, sumnz +1.268e-09, ala_before +8.406e-10). This localizes the sampled pn-reduction owner to ordinary proton density-carrying blocks 2/4 but does not repair the row-tail path. HFB-108 remains blocked; the next target is HFBdiag resident pn/eigenvalue production for proton blocks 2/4 and enough later proton blocks to close the remaining post-fill scalar gap, with current-lambda history in the same window and HFBTHO_HFB113_SMALL_GOGNY_EXPECT still disabled."
+    "metadata": "metadata/hfb127_qp_reduction_allblocks_trace.json",
+    "classification": "all-block QP reduction trace closes post-fill sum_pn accounting; first owner is resident per-block pn metadata",
+    "summary": "HFB-127 reused the default-off HFBTHO_GOGNY_QP_REDUCTION_TRACE from commit 3f54dd1 with BLOCK_LIMIT=99 to sample all 17 HFBdiag blocks. No source changed in this evidence slice. The Cr50 D1S no-Coulomb CPU trace ended cleanly in 6.4 s with 62 rows, zero transfers, and 1445 block records. The serialized GPU trace ended cleanly and matched final printed energy, but the all-block diagnostic intentionally perturbed the row tail to 95/62 with H2D/D2H 0.194/25.603 MiB dominated by densit.ro/tau/dro 2.3 MiB/95x; no CUDA/cuSOLVER/fatal/NaN/Inf markers were found. The all-block comparison matches all 1445 CPU records by iter/it/inner/ib and closes the scalar accounting: at iteration 30 proton inner 7, summed block sum_pn delta is -1.4656849325510214e-09 versus scalar -1.46569156811438e-09 (residual 6.6e-15); at inner 20, summed block sum_pn delta is +6.244982806150004e-10 versus scalar +6.245048922437491e-10 (residual -6.6e-15). At final sampled inner 20, dominant ordinary even proton blocks are block 8 (+2.132e-10), block 6 (+1.624e-10), block 4 (+1.294e-10), and block 2 (+1.115e-10). This excludes scalar aggregation as the first owner and moves the target inside HFBdiag resident pn/eigenvalue production for proton blocks 2/4/6/8 before scalar aggregation, with current-lambda history kept in the same window and HFBTHO_HFB113_SMALL_GOGNY_EXPECT still disabled."
   },
   "previous_hfb127_evidence": {
-    "metadata": "metadata/hfb127_qp_scalar_value_trace.json",
-    "classification": "scalar-value producer trace localizes remaining split before density construction; no repair/promotion"
+    "metadata": "metadata/hfb127_qp_reduction_trace.json",
+    "classification": "QP scalar reduction trace localizes sampled post-fill sum_pn drift; no repair/promotion"
   },
   "latest_hfb117_evidence": {
     "metadata": "metadata/hfb117_small_d1s_preflight_guardrail.json",

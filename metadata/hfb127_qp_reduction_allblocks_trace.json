@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-127",
+  "created_utc": "2026-05-04T03:20:00Z",
+  "classification": "all-block QP reduction trace closes post-fill sum_pn accounting; first owner is resident per-block pn metadata",
+  "case": "cr50_d1s_n08_nocoul",
+  "force": "D1S",
+  "n_shells": 8,
+  "icou": 0,
+  "source_changes": "none after commit 3f54dd1; this evidence reuses HFBTHO_GOGNY_QP_REDUCTION_TRACE with a wider block limit",
+  "trace_controls": {
+    "HFBTHO_GOGNY_QP_REDUCTION_TRACE": "1",
+    "HFBTHO_GOGNY_QP_REDUCTION_TRACE_START": "27",
+    "HFBTHO_GOGNY_QP_REDUCTION_TRACE_END": "30",
+    "HFBTHO_GOGNY_QP_REDUCTION_TRACE_BLOCK_LIMIT": "99",
+    "HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE": "1",
+    "HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_START": "27",
+    "HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_END": "30",
+    "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE": "1",
+    "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START": "27",
+    "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END": "30",
+    "HFBTHO_GOGNY_RESIDUAL_POINT_IDX": "1"
+  },
+  "validation": {
+    "cpu_allblocks_trace": {
+      "command": "env HFBTHO_GOGNY_QP_REDUCTION_TRACE=1 HFBTHO_GOGNY_QP_REDUCTION_TRACE_START=27 HFBTHO_GOGNY_QP_REDUCTION_TRACE_END=30 HFBTHO_GOGNY_QP_REDUCTION_TRACE_BLOCK_LIMIT=99 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE=1 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_START=27 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=27 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=1 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode cpu-gogny --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --output-root audit_runs/hfb127_qp_reduction_allblocks_cpu_20260504 --timeout-sec 240 --sample-interval 1",
+      "run": "audit_runs/hfb127_qp_reduction_allblocks_cpu_20260504/cpu-gogny/cr50_d1s_n08_nocoul",
+      "git_commit": "3f54dd14f9cd60ab7ac3bbf6e1e6f1041ace7682",
+      "executable_sha256": "a8aaff68b365084638bca916973fc413eb0eb2110dea5247fafb8e53a7eec009",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.4,
+      "energy": -542.724908,
+      "rows": "62/0",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "trace_counts": {
+        "GOGNY_QP_REDUCTION_BLOCK": 1445
+      }
+    },
+    "gpu_allblocks_trace": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb127-qp-reduction-allblocks-gpu-20260504 -- env HFBTHO_GOGNY_QP_REDUCTION_TRACE=1 HFBTHO_GOGNY_QP_REDUCTION_TRACE_START=27 HFBTHO_GOGNY_QP_REDUCTION_TRACE_END=30 HFBTHO_GOGNY_QP_REDUCTION_TRACE_BLOCK_LIMIT=99 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE=1 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_START=27 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=27 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --reference-root audit_runs/hfb127_qp_reduction_allblocks_cpu_20260504/cpu-gogny --output-root audit_runs/hfb127_qp_reduction_allblocks_gpu_20260504 --timeout-sec 240 --sample-interval 1",
+      "run": "audit_runs/hfb127_qp_reduction_allblocks_gpu_20260504/gpu-audit/cr50_d1s_n08_nocoul",
+      "git_commit": "3f54dd14f9cd60ab7ac3bbf6e1e6f1041ace7682",
+      "executable_sha256": "a8aaff68b365084638bca916973fc413eb0eb2110dea5247fafb8e53a7eec009",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 28.0,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "95/62",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_max_mem_mib": 2927,
+      "transfer_h2d_mib": 0.194,
+      "transfer_d2h_mib": 25.603,
+      "transfer_time_sec": 0.058,
+      "top_transfers": [
+        "D2H:densit.ro:2.3MiB/95x",
+        "D2H:densit.tau:2.3MiB/95x",
+        "D2H:densit.dro:2.3MiB/95x"
+      ],
+      "trace_counts": {
+        "GOGNY_QP_REDUCTION_BLOCK": 1496
+      },
+      "health_scan_interpretation": "No CUDA/cuSOLVER/fatal/NaN/Inf markers were found."
+    }
+  },
+  "allblocks_comparison": {
+    "matched_records": 1445,
+    "cpu_only_records": 0,
+    "gpu_only_records": 51,
+    "max_block": 17,
+    "scalar_accounting": {
+      "interpretation": "Summing all matched per-block sum_pn deltas reproduces the stage-1 scalar-value sum_pn delta to near roundoff for the sampled window. The post-fill scalar split is therefore already present in resident per-block pn metadata, not introduced by the scalar aggregation call.",
+      "iteration_30_proton_examples": [
+        {
+          "inner": 7,
+          "block_sum_delta": -1.4656849325510214e-09,
+          "scalar_sum_delta": -1.46569156811438e-09,
+          "residual": 6.6355633586824645e-15,
+          "scalar_sumnz_delta": -2.93138313622876e-09,
+          "ala_before_delta": -1.0355947210882732e-09
+        },
+        {
+          "inner": 20,
+          "block_sum_delta": 6.244982806150004e-10,
+          "scalar_sum_delta": 6.245048922437491e-10,
+          "residual": -6.6116287486919e-15,
+          "scalar_sumnz_delta": 1.2490097844874981e-09,
+          "ala_before_delta": 8.286615837960198e-10
+        }
+      ]
+    },
+    "iteration_30_proton_inner_20_top_blocks": [
+      {
+        "ib": 8,
+        "qpmeta_offset": 121,
+        "kd": 9,
+        "delta_sum_pn": 2.1318413701010286e-10,
+        "delta_alnorm": 2.1313373288478488e-10,
+        "delta_emin": 5.108069522918868e-11
+      },
+      {
+        "ib": 6,
+        "qpmeta_offset": 97,
+        "kd": 12,
+        "delta_sum_pn": 1.624309575731786e-10,
+        "delta_alnorm": 1.6094447996550798e-10,
+        "delta_emin": 3.632738554415482e-11
+      },
+      {
+        "ib": 4,
+        "qpmeta_offset": 65,
+        "kd": 16,
+        "delta_sum_pn": 1.2936474114155772e-10,
+        "delta_alnorm": 1.262385751488182e-10,
+        "delta_emin": 2.666666887307656e-11
+      },
+      {
+        "ib": 2,
+        "qpmeta_offset": 25,
+        "kd": 20,
+        "delta_sum_pn": 1.1147838208103167e-10,
+        "delta_alnorm": 1.0882916789967112e-10,
+        "delta_emin": 2.1658230764387554e-11
+      }
+    ],
+    "iteration_30_proton_inner_7_top_blocks": [
+      {
+        "ib": 2,
+        "delta_sum_pn": -4.070033199354839e-10
+      },
+      {
+        "ib": 4,
+        "delta_sum_pn": -3.8715741723649444e-10
+      },
+      {
+        "ib": 6,
+        "delta_sum_pn": -3.49521189768609e-10
+      },
+      {
+        "ib": 8,
+        "delta_sum_pn": -2.958930878094179e-10
+      }
+    ]
+  },
+  "decision": {
+    "promotion_status": "not promoted",
+    "hfb108": "still blocked",
+    "first_owner_status": "narrowed to per-block resident pn/eigen metadata producer",
+    "next_owner": "Trace/repair HFBdiag resident pn/eigenvalue generation for ordinary proton even blocks 2, 4, 6, and 8 before scalar aggregation, while keeping current-lambda history in the same iterations 27-30 window.",
+    "rejected_or_excluded": [
+      "scalar aggregation as the source of the post-fill sum_pn split",
+      "density construction as the first owner",
+      "scalar readiness publication as the first owner",
+      "density D2H/mirror corruption",
+      "local EDF density algebra",
+      "HFBTHO_HFB113_SMALL_GOGNY_EXPECT"
+    ]
+  }
+}
