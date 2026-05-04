@@ -1,0 +1,167 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-145",
+  "title": "Implement resident selected-source half-occupancy producer before active tuple publish",
+  "status": "blocked",
+  "created_utc": "2026-05-04T05:46:29Z",
+  "base_commit": "e79507bedd4ad5c91e9291ab251715f751a10a7f",
+  "implementation_slice": {
+    "classification": "default-off selected-source half-occupancy producer implemented, validated, rejected, and reverted",
+    "files_touched_and_reverted": [
+      "code/src/hfbtho_gpu_reductions.cu",
+      "code/src/hfbtho_gpu_bridge.f90",
+      "code/src/hfbtho_solver.f90",
+      "code/src/hfbtho_gpu"
+    ],
+    "environment_flag": "HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SOURCE_HALF_OCCUPANCY=1",
+    "source_paths": [
+      "code/src/hfbtho_gpu_reductions.cu::k_qp_selected_blocking_scalar",
+      "code/src/hfbtho_gpu_reductions.cu::gpu_qp_selected_blocking_scalar_publish_half",
+      "code/src/hfbtho_gpu_bridge.f90::gpu_qp_selected_blocking_scalar_publish_half_metadata",
+      "code/src/hfbtho_solver.f90 selected scalar source path before ALambda"
+    ],
+    "intent": "Publish corrected selected half occupancy to resident PN metadata before selected scalar, active tuple, ALambda, row-energy, and convergence consumers.",
+    "revert_command": "git restore -- code/src/hfbtho_gpu code/src/hfbtho_gpu_bridge.f90 code/src/hfbtho_gpu_reductions.cu code/src/hfbtho_solver.f90"
+  },
+  "validation": {
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "build": {
+      "command": "make -C code/src all USE_GPU=1 -B",
+      "result": "passed with existing CUDA unused-variable warnings",
+      "validation_executable_sha256": "941c09f5a5b4d334b8bd28ac1d76d8b5a2a94cc4ce5c2727cea61c5b104badb9"
+    },
+    "guarded_cr51": {
+      "command": "python tools/gpu_serial_run.py --name hfb145-half-occupancy-cr51-guarded -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb145_half_occupancy_cr51_guarded_20260504",
+      "run_dir": "audit_runs/hfb145_half_occupancy_cr51_guarded_20260504/gpu-audit/cr51_d1s_n08_blockn_specific",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.6,
+      "rows": "106/106",
+      "row_status": 0,
+      "tail": "42N",
+      "energy_diff": 0.0,
+      "gpu_shape": "tiny_bursts",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0
+    },
+    "optin_cr51": {
+      "command": "python tools/gpu_serial_run.py --name hfb145-half-occupancy-cr51-optin -- env HFBTHO_GOGNY_GPU_BROYDEN=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_RKAK_DEVICE_BUILD=1 HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_METADATA=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_SCALAR_ALAMBDA=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_SOURCE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_ALAMBDA_REFINE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_DEVICE_SOURCE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SOURCE_HALF_OCCUPANCY=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA=1 HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD=1 HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD_MIN_ITER=42 HFBTHO_BLOCK_HFBDIAG_WEL_ROW1B_CONSUMER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_CONVERGENCE_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb145_half_occupancy_cr51_optin_20260504",
+      "run_dir": "audit_runs/hfb145_half_occupancy_cr51_optin_20260504/gpu-audit/cr51_d1s_n08_blockn_specific",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 57.9,
+      "rows": "210/106",
+      "row_status": 1,
+      "first_diff": {
+        "diff_line": 64,
+        "row": "1B",
+        "current": "1B 1.09046364 0.20 -0.005 -511.190112 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870",
+        "reference": "1B 1.09045831 0.20 -0.005 -511.190010 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870"
+      },
+      "tail": {
+        "current": "146N",
+        "reference": "42N"
+      },
+      "energy_diff": 0.0,
+      "final_observables_components": {
+        "printed_total_energy": -552.739449,
+        "finite_range_direct": -2862.382776,
+        "finite_range_exchange": -146.149804,
+        "finite_range_total": -3008.532580,
+        "finite_range_pairing": -6.708599,
+        "printed_final_components_match_reference": true
+      },
+      "lambda": {
+        "current_final_lambda_ala_neutron": -10.578164,
+        "reference_final_lambda_ala_neutron": -10.577819,
+        "current_final_lambda_alast_neutron": -12.605196,
+        "reference_final_lambda_alast_neutron": -12.605196
+      },
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 10.313,
+      "transfer_d2h_mib": 5.176,
+      "transfer_time_sec": 3.471,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_eigenvalues:2.4MiB/32669x",
+        "D2H:hfbdiag.pn:2.4MiB/32652x",
+        "H2D:hfb101.pack_geometry.qhla:2.0MiB/1x"
+      ],
+      "hfb145_transfer": "D2H:hfb145.selected_source_half_occupancy:0.010MiB/182x"
+    },
+    "cr50_smoke": {
+      "command": "python tools/gpu_serial_run.py --name hfb145-half-occupancy-cr50-smoke -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb145_half_occupancy_cr50_smoke_20260504",
+      "run_dir": "audit_runs/hfb145_half_occupancy_cr50_smoke_20260504/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 21.4,
+      "rows": "77/0",
+      "row_status": "no_reference",
+      "energy": -542.724908,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.187,
+      "transfer_d2h_mib": 20.769,
+      "top_transfers": [
+        "D2H:densit.ro:1.9MiB/77x",
+        "D2H:densit.tau:1.9MiB/77x",
+        "D2H:densit.dro:1.9MiB/77x"
+      ]
+    },
+    "marker_scan": {
+      "command": "rg -n \"fatal|nan|cuda|cusolver|error\" -i audit_runs/hfb145_half_occupancy_cr51_guarded_20260504/gpu-audit/cr51_d1s_n08_blockn_specific audit_runs/hfb145_half_occupancy_cr51_optin_20260504/gpu-audit/cr51_d1s_n08_blockn_specific audit_runs/hfb145_half_occupancy_cr50_smoke_20260504/gpu-audit/cr50_d1s_n08_nocoul_data -g '*.out' -g '*.log' -g '*.txt' -g '*.tsv'",
+      "result": "no fatal/CUDA/cuSOLVER failure marker; matches were solver ended_without_errors and Cr50 no-reference energy_diff nan"
+    }
+  },
+  "decisive_trace": {
+    "hfb145_marker_iter1_inner20": {
+      "published_pn": 0.5000000000000002,
+      "source_eval": 3.8176355146583427,
+      "u_sq": 0.046412515684286566,
+      "v_sq": 0.9535874843157137,
+      "pn_corrected": 0.5000000000000002,
+      "sumnz_term": 0.5000000000000002
+    },
+    "row1b_consumer_iter1_inner20": {
+      "sumnz": -2.0735866712584539e-7,
+      "raw_sumnz": 26.999999792641333,
+      "ala_before": -9.6088488778955909,
+      "sel_er": -9.6088488778955927,
+      "sel_dr": 3.8176355146583427,
+      "sel_uk": 0.5000000000000002,
+      "sum_er": 4788.2442529681066,
+      "sum_dr": 138.72697022145567,
+      "sum_uk": 13.499999896320666,
+      "source_eval": 3.8176355146583427,
+      "source_er": -9.6088488778955927
+    },
+    "cpu_guarded_row1b_target": {
+      "sumnz": -2.1008209003525735e-6,
+      "raw_sumnz": 26.9999978991791,
+      "ala_before": -9.60885486042309,
+      "sel_er": -9.608854860423092,
+      "sel_dr": 3.817630087460016,
+      "sel_uk": 0.5000000000000003,
+      "sum_er": 4788.24424698882,
+      "sum_dr": 138.72706347064508,
+      "sum_uk": 13.49999894958955
+    }
+  },
+  "conclusion": {
+    "rejection_reason": "The half-occupancy producer publishes PN=0.5 and moves raw_sumnz close to the CPU value, but row 1B still consumes the opt-in selected Eqp/current-al source and aggregate er/dr sums. Enabling the slice worsens tail behavior from CPU/guarded 42N to 146N.",
+    "first_remaining_owner": "resident selected HFBdiag Eqp/current-al source semantics before selected scalar, half-occupancy, active tuple publisher, ALambda, row-energy, and convergence consumers",
+    "not_first_owner": [
+      "selected half-occupancy correction",
+      "active-order tuple publisher",
+      "ALambda consumer",
+      "row-energy consumer",
+      "convergence consumer",
+      "host allhfb reconstruction",
+      "broad full-column QP D2H"
+    ],
+    "child_issue": {
+      "identifier": "HFB-146",
+      "id": "dcbd49ef-bf24-4498-ba39-1843c4fb4e11",
+      "title": "Implement resident selected HFBdiag Eqp/current-al source semantics",
+      "url": "https://linear.app/hfbtho-gpu/issue/HFB-146/implement-resident-selected-hfbdiag-eqpcurrent-al-source-semantics"
+    }
+  }
+}
