@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-127",
+  "created_utc": "2026-05-04T02:35:00Z",
+  "classification": "post-preserve QP scalar comparison; next owner is scalar-value trajectory, not readiness publication",
+  "case": "cr50_d1s_n08_nocoul",
+  "force": "D1S",
+  "n_shells": 8,
+  "icou": 0,
+  "source_changes": "none",
+  "inputs": {
+    "cpu_anchor": "audit_runs/hfb127_qp_trajectory_residual_cpu_20260503/cpu-gogny/cr50_d1s_n08_nocoul/run.log",
+    "pre_repair_gpu": "audit_runs/hfb127_qp_trajectory_residual_gpu_20260503/gpu-audit/cr50_d1s_n08_nocoul/run.log",
+    "post_repair_gpu": "audit_runs/hfb127_scalar_preserve_qptraj_gpu_20260504/gpu-audit/cr50_d1s_n08_nocoul/run.log"
+  },
+  "record_counts": {
+    "cpu_selected_columns": 96,
+    "pre_repair_gpu_selected_columns": 96,
+    "post_repair_gpu_selected_columns": 96,
+    "matched_cpu_post_repair_gpu_columns": 96
+  },
+  "post_repair_readiness": {
+    "pre_repair_gpu": {
+      "scalar_metadata_ready_false": 96,
+      "scalar_metadata_ready_true": 0
+    },
+    "post_repair_gpu": {
+      "scalar_metadata_ready_false": 0,
+      "scalar_metadata_ready_true": 96
+    },
+    "interpretation": "Commit 4c37564 fixes the readiness publication flag for all sampled resident-device selected columns."
+  },
+  "cpu_to_post_repair_gpu_deltas": {
+    "per_iteration_sumnz": [
+      {
+        "iter": 27,
+        "it": 1,
+        "cpu": 1.992717102439201e-11,
+        "gpu": 2.0051516003150027e-11,
+        "delta": 1.2434497875801753e-13,
+        "dnfactor_delta": 6.883382752675971e-15
+      },
+      {
+        "iter": 28,
+        "it": 1,
+        "cpu": 1.7184476064358023e-11,
+        "gpu": -1.3315570868144277e-11,
+        "delta": -3.05000469325023e-11,
+        "dnfactor_delta": -6.217248937900877e-15
+      },
+      {
+        "iter": 29,
+        "it": 1,
+        "cpu": -1.5987211554602254e-11,
+        "gpu": -1.8644641386345029e-11,
+        "delta": -2.657429831742775e-12,
+        "dnfactor_delta": 1.1717293801893902e-12
+      },
+      {
+        "iter": 30,
+        "it": 1,
+        "cpu": 2.4737545345487888e-11,
+        "gpu": 1.4416912108572433e-11,
+        "delta": -1.0320633236915455e-11,
+        "dnfactor_delta": 1.0103029524088924e-13
+      },
+      {
+        "iter": 27,
+        "it": 2,
+        "cpu": 6.068034963391256e-12,
+        "gpu": 3.8404834867833415e-12,
+        "delta": -2.227551476607914e-12,
+        "dnfactor_delta": 4.085620730620576e-14
+      },
+      {
+        "iter": 28,
+        "it": 2,
+        "cpu": 2.7291946480545448e-11,
+        "gpu": 2.602718041089247e-11,
+        "delta": -1.2647660696529783e-12,
+        "dnfactor_delta": 9.259260025373806e-14
+      },
+      {
+        "iter": 29,
+        "it": 2,
+        "cpu": 1.2498801993388042e-10,
+        "gpu": 3.597513398290175e-10,
+        "delta": 2.347633198951371e-10,
+        "dnfactor_delta": 5.218048215738236e-14
+      },
+      {
+        "iter": 30,
+        "it": 2,
+        "cpu": 1.0105480896527297e-09,
+        "gpu": 2.2897879148331413e-09,
+        "delta": 1.2792398251804116e-09,
+        "dnfactor_delta": -9.784506538323967e-12
+      }
+    ],
+    "top_selected_column_deltas": {
+      "sumnz": {
+        "key": "iter=30 it=2 ib=1 k=1",
+        "cpu": 1.0105480896527297e-09,
+        "gpu": 2.2897879148331413e-09,
+        "delta": 1.2792398251804116e-09
+      },
+      "dnfactor": {
+        "key": "iter=30 it=2 ib=1 k=1",
+        "cpu": 0.9999999999947944,
+        "gpu": 0.9999999999850099,
+        "delta": -9.784506538323967e-12
+      },
+      "al_ref": {
+        "key": "iter=30 it=1 ib=1 k=1",
+        "cpu": -12.175926863352238,
+        "gpu": -12.175926864195713,
+        "delta": -8.434746234797785e-10
+      },
+      "eval_device_eval": {
+        "key": "iter=30 it=2 ib=3 k=55",
+        "cpu": 40.742980712064345,
+        "gpu": 40.74298071133252,
+        "delta": -7.318234906961152e-10
+      },
+      "v_sq_device_pn": {
+        "key": "iter=30 it=2 ib=4 k=66",
+        "cpu": 0.5025634707614545,
+        "gpu": 0.5025634708965634,
+        "delta": 1.3510892404866581e-10
+      },
+      "u_sq": {
+        "key": "iter=30 it=2 ib=4 k=66",
+        "cpu": 0.497436529238545,
+        "gpu": 0.49743652910343594,
+        "delta": -1.3510903507096828e-10
+      }
+    }
+  },
+  "pre_to_post_repair_gpu_deltas": {
+    "largest_sumnz_delta": {
+      "key": "iter=30 it=2 ib=1 k=1",
+      "pre": 2.241286267690157e-09,
+      "post": 2.2897879148331413e-09,
+      "delta": 4.850164714298444e-11
+    },
+    "largest_dnfactor_delta": {
+      "key": "iter=30 it=2 ib=1 k=1",
+      "pre": 0.9999999999849726,
+      "post": 0.9999999999850099,
+      "delta": 3.730349362740526e-14
+    },
+    "largest_device_eval_delta": {
+      "key": "iter=30 it=1 ib=2 k=35",
+      "pre": 29.986601899673587,
+      "post": 29.98660189986633,
+      "delta": 1.9274182250228478e-10
+    },
+    "largest_device_pn_delta": {
+      "key": "iter=30 it=2 ib=2 k=26",
+      "pre": 0.5025634702161451,
+      "post": 0.5025634702452036,
+      "delta": 2.9058533357328997e-11
+    },
+    "interpretation": "The readiness repair primarily changes the readiness state. The post-repair selected scalar/QP values remain on the same GPU trajectory, with old-to-new deltas smaller than the CPU-to-GPU proton sumnz and selected occupation drift."
+  },
+  "findings": {
+    "first_remaining_owner": "The first remaining owner is upstream of density construction in the scalar values and HFBdiag/QP trajectory, not scalar-readiness publication. The strongest sampled signal remains proton sumnz/piu normalization drift, growing to +1.279e-09 in sumnz at iteration 30.",
+    "secondary_signal": "Sampled proton selected-column occupation drift reaches +1.351e-10 in v_sq/device_pn at iteration 30, with matching negative u_sq drift. Neutron sumnz drift is much smaller in the same window, but neutron al_ref also drifts at O(1e-9).",
+    "next_patch_target": "Add or extend a default-off scalar-value producer trace around HFBdiag particle-number sums/current-lambda update and ALambda publication, before density construction, for Cr50 iterations 27-30. Keep it selected-scalar/block-limited; avoid broad full-column QP D2H."
+  }
+}

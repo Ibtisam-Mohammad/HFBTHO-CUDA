@@ -2,15 +2,15 @@
   "schema_version": 1,
   "issue": "HFB-82",
   "latest_issue": "HFB-127",
-  "updated_utc": "2026-05-04T02:20:00Z",
+  "updated_utc": "2026-05-04T02:35:00Z",
   "latest_hfb127_evidence": {
-    "metadata": "metadata/hfb127_scalar_metadata_preserve_repair.json",
-    "classification": "small D1S scalar metadata readiness publication boundary repaired; row-tail remains non-promoted",
-    "summary": "HFB-127 now preserves scalar metadata readiness across the HFBdiag metadata-only QP sync only when gpu_scalar_metadata_enabled is active and the isospin metadata is already marked ready; all other callers keep the prior invalidating default. Build hygiene passed with git diff --check and make -C code/src all USE_GPU=1. The Cr50 D1S no-Coulomb selected-column discriminator now has zero scalar_metadata_ready=F records and 104 true records (8 configs, 96 columns) across iterations 27-30, proving the stale publication flag boundary is repaired. The trace run still rejects strict rows at 58/62 with final printed energy within 1e-6 and H2D/D2H 0.180/15.698 MiB dominated by densit.ro/tau/dro. The no-extra-trace control remains non-promoted at 59/62 with final energy matched and H2D/D2H 0.180/15.935 MiB. No CUDA/cuSOLVER/fatal/NaN/Inf markers were found. HFB-108 remains blocked; the next HFB-127 owner is no longer scalar readiness publication, but the scalar values and HFBdiag/QP trajectory themselves: selected rv/ru, Kpwi/Kqp, eigen/current-lambda, sumnz, piu, and proton normalization drift. The rejected HFBTHO_HFB113_SMALL_GOGNY_EXPECT takeover remains disabled."
+    "metadata": "metadata/hfb127_post_preserve_qp_scalar_comparison.json",
+    "classification": "post-preserve QP scalar comparison; scalar-value trajectory remains first owner",
+    "summary": "HFB-127 compared the existing CPU selected-column QP trajectory anchor with the post-repair GPU trace and earlier pre-repair GPU trace. No source changed in this evidence slice. All 96 selected-column records match by key. Commit 4c37564 flips GPU scalar readiness from 96 false / 0 true records to 0 false / 96 true records, but selected scalar/QP values remain on the same drifting trajectory. CPU-to-post-repair GPU proton sumnz is still the dominant sampled scalar split, growing from +2.348e-10 at iteration 29 to +1.279e-09 at iteration 30; iteration-30 proton dnfactor delta is -9.785e-12. The largest selected occupation drift is proton it=2 ib=4 k=66, with v_sq/device_pn delta +1.351e-10 and matching u_sq delta -1.351e-10. Neutron sumnz stays much smaller in the same window, while neutron al_ref drifts by -8.435e-10 at iteration 30. Pre-to-post-repair GPU deltas are smaller (sumnz max +4.850e-11, dnfactor max +3.73e-14, device_pn max +2.906e-11), supporting that 4c37564 repaired publication state rather than the scalar-value producer. HFB-108 remains blocked; the next HFB-127 patch target is a default-off selected scalar-value producer trace around HFBdiag particle-number sums/current-lambda update and ALambda publication before density construction, scalar/block-limited and without broad QP D2H."
   },
   "previous_hfb127_evidence": {
-    "metadata": "metadata/hfb127_qp_scalar_metadata_trace.json",
-    "classification": "small D1S scalar metadata readiness boundary traced; HFBdiag metadata-ready state was later invalidated before density"
+    "metadata": "metadata/hfb127_scalar_metadata_preserve_repair.json",
+    "classification": "small D1S scalar metadata readiness publication boundary repaired; row-tail remains non-promoted"
   },
   "latest_hfb117_evidence": {
     "metadata": "metadata/hfb117_small_d1s_preflight_guardrail.json",
