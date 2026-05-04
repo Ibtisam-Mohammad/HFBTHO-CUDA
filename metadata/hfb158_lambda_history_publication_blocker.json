@@ -1,0 +1,149 @@
+{
+  "issue": "HFB-158",
+  "created_utc": "2026-05-04T08:40:00Z",
+  "base_commit": "8a7b30d",
+  "classification": "post-ALambda commit is the right owner boundary, but current resident state has no disjoint lambda-history channel or next-pass consumer",
+  "scope_reviewed": {
+    "requested_owner": "Publish next-pass ala(it)/al_ref semantics and coherent selected/nonselected source tuple state at the post-ALambda commit boundary.",
+    "required_values": [
+      "next-pass ala(it)",
+      "al_ref_hfb / HFBdiag input al semantics",
+      "selected and nonselected er/dr/uk",
+      "aggregate sums/squares",
+      "selected blocked PN/Eqp",
+      "raw_sumnz/sumnz",
+      "current/final lambda_ala/lambda_alast timing"
+    ],
+    "preserved_constraints": [
+      "production defaults unchanged",
+      "guarded CPU behavior unchanged",
+      "reduced QP bridge shape preserved",
+      "no host allhfb",
+      "no broad full-column QP D2H",
+      "no CPU DSYEVD shadow/source",
+      "no downstream tuple-store substitution"
+    ]
+  },
+  "source_map": {
+    "commit_boundary": [
+      {
+        "path": "code/src/hfbtho_solver.f90",
+        "lines": "6046,6062,6141",
+        "symbols": [
+          "ALambda_gpu_zero_temp(...)",
+          "ALambda(al,it,kl)"
+        ],
+        "meaning": "The scalar lambda trajectory is computed after active tuple fill."
+      },
+      {
+        "path": "code/src/hfbtho_solver.f90",
+        "lines": "6195-6197",
+        "symbols": [
+          "ala(it)=al",
+          "ala(it)=ala(it)+0.50_pr*(al-ala(it))"
+        ],
+        "meaning": "This is the correct post-ALambda commit boundary for next-pass ala(it)."
+      }
+    ],
+    "existing_resident_tuple_state": [
+      {
+        "path": "code/src/hfbtho_gpu_state.f90",
+        "lines": "90-106",
+        "symbols": [
+          "d_qp_tuple_pn*_persist",
+          "d_qp_tuple_eval*_persist",
+          "d_qp_tuple_er*_persist",
+          "d_qp_tuple_dr*_persist",
+          "d_qp_tuple_uk*_persist",
+          "d_qp_tuple_sums*_persist",
+          "qp_active_tuple_ready"
+        ],
+        "meaning": "Only HFB-154 active tuple buffers exist; there is no separate lambda-history/source-tuple readiness state."
+      },
+      {
+        "path": "code/src/hfbtho_gpu_state.f90",
+        "lines": "145-172",
+        "symbols": [
+          "gpu_state_free_qp_active_tuple_buffers"
+        ],
+        "meaning": "Freeing QP buffers also frees the active tuple buffers and clears the active tuple ready flag."
+      },
+      {
+        "path": "code/src/hfbtho_gpu_state.f90",
+        "lines": "437-469",
+        "symbols": [
+          "gpu_state_qp_active_tuple_is_ready",
+          "gpu_state_mark_qp_active_tuple_dirty"
+        ],
+        "meaning": "The active tuple has one readiness bit per isospin; it cannot distinguish current-pass tuple publication from next-pass lambda history."
+      },
+      {
+        "path": "code/src/hfbtho_gpu_state.f90",
+        "lines": "478-537",
+        "symbols": [
+          "gpu_state_publish_qp_active_tuple"
+        ],
+        "meaning": "The publish API H2D-copies a host tuple into the HFB-154 active tuple buffers and marks that same active tuple ready. It does not publish a disjoint history channel or expose a next-pass read contract."
+      }
+    ],
+    "next_pass_invalidation": [
+      {
+        "path": "code/src/hfbtho_solver.f90",
+        "lines": "2974-2978",
+        "symbols": [
+          "al=ala(it)",
+          "al_ref_hfb=al",
+          "gpu_state_mark_qp_active_tuple_dirty(it)"
+        ],
+        "meaning": "At the next HFBdiag entry, HFB-154 active tuple readiness is explicitly cleared before any fill or consumer could use a post-commit tuple as history."
+      }
+    ],
+    "hfb154_store": [
+      {
+        "path": "code/src/hfbtho_solver.f90",
+        "lines": "5818-5888",
+        "symbols": [
+          "HFB154_ACTIVE_TUPLE_STORE",
+          "gpu_state_publish_qp_active_tuple"
+        ],
+        "meaning": "The existing store is current-pass publication, not next-pass history."
+      }
+    ]
+  },
+  "why_no_safe_code_slice_was_applied": {
+    "publish_only_is_downstream": "Calling gpu_state_publish_qp_active_tuple again after the ALambda commit would only overwrite the HFB-154 current-pass tuple buffers. Those buffers are dirtied at the next HFBdiag entry, so the next active fill cannot safely consume them as lambda history.",
+    "no_read_contract": "There is no getter/consumer API that applies a resident post-commit tuple to next-pass HFBdiag input, selected source production, raw_sumnz/sumnz, or aggregate sums before HFB-154 publication.",
+    "no_disjoint_lifetime": "A correct implementation needs lifetime separation between current-pass active tuple publication and next-pass lambda-history/source-tuple publication. The current state module has only qp_active_tuple_ready and one set of tuple buffers.",
+    "physics_risk": "Reusing current active tuple buffers as history would either be invalidated before use or require disabling the dirty marker, risking stale current-pass tuple consumption by ALambda/row-energy/convergence consumers."
+  },
+  "recommended_next_split": {
+    "title": "Implement disjoint resident lambda-history buffers and next-pass consumer",
+    "owner_boundary": "Add a separate resident lambda-history/source-tuple buffer set with its own readiness/lifetime, publish it at the post-ALambda commit, and consume it at the next HFBdiag entry before active fill and HFB-154 publication.",
+    "required_deliverable": "Default-off disjoint buffers/API plus a guarded next-pass consumer that owns ala(it)/al_ref semantics, selected/nonselected er/dr/uk, aggregate sums/squares, selected PN/Eqp, and raw_sumnz/sumnz without touching production defaults, host allhfb, broad QP D2H, CPU shadow/source, or downstream tuple substitution."
+  },
+  "validation": {
+    "commands": [
+      {
+        "cmd": "git status --short && git rev-parse --short HEAD",
+        "result": "clean workspace at 8a7b30d before evidence edits"
+      },
+      {
+        "cmd": "python -m json.tool metadata/hfb157_pre_tuple_alambda_producer_blocker.json",
+        "result": "passed; existing blocker evidence readable"
+      },
+      {
+        "cmd": "python -m json.tool metadata/hfb158_lambda_history_publication_blocker.json >/tmp/hfb158_lambda_history_publication_blocker.pretty.json",
+        "result": "passed"
+      },
+      {
+        "cmd": "python -m json.tool metadata/gogny_capability_ledger.json >/tmp/gogny_capability_ledger.pretty.json",
+        "result": "passed"
+      },
+      {
+        "cmd": "git diff --check",
+        "result": "passed"
+      }
+    ],
+    "gpu_validation_rerun": "not run; no solver behavior changed"
+  }
+}

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-157",
-  "updated_utc": "2026-05-04T08:15:00Z",
+  "latest_issue": "HFB-158",
+  "updated_utc": "2026-05-04T08:40:00Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -131,6 +131,11 @@
     "metadata": "metadata/hfb157_pre_tuple_alambda_producer_blocker.json",
     "classification": "pre-tuple ALambda/current-lambda producer is circular without a resident lambda-history/source-tuple API",
     "summary": "HFB-157 inspected the current source at clean commit `3640dd9` and did not change solver behavior. The requested producer cannot run before active HFB/QP tuple fill in the current data model: before fill, there is no active `kl`, selected active index, active-order `er/dr/uk`, aggregate sums, or `raw_sumnz/sumnz`; those values are created during the selected/blocking scalar fill from HFBdiag PN/Eqp and the incoming `ala(it)`. The incoming lambda is already copied as `al=ala(it)` / `al_ref_hfb=al` and passed to GPU HFBdiag as `buffer=ala(it)`, while `k_compute_store_qp_block_metadata` stores only block-order PN/Eqp. The resident ALambda bridge returns only Newton `sn/dez` from PN/Eqp and does not publish next-pass `ala(it)` plus a coherent resident selected/nonselected source tuple. The actual commit boundary is after ALambda (`ala(it)=al` or blocked mixing), so a safe implementation must own resident lambda-history/source-tuple publication there or make ALambda itself CPU-compatible before commit. A pre-fill producer patch would either lack the required current-pass data or derive `er/dr` from the already-wrong incoming lambda, repeating HFB-155/HFB-156 downstream failures."
+  },
+  "latest_hfb158_evidence": {
+    "metadata": "metadata/hfb158_lambda_history_publication_blocker.json",
+    "classification": "post-ALambda commit boundary needs disjoint lambda-history buffers and a next-pass consumer",
+    "summary": "HFB-158 inspected the post-ALambda commit boundary and current GPU state APIs at clean commit `8a7b30d`; no solver behavior changed. The commit boundary is correct (`ALambda_gpu_zero_temp`/`ALambda` computes `al`, then `ala(it)=al` or blocked mixing commits the next-pass lambda), but the current resident state has only HFB-154 active tuple buffers (`d_qp_tuple_*_persist`) and one `qp_active_tuple_ready` flag. `gpu_state_publish_qp_active_tuple` H2D-copies host tuple arrays into those current-pass buffers, while the next HFBdiag entry explicitly calls `gpu_state_mark_qp_active_tuple_dirty(it)` before fill. Therefore a post-commit publish-only patch would either overwrite the HFB-154 current-pass tuple and be invalidated before next-pass consumption, or require disabling the dirty marker and risking stale tuple consumption by ALambda/row-energy/convergence paths. The next implementation must add a disjoint resident lambda-history/source-tuple buffer set with separate readiness/lifetime plus a next-pass consumer before HFBdiag active fill and HFB-154 tuple publication."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",
