@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-109",
+  "created_utc": "2026-05-04T05:30:00Z",
+  "status": "default_off_owner_slice_rejected_and_reverted",
+  "base_commit": "b19f4cd",
+  "attempted_flag": "HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_TRAJECTORY_OWNER=1",
+  "summary": "A smallest default-off owner slice was implemented from the committed source map and validated, then removed from source because the active owner worsened the Cr51 WEL selected-block trajectory. The negative result proves the selected scalar/ALambda/repack consumer slice is too late to own the CPU-compatible tuple; the remaining owner is upstream in the resident HFBdiag selected-block metadata/current-lambda producer.",
+  "implementation_attempt": {
+    "retained_in_source": false,
+    "reason_not_retained": "The active flag produced worse strict-row, tail, and lambda_ala behavior than the current best reduced-transfer baseline. Keeping a default-off rejected source path would add another probe-only branch instead of repairing HFB-109.",
+    "source_file": "code/src/hfbtho_solver.f90",
+    "attempted_behavior": [
+      "Added a default-off selected trajectory owner gate behind the existing unsafe no-takeover selected scalar/device-source/device-ALambda stack.",
+      "Used the resident selected scalar source for selected Eqp/PN and selected U/V-derived er/dr/uk.",
+      "Tried to publish the corrected selected PN into raw_sumnz/sumnz and keep that tuple through ALambda, row-energy, and convergence by suppressing the later selected tuple restore.",
+      "Disabled the post-ALambda selected scalar refine under the owner gate to avoid a second local formula ownership handoff.",
+      "Kept production defaults and guarded CPU-owned behavior unchanged while the flag was absent."
+    ],
+    "superseded_v1_bug": "The first validation self-disabled the owner because the gate was evaluated before HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA was parsed. That v1 result is superseded by the active v2 validation."
+  },
+  "source_blocker": {
+    "not_owner": [
+      {
+        "file": "code/src/hfbtho_solver.f90",
+        "symbols_or_region": "selected scalar and PN accumulation around selected-source/ALambda consumer",
+        "why_not": "Forcing the selected scalar source and corrected selected PN at this boundary does not reconstruct CPU raw_sumnz/sumnz; the aggregate is already on the wrong trajectory."
+      },
+      {
+        "file": "code/src/hfbtho_solver.f90",
+        "symbols_or_region": "post-selected active tuple packing and selected tuple restore",
+        "why_not": "Suppressing the restore and repacking the active selected tuple worsens row count and tail, so the restore/repack consumer is not the first owner."
+      },
+      {
+        "file": "code/src/hfbtho_gpu_reductions.cu",
+        "symbols_or_region": "k_qp_selected_blocking_scalar and ALambda reduction consumers",
+        "why_not": "The kernels consume resident PN/Eqp/U/V values that are already on the opt-in trajectory; they do not create the CPU-compatible current-lambda history."
+      }
+    ],
+    "next_owner_symbols": [
+      {
+        "file": "code/src/hfbtho_gpu_hfbdiag.cu",
+        "symbols_or_region": "k_compute_store_qp_block_metadata and callers that store selected block PN/Eqp metadata",
+        "why_next": "This is where resident selected-block QP scalar metadata is produced before the solver selected-scalar handoff consumes it."
+      },
+      {
+        "file": "code/src/hfbtho_gpu_bridge.f90",
+        "symbols_or_region": "gpu_diagonalize_brin_block_device_metadata, gpu_qp_selected_column_shadow, gpu_qp_selected_blocking_scalar_metadata",
+        "why_next": "These wrappers define the reduced resident metadata/selected-column bridge shape and should remain narrow while exposing a coherent current-lambda trajectory owner."
+      },
+      {
+        "file": "code/src/hfbtho_solver.f90",
+        "symbols_or_region": "selected HFBdiag metadata publication before ALambda, row-energy, and convergence consumption",
+        "why_next": "The coherent tuple must be available before selected scalar, aggregate ALambda, row-energy, and lambda_ala/lambda_alast timing consume it."
+      }
+    ]
+  },
+  "commands": {
+    "diff_check": "git diff --check",
+    "build": "make -C code/src all USE_GPU=1 -B",
+    "guarded_cr51": "python tools/gpu_serial_run.py --name hfb109-selected-trajectory-owner-v2-cr51-guarded -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb109_selected_trajectory_owner_v2_cr51_guarded_20260504",
+    "optin_cr51": "python tools/gpu_serial_run.py --name hfb109-selected-trajectory-owner-v2-cr51-optin -- env HFBTHO_GOGNY_GPU_BROYDEN=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_RKAK_DEVICE_BUILD=1 HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_METADATA=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_SCALAR_ALAMBDA=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_SOURCE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_ALAMBDA_REFINE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_DEVICE_SOURCE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_TRAJECTORY_OWNER=1 HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD=1 HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD_MIN_ITER=42 HFBTHO_BLOCK_HFBDIAG_WEL_ROW1B_CONSUMER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_CONVERGENCE_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb109_selected_trajectory_owner_v2_cr51_optin_20260504",
+    "cr50_smoke": "python tools/gpu_serial_run.py --name hfb109-selected-trajectory-owner-v2-cr50-smoke -- python tools/gogny_truth_set.py run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb109_selected_trajectory_owner_v2_cr50_smoke_20260504"
+  },
+  "validation": {
+    "diff_check": "passed",
+    "build": "passed with existing CUDA warnings",
+    "executable_sha256": "c73a98a7cf92de573217b06f335031e1eee3ffb098fd867019b53b4cc1fc12a3",
+    "guarded_cr51": {
+      "root": "audit_runs/hfb109_selected_trajectory_owner_v2_cr51_guarded_20260504",
+      "status": "passed_guarded_boundary",
+      "rows": "106/106",
+      "row_status": 0,
+      "tail": "42N",
+      "elapsed_sec": 9.2,
+      "energy": -552.739449,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "gpu_shape": "tiny_bursts",
+      "max_memory_mib": 2998,
+      "fatal_nan_cuda_cusolver_markers": "none found"
+    },
+    "optin_cr51": {
+      "root": "audit_runs/hfb109_selected_trajectory_owner_v2_cr51_optin_20260504",
+      "status": "rejected",
+      "solver_status": "ended_without_errors",
+      "rows": "130/106",
+      "row_status": 1,
+      "first_diff_line": 64,
+      "first_diff_row": "1B",
+      "row1b_cpu": {
+        "si": 1.09045831,
+        "energy": -511.190010
+      },
+      "row1b_optin": {
+        "si": 1.09046364,
+        "energy": -511.190112
+      },
+      "tail_cpu_guarded": "42N",
+      "tail_optin": "66N",
+      "elapsed_sec": 32.2,
+      "cpu_elapsed_sec": 9.2,
+      "energy": -552.739449,
+      "final_total_energy_and_selected_components": "clean at printed precision",
+      "final_observable_max_diff": 0.5615,
+      "current_neutron_lambda_ala_cpu": -10.577819,
+      "current_neutron_lambda_ala_optin": -11.139278,
+      "lambda_ala_max_diff": 0.5615,
+      "lambda_alast": "clean at printed precision",
+      "h2d_mib": 9.919,
+      "d2h_mib": 2.792,
+      "gpu_shape": "sustained",
+      "max_memory_mib": 3114,
+      "fatal_nan_cuda_cusolver_markers": "none found"
+    },
+    "optin_key_marker": {
+      "file": "audit_runs/hfb109_selected_trajectory_owner_v2_cr51_optin_20260504/gpu-audit/cr51_d1s_n08_blockn_specific/run.log",
+      "line_context": "iter=2 it=1 inner=20",
+      "trajectory_owner": true,
+      "raw_er": -13.204029355088403,
+      "raw_dr": 1.2522972592981194,
+      "raw_uk": 0.9696324160173994,
+      "alambda_er": -9.776692330203105,
+      "alambda_dr": 3.6489570438407766,
+      "alambda_uk": 0.5000000000000004,
+      "sumnz_before": 8.60451727646705e-08,
+      "sumnz_after": -0.9392647459896251,
+      "raw_sumnz_after": 26.060735254010375,
+      "cpu_guarded_row1b_raw_sumnz_reference": 26.9999978991791,
+      "conclusion": "The active owner publishes the wrong aggregate raw_sumnz/sumnz at the consumer boundary, proving the scalar/ALambda/repack slice is downstream of the real owner."
+    },
+    "transfers_top_optin": [
+      "H2D hfb101.pack_geometry.qhla 2.014 MiB/1x",
+      "H2D hfb101.pack_geometry.fi2d 2.014 MiB/1x",
+      "H2D hfb101.pack_geometry.fi1z 2.014 MiB/1x",
+      "H2D hfb101.pack_geometry.fi1r 2.014 MiB/1x",
+      "D2H hfbdiag.qp_eigenvalues 1.215 MiB/16611x",
+      "D2H hfbdiag.pn 1.214 MiB/16594x",
+      "H2D hfb109.active_qp_scalar.pn 0.384 MiB/305x",
+      "H2D hfb109.active_qp_scalar.eval 0.384 MiB/305x"
+    ],
+    "qp_bridge_shape_optin": {
+      "full_column_qp_d2h": "hfbdiag.qp_v_columns 0.019 MiB/17x; hfbdiag.qp_u_columns 0.019 MiB/17x",
+      "selected_qp_column_d2h": "selected_qp_column_v/u 0.037 MiB/304x each",
+      "selected_scalar_source_d2h": "0.013 MiB/238x"
+    },
+    "cr50_smoke": {
+      "root": "audit_runs/hfb109_selected_trajectory_owner_v2_cr50_smoke_20260504",
+      "status": "solver_clean_smoke_no_reference",
+      "elapsed_sec": 14.4,
+      "energy": -542.724909,
+      "h2d_mib": 0.179,
+      "d2h_mib": 15.398,
+      "top_d2h": "densit.ro/tau/dro each 1.4 MiB/57x",
+      "fatal_nan_cuda_cusolver_markers": "none found"
+    }
+  },
+  "decision": {
+    "classification": "source-level blocker after rejected implementation slice",
+    "do_not_continue": [
+      "Do not re-add this scalar/ALambda/repack owner gate as a retained probe-only branch.",
+      "Do not restore host allhfb or broad full-column QP reconstruction.",
+      "Do not add another selected-PN, aggregate-only, ALambda-order, refine-reset, row-energy-only, or stop-lambda-only probe as HFB-109 completion evidence."
+    ],
+    "next_split": "Implement a resident HFBdiag selected-block metadata/current-lambda trajectory producer that creates the coherent selected Eqp/PN/er/dr/uk, raw_sumnz/sumnz, aggregate sums/squares, and ala/alast timing before the existing ALambda, row-energy, and convergence consumers run.",
+    "linear_successor": {
+      "identifier": "HFB-141",
+      "title": "Implement resident HFBdiag selected-block metadata/current-lambda producer"
+    }
+  }
+}
