@@ -2147,7 +2147,8 @@ Contains
 	                                 gpu_state_mark_brin_ready, gpu_state_brin_is_ready, &
 	                                 d_RVqpN_persist, d_RVqpP_persist, d_RUqpN_persist, d_RUqpP_persist, &
 	                                 d_KpwiN_persist, d_KpwiP_persist, d_KqpN_persist, d_KqpP_persist, d_fn_T_persist, d_fp_T_persist, &
-	                                 d_qp_pnN_persist, d_qp_pnP_persist, d_qp_evalN_persist, d_qp_evalP_persist
+	                                 d_qp_pnN_persist, d_qp_pnP_persist, d_qp_evalN_persist, d_qp_evalP_persist, &
+	                                 d_qp_tuple_erN_persist, d_qp_tuple_erP_persist, d_qp_tuple_drN_persist, d_qp_tuple_drP_persist
     Use HFBTHO_Lipkin, Only : ala2
     Use HFBTHO_canonical, Only : v2min,Dispersion,hfbcan,Canonical
     Use HFBTHO, Only : Main_State, Bind_Globals, RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiP,KpwiN,KqpN,KqpP,fn_T,fp_T,eqpmin,klmax,sumnz,oldnb, &
@@ -2207,7 +2208,8 @@ Contains
                                block_device_alambda_pack_active, block_device_alambda_pack_valid, &
                                block_hfbdiag_wel_active_tuple_store, block_active_tuple_store_valid, &
                                block_hfbdiag_wel_lambda_history_store, block_lambda_history_tuple_published, &
-                               block_lambda_history_ready_on_entry, &
+                               block_lambda_history_ready_on_entry, block_hfbdiag_wel_active_tuple_alambda, &
+                               block_device_alambda_tuple_active, &
 	                           block_hfbdiag_wel_row1b_consumer_trace, &
 	                       block_selected_scalar_alambda_ready, &
 	                       block_selected_scalar_device_source_valid, &
@@ -2302,7 +2304,7 @@ Contains
 	                             block_qp_norm_v_host(:), block_qp_norm_u_host(:), block_hfbqp_dev_ph(:), block_hfbqp_dev_pair(:)
     Integer(C_Int), Allocatable :: qp_mirror_kpwi(:), qp_mirror_kqp(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active, &
-                   d_qp_pn_active, d_qp_eval_active
+                   d_qp_pn_active, d_qp_eval_active, d_qp_tuple_er_active, d_qp_tuple_dr_active
     Real(pr), External :: DLAMCH
 
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',0)
@@ -2428,7 +2430,9 @@ Contains
 			    block_hfbdiag_wel_device_alambda_refine_reset = .False.
 			    block_hfbdiag_wel_active_tuple_store = .False.
 			    block_hfbdiag_wel_lambda_history_store = .False.
+			    block_hfbdiag_wel_active_tuple_alambda = .False.
 			    block_device_alambda_active = .False.
+			    block_device_alambda_tuple_active = .False.
 			    block_device_alambda_pack_active = .False.
 			    block_device_alambda_pack_valid = .False.
 			    block_active_tuple_store_valid = .False.
@@ -2689,6 +2693,23 @@ Contains
              blocking_hfbdiag_gpu_optin .And. block_hfbdiag_wel_device_unsafe .And. &
              (icanon == 0) .And. (numberCons == 0) .And. &
              (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
+        Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_ACTIVE_TUPLE_ALAMBDA', &
+             Value=block_brin_env, Status=block_brin_env_status)
+        If(block_brin_env_status == 0) Then
+           block_brin_env = Adjustl(block_brin_env)
+           block_hfbdiag_wel_active_tuple_alambda = block_brin_env(1:1) == '1' .Or. &
+                block_brin_env(1:1) == 'T' .Or. block_brin_env(1:1) == 't' .Or. &
+                block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+        End If
+        block_hfbdiag_wel_active_tuple_alambda = block_hfbdiag_wel_active_tuple_alambda .And. &
+             blocking_hfbdiag_gpu_optin .And. block_hfbdiag_wel_device_unsafe .And. &
+             (icanon == 0) .And. (numberCons == 0) .And. &
+             (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
+        If(block_hfbdiag_wel_active_tuple_alambda) Then
+           block_hfbdiag_wel_active_tuple_store = .True.
+           block_hfbdiag_wel_lambda_history_store = .True.
+           block_hfbdiag_wel_device_alambda = .True.
+        End If
         Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_LAMBDA_HISTORY_STORE', &
              Value=block_brin_env, Status=block_brin_env_status)
         If(block_brin_env_status == 0) Then
@@ -2725,6 +2746,8 @@ Contains
          use_device_hfb_build .And. qpvec_device_sync_enabled
     block_hfbdiag_wel_lambda_history_store = block_hfbdiag_wel_lambda_history_store .And. &
          block_hfbdiag_wel_active_tuple_store
+    block_hfbdiag_wel_active_tuple_alambda = block_hfbdiag_wel_active_tuple_alambda .And. &
+         block_hfbdiag_wel_active_tuple_store .And. block_hfbdiag_wel_lambda_history_store
     If(hfbdiag_trace_enabled_local .And. Any(nkblo_INI /= 0)) Then
        Write(*,'(a,9(a,i0,1x),17(a,l1,1x))') '[BLOCK_HFBDIAG_GATE]', &
             'iter=', iiter, 'it=', it, 'iparenti=', iparenti(it), 'keyblo=', keyblo(it), &
@@ -2835,6 +2858,8 @@ Contains
     d_RUqp_active = C_NULL_PTR
     d_qp_pn_active = C_NULL_PTR
     d_qp_eval_active = C_NULL_PTR
+    d_qp_tuple_er_active = C_NULL_PTR
+    d_qp_tuple_dr_active = C_NULL_PTR
 #if(USE_GPU==1)
     If (qpvec_device_sync_enabled) Then
        Call gpu_state_ensure_qp_capacity(Int(Size(VqpPo), C_INT), Int(Size(KpwiPo), C_INT))
@@ -2843,11 +2868,15 @@ Contains
           d_RUqp_active = d_RUqpN_persist
           d_qp_pn_active = d_qp_pnN_persist
           d_qp_eval_active = d_qp_evalN_persist
+          d_qp_tuple_er_active = d_qp_tuple_erN_persist
+          d_qp_tuple_dr_active = d_qp_tuple_drN_persist
        Else
           d_RVqp_active = d_RVqpP_persist
           d_RUqp_active = d_RUqpP_persist
           d_qp_pn_active = d_qp_pnP_persist
           d_qp_eval_active = d_qp_evalP_persist
+          d_qp_tuple_er_active = d_qp_tuple_erP_persist
+          d_qp_tuple_dr_active = d_qp_tuple_drP_persist
        End If
     End If
 #endif
@@ -3001,6 +3030,7 @@ Contains
        If(block_hfbdiag_wel_active_tuple_store) Call gpu_state_mark_qp_active_tuple_dirty(it)
        block_device_alambda_pack_active = .False.
        block_device_alambda_pack_valid = .False.
+       block_device_alambda_tuple_active = .False.
        block_active_tuple_store_valid = .False.
        block_lambda_history_tuple_published = .False.
        block_lambda_history_ready_on_entry = .False.
@@ -6109,8 +6139,46 @@ Contains
 	                Return
 	             End If
 	             block_device_alambda_pre_al = al
-	             Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,blok1k2d(it), &
-	                  block_hfbdiag_wel_device_alambda_cpu_order)
+#if(USE_GPU==1)
+	             If(qpvec_device_sync_enabled) Then
+	                If(it == 1) Then
+	                   d_qp_tuple_er_active = d_qp_tuple_erN_persist
+	                   d_qp_tuple_dr_active = d_qp_tuple_drN_persist
+	                Else
+	                   d_qp_tuple_er_active = d_qp_tuple_erP_persist
+	                   d_qp_tuple_dr_active = d_qp_tuple_drP_persist
+	                End If
+	             End If
+#endif
+	             block_device_alambda_tuple_active = block_hfbdiag_wel_active_tuple_alambda .And. &
+	                  block_active_tuple_store_valid .And. C_Associated(d_qp_tuple_er_active) .And. &
+	                  C_Associated(d_qp_tuple_dr_active)
+	             If(block_device_alambda_tuple_active) Then
+	                Call ALambda_gpu_zero_temp_erdr(al,it,kl,d_qp_tuple_er_active,d_qp_tuple_dr_active,blok1k2d(it))
+	             Else
+	                Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,blok1k2d(it), &
+	                     block_hfbdiag_wel_device_alambda_cpu_order)
+	             End If
+	             If(block_hfbdiag_wel_active_tuple_alambda .And. &
+	                  (block_hfbdiag_wel_qp_bridge_trace .Or. block_hfbdiag_wel_lambda_history_store)) Then
+	                Write(*,'(a,8(a,i0,1x),8(a,l1,1x),7(a,es24.16,1x))') '[HFB161_ACTIVE_TUPLE_ALAMBDA]', &
+	                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
+	                     'blocked_k=', blok1k2d(it), 'selected=', blo123d(it), &
+	                     'nkblo_ini=', nkblo_INI(it,1), 'keyblo=', keyblo(it), &
+	                     'enabled=', block_hfbdiag_wel_active_tuple_alambda, &
+	                     'active=', block_device_alambda_tuple_active, &
+	                     'tuple_valid=', block_active_tuple_store_valid, &
+	                     'er_assoc=', C_Associated(d_qp_tuple_er_active), &
+	                     'dr_assoc=', C_Associated(d_qp_tuple_dr_active), &
+	                     'history_store=', block_hfbdiag_wel_lambda_history_store, &
+	                     'device_alambda=', block_hfbdiag_wel_device_alambda, &
+	                     'cpu_order=', block_hfbdiag_wel_device_alambda_cpu_order, &
+	                     'pre_al=', block_device_alambda_pre_al, 'post_al=', al, &
+	                     'al_ref=', al_ref_hfb, 'sumnz=', sumnz(it), &
+	                     'ala_before=', ala(it), 'si=', si, &
+	                     'sel_er=', block_alambda_sel_er
+	                Call Flush(6)
+	             End If
 	             If(block_hfbdiag_wel_qp_bridge_trace .And. ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter))) Then
 	                Write(*,'(a,8(a,i0,1x),6(a,l1,1x),5(a,es24.16,1x))') '[BLOCK_DEVICE_ALAMBDA]', &
 	                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
@@ -6119,7 +6187,7 @@ Contains
 	                     'device_alambda=', block_hfbdiag_wel_device_alambda, &
 	                     'active=', block_device_alambda_active, 'use_device=', use_device_hfb_build, &
 	                     'qp_sync=', qpvec_device_sync_enabled, 'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
-	                     'cpu_order=', block_hfbdiag_wel_device_alambda_cpu_order, &
+	                     'cpu_order=', block_hfbdiag_wel_device_alambda_cpu_order .Or. block_device_alambda_tuple_active, &
 	                     'al_ref=', al_ref_hfb, 'al_out=', al, 'sumnz=', sumnz(it), &
 	                     'ala_before=', ala(it), 'si=', si
 	                Call Flush(6)
@@ -7583,6 +7651,56 @@ Contains
     ierror_flag = ierror_flag + 1
     ierror_info(ierror_flag)='STOP: ALambda_gpu_zero_temp did not converge'
   End Subroutine ALambda_gpu_zero_temp
+  !=======================================================================
+  !> Zero-temperature GPU-assisted chemical-potential search using the
+  !> resident active-order er/dr tuple instead of PN/Eqp reconstruction.
+  !=======================================================================
+  Subroutine ALambda_gpu_zero_temp_erdr(al,it,kl,d_er_all,d_dr_all,blocked_k)
+    Use HFBTHO_GPU, Only : gpu_qp_alambda_zero_temp_erdr_metadata
+    Use, Intrinsic :: ISO_C_BINDING
+    Use HFBTHO, Only : tz, do_print, iter_fail, ierror_flag, ierror_info
+
+    Integer(ipr), Intent(In) :: it, kl, blocked_k
+    Real(pr), Intent(Inout) :: al
+    Type(C_PTR), Intent(In) :: d_er_all, d_dr_all
+
+    Integer(ipr) :: lit, iw
+    Real(pr), Save :: fm7=1.0e-7_pr,fm10=1.0e-10_pr
+    Real(pr) :: xinf,xsup,esup,ez,dez,einf,absez,sn
+
+    xinf=-1000.0_pr; xsup=1000.0_pr; esup=one
+    Do lit=1,500
+       Call gpu_qp_alambda_zero_temp_erdr_metadata(kl, blocked_k, al, d_er_all, d_dr_all, sn, dez)
+       ez=sn-tz(it)
+       absez=Abs(ez)/tz(it)
+       If(ez < zero) Then
+          xinf=Max(xinf,al); einf=ez
+       Else
+          xsup=Min(xsup,al); esup=ez
+       End If
+       If(lit == 1) Then
+          If(absez <= 0.10_pr) Then
+             al=al-ez
+          Else
+             al=al-0.10_pr*Sign(one,ez)
+          End If
+       Else
+          al=al-ez/(dez+1.e-20_pr)
+       End If
+       If(al < xinf .Or. al > xsup) al=half*(xinf+xsup)
+       If(absez <= fm10) Return
+       If(xsup-xinf < fm7 .And. absez <= fm7) Return
+    End Do
+
+    If(do_print == 1) Then
+       Do iw=lout,lfile
+         Write(iw,'(a,2(e12.5,2x),a,2(2x,f8.4),a,i2)') ' Low accuracy=',sn,ez,' for N,Z=',tz,' it=',it
+       End Do
+    End If
+    iter_fail=iter_fail+1
+    ierror_flag = ierror_flag + 1
+    ierror_info(ierror_flag)='STOP: ALambda_gpu_zero_temp_erdr did not converge'
+  End Subroutine ALambda_gpu_zero_temp_erdr
   !=======================================================================
   !> This routine determines the Fermi energy based on the value of the particle
   !> number and the current density matrix.
