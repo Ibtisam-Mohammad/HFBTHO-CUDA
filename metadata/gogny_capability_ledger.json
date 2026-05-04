@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-158",
-  "updated_utc": "2026-05-04T08:40:00Z",
+  "latest_issue": "HFB-159",
+  "updated_utc": "2026-05-04T09:15:00Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -136,6 +136,11 @@
     "metadata": "metadata/hfb158_lambda_history_publication_blocker.json",
     "classification": "post-ALambda commit boundary needs disjoint lambda-history buffers and a next-pass consumer",
     "summary": "HFB-158 inspected the post-ALambda commit boundary and current GPU state APIs at clean commit `8a7b30d`; no solver behavior changed. The commit boundary is correct (`ALambda_gpu_zero_temp`/`ALambda` computes `al`, then `ala(it)=al` or blocked mixing commits the next-pass lambda), but the current resident state has only HFB-154 active tuple buffers (`d_qp_tuple_*_persist`) and one `qp_active_tuple_ready` flag. `gpu_state_publish_qp_active_tuple` H2D-copies host tuple arrays into those current-pass buffers, while the next HFBdiag entry explicitly calls `gpu_state_mark_qp_active_tuple_dirty(it)` before fill. Therefore a post-commit publish-only patch would either overwrite the HFB-154 current-pass tuple and be invalidated before next-pass consumption, or require disabling the dirty marker and risking stale tuple consumption by ALambda/row-energy/convergence paths. The next implementation must add a disjoint resident lambda-history/source-tuple buffer set with separate readiness/lifetime plus a next-pass consumer before HFBdiag active fill and HFB-154 tuple publication."
+  },
+  "latest_hfb159_evidence": {
+    "metadata": "metadata/hfb159_lambda_history_contract.json",
+    "classification": "disjoint resident lambda-history contract implemented; not yet the physics owner",
+    "summary": "HFB-159 adds the missing default-off disjoint resident lambda-history/source-tuple channel under `HFBTHO_BLOCK_HFBDIAG_WEL_LAMBDA_HISTORY_STORE=1`, with persistent PN/Eqp, `er/dr/uk`, and sums buffers separate from the HFB-154 current-pass tuple store. The opt-in path publishes current active-order tuple values to audited `hfb159.lambda_history.publish.*` labels, updates post-ALambda scalar commit fields through `hfb159.lambda_history.commit.sums`, and consumes/invalidates the ready history marker at the next HFBdiag entry before active tuple fill. Production defaults, guarded CPU behavior, and the reduced QP bridge shape remain unchanged. `git diff --check` passed and the full GPU build passed with existing CUDA warnings. Guarded Cr51 stayed strict-row clean (`106/106`, tail `42N`, `10.0 s`, H2D/D2H `0.000/0.000 MiB`, final observables/components clean). The HFB-159 opt-in ended solver-clean and exercised the history lifecycle (`stage0=600`, `stage1=600`, `consume ready=T=600`, `ready=F=1`), but remained rejected (`116/106`, first diff row `1B`, tail `52N`, current neutron `lambda_ala=-11.207890` versus CPU `-10.577819`, H2D/D2H `18.596/2.515 MiB`). Row-1B history markers prove the new channel faithfully carries the existing opt-in source trajectory rather than repairing it: `raw_sumnz=27.907174761272760`, `sumnz=0.9071747612727599`, `ala_before=-9.6088488778955909`, selected `er/dr=-9.6088488778955927/3.8176355146583427`, and aggregate `sum_er/sum_dr=4788.2442529681066/138.72697022145567`, while CPU/guarded requires `raw_sumnz=26.9999978991791`, `sumnz=-2.1008209003525735e-06`, `ala_before=-9.60885486042309`, selected `er/dr=-9.608854860423092/3.817630087460016`, and aggregate `sum_er/sum_dr=4788.24424698882/138.72706347064508`. Cr50 shared-path smoke ended solver-clean (`16.1 s`, H2D/D2H `0.181/16.741 MiB`; no reference supplied). No fatal, NaN, CUDA, or cuSOLVER markers were found. The next implementation must make the history publisher source values CPU-compatible before storage, or add a real next-pass consumer that applies history to the HFBdiag/ALambda source trajectory without downstream tuple substitution, PN-only repair, aggregate-only sync, CPU shadowing, host `allhfb`, or broad full-column QP D2H."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",

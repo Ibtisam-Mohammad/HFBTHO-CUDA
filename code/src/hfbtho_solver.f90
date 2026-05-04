@@ -2142,6 +2142,8 @@ Contains
 	                                 gpu_state_mark_rkak_dirty, gpu_state_mark_rkak_ready, gpu_state_mark_qp_scalar_metadata_dirty, gpu_state_mark_qp_scalar_metadata_ready, &
 	                                 gpu_state_qp_is_ready, gpu_state_qp_scalar_metadata_is_ready, &
 	                                 gpu_state_publish_qp_active_tuple, gpu_state_qp_active_tuple_is_ready, gpu_state_mark_qp_active_tuple_dirty, &
+	                                 gpu_state_publish_qp_lambda_history_tuple, gpu_state_publish_qp_lambda_history_sums, &
+	                                 gpu_state_qp_lambda_history_is_ready, gpu_state_mark_qp_lambda_history_dirty, &
 	                                 gpu_state_mark_brin_ready, gpu_state_brin_is_ready, &
 	                                 d_RVqpN_persist, d_RVqpP_persist, d_RUqpN_persist, d_RUqpP_persist, &
 	                                 d_KpwiN_persist, d_KpwiP_persist, d_KqpN_persist, d_KqpP_persist, d_fn_T_persist, d_fp_T_persist, &
@@ -2204,6 +2206,8 @@ Contains
                                block_hfbdiag_wel_device_alambda_refine_reset, &
                                block_device_alambda_pack_active, block_device_alambda_pack_valid, &
                                block_hfbdiag_wel_active_tuple_store, block_active_tuple_store_valid, &
+                               block_hfbdiag_wel_lambda_history_store, block_lambda_history_tuple_published, &
+                               block_lambda_history_ready_on_entry, &
 	                           block_hfbdiag_wel_row1b_consumer_trace, &
 	                       block_selected_scalar_alambda_ready, &
 	                       block_selected_scalar_device_source_valid, &
@@ -2293,6 +2297,7 @@ Contains
                              qp_u_shadow(:), qp_v_shadow(:), qp_u_col_shadow(:), qp_v_col_shadow(:), block_overlap_shadow(:), blocked_ref_shadow(:), block_overlap_gpu(:), &
                              qp_mirror_v(:), qp_mirror_u(:), qp_mirror_pn(:), qp_mirror_eval(:), qp_mirror_work(:), qp_mirror_ft(:), &
                              qp_tuple_pn(:), qp_tuple_eval(:), qp_tuple_er(:), qp_tuple_dr(:), qp_tuple_uk(:), qp_tuple_sums(:), &
+                             qp_lambda_history_sums(:), &
 	                             thermal_contrib_trace(:), thermal_rkak_ft_snapshot(:), block_qp_norm_v_persist(:), block_qp_norm_u_persist(:), &
 	                             block_qp_norm_v_host(:), block_qp_norm_u_host(:), block_hfbqp_dev_ph(:), block_hfbqp_dev_pair(:)
     Integer(C_Int), Allocatable :: qp_mirror_kpwi(:), qp_mirror_kqp(:)
@@ -2422,10 +2427,13 @@ Contains
 			    block_hfbdiag_wel_device_alambda_cpu_order = .False.
 			    block_hfbdiag_wel_device_alambda_refine_reset = .False.
 			    block_hfbdiag_wel_active_tuple_store = .False.
+			    block_hfbdiag_wel_lambda_history_store = .False.
 			    block_device_alambda_active = .False.
 			    block_device_alambda_pack_active = .False.
 			    block_device_alambda_pack_valid = .False.
 			    block_active_tuple_store_valid = .False.
+			    block_lambda_history_tuple_published = .False.
+			    block_lambda_history_ready_on_entry = .False.
 	        block_hfbdiag_wel_row1b_consumer_trace = .False.
 		    block_selected_scalar_alambda_ready = .False.
 	    block_alambda_trace_active = .False.
@@ -2681,6 +2689,19 @@ Contains
              blocking_hfbdiag_gpu_optin .And. block_hfbdiag_wel_device_unsafe .And. &
              (icanon == 0) .And. (numberCons == 0) .And. &
              (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
+        Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_LAMBDA_HISTORY_STORE', &
+             Value=block_brin_env, Status=block_brin_env_status)
+        If(block_brin_env_status == 0) Then
+           block_brin_env = Adjustl(block_brin_env)
+           block_hfbdiag_wel_lambda_history_store = block_brin_env(1:1) == '1' .Or. &
+                block_brin_env(1:1) == 'T' .Or. block_brin_env(1:1) == 't' .Or. &
+                block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+        End If
+        block_hfbdiag_wel_lambda_history_store = block_hfbdiag_wel_lambda_history_store .And. &
+             blocking_hfbdiag_gpu_optin .And. block_hfbdiag_wel_device_unsafe .And. &
+             (icanon == 0) .And. (numberCons == 0) .And. &
+             (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
+        If(block_hfbdiag_wel_lambda_history_store) block_hfbdiag_wel_active_tuple_store = .True.
 			    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
          (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. (numberCons == 0) .And. &
@@ -2702,6 +2723,8 @@ Contains
     If(use_device_hfb_build .And. icanon == 0) block_gpu_compare_enabled = block_gpu_compare_is_enabled()
     block_hfbdiag_wel_active_tuple_store = block_hfbdiag_wel_active_tuple_store .And. &
          use_device_hfb_build .And. qpvec_device_sync_enabled
+    block_hfbdiag_wel_lambda_history_store = block_hfbdiag_wel_lambda_history_store .And. &
+         block_hfbdiag_wel_active_tuple_store
     If(hfbdiag_trace_enabled_local .And. Any(nkblo_INI /= 0)) Then
        Write(*,'(a,9(a,i0,1x),17(a,l1,1x))') '[BLOCK_HFBDIAG_GATE]', &
             'iter=', iiter, 'it=', it, 'iparenti=', iparenti(it), 'keyblo=', keyblo(it), &
@@ -2979,6 +3002,20 @@ Contains
        block_device_alambda_pack_active = .False.
        block_device_alambda_pack_valid = .False.
        block_active_tuple_store_valid = .False.
+       block_lambda_history_tuple_published = .False.
+       block_lambda_history_ready_on_entry = .False.
+       If(block_hfbdiag_wel_lambda_history_store) Then
+          block_lambda_history_ready_on_entry = gpu_state_qp_lambda_history_is_ready(it)
+          Write(*,'(a,8(a,i0,1x),6(a,l1,1x),4(a,es24.16,1x))') '[HFB159_LAMBDA_HISTORY_CONSUME]', &
+               'stage=', 0, 'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
+               'keyblo=', keyblo(it), 'nkblo_ini=', nkblo_INI(it,1), 'selected_state=', nkblo_INI(it,2), &
+               'enabled=', block_hfbdiag_wel_lambda_history_store, 'ready=', block_lambda_history_ready_on_entry, &
+               'active_tuple_store=', block_hfbdiag_wel_active_tuple_store, 'use_device=', use_device_hfb_build, &
+               'qp_sync=', qpvec_device_sync_enabled, 'brin_ready=', gpu_state_brin_is_ready(), &
+               'ala_in=', ala(it), 'al_in=', al, 'al_ref=', al_ref_hfb, 'alast=', alast(it)
+          Call Flush(6)
+          If(block_lambda_history_ready_on_entry) Call gpu_state_mark_qp_lambda_history_dirty(it)
+       End If
        !------------------------------------------------------------------
        !                          BLOCKING
        !------------------------------------------------------------------
@@ -5823,7 +5860,7 @@ Contains
           If(Allocated(qp_tuple_dr)) Deallocate(qp_tuple_dr)
           If(Allocated(qp_tuple_uk)) Deallocate(qp_tuple_uk)
           If(Allocated(qp_tuple_sums)) Deallocate(qp_tuple_sums)
-          Allocate(qp_tuple_pn(kl), qp_tuple_eval(kl), qp_tuple_er(kl), qp_tuple_dr(kl), qp_tuple_uk(kl), qp_tuple_sums(20))
+          Allocate(qp_tuple_pn(kl), qp_tuple_eval(kl), qp_tuple_er(kl), qp_tuple_dr(kl), qp_tuple_uk(kl), qp_tuple_sums(32))
           block_active_tuple_store_valid = .True.
           block_alambda_er_sum = zero
           block_alambda_dr_sum = zero
@@ -5884,8 +5921,17 @@ Contains
              qp_tuple_sums(18) = Real(kl, pr)
              qp_tuple_sums(19) = Real(blo123d(it), pr)
              qp_tuple_sums(20) = Real(nkblo_INI(it,1), pr)
+             qp_tuple_sums(21) = ala(it)
+             qp_tuple_sums(22) = al
+             qp_tuple_sums(23) = alast(it)
+             qp_tuple_sums(24) = zero
              Call gpu_state_publish_qp_active_tuple(it, kl, qp_tuple_pn, qp_tuple_eval, qp_tuple_er, &
                   qp_tuple_dr, qp_tuple_uk, qp_tuple_sums, 'hfb154.active_tuple')
+             If(block_hfbdiag_wel_lambda_history_store) Then
+                Call gpu_state_publish_qp_lambda_history_tuple(it, kl, qp_tuple_pn, qp_tuple_eval, qp_tuple_er, &
+                     qp_tuple_dr, qp_tuple_uk, qp_tuple_sums, 'hfb159.lambda_history.publish')
+                block_lambda_history_tuple_published = gpu_state_qp_lambda_history_is_ready(it)
+             End If
              If(block_hfbdiag_wel_qp_bridge_trace .Or. block_hfbdiag_wel_active_tuple_store) Then
                 Write(*,'(a,9(a,i0,1x),7(a,l1,1x),16(a,es24.16,1x))') '[HFB154_ACTIVE_TUPLE_STORE]', &
                      'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
@@ -5896,6 +5942,26 @@ Contains
                      'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
                      'no_takeover_metadata=', block_hfbdiag_wel_no_takeover_metadata, &
                      'scalar_ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
+                     'brin_ready=', gpu_state_brin_is_ready(), &
+                     'raw_sumnz=', qp_tuple_sums(1), 'sumnz=', qp_tuple_sums(2), &
+                     'sum_er=', qp_tuple_sums(3), 'sum_dr=', qp_tuple_sums(4), &
+                     'sum_uk=', qp_tuple_sums(5), 'sq_er=', qp_tuple_sums(6), &
+                     'sq_dr=', qp_tuple_sums(7), 'sq_uk=', qp_tuple_sums(8), &
+                     'ala_before=', qp_tuple_sums(9), 'al_in=', qp_tuple_sums(10), &
+                     'al_ref=', qp_tuple_sums(11), 'sel_er=', qp_tuple_sums(13), &
+                     'sel_dr=', qp_tuple_sums(14), 'sel_uk=', qp_tuple_sums(15), &
+                     'sel_pn=', qp_tuple_sums(16), 'sel_eval=', qp_tuple_sums(17)
+                Call Flush(6)
+             End If
+             If(block_hfbdiag_wel_lambda_history_store) Then
+                Write(*,'(a,9(a,i0,1x),6(a,l1,1x),16(a,es24.16,1x))') '[HFB159_LAMBDA_HISTORY_PUBLISH]', &
+                     'stage=', 0, 'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
+                     'blocked_k=', blok1k2d(it), 'selected=', blo123d(it), &
+                     'nkblo_ini=', nkblo_INI(it,1), 'keyblo=', keyblo(it), &
+                     'enabled=', block_hfbdiag_wel_lambda_history_store, &
+                     'ready=', gpu_state_qp_lambda_history_is_ready(it), &
+                     'tuple_published=', block_lambda_history_tuple_published, &
+                     'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
                      'brin_ready=', gpu_state_brin_is_ready(), &
                      'raw_sumnz=', qp_tuple_sums(1), 'sumnz=', qp_tuple_sums(2), &
                      'sum_er=', qp_tuple_sums(3), 'sum_dr=', qp_tuple_sums(4), &
@@ -6289,6 +6355,55 @@ Contains
 	             Call Flush(6)
 	          End If
 	       End If
+       If(block_hfbdiag_wel_lambda_history_store .And. block_lambda_history_tuple_published) Then
+          If(Allocated(qp_lambda_history_sums)) Deallocate(qp_lambda_history_sums)
+          Allocate(qp_lambda_history_sums(32))
+          qp_lambda_history_sums = zero
+          qp_lambda_history_sums(1) = sumnz(it) + tz(it)
+          qp_lambda_history_sums(2) = sumnz(it)
+          qp_lambda_history_sums(3) = block_alambda_er_sum
+          qp_lambda_history_sums(4) = block_alambda_dr_sum
+          qp_lambda_history_sums(5) = block_alambda_uk_sum
+          qp_lambda_history_sums(6) = block_alambda_er_sq
+          qp_lambda_history_sums(7) = block_alambda_dr_sq
+          qp_lambda_history_sums(8) = block_alambda_uk_sq
+          qp_lambda_history_sums(9) = qp_scalar_value_ala_before
+          qp_lambda_history_sums(10) = al
+          qp_lambda_history_sums(11) = al_ref_hfb
+          qp_lambda_history_sums(12) = Real(blok1k2d(it), pr)
+          qp_lambda_history_sums(13) = block_alambda_sel_er
+          qp_lambda_history_sums(14) = block_alambda_sel_dr
+          qp_lambda_history_sums(15) = block_alambda_sel_uk
+          qp_lambda_history_sums(16) = block_selected_scalar_source_pn
+          qp_lambda_history_sums(17) = block_selected_scalar_source_eval
+          qp_lambda_history_sums(18) = Real(kl, pr)
+          qp_lambda_history_sums(19) = Real(blo123d(it), pr)
+          qp_lambda_history_sums(20) = Real(nkblo_INI(it,1), pr)
+          qp_lambda_history_sums(21) = ala(it)
+          qp_lambda_history_sums(22) = alast(it)
+          qp_lambda_history_sums(23) = Real(iiter, pr)
+          qp_lambda_history_sums(24) = Real(inner(it), pr)
+          Call gpu_state_publish_qp_lambda_history_sums(it, qp_lambda_history_sums, 'hfb159.lambda_history.commit')
+          Write(*,'(a,9(a,i0,1x),6(a,l1,1x),16(a,es24.16,1x))') '[HFB159_LAMBDA_HISTORY_PUBLISH]', &
+               'stage=', 1, 'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
+               'blocked_k=', blok1k2d(it), 'selected=', blo123d(it), &
+               'nkblo_ini=', nkblo_INI(it,1), 'keyblo=', keyblo(it), &
+               'enabled=', block_hfbdiag_wel_lambda_history_store, &
+               'ready=', gpu_state_qp_lambda_history_is_ready(it), &
+               'tuple_published=', block_lambda_history_tuple_published, &
+               'use_device=', use_device_hfb_build, 'qp_sync=', qpvec_device_sync_enabled, &
+               'brin_ready=', gpu_state_brin_is_ready(), &
+               'raw_sumnz=', qp_lambda_history_sums(1), 'sumnz=', qp_lambda_history_sums(2), &
+               'sum_er=', qp_lambda_history_sums(3), 'sum_dr=', qp_lambda_history_sums(4), &
+               'sum_uk=', qp_lambda_history_sums(5), 'sq_er=', qp_lambda_history_sums(6), &
+               'sq_dr=', qp_lambda_history_sums(7), 'sq_uk=', qp_lambda_history_sums(8), &
+               'ala_before=', qp_lambda_history_sums(9), 'al_out=', qp_lambda_history_sums(10), &
+               'ala_after=', qp_lambda_history_sums(21), 'alast=', qp_lambda_history_sums(22), &
+               'sel_er=', qp_lambda_history_sums(13), 'sel_dr=', qp_lambda_history_sums(14), &
+               'sel_pn=', qp_lambda_history_sums(16), 'sel_eval=', qp_lambda_history_sums(17)
+          Call Flush(6)
+          Deallocate(qp_lambda_history_sums)
+       End If
        If(block_hfbdiag_wel_row1b_consumer_trace .And. (iiter == 1) .And. (it == 1) .And. &
             (inner(it) >= 17) .And. (inner(it) <= 20) .And. (iparenti(it) /= 0)) Then
           block_alambda_sel_er = zero

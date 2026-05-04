@@ -1,0 +1,130 @@
+{
+  "issue": "HFB-159",
+  "created_utc": "2026-05-04T09:05:00Z",
+  "base_commit": "8187e8f01d387a91383118a4f94aa8d99c2b7868",
+  "implementation": {
+    "status": "implemented_default_off_disjoint_lambda_history_contract",
+    "env_flag": "HFBTHO_BLOCK_HFBDIAG_WEL_LAMBDA_HISTORY_STORE",
+    "source_files": [
+      "code/src/hfbtho_gpu_state.f90",
+      "code/src/hfbtho_solver.f90"
+    ],
+    "summary": "Added a separate persistent resident lambda-history/source-tuple buffer set with independent readiness from the HFB-154 current-pass active tuple channel. The opt-in path publishes the active-order tuple to hfb159.lambda_history.publish.*, updates the scalar commit fields through hfb159.lambda_history.commit.sums after ala/alast are committed, and consumes/invalidates the ready history marker at the next HFBdiag entry before active tuple fill.",
+    "default_behavior": "No lambda-history buffers, transfers, or markers are active unless HFBTHO_BLOCK_HFBDIAG_WEL_LAMBDA_HISTORY_STORE=1 is requested on the existing unsafe WEL blocking GPU path. The flag implies the HFB-154 active tuple store because it uses that tuple as the publication source.",
+    "excluded_by_design": [
+      "No production default change",
+      "No guarded CPU behavior change",
+      "No host allhfb restoration",
+      "No broad full-column QP reconstruction or D2H",
+      "No CPU DSYEVD shadow/source",
+      "No reuse of HFB-154 active tuple buffers as next-pass history",
+      "No downstream ALambda, row-energy, or convergence substitution"
+    ]
+  },
+  "validation": {
+    "commands": [
+      {
+        "cmd": "git diff --check",
+        "result": "passed before build"
+      },
+      {
+        "cmd": "make -C code/src all USE_GPU=1 -B",
+        "result": "passed; existing CUDA unused-variable warnings only"
+      },
+      {
+        "cmd": "python tools/gpu_serial_run.py --name hfb159-cr51-guarded -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe \"$PWD/code/src/hfbtho_gpu\" --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb159_cr51_guarded_20260504",
+        "result": "status=0, solver=ended_without_errors, 106/106 rows, row_status=0, elapsed 10.0 s, energy_diff 0, H2D/D2H 0.000/0.000 MiB"
+      },
+      {
+        "cmd": "python tools/gpu_serial_run.py --name hfb159-cr51-optin-v1 -- env <HFB-154 opt-in stack plus HFBTHO_BLOCK_HFBDIAG_WEL_LAMBDA_HISTORY_STORE=1> python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe \"$PWD/code/src/hfbtho_gpu\" --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb159_cr51_optin_v1_20260504",
+        "result": "status=0, solver=ended_without_errors, strict rows rejected at 116/106, first diff line 64 row 1B, tail 52N versus CPU 42N, elapsed 32.0 s, energy_diff 0, H2D/D2H 18.596/2.515 MiB"
+      },
+      {
+        "cmd": "python tools/gpu_serial_run.py --name hfb159-cr50-smoke -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe \"$PWD/code/src/hfbtho_gpu\" --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb159_cr50_smoke_20260504",
+        "result": "status=0, solver=ended_without_errors, no reference rows, elapsed 16.1 s, current_energy -542.724908, H2D/D2H 0.181/16.741 MiB"
+      },
+      {
+        "cmd": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run guarded=audit_runs/hfb159_cr51_guarded_20260504/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb159_cr51_optin_v1_20260504/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+        "result": "guarded max diff 0; opt-in overall_max_abs_diff_vs_cpu=6.301e-01 from current neutron lambda_ala, while total_energy, final lambda_alast, finite_range_direct/exchange/pairing, pairing_energy, and most observables remain clean at printed precision"
+      }
+    ],
+    "executable_sha256": "0fcd83b169d4197be6c5141764002c3f3fb10fb2e8d04c06c45006d2d8ae5dcc",
+    "marker_scan": "No fatal, NaN, CUDA, or cuSOLVER markers in guarded Cr51, opt-in Cr51, or Cr50 smoke logs."
+  },
+  "guarded_cr51": {
+    "run_dir": "audit_runs/hfb159_cr51_guarded_20260504/gpu-audit/cr51_d1s_n08_blockn_specific",
+    "rows": "106/106",
+    "row_status": 0,
+    "tail": "42N",
+    "transfer_h2d_mib": 0.0,
+    "transfer_d2h_mib": 0.0,
+    "final_observables": "match CPU at printed precision"
+  },
+  "optin_cr51": {
+    "run_dir": "audit_runs/hfb159_cr51_optin_v1_20260504/gpu-audit/cr51_d1s_n08_blockn_specific",
+    "rows": "116/106",
+    "row_status": 1,
+    "first_diff": {
+      "line": 64,
+      "row": "1B",
+      "current": "1B 1.09046364 0.20 -0.005 -511.190112 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870",
+      "reference": "1B 1.09045831 0.20 -0.005 -511.190010 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870"
+    },
+    "tail": {
+      "current": "52N 0.00000000 0.22 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.982 -15.762",
+      "reference": "42N 0.00000000 0.22 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.605 -15.762"
+    },
+    "lambda_ala": "opt-in current neutron lambda_ala -11.207890 versus CPU -10.577819; max diff 6.301e-01",
+    "lambda_alast": "opt-in final lambda_alast matches CPU at printed precision",
+    "transfer_h2d_mib": 18.596,
+    "transfer_d2h_mib": 2.515,
+    "history_markers": {
+      "publish_stage0": 600,
+      "publish_stage1": 600,
+      "consume_ready_true": 600,
+      "consume_ready_false": 1
+    },
+    "top_history_transfers": {
+      "hfb159.lambda_history.publish.pn": "0.755 MiB/600x",
+      "hfb159.lambda_history.publish.eval": "0.755 MiB/600x",
+      "hfb159.lambda_history.publish.er": "0.755 MiB/600x",
+      "hfb159.lambda_history.publish.dr": "0.755 MiB/600x",
+      "hfb159.lambda_history.publish.uk": "0.755 MiB/600x",
+      "hfb159.lambda_history.publish.sums": "0.146 MiB/600x",
+      "hfb159.lambda_history.commit.sums": "0.146 MiB/600x"
+    },
+    "row1b_history_marker": {
+      "stage0_iter1_inner20": {
+        "raw_sumnz": 27.90717476127276,
+        "sumnz": 0.9071747612727599,
+        "sum_er": 4788.244252968107,
+        "sum_dr": 138.72697022145567,
+        "ala_before": -9.608848877895591,
+        "sel_er": -9.608848877895593,
+        "sel_dr": 3.8176355146583427,
+        "sel_pn": 0.5000000000000002,
+        "sel_eval": 3.8176355146583427
+      },
+      "stage1_iter1_inner20": {
+        "ala_after": -9.60884856196686,
+        "alast": -9.60884824603813,
+        "al_out": -9.60884824603813
+      },
+      "next_entry_iter2_inner0_consume_ready": true
+    }
+  },
+  "cr50_smoke": {
+    "run_dir": "audit_runs/hfb159_cr50_smoke_20260504/gpu-audit/cr50_d1s_n08_nocoul_data",
+    "status": 0,
+    "solver": "ended_without_errors",
+    "elapsed_sec": 16.1,
+    "transfer_h2d_mib": 0.181,
+    "transfer_d2h_mib": 16.741,
+    "note": "summary energy_diff is nan only because no reference root was supplied for this smoke"
+  },
+  "conclusion": {
+    "classification": "disjoint_history_contract_implemented_not_physics_owner",
+    "accepted_progress": "HFB-159 adds the missing disjoint resident lambda-history/source-tuple buffers, readiness, audited publish labels, post-commit scalar update, and next-entry consume/dirty lifecycle without reusing HFB-154 buffers.",
+    "remaining_blocker": "The history channel faithfully carries the existing opt-in trajectory. Row 1B still reads wrong ala_before, selected er/dr, aggregate sum_er/sum_dr, and raw_sumnz/sumnz before publication, so strict rows reject. The next implementation must make the publisher source values CPU-compatible before storing history or add a real next-pass consumer that applies the history to the HFBdiag/ALambda source trajectory without downstream tuple substitution."
+  }
+}
