@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-153",
+  "title": "Implement coherent resident pre-ALambda HFB/QP source trajectory owner",
+  "status": "blocked_source_level",
+  "created_utc": "2026-05-04T07:05:00Z",
+  "base_commit": "8b01b95a60406f2171503f820ce89881880b1268",
+  "source_behavior_changed": false,
+  "classification": "coherent pre-ALambda owner cannot be implemented as a safe local slice because the current resident boundary has PN/Eqp and selected U/V only, while er/dr/uk and aggregate trajectory ownership still exists as a host active tuple",
+  "requested_owner": {
+    "case": "cr51_d1s_n08_blockn_specific",
+    "phase": "WEL selected odd-neutron blocking before ALambda and HFBdiag-input consumers",
+    "must_publish": [
+      "CPU-compatible selected active-map source selection",
+      "selected blocked half occupancy",
+      "selected PN/Eqp",
+      "selected er/dr/uk",
+      "aggregate sum_er/sum_dr and raw_sumnz/sumnz",
+      "ala_before and al/alast timing",
+      "selected and nonselected metadata coherence before ALambda consumption"
+    ],
+    "constraints": [
+      "preserve production defaults",
+      "preserve guarded CPU behavior",
+      "preserve reduced QP bridge shape",
+      "do not restore host allhfb",
+      "do not add broad full-column QP reconstruction or D2H"
+    ]
+  },
+  "evidence_inputs": [
+    {
+      "path": "metadata/hfb151_resident_alambda_rejection.json",
+      "finding": "Resident ALambda particle-number, selected qmeta offset, and selected half-occupancy slices were rejected. v5 moved selected raw_sumnz near CPU but left selected er/dr and aggregate sum_er/sum_dr on the opt-in trajectory."
+    },
+    {
+      "path": "metadata/hfb149_hfbdiag_input_al_brin_blocker.json",
+      "finding": "HFBdiag input al/brin is a consumer of ala(it) and resident brin, not the upstream owner of the current-lambda trajectory."
+    },
+    {
+      "path": "metadata/hfb147_selected_erdr_source_blocker.json",
+      "finding": "Selected er/dr publication after HFBdiag is too late; the values are already produced by the current-lambda/HFBdiag source trajectory."
+    },
+    {
+      "path": "metadata/hfb143_active_tuple_publisher_blocker.json",
+      "finding": "Active-order tuple publication can forward only the resident selected source it receives; the selected source was already non-CPU-compatible."
+    },
+    {
+      "path": "metadata/hfb145_selected_source_half_occupancy_rejection.json",
+      "finding": "Half occupancy is not the first remaining owner once raw_sumnz is near CPU but selected er/dr and aggregate sums remain wrong."
+    }
+  ],
+  "source_inspection": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "4861-4895",
+      "symbol_or_region": "selected scalar source in block_alambda_scalar_fill",
+      "observed_behavior": "Reads resident d_qp_pn_active/d_qp_eval_active and selected-column U/V norms through gpu_qp_selected_blocking_scalar_metadata. It returns one selected PN/Eqp/U/V-derived scalar tuple and cannot publish a coherent selected plus nonselected active-order er/dr/uk aggregate owner."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "5028-5069",
+      "symbol_or_region": "host active scalar tuple construction",
+      "observed_behavior": "Computes ela/enb/ekb on the host and stores the active-order tuple in erhfb(kl), drhfb(kl), and uk(kl,it). These host arrays are the coherent tuple consumed by later row-energy, convergence, and ALambda-adjacent logic."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "5496-5530",
+      "symbol_or_region": "HFB109 active QP scalar pack",
+      "observed_behavior": "Reconstructs PN/Eqp from host erhfb/drhfb and H2D copies them to d_qp_pn_active/d_qp_eval_active. This is a downstream host-rebuilt bridge, not a resident pre-ALambda owner."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "5890-5907",
+      "symbol_or_region": "device ALambda consumer",
+      "observed_behavior": "ALambda_gpu_zero_temp consumes only kl, al_ref_hfb, d_qp_pn_active, d_qp_eval_active, and blocked_k. It has no resident er/dr/uk or aggregate source tuple to read."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "6037-6058",
+      "symbol_or_region": "post-ALambda trace and ala update",
+      "observed_behavior": "Reports raw_sumnz/ala_before/ala_after and updates ala(it), but this is after the tuple was already constructed and consumed."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "lines": "587-696",
+      "symbol_or_region": "k_qp_alambda_zero_temp_reduction and CPU-order variant",
+      "observed_behavior": "Derives transient ela/dr inside ALambda from PN/Eqp and al_ref/al_curr. The kernels reduce sn/dez only and do not publish resident er/dr/uk, selected source values, raw_sumnz, or aggregate sum_er/sum_dr."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "lines": "698-725",
+      "symbol_or_region": "k_qp_selected_blocking_scalar",
+      "observed_behavior": "Computes selected U/V norm reductions and selected PN/Eqp-derived scalars for one state only; it has no nonselected active tuple or aggregate publication role."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "lines": "859-887",
+      "symbol_or_region": "ALambda bridge wrappers",
+      "observed_behavior": "Expose sn/dez reductions from PN/Eqp arrays only. There is no bridge API for resident active-order er/dr/uk storage or selected/nonselected aggregate tuple publication."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "2296-2297,2792-2808",
+      "symbol_or_region": "persistent active device pointers",
+      "observed_behavior": "The active resident pointers are d_RVqp_active, d_RUqp_active, d_qp_pn_active, and d_qp_eval_active. Source search found no resident active er/dr/uk arrays such as d_erhfb, d_drhfb, d_uk, d_qp_er_active, or d_qp_dr_active."
+    }
+  ],
+  "accepted_target_values": {
+    "cpu_guarded_row1b": {
+      "row": "1B",
+      "raw_sumnz": 26.9999978991791,
+      "sumnz": -2.1008209003525735e-06,
+      "ala_before": -9.60885486042309,
+      "selected_er": -9.608854860423092,
+      "selected_dr": 3.817630087460016,
+      "sum_er": 4788.24424698882,
+      "sum_dr": 138.72706347064508,
+      "tail": "42N"
+    },
+    "rejected_hfb151_v5": {
+      "rows": "153/106",
+      "first_diff_row": "1B",
+      "tail": "89N",
+      "raw_sumnz": 26.999999792641344,
+      "sumnz": -2.0735865646770435e-07,
+      "selected_pn": 0.5,
+      "ala_before": -9.6088488778955963,
+      "selected_er": -9.6088488778955963,
+      "selected_dr": 3.8176355146583298,
+      "sum_er": 4788.2442529681066,
+      "sum_dr": 138.7269702214524,
+      "h2d_mib": 9.474,
+      "d2h_mib": 3.033
+    }
+  },
+  "blocker": {
+    "missing_source_symbol_or_path": "resident active-order HFB/QP scalar tuple storage and publisher, e.g. d_qp_er_active/d_qp_dr_active/d_qp_uk_active plus aggregate reductions and selected blocked-state override before ALambda",
+    "missing_resident_data_dependency": "The current resident metadata supplies block-order or active-order PN/Eqp and selected U/V norms, but not a coherent active-order er/dr/uk tuple or aggregate sum_er/sum_dr/raw_sumnz state that both selected and nonselected consumers can share.",
+    "why_current_slice_cannot_implement_owner": "Any local patch at selected scalar, half occupancy, ALambda PN, active PN/Eqp republish, or HFBdiag input substitution would consume or rewrite values after the host active tuple has already been built. HFB-143, HFB-145, HFB-149, and HFB-151 already reject those downstream boundaries. Implementing the requested owner correctly requires introducing a resident active-order tuple data model and bridge contract before ALambda, row-energy, convergence, and HFBdiag input consumers read the tuple.",
+    "why_not_use_existing_host_pack": "The HFB109 active scalar pack reconstructs PN/Eqp from host erhfb/drhfb and copies them H2D after host filtering. It preserves a reduced QP bridge but is not a resident pre-ALambda owner and cannot publish selected er/dr, aggregate sum_er/sum_dr, or ala_before semantics without repeating the rejected downstream host-rebuilt path."
+  },
+  "next_child_issue": {
+    "title": "Introduce resident active-order HFB/QP scalar tuple store before ALambda consumers",
+    "scope": "Add default-off resident storage and bridge API for active-order er/dr/uk, PN/Eqp, selected blocked override, raw_sumnz/sumnz, and aggregate sum_er/sum_dr, written once at the scalar fill boundary and consumed by ALambda, row-energy, convergence, and HFBdiag-input tracing without host allhfb or broad full-column QP D2H.",
+    "first_validation": [
+      "guarded Cr51 baseline remains clean",
+      "opt-in Cr51 emits resident tuple markers for row 1B",
+      "selected and aggregate tuple values are compared against CPU/guarded before any ALambda solve",
+      "Cr50 smoke if shared HFB/QP, bridge, reduction, row-energy, convergence, or Broyden code changes"
+    ]
+  },
+  "validation": {
+    "gpu_validation_rerun": false,
+    "reason_no_gpu_validation": "No solver behavior changed; this artifact records the source-level implementation blocker from current source inspection plus existing accepted/rejected audit evidence.",
+    "required_local_checks": [
+      "python -m json.tool metadata/hfb153_pre_alambda_source_owner_blocker.json",
+      "python -m json.tool metadata/gogny_capability_ledger.json",
+      "git diff --check"
+    ]
+  }
+}
