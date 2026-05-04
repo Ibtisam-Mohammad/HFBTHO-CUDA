@@ -2,7 +2,7 @@
   "schema_version": 1,
   "issue": "HFB-127",
   "created_utc": "2026-05-04T03:15:00Z",
-  "classification": "default-off HFBdiag/QP producer trace added; post-offset GPU comparison still pending",
+  "classification": "corrected HFBdiag/QP producer trace excludes sampled pn/eigen arithmetic as first owner; corrected brin input checksums are already split before producer publication",
   "case": "cr50_d1s_n08_nocoul",
   "trace_controls": {
     "HFBTHO_GOGNY_QP_PRODUCER_TRACE": "1",
@@ -70,6 +70,37 @@
       "transfer_d2h_mib": 0.0,
       "producer_block_records": 170,
       "offset_check": "For iter=27,it=1,inner=0,ib=1, host_full and post_fill now agree exactly for brin_h_sum, brin_d_sum, pn_sum, and eval_sum."
+    },
+    "cpu_block8_trace_after_offset_fix": {
+      "run": "audit_runs/hfb127_qp_producer_offsetfix_cpu_block8_20260504/cpu-gogny/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.2,
+      "energy": -542.724908,
+      "rows": "62/0",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "producer_block_records": 1360,
+      "health_scan_interpretation": "No CUDA/cuSOLVER/fatal/NaN/Inf markers were found by the local scan."
+    },
+    "gpu_block8_trace_after_offset_fix": {
+      "run": "audit_runs/hfb127_qp_producer_offsetfix_gpu_block8_20260504/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.8,
+      "energy": -542.724908,
+      "rows": "51/62",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.177,
+      "transfer_d2h_mib": 17.407,
+      "producer_block_records": 1408,
+      "top_transfers": [
+        "D2H:hfb127.qp_producer.brin_ph:1.635 MiB/1408x",
+        "D2H:hfb127.qp_producer.brin_pair:1.635 MiB/1408x",
+        "D2H:densit.ro:1.245 MiB/51x"
+      ],
+      "health_scan_interpretation": "No CUDA/cuSOLVER/fatal/NaN/Inf markers were found by the local scan."
     }
   },
   "comparison_before_offset_fix": {
@@ -84,5 +115,72 @@
     "qp_metadata_result": "For matched records, pn_sum and eval_sum deltas were roundoff-scale in the sampled window; representative iter=29,ib=1 pn_sum deltas were O(1e-12) and eval_sum deltas were O(1e-9).",
     "caveat": "Direct brin checksum deltas in the pre-offset comparison used a mutated host ibro offset and are excluded. The CPU offset-fix smoke confirms corrected direct/post brin reporting; a fresh GPU comparison is still required before using brin checksums causally."
   },
-  "decision": "The trace infrastructure for the HFBdiag resident pn/eigen producer is in place and default-off. The latest pre-offset CPU/GPU evidence does not identify pn/eigen production drift at block 1; the next step is rerun the serialized GPU block-8 comparison after the ibro reporting fix, then compare producer/post records for proton blocks 2/4/6/8 and classify whether remaining drift is in HFBdiag input brin/current-lambda history or downstream scalar publication."
+  "comparison_after_offset_fix": {
+    "normalized_match_count": 1360,
+    "cpu_only_records": 0,
+    "gpu_extra_records": 48,
+    "source_mapping": {
+      "cpu_produce": "host_full",
+      "gpu_produce": "device_metadata",
+      "cpu_post": "post_fill",
+      "gpu_post": "post_metadata"
+    },
+    "representative_post_records": [
+      {
+        "key": "iter=29,it=1,inner=0,ib=1",
+        "delta_pn_sum": 4.125588759507082e-13,
+        "delta_eval_sum": -8.62200977280736e-10,
+        "delta_brin_h_sum": -528.8668420712838,
+        "delta_brin_d_sum": 4.3664249915454825
+      },
+      {
+        "key": "iter=30,it=2,inner=20,ib=2",
+        "delta_pn_sum": 1.2101653013019131e-10,
+        "delta_eval_sum": -7.583025762869511e-09,
+        "delta_brin_h_sum": -397.88262895287886,
+        "delta_brin_d_sum": 8.892429873171283
+      },
+      {
+        "key": "iter=30,it=2,inner=20,ib=4",
+        "delta_pn_sum": 1.3592860170774657e-10,
+        "delta_eval_sum": -6.890900294820312e-09,
+        "delta_brin_h_sum": -341.84755144122,
+        "delta_brin_d_sum": 6.330937061562356
+      },
+      {
+        "key": "iter=30,it=2,inner=20,ib=6",
+        "delta_pn_sum": 1.6377688094593168e-10,
+        "delta_eval_sum": -6.423135801014723e-09,
+        "delta_brin_h_sum": -292.3679376137046,
+        "delta_brin_d_sum": 3.9119913202706513
+      },
+      {
+        "key": "iter=30,it=2,inner=20,ib=8",
+        "delta_pn_sum": 2.0728840866013343e-10,
+        "delta_eval_sum": -4.811397502635373e-09,
+        "delta_brin_h_sum": -207.22832130978372,
+        "delta_brin_d_sum": 2.376983416582122
+      }
+    ],
+    "maxima": {
+      "pn_sum": {
+        "key": "iter=30,it=2,inner=7,ib=2,post",
+        "delta": -4.005351605940177e-10
+      },
+      "eval_sum": {
+        "key": "iter=30,it=2,inner=7,ib=1,produce",
+        "delta": 2.29508714255644e-08
+      },
+      "brin_h_sum": {
+        "key": "iter=27,it=2,inner=0,ib=1,post",
+        "delta": -530.0538633150768
+      },
+      "brin_d_sum": {
+        "key": "iter=30,it=2,inner=15,ib=2,post",
+        "delta": 8.892429873171283
+      }
+    },
+    "interpretation": "Corrected producer/post records show sampled pn/eigen summaries remain on the known small proton-block trajectory, while brin input checksums are split by O(10^2) in brin_h_sum before the HFBdiag QP producer publication. This excludes scalar aggregation and sampled pn/eigen producer arithmetic as the first owner for this slice and moves the next repair target to the brin/current-lambda input history feeding HFBdiag."
+  },
+  "decision": "Do not repair QP producer arithmetic yet. The next discriminator should trace the HFBdiag brin/current-lambda input publication boundary that feeds blocks 2/4/6/8 in iterations 27-30, keeping the trace default-off and block-limited. HFB-108 remains blocked."
 }
