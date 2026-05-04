@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-127",
+  "created_utc": "2026-05-04T04:02:00Z",
+  "classification": "position-sensitive brin checksums and selected brin values are roundoff-clean between CPU-run host brin and GPU-run resident device brin for matched HFBdiag producer/post records",
+  "case": "cr50_d1s_n08_nocoul",
+  "trace_controls": {
+    "HFBTHO_GOGNY_QP_PRODUCER_TRACE": "1",
+    "HFBTHO_GOGNY_QP_PRODUCER_TRACE_START": "27",
+    "HFBTHO_GOGNY_QP_PRODUCER_TRACE_END": "30",
+    "HFBTHO_GOGNY_QP_PRODUCER_TRACE_BLOCK_LIMIT": "8",
+    "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE": "1",
+    "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START": "27",
+    "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END": "30",
+    "HFBTHO_GOGNY_RESIDUAL_POINT_IDX": "1"
+  },
+  "source_changes": {
+    "files": [
+      "code/src/hfbtho_solver.f90"
+    ],
+    "behavior_change": "none by default; emits extra brin-weighted marker only under existing HFBTHO_GOGNY_QP_PRODUCER_TRACE",
+    "new_marker": "GOGNY_QP_BRIN_WEIGHTED",
+    "notes": [
+      "Adds position-weighted and position-squared-weighted checksums for HFBdiag brin_ph/brin_pair input segments.",
+      "Adds first/mid/last selected values for the same brin_ph/brin_pair segments.",
+      "CPU records use host brin; GPU records include resident device brin values already pulled by the bounded producer trace.",
+      "No full-column QP D2H or default arithmetic changes are introduced."
+    ]
+  },
+  "validation": {
+    "build": {
+      "commands": [
+        "git diff --check",
+        "make -C code/src all USE_GPU=1"
+      ],
+      "status": "passed"
+    },
+    "cpu_weighted_trace": {
+      "run": "audit_runs/hfb127_brin_weighted_cpu_20260504/cpu-gogny/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.3,
+      "energy": -542.724908,
+      "rows": "62/0",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "weighted_records": 1360
+    },
+    "gpu_weighted_trace": {
+      "run": "audit_runs/hfb127_brin_weighted_gpu_20260504/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 29.7,
+      "energy": -542.724908,
+      "rows": "96/62",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 96.6,
+      "transfer_h2d_mib": 0.195,
+      "transfer_d2h_mib": 31.302,
+      "weighted_records": 1408,
+      "top_transfers": [
+        "D2H:densit.ro:2.344 MiB/96x",
+        "D2H:densit.tau:2.344 MiB/96x",
+        "D2H:densit.dro:2.344 MiB/96x",
+        "D2H:hfb127.qp_producer.brin_ph:1.635 MiB/1408x",
+        "D2H:hfb127.qp_producer.brin_pair:1.635 MiB/1408x"
+      ],
+      "health_scan_interpretation": "A targeted rg scan found no CUDA, cuSOLVER, fatal, NaN, or standalone Inf markers in CPU/GPU run.log/stderr.log."
+    }
+  },
+  "comparison": {
+    "source_mapping": {
+      "cpu_produce": "host_full",
+      "gpu_produce": "device_metadata",
+      "cpu_post": "post_fill",
+      "gpu_post": "post_metadata"
+    },
+    "matched_records": 1360,
+    "cpu_only_records": 0,
+    "gpu_extra_records": 48,
+    "max_abs_deltas": {
+      "brin_h_w1": {
+        "value": 1.2521632015705109e-06,
+        "record": "iter=30,it=2,inner=0,ib=1,post",
+        "relative_to_gpu": 9.211e-12
+      },
+      "brin_h_w2": {
+        "value": 2.4501606822013855e-04,
+        "record": "iter=30,it=2,inner=0,ib=1,post",
+        "relative_to_gpu": 7.755e-12
+      },
+      "brin_d_w1": {
+        "value": 1.146133854490472e-08,
+        "record": "iter=30,it=1,inner=0,ib=1,post",
+        "relative_to_gpu": 1.195e-11
+      },
+      "brin_d_w2": {
+        "value": -2.021784894168377e-06,
+        "record": "iter=30,it=2,inner=0,ib=1,post",
+        "relative_to_gpu": 1.217e-11
+      },
+      "brin_h_first": {
+        "value": -1.1254996934439987e-09,
+        "record": "iter=30,it=1,inner=0,ib=4,post"
+      },
+      "brin_h_mid": {
+        "value": 4.178559720457997e-10,
+        "record": "iter=30,it=2,inner=0,ib=2,post"
+      },
+      "brin_h_last": {
+        "value": -4.913971451969701e-10,
+        "record": "iter=30,it=1,inner=0,ib=8,post"
+      },
+      "brin_d_first": {
+        "value": -7.522849010399568e-11,
+        "record": "iter=30,it=2,inner=0,ib=1,post"
+      },
+      "brin_d_mid": {
+        "value": 1.129282778400409e-11,
+        "record": "iter=30,it=1,inner=0,ib=2,post"
+      },
+      "brin_d_last": {
+        "value": -1.1994655269020882e-11,
+        "record": "iter=30,it=2,inner=0,ib=8,post"
+      }
+    },
+    "representative_records": [
+      {
+        "record": "iter=29,it=1,inner=0,ib=1,produce",
+        "brin_h_w1_delta": -2.0602601580321789e-07,
+        "brin_h_w2_delta": -4.378333687782288e-05,
+        "brin_d_w1_delta": -6.998902790655848e-09,
+        "brin_d_w2_delta": -1.2249802239239216e-06
+      },
+      {
+        "record": "iter=30,it=2,inner=20,ib=2,post",
+        "brin_h_w1_delta": 6.953123374842107e-07,
+        "brin_h_w2_delta": 8.798018097877502e-05,
+        "brin_d_w1_delta": -7.150902092689648e-09,
+        "brin_d_w2_delta": -1.4564284356310964e-06
+      },
+      {
+        "record": "iter=30,it=2,inner=20,ib=8,post",
+        "brin_h_w1_delta": 5.667789082508534e-08,
+        "brin_h_w2_delta": 1.5966943465173244e-06,
+        "brin_d_w1_delta": -6.859863788122311e-10,
+        "brin_d_w2_delta": -3.027435013791546e-08
+      }
+    ]
+  },
+  "interpretation": {
+    "excluded_owner": "hidden HFBdiag brin input trajectory drift at the aggregate/position-sensitive checksum and selected-value level for the sampled blocks",
+    "reasoning": "Matched CPU host brin and GPU resident device brin producer/post records agree at roundoff-scale for sums from the earlier trace and now for position-weighted checksums plus first/mid/last values. The same-input solver shadow also reproduces GPU metadata to roundoff.",
+    "remaining_owner": "reviewed non-bitwise row-tail trajectory/publication boundary, unless a future full elementwise dump disproves the weighted-checksum evidence",
+    "next_discriminator": "Prepare the HFB-127 policy review or, if reviewers require one more diagnostic, add a one-record full element dump for the worst row-tail block rather than changing device HFBdiag arithmetic."
+  },
+  "decision": "Do not repair brin input publication or device HFBdiag arithmetic based on this evidence. HFB-108 remains blocked until HFB-127 is reviewed as non-promoted boundary or a stricter elementwise trace overturns this classification."
+}

@@ -6866,21 +6866,28 @@ Contains
     Real(pr), Intent(In), Optional :: h_vu(:,:), h_pn(:), h_eval(:)
     Type(C_PTR), Intent(In), Optional :: d_pn, d_eval, d_brin
 
-    Integer(ipr) :: k, pos, ntri, kmid, idx_ph, idx_pair
-    Integer :: audit_t0
-    Logical :: pn_assoc, eval_assoc, brin_assoc, host_pn, host_vu, host_eval, have_pn, have_eval
-    Real(pr) :: host_brin_h_sum, host_brin_d_sum, host_brin_h_abs, host_brin_d_abs
-    Real(pr) :: host_brin_h_sq, host_brin_d_sq
-    Real(pr) :: dev_brin_h_sum, dev_brin_d_sum, dev_brin_h_abs, dev_brin_d_abs
-    Real(pr) :: dev_brin_h_sq, dev_brin_d_sq, max_brin_h_delta, max_brin_d_delta
-    Real(pr) :: pn_sum, pn_abs, pn_sq, pn_min, pn_max, pn_first, pn_mid, pn_last
-    Real(pr) :: eval_sum, eval_abs, eval_sq, eval_min, eval_max, eval_first, eval_mid, eval_last
-    Real(pr), Allocatable :: pn_work(:), eval_work(:), brin_h_work(:), brin_d_work(:)
+	    Integer(ipr) :: k, pos, ntri, kmid, brin_mid, idx_ph, idx_pair
+	    Integer :: audit_t0
+	    Logical :: pn_assoc, eval_assoc, brin_assoc, host_pn, host_vu, host_eval, have_pn, have_eval
+	    Real(pr) :: host_brin_h_sum, host_brin_d_sum, host_brin_h_abs, host_brin_d_abs
+	    Real(pr) :: host_brin_h_sq, host_brin_d_sq, host_brin_h_w1, host_brin_d_w1
+	    Real(pr) :: host_brin_h_w2, host_brin_d_w2
+	    Real(pr) :: dev_brin_h_sum, dev_brin_d_sum, dev_brin_h_abs, dev_brin_d_abs
+	    Real(pr) :: dev_brin_h_sq, dev_brin_d_sq, dev_brin_h_w1, dev_brin_d_w1
+	    Real(pr) :: dev_brin_h_w2, dev_brin_d_w2, max_brin_h_delta, max_brin_d_delta
+	    Real(pr) :: host_brin_h_first, host_brin_h_mid, host_brin_h_last
+	    Real(pr) :: host_brin_d_first, host_brin_d_mid, host_brin_d_last
+	    Real(pr) :: dev_brin_h_first, dev_brin_h_mid, dev_brin_h_last
+	    Real(pr) :: dev_brin_d_first, dev_brin_d_mid, dev_brin_d_last
+	    Real(pr) :: pn_sum, pn_abs, pn_sq, pn_min, pn_max, pn_first, pn_mid, pn_last
+	    Real(pr) :: eval_sum, eval_abs, eval_sq, eval_min, eval_max, eval_first, eval_mid, eval_last
+	    Real(pr), Allocatable :: pn_work(:), eval_work(:), brin_h_work(:), brin_d_work(:)
 
-    If(nd <= 0) Return
-    ntri = nd * (nd + 1) / 2
-    kmid = Max(1_ipr, Min(nd, (nd + 1) / 2))
-    Allocate(pn_work(nd), eval_work(nd))
+	    If(nd <= 0) Return
+	    ntri = nd * (nd + 1) / 2
+	    kmid = Max(1_ipr, Min(nd, (nd + 1) / 2))
+	    brin_mid = Max(1_ipr, Min(ntri, (ntri + 1) / 2))
+	    Allocate(pn_work(nd), eval_work(nd))
     pn_work = zero
     eval_work = zero
     have_pn = .False.
@@ -6930,32 +6937,62 @@ Contains
     host_brin_h_sum = zero
     host_brin_d_sum = zero
     host_brin_h_abs = zero
-    host_brin_d_abs = zero
-    host_brin_h_sq = zero
-    host_brin_d_sq = zero
-    Do pos=1,ntri
-       idx_ph = nhhph + ibro_start + pos
-       idx_pair = nhhpp + ibro_start + pos
-       If(idx_ph >= 1 .And. idx_ph <= Size(brin)) Then
-          host_brin_h_sum = host_brin_h_sum + brin(idx_ph)
-          host_brin_h_abs = host_brin_h_abs + Abs(brin(idx_ph))
-          host_brin_h_sq = host_brin_h_sq + brin(idx_ph) * brin(idx_ph)
-       End If
-       If(idx_pair >= 1 .And. idx_pair <= Size(brin)) Then
-          host_brin_d_sum = host_brin_d_sum + brin(idx_pair)
-          host_brin_d_abs = host_brin_d_abs + Abs(brin(idx_pair))
-          host_brin_d_sq = host_brin_d_sq + brin(idx_pair) * brin(idx_pair)
-       End If
-    End Do
+	    host_brin_d_abs = zero
+	    host_brin_h_sq = zero
+	    host_brin_d_sq = zero
+	    host_brin_h_w1 = zero
+	    host_brin_d_w1 = zero
+	    host_brin_h_w2 = zero
+	    host_brin_d_w2 = zero
+	    host_brin_h_first = zero
+	    host_brin_h_mid = zero
+	    host_brin_h_last = zero
+	    host_brin_d_first = zero
+	    host_brin_d_mid = zero
+	    host_brin_d_last = zero
+	    Do pos=1,ntri
+	       idx_ph = nhhph + ibro_start + pos
+	       idx_pair = nhhpp + ibro_start + pos
+	       If(idx_ph >= 1 .And. idx_ph <= Size(brin)) Then
+	          host_brin_h_sum = host_brin_h_sum + brin(idx_ph)
+	          host_brin_h_abs = host_brin_h_abs + Abs(brin(idx_ph))
+	          host_brin_h_sq = host_brin_h_sq + brin(idx_ph) * brin(idx_ph)
+	          host_brin_h_w1 = host_brin_h_w1 + Real(pos, pr) * brin(idx_ph)
+	          host_brin_h_w2 = host_brin_h_w2 + Real(pos, pr) * Real(pos, pr) * brin(idx_ph)
+	          If(pos == 1) host_brin_h_first = brin(idx_ph)
+	          If(pos == brin_mid) host_brin_h_mid = brin(idx_ph)
+	          If(pos == ntri) host_brin_h_last = brin(idx_ph)
+	       End If
+	       If(idx_pair >= 1 .And. idx_pair <= Size(brin)) Then
+	          host_brin_d_sum = host_brin_d_sum + brin(idx_pair)
+	          host_brin_d_abs = host_brin_d_abs + Abs(brin(idx_pair))
+	          host_brin_d_sq = host_brin_d_sq + brin(idx_pair) * brin(idx_pair)
+	          host_brin_d_w1 = host_brin_d_w1 + Real(pos, pr) * brin(idx_pair)
+	          host_brin_d_w2 = host_brin_d_w2 + Real(pos, pr) * Real(pos, pr) * brin(idx_pair)
+	          If(pos == 1) host_brin_d_first = brin(idx_pair)
+	          If(pos == brin_mid) host_brin_d_mid = brin(idx_pair)
+	          If(pos == ntri) host_brin_d_last = brin(idx_pair)
+	       End If
+	    End Do
 
     dev_brin_h_sum = zero
     dev_brin_d_sum = zero
     dev_brin_h_abs = zero
-    dev_brin_d_abs = zero
-    dev_brin_h_sq = zero
-    dev_brin_d_sq = zero
-    max_brin_h_delta = -one
-    max_brin_d_delta = -one
+	    dev_brin_d_abs = zero
+	    dev_brin_h_sq = zero
+	    dev_brin_d_sq = zero
+	    dev_brin_h_w1 = zero
+	    dev_brin_d_w1 = zero
+	    dev_brin_h_w2 = zero
+	    dev_brin_d_w2 = zero
+	    dev_brin_h_first = zero
+	    dev_brin_h_mid = zero
+	    dev_brin_h_last = zero
+	    dev_brin_d_first = zero
+	    dev_brin_d_mid = zero
+	    dev_brin_d_last = zero
+	    max_brin_h_delta = -one
+	    max_brin_d_delta = -one
 #if(USE_GPU==1)
     If(brin_assoc .And. ntri > 0) Then
        Allocate(brin_h_work(ntri), brin_d_work(ntri))
@@ -6969,12 +7006,24 @@ Contains
        Call gpu_transfer_audit_end('hfb127.qp_producer.brin_pair', 'D2H', Int(ntri, i8) * 8_i8, audit_t0)
        dev_brin_h_sum = Sum(brin_h_work)
        dev_brin_d_sum = Sum(brin_d_work)
-       dev_brin_h_abs = Sum(Abs(brin_h_work))
-       dev_brin_d_abs = Sum(Abs(brin_d_work))
-       dev_brin_h_sq = Sum(brin_h_work * brin_h_work)
-       dev_brin_d_sq = Sum(brin_d_work * brin_d_work)
-       max_brin_h_delta = zero
-       max_brin_d_delta = zero
+	       dev_brin_h_abs = Sum(Abs(brin_h_work))
+	       dev_brin_d_abs = Sum(Abs(brin_d_work))
+	       dev_brin_h_sq = Sum(brin_h_work * brin_h_work)
+	       dev_brin_d_sq = Sum(brin_d_work * brin_d_work)
+	       Do pos=1,ntri
+	          dev_brin_h_w1 = dev_brin_h_w1 + Real(pos, pr) * brin_h_work(pos)
+	          dev_brin_d_w1 = dev_brin_d_w1 + Real(pos, pr) * brin_d_work(pos)
+	          dev_brin_h_w2 = dev_brin_h_w2 + Real(pos, pr) * Real(pos, pr) * brin_h_work(pos)
+	          dev_brin_d_w2 = dev_brin_d_w2 + Real(pos, pr) * Real(pos, pr) * brin_d_work(pos)
+	       End Do
+	       dev_brin_h_first = brin_h_work(1)
+	       dev_brin_h_mid = brin_h_work(brin_mid)
+	       dev_brin_h_last = brin_h_work(ntri)
+	       dev_brin_d_first = brin_d_work(1)
+	       dev_brin_d_mid = brin_d_work(brin_mid)
+	       dev_brin_d_last = brin_d_work(ntri)
+	       max_brin_h_delta = zero
+	       max_brin_d_delta = zero
        Do pos=1,ntri
           idx_ph = nhhph + ibro_start + pos
           idx_pair = nhhpp + ibro_start + pos
@@ -7044,10 +7093,27 @@ Contains
          'brin_h_sq=', host_brin_h_sq, 'brin_d_sq=', host_brin_d_sq, 'dev_brin_h_sum=', dev_brin_h_sum, &
          'dev_brin_d_sum=', dev_brin_d_sum, 'dev_brin_h_abs=', dev_brin_h_abs, &
          'dev_brin_d_abs=', dev_brin_d_abs, 'dev_brin_h_sq=', dev_brin_h_sq, &
-         'dev_brin_d_sq=', dev_brin_d_sq, 'max_brin_h_delta=', max_brin_h_delta, &
-         'max_brin_d_delta=', max_brin_d_delta
-    Call Flush(6)
-    Deallocate(pn_work, eval_work)
+	         'dev_brin_d_sq=', dev_brin_d_sq, 'max_brin_h_delta=', max_brin_h_delta, &
+	         'max_brin_d_delta=', max_brin_d_delta
+	    Call Flush(6)
+	    Write(*,'(a,1x,a,1x,10(a,i0,1x),a,l1,1x,23(a,es24.16,1x))') &
+	         '[GOGNY_QP_BRIN_WEIGHTED]', 'source='//Trim(source), &
+	         'iter=', iteration, 'it=', it, 'inner=', inner_value, 'ib=', ib, 'nd=', nd, &
+	         'pairs=', ntri, 'qpmeta_offset=', qpmeta_offset, 'uv_offset=', uv_offset, &
+	         'ibro=', ibro_start, 'brin_mid=', brin_mid, 'brin_assoc=', brin_assoc, &
+	         'al=', al_in, 'host_h_w1=', host_brin_h_w1, 'host_h_w2=', host_brin_h_w2, &
+	         'host_d_w1=', host_brin_d_w1, 'host_d_w2=', host_brin_d_w2, &
+	         'dev_h_w1=', dev_brin_h_w1, 'dev_h_w2=', dev_brin_h_w2, &
+	         'dev_d_w1=', dev_brin_d_w1, 'dev_d_w2=', dev_brin_d_w2, &
+	         'host_h_first=', host_brin_h_first, 'host_h_mid=', host_brin_h_mid, &
+	         'host_h_last=', host_brin_h_last, 'host_d_first=', host_brin_d_first, &
+	         'host_d_mid=', host_brin_d_mid, 'host_d_last=', host_brin_d_last, &
+	         'dev_h_first=', dev_brin_h_first, 'dev_h_mid=', dev_brin_h_mid, &
+	         'dev_h_last=', dev_brin_h_last, 'dev_d_first=', dev_brin_d_first, &
+	         'dev_d_mid=', dev_brin_d_mid, 'dev_d_last=', dev_brin_d_last, &
+	         'max_brin_h_delta=', max_brin_h_delta, 'max_brin_d_delta=', max_brin_d_delta
+	    Call Flush(6)
+	    Deallocate(pn_work, eval_work)
 	  End Subroutine gogny_qp_producer_trace_report
 
 	  !=======================================================================
