@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-155",
-  "updated_utc": "2026-05-04T07:35:00Z",
+  "latest_issue": "HFB-156",
+  "updated_utc": "2026-05-04T07:50:00Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -121,6 +121,11 @@
     "metadata": "metadata/hfb155_active_tuple_handoff_rejection.json",
     "classification": "active-tuple handoff rejected; particle-number symptom fixed but selected er/dr/current-lambda source remains wrong",
     "summary": "HFB-155 implemented a smallest default-off tuple handoff slice behind the HFB-154 store, validated it, and reverted it because it is a falsifier rather than a repair. The attempted `HFBTHO_BLOCK_HFBDIAG_WEL_ACTIVE_TUPLE_HANDOFF=1` path derived `raw_sumnz/sumnz` from active tuple PN, refreshed resident active PN/Eqp metadata from the tuple, republished HFB-154 tuple sums, and emitted `[HFB155_ACTIVE_TUPLE_HANDOFF]` before the row-1B ALambda consumer and lambda search. `git diff --check` and build passed. The opt-in Cr51 run ended solver-clean and final energy stayed clean, but strict rows worsened to `164/106`, first diff row `1B`, tail `100N` versus CPU `42N`, elapsed `44.1 s`, H2D/D2H `12.014/3.266 MiB`, with no fatal/NaN/CUDA/cuSOLVER markers. The decisive row-1B marker proves the handoff repaired only the particle-number symptom: `raw_sumnz` moved from `27.907174761272760` to `26.999999792641336` and `sumnz` to `-2.0735866357313171e-07`, close to CPU guarded `26.9999978991791` / `-2.1008209003525735e-06`. The selected source remained opt-in wrong (`ala_before=-9.6088488778955909`, `sel_er=-9.6088488778955927`, `sel_dr=3.8176355146583427`, `sum_er=4788.2442529681066`, `sum_dr=138.72697022145567`) versus CPU guarded (`ala_before=-9.60885486042309`, `sel_er=-9.608854860423092`, `sel_dr=3.817630087460016`, `sum_er=4788.24424698882`, `sum_dr=138.72706347064508`). This blocks HFB-155 as a handoff repair: the missing owner is upstream of tuple handoff, at the resident selected er/dr/current-lambda tuple producer before HFB-154 tuple construction."
+  },
+  "latest_hfb156_evidence": {
+    "metadata": "metadata/hfb156_current_lambda_source_blocker.json",
+    "classification": "HFB-154 tuple store is a downstream consumer; current-lambda/source producer remains upstream",
+    "summary": "HFB-156 inspected the current source at clean commit `84f26f5` plus the HFB-155 falsifier and did not change solver behavior. Source inspection confirms the HFB-154 active tuple store cannot itself produce CPU-compatible current-lambda/source values: `hfbtho_solver.f90` copies `al=ala(it)` / `al_ref_hfb=al` before the block loop, passes `buffer=ala(it)` to GPU HFBdiag, produces active `erhfb/drhfb/uk` values earlier in the selected and normal active-state fills, and only later copies those already-produced values into `qp_tuple_er/dr/uk` and tuple sums. HFB-155 proves a downstream handoff can move `raw_sumnz/sumnz` near CPU (`26.999999792641336` / `-2.0735866357313171e-07`) but leaves `ala_before`, selected `er/dr`, and aggregate `sum_er/sum_dr` on the opt-in trajectory (`ala_before=-9.6088488778955909`, `sel_er=-9.6088488778955927`, `sel_dr=3.8176355146583427`, `sum_er=4788.2442529681066`, `sum_dr=138.72697022145567`) versus CPU guarded (`ala_before=-9.60885486042309`, `sel_er=-9.608854860423092`, `sel_dr=3.817630087460016`, `sum_er=4788.24424698882`, `sum_dr=138.72706347064508`). Therefore HFB-156 cannot be repaired by another tuple-store, PN-only, aggregate-only, local scalar, ALambda-only, row-energy, convergence, HFBdiag-input substitution, CPU shadow/source, host-allhfb, or broad full-column QP-D2H slice. The next split must own the resident ALambda/current-lambda trajectory producer before active HFB/QP tuple fill."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",
