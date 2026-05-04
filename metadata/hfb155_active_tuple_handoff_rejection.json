@@ -1,0 +1,87 @@
+{
+  "issue": "HFB-155",
+  "created_utc": "2026-05-04T07:35:00Z",
+  "base_commit": "21d9ad3bd9a6085c1741b01f2d3a4eff18350ff7",
+  "classification": "default-off active-tuple handoff rejected; boundary is downstream of selected er/dr/current-lambda source",
+  "attempted_slice": {
+    "status": "reverted_after_validation",
+    "source_file": "code/src/hfbtho_solver.f90",
+    "env_flag": "HFBTHO_BLOCK_HFBDIAG_WEL_ACTIVE_TUPLE_HANDOFF",
+    "summary": "A default-off handoff was added behind the HFB-154 tuple store. It derived raw_sumnz/sumnz from the active tuple PN values, refreshed resident active PN/Eqp metadata from the tuple, republished the HFB-154 tuple sums, and emitted [HFB155_ACTIVE_TUPLE_HANDOFF] before the row-1B ALambda consumer and lambda search. The slice intentionally did not restore host allhfb, did not add broad full-column QP D2H, and did not alter production defaults.",
+    "cleanup": "The source slice and generated executable were restored after validation with git restore code/src/hfbtho_solver.f90 code/src/hfbtho_gpu."
+  },
+  "validation": {
+    "commands": [
+      {
+        "cmd": "git diff --check",
+        "result": "passed before validation"
+      },
+      {
+        "cmd": "make -C code/src all USE_GPU=1",
+        "result": "passed"
+      },
+      {
+        "cmd": "python tools/gpu_serial_run.py --name hfb155-cr51-optin-v1 -- env HFBTHO_GOGNY_GPU_BROYDEN=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_RKAK_DEVICE_BUILD=1 HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_EXPECT=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_METADATA=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_SELECTED_SCALAR_ALAMBDA=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_SOURCE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_ALAMBDA_REFINE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_SCALAR_DEVICE_SOURCE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_ALAMBDA=1 HFBTHO_BLOCK_HFBDIAG_WEL_ACTIVE_TUPLE_STORE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ACTIVE_TUPLE_HANDOFF=1 HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD=1 HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD_MIN_ITER=42 HFBTHO_BLOCK_HFBDIAG_WEL_ROW1B_CONSUMER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_QP_BRIDGE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_QP_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_CONVERGENCE_TRACE=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_QPVEC_DEVICE_SYNC=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe \"$PWD/code/src/hfbtho_gpu\" --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb155_cr51_optin_v1_20260504",
+        "result": "status=0, solver=ended_without_errors, strict rows rejected at 164/106, first diff line 64 row 1B, tail 100N versus CPU 42N, elapsed 44.1 s, energy_diff 0, H2D/D2H 12.014/3.266 MiB"
+      }
+    ],
+    "optin_cr51": {
+      "run_dir": "audit_runs/hfb155_cr51_optin_v1_20260504/gpu-audit/cr51_d1s_n08_blockn_specific",
+      "executable_sha256": "4bf526840f08b9893e69d54a1f70b45ed62de09429cb3f238687cbecca6f7a9d",
+      "rows": "164/106",
+      "row_status": 1,
+      "first_diff": {
+        "line": 64,
+        "row": "1B",
+        "current": "1B 1.09046364 0.20 -0.005 -511.190112 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870",
+        "reference": "1B 1.09045831 0.20 -0.005 -511.190010 51.0 3.541 3.482 | -7.971 3.579 -13.989 4.166 | -9.609 -14.870"
+      },
+      "tail": {
+        "current": "100N 0.00000000 0.22 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 -0.000 -13.417 4.084 | -12.982 -15.762",
+        "reference": "42N 0.00000000 0.22 -0.046 -552.739449 51.0 3.543 3.489 | -0.000 0.000 -13.417 4.084 | -12.605 -15.762"
+      },
+      "transfers": {
+        "h2d_mib": 12.014,
+        "d2h_mib": 3.266,
+        "hfb155_active_tuple_handoff_pn": "0.298 MiB/237x",
+        "hfb155_active_tuple_handoff_eval": "0.298 MiB/237x",
+        "hfb154_active_tuple_pn_eval_er_dr_uk": "0.298 MiB/237x each",
+        "hfb154_active_tuple_sums": "0.036 MiB/237x"
+      },
+      "markers": "no fatal, NaN, CUDA, or cuSOLVER error markers"
+    },
+    "row1b_handoff_marker": {
+      "marker": "[HFB155_ACTIVE_TUPLE_HANDOFF]",
+      "iter": 1,
+      "it": 1,
+      "inner": 20,
+      "raw_before": 27.907174761272760,
+      "raw_after": 26.999999792641336,
+      "sumnz_before": 0.9071747612727599,
+      "sumnz_after": -2.0735866357313171e-7,
+      "sum_er": 4788.2442529681066,
+      "sum_dr": 138.72697022145567,
+      "sum_uk": 13.499999896320666,
+      "ala_before": -9.6088488778955909,
+      "al_ref": -9.6088488778955909,
+      "sel_er": -9.6088488778955927,
+      "sel_dr": 3.8176355146583427,
+      "sel_pn": 0.5000000000000002,
+      "sel_eval": 3.8176355146583427
+    },
+    "cpu_guarded_row1b_reference": {
+      "raw_sumnz": 26.9999978991791,
+      "sumnz": -2.1008209003525735e-6,
+      "ala_before": -9.60885486042309,
+      "sel_er": -9.608854860423092,
+      "sel_dr": 3.817630087460016,
+      "sum_er": 4788.24424698882,
+      "sum_dr": 138.72706347064508
+    }
+  },
+  "conclusion": {
+    "decisive_result": "The active-tuple handoff repairs only the particle-number symptom at row 1B: raw_sumnz moves from 27.907174761272760 to 26.999999792641336, close to the CPU guarded 26.9999978991791. Strict rows still reject at row 1B and the stop tail worsens to 100N because ala_before, selected er/dr, and aggregate sum_er/sum_dr remain on the opt-in trajectory.",
+    "blocked_source_boundary": "HFB-155 cannot make the tuple CPU-compatible by atomically handing off the existing HFB-154 tuple. The missing owner is upstream of tuple handoff: the producer of CPU-compatible selected er/dr/current-lambda source values and aggregate sum_er/sum_dr before the tuple is built.",
+    "next_split": "Implement or classify the resident selected er/dr/current-lambda tuple producer before HFB-154 tuple construction. Do not repeat PN-only, aggregate-only, local scalar, ALambda-only, host allhfb, or broad full-column QP-D2H variants."
+  }
+}
