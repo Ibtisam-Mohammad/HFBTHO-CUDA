@@ -1,0 +1,130 @@
+{
+  "issue": "HFB-167",
+  "created_utc": "2026-05-04T09:20:00Z",
+  "base_commit": "552c4b596530a83f70c6dcaffe7d525cec576b8c",
+  "decision": "park_constrained_non_promoted_boundary",
+  "policy_outcome": {
+    "authorize_broader_resident_hfbdiag_current_lambda_refactor_now": false,
+    "relax_named_source_authority_constraint_now": false,
+    "park_cr51_wel_selected_path": true,
+    "route_future_residency_work_elsewhere": true
+  },
+  "decision_scope": {
+    "path": "cr51_d1s_n08_blockn_specific",
+    "physics_branch": "Cr51 D1S WEL selected blocking",
+    "question": "Choose whether to authorize a source-authority exception or park the constrained Cr51 WEL selected path.",
+    "selected_policy": "Do not authorize a source-authority exception in this issue. Keep the path as a reviewed constrained non-promoted boundary and route near-term Gogny residency work to other candidates."
+  },
+  "evidence_reviewed": [
+    {
+      "issue": "HFB-163",
+      "metadata": "metadata/hfb163_active_tuple_source_blocker.json",
+      "classification": "HFB-154 active tuple source is downstream of current-lambda and selected scalar fill; no safe local source repair"
+    },
+    {
+      "issue": "HFB-164",
+      "metadata": "metadata/hfb164_current_lambda_prefill_blocker.json",
+      "classification": "current-lambda pre-fill boundary is a consumer of the previous ALambda commit, not an independent CPU-compatible producer"
+    },
+    {
+      "issue": "HFB-165",
+      "metadata": "metadata/hfb165_coherent_wel_trajectory_blocker.json",
+      "classification": "coherent WEL active-fill/current-lambda owner has no legal source hook under current constraints"
+    },
+    {
+      "issue": "HFB-166",
+      "metadata": "metadata/hfb166_wel_selected_boundary_review.json",
+      "classification": "Cr51 WEL selected path reviewed as constrained non-promoted boundary"
+    }
+  ],
+  "rationale": {
+    "source_authority_exhausted_under_current_constraints": true,
+    "data_model_cycle": "Pre-fill has only previously committed ala(it); WEL active fill creates er/dr/uk, selected PN/Eqp, aggregate sums, and raw_sumnz/sumnz from HFBdiag metadata plus incoming al; ALambda consumes that tuple to commit the next ala(it).",
+    "row1b_gap_remains": {
+      "optin": {
+        "raw_sumnz": 27.907174761272753,
+        "sumnz": 0.9071747612727528,
+        "ala_before": -9.608848877895614,
+        "sel_er": -9.608848877895614,
+        "sel_dr": 3.8176355146583223,
+        "sum_er": 4788.244252968107,
+        "sum_dr": 138.72697022144925
+      },
+      "cpu_guarded_required": {
+        "raw_sumnz": 26.9999978991791,
+        "sumnz": -2.1008209003525735e-06,
+        "ala_before": -9.60885486042309,
+        "sel_er": -9.608854860423092,
+        "sel_dr": 3.817630087460016,
+        "sum_er": 4788.24424698882,
+        "sum_dr": 138.72706347064508
+      }
+    },
+    "why_not_authorize_refactor_now": "The blocker chain identifies that a legitimate repair would be a broader first-authoritative resident HFBdiag/current-lambda trajectory refactor, not a local Cr51 WEL patch. HFB-167 is a governance routing decision, not a design approval with implementation scope, staffing, and validation budget for that refactor.",
+    "why_not_relax_one_constraint_now": "No single source-authority relaxation is selected as physics-policy acceptable in this issue. Each named relaxation would change the promotion evidence class and needs its own explicit implementation issue and validation contract before use."
+  },
+  "source_authority_constraints": {
+    "remain_disallowed": [
+      "host allhfb",
+      "broad full-column QP D2H",
+      "CPU DSYEVD shadow/source",
+      "local HFBdiag scalar substitution",
+      "downstream tuple-store substitution",
+      "PN-only repair",
+      "aggregate-only sync",
+      "row-energy patch",
+      "convergence patch",
+      "another ALambda consumer-only variant"
+    ],
+    "not_authorized_in_hfb167": [
+      "broader resident HFBdiag/current-lambda trajectory refactor",
+      "any named source-authority constraint relaxation"
+    ]
+  },
+  "routing": {
+    "do_not_create_new_cr51_wel_source_authority_implementation_issue": true,
+    "future_cr51_wel_work_allowed_only_if": "A later governance issue explicitly authorizes a broader resident HFBdiag/current-lambda trajectory refactor or relaxes exactly one named source-authority constraint with its own validation requirements.",
+    "near_term_residency_routing": "Route future Gogny residency work to candidates that are not blocked by the Cr51 WEL selected source-authority cycle."
+  },
+  "policy": {
+    "classification": "constrained_non_promoted_boundary",
+    "production_defaults_changed": false,
+    "guarded_cpu_behavior_changed": false,
+    "solver_behavior_changed": false,
+    "gpu_validation_rerun": false,
+    "promotion_status": "not_promoted",
+    "speedup_credit": false,
+    "residency_completion_credit": false,
+    "publication_credit": false,
+    "row_policy": "Cr51 WEL selected strict-row parity is not met and must not be used as default-GPU, publication, speedup, or residency-completion evidence."
+  },
+  "linear": {
+    "issue_id": "01732433-0d21-4f14-8042-cb633dd2724c",
+    "identifier": "HFB-167",
+    "title": "Governance decision: authorize or park Cr51 WEL source-authority exception"
+  },
+  "validation": {
+    "commands": [
+      {
+        "cmd": "git status --short && git log -4 --oneline",
+        "result": "clean workspace at 552c4b5 before evidence edits"
+      },
+      {
+        "cmd": "review metadata/hfb163_active_tuple_source_blocker.json, metadata/hfb164_current_lambda_prefill_blocker.json, metadata/hfb165_coherent_wel_trajectory_blocker.json, metadata/hfb166_wel_selected_boundary_review.json",
+        "result": "completed; policy decision recorded in this artifact"
+      },
+      {
+        "cmd": "python -m json.tool metadata/hfb167_cr51_wel_source_authority_policy.json",
+        "result": "passed"
+      },
+      {
+        "cmd": "python -m json.tool metadata/gogny_capability_ledger.json",
+        "result": "passed"
+      },
+      {
+        "cmd": "git diff --check",
+        "result": "passed"
+      }
+    ]
+  }
+}
