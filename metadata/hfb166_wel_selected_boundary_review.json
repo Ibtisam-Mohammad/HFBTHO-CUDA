@@ -1,0 +1,130 @@
+{
+  "issue": "HFB-166",
+  "created_utc": "2026-05-04T09:05:00Z",
+  "base_commit": "6c0b438",
+  "decision": "reviewed_non_promoted_boundary",
+  "boundary": "Cr51 D1S WEL selected blocking GPU residency path",
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head": "6c0b438"
+  },
+  "evidence_reviewed": [
+    {
+      "metadata": "metadata/hfb164_current_lambda_prefill_blocker.json",
+      "classification": "current-lambda pre-fill boundary is a consumer of the previous ALambda commit"
+    },
+    {
+      "metadata": "metadata/hfb165_coherent_wel_trajectory_blocker.json",
+      "classification": "coherent WEL active-fill/current-lambda owner has no legal source hook under current constraints"
+    },
+    {
+      "metadata": "metadata/hfb161_active_tuple_alambda_contract.json",
+      "classification": "resident active-tuple ALambda bridge implemented; source tuple remains upstream blocker"
+    },
+    {
+      "metadata": "metadata/hfb159_lambda_history_contract.json",
+      "classification": "disjoint resident lambda-history channel implemented; carries existing opt-in trajectory"
+    }
+  ],
+  "review_findings": {
+    "data_model_cycle": "The requested CPU-compatible tuple values are mutually dependent in the current reduced-residency data model. Pre-fill has only the previously committed ala(it); WEL active fill creates er/dr/uk, selected PN/Eqp, aggregate sums, and raw_sumnz/sumnz from HFBdiag metadata plus incoming al; ALambda then consumes that tuple to commit the next ala(it).",
+    "row1b_gap": {
+      "optin": {
+        "raw_sumnz": 27.907174761272753,
+        "sumnz": 0.9071747612727528,
+        "ala_before": -9.608848877895614,
+        "sel_er": -9.608848877895614,
+        "sel_dr": 3.8176355146583223,
+        "sum_er": 4788.244252968107,
+        "sum_dr": 138.72697022144925
+      },
+      "cpu_guarded": {
+        "raw_sumnz": 26.9999978991791,
+        "sumnz": -2.1008209003525735e-06,
+        "ala_before": -9.60885486042309,
+        "sel_er": -9.608854860423092,
+        "sel_dr": 3.817630087460016,
+        "sum_er": 4788.24424698882,
+        "sum_dr": 138.72706347064508
+      }
+    },
+    "legal_source_paths_exhausted": true
+  },
+  "source_authority_options_reviewed": [
+    {
+      "option": "local HFBdiag scalar substitution",
+      "decision": "not_allowed",
+      "reason": "Replacing al at HFBdiag entry would directly override the committed current-lambda trajectory rather than repair its resident source."
+    },
+    {
+      "option": "downstream tuple-store substitution",
+      "decision": "not_allowed",
+      "reason": "Changing HFB-154/HFB-159 er/dr/uk, selected PN/Eqp, sums, or raw_sumnz after fill repeats rejected handoff/tuple repairs and is downstream of the first producer."
+    },
+    {
+      "option": "PN-only or aggregate-only repair",
+      "decision": "not_allowed",
+      "reason": "HFB-145, HFB-151, and HFB-155 show particle number can be moved near CPU while ala_before, selected er/dr, and aggregate source values remain on the opt-in trajectory."
+    },
+    {
+      "option": "ALambda consumer-only variant",
+      "decision": "not_allowed",
+      "reason": "HFB-161 already consumes the resident er/dr tuple in CPU order with selected blocked override; it remains downstream of the bad tuple."
+    },
+    {
+      "option": "CPU DSYEVD shadow/source",
+      "decision": "not_allowed",
+      "reason": "This would reintroduce a CPU eigensolver source for the selected path and is excluded from reduced-residency promotion evidence."
+    },
+    {
+      "option": "host allhfb or broad full-column QP D2H",
+      "decision": "not_allowed",
+      "reason": "This would restore the broad host QP reconstruction path explicitly excluded by the residency contract."
+    },
+    {
+      "option": "broader resident HFBdiag trajectory refactor",
+      "decision": "defer_not_split",
+      "reason": "A legitimate repair would require a new design that owns the upstream HFBdiag/current-lambda trajectory as a first-authoritative resident algorithm, not a local Cr51 WEL scalar-fill patch. That is outside the current constrained issue series."
+    }
+  ],
+  "policy": {
+    "classification": "constrained_non_promoted_boundary",
+    "production_defaults_changed": false,
+    "guarded_cpu_behavior_changed": false,
+    "gpu_validation_rerun": false,
+    "promotion_status": "not_promoted",
+    "speedup_credit": false,
+    "residency_completion_credit": false,
+    "row_policy": "strict-row parity is not met for the Cr51 WEL selected opt-in path; do not use this path as publication or default-GPU evidence.",
+    "allowed_future_work": "A future implementation may proceed only if governance explicitly relaxes one source-authority constraint or approves a broader resident HFBdiag/current-lambda trajectory refactor with its own validation issue."
+  },
+  "linear": {
+    "issue_id": "3391c668-2a15-4dbc-a11e-33e4a94a9bcf",
+    "identifier": "HFB-166",
+    "title": "Review Cr51 WEL selected trajectory as constrained non-promoted boundary"
+  },
+  "validation": {
+    "commands": [
+      {
+        "cmd": "git status --short && git log -3 --oneline",
+        "result": "clean workspace at 6c0b438 before evidence edits"
+      },
+      {
+        "cmd": "sed source/evidence review of HFB-164 and HFB-165 blockers plus roadmap/ledger context",
+        "result": "completed; decision recorded in this artifact"
+      },
+      {
+        "cmd": "python -m json.tool metadata/hfb166_wel_selected_boundary_review.json",
+        "result": "passed"
+      },
+      {
+        "cmd": "python -m json.tool metadata/gogny_capability_ledger.json",
+        "result": "passed"
+      },
+      {
+        "cmd": "git diff --check",
+        "result": "passed"
+      }
+    ]
+  }
+}

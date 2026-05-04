@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-165",
-  "updated_utc": "2026-05-04T08:55:00Z",
+  "latest_issue": "HFB-166",
+  "updated_utc": "2026-05-04T09:05:00Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -168,6 +168,11 @@
     "classification": "coherent WEL active-fill/current-lambda owner has no legal source hook under current constraints",
     "next_issue": "HFB-166",
     "summary": "HFB-165 inspected the current source at clean commit `6e9e9d6` and did not change solver behavior. The requested coherent WEL active-fill/current-lambda owner cannot be implemented as a safe local slice under the current constraints: pre-fill only has the previously committed `ala(it)`; selected active fill creates `erhfb/drhfb/uk`, selected PN/Eqp, aggregate sums, and `raw_sumnz/sumnz` from HFBdiag PN/Eqp metadata plus incoming `al`; HFB-154/HFB-159 copy the already-produced values; and HFB-161 already consumes resident er/dr in CPU order with the selected blocked override. Correcting row `1B` would require one of the excluded source-authority changes: local HFBdiag scalar substitution, downstream tuple-store substitution, PN-only/aggregate-only repair, another ALambda consumer-only variant, CPU DSYEVD shadow/source, host `allhfb`, or broad full-column QP D2H. HFB-166 is the next split for governance review: classify the Cr51 WEL selected path as constrained non-promoted, or explicitly relax one source-authority constraint for a future implementation."
+  },
+  "latest_hfb166_evidence": {
+    "metadata": "metadata/hfb166_wel_selected_boundary_review.json",
+    "classification": "Cr51 WEL selected path reviewed as constrained non-promoted boundary",
+    "summary": "HFB-166 reviews the HFB-164/HFB-165 source blockers and classifies the Cr51 D1S WEL selected blocking GPU residency path as a constrained non-promoted boundary under the current source-authority rules. No solver behavior changed and no GPU validation was rerun. The review confirms that the row-1B gap cannot be repaired by a local patch without one of the excluded source-authority changes: local HFBdiag scalar substitution, downstream tuple-store substitution, PN-only/aggregate-only repair, ALambda consumer-only variant, CPU DSYEVD shadow/source, host allhfb, or broad full-column QP D2H. This path must not count as default-GPU, publication, speedup, or residency-completion evidence unless governance later authorizes a broader resident HFBdiag/current-lambda trajectory refactor or explicitly relaxes one source-authority constraint."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",
