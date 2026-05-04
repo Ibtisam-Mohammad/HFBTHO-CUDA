@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-141",
-  "updated_utc": "2026-05-04T05:45:00Z",
+  "latest_issue": "HFB-143",
+  "updated_utc": "2026-05-04T06:05:00Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -81,6 +81,11 @@
     "metadata": "metadata/hfb141_hfbdiag_metadata_owner_blocker.json",
     "classification": "requested HFBdiag per-block metadata producer boundary is too early and lacks active-order/global selected tuple dependencies; split to HFB-142",
     "summary": "HFB-141 inspected the clean current source at `646471b` and the requested producer boundary around `code/src/hfbtho_gpu_hfbdiag.cu::k_compute_store_qp_block_metadata` plus `code/src/hfbtho_gpu_bridge.f90` narrow wrappers. No solver code changed. The per-block kernel only receives one block's eigenvectors/eigenvalues and writes block-order `d_pn_all[qp_offset+k]` / `d_qp_eval_all[qp_offset+k]`; the wrapper preserves that same block-order signature. It does not know active-order `kl`, `KpwiPo/KqpPo`, selected `blok1k2d`, the post-scoring WEL selected state, pairing-window inclusion, global `raw_sumnz/sumnz`, aggregate sums/squares, or `ala/alast` timing. The existing HFB-109 active-order pack is host rebuilt and H2D copied after solver filtering, while the downstream owner attempt was already rejected. Therefore HFB-141 records a source-level blocker instead of adding another probe-only branch. HFB-142 was created as the narrower implementation split: publish the resident active-order selected tuple after the solver has a CPU-compatible active map and selected state, but before ALambda, row-energy, and convergence consume it, preserving production defaults, guarded CPU behavior, reduced QP bridge shape, no host allhfb, and no broad full-column QP reconstruction."
+  },
+  "latest_hfb143_evidence": {
+    "metadata": "metadata/hfb143_active_tuple_publisher_blocker.json",
+    "classification": "active-order selected tuple publisher boundary can forward resident PN/Eqp but the resident selected source is already non-CPU-compatible; split to HFB-144",
+    "summary": "HFB-143 implemented the smallest default-off active-order selected tuple publisher before ALambda, row-energy, and convergence, validated it, and reverted the source because it is a falsifier rather than a repair. `git diff --check` passed and `make -C code/src all USE_GPU=1 -B` passed with existing CUDA warnings. Guarded Cr51 stayed clean (`106/106`, tail `42N`, energy diff `0`, `9.4 s`, H2D/D2H `0.000/0.000 MiB`). The HFB-143 opt-in ended solver-clean but is rejected: `108/106` rows, first diff line `64` / row `1B` (`si=1.09046364`, energy `-511.190112` versus CPU `si=1.09045831`, energy `-511.190010`), tail `44N` versus CPU/guarded `42N`, current neutron `lambda_ala=-10.618856` versus CPU `-10.577819`, final `lambda_alast` and printed final total/finite-range/pairing components clean, `24.8 s`, H2D/D2H `9.717/1.880 MiB`, and no fatal/NaN/CUDA/cuSOLVER markers. The active publisher marker at iter=2 inner=20 proves the blocked source is upstream of active-order publication: it caches and republishes resident `PN=0.9696324160173975`, `Eqp=3.6489570438407695`, leaving `raw_sumnz=27.939264918079960` and `sumnz=0.9392649180799602`, while CPU/guarded row `1B` needs `raw_sumnz=26.9999978991791` and `sumnz=-2.1008209003525735e-06`. Full-column QP D2H remains collapsed (`hfbdiag.qp_u/v_columns` each `0.019 MiB/17x`), and the Cr50 shared-path smoke ended solver-clean (`15.9 s`, H2D/D2H `0.181/16.204 MiB`, no reference rows for the manifest data-copy case). HFB-144 is the next source-level split for the resident selected-block occupation/current-lambda producer that creates CPU-compatible selected PN/Eqp/er/dr/uk and aggregate raw_sumnz/sumnz before any active-order publisher or ALambda consumer sees the tuple."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",

@@ -1,0 +1,204 @@
+{
+  "issue": "HFB-143",
+  "title": "Implement resident active-order selected tuple publisher before ALambda",
+  "status": "blocked_after_validated_default_off_slice",
+  "created_utc": "2026-05-04T06:05:00Z",
+  "base_commit": "4eaf8c938ce5acbf55d6c4bef425165e4f3748b8",
+  "rebuilt_executable_sha256": "f4c7cb017903d0068709338fb6a95d7da446248773fa7a075fdc540058955f02",
+  "source_slice": {
+    "implemented_then_reverted": true,
+    "reason_reverted": "The default-off source slice was valid as a falsifier but did not repair the selected trajectory. Leaving it in source would add another rejected opt-in path rather than the requested owner.",
+    "flag": "HFBTHO_BLOCK_HFBDIAG_WEL_ACTIVE_TUPLE_PUBLISHER=1",
+    "files_touched_during_slice": [
+      "code/src/hfbtho_gpu_reductions.cu",
+      "code/src/hfbtho_gpu_bridge.f90",
+      "code/src/hfbtho_solver.f90"
+    ],
+    "attempted_boundary": "Cache the resident selected block-order PN/Eqp before the existing active-order host pack overwrites d_qp_pn_active/d_qp_eval_active, then republish those two resident scalars into the active selected slot before device ALambda/current-lambda consumers.",
+    "trace_marker": "[HFB143_ACTIVE_TUPLE_PUBLISHER]",
+    "transfer_labels": [
+      "hfb143.selected_active.cache",
+      "hfb143.selected_active.publish"
+    ],
+    "restored_after_validation": [
+      "code/src/hfbtho_gpu",
+      "code/src/hfbtho_gpu_bridge.f90",
+      "code/src/hfbtho_gpu_reductions.cu",
+      "code/src/hfbtho_solver.f90"
+    ]
+  },
+  "validation": {
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "build": {
+      "command": "make -C code/src all USE_GPU=1 -B",
+      "result": "passed",
+      "notes": "Existing CUDA unused-variable warnings only."
+    },
+    "guarded_cr51": {
+      "command": "python tools/gpu_serial_run.py --name hfb143-active-tuple-publisher-cr51-guarded -- env HFBTHO_GOGNY_RESIDENCY_TRACE=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb143_active_tuple_publisher_cr51_guarded_20260504",
+      "run_dir": "audit_runs/hfb143_active_tuple_publisher_cr51_guarded_20260504/gpu-audit/cr51_d1s_n08_blockn_specific",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 9.4,
+      "rows": "106/106",
+      "row_status": 0,
+      "tail": "42N",
+      "energy_diff": 0,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "gpu_shape": "bursty"
+    },
+    "optin_cr51": {
+      "command_summary": "python tools/gpu_serial_run.py --name hfb143-active-tuple-publisher-cr51-optin -- env <HFB-109 opt-in stack plus HFBTHO_BLOCK_HFBDIAG_WEL_ACTIVE_TUPLE_PUBLISHER=1> python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb91_posthfb100_cr51_blockn_cpu_20260502/cpu-gogny --output-root audit_runs/hfb143_active_tuple_publisher_cr51_optin_20260504",
+      "run_dir": "audit_runs/hfb143_active_tuple_publisher_cr51_optin_20260504/gpu-audit/cr51_d1s_n08_blockn_specific",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 24.8,
+      "rows": "108/106",
+      "row_status": 1,
+      "first_diff": {
+        "line": 64,
+        "row": "1B",
+        "cpu_si": 1.09045831,
+        "gpu_si": 1.09046364,
+        "cpu_energy": -511.190010,
+        "gpu_energy": -511.190112
+      },
+      "tail": {
+        "cpu": "42N",
+        "optin": "44N"
+      },
+      "final_lambda": {
+        "cpu_lambda_ala_n": -10.577819,
+        "optin_lambda_ala_n": -10.618856,
+        "cpu_lambda_alast_n": -12.605196,
+        "optin_lambda_alast_n": -12.605196,
+        "proton_lambda_ala": -15.762019,
+        "proton_lambda_alast": -15.762019
+      },
+      "final_observables_components": {
+        "energy_diff": 0,
+        "finite_range_direct": "matches printed CPU value -2862.382776",
+        "finite_range_exchange": "matches printed CPU value -146.149804",
+        "finite_range_total": "matches printed CPU value -3008.532580",
+        "finite_range_pairing": "matches printed CPU value -6.708599",
+        "pairing_energy": "matches printed CPU value -6.708599",
+        "current_lambda_ala_n_is_not_clean": true
+      },
+      "transfers": {
+        "h2d_mib": 9.717,
+        "d2h_mib": 1.880,
+        "top_transfer_1": "H2D:hfb101.pack_geometry.qhla:2.0MiB/1x",
+        "top_transfer_2": "H2D:hfb101.pack_geometry.fi2d:2.0MiB/1x",
+        "top_transfer_3": "H2D:hfb101.pack_geometry.fi1z:2.0MiB/1x",
+        "qp_bridge_shape": {
+          "hfbdiag.qp_v_columns": "0.019 MiB/17x",
+          "hfbdiag.qp_u_columns": "0.019 MiB/17x",
+          "hfb109.active_qp_scalar.pn": "0.329 MiB/261x",
+          "hfb109.active_qp_scalar.eval": "0.329 MiB/261x",
+          "hfb101.selected_qp_column_v": "0.032 MiB/260x",
+          "hfb101.selected_qp_column_u": "0.032 MiB/260x",
+          "hfb143.selected_active.cache": "0.003 MiB/216x",
+          "hfb143.selected_active.publish": "0.003 MiB/216x"
+        }
+      },
+      "markers": {
+        "fatal": false,
+        "nan": false,
+        "cuda_error": false,
+        "cusolver_error": false,
+        "residency_marker": "HFB143_ACTIVE_TUPLE_PUBLISHER emitted with enabled=T, cache_valid=T, device_source_valid=T, device_alambda=T, use_device=T, qp_sync=T, no_takeover_metadata=T, full_columns_d2h=F"
+      }
+    },
+    "cr50_smoke": {
+      "invalid_first_command": "python tools/gpu_serial_run.py --name hfb143-active-tuple-publisher-cr50-smoke -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb143_active_tuple_publisher_cr50_smoke_20260504",
+      "invalid_first_command_result": "unknown case(s): cr50_d1s_n08_nocoul; no solver run",
+      "command": "python tools/gpu_serial_run.py --name hfb143-active-tuple-publisher-cr50-smoke -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_nocoul_data --mode gpu-audit --output-root audit_runs/hfb143_active_tuple_publisher_cr50_smoke_20260504",
+      "run_dir": "audit_runs/hfb143_active_tuple_publisher_cr50_smoke_20260504/gpu-audit/cr50_d1s_n08_nocoul_data",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.9,
+      "rows": "60/0",
+      "row_status": "no_reference",
+      "h2d_mib": 0.181,
+      "d2h_mib": 16.204,
+      "top_transfers": [
+        "D2H:densit.ro:1.5MiB/60x",
+        "D2H:densit.tau:1.5MiB/60x",
+        "D2H:densit.dro:1.5MiB/60x"
+      ]
+    }
+  },
+  "decisive_trace": {
+    "run_log": "audit_runs/hfb143_active_tuple_publisher_cr51_optin_20260504/gpu-audit/cr51_d1s_n08_blockn_specific/run.log",
+    "line_stage0_iter2_inner20": 4803,
+    "line_stage2_iter2_inner20": 4808,
+    "stage0": {
+      "iter": 2,
+      "inner": 20,
+      "kl": 165,
+      "active_idx": 67,
+      "qmeta_offset": 1,
+      "selected": 2,
+      "blok_idx": 67,
+      "cached_pn": 0.9696324160173975,
+      "cached_eval": 3.6489570438407695,
+      "source_pn": 0.9696324160173975,
+      "source_eval": 3.6489570438407695,
+      "sumnz": 27.93926491807996,
+      "raw_sumnz": 54.93926491807996,
+      "ala_before": -9.776692330203105
+    },
+    "stage2": {
+      "iter": 2,
+      "inner": 20,
+      "published_pn": 0.9696324160173975,
+      "published_eval": 3.6489570438407695,
+      "host_pack_pn": 0.4999999999999995,
+      "host_pack_eval": 3.6489570438407695,
+      "sumnz": 0.9392649180799602,
+      "raw_sumnz": 27.93926491807996,
+      "ala_before": -9.776692330203105
+    },
+    "cpu_guarded_row1b_target": {
+      "raw_sumnz": 26.9999978991791,
+      "sumnz": -2.1008209003525735e-06,
+      "sel_er": -9.608854860423092,
+      "sel_dr": 3.817630087460016,
+      "sel_uk": 0.5000000000000003,
+      "tail": "42N"
+    }
+  },
+  "source_level_blocker": {
+    "blocked_symbol_path": [
+      "code/src/hfbtho_solver.f90 active-order tuple publish boundary",
+      "code/src/hfbtho_gpu_bridge.f90 gpu_qp_cache_selected_active_scalar_metadata / gpu_qp_publish_cached_selected_active_scalar_metadata attempted wrappers",
+      "code/src/hfbtho_gpu_reductions.cu attempted resident PN/Eqp cache/publish helpers"
+    ],
+    "why_this_slice_cannot_repair": "The active-order publisher can only forward the resident selected PN/Eqp source it receives. That resident source is already non-CPU-compatible: it carries nearly full occupation PN=0.969632416 at iter=2 inner=20 and leaves raw_sumnz=27.939264918079960 after the publish, while CPU/guarded row 1B requires the half-occupied selected state and raw_sumnz=26.9999978991791. Therefore the missing owner is upstream of active-order publication and ALambda consumption.",
+    "missing_resident_dependency": "A resident selected-block occupation/current-lambda producer that computes the CPU-compatible selected PN/Eqp/er/dr/uk and aggregate raw_sumnz/sumnz from the selected block trajectory before active-order publication.",
+    "excluded_repairs": [
+      "host allhfb reconstruction",
+      "broad full-column QP D2H",
+      "another selected scalar formula",
+      "ALambda-only ordering or reduction-order variants",
+      "aggregate-only sync",
+      "row-energy-only substitution",
+      "stop-lambda-only policy"
+    ],
+    "child_issue": {
+      "identifier": "HFB-144",
+      "id": "b491d807-e1cf-4a8a-a6db-e5928688b10d",
+      "title": "Implement resident selected-block occupation/current-lambda producer",
+      "url": "https://linear.app/hfbtho-gpu/issue/HFB-144/implement-resident-selected-block-occupationcurrent-lambda-producer"
+    }
+  },
+  "linear": {
+    "issue": "HFB-143",
+    "id": "69959a2a-7fef-41ad-a773-3e09f20086b1",
+    "next_state": "Blocked"
+  }
+}
