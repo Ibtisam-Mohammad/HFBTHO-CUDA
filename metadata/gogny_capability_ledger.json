@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-109",
-  "updated_utc": "2026-05-04T05:30:00Z",
+  "latest_issue": "HFB-141",
+  "updated_utc": "2026-05-04T05:45:00Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -76,6 +76,11 @@
     "metadata": "metadata/hfb109_selected_trajectory_owner_rejection.json",
     "classification": "default-off selected trajectory owner slice rejected; source-level owner moves upstream to HFBdiag metadata/current-lambda producer",
     "summary": "HFB-109 implemented the requested smallest default-off selected trajectory owner slice from base b19f4cd, validated it, and reverted the source because the active owner worsened the representative Cr51 WEL selected-block path. `git diff --check` and `make -C code/src all USE_GPU=1 -B` passed with existing CUDA warnings. Guarded Cr51 stayed clean (`106/106`, tail `42N`, `9.2 s`, H2D/D2H `0.000/0.000 MiB`, no fatal/NaN/CUDA/cuSOLVER markers). The active owner opt-in ended solver-clean but is rejected: `130/106` rows, first diff line `64` / row `1B` (`si=1.09046364`, energy `-511.190112` versus CPU `si=1.09045831`, energy `-511.190010`), tail `66N` versus CPU/guarded `42N`, current neutron `lambda_ala=-11.139278` versus CPU `-10.577819`, final-observable max diff `5.615e-01`, `32.2 s` versus CPU `9.2 s`, H2D/D2H `9.919/2.792 MiB`, and full-column QP D2H remains collapsed (`hfbdiag.qp_u/v_columns` each `0.019 MiB/17x`). The decisive active marker at iter=2 inner=20 has `trajectory_owner=T`, selected raw/alambda tuple present, but aggregate sync publishes `raw_sumnz_after=26.060735254010375` and `sumnz_after=-0.9392647459896251`, far from the CPU guarded row-1B reference `raw_sumnz=26.9999978991791`; this proves selected scalar/ALambda/repack ownership is too late. The source-level blocker is now split to HFB-141 for the resident HFBdiag selected-block metadata/current-lambda producer (`k_compute_store_qp_block_metadata` and the narrow `gpu_diagonalize_brin_block_device_metadata`/`gpu_qp_selected_*` bridge), not another scalar, PN, aggregate, ALambda-order, refine-reset, row-energy, stop-lambda, host-allhfb, or broad full-column QP-D2H probe."
+  },
+  "latest_hfb141_evidence": {
+    "metadata": "metadata/hfb141_hfbdiag_metadata_owner_blocker.json",
+    "classification": "requested HFBdiag per-block metadata producer boundary is too early and lacks active-order/global selected tuple dependencies; split to HFB-142",
+    "summary": "HFB-141 inspected the clean current source at `646471b` and the requested producer boundary around `code/src/hfbtho_gpu_hfbdiag.cu::k_compute_store_qp_block_metadata` plus `code/src/hfbtho_gpu_bridge.f90` narrow wrappers. No solver code changed. The per-block kernel only receives one block's eigenvectors/eigenvalues and writes block-order `d_pn_all[qp_offset+k]` / `d_qp_eval_all[qp_offset+k]`; the wrapper preserves that same block-order signature. It does not know active-order `kl`, `KpwiPo/KqpPo`, selected `blok1k2d`, the post-scoring WEL selected state, pairing-window inclusion, global `raw_sumnz/sumnz`, aggregate sums/squares, or `ala/alast` timing. The existing HFB-109 active-order pack is host rebuilt and H2D copied after solver filtering, while the downstream owner attempt was already rejected. Therefore HFB-141 records a source-level blocker instead of adding another probe-only branch. HFB-142 was created as the narrower implementation split: publish the resident active-order selected tuple after the solver has a CPU-compatible active map and selected state, but before ALambda, row-energy, and convergence consume it, preserving production defaults, guarded CPU behavior, reduced QP bridge shape, no host allhfb, and no broad full-column QP reconstruction."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",

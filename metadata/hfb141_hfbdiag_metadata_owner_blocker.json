@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-141",
+  "created_utc": "2026-05-04T05:45:00Z",
+  "status": "source_level_blocker_split",
+  "base_commit": "646471b",
+  "workspace_precheck": {
+    "command": "git status --short && git rev-parse --short HEAD",
+    "status_short": "",
+    "head": "646471b"
+  },
+  "summary": "The requested HFBdiag selected-block metadata/current-lambda producer cannot be implemented safely at the k_compute_store_qp_block_metadata or narrow gpu_diagonalize_brin_block_device_metadata wrapper boundary. That boundary owns block-order PN/Eqp extraction from a single diagonalized block, while the CPU-compatible Cr51 WEL selected tuple is active-order and depends on solver-side active filtering, selected blocked-state scoring, global particle-number aggregation, and ALambda timing that are not resident inputs to the per-block metadata kernel.",
+  "inspected_source": [
+    {
+      "file": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "lines": "408-429",
+      "symbol": "k_compute_store_qp_block_metadata",
+      "observed_inputs": [
+        "nd",
+        "qp_offset",
+        "d_eigenvectors for one block",
+        "d_eigenvalues for one block",
+        "d_pn_all",
+        "d_qp_eval_all"
+      ],
+      "observed_outputs": [
+        "d_pn_all[qp_offset + k]",
+        "d_qp_eval_all[qp_offset + k]"
+      ],
+      "boundary_classification": "block_order_qp_scalar_metadata_only"
+    },
+    {
+      "file": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "lines": "557-654",
+      "symbol": "gpu_diagonalize_brin_block_device_metadata_cached",
+      "observed_behavior": "Builds one HFB block from resident brin with scalar al, runs cuSOLVER Dsyevd, stores block-order PN/Eqp metadata, and optionally extracts V/U block columns into persistent resident buffers.",
+      "boundary_classification": "single_block_diagonalization_and_block_order_metadata"
+    },
+    {
+      "file": "code/src/hfbtho_gpu_bridge.f90",
+      "lines": "726-756",
+      "symbol": "gpu_diagonalize_brin_block_device_metadata",
+      "observed_behavior": "Fortran wrapper preserves the same narrow signature: block dimensions, brin pointer, scalar al, block-order qp_offset, and optional V/U uv_offset."
+    },
+    {
+      "file": "code/src/hfbtho_gpu_bridge.f90",
+      "lines": "774-806",
+      "symbol": "gpu_qp_selected_column_shadow",
+      "observed_behavior": "D2H shadow for one selected block-order column and one PN/Eqp scalar; useful for diagnostics but not a resident active-order owner."
+    },
+    {
+      "file": "code/src/hfbtho_gpu_bridge.f90",
+      "lines": "859-908",
+      "symbols": [
+        "gpu_qp_alambda_zero_temp_metadata",
+        "gpu_qp_selected_blocking_scalar_metadata"
+      ],
+      "observed_behavior": "Consumers reduce an already-published resident tuple; they do not construct the active-order selected trajectory."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "lines": "5496-5582",
+      "symbol_or_region": "HFB109 active-order QP scalar pack",
+      "observed_behavior": "Reconstructs active-order PN/Eqp from host erhfb/drhfb/uk and H2D copies it to d_qp_pn_active/d_qp_eval_active. This is downstream of active filtering and is not the resident HFBdiag producer requested by HFB-141."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "lines": "5631-5910",
+      "symbol_or_region": "ALambda, row-1B consumer trace, and device ALambda gate",
+      "observed_behavior": "Consumes active-order er/dr/uk, raw_sumnz/sumnz, selected blok1k2d, and lambda timing after the solver loop has completed active filtering and selected-state scoring."
+    }
+  ],
+  "missing_dependencies_at_requested_boundary": [
+    {
+      "dependency": "active-order state index kl and KqpPo/KpwiPo mapping",
+      "why_needed": "ALambda and row-energy consume the selected tuple in active-state order, not block-order qp_offset+k order.",
+      "why_missing": "The per-block metadata kernel runs before the solver applies the pairing-window predicate and increments kl."
+    },
+    {
+      "dependency": "selected blocked active index blok1k2d and selected state after scoring",
+      "why_needed": "The Cr51 WEL row-1B trajectory depends on the selected blocked state and selected active index.",
+      "why_missing": "Selected-state scoring and blok1k2d assignment are solver-side decisions made after block metadata is produced."
+    },
+    {
+      "dependency": "pairing-window predicate and finite-range active inclusion semantics",
+      "why_needed": "raw_sumnz/sumnz and aggregate sums include only active states under the CPU pairing-window semantics.",
+      "why_missing": "k_compute_store_qp_block_metadata does not receive pwi, cutoff_tol, finite_range, basis_HFODD, f_T, or the derived lpr_pwi decision."
+    },
+    {
+      "dependency": "global raw_sumnz/sumnz and aggregate sums/squares",
+      "why_needed": "HFB-101/HFB-109 evidence shows row 1B is already wrong at raw_sumnz/sumnz and aggregate selected er/dr/uk before downstream ALambda consumers.",
+      "why_missing": "The kernel sees one block only and cannot aggregate over all active states and both selected/nonselected block contributions."
+    },
+    {
+      "dependency": "current/final ala/alast timing semantics",
+      "why_needed": "The accepted tuple must be consumed consistently by ALambda, row-energy, and convergence, including current/final lambda_ala and lambda_alast timing.",
+      "why_missing": "The HFBdiag metadata wrapper receives only scalar al for block construction; it does not own ala(it), alast(it), ALambda search state, or convergence timing."
+    }
+  ],
+  "why_no_code_change_was_made": [
+    "Adding selected tuple publication inside k_compute_store_qp_block_metadata would require inventing active-order and global aggregate data that are not available at that boundary.",
+    "Extending gpu_diagonalize_brin_block_device_metadata with host active maps at this point would still not know selected scoring or global raw_sumnz/sumnz until after the solver active-state loop.",
+    "Reusing the existing HFB109 active-order pack would continue the rejected downstream host-rebuilt H2D path and would not satisfy the HFB-141 resident HFBdiag producer scope.",
+    "Restoring host allhfb or broad full-column QP reconstruction is explicitly out of scope and would not be residency evidence."
+  ],
+  "next_owner_split": {
+    "identifier": "HFB-142",
+    "id": "191f8843-82e2-40af-83ae-02bd3ff95cd0",
+    "title": "Implement resident active-order selected tuple publisher before ALambda",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-142/implement-resident-active-order-selected-tuple-publisher-before",
+    "scope": "Implement the narrower resident owner after the solver has a CPU-compatible active-order map and selected state, but before ALambda, row-energy, and convergence consume the tuple.",
+    "expected_slice": [
+      "Publish active-order selected Eqp/PN/er/dr/uk from resident block-order metadata using an explicit active map.",
+      "Publish raw_sumnz/sumnz and aggregate sums/squares coherently with the selected tuple.",
+      "Preserve reduced QP bridge shape, production defaults, guarded CPU behavior, no host allhfb reconstruction, and no broad full-column QP D2H.",
+      "Audit any small active-index map transfer separately from full QP data movement."
+    ]
+  },
+  "validation": {
+    "code_changed": false,
+    "diff_check": "passed",
+    "build": "not_run_no_compiled_code_changed",
+    "gpu_validation": "not_run_no_solver_behavior_changed",
+    "reason": "This turn records a source-level blocker and split, not a compiled implementation."
+  }
+}
