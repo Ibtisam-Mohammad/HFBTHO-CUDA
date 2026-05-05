@@ -646,6 +646,23 @@ choose exactly one policy outcome before any repair: authorize a broader device-
 park HFB-91 as a constrained non-promoted CPU-owned fallback boundary, or authorize only a strict-row policy boundary
 that bars speedup/default/residency/automatic-scan claims.
 
+2026-05-05 HFB-204 HFB-91 blocking governance decision: tracked machine-readable evidence is in
+`metadata/hfb204_hfb91_blocking_governance_decision.json`. No solver code changed, no GPU validation was run, and no child
+repair issue was created. The selected outcome is to park HFB-91 odd-A/odd-odd blocking full residency as a constrained
+non-promoted CPU-owned fallback boundary under current source-authority rules. HFB-200 and HFB-202 remain branch-local
+fallback correctness evidence only: strict rows and final/components are clean with matching selected blocking, but markers
+stay host-owned (`field_path=host`, `pack_fallback=yes`, `brin=host`, `rkak=host`, `fields=host`, `broyden=cpu`). HFB-100
+remains the fail-closed CPU-owned guard for unsafe WEL-backed blocking device-HFB. The unsafe HFB-91 Cr51 device-owned
+path remains final/component clean but strict-row rejected (`191/106`, first visible split row `40B`), and HFB-91
+convergence plus Broyden-entry sync evidence shows the active blocker is real residual trajectory content before CPU
+Broyden, upstream residual-field producer drift, or the need for a consistently device-owned blocking residual/Broyden
+path. HFB-204 therefore does not authorize a broader device-owned blocking residual/Broyden owner and does not authorize a
+strict-row policy boundary for the unsafe device path. Future HFB-91 work may resume only through a new governance issue
+that explicitly authorizes a broader first-authoritative blocking residual/Broyden or residual-field owner, or relaxes one
+named source-authority constraint with validation gates. No GPU-resident blocking, automatic blocking readiness, default
+promotion, speedup, HFB-91 completion, HFB-108 progress, Cr51 WEL selected source-authority/current-lambda repair, broad
+odd-A/odd-odd campaign, or publication-readiness claim is accepted.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

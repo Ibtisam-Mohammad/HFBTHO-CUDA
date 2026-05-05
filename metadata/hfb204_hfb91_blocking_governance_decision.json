@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-204",
+  "title": "Governance decision: authorize or park HFB-91 blocking residency owner",
+  "updated_utc": "2026-05-05T19:05:00Z",
+  "classification": "HFB-91 blocking residency parked as constrained non-promoted CPU-owned fallback boundary",
+  "solver_source_changed": false,
+  "workflow_changed": false,
+  "gpu_validation_run": false,
+  "new_repair_issue_created": false,
+  "hfb108_progress_claimed": false,
+  "hfb91_completion_claimed": false,
+  "starting_commit": "3b91cc62f4e3",
+  "starting_git_status_short": "clean",
+  "reviewed_evidence": [
+    "metadata/hfb202_mn52_blockpn_current_refresh.json",
+    "metadata/hfb200_mn51_blockp_current_refresh.json",
+    "metadata/hfb100_blocking_rhorho_strict_row_gate.json",
+    "metadata/hfb91_convergence_row_tail_trace.json",
+    "metadata/hfb91_brin_cpu_entry_sync_probe.json",
+    "metadata/hfb101_selected_scalar_trajectory_blocker.json",
+    "metadata/hfb109_reactivation_design_inspection.json",
+    "metadata/hfb203_next_safe_post_mn52_blocking_target.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md HFB-91/HFB-100/HFB-101/HFB-109/HFB-200/HFB-202 entries",
+    "metadata/gogny_capability_ledger.json blocking capability entries",
+    "Linear state for HFB-91, HFB-101, HFB-109, and HFB-108"
+  ],
+  "linear_state_snapshot": {
+    "hfb91": {
+      "state": "Blocked",
+      "title": "Residency milestone: odd-A and odd-odd blocking full residency"
+    },
+    "hfb101": {
+      "state": "Blocked",
+      "title": "Implement device-owned blocking residual-field/Broyden producer"
+    },
+    "hfb108": {
+      "state": "Blocked",
+      "title": "Execute final all-Gogny publication promotion campaign"
+    },
+    "hfb109": {
+      "state": "Blocked",
+      "title": "Implement deterministic blocking selected-state/current-lambda trajectory"
+    }
+  },
+  "decision": {
+    "selected_outcome": "park_hfb91_full_blocking_residency_as_constrained_non_promoted_cpu_owned_fallback_boundary",
+    "authorized_broader_device_owned_blocking_residual_broyden_owner": false,
+    "authorized_strict_row_policy_boundary_for_unsafe_device_path": false,
+    "created_narrower_worker_issue": false,
+    "reason": "The current accepted production-safe behavior is fail-closed and CPU-owned. HFB-200 and HFB-202 refresh odd-proton and odd-odd specific-blocking correctness only under host-owned fallback markers. HFB-100 fail-closes unsafe WEL-backed blocking device-HFB. The unsafe HFB-91 device-owned Cr51 path remains final/component clean but strict-row rejected, and the latest traces move the remaining source beyond selected-state metadata, overlap scoring, QP-column readback, density shadow population, same-input proton HFB/QP arithmetic, and CPU-entry brin synchronization. The remaining owner is upstream residual-field producer drift or a consistently device-owned blocking residual/Broyden trajectory, which is a broader source-authority refactor rather than a bounded safe repair issue under HFB-204 constraints."
+  },
+  "supporting_findings": [
+    {
+      "finding": "Mn51 and Mn52 fallback gates are correctness evidence only",
+      "evidence": "HFB-200 and HFB-202 are strict-row and final/component clean with matching selected blocked lines, but both retain CPU-owned fallback markers: field_path=host, pack_fallback=yes, brin=host, rkak=host, fields=host, and broyden=cpu."
+    },
+    {
+      "finding": "Unsafe device-owned HFB-91 path is not row-policy clean enough for promotion",
+      "evidence": "HFB-91 convergence/row-tail tracing records the first visible strict row split at row 40B: guarded si=4.062229663759354e-09 versus unsafe si=7.424453940529929e-09, with guarded stopping at iteration 42 and unsafe not stopping until iteration 127. The unsafe path remains rejected at 191/106 rows despite final observables/components staying clean."
+    },
+    {
+      "finding": "Broyden-entry brin synchronization is not the missing repair",
+      "evidence": "HFB-91 Broyden-entry sync probing copies active d_brin to host and clears brin_ready before CPU Broyden, but before/after-sync residuals are identical, iteration-42 si remains 8.130882633849978e-09, the stop remains iteration 127, and strict rows still reject at 191/106."
+    },
+    {
+      "finding": "The remaining source owner is broader than a bounded HFB-204 implementation",
+      "evidence": "The roadmap/ledger latest HFB-91 evidence localizes the active blocker to actual residual values before CPU Broyden, active p-h brout/local+Gogny residual producer drift, upstream local vn/finite-range direct-exchange input trajectory, or a consistently device-owned residual/Broyden path. This crosses the source-authority boundary of the current governance decision."
+    },
+    {
+      "finding": "The Cr51 WEL selected current-lambda/source-authority chain stays parked",
+      "evidence": "HFB-167 parked that chain as constrained non-promoted. HFB-204 does not reopen it, does not relax source-authority constraints, and does not authorize local scalar, downstream tuple-store, PN-only, aggregate-only, row-energy, convergence, or CPU-shadow repairs."
+    }
+  ],
+  "parked_boundary": {
+    "scope": "HFB-91 odd-A/odd-odd blocking full residency milestone under current source-authority rules",
+    "allowed_current_claims": [
+      "branch-local CPU-owned specific-blocking fallback correctness evidence for Mn51 odd-proton and Mn52 odd-odd",
+      "fail-closed CPU-owned Cr51 blocking safety boundary under HFB-100",
+      "diagnostic localization evidence for unsafe device-owned Cr51 WEL-backed blocking path"
+    ],
+    "forbidden_claims": [
+      "GPU-resident blocking promotion",
+      "automatic blocking readiness",
+      "default blocking promotion",
+      "speedup evidence",
+      "HFB-91 milestone completion",
+      "HFB-108 progress",
+      "publication readiness",
+      "Cr51 WEL selected source-authority/current-lambda repair",
+      "broad odd-A/odd-odd campaign success"
+    ],
+    "resume_conditions": [
+      "a future governance issue explicitly authorizes a broader device-owned blocking residual/Broyden or residual-field trajectory owner with first-authoritative source boundaries",
+      "or a future governance issue explicitly relaxes one named source-authority constraint and defines validation gates",
+      "or HFB-91 remains parked while future residency work is routed to unrelated non-excluded gates"
+    ]
+  },
+  "linear_actions": [
+    {
+      "action": "no child repair issue created",
+      "reason": "Parking outcome selected; implementation authorization was not granted."
+    }
+  ],
+  "post_evidence_hygiene": {
+    "json_validation": [
+      "python3 -m json.tool metadata/hfb204_hfb91_blocking_governance_decision.json",
+      "python3 -m json.tool metadata/gogny_capability_ledger.json"
+    ],
+    "diff_check_command": "git diff --check",
+    "expected_final_workspace": "clean after commit"
+  }
+}
