@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-198",
-  "updated_utc": "2026-05-05T18:20:00Z",
+  "latest_issue": "HFB-199",
+  "updated_utc": "2026-05-05T18:37:00Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -323,6 +323,11 @@
     "metadata": "metadata/hfb198_restart_wel_current_refresh.json",
     "classification": "restart seed-policy boundary refreshed; same-mode GPU scratch seed remains non-promoted",
     "summary": "HFB-198 refreshes the current-source Cr50 D1S N08 restart-vs-scratch WEL pair `cr50_d1s_n08_restart_scratch` and `cr50_d1s_n08_restart_read`. The committed generated executable is excluded because it still emitted the stale `Post-Fix Association Check` debug marker. After `make -C code/src all USE_GPU=1 -B`, the rebuilt executable hash `f9effb3f014181d10935d7742afa71d3d33804d30081917387dbd9ce9f889fd2` had the stale marker absent. The rebuilt CPU scratch+restart reference is clean: scratch `5.5 s`, `62` rows, H2D/D2H `0.000/0.000 MiB`; restart-read `2.0 s`, `18` rows, H2D/D2H `0.000/0.000 MiB`. The serialized same-mode GPU scratch+restart run is solver-clean and final/component clean but strict-row rejected: scratch `16.0 s`, `66/62`, first normalized diff row `29B`, tail `64N` versus CPU `60N`, sustained GPU, H2D/D2H `0.183/17.774 MiB`; restart-read `1.1 s`, `6/18`, first normalized diff row `0N`, tail `4N` versus CPU `16N`, zero audited transfers. The GPU scratch seed SHA `bf0cff3a34f6854d2a37cdd380c2556e852242f729d6c333283767c7d91ac966` differs from the CPU scratch seed SHA `9b92bdfbe3bcdea289cf5e6de07d16af44657f6246b9dbee0fd2605451c0beb8`. The CPU-seeded restart-read control uses the CPU seed SHA and is strict-row clean (`18/18`, row status `0`, `2.3 s`, zero transfers). Final observables/components remain clean overall (`overall_max_abs_diff_vs_cpu_scratch=1.000e-06`; total energy and finite-range direct/exchange/total/pairing at printed zero). No fatal/NaN/CUDA/cuSOLVER markers were found. This accepts a branch-local non-promoted restart seed-policy boundary only: WEL/read rehydration with CPU seed remains clean, while same-mode GPU scratch seed provenance still prevents restart promotion. It is not speedup evidence, default restart/WEL promotion, HFB-108 progress, or publication readiness."
+  },
+  "latest_hfb199_evidence": {
+    "metadata": "metadata/hfb199_next_safe_post_restart_target.json",
+    "classification": "post-restart next safe worker target selected",
+    "summary": "HFB-199 makes no solver change and runs no GPU validation. It records why HFB-198 is closed as a non-promoted restart seed-policy boundary only and rejects converting it into default restart/WEL promotion, speedup evidence, HFB-108 progress, publication readiness, broad restart campaign success, or repair of the GPU scratch seed row trajectory. It also excludes HFB-194/HFB-196 finite-temperature refresh loops, READ/WEL row-tail, small-D1S row-tail/current-lambda, parked Cr51 WEL selected source-authority, large-D1S stream4 cleanup, D1/D1p/D1N final-reporting repairs, Coulomb promotion, constraints/fission, projection, and stale-executable retries as the next worker action. HFB-199 created HFB-200 (`Refresh current-source Mn51 odd-proton specific-blocking gate`) as the single Ready next worker issue, attached to HFBTHO GPU Residency with parent HFB-91 and implementation/correctness/validation/gogny/gpu-local-required/serial-only/blocking/phase-8 labels. HFB-200 starts from HFB-13 Mn51 odd-proton specific-blocking evidence, HFB-91/HFB-100 blocking boundary evidence, and current manifest/catalog entries to refresh `mn51_d1s_n08_blockp_specific` under stale-executable hygiene. It is branch-local odd-proton specific-blocking fallback evidence only, not Cr51 WEL selected repair, automatic blocking readiness, default promotion, speedup evidence, or HFB-108 progress."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",

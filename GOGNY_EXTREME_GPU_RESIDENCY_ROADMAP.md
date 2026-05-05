@@ -562,6 +562,21 @@ therefore records an explicit reviewed non-promoted restart seed-policy boundary
 still clean, while same-mode GPU scratch seed provenance prevents restart promotion. This is branch-local restart/WEL
 evidence only, not speedup evidence, default promotion, HFB-108 progress, or publication readiness.
 
+2026-05-05 HFB-199 post-restart next-target selection: tracked machine-readable evidence is in
+`metadata/hfb199_next_safe_post_restart_target.json`. No solver code changed and no GPU validation was run. HFB-199 records
+why HFB-198 is closed as a non-promoted restart seed-policy boundary only and rejects converting it into default
+restart/WEL promotion, speedup evidence, HFB-108 progress, publication readiness, broad restart campaign success, or repair
+of the GPU scratch seed row trajectory. It also rejects HFB-194/HFB-196 finite-temperature refresh loops, READ/WEL
+row-tail, small-D1S row-tail/current-lambda, parked Cr51 WEL selected source-authority, large-D1S stream4 cleanup,
+D1/D1p/D1N final-reporting repairs, Coulomb default promotion, constraints/fission, projection, and stale-executable
+retries as the next worker action. HFB-199 created HFB-200 (`Refresh current-source Mn51 odd-proton specific-blocking
+gate`) as the single next safe worker issue, attached to project `HFBTHO GPU Residency` with parent HFB-91 and blocking
+worker labels. The selected target refreshes the HFB-13 `mn51_d1s_n08_blockp_specific` odd-proton specific-blocking
+fallback gate under current-source/stale-executable hygiene. It must decide strict-row/final/component/selected-blocked-line
+clean branch-local fallback evidence, explicit non-promotion, or one narrower source-owner split. It is not Cr51 WEL
+selected repair, automatic blocking readiness, default blocking promotion, speedup evidence, HFB-108 progress, or
+publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
