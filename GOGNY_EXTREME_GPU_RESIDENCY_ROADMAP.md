@@ -428,6 +428,20 @@ or error markers were found. This refresh accepts only the branch-local Cr50 `ic
 candidate under HFB-85; it is slower than CPU on this small representative (`14.1 s` versus `10.3 s`) and is not
 generalized Coulomb default promotion, HFB-108 progress, speedup evidence, or publication readiness.
 
+2026-05-05 HFB-191 post-Cr50-`icou=2` Coulomb next-target selection: tracked machine-readable evidence is in
+`metadata/hfb191_next_safe_post_icou_p2_coulomb_target.json`. No solver code changed and no GPU validation was run.
+HFB-191 records why HFB-186/Pb208 `icou=-4`, HFB-188/Cr50 `icou=-5`, and HFB-190/Cr50 `icou=2` remain branch-local
+current-source evidence only and rejects converting them into generalized Coulomb default promotion, HFB-108 publication
+progress, a broad Coulomb campaign, stale-executable retries as accepted evidence, READ/WEL or small-D1S row-tail loops,
+parked Cr51 WEL selected source-authority, large-D1S stream4 transfer cleanup, D1/D1p/D1N final-reporting repairs, or
+negative-Coulomb fallback policy as the next worker action. HFB-191 created HFB-192 (`Refresh current-source Cr50 icou=1
+Coulomb-substitution row-policy gate`) as the single next safe worker issue, attached to project `HFBTHO GPU Residency`
+with parent HFB-85. The selected target refreshes the remaining non-fallback HFB-85 Coulomb branch: current-source Cr50
+D1S N08 `icou=1` Coulomb substitution, historically final/component clean but row-caveated (`51/42`, row status `1`) and
+slower, with final-observable max diff `1.718e-08`, selected Coulomb component deltas zero, and H2D/D2H `0.170/13.785
+MiB`. It must decide strict-row-clean branch-local evidence, an explicit reviewed row-policy boundary, or one narrower
+source-owner split, without generalized Coulomb default promotion or HFB-108 progress.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
