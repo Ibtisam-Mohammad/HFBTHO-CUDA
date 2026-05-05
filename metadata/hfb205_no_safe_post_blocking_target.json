@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-205",
+  "title": "Governance discovery: select next safe post-blocking-boundary target",
+  "updated_utc": "2026-05-05T19:12:00Z",
+  "classification": "no safe post-blocking worker target under current exclusions",
+  "solver_source_changed": false,
+  "workflow_changed": false,
+  "gpu_validation_run": false,
+  "new_issue_created": false,
+  "hfb108_progress_claimed": false,
+  "starting_commit": "102314e655ea",
+  "starting_git_status_short": "clean",
+  "reviewed_evidence": [
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json",
+    "metadata/hfb204_hfb91_blocking_governance_decision.json",
+    "metadata/hfb203_next_safe_post_mn52_blocking_target.json",
+    "metadata/hfb202_mn52_blockpn_current_refresh.json",
+    "metadata/hfb200_mn51_blockp_current_refresh.json",
+    "metadata/hfb198_restart_wel_current_refresh.json",
+    "metadata/hfb196_ca48_weakpair_current_refresh.json",
+    "metadata/hfb194_cr50_temp_t30_current_refresh.json",
+    "metadata/hfb175_read_wel_current_refresh.json",
+    "metadata/hfb179_d1_final_handoff_boundary.json",
+    "metadata/hfb182_d1p_final_handoff_boundary.json",
+    "metadata/hfb184_d1n_final_handoff_boundary.json",
+    "metadata/hfb186_pb208_icou_m4_current_refresh.json",
+    "metadata/hfb188_cr50_icou_m5_current_refresh.json",
+    "metadata/hfb190_cr50_icou_p2_current_refresh.json",
+    "metadata/hfb192_cr50_icou_p1_row_policy_boundary.json",
+    "metadata/hfb104_neck_fission_truth_set.json",
+    "metadata/hfb105_tho_projection_truth_set.json",
+    "Linear state for HFB-91, HFB-101, HFB-108, HFB-109, and HFB-204"
+  ],
+  "linear_state_snapshot": {
+    "hfb91": {
+      "state": "Blocked",
+      "title": "Residency milestone: odd-A and odd-odd blocking full residency"
+    },
+    "hfb101": {
+      "state": "Blocked",
+      "title": "Implement device-owned blocking residual-field/Broyden producer"
+    },
+    "hfb108": {
+      "state": "Blocked",
+      "title": "Execute final all-Gogny publication promotion campaign"
+    },
+    "hfb109": {
+      "state": "Blocked",
+      "title": "Implement deterministic blocking selected-state/current-lambda trajectory"
+    },
+    "hfb204": {
+      "state": "Done",
+      "title": "Governance decision: authorize or park HFB-91 blocking residency owner"
+    }
+  },
+  "decision": {
+    "selected_outcome": "no_safe_worker_target_exists_under_current_snapshot",
+    "created_next_issue": false,
+    "reason": "HFB-205's candidate set is exhausted by accepted non-promoted boundaries and explicit exclusions. HFB-204 parks HFB-91 blocking residency. HFB-200/HFB-202 are CPU-owned fallback correctness only. HFB-198, HFB-194/HFB-196, HFB-175, HFB-179/HFB-182/HFB-184, HFB-186/HFB-188/HFB-190/HFB-192, HFB-104, and HFB-105 are all recorded as branch-local, row-policy, reporting, or fallback boundaries rather than safe next implementation targets. HFB-108 remains blocked by the small-D1S publication gate. No new source-authority evidence appears in the current files to justify reopening a parked or excluded path."
+  },
+  "closed_or_excluded_paths": [
+    {
+      "path": "HFB-91 odd-A/odd-odd blocking residency",
+      "decision": "parked by HFB-204",
+      "reason": "The full residency milestone is now a constrained non-promoted CPU-owned fallback boundary. Future work needs a new governance issue that explicitly authorizes a broader first-authoritative blocking residual/Broyden or residual-field owner, or relaxes one named source-authority constraint."
+    },
+    {
+      "path": "HFB-200/HFB-202 blocking fallback refreshes",
+      "decision": "closed",
+      "reason": "They are branch-local CPU-owned fallback correctness evidence only and not GPU-resident blocking progress, speedup evidence, automatic blocking readiness, HFB-91 completion, or HFB-108 progress."
+    },
+    {
+      "path": "HFB-198 restart-vs-scratch WEL pair",
+      "decision": "excluded",
+      "reason": "It is a non-promoted restart seed-policy boundary: CPU-seeded restart-read is clean, while same-mode GPU scratch-plus-restart remains strict-row rejected because the GPU scratch seed trajectory differs from CPU."
+    },
+    {
+      "path": "HFB-194/HFB-196 finite-temperature and weak-pairing gates",
+      "decision": "excluded",
+      "reason": "They are branch-local current-source evidence only; thermal-rkak reduces H2D versus default GPU but remains slower than CPU and leaves CPU-coupled finite-temperature loop boundaries."
+    },
+    {
+      "path": "HFB-175 READ/WEL row-tail gate",
+      "decision": "excluded",
+      "reason": "It is a reviewed non-promoted row-policy boundary: default READ is clean, but full-device READ/WEL still rejects at the near-zero row-print threshold."
+    },
+    {
+      "path": "small-D1S row-tail/current-lambda and HFB-108 publication",
+      "decision": "excluded and blocked",
+      "reason": "HFB-117/HFB-127 keep the current small-D1S publication preflight non-promoted; HFB-108 remains Blocked and must not launch broad publication work."
+    },
+    {
+      "path": "large-D1S stream4 local transfer cleanup",
+      "decision": "excluded",
+      "reason": "HFB-169 through HFB-173 repaired or classified local large-D1S transfer boundaries and do not provide a new current worker target."
+    },
+    {
+      "path": "D1/D1p/D1N final reporting handoffs",
+      "decision": "excluded",
+      "reason": "HFB-179/HFB-182/HFB-184 classify final rk/ak H2D and no-mix brout D2H as intentional final/output-reporting boundaries."
+    },
+    {
+      "path": "Coulomb branch-local gates",
+      "decision": "excluded",
+      "reason": "HFB-186/HFB-188/HFB-190 are accepted branch-local current-source evidence only and HFB-192 is a non-promoted row-policy boundary; none is generalized Coulomb/default promotion."
+    },
+    {
+      "path": "constraints/fission and projection",
+      "decision": "excluded",
+      "reason": "HFB-104 and HFB-105 are reproducible non-promoted fallback coverage boundaries. HFB-205 found no new evidence identifying a narrower non-duplicative implementation target."
+    },
+    {
+      "path": "stale generated-executable attempts",
+      "decision": "excluded",
+      "reason": "Recent refresh issues explicitly exclude stale executable attempts as accepted evidence; no new stale-binary repair target is present."
+    }
+  ],
+  "missing_evidence_for_next_safe_target": [
+    "an explicit governance authorization to reopen a parked source-authority path, such as HFB-91 blocking residual/Broyden ownership, Cr51 WEL selected current-lambda/source ownership, or small-D1S publication row-tail ownership",
+    "or a new current-source audit artifact that invalidates one of the accepted boundary classifications without relying on stale executable output",
+    "or a newly scoped Gogny residency target outside the excluded branch-local/fallback/reporting/row-policy set with concrete source ownership and serialized validation gates"
+  ],
+  "accepted_non_claims": [
+    "no HFB-108 progress",
+    "no default GPU promotion",
+    "no publication readiness",
+    "no broad campaign launch",
+    "no new implementation authorization",
+    "no GPU validation run"
+  ],
+  "post_evidence_hygiene": {
+    "json_validation": [
+      "python3 -m json.tool metadata/hfb205_no_safe_post_blocking_target.json",
+      "python3 -m json.tool metadata/gogny_capability_ledger.json"
+    ],
+    "diff_check_command": "git diff --check",
+    "expected_final_workspace": "clean after commit"
+  }
+}

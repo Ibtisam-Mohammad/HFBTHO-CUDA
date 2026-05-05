@@ -663,6 +663,19 @@ named source-authority constraint with validation gates. No GPU-resident blockin
 promotion, speedup, HFB-91 completion, HFB-108 progress, Cr51 WEL selected source-authority/current-lambda repair, broad
 odd-A/odd-odd campaign, or publication-readiness claim is accepted.
 
+2026-05-05 HFB-205 post-blocking-boundary next-target discovery: tracked machine-readable evidence is in
+`metadata/hfb205_no_safe_post_blocking_target.json`. No solver code changed, no GPU validation was run, and no next issue
+was created. HFB-205 records that the current candidate set is exhausted under its exclusions after HFB-204 parks HFB-91
+blocking residency. HFB-200/HFB-202 remain branch-local CPU-owned fallback correctness evidence only, not residency
+progress. HFB-198 restart, HFB-194/HFB-196 finite-temperature and weak-pairing, HFB-175 READ/WEL, HFB-179/HFB-182/HFB-184
+D1/D1p/D1N final reporting, HFB-186/HFB-188/HFB-190/HFB-192 Coulomb, HFB-104 constraints/fission, and HFB-105
+THO/projection are all accepted branch-local, row-policy, reporting, or fallback boundaries rather than safe next
+implementation targets. HFB-108 remains Blocked by the small-D1S publication gate, and HFB-91/HFB-101/HFB-109 remain
+Blocked or parked. The missing prerequisite for a next safe worker target is explicit governance authorization to reopen a
+parked source-authority path, a new current-source audit artifact that invalidates an accepted boundary classification, or a
+newly scoped Gogny residency target outside the excluded branch-local/fallback/reporting/row-policy set. No HFB-108
+progress, default promotion, publication readiness, broad campaign, or implementation authorization is claimed.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
