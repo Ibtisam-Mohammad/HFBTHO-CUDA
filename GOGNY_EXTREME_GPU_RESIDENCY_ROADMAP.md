@@ -278,6 +278,17 @@ READ/WEL row-policy boundary, not an accepted strict-row candidate and not a new
 promote READ/WEL defaults from this evidence alone; HFB-108, small-D1S, Cr51 selected blocking, and large-D1S transfer
 policy are unchanged.
 
+2026-05-05 HFB-178 post-READ/WEL next-target selection: tracked machine-readable evidence is in
+`metadata/hfb178_next_safe_post_readwel_target.json`. No solver code changed and no GPU validation was run. HFB-178 records
+why HFB-175 is closed as boundary evidence: guarded/default READ is strict-row and final/component clean, while the
+default-off READ/WEL full-device loop remains final/component clean but strict-row rejected at the same near-zero
+row-print threshold as HFB-99, so another READ/WEL row-tail run would not be a project-moving worker target. HFB-178
+created HFB-179 (`Classify or repair D1 final-only rk/ak no-mix handoff`) as the single next safe worker issue. The target
+starts from HFB-106 representative D1 evidence, where the default-off D1 device-field path is row/component/final clean but
+still unpromoted because final-only `hfb106.d1.final_expect_rkak.rk/ak` H2D and final no-mix reporting D2H remain and the
+candidate is slower than CPU. This target is isolated from HFB-108 publication, small-D1S row-tail, parked Cr51 WEL
+selected source-authority, READ/WEL row-policy, and large-D1S stream4 transfer classifications.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

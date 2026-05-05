@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-175",
-  "updated_utc": "2026-05-05T15:37:14Z",
+  "latest_issue": "HFB-178",
+  "updated_utc": "2026-05-05T15:57:30Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -218,6 +218,11 @@
     "metadata": "metadata/hfb175_read_wel_current_refresh.json",
     "classification": "current-source Cr50 READ/WEL refreshed as reviewed non-promoted row-tail boundary",
     "summary": "HFB-175 refreshes the current-source Cr50 READ/WEL gate under HFB-110. The first default READ attempt is excluded because it used a stale generated executable with old debug strings and crashed before the end marker. After `make -C code/src all USE_GPU=1 -B`, the rebuilt executable `d37b62c41b3a7f0719d495de4739e284f62b423333ad9556f062b4ccaefa628a` had the stale strings absent. Guarded/default READ against the CPU-authoritative reference seed remains clean (`5.6 s`, `58/58`, row status 0, final-observable/component max diff 0, H2D/D2H `0.000/0.000 MiB`). The default-off full-device READ/WEL loop is solver-clean and final/component clean (`21.3 s`, energy diff 0, overall observable max diff `9.9e-09`, finite-range components and lambdas clean, H2D/D2H `0.507/17.806 MiB`, sustained GPU), with steady `brin=device rkak=device density=device fields=device broyden=gpu` markers through the row-tail window. Strict rows still reject (`66/58`) at the same first near-zero row-print threshold as HFB-99 (`44B 0.00000000` versus `44B 0.00000001`), now with candidate tail through `64N`. HFB-175 records this as a reviewed non-promoted READ/WEL row-policy boundary, not strict-row candidate evidence, default promotion, HFB-108 progress, or a new implementation split."
+  },
+  "latest_hfb178_evidence": {
+    "metadata": "metadata/hfb178_next_safe_post_readwel_target.json",
+    "classification": "post-READ/WEL next safe worker target selected",
+    "summary": "HFB-178 makes no solver change and runs no GPU validation. It records why HFB-175 is closed as reviewed non-promoted READ/WEL row-policy boundary evidence and rejects looping on HFB-108 publication, Cr50 small-D1S row-tail, parked Cr51 WEL selected source authority, large-D1S local transfer classifications, or another READ/WEL row-tail run as the next worker action. HFB-178 created HFB-179 (`Classify or repair D1 final-only rk/ak no-mix handoff`) as the single Ready next worker issue. HFB-179 starts from HFB-106 representative D1 evidence: row/component/final-clean default-off D1 device-field behavior remains unpromoted because final-only `hfb106.d1.final_expect_rkak.rk/ak` H2D and final no-mix reporting D2H persist and the candidate is slower than CPU. The target is isolated from HFB-108, small-D1S, Cr51 WEL selected blocking, READ/WEL row policy, and large-D1S stream4 policy."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",
