@@ -1,0 +1,150 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-187",
+  "updated_utc": "2026-05-05T16:52:59Z",
+  "classification": "next_safe_worker_issue_selected_after_pb208_icou_m4_refresh",
+  "source_code_changes": false,
+  "solver_changes": false,
+  "workflow_changes": false,
+  "gpu_validation_rerun": false,
+  "default_promotion": false,
+  "hfb108_progress": false,
+  "purpose": "Select exactly one next safe worker-owned Gogny GPU residency target after HFB-186 refreshed the Pb208 icou=-4 Coulomb-Gaussian branch-local gate.",
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head": "a87b983"
+  },
+  "evidence_reviewed": [
+    {
+      "metadata": "metadata/hfb186_pb208_icou_m4_current_refresh.json",
+      "classification": "Pb208 icou=-4 current-source branch-local Coulomb-Gaussian candidate accepted; no generalized Coulomb/default promotion"
+    },
+    {
+      "metadata": "metadata/hfb185_next_safe_post_d1n_boundary_target.json",
+      "classification": "post-D1N discovery selected Pb208 icou=-4 as a single branch-local current-source refresh"
+    },
+    {
+      "metadata": "metadata/hfb85_coulomb_branch_promotion_matrix.json",
+      "classification": "Coulomb matrix lists icou=-5, icou=-4, and icou=2 as branch-local GPU candidates, with icou=-3/-2/-1 fallback and icou=1 row/timing caveats"
+    },
+    {
+      "metadata": "metadata/hfb48_coulomb_gaussian_localization.json",
+      "classification": "negative-icou Gaussian failure localized; icou=-5 repaired as branch-local device path and icou=-3/-2/-1 retained as CPU-owned fallback"
+    },
+    {
+      "metadata": "metadata/gogny_capability_ledger.json",
+      "classification": "capability ledger still records Cr50 icou=-5 as branch-local repaired evidence without current-source refresh after HFB-186"
+    },
+    {
+      "roadmap": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+      "classification": "roadmap keeps Coulomb branch-local evidence non-generalized and preserves negative-Coulomb GPU residency as a remaining gated area"
+    }
+  ],
+  "rejected_next_targets": [
+    {
+      "target": "HFB-186 Pb208 icou=-4 rerun or stale-executable loop",
+      "reason": "HFB-186 already rebuilt, excluded the stale executable, and accepted the current-source branch-local Pb208 result."
+    },
+    {
+      "target": "broad Coulomb branch campaign",
+      "reason": "HFB-187 requires exactly one next worker issue; broad branch scans would mix independent icou policies."
+    },
+    {
+      "target": "generalized Coulomb default promotion",
+      "reason": "HFB-85 and HFB-186 explicitly state branch-local evidence cannot be promoted as broad Coulomb/default readiness."
+    },
+    {
+      "target": "HFB-108 publication campaign",
+      "reason": "HFB-108 remains blocked by small-D1S publication scope and is unchanged by branch-local Coulomb evidence."
+    },
+    {
+      "target": "READ/WEL row-tail loop",
+      "reason": "HFB-175 refreshed current source and classified the same near-zero row-print threshold as reviewed non-promoted."
+    },
+    {
+      "target": "Cr50 small-D1S row-tail/current-lambda",
+      "reason": "HFB-127 explicitly reviewed the small-D1S row-tail as a non-promoted publication boundary."
+    },
+    {
+      "target": "Cr51 WEL selected source-authority",
+      "reason": "HFB-167 parks this path as constrained non-promoted unless governance relaxes source-authority constraints."
+    },
+    {
+      "target": "large-D1S stream4 local transfer cleanup",
+      "reason": "HFB-169 through HFB-173 repaired or classified the current local transfer boundaries."
+    },
+    {
+      "target": "D1/D1p/D1N final reporting boundary repairs",
+      "reason": "HFB-179, HFB-182, and HFB-184 classify those final handoffs as intentional output/reporting boundaries."
+    }
+  ],
+  "selected_next_issue": {
+    "identifier": "HFB-188",
+    "id": "58dd9d28-07fc-4d01-baf4-bb0d2c76a698",
+    "title": "Refresh current-source Cr50 icou=-5 Coulomb-Gaussian mixed residency gate",
+    "state": "Ready",
+    "project": "HFBTHO GPU Residency",
+    "parent": "HFB-85",
+    "labels": [
+      "implementation",
+      "correctness",
+      "validation",
+      "gogny",
+      "gpu-local-required",
+      "serial-only",
+      "performance"
+    ],
+    "scope_summary": "Refresh the current-source Cr50 D1S N08 icou=-5 repaired Coulomb-Gaussian mixed branch-local gate and record exactly one outcome: accepted current-source branch-local evidence, stale/non-promoted classification, or one narrower source-owner split.",
+    "required_starting_evidence": [
+      "metadata/hfb48_coulomb_gaussian_localization.json",
+      "metadata/hfb85_coulomb_branch_promotion_matrix.json",
+      "metadata/gogny_capability_ledger.json",
+      "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+      "cr50_d1s_n08_icou_m5 manifest/catalog entries"
+    ],
+    "required_exclusions": [
+      "HFB-108 publication",
+      "broad Coulomb campaign",
+      "generalized negative-Coulomb default promotion",
+      "HFB-186/Pb208 stale-executable validation loop",
+      "READ/WEL row-tail",
+      "small-D1S row-tail/current-lambda",
+      "Cr51 WEL selected source-authority",
+      "large-D1S stream4 transfer cleanup",
+      "D1/D1p/D1N final reporting boundary repairs"
+    ],
+    "validation_contract": {
+      "classification_or_refresh": "Use tools/gpu_serial_run.py for serialized validation, record clean git status and current commit, confirm the executable is current-source, and compare current-source Cr50 icou=-5 CPU/guarded/reference with the default-off GPU candidate against the same reference.",
+      "code_change": "If source changes are made, run git diff --check, make -C code/src all USE_GPU=1 -B, python3 tools/test_gogny_planner_profiles.py, and python3 tools/test_gogny_validation_hygiene.py before serialized validation.",
+      "generated_binary_policy": "If a rebuild is needed to eliminate stale generated-executable evidence, record the executable hash and restore code/src/hfbtho_gpu before committing evidence."
+    }
+  },
+  "decision": {
+    "outcome": "create_single_ready_worker_issue",
+    "reason": "Cr50 icou=-5 is the closest remaining HFB-85 Coulomb branch-local repaired Gaussian candidate after the current-source Pb208 icou=-4 refresh. It has historical row/component/final-clean branch-local evidence but still needs the same current-source/stale-executable hygiene applied by HFB-186. Handling only icou=-5 advances Coulomb branch evidence without reopening excluded publication, row-tail, selected-blocking, large-D1S transfer, final-reporting, or broad Coulomb campaign loops.",
+    "created_linear_issue": true,
+    "no_safe_target": false
+  },
+  "validation": [
+    {
+      "cmd": "git status --short && git rev-parse --short HEAD",
+      "result": "clean workspace at a87b983 before evidence edits"
+    },
+    {
+      "cmd": "Linear issueCreate for HFB-188 with project HFBTHO GPU Residency, parent HFB-85, Ready state, and worker labels",
+      "result": "passed; HFB-188 created as the single selected next worker issue"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/hfb187_next_safe_post_pb208_coulomb_target.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed"
+    }
+  ]
+}

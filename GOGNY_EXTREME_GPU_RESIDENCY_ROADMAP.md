@@ -376,6 +376,18 @@ direct/exchange/total/pairing clean, sustained GPU, memory `3948-5059 MiB`, H2D/
 accepts only the branch-local Pb208 `icou=-4` Coulomb-Gaussian candidate under HFB-85; it is not generalized Coulomb
 default promotion, HFB-108 progress, or publication readiness.
 
+2026-05-05 HFB-187 post-Pb208-Coulomb next-target selection: tracked machine-readable evidence is in
+`metadata/hfb187_next_safe_post_pb208_coulomb_target.json`. No solver code changed and no GPU validation was run. HFB-187
+records why HFB-186 remains branch-local Pb208 `icou=-4` evidence only and rejects converting it into generalized Coulomb
+default promotion, HFB-108 publication progress, a broad Coulomb campaign, READ/WEL or small-D1S row-tail loops, parked
+Cr51 WEL selected source-authority, large-D1S stream4 transfer cleanup, D1/D1p/D1N final-reporting repairs, or a Pb208
+stale-executable validation loop. HFB-187 created HFB-188 (`Refresh current-source Cr50 icou=-5 Coulomb-Gaussian mixed
+residency gate`) as the single next safe worker issue, attached to project `HFBTHO GPU Residency` with parent HFB-85 and
+worker labels. The selected target refreshes the current-source Cr50 D1S N08 `icou=-5` repaired negative
+Coulomb-Gaussian mixed branch-local gate from HFB-48/HFB-50/HFB-85 and records exactly one outcome: branch-local accepted
+evidence, stale/non-promoted classification, or one narrower source-owner split. It must not claim generalized
+negative-Coulomb default promotion, HFB-108 progress, or publication readiness from branch-local `icou=-5` evidence alone.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
