@@ -363,6 +363,19 @@ exactly one outcome: branch-local accepted evidence, stale/non-promoted classifi
 split. It must not claim generalized Coulomb default promotion, HFB-108 progress, or publication readiness from branch-local
 Pb208 evidence alone.
 
+2026-05-05 HFB-186 Pb208 `icou=-4` Coulomb-Gaussian current-source refresh: tracked machine-readable evidence is in
+`metadata/hfb186_pb208_icou_m4_current_refresh.json`. No solver source changed. The first validation attempt is excluded
+because the committed generated executable emitted the stale `Post-Fix Association Check` debug marker. After
+`make -C code/src all USE_GPU=1 -B`, the rebuilt executable
+`b18a82448ff6c8bb4ffe6ddcd5ac0fbe83f0bbef4c81fede4c4db1043a37a5ed` had the marker absent. The rebuilt CPU-Gogny
+reference passed in `24.9 s` with `39` rows and zero transfers. The serialized rebuilt `gpu-audit` candidate remains
+strict-row and final/component clean against that reference: `21.1 s`, `39/39`, row status `0`, tail `37N`, energy diff
+`0`, overall final-observable/component max diff `1.205e-11`, finite-range direct/exchange/total/pairing clean, Coulomb
+direct/exchange/total/pairing clean, sustained GPU, memory `3948-5059 MiB`, H2D/D2H `0.527/11.082 MiB`, and top transfers
+`densit.ro/tau/dro` at `0.952 MiB/39x` each. No fatal, NaN, CUDA, cuSOLVER, or error markers were found. This refresh
+accepts only the branch-local Pb208 `icou=-4` Coulomb-Gaussian candidate under HFB-85; it is not generalized Coulomb
+default promotion, HFB-108 progress, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

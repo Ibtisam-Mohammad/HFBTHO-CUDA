@@ -1,0 +1,226 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-186",
+  "updated_utc": "2026-05-05T16:45:28Z",
+  "classification": "current-source Pb208 icou=-4 Coulomb-Gaussian branch-local gate refreshed",
+  "source_code_changes": false,
+  "solver_changes": false,
+  "workflow_changes": false,
+  "gpu_validation_rerun": true,
+  "default_promotion": false,
+  "hfb108_progress": false,
+  "branch_local_only": true,
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head": "8820550"
+  },
+  "starting_evidence": [
+    "metadata/hfb85_coulomb_branch_promotion_matrix.json",
+    "metadata/gogny_capability_ledger.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "tools/gogny_truth_set.py pb208_d1s_n12_coul_gauss case definition",
+    "tools/gogny_reference_catalog.json pb208_d1s_n12_coul_gauss entry"
+  ],
+  "excluded_attempts": [
+    {
+      "classification": "stale generated executable, not current-source evidence",
+      "executable_sha256": "508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1",
+      "cpu_command": "sha256sum code/src/hfbtho_gpu && python3 tools/gogny_truth_set.py run --case pb208_d1s_n12_coul_gauss --mode cpu-gogny --output-root audit_runs/hfb186_pb208_icou_m4_cpu_20260505",
+      "gpu_command": "python3 tools/gpu_serial_run.py --name hfb186-pb208-icou-m4-gpu-audit -- python3 tools/gogny_truth_set.py run --case pb208_d1s_n12_coul_gauss --mode gpu-audit --reference-root audit_runs/hfb186_pb208_icou_m4_cpu_20260505/cpu-gogny --output-root audit_runs/hfb186_pb208_icou_m4_gpu_audit_20260505",
+      "reason": "run.log emitted the old `Post-Fix Association Check` debug string; the binary was rebuilt before accepting evidence"
+    }
+  ],
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "passed with existing CUDA unused-variable warnings",
+    "rebuilt_executable_sha256": "b18a82448ff6c8bb4ffe6ddcd5ac0fbe83f0bbef4c81fede4c4db1043a37a5ed",
+    "stale_marker_check": {
+      "command": "strings code/src/hfbtho_gpu | rg \"Post-Fix Association\" || true",
+      "result": "absent after rebuild"
+    }
+  },
+  "accepted_validation": {
+    "case": "pb208_d1s_n12_coul_gauss",
+    "mode": "gpu-audit",
+    "reference_mode": "cpu-gogny",
+    "source_commit": "88205509d2810487aac24faab503d532db52e557",
+    "git_dirty_during_run": true,
+    "executable_sha256": "b18a82448ff6c8bb4ffe6ddcd5ac0fbe83f0bbef4c81fede4c4db1043a37a5ed",
+    "cpu": {
+      "command": "python3 tools/gogny_truth_set.py run --case pb208_d1s_n12_coul_gauss --mode cpu-gogny --output-root audit_runs/hfb186_pb208_icou_m4_cpu_rebuilt_20260505",
+      "summary": "audit_runs/hfb186_pb208_icou_m4_cpu_rebuilt_20260505/suite_summary.tsv",
+      "run_dir": "audit_runs/hfb186_pb208_icou_m4_cpu_rebuilt_20260505/cpu-gogny/pb208_d1s_n12_coul_gauss",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 24.9,
+      "rows": 39,
+      "energy": -1648.70067,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "gpu_memory_mib": {
+        "min": 3947,
+        "max": 4974,
+        "delta": 1027
+      },
+      "gpu_shape": "bursty"
+    },
+    "gpu": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb186-pb208-icou-m4-gpu-audit-rebuilt -- python3 tools/gogny_truth_set.py run --case pb208_d1s_n12_coul_gauss --mode gpu-audit --reference-root audit_runs/hfb186_pb208_icou_m4_cpu_rebuilt_20260505/cpu-gogny --output-root audit_runs/hfb186_pb208_icou_m4_gpu_audit_rebuilt_20260505",
+      "summary": "audit_runs/hfb186_pb208_icou_m4_gpu_audit_rebuilt_20260505/suite_summary.tsv",
+      "run_dir": "audit_runs/hfb186_pb208_icou_m4_gpu_audit_rebuilt_20260505/gpu-audit/pb208_d1s_n12_coul_gauss",
+      "serial_log": "audit_runs/gpu_serial_runs/events.jsonl",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 21.1,
+      "rows": "39/39",
+      "row_status": 0,
+      "first_diff": null,
+      "tail": "37N",
+      "energy": -1648.70067,
+      "energy_diff": 0.0,
+      "h2d_mib": 0.527,
+      "d2h_mib": 11.082,
+      "transfer_time_sec": 0.035,
+      "gpu_memory_mib": {
+        "min": 3948,
+        "max": 5059,
+        "delta": 1111
+      },
+      "gpu_utilization": {
+        "active_pct": 100.0,
+        "active10_pct": 85.7,
+        "mean_pct": 70.2,
+        "max_pct": 96,
+        "shape": "sustained"
+      },
+      "top_transfer_labels": [
+        "D2H:densit.ro:1.0MiB/39x",
+        "D2H:densit.tau:1.0MiB/39x",
+        "D2H:densit.dro:1.0MiB/39x"
+      ],
+      "transfer_summary": [
+        {
+          "direction": "D2H",
+          "label": "densit.ro",
+          "count": 39,
+          "mib": 0.952
+        },
+        {
+          "direction": "D2H",
+          "label": "densit.tau",
+          "count": 39,
+          "mib": 0.952
+        },
+        {
+          "direction": "D2H",
+          "label": "densit.dro",
+          "count": 39,
+          "mib": 0.952
+        },
+        {
+          "direction": "D2H",
+          "label": "hfbdiag.alast_last_bound_metadata",
+          "count": 114,
+          "mib": 0.396
+        },
+        {
+          "direction": "H2D",
+          "label": "gamdel.brout_cpu_fallback",
+          "count": 1,
+          "mib": 0.212
+        },
+        {
+          "direction": "H2D",
+          "label": "gamdel.brin_cpu_mix",
+          "count": 1,
+          "mib": 0.212
+        },
+        {
+          "direction": "D2H",
+          "label": "gamdel.brout_no_mixing",
+          "count": 1,
+          "mib": 0.212
+        }
+      ],
+      "residency_markers": {
+        "env": [
+          "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+          "HFBTHO_GPU_TRANSFER_AUDIT=1",
+          "HFBTHO_RKAK_DEVICE_BUILD=1",
+          "HFBTHO_GOGNY_GPU_BROYDEN=1"
+        ],
+        "remaining_transfer_caveat": "iterative density mirrors and one-shot gamdel/alast metadata transfers remain; this is accepted only as branch-local current-source evidence"
+      }
+    },
+    "observables_components": {
+      "command": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb186_pb208_icou_m4_cpu_rebuilt_20260505/cpu-gogny/pb208_d1s_n12_coul_gauss/thoout.dat --run gpu=audit_runs/hfb186_pb208_icou_m4_gpu_audit_rebuilt_20260505/gpu-audit/pb208_d1s_n12_coul_gauss/thoout.dat",
+      "overall_max_abs_diff_vs_cpu": 1.205e-11,
+      "finite_range_direct_delta": 0.0,
+      "finite_range_exchange_delta": 0.0,
+      "finite_range_total_delta": 0.0,
+      "finite_range_pairing_delta": 0.0,
+      "coulomb_total_delta": 0.0,
+      "coulomb_direct_delta": 0.0,
+      "coulomb_exchange_delta": 0.0,
+      "coulomb_pairing_delta": 0.0,
+      "lambda_ala_delta": 0.0,
+      "lambda_alast_delta": 0.0,
+      "total_energy_delta": 0.0
+    },
+    "marker_scan": {
+      "command": "rg -n \"fatal|Fatal|FATAL|NaN|nan|CUDA|cuSOLVER|error|ERROR|Traceback|segmentation|SIG\" <rebuilt cpu/gpu run logs> || true",
+      "result": "no fatal/NaN/CUDA/cuSOLVER/error markers"
+    }
+  },
+  "decision": {
+    "outcome": "accepted_current_source_branch_local_candidate",
+    "reason": "After rebuilding the stale generated executable, Pb208 icou=-4 remains strict-row clean and final-observable/component clean against the current CPU-Gogny reference, with GPU elapsed time 21.1 s versus CPU 24.9 s and sustained GPU utilization. This refresh supports the existing HFB-85 branch-local Coulomb-Gaussian candidate only; it does not generalize Coulomb defaults, repair other negative icou branches, or unblock HFB-108.",
+    "new_source_owner_split": false,
+    "broad_coulomb_campaign": false
+  },
+  "post_validation_cleanup": {
+    "required": "restore generated code/src/hfbtho_gpu before commit",
+    "command": "git restore --worktree -- code/src/hfbtho_gpu",
+    "status": "completed; generated binary removed from working tree change set"
+  },
+  "validation": [
+    {
+      "cmd": "git status --short && git rev-parse --short HEAD",
+      "result": "clean workspace at 8820550 before validation"
+    },
+    {
+      "cmd": "make -C code/src all USE_GPU=1 -B",
+      "result": "passed with existing CUDA warnings"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed after rebuild"
+    },
+    {
+      "cmd": "python3 tools/gogny_truth_set.py run --case pb208_d1s_n12_coul_gauss --mode cpu-gogny --output-root audit_runs/hfb186_pb208_icou_m4_cpu_rebuilt_20260505",
+      "result": "passed; 24.9 s, 39 rows, solver clean, H2D/D2H 0.000/0.000 MiB"
+    },
+    {
+      "cmd": "python3 tools/gpu_serial_run.py --name hfb186-pb208-icou-m4-gpu-audit-rebuilt -- python3 tools/gogny_truth_set.py run --case pb208_d1s_n12_coul_gauss --mode gpu-audit --reference-root audit_runs/hfb186_pb208_icou_m4_cpu_rebuilt_20260505/cpu-gogny --output-root audit_runs/hfb186_pb208_icou_m4_gpu_audit_rebuilt_20260505",
+      "result": "passed; 21.1 s, 39/39 rows, row_status 0, final/component clean, H2D/D2H 0.527/11.082 MiB"
+    },
+    {
+      "cmd": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb186_pb208_icou_m4_cpu_rebuilt_20260505/cpu-gogny/pb208_d1s_n12_coul_gauss/thoout.dat --run gpu=audit_runs/hfb186_pb208_icou_m4_gpu_audit_rebuilt_20260505/gpu-audit/pb208_d1s_n12_coul_gauss/thoout.dat",
+      "result": "passed; overall max diff 1.205e-11 and selected finite-range/Coulomb components clean"
+    },
+    {
+      "cmd": "git restore --worktree -- code/src/hfbtho_gpu",
+      "result": "passed; generated rebuilt executable restored out of the working tree change set"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/hfb186_pb208_icou_m4_current_refresh.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed"
+    }
+  ]
+}
