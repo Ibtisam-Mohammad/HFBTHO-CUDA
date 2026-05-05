@@ -1,0 +1,181 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-203",
+  "title": "Governance discovery: select next safe post-Mn52 blocking target",
+  "updated_utc": "2026-05-05T18:56:30Z",
+  "classification": "post-Mn52 blocking next safe policy target selected",
+  "solver_source_changed": false,
+  "workflow_changed": false,
+  "gpu_validation_run": false,
+  "starting_commit": "f5d18e596294",
+  "starting_git_status_short": "clean",
+  "reviewed_evidence": [
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json",
+    "metadata/hfb202_mn52_blockpn_current_refresh.json",
+    "metadata/hfb200_mn51_blockp_current_refresh.json",
+    "metadata/hfb198_restart_wel_current_refresh.json",
+    "metadata/hfb196_ca48_weakpair_current_refresh.json",
+    "metadata/hfb194_cr50_temp_t30_current_refresh.json",
+    "metadata/hfb100_blocking_rhorho_strict_row_gate.json",
+    "metadata/hfb91_convergence_row_tail_trace.json",
+    "metadata/hfb91_brin_cpu_entry_sync_probe.json",
+    "metadata/hfb101_selected_scalar_trajectory_blocker.json",
+    "metadata/hfb109_reactivation_design_inspection.json",
+    "Linear state for HFB-91, HFB-100, HFB-101, HFB-108, HFB-109, and HFB-202"
+  ],
+  "linear_state_snapshot": {
+    "hfb91": {
+      "state": "Blocked",
+      "title": "Residency milestone: odd-A and odd-odd blocking full residency"
+    },
+    "hfb100": {
+      "state": "Done",
+      "title": "Repair Cr51 blocking rho-rho density-moment strict-row gate"
+    },
+    "hfb101": {
+      "state": "Blocked",
+      "title": "Implement device-owned blocking residual-field/Broyden producer"
+    },
+    "hfb108": {
+      "state": "Blocked",
+      "title": "Execute final all-Gogny publication promotion campaign"
+    },
+    "hfb109": {
+      "state": "Blocked",
+      "title": "Implement deterministic blocking selected-state/current-lambda trajectory"
+    },
+    "hfb202": {
+      "state": "Done",
+      "title": "Refresh current-source Mn52 odd-odd specific-blocking gate"
+    }
+  },
+  "closed_or_excluded_paths": [
+    {
+      "path": "HFB-202 Mn52 odd-odd specific-blocking fallback refresh",
+      "decision": "closed as branch-local CPU-owned fallback correctness evidence only",
+      "reason": "The current-source CPU/GPU fallback gate is strict-row and final/component clean with matching selected neutron and proton blocking, but residency markers show host-owned fallback: field_path=host, pack_fallback=yes, brin=host, rkak=host, fields=host, and broyden=cpu. It is not speedup evidence, default blocking promotion, GPU-resident blocking promotion, automatic blocking readiness, HFB-91 completion, HFB-108 progress, Cr51 WEL selected repair, or publication readiness."
+    },
+    {
+      "path": "HFB-200 Mn51 odd-proton specific-blocking fallback refresh",
+      "decision": "closed as branch-local CPU-owned fallback correctness evidence only",
+      "reason": "The refreshed odd-proton fallback gate is already strict-row and final/component clean with matching selected proton blocking, but it is host-owned fallback evidence only and should not be looped without new narrower source evidence."
+    },
+    {
+      "path": "HFB-91/HFB-101/HFB-109 blocking implementation chain",
+      "decision": "not safe as a direct implementation issue from HFB-203",
+      "reason": "The active device-owned blocking evidence is localized but remains a source-authority policy problem: the unsafe Cr51 path is final/component clean but strict-row rejected, and the remaining owner is actual residual values before CPU Broyden or a consistently device-owned blocking residual/Broyden path. HFB-203 has no new source-authority relaxation and must not reopen the parked Cr51 WEL selected current-lambda chain as a repair."
+    },
+    {
+      "path": "Cr51 WEL selected source-authority/current-lambda chain",
+      "decision": "excluded",
+      "reason": "HFB-167 parks this path as constrained non-promoted, and HFB-203 has no new evidence or policy authorization to relax source-authority constraints."
+    },
+    {
+      "path": "HFB-198 restart-vs-scratch WEL pair",
+      "decision": "excluded as duplicate boundary",
+      "reason": "HFB-198 is a non-promoted restart seed-policy boundary: CPU-seeded restart-read is clean, while same-mode GPU scratch-plus-restart remains rejected because the GPU scratch seed trajectory differs from CPU."
+    },
+    {
+      "path": "finite-temperature and weak-pairing refreshes HFB-194/HFB-196",
+      "decision": "excluded as completed branch-local evidence",
+      "reason": "Both current-source finite-temperature branch-local gates are strict-row clean but slower than CPU or CPU-coupled and do not justify a broad thermal-loop target here."
+    },
+    {
+      "path": "READ/WEL row-tail and small-D1S row-tail/current-lambda",
+      "decision": "excluded as reviewed non-promoted boundaries",
+      "reason": "HFB-175 and HFB-117/HFB-127 keep these paths non-promoted; HFB-108 remains blocked."
+    },
+    {
+      "path": "large-D1S stream4 local transfer cleanup",
+      "decision": "excluded",
+      "reason": "HFB-169 through HFB-173 already repaired or classified the local large-D1S transfer boundaries; they are not HFB-108 publication evidence."
+    },
+    {
+      "path": "D1/D1p/D1N final reporting handoffs",
+      "decision": "excluded",
+      "reason": "HFB-179/HFB-182/HFB-184 classify final rk/ak and no-mix brout copies as intentional final/output-reporting boundaries."
+    },
+    {
+      "path": "Coulomb branch-local gates and Cr50 icou=1 row policy",
+      "decision": "excluded",
+      "reason": "HFB-186/HFB-188/HFB-190 are branch-local evidence only and HFB-192 is a reviewed non-promoted row-policy boundary; none should be converted into broad Coulomb promotion."
+    },
+    {
+      "path": "constraints/fission and projection",
+      "decision": "excluded for this selection",
+      "reason": "HFB-104/HFB-105 provide fallback coverage, but HFB-203 found no newer evidence identifying a narrower non-duplicative implementation target there."
+    }
+  ],
+  "selected_next_issue": {
+    "identifier": "HFB-204",
+    "id": "5cd2d20a-36a2-4240-a425-8350a9540183",
+    "title": "Governance decision: authorize or park HFB-91 blocking residency owner",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-204/governance-decision-authorize-or-park-hfb-91-blocking-residency-owner",
+    "state": "Ready",
+    "parent": "HFB-91",
+    "project": "HFBTHO GPU Residency",
+    "labels": [
+      "discovery",
+      "gogny",
+      "serial-only",
+      "blocking",
+      "phase-8"
+    ],
+    "reason": "After HFB-200 and HFB-202 refreshed the odd-proton and odd-odd branch-local CPU-owned fallback gates, no further fallback refresh is a safe project-moving implementation target. HFB-91 still needs a policy decision before a worker can safely attempt a broader device-owned blocking residual/Broyden trajectory or park the milestone as a constrained non-promoted boundary. HFB-204 is therefore the single next safe issue: it is no-code governance work that must choose exactly one outcome before any repair, automatic scan, default-promotion, speedup, or HFB-108 claim."
+  },
+  "selected_issue_scope": {
+    "allowed_outcomes": [
+      "authorize a broader device-owned blocking residual/Broyden trajectory owner with an explicit first-authoritative source boundary and validation contract",
+      "park HFB-91 full blocking residency as a constrained non-promoted CPU-owned fallback boundary and route future work elsewhere",
+      "authorize only a strict-row policy boundary for the unsafe device-owned blocking diagnostic path, explicitly barring speedup/default/residency/automatic-scan claims"
+    ],
+    "required_review_inputs": [
+      "metadata/hfb202_mn52_blockpn_current_refresh.json",
+      "metadata/hfb200_mn51_blockp_current_refresh.json",
+      "metadata/hfb100_blocking_rhorho_strict_row_gate.json",
+      "metadata/hfb91_convergence_row_tail_trace.json",
+      "metadata/hfb91_brin_cpu_entry_sync_probe.json",
+      "metadata/hfb101_selected_scalar_trajectory_blocker.json",
+      "metadata/hfb109_reactivation_design_inspection.json",
+      "Linear state for HFB-91/HFB-101/HFB-109/HFB-108"
+    ],
+    "validation_requirements_if_implementation_is_authorized": [
+      "create exactly one narrower worker issue",
+      "preserve production defaults and HFB-100 fail-closed guard behavior",
+      "run guarded Cr51, unsafe opt-in Cr51, Mn51, Mn52, and Cr50 smoke validation if shared blocking/HFBdiag/QP/density/Broyden/finite-range/planner code changes",
+      "record strict rows including the known Cr51 row 40B split, selected neutron/proton blocking lines, residual/Broyden trajectory markers, final observables/components, timing, memory, H2D/D2H, residency markers, and fatal/NaN/CUDA/cuSOLVER scan"
+    ],
+    "explicit_non_claims": [
+      "no HFB-108 progress",
+      "no HFB-91 completion",
+      "no default blocking promotion",
+      "no GPU-resident blocking promotion",
+      "no automatic blocking readiness",
+      "no speedup or publication-readiness claim",
+      "no Cr51 WEL selected source-authority/current-lambda repair"
+    ]
+  },
+  "linear_actions": [
+    {
+      "action": "created next issue",
+      "identifier": "HFB-204",
+      "state": "Ready",
+      "parent": "HFB-91",
+      "project": "HFBTHO GPU Residency",
+      "url": "https://linear.app/hfbtho-gpu/issue/HFB-204/governance-decision-authorize-or-park-hfb-91-blocking-residency-owner"
+    },
+    {
+      "action": "labeled next issue",
+      "labels": "discovery, gogny, serial-only, blocking, phase-8"
+    }
+  ],
+  "post_evidence_hygiene": {
+    "json_validation": [
+      "python3 -m json.tool metadata/hfb203_next_safe_post_mn52_blocking_target.json",
+      "python3 -m json.tool metadata/gogny_capability_ledger.json"
+    ],
+    "diff_check_command": "git diff --check",
+    "expected_final_workspace": "clean after commit"
+  }
+}

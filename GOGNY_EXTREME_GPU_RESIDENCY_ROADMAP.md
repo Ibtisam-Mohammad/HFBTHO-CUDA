@@ -628,6 +628,24 @@ CPU-owned odd-odd blocking fallback (`field_path=host`, `pack_fallback=yes`, `br
 specific-blocking fallback evidence only; it is not GPU-resident blocking, automatic blocking readiness, default
 promotion, speedup evidence, HFB-91 completion, Cr51 WEL selected repair, HFB-108 progress, or publication readiness.
 
+2026-05-05 HFB-203 post-Mn52 blocking next-target selection: tracked machine-readable evidence is in
+`metadata/hfb203_next_safe_post_mn52_blocking_target.json`. No solver code changed and no GPU validation was run.
+HFB-203 records why HFB-202 and HFB-200 are closed as branch-local CPU-owned odd-odd/odd-proton specific-blocking
+fallback evidence only: strict rows and final/components are clean, and selected blocking matches CPU, but residency
+markers remain host-owned fallback (`field_path=host`, `pack_fallback=yes`, `brin=host`, `rkak=host`, `fields=host`,
+`broyden=cpu`). HFB-203 rejects converting those fallback refreshes into speedup evidence, default blocking promotion,
+GPU-resident blocking promotion, automatic blocking readiness, HFB-91 completion, Cr51 WEL selected repair, HFB-108
+progress, or broad odd-A/odd-odd campaign success. It also rejects restart validation loops, finite-temperature refresh
+loops, READ/WEL row-tail, small-D1S row-tail/current-lambda, large-D1S stream4 cleanup, D1/D1p/D1N final-reporting
+repairs, Coulomb promotion, constraints/fission, projection, and stale-executable retries as the next worker action.
+Because HFB-91/HFB-101/HFB-109 remain Blocked and the latest HFB-91 evidence localizes the unsafe device-owned path to
+residual values before CPU Broyden or the need for a consistently device-owned blocking residual/Broyden trajectory,
+HFB-203 created HFB-204 (`Governance decision: authorize or park HFB-91 blocking residency owner`) as the single next
+safe issue, attached to project `HFBTHO GPU Residency` with parent HFB-91 and discovery/blocking labels. HFB-204 must
+choose exactly one policy outcome before any repair: authorize a broader device-owned blocking residual/Broyden owner,
+park HFB-91 as a constrained non-promoted CPU-owned fallback boundary, or authorize only a strict-row policy boundary
+that bars speedup/default/residency/automatic-scan claims.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
