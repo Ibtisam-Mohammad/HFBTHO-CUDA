@@ -543,6 +543,25 @@ seed-provenance evidence. It must record exactly one outcome: branch-local resta
 seed-policy boundary, or one narrower source-owner split. It must not claim generalized restart/WEL default promotion,
 HFB-108 progress, or publication readiness from branch-local evidence alone.
 
+2026-05-05 HFB-198 Cr50 restart-vs-scratch WEL current-source refresh: tracked machine-readable evidence is in
+`metadata/hfb198_restart_wel_current_refresh.json`. No solver source changed. The committed generated executable is
+excluded because it still emitted the stale `Post-Fix Association Check` debug marker. After `make -C code/src all
+USE_GPU=1 -B`, the rebuilt executable `f9effb3f014181d10935d7742afa71d3d33804d30081917387dbd9ce9f889fd2` had the marker
+absent. The rebuilt CPU scratch+restart reference is clean: scratch `5.5 s`, `62` rows, zero transfers; restart-read
+`2.0 s`, `18` rows, zero transfers. The serialized same-mode GPU scratch+restart validation is solver-clean and
+final/component clean but remains strict-row rejected: scratch `16.0 s`, `66/62`, row status `1`, first normalized diff
+row `29B`, tail `64N` versus CPU `60N`, sustained GPU, memory `3877-4085 MiB`, H2D/D2H `0.183/17.774 MiB`, with density
+D2H labels (`densit.ro/tau/dro/...`) dominant; restart-read `1.1 s`, `6/18`, row status `1`, first normalized diff row
+`0N`, tail `4N` versus CPU `16N`, and zero audited transfers. The same-mode GPU scratch seed SHA
+`bf0cff3a34f6854d2a37cdd380c2556e852242f729d6c333283767c7d91ac966` differs from the CPU scratch seed SHA
+`9b92bdfbe3bcdea289cf5e6de07d16af44657f6246b9dbee0fd2605451c0beb8`. The CPU-seeded restart-read control, using that
+CPU seed SHA, is strict-row clean (`18/18`, row status `0`, tail `16N`, `2.3 s`, zero transfers). Final observables and
+components remain clean overall (`overall_max_abs_diff_vs_cpu_scratch=1.000e-06`; total energy and finite-range
+direct/exchange/total/pairing deltas at printed zero), and no fatal, NaN, CUDA, or cuSOLVER markers were found. HFB-198
+therefore records an explicit reviewed non-promoted restart seed-policy boundary: WEL/read rehydration with a CPU seed is
+still clean, while same-mode GPU scratch seed provenance prevents restart promotion. This is branch-local restart/WEL
+evidence only, not speedup evidence, default promotion, HFB-108 progress, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
@@ -1942,6 +1961,11 @@ restart-vs-scratch pair. It must rerun `cr50_d1s_n08_restart_scratch` plus `cr50
 stale-executable hygiene, compare same-mode GPU scratch+restart against the CPU reference, and use a CPU-seeded
 restart-read control only if needed to distinguish WEL/read rehydration from scratch-seed provenance. The result remains
 branch-local restart/WEL evidence only and cannot unblock HFB-108 or promote defaults.
+
+2026-05-05 HFB-198 restart seed-policy boundary refresh: current-source CPU-seeded restart-read remains strict-row clean
+and zero-transfer (`18/18`, row status `0`), but the same-mode GPU scratch+restart chain remains rejected because the GPU
+scratch WEL seed SHA differs from the CPU seed SHA and the scratch/restart rows diverge (`66/62` and `6/18`). This keeps
+restart/WEL promotion blocked on GPU scratch seed provenance, not WEL/read rehydration under the CPU-authoritative seed.
 
 ### Phase 11: Final Observables and Post-Processing
 
