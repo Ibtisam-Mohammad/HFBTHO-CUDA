@@ -1,0 +1,150 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-185",
+  "updated_utc": "2026-05-05T16:37:42Z",
+  "classification": "next_safe_worker_issue_selected_after_d1n_boundary",
+  "source_code_changes": false,
+  "solver_changes": false,
+  "workflow_changes": false,
+  "gpu_validation_rerun": false,
+  "default_promotion": false,
+  "hfb108_progress": false,
+  "purpose": "Select exactly one next safe worker-owned Gogny GPU residency target after HFB-184 classified the representative D1N final-only handoff boundary.",
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head": "67713de"
+  },
+  "evidence_reviewed": [
+    {
+      "metadata": "metadata/hfb184_d1n_final_handoff_boundary.json",
+      "classification": "D1N final-only rk/ak and no-mix handoff classified as intentional final/reporting boundary"
+    },
+    {
+      "metadata": "metadata/hfb183_next_safe_post_d1p_boundary_target.json",
+      "classification": "post-D1p discovery selected D1N as the final adjacent HFB-106 force-family final-boundary review"
+    },
+    {
+      "metadata": "metadata/hfb182_d1p_final_handoff_boundary.json",
+      "classification": "D1p final-only handoff is already classified and must not be reopened without new source evidence"
+    },
+    {
+      "metadata": "metadata/hfb179_d1_final_handoff_boundary.json",
+      "classification": "D1 final-only handoff is already classified and must not be reopened without new source evidence"
+    },
+    {
+      "metadata": "metadata/hfb85_coulomb_branch_promotion_matrix.json",
+      "classification": "Coulomb matrix closed branch accounting but leaves Pb208 icou=-4 as branch-local evidence only, not generalized default promotion"
+    },
+    {
+      "metadata": "metadata/gogny_capability_ledger.json",
+      "classification": "capability ledger records D1/D1p/D1N final boundaries as classified and still lists Coulomb-Gaussian branch-local evidence as non-default, non-publication scope"
+    },
+    {
+      "roadmap": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+      "classification": "roadmap keeps GPU-resident Coulomb-Gaussian validation beyond accepted branch-local evidence as a remaining non-excluded gap"
+    }
+  ],
+  "rejected_next_targets": [
+    {
+      "target": "HFB-179 D1 final-only handoff repair",
+      "reason": "D1 final rk/ak H2D and no-mix brout D2H are already classified as intentional final/reporting boundaries under current source."
+    },
+    {
+      "target": "HFB-182 D1p final-only handoff repair",
+      "reason": "D1p final rk/ak H2D and no-mix brout D2H are already classified as intentional final/reporting boundaries under current source."
+    },
+    {
+      "target": "HFB-184 D1N final-only handoff repair",
+      "reason": "D1N final rk/ak H2D and no-mix brout D2H are already classified as intentional final/reporting boundaries under current source."
+    },
+    {
+      "target": "HFB-108 publication campaign",
+      "reason": "HFB-108 remains blocked by small-D1S publication scope; branch-local Coulomb refresh is not publication evidence."
+    },
+    {
+      "target": "READ/WEL row-tail loop",
+      "reason": "HFB-175 refreshed current source and classified the same near-zero row-print threshold as a reviewed non-promoted boundary."
+    },
+    {
+      "target": "Cr50 small-D1S row-tail/current-lambda",
+      "reason": "HFB-127 explicitly reviewed the small-D1S row-tail as non-promoted publication boundary."
+    },
+    {
+      "target": "Cr51 WEL selected source-authority path",
+      "reason": "HFB-167 parks this path as constrained non-promoted unless governance explicitly relaxes a source-authority constraint."
+    },
+    {
+      "target": "large-D1S stream4 local transfer cleanup",
+      "reason": "HFB-169 through HFB-173 repaired or classified the current local transfer boundaries and do not unblock publication."
+    },
+    {
+      "target": "broad Coulomb branch campaign",
+      "reason": "HFB-185 requires exactly one next safe worker issue; the Pb208 icou=-4 current-source refresh is a single branch-local gate, not a full Coulomb matrix."
+    }
+  ],
+  "selected_next_issue": {
+    "identifier": "HFB-186",
+    "id": "543c8423-d0eb-40a8-9384-67a2bdbca172",
+    "title": "Refresh current-source Pb208 icou=-4 Coulomb-Gaussian residency gate",
+    "state": "Ready",
+    "project": "HFBTHO GPU Residency",
+    "parent": "HFB-85",
+    "labels": [
+      "implementation",
+      "correctness",
+      "validation",
+      "gogny",
+      "gpu-local-required",
+      "serial-only",
+      "performance"
+    ],
+    "scope_summary": "Refresh the current-source Pb208 D1S N12 icou=-4 Coulomb-Gaussian branch-local gate under HFB-85 and record exactly one outcome: current-source branch-local accepted evidence, stale/non-promoted classification, or one narrower source-owner split.",
+    "required_starting_evidence": [
+      "metadata/hfb85_coulomb_branch_promotion_matrix.json",
+      "metadata/gogny_capability_ledger.json",
+      "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+      "pb208_d1s_n12_coul_gauss reference/catalog entries"
+    ],
+    "required_exclusions": [
+      "HFB-108 publication",
+      "broad Coulomb campaign",
+      "D1/D1p/D1N final reporting boundary repair",
+      "READ/WEL row-tail",
+      "small-D1S row-tail/current-lambda",
+      "Cr51 WEL selected source-authority",
+      "large-D1S stream4 transfer cleanup"
+    ],
+    "validation_contract": {
+      "classification_or_refresh": "Use tools/gpu_serial_run.py for serialized validation, record clean git status and current commit, and compare current-source Pb208 icou=-4 CPU/guarded/reference with the default-off GPU candidate against the same reference.",
+      "code_change": "If source changes are made, run git diff --check, make -C code/src all USE_GPU=1 -B, python3 tools/test_gogny_planner_profiles.py, and python3 tools/test_gogny_validation_hygiene.py before serialized validation."
+    }
+  },
+  "decision": {
+    "outcome": "create_single_ready_worker_issue",
+    "reason": "After D1, D1p, and D1N final-reporting boundaries are all classified, the next non-excluded project-moving gap is branch-local Coulomb-Gaussian evidence under HFB-85. Pb208 icou=-4 is already a known clean heavy Coulomb-Gaussian canary with historical row/component/final-clean and faster GPU evidence, but it is not generalized or current-source promotion evidence. A single current-source refresh advances the roadmap without reopening excluded publication, row-tail, selected-blocking, large-D1S transfer, or force-family final-boundary loops.",
+    "created_linear_issue": true,
+    "no_safe_target": false
+  },
+  "validation": [
+    {
+      "cmd": "git status --short && git rev-parse --short HEAD",
+      "result": "clean workspace at 67713de before evidence edits"
+    },
+    {
+      "cmd": "Linear issueCreate for HFB-186 with project HFBTHO GPU Residency, parent HFB-85, Ready state, and worker labels",
+      "result": "passed; HFB-186 created as the single selected next worker issue"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/hfb185_next_safe_post_d1n_boundary_target.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed"
+    }
+  ]
+}
