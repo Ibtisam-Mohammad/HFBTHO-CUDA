@@ -473,6 +473,24 @@ thermal occupations, free energy `E - T*S`, timing, memory, H2D/D2H transfers, r
 It must not claim generalized finite-temperature default promotion, HFB-108 progress, or publication readiness from
 branch-local evidence alone.
 
+2026-05-05 HFB-194 Cr50 finite-temperature high-temperature current-source refresh: tracked machine-readable evidence is
+in `metadata/hfb194_cr50_temp_t30_current_refresh.json`. No solver source changed. The committed generated executable is
+excluded because it still emitted the stale `Post-Fix Association Check` debug marker. After `make -C code/src all
+USE_GPU=1 -B`, the rebuilt executable `63f1805d8d19065c9284595c9c6228533f9a0353af91b37924c9cc24843a033c` had the marker
+absent. The rebuilt CPU-Gogny reference for `cr50_d1s_n08_temp_t30_high` passed in `3.1 s` with `30` rows and zero
+transfers. The serialized rebuilt default `gpu-audit` path is strict-row and final/component clean against that reference:
+`3.4 s`, `30/30`, row status `0`, tail `28N`, energy diff `0`, overall final-observable/component max diff `3.524e-12`,
+finite-range direct/exchange/total/pairing clean, entropy deltas zero at printed precision, sustained GPU, memory
+`3823-3972 MiB`, H2D/D2H `10.909/1.180 MiB`, and top transfers `expect_fr.rk/ak` at `4.702 MiB/29x` each. The serialized
+rebuilt `HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1` candidate is also strict-row and final/component clean: `3.6 s`, `30/30`,
+row status `0`, tail `28N`, energy diff `0`, overall max diff `1.023e-12`, sustained GPU, memory `3823-3976 MiB`, and
+H2D/D2H `3.865/1.180 MiB`, with the repeated default `expect_fr.rk/ak` uploads replaced by `thermal_rkak.RVqp/RUqp/fT`
+traffic plus final one-shot `expect_fr.rk/ak`. Thermal occupations match within `<=8.327e-15`, and derived free energy
+`E - T*S` matches CPU with delta `0` for both GPU paths. No fatal, NaN, CUDA, or cuSOLVER markers were found. This accepts
+only current-source branch-local finite-temperature evidence under HFB-89; the opt-in is still slower than CPU and leaves
+CPU-coupled thermal-loop boundaries, so it is not speedup evidence, generalized finite-temperature default promotion,
+HFB-108 progress, full thermal-loop residency, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
