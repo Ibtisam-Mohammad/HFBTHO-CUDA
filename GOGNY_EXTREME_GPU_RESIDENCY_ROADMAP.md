@@ -610,6 +610,24 @@ constraints/fission, projection, and stale-executable retries as the next worker
 stale-executable hygiene. It is branch-local odd-odd fallback evidence only, not automatic blocking readiness, default
 blocking promotion, speedup evidence, HFB-91 completion, HFB-108 progress, or publication readiness.
 
+2026-05-05 HFB-202 Mn52 odd-odd specific-blocking current-source refresh: tracked machine-readable evidence is in
+`metadata/hfb202_mn52_blockpn_current_refresh.json`. The committed generated executable was excluded because it still
+contained the stale `Post-Fix Association Check` debug marker; a rebuilt current-source executable
+(`d22b7ec20baec8279ffb284a687127a927fa9de8ecefe8e3251f982bf69ba2a4`) removed that marker and was used only for
+validation, then `code/src/hfbtho_gpu` was restored before committing evidence. The rebuilt CPU-Gogny reference for
+`mn52_d1s_n08_blockpn_specific` is clean (`6.4 s`, `65` rows, H2D/D2H `0.000/0.000 MiB`). The serialized guarded/default
+GPU audit against that reference remains strict-row clean (`6.1 s`, `65/65`, row status `0`, tail `32N`, energy diff
+`0`, bursty GPU, memory `4026-4163 MiB`, H2D/D2H `0.000/0.000 MiB`; no transfer labels). Final observables/components
+match CPU at printed precision (`overall_max_abs_diff_vs_cpu=0.000e+00`; finite-range direct/exchange/total/pairing,
+pairing energy, lambdas, particle numbers, and zero-temperature/Coulomb components clean). The final selected neutron
+line matches CPU exactly: `block=4 state=1`, `Eqp=2.34787692`, `Dqpe=0.41690450`, `Ovlp=1.00000000`, label
+`3-[ 3, 2, 1]`; the final selected proton line also matches CPU exactly: `block=4 state=1`, `Eqp=1.14378850`,
+`Dqpe=-0.00000000`, `Ovlp=1.00000000`, label `3-[ 3, 2, 1]`. Residency markers confirm this is still the conservative
+CPU-owned odd-odd blocking fallback (`field_path=host`, `pack_fallback=yes`, `brin=host`, `rkak=host`, `fields=host`,
+`broyden=cpu`) with device density markers and zero audited transfers. HFB-202 renews branch-local odd-odd
+specific-blocking fallback evidence only; it is not GPU-resident blocking, automatic blocking readiness, default
+promotion, speedup evidence, HFB-91 completion, Cr51 WEL selected repair, HFB-108 progress, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
