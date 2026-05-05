@@ -442,6 +442,21 @@ slower, with final-observable max diff `1.718e-08`, selected Coulomb component d
 MiB`. It must decide strict-row-clean branch-local evidence, an explicit reviewed row-policy boundary, or one narrower
 source-owner split, without generalized Coulomb default promotion or HFB-108 progress.
 
+2026-05-05 HFB-192 Cr50 `icou=1` Coulomb-substitution current-source row-policy refresh: tracked machine-readable evidence
+is in `metadata/hfb192_cr50_icou_p1_row_policy_boundary.json`. No solver source changed. The committed generated
+executable is excluded because it still emitted the stale `Post-Fix Association Check` debug marker. After `make -C
+code/src all USE_GPU=1 -B`, the rebuilt executable
+`da62e0a9b62c5cad1475748c1935ab17e29e37b0ca5da8881329ba46edac7eb7` had the marker absent. The rebuilt CPU-Gogny
+reference passed in `16.2 s` with `100` rows and zero transfers. The serialized rebuilt `gpu-audit` candidate is
+solver-clean and final/component clean but remains strict-row rejected: `18.6 s`, `40/100`, row status `1`, first diff
+line `38` / row `37B` residual `0.00000001` versus CPU `0.00000000`, tail `38N` versus `98N`, energy diff `0`, overall
+final-observable/component max diff `3.690e-08`, finite-range direct/exchange/total/pairing clean, Coulomb
+direct/exchange/total/pairing clean, bursty GPU, memory `3819-4032 MiB`, H2D/D2H `0.173/10.790 MiB`, and top transfers
+`densit.ro/tau/dro` at `1.0 MiB/40x` each. No fatal, NaN, CUDA, or cuSOLVER markers were found in solver outputs or run
+environments. This refresh records the HFB-85 `icou=1` branch as an explicit reviewed non-promoted row-policy boundary,
+not a new source-owner split, generalized Coulomb default promotion, speedup evidence, HFB-108 progress, or publication
+readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

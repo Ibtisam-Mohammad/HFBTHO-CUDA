@@ -1,0 +1,294 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-192",
+  "updated_utc": "2026-05-05T17:45:00Z",
+  "classification": "current-source Cr50 icou=1 Coulomb-substitution row-policy boundary refreshed",
+  "source_code_changes": false,
+  "solver_changes": false,
+  "workflow_changes": false,
+  "gpu_validation_rerun": true,
+  "default_promotion": false,
+  "hfb108_progress": false,
+  "branch_local_only": true,
+  "row_policy_boundary": true,
+  "workspace_precheck": {
+    "git_status_short": "clean before rebuild",
+    "head": "e70612c",
+    "committed_executable_sha256": "508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1",
+    "stale_marker": "[GPU_TRACE] Post-Fix Association Check: d_rk="
+  },
+  "starting_evidence": [
+    "metadata/hfb85_coulomb_branch_promotion_matrix.json",
+    "metadata/hfb190_cr50_icou_p2_current_refresh.json",
+    "metadata/gogny_capability_ledger.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "tools/gogny_truth_set_broad_matrix_manifest.json cr50_d1s_n08_icou_p1 entry",
+    "tools/gogny_reference_catalog.json cr50_d1s_n08_icou_p1 entry"
+  ],
+  "excluded_attempts": [
+    {
+      "classification": "stale generated executable, not current-source evidence",
+      "executable_sha256": "508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1",
+      "check_command": "git status --short && git rev-parse --short HEAD && sha256sum code/src/hfbtho_gpu && (strings code/src/hfbtho_gpu | rg \"Post-Fix Association\" || true)",
+      "reason": "the committed generated executable still emitted the old `Post-Fix Association Check` debug string; the binary was rebuilt before accepting HFB-192 current-source evidence"
+    }
+  ],
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "passed with existing CUDA unused-variable warnings",
+    "rebuilt_executable_sha256": "da62e0a9b62c5cad1475748c1935ab17e29e37b0ca5da8881329ba46edac7eb7",
+    "stale_marker_check": {
+      "command": "strings code/src/hfbtho_gpu | rg \"Post-Fix Association\" || true",
+      "result": "absent after rebuild"
+    }
+  },
+  "validation_refresh": {
+    "case": "cr50_d1s_n08_icou_p1",
+    "mode": "gpu-audit",
+    "reference_mode": "cpu-gogny",
+    "source_commit": "e70612cf9fd2c731a1e74262eb95a9cabdbbf75d",
+    "git_dirty_during_run": true,
+    "executable_sha256": "da62e0a9b62c5cad1475748c1935ab17e29e37b0ca5da8881329ba46edac7eb7",
+    "cpu": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p1 --mode cpu-gogny --output-root audit_runs/hfb192_cr50_icou_p1_cpu_rebuilt_20260505",
+      "summary": "audit_runs/hfb192_cr50_icou_p1_cpu_rebuilt_20260505/suite_summary.tsv",
+      "run_dir": "audit_runs/hfb192_cr50_icou_p1_cpu_rebuilt_20260505/cpu-gogny/cr50_d1s_n08_icou_p1",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.2,
+      "rows": 100,
+      "energy": -431.951492,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "gpu_memory_mib": {
+        "min": 3819,
+        "max": 3956,
+        "delta": 137
+      },
+      "gpu_utilization": {
+        "active_pct": 81.2,
+        "active10_pct": 0.0,
+        "mean_pct": 4.9,
+        "max_pct": 9,
+        "shape": "tiny_bursts"
+      }
+    },
+    "gpu": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb192-cr50-icou-p1-gpu-audit-rebuilt -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p1 --mode gpu-audit --reference-root audit_runs/hfb192_cr50_icou_p1_cpu_rebuilt_20260505/cpu-gogny --output-root audit_runs/hfb192_cr50_icou_p1_gpu_audit_rebuilt_20260505",
+      "summary": "audit_runs/hfb192_cr50_icou_p1_gpu_audit_rebuilt_20260505/suite_summary.tsv",
+      "run_dir": "audit_runs/hfb192_cr50_icou_p1_gpu_audit_rebuilt_20260505/gpu-audit/cr50_d1s_n08_icou_p1",
+      "serial_log": "audit_runs/gpu_serial_runs/events.jsonl",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 18.6,
+      "rows": "40/100",
+      "row_status": 1,
+      "first_diff": {
+        "line": 38,
+        "current": "37B 0.00000001 0.20 -0.000 -431.951492 50.0 3.553 3.563 | -11.173 3.630 -14.404 4.168 | -12.326 -6.511",
+        "reference": "37B 0.00000000 0.20 -0.000 -431.951492 50.0 3.553 3.563 | -11.173 3.630 -14.404 4.168 | -12.326 -6.511"
+      },
+      "tail": {
+        "current": "38N",
+        "reference": "98N"
+      },
+      "energy": -431.951492,
+      "energy_diff": 0.0,
+      "h2d_mib": 0.173,
+      "d2h_mib": 10.79,
+      "transfer_time_sec": 0.021,
+      "gpu_memory_mib": {
+        "min": 3819,
+        "max": 4032,
+        "delta": 213
+      },
+      "gpu_utilization": {
+        "active_pct": 76.5,
+        "active10_pct": 64.7,
+        "mean_pct": 42.9,
+        "max_pct": 76,
+        "shape": "bursty"
+      },
+      "top_transfer_labels": [
+        "D2H:densit.ro:1.0MiB/40x",
+        "D2H:densit.tau:1.0MiB/40x",
+        "D2H:densit.dro:1.0MiB/40x"
+      ],
+      "transfer_summary": [
+        {
+          "direction": "D2H",
+          "label": "densit.ro",
+          "count": 40,
+          "mib": 0.977
+        },
+        {
+          "direction": "D2H",
+          "label": "densit.tau",
+          "count": 40,
+          "mib": 0.977
+        },
+        {
+          "direction": "D2H",
+          "label": "densit.dro",
+          "count": 40,
+          "mib": 0.977
+        },
+        {
+          "direction": "D2H",
+          "label": "densit.dj",
+          "count": 40,
+          "mib": 0.977
+        },
+        {
+          "direction": "D2H",
+          "label": "densit.aka",
+          "count": 40,
+          "mib": 0.977
+        },
+        {
+          "direction": "D2H",
+          "label": "densit.nablar",
+          "count": 40,
+          "mib": 0.977
+        },
+        {
+          "direction": "D2H",
+          "label": "densit.nablaz",
+          "count": 40,
+          "mib": 0.977
+        },
+        {
+          "direction": "D2H",
+          "label": "densit.szfi",
+          "count": 40,
+          "mib": 0.977
+        },
+        {
+          "direction": "D2H",
+          "label": "densit.sfiz",
+          "count": 40,
+          "mib": 0.977
+        },
+        {
+          "direction": "D2H",
+          "label": "densit.srfi",
+          "count": 40,
+          "mib": 0.977
+        },
+        {
+          "direction": "D2H",
+          "label": "densit.sfir",
+          "count": 40,
+          "mib": 0.977
+        },
+        {
+          "direction": "H2D",
+          "label": "gamdel.brout_cpu_fallback",
+          "count": 1,
+          "mib": 0.041
+        },
+        {
+          "direction": "H2D",
+          "label": "gamdel.brin_cpu_mix",
+          "count": 1,
+          "mib": 0.041
+        },
+        {
+          "direction": "D2H",
+          "label": "gamdel.brout_no_mixing",
+          "count": 1,
+          "mib": 0.041
+        },
+        {
+          "direction": "D2H",
+          "label": "hfbdiag.alast_last_bound_metadata",
+          "count": 6,
+          "mib": 0.008
+        }
+      ],
+      "residency_markers": {
+        "env": [
+          "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+          "HFBTHO_GPU_TRANSFER_AUDIT=1",
+          "HFBTHO_RKAK_DEVICE_BUILD=1",
+          "HFBTHO_GOGNY_GPU_BROYDEN=1"
+        ],
+        "remaining_transfer_caveat": "iterative density mirrors and one-shot gamdel/alast metadata transfers remain; this is accepted only as branch-local icou=1 row-policy evidence"
+      }
+    },
+    "observables_components": {
+      "command": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb192_cr50_icou_p1_cpu_rebuilt_20260505/cpu-gogny/cr50_d1s_n08_icou_p1/thoout.dat --run gpu=audit_runs/hfb192_cr50_icou_p1_gpu_audit_rebuilt_20260505/gpu-audit/cr50_d1s_n08_icou_p1/thoout.dat",
+      "overall_max_abs_diff_vs_cpu": 3.69e-08,
+      "finite_range_direct_delta": 0.0,
+      "finite_range_exchange_delta": 0.0,
+      "finite_range_total_delta": 0.0,
+      "finite_range_pairing_delta": 0.0,
+      "coulomb_total_delta": 0.0,
+      "coulomb_direct_delta": 0.0,
+      "coulomb_exchange_delta": 0.0,
+      "coulomb_pairing_delta": 0.0,
+      "lambda_ala_delta": 0.0,
+      "lambda_alast_delta": 0.0,
+      "total_energy_delta": 0.0
+    },
+    "marker_scan": {
+      "command": "rg -n -i \"fatal|cuda|cusolver|nan\" <rebuilt cpu/gpu hfbtho.out thoout.dat env.txt> || true",
+      "result": "no fatal/NaN/CUDA/cuSOLVER markers in solver outputs or run environments"
+    }
+  },
+  "decision": {
+    "outcome": "reviewed_non_promoted_row_policy_boundary",
+    "reason": "After rebuilding the stale generated executable, Cr50 D1S N08 icou=1 remains solver-clean and final-observable/component clean against the current CPU-Gogny reference, including zero printed finite-range and Coulomb component deltas. Strict rows still reject at the same near-zero row-print policy boundary class: the first difference is row 37B residual 0.00000001 versus 0.00000000, and the GPU tail stops at 38N versus CPU 98N. This is not a new first producer/source-owner because the common physical trajectory and final components remain clean; it is a branch-local row-policy boundary under HFB-85.",
+    "new_source_owner_split": false,
+    "broad_coulomb_campaign": false
+  },
+  "post_validation_cleanup": {
+    "required": "restore generated code/src/hfbtho_gpu before commit",
+    "command": "git restore --worktree -- code/src/hfbtho_gpu",
+    "status": "completed; generated binary removed from working tree change set"
+  },
+  "validation": [
+    {
+      "cmd": "git status --short && git rev-parse --short HEAD && sha256sum code/src/hfbtho_gpu && (strings code/src/hfbtho_gpu | rg \"Post-Fix Association\" || true)",
+      "result": "clean workspace at e70612c; committed generated executable hash 508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1 emitted the stale Post-Fix Association marker"
+    },
+    {
+      "cmd": "make -C code/src all USE_GPU=1 -B",
+      "result": "passed with existing CUDA warnings"
+    },
+    {
+      "cmd": "sha256sum code/src/hfbtho_gpu && (strings code/src/hfbtho_gpu | rg \"Post-Fix Association\" || true) && git status --short -- code/src/hfbtho_gpu",
+      "result": "rebuilt executable hash da62e0a9b62c5cad1475748c1935ab17e29e37b0ca5da8881329ba46edac7eb7; stale marker absent; generated binary dirty"
+    },
+    {
+      "cmd": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p1 --mode cpu-gogny --output-root audit_runs/hfb192_cr50_icou_p1_cpu_rebuilt_20260505",
+      "result": "passed; 16.2 s, 100 rows, solver clean, H2D/D2H 0.000/0.000 MiB"
+    },
+    {
+      "cmd": "python3 tools/gpu_serial_run.py --name hfb192-cr50-icou-p1-gpu-audit-rebuilt -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p1 --mode gpu-audit --reference-root audit_runs/hfb192_cr50_icou_p1_cpu_rebuilt_20260505/cpu-gogny --output-root audit_runs/hfb192_cr50_icou_p1_gpu_audit_rebuilt_20260505",
+      "result": "solver-clean but row-policy rejected; 18.6 s, 40/100 rows, first diff row 37B near-zero residual 0.00000001 versus 0.00000000, tail 38N versus 98N, final/component clean, H2D/D2H 0.173/10.790 MiB"
+    },
+    {
+      "cmd": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb192_cr50_icou_p1_cpu_rebuilt_20260505/cpu-gogny/cr50_d1s_n08_icou_p1/thoout.dat --run gpu=audit_runs/hfb192_cr50_icou_p1_gpu_audit_rebuilt_20260505/gpu-audit/cr50_d1s_n08_icou_p1/thoout.dat",
+      "result": "passed; overall max diff 3.690e-08 and selected finite-range/Coulomb components clean"
+    },
+    {
+      "cmd": "rg -n -i \"fatal|cuda|cusolver|nan\" <rebuilt cpu/gpu hfbtho.out thoout.dat env.txt> || true",
+      "result": "no fatal/NaN/CUDA/cuSOLVER markers in solver outputs or run environments"
+    },
+    {
+      "cmd": "git restore --worktree -- code/src/hfbtho_gpu",
+      "result": "passed; generated rebuilt executable restored out of the working tree change set"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/hfb192_cr50_icou_p1_row_policy_boundary.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed"
+    }
+  ]
+}
