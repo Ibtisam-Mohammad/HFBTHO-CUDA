@@ -211,6 +211,19 @@ promotion, publication, or residency-completion credit is claimed. The next mean
 timing-aware `densit.ro` work, or a separately scoped first-iteration resident seed/final-output contract if governance
 decides those one-shot boundaries are worth owning.
 
+2026-05-05 HFB-172 first-iteration brin seed classification: tracked machine-readable evidence is in
+`metadata/hfb172_first_iteration_brin_seed_boundary.json`. HFB-172 inspects the separately scoped `gamdel.brin_cpu_mix`
+seed and records a source-boundary decision, with no solver change. The source path explicitly falls back to CPU on
+iteration 0 before `Densit` has made persistent field arrays resident-authoritative: `d_vn_persist` is not associated,
+`used_cpu_pack_fallback` is set, the host local pack computes `brout`, CPU `broyden_min(...)` computes host `brin`, and
+only then is `brin` copied into `Main_State%d_brin` and marked ready. The legal GPU-Broyden gate requires
+`gogny_fields_device_authoritative`, `.Not. used_cpu_pack_fallback`, and ready resident `d_brin`, so replacing only this
+H2D copy would be downstream brin substitution rather than first-authoritative source ownership. HFB-172 therefore
+classifies `gamdel.brin_cpu_mix` as an intentional initial host seed boundary. No additional speedup, residency,
+publication, default-promotion, or HFB-108 credit is claimed. A real repair would need a broader first-iteration resident
+field-array initialization plus Broyden owner; otherwise the next timing-relevant large-D1S target remains repeated
+`densit.ro`.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

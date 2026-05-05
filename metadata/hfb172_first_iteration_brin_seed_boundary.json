@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-172",
+  "updated_utc": "2026-05-05T05:33:53Z",
+  "classification": "large_d1s_first_iteration_brin_seed_source_boundary",
+  "source_code_changes": false,
+  "build_required": false,
+  "gpu_validation_rerun": false,
+  "default_promotion": false,
+  "gpu_residency_completion": false,
+  "purpose": "Decide whether the remaining one-shot large-D1S `gamdel.brin_cpu_mix` H2D transfer can be replaced by a narrow CPU-compatible resident first-iteration brin seed.",
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head": "115b4b7"
+  },
+  "evidence_reviewed": [
+    {
+      "metadata": "metadata/hfb169_no_mixing_brout_d2h_repair.json",
+      "classification": "HFB-169 large-D1S stream4 queue-balanced Zr100/Sn120 validation and duplicate final no-mixing fallback removal"
+    },
+    {
+      "metadata": "metadata/hfb171_final_brin_brout_boundary.json",
+      "classification": "HFB-171 classified `gamdel.brin_cpu_mix` as an initial host seed boundary and `gamdel.brout_no_mixing` as a final host refresh"
+    },
+    {
+      "source": "code/src/hfbtho_solver.f90",
+      "classification": "iteration-0 pack fallback, CPU `broyden_min(...)` output, and `Main_State%d_brin` consumer contract"
+    },
+    {
+      "run_log": "audit_runs/hfb169_zr100_no_mixing_d2h_repair_rerun_20260504/gpu-large-device-expect-audit/zr100_n20_gogny_nocoul/run.log",
+      "classification": "Zr100 run log shows one pre-iteration `gamdel.brin_cpu_mix` and later device steady loop"
+    },
+    {
+      "run_log": "audit_runs/hfb169_sn120_stream4_post_cleanup_rebuilt_20260504/gpu-large-device-expect-audit/sn120_d1s_n20_nocoul/run.log",
+      "classification": "Sn120 run log shows the same one-shot pre-iteration seed pattern"
+    }
+  ],
+  "source_path_findings": {
+    "iteration_zero_pack_fallback": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "12122-12125",
+      "source_summary": "The large-D1S GPU pack path explicitly falls back to CPU when `d_vn_persist` is not yet associated: the source comment states `Fallback to CPU on Iter 0 before Densit runs`, sets `used_cpu_pack_fallback=.True.`, and jumps to the host pack path.",
+      "contract_implication": "Before the first density pass, the resident field arrays needed by `gpu_launch_pack_skyrme(...)` are not authoritative. A narrow brin-seed replacement cannot use the normal device local-field pack without also owning first-iteration field-array initialization."
+    },
+    "host_local_pack_source": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "12349-12493",
+      "source_summary": "After the fallback jump, the host path computes the local Skyrme/Gogny brout terms into host `brout`; the residual trace hook records this as `host_after_local_pack`.",
+      "contract_implication": "The first seed starts from a host-produced `brout`, not from a resident device `d_brout` that can be passed directly to GPU Broyden."
+    },
+    "gpu_broyden_gate": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "13128-13131",
+      "source_summary": "`allow_gogny_gpu_broyden` requires finite range, enabled GPU Broyden, `gogny_fields_device_authoritative`, `.Not. used_cpu_pack_fallback`, compatible large HFBdiag, no WEL/constraints/blocking/temperature, and `gpu_state_brin_is_ready()`.",
+      "contract_implication": "The first seed fails the legal GPU-Broyden gate because it is explicitly a CPU pack fallback and the previous resident `d_brin` is not ready."
+    },
+    "cpu_broyden_source_and_device_consumer": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "13203-13229",
+      "source_summary": "The finite-range CPU branch runs CPU `broyden_min(...)` on host `brout/brin`, allocates `Main_State%d_brin` if needed, copies the resulting host `brin` H2D with label `gamdel.brin_cpu_mix`, then marks resident brin ready.",
+      "contract_implication": "`Main_State%d_brin` is a consumer of CPU Broyden output at this boundary. Replacing only the transfer would require producing the same CPU-compatible Broyden result on device from inputs that are not yet resident-authoritative."
+    }
+  },
+  "run_log_evidence": {
+    "zr100": {
+      "elapsed_sec": 205.6,
+      "rows": "46/46",
+      "final_observable_max_abs_diff": 1.0e-06,
+      "gpu_shape": "sustained",
+      "h2d_mib": 2.336,
+      "d2h_mib": 4.412,
+      "first_seed_marker": "[GPU_AUDIT] H2D gamdel.brin_cpu_mix 2259040 bytes; [GOGNY_RESIDENCY] gamdel_iter=0 field_path=host pack_fallback=yes brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=yes broyden=cpu",
+      "steady_loop_marker": "[GOGNY_RESIDENCY] gamdel_iter=44 field_path=device pack_fallback=no brout_d2h_for_cpu_mix=yes brin_h2d_after_cpu_mix=no broyden=cpu"
+    },
+    "sn120": {
+      "elapsed_sec": 366.5,
+      "rows": "94/94 manual CPU-Gogny comparison",
+      "final_observable_component_max_abs_diff": 2.052e-06,
+      "gpu_shape": "sustained",
+      "h2d_mib": 2.419,
+      "d2h_mib": 7.099,
+      "first_seed_marker": "[GPU_AUDIT] H2D gamdel.brin_cpu_mix 2305056 bytes; [GOGNY_RESIDENCY] gamdel_iter=0 field_path=host pack_fallback=yes brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=yes broyden=cpu",
+      "steady_loop_marker": "[GOGNY_RESIDENCY] gamdel_iter=92 field_path=device pack_fallback=no brout_d2h_for_cpu_mix=yes brin_h2d_after_cpu_mix=no broyden=cpu"
+    }
+  },
+  "decision": {
+    "outcome": "classification_only",
+    "classification": "intentional_initial_host_seed_boundary",
+    "reason": "The one-shot `gamdel.brin_cpu_mix` transfer is the handoff from CPU-owned iteration-0 local-field packing plus CPU `broyden_min(...)` into the first resident `Main_State%d_brin`. The current legal device path explicitly excludes this case because persistent field arrays are not alive before the first `Densit` pass and the GPU Broyden gate requires non-fallback, device-authoritative fields plus ready `d_brin`. A narrow local repair would either substitute a host-derived brin value downstream, locally bypass the source-authority gate, or broaden into first-iteration resident field/Broyden ownership.",
+    "code_patch_attempted": false,
+    "additional_speedup_claim": false,
+    "additional_residency_credit": false,
+    "hfb108_progress": false
+  },
+  "safe_next_targets": [
+    "A separately scoped first-iteration resident field-array initialization plus Broyden owner, if governance decides this one-shot seed is worth a broader source-authority change.",
+    "Timing-aware `densit.ro` residency work, because HFB-169/HFB-171/HFB-172 leave it as the largest repeated D2H label on Sn120.",
+    "A final host-output/no-mixing contract for `gamdel.brout_no_mixing`, only after final host/reporting consumers are explicitly mapped."
+  ],
+  "validation": [
+    {
+      "cmd": "git status --short && git log -3 --oneline",
+      "result": "clean workspace at 115b4b7 before evidence edits"
+    },
+    {
+      "cmd": "sed/rg inspection of metadata/hfb169_no_mixing_brout_d2h_repair.json, metadata/hfb171_final_brin_brout_boundary.json, hfb169 Zr100/Sn120 run logs, and code/src/hfbtho_solver.f90 iteration-0 pack/Broyden path",
+      "result": "completed; source boundary classification recorded"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/hfb172_first_iteration_brin_seed_boundary.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed"
+    }
+  ]
+}
