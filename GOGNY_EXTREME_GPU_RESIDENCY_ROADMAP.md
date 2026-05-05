@@ -457,6 +457,22 @@ environments. This refresh records the HFB-85 `icou=1` branch as an explicit rev
 not a new source-owner split, generalized Coulomb default promotion, speedup evidence, HFB-108 progress, or publication
 readiness.
 
+2026-05-05 HFB-193 post-`icou=1` row-policy next-target selection: tracked machine-readable evidence is in
+`metadata/hfb193_next_safe_post_icou1_target.json`. No solver code changed and no GPU validation was run. HFB-193 records
+why HFB-186/Pb208 `icou=-4`, HFB-188/Cr50 `icou=-5`, and HFB-190/Cr50 `icou=2` remain branch-local current-source
+evidence only, and why HFB-192/Cr50 `icou=1` is an explicit reviewed non-promoted row-policy boundary. It rejects
+converting those Coulomb results into generalized default promotion, broad Coulomb campaign success, HFB-108 publication
+progress, stale-executable retries as accepted evidence, READ/WEL or small-D1S row-tail loops, parked Cr51 WEL selected
+source-authority, large-D1S stream4 transfer cleanup, D1/D1p/D1N final-reporting repairs, negative-Coulomb fallback policy,
+or Cr50 `icou=1` row-policy retries as the next worker action. HFB-193 created HFB-194 (`Refresh current-source Cr50
+finite-temperature thermal-rkak gate`) as the single next safe worker issue, attached to project `HFBTHO GPU Residency`
+with parent HFB-30. The selected target refreshes HFB-89 finite-temperature evidence for current-source
+`cr50_d1s_n08_temp_t30_high`: CPU reference, guarded/default GPU, and default-off
+`HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1` candidate with stale-executable hygiene, rows, final observables/components, entropy,
+thermal occupations, free energy `E - T*S`, timing, memory, H2D/D2H transfers, residency markers, and fatal-marker scans.
+It must not claim generalized finite-temperature default promotion, HFB-108 progress, or publication readiness from
+branch-local evidence alone.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

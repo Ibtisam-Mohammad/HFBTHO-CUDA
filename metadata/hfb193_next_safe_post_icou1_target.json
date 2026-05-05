@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-193",
+  "updated_utc": "2026-05-05T17:55:00Z",
+  "classification": "post-icou1-row-policy next safe worker target selected",
+  "source_code_changes": false,
+  "solver_changes": false,
+  "workflow_changes": false,
+  "gpu_validation_rerun": false,
+  "default_promotion": false,
+  "hfb108_progress": false,
+  "current_commit": "aa2dfd4",
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head": "aa2dfd4"
+  },
+  "reviewed_inputs": [
+    "metadata/gogny_capability_ledger.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/hfb85_coulomb_branch_promotion_matrix.json",
+    "metadata/hfb186_pb208_icou_m4_current_refresh.json",
+    "metadata/hfb188_cr50_icou_m5_current_refresh.json",
+    "metadata/hfb190_cr50_icou_p2_current_refresh.json",
+    "metadata/hfb191_next_safe_post_icou_p2_coulomb_target.json",
+    "metadata/hfb192_cr50_icou_p1_row_policy_boundary.json",
+    "metadata/hfb89_finite_temperature_boundary.json",
+    "tools/gogny_truth_set_broad_matrix_manifest.json finite-temperature entries",
+    "tools/gogny_reference_catalog.json finite-temperature entries"
+  ],
+  "closed_or_excluded_paths": [
+    {
+      "path": "Coulomb branch-local refreshes",
+      "decision": "not selected",
+      "reason": "HFB-186/Pb208 icou=-4, HFB-188/Cr50 icou=-5, and HFB-190/Cr50 icou=2 are current-source branch-local evidence only; HFB-192 records Cr50 icou=1 as a reviewed non-promoted row-policy boundary. HFB-193 must not convert any of them into broad Coulomb promotion or HFB-108 progress."
+    },
+    {
+      "path": "Cr50 icou=1 row-policy retry",
+      "decision": "excluded",
+      "reason": "HFB-192 already refreshed the current-source row caveat with final/component cleanliness and near-zero residual row split; another immediate retry would loop the same boundary."
+    },
+    {
+      "path": "READ/WEL row-tail",
+      "decision": "excluded",
+      "reason": "HFB-175 closed the current-source READ/WEL gate as accepted non-promoted row-policy boundary evidence under HFB-110."
+    },
+    {
+      "path": "small-D1S row-tail/current-lambda and HFB-108 publication",
+      "decision": "excluded",
+      "reason": "HFB-127 reviewed the small-D1S row tail as non-promoted and HFB-108 remains blocked; HFB-193 is not a publication campaign."
+    },
+    {
+      "path": "Cr51 WEL selected blocking",
+      "decision": "excluded",
+      "reason": "HFB-167 parked the source-authority cycle as constrained non-promoted unless a future issue explicitly relaxes source authority."
+    },
+    {
+      "path": "large-D1S stream4 local transfer cleanup",
+      "decision": "excluded",
+      "reason": "HFB-169 through HFB-173 completed the local transfer classifications for this track and HFB-193 is not a large-D1S publication or performance campaign."
+    },
+    {
+      "path": "D1/D1p/D1N final reporting boundaries",
+      "decision": "excluded",
+      "reason": "HFB-179, HFB-182, and HFB-184 classified the final rk/ak H2D and no-mix brout D2H as intentional output/reporting boundaries."
+    },
+    {
+      "path": "negative-Coulomb fallback policy",
+      "decision": "excluded",
+      "reason": "HFB-85/HFB-188 leave icou=-3/-2/-1 as CPU-owned fallback boundaries; HFB-193 does not authorize reopening negative-Coulomb fallback policy."
+    }
+  ],
+  "selected_target": {
+    "identifier": "HFB-194",
+    "id": "3dfb0c6f-1bee-4a26-b1fc-79c02aea0b8d",
+    "title": "Refresh current-source Cr50 finite-temperature thermal-rkak gate",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-194/refresh-current-source-cr50-finite-temperature-thermal-rkak-gate",
+    "state": "Ready",
+    "project": "HFBTHO GPU Residency",
+    "parent": "HFB-30",
+    "reason": "Finite-temperature is the next non-excluded roadmap capability with a bounded current-source refresh target. HFB-89 already provides strict-row/final/component-clean finite-temperature evidence, occupation/free-energy comparison tooling, and a default-off `HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1` path for `cr50_d1s_n08_temp_t30_high`, but the evidence predates the current stale-executable hygiene pattern used by HFB-186/HFB-188/HFB-190/HFB-192."
+  },
+  "selected_scope": {
+    "case": "cr50_d1s_n08_temp_t30_high",
+    "starting_evidence": [
+      "metadata/hfb89_finite_temperature_boundary.json",
+      "metadata/gogny_capability_ledger.json",
+      "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+      "tools/gogny_truth_set_broad_matrix_manifest.json cr50_d1s_n08_temp_t30_high entry",
+      "tools/gogny_reference_catalog.json finite-temperature entries"
+    ],
+    "required_outcome": [
+      "accepted current-source finite-temperature branch-local evidence",
+      "explicit non-promoted stale/rejected classification",
+      "or exactly one narrower source-owner split"
+    ],
+    "required_validation": [
+      "clean git status and current commit",
+      "current-source executable/stale marker check and rebuild if needed",
+      "serialized CPU reference",
+      "serialized guarded/default GPU candidate",
+      "serialized `HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1` candidate",
+      "row comparison including first diff and tail",
+      "final observable/component comparison",
+      "thermal occupations and free energy `E - T*S` comparison",
+      "elapsed time, GPU memory range, utilization shape, H2D/D2H totals, top transfer labels, residency markers, and fatal/NaN/CUDA/cuSOLVER scan"
+    ],
+    "exclusions": [
+      "HFB-108 publication or broad finite-temperature campaign",
+      "Coulomb branch-local retries",
+      "Cr50 icou=1 row-policy retry",
+      "READ/WEL row-tail",
+      "small-D1S row-tail/current-lambda",
+      "Cr51 WEL selected source-authority",
+      "large-D1S stream4 local transfer cleanup",
+      "D1/D1p/D1N final reporting boundary repair",
+      "constraints/fission",
+      "projection",
+      "blocking"
+    ]
+  },
+  "linear_actions": [
+    {
+      "action": "create_issue",
+      "identifier": "HFB-194",
+      "state": "Ready",
+      "project": "HFBTHO GPU Residency",
+      "parent": "HFB-30",
+      "result": "created as the single next safe worker issue"
+    }
+  ],
+  "validation": [
+    {
+      "cmd": "git status --short && git rev-parse --short HEAD",
+      "result": "clean workspace at aa2dfd4 before HFB-193 edits"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/hfb193_next_safe_post_icou1_target.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed"
+    }
+  ]
+}
