@@ -508,6 +508,25 @@ energy `E - T*S`, timing, memory, H2D/D2H transfers, residency markers, and fata
 generalized weak-pairing or finite-temperature default promotion, HFB-108 progress, or publication readiness from
 branch-local evidence alone.
 
+2026-05-05 HFB-196 Ca48 weak-pairing/pairing-collapse current-source refresh: tracked machine-readable evidence is in
+`metadata/hfb196_ca48_weakpair_current_refresh.json`. No solver source changed. The committed generated executable is
+excluded because it still emitted the stale `Post-Fix Association Check` debug marker. After `make -C code/src all
+USE_GPU=1 -B`, the rebuilt executable `5bd41b81e222613ed9aae3652621d89e8a996b302e482a6b946107aca89ae49d` had the marker
+absent. The rebuilt CPU-Gogny reference for `ca48_d1s_n08_temp_t05_weakpair` passed in `3.7 s` with `34` rows and zero
+transfers. The serialized rebuilt default `gpu-audit` path is strict-row and final/component clean against that reference:
+`4.1 s`, `34/34`, row status `0`, tail `32N`, energy diff `0`, overall final-observable/component max diff `2.615e-12`,
+finite-range direct/exchange/total/pairing clean, zero pairing gaps, pairing energy `-0.000000`, entropy deltas zero at
+printed precision, sustained GPU, memory `3881-4029 MiB`, H2D/D2H `12.369/1.342 MiB`, and top transfers `expect_fr.rk/ak`
+at `5.350 MiB/33x` each. The serialized rebuilt `HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1` candidate is also strict-row and
+final/component clean: `4.3 s`, `34/34`, row status `0`, tail `32N`, energy diff `0`, sustained GPU, memory
+`3881-4029 MiB`, and H2D/D2H `4.354/1.342 MiB`, with the repeated default `expect_fr.rk/ak` uploads replaced by
+`thermal_rkak.RVqp/RUqp/fT` traffic plus final one-shot `expect_fr.rk/ak`. Thermal occupations match within
+`<=9.437e-16`, and derived free energy `E - T*S` matches CPU with delta `0` for both GPU paths. No fatal, NaN, CUDA, or
+cuSOLVER markers were found; the broad error scan matched only expected `ended without errors` lines. This accepts only
+current-source branch-local weak-pairing/finite-temperature evidence under HFB-90; the opt-in is still slower than CPU and
+leaves CPU-coupled thermal-loop boundaries, so it is not speedup evidence, generalized weak-pairing or finite-temperature
+default promotion, HFB-108 progress, full thermal-loop residency, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

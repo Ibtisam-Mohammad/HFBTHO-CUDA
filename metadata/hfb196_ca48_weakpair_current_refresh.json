@@ -1,0 +1,397 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-196",
+  "updated_utc": "2026-05-05T17:52:44Z",
+  "classification": "Ca48 weak-pairing pairing-collapse thermal-rkak current-source branch-local gate refreshed",
+  "source_code_changes": false,
+  "solver_changes": false,
+  "workflow_changes": false,
+  "gpu_validation_rerun": true,
+  "default_promotion": false,
+  "hfb108_progress": false,
+  "branch_local_only": true,
+  "current_commit": "53859ad",
+  "workspace_precheck": {
+    "command": "git status --short && git rev-parse --short=12 HEAD && sha256sum code/src/hfbtho_gpu",
+    "git_status_short_before_validation": "clean",
+    "head": "53859ad2a1fd",
+    "tracked_executable_hash_before_build": "508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1",
+    "stale_executable_marker": "[GPU_TRACE] Post-Fix Association Check: d_rk=",
+    "stale_marker_present_before_build": true
+  },
+  "reviewed_inputs": [
+    "metadata/hfb90_weakpair_promotion_gate.json",
+    "metadata/hfb194_cr50_temp_t30_current_refresh.json",
+    "metadata/gogny_capability_ledger.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "tools/gogny_truth_set_broad_matrix_manifest.json ca48_d1s_n08_temp_t05_weakpair entry",
+    "tools/gogny_reference_catalog.json ca48_d1s_n08_temp_t05_weakpair entry"
+  ],
+  "stale_binary_exclusion": {
+    "decision": "committed generated executable excluded from validation evidence",
+    "reason": "The committed tracked binary still emitted the stale Post-Fix Association Check debug marker. HFB-196 rebuilt from current source before CPU/GPU validation and restored the generated binary before committing evidence.",
+    "build_command": "make -C code/src all USE_GPU=1 -B",
+    "build_result": "passed with existing CUDA unused-variable warnings",
+    "rebuilt_executable_hash": "5bd41b81e222613ed9aae3652621d89e8a996b302e482a6b946107aca89ae49d",
+    "stale_marker_present_after_build": false
+  },
+  "commands": {
+    "cpu_reference": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case ca48_d1s_n08_temp_t05_weakpair --mode cpu-gogny --output-root audit_runs/hfb196_ca48_weakpair_cpu_rebuilt_20260505",
+    "default_gpu": "python3 tools/gpu_serial_run.py --name hfb196-ca48-weakpair-default-gpu -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case ca48_d1s_n08_temp_t05_weakpair --mode gpu-audit --reference-root audit_runs/hfb196_ca48_weakpair_cpu_rebuilt_20260505/cpu-gogny --output-root audit_runs/hfb196_ca48_weakpair_default_gpu_rebuilt_20260505",
+    "thermal_rkak_gpu": "python3 tools/gpu_serial_run.py --name hfb196-ca48-weakpair-thermal-rkak -- env HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case ca48_d1s_n08_temp_t05_weakpair --mode gpu-audit --reference-root audit_runs/hfb196_ca48_weakpair_cpu_rebuilt_20260505/cpu-gogny --output-root audit_runs/hfb196_ca48_weakpair_thermal_rkak_rebuilt_20260505",
+    "observable_component_compare": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb196_ca48_weakpair_cpu_rebuilt_20260505/cpu-gogny/ca48_d1s_n08_temp_t05_weakpair/thoout.dat --run default=audit_runs/hfb196_ca48_weakpair_default_gpu_rebuilt_20260505/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/thoout.dat --run thermal_rkak=audit_runs/hfb196_ca48_weakpair_thermal_rkak_rebuilt_20260505/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/thoout.dat",
+    "thermal_occupation_free_energy_compare": "python3 tools/extract_hfbtho_thermal_occupations.py --pair default=audit_runs/hfb196_ca48_weakpair_cpu_rebuilt_20260505/cpu-gogny/ca48_d1s_n08_temp_t05_weakpair/hfbtho_output.hel,audit_runs/hfb196_ca48_weakpair_default_gpu_rebuilt_20260505/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/hfbtho_output.hel,audit_runs/hfb196_ca48_weakpair_cpu_rebuilt_20260505/cpu-gogny/ca48_d1s_n08_temp_t05_weakpair/summary.tsv,audit_runs/hfb196_ca48_weakpair_default_gpu_rebuilt_20260505/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/summary.tsv --pair thermal_rkak=audit_runs/hfb196_ca48_weakpair_cpu_rebuilt_20260505/cpu-gogny/ca48_d1s_n08_temp_t05_weakpair/hfbtho_output.hel,audit_runs/hfb196_ca48_weakpair_thermal_rkak_rebuilt_20260505/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/hfbtho_output.hel,audit_runs/hfb196_ca48_weakpair_cpu_rebuilt_20260505/cpu-gogny/ca48_d1s_n08_temp_t05_weakpair/summary.tsv,audit_runs/hfb196_ca48_weakpair_thermal_rkak_rebuilt_20260505/gpu-audit/ca48_d1s_n08_temp_t05_weakpair/summary.tsv"
+  },
+  "validation_results": {
+    "case": "ca48_d1s_n08_temp_t05_weakpair",
+    "temperature_mev": 0.5,
+    "functional": "D1S",
+    "n_shells": 8,
+    "n_protons": 20,
+    "n_neutrons": 28,
+    "icou": 0,
+    "cpu_reference": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 3.7,
+      "current_energy": -495.609384,
+      "current_rows": 34,
+      "reference_rows": 0,
+      "rows_physics_diff_status": "no_reference",
+      "gpu_shape": "tiny_bursts",
+      "gpu_memory_mib": {
+        "min": 3881,
+        "max": 4017,
+        "delta": 136
+      },
+      "gpu_utilization": {
+        "samples": 4,
+        "active_pct": 100.0,
+        "active10_pct": 0.0,
+        "mean_pct": 3.0,
+        "max_pct": 8
+      },
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "default_gpu": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.1,
+      "current_energy": -495.609384,
+      "reference_energy": -495.609384,
+      "energy_diff": 0.0,
+      "rows": "34/34",
+      "row_status": 0,
+      "first_diff": null,
+      "tail_current": "32N 0.00000000 0.90 -0.000 -495.609384 48.0 3.547 3.381 | -0.000 0.000 -0.000 0.000 | -6.872 -20.479",
+      "tail_reference": "32N 0.00000000 0.90 -0.000 -495.609384 48.0 3.547 3.381 | -0.000 0.000 -0.000 0.000 | -6.872 -20.479",
+      "gpu_shape": "sustained",
+      "gpu_memory_mib": {
+        "min": 3881,
+        "max": 4029,
+        "delta": 148
+      },
+      "gpu_utilization": {
+        "samples": 4,
+        "active_pct": 100.0,
+        "active10_pct": 75.0,
+        "mean_pct": 18.8,
+        "max_pct": 31
+      },
+      "h2d_mib": 12.369,
+      "d2h_mib": 1.342,
+      "top_transfer_labels": [
+        "H2D:expect_fr.rk:5.4MiB/33x",
+        "H2D:expect_fr.ak:5.4MiB/33x",
+        "H2D:gamdel.brout_cpu_prefinite:1.3MiB/33x"
+      ],
+      "transfer_summary": [
+        {
+          "direction": "H2D",
+          "label": "expect_fr.rk",
+          "count": 33,
+          "mib": 5.35
+        },
+        {
+          "direction": "H2D",
+          "label": "expect_fr.ak",
+          "count": 33,
+          "mib": 5.35
+        },
+        {
+          "direction": "H2D",
+          "label": "gamdel.brout_cpu_prefinite",
+          "count": 33,
+          "mib": 1.344
+        },
+        {
+          "direction": "D2H",
+          "label": "gamdel.brout_cpu_fallback_mix",
+          "count": 32,
+          "mib": 1.302
+        },
+        {
+          "direction": "D2H",
+          "label": "gamdel.brout_no_mixing_fallback",
+          "count": 1,
+          "mib": 0.041
+        }
+      ]
+    },
+    "thermal_rkak_gpu": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.3,
+      "current_energy": -495.609384,
+      "reference_energy": -495.609384,
+      "energy_diff": 0.0,
+      "rows": "34/34",
+      "row_status": 0,
+      "first_diff": null,
+      "tail_current": "32N 0.00000000 0.90 -0.000 -495.609384 48.0 3.547 3.381 | -0.000 0.000 -0.000 0.000 | -6.872 -20.479",
+      "tail_reference": "32N 0.00000000 0.90 -0.000 -495.609384 48.0 3.547 3.381 | -0.000 0.000 -0.000 0.000 | -6.872 -20.479",
+      "gpu_shape": "sustained",
+      "gpu_memory_mib": {
+        "min": 3881,
+        "max": 4029,
+        "delta": 148
+      },
+      "gpu_utilization": {
+        "samples": 5,
+        "active_pct": 100.0,
+        "active10_pct": 80.0,
+        "mean_pct": 17.2,
+        "max_pct": 24
+      },
+      "h2d_mib": 4.354,
+      "d2h_mib": 1.342,
+      "h2d_reduction_vs_default_mib": 8.015,
+      "top_transfer_labels": [
+        "H2D:gamdel.brout_cpu_prefinite:1.3MiB/33x",
+        "D2H:gamdel.brout_cpu_fallback_mix:1.3MiB/32x",
+        "H2D:thermal_rkak.RVqp:1.3MiB/66x"
+      ],
+      "transfer_summary": [
+        {
+          "direction": "H2D",
+          "label": "gamdel.brout_cpu_prefinite",
+          "count": 33,
+          "mib": 1.344
+        },
+        {
+          "direction": "D2H",
+          "label": "gamdel.brout_cpu_fallback_mix",
+          "count": 32,
+          "mib": 1.302
+        },
+        {
+          "direction": "H2D",
+          "label": "thermal_rkak.RVqp",
+          "count": 66,
+          "mib": 1.259
+        },
+        {
+          "direction": "H2D",
+          "label": "thermal_rkak.RUqp",
+          "count": 66,
+          "mib": 1.259
+        },
+        {
+          "direction": "H2D",
+          "label": "thermal_rkak.fT",
+          "count": 66,
+          "mib": 0.083
+        },
+        {
+          "direction": "D2H",
+          "label": "gamdel.brout_no_mixing_fallback",
+          "count": 1,
+          "mib": 0.041
+        }
+      ]
+    }
+  },
+  "final_observable_component_comparison": {
+    "overall_max_abs_diff_vs_cpu": 2.615e-12,
+    "entropy": {
+      "cpu": [
+        0.433658,
+        0.131163,
+        0.564821
+      ],
+      "default": [
+        0.433658,
+        0.131163,
+        0.564821
+      ],
+      "thermal_rkak": [
+        0.433658,
+        0.131163,
+        0.564821
+      ],
+      "max_abs_diff": 0.0
+    },
+    "pairing_collapse_markers": {
+      "pairing_gaps": [
+        0.0,
+        0.0
+      ],
+      "pairing_energy": -0.0,
+      "finite_range_pairing": -0.0,
+      "requested_particle_numbers": [
+        28.0,
+        20.0,
+        48.0
+      ]
+    },
+    "selected_component_deltas_vs_cpu": {
+      "total_energy": 0.0,
+      "pairing_energy": 0.0,
+      "lambda_ala": 0.0,
+      "lambda_alast": 0.0,
+      "particle_numbers": 0.0,
+      "delta_pwi": 0.0,
+      "finite_range_direct": 0.0,
+      "finite_range_exchange": 0.0,
+      "finite_range_total": 0.0,
+      "finite_range_pairing": 0.0,
+      "coulomb_direct": 0.0,
+      "coulomb_exchange": 0.0,
+      "coulomb_total": 0.0,
+      "coulomb_pairing": 0.0
+    },
+    "finite_range_components": {
+      "direct": -2583.200783,
+      "exchange": -144.17117,
+      "total": -2727.371954,
+      "pairing": -0.0
+    }
+  },
+  "thermal_occupation_free_energy": {
+    "default": {
+      "temperature_mev": 0.5,
+      "nuv": 2501,
+      "nqp": 165,
+      "max_abs_entropy_delta": 2.55351295664e-14,
+      "max_abs_fp_T_delta": 7.77156117238e-16,
+      "max_abs_fn_T_delta": 7.77156117238e-16,
+      "sum_abs_fp_T_delta": 2.16493489802e-15,
+      "sum_abs_fn_T_delta": 2.83106871279e-15,
+      "sum_fp_T_cpu": 0.00862028598684,
+      "sum_fp_T_gpu": 0.00862028598684,
+      "sum_fn_T_cpu": 0.0356510519098,
+      "sum_fn_T_gpu": 0.0356510519098,
+      "free_energy_e_minus_t_s_cpu": -495.891794745,
+      "free_energy_e_minus_t_s_gpu": -495.891794745,
+      "free_energy_delta": 0.0
+    },
+    "thermal_rkak": {
+      "temperature_mev": 0.5,
+      "nuv": 2501,
+      "nqp": 165,
+      "max_abs_entropy_delta": 3.49720252757e-14,
+      "max_abs_fp_T_delta": 9.43689570931e-16,
+      "max_abs_fn_T_delta": 7.21644966006e-16,
+      "sum_abs_fp_T_delta": 2.38697950294e-15,
+      "sum_abs_fn_T_delta": 2.60902410787e-15,
+      "sum_fp_T_cpu": 0.00862028598684,
+      "sum_fp_T_gpu": 0.00862028598684,
+      "sum_fn_T_cpu": 0.0356510519098,
+      "sum_fn_T_gpu": 0.0356510519098,
+      "free_energy_e_minus_t_s_cpu": -495.891794745,
+      "free_energy_e_minus_t_s_gpu": -495.891794745,
+      "free_energy_delta": 0.0
+    }
+  },
+  "residency_markers": {
+    "default_gpu_top_boundary": "default GPU repeatedly uploads expect_fr.rk/ak during finite-temperature iterations",
+    "thermal_rkak_device_build": "HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1 replaces repeated expect_fr.rk/ak uploads with bounded thermal_rkak.RVqp/RUqp/fT/Kpwi/Kqp uploads and leaves final expect_fr.rk/ak one-shot labels",
+    "remaining_cpu_coupled_boundaries": [
+      "gamdel.brout_cpu_prefinite",
+      "gamdel.brout_cpu_fallback_mix",
+      "gamdel.brout_no_mixing_fallback",
+      "CPU-coupled finite-temperature HFB, chemical-potential search, entropy/free-energy reductions, density feedback, and Broyden"
+    ]
+  },
+  "marker_scan": {
+    "command": "find audit_runs/hfb196_ca48_weakpair_cpu_rebuilt_20260505 audit_runs/hfb196_ca48_weakpair_default_gpu_rebuilt_20260505 audit_runs/hfb196_ca48_weakpair_thermal_rkak_rebuilt_20260505 -type f \\( -name hfbtho.out -o -name thoout.dat -o -name env.txt \\) -print0 | xargs -0 rg -n \"fatal|nan|CUDA|cuSOLVER|error\" || true",
+    "result": "no fatal/NaN/CUDA/cuSOLVER markers found; only expected 'HFBTHO_SOLVER ended without errors' lines matched the broad error term"
+  },
+  "decision": {
+    "outcome": "accepted_current_source_branch_local_weak_pairing_candidate",
+    "accepted_claims": [
+      "current-source CPU/default-GPU/thermal-rkak validation for ca48_d1s_n08_temp_t05_weakpair is solver-clean",
+      "default GPU and thermal-rkak opt-in are strict-row clean at 34/34 with tail 32N",
+      "final observables/components, zero-gap pairing-collapse markers, entropy, thermal occupations, and E - T*S are CPU-compatible",
+      "thermal-rkak opt-in reduces H2D from 12.369 MiB to 4.354 MiB versus default GPU for this branch-local gate"
+    ],
+    "rejected_claims": [
+      "default finite-temperature or weak-pairing promotion",
+      "HFB-108 progress",
+      "finite-temperature or weak-pairing speedup evidence",
+      "full thermal-loop residency",
+      "broad finite-temperature or weak-pairing campaign success"
+    ],
+    "reason": "Both current-source GPU paths match the CPU reference for rows, final observables/components, zero-gap pairing-collapse markers, thermal occupations, and free energy, but the refreshed thermal-rkak opt-in is still slower than the CPU reference and leaves CPU-coupled finite-temperature loop boundaries. This remains branch-local weak-pairing/finite-temperature evidence only."
+  },
+  "cleanup": {
+    "generated_binary_restored_before_commit": true,
+    "restore_command": "git restore --worktree -- code/src/hfbtho_gpu",
+    "git_status_short_after_cleanup": "M GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md; M metadata/gogny_capability_ledger.json; ?? metadata/hfb196_ca48_weakpair_current_refresh.json"
+  },
+  "validation": [
+    {
+      "cmd": "git status --short && git rev-parse --short=12 HEAD && sha256sum code/src/hfbtho_gpu",
+      "result": "clean workspace at 53859ad2a1fd before build/validation; committed executable hash 508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1"
+    },
+    {
+      "cmd": "rg -n \"Post-Fix Association Check|GPU_TRACE\" code/src/hfbtho_gpu || true",
+      "result": "committed generated executable still had stale marker before build"
+    },
+    {
+      "cmd": "make -C code/src all USE_GPU=1 -B",
+      "result": "passed; rebuilt executable hash 5bd41b81e222613ed9aae3652621d89e8a996b302e482a6b946107aca89ae49d and stale marker absent"
+    },
+    {
+      "cmd": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case ca48_d1s_n08_temp_t05_weakpair --mode cpu-gogny --output-root audit_runs/hfb196_ca48_weakpair_cpu_rebuilt_20260505",
+      "result": "passed; ended_without_errors; 3.7 s; 34 rows; H2D/D2H 0.000/0.000 MiB"
+    },
+    {
+      "cmd": "python3 tools/gpu_serial_run.py --name hfb196-ca48-weakpair-default-gpu -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case ca48_d1s_n08_temp_t05_weakpair --mode gpu-audit --reference-root audit_runs/hfb196_ca48_weakpair_cpu_rebuilt_20260505/cpu-gogny --output-root audit_runs/hfb196_ca48_weakpair_default_gpu_rebuilt_20260505",
+      "result": "passed; ended_without_errors; 4.1 s; 34/34 strict rows; tail 32N; H2D/D2H 12.369/1.342 MiB"
+    },
+    {
+      "cmd": "python3 tools/gpu_serial_run.py --name hfb196-ca48-weakpair-thermal-rkak -- env HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case ca48_d1s_n08_temp_t05_weakpair --mode gpu-audit --reference-root audit_runs/hfb196_ca48_weakpair_cpu_rebuilt_20260505/cpu-gogny --output-root audit_runs/hfb196_ca48_weakpair_thermal_rkak_rebuilt_20260505",
+      "result": "passed; ended_without_errors; 4.3 s; 34/34 strict rows; tail 32N; H2D/D2H 4.354/1.342 MiB"
+    },
+    {
+      "cmd": "python3 tools/compare_thoout_observables.py --run cpu=<cpu thoout> --run default=<default thoout> --run thermal_rkak=<thermal thoout>",
+      "result": "passed; overall max abs diff vs CPU 2.615e-12; selected component deltas zero at printed precision"
+    },
+    {
+      "cmd": "python3 tools/extract_hfbtho_thermal_occupations.py --pair default=<cpu hel>,<default hel>,<cpu summary>,<default summary> --pair thermal_rkak=<cpu hel>,<thermal hel>,<cpu summary>,<thermal summary>",
+      "result": "passed; thermal occupations match within <=9.437e-16 and E - T*S delta is 0 for both GPU paths"
+    },
+    {
+      "cmd": "find audit_runs/hfb196_ca48_weakpair_cpu_rebuilt_20260505 audit_runs/hfb196_ca48_weakpair_default_gpu_rebuilt_20260505 audit_runs/hfb196_ca48_weakpair_thermal_rkak_rebuilt_20260505 -type f \\( -name hfbtho.out -o -name thoout.dat -o -name env.txt \\) -print0 | xargs -0 rg -n \"fatal|nan|CUDA|cuSOLVER|error\" || true",
+      "result": "no fatal/NaN/CUDA/cuSOLVER markers found; broad error term matched only expected ended-without-errors lines"
+    },
+    {
+      "cmd": "git restore --worktree -- code/src/hfbtho_gpu && git status --short",
+      "result": "generated executable restored; remaining changes limited to roadmap, capability ledger, and HFB-196 metadata"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/hfb196_ca48_weakpair_current_refresh.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed"
+    }
+  ]
+}
