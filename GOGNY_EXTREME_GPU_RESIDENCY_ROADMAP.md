@@ -307,6 +307,17 @@ still use host arrays. Current source already guards the older duplicate `gamdel
 `gamdel.brout_no_mixing` has refreshed host `brout`. This is not speedup, extra residency, D1 default-promotion, or HFB-108
 publication evidence.
 
+2026-05-05 HFB-181 post-D1-boundary next-target selection: tracked machine-readable evidence is in
+`metadata/hfb181_next_safe_post_d1_boundary_target.json`. No solver code changed and no GPU validation was run. HFB-181
+records why HFB-179 remains closed as D1 final-only boundary evidence and rejects reopening D1 final handoff repair,
+HFB-108 publication, READ/WEL row-tail, small-D1S row-tail/current-lambda, parked Cr51 WEL selected source-authority,
+large-D1S stream4 local transfer cleanup, or a bundled D1p/D1N scan as the next worker action. HFB-181 created HFB-182
+(`Classify or repair D1p final-only rk/ak no-mix handoff`) as the single next safe worker issue, attached to project
+`HFBTHO GPU Residency` with parent HFB-106 and the expected worker labels. The selected target starts from HFB-106 D1p
+evidence and HFB-179 source-path classification to decide one narrow outcome for representative Cr50 D1p final-only
+`hfb106.d1p.final_expect_rkak.rk/ak` H2D and no-mix `brout` D2H. It must not claim D1p default promotion, HFB-108 progress,
+or broad force-family promotion from final-boundary classification alone.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

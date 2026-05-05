@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-181",
+  "updated_utc": "2026-05-05T16:08:23Z",
+  "classification": "next_safe_worker_issue_selected_after_d1_boundary",
+  "source_code_changes": false,
+  "solver_changes": false,
+  "workflow_changes": false,
+  "gpu_validation_rerun": false,
+  "default_promotion": false,
+  "hfb108_progress": false,
+  "purpose": "Select exactly one next safe worker-owned Gogny GPU residency target after HFB-179 classified the representative D1 final-only handoff boundary.",
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head": "8b3f7a2"
+  },
+  "evidence_reviewed": [
+    {
+      "metadata": "metadata/hfb179_d1_final_handoff_boundary.json",
+      "classification": "D1 final-only rk/ak and no-mix handoff classified as intentional final/reporting boundary"
+    },
+    {
+      "metadata": "metadata/hfb180_hfb179_activation_visibility.json",
+      "classification": "HFB-179 visibility was restored by attaching project and parent metadata; successor issues should carry scheduler-visible context at creation"
+    },
+    {
+      "metadata": "metadata/hfb178_next_safe_post_readwel_target.json",
+      "classification": "post-READ/WEL discovery selected D1 final handoff instead of looping on excluded boundaries"
+    },
+    {
+      "metadata": "metadata/hfb106_d1p_device_field_repair.json",
+      "classification": "D1p representative opt-in is row/component/final clean but unpromoted because final-only rk/ak H2D, final no-mix D2H, and slower timing remain"
+    },
+    {
+      "metadata": "metadata/hfb106_d1n_device_field_repair.json",
+      "classification": "D1N has matching representative evidence but is kept out of this issue to avoid bundling two force-family handoff reviews"
+    },
+    {
+      "metadata": "metadata/gogny_capability_ledger.json",
+      "classification": "capability ledger still lists D1p and D1N final-only rk/ak/no-mix cleanup or classification as non-D1S force-family next gates"
+    },
+    {
+      "roadmap": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+      "classification": "roadmap records HFB-179 as D1 final-boundary classification and excludes HFB-108, READ/WEL row-tail, small-D1S, Cr51 WEL selected, and large-D1S transfer loops as immediate repeats"
+    }
+  ],
+  "rejected_next_targets": [
+    {
+      "target": "HFB-179 D1 final-only handoff repair",
+      "reason": "HFB-179 already classified D1 final rk/ak H2D and no-mix brout D2H as intentional final/reporting boundaries under current source; reopening it would violate the HFB-181 premise without new evidence."
+    },
+    {
+      "target": "HFB-108 publication campaign",
+      "reason": "HFB-108 remains blocked by small-D1S publication scope; force-family final-boundary review is not publication evidence."
+    },
+    {
+      "target": "READ/WEL row-tail loop",
+      "reason": "HFB-175 refreshed the current source and classified the same near-zero row-print threshold as a reviewed non-promoted boundary."
+    },
+    {
+      "target": "Cr50 small-D1S row-tail/current-lambda",
+      "reason": "HFB-117/HFB-127 keep the small-D1S row-tail path non-promoted and identify a separate coherent trajectory owner."
+    },
+    {
+      "target": "Cr51 WEL selected source-authority path",
+      "reason": "HFB-167 parks this path as constrained non-promoted unless governance explicitly relaxes a source-authority constraint."
+    },
+    {
+      "target": "large-D1S stream4 local transfer cleanup",
+      "reason": "HFB-169 through HFB-173 repaired or classified the current local transfer boundaries and do not unblock publication."
+    },
+    {
+      "target": "combined D1p plus D1N force-family handoff review",
+      "reason": "Both are adjacent HFB-106 gaps, but HFB-181 requires exactly one next worker issue; D1p is the smallest next force-family slice after D1."
+    }
+  ],
+  "selected_next_issue": {
+    "identifier": "HFB-182",
+    "id": "417706f8-c3f6-4a36-814b-03d1696ed770",
+    "title": "Classify or repair D1p final-only rk/ak no-mix handoff",
+    "state": "Ready",
+    "project": "HFBTHO GPU Residency",
+    "parent": "HFB-106",
+    "labels": [
+      "implementation",
+      "correctness",
+      "validation",
+      "gogny",
+      "gpu-local-required",
+      "serial-only",
+      "force-family",
+      "performance"
+    ],
+    "scope_summary": "Decide one narrow outcome for the representative Cr50 D1p no-Coulomb final-only handoff: classify the final-only hfb106.d1p.final_expect_rkak.rk/ak H2D and no-mix brout D2H as intentional final/reporting boundaries with current source evidence, or implement a device-owned final handoff only if a real D1p-specific first-authoritative source exists.",
+    "required_starting_evidence": [
+      "metadata/hfb106_d1p_device_field_repair.json",
+      "metadata/hfb179_d1_final_handoff_boundary.json",
+      "metadata/gogny_capability_ledger.json",
+      "code/src/hfbtho_solver.f90 final expect/no-mix source path"
+    ],
+    "required_exclusions": [
+      "HFB-179/D1 repair reopen without new source contradiction",
+      "D1N bundle",
+      "READ/WEL row-policy",
+      "HFB-108 publication",
+      "small-D1S row-tail/current-lambda",
+      "Cr51 WEL selected source-authority",
+      "large-D1S stream4 transfer policy",
+      "Coulomb",
+      "constraints",
+      "finite temperature",
+      "projection",
+      "broad force-family scans"
+    ],
+    "validation_contract": {
+      "classification_only": "Record source-path evidence and claim no extra speedup, residency, default promotion, or HFB-108 progress; rerun no GPU validation unless existing referenced audit artifacts are missing or unreadable.",
+      "code_change": "Run git diff --check, make -C code/src all USE_GPU=1 -B, python3 tools/test_gogny_planner_profiles.py, python3 tools/test_gogny_validation_hygiene.py, then serialized Cr50 D1p CPU/guarded/opt-in validation through tools/gpu_serial_run.py; run D1/D1N smokes only if shared final expect/no-mix code changes affect their gates."
+    }
+  },
+  "decision": {
+    "outcome": "create_single_ready_worker_issue",
+    "reason": "D1p is the closest remaining HFB-106 force-family final-boundary gap after D1 classification. It has representative clean row/component/final evidence, known final-only transfer caveats, and a bounded source-path question analogous to HFB-179. Handling D1p alone advances the force-family ledger without reopening excluded publication, row-tail, selected-blocking, or large-D1S transfer loops.",
+    "created_linear_issue": true,
+    "no_safe_target": false
+  },
+  "validation": [
+    {
+      "cmd": "git status --short && git rev-parse --short HEAD",
+      "result": "clean workspace at 8b3f7a2 before evidence edits"
+    },
+    {
+      "cmd": "Linear issueCreate for HFB-182 with project HFBTHO GPU Residency, parent HFB-106, Ready state, and worker labels",
+      "result": "passed; HFB-182 created as the single selected next worker issue"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/hfb181_next_safe_post_d1_boundary_target.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed"
+    }
+  ]
+}
