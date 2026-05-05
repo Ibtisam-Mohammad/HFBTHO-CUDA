@@ -388,6 +388,19 @@ Coulomb-Gaussian mixed branch-local gate from HFB-48/HFB-50/HFB-85 and records e
 evidence, stale/non-promoted classification, or one narrower source-owner split. It must not claim generalized
 negative-Coulomb default promotion, HFB-108 progress, or publication readiness from branch-local `icou=-5` evidence alone.
 
+2026-05-05 HFB-188 Cr50 `icou=-5` Coulomb-Gaussian mixed current-source refresh: tracked machine-readable evidence is in
+`metadata/hfb188_cr50_icou_m5_current_refresh.json`. No solver source changed. The committed generated executable is
+excluded because it still emitted the stale `Post-Fix Association Check` debug marker. After `make -C code/src all
+USE_GPU=1 -B`, the rebuilt executable `dbaa9c958066c456455ecf1d0af43a57c1001fae73f34af7b857362972f2e107` had the
+marker absent. The rebuilt CPU-Gogny reference passed in `3.6 s` with `29` rows and zero transfers. The serialized
+rebuilt `gpu-audit` candidate remains strict-row and final/component clean against that reference: `7.5 s`, `29/29`, row
+status `0`, tail `27N`, energy diff `0`, overall final-observable/component max diff `3.447e-10`, finite-range
+direct/exchange/total/pairing clean, Coulomb direct/exchange/total/pairing clean, sustained GPU, memory `3812-4140 MiB`,
+H2D/D2H `0.169/7.836 MiB`, and top transfers `densit.ro/tau/dro` at `0.708 MiB/29x` each. No fatal, NaN, CUDA, cuSOLVER,
+or error markers were found. This refresh accepts only the branch-local Cr50 `icou=-5` repaired negative-Coulomb
+candidate under HFB-85; it is slower than CPU on this small representative (`7.5 s` versus `3.6 s`) and is not generalized
+negative-Coulomb default promotion, HFB-108 progress, speedup evidence, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
