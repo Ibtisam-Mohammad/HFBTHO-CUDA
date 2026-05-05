@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-176",
+  "updated_utc": "2026-05-05T06:01:15Z",
+  "classification": "hfb175_visibility_restored_for_worker_execution",
+  "source_code_changes": false,
+  "gpu_validation_rerun": false,
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head_before_evidence": "3f71c33"
+  },
+  "linear_findings_before_repair": {
+    "hfb175_exists": true,
+    "id": "8e409620-628b-4f9e-bb70-e65ad217d412",
+    "identifier": "HFB-175",
+    "title": "Refresh current-source Cr50 READ/WEL row-tail gate under HFB-110",
+    "state": "Ready",
+    "priority": 3,
+    "created_at": "2026-05-05T05:48:24.486Z",
+    "labels": [],
+    "parent": null,
+    "relations": [],
+    "children": []
+  },
+  "visibility_defect": {
+    "root_cause": "HFB-175 was present in Linear but had no worker/capability labels and no parent or relation to HFB-110. Raw Linear issue listing could see it, but governance candidate filters that expect labelled worker issues or roadmap lineage could skip it.",
+    "not_absent": true,
+    "not_duplicated": true,
+    "hfb108_preserved_blocked": true,
+    "cr51_wel_selected_not_reopened": true
+  },
+  "repair_action": {
+    "outcome": "hfb175_restored_for_worker_execution",
+    "state_after": "Ready",
+    "parent_after": {
+      "identifier": "HFB-110",
+      "title": "Repair READ/WEL force-family GPU finite-range ownership"
+    },
+    "labels_after": [
+      "implementation",
+      "correctness",
+      "validation",
+      "gogny",
+      "gpu-local-required",
+      "serial-only",
+      "force-family",
+      "restart"
+    ],
+    "linear_command": "issueUpdate HFB-175 with parentId=HFB-110 and labelIds for implementation/correctness/validation/gogny/gpu-local-required/serial-only/force-family/restart"
+  },
+  "post_repair_hfb175_contract": {
+    "next_worker_issue": "HFB-175",
+    "expected_state": "Ready",
+    "scope": "Refresh current-source Cr50 READ/WEL guarded/default and full-device-loop validation under HFB-110.",
+    "do_not_duplicate": true,
+    "do_not_replace": true
+  },
+  "validation": [
+    {
+      "cmd": "git status --short && git log -3 --oneline",
+      "result": "clean workspace at 3f71c33 before HFB-176 evidence edits"
+    },
+    {
+      "cmd": "Linear issue(id: HFB-175) inspection",
+      "result": "confirmed HFB-175 existed in Ready state but had no labels, parent, relations, or children"
+    },
+    {
+      "cmd": "Linear issueUpdate for HFB-175 labels and parent",
+      "result": "passed; HFB-175 remains Ready, parent is HFB-110, labels are implementation/correctness/validation/gogny/gpu-local-required/serial-only/force-family/restart"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/hfb176_hfb175_activation_visibility.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed"
+    }
+  ]
+}

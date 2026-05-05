@@ -251,6 +251,15 @@ source, then record exactly one outcome: strict-row candidate evidence, reviewed
 narrower source-owner split. It must not reopen Cr51 selected blocking, small-D1S row-tail, HFB-108, or large-D1S transfer
 policy.
 
+2026-05-05 HFB-176 HFB-175 activation visibility repair: tracked machine-readable evidence is in
+`metadata/hfb176_hfb175_activation_visibility.json`. HFB-176 confirms that HFB-175 did exist in Linear in `Ready` state,
+but it had no labels, no parent, and no relations, which made it easy for governance candidate filters to miss despite the
+raw issue being present. HFB-175 was not duplicated or replaced; it was restored as the worker-visible HFB-110 split by
+linking it to parent HFB-110 and adding the expected labels:
+`implementation`, `correctness`, `validation`, `gogny`, `gpu-local-required`, `serial-only`, `force-family`, and
+`restart`. The intended next worker issue remains HFB-175, still `Ready`, with the same bounded current-source Cr50
+READ/WEL row-tail refresh scope. HFB-108 stays blocked, and the parked Cr51 WEL selected path remains untouched.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
