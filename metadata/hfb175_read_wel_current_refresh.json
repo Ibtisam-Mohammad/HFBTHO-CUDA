@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-175",
+  "updated_utc": "2026-05-05T15:37:14Z",
+  "classification": "read_wel_current_source_row_tail_boundary_review",
+  "source_code_changes": false,
+  "generated_binary_rebuilt": true,
+  "gpu_validation_rerun": true,
+  "default_promotion": false,
+  "gpu_residency_completion": false,
+  "hfb108_progress": false,
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head": "73b62f1",
+    "initial_executable_sha256": "508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1"
+  },
+  "stale_binary_excluded": {
+    "output_root": "audit_runs/hfb175_read_default_current_20260505",
+    "command": "python3 tools/gpu_serial_run.py --name hfb175-read-default-current -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb175_read_default_current_20260505",
+    "status": -11,
+    "solver_status": "ended_marker_missing",
+    "elapsed_sec": 8.5,
+    "stale_markers": [
+      "[GPU_TRACE] Post-Fix Association Check",
+      "HFBTHO DEBUG: Dumped T_r."
+    ],
+    "decision": "Excluded as stale generated-binary evidence; rebuilt executable before accepted validation."
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "result": "passed with existing CUDA unused-variable warnings",
+    "rebuilt_executable_sha256": "d37b62c41b3a7f0719d495de4739e284f62b423333ad9556f062b4ccaefa628a",
+    "stale_debug_strings_after_rebuild": "absent"
+  },
+  "reference_seed": {
+    "reference_root": "audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny",
+    "restart_seed_from_case": "cr50_d1s_n08_restart_scratch",
+    "restart_seed_policy": "reference_root",
+    "restart_seed_source": "audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny/cr50_d1s_n08_restart_scratch/hfbtho_output.hel",
+    "restart_seed_sha256": "cda66db8d28e2a11e56e37e107725e6e6a66062a7a63f51940bebe7fca1da5e0",
+    "cpu_reference_energy": -542.511204,
+    "cpu_reference_rows": 58,
+    "cpu_reference_elapsed_sec": 4.6
+  },
+  "guarded_default_read": {
+    "output_root": "audit_runs/hfb175_read_default_rebuilt_20260505",
+    "command": "python3 tools/gpu_serial_run.py --name hfb175-read-default-rebuilt -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb175_read_default_rebuilt_20260505",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 5.6,
+    "energy": -542.511204,
+    "energy_diff": 0.0,
+    "rows": "58/58",
+    "row_status": 0,
+    "gpu_shape": "bursty",
+    "gpu_active10_pct": 40.0,
+    "gpu_max_mem_mib": 4569,
+    "h2d_mib": 0.0,
+    "d2h_mib": 0.0,
+    "overall_max_abs_diff_vs_cpu": 0.0,
+    "finite_range_components_clean": true,
+    "interpretation": "The guarded/default READ path remains CPU-owned, row-clean, final-component clean, and transfer-free for the physics path."
+  },
+  "full_device_read_wel": {
+    "output_root": "audit_runs/hfb175_read_full_device_trace_20260505",
+    "command": "env HFBTHO_READ_WEL_FULL_DEVICE_LOOP=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_GOGNY_READ_WEL_DEVICE_BROYDEN=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=43 HFBTHO_READ_WEL_BROYDEN_TRACE_END=56 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gpu_serial_run.py --name hfb175-read-full-device-trace -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_read_n08_nocoul --mode gpu-audit --reference-root audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny --output-root audit_runs/hfb175_read_full_device_trace_20260505",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 21.3,
+    "energy": -542.511204,
+    "energy_diff": 0.0,
+    "rows": "66/58",
+    "row_status": 1,
+    "gpu_shape": "sustained",
+    "gpu_active10_pct": 95.0,
+    "gpu_max_mem_mib": 4620,
+    "h2d_mib": 0.507,
+    "d2h_mib": 17.806,
+    "top_transfers": [
+      "D2H densit.ro 1.611 MiB / 66x",
+      "D2H densit.tau 1.611 MiB / 66x",
+      "D2H densit.dro 1.611 MiB / 66x"
+    ],
+    "final_observables": {
+      "overall_max_abs_diff_vs_cpu": 9.9e-09,
+      "finite_range_direct_diff": 0.0,
+      "finite_range_exchange_diff": 0.0,
+      "finite_range_total_diff": 0.0,
+      "finite_range_pairing_diff": 0.0,
+      "total_energy_diff": 0.0,
+      "lambda_ala_diff": 0.0,
+      "lambda_alast_diff": 0.0
+    },
+    "row_diff": {
+      "first_visible_difference": {
+        "reference": "44B 0.00000000",
+        "candidate": "44B 0.00000001"
+      },
+      "reference_tail": "56B/56N",
+      "candidate_tail": "64B/64N",
+      "interpretation": "The first row split is the same near-zero residual print-threshold boundary as HFB-99; the current rebuilt executable carries the near-zero tail longer."
+    },
+    "broyden_trace_markers": {
+      "iter_43_si": 1.41115918950163e-09,
+      "iter_44_si": 5.86302917326975e-09,
+      "iter_48_si": 5.19906961926608e-09,
+      "iter_56_si": 6.81355061260547e-09,
+      "post_update_mix": "B",
+      "steady_residency": "brin=device rkak=device density=device fields=device broyden=gpu through traced iterations 43-56 and through iteration 64 before final host no-mixing fallback"
+    },
+    "transfer_caveats": [
+      "repeated density D2H remains under the opt-in READ/WEL full-device loop",
+      "final no-mixing fallback D2H remains at gamdel_iter=64"
+    ]
+  },
+  "fatal_marker_scan": {
+    "command": "rg -n \"fatal|Fatal|NaN|nan|CUDA|cuSOLVER|segmentation|SIGSEGV|Traceback\" audit_runs/hfb175_read_default_rebuilt_20260505 audit_runs/hfb175_read_full_device_trace_20260505 -S || true",
+    "result": "no markers"
+  },
+  "decision": {
+    "outcome": "reviewed_row_policy_boundary",
+    "strict_row_candidate_accepted": false,
+    "new_source_owner_split_created": false,
+    "reason": "The guarded/default READ path remains clean. The default-off full-device READ/WEL path still has clean final observables/components and device-owned steady field/pack/Broyden markers, but strict rows fail at the same first visible near-zero residual print threshold (`44B 0.00000000` vs `44B 0.00000001`) identified by HFB-99. The current rebuilt executable extends the near-zero tail to 64N, so this is not promotion evidence and not a new local implementation owner. HFB-175 records the READ/WEL row-tail as a reviewed non-promoted boundary pending explicit row-policy relaxation or a broader numerical trajectory owner.",
+    "hfb110_policy": "HFB-110 must not promote READ/WEL defaults from this evidence alone.",
+    "hfb108_policy": "No HFB-108/default-publication progress is claimed."
+  },
+  "validation": [
+    {
+      "cmd": "git status --short && git rev-parse --short HEAD && sha256sum code/src/hfbtho_gpu",
+      "result": "clean workspace at 73b62f1 before build; initial executable sha256 508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1"
+    },
+    {
+      "cmd": "make -C code/src all USE_GPU=1 -B",
+      "result": "passed"
+    },
+    {
+      "cmd": "strings code/src/hfbtho_gpu | rg 'Post-Fix Association|Dumped T_r' || true",
+      "result": "no stale debug strings after rebuild"
+    },
+    {
+      "cmd": "guarded/default READ serialized validation",
+      "result": "passed 58/58, final/component clean, zero transfers"
+    },
+    {
+      "cmd": "full-device READ/WEL serialized validation with Broyden trace",
+      "result": "solver-clean but strict-row rejected 66/58 at near-zero row-tail threshold; final/component clean"
+    },
+    {
+      "cmd": "python3 tools/gogny_truth_set.py compare for default and full-device summaries",
+      "result": "completed"
+    },
+    {
+      "cmd": "python3 tools/compare_thoout_observables.py for default and full-device outputs",
+      "result": "completed"
+    },
+    {
+      "cmd": "fatal/NaN/CUDA/cuSOLVER marker scan",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/hfb175_read_wel_current_refresh.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed"
+    }
+  ]
+}

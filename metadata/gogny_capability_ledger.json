@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-176",
-  "updated_utc": "2026-05-05T06:01:15Z",
+  "latest_issue": "HFB-175",
+  "updated_utc": "2026-05-05T15:37:14Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -213,6 +213,11 @@
     "metadata": "metadata/hfb176_hfb175_activation_visibility.json",
     "classification": "HFB-175 visibility restored by adding HFB-110 parent and worker labels",
     "summary": "HFB-176 makes no solver change and does not duplicate HFB-175. Direct Linear inspection confirmed HFB-175 existed in Ready state, but it had no labels, no parent, no relations, and no children. HFB-176 restored it as the worker-visible HFB-110 split by setting parent HFB-110 and adding implementation/correctness/validation/gogny/gpu-local-required/serial-only/force-family/restart labels. HFB-175 remains the single next worker issue for current-source Cr50 READ/WEL row-tail refresh. HFB-108 remains blocked and the parked Cr51 WEL selected path was not reopened."
+  },
+  "latest_hfb175_evidence": {
+    "metadata": "metadata/hfb175_read_wel_current_refresh.json",
+    "classification": "current-source Cr50 READ/WEL refreshed as reviewed non-promoted row-tail boundary",
+    "summary": "HFB-175 refreshes the current-source Cr50 READ/WEL gate under HFB-110. The first default READ attempt is excluded because it used a stale generated executable with old debug strings and crashed before the end marker. After `make -C code/src all USE_GPU=1 -B`, the rebuilt executable `d37b62c41b3a7f0719d495de4739e284f62b423333ad9556f062b4ccaefa628a` had the stale strings absent. Guarded/default READ against the CPU-authoritative reference seed remains clean (`5.6 s`, `58/58`, row status 0, final-observable/component max diff 0, H2D/D2H `0.000/0.000 MiB`). The default-off full-device READ/WEL loop is solver-clean and final/component clean (`21.3 s`, energy diff 0, overall observable max diff `9.9e-09`, finite-range components and lambdas clean, H2D/D2H `0.507/17.806 MiB`, sustained GPU), with steady `brin=device rkak=device density=device fields=device broyden=gpu` markers through the row-tail window. Strict rows still reject (`66/58`) at the same first near-zero row-print threshold as HFB-99 (`44B 0.00000000` versus `44B 0.00000001`), now with candidate tail through `64N`. HFB-175 records this as a reviewed non-promoted READ/WEL row-policy boundary, not strict-row candidate evidence, default promotion, HFB-108 progress, or a new implementation split."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",

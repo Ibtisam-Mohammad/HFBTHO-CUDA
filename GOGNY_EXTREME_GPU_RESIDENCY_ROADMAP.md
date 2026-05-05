@@ -260,6 +260,24 @@ linking it to parent HFB-110 and adding the expected labels:
 `restart`. The intended next worker issue remains HFB-175, still `Ready`, with the same bounded current-source Cr50
 READ/WEL row-tail refresh scope. HFB-108 stays blocked, and the parked Cr51 WEL selected path remains untouched.
 
+2026-05-05 HFB-175 current-source READ/WEL refresh: tracked machine-readable evidence is in
+`metadata/hfb175_read_wel_current_refresh.json`. The first guarded/default READ attempt is explicitly excluded because it
+used a stale generated executable (`sha256=508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1`) that still
+printed the old `[GPU_TRACE] Post-Fix Association Check` and `HFBTHO DEBUG: Dumped T_r.` markers before a status `-11`
+crash. A full rebuild (`make -C code/src all USE_GPU=1 -B`) produced executable
+`sha256=d37b62c41b3a7f0719d495de4739e284f62b423333ad9556f062b4ccaefa628a` with those stale strings absent. The rebuilt
+guarded/default `cr50_read_n08_nocoul` validation against the CPU-authoritative reference seed remains clean (`5.6 s`,
+`58/58`, row status `0`, final-observable/component max diff `0`, H2D/D2H `0.000/0.000 MiB`, bursty GPU). The default-off
+READ/WEL full-device-loop trace is solver-clean and final/component clean (`21.3 s`, energy diff `0`,
+overall observable max diff `9.9e-09`, finite-range direct/exchange/total/pairing and lambdas clean, sustained GPU,
+H2D/D2H `0.507/17.806 MiB`) but remains strict-row rejected (`66/58`, first diff `44B 0.00000000` versus
+`44B 0.00000001`, CPU tail `56N` versus candidate `64N`). Residency markers show steady `brin=device rkak=device
+density=device fields=device broyden=gpu` through the traced row-tail window, and Broyden entry `si` values remain in the
+near-zero threshold band (`iter 44 = 5.863e-09`, `iter 56 = 6.814e-09`). HFB-175 therefore records a reviewed non-promoted
+READ/WEL row-policy boundary, not an accepted strict-row candidate and not a new source-owner split. HFB-110 must not
+promote READ/WEL defaults from this evidence alone; HFB-108, small-D1S, Cr51 selected blocking, and large-D1S transfer
+policy are unchanged.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
