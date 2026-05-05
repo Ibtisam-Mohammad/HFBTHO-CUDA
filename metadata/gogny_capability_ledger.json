@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-189",
-  "updated_utc": "2026-05-05T17:10:00Z",
+  "latest_issue": "HFB-190",
+  "updated_utc": "2026-05-05T17:15:00Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -278,6 +278,11 @@
     "metadata": "metadata/hfb189_next_safe_post_icou_m5_coulomb_target.json",
     "classification": "post-Cr50-icou-m5-Coulomb next safe worker target selected",
     "summary": "HFB-189 makes no solver change and runs no GPU validation. It records why HFB-186/Pb208 `icou=-4` and HFB-188/Cr50 `icou=-5` are closed as branch-local current-source evidence only and rejects broad Coulomb promotion, generalized negative-Coulomb defaults, HFB-108 publication progress, stale-executable retries as accepted evidence, READ/WEL row-tail, small-D1S row-tail/current-lambda, parked Cr51 WEL selected source-authority, large-D1S stream4 transfer cleanup, D1/D1p/D1N final-reporting boundary repairs, and negative-Coulomb fallback policy as the next worker action. HFB-189 created HFB-190 (`Refresh current-source Cr50 icou=2 Coulomb-substitution residency gate`) as the single Ready next worker issue, with HFBTHO GPU Residency project context and parent HFB-85. HFB-190 starts from the HFB-85 `cr50_d1s_n08_icou_p2` branch-local row/component/final-clean substitution evidence and applies the same current-source/stale-executable validation hygiene as HFB-186/HFB-188. It is branch-local only, not generalized Coulomb default promotion and not HFB-108 progress."
+  },
+  "latest_hfb190_evidence": {
+    "metadata": "metadata/hfb190_cr50_icou_p2_current_refresh.json",
+    "classification": "Cr50 icou=2 Coulomb-substitution/Slater branch-local current-source candidate refreshed",
+    "summary": "HFB-190 refreshes the current-source Cr50 D1S N08 `icou=2` Coulomb-substitution/Slater gate. The committed generated executable is excluded because it still emitted the stale `Post-Fix Association Check` debug marker. After `make -C code/src all USE_GPU=1 -B`, the rebuilt executable hash `a13e4c408116753735532480da403cfdf3fbf35162c24adcbfe2fb40907ae724` had the stale marker absent. The rebuilt CPU-Gogny reference is clean (`10.3 s`, `26` rows, H2D/D2H `0.000/0.000 MiB`). The serialized rebuilt `gpu-audit` candidate is strict-row clean but slower (`14.1 s`, `26/26`, row status `0`, tail `24N`, energy diff `0`, bursty GPU, memory `3787-4004 MiB`, H2D/D2H `0.167/7.031 MiB`; top labels `densit.ro/tau/dro` at `0.635 MiB/26x` each). Final observables/components are clean (`overall_max_abs_diff_vs_cpu=7.740e-10`; finite-range direct/exchange/total/pairing and Coulomb direct/exchange/total/pairing deltas at printed zero), and no fatal/NaN/CUDA/cuSOLVER/error markers were found. This accepts the current-source branch-local Cr50 `icou=2` candidate only; it does not generalize Coulomb defaults, claim speedup/publication readiness, or unblock HFB-108."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",

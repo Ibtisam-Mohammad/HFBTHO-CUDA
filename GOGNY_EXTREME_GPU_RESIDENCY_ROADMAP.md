@@ -415,6 +415,19 @@ final-observable max diff `1.635e-10`, selected Coulomb component deltas zero, a
 claim generalized Coulomb default promotion, HFB-108 progress, or publication readiness from branch-local `icou=2`
 evidence alone.
 
+2026-05-05 HFB-190 Cr50 `icou=2` Coulomb-substitution/Slater current-source refresh: tracked machine-readable evidence is
+in `metadata/hfb190_cr50_icou_p2_current_refresh.json`. No solver source changed. The committed generated executable is
+excluded because it still emitted the stale `Post-Fix Association Check` debug marker. After `make -C code/src all
+USE_GPU=1 -B`, the rebuilt executable `a13e4c408116753735532480da403cfdf3fbf35162c24adcbfe2fb40907ae724` had the marker
+absent. The rebuilt CPU-Gogny reference passed in `10.3 s` with `26` rows and zero transfers. The serialized rebuilt
+`gpu-audit` candidate remains strict-row and final/component clean against that reference: `14.1 s`, `26/26`, row status
+`0`, tail `24N`, energy diff `0`, overall final-observable/component max diff `7.740e-10`, finite-range
+direct/exchange/total/pairing clean, Coulomb direct/exchange/total/pairing clean, bursty GPU, memory `3787-4004 MiB`,
+H2D/D2H `0.167/7.031 MiB`, and top transfers `densit.ro/tau/dro` at `0.635 MiB/26x` each. No fatal, NaN, CUDA, cuSOLVER,
+or error markers were found. This refresh accepts only the branch-local Cr50 `icou=2` Coulomb-substitution/Slater
+candidate under HFB-85; it is slower than CPU on this small representative (`14.1 s` versus `10.3 s`) and is not
+generalized Coulomb default promotion, HFB-108 progress, speedup evidence, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
