@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-178",
-  "updated_utc": "2026-05-05T15:57:30Z",
+  "latest_issue": "HFB-180",
+  "updated_utc": "2026-05-05T16:07:30Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -223,6 +223,11 @@
     "metadata": "metadata/hfb178_next_safe_post_readwel_target.json",
     "classification": "post-READ/WEL next safe worker target selected",
     "summary": "HFB-178 makes no solver change and runs no GPU validation. It records why HFB-175 is closed as reviewed non-promoted READ/WEL row-policy boundary evidence and rejects looping on HFB-108 publication, Cr50 small-D1S row-tail, parked Cr51 WEL selected source authority, large-D1S local transfer classifications, or another READ/WEL row-tail run as the next worker action. HFB-178 created HFB-179 (`Classify or repair D1 final-only rk/ak no-mix handoff`) as the single Ready next worker issue. HFB-179 starts from HFB-106 representative D1 evidence: row/component/final-clean default-off D1 device-field behavior remains unpromoted because final-only `hfb106.d1.final_expect_rkak.rk/ak` H2D and final no-mix reporting D2H persist and the candidate is slower than CPU. The target is isolated from HFB-108, small-D1S, Cr51 WEL selected blocking, READ/WEL row policy, and large-D1S stream4 policy."
+  },
+  "latest_hfb180_evidence": {
+    "metadata": "metadata/hfb180_hfb179_activation_visibility.json",
+    "classification": "HFB-179 visibility restored without duplication",
+    "summary": "HFB-180 reconciles why the HFB-178-selected HFB-179 worker issue did not surface in governor active/candidate snapshots. Direct Linear inspection showed HFB-179 existed in Ready state with the intended implementation/correctness/validation/gogny/gpu-local-required/serial-only/force-family/performance labels, but had no project, parent, cycle, relations, or children. HFB-180 did not duplicate or replace HFB-179; it restored scheduler-relevant context by attaching HFB-179 to the `HFBTHO GPU Residency` project and parent HFB-106 (`Repair non-D1S Gogny force-family GPU finite-range ownership`). HFB-179 remains Ready as the single next worker issue for the representative D1 final-only rk/ak/no-mix handoff. No solver code changed and no GPU validation was run."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",

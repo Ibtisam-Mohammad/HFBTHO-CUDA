@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-180",
+  "updated_utc": "2026-05-05T16:07:30Z",
+  "classification": "hfb179_visibility_restored",
+  "source_code_changes": false,
+  "gpu_validation_rerun": false,
+  "duplicate_issue_created": false,
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head": "0b72e86"
+  },
+  "trigger": "Governor snapshot did not surface HFB-179 in active_issues or candidate_issues even though HFB-178 evidence recorded HFB-179 as the single next safe Ready worker issue.",
+  "local_evidence": {
+    "hfb178_metadata": "metadata/hfb178_next_safe_post_readwel_target.json",
+    "roadmap": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "ledger": "metadata/gogny_capability_ledger.json",
+    "recorded_selection": "HFB-179 Classify or repair D1 final-only rk/ak no-mix handoff"
+  },
+  "linear_before_restore": {
+    "identifier": "HFB-179",
+    "id": "00a41de0-59a9-497e-86f5-87f527a8413a",
+    "state": "Ready",
+    "team": "HFBTHO GPU Residency",
+    "priority": 3,
+    "project": null,
+    "parent": null,
+    "cycle": null,
+    "relations": [],
+    "children": [],
+    "archived_at": null,
+    "canceled_at": null,
+    "labels": [
+      "implementation",
+      "correctness",
+      "validation",
+      "gogny",
+      "gpu-local-required",
+      "serial-only",
+      "force-family",
+      "performance"
+    ],
+    "mismatch": "HFB-179 existed and had the intended Ready state and worker labels, but lacked project and parent attachment. This differed from HFB-175's visible worker pattern and from HFB-178's project-roadmap context."
+  },
+  "restore_action": {
+    "linear_mutation": "issueUpdate HFB-179 with projectId=92ea6146-82d3-4e38-9821-019cc0ec0ea5 and parentId=5854a50d-0c7c-4c4b-8d65-a82aaaa2e244",
+    "project": {
+      "id": "92ea6146-82d3-4e38-9821-019cc0ec0ea5",
+      "name": "HFBTHO GPU Residency"
+    },
+    "parent": {
+      "id": "5854a50d-0c7c-4c4b-8d65-a82aaaa2e244",
+      "identifier": "HFB-106",
+      "title": "Repair non-D1S Gogny force-family GPU finite-range ownership",
+      "state": "Done"
+    },
+    "reason": "HFB-179 is a direct force-family follow-up from HFB-106 D1 evidence, and attaching it to the residency project plus force-family parent restores scheduler-relevant visibility without duplicating or replacing the issue."
+  },
+  "linear_after_restore": {
+    "identifier": "HFB-179",
+    "id": "00a41de0-59a9-497e-86f5-87f527a8413a",
+    "state": "Ready",
+    "team": "HFBTHO GPU Residency",
+    "priority": 3,
+    "project": "HFBTHO GPU Residency",
+    "parent": "HFB-106",
+    "cycle": null,
+    "relations": [],
+    "labels": [
+      "implementation",
+      "correctness",
+      "validation",
+      "gogny",
+      "gpu-local-required",
+      "serial-only",
+      "force-family",
+      "performance"
+    ]
+  },
+  "outcome": {
+    "safe_outcome": "HFB-179 restored as visible single next worker issue",
+    "replacement_created": false,
+    "scheduler_defect_report_required": false,
+    "next_worker_issue": "HFB-179"
+  },
+  "validation": [
+    {
+      "cmd": "git status --short && git rev-parse --short HEAD",
+      "result": "clean workspace at 0b72e86 before evidence edits"
+    },
+    {
+      "cmd": "Linear query HFB-179 state/project/parent/cycle/relations/labels/team/archive fields before restore",
+      "result": "Ready issue existed with labels but no project, parent, cycle, relations, or children"
+    },
+    {
+      "cmd": "Linear issueUpdate HFB-179 projectId and parentId",
+      "result": "passed; HFB-179 remains Ready and now has project HFBTHO GPU Residency plus parent HFB-106"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/hfb180_hfb179_activation_visibility.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed"
+    }
+  ]
+}

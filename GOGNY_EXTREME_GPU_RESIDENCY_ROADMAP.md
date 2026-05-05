@@ -289,6 +289,14 @@ still unpromoted because final-only `hfb106.d1.final_expect_rkak.rk/ak` H2D and 
 candidate is slower than CPU. This target is isolated from HFB-108 publication, small-D1S row-tail, parked Cr51 WEL
 selected source-authority, READ/WEL row-policy, and large-D1S stream4 transfer classifications.
 
+2026-05-05 HFB-180 HFB-179 visibility repair: tracked machine-readable evidence is in
+`metadata/hfb180_hfb179_activation_visibility.json`. HFB-180 did not create a duplicate issue. Direct Linear inspection
+confirmed HFB-179 existed in `Ready` state with the intended worker labels, but it had no project, parent, cycle, children,
+or relations. HFB-180 restored scheduler-relevant context by attaching HFB-179 to the `HFBTHO GPU Residency` project and
+parent HFB-106 (`Repair non-D1S Gogny force-family GPU finite-range ownership`). HFB-179 remains the single next worker
+issue for the D1 final-only `rk/ak` and no-mix handoff; HFB-108, READ/WEL, Cr51 selected blocking, small-D1S, and large-D1S
+policy are unchanged.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
