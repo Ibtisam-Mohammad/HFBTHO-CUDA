@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-182",
+  "updated_utc": "2026-05-05T16:10:07Z",
+  "classification": "d1p_final_rkak_no_mix_handoff_intentional_final_boundary",
+  "source_code_changes": false,
+  "build_required": false,
+  "gpu_validation_rerun": false,
+  "default_promotion": false,
+  "hfb108_progress": false,
+  "purpose": "Decide one narrow outcome for the representative Cr50 D1p no-Coulomb final-only `rk/ak` and no-mix handoff after HFB-181 selected D1p as the next safe force-family boundary.",
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head": "bff9098"
+  },
+  "evidence_reviewed": [
+    {
+      "metadata": "metadata/hfb106_d1p_device_field_repair.json",
+      "classification": "D1p opt-in row/component/final clean after final rk/ak publication, but not promoted because final-only transfers and slower timing remain"
+    },
+    {
+      "metadata": "metadata/hfb179_d1_final_handoff_boundary.json",
+      "classification": "D1 final-only handoff source path reviewed as intentional final/reporting boundary under the same final expect/no-mix mechanics"
+    },
+    {
+      "metadata": "metadata/gogny_capability_ledger.json",
+      "classification": "force-family ledger marks D1p final-only rk/ak H2D and no-mix reporting D2H as non-promotion boundaries"
+    },
+    {
+      "source": "code/src/hfbtho_solver.f90",
+      "classification": "current D1p final expect gate and gamdel no-mixing source path"
+    },
+    {
+      "source": "code/src/hfbtho_gpu_state.f90",
+      "classification": "transfer-label owner for gpu_state_sync_rkak_host_to_device"
+    }
+  ],
+  "hfb106_reference_validation": {
+    "cpu_baseline": {
+      "case": "cr50_d1p_n08_nocoul",
+      "elapsed_sec": 5.2,
+      "energy": -456.489268,
+      "rows": "24/0",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "guarded_gpu": {
+      "elapsed_sec": 5.4,
+      "rows": "24/24",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "h2d_mib": 2.0,
+      "d2h_mib": 6.454,
+      "classification": "guarded CPU-owned fallback remains clean"
+    },
+    "d1p_optin_confirm": {
+      "env": [
+        "HFBTHO_HFB106_D1P_DEVICE_FIELD=1",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1"
+      ],
+      "elapsed_sec": 5.8,
+      "rows": "24/24",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "active10_pct": 83.3,
+      "max_memory_mib": 3301,
+      "h2d_mib": 0.491,
+      "d2h_mib": 6.536,
+      "overall_max_abs_diff_vs_cpu": 3.388e-11,
+      "finite_range_direct_diff": 0.0,
+      "finite_range_exchange_diff": 0.0,
+      "finite_range_total_diff": 0.0,
+      "finite_range_pairing_diff": 0.0,
+      "top_transfers": [
+        "D2H:densit.ro:0.6MiB/24x",
+        "D2H:densit.tau:0.6MiB/24x",
+        "D2H:densit.dro:0.6MiB/24x"
+      ],
+      "final_only_transfers_recorded_by_hfb106": [
+        "H2D:hfb106.d1p.final_expect_rkak.rk:0.162MiB/1x",
+        "H2D:hfb106.d1p.final_expect_rkak.ak:0.162MiB/1x",
+        "D2H:gamdel.brout_no_mixing:0.041MiB/1x",
+        "D2H:gamdel.brout_no_mixing_fallback:0.041MiB/1x"
+      ],
+      "residency_markers": "Steady B iterations keep field_path=device, pack_fallback=no, brout_d2h_for_cpu_mix=no, brin_h2d_after_cpu_mix=no, broyden=gpu. Final no-mix reporting remains brin=host/broyden=cpu with brout D2H labels.",
+      "no_fatal_or_nan": true,
+      "classification": "component-clean default-off D1p candidate, not speedup or default-promotion evidence"
+    }
+  },
+  "source_path_findings": {
+    "d1p_final_expect_gate": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "15519-15533",
+      "summary": "The D1p final expect handoff is default-off and force-specific: `HFBTHO_HFB106_D1P_DEVICE_FIELD=1`, `lpr`, finite-range, `skyrme == D1p/D1P`, no Coulomb, basis 1, no READ/WEL, no blocking, no constraints, no temperature, no projection-like runtime, and device-authoritative Gogny fields.",
+      "contract": "The D1p final `rk/ak` handoff is not production default behavior and applies only to the representative D1p opt-in envelope."
+    },
+    "d1p_final_rkak_publication": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "15749-15758",
+      "summary": "When the force-specific final field refresh is active, `expect(lpr=1)` calls `gpu_state_sync_rkak_host_to_device(rk, ak, Main_State%d_rk, Main_State%d_ak, Trim(hfb106_final_rkak_label))`; for D1p the label is `hfb106.d1p.final_expect_rkak` and the emitted marker is `[HFB106_D1P_FINAL_FIELD] ... source=device_field_expect_rkak_sync`.",
+      "contract": "HFB-106 D1p evidence shows this CPU-authoritative final `rk/ak` publication is part of the component-clean D1p final finite-range path; deleting it would risk the same stale final trace-product input trajectory that HFB-106 repaired for D1."
+    },
+    "rkak_transfer_label_owner": {
+      "path": "code/src/hfbtho_gpu_state.f90",
+      "lines": "1080-1111",
+      "summary": "`gpu_state_sync_rkak_host_to_device` performs audited H2D copies for `source_label.rk` and `source_label.ak`, then marks `rkak_ready = .True.`.",
+      "contract": "The `hfb106.d1p.final_expect_rkak.rk/ak` labels are explicit final input-publication labels, not hidden hot-loop transfers."
+    },
+    "expect_fr_fallback_sync": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "15999-16024",
+      "summary": "The generic finite-range GPU trace-product path syncs `rk/ak` with label `expect_fr` only if `gpu_state_rkak_is_ready()` is false, then uses resident `Main_State%d_rk/d_ak` for finite-range trace products.",
+      "contract": "The D1p final publication satisfies the existing resident-input contract for final `expect(lpr=1)` rather than changing component arithmetic downstream."
+    },
+    "no_mixing_host_brout_publication": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "12757-12764",
+      "summary": "For the no-mixing branch with device-authoritative `brout`, the solver refreshes host `brout` once with label `gamdel.brout_no_mixing` because subsequent `brin=brout` and final reporting still use host arrays.",
+      "contract": "This is a one-shot final/no-mixing host publication boundary, not steady-loop CPU mixing traffic."
+    },
+    "duplicate_fallback_guard": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "13290-13305",
+      "summary": "The later `gamdel.brout_no_mixing_fallback` D2H is guarded by `.Not. brout_d2h_for_cpu_mix`; current source skips it after `gamdel.brout_no_mixing` has already refreshed host `brout`.",
+      "contract": "The duplicate fallback label recorded in older HFB-106 D1p validation is stale relative to the current source after the HFB-169 no-mixing cleanup; the remaining current-source no-mix boundary is the single intentional host `brout` publication."
+    }
+  },
+  "decision": {
+    "outcome": "classification_only",
+    "classification": "intentional_final_output_reporting_boundary",
+    "reason": "The D1p final `rk/ak` H2D is the retained HFB-106 final expect publication that made representative D1p final finite-range direct/exchange/total/pairing components CPU-compatible. Replacing it safely would require a broader device-owned final `rk/ak` producer tied to final reporting state, not a local transfer-label deletion. The no-mixing D2H is likewise an intentional final host `brout` publication for `brin=brout` and final reporting; current source already skips the older duplicate fallback if the first publication occurred. Therefore HFB-182 classifies the remaining D1p final handoff as a final-only boundary and does not claim extra residency, speedup, default promotion, or HFB-108 progress.",
+    "code_patch_attempted": false,
+    "additional_speedup_claim": false,
+    "additional_residency_credit": false,
+    "narrow_repair_rejected_for_this_slice": "Deleting the D1p final `rk/ak` H2D would remove the explicit final input publication used by the component-clean HFB-106 D1p evidence. Deleting the remaining no-mixing host publication would change final host reporting semantics and is outside this representative D1p handoff slice."
+  },
+  "accepted_claims": [
+    "Representative D1p default-off device-field evidence remains row/component/final clean when final `rk/ak` is explicitly published to resident device state.",
+    "The D1p final `rk/ak` H2D is final-only and CPU-authoritative, not hot-loop residency evidence.",
+    "The current source no longer needs the duplicate `gamdel.brout_no_mixing_fallback` after `gamdel.brout_no_mixing` has already refreshed host `brout`.",
+    "The remaining one-shot no-mixing D2H is a final host publication/reporting boundary."
+  ],
+  "rejected_claims": [
+    "D1p default promotion from HFB-106 or HFB-182 evidence.",
+    "HFB-108 progress from force-family final-boundary classification.",
+    "Speedup or additional residency credit from classifying final-only D1p transfers.",
+    "Broadening this classification to D1, D1N, READ/WEL, small-D1S, Cr51 WEL selected blocking, large-D1S stream4, Coulomb, constraints, finite temperature, or projection paths."
+  ],
+  "next_safe_follow_up": {
+    "recommended": "If force-family promotion remains desired, refresh current-source D1N final-only classification under its existing HFB-106 gate or explicitly authorize a broader device-owned final `rk/ak` producer. Do not reopen D1p final transfer deletion without a source-authoritative final `rk/ak` producer and validation plan."
+  },
+  "validation": [
+    {
+      "cmd": "git status --short && git rev-parse --short HEAD",
+      "result": "clean workspace at bff9098 before evidence edits"
+    },
+    {
+      "cmd": "sed/rg inspection of metadata/hfb106_d1p_device_field_repair.json, metadata/hfb179_d1_final_handoff_boundary.json, metadata/gogny_capability_ledger.json, code/src/hfbtho_solver.f90, and code/src/hfbtho_gpu_state.f90",
+      "result": "completed; classification-only source-path evidence recorded"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/hfb182_d1p_final_handoff_boundary.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed"
+    }
+  ]
+}

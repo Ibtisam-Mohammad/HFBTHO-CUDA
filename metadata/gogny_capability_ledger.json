@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-181",
-  "updated_utc": "2026-05-05T16:08:23Z",
+  "latest_issue": "HFB-182",
+  "updated_utc": "2026-05-05T16:10:07Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -238,6 +238,11 @@
     "metadata": "metadata/hfb181_next_safe_post_d1_boundary_target.json",
     "classification": "post-D1-boundary next safe worker target selected",
     "summary": "HFB-181 makes no solver change and runs no GPU validation. It records why HFB-179 is closed as D1 final-only boundary evidence and rejects reopening D1 final handoff repair, HFB-108 publication, READ/WEL row-tail, small-D1S row-tail/current-lambda, parked Cr51 WEL selected source-authority, large-D1S stream4 local transfer cleanup, or a bundled D1p/D1N scan as the next worker action. HFB-181 created HFB-182 (`Classify or repair D1p final-only rk/ak no-mix handoff`) as the single Ready next worker issue, with HFBTHO GPU Residency project context, parent HFB-106, and worker labels. HFB-182 starts from HFB-106 D1p evidence and HFB-179 source-path classification to decide one narrow outcome for representative Cr50 D1p final-only `hfb106.d1p.final_expect_rkak.rk/ak` H2D and no-mix `brout` D2H. It is not default promotion evidence and does not unblock HFB-108."
+  },
+  "latest_hfb182_evidence": {
+    "metadata": "metadata/hfb182_d1p_final_handoff_boundary.json",
+    "classification": "D1p final-only rk/ak and no-mix handoff classified as intentional final boundary",
+    "summary": "HFB-182 makes no solver change and reruns no GPU validation. It classifies the representative D1p final-only handoff from HFB-106 as an intentional output/reporting boundary under the current source. The final `hfb106.d1p.final_expect_rkak.rk/ak` H2D is the retained CPU-authoritative final expect publication that made representative D1p final finite-range direct/exchange/total/pairing components CPU-compatible; removing it would risk the same stale final trace-product input trajectory repaired by HFB-106 for D1. The no-mixing `gamdel.brout_no_mixing` D2H is a one-shot final host `brout` publication because final `brin=brout` and reporting still use host arrays. Current source already guards the older duplicate `gamdel.brout_no_mixing_fallback` copy after `gamdel.brout_no_mixing` has refreshed host `brout`, so the duplicate fallback label in older HFB-106 D1p validation is stale relative to current source. This classification claims no speedup, extra residency, D1p default promotion, HFB-108 progress, or broad force-family promotion."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",
