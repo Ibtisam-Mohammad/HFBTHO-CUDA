@@ -527,6 +527,22 @@ current-source branch-local weak-pairing/finite-temperature evidence under HFB-9
 leaves CPU-coupled thermal-loop boundaries, so it is not speedup evidence, generalized weak-pairing or finite-temperature
 default promotion, HFB-108 progress, full thermal-loop residency, or publication readiness.
 
+2026-05-05 HFB-197 post-weak-pairing next-target selection: tracked machine-readable evidence is in
+`metadata/hfb197_next_safe_post_weakpair_target.json`. No solver code changed and no GPU validation was run. HFB-197
+records why HFB-196 is closed as current-source branch-local weak-pairing/finite-temperature evidence only and rejects
+converting it into speedup evidence, default weak-pairing or finite-temperature promotion, full thermal-loop residency,
+HFB-108 progress, broad campaign success, publication readiness, or broad force-family residency. It also rejects
+HFB-194/HFB-196 finite-temperature refresh loops, READ/WEL row-tail retries, small-D1S row-tail/current-lambda,
+parked Cr51 WEL selected source-authority, large-D1S stream4 transfer cleanup, D1/D1p/D1N final-reporting repairs,
+negative-Coulomb fallback policy, Cr50 `icou=1` row-policy retries, Coulomb default promotion, constraints/fission,
+and projection as the next worker action. HFB-197 created HFB-198 (`Refresh current-source Cr50 restart-vs-scratch WEL
+gate`) as the single next safe worker issue, attached to project `HFBTHO GPU Residency` with parent HFB-110 and restart
+worker labels. The selected target refreshes current-source `cr50_d1s_n08_restart_scratch` and
+`cr50_d1s_n08_restart_read` under stale-executable hygiene, starting from HFB-43/HFB-44 restart evidence and HFB-63/HFB-64
+seed-provenance evidence. It must record exactly one outcome: branch-local restart evidence, explicit non-promoted restart
+seed-policy boundary, or one narrower source-owner split. It must not claim generalized restart/WEL default promotion,
+HFB-108 progress, or publication readiness from branch-local evidence alone.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
@@ -1920,6 +1936,12 @@ Safe-run settings derived from this budget:
 - [x] Add stale-device-state guards after every restart/read path: HFB-44 adds `gpu_state_mark_restart_read_dirty('inout_wel')` after successful WEL/read input and gates post-CPU-hfbdiag qp metadata sync on active device-HFB ownership.
 
 2026-05-01 HFB-44 validation: build `make -C code/src all USE_GPU=1 -B` succeeds with existing CUDA unused-variable warnings. Required smoke `python tools/gpu_serial_run.py --name hfb44-cr50-nocoul-smoke-v2 -- python tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb44_cr50_nocoul_smoke_v2_20260501` exits `0`, `ended_without_errors`, elapsed `23.2 s`, `ehfb=-542.724908`, H2D/D2H `0.174/17.815 MiB`. Fresh CPU restart baseline `python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_restart_scratch --case cr50_d1s_n08_restart_read --mode cpu-gogny --output-root audit_runs/hfb44_cr50_restart_cpu_20260501` gives scratch `70` rows, restart `30` rows, both `status=0`, `ended_without_errors`, `ehfb=-542.724908`. CPU-seeded WEL-read guard validation `python tools/gpu_serial_run.py --name hfb44-cr50-restart-read-cpu-seed -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_restart_read --mode gpu-audit --reference-root audit_runs/hfb44_cr50_restart_cpu_20260501/cpu-gogny --output-root audit_runs/hfb44_cr50_restart_gpu_cpu_seed_20260501 --keep-existing` exits `0`, `ended_without_errors`, rows `30/30`, row status `0`, `ehfb=-542.724908`, H2D/D2H `0.000/0.000 MiB`, final observable max diff `0.000e+00`, and reads `hfbtho_output.hel`. The same-mode GPU-scratch-seeded pair remains rejected as promotion evidence: `audit_runs/hfb44_cr50_restart_gpu_guard_v2_20260501` has scratch rows `125/70` and restart rows `14/30` despite final-observable max diff `1.000e-06`; this localizes the remaining row trajectory issue to the GPU-scratch seed path, not to WEL-read stale device transfers.
+
+2026-05-05 HFB-197 restart follow-up selection: HFB-198 is the bounded current-source refresh for the Phase 10
+restart-vs-scratch pair. It must rerun `cr50_d1s_n08_restart_scratch` plus `cr50_d1s_n08_restart_read` with current
+stale-executable hygiene, compare same-mode GPU scratch+restart against the CPU reference, and use a CPU-seeded
+restart-read control only if needed to distinguish WEL/read rehydration from scratch-seed provenance. The result remains
+branch-local restart/WEL evidence only and cannot unblock HFB-108 or promote defaults.
 
 ### Phase 11: Final Observables and Post-Processing
 

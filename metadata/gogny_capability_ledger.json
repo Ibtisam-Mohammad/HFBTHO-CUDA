@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-196",
-  "updated_utc": "2026-05-05T17:52:44Z",
+  "latest_issue": "HFB-197",
+  "updated_utc": "2026-05-05T18:03:40Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -313,6 +313,11 @@
     "metadata": "metadata/hfb196_ca48_weakpair_current_refresh.json",
     "classification": "Ca48 weak-pairing pairing-collapse thermal-rkak current-source branch-local gate refreshed",
     "summary": "HFB-196 refreshes the current-source Ca48 D1S N08 weak-pairing/pairing-collapse finite-temperature gate `ca48_d1s_n08_temp_t05_weakpair`. The committed generated executable is excluded because it still emitted the stale `Post-Fix Association Check` debug marker. After `make -C code/src all USE_GPU=1 -B`, the rebuilt executable hash `5bd41b81e222613ed9aae3652621d89e8a996b302e482a6b946107aca89ae49d` had the stale marker absent. The rebuilt CPU-Gogny reference is clean (`3.7 s`, `34` rows, H2D/D2H `0.000/0.000 MiB`). The serialized rebuilt default `gpu-audit` path is strict-row clean (`4.1 s`, `34/34`, row status `0`, tail `32N`, energy diff `0`, sustained GPU, memory `3881-4029 MiB`, H2D/D2H `12.369/1.342 MiB`; top labels `expect_fr.rk/ak` at `5.350 MiB/33x` each). The serialized rebuilt `HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1` candidate is also strict-row clean (`4.3 s`, `34/34`, row status `0`, tail `32N`, energy diff `0`, sustained GPU, memory `3881-4029 MiB`, H2D/D2H `4.354/1.342 MiB`; top labels `gamdel.brout_cpu_prefinite`, `gamdel.brout_cpu_fallback_mix`, and `thermal_rkak.RVqp/RUqp`). Final observables/components are clean (`overall_max_abs_diff_vs_cpu=2.615e-12`; finite-range direct/exchange/total/pairing, zero pairing gaps, pairing energy, and entropy deltas at printed zero). Thermal occupations match within `<=9.437e-16`, and `E - T*S` matches CPU with delta `0`. No fatal/NaN/CUDA/cuSOLVER markers were found; the broad error scan matched only expected `ended without errors` lines. This accepts current-source branch-local weak-pairing/finite-temperature evidence only; it does not claim speedup, default promotion, full thermal-loop residency, broad campaign success, or HFB-108 progress."
+  },
+  "latest_hfb197_evidence": {
+    "metadata": "metadata/hfb197_next_safe_post_weakpair_target.json",
+    "classification": "post-weak-pairing next safe worker target selected",
+    "summary": "HFB-197 makes no solver change and runs no GPU validation. It records why HFB-196 is closed as current-source branch-local weak-pairing/finite-temperature evidence only and rejects converting it into speedup evidence, default weak-pairing or finite-temperature promotion, full thermal-loop residency, HFB-108 progress, broad campaign success, publication readiness, or broad force-family residency. HFB-197 also excludes HFB-194/HFB-196 finite-temperature refresh loops, READ/WEL row-tail, small-D1S row-tail/current-lambda, parked Cr51 WEL selected source-authority, large-D1S stream4 local transfer cleanup, D1/D1p/D1N final-reporting repairs, negative-Coulomb fallback policy, Cr50 icou=1 row-policy retries, Coulomb default promotion, constraints/fission, and projection as the next worker action. HFB-197 created HFB-198 (`Refresh current-source Cr50 restart-vs-scratch WEL gate`) as the single Ready next worker issue, with HFBTHO GPU Residency project context, parent HFB-110, and implementation/correctness/validation/gogny/gpu-local-required/serial-only/restart/phase-10 labels. HFB-198 starts from HFB-43/HFB-44 restart evidence plus HFB-63/HFB-64 seed-provenance evidence to refresh the current-source `cr50_d1s_n08_restart_scratch` and `cr50_d1s_n08_restart_read` pair under stale-executable hygiene. It is branch-local restart/WEL evidence only, not default promotion and not HFB-108 progress."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",
@@ -867,7 +872,8 @@
       "gpu_residency_completion": false,
       "speedup_evidence": false,
       "default_promotion": false,
-      "evidence": "HFB-43/HFB-44 validate scratch/read guards and row-clean CPU-seeded restart fallback; HFB-64 requires CPU-authoritative READ seed policy."
+      "evidence": "HFB-43/HFB-44 validate scratch/read guards and row-clean CPU-seeded restart fallback; HFB-64 requires CPU-authoritative READ seed policy. HFB-197 selects HFB-198 as the current-source/stale-executable refresh for the Cr50 D1S restart-vs-scratch pair itself, because the same-mode GPU scratch seed path historically row-drifted while CPU-seeded restart-read was clean.",
+      "next_gate": "Run HFB-198 before any restart/WEL policy change: refresh CPU scratch+restart, same-mode GPU scratch+restart, and CPU-seeded restart-read control if needed, then record branch-local accepted evidence, an explicit restart seed-policy boundary, or exactly one narrower source-owner split."
     },
     {
       "id": "tho_projection",

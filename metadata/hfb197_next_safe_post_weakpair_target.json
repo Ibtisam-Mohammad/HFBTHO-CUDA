@@ -1,0 +1,191 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-197",
+  "updated_utc": "2026-05-05T18:03:40Z",
+  "classification": "post-weak-pairing next safe worker target selected",
+  "source_code_changes": false,
+  "solver_changes": false,
+  "workflow_changes": false,
+  "gpu_validation_rerun": false,
+  "default_promotion": false,
+  "hfb108_progress": false,
+  "current_commit": "82d903a",
+  "workspace_precheck": {
+    "command": "git status --short && git rev-parse --short=12 HEAD",
+    "git_status_short": "clean",
+    "head": "82d903af01da"
+  },
+  "reviewed_inputs": [
+    "metadata/gogny_capability_ledger.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/hfb195_next_safe_post_finite_temperature_target.json",
+    "metadata/hfb196_ca48_weakpair_current_refresh.json",
+    "metadata/hfb194_cr50_temp_t30_current_refresh.json",
+    "metadata/hfb90_weakpair_promotion_gate.json",
+    "metadata/hfb89_finite_temperature_boundary.json",
+    "metadata/hfb108_publication_preflight_rejection.json",
+    "metadata/hfb112_hfb108_preflight_scope.json",
+    "metadata/hfb63_read_row_drift_localization.json",
+    "metadata/hfb64_read_seed_policy_evidence.json",
+    "metadata/hfb175_read_wel_current_refresh.json",
+    "tools/gogny_truth_set_broad_matrix_manifest.json cr50_d1s_n08_restart_scratch/cr50_d1s_n08_restart_read entries",
+    "tools/gogny_reference_catalog.json cr50_d1s_n08_restart_scratch/cr50_d1s_n08_restart_read entries"
+  ],
+  "closed_or_excluded_paths": [
+    {
+      "path": "HFB-196 Ca48 weak-pairing/finite-temperature gate",
+      "decision": "closed as branch-local evidence only",
+      "reason": "HFB-196 is current-source strict-row/final/component/zero-gap/occupation/free-energy clean and reduces H2D in the thermal-rkak opt-in, but the opt-in is slower than CPU and leaves CPU-coupled finite-temperature loop boundaries."
+    },
+    {
+      "path": "HFB-194 Cr50 high-temperature finite-temperature gate",
+      "decision": "excluded",
+      "reason": "HFB-194 is already refreshed as branch-local evidence only. Repeating it would loop the finite-temperature lane and cannot create speedup, default promotion, full thermal-loop residency, HFB-108 progress, or publication readiness."
+    },
+    {
+      "path": "READ/WEL row-tail",
+      "decision": "excluded",
+      "reason": "HFB-175 closed current-source Cr50 READ/WEL full-device loop behavior as a reviewed non-promoted row-policy boundary. The selected restart target is limited to the scratch/restart seed pair and must not retry the READ/WEL row-tail gate."
+    },
+    {
+      "path": "small-D1S row-tail/current-lambda and HFB-108 publication",
+      "decision": "excluded",
+      "reason": "HFB-127 keeps small-D1S row-tail behavior non-promoted and HFB-108 remains blocked. HFB-197 does not authorize publication work."
+    },
+    {
+      "path": "Cr51 WEL selected source-authority",
+      "decision": "excluded",
+      "reason": "HFB-167 parks the Cr51 selected blocking source-authority cycle as constrained non-promoted unless a future governance issue explicitly relaxes a source-authority constraint."
+    },
+    {
+      "path": "large-D1S stream4 local transfer cleanup",
+      "decision": "excluded",
+      "reason": "HFB-169 through HFB-173 completed or classified the local large-D1S transfer boundaries; HFB-197 is not a large-D1S performance campaign."
+    },
+    {
+      "path": "D1/D1p/D1N final reporting boundaries",
+      "decision": "excluded",
+      "reason": "HFB-179, HFB-182, and HFB-184 classify final rk/ak H2D and no-mix brout D2H as intentional output/reporting boundaries."
+    },
+    {
+      "path": "Coulomb branch-local and row-policy gates",
+      "decision": "excluded",
+      "reason": "HFB-186, HFB-188, and HFB-190 are branch-local current-source evidence only, while HFB-192 records Cr50 icou=1 as a non-promoted row-policy boundary."
+    },
+    {
+      "path": "constraints/fission and projection",
+      "decision": "excluded",
+      "reason": "HFB-197 explicitly excludes those paths unless genuinely new evidence identifies a narrower non-duplicative target; no such evidence was found in this review."
+    }
+  ],
+  "selected_target": {
+    "identifier": "HFB-198",
+    "id": "d07d7cb9-5bc6-4d61-82ee-b75a0be988d6",
+    "title": "Refresh current-source Cr50 restart-vs-scratch WEL gate",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-198/refresh-current-source-cr50-restart-vs-scratch-wel-gate",
+    "state": "Ready",
+    "project": "HFBTHO GPU Residency",
+    "parent": "HFB-110",
+    "labels": [
+      "implementation",
+      "correctness",
+      "validation",
+      "gogny",
+      "gpu-local-required",
+      "serial-only",
+      "restart",
+      "phase-10"
+    ],
+    "reason": "The restart-vs-scratch WEL pair remains a distinct roadmap gap after finite-temperature, weak-pairing, Coulomb, READ/WEL row-tail, D1/D1p/D1N final reporting, and large-D1S local transfer paths were closed or excluded. HFB-44 row-cleaned CPU-seeded restart-read and HFB-63/HFB-64 localized READ drift to GPU-generated scratch seed provenance, but the scratch+restart pair itself has not been refreshed under the current stale-executable hygiene."
+  },
+  "selected_scope": {
+    "cases": [
+      "cr50_d1s_n08_restart_scratch",
+      "cr50_d1s_n08_restart_read"
+    ],
+    "starting_evidence": [
+      "HFB-43/HFB-44 roadmap restart evidence",
+      "metadata/hfb63_read_row_drift_localization.json",
+      "metadata/hfb64_read_seed_policy_evidence.json",
+      "metadata/hfb175_read_wel_current_refresh.json",
+      "tools/gogny_truth_set_broad_matrix_manifest.json",
+      "tools/gogny_reference_catalog.json"
+    ],
+    "required_outcome": [
+      "accepted current-source branch-local restart evidence",
+      "explicit non-promoted restart seed-policy boundary",
+      "or exactly one narrower source-owner split"
+    ],
+    "required_validation": [
+      "clean git status and current commit",
+      "current-source executable/stale marker check and rebuild if needed",
+      "serialized CPU scratch+restart reference",
+      "serialized same-mode default GPU scratch+restart validation against the CPU reference",
+      "CPU-seeded restart-read control if same-mode restart-read fails and scratch seed SHA differs from CPU",
+      "row comparison including first diff and tail for both scratch and restart-read",
+      "final observable/component comparison",
+      "finite-range direct/exchange/total/pairing components",
+      "restart seed source/SHA/provenance",
+      "WEL/read device-state dirty/rehydration markers",
+      "elapsed time, GPU memory range, utilization shape, H2D/D2H totals, top transfer labels, residency/fallback markers, and fatal/NaN/CUDA/cuSOLVER scan"
+    ],
+    "exclusions": [
+      "HFB-108 publication",
+      "broad WEL/READ/restart campaign",
+      "READ/WEL row-tail retry",
+      "HFB-194/HFB-196 finite-temperature refresh loops",
+      "small-D1S row-tail/current-lambda",
+      "Cr51 WEL selected source-authority",
+      "large-D1S stream4 local transfer cleanup",
+      "D1/D1p/D1N final reporting boundary repair",
+      "negative-Coulomb fallback policy",
+      "Cr50 icou=1 row-policy retry",
+      "Coulomb default promotion",
+      "constraints/fission",
+      "projection"
+    ]
+  },
+  "linear_actions": [
+    {
+      "action": "create_issue",
+      "identifier": "HFB-198",
+      "state": "Ready",
+      "project": "HFBTHO GPU Residency",
+      "parent": "HFB-110",
+      "result": "created as the single next safe worker issue"
+    },
+    {
+      "action": "set_labels",
+      "identifier": "HFB-198",
+      "labels": [
+        "implementation",
+        "correctness",
+        "validation",
+        "gogny",
+        "gpu-local-required",
+        "serial-only",
+        "restart",
+        "phase-10"
+      ],
+      "result": "passed"
+    }
+  ],
+  "validation": [
+    {
+      "cmd": "git status --short && git rev-parse --short=12 HEAD",
+      "result": "clean workspace at 82d903af01da before HFB-197 edits"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/hfb197_next_safe_post_weakpair_target.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed"
+    }
+  ]
+}
