@@ -594,6 +594,22 @@ transfers. HFB-200 renews branch-local odd-proton specific-blocking fallback evi
 blocking, automatic blocking readiness, default promotion, speedup evidence, Cr51 WEL selected repair, HFB-108 progress,
 or publication readiness.
 
+2026-05-05 HFB-201 post-Mn51 blocking next-target selection: tracked machine-readable evidence is in
+`metadata/hfb201_next_safe_post_mn51_blocking_target.json`. No solver code changed and no GPU validation was run.
+HFB-201 records why HFB-200 is closed as branch-local CPU-owned odd-proton specific-blocking fallback evidence only:
+strict rows and final/components are clean, and selected proton blocking matches CPU, but residency markers remain
+host-owned fallback (`field_path=host`, `pack_fallback=yes`, `brin=host`, `rkak=host`, `fields=host`, `broyden=cpu`).
+HFB-201 rejects converting HFB-200 into speedup evidence, default blocking promotion, GPU-resident blocking promotion,
+automatic blocking readiness, HFB-108 progress, HFB-91 completion, Cr51 WEL selected repair, or broad odd-A/odd-odd
+campaign success. It also rejects restart validation loops, finite-temperature refresh loops, READ/WEL row-tail,
+small-D1S row-tail/current-lambda, large-D1S stream4 cleanup, D1/D1p/D1N final-reporting repairs, Coulomb promotion,
+constraints/fission, projection, and stale-executable retries as the next worker action. HFB-201 created HFB-202
+(`Refresh current-source Mn52 odd-odd specific-blocking gate`) as the single next safe worker issue, attached to project
+`HFBTHO GPU Residency` with parent HFB-91 and blocking worker labels. HFB-202 refreshes the HFB-41
+`mn52_d1s_n08_blockpn_specific` odd-odd proton-plus-neutron specific-blocking fallback gate under current-source
+stale-executable hygiene. It is branch-local odd-odd fallback evidence only, not automatic blocking readiness, default
+blocking promotion, speedup evidence, HFB-91 completion, HFB-108 progress, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

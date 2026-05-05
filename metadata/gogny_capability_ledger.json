@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-200",
-  "updated_utc": "2026-05-05T18:28:27Z",
+  "latest_issue": "HFB-201",
+  "updated_utc": "2026-05-05T18:38:00Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -333,6 +333,11 @@
     "metadata": "metadata/hfb200_mn51_blockp_current_refresh.json",
     "classification": "Mn51 odd-proton specific-blocking current-source CPU-owned fallback gate refreshed",
     "summary": "HFB-200 refreshes the current-source Mn51 D1S N08 odd-proton specific-blocking gate `mn51_d1s_n08_blockp_specific`. The committed generated executable is excluded because it still contained the stale `Post-Fix Association Check` debug marker. After `make -C code/src all USE_GPU=1 -B`, the rebuilt executable hash `741c9038c8f809879db8b8f20287dc7766927805db9f4b4feb6fd96b5b2b0b29` had the stale marker absent; the generated binary was restored before committing evidence. The rebuilt CPU-Gogny reference is clean (`9.7 s`, `97` rows, H2D/D2H `0.000/0.000 MiB`). The serialized rebuilt guarded/default `gpu-audit` fallback is strict-row clean (`8.9 s`, `97/97`, row status `0`, tail `33N`, energy diff `0`, bursty GPU, memory `4134-4271 MiB`, H2D/D2H `0.000/0.000 MiB`; no transfer labels). Final observables/components are clean (`overall_max_abs_diff_vs_cpu=0.000e+00`; finite-range direct/exchange/total/pairing, pairing energy, lambdas, particle numbers, and zero-temperature/Coulomb components match at printed precision). The selected proton blocking line matches CPU exactly: block `4`, state `1`, `Eqp=1.15718252`, `Dqpe=0.00000000`, `Ovlp=1.00000000`, label `3-[ 3, 2, 1]`. Residency markers show the conservative CPU-owned fallback (`field_path=host`, `pack_fallback=yes`, `brin=host`, `rkak=host`, `fields=host`, `broyden=cpu`) with device density markers and zero audited traffic. No fatal/NaN/CUDA/cuSOLVER markers were found; the broad error scan matched only expected `ended without errors` lines. This accepts current-source branch-local odd-proton specific-blocking fallback evidence only; it does not claim GPU-resident blocking, automatic blocking readiness, default promotion, speedup evidence, HFB-108 progress, Cr51 WEL selected repair, or broad odd-A/odd-odd campaign success."
+  },
+  "latest_hfb201_evidence": {
+    "metadata": "metadata/hfb201_next_safe_post_mn51_blocking_target.json",
+    "classification": "post-Mn51 blocking next safe worker target selected",
+    "summary": "HFB-201 makes no solver change and runs no GPU validation. It records why HFB-200 is closed as current-source branch-local CPU-owned odd-proton specific-blocking fallback evidence only: strict rows and final/components are clean, selected proton blocking matches CPU, but residency markers remain host-owned fallback (`field_path=host`, `pack_fallback=yes`, `brin=host`, `rkak=host`, `fields=host`, `broyden=cpu`). HFB-201 rejects converting HFB-200 into speedup evidence, default blocking promotion, GPU-resident blocking promotion, automatic blocking readiness, HFB-108 progress, HFB-91 milestone completion, Cr51 WEL selected repair, or broad odd-A/odd-odd campaign success. It also excludes restart, finite-temperature, READ/WEL row-tail, small-D1S row-tail/current-lambda, large-D1S stream4 cleanup, final reporting boundaries, Coulomb promotion, constraints/fission, projection, and stale-executable retries as the next worker action. HFB-201 created HFB-202 (`Refresh current-source Mn52 odd-odd specific-blocking gate`) as the single Ready next worker issue, attached to HFBTHO GPU Residency with parent HFB-91 and implementation/correctness/validation/gogny/gpu-local-required/serial-only/blocking/phase-8 labels. HFB-202 starts from HFB-41 `mn52_d1s_n08_blockpn_specific` odd-odd specific-blocking fallback evidence plus HFB-200/HFB-91/HFB-100 context and current manifest/catalog entries. It is branch-local odd-odd specific-blocking fallback evidence only, not Cr51 WEL selected repair, automatic blocking readiness, default promotion, speedup evidence, HFB-91 completion, or HFB-108 progress."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",

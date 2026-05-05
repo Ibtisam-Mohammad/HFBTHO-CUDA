@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-201",
+  "title": "Governance discovery: select next safe post-Mn51 blocking target",
+  "updated_utc": "2026-05-05T18:38:00Z",
+  "classification": "post-Mn51 blocking next safe worker target selected",
+  "solver_source_changed": false,
+  "workflow_changed": false,
+  "gpu_validation_run": false,
+  "starting_commit": "98f66e8366c1",
+  "starting_git_status_short": "clean",
+  "reviewed_evidence": [
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json",
+    "metadata/hfb200_mn51_blockp_current_refresh.json",
+    "metadata/hfb198_restart_wel_current_refresh.json",
+    "metadata/hfb196_ca48_weakpair_current_refresh.json",
+    "metadata/hfb194_cr50_temp_t30_current_refresh.json",
+    "HFB-91/HFB-100/HFB-101/HFB-109 blocking boundary entries in the roadmap and ledger",
+    "tools/gogny_truth_set_broad_matrix_manifest.json mn52_d1s_n08_blockpn_specific entry",
+    "tools/gogny_reference_catalog.json mn52_d1s_n08_blockpn_specific entry"
+  ],
+  "closed_or_excluded_paths": [
+    {
+      "path": "HFB-200 Mn51 odd-proton specific-blocking fallback refresh",
+      "decision": "closed as branch-local CPU-owned fallback correctness evidence only",
+      "reason": "The current-source CPU/GPU fallback gate is strict-row and final/component clean with matching selected proton blocking, but residency markers show host-owned fallback: field_path=host, pack_fallback=yes, brin=host, rkak=host, fields=host, and broyden=cpu. It is not speedup evidence, default blocking promotion, GPU-resident blocking promotion, automatic blocking readiness, HFB-108 progress, HFB-91 completion, Cr51 WEL selected repair, or publication readiness."
+    },
+    {
+      "path": "Cr51 WEL selected source-authority chain",
+      "decision": "excluded",
+      "reason": "HFB-167 parks this path as constrained non-promoted, and HFB-201 has no new source-authority relaxation or evidence that would safely reopen it."
+    },
+    {
+      "path": "HFB-198 restart-vs-scratch WEL pair",
+      "decision": "excluded as duplicate boundary",
+      "reason": "HFB-198 is a non-promoted restart seed-policy boundary: CPU-seeded restart-read is clean, while same-mode GPU scratch-plus-restart remains rejected because the GPU scratch seed trajectory differs from CPU."
+    },
+    {
+      "path": "finite-temperature and weak-pairing refreshes HFB-194/HFB-196",
+      "decision": "excluded as completed branch-local evidence",
+      "reason": "Both refreshed current-source finite-temperature branch-local gates are strict-row clean but slower than CPU or CPU-coupled and do not justify a broad thermal-loop target here."
+    },
+    {
+      "path": "READ/WEL row-tail and small-D1S row-tail/current-lambda",
+      "decision": "excluded as reviewed non-promoted boundaries",
+      "reason": "HFB-175 and HFB-117/HFB-127 keep these paths non-promoted; HFB-108 remains blocked."
+    },
+    {
+      "path": "large-D1S stream4 local transfer cleanup",
+      "decision": "excluded",
+      "reason": "HFB-169 through HFB-173 already repaired or classified the local large-D1S transfer boundaries; they are not HFB-108 publication evidence."
+    },
+    {
+      "path": "D1/D1p/D1N final reporting handoffs",
+      "decision": "excluded",
+      "reason": "HFB-179/HFB-182/HFB-184 classify final rk/ak and no-mix brout copies as intentional final/output-reporting boundaries."
+    },
+    {
+      "path": "Coulomb branch-local gates and Cr50 icou=1 row policy",
+      "decision": "excluded",
+      "reason": "HFB-186/HFB-188/HFB-190 are branch-local evidence only and HFB-192 is a reviewed non-promoted row-policy boundary; none should be converted into broad Coulomb promotion."
+    },
+    {
+      "path": "constraints/fission and projection",
+      "decision": "excluded for this selection",
+      "reason": "HFB-104/HFB-105 provide fallback coverage, but HFB-201 found no newer evidence identifying a narrower non-duplicative implementation target there."
+    }
+  ],
+  "selected_next_issue": {
+    "identifier": "HFB-202",
+    "id": "1c490d94-46ae-4beb-8541-fb8a7eede796",
+    "title": "Refresh current-source Mn52 odd-odd specific-blocking gate",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-202/refresh-current-source-mn52-odd-odd-specific-blocking-gate",
+    "state": "Ready",
+    "parent": "HFB-91",
+    "project": "HFBTHO GPU Residency",
+    "labels": [
+      "implementation",
+      "correctness",
+      "validation",
+      "gogny",
+      "gpu-local-required",
+      "serial-only",
+      "blocking",
+      "phase-8"
+    ],
+    "reason": "After refreshing odd-proton fallback evidence in HFB-200, the adjacent non-duplicative blocking target is the HFB-41 odd-odd specific-blocking fallback case. `mn52_d1s_n08_blockpn_specific` already has manifest/catalog coverage and historical selected-neutron plus selected-proton blocking evidence, but it predates the current stale-executable hygiene. A current-source refresh is bounded, serializable, branch-local, and moves Phase 8 blocking evidence without reopening Cr51 WEL selected source authority, automatic blocking, HFB-108, or broad odd-A/odd-odd promotion."
+  },
+  "selected_issue_scope": {
+    "case": "mn52_d1s_n08_blockpn_specific",
+    "manifest": "tools/gogny_truth_set_broad_matrix_manifest.json",
+    "catalog_reference": "tools/gogny_reference_catalog.json",
+    "allowed_outcomes": [
+      "current-source CPU reference and guarded/default GPU fallback remain strict-row clean, final-observable/component clean, selected blocked-neutron and blocked-proton line/overlap clean, and branch-local CPU-owned odd-odd blocking fallback evidence",
+      "HFB-41 gate is stale or no longer acceptable and should be classified as non-promoted with evidence",
+      "new first differing producer/source-owner is identified and split into exactly one narrower implementation issue"
+    ],
+    "validation_requirements": [
+      "start with clean git status and record current commit",
+      "confirm executable is current-source; rebuild with make -C code/src all USE_GPU=1 -B if stale debug markers or source changes are present",
+      "run current-source CPU reference for mn52_d1s_n08_blockpn_specific",
+      "run serialized guarded/default GPU validation through tools/gpu_serial_run.py against the same reference",
+      "run Mn51 odd-proton or Cr51 odd-neutron smoke only if shared blocking, HFBdiag/QP, density, Broyden, finite-range field, or planner code changes"
+    ],
+    "evidence_requirements": [
+      "exact commands",
+      "source and executable hash",
+      "elapsed time",
+      "GPU memory range and utilization shape",
+      "H2D/D2H totals and top transfer labels",
+      "row comparison including first diff and tail",
+      "final observable/component comparison",
+      "finite-range direct/exchange/total/pairing components",
+      "selected blocked neutron and proton block/state/Eqp/overlap/label",
+      "blocking fallback/residency markers",
+      "fatal/NaN/CUDA/cuSOLVER scan",
+      "stale-binary exclusion if applicable",
+      "accepted/classified/rejected outcome"
+    ],
+    "explicit_non_claims": [
+      "no HFB-108 progress",
+      "no default blocking promotion",
+      "no GPU-resident blocking promotion",
+      "no automatic blocking readiness",
+      "no speedup or publication-readiness claim",
+      "no HFB-91 milestone completion",
+      "no Cr51 WEL selected source-authority repair"
+    ]
+  },
+  "linear_actions": [
+    {
+      "action": "created next issue",
+      "identifier": "HFB-202",
+      "state": "Ready",
+      "parent": "HFB-91",
+      "project": "HFBTHO GPU Residency"
+    },
+    {
+      "action": "labeled next issue",
+      "labels": "implementation, correctness, validation, gogny, gpu-local-required, serial-only, blocking, phase-8"
+    }
+  ],
+  "post_evidence_hygiene": {
+    "json_validation": [
+      "python3 -m json.tool metadata/hfb201_next_safe_post_mn51_blocking_target.json",
+      "python3 -m json.tool metadata/gogny_capability_ledger.json"
+    ],
+    "diff_check_command": "git diff --check",
+    "expected_final_workspace": "clean after commit"
+  }
+}
