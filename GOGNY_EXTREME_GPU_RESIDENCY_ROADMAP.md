@@ -401,6 +401,20 @@ or error markers were found. This refresh accepts only the branch-local Cr50 `ic
 candidate under HFB-85; it is slower than CPU on this small representative (`7.5 s` versus `3.6 s`) and is not generalized
 negative-Coulomb default promotion, HFB-108 progress, speedup evidence, or publication readiness.
 
+2026-05-05 HFB-189 post-Cr50-`icou=-5` Coulomb next-target selection: tracked machine-readable evidence is in
+`metadata/hfb189_next_safe_post_icou_m5_coulomb_target.json`. No solver code changed and no GPU validation was run.
+HFB-189 records why HFB-186/Pb208 `icou=-4` and HFB-188/Cr50 `icou=-5` remain branch-local current-source evidence only
+and rejects converting them into generalized Coulomb default promotion, generalized negative-Coulomb defaults, HFB-108
+publication progress, a broad Coulomb campaign, stale-executable retries as accepted evidence, READ/WEL or small-D1S
+row-tail loops, parked Cr51 WEL selected source-authority, large-D1S stream4 transfer cleanup, D1/D1p/D1N final-reporting
+repairs, or negative-Coulomb fallback policy as the next worker action. HFB-189 created HFB-190 (`Refresh current-source
+Cr50 icou=2 Coulomb-substitution residency gate`) as the single next safe worker issue, attached to project `HFBTHO GPU
+Residency` with parent HFB-85. The selected target refreshes the remaining HFB-85 clean branch-local GPU candidate:
+current-source Cr50 D1S N08 `icou=2` Coulomb-substitution/Slater evidence, historically `26/26` strict rows,
+final-observable max diff `1.635e-10`, selected Coulomb component deltas zero, and H2D/D2H `0.164/7.071 MiB`. It must not
+claim generalized Coulomb default promotion, HFB-108 progress, or publication readiness from branch-local `icou=2`
+evidence alone.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

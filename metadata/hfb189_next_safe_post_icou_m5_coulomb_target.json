@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-189",
+  "updated_utc": "2026-05-05T17:10:00Z",
+  "classification": "post-Cr50-icou-m5-Coulomb next safe worker target selected",
+  "source_code_changes": false,
+  "solver_changes": false,
+  "workflow_changes": false,
+  "gpu_validation_rerun": false,
+  "default_promotion": false,
+  "hfb108_progress": false,
+  "branch_local_only": true,
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head": "9f7cf71"
+  },
+  "inputs_reviewed": [
+    "metadata/hfb85_coulomb_branch_promotion_matrix.json",
+    "metadata/hfb186_pb208_icou_m4_current_refresh.json",
+    "metadata/hfb187_next_safe_post_pb208_coulomb_target.json",
+    "metadata/hfb188_cr50_icou_m5_current_refresh.json",
+    "metadata/gogny_capability_ledger.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "tools/gogny_truth_set_broad_matrix_manifest.json cr50_d1s_n08_icou_p2 entry",
+    "tools/gogny_reference_catalog.json cr50_d1s_n08_icou_p2 entry"
+  ],
+  "closed_or_excluded_targets": [
+    {
+      "target": "HFB-186 Pb208 icou=-4",
+      "decision": "already refreshed as current-source branch-local evidence only",
+      "reason": "accepted under HFB-85 but explicitly not generalized Coulomb default promotion, HFB-108 progress, speedup publication, or publication readiness"
+    },
+    {
+      "target": "HFB-188 Cr50 icou=-5",
+      "decision": "already refreshed as current-source branch-local evidence only",
+      "reason": "accepted strict-row/final/component clean after stale executable rebuild, but slower than CPU and not generalized negative-Coulomb/default promotion"
+    },
+    {
+      "target": "icou=1 Coulomb substitution",
+      "decision": "not selected before icou=2 refresh",
+      "reason": "HFB-85 records final/component clean evidence but with a strict-row caveat (`51/42`) and slower timing, so it is a policy/source-owner candidate rather than the safest next current-source clean refresh"
+    },
+    {
+      "target": "icou=-3,-2,-1 negative Coulomb branches",
+      "decision": "not selected",
+      "reason": "HFB-85 classifies these as correctness-clean CPU-owned fallback boundaries with H2D synchronization traffic; refreshing them next would not move a branch-local GPU candidate forward"
+    },
+    {
+      "target": "broad Coulomb campaign or HFB-108 publication",
+      "decision": "excluded",
+      "reason": "HFB-186 and HFB-188 are branch-local evidence only and cannot be converted into broad Coulomb/default promotion or HFB-108 progress"
+    }
+  ],
+  "selected_next_issue": {
+    "identifier": "HFB-190",
+    "id": "f51d7d64-03e4-4165-8945-e539e763097d",
+    "title": "Refresh current-source Cr50 icou=2 Coulomb-substitution residency gate",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-190/refresh-current-source-cr50-icou2-coulomb-substitution-residency-gate",
+    "state": "Ready",
+    "parent": "HFB-85",
+    "project": "HFBTHO GPU Residency",
+    "reason": "HFB-85 lists `icou=2` as the remaining clean branch-local GPU candidate (`26/26`, final max diff `1.635e-10`, selected Coulomb component deltas zero, H2D/D2H `0.164/7.071 MiB`) that has not yet been refreshed under current-source/stale-executable hygiene. It is a single-case validation refresh with clear accepted/classified/split outcomes and no need for source-authority relaxation."
+  },
+  "next_issue_contract": {
+    "case": "cr50_d1s_n08_icou_p2",
+    "scope": "refresh current-source Cr50 D1S N08 icou=2 Coulomb-substitution/Slater branch-local gate under HFB-85",
+    "required_outcomes": [
+      "accepted current-source branch-local candidate",
+      "classified stale or non-promoted boundary",
+      "exactly one narrower source-owner split if a new first differing producer appears"
+    ],
+    "validation": [
+      "start from clean git status and record current commit",
+      "confirm executable is current-source and exclude stale debug-marker runs",
+      "rebuild with `make -C code/src all USE_GPU=1 -B` only if the executable is stale or source changed, then restore generated `code/src/hfbtho_gpu` before commit",
+      "run current-source CPU/reference and serialized gpu-audit validation through `tools/gpu_serial_run.py` for `cr50_d1s_n08_icou_p2` only",
+      "record elapsed time, GPU memory range, utilization shape, H2D/D2H totals, top transfer labels, row comparison, final observable/component comparison, Coulomb components, residency markers, and fatal/NaN/CUDA/cuSOLVER scans"
+    ],
+    "exclusions": [
+      "HFB-108 publication work",
+      "broad Coulomb branch campaign",
+      "HFB-186/Pb208 or HFB-188/Cr50 stale-executable retries as accepted evidence",
+      "READ/WEL row-tail",
+      "small-D1S row-tail/current-lambda",
+      "Cr51 WEL selected source-authority",
+      "large-D1S stream4 local transfer cleanup",
+      "D1/D1p/D1N final reporting boundaries",
+      "negative-Coulomb branch policy"
+    ]
+  },
+  "validation": [
+    {
+      "cmd": "git status --short && git rev-parse --short HEAD",
+      "result": "clean workspace at 9f7cf71 before HFB-189 discovery edits"
+    },
+    {
+      "cmd": "no GPU validation",
+      "result": "intentionally not run; HFB-189 is a no-code governance discovery issue"
+    },
+    {
+      "cmd": "no solver/source/workflow edits",
+      "result": "no production code changed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/hfb189_next_safe_post_icou_m5_coulomb_target.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed"
+    }
+  ]
+}
