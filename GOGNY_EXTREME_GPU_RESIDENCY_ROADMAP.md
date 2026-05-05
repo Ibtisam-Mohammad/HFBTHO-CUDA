@@ -297,6 +297,16 @@ parent HFB-106 (`Repair non-D1S Gogny force-family GPU finite-range ownership`).
 issue for the D1 final-only `rk/ak` and no-mix handoff; HFB-108, READ/WEL, Cr51 selected blocking, small-D1S, and large-D1S
 policy are unchanged.
 
+2026-05-05 HFB-179 D1 final handoff classification: tracked machine-readable evidence is in
+`metadata/hfb179_d1_final_handoff_boundary.json`. No solver code changed and no GPU validation was rerun. HFB-179 classifies
+the representative D1 final-only handoff as an intentional output/reporting boundary. The explicit final `rk/ak` H2D
+(`hfb106.final_expect_rkak.rk/ak`) is the HFB-106 CPU-authoritative final expect publication that repaired D1 final
+finite-range direct/exchange/total/pairing components; deleting it would reintroduce the stale final trace-product input
+trajectory. The no-mixing `brout` D2H is a one-shot final host publication needed because final `brin=brout` and reporting
+still use host arrays. Current source already guards the older duplicate `gamdel.brout_no_mixing_fallback` copy after
+`gamdel.brout_no_mixing` has refreshed host `brout`. This is not speedup, extra residency, D1 default-promotion, or HFB-108
+publication evidence.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
