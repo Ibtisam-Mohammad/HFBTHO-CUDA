@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-174",
+  "updated_utc": "2026-05-05T05:48:28Z",
+  "classification": "governance_discovery_next_safe_issue_selected",
+  "source_code_changes": false,
+  "gpu_validation_rerun": false,
+  "created_issue": {
+    "identifier": "HFB-175",
+    "id": "8e409620-628b-4f9e-bb70-e65ad217d412",
+    "title": "Refresh current-source Cr50 READ/WEL row-tail gate under HFB-110",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-175/refresh-current-source-cr50-readwel-row-tail-gate-under-hfb-110",
+    "state": "Ready"
+  },
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head_before_selection": "2af4dbc"
+  },
+  "inputs_reviewed": [
+    {
+      "source": "Linear issue state",
+      "summary": "HFB-169 through HFB-173 are Done or Agent Review/Done lineage, HFB-108 remains Blocked, HFB-117 remains In Progress as publication-scope policy, HFB-127 is Done as a non-promoted row-tail boundary, HFB-167 is Done parking the Cr51 WEL selected source-authority exception, and HFB-110 is Ready."
+    },
+    {
+      "metadata": "metadata/hfb173_densit_ro_residency_boundary.json",
+      "summary": "Large-D1S repeated densit.ro has an existing guarded mirror-none resident owner; default ro-only is a conservative promotion boundary, not a missing local implementation hook."
+    },
+    {
+      "metadata": "metadata/hfb169_no_mixing_brout_d2h_repair.json",
+      "summary": "Zr100 and Sn120 stream4 queue-balanced large-D1S validations are row/final clean after duplicate final no-mixing D2H cleanup; remaining local transfer sites are classified by HFB-171 through HFB-173."
+    },
+    {
+      "metadata": "metadata/hfb117_small_d1s_preflight_guardrail.json",
+      "summary": "Small-D1S Cr50 publication preflight remains non-promoted and HFBTHO_HFB113_SMALL_GOGNY_EXPECT remains rejected."
+    },
+    {
+      "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
+      "summary": "Cr50 small-D1S near-floor row tail is an explicitly reviewed non-promoted publication boundary; HFB-108 cannot use it as promotion evidence."
+    },
+    {
+      "metadata": "metadata/hfb167_cr51_wel_source_authority_policy.json",
+      "summary": "Cr51 D1S WEL selected blocking source-authority exception is parked; future work must not reopen it without a governance-approved relaxation."
+    },
+    {
+      "metadata": "metadata/hfb64_read_seed_policy_evidence.json",
+      "summary": "READ validation uses a CPU-authoritative reference seed; default READ remains CPU-owned, row-clean, and transfer-free for the physics path."
+    },
+    {
+      "metadata": "metadata/hfb95_read_wel_row_tail_fieldpack_trace.json",
+      "summary": "READ/WEL finite-range field construction and isolated packed finite-range increments are roundoff-clean in the row-tail window."
+    },
+    {
+      "metadata": "metadata/hfb99_read_wel_broyden_row_tail_boundary.json",
+      "summary": "READ/WEL full-device-loop opt-in is final/component clean but strict rows fail at a near-zero residual print threshold; post-update brin remains roundoff-close."
+    }
+  ],
+  "decision": {
+    "selected_next_issue": "HFB-175",
+    "reason": "The large even-even D1S path has no remaining safe narrow transfer micro-patch after HFB-171 through HFB-173; small-D1S publication and Cr51 WEL selected blocking are explicitly non-promoted or parked. The existing HFB-110 READ/WEL path is the next safe, separate residency target, but its last evidence is from HFB-99 and should be refreshed against current source before any broader implementation or policy decision.",
+    "why_not_large_d1s": "HFB-169 validated the accepted stream4 path and HFB-171 through HFB-173 classified the remaining local brin/brout/densit.ro boundaries without additional promotion credit.",
+    "why_not_small_d1s_or_hfb108": "HFB-117 and HFB-127 keep small-D1S row-tail behavior non-promoted and HFB-108 blocked.",
+    "why_not_cr51_wel_selected": "HFB-167 parks that source-authority exception and forbids reopening the selected-block cycle without explicit governance relaxation.",
+    "why_read_wel": "HFB-110 is Ready and separate from Cr51 selected blocking. HFB-64/HFB-95/HFB-99 give a concrete current-source refresh target: Cr50 READ/WEL CPU-authoritative seed validation and default-off full-device-loop row-tail gate."
+  },
+  "hfb175_required_outcome": {
+    "scope": "Refresh current-source Cr50 READ/WEL guarded/default and full-device-loop opt-in validation under HFB-110.",
+    "accepted_outcomes": [
+      "strict-row clean READ/WEL candidate documented without default promotion",
+      "reviewed READ/WEL near-zero row-policy boundary if HFB-99 persists",
+      "exactly one narrower source-owner split if the first differing producer changes"
+    ],
+    "exclusions": [
+      "Cr51 WEL selected blocking",
+      "small-D1S Cr50 row-tail",
+      "HFB-108 publication campaign",
+      "large-D1S stream4 transfer policy",
+      "Coulomb/constrained/finite-temperature/projection/broad READ-WEL scans",
+      "host allhfb or broad full-column QP D2H as residency evidence"
+    ]
+  },
+  "validation": [
+    {
+      "cmd": "git status --short && git log -5 --oneline",
+      "result": "clean workspace at 2af4dbc before HFB-174 evidence edits"
+    },
+    {
+      "cmd": "Linear issue inspection and local rg/sed review of roadmap, ledger, HFB-169/HFB-173, HFB-117/HFB-127, HFB-167, and HFB-64/HFB-95/HFB-99 evidence",
+      "result": "completed"
+    },
+    {
+      "cmd": "Linear issueCreate for HFB-175",
+      "result": "created HFB-175 Ready"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/hfb174_next_safe_issue_selection.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed"
+    }
+  ]
+}

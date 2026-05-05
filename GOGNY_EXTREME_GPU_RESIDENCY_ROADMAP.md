@@ -238,6 +238,19 @@ implementation hook. No speedup, default-promotion, publication, HFB-108, or add
 claimed. A future promotion attempt should start with current-source Sn120 row-policy refresh plus explicit guarded
 `mirror_none` validation, not a downstream host-mirror substitution.
 
+2026-05-05 HFB-174 next safe target selection: tracked machine-readable evidence is in
+`metadata/hfb174_next_safe_issue_selection.json`, and the selected worker issue is HFB-175
+(`Refresh current-source Cr50 READ/WEL row-tail gate under HFB-110`). The reconciliation keeps HFB-108 blocked, keeps the
+HFB-117/HFB-127 small-D1S row-tail path non-promoted, respects HFB-167's parked Cr51 WEL selected source-authority
+boundary, and treats HFB-169 through HFB-173 as complete large-D1S stream4 evidence rather than a publication campaign.
+The chosen next target is the separate READ/WEL force-family path because HFB-64 established CPU-authoritative READ seed
+validation, HFB-95 through HFB-99 narrowed the opt-in full-device-loop mismatch to a near-zero residual row-print
+threshold with clean final observables/components, and HFB-110 is Ready but too broad to resume without a current-source
+refresh. HFB-175 must rerun the guarded/default Cr50 READ path and the default-off full-device READ/WEL path from current
+source, then record exactly one outcome: strict-row candidate evidence, reviewed READ/WEL row-policy boundary, or one
+narrower source-owner split. It must not reopen Cr51 selected blocking, small-D1S row-tail, HFB-108, or large-D1S transfer
+policy.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
