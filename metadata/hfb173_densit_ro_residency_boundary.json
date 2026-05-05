@@ -1,0 +1,167 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-173",
+  "updated_utc": "2026-05-05T05:41:51Z",
+  "classification": "large_d1s_repeated_densit_ro_existing_guarded_owner_default_boundary",
+  "source_code_changes": false,
+  "build_required": false,
+  "gpu_validation_rerun": false,
+  "default_promotion": false,
+  "gpu_residency_completion": false,
+  "purpose": "Inspect the remaining repeated `densit.ro` transfers on the accepted large-D1S stream4 path, identify the producer/consumer contract, and decide whether a narrow repair is needed or whether the boundary should remain classified.",
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head": "cdd1102"
+  },
+  "evidence_reviewed": [
+    {
+      "metadata": "metadata/hfb169_no_mixing_brout_d2h_repair.json",
+      "classification": "current HFB-169 Zr100/Sn120 stream4 queue-balanced transfer evidence after duplicate final no-mixing cleanup"
+    },
+    {
+      "metadata": "metadata/hfb171_final_brin_brout_boundary.json",
+      "classification": "one-shot gamdel brin/brout boundaries classified"
+    },
+    {
+      "metadata": "metadata/hfb172_first_iteration_brin_seed_boundary.json",
+      "classification": "first-iteration brin seed classified, leaving repeated `densit.ro` as the timing-relevant transfer target"
+    },
+    {
+      "metadata": "metadata/hfb86_density_mirror_evidence.json",
+      "classification": "existing guarded `mirror_none` resident density-owner evidence on Zr100/Sn120"
+    },
+    {
+      "source": "code/src/hfbtho_densit_gpu.f90",
+      "classification": "GPU density producer and host mirror switch"
+    },
+    {
+      "source": "code/src/hfbtho_solver.f90",
+      "classification": "large-D1S expectation path selects ro-only default or guarded mirror-none"
+    }
+  ],
+  "source_path_findings": {
+    "resident_density_producer": {
+      "path": "code/src/hfbtho_densit_gpu.f90",
+      "lines": "615-618",
+      "source_summary": "`compute_densit_gpu` normalizes `d_ro_persist` and companion density arrays in place on the GPU via `gpu_normalize_density(...)`.",
+      "contract_implication": "`d_ro_persist` is already the first-authoritative large-D1S density producer for the GPU expectation and field path."
+    },
+    "host_mirror_copy": {
+      "path": "code/src/hfbtho_densit_gpu.f90",
+      "lines": "623-629",
+      "source_summary": "After density normalization, `host_mirror_mode = get_densit_host_mirror_mode()`. If the mode is not `densit_host_mirror_none`, `d_ro_persist` is copied D2H into host `ro` and audited as `densit.ro`.",
+      "contract_implication": "The repeated `densit.ro` label is a host mirror policy copy, not the density source. Setting mirror mode to none removes the repeated copy without changing the resident producer."
+    },
+    "large_d1s_default_policy": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "15582-15594",
+      "source_summary": "For large D1S GPU expect plus large GPU field, the code selects `densit_host_mirror_none` only when `HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1`; otherwise it selects `densit_host_mirror_ro_only` as the conservative default.",
+      "contract_implication": "The no-copy resident owner is already implemented as a guarded opt-in. HFB-173 should not add another downstream host-mirror substitution or silently promote it."
+    },
+    "gpu_expect_consumers": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "15804-15836",
+      "source_summary": "When `gpu_expect_takeover_active` is true, basic, pairing, local EDF, and ro-scalar expectation reductions consume `d_ro_persist` and companion resident arrays directly.",
+      "contract_implication": "The hot-loop expectation consumers do not require host `ro` on the accepted large-D1S GPU path; the remaining host mirror is retained as conservative fallback/reporting policy."
+    },
+    "final_reporting_tail": {
+      "path": "code/src/hfbtho_densit_gpu.f90 and code/src/hfbtho_solver.f90",
+      "lines": "623-667 and 15608-15611",
+      "source_summary": "The guarded mirror-none HFB-86 transfer summaries still show one `densit.ro` and companion density-array pullback of 0.038 MiB each, consistent with final/full host mirror/reporting behavior rather than repeated iteration traffic.",
+      "contract_implication": "HFB-173 is scoped to repeated `densit.ro`; final reporting density mirrors remain outside this narrow repair."
+    }
+  },
+  "current_hfb169_repeated_transfer_evidence": {
+    "zr100": {
+      "elapsed_sec": 205.6,
+      "rows": "46/46",
+      "final_observable_max_abs_diff": 1.0e-06,
+      "gpu_shape": "sustained",
+      "h2d_mib": 2.336,
+      "d2h_mib": 4.412,
+      "densit_ro": "46 copies, 1.755 MiB",
+      "top_transfer_labels": [
+        "H2D gamdel.brin_cpu_mix 1 copy 2.154 MiB",
+        "D2H gamdel.brout_no_mixing 1 copy 2.154 MiB",
+        "D2H densit.ro 46 copies 1.755 MiB"
+      ]
+    },
+    "sn120": {
+      "elapsed_sec": 366.5,
+      "rows": "94/94 manual CPU-Gogny comparison",
+      "final_observable_component_max_abs_diff": 2.052e-06,
+      "gpu_shape": "sustained",
+      "h2d_mib": 2.419,
+      "d2h_mib": 7.099,
+      "densit_ro": "94 copies, 3.586 MiB",
+      "top_transfer_labels": [
+        "D2H densit.ro 94 copies 3.586 MiB",
+        "H2D gamdel.brin_cpu_mix 1 copy 2.198 MiB",
+        "D2H gamdel.brout_no_mixing 1 copy 2.198 MiB",
+        "D2H hfbdiag.alast_last_bound_metadata 69 copies 0.933 MiB"
+      ]
+    }
+  },
+  "existing_guarded_owner_evidence": {
+    "source": "metadata/hfb86_density_mirror_evidence.json",
+    "zr100_mirror_none": {
+      "case": "zr100_n20_gogny_nocoul",
+      "candidate_elapsed_sec": 177.7,
+      "baseline_ro_only_elapsed_sec": 179.7,
+      "candidate_h2d_mib": 2.323,
+      "candidate_d2h_mib": 4.850,
+      "baseline_d2h_mib": 6.567,
+      "rows_vs_ro_only": "46/46",
+      "observable_max_abs_diff_vs_ro_only": 2.508e-09,
+      "transfer_summary": "repeated `densit.ro` removed; one final/reporting `densit.ro` copy remains at 0.038 MiB"
+    },
+    "sn120_mirror_none": {
+      "case": "sn120_n20_gogny_data",
+      "candidate_elapsed_sec": 317.7,
+      "baseline_ro_only_elapsed_sec": 318.2,
+      "candidate_h2d_mib": 2.393,
+      "candidate_d2h_mib": 5.749,
+      "baseline_d2h_mib": 9.297,
+      "rows_vs_ro_only": "94/94",
+      "rows_vs_reference": "94/96 inherited row-policy boundary",
+      "observable_max_abs_diff_vs_ro_only": 1.137e-11,
+      "transfer_summary": "repeated `densit.ro` removed; one final/reporting `densit.ro` copy remains at 0.038 MiB"
+    }
+  },
+  "decision": {
+    "outcome": "classification_only",
+    "classification": "existing_default_off_resident_owner_not_promoted",
+    "reason": "A narrow resident repair for repeated `densit.ro` already exists as the guarded `mirror_none` path: hot-loop consumers read resident `d_ro_persist`, and the D2H mirror is skipped when `HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1`. HFB-86 shows this removes repeated `densit.ro` on Zr100/Sn120 while preserving branch-stable final observables/components, but it is not promoted because the timing gain is tiny, Sn120 carries the inherited strict reference-row boundary, and default promotion requires stricter current-source gates. HFB-173 therefore records the default `ro_only` mirror as a conservative promotion boundary, not a missing implementation hook.",
+    "code_patch_attempted": false,
+    "additional_speedup_claim": false,
+    "additional_residency_credit": false,
+    "hfb108_progress": false
+  },
+  "safe_next_targets": [
+    "Create a current-source Sn120 CPU-reference row-policy refresh if governance wants to reconsider promoting guarded `mirror_none`.",
+    "Benchmark current HFB-169 source with guarded `mirror_none` only as an explicit opt-in validation issue, not as an HFB-108/default-publication shortcut.",
+    "Map the final/reporting density full-mirror tail separately if final-output residency becomes a policy target."
+  ],
+  "validation": [
+    {
+      "cmd": "git status --short && git log -4 --oneline",
+      "result": "clean workspace at cdd1102 before evidence edits"
+    },
+    {
+      "cmd": "sed/rg inspection of HFB-169/HFB-171/HFB-172/HFB-86 metadata, transfer summaries, code/src/hfbtho_densit_gpu.f90, and code/src/hfbtho_solver.f90",
+      "result": "completed; resident density owner and default boundary classification recorded"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/hfb173_densit_ro_residency_boundary.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed"
+    }
+  ]
+}

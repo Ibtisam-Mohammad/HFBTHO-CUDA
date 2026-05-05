@@ -224,6 +224,20 @@ publication, default-promotion, or HFB-108 credit is claimed. A real repair woul
 field-array initialization plus Broyden owner; otherwise the next timing-relevant large-D1S target remains repeated
 `densit.ro`.
 
+2026-05-05 HFB-173 repeated `densit.ro` residency boundary classification: tracked machine-readable evidence is in
+`metadata/hfb173_densit_ro_residency_boundary.json`. Source inspection shows `compute_densit_gpu()` already normalizes
+`d_ro_persist` and companion density arrays on device, and the audited `densit.ro` label is the host mirror policy copy
+after normalization. Large-D1S GPU expectation consumers use resident density arrays directly; the accepted default keeps
+`densit_host_mirror_ro_only`, while the existing guarded `HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1` path selects
+`densit_host_mirror_none` and removes repeated `densit.ro` traffic. HFB-86 already validated that guarded owner on
+Zr100/Sn120 versus ro-only controls: repeated `densit.ro` disappears, one final/reporting density copy remains, final
+observables/components stay branch-stable, and timing gains are tiny. Because Sn120 still carried its inherited strict
+reference-row boundary in that evidence and HFB-169 accepted default results used conservative ro-only mirrors, HFB-173
+makes no solver change and records default `densit.ro` as a conservative promotion boundary rather than a missing local
+implementation hook. No speedup, default-promotion, publication, HFB-108, or additional residency-completion credit is
+claimed. A future promotion attempt should start with current-source Sn120 row-policy refresh plus explicit guarded
+`mirror_none` validation, not a downstream host-mirror substitution.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

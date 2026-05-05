@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-172",
-  "updated_utc": "2026-05-05T05:33:53Z",
+  "latest_issue": "HFB-173",
+  "updated_utc": "2026-05-05T05:41:51Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -198,6 +198,11 @@
     "metadata": "metadata/hfb172_first_iteration_brin_seed_boundary.json",
     "classification": "large-D1S gamdel.brin_cpu_mix classified as intentional first-iteration host seed boundary",
     "summary": "HFB-172 inspects the separately scoped first-iteration `gamdel.brin_cpu_mix` handoff and records a no-code source-boundary classification. The current source explicitly falls back to CPU packing on iteration 0 before `Densit` has made persistent field arrays resident-authoritative: `d_vn_persist` is not associated, `used_cpu_pack_fallback` is set, host local packing produces `brout`, CPU `broyden_min(...)` produces host `brin`, and only then is host `brin` copied H2D into `Main_State%d_brin`. The legal GPU-Broyden path requires device-authoritative fields, `.Not. used_cpu_pack_fallback`, and ready resident `d_brin`, so replacing only this H2D copy would be downstream brin substitution rather than first-authoritative source ownership. HFB-172 claims no speedup, default promotion, publication, HFB-108, or residency-completion credit. A real repair would need a broader first-iteration resident field-array initialization plus Broyden owner; otherwise repeated `densit.ro` remains the timing-relevant large-D1S transfer target."
+  },
+  "latest_hfb173_evidence": {
+    "metadata": "metadata/hfb173_densit_ro_residency_boundary.json",
+    "classification": "large-D1S repeated densit.ro classified as existing guarded resident owner with conservative default mirror boundary",
+    "summary": "HFB-173 makes no solver change and classifies the repeated large-D1S `densit.ro` transfer. Source inspection shows `compute_densit_gpu()` normalizes `d_ro_persist` and companion arrays on device, while the audited `densit.ro` D2H is only the host mirror policy copy after normalization. Large-D1S GPU expectation consumers read resident density arrays directly. The narrow resident owner already exists as guarded `HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1`, which selects `densit_host_mirror_none`; HFB-86 showed this removes repeated `densit.ro` on Zr100/Sn120, leaves only one final/reporting density pullback, and preserves branch-stable final observables/components versus ro-only controls. It remains unpromoted because timing gains are tiny, Sn120 carried an inherited strict reference-row boundary in that evidence, and HFB-169 accepted results used conservative ro-only mirrors. HFB-173 records default `ro_only` as a conservative promotion boundary, with no speedup, default-promotion, publication, HFB-108, or additional residency-completion credit. Future work should refresh current-source Sn120 row policy and validate guarded mirror-none explicitly before reconsidering promotion."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",
