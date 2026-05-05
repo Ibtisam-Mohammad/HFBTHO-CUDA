@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-194",
-  "updated_utc": "2026-05-05T17:37:56Z",
+  "latest_issue": "HFB-195",
+  "updated_utc": "2026-05-05T17:48:24Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -303,6 +303,11 @@
     "metadata": "metadata/hfb194_cr50_temp_t30_current_refresh.json",
     "classification": "Cr50 finite-temperature high-temperature thermal-rkak current-source branch-local gate refreshed",
     "summary": "HFB-194 refreshes the current-source Cr50 D1S N08 high-temperature finite-temperature gate `cr50_d1s_n08_temp_t30_high`. The committed generated executable is excluded because it still emitted the stale `Post-Fix Association Check` debug marker. After `make -C code/src all USE_GPU=1 -B`, the rebuilt executable hash `63f1805d8d19065c9284595c9c6228533f9a0353af91b37924c9cc24843a033c` had the stale marker absent. The rebuilt CPU-Gogny reference is clean (`3.1 s`, `30` rows, H2D/D2H `0.000/0.000 MiB`). The serialized rebuilt default `gpu-audit` path is strict-row clean (`3.4 s`, `30/30`, row status `0`, tail `28N`, energy diff `0`, sustained GPU, memory `3823-3972 MiB`, H2D/D2H `10.909/1.180 MiB`; top labels `expect_fr.rk/ak` at `4.702 MiB/29x` each). The serialized rebuilt `HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1` candidate is also strict-row clean (`3.6 s`, `30/30`, row status `0`, tail `28N`, energy diff `0`, sustained GPU, memory `3823-3976 MiB`, H2D/D2H `3.865/1.180 MiB`; top labels `gamdel.brout_cpu_prefinite`, `gamdel.brout_cpu_fallback_mix`, and `thermal_rkak.RVqp/RUqp`). Final observables/components are clean (`overall_max_abs_diff_vs_cpu=3.524e-12` default and `1.023e-12` thermal-rkak; finite-range direct/exchange/total/pairing and entropy deltas at printed zero). Thermal occupations match within `<=8.327e-15`, and `E - T*S` matches CPU with delta `0`. No fatal/NaN/CUDA/cuSOLVER markers were found. This accepts current-source branch-local finite-temperature evidence only; it does not claim speedup, default promotion, full thermal-loop residency, broad finite-temperature campaign success, or HFB-108 progress."
+  },
+  "latest_hfb195_evidence": {
+    "metadata": "metadata/hfb195_next_safe_post_finite_temperature_target.json",
+    "classification": "post-finite-temperature next safe worker target selected",
+    "summary": "HFB-195 makes no solver change and runs no GPU validation. It records why HFB-194 is closed as current-source branch-local finite-temperature evidence only and rejects turning it into speedup evidence, default finite-temperature promotion, full thermal-loop residency, HFB-108 progress, broad finite-temperature campaign success, publication readiness, or broad force-family residency. HFB-195 also excludes stale-executable retries as accepted evidence, READ/WEL row-tail, small-D1S row-tail/current-lambda, parked Cr51 WEL selected source-authority, large-D1S stream4 local transfer cleanup, D1/D1p/D1N final-reporting repairs, negative-Coulomb fallback policy, Cr50 icou=1 row-policy retries, Coulomb default promotion, and constraints/projection/blocking paths as the next worker action. HFB-195 created HFB-196 (`Refresh current-source Ca48 weak-pairing thermal-rkak gate`) as the single Ready next worker issue, with HFBTHO GPU Residency project context and parent HFB-30. HFB-196 starts from HFB-90 `ca48_d1s_n08_temp_t05_weakpair` pairing-collapse evidence and applies the same current-source/stale-executable validation hygiene as HFB-194. It is branch-local weak-pairing/finite-temperature evidence only, not default promotion and not HFB-108 progress."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",

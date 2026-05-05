@@ -491,6 +491,23 @@ only current-source branch-local finite-temperature evidence under HFB-89; the o
 CPU-coupled thermal-loop boundaries, so it is not speedup evidence, generalized finite-temperature default promotion,
 HFB-108 progress, full thermal-loop residency, or publication readiness.
 
+2026-05-05 HFB-195 post-finite-temperature next-target selection: tracked machine-readable evidence is in
+`metadata/hfb195_next_safe_post_finite_temperature_target.json`. No solver code changed and no GPU validation was run.
+HFB-195 records why HFB-194 is closed as current-source branch-local finite-temperature evidence only and rejects converting
+it into speedup evidence, default finite-temperature promotion, full thermal-loop residency, HFB-108 progress, broad
+finite-temperature campaign success, publication readiness, or broad force-family residency. It also rejects
+stale-executable retries as accepted evidence, READ/WEL or small-D1S row-tail loops, parked Cr51 WEL selected
+source-authority, large-D1S stream4 transfer cleanup, D1/D1p/D1N final-reporting repairs, negative-Coulomb fallback policy,
+Cr50 `icou=1` row-policy retries, Coulomb default promotion, constraints/fission, projection, and blocking as the next
+worker action. HFB-195 created HFB-196 (`Refresh current-source Ca48 weak-pairing thermal-rkak gate`) as the single next
+safe worker issue, attached to project `HFBTHO GPU Residency` with parent HFB-30. The selected target refreshes HFB-90
+weak-pairing/pairing-collapse evidence for current-source `ca48_d1s_n08_temp_t05_weakpair`: CPU reference,
+guarded/default GPU, and default-off `HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1` candidate with stale-executable hygiene, rows,
+final observables/components, zero pairing gaps, pairing energy, finite-range pairing, entropy, thermal occupations, free
+energy `E - T*S`, timing, memory, H2D/D2H transfers, residency markers, and fatal-marker scans. It must not claim
+generalized weak-pairing or finite-temperature default promotion, HFB-108 progress, or publication readiness from
+branch-local evidence alone.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

@@ -1,0 +1,158 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-195",
+  "updated_utc": "2026-05-05T17:48:24Z",
+  "classification": "post-finite-temperature next safe worker target selected",
+  "source_code_changes": false,
+  "solver_changes": false,
+  "workflow_changes": false,
+  "gpu_validation_rerun": false,
+  "default_promotion": false,
+  "hfb108_progress": false,
+  "current_commit": "504ebf3",
+  "workspace_precheck": {
+    "command": "git status --short && git rev-parse --short=12 HEAD",
+    "git_status_short": "clean",
+    "head": "504ebf31bf5c"
+  },
+  "reviewed_inputs": [
+    "metadata/gogny_capability_ledger.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/hfb193_next_safe_post_icou1_target.json",
+    "metadata/hfb194_cr50_temp_t30_current_refresh.json",
+    "metadata/hfb89_finite_temperature_boundary.json",
+    "metadata/hfb90_weakpair_promotion_gate.json",
+    "metadata/hfb108_publication_preflight_rejection.json",
+    "metadata/hfb175_read_wel_current_refresh.json",
+    "metadata/hfb179_d1_final_handoff_boundary.json",
+    "metadata/hfb182_d1p_final_handoff_boundary.json",
+    "metadata/hfb184_d1n_final_handoff_boundary.json",
+    "metadata/hfb186_pb208_icou_m4_current_refresh.json",
+    "metadata/hfb188_cr50_icou_m5_current_refresh.json",
+    "metadata/hfb190_cr50_icou_p2_current_refresh.json",
+    "metadata/hfb192_cr50_icou_p1_row_policy_boundary.json",
+    "tools/gogny_truth_set_broad_matrix_manifest.json ca48_d1s_n08_temp_t05_weakpair entry",
+    "tools/gogny_reference_catalog.json ca48_d1s_n08_temp_t05_weakpair entry"
+  ],
+  "closed_or_excluded_paths": [
+    {
+      "path": "HFB-194 Cr50 high-temperature finite-temperature gate",
+      "decision": "closed as branch-local evidence only",
+      "reason": "HFB-194 is current-source strict-row/final/component/occupation/free-energy clean and reduces H2D in the thermal-rkak opt-in, but the opt-in is slower than CPU and leaves CPU-coupled finite-temperature loop boundaries. HFB-195 must not turn it into speedup, default promotion, full thermal-loop residency, HFB-108 progress, publication readiness, or a broad finite-temperature campaign."
+    },
+    {
+      "path": "Coulomb branch-local gates",
+      "decision": "excluded",
+      "reason": "HFB-186, HFB-188, and HFB-190 are current-source branch-local evidence only; HFB-192 records Cr50 icou=1 as a reviewed non-promoted row-policy boundary. Reopening Coulomb default promotion or icou=1 retries would loop closed policy."
+    },
+    {
+      "path": "READ/WEL row-tail",
+      "decision": "excluded",
+      "reason": "HFB-175 closed the current-source READ/WEL gate as accepted non-promoted row-policy boundary evidence under HFB-110."
+    },
+    {
+      "path": "small-D1S row-tail/current-lambda and HFB-108 publication",
+      "decision": "excluded",
+      "reason": "HFB-127 reviewed the small-D1S row tail as non-promoted and HFB-108 remains blocked. HFB-195 is not a publication campaign."
+    },
+    {
+      "path": "Cr51 WEL selected blocking",
+      "decision": "excluded",
+      "reason": "HFB-167 parks the source-authority cycle as constrained non-promoted unless a future issue explicitly relaxes source authority."
+    },
+    {
+      "path": "large-D1S stream4 local transfer cleanup",
+      "decision": "excluded",
+      "reason": "HFB-169 through HFB-173 completed the local transfer classifications for this track and HFB-195 is not a large-D1S performance campaign."
+    },
+    {
+      "path": "D1/D1p/D1N final reporting boundaries",
+      "decision": "excluded",
+      "reason": "HFB-179, HFB-182, and HFB-184 classify final rk/ak H2D and no-mix brout D2H as intentional output/reporting boundaries."
+    },
+    {
+      "path": "constraints/fission, projection, blocking, and broad force-family residency",
+      "decision": "excluded",
+      "reason": "Those paths are outside the post-HFB-194 finite-temperature/weak-pairing refresh lane and would broaden the governance discovery beyond one safe worker target."
+    }
+  ],
+  "selected_target": {
+    "identifier": "HFB-196",
+    "id": "eadd541d-977d-4c06-a35c-2be77180ea0d",
+    "title": "Refresh current-source Ca48 weak-pairing thermal-rkak gate",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-196/refresh-current-source-ca48-weak-pairing-thermal-rkak-gate",
+    "state": "Ready",
+    "project": "HFBTHO GPU Residency",
+    "parent": "HFB-30",
+    "reason": "The HFB-90 Ca48 weak-pairing/pairing-collapse representative is the adjacent non-excluded finite-temperature gate. It already has row/final/component/occupation/free-energy clean default-off thermal-rkak evidence, but that evidence predates the current stale-executable hygiene now used by HFB-186/HFB-188/HFB-190/HFB-192/HFB-194."
+  },
+  "selected_scope": {
+    "case": "ca48_d1s_n08_temp_t05_weakpair",
+    "starting_evidence": [
+      "metadata/hfb90_weakpair_promotion_gate.json",
+      "metadata/hfb194_cr50_temp_t30_current_refresh.json",
+      "metadata/gogny_capability_ledger.json",
+      "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+      "tools/gogny_truth_set_broad_matrix_manifest.json ca48_d1s_n08_temp_t05_weakpair entry",
+      "tools/gogny_reference_catalog.json ca48_d1s_n08_temp_t05_weakpair entry"
+    ],
+    "required_outcome": [
+      "accepted current-source branch-local weak-pairing/finite-temperature evidence",
+      "explicit non-promoted stale/rejected classification",
+      "or exactly one narrower source-owner split"
+    ],
+    "required_validation": [
+      "clean git status and current commit",
+      "current-source executable/stale marker check and rebuild if needed",
+      "serialized CPU reference",
+      "serialized guarded/default GPU candidate",
+      "serialized HFBTHO_THERMAL_RKAK_DEVICE_BUILD=1 candidate",
+      "row comparison including first diff and tail",
+      "final observable/component comparison",
+      "zero pairing gaps, pairing energy, finite-range pairing, entropy, thermal occupations, and free energy E - T*S comparison",
+      "elapsed time, GPU memory range, utilization shape, H2D/D2H totals, top transfer labels, residency markers, and fatal/NaN/CUDA/cuSOLVER scan"
+    ],
+    "exclusions": [
+      "HFB-108 publication or broad finite-temperature/weak-pairing campaign",
+      "HFB-194 finite-temperature retry or speedup/default-promotion claim",
+      "Coulomb branch-local retries or default promotion",
+      "Cr50 icou=1 row-policy retry",
+      "READ/WEL row-tail",
+      "small-D1S row-tail/current-lambda",
+      "Cr51 WEL selected source-authority",
+      "large-D1S stream4 local transfer cleanup",
+      "D1/D1p/D1N final reporting boundary repair",
+      "constraints/fission",
+      "projection",
+      "blocking"
+    ]
+  },
+  "linear_actions": [
+    {
+      "action": "create_issue",
+      "identifier": "HFB-196",
+      "state": "Ready",
+      "project": "HFBTHO GPU Residency",
+      "parent": "HFB-30",
+      "result": "created as the single next safe worker issue"
+    }
+  ],
+  "validation": [
+    {
+      "cmd": "git status --short && git rev-parse --short=12 HEAD",
+      "result": "clean workspace at 504ebf31bf5c before HFB-195 edits"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/hfb195_next_safe_post_finite_temperature_target.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed"
+    }
+  ]
+}
