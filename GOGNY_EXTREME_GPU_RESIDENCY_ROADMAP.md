@@ -577,6 +577,23 @@ clean branch-local fallback evidence, explicit non-promotion, or one narrower so
 selected repair, automatic blocking readiness, default blocking promotion, speedup evidence, HFB-108 progress, or
 publication readiness.
 
+2026-05-05 HFB-200 Mn51 odd-proton specific-blocking current-source refresh: tracked machine-readable evidence is in
+`metadata/hfb200_mn51_blockp_current_refresh.json`. The committed generated executable was excluded because it still
+contained the stale `Post-Fix Association Check` debug marker; a rebuilt current-source executable
+(`741c9038c8f809879db8b8f20287dc7766927805db9f4b4feb6fd96b5b2b0b29`) removed that marker and was used only for
+validation, then `code/src/hfbtho_gpu` was restored before committing evidence. The rebuilt CPU-Gogny reference for
+`mn51_d1s_n08_blockp_specific` is clean (`9.7 s`, `97` rows, H2D/D2H `0.000/0.000 MiB`). The serialized guarded/default
+GPU audit against that reference remains strict-row clean (`8.9 s`, `97/97`, row status `0`, tail `33N`, energy diff
+`0`, bursty GPU, memory `4134-4271 MiB`, H2D/D2H `0.000/0.000 MiB`; no transfer labels). Final observables/components
+match CPU at printed precision (`overall_max_abs_diff_vs_cpu=0.000e+00`; finite-range direct/exchange/total/pairing,
+pairing energy, lambdas, particle numbers, and zero-temperature/Coulomb components clean). The final selected proton line
+matches CPU exactly: `block=4 state=1`, `Eqp=1.15718252`, `Dqpe=0.00000000`, `Ovlp=1.00000000`, label
+`3-[ 3, 2, 1]`. Residency markers confirm this is still the conservative CPU-owned blocking fallback
+(`field_path=host`, `pack_fallback=yes`, `brin=host`, `rkak=host`, `fields=host`, `broyden=cpu`) with zero audited
+transfers. HFB-200 renews branch-local odd-proton specific-blocking fallback evidence only; it is not GPU-resident
+blocking, automatic blocking readiness, default promotion, speedup evidence, Cr51 WEL selected repair, HFB-108 progress,
+or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

@@ -1,0 +1,301 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-200",
+  "title": "Refresh current-source Mn51 odd-proton specific-blocking gate",
+  "updated_utc": "2026-05-05T18:28:27Z",
+  "classification": "Mn51 odd-proton specific-blocking current-source CPU-owned fallback gate refreshed",
+  "outcome": "accepted_branch_local_cpu_owned_specific_blocking_fallback_evidence",
+  "case": "mn51_d1s_n08_blockp_specific",
+  "solver_source_changed": false,
+  "workflow_changed": false,
+  "gpu_validation_run": true,
+  "default_promotion_claimed": false,
+  "gpu_resident_blocking_claimed": false,
+  "speedup_claimed": false,
+  "hfb108_progress_claimed": false,
+  "starting_state": {
+    "git_status_short": "clean",
+    "git_commit": "83384880d9d1",
+    "committed_executable_sha256": "508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1",
+    "stale_debug_marker_seen": true,
+    "stale_marker": "Post-Fix Association Check"
+  },
+  "executable_hygiene": {
+    "reason": "The committed generated executable still contained stale debug marker strings, so validation used a rebuilt current-source executable and the generated binary was restored before committing evidence.",
+    "build_command": "make -C code/src all USE_GPU=1 -B",
+    "build_status": "passed",
+    "rebuilt_executable_sha256": "741c9038c8f809879db8b8f20287dc7766927805db9f4b4feb6fd96b5b2b0b29",
+    "rebuilt_stale_marker_absent": true,
+    "post_validation_restore_command": "git restore code/src/hfbtho_gpu",
+    "post_restore_executable_sha256": "508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1"
+  },
+  "reviewed_inputs": [
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md HFB-13/HFB-91/HFB-100 blocking entries",
+    "metadata/gogny_capability_ledger.json",
+    "metadata/hfb198_restart_wel_current_refresh.json",
+    "metadata/hfb199_next_safe_post_restart_target.json",
+    "tools/gogny_truth_set_broad_matrix_manifest.json mn51_d1s_n08_blockp_specific entry",
+    "tools/gogny_reference_catalog.json mn51_d1s_n08_blockp_specific entry"
+  ],
+  "commands": [
+    {
+      "purpose": "precheck clean status, current commit, committed executable hash, and stale marker strings",
+      "command": "git status --short && git rev-parse --short=12 HEAD && sha256sum code/src/hfbtho_gpu && strings code/src/hfbtho_gpu | rg -n \"Post-Fix Association Check|GPU_TRACE|HFB-200|BLOCK\" | head -n 40",
+      "result": "clean status, commit 83384880d9d1, committed executable sha256 508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1, stale Post-Fix Association Check marker present"
+    },
+    {
+      "purpose": "rebuild generated executable from current source because committed binary was stale",
+      "command": "make -C code/src all USE_GPU=1 -B",
+      "result": "passed with existing CUDA unused-variable warnings"
+    },
+    {
+      "purpose": "confirm rebuilt executable excludes stale debug marker",
+      "command": "sha256sum code/src/hfbtho_gpu && strings code/src/hfbtho_gpu | rg \"Post-Fix Association Check\" || true",
+      "result": "rebuilt executable sha256 741c9038c8f809879db8b8f20287dc7766927805db9f4b4feb6fd96b5b2b0b29; stale marker absent"
+    },
+    {
+      "purpose": "current-source CPU-Gogny reference",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case mn51_d1s_n08_blockp_specific --mode cpu-gogny --output-root audit_runs/hfb200_mn51_blockp_cpu_rebuilt_20260505",
+      "result": "status=0 solver=ended_without_errors elapsed=9.7s energy=-555.510803 rows=97/0 row_status=no_reference H2D/D2H=0.000/0.000 MiB"
+    },
+    {
+      "purpose": "serialized guarded/default GPU fallback validation against rebuilt CPU reference",
+      "command": "python3 tools/gpu_serial_run.py --name hfb200-mn51-blockp-gpu -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case mn51_d1s_n08_blockp_specific --mode gpu-audit --reference-root audit_runs/hfb200_mn51_blockp_cpu_rebuilt_20260505/cpu-gogny --output-root audit_runs/hfb200_mn51_blockp_gpu_rebuilt_20260505",
+      "result": "status=0 solver=ended_without_errors elapsed=8.9s energy=-555.510803 rows=97/97 row_status=0 H2D/D2H=0.000/0.000 MiB"
+    },
+    {
+      "purpose": "suite summary comparison",
+      "command": "python3 tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb200_mn51_blockp_cpu_rebuilt_20260505/suite_summary.tsv --candidate-summary audit_runs/hfb200_mn51_blockp_gpu_rebuilt_20260505/suite_summary.tsv",
+      "result": "rows 97/97, row_status=0, energy diff 0, candidate elapsed 8.9s versus CPU 9.7s; timing is not claimed as speedup evidence"
+    },
+    {
+      "purpose": "final observable/component comparison",
+      "command": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb200_mn51_blockp_cpu_rebuilt_20260505/cpu-gogny/mn51_d1s_n08_blockp_specific/thoout.dat --run gpu=audit_runs/hfb200_mn51_blockp_gpu_rebuilt_20260505/gpu-audit/mn51_d1s_n08_blockp_specific/thoout.dat",
+      "result": "overall_max_abs_diff_vs_cpu=0.000e+00; total energy, finite-range components, pairing, particle numbers, and lambdas match at printed precision"
+    },
+    {
+      "purpose": "fatal/NaN/CUDA/cuSOLVER scan",
+      "command": "rg -n \"fatal|nan|cuda|cusolver|error\" audit_runs/hfb200_mn51_blockp_cpu_rebuilt_20260505 audit_runs/hfb200_mn51_blockp_gpu_rebuilt_20260505 -g 'hfbtho.out' -g 'stderr.log' -g 'stdout.log' -g 'run.log'",
+      "result": "only expected HFBTHO_SOLVER ended without errors lines were matched"
+    },
+    {
+      "purpose": "restore generated executable out of the evidence commit",
+      "command": "git restore code/src/hfbtho_gpu && git status --short && sha256sum code/src/hfbtho_gpu",
+      "result": "status clean before evidence edits; restored committed executable sha256 508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1"
+    }
+  ],
+  "validation_results": {
+    "cpu_reference": {
+      "output_root": "audit_runs/hfb200_mn51_blockp_cpu_rebuilt_20260505",
+      "mode": "cpu-gogny",
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_seconds": 9.7,
+      "energy": -555.510803,
+      "rows": 97,
+      "row_status": "no_reference",
+      "gpu_utilization_shape": "bursty",
+      "gpu_samples": 10,
+      "gpu_active_percent": 100.0,
+      "gpu_active10_percent": 30.0,
+      "gpu_util_mean_percent": 8.7,
+      "gpu_util_max_percent": 22.0,
+      "gpu_memory_mib_min": 4106,
+      "gpu_memory_mib_max": 4296,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "gpu_audit": {
+      "output_root": "audit_runs/hfb200_mn51_blockp_gpu_rebuilt_20260505",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb200_mn51_blockp_cpu_rebuilt_20260505/cpu-gogny",
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_seconds": 8.9,
+      "energy": -555.510803,
+      "reference_energy": -555.510803,
+      "energy_diff": 0.0,
+      "rows_current": 97,
+      "rows_reference": 97,
+      "row_status": 0,
+      "gpu_utilization_shape": "bursty",
+      "gpu_samples": 9,
+      "gpu_active_percent": 100.0,
+      "gpu_active10_percent": 22.2,
+      "gpu_util_mean_percent": 14.9,
+      "gpu_util_max_percent": 88.0,
+      "gpu_memory_mib_min": 4134,
+      "gpu_memory_mib_max": 4271,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    }
+  },
+  "transfer_summary": {
+    "cpu_h2d_mib": 0.0,
+    "cpu_d2h_mib": 0.0,
+    "gpu_h2d_mib": 0.0,
+    "gpu_d2h_mib": 0.0,
+    "top_transfer_labels": [],
+    "note": "CPU and GPU transfer_summary.tsv files contain only headers for this fallback gate."
+  },
+  "row_comparison": {
+    "rows_current": 97,
+    "rows_reference": 97,
+    "row_status": 0,
+    "first_diff": null,
+    "tail_label": "33N",
+    "tail_line": "33N 0.00000000 0.84 -0.052 -555.510803 51.0 3.527 3.509 | -10.236 3.492 -6.640 2.826 | -13.020 -14.423",
+    "diff_command_result": "diff -u reference_rows_physics.txt current_rows_physics.txt produced no output"
+  },
+  "final_observables_and_components": {
+    "overall_max_abs_diff_vs_cpu": 0.0,
+    "total_energy": {
+      "cpu": -555.510803,
+      "gpu": -555.510803,
+      "abs_diff": 0.0
+    },
+    "finite_range_direct": {
+      "cpu": -2867.731131,
+      "gpu": -2867.731131,
+      "abs_diff": 0.0
+    },
+    "finite_range_exchange": {
+      "cpu": -145.795347,
+      "gpu": -145.795347,
+      "abs_diff": 0.0
+    },
+    "finite_range_total": {
+      "cpu": -3013.526478,
+      "gpu": -3013.526478,
+      "abs_diff": 0.0
+    },
+    "finite_range_pairing": {
+      "cpu": -8.437681,
+      "gpu": -8.437681,
+      "abs_diff": 0.0
+    },
+    "pairing_energy": {
+      "cpu": -8.437681,
+      "gpu": -8.437681,
+      "abs_diff": 0.0
+    },
+    "lambda_ala": {
+      "cpu": -13.019608,
+      "gpu": -13.019608,
+      "abs_diff": 0.0
+    },
+    "lambda_alast": {
+      "cpu": -14.422716,
+      "gpu": -14.422716,
+      "abs_diff": 0.0
+    },
+    "coulomb_components": "all printed Coulomb component deltas are zero",
+    "entropy": "zero-temperature; entropy deltas are zero"
+  },
+  "selected_blocked_proton": {
+    "final_blocking_line": {
+      "block": 4,
+      "state": 1,
+      "eqp": 1.15718252,
+      "dqpe": 0.0,
+      "overlap": 1.0,
+      "label": "3-[ 3, 2, 1]"
+    },
+    "final_candidate_line": {
+      "num": 1,
+      "block": 4,
+      "state": 1,
+      "qp_index": 66,
+      "eqp": 1.15718252,
+      "one_minus_two_n_energy": -0.0,
+      "overlap": 0.52635908,
+      "label": "3-[ 3, 2, 1]"
+    },
+    "cpu_gpu_match": true,
+    "initial_candidate_examples": [
+      {
+        "num": 1,
+        "block": 2,
+        "state": 1,
+        "eqp": 1.83067951,
+        "overlap": 0.40970714,
+        "label": "1-[ 3, 1, 0]"
+      },
+      {
+        "num": 2,
+        "block": 4,
+        "state": 1,
+        "eqp": 1.83067951,
+        "overlap": 0.52892964,
+        "label": "3-[ 3, 2, 1]"
+      },
+      {
+        "num": 3,
+        "block": 6,
+        "state": 1,
+        "eqp": 1.83067951,
+        "overlap": 0.64780386,
+        "label": "5-[ 3, 1, 2]"
+      },
+      {
+        "num": 4,
+        "block": 8,
+        "state": 1,
+        "eqp": 1.83067951,
+        "overlap": 0.69970814,
+        "label": "7-[ 3, 0, 3]"
+      }
+    ]
+  },
+  "fallback_and_residency_markers": {
+    "variant": "D1S N=26 Z=25 icou=0 odd-proton specific blocking",
+    "blocking": {
+      "neutron_blocking": false,
+      "proton_blocking": true,
+      "blocked_proton_block": 4
+    },
+    "gpu_environment": [
+      "HFBTHO_GOGNY_GPU_BROYDEN=1",
+      "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+      "HFBTHO_GPU_TRANSFER_AUDIT=1",
+      "HFBTHO_RKAK_DEVICE_BUILD=1"
+    ],
+    "observed_markers": [
+      "[GOGNY_RESTART_GUARD] source=inout_wel",
+      "[GOGNY_RESIDENCY] gamdel_iter=N field_path=host pack_fallback=yes brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=no broyden=cpu",
+      "[GOGNY_RESIDENCY] iter=N brin=host rkak=host density=device fields=host broyden=cpu"
+    ],
+    "interpretation": "The guarded/default GPU mode follows the conservative CPU-owned finite-range field/Broyden blocking fallback. It preserves selected blocking and final physics, with zero audited transfers, but it is not GPU-resident blocking evidence."
+  },
+  "health_scan": {
+    "fatal_markers": false,
+    "nan_markers": false,
+    "cuda_error_markers": false,
+    "cusolver_markers": false,
+    "expected_matches": [
+      "HFBTHO_SOLVER ended without errors"
+    ]
+  },
+  "decision": {
+    "accepted": true,
+    "accepted_claim": "current-source branch-local Mn51 odd-proton specific-blocking CPU-owned fallback evidence remains strict-row clean and final-observable/component clean with matching selected blocked-proton line",
+    "rejected_claims": [
+      "default blocking promotion",
+      "GPU-resident blocking promotion",
+      "automatic blocking readiness",
+      "speedup evidence",
+      "HFB-108 progress",
+      "Cr51 WEL selected source-authority repair",
+      "broad odd-A/odd-odd blocking campaign success"
+    ],
+    "next_policy_note": "Future blocking residency still requires a separately scoped device-owned blocking source trajectory or an explicit policy decision; this refresh only renews HFB-13 branch-local fallback evidence under current-source/stale-executable hygiene."
+  },
+  "post_evidence_hygiene": {
+    "json_validation": [
+      "python3 -m json.tool metadata/hfb200_mn51_blockp_current_refresh.json",
+      "python3 -m json.tool metadata/gogny_capability_ledger.json"
+    ],
+    "diff_check_command": "git diff --check",
+    "expected_final_workspace": "clean after commit"
+  }
+}
