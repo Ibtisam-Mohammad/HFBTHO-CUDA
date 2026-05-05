@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-171",
+  "updated_utc": "2026-05-05T05:45:00Z",
+  "classification": "large_d1s_brin_seed_and_final_brout_refresh_intentional_boundary",
+  "source_code_changes": false,
+  "build_required": false,
+  "default_promotion": false,
+  "gpu_residency_completion": false,
+  "purpose": "Classify the remaining large even-even D1S `gamdel.brin_cpu_mix` and `gamdel.brout_no_mixing` labels after HFB-169, without introducing another local handoff patch.",
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head": "c6a1590"
+  },
+  "evidence_reviewed": [
+    {
+      "metadata": "metadata/hfb169_no_mixing_brout_d2h_repair.json",
+      "classification": "duplicate final `gamdel.brout_no_mixing_fallback` D2H removed and validated on Zr100/Sn120"
+    },
+    {
+      "summary": "audit_runs/hfb169_zr100_no_mixing_d2h_repair_rerun_20260504/suite_summary.tsv",
+      "classification": "Zr100 large-D1S stream4 queue-balanced post-cleanup validation"
+    },
+    {
+      "summary": "audit_runs/hfb169_sn120_stream4_post_cleanup_rebuilt_20260504/suite_summary.tsv",
+      "classification": "Sn120 large-D1S stream4 queue-balanced post-cleanup validation"
+    },
+    {
+      "source": "code/src/hfbtho_solver.f90",
+      "classification": "gamdel source path for initial CPU-mix seed and final no-mixing host refresh"
+    }
+  ],
+  "source_path_findings": {
+    "gamdel_brin_cpu_mix": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "13215-13229",
+      "source_summary": "The label is emitted after CPU `broyden_min(...)` in the finite-range CPU-mix path, where host `brin` is copied H2D into `Main_State%d_brin` and `gpu_state_mark_brin_ready()` is called.",
+      "run_log_position": {
+        "zr100": "audit_runs/hfb169_zr100_no_mixing_d2h_repair_rerun_20260504/.../run.log:6",
+        "sn120": "audit_runs/hfb169_sn120_stream4_post_cleanup_rebuilt_20260504/.../run.log:6"
+      },
+      "residency_marker": "gamdel_iter=0 field_path=host pack_fallback=yes brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=yes broyden=cpu",
+      "classification": "initial_host_seed_boundary",
+      "reason": "This is not the final no-mixing handoff. It seeds resident `d_brin` from the CPU-owned iteration-0/fallback mix before the device-owned large-D1S steady loop starts. Removing it safely would require a separate first-iteration resident seed/pack owner, not a local final handoff patch."
+    },
+    "gamdel_brout_no_mixing": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "12757-12764 and 13290-13304",
+      "source_summary": "When `DoMixing` is false and the device field path owns `d_brout`, the full device `brout` is copied D2H and `brout_d2h_for_cpu_mix` is set. The later `gamdel.brout_no_mixing_fallback` branch is skipped when that flag is already true, then the host code executes `brin=brout` and marks device brin dirty.",
+      "run_log_position": {
+        "zr100": "audit_runs/hfb169_zr100_no_mixing_d2h_repair_rerun_20260504/.../run.log:563",
+        "sn120": "audit_runs/hfb169_sn120_stream4_post_cleanup_rebuilt_20260504/.../run.log:1199"
+      },
+      "residency_marker": "final no-mixing marker reports brout_d2h_for_cpu_mix=yes and broyden=cpu after the D2H",
+      "classification": "intentional_final_no_mixing_host_refresh",
+      "reason": "The host assignment `brin=brout` and final host/reporting state still consume host `brout`. HFB-169 already removed the duplicate segment fallback copy; removing this remaining full copy would require a broader final host-output or device-owned no-mixing handoff contract."
+    }
+  },
+  "transfer_evidence": {
+    "zr100": {
+      "elapsed_sec": 205.6,
+      "rows": "46/46",
+      "rows_physics_diff_status": 0,
+      "observable_max_abs_diff_vs_cpu": 1.0e-06,
+      "gpu_shape": "sustained",
+      "h2d_mib": 2.336,
+      "d2h_mib": 4.412,
+      "top_labels": [
+        "H2D gamdel.brin_cpu_mix 1 copy 2.154 MiB",
+        "D2H gamdel.brout_no_mixing 1 copy 2.154 MiB",
+        "D2H densit.ro 46 copies 1.755 MiB"
+      ],
+      "gamdel_brout_no_mixing_fallback": "absent"
+    },
+    "sn120": {
+      "elapsed_sec": 366.5,
+      "rows": "94/94 manual CPU-Gogny comparison",
+      "rows_physics_diff_status": 0,
+      "observable_max_abs_diff_vs_cpu": 2.052e-06,
+      "gpu_shape": "sustained",
+      "h2d_mib": 2.419,
+      "d2h_mib": 7.099,
+      "top_labels": [
+        "D2H densit.ro 94 copies 3.586 MiB",
+        "H2D gamdel.brin_cpu_mix 1 copy 2.198 MiB",
+        "D2H gamdel.brout_no_mixing 1 copy 2.198 MiB",
+        "D2H hfbdiag.alast_last_bound_metadata 69 copies 0.933 MiB"
+      ],
+      "gamdel_brout_no_mixing_fallback": "absent"
+    }
+  },
+  "decision": {
+    "outcome": "classification_only",
+    "classification": "intentional_boundaries_not_additional_residency_credit",
+    "reason": "The remaining labels are one initial CPU-owned seed and one final no-mixing host refresh, not a duplicate final transfer pair. HFB-169 already removed the redundant fallback copy. A local patch to suppress either remaining transfer would change source authority without a complete first-iteration seed or final host-output contract.",
+    "additional_speedup_claim": false,
+    "additional_residency_credit": false,
+    "code_patch_attempted": false,
+    "gpu_validation_rerun": false
+  },
+  "safe_next_targets": [
+    "Timing-aware `densit.ro` residency work, because it remains the largest repeated D2H label on Sn120 and prior mirror-none evidence reduced transfers without a consistent timing win.",
+    "A separate first-iteration resident seed issue if governance decides the one-shot iteration-0 `gamdel.brin_cpu_mix` is worth pursuing independently.",
+    "A broader final host-output/no-mixing contract only if final reporting consumers are explicitly mapped."
+  ],
+  "validation": [
+    {
+      "cmd": "git status --short && git log -5 --oneline",
+      "result": "clean workspace at c6a1590 before evidence edits"
+    },
+    {
+      "cmd": "sed/rg inspection of metadata/hfb169_no_mixing_brout_d2h_repair.json, HFB-169 suite summaries, transfer summaries, and code/src/hfbtho_solver.f90 gamdel path",
+      "result": "completed; source-path classification recorded"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/hfb171_final_brin_brout_boundary.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "result": "passed"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed"
+    }
+  ]
+}

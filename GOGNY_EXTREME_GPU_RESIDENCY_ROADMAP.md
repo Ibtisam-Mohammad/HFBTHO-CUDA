@@ -197,6 +197,20 @@ total, pairing and lambdas clean at printed precision, exchange diff `1.0e-06`).
 `hfbdiag.alast_last_bound_metadata` (`0.933 MiB/69x`). This confirms the no-mixing cleanup across both Zr100 and Sn120,
 but it is slower than prior Sn120 queue-balanced timings and is not a new speed record or default-publication promotion.
 
+2026-05-05 HFB-171 final brin/brout boundary classification: tracked machine-readable evidence is in
+`metadata/hfb171_final_brin_brout_boundary.json`. HFB-171 makes no solver change and classifies the two remaining
+`gamdel` labels from HFB-169 as intentional boundaries, not another local repair target. `gamdel.brin_cpu_mix` appears
+once at run-log line 6 on both Zr100 and Sn120, before iteration 1, with `gamdel_iter=0 field_path=host pack_fallback=yes`
+and `brin_h2d_after_cpu_mix=yes`; the source path is the finite-range CPU-mix branch after CPU `broyden_min(...)`, where
+host `brin` is copied into `Main_State%d_brin` and marked ready. It is therefore an initial host seed boundary, not a final
+no-mixing transfer. `gamdel.brout_no_mixing` appears once at the final no-mixing handoff after the device steady loop; the
+source copies full device `brout` to host because the following host path still executes `brin=brout`. HFB-169 already
+removed the duplicate `gamdel.brout_no_mixing_fallback` segment copy, and suppressing the remaining full copy would require
+a broader final host-output/no-mixing contract rather than a safe local transfer patch. No additional speedup, default
+promotion, publication, or residency-completion credit is claimed. The next meaningful large-D1S transfer target remains
+timing-aware `densit.ro` work, or a separately scoped first-iteration resident seed/final-output contract if governance
+decides those one-shot boundaries are worth owning.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
