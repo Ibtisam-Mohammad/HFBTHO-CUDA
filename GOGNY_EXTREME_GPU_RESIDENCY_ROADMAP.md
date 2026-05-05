@@ -340,6 +340,17 @@ from HFB-106 D1N evidence plus the HFB-179/HFB-182 source-path classifications t
 representative Cr50 D1N final-only `hfb106.d1n.final_expect_rkak.rk/ak` H2D and no-mix `brout` D2H. It must not claim D1N
 default promotion, HFB-108 progress, or broad force-family promotion from final-boundary classification alone.
 
+2026-05-05 HFB-184 D1N final handoff classification: tracked machine-readable evidence is in
+`metadata/hfb184_d1n_final_handoff_boundary.json`. No solver code changed and no GPU validation was rerun. HFB-184
+classifies the representative D1N final-only handoff as an intentional output/reporting boundary. The explicit final
+`rk/ak` H2D (`hfb106.d1n.final_expect_rkak.rk/ak`) is the HFB-106 CPU-authoritative final expect publication that made
+D1N final finite-range direct/exchange/total/pairing components CPU-compatible; deleting it would risk the same stale
+final trace-product input trajectory repaired by HFB-106 for D1 and classified for D1p. The no-mixing `brout` D2H is a
+one-shot final host publication needed because final `brin=brout` and reporting still use host arrays. Current source
+already guards the older duplicate `gamdel.brout_no_mixing_fallback` copy after `gamdel.brout_no_mixing` has refreshed
+host `brout`, so that older HFB-106 D1N transfer label is stale relative to current source. This is not speedup, extra
+residency, D1N default-promotion, broad force-family promotion, or HFB-108 publication evidence.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
