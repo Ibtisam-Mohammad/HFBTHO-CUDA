@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-230",
-  "updated_utc": "2026-05-06T11:25:31Z",
+  "latest_issue": "HFB-231",
+  "updated_utc": "2026-05-06T11:33:11Z",
+  "latest_hfb231_evidence": {
+    "metadata": "metadata/hfb231_full_fixed_point_transaction_owner_blocker.json",
+    "classification": "small-D1S full fixed-point transaction owner rejected as unbounded methodology redesign",
+    "summary": "HFB-231 makes no solver change and runs no GPU validation because source inspection and the accepted HFB-117/HFB-127/HFB-227/HFB-228/HFB-229/HFB-230 evidence show no bounded implementation owner remains inside one source region. The only legal source-authority boundary left for Cr50 small-D1S no-Coulomb packed residual index `1` is the complete nonlinear fixed-point trajectory: brin readiness before HFBdiag, HFBdiag brin/ala consumption, QP/scalar/current-lambda publication, expect/densit density, field/gamdel brout(1), residual/si/siold, unchanged xmix policy inputs, Broyden history/update, and next-brin readiness. HFB-228 proved the current traced graph is still strict-row rejected at row `29B`; HFB-229 proved xmix consumes the valid resident `si`; HFB-230 proved local residual/si arithmetic is downstream of divergent `brout(1)`/`brin(1)`. Narrower repairs in max-index selection, Broyden arithmetic, same-state local pack, same-state finite-range/Gogny accumulation, sampled HFBdiag metadata extraction, sampled brin publication, piu normalization, xmix policy, and local residual/si production are already rejected. A direct full-owner patch would need a multi-stage transaction architecture/methodology redesign and would otherwise risk CPU trajectory substitution, host mirror substitution, or row/convergence policy change. HFB-231 therefore records a blocker: future work must either explicitly keep the reviewed small-D1S near-floor row-tail boundary excluded from promotion evidence or authorize a larger fixed-point transaction architecture/design milestone with staged validation. HFB-231 claims no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, publication readiness, or broad Gogny readiness."
+  },
   "latest_hfb230_evidence": {
     "metadata": "metadata/hfb230_residual_si_producer_blocker.json",
     "classification": "small-D1S residual/si producer rejected as local owner; split is upstream brout trajectory",

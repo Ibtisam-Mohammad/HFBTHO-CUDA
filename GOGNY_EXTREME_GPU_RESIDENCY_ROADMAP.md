@@ -1156,6 +1156,21 @@ fixed-point trajectory; future work must either authorize that larger transactio
 near-floor row-tail boundary excluded from promotion evidence. HFB-230 accepts no strict-row repair, transfer reduction,
 speedup, default promotion, HFB-108 completion, or publication readiness.
 
+2026-05-06 HFB-231 small-D1S full fixed-point transaction owner blocker: tracked machine-readable evidence is in
+`metadata/hfb231_full_fixed_point_transaction_owner_blocker.json`. HFB-231 makes no solver change and runs no GPU validation
+because source inspection and the accepted HFB-117/HFB-127/HFB-227/HFB-228/HFB-229/HFB-230 evidence show that the requested
+owner is no longer a bounded implementation slice. The only legal source-authority boundary left for Cr50 small-D1S
+no-Coulomb packed residual index `1` is the complete nonlinear fixed-point trajectory: `brin` readiness before HFBdiag,
+HFBdiag `brin`/`ala` consumption, QP/scalar/current-lambda publication, `expect/densit` density, `field/gamdel` `brout(1)`,
+resident residual/`si`/`siold`, unchanged xmix policy inputs, Broyden history/update, and next-`brin` readiness. HFB-228
+proved the traced graph is still strict-row rejected at row `29B`; HFB-229 proved xmix consumes the valid resident `si`; and
+HFB-230 proved local residual/`si` arithmetic is downstream of the divergent `brout(1)`/`brin(1)` trajectory. A direct
+full-owner patch would need a new multi-stage transaction architecture/methodology design and would otherwise risk CPU
+trajectory substitution, host mirror substitution, or an implicit row/convergence policy change. Future work must either keep
+the reviewed small-D1S near-floor row-tail boundary excluded from promotion evidence or authorize a larger fixed-point
+transaction architecture/design milestone with staged validation. HFB-231 accepts no strict-row repair, transfer reduction,
+speedup, default promotion, HFB-108 completion, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
