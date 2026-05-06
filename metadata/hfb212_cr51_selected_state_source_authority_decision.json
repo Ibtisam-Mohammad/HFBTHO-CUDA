@@ -1,0 +1,105 @@
+{
+  "issue": "HFB-212",
+  "title": "Governance decision: select Cr51 blocking selected-state source-authority path",
+  "created_utc": "2026-05-06T07:00:29Z",
+  "decision": "authorize_named_source_authority_relaxation",
+  "selected_path": "default-off Cr51 CPU-DSYEVD selected-state/current-lambda oracle diagnostic",
+  "classification": "methodology/source-authority decision only; not speedup, residency, promotion, HFB-91 completion, HFB-108 progress, or publication evidence",
+  "inputs": [
+    "metadata/hfb211_selected_state_trajectory_blocker.json",
+    "metadata/hfb209_density_state_trajectory_blocker.json",
+    "metadata/hfb208_local_field_parity_density_source.json",
+    "metadata/hfb207_field_buffer_owner_trace.json",
+    "metadata/hfb206_prepack_field_mirror_blocker.json",
+    "metadata/hfb167_cr51_wel_source_authority_policy.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json"
+  ],
+  "row_1b_anchor": {
+    "packed_idx": 2215,
+    "lane": "p_ph",
+    "local_idx": 882,
+    "block": 5,
+    "n1": 1,
+    "n2": 1,
+    "ihli": 201
+  },
+  "basis": {
+    "hfb211_blocker": "No bounded legal local producer was found under HFB-211 constraints: `blo123d` is reset at HFBdiag inner-loop entry, republished only after selected-state/current-lambda scoring, and `compute_densit_gpu` uploads `blocked_k0` directly from current `blo123d` before resident density.",
+    "hfb209_active_values": "The first resident density call feeding row 1B uses `keyblo_n=1`, `blocked_state_n=1`, `blocked_k0_n=1` and produces `ro_n=0.17120054950093652`; the later CPU selected-state control uses `state_n=2` and is CPU-vs-device density-shadow clean.",
+    "rejected_local_owners": [
+      "density arithmetic repair",
+      "local-field kernel repair",
+      "pre-pack field mirror/pack repair",
+      "finite-range/Gogny repair",
+      "incoming or post-Broyden brin repair",
+      "row-energy or convergence patch"
+    ],
+    "why_not_larger_resident_redesign_now": "HFB-109, HFB-141, HFB-143, HFB-145, HFB-147, HFB-164, HFB-165, HFB-167, HFB-210, and HFB-211 have already walked the local resident selected-state/current-lambda hooks and found the same circular source boundary. Re-authorizing another unconstrained resident redesign would duplicate the parked chain without proving the missing source tuple.",
+    "why_not_park_now": "The updated workflow requires performance-aggressive governance after repeated boundary outcomes unless all implementation owners are externally blocked. HFB-212 can legally choose one named relaxation, so a bounded diagnostic oracle is the smallest non-looping way to test the source-authority hypothesis."
+  },
+  "named_relaxation": {
+    "relaxed_constraint": "CPU DSYEVD shadow/source",
+    "scope": "Cr51 D1S N08 `cr51_d1s_n08_blockn_specific` only, default-off diagnostic only, at the selected-state/current-lambda pre-density boundary.",
+    "allowed_source": [
+      "CPU-compatible selected `blo123d`/`blocked_k0`",
+      "incoming `al/al_ref_hfb` required for the row-1B selected trajectory",
+      "selected PN/Eqp/current-lambda tuple",
+      "`raw_sumnz`/`sumnz` and directly required selected scalar history needed to feed resident density before `gpu_launch_field_skyrme` and `gpu_launch_pack_skyrme`"
+    ],
+    "explicitly_not_relaxed": [
+      "host `allhfb`",
+      "broad full-column QP D2H",
+      "CPU host density mirror substitution",
+      "CPU host field mirror substitution",
+      "downstream density, field, pack, tuple-store, row-energy, convergence, or Broyden substitution",
+      "production defaults",
+      "HFB-108 publication or HFB-91 completion gates"
+    ],
+    "evidence_interpretation": "A clean oracle run can only prove the missing selected-state/current-lambda source boundary. It is not GPU residency or speedup evidence because the selected tuple is CPU-sourced by the named relaxation."
+  },
+  "authorized_child_issue": {
+    "identifier": "HFB-213",
+    "id": "e1158275-0a7a-4ace-8fe7-ba2c6d47deba",
+    "title": "Implement Cr51 selected-state CPU-DSYEVD oracle diagnostic gate",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-213/implement-cr51-selected-state-cpu-dsyevd-oracle-diagnostic-gate",
+    "state": "Ready",
+    "relationship": "child of HFB-212"
+  },
+  "child_validation_contract": [
+    "git diff --check",
+    "make -C code/src all USE_GPU=1 -B",
+    "guarded Cr51 baseline if source changes can affect guarded behavior or baseline markers are missing",
+    "one serialized HFB-213 opt-in Cr51 oracle run through the HFB-207/HFB-208/HFB-209 stack plus the new oracle gate",
+    "one shared non-blocking Cr50 smoke if shared HFBdiag/QP, density, field, pack, Broyden, or planner code changes"
+  ],
+  "child_evidence_requirements": [
+    "row 1B active mapping",
+    "oracle tuple fields: `blo123d`/`blocked_k0`, `al/al_ref_hfb`, PN/Eqp/current-lambda/scalar values",
+    "resident-vs-CPU density terms at `ihli=201`",
+    "local-field reconstruction and pack `sum_i1`",
+    "finite-range/Gogny delta",
+    "incoming and post-Broyden `brin`",
+    "row/tail status and final observables/components including `lambda_ala`",
+    "convergence behavior, timing, memory, transfer labels, residency markers, and fatal/NaN/CUDA/cuSOLVER scan"
+  ],
+  "validation": {
+    "git_status_before": "clean at 4baaf4d0e1ceaa071c93526fcd2f3268de983d2b",
+    "source_changes": "none",
+    "gpu_validation": "not run; HFB-212 is governance/methodology only",
+    "json_validation": [
+      "python3 -m json.tool metadata/hfb212_cr51_selected_state_source_authority_decision.json",
+      "python3 -m json.tool metadata/gogny_capability_ledger.json"
+    ],
+    "diff_check": "git diff --check"
+  },
+  "claims": {
+    "speedup": false,
+    "strict_rows": false,
+    "default_promotion": false,
+    "hfb91_completion": false,
+    "hfb108_progress": false,
+    "gpu_resident_blocking_readiness": false,
+    "publication_readiness": false
+  }
+}

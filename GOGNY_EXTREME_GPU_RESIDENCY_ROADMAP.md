@@ -842,6 +842,21 @@ patching density, field, pack, row-energy, convergence, or Broyden consumers. No
 GPU-resident blocking readiness, HFB-91 completion, HFB-108 progress, broad campaign, or publication-readiness claim is
 accepted.
 
+2026-05-06 HFB-212 Cr51 selected-state source-authority governance decision: tracked machine-readable evidence is in
+`metadata/hfb212_cr51_selected_state_source_authority_decision.json`. HFB-212 selects exactly one named methodology
+relaxation instead of re-looping local density/field/pack/Broyden patches, reauthorizing an unconstrained resident
+selected-state redesign, or parking the path without a new test. The selected path is a default-off Cr51-only CPU-DSYEVD
+selected-state/current-lambda oracle diagnostic for `cr51_d1s_n08_blockn_specific`. The only relaxed constraint is CPU
+DSYEVD selected-state/current-lambda sourcing at the pre-density boundary; the allowed tuple is limited to the CPU-compatible
+selected `blo123d`/`blocked_k0`, incoming `al/al_ref_hfb`, selected PN/Eqp/current-lambda/scalar values, and directly
+required `raw_sumnz`/`sumnz` history needed to feed resident density before `gpu_launch_field_skyrme` and
+`gpu_launch_pack_skyrme`. Host `allhfb`, broad full-column QP D2H, CPU host density or field mirror substitution,
+downstream density/field/pack/tuple-store substitution, row-energy/convergence patches, Broyden-only repairs, default
+promotion, HFB-91 completion, and HFB-108 publication claims remain excluded. HFB-213 was created Ready as
+`Implement Cr51 selected-state CPU-DSYEVD oracle diagnostic gate`. A clean HFB-213 oracle can only prove the selected-state
+source boundary and cannot be claimed as speedup or GPU-resident blocking evidence because the selected tuple is CPU-sourced
+by the named relaxation.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
