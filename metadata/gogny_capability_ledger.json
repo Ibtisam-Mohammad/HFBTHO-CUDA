@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-219",
-  "updated_utc": "2026-05-06T08:48:20Z",
+  "latest_issue": "HFB-220",
+  "updated_utc": "2026-05-06T09:40:00Z",
+  "latest_hfb220_evidence": {
+    "metadata": "metadata/hfb220_large_d1s_density_reporting_transfer_owner.json",
+    "classification": "guarded large-D1S mirror-none transfer reduction accepted; no default promotion",
+    "summary": "HFB-220 validates the existing default-off `HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1` mirror-none owner under current-source HFB-219 row evidence. No solver source change was needed: source inspection confirms `d_ro_persist` is the resident density producer and repeated `densit.ro` is the host mirror policy copy. Build, planner profile, validation hygiene, and git diff checks passed. Zr100 passed against a fresh CPU reference (`46/46`, no first diff, final observable max diff `1.0e-06`, finite-range components clean, `191.4 s` GPU vs `595.4 s` CPU, H2D/D2H `2.336/2.696 MiB`, sustained GPU, no fatal/NaN/CUDA/cuSOLVER markers). Sn120 also passed against the fresh CPU reference by manual row comparison despite the campaign runner's archived manifest reference (`94/94`, no first diff, final observable max diff `2.052e-06`, finite-range direct/total/pairing clean and exchange `1.0e-06`, `360.0 s` GPU vs `1235.8 s` CPU, H2D/D2H `2.419/3.551 MiB`, sustained GPU, no fatal/NaN/CUDA/cuSOLVER markers). The accepted claim is narrow: repeated large-D1S `densit.ro` hot-loop D2H is removed, leaving only final/reporting density copies and the already classified one-shot `gamdel.brin_cpu_mix`/`gamdel.brout_no_mixing` labels. D2H drops from HFB-219 `4.412 -> 2.696 MiB` on Zr100 and `7.099 -> 3.551 MiB` on Sn120. HFB-220 does not claim standalone timing speedup, default promotion, full HFB-108 completion, broad publication readiness, or promotion for small-D1S, Coulomb, finite-temperature, blocking, fallback, or non-D1S paths."
+  },
   "latest_hfb219_evidence": {
     "metadata": "metadata/hfb219_revised_large_d1s_preflight_matrix.json",
     "classification": "revised HFB-108 large-D1S preflight correctness and speedup accepted; transfer-owner split created",

@@ -1,0 +1,212 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-220",
+  "title": "Implement large-D1S resident density/reporting transfer owner",
+  "created_utc": "2026-05-06T09:40:00Z",
+  "classification": "guarded_large_d1s_mirror_none_transfer_reduction_accepted",
+  "source_changes": "none",
+  "gpu_validation_run": true,
+  "full_hfb108_campaign_run": false,
+  "default_promotion": false,
+  "hfb108_completion": false,
+  "publication_readiness": false,
+  "git_commit": "0f5167951daeef2419f3bac12148614f04c061d2",
+  "executable_sha256": "e54d7116332656a755b10f1fc19007545866ab8a174afd59676cffa15d4ca411",
+  "generated_binary_restored_before_commit": true,
+  "precheck": {
+    "initial_git_status_short": "clean except generated code/src/hfbtho_gpu after rebuild",
+    "git_diff_check": "passed",
+    "build": {
+      "command": "make -C code/src all USE_GPU=1 -B",
+      "result": "passed",
+      "notes": "Existing CUDA unused-variable warnings only."
+    },
+    "planner_profiles": "python3 tools/test_gogny_planner_profiles.py passed",
+    "validation_hygiene": "python3 tools/test_gogny_validation_hygiene.py passed"
+  },
+  "source_owner": {
+    "existing_gate": "HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1",
+    "density_owner": "code/src/hfbtho_densit_gpu.f90 compute_densit_gpu keeps d_ro_persist resident and only mirrors host ro when host_mirror_mode is not densit_host_mirror_none",
+    "policy_owner": "code/src/hfbtho_solver.f90 selects densit_host_mirror_none for large-D1S GPU field/expect only under the explicit guarded gate; default remains densit_host_mirror_ro_only",
+    "interpretation": "The repeated densit.ro label is a host mirror policy copy, not the resident density source. HFB-220 validates the existing guarded owner under current-source large-D1S row evidence rather than adding a new downstream substitution."
+  },
+  "hfb219_ro_only_baseline": {
+    "zr100": {
+      "cpu_elapsed_sec": 643.5,
+      "gpu_elapsed_sec": 196.2,
+      "speedup_vs_cpu": 3.28,
+      "rows": "46/46",
+      "h2d_mib": 2.336,
+      "d2h_mib": 4.412,
+      "top_transfer_labels": [
+        "H2D:gamdel.brin_cpu_mix:2.2MiB/1x",
+        "D2H:gamdel.brout_no_mixing:2.2MiB/1x",
+        "D2H:densit.ro:1.8MiB/46x"
+      ]
+    },
+    "sn120": {
+      "cpu_elapsed_sec": 1161.1,
+      "gpu_elapsed_sec": 355.9,
+      "speedup_vs_cpu": 3.262,
+      "manual_fresh_reference_rows": "94/94",
+      "h2d_mib": 2.419,
+      "d2h_mib": 7.099,
+      "top_transfer_labels": [
+        "D2H:densit.ro:3.6MiB/94x",
+        "H2D:gamdel.brin_cpu_mix:2.2MiB/1x",
+        "D2H:gamdel.brout_no_mixing:2.2MiB/1x"
+      ]
+    }
+  },
+  "validation": {
+    "zr100": {
+      "case": "zr100_n20_gogny_nocoul",
+      "cpu": {
+        "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case zr100_n20_gogny_nocoul --mode cpu-gogny --output-root audit_runs/hfb220_zr100_cpu_20260506",
+        "run_dir": "audit_runs/hfb220_zr100_cpu_20260506/cpu-gogny/zr100_n20_gogny_nocoul",
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 595.4,
+        "energy": -1096.280224,
+        "rows": 46
+      },
+      "gpu_mirror_none": {
+        "command": "python3 tools/gpu_serial_run.py --name hfb220-zr100-mirror-none -- env HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --reference-catalog /tmp/hfb220_zr100_reference_catalog.json --output-root audit_runs/hfb220_zr100_mirror_none_20260506",
+        "run_dir": "audit_runs/hfb220_zr100_mirror_none_20260506/gpu-large-device-expect-audit/zr100_n20_gogny_nocoul",
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 191.4,
+        "energy": -1096.280225,
+        "speedup_vs_cpu": 3.111,
+        "rows": "46/46",
+        "first_diff": "none",
+        "tail_match": true,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 92.7,
+        "gpu_mean_util_pct": 89.0,
+        "gpu_max_util_pct": 100,
+        "gpu_memory_mib": {
+          "min": 5055,
+          "max": 7171,
+          "delta": 2116
+        },
+        "h2d_mib": 2.336,
+        "d2h_mib": 2.696,
+        "transfer_reduction_vs_hfb219_ro_only_d2h_mib": 1.716,
+        "top_transfer_labels": [
+          "H2D:gamdel.brin_cpu_mix:2.2MiB/1x",
+          "D2H:gamdel.brout_no_mixing:2.2MiB/1x",
+          "D2H:hfbdiag.alast_last_bound_metadata:0.1MiB/9x"
+        ],
+        "density_reporting_labels": [
+          "D2H:densit.ro:0.038MiB/1x",
+          "D2H:densit.tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir:0.038MiB/1x each"
+        ]
+      },
+      "final_observables": {
+        "overall_max_abs_diff_vs_cpu": 1.0e-06,
+        "total_energy_max_abs_diff": 1.0e-06,
+        "finite_range_direct_max_abs_diff": 0.0,
+        "finite_range_exchange_max_abs_diff": 0.0,
+        "finite_range_total_max_abs_diff": 0.0,
+        "finite_range_pairing_max_abs_diff": 0.0,
+        "lambda_ala_max_abs_diff": 0.0,
+        "lambda_alast_max_abs_diff": 0.0
+      }
+    },
+    "sn120": {
+      "case": "sn120_n20_gogny_data",
+      "cpu": {
+        "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case sn120_n20_gogny_data --mode cpu-gogny --output-root audit_runs/hfb220_sn120_cpu_20260506",
+        "run_dir": "audit_runs/hfb220_sn120_cpu_20260506/cpu-gogny/sn120_n20_gogny_data",
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 1235.8,
+        "energy": -1385.166933,
+        "rows": 94
+      },
+      "gpu_mirror_none": {
+        "command": "python3 tools/gpu_serial_run.py --name hfb220-sn120-mirror-none -- env HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case sn120_n20_gogny_data --profile stream4-fast-large-candidate --reference-catalog /tmp/hfb220_sn120_reference_catalog.json --output-root audit_runs/hfb220_sn120_mirror_none_20260506",
+        "run_dir": "audit_runs/hfb220_sn120_mirror_none_20260506/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 360.0,
+        "energy": -1385.166935,
+        "speedup_vs_cpu": 3.433,
+        "runner_archived_reference_rows": "94/96 row_status=1",
+        "manual_fresh_reference_rows": "94/94",
+        "first_diff": "none",
+        "tail_match": true,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 98.5,
+        "gpu_mean_util_pct": 93.5,
+        "gpu_max_util_pct": 100,
+        "gpu_memory_mib": {
+          "min": 4943,
+          "max": 7308,
+          "delta": 2365
+        },
+        "h2d_mib": 2.419,
+        "d2h_mib": 3.551,
+        "transfer_reduction_vs_hfb219_ro_only_d2h_mib": 3.548,
+        "top_transfer_labels": [
+          "H2D:gamdel.brin_cpu_mix:2.2MiB/1x",
+          "D2H:gamdel.brout_no_mixing:2.2MiB/1x",
+          "D2H:hfbdiag.alast_last_bound_metadata:0.9MiB/69x"
+        ],
+        "density_reporting_labels": [
+          "D2H:densit.ro:0.038MiB/1x",
+          "D2H:densit.tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir:0.038MiB/1x each"
+        ]
+      },
+      "final_observables": {
+        "overall_max_abs_diff_vs_cpu": 2.052e-06,
+        "total_energy_max_abs_diff": 2.0e-06,
+        "finite_range_direct_max_abs_diff": 0.0,
+        "finite_range_exchange_max_abs_diff": 1.0e-06,
+        "finite_range_total_max_abs_diff": 0.0,
+        "finite_range_pairing_max_abs_diff": 0.0,
+        "lambda_ala_max_abs_diff": 0.0,
+        "lambda_alast_max_abs_diff": 0.0
+      }
+    },
+    "marker_scan": {
+      "command": "rg -n \"FATAL|fatal|NaN|CUDA Error|cuSolver error|CUSOLVER_STATUS|CUBLAS_STATUS|Traceback|segmentation|SIG\" audit_runs/hfb220_zr100_cpu_20260506 audit_runs/hfb220_zr100_mirror_none_20260506 audit_runs/hfb220_sn120_cpu_20260506 audit_runs/hfb220_sn120_mirror_none_20260506 || true",
+      "fatal_nan_cuda_cusolver_markers": 0
+    }
+  },
+  "outcome": {
+    "accepted": true,
+    "accepted_scope": "default-off guarded large-D1S mirror-none transfer reduction for the revised large even-even no-Coulomb D1S envelope",
+    "correctness": "Zr100 and Sn120 are strict-row clean against fresh CPU references, final-observable/component clean, convergence-tail clean, solver-clean, and marker-clean.",
+    "transfer_result": "Repeated densit.ro D2H was removed from the hot loop. Zr100 D2H dropped from 4.412 MiB to 2.696 MiB; Sn120 D2H dropped from 7.099 MiB to 3.551 MiB. Only final/reporting density copies remain.",
+    "timing_result": "Wall time remains in the accepted HFB-219 performance band but mirror-none is not a standalone timing speedup claim: Zr100 was slightly faster than HFB-219 GPU (191.4 s versus 196.2 s), while Sn120 was slightly slower (360.0 s versus 355.9 s).",
+    "remaining_top_transfers": [
+      "one-shot H2D gamdel.brin_cpu_mix",
+      "one-shot D2H gamdel.brout_no_mixing",
+      "Sn120 hfbdiag.alast_last_bound_metadata"
+    ],
+    "not_claimed": [
+      "default promotion",
+      "full HFB-108 completion",
+      "full 37-case publication campaign success",
+      "broad Coulomb, finite-temperature, blocking, fallback, or small-D1S promotion"
+    ],
+    "follow_up": "No new source-owner issue is created by HFB-220 because the named repeated density/reporting D2H owner is accepted under the existing guarded gate and no longer dominates transfer. A separate HFB-108 governance/publication issue may decide whether the revised large-D1S envelope plus classified one-shot final/seed boundaries are sufficient for the next publication-readiness step."
+  },
+  "commands": [
+    "git status --short && git rev-parse HEAD",
+    "sed/rg inspection of metadata/hfb219_revised_large_d1s_preflight_matrix.json, metadata/hfb173_densit_ro_residency_boundary.json, metadata/hfb86_density_mirror_evidence.json, code/src/hfbtho_solver.f90, code/src/hfbtho_densit_gpu.f90, and code/src/hfbtho_utilities.f90",
+    "git diff --check",
+    "python3 tools/test_gogny_planner_profiles.py",
+    "python3 tools/test_gogny_validation_hygiene.py",
+    "make -C code/src all USE_GPU=1 -B",
+    "sha256sum code/src/hfbtho_gpu code/src/libhfbtho.a code/src/libhfbtho.so",
+    "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case zr100_n20_gogny_nocoul --mode cpu-gogny --output-root audit_runs/hfb220_zr100_cpu_20260506",
+    "python3 tools/gpu_serial_run.py --name hfb220-zr100-mirror-none -- env HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --reference-catalog /tmp/hfb220_zr100_reference_catalog.json --output-root audit_runs/hfb220_zr100_mirror_none_20260506",
+    "python3 tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb220_zr100_cpu_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb220_zr100_mirror_none_20260506/suite_summary.tsv",
+    "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb220_zr100_cpu_20260506/cpu-gogny/zr100_n20_gogny_nocoul/thoout.dat --run gpu=audit_runs/hfb220_zr100_mirror_none_20260506/gpu-large-device-expect-audit/zr100_n20_gogny_nocoul/thoout.dat",
+    "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case sn120_n20_gogny_data --mode cpu-gogny --output-root audit_runs/hfb220_sn120_cpu_20260506",
+    "python3 tools/gpu_serial_run.py --name hfb220-sn120-mirror-none -- env HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case sn120_n20_gogny_data --profile stream4-fast-large-candidate --reference-catalog /tmp/hfb220_sn120_reference_catalog.json --output-root audit_runs/hfb220_sn120_mirror_none_20260506",
+    "python3 tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb220_sn120_cpu_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb220_sn120_mirror_none_20260506/suite_summary.tsv",
+    "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb220_sn120_cpu_20260506/cpu-gogny/sn120_n20_gogny_data/thoout.dat --run gpu=audit_runs/hfb220_sn120_mirror_none_20260506/gpu-large-device-expect-audit/sn120_n20_gogny_data/thoout.dat",
+    "python3 manual fresh-reference normalized row comparison for Zr100 and Sn120",
+    "rg marker scan over HFB-220 CPU/GPU outputs"
+  ]
+}

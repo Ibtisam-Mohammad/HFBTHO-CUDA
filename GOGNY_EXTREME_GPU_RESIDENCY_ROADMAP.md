@@ -968,6 +968,27 @@ speedup only; HFB-108 is not complete and publication readiness is not claimed b
 remains a named performance owner (`D2H:densit.ro:1.8 MiB/46x` for Zr100 and `3.6 MiB/94x` for Sn120). HFB-219 creates
 HFB-220 (`Implement large-D1S resident density/reporting transfer owner`) as the single Ready follow-up.
 
+2026-05-06 HFB-220 large-D1S resident density/reporting transfer owner: tracked machine-readable evidence is in
+`metadata/hfb220_large_d1s_density_reporting_transfer_owner.json`. HFB-220 makes no solver source change because source
+inspection confirms the repeated `densit.ro` label is the existing host mirror policy copy, while `d_ro_persist` is already
+the resident density producer. The existing guarded owner `HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1` selects
+`densit_host_mirror_none` for the large-D1S field/expect path; HFB-220 retests that owner under current-source HFB-219
+row evidence. Build `make -C code/src all USE_GPU=1 -B` passed with existing CUDA unused-variable warnings, using rebuilt
+`hfbtho_gpu` SHA `e54d7116332656a755b10f1fc19007545866ab8a174afd59676cffa15d4ca411`; planner-profile and validation-hygiene
+tests passed. Zr100 current CPU reference passed in `595.4 s` with `46` rows, and the serialized stream4 mirror-none GPU
+candidate passed in `191.4 s` (`3.111x` vs CPU), strict rows `46/46`, no first diff, final observable max diff `1.0e-06`,
+finite-range direct/exchange/total/pairing clean, sustained GPU, max memory `7171 MiB`, H2D/D2H `2.336/2.696 MiB`, and no
+fatal/NaN/CUDA/cuSOLVER markers. Sn120 current CPU reference passed in `1235.8 s` with `94` rows, and the serialized
+mirror-none GPU candidate passed in `360.0 s` (`3.433x` vs CPU); the campaign runner still reports the known archived
+manifest reference as `94/96`, but manual fresh-reference comparison is `94/94` with no first diff and matching tail.
+Sn120 final observable max diff is `2.052e-06`, finite-range direct/total/pairing are clean and exchange is `1.0e-06`,
+GPU is sustained with max memory `7308 MiB`, H2D/D2H `2.419/3.551 MiB`, and marker scan is clean. The accepted HFB-220
+claim is narrow: repeated large-D1S `densit.ro` hot-loop traffic is removed under the guarded default-off owner, leaving
+only final/reporting density copies (`0.038 MiB/1x` each) plus previously classified one-shot `gamdel.brin_cpu_mix` and
+`gamdel.brout_no_mixing` labels. D2H falls from HFB-219 `4.412 -> 2.696 MiB` on Zr100 and `7.099 -> 3.551 MiB` on Sn120.
+This is transfer-reduction and correctness evidence for the revised large-D1S envelope, not a standalone timing-speedup,
+default-promotion, full 37-case HFB-108 completion, or broad publication-readiness claim.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
