@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-215",
+  "title": "Select next non-Cr51 selected-state Gogny residency owner",
+  "created_utc": "2026-05-06T08:05:00Z",
+  "classification": "governance_discovery_next_owner_selected",
+  "solver_or_gpu_validation_run": false,
+  "decision": {
+    "selected_next_issue": {
+      "identifier": "HFB-216",
+      "linear_id": "4202f024-896b-4652-9dfb-fd8906fe2fa8",
+      "title": "Implement small-D1S HFBdiag scalar trajectory owner",
+      "url": "https://linear.app/hfbtho-gpu/issue/HFB-216/implement-small-d1s-hfbdiag-scalar-trajectory-owner",
+      "state": "Ready",
+      "parent": "HFB-108"
+    },
+    "selected_owner": "small-D1S HFBdiag scalar/current-lambda trajectory before density feedback",
+    "selected_case": "cr50_d1s_n08_nocoul",
+    "selected_basis": "HFB-127 keeps HFB-108 blocked as a reviewed non-promoted Cr50 small-D1S row-tail boundary, but its trace chain still gives the most concrete non-Cr51 source trail: per-block resident pn/eigen metadata and current-lambda history for ordinary proton blocks 2/4/6/8 before scalar aggregation and density construction.",
+    "outcome": "exactly one bounded implementation/source-localization issue created"
+  },
+  "inputs": [
+    "metadata/hfb214_post_oracle_cr51_selected_state_decision.json",
+    "metadata/hfb127_row_tail_publication_boundary_review.json",
+    "metadata/hfb127_qp_reduction_allblocks_trace.json",
+    "metadata/hfb127_qp_scalar_value_trace.json",
+    "metadata/hfb127_qp_producer_trace.json",
+    "metadata/hfb127_qp_solver_shadow_trace.json",
+    "metadata/hfb127_brin_weighted_trace.json",
+    "metadata/hfb108_publication_preflight_rejection.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json"
+  ],
+  "current_state_review": {
+    "hfb214": "Cr51 blocking/WEL selected-state/current-lambda residency is parked as constrained non-promoted after the rejected HFB-213 oracle.",
+    "hfb91": "Blocked/incomplete; HFB-215 does not reopen the parked Cr51 selected-state lane or HFB-209 through HFB-213 local/oracle paths.",
+    "hfb108": "Blocked by the small-D1S publication preflight; no publication campaign is authorized by HFB-215.",
+    "hfb127": {
+      "review_status": "non-promoted row-tail boundary",
+      "reason_for_reopening_as_source_owner": "Unlike the parked Cr51 selected-state lane, the HFB-127 evidence is a current HFB-108 blocker with bounded Cr50 small-D1S source-localization artifacts and a concrete next source window.",
+      "key_trace_values": {
+        "residual_index": 1,
+        "residual_kind": "n_ph block 1 n1=n2=1 same_up",
+        "first_split_iteration": 29,
+        "cpu_residual": 3.6590037666428543e-09,
+        "gpu_residual": 2.5903261757775908e-09,
+        "dominant_brout_delta": -1.274e-09,
+        "allblocks_next_owner": "per-block resident pn/eigen metadata producer for ordinary proton blocks 2, 4, 6, and 8 with current-lambda history in iterations 27-30"
+      }
+    }
+  },
+  "explicit_exclusions": [
+    "parked Cr51 selected-state/current-lambda lane",
+    "HFB-209/HFB-210/HFB-211 Cr51 local density, field, pack, brin, Broyden, and selected-state source-authority loops",
+    "HFB-213 CPU-DSYEVD selected-state oracle recreation",
+    "HFB-108 publication validation or broad campaign",
+    "HFBTHO_HFB113_SMALL_GOGNY_EXPECT re-enable",
+    "host allhfb",
+    "broad full-column QP D2H",
+    "CPU density or field mirror substitution",
+    "row-energy or convergence patches",
+    "clean final observables alone as promotion evidence"
+  ],
+  "hfb216_required_validation": [
+    "git diff --check",
+    "make -C code/src all USE_GPU=1 -B if source changes",
+    "python3 tools/test_gogny_planner_profiles.py if source changes",
+    "python3 tools/test_gogny_validation_hygiene.py if source changes",
+    "current-source CPU reference for cr50_d1s_n08_nocoul",
+    "serialized guarded/default GPU cr50_d1s_n08_nocoul against the same CPU reference",
+    "serialized default-off HFB-216 opt-in cr50_d1s_n08_nocoul against the same CPU reference"
+  ],
+  "accepted_claims": {
+    "speedup": false,
+    "default_promotion": false,
+    "hfb108_completion": false,
+    "publication_readiness": false,
+    "broad_gogny_readiness": false
+  },
+  "commands": [
+    "git status --short && git rev-parse HEAD",
+    "sed -n '830,902p' GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "sed -n '1,220p' metadata/hfb214_post_oracle_cr51_selected_state_decision.json",
+    "sed -n '1,220p' metadata/hfb127_row_tail_publication_boundary_review.json",
+    "sed -n '1,200p' metadata/hfb127_qp_reduction_allblocks_trace.json",
+    "sed -n '1,160p' metadata/hfb108_publication_preflight_rejection.json",
+    "Linear issueCreate for HFB-216"
+  ]
+}

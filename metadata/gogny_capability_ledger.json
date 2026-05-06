@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-214",
-  "updated_utc": "2026-05-06T07:45:00Z",
+  "latest_issue": "HFB-215",
+  "updated_utc": "2026-05-06T08:05:00Z",
+  "latest_hfb215_evidence": {
+    "metadata": "metadata/hfb215_next_non_cr51_residency_owner.json",
+    "classification": "next non-Cr51 selected-state Gogny residency owner selected",
+    "summary": "HFB-215 is governance/discovery evidence only. It makes no solver change and runs no GPU validation. After HFB-214 parked the Cr51 blocking/WEL selected-state/current-lambda lane as constrained non-promoted, HFB-215 selected exactly one next Ready worker issue: HFB-216 (`Implement small-D1S HFBdiag scalar trajectory owner`) under HFB-108. The selected owner is the Cr50 small-D1S HFBdiag scalar/current-lambda trajectory before density feedback, starting from HFB-127 and HFB-108 evidence: residual packed index 1 (`n_ph`, block 1, n1=n2=1, same-up), near-floor split at iteration 29, and all-block QP scalar accounting that points to per-block resident pn/eigen metadata plus current-lambda history for ordinary proton blocks 2/4/6/8 around iterations 27-30. HFB-216 explicitly excludes the parked Cr51 selected-state lane, HFB-209/HFB-210/HFB-211 local density/field/pack/brin/Broyden loops, the rejected HFB-213 CPU-DSYEVD oracle, HFB-108 publication validation, HFBTHO_HFB113_SMALL_GOGNY_EXPECT, broad full-column QP D2H, host density/field substitution, row-energy/convergence patches, and final-observable-only promotion claims."
+  },
   "latest_hfb214_evidence": {
     "metadata": "metadata/hfb214_post_oracle_cr51_selected_state_decision.json",
     "classification": "post-oracle Cr51 blocking selected-state residency parked as constrained non-promoted source-authority boundary",

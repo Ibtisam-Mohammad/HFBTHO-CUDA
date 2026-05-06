@@ -891,6 +891,21 @@ this bounded worker lane; such work would need a new methodology contract for fi
 lambda ownership, distinct from the rejected CPU-DSYEVD oracle. HFB-91 remains incomplete, HFB-108 remains blocked, and no
 speedup, strict-row, default-promotion, broad blocking, or publication-readiness claim is accepted.
 
+2026-05-06 HFB-215 next non-Cr51 selected-state residency owner selection: tracked machine-readable evidence is in
+`metadata/hfb215_next_non_cr51_residency_owner.json`. HFB-215 makes no solver change and runs no GPU validation. It
+selects exactly one next worker issue after HFB-214 parked the Cr51 blocking/WEL selected-state/current-lambda lane:
+HFB-216 (`Implement small-D1S HFBdiag scalar trajectory owner`), created Ready under HFB-108. The selected owner is the
+Cr50 small-D1S HFBdiag scalar/current-lambda trajectory before density feedback, not the parked Cr51 selected-state lane,
+not the HFB-209/HFB-210/HFB-211 local density/field/pack/`brin`/Broyden paths, and not the rejected HFB-213 CPU-DSYEVD
+oracle. The rationale is that HFB-108 remains blocked by the HFB-127 Cr50 D1S no-Coulomb row-tail boundary, and HFB-127's
+trace chain still gives a bounded non-Cr51 source trail: residual packed index `1` (`n_ph`, block `1`, `n1=n2=1`,
+same-up), near-floor split at iteration `29`, and all-block scalar accounting pointing to per-block resident
+pn/eigen metadata plus current-lambda history for ordinary proton blocks `2/4/6/8` around iterations `27-30`. HFB-216 must
+either repair that source trajectory with strict row/final/component evidence or record a source-localized blocker. It must
+not launch HFB-108 publication validation, re-enable `HFBTHO_HFB113_SMALL_GOGNY_EXPECT`, restore broad full-column QP D2H,
+use host density/field mirror substitution, patch row energy/convergence, or claim clean final observables alone as
+promotion evidence.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
