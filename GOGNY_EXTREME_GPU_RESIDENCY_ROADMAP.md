@@ -1401,6 +1401,22 @@ HFB-244 scoped large-D1S envelope; HFB-245 does not complete HFB-108, claim all-
 promotion, small-D1S promotion, or promotion for Coulomb, blocking/WEL, restart/READ, non-D1S, finite-temperature,
 projection/THO, constraints/fission, or fallback workflows.
 
+2026-05-06 HFB-246 scoped large-D1S publication evidence package: tracked machine-readable evidence is in
+`metadata/hfb246_scoped_large_d1s_publication_evidence_package.json`. HFB-246 makes no solver source change and runs no GPU
+validation. It packages the accepted HFB-244/HFB-245 large even-even D1S no-Coulomb stream4 envelope into a concise
+publication-evidence artifact, including validation commit `07e31aa5feb2f7310f3d9f430d96ad0cb74223b5`, executable SHA
+`e0cbed3d7ae5c0562d521de8051f81a46a740a06ef406db44ec62b6f94dde789`, audit-run paths, strict fresh-reference row parity,
+final observable/component parity, finite-range component parity, timing, memory/utilization, H2D/D2H totals and top labels,
+and clean fatal/NaN/CUDA/cuSOLVER/cuBLAS scans. Zr100 is summarized as `46/46` row-clean with no first diff, CPU/GPU
+`565.3 s`/`193.4 s` (`2.923x`), final observable max diff `1.0e-06`, finite-range direct/exchange/total/pairing clean,
+memory `3407-5439 MiB`, and H2D/D2H `2.336/2.696 MiB`. Sn120 is summarized as solver-clean and manual fresh-reference
+row-clean (`94/94`, no first diff) despite the known archived-reference runner caveat (`94/96 row_status=1`), with CPU/GPU
+`1100.6 s`/`349.0 s` (`3.153x`), final observable max diff `2.052e-06`, finite-range direct/total/pairing clean with
+exchange `1.0e-06`, memory `3413-5448 MiB`, and H2D/D2H `2.419/3.551 MiB`. The package is explicitly limited to the
+HFB-244 scoped large-D1S envelope. It does not complete HFB-108, claim full all-Gogny publication readiness, claim default
+promotion, or generalize to small-D1S, Coulomb, blocking/WEL, restart/READ, non-D1S, finite-temperature, projection/THO,
+constraints/fission, fallback, final-only, debug-shadow, oracle, clean-final-only, or row-failing workflows.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

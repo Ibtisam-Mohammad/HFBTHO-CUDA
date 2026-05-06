@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-246",
+  "title": "Package scoped large-D1S publication evidence",
+  "created_utc": "2026-05-06T14:19:11Z",
+  "classification": "scoped_large_d1s_publication_evidence_package",
+  "source_changes": "none",
+  "gpu_validation_run": false,
+  "full_hfb108_campaign_run": false,
+  "hfb108_completion": false,
+  "all_gogny_publication_readiness": false,
+  "default_promotion": false,
+  "packaged_from": {
+    "scope_contract": "metadata/hfb244_scoped_large_d1s_publication_envelope.json",
+    "validation_evidence": "metadata/hfb245_scoped_large_d1s_publication_validation.json",
+    "validation_commit": "07e31aa5feb2f7310f3d9f430d96ad0cb74223b5",
+    "validation_executable_sha256": "e0cbed3d7ae5c0562d521de8051f81a46a740a06ef406db44ec62b6f94dde789",
+    "validation_library_hashes": {
+      "code/src/libhfbtho.a": "b004550b413fc9d8faecefe3d2cac07bd54c684242942648cd49d037443fc703",
+      "code/src/libhfbtho.so": "41ab4f4add665b89a65276dc9a4766f8ab07cf93d1164fe08203905334d95a67"
+    }
+  },
+  "scope_boundary": {
+    "accepted_claim": "Only the HFB-244 scoped large even-even D1S no-Coulomb stream4 envelope is packaged as accepted current-source evidence.",
+    "included_cases": [
+      "zr100_n20_gogny_nocoul",
+      "sn120_n20_gogny_data"
+    ],
+    "profile": "stream4-fast-large-candidate",
+    "gate": "HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1",
+    "fresh_reference_required": true,
+    "not_claimed": [
+      "HFB-108 completion",
+      "full all-Gogny publication readiness",
+      "default GPU promotion",
+      "small-D1S promotion",
+      "Coulomb promotion",
+      "blocking or WEL promotion",
+      "restart or READ promotion",
+      "non-D1S force-family promotion",
+      "finite-temperature or weak-pairing promotion",
+      "projection, THO, constraints, fission, neck, fallback, final-only, debug-shadow, oracle, clean-final-only, or row-failing promotion"
+    ]
+  },
+  "case_evidence": {
+    "zr100_n20_gogny_nocoul": {
+      "audit_paths": {
+        "cpu_reference": "audit_runs/hfb245_zr100_cpu_20260506/cpu-gogny/zr100_n20_gogny_nocoul",
+        "gpu_candidate": "audit_runs/hfb245_zr100_stream4_20260506/gpu-large-device-expect-audit/zr100_n20_gogny_nocoul",
+        "reference_catalog": "/tmp/hfb245_zr100_reference_catalog.json"
+      },
+      "commands": {
+        "cpu_reference": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case zr100_n20_gogny_nocoul --mode cpu-gogny --output-root audit_runs/hfb245_zr100_cpu_20260506",
+        "gpu_candidate": "python3 tools/gpu_serial_run.py --name hfb245-zr100-stream4 -- env HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --reference-catalog /tmp/hfb245_zr100_reference_catalog.json --output-root audit_runs/hfb245_zr100_stream4_20260506"
+      },
+      "correctness": {
+        "solver_clean": true,
+        "strict_rows": "46/46",
+        "row_status": 0,
+        "first_diff": "none",
+        "tail_match": true,
+        "final_observable_max_abs_diff": 1.0e-06,
+        "finite_range_direct_max_abs_diff": 0.0,
+        "finite_range_exchange_max_abs_diff": 0.0,
+        "finite_range_total_max_abs_diff": 0.0,
+        "finite_range_pairing_max_abs_diff": 0.0,
+        "lambda_ala_max_abs_diff": 0.0,
+        "lambda_alast_max_abs_diff": 0.0
+      },
+      "performance_and_residency": {
+        "cpu_elapsed_sec": 565.3,
+        "gpu_elapsed_sec": 193.4,
+        "speedup_vs_cpu": 2.923,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 91.0,
+        "gpu_mean_util_pct": 88.4,
+        "gpu_max_util_pct": 100,
+        "gpu_memory_mib": {
+          "min": 3407,
+          "max": 5439,
+          "delta": 2032
+        },
+        "h2d_mib": 2.336,
+        "d2h_mib": 2.696,
+        "top_transfer_labels": [
+          "H2D:gamdel.brin_cpu_mix:2.2MiB/1x",
+          "D2H:gamdel.brout_no_mixing:2.2MiB/1x",
+          "D2H:hfbdiag.alast_last_bound_metadata:0.1MiB/9x"
+        ],
+        "residency_summary": "HFB-220 mirror-none transfer shape is preserved; repeated hot-loop densit.ro traffic is absent and remaining top labels are one-shot gamdel seed/final plus bounded hfbdiag metadata."
+      }
+    },
+    "sn120_n20_gogny_data": {
+      "audit_paths": {
+        "cpu_reference": "audit_runs/hfb245_sn120_cpu_20260506/cpu-gogny/sn120_n20_gogny_data",
+        "gpu_candidate": "audit_runs/hfb245_sn120_stream4_20260506/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+        "reference_catalog": "/tmp/hfb245_sn120_reference_catalog.json"
+      },
+      "commands": {
+        "cpu_reference": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case sn120_n20_gogny_data --mode cpu-gogny --output-root audit_runs/hfb245_sn120_cpu_20260506",
+        "gpu_candidate": "python3 tools/gpu_serial_run.py --name hfb245-sn120-stream4 -- env HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case sn120_n20_gogny_data --profile stream4-fast-large-candidate --reference-catalog /tmp/hfb245_sn120_reference_catalog.json --output-root audit_runs/hfb245_sn120_stream4_20260506"
+      },
+      "correctness": {
+        "solver_clean": true,
+        "runner_archived_reference_rows": "94/96 row_status=1",
+        "manual_fresh_reference_rows": "94/94",
+        "manual_fresh_reference_status": 0,
+        "first_diff": "none",
+        "tail_match": true,
+        "final_observable_max_abs_diff": 2.052e-06,
+        "finite_range_direct_max_abs_diff": 0.0,
+        "finite_range_exchange_max_abs_diff": 1.0e-06,
+        "finite_range_total_max_abs_diff": 0.0,
+        "finite_range_pairing_max_abs_diff": 0.0,
+        "lambda_ala_max_abs_diff": 0.0,
+        "lambda_alast_max_abs_diff": 0.0
+      },
+      "archived_reference_caveat": {
+        "status": "manual_fresh_reference_acceptance_required",
+        "runner_reference_root": "data/outputs/reference_extracted/run_000014",
+        "fresh_reference_root": "audit_runs/hfb245_sn120_cpu_20260506/cpu-gogny",
+        "reason": "The manifest-level Sn120 archived reference still takes precedence over the temporary catalog in campaign mode, so the packaged row acceptance uses the manual fresh-reference comparison against the HFB-245 CPU output."
+      },
+      "performance_and_residency": {
+        "cpu_elapsed_sec": 1100.6,
+        "gpu_elapsed_sec": 349.0,
+        "speedup_vs_cpu": 3.153,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 94.7,
+        "gpu_mean_util_pct": 92.9,
+        "gpu_max_util_pct": 100,
+        "gpu_memory_mib": {
+          "min": 3413,
+          "max": 5448,
+          "delta": 2035
+        },
+        "h2d_mib": 2.419,
+        "d2h_mib": 3.551,
+        "top_transfer_labels": [
+          "H2D:gamdel.brin_cpu_mix:2.2MiB/1x",
+          "D2H:gamdel.brout_no_mixing:2.2MiB/1x",
+          "D2H:hfbdiag.alast_last_bound_metadata:0.9MiB/69x"
+        ],
+        "residency_summary": "HFB-220 mirror-none transfer shape is preserved; repeated hot-loop densit.ro traffic is absent and remaining top labels are one-shot gamdel seed/final plus bounded hfbdiag metadata."
+      }
+    }
+  },
+  "marker_scan": {
+    "command": "rg -n \"FATAL|fatal|NaN|CUDA Error|cuSolver error|CUSOLVER_STATUS|CUBLAS_STATUS|Traceback|segmentation|SIG\" audit_runs/hfb245_zr100_cpu_20260506 audit_runs/hfb245_zr100_stream4_20260506 audit_runs/hfb245_sn120_cpu_20260506 audit_runs/hfb245_sn120_stream4_20260506 || true",
+    "fatal_nan_cuda_cusolver_cublas_traceback_signal_markers": 0
+  },
+  "package_summary": {
+    "accepted": true,
+    "correctness": "Zr100 and Sn120 are solver-clean, strict-row/tail clean against fresh current-source CPU references, final-observable/component clean, finite-range component clean, convergence-tail clean, and marker-clean within the HFB-244 scope.",
+    "performance": "Zr100 records 2.923x GPU speedup and Sn120 records 3.153x GPU speedup versus their fresh current-source CPU references.",
+    "transfer_residency": "The guarded HFB-220 mirror-none large-D1S path removes repeated hot-loop densit.ro D2H; remaining top labels are one-shot gamdel seed/final and bounded hfbdiag metadata.",
+    "claim_boundary": "This is a scoped publication-evidence package only. It is not HFB-108 completion, full all-Gogny publication readiness, default promotion, or promotion evidence for any excluded workflow."
+  },
+  "validation": {
+    "json_validation": "passed: python3 -m json.tool metadata/hfb246_scoped_large_d1s_publication_evidence_package.json and metadata/gogny_capability_ledger.json",
+    "git_diff_check": "passed",
+    "gpu_validation": "not run; evidence packaging only with no solver source or instrumentation changes",
+    "build": "not run; no source changes"
+  },
+  "commands": [
+    "git status --short && git rev-parse HEAD",
+    "sed -n '1,220p' metadata/hfb245_scoped_large_d1s_publication_validation.json",
+    "sed -n '1,220p' metadata/hfb244_scoped_large_d1s_publication_envelope.json",
+    "rg -n 'publication_promotion_gate|large_d1s|HFB-245|HFB-244' metadata/gogny_capability_ledger.json",
+    "python3 -m json.tool metadata/hfb246_scoped_large_d1s_publication_evidence_package.json >/dev/null",
+    "python3 -m json.tool metadata/gogny_capability_ledger.json >/dev/null",
+    "git diff --check"
+  ]
+}
