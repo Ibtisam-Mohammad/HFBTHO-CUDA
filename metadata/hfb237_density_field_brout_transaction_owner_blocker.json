@@ -1,0 +1,233 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-237",
+  "title": "Implement small-D1S density-field-brout transaction owner",
+  "created_utc": "2026-05-06T13:03:00Z",
+  "classification": "density_field_brout_transaction_owner_rejected_next_qp_density_input_owner",
+  "case": "cr50_d1s_n08_nocoul",
+  "starting_commit": "eeb198e2f2e356210b480c18f5d2507c80b9a8d7",
+  "source_changes": [],
+  "generated_binary_restored_before_commit": true,
+  "source_hash_context": {
+    "git_commit_at_validation": "eeb198e2f2e356210b480c18f5d2507c80b9a8d7",
+    "executable_sha256_before_build": "508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1",
+    "executable_sha256_after_build": "24ca82b9e7ff2078ec6de8147dbefd8eb40737e23651487e70827adb4fccdecc"
+  },
+  "scope": {
+    "transaction_stage": "density, local field, gamdel, and packed brout(1) publication before residual/xmix/Broyden",
+    "trace_window_iterations": [
+      27,
+      28,
+      29,
+      30
+    ],
+    "packed_residual_index": 1,
+    "density_point_ihli": 81,
+    "basis_mapping": {
+      "lane": "n_ph",
+      "block": 1,
+      "n1": 1,
+      "n2": 1,
+      "same_up": true
+    },
+    "default_off_gates_used": [
+      "HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_SCAFFOLD=1",
+      "HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1",
+      "HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE=1",
+      "HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1",
+      "HFBTHO_GOGNY_DENSIT_POINT_TRACE=1",
+      "HFBTHO_GOGNY_XMIX_TRACE=1"
+    ],
+    "arithmetic_or_policy_changes": false
+  },
+  "commands": {
+    "initial_status": "git status --short && git rev-parse HEAD",
+    "diff_check_and_build": "git diff --check && make -C code/src all USE_GPU=1 -B",
+    "cpu_reference": "env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_SCAFFOLD=1 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=27 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=30 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_START=26 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_END=30 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_IDX=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=27 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=1 HFBTHO_GOGNY_DENSIT_POINT_TRACE=1 HFBTHO_GOGNY_DENSIT_POINT_TRACE_START=27 HFBTHO_GOGNY_DENSIT_POINT_TRACE_END=30 HFBTHO_GOGNY_DENSITY_POINT_IHLI=81 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=27 HFBTHO_GOGNY_XMIX_TRACE_END=30 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb237_cr50_cpu_density_field_brout_20260506 --timeout-sec 300",
+    "gpu_candidate": "python3 tools/gpu_serial_run.py --name hfb237-cr50-density-field-brout -- env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_SCAFFOLD=1 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=27 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=30 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_START=26 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_END=30 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_IDX=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=27 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=30 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=1 HFBTHO_GOGNY_DENSIT_POINT_TRACE=1 HFBTHO_GOGNY_DENSIT_POINT_TRACE_START=27 HFBTHO_GOGNY_DENSIT_POINT_TRACE_END=30 HFBTHO_GOGNY_DENSITY_POINT_IHLI=81 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=27 HFBTHO_GOGNY_XMIX_TRACE_END=30 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb237_cr50_gpu_density_field_brout_20260506 --reference-root audit_runs/hfb237_cr50_cpu_density_field_brout_20260506 --timeout-sec 300",
+    "final_observable_compare": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb237_cr50_cpu_density_field_brout_20260506/cpu-gogny/cr50_d1s_n08_nocoul/thoout.dat --run gpu=audit_runs/hfb237_cr50_gpu_density_field_brout_20260506/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat",
+    "manual_row_compare": "compare hfbtho.out row lines with the two timing columns removed",
+    "marker_scan": "rg -ni \"fatal|(^|[^a-z])nan([^a-z]|$)|cuda|cusolver|cublas\" audit_runs/hfb237_cr50_*_density_field_brout_20260506/**/{run.log,stderr.log,summary.tsv}"
+  },
+  "validation_results": {
+    "diff_check": "passed",
+    "build": "passed with existing CUDA unused-variable warnings",
+    "planner_profiles": "not rerun; HFB-237 made no solver/source changes",
+    "validation_hygiene": "not rerun; HFB-237 made no solver/source changes",
+    "cpu_reference": {
+      "run_dir": "audit_runs/hfb237_cr50_cpu_density_field_brout_20260506/cpu-gogny/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.3,
+      "energy": -542.724908,
+      "rows": 62,
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "gpu_shape": "tiny_bursts"
+    },
+    "gpu_candidate": {
+      "run_dir": "audit_runs/hfb237_cr50_gpu_density_field_brout_20260506/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 19.9,
+      "energy": -542.724909,
+      "rows": 68,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.4,
+      "gpu_mean_util_pct": 68.8,
+      "gpu_max_util_pct": 78,
+      "gpu_memory_mib_range": [
+        3449,
+        3657
+      ],
+      "gpu_memory_delta_mib": 208,
+      "transfer_h2d_mib": 0.184,
+      "transfer_d2h_mib": 18.311,
+      "top_transfer_labels": [
+        "D2H:densit.ro:1.7MiB/68x",
+        "D2H:densit.tau:1.7MiB/68x",
+        "D2H:densit.dro:1.7MiB/68x"
+      ]
+    },
+    "final_observable_component_compare": {
+      "overall_max_abs_diff_vs_cpu": 1.0e-06,
+      "total_energy_diff": 1.0e-06,
+      "lambda_ala_max_diff": 0.0,
+      "lambda_alast_max_diff": 0.0,
+      "finite_range_direct_diff": 0.0,
+      "finite_range_exchange_diff": 0.0,
+      "finite_range_total_diff": 0.0,
+      "finite_range_pairing_diff": 0.0
+    },
+    "row_tail_compare": {
+      "status": "strict_row_rejected",
+      "manual_compare_method": "hfbtho.out row lines with timing columns removed",
+      "first_physics_tail_diff": {
+        "row": "29B",
+        "cpu": "29B 0.00000000 0.20 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+        "gpu": "29B 0.00000000 0.22 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870"
+      },
+      "cpu_rows": 61,
+      "gpu_rows": 67,
+      "cpu_tail": "60B then 60N",
+      "gpu_tail": "66B then 66N"
+    },
+    "marker_scan": {
+      "fatal_nan_cuda_cusolver_cublas_status": "clean; only summary.tsv placeholder energy_diff nan rows matched the regex"
+    }
+  },
+  "transaction_stage_findings": {
+    "iteration_29": {
+      "density_terms_gpu_minus_cpu": {
+        "ro_n": 2.220e-13,
+        "ro_p": -6.782e-13,
+        "rho0": -4.562e-13,
+        "rho1": 9.002e-13,
+        "tau_n": 5.088e-13,
+        "tau_p": -4.918e-13,
+        "dro_n": 1.584e-13,
+        "dro_p": 2.537e-13,
+        "dj_n": -3.251e-14,
+        "dj_p": 2.137e-13,
+        "dj0": 1.812e-13,
+        "dj1": -2.463e-13
+      },
+      "local_field_terms": {
+        "term_vn_cpu": 104.26533970685948,
+        "term_vn_gpu": 104.26533970619627,
+        "term_vn_delta_gpu_minus_cpu": -6.632e-10,
+        "rhorho_delta_gpu_minus_cpu": -6.335e-10,
+        "rhonablaj_delta_gpu_minus_cpu": -2.972e-11,
+        "postlocal_delta_gpu_minus_cpu": -1.542e-15
+      },
+      "local_pack": {
+        "sum_i0_cpu": 114.08121669199016,
+        "sum_i0_gpu": 114.081216691327,
+        "sum_i0_delta_gpu_minus_cpu": -6.632e-10,
+        "sum_i1_delta_gpu_minus_cpu": 1.106e-10,
+        "vhbn_delta_gpu_minus_cpu": 0.0,
+        "vhbp_delta_gpu_minus_cpu": 0.0,
+        "after_local_brout_delta_gpu_minus_cpu": -6.633e-10,
+        "brin_delta_gpu_minus_cpu": -2.086e-10,
+        "residual_delta_gpu_minus_cpu": -4.547e-10
+      },
+      "after_gamdel_pre_broyden": {
+        "brout_cpu": -55.36527695931093,
+        "brout_gpu": -55.365276960585405,
+        "brout_delta_gpu_minus_cpu": -1.274e-09,
+        "brin_cpu": -55.365276962969936,
+        "brin_gpu": -55.36527696317856,
+        "brin_delta_gpu_minus_cpu": -2.086e-10,
+        "residual_cpu": 3.659003766642854e-09,
+        "residual_gpu": 2.593154135865916e-09,
+        "residual_delta_gpu_minus_cpu": -1.066e-09,
+        "gogny_increment_delta_gpu_minus_cpu": -6.111e-10
+      },
+      "handoff_markers": {
+        "brout_d2h": false,
+        "brin_h2d": false,
+        "fields_device": true,
+        "brin_ready": true
+      }
+    },
+    "iteration_30": {
+      "density_terms_gpu_minus_cpu": {
+        "ro_n": 1.389e-12,
+        "ro_p": -3.423e-12,
+        "rho0": -2.034e-12,
+        "rho1": 4.812e-12,
+        "tau_n": 3.056e-12,
+        "tau_p": -2.343e-12,
+        "dj1": -1.515e-12
+      },
+      "local_field_terms": {
+        "term_vn_delta_gpu_minus_cpu": -3.298e-09,
+        "rhorho_delta_gpu_minus_cpu": -3.140e-09,
+        "rhonablaj_delta_gpu_minus_cpu": -1.570e-10,
+        "postlocal_delta_gpu_minus_cpu": 4.521e-15
+      },
+      "local_pack": {
+        "sum_i0_delta_gpu_minus_cpu": -3.297e-09,
+        "after_local_brout_delta_gpu_minus_cpu": -3.297e-09
+      },
+      "after_gamdel_pre_broyden": {
+        "brout_delta_gpu_minus_cpu": -6.866e-09,
+        "brin_delta_gpu_minus_cpu": -1.319e-09,
+        "residual_delta_gpu_minus_cpu": -5.548e-09,
+        "gogny_increment_delta_gpu_minus_cpu": -3.569e-09
+      },
+      "handoff_markers": {
+        "brout_d2h": false,
+        "brin_h2d": false
+      }
+    }
+  },
+  "source_localization": {
+    "accepted": false,
+    "outcome": "split_next_owner",
+    "rejected_local_owners": [
+      "local density mirror or density-kernel substitution",
+      "local field algebra repair",
+      "local pack geometry repair",
+      "finite-range/Gogny same-state formula or indexing repair",
+      "brout/brin host-device handoff repair",
+      "residual/si, xmix policy, and Broyden arithmetic repair"
+    ],
+    "reason": "The traced density buffers at ihli=81 are already on the divergent near-floor GPU trajectory before local field and gamdel publication. Local EDF and pack consume those density values coherently, with term_vn/rhorho carrying the density delta into brout(1), and gamdel further amplifying the same cross-trajectory delta. There is no brout D2H or brin H2D sync at the point, and HFB-236 showed the authoritative resident next-brin seed is CPU-compatible. A local HFB-237 repair would require CPU density, field, brout, or trajectory substitution forbidden by HFB-227.",
+    "next_owner": {
+      "linear_issue": "HFB-238",
+      "linear_issue_id": "c5a350c3-8b4f-4438-b991-fee7f2104dee",
+      "suggested_issue_title": "Implement small-D1S source-authoritative QP-density transaction input owner",
+      "scope": "Trace or own the QP-density transaction input package feeding densit at ihli=81 for iterations 27-30 / packed residual index 1, including resident QP amplitudes, block raw-shape contributions, piu-normalization inputs, and cross-epoch ordering tied to the HFB-233 scaffold and HFB-236 device brin seed."
+    }
+  },
+  "promotion_claims": {
+    "strict_row_repair": false,
+    "speedup": false,
+    "default_promotion": false,
+    "hfb108_completion": false,
+    "publication_readiness": false,
+    "broad_gogny_readiness": false
+  }
+}

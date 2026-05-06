@@ -1271,6 +1271,28 @@ back to local residual/`si`, same-state `brout`, local density/field/pack, Broyd
 scalar tuple repair would duplicate rejected paths under HFB-227. HFB-236 accepts no strict-row repair, transfer reduction,
 speedup, default promotion, HFB-108 completion, broad Gogny readiness, or publication readiness.
 
+2026-05-06 HFB-237 small-D1S density-field-`brout` transaction owner blocker: tracked machine-readable evidence is in
+`metadata/hfb237_density_field_brout_transaction_owner_blocker.json`. HFB-237 makes no solver source change and uses the
+existing default-off HFB-233 transaction scaffold, HFB-236 seed-owner trace, HFB-117/HFB-127 residual/density/field traces,
+and current-source CPU/GPU validation for Cr50 small-D1S no-Coulomb iterations `27-30`, packed residual index `1`, and
+density point `ihli=81`. The source build passed `git diff --check` and GPU build (`hfbtho_gpu` sha256
+`24ca82b9e7ff2078ec6de8147dbefd8eb40737e23651487e70827adb4fccdecc`) with existing CUDA unused-variable warnings. The
+fresh CPU reference was solver-clean (`6.3 s`, `62` rows, zero transfers); the serialized GPU diagnostic was solver-clean
+and final-observable/component clean (`19.9 s`, final observable max diff `1.0e-06`, finite-range direct/exchange/total/
+pairing clean, H2D/D2H `0.184/18.311 MiB`, sustained GPU, no fatal/NaN/CUDA/cuSOLVER markers) but remains strict-row
+rejected at row `29B` with CPU xmix `0.20` versus GPU xmix `0.22`.
+
+The discriminator rejects a local density/field/gamdel/`brout(1)` implementation owner. At iter `29`, resident density
+terms at `ihli=81` are already on a different near-floor trajectory (`rho1` delta `+9.002e-13`, `ro_p` delta
+`-6.782e-13`), local EDF faithfully maps that into `term_vn` delta `-6.632e-10` dominated by `rhorho` delta
+`-6.335e-10`, local pack maps it into `sum_i0` delta `-6.632e-10`, and after-gamdel `brout(1)` delta is `-1.274e-09`
+with no `brout_d2h` or `brin_h2d` handoff. HFB-236 already showed the authoritative resident next-`brin` seed is
+CPU-compatible, so this is not a stale brin sync. A local HFB-237 repair would require CPU density, field, `brout`, or
+trajectory substitution forbidden by HFB-227. HFB-237 creates exactly one Ready follow-up, HFB-238 (`Implement small-D1S
+source-authoritative QP-density transaction input owner`), to own the resident QP-density input package feeding `densit`
+before the density/field/`brout` stage. HFB-237 accepts no strict-row repair, transfer reduction, speedup, default
+promotion, HFB-108 completion, broad Gogny readiness, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
