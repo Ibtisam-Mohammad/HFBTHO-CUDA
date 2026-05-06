@@ -827,6 +827,21 @@ source value that remains circular. HFB-210 changed no solver code and ran no GP
 default-promotion, GPU-resident blocking readiness, HFB-91 completion, HFB-108 progress, broad campaign, or
 publication-readiness claim is accepted.
 
+2026-05-06 HFB-211 Cr51 selected-state/current-lambda source-authority blocker: tracked machine-readable evidence is in
+`metadata/hfb211_selected_state_trajectory_blocker.json`. HFB-211 made no solver change and did not rerun GPU validation.
+Source inspection confirms the resident density consumer uploads `blocked_k0` directly from current `blo123d`, while
+`blo123d` is reset at HFBdiag inner-loop entry and republished only after the same active selected-state/current-lambda
+trajectory chooses `k0`. The HFB-209 trace remains the active evidence: the first resident density call feeding row `1B`
+uses `keyblo_n=1`, `blocked_state_n=1`, `blocked_k0_n=1` and produces `ro_n=0.17120054950093652`; the later CPU selected
+blocked-state control uses `state_n=2` and has roundoff-clean CPU-vs-device density shadow. Existing logs show the first
+opt-in selected gate is `iter=1 inner=20 block=4 state=1` under device-owned scoring, while the CPU reference's first
+printed blocking line uses `block=4 state=2`. A local HFB-211 repair would have to inject a CPU-compatible selected
+blocking/current-lambda tuple before the resident density boundary, but that tuple is produced by the CPU trajectory itself;
+copying it would be CPU DSYEVD/source or downstream tuple substitution. Therefore HFB-211 records a blocker instead of
+patching density, field, pack, row-energy, convergence, or Broyden consumers. No speedup, strict-row, default-promotion,
+GPU-resident blocking readiness, HFB-91 completion, HFB-108 progress, broad campaign, or publication-readiness claim is
+accepted.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

@@ -1,0 +1,122 @@
+{
+  "issue": "HFB-211",
+  "title": "Implement Cr51 blocking selected-state current-lambda trajectory owner",
+  "created_utc": "2026-05-06T07:18:00Z",
+  "outcome": "blocked_source_authority_cycle",
+  "classification": "selected-state/current-lambda trajectory is the first resident density owner, but no bounded legal producer was found under HFB-211 constraints",
+  "source_base_commit": "1d0fc22940ddf2ca284fbc4e017cc17f833f1cf1",
+  "inputs": [
+    "metadata/hfb209_density_state_trajectory_blocker.json",
+    "metadata/hfb208_local_field_parity_density_source.json",
+    "metadata/hfb207_field_buffer_owner_trace.json",
+    "metadata/hfb206_prepack_field_mirror_blocker.json",
+    "metadata/hfb164_current_lambda_prefill_blocker.json",
+    "metadata/hfb165_coherent_wel_trajectory_blocker.json",
+    "metadata/hfb167_cr51_wel_source_authority_policy.json",
+    "metadata/hfb210_cr51_selected_state_trajectory_decision.json"
+  ],
+  "row_1b_anchor": {
+    "packed_idx": 2215,
+    "lane": "p_ph",
+    "local_idx": 882,
+    "block": 5,
+    "n1": 1,
+    "n2": 1,
+    "ihli": 201
+  },
+  "source_path": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "3026-3054",
+      "summary": "Each HFBdiag inner loop starts from the current host scalar trajectory (`al=ala(it)`, `al_ref_hfb=al`) and resets `blo123d(it)=0` before the selected blocking state is recomputed."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "4838-4840",
+      "summary": "The active selected blocked state is published by the HFBdiag/overlap trajectory through `blo123d(it)=k0` and `blo123(keyblo(it),it)=k0`; this is downstream of the selected-state scoring/current-lambda path."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "5885-5960",
+      "summary": "The active tuple/lambda-history stores consume `blok1k2d`, `blo123d`, `al_ref_hfb`, `al`, and HFBdiag-produced scalar arrays after the selected trajectory has already chosen `k0`."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "6328-6332",
+      "summary": "`ala(it)` is updated after ALambda/current-lambda consumption; using this later state as a pre-density source would be circular."
+    },
+    {
+      "path": "code/src/hfbtho_densit_gpu.f90",
+      "lines": "234-245",
+      "summary": "The resident density path uploads `blocked_k0` directly from current `blo123d(it)` for the selected blocked block."
+    },
+    {
+      "path": "code/src/hfbtho_densit_gpu.f90",
+      "lines": "520-566",
+      "summary": "`compute_densit_gpu` traces and then launches `gpu_launch_densit` with the uploaded `d_blocked_k0`; density, field, and pack consumers are downstream of the selected-state trajectory."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "17636-17675",
+      "summary": "`requested_blocked_level` can seed the specific blocking block/state from host HFB candidates, but it is not a first-authoritative resident selected-state/current-lambda producer for the active WEL trajectory."
+    }
+  ],
+  "trace_values": {
+    "hfb209_first_resident_density_call": {
+      "iter": 1,
+      "densit_call": 1,
+      "keyblo_n": 1,
+      "blocked_state_n": 1,
+      "blocked_k0_n": 1,
+      "resident_ro_n": 0.17120054950093652,
+      "resident_tau_n": 0.20306675895987605,
+      "resident_dro_n": -0.25846763982826959,
+      "resident_dj_n": 0.00011790503345484004,
+      "resident_ro_p": 0.15168886561220191
+    },
+    "hfb209_later_cpu_selected_density_control": {
+      "iter": 38,
+      "keyblo_n": 1,
+      "blocked_state_n": 2,
+      "host_final_n": 0.08783257595616775,
+      "device_final_n": 0.08783257595702797,
+      "delta_final_n": 8.602146772673791e-13,
+      "delta_final_p": 6.442762989777862e-13
+    },
+    "selected_state_log_transition": {
+      "first_opt_in_selected_gate": "audit_runs/hfb209_cr51_density_terms_20260506/gpu-audit/cr51_d1s_n08_blockn_specific/run.log:[BLOCK_RESTART_QP_GATE] iter=1 it=1 inner=20 ib=4 keyblo=1 state=1 eqp=1.23140093 dqpe=-1.22204e-06 ovlp=0.72035660 reason=device_owned_block_gpu_scoring_authoritative",
+      "later_opt_in_selected_gate": "state=2 appears starting at iter=3 and stays on the opt-in resident trajectory, but that does not provide a legal pre-row-1B source for the first resident density boundary.",
+      "cpu_reference_first_blocking_line": "audit_runs/hfb206_cr51_cpu_20260506/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat first printed blocking line uses block=4 state=2 Eqp=3.81763009 Dqpe=1.23301289 Ovlp=0.95126669"
+    }
+  },
+  "source_authority_result": {
+    "first_value_without_legal_resident_source": "CPU-compatible pre-density selected blocking/current-lambda trajectory state for row 1B, including `blo123d`/`blocked_k0` and the matching incoming `al/al_ref_hfb`/HFBdiag scalar tuple.",
+    "why_local_repair_is_circular": [
+      "`compute_densit_gpu` can only consume the current `blo123d` selected by the same active HFBdiag/current-lambda trajectory.",
+      "The CPU-compatible selected state and lambda/scalar tuple are produced by the CPU trajectory itself; copying them into the resident path would be CPU DSYEVD/source or downstream tuple substitution.",
+      "Forcing a later CPU selected density state into row 1B would bypass the source-authoritative HFBdiag/overlap/current-lambda owner and would violate the HFB-211 constraints.",
+      "Density arithmetic, local-field algebra, pack geometry, finite-range/Gogny accumulation, incoming brin, and Broyden were already localized downstream by HFB-206 through HFB-209."
+    ],
+    "bounded_repair_found": false,
+    "safe_next_action": "A future path requires an explicit methodology/source-authority decision that either relaxes one named source constraint or authorizes a larger resident HFBdiag selected-state/current-lambda trajectory redesign. HFB-211 should not patch density, field, pack, row energy, convergence, or Broyden consumers."
+  },
+  "validation": {
+    "git_status_before": "clean at 1d0fc22940ddf2ca284fbc4e017cc17f833f1cf1",
+    "source_changes": "none",
+    "gpu_validation": "not rerun; HFB-211 source inspection proved the local selected-state density repair would require a forbidden source substitution, and the user explicitly requested not to rerun the same full validation stack yet",
+    "json_validation": [
+      "python3 -m json.tool metadata/hfb211_selected_state_trajectory_blocker.json",
+      "python3 -m json.tool metadata/gogny_capability_ledger.json"
+    ],
+    "diff_check": "git diff --check"
+  },
+  "claims": {
+    "speedup": false,
+    "strict_rows": false,
+    "default_promotion": false,
+    "hfb91_completion": false,
+    "hfb108_progress": false,
+    "gpu_resident_blocking_readiness": false,
+    "publication_readiness": false
+  }
+}

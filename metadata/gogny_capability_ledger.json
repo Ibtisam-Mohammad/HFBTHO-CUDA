@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-210",
-  "updated_utc": "2026-05-06T06:47:56Z",
+  "latest_issue": "HFB-211",
+  "updated_utc": "2026-05-06T07:18:00Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -383,6 +383,11 @@
     "metadata": "metadata/hfb210_cr51_selected_state_trajectory_decision.json",
     "classification": "bounded Cr51 blocking/WEL selected-state current-lambda trajectory implementation split authorized",
     "summary": "HFB-210 makes no solver change and runs no GPU validation. It reviews the HFB-209 density-state blocker with the parked HFB-164 through HFB-167 Cr51 selected-source/current-lambda chain. HFB-209 proved the first row-1B resident density mismatch is not resident QP mirror corruption or CUDA density arithmetic: the resident path is internally consistent for `keyblo_n=1`, `blocked_state_n=1`, `blocked_k0_n=1`, while a later CPU selected-state control uses `state_n=2` and is CPU-vs-device density-shadow clean. HFB-210 therefore authorizes exactly one bounded default-off implementation split, HFB-211 (`Implement Cr51 blocking selected-state current-lambda trajectory owner`), to own or source-localize the first-authoritative selected blocked-state/current-lambda/WEL trajectory feeding resident density before `gpu_launch_field_skyrme` and `gpu_launch_pack_skyrme`. The authorized boundary includes `blo123d`/`blocked_k0` metadata, incoming `al/al_ref_hfb`, resident HFBdiag/QP metadata, and the first row-1B density point (`packed_idx=2215`, `ihli=201`). It preserves prohibitions on host allhfb, broad full-column QP D2H, CPU DSYEVD shadow/source, CPU host density or field mirror substitution, downstream field/pack or tuple-store substitution, row-energy/convergence patches, and Broyden-only repairs. No speedup, strict-row, default-promotion, GPU-resident blocking readiness, HFB-91 completion, HFB-108 progress, broad campaign, or publication-readiness claim is accepted."
+  },
+  "latest_hfb211_evidence": {
+    "metadata": "metadata/hfb211_selected_state_trajectory_blocker.json",
+    "classification": "selected-state/current-lambda trajectory remains source-authority blocked under HFB-211 constraints",
+    "summary": "HFB-211 makes no solver change and does not rerun GPU validation. It source-maps the selected-state/current-lambda handoff authorized by HFB-210 and finds no bounded legal producer under the current constraints. In `code/src/hfbtho_solver.f90`, each HFBdiag inner loop starts with `al=ala(it)`, `al_ref_hfb=al`, then resets `blo123d(it)=0`; the active selected state is later republished as `blo123d(it)=k0` only after HFBdiag/overlap/current-lambda scoring. The active tuple/lambda-history stores consume that selected trajectory downstream, and `ala(it)` is updated only after ALambda/current-lambda consumption. In `code/src/hfbtho_densit_gpu.f90`, `compute_densit_gpu` uploads `blocked_k0` directly from current `blo123d` before `gpu_launch_densit`, so the density, local-field, pack, finite-range/Gogny, brin, and Broyden paths are downstream consumers. The HFB-209 values remain decisive for row `1B` packed idx `2215` (`p_ph`, local idx `882`, `ihli=201`): the first resident density call uses `keyblo_n=1`, `blocked_state_n=1`, `blocked_k0_n=1` and produces `ro_n=0.17120054950093652`, while the later CPU selected blocked-state control uses `state_n=2` and has roundoff-clean CPU-vs-device density shadow (`delta_final_n=8.6e-13`, `delta_final_p=6.4e-13`). Existing logs show the first opt-in selected gate is `iter=1 inner=20 block=4 state=1` under device-owned scoring, whereas the CPU reference's first printed blocking line uses `block=4 state=2`. A local repair would have to inject a CPU-compatible selected blocking/current-lambda tuple before resident density, but that tuple is produced by the CPU trajectory itself; using it would be CPU DSYEVD/source or downstream tuple substitution. HFB-211 therefore records a source-authority blocker and explicitly rejects density, field, pack, row-energy, convergence, or Broyden consumer patches for this evidence. No speedup, strict-row, default-promotion, GPU-resident blocking readiness, HFB-91 completion, HFB-108 progress, broad campaign, or publication-readiness claim is accepted."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",
