@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-224",
+  "title": "Implement small-D1S resident HFBdiag/QP piu-normalized feedback owner",
+  "created_utc": "2026-05-06T10:45:00Z",
+  "classification": "source_localized_blocker_no_legal_bounded_piu_feedback_repair",
+  "source_changes": "none",
+  "gpu_validation_run": false,
+  "full_hfb108_campaign_run": false,
+  "case": "cr50_d1s_n08_nocoul",
+  "requested_owner": {
+    "target": "resident producer feeding packed brout(1) through upstream HFBdiag/QP trajectory and piu normalization before Broyden",
+    "expected_mechanism": "replace host-owned density/QP feedback and iterative densit.ro/tau/dro D2H with a coherent resident producer/consumer path while preserving strict CPU physics",
+    "smallest_gate_if_implemented": "serialized cr50_d1s_n08_nocoul CPU/GPU same-reference validation with strict rows, clean tail, final observables/components, convergence, timing, memory, transfers, and marker scan"
+  },
+  "inputs": [
+    "metadata/hfb117_hfb108_publication_scope_reconciliation.json",
+    "metadata/hfb127_density_block_contribution_trace.json",
+    "metadata/hfb127_qp_reduction_allblocks_trace.json",
+    "metadata/hfb127_qp_solver_shadow_trace.json",
+    "metadata/hfb127_brin_weighted_trace.json",
+    "metadata/hfb216_small_d1s_scalar_trajectory_blocker.json",
+    "metadata/hfb217_hfb108_small_d1s_row_tail_policy.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json",
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_densit_gpu.f90"
+  ],
+  "source_path_findings": {
+    "gpu_density_and_piu": {
+      "path": "code/src/hfbtho_densit_gpu.f90",
+      "lines": "559-618",
+      "summary": "The GPU path launches resident density construction, reduces resident density columns with gpu_sum_density_columns, sets s_gpu=2*sum_ro, sd_gpu=4*sum_dro, then computes piu=2*tz/s_gpu and normalizes resident density in-place with gpu_normalize_density.",
+      "implication": "The piu used by resident density is already device-derived from the resident density sum. A local piu override would be a CPU trajectory substitution unless the upstream density/QP trajectory is also owned."
+    },
+    "cpu_density_and_piu": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "10411-10434",
+      "summary": "The CPU densit path computes s=2*Sum(ro), sd=4*Sum(dro), Sumnz=Abs(s-tz), DNFactor=tz/s, piu=2*tz/s, then scales the same density fields with wdcori/piu.",
+      "implication": "The CPU and GPU piu formulas are the same; HFB-127 localized the mismatch to the upstream nonlinear trajectory feeding raw density and normalization sums, not to a different piu algorithm."
+    },
+    "density_shadow_trace": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "10676-10730",
+      "summary": "Existing BLOCK_DEVICE_DENSITY_SHADOW and BLOCK_DENSITY_POINT/BLOCK_DENSITY_TERMS_POINT markers already emit host/device raw density, norm_s, piu, final density, rhorho, and point terms at the sampled mesh point.",
+      "implication": "HFB-224 does not need another local piu print to identify the sampled owner; the accepted HFB-127 artifacts already include raw, piu, and final-density decomposition."
+    },
+    "hfbdiag_scalar_metadata": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "5814-5859",
+      "summary": "The metadata-only device HFBdiag path reduces resident pn/eigen metadata with gpu_qp_static_zero_temp_metadata, sets sumnz=2*gpu_sum_pn-tz, eqpmin/klmax, and marks scalar metadata ready.",
+      "implication": "The scalar summary consumes already-published resident HFBdiag metadata. HFB-127's all-block accounting showed this is where cross-trajectory sum_pn drift appears, but HFB-127's same-input shadow shows the device publication is roundoff-clean for the exact resident brin matrix."
+    },
+    "hfbdiag_inner_loop": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "3043-3071",
+      "summary": "Each HFBdiag normalization loop starts from current ala/al_ref, resets sumnz, and marks QP scalar metadata dirty before solving and republishing metadata.",
+      "implication": "Changing the local current-lambda/scalar controller to force row-tail parity would be a convergence or row-policy patch, not a bounded resident producer repair."
+    }
+  },
+  "evidence_synthesis": {
+    "hfb127_density_block_contribution": {
+      "metadata": "metadata/hfb127_density_block_contribution_trace.json",
+      "accepted_findings": [
+        "Resident QP reconstruction reproduces the GPU density point to roundoff with max_abs_delta=5.551115e-17.",
+        "GPU density producer and field consumer match exactly for the sampled point.",
+        "Iteration-30 neutron ro drift is mostly raw block-shape amplitude drift; proton ro drift is dominated by piu normalization drift from delta_piu=-1.045e-10.",
+        "Density kernel arithmetic, density D2H corruption, local EDF algebra, Kpwi/Kqp metadata sums, and Broyden are excluded as first owners."
+      ]
+    },
+    "hfb127_qp_reduction_allblocks": {
+      "metadata": "metadata/hfb127_qp_reduction_allblocks_trace.json",
+      "accepted_findings": [
+        "All-block per-block sum_pn deltas reproduce the scalar sum_pn delta to near roundoff.",
+        "Dominant iteration-30 proton inner-20 blocks are ordinary blocks 8, 6, 4, and 2.",
+        "The apparent split is in per-block resident pn/eigen metadata accounting, not scalar aggregation."
+      ]
+    },
+    "hfb127_solver_shadow": {
+      "metadata": "metadata/hfb127_qp_solver_shadow_trace.json",
+      "accepted_findings": [
+        "CPU DSYEVD shadow of the exact resident device brin matrix reproduces device pn/eigen metadata to roundoff.",
+        "max_abs_pn_delta_max=3.1030733538273125e-14 and max_abs_eval_delta_max=2.5579538487363607e-13 over 704 records.",
+        "cuSOLVER/device metadata extraction for the sampled resident brin is not a repair target."
+      ]
+    },
+    "hfb127_brin_weighted": {
+      "metadata": "metadata/hfb127_brin_weighted_trace.json",
+      "accepted_findings": [
+        "CPU-run host brin and GPU-run resident device brin agree at aggregate, position-weighted, position-squared-weighted, and selected first/mid/last value levels across 1360 matched records.",
+        "Hidden brin input drift is not supported as a sampled first owner."
+      ]
+    },
+    "hfb216_blocker": {
+      "metadata": "metadata/hfb216_small_d1s_scalar_trajectory_blocker.json",
+      "accepted_findings": [
+        "No legal bounded local scalar/current-lambda repair exists under current constraints.",
+        "Changing scalar metadata summary or ALambda/current-lambda locally would be row-policy/convergence, CPU-source substitution, broad QP D2H restoration, or final-observable-only promotion."
+      ]
+    }
+  },
+  "decision": {
+    "implementation_attempted": false,
+    "accepted_patch": false,
+    "reason": "HFB-224's requested piu-normalized feedback owner is not a local source repair under current evidence. The resident piu normalizer already uses the same formula as CPU on resident density sums; the accepted traces show the mismatch is a cross-trajectory near-floor drift in the nonlinear HFBdiag/QP/current-lambda/density feedback loop, while same-input HFBdiag metadata and brin inputs are roundoff-clean. A bounded patch would have to force the CPU trajectory, restore broad host ownership, change row/convergence policy, or suppress evidence rather than own a first-authoritative resident producer.",
+    "not_rerun_reason": "No solver/source patch was made, and rerunning the cr50_d1s_n08_nocoul gate would duplicate the already rejected HFB-127/HFB-216 row-tail evidence without testing a new implementation.",
+    "hfb108_status": "remains Blocked; no publication readiness or default promotion is claimed"
+  },
+  "rejected_repair_classes": [
+    "overriding piu with CPU host normalization",
+    "forcing CPU host density or field mirrors into the authoritative device path",
+    "restoring host allhfb or broad full-column QP D2H",
+    "patching row energy, xmix, convergence, or tolerance policy",
+    "re-enabling HFBTHO_HFB113_SMALL_GOGNY_EXPECT",
+    "changing local scalar aggregation after same-input evidence",
+    "changing device HFBdiag/cuSOLVER metadata extraction after same-input shadow evidence",
+    "changing Broyden or local finite-range/Gogny accumulation"
+  ],
+  "next_narrower_owner": {
+    "implementation_owner_under_current_constraints": "none",
+    "methodology_or_redesign_owner": "A future methodology issue would have to authorize a larger nonlinear resident trajectory redesign that co-owns HFBdiag current-lambda history, resident brin/HFBdiag solve inputs, pn/eigen metadata publication, particle-number normalization, density feedback, and row-tail policy across iterations 27-30. That scope is broader than HFB-224 and must define how it avoids CPU-source substitution and row/convergence patching.",
+    "optional_diagnostic_only_if_reviewers_require": "A one-record full elementwise dump for the worst sampled row-tail HFBdiag block/inner step could be authorized by reviewers, but HFB-217 already decided this is not the next worker-owned requirement unless stronger elementwise evidence is explicitly requested."
+  },
+  "accepted_claims": {
+    "strict_rows": false,
+    "speedup": false,
+    "transfer_reduction": false,
+    "default_promotion": false,
+    "hfb108_completion": false,
+    "publication_readiness": false,
+    "broad_gogny_readiness": false
+  },
+  "commands": [
+    "git status --short",
+    "git rev-parse HEAD",
+    "python3 -m json.tool metadata/hfb117_hfb108_publication_scope_reconciliation.json",
+    "python3 -m json.tool metadata/hfb127_density_block_contribution_trace.json",
+    "python3 -m json.tool metadata/hfb127_qp_reduction_allblocks_trace.json",
+    "python3 -m json.tool metadata/hfb127_qp_solver_shadow_trace.json",
+    "python3 -m json.tool metadata/hfb127_brin_weighted_trace.json",
+    "python3 -m json.tool metadata/hfb216_small_d1s_scalar_trajectory_blocker.json",
+    "rg -n \"piu|alnorm|sum_pn|sumnz|raw_sumnz|GOGNY_QP|QP_REDUCTION|QP_PRODUCER|brin_weighted|HFBdiag|hfbdiag\\(|densit\\(\" code/src/hfbtho_solver.f90 code/src/hfbtho_densit_gpu.f90 code/src/hfbtho_gpu_kernels.cu code/src/hfbtho_gpu_state.f90",
+    "nl -ba code/src/hfbtho_densit_gpu.f90 | sed -n '530,630p;630,705p'",
+    "nl -ba code/src/hfbtho_solver.f90 | sed -n '3000,3075p;5220,5395p;5780,5865p;5940,6025p;6670,6705p'",
+    "nl -ba code/src/hfbtho_solver.f90 | sed -n '10405,10435p;10675,10730p;16090,16150p'"
+  ]
+}

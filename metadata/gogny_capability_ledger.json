@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-117",
-  "updated_utc": "2026-05-06T10:31:00Z",
+  "latest_issue": "HFB-224",
+  "updated_utc": "2026-05-06T10:45:00Z",
+  "latest_hfb224_evidence": {
+    "metadata": "metadata/hfb224_small_d1s_piu_feedback_owner_blocker.json",
+    "classification": "small-D1S piu-normalized HFBdiag/QP feedback owner blocked by source-localized evidence",
+    "summary": "HFB-224 makes no solver change and runs no GPU validation because current source and the accepted HFB-127/HFB-216 evidence show no legal bounded implementation for the requested Cr50 small-D1S piu-normalized feedback owner. The GPU path computes `piu=2*tz/s_gpu` from resident density sums after `gpu_launch_densit`, then normalizes resident density in place; the CPU `densit()` path computes the same `piu=2*tz/s` formula before scaling with `wdcori`. HFB-127 density-block evidence already excludes density-kernel arithmetic, density mirror corruption, local EDF algebra, local finite-range/Gogny accumulation, Kpwi/Kqp metadata sums, and Broyden as sampled first owners: resident QP reconstruction reproduces the GPU density point to roundoff and the GPU density producer exactly matches the field consumer. HFB-127 all-block accounting localizes cross-run scalar drift to ordinary proton blocks 2/4/6/8, but the same-input CPU DSYEVD shadow reproduces resident device pn/eigen metadata to roundoff and the brin-weighted trace closes aggregate/position-weighted brin input drift. The remaining split is therefore a nonlinear cross-trajectory HFBdiag/current-lambda/QP-density feedback boundary, not a local piu, scalar aggregation, HFBdiag metadata extraction, density, field, finite-range, or Broyden patch. HFB-224 rejects CPU piu/density substitution, broad QP D2H, row/convergence policy patches, and HFBTHO_HFB113_SMALL_GOGNY_EXPECT reactivation, and claims no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, publication readiness, or broad Gogny readiness."
+  },
   "latest_hfb117_scope_reconciliation": {
     "metadata": "metadata/hfb117_hfb108_publication_scope_reconciliation.json",
     "classification": "HFB-108 publication scope reconciled as reviewed-exclusion large-D1S preflight only",

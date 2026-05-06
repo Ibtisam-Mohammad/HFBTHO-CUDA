@@ -1047,6 +1047,22 @@ Fallback-only, CPU-owned-boundary, row-failing, debug-shadow/oracle, clean-final
 remain barred from publication promotion. HFB-117 makes no solver change, runs no GPU validation, and claims no HFB-108
 completion, default promotion, broad Gogny readiness, or publication readiness.
 
+2026-05-06 HFB-224 small-D1S resident HFBdiag/QP piu-normalized feedback owner blocker: tracked machine-readable evidence
+is in `metadata/hfb224_small_d1s_piu_feedback_owner_blocker.json`. HFB-224 makes no solver source change and runs no GPU
+validation because source inspection and the accepted HFB-127/HFB-216 traces show no legal bounded piu-feedback repair under
+the current source-authority contract. The GPU density path already computes `piu=2*tz/s_gpu` from resident density sums and
+normalizes density on device; the CPU path uses the same formula (`piu=2*tz/s`) before scaling by `wdcori`. HFB-127 density
+block evidence excludes density-kernel arithmetic, density mirror corruption, local EDF algebra, and local finite-range/Gogny
+accumulation as first owners: resident QP reconstruction reproduces the GPU density point to roundoff, and the GPU density
+producer exactly matches the field consumer for the sampled point. HFB-127 all-block accounting localizes the cross-run scalar
+drift to ordinary proton blocks `2/4/6/8`, but the same-input CPU DSYEVD shadow of the exact resident brin reproduces device
+pn/eigen metadata to roundoff and the brin-weighted trace closes aggregate/position-weighted brin input drift. Therefore the
+remaining small-D1S row-tail split is a nonlinear cross-trajectory HFBdiag/current-lambda/QP-density feedback boundary, not a
+local `piu`, scalar aggregation, HFBdiag metadata, Broyden, density, or field patch. Forcing CPU normalization/density, broad
+QP D2H, row/convergence policy, or the rejected `HFBTHO_HFB113_SMALL_GOGNY_EXPECT` path remains prohibited. HFB-224 records a
+source-localized blocker and accepts no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion,
+or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
