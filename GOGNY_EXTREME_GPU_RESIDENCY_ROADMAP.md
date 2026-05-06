@@ -1034,6 +1034,19 @@ locally would therefore leave host final/reporting/restart state stale unless a 
 replaces those CPU consumers. This is not iterative performance debt and does not add speedup, residency credit, default
 promotion, HFB-108 completion, or publication readiness.
 
+2026-05-06 HFB-117 HFB-108 publication-scope reconciliation: tracked machine-readable evidence is in
+`metadata/hfb117_hfb108_publication_scope_reconciliation.json`. HFB-117 has been reconciled against the later HFB-127,
+HFB-217, HFB-218, HFB-219, HFB-220, HFB-221, HFB-222, and HFB-223 decisions. The final all-Gogny HFB-108 campaign remains
+no-go/Blocked. The only authorized publication-speed path is the explicit reviewed-exclusion envelope: small-D1S
+expectation and near-floor row-tail evidence stays non-promoted, while the narrowed large even-even D1S no-Coulomb
+stream4 envelope (`zr100_n20_gogny_nocoul`, then `sn120_n20_gogny_data`) is the only included preflight scope. HFB-219
+accepted that narrowed preflight for current-source correctness and speedup, HFB-220 removed repeated large-D1S
+`densit.ro` hot-loop D2H under the default-off mirror-none owner, and HFB-221/HFB-222/HFB-223 classify the remaining
+one-shot `gamdel` seed/final labels as initialization/final-state boundaries rather than iterative performance debt.
+Fallback-only, CPU-owned-boundary, row-failing, debug-shadow/oracle, clean-final-only, and final-only reporting evidence
+remain barred from publication promotion. HFB-117 makes no solver change, runs no GPU validation, and claims no HFB-108
+completion, default promotion, broad Gogny readiness, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-223",
-  "updated_utc": "2026-05-06T10:03:07Z",
+  "latest_issue": "HFB-117",
+  "updated_utc": "2026-05-06T10:31:00Z",
+  "latest_hfb117_scope_reconciliation": {
+    "metadata": "metadata/hfb117_hfb108_publication_scope_reconciliation.json",
+    "classification": "HFB-108 publication scope reconciled as reviewed-exclusion large-D1S preflight only",
+    "summary": "HFB-117 is reconciled against the current HFB-127/HFB-217/HFB-218/HFB-219/HFB-220/HFB-221/HFB-222/HFB-223 evidence. The final all-Gogny HFB-108 campaign remains no-go/Blocked. The HFB-115 small-D1S finite-range expectation boundary and HFB-127 small-D1S near-floor row-tail boundary are explicit non-promoted exclusions: they cannot count as strict-row clean, speedup, default promotion, broad Gogny readiness, HFB-108 completion, or publication readiness. The only allowed publication-speed envelope is the reviewed narrow large even-even D1S no-Coulomb stream4 path defined by HFB-218 and tested by HFB-219 (`zr100_n20_gogny_nocoul`, then `sn120_n20_gogny_data`). HFB-219 accepted that narrowed preflight for correctness and speedup, HFB-220 removed repeated large-D1S `densit.ro` hot-loop D2H under the default-off mirror-none owner, and HFB-221/HFB-222/HFB-223 classify remaining one-shot `gamdel` seed/final labels as initialization/final-state boundaries rather than iterative performance debt. Fallback-only, CPU-owned-boundary, row-failing, debug-shadow/oracle, clean-final-only, final-only reporting, branch-local Coulomb, finite-temperature, blocking, READ/WEL/restart, non-D1S, projection/THO, constraints/fission, and fallback workflow evidence remain excluded from publication promotion. HFB-117 makes no solver change, runs no GPU validation, and claims no HFB-108 completion, default promotion, broad publication readiness, or broad variant promotion."
+  },
   "latest_hfb223_evidence": {
     "metadata": "metadata/hfb223_final_no_mixing_reporting_boundary.json",
     "classification": "large-D1S final no-mixing brout D2H is a mandatory reporting/final-state boundary",

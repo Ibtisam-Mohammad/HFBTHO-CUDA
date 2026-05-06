@@ -1,0 +1,185 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-117",
+  "title": "Decide HFB-108 publication scope after small-D1S CPU-boundary classification",
+  "created_utc": "2026-05-06T10:31:00Z",
+  "classification": "hfb108_allowed_only_with_explicit_reviewed_exclusions_and_narrow_large_d1s_preflight",
+  "source_changes": "none",
+  "gpu_validation_run": false,
+  "full_hfb108_campaign_run": false,
+  "linear_state_snapshot": {
+    "hfb108": "Blocked",
+    "hfb91": "Blocked",
+    "hfb101": "Blocked",
+    "hfb109": "Blocked",
+    "hfb127": "Done",
+    "hfb217": "Done",
+    "hfb218": "Done",
+    "hfb219": "Done",
+    "hfb223": "Done"
+  },
+  "decision": {
+    "hfb108_final_all_gogny_campaign": "no_go",
+    "hfb108_revised_preflight": "allowed_only_with_explicit_reviewed_exclusions",
+    "hfb108_current_state": "Blocked",
+    "scope_summary": "HFB-108 must not run the full all-Gogny publication promotion campaign. The only allowed publication-speed envelope is the reviewed narrow large even-even D1S no-Coulomb stream4 path defined by HFB-218 and tested by HFB-219: zr100_n20_gogny_nocoul first, sn120_n20_gogny_data only after Zr100 passes. All excluded boundaries remain non-promoted evidence and cannot be used as default-promotion, speedup, broad readiness, or publication-readiness proof."
+  },
+  "small_d1s_boundary_policy": {
+    "hfb115_expect_boundary": {
+      "metadata": "metadata/hfb115_small_d1s_expect_boundary.json",
+      "classification": "non-promoted CPU-owned finite-range expectation boundary",
+      "policy": "The rejected HFBTHO_HFB113_SMALL_GOGNY_EXPECT path cannot count as GPU-residency promotion evidence. It lowers D2H but breaks finite-range physics; EXPECT_SHADOW only proves same-input basic/pairing/local-EDF reductions and leaves iterative density mirror traffic CPU-owned."
+    },
+    "hfb127_row_tail_boundary": {
+      "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
+      "classification": "reviewed non-promoted near-floor row-tail boundary",
+      "policy": "Clean final observables/components do not override strict-row rejection. The Cr50 small-D1S no-Coulomb row-tail path must remain excluded from publication-promoted default-GPU evidence unless a future issue repairs strict rows under the existing guardrails."
+    },
+    "hfb217_policy": {
+      "metadata": "metadata/hfb217_hfb108_small_d1s_row_tail_policy.json",
+      "classification": "small-D1S exclusion policy authorized",
+      "policy": "The reviewed small-D1S row-tail boundary may be listed as excluded boundary evidence in a future HFB-108 envelope, but not counted as strict-row clean, speedup, default promotion, HFB-108 completion, publication readiness, or broad Gogny readiness."
+    }
+  },
+  "revised_publication_envelope": {
+    "defined_by": "metadata/hfb218_revised_hfb108_publication_preflight_plan.json",
+    "validated_by": "metadata/hfb219_revised_large_d1s_preflight_matrix.json",
+    "included_cases": [
+      "zr100_n20_gogny_nocoul",
+      "sn120_n20_gogny_data"
+    ],
+    "required_profile": "stream4-fast-large-candidate",
+    "accepted_preflight_result": "HFB-219 accepted both included cases against fresh current-source CPU references for strict rows, final observables/components, finite-range direct/exchange/total/pairing, convergence/tail, timing, memory, transfer, residency markers, and fatal-marker scans. This is a narrowed preflight result, not HFB-108 completion or publication readiness.",
+    "post_preflight_transfer_work": [
+      {
+        "issue": "HFB-220",
+        "metadata": "metadata/hfb220_large_d1s_density_reporting_transfer_owner.json",
+        "classification": "default-off mirror-none large-D1S repeated densit.ro transfer reduction accepted"
+      },
+      {
+        "issue": "HFB-221",
+        "metadata": "metadata/hfb221_gamdel_brin_brout_transfer_owner_blocker.json",
+        "classification": "no steady-loop gamdel brin/brout host round trip remains after HFB-220"
+      },
+      {
+        "issue": "HFB-222",
+        "metadata": "metadata/hfb222_first_iteration_resident_seed_blocker.json",
+        "classification": "iteration-0 gamdel.brin_cpu_mix is mandatory initialization policy"
+      },
+      {
+        "issue": "HFB-223",
+        "metadata": "metadata/hfb223_final_no_mixing_reporting_boundary.json",
+        "classification": "final gamdel.brout_no_mixing D2H is mandatory final reporting/restart policy"
+      }
+    ]
+  },
+  "excluded_or_non_promoted_boundaries": [
+    {
+      "class": "small-D1S no-Coulomb publication preflight",
+      "issues": [
+        "HFB-115",
+        "HFB-117",
+        "HFB-127",
+        "HFB-217"
+      ],
+      "policy": "Excluded from promotion-speed evidence because expectation and row-tail paths remain non-promoted boundaries."
+    },
+    {
+      "class": "blocking and WEL selected-state/current-lambda",
+      "issues": [
+        "HFB-91",
+        "HFB-101",
+        "HFB-109",
+        "HFB-200",
+        "HFB-202",
+        "HFB-214"
+      ],
+      "policy": "HFB-91/HFB-101/HFB-109 remain Blocked; Mn51/Mn52 evidence is CPU-owned fallback correctness only; Cr51 selected-state residency is parked as constrained non-promoted."
+    },
+    {
+      "class": "fallback_expected dry-run cases and runtime fallback workflows",
+      "issues": [
+        "HFB-104",
+        "HFB-105",
+        "HFB-112",
+        "HFB-218"
+      ],
+      "policy": "Neck/fission, THO/projection, constraints/fission, projection, and other fallback workflows provide coverage or fallback-boundary evidence only, not publication promotion."
+    },
+    {
+      "class": "READ/WEL/restart",
+      "issues": [
+        "HFB-175",
+        "HFB-198"
+      ],
+      "policy": "READ/WEL row-tail and restart seed-policy boundaries are non-promoted and cannot be generalized into publication-speed evidence."
+    },
+    {
+      "class": "finite temperature and weak pairing",
+      "issues": [
+        "HFB-194",
+        "HFB-196"
+      ],
+      "policy": "Branch-local finite-temperature/weak-pairing evidence remains slower than CPU and CPU-coupled; not default promotion."
+    },
+    {
+      "class": "non-D1S force families",
+      "issues": [
+        "HFB-179",
+        "HFB-182",
+        "HFB-184"
+      ],
+      "policy": "D1, D1p, and D1N final rk/ak and no-mix reporting paths are classified as final/output-reporting boundaries and do not promote non-D1S defaults."
+    },
+    {
+      "class": "Coulomb branches",
+      "issues": [
+        "HFB-186",
+        "HFB-188",
+        "HFB-190",
+        "HFB-192"
+      ],
+      "policy": "Coulomb evidence remains branch-local or row-policy boundary evidence and cannot be generalized into Coulomb/default publication promotion."
+    },
+    {
+      "class": "final-only reporting and initialization boundaries",
+      "issues": [
+        "HFB-171",
+        "HFB-172",
+        "HFB-221",
+        "HFB-222",
+        "HFB-223"
+      ],
+      "policy": "One-shot seed and final reporting copies are classified as mandatory initialization/final-state policy unless a broader final-output/restart contract is explicitly authorized."
+    }
+  ],
+  "non_promotion_rules_preserved": [
+    "fallback-only evidence cannot count as publication promotion",
+    "CPU-owned-boundary evidence cannot count as GPU-residency promotion",
+    "row-failing evidence cannot count as strict-row publication readiness",
+    "clean final observables/components alone cannot promote a path",
+    "debug-shadow or oracle evidence cannot promote defaults",
+    "final-only reporting transfers are not hot-loop residency progress",
+    "transfer reduction alone is insufficient without strict rows, physics components, convergence/tail, timing, memory, transfer, and residency evidence"
+  ],
+  "outcome": {
+    "policy_artifact": "metadata/hfb117_hfb108_publication_scope_reconciliation.json",
+    "hfb108_scope": "split/deferred: full campaign stays blocked; only the reviewed large-D1S no-Coulomb preflight envelope is allowed under explicit exclusions",
+    "hfb115_small_d1s_boundary": "explicitly non-promoted and excluded from publication promotion",
+    "hfb108_unblocked": false,
+    "default_promotion_claim": false,
+    "publication_readiness_claim": false,
+    "gpu_validation_or_campaign_run": false
+  },
+  "commands": [
+    "git status --short",
+    "git rev-parse HEAD",
+    "python3 -m json.tool metadata/hfb115_small_d1s_expect_boundary.json",
+    "python3 -m json.tool metadata/hfb117_small_d1s_preflight_guardrail.json",
+    "python3 -m json.tool metadata/hfb217_hfb108_small_d1s_row_tail_policy.json",
+    "python3 -m json.tool metadata/hfb218_revised_hfb108_publication_preflight_plan.json",
+    "python3 -m json.tool metadata/hfb219_revised_large_d1s_preflight_matrix.json",
+    "python3 -m json.tool metadata/hfb223_final_no_mixing_reporting_boundary.json",
+    "Linear issue state query for HFB-108/HFB-91/HFB-101/HFB-109/HFB-117/HFB-127/HFB-217/HFB-218/HFB-219/HFB-223"
+  ]
+}
