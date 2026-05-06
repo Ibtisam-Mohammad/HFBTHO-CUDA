@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-246",
-  "updated_utc": "2026-05-06T14:19:11Z",
+  "latest_issue": "HFB-247",
+  "updated_utc": "2026-05-06T14:25:12Z",
+  "latest_hfb247_evidence": {
+    "metadata": "metadata/hfb247_scoped_large_d1s_publication_claim_text.md",
+    "classification": "publication-facing scoped large-D1S claim text draft",
+    "summary": "HFB-247 makes no solver source change and runs no GPU validation. It drafts publication-facing claim text from the accepted HFB-244/HFB-245/HFB-246 scoped large even-even D1S no-Coulomb stream4 evidence. The draft states the exact boundary (`zr100_n20_gogny_nocoul` and `sn120_n20_gogny_data`, `stream4-fast-large-candidate`, `HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1`), validation executable SHA `e0cbed3d7ae5c0562d521de8051f81a46a740a06ef406db44ec62b6f94dde789`, Zr100 speedup `2.923x`, Sn120 speedup `3.153x`, strict fresh-reference row parity, final observable/component parity, finite-range component parity, transfer/residency labels, memory/utilization, marker scans, and the Sn120 archived-reference caveat. It explicitly excludes HFB-108 completion, full all-Gogny publication readiness, default promotion, small-D1S, Coulomb, blocking/WEL, restart/READ, non-D1S, finite-temperature, projection/THO, constraints/fission, fallback, final-only, debug-shadow, oracle, clean-final-only, and row-failing workflows."
+  },
   "latest_hfb246_evidence": {
     "metadata": "metadata/hfb246_scoped_large_d1s_publication_evidence_package.json",
     "classification": "scoped large-D1S publication evidence package",
@@ -724,6 +729,7 @@
     "large_d1s_scoped_envelope_metadata": "metadata/hfb244_scoped_large_d1s_publication_envelope.json",
     "large_d1s_scoped_validation_metadata": "metadata/hfb245_scoped_large_d1s_publication_validation.json",
     "large_d1s_scoped_publication_package_metadata": "metadata/hfb246_scoped_large_d1s_publication_evidence_package.json",
+    "large_d1s_scoped_claim_text_metadata": "metadata/hfb247_scoped_large_d1s_publication_claim_text.md",
     "blocking_follow_up": "HFB-127",
     "hfb108_state_requirement": "HFB-108 remains blocked after HFB-242/HFB-243. The Cr50 small-D1S no-Coulomb near-floor row-tail is now a strict-row rejected nonlinear fixed-point transaction source-authority blocker under HFB-227/HFB-232, not a bounded local repair owner. The already-supported large-D1S stream4 evidence must be split into a separate scoped envelope and cannot complete the full all-Gogny campaign while small-D1S remains non-promoted.",
     "preflight_decision": "Do not launch HFB-108 from coverage readiness or from large-D1S evidence alone. HFB-219/HFB-220 support only the HFB-244 scoped large even-even D1S no-Coulomb stream4 envelope: Zr100 and Sn120 are strict-row/component/timing/memory/transfer/marker clean and HFB-220 removes repeated densit.ro D2H under a guarded mirror-none owner. HFB-242 makes the Cr50 small-D1S path a promotion no-go under the current contract: final energy/components are clean, but strict rows reject at row 29B and the remaining split is a nonlinear cross-epoch feedback trajectory boundary. HFB-243 reconciles this as split/deferred scope, not publication completion.",

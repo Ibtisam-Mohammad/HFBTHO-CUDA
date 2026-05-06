@@ -1417,6 +1417,18 @@ HFB-244 scoped large-D1S envelope. It does not complete HFB-108, claim full all-
 promotion, or generalize to small-D1S, Coulomb, blocking/WEL, restart/READ, non-D1S, finite-temperature, projection/THO,
 constraints/fission, fallback, final-only, debug-shadow, oracle, clean-final-only, or row-failing workflows.
 
+2026-05-06 HFB-247 scoped large-D1S publication claim text: tracked draft text is in
+`metadata/hfb247_scoped_large_d1s_publication_claim_text.md`. HFB-247 makes no solver source change and runs no GPU
+validation. It converts the HFB-244/HFB-245/HFB-246 scoped large-D1S evidence into publication-facing text with the exact
+claim boundary: only `zr100_n20_gogny_nocoul` and `sn120_n20_gogny_data` under `stream4-fast-large-candidate` with
+`HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1`. The draft records the validation executable SHA
+`e0cbed3d7ae5c0562d521de8051f81a46a740a06ef406db44ec62b6f94dde789`, Zr100 strict rows `46/46` and `2.923x` speedup,
+Sn120 manual fresh-reference rows `94/94` and `3.153x` speedup, final observable/component parity, finite-range component
+parity, memory/utilization, transfer/residency labels, marker scans, and the Sn120 archived-reference caveat. It explicitly
+states that the result is not HFB-108 completion, all-Gogny publication readiness, default promotion, small-D1S promotion,
+or evidence for Coulomb, blocking/WEL, restart/READ, non-D1S, finite-temperature, projection/THO, constraints/fission,
+fallback, final-only, debug-shadow, oracle, clean-final-only, or row-failing workflows.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
