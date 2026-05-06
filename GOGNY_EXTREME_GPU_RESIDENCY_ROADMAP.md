@@ -808,8 +808,11 @@ selected-state trajectory feeding `compute_densit_gpu` before the resident field
 Forcing the later CPU-selected state into the resident path would require a first-authoritative selected
 blocking-state/current-lambda/WEL trajectory owner and overlaps the parked Cr51 selected-source/current-lambda chain; copying
 CPU host density or field mirrors remains forbidden. HFB-209 is rejected as a local density repair and records a source
-authority blocker. No speedup, strict-row, default-promotion, GPU-resident blocking readiness, HFB-91 completion, HFB-108
-progress, broad campaign, or publication-readiness claim is accepted.
+authority blocker. HFB-210 was created as the single Ready follow-up governance/source-authority decision for the Cr51
+blocking selected-state/current-lambda/WEL trajectory owner feeding resident density before field/pack; it must either
+authorize a bounded first-authoritative implementation owner, relax one named source-authority constraint, or park this
+trajectory as constrained non-promoted. No speedup, strict-row, default-promotion, GPU-resident blocking readiness,
+HFB-91 completion, HFB-108 progress, broad campaign, or publication-readiness claim is accepted.
 
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the

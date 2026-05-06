@@ -183,5 +183,12 @@
     "gpu_resident_blocking_readiness": false,
     "publication_readiness": false
   },
-  "next_action": "Do not patch density arithmetic, pack geometry, local-field algebra, finite-range/Gogny, incoming brin, or Broyden from this evidence. A future issue would need explicit governance/source-authority authorization for a coherent Cr51 blocking selected-state/current-lambda/WEL trajectory owner, or else HFB-209 should remain a rejected blocker."
+  "split_issue": {
+    "identifier": "HFB-210",
+    "id": "950a6e02-0c11-412d-8157-0152f83a66eb",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-210/governance-decision-authorize-cr51-blocking-selected-state-trajectory",
+    "title": "Governance decision: authorize Cr51 blocking selected-state trajectory owner",
+    "reason": "HFB-209 localized the first divergent producer to the selected blocking-state/current-lambda/WEL trajectory feeding resident density, which is outside the local density producer owner and overlaps parked Cr51 source-authority decisions."
+  },
+  "next_action": "Do not patch density arithmetic, pack geometry, local-field algebra, finite-range/Gogny, incoming brin, or Broyden from this evidence. HFB-210 is the specific follow-up to decide whether to authorize a first-authoritative Cr51 blocking selected-state/current-lambda/WEL trajectory owner, relax one named source-authority constraint, or park this trajectory as a constrained non-promoted boundary."
 }
