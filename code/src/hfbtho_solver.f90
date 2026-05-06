@@ -1322,7 +1322,9 @@ Contains
                                  gpu_launch_gap_trace_is_enabled, read_wel_full_device_loop_is_enabled, &
                                  read_wel_broyden_trace_in_range, block_hfbdiag_wel_device_unsafe_is_enabled, &
                                  block_hfbdiag_wel_device_proton_hfbqp_is_enabled, &
-                                 block_hfbdiag_wel_device_residual_broyden_is_enabled
+                                 block_hfbdiag_wel_device_residual_broyden_is_enabled, &
+                                 fixed_point_txn_scaffold_is_enabled, fixed_point_txn_begin, &
+                                 fixed_point_txn_commit, fixed_point_txn_finish
     Use HFBTHO_PNP, Only : iproj
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use Iso_C_Binding, Only : C_Int, C_Double
@@ -1387,7 +1389,8 @@ Contains
     Logical :: read_wel_full_device_loop_active
     Logical :: launch_gap_trace_enabled
     Logical :: xmix_trace_enabled
-    Logical :: fixed_txn_trace_enabled, fixed_txn_trace_active, fixed_txn_brin_ready_before
+    Logical :: fixed_txn_trace_enabled, fixed_txn_trace_active, fixed_txn_scaffold_enabled, fixed_txn_scaffold_active
+    Logical :: fixed_txn_brin_ready_before
     Logical :: fixed_txn_brin_h2d_sync
     Logical :: brin_device_owner, rkak_device_owner, density_device_owner, field_device_owner, broyden_device_owner
     Logical :: negative_coulomb_cpu_owned
@@ -1402,6 +1405,8 @@ Contains
     xmix_trace_enabled = .False.
     fixed_txn_trace_enabled = .False.
     fixed_txn_trace_active = .False.
+    fixed_txn_scaffold_enabled = .False.
+    fixed_txn_scaffold_active = .False.
     fixed_txn_brin_ready_before = .False.
     fixed_txn_brin_h2d_sync = .False.
     stop_buffer_count = 0
@@ -1517,6 +1522,10 @@ Contains
     fixed_txn_trace_enabled = fixed_txn_trace_enabled .And. finite_range .And. (n00 <= 12) .And. (icou == 0) .And. &
          (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
+    fixed_txn_scaffold_enabled = fixed_point_txn_scaffold_is_enabled() .And. finite_range .And. (n00 <= 12) .And. &
+         (icou == 0) .And. (.Not. switch_on_temperature) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
+    fixed_txn_trace_enabled = fixed_txn_trace_enabled .Or. fixed_txn_scaffold_enabled
 
     !---------------------------------------------------
     ! print to screen('lout')/thoout.dat('lfile')
@@ -1803,11 +1812,20 @@ Contains
 	       Call gpu_transfer_audit_reset_iteration(iiter)
 	       fixed_txn_trace_active = fixed_txn_trace_enabled .And. (iiter >= fixed_txn_trace_start) .And. &
 	            (iiter <= fixed_txn_trace_end)
-	       If(fixed_txn_trace_active) Then
+	       fixed_txn_scaffold_active = fixed_txn_scaffold_enabled .And. (iiter >= fixed_txn_trace_start) .And. &
+	            (iiter <= fixed_txn_trace_end)
+	       If(fixed_txn_trace_active .Or. fixed_txn_scaffold_active) Then
 	          fixed_txn_res_n = nhhdim4 + lambdaMax
 	          If(neck_constraints) fixed_txn_res_n = fixed_txn_res_n + 2
 	          fixed_txn_res_n = Min(fixed_txn_res_n, Size(brin), Size(brout))
 	          fixed_txn_trace_idx = Min(fixed_txn_trace_idx, Max(1, fixed_txn_res_n))
+	          If(fixed_txn_scaffold_active) Then
+	             Call fixed_point_txn_begin(iiter, fixed_txn_trace_idx, fixed_txn_res_n)
+	             Call fixed_point_txn_commit('iter_begin', 1, iiter, 'iter', 'brin_pre_hfbdiag', &
+	                  Trim(Merge('device', 'host  ', gpu_state_brin_is_ready())), gpu_state_brin_is_ready(), 'none')
+	          End If
+	       End If
+	       If(fixed_txn_trace_active) Then
 	          Write(*,'(a,1x,a,1x,8(a,i0,1x),7(a,l1,1x),10(a,es24.16,1x),6(a,a,1x))') &
 	               '[GOGNY_FIXED_POINT_TXN]', 'stage=iter_begin', &
 	               'iter=', iiter, 'idx=', fixed_txn_trace_idx, 'res_n=', fixed_txn_res_n, &
@@ -1863,6 +1881,11 @@ Contains
 	          End Block
 	       End If
 #endif
+	       If(fixed_txn_scaffold_active) Then
+	          Call fixed_point_txn_commit('brin_pre_hfbdiag', 2, iiter, 'brin_state', 'hfbdiag', &
+	               Trim(Merge('device', 'host  ', gpu_state_brin_is_ready())), gpu_state_brin_is_ready(), &
+	               Trim(Merge('iter.brin_h2d', 'none         ', fixed_txn_brin_h2d_sync)))
+	       End If
 	       If(fixed_txn_trace_active) Then
 	          Write(*,'(a,1x,a,1x,7(a,i0,1x),8(a,l1,1x),9(a,es24.16,1x),6(a,a,1x))') &
 	               '[GOGNY_FIXED_POINT_TXN]', 'stage=brin_pre_hfbdiag', &
@@ -1892,6 +1915,12 @@ Contains
           End If
 	          Call hfbdiag(it,0) ! HFB diagonalization with minimal canonical
 	          If(ierror_flag /= 0) Return
+	          If(fixed_txn_scaffold_active) Then
+	             Call fixed_point_txn_commit('hfbdiag_commit', 2 + it, iiter, 'hfbdiag', 'density', &
+	                  Trim(Merge('device', 'host  ', gpu_state_qp_is_ready(it) .And. &
+	                  gpu_state_qp_scalar_metadata_is_ready(it))), gpu_state_qp_is_ready(it) .And. &
+	                  gpu_state_qp_scalar_metadata_is_ready(it), 'hfbdiag_scalar_commit')
+	          End If
 	          If(fixed_txn_trace_active) Then
 	             Write(*,'(a,1x,a,1x,8(a,i0,1x),8(a,l1,1x),14(a,es24.16,1x),5(a,a,1x))') &
 	                  '[GOGNY_FIXED_POINT_TXN]', 'stage=hfbdiag_commit', &
@@ -1963,6 +1992,11 @@ Contains
 	       Call expect(.False.) ! expectation values
 	       Call system_clock(wct_tmp2,countrate,countmax)
 	       time_expect = (Real(wct_tmp2-wct_tmp1,Kind=pr))/Real(countrate,Kind=pr)
+	       If(fixed_txn_scaffold_active) Then
+	          Call fixed_point_txn_commit('density_commit', 5, iiter, 'expect_densit', 'field', &
+	               Trim(Merge('device', 'host  ', gpu_state_density_buffers_ready())), &
+	               gpu_state_density_buffers_ready(), 'density_commit')
+	       End If
 	       If(fixed_txn_trace_active) Then
 	          Write(*,'(a,1x,a,1x,7(a,i0,1x),8(a,l1,1x),11(a,es24.16,1x),6(a,a,1x))') &
 	               '[GOGNY_FIXED_POINT_TXN]', 'stage=density_commit', &
@@ -2007,6 +2041,11 @@ Contains
 	       Call field() ! new fields
 	       Call system_clock(wct_tmp2,countrate,countmax)
 	       time_field = (Real(wct_tmp2-wct_tmp1,Kind=pr))/Real(countrate,Kind=pr)
+	       If(fixed_txn_scaffold_active) Then
+	          Call fixed_point_txn_commit('field_commit', 6, iiter, 'field', 'gamdel', &
+	               Trim(Merge('device', 'host  ', gogny_fields_device_authoritative)), &
+	               gogny_fields_device_authoritative, 'field_commit')
+	       End If
 	       If(fixed_txn_trace_active) Then
 	          Write(*,'(a,1x,a,1x,7(a,i0,1x),8(a,l1,1x),11(a,es24.16,1x),6(a,a,1x))') &
 	               '[GOGNY_FIXED_POINT_TXN]', 'stage=field_commit', &
@@ -2062,6 +2101,10 @@ Contains
 #endif
 	          broyden_device_owner = gpu_state_brin_is_ready() .And. gogny_fields_device_authoritative .And. &
 	               hfbdiag_gpu_is_enabled() .And. gogny_gpu_broyden_is_enabled()
+	          If(fixed_txn_scaffold_active) Then
+	             Call fixed_point_txn_commit('gamdel_broyden_commit', 7, iiter, 'gamdel', 'xmix', &
+	                  Trim(Merge('device', 'host  ', broyden_device_owner)), broyden_device_owner, 'broyden_commit')
+	          End If
 	          Write(*,'(a,1x,a,1x,11(a,i0,1x),9(a,l1,1x),12(a,es24.16,1x),7(a,a,1x))') &
 	               '[GOGNY_FIXED_POINT_TXN]', 'stage=gamdel_broyden_commit', &
 	               'iter=', iiter, 'idx=', fixed_txn_trace_idx, 'res_n=', fixed_txn_res_n, &
@@ -2114,6 +2157,10 @@ Contains
 	          End If
 	       End If
 	       If(fixed_txn_trace_active) Then
+	          If(fixed_txn_scaffold_active) Then
+	             Call fixed_point_txn_commit('xmix_commit', 8, iiter, 'xmix_policy', 'transaction_end', &
+	                  'host_policy', .True., 'xmix_policy_commit')
+	          End If
 	          Write(*,'(a,1x,a,1x,9(a,i0,1x),8(a,l1,1x),13(a,es24.16,1x),6(a,a,1x))') &
 	               '[GOGNY_FIXED_POINT_TXN]', 'stage=xmix_commit', &
 	               'iter=', iiter, 'idx=', fixed_txn_trace_idx, 'res_n=', fixed_txn_res_n, &
@@ -2260,6 +2307,7 @@ Contains
 	               'scalar_owner=', Trim(Merge('device', 'host  ', gpu_state_qp_scalar_metadata_is_ready(1) .And. &
 	               gpu_state_qp_scalar_metadata_is_ready(2))), 'sync_marker=', 'transaction_commit'
 	          Call Flush(6)
+	          If(fixed_txn_scaffold_active) Call fixed_point_txn_finish(iiter)
 	       End If
 	       Call gpu_transfer_audit_report_iteration(iiter)
 	    End Do

@@ -1186,6 +1186,24 @@ scaffold`), whose acceptance is a closed auditable source-authority scaffold or 
 HFB-108 remains blocked; HFB-232 accepts no strict-row repair, transfer reduction, speedup, default promotion, HFB-108
 completion, or publication readiness.
 
+2026-05-06 HFB-233 small-D1S fixed-point transaction state scaffold: tracked machine-readable evidence is in
+`metadata/hfb233_fixed_point_transaction_state_scaffold.json`. HFB-233 adds the default-off
+`HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_SCAFFOLD=1` source-level scaffold for Cr50 small-D1S no-Coulomb only. The scaffold
+records `GOGNY_FIXED_POINT_TXN_STATE` begin/commit/end markers with per-iteration epoch, stage order, producer/consumer,
+owner, readiness, host-sync marker, and closure invariants across the HFB-232 transaction path: `brin` readiness before
+HFBdiag, HFBdiag commit, density, field, `gamdel`/Broyden, xmix policy, and transaction end. The final current-source build
+passed `git diff --check`, the GPU build, planner profile tests, and validation hygiene tests. The fresh CPU reference was
+solver-clean (`5.9 s`, `62` rows, H2D/D2H `0.000/0.000 MiB`); the serialized scaffold GPU candidate was solver-clean and
+final-observable/component clean (`15.2 s`, final observable max diff `1.0e-06`, finite-range direct/exchange/total/pairing
+clean, H2D/D2H `0.180/15.626 MiB`, sustained GPU, no fatal/NaN/CUDA/cuSOLVER markers) but remains strict-row rejected, as
+expected for a scaffold-only issue. Manual row comparison with timing columns removed keeps the first physics/tail split at
+row `29B`: CPU xmix `0.20` versus GPU xmix `0.22`. Both CPU and GPU emitted `40` scaffold state records, `4` closed epochs
+for iterations `27-30`, and zero scaffold ordering/epoch errors. The accepted claim is only that the source-authority graph
+is now auditable and closed for the traced window. HFB-233 created exactly one Ready follow-up, HFB-234 (`Implement
+small-D1S brin/current-lambda transaction input owner`), to own the transaction-entry `brin`/current-lambda package before
+HFBdiag. HFB-233 accepts no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, broad
+Gogny readiness, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

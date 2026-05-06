@@ -1,0 +1,245 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-233",
+  "title": "Implement small-D1S fixed-point transaction state scaffold",
+  "created_utc": "2026-05-06T11:51:09Z",
+  "classification": "fixed_point_transaction_scaffold_accepted_no_row_repair",
+  "case": "cr50_d1s_n08_nocoul",
+  "starting_commit": "8e19025bd43c58a53db9960ee6a0da2511c3a4d2",
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90",
+    "code/src/hfbtho_solver.f90"
+  ],
+  "generated_binary_restored_before_commit": true,
+  "source_hash_context": {
+    "git_commit_at_validation": "8e19025bd43c58a53db9960ee6a0da2511c3a4d2",
+    "executable_sha256_after_final_build": "cab5f7cd34bc02e8e7c4719e458dd5005c5f3f4e14bc229911dc6c5080704ac4"
+  },
+  "gate": {
+    "env": "HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_SCAFFOLD=1",
+    "scope": "default-off; Cr50 small-D1S no-Coulomb only through the same finite_range/n00<=12/icou=0/no-temperature/no-constraints/no-blocking/no-projection/non-negative-Coulomb guard used by the existing fixed-point trace",
+    "trace_window": {
+      "start_env": "HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=27",
+      "end_env": "HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=30",
+      "packed_index_env": "HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1",
+      "packed_index": 1,
+      "res_n": 5340
+    }
+  },
+  "scaffold_api": {
+    "module": "HFBTHO_utilities",
+    "state": [
+      "fixed_point_txn_scaffold_enabled",
+      "fixed_point_txn_epoch",
+      "fixed_point_txn_last_order",
+      "fixed_point_txn_errors"
+    ],
+    "entry_points": [
+      "fixed_point_txn_scaffold_is_enabled",
+      "fixed_point_txn_begin",
+      "fixed_point_txn_commit",
+      "fixed_point_txn_finish"
+    ],
+    "marker": "GOGNY_FIXED_POINT_TXN_STATE",
+    "invariants": [
+      "epoch_ok requires the committed iteration to match the current transaction epoch",
+      "order_ok requires monotonically increasing stage_order",
+      "closed requires epoch_ok, zero errors, and last_order >= 8 at transaction_end",
+      "host_sync is explicit whenever sync_marker is not none"
+    ],
+    "stages": [
+      {
+        "order": 1,
+        "stage": "iter_begin",
+        "producer": "iter",
+        "consumer": "brin_pre_hfbdiag"
+      },
+      {
+        "order": 2,
+        "stage": "brin_pre_hfbdiag",
+        "producer": "brin_state",
+        "consumer": "hfbdiag"
+      },
+      {
+        "order": 3,
+        "stage": "hfbdiag_commit",
+        "producer": "hfbdiag",
+        "consumer": "density",
+        "isospin": "neutron"
+      },
+      {
+        "order": 4,
+        "stage": "hfbdiag_commit",
+        "producer": "hfbdiag",
+        "consumer": "density",
+        "isospin": "proton"
+      },
+      {
+        "order": 5,
+        "stage": "density_commit",
+        "producer": "expect_densit",
+        "consumer": "field"
+      },
+      {
+        "order": 6,
+        "stage": "field_commit",
+        "producer": "field",
+        "consumer": "gamdel"
+      },
+      {
+        "order": 7,
+        "stage": "gamdel_broyden_commit",
+        "producer": "gamdel",
+        "consumer": "xmix"
+      },
+      {
+        "order": 8,
+        "stage": "xmix_commit",
+        "producer": "xmix_policy",
+        "consumer": "transaction_end"
+      }
+    ]
+  },
+  "commands": {
+    "initial_status": "git status --short && git rev-parse HEAD",
+    "diff_check": "git diff --check",
+    "build": "make -C code/src all USE_GPU=1 -B",
+    "planner_profiles": "python3 tools/test_gogny_planner_profiles.py",
+    "validation_hygiene": "python3 tools/test_gogny_validation_hygiene.py",
+    "cpu_reference": "env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_SCAFFOLD=1 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=27 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=30 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb233_cr50_cpu_scaffold_final_20260506 --timeout-sec 300",
+    "gpu_candidate": "python3 tools/gpu_serial_run.py --name hfb233-cr50-scaffold-final -- env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_SCAFFOLD=1 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=27 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=30 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb233_cr50_gpu_scaffold_final_20260506 --reference-root audit_runs/hfb233_cr50_cpu_scaffold_final_20260506 --timeout-sec 300",
+    "final_observable_compare": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb233_cr50_cpu_scaffold_final_20260506/cpu-gogny/cr50_d1s_n08_nocoul/thoout.dat --run gpu=audit_runs/hfb233_cr50_gpu_scaffold_final_20260506/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat",
+    "manual_row_compare": "diff -u <(awk '/^[[:space:]]*[0-9]+[BN]/{for(i=1;i<=NF-2;i++) printf \"%s%s\", $i, (i<NF-2?OFS:ORS)}' audit_runs/hfb233_cr50_cpu_scaffold_final_20260506/cpu-gogny/cr50_d1s_n08_nocoul/thoout.dat) <(awk '/^[[:space:]]*[0-9]+[BN]/{for(i=1;i<=NF-2;i++) printf \"%s%s\", $i, (i<NF-2?OFS:ORS)}' audit_runs/hfb233_cr50_gpu_scaffold_final_20260506/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat)"
+  },
+  "validation_results": {
+    "diff_check": "passed",
+    "build": "passed with existing CUDA unused-variable warnings",
+    "planner_profiles": "passed; 2 tests",
+    "validation_hygiene": "passed; 6 tests",
+    "cpu_reference": {
+      "run_dir": "audit_runs/hfb233_cr50_cpu_scaffold_final_20260506/cpu-gogny/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.9,
+      "energy": -542.724908,
+      "rows": 62,
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "gpu_shape": "tiny_bursts"
+    },
+    "gpu_candidate": {
+      "run_dir": "audit_runs/hfb233_cr50_gpu_scaffold_final_20260506/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.2,
+      "energy": -542.724909,
+      "rows": 58,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 66.3,
+      "gpu_max_util_pct": 77,
+      "gpu_memory_mib_range": [
+        3500,
+        3710
+      ],
+      "gpu_memory_delta_mib": 210,
+      "transfer_h2d_mib": 0.180,
+      "transfer_d2h_mib": 15.626,
+      "top_transfer_labels": [
+        "D2H:densit.ro:1.4MiB/58x",
+        "D2H:densit.tau:1.4MiB/58x",
+        "D2H:densit.dro:1.4MiB/58x"
+      ]
+    },
+    "final_observable_component_compare": {
+      "overall_max_abs_diff_vs_cpu": 1.0e-06,
+      "total_energy_diff": 1.0e-06,
+      "lambda_ala_max_diff": 0.0,
+      "finite_range_direct_diff": 0.0,
+      "finite_range_exchange_diff": 0.0,
+      "finite_range_total_diff": 0.0,
+      "finite_range_pairing_diff": 0.0
+    },
+    "row_tail_compare": {
+      "runner_row_status": "no_reference",
+      "manual_compare_method": "thoout row lines with timing columns removed",
+      "status": "strict_row_rejected_as_expected_for_scaffold_only",
+      "first_physics_tail_diff": {
+        "row": "29B",
+        "cpu": "29B 0.00000000 0.20 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+        "gpu": "29B 0.00000000 0.22 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870"
+      },
+      "cpu_tail": "60B then 60N",
+      "gpu_tail": "56B then 56N"
+    },
+    "marker_scan": {
+      "fatal_nan_cuda_cusolver_cublas_status_matches": 0,
+      "pattern": "CUDA Error|cuSolver|cusolver|CUBLAS_STATUS|NaN|nan|FATAL|fatal error|ERROR"
+    }
+  },
+  "transaction_marker_summary": {
+    "cpu_state_records": 40,
+    "gpu_state_records": 40,
+    "cpu_closed_epochs": 4,
+    "gpu_closed_epochs": 4,
+    "scaffold_error_records": 0,
+    "traced_iterations": [
+      27,
+      28,
+      29,
+      30
+    ],
+    "row_29_cpu": {
+      "closed": true,
+      "stage_errors": 0,
+      "brin_idx": -55.365276971370534,
+      "brout_idx": 3.6590037666428543e-09,
+      "residual_idx": 55.365276975029538,
+      "si": 3.6590037666428543e-09,
+      "siold_before": 2.7071465069639089e-09,
+      "xmix_before": 0.20,
+      "xmix_after": 0.20,
+      "decision": "reset",
+      "hfbdiag_owner": "host",
+      "field_owner": "host",
+      "broyden_owner": "host"
+    },
+    "row_29_gpu": {
+      "closed": true,
+      "stage_errors": 0,
+      "brin_idx": -40.292781133968333,
+      "brout_idx": 0.0,
+      "residual_idx": 40.292781133968333,
+      "device_residual": 2.6060291702378890e-09,
+      "si": 2.6060291702378890e-09,
+      "siold_before": 2.7599611485129572e-09,
+      "xmix_before": 0.20,
+      "xmix_after": 0.22,
+      "decision": "increase",
+      "hfbdiag_owner": "device",
+      "field_owner": "device",
+      "broyden_owner": "device",
+      "xmix_owner": "host_policy"
+    }
+  },
+  "outcome": {
+    "accepted": true,
+    "accepted_claim": "The default-off scaffold records a closed, auditable source-authority transaction graph for iterations 27-30 and packed residual index 1, with per-stage epoch/order/readiness/owner/host-sync markers.",
+    "rejected_claims": [
+      "strict-row repair",
+      "speedup",
+      "transfer reduction",
+      "default promotion",
+      "HFB-108 completion",
+      "publication readiness",
+      "broad Gogny readiness"
+    ],
+    "remaining_first_split": "row 29B xmix differs because the transaction-entry trajectory already differs before the xmix decision; the scaffold exposes this as a staged ownership problem rather than repairing it.",
+    "next_owner": {
+      "identifier": "HFB-234",
+      "id": "71fbf2dd-6c46-4a9e-989e-dabc8c0bd85f",
+      "title": "Implement small-D1S brin/current-lambda transaction input owner",
+      "url": "https://linear.app/hfbtho-gpu/issue/HFB-234/implement-small-d1s-brincurrent-lambda-transaction-input-owner",
+      "scope": "default-off brin/current-lambda transaction input package owner before HFBdiag for Cr50 small-D1S no-Coulomb packed residual index 1"
+    }
+  }
+}

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-232",
-  "updated_utc": "2026-05-06T11:40:07Z",
+  "latest_issue": "HFB-233",
+  "updated_utc": "2026-05-06T11:51:09Z",
+  "latest_hfb233_evidence": {
+    "metadata": "metadata/hfb233_fixed_point_transaction_state_scaffold.json",
+    "classification": "small-D1S fixed-point transaction scaffold accepted; no row repair",
+    "summary": "HFB-233 adds the default-off `HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_SCAFFOLD=1` source-level scaffold for Cr50 small-D1S no-Coulomb only. The scaffold records `GOGNY_FIXED_POINT_TXN_STATE` begin/commit/end markers with per-iteration epoch, stage order, producer/consumer, owner, readiness, host-sync marker, and closure invariants across the HFB-232 transaction path: brin readiness before HFBdiag, HFBdiag commit, density, field, gamdel/Broyden, xmix policy, and transaction end. Source changes are limited to `code/src/hfbtho_utilities.f90` and `code/src/hfbtho_solver.f90`; no arithmetic, convergence policy, default path, or transfer ownership changes are made. The final current-source build passed `git diff --check`, GPU build, planner profile tests, and validation hygiene tests. The fresh CPU reference was solver-clean (`5.9 s`, `62` rows, H2D/D2H `0.000/0.000 MiB`); the serialized scaffold GPU candidate was solver-clean and final-observable/component clean (`15.2 s`, final observable max diff `1.0e-06`, finite-range direct/exchange/total/pairing clean, H2D/D2H `0.180/15.626 MiB`, sustained GPU, no fatal/NaN/CUDA/cuSOLVER markers) but remains strict-row rejected, as expected for a scaffold-only issue. Manual row comparison with timing columns removed keeps the first physics/tail split at row `29B`: CPU xmix `0.20` versus GPU xmix `0.22`. Both CPU and GPU emitted `40` scaffold state records, `4` closed epochs for iterations `27-30`, and zero scaffold ordering/epoch errors. The accepted claim is only that the source-authority graph is now auditable and closed for the traced window. HFB-233 created exactly one Ready follow-up, HFB-234 (`Implement small-D1S brin/current-lambda transaction input owner`), to own the transaction-entry brin/current-lambda package before HFBdiag. HFB-233 accepts no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, broad Gogny readiness, or publication readiness."
+  },
   "latest_hfb232_evidence": {
     "metadata": "metadata/hfb232_staged_fixed_point_transaction_architecture.json",
     "classification": "staged small-D1S fixed-point transaction architecture defined; HFB-233 created",

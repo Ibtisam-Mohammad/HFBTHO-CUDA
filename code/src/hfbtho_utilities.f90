@@ -116,6 +116,11 @@ Module HFBTHO_utilities
   Logical, Save :: gpu_launch_gap_trace_enabled = .False.
   Logical, Save :: gpu_stage_error_trace_initialized = .False.
   Logical, Save :: gpu_stage_error_trace_enabled = .False.
+  Logical, Save :: fixed_point_txn_scaffold_initialized = .False.
+  Logical, Save :: fixed_point_txn_scaffold_enabled = .False.
+  Integer(ipr), Save :: fixed_point_txn_epoch = -1
+  Integer(ipr), Save :: fixed_point_txn_last_order = 0
+  Integer(ipr), Save :: fixed_point_txn_errors = 0
   Integer(i8), Save :: gpu_transfer_iter_h2d_bytes = 0_i8, gpu_transfer_iter_d2h_bytes = 0_i8
   Integer(i8), Save :: gpu_transfer_total_h2d_bytes = 0_i8, gpu_transfer_total_d2h_bytes = 0_i8
   Real(pr), Save :: gpu_transfer_iter_h2d_time = zero, gpu_transfer_iter_d2h_time = zero
@@ -423,6 +428,83 @@ Contains
          'stage=', Trim(stage_label), 'code=', ierr
     Call Flush(6)
   End Subroutine gpu_stage_error_report
+  !=======================================================================
+  !> Initialize the default-off fixed-point transaction scaffold
+  !=======================================================================
+  Subroutine fixed_point_txn_scaffold_init()
+    If(fixed_point_txn_scaffold_initialized) Return
+
+    fixed_point_txn_scaffold_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_SCAFFOLD', &
+         fixed_point_txn_scaffold_enabled)
+    fixed_point_txn_scaffold_initialized = .True.
+  End Subroutine fixed_point_txn_scaffold_init
+  !=======================================================================
+  !> Whether the fixed-point transaction scaffold is enabled
+  !=======================================================================
+  Logical Function fixed_point_txn_scaffold_is_enabled()
+    Call fixed_point_txn_scaffold_init()
+    fixed_point_txn_scaffold_is_enabled = fixed_point_txn_scaffold_enabled
+  End Function fixed_point_txn_scaffold_is_enabled
+  !=======================================================================
+  !> Begin one fixed-point transaction epoch
+  !=======================================================================
+  Subroutine fixed_point_txn_begin(iteration, idx, res_n)
+    Integer(ipr), Intent(In) :: iteration, idx, res_n
+
+    If(.Not. fixed_point_txn_scaffold_is_enabled()) Return
+
+    fixed_point_txn_epoch = iteration
+    fixed_point_txn_last_order = 0
+    fixed_point_txn_errors = 0
+    Write(*,'(a,1x,a,1x,4(a,i0,1x),3(a,a,1x))') '[GOGNY_FIXED_POINT_TXN_STATE]', 'phase=begin', &
+         'epoch=', fixed_point_txn_epoch, 'iter=', iteration, 'idx=', idx, 'res_n=', res_n, &
+         'stage=', 'transaction_begin', 'producer=', 'iter', 'consumer=', 'hfbdiag'
+    Call Flush(6)
+  End Subroutine fixed_point_txn_begin
+  !=======================================================================
+  !> Commit one fixed-point transaction stage and check ordering
+  !=======================================================================
+  Subroutine fixed_point_txn_commit(stage, stage_order, iteration, producer, consumer, owner, readiness, sync_marker)
+    Character(Len=*), Intent(In) :: stage, producer, consumer, owner, sync_marker
+    Integer(ipr), Intent(In) :: stage_order, iteration
+    Logical, Intent(In) :: readiness
+
+    Logical :: epoch_ok, order_ok, host_sync
+
+    If(.Not. fixed_point_txn_scaffold_is_enabled()) Return
+
+    epoch_ok = fixed_point_txn_epoch == iteration
+    order_ok = stage_order > fixed_point_txn_last_order
+    host_sync = Trim(sync_marker) /= 'none'
+    If(.Not. epoch_ok .Or. .Not. order_ok) fixed_point_txn_errors = fixed_point_txn_errors + 1
+    fixed_point_txn_last_order = Max(fixed_point_txn_last_order, stage_order)
+    Write(*,'(a,1x,a,1x,5(a,i0,1x),4(a,l1,1x),5(a,a,1x))') '[GOGNY_FIXED_POINT_TXN_STATE]', &
+         'phase=commit', 'epoch=', fixed_point_txn_epoch, 'iter=', iteration, 'stage_order=', stage_order, &
+         'last_order=', fixed_point_txn_last_order, 'errors=', fixed_point_txn_errors, &
+         'epoch_ok=', epoch_ok, 'order_ok=', order_ok, 'ready=', readiness, 'host_sync=', host_sync, &
+         'stage=', Trim(stage), 'producer=', Trim(producer), 'consumer=', Trim(consumer), &
+         'owner=', Trim(owner), 'sync_marker=', Trim(sync_marker)
+    Call Flush(6)
+  End Subroutine fixed_point_txn_commit
+  !=======================================================================
+  !> Close one fixed-point transaction epoch
+  !=======================================================================
+  Subroutine fixed_point_txn_finish(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Logical :: epoch_ok, closed
+
+    If(.Not. fixed_point_txn_scaffold_is_enabled()) Return
+
+    epoch_ok = fixed_point_txn_epoch == iteration
+    closed = epoch_ok .And. fixed_point_txn_errors == 0 .And. fixed_point_txn_last_order >= 8
+    Write(*,'(a,1x,a,1x,4(a,i0,1x),2(a,l1,1x),2(a,a,1x))') '[GOGNY_FIXED_POINT_TXN_STATE]', 'phase=end', &
+         'epoch=', fixed_point_txn_epoch, 'iter=', iteration, 'last_order=', fixed_point_txn_last_order, &
+         'errors=', fixed_point_txn_errors, 'epoch_ok=', epoch_ok, 'closed=', closed, &
+         'stage=', 'transaction_end', 'sync_marker=', 'transaction_commit'
+    Call Flush(6)
+  End Subroutine fixed_point_txn_finish
   !=======================================================================
   !> Reset per-iteration GPU transfer counters
   !=======================================================================
