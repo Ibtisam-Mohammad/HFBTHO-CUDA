@@ -1369,6 +1369,22 @@ blocker. It does not close HFB-108, reactivate full publication validation, crea
 large-D1S evidence to small-D1S, Coulomb, blocking/WEL, restart/READ, non-D1S, finite-temperature, projection/THO,
 constraints/fission, or fallback workflows.
 
+2026-05-06 HFB-244 scoped large-D1S publication-envelope contract: tracked machine-readable evidence is in
+`metadata/hfb244_scoped_large_d1s_publication_envelope.json`. HFB-244 makes no solver source change and runs no GPU
+validation. It defines the publication-envelope contract that HFB-243 split away from the blocked HFB-108 full all-Gogny
+campaign. The only included scope is large even-even D1S no-Coulomb stream4 evidence represented by
+`zr100_n20_gogny_nocoul` and `sn120_n20_gogny_data` under `stream4-fast-large-candidate`, with HFB-220's guarded
+`HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1` mirror-none confirmation as the current transfer-reduced form. Any case in
+this scope must have a fresh current-source CPU reference, serialized GPU candidate, strict row/tail parity against that
+fresh reference, final observable/component parity, finite-range direct/exchange/total/pairing parity, convergence/tail
+agreement, CPU/GPU timing, memory/utilization shape, H2D/D2H totals and top labels, residency markers, and clean fatal/NaN/
+CUDA/cuSOLVER/cuBLAS scans. HFB-244 makes the HFB-242/HFB-243 no-go explicit: Cr50 small-D1S remains excluded because rows
+strictly reject and the remaining split is a source-authority fixed-point transaction boundary. Coulomb controls, blocking/
+WEL, restart/READ, non-D1S force families, finite-temperature/weak-pairing, projection/THO, constraints/fission, neck,
+fallback workflows, final-only reporting, debug-shadow/oracle evidence, clean-final-only evidence, and row-failing evidence
+are excluded from this scoped envelope. HFB-244 claims no HFB-108 completion, default promotion, broad Gogny readiness, or
+publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

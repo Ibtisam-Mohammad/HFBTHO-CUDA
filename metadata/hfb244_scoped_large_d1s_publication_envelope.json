@@ -1,0 +1,181 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-244",
+  "title": "Define scoped large-D1S publication envelope separate from HFB-108",
+  "created_utc": "2026-05-06T14:34:00Z",
+  "classification": "scoped_large_even_even_d1s_nocoul_publication_envelope_contract",
+  "source_changes": "none",
+  "gpu_validation_run": false,
+  "full_hfb108_campaign_run": false,
+  "starting_commit": "db967d284e210ae29e338866bd3a87c38ce596ec",
+  "scope_contract": {
+    "relationship_to_hfb108": "separate_scoped_envelope_not_hfb108_completion",
+    "allowed_scope": "large even-even D1S no-Coulomb stream4 queue-balanced cases only",
+    "currently_validated_cases": [
+      "zr100_n20_gogny_nocoul",
+      "sn120_n20_gogny_data"
+    ],
+    "required_profile": "stream4-fast-large-candidate",
+    "transfer_reduction_gate": "HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 for the HFB-220 mirror-none transfer-reduced confirmation",
+    "force_family": "D1S only",
+    "coulomb": "no-Coulomb only",
+    "parity_class": "even-even only",
+    "case_size": "large N20-style envelope represented by Zr100 and Sn120 current-source evidence",
+    "not_a_default_promotion": true,
+    "not_hfb108_publication_ready": true
+  },
+  "required_evidence_for_any_case_in_scope": [
+    "fresh current-source CPU reference for the exact case and source commit",
+    "serialized GPU candidate through tools/gpu_serial_run.py",
+    "strict row/tail parity against the same fresh CPU reference with row_status=0 and no first diff",
+    "final observable and component parity against the same fresh CPU reference",
+    "finite-range direct, exchange, total, and pairing component parity",
+    "convergence behavior and tail match",
+    "elapsed CPU and GPU wall time, speedup, GPU memory range, and utilization shape",
+    "H2D/D2H totals and top transfer labels, including evidence that repeated hot-loop density/reporting D2H is removed or classified",
+    "residency markers for stream4 queue-balanced large-device field/expect path",
+    "fatal, NaN, CUDA, cuSOLVER, cuBLAS, traceback, and signal marker scan",
+    "explicit statement that branch-local, fallback, final-only, debug-shadow, or row-failing evidence is not used for promotion"
+  ],
+  "fresh_reference_contract": {
+    "rule": "Rows and final observables must be compared to a fresh current-source CPU reference from the same issue validation, not an archived manifest reference when the archived reference differs.",
+    "hfb219_precedent": "Zr100 used a transient reference catalog to point the campaign at the fresh CPU reference. Sn120 had an archived manifest reference mismatch (`94/96`), so HFB-219 accepted only the manual fresh-reference comparison (`94/94`, no first diff) and final-observable comparison against the current CPU output.",
+    "future_requirement": "Future large-D1S scoped evidence must make the fresh-reference binding explicit in the commands and metadata before any publication-envelope claim."
+  },
+  "accepted_current_evidence": {
+    "hfb219_revised_preflight": {
+      "metadata": "metadata/hfb219_revised_large_d1s_preflight_matrix.json",
+      "classification": "large-D1S correctness and speedup accepted for narrowed preflight only",
+      "zr100": {
+        "cpu_elapsed_sec": 643.5,
+        "gpu_elapsed_sec": 196.2,
+        "speedup_vs_cpu": 3.28,
+        "rows": "46/46",
+        "h2d_mib": 2.336,
+        "d2h_mib": 4.412,
+        "final_observable_max_abs_diff": 1.0e-06,
+        "finite_range_components": "direct/exchange/total/pairing clean",
+        "marker_scan": "clean"
+      },
+      "sn120": {
+        "cpu_elapsed_sec": 1161.1,
+        "gpu_elapsed_sec": 355.9,
+        "speedup_vs_cpu": 3.262,
+        "fresh_reference_rows": "94/94",
+        "h2d_mib": 2.419,
+        "d2h_mib": 7.099,
+        "final_observable_max_abs_diff": 2.052e-06,
+        "finite_range_components": "direct/total/pairing clean, exchange 1.0e-06",
+        "marker_scan": "clean"
+      }
+    },
+    "hfb220_mirror_none_transfer_reduction": {
+      "metadata": "metadata/hfb220_large_d1s_density_reporting_transfer_owner.json",
+      "classification": "guarded mirror-none repeated density/reporting D2H reduction accepted",
+      "zr100": {
+        "cpu_elapsed_sec": 595.4,
+        "gpu_elapsed_sec": 191.4,
+        "speedup_vs_cpu": 3.111,
+        "rows": "46/46",
+        "h2d_mib": 2.336,
+        "d2h_mib": 2.696,
+        "d2h_reduction_vs_hfb219_mib": 1.716,
+        "top_transfer_labels": [
+          "H2D:gamdel.brin_cpu_mix:2.2MiB/1x",
+          "D2H:gamdel.brout_no_mixing:2.2MiB/1x",
+          "D2H:hfbdiag.alast_last_bound_metadata:0.1MiB/9x"
+        ]
+      },
+      "sn120": {
+        "cpu_elapsed_sec": 1235.8,
+        "gpu_elapsed_sec": 360.0,
+        "speedup_vs_cpu": 3.433,
+        "fresh_reference_rows": "94/94",
+        "h2d_mib": 2.419,
+        "d2h_mib": 3.551,
+        "d2h_reduction_vs_hfb219_mib": 3.548,
+        "top_transfer_labels": [
+          "H2D:gamdel.brin_cpu_mix:2.2MiB/1x",
+          "D2H:gamdel.brout_no_mixing:2.2MiB/1x",
+          "D2H:hfbdiag.alast_last_bound_metadata:0.9MiB/69x"
+        ]
+      }
+    },
+    "classified_large_d1s_boundaries": [
+      {
+        "issue": "HFB-221",
+        "metadata": "metadata/hfb221_gamdel_brin_brout_transfer_owner_blocker.json",
+        "classification": "no steady-loop gamdel brin/brout host round trip remains after HFB-220"
+      },
+      {
+        "issue": "HFB-222",
+        "metadata": "metadata/hfb222_first_iteration_resident_seed_blocker.json",
+        "classification": "iteration-0 gamdel.brin_cpu_mix is mandatory initialization policy"
+      },
+      {
+        "issue": "HFB-223",
+        "metadata": "metadata/hfb223_final_no_mixing_reporting_boundary.json",
+        "classification": "final gamdel.brout_no_mixing D2H is mandatory final reporting/restart policy"
+      }
+    ]
+  },
+  "explicit_exclusions": [
+    {
+      "class": "small-D1S",
+      "policy": "Excluded. HFB-242/HFB-243 classify Cr50 small-D1S no-Coulomb as strict-row rejected and a source-authority fixed-point transaction no-go under the current contract."
+    },
+    {
+      "class": "Coulomb controls and Coulomb branches",
+      "policy": "Excluded. Coulomb evidence remains branch-local or row-policy boundary evidence and cannot be generalized into this no-Coulomb envelope."
+    },
+    {
+      "class": "blocking, WEL, odd-A, and odd-odd",
+      "policy": "Excluded. Blocking/WEL evidence remains CPU-owned fallback, parked selected-state/current-lambda, or non-promoted boundary evidence."
+    },
+    {
+      "class": "restart, READ, and WEL/restart seed workflows",
+      "policy": "Excluded. Restart/READ/WEL evidence remains seed-policy, fallback, or row-tail boundary evidence."
+    },
+    {
+      "class": "non-D1S force families",
+      "policy": "Excluded. D1, D1p, D1N, and READ do not inherit D1S finite-range evidence."
+    },
+    {
+      "class": "finite-temperature and weak-pairing",
+      "policy": "Excluded. These remain branch-local and CPU-coupled/slower boundaries."
+    },
+    {
+      "class": "projection, THO, constraints, fission, neck, and fallback workflows",
+      "policy": "Excluded. Coverage or fallback-boundary evidence is not publication promotion."
+    },
+    {
+      "class": "final-only, debug-shadow, oracle, fallback-only, clean-final-only, or row-failing evidence",
+      "policy": "Excluded from publication-envelope support even when useful for localization."
+    }
+  ],
+  "contract_outcome": {
+    "large_d1s_scoped_envelope_defined": true,
+    "hfb108_full_campaign_unblocked": false,
+    "small_d1s_unblocked": false,
+    "default_promotion": false,
+    "publication_readiness": false,
+    "speedup_claim_scope": "only the current-source Zr100/Sn120 large even-even D1S no-Coulomb stream4 evidence recorded by HFB-219/HFB-220",
+    "next_action_if_publication_work_continues": "Open a separate large-D1S-only publication packaging/validation issue that uses this contract and does not modify HFB-108 full all-Gogny status."
+  },
+  "validation": {
+    "json_validation": "passed: python3 -m json.tool metadata/hfb244_scoped_large_d1s_publication_envelope.json and metadata/gogny_capability_ledger.json",
+    "git_diff_check": "passed",
+    "gpu_validation": "not run; governance-only contract with no source or instrumentation changes",
+    "build": "not run; no source changes"
+  },
+  "commands": [
+    "git status --short && git rev-parse HEAD",
+    "sed -n '1,260p' metadata/hfb243_hfb108_publication_scope_reconciliation.json",
+    "sed -n '1,260p' metadata/hfb219_revised_large_d1s_preflight_matrix.json",
+    "sed -n '1,220p' metadata/hfb220_large_d1s_density_reporting_transfer_owner.json",
+    "sed -n '1,220p' metadata/hfb242_small_d1s_fixed_point_transaction_no_go.json",
+    "python3 -m json.tool metadata/hfb244_scoped_large_d1s_publication_envelope.json >/dev/null",
+    "python3 -m json.tool metadata/gogny_capability_ledger.json >/dev/null",
+    "git diff --check"
+  ]
+}
