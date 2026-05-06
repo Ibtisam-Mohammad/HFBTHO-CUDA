@@ -1,0 +1,182 @@
+{
+  "issue": "HFB-213",
+  "title": "Implement Cr51 selected-state CPU-DSYEVD oracle diagnostic gate",
+  "created_utc": "2026-05-06T07:31:00Z",
+  "classification": "default-off CPU-DSYEVD selected-state/current-lambda oracle implemented and rejected as a repair",
+  "outcome": "The named source-authority relaxation did not close the Cr51 blocking/WEL row-1B boundary. The oracle proves that a CPU DSYEVD selected-state tuple built from the opt-in incoming brin/al follows the same bad opt-in trajectory, so the first remaining producer is upstream incoming current-lambda/HFBdiag trajectory authority, not local density, field, pack, finite-range, brin, or Broyden repair.",
+  "inputs": [
+    "metadata/hfb212_cr51_selected_state_source_authority_decision.json",
+    "metadata/hfb211_selected_state_trajectory_blocker.json",
+    "metadata/hfb209_density_state_trajectory_blocker.json",
+    "metadata/hfb208_local_field_parity_density_source.json",
+    "metadata/hfb207_field_buffer_owner_trace.json",
+    "metadata/hfb206_prepack_field_mirror_blocker.json"
+  ],
+  "source_change": {
+    "file": "code/src/hfbtho_solver.f90",
+    "env_gate": "HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_ORACLE",
+    "description": "Adds a Cr51 blocking/WEL default-off diagnostic oracle that builds the selected block HFB matrix from host brin plus incoming al, runs CPU DSYEVD, computes selected-state overlap scores, and uses those oracle scores for the selected blocking state only when the existing HFB-207/HFB-208/HFB-209 opt-in stack and no-takeover metadata gate are active. It emits HFB213_SELECTED_ORACLE_GATE and HFB213_SELECTED_ORACLE markers.",
+    "defaults_changed": false,
+    "host_allhfb_source": false,
+    "broad_full_column_qp_d2h": false,
+    "host_density_or_field_substitution": false,
+    "downstream_density_field_pack_substitution": false,
+    "row_energy_or_convergence_patch": false
+  },
+  "commands": [
+    {
+      "cmd": "git status --short && git rev-parse HEAD",
+      "result": "clean before HFB-213 edits at 8a0af0ffe4d3c4dc58c1d75e40eaa0dee9bd0517"
+    },
+    {
+      "cmd": "git diff --check",
+      "result": "passed before build"
+    },
+    {
+      "cmd": "make -C code/src all USE_GPU=1 -B",
+      "result": "passed with existing CUDA unused-variable warnings"
+    },
+    {
+      "cmd": "python tools/gpu_serial_run.py --name hfb213-cr51-selected-oracle-r2 -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_BLOCK_HFBDIAG_WEL_FIELD_BUFFER_OWNER=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSIT=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RKAK=1 HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_SCALAR=1 HFBTHO_BLOCK_HFBDIAG_WEL_NO_TAKEOVER_METADATA=1 HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_ORACLE=1 HFBTHO_BLOCK_HFBDIAG_WEL_FIELD_PARITY_TRACE=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_FIELD_STATE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_HANDOFF_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_PACK_INPUT_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_POINT_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_IDX=2215 HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_START=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_END=1 HFBTHO_BLOCK_HFBDIAG_WEL_DENSIT_INPUT_TRACE=1 HFBTHO_GOGNY_DENSIT_POINT_TRACE=1 HFBTHO_GOGNY_DENSIT_POINT_TRACE_START=1 HFBTHO_GOGNY_DENSIT_POINT_TRACE_END=1 HFBTHO_GOGNY_DENSITY_POINT_IHLI=201 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb206_cr51_cpu_20260506/cpu-gogny --output-root audit_runs/hfb213_cr51_selected_oracle_r2_20260506",
+      "result": "solver-clean but rejected; rows 112/106, row_status 1"
+    },
+    {
+      "cmd": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb206_cr51_cpu_20260506/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run hfb213=audit_runs/hfb213_cr51_selected_oracle_r2_20260506/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+      "result": "overall_max_abs_diff_vs_cpu=4.425e+01; total_energy diff 2.599e+01; finite_range_total diff 4.425e+01; lambda_ala max diff 1.532e+00"
+    }
+  ],
+  "build": {
+    "source_commit_at_run": "8a0af0ffe4d3c4dc58c1d75e40eaa0dee9bd0517",
+    "executable_sha256": "e3047453d058bde00373d77b4db9a4966b69d61d2d38983e9342a624ccc6c99e",
+    "source_dirty_at_run": true
+  },
+  "row_1b_anchor": {
+    "packed_idx": 2215,
+    "lane": "p_ph",
+    "local_idx": 882,
+    "block": 5,
+    "n1": 1,
+    "n2": 1,
+    "ihli": 201
+  },
+  "oracle_marker_iter1_inner20": {
+    "marker": "[HFB213_SELECTED_ORACLE]",
+    "iter": 1,
+    "it": 1,
+    "inner": 20,
+    "ib": 4,
+    "nd": 16,
+    "ncols": 14,
+    "keyblo": 1,
+    "oracle_selected": 1,
+    "nkblo_ini": 3,
+    "state_ini": -1,
+    "info": 0,
+    "active": true,
+    "use_device": true,
+    "qp_sync": true,
+    "score_active": true,
+    "metadata_only": true,
+    "scalar_cpu_source": true,
+    "al": -82.99302809208916,
+    "al_ref_hfb": -82.99302809208916,
+    "sumnz": 18.0138954542856,
+    "raw_sumnz": 45.0138954542856,
+    "oracle_score": 0.7203584436685447,
+    "oracle_eval": 1.2314010416711605,
+    "oracle_pn": 0.5083979437634578,
+    "oracle_er": -83.0137105654856,
+    "oracle_dr": 1.2312273391713753,
+    "oracle_u_sq": 0.49160205623654235,
+    "oracle_v_sq": 0.5083979437634578,
+    "host_allhfb_source": false,
+    "full_columns_d2h": false
+  },
+  "row_1b_density_and_pack": {
+    "selected_state_consumed": 1,
+    "blocked_k0_n": 1,
+    "resident_density": {
+      "ro_n": 0.17120056075497952,
+      "ro_p": 0.15168886561220191,
+      "tau_n": 0.20306695365748451,
+      "tau_p": 0.16345150771222164,
+      "dro_n": -0.25846771192453105,
+      "dro_p": -0.22292511382414795,
+      "dj_n": 0.00011792004195106621,
+      "dj_p": 0.0035837816297091206
+    },
+    "local_field_reconstruction": {
+      "local_reconstructed": 158.30018240653285,
+      "term_vn": 144.92298569555172,
+      "term_vsn": -9.535681405569983,
+      "term_vhbn": 22.912878116551138
+    },
+    "pack_sum_i1": 158.300182406533
+  },
+  "validation_result": {
+    "run_dir": "audit_runs/hfb213_cr51_selected_oracle_r2_20260506/gpu-audit/cr51_d1s_n08_blockn_specific",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 60.9,
+    "energy": -526.751042,
+    "reference_energy": -552.739449,
+    "energy_diff": 25.988407,
+    "rows": "112/106",
+    "row_status": 1,
+    "first_visible_diff": "row 1B remains rejected",
+    "tail_status": "rejected",
+    "gpu_samples": 59,
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 84.7,
+    "gpu_mean_util_pct": 31.5,
+    "gpu_max_util_pct": 56,
+    "gpu_mem_min_mib": 3668,
+    "gpu_mem_max_mib": 3979,
+    "transfer_h2d_mib": 9.076,
+    "transfer_d2h_mib": 3.854,
+    "top_transfers": [
+      "H2D:hfb101.pack_geometry.qhla:2.014 MiB/1x",
+      "H2D:hfb101.pack_geometry.fi2d:2.014 MiB/1x",
+      "H2D:hfb101.pack_geometry.fi1z:2.014 MiB/1x",
+      "H2D:hfb101.pack_geometry.fi1r:2.014 MiB/1x",
+      "D2H:hfbdiag.qp_eigenvalues:1.578 MiB/21912x",
+      "D2H:hfbdiag.pn:1.576 MiB/21895x"
+    ],
+    "fatal_nan_cuda_cusolver_scan": "No fatal/NaN/CUDA/cuSOLVER failure markers; HFBTHO_SOLVER ended without errors."
+  },
+  "observable_comparison": {
+    "overall_max_abs_diff_vs_cpu": 44.25,
+    "total_energy_diff": 25.99,
+    "finite_range_direct_diff": 39.01,
+    "finite_range_exchange_diff": 5.241,
+    "finite_range_total_diff": 44.25,
+    "finite_range_pairing_diff": 5.726,
+    "lambda_ala_max_diff": 1.532,
+    "lambda_alast_max_diff": 0.528
+  },
+  "interpretation": {
+    "oracle_result": "The oracle fires and is CPU-DSYEVD based, but at the decisive iter=1 inner=20 boundary it selects state 1 from the opt-in incoming brin/al state. The resident density still consumes keyblo_n=1/state_n=1/blocked_k0_n=1 and reconstructs the same divergent local field/pack value as HFB-209.",
+    "first_remaining_divergent_producer": "Incoming current-lambda/HFBdiag trajectory authority before the oracle eigensolve. A CPU DSYEVD oracle operating on the opt-in incoming scalar state cannot synthesize the CPU reference trajectory; it only follows the already-diverged opt-in al/al_ref and brin state.",
+    "rejected_repairs": [
+      "selected-state tuple oracle as repair",
+      "local density producer repair",
+      "local-field kernel repair",
+      "pre-pack field buffer repair",
+      "pack geometry or downstream tuple substitution",
+      "finite-range/Gogny repair",
+      "Broyden-only repair",
+      "row-energy or convergence patch"
+    ],
+    "next_safe_action": "Park this Cr51 selected-state CPU-DSYEVD oracle path as rejected methodology evidence unless governance authorizes a larger current-lambda/HFBdiag trajectory redesign or explicitly changes the source-authority rules again."
+  },
+  "claims": {
+    "speedup": false,
+    "strict_rows": false,
+    "default_promotion": false,
+    "hfb91_completion": false,
+    "hfb108_progress": false,
+    "gpu_resident_blocking_readiness": false,
+    "publication_readiness": false
+  }
+}

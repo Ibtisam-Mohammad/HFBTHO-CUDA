@@ -2201,6 +2201,8 @@ Contains
 		                       block_hfbdiag_wel_selected_scalar_device_source, &
 			                       block_hfbdiag_wel_selected_scalar_cpu_shadow, &
 			                       block_hfbdiag_wel_selected_scalar_cpu_source, &
+                               block_hfbdiag_wel_selected_oracle_requested, &
+                               block_hfbdiag_wel_selected_oracle_active, &
                                block_hfbdiag_wel_alambda_aggregate_sync, &
                                block_hfbdiag_wel_device_alambda, block_device_alambda_active, &
                                block_hfbdiag_wel_device_alambda_cpu_order, &
@@ -2249,6 +2251,9 @@ Contains
                     block_score_gpu_at_cpu, block_score_max_abs, block_score_auth_top1, &
                     block_score_auth_top2, block_score_auth_top3, block_score_cpu_top1, &
                     block_score_cpu_top2, block_score_cpu_top3, block_score_auth_value, &
+                    block_selected_oracle_score, block_selected_oracle_eval, &
+                    block_selected_oracle_pn, block_selected_oracle_er, block_selected_oracle_dr, &
+                    block_selected_oracle_u_sq, block_selected_oracle_v_sq, &
                     block_score_cpu_value, block_hfbqp_host_ph_sum, block_hfbqp_host_pair_sum, &
                     block_hfbqp_host_ph_abs, block_hfbqp_host_pair_abs, block_hfbqp_host_ph_sq, &
                     block_hfbqp_host_pair_sq, block_hfbqp_host_ph_first, block_hfbqp_host_pair_first, &
@@ -2287,6 +2292,7 @@ Contains
                     block_hfb_shadow_ibro, block_hfb_shadow_info, block_qp_norm_bridge_info, &
                     block_score_gpu_k, block_score_cpu_k, block_score_auth_k1, block_score_auth_k2, &
                     block_score_auth_k3, block_score_cpu_k1, block_score_cpu_k2, block_score_cpu_k3, &
+                    block_selected_oracle_info, block_selected_oracle_k, &
 	                    block_hfbqp_pairs, block_hfbqp_kmax, block_alambda_scalar_kl_before, &
 	                    block_selected_scalar_alambda_idx, qpmeta_block_offset, block_selected_scalar_qpmeta_offset, &
 	                    qp_reduction_kl_before
@@ -2424,6 +2430,8 @@ Contains
 		    block_hfbdiag_wel_selected_scalar_device_source = .False.
 		    block_hfbdiag_wel_selected_scalar_cpu_shadow = .False.
 			    block_hfbdiag_wel_selected_scalar_cpu_source = .False.
+			    block_hfbdiag_wel_selected_oracle_requested = .False.
+			    block_hfbdiag_wel_selected_oracle_active = .False.
 			    block_hfbdiag_wel_alambda_aggregate_sync = .False.
 			    block_hfbdiag_wel_device_alambda = .False.
 			    block_hfbdiag_wel_device_alambda_cpu_order = .False.
@@ -2627,6 +2635,14 @@ Contains
 		    block_hfbdiag_wel_selected_scalar_cpu_source = &
 		         block_hfbdiag_wel_selected_scalar_cpu_source .And. &
 		         block_hfbdiag_wel_selected_scalar_cpu_shadow
+		    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_ORACLE', &
+		         Value=block_brin_env, Status=block_brin_env_status)
+		    If(block_brin_env_status == 0) Then
+		       block_brin_env = Adjustl(block_brin_env)
+		       block_hfbdiag_wel_selected_oracle_requested = block_brin_env(1:1) == '1' .Or. &
+		            block_brin_env(1:1) == 'T' .Or. block_brin_env(1:1) == 't' .Or. &
+		            block_brin_env(1:1) == 'Y' .Or. block_brin_env(1:1) == 'y'
+		    End If
 		    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_ALAMBDA_AGGREGATE_SYNC', &
 		         Value=block_brin_env, Status=block_brin_env_status)
 		    If(block_brin_env_status == 0) Then
@@ -2723,6 +2739,32 @@ Contains
              (icanon == 0) .And. (numberCons == 0) .And. &
              (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
         If(block_hfbdiag_wel_lambda_history_store) block_hfbdiag_wel_active_tuple_store = .True.
+        block_hfbdiag_wel_selected_oracle_active = block_hfbdiag_wel_selected_oracle_requested .And. &
+             block_hfbdiag_wel_no_takeover_metadata .And. blocking_hfbdiag_gpu_optin .And. &
+             block_hfbdiag_wel_device_unsafe .And. block_hfbdiag_wel_device_densit .And. &
+             block_hfbdiag_wel_device_rkak .And. wel_file_read_attempted .And. &
+             Any(nkblo_INI /= 0) .And. (icanon == 0) .And. &
+             (numberCons == 0) .And. (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime)
+        If(block_hfbdiag_wel_selected_oracle_requested) Then
+           Write(*,'(a,10(a,l1,1x),2(a,i0,1x))') '[HFB213_SELECTED_ORACLE_GATE]', &
+                'active=', block_hfbdiag_wel_selected_oracle_active, &
+                'metadata=', block_hfbdiag_wel_no_takeover_metadata, &
+                'block_optin=', blocking_hfbdiag_gpu_optin, &
+                'unsafe=', block_hfbdiag_wel_device_unsafe, &
+                'densit=', block_hfbdiag_wel_device_densit, &
+                'rkak=', block_hfbdiag_wel_device_rkak, 'wel=', wel_file_read_attempted, &
+                'temp=', switch_on_temperature, 'proj=', projection_like_runtime, &
+                'qp_sync_now=', qpvec_device_sync_enabled, 'icanon=', icanon, &
+                'numberCons=', numberCons
+           Call Flush(6)
+        End If
+        If(block_hfbdiag_wel_selected_oracle_active) Then
+           block_hfbdiag_wel_selected_scalar_source = .True.
+           block_hfbdiag_wel_selected_scalar_cpu_shadow = .True.
+           block_hfbdiag_wel_selected_scalar_cpu_source = .True.
+           block_hfbdiag_wel_no_takeover_selected_scalar_alambda = .True.
+           block_hfbdiag_wel_selected_scalar_alambda_refine = .True.
+        End If
 			    block_hfbdiag_device_scope = blocking_hfbdiag_gpu_optin .Or. block_hfbdiag_wel_device_proton_hfbqp
     If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. debug_solver < 2 .And. &
          (.Not. switch_on_temperature) .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_hfbdiag_wel_trace_active .Or. block_hfbdiag_wel_device_proton_hfbqp) .And. (numberCons == 0) .And. &
@@ -3083,6 +3125,15 @@ Contains
       block_selected_scalar_cpu_pn_corr = zero
       block_selected_scalar_cpu_er = zero
       block_selected_scalar_cpu_dr = zero
+      block_selected_oracle_info = -1
+      block_selected_oracle_k = 0
+      block_selected_oracle_score = zero
+      block_selected_oracle_eval = zero
+      block_selected_oracle_pn = zero
+      block_selected_oracle_er = zero
+      block_selected_oracle_dr = zero
+      block_selected_oracle_u_sq = zero
+      block_selected_oracle_v_sq = zero
       block_selected_scalar_device_source_valid = .False.
       block_alambda_sumnz_before_sync = zero
       block_alambda_sumnz_after_sync = zero
@@ -4631,15 +4682,105 @@ Contains
                 End If
                 Call gpu_blocking_overlap_scores(nd, blocross(it), qpvec_block_uv_offset, d_RVqp_active, d_RUqp_active, hfb1(1:2*nd,it), block_overlap_gpu)
                 If(hfbdiag_trace_enabled_local) Then
-                   Write(*,'(a,5(a,i0,1x))') '[BLOCK_GPU_SCORE_DONE]', 'iter=', iiter, 'it=', it, &
-                        'inner=', inner(it), 'ib=', ib, 'ncols=', blocross(it)
+                  Write(*,'(a,5(a,i0,1x))') '[BLOCK_GPU_SCORE_DONE]', 'iter=', iiter, 'it=', it, &
+                       'inner=', inner(it), 'ib=', ib, 'ncols=', blocross(it)
                    Call Flush(6)
                 End If
+             End If
+             If(block_hfbdiag_wel_selected_oracle_active .And. block_gpu_scoring_active .And. &
+                  (ib == ibiblo) .And. (blocross(it) > 0)) Then
+                If(Allocated(block_overlap_shadow)) Deallocate(block_overlap_shadow)
+                If(Allocated(hfbmat)) Deallocate(hfbmat)
+                If(Allocated(diag_elems)) Deallocate(diag_elems)
+                If(Allocated(alwork_p)) Deallocate(alwork_p)
+                If(Allocated(lwork_p)) Deallocate(lwork_p)
+                Allocate(block_overlap_shadow(blocross(it)))
+                Allocate(hfbmat(nhfb,nhfb), diag_elems(nhfb), alwork_p(allIALWORK(ib)), lwork_p(allILWORK(ib)))
+                block_overlap_shadow = zero
+                hfbmat = zero
+                diag_elems = zero
+                block_hfb_shadow_ibro = allibro(ib)
+                Do n1=1,nd
+                   nd1=n1+nd
+                   Do n2=1,n1
+                      nd2=n2+nd
+                      block_hfb_shadow_ibro = block_hfb_shadow_ibro + 1
+                      hla=brin(nhhph+block_hfb_shadow_ibro)
+                      dla=brin(nhhpp+block_hfb_shadow_ibro)
+                      hfbmat(n1,n2)=hla
+                      hfbmat(nd2,n1)=dla
+                      hfbmat(nd1,n2)=dla
+                      hfbmat(nd1,nd2)=-hla
+                   End Do
+                   hfbmat(n1,n1)=hfbmat(n1,n1)-al
+                   hfbmat(nd1,nd1)=hfbmat(nd1,nd1)+al
+                End Do
+                block_selected_oracle_info = 0
+                Call DSYEVD('V','L',nhfb,hfbmat,nhfb,diag_elems,alwork_p, &
+                     allIALWORK(ib), lwork_p, allILWORK(ib), block_selected_oracle_info)
+                If(block_selected_oracle_info == 0) Then
+                   block_selected_oracle_score = -Huge(one)
+                   block_selected_oracle_k = 0
+                   Do n1=1,blocross(it)
+                      ndk=n1+nd
+                      s1=zero
+                      Do n2=1,nd
+                         nd2=n2+nd
+                         s1=s1+Abs(hfb1(nd2,it)*hfbmat(nd2,ndk))
+                         s1=s1+Abs(hfb1(n2,it)*hfbmat(n2,ndk))
+                      End Do
+                      block_overlap_shadow(n1)=s1
+                      If(s1 > block_selected_oracle_score) Then
+                         block_selected_oracle_score = s1
+                         block_selected_oracle_k = n1
+                      End If
+                   End Do
+                   If(block_selected_oracle_k >= 1 .And. block_selected_oracle_k <= nd) Then
+                      ndk = block_selected_oracle_k + nd
+                      block_selected_oracle_eval = diag_elems(ndk)
+                      block_selected_oracle_u_sq = Sum(hfbmat(1:nd,ndk) * hfbmat(1:nd,ndk))
+                      block_selected_oracle_v_sq = Sum(hfbmat(nd+1:nhfb,ndk) * hfbmat(nd+1:nhfb,ndk))
+                      block_selected_oracle_pn = block_selected_oracle_v_sq
+                      ela = block_selected_oracle_eval * (one - two * block_selected_oracle_pn)
+                      block_selected_oracle_er = ela + al
+                      block_selected_oracle_dr = Sqrt(Abs(block_selected_oracle_eval**2 - ela**2))
+                   End If
+                End If
+                If((block_selected_oracle_info /= 0) .Or. (block_selected_oracle_k < 1)) Then
+                   If(Allocated(block_overlap_shadow)) Deallocate(block_overlap_shadow)
+                End If
+                If(block_hfbdiag_wel_qp_bridge_trace .Or. block_hfbdiag_wel_selected_oracle_requested) Then
+                   block_score_gpu_at_cpu = zero
+                   If(Allocated(block_overlap_gpu) .And. k0 >= 1 .And. k0 <= Size(block_overlap_gpu)) &
+                        block_score_gpu_at_cpu = block_overlap_gpu(k0)
+                   Write(*,'(a,12(a,i0,1x),9(a,l1,1x),12(a,es24.16,1x))') '[HFB213_SELECTED_ORACLE]', &
+                        'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
+                        'ncols=', blocross(it), 'keyblo=', keyblo(it), 'device_selected=', k0, &
+                        'oracle_selected=', block_selected_oracle_k, 'nkblo_ini=', nkblo_INI(it,1), &
+                        'state_ini=', nkblo_INI(it,2), 'info=', block_selected_oracle_info, &
+                        'active=', block_hfbdiag_wel_selected_oracle_active, &
+                        'unsafe=', block_hfbdiag_wel_device_unsafe, 'use_device=', use_device_hfb_build, &
+                        'qp_sync=', qpvec_device_sync_enabled, 'score_active=', block_gpu_scoring_active, &
+                        'metadata_only=', qp_metadata_only_block, 'scalar_cpu_source=', block_hfbdiag_wel_selected_scalar_cpu_source, &
+                        'full_columns_d2h=', .False., 'host_allhfb_source=', .False., &
+                        'al=', al, 'al_ref=', al_ref_hfb, 'sumnz=', sumnz(it), 'raw_sumnz=', sumnz(it)+tz(it), &
+                        'oracle_score=', block_selected_oracle_score, 'oracle_eval=', block_selected_oracle_eval, &
+                        'oracle_pn=', block_selected_oracle_pn, 'oracle_er=', block_selected_oracle_er, &
+                        'oracle_dr=', block_selected_oracle_dr, 'oracle_u_sq=', block_selected_oracle_u_sq, &
+                        'oracle_v_sq=', block_selected_oracle_v_sq, 'gpu_selected_score=', block_score_gpu_at_cpu
+                   Call Flush(6)
+                End If
+                If(Allocated(hfbmat)) Deallocate(hfbmat)
+                If(Allocated(diag_elems)) Deallocate(diag_elems)
+                If(Allocated(alwork_p)) Deallocate(alwork_p)
+                If(Allocated(lwork_p)) DeAllocate(lwork_p)
              End If
              ! overlap between new and old blocked levels
              s3=zero
              Do n1=1,blocross(it)
-                If(block_gpu_scoring_active) Then
+                If(block_hfbdiag_wel_selected_oracle_active .And. Allocated(block_overlap_shadow)) Then
+                   s1=block_overlap_shadow(n1)
+                Else If(block_gpu_scoring_active) Then
                    s1=block_overlap_gpu(n1)
                 Else
                    ndk=n1+nd; s1=zero
@@ -4655,6 +4796,8 @@ Contains
                 End If
                 If(Allocated(block_overlap_shadow)) block_overlap_shadow(n1)=s1
              End Do
+             If(block_hfbdiag_wel_selected_oracle_active .And. Allocated(block_overlap_shadow) .And. &
+                  (.Not. Allocated(blocked_ref_shadow))) Deallocate(block_overlap_shadow)
 	             If(block_gpu_scoring_active .And. block_gpu_compare_enabled) Then
 	                If(.Not. Allocated(block_overlap_shadow)) Allocate(block_overlap_shadow(blocross(it)))
 	                block_overlap_shadow = zero

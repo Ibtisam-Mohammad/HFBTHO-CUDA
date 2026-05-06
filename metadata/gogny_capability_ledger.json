@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-212",
-  "updated_utc": "2026-05-06T07:20:00Z",
+  "latest_issue": "HFB-213",
+  "updated_utc": "2026-05-06T07:31:00Z",
+  "latest_hfb213_evidence": {
+    "metadata": "metadata/hfb213_selected_state_oracle_rejection.json",
+    "classification": "CPU-DSYEVD selected-state/current-lambda oracle diagnostic implemented and rejected",
+    "summary": "HFB-213 implements the HFB-212 named source-authority relaxation behind default-off `HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_ORACLE=1`, scoped to Cr51 blocking/WEL and requiring the existing HFB-207/HFB-208/HFB-209 opt-in stack plus no-takeover metadata. `git diff --check` passed and `make -C code/src all USE_GPU=1 -B` passed with existing CUDA warnings. The serialized oracle run ended solver-clean but rejected strict rows and physics (`60.9 s`, `112/106`, row_status `1`, energy `-526.751042` versus CPU `-552.739449`, H2D/D2H `9.076/3.854 MiB`, sustained GPU, no fatal/NaN/CUDA/cuSOLVER markers, final-observable/component overall max diff `4.425e+01`, finite-range total diff `4.425e+01`, `lambda_ala` max diff `1.532`). The oracle fired at the row-1B selected block boundary: at iter 1 inner 20 it used CPU DSYEVD on the opt-in incoming brin/al, selected state 1, and recorded `al/al_ref=-82.99302809208916`, `sumnz=18.0138954542856`, `raw_sumnz=45.0138954542856`, `PN=0.5083979437634578`, `Eqp=1.2314010416711605`, `er=-83.0137105654856`, and `dr=1.2312273391713753`. The resident density and pack then stayed on the HFB-209 divergent trajectory (`blocked_k0_n=1`, `ro_n=0.17120056075497952`, local field/pack `sum_i1=158.300182406533`). This rejects the selected-state CPU-DSYEVD tuple as a sufficient repair or source proof: the first remaining owner is upstream incoming current-lambda/HFBdiag trajectory authority before the oracle eigensolve, not density, field, pack, finite-range/Gogny, brin, Broyden, row-energy, or convergence. No speedup, strict-row, default-promotion, HFB-91, HFB-108, broad blocking, or publication claim is accepted."
+  },
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",

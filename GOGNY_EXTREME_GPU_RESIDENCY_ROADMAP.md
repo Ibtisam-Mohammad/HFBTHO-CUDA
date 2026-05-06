@@ -857,6 +857,25 @@ promotion, HFB-91 completion, and HFB-108 publication claims remain excluded. HF
 source boundary and cannot be claimed as speedup or GPU-resident blocking evidence because the selected tuple is CPU-sourced
 by the named relaxation.
 
+2026-05-06 HFB-213 Cr51 selected-state CPU-DSYEVD oracle diagnostic: tracked machine-readable evidence is in
+`metadata/hfb213_selected_state_oracle_rejection.json`. HFB-213 implements the HFB-212 named relaxation behind
+default-off `HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_ORACLE=1`, requiring the existing HFB-207/HFB-208/HFB-209 Cr51
+blocking/WEL opt-in stack and no-takeover metadata gate. `git diff --check` passed and `make -C code/src all USE_GPU=1 -B`
+passed with existing CUDA unused-variable warnings. The serialized Cr51 oracle run ended solver-clean but is rejected:
+`60.9 s`, `112/106`, row status `1`, current energy `-526.751042` versus CPU `-552.739449`, sustained GPU shape
+(`59` samples, max util `56%`, memory `3668..3979 MiB`), H2D/D2H `9.076/3.854 MiB`, no fatal/NaN/CUDA/cuSOLVER
+failure markers, and final/component comparison is badly off (`overall_max_abs_diff_vs_cpu=4.425e+01`, finite-range total
+diff `4.425e+01`, current `lambda_ala` max diff `1.532`). The oracle fired at the decisive row-`1B` selected block
+boundary: at `iter=1`, `inner=20`, `ib=4`, it used CPU DSYEVD on the opt-in incoming `brin/al`, selected state `1`,
+and recorded `al/al_ref=-82.99302809208916`, `sumnz=18.0138954542856`, `raw_sumnz=45.0138954542856`, `PN=0.5083979437634578`,
+`Eqp=1.2314010416711605`, `er=-83.0137105654856`, and `dr=1.2312273391713753`. The row-`1B` resident density and field
+therefore stayed on the HFB-209 trajectory (`blocked_k0_n=1`, `ro_n=0.17120056075497952`, local field and pack
+`sum_i1=158.300182406533`) instead of the CPU reference trajectory. This rejects the selected-state CPU-DSYEVD tuple as
+a sufficient source-authority relaxation: the first remaining owner is upstream incoming current-lambda/HFBdiag trajectory
+authority before the oracle eigensolve, not density, local field, pack, finite-range/Gogny, incoming/post-Broyden `brin`,
+row-energy, or convergence. HFB-213 is methodology rejection evidence only and does not count as speedup, strict-row,
+default-promotion, HFB-91 completion, HFB-108 progress, broad blocking readiness, or publication-readiness evidence.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
