@@ -1325,7 +1325,8 @@ Contains
                                  block_hfbdiag_wel_device_residual_broyden_is_enabled, &
                                  fixed_point_txn_scaffold_is_enabled, fixed_point_txn_begin, &
                                  fixed_point_txn_commit, fixed_point_txn_finish, &
-                                 fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
+                                 fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index, &
+                                 fixed_point_txn_seed_trace_in_range, fixed_point_txn_seed_trace_index
     Use HFBTHO_PNP, Only : iproj
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use Iso_C_Binding, Only : C_Int, C_Double
@@ -1392,6 +1393,7 @@ Contains
     Logical :: xmix_trace_enabled
     Logical :: fixed_txn_trace_enabled, fixed_txn_trace_active, fixed_txn_scaffold_enabled, fixed_txn_scaffold_active
     Logical :: fixed_txn_input_trace_active
+    Logical :: fixed_txn_seed_trace_active
     Logical :: fixed_txn_brin_ready_before
     Logical :: fixed_txn_brin_h2d_sync
     Logical :: brin_device_owner, rkak_device_owner, density_device_owner, field_device_owner, broyden_device_owner
@@ -1410,6 +1412,7 @@ Contains
     fixed_txn_scaffold_enabled = .False.
     fixed_txn_scaffold_active = .False.
     fixed_txn_input_trace_active = .False.
+    fixed_txn_seed_trace_active = .False.
     fixed_txn_brin_ready_before = .False.
     fixed_txn_brin_h2d_sync = .False.
     stop_buffer_count = 0
@@ -1821,11 +1824,17 @@ Contains
 	            (n00 <= 12) .And. (icou == 0) .And. (.Not. switch_on_temperature) .And. &
 	            (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
 	            (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
-	       If(fixed_txn_trace_active .Or. fixed_txn_scaffold_active .Or. fixed_txn_input_trace_active) Then
+	       fixed_txn_seed_trace_active = fixed_point_txn_seed_trace_in_range(iiter) .And. finite_range .And. &
+	            (n00 <= 12) .And. (icou == 0) .And. (.Not. switch_on_temperature) .And. &
+	            (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+	            (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
+	       If(fixed_txn_trace_active .Or. fixed_txn_scaffold_active .Or. fixed_txn_input_trace_active .Or. &
+	            fixed_txn_seed_trace_active) Then
 	          fixed_txn_res_n = nhhdim4 + lambdaMax
 	          If(neck_constraints) fixed_txn_res_n = fixed_txn_res_n + 2
 	          fixed_txn_res_n = Min(fixed_txn_res_n, Size(brin), Size(brout))
 	          If(fixed_txn_input_trace_active) fixed_txn_trace_idx = fixed_point_txn_input_trace_index()
+	          If(fixed_txn_seed_trace_active) fixed_txn_trace_idx = fixed_point_txn_seed_trace_index()
 	          fixed_txn_trace_idx = Min(fixed_txn_trace_idx, Max(1, fixed_txn_res_n))
 	          If(fixed_txn_scaffold_active) Then
 	             Call fixed_point_txn_begin(iiter, fixed_txn_trace_idx, fixed_txn_res_n)
@@ -2184,7 +2193,7 @@ Contains
 	       Call gamdel(.false.,do_broyden) ! new HFB matrix (GPU Timer is inside)
 	       Call system_clock(wct_tmp2,countrate,countmax)
 	       time_gamdel = (Real(wct_tmp2-wct_tmp1,Kind=pr))/Real(countrate,Kind=pr)
-	       If(fixed_txn_trace_active) Then
+	       If(fixed_txn_trace_active .Or. fixed_txn_seed_trace_active) Then
 	          xmix_device_valid_c = 0_C_Int
 	          xmix_device_iter_c = -1_C_Int
 	          xmix_device_n_c = 0_C_Int
@@ -2195,6 +2204,15 @@ Contains
 	          Call gpu_broyden_last_residual(xmix_device_valid_c, xmix_device_iter_c, xmix_device_n_c, &
 	               xmix_device_idx_c, xmix_device_residual_c, xmix_device_si_c)
 #endif
+	       End If
+	       If(fixed_txn_seed_trace_active) Then
+	          Call gogny_fixed_point_seed_trace_report(iiter, 'post_gamdel_next_brin', fixed_txn_trace_idx, fixed_txn_res_n, &
+	               Int(xmix_device_valid_c, Kind=ipr), Int(xmix_device_iter_c, Kind=ipr), Int(xmix_device_n_c, Kind=ipr), &
+	               Int(xmix_device_idx_c, Kind=ipr), Real(xmix_device_residual_c, Kind=pr), &
+	               Real(xmix_device_si_c, Kind=pr), fixed_txn_brin_ready_before, fixed_txn_brin_h2d_sync, &
+	               xmix, xmix, siold, siold, time_gamdel)
+	       End If
+	       If(fixed_txn_trace_active) Then
 	          broyden_device_owner = gpu_state_brin_is_ready() .And. gogny_fields_device_authoritative .And. &
 	               hfbdiag_gpu_is_enabled() .And. gogny_gpu_broyden_is_enabled()
 	          If(fixed_txn_scaffold_active) Then
@@ -2318,9 +2336,16 @@ Contains
                'dev_residual=', Real(xmix_device_residual_c, Kind=pr), 'dev_si=', Real(xmix_device_si_c, Kind=pr), &
                'brin_ready=', gpu_state_brin_is_ready(), 'fields_device=', gogny_fields_device_authoritative, &
                'density_device=', gpu_state_density_buffers_ready(), 'rkak_device=', gpu_state_rkak_is_ready()
-          Call Flush(6)
-       End If
-       siold=si
+	          Call Flush(6)
+	       End If
+	       If(fixed_txn_seed_trace_active) Then
+	          Call gogny_fixed_point_seed_trace_report(iiter, 'post_xmix_next_brin_ready', fixed_txn_trace_idx, fixed_txn_res_n, &
+	               Int(xmix_device_valid_c, Kind=ipr), Int(xmix_device_iter_c, Kind=ipr), Int(xmix_device_n_c, Kind=ipr), &
+	               Int(xmix_device_idx_c, Kind=ipr), Real(xmix_device_residual_c, Kind=pr), &
+	               Real(xmix_device_si_c, Kind=pr), fixed_txn_brin_ready_before, fixed_txn_brin_h2d_sync, &
+	               xmix_before_update, xmix, siold_before_update, siold, time_gamdel)
+	       End If
+	       siold=si
        !-------------------------------------------------
        ! Time per iteration
        !-------------------------------------------------
@@ -14179,6 +14204,72 @@ Contains
     End If
 
   End Subroutine gamdel
+  !=======================================================================
+  !> Trace the previous-epoch next-brin seed at the Broyden/xmix boundary.
+  !>
+  !> HFB-236 needs the device value that will feed the next HFBdiag entry,
+  !> not the potentially stale host brin mirror.  This diagnostic reads one
+  !> packed residual lane from device memory when the brin state is resident.
+  !=======================================================================
+  Subroutine gogny_fixed_point_seed_trace_report(iteration, stage, idx, res_n, dev_valid, dev_iter, &
+       dev_n, dev_idx, dev_residual, dev_si, entry_brin_ready, entry_brin_h2d_sync, &
+       xmix_before, xmix_after, siold_before, siold_after, time_gamdel)
+    Use HFBTHO, Only : Main_State, ala, alast, brin, brout, si, bbroyden
+    Use HFBTHO_GPU_State, Only : gpu_state_brin_is_ready, gpu_state_density_buffers_ready, &
+         gpu_state_qp_is_ready, gpu_state_qp_scalar_metadata_is_ready, gpu_state_rkak_is_ready
+#if(USE_GPU==1)
+    Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
+    Use Iso_C_Binding, Only : C_Associated, C_Int
+#endif
+
+    Integer(ipr), Intent(In) :: iteration, idx, res_n, dev_valid, dev_iter, dev_n, dev_idx
+    Character(*), Intent(In) :: stage
+    Real(pr), Intent(In) :: dev_residual, dev_si, xmix_before, xmix_after, siold_before, siold_after
+    Real(pr), Intent(In) :: time_gamdel
+    Logical, Intent(In) :: entry_brin_ready, entry_brin_h2d_sync
+
+    Real(pr) :: device_brin(1), device_brout(1)
+    Logical :: device_brin_valid, device_brout_valid
+
+    If(idx < 1 .Or. idx > Min(Size(brin), Size(brout), res_n)) Return
+    device_brin = zero
+    device_brout = zero
+    device_brin_valid = .False.
+    device_brout_valid = .False.
+#if(USE_GPU==1)
+    If(C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()) Then
+       Call gpu_get_vector_segment_d2h(Int(idx - 1, C_Int), 1_C_Int, Main_State%d_brin, device_brin)
+       device_brin_valid = .True.
+    End If
+    If(C_Associated(Main_State%d_brout)) Then
+       Call gpu_get_vector_segment_d2h(Int(idx - 1, C_Int), 1_C_Int, Main_State%d_brout, device_brout)
+       device_brout_valid = .True.
+    End If
+#endif
+    Write(*,'(a,1x,a,a,1x,9(a,i0,1x),9(a,l1,1x),18(a,es24.16,1x),5(a,a,1x))') &
+         '[GOGNY_FIXED_POINT_SEED]', 'stage=', Trim(stage), &
+         'iter=', iteration, 'idx=', idx, 'res_n=', res_n, 'dev_valid=', dev_valid, &
+         'dev_iter=', dev_iter, 'dev_n=', dev_n, 'dev_idx=', dev_idx, &
+         'qp_n_ready=', Merge(1, 0, gpu_state_qp_is_ready(1)), &
+         'qp_p_ready=', Merge(1, 0, gpu_state_qp_is_ready(2)), &
+         'entry_brin_ready=', entry_brin_ready, 'entry_brin_h2d_sync=', entry_brin_h2d_sync, &
+         'brin_ready_after=', gpu_state_brin_is_ready(), 'device_brin_valid=', device_brin_valid, &
+         'device_brout_valid=', device_brout_valid, 'rkak_ready=', gpu_state_rkak_is_ready(), &
+         'density_ready=', gpu_state_density_buffers_ready(), &
+         'scalar_n_ready=', gpu_state_qp_scalar_metadata_is_ready(1), &
+         'scalar_p_ready=', gpu_state_qp_scalar_metadata_is_ready(2), &
+         'host_brin_idx=', brin(idx), 'host_brout_idx=', brout(idx), &
+         'host_residual_idx=', brout(idx) - brin(idx), 'device_brin_idx=', device_brin(1), &
+         'device_brout_idx=', device_brout(1), 'device_residual_idx=', device_brout(1) - device_brin(1), &
+         'dev_residual=', dev_residual, 'dev_si=', dev_si, 'si=', si, 'siold_before=', siold_before, &
+         'siold_after=', siold_after, 'xmix_before=', xmix_before, 'xmix_after=', xmix_after, &
+         'ala_n=', ala(1), 'ala_p=', ala(2), 'alast_n=', alast(1), 'alast_p=', alast(2), &
+         'time_gamdel=', time_gamdel, 'brin_owner=', Trim(Merge('device', 'host  ', gpu_state_brin_is_ready())), &
+         'device_source=', Trim(Merge('device_memory', 'device_absent', device_brin_valid)), &
+         'sync_marker=', Trim(Merge('iter.brin_h2d', 'none         ', entry_brin_h2d_sync)), &
+         'broyden_label=', bbroyden, 'trace_gate=', 'HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE'
+    Call Flush(6)
+  End Subroutine gogny_fixed_point_seed_trace_report
   !=======================================================================
   !> Default-off trace for one packed Gogny residual point.
   !>

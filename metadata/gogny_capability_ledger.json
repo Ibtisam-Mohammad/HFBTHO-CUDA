@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-235",
-  "updated_utc": "2026-05-06T12:32:00Z",
+  "latest_issue": "HFB-236",
+  "updated_utc": "2026-05-06T12:48:00Z",
+  "latest_hfb236_evidence": {
+    "metadata": "metadata/hfb236_prewindow_next_brin_seed_owner_blocker.json",
+    "classification": "small-D1S pre-window next-brin seed owner rejected; stale host input marker corrected",
+    "summary": "HFB-236 adds the default-off `HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE=1` diagnostic for Cr50 small-D1S no-Coulomb only, layered on the HFB-233 transaction scaffold and HFB-234 input trace. The new `GOGNY_FIXED_POINT_SEED` marker samples the previous-epoch post-`gamdel`/post-xmix next-`brin` seed from device memory when `brin_owner=device`, so the trace does not rely on the stale host `brin` mirror. Validation passed `git diff --check`, the current-source GPU build (`hfbtho_gpu` sha256 `ac61f8c64df6dbe4eeef7da1ae8d52c79e4c57d4155f00c54b24611b8e4a15d4`), planner profile tests, and validation hygiene tests. The fresh CPU reference was solver-clean (`9.8 s`, `62` rows, zero transfers); the serialized GPU diagnostic was solver-clean and final-observable/component clean (`16.7 s`, final observable max diff `1.0e-06`, finite-range direct/exchange/total/pairing clean, H2D/D2H `0.179/15.089 MiB`, sustained GPU, no fatal/NaN/CUDA/cuSOLVER markers) but remains strict-row rejected at row `29B` with CPU xmix `0.20` versus GPU xmix `0.22`. HFB-236 corrects the HFB-234/HFB-235 interpretation: those input markers sampled a stale GPU host `brin` mirror (`iter27` host `brin_idx=-40.292781133968333`, `brin_sum=2907.1626527437875`) while the authoritative resident device next-`brin` seed after iter26 is CPU-compatible (`cpu=-55.365276961150748`, `gpu=-55.365276961149164`, delta `1.585e-12`) with no `iter.brin_h2d` sync. The pre-window next-`brin` seed owner is therefore rejected as a local repair: forcing the old host marker would be CPU brin trajectory substitution, while the real device seed is already present. The remaining row-tail split is the near-floor residual/`brout` transaction boundary already reviewed by HFB-117/HFB-127/HFB-229/HFB-230/HFB-231. HFB-236 creates no new implementation child because routing back to local residual/si, same-state brout, local density/field/pack, Broyden arithmetic, xmix policy, or HFBdiag scalar tuple repair would duplicate rejected paths under HFB-227. HFB-236 claims no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, broad Gogny readiness, or publication readiness."
+  },
   "latest_hfb235_evidence": {
     "metadata": "metadata/hfb235_qp_scalar_publication_owner_blocker.json",
     "classification": "small-D1S QP/scalar publication owner rejected; upstream brin seed already divergent",

@@ -126,6 +126,11 @@ Module HFBTHO_utilities
   Integer(ipr), Save :: fixed_point_txn_input_trace_start = 1
   Integer(ipr), Save :: fixed_point_txn_input_trace_end = Huge(0_ipr)
   Integer(ipr), Save :: fixed_point_txn_input_trace_idx = 1
+  Logical, Save :: fixed_point_txn_seed_trace_initialized = .False.
+  Logical, Save :: fixed_point_txn_seed_trace_enabled = .False.
+  Integer(ipr), Save :: fixed_point_txn_seed_trace_start = 1
+  Integer(ipr), Save :: fixed_point_txn_seed_trace_end = Huge(0_ipr)
+  Integer(ipr), Save :: fixed_point_txn_seed_trace_idx = 1
   Integer(i8), Save :: gpu_transfer_iter_h2d_bytes = 0_i8, gpu_transfer_iter_d2h_bytes = 0_i8
   Integer(i8), Save :: gpu_transfer_total_h2d_bytes = 0_i8, gpu_transfer_total_d2h_bytes = 0_i8
   Real(pr), Save :: gpu_transfer_iter_h2d_time = zero, gpu_transfer_iter_d2h_time = zero
@@ -552,6 +557,48 @@ Contains
     Call fixed_point_txn_input_trace_init()
     fixed_point_txn_input_trace_index = fixed_point_txn_input_trace_idx
   End Function fixed_point_txn_input_trace_index
+  !=======================================================================
+  !> Initialize the default-off previous-epoch next-brin seed trace.
+  !=======================================================================
+  Subroutine fixed_point_txn_seed_trace_init()
+    If(fixed_point_txn_seed_trace_initialized) Return
+
+    fixed_point_txn_seed_trace_enabled = .False.
+    fixed_point_txn_seed_trace_start = 1
+    fixed_point_txn_seed_trace_end = Huge(0_ipr)
+    fixed_point_txn_seed_trace_idx = 1
+    Call load_rkak_golden_logical_env('HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE', &
+         fixed_point_txn_seed_trace_enabled)
+    Call load_rkak_golden_integer_env('HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_START', &
+         fixed_point_txn_seed_trace_start)
+    Call load_rkak_golden_integer_env('HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_END', &
+         fixed_point_txn_seed_trace_end)
+    Call load_rkak_golden_integer_env('HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_IDX', &
+         fixed_point_txn_seed_trace_idx)
+    If(fixed_point_txn_seed_trace_start < 1) fixed_point_txn_seed_trace_start = 1
+    If(fixed_point_txn_seed_trace_end < fixed_point_txn_seed_trace_start) &
+         fixed_point_txn_seed_trace_end = fixed_point_txn_seed_trace_start
+    If(fixed_point_txn_seed_trace_idx < 1) fixed_point_txn_seed_trace_idx = 1
+    fixed_point_txn_seed_trace_initialized = .True.
+  End Subroutine fixed_point_txn_seed_trace_init
+  !=======================================================================
+  !> Whether the previous-epoch next-brin seed trace is enabled.
+  !=======================================================================
+  Logical Function fixed_point_txn_seed_trace_in_range(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call fixed_point_txn_seed_trace_init()
+    fixed_point_txn_seed_trace_in_range = fixed_point_txn_seed_trace_enabled .And. &
+         iteration >= fixed_point_txn_seed_trace_start .And. &
+         iteration <= fixed_point_txn_seed_trace_end
+  End Function fixed_point_txn_seed_trace_in_range
+  !=======================================================================
+  !> Packed residual index sampled by the previous-epoch seed trace.
+  !=======================================================================
+  Integer(ipr) Function fixed_point_txn_seed_trace_index()
+    Call fixed_point_txn_seed_trace_init()
+    fixed_point_txn_seed_trace_index = fixed_point_txn_seed_trace_idx
+  End Function fixed_point_txn_seed_trace_index
   !=======================================================================
   !> Reset per-iteration GPU transfer counters
   !=======================================================================

@@ -1248,6 +1248,29 @@ transaction seed owner`), to own the pre-window / previous-epoch next-`brin` rea
 iteration `27`. HFB-235 accepts no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion,
 broad Gogny readiness, or publication readiness.
 
+2026-05-06 HFB-236 small-D1S pre-window next-`brin` seed owner blocker: tracked machine-readable evidence is in
+`metadata/hfb236_prewindow_next_brin_seed_owner_blocker.json`. HFB-236 adds the default-off
+`HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE=1` diagnostic for Cr50 small-D1S no-Coulomb only, layered on the HFB-233
+transaction scaffold and HFB-234 input trace. The new `GOGNY_FIXED_POINT_SEED` marker samples the previous-epoch
+post-`gamdel`/post-xmix next-`brin` seed from device memory when `brin_owner=device`, avoiding the stale host `brin` mirror.
+The source build passed `git diff --check`, GPU build (`hfbtho_gpu` sha256
+`ac61f8c64df6dbe4eeef7da1ae8d52c79e4c57d4155f00c54b24611b8e4a15d4`), planner profile tests, and validation hygiene tests.
+The fresh CPU reference was solver-clean (`9.8 s`, `62` rows, zero transfers); the serialized GPU diagnostic was
+solver-clean and final-observable/component clean (`16.7 s`, final observable max diff `1.0e-06`, finite-range
+direct/exchange/total/pairing clean, H2D/D2H `0.179/15.089 MiB`, sustained GPU, no fatal/NaN/CUDA/cuSOLVER markers) but
+remains strict-row rejected at row `29B` with CPU xmix `0.20` versus GPU xmix `0.22`.
+
+HFB-236 corrects the HFB-234/HFB-235 source-localization detail: those input markers sampled the stale GPU host `brin`
+mirror (`iter27` host `brin_idx=-40.292781133968333`, `brin_sum=2907.1626527437875`) while the authoritative resident
+device next-`brin` seed after iter26 is CPU-compatible (`cpu=-55.365276961150748`,
+`gpu=-55.365276961149164`, delta `1.585e-12`) with no `iter.brin_h2d` sync. The pre-window next-`brin` seed owner is
+therefore rejected as a local repair: forcing the stale host marker would be CPU `brin` trajectory substitution, while the
+real device seed is already present. The remaining row-tail split is the near-floor residual/`brout` transaction boundary
+already reviewed by HFB-117/HFB-127/HFB-229/HFB-230/HFB-231. HFB-236 creates no new implementation child because routing
+back to local residual/`si`, same-state `brout`, local density/field/pack, Broyden arithmetic, xmix policy, or HFBdiag
+scalar tuple repair would duplicate rejected paths under HFB-227. HFB-236 accepts no strict-row repair, transfer reduction,
+speedup, default promotion, HFB-108 completion, broad Gogny readiness, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
