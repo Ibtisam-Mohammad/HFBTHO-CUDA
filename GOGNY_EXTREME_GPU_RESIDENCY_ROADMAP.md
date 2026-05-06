@@ -676,6 +676,29 @@ parked source-authority path, a new current-source audit artifact that invalidat
 newly scoped Gogny residency target outside the excluded branch-local/fallback/reporting/row-policy set. No HFB-108
 progress, default promotion, publication readiness, broad campaign, or implementation authorization is claimed.
 
+2026-05-06 HFB-206 blocking residual-field/Broyden first active validation: tracked machine-readable evidence is in
+`metadata/hfb206_residual_broyden_initial_validation.json`. The updated workflow contract authorizes a bounded
+performance-owner reopening after HFB-205's no-target conclusion, and HFB-206 is now the active default-off worker slice.
+No solver source has changed in this first validation record. `make -C code/src all USE_GPU=1 -B` passed with existing CUDA
+warnings, and the rebuilt generated binary `code/src/hfbtho_gpu` was excluded from commits. The Cr50 nonblocking smoke
+passed solver health (`17.1 s`, `62` rows without a reference, sustained GPU, H2D/D2H `0.181/16.700 MiB`). The Cr51 CPU
+reference is clean (`10.1 s`, `106` rows, zero transfers), and the guarded Cr51 baseline remains strict-row/final/component
+clean (`22.4 s`, `106/106`, tail `42N`, energy diff `0`, overall final-observable diff `0`, H2D/D2H `0.000/0.000 MiB`).
+
+The HFB-206 opt-in reaches the intended resident markers rather than failing closed: `[GOGNY_GPU_FIELD] READ/WEL
+finite-range device field enabled`, `[BLOCK_RESIDUAL_BROYDEN_GATE] stage=gamdel_gogny ... blocking_gogny_field_slice=T`,
+and `[READ_WEL_BROYDEN_HISTORY] path=gpu`. It is rejected as physics evidence. The first blocked row already differs:
+CPU/guarded row `1B` has `si=1.09045831`, while the opt-in has `si=3.87277622`; the opt-in runs to tail `73N` versus CPU
+`42N`, reports `137/106` rows, and ends at `ehfb=+559.161822` versus CPU `-552.739449`. Final observable/component
+comparison is not clean (`overall_max_abs_diff_vs_cpu=2.438e+03`; finite-range direct/exchange/total/pairing deltas
+`1.374e+03/1.127e+02/1.262e+03/6.709e+00`). Top transfers remain dominated by final/steady bridges
+`expect_fr.rk/ak` (`12.159 MiB/75x` each) and full QP column D2H (`hfbdiag.qp_v/u_columns`, `8.701 MiB/7752x` each).
+No fatal/NaN/CUDA/cuSOLVER markers were found in the Cr51 guarded/opt-in logs. The next HFB-206 patch target is the
+first resident active residual producer for row `1B`: compare and repair device local-field/finite-range `brout` plus
+device `brin` input before `gpu_broyden_update`, and fix the trace so post-update device `brin` is audited from device
+memory instead of a stale host mirror. This is not GPU-resident blocking promotion, HFB-91 completion, HFB-108 progress,
+speedup evidence, automatic blocking readiness, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

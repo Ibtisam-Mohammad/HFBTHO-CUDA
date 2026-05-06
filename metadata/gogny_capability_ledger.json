@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-205",
-  "updated_utc": "2026-05-05T19:12:00Z",
+  "latest_issue": "HFB-206",
+  "updated_utc": "2026-05-06T05:35:00Z",
   "latest_hfb127_evidence": {
     "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
     "classification": "small D1S row-tail explicitly reviewed as non-promoted publication boundary",
@@ -358,6 +358,11 @@
     "metadata": "metadata/hfb205_no_safe_post_blocking_target.json",
     "classification": "no safe post-blocking worker target under current exclusions",
     "summary": "HFB-205 makes no solver change, runs no GPU validation, and creates no next issue. It records that the current candidate set is exhausted under HFB-205's exclusions after HFB-204 parks HFB-91 blocking residency. HFB-200/HFB-202 remain branch-local CPU-owned fallback correctness only, not residency progress. HFB-198 restart, HFB-194/HFB-196 finite-temperature and weak-pairing, HFB-175 READ/WEL, HFB-179/HFB-182/HFB-184 D1/D1p/D1N final reporting, HFB-186/HFB-188/HFB-190/HFB-192 Coulomb, HFB-104 constraints/fission, and HFB-105 THO/projection are all accepted as branch-local, row-policy, reporting, or fallback boundaries rather than safe next implementation targets. HFB-108 remains Blocked by the small-D1S publication gate, and HFB-91/HFB-101/HFB-109 remain Blocked or parked. The missing evidence for a next safe target is either explicit governance authorization to reopen a parked source-authority path, a new current-source audit artifact that invalidates an accepted boundary classification, or a newly scoped Gogny residency target outside the excluded branch-local/fallback/reporting/row-policy set. No HFB-108 progress, default promotion, publication readiness, broad campaign, or implementation authorization is claimed."
+  },
+  "latest_hfb206_evidence": {
+    "metadata": "metadata/hfb206_residual_broyden_initial_validation.json",
+    "classification": "initial default-off blocking residual-field/Broyden opt-in reached resident path but rejected physics",
+    "summary": "HFB-206 reopens a bounded performance-owner slice after the workflow contract update superseded HFB-205's no-target conclusion. No solver source changed in this first validation record. Build passed, Cr50 nonblocking smoke passed solver health (17.1 s, 62 rows without reference, sustained GPU, H2D/D2H 0.181/16.700 MiB), Cr51 CPU reference was clean (10.1 s, 106 rows, zero transfers), and guarded Cr51 remained strict-row/final/component clean (22.4 s, 106/106, tail 42N, energy diff 0, overall final-observable diff 0, H2D/D2H 0.000/0.000 MiB). The HFB-206 opt-in reaches the intended resident markers ([GOGNY_GPU_FIELD] READ/WEL finite-range device field enabled, BLOCK_RESIDUAL_BROYDEN_GATE with blocking_gogny_field_slice=T, and READ_WEL_BROYDEN_HISTORY path=gpu) but is rejected: first blocked row 1B has si=3.87277622 versus CPU 1.09045831, tail 73N versus CPU 42N, rows 137/106, final energy +559.161822 versus CPU -552.739449, overall final-observable/component max diff 2.438e+03, finite-range direct/exchange/total/pairing deltas 1.374e+03/1.127e+02/1.262e+03/6.709e+00, H2D/D2H 35.804/20.432 MiB, and no fatal/NaN/CUDA/cuSOLVER markers. Top transfers remain expect_fr.rk/ak and full QP-column D2H. The next HFB-206 patch target is the first resident active residual producer for row 1B: compare and repair device local-field/finite-range brout plus device brin input before gpu_broyden_update, and fix the diagnostic handoff so post-update device brin is audited from device memory rather than a stale host mirror. This is not GPU-resident blocking promotion, HFB-91 completion, HFB-108 progress, speedup evidence, automatic blocking readiness, or publication readiness."
   },
   "previous_hfb109_evidence": {
     "metadata": "metadata/hfb109_reactivation_design_inspection.json",
