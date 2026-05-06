@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-226",
-  "updated_utc": "2026-05-06T11:10:00Z",
+  "latest_issue": "HFB-227",
+  "updated_utc": "2026-05-06T11:30:00Z",
+  "latest_hfb227_evidence": {
+    "metadata": "metadata/hfb227_small_d1s_fixed_point_source_authority_contract.json",
+    "classification": "small-D1S fixed-point source-authority contract defined; direct repair still blocked",
+    "summary": "HFB-227 makes no solver change and runs no GPU validation. It converts the HFB-226 methodology blocker into an explicit source-authority contract for future Cr50 small-D1S no-Coulomb resident work. The only allowed contract change is a default-off fixed-point transaction for this row-tail lane: a future implementation must own the complete nonlinear iteration state from a named boundary through HFBdiag brin/ala consumption, QP/scalar publication, expect/densit density construction, field/gamdel brout(1), xmix si/siold decision, Broyden history/update, and next-brin readiness. Mid-iteration CPU trajectory tuple substitution, host allhfb, broad full-column QP D2H, CPU density/field/brout/brin mirror substitution, row/convergence policy changes, HFBTHO_HFB113_SMALL_GOGNY_EXPECT reactivation, label suppression, and clean-final-only promotion remain forbidden. The smallest safe implementation candidate is not a performance repair yet: it is a default-off fixed-point transaction contract trace that tags first-authoritative ownership and explicit host-sync markers across iterations 27-30 and packed residual index 1 without changing arithmetic. A later repair is allowed only if that trace proves the transaction state graph is closed and can move a complete package resident without CPU tuple substitution or row-policy edits. HFB-227 claims no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, publication readiness, or broad Gogny readiness."
+  },
   "latest_hfb226_evidence": {
     "metadata": "metadata/hfb226_small_d1s_fixed_point_orchestration_blocker.json",
     "classification": "small-D1S fixed-point loop orchestration owner blocked pending methodology/source-authority decision",

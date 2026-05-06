@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-227",
+  "title": "Define small-D1S source-authority contract for resident fixed-point residency",
+  "created_utc": "2026-05-06T11:25:00Z",
+  "classification": "methodology_contract_defined_no_solver_change",
+  "source_changes": "none",
+  "gpu_validation_run": false,
+  "full_hfb108_campaign_run": false,
+  "case": "cr50_d1s_n08_nocoul",
+  "starting_commit": "4b70ac681fdaf675aa39ddb2b853d9ae99433cf9",
+  "inputs": [
+    "metadata/hfb226_small_d1s_fixed_point_orchestration_blocker.json",
+    "metadata/hfb225_small_d1s_cross_trajectory_feedback_blocker.json",
+    "metadata/hfb224_small_d1s_piu_feedback_owner_blocker.json",
+    "metadata/hfb216_small_d1s_scalar_trajectory_blocker.json",
+    "metadata/hfb217_hfb108_small_d1s_row_tail_policy.json",
+    "metadata/hfb127_row_tail_publication_boundary_review.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json",
+    "code/src/hfbtho_solver.f90"
+  ],
+  "decision": {
+    "contract_change": "Authorize only a default-off fixed-point transaction contract for the Cr50 small-D1S no-Coulomb row-tail lane. A future implementation may change source authority only by owning the complete nonlinear iteration state from a named iteration-boundary snapshot through HFBdiag, density, field/gamdel residual, xmix decision, Broyden update, and next-brin readiness. It may not substitute any CPU trajectory tuple into the middle of the device path.",
+    "why_this_is_smallest": "HFB-226 showed that brin, ala/alast, QP metadata, density, brout, si/siold, xmix, Broyden history, and next brin form one feedback loop. Any smaller ownership change repeats a rejected local repair or changes convergence policy without owning the state that made the decision.",
+    "status": "contract-safe path exists only as a staged methodology/design implementation, not as a direct HFB-226 style source patch"
+  },
+  "source_localized_contract_map": [
+    {
+      "stage": "iteration boundary and brin authority",
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "1774-1794",
+      "current_authority": "Host brin is uploaded unless gpu_state_brin_is_ready(); steady device Broyden may keep d_brin authoritative only after prior ownership is established.",
+      "contract_change": "A fixed-point transaction must declare a named boundary where d_brin is the first-authoritative input for the next HFBdiag call and host brin is a reporting/debug mirror until an explicit synchronization marker."
+    },
+    {
+      "stage": "HFBdiag current-lambda and scalar loop",
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "1798-1804, 3043-3071, 5814-5823, 6454-6490, 6569-6617",
+      "current_authority": "HFBdiag consumes brin and ala, resets sumnz, derives sitest from si, emits QP/scalar metadata, updates ala/alast/current-lambda history, and can publish host scalar summaries.",
+      "contract_change": "The transaction must co-own ala, alast, al_ref_hfb, sumnz/raw_sumnz/sum_pn, scalar metadata readiness, and QP pn/eigen metadata as one state package. Host scalar summaries may be synchronized only after the package is committed."
+    },
+    {
+      "stage": "expect/densit density construction",
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "1845-1852, 16095-16147",
+      "current_authority": "expect() calls compute_densit_gpu when allowed; prior HFB-224/HFB-225 evidence rejects density/piu as a local first owner.",
+      "contract_change": "Density buffers can be first-authoritative only when the transaction owns the QP/scalar package that feeds them. CPU density mirrors are reporting-only and cannot become repair inputs."
+    },
+    {
+      "stage": "field/gamdel residual brout(1)",
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "1868-1894",
+      "current_authority": "field() and gamdel() consume density/fields and form brout; HFB-117/HFB-127 localized the visible split to packed brout(1), but local field/Gogny/Broyden hypotheses were rejected.",
+      "contract_change": "The transaction may make device brout/residual first-authoritative only if density and field inputs are also transaction-owned. Host brout may not be patched or used to drive row parity."
+    },
+    {
+      "stage": "xmix row-tail controller",
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "1910-1963",
+      "current_authority": "xmix updates from si versus siold; HFB-117/HFB-127 first visible row-tail split changes this decision at the near-floor boundary.",
+      "contract_change": "The transaction must own si, siold, xmix_before, xmix_after, xmix decision, and residual max-index/value as part of the committed state. It may not change thresholds, tolerance, row formatting, or reset/increase policy."
+    },
+    {
+      "stage": "Broyden history and next-brin readiness",
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "1893-2017",
+      "current_authority": "gamdel/Broyden produce the next brin, residency markers, and transfer audit reports; HFB-127 excludes same-input GPU Broyden arithmetic as the first row split.",
+      "contract_change": "The transaction may keep Broyden history and next d_brin first-authoritative only if the residual, xmix decision, and si/siold inputs are transaction-owned. Host brin synchronization must be named and non-authoritative inside the transaction."
+    }
+  ],
+  "allowed_changes_under_contract": [
+    "Add a new explicit default-off environment gate for the Cr50 small-D1S no-Coulomb fixed-point transaction design.",
+    "Introduce a transaction state object or module API that records first-authoritative ownership for d_brin, ala/alast/al_ref_hfb, QP pn/eigen metadata, scalar sums, density buffers, field buffers, brout/residual, si/siold, xmix, Broyden history, and next d_brin.",
+    "Add diagnostic synchronization markers that copy device-owned state to host only after a named transaction commit or for bounded debug comparison.",
+    "Move scalar/current-lambda and xmix decision calculations into a resident-authoritative package only if the CPU formulas and decision thresholds are unchanged and mirrored host values are checked after commit.",
+    "Keep final reporting/restart host synchronization explicit and outside the iterative performance claim."
+  ],
+  "forbidden_changes_under_contract": [
+    "CPU trajectory tuple substitution at any mid-iteration point",
+    "host allhfb restoration",
+    "broad full-column QP D2H as an authoritative source",
+    "CPU density, field, brout, or brin mirror substitution",
+    "row-energy patches, row-count patches, xmix tolerance changes, or convergence policy changes",
+    "HFBTHO_HFB113_SMALL_GOGNY_EXPECT reactivation",
+    "label suppression without real transfer ownership",
+    "claiming final-observable/component cleanliness as default promotion while strict rows still reject"
+  ],
+  "smallest_implementation_slice_candidate": {
+    "title": "Implement default-off small-D1S fixed-point transaction contract trace",
+    "goal": "Before any performance repair, implement a no-arithmetic-change transaction scaffold that tags and audits first-authoritative ownership of every fixed-point state field across one iteration window, especially iterations 27-30 and packed residual index 1.",
+    "why_phase_zero": "A direct resident performance owner is still too large. The scaffold must prove there is a single consistent transaction boundary and no hidden host mutation of brin, ala, scalar metadata, density, brout, si/siold, xmix, or Broyden state between stages.",
+    "required_output": [
+      "transaction begin/commit markers with iteration, it, inner, and gate state",
+      "authoritative owner tag for each state field",
+      "row-tail packed brout(1), brin(1), residual, si, siold, and xmix decision at the transaction boundary",
+      "explicit host-sync markers classified as debug/reporting/final rather than source",
+      "no arithmetic or convergence-policy change"
+    ],
+    "promotion_to_repair_allowed_only_if": "The trace proves the transaction state graph is closed and a later issue can move one complete package resident without CPU tuple substitution or row-policy edits."
+  },
+  "validation_gate_for_future_implementation": [
+    "git diff --check",
+    "make -C code/src all USE_GPU=1 -B",
+    "python3 tools/test_gogny_planner_profiles.py",
+    "python3 tools/test_gogny_validation_hygiene.py",
+    "fresh current-source CPU reference for cr50_d1s_n08_nocoul",
+    "serialized default-off GPU candidate for cr50_d1s_n08_nocoul through tools/gpu_serial_run.py",
+    "strict row/tail comparison with first diff, including row 29B and packed residual index 1",
+    "final observable/component comparison, finite-range direct/exchange/total/pairing, convergence behavior, timing, GPU memory/utilization, H2D/D2H totals/top labels, residency/transaction markers, and fatal/NaN/CUDA/cuSOLVER scan"
+  ],
+  "no_go_criteria": [
+    "The transaction trace shows any required state can be produced only by CPU DSYEVD, host allhfb, broad full-column QP D2H, or CPU density/field/brout mirrors.",
+    "Strict row parity would require changing xmix, si/siold, epsi, row tolerance, row energy, or convergence step policy.",
+    "The resident path cannot name a single first-authoritative boundary for ala/current-lambda and brin before HFBdiag.",
+    "Host mirrors remain source-authoritative inside the iteration loop rather than reporting/debug-only.",
+    "The only clean result is final observables/components while strict rows or convergence/tail still reject."
+  ],
+  "outcome": {
+    "contract_safe_direct_repair": false,
+    "contract_safe_phase_zero_candidate": true,
+    "recommended_next_worker": "Implement default-off small-D1S fixed-point transaction contract trace before any resident arithmetic repair.",
+    "hfb108_status": "remains Blocked under HFB-117/HFB-217 policy",
+    "default_promotion_claim": false,
+    "speedup_claim": false,
+    "publication_readiness_claim": false
+  },
+  "commands": [
+    "git status --short",
+    "git rev-parse HEAD",
+    "python3 -m json.tool metadata/hfb226_small_d1s_fixed_point_orchestration_blocker.json",
+    "rg -n \"HFB-226|HFB-225|HFB-127|fixed-point|source-authority|row-tail\" GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md metadata/gogny_capability_ledger.json",
+    "nl -ba code/src/hfbtho_solver.f90 | sed -n '1760,1845p'",
+    "nl -ba code/src/hfbtho_solver.f90 | sed -n '1845,1935p'",
+    "nl -ba code/src/hfbtho_solver.f90 | sed -n '1935,2025p'",
+    "nl -ba code/src/hfbtho_solver.f90 | sed -n '3040,3075p;5810,5865p;6450,6490p;6560,6625p;16090,16150p'"
+  ]
+}

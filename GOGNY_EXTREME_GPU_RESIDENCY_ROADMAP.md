@@ -1092,6 +1092,21 @@ decision or design issue for a full nonlinear resident fixed-point redesign that
 equivalence. HFB-226 records this blocker and accepts no strict-row repair, transfer reduction, speedup, default promotion,
 HFB-108 completion, or publication readiness.
 
+2026-05-06 HFB-227 small-D1S fixed-point source-authority contract: tracked machine-readable evidence is in
+`metadata/hfb227_small_d1s_fixed_point_source_authority_contract.json`. HFB-227 makes no solver source change and runs no GPU
+validation. It converts the HFB-226 methodology blocker into the smallest explicit source-authority contract that could make a
+future resident implementation legal: a default-off fixed-point transaction for the Cr50 small-D1S no-Coulomb row-tail lane.
+The transaction must own the complete nonlinear iteration state from a named boundary through HFBdiag `brin`/`ala`
+consumption, QP/scalar publication, `expect/densit` density construction, `field/gamdel` `brout(1)`, xmix `si`/`siold`
+decision, Broyden history/update, and next-`brin` readiness. Mid-iteration CPU tuple substitution, host `allhfb`, broad
+full-column QP D2H, CPU density/field/brout/brin mirror substitution, row/convergence policy changes, the rejected
+`HFBTHO_HFB113_SMALL_GOGNY_EXPECT` path, label suppression, and clean-final-only promotion remain forbidden. The smallest safe
+next worker is a default-off fixed-point transaction contract trace, not an arithmetic repair: it must tag first-authoritative
+ownership and explicit host-sync markers across the iterations `27-30` row-tail window and packed residual index `1` without
+changing physics. A later resident repair is allowed only if that trace proves the transaction state graph is closed and can
+move a complete package resident without CPU tuple substitution or row-policy edits. HFB-227 accepts no strict-row repair,
+transfer reduction, speedup, default promotion, HFB-108 completion, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
