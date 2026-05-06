@@ -11603,7 +11603,8 @@ Contains
   !> configuration space (=HO basis)
   !=======================================================================
   Subroutine gamdel(WoodsSaxon,DoMixing)
-    Use UNEDF, Only : finite_range,coulomb_gaussian
+    Use UNEDF, Only : finite_range,coulomb_gaussian,Crho,Cdrho,Ctau,CpV0,CpV1,CExPar,Crdr,Crdj,CJ,Cnrho,Cjdr, &
+                      sigma,use_TMR_pairing
     Use HFBTHO_Gauss, Only : nghl
     Use HFBTHO_multipole_moments, Only : multLag, numberCons
     Use HFBTHO_fission_fragments, Only : QNFIND,Z_NECK
@@ -11611,6 +11612,7 @@ Contains
     Use HFBTHO_Gogny, Only : gamdel_gogny, gogny_fields_device_authoritative, gamma_g_dir, gamma_g_exc, delta_g_dir
     Use HFBTHO_utilities, Only : gogny_residency_trace_is_enabled, gogny_gpu_broyden_is_enabled, hfbdiag_gpu_is_enabled, &
                                  hfbdiag_gpu_large_is_enabled, gogny_large_gpu_field_runtime_is_active, &
+                                 set_gogny_large_gpu_field_runtime_active, &
                                  gogny_broyden_shadow_is_enabled, gogny_broyden_shadow_target_iteration, &
                                  gogny_broyden_shadow_report, read_wel_broyden_trace_in_range, &
                                  read_wel_upstream_trace_in_range, &
@@ -11630,7 +11632,8 @@ Contains
                        vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp, &
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp, &
                        debug_solver,neck_constraints,neckLag,alphamix,si,iiter,nbroyden,bbroyden,n00max,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00, &
-                       iLST,PNP_is_on,AMP_is_on,skyrme,icou,keyblo,bloblo,blo123d,blok1k2d,KpwiN,KpwiP,KqpN,KqpP,fn_T,fp_T
+                       iLST,PNP_is_on,AMP_is_on,skyrme,icou,keyblo,bloblo,blo123d,blok1k2d,KpwiN,KpwiP,KqpN,KqpP,fn_T,fp_T, &
+                       hb0n,hb0p,rho_c,pairing_regularization,pwi,ala,facECM
     Use, Intrinsic :: IEEE_ARITHMETIC
 
     logical, Intent(In) :: WoodsSaxon !< - In the case of the Gogny force, the WS field must not be included
@@ -11680,6 +11683,7 @@ Contains
     Logical :: block_residual_handoff_trace_requested, block_residual_handoff_trace_active
     Logical :: block_broyden_pair_point_trace_requested, block_broyden_pair_point_trace_context
     Logical :: block_residual_broyden_requested
+    Logical :: block_field_buffer_owner_requested, block_field_buffer_owner_active
     Logical :: block_pack_input_trace_requested
     Logical :: block_field_state_trace_requested, block_field_state_trace_active
     Logical :: residual_point_trace_active
@@ -11738,6 +11742,8 @@ Contains
     block_broyden_pair_point_trace_start = 42
     block_broyden_pair_point_trace_end = 47
     block_residual_broyden_requested = .False.
+    block_field_buffer_owner_requested = .False.
+    block_field_buffer_owner_active = .False.
     block_pack_input_trace_requested = .False.
     block_field_state_trace_requested = .False.
     block_field_state_trace_active = .False.
@@ -11939,6 +11945,17 @@ Contains
           block_field_state_trace_requested = .True.
        End Select
     End If
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_FIELD_BUFFER_OWNER', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(env_value(1:1))
+       Case('1','t','T','y','Y')
+          block_field_buffer_owner_requested = .True.
+       End Select
+    End If
     residual_point_trace_idx = gogny_residual_point_trace_idx()
     residual_point_trace_active = finite_range .And. gogny_residual_point_trace_in_range(iiter)
     ! Keep unvalidated Gogny force families on the conservative CPU-owned
@@ -11958,6 +11975,10 @@ Contains
     block_residual_broyden_requested = finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
          block_hfbdiag_wel_device_unsafe_is_enabled() .And. block_hfbdiag_wel_device_proton_hfbqp_is_enabled() .And. &
          block_hfbdiag_wel_device_residual_broyden_is_enabled()
+    block_field_buffer_owner_active = block_field_buffer_owner_requested .And. block_residual_broyden_requested .And. &
+         block_hfbdiag_wel_device_rkak_is_enabled() .And. block_hfbdiag_wel_device_densit_is_enabled() .And. &
+         (n00 <= 12) .And. (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (icou == 0) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
     block_residual_handoff_trace_requested = block_residual_handoff_trace_requested .And. block_residual_broyden_requested
     block_field_state_trace_active = finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
          block_field_state_trace_requested .And. read_wel_broyden_trace_in_range(iiter)
@@ -12055,7 +12076,8 @@ Contains
        Use HFBTHO_GPU_State
        Use HFBTHO, Only: Main_State
        Use HFBTHO_GPU, Only: gpu_launch_pack_skyrme, gpu_trace_pack_skyrme_input, &
-            gpu_get_matrix_d2h, gpu_allocate_matrices, gpu_copy_matrix_h2d
+            gpu_get_matrix_d2h, gpu_allocate_matrices, gpu_copy_matrix_h2d, &
+            gpu_launch_field_skyrme, gpu_free
        
        Integer(C_Int) :: c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride
        Integer(C_Int) :: pack_trace_target_idx
@@ -12069,6 +12091,8 @@ Contains
        Real(pr) :: trace_host_fi1z1, trace_host_fi1z2, trace_host_fi2d1, trace_host_fi2d2
        Real(pr) :: trace_host_sum_qhla1, trace_host_sum_qhla2, trace_host_sum_fi1r1, trace_host_sum_fi1r2
        Real(pr) :: trace_host_sum_fi1z1, trace_host_sum_fi1z2, trace_host_sum_fi2d1, trace_host_sum_fi2d2
+       Type(C_Ptr) :: d_field_scalars
+       Real(C_Double) :: field_scalars(32)
        c_nghl = Int(nghl, C_Int)
        c_nbx = Int(nbx, C_Int)
        c_nhhdim = Int(nhhdim, C_Int)
@@ -12146,6 +12170,74 @@ Contains
        If (.Not. C_Associated(d_vn_persist)) Then
           used_cpu_pack_fallback = .True.
           goto 7779
+       End If
+
+       If(block_field_buffer_owner_active) Then
+          If(gpu_state_density_buffers_ready()) Then
+             d_field_scalars = C_Null_Ptr
+             field_scalars = 0.0_C_Double
+             field_scalars(1) = Real(Crho(0), C_Double)
+             field_scalars(2) = Real(Crho(1), C_Double)
+             field_scalars(3) = Real(Cdrho(0), C_Double)
+             field_scalars(4) = Real(Cdrho(1), C_Double)
+             field_scalars(5) = Real(Ctau(0), C_Double)
+             field_scalars(6) = Real(Ctau(1), C_Double)
+             field_scalars(7) = Real(CpV0(0), C_Double)
+             field_scalars(8) = Real(CpV1(0), C_Double)
+             field_scalars(9) = Real(CpV0(1), C_Double)
+             field_scalars(10) = Real(CpV1(1), C_Double)
+             field_scalars(11) = Real(hb0n, C_Double)
+             field_scalars(12) = Real(hb0p, C_Double)
+             field_scalars(13) = Real(rho_c, C_Double)
+             field_scalars(14) = Real(sigma, C_Double)
+             field_scalars(15) = Real(pwi, C_Double)
+             field_scalars(16) = Real(facECM, C_Double)
+             field_scalars(17) = Real(CExPar, C_Double)
+             field_scalars(18) = Real(ala(1), C_Double)
+             field_scalars(19) = Real(ala(2), C_Double)
+             field_scalars(20) = Real(Crdr(0), C_Double)
+             field_scalars(21) = Real(Crdr(1), C_Double)
+             field_scalars(22) = Real(Crdj(0), C_Double)
+             field_scalars(23) = Real(Crdj(1), C_Double)
+             field_scalars(24) = Real(CJ(0), C_Double)
+             field_scalars(25) = Real(CJ(1), C_Double)
+             field_scalars(26) = Real(Cnrho(0), C_Double)
+             field_scalars(27) = Real(Cnrho(1), C_Double)
+             field_scalars(28) = Real(Cjdr(0), C_Double)
+             field_scalars(29) = Real(Cjdr(1), C_Double)
+             Call gpu_allocate_matrices(32_C_Int, 1_C_Int, d_field_scalars)
+             Call gpu_copy_matrix_h2d(32_C_Int, 1_C_Int, field_scalars, d_field_scalars)
+             Call gpu_launch_field_skyrme(c_nghl, d_field_scalars, &
+                  d_ro_persist, d_tau_persist, d_dro_persist, &
+                  d_dj_persist, d_aka_persist, &
+                  d_nablar_persist, d_nablaz_persist, &
+                  d_szfi_persist, d_sfiz_persist, &
+                  d_srfi_persist, d_sfir_persist, &
+                  d_vn_persist, d_vp_persist, &
+                  d_dvn_persist, d_dvp_persist, &
+                  d_vrn_persist, d_vrp_persist, &
+                  d_vzn_persist, d_vzp_persist, &
+                  d_vdn_persist, d_vdp_persist, &
+                  d_vsn_persist, d_vsp_persist, &
+                  d_vhbn_persist, d_vhbp_persist, &
+                  d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+                  d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+             Call gpu_free(d_field_scalars)
+             Call set_gogny_large_gpu_field_runtime_active(.True.)
+             Do iw=lout,lfile
+                Write(iw,'(a,1x,a,i0,1x,a,l1,1x,a,l1,1x,a)') '[HFB207_FIELD_BUFFER_OWNER]', &
+                     'iter=', iiter, 'requested=', block_field_buffer_owner_requested, &
+                     'density_ready=', .True., 'source=resident_density_pre_pack_field_refresh'
+                Flush(iw)
+             End Do
+          Else
+             Do iw=lout,lfile
+                Write(iw,'(a,1x,a,i0,1x,a,l1,1x,a,l1,1x,a)') '[HFB207_FIELD_BUFFER_OWNER]', &
+                     'iter=', iiter, 'requested=', block_field_buffer_owner_requested, &
+                     'density_ready=', .False., 'source=skip_missing_resident_density'
+                Flush(iw)
+             End Do
+          End If
        End If
 
        If(finite_range .And. (.Not. gogny_large_gpu_field_runtime_is_active()) .And. &

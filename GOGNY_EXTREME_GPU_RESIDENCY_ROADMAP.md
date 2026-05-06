@@ -737,6 +737,32 @@ substitution, so the first legal missing owner is a resident WEL/blocking local-
 from resident density/EDF inputs before residual pack. No speedup, strict-row, final-observable, default-promotion,
 HFB-91, HFB-108, or publication-readiness claim is accepted.
 
+2026-05-06 HFB-207 pre-pack resident field buffer owner trace: tracked machine-readable evidence is in
+`metadata/hfb207_field_buffer_owner_trace.json`. A default-off opt-in owner was added behind
+`HFBTHO_BLOCK_HFBDIAG_WEL_FIELD_BUFFER_OWNER=1`: when the Cr51 blocking/WEL unsafe residual/Broyden path also has resident
+`rk/ak` and resident density buffers ready, `gamdel()` refreshes `d_v*_persist` through `gpu_launch_field_skyrme`
+immediately before `gpu_launch_pack_skyrme` and emits `[HFB207_FIELD_BUFFER_OWNER]`. Production defaults and guarded CPU
+fallback are unchanged. `git diff --check` and `make -C code/src all USE_GPU=1 -B` passed with existing CUDA warnings; the
+rebuilt generated executable hash was `3431ed943f28c1a39bcfab6684fc7b33cdecdc71a3a4766a88765ae6dcebf280` and remains
+uncommitted. The shared Cr50 no-Coulomb smoke passed solver health (`18.7 s`, `72` rows without reference, sustained GPU,
+H2D/D2H `0.185/19.385 MiB`, no fatal/NaN/CUDA/cuSOLVER markers).
+
+The HFB-207 Cr51 opt-in is solver-clean but rejected as physics and promotion evidence (`26.8 s`, `102/106`, tail `38N`
+versus CPU `42N`, sustained GPU, H2D/D2H `9.035/13.368 MiB`, top transfers full QP-column D2H and pack geometry H2D).
+Final energy and finite-range components are clean, but strict rows reject at `1B` and final observables are not fully clean
+because `lambda_ala` differs by `0.5765`. The owner is active and proves the pre-pack resident buffer path is now populated
+from device density, but it localizes the next fault to the resident local-field kernel rather than repairing it: for packed
+idx `2215` (`p_ph`, local idx `882`, block `5`, `n1=n2=1`), the previous HFB-206 CPU-compatible host field was
+`104.568691068462` with `term_vn=84.111947743519`, `term_vsn=-2.456134791608`, and
+`term_vhbn=22.912878116551`; HFB-207's resident refresh produces and packs `158.300174938788` with
+`term_vn=144.922980846917`, `term_vsn=-9.535684024680`, and the same `term_vhbn=22.912878116551`. `BLOCK_PACK_INPUT`
+`sum_i1` equals the refreshed resident field, and Broyden remains downstream (`device_broyden_brin_update_sync` at idx
+`2215` updates `brin` from `-106.437809914760` to `-43.406459273761`). The first divergent producer is therefore
+`gpu_launch_field_skyrme` local-field term construction for blocking/WEL, not pack geometry, finite-range/Gogny
+accumulation, incoming `brin`, or Broyden. HFB-208 was created as the next narrow owner for CPU-compatible resident
+local-field kernel parity. No speedup, strict-row, default-promotion, GPU-resident blocking readiness, HFB-91 completion,
+HFB-108 progress, broad campaign, or publication-readiness claim is accepted.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
