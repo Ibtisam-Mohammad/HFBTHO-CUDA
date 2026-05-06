@@ -11521,6 +11521,52 @@ Contains
                   'max_d_szfip=', Maxval(Abs(vSZFIp - gpu_field_shadow(:,19))), &
                   'max_d_sfizp=', Maxval(Abs(vSFIZp - gpu_field_shadow(:,20))), &
                   'stale_ro_delta=', Maxval(Abs(ro - trace_ro_save))
+             Write(block_trace_iw,'(a,1x,5(a,i0,1x),11(a,es24.16,1x))') '[BLOCK_FIELD_DENSITY_DELTA]', &
+                  'iter=', iiter, 'idx=', block_field_state_target_idx, 'ihli=', block_trace_rhorho_max_ihli, &
+                  'keyblo_n=', keyblo(1), 'keyblo_p=', keyblo(2), &
+                  'max_d_ro=', Maxval(Abs(ro - trace_ro_save)), &
+                  'max_d_tau=', Maxval(Abs(tau - trace_tau_save)), &
+                  'max_d_dro=', Maxval(Abs(dro - trace_dro_save)), &
+                  'max_d_dj=', Maxval(Abs(dj - trace_dj_save)), &
+                  'max_d_aka=', Maxval(Abs(aka - trace_aka_save)), &
+                  'max_d_nablar=', Maxval(Abs(NABLAR - trace_nablar_save)), &
+                  'max_d_nablaz=', Maxval(Abs(NABLAZ - trace_nablaz_save)), &
+                  'max_d_szfi=', Maxval(Abs(SZFI - trace_szfi_save)), &
+                  'max_d_sfiz=', Maxval(Abs(SFIZ - trace_sfiz_save)), &
+                  'max_d_srfi=', Maxval(Abs(SRFI - trace_srfi_save)), &
+                  'max_d_sfir=', Maxval(Abs(SFIR - trace_sfir_save))
+             If(block_trace_rhorho_max_ihli >= 1 .And. block_trace_rhorho_max_ihli <= nghl) Then
+                Write(block_trace_iw,'(a,1x,4(a,i0,1x),16(a,es24.16,1x))') '[BLOCK_FIELD_DENSITY_POINT_DELTA]', &
+                     'iter=', iiter, 'idx=', block_field_state_target_idx, 'ihli=', block_trace_rhorho_max_ihli, &
+                     'isospin=', 1, &
+                     'ro_dev=', ro(block_trace_rhorho_max_ihli,1), 'ro_host=', trace_ro_save(block_trace_rhorho_max_ihli,1), &
+                     'tau_dev=', tau(block_trace_rhorho_max_ihli,1), 'tau_host=', trace_tau_save(block_trace_rhorho_max_ihli,1), &
+                     'dro_dev=', dro(block_trace_rhorho_max_ihli,1), 'dro_host=', trace_dro_save(block_trace_rhorho_max_ihli,1), &
+                     'dj_dev=', dj(block_trace_rhorho_max_ihli,1), 'dj_host=', trace_dj_save(block_trace_rhorho_max_ihli,1), &
+                     'nablar_dev=', NABLAR(block_trace_rhorho_max_ihli,1), &
+                     'nablar_host=', trace_nablar_save(block_trace_rhorho_max_ihli,1), &
+                     'nablaz_dev=', NABLAZ(block_trace_rhorho_max_ihli,1), &
+                     'nablaz_host=', trace_nablaz_save(block_trace_rhorho_max_ihli,1), &
+                     'sfiz_dev=', SFIZ(block_trace_rhorho_max_ihli,1), &
+                     'sfiz_host=', trace_sfiz_save(block_trace_rhorho_max_ihli,1), &
+                     'srfi_dev=', SRFI(block_trace_rhorho_max_ihli,1), &
+                     'srfi_host=', trace_srfi_save(block_trace_rhorho_max_ihli,1)
+                Write(block_trace_iw,'(a,1x,4(a,i0,1x),16(a,es24.16,1x))') '[BLOCK_FIELD_DENSITY_POINT_DELTA]', &
+                     'iter=', iiter, 'idx=', block_field_state_target_idx, 'ihli=', block_trace_rhorho_max_ihli, &
+                     'isospin=', 2, &
+                     'ro_dev=', ro(block_trace_rhorho_max_ihli,2), 'ro_host=', trace_ro_save(block_trace_rhorho_max_ihli,2), &
+                     'tau_dev=', tau(block_trace_rhorho_max_ihli,2), 'tau_host=', trace_tau_save(block_trace_rhorho_max_ihli,2), &
+                     'dro_dev=', dro(block_trace_rhorho_max_ihli,2), 'dro_host=', trace_dro_save(block_trace_rhorho_max_ihli,2), &
+                     'dj_dev=', dj(block_trace_rhorho_max_ihli,2), 'dj_host=', trace_dj_save(block_trace_rhorho_max_ihli,2), &
+                     'nablar_dev=', NABLAR(block_trace_rhorho_max_ihli,2), &
+                     'nablar_host=', trace_nablar_save(block_trace_rhorho_max_ihli,2), &
+                     'nablaz_dev=', NABLAZ(block_trace_rhorho_max_ihli,2), &
+                     'nablaz_host=', trace_nablaz_save(block_trace_rhorho_max_ihli,2), &
+                     'sfiz_dev=', SFIZ(block_trace_rhorho_max_ihli,2), &
+                     'sfiz_host=', trace_sfiz_save(block_trace_rhorho_max_ihli,2), &
+                     'srfi_dev=', SRFI(block_trace_rhorho_max_ihli,2), &
+                     'srfi_host=', trace_srfi_save(block_trace_rhorho_max_ihli,2)
+             End If
           End Do
           vn = gpu_field_shadow(:, 1)
           vp = gpu_field_shadow(:, 2)

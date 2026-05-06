@@ -763,6 +763,29 @@ accumulation, incoming `brin`, or Broyden. HFB-208 was created as the next narro
 local-field kernel parity. No speedup, strict-row, default-promotion, GPU-resident blocking readiness, HFB-91 completion,
 HFB-108 progress, broad campaign, or publication-readiness claim is accepted.
 
+2026-05-06 HFB-208 resident local-field parity/density-source trace: tracked machine-readable evidence is in
+`metadata/hfb208_local_field_parity_density_source.json`. HFB-208 added default-off diagnostic markers
+`[BLOCK_FIELD_DENSITY_DELTA]` and `[BLOCK_FIELD_DENSITY_POINT_DELTA]` behind the existing Cr51 blocking/WEL field-parity
+trace. `git diff --check` and `make -C code/src all USE_GPU=1 -B` passed with existing CUDA warnings; rebuilt generated
+executable hash `de67e1338c2a01fb9c47f7c5740a55f0de626c46e968824965c510fa6fc0e014` is uncommitted. The single scoped
+HFB-208 opt-in Cr51 trace stayed solver-clean but rejected (`25.8 s`, `102/106`, tail `38N` versus CPU `42N`, bursty GPU,
+memory `3863-4093 MiB`, H2D/D2H `9.035/13.368 MiB`, no fatal/NaN/CUDA/cuSOLVER markers). Final total energy and
+finite-range components remain clean, but final observables are not fully clean because current neutron `lambda_ala` differs
+by `0.5765`.
+
+The row-`1B` active entry is still packed idx `2215` (`p_ph`, local idx `882`, block `5`, `n1=n2=1`, active quadrature
+`ihli=201`). HFB-208 excludes the local-field kernel algebra as the first producer: same-input CPU `field()` and
+`gpu_launch_field_skyrme` match to roundoff (`max_d_vn=max_d_vp=1.1368683772161603e-13`, companion field deltas zero).
+The divergence is already in resident density inputs before the field is built: at `ihli=201`, resident
+`ro_n/ro_p=0.17120054950093652/0.15168886561220191` while the saved host-side state has
+`0.08544661805414493/0.08087055259750525`; resident `tau`, `dro`, `dj`, gradient, and spin components are also nonzero or
+different while the saved host-side `tau/dro/dj` are zero at that point. The resident field still reconstructs
+`158.300174938788`, and `BLOCK_PACK_INPUT sum_i1=158.300174938787`, so pack geometry, finite-range/Gogny accumulation,
+incoming `brin`, and Broyden remain downstream. HFB-209 was created as the next narrow owner for resident density producer
+parity (`compute_densit_gpu` / `gpu_launch_densit` / density normalization and associated resident QP/rkak metadata), without
+CPU host density or field mirror substitution. No speedup, strict-row, default-promotion, GPU-resident blocking readiness,
+HFB-91 completion, HFB-108 progress, broad campaign, or publication-readiness claim is accepted.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
