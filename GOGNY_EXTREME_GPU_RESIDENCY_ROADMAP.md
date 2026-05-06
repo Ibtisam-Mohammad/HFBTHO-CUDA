@@ -935,6 +935,22 @@ Cr51 selected-state/current-lambda work, broad full-column QP D2H, host `allhfb`
 row-energy/convergence patches, or HFB-108 publication validation. HFB-108 remains blocked until a separate issue defines
 and validates a revised publication preflight or repairs strict rows.
 
+2026-05-06 HFB-218 revised HFB-108 publication preflight plan: tracked machine-readable evidence is in
+`metadata/hfb218_revised_hfb108_publication_preflight_plan.json`. HFB-218 makes no solver change and runs no GPU
+validation. It turns the HFB-217 exclusion policy into a concrete, executable, non-campaign preflight plan. Current
+manifest coverage remains represented (`Coverage gaps: 0/25`), and fresh stable-core/stream4 dry-runs still resolve `37`
+cases with `31` fallback/preflight-blocked entries and six planner nonfallback entries. HFB-218 narrows the revised
+publication-speed envelope to the large even-even D1S no-Coulomb stream4 queue-balanced cases:
+`zr100_n20_gogny_nocoul` as the first smoke and `sn120_n20_gogny_data` only if Zr100 passes. The other planner nonfallback
+entries (`cr50_d1s_n08_icou_m5`, `cr50_d1s_n08_icou_p1`, `cr50_d1s_n08_icou_p2`, and `pb208_coul_exact`) remain
+branch-local Coulomb controls or row-policy boundary evidence and are not generalized default/publication promotion.
+Small-D1S near-floor row-tail cases, restart/READ, non-D1S force families, blocking, finite-temperature/weak-pairing,
+projection/THO, constraints/fission, and fallback workflows remain excluded from promotion evidence. HFB-218 creates
+HFB-219 (`Execute revised HFB-108 large-D1S publication preflight matrix`) as the single Ready executable follow-up.
+HFB-219 must run Zr100 first through serialized GPU validation, then Sn120 only if Zr100 is strict-row, final-component,
+convergence/tail, timing, memory, transfer, residency-marker, and fatal-marker clean. HFB-218 claims no HFB-108
+completion, publication readiness, default promotion, speedup, or broad Gogny readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

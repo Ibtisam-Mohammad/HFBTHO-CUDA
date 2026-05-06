@@ -1,0 +1,196 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-218",
+  "title": "Define revised HFB-108 publication preflight after small-D1S exclusion",
+  "created_utc": "2026-05-06T08:03:03Z",
+  "classification": "revised_hfb108_publication_preflight_plan_created",
+  "solver_or_gpu_validation_run": false,
+  "source_changes": "none",
+  "linear_next_issue": {
+    "identifier": "HFB-219",
+    "linear_id": "42da57c6-4c85-4c42-989a-1ac63175b950",
+    "title": "Execute revised HFB-108 large-D1S publication preflight matrix",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-219/execute-revised-hfb-108-large-d1s-publication-preflight-matrix",
+    "state": "Ready",
+    "parent": "HFB-218"
+  },
+  "inputs": [
+    "metadata/hfb108_publication_preflight_rejection.json",
+    "metadata/hfb127_row_tail_publication_boundary_review.json",
+    "metadata/hfb215_next_non_cr51_residency_owner.json",
+    "metadata/hfb216_small_d1s_scalar_trajectory_blocker.json",
+    "metadata/hfb217_hfb108_small_d1s_row_tail_policy.json",
+    "tools/gogny_truth_set_broad_matrix_manifest.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json"
+  ],
+  "current_manifest_review": {
+    "coverage_command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny",
+    "coverage_result": {
+      "coverage_gaps": "0/25",
+      "note": "Coverage readiness is not publication promotion evidence."
+    },
+    "dry_run_commands": [
+      "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stream4-fast-large-candidate --dry-run --output-root /tmp/hfb218_stream4_dryrun",
+      "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --dry-run --output-root /tmp/hfb218_stable_core_dryrun"
+    ],
+    "dry_run_result": {
+      "stream4_fast_large_candidate": {
+        "cases": 37,
+        "fallback_or_preflight_blocked": 31,
+        "nonfallback_cases": [
+          "cr50_d1s_n08_icou_m5",
+          "cr50_d1s_n08_icou_p1",
+          "cr50_d1s_n08_icou_p2",
+          "pb208_coul_exact",
+          "sn120_n20_gogny_data",
+          "zr100_n20_gogny_nocoul"
+        ]
+      },
+      "stable_core": {
+        "cases": 37,
+        "fallback_or_preflight_blocked": 31,
+        "nonfallback_cases": [
+          "cr50_d1s_n08_icou_m5",
+          "cr50_d1s_n08_icou_p1",
+          "cr50_d1s_n08_icou_p2",
+          "pb208_coul_exact",
+          "sn120_n20_gogny_data",
+          "zr100_n20_gogny_nocoul"
+        ]
+      }
+    }
+  },
+  "revised_publication_envelope": {
+    "promotion_speed_envelope": {
+      "included_cases": [
+        {
+          "case": "zr100_n20_gogny_nocoul",
+          "profile": "stream4-fast-large-candidate",
+          "mode": "gpu-large-device-expect-audit",
+          "capability_class": "large-even-even-fast-eligible",
+          "support_tier": "stable-large-with-experimental-fast-option",
+          "role": "first smoke for revised publication-speed envelope"
+        },
+        {
+          "case": "sn120_n20_gogny_data",
+          "profile": "stream4-fast-large-candidate",
+          "mode": "gpu-large-device-expect-audit",
+          "capability_class": "large-even-even-fast-eligible",
+          "support_tier": "stable-large-with-experimental-fast-option",
+          "role": "second large-D1S validation only after Zr100 passes"
+        }
+      ],
+      "expected_speedup_mechanism": "Preserve the reviewed large-D1S stream4 queue-balanced resident large-field/expect gains while avoiding known non-promoted small-D1S row-tail blockers."
+    },
+    "branch_local_controls_not_in_promotion_envelope": [
+      {
+        "case": "cr50_d1s_n08_icou_m5",
+        "reason": "Current-source accepted branch-local negative Coulomb-Gaussian evidence only; not generalized Coulomb/default promotion."
+      },
+      {
+        "case": "cr50_d1s_n08_icou_p2",
+        "reason": "Current-source accepted branch-local Coulomb-substitution evidence only; not generalized Coulomb/default promotion."
+      },
+      {
+        "case": "pb208_coul_exact",
+        "reason": "Current-source accepted branch-local Pb208 icou=-4 evidence only; not generalized Coulomb/default promotion."
+      },
+      {
+        "case": "cr50_d1s_n08_icou_p1",
+        "reason": "Reviewed non-promoted Coulomb row-policy boundary; not promotion evidence."
+      }
+    ],
+    "excluded_from_promotion_evidence": [
+      {
+        "case_or_class": "cr50_d1s_n08_nocoul_data and related small-D1S near-floor row-tail cases",
+        "reason": "HFB-127/HFB-217 reviewed non-promoted row-tail boundary; may only be listed as excluded boundary evidence."
+      },
+      {
+        "case_or_class": "cr50_d1s_n08_restart_scratch and restart/WEL paths",
+        "reason": "HFB-198 restart seed-policy boundary and CPU-authoritative seed constraints; not default restart/WEL promotion."
+      },
+      {
+        "case_or_class": "READ force and non-D1S force families",
+        "reason": "Force-family evidence remains fallback, branch-local, final-reporting-boundary, or slower/non-promoted."
+      },
+      {
+        "case_or_class": "odd-A/odd-odd blocking",
+        "reason": "HFB-200/HFB-202 are CPU-owned fallback correctness evidence only; HFB-214 parks Cr51 selected-state residency."
+      },
+      {
+        "case_or_class": "finite-temperature and weak-pairing",
+        "reason": "HFB-194/HFB-196 are branch-local finite-temperature evidence only and slower than CPU with CPU-coupled thermal-loop boundaries."
+      },
+      {
+        "case_or_class": "projection, THO, constraints, fission, neck, pairing regularization, and other fallback workflows",
+        "reason": "Coverage/fallback evidence only; not large-D1S publication-speed promotion."
+      }
+    ]
+  },
+  "smallest_executable_validation_matrix": {
+    "owner_issue": "HFB-219",
+    "pre_gpu_checks": [
+      "git status --short && git rev-parse HEAD",
+      "git diff --check",
+      "make -C code/src all USE_GPU=1 -B",
+      "python3 tools/test_gogny_planner_profiles.py",
+      "python3 tools/test_gogny_validation_hygiene.py",
+      "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny",
+      "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stream4-fast-large-candidate --dry-run --output-root audit_runs/hfb219_stream4_dryrun_<date>",
+      "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --dry-run --output-root audit_runs/hfb219_stable_core_dryrun_<date>"
+    ],
+    "serialized_gpu_sequence": [
+      {
+        "step": 1,
+        "case": "zr100_n20_gogny_nocoul",
+        "cpu_reference_command": "python3 tools/gogny_truth_set.py run --case zr100_n20_gogny_nocoul --mode cpu-gogny --output-root audit_runs/hfb219_zr100_cpu_<date>",
+        "gpu_candidate_command": "python3 tools/gpu_serial_run.py --name hfb219-zr100-stream4 -- python3 tools/gogny_truth_set.py run --case zr100_n20_gogny_nocoul --mode gpu-large-device-expect-audit --profile stream4-fast-large-candidate --reference-root audit_runs/hfb219_zr100_cpu_<date>/cpu-gogny --output-root audit_runs/hfb219_zr100_stream4_<date>"
+      },
+      {
+        "step": 2,
+        "case": "sn120_n20_gogny_data",
+        "condition": "Run only if Zr100 passes strict rows/tail, final observables/components, convergence, timing, memory, transfer, residency marker, and fatal-marker gates.",
+        "cpu_reference_command": "python3 tools/gogny_truth_set.py run --case sn120_n20_gogny_data --mode cpu-gogny --output-root audit_runs/hfb219_sn120_cpu_<date>",
+        "gpu_candidate_command": "python3 tools/gpu_serial_run.py --name hfb219-sn120-stream4 -- python3 tools/gogny_truth_set.py run --case sn120_n20_gogny_data --mode gpu-large-device-expect-audit --profile stream4-fast-large-candidate --reference-root audit_runs/hfb219_sn120_cpu_<date>/cpu-gogny --output-root audit_runs/hfb219_sn120_stream4_<date>"
+      }
+    ],
+    "compare_commands_per_case": [
+      "python3 tools/gogny_truth_set.py compare --baseline-summary <cpu_output_root>/suite_summary.tsv --candidate-summary <gpu_output_root>/suite_summary.tsv",
+      "python3 tools/compare_thoout_observables.py --run cpu=<cpu_case_dir>/thoout.dat --run gpu=<gpu_case_dir>/thoout.dat"
+    ]
+  },
+  "acceptance_gates": [
+    "strict row/tail match with row_status=0 for every included case",
+    "final observables and components clean against the same current-source CPU reference",
+    "finite-range direct, exchange, total, and pairing components clean",
+    "convergence behavior and tail clean",
+    "wall time, GPU memory range, GPU utilization shape, H2D/D2H totals, and top transfer labels recorded",
+    "residency markers support the stream4 queue-balanced large-device path",
+    "fatal, NaN, CUDA, and cuSOLVER marker scan clean",
+    "no excluded boundary or branch-local Coulomb result counted as generalized publication-speed evidence"
+  ],
+  "failure_routing": {
+    "correctness_failure": "Create exactly one source-owner issue from the first differing producer, row/tail, final observable/component, finite-range, or convergence evidence.",
+    "transfer_or_timing_failure_after_correctness_passes": "Create exactly one performance-owner issue for the large-D1S resident density/reporting transfer boundary if D2H remains dominated by iterative density/reporting labels.",
+    "no_full_campaign": "Do not run the 37-case matrix, Sn120 before Zr100 passes, branch-local Coulomb controls as promotion evidence, or HFB-108 publication campaign from HFB-219."
+  },
+  "accepted_claims": {
+    "hfb108_completion": false,
+    "publication_readiness": false,
+    "default_promotion": false,
+    "speedup": false,
+    "broad_gogny_readiness": false
+  },
+  "commands": [
+    "git status --short && git rev-parse HEAD",
+    "sed -n '880,945p' GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "sed -n '1,80p' metadata/gogny_capability_ledger.json",
+    "sed -n '1,220p' metadata/hfb217_hfb108_small_d1s_row_tail_policy.json && sed -n '1,180p' metadata/hfb108_publication_preflight_rejection.json",
+    "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --scope gogny",
+    "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stream4-fast-large-candidate --dry-run --output-root /tmp/hfb218_stream4_dryrun",
+    "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --dry-run --output-root /tmp/hfb218_stable_core_dryrun",
+    "python3 script to summarize /tmp/hfb218_stream4_dryrun/campaign_plan.tsv and /tmp/hfb218_stable_core_dryrun/campaign_plan.tsv",
+    "Linear issueCreate for HFB-219"
+  ]
+}
