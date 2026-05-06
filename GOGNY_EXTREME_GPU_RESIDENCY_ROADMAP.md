@@ -1311,6 +1311,26 @@ routes to the already-created HFB-238 (`Implement small-D1S source-authoritative
 instead of creating a duplicate child. HFB-239 accepts no strict-row repair, transfer reduction, speedup, default promotion,
 HFB-108 completion, broad Gogny readiness, or publication readiness.
 
+2026-05-06 HFB-240 small-D1S QP-density feedback input transaction owner blocker: tracked machine-readable evidence is
+in `metadata/hfb240_qp_density_feedback_input_owner_blocker.json`. HFB-240 makes no solver source change and runs no new
+GPU validation because existing HFB-127/HFB-224/HFB-225/HFB-236/HFB-237/HFB-239 evidence already closes the bounded
+QP-density input hypotheses. Source inspection confirms `compute_densit_gpu` consumes resident RV/RU/Kpwi/Kqp/fT buffers,
+emits default-off QP input and block-point traces, launches `gpu_launch_densit`, reduces resident density sums, computes
+`piu=2*tz/s_gpu`, and normalizes resident density in place. HFB-127 proves resident QP reconstruction in CPU order
+reproduces the GPU density point to roundoff (`max_abs_delta=5.551115e-17`), Kpwi/Kqp metadata sums and zero-temperature
+occupations match, and the GPU density producer to field consumer is exact. HFB-224 rejects a local piu override because
+CPU and GPU use the same formula and the proton piu drift reflects resident density-sum trajectory drift. HFB-237 rejects
+field/`brout` consumption as a local owner, and HFB-239 rejects residual/xmix/Broyden commit as downstream.
+
+The remaining split is therefore a broader nonlinear fixed-point feedback boundary spanning current-lambda/QP amplitudes,
+particle-number normalization, density feedback, `brout`, residual/xmix, Broyden, and next-`brin` across epochs. A local
+HFB-240 patch would require CPU QP/scalar/piu/density/field/`brout`/`brin` trajectory substitution, host allhfb, broad QP
+D2H, or row/convergence policy changes, all forbidden by HFB-227. HFB-240 creates exactly one Ready governance follow-up,
+HFB-241 (`Governance decision: park or redesign small-D1S nonlinear feedback transaction`), to decide whether to authorize
+a larger redesign, revise the source-authority contract, or park the small-D1S strict-row promotion path under HFB-117/
+HFB-217. HFB-240 accepts no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, broad
+Gogny readiness, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

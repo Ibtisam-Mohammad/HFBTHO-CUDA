@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-239",
-  "updated_utc": "2026-05-06T13:18:00Z",
+  "latest_issue": "HFB-240",
+  "updated_utc": "2026-05-06T13:35:00Z",
+  "latest_hfb240_evidence": {
+    "metadata": "metadata/hfb240_qp_density_feedback_input_owner_blocker.json",
+    "classification": "small-D1S QP-density feedback input owner rejected; broader nonlinear feedback boundary",
+    "summary": "HFB-240 makes no solver source change and runs no GPU validation because the existing HFB-127/HFB-224/HFB-225/HFB-236/HFB-237/HFB-239 evidence already closes the bounded QP-density input hypotheses. Source inspection confirms `compute_densit_gpu` consumes resident RV/RU/Kpwi/Kqp/fT buffers, emits default-off QP input and block-point traces, launches `gpu_launch_densit`, reduces resident density sums, computes `piu=2*tz/s_gpu`, and normalizes resident density in place. HFB-127 proves resident QP reconstruction in CPU order reproduces the GPU density point to roundoff (`max_abs_delta=5.551115e-17`), Kpwi/Kqp metadata sums and zero-temperature occupations match, and the GPU density producer to field consumer is exact. HFB-224 rejects a local piu override because CPU and GPU use the same formula and the proton piu drift reflects resident density-sum trajectory drift. HFB-237 rejects field/brout consumption as a local owner, and HFB-239 rejects residual/xmix/Broyden commit as downstream. The remaining split is therefore a broader nonlinear fixed-point feedback boundary spanning current-lambda/QP amplitudes, particle-number normalization, density feedback, brout, residual/xmix, Broyden, and next-brin across epochs. A local HFB-240 patch would require CPU QP/scalar/piu/density/field/brout/brin trajectory substitution, host allhfb, broad QP D2H, or row/convergence policy changes, all forbidden by HFB-227. HFB-240 created exactly one Ready governance follow-up, HFB-241 (`Governance decision: park or redesign small-D1S nonlinear feedback transaction`). HFB-240 claims no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, broad Gogny readiness, or publication readiness."
+  },
   "latest_hfb239_evidence": {
     "metadata": "metadata/hfb239_residual_xmix_broyden_commit_owner_blocker.json",
     "classification": "small-D1S residual/xmix/Broyden commit owner rejected; downstream of QP-density input",

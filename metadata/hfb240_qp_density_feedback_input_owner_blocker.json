@@ -1,0 +1,198 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-240",
+  "title": "Implement small-D1S QP-density feedback input transaction owner",
+  "created_utc": "2026-05-06T13:35:00Z",
+  "classification": "qp_density_feedback_input_owner_rejected_broader_nonlinear_feedback_boundary",
+  "case": "cr50_d1s_n08_nocoul",
+  "starting_commit": "966c074b748dcf248d5ad2fccc27510a36b3b8c1",
+  "source_changes": [],
+  "gpu_validation_run": false,
+  "full_hfb108_campaign_run": false,
+  "inputs": [
+    "metadata/hfb237_density_field_brout_transaction_owner_blocker.json",
+    "metadata/hfb236_prewindow_next_brin_seed_owner_blocker.json",
+    "metadata/hfb233_fixed_point_transaction_state_scaffold.json",
+    "metadata/hfb127_density_block_contribution_trace.json",
+    "metadata/hfb127_qp_density_boundary_trace.json",
+    "metadata/hfb127_post_preserve_qp_scalar_comparison.json",
+    "metadata/hfb224_small_d1s_piu_feedback_owner_blocker.json",
+    "metadata/hfb225_small_d1s_cross_trajectory_feedback_blocker.json",
+    "metadata/hfb239_residual_xmix_broyden_commit_owner_blocker.json",
+    "code/src/hfbtho_densit_gpu.f90",
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_gpu_kernels.cu"
+  ],
+  "requested_owner": {
+    "target": "resident QP-density feedback input feeding density, field, and brout before residual/xmix/Broyden commit",
+    "trace_window_iterations": [
+      27,
+      28,
+      29,
+      30
+    ],
+    "packed_residual_index": 1,
+    "density_point_ihli": 81,
+    "allowed_only_if": "A bounded source-authoritative resident repair exists without CPU trajectory substitution, host allhfb, broad QP D2H, CPU density/field/brout/brin mirrors, or row/convergence policy changes."
+  },
+  "source_inspection": {
+    "compute_densit_gpu_qp_input": {
+      "path": "code/src/hfbtho_densit_gpu.f90",
+      "summary": "compute_densit_gpu selects resident RV/RU/Kpwi/Kqp/fT buffers per isospin, only falls back to host-to-device QP sync when the resident QP buffer is not ready, then calls gpu_launch_densit and computes normalization from resident density sums."
+    },
+    "qp_input_trace": {
+      "path": "code/src/hfbtho_densit_gpu.f90",
+      "summary": "Existing default-off GOGNY_DENSIT_QP_INPUT and GOGNY_DENSIT_QP_SUMS markers compare host/device RV/RU/fT/Kpwi/Kqp aggregates; GOGNY_DENSIT_BLOCK_POINT reconstructs the selected density point in CPU order from the resident QP arrays."
+    },
+    "normalization": {
+      "path": "code/src/hfbtho_densit_gpu.f90",
+      "summary": "The resident path reduces density columns on device, sets s_gpu=2*sum_ro and sd_gpu=4*sum_dro, computes piu=2*tz/s_gpu, and normalizes density in place. This is the same normalization formula as the CPU path; local piu override would be CPU trajectory substitution."
+    },
+    "field_and_brout_consumers": {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "HFB-237 traced the field/pack/gamdel consumers and found they faithfully consume the resident density state with no brout D2H or brin H2D handoff at the row-29 boundary."
+    }
+  },
+  "candidate_cause_matrix": {
+    "qp_to_density_publication_readiness": {
+      "status": "rejected_as_local_owner",
+      "evidence": [
+        "HFB-127 post-preserve QP scalar comparison fixed the sampled readiness publication flag while selected scalar/QP values remained on the same GPU trajectory.",
+        "HFB-127 density block contribution trace reports Kpwi/Kqp metadata sums matching and zero-temperature occupation deltas at aggregate level.",
+        "compute_densit_gpu traces qp_ready_before/after and would emit a densit_fallback host sync if the resident QP input was not ready."
+      ],
+      "reason": "The remaining split is not a missing QP readiness flag or stale metadata publication."
+    },
+    "active_qp_density_normalization": {
+      "status": "rejected_as_local_owner",
+      "evidence": [
+        "HFB-224 shows CPU and GPU use the same piu formula.",
+        "HFB-127 decomposes ro drift into raw shape and piu terms, with proton drift dominated by piu because the resident density sum is already on a different trajectory."
+      ],
+      "reason": "Overriding piu locally would force the CPU trajectory and violate HFB-227."
+    },
+    "density_input_ordering_or_kernel": {
+      "status": "rejected_as_local_owner",
+      "evidence": [
+        "HFB-127 resident QP reconstruction in CPU order reproduces the GPU density point to max_abs_delta=5.551115e-17.",
+        "GPU density producer to field consumer matches exactly for the sampled point.",
+        "Kpwi/Kqp metadata sums and zero-temperature occupations match at the accepted aggregate trace level."
+      ],
+      "reason": "The density kernel/order faithfully produces the resident trajectory rather than introducing a separate local error."
+    },
+    "field_brout_consumption": {
+      "status": "rejected_as_local_owner",
+      "evidence": [
+        "HFB-237 shows density terms are already divergent at ihli=81 before local field.",
+        "HFB-237 local EDF maps those density deltas into term_vn/rhorho, local pack maps them into sum_i0, and gamdel maps them into brout(1).",
+        "No brout_d2h or brin_h2d handoff occurs at the boundary."
+      ],
+      "reason": "Field/brout consumption is a coherent downstream consumer of the resident density trajectory."
+    },
+    "broader_nonlinear_feedback_boundary": {
+      "status": "accepted_blocker",
+      "evidence": [
+        "HFB-225 and HFB-231 already classify the requested local stages as parts of the complete nonlinear fixed-point trajectory.",
+        "HFB-236 closes resident next-brin seed readiness, HFB-237 closes density/field/brout as local owner, and HFB-239 closes residual/xmix/Broyden commit as local owner.",
+        "The remaining drift is cross-epoch and near-floor: QP amplitudes, particle-number normalization, current-lambda state, density feedback, brout, xmix, and Broyden form one nonlinear transaction."
+      ],
+      "reason": "No bounded source-authoritative QP-density input patch exists without owning the broader trajectory or substituting CPU state."
+    }
+  },
+  "key_numeric_evidence": {
+    "hfb127_density_block_contribution": {
+      "resident_qp_reconstruction_to_gpu_density_max_abs_delta": 5.551115e-17,
+      "iteration_29_density_deltas": {
+        "rho1": 8.970e-13,
+        "ro_p": -6.864e-13,
+        "tau_p": -5.080e-13,
+        "tau_n": 4.796e-13
+      },
+      "iteration_30_qp_aggregate_deltas": {
+        "neutron_rv_abs": 2.806e-10,
+        "neutron_ru_abs": 2.418e-09,
+        "proton_rv_abs": 2.507e-09,
+        "proton_ru_abs": 1.449e-08,
+        "kpwi_sum_delta": 0,
+        "kqp_sum_delta": 0
+      },
+      "iteration_30_ro_decomposition": {
+        "neutron_raw_shape_term": 1.290e-12,
+        "neutron_piu_normalization_term": 3.458e-14,
+        "proton_raw_shape_term": 9.373e-13,
+        "proton_piu_normalization_term": -4.356e-12,
+        "proton_delta_piu": -1.045e-10
+      }
+    },
+    "hfb237_density_field_brout": {
+      "iteration_29_term_vn_delta_gpu_minus_cpu": -6.632e-10,
+      "iteration_29_rhorho_delta_gpu_minus_cpu": -6.335e-10,
+      "iteration_29_after_gamdel_brout_delta_gpu_minus_cpu": -1.274e-09,
+      "brout_d2h": false,
+      "brin_h2d": false
+    },
+    "hfb239_commit": {
+      "row_29_gpu_si": 2.602575932542095e-09,
+      "row_29_gpu_siold": 2.761531447958987e-09,
+      "row_29_gpu_xmix_after": 0.22,
+      "row_29_cpu_si": 3.6590037666428543e-09,
+      "row_29_cpu_siold": 2.7071465069639089e-09,
+      "row_29_cpu_xmix_after": 0.20
+    }
+  },
+  "why_not_implementation": {
+    "qp_publication_patch": "Changing QP publication/readiness locally would either duplicate the fixed readiness trace or force CPU scalar/QP tuple values already rejected by HFB-235 and HFB-224.",
+    "density_input_patch": "Resident CPU-order reconstruction proves the density input ordering/kernel reproduces the GPU density point. Patching it would be a formula/order change without evidence or a CPU density mirror substitution.",
+    "normalization_patch": "piu is device-derived from the resident density sum using the same formula as CPU; overriding it would inject CPU trajectory state.",
+    "field_brout_patch": "HFB-237 shows field/brout are downstream consumers with no host handoff at the sampled point.",
+    "boundedness": "The remaining owner spans the nonlinear feedback loop across iterations 27-30. It cannot be made source-authoritative by one local QP-density input patch under HFB-227."
+  },
+  "rejected_patch_shapes": [
+    "force CPU QP amplitudes, scalar tuple, sumnz, dnfactor, piu, density, field, brout, brin, residual, si, or xmix into the device path",
+    "restore host allhfb or broad full-column QP D2H",
+    "change density kernel/order despite resident QP reconstruction matching GPU density",
+    "override piu or particle-number normalization with CPU values",
+    "patch row energy, xmix, Broyden, or convergence policy",
+    "re-enable HFBTHO_HFB113_SMALL_GOGNY_EXPECT",
+    "claim clean final observables/components as promotion while strict rows reject"
+  ],
+  "outcome": {
+    "implementation_attempted": false,
+    "accepted_patch": false,
+    "strict_rows_clean": false,
+    "exact_blocker": "The QP-density feedback input stage is not a bounded local owner; the remaining split is a broader nonlinear fixed-point feedback boundary spanning current-lambda/QP amplitudes, particle-number normalization, density feedback, brout, residual/xmix, Broyden, and next-brin across epochs.",
+    "next_staged_issue": {
+      "linear_issue": "HFB-241",
+      "linear_issue_id": "a8d50367-43d0-440f-9c52-4a7e31195ae9",
+      "suggested_title": "Governance decision: park or redesign small-D1S nonlinear feedback transaction",
+      "purpose": "Decide whether to authorize a larger resident nonlinear feedback redesign beyond HFB-227/HFB-232 local stages, explicitly park the small-D1S row-tail as non-promoted under HFB-217, or revise the source-authority contract with named methodology constraints."
+    },
+    "hfb108_status": "remains blocked under HFB-117/HFB-217 policy",
+    "default_promotion_claim": false,
+    "speedup_claim": false,
+    "publication_readiness_claim": false
+  },
+  "validation": {
+    "not_run": "No source or instrumentation changed. The existing HFB-237 CPU/GPU trace is the current-source validation for this stage; rerunning Cr50 would not test a new implementation.",
+    "artifact_checks": [
+      "python3 -m json.tool metadata/hfb240_qp_density_feedback_input_owner_blocker.json",
+      "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "git diff --check"
+    ]
+  },
+  "commands": [
+    "git status --short && git rev-parse HEAD",
+    "sed -n '1,220p' metadata/hfb237_density_field_brout_transaction_owner_blocker.json",
+    "sed -n '1,180p' metadata/hfb236_prewindow_next_brin_seed_owner_blocker.json",
+    "rg -n \"compute_densit_gpu|gpu_launch_densit|densit|piu|allhfb|rkak|HFBdiag|raw_sumnz|sumnz|sum_pn|rho|ro\\(\" code/src/hfbtho_solver.f90 code/src/hfbtho_densit_gpu.f90 code/src/hfbtho_gpu_kernels.cu code/src/hfbtho_utilities.f90 | head -220",
+    "sed -n '31,180p' code/src/hfbtho_densit_gpu.f90",
+    "sed -n '300,430p' code/src/hfbtho_densit_gpu.f90",
+    "sed -n '430,625p' code/src/hfbtho_densit_gpu.f90",
+    "sed -n '785,1065p' code/src/hfbtho_densit_gpu.f90",
+    "sed -n '1,290p' metadata/hfb127_density_block_contribution_trace.json",
+    "sed -n '1,180p' metadata/hfb224_small_d1s_piu_feedback_owner_blocker.json",
+    "sed -n '1,170p' metadata/hfb225_small_d1s_cross_trajectory_feedback_blocker.json",
+    "sed -n '1,220p' metadata/hfb127_qp_density_boundary_trace.json",
+    "sed -n '1,220p' metadata/hfb127_post_preserve_qp_scalar_comparison.json"
+  ]
+}
