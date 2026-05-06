@@ -10622,6 +10622,7 @@ Contains
                                  gogny_residual_point_trace_in_range, gogny_residual_point_trace_idx
     Integer(ipr) :: it,ita,ihli,lambda,icons
     Integer(ipr) :: block_trace_ib, block_trace_nd, block_trace_im, block_trace_n1, block_trace_n2, block_trace_idx
+    Integer(ipr) :: block_field_state_target_idx, block_trace_lane
     Integer(ipr) :: block_trace_i, block_trace_ja, block_trace_nsa, block_trace_nsb, block_trace_nsab, block_trace_iw
     Integer(ipr) :: block_trace_rhorho_max_ihli
     Real(pr) :: rsa0,z,rrr,rear_pair
@@ -10668,10 +10669,24 @@ Contains
     block_wel_field_parity_trace = .False.
     block_field_state_trace_requested = .False.
     block_trace_idx = 1
+    block_field_state_target_idx = 1
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_IDX', &
+         env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Read(env_value(1:env_length), *, Iostat=env_status) block_field_state_target_idx
+       If(env_status /= 0 .Or. block_field_state_target_idx < 1) block_field_state_target_idx = 1
+       block_trace_lane = (block_field_state_target_idx - 1) / nhhdim
+       block_trace_idx = block_field_state_target_idx - block_trace_lane * nhhdim
+       If(block_trace_idx < 1 .Or. block_trace_idx > nhhdim) block_trace_idx = 1
+    End If
     gogny_residual_field_trace_active = finite_range .And. (.Not. wel_file_read_attempted) .And. &
          gogny_residual_point_trace_in_range(iiter)
     If(gogny_residual_field_trace_active) Then
        block_trace_idx = gogny_residual_point_trace_idx()
+       block_field_state_target_idx = block_trace_idx
        If(block_trace_idx < 1 .Or. block_trace_idx > nhhdim) gogny_residual_field_trace_active = .False.
     End If
     block_trace_active = (finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
@@ -10860,7 +10875,7 @@ Contains
              Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIZp_persist, gpu_field_shadow(:,20))
              Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSRFIp_persist, gpu_field_shadow(:,21))
              Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIRp_persist, gpu_field_shadow(:,22))
-             Call block_field_state_trace_report(iiter, 'after_device_field_production', 'device', 1_ipr, &
+             Call block_field_state_trace_report(iiter, 'after_device_field_production', 'device', block_field_state_target_idx, &
                   gpu_field_shadow(:, 1), gpu_field_shadow(:, 2), gpu_field_shadow(:, 3), gpu_field_shadow(:, 4), &
                   gpu_field_shadow(:, 5), gpu_field_shadow(:, 6), gpu_field_shadow(:, 7), gpu_field_shadow(:, 8), &
                   gpu_field_shadow(:, 9), gpu_field_shadow(:,10), gpu_field_shadow(:,11), gpu_field_shadow(:,12), &
@@ -11444,7 +11459,7 @@ Contains
              Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSFIZp_persist, gpu_field_shadow(:,20))
              Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSRFIp_persist, gpu_field_shadow(:,21))
              Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSFIRp_persist, gpu_field_shadow(:,22))
-             Call block_field_state_trace_report(iiter, 'field_return', 'device', 1_ipr, &
+             Call block_field_state_trace_report(iiter, 'field_return', 'device', block_field_state_target_idx, &
                   gpu_field_shadow(:, 1), gpu_field_shadow(:, 2), gpu_field_shadow(:, 3), gpu_field_shadow(:, 4), &
                   gpu_field_shadow(:, 5), gpu_field_shadow(:, 6), gpu_field_shadow(:, 7), gpu_field_shadow(:, 8), &
                   gpu_field_shadow(:, 9), gpu_field_shadow(:,10), gpu_field_shadow(:,11), gpu_field_shadow(:,12), &
@@ -11454,7 +11469,7 @@ Contains
           End Block
        Else
 #endif
-          Call block_field_state_trace_report(iiter, 'field_return', 'host', 1_ipr, &
+          Call block_field_state_trace_report(iiter, 'field_return', 'host', block_field_state_target_idx, &
                vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, vdn, vdp, vsn, vsp, vhbn, vhbp, &
                vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
 #if(USE_GPU==1)
@@ -11485,6 +11500,10 @@ Contains
        Call gogny_large_gpu_field_shadow_report(iiter, 'vSRFIp', vSRFIp, gpu_field_shadow(:,21))
        Call gogny_large_gpu_field_shadow_report(iiter, 'vSFIRp', vSFIRp, gpu_field_shadow(:,22))
        If(block_wel_field_parity_trace .And. Allocated(trace_ro_save)) Then
+          If(block_field_state_trace_active) &
+               Call block_field_state_trace_report(iiter, 'field_return_shadow_cpu', 'host_shadow', &
+               block_field_state_target_idx, vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, vdn, vdp, vsn, vsp, &
+               vhbn, vhbp, vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
           Do block_trace_iw=lout,lfile
              Write(block_trace_iw,'(a,1x,10(a,i0,1x),11(a,es24.16,1x))') '[BLOCK_FIELD_PARITY]', &
                   'iter=', iiter, 'keyblo_n=', keyblo(1), 'keyblo_p=', keyblo(2), &
@@ -12180,6 +12199,10 @@ Contains
                block_field_state_device(:,17), block_field_state_device(:,18), &
                block_field_state_device(:,19), block_field_state_device(:,20), &
                block_field_state_device(:,21), block_field_state_device(:,22))
+          Call block_field_state_trace_report(iiter, 'pre_pack_host_mirror', 'host_mirror', &
+               Merge(block_broyden_pair_point_trace_idx, 1_ipr, block_broyden_pair_point_trace_requested), &
+               vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, vdn, vdp, vsn, vsp, vhbn, vhbp, &
+               vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
        End If
 
        If(block_pack_input_trace_requested .And. block_residual_broyden_requested .And. &

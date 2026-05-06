@@ -719,6 +719,24 @@ unchanged. The next narrow owner is the device field producer feeding `gpu_launc
 `brin`, pack geometry, Gogny accumulation, or Broyden. No speedup, strict-row, final-observable, default-promotion,
 HFB-91, HFB-108, or publication-readiness claim is accepted.
 
+2026-05-06 HFB-206 pre-pack field mirror blocker: tracked machine-readable evidence is in
+`metadata/hfb206_prepack_field_mirror_blocker.json`. A narrower default-off diagnostic was added after
+`a4880f2`: `field()` field-state traces now follow `HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_IDX`, and the
+blocking/WEL residual-pack trace emits `pre_pack_host_mirror` beside the resident device `pre_pack` field state. `git
+diff --check` and `make -C code/src all USE_GPU=1 -B` passed; the generated executable was rebuilt to
+`6310d647ba5961ca90d60b973089939f9348517830678ba830e526f39f72d373` and remains uncommitted. The single scoped opt-in
+Cr51 run remains solver-clean but rejected (`33.5 s`, `137/106`, tail `73N`, `ehfb=+559.161822` versus CPU
+`-552.739449`, sustained GPU, H2D/D2H `35.804/20.172 MiB`, top transfers `expect_fr.rk/ak` and full QP-column D2H, no
+fatal/NaN/CUDA/cuSOLVER markers). The new row-`1B` comparison is decisive: the host field returned by `field()` and the
+host mirror at residual-pack entry both reconstruct the CPU-compatible value for packed idx `2215`
+(`104.56869106846166`, with volume/local contribution `84.11194774351863`), while the resident device field consumed by
+`gpu_launch_pack_skyrme` reconstructs `101.63933637504526` (`term_vn=81.21493170064768`). Device pack `sum_i1` equals the
+divergent device field reconstruction, finite-range/Gogny accumulation still matches CPU to roundoff, incoming `brin` is
+synchronized, and Broyden is downstream. Copying the host mirror into device fields would be a CPU-owned field-source
+substitution, so the first legal missing owner is a resident WEL/blocking local-field producer that updates `d_v*_persist`
+from resident density/EDF inputs before residual pack. No speedup, strict-row, final-observable, default-promotion,
+HFB-91, HFB-108, or publication-readiness claim is accepted.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

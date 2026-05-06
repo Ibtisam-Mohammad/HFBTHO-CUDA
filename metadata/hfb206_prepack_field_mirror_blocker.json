@@ -1,0 +1,131 @@
+{
+  "issue": "HFB-206",
+  "title": "Pre-pack field mirror comparison for resident WEL blocking residual path",
+  "date_utc": "2026-05-06",
+  "base_commit": "a4880f2a7ece9a5310deba4e23db1c6b50c8bdd9",
+  "outcome": "source-localized blocker",
+  "classification": "resident device field buffer is stale or divergent before residual pack; host mirror is CPU-compatible but is a forbidden source repair",
+  "commands": {
+    "diff_check": "git diff --check",
+    "build": "make -C code/src all USE_GPU=1 -B",
+    "opt_in_host_mirror_trace": "python tools/gpu_serial_run.py --name hfb206-cr51-optin-hostmirror -- env HFBTHO_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_GPU=1 HFBTHO_BLOCK_HFBDIAG_WEL_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_UNSAFE=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_QP_SYNC=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_PROTON_HFBQP=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_RESIDUAL_BROYDEN=1 HFBTHO_GOGNY_READ_WEL_DEVICE_FIELD=1 HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_DENSITY_SHADOW=1 HFBTHO_QPVEC_DEVICE_SYNC=1 HFBTHO_BLOCK_GPU_COMPARE=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE=1 HFBTHO_READ_WEL_BROYDEN_TRACE_START=1 HFBTHO_READ_WEL_BROYDEN_TRACE_END=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_MAP=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROUT_PRODUCER_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_FIELD_STATE_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_RESIDUAL_HANDOFF_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_PACK_INPUT_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_POINT_TRACE=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_IDX=2215 HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_START=1 HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_END=1 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr51_d1s_n08_blockn_specific --mode gpu-audit --reference-root audit_runs/hfb206_cr51_cpu_20260506/cpu-gogny --output-root audit_runs/hfb206_cr51_optin_hostmirror_20260506",
+    "observable_compare": "python tools/compare_thoout_observables.py --run cpu=audit_runs/hfb206_cr51_cpu_20260506/cpu-gogny/cr51_d1s_n08_blockn_specific/thoout.dat --run optin=audit_runs/hfb206_cr51_optin_hostmirror_20260506/gpu-audit/cr51_d1s_n08_blockn_specific/thoout.dat",
+    "marker_scan": "rg -n -i \"fatal|cuda|cusolver|error_marker|error marker|segmentation|illegal|nan\" audit_runs/hfb206_cr51_optin_hostmirror_20260506/gpu-audit/cr51_d1s_n08_blockn_specific/run.log audit_runs/hfb206_cr51_optin_hostmirror_20260506/gpu-audit/cr51_d1s_n08_blockn_specific/stderr.log"
+  },
+  "build": {
+    "result": "passed",
+    "warnings": "existing CUDA unused-variable warnings",
+    "executable_sha256": "6310d647ba5961ca90d60b973089939f9348517830678ba830e526f39f72d373",
+    "generated_binary_committed": false
+  },
+  "validation": {
+    "opt_in_host_mirror_trace": {
+      "run_dir": "audit_runs/hfb206_cr51_optin_hostmirror_20260506/gpu-audit/cr51_d1s_n08_blockn_specific",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 33.5,
+      "rows": "137/106",
+      "row_status": 1,
+      "tail": "73N",
+      "energy": 559.161822,
+      "reference_energy": -552.739449,
+      "energy_diff": 1111.901271,
+      "gpu_shape": "sustained",
+      "gpu_memory_mib": "3866-4118",
+      "h2d_mib": 35.804,
+      "d2h_mib": 20.172,
+      "top_transfers": [
+        "H2D:expect_fr.rk 12.2 MiB/75x",
+        "H2D:expect_fr.ak 12.2 MiB/75x",
+        "D2H:hfbdiag.qp_v_columns 8.7 MiB/7752x"
+      ],
+      "fatal_nan_cuda_cusolver_markers": "none found",
+      "overall_final_component_max_diff": 2438.0,
+      "finite_range_component_diffs": {
+        "direct": 1374.0,
+        "exchange": 112.7,
+        "total": 1262.0,
+        "pairing": 6.709
+      }
+    }
+  },
+  "mapped_active_entry": {
+    "idx": 2215,
+    "lane": "p_ph",
+    "local_idx": 882,
+    "ib": 5,
+    "n1": 1,
+    "n2": 1,
+    "block_n": 4,
+    "k0_n": 2,
+    "k1_n": 67,
+    "kpwi_n": 1441,
+    "kqp_n": 67
+  },
+  "field_state_comparison_iter1": {
+    "host_field_return": {
+      "source": "host",
+      "local_reconstructed": 104.56869106846166,
+      "term_vn": 84.11194774351863,
+      "term_vsn": -2.456134791608102,
+      "term_vhbn": 22.912878116551138,
+      "sum_vn": 6490.585386204294,
+      "sum_vp": 7011.544706502581,
+      "sum_vhbn": 32528.119575396435,
+      "sum_vhbp": 32528.119575396435,
+      "max_field": 112.82080544625666
+    },
+    "device_pre_pack": {
+      "source": "device",
+      "local_reconstructed": 101.63933637504526,
+      "term_vn": 81.21493170064768,
+      "term_vsn": -2.479308290906933,
+      "term_vhbn": 22.90371296530451,
+      "sum_vn": 6448.957383068541,
+      "sum_vp": 6803.219702153509,
+      "sum_vhbn": 32515.108327567505,
+      "sum_vhbp": 32515.108327567505,
+      "max_field": 110.31309934873987
+    },
+    "host_pre_pack_mirror": {
+      "source": "host_mirror",
+      "local_reconstructed": 104.56869106846166,
+      "term_vn": 84.11194774351863,
+      "term_vsn": -2.456134791608102,
+      "term_vhbn": 22.912878116551138,
+      "sum_vn": 6490.585386204294,
+      "sum_vp": 7011.544706502581,
+      "sum_vhbn": 32528.119575396435,
+      "sum_vhbp": 32528.119575396435,
+      "max_field": 112.82080544625666
+    }
+  },
+  "downstream_checks": {
+    "device_pack_sum_i1": 101.63933637504532,
+    "device_gogny_minus_local": -133.223464251323,
+    "device_brin_pre_host_delta": 0.0,
+    "device_pre_broyden_residual": -3.8727762200123,
+    "device_broyden_brin_update_sync_delta": -2.71094335400861
+  },
+  "source_localization": {
+    "first_divergent_producer": "resident device field buffer consumed by gpu_launch_pack_skyrme before WEL/blocking residual pack",
+    "why_not_pack_or_gogny_or_broyden": [
+      "pack geometry and mapped active index match host for idx 2215",
+      "device pack sum_i1 equals the divergent device pre-pack field reconstruction",
+      "finite-range/Gogny delta still matches guarded CPU to roundoff",
+      "incoming brin is synchronized with host",
+      "Broyden only updates the already divergent residual"
+    ],
+    "why_not_a_legal_repair_in_this_slice": "The CPU-compatible value exists in the host field mirror at pre_pack, but copying it to the resident device field buffers would be a CPU-owned field-source substitution. The missing legal owner is a resident WEL/blocking field() producer or equivalent first-authoritative device field update before residual pack.",
+    "next_narrow_owner": "Implement or inspect a resident WEL/blocking local-field producer that updates d_v*_persist from resident density/EDF inputs before gpu_launch_pack_skyrme, without host field-array synchronization."
+  },
+  "claims": {
+    "speedup": false,
+    "strict_rows_clean": false,
+    "final_observables_clean": false,
+    "default_promotion": false,
+    "hfb91_completion": false,
+    "hfb108_progress": false,
+    "publication_readiness": false
+  }
+}
