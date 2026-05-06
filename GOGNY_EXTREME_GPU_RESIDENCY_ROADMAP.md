@@ -1171,6 +1171,21 @@ the reviewed small-D1S near-floor row-tail boundary excluded from promotion evid
 transaction architecture/design milestone with staged validation. HFB-231 accepts no strict-row repair, transfer reduction,
 speedup, default promotion, HFB-108 completion, or publication readiness.
 
+2026-05-06 HFB-232 staged small-D1S fixed-point transaction architecture: tracked machine-readable evidence is in
+`metadata/hfb232_staged_fixed_point_transaction_architecture.json`. HFB-232 makes no solver change and runs no GPU
+validation. It authorizes a staged default-off architecture for the Cr50 small-D1S no-Coulomb row-tail lane rather than a
+direct full-owner repair. The design decomposes the complete nonlinear transaction into source-authoritative stages: the
+accepted evidence baseline; a transaction state scaffold and invariant gate; a `brin`/current-lambda input package owner;
+HFBdiag QP/scalar publication owner; density-field-`brout(1)` transaction owner; residual/`si`/`siold`/unchanged-xmix/Broyden
+commit owner; and later promotion-envelope re-evaluation only after strict-row and performance evidence. Every stage must name
+input/output epochs, producer/consumer ownership, and host-sync policy before becoming source-authoritative. CPU trajectory
+tuple substitution, host `allhfb`, broad full-column QP D2H, CPU density/field/brout/brin mirror substitution,
+row/convergence policy changes, `HFBTHO_HFB113_SMALL_GOGNY_EXPECT`, label suppression, and clean-final-only promotion remain
+forbidden. HFB-232 creates exactly one Ready follow-up, HFB-233 (`Implement small-D1S fixed-point transaction state
+scaffold`), whose acceptance is a closed auditable source-authority scaffold or an exact blocked stage, not row repair.
+HFB-108 remains blocked; HFB-232 accepts no strict-row repair, transfer reduction, speedup, default promotion, HFB-108
+completion, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

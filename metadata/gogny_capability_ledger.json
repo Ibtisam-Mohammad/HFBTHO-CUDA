@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-231",
-  "updated_utc": "2026-05-06T11:33:11Z",
+  "latest_issue": "HFB-232",
+  "updated_utc": "2026-05-06T11:40:07Z",
+  "latest_hfb232_evidence": {
+    "metadata": "metadata/hfb232_staged_fixed_point_transaction_architecture.json",
+    "classification": "staged small-D1S fixed-point transaction architecture defined; HFB-233 created",
+    "summary": "HFB-232 makes no solver change and runs no GPU validation. It converts the HFB-231 full-owner blocker into a staged default-off architecture for the Cr50 small-D1S no-Coulomb row-tail lane. The design preserves HFB-227 source-authority constraints and decomposes the full nonlinear transaction into auditable stages: evidence baseline, transaction state scaffold/invariant gate, brin/current-lambda input package owner, HFBdiag QP/scalar publication owner, density-field-brout transaction owner, residual/xmix/Broyden commit owner, and later promotion-envelope re-evaluation. Each stage must name input/output epochs, producer/consumer ownership, and host-sync policy before becoming source-authoritative. CPU trajectory tuple substitution, host allhfb, broad full-column QP D2H, CPU density/field/brout/brin mirror substitution, row/convergence policy changes, HFBTHO_HFB113_SMALL_GOGNY_EXPECT reactivation, label suppression, and clean-final-only promotion remain forbidden. HFB-232 created exactly one Ready follow-up, HFB-233 (`Implement small-D1S fixed-point transaction state scaffold`), whose acceptance is a closed auditable source-authority scaffold or an exact blocked stage, not strict-row repair. HFB-108 remains Blocked; HFB-232 claims no strict-row repair, transfer reduction, speedup, default promotion, publication readiness, or broad Gogny readiness."
+  },
   "latest_hfb231_evidence": {
     "metadata": "metadata/hfb231_full_fixed_point_transaction_owner_blocker.json",
     "classification": "small-D1S full fixed-point transaction owner rejected as unbounded methodology redesign",

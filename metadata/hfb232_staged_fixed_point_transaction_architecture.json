@@ -1,0 +1,188 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-232",
+  "title": "Define staged small-D1S fixed-point transaction architecture",
+  "created_utc": "2026-05-06T11:40:07Z",
+  "classification": "staged_fixed_point_transaction_architecture_defined",
+  "source_changes": "none",
+  "gpu_validation_run": false,
+  "full_hfb108_campaign_run": false,
+  "case": "cr50_d1s_n08_nocoul",
+  "starting_commit": "c130846d7252b3146d699beb1b9441b0ab041942",
+  "inputs": [
+    "metadata/hfb231_full_fixed_point_transaction_owner_blocker.json",
+    "metadata/hfb230_residual_si_producer_blocker.json",
+    "metadata/hfb229_xmix_decision_owner_blocker.json",
+    "metadata/hfb228_fixed_point_transaction_trace.json",
+    "metadata/hfb227_small_d1s_fixed_point_source_authority_contract.json",
+    "metadata/hfb226_small_d1s_fixed_point_orchestration_blocker.json",
+    "metadata/hfb225_small_d1s_cross_trajectory_feedback_blocker.json",
+    "metadata/hfb224_small_d1s_piu_feedback_owner_blocker.json",
+    "metadata/hfb127_row_tail_publication_boundary_review.json",
+    "metadata/hfb117_small_d1s_residual_point_trace.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json"
+  ],
+  "decision": {
+    "architecture_path": "Authorize a staged default-off transaction architecture for the Cr50 small-D1S no-Coulomb row-tail lane, not a direct row-repair patch.",
+    "why_not_park_now": "HFB-231 rejected a one-issue full-owner patch as unbounded, but HFB-227 allows a larger source-authority design if it is staged, audited, and does not substitute CPU trajectory state or change row/convergence policy.",
+    "small_d1s_promotion_status": "still blocked; reviewed row-tail evidence remains non-promoted until a staged implementation passes strict rows, final observables/components, convergence/tail, timing, memory, transfer, and residency evidence"
+  },
+  "source_authority_principles": [
+    "A stage may become source-authoritative only after it names its input epoch, output epoch, producer, consumer, and host synchronization policy.",
+    "Host mirrors inside the iteration are debug/reporting copies unless explicitly committed at a named synchronization boundary.",
+    "No stage may patch row energy, convergence tolerance, xmix policy, residual scaling, or final observables to hide a row-tail split.",
+    "No stage may use CPU trajectory tuple substitution, host allhfb, broad full-column QP D2H, CPU density/field/brout/brin mirror substitution, or the rejected HFBTHO_HFB113_SMALL_GOGNY_EXPECT path.",
+    "Promotion requires the complete transaction graph to pass strict rows and physics gates against the same CPU reference; transfer reduction alone is not evidence."
+  ],
+  "staged_architecture": [
+    {
+      "stage": 0,
+      "name": "evidence baseline",
+      "status": "complete",
+      "owned_by": [
+        "HFB-117",
+        "HFB-127",
+        "HFB-227",
+        "HFB-228",
+        "HFB-229",
+        "HFB-230",
+        "HFB-231"
+      ],
+      "purpose": "Reject local repair hypotheses and establish the required complete transaction boundary.",
+      "acceptance": "Existing evidence remains the source-localized baseline; no additional validation in HFB-232."
+    },
+    {
+      "stage": 1,
+      "name": "transaction state scaffold and invariant gate",
+      "status": "authorized_next",
+      "owner_issue": {
+        "identifier": "HFB-233",
+        "id": "1447a352-1221-4e30-949d-1e6eac360a93",
+        "title": "Implement small-D1S fixed-point transaction state scaffold",
+        "url": "https://linear.app/hfbtho-gpu/issue/HFB-233/implement-small-d1s-fixed-point-transaction-state-scaffold"
+      },
+      "source_ownership": "Introduce a default-off transaction state/API for Cr50 small-D1S no-Coulomb that records per-iteration epoch, owner, readiness, commit, and host-sync markers for every later stage without changing arithmetic.",
+      "must_cover": [
+        "brin readiness before HFBdiag",
+        "HFBdiag brin/ala consumption",
+        "QP/scalar/current-lambda publication",
+        "expect/densit density construction",
+        "field/gamdel brout(1)",
+        "residual/si/siold",
+        "unchanged xmix policy inputs",
+        "Broyden history/update",
+        "next-brin readiness"
+      ],
+      "validation_goal": "Prove whether the current path can be represented as a closed staged transaction graph, or name the exact stage that remains impossible to own legally.",
+      "promotion_claim_allowed": false
+    },
+    {
+      "stage": 2,
+      "name": "brin and current-lambda input package owner",
+      "status": "blocked_pending_stage_1",
+      "source_ownership": "Make the pre-HFBdiag d_brin, ala, alast, and al_ref/current-lambda inputs a single transaction package only if Stage 1 proves the named boundary is closed and host mirrors are non-authoritative.",
+      "forbidden_shortcuts": [
+        "CPU brin overwrite",
+        "CPU current-lambda tuple injection",
+        "host allhfb",
+        "broad QP D2H"
+      ],
+      "validation_gate": "Cr50 CPU/GPU transaction trace with row 29B packed index 1, scalar/current-lambda markers, and unchanged xmix policy."
+    },
+    {
+      "stage": 3,
+      "name": "HFBdiag QP/scalar publication owner",
+      "status": "blocked_pending_stage_2",
+      "source_ownership": "Commit resident QP pn/eigen metadata and scalar sums as one package tied to the Stage 2 brin/current-lambda input epoch.",
+      "forbidden_shortcuts": [
+        "CPU DSYEVD source substitution",
+        "host scalar tuple substitution",
+        "broad full-column QP D2H"
+      ],
+      "validation_gate": "Same-reference Cr50 CPU/GPU audit with per-block metadata, sumnz/raw_sumnz/sum_pn, ala/alast, density input, and row-tail markers."
+    },
+    {
+      "stage": 4,
+      "name": "density field brout transaction owner",
+      "status": "blocked_pending_stage_3",
+      "source_ownership": "Tie expect/densit density buffers, field buffers, local pack, finite-range/Gogny accumulation, and brout(1) to the committed QP/scalar epoch.",
+      "forbidden_shortcuts": [
+        "CPU density mirror substitution",
+        "CPU field mirror substitution",
+        "brout(1) overwrite",
+        "same-state formula patch after same-state evidence is already clean"
+      ],
+      "validation_gate": "Cr50 CPU/GPU audit proving resident density-to-field-to-brout(1) parity at the row-tail boundary before Broyden."
+    },
+    {
+      "stage": 5,
+      "name": "residual xmix Broyden commit owner",
+      "status": "blocked_pending_stage_4",
+      "source_ownership": "Commit residual, max-index, si, siold, unchanged xmix decision, Broyden history, and next d_brin as a single transaction output.",
+      "forbidden_shortcuts": [
+        "xmix policy change",
+        "si/siold overwrite",
+        "residual scaling change",
+        "row/convergence tolerance change"
+      ],
+      "validation_gate": "Strict row/tail clean Cr50 CPU/GPU audit, final observables/components clean, convergence behavior matched, transfer and residency markers recorded."
+    },
+    {
+      "stage": 6,
+      "name": "promotion-envelope re-evaluation",
+      "status": "blocked_pending_stage_5",
+      "source_ownership": "Only after strict-row repair and performance evidence, decide whether small-D1S returns to the HFB-108 promotion envelope or remains a reviewed exclusion.",
+      "validation_gate": "A separate HFB-108 governance/validation issue; not authorized by HFB-232."
+    }
+  ],
+  "smallest_next_implementation_issue": {
+    "identifier": "HFB-233",
+    "id": "1447a352-1221-4e30-949d-1e6eac360a93",
+    "title": "Implement small-D1S fixed-point transaction state scaffold",
+    "state": "Ready",
+    "scope": "Default-off transaction state scaffold and invariant gate only for cr50_d1s_n08_nocoul; no arithmetic, no row-policy, no source substitution.",
+    "expected_result": "A closed auditable source-authority scaffold or an exact blocked stage, not strict-row repair.",
+    "required_validation": [
+      "git diff --check",
+      "make -C code/src all USE_GPU=1 -B",
+      "python3 tools/test_gogny_planner_profiles.py",
+      "python3 tools/test_gogny_validation_hygiene.py",
+      "fresh current-source CPU reference for cr50_d1s_n08_nocoul",
+      "one serialized default-off GPU candidate for cr50_d1s_n08_nocoul through tools/gpu_serial_run.py",
+      "row-tail packed index 1 transaction markers for iterations 27-30",
+      "row/tail, final observable/component, finite-range component, timing, memory, H2D/D2H, residency, and fatal-marker evidence"
+    ]
+  },
+  "blocked_or_no_go_conditions": [
+    "Stage 1 cannot name a single transaction boundary for brin/current-lambda before HFBdiag.",
+    "Any stage requires CPU trajectory tuple substitution, host allhfb, broad QP D2H, or CPU density/field/brout/brin mirror source authority.",
+    "Strict row parity requires changing xmix, siold, residual scaling, row tolerance, row energy, or convergence policy.",
+    "A candidate passes final observables/components but still rejects strict rows or convergence/tail behavior.",
+    "The only observed transfer reduction comes from suppressing labels or removing required reporting/final-state synchronization."
+  ],
+  "validation": {
+    "not_run": "HFB-232 is design/governance evidence only and made no source changes.",
+    "artifact_checks": [
+      "python3 -m json.tool metadata/hfb232_staged_fixed_point_transaction_architecture.json",
+      "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "git diff --check"
+    ]
+  },
+  "outcome": {
+    "next_issue_created": true,
+    "next_issue_identifier": "HFB-233",
+    "implementation_attempted": false,
+    "strict_rows_clean": false,
+    "hfb108_status": "remains Blocked under HFB-117/HFB-217 policy",
+    "default_promotion_claim": false,
+    "speedup_claim": false,
+    "publication_readiness_claim": false
+  },
+  "commands": [
+    "git status --short && git rev-parse HEAD",
+    "sed -n '1,260p' metadata/hfb231_full_fixed_point_transaction_owner_blocker.json",
+    "sed -n '1,260p' metadata/hfb227_small_d1s_fixed_point_source_authority_contract.json",
+    "rg -n \"HFB-231|HFB-230|HFB-229|HFB-228|HFB-227|HFB-108\" GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md metadata/gogny_capability_ledger.json"
+  ]
+}
