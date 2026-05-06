@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-213",
-  "updated_utc": "2026-05-06T07:31:00Z",
+  "latest_issue": "HFB-214",
+  "updated_utc": "2026-05-06T07:45:00Z",
+  "latest_hfb214_evidence": {
+    "metadata": "metadata/hfb214_post_oracle_cr51_selected_state_decision.json",
+    "classification": "post-oracle Cr51 blocking selected-state residency parked as constrained non-promoted source-authority boundary",
+    "summary": "HFB-214 is governance/methodology evidence only. It makes no solver change and runs no GPU validation. Starting from HFB-211's source-authority cycle, HFB-212's one-time CPU-DSYEVD selected-state/current-lambda oracle relaxation, and HFB-213's rejected oracle run (`60.9 s`, `112/106`, row_status `1`, energy `-526.751042` versus CPU `-552.739449`, H2D/D2H `9.076/3.854 MiB`, final/component max diff `4.425e+01`), HFB-214 parks the Cr51 blocking/WEL selected-state/current-lambda residency path as a constrained non-promoted boundary. The HFB-213 oracle followed the already-diverged opt-in incoming current-lambda/HFBdiag trajectory and did not restore row-1B density/field behavior, so HFB-214 rejects another loop through local density, local field, pack, finite-range/Gogny, brin, Broyden, row-energy, or convergence. It also does not authorize a larger resident HFBdiag selected-state/current-lambda redesign in this bounded lane; future reopening requires a new methodology/source-authority contract distinct from the rejected oracle. No speedup, strict-row, default-promotion, HFB-91, HFB-108, broad blocking, or publication claim is accepted."
+  },
   "latest_hfb213_evidence": {
     "metadata": "metadata/hfb213_selected_state_oracle_rejection.json",
     "classification": "CPU-DSYEVD selected-state/current-lambda oracle diagnostic implemented and rejected",

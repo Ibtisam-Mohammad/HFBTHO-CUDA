@@ -876,6 +876,21 @@ authority before the oracle eigensolve, not density, local field, pack, finite-r
 row-energy, or convergence. HFB-213 is methodology rejection evidence only and does not count as speedup, strict-row,
 default-promotion, HFB-91 completion, HFB-108 progress, broad blocking readiness, or publication-readiness evidence.
 
+2026-05-06 HFB-214 post-oracle Cr51 selected-state governance decision: tracked machine-readable evidence is in
+`metadata/hfb214_post_oracle_cr51_selected_state_decision.json`. HFB-214 makes no solver change and runs no GPU
+validation. It parks the Cr51 blocking/WEL selected-state/current-lambda residency path as a constrained non-promoted
+source-authority boundary after the HFB-213 oracle rejection. The decision starts from the HFB-211 cycle (`blo123d` reset
+at HFBdiag inner-loop entry, selected blocking metadata republished only after selected-state/current-lambda scoring, and
+resident density uploading `blocked_k0` from current `blo123d`), the HFB-212 one-time CPU-DSYEVD selected-state oracle
+relaxation, and the HFB-213 result (`60.9 s`, `112/106`, row status `1`, energy `-526.751042` versus CPU `-552.739449`,
+H2D/D2H `9.076/3.854 MiB`, final/component max diff `4.425e+01`). Because the only named relaxation followed the
+already-diverged opt-in incoming current-lambda/HFBdiag trajectory and did not recover row-`1B` density/field behavior,
+HFB-214 rejects another local repair loop through density, local field, pack, finite-range/Gogny, `brin`, Broyden,
+row-energy, or convergence. It also does not authorize a larger resident HFBdiag selected-state/current-lambda redesign in
+this bounded worker lane; such work would need a new methodology contract for first-authoritative resident HFBdiag/current-
+lambda ownership, distinct from the rejected CPU-DSYEVD oracle. HFB-91 remains incomplete, HFB-108 remains blocked, and no
+speedup, strict-row, default-promotion, broad blocking, or publication-readiness claim is accepted.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

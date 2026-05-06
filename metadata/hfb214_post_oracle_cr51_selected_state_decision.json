@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-214",
+  "title": "Governance decision: choose post-oracle Cr51 blocking selected-state path",
+  "created_utc": "2026-05-06T07:45:00Z",
+  "decision": "park_constrained_non_promoted_boundary",
+  "scope": {
+    "case": "cr51_d1s_n08_blockn_specific",
+    "path": "Cr51 blocking/WEL selected-state/current-lambda trajectory before resident density, local-field, pack, finite-range/Gogny residual, and Broyden",
+    "governance_only": true,
+    "solver_or_gpu_validation_run": false
+  },
+  "inputs": [
+    "metadata/hfb213_selected_state_oracle_rejection.json",
+    "metadata/hfb212_cr51_selected_state_source_authority_decision.json",
+    "metadata/hfb211_selected_state_trajectory_blocker.json",
+    "metadata/hfb209_density_state_trajectory_blocker.json",
+    "metadata/hfb167_cr51_wel_source_authority_policy.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json"
+  ],
+  "basis": {
+    "hfb211_source_authority_cycle": {
+      "summary": "`blo123d` is reset at HFBdiag inner-loop entry, selected blocking metadata is republished only after selected-state/current-lambda scoring, and `compute_densit_gpu` uploads `blocked_k0` directly from the current `blo123d` before resident density construction.",
+      "row_1b_resident_boundary": {
+        "packed_idx": 2215,
+        "channel": "p_ph",
+        "local_idx": 882,
+        "block": 5,
+        "n1": 1,
+        "n2": 1,
+        "ihli": 201,
+        "resident_keyblo_n": 1,
+        "resident_blocked_state_n": 1,
+        "resident_blocked_k0_n": 1
+      },
+      "classification": "No legal HFB-211-local owner existed without CPU DSYEVD/source authority or downstream tuple substitution."
+    },
+    "hfb212_named_relaxation": {
+      "authorized_relaxation": "default-off Cr51 CPU-DSYEVD selected-state/current-lambda oracle",
+      "limits": "The relaxation allowed only selected-state/current-lambda oracle sourcing before resident density for diagnostic proof; it did not allow host allhfb, broad QP D2H, CPU density or field mirror substitution, downstream density/field/pack substitution, row-energy patches, convergence patches, or Broyden-only repairs."
+    },
+    "hfb213_oracle_result": {
+      "classification": "rejected",
+      "elapsed_s": 60.9,
+      "rows": "112/106",
+      "row_status": 1,
+      "current_energy": -526.751042,
+      "cpu_energy": -552.739449,
+      "h2d_mib": 9.076,
+      "d2h_mib": 3.854,
+      "final_overall_max_abs_diff_vs_cpu": 44.25,
+      "finite_range_total_diff": 44.25,
+      "lambda_ala_max_diff": 1.532,
+      "fatal_nan_cuda_cusolver_markers": "none found",
+      "oracle_marker": {
+        "iter": 1,
+        "inner": 20,
+        "ib": 4,
+        "selected_state": 1,
+        "al": -82.99302809208916,
+        "al_ref": -82.99302809208916,
+        "sumnz": 18.0138954542856,
+        "raw_sumnz": 45.0138954542856,
+        "pn": 0.5083979437634578,
+        "eqp": 1.2314010416711605,
+        "er": -83.0137105654856,
+        "dr": 1.2312273391713753
+      },
+      "row_1b_after_oracle": {
+        "blocked_k0_n": 1,
+        "ro_n": 0.17120056075497952,
+        "local_field_pack_sum_i1": 158.300182406533
+      },
+      "interpretation": "The oracle followed the already-diverged opt-in incoming current-lambda/HFBdiag trajectory and did not restore CPU-compatible selected-state or density behavior."
+    }
+  },
+  "decision_rationale": [
+    "The only explicitly authorized source-authority relaxation was tested by HFB-213 and rejected with strict-row and final/component failures.",
+    "The remaining divergent owner is upstream incoming current-lambda/HFBdiag trajectory authority before the oracle eigensolve, not a local density, local-field, pack, finite-range/Gogny, brin, Broyden, row-energy, or convergence boundary.",
+    "Authorizing a larger resident HFBdiag selected-state/current-lambda redesign now would broaden beyond the current bounded evidence: HFB-211 identifies a circular source boundary, and HFB-213 proves CPU-DSYEVD selected-state oracle sourcing is insufficient.",
+    "A future redesign would need a new methodology contract for first-authoritative resident HFBdiag/current-lambda ownership, not another worker issue that repeats the rejected oracle or local downstream substitutions."
+  ],
+  "rejected_followups": [
+    "recreate or rerun the HFB-213 CPU-DSYEVD selected-state/current-lambda oracle as an implementation repair",
+    "route back to local density producer repair",
+    "route back to local-field kernel repair",
+    "route back to pack geometry or pack-value substitution",
+    "route back to finite-range/Gogny accumulation",
+    "route back to incoming brin, post-Broyden brin, or Broyden-only repair",
+    "route to row-energy or convergence patches",
+    "use host allhfb, broad full-column QP D2H, CPU density mirror, CPU field mirror, or downstream tuple substitution"
+  ],
+  "accepted_claims": {
+    "speedup": false,
+    "default_promotion": false,
+    "strict_rows": false,
+    "hfb91_completion": false,
+    "hfb108_progress": false,
+    "broad_blocking_readiness": false,
+    "publication_readiness": false
+  },
+  "future_reopen_conditions": [
+    "A later governance issue may authorize a genuinely larger resident HFBdiag/current-lambda data-model redesign with an explicit first-authoritative source contract, distinct from the rejected CPU-DSYEVD oracle.",
+    "A later issue may reopen only if new evidence identifies a non-circular resident producer upstream of HFBdiag selected-state/current-lambda scoring that does not rely on forbidden CPU source substitution."
+  ],
+  "commands": [
+    "git status --short",
+    "sed -n '858,886p' GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "python3 -m json.tool metadata/hfb214_post_oracle_cr51_selected_state_decision.json >/dev/null",
+    "python3 -m json.tool metadata/gogny_capability_ledger.json >/dev/null",
+    "git diff --check"
+  ],
+  "outcome": "Cr51 blocking selected-state residency is parked as a constrained non-promoted source-authority boundary after the rejected HFB-213 oracle. Future residency work should route elsewhere unless governance creates a new methodology/redesign issue with a broader first-authoritative HFBdiag/current-lambda contract."
+}
