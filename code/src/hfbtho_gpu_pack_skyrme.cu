@@ -193,8 +193,10 @@ __global__ void k_trace_pack_skyrme_input(
     double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp,
     double* d_out
 ) {
-    int idx = target_idx_1based - 1;
-    if (idx < 0 || idx >= nhhdim) return;
+    int packed_idx = target_idx_1based - 1;
+    if (packed_idx < 0 || packed_idx >= 4 * nhhdim) return;
+    int lane = packed_idx / nhhdim;
+    int idx = packed_idx - lane * nhhdim;
 
     int ib = find_ib(idx, d_allibro, nbx);
     int local_i = idx - d_allibro[ib - 1];
@@ -378,6 +380,7 @@ __global__ void k_trace_pack_skyrme_input(
     d_out[39] = sum_vp;
     d_out[40] = sum_vhbn;
     d_out[41] = sum_vhbp;
+    d_out[42] = (double)lane;
 }
 
 extern "C" {

@@ -1773,7 +1773,8 @@ Contains
     Character(*), Intent(In) :: stage, left_label, right_label
     Real(pr), Intent(In) :: left_vals(:), right_vals(:)
 
-    Integer(ipr) :: i, imax, n
+    Integer(ipr) :: i, imax, n, point_idx, env_length, env_status
+    Character(Len=32) :: env_value
     Real(pr) :: delta, delta_l2, delta_max
 
     n = Min(Size(left_vals), Size(right_vals))
@@ -1857,7 +1858,8 @@ Contains
     Real(pr), Intent(In), Optional :: si_value
     Character(1), Intent(In), Optional :: mix_label
 
-    Integer(ipr) :: i, imax, n
+    Integer(ipr) :: i, imax, n, point_idx, env_length, env_status
+    Character(Len=32) :: env_value
     Real(pr) :: brout_l2, brin_l2, residual_l2, residual_abs, residual_max
     Character(1) :: mix
     Real(pr) :: si_print
@@ -1881,6 +1883,14 @@ Contains
     brout_l2 = Sqrt(brout_l2)
     brin_l2 = Sqrt(brin_l2)
     residual_l2 = Sqrt(residual_l2)
+    point_idx = 0
+    env_value = ''
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_IDX', env_value, &
+         Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Read(env_value(1:env_length), *, Iostat=env_status) point_idx
+       If(env_status /= 0) point_idx = 0
+    End If
     si_print = -one
     mix = '-'
     If(Present(si_value)) si_print = si_value
@@ -1890,6 +1900,12 @@ Contains
          '[READ_WEL_BROYDEN_TRACE] iter=', iteration, 'stage=', Trim(stage), 'n=', n, &
          'brout_l2=', brout_l2, 'brin_l2=', brin_l2, 'residual_l2=', residual_l2, &
          'residual_max=', residual_max, 'residual_idx=', imax, 'si=', si_print, 'mix=', mix
+    If(point_idx > 0 .And. point_idx <= n) &
+         Write(*,'(a,i0,1x,a,a,1x,a,i0,1x,4(a,es22.14,1x),a,a)') &
+         '[READ_WEL_BROYDEN_POINT] iter=', iteration, 'stage=', Trim(stage), 'idx=', point_idx, &
+         'brout=', brout_vals(point_idx), 'brin=', brin_vals(point_idx), &
+         'residual=', brout_vals(point_idx) - brin_vals(point_idx), &
+         'abs_residual=', Abs(brout_vals(point_idx) - brin_vals(point_idx)), 'mix=', mix
     Call Flush(6)
   End Subroutine read_wel_broyden_trace_state_report
   !=======================================================================
@@ -1900,7 +1916,8 @@ Contains
     Character(*), Intent(In) :: path, stage, label
     Real(pr), Intent(In) :: vals(:)
 
-    Integer(ipr) :: i, imax, n
+    Integer(ipr) :: i, imax, n, point_idx, env_length, env_status
+    Character(Len=32) :: env_value
     Real(pr) :: val_abs, vals_l2, vals_sum, vals_max, vals_wsum
 
     n = Size(vals)
@@ -1921,10 +1938,23 @@ Contains
     End Do
     vals_l2 = Sqrt(vals_l2)
 
+    point_idx = 0
+    env_value = ''
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_IDX', env_value, &
+         Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Read(env_value(1:env_length), *, Iostat=env_status) point_idx
+       If(env_status /= 0) point_idx = 0
+    End If
+
     Write(*,'(a,i0,1x,a,a,1x,a,a,1x,a,a,1x,a,i0,1x,a,es22.14,1x,a,es22.14,1x,a,es22.14,1x,a,es22.14,1x,a,i0,1x,a,es22.14)') &
          '[READ_WEL_BROYDEN_HISTORY_VECTOR] iter=', iteration, 'path=', Trim(path), 'stage=', Trim(stage), &
          'label=', Trim(label), 'n=', n, 'sum=', vals_sum, 'l2=', vals_l2, &
          'weighted_sum=', vals_wsum, 'max_abs=', vals_max, 'idx=', imax, 'value=', vals(imax)
+    If(point_idx > 0 .And. point_idx <= n) &
+         Write(*,'(a,i0,1x,a,a,1x,a,a,1x,a,a,1x,a,i0,1x,a,es22.14)') &
+         '[READ_WEL_BROYDEN_HISTORY_POINT] iter=', iteration, 'path=', Trim(path), &
+         'stage=', Trim(stage), 'label=', Trim(label), 'idx=', point_idx, 'value=', vals(point_idx)
     Call Flush(6)
   End Subroutine read_wel_broyden_trace_vector_report
   !=======================================================================
@@ -1991,7 +2021,8 @@ Contains
     Character(*), Intent(In) :: stage, left_label, right_label
     Real(pr), Intent(In) :: left_vals(:), right_vals(:)
 
-    Integer(ipr) :: i, imax, n
+    Integer(ipr) :: i, imax, n, point_idx, env_length, env_status
+    Character(Len=32) :: env_value
     Real(pr) :: delta, delta_l2, delta_max
 
     n = Min(Size(left_vals), Size(right_vals))
@@ -2008,11 +2039,26 @@ Contains
     End Do
     delta_l2 = Sqrt(delta_l2)
 
+    point_idx = 0
+    env_value = ''
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_IDX', env_value, &
+         Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Read(env_value(1:env_length), *, Iostat=env_status) point_idx
+       If(env_status /= 0) point_idx = 0
+    End If
+
     Write(*,'(a,i0,1x,a,a,1x,a,a,1x,a,a,1x,a,i0,1x,a,es14.6,1x,a,es14.6,1x,a,i0,1x,a,es14.6,1x,a,es14.6)') &
          '[READ_WEL_BROYDEN_DELTA] iter=', iteration, 'stage=', Trim(stage), &
          'left=', Trim(left_label), 'right=', Trim(right_label), 'n=', n, &
          'max|d|=', delta_max, 'l2=', delta_l2, 'idx=', imax, 'left_val=', left_vals(imax), &
          'right_val=', right_vals(imax)
+    If(point_idx > 0 .And. point_idx <= n) &
+         Write(*,'(a,i0,1x,a,a,1x,a,a,1x,a,a,1x,a,i0,1x,3(a,es22.14,1x))') &
+         '[READ_WEL_BROYDEN_DELTA_POINT] iter=', iteration, 'stage=', Trim(stage), &
+         'left=', Trim(left_label), 'right=', Trim(right_label), 'idx=', point_idx, &
+         'left_val=', left_vals(point_idx), 'right_val=', right_vals(point_idx), &
+         'delta=', left_vals(point_idx) - right_vals(point_idx)
     Call Flush(6)
   End Subroutine read_wel_broyden_trace_delta_report
   !=======================================================================

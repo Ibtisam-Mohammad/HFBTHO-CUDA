@@ -12039,6 +12039,7 @@ Contains
             gpu_get_matrix_d2h, gpu_allocate_matrices, gpu_copy_matrix_h2d
        
        Integer(C_Int) :: c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride
+       Integer(C_Int) :: pack_trace_target_idx
        Real(C_Double) :: pack_trace_vals(64)
        Integer(ipr) :: trace_key_n, trace_key_p, trace_block_n, trace_block_p
        Integer(ipr) :: trace_k0_n, trace_k0_p, trace_k1_n, trace_k1_p
@@ -12054,6 +12055,9 @@ Contains
        c_nhhdim = Int(nhhdim, C_Int)
        c_brout_size = Int(Size(brout), C_Int)
        c_qhla_stride = Int(Size(QHLA_opt, 1), C_Int)
+       pack_trace_target_idx = 1_C_Int
+       If(block_broyden_pair_point_trace_requested) &
+            pack_trace_target_idx = Int(block_broyden_pair_point_trace_idx, C_Int)
        allow_gpu_skyrme_pack = finite_range .And. gogny_gpu_requested .And. brpack_gpu_large_enabled .And. &
             (.Not. switch_on_temperature) .And. &
             ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_residual_broyden_requested) .And. &
@@ -12163,7 +12167,8 @@ Contains
           Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIZp_persist, block_field_state_device(:,20))
           Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSRFIp_persist, block_field_state_device(:,21))
           Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIRp_persist, block_field_state_device(:,22))
-          Call block_field_state_trace_report(iiter, 'pre_pack', 'device', 1_ipr, &
+          Call block_field_state_trace_report(iiter, 'pre_pack', 'device', &
+               Merge(block_broyden_pair_point_trace_idx, 1_ipr, block_broyden_pair_point_trace_requested), &
                block_field_state_device(:, 1), block_field_state_device(:, 2), &
                block_field_state_device(:, 3), block_field_state_device(:, 4), &
                block_field_state_device(:, 5), block_field_state_device(:, 6), &
@@ -12180,7 +12185,7 @@ Contains
        If(block_pack_input_trace_requested .And. block_residual_broyden_requested .And. &
             read_wel_broyden_trace_in_range(iiter)) Then
           pack_trace_vals(:) = 0.0_C_Double
-          Call gpu_trace_pack_skyrme_input(c_nghl, c_nbx, c_nhhdim, c_qhla_stride, 1_C_Int, &
+          Call gpu_trace_pack_skyrme_input(c_nghl, c_nbx, c_nhhdim, c_qhla_stride, pack_trace_target_idx, &
                Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
                d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
                d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
@@ -12265,7 +12270,8 @@ Contains
           End If
           Do iw=lout,lfile
              Write(iw,*) '[BLOCK_PACK_INPUT]', 'iter=', iiter, 'stage=device_pre_pack', &
-                  'idx=', Int(pack_trace_vals(1), ipr), 'ib=', Int(pack_trace_vals(2), ipr), &
+                  'idx=', Int(pack_trace_vals(1), ipr), 'lane0=', Int(pack_trace_vals(43), ipr), &
+                  'ib=', Int(pack_trace_vals(2), ipr), &
                   'local_i=', Int(pack_trace_vals(3), ipr), 'n1=', Int(pack_trace_vals(4), ipr), &
                   'n2=', Int(pack_trace_vals(5), ipr), 'nd=', Int(pack_trace_vals(6), ipr), &
                   'im=', Int(pack_trace_vals(7), ipr), 'ja1=', Int(pack_trace_vals(8), ipr), &
@@ -12350,7 +12356,8 @@ Contains
     End Block
 #endif
     If(block_field_state_trace_active .And. (.Not. block_residual_broyden_requested)) Then
-       Call block_field_state_trace_report(iiter, 'pre_pack', 'host', 1_ipr, &
+       Call block_field_state_trace_report(iiter, 'pre_pack', 'host', &
+            Merge(block_broyden_pair_point_trace_idx, 1_ipr, block_broyden_pair_point_trace_requested), &
             vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, vdn, vdp, vsn, vsp, vhbn, vhbp, &
             vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
     End If
@@ -12539,7 +12546,8 @@ Contains
        End If
     End If
 #endif
-    If(finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
+    If(finite_range .And. wel_file_read_attempted .And. &
+         (Any(nkblo_INI /= 0) .Or. block_broyden_pair_point_trace_requested) .And. &
          read_wel_broyden_trace_in_range(iiter)) Then
        block_broyden_residual_map_active = block_broyden_residual_map_requested
        block_brout_producer_trace_active = block_brout_producer_trace_requested .And. &
@@ -12620,7 +12628,8 @@ Contains
                    Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSFIZp_persist, block_field_state_device(:,20))
                    Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSRFIp_persist, block_field_state_device(:,21))
                    Call gpu_get_matrix_d2h(c_nghl_trace, 1_C_Int, d_vSFIRp_persist, block_field_state_device(:,22))
-                   Call block_field_state_trace_report(iiter, 'pre_gamdel', 'device', 1_ipr, &
+                   Call block_field_state_trace_report(iiter, 'pre_gamdel', 'device', &
+                        Merge(block_broyden_pair_point_trace_idx, 1_ipr, block_broyden_pair_point_trace_requested), &
                         block_field_state_device(:, 1), block_field_state_device(:, 2), &
                         block_field_state_device(:, 3), block_field_state_device(:, 4), &
                         block_field_state_device(:, 5), block_field_state_device(:, 6), &
@@ -12635,7 +12644,8 @@ Contains
                 End Block
              Else
 #endif
-                Call block_field_state_trace_report(iiter, 'pre_gamdel', 'host', 1_ipr, &
+                Call block_field_state_trace_report(iiter, 'pre_gamdel', 'host', &
+                     Merge(block_broyden_pair_point_trace_idx, 1_ipr, block_broyden_pair_point_trace_requested), &
                      vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, vdn, vdp, vsn, vsp, vhbn, vhbp, &
                      vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
 #if(USE_GPU==1)
@@ -12973,6 +12983,9 @@ Contains
                            'device_brin_post', 'device_brin_pre', block_trace_device_brin_after, &
                            block_trace_device_brin_before, si, bbroyden, DoMixing, gogny_fields_device_authoritative, &
                            gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+                      Call read_wel_broyden_trace_delta_report(iiter, 'device_broyden_brin_update_sync', &
+                           'device_brin_post', 'device_brin_pre', block_trace_device_brin_after, &
+                           block_trace_device_brin_before)
                    End If
                    Call read_wel_broyden_trace_delta_report(iiter, 'device_brin_post_host_delta', &
                         'device_brin_post', 'host_brin', block_trace_device_brin_after, &
@@ -12981,8 +12994,9 @@ Contains
              End Block
              If(read_wel_broyden_trace_active) Then
                 Call read_wel_broyden_trace_result_report(iiter, si, bbroyden)
-                Call read_wel_broyden_trace_delta_report(iiter, 'device_broyden_brin_update', 'post_brin', 'pre_brin', &
-                     brin(1:read_wel_broyden_size), read_wel_trace_brin_before)
+                If(.Not. block_residual_broyden_requested) &
+                     Call read_wel_broyden_trace_delta_report(iiter, 'host_brin_update_mirror_only', &
+                     'post_brin', 'pre_brin', brin(1:read_wel_broyden_size), read_wel_trace_brin_before)
                 If(Allocated(read_wel_trace_device_brout)) Deallocate(read_wel_trace_device_brout)
                 If(Allocated(read_wel_trace_brout_before)) Deallocate(read_wel_trace_brout_before)
                 If(Allocated(read_wel_trace_brin_before)) Deallocate(read_wel_trace_brin_before)
@@ -13831,8 +13845,10 @@ Contains
     Integer(ipr) :: i, n, imax, iw, ir, rlo, rhi, rimax, region_count
     Integer(ipr) :: trace_ib, trace_ib_idx, trace_nd, trace_ntri
     Integer(ipr) :: trace_idx, trace_lane, trace_offset, trace_lo, trace_hi, trace_lmax
+    Integer(ipr) :: point_idx, env_length, env_status
     Integer(ipr) :: region_lo(5), region_hi(5)
     Character(Len=16) :: region_label(5)
+    Character(Len=32) :: env_value
     Real(pr) :: diff, diff_abs, left_l2, right_l2, diff_l2, diff_max, diff_sum, diff_wsum
     Real(pr) :: region_l2, region_max, region_sum
     Real(pr) :: block_left_sum, block_right_sum, block_diff_sum
@@ -13867,6 +13883,15 @@ Contains
     right_l2 = Sqrt(right_l2)
     diff_l2 = Sqrt(diff_l2)
 
+    point_idx = 0
+    env_value = ''
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_IDX', env_value, &
+         Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Read(env_value(1:env_length), *, Iostat=env_status) point_idx
+       If(env_status /= 0) point_idx = 0
+    End If
+
     Do iw=lout,lfile
        Write(iw,'(a,1x,a,i0,1x,3(a,a,1x),a,i0,1x,6(a,es24.16,1x),a,i0,1x,3(a,es24.16,1x),a,a1,1x,5(a,l1,1x))') &
             '[BLOCK_BROYDEN_TRACE]', 'iter=', iteration, 'stage=', Trim(stage), 'left=', Trim(left_label), &
@@ -13876,6 +13901,17 @@ Contains
             'right_val=', right_vals(imax), 'mix=', mix_label, 'do_mixing=', do_mixing, 'field_device=', field_device, &
             'brin_ready=', brin_ready, 'brout_d2h=', brout_d2h_for_cpu_mix, 'brin_h2d=', brin_h2d_after_cpu_mix
     End Do
+
+    If(point_idx > 0 .And. point_idx <= n) Then
+       Do iw=lout,lfile
+          Write(iw,*) '[BLOCK_BROYDEN_POINT]', 'iter=', iteration, 'stage=', Trim(stage), &
+               'left=', Trim(left_label), 'right=', Trim(right_label), 'idx=', point_idx, &
+               'left_val=', left_vals(point_idx), 'right_val=', right_vals(point_idx), &
+               'diff=', left_vals(point_idx) - right_vals(point_idx), 'si=', si_value, 'mix=', mix_label, &
+               'do_mixing=', do_mixing, 'field_device=', field_device, 'brin_ready=', brin_ready, &
+               'brout_d2h=', brout_d2h_for_cpu_mix, 'brin_h2d=', brin_h2d_after_cpu_mix
+       End Do
+    End If
 
     region_count = 0
     If(nhhdim > 0) Then
@@ -14341,14 +14377,31 @@ Contains
 
     Integer(ipr), Parameter :: trace_count = 6
     Integer(ipr), Dimension(trace_count), Parameter :: target_indices = (/ 1_ipr, 326_ipr, 746_ipr, 328_ipr, 536_ipr, 1334_ipr /)
-    Integer(ipr) :: k, idx
+    Integer(ipr) :: k, idx, dynamic_idx, env_length, env_status
+    Character(Len=32) :: env_value
+    Logical :: seen_dynamic
+
+    dynamic_idx = 0
+    env_value = ''
+    Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_IDX', env_value, &
+         Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Read(env_value(1:env_length), *, Iostat=env_status) dynamic_idx
+       If(env_status /= 0) dynamic_idx = 0
+    End If
+    seen_dynamic = .False.
 
     Do k=1,trace_count
        idx = target_indices(k)
+       If(idx == dynamic_idx) seen_dynamic = .True.
        If(idx <= 0 .Or. idx > Size(brout_vals) .Or. idx > Size(brin_vals)) Cycle
        Call block_brout_source_trace_report(iteration, stage, idx, brout_vals(idx), brin_vals(idx), &
             field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
     End Do
+    If(dynamic_idx > 0 .And. (.Not. seen_dynamic) .And. &
+         dynamic_idx <= Size(brout_vals) .And. dynamic_idx <= Size(brin_vals)) &
+         Call block_brout_source_trace_report(iteration, stage, dynamic_idx, brout_vals(dynamic_idx), &
+         brin_vals(dynamic_idx), field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
   End Subroutine block_brout_producer_trace_report
 
   !=======================================================================

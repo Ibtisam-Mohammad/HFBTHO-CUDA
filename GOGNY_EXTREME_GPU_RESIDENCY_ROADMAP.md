@@ -699,6 +699,26 @@ device `brin` input before `gpu_broyden_update`, and fix the trace so post-updat
 memory instead of a stale host mirror. This is not GPU-resident blocking promotion, HFB-91 completion, HFB-108 progress,
 speedup evidence, automatic blocking readiness, or publication readiness.
 
+2026-05-06 HFB-206 row-`1B` resident producer trace: tracked machine-readable evidence is in
+`metadata/hfb206_row1b_resident_producer_trace.json`. Source changes are diagnostic-only and default-off: the mapped
+`BLOCK_PACK_INPUT` trace now accepts the active packed index, field-state traces follow
+`HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_TRACE_IDX`, and the post-Broyden `brin` trace reports
+`device_broyden_brin_update_sync` from explicit device D2H debug copies instead of a stale host mirror. `git diff --check`
+and `make -C code/src all USE_GPU=1 -B` passed with existing CUDA warnings; the generated binary was rebuilt to
+`8a86d89f62617931e161b0af8e7f98090db8e15fc4b904793a76cd2351a85f84` and remains uncommitted. The scoped opt-in Cr51 run is
+still solver-clean but rejected (`34.5 s`, `137/106`, tail `73N`, `ehfb=+559.161822` versus CPU `-552.739449`, sustained
+GPU, H2D/D2H `35.804/20.172 MiB`, top transfers `expect_fr.rk/ak` and full QP-column D2H). The trace maps the first active
+entry to packed index `2215`, lane `p_ph`, local index `882`, block `5`, `n1=n2=1`. Incoming `brin` is synchronized
+(`device_brin_pre_host_delta=0`), finite-range/Gogny accumulation is not the first mismatch
+(`device_gogny_minus_local=-133.223464251323`, matching the guarded CPU Gogny total), and GPU Broyden is downstream of the
+wrong residual. The first divergent producer is the resident device field state before local pack: guarded CPU local
+reconstruction is `104.56869106846155` while device reconstruction and device pack `sum_i1` are `101.6393363750453`; the
+dominant term shift is the local volume contribution (`84.11194774351853` CPU versus `81.21493170064768` device). A simple
+LN particle-hole local-pack hypothesis was tested and rejected because the case has `ln=0` and the opt-in trajectory is
+unchanged. The next narrow owner is the device field producer feeding `gpu_launch_pack_skyrme` for Cr51 blocking/WEL, not
+`brin`, pack geometry, Gogny accumulation, or Broyden. No speedup, strict-row, final-observable, default-promotion,
+HFB-91, HFB-108, or publication-readiness claim is accepted.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
