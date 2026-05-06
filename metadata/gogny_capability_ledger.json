@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-244",
-  "updated_utc": "2026-05-06T14:34:00Z",
+  "latest_issue": "HFB-245",
+  "updated_utc": "2026-05-06T14:13:00Z",
+  "latest_hfb245_evidence": {
+    "metadata": "metadata/hfb245_scoped_large_d1s_publication_validation.json",
+    "classification": "scoped large-D1S publication-envelope validation accepted",
+    "summary": "HFB-245 runs the HFB-244 scoped large even-even D1S no-Coulomb stream4 validation only, using fresh current-source CPU references and serialized GPU candidates with the HFB-220 mirror-none gate. Zr100 is solver-clean and strict-row clean (`46/46`, no first diff), with CPU/GPU timing `565.3 s`/`193.4 s` (`2.923x`), final observable max diff `1.0e-06`, finite-range direct/exchange/total/pairing clean, sustained GPU, memory `3407-5439 MiB`, H2D/D2H `2.336/2.696 MiB`, and clean fatal/NaN/CUDA/cuSOLVER/cuBLAS scan. Sn120 is solver-clean; the campaign runner still reports archived-reference rows `94/96 row_status=1`, but manual fresh-reference comparison against the HFB-245 CPU output is `94/94`, no first diff, matching tail. Sn120 CPU/GPU timing is `1100.6 s`/`349.0 s` (`3.153x`), final observable max diff `2.052e-06`, finite-range direct/total/pairing clean with exchange `1.0e-06`, sustained GPU, memory `3413-5448 MiB`, H2D/D2H `2.419/3.551 MiB`, and marker scan clean. HFB-245 accepts only the scoped HFB-244 large-D1S envelope. It does not complete HFB-108, claim all-Gogny publication readiness, claim default promotion, or generalize to small-D1S, Coulomb, blocking/WEL, restart/READ, non-D1S, finite-temperature, projection/THO, constraints/fission, or fallback workflows."
+  },
   "latest_hfb244_evidence": {
     "metadata": "metadata/hfb244_scoped_large_d1s_publication_envelope.json",
     "classification": "scoped large even-even D1S no-Coulomb publication envelope contract",
@@ -712,12 +717,13 @@
     "preflight_rejection_metadata": "metadata/hfb108_publication_preflight_rejection.json",
     "publication_scope_reconciliation_metadata": "metadata/hfb243_hfb108_publication_scope_reconciliation.json",
     "large_d1s_scoped_envelope_metadata": "metadata/hfb244_scoped_large_d1s_publication_envelope.json",
+    "large_d1s_scoped_validation_metadata": "metadata/hfb245_scoped_large_d1s_publication_validation.json",
     "blocking_follow_up": "HFB-127",
     "hfb108_state_requirement": "HFB-108 remains blocked after HFB-242/HFB-243. The Cr50 small-D1S no-Coulomb near-floor row-tail is now a strict-row rejected nonlinear fixed-point transaction source-authority blocker under HFB-227/HFB-232, not a bounded local repair owner. The already-supported large-D1S stream4 evidence must be split into a separate scoped envelope and cannot complete the full all-Gogny campaign while small-D1S remains non-promoted.",
     "preflight_decision": "Do not launch HFB-108 from coverage readiness or from large-D1S evidence alone. HFB-219/HFB-220 support only the HFB-244 scoped large even-even D1S no-Coulomb stream4 envelope: Zr100 and Sn120 are strict-row/component/timing/memory/transfer/marker clean and HFB-220 removes repeated densit.ro D2H under a guarded mirror-none owner. HFB-242 makes the Cr50 small-D1S path a promotion no-go under the current contract: final energy/components are clean, but strict rows reject at row 29B and the remaining split is a nonlinear cross-epoch feedback trajectory boundary. HFB-243 reconciles this as split/deferred scope, not publication completion.",
     "dry_run_cases": 38,
     "dry_run_fallback_expected_cases": 31,
-    "accepted_speedup_scope": "HFB-244 scoped large even-even D1S no-Coulomb stream4 evidence only, separate from HFB-108 full all-Gogny completion.",
+    "accepted_speedup_scope": "HFB-245 validates the HFB-244 scoped large even-even D1S no-Coulomb stream4 evidence only, separate from HFB-108 full all-Gogny completion.",
     "remaining_gate": "HFB-108 must remain blocked/no-go for the full all-Gogny publication campaign. Future work must either open a separate large-D1S-only publication envelope using the HFB-219/HFB-220 evidence and all HFB-218 exclusions, or resolve the small-D1S no-go through a new source-authority architecture/contract decision; the rejected HFBTHO_HFB113_SMALL_GOGNY_EXPECT path remains disabled."
   },
   "coulomb_gaussian_localization": {

@@ -1385,6 +1385,22 @@ fallback workflows, final-only reporting, debug-shadow/oracle evidence, clean-fi
 are excluded from this scoped envelope. HFB-244 claims no HFB-108 completion, default promotion, broad Gogny readiness, or
 publication readiness.
 
+2026-05-06 HFB-245 scoped large-D1S publication-envelope validation: tracked machine-readable evidence is in
+`metadata/hfb245_scoped_large_d1s_publication_validation.json`. HFB-245 rebuilds the current-source GPU executable
+(`hfbtho_gpu` SHA `e0cbed3d7ae5c0562d521de8051f81a46a740a06ef406db44ec62b6f94dde789`) and validates only the HFB-244
+large even-even D1S no-Coulomb stream4 scope with fresh current-source CPU references and serialized GPU candidates.
+Prechecks pass (`git diff --check`, planner profiles, validation hygiene, GPU build with existing CUDA unused-variable
+warnings). Zr100 is accepted: CPU/GPU `565.3 s`/`193.4 s` (`2.923x`), strict rows `46/46` with no first diff, final
+observable max diff `1.0e-06`, finite-range direct/exchange/total/pairing clean, sustained GPU, memory `3407-5439 MiB`,
+H2D/D2H `2.336/2.696 MiB`, and clean fatal/NaN/CUDA/cuSOLVER/cuBLAS scan. Sn120 is accepted against the fresh HFB-245 CPU
+reference despite the known manifest archived-reference caveat: the runner still reports archived `94/96 row_status=1`, but
+manual fresh-reference rows are `94/94` with no first diff and matching tail. Sn120 CPU/GPU timing is `1100.6 s`/`349.0 s`
+(`3.153x`), final observable max diff `2.052e-06`, finite-range direct/total/pairing clean with exchange `1.0e-06`,
+sustained GPU, memory `3413-5448 MiB`, H2D/D2H `2.419/3.551 MiB`, and marker scan clean. The accepted claim is only the
+HFB-244 scoped large-D1S envelope; HFB-245 does not complete HFB-108, claim all-Gogny publication readiness, default
+promotion, small-D1S promotion, or promotion for Coulomb, blocking/WEL, restart/READ, non-D1S, finite-temperature,
+projection/THO, constraints/fission, or fallback workflows.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
