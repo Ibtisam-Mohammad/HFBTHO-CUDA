@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-221",
-  "updated_utc": "2026-05-06T10:02:00Z",
+  "latest_issue": "HFB-222",
+  "updated_utc": "2026-05-06T09:55:01Z",
+  "latest_hfb222_evidence": {
+    "metadata": "metadata/hfb222_first_iteration_resident_seed_blocker.json",
+    "classification": "large-D1S first-iteration field/Broyden seed is a mandatory initialization boundary",
+    "summary": "HFB-222 makes no solver change and reruns no GPU validation because source and HFB-220/HFB-221 log inspection show no legal bounded resident seed patch under the current source-authority contract. The remaining `gamdel.brin_cpu_mix` label is one-time initialization policy: at iteration 0 the GPU pack path falls back before Densit because persistent local-field arrays are not associated, the first local `brout` is host-produced, CPU `broyden_min(...)` produces the seed, and only then is the CPU-compatible `brin` copied into `Main_State%d_brin` and marked ready. The legal large-D1S GPU Broyden gate requires device-authoritative fields, no CPU pack fallback, and `gpu_state_brin_is_ready()`, so copying host fields/brout under a new owner or marking brin ready early would be host-source substitution or label suppression. HFB-220 logs already show the steady loop is resident from iteration 1 onward with device fields, no pack fallback, no brout D2H, no brin H2D, and GPU Broyden; the seed copy is not iterative performance debt. HFB-222 records a source-localized blocker and claims no speedup, additional residency credit, default promotion, HFB-108 completion, publication readiness, or broad variant promotion."
+  },
   "latest_hfb221_evidence": {
     "metadata": "metadata/hfb221_gamdel_brin_brout_transfer_owner_blocker.json",
     "classification": "large-D1S gamdel brin/brout hot-loop transfer owner blocked by source/log evidence",

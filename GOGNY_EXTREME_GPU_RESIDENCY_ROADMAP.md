@@ -1005,6 +1005,21 @@ source-localized blocker rather than a patch: removing these labels safely would
 field/Broyden seed owner or a separate final-output/no-mixing contract, not the requested large-D1S hot-loop transfer owner.
 No speedup, additional residency credit, default promotion, HFB-108 completion, or publication readiness is claimed.
 
+2026-05-06 HFB-222 large-D1S first-iteration resident field/Broyden seed owner blocker: tracked machine-readable evidence is in
+`metadata/hfb222_first_iteration_resident_seed_blocker.json`. HFB-222 makes no solver source change and runs no new GPU
+validation because source and HFB-220/HFB-221 log inspection show no legal bounded resident seed patch under the current
+source-authority contract. The remaining `gamdel.brin_cpu_mix` label is one-time initialization policy: at iteration 0 the
+GPU pack path falls back before Densit because persistent local-field arrays such as `d_vn_persist` are not associated, the
+host path produces the first local `brout`, CPU `broyden_min(...)` produces the seed, and only then is the CPU-compatible
+`brin` copied into `Main_State%d_brin` and marked ready. The legal large-D1S Broyden gate requires device-authoritative fields,
+no CPU pack fallback, and `gpu_state_brin_is_ready()`, so marking `d_brin` ready earlier or copying host fields/brout under a
+new owner would be host-source substitution or label suppression rather than resident ownership. HFB-220 logs already show the
+steady loop is resident from iteration 1 onward (`field_path=device`, `pack_fallback=no`, no brout D2H, no brin H2D,
+`broyden=gpu`), so this seed is not iterative performance debt. Remaining possible follow-ups are a separate final-output/no-mixing
+contract, the `hfbdiag.alast_last_bound_metadata` D2H owner, or a much broader first-iteration resident field plus initial
+Broyden-history redesign if source-authority policy explicitly authorizes that scope. No speedup, additional residency credit,
+default promotion, HFB-108 completion, or publication readiness is claimed.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
