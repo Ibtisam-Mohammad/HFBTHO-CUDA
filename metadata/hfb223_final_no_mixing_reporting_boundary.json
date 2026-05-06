@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-223",
+  "title": "Classify large-D1S final no-mixing reporting D2H boundary",
+  "created_utc": "2026-05-06T10:03:07Z",
+  "classification": "large_d1s_final_no_mixing_reporting_final_state_boundary",
+  "source_changes": "none",
+  "gpu_validation_run": false,
+  "full_hfb108_campaign_run": false,
+  "default_promotion": false,
+  "hfb108_completion": false,
+  "publication_readiness": false,
+  "purpose": "Inspect the remaining HFB-220/HFB-221 large-D1S final `gamdel.brout_no_mixing` D2H label and decide whether a bounded default-off resident final-state/reporting owner is legal.",
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head": "1236aaf89330deb00358f0df632584b67a30e916"
+  },
+  "commands": [
+    "git status --short && git rev-parse HEAD",
+    "python3 JSON inspection of metadata/hfb221_gamdel_brin_brout_transfer_owner_blocker.json, metadata/hfb222_first_iteration_resident_seed_blocker.json, metadata/hfb169_no_mixing_brout_d2h_repair.json, and metadata/hfb171_final_brin_brout_boundary.json",
+    "nl -ba code/src/hfbtho_solver.f90 | sed -n '1840,1905p;1905,2096p;300,325p;425,438p;13170,13205p;13720,13760p;7980,8060p;3308,3378p;4258,4290p'",
+    "nl -ba code/src/hfbtho_io.f90 | sed -n '231,320p;514,815p;815,965p;955,1012p'",
+    "rg -n \"brin=brout|brin = brout|DoMixing|gamdel\\\\.brout_no_mixing|brout_no_mixing|brout_d2h_for_cpu_mix|gpu_state_mark_brin_dirty|write.*brin|brin\\\\(|brout\\\\(\" code/src/hfbtho_solver.f90 code/src/*.f90 | head -220",
+    "rg -n \"write_data\\\\(|inout\\\\(2|inout\\\\(3|full_HFB_matrix|record_HFB_matrix|HFBmatrX|brin=brout\" code/src/hfbtho_solver.f90 code/src/hfbtho_io.f90 code/src/*.f90"
+  ],
+  "evidence_reviewed": [
+    {
+      "metadata": "metadata/hfb220_large_d1s_density_reporting_transfer_owner.json",
+      "classification": "accepted revised large-D1S mirror-none transfer evidence with final `gamdel.brout_no_mixing` still present"
+    },
+    {
+      "metadata": "metadata/hfb221_gamdel_brin_brout_transfer_owner_blocker.json",
+      "classification": "large-D1S steady-loop brin/brout transfer owner rejected; final no-mixing copy isolated as final host/reporting refresh"
+    },
+    {
+      "metadata": "metadata/hfb222_first_iteration_resident_seed_blocker.json",
+      "classification": "iteration-0 seed copy classified as mandatory initialization policy"
+    },
+    {
+      "metadata": "metadata/hfb169_no_mixing_brout_d2h_repair.json",
+      "classification": "duplicate final `gamdel.brout_no_mixing_fallback` segment copy removed and validated"
+    },
+    {
+      "metadata": "metadata/hfb171_final_brin_brout_boundary.json",
+      "classification": "prior classification of remaining final no-mixing full copy as intentional final host refresh"
+    },
+    {
+      "source": "code/src/hfbtho_solver.f90",
+      "classification": "final no-mixing full brout D2H, host `brin=brout`, CPU hfbdiag/reporting, and restart/read entry points"
+    },
+    {
+      "source": "code/src/hfbtho_io.f90",
+      "classification": "binary output/restart contract for fields, Gogny matrices, optional HFB matrix, and host brin"
+    }
+  ],
+  "hfb220_current_transfer_evidence": {
+    "zr100": {
+      "case": "zr100_n20_gogny_nocoul",
+      "rows": "46/46",
+      "elapsed_sec_gpu": 191.4,
+      "d2h_mib": 2.696,
+      "final_refresh_label": "D2H gamdel.brout_no_mixing 2259040 bytes / 2.154 MiB / 1 copy",
+      "final_marker": "gamdel_iter=44 field_path=device pack_fallback=no brout_d2h_for_cpu_mix=yes brin_h2d_after_cpu_mix=no broyden=cpu after final no-mixing D2H",
+      "duplicate_fallback_label": "absent"
+    },
+    "sn120": {
+      "case": "sn120_n20_gogny_data",
+      "rows": "94/94 against fresh CPU reference",
+      "elapsed_sec_gpu": 360.0,
+      "d2h_mib": 3.551,
+      "final_refresh_label": "D2H gamdel.brout_no_mixing 2305056 bytes / 2.198 MiB / 1 copy",
+      "final_marker": "gamdel_iter=92 field_path=device pack_fallback=no brout_d2h_for_cpu_mix=yes brin_h2d_after_cpu_mix=no broyden=cpu after final no-mixing D2H",
+      "duplicate_fallback_label": "absent"
+    }
+  },
+  "source_path_findings": {
+    "iteration_order": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "1844-1894 and 1905-2017",
+      "source_summary": "Each iteration runs `expect`, `field`, then `gamdel(.false., do_broyden)`, records timing/residency, and exits the loop before `resu()` handles final output.",
+      "contract_implication": "The final no-mixing D2H is outside the resident steady-loop performance path. HFB-220 already shows no repeated brout D2H during the loop."
+    },
+    "final_full_brout_refresh": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "13187-13194",
+      "source_summary": "When `DoMixing` is false and the GPU pack did not fall back, current source copies full `Main_State%d_brout` to host `brout` and audits it as `gamdel.brout_no_mixing` because the no-mixing branch still uses CPU data.",
+      "contract_implication": "This is the single remaining final full brout refresh. Removing it locally would leave host `brout` stale for the immediately following host no-mixing assignment."
+    },
+    "final_host_brin_assignment": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "13724-13739",
+      "source_summary": "The `DoMixing=false` branch executes `brin=brout` on host and then calls `gpu_state_mark_brin_dirty()`.",
+      "contract_implication": "The source deliberately transfers ownership from resident device brout to host final brin. A device-only final handoff would need to replace or defer all downstream host final-state consumers, not just suppress the copy."
+    },
+    "duplicate_final_copy_already_guarded": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "13726-13735",
+      "source_summary": "The fallback `gamdel.brout_no_mixing_fallback` copy is skipped when `brout_d2h_for_cpu_mix` is already true.",
+      "contract_implication": "HFB-169 already removed the duplicate final segment copy. HFB-223 has no redundant D2H left to remove."
+    },
+    "resu_final_cpu_hfbdiag": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "7999-8046",
+      "source_summary": "`resu()` writes pre-diagonalization data, then calls CPU `hfbdiag(it,1)` for final/canonical quasiparticle results before optional post-diagonalization binary output.",
+      "contract_implication": "The post-iteration final reporting path is host-owned. Keeping final brout/brin only on device would require a broader final CPU-hfbdiag/reporting redesign, which is outside HFB-223."
+    },
+    "hfbdiag_host_brin_consumer": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "4276-4284",
+      "source_summary": "The CPU HFBdiag construction reads `hla=brin(nhhph+ibro)` and `dla=brin(nhhpp+ibro)` from host `brin` to build the HFB matrix.",
+      "contract_implication": "A local final D2H removal would make final CPU HFBdiag consume stale host matrix elements unless it also replaces that CPU consumer."
+    },
+    "read_restart_no_mixing_reconstruction": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "317 and 433",
+      "source_summary": "For VERSION_READ >= 3 and no recorded HFB matrix, restart/read setup calls `gamdel(.false., .false.)` to reconstruct the HFB matrix without mixing.",
+      "contract_implication": "The same no-mixing contract is used for restart/read reconstruction. Changing final no-mixing ownership without a restart/output policy would risk restart semantics."
+    },
+    "binary_output_restart_contract": {
+      "path": "code/src/hfbtho_io.f90",
+      "lines": "819-953 and 778-790",
+      "source_summary": "`write_data(2)` writes host densities, fields, Gogny matrices, and optionally full host `brin` under `HFBmatrX`; `read_data` reads `HFBmatrX` into host `brin` and marks the HFB matrix recorded.",
+      "contract_implication": "Binary output and optional restart HFB-matrix state are host-format contracts. Removing the final host refresh would require a separate final-output/restart redesign."
+    }
+  },
+  "decision": {
+    "accepted_patch": false,
+    "blocker": "No legal bounded HFB-223 source patch was found. The final `gamdel.brout_no_mixing` D2H is mandatory final reporting/restart policy for the current large-D1S stream4 path: it refreshes host `brout` for host `brin=brout`, CPU final HFBdiag/canonical reporting, and binary/restart output contracts.",
+    "not_performance_debt": "HFB-220/HFB-221 logs show the resident steady loop has no repeated brout D2H. The remaining final D2H occurs after resident GPU Broyden has completed and does not affect iterative transfer residency.",
+    "forbidden_local_repairs": [
+      "skip `gamdel.brout_no_mixing` while leaving host `brin=brout` unchanged",
+      "mark device brin ready after host `brin=brout` without a host/device final-state owner",
+      "suppress the audit label without changing ownership",
+      "rewrite final rows, convergence, or final observables",
+      "replace CPU final HFBdiag/reporting with a partial downstream tuple copy"
+    ],
+    "next_safe_owner_candidates": [
+      "repeated `hfbdiag.alast_last_bound_metadata` D2H in the accepted large-D1S stream4 envelope",
+      "a broader final-output/restart contract that explicitly owns CPU final HFBdiag, host output, and optional HFB matrix semantics",
+      "normal governance selection of the next non-final large-D1S or HFB-108 preflight performance owner"
+    ]
+  },
+  "validation": {
+    "git_diff_check": "passed: git diff --check",
+    "json_validation": "passed: python3 -m json.tool metadata/hfb223_final_no_mixing_reporting_boundary.json and metadata/gogny_capability_ledger.json",
+    "gpu_validation": "not run because no source changes were made and the issue outcome is source/log-localized boundary evidence",
+    "build": "not run because no source changes were made"
+  },
+  "outcome": {
+    "status": "classified_source_localized_boundary",
+    "classification": "mandatory final reporting/restart boundary, not accepted performance implementation",
+    "speedup_claim": "none",
+    "residency_credit": "none",
+    "hfb108_status": "remains incomplete and not publication-ready"
+  }
+}

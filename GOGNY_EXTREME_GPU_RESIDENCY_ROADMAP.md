@@ -1020,6 +1020,20 @@ contract, the `hfbdiag.alast_last_bound_metadata` D2H owner, or a much broader f
 Broyden-history redesign if source-authority policy explicitly authorizes that scope. No speedup, additional residency credit,
 default promotion, HFB-108 completion, or publication readiness is claimed.
 
+2026-05-06 HFB-223 large-D1S final no-mixing reporting D2H boundary: tracked machine-readable evidence is in
+`metadata/hfb223_final_no_mixing_reporting_boundary.json`. HFB-223 makes no solver source change and runs no new GPU
+validation because source/log inspection classifies the remaining `gamdel.brout_no_mixing` copy as mandatory final-state
+policy rather than an implementation-sized transfer repair. Current HFB-220 Zr100/Sn120 mirror-none logs show exactly one
+final full brout D2H (`2.154 MiB` for Zr100, `2.198 MiB` for Sn120) after the resident steady loop has completed; the older
+duplicate `gamdel.brout_no_mixing_fallback` copy remains absent after HFB-169. Source inspection shows why the remaining copy
+is intentional: when `DoMixing=false`, `gamdel` refreshes host `brout` from `Main_State%d_brout`, then the host path executes
+`brin=brout` and marks device brin dirty. `resu()` then runs host final/canonical `hfbdiag(it,1)` and binary output paths, and
+CPU HFBdiag reads host `brin` matrix elements directly; restart/read setup also uses no-mixing `gamdel(.false.,.false.)` when
+no full HFB matrix is recorded, while optional binary `HFBmatrX` writes/reads host `brin`. Skipping or deferring the D2H
+locally would therefore leave host final/reporting/restart state stale unless a much broader final-output/restart contract
+replaces those CPU consumers. This is not iterative performance debt and does not add speedup, residency credit, default
+promotion, HFB-108 completion, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

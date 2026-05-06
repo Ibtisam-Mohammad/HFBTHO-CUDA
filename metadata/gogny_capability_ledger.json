@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-222",
-  "updated_utc": "2026-05-06T09:55:01Z",
+  "latest_issue": "HFB-223",
+  "updated_utc": "2026-05-06T10:03:07Z",
+  "latest_hfb223_evidence": {
+    "metadata": "metadata/hfb223_final_no_mixing_reporting_boundary.json",
+    "classification": "large-D1S final no-mixing brout D2H is a mandatory reporting/final-state boundary",
+    "summary": "HFB-223 makes no solver change and reruns no GPU validation because source/log inspection classifies the remaining `gamdel.brout_no_mixing` copy as mandatory final-state policy rather than an implementation-sized transfer repair. HFB-220 Zr100/Sn120 mirror-none logs show exactly one final full brout D2H (`2.154 MiB` for Zr100 and `2.198 MiB` for Sn120) after the resident steady loop has completed; the duplicate `gamdel.brout_no_mixing_fallback` copy removed by HFB-169 remains absent. Source inspection shows the final no-mixing path refreshes host `brout` from `Main_State%d_brout`, executes host `brin=brout`, marks device brin dirty, and then `resu()` runs CPU final/canonical HFBdiag plus binary output paths that read host `brin`. Restart/read setup also uses no-mixing `gamdel(.false.,.false.)` when no full HFB matrix is recorded, and optional binary `HFBmatrX` writes/reads host `brin`. Skipping or deferring the D2H locally would leave host final/reporting/restart state stale unless a broader final-output/restart contract replaces those CPU consumers. HFB-223 records this as a source-localized boundary and claims no speedup, additional residency credit, default promotion, HFB-108 completion, publication readiness, or broad variant promotion."
+  },
   "latest_hfb222_evidence": {
     "metadata": "metadata/hfb222_first_iteration_resident_seed_blocker.json",
     "classification": "large-D1S first-iteration field/Broyden seed is a mandatory initialization boundary",
