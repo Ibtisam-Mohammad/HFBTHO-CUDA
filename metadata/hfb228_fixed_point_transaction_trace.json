@@ -1,0 +1,176 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-228",
+  "title": "Implement small-D1S fixed-point transaction contract trace",
+  "created_utc": "2026-05-06T11:50:00Z",
+  "classification": "instrumentation_accepted_full_transaction_graph_not_closed",
+  "source_changes": {
+    "files": [
+      "code/src/hfbtho_solver.f90"
+    ],
+    "summary": "Added default-off HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE instrumentation in iter() for small-D1S no-Coulomb finite-range runs. The trace emits GOGNY_FIXED_POINT_TXN records for iterations 27-30 by default and packed residual index 1, covering iter_begin, brin_pre_hfbdiag, hfbdiag_commit, density_commit, field_commit, gamdel_broyden_commit, xmix_commit, and transaction_end. It changes no arithmetic, convergence policy, source ownership, transfer behavior, or default path."
+  },
+  "default_behavior_changed": false,
+  "gpu_validation_run": true,
+  "full_hfb108_campaign_run": false,
+  "case": "cr50_d1s_n08_nocoul",
+  "starting_commit": "7650dfa025b7ffd6f9f4ff36b312631bcbcdc6c7",
+  "executable_sha256": "1ad9c5249ff27e12e2d89912124fd35d269014805c01f6348f9d187e580e85a2",
+  "trace_gate": {
+    "enable": "HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1",
+    "start": "HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=27",
+    "end": "HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=30",
+    "index": "HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1",
+    "default_scope": "finite_range .and. n00 <= 12 .and. icou == 0 .and. zero-temperature .and. no constraints .and. no blocking .and. no projection"
+  },
+  "validation": {
+    "build": {
+      "command": "make -C code/src all USE_GPU=1 -B",
+      "result": "passed with existing CUDA unused-variable warnings"
+    },
+    "hygiene": [
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      },
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "result": "passed: 2 tests"
+      },
+      {
+        "command": "python3 tools/test_gogny_validation_hygiene.py",
+        "result": "passed: 6 tests"
+      }
+    ],
+    "cpu_reference": {
+      "command": "env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=27 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=30 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb228_cr50_cpu_trace_rerun_20260506 --timeout-sec 300",
+      "run_dir": "audit_runs/hfb228_cr50_cpu_trace_rerun_20260506/cpu-gogny/cr50_d1s_n08_nocoul",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.5,
+      "energy": -542.724908,
+      "rows": 62,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "gpu_shape": "bursty"
+    },
+    "gpu_candidate": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb228-cr50-txn-trace-rerun -- env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=27 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=30 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb228_cr50_gpu_txn_trace_rerun_20260506 --reference-root audit_runs/hfb228_cr50_cpu_trace_rerun_20260506 --timeout-sec 300",
+      "run_dir": "audit_runs/hfb228_cr50_gpu_txn_trace_rerun_20260506/gpu-audit/cr50_d1s_n08_nocoul",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.9,
+      "energy": -542.724909,
+      "rows": 61,
+      "h2d_mib": 0.181,
+      "d2h_mib": 16.431,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 93.3,
+      "gpu_max_mem_mib": 5476,
+      "gpu_mem_delta_mib": 209,
+      "top_transfers": [
+        "D2H:densit.ro:1.5MiB/61x",
+        "D2H:densit.tau:1.5MiB/61x",
+        "D2H:densit.dro:1.5MiB/61x"
+      ]
+    }
+  },
+  "row_and_observable_comparison": {
+    "manual_row_status": 1,
+    "cpu_rows": 62,
+    "gpu_rows": 61,
+    "first_diff_index": 30,
+    "first_diff_cpu": "29B 0.00000000 0.20 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+    "first_diff_gpu": "29B 0.00000000 0.22 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+    "cpu_tail": [
+      "57B 0.00000001 0.20 -0.000 -542.724909 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+      "58B 0.00000000 0.22 -0.000 -542.724909 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+      "59B 0.00000000 0.24 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+      "60B 0.00000000 0.27 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+      "60N 0.00000000 0.27 -0.000 -542.724909 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870"
+    ],
+    "gpu_tail": [
+      "56B 0.00000002 0.27 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+      "57B 0.00000001 0.29 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+      "58B 0.00000001 0.32 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+      "59B 0.00000000 0.35 -0.000 -542.724909 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+      "59N 0.00000000 0.35 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870"
+    ],
+    "final_observables": {
+      "overall_max_abs_diff_vs_cpu": 1.0e-06,
+      "total_energy_max_diff": 1.0e-06,
+      "finite_range_direct_diff": 0.0,
+      "finite_range_exchange_diff": 0.0,
+      "finite_range_total_diff": 0.0,
+      "finite_range_pairing_diff": 0.0,
+      "lambda_ala_diff": 0.0
+    }
+  },
+  "transaction_trace_evidence": {
+    "records_per_run": {
+      "cpu": 36,
+      "gpu": 36
+    },
+    "stage_counts": {
+      "iter_begin": 4,
+      "brin_pre_hfbdiag": 4,
+      "hfbdiag_commit": 8,
+      "density_commit": 4,
+      "field_commit": 4,
+      "gamdel_broyden_commit": 4,
+      "xmix_commit": 4,
+      "transaction_end": 4
+    },
+    "cpu_owner_summary": "brin_owner=device and density_owner=device are reported by state flags, while field_owner=host and qp/scalar_owner=host for the traced CPU reference.",
+    "gpu_owner_summary": "GPU trace reports brin_owner=device, qp_owner=device, scalar_owner=device, density_owner=device, field_owner=device, and broyden_owner=device across the traced transaction window.",
+    "sync_markers": [
+      "none",
+      "hfbdiag_scalar_commit",
+      "density_commit",
+      "field_commit",
+      "broyden_commit",
+      "xmix_policy_commit",
+      "transaction_commit"
+    ],
+    "xmix_window": {
+      "cpu": [
+        "iter 27: si=2.5378241730322770e-09 siold=3.0466225098280120e-09 xmix 0.20->0.22 decision=increase",
+        "iter 28: si=2.7071465069639089e-09 siold=2.5378241730322770e-09 xmix 0.22->0.20 decision=reset",
+        "iter 29: si=3.6590037666428543e-09 siold=2.7071465069639089e-09 xmix 0.20->0.20 decision=reset",
+        "iter 30: si=6.7572472062238376e-09 siold=3.6590037666428543e-09 xmix 0.20->0.20 decision=reset"
+      ],
+      "gpu": [
+        "iter 27: si=2.5421869054298440e-09 siold=3.0482496526929026e-09 xmix 0.20->0.22 decision=increase",
+        "iter 28: si=2.7615314479589870e-09 siold=2.5421869054298440e-09 xmix 0.22->0.20 decision=reset",
+        "iter 29: si=2.6025759325420950e-09 siold=2.7615314479589870e-09 xmix 0.20->0.22 decision=increase",
+        "iter 30: si=1.2873755395048647e-09 siold=2.6025759325420950e-09 xmix 0.22->0.242 decision=increase"
+      ]
+    },
+    "closed_graph_assessment": "Rejected as a fully closed resident transaction graph. The GPU path carries brin/QP/scalar/density/field/Broyden as device-owned through the traced window, but xmix remains host_policy and the host brin/brout index samples are non-authoritative under device ownership; the device residual from gpu_broyden_last_residual is the meaningful residual marker. A future owner must either make xmix/si/siold a resident transaction decision or explicitly classify host xmix as the remaining scalar-control policy boundary."
+  },
+  "fatal_marker_scan": {
+    "cpu_run_log_hits": 0,
+    "gpu_run_log_hits": 0,
+    "gpu_stderr_hits": 0,
+    "patterns": [
+      "CUDA Error",
+      "illegal memory access",
+      "cuSolver error",
+      "cusolver failed",
+      "CUSOLVER_STATUS_*",
+      "CUBLAS_STATUS_*",
+      "NaN/Inf",
+      "fatal"
+    ]
+  },
+  "outcome": {
+    "trace_implemented": true,
+    "arithmetic_changed": false,
+    "strict_rows_clean": false,
+    "final_observables_clean": true,
+    "closed_resident_transaction_graph_proven": false,
+    "next_narrow_owner": "default-off resident xmix/si/siold transaction-decision owner or a governance policy explicitly classifying host xmix as the remaining scalar-control boundary",
+    "hfb108_status": "remains Blocked under HFB-117/HFB-217 policy",
+    "default_promotion_claim": false,
+    "speedup_claim": false,
+    "publication_readiness_claim": false
+  }
+}

@@ -1107,6 +1107,23 @@ changing physics. A later resident repair is allowed only if that trace proves t
 move a complete package resident without CPU tuple substitution or row-policy edits. HFB-227 accepts no strict-row repair,
 transfer reduction, speedup, default promotion, HFB-108 completion, or publication readiness.
 
+2026-05-06 HFB-228 small-D1S fixed-point transaction contract trace: tracked machine-readable evidence is in
+`metadata/hfb228_fixed_point_transaction_trace.json`. HFB-228 adds default-off
+`HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE` instrumentation for Cr50 small-D1S no-Coulomb only, with no arithmetic,
+convergence-policy, ownership, transfer, or default-path changes. The trace emits `GOGNY_FIXED_POINT_TXN` records for
+iterations `27-30` and packed residual index `1` across `iter_begin`, `brin_pre_hfbdiag`, `hfbdiag_commit`,
+`density_commit`, `field_commit`, `gamdel_broyden_commit`, `xmix_commit`, and `transaction_end`. Build and planner/hygiene
+checks passed. The traced CPU reference was solver-clean (`5.5 s`, `62` rows, H2D/D2H `0.000/0.000 MiB`); the serialized
+traced GPU audit was solver-clean and final-observable/component clean (`15.9 s`, final observable max diff `1.0e-06`,
+finite-range direct/exchange/total/pairing clean, H2D/D2H `0.181/16.431 MiB`, sustained GPU, no fatal/NaN/CUDA/cuSOLVER
+markers) but still strict-row rejected (`61/62`, first diff row `29B`, CPU xmix `0.20` versus GPU `0.22`). The trace emits
+a complete `36`-record stage set for both CPU and GPU. GPU markers show `brin`/QP/scalar/density/field/Broyden are
+device-owned through the window, but `xmix_owner=host_policy` and host `brin`/`brout` index samples are non-authoritative
+while device residual markers carry the meaningful residual. HFB-228 therefore rejects a fully closed resident transaction
+graph today and names the next owner as a default-off resident xmix/`si`/`siold` transaction-decision owner, or a governance
+policy classifying host xmix as the remaining scalar-control boundary. HFB-228 accepts no strict-row repair, transfer
+reduction, speedup, default promotion, HFB-108 completion, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

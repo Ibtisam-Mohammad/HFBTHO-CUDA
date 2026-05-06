@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-227",
-  "updated_utc": "2026-05-06T11:30:00Z",
+  "latest_issue": "HFB-228",
+  "updated_utc": "2026-05-06T11:55:00Z",
+  "latest_hfb228_evidence": {
+    "metadata": "metadata/hfb228_fixed_point_transaction_trace.json",
+    "classification": "small-D1S fixed-point transaction trace accepted; full resident graph not closed",
+    "summary": "HFB-228 adds default-off `HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE` instrumentation for Cr50 small-D1S no-Coulomb only, with no arithmetic, convergence-policy, ownership, transfer, or default-path changes. The trace emits `GOGNY_FIXED_POINT_TXN` records for iterations 27-30 and packed residual index 1 across iter_begin, brin_pre_hfbdiag, hfbdiag_commit, density_commit, field_commit, gamdel_broyden_commit, xmix_commit, and transaction_end. Build and planner/hygiene checks passed. The traced CPU reference was solver-clean (`5.5 s`, `62` rows, H2D/D2H `0.000/0.000 MiB`); the serialized traced GPU audit was solver-clean and final-observable/component clean (`15.9 s`, final observable max diff `1.0e-06`, finite-range direct/exchange/total/pairing clean, H2D/D2H `0.181/16.431 MiB`, sustained GPU, no fatal/NaN/CUDA/cuSOLVER markers) but still strict-row rejected (`61/62`, first diff row `29B`, CPU xmix `0.20` versus GPU `0.22`). The trace emits a complete 36-record stage set for both CPU and GPU. GPU markers show brin/QP/scalar/density/field/Broyden are device-owned through the window, but `xmix_owner=host_policy` and host brin/brout index samples are non-authoritative while device residual markers carry the meaningful residual. HFB-228 therefore rejects a fully closed resident transaction graph today and names the next owner as a default-off resident xmix/si/siold transaction-decision owner, or a governance policy classifying host xmix as the remaining scalar-control boundary. No speedup, default promotion, HFB-108 completion, publication readiness, or broad Gogny readiness is claimed."
+  },
   "latest_hfb227_evidence": {
     "metadata": "metadata/hfb227_small_d1s_fixed_point_source_authority_contract.json",
     "classification": "small-D1S fixed-point source-authority contract defined; direct repair still blocked",
