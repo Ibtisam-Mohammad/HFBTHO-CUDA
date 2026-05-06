@@ -786,6 +786,31 @@ parity (`compute_densit_gpu` / `gpu_launch_densit` / density normalization and a
 CPU host density or field mirror substitution. No speedup, strict-row, default-promotion, GPU-resident blocking readiness,
 HFB-91 completion, HFB-108 progress, broad campaign, or publication-readiness claim is accepted.
 
+2026-05-06 HFB-209 resident density-state trajectory blocker: tracked machine-readable evidence is in
+`metadata/hfb209_density_state_trajectory_blocker.json`. HFB-209 added default-off Cr51 blocking/WEL density term markers
+`[BLOCK_DENSITY_TERMS_POINT]` and `[BLOCK_DENSITY_TERMS_BLOCK]` under the existing density trace gate; the markers report
+raw and normalized CPU `densit()` terms plus per-block raw term contributions and do not feed CPU density or field mirrors
+into the authoritative resident path. `git diff --check` and `make -C code/src all USE_GPU=1 -B` passed with existing CUDA
+warnings; rebuilt generated executable hash `fe898385fb7ad9479d7bfdcfc5edf216cee7881eda8fcf00d217b94c056041d2` is
+uncommitted.
+
+The single scoped HFB-209 opt-in Cr51 trace stayed solver-clean but rejected (`28.0 s`, `102/106`, tail `38N` versus CPU
+`42N`, bursty GPU, memory `3828-4058 MiB`, H2D/D2H `9.035/13.368 MiB`, no fatal/NaN/CUDA/cuSOLVER markers). Final total
+energy and finite-range components remain clean, but final observables are not fully clean because current neutron
+`lambda_ala` differs by `0.5765`. The row-`1B` active entry is still packed idx `2215` (`p_ph`, local idx `882`, block `5`,
+`n1=n2=1`, active quadrature `ihli=201`). HFB-209 excludes resident QP mirror corruption and CUDA density arithmetic as the
+first producer: resident QP mirror deltas are zero, and CPU-order reconstruction from resident QP inputs reproduces the GPU
+density output (`ro_n=0.17120054950093652`, `tau_n=0.20306675895987605`, `dro_n=-0.25846763982826959`). The saved host
+field-parity density is an older keyblo-free host state (`ro_n=0.08544661807487167`, `ro_p=0.08087055261405532`), while a
+later CPU selected blocked-state control uses `state_n=2` and its CPU-vs-device density shadow is roundoff-clean
+(`delta_final_n=8.6e-13`, `delta_final_p=6.4e-13`). Therefore the first divergent owner is the active Cr51 blocking/WEL
+selected-state trajectory feeding `compute_densit_gpu` before the resident field/pack boundary, not density formula parity.
+Forcing the later CPU-selected state into the resident path would require a first-authoritative selected
+blocking-state/current-lambda/WEL trajectory owner and overlaps the parked Cr51 selected-source/current-lambda chain; copying
+CPU host density or field mirrors remains forbidden. HFB-209 is rejected as a local density repair and records a source
+authority blocker. No speedup, strict-row, default-promotion, GPU-resident blocking readiness, HFB-91 completion, HFB-108
+progress, broad campaign, or publication-readiness claim is accepted.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

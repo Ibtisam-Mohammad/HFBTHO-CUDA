@@ -9630,11 +9630,25 @@ Contains
     Integer(ipr) :: qp_trace_start_idx, qp_trace_end_idx, qp_trace_nvals
     Real(pr) :: qp_trace_v_sum, qp_trace_u_sum, qp_trace_v_abs, qp_trace_u_abs
     Real(pr) :: qp_trace_v_sq, qp_trace_u_sq, qp_trace_eval
-    Real(pr), Dimension(2) :: block_density_raw_ro, block_density_final_ro
+    Real(pr), Dimension(2) :: block_density_raw_ro, block_density_raw_tau, block_density_raw_dro
+    Real(pr), Dimension(2) :: block_density_raw_dj, block_density_raw_aka
+    Real(pr), Dimension(2) :: block_density_raw_nablar, block_density_raw_nablaz
+    Real(pr), Dimension(2) :: block_density_raw_szfi, block_density_raw_sfiz
+    Real(pr), Dimension(2) :: block_density_raw_srfi, block_density_raw_sfir
+    Real(pr), Dimension(2) :: block_density_final_ro, block_density_final_tau, block_density_final_dro
+    Real(pr), Dimension(2) :: block_density_final_dj, block_density_final_aka
+    Real(pr), Dimension(2) :: block_density_final_nablar, block_density_final_nablaz
+    Real(pr), Dimension(2) :: block_density_final_szfi, block_density_final_sfiz
+    Real(pr), Dimension(2) :: block_density_final_srfi, block_density_final_sfir
     Real(pr), Dimension(2) :: block_density_norm_s, block_density_norm_piu
     Integer(ipr), Allocatable :: block_density_block_nd(:,:), block_density_block_k1(:,:), block_density_block_k2(:,:)
     Integer(ipr), Allocatable :: block_density_block_imen(:,:), block_density_block_k0(:,:)
     Real(pr), Allocatable :: block_density_block_raw_ro(:,:), block_density_block_v_sum(:,:)
+    Real(pr), Allocatable :: block_density_block_raw_tau(:,:), block_density_block_raw_dro(:,:)
+    Real(pr), Allocatable :: block_density_block_raw_dj(:,:), block_density_block_raw_aka(:,:)
+    Real(pr), Allocatable :: block_density_block_raw_nablar(:,:), block_density_block_raw_nablaz(:,:)
+    Real(pr), Allocatable :: block_density_block_raw_szfi(:,:), block_density_block_raw_sfiz(:,:)
+    Real(pr), Allocatable :: block_density_block_raw_srfi(:,:), block_density_block_raw_sfir(:,:)
     Real(pr), Allocatable :: block_density_block_u_sum(:,:), block_density_block_v_abs(:,:)
     Real(pr), Allocatable :: block_density_block_u_abs(:,:), block_density_block_v_sq(:,:)
     Real(pr), Allocatable :: block_density_block_u_sq(:,:), block_density_block_norm_s(:,:)
@@ -9667,7 +9681,27 @@ Contains
          block_density_trace_ihli
     block_density_trace_ihli = Max(1_ipr, Min(block_density_trace_ihli, nghl))
     block_density_raw_ro = zero
+    block_density_raw_tau = zero
+    block_density_raw_dro = zero
+    block_density_raw_dj = zero
+    block_density_raw_aka = zero
+    block_density_raw_nablar = zero
+    block_density_raw_nablaz = zero
+    block_density_raw_szfi = zero
+    block_density_raw_sfiz = zero
+    block_density_raw_srfi = zero
+    block_density_raw_sfir = zero
     block_density_final_ro = zero
+    block_density_final_tau = zero
+    block_density_final_dro = zero
+    block_density_final_dj = zero
+    block_density_final_aka = zero
+    block_density_final_nablar = zero
+    block_density_final_nablaz = zero
+    block_density_final_szfi = zero
+    block_density_final_sfiz = zero
+    block_density_final_srfi = zero
+    block_density_final_sfir = zero
     block_density_norm_s = zero
     block_density_norm_piu = zero
     gogny_cpu_densit_qp_trace = gogny_residual_point_trace_in_range(iiter)
@@ -9811,6 +9845,10 @@ Contains
        Allocate(block_density_block_nd(nb,2), block_density_block_k1(nb,2), block_density_block_k2(nb,2))
        Allocate(block_density_block_imen(nb,2), block_density_block_k0(nb,2))
        Allocate(block_density_block_raw_ro(nb,2), block_density_block_v_sum(nb,2), block_density_block_u_sum(nb,2))
+       Allocate(block_density_block_raw_tau(nb,2), block_density_block_raw_dro(nb,2), block_density_block_raw_dj(nb,2))
+       Allocate(block_density_block_raw_aka(nb,2), block_density_block_raw_nablar(nb,2), block_density_block_raw_nablaz(nb,2))
+       Allocate(block_density_block_raw_szfi(nb,2), block_density_block_raw_sfiz(nb,2))
+       Allocate(block_density_block_raw_srfi(nb,2), block_density_block_raw_sfir(nb,2))
        Allocate(block_density_block_v_abs(nb,2), block_density_block_u_abs(nb,2))
        Allocate(block_density_block_v_sq(nb,2), block_density_block_u_sq(nb,2), block_density_block_norm_s(nb,2))
        block_density_block_nd = 0
@@ -9819,6 +9857,16 @@ Contains
        block_density_block_imen = 0
        block_density_block_k0 = 0
        block_density_block_raw_ro = zero
+       block_density_block_raw_tau = zero
+       block_density_block_raw_dro = zero
+       block_density_block_raw_dj = zero
+       block_density_block_raw_aka = zero
+       block_density_block_raw_nablar = zero
+       block_density_block_raw_nablaz = zero
+       block_density_block_raw_szfi = zero
+       block_density_block_raw_sfiz = zero
+       block_density_block_raw_srfi = zero
+       block_density_block_raw_sfir = zero
        block_density_block_v_sum = zero
        block_density_block_u_sum = zero
        block_density_block_v_abs = zero
@@ -10105,6 +10153,16 @@ Contains
              End Do !K
              If(block_density_trace_active .And. ihil == block_density_trace_ihli) Then
                 block_density_block_raw_ro(ib,it) = Troihil
+                block_density_block_raw_tau(ib,it) = Ttauihil
+                block_density_block_raw_dro(ib,it) = Tdroihil
+                block_density_block_raw_dj(ib,it) = Tdjihil
+                block_density_block_raw_aka(ib,it) = Takaihil
+                block_density_block_raw_nablar(ib,it) = TNABLARIHIL
+                block_density_block_raw_nablaz(ib,it) = TNABLAZIHIL
+                block_density_block_raw_szfi(ib,it) = TSZFIihil
+                block_density_block_raw_sfiz(ib,it) = TSFIZihil
+                block_density_block_raw_srfi(ib,it) = TSRFIihil
+                block_density_block_raw_sfir(ib,it) = TSFIRihil
              End If
              If(block_density_trace_active) Then
                 block_density_block_norm_s(ib,it) = block_density_block_norm_s(ib,it) + two * Troihil
@@ -10196,6 +10254,16 @@ Contains
 #endif
     If(block_density_trace_active .And. block_density_trace_ihli <= nghl) Then
        block_density_raw_ro = ro(block_density_trace_ihli, :)
+       block_density_raw_tau = tau(block_density_trace_ihli, :)
+       block_density_raw_dro = dro(block_density_trace_ihli, :)
+       block_density_raw_dj = dj(block_density_trace_ihli, :)
+       block_density_raw_aka = aka(block_density_trace_ihli, :)
+       block_density_raw_nablar = nablar(block_density_trace_ihli, :)
+       block_density_raw_nablaz = nablaz(block_density_trace_ihli, :)
+       block_density_raw_szfi = szfi(block_density_trace_ihli, :)
+       block_density_raw_sfiz = sfiz(block_density_trace_ihli, :)
+       block_density_raw_srfi = srfi(block_density_trace_ihli, :)
+       block_density_raw_sfir = sfir(block_density_trace_ihli, :)
     End If
     If(iiter >= 2 .And. si < epsi .And. iError_in_HO == 0) ro_normalization=ro ! Save density for later normalization
     Do it = 1,2
@@ -10225,6 +10293,16 @@ Contains
     End Do !it
     If(block_density_trace_active .And. block_density_trace_ihli <= nghl) Then
        block_density_final_ro = ro(block_density_trace_ihli, :)
+       block_density_final_tau = tau(block_density_trace_ihli, :)
+       block_density_final_dro = dro(block_density_trace_ihli, :)
+       block_density_final_dj = dj(block_density_trace_ihli, :)
+       block_density_final_aka = aka(block_density_trace_ihli, :)
+       block_density_final_nablar = nablar(block_density_trace_ihli, :)
+       block_density_final_nablaz = nablaz(block_density_trace_ihli, :)
+       block_density_final_szfi = szfi(block_density_trace_ihli, :)
+       block_density_final_sfiz = sfiz(block_density_trace_ihli, :)
+       block_density_final_srfi = srfi(block_density_trace_ihli, :)
+       block_density_final_sfir = sfir(block_density_trace_ihli, :)
     End If
 #if(USE_GPU==1)
     If(block_density_trace_active .And. block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
@@ -10497,6 +10575,25 @@ Contains
             'final_ro_n=', block_density_final_ro(1), 'final_ro_p=', block_density_final_ro(2), &
             'final_rho0=', block_density_final_ro(1) + block_density_final_ro(2), &
             'final_rho1=', block_density_final_ro(1) - block_density_final_ro(2)
+       Do it = 1,2
+          Write(*,'(a,1x,3(a,i0,1x),24(a,es24.16,1x))') '[BLOCK_DENSITY_TERMS_POINT]', &
+               'iter=', iiter, 'it=', it, 'ihli=', block_density_trace_ihli, &
+               'norm_s=', block_density_norm_s(it), 'piu=', block_density_norm_piu(it), &
+               'wdcori=', wdcori(block_density_trace_ihli), &
+               'raw_ro=', block_density_raw_ro(it), 'raw_tau=', block_density_raw_tau(it), &
+               'raw_dro=', block_density_raw_dro(it), 'raw_dj=', block_density_raw_dj(it), &
+               'raw_aka=', block_density_raw_aka(it), &
+               'raw_nablar=', block_density_raw_nablar(it), 'raw_nablaz=', block_density_raw_nablaz(it), &
+               'raw_szfi=', block_density_raw_szfi(it), 'raw_sfiz=', block_density_raw_sfiz(it), &
+               'raw_srfi=', block_density_raw_srfi(it), 'raw_sfir=', block_density_raw_sfir(it), &
+               'final_ro=', block_density_final_ro(it), 'final_tau=', block_density_final_tau(it), &
+               'final_dro=', block_density_final_dro(it), 'final_dj=', block_density_final_dj(it), &
+               'final_aka=', block_density_final_aka(it), &
+               'final_nablar=', block_density_final_nablar(it), &
+               'final_nablaz=', block_density_final_nablaz(it), &
+               'final_szfi=', block_density_final_szfi(it), 'final_sfiz=', block_density_final_sfiz(it), &
+               'final_srfi=', block_density_final_srfi(it), 'final_sfir=', block_density_final_sfir(it)
+       End Do
        Call Flush(6)
        Do it = 1,2
           Do ib = 1,nb
@@ -10515,6 +10612,21 @@ Contains
                   'host_v_abs=', block_density_block_v_abs(ib,it), 'host_u_abs=', block_density_block_u_abs(ib,it), &
                   'host_v_sq=', block_density_block_v_sq(ib,it), 'host_u_sq=', block_density_block_u_sq(ib,it), &
                   'unsafe=', block_hfbdiag_wel_device_unsafe_is_enabled()
+             Write(*,'(a,1x,5(a,i0,1x),12(a,es24.16,1x))') '[BLOCK_DENSITY_TERMS_BLOCK]', &
+                  'iter=', iiter, 'it=', it, 'ib=', ib, 'ihli=', block_density_trace_ihli, &
+                  'k0=', block_density_block_k0(ib,it), &
+                  'raw_ro=', block_density_block_raw_ro(ib,it), &
+                  'raw_tau=', block_density_block_raw_tau(ib,it), &
+                  'raw_dro=', block_density_block_raw_dro(ib,it), &
+                  'raw_dj=', block_density_block_raw_dj(ib,it), &
+                  'raw_aka=', block_density_block_raw_aka(ib,it), &
+                  'raw_nablar=', block_density_block_raw_nablar(ib,it), &
+                  'raw_nablaz=', block_density_block_raw_nablaz(ib,it), &
+                  'raw_szfi=', block_density_block_raw_szfi(ib,it), &
+                  'raw_sfiz=', block_density_block_raw_sfiz(ib,it), &
+                  'raw_srfi=', block_density_block_raw_srfi(ib,it), &
+                  'raw_sfir=', block_density_block_raw_sfir(ib,it), &
+                  'norm_s_contrib=', block_density_block_norm_s(ib,it)
           End Do
        End Do
        Call Flush(6)
@@ -10522,6 +10634,10 @@ Contains
     If(Allocated(block_density_block_nd)) Then
        Deallocate(block_density_block_nd, block_density_block_k1, block_density_block_k2, block_density_block_imen, &
             block_density_block_k0, block_density_block_raw_ro, block_density_block_v_sum, block_density_block_u_sum, &
+            block_density_block_raw_tau, block_density_block_raw_dro, block_density_block_raw_dj, &
+            block_density_block_raw_aka, block_density_block_raw_nablar, block_density_block_raw_nablaz, &
+            block_density_block_raw_szfi, block_density_block_raw_sfiz, block_density_block_raw_srfi, &
+            block_density_block_raw_sfir, &
             block_density_block_v_abs, block_density_block_u_abs, block_density_block_v_sq, block_density_block_u_sq, &
             block_density_block_norm_s)
     End If
