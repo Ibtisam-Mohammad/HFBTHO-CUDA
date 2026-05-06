@@ -1,0 +1,226 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-235",
+  "title": "Implement small-D1S HFBdiag QP/scalar transaction publication owner",
+  "created_utc": "2026-05-06T12:32:00Z",
+  "classification": "qp_scalar_publication_owner_rejected_upstream_brin_seed_blocker",
+  "case": "cr50_d1s_n08_nocoul",
+  "starting_commit": "21da4a5ba1e355deeee32f477365377a8351ed0d",
+  "source_changes": "none",
+  "generated_binary_restored_before_commit": true,
+  "source_hash_context": {
+    "git_commit_at_validation": "21da4a5ba1e355deeee32f477365377a8351ed0d",
+    "executable_sha256_after_build": "6fee81494a976475b717d5a045a99bc87ef6b93d6d3415ebdcb40c8f5ff7ee43"
+  },
+  "trace_gates": {
+    "transaction_scaffold": {
+      "env": "HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_SCAFFOLD=1",
+      "window": {
+        "start": "HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=27",
+        "end": "HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=30",
+        "packed_index": "HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1"
+      }
+    },
+    "input_owner": {
+      "env": "HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE=1",
+      "window": {
+        "start": "HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_START=27",
+        "end": "HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_END=30",
+        "packed_index": "HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_IDX=1"
+      }
+    },
+    "qp_scalar_publication": [
+      "HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE=1",
+      "HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE_START=27",
+      "HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE_END=30",
+      "HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE_BLOCK_LIMIT=8",
+      "HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE=1",
+      "HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_START=27",
+      "HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_END=30",
+      "HFBTHO_GOGNY_QP_REDUCTION_TRACE=1",
+      "HFBTHO_GOGNY_QP_REDUCTION_TRACE_START=27",
+      "HFBTHO_GOGNY_QP_REDUCTION_TRACE_END=30",
+      "HFBTHO_GOGNY_QP_REDUCTION_TRACE_BLOCK_LIMIT=8",
+      "HFBTHO_GOGNY_QP_PRODUCER_TRACE=1",
+      "HFBTHO_GOGNY_QP_PRODUCER_TRACE_START=27",
+      "HFBTHO_GOGNY_QP_PRODUCER_TRACE_END=30",
+      "HFBTHO_GOGNY_QP_PRODUCER_TRACE_BLOCK_LIMIT=8"
+    ],
+    "scope": "default-off diagnostics only; Cr50 small-D1S no-Coulomb row-tail lane, iterations 27-30, packed residual index 1",
+    "arithmetic_or_policy_changes": false
+  },
+  "commands": {
+    "initial_status": "git status --short && git rev-parse HEAD",
+    "diff_check": "git diff --check",
+    "build": "make -C code/src all USE_GPU=1 -B",
+    "executable_hash": "sha256sum code/src/hfbtho_gpu",
+    "cpu_reference": "env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_SCAFFOLD=1 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=27 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=30 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_START=27 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_END=30 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_IDX=1 HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE=1 HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE_START=27 HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE_END=30 HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE_BLOCK_LIMIT=8 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE=1 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_START=27 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_END=30 HFBTHO_GOGNY_QP_REDUCTION_TRACE=1 HFBTHO_GOGNY_QP_REDUCTION_TRACE_START=27 HFBTHO_GOGNY_QP_REDUCTION_TRACE_END=30 HFBTHO_GOGNY_QP_REDUCTION_TRACE_BLOCK_LIMIT=8 HFBTHO_GOGNY_QP_PRODUCER_TRACE=1 HFBTHO_GOGNY_QP_PRODUCER_TRACE_START=27 HFBTHO_GOGNY_QP_PRODUCER_TRACE_END=30 HFBTHO_GOGNY_QP_PRODUCER_TRACE_BLOCK_LIMIT=8 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode cpu-gogny --output-root audit_runs/hfb235_cr50_cpu_qp_publication_20260506 --timeout-sec 300",
+    "gpu_candidate": "python3 tools/gpu_serial_run.py --name hfb235-cr50-qp-publication -- env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_SCAFFOLD=1 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=27 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=30 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_START=27 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_END=30 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_IDX=1 HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE=1 HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE_START=27 HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE_END=30 HFBTHO_GOGNY_QP_SCALAR_METADATA_TRACE_BLOCK_LIMIT=8 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE=1 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_START=27 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_END=30 HFBTHO_GOGNY_QP_REDUCTION_TRACE=1 HFBTHO_GOGNY_QP_REDUCTION_TRACE_START=27 HFBTHO_GOGNY_QP_REDUCTION_TRACE_END=30 HFBTHO_GOGNY_QP_REDUCTION_TRACE_BLOCK_LIMIT=8 HFBTHO_GOGNY_QP_PRODUCER_TRACE=1 HFBTHO_GOGNY_QP_PRODUCER_TRACE_START=27 HFBTHO_GOGNY_QP_PRODUCER_TRACE_END=30 HFBTHO_GOGNY_QP_PRODUCER_TRACE_BLOCK_LIMIT=8 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb235_cr50_gpu_qp_publication_20260506 --reference-root audit_runs/hfb235_cr50_cpu_qp_publication_20260506 --timeout-sec 300",
+    "final_observable_compare": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb235_cr50_cpu_qp_publication_20260506/cpu-gogny/cr50_d1s_n08_nocoul/thoout.dat --run gpu=audit_runs/hfb235_cr50_gpu_qp_publication_20260506/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat",
+    "manual_row_compare": "compare hfbtho.out row lines with timing columns removed"
+  },
+  "validation_results": {
+    "diff_check": "passed",
+    "build": "passed with existing CUDA unused-variable warnings",
+    "cpu_reference": {
+      "run_dir": "audit_runs/hfb235_cr50_cpu_qp_publication_20260506/cpu-gogny/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.8,
+      "energy": -542.724908,
+      "rows": 62,
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "gpu_shape": "tiny_bursts"
+    },
+    "gpu_candidate": {
+      "run_dir": "audit_runs/hfb235_cr50_gpu_qp_publication_20260506/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 17.5,
+      "energy": -542.724908,
+      "rows": 51,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 51.7,
+      "gpu_max_util_pct": 77,
+      "gpu_memory_mib_range": [
+        3713,
+        3922
+      ],
+      "gpu_memory_delta_mib": 209,
+      "transfer_h2d_mib": 0.177,
+      "transfer_d2h_mib": 18.991,
+      "top_transfer_labels": [
+        "D2H:hfb127.qp_producer.brin_ph:1.6MiB/1360x",
+        "D2H:hfb127.qp_producer.brin_pair:1.6MiB/1360x",
+        "D2H:densit.ro:1.2MiB/51x"
+      ]
+    },
+    "final_observable_component_compare": {
+      "overall_max_abs_diff_vs_cpu": 1.0e-06,
+      "total_energy_diff": 0.0,
+      "lambda_ala_max_diff": 0.0,
+      "finite_range_direct_diff": 0.0,
+      "finite_range_exchange_diff": 0.0,
+      "finite_range_total_diff": 0.0,
+      "finite_range_pairing_diff": 0.0,
+      "volume_energy_diff": 1.0e-06
+    },
+    "row_tail_compare": {
+      "runner_row_status": "no_reference",
+      "manual_compare_method": "hfbtho.out row lines with timing columns removed",
+      "status": "strict_row_rejected",
+      "first_diff_in_this_diagnostic_run": {
+        "row": "32B",
+        "cpu": "32B 0.00000002 0.20 -0.000 -542.724909 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+        "gpu": "32B 0.00000001 0.20 -0.000 -542.724909 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870"
+      },
+      "context_from_hfb234_without_qp_producer_trace": "row 29B CPU xmix 0.20 versus GPU xmix 0.22",
+      "cpu_rows": 61,
+      "gpu_rows": 50,
+      "cpu_tail": "60B then 60N",
+      "gpu_tail": "49B then 49N"
+    },
+    "marker_scan": {
+      "fatal_nan_cuda_cusolver_cublas_status_matches": 0,
+      "pattern": "fatal|nan|cuda|cusolver|cublas",
+      "cpu_marker_counts": {
+        "GOGNY_FIXED_POINT_INPUT": 93,
+        "GOGNY_QP_SCALAR_METADATA_SUMMARY": 85,
+        "GOGNY_QP_SCALAR_VALUE_TRACE": 425,
+        "GOGNY_QP_REDUCTION_BLOCK": 680
+      },
+      "gpu_marker_counts": {
+        "GOGNY_FIXED_POINT_INPUT": 93,
+        "GOGNY_QP_SCALAR_METADATA_SUMMARY": 85,
+        "GOGNY_QP_SCALAR_VALUE_TRACE": 425,
+        "GOGNY_QP_REDUCTION_BLOCK": 680
+      }
+    }
+  },
+  "qp_scalar_publication_findings": {
+    "packed_index": 1,
+    "transaction_window": [
+      27,
+      28,
+      29,
+      30
+    ],
+    "qp_reduction_assessment": "sampled per-block QP reductions are CPU/GPU coherent for the divergent transaction state; iter29 block-1 neutron/proton sum_pn values agree at about 1e-13 to 1e-14 while the source side differs only by host/device publication mode",
+    "scalar_value_max_diffs": {
+      "sumnz": 2.921741e-09,
+      "raw_sumnz": 2.921741e-09,
+      "sum_pn": 1.460871e-09,
+      "ala_before": 1.301848e-09,
+      "al_value": 1.301848e-09,
+      "alast": 1.301848e-09,
+      "emin": 5.504575e-11,
+      "si": 2.941647e-11
+    },
+    "iter29_scalar_samples": {
+      "neutron_stage5_inner0": {
+        "cpu_sum_pn": 13.000000000700808,
+        "gpu_sum_pn": 13.000000000690054,
+        "cpu_sumnz": 1.4016166005603736e-09,
+        "gpu_sumnz": 1.3801084719489154e-09,
+        "cpu_al_value": -12.175926859416464,
+        "gpu_al_value": -12.175926859401425
+      },
+      "proton_stage5_inner0": {
+        "cpu_sum_pn": 11.999999999962213,
+        "gpu_sum_pn": 11.999999999964306,
+        "cpu_sumnz": -7.5573325375444256e-11,
+        "gpu_sumnz": -7.1388228661817266e-11,
+        "cpu_al_value": -14.8699419135064,
+        "gpu_al_value": -14.869941913509829
+      }
+    },
+    "transaction_entry_brin_values": {
+      "iter27": {
+        "cpu_brin_idx": -55.365276961150748,
+        "gpu_brin_idx": -40.292781133968333,
+        "cpu_brin_sum": 10444.698319933143,
+        "gpu_brin_sum": 2907.1626527437875,
+        "cpu_si": 3.0466225098280120e-09,
+        "gpu_si": 3.0490099334201659e-09
+      },
+      "iter29": {
+        "cpu_brin_idx": -55.365276962969936,
+        "gpu_brin_idx": -40.292781133968333,
+        "cpu_brin_sum": 10444.698319798943,
+        "gpu_brin_sum": 2907.1626527437875,
+        "cpu_si": 2.7071465069639089e-09,
+        "gpu_si": 2.7243842737334489e-09
+      },
+      "iter30": {
+        "cpu_brin_idx": -55.365276971370534,
+        "gpu_brin_idx": -40.292781133968333,
+        "cpu_brin_sum": 10444.698319130335,
+        "gpu_brin_sum": 2907.1626527437875,
+        "cpu_si": 3.6590037666428543e-09,
+        "gpu_si": 3.6884202359033225e-09
+      }
+    }
+  },
+  "source_authority_decision": {
+    "outcome": "rejected_local_qp_scalar_publication_owner",
+    "first_blocked_value": "the transaction enters the HFB-235 window with a divergent brin package before HFBdiag/QP/scalar publication; at iter27 packed index 1 CPU brin_idx=-55.365276961150748 while GPU brin_idx=-40.292781133968333",
+    "why_no_repair": "The sampled QP/scalar/current-lambda publication stage is coherent for its already divergent input. A local repair would have to substitute CPU scalar/current-lambda tuples, CPU DSYEVD/source state, or overwrite the resident transaction with CPU brin/scalar trajectory data, all forbidden by HFB-227/HFB-235.",
+    "next_issue_created": {
+      "identifier": "HFB-236",
+      "id": "b10b5918-cb05-4b56-bb5e-431e51bff3e7",
+      "title": "Implement small-D1S pre-window next-brin transaction seed owner",
+      "url": "https://linear.app/hfbtho-gpu/issue/HFB-236/implement-small-d1s-pre-window-next-brin-transaction-seed-owner"
+    },
+    "next_narrow_owner": "pre-window / previous-epoch next-brin readiness and transaction seed producer before iteration 27",
+    "claims_not_made": [
+      "strict-row repair",
+      "transfer reduction",
+      "speedup",
+      "default promotion",
+      "HFB-108 completion",
+      "broad Gogny readiness",
+      "publication readiness"
+    ]
+  }
+}

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-234",
-  "updated_utc": "2026-05-06T12:12:00Z",
+  "latest_issue": "HFB-235",
+  "updated_utc": "2026-05-06T12:32:00Z",
+  "latest_hfb235_evidence": {
+    "metadata": "metadata/hfb235_qp_scalar_publication_owner_blocker.json",
+    "classification": "small-D1S QP/scalar publication owner rejected; upstream brin seed already divergent",
+    "summary": "HFB-235 makes no solver source change. It uses the existing default-off HFB-233 transaction scaffold, HFB-234 input-owner trace, and HFB-127 QP/scalar metadata, value, reduction, and producer traces for Cr50 small-D1S no-Coulomb iterations `27-30` / packed residual index `1`. `git diff --check` passed and the current-source GPU build passed with existing CUDA unused-variable warnings (`hfbtho_gpu` sha256 `6fee81494a976475b717d5a045a99bc87ef6b93d6d3415ebdcb40c8f5ff7ee43`). The traced CPU reference was solver-clean (`7.8 s`, `62` rows, zero transfers); the serialized GPU diagnostic was solver-clean and final-observable/component clean (`17.5 s`, final observable max diff `1.0e-06`, finite-range direct/exchange/total/pairing clean, H2D/D2H `0.177/18.991 MiB`, sustained GPU, no fatal/NaN/CUDA/cuSOLVER markers) but remains strict-row rejected (`50` GPU rows versus `61` CPU rows in the diagnostic run; HFB-234 without the extra QP producer trace kept the first split at row `29B`). The QP/scalar publication discriminator rejects a local HFBdiag publication repair: sampled per-block QP reductions are coherent for the already divergent transaction state, with iter-29 block-1 neutron/proton `sum_pn` agreeing near `1e-13` to `1e-14`; scalar publication max deltas stay near-floor (`sum_pn` max `1.461e-09`, `al_value` max `1.302e-09`, `si` max `2.942e-11`). The decisive split is still upstream of HFBdiag/QP/scalar publication: at iter `27`, before HFBdiag, CPU `brin_idx(1)=-55.365276961150748` and `brin_sum=10444.698319933143`, while GPU `brin_idx(1)=-40.292781133968333` and `brin_sum=2907.1626527437875`. A local HFB-235 repair would require CPU scalar tuple substitution, CPU DSYEVD/source state, broad QP D2H, or CPU brin/scalar trajectory overwrite, all forbidden by HFB-227/HFB-235. HFB-235 created exactly one Ready follow-up, HFB-236 (`Implement small-D1S pre-window next-brin transaction seed owner`), to own the pre-window / previous-epoch next-brin readiness and transaction seed producer before iteration `27`. HFB-235 claims no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, broad Gogny readiness, or publication readiness."
+  },
   "latest_hfb234_evidence": {
     "metadata": "metadata/hfb234_brin_current_lambda_input_owner_blocker.json",
     "classification": "small-D1S transaction input owner rejected; brin package already divergent before HFBdiag",
