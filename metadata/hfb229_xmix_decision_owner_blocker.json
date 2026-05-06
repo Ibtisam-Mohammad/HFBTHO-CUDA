@@ -1,0 +1,226 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-229",
+  "title": "Implement small-D1S fixed-point xmix decision owner",
+  "created_utc": "2026-05-06T11:18:26Z",
+  "classification": "xmix_decision_owner_rejected_not_first_divergent_producer",
+  "source_changes": "none",
+  "gpu_validation_run": false,
+  "full_hfb108_campaign_run": false,
+  "case": "cr50_d1s_n08_nocoul",
+  "starting_commit": "820f613e54f4f2cac0e18bb1584a6962f4d5738d",
+  "inputs": [
+    "metadata/hfb228_fixed_point_transaction_trace.json",
+    "metadata/hfb227_small_d1s_fixed_point_source_authority_contract.json",
+    "metadata/hfb226_small_d1s_fixed_point_orchestration_blocker.json",
+    "metadata/hfb127_row_tail_publication_boundary_review.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json",
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_gpu_kernels.cu",
+    "audit_runs/hfb228_cr50_cpu_trace_rerun_20260506/cpu-gogny/cr50_d1s_n08_nocoul/run.log",
+    "audit_runs/hfb228_cr50_gpu_txn_trace_rerun_20260506/gpu-audit/cr50_d1s_n08_nocoul/run.log"
+  ],
+  "requested_owner": {
+    "target": "default-off Cr50 small-D1S no-Coulomb fixed-point transaction slice owning xmix decision inputs and next-brin readiness for packed residual index 1 at the first observed strict-row split, row 29B",
+    "constraints": [
+      "no CPU trajectory substitution",
+      "no row or convergence policy change",
+      "no host allhfb",
+      "no broad full-column QP D2H",
+      "no CPU density, field, brout, or brin mirror substitution"
+    ],
+    "allowed_only_if": "HFB-228 transaction markers prove the required state is already source-authoritatively available inside the resident fixed-point transaction."
+  },
+  "source_inspection": {
+    "xmix_policy": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "2104-2115",
+      "summary": "The controller snapshots xmix and siold, then applies the legacy policy exactly: if do_broyden and si < siold, increase xmix by 10 percent up to xmax; otherwise reset xmix to 0.2."
+    },
+    "xmix_trace_commit": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "2116-2137 and 2165-2178",
+      "summary": "The HFB-228 trace records xmix_before, xmix_after, si, siold_before, decision, and gpu_broyden_last_residual() output. No host brin/brout mirror is used to make the xmix decision."
+    },
+    "device_si_producer": {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "lines": "1451-1470",
+      "summary": "gpu_broyden_update computes the residual on device with d_vout -= d_vin, uses cublasIdamax to select the max residual, copies only that scalar to host as si, and records gpu_broyden_last_residual for the trace."
+    },
+    "device_broyden_handoff": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "13925-13935 and 2049-2088",
+      "summary": "The finite-range GPU path calls gpu_broyden_update on Main_State%d_brout and Main_State%d_brin; HFB-228 records dev_si before xmix. Debug brin D2H is guarded by debug_solver and is not part of the HFB-228 validation path."
+    }
+  },
+  "hfb228_evidence": {
+    "validation_summary": {
+      "cpu_reference": {
+        "run_dir": "audit_runs/hfb228_cr50_cpu_trace_rerun_20260506/cpu-gogny/cr50_d1s_n08_nocoul",
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 5.5,
+        "rows": 62,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu_candidate": {
+        "run_dir": "audit_runs/hfb228_cr50_gpu_txn_trace_rerun_20260506/gpu-audit/cr50_d1s_n08_nocoul",
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 15.9,
+        "rows": 61,
+        "h2d_mib": 0.181,
+        "d2h_mib": 16.431,
+        "top_transfers": [
+          "D2H:densit.ro:1.489 MiB/61x",
+          "D2H:densit.tau:1.489 MiB/61x",
+          "D2H:densit.dro:1.489 MiB/61x"
+        ],
+        "fatal_nan_cuda_cusolver_hits": 0
+      },
+      "row_compare": {
+        "manual_row_status": 1,
+        "first_diff_index": 30,
+        "first_diff_row": "29B",
+        "cpu_xmix": 0.2,
+        "gpu_xmix": 0.22,
+        "final_observables_clean": true,
+        "final_observable_max_abs_diff": 1e-6,
+        "finite_range_direct_exchange_total_pairing_clean": true
+      }
+    },
+    "xmix_window": {
+      "cpu": [
+        {
+          "iter": 27,
+          "si": 2.537824173032277e-9,
+          "siold_before": 3.046622509828012e-9,
+          "xmix_before": 0.2,
+          "xmix_after": 0.22,
+          "decision": "increase"
+        },
+        {
+          "iter": 28,
+          "si": 2.7071465069639089e-9,
+          "siold_before": 2.537824173032277e-9,
+          "xmix_before": 0.22,
+          "xmix_after": 0.2,
+          "decision": "reset"
+        },
+        {
+          "iter": 29,
+          "si": 3.6590037666428543e-9,
+          "siold_before": 2.7071465069639089e-9,
+          "xmix_before": 0.2,
+          "xmix_after": 0.2,
+          "decision": "reset"
+        },
+        {
+          "iter": 30,
+          "si": 6.7572472062238376e-9,
+          "siold_before": 3.6590037666428543e-9,
+          "xmix_before": 0.2,
+          "xmix_after": 0.2,
+          "decision": "reset"
+        }
+      ],
+      "gpu": [
+        {
+          "iter": 27,
+          "dev_valid": 1,
+          "dev_idx": 1,
+          "dev_si": 2.542186905429844e-9,
+          "si": 2.542186905429844e-9,
+          "siold_before": 3.0482496526929026e-9,
+          "xmix_before": 0.2,
+          "xmix_after": 0.22,
+          "decision": "increase"
+        },
+        {
+          "iter": 28,
+          "dev_valid": 1,
+          "dev_idx": 1,
+          "dev_si": 2.761531447958987e-9,
+          "si": 2.761531447958987e-9,
+          "siold_before": 2.542186905429844e-9,
+          "xmix_before": 0.22,
+          "xmix_after": 0.2,
+          "decision": "reset"
+        },
+        {
+          "iter": 29,
+          "dev_valid": 1,
+          "dev_idx": 1,
+          "dev_si": 2.602575932542095e-9,
+          "si": 2.602575932542095e-9,
+          "siold_before": 2.761531447958987e-9,
+          "xmix_before": 0.2,
+          "xmix_after": 0.22,
+          "decision": "increase"
+        },
+        {
+          "iter": 30,
+          "dev_valid": 1,
+          "dev_idx": 328,
+          "dev_si": 1.2873755395048647e-9,
+          "si": 1.2873755395048647e-9,
+          "siold_before": 2.602575932542095e-9,
+          "xmix_before": 0.22,
+          "xmix_after": 0.242,
+          "decision": "increase"
+        }
+      ]
+    },
+    "first_split_interpretation": "At iteration 29, CPU si rises above siold and the unchanged policy resets xmix to 0.20. GPU si is device-produced, valid, and equal to the scalar consumed by xmix; it falls below siold, so the unchanged policy increases xmix to 0.22. The xmix decision is therefore current with the resident residual/si value rather than stale or missing."
+  },
+  "rejected_patch_shapes": [
+    "force GPU xmix at row 29B to the CPU value 0.20",
+    "overwrite GPU si or siold with CPU trace values",
+    "change the si < siold threshold, xmix growth factor, xmax, reset value, row tolerance, or convergence policy",
+    "copy CPU brout, brin, density, or field mirrors into the resident path to make xmix reset",
+    "move xmix to a resident routine while preserving the same divergent resident si; this would reproduce the same xmix value and not repair rows",
+    "suppress the row-tail difference by formatting or row-energy policy"
+  ],
+  "why_not_implementation": {
+    "not_stale_host_mirror": "HFB-228 records dev_valid=1 and dev_si equal to si for the GPU window; xmix uses that scalar and the previous siold, not stale host brin/brout samples.",
+    "not_missing_xmix_state": "siold is explicitly committed at transaction_end after each xmix decision and is available before the next decision. The row 29B split follows the expected legacy policy from different residual scalars.",
+    "not_contract_safe": "Changing the row 29B xmix outcome locally would either substitute CPU trajectory state or change convergence policy. HFB-227 forbids both unless a broader fixed-point methodology contract is changed.",
+    "no_new_validation_needed": "No source change was made. Re-running the HFB-228 CPU/GPU trace stack would reproduce the known solver-clean, final-clean, strict-row-rejected result without testing a new implementation."
+  },
+  "next_narrow_owner": {
+    "recommendation": "Do not create another xmix-decision implementation issue. The next implementation owner, if governance keeps pursuing small-D1S strict-row repair, should source-localize the resident residual/si producer that feeds xmix at packed residual index 1 before iteration 29B.",
+    "target_boundary": "device residual and si scalar producer before xmix: Main_State%d_brout/Main_State%d_brin residual at packed residual index 1, cublasIdamax-selected si, and the upstream density/field/gamdel state that makes CPU si rise while GPU si falls.",
+    "alternative": "Policy-classify the host xmix controller as a remaining scalar-control boundary if the project decides the near-floor row-tail split is non-promoted and not worth a larger resident residual redesign."
+  },
+  "validation": {
+    "json_artifacts": [
+      "metadata/hfb229_xmix_decision_owner_blocker.json",
+      "metadata/gogny_capability_ledger.json"
+    ],
+    "commands_required_after_artifact": [
+      "python3 -m json.tool metadata/hfb229_xmix_decision_owner_blocker.json",
+      "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "git diff --check"
+    ],
+    "gpu_run": "not run; HFB-229 made no solver/source arithmetic change and the required evidence was already produced by HFB-228"
+  },
+  "outcome": {
+    "implementation_attempted": false,
+    "accepted_patch": false,
+    "strict_rows_clean": false,
+    "final_observables_clean_in_reused_hfb228_validation": true,
+    "exact_blocker": "xmix decision consumes a valid resident device-produced si; the first divergent producer is upstream residual/si, not xmix ownership",
+    "hfb108_status": "remains Blocked under HFB-117/HFB-217 policy",
+    "default_promotion_claim": false,
+    "speedup_claim": false,
+    "publication_readiness_claim": false
+  },
+  "commands": [
+    "git status --short && git rev-parse HEAD",
+    "python3 -m json.tool metadata/hfb228_fixed_point_transaction_trace.json | sed -n '1,260p'",
+    "nl -ba code/src/hfbtho_solver.f90 | sed -n '2025,2165p'",
+    "nl -ba code/src/hfbtho_gpu_kernels.cu | sed -n '1398,1488p'",
+    "rg -n \"GOGNY_FIXED_POINT_TXN.*stage=(gamdel_broyden_commit|xmix_commit|transaction_end).*iter= *(27|28|29|30)|GOGNY_XMIX_TRACE.*iter= *(27|28|29|30)\" audit_runs/hfb228_cr50_gpu_txn_trace_rerun_20260506/gpu-audit/cr50_d1s_n08_nocoul/run.log",
+    "rg -n \"GOGNY_FIXED_POINT_TXN.*stage=(gamdel_broyden_commit|xmix_commit|transaction_end).*iter= *(27|28|29|30)|GOGNY_XMIX_TRACE.*iter= *(27|28|29|30)\" audit_runs/hfb228_cr50_cpu_trace_rerun_20260506/cpu-gogny/cr50_d1s_n08_nocoul/run.log"
+  ]
+}

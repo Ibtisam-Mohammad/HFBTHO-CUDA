@@ -1124,6 +1124,22 @@ graph today and names the next owner as a default-off resident xmix/`si`/`siold`
 policy classifying host xmix as the remaining scalar-control boundary. HFB-228 accepts no strict-row repair, transfer
 reduction, speedup, default promotion, HFB-108 completion, or publication readiness.
 
+2026-05-06 HFB-229 small-D1S xmix decision owner blocker: tracked machine-readable evidence is in
+`metadata/hfb229_xmix_decision_owner_blocker.json`. HFB-229 makes no solver change and runs no new GPU validation because
+HFB-228 already produced the necessary transaction evidence. Source inspection shows the xmix controller in
+`code/src/hfbtho_solver.f90` applies only the legacy `si < siold` policy (`increase` by 10 percent up to `xmax`, otherwise
+reset to `0.2`) after `gamdel`, while `gpu_broyden_update` computes the GPU residual and `si` on device and publishes the
+single scalar through `gpu_broyden_last_residual`. At the first split, row `29B`, the traced GPU path has `dev_valid=1`,
+`dev_idx=1`, and `dev_si == si == 2.602575932542095e-09`; since `siold=2.761531447958987e-09`, the unchanged policy
+correctly increases xmix from `0.20` to `0.22`. The CPU reference has `si=3.6590037666428543e-09` and
+`siold=2.7071465069639089e-09`, so the same policy resets/keeps xmix at `0.20`. Therefore the xmix decision is not stale
+or missing resident state: it is consuming the divergent resident residual/`si` trajectory. Forcing CPU xmix, overwriting
+`si`/`siold`, changing thresholds/growth/reset policy, or substituting CPU brout/brin/density/field mirrors would violate
+the HFB-227 contract as a CPU trajectory substitution or row/convergence policy change. If small-D1S repair continues, the
+next owner must be the upstream resident residual/`si` producer feeding packed residual index `1`, not another xmix-decision
+patch. HFB-229 accepts no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, or
+publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

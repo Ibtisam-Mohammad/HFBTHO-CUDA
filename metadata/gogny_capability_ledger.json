@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-228",
-  "updated_utc": "2026-05-06T11:55:00Z",
+  "latest_issue": "HFB-229",
+  "updated_utc": "2026-05-06T11:18:26Z",
+  "latest_hfb229_evidence": {
+    "metadata": "metadata/hfb229_xmix_decision_owner_blocker.json",
+    "classification": "small-D1S xmix decision owner rejected; first divergent producer is upstream residual/si",
+    "summary": "HFB-229 makes no solver change and runs no new GPU validation because HFB-228 already produced the decisive transaction trace. Source inspection shows the xmix controller applies only the legacy `si < siold` rule after `gamdel`, while `gpu_broyden_update` computes the GPU residual and `si` on device and publishes the scalar through `gpu_broyden_last_residual`. At the first split, row `29B`, GPU has `dev_valid=1`, `dev_idx=1`, and `dev_si == si == 2.602575932542095e-09`; with `siold=2.761531447958987e-09`, the unchanged policy correctly increases xmix from `0.20` to `0.22`. The CPU reference has `si=3.6590037666428543e-09` and `siold=2.7071465069639089e-09`, so the same policy resets/keeps xmix at `0.20`. The xmix decision is therefore current with the resident residual/si value rather than stale or missing. Forcing CPU xmix, overwriting si/siold, changing thresholds/growth/reset policy, or substituting CPU brout/brin/density/field mirrors would violate the HFB-227 contract as CPU trajectory substitution or row/convergence policy change. If small-D1S repair continues, the next owner must be the upstream resident residual/si producer feeding packed residual index `1`, not another xmix-decision patch. HFB-229 claims no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, publication readiness, or broad Gogny readiness."
+  },
   "latest_hfb228_evidence": {
     "metadata": "metadata/hfb228_fixed_point_transaction_trace.json",
     "classification": "small-D1S fixed-point transaction trace accepted; full resident graph not closed",
