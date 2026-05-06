@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-220",
-  "updated_utc": "2026-05-06T09:40:00Z",
+  "latest_issue": "HFB-221",
+  "updated_utc": "2026-05-06T10:02:00Z",
+  "latest_hfb221_evidence": {
+    "metadata": "metadata/hfb221_gamdel_brin_brout_transfer_owner_blocker.json",
+    "classification": "large-D1S gamdel brin/brout hot-loop transfer owner blocked by source/log evidence",
+    "summary": "HFB-221 makes no solver change and reruns no GPU validation because HFB-220 mirror-none logs and source inspection show no remaining iterative finite-range brin/brout host round trip in the revised large-D1S steady loop. The remaining `gamdel.brin_cpu_mix` is the one-time iteration-0 CPU pack/Broyden seed into resident `d_brin`; the steady loop uses device field, no pack fallback, no brout D2H, no brin H2D, and `gpu_broyden_update` on device brout/brin. The remaining `gamdel.brout_no_mixing` is a final no-mixing host refresh feeding host `brin=brout`; HFB-169 already removed the duplicate fallback final copy. A local HFB-221 patch would reopen the HFB-171/HFB-172 first-seed/final-reporting source-authority boundaries rather than remove hot-loop traffic. HFB-221 records a source-localized blocker and accepts no speedup, additional residency credit, default promotion, HFB-108 completion, broad publication readiness, or broad variant promotion."
+  },
   "latest_hfb220_evidence": {
     "metadata": "metadata/hfb220_large_d1s_density_reporting_transfer_owner.json",
     "classification": "guarded large-D1S mirror-none transfer reduction accepted; no default promotion",

@@ -989,6 +989,22 @@ only final/reporting density copies (`0.038 MiB/1x` each) plus previously classi
 This is transfer-reduction and correctness evidence for the revised large-D1S envelope, not a standalone timing-speedup,
 default-promotion, full 37-case HFB-108 completion, or broad publication-readiness claim.
 
+2026-05-06 HFB-221 large-D1S `gamdel` brin/brout transfer-owner blocker: tracked machine-readable evidence is in
+`metadata/hfb221_gamdel_brin_brout_transfer_owner_blocker.json`. HFB-221 makes no solver source change and runs no new GPU
+validation because source and HFB-220 log inspection reject the issue premise: after HFB-220 mirror-none, there is no
+remaining iterative finite-range brin/brout host round trip in the large-D1S steady loop. The Zr100/Sn120 mirror-none logs
+show only the one-time iteration-0 `gamdel.brin_cpu_mix` seed (`field_path=host`, `pack_fallback=yes`, `broyden=cpu`) and
+the final no-mixing `gamdel.brout_no_mixing` refresh; steady iterations report `field_path=device`, `pack_fallback=no`,
+`brout_d2h_for_cpu_mix=no`, `brin_h2d_after_cpu_mix=no`, and `broyden=gpu` (for example Zr100 iter 44 before final
+no-mixing and Sn120 iters 44/92 before final no-mixing). Source inspection matches the logs: the finite-range CPU-mix branch
+copies CPU `broyden_min` output into `Main_State%d_brin` only for the initial seed, the legal large-D1S path then uses
+`gpu_broyden_update` on device brout/brin, and the normal GPU `gamdel_gogny` path keeps packed Gogny contribution in
+`Main_State%d_brout` without host refresh. The remaining final `gamdel.brout_no_mixing` D2H feeds host `brin=brout` and
+final/reporting state; HFB-169 already removed the duplicate fallback final copy. HFB-221 therefore records a
+source-localized blocker rather than a patch: removing these labels safely would require a separate first-iteration
+field/Broyden seed owner or a separate final-output/no-mixing contract, not the requested large-D1S hot-loop transfer owner.
+No speedup, additional residency credit, default promotion, HFB-108 completion, or publication readiness is claimed.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

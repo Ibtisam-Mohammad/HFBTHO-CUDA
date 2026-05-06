@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-221",
+  "title": "Implement large-D1S resident gamdel brin/brout transfer owner",
+  "created_utc": "2026-05-06T10:02:00Z",
+  "classification": "large_d1s_gamdel_brin_brout_no_hot_loop_transfer_owner_blocked",
+  "source_changes": "none",
+  "gpu_validation_run": false,
+  "full_hfb108_campaign_run": false,
+  "default_promotion": false,
+  "hfb108_completion": false,
+  "publication_readiness": false,
+  "purpose": "Inspect the remaining HFB-220 one-shot `gamdel.brin_cpu_mix` and `gamdel.brout_no_mixing` labels and decide whether a bounded resident performance-owner patch is legal for the revised large-D1S stream4 envelope.",
+  "workspace_precheck": {
+    "git_status_short": "clean",
+    "head": "d5e67bf94ae5d7f8dfa64e3c9a3c1e4a4c73de5a"
+  },
+  "evidence_reviewed": [
+    {
+      "metadata": "metadata/hfb220_large_d1s_density_reporting_transfer_owner.json",
+      "classification": "current-source mirror-none large-D1S transfer evidence"
+    },
+    {
+      "metadata": "metadata/hfb171_final_brin_brout_boundary.json",
+      "classification": "prior source-path classification of `gamdel.brin_cpu_mix` and `gamdel.brout_no_mixing`"
+    },
+    {
+      "metadata": "metadata/hfb172_first_iteration_brin_seed_boundary.json",
+      "classification": "prior first-iteration brin seed source-authority classification"
+    },
+    {
+      "source": "code/src/hfbtho_solver.f90",
+      "classification": "finite-range pack, Broyden, no-mixing, and transfer audit labels"
+    },
+    {
+      "source": "code/src/hfbtho_gogny.f90",
+      "classification": "GPU finite-range field/pack path and authoritative device brout production"
+    }
+  ],
+  "hfb220_transfer_evidence": {
+    "zr100": {
+      "case": "zr100_n20_gogny_nocoul",
+      "rows": "46/46",
+      "elapsed_sec": 191.4,
+      "h2d_mib": 2.336,
+      "d2h_mib": 2.696,
+      "top_transfer_labels": [
+        "H2D gamdel.brin_cpu_mix 1 copy 2.154 MiB",
+        "D2H gamdel.brout_no_mixing 1 copy 2.154 MiB",
+        "D2H hfbdiag.alast_last_bound_metadata 9 copies 0.122 MiB"
+      ],
+      "run_log_markers": [
+        "gamdel_iter=0 field_path=host pack_fallback=yes brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=yes broyden=cpu",
+        "gamdel_iter=44 field_path=device pack_fallback=no brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=no broyden=gpu",
+        "gamdel_iter=44 field_path=device pack_fallback=no brout_d2h_for_cpu_mix=yes brin_h2d_after_cpu_mix=no broyden=cpu after final no-mixing D2H"
+      ]
+    },
+    "sn120": {
+      "case": "sn120_n20_gogny_data",
+      "manual_fresh_reference_rows": "94/94",
+      "elapsed_sec": 360.0,
+      "h2d_mib": 2.419,
+      "d2h_mib": 3.551,
+      "top_transfer_labels": [
+        "H2D gamdel.brin_cpu_mix 1 copy 2.198 MiB",
+        "D2H gamdel.brout_no_mixing 1 copy 2.198 MiB",
+        "D2H hfbdiag.alast_last_bound_metadata 69 copies 0.933 MiB"
+      ],
+      "run_log_markers": [
+        "gamdel_iter=0 field_path=host pack_fallback=yes brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=yes broyden=cpu",
+        "gamdel_iter=44 and gamdel_iter=92 field_path=device pack_fallback=no brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=no broyden=gpu during steady loop",
+        "gamdel_iter=92 field_path=device pack_fallback=no brout_d2h_for_cpu_mix=yes brin_h2d_after_cpu_mix=no broyden=cpu after final no-mixing D2H"
+      ]
+    },
+    "negative_hot_loop_search": {
+      "command": "rg over HFB-220 Zr100/Sn120 mirror-none run logs for steady-loop brout_d2h_for_cpu_mix=yes, brin_h2d_after_cpu_mix=yes, gamdel.brout_cpu_mix, gamdel.brout_cpu_fallback_mix, and gamdel.brout_no_mixing_fallback",
+      "result": "No iterative steady-loop brin/brout host round-trip labels were found. The only H2D brin transfer is iteration 0, and the only full D2H brout transfer is the final no-mixing refresh."
+    }
+  },
+  "source_path_findings": {
+    "first_iteration_seed": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "13631-13664",
+      "source_summary": "The finite-range CPU-mix branch runs CPU `broyden_min(...)`, allocates `Main_State%d_brin` if needed, copies host `brin` H2D with label `gamdel.brin_cpu_mix`, then marks resident brin ready.",
+      "contract_implication": "The remaining `gamdel.brin_cpu_mix` is the one-time handoff from CPU-owned first-iteration pack/Broyden state into resident `d_brin`. HFB-172 already classified this as requiring a broader first-iteration field/Broyden owner; suppressing the copy locally would substitute a host-derived brin or bypass the source-authority gate."
+    },
+    "steady_loop_device_broyden": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "13677-13715",
+      "source_summary": "When the legal large-D1S gate is satisfied, `gpu_broyden_update(...)` consumes `Main_State%d_brout` and `Main_State%d_brin` on device and marks brin ready. In HFB-220 logs this is the steady-loop path.",
+      "contract_implication": "The expected HFB-221 speedup mechanism, removing iterative brin/brout round trips around finite-range residual production, is already achieved for the revised large-D1S mirror-none path."
+    },
+    "device_brout_production": {
+      "path": "code/src/hfbtho_gogny.f90",
+      "lines": "846-885",
+      "source_summary": "The normal GPU finite-range path keeps packed Gogny contribution in `Main_State%d_brout`; host brout is not refreshed on the normal path.",
+      "contract_implication": "There is no missing resident `brout` producer in the large-D1S steady loop. The remaining final D2H is not needed for iterative field/residual ownership."
+    },
+    "final_no_mixing_refresh": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "13187-13194 and 13724-13739",
+      "source_summary": "Before the no-mixing branch, if `DoMixing` is false and the pack was not a CPU fallback, device `brout` is copied D2H with label `gamdel.brout_no_mixing`, then host code executes `brin=brout` and marks device brin dirty.",
+      "contract_implication": "The remaining `gamdel.brout_no_mixing` is a final host/reporting refresh. Removing it safely would require a final-output/no-mixing source-authority contract, not the HFB-221 finite-range hot-loop owner."
+    },
+    "duplicate_fallback_guard": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "13724-13739",
+      "source_summary": "The fallback `gamdel.brout_no_mixing_fallback` D2H is guarded by `brout_d2h_for_cpu_mix`; HFB-169 already removed the duplicate final copy.",
+      "contract_implication": "There is no duplicate final brout D2H left to remove in HFB-221."
+    }
+  },
+  "decision": {
+    "outcome": "source_localized_blocker",
+    "classification": "no_legal_hfb221_hot_loop_patch",
+    "reason": "HFB-221's premise of remaining iterative finite-range brin/brout host round trips is not present in the current HFB-220 mirror-none validation. The steady large-D1S loop already uses device field, no pack fallback, no brout D2H, no brin H2D, and GPU Broyden. The remaining labels are the one-time initial CPU seed and final no-mixing host refresh previously classified by HFB-171/HFB-172. A local patch would either reopen a classified first-iteration seed boundary or suppress a final host/reporting refresh without a final-output contract.",
+    "implementation_patch_attempted": false,
+    "gpu_validation_rerun": false,
+    "speedup_claim": false,
+    "additional_residency_credit": false,
+    "hfb108_progress": false
+  },
+  "safe_next_targets": [
+    "If governance wants to continue large-D1S performance work, target the remaining repeated Sn120 `hfbdiag.alast_last_bound_metadata` D2H label, because it is still iterative and not already classified as final-only.",
+    "A separate first-iteration resident field/Broyden seed owner may be created only if the one-shot seed is worth a broader source-authority change.",
+    "A separate final host-output/no-mixing contract may be created only if final reporting consumers are mapped and the policy explicitly allows the final host `brin=brout` refresh to remain device-owned or delayed."
+  ],
+  "validation": [
+    {
+      "cmd": "git status --short && git rev-parse HEAD",
+      "result": "clean workspace at d5e67bf94ae5d7f8dfa64e3c9a3c1e4a4c73de5a before evidence edits"
+    },
+    {
+      "cmd": "sed/rg inspection of HFB-220/HFB-171/HFB-172 metadata, HFB-220 transfer summaries/run logs, code/src/hfbtho_solver.f90, and code/src/hfbtho_gogny.f90",
+      "result": "completed; source-localized blocker recorded"
+    }
+  ]
+}
