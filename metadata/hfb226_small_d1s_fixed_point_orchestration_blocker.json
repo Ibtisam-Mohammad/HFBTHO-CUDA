@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-226",
+  "title": "Implement small-D1S resident fixed-point loop orchestration owner",
+  "created_utc": "2026-05-06T11:05:00Z",
+  "classification": "methodology_blocker_full_fixed_point_owner_not_legal_as_bounded_patch",
+  "source_changes": "none",
+  "gpu_validation_run": false,
+  "full_hfb108_campaign_run": false,
+  "case": "cr50_d1s_n08_nocoul",
+  "requested_owner": {
+    "target": "default-off resident fixed-point step owner carrying state coherently across HFBdiag brin/ala, QP/scalar publication, expect/densit, field/gamdel brout(1), xmix si/siold, and Broyden next-brin",
+    "expected_mechanism": "remove or materially reduce host-owned iterative density/feedback mirrors and CPU/GPU round trips while preserving CPU-compatible convergence and observables",
+    "smallest_gate_if_implemented": "serialized cr50_d1s_n08_nocoul CPU/GPU audit with strict rows, first diff/tail behavior, final observables/components, convergence, timing, memory, H2D/D2H, and fatal/NaN/CUDA/cuSOLVER marker scan"
+  },
+  "inputs": [
+    "metadata/hfb225_small_d1s_cross_trajectory_feedback_blocker.json",
+    "metadata/hfb224_small_d1s_piu_feedback_owner_blocker.json",
+    "metadata/hfb216_small_d1s_scalar_trajectory_blocker.json",
+    "metadata/hfb217_hfb108_small_d1s_row_tail_policy.json",
+    "metadata/hfb127_row_tail_publication_boundary_review.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json",
+    "code/src/hfbtho_solver.f90"
+  ],
+  "exact_orchestration_boundary": {
+    "path": "code/src/hfbtho_solver.f90",
+    "lines": "1771-2017",
+    "stages": [
+      {
+        "stage": "brin ownership before HFBdiag",
+        "lines": "1774-1794",
+        "contract": "Device brin is reused only when gpu_state_brin_is_ready(); otherwise host brin is uploaded."
+      },
+      {
+        "stage": "HFBdiag current-lambda/QP solve",
+        "lines": "1798-1804 and 3043-3071",
+        "contract": "hfbdiag consumes current brin and ala, resets sumnz, derives sitest from previous si, and republishes QP/scalar metadata."
+      },
+      {
+        "stage": "density/field/residual construction",
+        "lines": "1844-1894 and 16095-16150",
+        "contract": "expect/densit consumes QP state, field consumes density, and gamdel forms brout/residual."
+      },
+      {
+        "stage": "row-tail xmix controller",
+        "lines": "1910-1963",
+        "contract": "xmix changes based on si versus siold. HFB-117/HFB-127 localized the first visible row-tail split to packed residual index 1 feeding this controller."
+      },
+      {
+        "stage": "Broyden and next brin",
+        "lines": "1893-2017",
+        "contract": "gamdel/Broyden produce next brin and residency markers, making the next HFBdiag input part of the same nonlinear trajectory."
+      }
+    ],
+    "blocking_seam": "There is no single subroutine boundary where a resident fixed-point step can be inserted without owning convergence semantics. The seam is the entire nonlinear iteration contract from current brin/ala through residual/xmix/Broyden back to next brin."
+  },
+  "why_not_implementation": {
+    "hfb225_basis": "HFB-225 already showed the requested current-lambda/QP-density feedback owner spans the complete fixed-point loop and no local resident producer remains after HFB-127/HFB-216/HFB-224.",
+    "source_authority_problem": "A default-off owner that changes brin, ala, QP metadata, density, brout, si/siold, or Broyden in isolation changes the CPU convergence trajectory or substitutes CPU state, rather than preserving a first-authoritative resident trajectory.",
+    "validation_problem": "Strict row parity would be the first acceptance condition, but the implementation would be defining a new nonlinear trajectory. Without an explicit methodology contract for row-tail equivalence, any row repair risks becoming a convergence/row-policy patch."
+  },
+  "rejected_patch_shapes": [
+    "wrap one iteration in a resident mode while leaving CPU ala/siold/xmix as authoritative",
+    "force device brin ready or skip host mirrors without owning all downstream consumers",
+    "substitute CPU current-lambda/QP/density tuples into the device path",
+    "restore host allhfb or broad full-column QP D2H",
+    "change xmix, si, siold, epsi, row tolerance, or row energy policy",
+    "re-enable HFBTHO_HFB113_SMALL_GOGNY_EXPECT",
+    "claim clean final observables/components as promotion",
+    "label suppression without transfer ownership"
+  ],
+  "methodology_decision_required": {
+    "decision": "Authorize or reject a full nonlinear resident fixed-point redesign methodology before further implementation.",
+    "required_contract": [
+      "which state is first-authoritative at each step: brin, ala/alast, QP metadata, density, field, brout, si/siold, xmix, Broyden history, and next brin",
+      "how CPU-compatible convergence is defined for near-floor row-tail trajectories",
+      "whether strict row parity must be bitwise trajectory-equivalent or whether an explicit reviewed row-tail policy is allowed",
+      "which host mirrors may remain reporting-only and which must be eliminated for residency",
+      "how the design avoids host allhfb, broad full-column QP D2H, CPU tuple substitution, row-energy patches, and convergence patches"
+    ],
+    "smallest_future_worker_after_decision": "A design issue, not a direct implementation patch, should specify the full fixed-point state graph and first-authoritative ownership boundaries before any source change is attempted."
+  },
+  "validation": {
+    "not_run": "No source patch was made, so build and serialized GPU validation would only rerun known HFB-127/HFB-216/HFB-224/HFB-225 row-tail rejection without testing a new implementation.",
+    "if_future_design_is_authorized": [
+      "git diff --check",
+      "make -C code/src all USE_GPU=1 -B",
+      "python3 tools/test_gogny_planner_profiles.py",
+      "python3 tools/test_gogny_validation_hygiene.py",
+      "fresh cr50_d1s_n08_nocoul CPU reference",
+      "serialized default-off GPU candidate through tools/gpu_serial_run.py",
+      "strict rows, first diff/tail, final observables/components, finite-range direct/exchange/total/pairing, convergence behavior, timing, memory, H2D/D2H, residency markers, and fatal/NaN/CUDA/cuSOLVER scan"
+    ]
+  },
+  "outcome": {
+    "implementation_attempted": false,
+    "accepted_patch": false,
+    "exact_blocker": "missing methodology/source-authority contract for full nonlinear fixed-point loop ownership",
+    "hfb108_status": "remains Blocked under HFB-117/HFB-217 policy",
+    "default_promotion_claim": false,
+    "speedup_claim": false,
+    "publication_readiness_claim": false
+  },
+  "commands": [
+    "git status --short",
+    "git rev-parse HEAD",
+    "python3 -m json.tool metadata/hfb225_small_d1s_cross_trajectory_feedback_blocker.json",
+    "python3 -m json.tool metadata/hfb224_small_d1s_piu_feedback_owner_blocker.json",
+    "nl -ba code/src/hfbtho_solver.f90 | sed -n '1760,1845p;1845,1935p;1935,2025p;2025,2045p'",
+    "nl -ba code/src/hfbtho_solver.f90 | sed -n '3040,3075p;5810,5865p;6230,6250p;6450,6490p;6560,6705p'",
+    "nl -ba code/src/hfbtho_solver.f90 | sed -n '14580,14625p;16090,16150p;16150,16210p'"
+  ]
+}

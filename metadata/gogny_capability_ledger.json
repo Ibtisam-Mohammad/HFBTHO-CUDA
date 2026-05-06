@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-225",
-  "updated_utc": "2026-05-06T10:55:00Z",
+  "latest_issue": "HFB-226",
+  "updated_utc": "2026-05-06T11:10:00Z",
+  "latest_hfb226_evidence": {
+    "metadata": "metadata/hfb226_small_d1s_fixed_point_orchestration_blocker.json",
+    "classification": "small-D1S fixed-point loop orchestration owner blocked pending methodology/source-authority decision",
+    "summary": "HFB-226 makes no solver change and runs no GPU validation because the requested resident fixed-point step owner is not a legally bounded implementation patch under the current source-authority contract. Source inspection localizes the exact boundary to the whole nonlinear iteration loop in `code/src/hfbtho_solver.f90`: brin ownership before HFBdiag, HFBdiag brin/ala consumption and QP/scalar publication, expect/densit density construction, field/gamdel brout(1), xmix si/siold row-tail control, Broyden history/update, and next-brin readiness. HFB-225 already showed local current-lambda/QP-density ownership collapses into this full loop, and HFB-117/HFB-127/HFB-216/HFB-224 reject the local scalar, HFBdiag metadata, brin input, density/piu, local field, finite-range/Gogny, and Broyden repair hypotheses. A direct patch would either substitute CPU trajectory state, restore forbidden host allhfb/broad QP D2H, or change row/convergence policy. HFB-226 therefore records a methodology blocker: future work must first authorize a full nonlinear resident fixed-point redesign defining first-authoritative ownership for brin, ala/alast, QP metadata, density, field, brout, si/siold, xmix, Broyden history, and near-floor row-tail equivalence. HFB-226 claims no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, publication readiness, or broad Gogny readiness."
+  },
   "latest_hfb225_evidence": {
     "metadata": "metadata/hfb225_small_d1s_cross_trajectory_feedback_blocker.json",
     "classification": "small-D1S current-lambda/QP-density feedback owner blocked as full nonlinear trajectory boundary",

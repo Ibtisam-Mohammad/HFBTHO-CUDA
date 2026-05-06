@@ -1077,6 +1077,21 @@ HFBdiag solve inputs, current-lambda history, pn/eigen metadata publication, par
 feedback, xmix/Broyden decisions, and row-tail policy across iterations `27-30`. HFB-225 records this blocker and accepts no
 strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, or publication readiness.
 
+2026-05-06 HFB-226 small-D1S resident fixed-point loop orchestration blocker: tracked machine-readable evidence is in
+`metadata/hfb226_small_d1s_fixed_point_orchestration_blocker.json`. HFB-226 makes no solver source change and runs no GPU
+validation because the requested default-off resident fixed-point step owner is not a legally bounded patch under the current
+source-authority contract. Source inspection localizes the exact boundary to the complete nonlinear iteration loop in
+`code/src/hfbtho_solver.f90`: brin ownership before HFBdiag, HFBdiag `brin`/`ala` consumption and QP/scalar publication,
+`expect/densit` density construction, `field/gamdel` `brout(1)`, xmix `si`/`siold` row-tail control, Broyden history/update,
+and next-`brin` readiness. HFB-225 already showed local current-lambda/QP-density ownership collapses into this full loop,
+and HFB-117/HFB-127/HFB-216/HFB-224 reject the local scalar, HFBdiag metadata, brin input, density/piu, local field,
+finite-range/Gogny, and Broyden repair hypotheses. A direct HFB-226 patch would substitute CPU trajectory state, restore
+forbidden host `allhfb` or broad QP D2H, or change row/convergence policy. The next safe step is therefore a methodology
+decision or design issue for a full nonlinear resident fixed-point redesign that defines first-authoritative ownership for
+`brin`, `ala/alast`, QP metadata, density, field, `brout`, `si/siold`, xmix, Broyden history, and near-floor row-tail
+equivalence. HFB-226 records this blocker and accepts no strict-row repair, transfer reduction, speedup, default promotion,
+HFB-108 completion, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
