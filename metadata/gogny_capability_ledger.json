@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-229",
-  "updated_utc": "2026-05-06T11:18:26Z",
+  "latest_issue": "HFB-230",
+  "updated_utc": "2026-05-06T11:25:31Z",
+  "latest_hfb230_evidence": {
+    "metadata": "metadata/hfb230_residual_si_producer_blocker.json",
+    "classification": "small-D1S residual/si producer rejected as local owner; split is upstream brout trajectory",
+    "summary": "HFB-230 makes no solver change and runs no new GPU validation because source inspection and existing HFB-117/HFB-127/HFB-228/HFB-229 evidence close the local residual/si repair hypothesis. The resident si scalar is produced in `gpu_broyden_update` by device residual `d_brout -= d_brin`, `cublasIdamax`, and a single scalar copyback; HFB-229 showed that scalar is valid and consumed by xmix. HFB-117 already localized packed residual index `1` one step upstream: at iteration `29`, CPU residual is `3.6590037666428543e-09` while GPU residual is `2.590326175777591e-09`, dominated by GPU-minus-CPU `brout(1)=-1.274159444619727e-09` with smaller `brin(1)=-2.0548185375446337e-10`. Existing HFB-117/HFB-127 evidence rejects max-index selection, Broyden arithmetic, same-state local pack, same-state finite-range/Gogny accumulation, sampled HFBdiag metadata extraction, and sampled brin-publication repairs. A local residual/si patch would therefore change residual/max-selection/convergence policy or substitute CPU brout/brin/si, both forbidden by HFB-227. Under the current source-authority contract there is no safe implementation owner narrower than the full nonlinear fixed-point trajectory. HFB-230 claims no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, publication readiness, or broad Gogny readiness."
+  },
   "latest_hfb229_evidence": {
     "metadata": "metadata/hfb229_xmix_decision_owner_blocker.json",
     "classification": "small-D1S xmix decision owner rejected; first divergent producer is upstream residual/si",

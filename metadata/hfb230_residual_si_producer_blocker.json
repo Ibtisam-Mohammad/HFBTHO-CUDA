@@ -1,0 +1,145 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-230",
+  "title": "Implement small-D1S resident residual/si producer for packed index 1",
+  "created_utc": "2026-05-06T11:25:31Z",
+  "classification": "resident_residual_si_local_owner_rejected_upstream_brout_trajectory_boundary",
+  "source_changes": "none",
+  "gpu_validation_run": false,
+  "full_hfb108_campaign_run": false,
+  "case": "cr50_d1s_n08_nocoul",
+  "starting_commit": "30719e8b97456d8896aa904aaecbc16489a6bcb1",
+  "inputs": [
+    "metadata/hfb229_xmix_decision_owner_blocker.json",
+    "metadata/hfb228_fixed_point_transaction_trace.json",
+    "metadata/hfb227_small_d1s_fixed_point_source_authority_contract.json",
+    "metadata/hfb117_small_d1s_residual_point_trace.json",
+    "metadata/hfb127_small_d1s_brout_producer_split.json",
+    "metadata/hfb127_qp_solver_shadow_trace.json",
+    "metadata/hfb127_brin_weighted_trace.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json",
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_gogny.f90",
+    "code/src/hfbtho_gpu_kernels.cu"
+  ],
+  "requested_owner": {
+    "target": "resident residual/si producer feeding packed residual index 1 before the row 29B xmix decision",
+    "allowed_only_if": "A source-authoritative repair can be made without CPU trajectory substitution, row/convergence policy changes, host allhfb, broad full-column QP D2H, or CPU density/field/brout/brin mirror substitution."
+  },
+  "source_inspection": {
+    "residual_si_scalar_producer": {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "lines": "1451-1470",
+      "summary": "gpu_broyden_update computes the resident residual in place with d_vout -= d_vin, selects the max residual with cublasIdamax, copies only that scalar to host as si, and records gpu_broyden_last_residual. There is no alternate local policy or stale host mirror in this producer."
+    },
+    "resident_broyden_handoff": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "13810-13876",
+      "summary": "The finite-range GPU Broyden path is allowed only when fields are device-authoritative, no CPU pack fallback ran, HFBdiag GPU is enabled, no WEL/blocking/constraints/temperature exclusions apply, and d_brin is ready. It then calls gpu_broyden_update on Main_State%d_brout and Main_State%d_brin and marks d_brin ready for the next iteration."
+    },
+    "local_and_gogny_brout_producers": {
+      "paths": [
+        "code/src/hfbtho_solver.f90:12984-12999",
+        "code/src/hfbtho_solver.f90:13120-13158",
+        "code/src/hfbtho_solver.f90:13323-13333",
+        "code/src/hfbtho_gogny.f90:875-882",
+        "code/src/hfbtho_gpu_kernels.cu:726-742"
+      ],
+      "summary": "d_brout(1) is built by the resident local Skyrme pack plus finite-range Gogny accumulation before GPU Broyden. Existing HFB-117/HFB-127 same-state traces already reject gross local-pack, finite-range formula/indexing, max-index, and Broyden arithmetic as the first divergent producer."
+    },
+    "residual_point_trace": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "14014-14165",
+      "summary": "The existing default-off HFBTHO_GOGNY_RESIDUAL_POINT_TRACE reports brout, brin, and residual for packed index 1 at producer boundaries. It already localized the first split before Broyden."
+    }
+  },
+  "prior_residual_evidence": {
+    "hfb117_residual_point": {
+      "metadata": "metadata/hfb117_small_d1s_residual_point_trace.json",
+      "packed_index": 1,
+      "lane": "n_ph",
+      "block": 1,
+      "n1": 1,
+      "n2": 1,
+      "branch": "same_up",
+      "iteration_29": {
+        "cpu_brout": -55.36527695931093,
+        "cpu_brin": -55.365276962969936,
+        "cpu_residual": 3.6590037666428543e-9,
+        "gpu_brout": -55.36527696058509,
+        "gpu_brin": -55.36527696317542,
+        "gpu_residual": 2.590326175777591e-9,
+        "gpu_minus_cpu_brout": -1.274159444619727e-9,
+        "gpu_minus_cpu_brin": -2.0548185375446337e-10,
+        "gpu_minus_cpu_residual": -1.0686775908652635e-9
+      },
+      "interpretation": "The row 29B residual split is dominated by brout(1) drift before Broyden, with a smaller brin drift. This places the first useful owner upstream of residual subtraction/Idamax."
+    },
+    "same_state_exclusions": {
+      "local_pack_brpack_max_delta": 3.552714e-13,
+      "gamma_g_dir_max_delta": 5.968558980384842e-13,
+      "gamma_g_exc_max_delta": 3.4638958368304884e-14,
+      "delta_g_dir_max_delta": 6.661338147750939e-16,
+      "brout_after_gogny_max_delta": 5.826450433232822e-13,
+      "interpretation": "The emitted same-state discriminator records reject local pack, finite-range formula/indexing, and same-state Gogny accumulation as the first source of the cross-trajectory row-tail split."
+    },
+    "hfb127_same_input_exclusions": {
+      "qp_solver_shadow": "CPU DSYEVD shadow of the exact resident device brin block reproduces device HFBdiag pn/eigen metadata to roundoff across sampled records.",
+      "brin_weighted_trace": "CPU-run host brin and GPU-run resident device brin agree at aggregate, position-weighted, and selected-value levels for matched records.",
+      "interpretation": "Existing evidence rejects a local HFBdiag metadata extraction or sampled brin-input publication repair for the same residual lane."
+    },
+    "hfb228_hfb229_link": "HFB-228/HFB-229 show the xmix row split consumes the resident device-produced si correctly; at row 29B the wrong xmix value is a consequence of the divergent residual/si, not stale xmix state."
+  },
+  "why_not_implementation": {
+    "residual_arithmetic_is_not_the_owner": "The residual/si producer does exactly d_brout - d_brin followed by max-absolute selection. Replacing that arithmetic or forcing the selected scalar would be a row/convergence policy patch or CPU trajectory substitution, not a source-authoritative repair.",
+    "brout_1_is_cross_trajectory": "HFB-117 shows the residual split is dominated by brout(1), but same-state local pack and Gogny accumulation are roundoff-clean. Therefore the mismatch is produced by the iterative state trajectory feeding brout, not by one bounded brout formula or pack geometry defect.",
+    "brin_1_is_not_a_local_patch": "The smaller brin(1) drift is the previous transaction's Broyden output and HFB-127/HFB-228 reject same-input Broyden and sampled brin-publication repairs. A local brin overwrite would violate HFB-227 as CPU mirror substitution.",
+    "full_transaction_contract_not_satisfied": "HFB-227 allows resident changes only when the complete nonlinear fixed-point package is owned. HFB-228 proves the graph is not closed and HFB-229 proves xmix is already consuming resident si, so HFB-230 cannot legally repair residual/si in isolation."
+  },
+  "rejected_patch_shapes": [
+    "modify cublasIdamax selection, residual sign, residual scaling, or si assignment",
+    "copy CPU brout(1), brin(1), residual, or si into the device path",
+    "force d_brout(1) or d_brin(1) to CPU trace values before gpu_broyden_update",
+    "change xmix, siold, row-tail tolerance, row energy, or convergence policy",
+    "restore host allhfb or broad full-column QP D2H as an authoritative source",
+    "patch local Skyrme/Gogny pack formulas despite same-state roundoff evidence",
+    "claim clean final observables/components while strict rows still reject"
+  ],
+  "next_path": {
+    "implementation_safe_next_owner": "none under the current HFB-227 contract for a local residual/si producer",
+    "if_work_continues": "A governance or methodology issue must either authorize a larger full fixed-point transaction redesign that co-owns brin, ala/current-lambda, QP metadata, density, field, brout, residual/si, xmix, Broyden history, and next brin, or explicitly keep the small-D1S near-floor row-tail boundary excluded from promotion evidence.",
+    "optional_diagnostic_only_if_requested": "A one-record elementwise dump for the worst row-tail block could test whether the existing weighted brin evidence missed a hidden element, but it would be diagnostic evidence rather than a residual/si repair."
+  },
+  "validation": {
+    "not_run": "No source or arithmetic change was made. Re-running Cr50 validation would only reproduce the HFB-228/HFB-229 strict-row rejection without testing a new implementation.",
+    "artifact_checks": [
+      "python3 -m json.tool metadata/hfb230_residual_si_producer_blocker.json",
+      "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "git diff --check"
+    ]
+  },
+  "outcome": {
+    "implementation_attempted": false,
+    "accepted_patch": false,
+    "strict_rows_clean": false,
+    "exact_blocker": "packed-index-1 resident residual/si is a correct local subtraction and max-selection over an already divergent d_brout/d_brin trajectory; the first repairable owner is not local under the HFB-227 contract",
+    "hfb108_status": "remains Blocked under HFB-117/HFB-217 policy",
+    "default_promotion_claim": false,
+    "speedup_claim": false,
+    "publication_readiness_claim": false
+  },
+  "commands": [
+    "git status --short && git rev-parse HEAD",
+    "python3 -m json.tool metadata/hfb229_xmix_decision_owner_blocker.json | sed -n '1,260p'",
+    "python3 -m json.tool metadata/hfb228_fixed_point_transaction_trace.json | sed -n '1,260p'",
+    "nl -ba code/src/hfbtho_solver.f90 | sed -n '2040,2185p;13880,13945p'",
+    "nl -ba code/src/hfbtho_gpu_kernels.cu | sed -n '1450,1515p;1515,1585p'",
+    "nl -ba code/src/hfbtho_solver.f90 | sed -n '12158,12280p;12840,13020p;13100,13175p;13310,13450p'",
+    "nl -ba code/src/hfbtho_gogny.f90 | sed -n '740,910p;1308,1340p'",
+    "nl -ba code/src/hfbtho_gpu_kernels.cu | sed -n '640,780p'",
+    "python3 -m json.tool metadata/hfb117_small_d1s_residual_point_trace.json | sed -n '1,220p'",
+    "python3 -m json.tool metadata/hfb127_qp_solver_shadow_trace.json | sed -n '1,220p'",
+    "python3 -m json.tool metadata/hfb127_brin_weighted_trace.json | sed -n '1,220p'"
+  ]
+}
