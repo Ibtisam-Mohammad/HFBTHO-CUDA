@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-216",
+  "title": "Implement small-D1S HFBdiag scalar trajectory owner",
+  "created_utc": "2026-05-06T08:25:00Z",
+  "classification": "source_localized_blocker_no_legal_local_repair",
+  "solver_or_gpu_validation_run": false,
+  "source_changes": "none",
+  "case": "cr50_d1s_n08_nocoul",
+  "scope_result": {
+    "requested_owner": "small-D1S HFBdiag scalar/current-lambda trajectory before density construction",
+    "targeted_boundary": {
+      "residual_packed_index": 1,
+      "residual_kind": "n_ph block 1 n1=n2=1 same_up",
+      "sample_window": "iterations 27-30",
+      "dominant_blocks_from_hfb127": "ordinary proton blocks 2, 4, 6, and 8"
+    },
+    "outcome": "blocked",
+    "reason": "The HFB-127 evidence chain and current source show no legal bounded local producer repair under HFB-216 constraints. The apparent per-block pn/eigen split is a cross-trajectory near-floor row-tail difference, while same-input HFBdiag metadata and resident brin inputs have already been shown roundoff-clean."
+  },
+  "inputs": [
+    "metadata/hfb127_row_tail_publication_boundary_review.json",
+    "metadata/hfb127_qp_reduction_allblocks_trace.json",
+    "metadata/hfb127_qp_scalar_value_trace.json",
+    "metadata/hfb127_qp_producer_trace.json",
+    "metadata/hfb127_qp_solver_shadow_trace.json",
+    "metadata/hfb127_brin_weighted_trace.json",
+    "metadata/hfb108_publication_preflight_rejection.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json",
+    "code/src/hfbtho_solver.f90"
+  ],
+  "evidence_review": {
+    "hfb127_allblocks_trace": {
+      "classification": "all-block QP scalar accounting closes post-fill sum_pn accounting",
+      "suggested_next_owner": "per-block resident pn/eigen metadata producer for ordinary proton blocks 2, 4, 6, and 8",
+      "key_values": {
+        "iteration_30_proton_inner_20_scalar_sum_pn_delta": 6.245048922437491e-10,
+        "iteration_30_proton_inner_20_block_sum_delta": 6.244982806150004e-10,
+        "iteration_30_proton_inner_20_residual": -6.6116287486919e-15,
+        "top_blocks": [
+          {
+            "ib": 8,
+            "delta_sum_pn": 2.1318413701010286e-10
+          },
+          {
+            "ib": 6,
+            "delta_sum_pn": 1.624309575731786e-10
+          },
+          {
+            "ib": 4,
+            "delta_sum_pn": 1.2936474114155772e-10
+          },
+          {
+            "ib": 2,
+            "delta_sum_pn": 1.1147838208103167e-10
+          }
+        ]
+      },
+      "hfb216_interpretation": "This localizes accounting to per-block metadata in cross-run traces, but does not by itself identify a wrong same-input device producer."
+    },
+    "hfb127_solver_shadow": {
+      "classification": "same-input CPU DSYEVD shadow reproduces resident device HFBdiag pn/eigen metadata",
+      "max_abs_pn_delta_max": 3.1030733538273125e-14,
+      "max_abs_eval_delta_max": 2.5579538487363607e-13,
+      "records": 704,
+      "hfb216_interpretation": "cuSOLVER/device metadata extraction for the exact resident brin matrix is not a legal repair target."
+    },
+    "hfb127_brin_weighted": {
+      "classification": "CPU-run host brin and GPU-run resident device brin match at position-weighted checksum and selected-value levels",
+      "matched_records": 1360,
+      "max_weighted_relative_delta": "about 8e-12 to 1.2e-11",
+      "hfb216_interpretation": "hidden aggregate or weighted brin input drift is not a legal repair target for the sampled blocks."
+    },
+    "hfb127_boundary_review": {
+      "classification": "small-D1S row-tail reviewed non-promoted boundary",
+      "strict_rows_repaired": false,
+      "final_observable_component_clean": true,
+      "hfb108_gate": "HFB-108 remains blocked unless its publication envelope explicitly excludes this boundary or a later issue repairs strict rows."
+    }
+  },
+  "source_inspection": {
+    "hfbdiag_inner_loop": "code/src/hfbtho_solver.f90 initializes `al=ala(it)` and `al_ref_hfb=al`, zeroes `sumnz`, and marks scalar metadata dirty at HFBdiag inner-loop entry.",
+    "metadata_summary": "The metadata-only device path calls `gpu_qp_static_zero_temp_metadata` to publish aggregate pn/eigen metadata, then sets `sumnz=two*gpu_sum_pn-tz(it)` and marks scalar metadata ready.",
+    "trace_publication": "Existing `GOGNY_QP_REDUCTION_BLOCK`, `GOGNY_QP_SCALAR_VALUE_TRACE`, `GOGNY_QP_PRODUCER_BLOCK`, `GOGNY_QP_BRIN_WEIGHTED`, and `GOGNY_QP_SOLVER_SHADOW` markers already cover the requested scalar/current-lambda window.",
+    "alambda": "The CPU and GPU ALambda routines consume the already-published scalar/eigen metadata and current `al`; changing them locally would be a row-policy/convergence patch or a new methodology decision rather than a bounded resident producer repair."
+  },
+  "rejected_repairs": [
+    "device HFBdiag metadata extraction for the exact resident brin matrix",
+    "brin input synchronization, aggregate checksum, or position-weighted checksum repair",
+    "scalar aggregation repair",
+    "density construction or density mirror repair",
+    "local EDF, finite-range/Gogny, Broyden, row-energy, or convergence patch",
+    "HFBTHO_HFB113_SMALL_GOGNY_EXPECT re-enable",
+    "host allhfb",
+    "broad full-column QP D2H",
+    "CPU density or field mirror substitution",
+    "clean final observables/components as promotion evidence"
+  ],
+  "next_issue": {
+    "identifier": "HFB-217",
+    "linear_id": "5a0b6ec8-ac21-4988-8ffe-532f021f6aa4",
+    "title": "Governance decision: choose HFB-108 small-D1S row-tail path",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-217/governance-decision-choose-hfb-108-small-d1s-row-tail-path",
+    "state": "Ready",
+    "purpose": "Choose whether to authorize one final one-record full element dump, define a publication-envelope policy for the reviewed near-floor row-tail boundary, or keep HFB-108 blocked and route elsewhere."
+  },
+  "accepted_claims": {
+    "strict_rows": false,
+    "speedup": false,
+    "default_promotion": false,
+    "hfb108_completion": false,
+    "publication_readiness": false,
+    "broad_gogny_readiness": false
+  },
+  "commands": [
+    "git status --short && git rev-parse HEAD",
+    "sed -n '1,220p' metadata/hfb127_row_tail_publication_boundary_review.json",
+    "sed -n '1,220p' metadata/hfb127_qp_reduction_allblocks_trace.json",
+    "sed -n '1,220p' metadata/hfb127_qp_solver_shadow_trace.json",
+    "sed -n '1,180p' metadata/hfb127_brin_weighted_trace.json",
+    "rg -n \"GOGNY_QP_(SCALAR_VALUE|REDUCTION|PRODUCER|SOLVER_SHADOW|BRIN_WEIGHTED)|HFBTHO_GOGNY_QP|ALambda|sum_pn|sumnz|raw_sumnz|ala_before|al_ref\" code/src/hfbtho_solver.f90 code/src/hfbtho_utilities.f90 code/src/hfbtho_gpu*.f90 code/src/*.cu",
+    "sed -n '3040,3075p' code/src/hfbtho_solver.f90",
+    "sed -n '5310,5395p' code/src/hfbtho_solver.f90",
+    "sed -n '5810,5865p' code/src/hfbtho_solver.f90",
+    "sed -n '6330,6490p' code/src/hfbtho_solver.f90",
+    "sed -n '7360,7725p' code/src/hfbtho_solver.f90",
+    "sed -n '7741,7998p' code/src/hfbtho_solver.f90",
+    "Linear issueCreate for HFB-217"
+  ]
+}

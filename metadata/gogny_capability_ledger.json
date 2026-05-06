@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-215",
-  "updated_utc": "2026-05-06T08:05:00Z",
+  "latest_issue": "HFB-216",
+  "updated_utc": "2026-05-06T08:25:00Z",
+  "latest_hfb216_evidence": {
+    "metadata": "metadata/hfb216_small_d1s_scalar_trajectory_blocker.json",
+    "classification": "small-D1S HFBdiag scalar/current-lambda local repair blocked by existing same-input evidence",
+    "summary": "HFB-216 is source-localization evidence only. It makes no solver change and runs no GPU validation. The requested Cr50 small-D1S HFBdiag scalar/current-lambda owner cannot be repaired legally as a bounded local producer under current constraints. HFB-127 all-block accounting pointed cross-run scalar drift into per-block resident pn/eigen metadata for ordinary proton blocks 2/4/6/8, but later HFB-127 evidence already closes the same-input local repair targets: CPU DSYEVD shadow of the exact resident device brin matrix reproduces device HFBdiag pn/eigen metadata to roundoff (`max_pn_delta_max=3.103e-14`, `max_eval_delta_max=2.558e-13`, 704 records), and the brin-weighted trace shows CPU-run host brin and GPU-run resident device brin agree at aggregate, position-weighted, and selected-value levels across 1360 matched records. Source inspection confirms scalar metadata summary and ALambda/current-lambda stages consume already-published HFBdiag metadata and current `al`; changing them locally would be a row-policy/convergence patch, CPU-source substitution, broad QP D2H restoration, or final-observable-only promotion claim. HFB-216 keeps HFB-108 blocked, accepts no strict-row/speedup/default/publication claim, and created HFB-217 (`Governance decision: choose HFB-108 small-D1S row-tail path`) as the single Ready follow-up."
+  },
   "latest_hfb215_evidence": {
     "metadata": "metadata/hfb215_next_non_cr51_residency_owner.json",
     "classification": "next non-Cr51 selected-state Gogny residency owner selected",
