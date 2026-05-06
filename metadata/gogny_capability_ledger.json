@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-240",
-  "updated_utc": "2026-05-06T13:35:00Z",
+  "latest_issue": "HFB-242",
+  "updated_utc": "2026-05-06T13:52:00Z",
+  "latest_hfb242_evidence": {
+    "metadata": "metadata/hfb242_small_d1s_fixed_point_transaction_no_go.json",
+    "classification": "small-D1S fixed-point transaction source-authority blocker and promotion no-go",
+    "summary": "HFB-242 makes no solver source change and runs no GPU validation. It consolidates the HFB-227 through HFB-240 Cr50 small-D1S no-Coulomb fixed-point transaction chain into a source-authority blocker and promotion no-go. HFB-227 defined the only allowed future contract as a complete default-off source-authoritative fixed-point transaction; HFB-232 decomposed that contract into staged owners; HFB-233 accepted the closed scaffold without row repair. The staged local owners are all rejected: HFB-234 brin/current-lambda input would require CPU trajectory substitution and was later corrected by HFB-236 stale-host-marker evidence; HFB-235 HFBdiag QP/scalar publication is coherent for the already divergent trajectory; HFB-236 shows the authoritative resident next-brin seed after iter26 is CPU-compatible (`delta 1.585e-12`); HFB-237 shows density/field/gamdel/brout(1) faithfully consume already divergent density with no brout D2H or brin H2D handoff; HFB-239 shows residual/si/xmix/Broyden commit is current with resident values; and HFB-240 rejects QP-density feedback input as a bounded local owner. The current validation envelope remains HFB-237: CPU solver-clean (`6.3 s`, `62` rows, zero transfers), GPU solver-clean/final-component-clean (`19.9 s`, H2D/D2H `0.184/18.311 MiB`, finite-range direct/exchange/total/pairing clean, no fatal/NaN/CUDA/cuSOLVER markers), but strict-row rejected at row `29B` with CPU xmix `0.20` versus GPU `0.22`. Therefore the remaining split is a near-floor cross-epoch nonlinear feedback trajectory boundary, not a bounded local producer bug. HFB-108 remains blocked; the Cr50 small-D1S path is no-go for promotion under the current contract. Future work must be HFB-241-style governance/source-authority redesign or parking, not another local substitution probe. HFB-242 claims no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, broad Gogny readiness, or publication readiness."
+  },
   "latest_hfb240_evidence": {
     "metadata": "metadata/hfb240_qp_density_feedback_input_owner_blocker.json",
     "classification": "small-D1S QP-density feedback input owner rejected; broader nonlinear feedback boundary",

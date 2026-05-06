@@ -1,0 +1,196 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-242",
+  "title": "Synthesize small-D1S fixed-point transaction blocker and promotion no-go",
+  "created_utc": "2026-05-06T13:52:00Z",
+  "classification": "small_d1s_fixed_point_transaction_promotion_no_go_full_nonlinear_boundary",
+  "case": "cr50_d1s_n08_nocoul",
+  "starting_commit": "55891396d629923f42bb9a238b91e6597c2e1b42",
+  "source_changes": [],
+  "gpu_validation_run": false,
+  "full_hfb108_campaign_run": false,
+  "scope": {
+    "lane": "Cr50 small-D1S no-Coulomb near-floor row-tail",
+    "trace_window_iterations": [
+      27,
+      28,
+      29,
+      30
+    ],
+    "packed_residual_index": 1,
+    "density_point_ihli": 81,
+    "policy": "promotion no-go under current HFB-227/HFB-232 source-authority contract"
+  },
+  "inputs": [
+    "metadata/hfb227_small_d1s_fixed_point_source_authority_contract.json",
+    "metadata/hfb228_fixed_point_transaction_trace.json",
+    "metadata/hfb229_xmix_decision_owner_blocker.json",
+    "metadata/hfb230_residual_si_producer_blocker.json",
+    "metadata/hfb231_full_fixed_point_transaction_owner_blocker.json",
+    "metadata/hfb232_staged_fixed_point_transaction_architecture.json",
+    "metadata/hfb233_fixed_point_transaction_state_scaffold.json",
+    "metadata/hfb234_brin_current_lambda_input_owner_blocker.json",
+    "metadata/hfb235_qp_scalar_publication_owner_blocker.json",
+    "metadata/hfb236_prewindow_next_brin_seed_owner_blocker.json",
+    "metadata/hfb237_density_field_brout_transaction_owner_blocker.json",
+    "metadata/hfb239_residual_xmix_broyden_commit_owner_blocker.json",
+    "metadata/hfb240_qp_density_feedback_input_owner_blocker.json",
+    "metadata/hfb127_density_block_contribution_trace.json",
+    "metadata/hfb224_small_d1s_piu_feedback_owner_blocker.json",
+    "metadata/hfb225_small_d1s_cross_trajectory_feedback_blocker.json"
+  ],
+  "source_authority_chain": {
+    "hfb227_contract": {
+      "accepted": "Future Cr50 small-D1S row-tail work may only proceed through a default-off fixed-point transaction that owns a complete source-authoritative package without CPU tuple substitution or row/convergence policy edits.",
+      "forbidden": [
+        "CPU trajectory substitution",
+        "host allhfb",
+        "broad full-column QP D2H",
+        "CPU density/field/brout/brin mirror substitution",
+        "row-energy patches",
+        "convergence-policy changes",
+        "HFBTHO_HFB113_SMALL_GOGNY_EXPECT",
+        "transfer-label suppression",
+        "clean-final-only promotion"
+      ]
+    },
+    "hfb232_architecture": {
+      "accepted": "The full nonlinear transaction was decomposed into staged local owners: scaffold, brin/current-lambda input, HFBdiag QP/scalar publication, density-field-brout, residual/xmix/Broyden commit, QP-density feedback input, and promotion-envelope re-evaluation.",
+      "purpose": "Each stage had to prove source-authoritative ownership before becoming a repair."
+    },
+    "hfb233_scaffold": {
+      "accepted": "The default-off transaction scaffold emitted a closed auditable graph for iterations 27-30, with 40 state records per run, four closed epochs, and zero ordering/epoch errors.",
+      "not_accepted": "No arithmetic or strict-row repair."
+    }
+  },
+  "rejected_local_owners": {
+    "brin_current_lambda_input": {
+      "issue": "HFB-234",
+      "classification": "rejected_local_input_owner",
+      "summary": "The trace initially showed GPU entry brin host-mirror values diverged before HFBdiag, but HFB-236 later corrected this as stale host-mirror sampling rather than authoritative resident brin state. A local input repair would still require CPU brin/current trajectory substitution."
+    },
+    "hfbdiag_qp_scalar_publication": {
+      "issue": "HFB-235",
+      "classification": "rejected_local_publication_owner",
+      "summary": "Per-block QP reductions and scalar publication are coherent for the already divergent trajectory; local tuple/scalar publication patching would require CPU scalar tuple substitution, CPU DSYEVD/source state, broad QP D2H, or CPU brin/scalar trajectory overwrite."
+    },
+    "prewindow_next_brin_seed": {
+      "issue": "HFB-236",
+      "classification": "rejected_seed_owner_stale_host_marker_corrected",
+      "summary": "Device-sourced seed trace shows the authoritative resident next-brin seed after iter26 is CPU-compatible (`cpu=-55.365276961150748`, `gpu=-55.365276961149164`, delta `1.585e-12`) with no iter.brin H2D sync. The stale host mirror is not a legal repair source."
+    },
+    "density_field_brout": {
+      "issue": "HFB-237",
+      "classification": "rejected_downstream_consumer_owner",
+      "summary": "Density terms at ihli=81 are already divergent at row 29; local EDF/pack/gamdel faithfully carry them into brout(1) with no brout D2H or brin H2D handoff. A repair would require CPU density/field/brout/trajectory substitution."
+    },
+    "residual_xmix_broyden_commit": {
+      "issue": "HFB-239",
+      "classification": "rejected_downstream_commit_owner",
+      "summary": "Residual/si/xmix/Broyden are current with resident values. GPU row-29 `si=2.602575932542095e-09`, `siold=2.761531447958987e-09` correctly increases xmix to 0.22, while CPU row-29 `si=3.6590037666428543e-09`, `siold=2.7071465069639089e-09` correctly resets to 0.20."
+    },
+    "qp_density_feedback_input": {
+      "issue": "HFB-240",
+      "classification": "rejected_local_qp_density_input_owner",
+      "summary": "Resident QP reconstruction in CPU order reproduces the GPU density point to roundoff (`max_abs_delta=5.551115e-17`), Kpwi/Kqp metadata sums and zero-temperature occupations match, piu uses the same formula as CPU on resident density sums, and field/brout plus commit stages are downstream."
+    }
+  },
+  "current_validation_envelope": {
+    "source": "HFB-237 current-source validation with HFB-233/HFB-236/HFB-237 trace stack",
+    "cpu_reference": {
+      "run_dir": "audit_runs/hfb237_cr50_cpu_density_field_brout_20260506/cpu-gogny/cr50_d1s_n08_nocoul",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.3,
+      "energy": -542.724908,
+      "rows": 62,
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0
+    },
+    "gpu_candidate": {
+      "run_dir": "audit_runs/hfb237_cr50_gpu_density_field_brout_20260506/gpu-audit/cr50_d1s_n08_nocoul",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 19.9,
+      "energy": -542.724909,
+      "rows": 68,
+      "transfer_h2d_mib": 0.184,
+      "transfer_d2h_mib": 18.311,
+      "gpu_shape": "sustained",
+      "gpu_memory_mib_range": [
+        3449,
+        3657
+      ],
+      "top_transfer_labels": [
+        "D2H:densit.ro:1.7MiB/68x",
+        "D2H:densit.tau:1.7MiB/68x",
+        "D2H:densit.dro:1.7MiB/68x"
+      ]
+    },
+    "final_observable_component_compare": {
+      "overall_max_abs_diff_vs_cpu": 1.0e-06,
+      "lambda_ala_max_diff": 0.0,
+      "lambda_alast_max_diff": 0.0,
+      "finite_range_direct_diff": 0.0,
+      "finite_range_exchange_diff": 0.0,
+      "finite_range_total_diff": 0.0,
+      "finite_range_pairing_diff": 0.0
+    },
+    "row_tail_compare": {
+      "status": "strict_row_rejected",
+      "first_diff_row": "29B",
+      "cpu_xmix": 0.20,
+      "gpu_xmix": 0.22,
+      "cpu_tail": "60B then 60N",
+      "gpu_tail": "66B then 66N"
+    },
+    "marker_scan": "fatal/NaN/CUDA/cuSOLVER/cuBLAS clean, excluding summary.tsv placeholder energy_diff nan rows"
+  },
+  "why_remaining_split_is_full_trajectory": {
+    "brin_seed_ready": "HFB-236 proves the authoritative resident next-brin seed is CPU-compatible at the pre-window boundary.",
+    "hfbdiag_qp_scalar_stage": "HFB-235 and earlier HFB-127/HFB-216 evidence show local scalar/QP publication is coherent for the already divergent trajectory; forcing CPU scalar/current-lambda tuples is forbidden.",
+    "density_input": "HFB-240/HFB-127 show resident QP reconstruction, density kernel/order, Kpwi/Kqp metadata, fT, and piu formula are not local first owners.",
+    "field_brout": "HFB-237 shows field/pack/gamdel are downstream consumers of an already divergent resident density trajectory.",
+    "commit": "HFB-239 shows residual/si/xmix/Broyden commit is current with resident values and downstream of brout.",
+    "conclusion": "The row-tail split is a near-floor cross-epoch nonlinear feedback trajectory difference, not a bounded local producer bug."
+  },
+  "promotion_no_go": {
+    "hfb108_status": "blocked",
+    "small_d1s_publication_promotion": false,
+    "default_gpu_promotion": false,
+    "speedup_claim": false,
+    "publication_readiness": false,
+    "reason": "Strict rows/tail remain rejected against the same CPU reference. Clean final observables/components and solver-clean execution are insufficient for publication promotion under WORKFLOW.md and HFB-117/HFB-217."
+  },
+  "future_work_policy": {
+    "existing_follow_up": {
+      "linear_issue": "HFB-241",
+      "linear_issue_id": "a8d50367-43d0-440f-9c52-4a7e31195ae9",
+      "title": "Governance decision: park or redesign small-D1S nonlinear feedback transaction"
+    },
+    "allowed_future_work": [
+      "A governance/source-authority decision that authorizes a larger resident nonlinear feedback redesign with explicit first-authoritative ownership and validation gates.",
+      "A named source-authority contract revision with a documented methodology relaxation and validation burden.",
+      "An explicit parking/no-go decision that keeps the reviewed small-D1S row-tail boundary excluded from promotion evidence."
+    ],
+    "forbidden_future_work": [
+      "Another local substitution probe for brin/current-lambda input, HFBdiag QP/scalar publication, pre-window next-brin seed, density/field/brout, residual/xmix/Broyden, or QP-density input.",
+      "CPU trajectory tuple substitution, host allhfb, broad full-column QP D2H, or CPU mirror substitution.",
+      "Row-energy, xmix, Broyden, or convergence-policy patches.",
+      "HFBTHO_HFB113_SMALL_GOGNY_EXPECT reactivation.",
+      "Treating clean final observables/components as promotion evidence while strict rows reject."
+    ]
+  },
+  "validation": {
+    "not_run": "No source or instrumentation changed. HFB-242 is a synthesis artifact; HFB-237 remains the current-source validation envelope.",
+    "artifact_checks": [
+      "python3 -m json.tool metadata/hfb242_small_d1s_fixed_point_transaction_no_go.json",
+      "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "git diff --check"
+    ]
+  },
+  "commands": [
+    "git status --short && git rev-parse HEAD",
+    "sed -n '1,220p' metadata/hfb240_qp_density_feedback_input_owner_blocker.json",
+    "sed -n '1,180p' metadata/hfb239_residual_xmix_broyden_commit_owner_blocker.json",
+    "rg -n \"HFB-227|HFB-228|HFB-229|HFB-230|HFB-231|HFB-232|HFB-233|HFB-234|HFB-235|HFB-236|HFB-237|HFB-239|HFB-240\" GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md metadata/gogny_capability_ledger.json | head -160"
+  ]
+}

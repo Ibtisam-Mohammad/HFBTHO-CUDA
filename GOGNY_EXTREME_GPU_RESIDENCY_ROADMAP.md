@@ -1331,6 +1331,27 @@ a larger redesign, revise the source-authority contract, or park the small-D1S s
 HFB-217. HFB-240 accepts no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, broad
 Gogny readiness, or publication readiness.
 
+2026-05-06 HFB-242 small-D1S fixed-point transaction blocker and promotion no-go: tracked machine-readable evidence is in
+`metadata/hfb242_small_d1s_fixed_point_transaction_no_go.json`. HFB-242 makes no solver source change and runs no GPU
+validation. It consolidates the HFB-227 through HFB-240 Cr50 small-D1S no-Coulomb fixed-point transaction chain into a
+source-authority blocker. HFB-227 defined the only allowed future contract as a complete default-off source-authoritative
+fixed-point transaction; HFB-232 decomposed that contract into staged owners; HFB-233 accepted the closed scaffold without
+row repair. The staged local owners are all rejected: HFB-234 `brin`/current-lambda input would require CPU trajectory
+substitution and was later corrected by HFB-236 stale-host-marker evidence; HFB-235 HFBdiag QP/scalar publication is
+coherent for the already divergent trajectory; HFB-236 shows the authoritative resident next-`brin` seed after iter26 is
+CPU-compatible (`delta 1.585e-12`); HFB-237 shows density/field/gamdel/`brout(1)` faithfully consume already divergent
+density with no `brout_d2h` or `brin_h2d` handoff; HFB-239 shows residual/`si`/xmix/Broyden commit is current with
+resident values; and HFB-240 rejects QP-density feedback input as a bounded local owner.
+
+The current validation envelope remains HFB-237: CPU solver-clean (`6.3 s`, `62` rows, zero transfers), GPU solver-clean
+and final-component-clean (`19.9 s`, H2D/D2H `0.184/18.311 MiB`, finite-range direct/exchange/total/pairing clean, no
+fatal/NaN/CUDA/cuSOLVER markers), but strict-row rejected at row `29B` with CPU xmix `0.20` versus GPU `0.22`. The
+remaining split is a near-floor cross-epoch nonlinear feedback trajectory boundary, not a bounded local producer bug.
+HFB-108 remains blocked and the Cr50 small-D1S path is no-go for promotion under the current contract. Future work must be
+HFB-241-style governance/source-authority redesign or parking, not another local substitution probe. HFB-242 accepts no
+strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, broad Gogny readiness, or publication
+readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
