@@ -814,6 +814,19 @@ authorize a bounded first-authoritative implementation owner, relax one named so
 trajectory as constrained non-promoted. No speedup, strict-row, default-promotion, GPU-resident blocking readiness,
 HFB-91 completion, HFB-108 progress, broad campaign, or publication-readiness claim is accepted.
 
+2026-05-06 HFB-210 Cr51 blocking selected-state trajectory governance: tracked machine-readable evidence is in
+`metadata/hfb210_cr51_selected_state_trajectory_decision.json`. HFB-210 reviewed the HFB-209 density-state blocker with the
+parked HFB-164 through HFB-167 Cr51 selected-source/current-lambda chain and authorizes exactly one bounded default-off
+implementation split rather than another local density repair. The authorized boundary is the first-authoritative Cr51
+blocking/WEL selected-state/current-lambda trajectory feeding resident density before `gpu_launch_field_skyrme` and
+`gpu_launch_pack_skyrme`, including `blo123d`/`blocked_k0` metadata, incoming `al/al_ref_hfb`, and resident HFBdiag/QP
+metadata for row `1B` packed idx `2215` (`p_ph`, local idx `882`, `ihli=201`). HFB-211 was created Ready as
+`Implement Cr51 blocking selected-state current-lambda trajectory owner`; it must either make that trajectory
+CPU-compatible for the first resident density boundary without CPU host density/field mirror substitution or record the exact
+source value that remains circular. HFB-210 changed no solver code and ran no GPU validation. No speedup, strict-row,
+default-promotion, GPU-resident blocking readiness, HFB-91 completion, HFB-108 progress, broad campaign, or
+publication-readiness claim is accepted.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

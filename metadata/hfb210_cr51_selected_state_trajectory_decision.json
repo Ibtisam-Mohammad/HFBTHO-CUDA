@@ -1,0 +1,115 @@
+{
+  "issue": "HFB-210",
+  "title": "Governance decision: authorize Cr51 blocking selected-state trajectory owner",
+  "created_utc": "2026-05-06T06:47:56Z",
+  "decision": "authorize_bounded_implementation_issue",
+  "classification": "broader resident Cr51 blocking/WEL selected-state current-lambda trajectory owner authorized for one default-off implementation slice",
+  "source_commit": "e06468a30f4954b5fa872b388f3c5181707864c2",
+  "inputs": [
+    "metadata/hfb209_density_state_trajectory_blocker.json",
+    "metadata/hfb208_local_field_parity_density_source.json",
+    "metadata/hfb207_field_buffer_owner_trace.json",
+    "metadata/hfb206_prepack_field_mirror_blocker.json",
+    "metadata/hfb164_current_lambda_prefill_blocker.json",
+    "metadata/hfb165_coherent_wel_trajectory_blocker.json",
+    "metadata/hfb167_cr51_wel_source_authority_policy.json"
+  ],
+  "decision_rationale": [
+    "HFB-209 excludes resident QP mirror corruption and CUDA density arithmetic for row 1B. The resident density calculation is internally consistent for its supplied inputs.",
+    "The first resident density call uses keyblo_n=1, blocked_state_n=1, blocked_k0_n=1 and produces ro_n=0.17120054950093652 at ihli=201, while the later CPU selected blocked-state control uses state_n=2 and has roundoff-clean CPU-vs-device density shadow.",
+    "A local density, local-field, pack, finite-range/Gogny, brin, or Broyden patch would be downstream or would force a CPU host mirror into the resident path.",
+    "HFB-167 parked this source-authority chain until a later governance issue explicitly authorized a broader resident HFBdiag/current-lambda trajectory refactor or one named source-authority relaxation. HFB-210 is that later governance issue and now authorizes exactly one bounded implementation split.",
+    "The authorization is not a default-promotion, speedup, HFB-91 completion, HFB-108 progress, broad blocking readiness, or publication-readiness claim."
+  ],
+  "authorized_child_issue": {
+    "identifier": "HFB-211",
+    "id": "0489504f-a766-4175-abd2-96a9aa389e1b",
+    "url": "https://linear.app/hfbtho-gpu/issue/HFB-211/implement-cr51-blocking-selected-state-current-lambda-trajectory-owner",
+    "title": "Implement Cr51 blocking selected-state current-lambda trajectory owner",
+    "state": "Ready",
+    "scope": "Implement or source-localize a default-off first-authoritative Cr51 blocking/WEL selected-state/current-lambda trajectory owner before resident density construction for cr51_d1s_n08_blockn_specific."
+  },
+  "authorized_boundary": {
+    "case": "cr51_d1s_n08_blockn_specific",
+    "mode": "default_off_opt_in_only",
+    "producer_consumer_path": [
+      "selected blocked-state/current-lambda trajectory",
+      "blocked_k0/blo123d metadata",
+      "incoming al/al_ref_hfb",
+      "resident HFBdiag/QP metadata",
+      "compute_densit_gpu",
+      "gpu_launch_field_skyrme",
+      "gpu_launch_pack_skyrme"
+    ],
+    "first_required_parity_point": {
+      "row": "1B",
+      "packed_idx": 2215,
+      "lane": "p_ph",
+      "local_idx": 882,
+      "block": 5,
+      "n1": 1,
+      "n2": 1,
+      "ihli": 201
+    }
+  },
+  "constraints_preserved": [
+    "production defaults",
+    "guarded CPU fallback behavior",
+    "HFB-207 field-buffer owner gating",
+    "HFB-208 field parity tracing",
+    "HFB-209 density-state tracing",
+    "no host allhfb",
+    "no broad full-column QP D2H",
+    "no CPU DSYEVD shadow/source",
+    "no CPU host density or field mirror substitution",
+    "no downstream field/pack substitution",
+    "no tuple-store substitution",
+    "no row-energy patch",
+    "no convergence patch",
+    "no Broyden-only repair"
+  ],
+  "required_validation_for_child": [
+    "git diff --check",
+    "make -C code/src all USE_GPU=1 -B",
+    "guarded Cr51 baseline if guarded paths or baseline markers are affected",
+    "one serialized HFB-211 opt-in Cr51 through tools/gpu_serial_run.py against the same CPU reference",
+    "one shared non-blocking Cr50 smoke if shared HFBdiag/QP, density, field, pack, Broyden, or planner code changes"
+  ],
+  "required_evidence_for_child": [
+    "row 1B active mapping",
+    "selected blocked state and blocked_k0/blo123d trajectory",
+    "incoming al/al_ref_hfb",
+    "selected PN/Eqp/current-lambda tuple if touched",
+    "resident-vs-CPU density terms at ihli=201",
+    "local-field reconstruction and pack sum_i1",
+    "finite-range/Gogny delta",
+    "incoming and post-Broyden brin",
+    "row/tail status",
+    "final observables/components including lambda_ala",
+    "convergence behavior",
+    "timing, memory, transfer labels, residency markers",
+    "fatal/NaN/CUDA/cuSOLVER scan"
+  ],
+  "commands_run": [
+    "git status --short && git rev-parse HEAD",
+    "sed -n '760,830p' GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "sed -n '1,260p' metadata/hfb209_density_state_trajectory_blocker.json",
+    "sed -n '1,220p' metadata/hfb208_local_field_parity_density_source.json",
+    "sed -n '1,200p' metadata/hfb206_prepack_field_mirror_blocker.json",
+    "rg -n \"HFB-16[4-7]|HFB-204|parked Cr51|selected-source|current-lambda|source-authority|HFB-210|HFB-209\" GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md metadata/gogny_capability_ledger.json metadata/hfb16*.json metadata/hfb204_hfb91_blocking_governance_decision.json 2>/dev/null",
+    "python3 -m json.tool metadata/hfb209_density_state_trajectory_blocker.json >/dev/null && python3 -m json.tool metadata/gogny_capability_ledger.json >/dev/null"
+  ],
+  "not_run": {
+    "gpu_validation": "not applicable; HFB-210 is governance/source-authority decision only",
+    "solver_build": "not applicable; no solver source changed"
+  },
+  "claims": {
+    "speedup": false,
+    "strict_rows": false,
+    "default_promotion": false,
+    "hfb91_completion": false,
+    "hfb108_progress": false,
+    "gpu_resident_blocking_readiness": false,
+    "publication_readiness": false
+  }
+}
