@@ -1204,6 +1204,28 @@ small-D1S brin/current-lambda transaction input owner`), to own the transaction-
 HFBdiag. HFB-233 accepts no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, broad
 Gogny readiness, or publication readiness.
 
+2026-05-06 HFB-234 small-D1S `brin`/current-lambda transaction input owner blocker: tracked machine-readable evidence is in
+`metadata/hfb234_brin_current_lambda_input_owner_blocker.json`. HFB-234 adds default-off
+`HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE=1` instrumentation for Cr50 small-D1S no-Coulomb only, layered on the HFB-233
+transaction scaffold. The new `GOGNY_FIXED_POINT_INPUT` markers record the transaction-entry and `brin_pre_hfbdiag`
+`brin` package checksums plus HFBdiag input `al`/`al_ref`/`alast` values for iterations `27-30` and packed residual index
+`1`; no arithmetic, convergence policy, ownership, transfer, default-path, or row-policy behavior changes are made. The
+current-source build passed `git diff --check`, GPU build, planner profile tests, and validation hygiene tests. The fresh
+CPU reference was solver-clean (`6.3 s`, `62` rows, H2D/D2H `0.000/0.000 MiB`); the serialized GPU candidate was
+solver-clean and final-observable/component clean (`15.7 s`, final observable max diff `1.0e-06`, finite-range
+direct/exchange/total/pairing clean, H2D/D2H `0.179/15.089 MiB`, sustained GPU, no fatal/NaN/CUDA/cuSOLVER markers) but
+remains strict-row rejected with the same first physics/tail split at row `29B`: CPU xmix `0.20` versus GPU xmix `0.22`.
+Both runs retained closed HFB-233 scaffold epochs (`40` state records, `4` closed epochs, zero ordering/epoch errors).
+The HFB-234 input trace localizes the split upstream of local HFBdiag input consumption: the sampled `brin` transaction
+package is already different at `iter=27` before HFBdiag and no `iter.brin_h2d` sync occurs in the traced window. CPU
+`brin_idx(1)` is `-55.365276961150748` with `brin_sum=10444.698319933143`, while GPU `brin_idx(1)` is
+`-40.292781133968333` with `brin_sum=2907.1626527437875`; by `iter=29` the same package split remains while sampled
+HFBdiag `al_ref` values stay close. Therefore a local HFB-234 repair would have to overwrite the resident transaction-entry
+`brin`/current trajectory with a CPU trajectory or brin mirror before HFBdiag, which is forbidden by HFB-227. If work
+continues, the next narrower owner is the pre-window / previous-epoch next-`brin` readiness or transaction seed producer
+before iteration `27`, not HFBdiag input consumption. HFB-234 accepts no strict-row repair, transfer reduction, speedup,
+default promotion, HFB-108 completion, broad Gogny readiness, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

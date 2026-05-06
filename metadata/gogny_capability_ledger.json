@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-233",
-  "updated_utc": "2026-05-06T11:51:09Z",
+  "latest_issue": "HFB-234",
+  "updated_utc": "2026-05-06T12:12:00Z",
+  "latest_hfb234_evidence": {
+    "metadata": "metadata/hfb234_brin_current_lambda_input_owner_blocker.json",
+    "classification": "small-D1S transaction input owner rejected; brin package already divergent before HFBdiag",
+    "summary": "HFB-234 adds the default-off `HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE=1` diagnostic for Cr50 small-D1S no-Coulomb only, layered on the HFB-233 transaction scaffold. The trace records `GOGNY_FIXED_POINT_INPUT` markers at `iter_entry`, `brin_pre_hfbdiag`, and `hfbdiag_input` for iterations `27-30` and packed residual index `1`, including brin readiness, H2D sync, owner, sampled brin value, brin checksums, and HFBdiag `al`/`al_ref`/`alast` package values. No arithmetic, convergence policy, default path, transfer ownership, or row-policy behavior is changed. Validation passed `git diff --check`, GPU build, planner profile tests, and validation hygiene tests. The fresh CPU reference was solver-clean (`6.3 s`, `62` rows, H2D/D2H `0.000/0.000 MiB`); the serialized GPU candidate was solver-clean and final-observable/component clean (`15.7 s`, final observable max diff `1.0e-06`, finite-range direct/exchange/total/pairing clean, H2D/D2H `0.179/15.089 MiB`, sustained GPU, no fatal/NaN/CUDA/cuSOLVER markers) but remains strict-row rejected at row `29B` with CPU xmix `0.20` versus GPU xmix `0.22`. Both CPU and GPU kept the HFB-233 scaffold closed (`40` state records, `4` closed epochs, zero scaffold errors). The decisive source-localization is upstream of local HFBdiag input consumption: at `iter=27` before HFBdiag, CPU `brin_idx(1)=-55.365276961150748` and `brin_sum=10444.698319933143`, while GPU `brin_idx(1)=-40.292781133968333` and `brin_sum=2907.1626527437875`, with no `iter.brin_h2d` sync in the traced window. Sampled `al_ref` values remain close and do not explain the row-29 xmix split. A local HFB-234 repair would require CPU trajectory/brin mirror substitution before HFBdiag, forbidden by HFB-227. If work continues, the next narrower owner is the pre-window or previous-epoch next-brin readiness / transaction seed producer before iteration `27`, not HFBdiag input consumption. HFB-234 claims no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, publication readiness, or broad Gogny readiness."
+  },
   "latest_hfb233_evidence": {
     "metadata": "metadata/hfb233_fixed_point_transaction_state_scaffold.json",
     "classification": "small-D1S fixed-point transaction scaffold accepted; no row repair",
