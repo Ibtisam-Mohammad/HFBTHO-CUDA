@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-239",
+  "title": "Implement small-D1S residual-xmix-Broyden transaction commit owner",
+  "created_utc": "2026-05-06T13:18:00Z",
+  "classification": "residual_xmix_broyden_commit_owner_rejected_downstream_of_qp_density_input",
+  "case": "cr50_d1s_n08_nocoul",
+  "starting_commit": "0eeb867fa574f9399e773e6c513714b78603ffa4",
+  "source_changes": [],
+  "gpu_validation_run": false,
+  "full_hfb108_campaign_run": false,
+  "inputs": [
+    "metadata/hfb237_density_field_brout_transaction_owner_blocker.json",
+    "metadata/hfb236_prewindow_next_brin_seed_owner_blocker.json",
+    "metadata/hfb230_residual_si_producer_blocker.json",
+    "metadata/hfb229_xmix_decision_owner_blocker.json",
+    "metadata/hfb228_fixed_point_transaction_trace.json",
+    "metadata/hfb227_small_d1s_fixed_point_source_authority_contract.json",
+    "metadata/hfb117_small_d1s_residual_point_trace.json",
+    "metadata/hfb127_small_d1s_brout_producer_split.json",
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_gpu_kernels.cu"
+  ],
+  "requested_owner": {
+    "target": "residual, si, siold, unchanged xmix policy inputs, Broyden history/update, and next-brin readiness commit owner",
+    "trace_window_iterations": [
+      27,
+      28,
+      29,
+      30
+    ],
+    "packed_residual_index": 1,
+    "allowed_only_if": "A bounded source-authoritative resident repair can be made without CPU trajectory substitution, host allhfb, broad QP D2H, CPU density/field/brout/brin mirrors, or row/convergence policy changes."
+  },
+  "source_inspection": {
+    "finite_range_gpu_broyden_handoff": {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "The large finite-range GPU path calls gpu_broyden_update on Main_State%d_brout and Main_State%d_brin only when fields are device-authoritative, no CPU pack fallback ran, HFBdiag GPU is enabled, no WEL/blocking/temperature/constraint exclusions apply, and d_brin is ready. After the call it marks d_brin ready for the next iteration."
+    },
+    "residual_si_producer": {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "gpu_broyden_update computes the residual in place with d_vout -= d_vin, selects the maximum absolute residual with cublasIdamax, publishes only that scalar as si, and records gpu_broyden_last_residual for diagnostics."
+    },
+    "xmix_policy_consumer": {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "The xmix controller consumes the current si and siold values and applies the unchanged legacy rule: if do_broyden and si < siold then increase xmix by 10 percent up to xmax; otherwise reset xmix to 0.20."
+    },
+    "next_brin_readiness": {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "HFB-236 samples the post-gamdel/post-xmix next-brin seed from device memory when brin_owner=device, avoiding stale host brin mirrors."
+    }
+  },
+  "evidence_summary": {
+    "hfb229_xmix": {
+      "classification": "xmix policy is not stale and is not the first divergent producer",
+      "row_29_gpu": {
+        "dev_valid": 1,
+        "dev_idx": 1,
+        "dev_si": 2.602575932542095e-09,
+        "si": 2.602575932542095e-09,
+        "siold": 2.761531447958987e-09,
+        "xmix_before": 0.20,
+        "xmix_after": 0.22,
+        "decision": "increase"
+      },
+      "row_29_cpu": {
+        "si": 3.6590037666428543e-09,
+        "siold": 2.7071465069639089e-09,
+        "xmix_before": 0.20,
+        "xmix_after": 0.20,
+        "decision": "reset"
+      },
+      "interpretation": "Both paths apply the same policy to their current residual scalar; forcing the CPU xmix branch would be a row/convergence policy patch."
+    },
+    "hfb230_residual_si": {
+      "classification": "local residual/si producer is downstream",
+      "row_29_packed_index_1": {
+        "cpu_brout": -55.36527695931093,
+        "gpu_brout": -55.36527696058509,
+        "gpu_minus_cpu_brout": -1.274159444619727e-09,
+        "cpu_brin": -55.365276962969936,
+        "gpu_brin": -55.36527696317542,
+        "gpu_minus_cpu_brin": -2.0548185375446337e-10,
+        "cpu_residual": 3.6590037666428543e-09,
+        "gpu_residual": 2.590326175777591e-09,
+        "gpu_minus_cpu_residual": -1.0686775908652635e-09
+      },
+      "interpretation": "Residual/si arithmetic is correct local subtraction and max selection over an already divergent brout/brin trajectory; local scalar substitution is forbidden."
+    },
+    "hfb236_next_brin_seed": {
+      "classification": "authoritative resident next-brin seed is CPU-compatible; stale host input marker corrected",
+      "post_iter26_packed_index_1": {
+        "cpu_device_seed": -55.365276961150748,
+        "gpu_device_seed": -55.365276961149164,
+        "delta": 1.585e-12,
+        "iter_brin_h2d": false
+      },
+      "interpretation": "The next-brin readiness commit is already resident and compatible at the pre-window seed point; using the stale host mirror would be CPU brin trajectory substitution."
+    },
+    "hfb237_density_field_brout": {
+      "classification": "density/field/brout stage is upstream of residual/xmix/Broyden commit",
+      "row_29_ihli_81": {
+        "rho1_delta_gpu_minus_cpu": 9.002e-13,
+        "ro_p_delta_gpu_minus_cpu": -6.782e-13,
+        "term_vn_delta_gpu_minus_cpu": -6.632e-10,
+        "rhorho_delta_gpu_minus_cpu": -6.335e-10,
+        "local_pack_sum_i0_delta_gpu_minus_cpu": -6.632e-10,
+        "after_gamdel_brout_delta_gpu_minus_cpu": -1.274e-09,
+        "brout_d2h": false,
+        "brin_h2d": false
+      },
+      "interpretation": "The commit stage consumes a brout/residual trajectory already split by the QP-density input feeding density and field; local commit repair cannot be source-authoritative."
+    }
+  },
+  "why_not_implementation": {
+    "residual_construction": "The residual is d_brout - d_brin. HFB-237 shows d_brout is already divergent before the residual operation, while HFB-236 shows next-brin readiness is not a stale host-sync problem.",
+    "si_publication": "si is the max absolute resident residual and HFB-229 proves xmix consumes the published device scalar. Changing si would be scalar substitution or convergence policy.",
+    "siold_and_xmix_inputs": "siold and xmix apply the unchanged legacy policy to current scalars. The CPU/GPU branch difference is an expected consequence of different residual values, not a stale input.",
+    "broyden_history_update": "Prior Broyden shadow and seed evidence reject Broyden arithmetic/order as the first source. Overwriting Broyden history or next-brin from CPU mirrors would violate HFB-227.",
+    "next_brin_readiness": "The HFB-236 device-sourced seed marker corrected stale host-mirror sampling and found the authoritative seed CPU-compatible, so the commit readiness path is not the remaining owner."
+  },
+  "rejected_patch_shapes": [
+    "force residual, si, siold, or xmix to CPU trace values",
+    "change residual sign, scale, cublasIdamax selection, xmix growth/reset thresholds, or row/convergence policy",
+    "overwrite Broyden history, brin, or brout from CPU mirrors",
+    "restore host allhfb or broad full-column QP D2H as source authority",
+    "suppress transfer labels without moving real ownership",
+    "claim final-observable cleanliness while strict row/tail still rejects"
+  ],
+  "outcome": {
+    "implementation_attempted": false,
+    "accepted_patch": false,
+    "strict_rows_clean": false,
+    "exact_blocker": "The residual/xmix/Broyden commit stage is current with resident inputs and downstream of the HFB-237 density/field/brout split; no legal bounded local repair exists under HFB-227.",
+    "next_staged_issue": {
+      "linear_issue": "HFB-238",
+      "linear_issue_id": "c5a350c3-8b4f-4438-b991-fee7f2104dee",
+      "reason_reused_instead_of_duplicate": "HFB-237 already created the source-authoritative QP-density transaction input owner that HFB-239 localizes as the remaining upstream stage."
+    },
+    "hfb108_status": "remains blocked under HFB-117/HFB-217 policy",
+    "default_promotion_claim": false,
+    "speedup_claim": false,
+    "publication_readiness_claim": false
+  },
+  "validation": {
+    "not_run": "No source or arithmetic change was made. Re-running Cr50 validation would reproduce the HFB-237/HFB-229/HFB-230 rejection without testing a new implementation.",
+    "artifact_checks": [
+      "python3 -m json.tool metadata/hfb239_residual_xmix_broyden_commit_owner_blocker.json",
+      "python3 -m json.tool metadata/gogny_capability_ledger.json",
+      "git diff --check"
+    ]
+  },
+  "commands": [
+    "git status --short && git rev-parse HEAD",
+    "rg -n \"gpu_broyden_update|GOGNY_XMIX|gpu_broyden_last_residual|GOGNY_FIXED_POINT_SEED|GOGNY_RESIDUAL_POINT\" code/src/hfbtho_solver.f90 code/src/hfbtho_utilities.f90 code/src/*.cu code/src/*.f90 | head -160",
+    "sed -n '1,220p' metadata/hfb230_residual_si_producer_blocker.json",
+    "sed -n '1,180p' metadata/hfb229_xmix_decision_owner_blocker.json",
+    "sed -n '1,140p' metadata/hfb236_prewindow_next_brin_seed_owner_blocker.json",
+    "sed -n '1,220p' metadata/hfb237_density_field_brout_transaction_owner_blocker.json",
+    "sed -n '13880,14145p' code/src/hfbtho_solver.f90",
+    "sed -n '1398,1485p' code/src/hfbtho_gpu_kernels.cu"
+  ]
+}

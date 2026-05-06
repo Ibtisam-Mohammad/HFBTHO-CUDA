@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-237",
-  "updated_utc": "2026-05-06T13:03:00Z",
+  "latest_issue": "HFB-239",
+  "updated_utc": "2026-05-06T13:18:00Z",
+  "latest_hfb239_evidence": {
+    "metadata": "metadata/hfb239_residual_xmix_broyden_commit_owner_blocker.json",
+    "classification": "small-D1S residual/xmix/Broyden commit owner rejected; downstream of QP-density input",
+    "summary": "HFB-239 makes no solver source change and runs no GPU validation because source inspection plus HFB-229/HFB-230/HFB-236/HFB-237 evidence already closes the residual/xmix/Broyden commit hypothesis. `gpu_broyden_update` computes resident residual with `d_brout -= d_brin`, publishes `si` through `cublasIdamax`, and records `gpu_broyden_last_residual`; xmix then applies the unchanged legacy `si < siold` policy. HFB-229 proved the row-29 GPU xmix decision is current with resident device scalar values (`dev_valid=1`, `dev_idx=1`, `dev_si == si == 2.602575932542095e-09`, `siold=2.761531447958987e-09`, xmix increases to `0.22`) while CPU correctly resets to `0.20` from its own residual scalar (`si=3.6590037666428543e-09`, `siold=2.7071465069639089e-09`). HFB-230 showed local residual/si is downstream of already divergent `brout(1)`/`brin(1)` at packed index `1`. HFB-236 corrected the stale host input marker and showed the authoritative resident next-`brin` seed after iter26 is CPU-compatible (`delta 1.585e-12`, no `iter.brin_h2d`). HFB-237 then localized the remaining split upstream of the commit stage: density terms at `ihli=81` are already divergent and local field/pack/gamdel carry them into `brout(1)` with no `brout_d2h` or `brin_h2d` handoff. A local HFB-239 repair would require forcing residual, `si`, `siold`, xmix, Broyden history, `brin`, or `brout` to CPU trace values, which is CPU trajectory substitution or row/convergence policy change under HFB-227. HFB-239 therefore routes to the already-created HFB-238 (`Implement small-D1S source-authoritative QP-density transaction input owner`) instead of creating a duplicate child. HFB-239 claims no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, broad Gogny readiness, or publication readiness."
+  },
   "latest_hfb237_evidence": {
     "metadata": "metadata/hfb237_density_field_brout_transaction_owner_blocker.json",
     "classification": "small-D1S density-field-brout transaction owner rejected; next owner is QP-density transaction input",

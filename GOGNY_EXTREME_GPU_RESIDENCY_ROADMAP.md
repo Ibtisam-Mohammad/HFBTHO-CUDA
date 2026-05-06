@@ -1293,6 +1293,24 @@ source-authoritative QP-density transaction input owner`), to own the resident Q
 before the density/field/`brout` stage. HFB-237 accepts no strict-row repair, transfer reduction, speedup, default
 promotion, HFB-108 completion, broad Gogny readiness, or publication readiness.
 
+2026-05-06 HFB-239 small-D1S residual/xmix/Broyden transaction commit owner blocker: tracked machine-readable evidence is
+in `metadata/hfb239_residual_xmix_broyden_commit_owner_blocker.json`. HFB-239 makes no solver source change and runs no
+new GPU validation because source inspection plus HFB-229/HFB-230/HFB-236/HFB-237 evidence already closes the commit-stage
+hypothesis. `gpu_broyden_update` computes the resident residual with `d_brout -= d_brin`, publishes `si` through
+`cublasIdamax`, and records `gpu_broyden_last_residual`; xmix then applies the unchanged legacy `si < siold` policy. At
+row `29B`, HFB-229 proved the GPU xmix decision is current with resident device scalar values (`dev_valid=1`, `dev_idx=1`,
+`dev_si == si == 2.602575932542095e-09`, `siold=2.761531447958987e-09`, xmix increases to `0.22`), while CPU correctly
+resets to `0.20` from its own residual scalar (`si=3.6590037666428543e-09`, `siold=2.7071465069639089e-09`). HFB-230
+showed local residual/`si` is downstream of already divergent packed-index-`1` `brout`/`brin`, HFB-236 showed the
+authoritative resident next-`brin` seed after iter26 is CPU-compatible (`delta 1.585e-12`, no `iter.brin_h2d`), and
+HFB-237 localized the remaining split upstream of the commit stage in the QP-density input feeding density/field/`brout`.
+
+A local HFB-239 repair would require forcing residual, `si`, `siold`, xmix, Broyden history, `brin`, or `brout` to CPU
+trace values, which is CPU trajectory substitution or row/convergence policy change under HFB-227. HFB-239 therefore
+routes to the already-created HFB-238 (`Implement small-D1S source-authoritative QP-density transaction input owner`)
+instead of creating a duplicate child. HFB-239 accepts no strict-row repair, transfer reduction, speedup, default promotion,
+HFB-108 completion, broad Gogny readiness, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that
