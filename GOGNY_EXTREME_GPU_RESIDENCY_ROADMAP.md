@@ -951,6 +951,23 @@ HFB-219 must run Zr100 first through serialized GPU validation, then Sn120 only 
 convergence/tail, timing, memory, transfer, residency-marker, and fatal-marker clean. HFB-218 claims no HFB-108
 completion, publication readiness, default promotion, speedup, or broad Gogny readiness.
 
+2026-05-06 HFB-219 revised large-D1S publication preflight matrix: tracked machine-readable evidence is in
+`metadata/hfb219_revised_large_d1s_preflight_matrix.json`. HFB-219 rebuilds the GPU executable (`hfbtho_gpu` SHA
+`974d175d96f224ab5b5fdf7209f9317d0f5bccbf3c995baef35c9c58d2d17826`), reruns the coverage/dry-run prechecks, and validates
+only the revised large even-even D1S no-Coulomb envelope, not the full 37-case HFB-108 campaign. Coverage remains
+represented (`0/25` gaps), and both stable-core/stream4 dry-runs still show `37` cases with `31` fallback/preflight-blocked
+entries and six planner nonfallback entries. Zr100 passes against a fresh current-source CPU reference:
+CPU `643.5 s`, GPU `196.2 s`, speedup `3.280`, strict rows `46/46`, final observable max diff `1.0e-06`, finite-range
+direct/exchange/total/pairing clean, sustained GPU, max memory `6984 MiB`, H2D/D2H `2.336/4.412 MiB`, and no
+fatal/NaN/CUDA/cuSOLVER markers. Sn120 is run only after Zr100 passes and is manually row-clean against the fresh CPU
+reference because the campaign runner's manifest-level archived reference reports `94/96`; the fresh-reference comparison
+is `94/94` with no first diff. Sn120 CPU/GPU timing is `1161.1 s`/`355.9 s` (speedup `3.262`), final observable max diff
+`2.052e-06`, finite-range direct/total/pairing clean and exchange `1.0e-06`, sustained GPU, max memory `6974 MiB`, H2D/D2H
+`2.419/7.099 MiB`, and no fatal/NaN/CUDA/cuSOLVER markers. This accepts the revised large-D1S preflight for correctness and
+speedup only; HFB-108 is not complete and publication readiness is not claimed because repeated density/reporting D2H
+remains a named performance owner (`D2H:densit.ro:1.8 MiB/46x` for Zr100 and `3.6 MiB/94x` for Sn120). HFB-219 creates
+HFB-220 (`Implement large-D1S resident density/reporting transfer owner`) as the single Ready follow-up.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

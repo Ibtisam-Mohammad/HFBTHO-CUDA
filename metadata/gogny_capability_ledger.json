@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-218",
-  "updated_utc": "2026-05-06T08:03:03Z",
+  "latest_issue": "HFB-219",
+  "updated_utc": "2026-05-06T08:48:20Z",
+  "latest_hfb219_evidence": {
+    "metadata": "metadata/hfb219_revised_large_d1s_preflight_matrix.json",
+    "classification": "revised HFB-108 large-D1S preflight correctness and speedup accepted; transfer-owner split created",
+    "summary": "HFB-219 executed the revised HFB-108 large-D1S preflight matrix without launching the full 37-case campaign. Build and planner/hygiene checks passed. Coverage remained `0/25` gaps; stable-core and stream4 dry-runs remained 37 cases with 31 fallback/preflight-blocked entries and six nonfallback entries, but the revised promotion-speed envelope included only `zr100_n20_gogny_nocoul` and `sn120_n20_gogny_data`. Zr100 passed against a fresh CPU reference (`46/46`, row_status 0, final observable max diff `1.0e-06`, finite-range components clean, `196.2 s` GPU vs `643.5 s` CPU, speedup `3.280`, H2D/D2H `2.336/4.412 MiB`, sustained GPU, no fatal/NaN/CUDA/cuSOLVER markers). Sn120 also passed against the fresh CPU reference by manual row comparison despite the campaign runner comparing to an archived manifest reference (`94/94` fresh rows, final observable max diff `2.052e-06`, finite-range direct/total/pairing clean and exchange `1.0e-06`, `355.9 s` GPU vs `1161.1 s` CPU, speedup `3.262`, H2D/D2H `2.419/7.099 MiB`, sustained GPU, no fatal/NaN/CUDA/cuSOLVER markers). HFB-219 accepts the revised large-D1S preflight for correctness and speedup but does not complete HFB-108 or claim publication readiness because repeated density/reporting D2H remains the next performance owner. HFB-220 (`Implement large-D1S resident density/reporting transfer owner`) was created Ready."
+  },
   "latest_hfb218_evidence": {
     "metadata": "metadata/hfb218_revised_hfb108_publication_preflight_plan.json",
     "classification": "revised HFB-108 publication preflight plan created after small-D1S exclusion",
