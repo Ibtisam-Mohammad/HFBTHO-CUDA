@@ -921,6 +921,20 @@ promotion claim rather than a bounded resident producer repair. HFB-216 keeps HF
 speedup, default-promotion, publication-readiness, or broad Gogny readiness claim, and creates HFB-217
 (`Governance decision: choose HFB-108 small-D1S row-tail path`) as the single Ready follow-up.
 
+2026-05-06 HFB-217 HFB-108 small-D1S row-tail publication-envelope policy: tracked machine-readable evidence is in
+`metadata/hfb217_hfb108_small_d1s_row_tail_policy.json`. HFB-217 makes no solver change and runs no GPU validation. It
+records the explicit HFB-108 governance path after HFB-216: the reviewed Cr50 small-D1S no-Coulomb near-floor row-tail
+boundary may be excluded from a future publication-promoted default-GPU envelope only as listed non-promoted boundary
+evidence. The boundary remains strict-row rejected (`96/62` in the HFB-127 fresh GPU trace, first diff `29B`, GPU tail
+`94N` versus CPU reference `60N`, H2D/D2H `0.195/31.302 MiB`) despite clean final observables/components, and therefore
+cannot count as strict-row clean, speedup, default-promotion, HFB-108 completion, publication readiness, or broad Gogny
+readiness. HFB-217 does not authorize a one-record full element dump now because HFB-127/HFB-216 already provide
+same-input HFBdiag solver-shadow and weighted brin evidence for the sampled path unless reviewers explicitly request
+elementwise evidence. It also rejects reopening the local scalar/current-lambda repair, `HFBTHO_HFB113_SMALL_GOGNY_EXPECT`,
+Cr51 selected-state/current-lambda work, broad full-column QP D2H, host `allhfb`, CPU density/field mirror substitution,
+row-energy/convergence patches, or HFB-108 publication validation. HFB-108 remains blocked until a separate issue defines
+and validates a revised publication preflight or repairs strict rows.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

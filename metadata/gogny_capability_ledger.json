@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-216",
-  "updated_utc": "2026-05-06T08:25:00Z",
+  "latest_issue": "HFB-217",
+  "updated_utc": "2026-05-06T07:48:02Z",
+  "latest_hfb217_evidence": {
+    "metadata": "metadata/hfb217_hfb108_small_d1s_row_tail_policy.json",
+    "classification": "HFB-108 small-D1S row-tail publication-envelope exclusion policy authorized",
+    "summary": "HFB-217 is governance/policy evidence only. It makes no solver change and runs no GPU validation. Starting from HFB-216 and HFB-127, it authorizes the explicit HFB-108 publication-envelope path: the reviewed Cr50 small-D1S no-Coulomb near-floor row-tail boundary may be excluded from future publication-promoted default-GPU evidence, but must remain listed as non-promoted boundary evidence. It cannot count as strict-row clean, speedup, default promotion, publication readiness, HFB-108 completion, or broad Gogny readiness. HFB-217 does not authorize another one-record full dump now because same-input HFBdiag solver-shadow and weighted brin evidence already close the sampled local repair hypotheses unless reviewers explicitly request elementwise evidence. It also rejects reopening HFB-216 local scalar/current-lambda repair, HFBTHO_HFB113_SMALL_GOGNY_EXPECT, Cr51 selected-state/current-lambda, broad full-column QP D2H, host allhfb, CPU density/field mirror substitution, row-energy/convergence patches, or HFB-108 publication validation. HFB-108 remains blocked until a separate issue defines and validates a revised publication preflight or repairs strict rows."
+  },
   "latest_hfb216_evidence": {
     "metadata": "metadata/hfb216_small_d1s_scalar_trajectory_blocker.json",
     "classification": "small-D1S HFBdiag scalar/current-lambda local repair blocked by existing same-input evidence",

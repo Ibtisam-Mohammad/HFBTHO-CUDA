@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-217",
+  "title": "Governance decision: choose HFB-108 small-D1S row-tail path",
+  "created_utc": "2026-05-06T07:48:02Z",
+  "classification": "hfb108_publication_envelope_exclusion_policy_authorized",
+  "solver_or_gpu_validation_run": false,
+  "source_changes": "none",
+  "decision": {
+    "selected_option": "authorize_explicit_hfb108_publication_envelope_policy",
+    "hfb108_state": "blocked",
+    "implementation_child_created": false,
+    "diagnostic_child_created": false,
+    "policy_summary": "The reviewed Cr50 small-D1S near-floor row-tail boundary may be excluded from a future HFB-108 publication envelope only as explicit non-promoted boundary evidence. It must not be counted as strict-row clean default-GPU promotion, speedup evidence, publication readiness, or broad Gogny readiness."
+  },
+  "inputs": [
+    "metadata/hfb216_small_d1s_scalar_trajectory_blocker.json",
+    "metadata/hfb127_row_tail_publication_boundary_review.json",
+    "metadata/hfb127_qp_solver_shadow_trace.json",
+    "metadata/hfb127_brin_weighted_trace.json",
+    "metadata/hfb127_qp_reduction_allblocks_trace.json",
+    "metadata/hfb108_publication_preflight_rejection.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json"
+  ],
+  "reviewed_boundary": {
+    "case": "cr50_d1s_n08_nocoul",
+    "basis_scope": "small-D1S no-Coulomb publication preflight boundary",
+    "residual_packed_index": 1,
+    "residual_kind": "n_ph block 1 n1=n2=1 same_up",
+    "original_split": {
+      "iteration": 29,
+      "cpu_residual": 3.6590037666428543e-09,
+      "gpu_residual": 2.5903261757775908e-09,
+      "dominant_term": "brout(1)",
+      "gpu_minus_cpu_brout_delta": -1.274e-09,
+      "gpu_minus_cpu_brin_delta": -2.055e-10
+    },
+    "fresh_hfb127_trace": {
+      "cpu_rows": "62/62",
+      "gpu_rows": "96/62 rejected",
+      "gpu_first_diff": "29B xmix 0.20 in CPU reference versus 0.22 in GPU current",
+      "gpu_tail": "94N versus CPU reference 60N",
+      "gpu_h2d_mib": 0.195,
+      "gpu_d2h_mib": 31.302,
+      "top_d2h_labels": [
+        "densit.ro 2.344 MiB / 96x",
+        "densit.tau 2.344 MiB / 96x",
+        "densit.dro 2.344 MiB / 96x",
+        "hfb127.qp_producer.brin_ph 1.635 MiB / 1408x",
+        "hfb127.qp_producer.brin_pair 1.635 MiB / 1408x"
+      ],
+      "final_observables_components_clean": true,
+      "overall_max_abs_diff_vs_cpu": 1.0e-06,
+      "finite_range_component_diffs": "printed zero for direct, exchange, total, and pairing",
+      "fatal_nan_cuda_cusolver_markers": 0
+    }
+  },
+  "hfb216_no_local_repair_basis": {
+    "hfb127_allblocks_trace": {
+      "iteration_30_proton_inner_20_scalar_sum_pn_delta": 6.245048922437491e-10,
+      "iteration_30_proton_inner_20_block_sum_delta": 6.244982806150004e-10,
+      "dominant_blocks": [
+        8,
+        6,
+        4,
+        2
+      ],
+      "interpretation": "The all-block trace shows a cross-trajectory near-floor scalar split in ordinary proton blocks 2/4/6/8, but does not identify a same-input wrong device HFBdiag producer."
+    },
+    "same_input_solver_shadow": {
+      "max_abs_pn_delta_max": 3.1030733538273125e-14,
+      "max_abs_eval_delta_max": 2.5579538487363607e-13,
+      "records": 704,
+      "interpretation": "CPU DSYEVD shadow of the exact resident device brin matrix reproduces device HFBdiag pn/eigen metadata to roundoff."
+    },
+    "brin_weighted_trace": {
+      "matched_records": 1360,
+      "max_weighted_relative_delta": "about 8e-12 to 1.2e-11",
+      "interpretation": "CPU-run host brin and GPU-run resident device brin agree at aggregate, position-weighted, and selected-value levels."
+    },
+    "source_inspection": "The scalar metadata summary and ALambda/current-lambda stages consume already-published HFBdiag metadata and current al. A local repair would be a row-policy/convergence patch, CPU-source substitution, broad QP D2H restoration, or final-observable-only promotion claim."
+  },
+  "decision_rationale": {
+    "why_not_one_record_full_dump_now": "HFB-127 and HFB-216 already provide same-input HFBdiag solver-shadow and position-weighted brin evidence for the sampled row-tail path. A one-record full element dump is not the next worker-owned requirement unless a reviewer explicitly asks for elementwise evidence beyond those stronger traces.",
+    "why_not_local_implementation": "The remaining split is not owned by density, finite-range, Broyden, QP scalar aggregation, same-input HFBdiag solve, hidden brin input drift, ALambda scalar summary, or current-lambda local code under the current source-authority constraints.",
+    "why_not_keep_hfb108_blocked_without_policy": "HFB-127 already identifies an explicit envelope path: HFB-108 may proceed only if the Cr50 small-D1S near-floor row-tail boundary is excluded from promoted default-GPU evidence. Recording that policy is more precise than routing work elsewhere without a publication-envelope rule."
+  },
+  "publication_envelope_policy": {
+    "allowed": [
+      "Future HFB-108 planning may explicitly exclude the reviewed Cr50 small-D1S row-tail boundary from publication-promoted default-GPU evidence.",
+      "The excluded boundary must be listed as reviewed non-promoted evidence with its row/tail rejection, transfer profile, and clean-final-observable caveat.",
+      "All cases retained inside a future HFB-108 publication envelope still require strict row/tail, final observable/component, convergence, timing, memory, transfer, and residency evidence against the same CPU reference.",
+      "Future HFB-108 preflight must preserve HFB-117/HFB-127 guardrails and keep HFBTHO_HFB113_SMALL_GOGNY_EXPECT disabled."
+    ],
+    "not_allowed": [
+      "Counting this row-tail boundary as strict-row clean default-GPU evidence.",
+      "Using clean final observables/components alone as default promotion, speedup, or publication readiness.",
+      "Launching HFB-108 publication validation from HFB-217.",
+      "Reopening HFB-216 local scalar/current-lambda repair, HFBTHO_HFB113_SMALL_GOGNY_EXPECT, Cr51 selected-state/current-lambda work, broad full-column QP D2H, host allhfb, CPU density or field mirror substitution, row-energy patches, or convergence patches."
+    ],
+    "hfb108_blocker_status": "HFB-108 remains blocked until a separate worker/governance issue defines and validates a revised publication preflight or another issue repairs strict rows."
+  },
+  "rejected_paths": [
+    "one-record full element dump without reviewer demand",
+    "local HFBdiag scalar/current-lambda implementation repair",
+    "rejected HFBTHO_HFB113_SMALL_GOGNY_EXPECT path",
+    "Cr51 selected-state/current-lambda reopening",
+    "broad full-column QP D2H restoration",
+    "host allhfb",
+    "CPU density or field mirror substitution",
+    "row-energy or convergence patches",
+    "HFB-108 publication validation launch"
+  ],
+  "accepted_claims": {
+    "strict_rows": false,
+    "speedup": false,
+    "default_promotion": false,
+    "hfb108_unblocked": false,
+    "publication_readiness": false,
+    "broad_gogny_readiness": false
+  },
+  "next_action": {
+    "immediate_child_issue": "none",
+    "future_allowed_followup": "A future bounded HFB-108 publication-envelope/preflight issue may be created to enumerate excluded boundaries and validate the revised included case set. That follow-up must not treat this HFB-217 policy as validation or promotion evidence."
+  },
+  "commands": [
+    "git status --short && git rev-parse HEAD",
+    "sed -n '1,220p' metadata/gogny_capability_ledger.json",
+    "sed -n '900,950p' GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "sed -n '1,220p' metadata/hfb216_small_d1s_scalar_trajectory_blocker.json && sed -n '1,220p' metadata/hfb127_row_tail_publication_boundary_review.json",
+    "date -u +%Y-%m-%dT%H:%M:%SZ"
+  ]
+}
