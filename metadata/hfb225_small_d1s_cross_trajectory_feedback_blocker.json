@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-225",
+  "title": "Implement small-D1S resident current-lambda/QP-density feedback trajectory owner",
+  "created_utc": "2026-05-06T10:55:00Z",
+  "classification": "source_localized_blocker_no_legal_bounded_cross_trajectory_owner",
+  "source_changes": "none",
+  "gpu_validation_run": false,
+  "full_hfb108_campaign_run": false,
+  "case": "cr50_d1s_n08_nocoul",
+  "requested_owner": {
+    "target": "nonlinear cross-trajectory boundary coupling HFBdiag current-lambda state, QP metadata/density feedback, and packed brout(1) before Broyden",
+    "expected_mechanism": "replace or reduce the host-owned iterative density/feedback mirrors and CPU/GPU round trips while preserving strict CPU physics",
+    "smallest_gate_if_implemented": "serialized cr50_d1s_n08_nocoul CPU/GPU audit with strict rows, first diff/tail, final observables/components, convergence, timing, memory, H2D/D2H, and marker scan"
+  },
+  "inputs": [
+    "metadata/hfb224_small_d1s_piu_feedback_owner_blocker.json",
+    "metadata/hfb216_small_d1s_scalar_trajectory_blocker.json",
+    "metadata/hfb217_hfb108_small_d1s_row_tail_policy.json",
+    "metadata/hfb127_row_tail_publication_boundary_review.json",
+    "metadata/hfb127_qp_reduction_allblocks_trace.json",
+    "metadata/hfb127_qp_solver_shadow_trace.json",
+    "metadata/hfb127_brin_weighted_trace.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json",
+    "code/src/hfbtho_solver.f90"
+  ],
+  "source_path_findings": {
+    "outer_fixed_point_loop": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "1771-1894",
+      "summary": "Each iteration uploads or reuses brin, runs hfbdiag for both isospins, syncs rk/ak if needed, then runs expect/densit, field, and gamdel to form the next HFB matrix/residual.",
+      "implication": "The requested boundary spans the complete nonlinear fixed-point loop, not a single producer/consumer function."
+    },
+    "row_tail_controller": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "1910-1963",
+      "summary": "After gamdel, the scalar controller updates xmix from si versus siold and records the host/device max residual under GOGNY_XMIX_TRACE. HFB-117/HFB-127 localized the first visible row split to the same packed residual index 1 feeding this controller.",
+      "implication": "Forcing row-tail parity here would be an xmix/convergence or row-policy patch, not a resident producer repair."
+    },
+    "hfbdiag_inner_loop": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "3043-3071",
+      "summary": "The HFBdiag normalization loop derives sitest from the previous si, starts from the current ala, resets sumnz, and marks scalar metadata dirty before solving.",
+      "implication": "The current-lambda/QP trajectory is stateful across iterations and depends on the previous residual path."
+    },
+    "hfbdiag_metadata_summary": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "5814-5859",
+      "summary": "The metadata-only device path reduces resident pn/eigen metadata into gpu_sum_pn/gpu_emin/gpu_alnorm, sets sumnz=2*gpu_sum_pn-tz, marks scalar metadata ready, and emits existing scalar traces.",
+      "implication": "HFB-127 all-block accounting shows cross-run scalar drift here, but the same-input CPU DSYEVD shadow reproduces the resident device metadata to roundoff."
+    },
+    "current_lambda_update": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "6450-6490",
+      "summary": "The code updates ala from al after ALambda/current-lambda work and emits scalar value stages under the existing trace.",
+      "implication": "Changing this to force CPU row-tail behavior would alter the convergence/current-lambda trajectory rather than repair a wrong resident producer."
+    },
+    "lambda_history_publication": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "6569-6617",
+      "summary": "Optional lambda-history publication is a diagnostic/tuple path that packages already-produced scalar/current-lambda state.",
+      "implication": "It is not a first-authoritative producer for the ordinary small-D1S row-tail path."
+    },
+    "density_consumer": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "16095-16150",
+      "summary": "expect() calls compute_densit_gpu for eligible D1S no-Coulomb cases, then field/gamdel consume the resulting density and field state.",
+      "implication": "HFB-127/HFB-224 already showed local density arithmetic and piu normalization are not wrong same-input producers."
+    }
+  },
+  "evidence_synthesis": {
+    "hfb224": {
+      "metadata": "metadata/hfb224_small_d1s_piu_feedback_owner_blocker.json",
+      "finding": "No local piu-normalized feedback repair is legal: CPU and GPU use the same piu formula, and the resident normalizer operates on the resident density sum."
+    },
+    "hfb216": {
+      "metadata": "metadata/hfb216_small_d1s_scalar_trajectory_blocker.json",
+      "finding": "No bounded local scalar/current-lambda repair is legal: same-input HFBdiag metadata and resident brin inputs are roundoff-clean, while local scalar/current-lambda changes would be row-policy/convergence or CPU-source substitution."
+    },
+    "hfb127": {
+      "metadata": "metadata/hfb127_row_tail_publication_boundary_review.json",
+      "finding": "The Cr50 small-D1S no-Coulomb row-tail is reviewed non-promoted boundary evidence: final observables/components are clean, but strict rows remain rejected in the near-floor tail."
+    },
+    "hfb217": {
+      "metadata": "metadata/hfb217_hfb108_small_d1s_row_tail_policy.json",
+      "finding": "The reviewed row-tail path may be excluded from future HFB-108 promotion evidence, but cannot itself count as strict-row clean or publication readiness."
+    }
+  },
+  "decision": {
+    "implementation_attempted": false,
+    "accepted_patch": false,
+    "reason": "The requested HFB-225 owner is the entire nonlinear fixed-point trajectory from current brin through HFBdiag/current-lambda/QP metadata, density normalization, field/gamdel brout(1), xmix, and Broyden into the next iteration. Existing evidence has already rejected local repairs at each sampled producer. A bounded implementation would have to define a new first-authoritative nonlinear trajectory contract, not patch one local resident producer.",
+    "not_rerun_reason": "No source patch was made, and rerunning cr50_d1s_n08_nocoul would only reproduce the known HFB-127/HFB-216/HFB-224 row-tail rejection without testing a new owner.",
+    "hfb108_status": "remains Blocked; HFB-225 does not alter the HFB-117/HFB-217 publication-scope policy"
+  },
+  "rejected_repair_classes": [
+    "host allhfb restoration",
+    "broad full-column QP D2H restoration",
+    "CPU density or field mirror substitution",
+    "CPU current-lambda tuple substitution",
+    "xmix/row-energy/convergence/tolerance patches",
+    "HFBTHO_HFB113_SMALL_GOGNY_EXPECT reactivation",
+    "final-energy-only or clean-final-observable promotion",
+    "local piu override",
+    "local scalar aggregation change",
+    "device HFBdiag/cuSOLVER metadata change after same-input shadow evidence",
+    "Broyden-only repair"
+  ],
+  "next_narrower_cross_trajectory_producer": {
+    "local_implementation_owner_under_current_constraints": "none",
+    "actual_next_owner": "governance or methodology authorization for a full nonlinear resident trajectory redesign that co-owns brin readiness, HFBdiag solve inputs, current-lambda history, pn/eigen metadata publication, particle-number normalization, density/field feedback, xmix/Broyden decisions, and row-tail policy across the sampled iterations 27-30.",
+    "minimum_acceptance_for_such_future_owner": [
+      "explicit source-authority contract avoiding CPU source substitution",
+      "no broad host allhfb or full-column QP D2H",
+      "fresh cr50_d1s_n08_nocoul CPU/GPU same-reference gate",
+      "strict rows and clean first diff/tail",
+      "final observables/components and finite-range direct/exchange/total/pairing clean",
+      "convergence behavior clean without row-policy patches",
+      "timing, memory, H2D/D2H, residency markers, and fatal/NaN/CUDA/cuSOLVER scan recorded"
+    ],
+    "optional_diagnostic_only_if_requested": "A one-record full elementwise dump for the worst sampled row-tail HFBdiag block/inner step remains the only narrower diagnostic mentioned by HFB-217, but it is not an implementation owner and was not authorized as the next worker requirement."
+  },
+  "accepted_claims": {
+    "strict_rows": false,
+    "speedup": false,
+    "transfer_reduction": false,
+    "default_promotion": false,
+    "hfb108_completion": false,
+    "publication_readiness": false,
+    "broad_gogny_readiness": false
+  },
+  "commands": [
+    "git status --short",
+    "git rev-parse HEAD",
+    "python3 -m json.tool metadata/hfb224_small_d1s_piu_feedback_owner_blocker.json",
+    "python3 -m json.tool metadata/hfb216_small_d1s_scalar_trajectory_blocker.json",
+    "nl -ba code/src/hfbtho_solver.f90 | sed -n '1760,1845p;1845,1935p;1935,2025p;2025,2045p'",
+    "nl -ba code/src/hfbtho_solver.f90 | sed -n '3040,3075p;5810,5865p;6230,6250p;6450,6490p;6560,6705p'",
+    "nl -ba code/src/hfbtho_solver.f90 | sed -n '14580,14625p;16090,16150p;16150,16210p'"
+  ]
+}

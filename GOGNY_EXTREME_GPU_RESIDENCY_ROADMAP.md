@@ -1063,6 +1063,20 @@ QP D2H, row/convergence policy, or the rejected `HFBTHO_HFB113_SMALL_GOGNY_EXPEC
 source-localized blocker and accepts no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion,
 or publication readiness.
 
+2026-05-06 HFB-225 small-D1S current-lambda/QP-density cross-trajectory blocker: tracked machine-readable evidence is in
+`metadata/hfb225_small_d1s_cross_trajectory_feedback_blocker.json`. HFB-225 makes no solver source change and runs no GPU
+validation because source inspection shows the requested owner spans the full nonlinear fixed-point loop rather than one
+bounded producer: each iteration runs HFBdiag from current `brin`/`ala`, publishes QP/scalar metadata, then `expect/densit`
+builds density, `field/gamdel` forms `brout`, the row-tail controller updates `xmix` from `si`/`siold`, and Broyden produces
+the next `brin`. HFB-117/HFB-127 already localized the first visible split to packed `brout(1)` feeding this controller, and
+HFB-216/HFB-224 reject local repairs in scalar/current-lambda, HFBdiag metadata, brin input, density/piu normalization, local
+field, finite-range/Gogny, and Broyden. Therefore a bounded HFB-225 patch would either restore forbidden host ownership,
+substitute CPU trajectory state, or change row/convergence policy. The next possible owner is not an implementation-sized
+local producer but a methodology-authorized full nonlinear resident trajectory redesign that explicitly co-owns brin readiness,
+HFBdiag solve inputs, current-lambda history, pn/eigen metadata publication, particle-number normalization, density/field
+feedback, xmix/Broyden decisions, and row-tail policy across iterations `27-30`. HFB-225 records this blocker and accepts no
+strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, or publication readiness.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

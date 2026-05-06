@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-224",
-  "updated_utc": "2026-05-06T10:45:00Z",
+  "latest_issue": "HFB-225",
+  "updated_utc": "2026-05-06T10:55:00Z",
+  "latest_hfb225_evidence": {
+    "metadata": "metadata/hfb225_small_d1s_cross_trajectory_feedback_blocker.json",
+    "classification": "small-D1S current-lambda/QP-density feedback owner blocked as full nonlinear trajectory boundary",
+    "summary": "HFB-225 makes no solver change and runs no GPU validation because current source shows the requested current-lambda/QP-density owner spans the full nonlinear fixed-point loop rather than one bounded resident producer. Each iteration runs HFBdiag from current brin/ala, publishes QP and scalar metadata, then expect/densit builds density, field/gamdel forms brout, the row-tail controller updates xmix from si/siold, and Broyden produces the next brin. HFB-117/HFB-127 localized the first visible split to packed brout(1) feeding this controller, while HFB-216/HFB-224 and the accepted HFB-127 traces reject local repairs in scalar/current-lambda, HFBdiag metadata extraction, brin input, density/piu normalization, local EDF/field, finite-range/Gogny accumulation, and Broyden. A bounded HFB-225 patch would have to restore forbidden host ownership, substitute CPU trajectory state, or change row/convergence policy. The only next owner is a methodology-authorized full nonlinear resident trajectory redesign that explicitly co-owns brin readiness, HFBdiag solve inputs, current-lambda history, pn/eigen metadata publication, particle-number normalization, density/field feedback, xmix/Broyden decisions, and row-tail policy across iterations 27-30. HFB-225 claims no strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, publication readiness, or broad Gogny readiness."
+  },
   "latest_hfb224_evidence": {
     "metadata": "metadata/hfb224_small_d1s_piu_feedback_owner_blocker.json",
     "classification": "small-D1S piu-normalized HFBdiag/QP feedback owner blocked by source-localized evidence",
