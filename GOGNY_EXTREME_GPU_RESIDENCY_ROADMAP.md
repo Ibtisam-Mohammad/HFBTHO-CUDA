@@ -1352,6 +1352,23 @@ HFB-241-style governance/source-authority redesign or parking, not another local
 strict-row repair, transfer reduction, speedup, default promotion, HFB-108 completion, broad Gogny readiness, or publication
 readiness.
 
+2026-05-06 HFB-243 HFB-108 publication-scope reconciliation after small-D1S no-go: tracked machine-readable evidence is in
+`metadata/hfb243_hfb108_publication_scope_reconciliation.json`. HFB-243 makes no solver source change and runs no GPU
+validation. It reconciles the full HFB-108 publication campaign after HFB-242: the all-Gogny campaign remains blocked/no-go
+under the current contract because Cr50 small-D1S no-Coulomb is still strict-row rejected at row `29B` and is now classified
+as a nonlinear fixed-point transaction source-authority blocker, not a bounded local implementation owner. The already
+accepted large-D1S evidence remains valid only as a separate scoped envelope. HFB-219 accepted Zr100 (`46/46`, GPU
+`196.2 s` versus CPU `643.5 s`, H2D/D2H `2.336/4.412 MiB`) and Sn120 (`94/94` against the fresh CPU reference, GPU
+`355.9 s` versus CPU `1161.1 s`, H2D/D2H `2.419/7.099 MiB`) for the narrowed stream4 large even-even D1S no-Coulomb
+preflight. HFB-220 then removed repeated `densit.ro` hot-loop D2H under the guarded mirror-none owner while preserving
+strict rows/components (`Zr100 D2H 4.412 -> 2.696 MiB`, `Sn120 D2H 7.099 -> 3.551 MiB`), and HFB-221/HFB-222/HFB-223
+classified the remaining one-shot `gamdel` seed/final labels as initialization/final reporting policy rather than iterative
+performance debt. HFB-243 therefore chooses split/deferred scope: keep HFB-108 Blocked for the full all-Gogny campaign,
+preserve large-D1S-only evidence as a separate publication-speed envelope, and keep small-D1S as a no-go/source-authority
+blocker. It does not close HFB-108, reactivate full publication validation, create a default-promotion claim, or generalize
+large-D1S evidence to small-D1S, Coulomb, blocking/WEL, restart/READ, non-D1S, finite-temperature, projection/THO,
+constraints/fission, or fallback workflows.
+
 2026-04-30 HFB-8 D1 force-family interpretation: explicit D1 coverage exposed a real methodology error. The existing
 small even-even GPU path was validated for D1S, but not for all Gogny force families. A Cr50 D1 GPU audit using the
 authoritative GPU finite-range path ended cleanly yet differed from the D1 CPU baseline by `-78.012866` MeV, proving that

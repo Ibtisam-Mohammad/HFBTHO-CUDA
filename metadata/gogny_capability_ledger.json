@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-242",
-  "updated_utc": "2026-05-06T13:52:00Z",
+  "latest_issue": "HFB-243",
+  "updated_utc": "2026-05-06T14:12:00Z",
+  "latest_hfb243_evidence": {
+    "metadata": "metadata/hfb243_hfb108_publication_scope_reconciliation.json",
+    "classification": "HFB-108 full all-Gogny campaign blocked; large-D1S scope split from small-D1S no-go",
+    "summary": "HFB-243 makes no solver source change and runs no GPU validation. It reconciles HFB-108 after HFB-242 by classifying the full all-Gogny publication campaign as blocked/no-go under the current contract: Cr50 small-D1S no-Coulomb remains strict-row rejected at row `29B` and is a nonlinear fixed-point transaction source-authority blocker, not a bounded local implementation owner. The already-supported large-D1S evidence remains valid only as a separate scoped envelope: HFB-219 accepted Zr100 (`46/46`, GPU `196.2 s` versus CPU `643.5 s`, H2D/D2H `2.336/4.412 MiB`) and Sn120 (`94/94` fresh-reference rows, GPU `355.9 s` versus CPU `1161.1 s`, H2D/D2H `2.419/7.099 MiB`) for the stream4 large even-even D1S no-Coulomb preflight, and HFB-220 removed repeated `densit.ro` hot-loop D2H under the guarded mirror-none owner while preserving strict rows and components. HFB-221/HFB-222/HFB-223 classify the remaining one-shot gamdel seed/final labels as initialization/final reporting policy, not iterative performance debt. HFB-243 therefore recommends HFB-108 remain Blocked: split any future work into a large-D1S-only publication envelope and a small-D1S no-go/source-authority blocker, but do not close HFB-108 as complete, reactivate the full campaign, or count small-D1S/fallback/Coulomb/blocking/restart/non-D1S/finite-temperature/projection/constraints evidence as publication promotion."
+  },
   "latest_hfb242_evidence": {
     "metadata": "metadata/hfb242_small_d1s_fixed_point_transaction_no_go.json",
     "classification": "small-D1S fixed-point transaction source-authority blocker and promotion no-go",
@@ -700,13 +705,14 @@
     "preflight_issue": "HFB-112",
     "preflight_metadata": "metadata/hfb112_hfb108_preflight_scope.json",
     "preflight_rejection_metadata": "metadata/hfb108_publication_preflight_rejection.json",
+    "publication_scope_reconciliation_metadata": "metadata/hfb243_hfb108_publication_scope_reconciliation.json",
     "blocking_follow_up": "HFB-127",
-    "hfb108_state_requirement": "HFB-108 remains blocked after HFB-127 reviewed the Cr50 small-D1S no-Coulomb near-floor row-tail as a non-promoted publication boundary. The row-tail was traced through packed brout(1), density/current inputs, density producer, HFBdiag/QP trajectory, scalar reduction, device metadata publication, same-input HFBdiag solver shadow, and stronger brin input checks without identifying a physics-correct repair target. Long publication cases must either exclude this boundary from the promoted envelope or depend on a later strict-row repair.",
-    "preflight_decision": "Do not launch HFB-108 from coverage readiness alone. Current dry-run planning has fallback_expected coverage after HFB-117, and current-source Cr50 validation rejects publication promotion: final energy and components match but rows fail and density/trace D2H remains. HFB-115/HFB-117/HFB-127 confirm the density mirror traffic is iterative CPU-owned expectation traffic, not optional final reporting; the first row split is now reviewed as a near-floor non-promoted boundary after excluding GPU Broyden arithmetic, max-index selection, local-pack geometry, gross same-state finite-range arithmetic, density D2H corruption, local EDF algebra, scalar aggregation, stale host brin mirror authority, cuSOLVER/device metadata extraction, and hidden position-weighted brin input drift as first-owner repair hypotheses.",
+    "hfb108_state_requirement": "HFB-108 remains blocked after HFB-242/HFB-243. The Cr50 small-D1S no-Coulomb near-floor row-tail is now a strict-row rejected nonlinear fixed-point transaction source-authority blocker under HFB-227/HFB-232, not a bounded local repair owner. The already-supported large-D1S stream4 evidence must be split into a separate scoped envelope and cannot complete the full all-Gogny campaign while small-D1S remains non-promoted.",
+    "preflight_decision": "Do not launch HFB-108 from coverage readiness or from large-D1S evidence alone. HFB-219/HFB-220 support only a narrow large even-even D1S no-Coulomb stream4 envelope: Zr100 and Sn120 are strict-row/component/timing/memory/transfer/marker clean and HFB-220 removes repeated densit.ro D2H under a guarded mirror-none owner. HFB-242 makes the Cr50 small-D1S path a promotion no-go under the current contract: final energy/components are clean, but strict rows reject at row 29B and the remaining split is a nonlinear cross-epoch feedback trajectory boundary. HFB-243 reconciles this as split/deferred scope, not publication completion.",
     "dry_run_cases": 38,
     "dry_run_fallback_expected_cases": 31,
-    "accepted_speedup_scope": "Reviewed opt-in large even-even D1S evidence only.",
-    "remaining_gate": "HFB-108 must not launch a full campaign using the Cr50 small-D1S row-tail as promoted default-GPU evidence. A future HFB-108 campaign must either exclude this reviewed non-promoted boundary from its publication envelope or wait for a later strict-row repair; the rejected HFBTHO_HFB113_SMALL_GOGNY_EXPECT path remains disabled."
+    "accepted_speedup_scope": "Reviewed large even-even D1S no-Coulomb stream4 evidence only, separate from HFB-108 full all-Gogny completion.",
+    "remaining_gate": "HFB-108 must remain blocked/no-go for the full all-Gogny publication campaign. Future work must either open a separate large-D1S-only publication envelope using the HFB-219/HFB-220 evidence and all HFB-218 exclusions, or resolve the small-D1S no-go through a new source-authority architecture/contract decision; the rejected HFBTHO_HFB113_SMALL_GOGNY_EXPECT path remains disabled."
   },
   "coulomb_gaussian_localization": {
     "issue": "HFB-48",

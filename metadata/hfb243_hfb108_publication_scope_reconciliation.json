@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-243",
+  "title": "Reconcile HFB-108 publication scope after small-D1S no-go",
+  "created_utc": "2026-05-06T14:12:00Z",
+  "classification": "hfb108_full_all_gogny_campaign_blocked_large_d1s_scope_split",
+  "source_changes": "none",
+  "gpu_validation_run": false,
+  "full_hfb108_campaign_run": false,
+  "starting_commit": "152ae9a806ffe31636834fe57460e8b542d04940",
+  "inputs": [
+    "metadata/hfb117_hfb108_publication_scope_reconciliation.json",
+    "metadata/hfb218_revised_hfb108_publication_preflight_plan.json",
+    "metadata/hfb219_revised_large_d1s_preflight_matrix.json",
+    "metadata/hfb220_large_d1s_density_reporting_transfer_owner.json",
+    "metadata/hfb221_gamdel_brin_brout_transfer_owner_blocker.json",
+    "metadata/hfb222_first_iteration_resident_seed_blocker.json",
+    "metadata/hfb223_final_no_mixing_reporting_boundary.json",
+    "metadata/hfb242_small_d1s_fixed_point_transaction_no_go.json",
+    "metadata/gogny_capability_ledger.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md"
+  ],
+  "decision": {
+    "hfb108_full_all_gogny_campaign": "blocked_no_go_under_current_contract",
+    "hfb108_tracker_recommendation": "remain_blocked",
+    "scope_resolution": "split_deferred",
+    "summary": "HFB-108 must not be treated as a completed or launchable all-Gogny publication campaign. The current contract allows only a separately scoped large even-even D1S no-Coulomb publication-speed envelope, while Cr50 small-D1S no-Coulomb remains a non-promoted strict-row no-go blocker.",
+    "large_d1s_publication_evidence": "separate_scoped_support_only",
+    "small_d1s_publication_evidence": "non_promoted_no_go",
+    "close_hfb108_as_non_promotable_campaign": false,
+    "claim_hfb108_completion": false,
+    "claim_publication_readiness": false,
+    "claim_default_promotion": false
+  },
+  "supported_large_d1s_scoped_envelope": {
+    "defined_by": "metadata/hfb218_revised_hfb108_publication_preflight_plan.json",
+    "validated_by": [
+      "metadata/hfb219_revised_large_d1s_preflight_matrix.json",
+      "metadata/hfb220_large_d1s_density_reporting_transfer_owner.json"
+    ],
+    "included_cases": [
+      {
+        "case": "zr100_n20_gogny_nocoul",
+        "profile": "stream4-fast-large-candidate",
+        "hfb219": {
+          "cpu_elapsed_sec": 643.5,
+          "gpu_elapsed_sec": 196.2,
+          "speedup_vs_cpu": 3.28,
+          "rows": "46/46",
+          "h2d_mib": 2.336,
+          "d2h_mib": 4.412,
+          "final_observable_max_abs_diff": 1.0e-06
+        },
+        "hfb220_mirror_none": {
+          "cpu_elapsed_sec": 595.4,
+          "gpu_elapsed_sec": 191.4,
+          "speedup_vs_cpu": 3.111,
+          "rows": "46/46",
+          "h2d_mib": 2.336,
+          "d2h_mib": 2.696,
+          "transfer_reduction_vs_hfb219_d2h_mib": 1.716
+        }
+      },
+      {
+        "case": "sn120_n20_gogny_data",
+        "profile": "stream4-fast-large-candidate",
+        "hfb219": {
+          "cpu_elapsed_sec": 1161.1,
+          "gpu_elapsed_sec": 355.9,
+          "speedup_vs_cpu": 3.262,
+          "fresh_reference_rows": "94/94",
+          "h2d_mib": 2.419,
+          "d2h_mib": 7.099,
+          "final_observable_max_abs_diff": 2.052e-06
+        },
+        "hfb220_mirror_none": {
+          "cpu_elapsed_sec": 1235.8,
+          "gpu_elapsed_sec": 360.0,
+          "speedup_vs_cpu": 3.433,
+          "fresh_reference_rows": "94/94",
+          "h2d_mib": 2.419,
+          "d2h_mib": 3.551,
+          "transfer_reduction_vs_hfb219_d2h_mib": 3.548
+        }
+      }
+    ],
+    "accepted_scope": "Large even-even D1S no-Coulomb stream4 queue-balanced evidence only, with HFB-220 default-off mirror-none transfer reduction.",
+    "remaining_classified_boundaries": [
+      {
+        "issue": "HFB-221",
+        "classification": "No steady-loop gamdel brin/brout host round trip remains after HFB-220; remaining labels are seed/final boundaries."
+      },
+      {
+        "issue": "HFB-222",
+        "classification": "Iteration-0 gamdel.brin_cpu_mix is mandatory initialization policy, not iterative performance debt."
+      },
+      {
+        "issue": "HFB-223",
+        "classification": "Final gamdel.brout_no_mixing D2H is mandatory final reporting/restart policy, not iterative performance debt."
+      }
+    ],
+    "not_generalized_to": [
+      "small-D1S",
+      "Coulomb branches",
+      "blocking or WEL",
+      "restart or READ",
+      "non-D1S force families",
+      "finite-temperature or weak-pairing",
+      "projection, THO, constraints, fission, neck, or fallback workflows",
+      "full all-Gogny publication readiness"
+    ]
+  },
+  "small_d1s_no_go": {
+    "metadata": "metadata/hfb242_small_d1s_fixed_point_transaction_no_go.json",
+    "case": "cr50_d1s_n08_nocoul",
+    "classification": "strict-row rejected nonlinear fixed-point transaction no-go under current HFB-227/HFB-232 contract",
+    "current_validation_envelope": {
+      "source": "HFB-237 summarized by HFB-242",
+      "cpu": {
+        "solver_status": "clean",
+        "elapsed_sec": 6.3,
+        "rows": 62,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu": {
+        "solver_status": "clean",
+        "elapsed_sec": 19.9,
+        "h2d_mib": 0.184,
+        "d2h_mib": 18.311,
+        "final_observables_components": "clean",
+        "finite_range_components": "direct/exchange/total/pairing clean",
+        "marker_scan": "fatal/NaN/CUDA/cuSOLVER clean",
+        "strict_rows": "rejected at row 29B",
+        "row_tail_split": "CPU xmix 0.20 versus GPU xmix 0.22"
+      }
+    },
+    "rejected_local_owner_classes": [
+      "brin/current-lambda transaction input",
+      "HFBdiag QP/scalar/current-lambda publication",
+      "pre-window next-brin seed",
+      "density-field-gamdel-brout(1) publication",
+      "residual/si/xmix/Broyden commit",
+      "QP-density feedback input",
+      "local density, local field, pack, finite-range/Gogny, brin, Broyden, max-index, piu, row-energy, and convergence-policy repairs"
+    ],
+    "policy": "The small-D1S no-Coulomb path cannot be counted as strict-row clean, speedup, default promotion, HFB-108 completion, broad Gogny readiness, or publication-readiness evidence. Future work must be a new source-authority architecture/contract decision or an explicit parking decision, not another local substitution probe."
+  },
+  "hfb108_reconciliation": {
+    "recommended_project_split": {
+      "large_d1s_only_publication_envelope": "supported as separate scoped evidence, not full HFB-108 completion",
+      "small_d1s_no_go_blocker": "keeps full HFB-108 all-Gogny campaign blocked under the current contract"
+    },
+    "why_not_close_hfb108_done": "Closing HFB-108 would imply the publication gate is satisfied, but the full all-Gogny scope still contains a reviewed strict-row no-go small-D1S boundary and many excluded non-promoted/fallback branches.",
+    "why_not_reactivate_full_campaign": "A full campaign would mix accepted large-D1S evidence with known non-promoted small-D1S, Coulomb-control, blocking, restart, READ, non-D1S, finite-temperature, projection, constraints/fission, and fallback boundaries.",
+    "why_not_discard_large_d1s_evidence": "HFB-219/HFB-220 provide current-source strict-row, component, timing, memory, transfer, and marker-clean evidence for the narrowed large-D1S stream4 envelope."
+  },
+  "validation": {
+    "json_validation": "passed: python3 -m json.tool metadata/hfb243_hfb108_publication_scope_reconciliation.json and metadata/gogny_capability_ledger.json",
+    "git_diff_check": "passed",
+    "gpu_validation": "not run; no solver behavior or instrumentation changed",
+    "build": "not run; no source changes"
+  },
+  "commands": [
+    "git status --short && git rev-parse HEAD",
+    "rg --files metadata | rg 'hfb(108|117|127|218|219|220|221|222|223|242)|large|publication|scope'",
+    "sed -n '1,240p' metadata/hfb218_revised_hfb108_publication_preflight_plan.json",
+    "sed -n '1,260p' metadata/hfb219_revised_large_d1s_preflight_matrix.json",
+    "sed -n '1,220p' metadata/hfb220_large_d1s_density_reporting_transfer_owner.json",
+    "sed -n '1,180p' metadata/hfb223_final_no_mixing_reporting_boundary.json",
+    "python3 -m json.tool metadata/hfb243_hfb108_publication_scope_reconciliation.json >/dev/null",
+    "python3 -m json.tool metadata/gogny_capability_ledger.json >/dev/null",
+    "git diff --check"
+  ]
+}
