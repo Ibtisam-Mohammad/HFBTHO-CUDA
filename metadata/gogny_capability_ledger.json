@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-343",
-  "updated_utc": "2026-05-07T06:50:00Z",
+  "latest_issue": "HFB-344",
+  "updated_utc": "2026-05-07T06:54:00Z",
+  "latest_hfb344_evidence": {
+    "metadata": "metadata/hfb344_cr50_icou_m4_field_shadow_crash_localization.json",
+    "classification": "HFB-344 excludes same-iteration finite-range field arithmetic as the Cr50 icou=-4 first-split owner, while rejecting the existing field-shadow run as crashed solver evidence.",
+    "summary": "HFB-344 makes no source change. It rebuilds HFB-343 source (`70.13 s`) and runs the existing `HFBTHO_GOGNY_GPU_SHADOW_ITER=27` field-shadow harness on the Cr50 D1S `icou=-4` HFB-336 candidate. The run is not solver evidence: it crashes after the field-shadow reports with SIGSEGV in `broyden_min` (`status=-11`, `ended_marker_missing`, `5/45` rows). The pre-crash field-shadow lines are still useful localization evidence: same-iteration CPU/GPU finite-range fields agree at roundoff at iteration 27, with `gamma_g_dir max_abs=5.115907697472721e-13`, `gamma_g_exc max_abs=2.3092638912203256e-14`, `delta_g_dir max_abs=8.881784197001252e-16`, Coulomb-field max deltas zero, and `brout_after_gogny max_abs=5.115907697472721e-13` (`imax=335`). This is far below the `~8.6e-09` Broyden-entry residual seen in xmix-only runs. HFB-336 remains rejected, HFB-108 remains blocked, and the next owner is the incoming state/transaction before or outside same-iteration finite-range arithmetic: `rk/ak`, HFBdiag/density/expect trajectory, Broyden `brin` history, or xmix/stop timing across iterations 24-27."
+  },
   "latest_hfb343_evidence": {
     "metadata": "metadata/hfb343_cr50_icou_m4_zrho_point_trace.json",
     "trajectory_compare": "metadata/hfb343_cr50_icou_m4_zrho_trace_rows.json",

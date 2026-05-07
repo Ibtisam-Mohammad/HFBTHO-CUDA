@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-344",
+  "updated_utc": "2026-05-07T06:54:00Z",
+  "question": "When the existing GPU field shadow runs at the Cr50 icou=-4 split iteration, do same-iteration CPU and GPU finite-range fields differ enough to explain the near-floor xmix residual?",
+  "classification": "Same-iteration finite-range field arithmetic is excluded to roundoff before the existing shadow harness crashes in Broyden.",
+  "source_change": {
+    "status": "none",
+    "summary": "No source change. This uses the existing default-off HFBTHO_GOGNY_GPU_SHADOW_ITER harness on the HFB-343 source."
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'HFB344_SHADOW_BUILD_WALL_SEC %e' make -C code/src all USE_GPU=1 -B",
+    "status": "pass",
+    "wall_sec": 70.13,
+    "warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "run": {
+    "command": "HFBTHO_GOGNY_GPU_SHADOW_ITER=27 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=24 HFBTHO_GOGNY_XMIX_TRACE_END=29 /usr/bin/time -f 'HFB344_FIELD_SHADOW_WALL_SEC %e' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_m4 --profile icou-m4-coulgauss-resident-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb344_cr50_icou_m4_field_shadow_iter27_20260507 --timeout-sec 600 --sample-interval 1.0",
+    "root": "audit_runs/hfb344_cr50_icou_m4_field_shadow_iter27_20260507",
+    "status": "crashed-after-shadow",
+    "truth_set_status": -11,
+    "solver_status": "ended_marker_missing",
+    "wall_sec": 16.74,
+    "elapsed_sec": 14.2,
+    "rows": "5/45",
+    "row_status": 1,
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.169,
+    "d2h_mib": 0.008,
+    "stderr_summary": "SIGSEGV in __hfbtho_solver_MOD_broyden_min after the iter=27 field-shadow reports were printed.",
+    "evidence_use": "The run is rejected for solver/trajectory evidence, but the pre-crash same-iteration field-shadow lines are accepted as localization evidence."
+  },
+  "field_shadow_iter27": {
+    "gamma_g_dir": {
+      "sum_cpu": -20575.20432433375,
+      "sum_gpu": -20575.204324333736,
+      "sum_diff": -1.4551915228366852e-11,
+      "max_abs": 5.115907697472721e-13,
+      "imax": 64,
+      "jmax": 2
+    },
+    "gamma_g_exc": {
+      "sum_cpu": 1287.2124816859671,
+      "sum_gpu": 1287.2124816859671,
+      "sum_diff": 0.0,
+      "max_abs": 2.3092638912203256e-14,
+      "imax": 79,
+      "jmax": 23
+    },
+    "delta_g_dir": {
+      "sum_cpu": -199.17209019629507,
+      "sum_gpu": -199.1720901962951,
+      "sum_diff": 2.8421709430404007e-14,
+      "max_abs": 8.881784197001252e-16,
+      "imax": 22,
+      "jmax": 2
+    },
+    "coulomb_fields": {
+      "coulf_g_dir_max_abs": 0.0,
+      "coulf_g_exc_max_abs": 0.0,
+      "coulf_d_dir_max_abs": 0.0
+    },
+    "brout_after_gogny": {
+      "sum_cpu": -18233.592301503311,
+      "sum_gpu": -18233.592301503304,
+      "sum_diff": -7.275957614183426e-12,
+      "max_abs": 5.115907697472721e-13,
+      "imax": 335
+    },
+    "interpretation": "For the same iteration/input state, CPU and GPU finite-range fields and packed brout agree at roundoff. This is far below the ~8.6e-9 Broyden-entry residual seen in xmix-only runs."
+  },
+  "decision": {
+    "accepted": true,
+    "promotion": "none",
+    "hfb108_impact": "still-blocked",
+    "hfb336_candidate": "still-rejected",
+    "rejected_hypothesis": "The Cr50 icou=-4 first split is caused by same-iteration CPU/GPU finite-range field arithmetic mismatch.",
+    "remaining_owner": "The divergent near-floor state exists upstream of, or outside, same-iteration finite-range arithmetic: incoming rk/ak state, HFBdiag/density/expect trajectory, Broyden brin history, or xmix/stop transaction timing across iterations 24-27.",
+    "next_required_step": "Add a narrow non-crashing trace for Broyden-entry brin history and/or gamdel-entry rk/ak fingerprints at idx326/1018/6/328 over iterations 24-27. Do not use HFBTHO_GOGNY_GPU_SHADOW_ITER as a promotion or row-tail diagnostic until its Broyden crash is repaired."
+  }
+}
