@@ -1,0 +1,129 @@
+{
+  "issue": "HFB-302",
+  "title": "Promote guarded small-D1S icou=2 final-expect path into stable-core planning",
+  "date_utc": "2026-05-07",
+  "classification": "The exact eligible small even-even zero-temperature D1S icou=2 envelope is now branch-limited promoted in the campaign planner: stable-core injects the HFB-300 final-expect device chain by default for that envelope, while icou=1 and all other Coulomb variants remain unpromoted.",
+  "purpose": "Convert the HFB-301 planner-controlled candidate into the common run method for the validated positive-Coulomb icou=2 branch without broadening the physics claim beyond the tested envelope.",
+  "scope": {
+    "default_profile": "stable-core",
+    "capability_class": "coulomb-substitution-icou2-final-expect",
+    "support_tier": "promoted-default-gpu-with-branch-limits",
+    "eligible_envelope": "D1S, even-even, zero-temperature, icou=2, n_shells<=12, no constraints, no blocking, no restart, no projection/THO, no collective/fission workflow, no pairing regularization, no TMR pairing.",
+    "default_path_impact": "The truth-set campaign planner now selects the guarded GPU final-expect path for eligible icou=2 stable-core runs.",
+    "direct_solver_default_impact": "None. The compiled solver feature flags remain guarded; default behavior is changed through the common campaign planner.",
+    "explicit_exclusions": [
+      "icou=1 positive-Coulomb substitution",
+      "negative or mixed Coulomb branches",
+      "Coulomb-Gaussian branches",
+      "small D1S no-Coulomb row-tail blocker",
+      "finite-temperature runs",
+      "blocking or WEL runs",
+      "restart or READ paths",
+      "constraints, neck, fission, collective inertia",
+      "THO/projection-like workflows",
+      "non-D1S Gogny force families"
+    ]
+  },
+  "source_paths_changed": [
+    "tools/gogny_truth_set.py",
+    "tools/gogny_support_matrix.json",
+    "tools/test_gogny_planner_profiles.py",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json"
+  ],
+  "stable_core_environment": [
+    "HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1",
+    "HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1",
+    "HFBTHO_HFB288_ICOUP2_RO_MIRROR=1",
+    "HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1",
+    "HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1",
+    "HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB=1",
+    "HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER=1",
+    "HFBTHO_HFB298_ICOUP2_BOOTSTRAP_DEVICE_COULOMB=1",
+    "HFBTHO_HFB300_ICOUP2_FINAL_EXPECT=1",
+    "HFBTHO_HFB295_ICOUP2_VC_PROFILE=1"
+  ],
+  "artifacts": {
+    "stable_core_dry_run": "audit_runs/hfb302_icou2_default_stable_profile_dryrun_20260507/campaign_plan.tsv",
+    "icou1_control_dry_run": "audit_runs/hfb302_icou2_default_icou1_control_dryrun_20260507/campaign_plan.tsv",
+    "repeat2_campaign": "audit_runs/hfb302_icou2_stable_default_repeat2_20260507",
+    "repeat2_plan": "audit_runs/hfb302_icou2_stable_default_repeat2_20260507/campaign_plan.tsv",
+    "repeat2_summaries": "audit_runs/hfb302_icou2_stable_default_repeat2_20260507/repeat_summaries.tsv",
+    "cr50_vs_hfb298_gate": "metadata/hfb302_cr50_icou_p2_stable_default_vs_hfb298_gate.tsv",
+    "ca48_vs_hfb298_gate": "metadata/hfb302_ca48_icou_p2_stable_default_vs_hfb298_gate.tsv",
+    "cr50_cpu_gate": "metadata/hfb302_cr50_icou_p2_stable_default_cpu_gate.tsv",
+    "ca48_cpu_gate": "metadata/hfb302_ca48_icou_p2_stable_default_cpu_gate.tsv"
+  },
+  "validation_result": {
+    "planner_profile_tests": "python3 tools/test_gogny_planner_profiles.py passed",
+    "support_matrix_json": "python3 -m json.tool tools/gogny_support_matrix.json passed",
+    "repeat2_campaign_wall_sec": 30.87,
+    "marker_scan": "No field.coulomb.cou, D2H:densit, H2D:expect.coulomb, CUDA Error, STOP, NaN, Traceback, fatal, FATAL, or error markers were found in the stable-core repeat logs.",
+    "icou1_control": "stable-core dry run for cr50_d1s_n08_icou_p1 remains capability_class=coulomb-substitution-icou1, support_tier=branch-specific-gpu-audit-required, and extra_env is empty.",
+    "cr50": {
+      "case": "cr50_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors in both repeats",
+      "strict_rows": "26/26 in both repeats",
+      "elapsed_sec_values": [
+        7.2,
+        7.3
+      ],
+      "elapsed_sec_median": 7.25,
+      "energy_diff": "0,0",
+      "final_observable_max_abs_diff_vs_cpu": 8.081997e-10,
+      "component_energy_diff": 0.0,
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049,
+      "total_transfer_mib": 0.208,
+      "gpu_shape_values": [
+        "sustained",
+        "bursty"
+      ],
+      "hfb298_speedup_repeat_gate": 2.152,
+      "cpu_speedup_repeat_gate": 1.559,
+      "gate_decisions": [
+        "promote versus HFB-298",
+        "promote versus CPU reference"
+      ]
+    },
+    "ca48": {
+      "case": "ca48_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors in both repeats",
+      "strict_rows": "34/34 in both repeats",
+      "elapsed_sec_values": [
+        5.6,
+        5.7
+      ],
+      "elapsed_sec_median": 5.65,
+      "energy_diff": "0,0",
+      "final_observable_max_abs_diff_vs_cpu": 9.367795e-11,
+      "component_energy_diff": 0.0,
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.13,
+      "total_transfer_mib": 0.289,
+      "gpu_shape_values": [
+        "bursty",
+        "sustained"
+      ],
+      "hfb298_speedup_repeat_gate": 2.389,
+      "cpu_speedup_repeat_gate": 2.106,
+      "gate_decisions": [
+        "promote versus HFB-298",
+        "promote versus CPU reference"
+      ]
+    }
+  },
+  "decision": {
+    "accepted": true,
+    "accepted_as": "branch-limited stable-core planner promotion for eligible D1S icou=2 positive-Coulomb cases",
+    "not_accepted_as": [
+      "all-Gogny publication readiness",
+      "direct solver default without planner",
+      "icou=1 repair",
+      "negative-Coulomb or Gaussian-Coulomb promotion",
+      "small-D1S no-Coulomb row-tail repair",
+      "finite-temperature/blocking/restart/constraint support"
+    ],
+    "next_step": "Broaden only within the same methodology: add more eligible icou=2 nuclei or move to the next unpromoted Coulomb family with fresh CPU references, strict rows, component/final checks, repeated timing, transfer, telemetry, marker scans, and a capability gate."
+  }
+}

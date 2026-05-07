@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-301",
-  "updated_utc": "2026-05-07T02:15:00Z",
+  "latest_issue": "HFB-302",
+  "updated_utc": "2026-05-07T02:45:00Z",
+  "latest_hfb302_evidence": {
+    "metadata": "metadata/hfb302_icou2_stable_default_promotion.json",
+    "classification": "The exact eligible small even-even zero-temperature D1S icou=2 envelope is now branch-limited promoted in the campaign planner: stable-core injects the HFB-300 final-expect device chain by default for that envelope, while icou=1 and all other Coulomb variants remain unpromoted.",
+    "summary": "HFB-302 promotes only the HFB-301 validated positive-Coulomb `icou=2` envelope into `stable-core` planning by classifying eligible cases as `coulomb-substitution-icou2-final-expect` with support tier `promoted-default-gpu-with-branch-limits` and injecting the exact guarded HFB-286/HFB-288/HFB-289/HFB-290/HFB-291/HFB-294/HFB-298/HFB-300 chain. The dry-run control confirms `cr50_d1s_n08_icou_p1` still has empty extra_env and remains `branch-specific-gpu-audit-required`. A serialized stable-core repeat-2 campaign is solver-clean, strict-row clean, final/component clean, and marker-clean for Cr50 and Ca48. Cr50 repeats are `7.2,7.3 s`, median `7.25 s`, `26/26` rows, final diff `8.082e-10`, transfer `0.208 MiB`, and promotion gates pass versus both HFB-298 (`2.152x`) and CPU (`1.559x`). Ca48 repeats are `5.6,5.7 s`, median `5.65 s`, `34/34` rows, final diff `9.368e-11`, transfer `0.289 MiB`, and promotion gates pass versus both HFB-298 (`2.389x`) and CPU (`2.106x`). This is a branch-limited planner/default promotion, not direct solver default without the planner, not `icou=1` repair, and not HFB-108 all-Gogny publication readiness."
+  },
   "latest_hfb301_evidence": {
     "metadata": "metadata/hfb301_icou2_final_expect_profile_candidate.json",
     "classification": "The HFB-300 positive-Coulomb final-expect candidate is now reproducible through a central campaign profile for eligible small even-even zero-temperature D1S icou=2 cases, with planner-controlled repeat evidence passing physics, residency, performance, and telemetry gates. It remains branch-specific and not default-promoted until the support tier is explicitly hardened.",
@@ -1540,7 +1545,7 @@
     "Treat READ/WEL device-field/full-loop work as high-risk opt-in localization only until strict rows or policy are resolved.",
     "Treat HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NORM and HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS as debug bridge flags only; they require an explicit READ/WEL Broyden debug context and never count as production GPU-reduction evidence.",
     "Treat final-only CPU reporting as an allowed publication boundary only when explicitly labeled; never use it as speedup, hot-loop residency, or default-promotion evidence.",
-    "Treat positive Coulomb-substitution branches (`icou=1` and `icou=2`) as branch-specific audit-required until strict-row, final/component, repeated timing, and speed/residency gates all pass under the corrected HFB-275 planner classification and the HFB-276 current CPU reference roots; HFB-278 through HFB-284 diagnostics are localization evidence only for icou=1, while HFB-285/HFB-286 are icou=2 expect-scalar ownership evidence only with no accepted mirror reduction or promotion path.",
+    "Treat positive Coulomb-substitution `icou=1` as branch-specific audit-required; HFB-278 through HFB-284 diagnostics are localization evidence only and do not repair its row-tail split. Treat only the HFB-302 eligible small even-even zero-temperature D1S `icou=2` envelope as branch-limited stable-core promoted, backed by strict-row, final/component, repeated timing, speed/residency, telemetry, and marker-clean gates. Do not generalize this to `icou=1`, negative/mixed Coulomb, Coulomb-Gaussian, or other variants.",
     "Treat stream4 queue-all plus greedy balance as the current opt-in large-D1S speed-layer baseline, not a broad default; require fresh current-source validation before CUDA graph, allocation-lifetime, or default-speed promotion issues.",
     "Do not dispatch a publication full-suite promotion campaign while the planner still resolves most cases to fallback-expected tiers or coverage has missing strict Gogny targets.",
     "Do not schedule a speedup/promotion issue from a fallback-boundary, shadow-debug, or rejected capability entry.",

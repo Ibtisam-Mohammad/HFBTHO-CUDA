@@ -686,6 +686,8 @@ def classify_capability(metadata: dict[str, str]) -> tuple[str, str, bool, str]:
         return ("constrained", "runtime-fallback-expected", True, "constraint path currently relies on fallback behavior")
     if is_pairing_regularized(metadata):
         return ("pairing-regularized", "runtime-fallback-expected", True, "pairing-regularized path is outside the promoted GPU set")
+    if eligible_icou2_final_expect_candidate(metadata):
+        return ("coulomb-substitution-icou2-final-expect", "promoted-default-gpu-with-branch-limits", False, "")
     if is_small_d1s_preflight_boundary(metadata):
         return (
             "small-d1s-preflight-blocked",
@@ -804,6 +806,21 @@ def resolve_campaign_plan(
                 fallback_reason=fallback_reason,
                 planner_source="capability_resolver",
             )
+        if eligible_icou2_final_expect_candidate(metadata):
+            return PlannedRun(
+                case=case,
+                mode="gpu-audit",
+                reference_root=reference_root,
+                extra_env=append_env_unique(case.extra_env, ICOUP2_FINAL_EXPECT_ENV),
+                compare_rows=compare_rows,
+                profile=profile,
+                note="branch-limited promoted positive-Coulomb final-expect GPU path",
+                capability_class=capability_class,
+                support_tier=support_tier,
+                fallback_expected=False,
+                fallback_reason="",
+                planner_source="capability_resolver",
+            )
         if is_large_even_even_core(metadata):
             return PlannedRun(
                 case=case,
@@ -884,7 +901,7 @@ def resolve_campaign_plan(
                 extra_env=append_env_unique(case.extra_env, ICOUP2_FINAL_EXPECT_ENV),
                 compare_rows=compare_rows,
                 profile=profile,
-                note="guarded HFB-300 positive-Coulomb final-expect candidate; not default promotion evidence until support tier is hardened",
+                note="guarded HFB-300 positive-Coulomb final-expect path under branch-limited support tier",
                 capability_class=capability_class,
                 support_tier=support_tier,
                 fallback_expected=False,

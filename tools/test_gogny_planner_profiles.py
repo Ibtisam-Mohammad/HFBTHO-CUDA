@@ -55,24 +55,37 @@ class GognyPlannerProfileTests(unittest.TestCase):
         self.assertNotIn("HFBTHO_HFBDIAG_BATCH_QUEUE_HEAVY_FIRST", env)
         self.assertNotIn("HFBTHO_HFBDIAG_BATCH_GLOBAL_BUILD", env)
 
-    def test_coulomb_substitution_cases_are_branch_specific_audits(self) -> None:
-        for case_name, capability_class in (
-            ("cr50_d1s_n08_icou_p1", "coulomb-substitution-icou1"),
-            ("cr50_d1s_n08_icou_p2", "coulomb-substitution-icou2"),
-        ):
-            with self.subTest(case=case_name):
-                plan = gogny_truth_set.resolve_campaign_plan(
-                    self.cases[case_name],
-                    "stream4-fast-large-candidate",
-                    self.catalog,
-                )
-                self.assertEqual(plan.mode, "gpu-audit")
-                self.assertEqual(plan.capability_class, capability_class)
-                self.assertEqual(plan.support_tier, "branch-specific-gpu-audit-required")
-                self.assertFalse(plan.fallback_expected)
-                self.assertIn("not default promotion evidence", plan.note)
-                self.assertIsNotNone(plan.reference_root)
-                self.assertIn("hfb276_cr50_icou_p1p2_current_cpu_repeat2", str(plan.reference_root))
+    def test_icou1_coulomb_substitution_remains_branch_specific_audit(self) -> None:
+        plan = gogny_truth_set.resolve_campaign_plan(
+            self.cases["cr50_d1s_n08_icou_p1"],
+            "stream4-fast-large-candidate",
+            self.catalog,
+        )
+        self.assertEqual(plan.mode, "gpu-audit")
+        self.assertEqual(plan.capability_class, "coulomb-substitution-icou1")
+        self.assertEqual(plan.support_tier, "branch-specific-gpu-audit-required")
+        self.assertFalse(plan.fallback_expected)
+        self.assertIn("not default promotion evidence", plan.note)
+        self.assertIsNotNone(plan.reference_root)
+        self.assertIn("hfb276_cr50_icou_p1p2_current_cpu_repeat2", str(plan.reference_root))
+
+    def test_stable_core_promotes_icou2_final_expect_chain_by_default(self) -> None:
+        plan = gogny_truth_set.resolve_campaign_plan(
+            self.cases["cr50_d1s_n08_icou_p2"],
+            "stable-core",
+            self.catalog,
+        )
+        env = dict(plan.extra_env)
+        self.assertEqual(plan.mode, "gpu-audit")
+        self.assertEqual(plan.capability_class, "coulomb-substitution-icou2-final-expect")
+        self.assertEqual(plan.support_tier, "promoted-default-gpu-with-branch-limits")
+        self.assertFalse(plan.fallback_expected)
+        self.assertIn("branch-limited promoted", plan.note)
+        self.assertEqual(env["HFBTHO_HFB300_ICOUP2_FINAL_EXPECT"], "1")
+        self.assertEqual(env["HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER"], "1")
+        self.assertNotIn("HFBTHO_LAST_BOUND_DEVICE_SELECT", env)
+        self.assertIsNotNone(plan.reference_root)
+        self.assertIn("hfb276_cr50_icou_p1p2_current_cpu_repeat2", str(plan.reference_root))
 
     def test_icou2_final_expect_profile_injects_exact_hfb300_chain(self) -> None:
         plan = gogny_truth_set.resolve_campaign_plan(
@@ -82,8 +95,8 @@ class GognyPlannerProfileTests(unittest.TestCase):
         )
         env = dict(plan.extra_env)
         self.assertEqual(plan.mode, "gpu-audit")
-        self.assertEqual(plan.capability_class, "coulomb-substitution-icou2")
-        self.assertEqual(plan.support_tier, "branch-specific-gpu-audit-required")
+        self.assertEqual(plan.capability_class, "coulomb-substitution-icou2-final-expect")
+        self.assertEqual(plan.support_tier, "promoted-default-gpu-with-branch-limits")
         self.assertFalse(plan.fallback_expected)
         self.assertIn("HFB-300", plan.note)
         self.assertEqual(env["HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER"], "1")
