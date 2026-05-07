@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-345",
+  "created_utc": "2026-05-07T07:12:00Z",
+  "classification": "HFB-345 excludes gamdel-entry device density and the idx326 target rk/ak point as the Cr50 icou=-4 first-split owner; Broyden history/active residual transaction remains the next target.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gogny.f90",
+      "summary": "Added default-off HFBTHO_HFB345_GOGNY_INPUT_TRACE with START/END/IDX controls. The trace records compact host input summaries at gamdel_gogny entry and, only when the Gogny field path is device-requested, device rk/ak and density summaries plus host/device deltas."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Labeled HFBTHO_HFB345_GOGNY_INPUT_TRACE(_START|_END|_IDX) as audit telemetry, not promotion evidence."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added a regression guard that the HFB-345 trace remains present and described as audit-only."
+    }
+  ],
+  "builds": [
+    {
+      "command": "/usr/bin/time -f 'HFB345_BUILD_WALL_SEC %e' make -C code/src all USE_GPU=1 -B",
+      "wall_seconds": 61.50,
+      "status": "pass",
+      "notes": "First HFB-345 build passed with only known CUDA unused-variable warnings."
+    },
+    {
+      "command": "/usr/bin/time -f 'HFB345_REBUILD_WALL_SEC %e' make -C code/src all USE_GPU=1 -B",
+      "wall_seconds": 62.86,
+      "status": "pass",
+      "notes": "Rebuild after host-field skip correction passed with only known CUDA unused-variable warnings."
+    },
+    {
+      "command": "/usr/bin/time -f 'HFB345_DENSITY_REBUILD_WALL_SEC %e' make -C code/src all USE_GPU=1 -B",
+      "wall_seconds": 62.00,
+      "status": "pass",
+      "notes": "Rebuild after adding device-density summaries passed with only known CUDA unused-variable warnings."
+    }
+  ],
+  "runs": [
+    {
+      "name": "cpu_reference_trace_recheck",
+      "command": "env HFBTHO_HFB345_GOGNY_INPUT_TRACE=1 HFBTHO_HFB345_GOGNY_INPUT_TRACE_START=24 HFBTHO_HFB345_GOGNY_INPUT_TRACE_END=27 HFBTHO_HFB345_GOGNY_INPUT_TRACE_IDX=326 /usr/bin/time -f 'HFB345_CPU_TRACE_RECHECK_WALL_SEC %e' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode cpu-gogny --reference-root audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny --output-root audit_runs/hfb345_cr50_icou_m4_cpu_input_trace_20260507 --timeout-sec 600 --sample-interval 1.0",
+      "output_root": "audit_runs/hfb345_cr50_icou_m4_cpu_input_trace_20260507",
+      "wall_seconds": 8.38,
+      "elapsed_seconds": 6.2,
+      "solver_status": "ended_without_errors",
+      "rows": "45/45",
+      "row_status": 0,
+      "energy": -441.183151,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "gpu_shape": "bursty",
+      "notes": "CPU-reference trace is row-clean. HFB-345 records host input fingerprints and skips device mirror comparisons under host-field mode."
+    },
+    {
+      "name": "gpu_candidate_trace_v2",
+      "command": "env HFBTHO_HFB345_GOGNY_INPUT_TRACE=1 HFBTHO_HFB345_GOGNY_INPUT_TRACE_START=24 HFBTHO_HFB345_GOGNY_INPUT_TRACE_END=27 HFBTHO_HFB345_GOGNY_INPUT_TRACE_IDX=326 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=24 HFBTHO_GOGNY_XMIX_TRACE_END=29 /usr/bin/time -f 'HFB345_GPU_TRACE_V2_WALL_SEC %e' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_m4 --profile icou-m4-coulgauss-resident-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb345_cr50_icou_m4_gpu_input_trace_v2_20260507 --timeout-sec 600 --sample-interval 1.0",
+      "output_root": "audit_runs/hfb345_cr50_icou_m4_gpu_input_trace_v2_20260507",
+      "wall_seconds": 15.32,
+      "elapsed_seconds": 12.9,
+      "solver_status": "ended_without_errors",
+      "rows": "42/45",
+      "row_status": 1,
+      "energy": -441.183151,
+      "h2d_mib": 0.175,
+      "d2h_mib": 0.049,
+      "gpu_shape": "sustained",
+      "notes": "Localization-only: the added input trace perturbs the near-floor row tail and is not promotion or row-tail evidence."
+    }
+  ],
+  "trajectory_compare": "metadata/hfb345_cr50_icou_m4_input_trace_rows.json",
+  "key_observations": [
+    "CPU host density summaries and GPU authoritative device density summaries match to roundoff across iterations 24-27. Worst observed scalar-summary differences in the parsed evidence are about 1.68e-12 for sums, about 1.41e-13 for l2 norms, about 1.03e-09 for weighted sums, and about 2.70e-14 for the reported max-value element.",
+    "The split target maps as idx=326 -> lane=n_ph, ib=2, n1=1, n2=1, nac=1, field_col=2. At iteration 27 the CPU host target point and GPU authoritative device point agree to about 5.2e-14 for rk and about 1.5e-15 for ak in the v2 trace.",
+    "Same-run GPU host/device target-point deltas for idx326 are exactly zero in the printed trace. This excludes the target rk/ak mirror handoff at the selected lane as a large source of the near-floor residual.",
+    "Full rk/ak matrix summaries differ by about 1624.8 in sums because the resident GPU path does not maintain full host rk/ak mirrors and the full matrices include inactive/sentinel entries. Those full-matrix host summaries are not valid physics proxies; only authoritative device summaries and mapped consumed target points should be used.",
+    "The trace itself perturbs the tail-sensitive xmix trajectory (v2 rows 42/45, first value mismatch row 40 in xmix), so HFB-345 evidence is input-localization only."
+  ],
+  "current_conclusion": "HFB-345 moves the Cr50 D1S icou=-4 blocker past gamdel-entry density and the selected idx326 rk/ak target point. Combined with HFB-342, HFB-343, and HFB-344, the remaining plausible owner is the Broyden-history/current residual transaction: the active brout/brin lanes, saved df/dv history, xmix/siold timing, or stop-policy state across iterations 24-29.",
+  "next_targets": [
+    "Add a non-crashing Broyden-history trace for GPU and CPU paths around the active lanes selected by xmix: idx326, idx1018 or idx1348, idx6, idx328, and idx335 depending on the unperturbed trace.",
+    "Compare active brout/brin residual inputs and saved df/dv history at Broyden entry/post-update for CPU and GPU without forcing host finite-range fields or row-policy relaxation.",
+    "Keep HFB-336 and HFB-108 blocked until the strict-row tail is repaired under the normal low-D2H resident path and repeated central-profile gates pass."
+  ],
+  "tests": [
+    {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "pass",
+      "checks": 10
+    },
+    {
+      "command": "git diff --check",
+      "status": "pass"
+    },
+    {
+      "command": "python3 tools/compare_hfbtho_iteration_rows.py --run cpu=audit_runs/hfb345_cr50_icou_m4_cpu_input_trace_20260507/cpu-gogny/cr50_d1s_n08_icou_m4/thoout.dat --run gpu=audit_runs/hfb345_cr50_icou_m4_gpu_input_trace_v2_20260507/gpu-audit/cr50_d1s_n08_icou_m4/thoout.dat --json-out metadata/hfb345_cr50_icou_m4_input_trace_rows.json --tsv-out metadata/hfb345_cr50_icou_m4_input_trace_rows.tsv",
+      "status": "pass",
+      "notes": "Comparator confirms HFB-345 v2 is row-tail localization-only: 42/45 rows, first value mismatch row 40 in xmix."
+    }
+  ]
+}

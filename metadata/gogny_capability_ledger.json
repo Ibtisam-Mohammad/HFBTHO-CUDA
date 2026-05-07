@@ -1,8 +1,14 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-344",
-  "updated_utc": "2026-05-07T06:54:00Z",
+  "latest_issue": "HFB-345",
+  "updated_utc": "2026-05-07T07:12:00Z",
+  "latest_hfb345_evidence": {
+    "metadata": "metadata/hfb345_cr50_icou_m4_gogny_input_trace_localization.json",
+    "trajectory_compare": "metadata/hfb345_cr50_icou_m4_input_trace_rows.json",
+    "classification": "HFB-345 excludes gamdel-entry device density and the idx326 target rk/ak point as the Cr50 icou=-4 first-split owner, while keeping the run localization-only because the trace perturbs the row tail.",
+    "summary": "HFB-345 adds default-off `HFBTHO_HFB345_GOGNY_INPUT_TRACE` with START/END/IDX controls, plus solver-env policy/test coverage, to fingerprint ordinary Gogny `gamdel_gogny` inputs without changing ownership. Three forced GPU rebuilds pass (`61.50 s`, `62.86 s`, `62.00 s`) with only known CUDA unused-variable warnings. The CPU reference trace is solver-clean and row-clean (`45/45`, wall `8.38 s`). The HFB-336 Cr50 `icou=-4` resident candidate trace is solver-clean, final-energy clean, sustained-GPU, and low-transfer (`H2D/D2H=0.175/0.049 MiB`, wall `15.32 s`), but it is localization-only because the trace perturbs the row tail (`42/45`, first xmix value mismatch row 40). The important localization result is that CPU host density summaries and GPU authoritative device density summaries agree to roundoff over iterations 24-27 (worst parsed sum diff about `1.68e-12`, l2 diff about `1.41e-13`, reported max-value diff about `2.70e-14`). The selected target maps as `idx326 -> lane=n_ph, ib=2, n1=n2=1, nac=1, field_col=2`, and the CPU host vs GPU authoritative point agrees at iteration 27 to about `5.2e-14` in `rk` and `1.5e-15` in `ak`; same-run host/device target deltas print zero. Full rk/ak host summaries differ because resident GPU does not maintain full inactive/sentinel host mirrors, so those are classified as stale-mirror noise, not physics evidence. HFB-336 remains rejected and HFB-108 remains blocked. The next target is the Broyden-history/current residual transaction: active `brout/brin` lanes, saved `df/dv` history, `siold/xmix` timing, and stop-policy state across iterations 24-29."
+  },
   "latest_hfb344_evidence": {
     "metadata": "metadata/hfb344_cr50_icou_m4_field_shadow_crash_localization.json",
     "classification": "HFB-344 excludes same-iteration finite-range field arithmetic as the Cr50 icou=-4 first-split owner, while rejecting the existing field-shadow run as crashed solver evidence.",

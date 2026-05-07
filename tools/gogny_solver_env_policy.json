@@ -114,6 +114,11 @@
       "note": "Default-off targeted phase1 Zrho atomic-vs-deterministic GPU trace for Cr50 icou=-4 upstream row-tail localization."
     },
     {
+      "pattern": "^HFBTHO_HFB345_GOGNY_INPUT_TRACE(_START|_END|_IDX)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off generic Gogny gamdel input fingerprint trace for rk/ak, density, and host/device mirror localization; not promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB113_SMALL_GOGNY_EXPECT$",
       "status": "rejected-no-go",
       "note": "Small-D1S expect takeover reduced transfers but produced wrong finite-range physics."

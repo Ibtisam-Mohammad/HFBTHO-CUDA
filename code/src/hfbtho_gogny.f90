@@ -357,7 +357,9 @@ Contains
     Logical :: needs_host_zrho_work
     Logical :: debug_gogny_sums
     Logical :: gpu_stage_trace_enabled
+    Logical :: hfb345_trace_active
     Integer(ipr) :: gogny_gpu_shadow_iteration
+    Integer(ipr) :: hfb345_trace_idx
     Integer(ipr) :: i1,i2,i3
     Integer(C_Int) :: c_map_zmax, c_map_rmax, c_map_lmax
     Integer(C_Int) :: gpu_stage_ierr
@@ -423,6 +425,8 @@ Contains
     hfb106_d1_device_field_requested = .False.
     hfb106_d1p_device_field_requested = .False.
     hfb106_d1n_device_field_requested = .False.
+    hfb345_trace_active = .False.
+    hfb345_trace_idx = 326
     block_residual_broyden_field_requested = .False.
     block_gamdel_producer_trace_requested = .False.
     block_gamdel_producer_trace_active = .False.
@@ -624,6 +628,79 @@ Contains
        Case('1','t','T','y','Y')
           debug_gogny_sums = .True.
        End Select
+    End If
+
+    Call hfb345_gogny_input_trace_config(iiter, hfb345_trace_active, hfb345_trace_idx)
+    If(hfb345_trace_active) Then
+       Call hfb345_trace_marker(iiter, 'gamdel_gogny_entry', 'device_field_requested', &
+            Trim(Merge('yes', 'no ', use_gpu_gogny_path)))
+       Call hfb345_trace_marker(iiter, 'gamdel_gogny_entry', 'rkak_device_ready', &
+            Trim(Merge('yes', 'no ', gpu_state_rkak_is_ready())))
+       Call hfb345_trace_marker(iiter, 'gamdel_gogny_entry', 'density_device_ready', &
+            Trim(Merge('yes', 'no ', gpu_state_density_buffers_ready())))
+       Call hfb345_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'host_rk', rk)
+       Call hfb345_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'host_ak', ak)
+       Call hfb345_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'host_ro', ro)
+       Call hfb345_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'host_tau', tau)
+       Call hfb345_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'host_dro', dro)
+       Call hfb345_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'host_dj', dj)
+       Call hfb345_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'host_aka', aka)
+       Call hfb345_trace_target_point(iiter, hfb345_trace_idx, Size(id), nbx, allibro, id, &
+            nhhdim, nhhdim2, nhhdim3, rk, ak)
+#if defined(USE_GPU)
+       If(use_gpu_gogny_path .And. C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak) .And. &
+            gpu_state_rkak_is_ready()) Then
+          Allocate(rk_device_trace(Size(rk,1), Size(rk,2)))
+          Allocate(ak_device_trace(Size(ak,1), Size(ak,2)))
+          Call gpu_get_matrix_d2h(Int(Size(rk,1), C_Int), Int(Size(rk,2), C_Int), Main_State%d_rk, rk_device_trace)
+          Call gpu_get_matrix_d2h(Int(Size(ak,1), C_Int), Int(Size(ak,2), C_Int), Main_State%d_ak, ak_device_trace)
+          Call hfb345_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'device_rk_pre', rk_device_trace)
+          Call hfb345_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'device_ak_pre', ak_device_trace)
+          Call hfb345_trace_matrix_delta_report(iiter, 'gamdel_gogny_entry', 'device_rk_pre', 'host_rk', &
+               rk_device_trace, rk)
+          Call hfb345_trace_matrix_delta_report(iiter, 'gamdel_gogny_entry', 'device_ak_pre', 'host_ak', &
+               ak_device_trace, ak)
+          Call hfb345_trace_target_delta(iiter, hfb345_trace_idx, Size(id), nbx, allibro, id, &
+               nhhdim, nhhdim2, nhhdim3, rk, ak, rk_device_trace, ak_device_trace)
+          Deallocate(rk_device_trace, ak_device_trace)
+       Else If(.Not. use_gpu_gogny_path) Then
+          Call hfb345_trace_marker(iiter, 'gamdel_gogny_entry', 'device_rkak_compare', 'skipped_host_field')
+       Else
+          Call hfb345_trace_marker(iiter, 'gamdel_gogny_entry', 'device_rkak_ready', 'no')
+       End If
+       If(use_gpu_gogny_path .And. gpu_state_density_buffers_ready()) Then
+          Allocate(ro_device_trace(Size(ro,1), Size(ro,2)))
+          Allocate(tau_device_trace(Size(tau,1), Size(tau,2)))
+          Allocate(dro_device_trace(Size(dro,1), Size(dro,2)))
+          Allocate(dj_device_trace(Size(dj,1), Size(dj,2)))
+          Allocate(aka_device_trace(Size(aka,1), Size(aka,2)))
+          Call gpu_get_matrix_d2h(Int(Size(ro,1), C_Int), Int(Size(ro,2), C_Int), d_ro_persist, ro_device_trace)
+          Call gpu_get_matrix_d2h(Int(Size(tau,1), C_Int), Int(Size(tau,2), C_Int), d_tau_persist, tau_device_trace)
+          Call gpu_get_matrix_d2h(Int(Size(dro,1), C_Int), Int(Size(dro,2), C_Int), d_dro_persist, dro_device_trace)
+          Call gpu_get_matrix_d2h(Int(Size(dj,1), C_Int), Int(Size(dj,2), C_Int), d_dj_persist, dj_device_trace)
+          Call gpu_get_matrix_d2h(Int(Size(aka,1), C_Int), Int(Size(aka,2), C_Int), d_aka_persist, aka_device_trace)
+          Call hfb345_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'device_ro', ro_device_trace)
+          Call hfb345_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'device_tau', tau_device_trace)
+          Call hfb345_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'device_dro', dro_device_trace)
+          Call hfb345_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'device_dj', dj_device_trace)
+          Call hfb345_trace_matrix_report(iiter, 'gamdel_gogny_entry', 'device_aka', aka_device_trace)
+          Call hfb345_trace_matrix_delta_report(iiter, 'gamdel_gogny_entry', 'device_ro', 'host_ro', &
+               ro_device_trace, ro)
+          Call hfb345_trace_matrix_delta_report(iiter, 'gamdel_gogny_entry', 'device_tau', 'host_tau', &
+               tau_device_trace, tau)
+          Call hfb345_trace_matrix_delta_report(iiter, 'gamdel_gogny_entry', 'device_dro', 'host_dro', &
+               dro_device_trace, dro)
+          Call hfb345_trace_matrix_delta_report(iiter, 'gamdel_gogny_entry', 'device_dj', 'host_dj', &
+               dj_device_trace, dj)
+          Call hfb345_trace_matrix_delta_report(iiter, 'gamdel_gogny_entry', 'device_aka', 'host_aka', &
+               aka_device_trace, aka)
+          Deallocate(ro_device_trace, tau_device_trace, dro_device_trace, dj_device_trace, aka_device_trace)
+       Else If(.Not. use_gpu_gogny_path) Then
+          Call hfb345_trace_marker(iiter, 'gamdel_gogny_entry', 'device_density_compare', 'skipped_host_field')
+       Else
+          Call hfb345_trace_marker(iiter, 'gamdel_gogny_entry', 'device_density_ready', 'no')
+       End If
+#endif
     End If
 
     If(read_wel_feedback_trace_active) Then
@@ -1841,6 +1918,281 @@ Contains
          'sum_cpu=', Sum(cpu), 'sum_gpu=', Sum(gpu), 'sum_diff=', Sum(cpu)-Sum(gpu), 'max_abs=', max_abs, 'imax=', imax
     Call Flush(6)
   End Subroutine gogny_shadow_report_vector
+  !======================================================================
+  !> Default-off HFB-345 input-fingerprint trace for ordinary Gogny cases.
+  !>
+  !> This trace is diagnostic-only.  It reads compact summaries of the
+  !> rk/ak and density inputs that enter gamdel_gogny(), and compares host
+  !> and device mirrors when those mirrors are already resident.  It never
+  !> changes ownership, ordering, or Broyden state.
+  !======================================================================
+  Subroutine hfb345_gogny_input_trace_config(iteration, active, idx)
+    Integer(ipr), Intent(In) :: iteration
+    Logical, Intent(Out) :: active
+    Integer(ipr), Intent(Out) :: idx
+
+    Logical, Save :: initialized = .False.
+    Logical, Save :: enabled = .False.
+    Integer(ipr), Save :: start_iter = 24
+    Integer(ipr), Save :: end_iter = 27
+    Integer(ipr), Save :: target_idx = 326
+    Character(Len=64) :: env_value
+    Integer(ipr) :: env_length, env_status, read_status
+
+    If(.Not. initialized) Then
+       enabled = .False.
+       start_iter = 24
+       end_iter = 27
+       target_idx = 326
+
+       env_value = ''
+       env_length = 0
+       env_status = 0
+       Call Get_Environment_Variable('HFBTHO_HFB345_GOGNY_INPUT_TRACE', env_value, Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Then
+          Select Case(env_value(1:1))
+          Case('1','t','T','y','Y')
+             enabled = .True.
+          End Select
+       End If
+
+       env_value = ''
+       env_length = 0
+       env_status = 0
+       read_status = 0
+       Call Get_Environment_Variable('HFBTHO_HFB345_GOGNY_INPUT_TRACE_START', env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Then
+          Read(env_value(1:env_length), *, Iostat=read_status) start_iter
+          If(read_status /= 0) start_iter = 24
+       End If
+
+       env_value = ''
+       env_length = 0
+       env_status = 0
+       read_status = 0
+       Call Get_Environment_Variable('HFBTHO_HFB345_GOGNY_INPUT_TRACE_END', env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Then
+          Read(env_value(1:env_length), *, Iostat=read_status) end_iter
+          If(read_status /= 0) end_iter = start_iter
+       End If
+
+       env_value = ''
+       env_length = 0
+       env_status = 0
+       read_status = 0
+       Call Get_Environment_Variable('HFBTHO_HFB345_GOGNY_INPUT_TRACE_IDX', env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Then
+          Read(env_value(1:env_length), *, Iostat=read_status) target_idx
+          If(read_status /= 0 .Or. target_idx < 1) target_idx = 326
+       End If
+
+       If(end_iter < start_iter) end_iter = start_iter
+       initialized = .True.
+    End If
+
+    idx = target_idx
+    active = enabled .And. iteration >= start_iter .And. iteration <= end_iter
+  End Subroutine hfb345_gogny_input_trace_config
+  !======================================================================
+  Subroutine hfb345_trace_marker(iteration, stage, label, value)
+    Integer(ipr), Intent(In) :: iteration
+    Character(*), Intent(In) :: stage, label, value
+
+    Write(*,'(a,1x,a,i0,1x,3(a,a,1x))') '[HFB345_GOGNY_INPUT]', 'iter=', iteration, &
+         'stage=', Trim(stage), 'label=', Trim(label), 'value=', Trim(value)
+    Call Flush(6)
+  End Subroutine hfb345_trace_marker
+  !======================================================================
+  Subroutine hfb345_trace_matrix_report(iteration, stage, label, vals)
+    Integer(ipr), Intent(In) :: iteration
+    Character(*), Intent(In) :: stage, label
+    Real(pr), Intent(In) :: vals(:,:)
+
+    Integer(ipr) :: i, j, imax, jmax, n
+    Real(pr) :: val_abs, vals_l2, vals_sum, vals_max, vals_wsum
+
+    n = Size(vals)
+    vals_l2 = zero
+    vals_sum = zero
+    vals_max = zero
+    vals_wsum = zero
+    imax = 1
+    jmax = 1
+    Do j=1,Size(vals,2)
+       Do i=1,Size(vals,1)
+          vals_sum = vals_sum + vals(i,j)
+          vals_l2 = vals_l2 + vals(i,j) * vals(i,j)
+          vals_wsum = vals_wsum + vals(i,j) * Real(i + Size(vals,1) * (j - 1), Kind=pr)
+          val_abs = Abs(vals(i,j))
+          If(val_abs > vals_max) Then
+             vals_max = val_abs
+             imax = i
+             jmax = j
+          End If
+       End Do
+    End Do
+    vals_l2 = Sqrt(vals_l2)
+
+    Write(*,'(a,i0,1x,a,a,1x,a,a,1x,a,i0,1x,a,i0,1x,a,i0,1x,a,es22.14,1x,a,es22.14,1x,a,es22.14,1x,a,es22.14,2(1x,a,i0),1x,a,es22.14)') &
+         '[HFB345_GOGNY_INPUT] iter=', iteration, 'stage=', Trim(stage), 'label=', Trim(label), &
+         'rows=', Size(vals,1), 'cols=', Size(vals,2), 'n=', n, 'sum=', vals_sum, 'l2=', vals_l2, &
+         'weighted_sum=', vals_wsum, 'max_abs=', vals_max, 'i=', imax, 'j=', jmax, 'value=', vals(imax,jmax)
+    Call Flush(6)
+  End Subroutine hfb345_trace_matrix_report
+  !======================================================================
+  Subroutine hfb345_trace_matrix_delta_report(iteration, stage, left_label, right_label, left_vals, right_vals)
+    Integer(ipr), Intent(In) :: iteration
+    Character(*), Intent(In) :: stage, left_label, right_label
+    Real(pr), Intent(In) :: left_vals(:,:), right_vals(:,:)
+
+    Integer(ipr) :: i, j, imax, jmax, rows, cols, n
+    Real(pr) :: delta, delta_l2, delta_max
+
+    rows = Min(Size(left_vals,1), Size(right_vals,1))
+    cols = Min(Size(left_vals,2), Size(right_vals,2))
+    n = rows * cols
+    delta_l2 = zero
+    delta_max = zero
+    imax = 1
+    jmax = 1
+    Do j=1,cols
+       Do i=1,rows
+          delta = left_vals(i,j) - right_vals(i,j)
+          delta_l2 = delta_l2 + delta * delta
+          If(Abs(delta) > delta_max) Then
+             delta_max = Abs(delta)
+             imax = i
+             jmax = j
+          End If
+       End Do
+    End Do
+    delta_l2 = Sqrt(delta_l2)
+
+    Write(*,'(a,i0,1x,a,a,1x,a,a,1x,a,a,3(1x,a,i0),1x,a,es22.14,1x,a,es22.14,2(1x,a,i0),1x,a,es22.14,1x,a,es22.14)') &
+         '[HFB345_GOGNY_INPUT_DELTA] iter=', iteration, 'stage=', Trim(stage), &
+         'left=', Trim(left_label), 'right=', Trim(right_label), 'rows=', rows, 'cols=', cols, 'n=', n, &
+         'max|d|=', delta_max, 'l2=', delta_l2, 'i=', imax, 'j=', jmax, 'left_val=', left_vals(imax,jmax), &
+         'right_val=', right_vals(imax,jmax)
+    Call Flush(6)
+  End Subroutine hfb345_trace_matrix_delta_report
+  !======================================================================
+  Subroutine hfb345_trace_target_point(iteration, idx, nb_in, nbx_in, allibro_vals, id_vals, &
+       nhhdim_in, nhhdim2_in, nhhdim3_in, rk_vals, ak_vals)
+    Integer(ipr), Intent(In) :: iteration, idx, nb_in, nbx_in
+    Integer(ipr), Intent(In) :: nhhdim_in, nhhdim2_in, nhhdim3_in
+    Integer(ipr), Intent(In) :: allibro_vals(:), id_vals(:)
+    Real(pr), Intent(In) :: rk_vals(:,:), ak_vals(:,:)
+
+    Call hfb345_trace_target_values(iteration, idx, nb_in, nbx_in, allibro_vals, id_vals, &
+         nhhdim_in, nhhdim2_in, nhhdim3_in, rk_vals, ak_vals, rk_vals, ak_vals, .False.)
+  End Subroutine hfb345_trace_target_point
+  !======================================================================
+  Subroutine hfb345_trace_target_delta(iteration, idx, nb_in, nbx_in, allibro_vals, id_vals, &
+       nhhdim_in, nhhdim2_in, nhhdim3_in, host_rk, host_ak, device_rk, device_ak)
+    Integer(ipr), Intent(In) :: iteration, idx, nb_in, nbx_in
+    Integer(ipr), Intent(In) :: nhhdim_in, nhhdim2_in, nhhdim3_in
+    Integer(ipr), Intent(In) :: allibro_vals(:), id_vals(:)
+    Real(pr), Intent(In) :: host_rk(:,:), host_ak(:,:), device_rk(:,:), device_ak(:,:)
+
+    Call hfb345_trace_target_values(iteration, idx, nb_in, nbx_in, allibro_vals, id_vals, &
+         nhhdim_in, nhhdim2_in, nhhdim3_in, host_rk, host_ak, device_rk, device_ak, .True.)
+  End Subroutine hfb345_trace_target_delta
+  !======================================================================
+  Subroutine hfb345_trace_target_values(iteration, idx, nb_in, nbx_in, allibro_vals, id_vals, &
+       nhhdim_in, nhhdim2_in, nhhdim3_in, host_rk, host_ak, other_rk, other_ak, have_other)
+    Integer(ipr), Intent(In) :: iteration, idx, nb_in, nbx_in
+    Integer(ipr), Intent(In) :: nhhdim_in, nhhdim2_in, nhhdim3_in
+    Integer(ipr), Intent(In) :: allibro_vals(:), id_vals(:)
+    Real(pr), Intent(In) :: host_rk(:,:), host_ak(:,:), other_rk(:,:), other_ak(:,:)
+    Logical, Intent(In) :: have_other
+
+    Integer(ipr) :: lane_base, local_idx, ib, nd, tri_pos, pos, n1, n2, nac, field_col
+    Character(Len=16) :: lane
+    Logical :: found, in_bounds
+
+    lane = 'constraint'
+    lane_base = 0
+    If(idx <= nhhdim_in) Then
+       lane = 'n_ph'
+       lane_base = 0
+    Else If(idx <= nhhdim2_in) Then
+       lane = 'p_ph'
+       lane_base = nhhdim_in
+    Else If(idx <= nhhdim3_in) Then
+       lane = 'n_pair'
+       lane_base = nhhdim2_in
+    Else
+       lane = 'p_pair'
+       lane_base = nhhdim3_in
+    End If
+    local_idx = idx - lane_base
+    found = .False.
+    ib = 0
+    nd = 0
+    n1 = 0
+    n2 = 0
+    nac = 0
+    field_col = 0
+
+    If(local_idx > 0) Then
+       Do ib = 1, nb_in
+          nd = id_vals(ib)
+          If(nd <= 0) Cycle
+          If(local_idx < allibro_vals(ib) + 1) Cycle
+          If(local_idx > allibro_vals(ib) + nd * (nd + 1) / 2) Cycle
+          tri_pos = local_idx - allibro_vals(ib)
+          pos = 0
+          Do n1 = 1, nd
+             Do n2 = 1, n1
+                pos = pos + 1
+                If(pos == tri_pos) Then
+                   found = .True.
+                   Exit
+                End If
+             End Do
+             If(found) Exit
+          End Do
+          If(found) Exit
+       End Do
+    End If
+
+    If(.Not. found) Then
+       Write(*,*) '[HFB345_GOGNY_INPUT_POINT]', 'iter=', iteration, 'idx=', idx, &
+            'lane=', Trim(lane), 'mapped=', found
+       Call Flush(6)
+       Return
+    End If
+
+    field_col = ib
+    If(lane == 'p_ph' .Or. lane == 'p_pair') field_col = ib + nbx_in
+    nac = n1 + (n2 - 1) * nd
+    in_bounds = nac >= 1 .And. nac <= Size(host_rk,1) .And. field_col >= 1 .And. field_col <= Size(host_rk,2)
+    If(.Not. in_bounds) Then
+       Write(*,*) '[HFB345_GOGNY_INPUT_POINT]', 'iter=', iteration, 'idx=', idx, &
+            'lane=', Trim(lane), 'mapped=', found, 'ib=', ib, 'n1=', n1, 'n2=', n2, &
+            'nac=', nac, 'field_col=', field_col, 'in_bounds=', in_bounds
+       Call Flush(6)
+       Return
+    End If
+
+    If(.Not. have_other) Then
+       Write(*,*) '[HFB345_GOGNY_INPUT_POINT]', 'iter=', iteration, 'idx=', idx, &
+            'lane=', Trim(lane), 'mapped=', found, 'ib=', ib, 'n1=', n1, 'n2=', n2, &
+            'nac=', nac, 'field_col=', field_col, 'source=', 'host', &
+            'rk=', host_rk(nac,field_col), 'ak=', host_ak(nac,field_col)
+    Else
+       Write(*,*) '[HFB345_GOGNY_INPUT_POINT_DELTA]', 'iter=', iteration, 'idx=', idx, &
+            'lane=', Trim(lane), 'ib=', ib, 'n1=', n1, 'n2=', n2, 'nac=', nac, &
+            'field_col=', field_col, 'host_rk=', host_rk(nac,field_col), &
+            'device_rk=', other_rk(nac,field_col), 'delta_rk=', other_rk(nac,field_col) - host_rk(nac,field_col), &
+            'host_ak=', host_ak(nac,field_col), 'device_ak=', other_ak(nac,field_col), &
+            'delta_ak=', other_ak(nac,field_col) - host_ak(nac,field_col)
+    End If
+    Call Flush(6)
+  End Subroutine hfb345_trace_target_values
   !======================================================================
   !> This routine calculates the two-body matrix elements \f$ \langle n_1 n_2 |  V_i(r) | n_3 n_4 \rangle \f$
   !> for a Gaussian potential \f$ V_i(r) = e^{(\mathbf{r}_1-\mathbf{r}_2)^2/\mu_i^2}\f$. The matrix elements

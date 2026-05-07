@@ -148,6 +148,13 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("[HFB343_ZRHO_TRACE]", kernels)
         self.assertIn("hfb343.zrho.stats", kernels)
 
+    def test_hfb345_gogny_input_trace_is_audit_only(self) -> None:
+        gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("HFBTHO_HFB345_GOGNY_INPUT_TRACE", gogny)
+        self.assertIn("hfb345_trace_matrix_delta_report", gogny)
+        self.assertIn("[HFB345_GOGNY_INPUT]", gogny)
+        self.assertIn("It never", gogny)
+
 
 if __name__ == "__main__":
     unittest.main()

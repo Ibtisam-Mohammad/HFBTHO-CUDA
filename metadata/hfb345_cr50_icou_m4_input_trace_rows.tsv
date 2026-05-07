@@ -1,0 +1,2 @@
+baseline	candidate	baseline_rows	candidate_rows	common_rows	matching_prefix_rows	first_iteration_mismatch_row	first_mix_mismatch_row	first_value_mismatch_row	first_value_mismatch_column	first_value_mismatch_abs	max_abs_diff	max_abs_diff_column	max_abs_diff_row	baseline_tail	candidate_tail
+cpu	gpu	45	42	42	40	41	41	40	xmix	0.08999999999999997	0.08999999999999997	xmix	40	37B,38B,39B,40B,41B,42B,43B,43N	34B,35B,36B,37B,38B,39B,40B,40N
