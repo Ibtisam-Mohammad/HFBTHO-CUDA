@@ -1,5 +1,11 @@
 # Gogny GPU Residency Control Plan
 
+Canonical replacement: see `GOGNY_GPU_RESIDENCY_MASTER_ROADMAP.md`.
+
+This file is retained as the previous concise control plan. New day-to-day
+milestone state should be updated in the master roadmap and backed by
+`metadata/hfbNNN_*.json` evidence.
+
 Last updated: 2026-05-07 08:06 UTC
 Source context inspected: HFB-348 working tree based on `68638e7`
 Branch context: `experimental-symphony-orchestration`

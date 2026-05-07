@@ -1,10 +1,10 @@
 # Gogny Extreme GPU Residency Roadmap
 
-Canonical control plan: see `GOGNY_GPU_RESIDENCY_CONTROL_PLAN.md`.
+Canonical compact roadmap: see `GOGNY_GPU_RESIDENCY_MASTER_ROADMAP.md`.
 
 The older concise milestone tracker is retained in
 `GOGNY_GPU_RESIDENCY_MILESTONES.md`, but new day-to-day state should be updated
-in the control plan first.
+in the master roadmap first.
 
 This historical roadmap is now treated as the detailed lab notebook. New
 day-to-day milestone state should be summarized in the concise tracker and

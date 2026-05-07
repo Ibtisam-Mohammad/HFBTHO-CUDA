@@ -176,6 +176,18 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("1096", solver)
         self.assertIn("1096", kernels)
 
+    def test_hfb349_brout_brin_trace_is_selected_lane_audit_only(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("HFBTHO_HFB349_BROUT_BRIN_TRACE", solver)
+        self.assertIn("HFBTHO_HFB349_BROUT_BRIN_TRACE_EXTRA_IDX", solver)
+        self.assertIn("[HFB349_BROUT_BRIN]", solver)
+        self.assertIn("device_after_local_pack", solver)
+        self.assertIn("device_after_gogny_pre_broyden", solver)
+        self.assertIn("device_pre_broyden", solver)
+        self.assertIn("host_pre_broyden", solver)
+        self.assertIn("gpu_get_vector_segment_d2h(Int(lo_idx - 1", solver)
+        self.assertIn("1661", solver)
+
 
 if __name__ == "__main__":
     unittest.main()

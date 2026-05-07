@@ -12691,9 +12691,11 @@ Contains
     Logical :: block_pack_input_trace_requested
     Logical :: block_field_state_trace_requested, block_field_state_trace_active
     Logical :: residual_point_trace_active
+    Logical :: hfb349_trace_active
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
     Integer(ipr) :: read_wel_broyden_size
+    Integer(ipr) :: hfb349_broyden_size
     Integer(ipr) :: residual_point_trace_idx
     Integer(ipr) :: block_broyden_pair_point_trace_idx
     Integer(ipr) :: block_broyden_pair_point_trace_start, block_broyden_pair_point_trace_end
@@ -12753,6 +12755,8 @@ Contains
     block_field_state_trace_active = .False.
     residual_point_trace_active = .False.
     residual_point_trace_idx = 1
+    hfb349_trace_active = .False.
+    hfb349_broyden_size = 0
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
@@ -12962,6 +12966,14 @@ Contains
     End If
     residual_point_trace_idx = gogny_residual_point_trace_idx()
     residual_point_trace_active = finite_range .And. gogny_residual_point_trace_in_range(iiter)
+    hfb349_trace_active = finite_range .And. hfb349_brout_brin_trace_in_range(iiter)
+    If(hfb349_trace_active) Then
+       If(neck_constraints) Then
+          hfb349_broyden_size = nhhdim4+lambdaMax+2
+       Else
+          hfb349_broyden_size = nhhdim4+lambdaMax
+       End If
+    End If
     ! Keep unvalidated Gogny force families on the conservative CPU-owned
     ! finite-range path. D1/D1p/D1N/READ need force-specific validation before
     ! the D1S GPU field/pack path can be authoritative for production.
@@ -13455,6 +13467,10 @@ Contains
        If(residual_point_trace_active) Call gogny_residual_point_trace_device(iiter, &
             'device_after_local_pack', residual_point_trace_idx, gogny_fields_device_authoritative, &
             gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+       If(hfb349_trace_active) Call hfb349_brout_brin_trace_device(iiter, &
+            'device_after_local_pack', hfb349_broyden_size, gpu_state_brin_is_ready(), &
+            gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
+            brin_h2d_after_cpu_mix)
 
        If(block_residual_handoff_trace_active) Then
           If(Allocated(block_trace_device_brout_local)) Deallocate(block_trace_device_brout_local)
@@ -13623,6 +13639,10 @@ Contains
     If(residual_point_trace_active) Call gogny_residual_point_trace_host(iiter, &
          'host_after_local_pack', residual_point_trace_idx, gogny_fields_device_authoritative, &
          gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+    If(hfb349_trace_active) Call hfb349_brout_brin_trace_host(iiter, &
+         'host_after_local_pack', hfb349_broyden_size, brout(1:hfb349_broyden_size), brin(1:hfb349_broyden_size), &
+         .True., gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
+         brin_h2d_after_cpu_mix)
 #if(USE_GPU==1)
 7778 continue
     If(finite_range .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. (numberCons == 0)) Then
@@ -13786,6 +13806,18 @@ Contains
              Else
                 Call gogny_residual_point_trace_host(iiter, 'host_after_gogny_pre_broyden', &
                      residual_point_trace_idx, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                     brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+             End If
+          End If
+          If(hfb349_trace_active) Then
+             If(gogny_fields_device_authoritative .And. (.Not. used_cpu_pack_fallback)) Then
+                Call hfb349_brout_brin_trace_device(iiter, 'device_after_gogny_pre_broyden', &
+                     hfb349_broyden_size, gpu_state_brin_is_ready(), gogny_fields_device_authoritative, &
+                     gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+             Else
+                Call hfb349_brout_brin_trace_host(iiter, 'host_after_gogny_pre_broyden', &
+                     hfb349_broyden_size, brout(1:hfb349_broyden_size), brin(1:hfb349_broyden_size), &
+                     .True., gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
                      brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
              End If
           End If
@@ -14275,6 +14307,10 @@ Contains
           If(residual_point_trace_active) Call gogny_residual_point_trace_device(iiter, &
                'device_pre_broyden', residual_point_trace_idx, gogny_fields_device_authoritative, &
                gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+          If(hfb349_trace_active) Call hfb349_brout_brin_trace_device(iiter, &
+               'device_pre_broyden', hfb349_broyden_size, gpu_state_brin_is_ready(), &
+               gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
+               brin_h2d_after_cpu_mix)
           do_gogny_broyden_shadow = gogny_broyden_shadow_is_enabled()
           If(do_gogny_broyden_shadow) Then
              Block
@@ -14352,6 +14388,10 @@ Contains
 
              If(residual_point_trace_active) Call gogny_residual_point_trace_host(iiter, &
                   'host_pre_broyden', residual_point_trace_idx, gogny_fields_device_authoritative, &
+                  gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+             If(hfb349_trace_active) Call hfb349_brout_brin_trace_host(iiter, &
+                  'host_pre_broyden', hfb349_broyden_size, brout(1:hfb349_broyden_size), &
+                  brin(1:hfb349_broyden_size), .True., gogny_fields_device_authoritative, &
                   gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
              If(neck_constraints) Then
                 Call broyden_min(nhhdim4+lambdaMax+2, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
@@ -16622,6 +16662,297 @@ Contains
     End Do
     Call Flush(6)
   End Subroutine hfb348_broyden_point_trace_cpu
+  !=======================================================================
+  !> HFB-349 upstream brout/brin producer-stage trace gate.
+  !=======================================================================
+  Logical Function hfb349_brout_brin_trace_in_range(iteration)
+    Use HFBTHO_utilities, Only: ipr
+
+    Integer(ipr), Intent(In) :: iteration
+    Logical, Save :: initialized = .False.
+    Logical, Save :: enabled = .False.
+    Integer(ipr), Save :: trace_start = 38
+    Integer(ipr), Save :: trace_end = 40
+    Integer(ipr) :: env_status, env_length
+    Character(Len=32) :: env_value
+
+    If(.Not. initialized) Then
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB349_BROUT_BRIN_TRACE', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Then
+          env_value = Adjustl(env_value)
+          enabled = env_value(1:1) == '1' .Or. env_value(1:1) == 'T' .Or. &
+               env_value(1:1) == 't' .Or. env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+       End If
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB349_BROUT_BRIN_TRACE_START', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93491) trace_start
+93491  Continue
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB349_BROUT_BRIN_TRACE_END', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93492) trace_end
+93492  Continue
+       If(trace_end < trace_start) trace_end = trace_start
+       initialized = .True.
+    End If
+
+    hfb349_brout_brin_trace_in_range = enabled .And. iteration >= trace_start .And. iteration <= trace_end
+  End Function hfb349_brout_brin_trace_in_range
+  !=======================================================================
+  !> Optional sixth HFB-349 lane. Defaults to disabled.
+  !=======================================================================
+  Integer(ipr) Function hfb349_brout_brin_extra_idx()
+    Use HFBTHO_utilities, Only: ipr
+
+    Logical, Save :: initialized = .False.
+    Integer(ipr), Save :: extra_idx = 0
+    Integer(ipr) :: env_status, env_length
+    Character(Len=32) :: env_value
+
+    If(.Not. initialized) Then
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB349_BROUT_BRIN_TRACE_EXTRA_IDX', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93493) extra_idx
+93493  Continue
+       If(extra_idx < 1) extra_idx = 0
+       initialized = .True.
+    End If
+
+    hfb349_brout_brin_extra_idx = extra_idx
+  End Function hfb349_brout_brin_extra_idx
+  !=======================================================================
+  !> Build the HFB-349 selected lane list.
+  !=======================================================================
+  Subroutine hfb349_brout_brin_trace_points(n, trace_points, trace_count)
+    Use HFBTHO_utilities, Only: ipr
+
+    Integer(ipr), Intent(In) :: n
+    Integer(ipr), Intent(Out) :: trace_points(6), trace_count
+
+    Integer(ipr), Parameter :: default_points(5) = (/ 1_ipr, 328_ipr, 1096_ipr, 1334_ipr, 1661_ipr /)
+    Integer(ipr) :: p, q, candidate, extra_idx
+    Logical :: duplicate
+
+    trace_points = 0
+    trace_count = 0
+    If(n <= 0) Return
+
+    Do p = 1, 5
+       candidate = default_points(p)
+       If(candidate < 1 .Or. candidate > n) Cycle
+       trace_count = trace_count + 1
+       trace_points(trace_count) = candidate
+    End Do
+
+    extra_idx = hfb349_brout_brin_extra_idx()
+    If(extra_idx >= 1 .And. extra_idx <= n) Then
+       duplicate = .False.
+       Do q = 1, trace_count
+          If(trace_points(q) == extra_idx) duplicate = .True.
+       End Do
+       If(.Not. duplicate) Then
+          trace_count = trace_count + 1
+          trace_points(trace_count) = extra_idx
+       End If
+    End If
+  End Subroutine hfb349_brout_brin_trace_points
+  !=======================================================================
+  !> HFB-349 selected-lane trace for host-owned brout/brin stages.
+  !=======================================================================
+  Subroutine hfb349_brout_brin_trace_host(iteration, stage, n, brout_vals, brin_vals, brin_valid, &
+       field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+    Use HFBTHO_utilities, Only: pr, ipr
+
+    Integer(ipr), Intent(In) :: iteration, n
+    Character(*), Intent(In) :: stage
+    Real(pr), Intent(In) :: brout_vals(n), brin_vals(n)
+    Logical, Intent(In) :: brin_valid, field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+
+    Integer(ipr) :: points(6), point_count, p, idx
+
+    Call hfb349_brout_brin_trace_points(n, points, point_count)
+    Do p = 1, point_count
+       idx = points(p)
+       Call hfb349_brout_brin_trace_report(iteration, stage, 'host', n, idx, brout_vals(idx), &
+            brin_vals(idx), brin_valid, brout_vals(idx), brin_vals(idx), field_device, brin_ready, &
+            brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+    End Do
+  End Subroutine hfb349_brout_brin_trace_host
+  !=======================================================================
+  !> HFB-349 selected-lane trace for device-owned brout/brin stages.
+  !>
+  !> This copies one compact index window covering all selected lanes. That is
+  !> deliberately less perturbing than full-vector mirrors while avoiding many
+  !> scalar synchronization points.
+  !=======================================================================
+  Subroutine hfb349_brout_brin_trace_device(iteration, stage, n, device_brin_valid, field_device, brin_ready, &
+       brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+    Use HFBTHO_utilities, Only: pr, ipr, zero
+    Use HFBTHO, Only : Main_State, brout, brin
+#if(USE_GPU==1)
+    Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
+    Use Iso_C_Binding, Only : C_Associated, C_Int
+#endif
+
+    Integer(ipr), Intent(In) :: iteration, n
+    Character(*), Intent(In) :: stage
+    Logical, Intent(In) :: device_brin_valid, field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+
+#if(USE_GPU==1)
+    Integer(ipr) :: points(6), point_count, p, idx, lo_idx, hi_idx, window_n, local_idx
+    Real(pr), Allocatable :: device_brout_window(:), device_brin_window(:)
+    Real(pr) :: device_brout, device_brin
+
+    If(n <= 0) Return
+    If(.Not. C_Associated(Main_State%d_brout)) Return
+
+    Call hfb349_brout_brin_trace_points(n, points, point_count)
+    If(point_count <= 0) Return
+
+    lo_idx = points(1)
+    hi_idx = points(1)
+    Do p = 2, point_count
+       lo_idx = Min(lo_idx, points(p))
+       hi_idx = Max(hi_idx, points(p))
+    End Do
+    window_n = hi_idx - lo_idx + 1
+    Allocate(device_brout_window(window_n), device_brin_window(window_n))
+    device_brout_window = zero
+    device_brin_window = zero
+
+    Call gpu_get_vector_segment_d2h(Int(lo_idx - 1, C_Int), Int(window_n, C_Int), &
+         Main_State%d_brout, device_brout_window)
+    If(device_brin_valid .And. C_Associated(Main_State%d_brin)) &
+         Call gpu_get_vector_segment_d2h(Int(lo_idx - 1, C_Int), Int(window_n, C_Int), &
+         Main_State%d_brin, device_brin_window)
+
+    Do p = 1, point_count
+       idx = points(p)
+       local_idx = idx - lo_idx + 1
+       device_brout = device_brout_window(local_idx)
+       device_brin = zero
+       If(device_brin_valid .And. C_Associated(Main_State%d_brin)) device_brin = device_brin_window(local_idx)
+       Call hfb349_brout_brin_trace_report(iteration, stage, 'device', n, idx, device_brout, &
+            device_brin, device_brin_valid .And. C_Associated(Main_State%d_brin), brout(idx), brin(idx), &
+            field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+    End Do
+
+    Deallocate(device_brout_window, device_brin_window)
+#else
+    Return
+#endif
+  End Subroutine hfb349_brout_brin_trace_device
+  !=======================================================================
+  !> Print one HFB-349 selected brout/brin lane with packed-coordinate metadata.
+  !=======================================================================
+  Subroutine hfb349_brout_brin_trace_report(iteration, stage, source, n, idx, point_brout, point_brin, &
+       point_brin_valid, host_brout, host_brin, field_device, brin_ready, brout_d2h_for_cpu_mix, &
+       brin_h2d_after_cpu_mix)
+    Use HFBTHO_utilities, Only: pr, ipr, zero
+    Use HFBTHO, Only : allibro, id, ia, nb, nhhdim, nhhdim2, nhhdim3, nhhdim4, ns
+
+    Integer(ipr), Intent(In) :: iteration, n, idx
+    Character(*), Intent(In) :: stage, source
+    Real(pr), Intent(In) :: point_brout, point_brin, host_brout, host_brin
+    Logical, Intent(In) :: point_brin_valid, field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+
+    Integer(ipr) :: lane_base, local_idx, trace_ib, trace_nd, tri_pos, pos, n1, n2, ja1, ja2
+    Character(Len=16) :: lane, branch
+    Logical :: found
+    Real(pr) :: residual, abs_residual, host_residual, brout_host_delta, brin_host_delta
+
+    lane_base = 0
+    local_idx = idx
+    lane = 'constraint'
+    branch = 'none'
+    trace_ib = 0
+    n1 = 0
+    n2 = 0
+    ja1 = 0
+    ja2 = 0
+    found = .False.
+
+    If(idx <= nhhdim) Then
+       lane = 'n_ph'
+       lane_base = 0
+    Else If(idx <= nhhdim2) Then
+       lane = 'p_ph'
+       lane_base = nhhdim
+    Else If(idx <= nhhdim3) Then
+       lane = 'n_pair'
+       lane_base = nhhdim2
+    Else If(idx <= nhhdim4) Then
+       lane = 'p_pair'
+       lane_base = nhhdim3
+    End If
+    local_idx = idx - lane_base
+
+    If(idx <= nhhdim4) Then
+       Do trace_ib = 1, nb
+          trace_nd = id(trace_ib)
+          If(trace_nd <= 0) Cycle
+          If(local_idx < allibro(trace_ib) + 1) Cycle
+          If(local_idx > allibro(trace_ib) + trace_nd * (trace_nd + 1) / 2) Cycle
+          tri_pos = local_idx - allibro(trace_ib)
+          pos = 0
+          Do n1 = 1, trace_nd
+             Do n2 = 1, n1
+                pos = pos + 1
+                If(pos == tri_pos) Then
+                   found = .True.
+                   Exit
+                End If
+             End Do
+             If(found) Exit
+          End Do
+          If(found) Exit
+       End Do
+       If(found) Then
+          ja1 = ia(trace_ib) + n1
+          ja2 = ia(trace_ib) + n2
+          If(ns(ja1) + ns(ja2) /= 0) Then
+             If(ns(ja2) > 0) Then
+                branch = 'same_up'
+             Else
+                branch = 'same_down'
+             End If
+          Else
+             If(ns(ja2) > 0) Then
+                branch = 'mixed_down_up'
+             Else
+                branch = 'mixed_up_down'
+             End If
+          End If
+       End If
+    End If
+
+    residual = zero
+    abs_residual = zero
+    If(point_brin_valid) Then
+       residual = point_brout - point_brin
+       abs_residual = Abs(residual)
+    End If
+    host_residual = host_brout - host_brin
+    brout_host_delta = point_brout - host_brout
+    brin_host_delta = zero
+    If(point_brin_valid) brin_host_delta = point_brin - host_brin
+
+    Write(*,'(a,1x,a,i0,1x,4(a,a,1x),9(a,i0,1x),5(a,l1,1x),9(a,es24.16,1x))') &
+         '[HFB349_BROUT_BRIN]', 'iter=', iteration, 'stage=', Trim(stage), 'source=', Trim(source), &
+         'lane=', Trim(lane), 'branch=', Trim(branch), 'n=', n, 'idx=', idx, 'local_idx=', local_idx, &
+         'ib=', trace_ib, 'n1=', n1, 'n2=', n2, 'ja1=', ja1, 'ja2=', ja2, 'lane_base=', lane_base, &
+         'brin_valid=', point_brin_valid, 'fields_device=', field_device, 'brin_ready=', brin_ready, &
+         'brout_d2h=', brout_d2h_for_cpu_mix, 'brin_h2d=', brin_h2d_after_cpu_mix, &
+         'brout=', point_brout, 'brin=', point_brin, 'residual=', residual, &
+         'abs_residual=', abs_residual, 'host_brout=', host_brout, 'host_brin=', host_brin, &
+         'host_residual=', host_residual, 'brout_host_delta=', brout_host_delta, &
+         'brin_host_delta=', brin_host_delta
+    Call Flush(6)
+  End Subroutine hfb349_brout_brin_trace_report
   !=======================================================================
   !> Shadow copy of Broyden with private saved history for GPU-comparison runs
   !=======================================================================

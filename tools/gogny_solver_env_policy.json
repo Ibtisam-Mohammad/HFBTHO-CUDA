@@ -129,6 +129,11 @@
       "note": "Default-off CPU/GPU Broyden-entry point trace for Cr50 icou=-4 upstream residual localization; history tracing is separately opt-in because it is more perturbing."
     },
     {
+      "pattern": "^HFBTHO_HFB349_BROUT_BRIN_TRACE(_START|_END|_EXTRA_IDX)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off CPU/GPU selected-lane brout/brin producer-stage trace for Cr50 icou=-4 upstream residual ownership; not promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB113_SMALL_GOGNY_EXPECT$",
       "status": "rejected-no-go",
       "note": "Small-D1S expect takeover reduced transfers but produced wrong finite-range physics."

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-348",
-  "updated_utc": "2026-05-07T08:06:26Z",
+  "latest_issue": "HFB-349",
+  "updated_utc": "2026-05-07T08:19:49Z",
+  "latest_hfb349_evidence": {
+    "metadata": "metadata/hfb349_cr50_icou_m4_brout_brin_trace.json",
+    "classification": "HFB-349 adds default-off selected-lane brout/brin producer-stage tracing and localizes the Cr50 icou=-4 near-floor split primarily to the previous-iteration brin seed/feedback transaction rather than the current same-iteration finite-range brout producer.",
+    "summary": "HFB-349 adds `HFBTHO_HFB349_BROUT_BRIN_TRACE` with START/END/EXTRA_IDX controls and `[HFB349_BROUT_BRIN]` stdout telemetry at local-pack, post-Gogny, and pre-Broyden stages. The trace copies one compact device window over lanes 1, 328, 1096, 1334, and 1661 to avoid full-vector mirrors. The switch is registered as audit telemetry and is not campaign-emitted. Build passes in `27.42 s` with executable sha256 `1c7736019a25fbae7311a852c5ab029dba88994285f4b44156db1317c0f21313`; solver-env policy tests pass (`13` tests), validation hygiene passes (`21` tests), and diff check passes. The CPU trace is solver-clean (`45` rows, wall `8.92 s`, energy `-441.183151`). The GPU trace is solver-clean, final-energy clean to printed precision, sustained, and low-transfer (`43/45`, wall `14.86 s`, H2D/D2H `0.175/0.049 MiB`) but strict-row rejected and localization-only. The no-HFB349-env default anchor emits no HFB349 markers and remains row-rejected (`70/45`, wall `27.25 s`). At iteration 38, selected-lane CPU/GPU local-pack and post-Gogny brout values are close, while brin seeds differ at about `1e-9` to `4e-9` and flip near-floor residual signs. HFB-108 remains blocked. HFB-350 should trace post-Broyden brin publication at iteration 37 and next-iteration brin consumption at iteration 38 before changing stop policy or adding CPU substitutions."
+  },
   "latest_hfb348_evidence": {
     "metadata": "metadata/hfb348_cr50_icou_m4_broyden_point_trace.json",
     "classification": "HFB-348 localizes the Cr50 icou=-4 row-tail blocker upstream of Broyden update/stop policy by tracing selected CPU/GPU Broyden-entry residual lanes.",
