@@ -16483,6 +16483,7 @@ Contains
 	                                 hfb294_icou2_gpu_vc_takeover_is_enabled, &
 	                                 hfb298_icou2_bootstrap_device_coulomb_is_enabled, &
 	                                 hfb300_icou2_final_expect_is_enabled, &
+	                                 hfb311_coulgauss_expect_is_enabled, &
 	                                 read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
                                  read_wel_feedback_trace_matrix_report, &
                                  block_hfbdiag_wel_device_unsafe_is_enabled, &
@@ -16554,6 +16555,7 @@ Contains
     Logical :: icou2_gpu_vc_takeover_active
     Logical :: icou2_bootstrap_device_coulomb_active
     Logical :: icou2_final_expect_active
+    Logical :: coulg_expect_takeover_active
     Logical :: large_gogny_final_expect_active
     Logical :: expect_trace_enabled, densit_gpu_success, projection_like_runtime
     Logical :: read_wel_full_device_loop_active
@@ -16758,6 +16760,14 @@ Contains
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
                                  (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
                                  (.Not. force_cpu_densit_is_enabled())
+    coulg_expect_takeover_active = basis == 1 .And. finite_range .And. coulomb_gaussian .And. &
+                                 Trim(skyrme) == 'D1S' .And. (icou == -4) .And. &
+                                 hfb311_coulgauss_expect_is_enabled() .And. &
+                                 (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+                                 (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+                                 (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+                                 (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
+                                 (.Not. force_cpu_densit_is_enabled())
     icou2_field_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
                                  Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
                                  hfb288_icou2_field_takeover_is_enabled() .And. gogny_fields_device_authoritative .And. &
@@ -16778,6 +16788,7 @@ Contains
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. large_gogny_expect_takeover_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. small_gogny_expect_takeover_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. icou2_expect_scalar_takeover_active
+    gpu_expect_takeover_active = gpu_expect_takeover_active .Or. coulg_expect_takeover_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. block_wel_device_expect_active
 #ifdef USE_GPU
     gpu_expect_takeover_active = gpu_expect_takeover_active .And. (.Not. densit_gpu_runtime_disabled)

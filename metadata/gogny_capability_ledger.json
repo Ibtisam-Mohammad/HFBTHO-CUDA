@@ -1,8 +1,14 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-310",
-  "updated_utc": "2026-05-07T02:15:00Z",
+  "latest_issue": "HFB-311",
+  "updated_utc": "2026-05-07T02:22:43Z",
+  "latest_hfb311_evidence": {
+    "metadata": "metadata/hfb311_pb208_icou_m4_expect_takeover_no_go.json",
+    "gate": "metadata/hfb311_pb208_icou_m4_expect_takeover_no_go_gate.tsv",
+    "classification": "The naive Pb208 D1S icou=-4 Coulomb-Gaussian expect takeover is a rejected no-go: it removes most density D2H but produces catastrophically wrong physics.",
+    "summary": "HFB-311 adds a default-off diagnostic `HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER` to test whether existing GPU expect reductions can simply be composed with the Coulomb-Gaussian trace-product device path. The build passes, and a serialized Pb208 probe reduces D2H from the HFB-310 repeat signature (`~11.09 MiB`) to `0.518 MiB`, but the result is physically unusable: `ehfb=3289.418340` versus CPU `-1648.700670`, `52/39` strict rows, energy diff `4938.11901`, final-observable diff `1.485028e+04`, component diff `1.427736e+04`, and timing is slower (`29.7 s` versus CPU `28.6 s`). The no-go gate rejects physics, residency, performance, reference, and capability. The switch is labeled `rejected-no-go` in the solver env policy and is not campaign-emitted. This confirms the Pb208 density mirror cannot be removed by a mirror-mode shortcut; a dedicated Coulomb-Gaussian expect/source-owner repair is required."
+  },
   "latest_hfb310_evidence": {
     "metadata": "metadata/hfb310_pb208_icou_m4_residency_boundary.json",
     "pre_promotion_gate": "metadata/hfb310_pb208_icou_m4_repeat2_pre_promotion_gate.tsv",

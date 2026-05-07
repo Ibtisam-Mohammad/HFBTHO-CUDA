@@ -79,6 +79,11 @@
       "note": "Positive-Coulomb icou=2 shadow/validation probes."
     },
     {
+      "pattern": "^HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER$",
+      "status": "rejected-no-go",
+      "note": "HFB-311 naive Coulomb-Gaussian expect takeover removed hot-loop density D2H but produced wrong physics; never campaign-emit."
+    },
+    {
       "pattern": "^HFBTHO_HFB113_SMALL_GOGNY_EXPECT$",
       "status": "rejected-no-go",
       "note": "Small-D1S expect takeover reduced transfers but produced wrong finite-range physics."

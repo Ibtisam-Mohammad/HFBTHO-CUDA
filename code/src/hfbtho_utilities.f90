@@ -319,6 +319,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb298_icou2_bootstrap_device_coulomb_enabled = .False.
   Logical, Save :: hfb300_icou2_final_expect_initialized = .False.
   Logical, Save :: hfb300_icou2_final_expect_enabled = .False.
+  Logical, Save :: hfb311_coulgauss_expect_initialized = .False.
+  Logical, Save :: hfb311_coulgauss_expect_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
   Logical, Save :: force_cpu_densit_enabled = .False.
   Logical, Save :: brpack_shadow_initialized = .False.
@@ -2966,6 +2968,24 @@ Contains
     Call init_hfb300_icou2_final_expect()
     hfb300_icou2_final_expect_is_enabled = hfb300_icou2_final_expect_enabled
   End Function hfb300_icou2_final_expect_is_enabled
+  !=======================================================================
+  !> Initialize HFB-311 Coulomb-Gaussian device-expect probe
+  !=======================================================================
+  Subroutine init_hfb311_coulgauss_expect()
+    If(hfb311_coulgauss_expect_initialized) Return
+
+    hfb311_coulgauss_expect_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER', &
+         hfb311_coulgauss_expect_enabled)
+    hfb311_coulgauss_expect_initialized = .True.
+  End Subroutine init_hfb311_coulgauss_expect
+  !=======================================================================
+  !> True only when HFB-311 may use GPU expect for Coulomb-Gaussian audits
+  !=======================================================================
+  Logical Function hfb311_coulgauss_expect_is_enabled()
+    Call init_hfb311_coulgauss_expect()
+    hfb311_coulgauss_expect_is_enabled = hfb311_coulgauss_expect_enabled
+  End Function hfb311_coulgauss_expect_is_enabled
   !=======================================================================
   !> Initialize optional CPU densit fallback switch from the environment
   !=======================================================================

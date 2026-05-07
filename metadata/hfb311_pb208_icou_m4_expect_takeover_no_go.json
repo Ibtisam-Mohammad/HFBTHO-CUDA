@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-311",
+  "title": "Reject naive Pb208 icou=-4 Coulomb-Gaussian expect takeover",
+  "date_utc": "2026-05-07",
+  "classification": "no-go: transfer reduction with wrong Coulomb-Gaussian physics",
+  "scope": {
+    "case": "pb208_coul_exact",
+    "functional": "D1S",
+    "n_shells": 12,
+    "icou": -4,
+    "probe_switch": "HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER",
+    "claim_boundary": "Default-off diagnostic only. The switch must not be campaign-emitted or used as promotion evidence."
+  },
+  "hypothesis": "Because the coordinate-space GPU expect reductions and device finite-range/Coulomb-Gaussian trace products already exist, a narrow Coulomb-Gaussian expect takeover might remove the repeated D2H:densit.* mirrors without changing physics.",
+  "implementation": {
+    "code/src/hfbtho_utilities.f90": "Adds default-off HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER environment switch.",
+    "code/src/hfbtho_solver.f90": "Allows the switch to compose with the existing GPU expect path for clean D1S even-even zero-temperature icou=-4 Coulomb-Gaussian audits.",
+    "tools/gogny_solver_env_policy.json": "Labels the switch as rejected-no-go after the probe result."
+  },
+  "commands": {
+    "build": "make -C code/src all USE_GPU=1",
+    "probe": "python3 tools/gpu_serial_run.py --name hfb311-pb208-icou-m4-expect-takeover-probe -- env HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER=1 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case pb208_coul_exact --profile stable-core --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb311_pb208_icou_m4_expect_takeover_probe_20260507 --timeout-sec 1200 --sample-interval 1.0",
+    "no_go_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb310_pb208_icou_m4_cpu_20260507/suite_summary.tsv --candidate-summary audit_runs/hfb311_pb208_icou_m4_expect_takeover_probe_20260507/suite_summary.tsv --case pb208_coul_exact --baseline-is-reference --residency-policy d2h-reduction-total-nonregression --min-speedup 0.0 --output metadata/hfb311_pb208_icou_m4_expect_takeover_no_go_gate.tsv"
+  },
+  "artifacts": {
+    "run_root": "audit_runs/hfb311_pb208_icou_m4_expect_takeover_probe_20260507",
+    "suite_summary": "audit_runs/hfb311_pb208_icou_m4_expect_takeover_probe_20260507/suite_summary.tsv",
+    "no_go_gate": "metadata/hfb311_pb208_icou_m4_expect_takeover_no_go_gate.tsv"
+  },
+  "result": {
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 29.7,
+    "reference_elapsed_sec": 28.6,
+    "speedup_vs_cpu_reference": 0.963,
+    "candidate_energy": 3289.418340,
+    "reference_energy": -1648.700670,
+    "energy_diff": 4938.11901,
+    "rows": "52/39",
+    "row_status": 1,
+    "gpu_shape": "sustained",
+    "transfer_h2d_mib": 0.505,
+    "transfer_d2h_mib": 0.518,
+    "candidate_transfer_mib": 1.023,
+    "transfer_interpretation": "The expected density D2H collapse happened, but the physics result is catastrophically wrong."
+  },
+  "gate": {
+    "decision": "reject",
+    "capability_gate": "fail",
+    "physics_gate": "fail",
+    "residency_gate": "fail",
+    "performance_gate": "fail",
+    "telemetry_gate": "pass",
+    "direct_rows_status": "1",
+    "final_observable_diff": 14850.28,
+    "component_energy_diff": 14277.36
+  },
+  "interpretation": "The full host density mirror is not just an accidental transfer bridge for Coulomb-Gaussian expect(). The existing generic GPU expect reductions do not reproduce the complete Coulomb-Gaussian physics contract when enabled naively. The next real source owner must be a dedicated Coulomb-Gaussian expect/observable transaction, not a mirror-mode shortcut.",
+  "next_steps": [
+    "Keep HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER rejected-no-go and absent from all campaign profiles.",
+    "Localize which Coulomb-Gaussian expect scalar or trace contribution is missing from the existing generic GPU expect path before any further transfer-removal attempt.",
+    "Require strict row/final/component checks before considering any new Coulomb-Gaussian residency candidate."
+  ],
+  "non_claims": [
+    "No HFB-108 progress.",
+    "No Coulomb-Gaussian promotion.",
+    "No usable speedup.",
+    "No physics-clean transfer reduction.",
+    "No change to default stable-core behavior."
+  ]
+}
