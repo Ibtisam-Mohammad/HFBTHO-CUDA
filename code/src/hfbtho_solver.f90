@@ -16482,6 +16482,7 @@ Contains
 	                                 hfb293_icou2_vc_shadow_is_enabled, &
 	                                 hfb294_icou2_gpu_vc_takeover_is_enabled, &
 	                                 hfb298_icou2_bootstrap_device_coulomb_is_enabled, &
+	                                 hfb300_icou2_final_expect_is_enabled, &
 	                                 read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
                                  read_wel_feedback_trace_matrix_report, &
                                  block_hfbdiag_wel_device_unsafe_is_enabled, &
@@ -16552,6 +16553,7 @@ Contains
     Logical :: icou2_device_coulomb_active
     Logical :: icou2_gpu_vc_takeover_active
     Logical :: icou2_bootstrap_device_coulomb_active
+    Logical :: icou2_final_expect_active
     Logical :: large_gogny_final_expect_active
     Logical :: expect_trace_enabled, densit_gpu_success, projection_like_runtime
     Logical :: read_wel_full_device_loop_active
@@ -16741,6 +16743,21 @@ Contains
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
                                  (.Not. force_cpu_densit_is_enabled())
+    icou2_final_expect_active = basis == 1 .And. (n00 <= 12) .And. lpr .And. finite_range .And. &
+                                 Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
+                                 hfb300_icou2_final_expect_is_enabled() .And. &
+                                 hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
+                                 hfb288_icou2_field_takeover_is_enabled() .And. &
+                                 hfb289_icou2_coulomb_cache_is_enabled() .And. &
+                                 hfb290_icou2_zero_hartree_cache_is_enabled() .And. &
+                                 hfb291_icou2_device_coulomb_is_enabled() .And. &
+                                 hfb294_icou2_gpu_vc_takeover_is_enabled() .And. &
+                                 hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. (nleg >= 0) .And. &
+                                 (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+                                 (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+                                 (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+                                 (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
+                                 (.Not. force_cpu_densit_is_enabled())
     icou2_field_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
                                  Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
                                  hfb288_icou2_field_takeover_is_enabled() .And. gogny_fields_device_authoritative .And. &
@@ -16749,7 +16766,9 @@ Contains
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
                                  (.Not. force_cpu_densit_is_enabled())
     icou2_expect_scalar_takeover_active = icou2_expect_scalar_takeover_active .Or. icou2_bootstrap_device_coulomb_active
+    icou2_expect_scalar_takeover_active = icou2_expect_scalar_takeover_active .Or. icou2_final_expect_active
     icou2_field_takeover_active = icou2_field_takeover_active .Or. icou2_bootstrap_device_coulomb_active
+    icou2_field_takeover_active = icou2_field_takeover_active .Or. icou2_final_expect_active
     icou2_coulomb_cache_active = icou2_field_takeover_active .And. hfb289_icou2_coulomb_cache_is_enabled()
     icou2_zero_hartree_cache_active = icou2_coulomb_cache_active .And. &
                                  hfb290_icou2_zero_hartree_cache_is_enabled() .And. (Maxval(Abs(vDHartree)) == zero)

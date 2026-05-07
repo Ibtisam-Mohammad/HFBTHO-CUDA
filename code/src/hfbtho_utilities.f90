@@ -315,6 +315,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb294_icou2_gpu_vc_takeover_enabled = .False.
   Logical, Save :: hfb298_icou2_bootstrap_device_coulomb_initialized = .False.
   Logical, Save :: hfb298_icou2_bootstrap_device_coulomb_enabled = .False.
+  Logical, Save :: hfb300_icou2_final_expect_initialized = .False.
+  Logical, Save :: hfb300_icou2_final_expect_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
   Logical, Save :: force_cpu_densit_enabled = .False.
   Logical, Save :: brpack_shadow_initialized = .False.
@@ -2938,6 +2940,24 @@ Contains
     Call init_hfb298_icou2_bootstrap_device_coulomb()
     hfb298_icou2_bootstrap_device_coulomb_is_enabled = hfb298_icou2_bootstrap_device_coulomb_enabled
   End Function hfb298_icou2_bootstrap_device_coulomb_is_enabled
+  !=======================================================================
+  !> Initialize HFB-300 final small-D1S icou=2 device-expect probe
+  !=======================================================================
+  Subroutine init_hfb300_icou2_final_expect()
+    If(hfb300_icou2_final_expect_initialized) Return
+
+    hfb300_icou2_final_expect_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB300_ICOUP2_FINAL_EXPECT', &
+         hfb300_icou2_final_expect_enabled)
+    hfb300_icou2_final_expect_initialized = .True.
+  End Subroutine init_hfb300_icou2_final_expect
+  !=======================================================================
+  !> True only when HFB-300 may use GPU final expect for small icou=2
+  !=======================================================================
+  Logical Function hfb300_icou2_final_expect_is_enabled()
+    Call init_hfb300_icou2_final_expect()
+    hfb300_icou2_final_expect_is_enabled = hfb300_icou2_final_expect_enabled
+  End Function hfb300_icou2_final_expect_is_enabled
   !=======================================================================
   !> Initialize optional CPU densit fallback switch from the environment
   !=======================================================================

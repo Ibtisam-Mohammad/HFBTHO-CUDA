@@ -1,0 +1,154 @@
+{
+  "issue": "HFB-300",
+  "title": "Add guarded small-D1S icou=2 final GPU expect path",
+  "date_utc": "2026-05-07",
+  "classification": "Default-off final-expect takeover removes the final/reporting density mirrors for guarded small-D1S icou=2 and produces repeat-stable speedups versus both HFB-298 and CPU on Cr50/Ca48, but remains manual-run and not yet default-promoted.",
+  "purpose": "Extend the already clean HFB-298 positive-Coulomb device path to final expect(lpr=.true.) so final observables use resident density, Coulomb, scalar, and multipole GPU reductions instead of forcing one last full density-family host mirror and CPU coordinate loop.",
+  "scope": {
+    "guard": "HFBTHO_HFB300_ICOUP2_FINAL_EXPECT=1",
+    "requires": [
+      "HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1",
+      "HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1",
+      "HFBTHO_HFB288_ICOUP2_RO_MIRROR=1",
+      "HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1",
+      "HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1",
+      "HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB=1",
+      "HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER=1",
+      "HFBTHO_HFB298_ICOUP2_BOOTSTRAP_DEVICE_COULOMB=1"
+    ],
+    "envelope": "basis=1, n00<=12, final expect lpr=true, D1S, finite_range, icou=2, nleg>=0, zero temperature, no WEL/restart, no blocking, no constraints, no projection-like runtime, no collective inertia, no fission fragments, no pairing regularization, no TMR pairing, no DO_FITT, kindhfb>=0",
+    "default_path_impact": "none"
+  },
+  "source_paths_changed": [
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_utilities.f90"
+  ],
+  "source_changes": [
+    "Adds default-off HFBTHO_HFB300_ICOUP2_FINAL_EXPECT=1.",
+    "Allows the guarded icou=2 GPU expect scalar/Coulomb path to run for final expect(lpr=.true.) only inside the same HFB-286/288/289/290/291/294/298 producer chain.",
+    "Sets the density host mirror mode to none for the HFB-300 final path, matching the large-D1S final-expect residency pattern but restricted to small D1S positive Coulomb."
+  ],
+  "artifacts": {
+    "cr50_run_1": "audit_runs/hfb300_cr50_icou_p2_final_expect_20260507",
+    "cr50_run_2": "audit_runs/hfb300_cr50_icou_p2_final_expect_repeat2_20260507",
+    "ca48_run_1": "audit_runs/hfb300_ca48_icou_p2_final_expect_20260507",
+    "ca48_run_2": "audit_runs/hfb300_ca48_icou_p2_final_expect_repeat2_20260507",
+    "cr50_vs_hfb298_single_gate": "metadata/hfb300_cr50_icou_p2_final_expect_vs_hfb298_gate.tsv",
+    "ca48_vs_hfb298_single_gate": "metadata/hfb300_ca48_icou_p2_final_expect_vs_hfb298_gate.tsv",
+    "cr50_cpu_single_gate": "metadata/hfb300_cr50_icou_p2_final_expect_cpu_gate.tsv",
+    "ca48_cpu_single_gate": "metadata/hfb300_ca48_icou_p2_final_expect_cpu_gate.tsv",
+    "cr50_vs_hfb298_repeat2_gate": "metadata/hfb300_cr50_icou_p2_final_expect_repeat2_vs_hfb298_gate.tsv",
+    "ca48_vs_hfb298_repeat2_gate": "metadata/hfb300_ca48_icou_p2_final_expect_repeat2_vs_hfb298_gate.tsv",
+    "cr50_cpu_repeat2_gate": "metadata/hfb300_cr50_icou_p2_final_expect_repeat2_cpu_gate.tsv",
+    "ca48_cpu_repeat2_gate": "metadata/hfb300_ca48_icou_p2_final_expect_repeat2_cpu_gate.tsv"
+  },
+  "validation_result": {
+    "build": "make -C code/src all USE_GPU=1 passed",
+    "marker_scan": "No field.coulomb.cou, D2H:densit.*, H2D:expect.coulomb.*, CUDA Error, STOP, NaN, traceback, fatal, or error markers were found in the four HFB-300 run logs.",
+    "cr50": {
+      "case": "cr50_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "strict_rows": "26/26 in both repeats",
+      "row_status": "0,0",
+      "elapsed_sec_values": [
+        7.3,
+        7.2
+      ],
+      "elapsed_sec_median": 7.25,
+      "wall_sec_values": [
+        9.79,
+        9.38
+      ],
+      "energy_diff": "0,0",
+      "final_observable_max_abs_diff_vs_cpu_repeat_gate": 9.232508e-10,
+      "component_energy_diff": 0.0,
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049,
+      "total_transfer_mib": 0.208,
+      "gpu_shape": "sustained in both repeats",
+      "hfb298_speedup_repeat_gate": 2.152,
+      "cpu_speedup_repeat_gate": 1.559,
+      "removed_transfer_labels": [
+        "D2H:densit.ro",
+        "D2H:densit.tau",
+        "D2H:densit.dro",
+        "D2H:densit.dj",
+        "D2H:densit.aka",
+        "D2H:densit.nablar",
+        "D2H:densit.nablaz",
+        "D2H:densit.szfi",
+        "D2H:densit.sfiz",
+        "D2H:densit.srfi",
+        "D2H:densit.sfir"
+      ],
+      "remaining_top_transfer": [
+        "H2D:gamdel.brout_cpu_fallback=0.041 MiB/1x",
+        "H2D:gamdel.brin_cpu_mix=0.041 MiB/1x",
+        "D2H:gamdel.brout_no_mixing=0.041 MiB/1x",
+        "D2H:hfbdiag.alast_last_bound_metadata=0.008 MiB/6x"
+      ]
+    },
+    "ca48": {
+      "case": "ca48_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "strict_rows": "34/34 in both repeats",
+      "row_status": "0,0",
+      "elapsed_sec_values": [
+        5.7,
+        5.5
+      ],
+      "elapsed_sec_median": 5.6,
+      "wall_sec_values": [
+        5.56,
+        4.78
+      ],
+      "energy_diff": "0,0",
+      "final_observable_max_abs_diff_vs_cpu_repeat_gate": 9.390533e-11,
+      "component_energy_diff": 0.0,
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.130,
+      "total_transfer_mib": 0.289,
+      "gpu_shape": "sustained then bursty; telemetry gate passes both repeats",
+      "hfb298_speedup_repeat_gate": 2.411,
+      "cpu_speedup_repeat_gate": 2.125,
+      "removed_transfer_labels": [
+        "D2H:densit.ro",
+        "D2H:densit.tau",
+        "D2H:densit.dro",
+        "D2H:densit.dj",
+        "D2H:densit.aka",
+        "D2H:densit.nablar",
+        "D2H:densit.nablaz",
+        "D2H:densit.szfi",
+        "D2H:densit.sfiz",
+        "D2H:densit.srfi",
+        "D2H:densit.sfir"
+      ],
+      "remaining_top_transfer": [
+        "D2H:hfbdiag.alast_last_bound_metadata=0.088 MiB/70x",
+        "H2D:gamdel.brout_cpu_fallback=0.041 MiB/1x",
+        "H2D:gamdel.brin_cpu_mix=0.041 MiB/1x",
+        "D2H:gamdel.brout_no_mixing=0.041 MiB/1x"
+      ]
+    }
+  },
+  "promotion_gate_results": {
+    "cr50_vs_hfb298_repeat2": "reject only because capability_gate=fail/manual-run; physics, residency, performance, and telemetry pass; median speedup=2.152; transfer 0.476->0.208 MiB.",
+    "ca48_vs_hfb298_repeat2": "reject only because capability_gate=fail/manual-run; physics, residency, performance, and telemetry pass; median speedup=2.411; transfer 0.557->0.289 MiB.",
+    "cr50_vs_cpu_repeat2": "reject only because capability_gate=fail/manual-run; physics, performance, and telemetry pass; median CPU speedup=1.559.",
+    "ca48_vs_cpu_repeat2": "reject only because capability_gate=fail/manual-run; physics, performance, and telemetry pass; median CPU speedup=2.125."
+  },
+  "decision": {
+    "accepted": [
+      "Keep HFB-300 as a default-off positive-Coulomb final-expect candidate.",
+      "Treat the final/reporting density-family mirrors as resolved for the guarded small-D1S icou=2 Cr50/Ca48 envelope.",
+      "Use HFB-300 as the next candidate for support-tier/planner hardening, because it is now faster than CPU in two serialized repeats for both reference nuclei."
+    ],
+    "not_accepted": [
+      "Do not default-promote yet: the planner still classifies the runs as manual-run.",
+      "Do not generalize to icou=1, Coulomb-Gaussian, non-D1S, finite temperature, blocking, constraints, restart/READ, projection/THO, collective inertia, fission, or pairing-regularized/TMR cases.",
+      "Do not claim HFB-108/all-Gogny publication readiness."
+    ]
+  },
+  "next_owner": "Convert the guarded HFB-300 envelope from manual-run evidence into an explicit branch-specific support-tier candidate, then run planner-controlled repeated Cr50/Ca48 gates and decide whether positive-Coulomb icou=2 can become the first non-no-Coulomb small-D1S default GPU promotion."
+}

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-299",
-  "updated_utc": "2026-05-07T01:30:00Z",
+  "latest_issue": "HFB-300",
+  "updated_utc": "2026-05-07T01:45:00Z",
+  "latest_hfb300_evidence": {
+    "metadata": "metadata/hfb300_icou_p2_final_expect_candidate.json",
+    "classification": "Default-off final-expect takeover removes the final/reporting density mirrors for guarded small-D1S icou=2 and produces repeat-stable speedups versus both HFB-298 and CPU on Cr50/Ca48, but remains manual-run and not yet default-promoted.",
+    "summary": "HFB-300 adds `HFBTHO_HFB300_ICOUP2_FINAL_EXPECT=1`, honored only with the full HFB-286/HFB-288/HFB-289/HFB-290/HFB-291/HFB-294/HFB-298 positive-Coulomb device chain, to let final `expect(lpr=.true.)` use resident GPU density, Coulomb, scalar, and multipole reductions instead of forcing one last full density-family host mirror and CPU coordinate loop. Two serialized Cr50 repeats are solver-clean and strict-row clean (`26/26` both), final/component clean (`overall_max_abs_diff_vs_cpu=9.233e-10`, component diff `0`), remove all final `D2H:densit.*` labels, reduce total transfer from HFB-298's `0.476 MiB` to `0.208 MiB`, and improve median elapsed time from `15.6 s` to `7.25 s` (`2.152x` versus HFB-298 and `1.559x` versus CPU). Two serialized Ca48 repeats are solver-clean and strict-row clean (`34/34` both), final/component clean (`overall_max_abs_diff_vs_cpu=9.391e-11`, component diff `0`), remove all final `D2H:densit.*` labels, reduce total transfer from `0.557 MiB` to `0.289 MiB`, and improve median elapsed time from `13.5 s` to `5.60 s` (`2.411x` versus HFB-298 and `2.125x` versus CPU). Marker scans are clean. Promotion gates still reject only because the path is manual-run/default-off, so the next step is support-tier/planner hardening rather than more local transfer work."
+  },
   "latest_hfb299_evidence": {
     "metadata": "metadata/hfb299_icou_p2_last_bound_select_no_go.json",
     "classification": "Existing scalar-only device last-bound selection reduces compact alast D2H for guarded small-D1S icou=2, but it is not a safe performance/default promotion because Ca48 regresses in elapsed time and both nuclei remain slower than CPU.",
