@@ -1,0 +1,197 @@
+{
+  "schema_version": 1,
+  "scope": "Campaign-runner mode_env switches and campaign-profile extra_env switches used by tools/gogny_truth_set.py. This is not an exhaustive catalog of one-off solver debug getenv probes.",
+  "status_definitions": {
+    "production-mode": "Used by the common GPU runner modes as part of the current supported baseline.",
+    "audit-infrastructure": "Telemetry or trace switch used to make validation evidence observable.",
+    "cpu-reference-control": "Switch used only to force CPU-reference behavior.",
+    "stable-large-baseline": "Switch used by the conservative large-case resident baseline.",
+    "stable-large-expect-runtime-gated": "Switch used by large-expect runner modes; capability gates still determine whether this is production evidence or fallback behavior.",
+    "large-fast-candidate": "Candidate-only large-path switch. It is not a broad default unless a future promotion updates the default-path guard.",
+    "experimental-opt-in": "Reviewed opt-in acceleration or diagnostic switch. It must not be treated as production default evidence by itself.",
+    "promoted-branch-limited": "Switch in the validated HFB-302/HFB-303 small-D1S icou=2 branch-limited stable-core default chain.",
+    "rejected-no-go": "Classified no-go or obsolete experiment. The campaign planner must not emit this switch."
+  },
+  "switches": {
+    "HFBTHO_GOGNY_RESIDENCY_TRACE": {
+      "status": "audit-infrastructure",
+      "owner": "mode_env",
+      "note": "Common residency telemetry marker used by GPU runner modes."
+    },
+    "HFBTHO_RKAK_DEVICE_BUILD": {
+      "status": "production-mode",
+      "owner": "mode_env",
+      "note": "Common device rk/ak builder enable for GPU runner modes; disabled in CPU-reference mode."
+    },
+    "HFBTHO_GOGNY_GPU_BROYDEN": {
+      "status": "production-mode",
+      "owner": "mode_env",
+      "note": "Common GPU Broyden enable for GPU runner modes; disabled in CPU-reference mode."
+    },
+    "HFBTHO_GPU_TRANSFER_AUDIT": {
+      "status": "audit-infrastructure",
+      "owner": "mode_env",
+      "note": "Required transfer telemetry for audit/promotion evidence."
+    },
+    "HFBTHO_DENSIT_GPU_LARGE": {
+      "status": "stable-large-baseline",
+      "owner": "mode_env",
+      "note": "Large-case GPU density path used by large resident modes."
+    },
+    "HFBTHO_HFBDIAG_GPU_LARGE": {
+      "status": "stable-large-baseline",
+      "owner": "mode_env",
+      "note": "Large-case GPU HFB diagonalization path."
+    },
+    "HFBTHO_HFBDIAG_GPU_LARGE_DEVICE_QP": {
+      "status": "stable-large-baseline",
+      "owner": "mode_env",
+      "note": "Large-case resident QP metadata path."
+    },
+    "HFBTHO_HFBDIAG_TRACE": {
+      "status": "audit-infrastructure",
+      "owner": "mode_env",
+      "note": "HFB diagonalization trace telemetry for explicit trace modes."
+    },
+    "HFBTHO_GOGNY_LARGE_GPU_EXPECT": {
+      "status": "stable-large-expect-runtime-gated",
+      "owner": "mode_env",
+      "note": "Large expect runner mode switch; promotion still depends on capability and gate evidence."
+    },
+    "HFBTHO_EXPECT_SKIP_ITER_J": {
+      "status": "stable-large-expect-runtime-gated",
+      "owner": "mode_env",
+      "note": "Large expect runner mode support switch."
+    },
+    "HFBTHO_EXPECT_GPU_TAKEOVER": {
+      "status": "cpu-reference-control",
+      "owner": "mode_env",
+      "note": "Forced off in CPU-Gogny reference mode."
+    },
+    "HFBTHO_FORCE_CPU_DENSIT": {
+      "status": "cpu-reference-control",
+      "owner": "mode_env",
+      "note": "Forced on in CPU-Gogny reference mode."
+    },
+    "HFBTHO_GOGNY_GPU": {
+      "status": "cpu-reference-control",
+      "owner": "mode_env",
+      "note": "Forced off in CPU-Gogny reference mode."
+    },
+    "HFBTHO_BRPACK_GPU_LARGE": {
+      "status": "cpu-reference-control",
+      "owner": "mode_env",
+      "note": "Forced off in CPU-Gogny reference mode."
+    },
+    "HFBTHO_HFBDIAG_GPU": {
+      "status": "cpu-reference-control",
+      "owner": "mode_env",
+      "note": "Forced off in CPU-Gogny reference mode."
+    },
+    "HFBTHO_HFBDIAG_BATCH_STREAMS": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Stream4 HFBdiag acceleration layer; not stable-core default."
+    },
+    "HFBTHO_HFBDIAG_BATCH_QUEUE_ALL": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Queue-all HFBdiag acceleration layer used only by the reviewed stream4-fast candidate profile."
+    },
+    "HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Greedy queue-balance acceleration layer used only by the reviewed stream4-fast candidate profile."
+    },
+    "HFBTHO_GOGNY_LARGE_GPU_FIELD": {
+      "status": "large-fast-candidate",
+      "owner": "profile_extra_env",
+      "note": "Fast-large candidate field takeover switch; not stable-core default."
+    },
+    "HFBTHO_GOGNY_LARGE_GPU_FIELD_UNSTABLE_OK": {
+      "status": "large-fast-candidate",
+      "owner": "profile_extra_env",
+      "note": "Explicit opt-in acknowledging the gated large-field candidate path."
+    },
+    "HFBTHO_GOGNY_LARGE_FINAL_EXPECT": {
+      "status": "large-fast-candidate",
+      "owner": "profile_extra_env",
+      "note": "Fast-large candidate final-expect switch; not stable-core default."
+    },
+    "HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER": {
+      "status": "promoted-branch-limited",
+      "owner": "profile_extra_env",
+      "note": "Small-D1S icou=2 expect scalar owner in the HFB-302/HFB-303 promoted branch-limited chain."
+    },
+    "HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER": {
+      "status": "promoted-branch-limited",
+      "owner": "profile_extra_env",
+      "note": "Small-D1S icou=2 Coulomb-aware field owner in the promoted branch-limited chain."
+    },
+    "HFBTHO_HFB288_ICOUP2_RO_MIRROR": {
+      "status": "promoted-branch-limited",
+      "owner": "profile_extra_env",
+      "note": "Reduced density mirror mode accepted only with the full icou=2 field/expect chain."
+    },
+    "HFBTHO_HFB289_ICOUP2_COULOMB_CACHE": {
+      "status": "promoted-branch-limited",
+      "owner": "profile_extra_env",
+      "note": "Shared Coulomb cache in the promoted branch-limited chain."
+    },
+    "HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE": {
+      "status": "promoted-branch-limited",
+      "owner": "profile_extra_env",
+      "note": "Zero-direct-Hartree cache elision in the promoted branch-limited chain."
+    },
+    "HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB": {
+      "status": "promoted-branch-limited",
+      "owner": "profile_extra_env",
+      "note": "Device direct-Coulomb producer in the promoted branch-limited chain."
+    },
+    "HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER": {
+      "status": "promoted-branch-limited",
+      "owner": "profile_extra_env",
+      "note": "GPU-built positive-Coulomb vc matrix in the promoted branch-limited chain."
+    },
+    "HFBTHO_HFB298_ICOUP2_BOOTSTRAP_DEVICE_COULOMB": {
+      "status": "promoted-branch-limited",
+      "owner": "profile_extra_env",
+      "note": "First-iteration device Coulomb bootstrap in the promoted branch-limited chain."
+    },
+    "HFBTHO_HFB300_ICOUP2_FINAL_EXPECT": {
+      "status": "promoted-branch-limited",
+      "owner": "profile_extra_env",
+      "note": "Final GPU expect owner in the promoted branch-limited chain."
+    },
+    "HFBTHO_HFB295_ICOUP2_VC_PROFILE": {
+      "status": "promoted-branch-limited",
+      "owner": "profile_extra_env",
+      "note": "Profiling/telemetry companion switch kept with the HFB-302/HFB-303 icou=2 default evidence chain."
+    },
+    "HFBTHO_LAST_BOUND_DEVICE_SELECT": {
+      "status": "rejected-no-go",
+      "owner": "obsolete_experiment",
+      "note": "HFB-299 classifies this scalar-only selector as not suitable for positive-Coulomb profile/default injection."
+    },
+    "HFBTHO_LAST_BOUND_DEVICE_NTH": {
+      "status": "rejected-no-go",
+      "owner": "obsolete_experiment",
+      "note": "Superseded large-path compact host nth-element bridge; not emitted by campaign profiles."
+    },
+    "HFBTHO_HFBDIAG_SKIP_ZERO_MATRIX": {
+      "status": "rejected-no-go",
+      "owner": "obsolete_experiment",
+      "note": "HFB-264 rejected isolated matrix-zero skipping as a meaningful speed/default path."
+    },
+    "HFBTHO_HFBDIAG_BATCH_QUEUE_HEAVY_FIRST": {
+      "status": "rejected-no-go",
+      "owner": "obsolete_experiment",
+      "note": "HFB-271 rejected isolated heavy-first queue ordering."
+    },
+    "HFBTHO_HFBDIAG_BATCH_GLOBAL_BUILD": {
+      "status": "rejected-no-go",
+      "owner": "obsolete_experiment",
+      "note": "HFB-272 rejected global matrix-build queue-all as a wall-time improvement."
+    }
+  }
+}

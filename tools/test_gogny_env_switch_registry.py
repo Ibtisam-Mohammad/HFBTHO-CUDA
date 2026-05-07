@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Regression checks for Gogny campaign environment-switch governance."""
+
+from __future__ import annotations
+
+import json
+import unittest
+from pathlib import Path
+
+import gogny_truth_set
+
+
+ROOT = Path(__file__).resolve().parents[1]
+MANIFEST = ROOT / "tools" / "gogny_truth_set_broad_matrix_manifest.json"
+CATALOG = ROOT / "tools" / "gogny_reference_catalog.json"
+REGISTRY = ROOT / "tools" / "gogny_env_switch_registry.json"
+
+PROFILES = (
+    "stable-core",
+    "fast-large-candidate",
+    "icou2-final-expect-candidate",
+    "stream4-large-hfb-candidate",
+    "stream4-fast-large-candidate",
+)
+MODES = (
+    "gpu-default",
+    "gpu-audit",
+    "gpu-large-device",
+    "gpu-large-device-audit",
+    "gpu-large-device-trace",
+    "gpu-large-device-expect",
+    "gpu-large-device-expect-audit",
+    "gpu-large-device-expect-trace",
+    "cpu-gogny",
+)
+STABLE_CORE_EXTRA_ENV_ALLOWED = {"promoted-branch-limited"}
+
+
+class GognyEnvSwitchRegistryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.cases = {case.name: case for case in gogny_truth_set.load_cases(MANIFEST)}
+        cls.catalog = gogny_truth_set.load_reference_catalog(CATALOG)
+        with REGISTRY.open(encoding="utf-8") as handle:
+            cls.registry = json.load(handle)
+        cls.switches = cls.registry["switches"]
+
+    def planned_env_keys(self) -> dict[tuple[str, str], set[str]]:
+        keys: dict[tuple[str, str], set[str]] = {}
+        for profile in PROFILES:
+            for name, case in self.cases.items():
+                plan = gogny_truth_set.resolve_campaign_plan(case, profile, self.catalog)
+                keys[(profile, name)] = {key for key, _ in plan.extra_env}
+        return keys
+
+    def test_registry_entries_have_required_labels(self) -> None:
+        valid_statuses = set(self.registry["status_definitions"])
+        for name, spec in self.switches.items():
+            with self.subTest(switch=name):
+                self.assertTrue(name.startswith("HFBTHO_"))
+                self.assertIn(spec["status"], valid_statuses)
+                self.assertTrue(spec.get("owner"))
+                self.assertTrue(spec.get("note"))
+
+    def test_all_runner_mode_switches_are_registered(self) -> None:
+        for mode in MODES:
+            with self.subTest(mode=mode):
+                missing = set(gogny_truth_set.mode_env(mode)) - set(self.switches)
+                self.assertEqual(missing, set())
+
+    def test_all_campaign_profile_switches_are_registered(self) -> None:
+        missing: set[str] = set()
+        for keys in self.planned_env_keys().values():
+            missing.update(keys - set(self.switches))
+        self.assertEqual(missing, set())
+
+    def test_rejected_no_go_switches_are_not_emitted_by_runner_or_profiles(self) -> None:
+        rejected = {
+            name
+            for name, spec in self.switches.items()
+            if spec["status"] == "rejected-no-go"
+        }
+        emitted: set[str] = set()
+        for mode in MODES:
+            emitted.update(gogny_truth_set.mode_env(mode))
+        for keys in self.planned_env_keys().values():
+            emitted.update(keys)
+        self.assertEqual(rejected & emitted, set())
+
+    def test_stable_core_extra_env_is_only_branch_limited_promoted_chain(self) -> None:
+        for name, case in self.cases.items():
+            plan = gogny_truth_set.resolve_campaign_plan(case, "stable-core", self.catalog)
+            for key, _ in plan.extra_env:
+                with self.subTest(case=name, switch=key):
+                    self.assertIn(self.switches[key]["status"], STABLE_CORE_EXTRA_ENV_ALLOWED)
+
+    def test_candidate_only_large_switches_are_not_stable_core_extra_env(self) -> None:
+        candidate_only = {
+            name
+            for name, spec in self.switches.items()
+            if spec["status"] in {"large-fast-candidate", "experimental-opt-in"}
+        }
+        stable_core_emitted = set()
+        for name, case in self.cases.items():
+            plan = gogny_truth_set.resolve_campaign_plan(case, "stable-core", self.catalog)
+            stable_core_emitted.update(key for key, _ in plan.extra_env)
+        self.assertEqual(candidate_only & stable_core_emitted, set())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,55 @@
+{
+  "issue": "HFB-305",
+  "title": "Register and guard Gogny campaign environment switches",
+  "date_utc": "2026-05-07",
+  "classification": "Campaign-runner and campaign-profile environment switches are now machine-labeled so rejected experiments cannot be silently reintroduced into default or candidate Gogny campaign planning.",
+  "purpose": "Reduce publication and handoff risk from accumulated opt-in/debug/no-go switches by requiring every runner/profile-injected HFBTHO environment flag to have an explicit status and by testing that rejected no-go switches are never emitted by central campaigns.",
+  "scope": {
+    "registry": "tools/gogny_env_switch_registry.json",
+    "test": "tools/test_gogny_env_switch_registry.py",
+    "covered_switch_sources": [
+      "tools/gogny_truth_set.py mode_env runner modes",
+      "stable-core campaign-profile extra_env",
+      "fast-large-candidate campaign-profile extra_env",
+      "icou2-final-expect-candidate campaign-profile extra_env",
+      "stream4-large-hfb-candidate campaign-profile extra_env",
+      "stream4-fast-large-candidate campaign-profile extra_env"
+    ],
+    "explicit_no_go_switches_guarded": [
+      "HFBTHO_LAST_BOUND_DEVICE_SELECT",
+      "HFBTHO_LAST_BOUND_DEVICE_NTH",
+      "HFBTHO_HFBDIAG_SKIP_ZERO_MATRIX",
+      "HFBTHO_HFBDIAG_BATCH_QUEUE_HEAVY_FIRST",
+      "HFBTHO_HFBDIAG_BATCH_GLOBAL_BUILD"
+    ],
+    "out_of_scope": [
+      "Exhaustive catalog of one-off solver debug getenv probes in code/src",
+      "Removal of historical debug code",
+      "New physics or performance promotion"
+    ]
+  },
+  "source_paths_changed": [
+    "tools/gogny_env_switch_registry.json",
+    "tools/test_gogny_env_switch_registry.py",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json"
+  ],
+  "validation_result": {
+    "switch_registry_tests": "python3 tools/test_gogny_env_switch_registry.py passed: 6 tests",
+    "coverage": "All mode_env switches for GPU, large, expect, trace, audit, and CPU-reference modes are registered.",
+    "profile_extra_env_coverage": "Every extra_env emitted by the five central campaign profiles over the broad manifest is registered.",
+    "no_go_guard": "Rejected no-go switches are not emitted by any runner mode or campaign profile.",
+    "stable_core_guard": "stable-core extra_env is limited to promoted-branch-limited switches; large-fast and stream4 experimental switches are absent from stable-core extra_env."
+  },
+  "decision": {
+    "accepted": true,
+    "accepted_as": "campaign-runner/profile environment-switch governance guard",
+    "not_accepted_as": [
+      "exhaustive solver getenv cleanup",
+      "new default GPU promotion",
+      "new speedup",
+      "HFB-108 all-Gogny publication readiness"
+    ],
+    "next_step": "Keep adding any future campaign-injected switch to the registry with a status, and only close the broader obsolete-switch cleanup once one-off solver debug probes are either removed or explicitly cataloged."
+  }
+}

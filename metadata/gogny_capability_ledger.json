@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-304",
-  "updated_utc": "2026-05-07T03:45:00Z",
+  "latest_issue": "HFB-305",
+  "updated_utc": "2026-05-07T04:10:00Z",
+  "latest_hfb305_evidence": {
+    "metadata": "metadata/hfb305_env_switch_registry_guard.json",
+    "classification": "Campaign-runner and campaign-profile environment switches are now machine-labeled so rejected experiments cannot be silently reintroduced into default or candidate Gogny campaign planning.",
+    "summary": "HFB-305 adds `tools/gogny_env_switch_registry.json` and `tools/test_gogny_env_switch_registry.py`. The registry labels every `mode_env` runner switch and every `extra_env` switch emitted by the five central campaign profiles across the broad manifest, including production-mode, audit, CPU-reference, stable-large, large-fast-candidate, experimental-opt-in, promoted-branch-limited, and rejected-no-go statuses. The regression passes 6 tests: all runner modes are registered, all profile-emitted switches are registered, no rejected no-go switch is emitted, stable-core extra_env is limited to promoted-branch-limited switches, and large-fast/stream4 candidate switches are absent from stable-core extra_env. This guards the no-go switches `HFBTHO_LAST_BOUND_DEVICE_SELECT`, `HFBTHO_LAST_BOUND_DEVICE_NTH`, `HFBTHO_HFBDIAG_SKIP_ZERO_MATRIX`, `HFBTHO_HFBDIAG_BATCH_QUEUE_HEAVY_FIRST`, and `HFBTHO_HFBDIAG_BATCH_GLOBAL_BUILD`. It is campaign-governance hardening only, not exhaustive solver `getenv` cleanup, a new GPU promotion, a speedup, or HFB-108 readiness."
+  },
   "latest_hfb304_evidence": {
     "metadata": "metadata/hfb304_default_path_regression_guard.json",
     "classification": "The broad manifest now has a CI-style stable-core planning guard that prevents unchecked Gogny default promotion drift and verifies every current promoted default has repeated promotion-gate evidence.",
@@ -1559,6 +1564,7 @@
     "Treat stream4 queue-all plus greedy balance as the current opt-in large-D1S speed-layer baseline, not a broad default; require fresh current-source validation before CUDA graph, allocation-lifetime, or default-speed promotion issues.",
     "Do not dispatch a publication full-suite promotion campaign while the planner still resolves most cases to fallback-expected tiers or coverage has missing strict Gogny targets.",
     "Do not schedule a speedup/promotion issue from a fallback-boundary, shadow-debug, or rejected capability entry.",
+    "Every campaign-runner or campaign-profile HFBTHO environment switch emitted by `tools/gogny_truth_set.py` must be registered in `tools/gogny_env_switch_registry.json`; rejected-no-go switches must not be emitted by runner modes or central profiles.",
     "A candidate default-promotion issue must name the exact capability id, accepted cases, row/final-observable/component gates, residency owner trace, timing baseline, excluded variants, and an update to the HFB-304 default-path regression guard.",
     "If evidence conflicts, trust the newest checked-in roadmap/metadata entry and require a fresh CPU-authoritative comparison."
   ]
