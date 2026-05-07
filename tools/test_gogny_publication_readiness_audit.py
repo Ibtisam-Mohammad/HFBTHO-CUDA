@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Regression checks for the all-Gogny publication-readiness audit."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+import gogny_publication_readiness_audit as readiness
+
+
+ROOT = Path(__file__).resolve().parents[1]
+AUDIT_JSON = ROOT / "metadata" / "hfb308_publication_readiness_audit.json"
+
+EXPECTED_READY_CASES = {
+    "cr50_d1s_n08_icou_p2",
+    "ca48_d1s_n08_icou_p2",
+    "ni56_d1s_n08_icou_p2",
+}
+STABLE_LARGE_CASES = {
+    "sn120_n20_gogny_data",
+    "zr100_n20_gogny_nocoul",
+}
+
+
+class GognyPublicationReadinessAuditTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.live_audit = readiness.build_audit(
+            readiness.DEFAULT_MANIFEST,
+            readiness.DEFAULT_CATALOG,
+        )
+        with AUDIT_JSON.open(encoding="utf-8") as handle:
+            cls.checked_audit = json.load(handle)
+        cls.live_cases = {
+            result["case"]: result
+            for result in cls.live_audit["cases"]
+        }
+
+    def test_checked_evidence_matches_live_audit_summary(self) -> None:
+        self.assertEqual(self.checked_audit["summary"], self.live_audit["summary"])
+        self.assertEqual(
+            self.checked_audit["publication_ready_case_names"],
+            self.live_audit["publication_ready_case_names"],
+        )
+        self.assertEqual(
+            self.checked_audit["blocked_case_names"],
+            self.live_audit["blocked_case_names"],
+        )
+
+    def test_current_stable_core_matrix_is_not_hfb108_publication_ready(self) -> None:
+        summary = self.live_audit["summary"]
+        self.assertFalse(self.live_audit["publication_ready"])
+        self.assertEqual(summary["total_cases"], 39)
+        self.assertEqual(summary["publication_ready_cases"], 3)
+        self.assertEqual(summary["blocked_cases"], 36)
+        self.assertEqual(
+            set(self.live_audit["publication_ready_case_names"]),
+            EXPECTED_READY_CASES,
+        )
+
+    def test_ready_cases_are_branch_limited_promoted_defaults_with_clean_gates(self) -> None:
+        for name in EXPECTED_READY_CASES:
+            with self.subTest(case=name):
+                result = self.live_cases[name]
+                self.assertTrue(result["publication_ready"])
+                self.assertEqual(
+                    result["support_tier"],
+                    "promoted-default-gpu-with-branch-limits",
+                )
+                self.assertEqual(
+                    result["capability_class"],
+                    "coulomb-substitution-icou2-final-expect",
+                )
+                self.assertFalse(result["fallback_expected"])
+                self.assertTrue(result["reference_exists"])
+                self.assertTrue(result["promotion_gate_ok"])
+                self.assertEqual(result["blockers"], [])
+
+    def test_all_cases_have_existing_reference_roots_but_unpromoted_paths_stay_blocked(self) -> None:
+        self.assertTrue(
+            all(result["reference_exists"] for result in self.live_audit["cases"])
+        )
+        self.assertEqual(
+            self.live_audit["summary"]["blocker_counts"].get("missing_reference_root", 0),
+            0,
+        )
+        self.assertEqual(
+            self.live_audit["summary"]["blocker_counts"]["not_promoted_default"],
+            36,
+        )
+        self.assertEqual(
+            self.live_audit["summary"]["blocker_counts"]["fallback_expected"],
+            31,
+        )
+
+    def test_high_temperature_case_is_reference_backed_but_not_promoted(self) -> None:
+        result = self.live_cases["cr50_d1s_n08_temp_t30_high"]
+        self.assertEqual(result["capability_class"], "finite-temperature")
+        self.assertTrue(result["reference_exists"])
+        self.assertEqual(
+            result["reference_root"],
+            "audit_runs/hfb194_cr50_temp_t30_cpu_rebuilt_20260505/cpu-gogny",
+        )
+        self.assertEqual(
+            result["blockers"],
+            [
+                "fallback_expected:finite-temperature path is not promoted",
+                "not_promoted_default:unpromoted-runtime-fallback",
+            ],
+        )
+
+    def test_stable_large_cases_remain_experimental_not_publication_ready(self) -> None:
+        for name in STABLE_LARGE_CASES:
+            with self.subTest(case=name):
+                result = self.live_cases[name]
+                self.assertTrue(result["reference_exists"])
+                self.assertFalse(result["fallback_expected"])
+                self.assertEqual(
+                    result["support_tier"],
+                    "stable-large-with-experimental-fast-option",
+                )
+                self.assertEqual(
+                    result["blockers"],
+                    ["not_promoted_default:stable-large-with-experimental-fast-option"],
+                )
+
+    def test_require_ready_cli_rejects_current_matrix(self) -> None:
+        completed = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "tools" / "gogny_publication_readiness_audit.py"),
+                "--require-ready",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(completed.returncode, 1)
+        audit = json.loads(completed.stdout)
+        self.assertFalse(audit["publication_ready"])
+        self.assertEqual(audit["summary"]["blocked_cases"], 36)
+
+
+if __name__ == "__main__":
+    unittest.main()

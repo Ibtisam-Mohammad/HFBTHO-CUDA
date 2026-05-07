@@ -1,0 +1,60 @@
+{
+  "issue": "HFB-308",
+  "title": "Add an all-Gogny publication-readiness audit gate",
+  "date_utc": "2026-05-07",
+  "classification": "The broad stable-core Gogny matrix is reference-backed but not HFB-108 publication-ready: only three branch-limited small-D1S icou=2 cases are currently promoted-default clean, while 36 of 39 cases remain blocked by fallback and/or unpromoted support tiers.",
+  "purpose": "Prevent HFB-108 from being closed from partial positive-Coulomb evidence by adding a machine-readable audit that checks the complete stable-core manifest against reference, fallback, support-tier, and checked promotion-gate criteria.",
+  "scope": {
+    "profile": "stable-core",
+    "manifest": "tools/gogny_truth_set_broad_matrix_manifest.json",
+    "reference_catalog": "tools/gogny_reference_catalog.json",
+    "solver_changes": false,
+    "default_behavior_changes": false,
+    "publication_ready": false,
+    "total_cases": 39,
+    "publication_ready_cases": 3,
+    "blocked_cases": 36,
+    "publication_ready_case_names": [
+      "cr50_d1s_n08_icou_p2",
+      "ca48_d1s_n08_icou_p2",
+      "ni56_d1s_n08_icou_p2"
+    ]
+  },
+  "source_paths_changed": [
+    "tools/gogny_publication_readiness_audit.py",
+    "tools/test_gogny_publication_readiness_audit.py",
+    "metadata/hfb308_publication_readiness_audit.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json"
+  ],
+  "audit_criteria": {
+    "reference_root": "Every stable-core case must resolve to an existing CPU/reference root.",
+    "default_support": "Every publication-ready case must have a promoted-default support tier.",
+    "fallback": "Publication-ready cases must not be fallback-expected.",
+    "promotion_gate": "Promoted-default cases must have checked-in promotion gates passing capability, physics, residency, performance, telemetry, and reference checks with at least two timing repeats."
+  },
+  "validation_result": {
+    "audit_generation": "python3 tools/gogny_publication_readiness_audit.py --output metadata/hfb308_publication_readiness_audit.json passed",
+    "require_ready_gate": "python3 tools/gogny_publication_readiness_audit.py --require-ready rejected with exit code 1 because publication_ready=false",
+    "summary": {
+      "total_cases": 39,
+      "publication_ready_cases": 3,
+      "blocked_cases": 36,
+      "missing_reference_roots": 0,
+      "not_promoted_default_blockers": 36,
+      "fallback_expected_blockers": 31
+    }
+  },
+  "decision": {
+    "accepted": true,
+    "accepted_as": "publication-governance gate and HFB-108 blocker evidence",
+    "not_accepted_as": [
+      "new solver physics",
+      "new GPU default promotion",
+      "new speedup",
+      "new transfer reduction",
+      "HFB-108 all-Gogny publication readiness"
+    ],
+    "next_step": "Use the audit as the top-level HFB-108 closure gate; continue reducing the remaining blocker classes with CPU-referenced, repeated, faster, device-owned promotions before publication."
+  }
+}

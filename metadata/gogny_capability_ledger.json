@@ -1,8 +1,14 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-307",
-  "updated_utc": "2026-05-07T05:00:00Z",
+  "latest_issue": "HFB-308",
+  "updated_utc": "2026-05-07T05:30:00Z",
+  "latest_hfb308_evidence": {
+    "metadata": "metadata/hfb308_publication_readiness_gate.json",
+    "audit": "metadata/hfb308_publication_readiness_audit.json",
+    "classification": "The stable-core Gogny matrix now has a machine-readable HFB-108 publication-readiness audit. The current state is reference-backed but not publication-ready: 3 of 39 cases are branch-limited promoted defaults and 36 remain blocked.",
+    "summary": "HFB-308 adds `tools/gogny_publication_readiness_audit.py` and `tools/test_gogny_publication_readiness_audit.py`. The audit resolves every broad-manifest case under `stable-core`, requires an existing reference root, rejects fallback-expected paths, requires promoted-default support tiers, and verifies checked promotion gates for promoted defaults. The generated audit reports `publication_ready=false`, `39` total cases, `3` publication-ready cases (`cr50_d1s_n08_icou_p2`, `ca48_d1s_n08_icou_p2`, `ni56_d1s_n08_icou_p2`), `36` blocked cases, zero missing reference roots, `36` not-promoted-default blockers, and `31` fallback-expected blockers. `--require-ready` exits nonzero in this state, so HFB-108 cannot be treated as complete from the partial branch-limited positive-Coulomb promotion. This is publication-governance hardening only: no solver physics, default behavior, speedup, transfer reduction, or all-Gogny readiness is claimed."
+  },
   "latest_hfb307_evidence": {
     "metadata": "metadata/hfb307_high_temp_reference_catalog_guard.json",
     "classification": "The broad manifest no longer contains a reference-less stable-core case: cr50_d1s_n08_temp_t30_high now resolves to the HFB-194 current-source CPU-Gogny reference and the default-path regression guards reference-root coverage.",
