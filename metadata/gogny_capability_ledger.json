@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-316",
-  "updated_utc": "2026-05-07T03:17:44Z",
+  "latest_issue": "HFB-317",
+  "updated_utc": "2026-05-07T03:25:20Z",
+  "latest_hfb317_evidence": {
+    "metadata": "metadata/hfb317_gogny_kernel_allocation_cleanup.json",
+    "classification": "HFB-317 removes avoidable setup overhead from the already-selected finite-range Gogny GPU path without changing capability tiers or physics ownership.",
+    "summary": "HFB-317 caches the tiny device buffers for Gogny force constants (`W_g`, `B_g`, `H_g`, `M_g`, and Coulomb Gaussian constants) inside `gpu_launch_gogny_kernel`, while still copying the current host constants on every call so force values are not assumed immutable across solver invocations. It also skips host `Zrho/Zkap` work-array allocation on the normal non-shadow GPU path, preserving allocation for CPU fallback, shadow comparison, READ/WEL upstream traces, and the resident-rk-not-ready fallback edge, and releases the cached buffers in `gpu_solver_finalize`. Builds pass in `31.24 s` and `29.31 s` with the existing CUDA unused-variable warning. Cr50 icou=-5 remains clean (`29/29`, energy diff `0`, sustained GPU, `7.4 s`, H2D/D2H `0.158/7.836 MiB`, no fatal/GPU/CUDA/NaN markers). Pb208 pure default remains clean in two final serialized repeats (`39/39` both, energy diff `0`, sustained GPU, `19.9,19.8 s`, H2D `0.505 MiB`, D2H `11.089,11.085 MiB`, no fatal/GPU/CUDA/NaN markers); compared with the HFB-316 cleanup profile, gamdel/Gogny total changes from `7.902 s` to `7.442,7.367 s` and kernel enqueue from `7.794 s` to `7.340,7.278 s`. This is a default-safe setup cleanup with repeated positive timing, not a new capability promotion, not Pb208 density-D2H removal, not a Cr50 no-Coulomb row-tail repair, and not HFB-108 readiness."
+  },
   "latest_hfb316_evidence": {
     "metadata": "metadata/hfb316_queueall_hfbdiag_timing_repair.json",
     "classification": "HFB-316 repairs queue-all HFBdiag timing telemetry so the HFB-314 profile reports nonzero device build, solve, metadata, info-copy, host-submit, and overlapped device-path buckets without changing default solver physics.",

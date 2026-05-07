@@ -354,6 +354,7 @@ Contains
     Logical :: block_residual_broyden_field_requested
     Logical :: block_gamdel_producer_trace_requested
     Logical :: block_gamdel_producer_trace_active
+    Logical :: needs_host_zrho_work
     Logical :: debug_gogny_sums
     Logical :: gpu_stage_trace_enabled
     Integer(ipr) :: gogny_gpu_shadow_iteration
@@ -681,12 +682,16 @@ Contains
 
     ! GPU Offload
     ! Write(*,*) "[GPU_DEBUG] n_g=", n_g, " n_g_all=", n_g_all, " icou=", icou
-    Allocate(Zrho_n_dir(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1), &
-             Zrho_p_dir(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1), &
-             Zrho_n_exc(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1), &
-             Zrho_p_exc(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1), &
-             Zkap_n_dir(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1), &
-             Zkap_p_dir(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1))
+    needs_host_zrho_work = (.Not. use_gpu_gogny_path) .Or. gogny_gpu_shadow .Or. read_wel_upstream_trace_active .Or. &
+         (.Not. C_Associated(Main_State%d_rk))
+    If(needs_host_zrho_work) Then
+       Allocate(Zrho_n_dir(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1), &
+                Zrho_p_dir(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1), &
+                Zrho_n_exc(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1), &
+                Zrho_p_exc(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1), &
+                Zkap_n_dir(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1), &
+                Zkap_p_dir(1:n_g_all,0:nrx,0:nrx,0:1,0:1,1:nox+1))
+    End If
     ! Write(*,*) "[GPU] Checking Association: d_rk=", C_Associated(Main_State%d_rk), " d_gamma=", C_Associated(d_gamma_g_dir)
     ! [AUDIT] GPU Offload switch
 #if defined(USE_GPU)

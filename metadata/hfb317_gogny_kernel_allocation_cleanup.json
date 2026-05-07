@@ -1,0 +1,172 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-317",
+  "updated_utc": "2026-05-07T03:25:20Z",
+  "classification": "default-safe-gogny-kernel-cleanup",
+  "question": "Can the finite-range Gogny GPU path remove repeated allocation/setup overhead without changing the physics path?",
+  "source_changes": {
+    "default_behavior": "changed only by removing avoidable setup work on already-selected GPU paths",
+    "files": [
+      "code/src/hfbtho_gpu_kernels.cu",
+      "code/src/hfbtho_gogny.f90"
+    ],
+    "summary": [
+      "gpu_launch_gogny_kernel now reuses cached device buffers for W_g, B_g, H_g, M_g, and Coulomb Gaussian constants instead of cudaMalloc/cudaFree on every gamdel call.",
+      "The wrapper still copies current host force constants into the cached buffers on every call, so it does not assume force values are immutable across solver invocations.",
+      "gamdel_gogny skips allocation of host Zrho/Zkap work arrays on the normal non-shadow GPU path, while preserving allocation for CPU fallback, shadow comparison, and READ/WEL upstream trace paths.",
+      "gpu_solver_finalize releases the cached Gogny kernel buffers."
+    ],
+    "policy_status": "production-cleanup-no-new-env"
+  },
+  "validation": {
+    "builds": [
+      {
+        "command": "/usr/bin/time -f 'HFB317_BUILD_WALL_SEC %e' make -C code/src all USE_GPU=1",
+        "wall_sec": 31.24,
+        "status": "pass",
+        "note": "Build emits the pre-existing CUDA unused-variable warning for iz_abdc."
+      },
+      {
+        "command": "/usr/bin/time -f 'HFB317_REBUILD_SAFETY_WALL_SEC %e' make -C code/src all USE_GPU=1",
+        "wall_sec": 29.31,
+        "status": "pass",
+        "note": "Rebuild after adding the resident-rk fallback guard to host Zrho allocation."
+      }
+    ],
+    "checks_planned_before_commit": [
+      "git diff --check",
+      "python3 -m json.tool metadata/hfb317_gogny_kernel_allocation_cleanup.json metadata/gogny_capability_ledger.json",
+      "python3 tools/test_gogny_solver_env_policy.py",
+      "python3 tools/test_gogny_publication_readiness_audit.py",
+      "python3 tools/test_gogny_default_path_regression.py"
+    ]
+  },
+  "runs": {
+    "cr50_icou_m5_smoke": {
+      "root": "audit_runs/hfb317_final_cr50_gogny_cache_smoke_20260507",
+      "case": "cr50_d1s_n08_icou_m5",
+      "profile": "stable-core",
+      "status": "pass",
+      "rows": "29/29",
+      "row_status": 0,
+      "energy": -440.494273,
+      "energy_diff": 0.0,
+      "elapsed_sec": 7.4,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 7.836,
+      "profile_summary_sec": {
+        "hfb314_iter_total_wall": 5.872,
+        "hfb314_hfbdiag_driver_wall": 3.905,
+        "hfb314_gamdel_driver_wall": 1.263,
+        "hfb314_gamdel_gogny_total_wall": 0.752,
+        "hfb314_gogny_kernel_enqueue_wall": 0.705,
+        "hfb314_gogny_zrho_zero_wall": 0.001
+      },
+      "marker_scan": "no GPU_ERROR, CUDA Error, CUSOLVER, NaN, Inf, or fatal markers found"
+    },
+    "pb208_pure_default_profile": {
+      "root": "audit_runs/hfb317_final_pb208_gogny_cache_profile_20260507",
+      "case": "pb208_coul_exact",
+      "profile": "stable-core",
+      "status": "pass",
+      "rows": "39/39",
+      "row_status": 0,
+      "energy": -1648.70067,
+      "energy_diff": 0.0,
+      "elapsed_sec": 19.9,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 11.089,
+      "profile_summary_sec": {
+        "hfb314_iter_total_wall": 16.017,
+        "hfb314_hfbdiag_solve_device": 9.604028,
+        "hfb314_gamdel_driver_wall": 8.144,
+        "hfb314_gamdel_gogny_total_wall": 7.442,
+        "hfb314_gogny_kernel_enqueue_wall": 7.34,
+        "hfb314_hfbdiag_driver_wall": 6.021,
+        "hfb314_hfbdiag_host_submit": 5.096247,
+        "hfb314_hfbdiag_device_path": 3.012778,
+        "hfb314_local_pack_gpu_wall": 0.526,
+        "hfb314_gogny_pack_enqueue_wall": 0.005,
+        "hfb314_gogny_zero_wall": 0.002,
+        "hfb314_gogny_zrho_zero_wall": 0.001
+      },
+      "marker_scan": "no GPU_ERROR, CUDA Error, CUSOLVER, NaN, Inf, or fatal markers found"
+    },
+    "pb208_pure_default_profile_repeat2": {
+      "root": "audit_runs/hfb317_final_pb208_gogny_cache_profile_repeat2_20260507",
+      "case": "pb208_coul_exact",
+      "profile": "stable-core",
+      "status": "pass",
+      "rows": "39/39",
+      "row_status": 0,
+      "energy": -1648.70067,
+      "energy_diff": 0.0,
+      "elapsed_sec": 19.8,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 11.085,
+      "profile_summary_sec": {
+        "hfb314_iter_total_wall": 15.938,
+        "hfb314_hfbdiag_solve_device": 9.662443,
+        "hfb314_gamdel_driver_wall": 8.066,
+        "hfb314_gamdel_gogny_total_wall": 7.367,
+        "hfb314_gogny_kernel_enqueue_wall": 7.278,
+        "hfb314_hfbdiag_driver_wall": 6.042,
+        "hfb314_hfbdiag_host_submit": 5.128486,
+        "hfb314_hfbdiag_device_path": 3.052938,
+        "hfb314_local_pack_gpu_wall": 0.521,
+        "hfb314_gogny_pack_enqueue_wall": 0.003,
+        "hfb314_gogny_zero_wall": 0.003,
+        "hfb314_gogny_zrho_zero_wall": 0.006
+      },
+      "marker_scan": "no GPU_ERROR, CUDA Error, CUSOLVER, NaN, Inf, or fatal markers found"
+    }
+  },
+  "comparisons": {
+    "pb208_vs_hfb316_cleanup_profile": {
+      "baseline_root": "audit_runs/hfb316_pb208_cleanup_pure_default_queueall_profile_20260507",
+      "baseline_elapsed_sec": 21.4,
+      "candidate_elapsed_sec": [
+        19.9,
+        19.8
+      ],
+      "candidate_median_elapsed_sec": 19.85,
+      "baseline_gamdel_gogny_total_sec": 7.902,
+      "candidate_gamdel_gogny_total_sec": [
+        7.442,
+        7.367
+      ],
+      "candidate_median_gamdel_gogny_total_sec": 7.4045,
+      "baseline_gogny_kernel_enqueue_sec": 7.794,
+      "candidate_gogny_kernel_enqueue_sec": [
+        7.34,
+        7.278
+      ],
+      "candidate_median_gogny_kernel_enqueue_sec": 7.309,
+      "interpretation": "Two serialized Pb208 repeats show a reproducible positive setup-cleanup effect, but most remaining gamdel time is still inside the finite-range kernel body."
+    }
+  },
+  "interpretation": {
+    "accepted": [
+      "The cleanup preserves strict row and final-energy agreement on Cr50 icou=-5 and Pb208 icou=-4 pure default.",
+      "The normal GPU path no longer performs avoidable host Zrho/Zkap allocation or per-call CUDA allocation/free for the small force-constant buffers.",
+      "Two serialized Pb208 repeats show the cleanup is positive for the measured pure-default Coulomb-Gaussian profile while preserving physics."
+    ],
+    "caveats": [
+      "HFB-317 is not a default-support promotion and does not change capability tiers.",
+      "HFB-317 does not remove Pb208 density-family D2H and does not unblock HFB-108.",
+      "The measured Pb208 improvement is real in the repeated smokes but still leaves the finite-range kernel body as the dominant gamdel owner; the next meaningful speedup must attack phase1/phase2 finite-range kernel structure, synchronization/graph replay, or a true remaining ownership boundary."
+    ]
+  },
+  "decision": {
+    "promotion": "commit-default-safe-cleanup",
+    "reason": "The cleanup removes avoidable setup work, keeps CPU-reference rows clean, and does not introduce new case-specific fallback logic.",
+    "next_targets": [
+      "Add phase-level Gogny kernel timing if needed to split phase1 zrho, phase2 gamma, per-z memset, and final synchronization.",
+      "Prototype larger finite-range kernel restructuring or graph replay only behind validation gates.",
+      "Keep HFB-108, Cr50 no-Coulomb row-tail, and Pb208 density-D2H promotion separate."
+    ]
+  }
+}
