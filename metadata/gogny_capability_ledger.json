@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-350",
-  "updated_utc": "2026-05-07T08:30:55Z",
+  "latest_issue": "HFB-351",
+  "updated_utc": "2026-05-07T08:38:05Z",
+  "latest_hfb351_evidence": {
+    "metadata": "metadata/hfb351_cr50_icou_m4_broyden_input_transaction.json",
+    "classification": "HFB-351 localizes the Cr50 icou=-4 row-tail blocker upstream of Broyden output publication: the selected-lane residual signs and si are already split at Broyden input.",
+    "summary": "HFB-351 reuses current-source HFB-348/HFB-349/HFB-350 default-off telemetry to inspect the selected-lane Broyden input/output transaction. A plain `make` was explicitly rejected because it left a stale tracked executable (`508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1`) with no HFB350 marker; runtime evidence uses a forced rebuild (`68.50 s`, executable sha256 `d63cfc2af6b9adacaca33a2b5a71744d7ac0ef5f2df1abcdc302a844b2c218fa`) with only known CUDA unused-variable warnings. The requested iteration-37 GPU trace exited before the trace window (`38/45`, wall `15.36 s`) and is retained only as near-floor sensitivity evidence. The usable iteration-36 CPU trace is solver-clean (`45` rows, wall `7.71 s`, energy `-441.183151`), and the matching GPU trace is solver-clean, sustained, low-transfer, final-energy clean to printed precision, and row-rejected (`55/45`, wall `21.10 s`, H2D/D2H `0.180/0.049 MiB`). At iteration 36, selected-lane CPU/GPU Broyden inputs already have opposite residual signs: CPU si is `1.0883596246458183e-08`, GPU si is `3.1129516742112173e-09`. GPU-minus-CPU pre-Broyden brout deltas are about `1.27e-08`, `1.15e-08`, `6.56e-09`, `1.24e-09`, and `6.66e-10` at lanes 1, 328, 1096, 1334, and 1661; incoming brin deltas are about `-1.27e-09`, `-1.77e-09`, `-1.42e-09`, `4.55e-09`, and `4.17e-09`. Broyden output brin deltas are therefore downstream (`9.32e-09`, `7.73e-09`, `2.15e-09`, `6.87e-09`, `5.39e-09`). HFB-108 remains blocked; HFB-352 should trace the pre-Broyden residual producer chain at iteration 36/37, especially local-pack brout, post-Gogny brout, density/rk/ak selected inputs, and incoming brin seed."
+  },
   "latest_hfb350_evidence": {
     "metadata": "metadata/hfb350_cr50_icou_m4_brin_seed_handoff.json",
     "classification": "HFB-350 excludes the post-Broyden brin publication to next-iteration HFBdiag consumption handoff as the Cr50 icou=-4 owner.",
