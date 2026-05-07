@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-323",
+  "updated_utc": "2026-05-07T04:06:49Z",
+  "classification": "gogny-phase2-resource-baseline",
+  "purpose": "Record CUDA compiler resource evidence for the accepted HFB-318 k_phase2_gamma baseline before the next phase2 traversal or ownership rewrite.",
+  "commands": {
+    "ptxas_resource_compile": {
+      "command": "/usr/bin/time -f 'HFB323_PTXAS_BASELINE_WALL_SEC %e' nvcc -c code/src/hfbtho_gpu_kernels.cu -O3 -arch=sm_70 -Xcompiler -fPIC -DGOGNY_SYMMETRIES=1 -DUSE_OPENMP=0 -DUSE_GPU=1 -Xptxas -v -o /tmp/hfbtho_gpu_kernels_ptxas.o",
+      "wall_sec": 2.06,
+      "status": "pass",
+      "note": "The compile emitted only the pre-existing CUDA unused-variable warning for iz_abdc."
+    },
+    "occupancy_arithmetic": {
+      "assumptions": {
+        "architecture": "sm_70",
+        "registers_per_sm": 65536,
+        "max_warps_per_sm": 64,
+        "max_blocks_per_sm": 32,
+        "kernel_block_threads": 32
+      },
+      "note": "This is a simple register-limit estimate, not a full Nsight Compute occupancy report."
+    }
+  },
+  "ptxas_resource_summary": {
+    "k_phase2_gamma": {
+      "registers_per_thread": 168,
+      "stack_frame_bytes": 0,
+      "spill_stores_bytes": 0,
+      "spill_loads_bytes": 0,
+      "constant_memory_bytes": 624,
+      "estimated_register_limited_active_blocks_per_sm": 12,
+      "estimated_register_limited_active_warps_per_sm": 12,
+      "estimated_register_limited_occupancy_pct": 18.75
+    },
+    "k_phase1_zrho": {
+      "registers_per_thread": 71,
+      "stack_frame_bytes": 0,
+      "spill_stores_bytes": 0,
+      "spill_loads_bytes": 0,
+      "constant_memory_bytes": 540,
+      "estimated_register_limited_active_blocks_per_sm": 28,
+      "estimated_register_limited_active_warps_per_sm": 28,
+      "estimated_register_limited_occupancy_pct": 43.75
+    },
+    "k_densit": {
+      "registers_per_thread": 218,
+      "stack_frame_bytes": 24,
+      "spill_stores_bytes": 0,
+      "spill_loads_bytes": 0,
+      "constant_memory_bytes": 620,
+      "estimated_register_limited_active_blocks_per_sm": 9,
+      "estimated_register_limited_active_warps_per_sm": 9,
+      "estimated_register_limited_occupancy_pct": 14.06
+    },
+    "k_pack_brout": {
+      "registers_per_thread": 26,
+      "stack_frame_bytes": 32,
+      "spill_stores_bytes": 0,
+      "spill_loads_bytes": 0,
+      "constant_memory_bytes": 516
+    }
+  },
+  "interpretation": {
+    "phase2_register_pressure": "k_phase2_gamma is already register-heavy at 168 registers/thread with no spills. This supports the HFB-321 observation that adding per-thread scalar accumulation can worsen scheduling/occupancy even when it reduces atomic count.",
+    "next_target_guidance": [
+      "Prefer phase2 rewrites that reduce live state, split ownership coherently, or precompute compact valid radial/spin traversal metadata.",
+      "Do not start with block reductions that simply add more local accumulators unless they also reduce live branch state or are guarded by ptxas/resource evidence.",
+      "If testing a block/output-tile owner, collect ptxas resource output before running long physics gates."
+    ],
+    "promotion": "no-code-resource-baseline",
+    "hfb108_impact": "No support tier, default behavior, transfer ownership, or publication readiness changes."
+  }
+}

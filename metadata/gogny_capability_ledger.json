@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-322",
-  "updated_utc": "2026-05-07T04:03:10Z",
+  "latest_issue": "HFB-323",
+  "updated_utc": "2026-05-07T04:06:49Z",
+  "latest_hfb323_evidence": {
+    "metadata": "metadata/hfb323_phase2_resource_baseline.json",
+    "classification": "HFB-323 records CUDA resource evidence for the accepted HFB-318 phase2 baseline before the next traversal/ownership rewrite.",
+    "summary": "HFB-323 makes no solver change. A ptxas resource compile of current `code/src/hfbtho_gpu_kernels.cu` passed in `2.06 s` with only the known `iz_abdc` warning and shows `k_phase2_gamma` uses `168` registers/thread, `0` stack bytes, and `0` spill stores/loads. With the current 32-thread phase2 block and a simple sm_70 register-limit estimate, that is about `12` active warps per SM, or `18.75%` theoretical occupancy. `k_phase1_zrho` uses `71` registers/thread, while `k_densit` uses `218`. This supports the HFB-321 result: per-thread accumulation is likely register/scheduling limited even before adding more state. The next phase2 attempt should reduce live state or restructure traversal/ownership coherently and should collect ptxas/resource evidence before long physics gates."
+  },
   "latest_hfb322_evidence": {
     "metadata": "metadata/hfb322_rejected_zpair_launch_compaction.json",
     "classification": "HFB-322 rejects host-side Gogny za/zc launch-list compaction because the tested standard bases already have dense z-pair coverage and the probe does not beat HFB-318.",
