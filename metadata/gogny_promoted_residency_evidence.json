@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "updated_issue": "HFB-310",
+  "purpose": "Publication-readiness residency evidence for promoted stable-core Gogny defaults. This complements promotion-gate TSV files by recording GPU-utilization classification and top transfer labels, especially whether repeated hot-loop D2H:densit.* mirrors are absent.",
+  "criteria": {
+    "timing_repeats": "At least two serialized candidate timing repeats.",
+    "gpu_utilization": "GPU utilization must be sampled and classified. Short small cases may be bursty, but min active10 must remain at least 50 percent.",
+    "transfer_ceiling": "Maximum total H2D+D2H transfer must stay below the case-specific ceiling already used by the promotion gate.",
+    "hot_loop_density_d2h": "Promoted defaults must not show repeated D2H:densit.* labels in the top transfer evidence."
+  },
+  "cases": {
+    "cr50_d1s_n08_icou_p2": {
+      "case": "cr50_d1s_n08_icou_p2",
+      "source_summaries": [
+        "audit_runs/hfb302_icou2_stable_default_repeat2_20260507/repeat_01/suite_summary.tsv",
+        "audit_runs/hfb302_icou2_stable_default_repeat2_20260507/repeat_02/suite_summary.tsv"
+      ],
+      "timing_repeats": 2,
+      "candidate_sec_values": [7.2, 7.3],
+      "candidate_sec_median": 7.25,
+      "max_transfer_mib": 0.208,
+      "transfer_ceiling_mib": 0.350,
+      "min_gpu_active10_pct": 60.0,
+      "gpu_mean_util_pct_values": [55.0, 42.2],
+      "gpu_max_util_pct_values": [78.0, 68.0],
+      "gpu_shapes": ["sustained", "bursty"],
+      "gpu_utilization_classified": true,
+      "hot_loop_density_d2h": false,
+      "top_transfer_labels": [
+        "H2D:gamdel.brout_cpu_fallback:0.0MiB/1x",
+        "H2D:gamdel.brin_cpu_mix:0.0MiB/1x",
+        "D2H:gamdel.brout_no_mixing:0.0MiB/1x"
+      ]
+    },
+    "ca48_d1s_n08_icou_p2": {
+      "case": "ca48_d1s_n08_icou_p2",
+      "source_summaries": [
+        "audit_runs/hfb302_icou2_stable_default_repeat2_20260507/repeat_01/suite_summary.tsv",
+        "audit_runs/hfb302_icou2_stable_default_repeat2_20260507/repeat_02/suite_summary.tsv"
+      ],
+      "timing_repeats": 2,
+      "candidate_sec_values": [5.6, 5.7],
+      "candidate_sec_median": 5.65,
+      "max_transfer_mib": 0.289,
+      "transfer_ceiling_mib": 0.350,
+      "min_gpu_active10_pct": 66.7,
+      "gpu_mean_util_pct_values": [50.2, 55.3],
+      "gpu_max_util_pct_values": [76.0, 79.0],
+      "gpu_shapes": ["bursty", "sustained"],
+      "gpu_utilization_classified": true,
+      "hot_loop_density_d2h": false,
+      "top_transfer_labels": [
+        "D2H:hfbdiag.alast_last_bound_metadata:0.1MiB/70x",
+        "H2D:gamdel.brout_cpu_fallback:0.0MiB/1x",
+        "H2D:gamdel.brin_cpu_mix:0.0MiB/1x"
+      ]
+    },
+    "ni56_d1s_n08_icou_p2": {
+      "case": "ni56_d1s_n08_icou_p2",
+      "source_summaries": [
+        "audit_runs/hfb303_ni56_icou2_stable_repeat2_20260507/repeat_01/suite_summary.tsv",
+        "audit_runs/hfb303_ni56_icou2_stable_repeat2_20260507/repeat_02/suite_summary.tsv"
+      ],
+      "timing_repeats": 2,
+      "candidate_sec_values": [4.9, 5.0],
+      "candidate_sec_median": 4.95,
+      "max_transfer_mib": 0.292,
+      "transfer_ceiling_mib": 0.350,
+      "min_gpu_active10_pct": 60.0,
+      "gpu_mean_util_pct_values": [46.8, 47.8],
+      "gpu_max_util_pct_values": [79.0, 80.0],
+      "gpu_shapes": ["bursty", "bursty"],
+      "gpu_utilization_classified": true,
+      "hot_loop_density_d2h": false,
+      "top_transfer_labels": [
+        "D2H:hfbdiag.alast_last_bound_metadata:0.1MiB/73x",
+        "H2D:gamdel.brout_cpu_fallback:0.0MiB/1x",
+        "H2D:gamdel.brin_cpu_mix:0.0MiB/1x"
+      ]
+    },
+    "zr100_n20_gogny_nocoul": {
+      "case": "zr100_n20_gogny_nocoul",
+      "source_summaries": [
+        "audit_runs/hfb267_zr100_after_skipzero_backout_20260506/suite_summary.tsv",
+        "audit_runs/hfb267_zr100_after_skipzero_backout_repeat2_20260506/suite_summary.tsv"
+      ],
+      "timing_repeats": 2,
+      "candidate_sec_values": [198.8, 200.1],
+      "candidate_sec_median": 199.45,
+      "max_transfer_mib": 4.573,
+      "transfer_ceiling_mib": 6.000,
+      "min_gpu_active10_pct": 91.0,
+      "gpu_mean_util_pct_values": [88.3, 88.4],
+      "gpu_max_util_pct_values": [100.0, 100.0],
+      "gpu_shapes": ["sustained", "sustained"],
+      "gpu_utilization_classified": true,
+      "hot_loop_density_d2h": false,
+      "top_transfer_labels": [
+        "H2D:gamdel.brin_cpu_mix:2.2MiB/1x",
+        "D2H:gamdel.brout_no_mixing:2.2MiB/1x",
+        "D2H:hfbdiag.alast_last_bound_metadata:0.1MiB/9x"
+      ]
+    },
+    "sn120_n20_gogny_data": {
+      "case": "sn120_n20_gogny_data",
+      "source_summaries": [
+        "audit_runs/hfb273_sn120_current_head_repeat2_20260506/repeat_01/suite_summary.tsv",
+        "audit_runs/hfb273_sn120_current_head_repeat2_20260506/repeat_02/suite_summary.tsv"
+      ],
+      "timing_repeats": 2,
+      "candidate_sec_values": [359.8, 360.5],
+      "candidate_sec_median": 360.15,
+      "max_transfer_mib": 5.473,
+      "transfer_ceiling_mib": 6.000,
+      "min_gpu_active10_pct": 95.0,
+      "gpu_mean_util_pct_values": [92.5, 93.4],
+      "gpu_max_util_pct_values": [100.0, 100.0],
+      "gpu_shapes": ["sustained", "sustained"],
+      "gpu_utilization_classified": true,
+      "hot_loop_density_d2h": false,
+      "top_transfer_labels": [
+        "H2D:gamdel.brin_cpu_mix:2.2MiB/1x",
+        "D2H:gamdel.brout_no_mixing:2.2MiB/1x",
+        "D2H:hfbdiag.alast_last_bound_metadata:0.9MiB/69x"
+      ]
+    }
+  }
+}

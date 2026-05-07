@@ -136,9 +136,14 @@
       "note": "Current-source CPU-Gogny reference for the independent large even-even zero-temperature no-Coulomb Zr100 path, refreshed for the scoped large-D1S envelope in HFB-245."
     },
     "pb208_d1s_n12_coul_gauss": {
-      "reference_root": "../audit_runs/gogny_truth_set_phase7_gpu_broyden_pb208_audit_20260420/gpu-audit",
+      "reference_root": "../audit_runs/hfb186_pb208_icou_m4_cpu_rebuilt_20260505/cpu-gogny",
       "compare_rows": true,
-      "note": "Pb208 Coulomb-Gaussian audited reference."
+      "note": "Current-source CPU-Gogny reference for the built-in Pb208 Coulomb-Gaussian icou=-4 audit case, refreshed in HFB-186."
+    },
+    "pb208_coul_exact": {
+      "reference_root": "../audit_runs/hfb310_pb208_icou_m4_cpu_20260507/cpu-gogny",
+      "compare_rows": true,
+      "note": "Current-source CPU-Gogny reference for the broad-manifest Pb208 Coulomb-Gaussian icou=-4 case, refreshed under the manifest case name in HFB-310."
     }
   }
 }

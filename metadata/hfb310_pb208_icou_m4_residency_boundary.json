@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-310",
+  "title": "Classify Pb208 icou=-4 Coulomb-Gaussian repeat evidence as fast but not full-resident",
+  "date_utc": "2026-05-07",
+  "classification": "Coulomb-Gaussian branch-local performance evidence with hot-loop density D2H boundary",
+  "source_changes": {
+    "tools/gogny_reference_catalog.json": [
+      "Switch the built-in Pb208 Coulomb-Gaussian reference from an old GPU-audit root to the HFB-186 current-source CPU-Gogny root.",
+      "Add the broad-manifest pb208_coul_exact alias with an HFB-310 current-source CPU-Gogny root so future stable-core audits compare like-for-like case names."
+    ],
+    "tools/gogny_publication_readiness_audit.py": [
+      "Add promoted-residency evidence checks so HFB-108 publication readiness requires checked GPU-utilization and transfer-label evidence in addition to promotion-gate TSVs.",
+      "Reject promoted-default readiness when repeated hot-loop D2H:densit.* mirrors are present."
+    ]
+  },
+  "scope": {
+    "case": "pb208_coul_exact",
+    "functional": "D1S",
+    "n_shells": 12,
+    "n_protons": 82,
+    "n_neutrons": 126,
+    "icou": -4,
+    "variant": "even-even zero-temperature Coulomb-Gaussian exact branch",
+    "claim_boundary": "Do not promote this branch yet; repeated density D2H remains a full-residency blocker."
+  },
+  "commands": {
+    "cpu_reference": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case pb208_coul_exact --mode cpu-gogny --output-root audit_runs/hfb310_pb208_icou_m4_cpu_20260507 --timeout-sec 1200 --sample-interval 1.0",
+    "gpu_repeat2": "python3 tools/gpu_serial_run.py --name hfb310-pb208-icou-m4-repeat2-current -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case pb208_coul_exact --profile stable-core --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb310_pb208_icou_m4_gpu_repeat2_20260507 --timeout-sec 1200 --sample-interval 1.0 --repeat 2",
+    "pre_promotion_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb310_pb208_icou_m4_cpu_20260507/suite_summary.tsv --candidate-summary audit_runs/hfb310_pb208_icou_m4_gpu_repeat2_20260507/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb310_pb208_icou_m4_gpu_repeat2_20260507/repeat_02/suite_summary.tsv --case pb208_coul_exact --baseline-is-reference --residency-policy candidate-total-ceiling --max-candidate-transfer-mib 12.0 --min-speedup 1.0 --min-timing-repeats 2 --output metadata/hfb310_pb208_icou_m4_repeat2_pre_promotion_gate.tsv"
+  },
+  "artifacts": {
+    "cpu_summary": "audit_runs/hfb310_pb208_icou_m4_cpu_20260507/suite_summary.tsv",
+    "gpu_repeat_01_summary": "audit_runs/hfb310_pb208_icou_m4_gpu_repeat2_20260507/repeat_01/suite_summary.tsv",
+    "gpu_repeat_02_summary": "audit_runs/hfb310_pb208_icou_m4_gpu_repeat2_20260507/repeat_02/suite_summary.tsv",
+    "pre_promotion_gate": "metadata/hfb310_pb208_icou_m4_repeat2_pre_promotion_gate.tsv",
+    "promoted_residency_evidence": "metadata/gogny_promoted_residency_evidence.json"
+  },
+  "cpu_reference": {
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 28.6,
+    "rows": 39,
+    "energy": -1648.700670,
+    "transfer_h2d_mib": 0.0,
+    "transfer_d2h_mib": 0.0
+  },
+  "gpu_repeats": [
+    {
+      "elapsed_sec": 23.1,
+      "rows": "39/39",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 91.3,
+      "gpu_mean_util_pct": 70.2,
+      "gpu_max_util_pct": 97.0,
+      "gpu_max_memory_mib": 4630,
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 11.092,
+      "hot_loop_density_d2h": true,
+      "top_transfers": [
+        "D2H:densit.ro:1.0MiB/39x",
+        "D2H:densit.tau:1.0MiB/39x",
+        "D2H:densit.dro:1.0MiB/39x"
+      ]
+    },
+    {
+      "elapsed_sec": 23.3,
+      "rows": "39/39",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 85.0,
+      "gpu_mean_util_pct": 66.1,
+      "gpu_max_util_pct": 96.0,
+      "gpu_max_memory_mib": 4645,
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 11.082,
+      "hot_loop_density_d2h": true,
+      "top_transfers": [
+        "D2H:densit.ro:1.0MiB/39x",
+        "D2H:densit.tau:1.0MiB/39x",
+        "D2H:densit.dro:1.0MiB/39x"
+      ]
+    }
+  ],
+  "pre_promotion_gate": {
+    "decision": "reject",
+    "capability_gate": "fail",
+    "physics_gate": "pass",
+    "residency_gate": "pass",
+    "performance_gate": "pass",
+    "telemetry_gate": "pass",
+    "speedup_vs_cpu_reference": 1.233,
+    "candidate_run_count": 2,
+    "candidate_sec_values": "23.100,23.300",
+    "candidate_sec_median": 23.2,
+    "candidate_transfer_mib": 11.597,
+    "direct_rows_status": "0",
+    "final_observable_diff": 1.273293e-11,
+    "component_energy_diff": 0.0,
+    "reason": "unpromotable_support_tier=branch-specific-gpu-audit-required; hot-loop density D2H remains"
+  },
+  "decision": {
+    "outcome": "do_not_promote",
+    "physics": "Strict rows, final observables, and components are clean.",
+    "performance": "Repeated GPU timing is faster than the fresh CPU reference.",
+    "residency_blocker": "Both GPU repeats are dominated by repeated D2H:densit.ro/tau/dro transfers over 39 iterations. This is a CPU hot-loop mirror, not full GPU residency.",
+    "next_source_owner": "Replace the remaining Coulomb-Gaussian density-family CPU consumers or prove they are final/report-only before any HFB-108 publication-ready promotion."
+  },
+  "non_claims": [
+    "No HFB-108 completion.",
+    "No Pb208 icou=-4 default-promotion support-tier change.",
+    "No generalized Coulomb-Gaussian promotion.",
+    "No claim of full GPU residency for this branch.",
+    "No relaxation of strict row/component/final-observable requirements."
+  ]
+}

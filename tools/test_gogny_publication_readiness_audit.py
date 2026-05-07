@@ -13,7 +13,7 @@ import gogny_publication_readiness_audit as readiness
 
 
 ROOT = Path(__file__).resolve().parents[1]
-AUDIT_JSON = ROOT / "metadata" / "hfb309_publication_readiness_audit.json"
+AUDIT_JSON = ROOT / "metadata" / "hfb310_publication_readiness_audit.json"
 
 EXPECTED_READY_CASES = {
     "cr50_d1s_n08_icou_p2",
@@ -80,6 +80,7 @@ class GognyPublicationReadinessAuditTests(unittest.TestCase):
                 self.assertFalse(result["fallback_expected"])
                 self.assertTrue(result["reference_exists"])
                 self.assertTrue(result["promotion_gate_ok"])
+                self.assertTrue(result["residency_evidence_ok"])
                 self.assertEqual(result["blockers"], [])
 
     def test_large_ready_cases_are_branch_limited_promoted_defaults_with_clean_gates(self) -> None:
@@ -95,6 +96,7 @@ class GognyPublicationReadinessAuditTests(unittest.TestCase):
                 self.assertFalse(result["fallback_expected"])
                 self.assertTrue(result["reference_exists"])
                 self.assertTrue(result["promotion_gate_ok"])
+                self.assertTrue(result["residency_evidence_ok"])
                 self.assertEqual(result["blockers"], [])
 
     def test_all_cases_have_existing_reference_roots_but_unpromoted_paths_stay_blocked(self) -> None:
@@ -142,6 +144,25 @@ class GognyPublicationReadinessAuditTests(unittest.TestCase):
                 )
                 self.assertTrue(result["publication_ready"])
                 self.assertEqual(result["blockers"], [])
+
+    def test_hot_loop_density_d2h_blocks_publication_residency_evidence(self) -> None:
+        evidence = {
+            "pb208_coul_exact": {
+                "case": "pb208_coul_exact",
+                "timing_repeats": 2,
+                "hot_loop_density_d2h": True,
+                "gpu_utilization_classified": True,
+                "min_gpu_active10_pct": 85.0,
+                "max_transfer_mib": 11.597,
+                "transfer_ceiling_mib": 12.000,
+            }
+        }
+        ok, reasons = readiness.residency_evidence_is_publication_clean(
+            "pb208_coul_exact",
+            evidence,
+        )
+        self.assertFalse(ok)
+        self.assertIn("hot_loop_density_d2h_present", reasons)
 
     def test_require_ready_cli_rejects_current_matrix(self) -> None:
         completed = subprocess.run(

@@ -252,7 +252,7 @@
       "description": "Pb208 Coulomb-Gaussian exact reference",
       "tags": ["even-even", "coulomb-gaussian", "heavy"],
       "timeout_sec": 1200,
-      "reference_root": "../data/outputs/reference_extracted/run_000012"
+      "reference_root": "../audit_runs/hfb310_pb208_icou_m4_cpu_20260507/cpu-gogny"
     },
     {
       "name": "pu240_n20_lacm",

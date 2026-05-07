@@ -122,6 +122,16 @@ class GognyDefaultPathRegressionTests(unittest.TestCase):
                 self.assertIsNotNone(plan.reference_root)
                 self.assertTrue(plan.reference_root.exists(), plan.reference_root)
 
+    def test_pb208_coulomb_gaussian_uses_current_cpu_reference_but_stays_unpromoted(self) -> None:
+        plan = self.plans["pb208_coul_exact"]
+        self.assertEqual(
+            plan.reference_root,
+            ROOT / "audit_runs" / "hfb310_pb208_icou_m4_cpu_20260507" / "cpu-gogny",
+        )
+        self.assertEqual(plan.capability_class, "coulomb-gaussian-icou-4")
+        self.assertEqual(plan.support_tier, "branch-specific-gpu-audit-required")
+        self.assertFalse(plan.fallback_expected)
+
     def test_unpromoted_boundaries_do_not_receive_default_speed_or_icou2_env(self) -> None:
         excluded = set(PROMOTED_DEFAULT_EVIDENCE)
         for name, plan in self.plans.items():

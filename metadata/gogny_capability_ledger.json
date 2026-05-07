@@ -1,8 +1,16 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-309",
-  "updated_utc": "2026-05-07T06:10:00Z",
+  "latest_issue": "HFB-310",
+  "updated_utc": "2026-05-07T02:15:00Z",
+  "latest_hfb310_evidence": {
+    "metadata": "metadata/hfb310_pb208_icou_m4_residency_boundary.json",
+    "pre_promotion_gate": "metadata/hfb310_pb208_icou_m4_repeat2_pre_promotion_gate.tsv",
+    "audit": "metadata/hfb310_publication_readiness_audit.json",
+    "residency_evidence": "metadata/gogny_promoted_residency_evidence.json",
+    "classification": "Pb208 D1S icou=-4 Coulomb-Gaussian is repeat-fast and physics-clean against a fresh current-source CPU reference, but it remains unpromoted because repeated hot-loop density D2H mirrors are still present.",
+    "summary": "HFB-310 repairs Pb208 Coulomb-Gaussian reference authority by adding a broad-manifest `pb208_coul_exact` current-source CPU-Gogny root and replacing the built-in Pb208 catalog entry's old GPU-audit root with the HFB-186 CPU root. A fresh manifest CPU comparator is solver-clean (`28.6 s`, `39` rows, zero transfer). Two serialized stable-core GPU repeats are solver-clean and strict-row clean (`39/39` both), final/component clean (`1.273293e-11`, component diff `0`), telemetry-clean and faster (`23.100,23.300 s`, median `23.2 s`, speedup `1.233x`), with sustained GPU samples. The pre-promotion gate rejects only on the intentionally unpromoted support tier. We do not promote the branch because both GPU repeats are dominated by repeated `D2H:densit.ro/tau/dro` transfers over 39 iterations (`candidate_transfer_mib=11.597`), which is hot-loop CPU mirror behavior and not full residency. The publication-readiness audit now also requires checked promoted-residency evidence with no hot-loop density D2H, keeping the current state at `5/39` ready and `34/39` blocked."
+  },
   "latest_hfb309_evidence": {
     "metadata": "metadata/hfb309_large_d1s_default_promotion.json",
     "audit": "metadata/hfb309_publication_readiness_audit.json",

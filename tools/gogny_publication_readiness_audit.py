@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ import gogny_truth_set
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MANIFEST = ROOT / "tools" / "gogny_truth_set_broad_matrix_manifest.json"
 DEFAULT_CATALOG = ROOT / "tools" / "gogny_reference_catalog.json"
+DEFAULT_RESIDENCY_EVIDENCE = ROOT / "metadata" / "gogny_promoted_residency_evidence.json"
 PROMOTED_GATE_BY_CASE = {
     "cr50_d1s_n08_icou_p2": ROOT / "metadata" / "hfb302_cr50_icou_p2_stable_default_cpu_gate.tsv",
     "ca48_d1s_n08_icou_p2": ROOT / "metadata" / "hfb302_ca48_icou_p2_stable_default_cpu_gate.tsv",
@@ -36,6 +38,7 @@ REQUIRED_PASS_GATES = (
     "telemetry_gate",
     "reference_gate",
 )
+MIN_ACTIVE10_PCT = 50.0
 
 
 def read_single_gate(path: Path) -> dict[str, str] | None:
@@ -75,17 +78,76 @@ def gate_is_publication_clean(case: str, gate_path: Path) -> tuple[bool, list[st
     return not reasons, reasons
 
 
-def classify_plan(case: gogny_truth_set.CaseSpec, plan: gogny_truth_set.PlannedRun) -> dict[str, Any]:
+def load_residency_evidence(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {}
+    with path.open(encoding="utf-8") as handle:
+        raw = json.load(handle)
+    cases = raw.get("cases", {})
+    return cases if isinstance(cases, dict) else {}
+
+
+def residency_evidence_is_publication_clean(
+    case: str,
+    residency_evidence: dict[str, Any],
+) -> tuple[bool, list[str]]:
+    entry = residency_evidence.get(case)
+    if not isinstance(entry, dict):
+        return False, ["missing_residency_evidence"]
+
+    reasons: list[str] = []
+    if entry.get("case", case) != case:
+        reasons.append(f"residency_case_mismatch:{entry.get('case', '')}")
+    try:
+        if int(entry.get("timing_repeats", "0")) < 2:
+            reasons.append(f"residency_timing_repeats={entry.get('timing_repeats', '')}")
+    except (TypeError, ValueError):
+        reasons.append(f"residency_timing_repeats={entry.get('timing_repeats', '')}")
+    if bool(entry.get("hot_loop_density_d2h", True)):
+        reasons.append("hot_loop_density_d2h_present")
+    if not bool(entry.get("gpu_utilization_classified", False)):
+        reasons.append("gpu_utilization_unclassified")
+    try:
+        active10 = float(entry.get("min_gpu_active10_pct", "nan"))
+        if not math.isfinite(active10) or active10 < MIN_ACTIVE10_PCT:
+            reasons.append(f"min_gpu_active10_pct={entry.get('min_gpu_active10_pct', '')}")
+    except (TypeError, ValueError):
+        reasons.append(f"min_gpu_active10_pct={entry.get('min_gpu_active10_pct', '')}")
+    try:
+        transfer_ceiling = float(entry.get("transfer_ceiling_mib", "nan"))
+        max_transfer = float(entry.get("max_transfer_mib", "nan"))
+        if (
+            not math.isfinite(max_transfer)
+            or not math.isfinite(transfer_ceiling)
+            or max_transfer > transfer_ceiling
+        ):
+            reasons.append(f"max_transfer_mib={entry.get('max_transfer_mib', '')}")
+    except (TypeError, ValueError):
+        reasons.append("transfer_ceiling_invalid")
+    return not reasons, reasons
+
+
+def classify_plan(
+    case: gogny_truth_set.CaseSpec,
+    plan: gogny_truth_set.PlannedRun,
+    residency_evidence: dict[str, Any],
+) -> dict[str, Any]:
     reference_exists = plan.reference_root is not None and plan.reference_root.exists()
     promoted_support = plan.support_tier in PROMOTED_SUPPORT_TIERS
     gate_path = PROMOTED_GATE_BY_CASE.get(case.name)
     gate_ok = False
     gate_reasons: list[str] = []
+    residency_evidence_ok = False
+    residency_reasons: list[str] = []
     if promoted_support:
         if gate_path is None:
             gate_reasons = ["missing_promoted_gate_mapping"]
         else:
             gate_ok, gate_reasons = gate_is_publication_clean(case.name, gate_path)
+        residency_evidence_ok, residency_reasons = residency_evidence_is_publication_clean(
+            case.name,
+            residency_evidence,
+        )
 
     blockers: list[str] = []
     if not reference_exists:
@@ -96,6 +158,8 @@ def classify_plan(case: gogny_truth_set.CaseSpec, plan: gogny_truth_set.PlannedR
         blockers.append(f"not_promoted_default:{plan.support_tier}")
     if promoted_support and not gate_ok:
         blockers.extend(gate_reasons)
+    if promoted_support and not residency_evidence_ok:
+        blockers.extend(residency_reasons)
 
     return {
         "case": case.name,
@@ -109,18 +173,25 @@ def classify_plan(case: gogny_truth_set.CaseSpec, plan: gogny_truth_set.PlannedR
         "promoted_support": promoted_support,
         "promotion_gate": str(gate_path.relative_to(ROOT)) if gate_path else "",
         "promotion_gate_ok": gate_ok,
+        "residency_evidence_ok": residency_evidence_ok,
         "publication_ready": not blockers,
         "blockers": blockers,
     }
 
 
-def build_audit(manifest: Path, catalog: Path) -> dict[str, Any]:
+def build_audit(
+    manifest: Path,
+    catalog: Path,
+    residency_evidence_path: Path = DEFAULT_RESIDENCY_EVIDENCE,
+) -> dict[str, Any]:
     cases = gogny_truth_set.load_cases(manifest)
     reference_catalog = gogny_truth_set.load_reference_catalog(catalog)
+    residency_evidence = load_residency_evidence(residency_evidence_path)
     case_results = [
         classify_plan(
             case,
             gogny_truth_set.resolve_campaign_plan(case, "stable-core", reference_catalog),
+            residency_evidence,
         )
         for case in cases
     ]
@@ -137,11 +208,13 @@ def build_audit(manifest: Path, catalog: Path) -> dict[str, Any]:
         "profile": "stable-core",
         "manifest": str(manifest.relative_to(ROOT)),
         "reference_catalog": str(catalog.relative_to(ROOT)),
+        "residency_evidence": str(residency_evidence_path.relative_to(ROOT)),
         "criteria": {
             "reference_root": "Every case must resolve to an existing CPU/reference root.",
             "default_support": "Every publication-ready case must use a promoted-default support tier.",
             "fallback": "Publication-ready cases must not be fallback-expected.",
             "promotion_gate": "Promoted-default cases must have checked-in promotion gates passing capability, physics, residency, performance, telemetry, and reference checks with at least two timing repeats.",
+            "residency_evidence": "Promoted-default cases must have checked-in transfer/GPU-utilization evidence with at least two timing repeats, classified GPU activity, total transfer below the case ceiling, and no repeated hot-loop D2H:densit.* mirrors.",
         },
         "publication_ready": not blocked_cases,
         "summary": {
@@ -162,6 +235,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     parser.add_argument("--reference-catalog", type=Path, default=DEFAULT_CATALOG)
+    parser.add_argument("--residency-evidence", type=Path, default=DEFAULT_RESIDENCY_EVIDENCE)
     parser.add_argument("--output", type=Path, help="Write audit JSON to this path.")
     parser.add_argument(
         "--require-ready",
@@ -170,7 +244,11 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    audit = build_audit(args.manifest.resolve(), args.reference_catalog.resolve())
+    audit = build_audit(
+        args.manifest.resolve(),
+        args.reference_catalog.resolve(),
+        args.residency_evidence.resolve(),
+    )
     text = json.dumps(audit, indent=2, sort_keys=True) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)

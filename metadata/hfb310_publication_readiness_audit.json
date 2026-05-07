@@ -1,0 +1,819 @@
+{
+  "blocked_case_names": [
+    "ca47_block_all",
+    "ca49_block_conf",
+    "ca49_weak_pairing",
+    "cr50_amp",
+    "cr50_d1s_n08_nocoul_data",
+    "cr50_d1s_n08_pnp",
+    "cr50_d1s_n08_restart_scratch",
+    "cr50_d1s_n08_restart_read",
+    "cr50_read_n08_nocoul",
+    "cr50_d1_n08_nocoul",
+    "cr50_d1p_n08_nocoul",
+    "cr50_d1n_n08_nocoul",
+    "cr50_d1s_n08_icou_m5",
+    "cr50_d1s_n08_icou_m3",
+    "cr50_d1s_n08_icou_m2",
+    "cr50_d1s_n08_icou_m1",
+    "cr50_d1s_n08_icou_p1",
+    "cr50_n08_pnp",
+    "cr50_n12_pnp",
+    "cr50_n12_temp",
+    "cr50_d1s_n08_temp_t15",
+    "cr50_d1s_n08_temp_t30_high",
+    "ca48_d1s_n08_temp_t05_weakpair",
+    "cr51_d1s_n08_blockn_specific",
+    "mn51_d1s_n08_blockp_specific",
+    "mn52_d1s_n08_blockpn_specific",
+    "dy152_d1s_n14_q20_data",
+    "dy152_d1s_n14_q20_fragments",
+    "k48_block_oddodd",
+    "ni90_n20_tho",
+    "pb208_coul_exact",
+    "pu240_n20_lacm",
+    "sn120_n20_regularization",
+    "sn132_n20_localization"
+  ],
+  "cases": [
+    {
+      "blockers": [
+        "fallback_expected:blocking path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "odd-blocking",
+      "case": "ca47_block_all",
+      "fallback_expected": true,
+      "fallback_reason": "blocking path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "data/outputs/reference_extracted/run_000001",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:blocking path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "odd-blocking",
+      "case": "ca49_block_conf",
+      "fallback_expected": true,
+      "fallback_reason": "blocking path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "data/outputs/reference_extracted/run_000002",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:blocking path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "odd-blocking",
+      "case": "ca49_weak_pairing",
+      "fallback_expected": true,
+      "fallback_reason": "blocking path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "data/outputs/reference_extracted/run_000003",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:constraint path currently relies on fallback behavior",
+        "not_promoted_default:runtime-fallback-expected"
+      ],
+      "capability_class": "constrained",
+      "case": "cr50_amp",
+      "fallback_expected": true,
+      "fallback_reason": "constraint path currently relies on fallback behavior",
+      "mode": "gpu-large-device-expect-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "data/outputs/reference_extracted/run_000004",
+      "residency_evidence_ok": false,
+      "support_tier": "runtime-fallback-expected"
+    },
+    {
+      "blockers": [
+        "fallback_expected:current-source small D1S no-Coulomb path is blocked by strict row/tail drift and iterative density D2H",
+        "not_promoted_default:preflight-blocked"
+      ],
+      "capability_class": "small-d1s-preflight-blocked",
+      "case": "cr50_d1s_n08_nocoul_data",
+      "fallback_expected": true,
+      "fallback_reason": "current-source small D1S no-Coulomb path is blocked by strict row/tail drift and iterative density D2H",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "data/outputs/reference_extracted/run_000005",
+      "residency_evidence_ok": false,
+      "support_tier": "preflight-blocked"
+    },
+    {
+      "blockers": [
+        "fallback_expected:THO/projection-like path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "tho-or-projection",
+      "case": "cr50_d1s_n08_pnp",
+      "fallback_expected": true,
+      "fallback_reason": "THO/projection-like path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb105_cr50_d1s_pnp_cpu_20260503/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:current-source small D1S no-Coulomb path is blocked by strict row/tail drift and iterative density D2H",
+        "not_promoted_default:preflight-blocked"
+      ],
+      "capability_class": "small-d1s-preflight-blocked",
+      "case": "cr50_d1s_n08_restart_scratch",
+      "fallback_expected": true,
+      "fallback_reason": "current-source small D1S no-Coulomb path is blocked by strict row/tail drift and iterative density D2H",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb43_cr50_restart_cpu_final_20260501/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "preflight-blocked"
+    },
+    {
+      "blockers": [
+        "fallback_expected:restart/WEL path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "restart-path",
+      "case": "cr50_d1s_n08_restart_read",
+      "fallback_expected": true,
+      "fallback_reason": "restart/WEL path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb43_cr50_restart_cpu_final_20260501/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:restart/WEL path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "restart-path",
+      "case": "cr50_read_n08_nocoul",
+      "fallback_expected": true,
+      "fallback_reason": "restart/WEL path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb61_cr50_read_cpu_20260501/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:D1 finite-range GPU path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "unpromoted-gogny-force-family",
+      "case": "cr50_d1_n08_nocoul",
+      "fallback_expected": true,
+      "fallback_reason": "D1 finite-range GPU path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb8_d1_cpu_20260430/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:D1P finite-range GPU path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "unpromoted-gogny-force-family",
+      "case": "cr50_d1p_n08_nocoul",
+      "fallback_expected": true,
+      "fallback_reason": "D1P finite-range GPU path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb9_d1p_cpu_20260430/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:D1N finite-range GPU path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "unpromoted-gogny-force-family",
+      "case": "cr50_d1n_n08_nocoul",
+      "fallback_expected": true,
+      "fallback_reason": "D1N finite-range GPU path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb10_d1n_cpu_20260430/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "not_promoted_default:branch-specific-gpu-audit-required"
+      ],
+      "capability_class": "coulomb-gaussian-icou-5",
+      "case": "cr50_d1s_n08_icou_m5",
+      "fallback_expected": false,
+      "fallback_reason": "icou=-5 Gaussian Coulomb branch requires branch-local observable/component promotion evidence",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "branch-specific-gpu-audit-required"
+    },
+    {
+      "blockers": [
+        "fallback_expected:icou=-3 Gaussian Coulomb branch is CPU-owned until branch-local trajectory drift is resolved",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "coulomb-gaussian-icou-3-cpu-owned",
+      "case": "cr50_d1s_n08_icou_m3",
+      "fallback_expected": true,
+      "fallback_reason": "icou=-3 Gaussian Coulomb branch is CPU-owned until branch-local trajectory drift is resolved",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:icou=-2 Gaussian Coulomb branch is CPU-owned until branch-local trajectory drift is resolved",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "coulomb-gaussian-icou-2-cpu-owned",
+      "case": "cr50_d1s_n08_icou_m2",
+      "fallback_expected": true,
+      "fallback_reason": "icou=-2 Gaussian Coulomb branch is CPU-owned until branch-local trajectory drift is resolved",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb50_current_cpu_icou_m2_20260501/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:icou=-1 Gaussian Coulomb branch is CPU-owned until branch-local trajectory drift is resolved",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "coulomb-gaussian-icou-1-cpu-owned",
+      "case": "cr50_d1s_n08_icou_m1",
+      "fallback_expected": true,
+      "fallback_reason": "icou=-1 Gaussian Coulomb branch is CPU-owned until branch-local trajectory drift is resolved",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb50_current_cpu_icou_m1_20260501/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "not_promoted_default:branch-specific-gpu-audit-required"
+      ],
+      "capability_class": "coulomb-substitution-icou1",
+      "case": "cr50_d1s_n08_icou_p1",
+      "fallback_expected": false,
+      "fallback_reason": "icou=1 Coulomb substitution branch requires strict row, component, final-observable, and timing evidence before default promotion",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "branch-specific-gpu-audit-required"
+    },
+    {
+      "blockers": [],
+      "capability_class": "coulomb-substitution-icou2-final-expect",
+      "case": "cr50_d1s_n08_icou_p2",
+      "fallback_expected": false,
+      "fallback_reason": "",
+      "mode": "gpu-audit",
+      "promoted_support": true,
+      "promotion_gate": "metadata/hfb302_cr50_icou_p2_stable_default_cpu_gate.tsv",
+      "promotion_gate_ok": true,
+      "publication_ready": true,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "residency_evidence_ok": true,
+      "support_tier": "promoted-default-gpu-with-branch-limits"
+    },
+    {
+      "blockers": [],
+      "capability_class": "coulomb-substitution-icou2-final-expect",
+      "case": "ca48_d1s_n08_icou_p2",
+      "fallback_expected": false,
+      "fallback_reason": "",
+      "mode": "gpu-audit",
+      "promoted_support": true,
+      "promotion_gate": "metadata/hfb302_ca48_icou_p2_stable_default_cpu_gate.tsv",
+      "promotion_gate_ok": true,
+      "publication_ready": true,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb297_ca48_icou_p2_cpu_20260507/cpu-gogny",
+      "residency_evidence_ok": true,
+      "support_tier": "promoted-default-gpu-with-branch-limits"
+    },
+    {
+      "blockers": [],
+      "capability_class": "coulomb-substitution-icou2-final-expect",
+      "case": "ni56_d1s_n08_icou_p2",
+      "fallback_expected": false,
+      "fallback_reason": "",
+      "mode": "gpu-audit",
+      "promoted_support": true,
+      "promotion_gate": "metadata/hfb303_ni56_icou_p2_stable_default_cpu_gate.tsv",
+      "promotion_gate_ok": true,
+      "publication_ready": true,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb303_ni56_icou2_cpu_repeat2_20260507/repeat_01/cpu-gogny",
+      "residency_evidence_ok": true,
+      "support_tier": "promoted-default-gpu-with-branch-limits"
+    },
+    {
+      "blockers": [
+        "fallback_expected:THO/projection-like path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "tho-or-projection",
+      "case": "cr50_n08_pnp",
+      "fallback_expected": true,
+      "fallback_reason": "THO/projection-like path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "data/outputs/reference_extracted/run_000006",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:THO/projection-like path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "tho-or-projection",
+      "case": "cr50_n12_pnp",
+      "fallback_expected": true,
+      "fallback_reason": "THO/projection-like path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "data/outputs/reference_extracted/run_000007",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:finite-temperature path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "finite-temperature",
+      "case": "cr50_n12_temp",
+      "fallback_expected": true,
+      "fallback_reason": "finite-temperature path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "data/outputs/reference_extracted/run_000008",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:finite-temperature path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "finite-temperature",
+      "case": "cr50_d1s_n08_temp_t15",
+      "fallback_expected": true,
+      "fallback_reason": "finite-temperature path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb11_d1s_temp_cpu_20260430/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:finite-temperature path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "finite-temperature",
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "fallback_expected": true,
+      "fallback_reason": "finite-temperature path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb194_cr50_temp_t30_cpu_rebuilt_20260505/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:finite-temperature path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "finite-temperature",
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "fallback_expected": true,
+      "fallback_reason": "finite-temperature path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb42_ca48_temp_weakpair_cpu_20260501/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:blocking path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "odd-blocking",
+      "case": "cr51_d1s_n08_blockn_specific",
+      "fallback_expected": true,
+      "fallback_reason": "blocking path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb12_cr51_blockn_cpu_20260430/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:blocking path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "odd-blocking",
+      "case": "mn51_d1s_n08_blockp_specific",
+      "fallback_expected": true,
+      "fallback_reason": "blocking path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb13_mn51_blockp_cpu_20260430/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:blocking path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "odd-blocking",
+      "case": "mn52_d1s_n08_blockpn_specific",
+      "fallback_expected": true,
+      "fallback_reason": "blocking path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb41_mn52_blockpn_cpu_20260501/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:constraint path currently relies on fallback behavior",
+        "not_promoted_default:runtime-fallback-expected"
+      ],
+      "capability_class": "constrained",
+      "case": "dy152_d1s_n14_q20_data",
+      "fallback_expected": true,
+      "fallback_reason": "constraint path currently relies on fallback behavior",
+      "mode": "gpu-large-device-expect-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "data/outputs/reference_extracted/run_000009",
+      "residency_evidence_ok": false,
+      "support_tier": "runtime-fallback-expected"
+    },
+    {
+      "blockers": [
+        "fallback_expected:collective-inertia/fission path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "collective-or-fission",
+      "case": "dy152_d1s_n14_q20_fragments",
+      "fallback_expected": true,
+      "fallback_reason": "collective-inertia/fission path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb104_dy152_fragments_cpu_20260503/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:blocking path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "odd-blocking",
+      "case": "k48_block_oddodd",
+      "fallback_expected": true,
+      "fallback_reason": "blocking path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "data/outputs/reference_extracted/run_000010",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "fallback_expected:THO/projection-like path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "tho-or-projection",
+      "case": "ni90_n20_tho",
+      "fallback_expected": true,
+      "fallback_reason": "THO/projection-like path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "data/outputs/reference_extracted/run_000011",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [
+        "not_promoted_default:branch-specific-gpu-audit-required"
+      ],
+      "capability_class": "coulomb-gaussian-icou-4",
+      "case": "pb208_coul_exact",
+      "fallback_expected": false,
+      "fallback_reason": "icou=-4 Gaussian Coulomb branch requires branch-local observable/component promotion evidence",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb310_pb208_icou_m4_cpu_20260507/cpu-gogny",
+      "residency_evidence_ok": false,
+      "support_tier": "branch-specific-gpu-audit-required"
+    },
+    {
+      "blockers": [
+        "fallback_expected:collective-inertia/fission path is not promoted",
+        "not_promoted_default:unpromoted-runtime-fallback"
+      ],
+      "capability_class": "collective-or-fission",
+      "case": "pu240_n20_lacm",
+      "fallback_expected": true,
+      "fallback_reason": "collective-inertia/fission path is not promoted",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "data/outputs/reference_extracted/run_000013",
+      "residency_evidence_ok": false,
+      "support_tier": "unpromoted-runtime-fallback"
+    },
+    {
+      "blockers": [],
+      "capability_class": "large-even-even-fast-eligible",
+      "case": "sn120_n20_gogny_data",
+      "fallback_expected": false,
+      "fallback_reason": "",
+      "mode": "gpu-large-device-expect-audit",
+      "promoted_support": true,
+      "promotion_gate": "metadata/hfb273_sn120_current_head_repeat2_promotion_gate.tsv",
+      "promotion_gate_ok": true,
+      "publication_ready": true,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb245_sn120_cpu_20260506/cpu-gogny",
+      "residency_evidence_ok": true,
+      "support_tier": "promoted-default-gpu-with-large-branch-limits"
+    },
+    {
+      "blockers": [],
+      "capability_class": "large-even-even-fast-eligible",
+      "case": "zr100_n20_gogny_nocoul",
+      "fallback_expected": false,
+      "fallback_reason": "",
+      "mode": "gpu-large-device-expect-audit",
+      "promoted_support": true,
+      "promotion_gate": "metadata/hfb268_zr100_repeated_timing_promotion_gate.tsv",
+      "promotion_gate_ok": true,
+      "publication_ready": true,
+      "reference_exists": true,
+      "reference_root": "audit_runs/hfb245_zr100_cpu_20260506/cpu-gogny",
+      "residency_evidence_ok": true,
+      "support_tier": "promoted-default-gpu-with-large-branch-limits"
+    },
+    {
+      "blockers": [
+        "fallback_expected:pairing-regularized path is outside the promoted GPU set",
+        "not_promoted_default:runtime-fallback-expected"
+      ],
+      "capability_class": "pairing-regularized",
+      "case": "sn120_n20_regularization",
+      "fallback_expected": true,
+      "fallback_reason": "pairing-regularized path is outside the promoted GPU set",
+      "mode": "gpu-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "data/outputs/reference_extracted/run_000015",
+      "residency_evidence_ok": false,
+      "support_tier": "runtime-fallback-expected"
+    },
+    {
+      "blockers": [
+        "fallback_expected:constraint path currently relies on fallback behavior",
+        "not_promoted_default:runtime-fallback-expected"
+      ],
+      "capability_class": "constrained",
+      "case": "sn132_n20_localization",
+      "fallback_expected": true,
+      "fallback_reason": "constraint path currently relies on fallback behavior",
+      "mode": "gpu-large-device-expect-audit",
+      "promoted_support": false,
+      "promotion_gate": "",
+      "promotion_gate_ok": false,
+      "publication_ready": false,
+      "reference_exists": true,
+      "reference_root": "data/outputs/reference_extracted/run_000016",
+      "residency_evidence_ok": false,
+      "support_tier": "runtime-fallback-expected"
+    }
+  ],
+  "criteria": {
+    "default_support": "Every publication-ready case must use a promoted-default support tier.",
+    "fallback": "Publication-ready cases must not be fallback-expected.",
+    "promotion_gate": "Promoted-default cases must have checked-in promotion gates passing capability, physics, residency, performance, telemetry, and reference checks with at least two timing repeats.",
+    "reference_root": "Every case must resolve to an existing CPU/reference root.",
+    "residency_evidence": "Promoted-default cases must have checked-in transfer/GPU-utilization evidence with at least two timing repeats, classified GPU activity, total transfer below the case ceiling, and no repeated hot-loop D2H:densit.* mirrors."
+  },
+  "manifest": "tools/gogny_truth_set_broad_matrix_manifest.json",
+  "profile": "stable-core",
+  "publication_ready": false,
+  "publication_ready_case_names": [
+    "cr50_d1s_n08_icou_p2",
+    "ca48_d1s_n08_icou_p2",
+    "ni56_d1s_n08_icou_p2",
+    "sn120_n20_gogny_data",
+    "zr100_n20_gogny_nocoul"
+  ],
+  "reference_catalog": "tools/gogny_reference_catalog.json",
+  "residency_evidence": "metadata/gogny_promoted_residency_evidence.json",
+  "schema_version": 1,
+  "summary": {
+    "blocked_cases": 34,
+    "blocker_counts": {
+      "fallback_expected": 31,
+      "not_promoted_default": 34
+    },
+    "capability_class_counts": {
+      "collective-or-fission": 2,
+      "constrained": 3,
+      "coulomb-gaussian-icou-1-cpu-owned": 1,
+      "coulomb-gaussian-icou-2-cpu-owned": 1,
+      "coulomb-gaussian-icou-3-cpu-owned": 1,
+      "coulomb-gaussian-icou-4": 1,
+      "coulomb-gaussian-icou-5": 1,
+      "coulomb-substitution-icou1": 1,
+      "coulomb-substitution-icou2-final-expect": 3,
+      "finite-temperature": 4,
+      "large-even-even-fast-eligible": 2,
+      "odd-blocking": 7,
+      "pairing-regularized": 1,
+      "restart-path": 2,
+      "small-d1s-preflight-blocked": 2,
+      "tho-or-projection": 4,
+      "unpromoted-gogny-force-family": 3
+    },
+    "publication_ready_cases": 5,
+    "support_tier_counts": {
+      "branch-specific-gpu-audit-required": 3,
+      "preflight-blocked": 2,
+      "promoted-default-gpu-with-branch-limits": 3,
+      "promoted-default-gpu-with-large-branch-limits": 2,
+      "runtime-fallback-expected": 4,
+      "unpromoted-runtime-fallback": 25
+    },
+    "total_cases": 39
+  }
+}
