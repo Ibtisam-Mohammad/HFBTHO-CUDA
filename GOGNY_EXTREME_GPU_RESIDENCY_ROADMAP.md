@@ -1,6 +1,6 @@
 # Gogny Extreme GPU Residency Roadmap
 
-Current concise tracker: see `GOGNY_GPU_RESIDENCY_MILESTONES.md`.
+Canonical concise tracker: see `GOGNY_GPU_RESIDENCY_MILESTONES.md`.
 
 This historical roadmap is now treated as the detailed lab notebook. New
 day-to-day milestone state should be summarized in the concise tracker and
