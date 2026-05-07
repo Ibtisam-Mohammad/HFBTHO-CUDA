@@ -131,6 +131,7 @@ class GognyDefaultPathRegressionTests(unittest.TestCase):
         self.assertEqual(plan.capability_class, "coulomb-gaussian-icou-4")
         self.assertEqual(plan.support_tier, "branch-specific-gpu-audit-required")
         self.assertFalse(plan.fallback_expected)
+        self.assertEqual(tuple(plan.extra_env), ())
 
     def test_unpromoted_boundaries_do_not_receive_default_speed_or_icou2_env(self) -> None:
         excluded = set(PROMOTED_DEFAULT_EVIDENCE)

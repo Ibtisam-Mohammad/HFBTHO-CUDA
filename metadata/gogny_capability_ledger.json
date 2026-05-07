@@ -1,8 +1,14 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-336",
-  "updated_utc": "2026-05-07T05:36:21Z",
+  "latest_issue": "HFB-337",
+  "updated_utc": "2026-05-07T05:40:15Z",
+  "latest_hfb337_evidence": {
+    "metadata": "metadata/hfb337_icou_m4_support_tier_policy.json",
+    "coverage_snapshot": "metadata/hfb337_coulgauss_icou4_coverage_snapshot.tsv",
+    "classification": "HFB-337 keeps Pb208 icou=-4 branch-local resident evidence unpromoted because current coverage is one broad-manifest nucleus/reference.",
+    "summary": "HFB-337 makes no planner promotion and no solver behavior change. It records a current Gogny coverage snapshot showing `icou=-4` has exactly one broad-manifest ready case, `pb208_coul_exact`, with one usable CPU baseline. The built-in `pb208_d1s_n12_coul_gauss` and broad-manifest `pb208_coul_exact` namelists are both Pb208 D1S N=12 with 82 protons, 126 neutrons, and `icou=-4`, so they do not provide independent nucleus coverage. HFB-335/HFB-336 remain accepted positive evidence for the Pb208 resident candidate, but not enough for publication-grade default support-tier promotion. The default-path regression guard now also requires `pb208_coul_exact` to have no stable-core extra env, preventing accidental central-profile emission of the HFB-336 compound switch before at least one independent `icou=-4` reference, two-repeat central-profile gates, promoted switch registry, promoted residency evidence, and publication-readiness/test updates exist. HFB-108 remains blocked."
+  },
   "latest_hfb336_evidence": {
     "metadata": "metadata/hfb336_coulgauss_icou4_compound_resident_switch.json",
     "gate": "metadata/hfb336_pb208_compound_alias_gate_vs_current_default.tsv",

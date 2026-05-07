@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-337",
+  "updated_utc": "2026-05-07T05:40:15Z",
+  "classification": "icou-m4-support-tier-policy-keeps-pb208-resident-path-unpromoted",
+  "question": "After HFB-335/HFB-336 proved a fast low-D2H Pb208 icou=-4 resident path, is the evidence sufficient to promote Coulomb-Gaussian icou=-4 into a default stable-core branch-limited path?",
+  "answer": "No. HFB-335/HFB-336 prove a strong Pb208 branch-local resident candidate, but not a publication-grade default support tier for the icou=-4 branch.",
+  "source_change": {
+    "status": "guard-only",
+    "files": [
+      "tools/test_gogny_default_path_regression.py"
+    ],
+    "summary": "Strengthen the default-path regression test so `pb208_coul_exact` must remain `branch-specific-gpu-audit-required` with no stable-core extra environment switches. This prevents accidental central-profile emission of the HFB-336 compound switch before promotion criteria are met."
+  },
+  "coverage_snapshot": {
+    "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json coverage --reference-catalog tools/gogny_reference_catalog.json --scope gogny --output metadata/hfb337_coulgauss_icou4_coverage_snapshot.tsv",
+    "output": "metadata/hfb337_coulgauss_icou4_coverage_snapshot.tsv",
+    "status": "pass",
+    "overall_coverage_gaps": "0/25",
+    "icou_m4_row": {
+      "category": "coulomb",
+      "target": "icou=-4",
+      "scope": "gogny",
+      "status": "ready",
+      "case_count": 1,
+      "configured_reference_count": 1,
+      "usable_baseline_count": 1,
+      "cases": [
+        "pb208_coul_exact"
+      ],
+      "usable_baseline_cases": [
+        "pb208_coul_exact"
+      ]
+    },
+    "comparison_note": "The built-in `pb208_d1s_n12_coul_gauss` and broad-manifest `pb208_coul_exact` namelists both describe Pb208 D1S N=12 with 82 protons, 126 neutrons, and icou=-4, so they do not provide independent nucleus coverage."
+  },
+  "accepted_positive_evidence": {
+    "hfb335": {
+      "metadata": "metadata/hfb335_pb208_composed_repeat2_gate.json",
+      "gate": "metadata/hfb335_pb208_composed_repeat2_gate_vs_current_default.tsv",
+      "summary": "Two official repeat-runner Pb208 composed repeats are strict-row clean, final/component clean, sustained-GPU, low-D2H, and faster than current same-source default. The gate passes physics, residency, performance, telemetry, and reference checks with speedup 1.072 and rejects only on support tier."
+    },
+    "hfb336": {
+      "metadata": "metadata/hfb336_coulgauss_icou4_compound_resident_switch.json",
+      "gate": "metadata/hfb336_pb208_compound_alias_gate_vs_current_default.tsv",
+      "summary": "One compound-switch Pb208 alias smoke is strict-row clean, low-D2H, and consistent with HFB-335. The one-run gate passes every non-capability check and rejects only on support tier."
+    }
+  },
+  "promotion_blockers": [
+    "Only one broad-manifest icou=-4 nucleus/reference is covered: Pb208. This is weaker than the accepted icou=2 promotion pattern, which has three CPU-referenced nuclei, and weaker than the accepted large no-Coulomb pattern, which has two current-source large nuclei.",
+    "The HFB-336 compound switch is intentionally validation-opt-in and not registered as a promoted campaign-emitted switch.",
+    "Stable-core planning still emits no extra env for pb208_coul_exact; this is now guarded by `tools/test_gogny_default_path_regression.py`.",
+    "No checked promoted-residency evidence entry exists for pb208_coul_exact in `metadata/gogny_promoted_residency_evidence.json`, and publication readiness must not infer residency from HFB-335/HFB-336 alone.",
+    "No central-profile two-repeat gate has been run with the planner emitting the HFB-336 compound switch as a promoted branch-limited default."
+  ],
+  "minimum_promotion_requirements": [
+    "Add at least one independent icou=-4 D1S even-even zero-temperature nucleus or basis/reference beyond Pb208, with current CPU-Gogny reference and strict row comparison.",
+    "Run serialized `campaign --repeat 2` from a central profile that emits the HFB-336 compound switch, not manual env injection, for every promoted icou=-4 case.",
+    "Gate each promoted case against current same-source default and CPU/reference using physics, final-observable, component, residency, performance, telemetry, and reference checks.",
+    "Register `HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT` in `tools/gogny_env_switch_registry.json` as promoted branch-limited only after the central-profile gate passes.",
+    "Update `metadata/gogny_promoted_residency_evidence.json` with timing repeats, transfer ceilings, GPU-utilization classification, and explicit absence of repeated hot-loop density D2H.",
+    "Update `tools/test_gogny_default_path_regression.py`, `tools/test_gogny_publication_readiness_audit.py`, and the roadmap to include the new promoted icou=-4 cases only after the evidence exists.",
+    "Keep `HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER` rejected-no-go as a standalone switch; future promoted planning must use the HFB-336 compound switch or a stricter successor."
+  ],
+  "decision": {
+    "status": "accepted-non-promotion-policy",
+    "support_tier": "branch-specific-gpu-audit-required",
+    "planner_change": "none",
+    "promotion": "no-default-promotion",
+    "hfb108_impact": "still-blocked",
+    "next_required_step": "Create or select an independent icou=-4 D1S even-even zero-temperature reference case, then validate the HFB-336 compound path with serialized timing and promotion gates before changing stable-core defaults."
+  }
+}
