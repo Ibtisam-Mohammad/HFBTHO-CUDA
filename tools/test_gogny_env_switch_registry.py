@@ -19,6 +19,7 @@ PROFILES = (
     "stable-core",
     "fast-large-candidate",
     "icou2-final-expect-candidate",
+    "icou-m4-coulgauss-resident-candidate",
     "stream4-large-hfb-candidate",
     "stream4-fast-large-candidate",
 )

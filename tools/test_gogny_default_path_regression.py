@@ -123,15 +123,18 @@ class GognyDefaultPathRegressionTests(unittest.TestCase):
                 self.assertTrue(plan.reference_root.exists(), plan.reference_root)
 
     def test_pb208_coulomb_gaussian_uses_current_cpu_reference_but_stays_unpromoted(self) -> None:
-        plan = self.plans["pb208_coul_exact"]
-        self.assertEqual(
-            plan.reference_root,
-            ROOT / "audit_runs" / "hfb310_pb208_icou_m4_cpu_20260507" / "cpu-gogny",
-        )
-        self.assertEqual(plan.capability_class, "coulomb-gaussian-icou-4")
-        self.assertEqual(plan.support_tier, "branch-specific-gpu-audit-required")
-        self.assertFalse(plan.fallback_expected)
-        self.assertEqual(tuple(plan.extra_env), ())
+        expected_roots = {
+            "pb208_coul_exact": ROOT / "audit_runs" / "hfb310_pb208_icou_m4_cpu_20260507" / "cpu-gogny",
+            "cr50_d1s_n08_icou_m4": ROOT / "audit_runs" / "hfb338_cr50_icou_m4_cpu_rebuilt_20260507" / "cpu-gogny",
+        }
+        for name, expected_root in expected_roots.items():
+            with self.subTest(case=name):
+                plan = self.plans[name]
+                self.assertEqual(plan.reference_root, expected_root)
+                self.assertEqual(plan.capability_class, "coulomb-gaussian-icou-4")
+                self.assertEqual(plan.support_tier, "branch-specific-gpu-audit-required")
+                self.assertFalse(plan.fallback_expected)
+                self.assertEqual(tuple(plan.extra_env), ())
 
     def test_unpromoted_boundaries_do_not_receive_default_speed_or_icou2_env(self) -> None:
         excluded = set(PROMOTED_DEFAULT_EVIDENCE)

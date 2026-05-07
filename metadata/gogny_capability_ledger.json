@@ -1,8 +1,16 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-337",
-  "updated_utc": "2026-05-07T05:40:15Z",
+  "latest_issue": "HFB-338",
+  "updated_utc": "2026-05-07T05:58:00Z",
+  "latest_hfb338_evidence": {
+    "metadata": "metadata/hfb338_cr50_icou_m4_independent_candidate_rejection.json",
+    "coverage_snapshot": "metadata/hfb338_coulgauss_icou4_coverage_snapshot.tsv",
+    "candidate_cpu_gate": "metadata/hfb338_cr50_icou_m4_hfb336_candidate_cpu_gate.tsv",
+    "candidate_stable_gate": "metadata/hfb338_cr50_icou_m4_hfb336_candidate_vs_stable_gate.tsv",
+    "classification": "HFB-338 adds independent Cr50 icou=-4 coverage but rejects extending the HFB-336 Pb208 resident path because Cr50 fails strict row parity and performance.",
+    "summary": "HFB-338 adds `cr50_d1s_n08_icou_m4` as an independent D1S N=8 Coulomb-Gaussian icou=-4 broad-manifest case with a rebuilt current-source CPU reference (`45` rows, `ehfb=-441.183151`, wall `6.72 s`). It also adds a default-off central profile, `icou-m4-coulgauss-resident-candidate`, that emits the coherent HFB-336 compound switch plus HFB-314 timing telemetry, while stable-core remains unpromoted and emits no icou=-4 switch. A forced source rebuild took `57.27 s`; earlier stale-executable roots are explicitly excluded. The stable GPU audit matches final energy/components to printed precision but is not strict-row clean (`41/45`) and remains density-D2H heavy (`0.174/11.059 MiB`). The HFB-336 candidate removes the density mirrors (`0.195/0.049 MiB`) but is much slower (`28.9 s`, wall `31.50 s`) and worsens the row tail (`93/45`, tail `91N` versus CPU `43N`). Gates reject against both CPU (`speedup=0.163`) and stable GPU (`speedup=0.353`), with residency/telemetry passing but physics/performance/capability failing. Coverage now has two icou=-4 references (`Cr50`, `Pb208`), but HFB-108 remains blocked and icou=-4 must stay branch-specific until the Cr50 near-floor row-tail/iteration-count divergence is localized."
+  },
   "latest_hfb337_evidence": {
     "metadata": "metadata/hfb337_icou_m4_support_tier_policy.json",
     "coverage_snapshot": "metadata/hfb337_coulgauss_icou4_coverage_snapshot.tsv",

@@ -138,6 +138,10 @@ ICOUP2_FINAL_EXPECT_ENV = (
     ("HFBTHO_HFB300_ICOUP2_FINAL_EXPECT", "1"),
     ("HFBTHO_HFB295_ICOUP2_VC_PROFILE", "1"),
 )
+ICOUM4_COULGAUSS_RESIDENT_ENV = (
+    ("HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT", "1"),
+    ("HFBTHO_HFB314_TIMING_PROFILE", "1"),
+)
 
 
 DEFAULT_COVERAGE_TARGETS: tuple[CoverageTarget, ...] = (
@@ -654,6 +658,23 @@ def eligible_icou2_final_expect_candidate(metadata: dict[str, str]) -> bool:
     )
 
 
+def eligible_icoum4_coulgauss_resident_candidate(metadata: dict[str, str]) -> bool:
+    return (
+        normalized_force_family(metadata.get("functional", "")) == "D1S"
+        and is_even_even(metadata)
+        and is_zero_temperature(metadata)
+        and metadata.get("icou") == "-4"
+        and metadata_int(metadata, "n_shells") <= 12
+        and not has_constraints(metadata)
+        and not has_blocking(metadata)
+        and not has_restart(metadata)
+        and not is_projection_like(metadata)
+        and not is_collective_or_fission(metadata)
+        and not metadata_bool(metadata, "pairing_regularization")
+        and metadata_int(metadata, "use_tmr_pairing") == 0
+    )
+
+
 def is_small_d1s_preflight_boundary(metadata: dict[str, str]) -> bool:
     return (
         normalized_force_family(metadata.get("functional", "")) == "D1S"
@@ -908,6 +929,43 @@ def resolve_campaign_plan(
                 compare_rows=compare_rows,
                 profile=profile,
                 note="guarded HFB-300 positive-Coulomb final-expect path under branch-limited support tier",
+                capability_class=capability_class,
+                support_tier=support_tier,
+                fallback_expected=False,
+                fallback_reason=fallback_reason,
+                planner_source="capability_resolver",
+            )
+        stable = resolve_campaign_plan(
+            case,
+            "stable-core",
+            reference_catalog,
+            prefer_reference_catalog=prefer_reference_catalog,
+        )
+        return PlannedRun(
+            case=stable.case,
+            mode=stable.mode,
+            reference_root=stable.reference_root,
+            extra_env=stable.extra_env,
+            compare_rows=stable.compare_rows,
+            profile=profile,
+            note=f"fallback to stable-core: {stable.note}",
+            capability_class=capability_class,
+            support_tier=support_tier,
+            fallback_expected=stable.fallback_expected,
+            fallback_reason=stable.fallback_reason,
+            planner_source="capability_resolver",
+        )
+
+    if profile == "icou-m4-coulgauss-resident-candidate":
+        if eligible_icoum4_coulgauss_resident_candidate(metadata):
+            return PlannedRun(
+                case=case,
+                mode="gpu-audit",
+                reference_root=reference_root,
+                extra_env=append_env_unique(case.extra_env, ICOUM4_COULGAUSS_RESIDENT_ENV),
+                compare_rows=compare_rows,
+                profile=profile,
+                note="guarded HFB-336 Coulomb-Gaussian icou=-4 resident candidate; not stable-core promotion evidence",
                 capability_class=capability_class,
                 support_tier=support_tier,
                 fallback_expected=False,
@@ -2716,6 +2774,7 @@ def build_parser() -> argparse.ArgumentParser:
             "stable-core",
             "fast-large-candidate",
             "icou2-final-expect-candidate",
+            "icou-m4-coulgauss-resident-candidate",
             "stream4-large-hfb-candidate",
             "stream4-fast-large-candidate",
         ),

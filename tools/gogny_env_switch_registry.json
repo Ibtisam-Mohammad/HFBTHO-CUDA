@@ -179,6 +179,16 @@
       "owner": "profile_extra_env",
       "note": "Profiling/telemetry companion switch kept with the HFB-302/HFB-303 icou=2 default evidence chain."
     },
+    "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Compound HFB-336 Coulomb-Gaussian icou=-4 validation profile switch; not emitted by stable-core until independent coverage and promotion gates pass."
+    },
+    "HFBTHO_HFB314_TIMING_PROFILE": {
+      "status": "audit-infrastructure",
+      "owner": "profile_extra_env",
+      "note": "Timing-profile telemetry emitted by the icou=-4 Coulomb-Gaussian resident candidate profile."
+    },
     "HFBTHO_LAST_BOUND_DEVICE_SELECT": {
       "status": "rejected-no-go",
       "owner": "obsolete_experiment",

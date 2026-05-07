@@ -126,6 +126,38 @@ class GognyPlannerProfileTests(unittest.TestCase):
         self.assertNotIn("HFBTHO_HFB300_ICOUP2_FINAL_EXPECT", env)
         self.assertNotIn("HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER", env)
 
+    def test_icoum4_resident_profile_injects_hfb336_chain_for_independent_case(self) -> None:
+        plan = gogny_truth_set.resolve_campaign_plan(
+            self.cases["cr50_d1s_n08_icou_m4"],
+            "icou-m4-coulgauss-resident-candidate",
+            self.catalog,
+        )
+        env = dict(plan.extra_env)
+        self.assertEqual(plan.mode, "gpu-audit")
+        self.assertEqual(plan.capability_class, "coulomb-gaussian-icou-4")
+        self.assertEqual(plan.support_tier, "branch-specific-gpu-audit-required")
+        self.assertFalse(plan.fallback_expected)
+        self.assertIn("HFB-336", plan.note)
+        self.assertEqual(env["HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT"], "1")
+        self.assertEqual(env["HFBTHO_HFB314_TIMING_PROFILE"], "1")
+        self.assertNotIn("HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER", env)
+        self.assertNotIn("HFBTHO_HFB329_PHASE2_COMPACT", env)
+        self.assertIsNotNone(plan.reference_root)
+        self.assertIn("hfb338_cr50_icou_m4_cpu", str(plan.reference_root))
+
+    def test_icoum4_resident_profile_does_not_inject_for_other_coulomb_gaussian(self) -> None:
+        plan = gogny_truth_set.resolve_campaign_plan(
+            self.cases["cr50_d1s_n08_icou_m5"],
+            "icou-m4-coulgauss-resident-candidate",
+            self.catalog,
+        )
+        env = dict(plan.extra_env)
+        self.assertEqual(plan.mode, "gpu-audit")
+        self.assertEqual(plan.capability_class, "coulomb-gaussian-icou-5")
+        self.assertEqual(plan.support_tier, "branch-specific-gpu-audit-required")
+        self.assertIn("fallback to stable-core", plan.note)
+        self.assertNotIn("HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT", env)
+
     def test_explicit_reference_catalog_can_override_manifest_reference_root(self) -> None:
         case = self.cases["sn120_n20_gogny_data"]
         self.assertIsNotNone(case.reference_root)

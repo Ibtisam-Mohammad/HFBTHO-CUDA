@@ -20,6 +20,11 @@
       "compare_rows": true,
       "note": "CPU-Gogny icou=-5 Coulomb Gaussian matrix reference. HFB-14 records row behavior and final-observable agreement; no default promotion is made by this catalog entry."
     },
+    "cr50_d1s_n08_icou_m4": {
+      "reference_root": "../audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny",
+      "compare_rows": true,
+      "note": "Current-source CPU-Gogny Cr50 D1S icou=-4 Coulomb-Gaussian independent reference added by HFB-338. This is a CPU-authoritative row comparator only; no default promotion is made by this catalog entry."
+    },
     "cr50_d1s_n08_icou_m3": {
       "reference_root": "../audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny",
       "compare_rows": true,

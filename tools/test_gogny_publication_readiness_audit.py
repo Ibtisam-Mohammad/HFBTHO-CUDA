@@ -13,7 +13,7 @@ import gogny_publication_readiness_audit as readiness
 
 
 ROOT = Path(__file__).resolve().parents[1]
-AUDIT_JSON = ROOT / "metadata" / "hfb310_publication_readiness_audit.json"
+AUDIT_JSON = ROOT / "metadata" / "hfb338_publication_readiness_audit_after_icou4_coverage.json"
 
 EXPECTED_READY_CASES = {
     "cr50_d1s_n08_icou_p2",
@@ -56,9 +56,9 @@ class GognyPublicationReadinessAuditTests(unittest.TestCase):
     def test_current_stable_core_matrix_is_not_hfb108_publication_ready(self) -> None:
         summary = self.live_audit["summary"]
         self.assertFalse(self.live_audit["publication_ready"])
-        self.assertEqual(summary["total_cases"], 39)
+        self.assertEqual(summary["total_cases"], 40)
         self.assertEqual(summary["publication_ready_cases"], 5)
-        self.assertEqual(summary["blocked_cases"], 34)
+        self.assertEqual(summary["blocked_cases"], 35)
         self.assertEqual(
             set(self.live_audit["publication_ready_case_names"]),
             EXPECTED_READY_CASES,
@@ -109,7 +109,7 @@ class GognyPublicationReadinessAuditTests(unittest.TestCase):
         )
         self.assertEqual(
             self.live_audit["summary"]["blocker_counts"]["not_promoted_default"],
-            34,
+            35,
         )
         self.assertEqual(
             self.live_audit["summary"]["blocker_counts"]["fallback_expected"],
@@ -178,7 +178,7 @@ class GognyPublicationReadinessAuditTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 1)
         audit = json.loads(completed.stdout)
         self.assertFalse(audit["publication_ready"])
-        self.assertEqual(audit["summary"]["blocked_cases"], 34)
+        self.assertEqual(audit["summary"]["blocked_cases"], 35)
 
 
 if __name__ == "__main__":

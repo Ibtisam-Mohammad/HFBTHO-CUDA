@@ -101,6 +101,13 @@
       "timeout_sec": 600
     },
     {
+      "name": "cr50_d1s_n08_icou_m4",
+      "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_gogny_icou_m4.dat",
+      "description": "Cr50 D1S Coulomb Gaussian icou=-4 independent coverage case",
+      "tags": ["even-even", "zero-temp", "coulomb-gaussian", "small", "second-reference"],
+      "timeout_sec": 600
+    },
+    {
       "name": "cr50_d1s_n08_icou_m3",
       "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_gogny_icou_m3.dat",
       "description": "Cr50 D1S Coulomb Gaussian icou=-3 coverage case",

@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-338",
+  "updated_utc": "2026-05-07T05:58:00Z",
+  "classification": "independent-icou-m4-coverage-added-but-hfb336-candidate-rejected-on-cr50-row-tail",
+  "question": "Does an independent Cr50 D1S N=8 icou=-4 Coulomb-Gaussian reference support promoting the HFB-336 compound resident path beyond Pb208?",
+  "answer": "No. The independent Cr50 icou=-4 reference is now present, but both the stable GPU audit and the HFB-336 low-D2H candidate fail strict row parity against the rebuilt CPU baseline. HFB-336 removes the hot-loop density D2H on Cr50, but it worsens the convergence tail and wall time, so icou=-4 remains branch-specific and unpromoted.",
+  "source_change": {
+    "status": "planner-and-coverage-only",
+    "files": [
+      "data/hfbtho_NAMELIST_Cr50_N08_gogny_icou_m4.dat",
+      "tools/gogny_truth_set.py",
+      "tools/gogny_truth_set_broad_matrix_manifest.json",
+      "tools/gogny_reference_catalog.json",
+      "tools/gogny_env_switch_registry.json",
+      "tools/test_gogny_planner_profiles.py",
+      "tools/test_gogny_env_switch_registry.py",
+      "tools/test_gogny_default_path_regression.py",
+      "tools/test_gogny_publication_readiness_audit.py"
+    ],
+    "summary": "Add a Cr50 D1S N=8 icou=-4 namelist and broad-manifest case, register its rebuilt CPU reference, and add a default-off central profile `icou-m4-coulgauss-resident-candidate` that emits the coherent HFB-336 compound switch plus HFB-314 timing telemetry. Stable-core remains unpromoted and emits no icou=-4 residency switch."
+  },
+  "excluded_stale_evidence": {
+    "reason": "The first Cr50 icou=-4 CPU/candidate roots were produced before the forced source rebuild. The candidate log contained the stale `Post-Fix Association Check` marker and no GPU audit/profile records, so those roots are excluded from evidence.",
+    "excluded_roots": [
+      "audit_runs/hfb338_cr50_icou_m4_cpu_20260507",
+      "audit_runs/hfb338_cr50_icou_m4_hfb336_candidate_20260507"
+    ]
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'HFB338_FORCE_REBUILD_SOURCE_WALL_SEC %e' make -C code/src all USE_GPU=1 -B",
+    "wall_sec": 57.27,
+    "status": "pass",
+    "warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "runs": {
+    "cpu_reference": {
+      "command": "/usr/bin/time -f 'HFB338_CR50_ICOUM4_CPU_REBUILT_CLEAN_WALL_SEC %e' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode cpu-gogny --output-root audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507 --timeout-sec 600 --sample-interval 1.0",
+      "root": "audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507",
+      "wall_sec": 6.72,
+      "elapsed_sec": 4.7,
+      "rows": "45/0",
+      "energy": -441.183151,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "stable_gpu_audit": {
+      "command": "/usr/bin/time -f 'HFB338_CR50_ICOUM4_STABLE_GPU_REBUILT_CLEAN_WALL_SEC %e' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_m4 --profile stable-core --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb338_cr50_icou_m4_stable_gpu_rebuilt_20260507 --timeout-sec 600 --sample-interval 1.0",
+      "root": "audit_runs/hfb338_cr50_icou_m4_stable_gpu_rebuilt_20260507",
+      "wall_sec": 12.5,
+      "elapsed_sec": 10.2,
+      "rows": "41/45",
+      "row_status": 1,
+      "energy_diff": 1.0e-6,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.174,
+      "d2h_mib": 11.059,
+      "top_transfer": "D2H:densit.ro/tau/dro density-family mirrors dominate; stable tail is 39N versus CPU 43N."
+    },
+    "hfb336_candidate": {
+      "command": "/usr/bin/time -f 'HFB338_CR50_ICOUM4_HFB336_CANDIDATE_REBUILT_CLEAN_WALL_SEC %e' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_m4 --profile icou-m4-coulgauss-resident-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb338_cr50_icou_m4_hfb336_candidate_rebuilt_20260507 --timeout-sec 600 --sample-interval 1.0",
+      "root": "audit_runs/hfb338_cr50_icou_m4_hfb336_candidate_rebuilt_20260507",
+      "wall_sec": 31.5,
+      "elapsed_sec": 28.9,
+      "rows": "93/45",
+      "row_status": 1,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.195,
+      "d2h_mib": 0.049,
+      "top_profile": [
+        "hfb314_iter_total_wall:27.402s/92x",
+        "hfb314_hfbdiag_solve_device:22.026s/1684x",
+        "hfb314_hfbdiag_driver_wall:20.889s/92x"
+      ],
+      "interpretation": "The compound path removes repeated density-family D2H but extends the near-floor Broyden tail to 91N versus CPU 43N, making HFBdiag iterations dominate wall time."
+    }
+  },
+  "gates": {
+    "candidate_vs_cpu": {
+      "path": "metadata/hfb338_cr50_icou_m4_hfb336_candidate_cpu_gate.tsv",
+      "decision": "reject",
+      "capability_gate": "fail",
+      "physics_gate": "fail",
+      "residency_gate": "pass",
+      "performance_gate": "fail",
+      "telemetry_gate": "pass",
+      "speedup": 0.163,
+      "candidate_transfer_mib": 0.244,
+      "reason": "direct_rows_mismatch:baseline=45,candidate=93; unpromotable support tier; slower than CPU"
+    },
+    "candidate_vs_stable": {
+      "path": "metadata/hfb338_cr50_icou_m4_hfb336_candidate_vs_stable_gate.tsv",
+      "decision": "reject",
+      "capability_gate": "fail",
+      "physics_gate": "fail",
+      "residency_gate": "pass",
+      "performance_gate": "fail",
+      "telemetry_gate": "pass",
+      "speedup": 0.353,
+      "baseline_transfer_mib": 11.233,
+      "candidate_transfer_mib": 0.244,
+      "reason": "Both stable and candidate fail rows; HFB-336 reduces transfer but is much slower and not strict-row clean."
+    }
+  },
+  "final_observable_comparison": {
+    "command": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny/cr50_d1s_n08_icou_m4/thoout.dat --run stable=audit_runs/hfb338_cr50_icou_m4_stable_gpu_rebuilt_20260507/gpu-audit/cr50_d1s_n08_icou_m4/thoout.dat --run hfb336=audit_runs/hfb338_cr50_icou_m4_hfb336_candidate_rebuilt_20260507/gpu-audit/cr50_d1s_n08_icou_m4/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 1.0e-6,
+    "component_max_abs_diff_vs_cpu": 1.0e-6,
+    "interpretation": "Final observables/components are near printed precision, but strict row parity is still required for publication-grade default promotion."
+  },
+  "coverage": {
+    "path": "metadata/hfb338_coulgauss_icou4_coverage_snapshot.tsv",
+    "icou_m4_ready_cases": [
+      "cr50_d1s_n08_icou_m4",
+      "pb208_coul_exact"
+    ],
+    "icou_m4_case_count": 2,
+    "coverage_gaps": "0/25"
+  },
+  "publication_readiness": {
+    "path": "metadata/hfb338_publication_readiness_audit_after_icou4_coverage.json",
+    "total_cases": 40,
+    "publication_ready_cases": 5,
+    "blocked_cases": 35,
+    "hfb108_impact": "still-blocked"
+  },
+  "decision": {
+    "status": "accepted-non-promotion-evidence",
+    "support_tier": "branch-specific-gpu-audit-required",
+    "stable_core_change": "none",
+    "promotion": "no-default-promotion",
+    "next_required_step": "Localize the Cr50 icou=-4 row-tail/iteration-count divergence before any icou=-4 promotion attempt. The likely owner is not final observable/component arithmetic; it is the near-floor fixed-point/stop-window trajectory under Coulomb-Gaussian device field/expect and GPU Broyden."
+  }
+}
