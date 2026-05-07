@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-329",
-  "updated_utc": "2026-05-07T04:48:37Z",
+  "latest_issue": "HFB-330",
+  "updated_utc": "2026-05-07T04:55:31Z",
+  "latest_hfb330_evidence": {
+    "metadata": "metadata/hfb330_phase2_compact_repeats.json",
+    "classification": "HFB-330 records same-source repeat evidence for the HFB-329 compact phase2 candidate; compact is consistently faster in phase2/device buckets and wins the paired Pb208 wall run, but remains default-off.",
+    "summary": "HFB-330 makes no source change. After a forced rebuild of the committed HFB-329 source (`61.03 s`), two paired Cr50 repeats and one paired Pb208 repeat compare `HFBTHO_HFB329_PHASE2_COMPACT=1` against same-source default-off. All runs are strict-row clean with energy diff `0` and sustained GPU. Cr50 compact repeats improve phase2/device buckets (`0.533195,0.541901 s` phase2 versus default `0.575612,0.576712 s`; device `0.626749,0.637672 s` versus `0.671475,0.672288 s`) but wall is mixed (`7.6,7.9 s` compact versus `7.7,7.5 s` default). The paired Pb208 repeat is stronger: compact improves phase2 `5.393060 s` versus default `6.443272 s`, device path `5.924648 s` versus `6.983965 s`, kernel enqueue `6.024 s` versus `6.999 s`, gamdel/Gogny `6.141 s` versus `7.117 s`, and elapsed `19.0 s` versus `20.4 s`. This upgrades HFB-329 to a repeat-worthy default-off candidate, but not a default promotion; at least one more Pb208 paired repeat, explicit transfer metadata accounting, and promotion-gate policy are still required."
+  },
   "latest_hfb329_evidence": {
     "metadata": "metadata/hfb329_phase2_compact_candidate.json",
     "classification": "HFB-329 implements a default-off compact phase2 active-consumer candidate that is physics-clean and faster in the phase2/device buckets, but not yet an end-to-end default promotion.",

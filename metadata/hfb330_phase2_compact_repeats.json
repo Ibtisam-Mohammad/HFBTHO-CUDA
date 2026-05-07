@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-330",
+  "updated_utc": "2026-05-07T04:55:31Z",
+  "classification": "same-source-repeat-evidence-for-default-off-hfb329-phase2-compaction",
+  "question": "Does the HFB-329 compact active-consumer phase2 path remain physics-clean and repeatably improve phase2 buckets versus the same-source default-off path?",
+  "source_change": {
+    "status": "none",
+    "summary": "HFB-330 is an evidence-only checkpoint on top of commit 86e5f3f. No solver source changes are introduced."
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'HFB330_FORCE_REBUILD_HFB329_SOURCE_WALL_SEC %e' make -B -C code/src all USE_GPU=1",
+    "wall_sec": 61.03,
+    "status": "pass",
+    "note": "Forced rebuild was required because restoring the tracked executable can leave a fresh timestamp on stale binary contents. The build emitted only pre-existing unused-variable warnings."
+  },
+  "cr50_pair_repeats": {
+    "compact_r1": {
+      "root": "audit_runs/hfb330_cr50_compact_r1_20260507",
+      "rows": "29/29",
+      "energy_diff": 0.0,
+      "elapsed_sec": 7.6,
+      "command_wall_sec": 10.11,
+      "gpu_shape": "sustained",
+      "setup_total_active": 1333,
+      "setup_square_slots": 2205225,
+      "phase2_sec": 0.533195,
+      "device_path_sec": 0.626749,
+      "kernel_enqueue_sec": 0.665,
+      "gamdel_gogny_sec": 0.705,
+      "hfbdiag_driver_sec": 3.952,
+      "expect_driver_sec": 0.692
+    },
+    "default_r1": {
+      "root": "audit_runs/hfb330_cr50_default_r1_20260507",
+      "rows": "29/29",
+      "energy_diff": 0.0,
+      "elapsed_sec": 7.7,
+      "command_wall_sec": 10.19,
+      "gpu_shape": "sustained",
+      "phase2_sec": 0.575612,
+      "device_path_sec": 0.671475,
+      "kernel_enqueue_sec": 0.719,
+      "gamdel_gogny_sec": 0.763,
+      "hfbdiag_driver_sec": 4.15,
+      "expect_driver_sec": 0.699
+    },
+    "compact_r2": {
+      "root": "audit_runs/hfb330_cr50_compact_r2_20260507",
+      "rows": "29/29",
+      "energy_diff": 0.0,
+      "elapsed_sec": 7.9,
+      "command_wall_sec": 10.45,
+      "gpu_shape": "sustained",
+      "setup_total_active": 1333,
+      "setup_square_slots": 2205225,
+      "phase2_sec": 0.541901,
+      "device_path_sec": 0.637672,
+      "kernel_enqueue_sec": 0.685,
+      "gamdel_gogny_sec": 0.734,
+      "hfbdiag_driver_sec": 4.326,
+      "expect_driver_sec": 0.754
+    },
+    "default_r2": {
+      "root": "audit_runs/hfb330_cr50_default_r2_20260507",
+      "rows": "29/29",
+      "energy_diff": 0.0,
+      "elapsed_sec": 7.5,
+      "command_wall_sec": 10.2,
+      "gpu_shape": "sustained",
+      "phase2_sec": 0.576712,
+      "device_path_sec": 0.672288,
+      "kernel_enqueue_sec": 0.713,
+      "gamdel_gogny_sec": 0.759,
+      "hfbdiag_driver_sec": 3.887,
+      "expect_driver_sec": 0.742
+    },
+    "interpretation": "Cr50 repeats are strict-row clean and compact consistently improves the Gogny phase2/device buckets, but small-case elapsed remains mixed because HFBdiag/driver noise is comparable to the kernel savings."
+  },
+  "pb208_pair_repeat": {
+    "compact_r1": {
+      "root": "audit_runs/hfb330_pb208_compact_r1_20260507",
+      "rows": "39/39",
+      "energy_diff": 0.0,
+      "elapsed_sec": 19.0,
+      "command_wall_sec": 21.29,
+      "gpu_shape": "sustained",
+      "setup_total_active": 6951,
+      "setup_square_slots": 34987225,
+      "phase2_sec": 5.39306,
+      "device_path_sec": 5.924648,
+      "kernel_enqueue_sec": 6.024,
+      "gamdel_gogny_sec": 6.141,
+      "hfbdiag_driver_sec": 6.373,
+      "expect_driver_sec": 1.848
+    },
+    "default_r1": {
+      "root": "audit_runs/hfb330_pb208_default_r1_20260507",
+      "rows": "39/39",
+      "energy_diff": 0.0,
+      "elapsed_sec": 20.4,
+      "command_wall_sec": 23.0,
+      "gpu_shape": "sustained",
+      "phase2_sec": 6.443272,
+      "device_path_sec": 6.983965,
+      "kernel_enqueue_sec": 6.999,
+      "gamdel_gogny_sec": 7.117,
+      "hfbdiag_driver_sec": 6.645,
+      "expect_driver_sec": 1.832
+    },
+    "interpretation": "The paired Pb208 repeat is strict-row clean and favors compact in both phase2/device buckets and elapsed time, unlike the earlier single HFB-329 Pb208 run where unrelated HFBdiag/driver movement masked the kernel win."
+  },
+  "aggregate_interpretation": {
+    "physics": "All HFB-330 compact and default-off repeats are strict-row clean with zero final-energy difference and sustained GPU use.",
+    "phase2": "Compact consistently improves the measured Gogny phase2/device path in Cr50 and Pb208 same-source comparisons.",
+    "wall_time": "Pb208 paired wall time favors compact, but Cr50 wall time is mixed and the evidence set is still too small for default promotion.",
+    "status": "HFB-329 remains default-off, but HFB-330 upgrades it from a one-off candidate to a repeat-worthy candidate for broader serialized gates."
+  },
+  "decision": {
+    "promotion": "continue-default-off-repeat-gating",
+    "next_required_steps": [
+      "Run at least one more Pb208 compact/default paired repeat to confirm the large-case wall-time win.",
+      "If large-case repeats stay positive, add a promotion-gate report that compares compact versus same-source default-off on phase2, device path, elapsed, transfer, and strict rows.",
+      "Keep HFB-108 blocked until compact evidence is repeated, transfer metadata accounting is explicit, and support-tier/default policy is updated."
+    ],
+    "hfb108_impact": "Still blocked. HFB-330 is repeat evidence for a default-off candidate, not publication readiness."
+  }
+}
