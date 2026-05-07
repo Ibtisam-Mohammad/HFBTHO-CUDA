@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-332",
+  "updated_utc": "2026-05-07T05:10:32Z",
+  "classification": "existing-default-off-path-composition-achieves-fast-low-d2h-pb208-coulomb-gaussian",
+  "question": "Can the HFB-329 compact phase2 path compose with the HFB-311/HFB-312 Coulomb-Gaussian expect/field takeover path to keep Pb208 physics exact, recover HFB-312's low-D2H residency, and avoid HFB-312's slowdown?",
+  "source_change": {
+    "status": "none",
+    "summary": "HFB-332 introduces no solver source change. It composes existing default-off switches: HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER=1, HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1, HFBTHO_HFB329_PHASE2_COMPACT=1, and HFBTHO_HFB314_TIMING_PROFILE=1."
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'HFB332_FORCE_REBUILD_SOURCE_WALL_SEC %e' make -B -C code/src all USE_GPU=1",
+    "wall_sec": 60.03,
+    "status": "pass",
+    "note": "Build emitted only the known pre-existing CUDA unused-variable warnings. Force rebuild remains required before timing evidence because restoring code/src/hfbtho_gpu can leave a stale tracked executable."
+  },
+  "runs": {
+    "r1": {
+      "root": "audit_runs/hfb332_pb208_field_expect_phase2_compact_probe_20260507",
+      "rows": "39/39",
+      "energy_diff": 0.0,
+      "elapsed_sec": 18.5,
+      "command_wall_sec": 21.01,
+      "gpu_shape": "sustained",
+      "gpu_samples": 18,
+      "gpu_mean_util_pct": 65.9,
+      "gpu_max_util_pct": 91.0,
+      "gpu_max_mem_mib": 4665,
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 0.608,
+      "transfer_time_sec": 0.011,
+      "phase2_sec": 5.374459,
+      "device_path_sec": 5.901362,
+      "kernel_enqueue_sec": 5.947,
+      "gamdel_gogny_sec": 6.058,
+      "gamdel_driver_sec": 6.757,
+      "hfbdiag_driver_sec": 6.149,
+      "expect_driver_sec": 1.652,
+      "field_driver_sec": 0.025,
+      "field_gpu_total_sec": 0.013
+    },
+    "r2": {
+      "root": "audit_runs/hfb332_pb208_field_expect_phase2_compact_r2_20260507",
+      "rows": "39/39",
+      "energy_diff": 0.0,
+      "elapsed_sec": 19.1,
+      "command_wall_sec": 21.79,
+      "gpu_shape": "sustained",
+      "gpu_samples": 19,
+      "gpu_mean_util_pct": 68.5,
+      "gpu_max_util_pct": 91.0,
+      "gpu_max_mem_mib": 4678,
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 0.625,
+      "transfer_time_sec": 0.01,
+      "phase2_sec": 5.429672,
+      "device_path_sec": 5.958512,
+      "kernel_enqueue_sec": 6.05,
+      "gamdel_gogny_sec": 6.156,
+      "gamdel_driver_sec": 6.823,
+      "hfbdiag_driver_sec": 6.734,
+      "expect_driver_sec": 1.661,
+      "field_driver_sec": 0.031,
+      "field_gpu_total_sec": 0.015
+    }
+  },
+  "comparisons": {
+    "versus_hfb331_same_source_default_r2": {
+      "baseline_root": "audit_runs/hfb331_pb208_default_r2_rebuilt_20260507",
+      "baseline_elapsed_sec": 19.9,
+      "candidate_elapsed_sec_values": [
+        18.5,
+        19.1
+      ],
+      "candidate_elapsed_sec_median": 18.8,
+      "baseline_transfer_total_mib": 11.597,
+      "candidate_transfer_total_mib_median": 1.13,
+      "baseline_d2h_mib": 11.092,
+      "candidate_d2h_mib_values": [
+        0.608,
+        0.625
+      ],
+      "phase2_comparison": "The combined r1 phase2 bucket stays compact-fast at 5.374459 s versus HFB331 default r2 6.294970 s.",
+      "gate": "metadata/hfb332_pb208_field_expect_compact_gate_vs_default.tsv",
+      "gate_decision": "reject",
+      "gate_interpretation": "The gate passes physics, residency, performance, telemetry, and reference checks with speedup 1.059 and candidate median 18.8 s, but rejects default promotion because Pb208 icou=-4 remains branch-specific-gpu-audit-required."
+    },
+    "versus_hfb312_resident_path": {
+      "baseline_root": "audit_runs/hfb312_pb208_icou_m4_field_expect_repeat2_20260507/repeat_02",
+      "baseline_elapsed_sec": 26.5,
+      "candidate_elapsed_sec_median": 18.8,
+      "baseline_d2h_mib": 0.611,
+      "candidate_d2h_mib_values": [
+        0.608,
+        0.625
+      ],
+      "gate": "metadata/hfb332_pb208_field_expect_compact_gate_vs_hfb312.tsv",
+      "gate_decision": "reject",
+      "gate_interpretation": "The gate passes physics, performance, telemetry, and reference checks with speedup 1.410, but rejects default promotion for the same branch-specific support-tier reason."
+    },
+    "versus_hfb331_compact_only_r2": {
+      "baseline_root": "audit_runs/hfb331_pb208_compact_r2_rebuilt_20260507",
+      "baseline_elapsed_sec": 18.7,
+      "candidate_elapsed_sec_values": [
+        18.5,
+        19.1
+      ],
+      "baseline_d2h_mib": 11.082,
+      "candidate_d2h_mib_values": [
+        0.608,
+        0.625
+      ],
+      "interpretation": "The combined path is timing-comparable to compact-only while removing the repeated density-family D2H. It should be treated as the more physically publishable residency direction even though it still needs support-tier and metadata-transfer policy before default promotion."
+    }
+  },
+  "transfer_residency": {
+    "density_family_d2h": "removed",
+    "remaining_d2h_labels": [
+      "hfbdiag.alast_last_bound_metadata",
+      "gamdel.brout_no_mixing"
+    ],
+    "remaining_h2d_labels": [
+      "gamdel.brout_cpu_fallback",
+      "gamdel.brin_cpu_mix",
+      "state.*",
+      "hfbdiag.Kpwi/Kqp"
+    ],
+    "note": "This is the first repeated Pb208 icou=-4 evidence in the current sequence that is both compact-fast and low-D2H. Compact setup metadata copies remain outside transfer_summary.tsv and still need audit visibility or removal."
+  },
+  "decision": {
+    "physics": "pass",
+    "strict_rows": "pass",
+    "performance": "pass versus HFB331 default and HFB312 resident path; comparable to HFB331 compact-only",
+    "residency": "pass for removing repeated density-family D2H versus mirror-heavy default/compact-only paths",
+    "promotion": "reject",
+    "reason": "The composed path is default-off and Pb208 icou=-4 remains branch-specific-gpu-audit-required. It is strong branch-local residency/performance evidence, not HFB-108 publication readiness.",
+    "next_required_steps": [
+      "Make HFB329 compact setup metadata copies audit-visible or remove that CPU-built metadata boundary.",
+      "Run a repeated gate with the composed path using the official repeat runner rather than manually paired summaries.",
+      "Decide whether this composed path should become the scoped branch-local candidate for Coulomb-Gaussian icou=-4, then broaden only to additional icou=-4 references before any support-tier promotion discussion."
+    ]
+  }
+}

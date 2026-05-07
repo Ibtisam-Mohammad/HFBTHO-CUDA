@@ -1,8 +1,17 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-331",
-  "updated_utc": "2026-05-07T05:05:08Z",
+  "latest_issue": "HFB-332",
+  "updated_utc": "2026-05-07T05:10:32Z",
+  "latest_hfb332_evidence": {
+    "metadata": "metadata/hfb332_pb208_field_expect_compact_composition.json",
+    "gates": [
+      "metadata/hfb332_pb208_field_expect_compact_gate_vs_default.tsv",
+      "metadata/hfb332_pb208_field_expect_compact_gate_vs_hfb312.tsv"
+    ],
+    "classification": "HFB-332 composes existing default-off Coulomb-Gaussian expect/field takeover with HFB-329 compact phase2 and achieves repeated Pb208 strict-row-clean low-D2H performance.",
+    "summary": "HFB-332 makes no source change. It force rebuilt the source in `60.03 s`, then composed `HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER=1`, `HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1`, `HFBTHO_HFB329_PHASE2_COMPACT=1`, and `HFBTHO_HFB314_TIMING_PROFILE=1` on Pb208 `icou=-4`. Two serialized runs are strict-row clean (`39/39`, energy diff `0`, sustained GPU) with elapsed `18.5,19.1 s`, H2D `0.505 MiB`, and D2H `0.608,0.625 MiB`; the repeated density-family D2H is removed while phase2 stays compact-fast (`5.374459,5.429672 s`). The gate versus HFB-331 default passes physics, residency, performance, telemetry, and reference checks with speedup `1.059`, median `18.8 s`, and total transfer `1.130 MiB` versus baseline `11.597 MiB`, but rejects default promotion because Pb208 `icou=-4` remains `branch-specific-gpu-audit-required`. The gate versus the older HFB-312 resident path passes performance with speedup `1.410`, showing compact phase2 repairs HFB-312's slowdown. HFB-108 remains blocked; next work is audit/removal of compact setup metadata copies and broader branch-local icou=-4 coverage policy."
+  },
   "latest_hfb331_evidence": {
     "metadata": "metadata/hfb331_pb208_phase2_compact_gate.json",
     "gate": "metadata/hfb331_pb208_phase2_compact_candidate_gate.tsv",
