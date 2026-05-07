@@ -120,6 +120,18 @@ STREAM4_BALANCED_ENV = (
     ("HFBTHO_HFBDIAG_BATCH_QUEUE_ALL", "1"),
     ("HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE", "1"),
 )
+ICOUP2_FINAL_EXPECT_ENV = (
+    ("HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER", "1"),
+    ("HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER", "1"),
+    ("HFBTHO_HFB288_ICOUP2_RO_MIRROR", "1"),
+    ("HFBTHO_HFB289_ICOUP2_COULOMB_CACHE", "1"),
+    ("HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE", "1"),
+    ("HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB", "1"),
+    ("HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER", "1"),
+    ("HFBTHO_HFB298_ICOUP2_BOOTSTRAP_DEVICE_COULOMB", "1"),
+    ("HFBTHO_HFB300_ICOUP2_FINAL_EXPECT", "1"),
+    ("HFBTHO_HFB295_ICOUP2_VC_PROFILE", "1"),
+)
 
 
 DEFAULT_COVERAGE_TARGETS: tuple[CoverageTarget, ...] = (
@@ -619,6 +631,23 @@ def eligible_large_fast_combined(metadata: dict[str, str]) -> bool:
     )
 
 
+def eligible_icou2_final_expect_candidate(metadata: dict[str, str]) -> bool:
+    return (
+        normalized_force_family(metadata.get("functional", "")) == "D1S"
+        and is_even_even(metadata)
+        and is_zero_temperature(metadata)
+        and metadata.get("icou") == "2"
+        and metadata_int(metadata, "n_shells") <= 12
+        and not has_constraints(metadata)
+        and not has_blocking(metadata)
+        and not has_restart(metadata)
+        and not is_projection_like(metadata)
+        and not is_collective_or_fission(metadata)
+        and not metadata_bool(metadata, "pairing_regularization")
+        and metadata_int(metadata, "use_tmr_pairing") == 0
+    )
+
+
 def is_small_d1s_preflight_boundary(metadata: dict[str, str]) -> bool:
     return (
         normalized_force_family(metadata.get("functional", "")) == "D1S"
@@ -843,6 +872,43 @@ def resolve_campaign_plan(
             support_tier=support_tier,
             fallback_expected=stable.fallback_expected,
             fallback_reason=stable.fallback_reason if stable.fallback_expected else "",
+            planner_source="capability_resolver",
+        )
+
+    if profile == "icou2-final-expect-candidate":
+        if eligible_icou2_final_expect_candidate(metadata):
+            return PlannedRun(
+                case=case,
+                mode="gpu-audit",
+                reference_root=reference_root,
+                extra_env=append_env_unique(case.extra_env, ICOUP2_FINAL_EXPECT_ENV),
+                compare_rows=compare_rows,
+                profile=profile,
+                note="guarded HFB-300 positive-Coulomb final-expect candidate; not default promotion evidence until support tier is hardened",
+                capability_class=capability_class,
+                support_tier=support_tier,
+                fallback_expected=False,
+                fallback_reason=fallback_reason,
+                planner_source="capability_resolver",
+            )
+        stable = resolve_campaign_plan(
+            case,
+            "stable-core",
+            reference_catalog,
+            prefer_reference_catalog=prefer_reference_catalog,
+        )
+        return PlannedRun(
+            case=stable.case,
+            mode=stable.mode,
+            reference_root=stable.reference_root,
+            extra_env=stable.extra_env,
+            compare_rows=stable.compare_rows,
+            profile=profile,
+            note=f"fallback to stable-core: {stable.note}",
+            capability_class=capability_class,
+            support_tier=support_tier,
+            fallback_expected=stable.fallback_expected,
+            fallback_reason=stable.fallback_reason,
             planner_source="capability_resolver",
         )
 
@@ -2622,7 +2688,13 @@ def build_parser() -> argparse.ArgumentParser:
     campaign_parser.add_argument("--case", action="append", help="Case name to run. Repeatable. Defaults to all cases.")
     campaign_parser.add_argument(
         "--profile",
-        choices=("stable-core", "fast-large-candidate", "stream4-large-hfb-candidate", "stream4-fast-large-candidate"),
+        choices=(
+            "stable-core",
+            "fast-large-candidate",
+            "icou2-final-expect-candidate",
+            "stream4-large-hfb-candidate",
+            "stream4-fast-large-candidate",
+        ),
         default="stable-core",
         help="Central run-selection profile. Default: stable-core.",
     )

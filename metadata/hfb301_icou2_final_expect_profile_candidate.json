@@ -1,0 +1,110 @@
+{
+  "issue": "HFB-301",
+  "title": "Add planner-controlled small-D1S icou=2 final-expect candidate profile",
+  "date_utc": "2026-05-07",
+  "classification": "The HFB-300 positive-Coulomb final-expect candidate is now reproducible through a central campaign profile for eligible small even-even zero-temperature D1S icou=2 cases, with planner-controlled repeat evidence passing physics, residency, performance, and telemetry gates. It remains branch-specific and not default-promoted until the support tier is explicitly hardened.",
+  "purpose": "Replace the manual environment-variable recipe for the guarded HFB-300 path with one clear planner method, so future Cr50/Ca48 positive-Coulomb audits use the same device-owned producer chain and the same capability metadata.",
+  "scope": {
+    "profile": "icou2-final-expect-candidate",
+    "eligible_envelope": "D1S, even-even, zero-temperature, icou=2, n_shells<=12, no constraints, no blocking, no restart, no projection/THO, no collective/fission workflow, no pairing regularization, no TMR pairing.",
+    "profile_mode": "gpu-audit",
+    "capability_class": "coulomb-substitution-icou2",
+    "support_tier": "branch-specific-gpu-audit-required",
+    "default_path_impact": "none",
+    "noneligible_behavior": "fall back to stable-core planning without injecting HFB-300 positive-Coulomb environment variables"
+  },
+  "source_paths_changed": [
+    "tools/gogny_truth_set.py",
+    "tools/gogny_support_matrix.json",
+    "tools/test_gogny_planner_profiles.py",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json"
+  ],
+  "profile_environment": [
+    "HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1",
+    "HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1",
+    "HFBTHO_HFB288_ICOUP2_RO_MIRROR=1",
+    "HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1",
+    "HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1",
+    "HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB=1",
+    "HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER=1",
+    "HFBTHO_HFB298_ICOUP2_BOOTSTRAP_DEVICE_COULOMB=1",
+    "HFBTHO_HFB300_ICOUP2_FINAL_EXPECT=1",
+    "HFBTHO_HFB295_ICOUP2_VC_PROFILE=1"
+  ],
+  "artifacts": {
+    "eligible_dry_run": "audit_runs/hfb301_icou2_final_expect_profile_dryrun_20260507/campaign_plan.tsv",
+    "icou1_fallback_dry_run": "audit_runs/hfb301_icou2_final_expect_profile_icou1_dryrun_20260507/campaign_plan.tsv",
+    "repeat2_campaign": "audit_runs/hfb301_icou2_final_expect_profile_repeat2_20260507",
+    "repeat2_plan": "audit_runs/hfb301_icou2_final_expect_profile_repeat2_20260507/campaign_plan.tsv",
+    "repeat2_summaries": "audit_runs/hfb301_icou2_final_expect_profile_repeat2_20260507/repeat_summaries.tsv",
+    "cr50_vs_hfb298_gate": "metadata/hfb301_cr50_icou_p2_profile_repeat2_vs_hfb298_gate.tsv",
+    "ca48_vs_hfb298_gate": "metadata/hfb301_ca48_icou_p2_profile_repeat2_vs_hfb298_gate.tsv",
+    "cr50_cpu_gate": "metadata/hfb301_cr50_icou_p2_profile_repeat2_cpu_gate.tsv",
+    "ca48_cpu_gate": "metadata/hfb301_ca48_icou_p2_profile_repeat2_cpu_gate.tsv"
+  },
+  "validation_result": {
+    "planner_profile_tests": "python3 tools/test_gogny_planner_profiles.py passed",
+    "support_matrix_json": "python3 -m json.tool tools/gogny_support_matrix.json passed",
+    "repeat2_campaign_wall_sec": 30.12,
+    "marker_scan": "No field.coulomb.cou, D2H:densit, H2D:expect.coulomb, CUDA Error, STOP, NaN, Traceback, fatal, FATAL, or error markers were found in the planner-controlled repeat logs.",
+    "cr50": {
+      "case": "cr50_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors in both repeats",
+      "strict_rows": "26/26 in both repeats",
+      "elapsed_sec_values": [
+        7.2,
+        7.3
+      ],
+      "elapsed_sec_median": 7.25,
+      "energy_diff": "0,0",
+      "final_observable_max_abs_diff_vs_cpu": 8.554935e-10,
+      "component_energy_diff": 0.0,
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049,
+      "total_transfer_mib": 0.208,
+      "gpu_shape_values": [
+        "sustained",
+        "bursty"
+      ],
+      "hfb298_speedup_repeat_gate": 2.152,
+      "cpu_speedup_repeat_gate": 1.559,
+      "gate_decision": "reject only because support_tier remains branch-specific-gpu-audit-required"
+    },
+    "ca48": {
+      "case": "ca48_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors in both repeats",
+      "strict_rows": "34/34 in both repeats",
+      "elapsed_sec_values": [
+        5.5,
+        5.5
+      ],
+      "elapsed_sec_median": 5.5,
+      "energy_diff": "0,0",
+      "final_observable_max_abs_diff_vs_cpu": 9.379164e-11,
+      "component_energy_diff": 0.0,
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.13,
+      "total_transfer_mib": 0.289,
+      "gpu_shape_values": [
+        "sustained",
+        "bursty"
+      ],
+      "hfb298_speedup_repeat_gate": 2.455,
+      "cpu_speedup_repeat_gate": 2.164,
+      "gate_decision": "reject only because support_tier remains branch-specific-gpu-audit-required"
+    }
+  },
+  "decision": {
+    "accepted": true,
+    "accepted_as": "planner-controlled branch-local candidate profile",
+    "not_accepted_as": [
+      "default GPU promotion",
+      "all-Gogny publication readiness",
+      "icou=1 repair",
+      "negative-Coulomb or Gaussian-Coulomb promotion",
+      "support-tier hardening"
+    ],
+    "next_step": "Decide whether the exact small even-even zero-temperature D1S icou=2 envelope can be promoted to a branch-limited support tier, then rerun promotion gates under that support classification. Do not generalize to icou=1 or other variants."
+  }
+}

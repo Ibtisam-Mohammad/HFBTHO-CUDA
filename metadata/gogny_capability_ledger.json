@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-300",
-  "updated_utc": "2026-05-07T01:45:00Z",
+  "latest_issue": "HFB-301",
+  "updated_utc": "2026-05-07T02:15:00Z",
+  "latest_hfb301_evidence": {
+    "metadata": "metadata/hfb301_icou2_final_expect_profile_candidate.json",
+    "classification": "The HFB-300 positive-Coulomb final-expect candidate is now reproducible through a central campaign profile for eligible small even-even zero-temperature D1S icou=2 cases, with planner-controlled repeat evidence passing physics, residency, performance, and telemetry gates. It remains branch-specific and not default-promoted until the support tier is explicitly hardened.",
+    "summary": "HFB-301 adds the `icou2-final-expect-candidate` campaign profile, injecting the exact HFB-286/HFB-288/HFB-289/HFB-290/HFB-291/HFB-294/HFB-298/HFB-300 guarded device chain plus HFB-295 profiling only for eligible small even-even zero-temperature D1S `icou=2` cases. Noneligible cases, including `icou=1`, fall back to stable-core without HFB-300 environment injection. Planner tests pass, dry runs show Cr50/Ca48 receive the intended chain while `icou=1` does not, and a serialized repeat-2 profile campaign reproduces the HFB-300 result: Cr50 remains solver-clean and strict-row clean (`26/26` both) with final/component agreement (`8.555e-10`, component diff `0`), total transfer `0.208 MiB`, and median `7.25 s` (`2.152x` versus HFB-298, `1.559x` versus CPU); Ca48 remains solver-clean and strict-row clean (`34/34` both) with final/component agreement (`9.379e-11`, component diff `0`), total transfer `0.289 MiB`, and median `5.50 s` (`2.455x` versus HFB-298, `2.164x` versus CPU). Marker scans are clean. Promotion gates still reject only because the support tier is `branch-specific-gpu-audit-required`, so the next step is an explicit branch-limited support-tier/default-policy decision, not more manual environment runs."
+  },
   "latest_hfb300_evidence": {
     "metadata": "metadata/hfb300_icou_p2_final_expect_candidate.json",
     "classification": "Default-off final-expect takeover removes the final/reporting density mirrors for guarded small-D1S icou=2 and produces repeat-stable speedups versus both HFB-298 and CPU on Cr50/Ca48, but remains manual-run and not yet default-promoted.",
