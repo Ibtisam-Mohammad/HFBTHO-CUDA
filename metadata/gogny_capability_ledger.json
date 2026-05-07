@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-296",
-  "updated_utc": "2026-05-07T00:42:00Z",
+  "latest_issue": "HFB-297",
+  "updated_utc": "2026-05-07T00:50:00Z",
+  "latest_hfb297_evidence": {
+    "metadata": "metadata/hfb297_ca48_icou_p2_second_reference.json",
+    "classification": "Ca48 D1S N08 icou=2 broadens the HFB-294/HFB-296 positive-Coulomb device path beyond Cr50 with clean physics and low transfer, but remains slower than CPU and unpromotable",
+    "summary": "HFB-297 adds `ca48_d1s_n08_icou_p2` as a second small even-even zero-temperature D1S positive-Coulomb reference candidate in the broad manifest and reference catalog. The CPU baseline is solver-clean (`34` normalized rows, `ehfb=-423.767233`, `11.9 s`). The guarded GPU takeover composes the HFB-288/HFB-286/HFB-289/HFB-290/HFB-291/HFB-294 path with the HFB-296 optimized `vc` builder and remains solver-clean, strict-row clean (`34/34`), final-energy clean (`energy_diff=0`), final-observable/component clean (`overall_max_abs_diff_vs_cpu=9.379e-11`, component diff `0`), and marker-clean. Transfer stays small at `H2D/D2H=0.171/0.667 MiB` (`0.838 MiB` total), and profiling reports `vc_build_kernel=0.103652 s` with all 32 matvec kernels totaling `0.004430 s`. The CPU promotion gate correctly rejects because the candidate is manual-run and slower (`14.2 s` versus `11.9 s`, speedup `0.838`). This broadens physics evidence for the icou=2 device-Coulomb chain but does not change default behavior, support tier, speed claims, or HFB-108 publication status."
+  },
   "latest_hfb296_evidence": {
     "metadata": "metadata/hfb296_icou_p2_legendre_precompute_profile.json",
     "classification": "icou=2 GPU-vc builder profiling and Legendre-factor precompute reduce the one-time vc-build kernel cost while preserving CPU-matrix and final physics, but repeated timing remains unpromotable",

@@ -1,0 +1,85 @@
+{
+  "issue": "HFB-297",
+  "title": "Add and validate a second small-D1S icou=2 positive-Coulomb reference candidate",
+  "date_utc": "2026-05-07",
+  "classification": "Ca48 D1S N08 icou=2 broadens the HFB-294/HFB-296 positive-Coulomb device path beyond Cr50 with clean physics and low transfer, but remains slower than CPU and unpromotable",
+  "purpose": "Test whether the optimized HFB-294 positive-Coulomb GPU-vc takeover is a Cr50-only accident or also works for a second small even-even D1S nucleus in the same guarded envelope.",
+  "new_case": {
+    "name": "ca48_d1s_n08_icou_p2",
+    "namelist": "data/hfbtho_NAMELIST_Ca48_N08_gogny_icou_p2.dat",
+    "manifest": "tools/gogny_truth_set_broad_matrix_manifest.json",
+    "reference_catalog": "tools/gogny_reference_catalog.json",
+    "nucleus": "Ca48",
+    "functional": "D1S",
+    "n_shells": 8,
+    "icou": 2,
+    "temperature": 0.0,
+    "constraints": "none",
+    "blocking": "none",
+    "restart": "none"
+  },
+  "commands": {
+    "cpu_baseline": "/usr/bin/time -f 'HFB297_CA48_ICOUP2_CPU_WALL_SEC %e' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case ca48_d1s_n08_icou_p2 --mode cpu-gogny --output-root audit_runs/hfb297_ca48_icou_p2_cpu_20260507 --timeout-sec 300",
+    "gpu_takeover": "/usr/bin/time -f 'HFB297_CA48_ICOUP2_GPU_TAKEOVER_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb297-ca48-icou-p2-gpu-takeover -- env HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1 HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1 HFBTHO_HFB288_ICOUP2_RO_MIRROR=1 HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1 HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1 HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB=1 HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER=1 HFBTHO_HFB295_ICOUP2_VC_PROFILE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case ca48_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb297_ca48_icou_p2_cpu_20260507/cpu-gogny --output-root audit_runs/hfb297_ca48_icou_p2_gpu_takeover_20260507 --timeout-sec 300",
+    "cpu_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb297_ca48_icou_p2_cpu_20260507/suite_summary.tsv --candidate-summary audit_runs/hfb297_ca48_icou_p2_gpu_takeover_20260507/suite_summary.tsv --case ca48_d1s_n08_icou_p2 --baseline-is-reference --residency-policy none --min-speedup 0.0 --output metadata/hfb297_ca48_icou_p2_gpu_takeover_cpu_gate.tsv",
+    "observable_compare": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb297_ca48_icou_p2_cpu_20260507/cpu-gogny/ca48_d1s_n08_icou_p2/thoout.dat --run gpu=audit_runs/hfb297_ca48_icou_p2_gpu_takeover_20260507/gpu-audit/ca48_d1s_n08_icou_p2/thoout.dat",
+    "marker_scan": "rg -ni \"cuda error|cusolver error|cublas|fatal|nan|infinity|\\\\binf\\\\b|GPU_FATAL|HFB293_VC_SHADOW\" audit_runs/hfb297_ca48_icou_p2_gpu_takeover_20260507/gpu-audit/ca48_d1s_n08_icou_p2/run.log audit_runs/hfb297_ca48_icou_p2_gpu_takeover_20260507/gpu-audit/ca48_d1s_n08_icou_p2/stderr.log"
+  },
+  "artifacts": {
+    "cpu_suite_summary": "audit_runs/hfb297_ca48_icou_p2_cpu_20260507/suite_summary.tsv",
+    "gpu_suite_summary": "audit_runs/hfb297_ca48_icou_p2_gpu_takeover_20260507/suite_summary.tsv",
+    "gpu_transfer_summary": "audit_runs/hfb297_ca48_icou_p2_gpu_takeover_20260507/gpu-audit/ca48_d1s_n08_icou_p2/transfer_summary.tsv",
+    "gpu_profile_summary": "audit_runs/hfb297_ca48_icou_p2_gpu_takeover_20260507/gpu-audit/ca48_d1s_n08_icou_p2/gpu_profile_summary.tsv",
+    "cpu_gate": "metadata/hfb297_ca48_icou_p2_gpu_takeover_cpu_gate.tsv"
+  },
+  "validation_result": {
+    "cpu_baseline": {
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.9,
+      "wall_sec": 11.65,
+      "energy": -423.767233,
+      "rows": "34/no_reference"
+    },
+    "gpu_takeover": {
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 14.2,
+      "wall_sec": 14.45,
+      "energy": -423.767233,
+      "energy_diff": 0.0,
+      "rows": "34/34",
+      "row_status": 0,
+      "final_observable_max_abs_diff_vs_cpu": 9.379e-11,
+      "component_energy_max_abs_diff_vs_cpu": 0.0,
+      "transfer_h2d_mib": 0.171,
+      "transfer_d2h_mib": 0.667,
+      "total_transfer_mib": 0.838,
+      "gpu_shape": "bursty",
+      "marker_scan": "clean"
+    },
+    "gpu_profile": {
+      "vc_takeover_total_wall_sec": 0.141946,
+      "vc_build_kernel_sec": 0.103652,
+      "vc_matvec_kernel_total_sec": 0.00443,
+      "matvec_count": 32
+    }
+  },
+  "promotion_gate_result": {
+    "decision": "reject",
+    "physics_gate": "pass",
+    "telemetry_gate": "pass",
+    "speedup_vs_cpu": 0.838,
+    "reason": "unpromotable_support_tier=manual-run;speedup=0.838"
+  },
+  "decision": {
+    "accepted": [
+      "Keep Ca48 D1S N08 icou=2 as a second positive-Coulomb CPU reference/candidate in the manifest and catalog.",
+      "Treat the HFB-294/HFB-296 device-Coulomb chain as physics-clean for a second small D1S icou=2 nucleus under the same guarded opt-in envelope."
+    ],
+    "not_accepted": [
+      "Do not promote icou=2 by default.",
+      "Do not claim speedup, full all-Gogny coverage, or HFB-108 readiness.",
+      "Do not generalize to icou=1, non-D1S Gogny force families, finite temperature, blocking, constraints, restart/READ, projection, or fission."
+    ]
+  },
+  "next_owner": "The next positive-Coulomb residency step is no longer second-reference discovery; it is eliminating or classifying the remaining one-shot iteration-1 field.coulomb.cou bootstrap and final/reporting density mirrors, while keeping the branch default-off until repeated timing beats CPU and capability metadata becomes promotable."
+}

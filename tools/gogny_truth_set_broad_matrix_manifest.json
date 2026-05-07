@@ -136,6 +136,13 @@
       "timeout_sec": 600
     },
     {
+      "name": "ca48_d1s_n08_icou_p2",
+      "namelist": "../data/hfbtho_NAMELIST_Ca48_N08_gogny_icou_p2.dat",
+      "description": "Ca48 D1S Coulomb substitution icou=2 second-reference candidate",
+      "tags": ["even-even", "zero-temp", "coulomb-substitution", "small", "second-reference"],
+      "timeout_sec": 600
+    },
+    {
       "name": "cr50_n08_pnp",
       "namelist": "../data/hfbtho_NAMELIST_Cr50_N08_pnp.dat",
       "description": "Cr50 particle-number projection case",
