@@ -334,11 +334,24 @@ __global__ void k_phase2_gamma(
     int* d_ib_zrls, int* d_id, int* d_ia,
     int* d_nz, int* d_nr, int* d_nl, int* d_ns, int* d_allibro,
     int za, int zc,
-    long long max_vr_idx
+    long long max_vr_idx,
+    int compact_mode, int active_offset, int active_count,
+    int* d_active_ita, int* d_active_itc
 ) {
     int ig = blockIdx.x * blockDim.x + threadIdx.x;
-    int ita = blockIdx.y + 1;
-    int itc = blockIdx.z + 1;
+    int ita;
+    int itc;
+
+    if (compact_mode) {
+        int active_idx = blockIdx.y;
+        if (d_active_ita == NULL || d_active_itc == NULL || active_idx >= active_count) return;
+        int list_idx = active_offset + active_idx;
+        ita = d_active_ita[list_idx];
+        itc = d_active_itc[list_idx];
+    } else {
+        ita = blockIdx.y + 1;
+        itc = blockIdx.z + 1;
+    }
 
     if (ig >= n_g_all || ita > ntx || itc > ita) return;
 
@@ -627,6 +640,24 @@ static int gogny_force_count_cached = 0;
 static int gogny_coulomb_count_cached = 0;
 static int hfb314_gogny_profile_env_initialized = 0;
 static int hfb314_gogny_profile_env_enabled = 0;
+static int hfb329_phase2_compact_env_initialized = 0;
+static int hfb329_phase2_compact_env_enabled = 0;
+static int* d_gogny_phase2_active_ita_cached = NULL;
+static int* d_gogny_phase2_active_itc_cached = NULL;
+static int* h_gogny_phase2_pair_offsets_cached = NULL;
+static int* h_gogny_phase2_pair_counts_cached = NULL;
+static int gogny_phase2_compact_ntx_cached = -1;
+static int gogny_phase2_compact_nzx_cached = -1;
+static int gogny_phase2_compact_nbx_cached = -1;
+static int gogny_phase2_compact_cutoff_cached = -1;
+static int gogny_phase2_compact_map_zmax_cached = -1;
+static int gogny_phase2_compact_map_rmax_cached = -1;
+static int gogny_phase2_compact_map_lmax_cached = -1;
+static const int* gogny_phase2_compact_d_nz_cached = NULL;
+static const int* gogny_phase2_compact_d_nr_cached = NULL;
+static const int* gogny_phase2_compact_d_nl_cached = NULL;
+static const int* gogny_phase2_compact_d_ns_cached = NULL;
+static const int* gogny_phase2_compact_d_ib_zrls_cached = NULL;
 static cudaEvent_t* gogny_memset_start_events = NULL;
 static cudaEvent_t* gogny_memset_end_events = NULL;
 static cudaEvent_t* gogny_phase1_start_events = NULL;
@@ -644,6 +675,15 @@ static int hfb314_gogny_profile_enabled() {
         hfb314_gogny_profile_env_initialized = 1;
     }
     return hfb314_gogny_profile_env_enabled;
+}
+
+static int hfb329_phase2_compact_enabled() {
+    if (!hfb329_phase2_compact_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB329_PHASE2_COMPACT");
+        hfb329_phase2_compact_env_enabled = (env != NULL && env[0] != '\0' && env[0] != '0');
+        hfb329_phase2_compact_env_initialized = 1;
+    }
+    return hfb329_phase2_compact_env_enabled;
 }
 
 static void hfb314_gogny_profile_report(const char* label, int iteration, int pairs, double seconds) {
@@ -666,6 +706,219 @@ static void free_gogny_force_cache() {
     d_gogny_V_coul_cached = NULL;
     gogny_force_count_cached = 0;
     gogny_coulomb_count_cached = 0;
+}
+
+static void free_gogny_phase2_compact_cache() {
+    if (d_gogny_phase2_active_ita_cached != NULL) cudaFree(d_gogny_phase2_active_ita_cached);
+    if (d_gogny_phase2_active_itc_cached != NULL) cudaFree(d_gogny_phase2_active_itc_cached);
+    free(h_gogny_phase2_pair_offsets_cached);
+    free(h_gogny_phase2_pair_counts_cached);
+    d_gogny_phase2_active_ita_cached = NULL;
+    d_gogny_phase2_active_itc_cached = NULL;
+    h_gogny_phase2_pair_offsets_cached = NULL;
+    h_gogny_phase2_pair_counts_cached = NULL;
+    gogny_phase2_compact_ntx_cached = -1;
+    gogny_phase2_compact_nzx_cached = -1;
+    gogny_phase2_compact_nbx_cached = -1;
+    gogny_phase2_compact_cutoff_cached = -1;
+    gogny_phase2_compact_map_zmax_cached = -1;
+    gogny_phase2_compact_map_rmax_cached = -1;
+    gogny_phase2_compact_map_lmax_cached = -1;
+    gogny_phase2_compact_d_nz_cached = NULL;
+    gogny_phase2_compact_d_nr_cached = NULL;
+    gogny_phase2_compact_d_nl_cached = NULL;
+    gogny_phase2_compact_d_ns_cached = NULL;
+    gogny_phase2_compact_d_ib_zrls_cached = NULL;
+}
+
+static int hfb329_host_ib_zrls(
+    int z, int r, int l, int s_idx,
+    int map_zmax, int map_rmax, int map_lmax,
+    const int* h_ib_zrls
+) {
+    if (z < 0 || z > map_zmax || r < 0 || r > map_rmax ||
+        l < 0 || l > map_lmax || s_idx < 0 || s_idx > 1 ||
+        h_ib_zrls == NULL) {
+        return 0;
+    }
+    long long idx = (long long)z +
+                    (long long)(map_zmax + 1) *
+                    ((long long)r +
+                     (long long)(map_rmax + 1) *
+                     ((long long)l + (long long)(map_lmax + 1) * (long long)s_idx));
+    return h_ib_zrls[idx];
+}
+
+static int ensure_gogny_phase2_compact_cache(
+    int ntx, int nzx, int nbx, int map_zmax, int map_rmax, int map_lmax,
+    int n_rlx_cutoff,
+    int* d_nz, int* d_nr, int* d_nl, int* d_ns, int* d_ib_zrls
+) {
+    int n_z_dim = nzx + 1;
+    int n_z_pairs = n_z_dim * n_z_dim;
+    int map_size = (map_zmax + 1) * (map_rmax + 1) * (map_lmax + 1) * 2;
+    if (ntx <= 0 || nzx < 0 || nbx <= 0 || map_size <= 0 ||
+        d_nz == NULL || d_nr == NULL || d_nl == NULL || d_ns == NULL || d_ib_zrls == NULL) {
+        return 0;
+    }
+    if (d_gogny_phase2_active_ita_cached != NULL &&
+        d_gogny_phase2_active_itc_cached != NULL &&
+        h_gogny_phase2_pair_offsets_cached != NULL &&
+        h_gogny_phase2_pair_counts_cached != NULL &&
+        gogny_phase2_compact_ntx_cached == ntx &&
+        gogny_phase2_compact_nzx_cached == nzx &&
+        gogny_phase2_compact_nbx_cached == nbx &&
+        gogny_phase2_compact_cutoff_cached == n_rlx_cutoff &&
+        gogny_phase2_compact_map_zmax_cached == map_zmax &&
+        gogny_phase2_compact_map_rmax_cached == map_rmax &&
+        gogny_phase2_compact_map_lmax_cached == map_lmax &&
+        gogny_phase2_compact_d_nz_cached == d_nz &&
+        gogny_phase2_compact_d_nr_cached == d_nr &&
+        gogny_phase2_compact_d_nl_cached == d_nl &&
+        gogny_phase2_compact_d_ns_cached == d_ns &&
+        gogny_phase2_compact_d_ib_zrls_cached == d_ib_zrls) {
+        return 1;
+    }
+
+    free_gogny_phase2_compact_cache();
+
+    int* h_nz = (int*)malloc((size_t)ntx * sizeof(int));
+    int* h_nr = (int*)malloc((size_t)ntx * sizeof(int));
+    int* h_nl = (int*)malloc((size_t)ntx * sizeof(int));
+    int* h_ns = (int*)malloc((size_t)ntx * sizeof(int));
+    int* h_ib_zrls = (int*)malloc((size_t)map_size * sizeof(int));
+    int* h_counts = (int*)calloc((size_t)n_z_pairs, sizeof(int));
+    int* h_offsets = (int*)calloc((size_t)n_z_pairs + 1, sizeof(int));
+    if (h_nz == NULL || h_nr == NULL || h_nl == NULL || h_ns == NULL ||
+        h_ib_zrls == NULL || h_counts == NULL || h_offsets == NULL) {
+        printf("[GPU_ERROR] HFB329 phase2 compact host allocation failed ntx=%d pairs=%d map_size=%d\n",
+               ntx, n_z_pairs, map_size);
+        free(h_nz); free(h_nr); free(h_nl); free(h_ns); free(h_ib_zrls);
+        free(h_counts); free(h_offsets);
+        return 0;
+    }
+
+    cudaError_t copy_err = cudaMemcpy(h_nz, d_nz, (size_t)ntx * sizeof(int), cudaMemcpyDeviceToHost);
+    if (copy_err == cudaSuccess) copy_err = cudaMemcpy(h_nr, d_nr, (size_t)ntx * sizeof(int), cudaMemcpyDeviceToHost);
+    if (copy_err == cudaSuccess) copy_err = cudaMemcpy(h_nl, d_nl, (size_t)ntx * sizeof(int), cudaMemcpyDeviceToHost);
+    if (copy_err == cudaSuccess) copy_err = cudaMemcpy(h_ns, d_ns, (size_t)ntx * sizeof(int), cudaMemcpyDeviceToHost);
+    if (copy_err == cudaSuccess) copy_err = cudaMemcpy(h_ib_zrls, d_ib_zrls, (size_t)map_size * sizeof(int), cudaMemcpyDeviceToHost);
+    if (copy_err != cudaSuccess) {
+        printf("[GPU_ERROR] HFB329 phase2 compact metadata copy failed err=%s\n", cudaGetErrorString(copy_err));
+        free(h_nz); free(h_nr); free(h_nl); free(h_ns); free(h_ib_zrls);
+        free(h_counts); free(h_offsets);
+        return 0;
+    }
+
+    int total_active = 0;
+    for (int ita = 1; ita <= ntx; ++ita) {
+        int za = h_nz[ita - 1];
+        int ra = h_nr[ita - 1];
+        int la = h_nl[ita - 1];
+        int sa = h_ns[ita - 1];
+        if (za < 0 || za > nzx || 2 * ra + la > n_rlx_cutoff) continue;
+        int iba = hfb329_host_ib_zrls(za, ra, la, (sa + 1) / 2,
+                                      map_zmax, map_rmax, map_lmax, h_ib_zrls);
+        if (iba < 1 || iba > nbx) continue;
+        for (int itc = 1; itc <= ita; ++itc) {
+            int zc = h_nz[itc - 1];
+            int rc = h_nr[itc - 1];
+            int lc = h_nl[itc - 1];
+            int sc = h_ns[itc - 1];
+            if (zc < 0 || zc > nzx || 2 * rc + lc > n_rlx_cutoff) continue;
+            int ibc = hfb329_host_ib_zrls(zc, rc, lc, (sc + 1) / 2,
+                                          map_zmax, map_rmax, map_lmax, h_ib_zrls);
+            if (ibc != iba) continue;
+            int pair_index = za * n_z_dim + zc;
+            h_counts[pair_index] += 1;
+            total_active += 1;
+        }
+    }
+
+    h_offsets[0] = 0;
+    for (int i = 0; i < n_z_pairs; ++i) {
+        h_offsets[i + 1] = h_offsets[i] + h_counts[i];
+    }
+
+    int active_alloc = MAX(total_active, 1);
+    int* h_active_ita = (int*)malloc((size_t)active_alloc * sizeof(int));
+    int* h_active_itc = (int*)malloc((size_t)active_alloc * sizeof(int));
+    int* h_cursor = (int*)calloc((size_t)n_z_pairs, sizeof(int));
+    if (h_active_ita == NULL || h_active_itc == NULL || h_cursor == NULL) {
+        printf("[GPU_ERROR] HFB329 phase2 compact active-list allocation failed total_active=%d\n",
+               total_active);
+        free(h_nz); free(h_nr); free(h_nl); free(h_ns); free(h_ib_zrls);
+        free(h_counts); free(h_offsets); free(h_active_ita); free(h_active_itc); free(h_cursor);
+        return 0;
+    }
+
+    for (int ita = 1; ita <= ntx; ++ita) {
+        int za = h_nz[ita - 1];
+        int ra = h_nr[ita - 1];
+        int la = h_nl[ita - 1];
+        int sa = h_ns[ita - 1];
+        if (za < 0 || za > nzx || 2 * ra + la > n_rlx_cutoff) continue;
+        int iba = hfb329_host_ib_zrls(za, ra, la, (sa + 1) / 2,
+                                      map_zmax, map_rmax, map_lmax, h_ib_zrls);
+        if (iba < 1 || iba > nbx) continue;
+        for (int itc = 1; itc <= ita; ++itc) {
+            int zc = h_nz[itc - 1];
+            int rc = h_nr[itc - 1];
+            int lc = h_nl[itc - 1];
+            int sc = h_ns[itc - 1];
+            if (zc < 0 || zc > nzx || 2 * rc + lc > n_rlx_cutoff) continue;
+            int ibc = hfb329_host_ib_zrls(zc, rc, lc, (sc + 1) / 2,
+                                          map_zmax, map_rmax, map_lmax, h_ib_zrls);
+            if (ibc != iba) continue;
+            int pair_index = za * n_z_dim + zc;
+            int pos = h_offsets[pair_index] + h_cursor[pair_index];
+            h_active_ita[pos] = ita;
+            h_active_itc[pos] = itc;
+            h_cursor[pair_index] += 1;
+        }
+    }
+
+    if (cudaMalloc(&d_gogny_phase2_active_ita_cached, (size_t)active_alloc * sizeof(int)) != cudaSuccess ||
+        cudaMalloc(&d_gogny_phase2_active_itc_cached, (size_t)active_alloc * sizeof(int)) != cudaSuccess) {
+        printf("[GPU_ERROR] HFB329 phase2 compact device allocation failed total_active=%d\n", total_active);
+        free(h_nz); free(h_nr); free(h_nl); free(h_ns); free(h_ib_zrls);
+        free(h_counts); free(h_offsets); free(h_active_ita); free(h_active_itc); free(h_cursor);
+        free_gogny_phase2_compact_cache();
+        return 0;
+    }
+    if (cudaMemcpy(d_gogny_phase2_active_ita_cached, h_active_ita, (size_t)active_alloc * sizeof(int), cudaMemcpyHostToDevice) != cudaSuccess ||
+        cudaMemcpy(d_gogny_phase2_active_itc_cached, h_active_itc, (size_t)active_alloc * sizeof(int), cudaMemcpyHostToDevice) != cudaSuccess) {
+        printf("[GPU_ERROR] HFB329 phase2 compact active-list copy failed total_active=%d\n", total_active);
+        free(h_nz); free(h_nr); free(h_nl); free(h_ns); free(h_ib_zrls);
+        free(h_counts); free(h_offsets); free(h_active_ita); free(h_active_itc); free(h_cursor);
+        free_gogny_phase2_compact_cache();
+        return 0;
+    }
+
+    h_gogny_phase2_pair_offsets_cached = h_offsets;
+    h_gogny_phase2_pair_counts_cached = h_counts;
+    gogny_phase2_compact_ntx_cached = ntx;
+    gogny_phase2_compact_nzx_cached = nzx;
+    gogny_phase2_compact_nbx_cached = nbx;
+    gogny_phase2_compact_cutoff_cached = n_rlx_cutoff;
+    gogny_phase2_compact_map_zmax_cached = map_zmax;
+    gogny_phase2_compact_map_rmax_cached = map_rmax;
+    gogny_phase2_compact_map_lmax_cached = map_lmax;
+    gogny_phase2_compact_d_nz_cached = d_nz;
+    gogny_phase2_compact_d_nr_cached = d_nr;
+    gogny_phase2_compact_d_nl_cached = d_nl;
+    gogny_phase2_compact_d_ns_cached = d_ns;
+    gogny_phase2_compact_d_ib_zrls_cached = d_ib_zrls;
+
+    printf("[HFB329_PHASE2_COMPACT_SETUP] ntx=%d nzx=%d nbx=%d n_z_pairs=%d total_active=%d square_slots=%lld active_fraction=%13.6e\n",
+           ntx, nzx, nbx, n_z_pairs, total_active,
+           (long long)n_z_pairs * (long long)ntx * (long long)ntx,
+           ((n_z_pairs > 0 && ntx > 0) ? (double)total_active / ((double)n_z_pairs * (double)ntx * (double)ntx) : 0.0));
+    fflush(stdout);
+
+    free(h_nz); free(h_nr); free(h_nl); free(h_ns); free(h_ib_zrls);
+    free(h_active_ita); free(h_active_itc); free(h_cursor);
+    return 1;
 }
 
 static void destroy_gogny_event_array(cudaEvent_t* events, int count) {
@@ -803,6 +1056,7 @@ static int ensure_gogny_force_cache(
 
 void gpu_gogny_kernel_scratch_finalize() {
     free_gogny_force_cache();
+    free_gogny_phase2_compact_cache();
     free_gogny_phase_timing_events();
 }
 
@@ -846,6 +1100,9 @@ void gpu_launch_gogny_kernel(
     int n_z_pairs = n_z_dim * n_z_dim;
     int phase_timing_ready = hfb314_gogny_profile_enabled() && ensure_gogny_phase_timing_events(n_z_pairs);
     size_t zrho_total_size = (size_t)n_g_all * (nrx+1)*(nrx+1) * 2 * 2 * (nox+2) * 6 * sizeof(double);
+    int use_phase2_compact = hfb329_phase2_compact_enabled() &&
+        ensure_gogny_phase2_compact_cache(ntx, nzx, nbx, map_zmax, map_rmax, map_lmax,
+                                          n_rlx_cutoff, d_nz, d_nr, d_nl, d_ns, d_ib_zrls);
 
     if (phase_timing_ready) cudaEventRecord(gogny_total_start_event, 0);
     for(int nzac = 1; nzac <= n_z_pairs; nzac++) {
@@ -866,7 +1123,16 @@ void gpu_launch_gogny_kernel(
             }
         }
         if (phase_timing_ready) cudaEventRecord(gogny_phase2_start_events[pair_index], 0);
-        k_phase2_gamma<<<grid_p2, block_p2>>>(nbx, ndx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax, nox, n_rlx, ntx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou, e2charg, d_V_g_coul_local, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, d_work_zrho, d_VrGogny, d_gogny_Wg_cached, d_gogny_Bg_cached, d_gogny_Hg_cached, d_gogny_Mg_cached, d_NBlock, d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns, d_allibro, za, zc, max_vr_idx);
+        if (use_phase2_compact) {
+            int active_offset = h_gogny_phase2_pair_offsets_cached[pair_index];
+            int active_count = h_gogny_phase2_pair_counts_cached[pair_index];
+            if (active_count > 0) {
+                dim3 grid_p2_compact((n_g_all + 31)/32, active_count, 1);
+                k_phase2_gamma<<<grid_p2_compact, block_p2>>>(nbx, ndx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax, nox, n_rlx, ntx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou, e2charg, d_V_g_coul_local, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, d_work_zrho, d_VrGogny, d_gogny_Wg_cached, d_gogny_Bg_cached, d_gogny_Hg_cached, d_gogny_Mg_cached, d_NBlock, d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns, d_allibro, za, zc, max_vr_idx, 1, active_offset, active_count, d_gogny_phase2_active_ita_cached, d_gogny_phase2_active_itc_cached);
+            }
+        } else {
+            k_phase2_gamma<<<grid_p2, block_p2>>>(nbx, ndx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax, nox, n_rlx, ntx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou, e2charg, d_V_g_coul_local, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, d_work_zrho, d_VrGogny, d_gogny_Wg_cached, d_gogny_Bg_cached, d_gogny_Hg_cached, d_gogny_Mg_cached, d_NBlock, d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns, d_allibro, za, zc, max_vr_idx, 0, 0, 0, NULL, NULL);
+        }
         if (phase_timing_ready) cudaEventRecord(gogny_phase2_end_events[pair_index], 0);
         if (sync_debug) {
             cudaError_t phase2_err = cudaDeviceSynchronize();

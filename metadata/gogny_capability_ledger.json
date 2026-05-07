@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-328",
-  "updated_utc": "2026-05-07T04:37:36Z",
+  "latest_issue": "HFB-329",
+  "updated_utc": "2026-05-07T04:48:37Z",
+  "latest_hfb329_evidence": {
+    "metadata": "metadata/hfb329_phase2_compact_candidate.json",
+    "classification": "HFB-329 implements a default-off compact phase2 active-consumer candidate that is physics-clean and faster in the phase2/device buckets, but not yet an end-to-end default promotion.",
+    "summary": "HFB-329 adds `HFBTHO_HFB329_PHASE2_COMPACT=1`, extending `k_phase2_gamma` with an opt-in compact mode that reads active `(ita,itc)` consumers from cached device lists built from basis metadata. The default path remains the original square launch and a Cr50 default-off smoke emits no HFB-329 setup marker while staying strict-row clean (`29/29`, energy diff `0`). ptxas on the final source reports `k_phase2_gamma` remains at `168` registers/thread with `0` stack and `0` spills, matching the HFB-323 baseline. Compact Cr50 is strict-row clean (`29/29`) and improves phase2/device/Gogny buckets versus same-source default-off (`0.579423 -> 0.558229 s`, `0.675151 -> 0.656234 s`, `0.777 -> 0.757 s`), but elapsed worsens (`8.2 -> 9.1 s`) due HFBdiag/driver noise. Compact Pb208 is strict-row clean (`39/39`) and materially improves the large phase2 path versus HFB-328 (`phase2 6.249767 -> 5.376935 s`, device path `6.778392 -> 5.919364 s`, kernel enqueue `6.838 -> 6.083 s`, gamdel/Gogny `6.941 -> 6.288 s`), but elapsed worsens in this single run (`19.2 -> 20.9 s`) because HFBdiag/driver and expect buckets move unfavorably. Keep HFB-329 default-off; next required evidence is repeated same-source wall/phase gates and trajectory/noise isolation before any promotion claim."
+  },
   "latest_hfb328_evidence": {
     "metadata": "metadata/hfb328_phase2_traversal_census.json",
     "classification": "HFB-328 adds accepted default-off phase2 traversal census telemetry and identifies compact active-consumer launch lists as the next structural Gogny phase2 target.",

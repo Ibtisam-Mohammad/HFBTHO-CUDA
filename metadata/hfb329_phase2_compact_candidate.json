@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-329",
+  "updated_utc": "2026-05-07T04:48:37Z",
+  "classification": "accepted-default-off-gogny-phase2-active-consumer-compact-candidate",
+  "question": "Can the HFB-328 active-consumer sparsity be converted into a physics-identical phase2 speedup by launching k_phase2_gamma over cached active (ita,itc) lists instead of the full square per-z-pair surface?",
+  "source_change": {
+    "status": "accepted-default-off-candidate",
+    "files_changed": [
+      "code/src/hfbtho_gpu_kernels.cu"
+    ],
+    "switch": "HFBTHO_HFB329_PHASE2_COMPACT=1",
+    "summary": [
+      "Extended k_phase2_gamma with an opt-in compact mode that reads ita/itc from cached active-consumer device lists.",
+      "Added a cached host/device active-consumer metadata builder inside gpu_launch_gogny_kernel using the same device basis metadata and host mirror of d_ib_zrls.",
+      "The default path passes compact_mode=0 and preserves the original square grid launch.",
+      "The compact path preserves the existing phase1 zrho scratch lifetime, phase2 arithmetic, output arrays, and atomics.",
+      "The setup copies tiny basis/index metadata once per cached basis from device to host and active lists back to device; this is a metadata cache, not hot-loop density or field ownership, but it is not yet represented in the transfer audit accounting."
+    ]
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'HFB329_BUILD_PHASE2_COMPACT_WALL_SEC %e' make -C code/src all USE_GPU=1",
+      "wall_sec": 5.14,
+      "status": "pass",
+      "note": "Initial build emitted the pre-existing iz_abdc warning plus two unused cache-stat warnings that were removed."
+    },
+    "warning_cleanup_build": {
+      "command": "git diff --check && /usr/bin/time -f 'HFB329_REBUILD_COMPACT_CLEAN_WARN_WALL_SEC %e' make -C code/src all USE_GPU=1",
+      "wall_sec": 4.98,
+      "status": "pass",
+      "note": "Only the pre-existing CUDA unused-variable warning for iz_abdc remains."
+    },
+    "ptxas_resource_final": {
+      "command": "/usr/bin/time -f 'HFB329_FINAL_PTXAS_PHASE2_COMPACT_WALL_SEC %e' nvcc -c code/src/hfbtho_gpu_kernels.cu -O3 -arch=sm_70 -Xcompiler -fPIC -DGOGNY_SYMMETRIES=1 -DUSE_OPENMP=0 -DUSE_GPU=1 -Xptxas -v -o /tmp/hfbtho_gpu_kernels_hfb329_compact_final.o",
+      "wall_sec": 2.29,
+      "status": "pass",
+      "k_phase2_gamma_registers_per_thread": 168,
+      "stack_frame_bytes": 0,
+      "spill_stores_bytes": 0,
+      "spill_loads_bytes": 0,
+      "comparison": "Register and spill profile matches the HFB-323/HFB-328 accepted baseline despite the compact-mode branch."
+    },
+    "default_off_smoke": {
+      "root": "audit_runs/hfb329_cr50_default_off_smoke_20260507",
+      "case": "cr50_d1s_n08_icou_m5",
+      "status": "pass",
+      "rows": "29/29",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 8.2,
+      "command_wall_sec": 11.35,
+      "gpu_shape": "sustained",
+      "setup_marker_lines": 0,
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 7.836,
+      "profile_summary_sec": {
+        "hfb314_gamdel_gogny_total_wall": 0.777,
+        "hfb314_gogny_kernel_enqueue_wall": 0.725,
+        "hfb318_gogny_device_path": 0.675151,
+        "hfb318_gogny_phase2_gamma_device": 0.579423,
+        "hfb318_gogny_phase1_zrho_device": 0.072836,
+        "hfb318_gogny_memset_device": 0.012501
+      }
+    }
+  },
+  "compact_runs": {
+    "cr50_icou_m5": {
+      "root": "audit_runs/hfb329_cr50_phase2_compact_20260507",
+      "case": "cr50_d1s_n08_icou_m5",
+      "status": "pass-physics-phase2-faster-not-wall-promoted",
+      "rows": "29/29",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 9.1,
+      "command_wall_sec": 12.94,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 7.836,
+      "compact_setup": {
+        "ntx": 165,
+        "nzx": 8,
+        "nbx": 17,
+        "n_z_pairs": 81,
+        "total_active": 1333,
+        "square_slots": 2205225,
+        "active_fraction": 0.0006044735
+      },
+      "profile_summary_sec": {
+        "hfb314_gamdel_gogny_total_wall": 0.757,
+        "hfb314_gogny_kernel_enqueue_wall": 0.717,
+        "hfb318_gogny_device_path": 0.656234,
+        "hfb318_gogny_phase2_gamma_device": 0.558229,
+        "hfb318_gogny_phase1_zrho_device": 0.074488,
+        "hfb318_gogny_memset_device": 0.012934
+      }
+    },
+    "pb208_icou_m4": {
+      "root": "audit_runs/hfb329_pb208_phase2_compact_20260507",
+      "case": "pb208_coul_exact",
+      "status": "pass-physics-phase2-faster-not-wall-promoted",
+      "rows": "39/39",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 20.9,
+      "command_wall_sec": 26.04,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 11.089,
+      "compact_setup": {
+        "ntx": 455,
+        "nzx": 12,
+        "nbx": 25,
+        "n_z_pairs": 169,
+        "total_active": 6951,
+        "square_slots": 34987225,
+        "active_fraction": 0.0001986725
+      },
+      "profile_summary_sec": {
+        "hfb314_gamdel_gogny_total_wall": 6.288,
+        "hfb314_gogny_kernel_enqueue_wall": 6.083,
+        "hfb318_gogny_device_path": 5.919364,
+        "hfb318_gogny_phase2_gamma_device": 5.376935,
+        "hfb318_gogny_phase1_zrho_device": 0.46826,
+        "hfb318_gogny_memset_device": 0.04076
+      }
+    }
+  },
+  "comparisons": {
+    "cr50_vs_hfb329_default_off": {
+      "default_phase2_sec": 0.579423,
+      "compact_phase2_sec": 0.558229,
+      "default_device_path_sec": 0.675151,
+      "compact_device_path_sec": 0.656234,
+      "default_gamdel_gogny_sec": 0.777,
+      "compact_gamdel_gogny_sec": 0.757,
+      "default_elapsed_sec": 8.2,
+      "compact_elapsed_sec": 9.1,
+      "interpretation": "The compact path improves the Gogny kernel buckets but the small-run elapsed time is dominated by unrelated HFBdiag/driver noise."
+    },
+    "pb208_vs_hfb328_census_baseline": {
+      "baseline_phase2_sec": 6.249767,
+      "compact_phase2_sec": 5.376935,
+      "baseline_device_path_sec": 6.778392,
+      "compact_device_path_sec": 5.919364,
+      "baseline_kernel_enqueue_sec": 6.838,
+      "compact_kernel_enqueue_sec": 6.083,
+      "baseline_gamdel_gogny_sec": 6.941,
+      "compact_gamdel_gogny_sec": 6.288,
+      "baseline_elapsed_sec": 19.2,
+      "compact_elapsed_sec": 20.9,
+      "interpretation": "The large guard shows a real phase2/device-path improvement, but total elapsed is not promotable in this single run because HFBdiag/driver and expect buckets moved unfavorably."
+    }
+  },
+  "decision": {
+    "promotion": "accepted-default-off-candidate-not-default",
+    "reason": "The compact active-consumer path is strict-row clean and materially improves the measured phase2/device-path buckets without increasing k_phase2_gamma registers or spills, but it is not an end-to-end timing promotion yet.",
+    "next_required_steps": [
+      "Run serialized repeats for Cr50 and Pb208 compact versus same-source default-off to determine median wall and phase-bucket behavior.",
+      "If repeats confirm phase2 gains but wall remains noisy, isolate HFBdiag/expect movement and verify whether atomic-order changes affect iteration micro-trajectory despite strict row equality.",
+      "Move active-list construction to basis-upload time or explicit audited metadata setup if the one-time direct cudaMemcpy metadata bridge becomes promotion-relevant.",
+      "Consider skipping phase1 for zero-active z-pairs and/or CUDA graph replay after compact phase2 is repeat-positive."
+    ],
+    "do_not_claim": [
+      "Do not promote HFB329 to default.",
+      "Do not claim HFB108 readiness.",
+      "Do not claim total-wall speedup until repeated same-source gates are positive."
+    ]
+  },
+  "hfb108_impact": "No publication promotion. HFB-329 is a default-off candidate that advances the phase2 structural path but remains unpromoted."
+}
