@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-351",
-  "updated_utc": "2026-05-07T08:38:05Z",
+  "latest_issue": "HFB-352",
+  "updated_utc": "2026-05-07T09:05:00Z",
+  "latest_hfb352_evidence": {
+    "metadata": "metadata/hfb352_cr50_icou_m4_residual_producer_trace.json",
+    "classification": "HFB-352 excludes selected iteration-36 HFB345 target rk/ak points and authoritative device density summaries as the obvious Cr50 icou=-4 residual-producer owner, but classifies the full-summary trace as too perturbing for final owner proof.",
+    "summary": "HFB-352 reuses current-source HFB-345/HFB-349 telemetry after a forced rebuild (`80.97 s`, executable sha256 `469e4b928eacb205cee4e1b6649e6193bdb124e2673dfbcfe3246ae962a5690d`) with HFB345/HFB349/HFB350 markers present. CPU traces at iteration 36 are solver-clean (`idx1` wall `9.32 s`, `45` rows; `idx328` wall `7.92 s`, `45` rows). The GPU `idx1` trace is solver-clean, final-energy clean, sustained, and low-transfer (`H2D/D2H=0.190/0.049 MiB`) but strongly perturbs the row tail (`81/45`, wall `34.30 s`). The GPU `idx328` trace is lower perturbation (`42/45`, solver elapsed `16.0 s`, sustained, `H2D/D2H=0.175/0.049 MiB`) and shows the target `rk/ak` point matches CPU to about `6.3e-13/-6.9e-14` with same-run device deltas zero. Authoritative device density summaries match CPU host summaries at roundoff-scale in the `idx328` run, and selected-lane post-Gogny brout deltas are only about `-7.5e-10`, `-6.8e-10`, and `-4.3e-10` at lanes `1`, `328`, and `1096`. HFB-108 remains blocked. HFB-353 should add a lower-perturbation selected-point field/increment trace that reports only brout base, post-Gogny increment, gamma/delta/Coulomb field components, and brin for selected lanes, avoiding full matrix summaries and CPU substitutions."
+  },
   "latest_hfb351_evidence": {
     "metadata": "metadata/hfb351_cr50_icou_m4_broyden_input_transaction.json",
     "classification": "HFB-351 localizes the Cr50 icou=-4 row-tail blocker upstream of Broyden output publication: the selected-lane residual signs and si are already split at Broyden input.",

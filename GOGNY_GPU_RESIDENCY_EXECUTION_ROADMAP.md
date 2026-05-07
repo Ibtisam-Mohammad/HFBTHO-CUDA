@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-07 08:43 UTC
+Last updated: 2026-05-07 09:05 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: `d052e37`
+Current commit: `6304345`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -94,18 +94,23 @@ What has been excluded:
 - Broyden output publication to next-iteration HFBdiag consumption is coherent
   at traced precision.
 
-Current owner hypothesis:
+Current owner hypothesis after HFB-352:
 
-The split is already present at Broyden input. The next owner is therefore the
-pre-Broyden residual producer chain: local-pack `brout`, post-Gogny `brout`,
-density/rk/ak inputs, field inputs, and the incoming `brin` seed trajectory.
+The split is already present at Broyden input. HFB-352 excludes the selected
+HFB345 target `rk/ak` points and authoritative device density summaries as the
+obvious iteration-36 owner, but it also shows the current HFB345 full-summary
+trace can perturb the near-floor tail. The remaining target is a narrower
+field-pack or seed-feedback transaction observed without full matrix-summary
+D2H and without stale host mirror interpretation.
 
 Immediate next milestone:
 
-- HFB-352 must trace the iteration-36 residual producer chain before Broyden.
-- First target lane: `idx=1`, then repeat for `idx=328` and `idx=1096` if the
-  first trace does not identify the owner.
-- Use current-source forced rebuild evidence only; reject stale executables.
+- HFB-353 must add lower-perturbation selected-point field/increment telemetry.
+- Report only mapped lane values for brout base, post-Gogny increment,
+  `gamma_g_dir`, `gamma_g_exc`, `delta_g_dir`, Coulomb field components, and
+  `brin`.
+- Avoid full matrix summaries, CPU substitutions, stop-policy edits, and
+  nucleus-specific branches.
 
 ## Milestone Board
 
@@ -116,7 +121,7 @@ Immediate next milestone:
 | M2 | Small even-even D1S no-Coulomb | Blocked | 45% | Cr50-like small cases pass strict rows with coherent density/field/residual/Broyden ownership. |
 | M3 | Positive Coulomb `icou=2` | Promoted with limits | 75% | Current three promoted cases stay clean and independent coverage remains branch-generic. |
 | M4 | Positive Coulomb `icou=1` | Blocked | 35% | Strict rows, components, final observables, transfer ceiling, and timing pass twice. |
-| M5 | Coulomb-Gaussian `icou=-4` | Active blocker | 60% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
+| M5 | Coulomb-Gaussian `icou=-4` | Active low-perturbation trace blocker | 62% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
 | M6 | Other negative Coulomb `icou=-5,-3,-2,-1` | Unpromoted | 30% | Reuse the repaired Coulomb-Gaussian method across all negative branches. |
 | M7 | Force families `D1`, `D1p`, `D1N`, `READ` | Fallback only | 20% | Force constants, Gaussian terms, fields, components, and READ/WEL inputs validate without D1S-only assumptions. |
 | M8 | Finite temperature and weak pairing | Partial/fallback | 25% | Occupations, entropy/free energy, thermal densities, lambda feedback, and Broyden are device-owned. |
@@ -141,7 +146,9 @@ Immediate next milestone:
 - [x] Exclude stop policy, Broyden update, selected `Zrho`, same-iteration
   field arithmetic, and Broyden output publication as first owners.
 - [x] HFB-351: localize the Cr50 `icou=-4` split to Broyden input.
-- [ ] HFB-352: trace iteration-36 residual producer chain before Broyden.
+- [x] HFB-352: trace iteration-36 residual producer chain before Broyden and
+  classify the current full-summary input trace as localization-only.
+- [ ] HFB-353: add lower-perturbation selected-point field/increment telemetry.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
@@ -157,30 +164,33 @@ Immediate next milestone:
 - [ ] Run the HFB-108 final campaign only after the dry-run publication audit is
   green.
 
-## HFB-352 Execution Plan
+## HFB-353 Execution Plan
 
 Purpose:
 
-Find the earliest upstream owner of the iteration-36 `icou=-4` residual split.
+Find the earliest upstream owner of the iteration-36/40 `icou=-4` residual split
+without perturbing the near-floor row tail as strongly as HFB345.
 
-Required traces:
+Required trace behavior:
 
-- `HFBTHO_HFB345_GOGNY_INPUT_TRACE=1`
-- `HFBTHO_HFB345_GOGNY_INPUT_TRACE_START=36`
-- `HFBTHO_HFB345_GOGNY_INPUT_TRACE_END=36`
-- `HFBTHO_HFB345_GOGNY_INPUT_TRACE_IDX=1`
-- `HFBTHO_HFB349_BROUT_BRIN_TRACE=1`
-- `HFBTHO_HFB349_BROUT_BRIN_TRACE_START=36`
-- `HFBTHO_HFB349_BROUT_BRIN_TRACE_END=36`
+- Default-off solver env with policy/test registration.
+- Compact selected lanes: `1`, `328`, `1096`, `1334`, `1661`, plus optional
+  extra lane.
+- Per selected lane, report mapped block/indices, brout base, post-Gogny brout,
+  Gogny increment, `brin`, `gamma_g_dir`, `gamma_g_exc`, `delta_g_dir`,
+  Coulomb field components, and field-column metadata.
+- Avoid full-vector and full-matrix D2H summaries.
+- Keep CPU and GPU traces one-by-one with wall time, solver time, transfer, GPU
+  activity, and row signature.
 
 Interpretation gates:
 
-- If density/rk/ak inputs already differ at the selected point, repair the
-  upstream HFBdiag/density/input-publication transaction.
-- If inputs match but post-Gogny `brout` diverges, inspect Coulomb-Gaussian
-  finite-range accumulation/order and field pack ownership.
-- If post-Gogny `brout` matches but pre-Broyden differs, inspect residual-vector
-  packing, compact indexing, and `brin` consumption at Broyden entry.
+- If field components already differ while inputs match, repair the finite-range
+  or Coulomb-Gaussian accumulation/pack owner.
+- If field components and post-Gogny brout match, inspect `brin` seed feedback
+  and residual-vector consumption at Broyden entry.
+- If the trace itself changes row-tail behavior substantially, keep evidence
+  localization-only and reduce the copy footprint further.
 - If trace perturbation changes the row tail, keep evidence localization-only
   and confirm with a no-trace default anchor.
 

@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-352",
+  "title": "Cr50 D1S icou=-4 pre-Broyden residual producer trace",
+  "classification": "localization-only",
+  "created_utc": "2026-05-07T09:05:00Z",
+  "branch": "experimental-symphony-orchestration",
+  "source_changes": [],
+  "forced_rebuild": {
+    "wall_seconds": 80.97,
+    "executable_sha256": "469e4b928eacb205cee4e1b6649e6193bdb124e2673dfbcfe3246ae962a5690d",
+    "marker_check": "HFB345/HFB349/HFB350 markers present"
+  },
+  "runs": {
+    "cpu_idx1": {
+      "wall_seconds": 9.32,
+      "solver_elapsed_seconds": 6.9,
+      "rows": "45/0",
+      "energy": -441.183151,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "gpu_idx1": {
+      "wall_seconds": 34.3,
+      "solver_elapsed_seconds": 31.6,
+      "rows": "81/45",
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active10_percent": 96.4,
+      "gpu_mean_util_percent": 59.3,
+      "gpu_max_util_percent": 74,
+      "max_gpu_memory_mib": 5001,
+      "h2d_mib": 0.19,
+      "d2h_mib": 0.049
+    },
+    "cpu_idx328": {
+      "wall_seconds": 7.92,
+      "solver_elapsed_seconds": 6.5,
+      "rows": "45/0",
+      "energy": -441.183151,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "gpu_idx328": {
+      "wall_seconds": null,
+      "wall_seconds_note": "terminal interrupted before /usr/bin/time printed; suite_summary.tsv shows the run completed",
+      "solver_elapsed_seconds": 16.0,
+      "rows": "42/45",
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active10_percent": 88.9,
+      "gpu_mean_util_percent": 55.0,
+      "gpu_max_util_percent": 72,
+      "max_gpu_memory_mib": 4665,
+      "h2d_mib": 0.175,
+      "d2h_mib": 0.049
+    }
+  },
+  "key_deltas": {
+    "idx1_target_rk_ak_gpu_minus_cpu": {
+      "rk": 3.419e-13,
+      "ak": 6.875e-13,
+      "same_run_device_delta_rk": 0.0,
+      "same_run_device_delta_ak": 0.0
+    },
+    "idx328_target_rk_ak_gpu_minus_cpu": {
+      "rk": 6.33e-13,
+      "ak": -6.879e-14,
+      "same_run_device_delta_rk": 0.0,
+      "same_run_device_delta_ak": 0.0
+    },
+    "idx328_trace_authoritative_device_density_minus_cpu_host_sum": {
+      "ro": -1.02e-11,
+      "tau": 6.271e-12,
+      "dro": 5.61e-12,
+      "dj": 2.71e-12,
+      "aka": -3.09e-12
+    },
+    "idx328_trace_post_gogny_brout_gpu_minus_cpu": {
+      "idx1": -7.531e-10,
+      "idx328": -6.813e-10,
+      "idx1096": -4.345e-10
+    }
+  },
+  "conclusion": {
+    "hfb108_status": "blocked",
+    "promotion_status": "not promoted",
+    "excluded_owner": "selected target rk/ak points and authoritative density summaries are not the obvious iteration-36 owner",
+    "weakness": "HFB345 full-summary tracing can perturb the near-floor GPU tail; idx1 changed the signature to 81/45 while idx328 kept a lower-perturbation 42/45 signature",
+    "next_issue": "HFB-353",
+    "next_target": "Add lower-perturbation selected-point field/increment telemetry: brout base, post-Gogny increment, gamma/delta/Coulomb field components, and brin, without full matrix summaries or CPU substitutions"
+  },
+  "evidence_roots": [
+    "audit_runs/hfb352_residual_producer_trace_20260507/cpu_trace_idx1",
+    "audit_runs/hfb352_residual_producer_trace_20260507/gpu_trace_idx1",
+    "audit_runs/hfb352_residual_producer_trace_20260507/cpu_trace_idx328",
+    "audit_runs/hfb352_residual_producer_trace_20260507/gpu_trace_idx328"
+  ]
+}
