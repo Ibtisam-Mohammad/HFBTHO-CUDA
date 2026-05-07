@@ -321,6 +321,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb300_icou2_final_expect_enabled = .False.
   Logical, Save :: hfb311_coulgauss_expect_initialized = .False.
   Logical, Save :: hfb311_coulgauss_expect_enabled = .False.
+  Logical, Save :: hfb312_coulgauss_field_initialized = .False.
+  Logical, Save :: hfb312_coulgauss_field_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
   Logical, Save :: force_cpu_densit_enabled = .False.
   Logical, Save :: brpack_shadow_initialized = .False.
@@ -2986,6 +2988,24 @@ Contains
     Call init_hfb311_coulgauss_expect()
     hfb311_coulgauss_expect_is_enabled = hfb311_coulgauss_expect_enabled
   End Function hfb311_coulgauss_expect_is_enabled
+  !=======================================================================
+  !> Initialize HFB-312 Coulomb-Gaussian local-field takeover probe
+  !=======================================================================
+  Subroutine init_hfb312_coulgauss_field()
+    If(hfb312_coulgauss_field_initialized) Return
+
+    hfb312_coulgauss_field_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER', &
+         hfb312_coulgauss_field_enabled)
+    hfb312_coulgauss_field_initialized = .True.
+  End Subroutine init_hfb312_coulgauss_field
+  !=======================================================================
+  !> True only when HFB-312 may use GPU local fields for Coulomb-Gaussian audits
+  !=======================================================================
+  Logical Function hfb312_coulgauss_field_is_enabled()
+    Call init_hfb312_coulgauss_field()
+    hfb312_coulgauss_field_is_enabled = hfb312_coulgauss_field_enabled
+  End Function hfb312_coulgauss_field_is_enabled
   !=======================================================================
   !> Initialize optional CPU densit fallback switch from the environment
   !=======================================================================

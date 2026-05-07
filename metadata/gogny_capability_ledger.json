@@ -1,8 +1,15 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-311",
-  "updated_utc": "2026-05-07T02:22:43Z",
+  "latest_issue": "HFB-312",
+  "updated_utc": "2026-05-07T02:35:50Z",
+  "latest_hfb312_evidence": {
+    "metadata": "metadata/hfb312_pb208_icou_m4_field_takeover_repair.json",
+    "cpu_gate": "metadata/hfb312_pb208_icou_m4_field_expect_repeat2_cpu_gate.tsv",
+    "previous_gpu_gate": "metadata/hfb312_pb208_icou_m4_field_expect_repeat2_vs_hfb310_gate.tsv",
+    "classification": "HFB-312 repairs the HFB-311 Pb208 D1S icou=-4 Coulomb-Gaussian source-owner failure by making the local Skyrme field producer GPU-owned under a default-off guarded switch, restoring CPU physics while removing repeated hot-loop density D2H. It is not promoted because it is still branch-specific/default-off and slower than the HFB-310 mirror-heavy GPU path.",
+    "summary": "HFB-312 adds default-off `HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1`, guarded to small/standard D1S finite-range Coulomb-Gaussian `icou=-4` runs with zero temperature, no constraints/blocking/restart/projection/collective/fission/fitting/pairing-regularization/TMR, `kindhfb >= 0`, and `Maxval(Abs(vDHartree)) == 0`. Composed with the rejected HFB-311 expect/mirror-none probe, the repaired Pb208 path is solver-clean and strict-row clean in two serialized repeats (`39/39` both), final-energy clean (`energy_diff=0` both), final-observable/component clean (`final_observable_diff=1.296030e-11`, component diff `0`), and telemetry-clean with sustained GPU usage. D2H drops from the HFB-310 repeated density-mirror signature (`~11.09 MiB`, dominated by `D2H:densit.ro/tau/dro`) to `0.604,0.611 MiB` with no `D2H:densit.*` labels; remaining compact bridges are `hfbdiag.alast_last_bound_metadata`, one-time `gamdel.brout_cpu_fallback`, one-time `gamdel.brin_cpu_mix`, and final `gamdel.brout_no_mixing`. CPU gate rejects only the unpromoted support tier while showing median speedup `1.085x` versus CPU (`26.35 s` versus `28.6 s`); the HFB-310 GPU gate rejects performance (`0.884x` versus the `23.2 s` mirror-heavy GPU median). This is real residency/source-owner progress and a confirmed HFB-311 root-cause repair, but not HFB-108 publication promotion."
+  },
   "latest_hfb311_evidence": {
     "metadata": "metadata/hfb311_pb208_icou_m4_expect_takeover_no_go.json",
     "gate": "metadata/hfb311_pb208_icou_m4_expect_takeover_no_go_gate.tsv",

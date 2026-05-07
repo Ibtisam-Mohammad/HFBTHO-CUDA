@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-312",
+  "updated_utc": "2026-05-07T02:35:50Z",
+  "case": "pb208_coul_exact",
+  "classification": "real-residency-repair-not-promoted",
+  "hypothesis": "HFB-311 failed because the Coulomb-Gaussian expect takeover suppressed host density mirrors while the local Skyrme field producer remained CPU-owned, so the next field/pack step consumed stale host density arrays and drove the fixed-point iteration onto a wrong trajectory.",
+  "implementation": {
+    "switch": "HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER",
+    "default": "off",
+    "scope": "basis=1 small/standard D1S finite-range Coulomb-Gaussian icou=-4, zero temperature, unconstrained, nonblocking, non-restart, non-projection, non-collective, no fitting, no pairing regularization, no TMR pairing, kindhfb >= 0",
+    "safety_guard": "The field takeover is honored only when Maxval(Abs(vDHartree)) == 0 so the existing GPU local-field kernel does not silently omit a nonzero direct-Hartree term.",
+    "composition": "The accepted probe composes HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER=1 with HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1. HFB-311 alone remains a rejected no-go."
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'HFB312_BUILD_WALL_SEC %e' make -C code/src all USE_GPU=1",
+    "status": "pass",
+    "wall_sec": 58.56
+  },
+  "single_probe": {
+    "root": "audit_runs/hfb312_pb208_icou_m4_field_expect_probe_20260507",
+    "elapsed_sec": 27.3,
+    "energy": -1648.70067,
+    "reference_energy": -1648.70067,
+    "energy_diff": 0.0,
+    "rows": "39/39",
+    "row_status": 0,
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.505,
+    "d2h_mib": 0.608,
+    "gate_cpu": "metadata/hfb312_pb208_icou_m4_field_expect_probe_gate.tsv",
+    "gate_vs_hfb310": "metadata/hfb312_pb208_icou_m4_field_expect_vs_hfb310_gate.tsv"
+  },
+  "repeat2_probe": {
+    "root": "audit_runs/hfb312_pb208_icou_m4_field_expect_repeat2_20260507",
+    "elapsed_sec_values": [
+      26.2,
+      26.5
+    ],
+    "elapsed_sec_median": 26.35,
+    "energy_diff_values": [
+      0.0,
+      0.0
+    ],
+    "rows_values": [
+      "39/39",
+      "39/39"
+    ],
+    "row_status_values": [
+      0,
+      0
+    ],
+    "gpu_shape_values": [
+      "sustained",
+      "sustained"
+    ],
+    "gpu_mean_util_pct_values": [
+      75.0,
+      69.0
+    ],
+    "gpu_active_pct_values": [
+      100.0,
+      100.0
+    ],
+    "gpu_max_mem_mib_values": [
+      4695,
+      4755
+    ],
+    "h2d_mib_values": [
+      0.505,
+      0.505
+    ],
+    "d2h_mib_values": [
+      0.604,
+      0.611
+    ],
+    "top_transfer_labels": [
+      "D2H:hfbdiag.alast_last_bound_metadata:0.4MiB/113-115x",
+      "H2D:gamdel.brout_cpu_fallback:0.2MiB/1x",
+      "H2D:gamdel.brin_cpu_mix:0.2MiB/1x",
+      "D2H:gamdel.brout_no_mixing:0.2MiB/1x"
+    ],
+    "gate_cpu": "metadata/hfb312_pb208_icou_m4_field_expect_repeat2_cpu_gate.tsv",
+    "gate_vs_hfb310": "metadata/hfb312_pb208_icou_m4_field_expect_repeat2_vs_hfb310_gate.tsv"
+  },
+  "comparison": {
+    "hfb310_gpu_repeat2_median_sec": 23.2,
+    "hfb310_gpu_repeat2_d2h_mib": 11.087,
+    "hfb312_repeat2_median_sec": 26.35,
+    "hfb312_repeat2_d2h_mib": 0.6075,
+    "speedup_vs_cpu_reference": 1.085,
+    "speedup_vs_hfb310_gpu_repeat2": 0.884,
+    "d2h_reduction_vs_hfb310_gpu_repeat2_mib": 10.4795
+  },
+  "decision": {
+    "physics": "pass",
+    "strict_rows": "pass",
+    "residency": "pass versus HFB-310 repeated hot-loop density D2H; no D2H:densit.* labels remain",
+    "performance": "pass versus CPU reference but fail versus HFB-310 mirror-heavy GPU repeat median",
+    "telemetry": "pass; GPU usage remains sustained",
+    "promotion": "reject",
+    "reason": "The path is branch-specific/default-off and slower than the existing mirror-heavy GPU path, despite being much more GPU-resident. It is source-owner progress, not publication promotion evidence."
+  },
+  "next_steps": [
+    "Keep HFB-108 blocked and keep HFB-312 out of stable-core defaults until a faster follow-up exists.",
+    "Localize why the device-owned local-field/pack path is slower than HFB-310 even after removing repeated density D2H.",
+    "Remove or classify the remaining compact transfers: hfbdiag.alast_last_bound_metadata, gamdel.brout_cpu_fallback, gamdel.brin_cpu_mix, and gamdel.brout_no_mixing.",
+    "If a follow-up improves timing, repeat the Pb208 gate and then broaden only to additional Coulomb-Gaussian references."
+  ]
+}

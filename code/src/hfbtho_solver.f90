@@ -11326,17 +11326,19 @@ Contains
   Subroutine field()
     Use UNEDF, Only: calculate_U_parameters,TDDFT_compatibility,Urhorho,Urhotau,UrhoDrho,Unablarho, &
                      UJnablarho,UrhonablaJ,UJJ,UJabJba,UFnonstdr,Vexternal,Ctau,CpV0,CpV1,CExPar,use_TMR_pairing, &
-                     Crho,Cdrho,sigma,Crdr,Crdj,CJ,Cnrho,Cjdr,finite_range
+                     Crho,Cdrho,sigma,Crdr,Crdj,CJ,Cnrho,Cjdr,finite_range,coulomb_gaussian
     Use HFBTHO_Gauss, Only : nghl,fh,fl,nleg
     Use HFBTHO_multipole_moments, Only : moments_valueMesh,numberCons,multLambda,multLag
     Use HFBTHO_fission_fragments, Only : Z_NECK,AN_VAL
+    Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp,  &
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp, &
                        aka,ro,tau,dro,dj,NABLAR,NABLAZ,SZFI,SFIZ,SRFI,SFIR,vDHartree, &
                        itmin,itmax,neckLag,bz,icou,cou,coex,rho_c,pairing_regularization,pwi,ala, &
                        MEFFn,MEFFp,hb0n,hb0p,geff_inv,lambdaMax,debug_solver,facECM,switch_on_temperature, &
                        wel_file_read_attempted,nkblo_INI,n00,iiter,keyblo,bloblo,blo123d,skyrme, &
-                       NB, ID, ia, allibro, ns, QHLA_opt, nhhdim
+                       NB, ID, ia, allibro, ns, QHLA_opt, nhhdim, DO_FITT, iLST, PNP_is_on, AMP_is_on, &
+                       collective_inertia, fission_fragments, kindhfb
     Use HFBTHO_utilities, Only : gogny_large_gpu_field_is_enabled, set_gogny_large_gpu_field_runtime_active, &
                                  gogny_large_gpu_field_shadow_is_enabled, gogny_large_gpu_field_shadow_target_iteration, &
                                  gogny_large_gpu_field_shadow_report, read_wel_broyden_trace_in_range, &
@@ -11348,12 +11350,13 @@ Contains
 	                                 gogny_residual_point_trace_in_range, gogny_residual_point_trace_idx, &
 	                                 hfb287_icou2_field_shadow_is_enabled, &
 	                                 hfb286_icou2_expect_scalar_takeover_is_enabled, &
-	                                 hfb288_icou2_field_takeover_is_enabled, &
-	                                 hfb289_icou2_coulomb_cache_is_enabled, &
-	                                 hfb290_icou2_zero_hartree_cache_is_enabled, &
-	                                 hfb291_icou2_device_coulomb_is_enabled, &
-	                                 hfb294_icou2_gpu_vc_takeover_is_enabled, &
-	                                 hfb298_icou2_bootstrap_device_coulomb_is_enabled
+                                 hfb288_icou2_field_takeover_is_enabled, &
+                                 hfb289_icou2_coulomb_cache_is_enabled, &
+                                 hfb290_icou2_zero_hartree_cache_is_enabled, &
+                                 hfb291_icou2_device_coulomb_is_enabled, &
+                                 hfb294_icou2_gpu_vc_takeover_is_enabled, &
+                                 hfb298_icou2_bootstrap_device_coulomb_is_enabled, &
+                                 hfb312_coulgauss_field_is_enabled
     Integer(ipr) :: it,ita,ihli,lambda,icons
     Integer(ipr) :: block_trace_ib, block_trace_nd, block_trace_im, block_trace_n1, block_trace_n2, block_trace_idx
     Integer(ipr) :: block_field_state_target_idx, block_trace_lane
@@ -11390,6 +11393,7 @@ Contains
     Logical :: hfb290_icou2_zero_hartree_cache_active
     Logical :: hfb291_icou2_device_coulomb_active
     Logical :: hfb298_icou2_bootstrap_device_coulomb_active
+    Logical :: hfb312_coulgauss_field_active
     Logical :: block_wel_field_parity_trace, block_field_state_trace_requested, block_field_state_trace_active
     Logical :: block_trace_active, block_trace_found, gogny_residual_field_trace_active
     Real(pr), Allocatable :: gpu_field_shadow(:,:)
@@ -11411,6 +11415,7 @@ Contains
     hfb290_icou2_zero_hartree_cache_active = .False.
     hfb291_icou2_device_coulomb_active = .False.
     hfb298_icou2_bootstrap_device_coulomb_active = .False.
+    hfb312_coulgauss_field_active = .False.
     block_wel_field_parity_trace = .False.
     block_field_state_trace_requested = .False.
     block_trace_idx = 1
@@ -11560,6 +11565,16 @@ Contains
     hfb291_icou2_device_coulomb_active = hfb290_icou2_zero_hartree_cache_active .And. &
          hfb291_icou2_device_coulomb_is_enabled() .And. (nleg >= 0) .And. &
          ((iiter > 1) .Or. hfb298_icou2_bootstrap_device_coulomb_active)
+    hfb312_coulgauss_field_active = finite_range .And. coulomb_gaussian .And. (n00 <= 12) .And. &
+         (Trim(skyrme) == 'D1S') .And. (icou == -4) .And. hfb312_coulgauss_field_is_enabled() .And. &
+         (Maxval(Abs(vDHartree)) == zero) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
+         (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    ! HFB-312 deliberately reuses the generic resident local-field/pack handoff
+    ! marker: the physics distinction is the guarded icou=-4 Coulomb-Gaussian owner.
+    large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb312_coulgauss_field_active
     do_large_gogny_field_shadow = large_gogny_gpu_field_active .And. gogny_large_gpu_field_shadow_is_enabled() .And. &
          iiter == gogny_large_gpu_field_shadow_target_iteration()
     do_large_gogny_field_shadow = do_large_gogny_field_shadow .Or. block_wel_field_parity_trace .Or. &
