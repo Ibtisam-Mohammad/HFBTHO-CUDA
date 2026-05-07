@@ -77,6 +77,34 @@ class ValidationHygieneTests(unittest.TestCase):
             (root / "thoout.dat").write_text(thoout_text, encoding="utf-8")
         return root / "hfbtho.out"
 
+    def test_gpu_profile_audit_summary_records_top_kernel_timing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run_log = root / "run.log"
+            out_path = root / "gpu_profile_summary.tsv"
+            run_log.write_text(
+                "\n".join(
+                    (
+                        "[GPU_PROFILE] coulomb.vc_build_kernel epoch=2 nghl=1600 nleg=30 cache=build seconds=  0.125000",
+                        "[GPU_PROFILE] coulomb.vc_matvec_kernel epoch=2 nghl=1600 nleg=30 cache=build seconds=  0.002000",
+                        "[GPU_PROFILE] coulomb.vc_matvec_kernel epoch=3 nghl=1600 nleg=30 cache=cached seconds=  0.003000",
+                        "[GPU_PROFILE] coulomb.vc_takeover_total_wall epoch=2 nghl=1600 nleg=30 cache=build seconds=  0.140000",
+                    )
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            summary = gogny_truth_set.parse_gpu_profile_audit(run_log, out_path)
+
+            self.assertEqual(summary["gpu_profile_time_sec"], "0.140000")
+            self.assertEqual(summary["top_gpu_profile_1"], "coulomb.vc_takeover_total_wall:0.140s/1x")
+            self.assertEqual(summary["top_gpu_profile_2"], "coulomb.vc_build_kernel:0.125s/1x")
+            with out_path.open(newline="") as handle:
+                rows = list(csv.DictReader(handle, delimiter="\t"))
+            self.assertEqual(rows[0]["label"], "coulomb.vc_takeover_total_wall")
+            self.assertEqual(rows[2]["count"], "2")
+
     def write_promotion_summary(self, path: Path, row: dict[str, str]) -> None:
         fields = [
             "case",

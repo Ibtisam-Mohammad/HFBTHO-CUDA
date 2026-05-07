@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-294",
-  "updated_utc": "2026-05-07T00:26:39Z",
+  "latest_issue": "HFB-296",
+  "updated_utc": "2026-05-07T00:42:00Z",
+  "latest_hfb296_evidence": {
+    "metadata": "metadata/hfb296_icou_p2_legendre_precompute_profile.json",
+    "classification": "icou=2 GPU-vc builder profiling and Legendre-factor precompute reduce the one-time vc-build kernel cost while preserving CPU-matrix and final physics, but repeated timing remains unpromotable",
+    "summary": "HFB-295 adds default-off `HFBTHO_HFB295_ICOUP2_VC_PROFILE=1` and truth-set parsing for `[GPU_PROFILE]` lines so the HFB-294 positive-Coulomb GPU-vc path reports `gpu_profile_summary.tsv` and compact suite-summary timing. The profile shows the HFB-294 `vc*ro` matvec is not the bottleneck: before optimization, all 24 matvec kernels total only `0.003359 s`, while the one-time `vc` build costs `0.412199 s` and the total takeover wall inside the CUDA wrapper is `0.472993 s`. HFB-296 then precomputes Legendre-only Coulomb factors (`y1` and `wleg/xxx`) once per `nleg` on device and reuses them inside the CUDA `vc` builder, avoiding redundant `pow()` work for every matrix pair. The optimized builder keeps the HFB-293 shadow result at roundoff (`max_abs=1.42109e-14` against CPU `vc`), stays solver-clean and strict-row clean (`26/26`), preserves final/component agreement (`overall_max_abs_diff_vs_cpu=8.289e-10`, component diff `0`), and keeps transfer stable at `H2D/D2H=0.171/0.586 MiB`. The measured `vc_build_kernel` drops from `0.412199 s` to `0.106446 s` (~3.87x), but two unprofiled takeover repeats are `15.900,15.800 s` (median `15.850 s`), so the HFB-290 gate still rejects performance (`speedup=0.997`) and the CPU gate rejects speed (`0.711x`). This is accepted as a local kernel/residency optimization, not default promotion or HFB-108 unblock."
+  },
   "latest_hfb294_evidence": {
     "metadata": "metadata/hfb294_icou_p2_gpu_vc_takeover.json",
     "classification": "icou=2 GPU-vc takeover removes the HFB-291 one-time vc H2D and preserves Cr50 D1S physics, but repeated timing is not faster than HFB-290 or CPU, so this remains default-off/manual-run residency evidence only",

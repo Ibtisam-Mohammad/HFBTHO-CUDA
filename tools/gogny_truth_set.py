@@ -214,6 +214,10 @@ SUMMARY_FIELDS = (
     "top_transfer_1",
     "top_transfer_2",
     "top_transfer_3",
+    "gpu_profile_time_sec",
+    "top_gpu_profile_1",
+    "top_gpu_profile_2",
+    "top_gpu_profile_3",
     "run_dir",
 )
 
@@ -1192,6 +1196,42 @@ def parse_transfer_audit(run_log: Path, out_path: Path) -> dict[str, str]:
     }
 
 
+def parse_gpu_profile_audit(run_log: Path, out_path: Path) -> dict[str, str]:
+    pattern = re.compile(r"^\[GPU_PROFILE\]\s+(\S+)\s+.*\bseconds=\s*([0-9.Ee+-]+)")
+    totals: dict[str, dict[str, float]] = {}
+    if run_log.exists():
+        for line in run_log.read_text(errors="replace").splitlines():
+            match = pattern.search(line)
+            if not match:
+                continue
+            label, seconds_raw = match.groups()
+            entry = totals.setdefault(label, {"count": 0.0, "seconds": 0.0})
+            entry["count"] += 1
+            entry["seconds"] += float(seconds_raw)
+
+    with out_path.open("w", newline="") as handle:
+        writer = csv.writer(handle, delimiter="\t")
+        writer.writerow(("label", "count", "seconds"))
+        for label, entry in sorted(totals.items(), key=lambda item: item[1]["seconds"], reverse=True):
+            writer.writerow((label, f"{int(entry['count'])}", f"{entry['seconds']:.6f}"))
+
+    total_wall_entries = [
+        entry["seconds"] for label, entry in totals.items() if label.endswith("_total_wall")
+    ]
+    seconds = sum(total_wall_entries) if total_wall_entries else sum(entry["seconds"] for entry in totals.values())
+    top = []
+    for label, entry in sorted(totals.items(), key=lambda item: item[1]["seconds"], reverse=True)[:3]:
+        top.append(f"{label}:{entry['seconds']:.3f}s/{int(entry['count'])}x")
+    while len(top) < 3:
+        top.append("")
+    return {
+        "gpu_profile_time_sec": f"{seconds:.6f}",
+        "top_gpu_profile_1": top[0],
+        "top_gpu_profile_2": top[1],
+        "top_gpu_profile_3": top[2],
+    }
+
+
 def find_reference(case: CaseSpec, reference_root: Path | None) -> Path | None:
     if reference_root is None:
         return None
@@ -1548,6 +1588,7 @@ def run_case(
     summary.update(compare_reference_with_policy(run_output, find_reference(case, reference_root), run_dir, compare_rows=compare_rows))
     summary.update(summarize_gpu_samples(run_dir / "gpu_samples.csv"))
     summary.update(parse_transfer_audit(run_dir / "run.log", run_dir / "transfer_summary.tsv"))
+    summary.update(parse_gpu_profile_audit(run_dir / "run.log", run_dir / "gpu_profile_summary.tsv"))
     write_key_value_tsv(run_dir / "summary.tsv", summary)
     append_suite_summary(output_root / "suite_summary.tsv", summary)
     return summary
@@ -1791,7 +1832,7 @@ def command_summarize(args: argparse.Namespace) -> int:
         print("No rows.")
         return 0
     print(
-        "case\tmode\tstatus\telapsed_sec\tenergy_diff\trows\tgpu_shape\tactive10\tmax_mem\tH2D\tD2H\ttop_transfer"
+        "case\tmode\tstatus\telapsed_sec\tenergy_diff\trows\tgpu_shape\tactive10\tmax_mem\tH2D\tD2H\ttop_transfer\ttop_gpu_profile"
     )
     for row in rows:
         rows_text = f"{row.get('current_rows', '')}/{row.get('reference_rows', '')}"
@@ -1810,6 +1851,7 @@ def command_summarize(args: argparse.Namespace) -> int:
                     row.get("transfer_h2d_mib", ""),
                     row.get("transfer_d2h_mib", ""),
                     row.get("top_transfer_1", ""),
+                    row.get("top_gpu_profile_1", ""),
                 )
             )
         )

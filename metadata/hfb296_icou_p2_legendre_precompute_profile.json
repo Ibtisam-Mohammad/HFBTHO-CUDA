@@ -1,0 +1,122 @@
+{
+  "issue": "HFB-296",
+  "title": "Precompute Legendre-only factors for GPU-built positive-substitution Coulomb vc",
+  "date_utc": "2026-05-07",
+  "classification": "icou=2 GPU-vc builder optimization reduces the one-time vc-build kernel cost by about 3.9x while preserving CPU-matrix, row, final-observable, and component agreement, but it still does not make the Cr50 positive-Coulomb path promotion-ready",
+  "purpose": "Resolve the HFB-294 profiling question by measuring the GPU-built vc path and removing redundant Legendre-node pow() work from the CUDA vc builder.",
+  "scope": {
+    "case": "cr50_d1s_n08_icou_p2",
+    "mode": "gpu-audit",
+    "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+    "required_gates": [
+      "HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1",
+      "HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1",
+      "HFBTHO_HFB288_ICOUP2_RO_MIRROR=1",
+      "HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1",
+      "HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1",
+      "HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB=1",
+      "HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER=1"
+    ],
+    "profiling_gate": "HFBTHO_HFB295_ICOUP2_VC_PROFILE=1",
+    "shadow_gate": "HFBTHO_HFB293_ICOUP2_VC_SHADOW=1",
+    "claim_boundary": "default-off Cr50 D1S icou=2 profiling and local CUDA builder optimization only",
+    "default_path_impact": "none"
+  },
+  "source_paths_changed": [
+    "code/src/hfbtho_gpu_reductions.cu",
+    "tools/gogny_truth_set.py",
+    "tools/test_gogny_validation_hygiene.py"
+  ],
+  "source_changes": [
+    "Adds default-off CUDA-side HFB-295 profile lines for the GPU-built vc path and teaches the truth-set harness to summarize [GPU_PROFILE] timing into gpu_profile_summary.tsv and suite_summary.tsv.",
+    "Caches Legendre-only Coulomb factors y1 and wleg/xxx once per nleg on device, then reuses those arrays in the vc builder instead of recomputing pow() terms for every matrix pair.",
+    "Keeps the HFB-293 CPU-vc shadow comparison and HFB-294 physics takeover on the same optimized builder, so the optimization is checked by both matrix-level and final-observable evidence."
+  ],
+  "commands": {
+    "build": "make -C code/src all USE_GPU=1",
+    "validation_hygiene": "python3 tools/test_gogny_validation_hygiene.py",
+    "profile_before_precompute": "/usr/bin/time -f 'HFB295_VC_PROFILE_V2_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb295-cr50-icou-p2-vc-profile-v2 -- env HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1 HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1 HFBTHO_HFB288_ICOUP2_RO_MIRROR=1 HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1 HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1 HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB=1 HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER=1 HFBTHO_HFB295_ICOUP2_VC_PROFILE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb295_cr50_icou_p2_vc_profile_v2_20260507 --timeout-sec 300",
+    "profile_after_precompute": "/usr/bin/time -f 'HFB296_LEG_PRECOMPUTE_PROFILE_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb296-cr50-icou-p2-leg-precompute-profile -- env HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1 HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1 HFBTHO_HFB288_ICOUP2_RO_MIRROR=1 HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1 HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1 HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB=1 HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER=1 HFBTHO_HFB295_ICOUP2_VC_PROFILE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb296_cr50_icou_p2_legendre_precompute_profile_20260507 --timeout-sec 300",
+    "shadow_after_precompute": "/usr/bin/time -f 'HFB296_LEG_PRECOMPUTE_SHADOW_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb296-cr50-icou-p2-leg-precompute-shadow -- env HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1 HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1 HFBTHO_HFB288_ICOUP2_RO_MIRROR=1 HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1 HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1 HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB=1 HFBTHO_HFB293_ICOUP2_VC_SHADOW=1 HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER=1 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb296_cr50_icou_p2_legendre_precompute_shadow_20260507 --timeout-sec 300",
+    "takeover_repeat_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb290_cr50_icou_p2_zero_hartree_cache_ro_mirror_20260507/suite_summary.tsv --candidate-summary audit_runs/hfb296_cr50_icou_p2_legendre_precompute_takeover_20260507/suite_summary.tsv --candidate-summary audit_runs/hfb296_cr50_icou_p2_legendre_precompute_takeover_repeat2_20260507/suite_summary.tsv --case cr50_d1s_n08_icou_p2 --residency-policy d2h-reduction-total-nonregression --min-speedup 0.0 --min-timing-repeats 2 --output metadata/hfb296_cr50_icou_p2_legendre_precompute_repeat2_vs_hfb290_gate.tsv",
+    "cpu_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb296_cr50_icou_p2_legendre_precompute_takeover_20260507/suite_summary.tsv --case cr50_d1s_n08_icou_p2 --baseline-is-reference --residency-policy none --min-speedup 0.0 --output metadata/hfb296_cr50_icou_p2_legendre_precompute_cpu_gate.tsv"
+  },
+  "artifacts": {
+    "profile_before_summary": "audit_runs/hfb295_cr50_icou_p2_vc_profile_v2_20260507/gpu-audit/cr50_d1s_n08_icou_p2/gpu_profile_summary.tsv",
+    "profile_after_summary": "audit_runs/hfb296_cr50_icou_p2_legendre_precompute_profile_20260507/gpu-audit/cr50_d1s_n08_icou_p2/gpu_profile_summary.tsv",
+    "shadow_suite_summary": "audit_runs/hfb296_cr50_icou_p2_legendre_precompute_shadow_20260507/suite_summary.tsv",
+    "takeover_suite_summary": "audit_runs/hfb296_cr50_icou_p2_legendre_precompute_takeover_20260507/suite_summary.tsv",
+    "takeover_repeat2_suite_summary": "audit_runs/hfb296_cr50_icou_p2_legendre_precompute_takeover_repeat2_20260507/suite_summary.tsv",
+    "hfb290_repeat_gate": "metadata/hfb296_cr50_icou_p2_legendre_precompute_repeat2_vs_hfb290_gate.tsv",
+    "cpu_gate": "metadata/hfb296_cr50_icou_p2_legendre_precompute_cpu_gate.tsv"
+  },
+  "validation_result": {
+    "build": "passed",
+    "py_compile": "passed",
+    "validation_hygiene_tests": "21 tests OK",
+    "diff_check": "passed",
+    "profile_before_precompute": {
+      "elapsed_sec": 16.5,
+      "wall_sec": 16.78,
+      "vc_takeover_total_wall_sec": 0.472993,
+      "vc_build_kernel_sec": 0.412199,
+      "vc_matvec_kernel_total_sec": 0.003359,
+      "rows": "26/26",
+      "energy_diff": 0.0,
+      "transfer_h2d_mib": 0.171,
+      "transfer_d2h_mib": 0.586
+    },
+    "profile_after_precompute": {
+      "elapsed_sec": 16.8,
+      "wall_sec": 17.14,
+      "vc_takeover_total_wall_sec": 0.13608,
+      "vc_build_kernel_sec": 0.106446,
+      "vc_matvec_kernel_total_sec": 0.003656,
+      "vc_build_kernel_speedup_vs_hfb295": 3.87,
+      "rows": "26/26",
+      "energy_diff": 0.0,
+      "final_observable_max_abs_diff_vs_cpu": 7.99e-10,
+      "transfer_h2d_mib": 0.171,
+      "transfer_d2h_mib": 0.586
+    },
+    "shadow_after_precompute": {
+      "solver_status": "ended_without_errors",
+      "rows": "26/26",
+      "energy_diff": 0.0,
+      "vc_shadow_max_abs": 1.42109e-14,
+      "final_observable_max_abs_diff_vs_cpu": 8.065e-10,
+      "marker_scan": "clean"
+    },
+    "takeover_repeats": {
+      "elapsed_sec_values": [
+        15.9,
+        15.8
+      ],
+      "median_elapsed_sec": 15.85,
+      "rows": "26/26 both",
+      "energy_diff": "0 both",
+      "final_observable_max_abs_diff_vs_cpu": 8.289e-10,
+      "component_energy_max_abs_diff_vs_cpu": 0.0,
+      "transfer_h2d_mib": 0.171,
+      "transfer_d2h_mib": 0.586,
+      "gpu_shape": "bursty",
+      "marker_scan": "clean"
+    }
+  },
+  "promotion_gate_results": {
+    "vs_hfb290_repeat2": "reject: physics/residency/telemetry pass, but support tier is manual-run and median speedup is 0.997",
+    "vs_cpu": "reject: physics/telemetry pass, but support tier is manual-run and speedup is 0.711"
+  },
+  "decision": {
+    "accepted": [
+      "Keep the Legendre-factor precompute because it is algebraically identical to the CPU coulom() integrand, preserves the HFB-293 matrix shadow result, and reduces the measured vc-build kernel from 0.412199 s to 0.106446 s.",
+      "Keep HFB-295 profile parsing as default-off instrumentation for future GPU-kernel bottleneck evidence."
+    ],
+    "not_accepted": [
+      "Do not promote icou=2 by default.",
+      "Do not claim CPU speedup or HFB-108 readiness.",
+      "Do not generalize to icou=1, Coulomb-Gaussian branches, non-D1S forces, blocking, finite temperature, restart/READ, constraints, projection, or fission."
+    ]
+  },
+  "next_owner": "The Cr50 icou=2 Coulomb-specific vc builder is no longer the dominant blocker. The next positive-Coulomb work should broaden to a second positive-Coulomb reference if available, then remove or classify the iteration-1 field.coulomb.cou bootstrap and the final/reporting density mirrors; publication remains blocked until repeated timing beats CPU and the support tier is non-fallback."
+}
