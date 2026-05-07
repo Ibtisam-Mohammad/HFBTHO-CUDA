@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-317",
-  "updated_utc": "2026-05-07T03:25:20Z",
+  "latest_issue": "HFB-318",
+  "updated_utc": "2026-05-07T03:37:57Z",
+  "latest_hfb318_evidence": {
+    "metadata": "metadata/hfb318_gogny_phase_profile_and_phase2_cleanup.json",
+    "classification": "HFB-318 adds phase-level Gogny kernel telemetry under the existing HFB-314 audit switch and performs a conservative invariant-hoist cleanup in the dominant phase2 gamma/delta kernel without changing physics ownership or support tiers.",
+    "summary": "HFB-318 keeps using the existing `HFBTHO_HFB314_TIMING_PROFILE=1` audit switch and adds CUDA-event phase labels for `hfb318_gogny_memset_device`, `hfb318_gogny_phase1_zrho_device`, `hfb318_gogny_phase2_gamma_device`, and `hfb318_gogny_device_path`. It also hoists per-thread force/Coulomb constants, repeated dimension products, and invariant gamma bounds out of the deepest `k_phase2_gamma` loops. Builds pass in `3.81 s` and `3.98 s` with the known CUDA unused-variable warning. Pre-hoist profiling localizes the finite-range kernel body to phase2: Cr50 icou=-5 phase2 is `0.606503 s` of `0.701009 s` Gogny device path, and Pb208 pure default phase2 is `6.586867 s` of `7.119323 s`. Post-hoist Cr50 remains strict-row clean (`29/29`, energy diff `0`, sustained GPU, H2D/D2H `0.158/7.836 MiB`, marker-clean) with phase2 reduced to `0.574268 s` but noisy elapsed time `7.6 s`. Post-hoist Pb208 remains strict-row clean (`39/39`, energy diff `0`, sustained GPU, H2D/D2H `0.505/11.075 MiB`, marker-clean) and improves from `19.9 s` to `19.2 s`, with phase2 `6.586867 -> 6.189429 s`, Gogny device path `7.119323 -> 6.717759 s`, kernel enqueue `7.409 -> 6.961 s`, and gamdel/Gogny total `7.513 -> 7.050 s`. This is accepted as default-safe telemetry plus a bounded phase2 cleanup, not support-tier promotion, not density-D2H removal, not a Cr50 no-Coulomb row-tail repair, and not HFB-108 readiness."
+  },
   "latest_hfb317_evidence": {
     "metadata": "metadata/hfb317_gogny_kernel_allocation_cleanup.json",
     "classification": "HFB-317 removes avoidable setup overhead from the already-selected finite-range Gogny GPU path without changing capability tiers or physics ownership.",

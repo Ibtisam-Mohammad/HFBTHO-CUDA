@@ -371,6 +371,48 @@ __global__ void k_phase2_gamma(
     long long limit_gamma = stride_g * 2 * nbx;
     long long idx_gamma = nac_idx + (iba-1)*stride_g;
     long long idx_gamma_p = nac_idx + (ibax-1)*stride_g;
+    int force_gaussian = (ig < n_g);
+    int gamma_n_valid = (idx_gamma >= 0 && idx_gamma < limit_gamma);
+    int gamma_p_valid = (idx_gamma_p >= 0 && idx_gamma_p < limit_gamma);
+    if ((force_gaussian && !gamma_n_valid && !gamma_p_valid) ||
+        (!force_gaussian && !gamma_p_valid)) return;
+
+    double W = 0.0;
+    double B = 0.0;
+    double H = 0.0;
+    double M = 0.0;
+    double WB = 0.0;
+    double WBMH = 0.0;
+    double WH = 0.0;
+    double MHWB = 0.0;
+    double MH = 0.0;
+    double MB = 0.0;
+    double HMW = 0.0;
+    double WHBM = 0.0;
+    double Wc = 0.0;
+    if (force_gaussian) {
+        W = d_Wg[ig];
+        B = d_Bg[ig];
+        H = d_Hg[ig];
+        M = d_Mg[ig];
+        WB = W + B;
+        WBMH = W + B - M - H;
+        WH = W - H;
+        MHWB = M + H - W - B;
+        MH = M + H;
+        MB = M - B;
+        HMW = H - W;
+        WHBM = W - H + B - M;
+    } else {
+        if (d_V_g_coul == NULL) return;
+        Wc = d_V_g_coul[ig - n_g] * e2charg;
+    }
+
+    int dim_g = n_g_all;
+    int dim_r = nrx + 1;
+    int dim_nl = 2;
+    int dim_np = nox + 1;
+    long long chunk = (long long)dim_g * dim_r * dim_r * dim_nl * dim_nl * dim_np;
 
     for (int ob = 0; ob <= nox; ob++) {
         int ibb = ob + 1;
@@ -404,14 +446,7 @@ __global__ void k_phase2_gamma(
                             if (rc==rb && lb==lc) jr_abcd = ir_acbd; else if (rc==rd && lc==ld) jr_abcd = ir_abdc; else jr_abcd = dev_rindex(ra, rb, rc, rd, la, -lb, lc, -ld, n_block_dim, n_rlx, d_NBlock);
                         }
 
-                        double W = d_Wg[ig]; double B = d_Bg[ig]; double H = d_Hg[ig]; double M = d_Mg[ig];
-                        
-                        int dim_g = n_g_all;
-                        int dim_r = nrx + 1;
-                        int dim_nl = 2;
-                        int dim_np = nox + 1;
                         long long zrho_idx = ig + dim_g * (rd + dim_r * (rb + dim_r * (nld + dim_nl * (nlb + dim_nl * (ibb - 1)))));
-                        long long chunk = (long long)dim_g * dim_r * dim_r * dim_nl * dim_nl * dim_np;
 
                         double zrho_nd = d_work_zrho[zrho_idx + 0*chunk];
                         double zrho_pd = d_work_zrho[zrho_idx + 1*chunk];
@@ -424,7 +459,7 @@ __global__ void k_phase2_gamma(
                         double delta_n_inc = 0, delta_p_inc = 0;
                         double gamma_n_exc_inc = 0.0, gamma_p_exc_inc = 0.0;
 
-                        if (ig < n_g) {
+                        if (force_gaussian) {
                             if (sac != 0 && sdb != 0) {
                                      long long ir_abcd_idx = (long long)ig + (long long)n_g_all * ir_abcd; 
                                      long long jr_abcd_idx = (long long)ig + (long long)n_g_all * jr_abcd;
@@ -448,14 +483,14 @@ __global__ void k_phase2_gamma(
                              }
                              double Udel = (sa==sb) ? U_acbd : V_acbd;
 
-                             gamma_n_inc = Vdir*((W+B-M-H)*zrho_nd + (W+B)*zrho_pd) + Udir*((W-H)*zrho_nd + W*zrho_pd);
-                             gamma_p_inc = Vdir*((W+B-M-H)*zrho_pd + (W+B)*zrho_nd) + Udir*((W-H)*zrho_pd + W*zrho_nd);
+                             gamma_n_inc = Vdir*(WBMH*zrho_nd + WB*zrho_pd) + Udir*(WH*zrho_nd + W*zrho_pd);
+                             gamma_p_inc = Vdir*(WBMH*zrho_pd + WB*zrho_nd) + Udir*(WH*zrho_pd + W*zrho_nd);
 
-                             gamma_n_exc_inc = Vexc*((M+H-W-B)*zrho_ne + (M+H)*zrho_pe) + Uexc*((M-B)*zrho_ne + M*zrho_pe);
-                             gamma_p_exc_inc = Vexc*((M+H-W-B)*zrho_pe + (M+H)*zrho_ne) + Uexc*((M-B)*zrho_pe + M*zrho_ne);
+                             gamma_n_exc_inc = Vexc*(MHWB*zrho_ne + MH*zrho_pe) + Uexc*(MB*zrho_ne + M*zrho_pe);
+                             gamma_p_exc_inc = Vexc*(MHWB*zrho_pe + MH*zrho_ne) + Uexc*(MB*zrho_pe + M*zrho_ne);
                              
-                             delta_n_inc = (Vdel*(W-H)+Udel*(M-B))*zkap_n;
-                             delta_p_inc = (Vdel*(W-H)+Udel*(M-B))*zkap_p;
+                             delta_n_inc = (Vdel*WH+Udel*MB)*zkap_n;
+                             delta_p_inc = (Vdel*WH+Udel*MB)*zkap_p;
                         } else if (sac==0 && sdb==0) {
                             double Vdel, Vexc;
                             if (sa == sb) {
@@ -465,16 +500,14 @@ __global__ void k_phase2_gamma(
                                 Vdel = -dev_vr_value(d_VrGogny, n_g_all, ig, jr_acbd, max_vr_idx);
                                 Vexc = dev_vr_value(d_VrGogny, n_g_all, ig, ir_abdc, max_vr_idx);
                             }
-                            delta_n_inc = Vdel*zkap_n*(W-H+B-M);
-                            delta_p_inc = Vdel*zkap_p*(W-H+B-M);
+                            delta_n_inc = Vdel*zkap_n*WHBM;
+                            delta_p_inc = Vdel*zkap_p*WHBM;
                             
-                            gamma_n_exc_inc = Vexc*((H-W)*zrho_ne + H*zrho_pe);
-                            gamma_p_exc_inc = Vexc*((H-W)*zrho_pe + H*zrho_ne);
+                            gamma_n_exc_inc = Vexc*(HMW*zrho_ne + H*zrho_pe);
+                            gamma_p_exc_inc = Vexc*(HMW*zrho_pe + H*zrho_ne);
                         }
                         
                         } else {
-                            int coul_idx = (ig - n_g);
-                            double Wc = d_V_g_coul[coul_idx] * e2charg;
                             double zrho_pd_c = 0.0;
                             double zrho_pe_c = 0.0;
                             double zkap_p_c = 0.0;
@@ -558,20 +591,20 @@ __global__ void k_phase2_gamma(
                             }
                         }
 
-                        if (ig < n_g) {
-                            if (idx_gamma >= 0 && idx_gamma < limit_gamma) {
+                        if (force_gaussian) {
+                            if (gamma_n_valid) {
                                 atomicAdd(&d_gamma_g_dir[idx_gamma], gamma_n_inc);
                                 atomicAdd(&d_gamma_g_exc[idx_gamma], gamma_n_exc_inc);
                                 atomicAdd(&d_delta_g_dir[idx_gamma], delta_n_inc);
                             }
-                            if (idx_gamma_p >= 0 && idx_gamma_p < limit_gamma) {
+                            if (gamma_p_valid) {
                                 atomicAdd(&d_gamma_g_dir[idx_gamma_p], gamma_p_inc);
                                 atomicAdd(&d_gamma_g_exc[idx_gamma_p], gamma_p_exc_inc);
                                 atomicAdd(&d_delta_g_dir[idx_gamma_p], delta_p_inc);
                             }
                         } else {
                             if (icou != 0) {
-                                if (idx_gamma_p >= 0 && idx_gamma_p < limit_gamma) {
+                                if (gamma_p_valid) {
                                     atomicAdd(&d_coulf_g_dir[idx_gamma_p], gamma_p_inc);
                                     atomicAdd(&d_coulf_g_exc[idx_gamma_p], gamma_p_exc_inc);
                                     atomicAdd(&d_coulf_d_dir[idx_gamma_p], delta_p_inc);
@@ -592,6 +625,33 @@ static double* d_gogny_Mg_cached = NULL;
 static double* d_gogny_V_coul_cached = NULL;
 static int gogny_force_count_cached = 0;
 static int gogny_coulomb_count_cached = 0;
+static int hfb314_gogny_profile_env_initialized = 0;
+static int hfb314_gogny_profile_env_enabled = 0;
+static cudaEvent_t* gogny_memset_start_events = NULL;
+static cudaEvent_t* gogny_memset_end_events = NULL;
+static cudaEvent_t* gogny_phase1_start_events = NULL;
+static cudaEvent_t* gogny_phase1_end_events = NULL;
+static cudaEvent_t* gogny_phase2_start_events = NULL;
+static cudaEvent_t* gogny_phase2_end_events = NULL;
+static cudaEvent_t gogny_total_start_event = NULL;
+static cudaEvent_t gogny_total_end_event = NULL;
+static int gogny_phase_timing_pairs_cached = 0;
+
+static int hfb314_gogny_profile_enabled() {
+    if (!hfb314_gogny_profile_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB314_TIMING_PROFILE");
+        hfb314_gogny_profile_env_enabled = (env != NULL && env[0] != '\0' && env[0] != '0');
+        hfb314_gogny_profile_env_initialized = 1;
+    }
+    return hfb314_gogny_profile_env_enabled;
+}
+
+static void hfb314_gogny_profile_report(const char* label, int iteration, int pairs, double seconds) {
+    if (!hfb314_gogny_profile_enabled()) return;
+    fprintf(stdout, "[GPU_PROFILE] %s iter=%d pairs=%d seconds=%13.6e\n",
+            label, iteration, pairs, seconds);
+    fflush(stdout);
+}
 
 static void free_gogny_force_cache() {
     if (d_gogny_Wg_cached != NULL) cudaFree(d_gogny_Wg_cached);
@@ -606,6 +666,85 @@ static void free_gogny_force_cache() {
     d_gogny_V_coul_cached = NULL;
     gogny_force_count_cached = 0;
     gogny_coulomb_count_cached = 0;
+}
+
+static void destroy_gogny_event_array(cudaEvent_t* events, int count) {
+    if (events == NULL) return;
+    for (int i = 0; i < count; ++i) {
+        if (events[i] != NULL) cudaEventDestroy(events[i]);
+    }
+    free(events);
+}
+
+static void free_gogny_phase_timing_events() {
+    destroy_gogny_event_array(gogny_memset_start_events, gogny_phase_timing_pairs_cached);
+    destroy_gogny_event_array(gogny_memset_end_events, gogny_phase_timing_pairs_cached);
+    destroy_gogny_event_array(gogny_phase1_start_events, gogny_phase_timing_pairs_cached);
+    destroy_gogny_event_array(gogny_phase1_end_events, gogny_phase_timing_pairs_cached);
+    destroy_gogny_event_array(gogny_phase2_start_events, gogny_phase_timing_pairs_cached);
+    destroy_gogny_event_array(gogny_phase2_end_events, gogny_phase_timing_pairs_cached);
+    gogny_memset_start_events = NULL;
+    gogny_memset_end_events = NULL;
+    gogny_phase1_start_events = NULL;
+    gogny_phase1_end_events = NULL;
+    gogny_phase2_start_events = NULL;
+    gogny_phase2_end_events = NULL;
+    gogny_phase_timing_pairs_cached = 0;
+    if (gogny_total_start_event != NULL) cudaEventDestroy(gogny_total_start_event);
+    if (gogny_total_end_event != NULL) cudaEventDestroy(gogny_total_end_event);
+    gogny_total_start_event = NULL;
+    gogny_total_end_event = NULL;
+}
+
+static int create_gogny_event_array(cudaEvent_t** events, int count) {
+    *events = (cudaEvent_t*)calloc((size_t)count, sizeof(cudaEvent_t));
+    if (*events == NULL) return 0;
+    for (int i = 0; i < count; ++i) {
+        if (cudaEventCreate(&((*events)[i])) != cudaSuccess) {
+            destroy_gogny_event_array(*events, count);
+            *events = NULL;
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int ensure_gogny_phase_timing_events(int pairs) {
+    if (pairs <= 0) return 0;
+    if (gogny_phase_timing_pairs_cached >= pairs &&
+        gogny_memset_start_events != NULL && gogny_memset_end_events != NULL &&
+        gogny_phase1_start_events != NULL && gogny_phase1_end_events != NULL &&
+        gogny_phase2_start_events != NULL && gogny_phase2_end_events != NULL &&
+        gogny_total_start_event != NULL && gogny_total_end_event != NULL) {
+        return 1;
+    }
+
+    free_gogny_phase_timing_events();
+    gogny_phase_timing_pairs_cached = pairs;
+    if (!create_gogny_event_array(&gogny_memset_start_events, pairs) ||
+        !create_gogny_event_array(&gogny_memset_end_events, pairs) ||
+        !create_gogny_event_array(&gogny_phase1_start_events, pairs) ||
+        !create_gogny_event_array(&gogny_phase1_end_events, pairs) ||
+        !create_gogny_event_array(&gogny_phase2_start_events, pairs) ||
+        !create_gogny_event_array(&gogny_phase2_end_events, pairs) ||
+        cudaEventCreate(&gogny_total_start_event) != cudaSuccess ||
+        cudaEventCreate(&gogny_total_end_event) != cudaSuccess) {
+        printf("[GPU_ERROR] Gogny phase timing event allocation failed pairs=%d\n", pairs);
+        free_gogny_phase_timing_events();
+        return 0;
+    }
+    return 1;
+}
+
+static double sum_gogny_elapsed_seconds(cudaEvent_t* starts, cudaEvent_t* ends, int count) {
+    double seconds = 0.0;
+    for (int i = 0; i < count; ++i) {
+        float ms = 0.0f;
+        if (cudaEventElapsedTime(&ms, starts[i], ends[i]) == cudaSuccess) {
+            seconds += (double)ms / 1000.0;
+        }
+    }
+    return seconds;
 }
 
 static int ensure_gogny_force_cache(
@@ -664,6 +803,7 @@ static int ensure_gogny_force_cache(
 
 void gpu_gogny_kernel_scratch_finalize() {
     free_gogny_force_cache();
+    free_gogny_phase_timing_events();
 }
 
 // WRAPPER
@@ -703,13 +843,21 @@ void gpu_launch_gogny_kernel(
     dim3 grid_p2((n_g_all + 31)/32, ntx, ntx);
 
     int n_z_dim = nzx + 1;
+    int n_z_pairs = n_z_dim * n_z_dim;
+    int phase_timing_ready = hfb314_gogny_profile_enabled() && ensure_gogny_phase_timing_events(n_z_pairs);
     size_t zrho_total_size = (size_t)n_g_all * (nrx+1)*(nrx+1) * 2 * 2 * (nox+2) * 6 * sizeof(double);
 
-    for(int nzac = 1; nzac <= n_z_dim*n_z_dim; nzac++) {
+    if (phase_timing_ready) cudaEventRecord(gogny_total_start_event, 0);
+    for(int nzac = 1; nzac <= n_z_pairs; nzac++) {
         int zc = (nzac - 1) % n_z_dim;
         int za = (nzac - 1 - zc) / n_z_dim;
+        int pair_index = nzac - 1;
+        if (phase_timing_ready) cudaEventRecord(gogny_memset_start_events[pair_index], 0);
         cudaMemset(d_work_zrho, 0, zrho_total_size);
+        if (phase_timing_ready) cudaEventRecord(gogny_memset_end_events[pair_index], 0);
+        if (phase_timing_ready) cudaEventRecord(gogny_phase1_start_events[pair_index], 0);
         k_phase1_zrho<<<grid_p1, block_p1>>>(nrx, nox, nttx, ntx, n_g_all, nzx, map_zmax, map_rmax, map_lmax, nbx, ndx, rk_stride, n_rlx, d_work_zrho, d_rk, d_ak, d_VzGogny, d_Zblock, d_nrr, d_nll, d_nss, d_noo, d_nzz, d_nzzx, d_ib_zrls, d_i_zrls, d_id, d_ia, za, zc, n_rlx_cutoff);
+        if (phase_timing_ready) cudaEventRecord(gogny_phase1_end_events[pair_index], 0);
         if (sync_debug) {
             cudaError_t phase1_err = cudaDeviceSynchronize();
             if (phase1_err != cudaSuccess) {
@@ -717,7 +865,9 @@ void gpu_launch_gogny_kernel(
                 return;
             }
         }
+        if (phase_timing_ready) cudaEventRecord(gogny_phase2_start_events[pair_index], 0);
         k_phase2_gamma<<<grid_p2, block_p2>>>(nbx, ndx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax, nox, n_rlx, ntx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou, e2charg, d_V_g_coul_local, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, d_work_zrho, d_VrGogny, d_gogny_Wg_cached, d_gogny_Bg_cached, d_gogny_Hg_cached, d_gogny_Mg_cached, d_NBlock, d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns, d_allibro, za, zc, max_vr_idx);
+        if (phase_timing_ready) cudaEventRecord(gogny_phase2_end_events[pair_index], 0);
         if (sync_debug) {
             cudaError_t phase2_err = cudaDeviceSynchronize();
             if (phase2_err != cudaSuccess) {
@@ -726,7 +876,26 @@ void gpu_launch_gogny_kernel(
             }
         }
     }
-    CHECK_CUDA(cudaDeviceSynchronize()); 
+    if (phase_timing_ready) cudaEventRecord(gogny_total_end_event, 0);
+    cudaError_t final_err = cudaDeviceSynchronize();
+    if (final_err != cudaSuccess) {
+        printf("CUDA Error at %s:%d - %s\n", __FILE__, __LINE__, cudaGetErrorString(final_err));
+        return;
+    }
+    if (phase_timing_ready) {
+        float total_ms = 0.0f;
+        double memset_seconds = sum_gogny_elapsed_seconds(gogny_memset_start_events, gogny_memset_end_events, n_z_pairs);
+        double phase1_seconds = sum_gogny_elapsed_seconds(gogny_phase1_start_events, gogny_phase1_end_events, n_z_pairs);
+        double phase2_seconds = sum_gogny_elapsed_seconds(gogny_phase2_start_events, gogny_phase2_end_events, n_z_pairs);
+        double total_seconds = 0.0;
+        if (cudaEventElapsedTime(&total_ms, gogny_total_start_event, gogny_total_end_event) == cudaSuccess) {
+            total_seconds = (double)total_ms / 1000.0;
+        }
+        hfb314_gogny_profile_report("hfb318_gogny_memset_device", iteration, n_z_pairs, memset_seconds);
+        hfb314_gogny_profile_report("hfb318_gogny_phase1_zrho_device", iteration, n_z_pairs, phase1_seconds);
+        hfb314_gogny_profile_report("hfb318_gogny_phase2_gamma_device", iteration, n_z_pairs, phase2_seconds);
+        hfb314_gogny_profile_report("hfb318_gogny_device_path", iteration, n_z_pairs, total_seconds);
+    }
 }
 
 // ----------------------------------------------------------------------

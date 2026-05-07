@@ -1,0 +1,191 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-318",
+  "updated_utc": "2026-05-07T03:37:57Z",
+  "classification": "default-safe-gogny-phase-profile-and-phase2-cleanup",
+  "question": "Can the remaining finite-range Gogny kernel wall time be localized to actionable device phases, and can a conservative phase2 cleanup reduce the dominant work without changing physics?",
+  "source_changes": {
+    "default_behavior": "changed only by removing invariant work from the already-selected finite-range Gogny GPU phase2 kernel; additional timing is emitted only under existing HFBTHO_HFB314_TIMING_PROFILE=1",
+    "files": [
+      "code/src/hfbtho_gpu_kernels.cu"
+    ],
+    "summary": [
+      "gpu_launch_gogny_kernel now reuses cached CUDA event arrays when HFBTHO_HFB314_TIMING_PROFILE=1 and reports hfb318_gogny_memset_device, hfb318_gogny_phase1_zrho_device, hfb318_gogny_phase2_gamma_device, and hfb318_gogny_device_path profile labels.",
+      "The phase timing events are released by gpu_gogny_kernel_scratch_finalize, preserving cleanup through gpu_solver_finalize.",
+      "k_phase2_gamma hoists per-thread force constants, Coulomb constants, repeated dimension products, and invariant gamma bounds out of the deepest rb/rd loops.",
+      "The phase2 cleanup preserves the same formulas, atomic destinations, support tiers, and CPU-reference comparisons."
+    ],
+    "policy_status": "uses-existing-HFB314-audit-switch-no-new-env"
+  },
+  "validation": {
+    "builds": [
+      {
+        "command": "/usr/bin/time -f 'HFB318_BUILD_WALL_SEC %e' make -C code/src all USE_GPU=1",
+        "wall_sec": 3.81,
+        "status": "pass",
+        "note": "Build after adding phase-level timing; existing CUDA unused-variable warning for iz_abdc remains."
+      },
+      {
+        "command": "/usr/bin/time -f 'HFB318_REBUILD_PHASE2_HOIST_WALL_SEC %e' make -C code/src all USE_GPU=1",
+        "wall_sec": 3.98,
+        "status": "pass",
+        "note": "Rebuild after the phase2 invariant-hoist cleanup; same pre-existing warning only."
+      }
+    ],
+    "static_checks": [
+      "git diff --check passed after source edits"
+    ]
+  },
+  "pre_hoist_phase_profiles": {
+    "cr50_icou_m5": {
+      "root": "audit_runs/hfb318_cr50_phase_profile_20260507",
+      "case": "cr50_d1s_n08_icou_m5",
+      "status": "pass",
+      "rows": "29/29",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 7.2,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 7.836,
+      "profile_summary_sec": {
+        "hfb314_gamdel_gogny_total_wall": 0.802,
+        "hfb314_gogny_kernel_enqueue_wall": 0.759,
+        "hfb318_gogny_device_path": 0.701009,
+        "hfb318_gogny_phase2_gamma_device": 0.606503,
+        "hfb318_gogny_phase1_zrho_device": 0.073826,
+        "hfb318_gogny_memset_device": 0.010436
+      }
+    },
+    "pb208_coul_exact": {
+      "root": "audit_runs/hfb318_pb208_phase_profile_20260507",
+      "case": "pb208_coul_exact",
+      "status": "pass",
+      "rows": "39/39",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 19.9,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 11.085,
+      "profile_summary_sec": {
+        "hfb314_gamdel_gogny_total_wall": 7.513,
+        "hfb314_gogny_kernel_enqueue_wall": 7.409,
+        "hfb318_gogny_device_path": 7.119323,
+        "hfb318_gogny_phase2_gamma_device": 6.586867,
+        "hfb318_gogny_phase1_zrho_device": 0.462679,
+        "hfb318_gogny_memset_device": 0.039949
+      }
+    }
+  },
+  "post_hoist_profiles": {
+    "cr50_icou_m5": {
+      "root": "audit_runs/hfb318_cr50_phase2_hoist_profile_20260507",
+      "case": "cr50_d1s_n08_icou_m5",
+      "status": "pass",
+      "rows": "29/29",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 7.6,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 7.836,
+      "marker_scan": "no GPU_ERROR, CUDA Error, CUSOLVER, NaN, Inf, or fatal markers found",
+      "profile_summary_sec": {
+        "hfb314_gamdel_gogny_total_wall": 0.751,
+        "hfb314_gogny_kernel_enqueue_wall": 0.714,
+        "hfb318_gogny_device_path": 0.668019,
+        "hfb318_gogny_phase2_gamma_device": 0.574268,
+        "hfb318_gogny_phase1_zrho_device": 0.072591,
+        "hfb318_gogny_memset_device": 0.010568
+      }
+    },
+    "pb208_coul_exact": {
+      "root": "audit_runs/hfb318_pb208_phase2_hoist_profile_20260507",
+      "case": "pb208_coul_exact",
+      "status": "pass",
+      "rows": "39/39",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 19.2,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 11.075,
+      "marker_scan": "no GPU_ERROR, CUDA Error, CUSOLVER, NaN, Inf, or fatal markers found",
+      "profile_summary_sec": {
+        "hfb314_gamdel_gogny_total_wall": 7.05,
+        "hfb314_gogny_kernel_enqueue_wall": 6.961,
+        "hfb318_gogny_device_path": 6.717759,
+        "hfb318_gogny_phase2_gamma_device": 6.189429,
+        "hfb318_gogny_phase1_zrho_device": 0.459233,
+        "hfb318_gogny_memset_device": 0.038518
+      }
+    }
+  },
+  "comparisons": {
+    "cr50_phase_profile": {
+      "phase2_gamma_sec": {
+        "before": 0.606503,
+        "after": 0.574268,
+        "delta": -0.032235
+      },
+      "gogny_device_path_sec": {
+        "before": 0.701009,
+        "after": 0.668019,
+        "delta": -0.03299
+      },
+      "elapsed_sec": {
+        "before": 7.2,
+        "after": 7.6,
+        "delta": 0.4
+      },
+      "interpretation": "The kernel phase improves on the small case, but total elapsed is dominated by noisy HFBdiag/driver variation; do not claim small-case speedup."
+    },
+    "pb208_phase_profile": {
+      "phase2_gamma_sec": {
+        "before": 6.586867,
+        "after": 6.189429,
+        "delta": -0.397438
+      },
+      "gogny_device_path_sec": {
+        "before": 7.119323,
+        "after": 6.717759,
+        "delta": -0.401564
+      },
+      "gogny_kernel_enqueue_wall_sec": {
+        "before": 7.409,
+        "after": 6.961,
+        "delta": -0.448
+      },
+      "gamdel_gogny_total_wall_sec": {
+        "before": 7.513,
+        "after": 7.05,
+        "delta": -0.463
+      },
+      "elapsed_sec": {
+        "before": 19.9,
+        "after": 19.2,
+        "delta": -0.7
+      },
+      "interpretation": "The cleanup produces a directionally positive Pb208 phase2 and wall-time result, while phase2 remains the dominant finite-range Gogny owner."
+    }
+  },
+  "decision": {
+    "promotion": "commit-default-safe-cleanup-and-audit-telemetry",
+    "accepted": [
+      "Phase-level HFB314 telemetry now identifies phase2 gamma/delta construction as the dominant finite-range kernel owner.",
+      "The invariant-hoist cleanup preserves Cr50 and Pb208 strict-row/final-energy agreement.",
+      "Pb208 shows a positive phase2 and elapsed timing movement in the serialized profile."
+    ],
+    "caveats": [
+      "HFB-318 is not a support-tier/default-capability promotion.",
+      "HFB-318 does not remove Pb208 repeated density-family D2H.",
+      "The small Cr50 elapsed time is noisy/slower despite the kernel phase improving, so the accepted performance claim is bounded to phase2 cleanup evidence plus one positive Pb208 profile."
+    ],
+    "next_targets": [
+      "Design a larger phase2 kernel restructuring that reduces atomic pressure or redundant rb/rd traversal without changing finite-range physics.",
+      "Consider CUDA graph replay or z-pair launch orchestration only after the phase2 kernel body is better understood.",
+      "Keep HFB-108 publication promotion blocked until density-D2H/default support tiers and row-tail boundaries are separately resolved."
+    ]
+  }
+}
