@@ -91,7 +91,7 @@ A case or capability is promoted only when all items are true:
 | C2 | Small even-even D1S no-Coulomb | Blocked | 45% | HFB-108/HFB-117/HFB-127/HFB-242 classify near-floor fixed-point row-tail drift and repeated density D2H. | Do not add local CPU substitutions; solve or formally exclude the full fixed-point transaction boundary. |
 | C3 | Positive Coulomb substitution `icou=2` | Promoted with branch limits | 70% | Cr50, Ca48, and Ni56 D1S `icou=2` are publication-ready. | Preserve default path; use it as the model for branch-limited promotion. |
 | C4 | Positive Coulomb substitution `icou=1` | Blocked | 35% | HFB-284 localizes blocker to near-floor deterministic fixed-point reproducibility, not gross Coulomb/finite-range physics. | Revisit after the residual/Broyden/stop transaction owner is coherent. |
-| C5 | Negative Coulomb-Gaussian `icou=-4` | Active blocker | 45% | Pb208 branch-local resident composition works but is unpromoted; independent Cr50 `icou=-4` fails strict rows/performance. HFB-346 localizes current split to iteration-40 near-floor residual/stop policy. | HFB-347: classify or repair the tail stop-policy boundary without CPU hot-loop fallback. |
+| C5 | Negative Coulomb-Gaussian `icou=-4` | Active blocker | 50% | Pb208 branch-local resident composition works but is unpromoted; independent Cr50 `icou=-4` fails strict rows/performance. HFB-347 classifies the iteration-40 stop split as downstream of the residual stream, not a stop-policy arithmetic bug. | HFB-348: trace the upstream residual producer/trajectory at active lanes without perturbing the near-floor tail. |
 | C6 | Other negative/mixed Coulomb branches `icou=-5,-3,-2,-1` | Unpromoted | 30% | Cr50 `icou=-5` has useful branch evidence; `-3,-2,-1` remain CPU-owned or mixed fallback. | Generalize only after `icou=-4` has a validated common owner. |
 | C7 | Non-D1S force families: D1, D1p, D1N, READ | Correct fallback coverage | 20% | CPU/fallback references are clean; D1S GPU finite-range ownership is not force-family safe. | Replay the same device ownership method after D1S is stable, then sweep force constants. |
 | C8 | Finite temperature and weak pairing | Partial/fallback | 25% | Thermal `rk/ak` device probes reduce transfers and preserve final thermal observables in selected cases, but HFB/Broyden/entropy loop remains CPU-coupled. | Treat occupations, entropy, free energy, and thermal density feedback as first-class device state. |
@@ -104,7 +104,7 @@ A case or capability is promoted only when all items are true:
 
 ## Active Critical Path
 
-Current owner: HFB-347, following HFB-346.
+Current owner: HFB-348, following HFB-347.
 
 HFB-346 finding:
 
@@ -118,27 +118,36 @@ HFB-346 finding:
 
 HFB-347 checklist:
 
-- [ ] Force rebuild before runtime evidence and record executable sha256.
-- [ ] Run CPU Cr50 `icou=-4` tail trace over iterations 36-43 with stop,
-  xmix, Broyden-history, and stop-buffer traces enabled.
-- [ ] Run the matching GPU `icou-m4-coulgauss-resident-candidate` trace.
-- [ ] Parse `[HFB101_STOP_WINDOW]`, `[HFB101_STOP_BUFFER]`,
-  `[GOGNY_XMIX_TRACE]`, and `[READ_WEL_BROYDEN_HISTORY]`.
-- [ ] Decide whether the iteration-40 split is a reproducible upstream
-  residual-state divergence or a pure near-floor convergence-tail policy issue.
-- [ ] If it is a source divergence, trace lanes `1`, `328`, `1096`, `1334`, and
-  `1661` through active `brout/brin`, `df/dv`, `si/siold`, and stop state.
-- [ ] If it is only a convergence-tail policy boundary, write an explicit
-  publication policy proposal before changing gates; do not silently relax
-  strict rows.
-- [ ] Do not add CPU hot-loop fallback, host-mirror substitution, or
-  nucleus-specific row repair.
+- [x] Force rebuild before runtime evidence and record executable sha256.
+- [x] Prove the inherited `[HFB101_STOP_WINDOW]` hook is WEL/blocking-gated and
+  therefore unavailable for even-even Cr50 `icou=-4`.
+- [x] Add a default-off `[HFB347_STOP_WINDOW]` / `[HFB347_STOP_BUFFER]` trace
+  with solver-env policy and regression coverage.
+- [x] Run CPU Cr50 `icou=-4` stop-smoke traces and confirm `exit=F conv=F`
+  while CPU `si` remains above `epsi`.
+- [x] Run matching GPU stop-smoke traces and mark them localization-only because
+  the explicit stop trace perturbs the near-floor GPU tail.
+- [x] Classify the original non-perturbed iteration-40 split: GPU stops because
+  device `si < epsi`, while CPU continues because CPU `si > epsi`.
+- [x] Reject stop-policy repair, CPU hot-loop fallback, host-mirror
+  substitution, and silent strict-row relaxation.
+
+HFB-348 checklist:
+
+- [ ] Add or reuse a low-perturbation multi-index residual/Broyden-entry trace
+  for lanes `1`, `328`, `1096`, `1334`, `1661`, and the active max lane.
+- [ ] Capture CPU and GPU `brout_pre`, `brin_pre`, residual, `si`, `df/dv`
+  history, and selected finite-range producer state around iterations 38-40.
+- [ ] Keep the run localization-only unless the normal non-trace gate also
+  passes; do not promote a perturbed near-floor trace.
+- [ ] Repair the first upstream source divergence only if it is a real producer
+  bug rather than CPU trajectory substitution.
 
 ## Expected Next Milestones
 
 | Order | Milestone | Success condition | Expected impact if solved |
 |---:|---|---|---|
-| 1 | HFB-347 Cr50 `icou=-4` stop/residual classification | We know whether the tail split is physics-source divergence or convergence policy. | Prevents weeks of wrong local repairs; determines whether `icou=-4` can be promoted or must stay excluded. |
+| 1 | HFB-348 Cr50 `icou=-4` upstream residual producer trace | We know which device-owned producer first creates the below-epsi GPU residual stream. | Prevents a false stop-policy repair and gives the next legal source owner. |
 | 2 | Repair or policy-gate the `icou=-4` fixed-point tail | Cr50 and Pb208 `icou=-4` both pass strict promotion gates, or the branch is formally excluded. | Removes the main Coulomb-Gaussian publication blocker and validates the compound resident path beyond one nucleus. |
 | 3 | Generalize negative Coulomb branches | `icou=-5,-3,-2,-1` have branch-local CPU baselines, strict rows, component checks, and transfer evidence. | Converts Coulomb-Gaussian support from isolated branch evidence into a real capability envelope. |
 | 4 | Revisit small D1S no-Coulomb transaction | Cr50-like no-Coulomb cases have coherent device-owned density, field, residual, Broyden, and stop state. | Unblocks the ordinary small-basis D1S path and reduces fallback cases substantially. |

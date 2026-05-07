@@ -1,0 +1,180 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-347",
+  "title": "Cr50 D1S icou=-4 stop-policy boundary classification",
+  "classification": "The Cr50 icou=-4 row-tail split is not a stop-policy arithmetic bug. The host stop controller is obeying the residual stream it is given: the non-perturbed GPU trace reaches si below epsi at iteration 40 and exits at 40N, while the CPU residual rebounds above epsi and continues. The remaining owner is upstream near-floor residual trajectory production, not a CPU stop-policy fallback or silent strict-row relaxation.",
+  "source_changes": {
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "tools/gogny_solver_env_policy.json",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "summary": "Added default-off HFBTHO_HFB347_STOP_TRACE, HFBTHO_HFB347_STOP_TRACE_START, HFBTHO_HFB347_STOP_TRACE_END, and HFBTHO_HFB347_STOP_BUFFER_TRACE. The new trace reuses the stop-window data shape but is gated to finite-range zero-temperature non-projection paths outside the CPU-owned negative Coulomb branches and emits [HFB347_STOP_WINDOW]/[HFB347_STOP_BUFFER] to stdout when explicitly requested. It is audit telemetry only and not promotion evidence.",
+    "reason": "The inherited HFB101 stop trace was WEL/blocking gated by wel_file_read_attempted and nkblo_INI, so it could not emit on the even-even Cr50 icou=-4 path."
+  },
+  "builds": {
+    "initial_forced_rebuild": {
+      "wall_sec": 83.2,
+      "executable_sha256": "f7b6745697712f7fe3c8291120823ca8cc519a70acaf8eb4d1a064437b99c371",
+      "log": "audit_runs/hfb347_cr50_icou_m4_tail_stop_trace_20260507/force_rebuild.log",
+      "notes": "Passed with only known unused-variable CUDA warnings."
+    },
+    "stop_trace_rebuild": {
+      "wall_sec": 24.4,
+      "executable_sha256": "74c9791d51711499f3ac84df32a7a02d69ce4eb7f414ef654a381b0df61e8503",
+      "log": "audit_runs/hfb347_cr50_icou_m4_tail_stop_trace_20260507/stop_trace_rebuild.log",
+      "notes": "First HFB347 stop-trace build; the trace was later adjusted to emit to stdout when explicitly enabled."
+    },
+    "stop_trace_stdout_rebuild": {
+      "wall_sec": 27.75,
+      "executable_sha256": "b181c5864aac01ef438066baf9d648f53aeee1a515f835d770673733301f5863",
+      "log": "audit_runs/hfb347_cr50_icou_m4_tail_stop_trace_20260507/stop_trace_stdout_rebuild.log",
+      "notes": "Passed with the same known warning class; this is the executable used by the HFB347 stop-smoke traces."
+    }
+  },
+  "runs": {
+    "cpu_hfb101_stop_attempt": {
+      "root": "audit_runs/hfb347_cr50_icou_m4_tail_stop_trace_20260507/cpu_tail_stop_trace",
+      "mode": "cpu-gogny",
+      "wall_sec": 8.53,
+      "elapsed_sec": 6.3,
+      "solver_status": "ended_without_errors",
+      "energy": -441.183151,
+      "rows": "45/45",
+      "rows_physics_diff_status": 0,
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "stop_markers_emitted": false,
+      "reason_no_stop_markers": "HFB101 stop trace is WEL/blocking gated and not active for even-even Cr50."
+    },
+    "gpu_hfb101_stop_attempt": {
+      "root": "audit_runs/hfb347_cr50_icou_m4_tail_stop_trace_20260507/gpu_tail_stop_trace",
+      "profile": "icou-m4-coulgauss-resident-candidate",
+      "mode": "gpu-audit",
+      "wall_sec": 17.19,
+      "elapsed_sec": 14.4,
+      "solver_status": "ended_without_errors",
+      "energy": -441.183151,
+      "rows": "42/45",
+      "rows_physics_diff_status": 1,
+      "transfer_h2d_mib": 0.175,
+      "transfer_d2h_mib": 0.049,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 92.9,
+      "stop_markers_emitted": false,
+      "reason_no_stop_markers": "HFB101 stop trace is WEL/blocking gated and not active for even-even Cr50."
+    },
+    "cpu_hfb347_stop_smoke": {
+      "root": "audit_runs/hfb347_cr50_icou_m4_tail_stop_trace_20260507/cpu_stop_smoke",
+      "mode": "cpu-gogny",
+      "wall_sec": 7.62,
+      "elapsed_sec": 5.6,
+      "solver_status": "ended_without_errors",
+      "energy": -441.183151,
+      "rows": "45/45",
+      "rows_physics_diff_status": 0,
+      "stop_markers_emitted": true,
+      "trace_window": "iterations 39-41"
+    },
+    "gpu_hfb347_stop_smoke": {
+      "root": "audit_runs/hfb347_cr50_icou_m4_tail_stop_trace_20260507/gpu_stop_smoke",
+      "profile": "icou-m4-coulgauss-resident-candidate",
+      "mode": "gpu-audit",
+      "wall_sec": 15.54,
+      "elapsed_sec": 13.2,
+      "solver_status": "ended_without_errors",
+      "energy": -441.18315,
+      "rows": "46/45",
+      "rows_physics_diff_status": 1,
+      "transfer_h2d_mib": 0.176,
+      "transfer_d2h_mib": 0.049,
+      "gpu_shape": "sustained",
+      "stop_markers_emitted": true,
+      "trace_window": "iterations 39-41",
+      "localization_only": true,
+      "localization_note": "The explicit stop/xmix smoke perturbs the near-floor GPU tail and is not promotion evidence. It is used only to prove the stop trace emits and to inspect stop-policy state."
+    }
+  },
+  "key_observations": {
+    "non_perturbed_tail_anchor": {
+      "source": "gpu_hfb101_stop_attempt plus GOGNY_XMIX_TRACE; HFB101 stop markers were absent but xmix and row behavior were present",
+      "cpu_iter40": {
+        "si": 6.29643892580134e-09,
+        "epsi": 1.0e-09,
+        "decision": "reset",
+        "xmix_after": 0.2,
+        "continues_after_iter40": true
+      },
+      "gpu_iter40": {
+        "si": 2.2112267572538258e-10,
+        "epsi": 1.0e-09,
+        "decision": "increase_then_stop",
+        "xmix_after": 0.2928200000000001,
+        "next_row": "40N"
+      }
+    },
+    "cpu_stop_trace": [
+      {
+        "iteration": 39,
+        "si": 1.3152288147466606e-09,
+        "epsi": 1.0e-09,
+        "exit": false,
+        "conv": false
+      },
+      {
+        "iteration": 40,
+        "si": 6.29643892580134e-09,
+        "epsi": 1.0e-09,
+        "exit": false,
+        "conv": false
+      },
+      {
+        "iteration": 41,
+        "si": 2.2908110963726358e-09,
+        "epsi": 1.0e-09,
+        "exit": false,
+        "conv": false
+      }
+    ],
+    "gpu_stop_smoke_trace": [
+      {
+        "iteration": 39,
+        "si": 9.807969547637185e-09,
+        "epsi": 1.0e-09,
+        "exit": false,
+        "conv": false
+      },
+      {
+        "iteration": 40,
+        "si": 1.2026404760945297e-08,
+        "epsi": 1.0e-09,
+        "exit": false,
+        "conv": false
+      },
+      {
+        "iteration": 41,
+        "si": 1.2128587911774957e-08,
+        "epsi": 1.0e-09,
+        "exit": false,
+        "conv": false
+      }
+    ],
+    "interpretation": "The CPU trace proves no convergence stop is requested when si is above epsi. The non-perturbed GPU xmix trace has si below epsi at iteration 40 and then prints the final 40N/no-Broyden row, which is the expected solver behavior. The stop controller is therefore downstream of the residual trajectory and not the repair target."
+  },
+  "validation": {
+    "git_diff_check": "passed",
+    "python3 tools/test_gogny_solver_env_policy.py": "passed: 11 tests",
+    "python3 tools/test_gogny_validation_hygiene.py": "passed: 21 tests",
+    "runtime_status": "all HFB347 traces solver-clean; GPU stop-smoke rows remain rejected/localization-only"
+  },
+  "publication_decision": {
+    "hfb336_candidate_promotable": false,
+    "hfb108_unblocked": false,
+    "strict_row_policy_relaxed": false,
+    "reason": "The candidate remains strict-row rejected. HFB347 classifies the stop policy as downstream of the near-floor residual stream, not as a repair."
+  },
+  "next_hypothesis": {
+    "issue": "HFB-348",
+    "summary": "Add or reuse a low-perturbation multi-index Broyden-entry/residual producer trace for lanes 1, 328, 1096, 1334, 1661, and the active max lane. The next repair target is the upstream device residual trajectory entering xmix/stop, not the convergence stop test."
+  }
+}

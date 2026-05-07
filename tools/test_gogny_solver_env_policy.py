@@ -155,6 +155,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("[HFB345_GOGNY_INPUT]", gogny)
         self.assertIn("It never", gogny)
 
+    def test_hfb347_stop_trace_is_even_even_audit_only(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("HFBTHO_HFB347_STOP_TRACE", solver)
+        self.assertIn("HFBTHO_HFB347_STOP_BUFFER_TRACE", solver)
+        self.assertIn("[HFB347_STOP_WINDOW]", solver)
+        self.assertIn("[HFB347_STOP_BUFFER]", solver)
+        self.assertIn("hfb347_stop_trace_supported", solver)
+        self.assertIn("hfb347_stop_trace_enabled) Call Flush(6)", solver)
+
 
 if __name__ == "__main__":
     unittest.main()

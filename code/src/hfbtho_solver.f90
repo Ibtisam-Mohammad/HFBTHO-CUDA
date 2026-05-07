@@ -1374,6 +1374,7 @@ Contains
     Integer(ipr) :: xmix_res_n, xmix_i, xmix_host_idx
     Integer(ipr) :: stop_lambda_guard_min_iter
     Integer(ipr) :: stop_buffer_count, stop_buffer_slot
+    Integer(ipr) :: stop_trace_iw_start, stop_trace_iw_end
     Integer(ipr) :: stop_buffer_iter(stop_trace_buffer_capacity), stop_buffer_inner_n(stop_trace_buffer_capacity)
     Integer(ipr) :: stop_buffer_inner_p(stop_trace_buffer_capacity), stop_buffer_sel_n(stop_trace_buffer_capacity)
     Integer(ipr) :: stop_buffer_sel_p(stop_trace_buffer_capacity), stop_buffer_blok_n(stop_trace_buffer_capacity)
@@ -1403,17 +1404,25 @@ Contains
     Logical :: fixed_txn_coulomb_trace_supported
     Logical :: negative_coulomb_cpu_owned
     Logical :: block_stop_trace, block_stop_buffer_trace, block_stop_lambda_guard, block_row1b_consumer_trace
+    Logical :: hfb347_stop_trace_enabled, hfb347_stop_buffer_trace_enabled, hfb347_stop_trace_supported
     Character(Len=32) :: stop_env_value, xmix_env_value, xmix_decision, fixed_txn_env_value
+    Character(Len=32) :: stop_trace_window_label, stop_trace_buffer_label
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
     ! Diagnostics may observe the device-capable Gaussian Coulomb branches, but
     ! the older CPU-owned negative Coulomb branches stay excluded.
     fixed_txn_coulomb_trace_supported = finite_range .And. ((icou >= 0) .Or. (icou == -4) .Or. (icou == -5)) .And. &
          (.Not. negative_coulomb_cpu_owned)
+    hfb347_stop_trace_supported = finite_range .And. (.Not. switch_on_temperature) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
     block_stop_trace = .False.
     block_stop_buffer_trace = .False.
     block_stop_lambda_guard = .False.
     block_row1b_consumer_trace = .False.
+    hfb347_stop_trace_enabled = .False.
+    hfb347_stop_buffer_trace_enabled = .False.
+    stop_trace_window_label = '[HFB101_STOP_WINDOW]'
+    stop_trace_buffer_label = '[HFB101_STOP_BUFFER]'
     xmix_trace_enabled = .False.
     fixed_txn_trace_enabled = .False.
     fixed_txn_trace_active = .False.
@@ -1451,7 +1460,28 @@ Contains
     If(stop_env_status == 0 .And. stop_env_length > 0) Read(stop_env_value(1:stop_env_length), *, Err=9022) stop_trace_end
 9022 Continue
     If(stop_trace_end < stop_trace_start) stop_trace_end = stop_trace_start
-    block_stop_trace = block_stop_trace .And. finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0)
+    stop_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_HFB347_STOP_TRACE', Value=stop_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Then
+       stop_env_value = Adjustl(stop_env_value)
+       hfb347_stop_trace_enabled = stop_env_value(1:1) == '1' .Or. stop_env_value(1:1) == 'T' .Or. &
+            stop_env_value(1:1) == 't' .Or. stop_env_value(1:1) == 'Y' .Or. stop_env_value(1:1) == 'y'
+    End If
+    stop_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_HFB347_STOP_TRACE_START', Value=stop_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Read(stop_env_value(1:stop_env_length), *, Err=9023) stop_trace_start
+9023 Continue
+    stop_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_HFB347_STOP_TRACE_END', Value=stop_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Read(stop_env_value(1:stop_env_length), *, Err=90230) stop_trace_end
+90230 Continue
+    If(stop_trace_end < stop_trace_start) stop_trace_end = stop_trace_start
+    If(hfb347_stop_trace_enabled) stop_trace_window_label = '[HFB347_STOP_WINDOW]'
+    block_stop_trace = (block_stop_trace .And. finite_range .And. wel_file_read_attempted .And. &
+         Any(nkblo_INI /= 0)) .Or. (hfb347_stop_trace_enabled .And. hfb347_stop_trace_supported)
     stop_env_value = ''
     Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_STOP_BUFFER_TRACE', Value=stop_env_value, &
          Length=stop_env_length, Status=stop_env_status)
@@ -1460,7 +1490,17 @@ Contains
        block_stop_buffer_trace = stop_env_value(1:1) == '1' .Or. stop_env_value(1:1) == 'T' .Or. &
             stop_env_value(1:1) == 't' .Or. stop_env_value(1:1) == 'Y' .Or. stop_env_value(1:1) == 'y'
     End If
-    block_stop_buffer_trace = block_stop_buffer_trace .And. finite_range .And. Any(nkblo_INI /= 0)
+    stop_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_HFB347_STOP_BUFFER_TRACE', Value=stop_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Then
+       stop_env_value = Adjustl(stop_env_value)
+       hfb347_stop_buffer_trace_enabled = stop_env_value(1:1) == '1' .Or. stop_env_value(1:1) == 'T' .Or. &
+            stop_env_value(1:1) == 't' .Or. stop_env_value(1:1) == 'Y' .Or. stop_env_value(1:1) == 'y'
+    End If
+    If(hfb347_stop_buffer_trace_enabled) stop_trace_buffer_label = '[HFB347_STOP_BUFFER]'
+    block_stop_buffer_trace = (block_stop_buffer_trace .And. finite_range .And. Any(nkblo_INI /= 0)) .Or. &
+         (hfb347_stop_buffer_trace_enabled .And. hfb347_stop_trace_supported)
     stop_env_value = ''
     Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD', Value=stop_env_value, &
          Length=stop_env_length, Status=stop_env_status)
@@ -1668,7 +1708,8 @@ Contains
        End If
        ! Iteration limit reached
        If(iiter+1 == maxi+1) exit_loop = .true.
-       If(lpr .And. block_stop_trace .And. (iiter >= stop_trace_start) .And. (iiter <= stop_trace_end)) Then
+       If(block_stop_trace .And. (lpr .Or. hfb347_stop_trace_enabled) .And. &
+            (iiter >= stop_trace_start) .And. (iiter <= stop_trace_end)) Then
           trace_delta_etot = etot - trace_prev_etot
           trace_delta_n = ass(1) - Real(npr(1), Kind=pr)
           trace_delta_p = ass(2) - Real(npr(2), Kind=pr)
@@ -1694,8 +1735,14 @@ Contains
           brin_device_owner = gpu_state_brin_is_ready()
           density_device_owner = gpu_state_density_buffers_ready()
           field_device_owner = gogny_fields_device_authoritative
-          Do iw=lout,lfile
-             Write(iw,'(a,1x,13(a,i0,1x),6(a,l1,1x),13(a,es24.16,1x),a,a1)') '[HFB101_STOP_WINDOW]', &
+          stop_trace_iw_start = lout
+          stop_trace_iw_end = lfile
+          If(hfb347_stop_trace_enabled) Then
+             stop_trace_iw_start = 6
+             stop_trace_iw_end = 6
+          End If
+          Do iw=stop_trace_iw_start,stop_trace_iw_end
+             Write(iw,'(a,1x,13(a,i0,1x),6(a,l1,1x),13(a,es24.16,1x),a,a1)') Trim(stop_trace_window_label), &
                   'iter=', iiter, 'mini=', mini, 'maxi=', maxi, 'inner_n=', inner(1), 'inner_p=', inner(2), &
                   'keyblo_n=', keyblo(1), 'keyblo_p=', keyblo(2), 'sel_n=', blo123d(1), 'sel_p=', blo123d(2), &
                   'blok_idx_n=', blok1k2d(1), 'blok_idx_p=', blok1k2d(2), 'host_idx=', stop_trace_idx, &
@@ -1707,8 +1754,10 @@ Contains
                   'etot=', etot, 'detot=', trace_delta_etot, 'host_residual=', stop_trace_host_residual, &
                   'host_abs_residual=', Abs(stop_trace_host_residual), 'mix=', bbroyden
           End Do
+          If(hfb347_stop_trace_enabled) Call Flush(6)
        End If
-       If(lpr .And. block_stop_buffer_trace .And. (iiter >= stop_trace_start) .And. (iiter <= stop_trace_end) .And. &
+       If(block_stop_buffer_trace .And. (lpr .Or. hfb347_stop_buffer_trace_enabled) .And. &
+            (iiter >= stop_trace_start) .And. (iiter <= stop_trace_end) .And. &
             (stop_buffer_count < stop_trace_buffer_capacity)) Then
           trace_delta_etot = etot - trace_prev_etot
           trace_delta_n = ass(1) - Real(npr(1), Kind=pr)
@@ -2457,10 +2506,16 @@ Contains
 	       Call gpu_transfer_audit_report_iteration(iiter)
 	    End Do
 
-    If(lpr .And. block_stop_buffer_trace .And. stop_buffer_count > 0) Then
+    If(block_stop_buffer_trace .And. (lpr .Or. hfb347_stop_buffer_trace_enabled) .And. stop_buffer_count > 0) Then
+       stop_trace_iw_start = lout
+       stop_trace_iw_end = lfile
+       If(hfb347_stop_buffer_trace_enabled) Then
+          stop_trace_iw_start = 6
+          stop_trace_iw_end = 6
+       End If
        Do stop_trace_i = 1, stop_buffer_count
-          Do iw=lout,lfile
-             Write(iw,'(a,1x,11(a,i0,1x),4(a,l1,1x),12(a,es24.16,1x))') '[HFB101_STOP_BUFFER]', &
+          Do iw=stop_trace_iw_start,stop_trace_iw_end
+             Write(iw,'(a,1x,11(a,i0,1x),4(a,l1,1x),12(a,es24.16,1x))') Trim(stop_trace_buffer_label), &
                   'iter=', stop_buffer_iter(stop_trace_i), &
                   'inner_n=', stop_buffer_inner_n(stop_trace_i), 'inner_p=', stop_buffer_inner_p(stop_trace_i), &
                   'sel_n=', stop_buffer_sel_n(stop_trace_i), 'sel_p=', stop_buffer_sel_p(stop_trace_i), &
@@ -2477,6 +2532,7 @@ Contains
                   'dev_residual=', stop_buffer_dev_residual(stop_trace_i), 'dev_si=', stop_buffer_dev_si(stop_trace_i)
           End Do
        End Do
+       If(hfb347_stop_buffer_trace_enabled) Call Flush(6)
     End If
 
     ! Increase start for subsequent calls to iter

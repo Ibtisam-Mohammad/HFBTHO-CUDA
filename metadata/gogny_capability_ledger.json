@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-346",
-  "updated_utc": "2026-05-07T07:24:00Z",
+  "latest_issue": "HFB-347",
+  "updated_utc": "2026-05-07T07:43:00Z",
+  "latest_hfb347_evidence": {
+    "metadata": "metadata/hfb347_cr50_icou_m4_stop_policy_classification.json",
+    "classification": "HFB-347 classifies the Cr50 icou=-4 iteration-count split as downstream of the near-floor residual trajectory, not as a stop-policy arithmetic bug.",
+    "summary": "HFB-347 first verified that the inherited HFB101 stop trace cannot emit on the even-even Cr50 icou=-4 path because it is WEL/blocking gated. It then adds default-off `HFBTHO_HFB347_STOP_TRACE`, `HFBTHO_HFB347_STOP_TRACE_START`, `HFBTHO_HFB347_STOP_TRACE_END`, and `HFBTHO_HFB347_STOP_BUFFER_TRACE`, registered as audit telemetry and emitted to stdout as `[HFB347_STOP_WINDOW]` / `[HFB347_STOP_BUFFER]` when explicitly enabled. Builds pass in `24.40 s` and `27.75 s` after the initial current-source rebuild (`83.20 s`), with only known unused-variable CUDA warnings. The non-perturbed CPU/GPU tail anchor remains solver-clean and final-energy clean: CPU is strict-row clean (`45/45`, wall `8.53 s`), while the HFB-336 Cr50 icou=-4 GPU candidate stays low-transfer and sustained but row-rejected (`42/45`, wall `17.19 s`, H2D/D2H `0.175/0.049 MiB`). CPU stop-smoke traces over iterations 39-41 show `exit=F` and `conv=F` while `si` is above `epsi=1e-9` (`iter40 si=6.29643892580134e-09`). The non-perturbed GPU xmix trace has `iter40 si=2.2112267572538258e-10 < epsi`, then prints the final `40N` no-Broyden row. This is the expected behavior of the host stop controller. A GPU stop-smoke run emits the new stop markers but perturbs the near-floor tail (`46/45`), so it is localization-only. HFB-108 remains blocked; HFB-348 should trace the upstream residual producer/trajectory at lanes 1, 328, 1096, 1334, and 1661 rather than changing stop policy, adding CPU fallback, or relaxing strict rows."
+  },
   "latest_hfb346_evidence": {
     "metadata": "metadata/hfb346_cr50_icou_m4_broyden_tail_localization.json",
     "classification": "HFB-346 excludes Broyden arithmetic/history and xmix policy through the original iterations 24-29 window, then localizes the rebuilt Cr50 icou=-4 row-tail blocker to a near-floor residual/stop-policy trajectory split at iteration 40.",
