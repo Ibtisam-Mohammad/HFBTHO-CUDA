@@ -1332,7 +1332,8 @@ Contains
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use Iso_C_Binding, Only : C_Int, C_Double
 #if(USE_GPU==1)
-    Use HFBTHO_GPU, Only : gpu_debug_last_error, gpu_broyden_last_residual
+    Use HFBTHO_GPU, Only : gpu_debug_last_error, gpu_broyden_last_residual, &
+                           gpu_broyden_last_residual_pair
 #endif
     Use HFBTHO_GPU_State, Only : gpu_state_sync_rkak_host_to_device, gpu_state_mark_rkak_dirty, gpu_state_rkak_is_ready, &
                                  gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready, &
@@ -1358,6 +1359,7 @@ Contains
     Integer(C_Int) :: gpu_stage_ierr
     Integer(C_Int) :: xmix_device_valid_c, xmix_device_iter_c, xmix_device_n_c, xmix_device_idx_c
     Real(C_Double) :: xmix_device_residual_c, xmix_device_si_c
+    Real(C_Double) :: xmix_device_brout_pre_c, xmix_device_brin_pre_c
     Real(pr) :: time_diag, time_expect, time_field, time_gamdel, time_stage_sum, time_cpu_gap
     Real(pr) :: xmix_before_update, siold_before_update
     Real(pr) :: xmix_host_residual, xmix_host_abs_residual
@@ -2336,11 +2338,14 @@ Contains
           xmix_device_idx_c = 0_C_Int
           xmix_device_residual_c = 0.0_C_Double
           xmix_device_si_c = 0.0_C_Double
+          xmix_device_brout_pre_c = 0.0_C_Double
+          xmix_device_brin_pre_c = 0.0_C_Double
 #if(USE_GPU==1)
-          Call gpu_broyden_last_residual(xmix_device_valid_c, xmix_device_iter_c, xmix_device_n_c, &
-               xmix_device_idx_c, xmix_device_residual_c, xmix_device_si_c)
+          Call gpu_broyden_last_residual_pair(xmix_device_valid_c, xmix_device_iter_c, xmix_device_n_c, &
+               xmix_device_idx_c, xmix_device_residual_c, xmix_device_si_c, xmix_device_brout_pre_c, &
+               xmix_device_brin_pre_c)
 #endif
-          Write(*,'(a,1x,a,i0,1x,a,a1,1x,a,a,1x,3(a,i0,1x),10(a,es24.16,1x),4(a,l1,1x))') '[GOGNY_XMIX_TRACE]', &
+          Write(*,'(a,1x,a,i0,1x,a,a1,1x,a,a,1x,3(a,i0,1x),13(a,es24.16,1x),4(a,l1,1x))') '[GOGNY_XMIX_TRACE]', &
                'iter=', iiter, 'bb=', bbroyden, 'decision=', Trim(xmix_decision), &
                'host_idx=', xmix_host_idx, 'dev_valid=', Int(xmix_device_valid_c, Kind=ipr), &
                'dev_idx=', Int(xmix_device_idx_c, Kind=ipr), &
@@ -2348,6 +2353,9 @@ Contains
                'xmix_before=', xmix_before_update, 'xmix_after=', xmix, 'xmax=', xmax, &
                'host_residual=', xmix_host_residual, 'host_abs_residual=', xmix_host_abs_residual, &
                'dev_residual=', Real(xmix_device_residual_c, Kind=pr), 'dev_si=', Real(xmix_device_si_c, Kind=pr), &
+               'dev_brout_pre=', Real(xmix_device_brout_pre_c, Kind=pr), &
+               'dev_brin_pre=', Real(xmix_device_brin_pre_c, Kind=pr), &
+               'dev_residual_check=', Real(xmix_device_brout_pre_c - xmix_device_brin_pre_c, Kind=pr), &
                'brin_ready=', gpu_state_brin_is_ready(), 'fields_device=', gogny_fields_device_authoritative, &
                'density_device=', gpu_state_density_buffers_ready(), 'rkak_device=', gpu_state_rkak_is_ready()
 	          Call Flush(6)

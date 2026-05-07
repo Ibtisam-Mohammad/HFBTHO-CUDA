@@ -121,6 +121,19 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(icou >= 0) .Or. (icou == -4) .Or. (icou == -5)", solver)
         self.assertNotIn("(icou == -3) .Or. (icou == -4) .Or. (icou == -5)", solver)
 
+    def test_xmix_trace_exposes_device_broyden_entry_pair(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("gpu_broyden_last_residual_pair", bridge)
+        self.assertIn("gpu_broyden_last_residual_pair", kernels)
+        self.assertIn("hfb101_broyden_last_brout_pre", kernels)
+        self.assertIn("hfb101_broyden_last_brin_pre", kernels)
+        self.assertIn("gpu_broyden_last_residual_pair", solver)
+        self.assertIn("'dev_brout_pre='", solver)
+        self.assertIn("'dev_brin_pre='", solver)
+        self.assertIn("'dev_residual_check='", solver)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1465,6 +1465,8 @@ static int hfb101_broyden_last_n = 0;
 static int hfb101_broyden_last_idx = 0;
 static double hfb101_broyden_last_residual = 0.0;
 static double hfb101_broyden_last_si = 0.0;
+static double hfb101_broyden_last_brout_pre = 0.0;
+static double hfb101_broyden_last_brin_pre = 0.0;
 
 void gpu_broyden_point_trace_context(int active) {
     hfb101_broyden_point_context_active = active ? 1 : 0;
@@ -1485,6 +1487,14 @@ void gpu_broyden_last_residual(int* valid, int* iter, int* n, int* idx, double* 
     if (idx) *idx = hfb101_broyden_last_idx;
     if (residual) *residual = hfb101_broyden_last_residual;
     if (si_value) *si_value = hfb101_broyden_last_si;
+}
+
+void gpu_broyden_last_residual_pair(int* valid, int* iter, int* n, int* idx,
+                                    double* residual, double* si_value,
+                                    double* brout_pre, double* brin_pre) {
+    gpu_broyden_last_residual(valid, iter, n, idx, residual, si_value);
+    if (brout_pre) *brout_pre = hfb101_broyden_last_brout_pre;
+    if (brin_pre) *brin_pre = hfb101_broyden_last_brin_pre;
 }
 
 static int read_wel_broyden_trace_env_true(const char* name) {
@@ -2024,6 +2034,8 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     hfb101_broyden_last_idx = 0;
     hfb101_broyden_last_residual = 0.0;
     hfb101_broyden_last_si = 0.0;
+    hfb101_broyden_last_brout_pre = 0.0;
+    hfb101_broyden_last_brin_pre = 0.0;
 
     if (point_trace) {
         point_brout_pre = hfb101_broyden_device_value(d_vout, point_idx);
@@ -2053,6 +2065,8 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         hfb101_broyden_last_idx = max_idx;
         hfb101_broyden_last_residual = max_val;
         hfb101_broyden_last_si = *si;
+        hfb101_broyden_last_brin_pre = hfb101_broyden_device_value(d_vin, max_idx - 1);
+        hfb101_broyden_last_brout_pre = hfb101_broyden_last_brin_pre + max_val;
         if (index_trace) {
             hfb101_broyden_index_print(iter, "entry_residual", n, m, max_idx, max_val, *si);
         }
@@ -2060,7 +2074,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
             summary_idx0 = max_idx - 1;
             summary_idx_one_based = max_idx;
             summary_residual = max_val;
-            summary_brin_pre = hfb101_broyden_device_value(d_vin, summary_idx0);
+            summary_brin_pre = hfb101_broyden_last_brin_pre;
             summary_brout_pre = summary_brin_pre + summary_residual;
             hfb101_broyden_summary_print(iter, "entry_residual", n, m, -1, -1, -1,
                                          summary_idx_one_based, summary_residual, *si,

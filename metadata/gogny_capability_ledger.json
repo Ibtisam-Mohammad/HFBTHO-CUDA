@@ -1,8 +1,15 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-340",
-  "updated_utc": "2026-05-07T06:16:00Z",
+  "latest_issue": "HFB-341",
+  "updated_utc": "2026-05-07T06:24:11Z",
+  "latest_hfb341_evidence": {
+    "metadata": "metadata/hfb341_cr50_icou_m4_broyden_entry_pair_trace.json",
+    "xmix_pair_trace": "metadata/hfb341_cr50_icou_m4_xmix_pair_trace.tsv",
+    "trajectory_compare": "metadata/hfb341_cr50_icou_m4_xmix_pair_trajectory_compare.json",
+    "classification": "HFB-341 exposes the exact device Broyden-entry brout/brin pair at the Cr50 icou=-4 first xmix split.",
+    "summary": "HFB-341 is a diagnostic-only source and evidence update. It adds `gpu_broyden_last_residual_pair`, records `brout_pre` and `brin_pre` at the cublasIdamax-selected residual lane, and extends the existing `HFBTHO_GOGNY_XMIX_TRACE` output with `dev_brout_pre`, `dev_brin_pre`, and `dev_residual_check`. A forced GPU build passes in `56.73 s` with only known CUDA unused-variable warnings. The serialized Cr50 D1S `icou=-4` HFB-336 candidate probe remains solver-clean and final-observable clean to printed precision, low-D2H (`H2D/D2H=0.181/0.049 MiB`), and sustained-GPU, but is still strict-row rejected (`58/45`) and localization-only. At the first split iteration 27, the device-selected lane is `idx=326` with `brout_pre=-38.67704816456164`, `brin_pre=-38.677048155924574`, and `brout_pre-brin_pre=-8.637066173378116e-09`, exactly matching the device residual/si used by xmix. This confirms the near-floor residual is present in the Broyden-entry values and keeps GPU Broyden arithmetic excluded as the first-split owner. HFB-336 remains rejected, stable-core is unchanged, and HFB-108 remains blocked. The next target is the upstream device producer/transaction that writes the Broyden-entry `brout/brin` lanes around iterations 26-28, not strict-row relaxation or a CPU fallback."
+  },
   "latest_hfb340_evidence": {
     "metadata": "metadata/hfb340_cr50_icou_m4_broyden_shadow_exclusion.json",
     "trajectory_compare": "metadata/hfb340_cr50_icou_m4_broyden_shadow_trajectory_compare.json",
