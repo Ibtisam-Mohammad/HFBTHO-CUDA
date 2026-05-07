@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-325",
-  "updated_utc": "2026-05-07T04:15:12Z",
+  "latest_issue": "HFB-326",
+  "updated_utc": "2026-05-07T04:19:37Z",
+  "latest_hfb326_evidence": {
+    "metadata": "metadata/hfb326_rejected_phase2_split_kernels.json",
+    "classification": "HFB-326 rejects the naive two-launch force/Coulomb phase2 split because the register benefit is overwhelmed by per-z-pair launch overhead.",
+    "summary": "HFB-326 implemented, tested, then reverted before commit an explicit phase2 split: the phase2 body became a `k_phase2_gamma_specialized<ForceGaussian>` template and `gpu_launch_gogny_kernel` launched force-only and Coulomb-only specializations inside the existing per-`za/zc` phase2 timing window. Resource evidence remained favorable (`144` registers/thread force, `120` Coulomb, no spills), and the Cr50 `icou=-5` guard stayed strict-row clean (`29/29`, energy diff `0`, sustained GPU, H2D/D2H `0.158/7.836 MiB`). Performance rejected the method: Cr50 elapsed worsened `7.6 -> 8.8 s`, phase2 worsened `0.574268 -> 0.836490 s`, device path worsened `0.668019 -> 0.933627 s`, and kernel enqueue worsened `0.714 -> 0.971 s`. Pb208 was not run because the small guard already falsified the simple split. The accepted source was restored and rebuilt in `4.03 s`. Future specialization must avoid doubling per-z-pair launches, for example by using graph/persistent orchestration or a different mapping."
+  },
   "latest_hfb325_evidence": {
     "metadata": "metadata/hfb325_phase2_specialization_resource_probe.json",
     "classification": "HFB-325 records resource-only evidence that force/Coulomb phase2 specialization can reduce registers without spills, making a future split-kernel implementation worth testing.",
