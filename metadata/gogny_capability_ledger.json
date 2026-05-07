@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-319",
-  "updated_utc": "2026-05-07T03:43:27Z",
+  "latest_issue": "HFB-320",
+  "updated_utc": "2026-05-07T03:47:25Z",
+  "latest_hfb320_evidence": {
+    "metadata": "metadata/hfb320_rejected_phase2_alias_cleanup.json",
+    "classification": "HFB-320 rejects phase2 const/restrict alias cleanup and duplicate z-load removal because it preserves physics but does not beat the HFB-318 phase2 baseline.",
+    "summary": "HFB-320 tested, then reverted before commit, a compiler-hint cleanup in `k_phase2_gamma`: read-only/non-alias qualifiers were added to phase2 inputs/outputs and duplicate debug-era `d_nz` reloads were removed after the z-pair guard. The probe build passed in `3.80 s` with the known CUDA unused-variable warning. Cr50 icou=-5 stayed strict-row clean (`29/29`, energy diff `0`, sustained GPU) but did not improve (`8.1 s`, phase2 `0.574914 s` versus HFB-318 `0.574268 s`). Pb208 pure default stayed strict-row clean (`39/39`, energy diff `0`, sustained GPU) but worsened from HFB-318's `19.2 s` to `19.8 s`, with phase2 `6.189429 -> 6.379703 s` and device path `6.717759 -> 6.914639 s`. The accepted HFB-318 source was restored and rebuilt in `4.37 s`. This is rejected no-code evidence: pointer decoration and duplicate-load cleanup are not the next performance layer; phase2 needs algorithmic work on atomic pressure, traversal structure, or launch orchestration."
+  },
   "latest_hfb319_evidence": {
     "metadata": "metadata/hfb319_rejected_coulomb_zrho_load_split.json",
     "classification": "HFB-319 rejects a tempting Coulomb-Gaussian phase2 zrho-load split because it preserves physics but worsens the phase2 device bucket and wall time.",
