@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-322",
+  "updated_utc": "2026-05-07T04:03:10Z",
+  "classification": "rejected-gogny-zpair-launch-compaction",
+  "question": "Can the Gogny finite-range kernel save launch/memset work by compacting the za/zc launch list to z-pairs that have at least one lower-triangular phase2 consumer?",
+  "tested_change": {
+    "status": "reverted-before-commit",
+    "files_touched_during_probe": [
+      "code/src/hfbtho_gpu_bridge.f90",
+      "code/src/hfbtho_gogny.f90",
+      "code/src/hfbtho_gpu_kernels.cu"
+    ],
+    "summary": [
+      "Passed host nz(:) into gpu_launch_gogny_kernel.",
+      "Built an active za/zc pair list from lower-triangular ita/itc consumers before the per-pair phase1/phase2 launch loop.",
+      "Launched phase1/phase2 only for the active pair list, preserving original pair order for any active pair.",
+      "The source change was reverted after timing rejection; no HFB-322 solver code is committed."
+    ]
+  },
+  "validation": {
+    "probe_build": {
+      "command": "/usr/bin/time -f 'HFB322_BUILD_ZPAIR_COMPACT_WALL_SEC %e' make -C code/src all USE_GPU=1",
+      "wall_sec": 35.56,
+      "status": "pass",
+      "note": "Build emitted only the pre-existing CUDA unused-variable warning for iz_abdc."
+    },
+    "restore_build": {
+      "command": "/usr/bin/time -f 'HFB322_RESTORE_HFB318_SOURCE_BUILD_WALL_SEC %e' make -C code/src all USE_GPU=1",
+      "wall_sec": 33.84,
+      "status": "pass",
+      "note": "Rebuilt the accepted HFB-318 source after reverting the rejected z-pair compaction probe."
+    },
+    "static_checks": [
+      "git diff --check passed before the probe build",
+      "source diff was empty after reverting the probe; only the rebuilt executable remained dirty"
+    ]
+  },
+  "runs": {
+    "cr50_icou_m5_zpair_compaction_probe": {
+      "root": "audit_runs/hfb322_cr50_zpair_compact_profile_20260507",
+      "case": "cr50_d1s_n08_icou_m5",
+      "status": "pass-physics-reject-performance",
+      "rows": "29/29",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 7.9,
+      "command_wall_sec": 11.06,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 7.836,
+      "zpair_count_observed": "81/81",
+      "profile_summary_sec": {
+        "hfb314_gamdel_gogny_total_wall": 0.776,
+        "hfb314_gogny_kernel_enqueue_wall": 0.723,
+        "hfb318_gogny_device_path": 0.674836,
+        "hfb318_gogny_phase2_gamma_device": 0.578475,
+        "hfb318_gogny_phase1_zrho_device": 0.074538,
+        "hfb318_gogny_memset_device": 0.011444
+      }
+    },
+    "pb208_coul_exact_zpair_compaction_probe": {
+      "root": "audit_runs/hfb322_pb208_zpair_compact_profile_20260507",
+      "case": "pb208_coul_exact",
+      "status": "pass-physics-reject-performance",
+      "rows": "39/39",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 19.8,
+      "command_wall_sec": 22.29,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 11.106,
+      "zpair_count_observed": "169/169",
+      "profile_summary_sec": {
+        "hfb314_gamdel_gogny_total_wall": 7.023,
+        "hfb314_gogny_kernel_enqueue_wall": 6.917,
+        "hfb318_gogny_device_path": 6.844885,
+        "hfb318_gogny_phase2_gamma_device": 6.308559,
+        "hfb318_gogny_phase1_zrho_device": 0.467052,
+        "hfb318_gogny_memset_device": 0.039447
+      }
+    }
+  },
+  "comparisons_to_hfb318_post_hoist": {
+    "cr50_icou_m5": {
+      "hfb318_zpair_count": "81/81",
+      "hfb322_zpair_count": "81/81",
+      "hfb318_phase2_gamma_sec": 0.574268,
+      "hfb322_phase2_gamma_sec": 0.578475,
+      "hfb318_elapsed_sec": 7.6,
+      "hfb322_elapsed_sec": 7.9,
+      "interpretation": "The compacted launch list is identical to the full launch list for this standard basis, so the probe cannot reduce launch/memset work and slightly worsens timing."
+    },
+    "pb208_coul_exact": {
+      "hfb318_zpair_count": "169/169",
+      "hfb322_zpair_count": "169/169",
+      "hfb318_phase2_gamma_sec": 6.189429,
+      "hfb322_phase2_gamma_sec": 6.308559,
+      "hfb318_gogny_device_path_sec": 6.717759,
+      "hfb322_gogny_device_path_sec": 6.844885,
+      "hfb318_elapsed_sec": 19.2,
+      "hfb322_elapsed_sec": 19.8,
+      "interpretation": "The phase2-dominant Pb208 guard also has a dense z-pair set and slows relative to HFB-318."
+    }
+  },
+  "decision": {
+    "promotion": "rejected-no-code",
+    "reason": "The tested standard Gogny bases already have dense active z-pair coverage, so host z-pair compaction removes no launches and does not beat the HFB-318 phase2 baseline.",
+    "do_not_repeat": [
+      "Do not pursue host-side za/zc launch-list compaction for the standard D1S Cr50/Pb208 guards unless a future sparse-basis case first proves inactive z-pairs exist.",
+      "Do not treat launch count as the next phase2 limiter for these guards; the measured phase2 body remains the real owner."
+    ],
+    "next_targets": [
+      "Keep HFB-318 as the accepted phase2 cleanup baseline.",
+      "Focus next on block/output-tile ownership, valid radial/spin pair precomputation, or a real traversal redesign inside phase2 rather than z-pair launch pruning."
+    ]
+  }
+}

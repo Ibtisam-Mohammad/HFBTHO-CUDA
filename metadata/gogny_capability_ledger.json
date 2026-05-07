@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-321",
-  "updated_utc": "2026-05-07T03:51:26Z",
+  "latest_issue": "HFB-322",
+  "updated_utc": "2026-05-07T04:03:10Z",
+  "latest_hfb322_evidence": {
+    "metadata": "metadata/hfb322_rejected_zpair_launch_compaction.json",
+    "classification": "HFB-322 rejects host-side Gogny za/zc launch-list compaction because the tested standard bases already have dense z-pair coverage and the probe does not beat HFB-318.",
+    "summary": "HFB-322 tested, then reverted before commit, a launch-orchestration change in `gpu_launch_gogny_kernel`: host `nz(:)` was passed to the C wrapper, a lower-triangular `ita/itc` consumer scan built an active `za/zc` pair list, and phase1/phase2 launched only for active pairs while preserving original pair order. The probe build passed in `35.56 s` with the known CUDA unused-variable warning. Cr50 icou=-5 stayed strict-row clean (`29/29`, energy diff `0`, sustained GPU) but observed the full z-pair set (`81/81`) and slowed to `7.9 s`, with phase2 `0.574268 -> 0.578475 s` versus HFB-318. Pb208 pure default stayed strict-row clean (`39/39`, energy diff `0`, sustained GPU) but also observed the full z-pair set (`169/169`) and slowed from HFB-318's `19.2 s` to `19.8 s`, with phase2 `6.189429 -> 6.308559 s` and device path `6.717759 -> 6.844885 s`. The accepted HFB-318 source was restored and rebuilt in `33.84 s`. This is rejected no-code evidence: z-pair launch pruning is not useful for these dense standard bases; phase2 body/traversal remains the real target."
+  },
   "latest_hfb321_evidence": {
     "metadata": "metadata/hfb321_rejected_phase2_local_accumulation.json",
     "classification": "HFB-321 rejects simple per-thread local accumulation for phase2 because it preserves strict rows but worsens phase2 timing.",
