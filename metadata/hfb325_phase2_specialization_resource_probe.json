@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-325",
+  "updated_utc": "2026-05-07T04:15:12Z",
+  "classification": "gogny-phase2-force-coulomb-specialization-resource-probe",
+  "question": "Does specializing the branch-heavy k_phase2_gamma body into force-only and Coulomb-only paths reduce register pressure without spills enough to justify a future split-kernel implementation?",
+  "tested_change": {
+    "status": "reverted-before-commit",
+    "files_touched_during_probe": [
+      "code/src/hfbtho_gpu_kernels.cu"
+    ],
+    "summary": [
+      "Temporarily forced k_phase2_gamma into a force-only compile by capping the guard at ig<n_g and making force_gaussian constant true.",
+      "Temporarily forced k_phase2_gamma into a Coulomb-only compile by offsetting ig by n_g and making force_gaussian constant false.",
+      "Ran ptxas resource compiles for both temporary variants.",
+      "The source changes were reverted after the resource probe; no HFB-325 solver code is committed."
+    ]
+  },
+  "validation": {
+    "static_checks": [
+      "git diff --check passed before the force-only ptxas resource compile",
+      "git diff --check passed before the Coulomb-only ptxas resource compile",
+      "source diff was empty after reverting both temporary probes; only the rebuilt executable remained dirty"
+    ],
+    "physics_runs": "not-run-resource-design-probe-only"
+  },
+  "commands": {
+    "force_only_ptxas": {
+      "command": "/usr/bin/time -f 'HFB325_PTXAS_FORCE_ONLY_WALL_SEC %e' nvcc -c code/src/hfbtho_gpu_kernels.cu -O3 -arch=sm_70 -Xcompiler -fPIC -DGOGNY_SYMMETRIES=1 -DUSE_OPENMP=0 -DUSE_GPU=1 -Xptxas -v -o /tmp/hfbtho_gpu_kernels_hfb325_force_only.o",
+      "wall_sec": 2.86,
+      "status": "pass",
+      "note": "The compile emitted only the pre-existing CUDA unused-variable warning for iz_abdc."
+    },
+    "coulomb_only_ptxas": {
+      "command": "/usr/bin/time -f 'HFB325_PTXAS_COUL_ONLY_WALL_SEC %e' nvcc -c code/src/hfbtho_gpu_kernels.cu -O3 -arch=sm_70 -Xcompiler -fPIC -DGOGNY_SYMMETRIES=1 -DUSE_OPENMP=0 -DUSE_GPU=1 -Xptxas -v -o /tmp/hfbtho_gpu_kernels_hfb325_coul_only.o",
+      "wall_sec": 2.79,
+      "status": "pass",
+      "note": "The compile emitted only the pre-existing CUDA unused-variable warning for iz_abdc."
+    }
+  },
+  "resource_comparison": {
+    "hfb323_unified_baseline": {
+      "k_phase2_gamma_registers_per_thread": 168,
+      "stack_frame_bytes": 0,
+      "spill_stores_bytes": 0,
+      "spill_loads_bytes": 0,
+      "estimated_register_limited_occupancy_pct": 18.75
+    },
+    "force_only_temporary_probe": {
+      "k_phase2_gamma_registers_per_thread": 144,
+      "stack_frame_bytes": 0,
+      "spill_stores_bytes": 0,
+      "spill_loads_bytes": 0,
+      "estimated_register_limited_occupancy_pct": 21.88
+    },
+    "coulomb_only_temporary_probe": {
+      "k_phase2_gamma_registers_per_thread": 120,
+      "stack_frame_bytes": 0,
+      "spill_stores_bytes": 0,
+      "spill_loads_bytes": 0,
+      "estimated_register_limited_occupancy_pct": 26.56
+    }
+  },
+  "interpretation": {
+    "result": "The resource preflight supports a future split-kernel implementation. Unlike the HFB-324 launch-bounds cap, branch specialization reduces live state without local-memory spills.",
+    "limits": [
+      "This is not a solver implementation and not a speedup claim.",
+      "A production split would add an extra phase2 launch for Coulomb-Gaussian cases, so Cr50/Pb208 timing must prove the launch overhead is smaller than the register/scheduling benefit.",
+      "A production split must preserve exact force/Coulomb branch semantics and strict rows before any promotion claim."
+    ],
+    "next_targets": [
+      "Implement explicit force-only and Coulomb-only phase2 kernels behind the same default path, keeping the unified kernel available only if needed during development.",
+      "Measure ptxas resources for the actual split kernels before physics runs.",
+      "Run serialized Cr50 icou=-5 and Pb208 icou=-4 profiles against HFB-318 baseline, requiring strict rows, final energy parity, transfer non-regression, and phase2/device-path improvement before acceptance."
+    ],
+    "hfb108_impact": "No support tier, default behavior, transfer ownership, or publication readiness changes yet."
+  }
+}

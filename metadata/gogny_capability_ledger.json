@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-324",
-  "updated_utc": "2026-05-07T04:10:26Z",
+  "latest_issue": "HFB-325",
+  "updated_utc": "2026-05-07T04:15:12Z",
+  "latest_hfb325_evidence": {
+    "metadata": "metadata/hfb325_phase2_specialization_resource_probe.json",
+    "classification": "HFB-325 records resource-only evidence that force/Coulomb phase2 specialization can reduce registers without spills, making a future split-kernel implementation worth testing.",
+    "summary": "HFB-325 makes no solver change. Two temporary ptxas probes forced the existing `k_phase2_gamma` body into force-only and Coulomb-only compiles, then restored the accepted source. The force-only variant reduced the HFB-323 unified baseline from `168` to `144` registers/thread with `0` spills; the Coulomb-only variant reduced it to `120` registers/thread with `0` spills. This differs from HFB-324, where forced launch bounds reduced registers only by introducing local-memory spills. HFB-325 is not a speedup or physics claim, but it justifies the next implementation target: explicit force-only and Coulomb-only phase2 kernels, with ptxas resource checks before serialized Cr50/Pb208 strict-row timing."
+  },
   "latest_hfb324_evidence": {
     "metadata": "metadata/hfb324_rejected_phase2_launch_bounds.json",
     "classification": "HFB-324 rejects forcing k_phase2_gamma register occupancy with __launch_bounds__(32, 16) because it introduces local-memory spills.",
