@@ -29,7 +29,7 @@
       "note": "HFB-314 default-off per-stage timing profile telemetry for Gogny residency localization."
     },
     {
-      "pattern": "^HFBTHO_(RKAK_DEVICE_BUILD|GOGNY_GPU_BROYDEN|DENSIT_GPU_LARGE|HFBDIAG_GPU|HFBDIAG_GPU_LARGE|HFBDIAG_GPU_LARGE_DEVICE_QP|BRPACK_GPU_LARGE|EXPECT_SKIP_ITER_J|GOGNY_LARGE_GPU_EXPECT|GOGNY_LARGE_FINAL_EXPECT)$",
+      "pattern": "^HFBTHO_(RKAK_DEVICE_BUILD|GOGNY_GPU_BROYDEN|DENSIT_GPU_LARGE|HFBDIAG_GPU|HFBDIAG_GPU_LARGE|HFBDIAG_GPU_LARGE_DEVICE_QP|HFBDIAG_METADATA_BATCH|BRPACK_GPU_LARGE|EXPECT_SKIP_ITER_J|GOGNY_LARGE_GPU_EXPECT|GOGNY_LARGE_FINAL_EXPECT)$",
       "status": "production-or-runner-mode",
       "note": "Runner-mode GPU ownership controls."
     },
@@ -50,8 +50,8 @@
     },
     {
       "pattern": "^HFBTHO_HFBDIAG_BATCH_(STREAMS|QUEUE_ALL|QUEUE_BALANCE)$",
-      "status": "validation-opt-in",
-      "note": "Reviewed stream4/queue-balance candidate controls; not stable-core defaults."
+      "status": "production-or-runner-mode",
+      "note": "Default-on metadata-batch scheduler controls; env values may reduce streams or disable queue-all/balance for fallback comparisons."
     },
     {
       "pattern": "^HFBTHO_(HFBDIAG_BATCH_(STREAMS|QUEUE_ALL|QUEUE_BALANCE)|GOGNY_LARGE_(GPU_FIELD_PROMOTED|MIRROR_NONE_PROMOTED))$",

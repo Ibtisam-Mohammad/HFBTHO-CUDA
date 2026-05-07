@@ -2505,6 +2505,7 @@ Legend:
 - [x] Dy152 constrained GPU default matches CPU-Gogny final energy at printed precision.
 - [x] Pb208 Coulomb-Gaussian GPU default ends without solver errors.
 - [x] Pb208 Coulomb-Gaussian GPU default matches CPU-Gogny final energy at printed precision.
+- [x] Promote eligible scalar-metadata HFBdiag batching to default with stream4 queue-balanced scheduling: HFB-315 keeps Cr50 icou=-5 strict rows clean (`29/29`, energy diff `0`) and Pb208 icou=-4 pure default strict rows clean (`39/39`, energy diff `0`) while reducing HFBdiag orchestration wall. This is an HFBdiag default speedup only; it does not repair the Cr50 no-Coulomb row-tail/source-authority blocker and does not remove Pb208 pure-default density-family D2H.
 - [x] Cr50 GPU-Broyden default ends without solver errors and matches CPU-Gogny final energy at printed precision.
 - [x] Pb208 Coulomb-Gaussian GPU-Broyden default ends without solver errors and matches CPU-Gogny final energy at printed precision.
 - [x] Sn120 GPU default ends without solver errors after the allocation/readiness fix.
@@ -2551,6 +2552,7 @@ Legend:
 - [x] Record Cr50 GPU-Broyden audit timing and transfers: 15.0 s, H2D 0.171 MiB, D2H 14.046 MiB.
 - [x] Record Pb208 GPU-Broyden default timing: 21.2 s.
 - [x] Record Pb208 GPU-Broyden audit timing and transfers: 24.8 s, H2D 0.519 MiB, D2H 10.898 MiB.
+- [x] Record HFB-315 default scalar-metadata HFBdiag batch speedup evidence: Cr50 icou=-5 same-source batch-off comparator `8.8 s` / HFBdiag `4.847 s` improves to default `8.1 s` / HFBdiag `4.129 s`; Pb208 icou=-4 HFB-314 corrected profile `25.1 s` / HFBdiag `9.555 s` improves to HFB-315 default scheduler `21.6 s` / HFBdiag `6.763 s` under the same branch-local field/expect composition, while pure default Pb208 remains row-clean at `21.9 s` / HFBdiag `6.560 s`.
 - [x] Identify Sn120 top transfer blocker: `expect_fr.rk`, 820.4 MiB H2D over 93 copies.
 - [x] Identify Sn120 top transfer blocker: `expect_fr.ak`, 820.4 MiB H2D over 93 copies.
 - [x] Identify Sn120 top transfer blocker: `gamdel.brout_cpu_fallback_mix`, 202.2 MiB D2H over 92 copies.
@@ -2585,6 +2587,7 @@ it is not a default-promotion decision by itself.
 | Zr100 independent large-D1S stable path | CPU-Gogny control `591.9 s` | Reproduce stable large resident path on an independent nucleus | `258.3 s` (`2.292x` vs CPU) | H2D `2.323 MiB`, D2H `23.855 MiB` | Strict row status `0`, final printed-energy delta about `-1.0e-6` | CPU-authoritative independent support for large-D1S evidence. |
 | Zr100 stream4+combined and `alast` cleanup probes | Stable Zr100 large-GPU `258.3 s`; fastest stream4+combined `195.3 s` | Combine stream4/large-field path, then test scalar and compact-array `alast` metadata removals | `195.3 s`; scalar `alast` `202.8 s`; compact `enb` host-sort `198.6 s` | D2H `23.855 -> 6.689 -> 6.445 -> 6.567 MiB`; H2D `2.323 MiB` | Strict row status `0`, final energy agreement about `1.0e-6` | `alast` scalar cleanup improves residency but loses time; compact `enb` is the better compromise, still opt-in. |
 | Zr100 mirror-none and queue-balanced stream4 probes | Compact `enb` path `198.6 s`; queue-all `200.4 s` | Remove additional density mirror traffic, then reduce HFB stream imbalance | Mirror-none stream4 `204.6 s`; queue-balanced stream4 `186.5 s` | Mirror-none D2H `6.567 -> 4.850 MiB`; queue-balanced D2H returns to `6.567 MiB`; H2D `2.323 MiB` | Both maintain `46/46` rows versus CPU-Gogny and final printed-energy delta about `-1.0e-6` | Queue balancing is the current best opt-in Zr100 result; mirror-none is residency-clean but slower than the best path. |
+| HFB-315 small/standard scalar-metadata HFBdiag default batching | Cr50 same-source batch-off `8.8 s`; HFB-314 Pb208 corrected profile `25.1 s` | Batch the already device-owned scalar-metadata HFBdiag producer across blocks and default the scheduler to stream4 queue-all greedy balance | Cr50 default `8.1 s`; Pb208 branch-local corrected default `21.6 s`; Pb208 pure default `21.9 s` | Cr50 transfer unchanged at H2D/D2H `0.158/7.836 MiB`; Pb208 pure default still has D2H `11.085 MiB`; corrected branch-local Pb208 D2H `0.622 MiB` | Cr50 `29/29`, Pb208 `39/39`, final energies unchanged at printed precision | Promoted for eligible scalar-metadata HFBdiag orchestration only; not HFB-108 readiness, not Cr50 no-Coulomb row-tail repair, and not Pb208 density-D2H promotion. |
 
 ### Phase 0: Truth Set
 

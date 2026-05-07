@@ -2551,7 +2551,8 @@ Contains
                                            block_hfbdiag_wel_proton_metadata_only_is_enabled, &
                                            block_hfbdiag_wel_qp_bridge_trace_is_enabled, &
 	                                           hfbdiag_gpu_large_is_enabled, &
-			                                   force_cpu_densit_is_enabled, hfbdiag_gpu_large_device_qp_is_enabled, metadata_rkak_shadow_is_enabled, &
+			                                   force_cpu_densit_is_enabled, hfbdiag_gpu_large_device_qp_is_enabled, &
+			                                   hfbdiag_metadata_batch_is_enabled, metadata_rkak_shadow_is_enabled, &
 			                                   metadata_rkak_shadow_target_matches, hfbdiag_trace_is_enabled, densit_gpu_large_is_enabled, &
 	                                           gogny_residency_trace_is_enabled, read_wel_full_device_loop_is_enabled, &
 	                                           read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
@@ -3307,7 +3308,9 @@ Contains
          (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. (.Not. shadow_all_enabled) .And. &
          (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_shadow_enabled) .And. (.Not. qpvec_shadow_is_enabled()) .And. &
          (.Not. large_device_qp_cpu_reference) .And. (.Not. blocking_hfbdiag_gpu_optin)
-    large_metadata_batch_enabled = gpu_scalar_metadata_enabled .And. large_device_qp_device_rkak_enabled .And. (iparenti(it) == 0)
+    ! Historical variable name: this now covers any default-safe
+    ! scalar-metadata path, not only the large-basis opt-in.
+    large_metadata_batch_enabled = gpu_scalar_metadata_enabled .And. hfbdiag_metadata_batch_is_enabled() .And. (iparenti(it) == 0)
     If(qpvec_column_shadow_is_enabled()) Then
        large_metadata_batch_enabled = .False.
        If(hfbdiag_trace_enabled_local) Then

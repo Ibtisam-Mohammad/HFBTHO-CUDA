@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-314",
-  "updated_utc": "2026-05-07T02:53:51Z",
+  "latest_issue": "HFB-315",
+  "updated_utc": "2026-05-07T03:10:00Z",
+  "latest_hfb315_evidence": {
+    "metadata": "metadata/hfb315_hfbdiag_metadata_batch_default.json",
+    "classification": "HFB-315 promotes the eligible scalar-metadata HFBdiag path to a default batched/stream4/queue-balanced scheduler, with explicit kill switches and serialized Cr50/Pb208 CPU-reference row checks.",
+    "summary": "HFB-315 changes default behavior only inside the already eligible zero-temperature even-even finite-range scalar-metadata HFBdiag path: `HFBTHO_HFBDIAG_METADATA_BATCH` defaults on, and the CUDA batch scheduler defaults to four streams with queue-all plus greedy balance. Serial batching was rejected as slower on Cr50 (`10.3 s`, HFBdiag `5.838 s`) versus the kill-switch comparator (`8.8 s`, HFBdiag `4.847 s`). The promoted default confirmation is physics-clean on Cr50 icou=-5 (`29/29`, energy diff `0`, sustained GPU, `8.1 s`, HFBdiag `4.129 s`, H2D/D2H `0.158/7.836 MiB`) and Pb208 pure default icou=-4 (`39/39`, energy diff `0`, sustained GPU, `21.9 s`, HFBdiag `6.560 s`, H2D/D2H `0.505/11.085 MiB`). For continuity with the HFB-314 corrected Pb208 profile, the branch-local HFB-311/HFB-312 validation composition also remains physics-clean and improves from HFB-314's `25.1 s` / HFBdiag `9.555 s` to `21.6 s` / HFBdiag `6.763 s`; HFB-311/HFB-312 are not promoted by this issue. This is real default HFBdiag orchestration speedup, not HFB-108 publication readiness, not a Cr50 no-Coulomb row-tail repair, and not a Pb208 density-D2H removal."
+  },
   "latest_hfb314_evidence": {
     "metadata": "metadata/hfb314_pb208_icou_m4_timing_profile.json",
     "classification": "HFB-314 adds default-off audit telemetry for the Pb208 D1S icou=-4 Coulomb-Gaussian residency blocker and localizes the remaining wall time to HFBdiag driver work plus the finite-range Gogny kernel path, not transfers or local-field production.",

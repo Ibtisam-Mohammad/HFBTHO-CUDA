@@ -112,7 +112,7 @@ static void hfb314_gpu_profile_report(const char* label, int blocks, int lanes, 
 static int hfbdiag_batch_stream_count() {
     if (!hfbdiag_batch_streams_env_initialized) {
         const char* env = getenv("HFBTHO_HFBDIAG_BATCH_STREAMS");
-        int requested = 1;
+        int requested = 4;
         if (env != nullptr && env[0] != '\0') {
             requested = atoi(env);
         }
@@ -127,11 +127,11 @@ static int hfbdiag_batch_stream_count() {
 static bool hfbdiag_batch_queue_all_enabled() {
     if (!hfbdiag_batch_queue_all_env_initialized) {
         const char* env = getenv("HFBTHO_HFBDIAG_BATCH_QUEUE_ALL");
-        hfbdiag_batch_queue_all_cached = false;
+        hfbdiag_batch_queue_all_cached = true;
         if (env != nullptr && env[0] != '\0') {
             char c = env[0];
-            if (c == '1' || c == 't' || c == 'T' || c == 'y' || c == 'Y') {
-                hfbdiag_batch_queue_all_cached = true;
+            if (c == '0' || c == 'f' || c == 'F' || c == 'n' || c == 'N') {
+                hfbdiag_batch_queue_all_cached = false;
             }
         }
         hfbdiag_batch_queue_all_env_initialized = true;
@@ -142,11 +142,11 @@ static bool hfbdiag_batch_queue_all_enabled() {
 static bool hfbdiag_batch_queue_balance_enabled() {
     if (!hfbdiag_batch_queue_balance_env_initialized) {
         const char* env = getenv("HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE");
-        hfbdiag_batch_queue_balance_cached = false;
+        hfbdiag_batch_queue_balance_cached = true;
         if (env != nullptr && env[0] != '\0') {
             char c = env[0];
-            if (c == '1' || c == 't' || c == 'T' || c == 'y' || c == 'Y') {
-                hfbdiag_batch_queue_balance_cached = true;
+            if (c == '0' || c == 'f' || c == 'F' || c == 'n' || c == 'N') {
+                hfbdiag_batch_queue_balance_cached = false;
             }
         }
         hfbdiag_batch_queue_balance_env_initialized = true;

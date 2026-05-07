@@ -201,6 +201,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfbdiag_gpu_large_enabled = .False.
   Logical, Save :: hfbdiag_gpu_large_device_qp_initialized = .False.
   Logical, Save :: hfbdiag_gpu_large_device_qp_enabled = .False.
+  Logical, Save :: hfbdiag_metadata_batch_initialized = .False.
+  Logical, Save :: hfbdiag_metadata_batch_enabled = .True.
   Logical, Save :: hfbdiag_trace_initialized = .False.
   Logical, Save :: hfbdiag_trace_enabled = .False.
   Logical, Save :: gogny_residency_trace_initialized = .False.
@@ -1310,6 +1312,22 @@ Contains
     Call init_hfbdiag_gpu_large_device_qp()
     hfbdiag_gpu_large_device_qp_is_enabled = hfbdiag_gpu_large_device_qp_enabled
   End Function hfbdiag_gpu_large_device_qp_is_enabled
+  !=======================================================================
+  !> Initialize default-on scalar-metadata HFBdiag batching
+  !=======================================================================
+  Subroutine init_hfbdiag_metadata_batch()
+    If(hfbdiag_metadata_batch_initialized) Return
+    hfbdiag_metadata_batch_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFBDIAG_METADATA_BATCH', hfbdiag_metadata_batch_enabled)
+    hfbdiag_metadata_batch_initialized = .True.
+  End Subroutine init_hfbdiag_metadata_batch
+  !=======================================================================
+  !> True if scalar metadata blocks may be diagonalized as an isospin batch
+  !=======================================================================
+  Logical Function hfbdiag_metadata_batch_is_enabled()
+    Call init_hfbdiag_metadata_batch()
+    hfbdiag_metadata_batch_is_enabled = hfbdiag_metadata_batch_enabled
+  End Function hfbdiag_metadata_batch_is_enabled
   !=======================================================================
   !> Initialize the opt-in HFB diagonalization timing trace
   !=======================================================================

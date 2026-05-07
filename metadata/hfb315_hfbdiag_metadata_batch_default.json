@@ -1,0 +1,202 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-315",
+  "updated_utc": "2026-05-07T03:10:00Z",
+  "classification": "default-performance-promotion-with-guardrails",
+  "question": "Can the already-correct scalar-metadata HFBdiag path be made faster by batching the per-isospin block solves without changing the HFB/Gogny physics?",
+  "source_changes": {
+    "default_behavior": "changed for eligible zero-temperature, even-even scalar-metadata HFBdiag paths only",
+    "new_switch": "HFBTHO_HFBDIAG_METADATA_BATCH",
+    "new_switch_default": true,
+    "scheduler_defaults": {
+      "HFBTHO_HFBDIAG_BATCH_STREAMS": 4,
+      "HFBTHO_HFBDIAG_BATCH_QUEUE_ALL": true,
+      "HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE": true
+    },
+    "kill_switches": [
+      "HFBTHO_HFBDIAG_METADATA_BATCH=0",
+      "HFBTHO_HFBDIAG_BATCH_STREAMS=1",
+      "HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=0",
+      "HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=0"
+    ],
+    "physics_scope": "The gate reuses the existing gpu_scalar_metadata_enabled eligibility: finite-range, zero temperature, no projection, no constraints, no blocking opt-in, no shadow/golden diagnostics, and already device-owned qp/scalar metadata. It changes orchestration of the same device HFB block construction, cuSOLVER diagonalization, and scalar metadata producers.",
+    "policy_status": "production-or-runner-mode"
+  },
+  "validation": {
+    "builds": [
+      {
+        "command": "/usr/bin/time -f 'HFB315_BUILD_WALL_SEC %e' make -C code/src all USE_GPU=1",
+        "wall_sec": 50.45,
+        "status": "pass"
+      },
+      {
+        "command": "/usr/bin/time -f 'HFB315_REBUILD_WALL_SEC %e' make -C code/src all USE_GPU=1",
+        "wall_sec": 4.14,
+        "status": "pass"
+      }
+    ],
+    "checks": [
+      "python3 -m json.tool tools/gogny_solver_env_policy.json",
+      "python3 tools/test_gogny_solver_env_policy.py"
+    ]
+  },
+  "runs": {
+    "cr50_serial_batch_rejected": {
+      "root": "audit_runs/hfb315_cr50_default_metadata_batch_smoke_20260507",
+      "case": "cr50_d1s_n08_icou_m5",
+      "rows": "29/29",
+      "energy_diff": 0.0,
+      "elapsed_sec": 10.3,
+      "hfbdiag_driver_sec": 5.838,
+      "decision": "correct but slower than kill-switch baseline; do not promote serial batching"
+    },
+    "cr50_batch_off_comparator": {
+      "root": "audit_runs/hfb315_cr50_metadata_batch_off_compare_20260507",
+      "case": "cr50_d1s_n08_icou_m5",
+      "rows": "29/29",
+      "energy_diff": 0.0,
+      "elapsed_sec": 8.8,
+      "hfbdiag_driver_sec": 4.847,
+      "env": [
+        "HFBTHO_HFBDIAG_METADATA_BATCH=0"
+      ]
+    },
+    "cr50_stream4_probe": {
+      "root": "audit_runs/hfb315_cr50_metadata_batch_stream4_probe_20260507",
+      "case": "cr50_d1s_n08_icou_m5",
+      "rows": "29/29",
+      "energy_diff": 0.0,
+      "elapsed_sec": 7.7,
+      "hfbdiag_driver_sec": 3.877,
+      "env": [
+        "HFBTHO_HFBDIAG_BATCH_STREAMS=4",
+        "HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1",
+        "HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1"
+      ]
+    },
+    "cr50_default_confirm": {
+      "root": "audit_runs/hfb315_cr50_default_stream4_confirm_20260507",
+      "case": "cr50_d1s_n08_icou_m5",
+      "rows": "29/29",
+      "row_status": 0,
+      "energy": -440.494273,
+      "energy_diff": 0.0,
+      "elapsed_sec": 8.1,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 7.836,
+      "profile_summary_sec": {
+        "hfb314_iter_total_wall": 6.372,
+        "hfb314_hfbdiag_driver_wall": 4.129,
+        "hfb314_hfbdiag_total_wall": 3.072613,
+        "hfb314_gamdel_driver_wall": 1.382,
+        "hfb314_expect_driver_wall": 0.806
+      }
+    },
+    "pb208_stream4_probe_with_branch_local_field_expect": {
+      "root": "audit_runs/hfb315_pb208_metadata_batch_stream4_probe_20260507",
+      "case": "pb208_coul_exact",
+      "rows": "39/39",
+      "row_status": 0,
+      "energy": -1648.70067,
+      "energy_diff": 0.0,
+      "elapsed_sec": 21.4,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 0.611,
+      "profile_summary_sec": {
+        "hfb314_iter_total_wall": 17.092,
+        "hfb314_hfbdiag_driver_wall": 6.533,
+        "hfb314_gamdel_driver_wall": 8.67,
+        "hfb314_gogny_kernel_enqueue_wall": 7.847
+      },
+      "env": [
+        "HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER=1",
+        "HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1",
+        "HFBTHO_HFBDIAG_BATCH_STREAMS=4",
+        "HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1",
+        "HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1"
+      ],
+      "publication_note": "This comparison keeps continuity with the HFB-314 corrected profile, but HFB-311/HFB-312 remain branch-local validation switches and are not promoted by HFB-315."
+    },
+    "pb208_default_confirm_with_branch_local_field_expect": {
+      "root": "audit_runs/hfb315_pb208_default_stream4_confirm_20260507",
+      "case": "pb208_coul_exact",
+      "rows": "39/39",
+      "row_status": 0,
+      "energy": -1648.70067,
+      "energy_diff": 0.0,
+      "elapsed_sec": 21.6,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 0.622,
+      "profile_summary_sec": {
+        "hfb314_iter_total_wall": 17.312,
+        "hfb314_hfbdiag_driver_wall": 6.763,
+        "hfb314_hfbdiag_total_wall": 5.714871,
+        "hfb314_gamdel_driver_wall": 8.675
+      }
+    },
+    "pb208_pure_default_confirm": {
+      "root": "audit_runs/hfb315_pb208_pure_default_stream4_audit_20260507",
+      "case": "pb208_coul_exact",
+      "rows": "39/39",
+      "row_status": 0,
+      "energy": -1648.70067,
+      "energy_diff": 0.0,
+      "elapsed_sec": 21.9,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 11.085,
+      "profile_summary_sec": {
+        "hfb314_iter_total_wall": 17.252,
+        "hfb314_hfbdiag_driver_wall": 6.56,
+        "hfb314_hfbdiag_total_wall": 5.585762,
+        "hfb314_gamdel_driver_wall": 8.719
+      },
+      "residency_note": "Pure default improves HFBdiag orchestration but does not remove Pb208 density-family D2H; that remains a separate Coulomb-Gaussian field/expect ownership boundary."
+    }
+  },
+  "comparisons": {
+    "cr50_default_vs_batch_off": {
+      "elapsed_speedup": 1.086,
+      "hfbdiag_speedup": 1.174,
+      "note": "Default stream4 batch confirmation versus same-source HFBTHO_HFBDIAG_METADATA_BATCH=0 comparator."
+    },
+    "pb208_default_vs_hfb314_corrected_profile": {
+      "baseline_root": "audit_runs/hfb314_pb208_icou_m4_driver_profile_20260507",
+      "baseline_elapsed_sec": 25.1,
+      "candidate_elapsed_sec": 21.6,
+      "elapsed_speedup": 1.162,
+      "baseline_hfbdiag_driver_sec": 9.555,
+      "candidate_hfbdiag_driver_sec": 6.763,
+      "hfbdiag_speedup": 1.413
+    },
+    "pb208_pure_default_vs_hfb315_branch_local_default": {
+      "pure_default_elapsed_sec": 21.9,
+      "branch_local_elapsed_sec": 21.6,
+      "note": "Branch-local HFB-311/HFB-312 switches reduce density D2H but are not part of this HFB-315 default promotion."
+    }
+  },
+  "interpretation": {
+    "accepted": [
+      "The already-eligible scalar-metadata HFBdiag producer can be batched across blocks and scheduled on four balanced streams without changing final energies or normalized row comparisons in the Cr50 and Pb208 audits.",
+      "Serial batching alone is a no-go for default performance; the speedup depends on queue-all stream scheduling plus balance by block solve cost.",
+      "The remaining Pb208 wall-time owner after HFB-315 is again the finite-range Gogny kernel/gamdel path, with HFBdiag reduced but not eliminated."
+    ],
+    "caveats": [
+      "HFB-315 does not unblock HFB-108 publication readiness and does not repair the Cr50 small-D1S no-Coulomb row-tail/source-authority blocker.",
+      "Pure default Pb208 still has density-family D2H; HFB-315 is an HFBdiag orchestration speedup, not a Coulomb-Gaussian field/expect residency promotion.",
+      "The current HFB-314 queue-all CUDA subprofile reports device-path sub-buckets as zero because the queue-all fast path does not yet collect per-lane device events; use driver wall and total batch wall for promotion timing."
+    ]
+  },
+  "decision": {
+    "promotion": "promote-default-for-eligible-scalar-metadata-hfbdiag",
+    "reason": "The default path is physics-clean in serialized Cr50 and Pb208 audits and improves HFBdiag/elapsed timing versus the same-source kill-switch comparator or previous HFB-314 Pb208 baseline.",
+    "next_targets": [
+      "Add queue-all per-lane device event timing so build/solve/metadata sub-buckets are no longer zero in HFB-314 summaries.",
+      "Optimize the Gogny finite-range kernel/gamdel path, now again the largest Pb208 owner.",
+      "Keep the small-D1S no-Coulomb HFB-108 row-tail blocker separate; do not treat HFB-315 as publication promotion."
+    ]
+  }
+}
