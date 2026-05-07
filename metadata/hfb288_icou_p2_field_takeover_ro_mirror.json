@@ -1,0 +1,122 @@
+{
+  "issue": "HFB-288",
+  "title": "Promote icou=2 Coulomb-aware local-field producer to guarded takeover and recover reduced density mirrors",
+  "date_utc": "2026-05-06",
+  "classification": "icou=2 device local-field takeover plus GPU expect scalar takeover is physics-clean and enables a valid reduced density mirror, cutting D2H from 7.031 MiB to 1.172 MiB, but remains slower than CPU and still uses repeated Coulomb H2D scratch copies",
+  "purpose": "Continue from HFB-287 by testing whether the Coulomb-aware GPU field producer can be authoritative for the Cr50 D1S icou=2 trajectory, then retry the HFB-286 ro-only mirror reduction only after CPU local-field consumers have been removed.",
+  "scope": {
+    "case": "cr50_d1s_n08_icou_p2",
+    "mode": "gpu-audit",
+    "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+    "field_takeover_gate": "HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1",
+    "scalar_takeover_gate": "HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1",
+    "reduced_mirror_gate": "HFBTHO_HFB288_ICOUP2_RO_MIRROR=1",
+    "claim_boundary": "default-off Cr50 D1S icou=2 source-owner and D2H-reduction evidence only",
+    "default_path_impact": "none"
+  },
+  "source_paths_changed": [
+    "code/src/hfbtho_gpu_field.cu",
+    "code/src/hfbtho_gpu_bridge.f90",
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_utilities.f90"
+  ],
+  "source_changes": [
+    "Adds `HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1` to use the Coulomb-aware device field producer as the local-field owner for small D1S finite-range `icou=2` under the same conservative zero-temperature, unconstrained, nonblocking, non-restart, no-pairing-regularization envelope used by HFB-287.",
+    "Marks the existing device-field runtime as authoritative for this guarded small-D1S positive-Coulomb path so downstream finite-range packing does not overwrite the fields from host mirrors.",
+    "Adds `HFBTHO_HFB288_ICOUP2_RO_MIRROR=1`, but only honors it when both the HFB-288 field takeover and HFB-286 scalar expect takeover are active.",
+    "Keeps HFB-286's rejected `HFBTHO_HFB286_ICOUP2_EXPECT_RO_MIRROR` fail-closed; HFB-288 uses a new gate because the missing CPU local-field owner has now been replaced."
+  ],
+  "commands": {
+    "build": "/usr/bin/time -f 'HFB288_BUILD_WALL_SEC %e' make -C code/src all USE_GPU=1",
+    "full_mirror_takeover_run": "/usr/bin/time -f 'HFB288_GPU_ICOUP2_FIELD_TAKEOVER_FULL_MIRROR_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb288-cr50-icou-p2-field-takeover-full-mirror -- env HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1 HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb288_cr50_icou_p2_field_takeover_full_mirror_20260506 --timeout-sec 300",
+    "reduced_mirror_takeover_run": "/usr/bin/time -f 'HFB288_GPU_ICOUP2_FIELD_TAKEOVER_RO_MIRROR_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb288-cr50-icou-p2-field-takeover-ro-mirror -- env HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1 HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1 HFBTHO_HFB288_ICOUP2_RO_MIRROR=1 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb288_cr50_icou_p2_field_takeover_ro_mirror_20260506 --timeout-sec 300",
+    "ro_vs_full_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb288_cr50_icou_p2_field_takeover_full_mirror_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb288_cr50_icou_p2_field_takeover_ro_mirror_20260506/suite_summary.tsv --case cr50_d1s_n08_icou_p2 --baseline-is-reference --residency-policy d2h-reduction --min-speedup 0.0 --output metadata/hfb288_cr50_icou_p2_ro_vs_full_mirror_gate.tsv"
+  },
+  "artifacts": {
+    "full_mirror_summary": "audit_runs/hfb288_cr50_icou_p2_field_takeover_full_mirror_20260506/suite_summary.tsv",
+    "full_mirror_transfer_summary": "audit_runs/hfb288_cr50_icou_p2_field_takeover_full_mirror_20260506/gpu-audit/cr50_d1s_n08_icou_p2/transfer_summary.tsv",
+    "reduced_mirror_summary": "audit_runs/hfb288_cr50_icou_p2_field_takeover_ro_mirror_20260506/suite_summary.tsv",
+    "reduced_mirror_transfer_summary": "audit_runs/hfb288_cr50_icou_p2_field_takeover_ro_mirror_20260506/gpu-audit/cr50_d1s_n08_icou_p2/transfer_summary.tsv",
+    "full_mirror_gate": "metadata/hfb288_cr50_icou_p2_field_takeover_full_mirror_gate.tsv",
+    "reduced_mirror_cpu_gate": "metadata/hfb288_cr50_icou_p2_field_takeover_ro_mirror_gate.tsv",
+    "reduced_vs_full_gate": "metadata/hfb288_cr50_icou_p2_ro_vs_full_mirror_gate.tsv"
+  },
+  "full_mirror_takeover_result": {
+    "build_wall_sec": 44.45,
+    "run_wall_sec": 15.29,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 15.0,
+    "rows": "26/26",
+    "row_status": 0,
+    "energy_diff": 0.0,
+    "final_observable_max_abs_diff_vs_cpu": 8.333245e-10,
+    "component_energy_max_abs_diff_vs_cpu": 0.0,
+    "gpu_shape": "bursty",
+    "gpu_active10_pct": 53.8,
+    "gpu_mean_util_pct": 33.4,
+    "gpu_max_util_pct": 74.0,
+    "transfer_mib": {
+      "h2d": 1.952,
+      "d2h": 7.031,
+      "time_sec": 0.023921
+    },
+    "interpretation": "The HFB-287 Coulomb-aware local-field producer can feed the actual iterative trajectory when full density mirrors are preserved. This validates field source ownership but not transfer reduction."
+  },
+  "reduced_mirror_takeover_result": {
+    "run_wall_sec": 15.9,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 15.4,
+    "rows": "26/26",
+    "row_status": 0,
+    "energy_diff": 0.0,
+    "final_observable_max_abs_diff_vs_cpu": 6.89738e-10,
+    "final_observable_max_abs_diff_vs_full_mirror": 1.435865e-10,
+    "component_energy_max_abs_diff_vs_cpu": 0.0,
+    "gpu_shape": "bursty",
+    "gpu_active10_pct": 30.8,
+    "gpu_mean_util_pct": 22.8,
+    "gpu_max_util_pct": 76.0,
+    "transfer_mib": {
+      "h2d": 1.952,
+      "d2h": 1.172,
+      "time_sec": 0.011421
+    },
+    "d2h_reduction_vs_full_mirror_mib": 5.859,
+    "d2h_reduction_vs_full_mirror_pct": 83.3,
+    "top_transfer_labels": [
+      "D2H:densit.ro:0.635 MiB/26x",
+      "H2D:field.coulomb.vdhartree:0.610 MiB/25x",
+      "H2D:expect.coulomb.vdhartree:0.586 MiB/24x",
+      "H2D:field.coulomb.cou:0.305 MiB/25x",
+      "H2D:expect.coulomb.cou:0.293 MiB/24x"
+    ],
+    "residual_density_mirrors": "The reduced path keeps iterative `ro` mirrors and only two non-ro full-density-family pulls, likely first/final reporting boundaries. HFB-286's physics failure from dropping full mirrors is repaired by moving local-field production to the device first."
+  },
+  "promotion_gate_results": {
+    "full_mirror_vs_cpu": "reject: physics gate passes, telemetry passes, but capability is manual-run and speedup is 0.753",
+    "reduced_mirror_vs_cpu": "reject: physics gate passes, telemetry passes, but capability is manual-run, speedup is 0.734, and CPU baseline has zero D2H so residency promotion must be judged against the GPU full-mirror path",
+    "reduced_mirror_vs_full_mirror": "reject for promotion: physics and D2H-reduction gates pass, but capability is manual-run and speedup is 0.974 versus the full-mirror GPU path"
+  },
+  "decision": {
+    "accepted": [
+      "Keep `HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1` as a default-off physics-clean source-owner probe for Cr50 D1S icou=2.",
+      "Keep `HFBTHO_HFB288_ICOUP2_RO_MIRROR=1` as default-off Cr50 evidence that reduced density mirrors become physics-clean only after field and expect scalar ownership are coherent on device.",
+      "Classify HFB-286 ro-only failure as resolved for this narrow envelope by removing CPU local-field consumption first."
+    ],
+    "not_accepted": [
+      "Do not default-promote icou=2.",
+      "Do not claim speedup versus CPU.",
+      "Do not claim full GPU residency because repeated `field.coulomb.*` and `expect.coulomb.*` H2D scratch copies remain.",
+      "Do not generalize to icou=1, Coulomb-Gaussian branches, non-D1S forces, constraints, blocking, finite temperature, restart/READ, projection, or fission."
+    ],
+    "next_owner": "Persist or device-produce Coulomb field inputs (`cou`, `vDHartree`) once per run, share them between field and expect reductions, then repeat Cr50 icou=2 timing and broaden to a second positive-Coulomb reference before considering any promotion."
+  },
+  "non_claims": [
+    "No default behavior change.",
+    "No CPU-speedup claim.",
+    "No icou=2 publication promotion.",
+    "No icou=1 repair.",
+    "No HFB-108 completion.",
+    "No all-Gogny publication readiness."
+  ]
+}

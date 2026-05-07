@@ -1,0 +1,118 @@
+{
+  "issue": "HFB-273",
+  "title": "Record current-head repeated Sn120 large-D1S stream4 timing evidence",
+  "date_utc": "2026-05-06",
+  "classification": "scoped large-D1S Sn120 current-head repeat timing pass",
+  "purpose": "Use the HFB-269 serialized repeat runner and HFB-268 median promotion gate to re-establish current-head Sn120 timing evidence after the later HFBdiag no-go backouts and governance changes.",
+  "scope": {
+    "case": "sn120_n20_gogny_data",
+    "profile": "stream4-fast-large-candidate",
+    "mode": "gpu-large-device-expect-audit",
+    "force": "D1S",
+    "physics_variant": "large even-even zero-temperature no-Coulomb",
+    "reference": "audit_runs/hfb245_sn120_cpu_20260506/cpu-gogny",
+    "claim_boundary": "scoped large even-even D1S no-Coulomb envelope only"
+  },
+  "commands": {
+    "dry_run": "rm -rf /tmp/hfb273_sn120_repeat_plan && python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case sn120_n20_gogny_data --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root /tmp/hfb273_sn120_repeat_plan --repeat 2 --dry-run",
+    "repeat_run": "python3 tools/gpu_serial_run.py --name hfb273-sn120-current-head-repeat2 -- env HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case sn120_n20_gogny_data --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb273_sn120_current_head_repeat2_20260506 --repeat 2 --timeout-sec 1200 --sample-interval 1.0",
+    "promotion_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb245_sn120_cpu_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb273_sn120_current_head_repeat2_20260506/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb273_sn120_current_head_repeat2_20260506/repeat_02/suite_summary.tsv --case sn120_n20_gogny_data --baseline-is-reference --residency-policy candidate-total-ceiling --max-candidate-transfer-mib 6.0 --min-speedup 1.0 --min-timing-repeats 2 --output metadata/hfb273_sn120_current_head_repeat2_promotion_gate.tsv"
+  },
+  "artifacts": {
+    "repeat_root": "audit_runs/hfb273_sn120_current_head_repeat2_20260506",
+    "repeat_index": "audit_runs/hfb273_sn120_current_head_repeat2_20260506/repeat_summaries.tsv",
+    "repeat_01_summary": "audit_runs/hfb273_sn120_current_head_repeat2_20260506/repeat_01/suite_summary.tsv",
+    "repeat_02_summary": "audit_runs/hfb273_sn120_current_head_repeat2_20260506/repeat_02/suite_summary.tsv",
+    "promotion_gate": "metadata/hfb273_sn120_current_head_repeat2_promotion_gate.tsv"
+  },
+  "repeat_results": [
+    {
+      "repeat": 1,
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 359.8,
+      "rows": "94/94",
+      "row_status": 0,
+      "energy_diff": -1.99999999495e-06,
+      "gpu_samples": 320,
+      "gpu_active_pct": 99.1,
+      "gpu_active10_pct": 95.0,
+      "gpu_mean_util_pct": 92.5,
+      "gpu_max_util_pct": 100,
+      "gpu_shape": "sustained",
+      "gpu_burst_count": 2,
+      "gpu_longest_idle_samples": 15,
+      "gpu_memory_min_mib": 3420,
+      "gpu_memory_max_mib": 5453,
+      "h2d_mib": 2.341,
+      "d2h_mib": 3.132,
+      "top_transfers": [
+        "H2D:gamdel.brin_cpu_mix:2.2MiB/1x",
+        "D2H:gamdel.brout_no_mixing:2.2MiB/1x",
+        "D2H:hfbdiag.alast_last_bound_metadata:0.9MiB/69x"
+      ]
+    },
+    {
+      "repeat": 2,
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 360.5,
+      "rows": "94/94",
+      "row_status": 0,
+      "energy_diff": -1.99999999495e-06,
+      "gpu_samples": 318,
+      "gpu_active_pct": 97.8,
+      "gpu_active10_pct": 95.3,
+      "gpu_mean_util_pct": 93.4,
+      "gpu_max_util_pct": 100,
+      "gpu_shape": "sustained",
+      "gpu_burst_count": 2,
+      "gpu_longest_idle_samples": 14,
+      "gpu_memory_min_mib": 3420,
+      "gpu_memory_max_mib": 5455,
+      "h2d_mib": 2.341,
+      "d2h_mib": 3.132,
+      "top_transfers": [
+        "H2D:gamdel.brin_cpu_mix:2.2MiB/1x",
+        "D2H:gamdel.brout_no_mixing:2.2MiB/1x",
+        "D2H:hfbdiag.alast_last_bound_metadata:0.9MiB/69x"
+      ]
+    }
+  ],
+  "promotion_gate": {
+    "decision": "promote",
+    "capability_gate": "pass",
+    "physics_gate": "pass",
+    "residency_gate": "pass",
+    "performance_gate": "pass",
+    "telemetry_gate": "pass",
+    "speedup_vs_cpu_reference": 3.056,
+    "candidate_run_count": 2,
+    "candidate_sec_values": "359.800,360.500",
+    "candidate_sec_median": 360.15,
+    "candidate_sec_best": 359.8,
+    "candidate_sec_worst": 360.5,
+    "final_observable_diff": 2.051881e-06,
+    "component_energy_diff": 2.0e-06,
+    "candidate_transfer_mib": 5.473,
+    "residency_reason": "candidate_total 5.473 <= 6.000 MiB"
+  },
+  "interpretation": "The current head remains publication-clean for the scoped Sn120 large even-even D1S no-Coulomb envelope against the HFB-245 CPU reference, with stable repeated timings and sustained GPU activity. This is a CPU-reference promotion-gate pass for the scoped envelope, not a new speedup claim: the median 360.15 s is slower than the HFB-263 best-observed Sn120 timing of 346.3 s.",
+  "non_claims": [
+    "No HFB-108 completion.",
+    "No all-Gogny publication readiness.",
+    "No default/profile broadening.",
+    "No new solver speedup versus HFB-263.",
+    "No transfer reduction.",
+    "No small-D1S repair.",
+    "No evidence for Coulomb, non-D1S/READ, blocking/WEL, finite-temperature, restart/READ, THO/projection, constraints, neck, or fission variants."
+  ],
+  "validation": {
+    "marker_scan": "clean for CUDA Error, CUSOLVER Error, CUBLAS, fatal, NaN, Inf",
+    "json_validation": "passed",
+    "python_compile": "passed",
+    "planner_tests": "passed",
+    "validation_hygiene_tests": "passed",
+    "diff_check": "passed"
+  }
+}

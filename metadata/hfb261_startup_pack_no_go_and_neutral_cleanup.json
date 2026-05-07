@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-261",
+  "title": "Classify large-D1S startup pack boundary after HFBdiag host scratch and initial brin probes",
+  "created_utc": "2026-05-06T19:46:14Z",
+  "classification": "large_d1s_startup_pack_no_go_with_neutral_cleanup",
+  "source_changes_retained": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "change": "Caches HFBdiag host-side qp_offsets, uv_offsets, lane_assign, and block_assigned scratch arrays across queued stream calls and frees them in gpu_hfbdiag_scratch_finalize."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "change": "Publishes the scratch brin=0 seed to Main_State%d_brin when that device buffer already exists, then marks brin ready; otherwise preserves the dirty-host behavior."
+    }
+  ],
+  "source_changes_rejected": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "change": "An attempted startup GPU local-field pack path for the pre-densit Woods-Saxon gamdel call was tested and backed out after it poisoned the CUDA context before HFBdiag."
+    }
+  ],
+  "source_inspection": {
+    "initial_brin_seed": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "9884-9898",
+      "summary": "The retained seed patch is mathematically identical to the host initialization brin=zero and only marks device brin ready if Main_State%d_brin is already associated."
+    },
+    "startup_pack_fallback": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "12933-12937",
+      "summary": "The current default path still falls back to CPU packing when d_vn_persist is not associated before densit has initialized persistent density/field buffers."
+    },
+    "pack_geometry_buffers": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "12890-12930",
+      "summary": "Device pack geometry allocation is currently scoped to the blocking/WEL residual-Broyden path, not the ordinary startup Woods-Saxon call."
+    },
+    "hfbdiag_host_scratch_cache": {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "lines": "52-59, 140-169, 913-969",
+      "summary": "Queued HFBdiag host scratch buffers are now reused instead of malloc/free per call, but this was not a measurable wall-time win on Zr100."
+    }
+  },
+  "evidence": {
+    "hfb258_host_scratch_cache": {
+      "run": "audit_runs/hfb258_zr100_hfbdiag_host_scratch_cache_20260506",
+      "case": "zr100_n20_gogny_nocoul",
+      "status": "ended_without_errors",
+      "elapsed_sec": 196.8,
+      "rows": "46/46",
+      "rows_physics_diff_status": 0,
+      "energy_diff_vs_cpu": -9.99999883788e-07,
+      "overall_max_abs_diff_vs_cpu": 1.0e-06,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 92.0,
+      "gpu_max_mem_mib": 5486,
+      "transfer_h2d_d2h_mib": "2.297 / 2.276",
+      "top_transfers": [
+        "H2D:gamdel.brin_cpu_mix:2.2MiB/1x",
+        "D2H:gamdel.brout_no_mixing:2.2MiB/1x",
+        "D2H:hfbdiag.alast_last_bound_metadata:0.1MiB/9x"
+      ],
+      "interpretation": "Physics clean but transfer-neutral and not faster than the HFB-256/HFB-245 stream4 large-D1S timing envelope."
+    },
+    "hfb259_initial_brin_device_seed": {
+      "run": "audit_runs/hfb259_zr100_initial_brin_device_seed_20260506",
+      "case": "zr100_n20_gogny_nocoul",
+      "status": "ended_without_errors",
+      "elapsed_sec": 198.5,
+      "rows": "46/46",
+      "rows_physics_diff_status": 0,
+      "energy_diff_vs_cpu": -9.99999883788e-07,
+      "overall_max_abs_diff_vs_cpu": 1.0e-06,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 90.6,
+      "gpu_max_mem_mib": 5490,
+      "transfer_h2d_d2h_mib": "2.297 / 2.276",
+      "top_transfers": [
+        "H2D:gamdel.brin_cpu_mix:2.2MiB/1x",
+        "D2H:gamdel.brout_no_mixing:2.2MiB/1x",
+        "D2H:hfbdiag.alast_last_bound_metadata:0.1MiB/9x"
+      ],
+      "interpretation": "The device seed is safe, but it does not remove gamdel.brin_cpu_mix because gamdel_iter=0 still takes the startup host pack fallback with field_path=host and broyden=cpu."
+    },
+    "hfb260_startup_gpu_pack_attempt": {
+      "run": "audit_runs/hfb260_zr100_startup_gpu_pack_20260506",
+      "case": "zr100_n20_gogny_nocoul",
+      "status": "fatal_marker_seen",
+      "elapsed_sec": 15.5,
+      "rows": "1/46",
+      "gpu_shape": "tiny_bursts",
+      "failure_markers": [
+        "CUDA Error: an illegal memory access was encountered in hfbtho_gpu_hfbdiag.cu at 174",
+        "GPU_ERROR: cusolverDnCreate failed",
+        "GPU_ERROR: cublasCreate failed",
+        "[GPU_ERROR] gpu_broyden_update: residual DAXPY failed.",
+        "STOP: ALambda_gpu_zero_temp did not converge"
+      ],
+      "interpretation": "The attempted startup device pack is a no-go on the default path. The likely missing precondition is pre-densit initialization of the pack geometry and field buffers required by gpu_launch_pack_skyrme."
+    },
+    "hfb261_restored_after_backout": {
+      "run": "audit_runs/hfb261_zr100_restored_after_startup_no_go_20260506",
+      "case": "zr100_n20_gogny_nocoul",
+      "status": "ended_without_errors",
+      "elapsed_sec": 199.4,
+      "speedup_vs_hfb245_cpu": 2.835,
+      "rows": "46/46",
+      "rows_physics_diff_status": 0,
+      "energy_diff_vs_cpu": -9.99999883788e-07,
+      "overall_max_abs_diff_vs_cpu": 1.0e-06,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 92.1,
+      "gpu_max_mem_mib": 5486,
+      "transfer_h2d_d2h_mib": "2.297 / 2.276",
+      "transfer_summary": "audit_runs/hfb261_zr100_restored_after_startup_no_go_20260506/gpu-large-device-expect-audit/zr100_n20_gogny_nocoul/transfer_summary.tsv",
+      "top_transfers": [
+        "H2D:gamdel.brin_cpu_mix:2.2MiB/1x",
+        "D2H:gamdel.brout_no_mixing:2.2MiB/1x",
+        "D2H:hfbdiag.alast_last_bound_metadata:0.1MiB/9x"
+      ],
+      "interpretation": "Backout restored the stable HFB-256-style large-D1S path. This is recovery evidence, not a new performance promotion."
+    }
+  },
+  "decision": {
+    "accepted_patch_classification": "safety-neutral cleanup only",
+    "startup_pack_policy": "Do not retry or promote startup GPU packing on the default path until a pre-densit geometry and field-buffer initialization helper exists and passes small smoke, Zr100, and Sn120 gates.",
+    "remaining_transfer_interpretation": "gamdel.brin_cpu_mix is currently a startup Woods-Saxon CPU-pack boundary, not a missed steady-state GPU-Broyden brin handoff. gamdel.brout_no_mixing is a final-output/reporting boundary. hfbdiag.alast_last_bound_metadata remains the compact host-sort compromise accepted by HFB-257.",
+    "not_claimed": [
+      "new speedup",
+      "new transfer reduction",
+      "HFB-108 completion",
+      "full all-Gogny publication readiness",
+      "small-D1S repair",
+      "default startup device-pack promotion",
+      "promotion for Coulomb, blocking/WEL, restart/READ, non-D1S, finite-temperature, projection/THO, constraints, or fission"
+    ]
+  },
+  "next_safe_targets": [
+    "If startup pack residency is pursued, first implement a default-off pre-densit device geometry/field-buffer owner and validate it before enabling gpu_launch_pack_skyrme at gamdel_iter=0.",
+    "Prioritize broader force/variant coverage and stream4 host submit/sync overhead over byte-only removal of final/reporting transfers.",
+    "Treat final brout/reporting D2H as an intentional boundary unless a GPU-native output/restart contract is explicitly required and shown faster."
+  ],
+  "validation_performed": [
+    "make -C code/src all USE_GPU=1 -B",
+    "python3 -m py_compile tools/gogny_truth_set.py tools/test_gogny_planner_profiles.py tools/test_gogny_validation_hygiene.py",
+    "python3 tools/test_gogny_planner_profiles.py",
+    "python3 tools/test_gogny_validation_hygiene.py",
+    "python3 tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb245_zr100_cpu_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb261_zr100_restored_after_startup_no_go_20260506/suite_summary.tsv",
+    "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb245_zr100_cpu_20260506/cpu-gogny/zr100_n20_gogny_nocoul/thoout.dat --run gpu=audit_runs/hfb261_zr100_restored_after_startup_no_go_20260506/gpu-large-device-expect-audit/zr100_n20_gogny_nocoul/thoout.dat",
+    "git diff --check"
+  ]
+}

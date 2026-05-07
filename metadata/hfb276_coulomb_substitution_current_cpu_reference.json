@@ -1,0 +1,146 @@
+{
+  "issue": "HFB-276",
+  "title": "Refresh current-source CPU references for Cr50 icou=1/2 Coulomb substitution",
+  "date_utc": "2026-05-06",
+  "classification": "Coulomb-substitution reference-catalog repair and current CPU row-authority update",
+  "purpose": "Verify whether the HFB-275 icou=1 row-tail rejection was against a stale archived CPU row trajectory, then update the reference catalog to use current-source CPU-authoritative Coulomb-substitution controls.",
+  "scope": {
+    "cases": [
+      "cr50_d1s_n08_icou_p1",
+      "cr50_d1s_n08_icou_p2"
+    ],
+    "cpu_mode": "cpu-gogny",
+    "repeat_count": 2,
+    "updated_reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+    "claim_boundary": "reference authority and branch-local gate correction only"
+  },
+  "commands": {
+    "cpu_repeat_run": "python3 tools/gpu_serial_run.py --name hfb276-cr50-icou-p1p2-current-cpu-repeat2 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p1 --case cr50_d1s_n08_icou_p2 --mode cpu-gogny --output-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506 --timeout-sec 300 --sample-interval 1.0 --repeat 2",
+    "fresh_cpu_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb275_cr50_icou_p1p2_guarded_20260506/suite_summary.tsv --case cr50_d1s_n08_icou_p1 --case cr50_d1s_n08_icou_p2 --baseline-is-reference --residency-policy candidate-total-ceiling --max-candidate-transfer-mib 20.0 --min-speedup 1.0 --output metadata/hfb276_cr50_icou_p1p2_current_cpu_gate.tsv",
+    "catalog_dry_run": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_p1 --case cr50_d1s_n08_icou_p2 --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root /tmp/hfb276_p1p2_catalog_plan --dry-run"
+  },
+  "artifacts": {
+    "cpu_repeat_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506",
+    "repeat_index": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_summaries.tsv",
+    "repeat_01_summary": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/suite_summary.tsv",
+    "repeat_02_summary": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_02/suite_summary.tsv",
+    "fresh_cpu_gate": "metadata/hfb276_cr50_icou_p1p2_current_cpu_gate.tsv",
+    "reference_catalog": "tools/gogny_reference_catalog.json"
+  },
+  "catalog_change": {
+    "cr50_d1s_n08_icou_p1": {
+      "old_reference_root": "audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny",
+      "new_reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "reason": "HFB-14 archived row count is stale for current source: old CPU has 42 rows, current CPU repeats have 100 rows."
+    },
+    "cr50_d1s_n08_icou_p2": {
+      "old_reference_root": "audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny",
+      "new_reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "reason": "Current CPU repeats confirm the archived icou=2 row trajectory remains valid at 26 rows, but the shared positive-substitution reference root is refreshed for source consistency."
+    }
+  },
+  "cpu_repeat_results": {
+    "cr50_d1s_n08_icou_p1": {
+      "repeat_01_elapsed_sec": 18.3,
+      "repeat_02_elapsed_sec": 18.7,
+      "repeat_rows": [
+        100,
+        100
+      ],
+      "repeat_rows_identical": true,
+      "current_energy": -431.951492,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "old_hfb14_rows": 42,
+      "guarded_gpu_rows": 48
+    },
+    "cr50_d1s_n08_icou_p2": {
+      "repeat_01_elapsed_sec": 11.3,
+      "repeat_02_elapsed_sec": 10.6,
+      "repeat_rows": [
+        26,
+        26
+      ],
+      "repeat_rows_identical": true,
+      "current_energy": -441.141157,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "old_hfb14_rows": 26,
+      "guarded_gpu_rows": 26
+    }
+  },
+  "fresh_cpu_gate": {
+    "cr50_d1s_n08_icou_p1": {
+      "decision": "reject",
+      "capability_gate": "fail",
+      "physics_gate": "fail",
+      "residency_gate": "pass",
+      "performance_gate": "fail",
+      "telemetry_gate": "pass",
+      "speedup_vs_current_cpu": 0.775,
+      "direct_rows": "48/100",
+      "direct_energy_diff": 0.0,
+      "final_observable_diff": 9.999999e-07,
+      "component_energy_diff": 9.999999e-07,
+      "candidate_transfer_mib": 13.097,
+      "reason": "direct_rows_mismatch:baseline=100,candidate=48;unpromotable_support_tier=branch-specific-gpu-audit-required;speedup=0.775"
+    },
+    "cr50_d1s_n08_icou_p2": {
+      "decision": "reject",
+      "capability_gate": "fail",
+      "physics_gate": "pass",
+      "residency_gate": "pass",
+      "performance_gate": "fail",
+      "telemetry_gate": "pass",
+      "speedup_vs_current_cpu": 0.739,
+      "direct_rows": "26/26",
+      "direct_energy_diff": 0.0,
+      "final_observable_diff": 8.283223e-10,
+      "component_energy_diff": 0.0,
+      "candidate_transfer_mib": 7.189,
+      "reason": "unpromotable_support_tier=branch-specific-gpu-audit-required;speedup=0.739"
+    }
+  },
+  "row_localization": {
+    "cr50_d1s_n08_icou_p1": {
+      "current_cpu_vs_old_hfb14": {
+        "first_diff_line": 39,
+        "current_cpu_row": "38B 0.00000001 0.20 -0.000 -431.951492 50.0 3.553 3.563 | -11.173 3.630 -14.404 4.168 | -12.326 -6.511",
+        "old_cpu_row": "38B 0.00000000 0.20 -0.000 -431.951492 50.0 3.553 3.563 | -11.173 3.630 -14.404 4.168 | -12.326 -6.511"
+      },
+      "current_cpu_vs_guarded_gpu": {
+        "first_diff_line": 38,
+        "current_cpu_row": "37B 0.00000000 0.20 -0.000 -431.951492 50.0 3.553 3.563 | -11.173 3.630 -14.404 4.168 | -12.326 -6.511",
+        "guarded_gpu_row": "37B 0.00000001 0.20 -0.000 -431.951492 50.0 3.553 3.563 | -11.173 3.630 -14.404 4.168 | -12.326 -6.511"
+      }
+    },
+    "cr50_d1s_n08_icou_p2": {
+      "current_cpu_repeat_rows_identical": true,
+      "current_cpu_matches_old_hfb14": true,
+      "current_cpu_matches_guarded_gpu": true
+    }
+  },
+  "interpretation": "HFB-276 corrects the source authority for positive Coulomb-substitution auditing. The HFB-14 icou=1 CPU row comparator is stale; current CPU is repeat-stable at 100 rows. The GPU path is still not physics-promotable for icou=1 because it stops at 48 rows against the fresh current CPU trajectory, and icou=2 remains unpromotable because it is slower than the current CPU reference despite clean rows and components.",
+  "next_steps": [
+    "Use the HFB-276 current CPU reference for future icou=1/2 audits.",
+    "For icou=1, localize why the GPU audit leaves the low-residual tail at 48 rows while current CPU continues to 100 rows.",
+    "For icou=2, do not pursue physics debugging; the blocker is speed/residency, so promotion needs an actual performance improvement and repeated timing.",
+    "Do not use archived HFB-14 icou=1 row counts in publication gates."
+  ],
+  "non_claims": [
+    "No HFB-108 completion.",
+    "No all-Gogny publication readiness.",
+    "No Coulomb-substitution default promotion.",
+    "No speedup claim.",
+    "No transfer reduction.",
+    "No solver arithmetic change."
+  ],
+  "validation": {
+    "marker_scan": "clean for CUDA Error, CUSOLVER Error, CUBLAS, fatal, NaN, Infinity, and Inf in fresh CPU repeat logs",
+    "catalog_json": "passed",
+    "catalog_dry_run": "p1 and p2 resolve to the HFB-276 current CPU reference root and branch-specific audit support tier",
+    "planner_tests": "passed",
+    "validation_hygiene_tests": "passed",
+    "diff_check": "passed"
+  }
+}

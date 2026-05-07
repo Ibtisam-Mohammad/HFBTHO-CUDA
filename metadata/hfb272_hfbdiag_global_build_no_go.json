@@ -1,0 +1,97 @@
+{
+  "issue": "HFB-272",
+  "title": "Classify HFBdiag queue-all global matrix-build orchestration as non-promotable",
+  "date_utc": "2026-05-06",
+  "classification": "large-D1S HFBdiag global-build orchestration experiment rejected and backed out",
+  "hypothesis": "For queue-all HFBdiag batches, build all independent HFB matrices into disjoint device scratch with one global construction kernel, then run the existing per-block cuSOLVER, metadata, V/U extraction, and info publication on the assigned streams. This should reduce per-block host enqueue work without restoring full eigenvector/eigenvalue D2H.",
+  "physics_contract": {
+    "source_inputs": "Device brin plus device id/allibro were used for the temporary global matrix construction path.",
+    "output_indexing": "Per-block QP metadata, V/U buffers, and info publication remained addressed by the original block-indexed offsets.",
+    "expected_physics_effect": "None; the tested change only changed matrix-construction batching before the same cuSOLVER and metadata kernels.",
+    "promotion_requirement": "The candidate must preserve strict CPU rows/final observables/components and beat the current queue-balanced large-D1S baseline in serialized no-trace timing before Sn120 repeat time or profile/default promotion."
+  },
+  "source_outcome": {
+    "implemented_temporarily": true,
+    "runtime_knob_tested": "HFBTHO_HFBDIAG_BATCH_GLOBAL_BUILD=1",
+    "final_source_status": "backed_out_after_no_go",
+    "profile_injection": "not injected into stream4-fast-large-candidate or any publication profile",
+    "planner_guard": "tools/test_gogny_planner_profiles.py asserts the rejected knob is not profile-injected"
+  },
+  "evidence": {
+    "build": {
+      "command": "make -C code/src all USE_GPU=1",
+      "status": "passed before test and after source backout"
+    },
+    "large_trace": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb272-zr100-global-build-trace -- env HFBTHO_HFBDIAG_BATCH_GLOBAL_BUILD=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GPU_LAUNCH_GAP_TRACE=1 HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb272_zr100_global_build_trace_20260506 --timeout-sec 900 --sample-interval 1.0",
+      "suite_summary": "audit_runs/hfb272_zr100_global_build_trace_20260506/suite_summary.tsv",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 203.2,
+      "rows": "46/46",
+      "row_status": 0,
+      "energy_diff": -9.99999883788e-07,
+      "gpu_shape": "sustained",
+      "active10_pct": 92.7,
+      "max_mem_mib": 5471,
+      "h2d_mib": 2.297,
+      "d2h_mib": 2.276,
+      "marker_scan": "clean for CUDA Error, CUSOLVER Error, CUBLAS, fatal, NaN, Inf",
+      "trace_markers": {
+        "global_build_records_seen": true,
+        "representative_record": "[HFBDIAG_TRACE_BATCH_QUEUE_ALL] blocks=38 lanes=4 balance=1 global_build=1 max_nhfb=246 submit_ms=230.550 sync_copy_ms=0.076",
+        "representative_launch_gap": "[GPU_LAUNCH_GAP] scope=hfbdiag_queue_all blocks=38 lanes=4 balance=1 global_build=1 enqueue_ops=193 host_submit_ms=230.550 sync_copy_ms=0.076 host_gap_ms=230.626",
+        "enqueue_ops_per_38_block_batch": 193,
+        "current_queue_all_enqueue_ops_per_38_block_batch": 266
+      }
+    },
+    "large_notrace": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb272-zr100-global-build-notrace -- env HFBTHO_HFBDIAG_BATCH_GLOBAL_BUILD=1 HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb272_zr100_global_build_notrace_20260506 --timeout-sec 900 --sample-interval 1.0",
+      "suite_summary": "audit_runs/hfb272_zr100_global_build_notrace_20260506/suite_summary.tsv",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 201.2,
+      "rows": "46/46",
+      "row_status": 0,
+      "energy_diff": -9.99999883788e-07,
+      "gpu_shape": "sustained",
+      "h2d_mib": 2.297,
+      "d2h_mib": 2.276
+    },
+    "promotion_gate": {
+      "command": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb267_zr100_after_skipzero_backout_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb272_zr100_global_build_notrace_20260506/suite_summary.tsv --case zr100_n20_gogny_nocoul --residency-policy none --min-speedup 1.0 --output metadata/hfb272_zr100_global_build_promotion_gate.tsv",
+      "report": "metadata/hfb272_zr100_global_build_promotion_gate.tsv",
+      "decision": "reject",
+      "capability_gate": "pass",
+      "physics_gate": "pass",
+      "residency_gate": "pass",
+      "performance_gate": "fail",
+      "telemetry_gate": "pass",
+      "speedup_vs_hfb267_current_head": 0.988,
+      "candidate_sec_median": 201.2,
+      "reason": "speedup=0.988"
+    }
+  },
+  "interpretation": "The global-build variant reduced launch-count pressure and preserved the scoped Zr100 large-D1S physics contract, but its larger scratch zero/build orchestration did not improve fair wall time. Because transfer volume stayed unchanged and Zr100 failed the first performance gate, Sn120 repeat time and profile/default promotion are not justified.",
+  "next_steps": [
+    "Do not resurrect HFBTHO_HFBDIAG_BATCH_GLOBAL_BUILD as an isolated queue-all optimization.",
+    "If revisiting HFBdiag orchestration, redesign at a higher level: persistent compact matrix offsets, graph-style replay, or solver batching that avoids extra global zero/build overhead must be evaluated as a new source-authority contract.",
+    "Continue to require HFB-269 repeat production and HFB-268 median promotion gates for future stream4 claims."
+  ],
+  "non_claims": [
+    "No HFB-108 completion.",
+    "No all-Gogny publication readiness.",
+    "No default/profile promotion.",
+    "No new solver speedup.",
+    "No transfer reduction.",
+    "No small-D1S repair."
+  ],
+  "validation_after_backout": {
+    "json_validation": "passed",
+    "python_compile": "passed",
+    "planner_tests": "passed",
+    "validation_hygiene_tests": "passed",
+    "gpu_build": "passed",
+    "diff_check": "passed"
+  }
+}

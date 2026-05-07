@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-249",
+  "title": "Make explicit campaign reference catalogs override manifest references",
+  "created_utc": "2026-05-06T14:48:00Z",
+  "classification": "validation_harness_reference_binding_repair",
+  "source_changes": [
+    "tools/gogny_truth_set.py",
+    "tools/test_gogny_planner_profiles.py"
+  ],
+  "problem": {
+    "summary": "HFB-245 accepted Sn120 scoped large-D1S rows only through a manual fresh-reference comparison because campaign mode let the manifest-level archived reference root override the temporary fresh-reference catalog.",
+    "risk": "A publication-envelope validation run could silently compare a GPU candidate against an older archived reference even when the caller supplied a fresh current-source CPU catalog.",
+    "affected_case": "sn120_n20_gogny_data",
+    "historical_caveat": "HFB-245 runner rows reported archived reference 94/96 while the accepted manual fresh-reference comparison was 94/94."
+  },
+  "repair": {
+    "default_behavior": "Unchanged: if no --reference-catalog is supplied explicitly, manifest reference_root remains the conservative default authority.",
+    "explicit_catalog_behavior": "Changed: when campaign receives --reference-catalog and that catalog contains the case, the catalog reference root overrides the manifest reference_root for planning and run summaries.",
+    "missing_explicit_catalog_behavior": "Changed: an explicitly supplied --reference-catalog path must exist; otherwise campaign exits instead of silently falling back to manifest references.",
+    "api": "resolve_campaign_plan(..., prefer_reference_catalog=True)",
+    "cli_rule": "command_campaign sets prefer_reference_catalog only when args.reference_catalog is not None; otherwise it loads the default catalog without overriding manifest references."
+  },
+  "validation": {
+    "py_compile": "passed: python3 -m py_compile tools/gogny_truth_set.py tools/test_gogny_planner_profiles.py tools/test_gogny_validation_hygiene.py",
+    "planner_profiles": "passed: python3 tools/test_gogny_planner_profiles.py (3 tests)",
+    "validation_hygiene": "passed: python3 tools/test_gogny_validation_hygiene.py (9 tests)",
+    "dry_run_explicit_catalog": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case sn120_n20_gogny_data --profile stream4-fast-large-candidate --reference-catalog /tmp/hfb249_refs_jdcA2W.json --dry-run --output-root audit_runs/hfb249_reference_catalog_override_dryrun_20260506",
+      "reference_root": "/tmp/hfb249_fresh_sn120_cpu",
+      "rows_policy": "compare",
+      "mode": "gpu-large-device-expect-audit"
+    },
+    "dry_run_default_catalog": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case sn120_n20_gogny_data --profile stream4-fast-large-candidate --dry-run --output-root audit_runs/hfb249_reference_catalog_default_dryrun_20260506",
+      "reference_root": "data/outputs/reference_extracted/run_000014",
+      "interpretation": "Default non-explicit catalog behavior still preserves the manifest archived reference."
+    },
+    "missing_explicit_catalog": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case sn120_n20_gogny_data --profile stream4-fast-large-candidate --reference-catalog /tmp/hfb249_missing_reference_catalog.json --dry-run --output-root audit_runs/hfb249_missing_catalog_dryrun_20260506",
+      "exit_status": 1,
+      "message": "explicit reference catalog does not exist: /tmp/hfb249_missing_reference_catalog.json"
+    },
+    "gpu_validation": "not run; validation-harness planning repair only, with no solver or physics arithmetic changes",
+    "build": "not run; no Fortran/CUDA source changes"
+  },
+  "claim_boundary": {
+    "accepted": true,
+    "hfb108_completion": false,
+    "default_promotion": false,
+    "new_speedup_claim": false,
+    "physics_claim": "No new physics result is claimed. This repair strengthens future campaign evidence binding so fresh CPU references can be used directly by the runner.",
+    "historical_hfb245_status": "The HFB-245 Sn120 evidence remains accepted by its manual fresh-reference comparison; HFB-249 removes the tooling reason that made the manual workaround necessary for future reruns."
+  }
+}

@@ -17,6 +17,7 @@ import math
 import os
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 import threading
@@ -516,7 +517,15 @@ def load_reference_catalog(path: Path | None) -> dict[str, ReferenceSpec]:
     return result
 
 
-def resolve_reference_spec(case: CaseSpec, catalog: dict[str, ReferenceSpec]) -> ReferenceSpec | None:
+def resolve_reference_spec(
+    case: CaseSpec,
+    catalog: dict[str, ReferenceSpec],
+    *,
+    prefer_catalog: bool = False,
+) -> ReferenceSpec | None:
+    catalog_spec = catalog.get(case.name)
+    if prefer_catalog and catalog_spec is not None:
+        return catalog_spec
     if case.reference_root is not None:
         return ReferenceSpec(
             case=case.name,
@@ -524,7 +533,7 @@ def resolve_reference_spec(case: CaseSpec, catalog: dict[str, ReferenceSpec]) ->
             compare_rows=True if case.compare_rows is None else case.compare_rows,
             note="manifest override",
         )
-    return catalog.get(case.name)
+    return catalog_spec
 
 
 def metadata_bool(metadata: dict[str, str], key: str) -> bool:
@@ -560,6 +569,10 @@ def has_restart(metadata: dict[str, str]) -> bool:
 
 def is_coulomb_gaussian(metadata: dict[str, str]) -> bool:
     return metadata_int(metadata, "icou") < 0
+
+
+def is_coulomb_substitution(metadata: dict[str, str]) -> bool:
+    return metadata_int(metadata, "icou") > 0
 
 
 def coulomb_flag(metadata: dict[str, str]) -> int:
@@ -658,6 +671,14 @@ def classify_capability(metadata: dict[str, str]) -> tuple[str, str, bool, str]:
             True,
             f"icou={coulomb_flag(metadata)} Gaussian Coulomb branch is CPU-owned until branch-local trajectory drift is resolved",
         )
+    if is_even_even(metadata) and is_zero_temperature(metadata) and is_coulomb_substitution(metadata):
+        icou = coulomb_flag(metadata)
+        return (
+            f"coulomb-substitution-icou{icou}",
+            "branch-specific-gpu-audit-required",
+            False,
+            f"icou={icou} Coulomb substitution branch requires strict row, component, final-observable, and timing evidence before default promotion",
+        )
     if is_even_even(metadata) and is_zero_temperature(metadata) and not is_coulomb_gaussian(metadata):
         return ("small-or-medium-even-even", "promoted-default-gpu", False, "")
     if is_even_even(metadata) and is_zero_temperature(metadata) and is_coulomb_gaussian(metadata):
@@ -675,9 +696,15 @@ def resolve_campaign_plan(
     case: CaseSpec,
     profile: str,
     reference_catalog: dict[str, ReferenceSpec],
+    *,
+    prefer_reference_catalog: bool = False,
 ) -> PlannedRun:
     metadata = parse_namelist(case.namelist)
-    reference_spec = resolve_reference_spec(case, reference_catalog)
+    reference_spec = resolve_reference_spec(
+        case,
+        reference_catalog,
+        prefer_catalog=prefer_reference_catalog,
+    )
     if case.seed_from_case:
         capability_class = "restart-path"
         support_tier = "unpromoted-runtime-fallback"
@@ -729,7 +756,7 @@ def resolve_campaign_plan(
                 fallback_reason=reason,
                 planner_source="capability_resolver",
             )
-        if is_coulomb_gaussian(metadata):
+        if support_tier == "branch-specific-gpu-audit-required":
             return PlannedRun(
                 case=case,
                 mode="gpu-audit",
@@ -737,7 +764,7 @@ def resolve_campaign_plan(
                 extra_env=(),
                 compare_rows=compare_rows,
                 profile=profile,
-                note="branch-specific Gaussian Coulomb GPU audit path",
+                note="branch-specific GPU audit path; not default promotion evidence",
                 capability_class=capability_class,
                 support_tier=support_tier,
                 fallback_expected=False,
@@ -783,17 +810,23 @@ def resolve_campaign_plan(
                 extra_env=(
                     ("HFBTHO_GOGNY_LARGE_GPU_FIELD", "1"),
                     ("HFBTHO_GOGNY_LARGE_GPU_FIELD_UNSTABLE_OK", "1"),
+                    ("HFBTHO_GOGNY_LARGE_FINAL_EXPECT", "1"),
                 ),
                 compare_rows=compare_rows,
                 profile=profile,
-                note="fast combined large-expect plus large-field candidate",
+                note="fast combined large-expect plus large-field plus final-expect candidate",
                 capability_class=capability_class,
                 support_tier=support_tier,
                 fallback_expected=False,
                 fallback_reason="",
                 planner_source="capability_resolver",
             )
-        stable = resolve_campaign_plan(case, "stable-core", reference_catalog)
+        stable = resolve_campaign_plan(
+            case,
+            "stable-core",
+            reference_catalog,
+            prefer_reference_catalog=prefer_reference_catalog,
+        )
         return PlannedRun(
             case=stable.case,
             mode=stable.mode,
@@ -810,7 +843,12 @@ def resolve_campaign_plan(
         )
 
     if profile == "stream4-large-hfb-candidate":
-        stable = resolve_campaign_plan(case, "stable-core", reference_catalog)
+        stable = resolve_campaign_plan(
+            case,
+            "stable-core",
+            reference_catalog,
+            prefer_reference_catalog=prefer_reference_catalog,
+        )
         return PlannedRun(
             case=stable.case,
             mode=stable.mode,
@@ -827,7 +865,12 @@ def resolve_campaign_plan(
         )
 
     if profile == "stream4-fast-large-candidate":
-        fast = resolve_campaign_plan(case, "fast-large-candidate", reference_catalog)
+        fast = resolve_campaign_plan(
+            case,
+            "fast-large-candidate",
+            reference_catalog,
+            prefer_reference_catalog=prefer_reference_catalog,
+        )
         stream_env = (
             STREAM4_BALANCED_ENV
             if eligible_large_fast_combined(metadata) and not fast.fallback_expected
@@ -1342,6 +1385,23 @@ def append_suite_summary(path: Path, values: dict[str, str]) -> None:
         writer.writerow({field_name: values.get(field_name, "") for field_name in SUMMARY_FIELDS})
 
 
+def repeated_output_root(output_root: Path, repeat_index: int, repeat_count: int) -> Path:
+    if repeat_count <= 1:
+        return output_root
+    return output_root / f"repeat_{repeat_index:02d}"
+
+
+def write_repeat_summary_index(output_root: Path, repeat_count: int) -> None:
+    if repeat_count <= 1:
+        return
+    with (output_root / "repeat_summaries.tsv").open("w", newline="") as handle:
+        writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
+        writer.writerow(("repeat", "suite_summary"))
+        for repeat_index in range(1, repeat_count + 1):
+            repeat_root = repeated_output_root(output_root, repeat_index, repeat_count)
+            writer.writerow((str(repeat_index), relpath(repeat_root / "suite_summary.tsv")))
+
+
 def write_env(path: Path, exe: Path, mode: str, env_delta: dict[str, str], timeout_sec: int) -> None:
     tracked_prefixes = ("HFBTHO_", "CUDA_", "OMP_", "RUN_")
     lines = [
@@ -1516,49 +1576,62 @@ def command_run(args: argparse.Namespace) -> int:
         missing = wanted - {case.name for case in cases}
         if missing:
             raise SystemExit(f"unknown case(s): {', '.join(sorted(missing))}")
+    repeat_count = max(1, int(getattr(args, "repeat", 1)))
     args.output_root.mkdir(parents=True, exist_ok=True)
+    write_repeat_summary_index(args.output_root, repeat_count)
 
     worst_status = 0
-    for mode in args.mode:
-        for case in cases:
-            print(f"===== {case.name} mode={mode} =====", flush=True)
-            try:
-                summary = run_case(
-                    case=case,
-                    mode=mode,
-                    exe=args.exe,
-                    output_root=args.output_root,
-                    timeout_override=args.timeout_sec,
-                    sample_interval=args.sample_interval,
-                    reference_root=args.reference_root,
-                    keep_existing=args.keep_existing,
-                    extra_env=None,
-                    compare_rows=True,
-                    plan_profile="manual-run",
-                    plan_note="explicit mode run",
-                    capability_class="manual-run",
-                    support_tier="manual-run",
-                    fallback_expected=False,
-                    fallback_reason="",
-                    planner_source="explicit_mode",
+    suite_summary_paths: list[Path] = []
+    for repeat_index in range(1, repeat_count + 1):
+        repeat_root = repeated_output_root(args.output_root, repeat_index, repeat_count)
+        repeat_root.mkdir(parents=True, exist_ok=True)
+        suite_summary_paths.append(repeat_root / "suite_summary.tsv")
+        for mode in args.mode:
+            for case in cases:
+                repeat_label = f" repeat={repeat_index}/{repeat_count}" if repeat_count > 1 else ""
+                print(f"===== {case.name} mode={mode}{repeat_label} =====", flush=True)
+                try:
+                    summary = run_case(
+                        case=case,
+                        mode=mode,
+                        exe=args.exe,
+                        output_root=repeat_root,
+                        timeout_override=args.timeout_sec,
+                        sample_interval=args.sample_interval,
+                        reference_root=args.reference_root,
+                        keep_existing=args.keep_existing,
+                        extra_env=None,
+                        compare_rows=True,
+                        plan_profile="manual-run",
+                        plan_note="explicit mode run",
+                        capability_class="manual-run",
+                        support_tier="manual-run",
+                        fallback_expected=False,
+                        fallback_reason="",
+                        planner_source="explicit_mode",
+                    )
+                except Exception as exc:  # Keep one bad setup from hiding the rest.
+                    print(f"[truth-set-error] {case.name} {mode}: {exc}", file=sys.stderr, flush=True)
+                    worst_status = 1
+                    continue
+                print(
+                    f"{case.name}\t{mode}\tstatus={summary['status']}\tsolver={summary['solver_status']}\t"
+                    f"elapsed={summary['elapsed_sec']}s\tenergy={summary['current_energy'] or 'nan'}\t"
+                    f"rows={summary['current_rows']}/{summary['reference_rows']}\t"
+                    f"row_status={summary['rows_physics_diff_status']}\t"
+                    f"gpu={summary['gpu_shape']}\tH2D={summary['transfer_h2d_mib']}MiB\t"
+                    f"D2H={summary['transfer_d2h_mib']}MiB",
+                    flush=True,
                 )
-            except Exception as exc:  # Keep one bad setup from hiding the rest.
-                print(f"[truth-set-error] {case.name} {mode}: {exc}", file=sys.stderr, flush=True)
-                worst_status = 1
-                continue
-            print(
-                f"{case.name}\t{mode}\tstatus={summary['status']}\tsolver={summary['solver_status']}\t"
-                f"elapsed={summary['elapsed_sec']}s\tenergy={summary['current_energy'] or 'nan'}\t"
-                f"rows={summary['current_rows']}/{summary['reference_rows']}\t"
-                f"row_status={summary['rows_physics_diff_status']}\t"
-                f"gpu={summary['gpu_shape']}\tH2D={summary['transfer_h2d_mib']}MiB\t"
-                f"D2H={summary['transfer_d2h_mib']}MiB",
-                flush=True,
-            )
-            failed_solver = summary["solver_status"] != "ended_without_errors"
-            if (summary["status"] != "0" or failed_solver) and worst_status == 0:
-                worst_status = int(summary["status"]) if summary["status"].isdigit() and summary["status"] != "0" else 1
-    print(f"Suite summary: {args.output_root / 'suite_summary.tsv'}")
+                failed_solver = summary["solver_status"] != "ended_without_errors"
+                if (summary["status"] != "0" or failed_solver) and worst_status == 0:
+                    worst_status = int(summary["status"]) if summary["status"].isdigit() and summary["status"] != "0" else 1
+    if repeat_count > 1:
+        print(f"Repeat summary index: {args.output_root / 'repeat_summaries.tsv'}")
+        for path in suite_summary_paths:
+            print(f"Suite summary: {path}")
+    else:
+        print(f"Suite summary: {args.output_root / 'suite_summary.tsv'}")
     return worst_status
 
 
@@ -1603,16 +1676,30 @@ def write_campaign_plan(path: Path, plans: list[PlannedRun]) -> None:
 
 def command_campaign(args: argparse.Namespace) -> int:
     cases = load_cases(args.manifest)
-    reference_catalog = load_reference_catalog(args.reference_catalog)
+    reference_catalog_path = args.reference_catalog or DEFAULT_REFERENCE_CATALOG
+    if args.reference_catalog is not None and not reference_catalog_path.exists():
+        raise SystemExit(f"explicit reference catalog does not exist: {reference_catalog_path}")
+    reference_catalog = load_reference_catalog(reference_catalog_path)
+    prefer_reference_catalog = args.reference_catalog is not None
     if args.case:
         wanted = set(args.case)
         cases = [case for case in cases if case.name in wanted]
         missing = wanted - {case.name for case in cases}
         if missing:
             raise SystemExit(f"unknown case(s): {', '.join(sorted(missing))}")
-    plans = [resolve_campaign_plan(case, args.profile, reference_catalog) for case in cases]
+    plans = [
+        resolve_campaign_plan(
+            case,
+            args.profile,
+            reference_catalog,
+            prefer_reference_catalog=prefer_reference_catalog,
+        )
+        for case in cases
+    ]
     args.output_root.mkdir(parents=True, exist_ok=True)
     write_campaign_plan(args.output_root / "campaign_plan.tsv", plans)
+    repeat_count = max(1, int(getattr(args, "repeat", 1)))
+    write_repeat_summary_index(args.output_root, repeat_count)
 
     print("case\tprofile\tmode\tcapability_class\tsupport_tier\tfallback_expected\trows_policy\treference_root\tnote")
     for plan in plans:
@@ -1634,48 +1721,63 @@ def command_campaign(args: argparse.Namespace) -> int:
         )
     if args.dry_run:
         print(f"Campaign plan: {args.output_root / 'campaign_plan.tsv'}")
+        if repeat_count > 1:
+            print(f"Repeat summary index: {args.output_root / 'repeat_summaries.tsv'}")
         return 0
 
     worst_status = 0
-    for plan in plans:
-        print(f"===== {plan.case.name} profile={plan.profile} mode={plan.mode} =====", flush=True)
-        try:
-            summary = run_case(
-                case=plan.case,
-                mode=plan.mode,
-                exe=args.exe,
-                output_root=args.output_root,
-                timeout_override=args.timeout_sec,
-                sample_interval=args.sample_interval,
-                reference_root=plan.reference_root,
-                keep_existing=args.keep_existing,
-                extra_env=dict(plan.extra_env),
-                compare_rows=plan.compare_rows,
-                plan_profile=plan.profile,
-                plan_note=plan.note,
-                capability_class=plan.capability_class,
-                support_tier=plan.support_tier,
-                fallback_expected=plan.fallback_expected,
-                fallback_reason=plan.fallback_reason,
-                planner_source=plan.planner_source,
+    suite_summary_paths: list[Path] = []
+    for repeat_index in range(1, repeat_count + 1):
+        repeat_root = repeated_output_root(args.output_root, repeat_index, repeat_count)
+        repeat_root.mkdir(parents=True, exist_ok=True)
+        suite_summary_paths.append(repeat_root / "suite_summary.tsv")
+        if repeat_count > 1:
+            write_campaign_plan(repeat_root / "campaign_plan.tsv", plans)
+        for plan in plans:
+            repeat_label = f" repeat={repeat_index}/{repeat_count}" if repeat_count > 1 else ""
+            print(f"===== {plan.case.name} profile={plan.profile} mode={plan.mode}{repeat_label} =====", flush=True)
+            try:
+                summary = run_case(
+                    case=plan.case,
+                    mode=plan.mode,
+                    exe=args.exe,
+                    output_root=repeat_root,
+                    timeout_override=args.timeout_sec,
+                    sample_interval=args.sample_interval,
+                    reference_root=plan.reference_root,
+                    keep_existing=args.keep_existing,
+                    extra_env=dict(plan.extra_env),
+                    compare_rows=plan.compare_rows,
+                    plan_profile=plan.profile,
+                    plan_note=plan.note,
+                    capability_class=plan.capability_class,
+                    support_tier=plan.support_tier,
+                    fallback_expected=plan.fallback_expected,
+                    fallback_reason=plan.fallback_reason,
+                    planner_source=plan.planner_source,
+                )
+            except Exception as exc:
+                print(f"[truth-set-error] {plan.case.name} {plan.mode}: {exc}", file=sys.stderr, flush=True)
+                worst_status = 1
+                continue
+            print(
+                f"{plan.case.name}\t{plan.mode}\tstatus={summary['status']}\tsolver={summary['solver_status']}\t"
+                f"elapsed={summary['elapsed_sec']}s\tenergy={summary['current_energy'] or 'nan'}\t"
+                f"rows={summary['current_rows']}/{summary['reference_rows']}\t"
+                f"row_status={summary['rows_physics_diff_status']}\tgpu={summary['gpu_shape']}\t"
+                f"H2D={summary['transfer_h2d_mib']}MiB\tD2H={summary['transfer_d2h_mib']}MiB",
+                flush=True,
             )
-        except Exception as exc:
-            print(f"[truth-set-error] {plan.case.name} {plan.mode}: {exc}", file=sys.stderr, flush=True)
-            worst_status = 1
-            continue
-        print(
-            f"{plan.case.name}\t{plan.mode}\tstatus={summary['status']}\tsolver={summary['solver_status']}\t"
-            f"elapsed={summary['elapsed_sec']}s\tenergy={summary['current_energy'] or 'nan'}\t"
-            f"rows={summary['current_rows']}/{summary['reference_rows']}\t"
-            f"row_status={summary['rows_physics_diff_status']}\tgpu={summary['gpu_shape']}\t"
-            f"H2D={summary['transfer_h2d_mib']}MiB\tD2H={summary['transfer_d2h_mib']}MiB",
-            flush=True,
-        )
-        failed_solver = summary["solver_status"] != "ended_without_errors"
-        if (summary["status"] != "0" or failed_solver) and worst_status == 0:
-            worst_status = int(summary["status"]) if summary["status"].isdigit() and summary["status"] != "0" else 1
+            failed_solver = summary["solver_status"] != "ended_without_errors"
+            if (summary["status"] != "0" or failed_solver) and worst_status == 0:
+                worst_status = int(summary["status"]) if summary["status"].isdigit() and summary["status"] != "0" else 1
     print(f"Campaign plan: {args.output_root / 'campaign_plan.tsv'}")
-    print(f"Suite summary: {args.output_root / 'suite_summary.tsv'}")
+    if repeat_count > 1:
+        print(f"Repeat summary index: {args.output_root / 'repeat_summaries.tsv'}")
+        for path in suite_summary_paths:
+            print(f"Suite summary: {path}")
+    else:
+        print(f"Suite summary: {args.output_root / 'suite_summary.tsv'}")
     return worst_status
 
 
@@ -1723,6 +1825,16 @@ def read_summary_rows(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(handle, delimiter="\t"))
 
 
+def summary_argument_paths(raw: Path | str | Iterable[Path | str]) -> list[Path]:
+    if isinstance(raw, (str, Path)):
+        return [Path(raw)]
+    return [Path(path) for path in raw]
+
+
+def format_float_values(values: Iterable[float]) -> str:
+    return ",".join(f"{value:.3f}" for value in values)
+
+
 def row_float(row: dict[str, str], key: str) -> float | None:
     try:
         return float(row.get(key, ""))
@@ -1751,6 +1863,46 @@ def transfer_total(row: dict[str, str]) -> float | None:
     if h2d is None or d2h is None:
         return None
     return h2d + d2h
+
+
+PROMOTABLE_SUPPORT_TIERS = {
+    "promoted-default-gpu",
+    "promoted-default-gpu-with-branch-limits",
+    "stable-large-baseline",
+    "stable-large-with-experimental-fast-option",
+}
+
+
+def promotion_gpu_telemetry_ok(cand: dict[str, str]) -> tuple[bool, str]:
+    samples = row_float(cand, "gpu_samples")
+    shape = cand.get("gpu_shape", "")
+    active10 = row_float(cand, "gpu_active10_pct")
+    max_util = row_float(cand, "gpu_max_util_pct")
+    max_mem = row_float(cand, "gpu_max_mem_mib")
+    if samples is None or samples <= 0:
+        return False, "missing_gpu_samples"
+    if not shape or shape == "no_samples":
+        return False, "missing_gpu_shape"
+    if active10 is None or max_util is None:
+        return False, "missing_gpu_utilization"
+    if max_mem is None or max_mem <= 0:
+        return False, "missing_gpu_memory"
+    return True, f"gpu_samples={samples:.0f},shape={shape},active10={active10:.1f},max_mem={max_mem:.0f}MiB"
+
+
+def promotion_capability_ok(cand: dict[str, str]) -> tuple[bool, str]:
+    support_tier = cand.get("support_tier", "")
+    capability_class = cand.get("capability_class", "")
+    fallback_expected = cand.get("fallback_expected", "").strip().lower()
+    fallback_reason = cand.get("fallback_reason", "")
+    if fallback_expected in {"1", "t", "true", "y", "yes"}:
+        suffix = f":{fallback_reason}" if fallback_reason else ""
+        return False, f"fallback_expected{suffix}"
+    if not support_tier or not capability_class:
+        return False, "missing_capability_metadata"
+    if support_tier not in PROMOTABLE_SUPPORT_TIERS:
+        return False, f"unpromotable_support_tier={support_tier}"
+    return True, f"capability={capability_class},support_tier={support_tier}"
 
 
 COMPONENT_OBSERVABLE_KEYS = (
@@ -1858,6 +2010,23 @@ def max_required_observable_diff(paths: tuple[Path, ...], keys: Iterable[str] | 
     return worst, ""
 
 
+def direct_output_rows_status(lhs: Path | None, rhs: Path | None) -> tuple[str, str]:
+    if lhs is None or rhs is None:
+        missing = []
+        if lhs is None:
+            missing.append("baseline_output")
+        if rhs is None:
+            missing.append("candidate_output")
+        return "missing", "missing_" + "_".join(missing)
+    lhs_rows = normalized_iteration_rows(lhs)
+    rhs_rows = normalized_iteration_rows(rhs)
+    if not lhs_rows or not rhs_rows:
+        return "missing", f"missing_iteration_rows:baseline={len(lhs_rows)},candidate={len(rhs_rows)}"
+    if lhs_rows == rhs_rows:
+        return "0", f"direct_rows={len(lhs_rows)}"
+    return "1", f"direct_rows_mismatch:baseline={len(lhs_rows)},candidate={len(rhs_rows)}"
+
+
 def promotion_residency_ok(
     base: dict[str, str],
     cand: dict[str, str],
@@ -1882,10 +2051,28 @@ def promotion_residency_ok(
         if base_h2d is None or cand_h2d is None:
             return False, "missing_h2d_transfer"
         return cand_h2d < base_h2d, f"H2D {base_h2d:.3f}->{cand_h2d:.3f} MiB"
+    if policy == "h2d-reduction-total-nonregression":
+        if base_h2d is None or cand_h2d is None:
+            return False, "missing_h2d_transfer"
+        if base_total is None or cand_total is None:
+            return False, "missing_total_transfer"
+        return cand_h2d < base_h2d and cand_total <= base_total, (
+            f"H2D {base_h2d:.3f}->{cand_h2d:.3f} MiB; "
+            f"total_transfer {base_total:.3f}->{cand_total:.3f} MiB"
+        )
     if policy == "d2h-reduction":
         if base_d2h is None or cand_d2h is None:
             return False, "missing_d2h_transfer"
         return cand_d2h < base_d2h, f"D2H {base_d2h:.3f}->{cand_d2h:.3f} MiB"
+    if policy == "d2h-reduction-total-nonregression":
+        if base_d2h is None or cand_d2h is None:
+            return False, "missing_d2h_transfer"
+        if base_total is None or cand_total is None:
+            return False, "missing_total_transfer"
+        return cand_d2h < base_d2h and cand_total <= base_total, (
+            f"D2H {base_d2h:.3f}->{cand_d2h:.3f} MiB; "
+            f"total_transfer {base_total:.3f}->{cand_total:.3f} MiB"
+        )
     if policy == "candidate-total-ceiling":
         if cand_total is None or args.max_candidate_transfer_mib is None:
             return False, "missing_candidate_total_or_ceiling"
@@ -1909,28 +2096,45 @@ def promotion_residency_ok(
 
 def command_promotion_gate(args: argparse.Namespace) -> int:
     baseline_rows = read_summary_rows(args.baseline_summary)
-    candidate_rows = read_summary_rows(args.candidate_summary)
+    candidate_summary_paths = summary_argument_paths(args.candidate_summary)
+    if not candidate_summary_paths:
+        raise SystemExit("at least one candidate summary is required")
     baseline_by_case = {row["case"]: row for row in baseline_rows}
-    candidate_by_case = {row["case"]: row for row in candidate_rows}
+    candidate_by_case_repeats = [
+        {row["case"]: row for row in read_summary_rows(path)}
+        for path in candidate_summary_paths
+    ]
+    candidate_by_case = candidate_by_case_repeats[0]
     cases = sorted(set(args.case or []) or (set(baseline_by_case) & set(candidate_by_case)))
     if not cases:
         raise SystemExit("no common cases to evaluate")
+    baseline_is_reference = getattr(args, "baseline_is_reference", False)
+    min_timing_repeats = max(1, int(getattr(args, "min_timing_repeats", 1)))
 
     fieldnames = (
         "case",
         "decision",
+        "capability_gate",
         "physics_gate",
         "residency_gate",
         "performance_gate",
+        "telemetry_gate",
         "speedup",
+        "candidate_run_count",
+        "candidate_sec_values",
+        "candidate_sec_median",
+        "candidate_sec_best",
+        "candidate_sec_worst",
         "baseline_energy_diff",
         "candidate_energy_diff",
         "direct_energy_diff",
         "final_observable_diff",
         "component_energy_diff",
+        "reference_mode",
         "reference_gate",
         "baseline_rows_status",
         "candidate_rows_status",
+        "direct_rows_status",
         "baseline_transfer_mib",
         "candidate_transfer_mib",
         "reason",
@@ -1940,17 +2144,24 @@ def command_promotion_gate(args: argparse.Namespace) -> int:
 
     for case in cases:
         base = baseline_by_case.get(case)
-        cand = candidate_by_case.get(case)
-        if base is None or cand is None:
+        candidate_rows_for_case = [by_case.get(case) for by_case in candidate_by_case_repeats]
+        missing_candidate_count = sum(1 for row in candidate_rows_for_case if row is None)
+        candidate_repeats = [row for row in candidate_rows_for_case if row is not None]
+        cand = candidate_repeats[0] if candidate_repeats else None
+        if base is None or cand is None or missing_candidate_count:
             row = {field: "" for field in fieldnames}
             row.update(
                 {
                     "case": case,
                     "decision": "reject",
+                    "capability_gate": "fail",
                     "physics_gate": "fail",
                     "residency_gate": "fail",
                     "performance_gate": "fail",
+                    "telemetry_gate": "fail",
                     "reference_gate": "fail",
+                    "reference_mode": "baseline-output" if baseline_is_reference else "shared-reference-root",
+                    "candidate_run_count": str(len(candidate_repeats)),
                     "reason": "missing_case_in_baseline_or_candidate",
                 }
             )
@@ -1959,42 +2170,96 @@ def command_promotion_gate(args: argparse.Namespace) -> int:
             continue
 
         base_ok = base.get("status") == "0" and base.get("solver_status") == "ended_without_errors"
-        cand_ok = cand.get("status") == "0" and cand.get("solver_status") == "ended_without_errors"
-        base_energy_ok = finite_abs_leq(base.get("energy_diff", "nan"), args.energy_tolerance)
-        cand_energy_ok = finite_abs_leq(cand.get("energy_diff", "nan"), args.energy_tolerance)
+        cand_ok = all(
+            row.get("status") == "0" and row.get("solver_status") == "ended_without_errors"
+            for row in candidate_repeats
+        )
         base_current = finite_float(base.get("current_energy", "nan"))
-        cand_current = finite_float(cand.get("current_energy", "nan"))
+        cand_currents = [finite_float(row.get("current_energy", "nan")) for row in candidate_repeats]
         direct_energy_diff = ""
-        direct_energy_ok = False
-        if base_current is not None and cand_current is not None:
-            direct_energy_value = cand_current - base_current
-            direct_energy_diff = f"{direct_energy_value:.12g}"
-            direct_energy_ok = abs(direct_energy_value) <= args.energy_tolerance
+        direct_energy_values: list[float] = []
+        if base_current is not None:
+            direct_energy_values = [
+                cand_current - base_current
+                for cand_current in cand_currents
+                if cand_current is not None
+            ]
+        direct_energy_ok = (
+            base_current is not None
+            and len(direct_energy_values) == len(candidate_repeats)
+            and all(abs(value) <= args.energy_tolerance for value in direct_energy_values)
+        )
+        if direct_energy_values:
+            direct_energy_diff = f"{max(abs(value) for value in direct_energy_values):.12g}"
+        if baseline_is_reference:
+            base_energy_ok = base_current is not None
+            cand_energy_ok = all(value is not None for value in cand_currents) and direct_energy_ok
+        else:
+            base_energy_ok = finite_abs_leq(base.get("energy_diff", "nan"), args.energy_tolerance)
+            cand_energy_ok = all(
+                finite_abs_leq(row.get("energy_diff", "nan"), args.energy_tolerance)
+                for row in candidate_repeats
+            )
 
-        base_row_status = base.get("rows_physics_diff_status", "")
-        cand_row_status = cand.get("rows_physics_diff_status", "")
-        base_rows_ok = base_row_status == "0" or (args.allow_skip_rows and base_row_status == "skip_policy")
-        cand_rows_ok = cand_row_status == "0" or (args.allow_skip_rows and cand_row_status == "skip_policy")
-        rows_ok = base_rows_ok and cand_rows_ok
-
-        reference_output = reference_output_from_summary(cand, case)
-        reference_energy_base = finite_float(base.get("reference_energy", "nan"))
-        reference_energy_cand = finite_float(cand.get("reference_energy", "nan"))
-        reference_energy_ok = False
-        if reference_energy_base is not None and reference_energy_cand is not None:
-            reference_energy_ok = abs(reference_energy_cand - reference_energy_base) <= args.energy_tolerance
-        reference_ok = same_reference_root(base, cand) and reference_output is not None and reference_energy_ok
+        base_row_summary_status = base.get("rows_physics_diff_status", "")
+        cand_row_summary_statuses = [row.get("rows_physics_diff_status", "") for row in candidate_repeats]
 
         base_output = output_from_summary(base)
-        cand_output = output_from_summary(cand)
+        cand_outputs = [output_from_summary(row) for row in candidate_repeats]
+        direct_row_checks = [direct_output_rows_status(base_output, cand_output) for cand_output in cand_outputs]
+        direct_row_status = next((status for status, _ in direct_row_checks if status != "0"), "0")
+        direct_row_reason = next((reason for status, reason in direct_row_checks if status != "0"), "direct_rows=all")
+        if baseline_is_reference:
+            base_row_status = "baseline_reference"
+            cand_row_status = "direct:" + ",".join(status for status, _ in direct_row_checks)
+            rows_ok = all(status == "0" for status, _ in direct_row_checks)
+        else:
+            base_row_status = base_row_summary_status
+            cand_row_status = ",".join(cand_row_summary_statuses)
+            base_rows_ok = base_row_status == "0" or (args.allow_skip_rows and base_row_status == "skip_policy")
+            cand_rows_ok = all(
+                status == "0" or (args.allow_skip_rows and status == "skip_policy")
+                for status in cand_row_summary_statuses
+            )
+            rows_ok = base_rows_ok and cand_rows_ok
+
+        reference_output = base_output if baseline_is_reference else reference_output_from_summary(cand, case)
+        reference_energy_base = finite_float(base.get("reference_energy", "nan"))
+        reference_energy_cands = [finite_float(row.get("reference_energy", "nan")) for row in candidate_repeats]
+        reference_energy_ok = False
+        if baseline_is_reference:
+            reference_energy_ok = base_current is not None and all(value is not None for value in cand_currents) and direct_energy_ok
+        elif reference_energy_base is not None and all(value is not None for value in reference_energy_cands):
+            reference_energy_ok = all(
+                abs(value - reference_energy_base) <= args.energy_tolerance
+                for value in reference_energy_cands
+                if value is not None
+            )
+        if baseline_is_reference:
+            reference_ok = base_output is not None and all(path is not None for path in cand_outputs) and reference_energy_ok
+            reference_mode = "baseline-output"
+        else:
+            reference_ok = (
+                all(same_reference_root(base, row) for row in candidate_repeats)
+                and reference_output is not None
+                and reference_energy_ok
+            )
+            reference_mode = "shared-reference-root"
+
         final_diff = None
         final_reason = "not_checked"
         component_diff = None
         component_reason = "not_checked"
-        if reference_output is not None and base_output is not None and cand_output is not None:
-            final_diff, final_reason = max_required_observable_diff((reference_output, base_output, cand_output))
+        observable_paths = (
+            (base_output, *cand_outputs)
+            if baseline_is_reference
+            else (reference_output, base_output, *cand_outputs)
+        )
+        if all(path is not None for path in observable_paths):
+            checked_paths = tuple(path for path in observable_paths if path is not None)
+            final_diff, final_reason = max_required_observable_diff(checked_paths)
             component_diff, component_reason = max_required_observable_diff(
-                (reference_output, base_output, cand_output),
+                checked_paths,
                 keys=COMPONENT_OBSERVABLE_KEYS,
             )
         else:
@@ -2003,7 +2268,7 @@ def command_promotion_gate(args: argparse.Namespace) -> int:
                 missing_paths.append("reference_output")
             if base_output is None:
                 missing_paths.append("baseline_output")
-            if cand_output is None:
+            if any(path is None for path in cand_outputs):
                 missing_paths.append("candidate_output")
             final_reason = "missing_" + "_".join(missing_paths)
             component_reason = final_reason
@@ -2022,19 +2287,46 @@ def command_promotion_gate(args: argparse.Namespace) -> int:
             and component_ok
         )
 
-        residency_ok, residency_reason = promotion_residency_ok(base, cand, args)
+        residency_results = [promotion_residency_ok(base, row, args) for row in candidate_repeats]
+        residency_ok = all(ok for ok, _ in residency_results)
+        residency_reason = ";".join(reason for ok, reason in residency_results if not ok)
+        if not residency_reason:
+            residency_reason = residency_results[0][1]
+        telemetry_results = [promotion_gpu_telemetry_ok(row) for row in candidate_repeats]
+        telemetry_ok = all(ok for ok, _ in telemetry_results)
+        telemetry_reason = ";".join(reason for ok, reason in telemetry_results if not ok)
+        if not telemetry_reason:
+            telemetry_reason = telemetry_results[0][1]
+        capability_results = [promotion_capability_ok(row) for row in candidate_repeats]
+        capability_ok = all(ok for ok, _ in capability_results)
+        capability_reason = ";".join(reason for ok, reason in capability_results if not ok)
+        if not capability_reason:
+            capability_reason = capability_results[0][1]
 
         base_sec = row_float(base, "elapsed_sec")
-        cand_sec = row_float(cand, "elapsed_sec")
+        candidate_secs = [row_float(row, "elapsed_sec") for row in candidate_repeats]
+        valid_candidate_secs = [value for value in candidate_secs if value is not None]
+        candidate_run_count = len(candidate_repeats)
+        candidate_sec_values = format_float_values(valid_candidate_secs)
+        candidate_sec_median = statistics.median(valid_candidate_secs) if len(valid_candidate_secs) == candidate_run_count else None
+        candidate_sec_best = min(valid_candidate_secs) if valid_candidate_secs else None
+        candidate_sec_worst = max(valid_candidate_secs) if valid_candidate_secs else None
         speedup = ""
         performance_ok = False
-        if base_sec is not None and cand_sec is not None and cand_sec > 0:
-            speedup_value = base_sec / cand_sec
+        timing_repeats_ok = candidate_run_count >= min_timing_repeats
+        if base_sec is not None and candidate_sec_median is not None and candidate_sec_median > 0:
+            speedup_value = base_sec / candidate_sec_median
             speedup = f"{speedup_value:.3f}"
-            performance_ok = cand_sec < base_sec and speedup_value >= args.min_speedup
+            performance_ok = (
+                timing_repeats_ok
+                and candidate_sec_median < base_sec
+                and speedup_value >= args.min_speedup
+            )
 
         base_transfer = transfer_total(base)
-        cand_transfer = transfer_total(cand)
+        candidate_transfers = [transfer_total(row) for row in candidate_repeats]
+        valid_candidate_transfers = [value for value in candidate_transfers if value is not None]
+        cand_transfer = max(valid_candidate_transfers) if len(valid_candidate_transfers) == candidate_run_count else None
         reasons = []
         if not base_ok:
             reasons.append("baseline_not_clean")
@@ -2047,7 +2339,12 @@ def command_promotion_gate(args: argparse.Namespace) -> int:
         if not direct_energy_ok:
             reasons.append(f"direct_energy_diff_exceeds_{args.energy_tolerance:g}")
         if not rows_ok:
-            reasons.append(f"rows_status=baseline:{base_row_status or 'missing'},candidate:{cand_row_status or 'missing'}")
+            if baseline_is_reference:
+                reasons.append(direct_row_reason)
+            else:
+                reasons.append(
+                    f"rows_status=baseline:{base_row_status or 'missing'},candidate:{cand_row_status or 'missing'}"
+                )
         if not reference_ok:
             reasons.append("reference_provenance_invalid")
         if not final_ok:
@@ -2060,30 +2357,47 @@ def command_promotion_gate(args: argparse.Namespace) -> int:
                 reasons.append(component_reason)
             else:
                 reasons.append(f"component_energy_diff_exceeds_{args.component_tolerance:g}")
+        if not capability_ok:
+            reasons.append(capability_reason)
         if not residency_ok:
             reasons.append(residency_reason)
+        if not telemetry_ok:
+            reasons.append(telemetry_reason)
+        if len(valid_candidate_secs) != candidate_run_count:
+            reasons.append("missing_candidate_elapsed_sec")
+        if not timing_repeats_ok:
+            reasons.append(f"candidate_run_count={candidate_run_count}<min_timing_repeats={min_timing_repeats}")
         if not performance_ok:
             reasons.append(f"speedup={speedup or 'missing'}")
 
-        decision = "promote" if physics_ok and residency_ok and performance_ok else "reject"
+        decision = "promote" if capability_ok and physics_ok and residency_ok and performance_ok and telemetry_ok else "reject"
         if decision != "promote":
             worst = 1
         rows.append(
             {
                 "case": case,
                 "decision": decision,
+                "capability_gate": "pass" if capability_ok else "fail",
                 "physics_gate": "pass" if physics_ok else "fail",
                 "residency_gate": "pass" if residency_ok else "fail",
                 "performance_gate": "pass" if performance_ok else "fail",
+                "telemetry_gate": "pass" if telemetry_ok else "fail",
                 "speedup": speedup,
+                "candidate_run_count": str(candidate_run_count),
+                "candidate_sec_values": candidate_sec_values,
+                "candidate_sec_median": "" if candidate_sec_median is None else f"{candidate_sec_median:.3f}",
+                "candidate_sec_best": "" if candidate_sec_best is None else f"{candidate_sec_best:.3f}",
+                "candidate_sec_worst": "" if candidate_sec_worst is None else f"{candidate_sec_worst:.3f}",
                 "baseline_energy_diff": base.get("energy_diff", ""),
-                "candidate_energy_diff": cand.get("energy_diff", ""),
+                "candidate_energy_diff": ",".join(row.get("energy_diff", "") for row in candidate_repeats),
                 "direct_energy_diff": direct_energy_diff,
                 "final_observable_diff": "" if final_diff is None else f"{final_diff:.6e}",
                 "component_energy_diff": "" if component_diff is None else f"{component_diff:.6e}",
+                "reference_mode": reference_mode,
                 "reference_gate": "pass" if reference_ok else "fail",
                 "baseline_rows_status": base_row_status,
                 "candidate_rows_status": cand_row_status,
+                "direct_rows_status": direct_row_status,
                 "baseline_transfer_mib": "" if base_transfer is None else f"{base_transfer:.3f}",
                 "candidate_transfer_mib": "" if cand_transfer is None else f"{cand_transfer:.3f}",
                 "reason": ";".join(reasons) if reasons else residency_reason,
@@ -2254,6 +2568,12 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--sample-interval", type=float, default=1.0, help="GPU sample interval in seconds.")
     run_parser.add_argument("--reference-root", type=Path, help="Optional root containing reference outputs.")
     run_parser.add_argument("--keep-existing", action="store_true", help="Do not delete an existing case run directory.")
+    run_parser.add_argument(
+        "--repeat",
+        type=int,
+        default=1,
+        help="Run the selected case/mode set this many serialized times. Repeats write repeat_XX/suite_summary.tsv. Default: 1.",
+    )
     run_parser.set_defaults(func=command_run)
 
     campaign_parser = sub.add_parser("campaign", help="Run a single central campaign plan sequentially.")
@@ -2271,10 +2591,19 @@ def build_parser() -> argparse.ArgumentParser:
     campaign_parser.add_argument(
         "--reference-catalog",
         type=Path,
-        default=DEFAULT_REFERENCE_CATALOG,
-        help=f"JSON reference catalog. Default: {DEFAULT_REFERENCE_CATALOG}",
+        default=None,
+        help=(
+            f"JSON reference catalog. Default: {DEFAULT_REFERENCE_CATALOG}. "
+            "When supplied explicitly, matching catalog entries override manifest reference roots."
+        ),
     )
     campaign_parser.add_argument("--keep-existing", action="store_true", help="Do not delete an existing case run directory.")
+    campaign_parser.add_argument(
+        "--repeat",
+        type=int,
+        default=1,
+        help="Run the resolved campaign this many serialized times. Repeats write repeat_XX/suite_summary.tsv. Default: 1.",
+    )
     campaign_parser.add_argument("--dry-run", action="store_true", help="Print the resolved campaign plan without running it.")
     campaign_parser.set_defaults(func=command_campaign)
 
@@ -2292,7 +2621,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Evaluate whether a candidate summary may be promoted to a Gogny default.",
     )
     promotion_parser.add_argument("--baseline-summary", type=Path, required=True, help="Current default/baseline summary.")
-    promotion_parser.add_argument("--candidate-summary", type=Path, required=True, help="Candidate summary to gate.")
+    promotion_parser.add_argument(
+        "--candidate-summary",
+        type=Path,
+        action="append",
+        required=True,
+        help=(
+            "Candidate summary to gate. Repeat for serialized repeated timing runs; "
+            "the performance gate uses median candidate elapsed_sec while physics/residency/telemetry gates must pass for every candidate."
+        ),
+    )
     promotion_parser.add_argument("--case", action="append", help="Case name to evaluate. Repeatable. Defaults to common cases.")
     promotion_parser.add_argument(
         "--energy-tolerance",
@@ -2318,17 +2656,33 @@ def build_parser() -> argparse.ArgumentParser:
         help="Allow candidate rows_physics_diff_status=skip_policy to satisfy the physics gate.",
     )
     promotion_parser.add_argument(
+        "--baseline-is-reference",
+        action="store_true",
+        help=(
+            "Treat the baseline output as the authoritative reference artifact. "
+            "This keeps strict direct energy, row, final-observable, and component checks against the baseline."
+        ),
+    )
+    promotion_parser.add_argument(
         "--min-speedup",
         type=float,
         default=1.0,
         help="Minimum baseline/candidate elapsed-time speedup. Candidate must also be strictly faster. Default: 1.0.",
     )
     promotion_parser.add_argument(
+        "--min-timing-repeats",
+        type=int,
+        default=1,
+        help="Minimum number of candidate summaries required for the performance gate. Default: 1.",
+    )
+    promotion_parser.add_argument(
         "--residency-policy",
         choices=(
             "total-transfer-reduction",
             "h2d-reduction",
+            "h2d-reduction-total-nonregression",
             "d2h-reduction",
+            "d2h-reduction-total-nonregression",
             "candidate-total-ceiling",
             "candidate-h2d-ceiling",
             "candidate-d2h-ceiling",

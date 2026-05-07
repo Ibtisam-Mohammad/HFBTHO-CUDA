@@ -1525,11 +1525,11 @@ Contains
 9029 Continue
     If(fixed_txn_trace_end < fixed_txn_trace_start) fixed_txn_trace_end = fixed_txn_trace_start
     fixed_txn_trace_idx = Max(1, fixed_txn_trace_idx)
-    fixed_txn_trace_enabled = fixed_txn_trace_enabled .And. finite_range .And. (n00 <= 12) .And. (icou == 0) .And. &
+    fixed_txn_trace_enabled = fixed_txn_trace_enabled .And. finite_range .And. (n00 <= 12) .And. (icou >= 0) .And. &
          (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
     fixed_txn_scaffold_enabled = fixed_point_txn_scaffold_is_enabled() .And. finite_range .And. (n00 <= 12) .And. &
-         (icou == 0) .And. (.Not. switch_on_temperature) .And. (numberCons == 0) .And. &
+         (icou >= 0) .And. (.Not. switch_on_temperature) .And. (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
     fixed_txn_trace_enabled = fixed_txn_trace_enabled .Or. fixed_txn_scaffold_enabled
 
@@ -1821,11 +1821,11 @@ Contains
 	       fixed_txn_scaffold_active = fixed_txn_scaffold_enabled .And. (iiter >= fixed_txn_trace_start) .And. &
 	            (iiter <= fixed_txn_trace_end)
 	       fixed_txn_input_trace_active = fixed_point_txn_input_trace_in_range(iiter) .And. finite_range .And. &
-	            (n00 <= 12) .And. (icou == 0) .And. (.Not. switch_on_temperature) .And. &
+	            (n00 <= 12) .And. (icou >= 0) .And. (.Not. switch_on_temperature) .And. &
 	            (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
 	            (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
 	       fixed_txn_seed_trace_active = fixed_point_txn_seed_trace_in_range(iiter) .And. finite_range .And. &
-	            (n00 <= 12) .And. (icou == 0) .And. (.Not. switch_on_temperature) .And. &
+	            (n00 <= 12) .And. (icou >= 0) .And. (.Not. switch_on_temperature) .And. &
 	            (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
 	            (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
 	       If(fixed_txn_trace_active .Or. fixed_txn_scaffold_active .Or. fixed_txn_input_trace_active .Or. &
@@ -3489,7 +3489,7 @@ Contains
        kl=0; emin=1000.0_pr; al=ala(it)
        al_ref_hfb = al
        fixed_txn_input_trace_active = fixed_point_txn_input_trace_in_range(iiter) .And. finite_range .And. &
-            (n00 <= 12) .And. (icou == 0) .And. (.Not. switch_on_temperature) .And. &
+            (n00 <= 12) .And. (icou >= 0) .And. (.Not. switch_on_temperature) .And. &
             (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
             (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
        If(fixed_txn_input_trace_active) Then
@@ -9693,15 +9693,20 @@ Contains
   !=======================================================================
   Subroutine start()
     Use, Intrinsic :: IEEE_ARITHMETIC
+    Use Iso_C_Binding, Only : C_Int, C_Associated
     Use HFBTHO_Gauss, Only : ngh,ngl,nghl,xh,xl,wh,wl
     Use HFBTHO_PNP, Only : iproj,npr1pj,npr2pj
-    Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready
+#if(USE_GPU==1)
+    Use HFBTHO_GPU, Only : gpu_zero_matrix
+#endif
     Use HFBTHO, Only : ierror_flag,ierror_info,inin_INI,inin,icstr,itmin,itmax,blocking_mode,fragment_properties,npr,npr_INI, &
                        odd_noBlock,nucname,n00,b0,q,iLST,maxi,inin,skyrme,kindhfb,n00_INI,b0_INI,q_INI,iLST_INI, &
                        MAX_ITER_INI,inin_INI,skyrme_INI,kindhfb_INI,iproj_INI,npr1pj_INI,npr2pj_INI,icacou, &
                        icahartree,do_print,b1_0,b2_0,b3_0,b4_0,v0ws,akv,r0v,av,vso,rso,aso,amas,amu,hqc,bz,bp, &
                        vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp,cou,alphi,ak,rk,brin,iiter,r0,  &
-                       vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp,ro,aka,tz,bet,hb0n,hb0p,icou,ala
+                       vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp,ro,aka,tz,bet,hb0n,hb0p,icou,ala, &
+                       Main_State
 
     Integer(ipr) :: iw,ih,il,ihl,it,ita
     Real(pr) :: zb(ngh),rrb(ngl),rb(ngl),rav,rao,vpws,vls,fac,facb,zz,rr,r,ctet,s,u,w,f,rc,c,beta00, &
@@ -9878,7 +9883,19 @@ Contains
     !-----------------------------------
     ak=0.1_pr; rk=0.1_pr  ! initial density matrix elements (improve later)
     brin=zero             ! initial matrix elements to zero
+#if(USE_GPU==1)
+    If(C_Associated(Main_State%d_brin)) Then
+       ! The scratch seed is exactly brin=0 on host; publish the identical
+       ! device seed so the first resident Broyden update does not round-trip
+       ! through CPU mixing.
+       Call gpu_zero_matrix(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
+       Call gpu_state_mark_brin_ready()
+    Else
+       Call gpu_state_mark_brin_dirty()
+    End If
+#else
     Call gpu_state_mark_brin_dirty()
+#endif
     iiter=0               ! iteration number iiter to zero
     Call gamdel(.true.,.true.)
     If(IEEE_IS_NAN(ala(1)) .Or. IEEE_IS_NAN(ala(2))) Then
@@ -10001,11 +10018,12 @@ Contains
   !> This routine computes the Coulomb field (direct part) based on the Gogny prescription of
   !> Ref. \cite girod1983triaxial
   !=======================================================================
-  Subroutine coulom()
+  Subroutine coulom(matrix_only)
     Use bessik
     Use HFBTHO_Gauss, Only : nghl,nleg,xleg,wleg,fh,fl,wdcor
     Use HFBTHO, Only : icacou,Parity,chargee2,vc,cou,ro,debug_solver
 
+    Logical, Intent(In), Optional :: matrix_only
     Integer(ipr), Save :: i,j,k
     Real(pr), Save :: zd2,y1,y2,xx1,s1,vik,f,r,r1,fac1,fac2,rr2,z,z1,zd1,t,bb,rrr,rz1,rz2,rrz1,rrz2,xx,alpha,beta,xxx
 
@@ -10072,6 +10090,13 @@ Contains
        End Do  !i
        !$OMP End Parallel Do
 
+    End If
+
+    If(Present(matrix_only)) Then
+       If(matrix_only) Then
+          If(debug_solver >= 1) Call get_CPU_time('coulom',1)
+          Return
+       End If
     End If
 
     ! Calculation of the Coulomb field
@@ -11302,7 +11327,7 @@ Contains
     Use UNEDF, Only: calculate_U_parameters,TDDFT_compatibility,Urhorho,Urhotau,UrhoDrho,Unablarho, &
                      UJnablarho,UrhonablaJ,UJJ,UJabJba,UFnonstdr,Vexternal,Ctau,CpV0,CpV1,CExPar,use_TMR_pairing, &
                      Crho,Cdrho,sigma,Crdr,Crdj,CJ,Cnrho,Cjdr,finite_range
-    Use HFBTHO_Gauss, Only : nghl,fh,fl
+    Use HFBTHO_Gauss, Only : nghl,fh,fl,nleg
     Use HFBTHO_multipole_moments, Only : moments_valueMesh,numberCons,multLambda,multLag
     Use HFBTHO_fission_fragments, Only : Z_NECK,AN_VAL
     Use HFBTHO, Only : vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp,  &
@@ -11310,7 +11335,7 @@ Contains
                        aka,ro,tau,dro,dj,NABLAR,NABLAZ,SZFI,SFIZ,SRFI,SFIR,vDHartree, &
                        itmin,itmax,neckLag,bz,icou,cou,coex,rho_c,pairing_regularization,pwi,ala, &
                        MEFFn,MEFFp,hb0n,hb0p,geff_inv,lambdaMax,debug_solver,facECM,switch_on_temperature, &
-                       wel_file_read_attempted,nkblo_INI,n00,iiter,keyblo,bloblo,blo123d, &
+                       wel_file_read_attempted,nkblo_INI,n00,iiter,keyblo,bloblo,blo123d,skyrme, &
                        NB, ID, ia, allibro, ns, QHLA_opt, nhhdim
     Use HFBTHO_utilities, Only : gogny_large_gpu_field_is_enabled, set_gogny_large_gpu_field_runtime_active, &
                                  gogny_large_gpu_field_shadow_is_enabled, gogny_large_gpu_field_shadow_target_iteration, &
@@ -11318,9 +11343,14 @@ Contains
                                  block_hfbdiag_wel_device_unsafe_is_enabled, &
                                  block_hfbdiag_wel_device_residual_broyden_is_enabled, &
                                  block_hfbdiag_wel_device_rkak_is_enabled, &
-                                 block_hfbdiag_wel_device_densit_is_enabled, &
-                                 block_hfbdiag_wel_field_parity_trace_is_enabled, &
-                                 gogny_residual_point_trace_in_range, gogny_residual_point_trace_idx
+	                                 block_hfbdiag_wel_device_densit_is_enabled, &
+	                                 block_hfbdiag_wel_field_parity_trace_is_enabled, &
+	                                 gogny_residual_point_trace_in_range, gogny_residual_point_trace_idx, &
+	                                 hfb287_icou2_field_shadow_is_enabled, &
+	                                 hfb288_icou2_field_takeover_is_enabled, &
+	                                 hfb289_icou2_coulomb_cache_is_enabled, &
+	                                 hfb290_icou2_zero_hartree_cache_is_enabled, &
+	                                 hfb291_icou2_device_coulomb_is_enabled
     Integer(ipr) :: it,ita,ihli,lambda,icons
     Integer(ipr) :: block_trace_ib, block_trace_nd, block_trace_im, block_trace_n1, block_trace_n2, block_trace_idx
     Integer(ipr) :: block_field_state_target_idx, block_trace_lane
@@ -11352,6 +11382,10 @@ Contains
     Real(pr), Dimension(12) :: block_trace_comp, block_trace_sum
     Real(pr), Dimension(5) :: block_trace_rhorho_basis_sum
     Logical :: large_gogny_gpu_field_active, block_wel_device_field_active, do_large_gogny_field_shadow
+    Logical :: hfb287_icou2_field_shadow_active, hfb288_icou2_field_takeover_active
+    Logical :: hfb289_icou2_coulomb_cache_active
+    Logical :: hfb290_icou2_zero_hartree_cache_active
+    Logical :: hfb291_icou2_device_coulomb_active
     Logical :: block_wel_field_parity_trace, block_field_state_trace_requested, block_field_state_trace_active
     Logical :: block_trace_active, block_trace_found, gogny_residual_field_trace_active
     Real(pr), Allocatable :: gpu_field_shadow(:,:)
@@ -11367,6 +11401,11 @@ Contains
     If(debug_solver >= 1) Call get_CPU_time('field',0)
     Call set_gogny_large_gpu_field_runtime_active(.False.)
     do_large_gogny_field_shadow = .False.
+    hfb287_icou2_field_shadow_active = .False.
+    hfb288_icou2_field_takeover_active = .False.
+    hfb289_icou2_coulomb_cache_active = .False.
+    hfb290_icou2_zero_hartree_cache_active = .False.
+    hfb291_icou2_device_coulomb_active = .False.
     block_wel_field_parity_trace = .False.
     block_field_state_trace_requested = .False.
     block_trace_idx = 1
@@ -11492,17 +11531,37 @@ Contains
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. block_wel_device_field_active
     block_wel_field_parity_trace = block_wel_device_field_active .And. &
          block_hfbdiag_wel_field_parity_trace_is_enabled() .And. read_wel_broyden_trace_in_range(iiter)
+    hfb287_icou2_field_shadow_active = finite_range .And. (n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. &
+         (icou == 2) .And. hfb287_icou2_field_shadow_is_enabled() .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         iiter == gogny_large_gpu_field_shadow_target_iteration()
+    hfb288_icou2_field_takeover_active = finite_range .And. (n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. &
+         (icou == 2) .And. hfb288_icou2_field_takeover_is_enabled() .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+    hfb289_icou2_coulomb_cache_active = hfb288_icou2_field_takeover_active .And. hfb289_icou2_coulomb_cache_is_enabled()
+    hfb290_icou2_zero_hartree_cache_active = hfb289_icou2_coulomb_cache_active .And. &
+         hfb290_icou2_zero_hartree_cache_is_enabled() .And. (Maxval(Abs(vDHartree)) == zero)
+    hfb291_icou2_device_coulomb_active = hfb290_icou2_zero_hartree_cache_active .And. &
+         hfb291_icou2_device_coulomb_is_enabled() .And. (nleg >= 0) .And. (iiter > 1)
     do_large_gogny_field_shadow = large_gogny_gpu_field_active .And. gogny_large_gpu_field_shadow_is_enabled() .And. &
          iiter == gogny_large_gpu_field_shadow_target_iteration()
-    do_large_gogny_field_shadow = do_large_gogny_field_shadow .Or. block_wel_field_parity_trace
+    do_large_gogny_field_shadow = do_large_gogny_field_shadow .Or. block_wel_field_parity_trace .Or. &
+         hfb287_icou2_field_shadow_active
     If(((n00 <= 12) .And. (.Not. finite_range) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. &
-         (.Not. Any(nkblo_INI /= 0))) .Or. large_gogny_gpu_field_active) Then
+         (.Not. Any(nkblo_INI /= 0))) .Or. large_gogny_gpu_field_active .Or. hfb287_icou2_field_shadow_active .Or. &
+         hfb288_icou2_field_takeover_active) Then
        Block
           Use Iso_C_Binding
           Use HFBTHO, Only: Main_State
           Use HFBTHO_GPU_State
-          Use HFBTHO_GPU, Only: gpu_allocate_matrices, gpu_copy_matrix_h2d, gpu_get_matrix_d2h, gpu_free, gpu_launch_field_skyrme
+          Use HFBTHO_GPU, Only: gpu_allocate_matrices, gpu_copy_matrix_h2d, gpu_get_matrix_d2h, gpu_free, &
+                                gpu_launch_field_skyrme, gpu_launch_field_skyrme_with_coulomb, &
+                                gpu_launch_field_skyrme_with_coulomb_cached, &
+                                gpu_launch_field_skyrme_with_coulomb_cached_zero_hartree, &
+                                gpu_launch_field_skyrme_with_device_coulomb_zero_hartree
 
           Type(C_Ptr) :: d_scalars = C_Null_Ptr
           Real(pr) :: gpu_scalars(32)
@@ -11535,21 +11594,90 @@ Contains
              Stop
           End If
 
-          Call gpu_launch_field_skyrme(c_nghl, d_scalars, &
-                d_ro_persist, d_tau_persist, d_dro_persist, &
-                d_dj_persist, d_aka_persist, &
-                d_nablar_persist, d_nablaz_persist, &
-                d_szfi_persist, d_sfiz_persist, &
-                d_srfi_persist, d_sfir_persist, &
-                d_vn_persist, d_vp_persist, &
-                d_dvn_persist, d_dvp_persist, &
-                d_vrn_persist, d_vrp_persist, &
-                d_vzn_persist, d_vzp_persist, &
-                d_vdn_persist, d_vdp_persist, &
-                d_vsn_persist, d_vsp_persist, &
-                d_vhbn_persist, d_vhbp_persist, &
-                d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
-                d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+          If(hfb291_icou2_device_coulomb_active) Then
+             Call gpu_launch_field_skyrme_with_device_coulomb_zero_hartree(c_nghl, d_scalars, &
+                  d_ro_persist, d_tau_persist, d_dro_persist, &
+                  d_dj_persist, d_aka_persist, &
+                  d_nablar_persist, d_nablaz_persist, &
+                  d_szfi_persist, d_sfiz_persist, &
+                  d_srfi_persist, d_sfir_persist, Real(coex, C_Double), Int(icou, C_Int), &
+                  Int(iiter, C_Int), &
+                  d_vn_persist, d_vp_persist, &
+                  d_dvn_persist, d_dvp_persist, &
+                  d_vrn_persist, d_vrp_persist, &
+                  d_vzn_persist, d_vzp_persist, &
+                  d_vdn_persist, d_vdp_persist, &
+                  d_vsn_persist, d_vsp_persist, &
+                  d_vhbn_persist, d_vhbp_persist, &
+                  d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+                  d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+          Else If(hfb290_icou2_zero_hartree_cache_active) Then
+             Call gpu_launch_field_skyrme_with_coulomb_cached_zero_hartree(c_nghl, d_scalars, &
+                  d_ro_persist, d_tau_persist, d_dro_persist, &
+                  d_dj_persist, d_aka_persist, &
+                  d_nablar_persist, d_nablaz_persist, &
+                  d_szfi_persist, d_sfiz_persist, &
+                  d_srfi_persist, d_sfir_persist, cou, Real(coex, C_Double), Int(icou, C_Int), &
+                  Int(iiter, C_Int), &
+                  d_vn_persist, d_vp_persist, &
+                  d_dvn_persist, d_dvp_persist, &
+                  d_vrn_persist, d_vrp_persist, &
+                  d_vzn_persist, d_vzp_persist, &
+                  d_vdn_persist, d_vdp_persist, &
+                  d_vsn_persist, d_vsp_persist, &
+                  d_vhbn_persist, d_vhbp_persist, &
+                  d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+                  d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+          Else If(hfb289_icou2_coulomb_cache_active) Then
+             Call gpu_launch_field_skyrme_with_coulomb_cached(c_nghl, d_scalars, &
+                  d_ro_persist, d_tau_persist, d_dro_persist, &
+                  d_dj_persist, d_aka_persist, &
+                  d_nablar_persist, d_nablaz_persist, &
+                  d_szfi_persist, d_sfiz_persist, &
+                  d_srfi_persist, d_sfir_persist, cou, vDHartree, Real(coex, C_Double), Int(icou, C_Int), &
+                  Int(iiter, C_Int), &
+                  d_vn_persist, d_vp_persist, &
+                  d_dvn_persist, d_dvp_persist, &
+                  d_vrn_persist, d_vrp_persist, &
+                  d_vzn_persist, d_vzp_persist, &
+                  d_vdn_persist, d_vdp_persist, &
+                  d_vsn_persist, d_vsp_persist, &
+                  d_vhbn_persist, d_vhbp_persist, &
+                  d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+                  d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+          Else If(hfb287_icou2_field_shadow_active .Or. hfb288_icou2_field_takeover_active) Then
+             Call gpu_launch_field_skyrme_with_coulomb(c_nghl, d_scalars, &
+                  d_ro_persist, d_tau_persist, d_dro_persist, &
+                  d_dj_persist, d_aka_persist, &
+                  d_nablar_persist, d_nablaz_persist, &
+                  d_szfi_persist, d_sfiz_persist, &
+                  d_srfi_persist, d_sfir_persist, cou, vDHartree, Real(coex, C_Double), Int(icou, C_Int), &
+                  d_vn_persist, d_vp_persist, &
+                  d_dvn_persist, d_dvp_persist, &
+                  d_vrn_persist, d_vrp_persist, &
+                  d_vzn_persist, d_vzp_persist, &
+                  d_vdn_persist, d_vdp_persist, &
+                  d_vsn_persist, d_vsp_persist, &
+                  d_vhbn_persist, d_vhbp_persist, &
+                  d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+                  d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+          Else
+             Call gpu_launch_field_skyrme(c_nghl, d_scalars, &
+                  d_ro_persist, d_tau_persist, d_dro_persist, &
+                  d_dj_persist, d_aka_persist, &
+                  d_nablar_persist, d_nablaz_persist, &
+                  d_szfi_persist, d_sfiz_persist, &
+                  d_srfi_persist, d_sfir_persist, &
+                  d_vn_persist, d_vp_persist, &
+                  d_dvn_persist, d_dvp_persist, &
+                  d_vrn_persist, d_vrp_persist, &
+                  d_vzn_persist, d_vzp_persist, &
+                  d_vdn_persist, d_vdp_persist, &
+                  d_vsn_persist, d_vsp_persist, &
+                  d_vhbn_persist, d_vhbp_persist, &
+                  d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+                  d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+          End If
 
           If(block_field_state_trace_active .And. block_wel_device_field_active) Then
              If(Allocated(gpu_field_shadow)) Deallocate(gpu_field_shadow)
@@ -11643,7 +11771,8 @@ Contains
           End If
 
           Call gpu_free(d_scalars)
-          If(large_gogny_gpu_field_active .And. (.Not. do_large_gogny_field_shadow)) Call set_gogny_large_gpu_field_runtime_active(.True.)
+          If((large_gogny_gpu_field_active .Or. hfb288_icou2_field_takeover_active) .And. &
+               (.Not. do_large_gogny_field_shadow)) Call set_gogny_large_gpu_field_runtime_active(.True.)
        End Block
        If(.Not. do_large_gogny_field_shadow) Then
           ! Skip CPU loop
@@ -16320,21 +16449,31 @@ Contains
     Use HFBTHO_Densit_GPU, Only: compute_densit_gpu
 #endif
     Use HFBTHO_utilities, Only : expect_shadow_is_enabled, expect_shadow_report_basic, expect_shadow_report_pairing, &
-                                 expect_shadow_report_local_edf, expect_gpu_takeover_is_enabled, force_cpu_densit_is_enabled, &
+                                 expect_shadow_report_local_edf, expect_shadow_report_coulomb, &
+                                 expect_gpu_takeover_is_enabled, force_cpu_densit_is_enabled, &
                                  set_densit_host_mirror_mode, &
                                  densit_host_mirror_none, densit_host_mirror_full, densit_host_mirror_ro_only, densit_host_mirror_ro_dro, &
                                  hfbdiag_trace_is_enabled, expect_skip_iter_j_is_enabled, densit_gpu_large_is_enabled, &
                                  gogny_large_gpu_expect_is_enabled, gogny_large_gpu_field_is_enabled, &
-                                 gogny_large_mirror_none_unstable_is_enabled, read_wel_full_device_loop_is_enabled, &
-                                 hfb113_small_gogny_expect_is_enabled, &
-                                 read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
+                                 gogny_large_final_expect_is_enabled, gogny_large_mirror_none_unstable_is_enabled, &
+                                 read_wel_full_device_loop_is_enabled, &
+	                                 hfb113_small_gogny_expect_is_enabled, &
+	                                 hfb286_icou2_expect_scalar_takeover_is_enabled, &
+	                                 hfb286_icou2_expect_ro_mirror_is_enabled, &
+	                                 hfb288_icou2_field_takeover_is_enabled, hfb288_icou2_ro_mirror_is_enabled, &
+	                                 hfb289_icou2_coulomb_cache_is_enabled, &
+	                                 hfb290_icou2_zero_hartree_cache_is_enabled, &
+	                                 hfb291_icou2_device_coulomb_is_enabled, &
+	                                 hfb293_icou2_vc_shadow_is_enabled, &
+	                                 hfb294_icou2_gpu_vc_takeover_is_enabled, &
+	                                 read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
                                  read_wel_feedback_trace_matrix_report, &
                                  block_hfbdiag_wel_device_unsafe_is_enabled, &
                                  block_hfbdiag_wel_device_residual_broyden_is_enabled, &
                                  block_hfbdiag_wel_device_rkak_is_enabled, &
                                  block_hfbdiag_wel_device_densit_is_enabled, &
                                  block_hfbdiag_wel_device_expect_is_enabled
-    Use HFBTHO_Gauss, Only : nghl,wdcor,wdcori,fh,fl,nleg
+    Use HFBTHO_Gauss, Only : nghl,wdcor,wdcori,fh,fl,nleg,xleg,wleg
     Use HFBTHO_canonical, Only : v2min,Dispersion,vkmax,numax,statistical_PNP,sample_occupations
     Use HFBTHO_multipole_moments, Only : qmoment,q_units,moments_computeValue,J_computeValue,numberCons
     Use HFBTHO_collective, Only : calculate_collective_mass,print_collective,E0_ATD,E0_GCM
@@ -16345,7 +16484,7 @@ Contains
     Use HFBTHO_Gogny, Only : trace_product,trace_product_2,gamma_g_dir,gamma_g_exc,delta_g_dir,coulf_g_dir,coulf_g_exc,coulf_d_dir, &
                              d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir
     Use HFBTHO, Only : Main_State, nb, nbx, ndx, ierror_flag,DO_FITT,efit_0,efit_rhorho,efit_rhorhoD,efit_rhotau,efit_rhoDrho, &
-                       efit_rhonablaJ,efit_JJ,efitV0,dfitV0,efV_0,icou,cou,cex,rho_c,rk,ak,npr, &
+                       efit_rhonablaJ,efit_JJ,efitV0,dfitV0,efV_0,icou,cou,vc,cex,rho_c,rk,ak,npr, &
                        aka,ro,tau,dro,dj,nablar,nablaz,szfi,sfiz,srfi,sfir,pairing_regularization, &
                        geff_inv,rms,q2,ept,frept,coept,del,frdel,codel,ehfb,itmin,itmax,entropy,iLST1,iLST,pwi, &
                        ffdef4,amas,bet,etot,kindhfb,collective_inertia,lambdaMax, &
@@ -16353,7 +16492,8 @@ Contains
                        SQUJ,CRAN,ERIGHFB,iasswrong,bloblo,keyblo,skyrme,tz,b0,bz,bp,ala,hb0n,hb0p, &
                        jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP,eresl,debug_solver,fission_fragments, &
                        r00,r02,r04,protn,eqpmin,REqpN,RVqpN,RUqpN,KpwiN,KqpN,REqpP,RVqpP,RUqpP,KpwiP,KqpP, &
-                       vDHartree,blo123,blok1k2,blomax,uk,tb,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00,iiter,PNP_is_on,AMP_is_on,Parity
+                       vDHartree,blo123,blok1k2,blomax,uk,tb,switch_on_temperature,wel_file_read_attempted,nkblo_INI,n00,iiter,PNP_is_on,AMP_is_on,Parity, &
+                       chargee2
 
     Logical, Intent(In) :: lpr !< - Prints (or not) information on the output
     Integer(ipr), Intent(In), Optional :: type_basis !< - Placeholder for restart from canonical wave functions
@@ -16382,12 +16522,20 @@ Contains
     Real(pr) :: expect_basic_gpu(10)
     Real(pr) :: expect_pairing_gpu(4)
     Real(pr) :: expect_local_edf_gpu(8), expect_local_edf_cpu(8), local_edf_scalars(19)
+    Real(pr) :: expect_coulomb_gpu(3), expect_coulomb_cpu(3)
+    Real(pr) :: hfb293_vc_shadow_stats(1)
     Real(pr) :: expect_multipole_gpu(2*(lambdaMax+1))
     Real(pr) :: expect_ro_scalar_gpu(3)
     Real(pr), Allocatable :: ext_field_iso0(:), ext_field_iso1(:)
     Real(pr), Pointer     :: EqpPo(:),VqpPo(:),UqpPo(:)
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Logical :: average_J, gpu_expect_takeover_active, large_gogny_expect_takeover_active, small_gogny_expect_takeover_active
+    Logical :: icou2_expect_scalar_takeover_active, icou2_field_takeover_active
+    Logical :: icou2_coulomb_cache_active
+    Logical :: icou2_zero_hartree_cache_active
+    Logical :: icou2_device_coulomb_active
+    Logical :: icou2_gpu_vc_takeover_active
+    Logical :: large_gogny_final_expect_active
     Logical :: expect_trace_enabled, densit_gpu_success, projection_like_runtime
     Logical :: read_wel_full_device_loop_active
     Logical :: read_wel_feedback_trace_active
@@ -16399,6 +16547,7 @@ Contains
     Character(Len=48) :: hfb106_final_rkak_label
 #ifdef USE_GPU
     Logical, Save :: densit_gpu_runtime_disabled = .False.
+    Logical, Save :: hfb293_icou2_vc_shadow_done = .False.
 #endif
 
     average_J=.True.
@@ -16537,7 +16686,13 @@ Contains
                                  (numberCons == 0) .And. &
                                  (.Not. Any(nkblo_INI /= 0)) .And. &
                                  (.Not. finite_range) .And. (.Not. projection_like_runtime) .And. (icou == 0 .Or. icou > 0 .Or. icou == -2)
-    large_gogny_expect_takeover_active = basis == 1 .And. (n00 > 12) .And. (.Not. lpr) .And. finite_range .And. &
+    large_gogny_final_expect_active = basis == 1 .And. (n00 > 12) .And. lpr .And. finite_range .And. &
+                                 (.Not. coulomb_gaussian) .And. (icou == 0) .And. gogny_large_gpu_expect_is_enabled() .And. &
+                                 gogny_large_final_expect_is_enabled() .And. densit_gpu_large_is_enabled() .And. &
+                                 (.Not. DO_FITT) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+                                 (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+                                 (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    large_gogny_expect_takeover_active = basis == 1 .And. (n00 > 12) .And. ((.Not. lpr) .Or. large_gogny_final_expect_active) .And. finite_range .And. &
                                  (.Not. coulomb_gaussian) .And. (icou == 0) .And. gogny_large_gpu_expect_is_enabled() .And. &
                                  densit_gpu_large_is_enabled() .And. expect_skip_iter_j_is_enabled() .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
@@ -16548,8 +16703,29 @@ Contains
                                  (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
                                  (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime)
+    icou2_expect_scalar_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
+                                 Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
+                                 hfb286_icou2_expect_scalar_takeover_is_enabled() .And. gogny_fields_device_authoritative .And. &
+                                 (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+                                 (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+                                 (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+                                 (.Not. force_cpu_densit_is_enabled())
+    icou2_field_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
+                                 Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
+                                 hfb288_icou2_field_takeover_is_enabled() .And. gogny_fields_device_authoritative .And. &
+                                 (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+                                 (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+                                 (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+                                 (.Not. force_cpu_densit_is_enabled())
+    icou2_coulomb_cache_active = icou2_field_takeover_active .And. hfb289_icou2_coulomb_cache_is_enabled()
+    icou2_zero_hartree_cache_active = icou2_coulomb_cache_active .And. &
+                                 hfb290_icou2_zero_hartree_cache_is_enabled() .And. (Maxval(Abs(vDHartree)) == zero)
+    icou2_device_coulomb_active = icou2_zero_hartree_cache_active .And. &
+                                 hfb291_icou2_device_coulomb_is_enabled() .And. (nleg >= 0)
+    icou2_gpu_vc_takeover_active = icou2_device_coulomb_active .And. hfb294_icou2_gpu_vc_takeover_is_enabled()
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. large_gogny_expect_takeover_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. small_gogny_expect_takeover_active
+    gpu_expect_takeover_active = gpu_expect_takeover_active .Or. icou2_expect_scalar_takeover_active
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. block_wel_device_expect_active
 #ifdef USE_GPU
     gpu_expect_takeover_active = gpu_expect_takeover_active .And. (.Not. densit_gpu_runtime_disabled)
@@ -16561,7 +16737,12 @@ Contains
        Call Flush(6)
     End If
     If(large_gogny_expect_takeover_active) Then
-       If(gogny_large_gpu_field_is_enabled() .And. (icou == 0) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)) Then
+       If(large_gogny_final_expect_active) Then
+          ! Final-only opt-in: all promoted final observables in this narrow
+          ! branch are computed from device reductions or QP metadata, so the
+          ! full density mirror is not needed for output.
+          Call set_densit_host_mirror_mode(densit_host_mirror_none)
+       Else If(gogny_large_gpu_field_is_enabled() .And. (icou == 0) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)) Then
           If(gogny_large_mirror_none_unstable_is_enabled()) Then
              ! Debug-only residency probe. Full Sn120 validation has shown this
              ! can fail late, so never make it the default path.
@@ -16574,6 +16755,25 @@ Contains
              Call set_densit_host_mirror_mode(densit_host_mirror_ro_only)
           End If
        Else
+          Call set_densit_host_mirror_mode(densit_host_mirror_full)
+       End If
+    Else If(icou2_expect_scalar_takeover_active) Then
+       If(icou2_device_coulomb_active) Then
+          Call set_densit_host_mirror_mode(densit_host_mirror_none)
+       Else If(icou2_field_takeover_active .And. hfb288_icou2_ro_mirror_is_enabled()) Then
+          If(nleg < 0) Then
+             Call set_densit_host_mirror_mode(densit_host_mirror_ro_dro)
+          Else
+             Call set_densit_host_mirror_mode(densit_host_mirror_ro_only)
+          End If
+       Else If(hfb286_icou2_expect_ro_mirror_is_enabled()) Then
+          If(nleg < 0) Then
+             Call set_densit_host_mirror_mode(densit_host_mirror_ro_dro)
+          Else
+             Call set_densit_host_mirror_mode(densit_host_mirror_ro_only)
+          End If
+       Else
+          ! Scalar-only probe: keep full mirrors before claiming residency.
           Call set_densit_host_mirror_mode(densit_host_mirror_full)
        End If
     Else If(gpu_expect_takeover_active) Then
@@ -16655,7 +16855,53 @@ Contains
        End If
        ! Calculate Coulomb Field
        If(icou > 0 .Or. icou == -2) Then
-          If(nleg < 0) Then
+          If(icou2_device_coulomb_active) Then
+             Block
+                Use Iso_C_Binding, Only : C_Double, C_Int
+                Use HFBTHO_GPU_State, Only : d_ro_persist, d_fh_persist, d_fl_persist, d_wdcor_persist
+                Use HFBTHO_GPU, Only : gpu_coulomb_cache_compute_cou_from_vc, &
+                                       gpu_coulomb_vc_build_shadow_compare, &
+                                       gpu_coulomb_cache_compute_cou_from_gpu_vc
+
+                If(expect_trace_enabled) Then
+                   Call system_clock(expect_t1,expect_rate,expect_countmax)
+                   Write(*,'(a)') '[EXPECT_TRACE] coulom_device_start'
+                   Call Flush(6)
+                End If
+                If(icou2_gpu_vc_takeover_active) Then
+                   If(hfb293_icou2_vc_shadow_is_enabled() .And. (.Not. hfb293_icou2_vc_shadow_done)) Then
+                      Call coulom(.True.)
+                      Call gpu_coulomb_vc_build_shadow_compare(Int(nghl, C_Int), Int(nleg, C_Int), &
+                           Merge(1_C_Int, 0_C_Int, Parity), Real(chargee2, C_Double), xleg, wleg, &
+                           d_fh_persist, d_fl_persist, d_wdcor_persist, vc, hfb293_vc_shadow_stats)
+                      Write(*,'(a,i0,a,es13.5)') '[HFB293_VC_SHADOW] iiter=', iiter, &
+                           ' max_abs=', hfb293_vc_shadow_stats(1)
+                      Call Flush(6)
+                      hfb293_icou2_vc_shadow_done = .True.
+                   End If
+                   Call gpu_coulomb_cache_compute_cou_from_gpu_vc(Int(nghl, C_Int), Int(nleg, C_Int), &
+                        Merge(1_C_Int, 0_C_Int, Parity), Real(chargee2, C_Double), xleg, wleg, &
+                        d_fh_persist, d_fl_persist, d_wdcor_persist, d_ro_persist, Int(iiter, C_Int))
+                Else
+                   Call coulom(.True.)
+                   If(hfb293_icou2_vc_shadow_is_enabled() .And. (.Not. hfb293_icou2_vc_shadow_done)) Then
+                      Call gpu_coulomb_vc_build_shadow_compare(Int(nghl, C_Int), Int(nleg, C_Int), &
+                           Merge(1_C_Int, 0_C_Int, Parity), Real(chargee2, C_Double), xleg, wleg, &
+                           d_fh_persist, d_fl_persist, d_wdcor_persist, vc, hfb293_vc_shadow_stats)
+                      Write(*,'(a,i0,a,es13.5)') '[HFB293_VC_SHADOW] iiter=', iiter, &
+                           ' max_abs=', hfb293_vc_shadow_stats(1)
+                      Call Flush(6)
+                      hfb293_icou2_vc_shadow_done = .True.
+                   End If
+                   Call gpu_coulomb_cache_compute_cou_from_vc(Int(nghl, C_Int), vc, d_ro_persist, Int(iiter, C_Int))
+                End If
+                If(expect_trace_enabled) Then
+                   Call system_clock(expect_t2,expect_rate,expect_countmax)
+                   Write(*,'(a,a,es13.5)') '[EXPECT_TRACE] coulom_device_end', ' seconds=', Real(expect_t2-expect_t1,Kind=pr)/Real(expect_rate,Kind=pr)
+                   Call Flush(6)
+                End If
+             End Block
+          Else If(nleg < 0) Then
              If(expect_trace_enabled) Then
                 Call system_clock(expect_t1,expect_rate,expect_countmax)
                 Write(*,'(a)') '[EXPECT_TRACE] coulom1_start'
@@ -16789,7 +17035,10 @@ Contains
                                        d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
                                        d_wdcor_persist, d_fh_persist, d_fl_persist, d_extfield0_persist, d_extfield1_persist
           Use HFBTHO_GPU, Only : gpu_expect_basic_reductions, gpu_expect_pairing_reductions, gpu_expect_local_edf_reductions, &
-                                 gpu_expect_ro_scalar_reductions
+                                 gpu_expect_ro_scalar_reductions, gpu_expect_coulomb_ro_reductions, &
+                                 gpu_expect_coulomb_ro_reductions_cached, &
+                                 gpu_expect_coulomb_ro_reductions_cached_zero_hartree, &
+                                 gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree
 
           Integer(C_Int) :: reg_active
 
@@ -16815,6 +17064,26 @@ Contains
                d_wdcor_persist, local_edf_scalars, expect_local_edf_gpu)
           Call gpu_expect_ro_scalar_reductions(Int(nghl, C_Int), d_ro_persist, d_wdcor_persist, d_extfield0_persist, d_extfield1_persist, &
                Real(Cdrho(0), C_Double), Real(Cdrho(1), C_Double), Real(sigma, C_Double), expect_ro_scalar_gpu)
+          If(icou >= 1 .Or. icou == -2) Then
+             If(icou2_device_coulomb_active) Then
+                Call gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree(Int(nghl, C_Int), d_ro_persist, &
+                     d_wdcor_persist, Real(cex, C_Double), Real(CExPar, C_Double), Int(icou, C_Int), &
+                     Int(iiter, C_Int), expect_coulomb_gpu)
+             Else If(icou2_zero_hartree_cache_active) Then
+                Call gpu_expect_coulomb_ro_reductions_cached_zero_hartree(Int(nghl, C_Int), d_ro_persist, cou, &
+                     d_wdcor_persist, Real(cex, C_Double), Real(CExPar, C_Double), Int(icou, C_Int), &
+                     Int(iiter, C_Int), expect_coulomb_gpu)
+             Else If(icou2_coulomb_cache_active) Then
+                Call gpu_expect_coulomb_ro_reductions_cached(Int(nghl, C_Int), d_ro_persist, cou, vDHartree, &
+                     d_wdcor_persist, Real(cex, C_Double), Real(CExPar, C_Double), Int(icou, C_Int), &
+                     Int(iiter, C_Int), expect_coulomb_gpu)
+             Else
+                Call gpu_expect_coulomb_ro_reductions(Int(nghl, C_Int), d_ro_persist, cou, vDHartree, d_wdcor_persist, &
+                     Real(cex, C_Double), Real(CExPar, C_Double), Int(icou, C_Int), expect_coulomb_gpu)
+             End If
+          Else
+             expect_coulomb_gpu = zero
+          End If
        End Block
 
        xn1 = expect_basic_gpu(1);   xn2 = expect_basic_gpu(2)
@@ -16835,6 +17104,9 @@ Contains
        E_EXT_FIELD = expect_ro_scalar_gpu(1)
        tempE_Crho0 = expect_ro_scalar_gpu(2)
        tempREARR = expect_ro_scalar_gpu(3)
+       ecodi = expect_coulomb_gpu(1)
+       ecoex = expect_coulomb_gpu(2)
+       E_HARTREE_DIR = expect_coulomb_gpu(3)
     Else
     Do ihli=1,nghl
        whl=wdcor(ihli)
@@ -17206,7 +17478,8 @@ Contains
           Use HFBTHO_GPU_State, Only : d_ro_persist, d_tau_persist, d_aka_persist, d_dro_persist, d_dj_persist, &
                                        d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
                                        d_wdcor_persist, d_fh_persist, d_fl_persist
-          Use HFBTHO_GPU, Only : gpu_expect_basic_reductions, gpu_expect_pairing_reductions, gpu_expect_local_edf_reductions
+          Use HFBTHO_GPU, Only : gpu_expect_basic_reductions, gpu_expect_pairing_reductions, &
+                                 gpu_expect_local_edf_reductions, gpu_expect_coulomb_ro_reductions
 
           Integer(C_Int) :: reg_active
 
@@ -17238,6 +17511,11 @@ Contains
           expect_local_edf_cpu = (/ EVOL_rho_tau, EVOL_rho_rho, ESURF_rho_DELTA_rho, ESURF_NABLA_rho_NABLA_rho, &
                ESO_rho_NABLA_J, ESO_NABLA_rho_J, ETENS, EExtra /)
           Call expect_shadow_report_local_edf('post_loop', expect_local_edf_cpu, expect_local_edf_gpu)
+
+          Call gpu_expect_coulomb_ro_reductions(Int(nghl, C_Int), d_ro_persist, cou, vDHartree, d_wdcor_persist, &
+               Real(cex, C_Double), Real(CExPar, C_Double), Int(icou, C_Int), expect_coulomb_gpu)
+          expect_coulomb_cpu = (/ ecodi, ecoex, E_HARTREE_DIR /)
+          Call expect_shadow_report_coulomb('post_loop', expect_coulomb_cpu, expect_coulomb_gpu)
        End Block
     End If
 #endif

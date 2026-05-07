@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-252",
+  "title": "Cache unchanged density blocked-state vector on device",
+  "created_utc": "2026-05-06T18:27:00Z",
+  "classification": "density_transfer_residency_cleanup",
+  "source_changes": [
+    "code/src/hfbtho_densit_gpu.f90"
+  ],
+  "problem": {
+    "summary": "compute_densit_gpu rebuilt blocked_k0 every density call and uploaded it to the device even when the vector was unchanged.",
+    "risk": "Even-even Gogny cases and unchanged blocking epochs paid a redundant hot-loop H2D transfer. The transfer is small, but it is a real ownership leak in the density producer."
+  },
+  "repair": {
+    "description": "Add a saved blocked_k0_cache and blocked_k0_cache_valid flag inside compute_densit_gpu. The first density call uploads blocked_k0 as before; later calls upload only if the vector length or values change.",
+    "unchanged_behavior": [
+      "ka/kd uploads remain per-call because the source comment says active quasiparticle ranges are updated by hfbdiag every iteration.",
+      "Any actual blocked-state vector change still triggers a device upload before gpu_launch_densit.",
+      "No density arithmetic, normalization, field, Broyden, or convergence policy is changed."
+    ]
+  },
+  "validation": {
+    "build": "passed: make -C code/src all USE_GPU=1 -B, with existing CUDA unused-variable warnings",
+    "smoke": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb252-cr50-blocked-k0-cache-final -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root data/outputs/reference_extracted/run_000005 --output-root audit_runs/hfb252_cr50_blocked_k0_cache_final_smoke_20260506 --timeout-sec 300 --sample-interval 0.5",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 20.2,
+      "energy_diff": 0,
+      "rows": "73/53",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 94.7,
+      "gpu_max_mem_mib": 3638,
+      "transfer_h2d_mib": 0.176,
+      "transfer_d2h_mib": 19.654,
+      "densit_blocked_k0_transfer": "1 copy, 136 bytes"
+    },
+    "historical_transfer_context": [
+      "hfb107 Cr50 current GPU: densit.blocked_k0 69 copies / 0.009 MiB",
+      "hfb108 Cr50 preflight GPU: densit.blocked_k0 52 copies / 0.007 MiB",
+      "hfb245 Zr100 stream4: densit.blocked_k0 46 copies / 0.013 MiB",
+      "hfb245 Sn120 stream4: densit.blocked_k0 94 copies / 0.027 MiB"
+    ],
+    "marker_scan": "No fatal/NaN/CUDA/cuSOLVER/cuBLAS markers were found in the HFB-252 smoke logs.",
+    "python_harness": "not rerun for HFB-252; no Python files changed after the HFB-251 passing checks",
+    "git_diff_check": "passed"
+  },
+  "claim_boundary": {
+    "accepted": true,
+    "new_physics_result": false,
+    "strict_row_repair": false,
+    "new_speedup_claim": false,
+    "default_promotion": false,
+    "hfb108_completion": false,
+    "publication_readiness": false,
+    "interpretation": "This is a small hot-loop transfer cleanup in the density producer. It removes redundant blocked_k0 uploads when unchanged, but does not address the dominant small-D1S density D2H mirrors or the nonlinear row-tail blocker."
+  }
+}

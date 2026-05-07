@@ -1,0 +1,107 @@
+{
+  "issue": "HFB-285",
+  "title": "Validate positive Coulomb-substitution icou=2 Coulomb/ro expect reductions in default-off GPU shadow mode",
+  "date_utc": "2026-05-06",
+  "classification": "icou=2 Coulomb direct, Slater exchange, and Hartree-direction expect reductions are same-input GPU clean to roundoff, but this is a shadow-only arithmetic building block and not a transfer reduction or promotion",
+  "purpose": "After HFB-277 showed Cr50 D1S icou=2 is strict-row/final/component clean but slower than CPU and density-mirror dominated, add the smallest safe next owner: a default-off GPU shadow reduction for the positive-Coulomb expect scalar terms that are otherwise accumulated in the CPU coordinate loop.",
+  "scope": {
+    "case": "cr50_d1s_n08_icou_p2",
+    "mode": "gpu-audit",
+    "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+    "feature_gate": "HFBTHO_EXPECT_SHADOW=1",
+    "claim_boundary": "same-input arithmetic validation only",
+    "default_path_impact": "none",
+    "source_change_claimed_here": "Adds a default-off expect-shadow Coulomb/ro reduction wrapper, Fortran bridge, and reporter; the production expect/density mirror policy remains unchanged."
+  },
+  "source_paths_changed": [
+    "code/src/hfbtho_gpu_reductions.cu",
+    "code/src/hfbtho_gpu_bridge.f90",
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_utilities.f90"
+  ],
+  "commands": {
+    "build": "make -C code/src all USE_GPU=1",
+    "primary_gpu_shadow_run": "/usr/bin/time -f 'HFB285_GPU_ICOUP2_EXPECT_SHADOW_AUDITED_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb285-cr50-icou-p2-expect-shadow-audited -- env HFBTHO_EXPECT_SHADOW=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb285_cr50_icou_p2_expect_shadow_audited_20260506 --timeout-sec 300",
+    "shadow_delta_parse": "python3 parser over [EXPECT_SHADOW] coulomb records in audit_runs/hfb285_cr50_icou_p2_expect_shadow_audited_20260506/gpu-audit/cr50_d1s_n08_icou_p2/run.log",
+    "marker_scan": "scan run.log for CUDA Error, CUSOLVER Error, CUBLAS, fatal, NaN, Infinity, and Inf markers"
+  },
+  "artifacts": {
+    "suite_summary": "audit_runs/hfb285_cr50_icou_p2_expect_shadow_audited_20260506/suite_summary.tsv",
+    "run_log": "audit_runs/hfb285_cr50_icou_p2_expect_shadow_audited_20260506/gpu-audit/cr50_d1s_n08_icou_p2/run.log",
+    "transfer_summary": "audit_runs/hfb285_cr50_icou_p2_expect_shadow_audited_20260506/gpu-audit/cr50_d1s_n08_icou_p2/transfer_summary.tsv"
+  },
+  "run_result": {
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 14.9,
+    "wall_sec": 14.65,
+    "rows": "26/26",
+    "row_status": 0,
+    "energy_diff": 0.0,
+    "gpu_shape": "bursty",
+    "gpu_active10_pct": 53.8,
+    "gpu_mean_util_pct": 34.3,
+    "gpu_max_util_pct": 75.0,
+    "gpu_mem_mib": {
+      "min": 3454,
+      "max": 3663,
+      "delta": 209
+    },
+    "transfer_mib": {
+      "h2d": 1.110,
+      "d2h": 7.031,
+      "time_sec": 0.018217
+    },
+    "top_transfer_labels": [
+      "D2H:densit.ro:0.635 MiB/26x",
+      "D2H:densit.tau:0.635 MiB/26x",
+      "D2H:densit.dro:0.635 MiB/26x",
+      "H2D:expect_shadow.coulomb.vdhartree:0.635 MiB/26x",
+      "H2D:expect_shadow.coulomb.cou:0.317 MiB/26x"
+    ],
+    "marker_scan": "clean"
+  },
+  "shadow_findings": {
+    "coulomb_shadow_record_count": 26,
+    "max_abs_energy_delta": {
+      "max_abs": 2.13163e-13,
+      "decodi": 2.13163e-13,
+      "decoex": -3.55271e-15,
+      "dehartree": 0.0
+    },
+    "max_direct_coulomb_delta": 2.13163e-13,
+    "max_slater_exchange_delta": 4.26326e-14,
+    "max_hartree_direction_delta": 0.0,
+    "basic_expect_shadow_maxima": "Existing basic/local EDF same-input shadows remain at roundoff scale in the same run; the new claim here is limited to the Coulomb/ro scalar terms.",
+    "transfer_accounting_note": "The Coulomb shadow wrapper intentionally copies host cou and vDHartree scratch arrays to device every expect call. HFB-285 adds explicit GPU_AUDIT labels for those default-off diagnostic transfers so this run is not mistaken for production residency evidence."
+  },
+  "interpretation": "The icou=2 positive Coulomb branch no longer lacks a verified GPU arithmetic owner for the post-loop Coulomb direct, Slater exchange, and Hartree-direction scalar reductions. This clears one prerequisite for a future expect-consumer takeover, but the actual runtime still mirrors the full density family to the CPU coordinate loop and is still slower than the HFB-276 CPU reference. The next safe implementation step is not to re-enable the rejected HFB-113 small-D1S expect takeover; it is to design a coherent ro/Coulomb expect consumer takeover with persistent device constants and a strict fallback gate, then validate it first as shadow-clean, then as opt-in row/final/component clean, and only then evaluate transfer/performance promotion.",
+  "next_steps": [
+    "Keep icou=2 branch-specific audit-required and unpromoted until repeated timing and transfer gates show a real speed/residency win.",
+    "Replace the shadow scratch cou/vDHartree copies with persistent device constants before any production takeover.",
+    "Move only a coherent positive-Coulomb expect-consumer package, not the rejected HFB-113 partial small-D1S expect path.",
+    "A future takeover must prove strict rows 26/26, final/component cleanliness, reduced density D2H, clean marker scan, and faster median timing versus the HFB-276 current CPU reference.",
+    "Keep icou=1 excluded from this performance path; HFB-284 classifies it as a near-floor fixed-point determinism blocker, not an expect Coulomb scalar arithmetic blocker."
+  ],
+  "non_claims": [
+    "No production default change.",
+    "No transfer reduction.",
+    "No speedup claim.",
+    "No icou=2 promotion.",
+    "No icou=1 row repair.",
+    "No HFB-108 completion.",
+    "No all-Gogny publication readiness."
+  ],
+  "validation": {
+    "build": "passed",
+    "serialized_gpu_shadow_run": "passed",
+    "strict_rows": "passed",
+    "final_energy": "passed",
+    "coulomb_shadow_roundoff": "passed",
+    "marker_scan": "passed",
+    "json_validation": "passed",
+    "python_compile": "passed",
+    "planner_profile_tests": "passed",
+    "validation_hygiene_tests": "passed",
+    "git_diff_check": "passed"
+  }
+}

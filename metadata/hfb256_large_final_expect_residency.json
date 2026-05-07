@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-256",
+  "title": "Remove final large-D1S density mirror through scoped GPU final-expect ownership",
+  "created_utc": "2026-05-06T19:10:27Z",
+  "classification": "scoped-large-d1s-final-observable-residency",
+  "summary": "A default-off final-only large Gogny expect gate was added and validated for the scoped large even-even zero-temperature D1S no-Coulomb envelope. The path allows final expect(lpr=.true.) to reuse the large GPU expect/density reductions without forcing the final CPU density mirror, removing the final-only densit.* D2H labels while preserving strict CPU-baseline rows, final observables, and finite-range component energies on Zr100 and Sn120.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "change": "Added HFBTHO_GOGNY_LARGE_FINAL_EXPECT as an opt-in logical gate."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "change": "Added the narrow large_gogny_final_expect_active guard and selected densit_host_mirror_none only for final large even-even D1S no-Coulomb expect runs with the existing large GPU expect path enabled."
+    },
+    {
+      "path": "tools/gogny_truth_set.py",
+      "change": "Added HFBTHO_GOGNY_LARGE_FINAL_EXPECT=1 to eligible fast-large-candidate plans so validated campaign runs no longer depend on a manual environment variable."
+    },
+    {
+      "path": "tools/test_gogny_planner_profiles.py",
+      "change": "Added regression coverage proving eligible stream4-fast large plans receive the final-expect gate and fallback cases do not."
+    },
+    {
+      "path": "tools/gogny_reference_catalog.json",
+      "change": "Added a fresh current-source Sn120 CPU reference entry for explicit-catalog campaign runs."
+    }
+  ],
+  "activation_contract": {
+    "default_state": "off unless the campaign profile or user explicitly sets HFBTHO_GOGNY_LARGE_FINAL_EXPECT=1",
+    "required_existing_gates": [
+      "HFBTHO_GOGNY_LARGE_GPU_EXPECT=1",
+      "HFBTHO_EXPECT_SKIP_ITER_J=1",
+      "HFBTHO_DENSIT_GPU_LARGE=1",
+      "large finite-range D1S device-expect mode"
+    ],
+    "allowed_branch": "basis=1, n00>12, lpr=true, finite_range, icou=0, no Coulomb-Gaussian, no fitting, zero temperature, no WEL/READ, no constraints, no blocking, no projection-like runtime, no collective inertia, no fission fragments",
+    "claim_boundary": "This is final-observable residency for the already-scoped large even-even D1S no-Coulomb envelope only. It is not small-D1S repair, full HFB-108 completion, default all-Gogny promotion, Coulomb promotion, blocking promotion, finite-temperature promotion, WEL/restart promotion, non-D1S force-family promotion, or publication readiness."
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "status": "passed",
+    "executable_sha256": "42447f60057574c85346a783c7d24d509c591b15257e8aac553b51a2906ee43f",
+    "notes": "Build completed with existing CUDA unused-variable warnings."
+  },
+  "validation": [
+    {
+      "case": "zr100_n20_gogny_nocoul",
+      "baseline_summary": "audit_runs/hfb245_zr100_cpu_20260506/suite_summary.tsv",
+      "candidate_summary": "audit_runs/hfb256_zr100_final_expect_20260506/suite_summary.tsv",
+      "candidate_run_dir": "audit_runs/hfb256_zr100_final_expect_20260506/gpu-large-device-expect-audit/zr100_n20_gogny_nocoul",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 196.2,
+      "speedup_vs_cpu": 2.881,
+      "current_energy": -1096.280225,
+      "reference_energy": -1096.280224,
+      "energy_diff": -9.99999883788e-07,
+      "rows": "46/46",
+      "rows_physics_diff_status": 0,
+      "final_observable_max_abs_diff": 9.999999e-07,
+      "component_energy_max_abs_diff": 9.999999e-07,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 91.1,
+      "gpu_max_mem_mib": 5455,
+      "transfer_h2d_mib": 2.297,
+      "transfer_d2h_mib": 2.276,
+      "promotion_gate": "metadata/hfb256_zr100_final_expect_promotion_gate.tsv",
+      "promotion_decision": "promote",
+      "top_transfers": [
+        "H2D:gamdel.brin_cpu_mix:2.154 MiB/1x",
+        "D2H:gamdel.brout_no_mixing:2.154 MiB/1x",
+        "D2H:hfbdiag.alast_last_bound_metadata:0.122 MiB/9x"
+      ],
+      "removed_transfer_labels": [
+        "D2H:densit.ro",
+        "D2H:densit.tau",
+        "D2H:densit.dro",
+        "D2H:densit.dj",
+        "D2H:densit.aka",
+        "D2H:densit.nablar",
+        "D2H:densit.nablaz",
+        "D2H:densit.szfi",
+        "D2H:densit.sfiz",
+        "D2H:densit.srfi",
+        "D2H:densit.sfir"
+      ],
+      "fatal_marker_scan": "clean"
+    },
+    {
+      "case": "sn120_n20_gogny_data",
+      "baseline_summary": "audit_runs/hfb245_sn120_cpu_20260506/suite_summary.tsv",
+      "candidate_summary": "audit_runs/hfb256_sn120_final_expect_20260506/suite_summary.tsv",
+      "candidate_run_dir": "audit_runs/hfb256_sn120_final_expect_20260506/gpu-large-device-expect-audit/sn120_n20_gogny_data",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 353.6,
+      "speedup_vs_cpu": 3.113,
+      "current_energy": -1385.166935,
+      "reference_energy": -1385.166933,
+      "energy_diff": -1.99999999495e-06,
+      "rows": "94/94",
+      "rows_physics_diff_status": 0,
+      "final_observable_max_abs_diff": 2.051888e-06,
+      "component_energy_max_abs_diff": 2.0e-06,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 95.6,
+      "gpu_max_mem_mib": 5480,
+      "transfer_h2d_mib": 2.341,
+      "transfer_d2h_mib": 3.132,
+      "promotion_gate": "metadata/hfb256_sn120_final_expect_promotion_gate.tsv",
+      "promotion_decision": "promote",
+      "top_transfers": [
+        "H2D:gamdel.brin_cpu_mix:2.198 MiB/1x",
+        "D2H:gamdel.brout_no_mixing:2.198 MiB/1x",
+        "D2H:hfbdiag.alast_last_bound_metadata:0.933 MiB/69x"
+      ],
+      "removed_transfer_labels": [
+        "D2H:densit.ro",
+        "D2H:densit.tau",
+        "D2H:densit.dro",
+        "D2H:densit.dj",
+        "D2H:densit.aka",
+        "D2H:densit.nablar",
+        "D2H:densit.nablaz",
+        "D2H:densit.szfi",
+        "D2H:densit.sfiz",
+        "D2H:densit.srfi",
+        "D2H:densit.sfir"
+      ],
+      "fatal_marker_scan": "clean"
+    }
+  ],
+  "remaining_large_d1s_transfer_owners": [
+    {
+      "label": "gamdel.brin_cpu_mix",
+      "classification": "one-shot iteration-0 host seed boundary"
+    },
+    {
+      "label": "gamdel.brout_no_mixing",
+      "classification": "one-shot final no-mixing/reporting boundary"
+    },
+    {
+      "label": "hfbdiag.alast_last_bound_metadata",
+      "classification": "bounded compact HFBdiag metadata bridge; prior scalar-only cleanup was slower"
+    }
+  ],
+  "commands": [
+    "make -C code/src all USE_GPU=1 -B",
+    "python3 tools/gpu_serial_run.py --name hfb256-zr100-final-expect -- env HFBTHO_GOGNY_LARGE_FINAL_EXPECT=1 HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --output-root audit_runs/hfb256_zr100_final_expect_20260506 --timeout-sec 900 --sample-interval 1.0",
+    "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb245_zr100_cpu_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb256_zr100_final_expect_20260506/suite_summary.tsv --case zr100_n20_gogny_nocoul --baseline-is-reference --residency-policy candidate-total-ceiling --max-candidate-transfer-mib 5.0 --min-speedup 1.0 --output metadata/hfb256_zr100_final_expect_promotion_gate.tsv",
+    "python3 tools/gpu_serial_run.py --name hfb256-sn120-final-expect -- env HFBTHO_GOGNY_LARGE_FINAL_EXPECT=1 HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --reference-catalog tools/gogny_reference_catalog.json --case sn120_n20_gogny_data --profile stream4-fast-large-candidate --output-root audit_runs/hfb256_sn120_final_expect_20260506 --timeout-sec 1200 --sample-interval 1.0",
+    "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb245_sn120_cpu_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb256_sn120_final_expect_20260506/suite_summary.tsv --case sn120_n20_gogny_data --baseline-is-reference --residency-policy candidate-total-ceiling --max-candidate-transfer-mib 6.0 --min-speedup 1.0 --output metadata/hfb256_sn120_final_expect_promotion_gate.tsv"
+  ],
+  "not_claimed": [
+    "HFB-108 completion",
+    "full all-Gogny publication readiness",
+    "small-D1S strict-row repair",
+    "default promotion for unsupported variants",
+    "Coulomb, blocking, finite-temperature, READ/WEL/restart, projection/THO, constraints/fission, or non-D1S force-family residency"
+  ]
+}

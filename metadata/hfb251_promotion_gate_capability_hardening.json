@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-251",
+  "title": "Require non-fallback promotable capability metadata in promotion gate",
+  "created_utc": "2026-05-06T18:21:01Z",
+  "classification": "promotion_gate_capability_hardening",
+  "source_changes": [
+    "tools/gogny_truth_set.py",
+    "tools/test_gogny_validation_hygiene.py",
+    "tools/gogny_support_matrix.json"
+  ],
+  "problem": {
+    "summary": "The promotion gate enforced physics, reference, transfer, timing, and GPU telemetry checks, but did not explicitly reject rows that the campaign planner had classified as fallback or unpromoted capability classes.",
+    "risk": "A clean and fast CPU-owned fallback could be accepted as a default-promotion candidate if its final observables, rows, transfers, timing, and telemetry fields looked acceptable."
+  },
+  "repair": {
+    "new_function": "promotion_capability_ok(candidate_summary_row)",
+    "required_candidate_fields": [
+      "capability_class present",
+      "support_tier present",
+      "fallback_expected not true",
+      "support_tier in the promotable support-tier allowlist"
+    ],
+    "promotable_support_tiers": [
+      "promoted-default-gpu",
+      "promoted-default-gpu-with-branch-limits",
+      "stable-large-baseline",
+      "stable-large-with-experimental-fast-option"
+    ],
+    "promotion_gate_change": "command_promotion_gate now emits capability_gate and requires it to pass before decision=promote.",
+    "reason_on_failure": "missing_capability_metadata, fallback_expected:<reason>, or unpromotable_support_tier=<tier>"
+  },
+  "validation": {
+    "py_compile": "passed: python3 -m py_compile tools/gogny_truth_set.py tools/test_gogny_planner_profiles.py tools/test_gogny_validation_hygiene.py",
+    "planner_profiles": "passed: python3 tools/test_gogny_planner_profiles.py (3 tests)",
+    "validation_hygiene": "passed: python3 tools/test_gogny_validation_hygiene.py (12 tests)",
+    "new_unit_tests": [
+      "test_promotion_gate_accepts_promotable_capability",
+      "test_promotion_gate_rejects_fallback_capability",
+      "test_promotion_gate_report_marks_fallback_capability"
+    ],
+    "dry_run_preflight_blocked_case": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_nocoul_data --profile stream4-fast-large-candidate --dry-run --output-root audit_runs/hfb251_capability_gate_cr50_dryrun_20260506",
+      "capability_class": "small-d1s-preflight-blocked",
+      "support_tier": "preflight-blocked",
+      "fallback_expected": true,
+      "interpretation": "A clean fallback candidate from this tier would now fail capability_gate before promotion."
+    },
+    "dry_run_promotable_large_case": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --dry-run --output-root audit_runs/hfb251_capability_gate_zr100_dryrun_20260506",
+      "capability_class": "large-even-even-fast-eligible",
+      "support_tier": "stable-large-with-experimental-fast-option",
+      "fallback_expected": false
+    },
+    "git_diff_check": "passed",
+    "gpu_validation": "not run; promotion-harness hardening only, with no solver or physics arithmetic changes",
+    "build": "not run; no Fortran/CUDA source changes"
+  },
+  "claim_boundary": {
+    "accepted": true,
+    "new_physics_result": false,
+    "new_speedup_claim": false,
+    "default_promotion": false,
+    "hfb108_completion": false,
+    "publication_readiness": false,
+    "interpretation": "Future promotion-gate reports must respect the capability planner's fallback boundaries; fallback rows remain evidence only for their documented non-promoted boundary."
+  }
+}

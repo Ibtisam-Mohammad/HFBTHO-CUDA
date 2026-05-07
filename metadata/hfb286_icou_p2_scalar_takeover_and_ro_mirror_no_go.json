@@ -1,0 +1,147 @@
+{
+  "issue": "HFB-286",
+  "title": "Promote icou=2 Coulomb/ro expect scalars to a guarded opt-in substitution and reject ro-only density mirrors",
+  "date_utc": "2026-05-06",
+  "classification": "icou=2 scalar expect takeover is physics-clean only when full density mirrors are preserved; ro-only mirrors reduce D2H but are physics-wrong because CPU local-field consumers still need the full density family",
+  "purpose": "Continue from HFB-285 by testing whether the GPU expect reductions can feed the actual Cr50 D1S icou=2 energy path, then separately test whether the density mirror can be reduced to ro-only without corrupting the next-iteration field/trajectory.",
+  "scope": {
+    "case": "cr50_d1s_n08_icou_p2",
+    "mode": "gpu-audit",
+    "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+    "accepted_feature_gate": "HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1",
+    "rejected_feature_gate": "HFBTHO_HFB286_ICOUP2_EXPECT_RO_MIRROR=1",
+    "claim_boundary": "default-off scalar substitution accepted; mirror reduction rejected and fail-closed",
+    "default_path_impact": "none"
+  },
+  "source_paths_changed": [
+    "code/src/hfbtho_gpu_reductions.cu",
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_utilities.f90"
+  ],
+  "source_changes": [
+    "Renames the Coulomb expect audit labels to generic `expect.coulomb.*` so they are valid for both shadow and substitution probes.",
+    "Adds `HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1`, restricted to small D1S finite-range `icou=2`, zero-temperature, unconstrained, nonblocking, non-restart, non-projection runs with device-authoritative Gogny fields.",
+    "Extends the GPU expect takeover path to assign `ecodi`, `ecoex`, and `E_HARTREE_DIR` from the verified Coulomb/ro reduction.",
+    "Adds `HFBTHO_HFB286_ICOUP2_EXPECT_RO_MIRROR`, but fail-closes it after the no-go evidence: requests print rejection markers and retain the safe full mirror."
+  ],
+  "commands": {
+    "build": "make -C code/src all USE_GPU=1",
+    "scalar_takeover_run": "/usr/bin/time -f 'HFB286_GPU_ICOUP2_SCALAR_TAKEOVER_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb286-cr50-icou-p2-scalar-takeover -- env HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb286_cr50_icou_p2_scalar_takeover_20260506 --timeout-sec 300",
+    "unsafe_ro_mirror_probe": "/usr/bin/time -f 'HFB286_GPU_ICOUP2_RO_MIRROR_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb286-cr50-icou-p2-ro-mirror -- env HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1 HFBTHO_HFB286_ICOUP2_EXPECT_RO_MIRROR=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb286_cr50_icou_p2_ro_mirror_20260506 --timeout-sec 300",
+    "rejected_ro_mirror_smoke": "/usr/bin/time -f 'HFB286_GPU_ICOUP2_RO_MIRROR_REJECTED_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb286-cr50-icou-p2-ro-mirror-rejected -- env HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1 HFBTHO_HFB286_ICOUP2_EXPECT_RO_MIRROR=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb286_cr50_icou_p2_ro_mirror_rejected_20260506 --timeout-sec 300"
+  },
+  "artifacts": {
+    "scalar_takeover_summary": "audit_runs/hfb286_cr50_icou_p2_scalar_takeover_20260506/suite_summary.tsv",
+    "scalar_takeover_run_log": "audit_runs/hfb286_cr50_icou_p2_scalar_takeover_20260506/gpu-audit/cr50_d1s_n08_icou_p2/run.log",
+    "unsafe_ro_mirror_summary": "audit_runs/hfb286_cr50_icou_p2_ro_mirror_20260506/suite_summary.tsv",
+    "unsafe_ro_mirror_run_log": "audit_runs/hfb286_cr50_icou_p2_ro_mirror_20260506/gpu-audit/cr50_d1s_n08_icou_p2/run.log",
+    "rejected_ro_mirror_summary": "audit_runs/hfb286_cr50_icou_p2_ro_mirror_rejected_20260506/suite_summary.tsv",
+    "rejected_ro_mirror_run_log": "audit_runs/hfb286_cr50_icou_p2_ro_mirror_rejected_20260506/gpu-audit/cr50_d1s_n08_icou_p2/run.log"
+  },
+  "accepted_scalar_takeover": {
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 14.6,
+    "wall_sec": 14.39,
+    "rows": "26/26",
+    "row_status": 0,
+    "energy_diff": 0.0,
+    "overall_final_observable_max_abs_diff": 8.895e-10,
+    "gpu_shape": "bursty",
+    "gpu_active10_pct": 41.7,
+    "transfer_mib": {
+      "h2d": 1.037,
+      "d2h": 7.031,
+      "time_sec": 0.017164
+    },
+    "top_transfer_labels": [
+      "D2H:densit.ro:0.635 MiB/26x",
+      "D2H:densit.tau:0.635 MiB/26x",
+      "D2H:densit.dro:0.635 MiB/26x",
+      "H2D:expect.coulomb.vdhartree:0.586 MiB/24x",
+      "H2D:expect.coulomb.cou:0.293 MiB/24x"
+    ],
+    "interpretation": "The GPU expect scalar package, including Coulomb direct/exchange/Hartree-direction scalars, can feed the actual iterative energy path for Cr50 D1S icou=2 when full density mirrors remain available for other CPU consumers."
+  },
+  "unsafe_ro_mirror_no_go": {
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 16.2,
+    "wall_sec": 19.25,
+    "rows": "32/26",
+    "row_status": 1,
+    "energy_diff": 19.788111,
+    "current_energy": -421.353046,
+    "reference_energy": -441.141157,
+    "overall_final_observable_max_abs_diff": 521.3,
+    "first_direct_row_mismatch": "row 2B residual changes from CPU 11.18371502 to ro-only 10.29348252; the trajectory then moves toward a different minimum with final energy -421.353046",
+    "component_failures": {
+      "finite_range_direct_diff": 521.3,
+      "finite_range_total_diff": 500.0,
+      "kinetic_energy_diff": 111.0,
+      "volume_energy_diff": 374.2,
+      "coulomb_direct_diff": 7.798,
+      "lambda_diff": 0.6176
+    },
+    "transfer_mib": {
+      "h2d": 1.256,
+      "d2h": 1.319,
+      "time_sec": 0.007535
+    },
+    "interpretation": "The D2H reduction is real but invalid. The full density family is not only an expect-loop reporting bridge: CPU-side local-field or related next-iteration consumers still read `tau`, `dro`, `dj`, `aka`, `nablar`, `nablaz`, `szfi`, `sfiz`, `srfi`, and `sfir`. Dropping them while leaving those consumers on CPU corrupts the self-consistent trajectory."
+  },
+  "fail_closed_ro_mirror_smoke": {
+    "requested_env": "HFBTHO_HFB286_ICOUP2_EXPECT_RO_MIRROR=1",
+    "rejection_markers": [
+      "[HFB286_ICOUP2_EXPECT_RO_MIRROR_REJECTED] HFBTHO_HFB286_ICOUP2_EXPECT_RO_MIRROR was requested but is ignored.",
+      "[HFB286_ICOUP2_EXPECT_RO_MIRROR_REJECTED] HFB-286 rejects ro-only mirrors: CPU local-field consumers still need the full density family."
+    ],
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 15.6,
+    "wall_sec": 18.58,
+    "rows": "26/26",
+    "row_status": 0,
+    "energy_diff": 0.0,
+    "overall_final_observable_max_abs_diff": 8.154e-10,
+    "transfer_mib": {
+      "h2d": 1.037,
+      "d2h": 7.031
+    },
+    "interpretation": "The unsafe ro-only request now falls back to the accepted full-mirror scalar substitution path."
+  },
+  "marker_scans": {
+    "scalar_takeover": "clean",
+    "unsafe_ro_mirror_probe": "clean despite physics failure",
+    "rejected_ro_mirror_smoke": "clean"
+  },
+  "decision": {
+    "accepted": [
+      "Keep `HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1` as a default-off physics-clean scalar substitution probe.",
+      "Use the scalar takeover as the prerequisite for any future device local-field/full-density-consumer work."
+    ],
+    "rejected": [
+      "Do not use ro-only density mirrors for small D1S icou=2 while CPU local-field consumers remain active.",
+      "Do not claim transfer reduction, speedup, or icou=2 promotion from the unsafe ro-only run."
+    ],
+    "next_owner": "Move the remaining CPU local-field or density-family consumers to a coherent device-owned path, or keep full mirrors. Only after that can density mirror reduction be retried."
+  },
+  "non_claims": [
+    "No default behavior change.",
+    "No accepted transfer reduction.",
+    "No speedup claim.",
+    "No icou=2 promotion.",
+    "No icou=1 repair.",
+    "No HFB-108 completion.",
+    "No all-Gogny publication readiness."
+  ],
+  "validation": {
+    "build": "passed",
+    "scalar_takeover_run": "passed",
+    "unsafe_ro_mirror_no_go_run": "passed as diagnostic no-go",
+    "rejected_ro_mirror_smoke": "passed",
+    "marker_scans": "passed",
+    "json_validation": "passed",
+    "python_compile": "passed",
+    "planner_profile_tests": "passed",
+    "validation_hygiene_tests": "passed",
+    "git_diff_check": "passed"
+  }
+}

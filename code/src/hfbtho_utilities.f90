@@ -217,6 +217,8 @@ Module HFBTHO_utilities
   Logical, Save :: expect_skip_iter_j_enabled = .False.
   Logical, Save :: gogny_large_gpu_expect_initialized = .False.
   Logical, Save :: gogny_large_gpu_expect_enabled = .False.
+  Logical, Save :: gogny_large_final_expect_initialized = .False.
+  Logical, Save :: gogny_large_final_expect_enabled = .False.
   Logical, Save :: gogny_large_gpu_field_initialized = .False.
   Logical, Save :: gogny_large_gpu_field_enabled = .False.
   Logical, Save :: gogny_large_gpu_field_unstable_ok = .False.
@@ -291,6 +293,26 @@ Module HFBTHO_utilities
   Logical, Save :: expect_gpu_takeover_enabled = .False.
   Logical, Save :: hfb113_small_gogny_expect_initialized = .False.
   Logical, Save :: hfb113_small_gogny_expect_enabled = .False.
+  Logical, Save :: hfb286_icou2_expect_scalar_takeover_initialized = .False.
+  Logical, Save :: hfb286_icou2_expect_scalar_takeover_enabled = .False.
+  Logical, Save :: hfb286_icou2_expect_ro_mirror_initialized = .False.
+  Logical, Save :: hfb286_icou2_expect_ro_mirror_enabled = .False.
+  Logical, Save :: hfb287_icou2_field_shadow_initialized = .False.
+  Logical, Save :: hfb287_icou2_field_shadow_enabled = .False.
+  Logical, Save :: hfb288_icou2_field_takeover_initialized = .False.
+  Logical, Save :: hfb288_icou2_field_takeover_enabled = .False.
+  Logical, Save :: hfb288_icou2_ro_mirror_initialized = .False.
+  Logical, Save :: hfb288_icou2_ro_mirror_enabled = .False.
+  Logical, Save :: hfb289_icou2_coulomb_cache_initialized = .False.
+  Logical, Save :: hfb289_icou2_coulomb_cache_enabled = .False.
+  Logical, Save :: hfb290_icou2_zero_hartree_cache_initialized = .False.
+  Logical, Save :: hfb290_icou2_zero_hartree_cache_enabled = .False.
+  Logical, Save :: hfb291_icou2_device_coulomb_initialized = .False.
+  Logical, Save :: hfb291_icou2_device_coulomb_enabled = .False.
+  Logical, Save :: hfb293_icou2_vc_shadow_initialized = .False.
+  Logical, Save :: hfb293_icou2_vc_shadow_enabled = .False.
+  Logical, Save :: hfb294_icou2_gpu_vc_takeover_initialized = .False.
+  Logical, Save :: hfb294_icou2_gpu_vc_takeover_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
   Logical, Save :: force_cpu_densit_enabled = .False.
   Logical, Save :: brpack_shadow_initialized = .False.
@@ -1404,6 +1426,22 @@ Contains
     Call init_gogny_large_gpu_expect()
     gogny_large_gpu_expect_is_enabled = gogny_large_gpu_expect_enabled
   End Function gogny_large_gpu_expect_is_enabled
+  !=======================================================================
+  !> Initialize opt-in final-only large Gogny GPU expect reductions
+  !=======================================================================
+  Subroutine init_gogny_large_final_expect()
+    If(gogny_large_final_expect_initialized) Return
+    gogny_large_final_expect_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_GOGNY_LARGE_FINAL_EXPECT', gogny_large_final_expect_enabled)
+    gogny_large_final_expect_initialized = .True.
+  End Subroutine init_gogny_large_final_expect
+  !=======================================================================
+  !> True if final large Gogny expect() may avoid CPU density mirrors
+  !=======================================================================
+  Logical Function gogny_large_final_expect_is_enabled()
+    Call init_gogny_large_final_expect()
+    gogny_large_final_expect_is_enabled = gogny_large_final_expect_enabled
+  End Function gogny_large_final_expect_is_enabled
   !=======================================================================
   !> Initialize opt-in large finite-range Gogny local-field GPU path
   !=======================================================================
@@ -2697,6 +2735,190 @@ Contains
     hfb113_small_gogny_expect_is_enabled = hfb113_small_gogny_expect_enabled
   End Function hfb113_small_gogny_expect_is_enabled
   !=======================================================================
+  !> Initialize HFB-286 scalar-only icou=2 expect takeover probe
+  !=======================================================================
+  Subroutine init_hfb286_icou2_expect_scalar_takeover()
+    If(hfb286_icou2_expect_scalar_takeover_initialized) Return
+
+    hfb286_icou2_expect_scalar_takeover_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER', &
+         hfb286_icou2_expect_scalar_takeover_enabled)
+    hfb286_icou2_expect_scalar_takeover_initialized = .True.
+  End Subroutine init_hfb286_icou2_expect_scalar_takeover
+  !=======================================================================
+  !> True only for the explicit HFB-286 scalar substitution probe
+  !=======================================================================
+  Logical Function hfb286_icou2_expect_scalar_takeover_is_enabled()
+    Call init_hfb286_icou2_expect_scalar_takeover()
+    hfb286_icou2_expect_scalar_takeover_is_enabled = hfb286_icou2_expect_scalar_takeover_enabled
+  End Function hfb286_icou2_expect_scalar_takeover_is_enabled
+  !=======================================================================
+  !> Initialize HFB-286 ro-only mirror probe after scalar takeover is clean
+  !=======================================================================
+  Subroutine init_hfb286_icou2_expect_ro_mirror()
+    Character(Len=64) :: value
+    Integer :: env_length, env_status
+
+    If(hfb286_icou2_expect_ro_mirror_initialized) Return
+
+    value = ''
+    env_length = 0
+    env_status = 0
+    hfb286_icou2_expect_ro_mirror_enabled = .False.
+    Call Get_Environment_Variable('HFBTHO_HFB286_ICOUP2_EXPECT_RO_MIRROR', value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Write(*,'(a)') '[HFB286_ICOUP2_EXPECT_RO_MIRROR_REJECTED] HFBTHO_HFB286_ICOUP2_EXPECT_RO_MIRROR was requested but is ignored.'
+       Write(*,'(a)') '[HFB286_ICOUP2_EXPECT_RO_MIRROR_REJECTED] HFB-286 rejects ro-only mirrors: CPU local-field consumers still need the full density family.'
+       Call Flush(6)
+    End If
+    hfb286_icou2_expect_ro_mirror_initialized = .True.
+  End Subroutine init_hfb286_icou2_expect_ro_mirror
+  !=======================================================================
+  !> True only for the explicit HFB-286 ro-only mirror residency probe
+  !=======================================================================
+  Logical Function hfb286_icou2_expect_ro_mirror_is_enabled()
+    Call init_hfb286_icou2_expect_ro_mirror()
+    hfb286_icou2_expect_ro_mirror_is_enabled = hfb286_icou2_expect_ro_mirror_enabled
+  End Function hfb286_icou2_expect_ro_mirror_is_enabled
+  !=======================================================================
+  !> Initialize HFB-287 positive-Coulomb local-field shadow comparison
+  !=======================================================================
+  Subroutine init_hfb287_icou2_field_shadow()
+    If(hfb287_icou2_field_shadow_initialized) Return
+
+    hfb287_icou2_field_shadow_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB287_ICOUP2_FIELD_SHADOW', hfb287_icou2_field_shadow_enabled)
+    hfb287_icou2_field_shadow_initialized = .True.
+  End Subroutine init_hfb287_icou2_field_shadow
+  !=======================================================================
+  !> True only for the explicit HFB-287 positive-Coulomb field shadow
+  !=======================================================================
+  Logical Function hfb287_icou2_field_shadow_is_enabled()
+    Call init_hfb287_icou2_field_shadow()
+    hfb287_icou2_field_shadow_is_enabled = hfb287_icou2_field_shadow_enabled
+  End Function hfb287_icou2_field_shadow_is_enabled
+  !=======================================================================
+  !> Initialize HFB-288 positive-Coulomb local-field takeover probe
+  !=======================================================================
+  Subroutine init_hfb288_icou2_field_takeover()
+    If(hfb288_icou2_field_takeover_initialized) Return
+
+    hfb288_icou2_field_takeover_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER', hfb288_icou2_field_takeover_enabled)
+    hfb288_icou2_field_takeover_initialized = .True.
+  End Subroutine init_hfb288_icou2_field_takeover
+  !=======================================================================
+  !> True only for the explicit HFB-288 positive-Coulomb field takeover
+  !=======================================================================
+  Logical Function hfb288_icou2_field_takeover_is_enabled()
+    Call init_hfb288_icou2_field_takeover()
+    hfb288_icou2_field_takeover_is_enabled = hfb288_icou2_field_takeover_enabled
+  End Function hfb288_icou2_field_takeover_is_enabled
+  !=======================================================================
+  !> Initialize HFB-288 reduced density mirror probe
+  !=======================================================================
+  Subroutine init_hfb288_icou2_ro_mirror()
+    If(hfb288_icou2_ro_mirror_initialized) Return
+
+    hfb288_icou2_ro_mirror_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB288_ICOUP2_RO_MIRROR', hfb288_icou2_ro_mirror_enabled)
+    hfb288_icou2_ro_mirror_initialized = .True.
+  End Subroutine init_hfb288_icou2_ro_mirror
+  !=======================================================================
+  !> True only when HFB-288 should test reduced density mirrors
+  !=======================================================================
+  Logical Function hfb288_icou2_ro_mirror_is_enabled()
+    Call init_hfb288_icou2_ro_mirror()
+    hfb288_icou2_ro_mirror_is_enabled = hfb288_icou2_ro_mirror_enabled
+  End Function hfb288_icou2_ro_mirror_is_enabled
+  !=======================================================================
+  !> Initialize HFB-289 shared per-iteration Coulomb device cache probe
+  !=======================================================================
+  Subroutine init_hfb289_icou2_coulomb_cache()
+    If(hfb289_icou2_coulomb_cache_initialized) Return
+
+    hfb289_icou2_coulomb_cache_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB289_ICOUP2_COULOMB_CACHE', hfb289_icou2_coulomb_cache_enabled)
+    hfb289_icou2_coulomb_cache_initialized = .True.
+  End Subroutine init_hfb289_icou2_coulomb_cache
+  !=======================================================================
+  !> True only when HFB-289 should share cou/vDHartree between expect and field
+  !=======================================================================
+  Logical Function hfb289_icou2_coulomb_cache_is_enabled()
+    Call init_hfb289_icou2_coulomb_cache()
+    hfb289_icou2_coulomb_cache_is_enabled = hfb289_icou2_coulomb_cache_enabled
+  End Function hfb289_icou2_coulomb_cache_is_enabled
+  !=======================================================================
+  !> Initialize HFB-290 zero direct-Hartree Coulomb-cache elision probe
+  !=======================================================================
+  Subroutine init_hfb290_icou2_zero_hartree_cache()
+    If(hfb290_icou2_zero_hartree_cache_initialized) Return
+
+    hfb290_icou2_zero_hartree_cache_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE', &
+         hfb290_icou2_zero_hartree_cache_enabled)
+    hfb290_icou2_zero_hartree_cache_initialized = .True.
+  End Subroutine init_hfb290_icou2_zero_hartree_cache
+  !=======================================================================
+  !> True only when HFB-290 may elide proven-zero vDHartree uploads
+  !=======================================================================
+  Logical Function hfb290_icou2_zero_hartree_cache_is_enabled()
+    Call init_hfb290_icou2_zero_hartree_cache()
+    hfb290_icou2_zero_hartree_cache_is_enabled = hfb290_icou2_zero_hartree_cache_enabled
+  End Function hfb290_icou2_zero_hartree_cache_is_enabled
+  !=======================================================================
+  !> Initialize HFB-291 device direct-Coulomb producer probe
+  !=======================================================================
+  Subroutine init_hfb291_icou2_device_coulomb()
+    If(hfb291_icou2_device_coulomb_initialized) Return
+
+    hfb291_icou2_device_coulomb_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB', hfb291_icou2_device_coulomb_enabled)
+    hfb291_icou2_device_coulomb_initialized = .True.
+  End Subroutine init_hfb291_icou2_device_coulomb
+  !=======================================================================
+  !> True only when HFB-291 may compute cou = vc * ro_p on device
+  !=======================================================================
+  Logical Function hfb291_icou2_device_coulomb_is_enabled()
+    Call init_hfb291_icou2_device_coulomb()
+    hfb291_icou2_device_coulomb_is_enabled = hfb291_icou2_device_coulomb_enabled
+  End Function hfb291_icou2_device_coulomb_is_enabled
+  !=======================================================================
+  !> Initialize HFB-293 device Coulomb vc matrix shadow builder probe
+  !=======================================================================
+  Subroutine init_hfb293_icou2_vc_shadow()
+    If(hfb293_icou2_vc_shadow_initialized) Return
+
+    hfb293_icou2_vc_shadow_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB293_ICOUP2_VC_SHADOW', hfb293_icou2_vc_shadow_enabled)
+    hfb293_icou2_vc_shadow_initialized = .True.
+  End Subroutine init_hfb293_icou2_vc_shadow
+  !=======================================================================
+  !> True only when HFB-293 should compare GPU-built vc against CPU vc
+  !=======================================================================
+  Logical Function hfb293_icou2_vc_shadow_is_enabled()
+    Call init_hfb293_icou2_vc_shadow()
+    hfb293_icou2_vc_shadow_is_enabled = hfb293_icou2_vc_shadow_enabled
+  End Function hfb293_icou2_vc_shadow_is_enabled
+  !=======================================================================
+  !> Initialize HFB-294 device-built vc takeover probe
+  !=======================================================================
+  Subroutine init_hfb294_icou2_gpu_vc_takeover()
+    If(hfb294_icou2_gpu_vc_takeover_initialized) Return
+
+    hfb294_icou2_gpu_vc_takeover_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER', &
+         hfb294_icou2_gpu_vc_takeover_enabled)
+    hfb294_icou2_gpu_vc_takeover_initialized = .True.
+  End Subroutine init_hfb294_icou2_gpu_vc_takeover
+  !=======================================================================
+  !> True only when HFB-294 should feed GPU-built vc into the device matvec
+  !=======================================================================
+  Logical Function hfb294_icou2_gpu_vc_takeover_is_enabled()
+    Call init_hfb294_icou2_gpu_vc_takeover()
+    hfb294_icou2_gpu_vc_takeover_is_enabled = hfb294_icou2_gpu_vc_takeover_enabled
+  End Function hfb294_icou2_gpu_vc_takeover_is_enabled
+  !=======================================================================
   !> Initialize optional CPU densit fallback switch from the environment
   !=======================================================================
   Subroutine init_force_cpu_densit()
@@ -2824,6 +3046,21 @@ Contains
     Write(*,'(a,1x,a,1x,a,es13.5)') '[EXPECT_SHADOW] local_edf', Trim(stage_label), 'max|dE|=', max_diff
     Call Flush(6)
   End Subroutine expect_shadow_report_local_edf
+  !=======================================================================
+  !> Report CPU vs GPU differences for Coulomb and direct-Hartree terms
+  !=======================================================================
+  Subroutine expect_shadow_report_coulomb(stage_label, cpu_vals, gpu_vals)
+    Character(Len=*), Intent(In) :: stage_label
+    Real(pr), Intent(In) :: cpu_vals(3), gpu_vals(3)
+
+    Real(pr) :: max_diff
+
+    max_diff = Maxval(Abs(cpu_vals - gpu_vals))
+    Write(*,'(a,1x,a,1x,4(a,es13.5,1x))') '[EXPECT_SHADOW] coulomb', Trim(stage_label), &
+         'max|dE|=', max_diff, 'decodi=', gpu_vals(1)-cpu_vals(1), &
+         'decoex=', gpu_vals(2)-cpu_vals(2), 'dehartree=', gpu_vals(3)-cpu_vals(3)
+    Call Flush(6)
+  End Subroutine expect_shadow_report_coulomb
   !=======================================================================
   !
   !=======================================================================

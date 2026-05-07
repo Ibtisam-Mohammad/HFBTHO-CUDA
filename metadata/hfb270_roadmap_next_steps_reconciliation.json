@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-270",
+  "title": "Reconcile Gogny roadmap next steps after small-D1S no-go and repeat-runner support",
+  "created_utc": "2026-05-06T21:12:50Z",
+  "classification": "roadmap_governance_reconciliation",
+  "source_changes": {
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md": [
+      "Replaces the stale HFB-127-first Immediate Next Steps list with the current HFB-242/HFB-243 split-scope state.",
+      "Records that full HFB-108 all-Gogny publication promotion remains blocked under the current contract.",
+      "Routes future performance claims through HFB-269 --repeat runner evidence and HFB-268 median timing promotion gates.",
+      "Directs the next code target toward larger stream4/HFBdiag orchestration redesigns rather than rejected local small-D1S or isolated HFBdiag micro-optimizations.",
+      "Keeps one-shot gamdel startup/final labels classified as intentional boundaries unless a broader source-authority contract is designed."
+    ]
+  },
+  "basis_for_reconciliation": [
+    "HFB-242 classifies Cr50 small-D1S no-Coulomb as a nonlinear fixed-point source-authority no-go for promotion under the current contract.",
+    "HFB-243 keeps full HFB-108 blocked and splits accepted large-D1S evidence into a separate scoped envelope.",
+    "HFB-263/HFB-267 show current stream4 timing must be judged with repeated evidence rather than single best-observed timings.",
+    "HFB-268 adds repeated-candidate median timing to promotion-gate.",
+    "HFB-269 adds --repeat support so run/campaign can produce the required serialized summary artifacts."
+  ],
+  "not_claimed": [
+    "solver source change",
+    "new GPU speedup",
+    "new transfer reduction",
+    "small-D1S strict-row repair",
+    "HFB-108 completion",
+    "default promotion",
+    "publication readiness"
+  ],
+  "next_code_target": {
+    "recommended_scope": "default-off large-D1S stream4/HFBdiag orchestration redesign",
+    "acceptance_gate": "Cr50 smoke plus repeated Zr100 and Sn120 promotion gates using --repeat and --min-timing-repeats; strict rows, final observables, components, capability, residency, telemetry, timing median, and marker scans must pass."
+  },
+  "validation": [
+    {
+      "command": "python3 -m json.tool metadata/hfb270_roadmap_next_steps_reconciliation.json >/dev/null && python3 -m json.tool metadata/gogny_capability_ledger.json >/dev/null",
+      "status": "passed"
+    },
+    {
+      "command": "python3 -m py_compile tools/gogny_truth_set.py tools/test_gogny_validation_hygiene.py tools/test_gogny_planner_profiles.py",
+      "status": "passed"
+    },
+    {
+      "command": "python3 tools/test_gogny_validation_hygiene.py",
+      "status": "passed",
+      "tests": 18
+    },
+    {
+      "command": "python3 tools/test_gogny_planner_profiles.py",
+      "status": "passed",
+      "tests": 3
+    },
+    {
+      "command": "git diff --check",
+      "status": "passed"
+    }
+  ]
+}

@@ -36,14 +36,14 @@
       "note": "Current-source CPU-Gogny icou=-1 Coulomb Gaussian direct matrix reference refreshed by HFB-50 after the HFB-14 archived row count proved stale. This is a CPU-authoritative row comparator only; no default promotion is made by this catalog entry."
     },
     "cr50_d1s_n08_icou_p1": {
-      "reference_root": "../audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny",
+      "reference_root": "../audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
       "compare_rows": true,
-      "note": "CPU-Gogny icou=1 Coulomb substitution matrix reference. HFB-14 records row behavior and final-observable agreement; no default promotion is made by this catalog entry."
+      "note": "Current-source CPU-Gogny icou=1 Coulomb substitution reference refreshed by HFB-276 after the HFB-14 archived row count proved stale. Two current CPU repeats are stable at 100 rows. This is a CPU-authoritative row comparator only; no default promotion is made by this catalog entry."
     },
     "cr50_d1s_n08_icou_p2": {
-      "reference_root": "../audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny",
+      "reference_root": "../audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
       "compare_rows": true,
-      "note": "CPU-Gogny icou=2 Coulomb substitution/Slater matrix reference. HFB-14 records row behavior and final-observable agreement; no default promotion is made by this catalog entry."
+      "note": "Current-source CPU-Gogny icou=2 Coulomb substitution/Slater reference refreshed by HFB-276. Two current CPU repeats remain stable at 26 rows and match the archived HFB-14 row trajectory. This is a CPU-authoritative row comparator only; no default promotion is made by this catalog entry."
     },
     "cr50_d1s_n08_temp_t15": {
       "reference_root": "../audit_runs/hfb11_d1s_temp_cpu_20260430/cpu-gogny",
@@ -110,10 +110,15 @@
       "compare_rows": true,
       "note": "CPU-Gogny authoritative Sn120 reference. Replaces the older max-workspace GPU reference whose printed alast trajectory tail is obsolete after the alast metadata fixes."
     },
-    "zr100_n20_gogny_nocoul": {
-      "reference_root": "../audit_runs/gogny_truth_set_zr100_cpu_20260425/cpu-gogny",
+    "sn120_n20_gogny_data": {
+      "reference_root": "../audit_runs/hfb245_sn120_cpu_20260506/cpu-gogny",
       "compare_rows": true,
-      "note": "CPU-Gogny reference for the independent large even-even zero-temperature no-Coulomb Zr100 path."
+      "note": "Current-source CPU-Gogny reference for the scoped large even-even zero-temperature no-Coulomb Sn120 path, refreshed for the HFB-245 large-D1S publication envelope."
+    },
+    "zr100_n20_gogny_nocoul": {
+      "reference_root": "../audit_runs/hfb245_zr100_cpu_20260506/cpu-gogny",
+      "compare_rows": true,
+      "note": "Current-source CPU-Gogny reference for the independent large even-even zero-temperature no-Coulomb Zr100 path, refreshed for the scoped large-D1S envelope in HFB-245."
     },
     "pb208_d1s_n12_coul_gauss": {
       "reference_root": "../audit_runs/gogny_truth_set_phase7_gpu_broyden_pb208_audit_20260420/gpu-audit",

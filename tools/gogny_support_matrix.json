@@ -4,6 +4,7 @@
     "promoted-default-gpu-with-branch-limits": "Default GPU behavior is supported, but not every optimized large-path feature applies.",
     "stable-large-baseline": "Large even-even stable resident path is supported as the conservative large-case baseline.",
     "stable-large-with-experimental-fast-option": "Stable large baseline exists; faster large combined path is experimental and gated.",
+    "branch-specific-gpu-audit-required": "Branch-local GPU audit evidence is required before any promotion; this tier is not default-promotable by the publication gate.",
     "preflight-blocked": "The branch has representative evidence but failed the current publication preflight and must not be treated as promoted GPU residency.",
     "runtime-fallback-expected": "The common campaign method may be used, but runtime fallback is expected for unsupported subpaths.",
     "unpromoted-runtime-fallback": "The branch is not yet promoted; CPU-owned or mixed fallback should be assumed."
@@ -15,6 +16,7 @@
     "small-or-medium-even-even": "Even-even zero-temperature Gogny case outside the large-core envelope.",
     "unpromoted-gogny-force-family": "Non-D1S Gogny force-family case routed through conservative finite-range fallback pending force-specific GPU validation.",
     "coulomb-gaussian": "Even-even zero-temperature Coulomb-Gaussian Gogny case.",
+    "coulomb-substitution": "Even-even zero-temperature positive Coulomb substitution or Slater Gogny case.",
     "constrained": "Constraint or neck-enabled case.",
     "odd-blocking": "Blocking-driven odd-A or odd-odd case.",
     "finite-temperature": "Finite-temperature case.",

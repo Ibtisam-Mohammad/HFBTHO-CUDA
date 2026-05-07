@@ -1,0 +1,108 @@
+{
+  "issue": "HFB-271",
+  "title": "Classify HFBdiag heavy-first queue-all submit order as non-promotable",
+  "date_utc": "2026-05-06",
+  "classification": "large-D1S HFBdiag submit-order experiment rejected and backed out",
+  "hypothesis": "For queue-all HFBdiag batches, keeping the accepted greedy stream assignment but submitting independent HFB blocks in descending nhfb order might start the largest cuSOLVER work earlier and reduce stream tail or host-gap overhead without changing block-indexed physics outputs.",
+  "physics_contract": {
+    "output_indexing": "Every metadata/QP/vector/info write remains addressed by the original block index and precomputed offsets.",
+    "expected_physics_effect": "None; the tested change only reorders independent asynchronous block submissions.",
+    "promotion_requirement": "A candidate must remain CPU-clean and beat the current queue-balanced large-D1S baseline in serialized no-trace timing before any broader Zr100/Sn120 repeat campaign or profile/default injection."
+  },
+  "source_outcome": {
+    "implemented_temporarily": true,
+    "runtime_knob_tested": "HFBTHO_HFBDIAG_BATCH_QUEUE_HEAVY_FIRST=1",
+    "final_source_status": "backed_out_after_no_go",
+    "profile_injection": "not injected into stream4-fast-large-candidate or any publication profile",
+    "planner_guard": "tools/test_gogny_planner_profiles.py asserts the rejected knob is not profile-injected"
+  },
+  "evidence": {
+    "build": {
+      "command": "make -C code/src all USE_GPU=1",
+      "status": "passed"
+    },
+    "small_smoke": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb271-cr50-heavy-first-smoke -- env HFBTHO_HFBDIAG_BATCH_STREAMS=4 HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1 HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1 HFBTHO_HFBDIAG_BATCH_QUEUE_HEAVY_FIRST=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GPU_LAUNCH_GAP_TRACE=1 python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb271_cr50_heavy_first_smoke_20260506 --timeout-sec 300 --sample-interval 1.0",
+      "summary": "Solver-clean environment smoke; this small path did not emit HFBdiag queue-all trace records and is not promotion evidence.",
+      "suite_summary": "audit_runs/hfb271_cr50_heavy_first_smoke_20260506/suite_summary.tsv",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.0,
+      "rows": "58/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.158,
+      "d2h_mib": 15.626
+    },
+    "large_trace": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb271-zr100-heavy-first-trace -- env HFBTHO_HFBDIAG_BATCH_QUEUE_HEAVY_FIRST=1 HFBTHO_HFBDIAG_TRACE=1 HFBTHO_GPU_LAUNCH_GAP_TRACE=1 HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb271_zr100_heavy_first_trace_20260506 --timeout-sec 900 --sample-interval 1.0",
+      "summary": "The intended queue-all branch executed and logged heavy_first=1 while preserving CPU-authoritative Zr100 rows and final observables.",
+      "suite_summary": "audit_runs/hfb271_zr100_heavy_first_trace_20260506/suite_summary.tsv",
+      "trace_markers": {
+        "hfbdiag_queue_all_records_seen": true,
+        "heavy_first_records_seen": true,
+        "representative_record": "[HFBDIAG_TRACE_BATCH_QUEUE_ALL] blocks=38 lanes=4 balance=1 heavy_first=1 max_nhfb=246 submit_ms=144.163 sync_copy_ms=0.100"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 202.3,
+      "rows": "46/46",
+      "row_status": 0,
+      "energy_diff": -9.99999883788e-07,
+      "gpu_shape": "sustained",
+      "active10_pct": 91.5,
+      "max_mem_mib": 5453,
+      "h2d_mib": 2.297,
+      "d2h_mib": 2.276,
+      "marker_scan": "clean for CUDA Error, CUSOLVER Error, CUBLAS, fatal, NaN, Inf"
+    },
+    "large_notrace": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb271-zr100-heavy-first-notrace -- env HFBTHO_HFBDIAG_BATCH_QUEUE_HEAVY_FIRST=1 HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb271_zr100_heavy_first_notrace_20260506 --timeout-sec 900 --sample-interval 1.0",
+      "suite_summary": "audit_runs/hfb271_zr100_heavy_first_notrace_20260506/suite_summary.tsv",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 200.8,
+      "rows": "46/46",
+      "row_status": 0,
+      "energy_diff": -9.99999883788e-07,
+      "gpu_shape": "sustained",
+      "h2d_mib": 2.297,
+      "d2h_mib": 2.276
+    },
+    "promotion_gate": {
+      "command": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb267_zr100_after_skipzero_backout_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb271_zr100_heavy_first_notrace_20260506/suite_summary.tsv --case zr100_n20_gogny_nocoul --residency-policy none --min-speedup 1.0 --output metadata/hfb271_zr100_heavy_first_promotion_gate.tsv",
+      "report": "metadata/hfb271_zr100_heavy_first_promotion_gate.tsv",
+      "decision": "reject",
+      "capability_gate": "pass",
+      "physics_gate": "pass",
+      "residency_gate": "pass",
+      "performance_gate": "fail",
+      "telemetry_gate": "pass",
+      "speedup_vs_hfb267_current_head": 0.990,
+      "candidate_sec_median": 200.8,
+      "reason": "speedup=0.990"
+    }
+  },
+  "interpretation": "The submit-order change is physically safe in the tested Zr100 large-D1S no-Coulomb envelope, but it does not improve fair no-trace runtime against the current-head queue-balanced baseline. Because it also leaves transfer volume unchanged, it is not worth Sn120 repeat time or profile/default promotion.",
+  "next_steps": [
+    "Do not resurrect HFBTHO_HFBDIAG_BATCH_QUEUE_HEAVY_FIRST unless a larger HFBdiag orchestration redesign changes the queueing model.",
+    "Continue stream4 work at a larger batching boundary, not by isolated per-block enqueue reorderings.",
+    "Use HFB-269 repeat production plus HFB-268 median promotion gates for any future stream4 timing claim."
+  ],
+  "non_claims": [
+    "No HFB-108 completion.",
+    "No all-Gogny publication readiness.",
+    "No default/profile promotion.",
+    "No new solver speedup.",
+    "No transfer reduction.",
+    "No small-D1S repair."
+  ],
+  "validation_after_backout": {
+    "json_validation": "passed",
+    "python_compile": "passed",
+    "planner_tests": "passed",
+    "validation_hygiene_tests": "passed",
+    "gpu_build": "passed",
+    "diff_check": "passed"
+  }
+}

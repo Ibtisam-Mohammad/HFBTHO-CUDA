@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-255",
+  "title": "Allow explicit CPU baseline-as-reference promotion gating",
+  "created_utc": "2026-05-06T18:48:18Z",
+  "classification": "promotion_gate_reference_provenance_repair",
+  "source_changes": [
+    "tools/gogny_truth_set.py",
+    "tools/test_gogny_validation_hygiene.py",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md"
+  ],
+  "evidence_files": [
+    "metadata/hfb255_zr100_baseline_reference_promotion_gate.tsv"
+  ],
+  "problem": {
+    "summary": "The promotion gate required both baseline and candidate summary rows to have a shared upstream reference_root and finite reference_energy fields. A clean current-source CPU-Gogny baseline is itself the authoritative reference artifact, so CPU baseline rows with reference_root empty and rows_physics_diff_status=no_reference could block a valid GPU candidate even when direct CPU-vs-GPU rows, final observables, components, timing, transfers, telemetry, and capability metadata all passed.",
+    "risk": "Publication promotion could either require manual post-gate interpretation for CPU-authoritative baselines or tempt developers to fake reference metadata instead of proving direct agreement against the CPU artifact."
+  },
+  "repair": {
+    "new_cli_option": "tools/gogny_truth_set.py promotion-gate --baseline-is-reference",
+    "default_behavior": "unchanged; without --baseline-is-reference, promotion still requires shared reference_root provenance and finite reference_energy fields",
+    "baseline_reference_behavior": [
+      "baseline output becomes the explicit reference artifact",
+      "baseline energy_diff may be nan/no_reference, but baseline current_energy must be finite",
+      "candidate energy is checked by strict direct candidate-current minus baseline-current tolerance",
+      "normalized iteration rows are compared directly between baseline and candidate outputs and must be nonempty and identical",
+      "final observables and component-energy blocks are compared directly between baseline and candidate outputs",
+      "capability, GPU telemetry, residency, and wall-time speedup gates remain mandatory"
+    ],
+    "new_report_fields": [
+      "reference_mode",
+      "direct_rows_status"
+    ],
+    "new_helper": "direct_output_rows_status(baseline_output, candidate_output)"
+  },
+  "validation": {
+    "py_compile": "passed: python3 -m py_compile tools/gogny_truth_set.py tools/test_gogny_validation_hygiene.py",
+    "validation_hygiene": "passed: python3 tools/test_gogny_validation_hygiene.py (14 tests)",
+    "new_unit_tests": [
+      "test_promotion_gate_baseline_is_reference_accepts_clean_cpu_artifact",
+      "test_promotion_gate_baseline_is_reference_rejects_row_drift"
+    ],
+    "positive_zr100_gate": {
+      "command": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb245_zr100_cpu_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb253_zr100_index_cache_20260506/suite_summary.tsv --case zr100_n20_gogny_nocoul --baseline-is-reference --residency-policy candidate-total-ceiling --max-candidate-transfer-mib 6.0 --min-speedup 1.0 --output metadata/hfb255_zr100_baseline_reference_promotion_gate.tsv",
+      "decision": "promote",
+      "speedup": "2.886",
+      "direct_energy_diff": "-9.99999883788e-07",
+      "final_observable_diff": "9.999999e-07",
+      "component_energy_diff": "9.999999e-07",
+      "reference_mode": "baseline-output",
+      "direct_rows_status": "0",
+      "candidate_transfer_mib": "4.993",
+      "telemetry_gate": "pass",
+      "capability_gate": "pass"
+    },
+    "negative_control_without_flag": {
+      "command": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb245_zr100_cpu_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb253_zr100_index_cache_20260506/suite_summary.tsv --case zr100_n20_gogny_nocoul --residency-policy candidate-total-ceiling --max-candidate-transfer-mib 6.0 --min-speedup 1.0",
+      "status": 1,
+      "decision": "reject",
+      "reference_mode": "shared-reference-root",
+      "reason_contains": [
+        "baseline_energy_diff_exceeds_5e-06",
+        "candidate_energy_diff_exceeds_5e-06",
+        "reference_provenance_invalid"
+      ]
+    },
+    "gpu_validation": "not rerun; HFB-255 is promotion-harness logic validated against existing HFB-245 CPU and HFB-253 GPU Zr100 artifacts",
+    "build": "not run; no Fortran/CUDA source changes"
+  },
+  "claim_boundary": {
+    "accepted": true,
+    "new_physics_result": false,
+    "new_speedup_claim": false,
+    "default_promotion": false,
+    "hfb108_completion": false,
+    "publication_readiness": false,
+    "interpretation": "This removes a promotion-gate provenance blocker for CPU-authoritative baselines while preserving strict physics, row, telemetry, capability, residency, and speedup gates. It promotes no new default path by itself."
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-269",
+  "title": "Add serialized repeat support to Gogny run and campaign runners",
+  "created_utc": "2026-05-06T21:08:55Z",
+  "classification": "validation_governance_serialized_repeat_runner",
+  "source_changes": {
+    "tools/gogny_truth_set.py": [
+      "Adds repeated_output_root() and write_repeat_summary_index() helpers for repeat_XX output roots.",
+      "Adds --repeat to the run command so selected case/mode sets can be executed one by one for multiple serialized timing repeats.",
+      "Adds --repeat to the campaign command so capability-planned campaigns can emit separate repeat_XX/suite_summary.tsv artifacts.",
+      "For repeat_count > 1, writes a top-level repeat_summaries.tsv index and avoids a misleading top-level suite_summary.tsv.",
+      "Preserves the existing one-shot output layout when --repeat is omitted or set to 1."
+    ],
+    "tools/test_gogny_validation_hygiene.py": [
+      "Adds regression coverage that command_run(..., repeat=2) writes repeat_01 and repeat_02 suite summaries plus run outputs.",
+      "Adds regression coverage that command_campaign(..., repeat=2, dry_run=True) writes a campaign plan and repeat_summaries.tsv without creating a root suite summary."
+    ]
+  },
+  "dry_run_evidence": {
+    "command": "rm -rf /tmp/hfbtho_repeat_plan_test && python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root /tmp/hfbtho_repeat_plan_test --repeat 2 --dry-run",
+    "status": 0,
+    "planned_case": "zr100_n20_gogny_nocoul",
+    "planned_mode": "gpu-large-device-expect-audit",
+    "planned_profile": "stream4-fast-large-candidate",
+    "planned_capability_class": "large-even-even-fast-eligible",
+    "planned_support_tier": "stable-large-with-experimental-fast-option",
+    "planned_reference_root": "audit_runs/hfb245_zr100_cpu_20260506/cpu-gogny",
+    "artifacts": [
+      "/tmp/hfbtho_repeat_plan_test/campaign_plan.tsv",
+      "/tmp/hfbtho_repeat_plan_test/repeat_summaries.tsv"
+    ],
+    "repeat_summaries_tsv": [
+      "repeat\tsuite_summary",
+      "1\t/tmp/hfbtho_repeat_plan_test/repeat_01/suite_summary.tsv",
+      "2\t/tmp/hfbtho_repeat_plan_test/repeat_02/suite_summary.tsv"
+    ]
+  },
+  "validation": [
+    {
+      "command": "python3 -m py_compile tools/gogny_truth_set.py tools/test_gogny_validation_hygiene.py tools/test_gogny_planner_profiles.py",
+      "status": "passed"
+    },
+    {
+      "command": "python3 tools/test_gogny_validation_hygiene.py",
+      "status": "passed",
+      "tests": 18
+    },
+    {
+      "command": "python3 tools/test_gogny_planner_profiles.py",
+      "status": "passed",
+      "tests": 3
+    },
+    {
+      "command": "git diff --check",
+      "status": "passed"
+    }
+  ],
+  "policy_effect": {
+    "relationship_to_hfb268": "HFB-268 made promotion-gate consume repeated candidate summaries with median timing; HFB-269 makes the runner produce those serialized summaries without manual output-root bookkeeping.",
+    "recommended_use": "For marginal stream4 or transfer-bridge optimizations, run campaign --repeat N, then pass each repeat_XX/suite_summary.tsv to promotion-gate with --min-timing-repeats N.",
+    "hfb108_status": "still blocked"
+  },
+  "not_claimed": [
+    "new solver speedup",
+    "new GPU kernel or transfer reduction",
+    "broader Gogny capability promotion",
+    "HFB-108 completion",
+    "publication readiness"
+  ],
+  "next_actions": [
+    "Use campaign --repeat for the next Zr100/Sn120 stream4 candidate timing gate before accepting any small speedup.",
+    "Continue HFB-127/small-D1S boundary localization and do not reopen HFB-108 until strict rows, final observables, components, residency, and repeated timing all pass."
+  ]
+}

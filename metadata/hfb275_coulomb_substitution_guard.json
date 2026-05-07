@@ -1,0 +1,173 @@
+{
+  "issue": "HFB-275",
+  "title": "Tighten Coulomb-substitution support tier after current-head icou=1/2 gates",
+  "date_utc": "2026-05-06",
+  "classification": "Coulomb-substitution branch-specific audit guard; no default promotion",
+  "purpose": "Refresh the current-head Cr50 D1S positive Coulomb-substitution branches and repair a planner/ledger mismatch that labeled these row/timing-gated branches as promoted default GPU paths.",
+  "scope": {
+    "cases": [
+      "cr50_d1s_n08_icou_p1",
+      "cr50_d1s_n08_icou_p2"
+    ],
+    "profile": "stream4-fast-large-candidate",
+    "mode": "gpu-audit",
+    "reference": "audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/suite_summary.tsv",
+    "claim_boundary": "branch-specific Coulomb-substitution audit evidence only"
+  },
+  "commands": {
+    "build_check": "make -C code/src all USE_GPU=1",
+    "pre_guard_run": "python3 tools/gpu_serial_run.py --name hfb275-cr50-icou-p1p2-current -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_p1 --case cr50_d1s_n08_icou_p2 --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb275_cr50_icou_p1p2_current_20260506 --timeout-sec 300 --sample-interval 1.0",
+    "pre_guard_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/suite_summary.tsv --candidate-summary audit_runs/hfb275_cr50_icou_p1p2_current_20260506/suite_summary.tsv --case cr50_d1s_n08_icou_p1 --case cr50_d1s_n08_icou_p2 --baseline-is-reference --residency-policy candidate-total-ceiling --max-candidate-transfer-mib 20.0 --min-speedup 1.0 --output metadata/hfb275_cr50_icou_p1p2_current_promotion_gate.tsv",
+    "guarded_run": "python3 tools/gpu_serial_run.py --name hfb275-cr50-icou-p1p2-guarded -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_p1 --case cr50_d1s_n08_icou_p2 --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb275_cr50_icou_p1p2_guarded_20260506 --timeout-sec 300 --sample-interval 1.0",
+    "guarded_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/suite_summary.tsv --candidate-summary audit_runs/hfb275_cr50_icou_p1p2_guarded_20260506/suite_summary.tsv --case cr50_d1s_n08_icou_p1 --case cr50_d1s_n08_icou_p2 --baseline-is-reference --residency-policy candidate-total-ceiling --max-candidate-transfer-mib 20.0 --min-speedup 1.0 --output metadata/hfb275_cr50_icou_p1p2_guarded_promotion_gate.tsv",
+    "post_guard_dry_run": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_p1 --case cr50_d1s_n08_icou_p2 --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root /tmp/hfb275_coulomb_p1p2_after_note --dry-run"
+  },
+  "artifacts": {
+    "pre_guard_run_root": "audit_runs/hfb275_cr50_icou_p1p2_current_20260506",
+    "pre_guard_gate": "metadata/hfb275_cr50_icou_p1p2_current_promotion_gate.tsv",
+    "guarded_run_root": "audit_runs/hfb275_cr50_icou_p1p2_guarded_20260506",
+    "guarded_suite_summary": "audit_runs/hfb275_cr50_icou_p1p2_guarded_20260506/suite_summary.tsv",
+    "guarded_promotion_gate": "metadata/hfb275_cr50_icou_p1p2_guarded_promotion_gate.tsv"
+  },
+  "code_changes": [
+    {
+      "path": "tools/gogny_truth_set.py",
+      "summary": "Adds positive Coulomb-substitution classification and routes even-even zero-temperature icou>0 cases to branch-specific-gpu-audit-required instead of promoted-default-gpu."
+    },
+    {
+      "path": "tools/gogny_support_matrix.json",
+      "summary": "Documents the Coulomb-substitution capability class."
+    },
+    {
+      "path": "tools/test_gogny_planner_profiles.py",
+      "summary": "Adds regression coverage that icou=1 and icou=2 plan as branch-specific audits and are not described as default promotion evidence."
+    }
+  ],
+  "pre_guard_result": {
+    "interpretation": "The initial current-head run exposed that the candidate summaries still advertised both positive Coulomb-substitution branches as promoted-default-gpu.",
+    "cr50_d1s_n08_icou_p1": {
+      "elapsed_sec": 22.0,
+      "rows": "46/42",
+      "row_status": 1,
+      "energy_diff": 0.0,
+      "gate_decision": "reject",
+      "gate_failure": "physics and performance"
+    },
+    "cr50_d1s_n08_icou_p2": {
+      "elapsed_sec": 15.8,
+      "rows": "26/26",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "gate_decision": "reject",
+      "gate_failure": "performance"
+    }
+  },
+  "guarded_result": {
+    "planner": {
+      "cr50_d1s_n08_icou_p1": {
+        "capability_class": "coulomb-substitution-icou1",
+        "support_tier": "branch-specific-gpu-audit-required"
+      },
+      "cr50_d1s_n08_icou_p2": {
+        "capability_class": "coulomb-substitution-icou2",
+        "support_tier": "branch-specific-gpu-audit-required"
+      }
+    },
+    "cr50_d1s_n08_icou_p1": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 23.6,
+      "speedup_vs_cpu_reference": 0.784,
+      "rows": "48/42",
+      "row_status": 1,
+      "current_energy": -431.951492,
+      "reference_energy": -431.951492,
+      "energy_diff": 0.0,
+      "final_observable_diff": 9.999999e-07,
+      "component_energy_diff": 9.999999e-07,
+      "gpu_shape": "bursty",
+      "gpu_active10_pct": 60.9,
+      "gpu_max_mem_mib": 3633,
+      "h2d_mib": 0.158,
+      "d2h_mib": 12.939,
+      "candidate_transfer_mib": 13.097,
+      "top_transfers": [
+        "D2H:densit.ro:1.2MiB/48x",
+        "D2H:densit.tau:1.2MiB/48x",
+        "D2H:densit.dro:1.2MiB/48x"
+      ],
+      "promotion_gate": {
+        "decision": "reject",
+        "capability_gate": "fail",
+        "physics_gate": "fail",
+        "residency_gate": "pass",
+        "performance_gate": "fail",
+        "telemetry_gate": "pass",
+        "reason": "direct_rows_mismatch:baseline=42,candidate=48;unpromotable_support_tier=branch-specific-gpu-audit-required;speedup=0.784"
+      },
+      "row_localization": {
+        "first_diff_line": 38,
+        "baseline_row": "37B 0.00000000 0.20 -0.000 -431.951492 50.0 3.553 3.563 | -11.173 3.630 -14.404 4.168 | -12.326 -6.511",
+        "candidate_row": "37B 0.00000001 0.20 -0.000 -431.951492 50.0 3.553 3.563 | -11.173 3.630 -14.404 4.168 | -12.326 -6.511",
+        "tail": "CPU reaches 40N after 42 rows; GPU audit reaches 46N after 48 rows with otherwise printed-equivalent tail observables."
+      }
+    },
+    "cr50_d1s_n08_icou_p2": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.3,
+      "speedup_vs_cpu_reference": 0.922,
+      "rows": "26/26",
+      "row_status": 0,
+      "current_energy": -441.141157,
+      "reference_energy": -441.141157,
+      "energy_diff": 0.0,
+      "final_observable_diff": 4.831691e-11,
+      "component_energy_diff": 0.0,
+      "gpu_shape": "bursty",
+      "gpu_active10_pct": 46.7,
+      "gpu_max_mem_mib": 3629,
+      "h2d_mib": 0.158,
+      "d2h_mib": 7.031,
+      "candidate_transfer_mib": 7.189,
+      "top_transfers": [
+        "D2H:densit.ro:0.6MiB/26x",
+        "D2H:densit.tau:0.6MiB/26x",
+        "D2H:densit.dro:0.6MiB/26x"
+      ],
+      "promotion_gate": {
+        "decision": "reject",
+        "capability_gate": "fail",
+        "physics_gate": "pass",
+        "residency_gate": "pass",
+        "performance_gate": "fail",
+        "telemetry_gate": "pass",
+        "reason": "unpromotable_support_tier=branch-specific-gpu-audit-required;speedup=0.922"
+      }
+    }
+  },
+  "interpretation": "Positive Coulomb-substitution branches are not publication-promotable at current head. icou=1 has a strict low-residual row-tail mismatch and is slower than CPU; icou=2 is strict-row and observable clean but still slower than CPU. The planner now prevents either branch from being counted as default GPU promotion evidence.",
+  "next_steps": [
+    "Keep HFB-108 blocked and keep all nonzero Coulomb branches outside default-promotion claims.",
+    "If positive Coulomb substitution is pursued, start with icou=1 row-tail source authority: compare convergence stop, Broyden residual, xmix, and Coulomb-substitution density feedback around rows 37B-46N.",
+    "For icou=2, require a real performance/residency improvement and repeated serialized timing before reconsidering promotion.",
+    "Do not relax strict rows for publication; if a tail-only policy is proposed, make it an explicit non-promotion policy gate first."
+  ],
+  "non_claims": [
+    "No HFB-108 completion.",
+    "No all-Gogny publication readiness.",
+    "No Coulomb default promotion.",
+    "No speedup claim.",
+    "No transfer reduction.",
+    "No small-D1S no-Coulomb repair.",
+    "No solver arithmetic change."
+  ],
+  "validation": {
+    "marker_scan": "clean for CUDA Error, CUSOLVER Error, CUBLAS, fatal, NaN, Infinity, and Inf in guarded run logs",
+    "build_check": "passed; make reported nothing to be done",
+    "python_compile": "passed",
+    "planner_tests": "passed",
+    "validation_hygiene_tests": "passed",
+    "post_guard_dry_run": "p1 and p2 resolve to branch-specific-gpu-audit-required with not-default-promotion plan notes"
+  }
+}

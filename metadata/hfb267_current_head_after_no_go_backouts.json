@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-267",
+  "title": "Validate current head after HFBdiag no-go backouts and tighten timing policy",
+  "created_utc": "2026-05-06T20:55:36Z",
+  "classification": "current_head_physics_clean_timing_not_reproducing_hfb263_best_observed",
+  "source_state": {
+    "hfb264_skip_zero_matrix": "backed_out_from_source",
+    "hfb265_direct_batch_info": "backed_out_from_source",
+    "retained_hfbdiag_changes": [
+      "HFB-261 host scratch cache for qp_offsets, uv_offsets, lane_assign, and block_assigned",
+      "HFB-263 compact alast nth_element host rank selection in code/src/hfbtho_gpu_reductions.cu"
+    ],
+    "source_inspection": [
+      "code/src/hfbtho_gpu_hfbdiag.cu contains no HFBTHO_HFBDIAG_SKIP_ZERO_MATRIX or skip_zero path after backout.",
+      "code/src/hfbtho_gpu_hfbdiag.cu restored unconditional HFB matrix memset and original diagonal update structure.",
+      "code/src/hfbtho_gpu_reductions.cu still contains std::nth_element for the compact alast bridge."
+    ]
+  },
+  "build": {
+    "command": "make -C code/src all USE_GPU=1 -B",
+    "status": "passed",
+    "notes": "Existing CUDA unused-variable warnings only."
+  },
+  "smoke": {
+    "command": "python3 tools/gpu_serial_run.py --name hfb267-cr50-after-skipzero-backout -- python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root audit_runs/hfb267_cr50_after_skipzero_backout_20260506 --timeout-sec 300 --sample-interval 1.0",
+    "output_root": "audit_runs/hfb267_cr50_after_skipzero_backout_20260506",
+    "status": "ended_without_errors",
+    "elapsed_sec": 11.0,
+    "energy": -542.724908,
+    "rows": "42/0",
+    "rows_status": "no_reference",
+    "gpu_shape": "sustained",
+    "transfer_h2d_mib": 0.158,
+    "transfer_d2h_mib": 11.329,
+    "interpretation": "Crash-safety smoke only; not small-D1S publication evidence."
+  },
+  "large_d1s_validation": {
+    "zr100_run1": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb267-zr100-after-skipzero-backout -- env HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb267_zr100_after_skipzero_backout_20260506 --timeout-sec 900 --sample-interval 1.0",
+      "output_root": "audit_runs/hfb267_zr100_after_skipzero_backout_20260506",
+      "status": "ended_without_errors",
+      "elapsed_sec": 198.8,
+      "cpu_sec": 565.3,
+      "speedup_vs_cpu": 2.844,
+      "speedup_vs_hfb263_best_observed": 0.964,
+      "energy_diff_vs_cpu": -9.99999883788e-07,
+      "rows": "46/46",
+      "rows_physics_diff_status": 0,
+      "final_observable_max_abs_diff_vs_cpu": 1.0e-06,
+      "component_max_abs_diff_vs_cpu": 1.0e-06,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 91.0,
+      "transfer_h2d_mib": 2.297,
+      "transfer_d2h_mib": 2.276,
+      "fatal_marker_scan": "clean; rg returned no matches"
+    },
+    "zr100_run2": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb267-zr100-after-skipzero-backout-repeat2 -- env HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb267_zr100_after_skipzero_backout_repeat2_20260506 --timeout-sec 900 --sample-interval 1.0",
+      "output_root": "audit_runs/hfb267_zr100_after_skipzero_backout_repeat2_20260506",
+      "status": "ended_without_errors",
+      "elapsed_sec": 200.1,
+      "energy_diff_vs_cpu": -9.99999883788e-07,
+      "rows": "46/46",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 2.297,
+      "transfer_d2h_mib": 2.276
+    }
+  },
+  "decision": {
+    "physics_status": "current head is CPU-clean for Zr100 large even-even D1S no-Coulomb",
+    "performance_status": "HFB-263's 191.6 s remains best observed, but was not reproduced by two current-head reruns after HFB-264/HFB-265 backouts (`198.8 s` and `200.1 s`).",
+    "promotion_policy_change": "Do not claim small percent-level stream4 timing wins from one serialized run. Require repeated timing evidence, preferably median-of-3 or a clearly documented best/median pair, before publication or default-performance promotion.",
+    "hfb108_status": "still blocked; this is not all-Gogny publication readiness",
+    "not_claimed": [
+      "new speedup",
+      "new transfer reduction",
+      "HFB-108 completion",
+      "small-D1S repair",
+      "Coulomb, blocking/WEL, restart/READ, non-D1S, finite-temperature, projection/THO, constraints, or fission promotion"
+    ]
+  },
+  "next_actions": [
+    "Update future promotion gates to require repeated timing for marginal stream4 wins.",
+    "Keep HFB-263 as the accepted source-level alast rank-selection cleanup, but qualify the 191.6 s timing as best-observed rather than a reproducible current-head median.",
+    "Focus next implementation work on larger batching/orchestration changes or broader variant correctness rather than micro-ops whose gains are below observed run-to-run timing spread."
+  ],
+  "validation_commands": [
+    "rg -n \"skip_zero|HFBTHO_HFBDIAG_SKIP_ZERO_MATRIX\" code/src/hfbtho_gpu_hfbdiag.cu",
+    "rg -n \"nth_element|qsort|alast_last_bound_metadata|HFBTHO_LAST_BOUND\" code/src/hfbtho_gpu_reductions.cu code/src/hfbtho_solver.f90 tools/gogny_truth_set.py",
+    "make -C code/src all USE_GPU=1 -B",
+    "python3 tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb245_zr100_cpu_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb267_zr100_after_skipzero_backout_20260506/suite_summary.tsv",
+    "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb245_zr100_cpu_20260506/cpu-gogny/zr100_n20_gogny_nocoul/thoout.dat --run gpu=audit_runs/hfb267_zr100_after_skipzero_backout_20260506/gpu-large-device-expect-audit/zr100_n20_gogny_nocoul/thoout.dat",
+    "python3 tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb263_zr100_alast_nth_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb267_zr100_after_skipzero_backout_20260506/suite_summary.tsv",
+    "rg -n \"CUDA Error|illegal memory access|cuSolver error|CUSOLVER_STATUS|CUBLAS_STATUS|\\bNaN\\b|\\bInf\\b|ERROR|STOP\" audit_runs/hfb267_zr100_after_skipzero_backout_20260506/gpu-large-device-expect-audit/zr100_n20_gogny_nocoul/{run.log,stderr.log,hfbtho.out}"
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "issue": "HFB-274",
+  "title": "Record current-head Cr50 icou=-5 Coulomb Gaussian branch audit",
+  "date_utc": "2026-05-06",
+  "classification": "Coulomb Gaussian branch current-head physics-clean audit, not promotable",
+  "purpose": "After re-establishing the scoped large-D1S repeat envelope, begin branch-local coverage expansion with the smallest non-fallback Coulomb Gaussian case.",
+  "scope": {
+    "case": "cr50_d1s_n08_icou_m5",
+    "profile": "stream4-fast-large-candidate",
+    "mode": "gpu-audit",
+    "capability_class": "coulomb-gaussian-icou-5",
+    "support_tier": "branch-specific-gpu-audit-required",
+    "force": "D1S",
+    "physics_variant": "small even-even zero-temperature Coulomb Gaussian icou=-5",
+    "reference": "audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/cpu-gogny",
+    "claim_boundary": "branch-specific audit evidence only"
+  },
+  "commands": {
+    "run": "python3 tools/gpu_serial_run.py --name hfb274-cr50-icou-m5-current -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_m5 --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb274_cr50_icou_m5_current_20260506 --timeout-sec 300 --sample-interval 1.0",
+    "promotion_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb14_cr50_coulomb_cpu_matrix_20260430/suite_summary.tsv --candidate-summary audit_runs/hfb274_cr50_icou_m5_current_20260506/suite_summary.tsv --case cr50_d1s_n08_icou_m5 --baseline-is-reference --residency-policy candidate-total-ceiling --max-candidate-transfer-mib 10.0 --min-speedup 1.0 --output metadata/hfb274_cr50_icou_m5_current_promotion_gate.tsv"
+  },
+  "artifacts": {
+    "run_root": "audit_runs/hfb274_cr50_icou_m5_current_20260506",
+    "suite_summary": "audit_runs/hfb274_cr50_icou_m5_current_20260506/suite_summary.tsv",
+    "promotion_gate": "metadata/hfb274_cr50_icou_m5_current_promotion_gate.tsv"
+  },
+  "run_result": {
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 7.7,
+    "rows": "29/29",
+    "row_status": 0,
+    "current_energy": -440.494273,
+    "reference_energy": -440.494273,
+    "energy_diff": 0.0,
+    "gpu_samples": 8,
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 75.0,
+    "gpu_mean_util_pct": 55.8,
+    "gpu_max_util_pct": 78,
+    "gpu_shape": "sustained",
+    "gpu_burst_count": 1,
+    "gpu_longest_idle_samples": 2,
+    "gpu_memory_min_mib": 3420,
+    "gpu_memory_max_mib": 3749,
+    "h2d_mib": 0.158,
+    "d2h_mib": 7.836,
+    "top_transfers": [
+      "D2H:densit.ro:0.7MiB/29x",
+      "D2H:densit.tau:0.7MiB/29x",
+      "D2H:densit.dro:0.7MiB/29x"
+    ]
+  },
+  "promotion_gate": {
+    "decision": "reject",
+    "capability_gate": "fail",
+    "physics_gate": "pass",
+    "residency_gate": "pass",
+    "performance_gate": "fail",
+    "telemetry_gate": "pass",
+    "speedup_vs_cpu_reference": 0.987,
+    "candidate_run_count": 1,
+    "candidate_sec_median": 7.7,
+    "direct_energy_diff": 0.0,
+    "final_observable_diff": 9.436008e-12,
+    "component_energy_diff": 0.0,
+    "candidate_transfer_mib": 7.994,
+    "reason": "unpromotable_support_tier=branch-specific-gpu-audit-required;speedup=0.987"
+  },
+  "interpretation": "The current head remains physics-clean for the smallest Coulomb Gaussian icou=-5 audit case, but it is not eligible for promotion because the planner classifies it as branch-specific audit-required and the GPU audit is slightly slower than the CPU reference. This preserves coverage evidence while keeping HFB-108 blocked.",
+  "next_steps": [
+    "Do not promote icou=-5 from this single audit.",
+    "If Coulomb promotion is pursued, define a branch-specific contract covering all Gaussian Coulomb branches and require repeated timing plus strict row/final/component evidence.",
+    "Continue with the remaining branch-local families only through explicit capability gates."
+  ],
+  "non_claims": [
+    "No HFB-108 completion.",
+    "No all-Gogny publication readiness.",
+    "No Coulomb default promotion.",
+    "No speedup claim.",
+    "No transfer reduction.",
+    "No small-D1S no-Coulomb repair."
+  ],
+  "validation": {
+    "marker_scan": "clean for CUDA Error, CUSOLVER Error, CUBLAS, fatal, NaN, Inf",
+    "json_validation": "passed",
+    "python_compile": "passed",
+    "planner_tests": "passed",
+    "validation_hygiene_tests": "passed",
+    "diff_check": "passed"
+  }
+}

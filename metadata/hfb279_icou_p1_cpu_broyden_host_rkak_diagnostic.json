@@ -1,0 +1,112 @@
+{
+  "issue": "HFB-279",
+  "title": "Classify Cr50 icou=1 CPU-Broyden plus host-produced rk/ak diagnostic",
+  "date_utc": "2026-05-06",
+  "classification": "Coulomb-substitution icou=1 host-rkak discriminator rejected; rk/ak device build is not the remaining row-tail owner",
+  "purpose": "After HFB-278 showed that CPU Broyden improves but does not repair the icou=1 row tail, disable rk/ak device construction while keeping CPU Broyden to test whether host-produced rk/ak moves the GPU-audit trajectory toward the current CPU reference.",
+  "scope": {
+    "case": "cr50_d1s_n08_icou_p1",
+    "profile": "stream4-fast-large-candidate",
+    "mode": "gpu-audit",
+    "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+    "claim_boundary": "diagnostic rejection evidence only",
+    "source_change": "none"
+  },
+  "commands": {
+    "temporary_manifest": "/tmp/hfb279_icou_p1_cpu_broyden_cpu_rkak_manifest.json",
+    "dry_run": "python3 tools/gogny_truth_set.py --manifest /tmp/hfb279_icou_p1_cpu_broyden_cpu_rkak_manifest.json campaign --case cr50_d1s_n08_icou_p1 --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root /tmp/hfb279_icou_p1_cpu_broyden_cpu_rkak_plan --dry-run",
+    "gpu_run": "python3 tools/gpu_serial_run.py --name hfb279-cr50-icou-p1-cpu-broyden-cpu-rkak -- python3 tools/gogny_truth_set.py --manifest /tmp/hfb279_icou_p1_cpu_broyden_cpu_rkak_manifest.json campaign --case cr50_d1s_n08_icou_p1 --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb279_cr50_icou_p1_cpu_broyden_cpu_rkak_20260506 --timeout-sec 300 --sample-interval 1.0",
+    "promotion_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb279_cr50_icou_p1_cpu_broyden_cpu_rkak_20260506/suite_summary.tsv --case cr50_d1s_n08_icou_p1 --baseline-is-reference --residency-policy candidate-total-ceiling --max-candidate-transfer-mib 30.0 --min-speedup 1.0 --output metadata/hfb279_cr50_icou_p1_cpu_broyden_cpu_rkak_gate.tsv"
+  },
+  "artifacts": {
+    "run_root": "audit_runs/hfb279_cr50_icou_p1_cpu_broyden_cpu_rkak_20260506",
+    "campaign_plan": "audit_runs/hfb279_cr50_icou_p1_cpu_broyden_cpu_rkak_20260506/campaign_plan.tsv",
+    "suite_summary": "audit_runs/hfb279_cr50_icou_p1_cpu_broyden_cpu_rkak_20260506/suite_summary.tsv",
+    "case_summary": "audit_runs/hfb279_cr50_icou_p1_cpu_broyden_cpu_rkak_20260506/gpu-audit/cr50_d1s_n08_icou_p1/summary.tsv",
+    "transfer_summary": "audit_runs/hfb279_cr50_icou_p1_cpu_broyden_cpu_rkak_20260506/gpu-audit/cr50_d1s_n08_icou_p1/transfer_summary.tsv",
+    "promotion_gate": "metadata/hfb279_cr50_icou_p1_cpu_broyden_cpu_rkak_gate.tsv"
+  },
+  "planner": {
+    "capability_class": "coulomb-substitution-icou1",
+    "support_tier": "branch-specific-gpu-audit-required",
+    "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+    "extra_env": {
+      "HFBTHO_GOGNY_GPU_BROYDEN": "0",
+      "HFBTHO_HFBDIAG_BATCH_STREAMS": "4",
+      "HFBTHO_RKAK_DEVICE_BUILD": "0"
+    },
+    "note": "manifest override"
+  },
+  "run_result": {
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 20.3,
+    "rows": "41/100",
+    "row_status": 1,
+    "current_energy": -431.951492,
+    "reference_energy": -431.951492,
+    "energy_diff": 0.0,
+    "gpu_shape": "bursty",
+    "gpu_active10_pct": 60.0,
+    "gpu_mean_util_pct": 41.0,
+    "gpu_max_util_pct": 82,
+    "gpu_min_mem_mib": 3435,
+    "gpu_max_mem_mib": 3644,
+    "h2d_mib": 1.747,
+    "d2h_mib": 12.648,
+    "total_transfer_mib": 14.395,
+    "top_transfers": [
+      "H2D:gamdel.brin_cpu_mix:1.6MiB/40x",
+      "D2H:gamdel.brout_cpu_mix:1.6MiB/39x",
+      "D2H:densit.ro:1.0MiB/41x"
+    ],
+    "steady_residency": "field_path=device, pack_fallback=no, brout_d2h_for_cpu_mix=yes, brin_h2d_after_cpu_mix=yes, broyden=cpu",
+    "rkak_interpretation": "HFBTHO_RKAK_DEVICE_BUILD=0 disables device-side rk/ak construction, but the device field path still synchronizes host-produced rk/ak to device; residency therefore reports rkak=device because the consumer remains device-side."
+  },
+  "promotion_gate": {
+    "decision": "reject",
+    "capability_gate": "fail",
+    "physics_gate": "fail",
+    "residency_gate": "pass",
+    "performance_gate": "fail",
+    "telemetry_gate": "pass",
+    "speedup_vs_current_cpu": 0.901,
+    "final_observable_diff": 4.502681e-09,
+    "component_energy_diff": 0.0,
+    "candidate_transfer_mib": 14.395,
+    "reason": "direct_rows_mismatch:baseline=100,candidate=41;unpromotable_support_tier=branch-specific-gpu-audit-required;speedup=0.901"
+  },
+  "row_tail_localization": {
+    "cpu_reference_rows": 100,
+    "candidate_rows": 41,
+    "first_direct_row_diff_line": 41,
+    "cpu_row": "40B 0.00000000 0.20 -0.000 -431.951492 50.0 3.553 3.563 | -11.173 3.630 -14.404 4.168 | -12.326 -6.511",
+    "candidate_row": "39N 0.00000000 0.22 -0.000 -431.951492 50.0 3.553 3.563 | -11.173 3.630 -14.404 4.168 | -12.326 -6.511",
+    "cpu_tail": "95B, 96B, 97B, 98B, 98N",
+    "candidate_tail": "36B, 37B, 38B, 39B, 39N",
+    "interpretation": "Disabling rk/ak device construction while keeping CPU Broyden worsens the HFB-278 row tail from 64/100 to 41/100. The remaining split is therefore not repaired by host-produced rk/ak; device-built rk/ak was not the missing CPU-authority owner in the CPU-Broyden diagnostic."
+  },
+  "interpretation": "HFB-279 rejects the host-produced rk/ak hypothesis for icou=1. It remains solver-clean and final/component clean, but it moves away from the CPU row tail and is still slower than CPU. The next bounded discriminator should look at device-field versus host-field/source-pack authority or current-lambda/stop-state tracing, not at disabling rk/ak device construction as a repair path.",
+  "next_steps": [
+    "Do not pursue host-produced rk/ak as an icou=1 promotion repair.",
+    "If continuing localization, compare CPU-Broyden with a host-field/CPU-pack boundary or add a nonintrusive current-lambda/stop-state trace to separate field/source-pack ownership from convergence policy.",
+    "Keep HFB-108 blocked unless the publication envelope excludes this branch or a later issue restores strict rows and repeated timing with real residency/speed improvement."
+  ],
+  "non_claims": [
+    "No HFB-108 completion.",
+    "No all-Gogny publication readiness.",
+    "No positive Coulomb-substitution default promotion.",
+    "No strict-row repair.",
+    "No speedup claim.",
+    "No transfer reduction.",
+    "No solver arithmetic change."
+  ],
+  "validation": {
+    "promotion_gate": "passed as an expected rejection report",
+    "marker_scan": "passed",
+    "json_validation": "passed",
+    "planner_tests": "passed",
+    "validation_hygiene_tests": "passed",
+    "diff_check": "passed"
+  }
+}

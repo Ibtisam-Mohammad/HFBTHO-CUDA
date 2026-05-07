@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-254",
+  "title": "Repair stale Zr100 default reference catalog root",
+  "created_utc": "2026-05-06T18:41:49Z",
+  "classification": "validation_harness_reference_binding_repair",
+  "source_changes": [
+    "tools/gogny_reference_catalog.json"
+  ],
+  "problem": {
+    "summary": "The default reference catalog pointed zr100_n20_gogny_nocoul at an unavailable older CPU root, causing current Zr100 campaigns to report rows_physics_diff_status=no_reference even when a current-source HFB-245 CPU reference exists in the workspace.",
+    "risk": "Large-D1S Zr100 validation could lose row/reference evidence in suite_summary.tsv and require manual post-run comparison, weakening promotion-gate reproducibility."
+  },
+  "repair": {
+    "old_reference_root": "../audit_runs/gogny_truth_set_zr100_cpu_20260425/cpu-gogny",
+    "new_reference_root": "../audit_runs/hfb245_zr100_cpu_20260506/cpu-gogny",
+    "compare_rows": true,
+    "interpretation": "Future default-catalog Zr100 campaigns bind directly to the available current-source HFB-245 CPU reference."
+  },
+  "validation": {
+    "json": "passed: python3 -m json.tool tools/gogny_reference_catalog.json",
+    "dry_run": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --dry-run --output-root audit_runs/hfb254_zr100_reference_catalog_dryrun_20260506",
+      "reference_root": "audit_runs/hfb245_zr100_cpu_20260506/cpu-gogny",
+      "rows_policy": "compare",
+      "fallback_expected": false
+    },
+    "path_check": "passed: audit_runs/hfb245_zr100_cpu_20260506/cpu-gogny/zr100_n20_gogny_nocoul/thoout.dat exists after catalog resolution",
+    "gpu_validation": "not run; catalog-only validation-harness repair",
+    "build": "not run; no Fortran/CUDA source changes"
+  },
+  "claim_boundary": {
+    "accepted": true,
+    "new_physics_result": false,
+    "new_speedup_claim": false,
+    "default_promotion": false,
+    "hfb108_completion": false,
+    "publication_readiness": false,
+    "interpretation": "This removes a Zr100 reference-binding reproducibility gap for future large-D1S runs. It does not by itself promote any GPU path."
+  }
+}

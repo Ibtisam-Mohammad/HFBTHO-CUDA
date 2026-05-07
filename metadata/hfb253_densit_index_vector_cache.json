@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-253",
+  "title": "Cache unchanged density index vectors on device",
+  "created_utc": "2026-05-06T18:35:28Z",
+  "classification": "density_transfer_residency_cleanup",
+  "source_changes": [
+    "code/src/hfbtho_densit_gpu.f90"
+  ],
+  "problem": {
+    "summary": "After HFB-252 cached blocked_k0, compute_densit_gpu still uploaded ka and kd every density call even when the HFBdiag-published active quasiparticle ranges had not changed.",
+    "risk": "The repeated ka/kd H2D transfers are small, but they are another unnecessary hot-loop host-to-device bridge in the density producer."
+  },
+  "repair": {
+    "description": "Add saved rank-2 ka_cache and kd_cache arrays plus validity flags. The first density call uploads ka/kd as before; later calls upload only if the published arrays change shape or values.",
+    "safety": [
+      "The cache compares the full rank-2 ka(:,:) and kd(:,:) arrays, not only the total element count.",
+      "Any real HFBdiag update to active quasiparticle ranges still triggers a device upload before gpu_launch_densit.",
+      "No density arithmetic, normalization, field, Broyden, HFBdiag, or convergence policy is changed."
+    ]
+  },
+  "validation": {
+    "build": "passed: make -C code/src all USE_GPU=1 -B, with existing CUDA unused-variable warnings",
+    "smoke": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb253-cr50-densit-index-cache -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root data/outputs/reference_extracted/run_000005 --output-root audit_runs/hfb253_cr50_densit_index_cache_smoke_20260506 --timeout-sec 300 --sample-interval 0.5",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 36.6,
+      "energy_diff": 0,
+      "rows": "117/53",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 96.9,
+      "gpu_max_mem_mib": 3969,
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 31.470,
+      "densit_ka_transfer": "1 copy, 136 bytes",
+      "densit_kd_transfer": "1 copy, 136 bytes",
+      "densit_blocked_k0_transfer": "1 copy, 136 bytes"
+    },
+    "historical_transfer_context": [
+      "HFB-252 final smoke before ka/kd cache: densit.ka 73 copies / 0.009 MiB and densit.kd 73 copies / 0.009 MiB",
+      "HFB-245 Zr100 stream4: densit.ka 46 copies / 0.013 MiB and densit.kd 46 copies / 0.013 MiB",
+      "HFB-245 Sn120 stream4: densit.ka 94 copies / 0.027 MiB and densit.kd 94 copies / 0.027 MiB"
+    ],
+    "large_zr100_scoped_check": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb253-zr100-index-cache -- env HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stream4-fast-large-candidate --output-root audit_runs/hfb253_zr100_index_cache_20260506 --timeout-sec 900 --sample-interval 1.0",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 195.9,
+      "current_energy": -1096.280225,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 91.7,
+      "gpu_max_mem_mib": 5569,
+      "transfer_h2d_mib": 2.297,
+      "transfer_d2h_mib": 2.696,
+      "densit_ka_transfer": "1 copy",
+      "densit_kd_transfer": "1 copy",
+      "densit_blocked_k0_transfer": "1 copy",
+      "comparison_against_hfb245_cpu": {
+        "command": "python3 tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb245_zr100_cpu_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb253_zr100_index_cache_20260506/suite_summary.tsv",
+        "rows": "46/46",
+        "speedup": 2.886,
+        "delta_energy": -9.99999883788e-07
+      },
+      "final_observable_check": {
+        "command": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb245_zr100_cpu_20260506/cpu-gogny/zr100_n20_gogny_nocoul/thoout.dat --run gpu=audit_runs/hfb253_zr100_index_cache_20260506/gpu-large-device-expect-audit/zr100_n20_gogny_nocoul/thoout.dat",
+        "overall_max_abs_diff_vs_cpu": 1.0e-06,
+        "finite_range_components": "direct/exchange/total/pairing clean at printed precision",
+        "total_energy_diff": 1.0e-06
+      },
+      "caveat": "The campaign summary itself reports rows_physics_diff_status=no_reference because the default catalog entry points at an unavailable older Zr100 CPU root in this workspace. HFB-253 therefore uses direct comparison against the available HFB-245 CPU reference and is not a promotion-gate rerun."
+    },
+    "marker_scan": "No fatal/NaN/CUDA/cuSOLVER/cuBLAS markers were found in the HFB-253 smoke logs.",
+    "git_diff_check": "passed"
+  },
+  "claim_boundary": {
+    "accepted": true,
+    "new_physics_result": false,
+    "strict_row_repair": false,
+    "new_speedup_claim": false,
+    "default_promotion": false,
+    "hfb108_completion": false,
+    "publication_readiness": false,
+    "interpretation": "This is a small hot-loop H2D cleanup in the density producer. It does not address the dominant small-D1S density D2H mirrors, row-tail blocker, or full Gogny residency scope."
+  }
+}

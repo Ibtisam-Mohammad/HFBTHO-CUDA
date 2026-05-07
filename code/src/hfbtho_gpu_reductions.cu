@@ -2,6 +2,8 @@
 #include <stdio.h>
 #include <cmath>
 #include <cstdlib>
+#include <algorithm>
+#include <time.h>
 
 static double* d_last_bound_enb_cached = nullptr;
 static size_t d_last_bound_enb_size_cached = 0;
@@ -10,6 +12,402 @@ static size_t h_last_bound_enb_size_cached = 0;
 static bool last_bound_device_select_env_initialized = false;
 static bool last_bound_device_select_cached = false;
 static long long last_bound_copy_bytes = 0;
+
+static bool gpu_transfer_audit_enabled_c() {
+    const char* env = getenv("HFBTHO_GPU_TRANSFER_AUDIT");
+    if (env == nullptr || env[0] == '\0') return false;
+    char c = env[0];
+    return !(c == '0' || c == 'f' || c == 'F' || c == 'n' || c == 'N');
+}
+
+static double gpu_audit_seconds_now_c() {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec * 1.0e-9;
+}
+
+static void gpu_transfer_audit_print_c(const char* direction, const char* label,
+                                       size_t nbytes, double seconds) {
+    if (!gpu_transfer_audit_enabled_c()) return;
+    printf("[GPU_AUDIT] %s %s %zu bytes %10.6f s\n", direction, label, nbytes, seconds);
+    fflush(stdout);
+}
+
+static double* d_coulomb_cache_cou = nullptr;
+static double* d_coulomb_cache_vdhartree = nullptr;
+static int coulomb_cache_nghl = -1;
+static int coulomb_cache_epoch = -2147483647;
+static bool coulomb_cache_valid = false;
+static double* d_coulomb_vc_cached = nullptr;
+static int coulomb_vc_nghl = -1;
+static int coulomb_vc_nleg = -1;
+static int coulomb_vc_parity_flag = -1;
+static int coulomb_vc_source = 0;
+static bool coulomb_vc_valid = false;
+static double* d_coulomb_xleg_cached = nullptr;
+static double* d_coulomb_wleg_cached = nullptr;
+static int coulomb_leg_n = -1;
+
+static void gpu_coulomb_cache_ensure(int nghl) {
+    if (coulomb_cache_nghl == nghl && d_coulomb_cache_cou != nullptr && d_coulomb_cache_vdhartree != nullptr) {
+        return;
+    }
+    if (d_coulomb_cache_cou != nullptr) cudaFree(d_coulomb_cache_cou);
+    if (d_coulomb_cache_vdhartree != nullptr) cudaFree(d_coulomb_cache_vdhartree);
+    d_coulomb_cache_cou = nullptr;
+    d_coulomb_cache_vdhartree = nullptr;
+    coulomb_cache_nghl = nghl;
+    coulomb_cache_epoch = -2147483647;
+    coulomb_cache_valid = false;
+    cudaMalloc(&d_coulomb_cache_cou, (size_t)nghl * sizeof(double));
+    cudaMalloc(&d_coulomb_cache_vdhartree, (size_t)2 * nghl * sizeof(double));
+}
+
+static void gpu_coulomb_cache_sync_labeled(int nghl, const double* h_cou,
+                                           const double* h_vdhartree, int epoch,
+                                           const char* cou_label,
+                                           const char* vdhartree_label) {
+    gpu_coulomb_cache_ensure(nghl);
+    double copy_start = gpu_audit_seconds_now_c();
+    cudaMemcpy(d_coulomb_cache_cou, h_cou, (size_t)nghl * sizeof(double), cudaMemcpyHostToDevice);
+    gpu_transfer_audit_print_c("H2D", cou_label,
+                               (size_t)nghl * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
+    copy_start = gpu_audit_seconds_now_c();
+    cudaMemcpy(d_coulomb_cache_vdhartree, h_vdhartree, (size_t)2 * nghl * sizeof(double), cudaMemcpyHostToDevice);
+    gpu_transfer_audit_print_c("H2D", vdhartree_label,
+                               (size_t)2 * nghl * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
+    coulomb_cache_epoch = epoch;
+    coulomb_cache_valid = true;
+}
+
+static void gpu_coulomb_cache_sync_cou_only_labeled(int nghl, const double* h_cou,
+                                                    int epoch, const char* cou_label) {
+    gpu_coulomb_cache_ensure(nghl);
+    double copy_start = gpu_audit_seconds_now_c();
+    cudaMemcpy(d_coulomb_cache_cou, h_cou, (size_t)nghl * sizeof(double), cudaMemcpyHostToDevice);
+    gpu_transfer_audit_print_c("H2D", cou_label,
+                               (size_t)nghl * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
+    coulomb_cache_epoch = epoch;
+    coulomb_cache_valid = true;
+}
+
+extern "C" int gpu_coulomb_cache_is_valid(int nghl, int epoch) {
+    return (coulomb_cache_valid && coulomb_cache_nghl == nghl && coulomb_cache_epoch == epoch &&
+            d_coulomb_cache_cou != nullptr && d_coulomb_cache_vdhartree != nullptr) ? 1 : 0;
+}
+
+extern "C" const double* gpu_coulomb_cache_device_cou() {
+    return d_coulomb_cache_cou;
+}
+
+extern "C" const double* gpu_coulomb_cache_device_vdhartree() {
+    return d_coulomb_cache_vdhartree;
+}
+
+extern "C" void gpu_coulomb_cache_sync_expect(int nghl, const double* h_cou,
+                                              const double* h_vdhartree, int epoch) {
+    gpu_coulomb_cache_sync_labeled(nghl, h_cou, h_vdhartree, epoch,
+                                   "expect.coulomb.cou", "expect.coulomb.vdhartree");
+}
+
+extern "C" void gpu_coulomb_cache_sync_field(int nghl, const double* h_cou,
+                                             const double* h_vdhartree, int epoch) {
+    gpu_coulomb_cache_sync_labeled(nghl, h_cou, h_vdhartree, epoch,
+                                   "field.coulomb.cou", "field.coulomb.vdhartree");
+}
+
+extern "C" void gpu_coulomb_cache_sync_expect_cou_only(int nghl, const double* h_cou, int epoch) {
+    gpu_coulomb_cache_sync_cou_only_labeled(nghl, h_cou, epoch, "expect.coulomb.cou");
+}
+
+extern "C" void gpu_coulomb_cache_sync_field_cou_only(int nghl, const double* h_cou, int epoch) {
+    gpu_coulomb_cache_sync_cou_only_labeled(nghl, h_cou, epoch, "field.coulomb.cou");
+}
+
+__global__ void k_coulomb_vc_matvec(int nghl, const double* d_vc, const double* d_ro, double* d_cou) {
+    int row = blockIdx.x;
+    if (row >= nghl) return;
+
+    extern __shared__ double partial[];
+    int tid = threadIdx.x;
+    double sum = 0.0;
+    const double* d_ro_p = d_ro + nghl;
+    for (int col = tid; col < nghl; col += blockDim.x) {
+        sum += d_vc[row + col * nghl] * d_ro_p[col];
+    }
+    partial[tid] = sum;
+    __syncthreads();
+
+    for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+        if (tid < offset) {
+            partial[tid] += partial[tid + offset];
+        }
+        __syncthreads();
+    }
+    if (tid == 0) {
+        d_cou[row] = partial[0];
+    }
+}
+
+__device__ double gpu_besei0_scaled(double arg) {
+    const double one = 1.0;
+    const double one5 = 15.0;
+    const double rec15 = 6.6666666666666666666e-2;
+    const double two25 = 225.0;
+    const double xsmall = 5.55e-17;
+    const double p[15] = {
+        -5.2487866627945699800e-18, -1.5982226675653184646e-14,
+        -2.6843448573468483278e-11, -3.0517226450451067446e-08,
+        -2.5172644670688975051e-05, -1.5453977791786851041e-02,
+        -7.0935347449210549190e+00, -2.4125195876041896775e+03,
+        -5.9545626019847898221e+05, -1.0313066708737980747e+08,
+        -1.1912746104985237192e+10, -8.4925101247114157499e+11,
+        -3.2940087627407749166e+13, -5.5050369673018427753e+14,
+        -2.2335582639474375249e+15
+    };
+    const double q[5] = {
+        -3.7277560179962773046e+03, 6.5158506418655165707e+06,
+        -6.5626560740833869295e+09, 3.7604188704092954661e+12,
+        -9.7087946179594019126e+14
+    };
+    const double pp[8] = {
+        -3.9843750000000000000e-01, 2.9205384596336793945e+00,
+        -2.4708469169133954315e+00, 4.7914889422856814203e-01,
+        -3.7384991926068969150e-03, -2.6801520353328635310e-03,
+        9.9168777670983678974e-05, -2.1877128189032726730e-06
+    };
+    const double qq[7] = {
+        -3.1446690275135491500e+01, 8.5539563258012929600e+01,
+        -6.0228002066743340583e+01, 1.3982595353892851542e+01,
+        -1.1151759188741312645e+00, 3.2547697594819615062e-02,
+        -5.5194330231005480228e-04
+    };
+
+    double x = fabs(arg);
+    if (x < xsmall) {
+        return one;
+    }
+    if (x < one5) {
+        double xx = x * x;
+        double sump = p[0];
+        for (int i = 1; i < 15; ++i) {
+            sump = sump * xx + p[i];
+        }
+        xx = xx - two25;
+        double sumq = ((((xx + q[0]) * xx + q[1]) * xx + q[2]) * xx + q[3]) * xx + q[4];
+        return (sump / sumq) * exp(-x);
+    }
+
+    double xx = one / x - rec15;
+    double sump = ((((((pp[0] * xx + pp[1]) * xx + pp[2]) * xx + pp[3]) *
+                     xx + pp[4]) * xx + pp[5]) * xx + pp[6]) * xx + pp[7];
+    double sumq = ((((((xx + qq[0]) * xx + qq[1]) * xx + qq[2]) * xx + qq[3]) *
+                    xx + qq[4]) * xx + qq[5]) * xx + qq[6];
+    return (sump / sumq - pp[0]) / sqrt(x);
+}
+
+__global__ void k_coulomb_vc_build(int nghl, int nleg, int parity_flag, double chargee2,
+                                   const double* d_xleg, const double* d_wleg,
+                                   const double* d_fh, const double* d_fl,
+                                   const double* d_wdcor, double* d_vc) {
+    int i = blockIdx.y * blockDim.y + threadIdx.y;
+    int k = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= nghl || k > i) return;
+
+    const double pi = 3.141592653589793238462643383279502884;
+    const double bb = 50.0;
+    const double beta = 2.0;
+    const double alpha = 0.5;
+    const double fac1 = parity_flag ? 1.0 : 0.0;
+    const double fac2 = parity_flag ? 1.0 : 2.0;
+    const double f = chargee2 / sqrt(pi);
+
+    double r = d_fl[i];
+    double z = d_fh[i];
+    double r1 = d_fl[k];
+    double z1 = d_fh[k];
+    double rrr = 2.0 * r * r1;
+    double rr2 = (r - r1) * (r - r1);
+    double rz1 = rr2 + (z - z1) * (z - z1);
+    double rz2 = rr2 + (z + z1) * (z + z1);
+    double xx1 = 0.0;
+
+    for (int j = 0; j < nleg; ++j) {
+        double xleg = d_xleg[j];
+        double base = 1.0 - pow(xleg, beta);
+        double xx = pow(base, alpha);
+        double xxx = pow(base, alpha + 1.0);
+        double y1 = (xleg / (bb * xx)) * (xleg / (bb * xx));
+        double y2 = gpu_besei0_scaled(y1 * rrr);
+        xx1 += fac2 * d_wleg[j] * y2 * (exp(-rz1 * y1) + fac1 * exp(-rz2 * y1)) / xxx;
+    }
+
+    double vik = f * xx1 / bb;
+    d_vc[i + k * nghl] = vik * d_wdcor[k];
+    d_vc[k + i * nghl] = vik * d_wdcor[i];
+}
+
+__global__ void k_max_abs_diff(int n, const double* lhs, const double* rhs, double* block_max) {
+    extern __shared__ double partial[];
+    int tid = threadIdx.x;
+    int idx = blockIdx.x * blockDim.x + tid;
+    double local = 0.0;
+    for (int pos = idx; pos < n; pos += gridDim.x * blockDim.x) {
+        local = fmax(local, fabs(lhs[pos] - rhs[pos]));
+    }
+    partial[tid] = local;
+    __syncthreads();
+
+    for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+        if (tid < offset) {
+            partial[tid] = fmax(partial[tid], partial[tid + offset]);
+        }
+        __syncthreads();
+    }
+    if (tid == 0) {
+        block_max[blockIdx.x] = partial[0];
+    }
+}
+
+static void gpu_coulomb_legendre_sync(int nleg, const double* h_xleg, const double* h_wleg) {
+    if (coulomb_leg_n == nleg && d_coulomb_xleg_cached != nullptr && d_coulomb_wleg_cached != nullptr) {
+        return;
+    }
+    if (d_coulomb_xleg_cached != nullptr) cudaFree(d_coulomb_xleg_cached);
+    if (d_coulomb_wleg_cached != nullptr) cudaFree(d_coulomb_wleg_cached);
+    d_coulomb_xleg_cached = nullptr;
+    d_coulomb_wleg_cached = nullptr;
+    coulomb_leg_n = nleg;
+    size_t bytes = (size_t)nleg * sizeof(double);
+    cudaMalloc(&d_coulomb_xleg_cached, bytes);
+    cudaMalloc(&d_coulomb_wleg_cached, bytes);
+    double copy_start = gpu_audit_seconds_now_c();
+    cudaMemcpy(d_coulomb_xleg_cached, h_xleg, bytes, cudaMemcpyHostToDevice);
+    gpu_transfer_audit_print_c("H2D", "coulomb.xleg_cache", bytes,
+                               gpu_audit_seconds_now_c() - copy_start);
+    copy_start = gpu_audit_seconds_now_c();
+    cudaMemcpy(d_coulomb_wleg_cached, h_wleg, bytes, cudaMemcpyHostToDevice);
+    gpu_transfer_audit_print_c("H2D", "coulomb.wleg_cache", bytes,
+                               gpu_audit_seconds_now_c() - copy_start);
+}
+
+extern "C" void gpu_coulomb_vc_build_shadow_compare(int nghl, int nleg, int parity_flag,
+                                                     double chargee2, const double* h_xleg,
+                                                     const double* h_wleg, double* d_fh,
+                                                     double* d_fl, double* d_wdcor,
+                                                     const double* h_vc, double* out_vals) {
+    if (nghl <= 0 || nleg <= 0) {
+        out_vals[0] = -1.0;
+        return;
+    }
+    gpu_coulomb_legendre_sync(nleg, h_xleg, h_wleg);
+
+    size_t vc_bytes = (size_t)nghl * (size_t)nghl * sizeof(double);
+    double* d_vc_gpu = nullptr;
+    double* d_vc_cpu = nullptr;
+    cudaMalloc(&d_vc_gpu, vc_bytes);
+    cudaMalloc(&d_vc_cpu, vc_bytes);
+    cudaMemset(d_vc_gpu, 0, vc_bytes);
+    double copy_start = gpu_audit_seconds_now_c();
+    cudaMemcpy(d_vc_cpu, h_vc, vc_bytes, cudaMemcpyHostToDevice);
+    gpu_transfer_audit_print_c("H2D", "coulomb.vc_shadow_cpu", vc_bytes,
+                               gpu_audit_seconds_now_c() - copy_start);
+
+    dim3 threads2(16, 16);
+    dim3 blocks2((nghl + threads2.x - 1) / threads2.x,
+                 (nghl + threads2.y - 1) / threads2.y);
+    k_coulomb_vc_build<<<blocks2, threads2>>>(nghl, nleg, parity_flag, chargee2,
+                                              d_coulomb_xleg_cached, d_coulomb_wleg_cached,
+                                              d_fh, d_fl, d_wdcor, d_vc_gpu);
+    cudaDeviceSynchronize();
+
+    int n = nghl * nghl;
+    int threads = 256;
+    int blocks = std::min(4096, (n + threads - 1) / threads);
+    double* d_block_max = nullptr;
+    cudaMalloc(&d_block_max, (size_t)blocks * sizeof(double));
+    k_max_abs_diff<<<blocks, threads, threads * sizeof(double)>>>(n, d_vc_gpu, d_vc_cpu, d_block_max);
+    double* h_block_max = (double*)malloc((size_t)blocks * sizeof(double));
+    copy_start = gpu_audit_seconds_now_c();
+    cudaMemcpy(h_block_max, d_block_max, (size_t)blocks * sizeof(double), cudaMemcpyDeviceToHost);
+    gpu_transfer_audit_print_c("D2H", "coulomb.vc_shadow_diff_blocks",
+                               (size_t)blocks * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
+
+    double max_abs = 0.0;
+    for (int b = 0; b < blocks; ++b) {
+        max_abs = std::max(max_abs, h_block_max[b]);
+    }
+    out_vals[0] = max_abs;
+
+    free(h_block_max);
+    cudaFree(d_block_max);
+    cudaFree(d_vc_cpu);
+    cudaFree(d_vc_gpu);
+}
+
+extern "C" void gpu_coulomb_cache_compute_cou_from_vc(int nghl, const double* h_vc,
+                                                       double* d_ro, int epoch) {
+    gpu_coulomb_cache_ensure(nghl);
+    size_t vc_bytes = (size_t)nghl * (size_t)nghl * sizeof(double);
+    if (!coulomb_vc_valid || coulomb_vc_nghl != nghl || d_coulomb_vc_cached == nullptr) {
+        if (d_coulomb_vc_cached != nullptr) cudaFree(d_coulomb_vc_cached);
+        d_coulomb_vc_cached = nullptr;
+        cudaMalloc(&d_coulomb_vc_cached, vc_bytes);
+        double copy_start = gpu_audit_seconds_now_c();
+        cudaMemcpy(d_coulomb_vc_cached, h_vc, vc_bytes, cudaMemcpyHostToDevice);
+        gpu_transfer_audit_print_c("H2D", "coulomb.vc_cache", vc_bytes,
+                                   gpu_audit_seconds_now_c() - copy_start);
+        coulomb_vc_nghl = nghl;
+        coulomb_vc_nleg = -1;
+        coulomb_vc_parity_flag = -1;
+        coulomb_vc_source = 1;
+        coulomb_vc_valid = true;
+    }
+
+    int threads = 256;
+    k_coulomb_vc_matvec<<<nghl, threads, threads * sizeof(double)>>>(
+        nghl, d_coulomb_vc_cached, d_ro, d_coulomb_cache_cou);
+    cudaDeviceSynchronize();
+    coulomb_cache_epoch = epoch;
+    coulomb_cache_valid = true;
+}
+
+extern "C" void gpu_coulomb_cache_compute_cou_from_gpu_vc(int nghl, int nleg, int parity_flag,
+                                                           double chargee2, const double* h_xleg,
+                                                           const double* h_wleg, double* d_fh,
+                                                           double* d_fl, double* d_wdcor,
+                                                           double* d_ro, int epoch) {
+    gpu_coulomb_cache_ensure(nghl);
+    gpu_coulomb_legendre_sync(nleg, h_xleg, h_wleg);
+    size_t vc_bytes = (size_t)nghl * (size_t)nghl * sizeof(double);
+    if (!coulomb_vc_valid || coulomb_vc_nghl != nghl || coulomb_vc_nleg != nleg ||
+        coulomb_vc_parity_flag != parity_flag || coulomb_vc_source != 2 ||
+        d_coulomb_vc_cached == nullptr) {
+        if (d_coulomb_vc_cached != nullptr) cudaFree(d_coulomb_vc_cached);
+        d_coulomb_vc_cached = nullptr;
+        cudaMalloc(&d_coulomb_vc_cached, vc_bytes);
+        cudaMemset(d_coulomb_vc_cached, 0, vc_bytes);
+        dim3 threads2(16, 16);
+        dim3 blocks2((nghl + threads2.x - 1) / threads2.x,
+                     (nghl + threads2.y - 1) / threads2.y);
+        k_coulomb_vc_build<<<blocks2, threads2>>>(nghl, nleg, parity_flag, chargee2,
+                                                  d_coulomb_xleg_cached, d_coulomb_wleg_cached,
+                                                  d_fh, d_fl, d_wdcor, d_coulomb_vc_cached);
+        cudaDeviceSynchronize();
+        coulomb_vc_nghl = nghl;
+        coulomb_vc_nleg = nleg;
+        coulomb_vc_parity_flag = parity_flag;
+        coulomb_vc_source = 2;
+        coulomb_vc_valid = true;
+    }
+
+    int threads = 256;
+    k_coulomb_vc_matvec<<<nghl, threads, threads * sizeof(double)>>>(
+        nghl, d_coulomb_vc_cached, d_ro, d_coulomb_cache_cou);
+    cudaDeviceSynchronize();
+    coulomb_cache_epoch = epoch;
+    coulomb_cache_valid = true;
+}
 
 static int next_power_of_two_int(int value) {
     int out = 1;
@@ -487,6 +885,55 @@ __device__ inline void fill_multipole_qvals(double z, double rrr, int parity, co
     }
 }
 
+__global__ void k_expect_coulomb_ro_reductions(int nghl, const double* d_ro, const double* d_cou,
+                                               const double* d_vdhartree, const double* d_wdcor,
+                                               double cex, double cexpar, int icou, double* d_out) {
+    extern __shared__ double sdata[];
+    int tid = threadIdx.x;
+    int stride = blockDim.x * gridDim.x;
+    int idx = blockIdx.x * blockDim.x + tid;
+
+    double local[3] = {0.0, 0.0, 0.0};
+
+    for (int i = idx; i < nghl; i += stride) {
+        double rn = d_ro[i];
+        double rp = d_ro[i + nghl];
+        double rho0 = rn + rp;
+        double rho1 = rn - rp;
+        double whl = d_wdcor[i];
+
+        if (icou >= 1 || icou == -2) {
+            local[0] += 0.5 * d_cou[i] * rp * whl;
+        }
+        if (icou == 2 || icou == -3) {
+            local[1] -= cexpar * cex * pow(rp, 4.0 / 3.0) * whl;
+        }
+        if (d_vdhartree != nullptr) {
+            local[2] += 0.5 * d_vdhartree[i] * rho0 * whl + 0.5 * d_vdhartree[i + nghl] * rho1 * whl;
+        }
+    }
+
+    for (int j = 0; j < 3; ++j) {
+        sdata[j * blockDim.x + tid] = local[j];
+    }
+    __syncthreads();
+
+    for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+        if (tid < offset) {
+            for (int j = 0; j < 3; ++j) {
+                sdata[j * blockDim.x + tid] += sdata[j * blockDim.x + tid + offset];
+            }
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        for (int j = 0; j < 3; ++j) {
+            atomicAdd(&d_out[j], sdata[j * blockDim.x]);
+        }
+    }
+}
+
 __global__ void k_expect_multipole_reductions(int nghl, int lambda_max, int parity, const double* d_ro, const double* d_wdcor,
                                               const double* d_fh, const double* d_fl, const double* d_q_units, double* d_out) {
     extern __shared__ double sdata[];
@@ -894,12 +1341,6 @@ __global__ void k_select_nth_ascending_bitonic(int kl, int nth, int nsort, doubl
 }
 
 extern "C" {
-    static int compare_double_ascending(const void* a, const void* b) {
-        const double da = *(const double*)a;
-        const double db = *(const double*)b;
-        return (da > db) - (da < db);
-    }
-
     void gpu_reductions_scratch_finalize() {
         if (d_last_bound_enb_cached != nullptr) {
             cudaFree(d_last_bound_enb_cached);
@@ -993,7 +1434,9 @@ extern "C" {
         }
         last_bound_copy_bytes = (long long)kl * (long long)sizeof(double);
 
-        qsort(h_last_bound_enb_cached, (size_t)kl, sizeof(double), compare_double_ascending);
+        std::nth_element(h_last_bound_enb_cached,
+                         h_last_bound_enb_cached + (nth - 1),
+                         h_last_bound_enb_cached + kl);
         *out_val = h_last_bound_enb_cached[nth - 1];
     }
 
@@ -1140,6 +1583,131 @@ extern "C" {
         cudaDeviceSynchronize();
 
         cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
+
+        cudaFree(d_out);
+    }
+
+    void gpu_expect_coulomb_ro_reductions(int nghl, double* d_ro, const double* h_cou,
+                                          const double* h_vdhartree, double* d_wdcor,
+                                          double cex, double cexpar, int icou, double* out_vals) {
+        double* d_out;
+        double* d_cou = nullptr;
+        double* d_vdhartree = nullptr;
+
+        cudaMalloc(&d_out, 3 * sizeof(double));
+        cudaMalloc(&d_cou, (size_t)nghl * sizeof(double));
+        cudaMalloc(&d_vdhartree, (size_t)2 * nghl * sizeof(double));
+        cudaMemset(d_out, 0, 3 * sizeof(double));
+        double copy_start = gpu_audit_seconds_now_c();
+        cudaMemcpy(d_cou, h_cou, (size_t)nghl * sizeof(double), cudaMemcpyHostToDevice);
+        gpu_transfer_audit_print_c("H2D", "expect.coulomb.cou",
+                                   (size_t)nghl * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
+        copy_start = gpu_audit_seconds_now_c();
+        cudaMemcpy(d_vdhartree, h_vdhartree, (size_t)2 * nghl * sizeof(double), cudaMemcpyHostToDevice);
+        gpu_transfer_audit_print_c("H2D", "expect.coulomb.vdhartree",
+                                   (size_t)2 * nghl * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
+
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+
+        k_expect_coulomb_ro_reductions<<<blocks, threads, 3 * threads * sizeof(double)>>>(
+            nghl, d_ro, d_cou, d_vdhartree, d_wdcor, cex, cexpar, icou, d_out);
+        cudaDeviceSynchronize();
+
+        copy_start = gpu_audit_seconds_now_c();
+        cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
+        gpu_transfer_audit_print_c("D2H", "expect.coulomb.reductions",
+                                   3 * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
+
+        cudaFree(d_out);
+        cudaFree(d_cou);
+        cudaFree(d_vdhartree);
+    }
+
+    void gpu_expect_coulomb_ro_reductions_cached(int nghl, double* d_ro, const double* h_cou,
+                                                 const double* h_vdhartree, double* d_wdcor,
+                                                 double cex, double cexpar, int icou, int epoch,
+                                                 double* out_vals) {
+        double* d_out;
+
+        cudaMalloc(&d_out, 3 * sizeof(double));
+        cudaMemset(d_out, 0, 3 * sizeof(double));
+        gpu_coulomb_cache_sync_expect(nghl, h_cou, h_vdhartree, epoch);
+
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+
+        k_expect_coulomb_ro_reductions<<<blocks, threads, 3 * threads * sizeof(double)>>>(
+            nghl, d_ro, gpu_coulomb_cache_device_cou(), gpu_coulomb_cache_device_vdhartree(),
+            d_wdcor, cex, cexpar, icou, d_out);
+        cudaDeviceSynchronize();
+
+        double copy_start = gpu_audit_seconds_now_c();
+        cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
+        gpu_transfer_audit_print_c("D2H", "expect.coulomb.reductions",
+                                   3 * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
+
+        cudaFree(d_out);
+    }
+
+    void gpu_expect_coulomb_ro_reductions_cached_zero_hartree(int nghl, double* d_ro, const double* h_cou,
+                                                              double* d_wdcor, double cex, double cexpar,
+                                                              int icou, int epoch, double* out_vals) {
+        double* d_out;
+
+        cudaMalloc(&d_out, 3 * sizeof(double));
+        cudaMemset(d_out, 0, 3 * sizeof(double));
+        gpu_coulomb_cache_sync_expect_cou_only(nghl, h_cou, epoch);
+
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+
+        k_expect_coulomb_ro_reductions<<<blocks, threads, 3 * threads * sizeof(double)>>>(
+            nghl, d_ro, gpu_coulomb_cache_device_cou(), nullptr, d_wdcor, cex, cexpar, icou, d_out);
+        cudaDeviceSynchronize();
+
+        double copy_start = gpu_audit_seconds_now_c();
+        cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
+        gpu_transfer_audit_print_c("D2H", "expect.coulomb.reductions",
+                                   3 * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
+
+        cudaFree(d_out);
+    }
+
+    void gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree(int nghl, double* d_ro, double* d_wdcor,
+                                                                  double cex, double cexpar, int icou,
+                                                                  int epoch, double* out_vals) {
+        double* d_out;
+
+        cudaMalloc(&d_out, 3 * sizeof(double));
+        cudaMemset(d_out, 0, 3 * sizeof(double));
+        if (!gpu_coulomb_cache_is_valid(nghl, epoch)) {
+            printf("[GPU_FATAL] device Coulomb cache is not valid for expect epoch %d\n", epoch);
+            fflush(stdout);
+            cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
+            cudaFree(d_out);
+            return;
+        }
+
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+
+        k_expect_coulomb_ro_reductions<<<blocks, threads, 3 * threads * sizeof(double)>>>(
+            nghl, d_ro, gpu_coulomb_cache_device_cou(), nullptr, d_wdcor, cex, cexpar, icou, d_out);
+        cudaDeviceSynchronize();
+
+        double copy_start = gpu_audit_seconds_now_c();
+        cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
+        gpu_transfer_audit_print_c("D2H", "expect.coulomb.reductions",
+                                   3 * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
 
         cudaFree(d_out);
     }

@@ -144,6 +144,77 @@ Module HFBTHO_GPU
              Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         End Subroutine gpu_launch_field_skyrme
 
+        Subroutine gpu_launch_field_skyrme_with_coulomb(nghl, d_scalars, d_ro, d_tau, d_dro, d_dj, d_aka, &
+             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, h_cou, h_vdhartree, coex, icou, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_launch_field_skyrme_with_coulomb")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, icou
+             Type(C_Ptr), Value :: d_scalars
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+             Real(C_Double), Intent(In) :: h_cou(*), h_vdhartree(*)
+             Real(C_Double), Value :: coex
+             Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Subroutine gpu_launch_field_skyrme_with_coulomb
+
+        Subroutine gpu_launch_field_skyrme_with_coulomb_cached(nghl, d_scalars, d_ro, d_tau, d_dro, d_dj, d_aka, &
+             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, h_cou, h_vdhartree, coex, icou, epoch, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_launch_field_skyrme_with_coulomb_cached")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, icou, epoch
+             Type(C_Ptr), Value :: d_scalars
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+             Real(C_Double), Intent(In) :: h_cou(*), h_vdhartree(*)
+             Real(C_Double), Value :: coex
+             Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Subroutine gpu_launch_field_skyrme_with_coulomb_cached
+
+        Subroutine gpu_launch_field_skyrme_with_coulomb_cached_zero_hartree(nghl, d_scalars, d_ro, d_tau, d_dro, d_dj, d_aka, &
+             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, h_cou, coex, icou, epoch, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_launch_field_skyrme_with_coulomb_cached_zero_hartree")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, icou, epoch
+             Type(C_Ptr), Value :: d_scalars
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+             Real(C_Double), Intent(In) :: h_cou(*)
+             Real(C_Double), Value :: coex
+             Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Subroutine gpu_launch_field_skyrme_with_coulomb_cached_zero_hartree
+
+        Subroutine gpu_launch_field_skyrme_with_device_coulomb_zero_hartree(nghl, d_scalars, d_ro, d_tau, d_dro, d_dj, d_aka, &
+             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, coex, icou, epoch, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_launch_field_skyrme_with_device_coulomb_zero_hartree")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, icou, epoch
+             Type(C_Ptr), Value :: d_scalars
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+             Real(C_Double), Value :: coex
+             Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+             Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+             Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Subroutine gpu_launch_field_skyrme_with_device_coulomb_zero_hartree
+
         Subroutine gpu_launch_pack_skyrme(nghl, nbx, nhhdim, brout_size, qhla_stride, d_id, d_ia, d_ns, d_allibro, d_y, &
              d_QHLA, d_FI1R, d_FI1Z, d_FI2D, &
              d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
@@ -231,6 +302,72 @@ Module HFBTHO_GPU
              Real(C_Double), Value :: cdrho0, cdrho1, sigma
              Real(C_Double), Intent(Out) :: out_vals(*)
         End Subroutine gpu_expect_ro_scalar_reductions
+
+        Subroutine gpu_expect_coulomb_ro_reductions(nghl, d_ro, h_cou, h_vdhartree, d_wdcor, cex, cexpar, icou, out_vals) &
+             Bind(C, Name="gpu_expect_coulomb_ro_reductions")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, icou
+             Type(C_Ptr), Value :: d_ro, d_wdcor
+             Real(C_Double), Intent(In) :: h_cou(*), h_vdhartree(*)
+             Real(C_Double), Value :: cex, cexpar
+             Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_expect_coulomb_ro_reductions
+
+        Subroutine gpu_expect_coulomb_ro_reductions_cached(nghl, d_ro, h_cou, h_vdhartree, d_wdcor, cex, cexpar, &
+             icou, epoch, out_vals) Bind(C, Name="gpu_expect_coulomb_ro_reductions_cached")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, icou, epoch
+             Type(C_Ptr), Value :: d_ro, d_wdcor
+             Real(C_Double), Intent(In) :: h_cou(*), h_vdhartree(*)
+             Real(C_Double), Value :: cex, cexpar
+             Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_expect_coulomb_ro_reductions_cached
+
+        Subroutine gpu_expect_coulomb_ro_reductions_cached_zero_hartree(nghl, d_ro, h_cou, d_wdcor, cex, cexpar, &
+             icou, epoch, out_vals) Bind(C, Name="gpu_expect_coulomb_ro_reductions_cached_zero_hartree")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, icou, epoch
+             Type(C_Ptr), Value :: d_ro, d_wdcor
+             Real(C_Double), Intent(In) :: h_cou(*)
+             Real(C_Double), Value :: cex, cexpar
+             Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_expect_coulomb_ro_reductions_cached_zero_hartree
+
+        Subroutine gpu_coulomb_cache_compute_cou_from_vc(nghl, h_vc, d_ro, epoch) &
+             Bind(C, Name="gpu_coulomb_cache_compute_cou_from_vc")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, epoch
+             Real(C_Double), Intent(In) :: h_vc(*)
+             Type(C_Ptr), Value :: d_ro
+        End Subroutine gpu_coulomb_cache_compute_cou_from_vc
+
+        Subroutine gpu_coulomb_vc_build_shadow_compare(nghl, nleg, parity_flag, chargee2, h_xleg, h_wleg, &
+             d_fh, d_fl, d_wdcor, h_vc, out_vals) Bind(C, Name="gpu_coulomb_vc_build_shadow_compare")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, nleg, parity_flag
+             Real(C_Double), Value :: chargee2
+             Real(C_Double), Intent(In) :: h_xleg(*), h_wleg(*), h_vc(*)
+             Type(C_Ptr), Value :: d_fh, d_fl, d_wdcor
+             Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_coulomb_vc_build_shadow_compare
+
+        Subroutine gpu_coulomb_cache_compute_cou_from_gpu_vc(nghl, nleg, parity_flag, chargee2, h_xleg, h_wleg, &
+             d_fh, d_fl, d_wdcor, d_ro, epoch) Bind(C, Name="gpu_coulomb_cache_compute_cou_from_gpu_vc")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, nleg, parity_flag, epoch
+             Real(C_Double), Value :: chargee2
+             Real(C_Double), Intent(In) :: h_xleg(*), h_wleg(*)
+             Type(C_Ptr), Value :: d_fh, d_fl, d_wdcor, d_ro
+        End Subroutine gpu_coulomb_cache_compute_cou_from_gpu_vc
+
+        Subroutine gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree(nghl, d_ro, d_wdcor, cex, cexpar, &
+             icou, epoch, out_vals) Bind(C, Name="gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, icou, epoch
+             Type(C_Ptr), Value :: d_ro, d_wdcor
+             Real(C_Double), Value :: cex, cexpar
+             Real(C_Double), Intent(Out) :: out_vals(*)
+        End Subroutine gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree
 
         Subroutine gpu_expect_multipole_reductions(nghl, lambda_max, parity, d_ro, d_wdcor, d_fh, d_fl, h_q_units, out_vals) &
              Bind(C, Name="gpu_expect_multipole_reductions")

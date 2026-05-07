@@ -1,0 +1,87 @@
+{
+  "issue": "HFB-293",
+  "title": "Validate GPU-native positive-substitution Coulomb vc matrix construction in shadow mode",
+  "date_utc": "2026-05-07",
+  "classification": "GPU-built icou=2 Coulomb geometry matrix matches CPU vc to roundoff in a default-off shadow, but this is not yet a physics-path takeover or promotion",
+  "purpose": "Start resolving the HFB-291 one-time `vc` H2D blocker by porting the `coulom()` geometry-matrix construction itself to CUDA and comparing the GPU-built matrix against the CPU-published `vc` matrix before using it for physics.",
+  "scope": {
+    "case": "cr50_d1s_n08_icou_p2",
+    "mode": "gpu-audit",
+    "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+    "field_takeover_gate": "HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1",
+    "scalar_takeover_gate": "HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1",
+    "cache_gate": "HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1",
+    "zero_hartree_gate": "HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1",
+    "device_coulomb_gate": "HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB=1",
+    "vc_shadow_gate": "HFBTHO_HFB293_ICOUP2_VC_SHADOW=1",
+    "claim_boundary": "default-off same-input vc geometry shadow for Cr50 D1S icou=2 only",
+    "default_path_impact": "none"
+  },
+  "source_paths_changed": [
+    "code/src/hfbtho_gpu_reductions.cu",
+    "code/src/hfbtho_gpu_bridge.f90",
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_utilities.f90"
+  ],
+  "source_changes": [
+    "Adds a CUDA `k_coulomb_vc_build` kernel that mirrors `coulom()` for `nleg > 0`, including the parity factors, Legendre transform, `fh/fl/wdcor` geometry factors, and the exponentially scaled Bessel `I0` approximation.",
+    "Adds `gpu_coulomb_vc_build_shadow_compare`, which builds a device `vc`, copies the CPU `vc` only for diagnostic comparison, reduces the max absolute matrix difference on device, and returns a compact scalar.",
+    "Adds default-off `HFBTHO_HFB293_ICOUP2_VC_SHADOW=1`, honored only inside the HFB-291 device-Coulomb path, printing `[HFB293_VC_SHADOW]` once per run without feeding the GPU-built `vc` into physics."
+  ],
+  "commands": {
+    "build": "/usr/bin/time -f 'HFB293_BUILD_WALL_SEC %e' make -C code/src all USE_GPU=1",
+    "shadow_run": "/usr/bin/time -f 'HFB293_GPU_VC_SHADOW_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb293-cr50-icou-p2-vc-shadow -- env HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1 HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1 HFBTHO_HFB288_ICOUP2_RO_MIRROR=1 HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1 HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1 HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB=1 HFBTHO_HFB293_ICOUP2_VC_SHADOW=1 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb293_cr50_icou_p2_vc_shadow_20260507 --timeout-sec 300",
+    "cpu_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb293_cr50_icou_p2_vc_shadow_20260507/suite_summary.tsv --case cr50_d1s_n08_icou_p2 --baseline-is-reference --residency-policy none --min-speedup 0.0 --output metadata/hfb293_cr50_icou_p2_vc_shadow_cpu_gate.tsv",
+    "marker_scan": "rg -ni \"cuda error|cusolver error|cublas|fatal|nan|infinity|\\binf\\b|GPU_FATAL\" audit_runs/hfb293_cr50_icou_p2_vc_shadow_20260507/gpu-audit/cr50_d1s_n08_icou_p2/run.log audit_runs/hfb293_cr50_icou_p2_vc_shadow_20260507/gpu-audit/cr50_d1s_n08_icou_p2/stderr.log"
+  },
+  "artifacts": {
+    "suite_summary": "audit_runs/hfb293_cr50_icou_p2_vc_shadow_20260507/suite_summary.tsv",
+    "run_dir": "audit_runs/hfb293_cr50_icou_p2_vc_shadow_20260507/gpu-audit/cr50_d1s_n08_icou_p2",
+    "transfer_summary": "audit_runs/hfb293_cr50_icou_p2_vc_shadow_20260507/gpu-audit/cr50_d1s_n08_icou_p2/transfer_summary.tsv",
+    "cpu_gate": "metadata/hfb293_cr50_icou_p2_vc_shadow_cpu_gate.tsv"
+  },
+  "validation_result": {
+    "build_wall_sec": 46.98,
+    "run_wall_sec": 18.83,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 16.0,
+    "rows": "26/26",
+    "row_status": 0,
+    "energy_diff": 0.0,
+    "final_observable_max_abs_diff_vs_cpu": 8.188863e-10,
+    "component_energy_max_abs_diff_vs_cpu": 0.0,
+    "vc_shadow_max_abs": 1.42109e-14,
+    "gpu_shape": "bursty",
+    "gpu_active10_pct": 37.5,
+    "gpu_mem_max_mib": 3691,
+    "transfer_mib": {
+      "h2d": 39.234,
+      "d2h": 0.617,
+      "total": 39.851
+    },
+    "marker_scan": "clean"
+  },
+  "transfer_findings": {
+    "diagnostic_only_labels": [
+      "H2D:coulomb.vc_shadow_cpu:19.531 MiB/1x",
+      "D2H:coulomb.vc_shadow_diff_blocks:0.031 MiB/1x"
+    ],
+    "still_present_labels": [
+      "H2D:coulomb.vc_cache:19.531 MiB/1x from the HFB-291 physics path remains because HFB-293 does not yet feed GPU-built vc into the matvec."
+    ],
+    "interpretation": "The GPU geometry builder is numerically ready for a guarded takeover experiment, but this shadow intentionally doubles the `vc` matrix traffic for comparison and is not a performance path."
+  },
+  "decision": {
+    "accepted": [
+      "Keep `HFBTHO_HFB293_ICOUP2_VC_SHADOW=1` as same-input evidence that CUDA can reproduce the CPU positive-substitution Coulomb `vc` matrix for Cr50 D1S icou=2 to roundoff.",
+      "Use HFB-293 as the prerequisite for the next default-off producer takeover, where GPU-built `vc` should feed `k_coulomb_vc_matvec` without copying CPU `vc`."
+    ],
+    "not_accepted": [
+      "Do not claim speedup.",
+      "Do not claim transfer reduction.",
+      "Do not claim default promotion or publication readiness.",
+      "Do not generalize beyond the Cr50 D1S `icou=2`, `nleg > 0` shadow until additional positive-Coulomb references pass."
+    ]
+  },
+  "next_owner": "Add a default-off HFB-294 GPU-vc takeover that reuses the HFB-293-built device matrix for `cou = vc * ro(:,2)` and removes `H2D:coulomb.vc_cache`, then validate under the HFB-292 total-transfer-aware gate."
+}

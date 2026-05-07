@@ -1,0 +1,124 @@
+{
+  "issue": "HFB-291",
+  "title": "Move positive-substitution direct Coulomb matvec to device and classify the one-time vc residency tradeoff",
+  "date_utc": "2026-05-07",
+  "classification": "icou=2 device direct-Coulomb producer is physics-clean and removes iterative ro D2H/cou H2D for the narrow Cr50 D1S envelope, but one-time vc residency makes total transfer much larger and the run remains slower than CPU, so this is not promotion-ready",
+  "purpose": "Continue from HFB-290 by replacing the remaining host-produced direct Coulomb potential `cou = vc * ro(:,2)` in the positive-substitution branch with a guarded device matvec that consumes resident `ro` and feeds the existing device Coulomb cache.",
+  "scope": {
+    "case": "cr50_d1s_n08_icou_p2",
+    "mode": "gpu-audit",
+    "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+    "field_takeover_gate": "HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1",
+    "scalar_takeover_gate": "HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1",
+    "reduced_mirror_gate": "HFBTHO_HFB288_ICOUP2_RO_MIRROR=1",
+    "cache_gate": "HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1",
+    "zero_hartree_gate": "HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1",
+    "device_coulomb_gate": "HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB=1",
+    "claim_boundary": "default-off Cr50 D1S icou=2 device direct-Coulomb producer evidence only",
+    "default_path_impact": "none"
+  },
+  "source_paths_changed": [
+    "code/src/hfbtho_gpu_reductions.cu",
+    "code/src/hfbtho_gpu_field.cu",
+    "code/src/hfbtho_gpu_bridge.f90",
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_utilities.f90"
+  ],
+  "source_changes": [
+    "Adds a CUDA `vc * ro_p` matvec producer that writes the direct Coulomb potential into the shared Coulomb cache from resident `ro`.",
+    "Caches the CPU-built `vc` matrix on device once per `nghl` and audits the one-time H2D as `coulomb.vc_cache`.",
+    "Adds GPU expect and field wrappers that consume resident cached `cou` with zero direct-Hartree, avoiding repeated host `cou` uploads.",
+    "Extends `coulom()` with a matrix-only mode so the CPU can still build the published HFBTHO Coulomb geometry matrix without performing the per-iteration host matvec.",
+    "Adds default-off `HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB=1`, honored only with the HFB-290 zero-Hartree cache path and `nleg >= 0`; field consumption starts at iteration 2 because iteration 1 still uses the conservative host-`cou` bootstrap before the scalar expect takeover is active."
+  ],
+  "commands": {
+    "build": "/usr/bin/time -f 'HFB291_REBUILD_WALL_SEC %e' make -C code/src all USE_GPU=1",
+    "rejected_pre_fix_run": "/usr/bin/time -f 'HFB291_GPU_ICOUP2_DEVICE_COULOMB_RO_NONE_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb291-cr50-icou-p2-device-coulomb-ro-none -- env HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1 HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1 HFBTHO_HFB288_ICOUP2_RO_MIRROR=1 HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1 HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1 HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB=1 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb291_cr50_icou_p2_device_coulomb_ro_none_20260507 --timeout-sec 300",
+    "accepted_rerun": "/usr/bin/time -f 'HFB291_GPU_ICOUP2_DEVICE_COULOMB_RO_NONE_RERUN_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb291-cr50-icou-p2-device-coulomb-ro-none-rerun -- env HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1 HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1 HFBTHO_HFB288_ICOUP2_RO_MIRROR=1 HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1 HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1 HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB=1 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb291_cr50_icou_p2_device_coulomb_ro_none_rerun_20260507 --timeout-sec 300",
+    "cpu_compare": "python3 tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb291_cr50_icou_p2_device_coulomb_ro_none_rerun_20260507/suite_summary.tsv",
+    "hfb290_compare": "python3 tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb290_cr50_icou_p2_zero_hartree_cache_ro_mirror_20260507/suite_summary.tsv --candidate-summary audit_runs/hfb291_cr50_icou_p2_device_coulomb_ro_none_rerun_20260507/suite_summary.tsv",
+    "cpu_promotion_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb291_cr50_icou_p2_device_coulomb_ro_none_rerun_20260507/suite_summary.tsv --case cr50_d1s_n08_icou_p2 --baseline-is-reference --residency-policy none --min-speedup 0.0 --output metadata/hfb291_cr50_icou_p2_device_coulomb_ro_none_cpu_gate.tsv",
+    "hfb290_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb290_cr50_icou_p2_zero_hartree_cache_ro_mirror_20260507/suite_summary.tsv --candidate-summary audit_runs/hfb291_cr50_icou_p2_device_coulomb_ro_none_rerun_20260507/suite_summary.tsv --case cr50_d1s_n08_icou_p2 --residency-policy d2h-reduction --min-speedup 0.0 --output metadata/hfb291_cr50_icou_p2_device_coulomb_vs_hfb290_gate.tsv",
+    "marker_scan": "rg -ni \"cuda error|cusolver error|cublas|fatal|nan|infinity|\\binf\\b|GPU_FATAL\" audit_runs/hfb291_cr50_icou_p2_device_coulomb_ro_none_rerun_20260507/gpu-audit/cr50_d1s_n08_icou_p2/run.log audit_runs/hfb291_cr50_icou_p2_device_coulomb_ro_none_rerun_20260507/gpu-audit/cr50_d1s_n08_icou_p2/stderr.log"
+  },
+  "artifacts": {
+    "accepted_suite_summary": "audit_runs/hfb291_cr50_icou_p2_device_coulomb_ro_none_rerun_20260507/suite_summary.tsv",
+    "accepted_run_dir": "audit_runs/hfb291_cr50_icou_p2_device_coulomb_ro_none_rerun_20260507/gpu-audit/cr50_d1s_n08_icou_p2",
+    "accepted_transfer_summary": "audit_runs/hfb291_cr50_icou_p2_device_coulomb_ro_none_rerun_20260507/gpu-audit/cr50_d1s_n08_icou_p2/transfer_summary.tsv",
+    "rejected_pre_fix_run_dir": "audit_runs/hfb291_cr50_icou_p2_device_coulomb_ro_none_20260507/gpu-audit/cr50_d1s_n08_icou_p2",
+    "cpu_gate": "metadata/hfb291_cr50_icou_p2_device_coulomb_ro_none_cpu_gate.tsv",
+    "hfb290_gate": "metadata/hfb291_cr50_icou_p2_device_coulomb_vs_hfb290_gate.tsv"
+  },
+  "pre_fix_rejection": {
+    "reason": "The first HFB-291 run allowed field iteration 1 to request a device Coulomb cache before expect had populated it. The run printed `[GPU_FATAL] device Coulomb cache is not valid for field epoch 1` and failed strict rows as `46/26`; it is rejected and not used as physics evidence.",
+    "fix": "Restrict HFB-291 field-side device-cou consumption to `iiter > 1`, leaving iteration 1 on the HFB-290 host-cou bootstrap path."
+  },
+  "validation_result": {
+    "build_wall_sec": 26.11,
+    "run_wall_sec": 17.91,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 15.3,
+    "rows": "26/26",
+    "row_status": 0,
+    "energy_diff": 0.0,
+    "final_observable_max_abs_diff_vs_cpu": 7.190692e-10,
+    "component_energy_max_abs_diff_vs_cpu": 0.0,
+    "gpu_shape": "bursty",
+    "gpu_active10_pct": 53.3,
+    "gpu_max_util_pct": 78.0,
+    "gpu_mem_max_mib": 3682,
+    "transfer_mib": {
+      "h2d": 19.701,
+      "d2h": 0.586,
+      "total": 20.287
+    },
+    "marker_scan": "clean"
+  },
+  "transfer_findings": {
+    "hfb290_transfer_mib": {
+      "h2d": 0.463,
+      "d2h": 1.172,
+      "total": 1.635
+    },
+    "d2h_reduction_vs_hfb290_mib": 0.586,
+    "d2h_reduction_vs_hfb290_pct": 50.0,
+    "h2d_increase_vs_hfb290_mib": 19.238,
+    "top_transfer_labels": [
+      "H2D:coulomb.vc_cache:19.531 MiB/1x",
+      "D2H:densit.ro:0.049 MiB/2x",
+      "D2H:densit.tau:0.049 MiB/2x"
+    ],
+    "eliminated_hot_labels": [
+      "D2H:densit.ro:0.635 MiB/26x from HFB-290 is reduced to final/reporting-only 0.049 MiB/2x",
+      "H2D:expect.coulomb.cou:0.293 MiB/24x is eliminated",
+      "H2D:field.coulomb.cou remains only as the iteration-1 bootstrap 0.012 MiB/1x"
+    ],
+    "interpretation": "The hot-loop source ownership is improved: repeated CPU coulom() consumption of mirrored ro is removed. The one-time `vc` matrix H2D dominates total transfer for this small case, so this implementation is a useful source-owner proof but a bad transfer promotion candidate unless the matrix can be generated on device or amortized over larger cases."
+  },
+  "promotion_gate_results": {
+    "vs_cpu": "reject: physics gate passes, telemetry passes, but support tier is manual-run and speedup is 0.739",
+    "vs_hfb290": "reject for promotion: physics, D2H-reduction, performance, and telemetry gates pass, but support tier is manual-run and total transfer increases from 1.635 MiB to 20.287 MiB because the gate does not currently penalize H2D increases under a D2H-only policy"
+  },
+  "decision": {
+    "accepted": [
+      "Keep `HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB=1` as default-off evidence that the positive-substitution direct Coulomb potential can be produced from resident `ro` on device while preserving CPU rows/final/components for Cr50 D1S icou=2.",
+      "Treat HFB-291 as a source-ownership proof and D2H-hot-loop reduction, not as a promotion or transfer-performance solution."
+    ],
+    "not_accepted": [
+      "Do not default-promote icou=2.",
+      "Do not claim CPU speedup.",
+      "Do not claim transfer promotion because the one-time `vc` H2D dominates total transfer.",
+      "Do not generalize to icou=1, Coulomb-Gaussian branches, non-D1S forces, constraints, blocking, finite temperature, restart/READ, projection, or fission."
+    ],
+    "next_owner": "Decide between a GPU-native `vc` construction kernel or a policy that accepts persistent `vc` residency only for cases where repeated timing and total-transfer gates prove amortization. Add an H2D-aware residency gate before considering any HFB-291-like promotion."
+  },
+  "non_claims": [
+    "No default behavior change.",
+    "No CPU-speedup claim.",
+    "No total-transfer reduction.",
+    "No icou=2 publication promotion.",
+    "No icou=1 repair.",
+    "No HFB-108 completion.",
+    "No all-Gogny publication readiness."
+  ]
+}

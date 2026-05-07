@@ -1,0 +1,121 @@
+{
+  "issue": "HFB-289",
+  "title": "Share positive-Coulomb device scratch inputs between expect and field for guarded icou=2 takeover",
+  "date_utc": "2026-05-06",
+  "classification": "icou=2 per-iteration cou/vDHartree device cache removes duplicate field-side Coulomb H2D after expect refresh, preserving physics and reducing H2D, but it remains default-off, Cr50-only, slower than CPU, and not full Coulomb residency",
+  "purpose": "Continue from HFB-288 by testing the next narrow transfer hypothesis: the host-computed Coulomb direct potential and direct-Hartree arrays are the same physical inputs for the GPU expect scalar reductions and the immediately following GPU field producer, so a guarded per-iteration device cache should remove duplicate field-side H2D without changing physics.",
+  "scope": {
+    "case": "cr50_d1s_n08_icou_p2",
+    "mode": "gpu-audit",
+    "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+    "field_takeover_gate": "HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1",
+    "scalar_takeover_gate": "HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1",
+    "reduced_mirror_gate": "HFBTHO_HFB288_ICOUP2_RO_MIRROR=1",
+    "cache_gate": "HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1",
+    "claim_boundary": "default-off Cr50 D1S icou=2 H2D de-duplication evidence only",
+    "default_path_impact": "none"
+  },
+  "source_paths_changed": [
+    "code/src/hfbtho_gpu_reductions.cu",
+    "code/src/hfbtho_gpu_field.cu",
+    "code/src/hfbtho_gpu_bridge.f90",
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_utilities.f90"
+  ],
+  "source_changes": [
+    "Adds a CUDA-side per-iteration Coulomb cache for `cou` and `vDHartree`, owned in the reductions translation unit and shared with the field translation unit through C-linkage accessors.",
+    "Adds cached GPU expect and field wrappers. The expect wrapper refreshes the cache for the current solver iteration epoch; the field wrapper reuses the cache only when the `nghl` and epoch match, otherwise it falls back to a field-labeled upload.",
+    "Adds default-off `HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1`, honored only when the HFB-288 field takeover path is active.",
+    "Preserves the HFB-288 physics envelope and leaves all default behavior unchanged."
+  ],
+  "commands": {
+    "build": "/usr/bin/time -f 'HFB289_BUILD_WALL_SEC %e' make -C code/src all USE_GPU=1",
+    "cache_run": "/usr/bin/time -f 'HFB289_GPU_ICOUP2_COULOMB_CACHE_RO_MIRROR_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb289-cr50-icou-p2-coulomb-cache-ro-mirror -- env HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1 HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1 HFBTHO_HFB288_ICOUP2_RO_MIRROR=1 HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb289_cr50_icou_p2_coulomb_cache_ro_mirror_20260506 --timeout-sec 300",
+    "cpu_compare": "python3 tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb289_cr50_icou_p2_coulomb_cache_ro_mirror_20260506/suite_summary.tsv",
+    "hfb288_ro_compare": "python3 tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb288_cr50_icou_p2_field_takeover_ro_mirror_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb289_cr50_icou_p2_coulomb_cache_ro_mirror_20260506/suite_summary.tsv",
+    "cpu_promotion_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb289_cr50_icou_p2_coulomb_cache_ro_mirror_20260506/suite_summary.tsv --case cr50_d1s_n08_icou_p2 --baseline-is-reference --residency-policy none --min-speedup 0.0 --output metadata/hfb289_cr50_icou_p2_coulomb_cache_ro_mirror_cpu_gate.tsv",
+    "hfb288_ro_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb288_cr50_icou_p2_field_takeover_ro_mirror_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb289_cr50_icou_p2_coulomb_cache_ro_mirror_20260506/suite_summary.tsv --case cr50_d1s_n08_icou_p2 --residency-policy d2h-reduction --min-speedup 0.0 --output metadata/hfb289_cr50_icou_p2_cache_vs_hfb288_ro_gate.tsv",
+    "marker_scan": "rg -ni \"cuda error|cusolver error|cublas|fatal|nan|infinity|\\binf\\b\" audit_runs/hfb289_cr50_icou_p2_coulomb_cache_ro_mirror_20260506/gpu-audit/cr50_d1s_n08_icou_p2/run.log audit_runs/hfb289_cr50_icou_p2_coulomb_cache_ro_mirror_20260506/gpu-audit/cr50_d1s_n08_icou_p2/stderr.log"
+  },
+  "artifacts": {
+    "suite_summary": "audit_runs/hfb289_cr50_icou_p2_coulomb_cache_ro_mirror_20260506/suite_summary.tsv",
+    "run_dir": "audit_runs/hfb289_cr50_icou_p2_coulomb_cache_ro_mirror_20260506/gpu-audit/cr50_d1s_n08_icou_p2",
+    "transfer_summary": "audit_runs/hfb289_cr50_icou_p2_coulomb_cache_ro_mirror_20260506/gpu-audit/cr50_d1s_n08_icou_p2/transfer_summary.tsv",
+    "cpu_gate": "metadata/hfb289_cr50_icou_p2_coulomb_cache_ro_mirror_cpu_gate.tsv",
+    "hfb288_ro_gate": "metadata/hfb289_cr50_icou_p2_cache_vs_hfb288_ro_gate.tsv"
+  },
+  "validation_result": {
+    "build_wall_sec": 46.28,
+    "run_wall_sec": 18.39,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 15.7,
+    "rows": "26/26",
+    "row_status": 0,
+    "energy_diff": 0.0,
+    "final_observable_max_abs_diff_vs_cpu": 8.175221e-10,
+    "component_energy_max_abs_diff_vs_cpu": 0.0,
+    "gpu_shape": "bursty",
+    "gpu_active10_pct": 37.5,
+    "gpu_mean_util_pct": 26.9,
+    "gpu_max_util_pct": 78.0,
+    "gpu_mem_mib": {
+      "min": 3454,
+      "max": 3662,
+      "delta": 208
+    },
+    "transfer_mib": {
+      "h2d": 1.073,
+      "d2h": 1.172,
+      "time_sec": 0.007294,
+      "total": 2.245
+    },
+    "marker_scan": "clean"
+  },
+  "transfer_findings": {
+    "hfb288_reduced_mirror_transfer_mib": {
+      "h2d": 1.952,
+      "d2h": 1.172,
+      "time_sec": 0.011421,
+      "total": 3.124
+    },
+    "h2d_reduction_vs_hfb288_mib": 0.879,
+    "h2d_reduction_vs_hfb288_pct": 45.0,
+    "total_transfer_reduction_vs_hfb288_mib": 0.879,
+    "total_transfer_reduction_vs_hfb288_pct": 28.1,
+    "field_side_coulomb_uploads_after_cache": [
+      "H2D:field.coulomb.vdhartree:0.024 MiB/1x",
+      "H2D:field.coulomb.cou:0.012 MiB/1x"
+    ],
+    "remaining_top_transfer_labels": [
+      "D2H:densit.ro:0.635 MiB/26x",
+      "H2D:expect.coulomb.vdhartree:0.586 MiB/24x",
+      "H2D:expect.coulomb.cou:0.293 MiB/24x"
+    ],
+    "interpretation": "The single remaining field-side Coulomb upload corresponds to the initial field before the iterative expect refresh has populated the epoch cache. The repeated field-side Coulomb uploads from HFB-288 are removed; the remaining H2D debt is now the expect-side host-computed Coulomb producer itself."
+  },
+  "promotion_gate_results": {
+    "vs_cpu": "reject: physics gate passes, telemetry passes, but support tier is manual-run and speedup is 0.720",
+    "vs_hfb288_reduced_mirror": "reject for promotion: physics gate passes, but the existing d2h-reduction gate is not an h2d-reduction gate, D2H is unchanged at 1.172 MiB, speedup is 0.981, and support tier is manual-run"
+  },
+  "decision": {
+    "accepted": [
+      "Keep `HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1` as default-off evidence that expect and field can share the same per-iteration device Coulomb scratch safely for Cr50 D1S icou=2.",
+      "Treat HFB-289 as real H2D de-duplication progress on top of HFB-288, not as a physics generalization or speed promotion."
+    ],
+    "not_accepted": [
+      "Do not default-promote icou=2.",
+      "Do not claim CPU speedup.",
+      "Do not claim full Coulomb residency: `cou` and `vDHartree` are still host-computed and uploaded once per expect iteration.",
+      "Do not generalize to icou=1, Coulomb-Gaussian branches, non-D1S forces, constraints, blocking, finite temperature, restart/READ, projection, or fission."
+    ],
+    "next_owner": "Move the Coulomb direct-potential producer itself to device, starting with the matrix-vector contraction `cou = vc * ro(:,2)` for the `nleg >= 0` positive substitution branch, then reuse the resident `cou` buffer in both expect and field."
+  },
+  "non_claims": [
+    "No default behavior change.",
+    "No CPU-speedup claim.",
+    "No icou=2 publication promotion.",
+    "No icou=1 repair.",
+    "No HFB-108 completion.",
+    "No all-Gogny publication readiness."
+  ]
+}

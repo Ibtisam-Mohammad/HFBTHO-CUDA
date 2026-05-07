@@ -1,0 +1,256 @@
+{
+  "issue": "HFB-284",
+  "title": "Localize Cr50 D1S icou=1 near-floor residual drift after fixed-point and QP traces",
+  "date_utc": "2026-05-06",
+  "classification": "Coulomb-substitution icou=1 strict-row blocker is near-floor deterministic fixed-point reproducibility, not a gross finite-range physics or QP-reduction error",
+  "purpose": "After HFB-278 through HFB-280 rejected CPU-Broyden, host-rkak, and host-field discriminators, widen the default-off fixed-point trace to non-negative Coulomb branches and localize the first visible positive-Coulomb row-tail split using transaction, QP-reduction, and residual-point traces.",
+  "scope": {
+    "case": "cr50_d1s_n08_icou_p1",
+    "mode_pair": [
+      "cpu-gogny",
+      "gpu-audit"
+    ],
+    "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+    "claim_boundary": "diagnostic localization evidence only",
+    "source_change_claimed_here": "Only the default-off fixed-point transaction/input/seed trace eligibility was widened from icou==0 to icou>=0 while preserving the negative-Coulomb exclusion; other pre-existing dirty-tree source changes are not claimed by this evidence record."
+  },
+  "source_paths_inspected": [
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_utilities.f90",
+    "tools/gogny_truth_set.py"
+  ],
+  "commands": {
+    "build": "make -C code/src all USE_GPU=1",
+    "hfb281_cpu_fixed_txn_window_34_45": "/usr/bin/time -f 'HFB281_CPU_TRACE_WALL_SEC %e' env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=34 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=45 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=34 HFBTHO_GOGNY_XMIX_TRACE_END=45 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p1 --mode cpu-gogny --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb281_cr50_icou_p1_cpu_txn_trace_20260506 --timeout-sec 300",
+    "hfb281_gpu_fixed_txn_window_34_45": "/usr/bin/time -f 'HFB281_GPU_TRACE_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb281-cr50-icou-p1-txn-trace-gpu -- env HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=34 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=45 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=34 HFBTHO_GOGNY_XMIX_TRACE_END=45 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p1 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb281_cr50_icou_p1_gpu_txn_trace_20260506 --timeout-sec 300",
+    "hfb282_cpu_qp_reduction_window_18_25": "/usr/bin/time -f 'HFB282_CPU_QP_TRACE_WALL_SEC %e' env HFBTHO_GOGNY_QP_REDUCTION_TRACE=1 HFBTHO_GOGNY_QP_REDUCTION_TRACE_START=18 HFBTHO_GOGNY_QP_REDUCTION_TRACE_END=25 HFBTHO_GOGNY_QP_REDUCTION_TRACE_BLOCK_LIMIT=99 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE=1 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_START=18 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_END=25 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=18 HFBTHO_GOGNY_XMIX_TRACE_END=25 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p1 --mode cpu-gogny --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb282_cr50_icou_p1_cpu_qp_reduction_trace_20260506 --timeout-sec 300",
+    "hfb282_gpu_qp_reduction_window_18_25": "/usr/bin/time -f 'HFB282_GPU_QP_TRACE_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb282-cr50-icou-p1-qp-reduction-trace-gpu -- env HFBTHO_GOGNY_QP_REDUCTION_TRACE=1 HFBTHO_GOGNY_QP_REDUCTION_TRACE_START=18 HFBTHO_GOGNY_QP_REDUCTION_TRACE_END=25 HFBTHO_GOGNY_QP_REDUCTION_TRACE_BLOCK_LIMIT=99 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE=1 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_START=18 HFBTHO_GOGNY_QP_SCALAR_VALUE_TRACE_END=25 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=18 HFBTHO_GOGNY_XMIX_TRACE_END=25 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p1 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb282_cr50_icou_p1_gpu_qp_reduction_trace_20260506 --timeout-sec 300",
+    "hfb283_cpu_residual_point_idx1": "/usr/bin/time -f 'HFB283_CPU_RESPOINT_IDX1_WALL_SEC %e' env HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=18 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=25 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=1 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=18 HFBTHO_GOGNY_XMIX_TRACE_END=25 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p1 --mode cpu-gogny --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb283_cr50_icou_p1_respoint_idx1_cpu_20260506 --timeout-sec 300",
+    "hfb283_gpu_residual_point_idx1": "/usr/bin/time -f 'HFB283_GPU_RESPOINT_IDX1_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb283-cr50-icou-p1-respoint-idx1-gpu -- env HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=18 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=25 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=1 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=18 HFBTHO_GOGNY_XMIX_TRACE_END=25 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p1 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb283_cr50_icou_p1_respoint_idx1_gpu_20260506 --timeout-sec 300",
+    "hfb284_cpu_residual_point_idx2667": "/usr/bin/time -f 'HFB284_CPU_RESPOINT_IDX2667_WALL_SEC %e' env HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=18 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=20 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=2667 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=18 HFBTHO_GOGNY_XMIX_TRACE_END=20 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p1 --mode cpu-gogny --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb284_cr50_icou_p1_respoint_idx2667_cpu_20260506 --timeout-sec 300",
+    "hfb284_gpu_residual_point_idx2667": "/usr/bin/time -f 'HFB284_GPU_RESPOINT_IDX2667_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb284-cr50-icou-p1-respoint-idx2667-gpu -- env HFBTHO_GOGNY_RESIDUAL_POINT_TRACE=1 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_START=18 HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_END=20 HFBTHO_GOGNY_RESIDUAL_POINT_IDX=2667 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=18 HFBTHO_GOGNY_XMIX_TRACE_END=20 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p1 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb284_cr50_icou_p1_respoint_idx2667_gpu_20260506 --timeout-sec 300"
+  },
+  "artifacts": {
+    "hfb281_cpu_fixed_txn_summary": "audit_runs/hfb281_cr50_icou_p1_cpu_txn_trace_20260506/suite_summary.tsv",
+    "hfb281_gpu_fixed_txn_summary": "audit_runs/hfb281_cr50_icou_p1_gpu_txn_trace_20260506/suite_summary.tsv",
+    "hfb281_cpu_fixed_txn_early_summary": "audit_runs/hfb281_cr50_icou_p1_cpu_txn_trace_early_20260506/suite_summary.tsv",
+    "hfb281_gpu_fixed_txn_early_summary": "audit_runs/hfb281_cr50_icou_p1_gpu_txn_trace_early_20260506/suite_summary.tsv",
+    "hfb282_cpu_qp_summary": "audit_runs/hfb282_cr50_icou_p1_cpu_qp_reduction_trace_20260506/suite_summary.tsv",
+    "hfb282_gpu_qp_summary": "audit_runs/hfb282_cr50_icou_p1_gpu_qp_reduction_trace_20260506/suite_summary.tsv",
+    "hfb283_cpu_respoint_idx1_summary": "audit_runs/hfb283_cr50_icou_p1_respoint_idx1_cpu_20260506/suite_summary.tsv",
+    "hfb283_gpu_respoint_idx1_summary": "audit_runs/hfb283_cr50_icou_p1_respoint_idx1_gpu_20260506/suite_summary.tsv",
+    "hfb284_cpu_respoint_idx2667_summary": "audit_runs/hfb284_cr50_icou_p1_respoint_idx2667_cpu_20260506/suite_summary.tsv",
+    "hfb284_gpu_respoint_idx2667_summary": "audit_runs/hfb284_cr50_icou_p1_respoint_idx2667_gpu_20260506/suite_summary.tsv"
+  },
+  "run_results": {
+    "hfb281_fixed_txn_window_34_45": {
+      "cpu": {
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 18.5,
+        "wall_sec": 18.78,
+        "rows": "100/100",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0,
+        "trace_records": {
+          "fixed_point_txn": 108,
+          "xmix": 12
+        }
+      },
+      "gpu": {
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 19.5,
+        "rows": "40/100",
+        "row_status": 1,
+        "energy_diff": 0.0,
+        "gpu_shape": "bursty",
+        "gpu_active10_pct": 52.9,
+        "h2d_mib": 0.158,
+        "d2h_mib": 10.79,
+        "top_transfers": [
+          "D2H:densit.ro:1.0MiB/40x",
+          "D2H:densit.tau:1.0MiB/40x",
+          "D2H:densit.dro:1.0MiB/40x"
+        ],
+        "trace_records": {
+          "fixed_point_txn": 54,
+          "xmix": 6
+        }
+      }
+    },
+    "hfb282_qp_reduction_window_18_25": {
+      "cpu": {
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 18.6,
+        "wall_sec": 21.28,
+        "rows": "100/100",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "trace_records": {
+          "qp_reduction_block": 2448,
+          "qp_scalar": 720,
+          "xmix": 8
+        }
+      },
+      "gpu": {
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 25.8,
+        "wall_sec": 26.35,
+        "rows": "53/100",
+        "row_status": 1,
+        "energy_diff": 0.0,
+        "gpu_shape": "bursty",
+        "gpu_active10_pct": 69.6,
+        "h2d_mib": 0.158,
+        "d2h_mib": 14.282,
+        "trace_records": {
+          "qp_reduction_block": 2448,
+          "qp_scalar": 720,
+          "xmix": 8
+        }
+      }
+    },
+    "hfb283_residual_point_idx1_window_18_25": {
+      "cpu": {
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 18.1,
+        "wall_sec": 18.86,
+        "rows": "100/100",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu": {
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 20.8,
+        "wall_sec": 24.03,
+        "rows": "40/100",
+        "row_status": 1,
+        "energy_diff": 0.0,
+        "gpu_shape": "bursty",
+        "gpu_active10_pct": 50.0,
+        "h2d_mib": 0.158,
+        "d2h_mib": 10.79
+      }
+    },
+    "hfb284_residual_point_idx2667_window_18_20": {
+      "cpu": {
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 18.0,
+        "wall_sec": 20.31,
+        "rows": "100/100",
+        "row_status": 0,
+        "energy_diff": 0.0,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu": {
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 30.3,
+        "wall_sec": 30.47,
+        "rows": "69/100",
+        "row_status": 1,
+        "energy_diff": 0.0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 74.1,
+        "h2d_mib": 0.158,
+        "d2h_mib": 18.579
+      }
+    }
+  },
+  "trace_findings": {
+    "hfb281_fixed_point_transaction": {
+      "window_34_45_result": "The default-off fixed-point transaction trace now works for icou=1. At iteration 34 the CPU and GPU trajectories are already different: CPU idx1 brin is approximately -54.287562618 while GPU idx1 brin is approximately -40.292781134, so this late window is not the first-cause window.",
+      "early_window_result": "The 1-40 xmix trace localizes the first material relative drift to iterations 19-20 and later amplification around iterations 21-25, rather than a large final-energy or finite-range component error."
+    },
+    "hfb282_qp_reduction": {
+      "matched_records": {
+        "qp_reduction_blocks": 2448,
+        "qp_scalars": 720,
+        "cpu_only": 0,
+        "gpu_only": 0
+      },
+      "max_notable_block_delta": "O(1e-11) in proton block sum_pn around iter=23,it=2,inner=16",
+      "scalar_accounting": "All-block QP reductions close to scalar sums at roundoff; the QP scalar aggregation path is not the first visible owner of the icou=1 row-tail split."
+    },
+    "hfb283_idx1_residual_point": {
+      "meaning": "Packed residual index 1 is the xmix maximum at iterations 21 and 25.",
+      "selected_deltas": [
+        {
+          "iteration": 21,
+          "stage": "pre_broyden",
+          "cpu_residual": -9.495508379586681e-09,
+          "gpu_residual": -9.499665054590878e-09,
+          "delta": -4.157e-12,
+          "xmix_decision_cpu": "reset",
+          "xmix_decision_gpu": "reset"
+        },
+        {
+          "iteration": 25,
+          "stage": "pre_broyden",
+          "cpu_residual": 1.264144344759188e-08,
+          "gpu_residual": 1.258673165693836e-08,
+          "delta": -5.471e-11,
+          "xmix_decision_cpu": "reset",
+          "xmix_decision_gpu": "reset"
+        }
+      ],
+      "interpretation": "CPU and GPU local/Gogny/pre-Broyden values are structurally aligned, but absolute residual differences of 1e-12 to 5e-11 become visible at the near-floor row-tail scale."
+    },
+    "hfb284_idx2667_residual_point": {
+      "meaning": "Packed residual index 2667 is the xmix maximum at iterations 18-20, where the first visible relative drift begins.",
+      "selected_deltas": [
+        {
+          "iteration": 18,
+          "cpu_residual": -4.793513297407515e-08,
+          "gpu_residual": -4.793520114176886e-08,
+          "delta": -6.817e-14,
+          "relative_delta": 1.422e-06
+        },
+        {
+          "iteration": 19,
+          "cpu_residual": -1.450968789562523e-08,
+          "gpu_residual": -1.45095828685271e-08,
+          "delta": 1.05e-13,
+          "relative_delta": -7.238e-06
+        },
+        {
+          "iteration": 20,
+          "cpu_residual": -6.444444977660169e-09,
+          "gpu_residual": -6.444194955435023e-09,
+          "delta": 2.5e-13,
+          "relative_delta": -3.88e-05
+        }
+      ],
+      "interpretation": "The earliest dominant residual drift is absolute roundoff-scale but relatively visible because the residual itself is already at 1e-8 to 1e-9."
+    }
+  },
+  "interpretation": "The positive Coulomb-substitution icou=1 branch is not failing through a large finite-range energy/component error, stale QP scalar reduction, or a single missing host field/rkak/Broyden fallback. The remaining strict-row blocker is deterministic reproducibility of the full near-floor fixed-point transaction: brin/brout residuals, xmix/si/siold policy, and Broyden feedback must be made CPU-compatible as one coherent device-owned trajectory if this branch is to be promoted under strict row gates.",
+  "next_steps": [
+    "Do not relax strict rows or promote icou=1 based on clean final energy/components alone.",
+    "Do not add more case-by-case CPU fallbacks for icou=1; HFB-278 through HFB-284 show they either fail rows, slow the run, or only substitute the trajectory.",
+    "If icou=1 remains in the publication envelope, design a default-off deterministic fixed-point transaction owner that carries brin, brout, si, siold, xmix decision, and Broyden history coherently on device, then validate it first on Cr50 D1S icou=1 against HFB-276 CPU rows.",
+    "In parallel, pursue real performance work on already row-clean branches such as large even-even D1S and icou=2; icou=2 is a performance/residency blocker rather than a physics-localization blocker."
+  ],
+  "non_claims": [
+    "No HFB-108 completion.",
+    "No all-Gogny publication readiness.",
+    "No positive Coulomb-substitution default promotion.",
+    "No strict-row repair.",
+    "No speedup claim.",
+    "No transfer reduction.",
+    "No finite-range physics formula change.",
+    "No row/convergence policy relaxation."
+  ],
+  "validation": {
+    "build": "passed before the trace runs",
+    "marker_scan": "passed for HFB-281 through HFB-284 run logs; no CUDA Error, CUSOLVER Error, CUBLAS, fatal, NaN, Infinity, or Inf markers were observed",
+    "json_validation": "passed",
+    "py_compile": "passed for gogny_truth_set and the planner/hygiene tests",
+    "planner_tests": "passed",
+    "validation_hygiene_tests": "passed",
+    "diff_check": "passed"
+  }
+}

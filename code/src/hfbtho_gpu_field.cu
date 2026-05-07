@@ -1,6 +1,35 @@
 #include <cuda_runtime.h>
 #include <stdio.h>
 #include <cmath>
+#include <cstdlib>
+#include <time.h>
+
+extern "C" int gpu_coulomb_cache_is_valid(int nghl, int epoch);
+extern "C" const double* gpu_coulomb_cache_device_cou();
+extern "C" const double* gpu_coulomb_cache_device_vdhartree();
+extern "C" void gpu_coulomb_cache_sync_field(int nghl, const double* h_cou,
+                                             const double* h_vdhartree, int epoch);
+extern "C" void gpu_coulomb_cache_sync_field_cou_only(int nghl, const double* h_cou, int epoch);
+
+static bool gpu_field_transfer_audit_enabled_c() {
+    const char* env = getenv("HFBTHO_GPU_TRANSFER_AUDIT");
+    if (env == nullptr || env[0] == '\0') return false;
+    char c = env[0];
+    return !(c == '0' || c == 'f' || c == 'F' || c == 'n' || c == 'N');
+}
+
+static double gpu_field_audit_seconds_now_c() {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec * 1.0e-9;
+}
+
+static void gpu_field_transfer_audit_print_c(const char* direction, const char* label,
+                                             size_t nbytes, double seconds) {
+    if (!gpu_field_transfer_audit_enabled_c()) return;
+    printf("[GPU_AUDIT] %s %s %zu bytes %10.6f s\n", direction, label, nbytes, seconds);
+    fflush(stdout);
+}
 
 __global__ void k_field_skyrme(
     int nghl,
@@ -8,6 +37,7 @@ __global__ void k_field_skyrme(
     // Inputs (size nghl * 2, flattened as ihli + (is_proton)*nghl)
     double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
     double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+    const double* d_cou, const double* d_vdhartree, double coex, int icou,
     // Outputs (size nghl)
     double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
     double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
@@ -80,6 +110,10 @@ __global__ void k_field_skyrme(
                 + Urhotau_0_0*TAU_0 + UrhoDrho_0_0*DRHO_0 + UrhonablaJ_0_0*DJ_0 + UJJ_0_0*J2_0;
     double tUr2 = 2.0*Urhorho_1_0*RHO_1
                 + Urhotau_1_0*TAU_1 + UrhoDrho_1_0*DRHO_1 + UrhonablaJ_1_0*DJ_1 + UJJ_1_0*J2_1;
+    if (d_vdhartree != nullptr) {
+        tUr1 += d_vdhartree[ihli];
+        tUr2 += d_vdhartree[ihli + nghl];
+    }
 
     double tUt1 = Urhotau_0_0*RHO_0;
     double tUt2 = Urhotau_1_0*RHO_1;
@@ -112,6 +146,13 @@ __global__ void k_field_skyrme(
     pUr1 -= rear_pair;
     pUr2 -= rear_pair;
 
+    if (d_cou != nullptr && (icou >= 1 || icou == -2)) {
+        pUr2 += d_cou[ihli];
+    }
+    if (icou == 2 || icou == -3) {
+        pUr2 += CExPar * coex * pow(ro_p, 1.0 / 3.0);
+    }
+
     d_vn[ihli] = pUr1;
     d_vp[ihli] = pUr2;
     d_vhbn[ihli] = pUt1;
@@ -133,12 +174,13 @@ __global__ void k_field_skyrme(
 }
 
 extern "C" {
-    void gpu_launch_field_skyrme(
+    static void gpu_launch_field_skyrme_internal(
         int nghl,
         double* d_scalars, // The 20 constants
         // Inputs
         double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
         double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+        const double* d_cou, const double* d_vdhartree, double coex, int icou,
         // Outputs
         double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
         double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
@@ -152,9 +194,152 @@ extern "C" {
         k_field_skyrme<<<blocks, threads>>>(
             nghl, d_scalars,
             d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+            d_cou, d_vdhartree, coex, icou,
             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         );
         cudaDeviceSynchronize();
+    }
+
+    void gpu_launch_field_skyrme(
+        int nghl,
+        double* d_scalars,
+        double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+        double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+        double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
+        double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
+        double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
+        double* d_vhbn, double* d_vhbp,
+        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+    ) {
+        gpu_launch_field_skyrme_internal(
+            nghl, d_scalars,
+            d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+            nullptr, nullptr, 0.0, 0,
+            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        );
+    }
+
+    void gpu_launch_field_skyrme_with_coulomb(
+        int nghl,
+        double* d_scalars,
+        double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+        double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+        const double* h_cou, const double* h_vdhartree, double coex, int icou,
+        double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
+        double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
+        double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
+        double* d_vhbn, double* d_vhbp,
+        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+    ) {
+        double* d_cou = nullptr;
+        double* d_vdhartree = nullptr;
+        cudaMalloc(&d_cou, (size_t)nghl * sizeof(double));
+        cudaMalloc(&d_vdhartree, (size_t)2 * nghl * sizeof(double));
+
+        double copy_start = gpu_field_audit_seconds_now_c();
+        cudaMemcpy(d_cou, h_cou, (size_t)nghl * sizeof(double), cudaMemcpyHostToDevice);
+        gpu_field_transfer_audit_print_c("H2D", "field.coulomb.cou",
+                                         (size_t)nghl * sizeof(double),
+                                         gpu_field_audit_seconds_now_c() - copy_start);
+        copy_start = gpu_field_audit_seconds_now_c();
+        cudaMemcpy(d_vdhartree, h_vdhartree, (size_t)2 * nghl * sizeof(double), cudaMemcpyHostToDevice);
+        gpu_field_transfer_audit_print_c("H2D", "field.coulomb.vdhartree",
+                                         (size_t)2 * nghl * sizeof(double),
+                                         gpu_field_audit_seconds_now_c() - copy_start);
+
+        gpu_launch_field_skyrme_internal(
+            nghl, d_scalars,
+            d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+            d_cou, d_vdhartree, coex, icou,
+            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        );
+
+        cudaFree(d_cou);
+        cudaFree(d_vdhartree);
+    }
+
+    void gpu_launch_field_skyrme_with_coulomb_cached(
+        int nghl,
+        double* d_scalars,
+        double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+        double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+        const double* h_cou, const double* h_vdhartree, double coex, int icou, int epoch,
+        double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
+        double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
+        double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
+        double* d_vhbn, double* d_vhbp,
+        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+    ) {
+        if (!gpu_coulomb_cache_is_valid(nghl, epoch)) {
+            gpu_coulomb_cache_sync_field(nghl, h_cou, h_vdhartree, epoch);
+        }
+
+        gpu_launch_field_skyrme_internal(
+            nghl, d_scalars,
+            d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+            gpu_coulomb_cache_device_cou(), gpu_coulomb_cache_device_vdhartree(), coex, icou,
+            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        );
+    }
+
+    void gpu_launch_field_skyrme_with_coulomb_cached_zero_hartree(
+        int nghl,
+        double* d_scalars,
+        double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+        double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+        const double* h_cou, double coex, int icou, int epoch,
+        double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
+        double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
+        double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
+        double* d_vhbn, double* d_vhbp,
+        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+    ) {
+        if (!gpu_coulomb_cache_is_valid(nghl, epoch)) {
+            gpu_coulomb_cache_sync_field_cou_only(nghl, h_cou, epoch);
+        }
+
+        gpu_launch_field_skyrme_internal(
+            nghl, d_scalars,
+            d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+            gpu_coulomb_cache_device_cou(), nullptr, coex, icou,
+            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        );
+    }
+
+    void gpu_launch_field_skyrme_with_device_coulomb_zero_hartree(
+        int nghl,
+        double* d_scalars,
+        double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+        double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+        double coex, int icou, int epoch,
+        double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
+        double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
+        double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
+        double* d_vhbn, double* d_vhbp,
+        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp
+    ) {
+        if (!gpu_coulomb_cache_is_valid(nghl, epoch)) {
+            printf("[GPU_FATAL] device Coulomb cache is not valid for field epoch %d\n", epoch);
+            fflush(stdout);
+            return;
+        }
+
+        gpu_launch_field_skyrme_internal(
+            nghl, d_scalars,
+            d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+            gpu_coulomb_cache_device_cou(), nullptr, coex, icou,
+            d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+            d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        );
     }
 }

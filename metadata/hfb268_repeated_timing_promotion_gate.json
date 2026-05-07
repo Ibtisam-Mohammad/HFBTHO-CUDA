@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-268",
+  "title": "Add repeated candidate timing support to Gogny promotion gate",
+  "created_utc": "2026-05-06T21:01:59Z",
+  "classification": "validation_governance_repeated_timing_gate",
+  "source_changes": {
+    "tools/gogny_truth_set.py": [
+      "Allows --candidate-summary to be repeated for serialized repeated candidate runs.",
+      "Requires every candidate repeat to pass capability, physics, residency, and GPU telemetry gates.",
+      "Uses the median of candidate elapsed_sec values for the performance gate when multiple candidate summaries are supplied.",
+      "Adds candidate_run_count, candidate_sec_values, candidate_sec_median, candidate_sec_best, and candidate_sec_worst columns to promotion-gate reports.",
+      "Adds --min-timing-repeats so marginal performance claims can require an explicit number of serialized candidate runs."
+    ],
+    "tools/test_gogny_validation_hygiene.py": [
+      "Adds regression coverage proving median timing can promote despite a slow outlier.",
+      "Adds regression coverage proving a fast best run cannot promote if the median candidate time is slower than baseline."
+    ]
+  },
+  "real_gate_artifact": {
+    "command": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb245_zr100_cpu_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb267_zr100_after_skipzero_backout_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb267_zr100_after_skipzero_backout_repeat2_20260506/suite_summary.tsv --case zr100_n20_gogny_nocoul --baseline-is-reference --residency-policy candidate-total-ceiling --max-candidate-transfer-mib 6.0 --min-speedup 1.0 --min-timing-repeats 2 --output metadata/hfb268_zr100_repeated_timing_promotion_gate.tsv",
+    "output": "metadata/hfb268_zr100_repeated_timing_promotion_gate.tsv",
+    "case": "zr100_n20_gogny_nocoul",
+    "decision": "promote",
+    "candidate_run_count": 2,
+    "candidate_sec_values": "198.800,200.100",
+    "candidate_sec_median": 199.45,
+    "candidate_sec_best": 198.8,
+    "candidate_sec_worst": 200.1,
+    "speedup_vs_hfb245_cpu": 2.834,
+    "physics_gate": "pass",
+    "residency_gate": "pass",
+    "telemetry_gate": "pass",
+    "reference_mode": "baseline-output",
+    "candidate_transfer_mib": 4.573,
+    "interpretation": "This validates the repeated-timing gate mechanics on the current scoped large-D1S Zr100 path. It does not create a new solver speedup or broaden the publication scope."
+  },
+  "policy_effect": {
+    "small_stream4_speedups": "Do not promote small percent-level stream4 timing wins from a single run. Use repeated candidate summaries with --min-timing-repeats and report median/best/worst timing.",
+    "hfb263_timing": "The HFB-263 191.6 s Zr100 result remains best-observed evidence, while HFB-267's repeated current-head median is 199.45 s.",
+    "hfb108_status": "still blocked"
+  },
+  "not_claimed": [
+    "new solver speedup",
+    "new transfer reduction",
+    "HFB-108 completion",
+    "full all-Gogny publication readiness",
+    "small-D1S repair",
+    "promotion for Coulomb, blocking/WEL, restart/READ, non-D1S, finite-temperature, projection/THO, constraints, or fission"
+  ],
+  "validation_commands": [
+    "python3 -m py_compile tools/gogny_truth_set.py tools/test_gogny_validation_hygiene.py tools/test_gogny_planner_profiles.py",
+    "python3 tools/test_gogny_validation_hygiene.py",
+    "python3 tools/test_gogny_planner_profiles.py",
+    "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb245_zr100_cpu_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb267_zr100_after_skipzero_backout_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb267_zr100_after_skipzero_backout_repeat2_20260506/suite_summary.tsv --case zr100_n20_gogny_nocoul --baseline-is-reference --residency-policy candidate-total-ceiling --max-candidate-transfer-mib 6.0 --min-speedup 1.0 --min-timing-repeats 2 --output metadata/hfb268_zr100_repeated_timing_promotion_gate.tsv"
+  ]
+}

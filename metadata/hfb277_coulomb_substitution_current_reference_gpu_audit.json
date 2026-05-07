@@ -1,0 +1,151 @@
+{
+  "issue": "HFB-277",
+  "title": "Run Coulomb-substitution GPU audit against refreshed HFB-276 CPU references",
+  "date_utc": "2026-05-06",
+  "classification": "Current-reference Coulomb-substitution GPU audit rejection and row-tail localization",
+  "purpose": "After HFB-276 repaired the positive Coulomb-substitution CPU reference catalog, rerun the normal GPU campaign path so the suite summary and promotion gate carry current-source row comparisons directly.",
+  "scope": {
+    "cases": [
+      "cr50_d1s_n08_icou_p1",
+      "cr50_d1s_n08_icou_p2"
+    ],
+    "profile": "stream4-fast-large-candidate",
+    "mode": "gpu-audit",
+    "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+    "claim_boundary": "current-reference audit evidence only"
+  },
+  "commands": {
+    "dry_run": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_p1 --case cr50_d1s_n08_icou_p2 --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root /tmp/hfb277_p1p2_current_ref_plan --dry-run",
+    "gpu_run": "python3 tools/gpu_serial_run.py --name hfb277-cr50-icou-p1p2-current-ref-gpu -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_p1 --case cr50_d1s_n08_icou_p2 --profile stream4-fast-large-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb277_cr50_icou_p1p2_current_ref_gpu_20260506 --timeout-sec 300 --sample-interval 1.0",
+    "promotion_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb277_cr50_icou_p1p2_current_ref_gpu_20260506/suite_summary.tsv --case cr50_d1s_n08_icou_p1 --case cr50_d1s_n08_icou_p2 --baseline-is-reference --residency-policy candidate-total-ceiling --max-candidate-transfer-mib 20.0 --min-speedup 1.0 --output metadata/hfb277_cr50_icou_p1p2_current_ref_gate.tsv"
+  },
+  "artifacts": {
+    "run_root": "audit_runs/hfb277_cr50_icou_p1p2_current_ref_gpu_20260506",
+    "campaign_plan": "audit_runs/hfb277_cr50_icou_p1p2_current_ref_gpu_20260506/campaign_plan.tsv",
+    "suite_summary": "audit_runs/hfb277_cr50_icou_p1p2_current_ref_gpu_20260506/suite_summary.tsv",
+    "promotion_gate": "metadata/hfb277_cr50_icou_p1p2_current_ref_gate.tsv"
+  },
+  "planner": {
+    "cr50_d1s_n08_icou_p1": {
+      "capability_class": "coulomb-substitution-icou1",
+      "support_tier": "branch-specific-gpu-audit-required",
+      "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "note": "branch-specific GPU audit path; not default promotion evidence"
+    },
+    "cr50_d1s_n08_icou_p2": {
+      "capability_class": "coulomb-substitution-icou2",
+      "support_tier": "branch-specific-gpu-audit-required",
+      "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "note": "branch-specific GPU audit path; not default promotion evidence"
+    }
+  },
+  "run_result": {
+    "cr50_d1s_n08_icou_p1": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 18.9,
+      "rows": "37/100",
+      "row_status": 1,
+      "current_energy": -431.951492,
+      "reference_energy": -431.951492,
+      "energy_diff": 0.0,
+      "gpu_shape": "bursty",
+      "gpu_active10_pct": 47.1,
+      "gpu_max_mem_mib": 3646,
+      "h2d_mib": 0.158,
+      "d2h_mib": 9.985,
+      "top_transfers": [
+        "D2H:densit.ro:0.9MiB/37x",
+        "D2H:densit.tau:0.9MiB/37x",
+        "D2H:densit.dro:0.9MiB/37x"
+      ],
+      "promotion_gate": {
+        "decision": "reject",
+        "capability_gate": "fail",
+        "physics_gate": "fail",
+        "residency_gate": "pass",
+        "performance_gate": "fail",
+        "telemetry_gate": "pass",
+        "speedup_vs_current_cpu": 0.968,
+        "final_observable_diff": 2.587365e-08,
+        "component_energy_diff": 0.0,
+        "candidate_transfer_mib": 10.143,
+        "reason": "direct_rows_mismatch:baseline=100,candidate=37;unpromotable_support_tier=branch-specific-gpu-audit-required;speedup=0.968"
+      }
+    },
+    "cr50_d1s_n08_icou_p2": {
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.2,
+      "rows": "26/26",
+      "row_status": 0,
+      "current_energy": -441.141157,
+      "reference_energy": -441.141157,
+      "energy_diff": 0.0,
+      "gpu_shape": "bursty",
+      "gpu_active10_pct": 46.7,
+      "gpu_max_mem_mib": 3646,
+      "h2d_mib": 0.158,
+      "d2h_mib": 7.031,
+      "top_transfers": [
+        "D2H:densit.ro:0.6MiB/26x",
+        "D2H:densit.tau:0.6MiB/26x",
+        "D2H:densit.dro:0.6MiB/26x"
+      ],
+      "promotion_gate": {
+        "decision": "reject",
+        "capability_gate": "fail",
+        "physics_gate": "pass",
+        "residency_gate": "pass",
+        "performance_gate": "fail",
+        "telemetry_gate": "pass",
+        "speedup_vs_current_cpu": 0.743,
+        "final_observable_diff": 8.800498e-10,
+        "component_energy_diff": 0.0,
+        "candidate_transfer_mib": 7.189,
+        "reason": "unpromotable_support_tier=branch-specific-gpu-audit-required;speedup=0.743"
+      }
+    }
+  },
+  "row_tail_localization": {
+    "cr50_d1s_n08_icou_p1": {
+      "cpu_convergence": {
+        "steps": 98,
+        "si": 7.0e-10,
+        "steady_residency": "fields=host, broyden=cpu, pack_fallback=yes"
+      },
+      "gpu_convergence": {
+        "steps": 35,
+        "si": 1.0e-9,
+        "steady_residency": "fields=device, broyden=gpu, pack_fallback=no",
+        "final_handoff": "brout_d2h_for_cpu_mix=yes, brin=host, broyden=cpu"
+      },
+      "first_direct_row_diff_line": 37,
+      "cpu_row": "36B 0.00000000 0.20 -0.000 -431.951492 50.0 3.553 3.563 | -11.173 3.630 -14.404 4.168 | -12.326 -6.511",
+      "gpu_row": "35N 0.00000000 0.22 -0.000 -431.951492 50.0 3.553 3.563 | -11.173 3.630 -14.404 4.168 | -12.326 -6.511",
+      "interpretation": "The mismatch is a low-residual convergence-stop trajectory difference, not a large final-observable or component-energy error. It is still strict-row failing and therefore not promotable."
+    }
+  },
+  "interpretation": "The repaired current-reference campaign path works: `icou=1/2` summaries now compare directly against HFB-276 CPU roots. `icou=1` remains non-promotable because GPU field/GPU-Broyden convergence exits the low-residual tail much earlier than the CPU host-field/CPU-Broyden reference. `icou=2` remains physics-clean but slower and unpromotable. No positive Coulomb-substitution branch should be counted as default GPU residency evidence.",
+  "next_steps": [
+    "For icou=1, decide whether to pursue CPU-compatible tail semantics through GPU Broyden/current-lambda stop-state tracing, or to keep it as an explicit non-promotion boundary.",
+    "For icou=2, only revisit promotion after a real speed/residency improvement and repeated timing; no physics debugging is indicated by current evidence.",
+    "Do not relax strict rows for HFB-108 publication without an explicit non-promotion policy gate."
+  ],
+  "non_claims": [
+    "No HFB-108 completion.",
+    "No all-Gogny publication readiness.",
+    "No positive Coulomb-substitution default promotion.",
+    "No speedup claim.",
+    "No transfer reduction.",
+    "No solver arithmetic change."
+  ],
+  "validation": {
+    "marker_scan": "clean for CUDA Error, CUSOLVER Error, CUBLAS, fatal, NaN, Infinity, and Inf in current-reference GPU audit logs",
+    "promotion_gate": "passed as a rejection report with expected failed capability/performance gates and failed icou=1 physics gate",
+    "json_validation": "passed",
+    "planner_tests": "passed",
+    "validation_hygiene_tests": "passed",
+    "diff_check": "passed"
+  }
+}

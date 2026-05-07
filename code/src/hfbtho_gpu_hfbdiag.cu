@@ -49,6 +49,14 @@ static size_t d_hfbdiag_W_stream_size_cached[MAX_STREAMS] = {0};
 static size_t d_hfbdiag_work_stream_size_cached[MAX_STREAMS] = {0};
 static int hfbdiag_stream_lwork_cached[MAX_STREAMS] = {0};
 static int hfbdiag_stream_lwork_nhfb_cached[MAX_STREAMS] = {0};
+static int* h_hfbdiag_qp_offsets_cached = nullptr;
+static int* h_hfbdiag_uv_offsets_cached = nullptr;
+static int* h_hfbdiag_lane_assign_cached = nullptr;
+static bool* h_hfbdiag_block_assigned_cached = nullptr;
+static size_t h_hfbdiag_qp_offsets_size_cached = 0;
+static size_t h_hfbdiag_uv_offsets_size_cached = 0;
+static size_t h_hfbdiag_lane_assign_size_cached = 0;
+static size_t h_hfbdiag_block_assigned_size_cached = 0;
 static bool hfbdiag_trace_env_initialized = false;
 static bool hfbdiag_trace_env_enabled = false;
 static bool gpu_launch_gap_trace_env_initialized = false;
@@ -127,6 +135,36 @@ static bool hfbdiag_batch_queue_balance_enabled() {
         hfbdiag_batch_queue_balance_env_initialized = true;
     }
     return hfbdiag_batch_queue_balance_cached;
+}
+
+static bool ensure_hfbdiag_host_int_scratch(int** ptr, size_t* capacity, size_t n, const char* label) {
+    if (ptr == nullptr || capacity == nullptr) return false;
+    if (n == 0) return true;
+    if (*capacity >= n && *ptr != nullptr) return true;
+
+    int* resized = (int*)realloc(*ptr, n * sizeof(int));
+    if (resized == nullptr) {
+        fprintf(stderr, "Host Error: hfbdiag %s scratch allocation failed\n", label);
+        return false;
+    }
+    *ptr = resized;
+    *capacity = n;
+    return true;
+}
+
+static bool ensure_hfbdiag_host_bool_scratch(bool** ptr, size_t* capacity, size_t n, const char* label) {
+    if (ptr == nullptr || capacity == nullptr) return false;
+    if (n == 0) return true;
+    if (*capacity >= n && *ptr != nullptr) return true;
+
+    bool* resized = (bool*)realloc(*ptr, n * sizeof(bool));
+    if (resized == nullptr) {
+        fprintf(stderr, "Host Error: hfbdiag %s scratch allocation failed\n", label);
+        return false;
+    }
+    *ptr = resized;
+    *capacity = n;
+    return true;
 }
 
 void init_streams(int count) {
@@ -519,6 +557,18 @@ void gpu_hfbdiag_scratch_finalize() {
         streams[lane] = nullptr;
     }
     streams_initialized_count = 0;
+    free(h_hfbdiag_qp_offsets_cached);
+    free(h_hfbdiag_uv_offsets_cached);
+    free(h_hfbdiag_lane_assign_cached);
+    free(h_hfbdiag_block_assigned_cached);
+    h_hfbdiag_qp_offsets_cached = nullptr;
+    h_hfbdiag_uv_offsets_cached = nullptr;
+    h_hfbdiag_lane_assign_cached = nullptr;
+    h_hfbdiag_block_assigned_cached = nullptr;
+    h_hfbdiag_qp_offsets_size_cached = 0;
+    h_hfbdiag_uv_offsets_size_cached = 0;
+    h_hfbdiag_lane_assign_size_cached = 0;
+    h_hfbdiag_block_assigned_size_cached = 0;
 }
 
 static bool ensure_hfbdiag_scratch(size_t nA, size_t nW) {
@@ -860,15 +910,18 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
     } else {
         init_streams(lane_count);
 
-        int* qp_offsets = (int*)malloc((size_t)nb * sizeof(int));
-        int* uv_offsets = (int*)malloc((size_t)nb * sizeof(int));
-        if (qp_offsets == nullptr || uv_offsets == nullptr) {
-            free(qp_offsets);
-            free(uv_offsets);
+        if (!ensure_hfbdiag_host_int_scratch(&h_hfbdiag_qp_offsets_cached,
+                                             &h_hfbdiag_qp_offsets_size_cached,
+                                             (size_t)nb, "qp_offsets") ||
+            !ensure_hfbdiag_host_int_scratch(&h_hfbdiag_uv_offsets_cached,
+                                             &h_hfbdiag_uv_offsets_size_cached,
+                                             (size_t)nb, "uv_offsets")) {
             fprintf(stderr, "CUDA Error: hfbdiag parallel host offset allocation failed\n");
             set_host_infos(nb, h_info, -6);
             return;
         }
+        int* qp_offsets = h_hfbdiag_qp_offsets_cached;
+        int* uv_offsets = h_hfbdiag_uv_offsets_cached;
         int qp_offset = 0;
         int uv_offset = 0;
         for (int ib = 0; ib < nb; ++ib) {
@@ -884,22 +937,20 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
         const bool queue_all_blocks = hfbdiag_batch_queue_all_enabled();
         if (queue_all_blocks) {
             if (!ensure_hfbdiag_info_batch((size_t)nb)) {
-                free(qp_offsets);
-                free(uv_offsets);
                 set_host_infos(nb, h_info, -2);
                 return;
             }
             CHECK_CUDA(cudaMemset(d_hfbdiag_info_batch_cached, 0, (size_t)nb * sizeof(int)));
 
             const bool queue_balance = hfbdiag_batch_queue_balance_enabled();
-            int* lane_assign = (int*)malloc((size_t)nb * sizeof(int));
-            if (lane_assign == nullptr) {
-                free(qp_offsets);
-                free(uv_offsets);
+            if (!ensure_hfbdiag_host_int_scratch(&h_hfbdiag_lane_assign_cached,
+                                                 &h_hfbdiag_lane_assign_size_cached,
+                                                 (size_t)nb, "lane_assign")) {
                 fprintf(stderr, "CUDA Error: hfbdiag queue-all host lane assignment allocation failed\n");
                 set_host_infos(nb, h_info, -6);
                 return;
             }
+            int* lane_assign = h_hfbdiag_lane_assign_cached;
             for (int ib = 0; ib < nb; ++ib) lane_assign[ib] = 0;
 
             int lane_max_nhfb[MAX_STREAMS] = {0};
@@ -907,15 +958,15 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 // Independent HFB blocks can be queued in any order; balance
                 // by an nhfb^3 solve-cost proxy to shorten the stream tail.
                 long long lane_load[MAX_STREAMS] = {0};
-                bool* block_assigned = (bool*)calloc((size_t)nb, sizeof(bool));
-                if (block_assigned == nullptr) {
-                    free(lane_assign);
-                    free(qp_offsets);
-                    free(uv_offsets);
+                if (!ensure_hfbdiag_host_bool_scratch(&h_hfbdiag_block_assigned_cached,
+                                                      &h_hfbdiag_block_assigned_size_cached,
+                                                      (size_t)nb, "block_assigned")) {
                     fprintf(stderr, "CUDA Error: hfbdiag queue-all host balance allocation failed\n");
                     set_host_infos(nb, h_info, -6);
                     return;
                 }
+                bool* block_assigned = h_hfbdiag_block_assigned_cached;
+                for (int ib = 0; ib < nb; ++ib) block_assigned[ib] = false;
 
                 int valid_blocks = 0;
                 for (int ib = 0; ib < nb; ++ib) {
@@ -956,7 +1007,6 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     if (best_nhfb > lane_max_nhfb[best_lane]) lane_max_nhfb[best_lane] = best_nhfb;
                     assigned_blocks += 1;
                 }
-                free(block_assigned);
             } else {
                 for (int ib = 0; ib < nb; ++ib) {
                     int nd = h_id[ib];
@@ -972,9 +1022,6 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 if (lane_max_nhfb[lane] <= 0) continue;
                 int lwork = 0;
                 if (!ensure_hfbdiag_stream_solver_workspace(lane, lane_max_nhfb[lane], &lwork)) {
-                    free(lane_assign);
-                    free(qp_offsets);
-                    free(uv_offsets);
                     set_host_infos(nb, h_info, -4);
                     return;
                 }
@@ -992,9 +1039,6 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 int lane = lane_assign[ib];
                 int lwork = hfbdiag_stream_lwork_cached[lane];
                 if (lwork <= 0) {
-                    free(lane_assign);
-                    free(qp_offsets);
-                    free(uv_offsets);
                     set_host_infos(nb, h_info, -4);
                     return;
                 }
@@ -1019,9 +1063,6 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 if (solver_status != CUSOLVER_STATUS_SUCCESS) {
                     fprintf(stderr, "CUSOLVER Error: hfbdiag queued Dsyevd failed with status %d\n", solver_status);
                     for (int sync_lane = 0; sync_lane < lane_count; ++sync_lane) CHECK_CUDA(cudaStreamSynchronize(streams[sync_lane]));
-                    free(lane_assign);
-                    free(qp_offsets);
-                    free(uv_offsets);
                     set_host_infos(nb, h_info, -5);
                     return;
                 }
@@ -1081,9 +1122,6 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     fflush(stdout);
                 }
             }
-            free(lane_assign);
-            free(qp_offsets);
-            free(uv_offsets);
         } else {
         for (int base = 0; base < nb; base += lane_count) {
             int active_lanes = lane_count;
@@ -1264,8 +1302,6 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 fflush(stdout);
             }
         }
-        free(qp_offsets);
-        free(uv_offsets);
         }
     }
 

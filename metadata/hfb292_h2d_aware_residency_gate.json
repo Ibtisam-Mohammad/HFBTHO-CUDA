@@ -1,0 +1,45 @@
+{
+  "issue": "HFB-292",
+  "title": "Add total-transfer nonregression residency gates for directional transfer claims",
+  "date_utc": "2026-05-07",
+  "classification": "promotion-gate hardening: directional D2H/H2D transfer improvements can no longer hide a total-transfer regression when the stricter nonregression policy is selected",
+  "purpose": "Prevent an HFB-291-style result from being interpreted as residency-promotable merely because D2H improves while a large H2D or total-transfer regression appears elsewhere.",
+  "source_paths_changed": [
+    "tools/gogny_truth_set.py",
+    "tools/test_gogny_validation_hygiene.py",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json"
+  ],
+  "source_changes": [
+    "Adds `h2d-reduction-total-nonregression` and `d2h-reduction-total-nonregression` residency policies to `promotion-gate`.",
+    "Keeps the existing pure `h2d-reduction` and `d2h-reduction` policies available for diagnostic classification, but documents that promotion-oriented directional claims should use the total-nonregression variants.",
+    "Adds a regression test with the HFB-290 to HFB-291 transfer numbers: D2H improves from `1.172 MiB` to `0.586 MiB`, but H2D rises from `0.463 MiB` to `19.701 MiB` and total transfer rises from `1.635 MiB` to `20.287 MiB`."
+  ],
+  "commands": {
+    "py_compile": "python3 -m py_compile tools/gogny_truth_set.py tools/test_gogny_validation_hygiene.py",
+    "validation_hygiene_tests": "python3 tools/test_gogny_validation_hygiene.py",
+    "planner_profile_tests": "python3 tools/test_gogny_planner_profiles.py",
+    "hfb291_h2d_aware_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb290_cr50_icou_p2_zero_hartree_cache_ro_mirror_20260507/suite_summary.tsv --candidate-summary audit_runs/hfb291_cr50_icou_p2_device_coulomb_ro_none_rerun_20260507/suite_summary.tsv --case cr50_d1s_n08_icou_p2 --residency-policy d2h-reduction-total-nonregression --min-speedup 0.0 --output metadata/hfb292_cr50_icou_p2_device_coulomb_h2d_aware_gate.tsv"
+  },
+  "artifacts": {
+    "hfb291_h2d_aware_gate": "metadata/hfb292_cr50_icou_p2_device_coulomb_h2d_aware_gate.tsv"
+  },
+  "validation_result": {
+    "py_compile": "pass",
+    "validation_hygiene_tests": "20 tests passed",
+    "planner_profile_tests": "4 tests passed",
+    "hfb291_h2d_aware_gate_status": "expected reject",
+    "hfb291_h2d_aware_gate_reason": "unpromotable_support_tier=manual-run;D2H 1.172->0.586 MiB; total_transfer 1.635->20.287 MiB"
+  },
+  "decision": {
+    "accepted": [
+      "Use `d2h-reduction-total-nonregression` for future D2H-focused promotion gates where H2D or total transfer regressions must not be hidden.",
+      "Use `h2d-reduction-total-nonregression` symmetrically for H2D-focused promotion gates."
+    ],
+    "not_accepted": [
+      "Do not reinterpret existing pure `d2h-reduction` diagnostic gate outputs as promotion-ready when total transfer regresses.",
+      "Do not promote HFB-291 from the D2H-only gate; the HFB-292 gate rejects it on total-transfer nonregression."
+    ]
+  },
+  "next_owner": "Use the HFB-292 stricter gate before any persistent `vc` amortization or directional-transfer promotion claim; then decide whether GPU-native `vc` construction or larger-case amortization is the correct next Coulomb producer target."
+}

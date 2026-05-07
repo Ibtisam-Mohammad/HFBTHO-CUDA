@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-250",
+  "title": "Require GPU telemetry evidence in promotion gate",
+  "created_utc": "2026-05-06T15:04:00Z",
+  "classification": "promotion_gate_telemetry_hardening",
+  "source_changes": [
+    "tools/gogny_truth_set.py",
+    "tools/test_gogny_validation_hygiene.py"
+  ],
+  "problem": {
+    "summary": "The promotion gate enforced physics, reference, transfer, and timing checks but did not require candidate GPU sampling, utilization shape, or memory evidence.",
+    "risk": "A future promotion report could accept a candidate with missing or failed nvidia-smi sampling if other summary fields were present, violating the publication protocol that every promotion carry timing, transfer, GPU-utilization, and memory evidence."
+  },
+  "repair": {
+    "new_function": "promotion_gpu_telemetry_ok(candidate_summary_row)",
+    "required_candidate_fields": [
+      "gpu_samples > 0",
+      "gpu_shape present and not no_samples",
+      "gpu_active10_pct finite",
+      "gpu_max_util_pct finite",
+      "gpu_max_mem_mib > 0"
+    ],
+    "promotion_gate_change": "command_promotion_gate now emits telemetry_gate and requires it to pass before decision=promote.",
+    "reason_on_failure": "missing_gpu_samples, missing_gpu_shape, missing_gpu_utilization, or missing_gpu_memory"
+  },
+  "validation": {
+    "py_compile": "passed: python3 -m py_compile tools/gogny_truth_set.py tools/test_gogny_planner_profiles.py tools/test_gogny_validation_hygiene.py",
+    "planner_profiles": "passed: python3 tools/test_gogny_planner_profiles.py (3 tests)",
+    "validation_hygiene": "passed: python3 tools/test_gogny_validation_hygiene.py (9 tests)",
+    "new_unit_tests": [
+      "test_promotion_gate_rejects_missing_gpu_telemetry",
+      "test_promotion_gate_accepts_sampled_gpu_telemetry",
+      "test_promotion_gate_report_marks_missing_gpu_telemetry"
+    ],
+    "real_evidence_spot_check": {
+      "path": "audit_runs/hfb245_zr100_stream4_20260506/suite_summary.tsv",
+      "case": "zr100_n20_gogny_nocoul",
+      "gpu_samples": 177,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 91.0,
+      "gpu_max_mem_mib": 5439
+    },
+    "git_diff_check": "passed",
+    "gpu_validation": "not run; promotion-harness hardening only, with no solver or physics arithmetic changes",
+    "build": "not run; no Fortran/CUDA source changes"
+  },
+  "claim_boundary": {
+    "accepted": true,
+    "new_physics_result": false,
+    "new_speedup_claim": false,
+    "default_promotion": false,
+    "hfb108_completion": false,
+    "publication_readiness": false,
+    "interpretation": "Future promotion-gate reports must carry explicit candidate GPU utilization and memory telemetry instead of relying on solver status, timing, and transfer totals alone."
+  }
+}

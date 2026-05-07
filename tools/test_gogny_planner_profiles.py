@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -31,6 +32,12 @@ class GognyPlannerProfileTests(unittest.TestCase):
         self.assertEqual(env["HFBTHO_HFBDIAG_BATCH_STREAMS"], "4")
         self.assertEqual(env["HFBTHO_HFBDIAG_BATCH_QUEUE_ALL"], "1")
         self.assertEqual(env["HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE"], "1")
+        self.assertEqual(env["HFBTHO_GOGNY_LARGE_FINAL_EXPECT"], "1")
+        self.assertNotIn("HFBTHO_LAST_BOUND_DEVICE_SELECT", env)
+        self.assertNotIn("HFBTHO_LAST_BOUND_DEVICE_NTH", env)
+        self.assertNotIn("HFBTHO_HFBDIAG_SKIP_ZERO_MATRIX", env)
+        self.assertNotIn("HFBTHO_HFBDIAG_BATCH_QUEUE_HEAVY_FIRST", env)
+        self.assertNotIn("HFBTHO_HFBDIAG_BATCH_GLOBAL_BUILD", env)
 
     def test_stream4_fast_large_profile_keeps_fallback_cases_stream4_only(self) -> None:
         plan = gogny_truth_set.resolve_campaign_plan(
@@ -43,6 +50,58 @@ class GognyPlannerProfileTests(unittest.TestCase):
         self.assertEqual(env["HFBTHO_HFBDIAG_BATCH_STREAMS"], "4")
         self.assertNotIn("HFBTHO_HFBDIAG_BATCH_QUEUE_ALL", env)
         self.assertNotIn("HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE", env)
+        self.assertNotIn("HFBTHO_GOGNY_LARGE_FINAL_EXPECT", env)
+        self.assertNotIn("HFBTHO_HFBDIAG_SKIP_ZERO_MATRIX", env)
+        self.assertNotIn("HFBTHO_HFBDIAG_BATCH_QUEUE_HEAVY_FIRST", env)
+        self.assertNotIn("HFBTHO_HFBDIAG_BATCH_GLOBAL_BUILD", env)
+
+    def test_coulomb_substitution_cases_are_branch_specific_audits(self) -> None:
+        for case_name, capability_class in (
+            ("cr50_d1s_n08_icou_p1", "coulomb-substitution-icou1"),
+            ("cr50_d1s_n08_icou_p2", "coulomb-substitution-icou2"),
+        ):
+            with self.subTest(case=case_name):
+                plan = gogny_truth_set.resolve_campaign_plan(
+                    self.cases[case_name],
+                    "stream4-fast-large-candidate",
+                    self.catalog,
+                )
+                self.assertEqual(plan.mode, "gpu-audit")
+                self.assertEqual(plan.capability_class, capability_class)
+                self.assertEqual(plan.support_tier, "branch-specific-gpu-audit-required")
+                self.assertFalse(plan.fallback_expected)
+                self.assertIn("not default promotion evidence", plan.note)
+                self.assertIsNotNone(plan.reference_root)
+                self.assertIn("hfb276_cr50_icou_p1p2_current_cpu_repeat2", str(plan.reference_root))
+
+    def test_explicit_reference_catalog_can_override_manifest_reference_root(self) -> None:
+        case = self.cases["sn120_n20_gogny_data"]
+        self.assertIsNotNone(case.reference_root)
+        with tempfile.TemporaryDirectory() as tmp:
+            fresh_root = Path(tmp) / "fresh-cpu"
+            catalog = {
+                case.name: gogny_truth_set.ReferenceSpec(
+                    case=case.name,
+                    reference_root=fresh_root,
+                    compare_rows=True,
+                    note="fresh current-source reference",
+                )
+            }
+
+            default_plan = gogny_truth_set.resolve_campaign_plan(
+                case,
+                "stream4-fast-large-candidate",
+                catalog,
+            )
+            explicit_plan = gogny_truth_set.resolve_campaign_plan(
+                case,
+                "stream4-fast-large-candidate",
+                catalog,
+                prefer_reference_catalog=True,
+            )
+
+        self.assertEqual(default_plan.reference_root, case.reference_root)
+        self.assertEqual(explicit_plan.reference_root, fresh_root)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-257",
+  "title": "Decide large-D1S alast metadata bridge default policy after HFB-256",
+  "created_utc": "2026-05-06T19:16:56Z",
+  "classification": "large_d1s_alast_compact_bridge_kept_as_default",
+  "source_changes": [
+    {
+      "path": "tools/test_gogny_planner_profiles.py",
+      "change": "Added regression coverage that the stream4-fast large profile does not inject HFBTHO_LAST_BOUND_DEVICE_SELECT or the legacy HFBTHO_LAST_BOUND_DEVICE_NTH alias."
+    }
+  ],
+  "source_inspection": {
+    "hfbdiag_alast_update": {
+      "path": "code/src/hfbtho_solver.f90",
+      "lines": "6951-6959",
+      "summary": "For zero-temperature weak-pairing last-bound updates, GPU scalar metadata calls gpu_qp_last_bound_zero_temp_metadata and audits the resulting D2H as hfbdiag.alast_last_bound_metadata."
+    },
+    "compact_default_owner": {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "lines": "921-997",
+      "summary": "The default GPU metadata helper builds the enb values on device, copies the compact enb array to host, sorts it on the CPU, and returns the nth value."
+    },
+    "scalar_device_probe": {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "lines": "20-35 and 969-986",
+      "summary": "HFBTHO_LAST_BOUND_DEVICE_SELECT, or legacy HFBTHO_LAST_BOUND_DEVICE_NTH, switches to a one-block device selection path and copies only one scalar back to host."
+    }
+  },
+  "current_hfb256_transfer_shape": {
+    "zr100_n20_gogny_nocoul": {
+      "transfer_summary": "audit_runs/hfb256_zr100_final_expect_20260506/gpu-large-device-expect-audit/zr100_n20_gogny_nocoul/transfer_summary.tsv",
+      "alast_metadata": "0.122 MiB / 9 D2H copies",
+      "total_h2d_d2h_mib": "2.297 / 2.276",
+      "speedup_vs_cpu": 2.881,
+      "rows": "46/46",
+      "gpu_shape": "sustained"
+    },
+    "sn120_n20_gogny_data": {
+      "transfer_summary": "audit_runs/hfb256_sn120_final_expect_20260506/gpu-large-device-expect-audit/sn120_n20_gogny_data/transfer_summary.tsv",
+      "alast_metadata": "0.933 MiB / 69 D2H copies",
+      "total_h2d_d2h_mib": "2.341 / 3.132",
+      "speedup_vs_cpu": 3.113,
+      "rows": "94/94",
+      "gpu_shape": "sustained"
+    }
+  },
+  "prior_scalar_probe_evidence": {
+    "source": "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "summary": "Prior Zr100 stream4+combined evidence tested full device-side last-bound alast selection. It reduced the compact hfbdiag.alast_last_bound_metadata bridge to scalar copies and preserved strict rows, but regressed elapsed time: 198.6 s compact host-sort compromise versus 207.7 s scalar-only device selector in the later opt-in control. Earlier scalar-only evidence also regressed versus the 195.3 s fast stream4 candidate.",
+    "interpretation": "For the current RTX 3060-class profile, the compact alast bridge is not the dominant performance blocker; removing the bytes with the existing scalar selector costs more wall time than it saves."
+  },
+  "decision": {
+    "accepted_patch": "planner/test policy only",
+    "default_profile_change": "Do not inject HFBTHO_LAST_BOUND_DEVICE_SELECT or HFBTHO_LAST_BOUND_DEVICE_NTH into stream4-fast-large-candidate.",
+    "reason": "The active objective requires physically identical and faster device-owned producers before default promotion. The scalar alast selector is physically clean but slower in prior evidence, so promoting it would optimize a residency metric at the expense of wall-time performance.",
+    "allowed_use": "Keep HFBTHO_LAST_BOUND_DEVICE_SELECT as an explicit diagnostic or future A/B performance probe.",
+    "not_claimed": [
+      "new speedup",
+      "new transfer reduction",
+      "HFB-108 completion",
+      "full all-Gogny publication readiness",
+      "small-D1S repair",
+      "default promotion for unsupported variants"
+    ]
+  },
+  "next_safe_targets": [
+    "stream4 host submit/sync overhead, because earlier trace evidence shows the HFBdiag orchestration gap is larger than the compact alast bytes",
+    "broader force/variant coverage gates: Coulomb, constraints/fission, blocking, finite temperature, READ/WEL/restart, projection/THO, and non-D1S forces",
+    "a redesigned alast selector only if it beats the compact host-sort path in serialized Zr100 and Sn120 gates, not merely because it reduces D2H bytes"
+  ],
+  "validation_plan": [
+    "python3 tools/test_gogny_planner_profiles.py",
+    "python3 -m json.tool metadata/hfb257_large_alast_bridge_policy.json",
+    "git diff --check"
+  ]
+}

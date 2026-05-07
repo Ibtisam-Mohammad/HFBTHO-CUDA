@@ -1,0 +1,113 @@
+{
+  "issue": "HFB-287",
+  "title": "Validate positive-Coulomb icou=2 local-field device producer in shadow mode",
+  "date_utc": "2026-05-06",
+  "classification": "icou=2 Coulomb-aware local-field GPU producer is same-input clean to roundoff, but shadow-only and not a transfer reduction or promotion",
+  "purpose": "Test the next HFB-286 blocker directly: whether the small D1S positive-Coulomb local-field arrays can be produced on device with CPU-identical physics when the current host Coulomb potentials are supplied to the CUDA field kernel.",
+  "scope": {
+    "case": "cr50_d1s_n08_icou_p2",
+    "mode": "gpu-audit",
+    "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+    "feature_gate": "HFBTHO_HFB287_ICOUP2_FIELD_SHADOW=1",
+    "field_iteration": 2,
+    "claim_boundary": "same-input local-field arithmetic validation only",
+    "default_path_impact": "none"
+  },
+  "source_paths_changed": [
+    "code/src/hfbtho_gpu_field.cu",
+    "code/src/hfbtho_gpu_bridge.f90",
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_utilities.f90"
+  ],
+  "source_changes": [
+    "Adds a Coulomb-aware CUDA field wrapper that accepts host `cou`, host `vDHartree`, `coex`, and `icou` for diagnostic device local-field production.",
+    "Keeps the original no-Coulomb `gpu_launch_field_skyrme` ABI intact for existing call sites.",
+    "Adds default-off `HFBTHO_HFB287_ICOUP2_FIELD_SHADOW=1`, restricted to small D1S finite-range `icou=2`, zero-temperature, unconstrained, nonblocking, non-restart runs without pairing regularization or TMR pairing.",
+    "Uses the existing `[GOGNY_FIELD_SHADOW]` reporter to compare all 22 local-field arrays while CPU field output remains authoritative."
+  ],
+  "commands": {
+    "build": "/usr/bin/time -f 'HFB287_BUILD_WALL_SEC %e' make -C code/src all USE_GPU=1",
+    "field_shadow_run": "/usr/bin/time -f 'HFB287_GPU_ICOUP2_FIELD_SHADOW_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb287-cr50-icou-p2-field-shadow -- env HFBTHO_HFB287_ICOUP2_FIELD_SHADOW=1 HFBTHO_GOGNY_FIELD_ITER=2 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb287_cr50_icou_p2_field_shadow_20260506 --timeout-sec 300",
+    "cpu_compare": "python3 tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb287_cr50_icou_p2_field_shadow_20260506/suite_summary.tsv",
+    "promotion_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb287_cr50_icou_p2_field_shadow_20260506/suite_summary.tsv --case cr50_d1s_n08_icou_p2 --baseline-is-reference --residency-policy none --min-speedup 0.0 --output metadata/hfb287_cr50_icou_p2_field_shadow_gate.tsv",
+    "marker_scan": "rg -ni \"cuda error|cusolver error|cublas|fatal|nan|infinity|\\binf\\b\" audit_runs/hfb287_cr50_icou_p2_field_shadow_20260506/gpu-audit/cr50_d1s_n08_icou_p2/run.log audit_runs/hfb287_cr50_icou_p2_field_shadow_20260506/gpu-audit/cr50_d1s_n08_icou_p2/stderr.log"
+  },
+  "artifacts": {
+    "suite_summary": "audit_runs/hfb287_cr50_icou_p2_field_shadow_20260506/suite_summary.tsv",
+    "run_log": "audit_runs/hfb287_cr50_icou_p2_field_shadow_20260506/gpu-audit/cr50_d1s_n08_icou_p2/run.log",
+    "transfer_summary": "audit_runs/hfb287_cr50_icou_p2_field_shadow_20260506/gpu-audit/cr50_d1s_n08_icou_p2/transfer_summary.tsv",
+    "promotion_gate": "metadata/hfb287_cr50_icou_p2_field_shadow_gate.tsv"
+  },
+  "validation_result": {
+    "build_wall_sec": 47.68,
+    "run_wall_sec": 17.24,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 14.9,
+    "rows": "26/26",
+    "row_status": 0,
+    "energy_diff": 0.0,
+    "final_observable_max_abs_diff_vs_cpu": 7.937615e-10,
+    "component_energy_max_abs_diff_vs_cpu": 0.0,
+    "gpu_shape": "bursty",
+    "gpu_active10_pct": 46.7,
+    "gpu_mean_util_pct": 31.9,
+    "gpu_max_util_pct": 78.0,
+    "gpu_mem_mib": {
+      "min": 3457,
+      "max": 3665,
+      "delta": 208
+    },
+    "transfer_mib": {
+      "h2d": 0.194,
+      "d2h": 7.031,
+      "time_sec": 0.01508
+    },
+    "marker_scan": "clean"
+  },
+  "field_shadow_findings": {
+    "record_count": 22,
+    "max_abs_field_delta": 2.842171e-14,
+    "max_delta_arrays": [
+      "vn",
+      "vp"
+    ],
+    "secondary_nonzero_deltas": {
+      "vsn": 3.552714e-15,
+      "vsp": 3.552714e-15
+    },
+    "zero_delta_arrays": [
+      "dvn",
+      "dvp",
+      "vrn",
+      "vrp",
+      "vzn",
+      "vzp",
+      "vdn",
+      "vdp",
+      "vhbn",
+      "vhbp",
+      "vSZFIn",
+      "vSFIZn",
+      "vSRFIn",
+      "vSFIRn",
+      "vSZFIp",
+      "vSFIZp",
+      "vSRFIp",
+      "vSFIRp"
+    ]
+  },
+  "decision": {
+    "accepted": "Use HFB-287 as same-input evidence that a Coulomb-aware device local-field producer is physically compatible with the CPU field for Cr50 D1S icou=2.",
+    "not_accepted": "Do not claim speedup, transfer reduction, default promotion, or HFB-108 progress from the shadow run.",
+    "next_owner": "Promote the shadow to a default-off field takeover, then combine it with the HFB-286 scalar expect takeover before retrying reduced density mirrors."
+  },
+  "non_claims": [
+    "No default behavior change.",
+    "No accepted transfer reduction.",
+    "No speedup claim.",
+    "No icou=2 publication promotion.",
+    "No icou=1 repair.",
+    "No HFB-108 completion.",
+    "No all-Gogny publication readiness."
+  ]
+}

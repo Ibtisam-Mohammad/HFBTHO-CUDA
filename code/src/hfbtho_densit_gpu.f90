@@ -146,7 +146,12 @@ Contains
        Type(C_Ptr), Save :: d_id=C_Null_Ptr, d_ia=C_Null_Ptr, d_ns=C_Null_Ptr
        Type(C_Ptr), Save :: d_blocked_k0=C_Null_Ptr
        Logical, Save :: constants_initialized = .False.
+       Logical, Save :: ka_cache_valid = .False., kd_cache_valid = .False.
+       Logical, Save :: blocked_k0_cache_valid = .False.
        Integer(ipr), Allocatable :: blocked_k0(:)
+       Integer(ipr), Allocatable, Save :: ka_cache(:,:), kd_cache(:,:)
+       Integer(ipr), Allocatable, Save :: blocked_k0_cache(:)
+       Logical :: ka_changed, kd_changed, blocked_k0_changed
 
        If (.Not. constants_initialized) Then
             dim_QHLA_1 = Size(QHLA_opt, 1)
@@ -222,14 +227,43 @@ Contains
        End If
 
        ! The active quasiparticle ranges are updated by hfbdiag() every
-       ! iteration. Keep only geometry/basis data in the one-time block.
+       ! iteration. Upload them only when their published ranges actually
+       ! change, preserving hfbdiag ownership without a redundant H2D bridge.
        n_ka = Size(ka)
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_copy_integers_h2d(Int(n_ka, C_Int), ka, d_ka)
-       Call gpu_transfer_audit_end('densit.ka', 'H2D', Int(n_ka, i8) * 4_i8, audit_t0)
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_copy_integers_h2d(Int(n_ka, C_Int), kd, d_kd)
-       Call gpu_transfer_audit_end('densit.kd', 'H2D', Int(n_ka, i8) * 4_i8, audit_t0)
+       If(.Not. Allocated(ka_cache)) Then
+          Allocate(ka_cache(Size(ka, 1), Size(ka, 2)))
+          ka_cache_valid = .False.
+       Else If(Size(ka_cache, 1) /= Size(ka, 1) .Or. Size(ka_cache, 2) /= Size(ka, 2)) Then
+          If(Allocated(ka_cache)) Deallocate(ka_cache)
+          Allocate(ka_cache(Size(ka, 1), Size(ka, 2)))
+          ka_cache_valid = .False.
+       End If
+       ka_changed = .Not. ka_cache_valid
+       If(.Not. ka_changed) ka_changed = Any(ka_cache /= ka)
+       If(ka_changed) Then
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_copy_integers_h2d(Int(n_ka, C_Int), ka, d_ka)
+          Call gpu_transfer_audit_end('densit.ka', 'H2D', Int(n_ka, i8) * 4_i8, audit_t0)
+          ka_cache = ka
+          ka_cache_valid = .True.
+       End If
+       If(.Not. Allocated(kd_cache)) Then
+          Allocate(kd_cache(Size(kd, 1), Size(kd, 2)))
+          kd_cache_valid = .False.
+       Else If(Size(kd_cache, 1) /= Size(kd, 1) .Or. Size(kd_cache, 2) /= Size(kd, 2)) Then
+          If(Allocated(kd_cache)) Deallocate(kd_cache)
+          Allocate(kd_cache(Size(kd, 1), Size(kd, 2)))
+          kd_cache_valid = .False.
+       End If
+       kd_changed = .Not. kd_cache_valid
+       If(.Not. kd_changed) kd_changed = Any(kd_cache /= kd)
+       If(kd_changed) Then
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_copy_integers_h2d(Int(n_ka, C_Int), kd, d_kd)
+          Call gpu_transfer_audit_end('densit.kd', 'H2D', Int(n_ka, i8) * 4_i8, audit_t0)
+          kd_cache = kd
+          kd_cache_valid = .True.
+       End If
 
        Allocate(blocked_k0(n_ka))
        blocked_k0 = 0
@@ -240,9 +274,23 @@ Contains
              If(bloblo(keyblo(it), it) == ib_loop) blocked_k0(ib_loop + (it - 1) * nb) = blo123d(it)
           End Do
        End Do
-       Call gpu_transfer_audit_begin(audit_t0)
-       Call gpu_copy_integers_h2d(Int(n_ka, C_Int), blocked_k0, d_blocked_k0)
-       Call gpu_transfer_audit_end('densit.blocked_k0', 'H2D', Int(n_ka, i8) * 4_i8, audit_t0)
+       If(.Not. Allocated(blocked_k0_cache)) Then
+          Allocate(blocked_k0_cache(n_ka))
+          blocked_k0_cache_valid = .False.
+       Else If(Size(blocked_k0_cache) /= n_ka) Then
+          If(Allocated(blocked_k0_cache)) Deallocate(blocked_k0_cache)
+          Allocate(blocked_k0_cache(n_ka))
+          blocked_k0_cache_valid = .False.
+       End If
+       blocked_k0_changed = .Not. blocked_k0_cache_valid
+       If(.Not. blocked_k0_changed) blocked_k0_changed = Any(blocked_k0_cache /= blocked_k0)
+       If(blocked_k0_changed) Then
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_copy_integers_h2d(Int(n_ka, C_Int), blocked_k0, d_blocked_k0)
+          Call gpu_transfer_audit_end('densit.blocked_k0', 'H2D', Int(n_ka, i8) * 4_i8, audit_t0)
+          blocked_k0_cache = blocked_k0
+          blocked_k0_cache_valid = .True.
+       End If
        Deallocate(blocked_k0)
 
        ! Update normalization weights once per mesh lifetime.

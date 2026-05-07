@@ -1,0 +1,125 @@
+{
+  "issue": "HFB-290",
+  "title": "Elide proven-zero direct-Hartree uploads in the guarded icou=2 Coulomb cache path",
+  "date_utc": "2026-05-07",
+  "classification": "icou=2 zero-direct-Hartree guarded cache elision preserves physics and removes repeated vDHartree H2D for the narrow Cr50 D1S envelope, but remains default-off, slower than CPU, and still host-Coulomb-producer bound",
+  "purpose": "Continue from HFB-289 by testing whether the repeated `vDHartree` uploads can be removed safely when the host direct-Hartree array is exactly zero for the D1S positive-Coulomb substitution path.",
+  "scope": {
+    "case": "cr50_d1s_n08_icou_p2",
+    "mode": "gpu-audit",
+    "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+    "field_takeover_gate": "HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1",
+    "scalar_takeover_gate": "HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1",
+    "reduced_mirror_gate": "HFBTHO_HFB288_ICOUP2_RO_MIRROR=1",
+    "cache_gate": "HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1",
+    "zero_hartree_gate": "HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1",
+    "runtime_guard": "Maxval(Abs(vDHartree)) == 0 before using the zero-Hartree wrappers",
+    "claim_boundary": "default-off Cr50 D1S icou=2 zero-Hartree H2D elision evidence only",
+    "default_path_impact": "none"
+  },
+  "source_paths_changed": [
+    "code/src/hfbtho_gpu_reductions.cu",
+    "code/src/hfbtho_gpu_field.cu",
+    "code/src/hfbtho_gpu_bridge.f90",
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_utilities.f90"
+  ],
+  "source_changes": [
+    "Adds zero-Hartree cached GPU expect and field wrappers that copy/use only `cou` and pass null `vDHartree` pointers to the CUDA kernels.",
+    "Makes the GPU Coulomb expect reduction kernel treat null `vDHartree` as an exactly zero direct-Hartree contribution.",
+    "Adds default-off `HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1`, honored only when the HFB-289 cache path is active and the host `vDHartree` array is exactly zero.",
+    "Preserves the HFB-288/HFB-289 physics envelope and leaves all default behavior unchanged."
+  ],
+  "commands": {
+    "build": "/usr/bin/time -f 'HFB290_BUILD_WALL_SEC %e' make -C code/src all USE_GPU=1",
+    "zero_hartree_run": "/usr/bin/time -f 'HFB290_GPU_ICOUP2_ZERO_HARTREE_CACHE_RO_MIRROR_WALL_SEC %e' python3 tools/gpu_serial_run.py --name hfb290-cr50-icou-p2-zero-hartree-cache-ro-mirror -- env HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1 HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1 HFBTHO_HFB288_ICOUP2_RO_MIRROR=1 HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1 HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1 HFBTHO_GPU_TRANSFER_AUDIT=1 HFBTHO_GOGNY_RESIDENCY_TRACE=1 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb290_cr50_icou_p2_zero_hartree_cache_ro_mirror_20260507 --timeout-sec 300",
+    "cpu_compare": "python3 tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb290_cr50_icou_p2_zero_hartree_cache_ro_mirror_20260507/suite_summary.tsv",
+    "hfb289_compare": "python3 tools/gogny_truth_set.py compare --baseline-summary audit_runs/hfb289_cr50_icou_p2_coulomb_cache_ro_mirror_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb290_cr50_icou_p2_zero_hartree_cache_ro_mirror_20260507/suite_summary.tsv",
+    "cpu_promotion_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb290_cr50_icou_p2_zero_hartree_cache_ro_mirror_20260507/suite_summary.tsv --case cr50_d1s_n08_icou_p2 --baseline-is-reference --residency-policy none --min-speedup 0.0 --output metadata/hfb290_cr50_icou_p2_zero_hartree_cache_ro_mirror_cpu_gate.tsv",
+    "hfb289_gate": "python3 tools/gogny_truth_set.py promotion-gate --baseline-summary audit_runs/hfb289_cr50_icou_p2_coulomb_cache_ro_mirror_20260506/suite_summary.tsv --candidate-summary audit_runs/hfb290_cr50_icou_p2_zero_hartree_cache_ro_mirror_20260507/suite_summary.tsv --case cr50_d1s_n08_icou_p2 --residency-policy d2h-reduction --min-speedup 0.0 --output metadata/hfb290_cr50_icou_p2_zero_hartree_vs_hfb289_gate.tsv",
+    "marker_scan": "rg -ni \"cuda error|cusolver error|cublas|fatal|nan|infinity|\\binf\\b\" audit_runs/hfb290_cr50_icou_p2_zero_hartree_cache_ro_mirror_20260507/gpu-audit/cr50_d1s_n08_icou_p2/run.log audit_runs/hfb290_cr50_icou_p2_zero_hartree_cache_ro_mirror_20260507/gpu-audit/cr50_d1s_n08_icou_p2/stderr.log"
+  },
+  "artifacts": {
+    "suite_summary": "audit_runs/hfb290_cr50_icou_p2_zero_hartree_cache_ro_mirror_20260507/suite_summary.tsv",
+    "run_dir": "audit_runs/hfb290_cr50_icou_p2_zero_hartree_cache_ro_mirror_20260507/gpu-audit/cr50_d1s_n08_icou_p2",
+    "transfer_summary": "audit_runs/hfb290_cr50_icou_p2_zero_hartree_cache_ro_mirror_20260507/gpu-audit/cr50_d1s_n08_icou_p2/transfer_summary.tsv",
+    "cpu_gate": "metadata/hfb290_cr50_icou_p2_zero_hartree_cache_ro_mirror_cpu_gate.tsv",
+    "hfb289_gate": "metadata/hfb290_cr50_icou_p2_zero_hartree_vs_hfb289_gate.tsv"
+  },
+  "validation_result": {
+    "build_wall_sec": 50.24,
+    "run_wall_sec": 18.96,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 15.8,
+    "rows": "26/26",
+    "row_status": 0,
+    "energy_diff": 0.0,
+    "final_observable_max_abs_diff_vs_cpu": 8.593588e-10,
+    "component_energy_max_abs_diff_vs_cpu": 0.0,
+    "gpu_shape": "bursty",
+    "gpu_active10_pct": 37.5,
+    "gpu_max_util_pct": 78.0,
+    "gpu_mem_max_mib": 3664,
+    "transfer_mib": {
+      "h2d": 0.463,
+      "d2h": 1.172,
+      "total": 1.635
+    },
+    "marker_scan": "clean"
+  },
+  "transfer_findings": {
+    "hfb289_transfer_mib": {
+      "h2d": 1.073,
+      "d2h": 1.172,
+      "total": 2.245
+    },
+    "hfb288_reduced_mirror_transfer_mib": {
+      "h2d": 1.952,
+      "d2h": 1.172,
+      "total": 3.124
+    },
+    "h2d_reduction_vs_hfb289_mib": 0.61,
+    "h2d_reduction_vs_hfb289_pct": 56.8,
+    "h2d_reduction_vs_hfb288_mib": 1.489,
+    "h2d_reduction_vs_hfb288_pct": 76.3,
+    "total_transfer_reduction_vs_hfb288_mib": 1.489,
+    "total_transfer_reduction_vs_hfb288_pct": 47.7,
+    "remaining_top_transfer_labels": [
+      "D2H:densit.ro:0.635 MiB/26x",
+      "H2D:expect.coulomb.cou:0.293 MiB/24x",
+      "H2D:field.coulomb.cou:0.012 MiB/1x"
+    ],
+    "eliminated_transfer_labels": [
+      "H2D:expect.coulomb.vdhartree",
+      "H2D:field.coulomb.vdhartree"
+    ],
+    "interpretation": "The D1S direct-Hartree array is exactly zero in this guarded path, so the runtime zero check allows the CUDA kernels to omit `vDHartree` without changing the physics. The remaining positive-Coulomb H2D debt is now only the host-produced direct Coulomb potential `cou`."
+  },
+  "promotion_gate_results": {
+    "vs_cpu": "reject: physics gate passes, telemetry passes, but support tier is manual-run and speedup is 0.715",
+    "vs_hfb289": "reject for promotion: physics gate passes, but the existing d2h-reduction gate is not an h2d-reduction gate, D2H is unchanged at 1.172 MiB, speedup is 0.994, and support tier is manual-run"
+  },
+  "decision": {
+    "accepted": [
+      "Keep `HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1` as default-off evidence that proven-zero `vDHartree` can be elided safely for Cr50 D1S icou=2.",
+      "Treat HFB-290 as real H2D reduction on top of HFB-289, not as a general Hartree or Coulomb producer solution."
+    ],
+    "not_accepted": [
+      "Do not default-promote icou=2.",
+      "Do not claim CPU speedup.",
+      "Do not claim nonzero direct-Hartree support.",
+      "Do not claim full Coulomb residency because `cou` remains host-produced and uploaded once per expect iteration.",
+      "Do not generalize to icou=1, Coulomb-Gaussian branches, non-D1S forces, constraints, blocking, finite temperature, restart/READ, projection, or fission."
+    ],
+    "next_owner": "Move the remaining host-produced direct Coulomb potential `cou` to device for the positive-substitution branch without copying the full `vc` matrix every run, or prove that a one-time `vc` residency strategy is worth its memory and H2D cost for larger cases."
+  },
+  "non_claims": [
+    "No default behavior change.",
+    "No CPU-speedup claim.",
+    "No nonzero direct-Hartree support.",
+    "No icou=2 publication promotion.",
+    "No icou=1 repair.",
+    "No HFB-108 completion.",
+    "No all-Gogny publication readiness."
+  ]
+}
