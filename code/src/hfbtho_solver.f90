@@ -1398,11 +1398,16 @@ Contains
     Logical :: fixed_txn_brin_ready_before
     Logical :: fixed_txn_brin_h2d_sync
     Logical :: brin_device_owner, rkak_device_owner, density_device_owner, field_device_owner, broyden_device_owner
+    Logical :: fixed_txn_coulomb_trace_supported
     Logical :: negative_coulomb_cpu_owned
     Logical :: block_stop_trace, block_stop_buffer_trace, block_stop_lambda_guard, block_row1b_consumer_trace
     Character(Len=32) :: stop_env_value, xmix_env_value, xmix_decision, fixed_txn_env_value
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
+    ! Diagnostics may observe the device-capable Gaussian Coulomb branches, but
+    ! the older CPU-owned negative Coulomb branches stay excluded.
+    fixed_txn_coulomb_trace_supported = finite_range .And. ((icou >= 0) .Or. (icou == -4) .Or. (icou == -5)) .And. &
+         (.Not. negative_coulomb_cpu_owned)
     block_stop_trace = .False.
     block_stop_buffer_trace = .False.
     block_stop_lambda_guard = .False.
@@ -1526,11 +1531,11 @@ Contains
 9029 Continue
     If(fixed_txn_trace_end < fixed_txn_trace_start) fixed_txn_trace_end = fixed_txn_trace_start
     fixed_txn_trace_idx = Max(1, fixed_txn_trace_idx)
-    fixed_txn_trace_enabled = fixed_txn_trace_enabled .And. finite_range .And. (n00 <= 12) .And. (icou >= 0) .And. &
+    fixed_txn_trace_enabled = fixed_txn_trace_enabled .And. fixed_txn_coulomb_trace_supported .And. (n00 <= 12) .And. &
          (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
     fixed_txn_scaffold_enabled = fixed_point_txn_scaffold_is_enabled() .And. finite_range .And. (n00 <= 12) .And. &
-         (icou >= 0) .And. (.Not. switch_on_temperature) .And. (numberCons == 0) .And. &
+         fixed_txn_coulomb_trace_supported .And. (.Not. switch_on_temperature) .And. (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
     fixed_txn_trace_enabled = fixed_txn_trace_enabled .Or. fixed_txn_scaffold_enabled
 
@@ -1821,12 +1826,12 @@ Contains
 	            (iiter <= fixed_txn_trace_end)
 	       fixed_txn_scaffold_active = fixed_txn_scaffold_enabled .And. (iiter >= fixed_txn_trace_start) .And. &
 	            (iiter <= fixed_txn_trace_end)
-	       fixed_txn_input_trace_active = fixed_point_txn_input_trace_in_range(iiter) .And. finite_range .And. &
-	            (n00 <= 12) .And. (icou >= 0) .And. (.Not. switch_on_temperature) .And. &
+	       fixed_txn_input_trace_active = fixed_point_txn_input_trace_in_range(iiter) .And. fixed_txn_coulomb_trace_supported .And. &
+	            (n00 <= 12) .And. (.Not. switch_on_temperature) .And. &
 	            (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
 	            (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
-	       fixed_txn_seed_trace_active = fixed_point_txn_seed_trace_in_range(iiter) .And. finite_range .And. &
-	            (n00 <= 12) .And. (icou >= 0) .And. (.Not. switch_on_temperature) .And. &
+	       fixed_txn_seed_trace_active = fixed_point_txn_seed_trace_in_range(iiter) .And. fixed_txn_coulomb_trace_supported .And. &
+	            (n00 <= 12) .And. (.Not. switch_on_temperature) .And. &
 	            (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
 	            (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
 	       If(fixed_txn_trace_active .Or. fixed_txn_scaffold_active .Or. fixed_txn_input_trace_active .Or. &
@@ -2607,7 +2612,8 @@ Contains
 	                   gogny_qp_scalar_metadata_trace_active, gogny_qp_scalar_value_trace_active, &
 	                   gogny_qp_reduction_trace_active, &
 	                   gogny_qp_producer_trace_active, &
-	                   qpvec_column_shadow_ready, negative_coulomb_cpu_owned, read_wel_full_device_loop_active, read_wel_feedback_trace_active, &
+	                   qpvec_column_shadow_ready, negative_coulomb_cpu_owned, fixed_txn_coulomb_trace_supported, &
+	                   read_wel_full_device_loop_active, read_wel_feedback_trace_active, &
 	                   block_hfb_shadow_active, &
 	                   block_hfbdiag_wel_trace_active, block_hfbdiag_wel_guarded, block_hfbdiag_wel_device_unsafe, &
                        block_qp_device_block_ready, block_qp_norm_bridge_active, block_qp_norm_cpu_input_active, &
@@ -2810,6 +2816,10 @@ Contains
     block_gpu_compare_enabled = .False.
     gpu_scalar_metadata_enabled = .False.
     negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
+    ! Keep fixed-point diagnostics available for the device-capable Gaussian
+    ! Coulomb branches while preserving CPU-owned exclusions.
+    fixed_txn_coulomb_trace_supported = finite_range .And. ((icou >= 0) .Or. (icou == -4) .Or. (icou == -5)) .And. &
+         (.Not. negative_coulomb_cpu_owned)
 	    large_device_qp_cpu_reference = .False.
 	    rkak_device_build_enabled_local = .False.
 	    rkak_device_build_completed = .False.
@@ -3502,8 +3512,8 @@ Contains
 
        kl=0; emin=1000.0_pr; al=ala(it)
        al_ref_hfb = al
-       fixed_txn_input_trace_active = fixed_point_txn_input_trace_in_range(iiter) .And. finite_range .And. &
-            (n00 <= 12) .And. (icou >= 0) .And. (.Not. switch_on_temperature) .And. &
+       fixed_txn_input_trace_active = fixed_point_txn_input_trace_in_range(iiter) .And. fixed_txn_coulomb_trace_supported .And. &
+            (n00 <= 12) .And. (.Not. switch_on_temperature) .And. &
             (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
             (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
        If(fixed_txn_input_trace_active) Then

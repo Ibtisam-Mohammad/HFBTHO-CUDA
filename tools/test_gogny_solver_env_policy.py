@@ -111,6 +111,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
                 statuses = {entry["status"] for entry in self.matching_policy_entries(name)}
                 self.assertIn("unsafe-probe", statuses)
 
+    def test_fixed_point_trace_supports_only_device_capable_gaussian_coulomb(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn(
+            "negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)",
+            solver,
+        )
+        self.assertIn("fixed_txn_coulomb_trace_supported", solver)
+        self.assertIn("(icou >= 0) .Or. (icou == -4) .Or. (icou == -5)", solver)
+        self.assertNotIn("(icou == -3) .Or. (icou == -4) .Or. (icou == -5)", solver)
+
 
 if __name__ == "__main__":
     unittest.main()

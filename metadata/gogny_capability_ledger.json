@@ -1,8 +1,16 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-338",
-  "updated_utc": "2026-05-07T05:58:00Z",
+  "latest_issue": "HFB-339",
+  "updated_utc": "2026-05-07T06:08:00Z",
+  "latest_hfb339_evidence": {
+    "metadata": "metadata/hfb339_cr50_icou_m4_fixed_point_trace.json",
+    "existing_roots_trajectory_compare": "metadata/hfb339_cr50_icou_m4_iteration_trajectory_compare.json",
+    "cpu_reference_vs_traced_gpu_compare": "metadata/hfb339_cr50_icou_m4_trace_trajectory_compare.json",
+    "all_traced_roots_compare": "metadata/hfb339_cr50_icou_m4_all_trace_trajectory_compare.json",
+    "classification": "HFB-339 localizes the independent Cr50 icou=-4 blocker to near-floor xmix/residual trajectory divergence, not gross final-observable physics.",
+    "summary": "HFB-339 adds diagnostic-only fixed-point transaction trace coverage for the device-capable Gaussian Coulomb branches `icou=-4` and `icou=-5`, while keeping the CPU-owned `icou=-3/-2/-1` branches excluded. A new iteration-row comparator shows the HFB-338 CPU, stable GPU, and HFB-336 Cr50 `icou=-4` roots share a 27-row prefix and first split at row index 27 in `xmix` (`0.02` abs diff), with later xmix drift reaching `0.05` for stable and `0.10` for HFB-336. Trace runs reproduce the same first-split classification: CPU sees iter 27 as a residual decrease and increases xmix, while both GPU paths use device-authoritative residuals, see a larger near-floor residual, and reset/hold xmix. Final observables remain within printed precision (`overall_max_abs_diff_vs_cpu=1e-6`), and HFB-336 still removes density D2H (`0.049 MiB`) but is slower and row-tail unstable (`76/45` under trace versus `93/45` in HFB-338). Therefore HFB-336 remains rejected, stable-core is unchanged, and HFB-108 stays blocked. The next target is a coherent deterministic fixed-point/xmix/stop transaction owner or exact CPU/device residual shadow at the xmix-selected indices, not strict-row relaxation or case-by-case CPU fallback."
+  },
   "latest_hfb338_evidence": {
     "metadata": "metadata/hfb338_cr50_icou_m4_independent_candidate_rejection.json",
     "coverage_snapshot": "metadata/hfb338_coulgauss_icou4_coverage_snapshot.tsv",

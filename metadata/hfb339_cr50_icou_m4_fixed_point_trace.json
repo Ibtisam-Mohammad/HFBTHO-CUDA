@@ -1,0 +1,145 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-339",
+  "updated_utc": "2026-05-07T06:08:00Z",
+  "classification": "cr50-icou-m4-row-tail-localized-to-near-floor-xmix-residual-trajectory",
+  "question": "Why does the independent Cr50 D1S N=8 icou=-4 Coulomb-Gaussian case reject the HFB-336 resident candidate despite final observable agreement and low D2H?",
+  "answer": "The blocker is not gross finite-range or Coulomb-Gaussian physics. CPU, stable GPU, and the HFB-336 resident candidate match final observables to printed precision and share a 27-row iteration prefix. The first strict-row divergence is an xmix policy split at row index 27, where CPU increases xmix after a near-floor host residual decrease while both GPU paths reset/hold based on device-authoritative residuals. The HFB-336 candidate removes density D2H, but its row tail remains non-reproducible and slower, so it stays rejected.",
+  "source_change": {
+    "status": "diagnostic-only",
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "tools/compare_hfbtho_iteration_rows.py",
+      "tools/test_compare_hfbtho_iteration_rows.py",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "summary": "Allow the fixed-point transaction/input/seed trace guards to observe device-capable Gaussian Coulomb branches icou=-4 and icou=-5 while preserving the CPU-owned icou=-3/-2/-1 exclusions. Add an iteration-row trajectory comparator that reports row counts, converged iterations, first iteration/mix/value split, matching prefix, max difference, and row tails."
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'HFB339_BUILD_WALL_SEC %e' make -C code/src all USE_GPU=1 -B",
+    "wall_sec": 56.9,
+    "status": "pass",
+    "warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "runs": {
+    "cpu_trace": {
+      "command": "HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=24 HFBTHO_GOGNY_XMIX_TRACE_END=32 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=26 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=28 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_SCAFFOLD=1 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_START=26 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_END=28 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_IDX=1 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_START=26 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_END=28 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_IDX=1 /usr/bin/time -f 'HFB339_CPU_TRACE_WALL_SEC %e' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode cpu-gogny --output-root audit_runs/hfb339_cr50_icou_m4_cpu_trace_20260507 --timeout-sec 600 --sample-interval 1.0",
+      "root": "audit_runs/hfb339_cr50_icou_m4_cpu_trace_20260507",
+      "wall_sec": 7.19,
+      "elapsed_sec": 4.9,
+      "rows": "45/0",
+      "converged_after": 43,
+      "energy": -441.183151,
+      "gpu_shape": "bursty",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "trace_counts": {
+        "xmix": 9,
+        "fixed_point_txn": 27,
+        "fixed_point_txn_state": 30,
+        "fixed_point_input": 80,
+        "fixed_point_seed": 6
+      }
+    },
+    "stable_trace": {
+      "command": "HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=24 HFBTHO_GOGNY_XMIX_TRACE_END=32 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=26 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=28 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_SCAFFOLD=1 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_START=26 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_END=28 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_IDX=1 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_START=26 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_END=28 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_IDX=1 /usr/bin/time -f 'HFB339_STABLE_TRACE_WALL_SEC %e' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_m4 --profile stable-core --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb339_cr50_icou_m4_stable_trace_20260507 --timeout-sec 600 --sample-interval 1.0",
+      "root": "audit_runs/hfb339_cr50_icou_m4_stable_trace_20260507",
+      "wall_sec": 11.69,
+      "elapsed_sec": 9.4,
+      "rows": "38/45",
+      "row_status": 1,
+      "converged_after": 36,
+      "energy_diff": 1e-06,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.173,
+      "d2h_mib": 10.253,
+      "top_transfer": "D2H:densit.ro/tau/dro density-family mirrors repeated 38x",
+      "trace_counts": {
+        "xmix": 9,
+        "fixed_point_txn": 27,
+        "fixed_point_txn_state": 30,
+        "fixed_point_input": 77,
+        "fixed_point_seed": 6
+      }
+    },
+    "hfb336_trace": {
+      "command": "HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=24 HFBTHO_GOGNY_XMIX_TRACE_END=32 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_START=26 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_END=28 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_TRACE_IDX=1 HFBTHO_GOGNY_FIXED_POINT_TRANSACTION_SCAFFOLD=1 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_START=26 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_END=28 HFBTHO_GOGNY_FIXED_POINT_INPUT_OWNER_TRACE_IDX=1 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE=1 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_START=26 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_END=28 HFBTHO_GOGNY_FIXED_POINT_SEED_OWNER_TRACE_IDX=1 /usr/bin/time -f 'HFB339_HFB336_TRACE_WALL_SEC %e' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_m4 --profile icou-m4-coulgauss-resident-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb339_cr50_icou_m4_hfb336_trace_20260507 --timeout-sec 600 --sample-interval 1.0",
+      "root": "audit_runs/hfb339_cr50_icou_m4_hfb336_trace_20260507",
+      "wall_sec": 26.49,
+      "elapsed_sec": 24.0,
+      "rows": "76/45",
+      "row_status": 1,
+      "converged_after": 74,
+      "energy_diff": 1e-06,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.188,
+      "d2h_mib": 0.049,
+      "top_profile": [
+        "hfb314_iter_total_wall:22.511s/75x",
+        "hfb314_hfbdiag_solve_device:19.010s/1461x",
+        "hfb314_hfbdiag_driver_wall:17.331s/75x"
+      ],
+      "trace_counts": {
+        "xmix": 9,
+        "fixed_point_txn": 27,
+        "fixed_point_txn_state": 30,
+        "fixed_point_input": 77,
+        "fixed_point_seed": 6
+      }
+    }
+  },
+  "trajectory_comparisons": {
+    "existing_roots": {
+      "json": "metadata/hfb339_cr50_icou_m4_iteration_trajectory_compare.json",
+      "tsv": "metadata/hfb339_cr50_icou_m4_iteration_trajectory_compare.tsv",
+      "summary": "HFB-338 roots show CPU rows 45, stable rows 41, HFB-336 rows 93. Both GPU paths match the CPU prefix for 27 rows; first value split is xmix at row index 27 with abs diff 0.02. Later xmix drift reaches 0.05 for stable and 0.10 for HFB-336."
+    },
+    "cpu_reference_vs_traced_gpu": {
+      "json": "metadata/hfb339_cr50_icou_m4_trace_trajectory_compare.json",
+      "tsv": "metadata/hfb339_cr50_icou_m4_trace_trajectory_compare.tsv",
+      "summary": "Against the rebuilt CPU reference, traced stable and HFB-336 runs still match the CPU prefix for 27 rows. Trace instrumentation changes row counts but not the first split classification: xmix first differs at row index 27."
+    },
+    "all_traced_roots": {
+      "json": "metadata/hfb339_cr50_icou_m4_all_trace_trajectory_compare.json",
+      "tsv": "metadata/hfb339_cr50_icou_m4_all_trace_trajectory_compare.tsv",
+      "summary": "The all-trace comparison has CPU rows 45, stable rows 38, and HFB-336 rows 76. Both GPU paths first split from CPU at row index 27 in xmix, with stable tail 36N and HFB-336 tail 74N versus CPU 43N."
+    }
+  },
+  "xmix_localization": {
+    "cpu": [
+      "iter 24 reset si=1.2743868182951701e-08 siold=4.0460719219481689e-09 host_idx=1 xmix 0.20->0.20",
+      "iter 25 increase si=2.1325181620568401e-09 siold=1.2743868182951701e-08 host_idx=1348 xmix 0.20->0.22",
+      "iter 26 reset si=7.4246528924959421e-09 siold=2.1325181620568401e-09 host_idx=326 xmix 0.22->0.20",
+      "iter 27 increase si=1.9519559302239031e-09 siold=7.4246528924959421e-09 host_idx=335 xmix 0.20->0.22",
+      "iter 28 reset si=7.9723321277924697e-09 siold=1.9519559302239031e-09 host_idx=328 xmix 0.22->0.20"
+    ],
+    "stable_gpu": [
+      "iter 24 reset dev_si=1.2813991645543865e-08 siold=4.0555256930474570e-09 dev_idx=1 xmix 0.20->0.20",
+      "iter 25 increase dev_si=2.1497266189385300e-09 siold=1.2813991645543865e-08 dev_idx=1018 xmix 0.20->0.22",
+      "iter 26 reset dev_si=2.2728077198053143e-09 siold=2.1497266189385300e-09 dev_idx=1018 xmix 0.22->0.20",
+      "iter 27 reset dev_si=8.6125027110028896e-09 siold=2.2728077198053143e-09 dev_idx=326 xmix 0.20->0.20",
+      "iter 28 increase dev_si=2.7868978236256226e-09 siold=8.6125027110028896e-09 dev_idx=6 xmix 0.20->0.22"
+    ],
+    "hfb336_gpu": [
+      "iter 24 reset dev_si=1.2780972724613093e-08 siold=4.0500687248368195e-09 dev_idx=1 xmix 0.20->0.20",
+      "iter 25 increase dev_si=2.1500534685969797e-09 siold=1.2780972724613093e-08 dev_idx=1018 xmix 0.20->0.22",
+      "iter 26 reset dev_si=2.2754607087449585e-09 siold=2.1500534685969797e-09 dev_idx=1018 xmix 0.22->0.20",
+      "iter 27 reset dev_si=8.6339468907681294e-09 siold=2.2754607087449585e-09 dev_idx=326 xmix 0.20->0.20",
+      "iter 28 increase dev_si=2.7907809396765515e-09 siold=8.6339468907681294e-09 dev_idx=6 xmix 0.20->0.22"
+    ],
+    "interpretation": "The decisive split is the residual sequence used by xmix at the near-floor boundary. CPU sees iter 27 as a decrease from iter 26 and increases xmix; both GPU paths see a larger device residual at iter 27 and reset/hold. The GPU host residual printed as zero is not authoritative in device-owned paths."
+  },
+  "final_observable_comparison": {
+    "command": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb339_cr50_icou_m4_cpu_trace_20260507/cpu-gogny/cr50_d1s_n08_icou_m4/thoout.dat --run stable_trace=audit_runs/hfb339_cr50_icou_m4_stable_trace_20260507/gpu-audit/cr50_d1s_n08_icou_m4/thoout.dat --run hfb336_trace=audit_runs/hfb339_cr50_icou_m4_hfb336_trace_20260507/gpu-audit/cr50_d1s_n08_icou_m4/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 1e-06,
+    "component_max_abs_diff_vs_cpu": 1e-06,
+    "interpretation": "Final observable agreement is not enough for publication-grade default promotion because strict row parity and deterministic convergence trajectory still fail."
+  },
+  "decision": {
+    "status": "accepted-localization-evidence-no-promotion",
+    "hfb108_impact": "still-blocked",
+    "stable_core_change": "none",
+    "hfb336_candidate": "still-rejected",
+    "next_required_step": "Design and test a coherent deterministic fixed-point/xmix/stop transaction owner or an exact residual shadow that compares CPU and device residual production at the indices selected by xmix. Do not relax strict-row policy and do not add case-by-case CPU fallbacks."
+  }
+}
