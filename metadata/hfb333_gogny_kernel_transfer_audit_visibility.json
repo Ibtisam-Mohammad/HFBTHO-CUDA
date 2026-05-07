@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-333",
+  "updated_utc": "2026-05-07T05:15:49Z",
+  "classification": "gogny-kernel-hidden-transfer-audit-visibility",
+  "question": "Can the direct cudaMemcpy calls introduced or exposed in the Gogny kernel wrapper be made visible to the existing transfer audit without changing solver physics or default behavior?",
+  "source_change": {
+    "status": "accepted",
+    "files": [
+      "code/src/hfbtho_gpu_kernels.cu"
+    ],
+    "summary": "Add a local transfer-audit helper in hfbtho_gpu_kernels.cu and route Gogny force-constant H2D copies plus HFB-329 compact phase2 metadata/list copies through it. The helper immediately falls back to plain cudaMemcpy when HFBTHO_GPU_TRANSFER_AUDIT is disabled, avoiding clock_gettime overhead on normal runs."
+  },
+  "build": {
+    "initial_command": "/usr/bin/time -f 'HFB333_BUILD_AUDIT_VISIBLE_GOGNY_COPIES_WALL_SEC %e' make -C code/src all USE_GPU=1",
+    "initial_wall_sec": 4.59,
+    "final_command": "/usr/bin/time -f 'HFB333_REBUILD_AUDIT_DISABLED_FASTPATH_WALL_SEC %e' make -C code/src all USE_GPU=1",
+    "final_wall_sec": 4.6,
+    "status": "pass",
+    "note": "Both builds emitted only the known pre-existing iz_abdc unused-variable warning."
+  },
+  "validation": {
+    "final_source_run": {
+      "root": "audit_runs/hfb333_pb208_field_expect_compact_audit_visible_final_20260507",
+      "command": "HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER=1 HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1 HFBTHO_HFB329_PHASE2_COMPACT=1 HFBTHO_HFB314_TIMING_PROFILE=1 /usr/bin/time -f 'HFB333_PB208_FIELD_EXPECT_COMPACT_AUDIT_VISIBLE_FINAL_WALL_SEC %e' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case pb208_coul_exact --profile stable-core --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb333_pb208_field_expect_compact_audit_visible_final_20260507 --timeout-sec 1200 --sample-interval 1.0",
+      "rows": "39/39",
+      "energy_diff": 0.0,
+      "elapsed_sec": 19.3,
+      "command_wall_sec": 21.79,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.574,
+      "transfer_d2h_mib": 1.131,
+      "phase2_sec": 5.457251,
+      "device_path_sec": 5.993066,
+      "kernel_enqueue_sec": 6.047,
+      "gamdel_gogny_sec": 6.155
+    },
+    "new_transfer_labels": {
+      "D2H": {
+        "gogny.phase2_compact.ib_zrls": {
+          "count": 1,
+          "mib": 0.516,
+          "seconds": 0.000102
+        },
+        "gogny.phase2_compact.nz": {
+          "count": 1,
+          "mib": 0.002,
+          "seconds": 0.000048
+        },
+        "gogny.phase2_compact.nr": {
+          "count": 1,
+          "mib": 0.002,
+          "seconds": 0.000028
+        },
+        "gogny.phase2_compact.nl": {
+          "count": 1,
+          "mib": 0.002,
+          "seconds": 0.000036
+        },
+        "gogny.phase2_compact.ns": {
+          "count": 1,
+          "mib": 0.002,
+          "seconds": 0.000021
+        }
+      },
+      "H2D": {
+        "gogny.phase2_compact.active_ita": {
+          "count": 1,
+          "mib": 0.027,
+          "seconds": 0.000035
+        },
+        "gogny.phase2_compact.active_itc": {
+          "count": 1,
+          "mib": 0.027,
+          "seconds": 0.000033
+        },
+        "gogny.force.Wg": {
+          "count": 38,
+          "mib": 0.003,
+          "seconds": 0.001343
+        },
+        "gogny.force.Bg": {
+          "count": 38,
+          "mib": 0.003,
+          "seconds": 0.000763
+        },
+        "gogny.force.Hg": {
+          "count": 38,
+          "mib": 0.003,
+          "seconds": 0.000751
+        },
+        "gogny.force.Mg": {
+          "count": 38,
+          "mib": 0.003,
+          "seconds": 0.000863
+        },
+        "gogny.force.V_coul": {
+          "count": 38,
+          "mib": 0.003,
+          "seconds": 0.00057
+        }
+      }
+    },
+    "tests": [
+      "git diff --check",
+      "python3 tools/test_gogny_publication_readiness_audit.py",
+      "python3 tools/test_gogny_default_path_regression.py",
+      "python3 tools/test_gogny_validation_hygiene.py"
+    ]
+  },
+  "interpretation": {
+    "physics": "The change is audit-only around existing copies. The final Pb208 composed path remains strict-row clean with zero final-energy difference.",
+    "residency_accounting": "The previously hidden compact setup boundary is now quantified. Pb208 composed D2H rises from the pre-HFB333 reported 0.608-0.625 MiB range to 1.131 MiB because the compact basis-map metadata copy is now counted; this is better accounting, not a new transfer.",
+    "remaining_boundary": "The compact setup still has a CPU-built metadata/list boundary. HFB-333 makes it visible; it does not remove it."
+  },
+  "decision": {
+    "status": "accepted-audit-accounting-source-change",
+    "promotion": "no-default-promotion",
+    "hfb108_impact": "still-blocked",
+    "next_required_steps": [
+      "Remove or redesign the HFB329 compact active-list metadata boundary so the list is produced device-side or by an already-authoritative host producer without D2H round-trip.",
+      "Run official repeat-runner gates for the HFB-332 composed candidate under HFB-333 accounting.",
+      "Keep Pb208 icou=-4 branch-local until support-tier policy and additional Coulomb-Gaussian references are satisfied."
+    ]
+  }
+}

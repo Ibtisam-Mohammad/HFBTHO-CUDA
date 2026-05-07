@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <malloc.h>
 #include <math.h>
+#include <time.h>
 #include <cusolverDn.h>
 #include <cublas_v2.h>
 
@@ -17,6 +18,41 @@ do { \
 
 #define MAX(a,b) ((a) > (b) ? (a) : (b))
 #define MIN(a,b) ((a) < (b) ? (a) : (b))
+
+static bool gpu_kernel_transfer_audit_enabled_c() {
+    const char* env = getenv("HFBTHO_GPU_TRANSFER_AUDIT");
+    if (env == NULL || env[0] == '\0') return false;
+    char c = env[0];
+    return !(c == '0' || c == 'f' || c == 'F' || c == 'n' || c == 'N');
+}
+
+static double gpu_kernel_audit_seconds_now_c() {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec * 1.0e-9;
+}
+
+static void gpu_kernel_transfer_audit_print_c(const char* direction, const char* label,
+                                              size_t nbytes, double seconds) {
+    if (!gpu_kernel_transfer_audit_enabled_c()) return;
+    printf("[GPU_AUDIT] %s %s %zu bytes %10.6f s\n", direction, label, nbytes, seconds);
+    fflush(stdout);
+}
+
+static cudaError_t gpu_kernel_audited_memcpy(void* dst, const void* src, size_t nbytes,
+                                             cudaMemcpyKind kind, const char* direction,
+                                             const char* label) {
+    if (!gpu_kernel_transfer_audit_enabled_c()) {
+        return cudaMemcpy(dst, src, nbytes, kind);
+    }
+    double copy_start = gpu_kernel_audit_seconds_now_c();
+    cudaError_t err = cudaMemcpy(dst, src, nbytes, kind);
+    if (err == cudaSuccess) {
+        gpu_kernel_transfer_audit_print_c(direction, label, nbytes,
+                                          gpu_kernel_audit_seconds_now_c() - copy_start);
+    }
+    return err;
+}
 
 extern "C" {
 // Global Handle & Workspace Caching
@@ -798,11 +834,16 @@ static int ensure_gogny_phase2_compact_cache(
         return 0;
     }
 
-    cudaError_t copy_err = cudaMemcpy(h_nz, d_nz, (size_t)ntx * sizeof(int), cudaMemcpyDeviceToHost);
-    if (copy_err == cudaSuccess) copy_err = cudaMemcpy(h_nr, d_nr, (size_t)ntx * sizeof(int), cudaMemcpyDeviceToHost);
-    if (copy_err == cudaSuccess) copy_err = cudaMemcpy(h_nl, d_nl, (size_t)ntx * sizeof(int), cudaMemcpyDeviceToHost);
-    if (copy_err == cudaSuccess) copy_err = cudaMemcpy(h_ns, d_ns, (size_t)ntx * sizeof(int), cudaMemcpyDeviceToHost);
-    if (copy_err == cudaSuccess) copy_err = cudaMemcpy(h_ib_zrls, d_ib_zrls, (size_t)map_size * sizeof(int), cudaMemcpyDeviceToHost);
+    cudaError_t copy_err = gpu_kernel_audited_memcpy(h_nz, d_nz, (size_t)ntx * sizeof(int),
+                                                     cudaMemcpyDeviceToHost, "D2H", "gogny.phase2_compact.nz");
+    if (copy_err == cudaSuccess) copy_err = gpu_kernel_audited_memcpy(h_nr, d_nr, (size_t)ntx * sizeof(int),
+                                                                      cudaMemcpyDeviceToHost, "D2H", "gogny.phase2_compact.nr");
+    if (copy_err == cudaSuccess) copy_err = gpu_kernel_audited_memcpy(h_nl, d_nl, (size_t)ntx * sizeof(int),
+                                                                      cudaMemcpyDeviceToHost, "D2H", "gogny.phase2_compact.nl");
+    if (copy_err == cudaSuccess) copy_err = gpu_kernel_audited_memcpy(h_ns, d_ns, (size_t)ntx * sizeof(int),
+                                                                      cudaMemcpyDeviceToHost, "D2H", "gogny.phase2_compact.ns");
+    if (copy_err == cudaSuccess) copy_err = gpu_kernel_audited_memcpy(h_ib_zrls, d_ib_zrls, (size_t)map_size * sizeof(int),
+                                                                      cudaMemcpyDeviceToHost, "D2H", "gogny.phase2_compact.ib_zrls");
     if (copy_err != cudaSuccess) {
         printf("[GPU_ERROR] HFB329 phase2 compact metadata copy failed err=%s\n", cudaGetErrorString(copy_err));
         free(h_nz); free(h_nr); free(h_nl); free(h_ns); free(h_ib_zrls);
@@ -886,8 +927,12 @@ static int ensure_gogny_phase2_compact_cache(
         free_gogny_phase2_compact_cache();
         return 0;
     }
-    if (cudaMemcpy(d_gogny_phase2_active_ita_cached, h_active_ita, (size_t)active_alloc * sizeof(int), cudaMemcpyHostToDevice) != cudaSuccess ||
-        cudaMemcpy(d_gogny_phase2_active_itc_cached, h_active_itc, (size_t)active_alloc * sizeof(int), cudaMemcpyHostToDevice) != cudaSuccess) {
+    if (gpu_kernel_audited_memcpy(d_gogny_phase2_active_ita_cached, h_active_ita,
+                                  (size_t)active_alloc * sizeof(int),
+                                  cudaMemcpyHostToDevice, "H2D", "gogny.phase2_compact.active_ita") != cudaSuccess ||
+        gpu_kernel_audited_memcpy(d_gogny_phase2_active_itc_cached, h_active_itc,
+                                  (size_t)active_alloc * sizeof(int),
+                                  cudaMemcpyHostToDevice, "H2D", "gogny.phase2_compact.active_itc") != cudaSuccess) {
         printf("[GPU_ERROR] HFB329 phase2 compact active-list copy failed total_active=%d\n", total_active);
         free(h_nz); free(h_nr); free(h_nl); free(h_ns); free(h_ib_zrls);
         free(h_counts); free(h_offsets); free(h_active_ita); free(h_active_itc); free(h_cursor);
@@ -1024,10 +1069,14 @@ static int ensure_gogny_force_cache(
     }
 
     size_t force_bytes = (size_t)n_g_all * sizeof(double);
-    if (cudaMemcpy(d_gogny_Wg_cached, h_Wg, force_bytes, cudaMemcpyHostToDevice) != cudaSuccess ||
-        cudaMemcpy(d_gogny_Bg_cached, h_Bg, force_bytes, cudaMemcpyHostToDevice) != cudaSuccess ||
-        cudaMemcpy(d_gogny_Hg_cached, h_Hg, force_bytes, cudaMemcpyHostToDevice) != cudaSuccess ||
-        cudaMemcpy(d_gogny_Mg_cached, h_Mg, force_bytes, cudaMemcpyHostToDevice) != cudaSuccess) {
+    if (gpu_kernel_audited_memcpy(d_gogny_Wg_cached, h_Wg, force_bytes,
+                                  cudaMemcpyHostToDevice, "H2D", "gogny.force.Wg") != cudaSuccess ||
+        gpu_kernel_audited_memcpy(d_gogny_Bg_cached, h_Bg, force_bytes,
+                                  cudaMemcpyHostToDevice, "H2D", "gogny.force.Bg") != cudaSuccess ||
+        gpu_kernel_audited_memcpy(d_gogny_Hg_cached, h_Hg, force_bytes,
+                                  cudaMemcpyHostToDevice, "H2D", "gogny.force.Hg") != cudaSuccess ||
+        gpu_kernel_audited_memcpy(d_gogny_Mg_cached, h_Mg, force_bytes,
+                                  cudaMemcpyHostToDevice, "H2D", "gogny.force.Mg") != cudaSuccess) {
         printf("[GPU_ERROR] gogny force-constant cache copy failed n_g_all=%d\n", n_g_all);
         return 0;
     }
@@ -1046,7 +1095,8 @@ static int ensure_gogny_force_cache(
             gogny_coulomb_count_cached = n_coul;
         }
         size_t coul_bytes = (size_t)n_coul * sizeof(double);
-        if (cudaMemcpy(d_gogny_V_coul_cached, h_V_g_coul, coul_bytes, cudaMemcpyHostToDevice) != cudaSuccess) {
+        if (gpu_kernel_audited_memcpy(d_gogny_V_coul_cached, h_V_g_coul, coul_bytes,
+                                      cudaMemcpyHostToDevice, "H2D", "gogny.force.V_coul") != cudaSuccess) {
             printf("[GPU_ERROR] gogny Coulomb cache copy failed n_coul=%d\n", n_coul);
             return 0;
         }
