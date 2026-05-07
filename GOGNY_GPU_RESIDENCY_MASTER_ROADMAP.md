@@ -1,6 +1,8 @@
 # Gogny GPU Residency Master Roadmap
 
-Last updated: 2026-05-07 08:38 UTC
+Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
+
+Last updated: 2026-05-07 08:43 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`

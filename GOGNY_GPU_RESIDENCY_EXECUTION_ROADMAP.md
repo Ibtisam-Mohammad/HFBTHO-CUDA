@@ -1,0 +1,283 @@
+# Gogny GPU Residency Execution Roadmap
+
+Last updated: 2026-05-07 08:43 UTC
+Branch: `experimental-symphony-orchestration`
+Current commit: `d052e37`
+Current hard gate: HFB-108 remains blocked
+Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
+Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
+
+This is the day-to-day roadmap for finishing the Gogny GPU residency work. It
+is intentionally shorter than the historical roadmap and should answer four
+questions quickly:
+
+- What is genuinely promoted?
+- What is blocked?
+- Which physics transaction owns the current blocker?
+- What do we do next without introducing shortcuts?
+
+## Active Goal
+
+Make the HFBTHO v4 Gogny path default-safe, publication-grade, and GPU-resident
+for every supported Gogny capability by using one capability-based method, not
+case-by-case nucleus paths. The CPU remains the scientific reference; the GPU
+must reproduce the same force, Coulomb, temperature, blocking, constraint,
+restart, projection, Broyden, stop, and observable behavior before a capability
+is promoted.
+
+## Hard Status
+
+Refresh with:
+
+```bash
+python3 tools/gogny_publication_readiness_audit.py
+```
+
+Current audit state:
+
+| Quantity | Value |
+|---|---:|
+| Broad Gogny matrix | 40 cases |
+| Publication-ready default GPU cases | 5 cases |
+| Blocked or unpromoted cases | 35 cases |
+| Fallback-expected cases | 31 cases |
+| Strict publication completion | 12.5% |
+| Engineering full-residency estimate | about 25% |
+
+Publication-ready cases today:
+
+- `cr50_d1s_n08_icou_p2`
+- `ca48_d1s_n08_icou_p2`
+- `ni56_d1s_n08_icou_p2`
+- `sn120_n20_gogny_data`
+- `zr100_n20_gogny_nocoul`
+
+The 12.5% number is the only publication-ready percentage. Engineering
+percentages below are planning estimates and must not be used as paper claims.
+
+## Method We Must Keep
+
+Use the same promotion method for every nucleus and variant:
+
+1. Classify the case by physics capability, not by nucleus name.
+2. Build or reuse a current-source CPU reference root.
+3. Identify the full fixed-point transaction: HFBdiag, QP metadata, densities,
+   finite-range/Coulomb fields, `brout/brin`, residual, Broyden, stop logic,
+   and final reductions.
+4. Assign one authoritative owner for every hot-loop state. If the GPU owns the
+   state, the host mirror is stale until an explicit one-shot output boundary.
+5. When rows split, trace the earliest upstream producer, not the downstream
+   symptom.
+6. Repair the producer or leave the capability unpromoted.
+7. Promote only after strict rows, final observables, components, transfer
+   audit, timing, GPU activity, fatal-marker scans, and repeated serialized GPU
+   runs pass.
+
+Allowed one-shot CPU boundaries are final I/O/reporting and explicitly
+documented validation mirrors. Repeated hot-loop D2H/H2D ownership bridges are
+not full residency.
+
+## Current Scientific Diagnosis
+
+The active blocker is the Cr50 D1S `icou=-4` Coulomb-Gaussian row-tail split.
+This blocks HFB-108 because it proves the resident Coulomb-Gaussian method is
+not yet capability-wide.
+
+What has been excluded:
+
+- Stop-policy arithmetic is not the repair target.
+- GPU Broyden arithmetic/update is not the first split owner.
+- Same-iteration targeted `Zrho` atomic accumulation is not the first split
+  owner.
+- Same-iteration finite-range field arithmetic at the previously traced point
+  is not the leading owner.
+- Broyden output publication to next-iteration HFBdiag consumption is coherent
+  at traced precision.
+
+Current owner hypothesis:
+
+The split is already present at Broyden input. The next owner is therefore the
+pre-Broyden residual producer chain: local-pack `brout`, post-Gogny `brout`,
+density/rk/ak inputs, field inputs, and the incoming `brin` seed trajectory.
+
+Immediate next milestone:
+
+- HFB-352 must trace the iteration-36 residual producer chain before Broyden.
+- First target lane: `idx=1`, then repeat for `idx=328` and `idx=1096` if the
+  first trace does not identify the owner.
+- Use current-source forced rebuild evidence only; reject stale executables.
+
+## Milestone Board
+
+| ID | Capability | State | Planning progress | Done when |
+|---|---|---|---:|---|
+| M0 | Governance, references, audit, env policy | Stable | 95% | Audit/policy/hygiene/default-path tests stay green after every change. |
+| M1 | Large even-even D1S no-Coulomb | Promoted with limits | 80% | Zr100 and Sn120 remain strict-row clean with repeat timing and no hot-loop density D2H. |
+| M2 | Small even-even D1S no-Coulomb | Blocked | 45% | Cr50-like small cases pass strict rows with coherent density/field/residual/Broyden ownership. |
+| M3 | Positive Coulomb `icou=2` | Promoted with limits | 75% | Current three promoted cases stay clean and independent coverage remains branch-generic. |
+| M4 | Positive Coulomb `icou=1` | Blocked | 35% | Strict rows, components, final observables, transfer ceiling, and timing pass twice. |
+| M5 | Coulomb-Gaussian `icou=-4` | Active blocker | 60% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
+| M6 | Other negative Coulomb `icou=-5,-3,-2,-1` | Unpromoted | 30% | Reuse the repaired Coulomb-Gaussian method across all negative branches. |
+| M7 | Force families `D1`, `D1p`, `D1N`, `READ` | Fallback only | 20% | Force constants, Gaussian terms, fields, components, and READ/WEL inputs validate without D1S-only assumptions. |
+| M8 | Finite temperature and weak pairing | Partial/fallback | 25% | Occupations, entropy/free energy, thermal densities, lambda feedback, and Broyden are device-owned. |
+| M9 | Odd-A and odd-odd blocking | Safety fallback | 15% | Selected-state identity, blocked densities, residual map, lambda trajectory, and final reporting match CPU. |
+| M10 | Constraints, neck, fission, projection, THO | Fallback/baseline | 20% | Constraint/projected/collective observables are resident or explicitly one-shot. |
+| M11 | Restart/WEL serialization | Fallback/debug | 20% | Saved/reloaded Gogny state rehydrates the same authoritative device transaction. |
+| M12 | Final observables/reporting | Partial | 55% | Hot-loop observables are device-produced; host reporting is one-shot and non-feedback. |
+| M13 | Performance and burst reduction | Partial | 60% | GPU activity is sustained because of real ownership and faster kernels, not artificial work. |
+| M14 | HFB-108 all-Gogny publication campaign | Blocked | 12.5% hard | `tools/gogny_publication_readiness_audit.py --require-ready` passes. |
+
+## Critical Path Checklist
+
+- [x] Establish manifest, reference catalog, support tiers, publication audit,
+  env-switch policy, and promoted-residency evidence gates.
+- [x] Promote large even-even D1S no-Coulomb default GPU cases.
+- [x] Promote small D1S positive-Coulomb `icou=2` branch-limited default GPU
+  cases.
+- [x] Reject small D1S no-Coulomb promotion while strict row drift and repeated
+  density D2H remain.
+- [x] Add independent Cr50 `icou=-4` coverage and reject promotion because
+  strict rows/performance fail.
+- [x] Exclude stop policy, Broyden update, selected `Zrho`, same-iteration
+  field arithmetic, and Broyden output publication as first owners.
+- [x] HFB-351: localize the Cr50 `icou=-4` split to Broyden input.
+- [ ] HFB-352: trace iteration-36 residual producer chain before Broyden.
+- [ ] Repair the first real producer owner or formally keep `icou=-4`
+  unpromoted.
+- [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
+- [ ] Apply the same fixed-point transaction repair to small D1S no-Coulomb.
+- [ ] Generalize to `icou=-5,-3,-2,-1`.
+- [ ] Revisit and validate `icou=1`.
+- [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
+- [ ] Promote finite-temperature only after thermal loop ownership is resident.
+- [ ] Promote blocking only after selected-state feedback is resident and
+  deterministic.
+- [ ] Promote constraints/projection/THO/fission only after their hot-loop
+  feedback is resident or explicitly one-shot.
+- [ ] Run the HFB-108 final campaign only after the dry-run publication audit is
+  green.
+
+## HFB-352 Execution Plan
+
+Purpose:
+
+Find the earliest upstream owner of the iteration-36 `icou=-4` residual split.
+
+Required traces:
+
+- `HFBTHO_HFB345_GOGNY_INPUT_TRACE=1`
+- `HFBTHO_HFB345_GOGNY_INPUT_TRACE_START=36`
+- `HFBTHO_HFB345_GOGNY_INPUT_TRACE_END=36`
+- `HFBTHO_HFB345_GOGNY_INPUT_TRACE_IDX=1`
+- `HFBTHO_HFB349_BROUT_BRIN_TRACE=1`
+- `HFBTHO_HFB349_BROUT_BRIN_TRACE_START=36`
+- `HFBTHO_HFB349_BROUT_BRIN_TRACE_END=36`
+
+Interpretation gates:
+
+- If density/rk/ak inputs already differ at the selected point, repair the
+  upstream HFBdiag/density/input-publication transaction.
+- If inputs match but post-Gogny `brout` diverges, inspect Coulomb-Gaussian
+  finite-range accumulation/order and field pack ownership.
+- If post-Gogny `brout` matches but pre-Broyden differs, inspect residual-vector
+  packing, compact indexing, and `brin` consumption at Broyden entry.
+- If trace perturbation changes the row tail, keep evidence localization-only
+  and confirm with a no-trace default anchor.
+
+Do not repair this by relaxing rows, substituting CPU residuals, changing stop
+policy, or adding a nucleus-specific branch.
+
+## Code Ownership Map
+
+| Transaction | Primary files | What to check |
+|---|---|---|
+| Campaign planning and gates | `tools/gogny_truth_set.py`, `tools/gogny_publication_readiness_audit.py` | Capability classification, fallback expectations, promotion gates, reference roots. |
+| Env policy and switch safety | `tools/gogny_solver_env_policy.json`, `tools/gogny_env_switch_registry.json`, `code/src/hfbtho_utilities.f90` | Every diagnostic/probe switch is default-off or promoted explicitly; no no-go switch is campaign-emitted. |
+| Fixed-point residual loop | `code/src/hfbtho_solver.f90` | `brout/brin`, residual, Broyden history, xmix, stop logic, strict row trajectory. |
+| Density and QP state | `code/src/hfbtho_densit_gpu.f90` | Authoritative density feedback, QP metadata, blocked/thermal density branches, hot-loop D2H. |
+| Gogny fields | `code/src/hfbtho_gogny.f90` | `gamdel_gogny`, finite-range direct/exchange/pairing terms, Coulomb-Gaussian branches, rk/ak consumers. |
+| CUDA kernels | `code/src/hfbtho_gpu_kernels.cu`, `code/src/hfbtho_gpu_hfbdiag.cu` | HFBdiag orchestration, finite-range kernels, launch overhead, real GPU timing. |
+
+## Variant Acceptance Notes
+
+Even-even zero temperature must match:
+
+- Total energy, neutron/proton numbers, Fermi levels, kinetic energy, pairing
+  energy, finite-range direct/exchange/pairing components, radii, multipoles,
+  constraint state, strict rows.
+
+Coulomb branches must match:
+
+- Direct Coulomb, exchange Coulomb, Slater/substitution terms,
+  Coulomb-Gaussian trace products, finite-range/Coulomb coupling, exact `icou`
+  behavior.
+
+Finite temperature must match:
+
+- Occupations before and after lambda solving, entropy, free energy, thermal
+  densities, pairing collapse behavior, chemical-potential trajectory.
+
+Blocking must match:
+
+- Selected quasiparticle identity, K/parity labels, overlap, blocked density
+  feedback, residual maps, lambda trajectory, final blocked-state reporting.
+
+Constraints, fission, projection, and THO must match:
+
+- Constraint multipliers, target moments, neck observables, fragment
+  observables, projected energies, THO transforms, final reporting scalars.
+
+## Performance Targets
+
+Correctness comes first. These are planning targets after strict physics gates:
+
+| Path | Current reality | Plausible target |
+|---|---|---|
+| Large D1S no-Coulomb | Real promoted speedups: Zr100 about 2.8x, Sn120 about 3.1x. | 3x to 4x after HFBdiag, kernel, and one-shot boundary cleanup. |
+| Small D1S no-Coulomb | Blocked by row/tail drift and density mirrors. | 1.2x to 2x after coherent fixed-point ownership. |
+| Positive Coulomb `icou=2` | Promoted with branch limits. | Modest small-case speedup; broader coverage matters more than timing. |
+| Coulomb-Gaussian | Pb208 evidence is useful but unpromoted; Cr50 `icou=-4` blocks. | 1.1x to 2x after branch-generic field/residual/Broyden ownership. |
+| Force families | Fallback only. | Similar to D1S once force constants and READ/WEL state are generalized. |
+| Finite temperature | Thermal probes exist; loop still CPU-coupled. | 1.5x to 3x on larger thermal cases after occupations and entropy/free energy are resident. |
+| Blocking | Safe fallback only. | Modest for one selected state; larger gains possible for candidate scans. |
+| Constraints/projection/THO | Mostly fallback/final-path work. | Case-dependent; separate hot-loop feedback from final reporting. |
+
+## Evidence Required For Every Claim
+
+Record all of this before claiming correctness, residency, or speedup:
+
+- Case, profile, CPU root, GPU root, exact environment, git commit, dirty
+  status, executable sha256, and rebuild status.
+- Wall time, solver elapsed time, row count, strict-row status, final energy,
+  final observable max diff, component max diff, fatal-marker scan.
+- H2D/D2H totals and top transfer labels, especially `D2H:densit.*`, QP
+  bridges, finite-range bridges, and Broyden bridges.
+- GPU utilization shape, active10 percentage, mean/max utilization, memory
+  range, and whether activity is sustained, bursty, or intentionally bounded.
+- Evidence class: promotion, localization-only, fallback coverage, rejected
+  no-go, performance-only, or cleanup-only.
+
+## Red Lines
+
+Do not count these as progress:
+
+- Case-name or nucleus-specific fixes.
+- Final-energy agreement without strict rows and component checks.
+- Reduced transfer when finite-range physics or Broyden trajectory is wrong.
+- CPU fallback that matches CPU.
+- No-go switches composed into a campaign profile.
+- Stale executable runs.
+- Artificial GPU busy work to hide bursty utilization.
+- Silent strict-row relaxation.
+
+## Update Protocol
+
+This file is the working board. Update it when:
+
+- A milestone changes state.
+- A producer owner is excluded or confirmed.
+- A capability is promoted or explicitly excluded.
+- A promotion gate or publication audit changes the hard counts.
+
+Keep detailed run evidence in `metadata/hfbNNN_*.json`. Keep long narrative
+history in `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`.

@@ -1,9 +1,11 @@
 # Gogny GPU Residency Milestone Tracker
 
-Canonical replacement: see `GOGNY_GPU_RESIDENCY_MASTER_ROADMAP.md`.
+Canonical active execution board: see `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`.
+
+Historical compact replacement: see `GOGNY_GPU_RESIDENCY_MASTER_ROADMAP.md`.
 
 This file is retained as the previous concise tracker. New state changes should
-be summarized in the master roadmap and backed by `metadata/hfbNNN_*.json`
+be summarized in the execution roadmap and backed by `metadata/hfbNNN_*.json`
 evidence.
 
 Last updated: 2026-05-07
