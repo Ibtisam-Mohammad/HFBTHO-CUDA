@@ -716,7 +716,10 @@ static int hfb314_gogny_profile_enabled() {
 static int hfb329_phase2_compact_enabled() {
     if (!hfb329_phase2_compact_env_initialized) {
         const char* env = getenv("HFBTHO_HFB329_PHASE2_COMPACT");
-        hfb329_phase2_compact_env_enabled = (env != NULL && env[0] != '\0' && env[0] != '0');
+        const char* hfb336_env = getenv("HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT");
+        hfb329_phase2_compact_env_enabled =
+            (env != NULL && env[0] != '\0' && env[0] != '0') ||
+            (hfb336_env != NULL && hfb336_env[0] != '\0' && hfb336_env[0] != '0');
         hfb329_phase2_compact_env_initialized = 1;
     }
     return hfb329_phase2_compact_env_enabled;

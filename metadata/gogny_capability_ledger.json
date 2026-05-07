@@ -1,8 +1,14 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-335",
-  "updated_utc": "2026-05-07T05:27:33Z",
+  "latest_issue": "HFB-336",
+  "updated_utc": "2026-05-07T05:36:21Z",
+  "latest_hfb336_evidence": {
+    "metadata": "metadata/hfb336_coulgauss_icou4_compound_resident_switch.json",
+    "gate": "metadata/hfb336_pb208_compound_alias_gate_vs_current_default.tsv",
+    "classification": "HFB-336 adds a single compound validation switch for the proven Pb208 icou=-4 resident composition while preserving the standalone HFB-311 no-go policy.",
+    "summary": "HFB-336 is a source-safety and handoff cleanup in `code/src/hfbtho_utilities.f90`, `code/src/hfbtho_gpu_kernels.cu`, and `tools/gogny_solver_env_policy.json`. The new default-off `HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1` switch enables the HFB-311 Coulomb-Gaussian expect owner, HFB-312 local-field owner, and HFB-329 compact phase2 path together, so future validation can use one coherent method instead of manually composing a switch that is physically wrong when used alone. Build passes in `49.66 s` with only the known `iz_abdc` warning. A serialized Pb208 alias smoke is strict-row clean (`39/39`, energy diff `0`), sustained-GPU, low-D2H (`H2D/D2H=0.521/0.602 MiB`), and consistent with the HFB-335 composed path (`elapsed=18.9 s`, phase2 `5.331007 s`). A one-run gate versus the current default passes physics, residency, performance, telemetry, and reference checks (`speedup=1.026`, final-observable diff `1.568878e-11`, component diff `0`, candidate transfer `1.123 MiB` versus baseline `11.606 MiB`) and rejects only on the intended `branch-specific-gpu-audit-required` support tier. This is not a default promotion; HFB-108 remains blocked until icou=-4 support-tier/coverage policy is resolved."
+  },
   "latest_hfb335_evidence": {
     "metadata": "metadata/hfb335_pb208_composed_repeat2_gate.json",
     "gate": "metadata/hfb335_pb208_composed_repeat2_gate_vs_current_default.tsv",

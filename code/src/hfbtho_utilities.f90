@@ -2994,11 +2994,18 @@ Contains
   !> Initialize HFB-311 Coulomb-Gaussian device-expect probe
   !=======================================================================
   Subroutine init_hfb311_coulgauss_expect()
+    Logical :: hfb336_coulgauss_resident_enabled
+
     If(hfb311_coulgauss_expect_initialized) Return
 
     hfb311_coulgauss_expect_enabled = .False.
     Call load_rkak_golden_logical_env('HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER', &
          hfb311_coulgauss_expect_enabled)
+    hfb336_coulgauss_resident_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT', &
+         hfb336_coulgauss_resident_enabled)
+    hfb311_coulgauss_expect_enabled = hfb311_coulgauss_expect_enabled .Or. &
+         hfb336_coulgauss_resident_enabled
     hfb311_coulgauss_expect_initialized = .True.
   End Subroutine init_hfb311_coulgauss_expect
   !=======================================================================
@@ -3012,11 +3019,18 @@ Contains
   !> Initialize HFB-312 Coulomb-Gaussian local-field takeover probe
   !=======================================================================
   Subroutine init_hfb312_coulgauss_field()
+    Logical :: hfb336_coulgauss_resident_enabled
+
     If(hfb312_coulgauss_field_initialized) Return
 
     hfb312_coulgauss_field_enabled = .False.
     Call load_rkak_golden_logical_env('HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER', &
          hfb312_coulgauss_field_enabled)
+    hfb336_coulgauss_resident_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT', &
+         hfb336_coulgauss_resident_enabled)
+    hfb312_coulgauss_field_enabled = hfb312_coulgauss_field_enabled .Or. &
+         hfb336_coulgauss_resident_enabled
     hfb312_coulgauss_field_initialized = .True.
   End Subroutine init_hfb312_coulgauss_field
   !=======================================================================

@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-336",
+  "updated_utc": "2026-05-07T05:36:21Z",
+  "classification": "compound-coulomb-gaussian-icou-m4-resident-switch",
+  "question": "Can the proven Pb208 icou=-4 resident composition be exposed through one guarded validation switch so future runs do not need to combine a previously rejected standalone expect switch manually?",
+  "source_change": {
+    "status": "accepted-validation-control",
+    "files": [
+      "code/src/hfbtho_utilities.f90",
+      "code/src/hfbtho_gpu_kernels.cu",
+      "tools/gogny_solver_env_policy.json"
+    ],
+    "summary": "Add `HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT` as a compound validation control. In Fortran it enables the HFB-311 Coulomb-Gaussian expect owner and the HFB-312 local-field owner together; in CUDA it also enables the HFB-329 compact phase2 path. The old `HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER` switch remains labeled rejected-no-go when used alone, while the compound switch is policy-labeled validation-opt-in."
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'HFB336_BUILD_COMPOUND_COULGAUSS_ALIAS_WALL_SEC %e' make -C code/src all USE_GPU=1",
+    "wall_sec": 49.66,
+    "status": "pass",
+    "note": "Build emitted only the known pre-existing `iz_abdc` unused-variable warning."
+  },
+  "pb208_alias_smoke": {
+    "root": "audit_runs/hfb336_pb208_compound_alias_20260507",
+    "command": "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 HFBTHO_HFB314_TIMING_PROFILE=1 /usr/bin/time -f 'HFB336_PB208_ALIAS_SMOKE_WALL_SEC %e' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case pb208_coul_exact --profile stable-core --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb336_pb208_compound_alias_20260507 --timeout-sec 1200 --sample-interval 1.0",
+    "command_wall_sec": 21.06,
+    "env": [
+      "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+      "HFBTHO_HFB314_TIMING_PROFILE=1"
+    ],
+    "planner_support_tier": "branch-specific-gpu-audit-required",
+    "rows": "39/39",
+    "energy_diff": 0.0,
+    "elapsed_sec": 18.9,
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 89.5,
+    "gpu_mean_util_pct": 63.6,
+    "gpu_max_util_pct": 93,
+    "gpu_mem_max_mib": 4575,
+    "transfer_h2d_mib": 0.521,
+    "transfer_d2h_mib": 0.602,
+    "profile": {
+      "iter_total_wall_sec": 14.464,
+      "hfbdiag_driver_wall_sec": 6.008,
+      "gamdel_driver_wall_sec": 6.718,
+      "gamdel_gogny_total_wall_sec": 6.062,
+      "gogny_kernel_enqueue_wall_sec": 5.957,
+      "gogny_device_path_sec": 5.858899,
+      "phase2_gamma_device_sec": 5.331007,
+      "expect_driver_wall_sec": 1.629,
+      "local_pack_gpu_wall_sec": 0.504,
+      "field_driver_wall_sec": 0.038
+    },
+    "notable_transfers": [
+      "D2H:hfbdiag.alast_last_bound_metadata:0.389MiB/112x",
+      "H2D:gamdel.brout_cpu_fallback:0.212MiB/1x",
+      "H2D:gamdel.brin_cpu_mix:0.212MiB/1x",
+      "D2H:gamdel.brout_no_mixing:0.212MiB/1x",
+      "H2D:gogny.phase2_compact.offsets:0.001MiB/1x",
+      "D2H:gogny.phase2_compact.counts:0.001MiB/1x"
+    ],
+    "interpretation": "The compound switch activates the same low-D2H, compact phase2 behavior as the manually composed HFB-335 path while preserving the planner's unpromoted support tier."
+  },
+  "one_run_gate": {
+    "output": "metadata/hfb336_pb208_compound_alias_gate_vs_current_default.tsv",
+    "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json promotion-gate --baseline-summary audit_runs/hfb335_pb208_default_current_accounting_20260507/suite_summary.tsv --candidate-summary audit_runs/hfb336_pb208_compound_alias_20260507/suite_summary.tsv --case pb208_coul_exact --residency-policy d2h-reduction-total-nonregression --min-speedup 1.0 --min-timing-repeats 1 --output metadata/hfb336_pb208_compound_alias_gate_vs_current_default.tsv",
+    "exit_code": 1,
+    "decision": "reject",
+    "physics_gate": "pass",
+    "residency_gate": "pass",
+    "performance_gate": "pass",
+    "telemetry_gate": "pass",
+    "reference_gate": "pass",
+    "capability_gate": "fail",
+    "speedup": 1.026,
+    "candidate_run_count": 1,
+    "candidate_sec_median": 18.9,
+    "baseline_transfer_mib": 11.606,
+    "candidate_transfer_mib": 1.123,
+    "direct_energy_diff": 0.0,
+    "final_observable_diff": 1.568878e-11,
+    "component_energy_diff": 0.0,
+    "reason": "unpromotable_support_tier=branch-specific-gpu-audit-required"
+  },
+  "tests": [
+    "git diff --check",
+    "python3 -m json.tool tools/gogny_solver_env_policy.json",
+    "python3 tools/test_gogny_solver_env_policy.py"
+  ],
+  "decision": {
+    "status": "accepted-validation-control",
+    "promotion": "no-default-promotion",
+    "hfb108_impact": "still-blocked",
+    "next_required_steps": [
+      "Do not emit the compound switch from stable-core until the icou=-4 support-tier and coverage decision is explicitly resolved.",
+      "If promoted later, add the compound switch to the campaign registry with a promoted branch-limited status and rerun two-repeat gates from the central profile rather than manual env injection.",
+      "Keep `HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER` rejected-no-go as a standalone switch because HFB-311 alone remains physically wrong."
+    ]
+  }
+}

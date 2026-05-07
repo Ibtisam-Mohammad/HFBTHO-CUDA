@@ -84,6 +84,11 @@
       "note": "Positive-Coulomb icou=2 shadow/validation probes."
     },
     {
+      "pattern": "^HFBTHO_HFB(328_PHASE2_CENSUS|329_PHASE2_COMPACT)$",
+      "status": "validation-opt-in",
+      "note": "Default-off Gogny phase2 census and compact active-consumer traversal controls; compact remains validation-only unless composed and gated by a promoted capability."
+    },
+    {
       "pattern": "^HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER$",
       "status": "rejected-no-go",
       "note": "HFB-311 naive Coulomb-Gaussian expect takeover removed hot-loop density D2H but produced wrong physics; never campaign-emit."
@@ -92,6 +97,11 @@
       "pattern": "^HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER$",
       "status": "validation-opt-in",
       "note": "HFB-312 Coulomb-Gaussian local-field source-owner validation probe; not promoted or campaign-emitted."
+    },
+    {
+      "pattern": "^HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT$",
+      "status": "validation-opt-in",
+      "note": "Compound Coulomb-Gaussian icou=-4 validation control that enables the proven HFB-311 expect, HFB-312 field, and HFB-329 compact phase2 combination together; HFB-311 alone remains rejected-no-go."
     },
     {
       "pattern": "^HFBTHO_HFB113_SMALL_GOGNY_EXPECT$",
