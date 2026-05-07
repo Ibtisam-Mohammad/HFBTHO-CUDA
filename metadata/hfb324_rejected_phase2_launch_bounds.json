@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-324",
+  "updated_utc": "2026-05-07T04:10:26Z",
+  "classification": "rejected-gogny-phase2-launch-bounds-register-cap",
+  "question": "Can k_phase2_gamma improve occupancy safely by adding __launch_bounds__(32, 16) to cap registers for the existing 32-thread phase2 block?",
+  "tested_change": {
+    "status": "reverted-before-commit",
+    "files_touched_during_probe": [
+      "code/src/hfbtho_gpu_kernels.cu"
+    ],
+    "summary": [
+      "Added __launch_bounds__(32, 16) to k_phase2_gamma.",
+      "Ran a ptxas resource compile before any long physics gate.",
+      "Rejected the probe because the forced register cap introduced spills.",
+      "The source change was reverted after resource rejection; no HFB-324 solver code is committed."
+    ]
+  },
+  "validation": {
+    "ptxas_resource_compile": {
+      "command": "/usr/bin/time -f 'HFB324_PTXAS_LAUNCH_BOUNDS_WALL_SEC %e' nvcc -c code/src/hfbtho_gpu_kernels.cu -O3 -arch=sm_70 -Xcompiler -fPIC -DGOGNY_SYMMETRIES=1 -DUSE_OPENMP=0 -DUSE_GPU=1 -Xptxas -v -o /tmp/hfbtho_gpu_kernels_hfb324_ptxas.o",
+      "wall_sec": 3.41,
+      "status": "pass-resource-reject",
+      "note": "The compile emitted only the pre-existing CUDA unused-variable warning for iz_abdc."
+    },
+    "static_checks": [
+      "git diff --check passed before the ptxas resource compile",
+      "source diff was empty after reverting the launch-bounds probe; only the rebuilt executable remained dirty"
+    ],
+    "physics_runs": "not-run-after-resource-rejection"
+  },
+  "resource_comparison": {
+    "hfb323_baseline": {
+      "k_phase2_gamma_registers_per_thread": 168,
+      "stack_frame_bytes": 0,
+      "spill_stores_bytes": 0,
+      "spill_loads_bytes": 0,
+      "estimated_register_limited_occupancy_pct": 18.75
+    },
+    "hfb324_launch_bounds_probe": {
+      "k_phase2_gamma_registers_per_thread": 128,
+      "stack_frame_bytes": 88,
+      "spill_stores_bytes": 88,
+      "spill_loads_bytes": 92,
+      "estimated_register_limited_occupancy_pct_if_spills_ignored": 25.0
+    }
+  },
+  "decision": {
+    "promotion": "rejected-no-code",
+    "reason": "The launch-bounds cap trades register pressure for local-memory spills in the phase2-dominant kernel. This is a poor fit for a memory/atomic-heavy traversal and does not merit long Cr50/Pb208 physics timing.",
+    "do_not_repeat": [
+      "Do not force k_phase2_gamma to 128 registers/thread with __launch_bounds__(32, 16) unless the kernel is redesigned to reduce live state and avoid spills.",
+      "Do not treat higher nominal occupancy as progress when ptxas reports spill loads/stores."
+    ],
+    "next_targets": [
+      "Keep HFB-318 as the accepted phase2 cleanup baseline and HFB-323 as the resource baseline.",
+      "Any future register/occupancy target must reduce live state structurally rather than forcing spills.",
+      "The split force/Coulomb or traversal-precompute direction remains open, but should be judged first by ptxas resources before long physics gates."
+    ]
+  },
+  "hfb108_impact": "No support tier, default behavior, transfer ownership, or publication readiness changes."
+}
