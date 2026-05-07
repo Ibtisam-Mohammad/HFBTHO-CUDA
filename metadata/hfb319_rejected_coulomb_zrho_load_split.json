@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-319",
+  "updated_utc": "2026-05-07T03:43:27Z",
+  "classification": "rejected-gogny-phase2-coulomb-zrho-load-split",
+  "question": "Can Coulomb-Gaussian phase2 threads avoid the full six-component zrho/zkap load tuple without changing physics and improve the phase2-dominant Pb208 path?",
+  "tested_change": {
+    "status": "reverted-before-commit",
+    "files_touched_during_probe": [
+      "code/src/hfbtho_gpu_kernels.cu"
+    ],
+    "summary": [
+      "Moved the six d_work_zrho component loads from before the force/Coulomb branch into the force-Gaussian branch, leaving Coulomb-Gaussian threads to load only the branch-needed components.",
+      "The formula, atomic destinations, support tiers, and row comparisons were otherwise unchanged.",
+      "The source change was reverted after timing rejection; no HFB-319 solver code is committed."
+    ]
+  },
+  "validation": {
+    "probe_build": {
+      "command": "/usr/bin/time -f 'HFB319_BUILD_ZRHO_LOAD_SPLIT_WALL_SEC %e' make -C code/src all USE_GPU=1",
+      "wall_sec": 4.88,
+      "status": "pass",
+      "note": "Build emitted only the pre-existing CUDA unused-variable warning for iz_abdc."
+    },
+    "restore_build": {
+      "command": "/usr/bin/time -f 'HFB319_RESTORE_HFB318_SOURCE_BUILD_WALL_SEC %e' make -C code/src all USE_GPU=1",
+      "wall_sec": 4.18,
+      "status": "pass",
+      "note": "Rebuilt the accepted HFB-318 source after reverting the rejected load split."
+    },
+    "static_checks": [
+      "git diff --check passed before the probe build",
+      "git diff --check passed after reverting the probe"
+    ]
+  },
+  "runs": {
+    "cr50_icou_m5_load_split_probe": {
+      "root": "audit_runs/hfb319_cr50_zrho_load_split_profile_20260507",
+      "case": "cr50_d1s_n08_icou_m5",
+      "status": "pass-physics-reject-performance",
+      "rows": "29/29",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 10.2,
+      "gpu_shape": "bursty",
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 7.836,
+      "profile_summary_sec": {
+        "hfb314_gamdel_gogny_total_wall": 0.821,
+        "hfb314_gogny_kernel_enqueue_wall": 0.771,
+        "hfb318_gogny_device_path": 0.723797,
+        "hfb318_gogny_phase2_gamma_device": 0.625948,
+        "hfb318_gogny_phase1_zrho_device": 0.07477,
+        "hfb318_gogny_memset_device": 0.011575
+      }
+    },
+    "pb208_coul_exact_load_split_probe": {
+      "root": "audit_runs/hfb319_pb208_zrho_load_split_profile_20260507",
+      "case": "pb208_coul_exact",
+      "status": "pass-physics-reject-performance",
+      "rows": "39/39",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 20.6,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 11.092,
+      "profile_summary_sec": {
+        "hfb314_gamdel_gogny_total_wall": 7.59,
+        "hfb314_gogny_kernel_enqueue_wall": 7.497,
+        "hfb318_gogny_device_path": 7.362272,
+        "hfb318_gogny_phase2_gamma_device": 6.806616,
+        "hfb318_gogny_phase1_zrho_device": 0.478877,
+        "hfb318_gogny_memset_device": 0.04446
+      }
+    }
+  },
+  "comparisons_to_hfb318_post_hoist": {
+    "cr50_icou_m5": {
+      "hfb318_phase2_gamma_sec": 0.574268,
+      "hfb319_phase2_gamma_sec": 0.625948,
+      "hfb318_elapsed_sec": 7.6,
+      "hfb319_elapsed_sec": 10.2,
+      "interpretation": "Physics remained clean, but both phase2 and elapsed time worsened on the small guard case."
+    },
+    "pb208_coul_exact": {
+      "hfb318_phase2_gamma_sec": 6.189429,
+      "hfb319_phase2_gamma_sec": 6.806616,
+      "hfb318_gogny_device_path_sec": 6.717759,
+      "hfb319_gogny_device_path_sec": 7.362272,
+      "hfb318_gogny_kernel_enqueue_sec": 6.961,
+      "hfb319_gogny_kernel_enqueue_sec": 7.497,
+      "hfb318_elapsed_sec": 19.2,
+      "hfb319_elapsed_sec": 20.6,
+      "interpretation": "The load split hurts the phase2-dominant Pb208 profile, likely from compiler/register/scheduling effects exceeding the saved Coulomb-thread memory loads."
+    }
+  },
+  "decision": {
+    "promotion": "rejected-no-code",
+    "reason": "The candidate is physics-neutral but slower in both guarded serialized profiles and worsens the phase2 device bucket it was intended to improve.",
+    "do_not_repeat": [
+      "Do not split the force/Coulomb zrho load tuple this way unless a future implementation also verifies register pressure and device-path timing.",
+      "Do not treat avoided memory loads as sufficient evidence for a phase2 optimization without phase-bucket timing."
+    ],
+    "next_targets": [
+      "Focus on phase2 atomic pressure, traversal restructuring, or launch orchestration rather than cosmetic load-splitting.",
+      "Keep HFB-318 as the accepted phase2 cleanup baseline."
+    ]
+  }
+}

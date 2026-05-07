@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-318",
-  "updated_utc": "2026-05-07T03:37:57Z",
+  "latest_issue": "HFB-319",
+  "updated_utc": "2026-05-07T03:43:27Z",
+  "latest_hfb319_evidence": {
+    "metadata": "metadata/hfb319_rejected_coulomb_zrho_load_split.json",
+    "classification": "HFB-319 rejects a tempting Coulomb-Gaussian phase2 zrho-load split because it preserves physics but worsens the phase2 device bucket and wall time.",
+    "summary": "HFB-319 tested, then reverted before commit, a local `k_phase2_gamma` change that moved the six-component `d_work_zrho` load tuple inside the force-Gaussian branch so Coulomb-Gaussian threads would only load their needed components. The probe build passed in `4.88 s` with the known CUDA unused-variable warning. Cr50 icou=-5 remained strict-row clean (`29/29`, energy diff `0`) but slowed to `10.2 s`, became bursty, and worsened phase2 from HFB-318's `0.574268 s` to `0.625948 s`. Pb208 pure default remained strict-row clean (`39/39`, energy diff `0`, sustained GPU) but slowed from HFB-318's `19.2 s` to `20.6 s`, with phase2 `6.189429 -> 6.806616 s`, Gogny device path `6.717759 -> 7.362272 s`, kernel enqueue `6.961 -> 7.497 s`, and gamdel/Gogny total `7.050 -> 7.590 s`. The accepted HFB-318 source was restored and rebuilt in `4.18 s`. This is rejected no-code evidence: avoided memory loads alone are not a valid phase2 optimization when register/scheduling effects worsen the measured device path. Keep HFB-318 as the phase2 baseline and focus next on atomic pressure, traversal restructuring, or launch orchestration."
+  },
   "latest_hfb318_evidence": {
     "metadata": "metadata/hfb318_gogny_phase_profile_and_phase2_cleanup.json",
     "classification": "HFB-318 adds phase-level Gogny kernel telemetry under the existing HFB-314 audit switch and performs a conservative invariant-hoist cleanup in the dominant phase2 gamma/delta kernel without changing physics ownership or support tiers.",
