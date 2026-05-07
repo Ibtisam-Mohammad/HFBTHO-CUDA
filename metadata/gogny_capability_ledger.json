@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-333",
-  "updated_utc": "2026-05-07T05:15:49Z",
+  "latest_issue": "HFB-334",
+  "updated_utc": "2026-05-07T05:22:02Z",
+  "latest_hfb334_evidence": {
+    "metadata": "metadata/hfb334_device_compact_setup.json",
+    "classification": "HFB-334 removes the large HFB-329 compact setup `ib_zrls` D2H by building compact active-list counts and lists on device.",
+    "summary": "HFB-334 is a source residency improvement in `code/src/hfbtho_gpu_kernels.cu`. It replaces the host-side compact active-list construction with serial device setup kernels that traverse `(ita,itc)` in the same deterministic order, copy only tiny per-z-pair counts D2H, copy offsets H2D, and fill active `(ita,itc)` lists on device. Build passes in `4.18 s`. Pb208 composed validation is strict-row clean (`39/39`, energy diff `0`, sustained GPU, elapsed `19.2 s`) and audited transfer drops from HFB-333 D2H `1.131 MiB` to `0.612 MiB`; the large `D2H:gogny.phase2_compact.ib_zrls` `0.516 MiB/1x` label is gone, replaced by `D2H:gogny.phase2_compact.counts` and `H2D:gogny.phase2_compact.offsets` at about `0.001 MiB` each. Cr50 compact is also strict-row clean (`29/29`, energy diff `0`, sustained GPU, elapsed `7.9 s`) and shows only the tiny counts/offsets compact setup labels. HFB-108 remains blocked; this is branch-local source-residency progress, not default promotion."
+  },
   "latest_hfb333_evidence": {
     "metadata": "metadata/hfb333_gogny_kernel_transfer_audit_visibility.json",
     "classification": "HFB-333 makes Gogny kernel-wrapper force-constant and compact phase2 setup transfers visible in the standard transfer audit.",

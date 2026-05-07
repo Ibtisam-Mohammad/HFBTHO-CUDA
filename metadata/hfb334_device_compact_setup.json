@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-334",
+  "updated_utc": "2026-05-07T05:22:02Z",
+  "classification": "device-owned-phase2-compact-active-list-setup-removes-ib-zrls-d2h",
+  "question": "Can HFB-329 compact phase2 setup stop copying the full basis map `ib_zrls` to the CPU while preserving the deterministic active `(ita,itc)` order and strict Pb208/Cr50 physics?",
+  "source_change": {
+    "status": "accepted",
+    "files": [
+      "code/src/hfbtho_gpu_kernels.cu"
+    ],
+    "summary": "Replace the host-side compact active-list construction with two tiny serial GPU setup kernels. The count kernel traverses `(ita,itc)` in the same deterministic order as the old host loop, using device `nz/nr/nl/ns/ib_zrls`. The host now copies only per-z-pair counts D2H to compute offsets for launch orchestration, copies offsets H2D, then the fill kernel writes active `(ita,itc)` lists on device. This removes the large `gogny.phase2_compact.ib_zrls` D2H bridge while preserving the cached host counts/offsets required by the current per-z-pair launch loop."
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'HFB334_BUILD_DEVICE_COMPACT_SETUP_WALL_SEC %e' make -C code/src all USE_GPU=1",
+    "wall_sec": 4.18,
+    "status": "pass",
+    "note": "Build emitted only the known pre-existing iz_abdc unused-variable warning."
+  },
+  "pb208_composed_validation": {
+    "root": "audit_runs/hfb334_pb208_device_compact_setup_20260507",
+    "env": [
+      "HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER=1",
+      "HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1",
+      "HFBTHO_HFB329_PHASE2_COMPACT=1",
+      "HFBTHO_HFB314_TIMING_PROFILE=1"
+    ],
+    "rows": "39/39",
+    "energy_diff": 0.0,
+    "elapsed_sec": 19.2,
+    "command_wall_sec": 21.59,
+    "gpu_shape": "sustained",
+    "transfer_h2d_mib": 0.521,
+    "transfer_d2h_mib": 0.612,
+    "phase2_sec": 5.379862,
+    "device_path_sec": 5.905702,
+    "kernel_enqueue_sec": 6.039,
+    "gamdel_gogny_sec": 6.203,
+    "compact_setup": {
+      "total_active": 6951,
+      "square_slots": 34987225,
+      "counts_d2h_mib": 0.001,
+      "offsets_h2d_mib": 0.001,
+      "ib_zrls_d2h_present": false
+    }
+  },
+  "cr50_compact_validation": {
+    "root": "audit_runs/hfb334_cr50_device_compact_setup_20260507",
+    "env": [
+      "HFBTHO_HFB329_PHASE2_COMPACT=1",
+      "HFBTHO_HFB314_TIMING_PROFILE=1"
+    ],
+    "rows": "29/29",
+    "energy_diff": 0.0,
+    "elapsed_sec": 7.9,
+    "command_wall_sec": 10.26,
+    "gpu_shape": "sustained",
+    "transfer_h2d_mib": 0.169,
+    "transfer_d2h_mib": 7.837,
+    "phase2_sec": 0.53562,
+    "device_path_sec": 0.631882,
+    "kernel_enqueue_sec": 0.703,
+    "gamdel_gogny_sec": 0.753,
+    "compact_setup": {
+      "total_active": 1333,
+      "square_slots": 2205225,
+      "counts_d2h_mib": 0.0,
+      "offsets_h2d_mib": 0.0,
+      "ib_zrls_d2h_present": false
+    },
+    "note": "Cr50 still has the separate repeated density-family D2H because this run does not use the HFB-312 field/expect takeover path; that is orthogonal to HFB-334 compact setup ownership."
+  },
+  "transfer_delta_vs_hfb333_pb208": {
+    "hfb333_pb208_d2h_mib": 1.131,
+    "hfb334_pb208_d2h_mib": 0.612,
+    "removed_label": "gogny.phase2_compact.ib_zrls",
+    "removed_label_mib": 0.516,
+    "replacement_labels": [
+      "D2H:gogny.phase2_compact.counts:0.001 MiB/1x",
+      "H2D:gogny.phase2_compact.offsets:0.001 MiB/1x"
+    ],
+    "interpretation": "HFB-334 removes the large compact setup metadata D2H without hiding it; the remaining host/device exchange is a tiny launch-orchestration bridge."
+  },
+  "tests": [
+    "git diff --check",
+    "python3 tools/test_gogny_publication_readiness_audit.py",
+    "python3 tools/test_gogny_default_path_regression.py",
+    "python3 tools/test_gogny_validation_hygiene.py"
+  ],
+  "decision": {
+    "status": "accepted-source-residency-improvement",
+    "promotion": "no-default-promotion",
+    "hfb108_impact": "still-blocked",
+    "next_required_steps": [
+      "Run official repeat-runner gates for the HFB-332/HFB-334 composed Pb208 candidate under the new transfer accounting.",
+      "Decide whether the remaining `counts/offsets` launch-orchestration bridge is acceptable as a documented CPU boundary or should be eliminated by a device-side launch strategy such as graph/persistent orchestration.",
+      "Broaden only after branch-local icou=-4 support-tier policy and additional Coulomb-Gaussian references are defined."
+    ]
+  }
+}

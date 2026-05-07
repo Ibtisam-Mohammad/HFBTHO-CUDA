@@ -767,14 +767,14 @@ static void free_gogny_phase2_compact_cache() {
     gogny_phase2_compact_d_ib_zrls_cached = NULL;
 }
 
-static int hfb329_host_ib_zrls(
+__device__ int hfb329_device_ib_zrls(
     int z, int r, int l, int s_idx,
     int map_zmax, int map_rmax, int map_lmax,
-    const int* h_ib_zrls
+    const int* d_ib_zrls
 ) {
     if (z < 0 || z > map_zmax || r < 0 || r > map_rmax ||
         l < 0 || l > map_lmax || s_idx < 0 || s_idx > 1 ||
-        h_ib_zrls == NULL) {
+        d_ib_zrls == NULL) {
         return 0;
     }
     long long idx = (long long)z +
@@ -782,7 +782,73 @@ static int hfb329_host_ib_zrls(
                     ((long long)r +
                      (long long)(map_rmax + 1) *
                      ((long long)l + (long long)(map_lmax + 1) * (long long)s_idx));
-    return h_ib_zrls[idx];
+    return d_ib_zrls[idx];
+}
+
+__global__ void k_phase2_compact_count_serial(
+    int ntx, int nzx, int nbx, int map_zmax, int map_rmax, int map_lmax,
+    int n_rlx_cutoff, const int* d_nz, const int* d_nr, const int* d_nl,
+    const int* d_ns, const int* d_ib_zrls, int* d_counts
+) {
+    if (blockIdx.x != 0 || threadIdx.x != 0) return;
+    int n_z_dim = nzx + 1;
+    for (int ita = 1; ita <= ntx; ++ita) {
+        int za = d_nz[ita - 1];
+        int ra = d_nr[ita - 1];
+        int la = d_nl[ita - 1];
+        int sa = d_ns[ita - 1];
+        if (za < 0 || za > nzx || 2 * ra + la > n_rlx_cutoff) continue;
+        int iba = hfb329_device_ib_zrls(za, ra, la, (sa + 1) / 2,
+                                        map_zmax, map_rmax, map_lmax, d_ib_zrls);
+        if (iba < 1 || iba > nbx) continue;
+        for (int itc = 1; itc <= ita; ++itc) {
+            int zc = d_nz[itc - 1];
+            int rc = d_nr[itc - 1];
+            int lc = d_nl[itc - 1];
+            int sc = d_ns[itc - 1];
+            if (zc < 0 || zc > nzx || 2 * rc + lc > n_rlx_cutoff) continue;
+            int ibc = hfb329_device_ib_zrls(zc, rc, lc, (sc + 1) / 2,
+                                            map_zmax, map_rmax, map_lmax, d_ib_zrls);
+            if (ibc != iba) continue;
+            int pair_index = za * n_z_dim + zc;
+            d_counts[pair_index] += 1;
+        }
+    }
+}
+
+__global__ void k_phase2_compact_fill_serial(
+    int ntx, int nzx, int nbx, int map_zmax, int map_rmax, int map_lmax,
+    int n_rlx_cutoff, const int* d_nz, const int* d_nr, const int* d_nl,
+    const int* d_ns, const int* d_ib_zrls, const int* d_offsets, int* d_cursor,
+    int* d_active_ita, int* d_active_itc
+) {
+    if (blockIdx.x != 0 || threadIdx.x != 0) return;
+    int n_z_dim = nzx + 1;
+    for (int ita = 1; ita <= ntx; ++ita) {
+        int za = d_nz[ita - 1];
+        int ra = d_nr[ita - 1];
+        int la = d_nl[ita - 1];
+        int sa = d_ns[ita - 1];
+        if (za < 0 || za > nzx || 2 * ra + la > n_rlx_cutoff) continue;
+        int iba = hfb329_device_ib_zrls(za, ra, la, (sa + 1) / 2,
+                                        map_zmax, map_rmax, map_lmax, d_ib_zrls);
+        if (iba < 1 || iba > nbx) continue;
+        for (int itc = 1; itc <= ita; ++itc) {
+            int zc = d_nz[itc - 1];
+            int rc = d_nr[itc - 1];
+            int lc = d_nl[itc - 1];
+            int sc = d_ns[itc - 1];
+            if (zc < 0 || zc > nzx || 2 * rc + lc > n_rlx_cutoff) continue;
+            int ibc = hfb329_device_ib_zrls(zc, rc, lc, (sc + 1) / 2,
+                                            map_zmax, map_rmax, map_lmax, d_ib_zrls);
+            if (ibc != iba) continue;
+            int pair_index = za * n_z_dim + zc;
+            int pos = d_offsets[pair_index] + d_cursor[pair_index];
+            d_active_ita[pos] = ita;
+            d_active_itc[pos] = itc;
+            d_cursor[pair_index] += 1;
+        }
+    }
 }
 
 static int ensure_gogny_phase2_compact_cache(
@@ -818,62 +884,41 @@ static int ensure_gogny_phase2_compact_cache(
 
     free_gogny_phase2_compact_cache();
 
-    int* h_nz = (int*)malloc((size_t)ntx * sizeof(int));
-    int* h_nr = (int*)malloc((size_t)ntx * sizeof(int));
-    int* h_nl = (int*)malloc((size_t)ntx * sizeof(int));
-    int* h_ns = (int*)malloc((size_t)ntx * sizeof(int));
-    int* h_ib_zrls = (int*)malloc((size_t)map_size * sizeof(int));
     int* h_counts = (int*)calloc((size_t)n_z_pairs, sizeof(int));
     int* h_offsets = (int*)calloc((size_t)n_z_pairs + 1, sizeof(int));
-    if (h_nz == NULL || h_nr == NULL || h_nl == NULL || h_ns == NULL ||
-        h_ib_zrls == NULL || h_counts == NULL || h_offsets == NULL) {
+    int* d_counts = NULL;
+    int* d_offsets = NULL;
+    int* d_cursor = NULL;
+    if (h_counts == NULL || h_offsets == NULL) {
         printf("[GPU_ERROR] HFB329 phase2 compact host allocation failed ntx=%d pairs=%d map_size=%d\n",
                ntx, n_z_pairs, map_size);
-        free(h_nz); free(h_nr); free(h_nl); free(h_ns); free(h_ib_zrls);
         free(h_counts); free(h_offsets);
         return 0;
     }
 
-    cudaError_t copy_err = gpu_kernel_audited_memcpy(h_nz, d_nz, (size_t)ntx * sizeof(int),
-                                                     cudaMemcpyDeviceToHost, "D2H", "gogny.phase2_compact.nz");
-    if (copy_err == cudaSuccess) copy_err = gpu_kernel_audited_memcpy(h_nr, d_nr, (size_t)ntx * sizeof(int),
-                                                                      cudaMemcpyDeviceToHost, "D2H", "gogny.phase2_compact.nr");
-    if (copy_err == cudaSuccess) copy_err = gpu_kernel_audited_memcpy(h_nl, d_nl, (size_t)ntx * sizeof(int),
-                                                                      cudaMemcpyDeviceToHost, "D2H", "gogny.phase2_compact.nl");
-    if (copy_err == cudaSuccess) copy_err = gpu_kernel_audited_memcpy(h_ns, d_ns, (size_t)ntx * sizeof(int),
-                                                                      cudaMemcpyDeviceToHost, "D2H", "gogny.phase2_compact.ns");
-    if (copy_err == cudaSuccess) copy_err = gpu_kernel_audited_memcpy(h_ib_zrls, d_ib_zrls, (size_t)map_size * sizeof(int),
-                                                                      cudaMemcpyDeviceToHost, "D2H", "gogny.phase2_compact.ib_zrls");
-    if (copy_err != cudaSuccess) {
-        printf("[GPU_ERROR] HFB329 phase2 compact metadata copy failed err=%s\n", cudaGetErrorString(copy_err));
-        free(h_nz); free(h_nr); free(h_nl); free(h_ns); free(h_ib_zrls);
+    if (cudaMalloc(&d_counts, (size_t)n_z_pairs * sizeof(int)) != cudaSuccess) {
+        printf("[GPU_ERROR] HFB329 phase2 compact count allocation failed pairs=%d\n", n_z_pairs);
         free(h_counts); free(h_offsets);
         return 0;
     }
-
-    int total_active = 0;
-    for (int ita = 1; ita <= ntx; ++ita) {
-        int za = h_nz[ita - 1];
-        int ra = h_nr[ita - 1];
-        int la = h_nl[ita - 1];
-        int sa = h_ns[ita - 1];
-        if (za < 0 || za > nzx || 2 * ra + la > n_rlx_cutoff) continue;
-        int iba = hfb329_host_ib_zrls(za, ra, la, (sa + 1) / 2,
-                                      map_zmax, map_rmax, map_lmax, h_ib_zrls);
-        if (iba < 1 || iba > nbx) continue;
-        for (int itc = 1; itc <= ita; ++itc) {
-            int zc = h_nz[itc - 1];
-            int rc = h_nr[itc - 1];
-            int lc = h_nl[itc - 1];
-            int sc = h_ns[itc - 1];
-            if (zc < 0 || zc > nzx || 2 * rc + lc > n_rlx_cutoff) continue;
-            int ibc = hfb329_host_ib_zrls(zc, rc, lc, (sc + 1) / 2,
-                                          map_zmax, map_rmax, map_lmax, h_ib_zrls);
-            if (ibc != iba) continue;
-            int pair_index = za * n_z_dim + zc;
-            h_counts[pair_index] += 1;
-            total_active += 1;
-        }
+    cudaMemset(d_counts, 0, (size_t)n_z_pairs * sizeof(int));
+    k_phase2_compact_count_serial<<<1, 1>>>(ntx, nzx, nbx, map_zmax, map_rmax, map_lmax,
+                                            n_rlx_cutoff, d_nz, d_nr, d_nl, d_ns,
+                                            d_ib_zrls, d_counts);
+    cudaError_t setup_err = cudaDeviceSynchronize();
+    if (setup_err != cudaSuccess) {
+        printf("[GPU_ERROR] HFB329 phase2 compact device count failed err=%s\n", cudaGetErrorString(setup_err));
+        cudaFree(d_counts);
+        free(h_counts); free(h_offsets);
+        return 0;
+    }
+    setup_err = gpu_kernel_audited_memcpy(h_counts, d_counts, (size_t)n_z_pairs * sizeof(int),
+                                          cudaMemcpyDeviceToHost, "D2H", "gogny.phase2_compact.counts");
+    if (setup_err != cudaSuccess) {
+        printf("[GPU_ERROR] HFB329 phase2 compact count copy failed err=%s\n", cudaGetErrorString(setup_err));
+        cudaFree(d_counts);
+        free(h_counts); free(h_offsets);
+        return 0;
     }
 
     h_offsets[0] = 0;
@@ -881,61 +926,39 @@ static int ensure_gogny_phase2_compact_cache(
         h_offsets[i + 1] = h_offsets[i] + h_counts[i];
     }
 
+    int total_active = h_offsets[n_z_pairs];
     int active_alloc = MAX(total_active, 1);
-    int* h_active_ita = (int*)malloc((size_t)active_alloc * sizeof(int));
-    int* h_active_itc = (int*)malloc((size_t)active_alloc * sizeof(int));
-    int* h_cursor = (int*)calloc((size_t)n_z_pairs, sizeof(int));
-    if (h_active_ita == NULL || h_active_itc == NULL || h_cursor == NULL) {
-        printf("[GPU_ERROR] HFB329 phase2 compact active-list allocation failed total_active=%d\n",
-               total_active);
-        free(h_nz); free(h_nr); free(h_nl); free(h_ns); free(h_ib_zrls);
-        free(h_counts); free(h_offsets); free(h_active_ita); free(h_active_itc); free(h_cursor);
-        return 0;
-    }
-
-    for (int ita = 1; ita <= ntx; ++ita) {
-        int za = h_nz[ita - 1];
-        int ra = h_nr[ita - 1];
-        int la = h_nl[ita - 1];
-        int sa = h_ns[ita - 1];
-        if (za < 0 || za > nzx || 2 * ra + la > n_rlx_cutoff) continue;
-        int iba = hfb329_host_ib_zrls(za, ra, la, (sa + 1) / 2,
-                                      map_zmax, map_rmax, map_lmax, h_ib_zrls);
-        if (iba < 1 || iba > nbx) continue;
-        for (int itc = 1; itc <= ita; ++itc) {
-            int zc = h_nz[itc - 1];
-            int rc = h_nr[itc - 1];
-            int lc = h_nl[itc - 1];
-            int sc = h_ns[itc - 1];
-            if (zc < 0 || zc > nzx || 2 * rc + lc > n_rlx_cutoff) continue;
-            int ibc = hfb329_host_ib_zrls(zc, rc, lc, (sc + 1) / 2,
-                                          map_zmax, map_rmax, map_lmax, h_ib_zrls);
-            if (ibc != iba) continue;
-            int pair_index = za * n_z_dim + zc;
-            int pos = h_offsets[pair_index] + h_cursor[pair_index];
-            h_active_ita[pos] = ita;
-            h_active_itc[pos] = itc;
-            h_cursor[pair_index] += 1;
-        }
-    }
-
     if (cudaMalloc(&d_gogny_phase2_active_ita_cached, (size_t)active_alloc * sizeof(int)) != cudaSuccess ||
-        cudaMalloc(&d_gogny_phase2_active_itc_cached, (size_t)active_alloc * sizeof(int)) != cudaSuccess) {
+        cudaMalloc(&d_gogny_phase2_active_itc_cached, (size_t)active_alloc * sizeof(int)) != cudaSuccess ||
+        cudaMalloc(&d_offsets, (size_t)(n_z_pairs + 1) * sizeof(int)) != cudaSuccess ||
+        cudaMalloc(&d_cursor, (size_t)n_z_pairs * sizeof(int)) != cudaSuccess) {
         printf("[GPU_ERROR] HFB329 phase2 compact device allocation failed total_active=%d\n", total_active);
-        free(h_nz); free(h_nr); free(h_nl); free(h_ns); free(h_ib_zrls);
-        free(h_counts); free(h_offsets); free(h_active_ita); free(h_active_itc); free(h_cursor);
+        cudaFree(d_counts); cudaFree(d_offsets); cudaFree(d_cursor);
+        free(h_counts); free(h_offsets);
         free_gogny_phase2_compact_cache();
         return 0;
     }
-    if (gpu_kernel_audited_memcpy(d_gogny_phase2_active_ita_cached, h_active_ita,
-                                  (size_t)active_alloc * sizeof(int),
-                                  cudaMemcpyHostToDevice, "H2D", "gogny.phase2_compact.active_ita") != cudaSuccess ||
-        gpu_kernel_audited_memcpy(d_gogny_phase2_active_itc_cached, h_active_itc,
-                                  (size_t)active_alloc * sizeof(int),
-                                  cudaMemcpyHostToDevice, "H2D", "gogny.phase2_compact.active_itc") != cudaSuccess) {
-        printf("[GPU_ERROR] HFB329 phase2 compact active-list copy failed total_active=%d\n", total_active);
-        free(h_nz); free(h_nr); free(h_nl); free(h_ns); free(h_ib_zrls);
-        free(h_counts); free(h_offsets); free(h_active_ita); free(h_active_itc); free(h_cursor);
+
+    setup_err = gpu_kernel_audited_memcpy(d_offsets, h_offsets, (size_t)(n_z_pairs + 1) * sizeof(int),
+                                          cudaMemcpyHostToDevice, "H2D", "gogny.phase2_compact.offsets");
+    if (setup_err != cudaSuccess) {
+        printf("[GPU_ERROR] HFB329 phase2 compact offsets copy failed err=%s\n", cudaGetErrorString(setup_err));
+        cudaFree(d_counts); cudaFree(d_offsets); cudaFree(d_cursor);
+        free(h_counts); free(h_offsets);
+        free_gogny_phase2_compact_cache();
+        return 0;
+    }
+    cudaMemset(d_cursor, 0, (size_t)n_z_pairs * sizeof(int));
+    k_phase2_compact_fill_serial<<<1, 1>>>(ntx, nzx, nbx, map_zmax, map_rmax, map_lmax,
+                                           n_rlx_cutoff, d_nz, d_nr, d_nl, d_ns, d_ib_zrls,
+                                           d_offsets, d_cursor,
+                                           d_gogny_phase2_active_ita_cached,
+                                           d_gogny_phase2_active_itc_cached);
+    setup_err = cudaDeviceSynchronize();
+    cudaFree(d_counts); cudaFree(d_offsets); cudaFree(d_cursor);
+    if (setup_err != cudaSuccess) {
+        printf("[GPU_ERROR] HFB329 phase2 compact device fill failed err=%s\n", cudaGetErrorString(setup_err));
+        free(h_counts); free(h_offsets);
         free_gogny_phase2_compact_cache();
         return 0;
     }
@@ -961,8 +984,6 @@ static int ensure_gogny_phase2_compact_cache(
            ((n_z_pairs > 0 && ntx > 0) ? (double)total_active / ((double)n_z_pairs * (double)ntx * (double)ntx) : 0.0));
     fflush(stdout);
 
-    free(h_nz); free(h_nr); free(h_nl); free(h_ns); free(h_ib_zrls);
-    free(h_active_ita); free(h_active_itc); free(h_cursor);
     return 1;
 }
 
