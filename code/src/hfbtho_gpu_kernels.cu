@@ -357,6 +357,175 @@ __global__ void k_phase1_zrho(
         }
     }
 }
+
+__device__ int hfb343_atomic_max_abs(double* address, double value) {
+    unsigned long long int* address_as_ull = (unsigned long long int*)address;
+    unsigned long long int old = *address_as_ull;
+    while (value > __longlong_as_double((long long)old)) {
+        unsigned long long int assumed = old;
+        old = atomicCAS(address_as_ull, assumed, (unsigned long long int)__double_as_longlong(value));
+        if (old == assumed) return 1;
+    }
+    return 0;
+}
+
+__global__ void k_hfb343_zrho_point_compare(
+    int nrx, int nox, int nttx, int ntx, int n_g_all, int nzx, int map_zmax, int map_rmax, int map_lmax, int nbx, int ndx, int rk_stride, int n_rlx_cutoff,
+    double* d_work_zrho,
+    double* d_rk, double* d_ak,
+    double* d_VzGogny,
+    int* d_Zblock,
+    int* d_nrr, int* d_nll, int* d_nss, int* d_noo,
+    int* d_nzz, int* d_nzzx,
+    int* d_ib_zrls, int* d_i_zrls, int* d_id, int* d_ia,
+    int* d_nz, int* d_nr, int* d_nl, int* d_ns,
+    int za, int zc, int target_ita, int target_itc,
+    double* d_stats, int* d_meta
+) {
+    if (target_ita < 1 || target_ita > ntx || target_itc < 1 || target_itc > target_ita) return;
+    if (d_nz[target_ita-1] != za || d_nz[target_itc-1] != zc) return;
+
+    int ra = d_nr[target_ita-1];
+    int la = d_nl[target_ita-1];
+    int sa = d_ns[target_ita-1];
+    int rc = d_nr[target_itc-1];
+    int lc = d_nl[target_itc-1];
+    int sc = d_ns[target_itc-1];
+    if (2*ra + la > n_rlx_cutoff || 2*rc + lc > n_rlx_cutoff) return;
+    int iba = dev_ib_zrls(za, ra, la, (sa+1)/2, map_zmax, map_rmax, map_lmax, d_ib_zrls);
+    int ibc = dev_ib_zrls(zc, rc, lc, (sc+1)/2, map_zmax, map_rmax, map_lmax, d_ib_zrls);
+    if (iba < 1 || iba > nbx || ibc != iba) return;
+
+    int dim_g = n_g_all;
+    int dim_r = nrx + 1;
+    int dim_nl = 2;
+    int dim_np = nox + 1;
+    int total = dim_g * dim_r * dim_r * dim_nl * dim_nl * dim_np;
+    int linear = blockIdx.x * blockDim.x + threadIdx.x;
+    if (linear >= total) return;
+
+    int tmp = linear;
+    int ig = tmp % dim_g;
+    tmp /= dim_g;
+    int rd = tmp % dim_r;
+    tmp /= dim_r;
+    int rb = tmp % dim_r;
+    tmp /= dim_r;
+    int nld = tmp % dim_nl;
+    tmp /= dim_nl;
+    int nlb = tmp % dim_nl;
+    tmp /= dim_nl;
+    int npb = tmp + 1;
+    int ob = npb - 1;
+    int lb = ob + nlb;
+    int ld = ob + nld;
+    if (la + lb != lc + ld && la - lb != lc - ld) return;
+    if (2*rb + lb > n_rlx_cutoff || 2*rd + ld > n_rlx_cutoff) return;
+
+    double sums[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    for (int itb = 1; itb <= nttx; itb++) {
+        int npb_i = d_noo[itb-1];
+        if (npb_i != npb) continue;
+        int rb_i = d_nrr[itb-1];
+        int lb_i = d_nll[itb-1];
+        int sb_i = d_nss[itb-1];
+        if (rb_i != rb || lb_i != lb) continue;
+        if (2*rb_i + lb_i > n_rlx_cutoff) continue;
+        int nlb_i = (npb_i - lb_i + 1) % 2;
+        if (nlb_i != nlb) continue;
+        int nzzx_b = d_nzzx[itb-1];
+        int ibb = 0;
+        int imb = 0;
+        int idb = 0;
+        int nb = 0;
+
+        for (int itd = 1; itd <= nttx; itd++) {
+            int npd_i = d_noo[itd-1];
+            if (npd_i != npb) continue;
+            int rd_i = d_nrr[itd-1];
+            int ld_i = d_nll[itd-1];
+            int sd_i = d_nss[itd-1];
+            if (rd_i != rd || ld_i != ld) continue;
+            if (2*rd_i + ld_i > n_rlx_cutoff) continue;
+            int nld_i = (npd_i - ld_i + 1) % 2;
+            if (nld_i != nld) continue;
+            int nzzx_d = d_nzzx[itd-1];
+
+            for (int izb_idx = 0; izb_idx < nzzx_b; izb_idx++) {
+                int zb = d_nzz[itb + ntx * izb_idx - 1];
+                ibb = dev_ib_zrls(zb, rb_i, lb_i, (sb_i+1)/2, map_zmax, map_rmax, map_lmax, d_ib_zrls);
+                if (ibb < 1 || ibb > nbx) continue;
+                imb = d_ia[ibb-1];
+                idb = d_id[ibb-1];
+                int jb = dev_i_zrls(zb, rb_i, lb_i, (sb_i+1)/2, map_zmax, map_rmax, map_lmax, d_i_zrls);
+                nb = jb - imb;
+
+                for (int izd_idx = 0; izd_idx < nzzx_d; izd_idx++) {
+                    int zd = d_nzz[itd + ntx * izd_idx - 1];
+                    if ((za + zb + zc + zd) % 2 != 0) continue;
+                    int ibd = dev_ib_zrls(zd, rd_i, ld_i, (sd_i+1)/2, map_zmax, map_rmax, map_lmax, d_ib_zrls);
+                    if (ibb != ibd) continue;
+                    int jd = dev_i_zrls(zd, rd_i, ld_i, (sd_i+1)/2, map_zmax, map_rmax, map_lmax, d_i_zrls);
+                    int imd = d_ia[ibd-1];
+                    int nd = jd - imd;
+                    int ndb_idx = (nd - 1) + (nb - 1) * idb;
+                    long long ind_rk = ndb_idx + (ibb-1) * (long long)rk_stride;
+
+                    double val_rho_n = d_rk[ind_rk] * 0.5;
+                    double val_rho_p = d_rk[ind_rk + nbx*(long long)rk_stride] * 0.5;
+                    double val_kap_n = d_ak[ind_rk];
+                    double val_kap_p = d_ak[ind_rk + nbx*(long long)rk_stride];
+
+                    int iz_abdc_val = dev_zindex(za, zb, zd, zc, nzx, d_Zblock);
+                    int iz_abcd = (zc == zd) ? iz_abdc_val : dev_zindex(za, zb, zc, zd, nzx, d_Zblock);
+                    int iz_acbd;
+                    if (zd == zb) {
+                        iz_acbd = iz_abdc_val;
+                    } else if (zc == zb) {
+                        iz_acbd = iz_abcd;
+                    } else {
+                        iz_acbd = dev_zindex(za, zc, zb, zd, nzx, d_Zblock);
+                    }
+
+                    double V_abcd = d_VzGogny[ig + n_g_all * iz_abcd];
+                    double V_abdc = d_VzGogny[ig + n_g_all * iz_abdc_val];
+                    double V_acbd = d_VzGogny[ig + n_g_all * iz_acbd];
+                    sums[0] += V_abcd * val_rho_n;
+                    sums[1] += V_abcd * val_rho_p;
+                    sums[2] += V_abdc * val_rho_n;
+                    sums[3] += V_abdc * val_rho_p;
+                    sums[4] += V_acbd * val_kap_n;
+                    sums[5] += V_acbd * val_kap_p;
+                }
+            }
+        }
+    }
+
+    long long chunk = (long long)dim_g * dim_r * dim_r * dim_nl * dim_nl * dim_np;
+    long long zrho_idx = ig + dim_g * (rd + dim_r * (rb + dim_r * (nld + dim_nl * (nlb + dim_nl * (npb - 1)))));
+    for (int comp = 0; comp < 6; comp++) {
+        double atomic_value = d_work_zrho[zrho_idx + comp * chunk];
+        double deterministic_value = sums[comp];
+        double diff = atomic_value - deterministic_value;
+        double abs_diff = fabs(diff);
+        if (hfb343_atomic_max_abs(&d_stats[0], abs_diff)) {
+            d_stats[1] = atomic_value;
+            d_stats[2] = deterministic_value;
+            d_stats[3] = diff;
+            d_meta[0] = ig + 1;
+            d_meta[1] = rd;
+            d_meta[2] = rb;
+            d_meta[3] = nld;
+            d_meta[4] = nlb;
+            d_meta[5] = npb;
+            d_meta[6] = comp;
+            d_meta[7] = za;
+            d_meta[8] = zc;
+            d_meta[9] = target_ita;
+            d_meta[10] = target_itc;
+        }
+    }
+}
 // PHASE 2: Gamma Construction
 __global__ void k_phase2_gamma(
     int nbx, int ndx, int n_g, int n_g_all, int nzx, int nrx, int map_zmax, int map_rmax, int map_lmax, int nox, int n_rlx, int ntx, int n_block_dim, int rk_stride, int gamma_stride, int n_rlx_cutoff,
@@ -1000,6 +1169,13 @@ static int hfb329_phase2_compact_env_initialized = 0;
 static int hfb329_phase2_compact_env_enabled = 0;
 static int hfb342_phase2_deterministic_env_initialized = 0;
 static int hfb342_phase2_deterministic_env_enabled = 0;
+static int hfb343_zrho_trace_env_initialized = 0;
+static int hfb343_zrho_trace_env_enabled = 0;
+static int hfb343_zrho_trace_iter = -1;
+static int hfb343_zrho_trace_ita = 26;
+static int hfb343_zrho_trace_itc = 26;
+static double* d_hfb343_zrho_stats = NULL;
+static int* d_hfb343_zrho_meta = NULL;
 static int* d_gogny_phase2_active_ita_cached = NULL;
 static int* d_gogny_phase2_active_itc_cached = NULL;
 static int* h_gogny_phase2_pair_offsets_cached = NULL;
@@ -1054,6 +1230,56 @@ static int hfb342_phase2_deterministic_enabled() {
         hfb342_phase2_deterministic_env_initialized = 1;
     }
     return hfb342_phase2_deterministic_env_enabled;
+}
+
+static int hfb343_parse_int_env(const char* name, int default_value) {
+    const char* env = getenv(name);
+    if (env == NULL || env[0] == '\0') return default_value;
+    char* endptr = NULL;
+    long parsed = strtol(env, &endptr, 10);
+    if (endptr == env) return default_value;
+    return (int)parsed;
+}
+
+static void hfb343_zrho_trace_init() {
+    if (hfb343_zrho_trace_env_initialized) return;
+    const char* env = getenv("HFBTHO_HFB343_ZRHO_POINT_TRACE");
+    hfb343_zrho_trace_env_enabled = (env != NULL && env[0] != '\0' && env[0] != '0');
+    hfb343_zrho_trace_iter = hfb343_parse_int_env("HFBTHO_HFB343_ZRHO_POINT_TRACE_ITER", -1);
+    hfb343_zrho_trace_ita = hfb343_parse_int_env("HFBTHO_HFB343_ZRHO_POINT_TRACE_ITA", 26);
+    hfb343_zrho_trace_itc = hfb343_parse_int_env("HFBTHO_HFB343_ZRHO_POINT_TRACE_ITC", 26);
+    hfb343_zrho_trace_env_initialized = 1;
+}
+
+static int hfb343_zrho_trace_enabled(int iteration) {
+    hfb343_zrho_trace_init();
+    if (!hfb343_zrho_trace_env_enabled) return 0;
+    return hfb343_zrho_trace_iter < 0 || hfb343_zrho_trace_iter == iteration;
+}
+
+static int ensure_hfb343_zrho_trace_buffers() {
+    if (d_hfb343_zrho_stats == NULL) {
+        if (cudaMalloc((void**)&d_hfb343_zrho_stats, 4 * sizeof(double)) != cudaSuccess) {
+            d_hfb343_zrho_stats = NULL;
+            return 0;
+        }
+    }
+    if (d_hfb343_zrho_meta == NULL) {
+        if (cudaMalloc((void**)&d_hfb343_zrho_meta, 11 * sizeof(int)) != cudaSuccess) {
+            if (d_hfb343_zrho_stats != NULL) cudaFree(d_hfb343_zrho_stats);
+            d_hfb343_zrho_stats = NULL;
+            d_hfb343_zrho_meta = NULL;
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void free_hfb343_zrho_trace_buffers() {
+    if (d_hfb343_zrho_stats != NULL) cudaFree(d_hfb343_zrho_stats);
+    if (d_hfb343_zrho_meta != NULL) cudaFree(d_hfb343_zrho_meta);
+    d_hfb343_zrho_stats = NULL;
+    d_hfb343_zrho_meta = NULL;
 }
 
 static void hfb314_gogny_profile_report(const char* label, int iteration, int pairs, double seconds) {
@@ -1463,6 +1689,7 @@ void gpu_gogny_kernel_scratch_finalize() {
     free_gogny_force_cache();
     free_gogny_phase2_compact_cache();
     free_gogny_phase_timing_events();
+    free_hfb343_zrho_trace_buffers();
 }
 
 // WRAPPER
@@ -1509,6 +1736,12 @@ void gpu_launch_gogny_kernel(
         ensure_gogny_phase2_compact_cache(ntx, nzx, nbx, map_zmax, map_rmax, map_lmax,
                                           n_rlx_cutoff, d_nz, d_nr, d_nl, d_ns, d_ib_zrls);
     int use_phase2_deterministic = hfb342_phase2_deterministic_enabled();
+    int use_hfb343_zrho_trace = hfb343_zrho_trace_enabled(iteration) &&
+        ensure_hfb343_zrho_trace_buffers();
+    if (use_hfb343_zrho_trace) {
+        cudaMemset(d_hfb343_zrho_stats, 0, 4 * sizeof(double));
+        cudaMemset(d_hfb343_zrho_meta, 0, 11 * sizeof(int));
+    }
 
     if (phase_timing_ready) cudaEventRecord(gogny_total_start_event, 0);
     for(int nzac = 1; nzac <= n_z_pairs; nzac++) {
@@ -1527,6 +1760,23 @@ void gpu_launch_gogny_kernel(
                 printf("[GPU_DEBUG] iter=%d k_phase1_zrho failed za=%d zc=%d err=%s\n", iteration, za, zc, cudaGetErrorString(phase1_err));
                 return;
             }
+        }
+        if (use_hfb343_zrho_trace) {
+            int dim_g = n_g_all;
+            int dim_r = nrx + 1;
+            int dim_np = nox + 1;
+            int total_zrho_points = dim_g * dim_r * dim_r * 2 * 2 * dim_np;
+            dim3 hfb343_block(128, 1, 1);
+            dim3 hfb343_grid((total_zrho_points + 127) / 128, 1, 1);
+            k_hfb343_zrho_point_compare<<<hfb343_grid, hfb343_block>>>(
+                nrx, nox, nttx, ntx, n_g_all, nzx, map_zmax, map_rmax, map_lmax,
+                nbx, ndx, rk_stride, n_rlx_cutoff,
+                d_work_zrho, d_rk, d_ak, d_VzGogny, d_Zblock,
+                d_nrr, d_nll, d_nss, d_noo, d_nzz, d_nzzx,
+                d_ib_zrls, d_i_zrls, d_id, d_ia,
+                d_nz, d_nr, d_nl, d_ns,
+                za, zc, hfb343_zrho_trace_ita, hfb343_zrho_trace_itc,
+                d_hfb343_zrho_stats, d_hfb343_zrho_meta);
         }
         if (phase_timing_ready) cudaEventRecord(gogny_phase2_start_events[pair_index], 0);
         if (use_phase2_deterministic && use_phase2_compact) {
@@ -1565,6 +1815,26 @@ void gpu_launch_gogny_kernel(
     if (final_err != cudaSuccess) {
         printf("CUDA Error at %s:%d - %s\n", __FILE__, __LINE__, cudaGetErrorString(final_err));
         return;
+    }
+    if (use_hfb343_zrho_trace) {
+        double h_stats[4] = {0.0, 0.0, 0.0, 0.0};
+        int h_meta[11] = {0};
+        cudaError_t stats_err = gpu_kernel_audited_memcpy(h_stats, d_hfb343_zrho_stats, sizeof(h_stats),
+                                                          cudaMemcpyDeviceToHost, "D2H", "hfb343.zrho.stats");
+        cudaError_t meta_err = gpu_kernel_audited_memcpy(h_meta, d_hfb343_zrho_meta, sizeof(h_meta),
+                                                         cudaMemcpyDeviceToHost, "D2H", "hfb343.zrho.meta");
+        if (stats_err == cudaSuccess && meta_err == cudaSuccess) {
+            printf("[HFB343_ZRHO_TRACE] iter=%d target_ita=%d target_itc=%d max_abs=% .17e atomic=% .17e deterministic=% .17e diff=% .17e ig=%d rd=%d rb=%d nld=%d nlb=%d npb=%d comp=%d za=%d zc=%d\n",
+                   iteration, hfb343_zrho_trace_ita, hfb343_zrho_trace_itc,
+                   h_stats[0], h_stats[1], h_stats[2], h_stats[3],
+                   h_meta[0], h_meta[1], h_meta[2], h_meta[3], h_meta[4], h_meta[5],
+                   h_meta[6], h_meta[7], h_meta[8]);
+            fflush(stdout);
+        } else {
+            printf("[GPU_ERROR] HFB343 zrho trace copy failed stats=%s meta=%s\n",
+                   cudaGetErrorString(stats_err), cudaGetErrorString(meta_err));
+            fflush(stdout);
+        }
     }
     if (phase_timing_ready) {
         float total_ms = 0.0f;

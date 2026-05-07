@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-343",
+  "updated_utc": "2026-05-07T06:50:00Z",
+  "question": "At the Cr50 icou=-4 first xmix split target, does phase1 Zrho atomic accumulation differ from deterministic CPU-order Zrho enough to explain the Broyden-entry residual?",
+  "classification": "Targeted phase1 Zrho accumulation is excluded as the Cr50 icou=-4 first-split owner for idx326/iteration27.",
+  "source_change": {
+    "status": "default-off diagnostic-only",
+    "switches": [
+      "HFBTHO_HFB343_ZRHO_POINT_TRACE",
+      "HFBTHO_HFB343_ZRHO_POINT_TRACE_ITER",
+      "HFBTHO_HFB343_ZRHO_POINT_TRACE_ITA",
+      "HFBTHO_HFB343_ZRHO_POINT_TRACE_ITC"
+    ],
+    "files": [
+      "code/src/hfbtho_gpu_kernels.cu",
+      "tools/gogny_solver_env_policy.json",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "summary": "Adds a targeted GPU-resident audit kernel that recomputes the phase1 Zrho values consumed by one (ita,itc) target pair in deterministic CPU loop order, compares them against the existing atomic d_work_zrho scratch, and reports one tiny diagnostic D2H stats/meta pair."
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'HFB343_BUILD_WALL_SEC %e' make -C code/src all USE_GPU=1 -B",
+    "status": "pass",
+    "wall_sec": 58.64,
+    "warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "run": {
+    "command": "HFBTHO_HFB343_ZRHO_POINT_TRACE=1 HFBTHO_HFB343_ZRHO_POINT_TRACE_ITER=27 HFBTHO_HFB343_ZRHO_POINT_TRACE_ITA=26 HFBTHO_HFB343_ZRHO_POINT_TRACE_ITC=26 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=24 HFBTHO_GOGNY_XMIX_TRACE_END=29 /usr/bin/time -f 'HFB343_ZRHO_TRACE_WALL_SEC %e' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_m4 --profile icou-m4-coulgauss-resident-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb343_cr50_icou_m4_zrho_point_trace_20260507 --timeout-sec 600 --sample-interval 1.0",
+    "root": "audit_runs/hfb343_cr50_icou_m4_zrho_point_trace_20260507",
+    "status": "ended_without_errors",
+    "elapsed_sec": 16.5,
+    "wall_sec": 18.6,
+    "energy_diff": 9.99999997475e-07,
+    "rows": "46/45",
+    "row_status": 1,
+    "gpu_shape": "sustained",
+    "gpu_samples": 16,
+    "gpu_active10_pct": 93.8,
+    "gpu_max_util_pct": 69.0,
+    "gpu_max_mem_mib": 3975,
+    "h2d_mib": 0.176,
+    "d2h_mib": 0.049,
+    "top_profile": [
+      "hfb314_iter_total_wall:14.787s/45x",
+      "hfb314_hfbdiag_driver_wall:11.512s/45x",
+      "hfb314_hfbdiag_solve_device:10.051s/742x",
+      "hfb318_gogny_phase2_gamma_device:0.875176s/45x"
+    ],
+    "trace_transfer_labels": [
+      "D2H:hfb343.zrho.stats:0.0MiB/1x",
+      "D2H:hfb343.zrho.meta:0.0MiB/1x"
+    ]
+  },
+  "zrho_trace": {
+    "target_ita": 26,
+    "target_itc": 26,
+    "iteration": 27,
+    "max_abs_atomic_vs_deterministic": 4.440892098500626e-16,
+    "atomic_value": 3.0891907125797964,
+    "deterministic_value": 3.089190712579796,
+    "diff": 4.440892098500626e-16,
+    "meta": {
+      "ig": 4,
+      "rd": 0,
+      "rb": 0,
+      "nld": 0,
+      "nlb": 0,
+      "npb": 1,
+      "component": 0,
+      "za": 0,
+      "zc": 0
+    },
+    "interpretation": "The largest phase1 atomic-vs-deterministic Zrho discrepancy consumed by the known split target is at machine roundoff and is roughly seven orders of magnitude below the Broyden-entry residual at idx326."
+  },
+  "xmix_trace": {
+    "iter27": {
+      "decision": "reset",
+      "dev_idx": 326,
+      "dev_brout_pre": -38.677048164570579,
+      "dev_brin_pre": -38.677048155924098,
+      "dev_residual": -8.646480864626938e-09,
+      "siold": 2.27844854094883e-09,
+      "xmix_before": 0.2,
+      "xmix_after": 0.2
+    },
+    "interpretation": "The trace perturbs the tail to 46/45, but the first visible xmix split remains row index 27 with the same idx326 residual signature."
+  },
+  "row_comparison": {
+    "json": "metadata/hfb343_cr50_icou_m4_zrho_trace_rows.json",
+    "tsv": "metadata/hfb343_cr50_icou_m4_zrho_trace_rows.tsv",
+    "summary": "CPU and HFB-343 trace run still share a 27-row prefix; the candidate tail is 44N versus CPU 43N. This run is localization-only because the trace perturbs timing/trajectory."
+  },
+  "final_observable_comparison": {
+    "command": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny/cr50_d1s_n08_icou_m4/thoout.dat --run hfb343=audit_runs/hfb343_cr50_icou_m4_zrho_point_trace_20260507/gpu-audit/cr50_d1s_n08_icou_m4/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 1e-06,
+    "interpretation": "Final printed observables/components remain clean; strict row/tail parity remains the blocker."
+  },
+  "decision": {
+    "accepted": true,
+    "promotion": "none",
+    "hfb108_impact": "still-blocked",
+    "hfb336_candidate": "still-rejected",
+    "rejected_hypothesis": "Phase1 Zrho atomic accumulation at the known idx326/iteration27 split target owns the near-floor Broyden-entry residual.",
+    "next_required_step": "Trace the incoming device state before gamdel_gogny at iterations 24-27, starting with device-vs-host rk/ak or Broyden brin history at idx326/1018/6/328. The finite-range phase1/phase2 arithmetic at the target is now excluded; do not add CPU fallbacks or relax strict rows."
+  }
+}

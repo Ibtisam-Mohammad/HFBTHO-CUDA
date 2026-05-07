@@ -141,6 +141,13 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("k_phase2_gamma_deterministic", kernels)
         self.assertIn("k_phase2_gamma<<<", kernels)
 
+    def test_hfb343_zrho_point_trace_is_targeted_audit_only(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("HFBTHO_HFB343_ZRHO_POINT_TRACE", kernels)
+        self.assertIn("k_hfb343_zrho_point_compare", kernels)
+        self.assertIn("[HFB343_ZRHO_TRACE]", kernels)
+        self.assertIn("hfb343.zrho.stats", kernels)
+
 
 if __name__ == "__main__":
     unittest.main()

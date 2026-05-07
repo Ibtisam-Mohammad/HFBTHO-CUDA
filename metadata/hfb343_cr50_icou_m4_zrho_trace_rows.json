@@ -1,0 +1,51 @@
+{
+  "baseline": "cpu",
+  "pairs": [
+    {
+      "baseline": "cpu",
+      "baseline_rows": 45,
+      "baseline_tail": "37B,38B,39B,40B,41B,42B,43B,43N",
+      "candidate": "hfb343",
+      "candidate_rows": 46,
+      "candidate_tail": "38B,39B,40B,41B,42B,43B,44B,44N",
+      "common_rows": 45,
+      "first_iteration_mismatch_row": 44,
+      "first_mix_mismatch_row": 44,
+      "first_value_mismatch_abs": 0.01999999999999999,
+      "first_value_mismatch_column": "xmix",
+      "first_value_mismatch_row": 27,
+      "matching_prefix_rows": 27,
+      "max_abs_diff": 0.07,
+      "max_abs_diff_column": "xmix",
+      "max_abs_diff_row": 35
+    }
+  ],
+  "runs": [
+    {
+      "converged_after": null,
+      "converged_si": null,
+      "final_etot": -441.183151,
+      "final_iteration": 43,
+      "final_mix": "N",
+      "final_si": 0.0,
+      "final_xmix": 0.22,
+      "label": "cpu",
+      "path": "audit_runs/hfb343_cr50_icou_m4_zrho_point_trace_20260507/gpu-audit/cr50_d1s_n08_icou_m4/reference_rows_physics.txt",
+      "rows": 45
+    },
+    {
+      "converged_after": null,
+      "converged_si": null,
+      "final_etot": -441.18315,
+      "final_iteration": 44,
+      "final_mix": "N",
+      "final_si": 0.0,
+      "final_xmix": 0.22,
+      "label": "hfb343",
+      "path": "audit_runs/hfb343_cr50_icou_m4_zrho_point_trace_20260507/gpu-audit/cr50_d1s_n08_icou_m4/current_rows_physics.txt",
+      "rows": 46
+    }
+  ],
+  "schema_version": 1,
+  "tolerance": 5e-07
+}

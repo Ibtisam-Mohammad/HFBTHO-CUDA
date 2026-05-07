@@ -109,6 +109,11 @@
       "note": "Default-off GPU-resident deterministic phase2 producer probe that replaces phase2 atomic accumulation with CPU-order per-pair summation for row-tail localization; not promotion evidence by itself."
     },
     {
+      "pattern": "^HFBTHO_HFB343_ZRHO_POINT_TRACE(_ITER|_ITA|_ITC)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off targeted phase1 Zrho atomic-vs-deterministic GPU trace for Cr50 icou=-4 upstream row-tail localization."
+    },
+    {
       "pattern": "^HFBTHO_HFB113_SMALL_GOGNY_EXPECT$",
       "status": "rejected-no-go",
       "note": "Small-D1S expect takeover reduced transfers but produced wrong finite-range physics."
