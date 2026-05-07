@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-314",
+  "updated_utc": "2026-05-07T02:53:51Z",
+  "case": "pb208_coul_exact",
+  "classification": "audit-telemetry-and-performance-localization",
+  "question": "After HFB-312 removed repeated Pb208 D1S icou=-4 density D2H but did not improve performance, which device-resident stages actually own the remaining wall time?",
+  "source_changes": {
+    "default_behavior": "unchanged",
+    "new_switch": "HFBTHO_HFB314_TIMING_PROFILE",
+    "policy_status": "audit-telemetry",
+    "profile_labels": [
+      "hfb314_iter_total_wall",
+      "hfb314_hfbdiag_driver_wall",
+      "hfb314_expect_driver_wall",
+      "hfb314_field_driver_wall",
+      "hfb314_gamdel_driver_wall",
+      "hfb314_field_gpu_total_wall",
+      "hfb314_local_pack_gpu_wall",
+      "hfb314_gogny_zero_wall",
+      "hfb314_gogny_zrho_zero_wall",
+      "hfb314_gogny_kernel_enqueue_wall",
+      "hfb314_gogny_pack_enqueue_wall",
+      "hfb314_gamdel_gogny_total_wall",
+      "hfb314_hfbdiag_* CUDA-batch labels when the batch HFBdiag path is active"
+    ],
+    "guardrail": "All labels are default-off and are parsed by the existing truth-set GPU profile summary. Normal campaign/default runs do not emit these lines."
+  },
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'HFB314_BUILD_WALL_SEC %e' make -C code/src all USE_GPU=1",
+      "wall_sec": 56.02,
+      "status": "pass"
+    },
+    "rebuild_after_driver_labels": {
+      "command": "/usr/bin/time -f 'HFB314_REBUILD_WALL_SEC %e' make -C code/src all USE_GPU=1",
+      "wall_sec": 29.03,
+      "status": "pass"
+    },
+    "checks": [
+      "git diff --check",
+      "python3 -m json.tool tools/gogny_solver_env_policy.json",
+      "python3 tools/test_gogny_solver_env_policy.py",
+      "python3 -m py_compile tools/gogny_truth_set.py tools/test_gogny_solver_env_policy.py"
+    ]
+  },
+  "runs": {
+    "smoke_cr50_icou_m5": {
+      "root": "audit_runs/hfb314_cr50_icou_m5_profile_smoke_20260507",
+      "case": "cr50_d1s_n08_icou_m5",
+      "elapsed_sec": 9.6,
+      "rows": "29/29",
+      "row_status": 0,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 7.836,
+      "top_profile": [
+        "hfb314_gamdel_gogny_total_wall:0.816s/28x",
+        "hfb314_gogny_kernel_enqueue_wall:0.771s/28x",
+        "hfb314_local_pack_gpu_wall:0.417s/28x"
+      ],
+      "purpose": "Small serialized smoke proving the new GPU profile labels are emitted and summarized."
+    },
+    "pb208_profile_corrected": {
+      "root": "audit_runs/hfb314_pb208_icou_m4_driver_profile_20260507",
+      "case": "pb208_coul_exact",
+      "env": [
+        "HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER=1",
+        "HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1",
+        "HFBTHO_HFB314_TIMING_PROFILE=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1"
+      ],
+      "elapsed_sec": 25.1,
+      "rows": "39/39",
+      "row_status": 0,
+      "energy": -1648.70067,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 66.3,
+      "gpu_max_util_pct": 96,
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 0.625,
+      "transfer_time_sec": 0.01,
+      "top_transfers": [
+        "D2H:hfbdiag.alast_last_bound_metadata:0.4MiB/119x",
+        "H2D:gamdel.brout_cpu_fallback:0.2MiB/1x",
+        "H2D:gamdel.brin_cpu_mix:0.2MiB/1x"
+      ],
+      "profile_summary_sec": {
+        "hfb314_iter_total_wall": 20.519,
+        "hfb314_hfbdiag_driver_wall": 9.555,
+        "hfb314_gamdel_driver_wall": 8.914,
+        "hfb314_gamdel_gogny_total_wall": 8.112,
+        "hfb314_gogny_kernel_enqueue_wall": 7.928,
+        "hfb314_expect_driver_wall": 1.843,
+        "hfb314_local_pack_gpu_wall": 0.569,
+        "hfb314_field_driver_wall": 0.05,
+        "hfb314_field_gpu_total_wall": 0.009,
+        "hfb314_gogny_zero_wall": 0.005,
+        "hfb314_gogny_pack_enqueue_wall": 0.003,
+        "hfb314_gogny_zrho_zero_wall": 0.001
+      },
+      "profile_summary_path": "audit_runs/hfb314_pb208_icou_m4_driver_profile_20260507/gpu-audit/pb208_coul_exact/gpu_profile_summary.tsv",
+      "transfer_summary_path": "audit_runs/hfb314_pb208_icou_m4_driver_profile_20260507/gpu-audit/pb208_coul_exact/transfer_summary.tsv"
+    }
+  },
+  "interpretation": {
+    "primary_finding": "The remaining Pb208 icou=-4 blocker is not local-field production, zeroing, local pack, or transfer volume. The measured driver wall is dominated by HFBdiag and the finite-range Gogny kernel path.",
+    "ranked_stage_owners": [
+      {
+        "stage": "HFBdiag driver",
+        "seconds": 9.555,
+        "share_of_profiled_iter_wall": 0.466,
+        "note": "The lower-level CUDA batch HFBdiag function is not the path used in this Pb208 run, so the driver-level label is the reliable current attribution."
+      },
+      {
+        "stage": "Gogny driver",
+        "seconds": 8.914,
+        "share_of_profiled_iter_wall": 0.434,
+        "note": "Most of this is inside gamdel_gogny."
+      },
+      {
+        "stage": "Gogny finite-range kernel call",
+        "seconds": 7.928,
+        "share_of_profiled_iter_wall": 0.386,
+        "note": "This is the dominant gamdel sub-bucket and the first kernel-level optimization target."
+      },
+      {
+        "stage": "expect/density driver",
+        "seconds": 1.843,
+        "share_of_profiled_iter_wall": 0.09,
+        "note": "Already much smaller than HFBdiag and Gogny kernel."
+      }
+    ],
+    "negative_findings": [
+      "Device local-field production is not the bottleneck: hfb314_field_gpu_total_wall is only 0.009 s over 38 calls.",
+      "Gogny zeroing and pack enqueue are not the bottleneck in this profile: zero, zrho zero, and pack enqueue sum to about 0.009 s.",
+      "The remaining compact D2H is small in both volume and time: total D2H is 0.625 MiB and transfer time is 0.010 s."
+    ]
+  },
+  "decision": {
+    "promotion": "reject",
+    "reason": "HFB-314 is telemetry/localization only. It makes no default physics or performance-promotion claim and does not unblock HFB-108 by itself.",
+    "next_targets": [
+      "Profile and optimize the small/standard D1S HFBdiag path actually used by Pb208, including per-block solve/metadata/alast ownership rather than only the CUDA batch path.",
+      "Optimize gpu_launch_gogny_kernel for the Coulomb-Gaussian D1S branch before touching more density-transfer mirrors.",
+      "Only after those two buckets improve should we revisit compact bridge removal or default promotion."
+    ]
+  },
+  "guardrails": [
+    "Do not interpret HFBTHO_HFB314_TIMING_PROFILE runs as promotion timing; they are audit telemetry.",
+    "Do not add more case-by-case CPU fallbacks for Pb208 icou=-4. The physics path is clean after HFB-312; the remaining work is speed/residency inside the correct device-owned path.",
+    "Do not spend the next implementation slice on field takeover or density D2H; HFB-314 confirms those are not the measured wall-time blockers."
+  ]
+}

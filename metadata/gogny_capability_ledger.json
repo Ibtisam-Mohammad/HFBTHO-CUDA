@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-313",
-  "updated_utc": "2026-05-07T02:40:57Z",
+  "latest_issue": "HFB-314",
+  "updated_utc": "2026-05-07T02:53:51Z",
+  "latest_hfb314_evidence": {
+    "metadata": "metadata/hfb314_pb208_icou_m4_timing_profile.json",
+    "classification": "HFB-314 adds default-off audit telemetry for the Pb208 D1S icou=-4 Coulomb-Gaussian residency blocker and localizes the remaining wall time to HFBdiag driver work plus the finite-range Gogny kernel path, not transfers or local-field production.",
+    "summary": "HFB-314 adds `HFBTHO_HFB314_TIMING_PROFILE=1`, labeled `audit-telemetry`, and truth-set-compatible `[GPU_PROFILE]` labels around the self-consistent driver stages, local-field production, local pack, Gogny zero/kernel/pack, and the CUDA batch HFBdiag path when that path is active. The switch is default-off and not promotion evidence. A serialized Cr50 icou=-5 smoke proves the labels summarize correctly (`9.6 s`, `29/29`, sustained GPU). The corrected Pb208 D1S `icou=-4` HFB-312/HFB-311 composition remains physics-clean (`39/39`, energy diff `0`, sustained GPU) with low transfer (`H2D=0.505 MiB`, `D2H=0.625 MiB`, transfer time `0.010 s`). The profile ranks the wall-time owners as `hfb314_hfbdiag_driver_wall=9.555 s`, `hfb314_gamdel_driver_wall=8.914 s`, `hfb314_gamdel_gogny_total_wall=8.112 s`, and `hfb314_gogny_kernel_enqueue_wall=7.928 s` over 38 calls; local field is only `0.050 s` driver / `0.009 s` device, and zero/pack are negligible. The next real performance work is therefore the small/standard HFBdiag path actually used by Pb208 and the finite-range Gogny kernel, not another density-transfer or field-takeover tweak."
+  },
   "latest_hfb313_evidence": {
     "metadata": "metadata/hfb313_pb208_icou_m4_field_takeover_perf_localization.json",
     "gate": "metadata/hfb313_pb208_icou_m4_field_only_vs_hfb310_gate.tsv",

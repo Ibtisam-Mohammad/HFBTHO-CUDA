@@ -61,6 +61,8 @@ static bool hfbdiag_trace_env_initialized = false;
 static bool hfbdiag_trace_env_enabled = false;
 static bool gpu_launch_gap_trace_env_initialized = false;
 static bool gpu_launch_gap_trace_env_enabled = false;
+static bool hfb314_timing_profile_env_initialized = false;
+static bool hfb314_timing_profile_env_enabled = false;
 static bool hfbdiag_batch_streams_env_initialized = false;
 static int hfbdiag_batch_stream_count_cached = 1;
 static bool hfbdiag_batch_queue_all_env_initialized = false;
@@ -86,10 +88,25 @@ static bool gpu_launch_gap_trace_runtime_enabled() {
     return gpu_launch_gap_trace_env_enabled;
 }
 
+static bool hfb314_timing_profile_runtime_enabled() {
+    if (!hfb314_timing_profile_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB314_TIMING_PROFILE");
+        hfb314_timing_profile_env_enabled = (env != nullptr && env[0] != '\0' && env[0] != '0');
+        hfb314_timing_profile_env_initialized = true;
+    }
+    return hfb314_timing_profile_env_enabled;
+}
+
 static double monotonic_time_ms() {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1.0e6;
+}
+
+static void hfb314_gpu_profile_report(const char* label, int blocks, int lanes, double seconds) {
+    if (!hfb314_timing_profile_runtime_enabled()) return;
+    fprintf(stdout, "[GPU_PROFILE] %s blocks=%d lanes=%d seconds=%13.6e\n", label, blocks, lanes, seconds);
+    fflush(stdout);
 }
 
 static int hfbdiag_batch_stream_count() {
@@ -749,7 +766,8 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
 
     const bool trace_enabled = hfbdiag_trace_runtime_enabled();
     const bool launch_gap_trace_enabled = gpu_launch_gap_trace_runtime_enabled();
-    const bool timing_enabled = trace_enabled || launch_gap_trace_enabled;
+    const bool hfb314_profile_enabled = hfb314_timing_profile_runtime_enabled();
+    const bool timing_enabled = trace_enabled || launch_gap_trace_enabled || hfb314_profile_enabled;
     const double wall_start_ms = monotonic_time_ms();
     cudaEvent_t stage_start = nullptr;
     cudaEvent_t stage_end = nullptr;
@@ -1330,6 +1348,17 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     nb, lane_count, wave_count, enqueue_ops_total, submit_ms_total, sync_copy_ms_total, device_path_ms_total, other_ms,
                     wall_ms, submit_ms_total + sync_copy_ms_total + other_ms);
             fflush(stdout);
+        }
+        if (hfb314_profile_enabled) {
+            hfb314_gpu_profile_report("hfb314_hfbdiag_total_wall", nb, lane_count, wall_ms / 1000.0);
+            hfb314_gpu_profile_report("hfb314_hfbdiag_device_path", nb, lane_count, (double)device_path_ms_total / 1000.0);
+            hfb314_gpu_profile_report("hfb314_hfbdiag_build_device", nb, lane_count, (double)build_ms_total / 1000.0);
+            hfb314_gpu_profile_report("hfb314_hfbdiag_solve_device", nb, lane_count, (double)solve_ms_total / 1000.0);
+            hfb314_gpu_profile_report("hfb314_hfbdiag_metadata_device", nb, lane_count, (double)metadata_ms_total / 1000.0);
+            hfb314_gpu_profile_report("hfb314_hfbdiag_info_copy", nb, lane_count, (double)info_copy_ms / 1000.0);
+            hfb314_gpu_profile_report("hfb314_hfbdiag_host_submit", nb, lane_count, submit_ms_total / 1000.0);
+            hfb314_gpu_profile_report("hfb314_hfbdiag_sync_copy", nb, lane_count, sync_copy_ms_total / 1000.0);
+            hfb314_gpu_profile_report("hfb314_hfbdiag_other_wall", nb, lane_count, other_ms / 1000.0);
         }
     }
     if (stage_start != nullptr) CHECK_CUDA(cudaEventDestroy(stage_start));

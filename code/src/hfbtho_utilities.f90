@@ -323,6 +323,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb311_coulgauss_expect_enabled = .False.
   Logical, Save :: hfb312_coulgauss_field_initialized = .False.
   Logical, Save :: hfb312_coulgauss_field_enabled = .False.
+  Logical, Save :: hfb314_timing_profile_initialized = .False.
+  Logical, Save :: hfb314_timing_profile_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
   Logical, Save :: force_cpu_densit_enabled = .False.
   Logical, Save :: brpack_shadow_initialized = .False.
@@ -3006,6 +3008,37 @@ Contains
     Call init_hfb312_coulgauss_field()
     hfb312_coulgauss_field_is_enabled = hfb312_coulgauss_field_enabled
   End Function hfb312_coulgauss_field_is_enabled
+  !=======================================================================
+  !> Initialize HFB-314 Gogny timing profile telemetry switch
+  !=======================================================================
+  Subroutine init_hfb314_timing_profile()
+    If(hfb314_timing_profile_initialized) Return
+
+    hfb314_timing_profile_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB314_TIMING_PROFILE', &
+         hfb314_timing_profile_enabled)
+    hfb314_timing_profile_initialized = .True.
+  End Subroutine init_hfb314_timing_profile
+  !=======================================================================
+  !> True only when HFB-314 should emit low-level GPU timing telemetry
+  !=======================================================================
+  Logical Function hfb314_timing_profile_is_enabled()
+    Call init_hfb314_timing_profile()
+    hfb314_timing_profile_is_enabled = hfb314_timing_profile_enabled
+  End Function hfb314_timing_profile_is_enabled
+  !=======================================================================
+  !> Emit a truth-set-compatible GPU profile timing line
+  !=======================================================================
+  Subroutine hfb314_gpu_profile_report(label, iter, seconds)
+    Character(Len=*), Intent(In) :: label
+    Integer(ipr), Intent(In) :: iter
+    Real(pr), Intent(In) :: seconds
+
+    If(.Not. hfb314_timing_profile_is_enabled()) Return
+    Write(*,'(a,1x,a,1x,a,i0,1x,a,es13.5)') '[GPU_PROFILE]', Trim(label), &
+         'iter=', iter, 'seconds=', seconds
+    Call Flush(6)
+  End Subroutine hfb314_gpu_profile_report
   !=======================================================================
   !> Initialize optional CPU densit fallback switch from the environment
   !=======================================================================

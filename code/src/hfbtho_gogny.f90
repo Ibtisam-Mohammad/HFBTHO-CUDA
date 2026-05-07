@@ -308,7 +308,8 @@ Contains
          read_wel_feedback_trace_matrix_report, read_wel_feedback_trace_matrix_delta_report, &
          read_wel_feedback_trace_marker, read_wel_full_device_loop_is_enabled, read_wel_broyden_trace_in_range, &
          block_hfbdiag_wel_device_unsafe_is_enabled, block_hfbdiag_wel_device_proton_hfbqp_is_enabled, &
-         block_hfbdiag_wel_device_residual_broyden_is_enabled
+         block_hfbdiag_wel_device_residual_broyden_is_enabled, &
+         hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report
     Use HFBTHO, Only : nrx,nlx,nbx,nzx,nttx,nzzx,nox,nzz,nrr,nll,nss,noo,ia,id,rk,ak,nz,nr,ns,nl,icou,allibro, &
                        nhhdim,nhhdim2,nhhdim3,brout,ntx,nrlx,Main_State,ndx,wel_file_read_attempted,iiter,skyrme,nkblo_INI, &
                        ro,tau,dro,dj,aka
@@ -326,6 +327,7 @@ Contains
     Real(pr) :: max_diff, diff_val, sum_cpu, sum_gpu
     Integer :: idx_max_1, idx_max_2
     Integer(C_Int) :: n_rows, n_cols
+    Integer(ipr) :: hfb314_t0, hfb314_t1, hfb314_rate, hfb314_countmax
 
     ! [COUNTER-STRIKE] Debug Counters
     Integer(ipr) :: debug_event_count
@@ -753,6 +755,7 @@ Contains
        End If
 
        ! 2. Zero Output Arrays on GPU
+       If(hfb314_timing_profile_is_enabled()) Call System_Clock(hfb314_t0, hfb314_rate, hfb314_countmax)
        Block
          Integer(C_Int) :: n_rows, n_cols
          n_rows = Int(Size(gamma_g_dir,1), C_Int)
@@ -774,14 +777,25 @@ Contains
             Call gpu_stage_error_report(iiter, 'gamdel_gogny.after_zero', Int(gpu_stage_ierr, ipr))
          End If
        End Block
+       If(hfb314_timing_profile_is_enabled()) Then
+          Call System_Clock(hfb314_t1, hfb314_rate, hfb314_countmax)
+          If(hfb314_rate > 0) Call hfb314_gpu_profile_report('hfb314_gogny_zero_wall', iiter, &
+               Real(hfb314_t1 - hfb314_t0, Kind=pr) / Real(hfb314_rate, Kind=pr))
+       End If
        
        ! [FIX] Zero Zrho Workspace (Prevent Accumulation Bug)
+       If(hfb314_timing_profile_is_enabled()) Call System_Clock(hfb314_t0, hfb314_rate, hfb314_countmax)
        Block
          Integer(C_Int) :: zrho_sz, safe_nox
          safe_nox = Max(nox, 10) ! Ensure bound covers access
          zrho_sz = n_g_all * (nrx+1)**2 * 4 * (safe_nox+2) 
          Call gpu_zero_matrix(zrho_sz, 1_4, Main_State%d_work_zrho)
        End Block
+       If(hfb314_timing_profile_is_enabled()) Then
+          Call System_Clock(hfb314_t1, hfb314_rate, hfb314_countmax)
+          If(hfb314_rate > 0) Call hfb314_gpu_profile_report('hfb314_gogny_zrho_zero_wall', iiter, &
+               Real(hfb314_t1 - hfb314_t0, Kind=pr) / Real(hfb314_rate, Kind=pr))
+       End If
 
 
        ! [FIX] Use n_rlx_cutoff for Physics Logic (14), n_rlx for Allocation Logic (15)
@@ -809,6 +823,7 @@ Contains
               Integer(C_Long_Long) :: vr_idx_val
               vr_idx_val = Int(NumVr + 1, C_Long_Long) * Int(n_g_all, C_Long_Long)
               
+              If(hfb314_timing_profile_is_enabled()) Call System_Clock(hfb314_t0, hfb314_rate, hfb314_countmax)
               Call gpu_launch_gogny_kernel(Int(ndx, C_Int), Int(nbx, C_Int), &
                                            Int(nzx, C_Int), Int(nrx, C_Int), c_map_zmax, c_map_rmax, c_map_lmax, Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), &
                                            Int(n_g, C_Int), Int(n_g_all, C_Int), Int(n_rlx, C_Int), n_blk_dim, &
@@ -826,6 +841,11 @@ Contains
                                            vr_idx_val, &
                                            icou, e2charg, V_g_coul, &
                                            W_g, B_g, H_g, M_g)
+              If(hfb314_timing_profile_is_enabled()) Then
+                 Call System_Clock(hfb314_t1, hfb314_rate, hfb314_countmax)
+                 If(hfb314_rate > 0) Call hfb314_gpu_profile_report('hfb314_gogny_kernel_enqueue_wall', iiter, &
+                      Real(hfb314_t1 - hfb314_t0, Kind=pr) / Real(hfb314_rate, Kind=pr))
+              End If
               If(gpu_stage_trace_enabled) Then
                  Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
                  Call gpu_stage_error_report(iiter, 'gamdel_gogny.after_launch', Int(gpu_stage_ierr, ipr))
@@ -873,6 +893,7 @@ Contains
           End If
           
           ! [PHASE 3B] Execute GPU Packing
+          If(hfb314_timing_profile_is_enabled()) Call System_Clock(hfb314_t0, hfb314_rate, hfb314_countmax)
           Call gpu_pack_brout(Int(ntx,C_Int), Int(nbx,C_Int), Int(ndx,C_Int), Int(nhhdim,C_Int), &
              d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
              d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, &
@@ -880,6 +901,11 @@ Contains
              Main_State%d_nz, Main_State%d_nr, Main_State%d_nl, Main_State%d_ns, &
              d_ib_zrls, Main_State%d_id, Main_State%d_ia, Main_State%d_allibro, &
              c_map_zmax, c_map_rmax, c_map_lmax, Int(Size(gamma_g_dir, 1),C_Int), Int(icou,C_Int))
+          If(hfb314_timing_profile_is_enabled()) Then
+             Call System_Clock(hfb314_t1, hfb314_rate, hfb314_countmax)
+             If(hfb314_rate > 0) Call hfb314_gpu_profile_report('hfb314_gogny_pack_enqueue_wall', iiter, &
+                  Real(hfb314_t1 - hfb314_t0, Kind=pr) / Real(hfb314_rate, Kind=pr))
+          End If
           If(gpu_stage_trace_enabled) Then
              Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
              Call gpu_stage_error_report(iiter, 'gamdel_gogny.after_pack', Int(gpu_stage_ierr, ipr))

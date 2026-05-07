@@ -24,6 +24,11 @@
       "note": "Common Gogny residency telemetry."
     },
     {
+      "pattern": "^HFBTHO_HFB314_TIMING_PROFILE$",
+      "status": "audit-telemetry",
+      "note": "HFB-314 default-off per-stage timing profile telemetry for Gogny residency localization."
+    },
+    {
       "pattern": "^HFBTHO_(RKAK_DEVICE_BUILD|GOGNY_GPU_BROYDEN|DENSIT_GPU_LARGE|HFBDIAG_GPU|HFBDIAG_GPU_LARGE|HFBDIAG_GPU_LARGE_DEVICE_QP|BRPACK_GPU_LARGE|EXPECT_SKIP_ITER_J|GOGNY_LARGE_GPU_EXPECT|GOGNY_LARGE_FINAL_EXPECT)$",
       "status": "production-or-runner-mode",
       "note": "Runner-mode GPU ownership controls."

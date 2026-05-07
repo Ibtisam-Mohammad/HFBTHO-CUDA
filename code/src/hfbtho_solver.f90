@@ -1326,7 +1326,8 @@ Contains
                                  fixed_point_txn_scaffold_is_enabled, fixed_point_txn_begin, &
                                  fixed_point_txn_commit, fixed_point_txn_finish, &
                                  fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index, &
-                                 fixed_point_txn_seed_trace_in_range, fixed_point_txn_seed_trace_index
+                                 fixed_point_txn_seed_trace_in_range, fixed_point_txn_seed_trace_index, &
+                                 hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report
     Use HFBTHO_PNP, Only : iproj
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use Iso_C_Binding, Only : C_Int, C_Double
@@ -2076,6 +2077,8 @@ Contains
 #endif
        Call system_clock(wct_tmp2,countrate,countmax)
        time_diag = (Real(wct_tmp2-wct1,Kind=pr))/Real(countrate,Kind=pr)
+       If(hfb314_timing_profile_is_enabled()) &
+            Call hfb314_gpu_profile_report('hfb314_hfbdiag_driver_wall', iiter, time_diag)
        If(iter_trace_enabled) Then
           Write(*,'(a,a,i0,a,es13.5)') '[ITER_TRACE] diag_stage_end', ' iter=', iiter, ' seconds=', time_diag
           Call Flush(6)
@@ -2097,6 +2100,8 @@ Contains
 	       Call expect(.False.) ! expectation values
 	       Call system_clock(wct_tmp2,countrate,countmax)
 	       time_expect = (Real(wct_tmp2-wct_tmp1,Kind=pr))/Real(countrate,Kind=pr)
+	       If(hfb314_timing_profile_is_enabled()) &
+	            Call hfb314_gpu_profile_report('hfb314_expect_driver_wall', iiter, time_expect)
 	       If(fixed_txn_scaffold_active) Then
 	          Call fixed_point_txn_commit('density_commit', 5, iiter, 'expect_densit', 'field', &
 	               Trim(Merge('device', 'host  ', gpu_state_density_buffers_ready())), &
@@ -2146,6 +2151,8 @@ Contains
 	       Call field() ! new fields
 	       Call system_clock(wct_tmp2,countrate,countmax)
 	       time_field = (Real(wct_tmp2-wct_tmp1,Kind=pr))/Real(countrate,Kind=pr)
+	       If(hfb314_timing_profile_is_enabled()) &
+	            Call hfb314_gpu_profile_report('hfb314_field_driver_wall', iiter, time_field)
 	       If(fixed_txn_scaffold_active) Then
 	          Call fixed_point_txn_commit('field_commit', 6, iiter, 'field', 'gamdel', &
 	               Trim(Merge('device', 'host  ', gogny_fields_device_authoritative)), &
@@ -2193,6 +2200,8 @@ Contains
 	       Call gamdel(.false.,do_broyden) ! new HFB matrix (GPU Timer is inside)
 	       Call system_clock(wct_tmp2,countrate,countmax)
 	       time_gamdel = (Real(wct_tmp2-wct_tmp1,Kind=pr))/Real(countrate,Kind=pr)
+	       If(hfb314_timing_profile_is_enabled()) &
+	            Call hfb314_gpu_profile_report('hfb314_gamdel_driver_wall', iiter, time_gamdel)
 	       If(fixed_txn_trace_active .Or. fixed_txn_seed_trace_active) Then
 	          xmix_device_valid_c = 0_C_Int
 	          xmix_device_iter_c = -1_C_Int
@@ -2352,6 +2361,8 @@ Contains
        call system_clock(wct2,countrate,countmax)
        time=(wct2-wct1)/real(countrate,kind=pr)
        time5=time5+time
+       If(hfb314_timing_profile_is_enabled()) &
+            Call hfb314_gpu_profile_report('hfb314_iter_total_wall', iiter, time)
        If(iter_trace_enabled) Then
           Write(*,'(a,a,i0,5(a,es13.5,1x))') '[ITER_TRACE] end', ' iter=', iiter, ' total_seconds=', time, &
                ' diag=', time_diag, ' expect=', time_expect, ' field=', time_field, ' gamdel=', time_gamdel
@@ -11356,7 +11367,8 @@ Contains
                                  hfb291_icou2_device_coulomb_is_enabled, &
                                  hfb294_icou2_gpu_vc_takeover_is_enabled, &
                                  hfb298_icou2_bootstrap_device_coulomb_is_enabled, &
-                                 hfb312_coulgauss_field_is_enabled
+                                 hfb312_coulgauss_field_is_enabled, &
+                                 hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report
     Integer(ipr) :: it,ita,ihli,lambda,icons
     Integer(ipr) :: block_trace_ib, block_trace_nd, block_trace_im, block_trace_n1, block_trace_n2, block_trace_idx
     Integer(ipr) :: block_field_state_target_idx, block_trace_lane
@@ -11403,6 +11415,7 @@ Contains
     Character(Len=32) :: env_value, block_trace_vn_label, block_trace_rhorho_label, block_trace_point_label
     Character(Len=32) :: block_trace_density_label
     Integer(ipr) :: env_length, env_status
+    Integer(ipr) :: hfb314_t0, hfb314_t1, hfb314_rate, hfb314_countmax
 
     Integer(ipr), Parameter :: n_gogny_field_shadow_arrays = 22
 
@@ -11598,6 +11611,7 @@ Contains
           Integer(C_Int) :: c_nghl
 
           c_nghl = Int(nghl, C_Int)
+          If(hfb314_timing_profile_is_enabled()) Call System_Clock(hfb314_t0, hfb314_rate, hfb314_countmax)
 
           gpu_scalars = 0.0_pr
           gpu_scalars(1) = Crho(0); gpu_scalars(2) = Crho(1)
@@ -11801,6 +11815,11 @@ Contains
           End If
 
           Call gpu_free(d_scalars)
+          If(hfb314_timing_profile_is_enabled()) Then
+             Call System_Clock(hfb314_t1, hfb314_rate, hfb314_countmax)
+             If(hfb314_rate > 0) Call hfb314_gpu_profile_report('hfb314_field_gpu_total_wall', iiter, &
+                  Real(hfb314_t1 - hfb314_t0, Kind=pr) / Real(hfb314_rate, Kind=pr))
+          End If
           If((large_gogny_gpu_field_active .Or. hfb288_icou2_field_takeover_active) .And. &
                (.Not. do_large_gogny_field_shadow)) Call set_gogny_large_gpu_field_runtime_active(.True.)
        End Block
@@ -12530,7 +12549,8 @@ Contains
                                  read_wel_full_device_loop_is_enabled, block_hfbdiag_wel_device_unsafe_is_enabled, &
                                  block_hfbdiag_wel_device_proton_hfbqp_is_enabled, &
                                  block_hfbdiag_wel_device_residual_broyden_is_enabled, &
-                                 gogny_residual_point_trace_in_range, gogny_residual_point_trace_idx
+                                 gogny_residual_point_trace_in_range, gogny_residual_point_trace_idx, &
+                                 hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
@@ -12564,6 +12584,7 @@ Contains
     Real(pr) :: OMPFIU(ndxmax),OMPFID(ndxmax),OMPFIUR(ndxmax),OMPFIDR(ndxmax),OMPFIUZ(ndxmax), &
                 OMPFIDZ(ndxmax),OMPFIUD2N(ndxmax),OMPFIDD2N(ndxmax)
     integer(ipr) ::  t1,t2,countrate,countmax,audit_t0
+    Integer(ipr) :: hfb314_t0, hfb314_t1, hfb314_rate, hfb314_countmax
     Logical :: used_cpu_pack_fallback
     Logical :: do_brpack_shadow
     Logical :: gogny_gpu_requested
@@ -13334,6 +13355,7 @@ Contains
             'host_fields_before_device_pack', residual_point_trace_idx, fields_synced_for_pack, &
             gogny_fields_device_authoritative, gpu_state_brin_is_ready())
        
+       If(hfb314_timing_profile_is_enabled()) Call System_Clock(hfb314_t0, hfb314_rate, hfb314_countmax)
        ! **CRITICAL**: Clear the GPU brout array before accumulating Skyrme fields!
        Call gpu_zero_matrix(c_brout_size, 1_4, Main_State%d_brout)
        
@@ -13347,6 +13369,11 @@ Contains
              d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
              d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
              Main_State%d_brout)
+       If(hfb314_timing_profile_is_enabled()) Then
+          Call System_Clock(hfb314_t1, hfb314_rate, hfb314_countmax)
+          If(hfb314_rate > 0) Call hfb314_gpu_profile_report('hfb314_local_pack_gpu_wall', iiter, &
+               Real(hfb314_t1 - hfb314_t0, Kind=pr) / Real(hfb314_rate, Kind=pr))
+       End If
 
        If(residual_point_trace_active) Call gogny_residual_point_trace_device(iiter, &
             'device_after_local_pack', residual_point_trace_idx, gogny_fields_device_authoritative, &
@@ -13687,6 +13714,8 @@ Contains
           End If
           Call system_clock(t2,countrate,countmax)
           wct_gogny = (t2-t1)/real(countrate,kind=pr)
+          If(hfb314_timing_profile_is_enabled()) &
+               Call hfb314_gpu_profile_report('hfb314_gamdel_gogny_total_wall', iiter, wct_gogny)
           If(finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
                read_wel_broyden_trace_in_range(iiter)) Then
              If(neck_constraints) Then
