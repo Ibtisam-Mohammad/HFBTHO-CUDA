@@ -1,0 +1,65 @@
+{
+  "issue": "HFB-304",
+  "title": "Add stable-core default-path regression guard",
+  "date_utc": "2026-05-07",
+  "classification": "The broad manifest now has a CI-style stable-core planning guard that prevents unchecked Gogny default promotion drift and verifies every current promoted default has repeated promotion-gate evidence.",
+  "purpose": "Close the Phase 12 default-path regression gap without broadening any physics claim: future planner changes must keep promoted defaults tied to explicit CPU-referenced row, final-observable, component, transfer, timing, and telemetry gates.",
+  "scope": {
+    "default_profile": "stable-core",
+    "manifest": "tools/gogny_truth_set_broad_matrix_manifest.json",
+    "reference_catalog": "tools/gogny_reference_catalog.json",
+    "promoted_cases_checked": [
+      "cr50_d1s_n08_icou_p2",
+      "ca48_d1s_n08_icou_p2",
+      "ni56_d1s_n08_icou_p2"
+    ],
+    "large_baseline_cases_checked": [
+      "sn120_n20_gogny_data",
+      "zr100_n20_gogny_nocoul"
+    ],
+    "explicit_exclusions": [
+      "small D1S no-Coulomb preflight-blocked cases",
+      "icou=1 positive-Coulomb substitution",
+      "negative/mixed/Gaussian Coulomb branches",
+      "finite-temperature cases",
+      "blocking and odd-A/odd-odd cases",
+      "restart/READ/WEL force-family cases",
+      "constraints, fission, collective inertia",
+      "THO/projection-like workflows",
+      "pairing-regularized cases"
+    ]
+  },
+  "source_paths_changed": [
+    "tools/test_gogny_default_path_regression.py",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json"
+  ],
+  "artifacts": {
+    "default_path_regression_test": "tools/test_gogny_default_path_regression.py",
+    "dry_run_probe": "audit_runs/hfb304_default_path_probe_20260507/campaign_plan.tsv",
+    "cr50_cpu_gate": "metadata/hfb302_cr50_icou_p2_stable_default_cpu_gate.tsv",
+    "ca48_cpu_gate": "metadata/hfb302_ca48_icou_p2_stable_default_cpu_gate.tsv",
+    "ni56_cpu_gate": "metadata/hfb303_ni56_icou_p2_stable_default_cpu_gate.tsv"
+  },
+  "validation_result": {
+    "default_path_regression": "python3 tools/test_gogny_default_path_regression.py passed: 5 tests",
+    "planner_profile_regression": "python3 tools/test_gogny_planner_profiles.py passed: 7 tests",
+    "validation_hygiene_regression": "python3 tools/test_gogny_validation_hygiene.py passed: 21 tests",
+    "json_compile_and_diff_hygiene": "python3 -m json.tool metadata/hfb304_default_path_regression_guard.json, python3 -m json.tool metadata/gogny_capability_ledger.json, python3 -m py_compile selected Gogny tools, and git diff --check passed",
+    "stable_core_promoted_set": "Exactly cr50_d1s_n08_icou_p2, ca48_d1s_n08_icou_p2, and ni56_d1s_n08_icou_p2 resolve to promoted-default support tiers in the broad manifest.",
+    "promoted_gate_requirements": "Every promoted default has decision=promote, capability/physics/residency/performance/telemetry/reference gates pass, at least two candidate timing repeats, strict direct-row status 0, speedup > 1, total transfer <= 0.350 MiB, and final/component diffs <= 5e-6.",
+    "large_path_guard": "Sn120 and Zr100 stable-core runs remain gpu-large-device-audit with stable-large-with-experimental-fast-option support and no fast-large environment injection.",
+    "unpromoted_boundary_guard": "All other broad-manifest stable-core plans remain non-promoted and do not receive the HFB-300 icou=2 final-expect or large-final-expect environment."
+  },
+  "decision": {
+    "accepted": true,
+    "accepted_as": "default-path CI/planner/evidence regression guard",
+    "not_accepted_as": [
+      "new solver physics",
+      "new speedup",
+      "new GPU-residency promotion",
+      "HFB-108 all-Gogny publication readiness"
+    ],
+    "next_step": "Use this guard in every default-policy handoff, then continue with the next unpromoted Gogny family only through fresh CPU references, repeated GPU gates, telemetry, and explicit support-tier updates."
+  }
+}

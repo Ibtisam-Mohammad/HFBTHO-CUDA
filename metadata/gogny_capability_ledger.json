@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-303",
-  "updated_utc": "2026-05-07T03:15:00Z",
+  "latest_issue": "HFB-304",
+  "updated_utc": "2026-05-07T03:45:00Z",
+  "latest_hfb304_evidence": {
+    "metadata": "metadata/hfb304_default_path_regression_guard.json",
+    "classification": "The broad manifest now has a CI-style stable-core planning guard that prevents unchecked Gogny default promotion drift and verifies every current promoted default has repeated promotion-gate evidence.",
+    "summary": "HFB-304 adds `tools/test_gogny_default_path_regression.py`, a stable-core default-path regression that resolves the broad manifest and enforces the current publication-safe policy. Exactly `cr50_d1s_n08_icou_p2`, `ca48_d1s_n08_icou_p2`, and `ni56_d1s_n08_icou_p2` may resolve to promoted-default support tiers, each must use the exact HFB-300 guarded positive-Coulomb device chain, and each must have a checked-in CPU promotion gate with decision `promote`, all capability/physics/residency/performance/telemetry/reference gates passing, at least two timing repeats, strict direct rows clean, speedup above one, transfer <= `0.350 MiB`, and final/component diffs within `5e-6`. Sn120 and Zr100 remain stable-large baselines without fast-large env injection, and all other broad-manifest boundaries remain unpromoted with no HFB-300 or large-final-expect default env. This is CI/default-policy hardening only: no new solver physics, speedup, residency promotion, or HFB-108 unblock."
+  },
   "latest_hfb303_evidence": {
     "metadata": "metadata/hfb303_ni56_icou2_stable_default_extension.json",
     "classification": "Ni56 D1S N08 icou=2 broadens the HFB-302 branch-limited positive-Coulomb stable-core promotion to a third eligible nucleus with strict CPU-reference agreement and faster GPU timing.",
@@ -1550,11 +1555,11 @@
     "Treat READ/WEL device-field/full-loop work as high-risk opt-in localization only until strict rows or policy are resolved.",
     "Treat HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NORM and HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS as debug bridge flags only; they require an explicit READ/WEL Broyden debug context and never count as production GPU-reduction evidence.",
     "Treat final-only CPU reporting as an allowed publication boundary only when explicitly labeled; never use it as speedup, hot-loop residency, or default-promotion evidence.",
-    "Treat positive Coulomb-substitution `icou=1` as branch-specific audit-required; HFB-278 through HFB-284 diagnostics are localization evidence only and do not repair its row-tail split. Treat only the HFB-302/HFB-303 eligible small even-even zero-temperature D1S `icou=2` envelope as branch-limited stable-core promoted, backed by strict-row, final/component, repeated timing, speed/residency, telemetry, and marker-clean gates on Ca48, Cr50, and Ni56. Do not generalize this to `icou=1`, negative/mixed Coulomb, Coulomb-Gaussian, or other variants.",
+    "Treat positive Coulomb-substitution `icou=1` as branch-specific audit-required; HFB-278 through HFB-284 diagnostics are localization evidence only and do not repair its row-tail split. Treat only the HFB-302/HFB-303 eligible small even-even zero-temperature D1S `icou=2` envelope as branch-limited stable-core promoted, backed by strict-row, final/component, repeated timing, speed/residency, telemetry, and marker-clean gates on Ca48, Cr50, and Ni56. HFB-304 now guards that exact promoted set in CI-style planner/evidence tests. Do not generalize this to `icou=1`, negative/mixed Coulomb, Coulomb-Gaussian, or other variants.",
     "Treat stream4 queue-all plus greedy balance as the current opt-in large-D1S speed-layer baseline, not a broad default; require fresh current-source validation before CUDA graph, allocation-lifetime, or default-speed promotion issues.",
     "Do not dispatch a publication full-suite promotion campaign while the planner still resolves most cases to fallback-expected tiers or coverage has missing strict Gogny targets.",
     "Do not schedule a speedup/promotion issue from a fallback-boundary, shadow-debug, or rejected capability entry.",
-    "A candidate default-promotion issue must name the exact capability id, accepted cases, row/final-observable/component gates, residency owner trace, timing baseline, and excluded variants.",
+    "A candidate default-promotion issue must name the exact capability id, accepted cases, row/final-observable/component gates, residency owner trace, timing baseline, excluded variants, and an update to the HFB-304 default-path regression guard.",
     "If evidence conflicts, trust the newest checked-in roadmap/metadata entry and require a fresh CPU-authoritative comparison."
   ]
 }
