@@ -1,0 +1,303 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-348",
+  "updated_utc": "2026-05-07T08:06:26Z",
+  "case": "cr50_d1s_n08_icou_m4",
+  "profile": "icou-m4-coulgauss-resident-candidate",
+  "branch": "experimental-symphony-orchestration",
+  "source_head_at_evidence": "68638e78890e273948c3853b5c440e04edd77814",
+  "dirty_source_during_evidence": true,
+  "classification": "localization-only",
+  "promotion_status": "not_promoted",
+  "publication_blocker": "HFB-108 remains blocked; Cr50 D1S icou=-4 still fails strict row parity under the guarded HFB-336 resident candidate.",
+  "source_changes": {
+    "code/src/hfbtho_solver.f90": "Adds default-off CPU Broyden-entry point trace for selected packed residual lanes and a separately gated history trace for df/dv/curvature stages.",
+    "code/src/hfbtho_gpu_kernels.cu": "Adds matching default-off GPU point/history trace around gpu_broyden_update, using selected device lanes plus the active cublasIdamax lane.",
+    "tools/gogny_solver_env_policy.json": "Registers the HFB-348 trace switches as audit telemetry.",
+    "tools/test_gogny_solver_env_policy.py": "Guards that CPU and GPU trace switches/markers remain policy-covered."
+  },
+  "runtime_switches": [
+    {
+      "name": "HFBTHO_HFB348_BROYDEN_POINT_TRACE",
+      "default": "off",
+      "status": "audit-telemetry",
+      "meaning": "Emit selected CPU/GPU Broyden-entry residual lanes around the configured iteration window."
+    },
+    {
+      "name": "HFBTHO_HFB348_BROYDEN_POINT_TRACE_START",
+      "default": "38",
+      "status": "audit-telemetry",
+      "meaning": "First iteration for HFB-348 point trace."
+    },
+    {
+      "name": "HFBTHO_HFB348_BROYDEN_POINT_TRACE_END",
+      "default": "40",
+      "status": "audit-telemetry",
+      "meaning": "Last iteration for HFB-348 point trace."
+    },
+    {
+      "name": "HFBTHO_HFB348_BROYDEN_HISTORY_TRACE",
+      "default": "off",
+      "status": "audit-telemetry",
+      "meaning": "Also emit selected df/dv/curvature history values. This is more perturbing and is not promotion evidence."
+    }
+  ],
+  "selected_lanes_one_based": [
+    1,
+    328,
+    1096,
+    1334,
+    1661,
+    "active_max_lane"
+  ],
+  "builds": [
+    {
+      "log": "audit_runs/hfb348_broyden_point_trace_20260507_rebuild.log",
+      "wall_sec": 66.62,
+      "type": "forced_current_source_rebuild",
+      "result": "pass_with_known_cuda_unused_variable_warnings"
+    },
+    {
+      "log": "audit_runs/hfb348_broyden_point_trace_20260507_format_rebuild.log",
+      "wall_sec": 30.19,
+      "type": "format_cleanup_rebuild",
+      "result": "pass"
+    },
+    {
+      "log": "audit_runs/hfb348_broyden_point_trace_20260507_entry_rebuild.log",
+      "wall_sec": 31.32,
+      "type": "entry_history_split_rebuild",
+      "result": "pass_with_known_iz_abdc_warning"
+    },
+    {
+      "log": "audit_runs/hfb348_broyden_point_trace_20260507_final_rebuild.log",
+      "wall_sec": 4.26,
+      "type": "final_incremental_rebuild_after_gpu_sentinel_format_fix",
+      "executable_sha256": "e1af0f1914ad4695bfcc41be354b418cc053aaf8612ddbb23fdb1a790d872972",
+      "result": "pass_with_known_iz_abdc_warning"
+    }
+  ],
+  "validation": [
+    {
+      "command": "python3 -m json.tool tools/gogny_solver_env_policy.json",
+      "result": "pass"
+    },
+    {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "pass_before_metadata_commit",
+      "tests": 12
+    },
+    {
+      "command": "python3 tools/test_gogny_validation_hygiene.py",
+      "result": "pass_before_metadata_commit",
+      "tests": 21
+    },
+    {
+      "command": "git diff --check",
+      "result": "pass_before_metadata_commit"
+    }
+  ],
+  "runs": [
+    {
+      "name": "cpu_entry_trace",
+      "root": "audit_runs/hfb348_broyden_point_trace_20260507/cpu_entry_trace",
+      "log": "audit_runs/hfb348_broyden_point_trace_20260507/cpu_entry_trace.log",
+      "run_log": "audit_runs/hfb348_broyden_point_trace_20260507/cpu_entry_trace/cpu-gogny/cr50_d1s_n08_icou_m4/run.log",
+      "wall_sec": 6.82,
+      "elapsed_sec": 5.3,
+      "solver_status": "ended_without_errors",
+      "energy": -441.183151,
+      "rows": "45/0",
+      "row_status": "no_reference",
+      "transfers_mib": {
+        "h2d": 0.0,
+        "d2h": 0.0
+      },
+      "gpu_shape": "tiny_bursts",
+      "classification": "CPU baseline localization trace"
+    },
+    {
+      "name": "gpu_entry_trace",
+      "root": "audit_runs/hfb348_broyden_point_trace_20260507/gpu_entry_trace",
+      "log": "audit_runs/hfb348_broyden_point_trace_20260507/gpu_entry_trace.log",
+      "run_log": "audit_runs/hfb348_broyden_point_trace_20260507/gpu_entry_trace/gpu-audit/cr50_d1s_n08_icou_m4/run.log",
+      "wall_sec": 22.15,
+      "elapsed_sec": 20.4,
+      "solver_status": "ended_without_errors",
+      "energy": -441.183150,
+      "reference_energy": -441.183151,
+      "energy_diff": 9.99999997475e-7,
+      "rows": "64/45",
+      "row_status": 1,
+      "transfers_mib": {
+        "h2d": 0.183,
+        "d2h": 0.049
+      },
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 94.7,
+      "gpu_max_mem_mib": 4406,
+      "classification": "GPU localization trace; row-tail perturbing and not publication evidence"
+    },
+    {
+      "name": "cpu_history_trace",
+      "root": "audit_runs/hfb348_broyden_point_trace_20260507/cpu_history_trace",
+      "log": "audit_runs/hfb348_broyden_point_trace_20260507/cpu_history_trace.log",
+      "run_log": "audit_runs/hfb348_broyden_point_trace_20260507/cpu_history_trace/cpu-gogny/cr50_d1s_n08_icou_m4/run.log",
+      "wall_sec": 7.46,
+      "elapsed_sec": 5.4,
+      "solver_status": "ended_without_errors",
+      "energy": -441.183151,
+      "rows": "45/0",
+      "transfers_mib": {
+        "h2d": 0.0,
+        "d2h": 0.0
+      },
+      "classification": "CPU history channel smoke; not promotion evidence"
+    },
+    {
+      "name": "gpu_history_trace",
+      "root": "audit_runs/hfb348_broyden_point_trace_20260507/gpu_history_trace",
+      "log": "audit_runs/hfb348_broyden_point_trace_20260507/gpu_history_trace.log",
+      "run_log": "audit_runs/hfb348_broyden_point_trace_20260507/gpu_history_trace/gpu-audit/cr50_d1s_n08_icou_m4/run.log",
+      "wall_sec": 18.48,
+      "elapsed_sec": 15.8,
+      "solver_status": "ended_without_errors",
+      "energy": -441.183150,
+      "reference_energy": -441.183151,
+      "energy_diff": 9.99999997475e-7,
+      "rows": "46/45",
+      "row_status": 1,
+      "transfers_mib": {
+        "h2d": 0.176,
+        "d2h": 0.049
+      },
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 92.9,
+      "classification": "GPU history channel smoke; deliberately perturbing"
+    },
+    {
+      "name": "gpu_entry_final_smoke",
+      "root": "audit_runs/hfb348_broyden_point_trace_20260507/gpu_entry_final_smoke",
+      "log": "audit_runs/hfb348_broyden_point_trace_20260507/gpu_entry_final_smoke.log",
+      "run_log": "audit_runs/hfb348_broyden_point_trace_20260507/gpu_entry_final_smoke/gpu-audit/cr50_d1s_n08_icou_m4/run.log",
+      "wall_sec": 28.39,
+      "elapsed_sec": 25.9,
+      "executable_sha256": "e1af0f1914ad4695bfcc41be354b418cc053aaf8612ddbb23fdb1a790d872972",
+      "solver_status": "ended_without_errors",
+      "energy": -441.183151,
+      "reference_energy": -441.183151,
+      "energy_diff": 0.0,
+      "rows": "80/45",
+      "row_status": 1,
+      "transfers_mib": {
+        "h2d": 0.190,
+        "d2h": 0.049
+      },
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 97.9,
+      "classification": "Final executable smoke proving the GPU entry sentinel now prints ipos=-1/inext=-1; not physics promotion evidence"
+    },
+    {
+      "name": "gpu_default_final_anchor",
+      "root": "audit_runs/hfb348_broyden_point_trace_20260507/gpu_default_final_anchor",
+      "log": "audit_runs/hfb348_broyden_point_trace_20260507/gpu_default_final_anchor.log",
+      "run_log": "audit_runs/hfb348_broyden_point_trace_20260507/gpu_default_final_anchor/gpu-audit/cr50_d1s_n08_icou_m4/run.log",
+      "wall_sec": 13.74,
+      "elapsed_sec": 11.6,
+      "executable_sha256": "e1af0f1914ad4695bfcc41be354b418cc053aaf8612ddbb23fdb1a790d872972",
+      "solver_status": "ended_without_errors",
+      "energy": -441.183150,
+      "reference_energy": -441.183151,
+      "energy_diff": 9.99999997475e-7,
+      "rows": "38/45",
+      "row_status": 1,
+      "transfers_mib": {
+        "h2d": 0.173,
+        "d2h": 0.049
+      },
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 85.0,
+      "classification": "No-HFB348-env final executable anchor; default behavior remains final-energy-clean, low-transfer, sustained, and row-rejected"
+    }
+  ],
+  "entry_trace_key_values": {
+    "cpu_entry_trace": {
+      "iteration_38": {
+        "max_idx": 1661,
+        "si": 2.1612081013699935e-9,
+        "idx1_residual": -1.9079848811998090e-9,
+        "idx328_residual": -1.7810535268836247e-9,
+        "idx1096_residual": -1.2700578366775517e-9,
+        "idx1334_residual": 2.1550832229877415e-9,
+        "idx1661_residual": 2.1612081013699935e-9
+      },
+      "iteration_39": {
+        "max_idx": 1661,
+        "si": 1.3152288147466606e-9,
+        "idx1_residual": 1.4641443613072624e-10,
+        "idx328_residual": 1.8672352553039673e-10,
+        "idx1096_residual": -1.2155432216331974e-10,
+        "idx1334_residual": 1.2935998938701232e-9,
+        "idx1661_residual": 1.3152288147466606e-9
+      },
+      "iteration_40": {
+        "max_idx": 1,
+        "si": 6.2964389258013398e-9,
+        "idx1_residual": 6.2964389258013398e-9,
+        "idx328_residual": 5.9540994357121235e-9,
+        "idx1096_residual": 3.3316336356392640e-9,
+        "idx1334_residual": 1.1204264183106716e-9,
+        "idx1661_residual": 9.3178442739372258e-10
+      }
+    },
+    "gpu_entry_trace": {
+      "iteration_38": {
+        "max_idx": 328,
+        "si": 3.7130405416974099e-9,
+        "idx1_residual": 3.5446134916128358e-9,
+        "idx328_residual": 3.7130405416974099e-9,
+        "idx1096_residual": 1.9223538316737177e-9,
+        "idx1334_residual": 1.2872618526671431e-9,
+        "idx1661_residual": 1.4746532883691543e-9
+      },
+      "iteration_39": {
+        "max_idx": 1,
+        "si": 5.4897455470381828e-9,
+        "idx1_residual": -5.4897455470381828e-9,
+        "idx328_residual": -5.1502055953278614e-9,
+        "idx1096_residual": -3.1690312596310832e-9,
+        "idx1334_residual": -5.6633098211023025e-10,
+        "idx1661_residual": -4.1700332076288760e-10
+      },
+      "iteration_40": {
+        "max_idx": 1,
+        "si": 9.1332736928961822e-9,
+        "idx1_residual": 9.1332736928961822e-9,
+        "idx328_residual": 8.6044664726614428e-9,
+        "idx1096_residual": 5.0634980652830563e-9,
+        "idx1334_residual": 1.2102034929739602e-9,
+        "idx1661_residual": 9.2965279918644228e-10
+      }
+    }
+  },
+  "scientific_interpretation": {
+    "what_was_excluded": [
+      "Stop-policy arithmetic remains excluded by HFB-347; the host stop controller behaves consistently with the residual it receives.",
+      "Broyden update arithmetic remains excluded as the first owner; HFB-348 sees the residual split at Broyden entry, before the update applies history.",
+      "Strict-row relaxation and CPU fallback would hide the physics problem and are not acceptable for publication-grade GPU residency."
+    ],
+    "what_hfb348_localizes": [
+      "The selected CPU and GPU Broyden-entry residual lanes differ in sign, magnitude, and active max lane by iterations 38-40.",
+      "The split is already present in the brout/brin values entering Broyden, so the next owner is upstream of Broyden: the device brout producer, the brin seed/update transaction, or the handoff between them.",
+      "The trace itself perturbs the near-floor tail, so exact traced row counts are not a promotion metric."
+    ],
+    "next_hypothesis": "Trace and then repair the earliest upstream device brout/brin producer stage before Broyden. The next diagnostic should split brout_after_gogny, brin_before_broyden, and any CPU/device seed bridge for the same selected lanes with fewer synchronization points."
+  },
+  "next_steps": [
+    "Create HFB-349 for upstream brout/brin producer-stage localization on Cr50 icou=-4.",
+    "Prefer one batched diagnostic copy per stage for selected lanes instead of many scalar D2H reads, to reduce trace-induced tail perturbation.",
+    "First compare brout immediately after Gogny field/pack and brin immediately before Broyden on CPU and GPU for the same lanes.",
+    "If brout already differs before Broyden, inspect finite-range/Coulomb pack ownership and active-lane ordering; if brin already differs, inspect previous Broyden publication and brin device seed synchronization.",
+    "Only after the earliest producer is repaired, rerun no-trace Cr50 icou=-4 and Pb208 icou=-4 strict publication gates."
+  ]
+}

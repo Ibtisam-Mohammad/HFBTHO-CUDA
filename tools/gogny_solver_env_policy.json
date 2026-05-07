@@ -124,6 +124,11 @@
       "note": "Default-off even-even finite-range stop-policy trace for Cr50 icou=-4 near-floor convergence-tail localization; not promotion evidence."
     },
     {
+      "pattern": "^HFBTHO_HFB348_BROYDEN_(POINT_TRACE(_START|_END)?|HISTORY_TRACE)$",
+      "status": "audit-telemetry",
+      "note": "Default-off CPU/GPU Broyden-entry point trace for Cr50 icou=-4 upstream residual localization; history tracing is separately opt-in because it is more perturbing."
+    },
+    {
       "pattern": "^HFBTHO_HFB113_SMALL_GOGNY_EXPECT$",
       "status": "rejected-no-go",
       "note": "Small-D1S expect takeover reduced transfers but produced wrong finite-range physics."

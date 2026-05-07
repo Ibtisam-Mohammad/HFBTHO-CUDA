@@ -2185,6 +2185,19 @@ static int hfb101_broyden_index_trace_enabled(int iter) {
     return iter >= start && iter <= end;
 }
 
+static int hfb348_broyden_point_trace_enabled(int iter) {
+    if (!read_wel_broyden_trace_env_true("HFBTHO_HFB348_BROYDEN_POINT_TRACE")) return 0;
+    int start = read_wel_broyden_trace_env_int("HFBTHO_HFB348_BROYDEN_POINT_TRACE_START", 38);
+    int end = read_wel_broyden_trace_env_int("HFBTHO_HFB348_BROYDEN_POINT_TRACE_END", 40);
+    if (end < start) end = start;
+    return iter >= start && iter <= end;
+}
+
+static int hfb348_broyden_history_trace_enabled(int iter) {
+    return hfb348_broyden_point_trace_enabled(iter) &&
+           read_wel_broyden_trace_env_true("HFBTHO_HFB348_BROYDEN_HISTORY_TRACE");
+}
+
 static const char* hfb101_broyden_summary_lane(int idx_one_based) {
     if (idx_one_based <= hfb101_broyden_summary_nhhdim) return "n_ph";
     if (idx_one_based <= hfb101_broyden_summary_nhhdim2) return "p_ph";
@@ -2230,6 +2243,47 @@ static void hfb101_broyden_index_print(int iter, const char* stage, int n, int m
     const char* lane = hfb101_broyden_summary_lane(idx_one_based);
     printf("[HFB101_BROYDEN_INDEX] iter=%d stage=%s n=%d m=%d idx=%d lane=%s residual=% .16e abs_residual=% .16e si=% .16e\n",
            iter, stage, n, m, idx_one_based, lane, residual, fabs(residual), si);
+    fflush(stdout);
+}
+
+static void hfb348_broyden_point_trace_stage(
+        int iter, const char* stage, int n, int m, int iter_used,
+        int ipos, int inext, int max_idx_one_based, double si, double normi,
+        double curvature, char mix, const double* d_residual,
+        const double* d_brin_pre, const double* d_df, const double* d_dv,
+        const double* d_curv) {
+    const int trace_points[6] = {1, 328, 1096, 1334, 1661, max_idx_one_based};
+    int printed[6] = {0, 0, 0, 0, 0, 0};
+
+    for (int p = 0; p < 6; ++p) {
+        int idx_one_based = trace_points[p];
+        if (idx_one_based < 1 || idx_one_based > n) continue;
+        int duplicate = 0;
+        for (int q = 0; q < p; ++q) {
+            if (printed[q] == idx_one_based) {
+                duplicate = 1;
+                break;
+            }
+        }
+        if (duplicate) continue;
+        printed[p] = idx_one_based;
+
+        int idx0 = idx_one_based - 1;
+        double residual = hfb101_broyden_device_value(d_residual, idx0);
+        double brin_pre = hfb101_broyden_device_value(d_brin_pre, idx0);
+        double brout_pre = brin_pre + residual;
+        double df = (d_df != NULL) ? hfb101_broyden_device_value(d_df, idx0) : 0.0;
+        double dv = (d_dv != NULL) ? hfb101_broyden_device_value(d_dv, idx0) : 0.0;
+        double curv = (d_curv != NULL) ? hfb101_broyden_device_value(d_curv, idx0) : 0.0;
+
+        int ipos_print = (ipos >= 0) ? ipos + 1 : -1;
+        int inext_print = (inext >= 0) ? inext + 1 : -1;
+        printf("[HFB348_BROYDEN_POINT] iter=%d path=gpu stage=%s n=%d m=%d iter_used=%d ipos=%d inext=%d idx=%d is_max=%d residual=% .16e abs_residual=% .16e si=% .16e brout_pre=% .16e brin_pre=% .16e df=% .16e dv=% .16e curv=% .16e normi=% .16e curvature=% .16e mix=%c\n",
+               iter, stage, n, m, iter_used, ipos_print, inext_print,
+               idx_one_based, idx_one_based == max_idx_one_based ? 1 : 0,
+               residual, fabs(residual), si, brout_pre, brin_pre, df, dv,
+               curv, normi, curvature, mix);
+    }
     fflush(stdout);
 }
 
@@ -2623,6 +2677,8 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     int point_trace = hfb101_broyden_point_trace_enabled(iter);
     int summary_trace = hfb101_broyden_summary_trace_enabled(iter);
     int index_trace = hfb101_broyden_index_trace_enabled(iter);
+    int hfb348_point_trace = hfb348_broyden_point_trace_enabled(iter);
+    int hfb348_history_trace = hfb348_broyden_history_trace_enabled(iter);
     int point_idx = point_trace ? hfb101_broyden_point_trace_index(n) : 0;
     double point_brout_pre = 0.0;
     double point_brin_pre = 0.0;
@@ -2694,6 +2750,11 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                          summary_idx_one_based, summary_residual, *si,
                                          summary_brout_pre, summary_brin_pre, 0.0, 0.0,
                                          -1.0, -1.0, '-');
+        }
+        if (hfb348_point_trace) {
+            hfb348_broyden_point_trace_stage(iter, "entry_residual", n, m, -1, -1, -1,
+                                             max_idx, *si, -1.0, -1.0, '-',
+                                             d_vout, d_vin, NULL, NULL, NULL);
         }
     } else {
         *si = 0.0;
@@ -2781,6 +2842,11 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                       point_brout_pre, point_brin_pre, point_residual, *si,
                                       normi_print, curvature_print, '-', point_df, point_dv, 0.0, 0.0, 0.0);
         }
+        if (hfb348_history_trace) {
+            hfb348_broyden_point_trace_stage(iter, "history_previous", n, m, iter_used, ipos, inext,
+                                             max_idx, *si, normi_print, curvature_print, '-',
+                                             d_vout, d_vin, d_df_col, d_dv_col, NULL);
+        }
         if (trace_history) {
             read_wel_broyden_history_vector_device_gpu(iter, "history_previous", "df_ipos_old", d_df_col, n);
             read_wel_broyden_history_vector_device_gpu(iter, "history_previous", "dv_ipos_old", d_dv_col, n);
@@ -2797,6 +2863,11 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
             hfb101_broyden_point_print(iter, "history_pre_norm", n, m, iter_used, ipos, inext, point_idx,
                                       point_brout_pre, point_brin_pre, point_residual, *si,
                                       normi_print, curvature_print, '-', point_df, point_dv, 0.0, 0.0, 0.0);
+        }
+        if (hfb348_history_trace) {
+            hfb348_broyden_point_trace_stage(iter, "history_pre_norm", n, m, iter_used, ipos, inext,
+                                             max_idx, *si, normi_print, curvature_print, '-',
+                                             d_vout, d_vin, d_df_col, d_dv_col, NULL);
         }
         if (trace_history) {
             read_wel_broyden_history_vector_device_gpu(iter, "history_pre_norm", "df_ipos_pre_norm", d_df_col, n);
@@ -2850,6 +2921,11 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
             hfb101_broyden_point_print(iter, "history_post_norm", n, m, iter_used, ipos, inext, point_idx,
                                       point_brout_pre, point_brin_pre, point_residual, *si,
                                       normi_print, curvature_print, '-', point_df, point_dv, 0.0, 0.0, 0.0);
+        }
+        if (hfb348_history_trace) {
+            hfb348_broyden_point_trace_stage(iter, "history_post_norm", n, m, iter_used, ipos, inext,
+                                             max_idx, *si, normi_print, curvature_print, '-',
+                                             d_vout, d_vin, d_df_col, d_dv_col, NULL);
         }
         if (trace_history && cpu_norm_requested) {
             printf("[READ_WEL_BROYDEN_CPU_NORM] iter=%d requested=1 used=%d norm_df=% .14e normi=% .14e\n",
@@ -3017,6 +3093,11 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                   point_brout_pre, point_brin_pre, point_residual, *si,
                                   normi_print, curvature_print, '-', point_df, point_dv, point_curv,
                                   point_gamma_sum, 0.0);
+    }
+    if (hfb348_history_trace) {
+        hfb348_broyden_point_trace_stage(iter, "curvature_pre_apply", n, m, iter_used, ipos, inext,
+                                         max_idx, *si, normi_print, curvature_print, '-',
+                                         d_vout, d_vin, d_df_next, d_dv_next, d_curv_global);
     }
     if (trace_history) {
         read_wel_broyden_history_vector_device_gpu(iter, "curvature", "curv_pre_apply", d_curv_global, n);

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-347",
-  "updated_utc": "2026-05-07T07:43:00Z",
+  "latest_issue": "HFB-348",
+  "updated_utc": "2026-05-07T08:06:26Z",
+  "latest_hfb348_evidence": {
+    "metadata": "metadata/hfb348_cr50_icou_m4_broyden_point_trace.json",
+    "classification": "HFB-348 localizes the Cr50 icou=-4 row-tail blocker upstream of Broyden update/stop policy by tracing selected CPU/GPU Broyden-entry residual lanes.",
+    "summary": "HFB-348 adds default-off CPU/GPU `[HFB348_BROYDEN_POINT]` telemetry for lanes 1, 328, 1096, 1334, 1661, and the active max lane, plus a separately gated `HFBTHO_HFB348_BROYDEN_HISTORY_TRACE` channel for df/dv/curvature. The switches are registered as audit telemetry and are not campaign-emitted. Rebuilds pass (`66.62 s`, `30.19 s`, `31.32 s`, and final incremental `4.26 s`) with only known CUDA unused-variable warnings; the final executable sha is `e1af0f1914ad4695bfcc41be354b418cc053aaf8612ddbb23fdb1a790d872972`. CPU entry trace is solver-clean (`45` rows, wall `6.82 s`, energy `-441.183151`), while GPU entry trace is final-energy clean and sustained/low-transfer but row-rejected (`64/45`, wall `22.15 s`, H2D/D2H `0.183/0.049 MiB`). CPU/GPU Broyden-entry residuals already differ by iterations 38-40: CPU max lane is 1661 at iterations 38-39 and 1 at 40, whereas the GPU trace uses lanes 328 then 1, with sign/magnitude differences in the selected lanes. Optional history smokes prove the df/dv/curv channel works (`7.46 s` CPU, `18.48 s` GPU) but are explicitly perturbing. A final no-HFB348-env anchor with the committed-format executable remains solver-clean, final-energy clean, sustained, low-transfer, and row-rejected (`38/45`, wall `13.74 s`), confirming default behavior is still blocked rather than promoted. HFB-108 remains blocked; HFB-349 should trace the upstream device brout/brin producer transaction before Broyden, preferably with batched selected-lane copies to reduce diagnostic perturbation."
+  },
   "latest_hfb347_evidence": {
     "metadata": "metadata/hfb347_cr50_icou_m4_stop_policy_classification.json",
     "classification": "HFB-347 classifies the Cr50 icou=-4 iteration-count split as downstream of the near-floor residual trajectory, not as a stop-policy arithmetic bug.",

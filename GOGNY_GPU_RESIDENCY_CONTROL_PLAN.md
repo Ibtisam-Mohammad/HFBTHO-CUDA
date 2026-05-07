@@ -1,7 +1,7 @@
 # Gogny GPU Residency Control Plan
 
-Last updated: 2026-05-07 07:46 UTC
-Source head inspected: `7d6e881`
+Last updated: 2026-05-07 08:06 UTC
+Source context inspected: HFB-348 working tree based on `68638e7`
 Branch context: `experimental-symphony-orchestration`
 
 This is the canonical working roadmap for the Gogny GPU-residency effort. Use
@@ -25,7 +25,7 @@ enough to answer five questions quickly:
 | Blocked or unpromoted cases | 35 cases | HFB-108 all-Gogny publication campaign remains blocked. |
 | Fallback-expected cases | 31 cases | Most variants still rely on CPU-owned or mixed fallback behavior. |
 | Engineering full-residency estimate | about 25% | Planning estimate only; not a paper claim. |
-| Current critical blocker | Cr50 D1S `icou=-4` row-tail split | HFB-347 says stop policy is not the bug; HFB-348 must trace upstream residual ownership. |
+| Current critical blocker | Cr50 D1S `icou=-4` upstream `brout/brin` split | HFB-348 says the split is already present at Broyden entry; HFB-349 must find the first upstream producer. |
 
 Current promoted default GPU envelopes:
 
@@ -93,7 +93,7 @@ audit percentage is a hard completion claim.
 | M2 | Small even-even D1S no-Coulomb | Blocked | 45% | Strict row/tail drift plus repeated density D2H in Cr50-like preflight. | Device-owned density, finite-range, residual, Broyden, and stop transaction passes strict rows for small no-Coulomb cases. |
 | M3 | Small D1S positive Coulomb `icou=2` | Promoted with branch limits | 75% | Branch-limited coverage only. | Add independent nuclei/repeats without widening by case-specific switches. |
 | M4 | Positive Coulomb `icou=1` | Blocked | 35% | Near-floor fixed-point reproducibility and branch evidence incomplete. | Strict rows, components, final observables, transfer ceiling, and timing gate pass in two repeats. |
-| M5 | Coulomb-Gaussian `icou=-4` | Active blocker | 50% | Cr50 row-tail split; Pb208 evidence is not enough for broad promotion. | HFB-348 identifies and repairs the first upstream residual producer divergence, then Cr50 and Pb208 both pass promotion gates. |
+| M5 | Coulomb-Gaussian `icou=-4` | Active upstream-producer blocker | 50% | Cr50 row-tail split; Broyden update and stop policy are downstream, not the first owner. | HFB-349 identifies and repairs the first upstream `brout/brin` producer divergence, then Cr50 and Pb208 both pass promotion gates. |
 | M6 | Other negative Coulomb branches `icou=-5,-3,-2,-1` | Unpromoted | 30% | Some branches are CPU-owned; others lack branch-local promotion evidence. | Generalize the `icou=-4` ownership method and validate each branch against current CPU references. |
 | M7 | Non-D1S Gogny forces `D1`, `D1p`, `D1N`, `READ` | Correct fallback only | 20% | D1S device field assumptions are not force-family safe. | Force constants, Gaussian terms, fields, and components validate for each force family without CPU field fallback. |
 | M8 | Finite temperature and weak pairing | Partial slice only | 25% | Occupations, entropy/free energy, thermal density feedback, HFBdiag, and Broyden remain CPU-coupled. | Thermal `rk/ak`, occupations, chemical-potential feedback, entropy/free energy, density, and residual loop are device-owned and row-clean. |
@@ -105,16 +105,17 @@ audit percentage is a hard completion claim.
 
 ## Critical Path Queue
 
-1. HFB-348: add a low-perturbation multi-index residual/Broyden-entry trace for lanes `1`, `328`, `1096`, `1334`, `1661`, and the active max lane around the Cr50 `icou=-4` iteration-38-to-40 split.
-2. Repair the first real upstream producer divergence found by HFB-348. Do not change stop policy, relax strict rows, or substitute CPU residuals unless the policy is explicitly to exclude the branch from publication.
-3. Promote or reject `icou=-4` with both Cr50 and Pb208 current-source gates. This determines whether the Coulomb-Gaussian method is real or branch-local.
-4. Return to small D1S no-Coulomb. The same fixed-point transaction problem likely controls the Cr50 no-Coulomb HFB-108 preflight blocker.
-5. Generalize Coulomb branches after the common owner is fixed: `icou=-5`, then CPU-owned `icou=-3,-2,-1`, then `icou=1`.
-6. Replay the validated ownership method across force families: `D1`, `D1p`, `D1N`, then `READ`/restart serialization.
-7. Promote finite temperature only after occupations, entropy/free-energy, density feedback, HFBdiag, and Broyden are first-class device state.
-8. Promote blocking only after selected-state identity and blocked-density residual feedback are resident and deterministic.
-9. Revisit constraints, fission, projection, THO, and pairing regularization after the core even-even loop is clean.
-10. Run HFB-108 only after the audit gate is already green in dry-run/preflight form.
+1. Done: HFB-348 added default-off CPU/GPU Broyden-entry point/history traces and localized the Cr50 `icou=-4` split upstream of Broyden update and stop policy.
+2. HFB-349: split the upstream owner by tracing selected lanes at `brout_after_gogny`, `brin_before_broyden`, and any CPU/device seed bridge with batched low-perturbation copies.
+3. Repair the first real upstream producer divergence found by HFB-349. Do not change stop policy, relax strict rows, or substitute CPU residuals unless the policy is explicitly to exclude the branch from publication.
+4. Promote or reject `icou=-4` with both Cr50 and Pb208 current-source gates. This determines whether the Coulomb-Gaussian method is real or branch-local.
+5. Return to small D1S no-Coulomb. The same fixed-point transaction problem likely controls the Cr50 no-Coulomb HFB-108 preflight blocker.
+6. Generalize Coulomb branches after the common owner is fixed: `icou=-5`, then CPU-owned `icou=-3,-2,-1`, then `icou=1`.
+7. Replay the validated ownership method across force families: `D1`, `D1p`, `D1N`, then `READ`/restart serialization.
+8. Promote finite temperature only after occupations, entropy/free-energy, density feedback, HFBdiag, and Broyden are first-class device state.
+9. Promote blocking only after selected-state identity and blocked-density residual feedback are resident and deterministic.
+10. Revisit constraints, fission, projection, THO, and pairing regularization after the core even-even loop is clean.
+11. Run HFB-108 only after the audit gate is already green in dry-run/preflight form.
 
 ## Expected Speedup By Path
 

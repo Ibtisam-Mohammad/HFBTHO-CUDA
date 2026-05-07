@@ -164,6 +164,18 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb347_stop_trace_supported", solver)
         self.assertIn("hfb347_stop_trace_enabled) Call Flush(6)", solver)
 
+    def test_hfb348_broyden_point_trace_is_cpu_gpu_audit_only(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("HFBTHO_HFB348_BROYDEN_POINT_TRACE", solver)
+        self.assertIn("HFBTHO_HFB348_BROYDEN_POINT_TRACE", kernels)
+        self.assertIn("HFBTHO_HFB348_BROYDEN_HISTORY_TRACE", solver)
+        self.assertIn("HFBTHO_HFB348_BROYDEN_HISTORY_TRACE", kernels)
+        self.assertIn("[HFB348_BROYDEN_POINT]", solver)
+        self.assertIn("[HFB348_BROYDEN_POINT]", kernels)
+        self.assertIn("1096", solver)
+        self.assertIn("1096", kernels)
+
 
 if __name__ == "__main__":
     unittest.main()

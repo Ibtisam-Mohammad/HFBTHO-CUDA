@@ -16346,13 +16346,17 @@ Contains
     Real(pr), Save  :: w0
     Real(pr) :: normi,gamma,curvature,sf
     Real(pr) :: DNRM2,DDOT
-    Logical :: trace_history
+    Logical :: trace_history, hfb348_trace, hfb348_history_trace
 
     sf=-1.0_pr; Call DAXPY(N,sf,vin,1,vout,1)
     si=Maxval(Abs(vout))
     trace_history = read_wel_broyden_trace_in_range(iter)
+    hfb348_trace = hfb348_broyden_point_trace_in_range(iter)
+    hfb348_history_trace = hfb348_trace .And. hfb348_broyden_history_trace_is_enabled()
     normi = -1.0_pr
     curvature = -1.0_pr
+    If(hfb348_trace) Call hfb348_broyden_point_trace_cpu(iter, 'entry_residual', N, M, -1, -1, -1, &
+         si, normi, curvature, '-', vout, vin)
     If(trace_history) Then
        Call read_wel_broyden_trace_scalar_report(iter, 'cpu', 'entry', N, M, -1, -1, -1, si, normi, curvature, '-')
        Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'entry', 'vout_residual', vout)
@@ -16386,7 +16390,11 @@ Contains
           Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_previous', 'df_ipos_old', df(1:N,ipos))
           Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_previous', 'dv_ipos_old', dv(1:N,ipos))
        End If
+       If(hfb348_history_trace) Call hfb348_broyden_point_trace_cpu(iter, 'history_previous', N, M, iter_used, ipos, inext, &
+            si, normi, curvature, '-', vout, vin, df(1:N,ipos), dv(1:N,ipos))
        df(:,ipos)=vout(:)-df(:,ipos); dv(:,ipos)=vin(:)-dv(:,ipos)
+       If(hfb348_history_trace) Call hfb348_broyden_point_trace_cpu(iter, 'history_pre_norm', N, M, iter_used, ipos, inext, &
+            si, normi, curvature, '-', vout, vin, df(1:N,ipos), dv(1:N,ipos))
        If(trace_history) Then
           Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_pre_norm', 'df_ipos_pre_norm', df(1:N,ipos))
           Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_pre_norm', 'dv_ipos_pre_norm', dv(1:N,ipos))
@@ -16394,6 +16402,8 @@ Contains
        Normi=1.0_pr/Sqrt((DNRM2(N,df(1,ipos),1))**2)
        Call DSCAL(N,Normi,df(1,ipos),1)
        Call DSCAL(N,Normi,dv(1,ipos),1)
+       If(hfb348_history_trace) Call hfb348_broyden_point_trace_cpu(iter, 'history_post_norm', N, M, iter_used, ipos, inext, &
+            si, normi, curvature, '-', vout, vin, df(1:N,ipos), dv(1:N,ipos))
        If(trace_history) Then
           Call read_wel_broyden_trace_scalar_report(iter, 'cpu', 'history_update', &
                N, M, iter_used, ipos, inext, si, normi, curvature, '-')
@@ -16458,6 +16468,8 @@ Contains
     Call DCOPY(N,vout,1,df(1,inext),1)
     Call DCOPY(N,vin,1,dv(1,inext),1)
     curvature=DDOT(N,vout,1,curv,1)
+    If(hfb348_history_trace) Call hfb348_broyden_point_trace_cpu(iter, 'curvature_pre_apply', N, M, iter_used, ipos, inext, &
+         si, normi, curvature, '-', vout, vin, df(1:N,inext), dv(1:N,inext), curv)
     If(trace_history) Then
        Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'curvature', 'curv_pre_apply', curv)
        Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'saved_next', 'df_inext', df(1:N,inext))
@@ -16477,6 +16489,139 @@ Contains
     End If
 
   End Subroutine broyden_min
+  !=======================================================================
+  !> Default-off HFB-348 Broyden entry/history point trace.
+  !>
+  !> The trace reports a fixed set of packed residual lanes plus the active
+  !> max-residual lane. It is localization-only telemetry and does not change
+  !> the Broyden state or convergence policy.
+  !=======================================================================
+  Logical Function hfb348_broyden_point_trace_in_range(iteration)
+    Use HFBTHO_utilities, Only: ipr
+
+    Integer(ipr), Intent(In) :: iteration
+    Logical, Save :: initialized = .False.
+    Logical, Save :: enabled = .False.
+    Integer(ipr), Save :: trace_start = 38
+    Integer(ipr), Save :: trace_end = 40
+    Integer(ipr) :: env_status, env_length
+    Character(Len=32) :: env_value
+
+    If(.Not. initialized) Then
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB348_BROYDEN_POINT_TRACE', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Then
+          env_value = Adjustl(env_value)
+          enabled = env_value(1:1) == '1' .Or. env_value(1:1) == 'T' .Or. &
+               env_value(1:1) == 't' .Or. env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+       End If
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB348_BROYDEN_POINT_TRACE_START', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=9348) trace_start
+9348   Continue
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB348_BROYDEN_POINT_TRACE_END', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=9349) trace_end
+9349   Continue
+       If(trace_end < trace_start) trace_end = trace_start
+       initialized = .True.
+    End If
+
+    hfb348_broyden_point_trace_in_range = enabled .And. iteration >= trace_start .And. iteration <= trace_end
+  End Function hfb348_broyden_point_trace_in_range
+  !=======================================================================
+  !> Whether HFB-348 should also print df/dv/curvature history stages.
+  !=======================================================================
+  Logical Function hfb348_broyden_history_trace_is_enabled()
+    Use HFBTHO_utilities, Only: ipr
+
+    Logical, Save :: initialized = .False.
+    Logical, Save :: enabled = .False.
+    Integer(ipr) :: env_status, env_length
+    Character(Len=32) :: env_value
+
+    If(.Not. initialized) Then
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB348_BROYDEN_HISTORY_TRACE', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Then
+          env_value = Adjustl(env_value)
+          enabled = env_value(1:1) == '1' .Or. env_value(1:1) == 'T' .Or. &
+               env_value(1:1) == 't' .Or. env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+       End If
+       initialized = .True.
+    End If
+
+    hfb348_broyden_history_trace_is_enabled = enabled
+  End Function hfb348_broyden_history_trace_is_enabled
+  !=======================================================================
+  !> Print HFB-348 selected Broyden lanes on the CPU path.
+  !=======================================================================
+  Subroutine hfb348_broyden_point_trace_cpu(iteration, stage, n, m, iter_used, ipos, inext, &
+       si_value, normi_value, curvature_value, mix_label, residual_vals, brin_vals, df_vals, dv_vals, curv_vals)
+    Use HFBTHO_utilities, Only: pr, ipr
+
+    Integer(ipr), Intent(In) :: iteration, n, m, iter_used, ipos, inext
+    Character(*), Intent(In) :: stage
+    Character(1), Intent(In) :: mix_label
+    Real(pr), Intent(In) :: si_value, normi_value, curvature_value
+    Real(pr), Intent(In) :: residual_vals(n), brin_vals(n)
+    Real(pr), Intent(In), Optional :: df_vals(n), dv_vals(n), curv_vals(n)
+
+    Integer(ipr), Parameter :: default_points(5) = (/ 1_ipr, 328_ipr, 1096_ipr, 1334_ipr, 1661_ipr /)
+    Integer(ipr) :: i, p, q, max_idx, idx
+    Integer(ipr) :: trace_points(6), printed(6)
+    Real(pr) :: max_abs, residual, brin_pre, brout_pre, df_value, dv_value, curv_value
+    Logical :: duplicate
+
+    If(n <= 0) Return
+
+    max_idx = 1
+    max_abs = Abs(residual_vals(1))
+    Do i = 2, n
+       If(Abs(residual_vals(i)) > max_abs) Then
+          max_abs = Abs(residual_vals(i))
+          max_idx = i
+       End If
+    End Do
+
+    trace_points(1:5) = default_points
+    trace_points(6) = max_idx
+    printed = 0
+
+    Do p = 1, 6
+       idx = trace_points(p)
+       If(idx < 1 .Or. idx > n) Cycle
+       duplicate = .False.
+       Do q = 1, p - 1
+          If(printed(q) == idx) duplicate = .True.
+       End Do
+       If(duplicate) Cycle
+       printed(p) = idx
+
+       residual = residual_vals(idx)
+       brin_pre = brin_vals(idx)
+       brout_pre = brin_pre + residual
+       df_value = 0.0_pr
+       dv_value = 0.0_pr
+       curv_value = 0.0_pr
+       If(Present(df_vals)) df_value = df_vals(idx)
+       If(Present(dv_vals)) dv_value = dv_vals(idx)
+       If(Present(curv_vals)) curv_value = curv_vals(idx)
+
+       Write(*,'(a,1x,a,i0,1x,a,1x,a,a,1x,6(a,i0,1x),a,l1,1x,10(a,es24.16,1x),a,a1)') &
+            '[HFB348_BROYDEN_POINT]', 'iter=', iteration, 'path=cpu', 'stage=', Trim(stage), &
+            'n=', n, 'm=', m, 'iter_used=', iter_used, 'ipos=', ipos, 'inext=', inext, &
+            'idx=', idx, 'is_max=', idx == max_idx, 'residual=', residual, &
+            'abs_residual=', Abs(residual), 'si=', si_value, 'brout_pre=', brout_pre, &
+            'brin_pre=', brin_pre, 'df=', df_value, 'dv=', dv_value, 'curv=', curv_value, &
+            'normi=', normi_value, 'curvature=', curvature_value, 'mix=', mix_label
+    End Do
+    Call Flush(6)
+  End Subroutine hfb348_broyden_point_trace_cpu
   !=======================================================================
   !> Shadow copy of Broyden with private saved history for GPU-comparison runs
   !=======================================================================
