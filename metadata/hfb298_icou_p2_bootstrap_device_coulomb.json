@@ -1,0 +1,120 @@
+{
+  "issue": "HFB-298",
+  "title": "Bootstrap small-D1S icou=2 positive-Coulomb device producer on iteration 1",
+  "date_utc": "2026-05-07",
+  "classification": "Default-off first-iteration device-Coulomb bootstrap removes the remaining field.coulomb.cou startup upload and cuts D2H for Cr50/Ca48 while preserving rows/final/components, but remains manual-run and slower than CPU.",
+  "purpose": "Test whether the HFB-294/HFB-296 GPU-built vc path can safely run on iteration 1 before gogny_fields_device_authoritative is true, so expect() produces the device Coulomb cache before field() consumes it.",
+  "scope": {
+    "guard": "HFBTHO_HFB298_ICOUP2_BOOTSTRAP_DEVICE_COULOMB=1",
+    "requires": [
+      "HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1",
+      "HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1",
+      "HFBTHO_HFB288_ICOUP2_RO_MIRROR=1",
+      "HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1",
+      "HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1",
+      "HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB=1",
+      "HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER=1"
+    ],
+    "envelope": "basis=1, n00<=12, D1S, finite_range, icou=2, nleg>=0, iiter==1, zero temperature, no WEL/restart, no blocking, no constraints, no projection-like runtime, no pairing regularization, no TMR pairing",
+    "default_path_impact": "none"
+  },
+  "source_paths_changed": [
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_utilities.f90"
+  ],
+  "source_changes": [
+    "Adds a default-off HFB-298 environment gate.",
+    "Allows the already guarded icou=2 device-Coulomb path to run at iteration 1 only when the HFB-298 bootstrap gate is set.",
+    "Hardens the field-side iteration-1 consumer so it requires the same HFB-286/288/289/290/291/294 producer chain as expect().",
+    "In expect(), allows the first non-authoritative iteration to use the device scalar/Coulomb producer when the full HFB-286/288/289/290/291/294 chain is requested, so field() can consume the device cache instead of uploading host cou."
+  ],
+  "artifacts": {
+    "cr50_run_root": "audit_runs/hfb298_cr50_icou_p2_bootstrap_takeover_20260507",
+    "cr50_reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+    "cr50_vs_hfb296_gate": "metadata/hfb298_cr50_icou_p2_bootstrap_vs_hfb296_gate.tsv",
+    "cr50_cpu_gate": "metadata/hfb298_cr50_icou_p2_bootstrap_cpu_gate.tsv",
+    "ca48_run_root": "audit_runs/hfb298_ca48_icou_p2_bootstrap_takeover_20260507",
+    "ca48_reference_root": "audit_runs/hfb297_ca48_icou_p2_cpu_20260507/cpu-gogny",
+    "ca48_vs_hfb297_gate": "metadata/hfb298_ca48_icou_p2_bootstrap_vs_hfb297_gate.tsv",
+    "ca48_cpu_gate": "metadata/hfb298_ca48_icou_p2_bootstrap_cpu_gate.tsv"
+  },
+  "validation_result": {
+    "build": "make -C code/src all USE_GPU=1 passed",
+    "cr50": {
+      "case": "cr50_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "strict_rows": "26/26",
+      "row_status": 0,
+      "elapsed_sec": 15.6,
+      "wall_sec": 15.98,
+      "energy_diff": 0.0,
+      "final_observable_max_abs_diff_vs_cpu": 8.766392e-10,
+      "component_energy_diff": 0.0,
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.317,
+      "total_transfer_mib": 0.476,
+      "gpu_shape": "bursty",
+      "field_coulomb_cou_uploads": 0,
+      "iter1_total_sec": 0.356,
+      "iter1_expect_sec": 0.145,
+      "previous_iter1_total_sec": 8.581,
+      "previous_iter1_expect_sec": 8.207,
+      "profile": {
+        "coulomb_vc_takeover_total_wall_sec": 0.128372,
+        "coulomb_vc_takeover_total_wall_count": 25,
+        "coulomb_vc_build_kernel_sec": 0.099142,
+        "coulomb_vc_build_kernel_count": 1,
+        "coulomb_vc_matvec_kernel_sec": 0.003551,
+        "coulomb_vc_matvec_kernel_count": 25
+      }
+    },
+    "ca48": {
+      "case": "ca48_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "strict_rows": "34/34",
+      "row_status": 0,
+      "elapsed_sec": 13.5,
+      "wall_sec": 13.34,
+      "energy_diff": 0.0,
+      "final_observable_max_abs_diff_vs_cpu": 9.333689e-11,
+      "component_energy_diff": 0.0,
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.398,
+      "total_transfer_mib": 0.557,
+      "gpu_shape": "bursty",
+      "field_coulomb_cou_uploads": 0,
+      "iter1_total_sec": 0.336,
+      "iter1_expect_sec": 0.151,
+      "previous_iter1_total_sec": 8.662,
+      "previous_iter1_expect_sec": 8.291,
+      "profile": {
+        "coulomb_vc_takeover_total_wall_sec": 0.134739,
+        "coulomb_vc_takeover_total_wall_count": 33,
+        "coulomb_vc_build_kernel_sec": 0.103168,
+        "coulomb_vc_build_kernel_count": 1,
+        "coulomb_vc_matvec_kernel_sec": 0.004637,
+        "coulomb_vc_matvec_kernel_count": 33
+      },
+      "remaining_bridge": "D2H:hfbdiag.alast_last_bound_metadata remains 0.088 MiB/70x."
+    }
+  },
+  "promotion_gate_results": {
+    "cr50_vs_hfb296": "reject only because capability_gate=fail/unpromotable_support_tier=manual-run; physics, residency, performance, and telemetry pass; speedup=1.013; transfer 0.757->0.476 MiB.",
+    "cr50_vs_cpu": "reject because capability_gate=fail/manual-run and performance_gate=fail; CPU speedup=0.724; transfer 0.000->0.476 MiB.",
+    "ca48_vs_hfb297": "reject only because capability_gate=fail/unpromotable_support_tier=manual-run; physics, residency, performance, and telemetry pass; speedup=1.052; transfer 0.838->0.557 MiB.",
+    "ca48_vs_cpu": "reject because capability_gate=fail/manual-run and performance_gate=fail; CPU speedup=0.881; transfer 0.000->0.557 MiB."
+  },
+  "decision": {
+    "accepted": [
+      "Keep the HFB-298 bootstrap as default-off positive-Coulomb residency evidence.",
+      "Treat the iteration-1 field.coulomb.cou upload as resolved for the guarded icou=2 Cr50/Ca48 envelope.",
+      "Treat the remaining density-family D2H as final/reporting-only one-copy mirrors, not hot-loop density mirrors."
+    ],
+    "not_accepted": [
+      "Do not default-promote icou=2.",
+      "Do not claim CPU speedup or HFB-108 readiness.",
+      "Do not generalize to icou=1, non-D1S forces, Coulomb-Gaussian branches, finite temperature, blocking, constraints, restart/READ, projection, or fission."
+    ]
+  },
+  "next_owner": "Remove or classify the remaining final/reporting density mirrors and compact alast bridge, then run repeated timing gates; publication remains blocked until the path beats CPU and has a promotable support tier."
+}

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-297",
-  "updated_utc": "2026-05-07T00:50:00Z",
+  "latest_issue": "HFB-298",
+  "updated_utc": "2026-05-07T01:15:00Z",
+  "latest_hfb298_evidence": {
+    "metadata": "metadata/hfb298_icou_p2_bootstrap_device_coulomb.json",
+    "classification": "Default-off first-iteration device-Coulomb bootstrap removes the remaining field.coulomb.cou startup upload for guarded small-D1S icou=2 Cr50/Ca48 while preserving CPU physics, but remains manual-run and slower than CPU.",
+    "summary": "HFB-298 adds `HFBTHO_HFB298_ICOUP2_BOOTSTRAP_DEVICE_COULOMB=1`, honored only when the full HFB-286/HFB-288/HFB-289/HFB-290/HFB-291/HFB-294 positive-Coulomb device chain is explicitly requested, to let iteration 1 build `vc` and `cou=vc*ro(:,2)` on GPU before `gogny_fields_device_authoritative` is true. This removes the remaining startup `field.coulomb.cou` host upload in the guarded `icou=2` envelope. Cr50 remains solver-clean and strict-row clean (`26/26`) with final/component agreement (`overall_max_abs_diff_vs_cpu=8.766e-10`, component diff `0`), transfer drops from HFB-296's `0.757 MiB` to `0.476 MiB`, and the previous iteration-1 CPU-Coulomb stall collapses from about `8.581 s` total / `8.207 s` expect to `0.356 s` total / `0.145 s` expect. Ca48 remains solver-clean and strict-row clean (`34/34`) with final/component agreement (`overall_max_abs_diff_vs_cpu=9.334e-11`, component diff `0`), transfer drops from HFB-297's `0.838 MiB` to `0.557 MiB`, and iteration 1 similarly collapses from about `8.662 s` total / `8.291 s` expect to `0.336 s` total / `0.151 s` expect. The HFB-298 gates pass physics, residency, telemetry, and previous-GPU performance for both cases, but reject promotion because the candidate remains manual-run/default-off and slower than CPU (`0.724x` for Cr50, `0.881x` for Ca48). HFB-108 remains blocked."
+  },
   "latest_hfb297_evidence": {
     "metadata": "metadata/hfb297_ca48_icou_p2_second_reference.json",
     "classification": "Ca48 D1S N08 icou=2 broadens the HFB-294/HFB-296 positive-Coulomb device path beyond Cr50 with clean physics and low transfer, but remains slower than CPU and unpromotable",

@@ -313,6 +313,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb293_icou2_vc_shadow_enabled = .False.
   Logical, Save :: hfb294_icou2_gpu_vc_takeover_initialized = .False.
   Logical, Save :: hfb294_icou2_gpu_vc_takeover_enabled = .False.
+  Logical, Save :: hfb298_icou2_bootstrap_device_coulomb_initialized = .False.
+  Logical, Save :: hfb298_icou2_bootstrap_device_coulomb_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
   Logical, Save :: force_cpu_densit_enabled = .False.
   Logical, Save :: brpack_shadow_initialized = .False.
@@ -2918,6 +2920,24 @@ Contains
     Call init_hfb294_icou2_gpu_vc_takeover()
     hfb294_icou2_gpu_vc_takeover_is_enabled = hfb294_icou2_gpu_vc_takeover_enabled
   End Function hfb294_icou2_gpu_vc_takeover_is_enabled
+  !=======================================================================
+  !> Initialize HFB-298 first-iteration device-Coulomb bootstrap probe
+  !=======================================================================
+  Subroutine init_hfb298_icou2_bootstrap_device_coulomb()
+    If(hfb298_icou2_bootstrap_device_coulomb_initialized) Return
+
+    hfb298_icou2_bootstrap_device_coulomb_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB298_ICOUP2_BOOTSTRAP_DEVICE_COULOMB', &
+         hfb298_icou2_bootstrap_device_coulomb_enabled)
+    hfb298_icou2_bootstrap_device_coulomb_initialized = .True.
+  End Subroutine init_hfb298_icou2_bootstrap_device_coulomb
+  !=======================================================================
+  !> True only when HFB-298 may compute first-iteration cou on device
+  !=======================================================================
+  Logical Function hfb298_icou2_bootstrap_device_coulomb_is_enabled()
+    Call init_hfb298_icou2_bootstrap_device_coulomb()
+    hfb298_icou2_bootstrap_device_coulomb_is_enabled = hfb298_icou2_bootstrap_device_coulomb_enabled
+  End Function hfb298_icou2_bootstrap_device_coulomb_is_enabled
   !=======================================================================
   !> Initialize optional CPU densit fallback switch from the environment
   !=======================================================================
