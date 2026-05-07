@@ -1,8 +1,14 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-330",
-  "updated_utc": "2026-05-07T04:55:31Z",
+  "latest_issue": "HFB-331",
+  "updated_utc": "2026-05-07T05:05:08Z",
+  "latest_hfb331_evidence": {
+    "metadata": "metadata/hfb331_pb208_phase2_compact_gate.json",
+    "gate": "metadata/hfb331_pb208_phase2_compact_candidate_gate.tsv",
+    "classification": "HFB-331 confirms HFB-329 phase2 compaction as a repeated Pb208 performance win, but default promotion remains correctly rejected.",
+    "summary": "HFB-331 makes no source change. A first Pb208 compact rerun after restoring the tracked executable was invalid for timing/transfer evidence (`51.1 s`, empty GPU profile and transfer summaries), so the branch was force rebuilt from source in `58.32 s`. The rebuilt serialized Pb208 pair is strict-row clean (`39/39`, energy diff `0`, sustained GPU) and again favors compact: elapsed `18.7 s` versus default `19.9 s`, phase2 `5.368794 s` versus `6.294970 s`, device path `5.895214 s` versus `6.832644 s`, kernel enqueue `5.959 s` versus `6.937 s`, and gamdel/Gogny `6.077 s` versus `7.063 s`. A repeated-candidate promotion-gate using HFB-330 compact r1 plus HFB-331 compact r2 passes physics, performance, telemetry, and reference gates with speedup `1.056` and median candidate time `18.85 s`, but rejects default promotion because Pb208 `icou=-4` remains `branch-specific-gpu-audit-required`. Transfer residency is not solved: the repeated density-family D2H signature remains about `11.09 MiB`, and compact setup metadata copies are still not represented in transfer summaries."
+  },
   "latest_hfb330_evidence": {
     "metadata": "metadata/hfb330_phase2_compact_repeats.json",
     "classification": "HFB-330 records same-source repeat evidence for the HFB-329 compact phase2 candidate; compact is consistently faster in phase2/device buckets and wins the paired Pb208 wall run, but remains default-off.",

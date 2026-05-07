@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-331",
+  "updated_utc": "2026-05-07T05:05:08Z",
+  "classification": "pb208-phase2-compact-repeat-gate-performance-pass-default-promotion-reject",
+  "question": "After one additional serialized Pb208 compact/default-off pair, does HFB-329 phase2 active-consumer compaction have enough repeated evidence to move beyond a default-off candidate?",
+  "source_change": {
+    "status": "none",
+    "summary": "HFB-331 introduces no solver source change. It is an evidence-only gate on top of the committed HFB-329 compact path and HFB-330 repeat evidence."
+  },
+  "stale_executable_preflight": {
+    "root": "audit_runs/hfb331_pb208_compact_r2_20260507",
+    "status": "invalid_for_timing_or_transfer_claims",
+    "elapsed_sec": 51.1,
+    "command_wall_sec": 53.97,
+    "rows": "39/39",
+    "energy_diff": 0.0,
+    "gpu_shape": "sustained",
+    "transfer_h2d_mib": 0.0,
+    "transfer_d2h_mib": 0.0,
+    "gpu_profile_summary_nonempty": false,
+    "interpretation": "The restored tracked executable produced empty timing and transfer summaries despite matching physics rows. HFB-331 therefore forced a source rebuild before collecting promotable evidence. Future timed gates after restoring code/src/hfbtho_gpu must force rebuild or otherwise prove the executable contains current instrumentation."
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'HFB331_FORCE_REBUILD_SOURCE_WALL_SEC %e' make -B -C code/src all USE_GPU=1",
+    "wall_sec": 58.32,
+    "status": "pass",
+    "note": "Build emitted only the known pre-existing CUDA unused-variable warnings."
+  },
+  "pb208_pair_repeat": {
+    "compact_r2": {
+      "root": "audit_runs/hfb331_pb208_compact_r2_rebuilt_20260507",
+      "rows": "39/39",
+      "energy_diff": 0.0,
+      "elapsed_sec": 18.7,
+      "command_wall_sec": 21.52,
+      "gpu_shape": "sustained",
+      "gpu_samples": 18,
+      "gpu_mean_util_pct": 66.9,
+      "gpu_max_util_pct": 93.0,
+      "gpu_max_mem_mib": 4577,
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 11.082,
+      "setup_total_active": 6951,
+      "setup_square_slots": 34987225,
+      "phase2_sec": 5.368794,
+      "device_path_sec": 5.895214,
+      "kernel_enqueue_sec": 5.959,
+      "gamdel_gogny_sec": 6.077,
+      "gamdel_driver_sec": 6.784,
+      "hfbdiag_driver_sec": 6.154,
+      "expect_driver_sec": 1.7
+    },
+    "default_r2": {
+      "root": "audit_runs/hfb331_pb208_default_r2_rebuilt_20260507",
+      "rows": "39/39",
+      "energy_diff": 0.0,
+      "elapsed_sec": 19.9,
+      "command_wall_sec": 22.74,
+      "gpu_shape": "sustained",
+      "gpu_samples": 20,
+      "gpu_mean_util_pct": 67.8,
+      "gpu_max_util_pct": 92.0,
+      "gpu_max_mem_mib": 4579,
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 11.092,
+      "phase2_sec": 6.29497,
+      "device_path_sec": 6.832644,
+      "kernel_enqueue_sec": 6.937,
+      "gamdel_gogny_sec": 7.063,
+      "gamdel_driver_sec": 7.765,
+      "hfbdiag_driver_sec": 6.352,
+      "expect_driver_sec": 1.752
+    },
+    "interpretation": "The additional Pb208 pair confirms the HFB-330 large-case trend. Compact remains strict-row clean and improves elapsed by 1.2 s, phase2 by 0.926176 s, device path by 0.93743 s, kernel enqueue by 0.978 s, and gamdel/Gogny by 0.986 s versus same-source default-off."
+  },
+  "repeated_pb208_gate": {
+    "candidate_summaries": [
+      "audit_runs/hfb330_pb208_compact_r1_20260507/suite_summary.tsv",
+      "audit_runs/hfb331_pb208_compact_r2_rebuilt_20260507/suite_summary.tsv"
+    ],
+    "baseline_summary": "audit_runs/hfb331_pb208_default_r2_rebuilt_20260507/suite_summary.tsv",
+    "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json promotion-gate --baseline-summary audit_runs/hfb331_pb208_default_r2_rebuilt_20260507/suite_summary.tsv --candidate-summary audit_runs/hfb330_pb208_compact_r1_20260507/suite_summary.tsv --candidate-summary audit_runs/hfb331_pb208_compact_r2_rebuilt_20260507/suite_summary.tsv --case pb208_coul_exact --residency-policy none --min-speedup 1.0 --min-timing-repeats 2 --output metadata/hfb331_pb208_phase2_compact_candidate_gate.tsv",
+    "output": "metadata/hfb331_pb208_phase2_compact_candidate_gate.tsv",
+    "decision": "reject",
+    "capability_gate": "fail",
+    "physics_gate": "pass",
+    "residency_gate": "pass",
+    "performance_gate": "pass",
+    "telemetry_gate": "pass",
+    "speedup": 1.056,
+    "candidate_run_count": 2,
+    "candidate_sec_values": [
+      19.0,
+      18.7
+    ],
+    "candidate_sec_median": 18.85,
+    "candidate_sec_best": 18.7,
+    "candidate_sec_worst": 19.0,
+    "final_observable_diff": 1.500666e-11,
+    "component_energy_diff": 0.0,
+    "reason": "The compact candidate passes physics, performance, telemetry, and shared-reference checks, but default promotion is correctly rejected because Pb208 icou=-4 remains branch-specific-gpu-audit-required rather than a default-promotable support tier."
+  },
+  "transfer_residency": {
+    "hot_loop_density_d2h": "unchanged",
+    "summary": "HFB-331 is compute/traversal progress, not full residency progress. The compact and default Pb208 runs both retain the repeated density-family D2H signature around 11.09 MiB. Compact setup also performs tiny one-time metadata copies that are not yet included in transfer_summary.tsv. These must be explicitly audited or moved to a device/Fortran-owned producer before any default/publication claim."
+  },
+  "decision": {
+    "hfb329_compact_status": "accepted-as-repeatable-default-off-performance-candidate",
+    "promotion": "do-not-promote-default",
+    "hfb108_impact": "still-blocked",
+    "next_required_steps": [
+      "Make compact setup metadata transfers audit-visible or remove the CPU-built metadata boundary.",
+      "Test the composition of phase2 compaction with the Coulomb-Gaussian field-takeover/no-density-D2H path, because HFB-331 improves compute but does not remove the remaining Pb208 hot-loop density D2H.",
+      "Keep HFB-108 blocked until the branch support-tier policy, transfer accounting, and all-Gogny coverage gates are satisfied."
+    ]
+  }
+}
