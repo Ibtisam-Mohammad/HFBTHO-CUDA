@@ -1,0 +1,82 @@
+{
+  "issue": "HFB-299",
+  "title": "Classify scalar-only last-bound selector for small-D1S icou=2",
+  "date_utc": "2026-05-07",
+  "classification": "Existing scalar-only device last-bound selection reduces compact alast D2H for guarded small-D1S icou=2, but it is not a safe performance/default promotion because Ca48 regresses in elapsed time and both nuclei remain slower than CPU.",
+  "purpose": "Test whether the existing HFBTHO_LAST_BOUND_DEVICE_SELECT=1 diagnostic should be composed into the HFB-298 positive-Coulomb device path to remove the compact hfbdiag.alast_last_bound_metadata bridge.",
+  "scope": {
+    "guard": "HFBTHO_LAST_BOUND_DEVICE_SELECT=1",
+    "composed_with": [
+      "HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER=1",
+      "HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER=1",
+      "HFBTHO_HFB288_ICOUP2_RO_MIRROR=1",
+      "HFBTHO_HFB289_ICOUP2_COULOMB_CACHE=1",
+      "HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE=1",
+      "HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB=1",
+      "HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER=1",
+      "HFBTHO_HFB298_ICOUP2_BOOTSTRAP_DEVICE_COULOMB=1"
+    ],
+    "default_path_impact": "none",
+    "source_change": "none"
+  },
+  "artifacts": {
+    "cr50_run_root": "audit_runs/hfb299_cr50_icou_p2_last_bound_select_20260507",
+    "ca48_run_root": "audit_runs/hfb299_ca48_icou_p2_last_bound_select_20260507",
+    "cr50_vs_hfb298_gate": "metadata/hfb299_cr50_icou_p2_last_bound_select_vs_hfb298_gate.tsv",
+    "ca48_vs_hfb298_gate": "metadata/hfb299_ca48_icou_p2_last_bound_select_vs_hfb298_gate.tsv",
+    "cr50_cpu_gate": "metadata/hfb299_cr50_icou_p2_last_bound_select_cpu_gate.tsv",
+    "ca48_cpu_gate": "metadata/hfb299_ca48_icou_p2_last_bound_select_cpu_gate.tsv"
+  },
+  "results": {
+    "cr50": {
+      "case": "cr50_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "strict_rows": "26/26",
+      "row_status": 0,
+      "elapsed_sec": 15.3,
+      "wall_sec": 18.56,
+      "energy_diff": 0.0,
+      "final_observable_max_abs_diff_vs_cpu": 8.561756e-10,
+      "component_energy_diff": 0.0,
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.310,
+      "total_transfer_mib": 0.469,
+      "hfb298_total_transfer_mib": 0.476,
+      "speedup_vs_hfb298": 1.020,
+      "speedup_vs_cpu": 0.739,
+      "alast_transfer": "D2H:hfbdiag.alast_last_bound_metadata=0.000 MiB/6x after scalar-only selection",
+      "gate_result": "reject only because support tier is manual-run when compared with HFB-298; CPU gate rejects support tier and speed."
+    },
+    "ca48": {
+      "case": "ca48_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "strict_rows": "34/34",
+      "row_status": 0,
+      "elapsed_sec": 14.0,
+      "wall_sec": 17.10,
+      "energy_diff": 0.0,
+      "final_observable_max_abs_diff_vs_cpu": 9.322321e-11,
+      "component_energy_diff": 0.0,
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.311,
+      "total_transfer_mib": 0.470,
+      "hfb298_total_transfer_mib": 0.557,
+      "speedup_vs_hfb298": 0.964,
+      "speedup_vs_cpu": 0.850,
+      "alast_transfer": "D2H:hfbdiag.alast_last_bound_metadata=0.001 MiB/70x after scalar-only selection, down from 0.088 MiB/70x",
+      "gate_result": "reject versus HFB-298 because support tier is manual-run and performance regresses; CPU gate rejects support tier and speed."
+    }
+  },
+  "decision": {
+    "accepted": [
+      "Keep HFBTHO_LAST_BOUND_DEVICE_SELECT as a diagnostic or future A/B switch.",
+      "Classify the compact alast bridge as not the current positive-Coulomb performance blocker for small-D1S icou=2."
+    ],
+    "rejected": [
+      "Do not inject HFBTHO_LAST_BOUND_DEVICE_SELECT into the guarded positive-Coulomb profile.",
+      "Do not claim the scalar-only selector is a default-speed improvement.",
+      "Do not use directional D2H reduction alone as promotion evidence when elapsed time regresses."
+    ]
+  },
+  "next_owner": "Focus the small-D1S icou=2 path on final/reporting density mirrors, repeated timing, support-tier promotion hardening, and the broader CPU-speed gap rather than the compact alast selector."
+}
