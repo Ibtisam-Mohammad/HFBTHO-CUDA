@@ -9,6 +9,7 @@
     "unsafe-probe": "Explicit unsafe/default-off probe that must never be treated as promotion evidence by itself.",
     "rejected-no-go": "Classified no-go or obsolete experiment that central campaigns must not emit.",
     "promoted-branch-limited": "Part of the HFB-302/HFB-303 small-D1S icou=2 promoted branch-limited chain.",
+    "promoted-large-limited": "Part of the HFB-309 large even-even D1S no-Coulomb promoted branch-limited chain.",
     "golden-diagnostic": "Golden-output or metadata-shadow diagnostic switch."
   },
   "patterns": [
@@ -46,6 +47,11 @@
       "pattern": "^HFBTHO_HFBDIAG_BATCH_(STREAMS|QUEUE_ALL|QUEUE_BALANCE)$",
       "status": "validation-opt-in",
       "note": "Reviewed stream4/queue-balance candidate controls; not stable-core defaults."
+    },
+    {
+      "pattern": "^HFBTHO_(HFBDIAG_BATCH_(STREAMS|QUEUE_ALL|QUEUE_BALANCE)|GOGNY_LARGE_(GPU_FIELD_PROMOTED|MIRROR_NONE_PROMOTED))$",
+      "status": "promoted-large-limited",
+      "note": "HFB-309 large-D1S branch-limited promoted controls; central planner restricts them to the validated large even-even no-Coulomb envelope."
     },
     {
       "pattern": "^HFBTHO_(HFBDIAG_SKIP_ZERO_MATRIX|HFBDIAG_BATCH_QUEUE_HEAVY_FIRST|HFBDIAG_BATCH_GLOBAL_BUILD|LAST_BOUND_DEVICE_SELECT|LAST_BOUND_DEVICE_NTH)$",

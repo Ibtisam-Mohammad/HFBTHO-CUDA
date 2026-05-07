@@ -10,6 +10,7 @@
     "large-fast-candidate": "Candidate-only large-path switch. It is not a broad default unless a future promotion updates the default-path guard.",
     "experimental-opt-in": "Reviewed opt-in acceleration or diagnostic switch. It must not be treated as production default evidence by itself.",
     "promoted-branch-limited": "Switch in the validated HFB-302/HFB-303 small-D1S icou=2 branch-limited stable-core default chain.",
+    "promoted-large-limited": "Switch in the validated HFB-309 large even-even D1S no-Coulomb branch-limited stable-core default chain.",
     "rejected-no-go": "Classified no-go or obsolete experiment. The campaign planner must not emit this switch."
   },
   "switches": {
@@ -89,34 +90,44 @@
       "note": "Forced off in CPU-Gogny reference mode."
     },
     "HFBTHO_HFBDIAG_BATCH_STREAMS": {
-      "status": "experimental-opt-in",
+      "status": "promoted-large-limited",
       "owner": "profile_extra_env",
-      "note": "Stream4 HFBdiag acceleration layer; not stable-core default."
+      "note": "Stream4 HFBdiag acceleration layer promoted only inside the HFB-309 large-D1S stable-core envelope."
     },
     "HFBTHO_HFBDIAG_BATCH_QUEUE_ALL": {
-      "status": "experimental-opt-in",
+      "status": "promoted-large-limited",
       "owner": "profile_extra_env",
-      "note": "Queue-all HFBdiag acceleration layer used only by the reviewed stream4-fast candidate profile."
+      "note": "Queue-all HFBdiag acceleration layer promoted only inside the HFB-309 large-D1S stable-core envelope."
     },
     "HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE": {
-      "status": "experimental-opt-in",
+      "status": "promoted-large-limited",
       "owner": "profile_extra_env",
-      "note": "Greedy queue-balance acceleration layer used only by the reviewed stream4-fast candidate profile."
+      "note": "Greedy queue-balance acceleration layer promoted only inside the HFB-309 large-D1S stable-core envelope."
     },
     "HFBTHO_GOGNY_LARGE_GPU_FIELD": {
-      "status": "large-fast-candidate",
+      "status": "promoted-large-limited",
       "owner": "profile_extra_env",
-      "note": "Fast-large candidate field takeover switch; not stable-core default."
+      "note": "Large-D1S field takeover switch promoted only with the HFB-309 large branch-limited guard."
     },
     "HFBTHO_GOGNY_LARGE_GPU_FIELD_UNSTABLE_OK": {
       "status": "large-fast-candidate",
       "owner": "profile_extra_env",
       "note": "Explicit opt-in acknowledging the gated large-field candidate path."
     },
-    "HFBTHO_GOGNY_LARGE_FINAL_EXPECT": {
-      "status": "large-fast-candidate",
+    "HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED": {
+      "status": "promoted-large-limited",
       "owner": "profile_extra_env",
-      "note": "Fast-large candidate final-expect switch; not stable-core default."
+      "note": "Promoted alias replacing the old unstable acknowledgement for the HFB-309 large-D1S stable-core envelope."
+    },
+    "HFBTHO_GOGNY_LARGE_FINAL_EXPECT": {
+      "status": "promoted-large-limited",
+      "owner": "profile_extra_env",
+      "note": "Large-D1S final-expect switch promoted only with the HFB-309 large branch-limited guard."
+    },
+    "HFBTHO_GOGNY_LARGE_MIRROR_NONE_PROMOTED": {
+      "status": "promoted-large-limited",
+      "owner": "profile_extra_env",
+      "note": "Promoted alias for the repeated Zr100/Sn120 mirror-none evidence used by the HFB-309 large-D1S stable-core envelope."
     },
     "HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER": {
       "status": "promoted-branch-limited",

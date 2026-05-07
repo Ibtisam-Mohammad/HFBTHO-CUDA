@@ -222,9 +222,11 @@ Module HFBTHO_utilities
   Logical, Save :: gogny_large_gpu_field_initialized = .False.
   Logical, Save :: gogny_large_gpu_field_enabled = .False.
   Logical, Save :: gogny_large_gpu_field_unstable_ok = .False.
+  Logical, Save :: gogny_large_gpu_field_promoted_ok = .False.
   Logical, Save :: gogny_large_gpu_field_runtime_active = .False.
   Logical, Save :: gogny_large_mirror_none_initialized = .False.
   Logical, Save :: gogny_large_mirror_none_enabled = .False.
+  Logical, Save :: gogny_large_mirror_none_promoted_ok = .False.
   Logical, Save :: gogny_large_gpu_field_shadow_initialized = .False.
   Logical, Save :: gogny_large_gpu_field_shadow_enabled = .False.
   Integer(ipr), Save :: gogny_large_gpu_field_shadow_iteration = 2
@@ -1447,15 +1449,18 @@ Contains
     gogny_large_final_expect_is_enabled = gogny_large_final_expect_enabled
   End Function gogny_large_final_expect_is_enabled
   !=======================================================================
-  !> Initialize opt-in large finite-range Gogny local-field GPU path
+  !> Initialize guarded large finite-range Gogny local-field GPU path
   !=======================================================================
   Subroutine init_gogny_large_gpu_field()
     If(gogny_large_gpu_field_initialized) Return
     gogny_large_gpu_field_enabled = .False.
     gogny_large_gpu_field_unstable_ok = .False.
+    gogny_large_gpu_field_promoted_ok = .False.
     Call load_rkak_golden_logical_env('HFBTHO_GOGNY_LARGE_GPU_FIELD', gogny_large_gpu_field_enabled)
     Call load_rkak_golden_logical_env('HFBTHO_GOGNY_LARGE_GPU_FIELD_UNSTABLE_OK', gogny_large_gpu_field_unstable_ok)
-    gogny_large_gpu_field_enabled = gogny_large_gpu_field_enabled .And. gogny_large_gpu_field_unstable_ok
+    Call load_rkak_golden_logical_env('HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED', gogny_large_gpu_field_promoted_ok)
+    gogny_large_gpu_field_enabled = gogny_large_gpu_field_enabled .And. &
+         (gogny_large_gpu_field_unstable_ok .Or. gogny_large_gpu_field_promoted_ok)
     gogny_large_gpu_field_initialized = .True.
   End Subroutine init_gogny_large_gpu_field
   !=======================================================================
@@ -1466,16 +1471,19 @@ Contains
     gogny_large_gpu_field_is_enabled = gogny_large_gpu_field_enabled
   End Function gogny_large_gpu_field_is_enabled
   !=======================================================================
-  !> Initialize debug-only removal of the large Gogny iterative density mirror
+  !> Initialize guarded removal of the large Gogny iterative density mirror
   !=======================================================================
   Subroutine init_gogny_large_mirror_none()
     If(gogny_large_mirror_none_initialized) Return
     gogny_large_mirror_none_enabled = .False.
+    gogny_large_mirror_none_promoted_ok = .False.
     Call load_rkak_golden_logical_env('HFBTHO_GOGNY_LARGE_MIRROR_NONE_UNSTABLE_OK', gogny_large_mirror_none_enabled)
+    Call load_rkak_golden_logical_env('HFBTHO_GOGNY_LARGE_MIRROR_NONE_PROMOTED', gogny_large_mirror_none_promoted_ok)
+    gogny_large_mirror_none_enabled = gogny_large_mirror_none_enabled .Or. gogny_large_mirror_none_promoted_ok
     gogny_large_mirror_none_initialized = .True.
   End Subroutine init_gogny_large_mirror_none
   !=======================================================================
-  !> True if an explicitly unsafe large Gogny run should suppress ro mirroring
+  !> True if a guarded large Gogny run should suppress ro mirroring
   !=======================================================================
   Logical Function gogny_large_mirror_none_unstable_is_enabled()
     Call init_gogny_large_mirror_none()

@@ -120,6 +120,12 @@ STREAM4_BALANCED_ENV = (
     ("HFBTHO_HFBDIAG_BATCH_QUEUE_ALL", "1"),
     ("HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE", "1"),
 )
+LARGE_D1S_PROMOTED_ENV = (
+    ("HFBTHO_GOGNY_LARGE_GPU_FIELD", "1"),
+    ("HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED", "1"),
+    ("HFBTHO_GOGNY_LARGE_FINAL_EXPECT", "1"),
+    ("HFBTHO_GOGNY_LARGE_MIRROR_NONE_PROMOTED", "1"),
+) + STREAM4_BALANCED_ENV
 ICOUP2_FINAL_EXPECT_ENV = (
     ("HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER", "1"),
     ("HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER", "1"),
@@ -696,7 +702,7 @@ def classify_capability(metadata: dict[str, str]) -> tuple[str, str, bool, str]:
             "current-source small D1S no-Coulomb path is blocked by strict row/tail drift and iterative density D2H",
         )
     if eligible_large_fast_combined(metadata):
-        return ("large-even-even-fast-eligible", "stable-large-with-experimental-fast-option", False, "")
+        return ("large-even-even-fast-eligible", "promoted-default-gpu-with-large-branch-limits", False, "")
     if is_large_even_even_core(metadata):
         return ("large-even-even-stable", "stable-large-baseline", False, "")
     if is_even_even(metadata) and is_zero_temperature(metadata) and is_cpu_owned_negative_coulomb_gaussian(metadata):
@@ -824,12 +830,12 @@ def resolve_campaign_plan(
         if is_large_even_even_core(metadata):
             return PlannedRun(
                 case=case,
-                mode="gpu-large-device-audit",
+                mode="gpu-large-device-expect-audit",
                 reference_root=reference_root,
-                extra_env=(),
+                extra_env=append_env_unique(case.extra_env, LARGE_D1S_PROMOTED_ENV),
                 compare_rows=compare_rows,
                 profile=profile,
-                note="stable large resident baseline",
+                note="branch-limited promoted large-D1S stream4 field/final-expect/mirror-none GPU path",
                 capability_class=capability_class,
                 support_tier=support_tier,
                 fallback_expected=fallback_expected,
@@ -1993,6 +1999,7 @@ def transfer_total(row: dict[str, str]) -> float | None:
 PROMOTABLE_SUPPORT_TIERS = {
     "promoted-default-gpu",
     "promoted-default-gpu-with-branch-limits",
+    "promoted-default-gpu-with-large-branch-limits",
     "stable-large-baseline",
     "stable-large-with-experimental-fast-option",
 }

@@ -33,7 +33,7 @@ MODES = (
     "gpu-large-device-expect-trace",
     "cpu-gogny",
 )
-STABLE_CORE_EXTRA_ENV_ALLOWED = {"promoted-branch-limited"}
+STABLE_CORE_EXTRA_ENV_ALLOWED = {"promoted-branch-limited", "promoted-large-limited"}
 
 
 class GognyEnvSwitchRegistryTests(unittest.TestCase):

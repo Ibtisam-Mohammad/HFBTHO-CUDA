@@ -13,12 +13,14 @@ import gogny_publication_readiness_audit as readiness
 
 
 ROOT = Path(__file__).resolve().parents[1]
-AUDIT_JSON = ROOT / "metadata" / "hfb308_publication_readiness_audit.json"
+AUDIT_JSON = ROOT / "metadata" / "hfb309_publication_readiness_audit.json"
 
 EXPECTED_READY_CASES = {
     "cr50_d1s_n08_icou_p2",
     "ca48_d1s_n08_icou_p2",
     "ni56_d1s_n08_icou_p2",
+    "zr100_n20_gogny_nocoul",
+    "sn120_n20_gogny_data",
 }
 STABLE_LARGE_CASES = {
     "sn120_n20_gogny_data",
@@ -55,15 +57,15 @@ class GognyPublicationReadinessAuditTests(unittest.TestCase):
         summary = self.live_audit["summary"]
         self.assertFalse(self.live_audit["publication_ready"])
         self.assertEqual(summary["total_cases"], 39)
-        self.assertEqual(summary["publication_ready_cases"], 3)
-        self.assertEqual(summary["blocked_cases"], 36)
+        self.assertEqual(summary["publication_ready_cases"], 5)
+        self.assertEqual(summary["blocked_cases"], 34)
         self.assertEqual(
             set(self.live_audit["publication_ready_case_names"]),
             EXPECTED_READY_CASES,
         )
 
-    def test_ready_cases_are_branch_limited_promoted_defaults_with_clean_gates(self) -> None:
-        for name in EXPECTED_READY_CASES:
+    def test_icou2_ready_cases_are_branch_limited_promoted_defaults_with_clean_gates(self) -> None:
+        for name in EXPECTED_READY_CASES - STABLE_LARGE_CASES:
             with self.subTest(case=name):
                 result = self.live_cases[name]
                 self.assertTrue(result["publication_ready"])
@@ -80,6 +82,21 @@ class GognyPublicationReadinessAuditTests(unittest.TestCase):
                 self.assertTrue(result["promotion_gate_ok"])
                 self.assertEqual(result["blockers"], [])
 
+    def test_large_ready_cases_are_branch_limited_promoted_defaults_with_clean_gates(self) -> None:
+        for name in STABLE_LARGE_CASES:
+            with self.subTest(case=name):
+                result = self.live_cases[name]
+                self.assertTrue(result["publication_ready"])
+                self.assertEqual(result["capability_class"], "large-even-even-fast-eligible")
+                self.assertEqual(
+                    result["support_tier"],
+                    "promoted-default-gpu-with-large-branch-limits",
+                )
+                self.assertFalse(result["fallback_expected"])
+                self.assertTrue(result["reference_exists"])
+                self.assertTrue(result["promotion_gate_ok"])
+                self.assertEqual(result["blockers"], [])
+
     def test_all_cases_have_existing_reference_roots_but_unpromoted_paths_stay_blocked(self) -> None:
         self.assertTrue(
             all(result["reference_exists"] for result in self.live_audit["cases"])
@@ -90,7 +107,7 @@ class GognyPublicationReadinessAuditTests(unittest.TestCase):
         )
         self.assertEqual(
             self.live_audit["summary"]["blocker_counts"]["not_promoted_default"],
-            36,
+            34,
         )
         self.assertEqual(
             self.live_audit["summary"]["blocker_counts"]["fallback_expected"],
@@ -113,7 +130,7 @@ class GognyPublicationReadinessAuditTests(unittest.TestCase):
             ],
         )
 
-    def test_stable_large_cases_remain_experimental_not_publication_ready(self) -> None:
+    def test_stable_large_cases_are_no_longer_experimental_blockers(self) -> None:
         for name in STABLE_LARGE_CASES:
             with self.subTest(case=name):
                 result = self.live_cases[name]
@@ -121,12 +138,10 @@ class GognyPublicationReadinessAuditTests(unittest.TestCase):
                 self.assertFalse(result["fallback_expected"])
                 self.assertEqual(
                     result["support_tier"],
-                    "stable-large-with-experimental-fast-option",
+                    "promoted-default-gpu-with-large-branch-limits",
                 )
-                self.assertEqual(
-                    result["blockers"],
-                    ["not_promoted_default:stable-large-with-experimental-fast-option"],
-                )
+                self.assertTrue(result["publication_ready"])
+                self.assertEqual(result["blockers"], [])
 
     def test_require_ready_cli_rejects_current_matrix(self) -> None:
         completed = subprocess.run(
@@ -142,7 +157,7 @@ class GognyPublicationReadinessAuditTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 1)
         audit = json.loads(completed.stdout)
         self.assertFalse(audit["publication_ready"])
-        self.assertEqual(audit["summary"]["blocked_cases"], 36)
+        self.assertEqual(audit["summary"]["blocked_cases"], 34)
 
 
 if __name__ == "__main__":

@@ -20,10 +20,13 @@ PROMOTED_GATE_BY_CASE = {
     "cr50_d1s_n08_icou_p2": ROOT / "metadata" / "hfb302_cr50_icou_p2_stable_default_cpu_gate.tsv",
     "ca48_d1s_n08_icou_p2": ROOT / "metadata" / "hfb302_ca48_icou_p2_stable_default_cpu_gate.tsv",
     "ni56_d1s_n08_icou_p2": ROOT / "metadata" / "hfb303_ni56_icou_p2_stable_default_cpu_gate.tsv",
+    "zr100_n20_gogny_nocoul": ROOT / "metadata" / "hfb268_zr100_repeated_timing_promotion_gate.tsv",
+    "sn120_n20_gogny_data": ROOT / "metadata" / "hfb273_sn120_current_head_repeat2_promotion_gate.tsv",
 }
 PROMOTED_SUPPORT_TIERS = {
     "promoted-default-gpu",
     "promoted-default-gpu-with-branch-limits",
+    "promoted-default-gpu-with-large-branch-limits",
 }
 REQUIRED_PASS_GATES = (
     "capability_gate",

@@ -268,7 +268,7 @@
       "description": "Large Sn120 D1S data copy",
       "tags": ["even-even", "zero-temp", "no-coulomb", "large"],
       "timeout_sec": 1800,
-      "reference_root": "../data/outputs/reference_extracted/run_000014"
+      "reference_root": "../audit_runs/hfb245_sn120_cpu_20260506/cpu-gogny"
     },
     {
       "name": "zr100_n20_gogny_nocoul",

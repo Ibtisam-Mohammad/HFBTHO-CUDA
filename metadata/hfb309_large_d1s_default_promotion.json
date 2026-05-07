@@ -1,0 +1,100 @@
+{
+  "issue": "HFB-309",
+  "title": "Promote scoped large-D1S no-Coulomb fast path into stable-core defaults",
+  "date_utc": "2026-05-07",
+  "classification": "The large even-even zero-temperature D1S no-Coulomb envelope now has a branch-limited stable-core default using the repeated CPU-referenced Zr100 and Sn120 stream4 field/final-expect/mirror-none evidence.",
+  "purpose": "Convert already accepted large-D1S no-Coulomb performance/residency evidence from an experimental profile into a guarded default path, while keeping HFB-108 blocked for the remaining small-D1S, Coulomb, finite-temperature, blocking, restart/READ, non-D1S, constraints/fission, THO/projection, and pairing-regularized families.",
+  "scope": {
+    "capability_class": "large-even-even-fast-eligible",
+    "support_tier": "promoted-default-gpu-with-large-branch-limits",
+    "profile": "stable-core",
+    "mode": "gpu-large-device-expect-audit",
+    "force": "D1S",
+    "physics_variant": "large even-even zero-temperature no-Coulomb without blocking, constraints, restart, projection, fission, pairing regularization, or TMR pairing",
+    "publication_ready_cases_added": [
+      "zr100_n20_gogny_nocoul",
+      "sn120_n20_gogny_data"
+    ],
+    "default_behavior_changes": true,
+    "solver_arithmetic_changes": false
+  },
+  "source_paths_changed": [
+    "code/src/hfbtho_utilities.f90",
+    "tools/gogny_truth_set.py",
+    "tools/gogny_truth_set_broad_matrix_manifest.json",
+    "tools/gogny_publication_readiness_audit.py",
+    "tools/gogny_env_switch_registry.json",
+    "tools/gogny_solver_env_policy.json",
+    "tools/test_gogny_default_path_regression.py",
+    "tools/test_gogny_env_switch_registry.py",
+    "tools/test_gogny_publication_readiness_audit.py",
+    "metadata/hfb309_publication_readiness_audit.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json"
+  ],
+  "promoted_env_chain": [
+    "HFBTHO_GOGNY_LARGE_GPU_FIELD=1",
+    "HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED=1",
+    "HFBTHO_GOGNY_LARGE_FINAL_EXPECT=1",
+    "HFBTHO_GOGNY_LARGE_MIRROR_NONE_PROMOTED=1",
+    "HFBTHO_HFBDIAG_BATCH_STREAMS=4",
+    "HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1",
+    "HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1"
+  ],
+  "promotion_evidence": {
+    "zr100_n20_gogny_nocoul": {
+      "gate": "metadata/hfb268_zr100_repeated_timing_promotion_gate.tsv",
+      "cpu_reference": "audit_runs/hfb245_zr100_cpu_20260506/cpu-gogny",
+      "candidate_repeats": "198.800,200.100 s",
+      "median_sec": 199.45,
+      "speedup_vs_cpu": 2.834,
+      "rows": "46/46 in both repeats",
+      "final_observable_diff": 9.999999e-07,
+      "component_energy_diff": 9.999999e-07,
+      "candidate_transfer_mib": 4.573,
+      "gpu_shape": "sustained"
+    },
+    "sn120_n20_gogny_data": {
+      "gate": "metadata/hfb273_sn120_current_head_repeat2_promotion_gate.tsv",
+      "cpu_reference": "audit_runs/hfb245_sn120_cpu_20260506/cpu-gogny",
+      "candidate_repeats": "359.800,360.500 s",
+      "median_sec": 360.15,
+      "speedup_vs_cpu": 3.056,
+      "rows": "94/94 in both repeats",
+      "final_observable_diff": 2.051881e-06,
+      "component_energy_diff": 2.0e-06,
+      "candidate_transfer_mib": 5.473,
+      "gpu_shape": "sustained"
+    }
+  },
+  "publication_readiness_delta": {
+    "previous_hfb308_ready_cases": 3,
+    "current_hfb309_ready_cases": 5,
+    "previous_hfb308_blocked_cases": 36,
+    "current_hfb309_blocked_cases": 34,
+    "current_hfb108_ready": false,
+    "current_hfb108_blockers_remaining": [
+      "small-D1S no-Coulomb strict row/tail and density-D2H boundary",
+      "icou=1 and Coulomb-Gaussian branch-local evidence gaps",
+      "finite-temperature CPU-coupled HFB/Broyden/occupation/free-energy boundaries",
+      "odd blocking/WEL selected-state and residual-field ownership",
+      "restart/READ rehydration and force-family GPU ownership",
+      "constraints, neck, fission, THO/projection, and pairing-regularized fallback boundaries"
+    ]
+  },
+  "decision": {
+    "accepted": true,
+    "accepted_as": "branch-limited default promotion for scoped large even-even D1S no-Coulomb cases with checked repeated CPU-reference gates",
+    "not_accepted_as": [
+      "HFB-108 all-Gogny publication readiness",
+      "small-D1S no-Coulomb repair",
+      "Coulomb branch promotion",
+      "finite-temperature promotion",
+      "blocking/WEL promotion",
+      "restart/READ or non-D1S promotion",
+      "constraints/fission/THO/projection promotion",
+      "unconditional large-path promotion outside the gated capability class"
+    ],
+    "next_step": "Use the HFB-309 defaults for the scoped large-D1S no-Coulomb envelope, then continue with the remaining fallback classes; small-D1S no-Coulomb remains the central HFB-108 scientific blocker."
+  }
+}

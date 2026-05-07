@@ -1,8 +1,14 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-308",
-  "updated_utc": "2026-05-07T05:30:00Z",
+  "latest_issue": "HFB-309",
+  "updated_utc": "2026-05-07T06:10:00Z",
+  "latest_hfb309_evidence": {
+    "metadata": "metadata/hfb309_large_d1s_default_promotion.json",
+    "audit": "metadata/hfb309_publication_readiness_audit.json",
+    "classification": "The scoped large even-even zero-temperature D1S no-Coulomb stream4 field/final-expect/mirror-none path is now branch-limited promoted into stable-core defaults using the repeated Zr100/Sn120 CPU-reference gates.",
+    "summary": "HFB-309 changes `stable-core` planning for `large-even-even-fast-eligible` cases from the conservative large baseline to `gpu-large-device-expect-audit` with promoted large aliases for field and mirror-none ownership plus stream4 queue-balanced HFBdiag. The old `UNSTABLE_OK` solver knobs remain validation-only; the default planner emits `HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED=1` and `HFBTHO_GOGNY_LARGE_MIRROR_NONE_PROMOTED=1` instead. Zr100 is backed by `metadata/hfb268_zr100_repeated_timing_promotion_gate.tsv` (`198.800,200.100 s`, median `199.45 s`, `46/46` rows, transfer `4.573 MiB`, speedup `2.834x` versus CPU). Sn120 is backed by `metadata/hfb273_sn120_current_head_repeat2_promotion_gate.tsv` (`359.800,360.500 s`, median `360.15 s`, `94/94` rows, transfer `5.473 MiB`, speedup `3.056x` versus CPU). The current publication-readiness audit now reports `5/39` ready and `34/39` blocked, with zero missing references. This is real default/residency progress for the scoped large-D1S no-Coulomb envelope only; HFB-108 remains blocked."
+  },
   "latest_hfb308_evidence": {
     "metadata": "metadata/hfb308_publication_readiness_gate.json",
     "audit": "metadata/hfb308_publication_readiness_audit.json",
