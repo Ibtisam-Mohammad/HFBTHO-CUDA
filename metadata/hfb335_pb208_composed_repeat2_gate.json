@@ -1,0 +1,172 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-335",
+  "updated_utc": "2026-05-07T05:27:33Z",
+  "classification": "official-repeat-gate-for-hfb334-composed-pb208-icou-m4-candidate",
+  "question": "Does the HFB-334 device-compact-setup version of the composed Pb208 Coulomb-Gaussian path pass the official repeat-runner and promotion-gate workflow against a current same-source default baseline?",
+  "source_change": {
+    "status": "none",
+    "summary": "HFB-335 is evidence-only. It force-rebuilds the HFB-334 source, records a current default Pb208 `icou=-4` baseline under the new transfer accounting, then runs the composed HFB-311/HFB-312/HFB-329 path through `campaign --repeat 2` and the standard promotion gate."
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'HFB335_FORCE_REBUILD_HFB334_SOURCE_WALL_SEC %e' make -B -C code/src all USE_GPU=1",
+    "wall_sec": 58.18,
+    "status": "pass",
+    "note": "Forced rebuild was used to avoid the previously observed stale tracked-executable trap. Build emitted only known warnings."
+  },
+  "baseline_current_default": {
+    "root": "audit_runs/hfb335_pb208_default_current_accounting_20260507",
+    "env": [
+      "HFBTHO_HFB314_TIMING_PROFILE=1"
+    ],
+    "rows": "39/39",
+    "energy_diff": 0.0,
+    "elapsed_sec": 19.4,
+    "command_wall_sec": 21.70,
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 89.5,
+    "gpu_mean_util_pct": 66.2,
+    "gpu_max_util_pct": 96,
+    "gpu_mem_max_mib": 4575,
+    "transfer_h2d_mib": 0.521,
+    "transfer_d2h_mib": 11.085,
+    "profile": {
+      "iter_total_wall_sec": 15.440,
+      "hfbdiag_driver_wall_sec": 5.828,
+      "gamdel_driver_wall_sec": 7.711,
+      "gamdel_gogny_total_wall_sec": 7.021,
+      "gogny_kernel_enqueue_wall_sec": 6.902,
+      "gogny_device_path_sec": 6.860292,
+      "phase2_gamma_device_sec": 6.330558,
+      "expect_driver_wall_sec": 1.802,
+      "local_pack_gpu_wall_sec": 0.504
+    },
+    "top_transfers": [
+      "D2H:densit.ro:1.0MiB/39x",
+      "D2H:densit.tau:1.0MiB/39x",
+      "D2H:densit.dro:1.0MiB/39x"
+    ]
+  },
+  "candidate_repeated_campaign": {
+    "root": "audit_runs/hfb335_pb208_composed_repeat2_20260507",
+    "command": "HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER=1 HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1 HFBTHO_HFB329_PHASE2_COMPACT=1 HFBTHO_HFB314_TIMING_PROFILE=1 /usr/bin/time -f 'HFB335_PB208_COMPOSED_REPEAT2_WALL_SEC %e' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case pb208_coul_exact --profile stable-core --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb335_pb208_composed_repeat2_20260507 --timeout-sec 1200 --sample-interval 1.0 --repeat 2",
+    "command_wall_sec": 40.67,
+    "env": [
+      "HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER=1",
+      "HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1",
+      "HFBTHO_HFB329_PHASE2_COMPACT=1",
+      "HFBTHO_HFB314_TIMING_PROFILE=1"
+    ],
+    "repeats": [
+      {
+        "index": 1,
+        "root": "audit_runs/hfb335_pb208_composed_repeat2_20260507/repeat_01",
+        "rows": "39/39",
+        "energy_diff": 0.0,
+        "elapsed_sec": 18.2,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 88.9,
+        "gpu_mean_util_pct": 63.0,
+        "gpu_max_util_pct": 88,
+        "gpu_mem_max_mib": 4575,
+        "transfer_h2d_mib": 0.521,
+        "transfer_d2h_mib": 0.619,
+        "profile": {
+          "iter_total_wall_sec": 14.523,
+          "hfbdiag_driver_wall_sec": 6.064,
+          "gamdel_driver_wall_sec": 6.746,
+          "gamdel_gogny_total_wall_sec": 6.092,
+          "gogny_kernel_enqueue_wall_sec": 5.979,
+          "gogny_device_path_sec": 5.882952,
+          "phase2_gamma_device_sec": 5.361252,
+          "expect_driver_wall_sec": 1.633,
+          "local_pack_gpu_wall_sec": 0.508,
+          "field_driver_wall_sec": 0.024
+        },
+        "notable_transfers": [
+          "D2H:hfbdiag.alast_last_bound_metadata:0.406MiB/117x",
+          "H2D:gamdel.brout_cpu_fallback:0.212MiB/1x",
+          "H2D:gamdel.brin_cpu_mix:0.212MiB/1x",
+          "D2H:gamdel.brout_no_mixing:0.212MiB/1x",
+          "H2D:gogny.phase2_compact.offsets:0.001MiB/1x",
+          "D2H:gogny.phase2_compact.counts:0.001MiB/1x"
+        ]
+      },
+      {
+        "index": 2,
+        "root": "audit_runs/hfb335_pb208_composed_repeat2_20260507/repeat_02",
+        "rows": "39/39",
+        "energy_diff": 0.0,
+        "elapsed_sec": 18.0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 83.3,
+        "gpu_mean_util_pct": 64.7,
+        "gpu_max_util_pct": 91,
+        "gpu_mem_max_mib": 4577,
+        "transfer_h2d_mib": 0.521,
+        "transfer_d2h_mib": 0.616,
+        "profile": {
+          "iter_total_wall_sec": 14.329,
+          "hfbdiag_driver_wall_sec": 5.813,
+          "gamdel_driver_wall_sec": 6.778,
+          "gamdel_gogny_total_wall_sec": 6.115,
+          "gogny_kernel_enqueue_wall_sec": 6.031,
+          "gogny_device_path_sec": 5.830579,
+          "phase2_gamma_device_sec": 5.306732,
+          "expect_driver_wall_sec": 1.632,
+          "local_pack_gpu_wall_sec": 0.506,
+          "field_driver_wall_sec": 0.032
+        },
+        "notable_transfers": [
+          "D2H:hfbdiag.alast_last_bound_metadata:0.403MiB/116x",
+          "H2D:gamdel.brout_cpu_fallback:0.212MiB/1x",
+          "H2D:gamdel.brin_cpu_mix:0.212MiB/1x",
+          "D2H:gamdel.brout_no_mixing:0.212MiB/1x",
+          "H2D:gogny.phase2_compact.offsets:0.001MiB/1x",
+          "D2H:gogny.phase2_compact.counts:0.001MiB/1x"
+        ]
+      }
+    ]
+  },
+  "promotion_gate": {
+    "output": "metadata/hfb335_pb208_composed_repeat2_gate_vs_current_default.tsv",
+    "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json promotion-gate --baseline-summary audit_runs/hfb335_pb208_default_current_accounting_20260507/suite_summary.tsv --candidate-summary audit_runs/hfb335_pb208_composed_repeat2_20260507/repeat_01/suite_summary.tsv --candidate-summary audit_runs/hfb335_pb208_composed_repeat2_20260507/repeat_02/suite_summary.tsv --case pb208_coul_exact --residency-policy d2h-reduction-total-nonregression --min-speedup 1.0 --min-timing-repeats 2 --output metadata/hfb335_pb208_composed_repeat2_gate_vs_current_default.tsv",
+    "exit_code": 1,
+    "decision": "reject",
+    "physics_gate": "pass",
+    "residency_gate": "pass",
+    "performance_gate": "pass",
+    "telemetry_gate": "pass",
+    "reference_gate": "pass",
+    "capability_gate": "fail",
+    "capability_failure_reason": "unpromotable_support_tier=branch-specific-gpu-audit-required",
+    "speedup": 1.072,
+    "candidate_run_count": 2,
+    "candidate_sec_values": [
+      18.2,
+      18.0
+    ],
+    "candidate_sec_median": 18.1,
+    "candidate_sec_best": 18.0,
+    "candidate_sec_worst": 18.2,
+    "baseline_transfer_mib": 11.606,
+    "candidate_transfer_mib": 1.140,
+    "direct_energy_diff": 0.0,
+    "final_observable_diff": 1.659828e-11,
+    "component_energy_diff": 0.0
+  },
+  "interpretation": {
+    "status": "accepted-branch-local-repeat-evidence",
+    "promotion": "no-default-promotion",
+    "hfb108_impact": "still-blocked",
+    "summary": "The composed HFB-334 Pb208 `icou=-4` candidate is now proven by the official repeat-runner workflow: two repeats are strict-row clean, final/component clean, transfer-light, sustained-GPU, and faster than the current same-source default. The gate rejection is the intended support-tier rejection, not a physics/performance/residency failure.",
+    "next_required_steps": [
+      "Decide the branch-local support-tier/coverage policy for Pb208-like `icou=-4` Coulomb-Gaussian promotion before any default claim.",
+      "If the remaining `counts/offsets` compact setup bridge is not acceptable as launch orchestration, design a graph or persistent-orchestration strategy instead of adding more CPU fallback paths.",
+      "Broaden the Coulomb-Gaussian matrix only after fresh CPU references, repeat gates, and no hot-loop density D2H are available for the added cases."
+    ]
+  }
+}

@@ -1,8 +1,14 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-334",
-  "updated_utc": "2026-05-07T05:22:02Z",
+  "latest_issue": "HFB-335",
+  "updated_utc": "2026-05-07T05:27:33Z",
+  "latest_hfb335_evidence": {
+    "metadata": "metadata/hfb335_pb208_composed_repeat2_gate.json",
+    "gate": "metadata/hfb335_pb208_composed_repeat2_gate_vs_current_default.tsv",
+    "classification": "HFB-335 records the official repeat-runner and promotion-gate result for the HFB-334 composed Pb208 Coulomb-Gaussian candidate.",
+    "summary": "HFB-335 makes no source change. It force rebuilt the HFB-334 source in `58.18 s`, recorded a current same-source default Pb208 `icou=-4` baseline under the HFB-334 transfer accounting, then ran the composed `HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER=1`, `HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1`, `HFBTHO_HFB329_PHASE2_COMPACT=1`, and `HFBTHO_HFB314_TIMING_PROFILE=1` path through `campaign --repeat 2`. The default baseline is strict-row clean (`39/39`, energy diff `0`) but transfer-heavy (`H2D/D2H=0.521/11.085 MiB`, density-family D2H over 39 iterations, elapsed `19.4 s`). The two composed repeats are strict-row clean (`39/39` both), final/component clean, sustained-GPU, low-D2H (`0.619,0.616 MiB`), and faster (`18.2,18.0 s`, median `18.1 s`). The standard gate passes physics, residency, performance, telemetry, and reference checks with speedup `1.072`, candidate transfer `1.140 MiB` versus baseline `11.606 MiB`, final-observable diff `1.659828e-11`, and component diff `0`, but rejects default promotion only because Pb208 `icou=-4` remains `branch-specific-gpu-audit-required`. HFB-108 remains blocked; this is accepted branch-local repeat evidence and the next decision is support-tier/coverage policy, not another density-D2H fix."
+  },
   "latest_hfb334_evidence": {
     "metadata": "metadata/hfb334_device_compact_setup.json",
     "classification": "HFB-334 removes the large HFB-329 compact setup `ib_zrls` D2H by building compact active-list counts and lists on device.",
