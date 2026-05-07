@@ -1,8 +1,14 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-339",
-  "updated_utc": "2026-05-07T06:08:00Z",
+  "latest_issue": "HFB-340",
+  "updated_utc": "2026-05-07T06:16:00Z",
+  "latest_hfb340_evidence": {
+    "metadata": "metadata/hfb340_cr50_icou_m4_broyden_shadow_exclusion.json",
+    "trajectory_compare": "metadata/hfb340_cr50_icou_m4_broyden_shadow_trajectory_compare.json",
+    "classification": "HFB-340 excludes GPU Broyden arithmetic/update mismatch as the first-split owner for Cr50 icou=-4.",
+    "summary": "HFB-340 makes no source or planner change. It force rebuilds HFB-339 source (`82.96 s`) and uses the existing default-off `HFBTHO_GOGNY_BROYDEN_SHADOW=1` harness at iteration 27, where HFB-339 localized the first `xmix` split. The stable-core shadow run and the HFB-336 candidate shadow run both remain final-observable clean to printed precision and both still first split from CPU at row index 27 in `xmix`. On the same device-resident `brout/brin` inputs, CPU-shadow Broyden and GPU Broyden agree to roundoff: stable max post-update `brin` delta `9.843449e-22` with `cpu_si=gpu_si=8.610137e-09`, and HFB-336 max delta `8.567110e-21` with `cpu_si=gpu_si=8.620532e-09`. This rejects the hypothesis that the GPU Broyden update kernel is the first-split owner. The runs are localization-only, not promotion evidence: shadow copies are not transfer-audited and the hook changes the observed tail to `38/45`. HFB-336 remains rejected, stable-core is unchanged, and HFB-108 stays blocked. Next work should trace the upstream device residual inputs entering Broyden around iterations 26-28."
+  },
   "latest_hfb339_evidence": {
     "metadata": "metadata/hfb339_cr50_icou_m4_fixed_point_trace.json",
     "existing_roots_trajectory_compare": "metadata/hfb339_cr50_icou_m4_iteration_trajectory_compare.json",

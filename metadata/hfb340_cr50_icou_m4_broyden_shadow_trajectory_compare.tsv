@@ -1,0 +1,3 @@
+baseline	candidate	baseline_rows	candidate_rows	common_rows	matching_prefix_rows	first_iteration_mismatch_row	first_mix_mismatch_row	first_value_mismatch_row	first_value_mismatch_column	first_value_mismatch_abs	max_abs_diff	max_abs_diff_column	max_abs_diff_row	baseline_tail	candidate_tail
+cpu	stable_shadow	45	38	38	27	37	37	27	xmix	0.01999999999999999	0.05000000000000002	xmix	35	37B,38B,39B,40B,41B,42B,43B,43N	30B,31B,32B,33B,34B,35B,36B,36N
+cpu	hfb336_shadow	45	38	38	27	37	37	27	xmix	0.01999999999999999	0.05000000000000002	xmix	35	37B,38B,39B,40B,41B,42B,43B,43N	30B,31B,32B,33B,34B,35B,36B,36N

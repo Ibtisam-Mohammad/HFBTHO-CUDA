@@ -1,0 +1,81 @@
+{
+  "baseline": "cpu",
+  "pairs": [
+    {
+      "baseline": "cpu",
+      "baseline_rows": 45,
+      "baseline_tail": "37B,38B,39B,40B,41B,42B,43B,43N",
+      "candidate": "stable_shadow",
+      "candidate_rows": 38,
+      "candidate_tail": "30B,31B,32B,33B,34B,35B,36B,36N",
+      "common_rows": 38,
+      "first_iteration_mismatch_row": 37,
+      "first_mix_mismatch_row": 37,
+      "first_value_mismatch_abs": 0.01999999999999999,
+      "first_value_mismatch_column": "xmix",
+      "first_value_mismatch_row": 27,
+      "matching_prefix_rows": 27,
+      "max_abs_diff": 0.05000000000000002,
+      "max_abs_diff_column": "xmix",
+      "max_abs_diff_row": 35
+    },
+    {
+      "baseline": "cpu",
+      "baseline_rows": 45,
+      "baseline_tail": "37B,38B,39B,40B,41B,42B,43B,43N",
+      "candidate": "hfb336_shadow",
+      "candidate_rows": 38,
+      "candidate_tail": "30B,31B,32B,33B,34B,35B,36B,36N",
+      "common_rows": 38,
+      "first_iteration_mismatch_row": 37,
+      "first_mix_mismatch_row": 37,
+      "first_value_mismatch_abs": 0.01999999999999999,
+      "first_value_mismatch_column": "xmix",
+      "first_value_mismatch_row": 27,
+      "matching_prefix_rows": 27,
+      "max_abs_diff": 0.05000000000000002,
+      "max_abs_diff_column": "xmix",
+      "max_abs_diff_row": 35
+    }
+  ],
+  "runs": [
+    {
+      "converged_after": 43,
+      "converged_si": 8e-10,
+      "final_etot": -441.183151,
+      "final_iteration": 43,
+      "final_mix": "N",
+      "final_si": 0.0,
+      "final_xmix": 0.22,
+      "label": "cpu",
+      "path": "audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny/cr50_d1s_n08_icou_m4/thoout.dat",
+      "rows": 45
+    },
+    {
+      "converged_after": 36,
+      "converged_si": 9e-10,
+      "final_etot": -441.18315,
+      "final_iteration": 36,
+      "final_mix": "N",
+      "final_si": 0.0,
+      "final_xmix": 0.24,
+      "label": "stable_shadow",
+      "path": "audit_runs/hfb340_cr50_icou_m4_stable_broyden_shadow_iter27_20260507/gpu-audit/cr50_d1s_n08_icou_m4/thoout.dat",
+      "rows": 38
+    },
+    {
+      "converged_after": 36,
+      "converged_si": 6e-10,
+      "final_etot": -441.18315,
+      "final_iteration": 36,
+      "final_mix": "N",
+      "final_si": 0.0,
+      "final_xmix": 0.24,
+      "label": "hfb336_shadow",
+      "path": "audit_runs/hfb340_cr50_icou_m4_hfb336_broyden_shadow_iter27_20260507/gpu-audit/cr50_d1s_n08_icou_m4/thoout.dat",
+      "rows": 38
+    }
+  ],
+  "schema_version": 1,
+  "tolerance": 5e-07
+}

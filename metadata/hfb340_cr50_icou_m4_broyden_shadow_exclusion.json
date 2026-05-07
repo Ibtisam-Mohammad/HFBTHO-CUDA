@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-340",
+  "updated_utc": "2026-05-07T06:16:00Z",
+  "classification": "gpu-broyden-numerics-excluded-for-cr50-icou-m4-first-xmix-split",
+  "question": "Is the Cr50 D1S N=8 icou=-4 first xmix split caused by a GPU Broyden arithmetic/update mismatch?",
+  "answer": "No for the tested first-split iteration. The existing CPU-shadow Broyden harness, run on the same device-resident brout/brin inputs at iteration 27, agrees with the GPU Broyden update to roundoff in both stable-core and HFB-336 candidate runs. The near-floor residual that drives the xmix reset is therefore already present in the device residual inputs; the next owner is upstream residual production/trajectory feeding Broyden, not the Broyden update kernel itself.",
+  "source_change": {
+    "status": "none",
+    "summary": "HFB-340 uses the existing default-off `HFBTHO_GOGNY_BROYDEN_SHADOW` harness plus the HFB-339 row comparator. No solver behavior, planner default, or campaign profile is changed."
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'HFB340_FORCE_REBUILD_WALL_SEC %e' make -C code/src all USE_GPU=1 -B",
+    "wall_sec": 82.96,
+    "status": "pass",
+    "warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "runs": {
+    "stable_core_shadow_iter27": {
+      "command": "HFBTHO_GOGNY_BROYDEN_SHADOW=1 HFBTHO_GOGNY_BROYDEN_ITER=27 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=24 HFBTHO_GOGNY_XMIX_TRACE_END=29 /usr/bin/time -f 'HFB340_STABLE_BROYDEN_SHADOW_ITER27_WALL_SEC %e' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_m4 --profile stable-core --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb340_cr50_icou_m4_stable_broyden_shadow_iter27_20260507 --timeout-sec 600 --sample-interval 1.0",
+      "root": "audit_runs/hfb340_cr50_icou_m4_stable_broyden_shadow_iter27_20260507",
+      "wall_sec": 12.08,
+      "elapsed_sec": 9.8,
+      "rows": "38/45",
+      "row_status": 1,
+      "energy_diff": 1e-06,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.173,
+      "d2h_mib": 10.253,
+      "top_transfer": "D2H:densit.ro/tau/dro repeated 38x; shadow D2H is diagnostic and not transfer-audited",
+      "shadow_result_iter27": {
+        "max_abs_brin_delta": 9.843449e-22,
+        "max_abs_brin_delta_idx": 2216,
+        "cpu_si": 8.610137e-09,
+        "gpu_si": 8.610137e-09,
+        "cpu_mix": "B",
+        "gpu_mix": "B"
+      },
+      "xmix_iter27": {
+        "decision": "reset",
+        "dev_idx": 326,
+        "dev_si": 8.6101366036928084e-09,
+        "siold": 2.2732411508741279e-09,
+        "xmix_before": 0.2,
+        "xmix_after": 0.2
+      }
+    },
+    "hfb336_candidate_shadow_iter27": {
+      "command": "HFBTHO_GOGNY_BROYDEN_SHADOW=1 HFBTHO_GOGNY_BROYDEN_ITER=27 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=24 HFBTHO_GOGNY_XMIX_TRACE_END=29 /usr/bin/time -f 'HFB340_HFB336_BROYDEN_SHADOW_ITER27_WALL_SEC %e' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_m4 --profile icou-m4-coulgauss-resident-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb340_cr50_icou_m4_hfb336_broyden_shadow_iter27_20260507 --timeout-sec 600 --sample-interval 1.0",
+      "root": "audit_runs/hfb340_cr50_icou_m4_hfb336_broyden_shadow_iter27_20260507",
+      "wall_sec": 13.7,
+      "elapsed_sec": 11.3,
+      "rows": "38/45",
+      "row_status": 1,
+      "energy_diff": 1e-06,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.173,
+      "d2h_mib": 0.049,
+      "top_profile": [
+        "hfb314_iter_total_wall:9.384s/37x",
+        "hfb314_hfbdiag_solve_device:6.990s/534x",
+        "hfb314_hfbdiag_driver_wall:6.944s/37x"
+      ],
+      "shadow_result_iter27": {
+        "max_abs_brin_delta": 8.567110e-21,
+        "max_abs_brin_delta_idx": 2216,
+        "cpu_si": 8.620532e-09,
+        "gpu_si": 8.620532e-09,
+        "cpu_mix": "B",
+        "gpu_mix": "B"
+      },
+      "xmix_iter27": {
+        "decision": "reset",
+        "dev_idx": 326,
+        "dev_si": 8.6205318439169787e-09,
+        "siold": 2.2739135019378409e-09,
+        "xmix_before": 0.2,
+        "xmix_after": 0.2
+      }
+    }
+  },
+  "trajectory_comparison": {
+    "json": "metadata/hfb340_cr50_icou_m4_broyden_shadow_trajectory_compare.json",
+    "tsv": "metadata/hfb340_cr50_icou_m4_broyden_shadow_trajectory_compare.tsv",
+    "summary": "Both shadowed GPU runs still match the rebuilt CPU reference for 27 rows and first split at row index 27 in `xmix`. The shadow runs converge at 36N (`38/45`) rather than the non-shadow HFB-338/HFB-339 candidate tails, so this evidence is localization-only and cannot be used for promotion timing or row-tail acceptance."
+  },
+  "final_observable_comparison": {
+    "command": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny/cr50_d1s_n08_icou_m4/thoout.dat --run stable_shadow=audit_runs/hfb340_cr50_icou_m4_stable_broyden_shadow_iter27_20260507/gpu-audit/cr50_d1s_n08_icou_m4/thoout.dat --run hfb336_shadow=audit_runs/hfb340_cr50_icou_m4_hfb336_broyden_shadow_iter27_20260507/gpu-audit/cr50_d1s_n08_icou_m4/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 1e-06,
+    "interpretation": "Final printed observables remain clean enough to keep the focus on trajectory, but strict-row failure remains decisive."
+  },
+  "decision": {
+    "status": "accepted-localization-evidence-no-promotion",
+    "hfb108_impact": "still-blocked",
+    "stable_core_change": "none",
+    "hfb336_candidate": "still-rejected",
+    "rejected_hypothesis": "GPU Broyden arithmetic/update mismatch is the first-split owner for Cr50 icou=-4.",
+    "next_required_step": "Trace or shadow the upstream device residual inputs before Broyden at the xmix-selected indices, especially the brout producer path and device residual vector entering `gpu_broyden_update` around iterations 26-28. Do not relax strict-row policy and do not add a CPU fallback."
+  },
+  "caveats": [
+    "`HFBTHO_GOGNY_BROYDEN_SHADOW` performs diagnostic device-to-host copies that are not transfer-audited, so these runs are not residency/performance promotion evidence.",
+    "The shadow runs changed the observed tail to `38/45`, confirming that this hook is localization-only even though the first split remains stable."
+  ]
+}
