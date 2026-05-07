@@ -134,6 +134,13 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("'dev_brin_pre='", solver)
         self.assertIn("'dev_residual_check='", solver)
 
+    def test_hfb342_phase2_deterministic_probe_is_default_off_gpu_resident(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2", kernels)
+        self.assertIn("hfb342_phase2_deterministic_enabled", kernels)
+        self.assertIn("k_phase2_gamma_deterministic", kernels)
+        self.assertIn("k_phase2_gamma<<<", kernels)
+
 
 if __name__ == "__main__":
     unittest.main()

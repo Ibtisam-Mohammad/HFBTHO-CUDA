@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-342",
+  "updated_utc": "2026-05-07T06:41:00Z",
+  "question": "Does replacing the Cr50 icou=-4 GPU phase2 atomic accumulation with GPU-resident CPU-order per-pair summation remove the first near-floor xmix split?",
+  "classification": "Cr50 icou=-4 row-tail blocker is not repaired by deterministic GPU phase2 summation; phase1 Zrho/input-transaction atomics remain the next owner.",
+  "source_change": {
+    "status": "default-off diagnostic-only",
+    "switch": "HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2",
+    "files": [
+      "code/src/hfbtho_gpu_kernels.cu",
+      "tools/gogny_solver_env_policy.json",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "summary": "Adds a validation-only GPU-resident phase2 producer that assigns one CUDA thread to each active (ita,itc) target pair and sums Gaussian/Coulomb contributions in CPU loop order before writing gamma/delta/Coulomb fields. Default behavior and central planner output are unchanged."
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'HFB342_DET_PHASE2_BUILD_WALL_SEC %e' make -C code/src all USE_GPU=1 -B",
+    "status": "pass",
+    "wall_sec": 61.27,
+    "warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "run": {
+    "command": "HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2=1 HFBTHO_GOGNY_XMIX_TRACE=1 HFBTHO_GOGNY_XMIX_TRACE_START=24 HFBTHO_GOGNY_XMIX_TRACE_END=29 /usr/bin/time -f 'HFB342_DET_PHASE2_XMIX_WALL_SEC %e' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_m4 --profile icou-m4-coulgauss-resident-candidate --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb342_cr50_icou_m4_det_phase2_xmix_20260507 --timeout-sec 600 --sample-interval 1.0",
+    "root": "audit_runs/hfb342_cr50_icou_m4_det_phase2_xmix_20260507",
+    "status": "ended_without_errors",
+    "elapsed_sec": 22.9,
+    "wall_sec": 29.32,
+    "energy_diff": 0.0,
+    "rows": "57/45",
+    "row_status": 1,
+    "gpu_shape": "sustained",
+    "gpu_samples": 22,
+    "gpu_active10_pct": 95.5,
+    "gpu_max_util_pct": 83.0,
+    "gpu_max_mem_mib": 3977,
+    "h2d_mib": 0.181,
+    "d2h_mib": 0.049,
+    "top_profile": [
+      "hfb314_iter_total_wall:21.297s/56x",
+      "hfb314_hfbdiag_driver_wall:12.900s/56x",
+      "hfb314_hfbdiag_solve_device:11.991s/878x",
+      "hfb318_gogny_phase2_gamma_device:5.269499s/56x"
+    ],
+    "top_transfer": [
+      "H2D:gamdel.brout_cpu_fallback:0.0MiB/1x",
+      "H2D:gamdel.brin_cpu_mix:0.0MiB/1x",
+      "D2H:gamdel.brout_no_mixing:0.0MiB/1x"
+    ]
+  },
+  "xmix_trace": {
+    "interpretation": "The deterministic phase2 producer preserves the same first split signature as HFB-341: CPU and candidate share a 27-row prefix, then device-authoritative xmix resets at iteration 27 because idx=326 rises to the near-floor maximum residual. Therefore phase2 atomic accumulation is not sufficient to explain or repair the first split.",
+    "rows": [
+      {
+        "iter": 24,
+        "decision": "reset",
+        "dev_idx": 1,
+        "dev_residual": -1.2794906467661349e-08,
+        "siold": 4.051717183983783e-09,
+        "xmix_before": 0.2,
+        "xmix_after": 0.2
+      },
+      {
+        "iter": 25,
+        "decision": "increase",
+        "dev_idx": 1018,
+        "dev_residual": -2.1497461588637634e-09,
+        "siold": 1.2794906467661349e-08,
+        "xmix_before": 0.2,
+        "xmix_after": 0.22000000000000003
+      },
+      {
+        "iter": 26,
+        "decision": "reset",
+        "dev_idx": 1018,
+        "dev_residual": -2.275281296704179e-09,
+        "siold": 2.1497461588637634e-09,
+        "xmix_before": 0.22000000000000003,
+        "xmix_after": 0.2
+      },
+      {
+        "iter": 27,
+        "decision": "reset",
+        "dev_idx": 326,
+        "dev_brout_pre": -38.677048164585557,
+        "dev_brin_pre": -38.677048155924673,
+        "dev_residual": -8.660883565880795e-09,
+        "siold": 2.275281296704179e-09,
+        "xmix_before": 0.2,
+        "xmix_after": 0.2
+      },
+      {
+        "iter": 28,
+        "decision": "increase",
+        "dev_idx": 6,
+        "dev_residual": 2.9485960340025485e-09,
+        "siold": 8.660883565880795e-09,
+        "xmix_before": 0.2,
+        "xmix_after": 0.22000000000000003
+      },
+      {
+        "iter": 29,
+        "decision": "reset",
+        "dev_idx": 328,
+        "dev_residual": 8.786962268914067e-09,
+        "siold": 2.9485960340025485e-09,
+        "xmix_before": 0.22000000000000003,
+        "xmix_after": 0.2
+      }
+    ]
+  },
+  "row_comparison": {
+    "json": "metadata/hfb342_cr50_icou_m4_det_phase2_rows.json",
+    "tsv": "metadata/hfb342_cr50_icou_m4_det_phase2_rows.tsv",
+    "summary": "CPU and deterministic-phase2 candidate share 27 matching rows. The first value mismatch is xmix at row index 27 with absolute difference 0.02; candidate tail is 55N versus CPU 43N."
+  },
+  "final_observable_comparison": {
+    "command": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny/cr50_d1s_n08_icou_m4/thoout.dat --run det_phase2=audit_runs/hfb342_cr50_icou_m4_det_phase2_xmix_20260507/gpu-audit/cr50_d1s_n08_icou_m4/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 1e-06,
+    "interpretation": "Final printed observables/components remain clean; strict row/tail and speed remain rejected."
+  },
+  "decision": {
+    "accepted": true,
+    "promotion": "none",
+    "hfb108_impact": "still-blocked",
+    "hfb336_candidate": "still-rejected",
+    "rejected_hypothesis": "Phase2 gamma/delta/Coulomb atomic accumulation order alone owns the Cr50 icou=-4 first xmix split.",
+    "next_required_step": "Implement or trace a bounded GPU-resident deterministic phase1 Zrho producer, or add a targeted Zrho contribution shadow for idx=326 at iteration 27, before changing xmix/row policy or adding CPU fallbacks."
+  }
+}

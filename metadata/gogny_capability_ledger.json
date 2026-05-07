@@ -1,8 +1,14 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-341",
-  "updated_utc": "2026-05-07T06:24:11Z",
+  "latest_issue": "HFB-342",
+  "updated_utc": "2026-05-07T06:41:00Z",
+  "latest_hfb342_evidence": {
+    "metadata": "metadata/hfb342_cr50_icou_m4_deterministic_phase2_rejection.json",
+    "trajectory_compare": "metadata/hfb342_cr50_icou_m4_det_phase2_rows.json",
+    "classification": "HFB-342 rejects deterministic GPU phase2 summation as a complete repair for the Cr50 icou=-4 first xmix split.",
+    "summary": "HFB-342 adds default-off `HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2=1`, a GPU-resident diagnostic producer that replaces phase2 atomic accumulation with one thread per active `(ita,itc)` target pair and CPU-order Gaussian/Coulomb summation. Default behavior and planner output are unchanged. A forced GPU build passes in `61.27 s` with only known CUDA unused-variable warnings. The serialized Cr50 D1S `icou=-4` HFB-336 candidate with deterministic phase2 is solver-clean, final-observable clean to printed precision (`overall_max_abs_diff_vs_cpu=1e-6`), low-D2H (`H2D/D2H=0.181/0.049 MiB`), and sustained-GPU, but remains strict-row rejected (`57/45`) and slower (`29.32 s` wall). The xmix trace preserves the HFB-341 first-split signature: CPU and candidate share a 27-row prefix, then iteration 27 resets at device lane `idx=326` with `dev_brout_pre=-38.677048164585557`, `dev_brin_pre=-38.677048155924673`, and residual `-8.660883565880795e-09`. This rejects phase2 atomic order alone as the owner. HFB-336 remains rejected, HFB-108 remains blocked, and the next target is a bounded deterministic/trace owner for phase1 `Zrho` or the upstream `Zrho` contribution transaction at idx326/iteration27."
+  },
   "latest_hfb341_evidence": {
     "metadata": "metadata/hfb341_cr50_icou_m4_broyden_entry_pair_trace.json",
     "xmix_pair_trace": "metadata/hfb341_cr50_icou_m4_xmix_pair_trace.tsv",

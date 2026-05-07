@@ -104,6 +104,11 @@
       "note": "Compound Coulomb-Gaussian icou=-4 validation control that enables the proven HFB-311 expect, HFB-312 field, and HFB-329 compact phase2 combination together; HFB-311 alone remains rejected-no-go."
     },
     {
+      "pattern": "^HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2$",
+      "status": "validation-opt-in",
+      "note": "Default-off GPU-resident deterministic phase2 producer probe that replaces phase2 atomic accumulation with CPU-order per-pair summation for row-tail localization; not promotion evidence by itself."
+    },
+    {
       "pattern": "^HFBTHO_HFB113_SMALL_GOGNY_EXPECT$",
       "status": "rejected-no-go",
       "note": "Small-D1S expect takeover reduced transfers but produced wrong finite-range physics."
