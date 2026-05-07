@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-320",
-  "updated_utc": "2026-05-07T03:47:25Z",
+  "latest_issue": "HFB-321",
+  "updated_utc": "2026-05-07T03:51:26Z",
+  "latest_hfb321_evidence": {
+    "metadata": "metadata/hfb321_rejected_phase2_local_accumulation.json",
+    "classification": "HFB-321 rejects simple per-thread local accumulation for phase2 because it preserves strict rows but worsens phase2 timing.",
+    "summary": "HFB-321 tested, then reverted before commit, a real atomic-pressure change in `k_phase2_gamma`: each thread accumulated neutron/proton direct, exchange, and pairing increments locally across the rb/rd/ob loops and issued final atomics only once per output element. The probe build passed in `4.99 s` with the known CUDA unused-variable warning. Cr50 icou=-5 stayed strict-row clean (`29/29`, energy diff `0`, sustained GPU) but slowed to `8.7 s`, with phase2 `0.574268 -> 0.611229 s` versus HFB-318. Pb208 pure default stayed strict-row clean (`39/39`, energy diff `0`, sustained GPU) but slowed from HFB-318's `19.2 s` to `20.4 s`, with phase2 `6.189429 -> 6.857039 s`, device path `6.717759 -> 7.406854 s`, kernel enqueue `6.961 -> 7.460 s`, and gamdel/Gogny total `7.050 -> 7.579 s`. The accepted HFB-318 source was restored and rebuilt in `4.53 s`. This is rejected no-code evidence: fewer atomics by per-thread scalar accumulation is not enough and likely worsens register pressure/scheduling. Future atomic work should use coarser output-tile ownership, block reductions, valid-pair precomputation, or a more substantial traversal redesign."
+  },
   "latest_hfb320_evidence": {
     "metadata": "metadata/hfb320_rejected_phase2_alias_cleanup.json",
     "classification": "HFB-320 rejects phase2 const/restrict alias cleanup and duplicate z-load removal because it preserves physics but does not beat the HFB-318 phase2 baseline.",
