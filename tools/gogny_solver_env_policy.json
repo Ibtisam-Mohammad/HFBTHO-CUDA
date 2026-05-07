@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "scope": "Pattern policy for HFBTHO environment variables consumed by solver source getenv/Get_Environment_Variable/helper calls. This complements tools/gogny_env_switch_registry.json, which covers central campaign-emitted switches.",
+  "status_definitions": {
+    "production-or-runner-mode": "Supported runner-mode or production-control switch; publication claims still require capability and promotion gates.",
+    "cpu-reference-control": "Switch used to force CPU-reference behavior.",
+    "audit-telemetry": "Telemetry, transfer, trace, or shadow-comparison switch.",
+    "validation-opt-in": "Default-off validation or branch-local diagnostic probe.",
+    "unsafe-probe": "Explicit unsafe/default-off probe that must never be treated as promotion evidence by itself.",
+    "rejected-no-go": "Classified no-go or obsolete experiment that central campaigns must not emit.",
+    "promoted-branch-limited": "Part of the HFB-302/HFB-303 small-D1S icou=2 promoted branch-limited chain.",
+    "golden-diagnostic": "Golden-output or metadata-shadow diagnostic switch."
+  },
+  "patterns": [
+    {
+      "pattern": "^HFBTHO_GPU_(TRANSFER_AUDIT|STAGE_ERROR_TRACE|LAUNCH_GAP_TRACE)$",
+      "status": "audit-telemetry",
+      "note": "GPU transfer, launch-gap, and stage-error telemetry."
+    },
+    {
+      "pattern": "^HFBTHO_GOGNY_RESIDENCY_TRACE$",
+      "status": "audit-telemetry",
+      "note": "Common Gogny residency telemetry."
+    },
+    {
+      "pattern": "^HFBTHO_(RKAK_DEVICE_BUILD|GOGNY_GPU_BROYDEN|DENSIT_GPU_LARGE|HFBDIAG_GPU|HFBDIAG_GPU_LARGE|HFBDIAG_GPU_LARGE_DEVICE_QP|BRPACK_GPU_LARGE|EXPECT_SKIP_ITER_J|GOGNY_LARGE_GPU_EXPECT|GOGNY_LARGE_FINAL_EXPECT)$",
+      "status": "production-or-runner-mode",
+      "note": "Runner-mode GPU ownership controls."
+    },
+    {
+      "pattern": "^HFBTHO_(FORCE_CPU_DENSIT|EXPECT_GPU_TAKEOVER|GOGNY_GPU)$",
+      "status": "cpu-reference-control",
+      "note": "CPU-reference mode and global GPU/CPU path controls."
+    },
+    {
+      "pattern": "^HFBTHO_(HFBDIAG_TRACE|EXPECT_SHADOW|BRPACK_SHADOW|BRPACK_ITER|GOGNY_GPU_SHADOW|GOGNY_GPU_SHADOW_ITER|GOGNY_FIELD_SHADOW|GOGNY_FIELD_ITER|GOGNY_BROYDEN_SHADOW|GOGNY_BROYDEN_ITER|DEBUG_GOGNY_SUMS)$",
+      "status": "audit-telemetry",
+      "note": "Generic HFBdiag/expect/brpack/Gogny shadow and debug traces."
+    },
+    {
+      "pattern": "^HFBTHO_GOGNY_GPU_SYNC_DEBUG(_ITER)?$",
+      "status": "audit-telemetry",
+      "note": "CUDA sync debug tracing."
+    },
+    {
+      "pattern": "^HFBTHO_HFBDIAG_BATCH_(STREAMS|QUEUE_ALL|QUEUE_BALANCE)$",
+      "status": "validation-opt-in",
+      "note": "Reviewed stream4/queue-balance candidate controls; not stable-core defaults."
+    },
+    {
+      "pattern": "^HFBTHO_(HFBDIAG_SKIP_ZERO_MATRIX|HFBDIAG_BATCH_QUEUE_HEAVY_FIRST|HFBDIAG_BATCH_GLOBAL_BUILD|LAST_BOUND_DEVICE_SELECT|LAST_BOUND_DEVICE_NTH)$",
+      "status": "rejected-no-go",
+      "note": "Rejected isolated speed experiments or no-go last-bound selectors."
+    },
+    {
+      "pattern": "^HFBTHO_GOGNY_LARGE_(GPU_FIELD|GPU_FIELD_UNSTABLE_OK|MIRROR_NONE_UNSTABLE_OK)$",
+      "status": "validation-opt-in",
+      "note": "Large-field/mirror-none branch-local candidate controls."
+    },
+    {
+      "pattern": "^HFBTHO_HFB286_ICOUP2_EXPECT_RO_MIRROR$",
+      "status": "rejected-no-go",
+      "note": "HFB-286 ro-only mirror probe was rejected and fail-closed."
+    },
+    {
+      "pattern": "^HFBTHO_HFB(286|288|289|290|291|294|295|298|300)_ICOUP2_[A-Z0-9_]+$",
+      "status": "promoted-branch-limited",
+      "note": "Small-D1S icou=2 branch-limited promoted chain or its required telemetry companion."
+    },
+    {
+      "pattern": "^HFBTHO_HFB(287|293)_ICOUP2_[A-Z0-9_]+$",
+      "status": "validation-opt-in",
+      "note": "Positive-Coulomb icou=2 shadow/validation probes."
+    },
+    {
+      "pattern": "^HFBTHO_HFB113_SMALL_GOGNY_EXPECT$",
+      "status": "rejected-no-go",
+      "note": "Small-D1S expect takeover reduced transfers but produced wrong finite-range physics."
+    },
+    {
+      "pattern": "^HFBTHO_HFB106_D1(N|P)?_(DEVICE_FIELD|EXPECT_TRACE)$",
+      "status": "validation-opt-in",
+      "note": "Non-D1S force-family validation probes."
+    },
+    {
+      "pattern": "^HFBTHO_READ_WEL_(BROYDEN_TRACE(_START|_END)?|UPSTREAM_TRACE(_START|_END)?|FEEDBACK_TRACE(_START|_END)?|FULL_DEVICE_LOOP|DEVICE_BROYDEN_(CPU_NORM|CPU_NUMERICS|DEBUG_BRIDGE))$",
+      "status": "validation-opt-in",
+      "note": "READ/WEL localization and debug-bridge probes."
+    },
+    {
+      "pattern": "^HFBTHO_GOGNY_READ_WEL_(SHADOW|DEVICE_FIELD|DEVICE_BROYDEN)$",
+      "status": "validation-opt-in",
+      "note": "READ/WEL shadow/device-field/device-Broyden opt-ins; not promoted."
+    },
+    {
+      "pattern": "^HFBTHO_RKAK_(GOLDEN_(MODE|PATH|ITER|IT|IB)|SHADOW_ALL|GPU_TAKEOVER)$",
+      "status": "golden-diagnostic",
+      "note": "rk/ak golden and takeover diagnostics."
+    },
+    {
+      "pattern": "^HFBTHO_THERMAL_RKAK_[A-Z0-9_]+$",
+      "status": "validation-opt-in",
+      "note": "Finite-temperature rk/ak validation probes."
+    },
+    {
+      "pattern": "^HFBTHO_QPVEC_[A-Z0-9_]+$",
+      "status": "golden-diagnostic",
+      "note": "QP-vector shadow and device-sync diagnostics."
+    },
+    {
+      "pattern": "^HFBTHO_METADATA_RKAK_[A-Z0-9_]+$",
+      "status": "golden-diagnostic",
+      "note": "Metadata rk/ak shadow diagnostics."
+    },
+    {
+      "pattern": "^HFBTHO_BLOCK_GOLDEN_[A-Z0-9_]+$",
+      "status": "golden-diagnostic",
+      "note": "Blocking golden-output diagnostics."
+    },
+    {
+      "pattern": "^HFBTHO_BLOCK_GPU_(COMPARE|TAKEOVER)$",
+      "status": "validation-opt-in",
+      "note": "Blocking GPU compare/takeover probes."
+    },
+    {
+      "pattern": "^HFBTHO_BLOCK_HFBDIAG_GPU$",
+      "status": "validation-opt-in",
+      "note": "Blocking HFBdiag GPU opt-in."
+    },
+    {
+      "pattern": "^HFBTHO_BLOCK_HFBDIAG_WEL_(DEVICE_UNSAFE|DEVICE_[A-Z0-9_]+|BRIN_(PROTON_)?(PRE_BROYDEN_)?RESTORE|ALAMBDA_AGGREGATE_SYNC|RESIDUAL_MAP|SELECTED_ORACLE)$",
+      "status": "unsafe-probe",
+      "note": "WEL-backed blocking ownership probes and restore/oracle experiments remain unsafe or rejected for promotion."
+    },
+    {
+      "pattern": "^HFBTHO_BLOCK_HFBDIAG_WEL_[A-Z0-9_]+(TRACE|TRACE_START|TRACE_END|TRACE_IDX|STORE|SCALAR|SOURCE|COHERENT|RAYLEIGH|METADATA|ALAST|ALAMBDA|SELECTED_PN|SELECTED_PN_SUMS|BUFFER_OWNER|GUARD|GUARD_MIN_ITER)$",
+      "status": "audit-telemetry",
+      "note": "WEL-backed blocking trace, scalar, selected-state, and stop-policy diagnostics."
+    },
+    {
+      "pattern": "^HFBTHO_BLOCK_HFBDIAG_WEL_(TRACE|PROTON_METADATA_ONLY|BRIN_(PRE_HFBDIAG_SYNC|CPU_ENTRY_SYNC)|SELECTED_SCALAR_(CPU_SHADOW|ALAMBDA_REFINE))$",
+      "status": "audit-telemetry",
+      "note": "Additional WEL-backed blocking bridge and selected-scalar diagnostics."
+    },
+    {
+      "pattern": "^HFBTHO_GOGNY_DENSIT_POINT_TRACE(_START|_END)?$",
+      "status": "audit-telemetry",
+      "note": "Density point trace controls."
+    },
+    {
+      "pattern": "^HFBTHO_GOGNY_DENSITY_POINT_IHLI$",
+      "status": "audit-telemetry",
+      "note": "Density point trace mesh index."
+    },
+    {
+      "pattern": "^HFBTHO_GOGNY_(XMIX_TRACE(_START|_END)?|FIXED_POINT_[A-Z0-9_]+|RESIDUAL_POINT_[A-Z0-9_]+|QP_[A-Z0-9_]+)$",
+      "status": "audit-telemetry",
+      "note": "Small-D1S fixed-point, residual, QP, and xmix localization traces."
+    }
+  ]
+}

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-305",
-  "updated_utc": "2026-05-07T04:10:00Z",
+  "latest_issue": "HFB-306",
+  "updated_utc": "2026-05-07T04:35:00Z",
+  "latest_hfb306_evidence": {
+    "metadata": "metadata/hfb306_solver_env_policy_guard.json",
+    "classification": "Solver-facing HFBTHO environment switches consumed by source getenv/Get_Environment_Variable/helper calls are now covered by a pattern policy and regression test, closing the one-off debug-probe labeling gap left after HFB-305.",
+    "summary": "HFB-306 adds `tools/gogny_solver_env_policy.json` and `tools/test_gogny_solver_env_policy.py`. The test extracts HFBTHO env names from `code/src/*.f90` and `code/src/*.cu` consumers (`Get_Environment_Variable`, `load_rkak_golden_*_env`, `getenv`, and READ/WEL C++ env helpers) and verifies all 222 extracted solver-facing names have policy labels. The policy labels production/runner, CPU-reference, audit-telemetry, validation-opt-in, unsafe-probe, rejected-no-go, promoted-branch-limited, and golden-diagnostic families. It also verifies every HFB-305 campaign-registry switch is covered, known no-go switches are labeled `rejected-no-go`, and WEL-backed blocking device/restore/oracle families are labeled `unsafe-probe`. This is publication/handoff governance only: no debug code is removed, no default behavior changes, no new GPU promotion or speedup is claimed, and HFB-108 remains blocked."
+  },
   "latest_hfb305_evidence": {
     "metadata": "metadata/hfb305_env_switch_registry_guard.json",
     "classification": "Campaign-runner and campaign-profile environment switches are now machine-labeled so rejected experiments cannot be silently reintroduced into default or candidate Gogny campaign planning.",
@@ -1565,6 +1570,7 @@
     "Do not dispatch a publication full-suite promotion campaign while the planner still resolves most cases to fallback-expected tiers or coverage has missing strict Gogny targets.",
     "Do not schedule a speedup/promotion issue from a fallback-boundary, shadow-debug, or rejected capability entry.",
     "Every campaign-runner or campaign-profile HFBTHO environment switch emitted by `tools/gogny_truth_set.py` must be registered in `tools/gogny_env_switch_registry.json`; rejected-no-go switches must not be emitted by runner modes or central profiles.",
+    "Every solver-facing HFBTHO environment switch consumed through source env calls/helpers must match `tools/gogny_solver_env_policy.json`; unsafe WEL/blocking probes and rejected no-go switches must stay explicitly labeled.",
     "A candidate default-promotion issue must name the exact capability id, accepted cases, row/final-observable/component gates, residency owner trace, timing baseline, excluded variants, and an update to the HFB-304 default-path regression guard.",
     "If evidence conflicts, trust the newest checked-in roadmap/metadata entry and require a fresh CPU-authoritative comparison."
   ]

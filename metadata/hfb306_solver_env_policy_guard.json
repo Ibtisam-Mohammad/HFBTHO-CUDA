@@ -1,0 +1,71 @@
+{
+  "issue": "HFB-306",
+  "title": "Add solver-facing Gogny environment switch policy guard",
+  "date_utc": "2026-05-07",
+  "classification": "Solver-facing HFBTHO environment switches consumed by source getenv/Get_Environment_Variable/helper calls are now covered by a pattern policy and regression test, closing the one-off debug-probe labeling gap left after HFB-305.",
+  "purpose": "Make accumulated solver debug, unsafe, validation, rejected, and promoted branch-limited switches explicit enough for publication handoff: new source-consumed HFBTHO env flags must match a policy label or the regression fails.",
+  "scope": {
+    "policy": "tools/gogny_solver_env_policy.json",
+    "test": "tools/test_gogny_solver_env_policy.py",
+    "source_scanned": [
+      "code/src/*.f90",
+      "code/src/*.cu"
+    ],
+    "env_consumers_scanned": [
+      "Get_Environment_Variable('HFBTHO_*')",
+      "load_rkak_golden_logical_env('HFBTHO_*')",
+      "load_rkak_golden_integer_env('HFBTHO_*')",
+      "getenv(\"HFBTHO_*\")",
+      "read_wel_broyden_trace_env_true/int(\"HFBTHO_*\")"
+    ],
+    "policy_statuses": [
+      "production-or-runner-mode",
+      "cpu-reference-control",
+      "audit-telemetry",
+      "validation-opt-in",
+      "unsafe-probe",
+      "rejected-no-go",
+      "promoted-branch-limited",
+      "golden-diagnostic"
+    ],
+    "explicit_rejected_no_go": [
+      "HFBTHO_HFBDIAG_SKIP_ZERO_MATRIX",
+      "HFBTHO_HFBDIAG_BATCH_QUEUE_HEAVY_FIRST",
+      "HFBTHO_HFBDIAG_BATCH_GLOBAL_BUILD",
+      "HFBTHO_LAST_BOUND_DEVICE_SELECT",
+      "HFBTHO_LAST_BOUND_DEVICE_NTH",
+      "HFBTHO_HFB286_ICOUP2_EXPECT_RO_MIRROR",
+      "HFBTHO_HFB113_SMALL_GOGNY_EXPECT"
+    ],
+    "out_of_scope": [
+      "Removing historical debug code",
+      "New solver physics or performance optimization",
+      "Changing any default runtime behavior"
+    ]
+  },
+  "source_paths_changed": [
+    "tools/gogny_solver_env_policy.json",
+    "tools/test_gogny_solver_env_policy.py",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json"
+  ],
+  "validation_result": {
+    "solver_env_policy_tests": "python3 tools/test_gogny_solver_env_policy.py passed: 5 tests",
+    "source_env_count": 222,
+    "coverage": "Every extracted solver-facing HFBTHO env call/helper string has at least one policy label.",
+    "campaign_registry_coverage": "Every switch in tools/gogny_env_switch_registry.json is also covered by the solver policy.",
+    "rejected_no_go_guard": "Known rejected no-go switches are labeled rejected-no-go when present.",
+    "unsafe_blocking_wel_guard": "WEL-backed blocking device/restore/oracle switch families are labeled unsafe-probe."
+  },
+  "decision": {
+    "accepted": true,
+    "accepted_as": "solver-facing environment switch policy and regression guard",
+    "not_accepted_as": [
+      "debug-code removal",
+      "new GPU-residency promotion",
+      "new speedup",
+      "HFB-108 all-Gogny publication readiness"
+    ],
+    "next_step": "Any future source-consumed HFBTHO env flag must update this policy, and any future campaign-injected switch must update both the HFB-305 registry and the HFB-306 solver policy."
+  }
+}

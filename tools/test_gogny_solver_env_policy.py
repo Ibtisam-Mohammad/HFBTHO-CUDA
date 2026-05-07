@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Regression checks for solver-facing HFBTHO environment switch policy."""
+
+from __future__ import annotations
+
+import json
+import re
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CODE = ROOT / "code" / "src"
+POLICY = ROOT / "tools" / "gogny_solver_env_policy.json"
+CAMPAIGN_REGISTRY = ROOT / "tools" / "gogny_env_switch_registry.json"
+
+ENV_CALL_PATTERNS = (
+    re.compile(r"Get_Environment_Variable\('(?P<name>HFBTHO_[A-Z0-9_]+)'"),
+    re.compile(r"load_rkak_golden_(?:logical|integer)_env\('(?P<name>HFBTHO_[A-Z0-9_]+)'"),
+    re.compile(r'getenv\("(?P<name>HFBTHO_[A-Z0-9_]+)"'),
+    re.compile(r'read_wel_broyden_trace_env_(?:true|int)\("(?P<name>HFBTHO_[A-Z0-9_]+)"'),
+)
+REJECTED_NO_GO = {
+    "HFBTHO_HFBDIAG_SKIP_ZERO_MATRIX",
+    "HFBTHO_HFBDIAG_BATCH_QUEUE_HEAVY_FIRST",
+    "HFBTHO_HFBDIAG_BATCH_GLOBAL_BUILD",
+    "HFBTHO_LAST_BOUND_DEVICE_SELECT",
+    "HFBTHO_LAST_BOUND_DEVICE_NTH",
+    "HFBTHO_HFB286_ICOUP2_EXPECT_RO_MIRROR",
+    "HFBTHO_HFB113_SMALL_GOGNY_EXPECT",
+}
+
+
+class GognySolverEnvPolicyTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        with POLICY.open(encoding="utf-8") as handle:
+            cls.policy = json.load(handle)
+        with CAMPAIGN_REGISTRY.open(encoding="utf-8") as handle:
+            cls.campaign_registry = json.load(handle)
+        cls.compiled_patterns = [
+            (entry, re.compile(entry["pattern"]))
+            for entry in cls.policy["patterns"]
+        ]
+        cls.env_names = cls.extract_solver_env_names()
+
+    @classmethod
+    def extract_solver_env_names(cls) -> set[str]:
+        names: set[str] = set()
+        for path in CODE.glob("*"):
+            if path.suffix.lower() not in {".f90", ".cu"}:
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            for pattern in ENV_CALL_PATTERNS:
+                names.update(match.group("name") for match in pattern.finditer(text))
+        return names
+
+    def matching_policy_entries(self, name: str) -> list[dict[str, str]]:
+        return [
+            entry
+            for entry, pattern in self.compiled_patterns
+            if pattern.fullmatch(name)
+        ]
+
+    def test_policy_patterns_compile_and_have_required_metadata(self) -> None:
+        valid_statuses = set(self.policy["status_definitions"])
+        self.assertGreater(len(self.compiled_patterns), 0)
+        for entry, _ in self.compiled_patterns:
+            with self.subTest(pattern=entry["pattern"]):
+                self.assertIn(entry["status"], valid_statuses)
+                self.assertTrue(entry.get("note"))
+
+    def test_every_solver_env_call_has_policy_label(self) -> None:
+        missing = {
+            name
+            for name in self.env_names
+            if not self.matching_policy_entries(name)
+        }
+        self.assertEqual(missing, set())
+
+    def test_campaign_registry_switches_are_covered_by_solver_policy(self) -> None:
+        missing = {
+            name
+            for name in self.campaign_registry["switches"]
+            if not self.matching_policy_entries(name)
+        }
+        self.assertEqual(missing, set())
+
+    def test_rejected_no_go_switches_are_labeled_rejected_when_present(self) -> None:
+        for name in REJECTED_NO_GO:
+            with self.subTest(switch=name):
+                statuses = {entry["status"] for entry in self.matching_policy_entries(name)}
+                self.assertIn("rejected-no-go", statuses)
+
+    def test_unsafe_blocking_wel_device_family_is_labeled_unsafe(self) -> None:
+        unsafe = {
+            name
+            for name in self.env_names
+            if name.startswith("HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_")
+            or name
+            in {
+                "HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PROTON_RESTORE",
+                "HFBTHO_BLOCK_HFBDIAG_WEL_BRIN_PROTON_PRE_BROYDEN_RESTORE",
+                "HFBTHO_BLOCK_HFBDIAG_WEL_SELECTED_ORACLE",
+            }
+        }
+        self.assertGreater(len(unsafe), 0)
+        for name in unsafe:
+            with self.subTest(switch=name):
+                statuses = {entry["status"] for entry in self.matching_policy_entries(name)}
+                self.assertIn("unsafe-probe", statuses)
+
+
+if __name__ == "__main__":
+    unittest.main()
