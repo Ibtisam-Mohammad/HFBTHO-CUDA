@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-345",
-  "updated_utc": "2026-05-07T07:12:00Z",
+  "latest_issue": "HFB-346",
+  "updated_utc": "2026-05-07T07:24:00Z",
+  "latest_hfb346_evidence": {
+    "metadata": "metadata/hfb346_cr50_icou_m4_broyden_tail_localization.json",
+    "classification": "HFB-346 excludes Broyden arithmetic/history and xmix policy through the original iterations 24-29 window, then localizes the rebuilt Cr50 icou=-4 row-tail blocker to a near-floor residual/stop-policy trajectory split at iteration 40.",
+    "summary": "HFB-346 first caught and excludes a stale executable attempt: the pre-rebuild `code/src/hfbtho_gpu` did not contain the current READ_WEL_BROYDEN/HFB345 trace strings. A forced rebuild took `77.08 s` and produced executable sha256 `b93b0bf7b57f098e039841f873d0c065bf9c1c4767a86aa85f3d757cae5655ca` with only known unused-variable CUDA warnings. The rebuilt CPU Broyden+xmix trace for iterations 24-29 is solver-clean and strict-row clean (`45/45`, wall `6.57 s`), while the rebuilt HFB-336 GPU candidate is solver-clean, final-energy clean, sustained, and low-transfer (`H2D/D2H=0.175/0.049 MiB`, wall `12.23 s`) but row-tail rejected (`42/45`). In the original 24-29 window, CPU and GPU xmix decisions match exactly (`reset,increase,reset,increase,reset,reset`), mix labels match, common scalar Broyden history records match with max `si` delta about `2.74e-11`, and the important idx326 iteration-26 Broyden-entry point agrees to about `5.1e-12` in derived `brout_pre` and `3.3e-12` in `brin_pre`. A second tail trace over iterations 36-43 keeps the CPU strict-row clean (`45/45`, wall `6.65 s`) and reproduces the GPU row-tail rejection (`42/45`, wall `13.66 s`). CPU/GPU xmix decisions match through iteration 39, then split at iteration 40: CPU sees `si=6.29643892580134e-09`, resets xmix to `0.2`, and continues to `43N`; GPU sees a much smaller device residual `si=1.5579537659959897e-10`, increases xmix to `0.29282`, and terminates at `40N`. This is localization-only and does not unblock HFB-108. The next HFB-347 target is a strict scientific decision or device repair for the late near-floor residual/stop-policy boundary, not a CPU fallback or strict-row relaxation."
+  },
   "latest_hfb345_evidence": {
     "metadata": "metadata/hfb345_cr50_icou_m4_gogny_input_trace_localization.json",
     "trajectory_compare": "metadata/hfb345_cr50_icou_m4_input_trace_rows.json",

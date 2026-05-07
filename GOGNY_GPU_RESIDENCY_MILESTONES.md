@@ -81,7 +81,7 @@ A milestone is promoted only when all of these are true:
 | M1 | Scientific promotion governance | Done | 90% | HFB-304 through HFB-310 hardened default-path and publication gates. | No rejected/no-go path can become default silently. | Keep gate mappings current whenever a case is promoted. |
 | M2 | Large even-even D1S no-Coulomb default residency | Promoted with branch limits | 80% | Zr100 and Sn120 gates are publication-ready; speedup about 2.8-3.1x versus CPU controls. | Broaden to more large nuclei and keep stream/queue balance reproducible. | Treat as stable baseline; optimize only after correctness-critical blockers. |
 | M3 | Small even-even D1S no-Coulomb fixed-point loop | Blocked | 45% | Small-D1S expect takeover and preflight paths reduce transfers but can give wrong physics or row/tail divergence. | Cr50-like no-Coulomb cases pass strict rows with device-owned density, field, residual, Broyden, and stop state. | Solve the fixed-point transaction owner, not another downstream mirror shortcut. |
-| M4 | Broyden/residual/xmix transaction owner | Active next | 35% | HFB-339 through HFB-345 localized Cr50 `icou=-4` first split to near-floor Broyden-entry residuals; same-iteration fields, target densities, `rk/ak`, phase2, and phase1 Zrho target are excluded. | CPU/GPU active `brout/brin`, saved `df/dv`, `siold`, `xmix`, and stop-policy state agree or a device-owned repair is implemented. | Run HFB-346 Broyden-history trace for Cr50 `icou=-4`, then implement a generic audit hook if existing READ/WEL trace is insufficient. |
+| M4 | Broyden/residual/xmix transaction owner | Active | 45% | HFB-346 excludes Broyden history/arithmetic/xmix policy through iterations 24-29 and relocates the rebuilt Cr50 `icou=-4` row-tail split to a near-floor residual/stop-policy divergence at iteration 40. | CPU/GPU active `brout/brin`, saved `df/dv`, `siold`, `xmix`, and stop-policy state agree or a device-owned repair/scientific policy is implemented. | HFB-347 should classify or repair the late near-floor stop-policy boundary without adding CPU hot-loop fallback or relaxing strict rows by accident. |
 | M5 | Ordinary Gogny finite-range field and `rk/ak` producer ownership | Partial | 60% | Large path and selected branch-local Coulomb paths have device field/expect ownership; HFB-345 excludes selected `rk/ak` target as current Cr50 `icou=-4` owner. | One common producer contract covers all active finite-range lanes without stale host-mirror dependence. | After M4, check whether residual divergence comes from history transaction or inactive/sentinel lane policy. |
 | M6 | Positive-Coulomb substitution branches | Partial promoted | 65% | `icou=2` small D1S path is branch-limited promoted for Cr50, Ca48, Ni56; `icou=1` remains branch-specific/unpromoted. | `icou=1` and `icou=2` share a validated Coulomb-substitution method across representative nuclei. | Revisit `icou=1` after the core fixed-point transaction is coherent. |
 | M7 | Negative Coulomb-Gaussian and mixed branches | Blocked | 35% | Pb208 `icou=-4` branch-local composition works; independent Cr50 `icou=-4` fails strict row/performance; `icou=-5,-3,-2,-1` are not promotable. | Gaussian direct/exchange Coulomb terms and finite-range fields are device-owned and strict-row clean across at least two independent nuclei per branch family. | Continue from M4/M5; do not promote Pb208-only evidence. |
@@ -99,17 +99,24 @@ A milestone is promoted only when all of these are true:
 The next safe work is HFB-346, because HFB-339 through HFB-345 have narrowed
 the Cr50 `icou=-4` split away from several tempting but wrong targets.
 
-- [ ] Run a CPU Cr50 `icou=-4` Broyden-history trace for iterations 24-29.
-- [ ] Run the GPU `icou-m4-coulgauss-resident-candidate` Broyden-history trace
+- [x] Run a CPU Cr50 `icou=-4` Broyden-history trace for iterations 24-29.
+- [x] Run the GPU `icou-m4-coulgauss-resident-candidate` Broyden-history trace
   with the same iteration window.
-- [ ] Compare active `brout/brin`, saved `df/dv`, `si`, `siold`, `xmix`, and
-  selected lanes such as 326, 1018, 1348, 6, 328, and 335.
-- [ ] Decide whether the existing `READ_WEL_BROYDEN_TRACE` hooks are sufficient
+- [x] Compare active `brout/brin`, saved `df/dv`, `si`, `siold`, `xmix`, and
+  observed target/max lanes including 326, 328, 1, 1096, 1334, and 1661.
+- [x] Decide whether the existing `READ_WEL_BROYDEN_TRACE` hooks are sufficient
   for even-even diagnostics.
-- [ ] If they are WEL-gated or too misleading, add a generic default-off
-  `HFB346` Broyden transaction trace with solver-env policy coverage.
+- [x] Decide whether to add a generic default-off `HFB346` Broyden transaction
+  trace with solver-env policy coverage.
 - [ ] Only after the first CPU/GPU Broyden-state split is identified, implement
   a repair. Do not add a row-tail tolerance or CPU fallback as a substitute.
+- [ ] Add a future generic multi-index Broyden point trace if HFB-347 requires
+  exact simultaneous values at lanes not selected by xmix.
+
+HFB-346 decision: after a current-source rebuild, the existing READ/WEL-named
+trace hooks were sufficient for scalar even-even Broyden/xmix localization, so
+no generic HFB-346 source hook was added. The next blocker is HFB-347: classify
+or repair the late near-floor stop-policy split at iteration 40.
 
 ## Physics Invariants To Check Per Variant
 

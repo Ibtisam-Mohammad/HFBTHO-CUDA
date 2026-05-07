@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-346",
+  "title": "Cr50 D1S icou=-4 Broyden history and tail stop-policy localization",
+  "classification": "HFB-346 excludes Broyden arithmetic/history and xmix policy through the original iterations 24-29 window, then localizes the rebuilt Cr50 icou=-4 row-tail blocker to a near-floor residual/stop-policy trajectory split at iteration 40.",
+  "source_state": {
+    "git_commit": "e09d1fb72c4d04f116dbdd0af942532852ff9672",
+    "forced_rebuild_wall_sec": 77.08,
+    "rebuilt_executable_sha256": "b93b0bf7b57f098e039841f873d0c065bf9c1c4767a86aa85f3d757cae5655ca",
+    "stale_executable_sha256_excluded": "508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1",
+    "stale_run_excluded": "audit_runs/hfb346_cr50_icou_m4_cpu_broyden_trace_20260507",
+    "build_notes": "Forced rebuild passed with only known unused-variable CUDA warnings. The stale executable lacked READ_WEL_BROYDEN/HFB345 strings and is excluded from HFB-346 conclusions."
+  },
+  "runs": {
+    "cpu_24_29": {
+      "root": "audit_runs/hfb346_cr50_icou_m4_cpu_broyden_xmix_trace_rebuilt_20260507",
+      "mode": "cpu-gogny",
+      "wall_sec": 6.57,
+      "elapsed_sec": 5.1,
+      "solver_status": "ended_without_errors",
+      "energy": -441.183151,
+      "rows": "45/45",
+      "rows_physics_diff_status": 0,
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "gpu_shape": "tiny_bursts"
+    },
+    "gpu_24_29": {
+      "root": "audit_runs/hfb346_cr50_icou_m4_gpu_broyden_trace_rebuilt_20260507",
+      "profile": "icou-m4-coulgauss-resident-candidate",
+      "mode": "gpu-audit",
+      "wall_sec": 12.23,
+      "elapsed_sec": 11.0,
+      "solver_status": "ended_without_errors",
+      "energy": -441.183151,
+      "rows": "42/45",
+      "rows_physics_diff_status": 1,
+      "transfer_h2d_mib": 0.175,
+      "transfer_d2h_mib": 0.049,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 81.8
+    },
+    "cpu_tail_36_43": {
+      "root": "audit_runs/hfb346_cr50_icou_m4_cpu_tail_broyden_xmix_trace_20260507",
+      "mode": "cpu-gogny",
+      "wall_sec": 6.65,
+      "elapsed_sec": 5.3,
+      "solver_status": "ended_without_errors",
+      "energy": -441.183151,
+      "rows": "45/45",
+      "rows_physics_diff_status": 0,
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "gpu_shape": "tiny_bursts"
+    },
+    "gpu_tail_36_43": {
+      "root": "audit_runs/hfb346_cr50_icou_m4_gpu_tail_broyden_xmix_trace_20260507",
+      "profile": "icou-m4-coulgauss-resident-candidate",
+      "mode": "gpu-audit",
+      "wall_sec": 13.66,
+      "elapsed_sec": 11.6,
+      "solver_status": "ended_without_errors",
+      "energy": -441.183151,
+      "rows": "42/45",
+      "rows_physics_diff_status": 1,
+      "transfer_h2d_mib": 0.175,
+      "transfer_d2h_mib": 0.049,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 91.7
+    }
+  },
+  "original_window_findings": {
+    "trace_window": "iterations 24-29",
+    "cpu_trace_records": 210,
+    "gpu_trace_records": 138,
+    "xmix_decisions_match": true,
+    "xmix_decision_sequence": [
+      "24 reset",
+      "25 increase",
+      "26 reset",
+      "27 increase",
+      "28 reset",
+      "29 reset"
+    ],
+    "broyden_scalar_common_records": 30,
+    "max_abs_si_delta": 2.7441160455060032e-11,
+    "mix_labels_match": true,
+    "idx326_iter26_cpu_gpu_brout_brin_match": {
+      "cpu_residual": -7.424652892495942e-09,
+      "gpu_residual": -7.416282699068688e-09,
+      "cpu_brin_pre": -38.6770481558637,
+      "gpu_brin_pre": -38.67704815586696,
+      "cpu_brout_pre_derived": -38.67704816328835,
+      "gpu_brout_pre": -38.677048163283246,
+      "brin_delta_gpu_minus_cpu": -3.261391156469326e-12,
+      "brout_delta_gpu_minus_cpu": 5.101696842334437e-12
+    },
+    "interpretation": "The rebuilt Broyden history and xmix decision path through iterations 24-29 is not the current strict-row owner. This supersedes the stale-executable HFB-346 attempt."
+  },
+  "tail_window_findings": {
+    "trace_window": "iterations 36-43",
+    "row_tail_difference": "CPU continues through 43N; GPU terminates at 40N.",
+    "last_matching_decision_iteration": 39,
+    "first_decision_split_iteration": 40,
+    "decision_compare": [
+      {
+        "iteration": 36,
+        "cpu_decision": "reset",
+        "gpu_decision": "reset",
+        "cpu_si": 1.0883596246458183e-08,
+        "gpu_si": 1.2152526096542715e-08,
+        "cpu_xmix_after": 0.2,
+        "gpu_xmix_after": 0.2
+      },
+      {
+        "iteration": 37,
+        "cpu_decision": "increase",
+        "gpu_decision": "increase",
+        "cpu_si": 8.3666265027204645e-09,
+        "gpu_si": 8.455423028408404e-09,
+        "cpu_xmix_after": 0.22000000000000003,
+        "gpu_xmix_after": 0.22000000000000003
+      },
+      {
+        "iteration": 38,
+        "cpu_decision": "increase",
+        "gpu_decision": "increase",
+        "cpu_si": 2.1612081013699935e-09,
+        "gpu_si": 2.1238264480416547e-09,
+        "cpu_xmix_after": 0.24200000000000005,
+        "gpu_xmix_after": 0.24200000000000005
+      },
+      {
+        "iteration": 39,
+        "cpu_decision": "increase",
+        "gpu_decision": "increase",
+        "cpu_si": 1.3152288147466606e-09,
+        "gpu_si": 2.0697967784144566e-09,
+        "cpu_xmix_after": 0.26620000000000005,
+        "gpu_xmix_after": 0.26620000000000005
+      },
+      {
+        "iteration": 40,
+        "cpu_decision": "reset",
+        "gpu_decision": "increase_then_stop",
+        "cpu_si": 6.29643892580134e-09,
+        "gpu_si": 1.5579537659959897e-10,
+        "cpu_xmix_after": 0.2,
+        "gpu_xmix_after": 0.2928200000000001,
+        "cpu_host_idx": 1,
+        "gpu_dev_idx": 1096
+      }
+    ],
+    "interpretation": "The GPU path reaches the numerical floor earlier and terminates with a smaller device residual, while the CPU path sees a residual rebound at iteration 40 and continues. Final printed energy remains identical, but strict rows fail because the iteration-count and xmix trajectory differ."
+  },
+  "methodology_decision": {
+    "existing_read_wel_trace_hook": "sufficient for even-even CPU/GPU scalar Broyden-history and xmix localization after a current-source rebuild",
+    "known_trace_gap": "GPU C-side history summaries do not emit arbitrary selected-point values; xmix emits the device-selected max lane only. A future generic multi-index HFB trace would reduce reruns if exact point ownership becomes necessary.",
+    "generic_hfb346_source_hook_added": false
+  },
+  "publication_decision": {
+    "hfb336_candidate_promotable": false,
+    "hfb108_unblocked": false,
+    "strict_row_policy_relaxed": false,
+    "reason": "The candidate is solver-clean, final-energy clean, sustained, and low-transfer, but strict row parity remains rejected due to a late near-floor residual/stop-policy split."
+  },
+  "next_hypothesis": {
+    "issue": "HFB-347",
+    "summary": "Classify or repair the late near-floor residual/stop-policy boundary without adding a CPU-owned hot-loop fallback. The next trace should focus on iterations 36-40, especially lanes 1, 1096, 1334, 1661, and 328, and should decide whether the residual rebound difference is a physically irrelevant convergence-tail policy issue or a reproducible upstream residual-state divergence that must be device-repaired."
+  }
+}
