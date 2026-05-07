@@ -828,6 +828,8 @@ Contains
               Integer(C_Long_Long) :: vr_idx_val
               vr_idx_val = Int(NumVr + 1, C_Long_Long) * Int(n_g_all, C_Long_Long)
               
+              Call hfb328_report_phase2_traversal_census(Int(iiter, ipr), &
+                   Int(n_rlx_cutoff, ipr), Int(n_g_all, ipr))
               If(hfb314_timing_profile_is_enabled()) Call System_Clock(hfb314_t0, hfb314_rate, hfb314_countmax)
               Call gpu_launch_gogny_kernel(Int(ndx, C_Int), Int(nbx, C_Int), &
                                            Int(nzx, C_Int), Int(nrx, C_Int), c_map_zmax, c_map_rmax, c_map_lmax, Int(nttx, C_Int), Int(ntx, C_Int), Int(nox, C_Int), &
@@ -4321,6 +4323,136 @@ Contains
   !======================================================================
   !>
   !======================================================================
+
+  Logical Function hfb328_gogny_phase2_census_is_enabled()
+    Character(Len=32) :: env_value
+    Integer(ipr) :: env_length, env_status
+    Logical, Save :: initialized = .False.
+    Logical, Save :: enabled = .False.
+
+    If(.Not. initialized) Then
+       env_value = ''
+       env_length = 0
+       env_status = 0
+       enabled = .False.
+       Call Get_Environment_Variable('HFBTHO_HFB328_PHASE2_CENSUS', env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Then
+          Select Case(env_value(1:1))
+          Case('0','f','F','n','N')
+             enabled = .False.
+          Case Default
+             enabled = .True.
+          End Select
+       End If
+       initialized = .True.
+    End If
+
+    hfb328_gogny_phase2_census_is_enabled = enabled
+  End Function hfb328_gogny_phase2_census_is_enabled
+
+  Subroutine hfb328_report_phase2_traversal_census(iteration, n_rlx_cutoff, gaussian_count)
+    Use HFBTHO, Only : ntx, nzx, nbx, nz, nr, nl, ns, id, ia
+    Integer(ipr), Intent(In) :: iteration, n_rlx_cutoff, gaussian_count
+    Integer(ipr), Save :: reported_ntx = -1
+    Integer(ipr), Save :: reported_nzx = -1
+    Integer(ipr), Save :: reported_cutoff = -1
+    Integer(ipr) :: ita, itc, za, zc, ra, la, rc, lc
+    Integer(ipr) :: ib, iba, ibc
+    Integer(i8) :: n_z_pairs, square_pair_slots, lower_pair_slots
+    Integer(i8) :: zmatched_pair_slots, active_pair_slots, active_z_pairs
+    Integer(i8) :: max_active_per_zpair, launched_gaussian_slots, active_gaussian_slots
+    Integer(i8), Allocatable :: active_per_zpair(:,:)
+    Real(pr) :: active_fraction, zmatch_fraction, compaction_upper_bound
+
+    If(.Not. hfb328_gogny_phase2_census_is_enabled()) Return
+    If(reported_ntx == ntx .And. reported_nzx == nzx .And. reported_cutoff == n_rlx_cutoff) Return
+    If(.Not. Associated(nz) .Or. .Not. Associated(nr) .Or. &
+       .Not. Associated(nl) .Or. .Not. Associated(ns) .Or. &
+       .Not. Associated(id) .Or. .Not. Associated(ia)) Then
+       Write(*,'(a,1x,a,i0,1x,6(a,l1,1x))') '[HFB328_PHASE2_CENSUS]', &
+            'iter=', iteration, 'basis_ready=', .False., &
+            'nz=', Associated(nz), 'nr=', Associated(nr), 'nl=', Associated(nl), &
+            'ns=', Associated(ns), 'id=', Associated(id), 'ia=', Associated(ia)
+       Call Flush(6)
+       Return
+    End If
+
+    Allocate(active_per_zpair(0:nzx, 0:nzx))
+    active_per_zpair = 0_i8
+    zmatched_pair_slots = 0_i8
+    active_pair_slots = 0_i8
+    active_z_pairs = 0_i8
+    max_active_per_zpair = 0_i8
+
+    Do ita = 1, ntx
+       za = nz(ita)
+       If(za < 0 .Or. za > nzx) Cycle
+       ra = nr(ita)
+       la = nl(ita)
+       If(2*ra + la > n_rlx_cutoff) Cycle
+       iba = 0
+       Do ib = 1, nbx
+          If(ita > ia(ib) .And. ita <= ia(ib) + id(ib)) Then
+             iba = ib
+             Exit
+          End If
+       End Do
+       If(iba == 0) Cycle
+
+       Do itc = 1, ita
+          zc = nz(itc)
+          If(zc < 0 .Or. zc > nzx) Cycle
+          zmatched_pair_slots = zmatched_pair_slots + 1_i8
+          rc = nr(itc)
+          lc = nl(itc)
+          If(2*rc + lc > n_rlx_cutoff) Cycle
+          ibc = 0
+          Do ib = 1, nbx
+             If(itc > ia(ib) .And. itc <= ia(ib) + id(ib)) Then
+                ibc = ib
+                Exit
+             End If
+          End Do
+          If(ibc /= iba) Cycle
+
+          active_pair_slots = active_pair_slots + 1_i8
+          active_per_zpair(za, zc) = active_per_zpair(za, zc) + 1_i8
+          max_active_per_zpair = Max(max_active_per_zpair, active_per_zpair(za, zc))
+       End Do
+    End Do
+
+    active_z_pairs = Count(active_per_zpair > 0_i8, Kind=i8)
+    n_z_pairs = Int(nzx + 1, i8) * Int(nzx + 1, i8)
+    square_pair_slots = n_z_pairs * Int(ntx, i8) * Int(ntx, i8)
+    lower_pair_slots = n_z_pairs * Int(ntx, i8) * Int(ntx + 1, i8) / 2_i8
+    launched_gaussian_slots = square_pair_slots * Int(gaussian_count, i8)
+    active_gaussian_slots = active_pair_slots * Int(gaussian_count, i8)
+
+    active_fraction = 0.0_pr
+    zmatch_fraction = 0.0_pr
+    compaction_upper_bound = 0.0_pr
+    If(square_pair_slots > 0_i8) active_fraction = Real(active_pair_slots, pr) / Real(square_pair_slots, pr)
+    If(lower_pair_slots > 0_i8) zmatch_fraction = Real(zmatched_pair_slots, pr) / Real(lower_pair_slots, pr)
+    If(active_pair_slots > 0_i8) compaction_upper_bound = Real(square_pair_slots, pr) / Real(active_pair_slots, pr)
+
+    Write(*,'(a,1x,a,i0,1x,a,i0,1x,a,i0,1x,a,i0,1x,a,i0,1x,a,i0,1x,a,i0,1x,a,i0,1x,a,i0,1x,a,i0,1x,a,es12.5,1x,a,es12.5,1x,a,es12.5)') &
+         '[HFB328_PHASE2_CENSUS]', 'iter=', iteration, 'ntx=', ntx, 'nzx=', nzx, &
+         'n_z_pairs=', n_z_pairs, 'square_pair_slots=', square_pair_slots, &
+         'lower_pair_slots=', lower_pair_slots, 'zmatched_pair_slots=', zmatched_pair_slots, &
+         'active_pair_slots=', active_pair_slots, 'active_z_pairs=', active_z_pairs, &
+         'max_active_per_zpair=', max_active_per_zpair, 'active_fraction=', active_fraction, &
+         'zmatch_fraction=', zmatch_fraction, 'compaction_upper_bound=', compaction_upper_bound
+    Write(*,'(a,1x,a,i0,1x,a,i0,1x,a,i0)') '[HFB328_PHASE2_CENSUS_GAUSSIAN]', &
+         'n_g_all=', gaussian_count, 'launched_gaussian_slots=', launched_gaussian_slots, &
+         'active_gaussian_slots=', active_gaussian_slots
+    Call Flush(6)
+
+    Deallocate(active_per_zpair)
+    reported_ntx = ntx
+    reported_nzx = nzx
+    reported_cutoff = n_rlx_cutoff
+  End Subroutine hfb328_report_phase2_traversal_census
 
 #if(USE_GPU==1)
   Subroutine gpu_copy_gogny_constants()

@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-328",
+  "updated_utc": "2026-05-07T04:37:36Z",
+  "classification": "accepted-default-off-gogny-phase2-traversal-census",
+  "question": "Is the dominant Gogny phase2 gamma/delta kernel spending launch surface on inactive (ita,itc) consumers that can be compacted without changing finite-range physics?",
+  "source_change": {
+    "status": "accepted-instrumentation",
+    "files_changed": [
+      "code/src/hfbtho_gogny.f90"
+    ],
+    "summary": [
+      "Added default-off HFBTHO_HFB328_PHASE2_CENSUS telemetry before gpu_launch_gogny_kernel.",
+      "The census is host-side and runs once per basis/cutoff when explicitly enabled.",
+      "It reports square phase2 pair slots, lower-triangular slots, z-matched slots, block-compatible active slots, active z-pairs, Gaussian-lane slot counts, active fraction, z-match fraction, and theoretical launch-slot compaction upper bound.",
+      "Normal default behavior remains quiet because the switch is disabled unless HFBTHO_HFB328_PHASE2_CENSUS is set."
+    ]
+  },
+  "validation": {
+    "builds": [
+      {
+        "command": "/usr/bin/time -f 'HFB328_BUILD_PHASE2_CENSUS_WALL_SEC %e' make -C code/src all USE_GPU=1",
+        "wall_sec": 31.2,
+        "status": "pass-after-placement-repair",
+        "note": "Final accepted build lineage began after moving the helper to module Contains scope."
+      },
+      {
+        "command": "/usr/bin/time -f 'HFB328_BUILD_PHASE2_CENSUS2_WALL_SEC %e' make -C code/src all USE_GPU=1",
+        "wall_sec": 30.23,
+        "status": "pass",
+        "note": "Compiled the host-block-offset census variant."
+      },
+      {
+        "command": "/usr/bin/time -f 'HFB328_BUILD_PHASE2_CENSUS_DIAG_WALL_SEC %e' make -C code/src all USE_GPU=1",
+        "wall_sec": 30.6,
+        "status": "pass",
+        "note": "Compiled the final diagnostic-capable census instrumentation."
+      }
+    ],
+    "default_off_smoke": {
+      "root": "audit_runs/hfb328_cr50_default_off_smoke_20260507",
+      "case": "cr50_d1s_n08_icou_m5",
+      "status": "pass",
+      "rows": "29/29",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 7.7,
+      "command_wall_sec": 9.81,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 7.836,
+      "hfb328_census_lines": 0,
+      "profile_summary_sec": {
+        "hfb314_gamdel_gogny_total_wall": 0.768,
+        "hfb314_gogny_kernel_enqueue_wall": 0.72,
+        "hfb318_gogny_device_path": 0.684868,
+        "hfb318_gogny_phase2_gamma_device": 0.588255,
+        "hfb318_gogny_phase1_zrho_device": 0.074418,
+        "hfb318_gogny_memset_device": 0.011519
+      }
+    }
+  },
+  "census_runs": {
+    "cr50_icou_m5": {
+      "root": "audit_runs/hfb328_cr50_phase2_census_diag_20260507",
+      "case": "cr50_d1s_n08_icou_m5",
+      "status": "pass",
+      "rows": "29/29",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 7.1,
+      "command_wall_sec": 9.34,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 7.836,
+      "ntx": 165,
+      "nzx": 8,
+      "n_z_pairs": 81,
+      "square_pair_slots": 2205225,
+      "lower_pair_slots": 1109295,
+      "zmatched_pair_slots": 13695,
+      "active_pair_slots": 1333,
+      "active_z_pairs": 80,
+      "max_active_per_zpair": 95,
+      "active_fraction": 0.000604473,
+      "zmatch_fraction": 0.0123457,
+      "compaction_upper_bound": 1654.33,
+      "n_g_all": 11,
+      "launched_gaussian_slots": 24257475,
+      "active_gaussian_slots": 14663,
+      "profile_summary_sec": {
+        "hfb314_gamdel_gogny_total_wall": 0.752,
+        "hfb314_gogny_kernel_enqueue_wall": 0.706,
+        "hfb318_gogny_device_path": 0.674157,
+        "hfb318_gogny_phase2_gamma_device": 0.578544,
+        "hfb318_gogny_phase1_zrho_device": 0.073476,
+        "hfb318_gogny_memset_device": 0.011422
+      }
+    },
+    "pb208_icou_m4": {
+      "root": "audit_runs/hfb328_pb208_phase2_census_20260507",
+      "case": "pb208_coul_exact",
+      "status": "pass",
+      "rows": "39/39",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 19.2,
+      "command_wall_sec": 21.64,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 11.078,
+      "ntx": 455,
+      "nzx": 12,
+      "n_z_pairs": 169,
+      "square_pair_slots": 34987225,
+      "lower_pair_slots": 17532060,
+      "zmatched_pair_slots": 103740,
+      "active_pair_slots": 6951,
+      "active_z_pairs": 168,
+      "max_active_per_zpair": 252,
+      "active_fraction": 0.000198673,
+      "zmatch_fraction": 0.00591716,
+      "compaction_upper_bound": 5033.41,
+      "n_g_all": 11,
+      "launched_gaussian_slots": 384859475,
+      "active_gaussian_slots": 76461,
+      "profile_summary_sec": {
+        "hfb314_gamdel_gogny_total_wall": 6.941,
+        "hfb314_gogny_kernel_enqueue_wall": 6.838,
+        "hfb318_gogny_device_path": 6.778392,
+        "hfb318_gogny_phase2_gamma_device": 6.249767,
+        "hfb318_gogny_phase1_zrho_device": 0.457435,
+        "hfb318_gogny_memset_device": 0.040301
+      }
+    }
+  },
+  "interpretation": {
+    "physics": "The census is not a physics producer and does not change fields, densities, Broyden, HFBdiag, or packing. Cr50 and Pb208 strict rows/final energies remain CPU-baseline clean.",
+    "performance": "The measured phase2 body remains the dominant Gogny kernel bucket, and both guard cases show extreme inactive launch surface before the phase2 body does useful block-compatible work.",
+    "next_code_target": "Implement a default-off compact phase2 consumer-list path that builds or caches active (ita,itc,za,zc,iba,na,nc,ra,la,sa,rc,lc,sc) metadata and launches phase2 only over active consumers for each z-pair, preserving the existing phase1 zrho scratch lifetime and output ordering. This is distinct from HFB-322 z-pair pruning: HFB-322 proved z-pairs are dense, while HFB-328 shows consumers inside each dense z-pair are sparse."
+  },
+  "decision": {
+    "promotion": "accepted-instrumentation",
+    "support_tier_change": "none",
+    "hfb108_impact": "No publication promotion. HFB-328 identifies the next high-value phase2 structural optimization target but does not itself remove a CPU boundary or change default capability."
+  }
+}

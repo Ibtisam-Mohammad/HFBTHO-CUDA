@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-327",
-  "updated_utc": "2026-05-07T04:24:45Z",
+  "latest_issue": "HFB-328",
+  "updated_utc": "2026-05-07T04:37:36Z",
+  "latest_hfb328_evidence": {
+    "metadata": "metadata/hfb328_phase2_traversal_census.json",
+    "classification": "HFB-328 adds accepted default-off phase2 traversal census telemetry and identifies compact active-consumer launch lists as the next structural Gogny phase2 target.",
+    "summary": "HFB-328 changes no production physics by default. It adds `HFBTHO_HFB328_PHASE2_CENSUS=1`, a one-shot host-side census before `gpu_launch_gogny_kernel` that reports phase2 square launch slots, lower-triangular slots, z-matched slots, active block-compatible `(ita,itc)` consumers, active z-pairs, Gaussian-lane slot counts, active fraction, and theoretical launch-slot compaction upper bound. Default-off Cr50 remains strict-row clean (`29/29`, energy diff `0`, sustained GPU, elapsed `7.7 s`) and emits no HFB-328 lines. With the switch enabled, Cr50 remains clean and reports `2,205,225` square pair slots per iteration versus only `1,333` active consumers (`active_fraction=6.04473e-4`, compaction upper bound `1654x`). Pb208 remains clean (`39/39`, energy diff `0`, sustained GPU, elapsed `19.2 s`) and reports `34,987,225` square pair slots versus only `6,951` active consumers (`active_fraction=1.98673e-4`, compaction upper bound `5033x`). This is distinct from HFB-322: z-pairs are dense, but useful consumers inside each z-pair are sparse. The next code target is a compact phase2 active-consumer list that preserves phase1 zrho scratch lifetime and output ordering."
+  },
   "latest_hfb327_evidence": {
     "metadata": "metadata/hfb327_rejected_phase2_block16.json",
     "classification": "HFB-327 rejects shrinking the phase2 gamma/delta launch block from 32 to 16 threads because the small guard remains physics-clean but performance regresses.",
