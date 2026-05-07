@@ -60,6 +60,11 @@
       "compare_rows": true,
       "note": "CPU-Gogny finite-temperature D1S reference. Current GPU audit records fallback behavior for occupations, entropy, and free-energy-related terms; finite-temperature GPU residency is not promoted."
     },
+    "cr50_d1s_n08_temp_t30_high": {
+      "reference_root": "../audit_runs/hfb194_cr50_temp_t30_cpu_rebuilt_20260505/cpu-gogny",
+      "compare_rows": true,
+      "note": "Current-source CPU-Gogny Cr50 D1S high-temperature reference refreshed by HFB-194. The CPU baseline is solver-clean with 30 normalized rows, ehfb=-515.114182, and zero transfer. This is a CPU-authoritative row comparator only; HFB-194 records branch-local finite-temperature fallback and thermal-rkak opt-in evidence, not default promotion."
+    },
     "ca48_d1s_n08_temp_t05_weakpair": {
       "reference_root": "../audit_runs/hfb42_ca48_temp_weakpair_cpu_20260501/cpu-gogny",
       "compare_rows": true,

@@ -1,0 +1,79 @@
+{
+  "issue": "HFB-307",
+  "title": "Repair high-temperature finite-temperature reference catalog coverage",
+  "date_utc": "2026-05-07",
+  "classification": "The broad manifest no longer contains a reference-less stable-core case: cr50_d1s_n08_temp_t30_high now resolves to the HFB-194 current-source CPU-Gogny reference and the default-path regression guards reference-root coverage.",
+  "purpose": "Close a publication-handoff gap where HFB-194 had accepted current-source CPU/default-GPU/thermal-rkak evidence for the Cr50 high-temperature case, but tools/gogny_reference_catalog.json did not expose that CPU root to the central planner.",
+  "scope": {
+    "case": "cr50_d1s_n08_temp_t30_high",
+    "profile": "stable-core",
+    "capability_class": "finite-temperature",
+    "support_tier": "unpromoted-runtime-fallback",
+    "reference_root": "audit_runs/hfb194_cr50_temp_t30_cpu_rebuilt_20260505/cpu-gogny",
+    "compare_rows": true,
+    "default_promotion": false,
+    "solver_changes": false
+  },
+  "source_paths_changed": [
+    "tools/gogny_reference_catalog.json",
+    "tools/test_gogny_default_path_regression.py",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json"
+  ],
+  "artifacts": {
+    "cpu_reference_summary": "audit_runs/hfb194_cr50_temp_t30_cpu_rebuilt_20260505/suite_summary.tsv",
+    "default_gpu_summary": "audit_runs/hfb194_cr50_temp_t30_default_gpu_rebuilt_20260505/suite_summary.tsv",
+    "thermal_rkak_summary": "audit_runs/hfb194_cr50_temp_t30_thermal_rkak_rebuilt_20260505/suite_summary.tsv",
+    "stable_core_dry_run": "audit_runs/hfb307_cr50_temp_t30_ref_catalog_dryrun_20260507/campaign_plan.tsv",
+    "source_evidence": "metadata/hfb194_cr50_temp_t30_current_refresh.json"
+  },
+  "validation_result": {
+    "catalog_json": "python3 -m json.tool tools/gogny_reference_catalog.json passed",
+    "default_path_regression": "python3 tools/test_gogny_default_path_regression.py passed: 6 tests",
+    "dry_run": "stable-core resolves cr50_d1s_n08_temp_t30_high to mode=gpu-audit, capability_class=finite-temperature, support_tier=unpromoted-runtime-fallback, fallback_expected=true, rows_policy=compare, reference_root=audit_runs/hfb194_cr50_temp_t30_cpu_rebuilt_20260505/cpu-gogny",
+    "cpu_reference": {
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 3.1,
+      "current_energy": -515.114182,
+      "current_rows": 30,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0
+    },
+    "default_gpu_existing_evidence": {
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 3.4,
+      "speedup_vs_cpu": 0.912,
+      "rows": "30/30",
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "active10_pct": 75.0,
+      "h2d_mib": 10.909,
+      "d2h_mib": 1.18
+    },
+    "thermal_rkak_existing_evidence": {
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 3.6,
+      "speedup_vs_cpu": 0.861,
+      "rows": "30/30",
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "active10_pct": 75.0,
+      "h2d_mib": 3.865,
+      "d2h_mib": 1.18
+    },
+    "final_observable_component_compare": "overall_max_abs_diff_vs_cpu=3.524e-12 across default and thermal-rkak HFB-194 outputs; finite-range, Coulomb, entropy, particle-number, and total-energy components match CPU at printed precision.",
+    "fatal_marker_scan": "No CUDA Error, STOP, NaN, Traceback, fatal, FATAL, cuSolver, CUBLAS, illegal memory, CUSOLVER_STATUS, or CUBLAS_STATUS markers found in the HFB-194 CPU/default/thermal-rkak artifacts."
+  },
+  "decision": {
+    "accepted": true,
+    "accepted_as": "reference-catalog and default-path-regression repair for an already validated finite-temperature fallback-boundary case",
+    "not_accepted_as": [
+      "finite-temperature GPU default promotion",
+      "finite-temperature speedup",
+      "full thermal-loop GPU residency",
+      "new solver physics",
+      "HFB-108 all-Gogny publication readiness"
+    ],
+    "next_step": "Keep finite-temperature cases unpromoted until HFB, occupation, entropy/free-energy, density feedback, Broyden, and brout fallback boundaries become device-owned and faster under repeated CPU-referenced gates."
+  }
+}

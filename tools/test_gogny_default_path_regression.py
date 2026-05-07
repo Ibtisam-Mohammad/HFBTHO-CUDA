@@ -94,6 +94,12 @@ class GognyDefaultPathRegressionTests(unittest.TestCase):
                 self.assertEqual(plan.extra_env, ())
                 self.assertIn("stable large resident baseline", plan.note)
 
+    def test_every_stable_core_case_has_existing_reference_root(self) -> None:
+        for name, plan in self.plans.items():
+            with self.subTest(case=name):
+                self.assertIsNotNone(plan.reference_root)
+                self.assertTrue(plan.reference_root.exists(), plan.reference_root)
+
     def test_unpromoted_boundaries_do_not_receive_default_speed_or_icou2_env(self) -> None:
         excluded = set(PROMOTED_ICOUP2_EVIDENCE) | STABLE_LARGE_BASELINE_CASES
         for name, plan in self.plans.items():

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-306",
-  "updated_utc": "2026-05-07T04:35:00Z",
+  "latest_issue": "HFB-307",
+  "updated_utc": "2026-05-07T05:00:00Z",
+  "latest_hfb307_evidence": {
+    "metadata": "metadata/hfb307_high_temp_reference_catalog_guard.json",
+    "classification": "The broad manifest no longer contains a reference-less stable-core case: cr50_d1s_n08_temp_t30_high now resolves to the HFB-194 current-source CPU-Gogny reference and the default-path regression guards reference-root coverage.",
+    "summary": "HFB-307 repairs `tools/gogny_reference_catalog.json` by adding the existing HFB-194 current-source CPU root for `cr50_d1s_n08_temp_t30_high`, then extends `tools/test_gogny_default_path_regression.py` so every stable-core broad-manifest case must have an existing reference root. The repaired dry-run resolves the high-temperature case to `gpu-audit`, capability `finite-temperature`, support tier `unpromoted-runtime-fallback`, fallback expected, row comparison enabled, and reference root `audit_runs/hfb194_cr50_temp_t30_cpu_rebuilt_20260505/cpu-gogny`. Existing HFB-194 evidence remains clean: CPU `3.1 s`, `30` rows, zero transfer; default GPU `3.4 s`, `30/30`, energy diff `0`, sustained GPU, H2D/D2H `10.909/1.180 MiB`; thermal-rkak opt-in `3.6 s`, `30/30`, energy diff `0`, sustained GPU, H2D/D2H `3.865/1.180 MiB`; final/component comparison overall max diff `3.524e-12`; fatal marker scan clean. This is reference-catalog/default-regression repair only, not finite-temperature promotion, speedup, full thermal-loop residency, or HFB-108 readiness."
+  },
   "latest_hfb306_evidence": {
     "metadata": "metadata/hfb306_solver_env_policy_guard.json",
     "classification": "Solver-facing HFBTHO environment switches consumed by source getenv/Get_Environment_Variable/helper calls are now covered by a pattern policy and regression test, closing the one-off debug-probe labeling gap left after HFB-305.",
@@ -1562,6 +1567,7 @@
   ],
   "governor_selection_rules": [
     "All strict Gogny coverage targets are now represented after HFB-104/HFB-105; treat neck/fission and THO/projection as covered but unpromoted fallback-boundary workflows.",
+    "Every stable-core broad-manifest case must resolve to an existing reference root before publication accounting; HFB-307 repairs the previously missing high-temperature Cr50 reference-catalog entry.",
     "Treat READ/WEL device-field/full-loop work as high-risk opt-in localization only until strict rows or policy are resolved.",
     "Treat HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NORM and HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS as debug bridge flags only; they require an explicit READ/WEL Broyden debug context and never count as production GPU-reduction evidence.",
     "Treat final-only CPU reporting as an allowed publication boundary only when explicitly labeled; never use it as speedup, hot-loop residency, or default-promotion evidence.",
