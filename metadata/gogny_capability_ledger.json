@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-315",
-  "updated_utc": "2026-05-07T03:10:00Z",
+  "latest_issue": "HFB-316",
+  "updated_utc": "2026-05-07T03:17:44Z",
+  "latest_hfb316_evidence": {
+    "metadata": "metadata/hfb316_queueall_hfbdiag_timing_repair.json",
+    "classification": "HFB-316 repairs queue-all HFBdiag timing telemetry so the HFB-314 profile reports nonzero device build, solve, metadata, info-copy, host-submit, and overlapped device-path buckets without changing default solver physics.",
+    "summary": "HFB-316 is an audit-telemetry-only source change in `code/src/hfbtho_gpu_hfbdiag.cu`: when HFB-314 timing is enabled, the queue-all HFBdiag path records per-block CUDA events around matrix build, cuSOLVER solve, and metadata/VU publication, then reports both summed device work and per-lane critical-path estimates. Event creation is outside host-submit timing, and a cleanup helper destroys timing events on normal completion and error exits. Rebuilds pass (`28.43 s` before cleanup, `0.83 s` after cleanup). A fresh Cr50 icou=-5 smoke remains physics-clean (`29/29`, energy diff `0`, sustained GPU, `8.6 s`, H2D/D2H `0.158/7.836 MiB`) and now reports nonzero HFBdiag sub-buckets: solve device `3.948742 s`, build `0.237868 s`, metadata `0.150783 s`, host-submit `3.460927 s`, and device-path `1.329918 s`. A fresh Pb208 pure-default profile remains clean (`39/39`, energy diff `0`, sustained GPU, `21.4 s`, H2D/D2H `0.505/11.092 MiB`) and shows the distinction between summed solve work (`9.771007 s`) and overlapped HFBdiag device path (`3.084806 s`). This fixes profiler authority only; it is not HFB-108 readiness, not a Cr50 no-Coulomb row-tail repair, not Pb208 density-D2H removal, and not a new default/performance promotion."
+  },
   "latest_hfb315_evidence": {
     "metadata": "metadata/hfb315_hfbdiag_metadata_batch_default.json",
     "classification": "HFB-315 promotes the eligible scalar-metadata HFBdiag path to a default batched/stream4/queue-balanced scheduler, with explicit kill switches and serialized Cr50/Pb208 CPU-reference row checks.",

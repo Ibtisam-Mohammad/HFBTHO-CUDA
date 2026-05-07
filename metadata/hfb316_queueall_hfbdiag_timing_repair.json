@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-316",
+  "updated_utc": "2026-05-07T03:17:44Z",
+  "classification": "audit-telemetry-repair",
+  "question": "Can the default queue-all HFBdiag timing profile report nonzero device build/solve/metadata buckets without changing solver physics or default behavior?",
+  "source_changes": {
+    "default_behavior": "unchanged",
+    "files": [
+      "code/src/hfbtho_gpu_hfbdiag.cu"
+    ],
+    "summary": "The queue-all HFBdiag path now creates per-block CUDA events for matrix build, cuSOLVER solve, and metadata/VU publication when HFB-314 timing is enabled. It reports both summed device work and per-lane critical-path estimates, and keeps event creation outside host-submit timing.",
+    "cleanup": "A shared cleanup helper destroys timing events and frees host arrays on normal completion and queue-all error returns.",
+    "policy_status": "audit-telemetry-only"
+  },
+  "validation": {
+    "builds": [
+      {
+        "command": "/usr/bin/time -f 'HFB316_REBUILD_WALL_SEC %e' make -C code/src all USE_GPU=1",
+        "wall_sec": 28.43,
+        "status": "pass",
+        "note": "Initial HFB-316 rebuild before the event-cleanup helper."
+      },
+      {
+        "command": "/usr/bin/time -f 'HFB316_REBUILD_CLEANUP_WALL_SEC %e' make -C code/src all USE_GPU=1",
+        "wall_sec": 0.83,
+        "status": "pass",
+        "note": "Rebuild after cleanup helper."
+      }
+    ],
+    "checks_planned_before_commit": [
+      "git diff --check",
+      "python3 -m json.tool metadata/hfb316_queueall_hfbdiag_timing_repair.json metadata/gogny_capability_ledger.json",
+      "python3 tools/test_gogny_solver_env_policy.py",
+      "python3 tools/test_gogny_publication_readiness_audit.py",
+      "python3 tools/test_gogny_default_path_regression.py"
+    ]
+  },
+  "runs": {
+    "cr50_cleanup_profile_smoke": {
+      "root": "audit_runs/hfb316_cr50_hfbdiag_cleanup_profile_smoke_20260507",
+      "case": "cr50_d1s_n08_icou_m5",
+      "profile": "stable-core",
+      "status": "pass",
+      "rows": "29/29",
+      "row_status": 0,
+      "energy": -440.494273,
+      "energy_diff": 0.0,
+      "elapsed_sec": 8.6,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 7.836,
+      "profile_summary_sec": {
+        "hfb314_iter_total_wall": 6.889,
+        "hfb314_hfbdiag_driver_wall": 4.735,
+        "hfb314_hfbdiag_solve_device": 3.948742,
+        "hfb314_hfbdiag_total_wall": 3.658433,
+        "hfb314_hfbdiag_host_submit": 3.460927,
+        "hfb314_hfbdiag_device_path": 1.329918,
+        "hfb314_hfbdiag_build_device": 0.237868,
+        "hfb314_hfbdiag_metadata_device": 0.150783,
+        "hfb314_hfbdiag_info_copy": 0.030185
+      },
+      "representative_trace": "[HFBDIAG_TRACE_BATCH_QUEUE_ALL] blocks=17 lanes=4 balance=1 max_nhfb=50 submit_ms=23.396 sync_copy_ms=0.093 build_sum_ms=1.577 solve_sum_ms=21.954 metadata_sum_ms=0.712 build_path_ms=1.049 solve_path_ms=12.031 metadata_path_ms=0.394 device_path_ms=13.206"
+    },
+    "pb208_cleanup_pure_default_profile": {
+      "root": "audit_runs/hfb316_pb208_cleanup_pure_default_queueall_profile_20260507",
+      "case": "pb208_coul_exact",
+      "profile": "stable-core",
+      "status": "pass",
+      "rows": "39/39",
+      "row_status": 0,
+      "energy": -1648.70067,
+      "energy_diff": 0.0,
+      "elapsed_sec": 21.4,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 11.092,
+      "transfer_time_sec": 0.036,
+      "profile_summary_sec": {
+        "hfb314_iter_total_wall": 17.243,
+        "hfb314_hfbdiag_solve_device": 9.771007,
+        "hfb314_gamdel_driver_wall": 8.652,
+        "hfb314_gamdel_gogny_total_wall": 7.902,
+        "hfb314_gogny_kernel_enqueue_wall": 7.794,
+        "hfb314_hfbdiag_driver_wall": 6.681,
+        "hfb314_hfbdiag_total_wall": 5.727563,
+        "hfb314_hfbdiag_host_submit": 5.678914,
+        "hfb314_hfbdiag_device_path": 3.084806,
+        "hfb314_expect_driver_wall": 1.855,
+        "hfb314_local_pack_gpu_wall": 0.551,
+        "hfb314_hfbdiag_build_device": 0.207498,
+        "hfb314_hfbdiag_metadata_device": 0.181479,
+        "hfb314_hfbdiag_info_copy": 0.02276
+      },
+      "residency_note": "Pure default still carries repeated density-family D2H labels, led by densit.ro/tau/dro at about 0.952 MiB each over 39 copies. HFB-316 does not remove this boundary."
+    }
+  },
+  "interpretation": {
+    "accepted": [
+      "Queue-all HFBdiag device sub-buckets are no longer zero under HFB-314 timing: build, solve, metadata, info-copy, and device-path summaries are populated for both Cr50 and Pb208.",
+      "The new profile distinguishes summed device work from overlapped lane-critical-path timing. For Pb208, summed HFBdiag solve work is 9.771007 s while the overlapped HFBdiag device path is 3.084806 s.",
+      "The source change is telemetry-only and preserves row/final-energy agreement in serialized Cr50 and Pb208 audits."
+    ],
+    "caveats": [
+      "HFB-316 does not change default physics behavior, support tiers, or campaign planning.",
+      "HFB-316 does not unblock HFB-108 and does not repair the Cr50 small-D1S no-Coulomb row-tail/source-authority blocker.",
+      "HFB-316 does not remove Pb208 pure-default density D2H; that remains a separate Coulomb-Gaussian ownership/promotion problem.",
+      "After HFB-315/HFB-316, the measured Pb208 pure-default wall owners are still finite-range gamdel/Gogny kernel work and HFBdiag host-submit/driver time."
+    ]
+  },
+  "decision": {
+    "promotion": "commit-audit-telemetry-repair-only",
+    "reason": "The profiler now reports physically meaningful queue-all HFBdiag sub-buckets without changing the solver path, and the serialized checks remain CPU-reference clean.",
+    "next_targets": [
+      "Optimize or restructure the finite-range Gogny kernel/gamdel path, now the largest Pb208 owner after HFBdiag batching.",
+      "Investigate HFBdiag host-submit overhead at a larger orchestration boundary, such as graph replay or batched solver strategy, rather than isolated submit-order micro-knobs.",
+      "Keep Cr50 small-D1S no-Coulomb row-tail/source-authority and Pb208 density-D2H promotion as separate blockers."
+    ]
+  }
+}
