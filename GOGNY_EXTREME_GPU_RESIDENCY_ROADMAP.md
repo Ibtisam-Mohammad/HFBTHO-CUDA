@@ -1,5 +1,11 @@
 # Gogny Extreme GPU Residency Roadmap
 
+Current concise tracker: see `GOGNY_GPU_RESIDENCY_MILESTONES.md`.
+
+This historical roadmap is now treated as the detailed lab notebook. New
+day-to-day milestone state should be summarized in the concise tracker and
+backed by machine-readable `metadata/*.json` evidence.
+
 ## Purpose
 
 This document is the Gogny-only execution plan for pushing HFBTHO toward extreme speedup and full GPU residency across all Gogny cases.
