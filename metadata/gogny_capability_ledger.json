@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-326",
-  "updated_utc": "2026-05-07T04:19:37Z",
+  "latest_issue": "HFB-327",
+  "updated_utc": "2026-05-07T04:24:45Z",
+  "latest_hfb327_evidence": {
+    "metadata": "metadata/hfb327_rejected_phase2_block16.json",
+    "classification": "HFB-327 rejects shrinking the phase2 gamma/delta launch block from 32 to 16 threads because the small guard remains physics-clean but performance regresses.",
+    "summary": "HFB-327 tested, then reverted before commit, a launch-geometry-only phase2 probe: `gpu_launch_gogny_kernel` changed `block_p2` from `dim3(32,1,1)` to `dim3(16,1,1)` while preserving the HFB-318 phase2 body, output ordering, atomics, and timing labels. The probe build passed in `3.93 s` with only the known `iz_abdc` warning, and Cr50 `icou=-5` stayed strict-row clean (`29/29`, energy diff `0`, sustained GPU, H2D/D2H `0.158/7.836 MiB`). Performance rejected the method before Pb208 expansion: Cr50 elapsed worsened `7.6 -> 8.0 s`, phase2 worsened `0.574268 -> 0.615096 s`, device path worsened `0.668019 -> 0.716753 s`, kernel enqueue worsened `0.714 -> 0.757 s`, and gamdel/Gogny total worsened `0.751 -> 0.800 s`. The accepted HFB-318/HFB-326 source was restored and rebuilt in `4.29 s`. Keep the 32-thread phase2 geometry; future work must change traversal/ownership or orchestration more substantially."
+  },
   "latest_hfb326_evidence": {
     "metadata": "metadata/hfb326_rejected_phase2_split_kernels.json",
     "classification": "HFB-326 rejects the naive two-launch force/Coulomb phase2 split because the register benefit is overwhelmed by per-z-pair launch overhead.",

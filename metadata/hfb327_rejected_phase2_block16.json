@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-327",
+  "updated_utc": "2026-05-07T04:24:45Z",
+  "classification": "rejected-gogny-phase2-block16-occupancy-probe",
+  "question": "Can the phase2 gamma/delta kernel run faster by reducing the x-dimension block size from 32 to 16 threads, improving residency for the register-heavy small-Gaussian lane geometry without changing physics?",
+  "tested_change": {
+    "status": "reverted-before-commit",
+    "files_touched_during_probe": [
+      "code/src/hfbtho_gpu_kernels.cu"
+    ],
+    "summary": [
+      "Changed gpu_launch_gogny_kernel phase2 launch geometry from dim3 block_p2(32, 1, 1) to dim3 block_p2(16, 1, 1).",
+      "Preserved the existing phase1 zrho producer, phase2 kernel body, output ordering, atomics, and HFB-318 timing labels.",
+      "Ran the serialized Cr50 icou=-5 small guard before any Pb208 expansion.",
+      "The source change was reverted after the Cr50 timing gate rejected it; no HFB-327 solver code is committed."
+    ]
+  },
+  "validation": {
+    "probe_build": {
+      "command": "/usr/bin/time -f 'HFB327_BUILD_PHASE2_BLOCK16_WALL_SEC %e' make -C code/src all USE_GPU=1",
+      "wall_sec": 3.93,
+      "status": "pass",
+      "note": "Build emitted only the pre-existing CUDA unused-variable warning for iz_abdc."
+    },
+    "restore_build": {
+      "command": "/usr/bin/time -f 'HFB327_RESTORE_HFB318_SOURCE_BUILD_WALL_SEC %e' make -C code/src all USE_GPU=1",
+      "wall_sec": 4.29,
+      "status": "pass",
+      "note": "Rebuilt the accepted HFB-318/HFB-326 source after reverting the rejected block16 probe."
+    },
+    "static_checks": [
+      "git diff --check passed before the block16 build",
+      "source diff was empty after reverting the probe; only documentation/metadata and the rebuilt executable remained dirty before commit"
+    ]
+  },
+  "runs": {
+    "cr50_icou_m5_phase2_block16_probe": {
+      "root": "audit_runs/hfb327_cr50_phase2_block16_profile_20260507",
+      "case": "cr50_d1s_n08_icou_m5",
+      "status": "pass-physics-reject-performance",
+      "rows": "29/29",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "elapsed_sec": 8.0,
+      "command_wall_sec": 10.38,
+      "gpu_shape": "sustained",
+      "gpu_samples": 15,
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 86.7,
+      "gpu_mean_util_pct": 54.7,
+      "gpu_max_util_pct": 74,
+      "gpu_min_mem_mib": 3525,
+      "gpu_max_mem_mib": 4034,
+      "gpu_mem_delta_mib": 509,
+      "gpu_burst_count": 1,
+      "gpu_longest_idle_samples": 2,
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 7.836,
+      "transfer_time_sec": 0.02,
+      "profile_summary_sec": {
+        "hfb314_gamdel_gogny_total_wall": 0.8,
+        "hfb314_gogny_kernel_enqueue_wall": 0.757,
+        "hfb318_gogny_device_path": 0.716753,
+        "hfb318_gogny_phase2_gamma_device": 0.615096,
+        "hfb318_gogny_phase1_zrho_device": 0.07932,
+        "hfb318_gogny_memset_device": 0.011673
+      }
+    }
+  },
+  "comparisons_to_hfb318_post_hoist": {
+    "cr50_icou_m5": {
+      "hfb318_phase2_gamma_sec": 0.574268,
+      "hfb327_phase2_gamma_sec": 0.615096,
+      "hfb318_gogny_device_path_sec": 0.668019,
+      "hfb327_gogny_device_path_sec": 0.716753,
+      "hfb318_gogny_kernel_enqueue_wall_sec": 0.714,
+      "hfb327_gogny_kernel_enqueue_wall_sec": 0.757,
+      "hfb318_gamdel_gogny_total_wall_sec": 0.751,
+      "hfb327_gamdel_gogny_total_wall_sec": 0.8,
+      "hfb318_elapsed_sec": 7.6,
+      "hfb327_elapsed_sec": 8.0,
+      "interpretation": "The smaller block preserves strict rows but worsens phase2, device path, kernel enqueue, gamdel, and elapsed time on the small guard. Any occupancy benefit is outweighed by reduced warp-level efficiency or scheduling overhead for this traversal."
+    }
+  },
+  "decision": {
+    "promotion": "rejected-no-code",
+    "reason": "The block16 geometry is physics-clean but slower than the HFB-318 accepted phase2 baseline before Pb208 expansion is justified.",
+    "do_not_repeat": [
+      "Do not reduce k_phase2_gamma block_p2 from 32 to 16 as a standalone occupancy probe.",
+      "Do not treat smaller blocks as progress unless phase2/device-path timings beat HFB-318 on Cr50 before broader gates."
+    ],
+    "next_targets": [
+      "Keep HFB-318's 32-thread phase2 geometry as the accepted default baseline.",
+      "Focus next on structural phase2 traversal/ownership changes that lower live state or atomic pressure without multiplying launches, or on higher-level orchestration such as graph/persistent replay."
+    ]
+  },
+  "hfb108_impact": "No support tier, default behavior, transfer ownership, or publication readiness changes."
+}
