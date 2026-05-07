@@ -1,8 +1,14 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-312",
-  "updated_utc": "2026-05-07T02:35:50Z",
+  "latest_issue": "HFB-313",
+  "updated_utc": "2026-05-07T02:40:57Z",
+  "latest_hfb313_evidence": {
+    "metadata": "metadata/hfb313_pb208_icou_m4_field_takeover_perf_localization.json",
+    "gate": "metadata/hfb313_pb208_icou_m4_field_only_vs_hfb310_gate.tsv",
+    "classification": "HFB-313 localizes the remaining Pb208 D1S icou=-4 Coulomb-Gaussian performance blocker after HFB-312: transfer time and density D2H are not the wall-time blocker; the field-owner path is already slower with full density mirrors.",
+    "summary": "HFB-313 runs a serialized field-takeover/full-mirror Pb208 probe with `HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1` and without the HFB-311 expect/mirror-none switch. The run is solver-clean and strict-row clean (`39/39`) with exact final energy agreement, and it keeps the same transfer profile as HFB-310 (`H2D=0.505 MiB`, `D2H=11.082 MiB`). It is still slower than the HFB-310 mirror-heavy GPU path (`25.6 s` versus `23.3 s`, gate speedup `0.910x`). Per-iteration timing sums show the slowdown is compute/orchestration-side rather than transfer-side: HFB-313 versus HFB-310 adds about `+0.939 s` in `hfbdiag` and `+0.346 s` in `gamdel`, while transfer time remains tiny. HFB-312 mirror-none then removes density D2H (`0.611 MiB`) but keeps a similar timing sum. The next target is therefore finer profiling and optimization around local-field production, GPU pack/Gogny kernels, and HFBdiag orchestration, not another density-D2H bridge."
+  },
   "latest_hfb312_evidence": {
     "metadata": "metadata/hfb312_pb208_icou_m4_field_takeover_repair.json",
     "cpu_gate": "metadata/hfb312_pb208_icou_m4_field_expect_repeat2_cpu_gate.tsv",

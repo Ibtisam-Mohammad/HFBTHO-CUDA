@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-313",
+  "updated_utc": "2026-05-07T02:40:57Z",
+  "case": "pb208_coul_exact",
+  "classification": "performance-localization-no-code-change",
+  "question": "After HFB-312 made the Pb208 D1S icou=-4 Coulomb-Gaussian path physically correct and mostly density-resident, why is it slower than the HFB-310 mirror-heavy GPU path?",
+  "runs_compared": {
+    "hfb310_mirror_heavy_gpu": {
+      "root": "audit_runs/hfb310_pb208_icou_m4_gpu_repeat2_20260507/repeat_02",
+      "elapsed_sec": 23.3,
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 11.082,
+      "timing_sum_sec": {
+        "total": 19.239,
+        "hfbdiag": 8.841,
+        "expect": 1.936,
+        "field": 0.019,
+        "gamdel": 8.443
+      }
+    },
+    "hfb313_field_takeover_full_mirror": {
+      "root": "audit_runs/hfb313_pb208_icou_m4_field_only_full_mirror_probe_20260507",
+      "elapsed_sec": 25.6,
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 11.082,
+      "gate_vs_hfb310": "metadata/hfb313_pb208_icou_m4_field_only_vs_hfb310_gate.tsv",
+      "timing_sum_sec": {
+        "total": 20.663,
+        "hfbdiag": 9.78,
+        "expect": 2.074,
+        "field": 0.02,
+        "gamdel": 8.789
+      }
+    },
+    "hfb312_field_takeover_mirror_none": {
+      "root": "audit_runs/hfb312_pb208_icou_m4_field_expect_repeat2_20260507/repeat_02",
+      "elapsed_sec": 26.5,
+      "transfer_h2d_mib": 0.505,
+      "transfer_d2h_mib": 0.611,
+      "timing_sum_sec": {
+        "total": 20.668,
+        "hfbdiag": 9.702,
+        "expect": 1.877,
+        "field": 0.023,
+        "gamdel": 9.066
+      }
+    }
+  },
+  "interpretation": {
+    "primary_finding": "The HFB-312 slowdown is not caused by density-transfer time. HFB-313 field-takeover/full-mirror keeps the same D2H volume as HFB-310 but is already slower, while HFB-312 mirror-none removes repeated D2H without changing the summed timing bucket materially.",
+    "timing_delta_hfb313_vs_hfb310_sec": {
+      "total": 1.424,
+      "hfbdiag": 0.939,
+      "expect": 0.138,
+      "field": 0.001,
+      "gamdel": 0.346
+    },
+    "timing_delta_hfb312_vs_hfb310_sec": {
+      "total": 1.429,
+      "hfbdiag": 0.861,
+      "expect": -0.059,
+      "field": 0.004,
+      "gamdel": 0.623
+    },
+    "transfer_delta_hfb312_vs_hfb310_mib": {
+      "h2d": 0.0,
+      "d2h": -10.471
+    }
+  },
+  "decision": {
+    "promotion": "reject",
+    "reason": "The field-owner path is physically correct but slower than HFB-310 even before mirror-none transfer reduction is applied. Compact transfers are not the current performance blocker.",
+    "next_target": "Add finer device-side timing/profile markers around local-field production, GPU pack, Gogny field kernel/pack, and HFBdiag enqueue/solve phases before changing more residency bridges."
+  },
+  "guardrails": [
+    "Do not promote HFB-312 until the field-owner path beats HFB-310 repeated GPU timing.",
+    "Do not spend the next performance pass on density D2H; HFB-312 already removes it and remains slower.",
+    "Treat hfbdiag.alast_last_bound_metadata, gamdel.brout_cpu_fallback, gamdel.brin_cpu_mix, and gamdel.brout_no_mixing as full-residency debt, but not as the measured wall-time blocker for this Pb208 branch."
+  ]
+}
