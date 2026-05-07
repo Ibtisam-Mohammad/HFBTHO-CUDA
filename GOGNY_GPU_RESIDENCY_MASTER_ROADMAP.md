@@ -1,6 +1,6 @@
 # Gogny GPU Residency Master Roadmap
 
-Last updated: 2026-05-07 08:19 UTC
+Last updated: 2026-05-07 08:30 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -76,19 +76,21 @@ Current exclusions:
 - HFB-347 excluded stop-policy arithmetic as the repair target.
 - HFB-348 showed the residual split is already present at Broyden entry.
 - HFB-349 shows selected-lane `brout` is close after local pack and after Gogny, while the `brin` seed entering Broyden differs at near-floor scale and flips residual signs.
+- HFB-350 excludes the post-Broyden `d_brin` publication to next-iteration HFBdiag consumption handoff: GPU iteration-37 post-Broyden `d_brin` is consumed unchanged at iteration 38 pre-HFBdiag.
 
 Current working hypothesis:
 
-The next real owner is the previous-iteration `brin` seed/publication and its
-next-iteration consumption, not current same-iteration Gogny field arithmetic,
-not Broyden update arithmetic, and not stop policy.
+The next real owner is upstream of the `brin` handoff: the previous-iteration
+Broyden input/output transaction, saved Broyden history, xmix trajectory, or the
+producer state that feeds those inputs. The bridge from post-Broyden `d_brin` to
+next-iteration HFBdiag is coherent.
 
 Immediate next issue:
 
-HFB-350 should trace post-Broyden `brin` publication at iteration 37 and
-iteration-38 consumption before HFBdiag/gamdel/Broyden. The trace should be
-`brin`-only or very carefully staged, because `d_brout` is transformed to a
-residual inside the GPU Broyden update path.
+HFB-351 should trace selected-lane iteration-37 Broyden input and output as one
+transaction: pre-Broyden `brout`, pre-Broyden `brin`, device residual/si/xmix
+decision, saved-history context, and post-Broyden `brin`. It must avoid
+interpreting post-Broyden `d_brout`, which is residual workspace.
 
 ## Milestone Board
 
@@ -102,7 +104,7 @@ publication claim.
 | M2 | Small even-even D1S no-Coulomb | Blocked | 45% | Cr50-like no-Coulomb cases pass strict rows with no repeated density D2H and no CPU residual substitution. |
 | M3 | Small D1S positive Coulomb `icou=2` | Promoted with limits | 75% | Add independent cases/repeats without case-specific switches. |
 | M4 | Positive Coulomb `icou=1` | Blocked | 35% | Branch passes strict rows, components, final observables, transfer ceiling, and timing gate twice. |
-| M5 | Coulomb-Gaussian `icou=-4` | Active blocker | 55% | Cr50 and Pb208 pass the same branch method, or the branch remains explicitly unpromoted. |
+| M5 | Coulomb-Gaussian `icou=-4` | Active Broyden-transaction blocker | 58% | Cr50 and Pb208 pass the same branch method, or the branch remains explicitly unpromoted. |
 | M6 | Other negative Coulomb `icou=-5,-3,-2,-1` | Unpromoted | 30% | Reuse the repaired `icou=-4` ownership method and validate each branch. |
 | M7 | Non-D1S force families `D1`, `D1p`, `D1N`, `READ` | Fallback only | 20% | Force constants, Gaussian terms, fields, and components validate without D1S-only assumptions. |
 | M8 | Finite temperature and weak pairing | Partial/fallback | 25% | Occupations, entropy/free energy, thermal densities, chemical-potential feedback, and Broyden are device-owned. |
@@ -121,8 +123,9 @@ publication claim.
 - [x] Build Pb208 `icou=-4` branch-local resident evidence, but keep it unpromoted pending independent coverage.
 - [x] Add independent Cr50 `icou=-4` coverage and reject promotion because strict rows/performance fail.
 - [x] Exclude stop policy, Broyden arithmetic/update, same-iteration field arithmetic, targeted `Zrho`, and local-pack `brout` as primary `icou=-4` owners.
-- [ ] HFB-350: trace previous-iteration `brin` publication and next-iteration consumption for Cr50 `icou=-4`.
-- [ ] Repair the first real `brin` seed/feedback owner or formally keep `icou=-4` out of publication scope.
+- [x] HFB-350: exclude the previous-iteration `brin` publication to next-iteration HFBdiag consumption handoff for Cr50 `icou=-4`.
+- [ ] HFB-351: trace the selected-lane iteration-37 Broyden input/output transaction and saved-history context.
+- [ ] Repair the first real Broyden-input/seed feedback owner or formally keep `icou=-4` out of publication scope.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
 - [ ] Return to small D1S no-Coulomb and apply the same fixed-point transaction repair.
 - [ ] Generalize the repaired Coulomb-Gaussian method to `icou=-5,-3,-2,-1`.

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-349",
-  "updated_utc": "2026-05-07T08:19:49Z",
+  "latest_issue": "HFB-350",
+  "updated_utc": "2026-05-07T08:30:55Z",
+  "latest_hfb350_evidence": {
+    "metadata": "metadata/hfb350_cr50_icou_m4_brin_seed_handoff.json",
+    "classification": "HFB-350 excludes the post-Broyden brin publication to next-iteration HFBdiag consumption handoff as the Cr50 icou=-4 owner.",
+    "summary": "HFB-350 adds `HFBTHO_HFB350_BRIN_SEED_TRACE` with START/END/EXTRA_IDX controls and `[HFB350_BRIN_SEED]` stdout telemetry. The trace is brin-only and copies one compact selected-lane `d_brin` window at post-Broyden publication and pre-HFBdiag consumption; it deliberately avoids interpreting post-Broyden `d_brout`, which is residual workspace. The switch is registered as audit telemetry and not campaign-emitted. Build passes in `43.56 s` with executable sha256 `231183a2e131d32ef3989ba663aca04aeabfcc30bf944c86810cd1c4996810b1`; solver-env policy tests pass (`14` tests), validation hygiene passes (`21` tests), and diff check passes. The CPU trace is solver-clean (`45` rows, wall `7.59 s`, energy `-441.183151`). The GPU trace is solver-clean, sustained, low-transfer, final-energy clean to printed precision, and row-rejected (`58/45`, wall `23.08 s`, H2D/D2H `0.181/0.049 MiB`). A no-HFB350-env default anchor emits no HFB350 markers and remains row-rejected (`41/45`, wall `16.66 s`). Selected lanes show the same-run handoff is coherent: GPU iteration-37 post-Broyden `d_brin` equals GPU iteration-38 pre-HFBdiag `d_brin` exactly at traced precision, just as the CPU path does. However CPU/GPU seeds already differ at that handoff by about `5e-10` to `4e-9`, and iteration-38 post-Broyden differences widen up to about `1.5e-8`. HFB-108 remains blocked; HFB-351 should trace the iteration-37 Broyden input/output transaction and saved history rather than repairing the brin handoff."
+  },
   "latest_hfb349_evidence": {
     "metadata": "metadata/hfb349_cr50_icou_m4_brout_brin_trace.json",
     "classification": "HFB-349 adds default-off selected-lane brout/brin producer-stage tracing and localizes the Cr50 icou=-4 near-floor split primarily to the previous-iteration brin seed/feedback transaction rather than the current same-iteration finite-range brout producer.",

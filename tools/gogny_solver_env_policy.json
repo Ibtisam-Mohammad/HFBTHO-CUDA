@@ -134,6 +134,11 @@
       "note": "Default-off CPU/GPU selected-lane brout/brin producer-stage trace for Cr50 icou=-4 upstream residual ownership; not promotion evidence."
     },
     {
+      "pattern": "^HFBTHO_HFB350_BRIN_SEED_TRACE(_START|_END|_EXTRA_IDX)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off selected-lane brin-only trace for post-Broyden seed publication and next-iteration HFBdiag consumption; not promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB113_SMALL_GOGNY_EXPECT$",
       "status": "rejected-no-go",
       "note": "Small-D1S expect takeover reduced transfers but produced wrong finite-range physics."

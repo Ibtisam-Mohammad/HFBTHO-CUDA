@@ -188,6 +188,18 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gpu_get_vector_segment_d2h(Int(lo_idx - 1", solver)
         self.assertIn("1661", solver)
 
+    def test_hfb350_brin_seed_trace_is_brin_only_audit(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("HFBTHO_HFB350_BRIN_SEED_TRACE", solver)
+        self.assertIn("HFBTHO_HFB350_BRIN_SEED_TRACE_EXTRA_IDX", solver)
+        self.assertIn("[HFB350_BRIN_SEED]", solver)
+        self.assertIn("device_post_broyden_brin_seed", solver)
+        self.assertIn("iter_pre_hfbdiag_brin", solver)
+        self.assertIn("cpu_broyden_h2d_post_brin_seed", solver)
+        self.assertIn("transforms d_brout into residual workspace", solver)
+        self.assertIn("gpu_get_vector_segment_d2h(Int(lo_idx - 1", solver)
+        self.assertIn("1661", solver)
+
 
 if __name__ == "__main__":
     unittest.main()

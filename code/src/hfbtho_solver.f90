@@ -1371,6 +1371,7 @@ Contains
     Integer(ipr) :: stop_trace_start, stop_trace_end, stop_env_status, stop_env_length
     Integer(ipr) :: xmix_trace_start, xmix_trace_end
     Integer(ipr) :: fixed_txn_trace_start, fixed_txn_trace_end, fixed_txn_trace_idx, fixed_txn_res_n
+    Integer(ipr) :: hfb350_broyden_size
     Integer(ipr) :: xmix_res_n, xmix_i, xmix_host_idx
     Integer(ipr) :: stop_lambda_guard_min_iter
     Integer(ipr) :: stop_buffer_count, stop_buffer_slot
@@ -1398,6 +1399,7 @@ Contains
     Logical :: fixed_txn_trace_enabled, fixed_txn_trace_active, fixed_txn_scaffold_enabled, fixed_txn_scaffold_active
     Logical :: fixed_txn_input_trace_active
     Logical :: fixed_txn_seed_trace_active
+    Logical :: hfb350_trace_active
     Logical :: fixed_txn_brin_ready_before
     Logical :: fixed_txn_brin_h2d_sync
     Logical :: brin_device_owner, rkak_device_owner, density_device_owner, field_device_owner, broyden_device_owner
@@ -1430,6 +1432,7 @@ Contains
     fixed_txn_scaffold_active = .False.
     fixed_txn_input_trace_active = .False.
     fixed_txn_seed_trace_active = .False.
+    hfb350_trace_active = .False.
     fixed_txn_brin_ready_before = .False.
     fixed_txn_brin_h2d_sync = .False.
     stop_buffer_count = 0
@@ -1441,6 +1444,7 @@ Contains
     fixed_txn_trace_start = 27
     fixed_txn_trace_end = 30
     fixed_txn_trace_idx = 1
+    hfb350_broyden_size = 0
     stop_env_value = ''
     Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_STOP_TRACE', Value=stop_env_value, &
          Length=stop_env_length, Status=stop_env_status)
@@ -1885,6 +1889,18 @@ Contains
 	            (n00 <= 12) .And. (.Not. switch_on_temperature) .And. &
 	            (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
 	            (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
+	       hfb350_trace_active = hfb350_brin_seed_trace_in_range(iiter) .And. fixed_txn_coulomb_trace_supported .And. &
+	            (n00 <= 12) .And. (.Not. switch_on_temperature) .And. &
+	            (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+	            (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
+	       If(hfb350_trace_active) Then
+	          If(neck_constraints) Then
+	             hfb350_broyden_size = nhhdim4 + lambdaMax + 2
+	          Else
+	             hfb350_broyden_size = nhhdim4 + lambdaMax
+	          End If
+	          hfb350_broyden_size = Min(hfb350_broyden_size, Size(brin))
+	       End If
 	       If(fixed_txn_trace_active .Or. fixed_txn_scaffold_active .Or. fixed_txn_input_trace_active .Or. &
 	            fixed_txn_seed_trace_active) Then
 	          fixed_txn_res_n = nhhdim4 + lambdaMax
@@ -1999,6 +2015,15 @@ Contains
 	          End Block
 	       End If
 #endif
+	       If(hfb350_trace_active .And. hfb350_broyden_size > 0) Then
+	          If(gpu_state_brin_is_ready()) Then
+	             Call hfb350_brin_seed_trace_device(iiter, 'iter_pre_hfbdiag_brin', hfb350_broyden_size, &
+	                  fixed_txn_brin_ready_before, fixed_txn_brin_h2d_sync, .False.)
+	          Else
+	             Call hfb350_brin_seed_trace_host(iiter, 'iter_pre_hfbdiag_brin', hfb350_broyden_size, &
+	                  brin(1:hfb350_broyden_size), fixed_txn_brin_ready_before, fixed_txn_brin_h2d_sync, .False.)
+	          End If
+	       End If
 	       If(fixed_txn_scaffold_active) Then
 	          Call fixed_point_txn_commit('brin_pre_hfbdiag', 2, iiter, 'brin_state', 'hfbdiag', &
 	               Trim(Merge('device', 'host  ', gpu_state_brin_is_ready())), gpu_state_brin_is_ready(), &
@@ -12692,10 +12717,12 @@ Contains
     Logical :: block_field_state_trace_requested, block_field_state_trace_active
     Logical :: residual_point_trace_active
     Logical :: hfb349_trace_active
+    Logical :: hfb350_trace_active
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
     Integer(ipr) :: read_wel_broyden_size
     Integer(ipr) :: hfb349_broyden_size
+    Integer(ipr) :: hfb350_broyden_size
     Integer(ipr) :: residual_point_trace_idx
     Integer(ipr) :: block_broyden_pair_point_trace_idx
     Integer(ipr) :: block_broyden_pair_point_trace_start, block_broyden_pair_point_trace_end
@@ -12757,6 +12784,8 @@ Contains
     residual_point_trace_idx = 1
     hfb349_trace_active = .False.
     hfb349_broyden_size = 0
+    hfb350_trace_active = .False.
+    hfb350_broyden_size = 0
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
@@ -12973,6 +13002,15 @@ Contains
        Else
           hfb349_broyden_size = nhhdim4+lambdaMax
        End If
+    End If
+    hfb350_trace_active = finite_range .And. hfb350_brin_seed_trace_in_range(iiter)
+    If(hfb350_trace_active) Then
+       If(neck_constraints) Then
+          hfb350_broyden_size = nhhdim4+lambdaMax+2
+       Else
+          hfb350_broyden_size = nhhdim4+lambdaMax
+       End If
+       hfb350_broyden_size = Min(hfb350_broyden_size, Size(brin))
     End If
     ! Keep unvalidated Gogny force families on the conservative CPU-owned
     ! finite-range path. D1/D1p/D1N/READ need force-specific validation before
@@ -14368,6 +14406,9 @@ Contains
           If(Allocated(broyden_shadow_vout)) Deallocate(broyden_shadow_vout)
           If(Allocated(broyden_shadow_vin)) Deallocate(broyden_shadow_vin)
           Call gpu_state_mark_brin_ready()
+          If(hfb350_trace_active .And. hfb350_broyden_size > 0) &
+               Call hfb350_brin_seed_trace_device(iiter, 'device_post_broyden_brin_seed', &
+               hfb350_broyden_size, .True., .False., .True.)
           goto 7780
        End If
 
@@ -14408,6 +14449,9 @@ Contains
              brin_h2d_after_cpu_mix = .True.
           End Block
           Call gpu_state_mark_brin_ready()
+          If(hfb350_trace_active .And. hfb350_broyden_size > 0) &
+               Call hfb350_brin_seed_trace_device(iiter, 'cpu_broyden_h2d_post_brin_seed', &
+               hfb350_broyden_size, .False., brin_h2d_after_cpu_mix, .False.)
           goto 7780
        End If
 
@@ -16662,6 +16706,283 @@ Contains
     End Do
     Call Flush(6)
   End Subroutine hfb348_broyden_point_trace_cpu
+  !=======================================================================
+  !> HFB-350 previous-iteration brin seed publication/consumption trace.
+  !=======================================================================
+  Logical Function hfb350_brin_seed_trace_in_range(iteration)
+    Use HFBTHO_utilities, Only: ipr
+
+    Integer(ipr), Intent(In) :: iteration
+    Logical, Save :: initialized = .False.
+    Logical, Save :: enabled = .False.
+    Integer(ipr), Save :: trace_start = 37
+    Integer(ipr), Save :: trace_end = 38
+    Integer(ipr) :: env_status, env_length
+    Character(Len=32) :: env_value
+
+    If(.Not. initialized) Then
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB350_BRIN_SEED_TRACE', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Then
+          env_value = Adjustl(env_value)
+          enabled = env_value(1:1) == '1' .Or. env_value(1:1) == 'T' .Or. &
+               env_value(1:1) == 't' .Or. env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+       End If
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB350_BRIN_SEED_TRACE_START', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93501) trace_start
+93501  Continue
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB350_BRIN_SEED_TRACE_END', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93502) trace_end
+93502  Continue
+       If(trace_end < trace_start) trace_end = trace_start
+       initialized = .True.
+    End If
+
+    hfb350_brin_seed_trace_in_range = enabled .And. iteration >= trace_start .And. iteration <= trace_end
+  End Function hfb350_brin_seed_trace_in_range
+  !=======================================================================
+  !> Optional sixth HFB-350 lane. Defaults to disabled.
+  !=======================================================================
+  Integer(ipr) Function hfb350_brin_seed_extra_idx()
+    Use HFBTHO_utilities, Only: ipr
+
+    Logical, Save :: initialized = .False.
+    Integer(ipr), Save :: extra_idx = 0
+    Integer(ipr) :: env_status, env_length
+    Character(Len=32) :: env_value
+
+    If(.Not. initialized) Then
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB350_BRIN_SEED_TRACE_EXTRA_IDX', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93503) extra_idx
+93503  Continue
+       If(extra_idx < 1) extra_idx = 0
+       initialized = .True.
+    End If
+
+    hfb350_brin_seed_extra_idx = extra_idx
+  End Function hfb350_brin_seed_extra_idx
+  !=======================================================================
+  !> Build the HFB-350 selected brin lane list.
+  !=======================================================================
+  Subroutine hfb350_brin_seed_trace_points(n, trace_points, trace_count)
+    Use HFBTHO_utilities, Only: ipr
+
+    Integer(ipr), Intent(In) :: n
+    Integer(ipr), Intent(Out) :: trace_points(6), trace_count
+
+    Integer(ipr), Parameter :: default_points(5) = (/ 1_ipr, 328_ipr, 1096_ipr, 1334_ipr, 1661_ipr /)
+    Integer(ipr) :: p, q, candidate, extra_idx
+    Logical :: duplicate
+
+    trace_points = 0
+    trace_count = 0
+    If(n <= 0) Return
+
+    Do p = 1, 5
+       candidate = default_points(p)
+       If(candidate < 1 .Or. candidate > n) Cycle
+       trace_count = trace_count + 1
+       trace_points(trace_count) = candidate
+    End Do
+
+    extra_idx = hfb350_brin_seed_extra_idx()
+    If(extra_idx >= 1 .And. extra_idx <= n) Then
+       duplicate = .False.
+       Do q = 1, trace_count
+          If(trace_points(q) == extra_idx) duplicate = .True.
+       End Do
+       If(.Not. duplicate) Then
+          trace_count = trace_count + 1
+          trace_points(trace_count) = extra_idx
+       End If
+    End If
+  End Subroutine hfb350_brin_seed_trace_points
+  !=======================================================================
+  !> HFB-350 selected-lane trace for host-owned brin seed stages.
+  !=======================================================================
+  Subroutine hfb350_brin_seed_trace_host(iteration, stage, n, brin_vals, brin_ready_before, brin_h2d_sync, &
+       gpu_broyden_owner)
+    Use HFBTHO_utilities, Only: pr, ipr
+    Use HFBTHO_GPU_State, Only : gpu_state_brin_is_ready
+
+    Integer(ipr), Intent(In) :: iteration, n
+    Character(*), Intent(In) :: stage
+    Real(pr), Intent(In) :: brin_vals(n)
+    Logical, Intent(In) :: brin_ready_before, brin_h2d_sync, gpu_broyden_owner
+
+    Integer(ipr) :: points(6), point_count, p, idx
+
+    Call hfb350_brin_seed_trace_points(n, points, point_count)
+    Do p = 1, point_count
+       idx = points(p)
+       Call hfb350_brin_seed_trace_report(iteration, stage, 'host', n, idx, brin_vals(idx), brin_vals(idx), &
+            .True., brin_ready_before, gpu_state_brin_is_ready(), brin_h2d_sync, gpu_broyden_owner)
+    End Do
+  End Subroutine hfb350_brin_seed_trace_host
+  !=======================================================================
+  !> HFB-350 selected-lane trace for device-owned brin seed stages.
+  !>
+  !> This copies only one compact selected-lane window from d_brin. Unlike
+  !> residual traces, it deliberately avoids interpreting d_brout after Broyden
+  !> because the GPU Broyden update transforms d_brout into residual workspace.
+  !=======================================================================
+  Subroutine hfb350_brin_seed_trace_device(iteration, stage, n, brin_ready_before, brin_h2d_sync, gpu_broyden_owner)
+    Use HFBTHO_utilities, Only: pr, ipr, zero
+    Use HFBTHO, Only : Main_State, brin
+    Use HFBTHO_GPU_State, Only : gpu_state_brin_is_ready
+#if(USE_GPU==1)
+    Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
+    Use Iso_C_Binding, Only : C_Associated, C_Int
+#endif
+
+    Integer(ipr), Intent(In) :: iteration, n
+    Character(*), Intent(In) :: stage
+    Logical, Intent(In) :: brin_ready_before, brin_h2d_sync, gpu_broyden_owner
+
+    Integer(ipr) :: points(6), point_count, p, idx, lo_idx, hi_idx, window_n, local_idx
+    Real(pr), Allocatable :: device_brin_window(:)
+    Real(pr) :: device_brin
+    Logical :: device_brin_valid
+
+    If(n <= 0) Return
+    Call hfb350_brin_seed_trace_points(n, points, point_count)
+    If(point_count <= 0) Return
+
+    lo_idx = points(1)
+    hi_idx = points(1)
+    Do p = 2, point_count
+       lo_idx = Min(lo_idx, points(p))
+       hi_idx = Max(hi_idx, points(p))
+    End Do
+    window_n = hi_idx - lo_idx + 1
+    Allocate(device_brin_window(window_n))
+    device_brin_window = zero
+    device_brin_valid = .False.
+
+#if(USE_GPU==1)
+    If(C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()) Then
+       Call gpu_get_vector_segment_d2h(Int(lo_idx - 1, C_Int), Int(window_n, C_Int), &
+            Main_State%d_brin, device_brin_window)
+       device_brin_valid = .True.
+    End If
+#endif
+
+    Do p = 1, point_count
+       idx = points(p)
+       local_idx = idx - lo_idx + 1
+       device_brin = zero
+       If(device_brin_valid) device_brin = device_brin_window(local_idx)
+       Call hfb350_brin_seed_trace_report(iteration, stage, 'device', n, idx, device_brin, brin(idx), &
+            device_brin_valid, brin_ready_before, gpu_state_brin_is_ready(), brin_h2d_sync, gpu_broyden_owner)
+    End Do
+
+    Deallocate(device_brin_window)
+  End Subroutine hfb350_brin_seed_trace_device
+  !=======================================================================
+  !> Print one HFB-350 selected brin seed lane with packed-coordinate metadata.
+  !=======================================================================
+  Subroutine hfb350_brin_seed_trace_report(iteration, stage, source, n, idx, point_brin, host_brin, point_brin_valid, &
+       brin_ready_before, brin_ready_after, brin_h2d_sync, gpu_broyden_owner)
+    Use HFBTHO_utilities, Only: pr, ipr, zero
+    Use HFBTHO, Only : allibro, id, ia, nb, nhhdim, nhhdim2, nhhdim3, nhhdim4, ns, si, xmix, ala, alast, bbroyden
+
+    Integer(ipr), Intent(In) :: iteration, n, idx
+    Character(*), Intent(In) :: stage, source
+    Real(pr), Intent(In) :: point_brin, host_brin
+    Logical, Intent(In) :: point_brin_valid, brin_ready_before, brin_ready_after, brin_h2d_sync, gpu_broyden_owner
+
+    Integer(ipr) :: lane_base, local_idx, trace_ib, trace_nd, tri_pos, pos, n1, n2, ja1, ja2
+    Character(Len=16) :: lane, branch
+    Logical :: found
+    Real(pr) :: host_device_delta
+
+    lane_base = 0
+    local_idx = idx
+    lane = 'constraint'
+    branch = 'none'
+    trace_ib = 0
+    n1 = 0
+    n2 = 0
+    ja1 = 0
+    ja2 = 0
+    found = .False.
+
+    If(idx <= nhhdim) Then
+       lane = 'n_ph'
+       lane_base = 0
+    Else If(idx <= nhhdim2) Then
+       lane = 'p_ph'
+       lane_base = nhhdim
+    Else If(idx <= nhhdim3) Then
+       lane = 'n_pair'
+       lane_base = nhhdim2
+    Else If(idx <= nhhdim4) Then
+       lane = 'p_pair'
+       lane_base = nhhdim3
+    End If
+    local_idx = idx - lane_base
+
+    If(idx <= nhhdim4) Then
+       Do trace_ib = 1, nb
+          trace_nd = id(trace_ib)
+          If(trace_nd <= 0) Cycle
+          If(local_idx < allibro(trace_ib) + 1) Cycle
+          If(local_idx > allibro(trace_ib) + trace_nd * (trace_nd + 1) / 2) Cycle
+          tri_pos = local_idx - allibro(trace_ib)
+          pos = 0
+          Do n1 = 1, trace_nd
+             Do n2 = 1, n1
+                pos = pos + 1
+                If(pos == tri_pos) Then
+                   found = .True.
+                   Exit
+                End If
+             End Do
+             If(found) Exit
+          End Do
+          If(found) Exit
+       End Do
+       If(found) Then
+          ja1 = ia(trace_ib) + n1
+          ja2 = ia(trace_ib) + n2
+          If(ns(ja1) + ns(ja2) /= 0) Then
+             If(ns(ja2) > 0) Then
+                branch = 'same_up'
+             Else
+                branch = 'same_down'
+             End If
+          Else
+             If(ns(ja2) > 0) Then
+                branch = 'mixed_down_up'
+             Else
+                branch = 'mixed_up_down'
+             End If
+          End If
+       End If
+    End If
+
+    host_device_delta = zero
+    If(point_brin_valid) host_device_delta = point_brin - host_brin
+
+    Write(*,'(a,1x,a,i0,1x,4(a,a,1x),9(a,i0,1x),5(a,l1,1x),9(a,es24.16,1x),2(a,a,1x))') &
+         '[HFB350_BRIN_SEED]', 'iter=', iteration, 'stage=', Trim(stage), 'source=', Trim(source), &
+         'lane=', Trim(lane), 'branch=', Trim(branch), 'n=', n, 'idx=', idx, 'local_idx=', local_idx, &
+         'ib=', trace_ib, 'n1=', n1, 'n2=', n2, 'ja1=', ja1, 'ja2=', ja2, 'lane_base=', lane_base, &
+         'brin_ready_before=', brin_ready_before, 'brin_ready_after=', brin_ready_after, &
+         'brin_h2d_sync=', brin_h2d_sync, 'brin_valid=', point_brin_valid, &
+         'gpu_broyden_owner=', gpu_broyden_owner, 'brin=', point_brin, 'host_brin=', host_brin, &
+         'host_device_delta=', host_device_delta, 'si=', si, 'xmix=', xmix, 'ala_n=', ala(1), &
+         'ala_p=', ala(2), 'alast_n=', alast(1), 'alast_p=', alast(2), &
+         'broyden_label=', bbroyden, 'trace_gate=', 'HFBTHO_HFB350_BRIN_SEED_TRACE'
+    Call Flush(6)
+  End Subroutine hfb350_brin_seed_trace_report
   !=======================================================================
   !> HFB-349 upstream brout/brin producer-stage trace gate.
   !=======================================================================
