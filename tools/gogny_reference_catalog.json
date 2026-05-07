@@ -50,6 +50,11 @@
       "compare_rows": true,
       "note": "Current-source CPU-Gogny Ca48 D1S icou=2 Coulomb-substitution second-reference candidate added by HFB-297. The CPU baseline is solver-clean with 34 normalized rows. This is a CPU-authoritative row comparator only; no default promotion is made by this catalog entry."
     },
+    "ni56_d1s_n08_icou_p2": {
+      "reference_root": "../audit_runs/hfb303_ni56_icou2_cpu_repeat2_20260507/repeat_01/cpu-gogny",
+      "compare_rows": true,
+      "note": "Current-source CPU-Gogny Ni56 D1S icou=2 Coulomb-substitution third-reference candidate added by HFB-303. Two CPU repeats are solver-clean with 29 normalized rows and matching final energy. This is a CPU-authoritative row comparator only; branch-limited GPU promotion requires the HFB-302 stable-core gates."
+    },
     "cr50_d1s_n08_temp_t15": {
       "reference_root": "../audit_runs/hfb11_d1s_temp_cpu_20260430/cpu-gogny",
       "compare_rows": true,

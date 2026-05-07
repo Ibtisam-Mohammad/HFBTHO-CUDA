@@ -1,0 +1,90 @@
+{
+  "issue": "HFB-303",
+  "title": "Extend branch-limited stable-core icou=2 promotion to Ni56",
+  "date_utc": "2026-05-07",
+  "classification": "Ni56 D1S N08 icou=2 broadens the HFB-302 branch-limited positive-Coulomb stable-core promotion to a third eligible nucleus with strict CPU-reference agreement and faster GPU timing.",
+  "purpose": "Harden the newly promoted stable-core icou=2 path by adding an independent even-even N=Z reference point rather than relying only on Cr50 and Ca48.",
+  "scope": {
+    "case": "ni56_d1s_n08_icou_p2",
+    "namelist": "data/hfbtho_NAMELIST_Ni56_N08_gogny_icou_p2.dat",
+    "profile": "stable-core",
+    "capability_class": "coulomb-substitution-icou2-final-expect",
+    "support_tier": "promoted-default-gpu-with-branch-limits",
+    "eligible_envelope": "D1S, even-even, zero-temperature, icou=2, n_shells=8, no constraints, no blocking, no restart, no projection/THO, no collective/fission workflow, no pairing regularization, no TMR pairing.",
+    "explicit_exclusions": [
+      "icou=1 positive-Coulomb substitution",
+      "negative or mixed Coulomb branches",
+      "Coulomb-Gaussian branches",
+      "small D1S no-Coulomb row-tail blocker",
+      "finite-temperature, blocking, restart, constraints, THO/projection, and non-D1S variants"
+    ]
+  },
+  "source_paths_changed": [
+    "data/hfbtho_NAMELIST_Ni56_N08_gogny_icou_p2.dat",
+    "tools/gogny_truth_set_broad_matrix_manifest.json",
+    "tools/gogny_reference_catalog.json",
+    "GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md",
+    "metadata/gogny_capability_ledger.json"
+  ],
+  "artifacts": {
+    "cpu_repeat2": "audit_runs/hfb303_ni56_icou2_cpu_repeat2_20260507",
+    "cpu_repeat_stability_gate": "metadata/hfb303_ni56_icou_p2_cpu_repeat_stability_gate.tsv",
+    "stable_core_dry_run": "audit_runs/hfb303_ni56_icou2_stable_with_ref_dryrun_20260507/campaign_plan.tsv",
+    "gpu_repeat2": "audit_runs/hfb303_ni56_icou2_stable_repeat2_20260507",
+    "gpu_repeat2_plan": "audit_runs/hfb303_ni56_icou2_stable_repeat2_20260507/campaign_plan.tsv",
+    "gpu_repeat2_summaries": "audit_runs/hfb303_ni56_icou2_stable_repeat2_20260507/repeat_summaries.tsv",
+    "cpu_promotion_gate": "metadata/hfb303_ni56_icou_p2_stable_default_cpu_gate.tsv"
+  },
+  "validation_result": {
+    "cpu_repeat_wall_sec": 24.01,
+    "gpu_repeat_wall_sec": 13.5,
+    "reference_catalog_json": "python3 -m json.tool tools/gogny_reference_catalog.json passed",
+    "manifest_json": "python3 -m json.tool tools/gogny_truth_set_broad_matrix_manifest.json passed",
+    "marker_scan": "No field.coulomb.cou, D2H:densit, H2D:expect.coulomb, CUDA Error, STOP, NaN, Traceback, fatal, FATAL, or error markers were found in the Ni56 stable-core GPU repeat logs.",
+    "cpu_reference": {
+      "solver_status": "ended_without_errors in both repeats",
+      "elapsed_sec_values": [
+        11.5,
+        11.4
+      ],
+      "current_energy": -491.049645,
+      "current_rows": 29,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "repeat_stability_gate": "physics, rows, final observables, and components pass; gate rejects only because CPU manual-run support tier is intentionally unpromotable"
+    },
+    "gpu_candidate": {
+      "solver_status": "ended_without_errors in both repeats",
+      "strict_rows": "29/29 in both repeats",
+      "elapsed_sec_values": [
+        4.9,
+        5.0
+      ],
+      "elapsed_sec_median": 4.95,
+      "energy_diff": "0,0",
+      "final_observable_max_abs_diff_vs_cpu": 1.226795e-09,
+      "component_energy_diff": 0.0,
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.133,
+      "total_transfer_mib": 0.292,
+      "gpu_shape_values": [
+        "bursty",
+        "bursty"
+      ],
+      "cpu_speedup_repeat_gate": 2.323,
+      "promotion_gate_decision": "promote versus CPU reference"
+    }
+  },
+  "decision": {
+    "accepted": true,
+    "accepted_as": "third-reference branch-limited stable-core validation for eligible D1S icou=2 positive-Coulomb cases",
+    "not_accepted_as": [
+      "all-Gogny publication readiness",
+      "icou=1 repair",
+      "negative-Coulomb or Gaussian-Coulomb promotion",
+      "small-D1S no-Coulomb row-tail repair",
+      "finite-temperature/blocking/restart/constraint support"
+    ],
+    "next_step": "Continue broadening only with fresh CPU references and repeated GPU gates, or move to the next unpromoted Coulomb family using the same strict methodology."
+  }
+}
