@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-12 18:56 UTC
+Last updated: 2026-05-12 19:08 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-356 working tree after `207a6b2`
+Current commit: HFB-357 working tree after `5b37b49`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -124,11 +124,22 @@ low-transfer (`38/45`) and captures compact device max-lane records at
 iterations `34-36`. The stop policy, row emission, xmix threshold rules, CPU
 residual substitution, and nucleus-specific branches are not repair targets.
 
+HFB-357 adds the matching default-off CPU compact Broyden residual latch and
+compares it with the HFB-356 GPU latch. The CPU run records iterations `34-43`
+and stops below threshold at iteration `43` (`idx=1`, `si=7.790958989e-10`).
+The current-SHA GPU latch records iterations `34-42` and stops below threshold
+at iteration `42` (`idx=1`, `si=9.014939906e-10`), so this repeat is an
+early-stop row-tail split rather than the earlier above-threshold long tail.
+The compact max-lane trajectory is already different at iteration `34` (CPU
+`idx=1`, `si=2.832510404e-08`; GPU `idx=328`, `si=1.446123576e-08`). The next
+target is the producer of that iteration-34 residual trajectory split, not a
+row/stop policy relaxation.
+
 Immediate next milestone:
 
-- HFB-357 should add the CPU-side counterpart or a shared compact residual-latch
-  report, then compare earliest CPU/GPU max-lane divergence under
-  repeat-controlled runs.
+- HFB-358 should localize the producer of the iteration-34 residual-trajectory
+  split, starting at the previous-iteration brin/Broyden history handoff and
+  then the HFBdiag/density feedback feeding the next local pack.
 - Repair the first confirmed owner only after the split is observed at its
   producer. Do not relax rows, substitute CPU residuals, force CPU-owned
   Broyden, or add a nucleus-specific Cr50 branch.
@@ -176,7 +187,9 @@ Immediate next milestone:
   output-unit telemetry.
 - [x] HFB-356: add a lower-perturbation CUDA-side Broyden residual latch and
   classify current default run-to-run row-tail variability.
-- [ ] HFB-357: add the matching CPU-side compact residual latch/comparison.
+- [x] HFB-357: add the matching CPU-side compact residual latch/comparison.
+- [ ] HFB-358: localize the iteration-34 residual trajectory split to the
+  previous-iteration handoff or the next HFBdiag/density/local-pack producer.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
@@ -318,6 +331,32 @@ HFB-356 result:
 - Interpretation: HFB-108 remains blocked. The next repair target is
   repeat-controlled residual determinism and earliest CPU/GPU max-lane
   divergence, not stop policy or heavier per-iteration tracing.
+
+HFB-357 result:
+
+- Added default-off `HFBTHO_HFB357_CPU_BROYDEN_LATCH_TRACE` with `START/END`
+  controls, mirroring the HFB-356 CUDA latch shape for CPU Broyden.
+- Build/current executable for evidence:
+  `5ef35c2c9f522fce965e423ba687cdee0a43e94d5f0e437a7c3618046c4aba24`;
+  solver env policy tests pass (`19` tests), JSON validation passes, and
+  `git diff --check` passes.
+- Default GPU anchor remains marker-clean, solver-clean, final-energy clean to
+  printed precision, sustained, and low-transfer, but strict-row rejected:
+  `68/45`, `20.3 s`, wall `20.78 s`, H2D/D2H `0.185/0.049 MiB`.
+- A stale no-latch rerun using executable sha `508562907e21...` was rejected
+  and is not used as HFB-357 evidence.
+- CPU latch run: solver-clean, `45` rows, `6.0 s`, wall `7.69 s`, zero
+  transfer; records CPU Broyden max-lane iterations `34-43`.
+- GPU latch run: solver-clean, sustained, H2D/D2H `0.178/0.049 MiB`,
+  `44/45`, `11.5 s`, wall `12.23 s`; records GPU Broyden max-lane iterations
+  `34-42`.
+- Earliest compact-latch split in the common window is iteration `34`: CPU
+  max lane `1`, `si=2.832510404e-08`; GPU max lane `328`,
+  `si=1.446123576e-08`. CPU falls below `epsi` at iteration `43`; this GPU
+  repeat falls below `epsi` at iteration `42`.
+- Interpretation: HFB-108 remains blocked. The next target is the producer of
+  the iteration-34 residual trajectory split, not Broyden max extraction,
+  stop-policy relaxation, row-count relaxation, or CPU residual substitution.
 
 ## Code Ownership Map
 

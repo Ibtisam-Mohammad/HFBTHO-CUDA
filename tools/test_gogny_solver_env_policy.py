@@ -263,6 +263,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gpu_broyden_last_residual", solver)
         self.assertIn("gpu_broyden_last_residual_pair", solver)
 
+    def test_hfb357_cpu_broyden_latch_trace_matches_hfb356_shape(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB357_CPU_BROYDEN_LATCH_TRACE", solver)
+        self.assertIn("HFBTHO_HFB357_CPU_BROYDEN_LATCH_TRACE_START", solver)
+        self.assertIn("HFBTHO_HFB357_CPU_BROYDEN_LATCH_TRACE_END", solver)
+        self.assertIn("[HFB357_CPU_BROYDEN_LATCH_SUMMARY]", solver)
+        self.assertIn("[HFB357_CPU_BROYDEN_LATCH_POINT]", solver)
+        self.assertIn("hfb357_cpu_broyden_latch_record", solver)
+        self.assertIn("hfb357_cpu_broyden_latch_report", solver)
+        self.assertIn("hfb357_cpu_broyden_latch_capacity", solver)
+        self.assertIn("residual_check=", solver)
+        self.assertIn("HFBTHO_HFB357_CPU_BROYDEN_LATCH_TRACE", policy)
+
 
 if __name__ == "__main__":
     unittest.main()

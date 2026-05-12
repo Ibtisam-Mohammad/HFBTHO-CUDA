@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-356",
-  "updated_utc": "2026-05-12T18:56:00Z",
+  "latest_issue": "HFB-357",
+  "updated_utc": "2026-05-12T19:03:00Z",
+  "latest_hfb357_evidence": {
+    "metadata": "metadata/hfb357_cr50_icou_m4_cpu_gpu_broyden_latch_comparison.json",
+    "classification": "HFB-357 adds a CPU-side compact Broyden residual latch matching HFB-356 and localizes the Cr50 D1S icou=-4 blocker to an already-split residual trajectory by iteration 34. HFB-108 remains blocked.",
+    "summary": "HFB-357 adds default-off HFBTHO_HFB357_CPU_BROYDEN_LATCH_TRACE with START/END controls. CPU Broyden records scalar max-lane residual metadata before mixing and emits preserved-output [HFB357_CPU_BROYDEN_LATCH_SUMMARY]/[HFB357_CPU_BROYDEN_LATCH_POINT] records shaped like the HFB-356 CUDA latch. The current executable sha256 is 5ef35c2c9f522fce965e423ba687cdee0a43e94d5f0e437a7c3618046c4aba24; solver-env policy tests pass (19 tests), JSON validation passes, and diff check passes. A no-latch default Cr50 D1S icou=-4 anchor is marker-clean, solver-clean, sustained, low-transfer, final-energy clean to printed precision, and still row-rejected (48/45, 13.9 s, wall 14.81 s, H2D/D2H 0.177/0.049 MiB). The CPU latch run is solver-clean with 45 rows, 5.9 s, wall 7.32 s, zero transfer, and records iterations 34-43; it falls below epsi at iteration 43 (idx=1, si=7.7909589890623465e-10). The GPU latch run is solver-clean, sustained, low-transfer, and row-rejected (38/45, 11.1 s, wall 13.82 s, H2D/D2H 0.173/0.049 MiB), recording iterations 34-36; it falls below epsi at iteration 36 (idx=1334, si=6.053824108676054e-10). The first compact-latch split is already iteration 34: CPU idx=1, si=2.8325104040050064e-08; GPU idx=326, si=1.0545697648467467e-08. Fresh HFB353 preserved-output checks at idx326 and idx1018 match selected CPU/GPU Gogny field components to about 1e-12, so same-iteration finite-range field/pack arithmetic is not the next repair target. HFB-108 remains blocked; HFB-358 should localize the producer of the iteration-34 residual-trajectory split, starting with previous-iteration brin/Broyden history and then HFBdiag/density/local-pack feedback."
+  },
   "latest_hfb356_evidence": {
     "metadata": "metadata/hfb356_cr50_icou_m4_broyden_latch_trace.json",
     "classification": "HFB-356 adds a lower-perturbation CUDA-side Broyden residual latch and classifies the Cr50 D1S icou=-4 blocker as near-floor residual-trajectory/determinism sensitive. HFB-108 remains blocked.",

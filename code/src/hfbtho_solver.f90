@@ -136,6 +136,25 @@ Module HFBTHO_solver
           coulom1,coulom,coulom_test,DENSIT,field,constraining_field,recompute_coulomb_expansion,broyden_min,expect, &
           Constraint_or_not,getLagrange,requested_blocked_level,handle_blocking,block_broyden_pair_trace_report
 
+  Integer(ipr), Parameter :: hfb357_cpu_broyden_latch_capacity = 128
+  Logical, Save :: hfb357_cpu_broyden_latch_initialized = .False.
+  Logical, Save :: hfb357_cpu_broyden_latch_enabled = .False.
+  Integer(ipr), Save :: hfb357_cpu_broyden_latch_start = 34
+  Integer(ipr), Save :: hfb357_cpu_broyden_latch_end = 55
+  Integer(ipr), Save :: hfb357_cpu_broyden_latch_count = 0
+  Integer(ipr), Save :: hfb357_cpu_broyden_latch_dropped = 0
+  Integer(ipr), Save :: hfb357_cpu_broyden_latch_valid(hfb357_cpu_broyden_latch_capacity) = 0
+  Integer(ipr), Save :: hfb357_cpu_broyden_latch_iter(hfb357_cpu_broyden_latch_capacity) = 0
+  Integer(ipr), Save :: hfb357_cpu_broyden_latch_n(hfb357_cpu_broyden_latch_capacity) = 0
+  Integer(ipr), Save :: hfb357_cpu_broyden_latch_idx(hfb357_cpu_broyden_latch_capacity) = 0
+  Real(pr), Save :: hfb357_cpu_broyden_latch_residual(hfb357_cpu_broyden_latch_capacity) = 0.0_pr
+  Real(pr), Save :: hfb357_cpu_broyden_latch_si(hfb357_cpu_broyden_latch_capacity) = 0.0_pr
+  Real(pr), Save :: hfb357_cpu_broyden_latch_brout_pre(hfb357_cpu_broyden_latch_capacity) = 0.0_pr
+  Real(pr), Save :: hfb357_cpu_broyden_latch_brin_pre(hfb357_cpu_broyden_latch_capacity) = 0.0_pr
+  Real(pr), Save :: hfb357_cpu_broyden_latch_normi(hfb357_cpu_broyden_latch_capacity) = 0.0_pr
+  Real(pr), Save :: hfb357_cpu_broyden_latch_curvature(hfb357_cpu_broyden_latch_capacity) = 0.0_pr
+  Character(1), Save :: hfb357_cpu_broyden_latch_mix(hfb357_cpu_broyden_latch_capacity) = '-'
+
 Contains
   !=======================================================================
   ! This routine performs an axially-deformed constrained and/or unconstrained Hartree-Fock-Bogoliubov
@@ -2756,6 +2775,7 @@ Contains
 #if(USE_GPU==1)
     Call gpu_broyden_latch_report()
 #endif
+    Call hfb357_cpu_broyden_latch_report()
 
     ! Increase start for subsequent calls to iter
     mini = iiter + 1
@@ -16717,16 +16737,28 @@ Contains
     Real(pr), Intent(InOut) :: vout(N),vin(N)
 
     Integer(ipr) :: i,j,iter_used,ipos,inext,info
+    Integer(ipr) :: latch_max_idx
     Integer(ipr), Allocatable, Save :: iwork(:)
     Real(pr), Allocatable, Save  :: beta(:,:),work(:)
     Real(pr), Allocatable, Save  :: df(:,:),dv(:,:),curv(:)
     Real(pr), Save  :: w0
     Real(pr) :: normi,gamma,curvature,sf
+    Real(pr) :: latch_residual, latch_brin_pre, latch_brout_pre
     Real(pr) :: DNRM2,DDOT
     Logical :: trace_history, hfb348_trace, hfb348_history_trace
 
     sf=-1.0_pr; Call DAXPY(N,sf,vin,1,vout,1)
     si=Maxval(Abs(vout))
+    latch_max_idx = 0
+    latch_residual = 0.0_pr
+    latch_brin_pre = 0.0_pr
+    latch_brout_pre = 0.0_pr
+    If(N > 0) Then
+       latch_max_idx = Maxloc(Abs(vout), Dim=1)
+       latch_residual = vout(latch_max_idx)
+       latch_brin_pre = vin(latch_max_idx)
+       latch_brout_pre = latch_brin_pre + latch_residual
+    End If
     trace_history = read_wel_broyden_trace_in_range(iter)
     hfb348_trace = hfb348_broyden_point_trace_in_range(iter)
     hfb348_history_trace = hfb348_trace .And. hfb348_broyden_history_trace_is_enabled()
@@ -16744,12 +16776,16 @@ Contains
        bbroyden='L'; Call DAXPY(N,xmix,vout,1,vin,1)
        If(trace_history) Call read_wel_broyden_trace_scalar_report(iter, 'cpu', 'linear_m_le_zero', &
             N, M, -1, -1, -1, si, normi, curvature, bbroyden)
+       Call hfb357_cpu_broyden_latch_record(iter, N, latch_max_idx, latch_residual, si, &
+            latch_brout_pre, latch_brin_pre, normi, curvature, bbroyden)
        Return
     End If
     If(iter == 0) Then
        bbroyden='L'; Call DAXPY(N,alpha,vout,1,vin,1)
        If(trace_history) Call read_wel_broyden_trace_scalar_report(iter, 'cpu', 'linear_iter_zero', &
             N, M, -1, -1, -1, si, normi, curvature, bbroyden)
+       Call hfb357_cpu_broyden_latch_record(iter, N, latch_max_idx, latch_residual, si, &
+            latch_brout_pre, latch_brin_pre, normi, curvature, bbroyden)
        Return
     End If
     ! Broyden mixing
@@ -16859,6 +16895,8 @@ Contains
     Else
        bbroyden='L'; sf=alpha*0.50_pr; Call DAXPY(N,sf,vout,1,vin,1)
     End If
+    Call hfb357_cpu_broyden_latch_record(iter, N, latch_max_idx, latch_residual, si, &
+         latch_brout_pre, latch_brin_pre, normi, curvature, bbroyden)
     If(trace_history) Then
        Call read_wel_broyden_trace_scalar_report(iter, 'cpu', 'post_update', &
             N, M, iter_used, ipos, inext, si, normi, curvature, bbroyden)
@@ -16866,6 +16904,114 @@ Contains
     End If
 
   End Subroutine broyden_min
+  !=======================================================================
+  !> Default-off HFB-357 CPU Broyden residual latch.
+  !>
+  !> This mirrors the HFB-356 CUDA latch with a compact end-of-run report. It
+  !> records only scalar/max-lane metadata already available to CPU Broyden.
+  !=======================================================================
+  Subroutine hfb357_cpu_broyden_latch_init()
+    Use HFBTHO_utilities, Only: ipr
+
+    Integer(ipr) :: env_status, env_length
+    Character(Len=32) :: env_value
+
+    If(hfb357_cpu_broyden_latch_initialized) Return
+
+    env_value = ''
+    Call Get_Environment_Variable('HFBTHO_HFB357_CPU_BROYDEN_LATCH_TRACE', Value=env_value, &
+         Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       env_value = Adjustl(env_value)
+       hfb357_cpu_broyden_latch_enabled = env_value(1:1) == '1' .Or. env_value(1:1) == 'T' .Or. &
+            env_value(1:1) == 't' .Or. env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+    End If
+    env_value = ''
+    Call Get_Environment_Variable('HFBTHO_HFB357_CPU_BROYDEN_LATCH_TRACE_START', Value=env_value, &
+         Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93570) hfb357_cpu_broyden_latch_start
+93570 Continue
+    env_value = ''
+    Call Get_Environment_Variable('HFBTHO_HFB357_CPU_BROYDEN_LATCH_TRACE_END', Value=env_value, &
+         Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93571) hfb357_cpu_broyden_latch_end
+93571 Continue
+    If(hfb357_cpu_broyden_latch_end < hfb357_cpu_broyden_latch_start) &
+         hfb357_cpu_broyden_latch_end = hfb357_cpu_broyden_latch_start
+    hfb357_cpu_broyden_latch_initialized = .True.
+  End Subroutine hfb357_cpu_broyden_latch_init
+  !=======================================================================
+  Subroutine hfb357_cpu_broyden_latch_record(iteration, n, max_idx, max_residual, max_si, &
+       brout_pre, brin_pre, normi, curvature, mix_label)
+    Use HFBTHO_utilities, Only: pr, ipr
+
+    Integer(ipr), Intent(In) :: iteration, n, max_idx
+    Real(pr), Intent(In) :: max_residual, max_si, brout_pre, brin_pre, normi, curvature
+    Character(1), Intent(In) :: mix_label
+    Integer(ipr) :: slot
+
+    Call hfb357_cpu_broyden_latch_init()
+    If(.Not. hfb357_cpu_broyden_latch_enabled) Return
+    If(iteration < hfb357_cpu_broyden_latch_start .Or. iteration > hfb357_cpu_broyden_latch_end) Return
+
+    If(hfb357_cpu_broyden_latch_count >= hfb357_cpu_broyden_latch_capacity) Then
+       hfb357_cpu_broyden_latch_dropped = hfb357_cpu_broyden_latch_dropped + 1
+       Return
+    End If
+
+    hfb357_cpu_broyden_latch_count = hfb357_cpu_broyden_latch_count + 1
+    slot = hfb357_cpu_broyden_latch_count
+    hfb357_cpu_broyden_latch_valid(slot) = Merge(1_ipr, 0_ipr, max_idx > 0)
+    hfb357_cpu_broyden_latch_iter(slot) = iteration
+    hfb357_cpu_broyden_latch_n(slot) = n
+    hfb357_cpu_broyden_latch_idx(slot) = max_idx
+    hfb357_cpu_broyden_latch_residual(slot) = max_residual
+    hfb357_cpu_broyden_latch_si(slot) = max_si
+    hfb357_cpu_broyden_latch_brout_pre(slot) = brout_pre
+    hfb357_cpu_broyden_latch_brin_pre(slot) = brin_pre
+    hfb357_cpu_broyden_latch_normi(slot) = normi
+    hfb357_cpu_broyden_latch_curvature(slot) = curvature
+    hfb357_cpu_broyden_latch_mix(slot) = mix_label
+  End Subroutine hfb357_cpu_broyden_latch_record
+  !=======================================================================
+  Subroutine hfb357_cpu_broyden_latch_report()
+    Use HFBTHO_utilities, Only: ipr
+    Use HFBTHO, Only: lout, lfile
+
+    Integer(ipr) :: iw, slot
+
+    Call hfb357_cpu_broyden_latch_init()
+    If(.Not. hfb357_cpu_broyden_latch_enabled) Return
+
+    Do iw=lout,lfile
+       Write(iw,'(a,1x,5(a,i0,1x),a,a)') '[HFB357_CPU_BROYDEN_LATCH_SUMMARY]', &
+            'count=', hfb357_cpu_broyden_latch_count, &
+            'dropped=', hfb357_cpu_broyden_latch_dropped, &
+            'start=', hfb357_cpu_broyden_latch_start, &
+            'end=', hfb357_cpu_broyden_latch_end, &
+            'capacity=', hfb357_cpu_broyden_latch_capacity, &
+            'trace_gate=', 'HFBTHO_HFB357_CPU_BROYDEN_LATCH_TRACE'
+       Do slot=1,hfb357_cpu_broyden_latch_count
+          Write(iw,'(a,1x,5(a,i0,1x),a,a,1x,8(a,es24.16,1x),a,a1,1x,a,a)') &
+               '[HFB357_CPU_BROYDEN_LATCH_POINT]', &
+               'slot=', slot, 'iter=', hfb357_cpu_broyden_latch_iter(slot), &
+               'n=', hfb357_cpu_broyden_latch_n(slot), 'valid=', hfb357_cpu_broyden_latch_valid(slot), &
+               'idx=', hfb357_cpu_broyden_latch_idx(slot), 'source=', 'cpu', &
+               'residual=', hfb357_cpu_broyden_latch_residual(slot), &
+               'si=', hfb357_cpu_broyden_latch_si(slot), &
+               'brout_pre=', hfb357_cpu_broyden_latch_brout_pre(slot), &
+               'brin_pre=', hfb357_cpu_broyden_latch_brin_pre(slot), &
+               'residual_check=', hfb357_cpu_broyden_latch_brout_pre(slot) - hfb357_cpu_broyden_latch_brin_pre(slot), &
+               'normi=', hfb357_cpu_broyden_latch_normi(slot), &
+               'curvature=', hfb357_cpu_broyden_latch_curvature(slot), &
+               'abs_residual=', Abs(hfb357_cpu_broyden_latch_residual(slot)), &
+               'mix=', hfb357_cpu_broyden_latch_mix(slot), &
+               'trace_gate=', 'HFBTHO_HFB357_CPU_BROYDEN_LATCH_TRACE'
+       End Do
+    End Do
+    Call Flush(lout)
+    Call Flush(lfile)
+  End Subroutine hfb357_cpu_broyden_latch_report
   !=======================================================================
   !> Default-off HFB-348 Broyden entry/history point trace.
   !>

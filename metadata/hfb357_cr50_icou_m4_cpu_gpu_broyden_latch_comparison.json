@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-357",
+  "created_utc": "2026-05-12T19:08:00Z",
+  "classification": "Localization-only evidence. HFB-357 adds a CPU-side compact Broyden residual latch matching HFB-356 and shows the Cr50 D1S icou=-4 row-tail split is already a residual-trajectory split by iteration 34.",
+  "source_changes": {
+    "solver": "code/src/hfbtho_solver.f90",
+    "policy": "tools/gogny_solver_env_policy.json",
+    "test": "tools/test_gogny_solver_env_policy.py",
+    "summary": "Added default-off HFBTHO_HFB357_CPU_BROYDEN_LATCH_TRACE with START/END controls. CPU Broyden records scalar max-lane metadata before the mixing update and emits a compact preserved-output end-of-run report shaped like the HFB-356 CUDA latch."
+  },
+  "build": {
+    "command": "make -C code/src USE_GPU=1 hfbtho_gpu",
+    "status": "passed",
+    "executable_sha256": "5ef35c2c9f522fce965e423ba687cdee0a43e94d5f0e437a7c3618046c4aba24",
+    "git_commit_at_run": "5b37b495bec4010b4b59e43be4d48d210645f1cf",
+    "git_dirty_at_run": true
+  },
+  "validation": {
+    "solver_env_policy": "python3 tools/test_gogny_solver_env_policy.py: passed, 19 tests",
+    "json_validation": "python3 -m json.tool tools/gogny_solver_env_policy.json: passed",
+    "diff_check": "git diff --check: passed",
+    "error_scan": "No CUDA, cuSOLVER, FATAL, NaN, nan, GPU_ERROR, or [GPU_WARN] markers found in the current HFB-357 CPU latch, GPU latch, or rebuilt default-anchor evidence roots."
+  },
+  "default_anchor": {
+    "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile icou-m4-coulgauss-resident-candidate --case cr50_d1s_n08_icou_m4 --output-root audit_runs/hfb357_current_default_anchor_rebuilt_20260512 --timeout-sec 300 --sample-interval 1.0",
+    "run_dir": "audit_runs/hfb357_current_default_anchor_rebuilt_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 20.3,
+    "wall_elapsed_sec": 20.78,
+    "energy": -441.183151,
+    "reference_energy": -441.183151,
+    "energy_diff": 0.0,
+    "rows": "68/45",
+    "row_status": 1,
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 94.7,
+    "gpu_mean_util_pct": 62.3,
+    "gpu_max_util_pct": 74,
+    "gpu_memory_mib": {
+      "min": 901,
+      "max": 1388,
+      "delta": 487
+    },
+    "transfer_h2d_mib": 0.185,
+    "transfer_d2h_mib": 0.049,
+    "hfb356_marker_count": 0,
+    "hfb357_marker_count": 0,
+    "top_gpu_profile": [
+      "hfb314_iter_total_wall:18.770s/67x",
+      "hfb314_hfbdiag_solve_device:15.440s/1202x",
+      "hfb314_hfbdiag_driver_wall:14.191s/67x"
+    ],
+    "top_transfers": [
+      "H2D:gamdel.brout_cpu_fallback:0.041MiB/1x",
+      "H2D:gamdel.brin_cpu_mix:0.041MiB/1x",
+      "D2H:gamdel.brout_no_mixing:0.041MiB/1x"
+    ]
+  },
+  "rejected_evidence": [
+    {
+      "run_dir": "audit_runs/hfb357_current_default_anchor_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+      "reason": "Rejected stale no-latch anchor: executable_sha256 was 508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1, not the rebuilt HFB-357 executable."
+    }
+  ],
+  "cpu_latch_trace": {
+    "command": "env HFBTHO_HFB357_CPU_BROYDEN_LATCH_TRACE=1 HFBTHO_HFB357_CPU_BROYDEN_LATCH_TRACE_START=34 HFBTHO_HFB357_CPU_BROYDEN_LATCH_TRACE_END=55 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode cpu-gogny --output-root audit_runs/hfb357_current_cpu_latch_20260512 --timeout-sec 300 --sample-interval 1.0",
+    "run_dir": "audit_runs/hfb357_current_cpu_latch_20260512/cpu-gogny/cr50_d1s_n08_icou_m4",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 6.0,
+    "wall_elapsed_sec": 7.69,
+    "energy": -441.183151,
+    "rows": "45/no_reference",
+    "gpu_shape": "bursty",
+    "transfer_h2d_mib": 0.0,
+    "transfer_d2h_mib": 0.0,
+    "marker_location": "audit_runs/hfb357_current_cpu_latch_20260512/cpu-gogny/cr50_d1s_n08_icou_m4/hfbtho.out",
+    "summary_count": 1,
+    "point_count": 10,
+    "latched_iterations": "34-43",
+    "final_latched_point": {
+      "iteration": 43,
+      "idx": 1,
+      "residual": -7.7909589890623465e-10,
+      "si": 7.7909589890623465e-10,
+      "mix": "B"
+    }
+  },
+  "gpu_latch_trace": {
+    "command": "env HFBTHO_HFB356_BROYDEN_LATCH_TRACE=1 HFBTHO_HFB356_BROYDEN_LATCH_TRACE_START=34 HFBTHO_HFB356_BROYDEN_LATCH_TRACE_END=55 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile icou-m4-coulgauss-resident-candidate --case cr50_d1s_n08_icou_m4 --output-root audit_runs/hfb357_current_gpu_latch_20260512 --timeout-sec 300 --sample-interval 1.0",
+    "run_dir": "audit_runs/hfb357_current_gpu_latch_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 11.5,
+    "wall_elapsed_sec": 12.23,
+    "energy": -441.183151,
+    "reference_energy": -441.183151,
+    "energy_diff": 0.0,
+    "rows": "44/45",
+    "row_status": 1,
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 90.0,
+    "gpu_mean_util_pct": 59.2,
+    "gpu_max_util_pct": 77,
+    "gpu_memory_mib": {
+      "min": 901,
+      "max": 1376,
+      "delta": 475
+    },
+    "transfer_h2d_mib": 0.175,
+    "transfer_d2h_mib": 0.049,
+    "marker_location": "audit_runs/hfb357_current_gpu_latch_20260512/gpu-audit/cr50_d1s_n08_icou_m4/run.log",
+    "summary_count": 1,
+    "point_count": 9,
+    "latched_iterations": "34-42",
+    "final_latched_point": {
+      "iteration": 42,
+      "idx": 1,
+      "residual": 9.014939905682695e-10,
+      "si": 9.014939905682695e-10,
+      "mix": "B"
+    }
+  },
+  "cpu_gpu_latch_comparison": {
+    "common_iterations": "34-42",
+    "first_common_split_iteration": 34,
+    "first_max_lane_mismatch_iteration": 34,
+    "first_residual_sign_mismatch_iteration": 37,
+    "max_abs_residual_delta_common_window": 2.4141534993304958e-08,
+    "max_abs_si_delta_common_window": 1.9581840149385243e-08,
+    "iteration_34_cpu": {
+      "idx": 1,
+      "residual": 2.8325104040050064e-08,
+      "si": 2.8325104040050064e-08
+    },
+    "iteration_34_gpu": {
+      "idx": 328,
+      "residual": 1.4461235764429148e-08,
+      "si": 1.4461235764429148e-08
+    },
+    "iteration_34_gpu_minus_cpu_si": -1.3863868275620916e-08,
+    "iteration_40_cpu": {
+      "idx": 1,
+      "residual": 6.29643892580134e-09,
+      "si": 6.29643892580134e-09
+    },
+    "iteration_40_gpu": {
+      "idx": 1,
+      "residual": -1.784509606750362e-08,
+      "si": 1.784509606750362e-08
+    },
+    "iteration_40_gpu_minus_cpu_residual": -2.4141534993304958e-08,
+    "interpretation": "The row-tail difference is downstream of an already split Broyden-input residual trajectory. In this repeat, CPU converges after iteration 43 while GPU converges after iteration 42; the first compact max-lane split is already iteration 34."
+  },
+  "promotion_status": {
+    "hfb108_unblocked": false,
+    "publication_promotable": false,
+    "reason": "Strict rows still fail for Cr50 D1S icou=-4. Evidence localizes the blocker but does not repair the residual trajectory."
+  },
+  "next_steps": [
+    "Trace the previous-iteration brin/Broyden-history handoff feeding the iteration-34 residual split.",
+    "If the handoff is coherent, trace the iteration-34 HFBdiag density/local-pack producer at lanes 1 and 328.",
+    "Only after the first producer is confirmed should a source repair be attempted; do not relax row gates or substitute CPU residuals."
+  ]
+}
