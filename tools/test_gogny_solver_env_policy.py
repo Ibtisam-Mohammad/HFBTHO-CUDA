@@ -223,6 +223,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("max_only", solver)
         self.assertIn("1661", solver)
 
+    def test_hfb355_decision_trace_is_preserved_audit_only(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("HFBTHO_HFB355_DECISION_TRACE", solver)
+        self.assertIn("HFBTHO_HFB355_DECISION_TRACE_START", solver)
+        self.assertIn("HFBTHO_HFB355_DECISION_TRACE_END", solver)
+        self.assertIn("[HFB355_ROW_EMIT]", solver)
+        self.assertIn("[HFB355_STOP_DECISION]", solver)
+        self.assertIn("[HFB355_XMIX_DECISION]", solver)
+        self.assertIn("host_residual_source=", solver)
+        self.assertIn("brout_workspace", solver)
+        self.assertIn("host_brout_minus_brin_at_idx", solver)
+        self.assertIn(
+            "hfb355_decision_trace_enabled = hfb355_decision_trace_enabled .And. hfb347_stop_trace_supported",
+            solver,
+        )
+        self.assertIn("gpu_broyden_last_residual", solver)
+        self.assertIn("gpu_broyden_last_residual_pair", solver)
+
 
 if __name__ == "__main__":
     unittest.main()

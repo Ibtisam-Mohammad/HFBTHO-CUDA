@@ -149,6 +149,11 @@
       "note": "Default-off compact selected-lane Broyden-entry residual/max-lane trace for Cr50 icou=-4 row-tail localization; not promotion evidence."
     },
     {
+      "pattern": "^HFBTHO_HFB355_DECISION_TRACE(_START|_END)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off preserved stop/xmix/final-row decision trace for Cr50 icou=-4 row-tail localization; not promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB113_SMALL_GOGNY_EXPECT$",
       "status": "rejected-no-go",
       "note": "Small-D1S expect takeover reduced transfers but produced wrong finite-range physics."

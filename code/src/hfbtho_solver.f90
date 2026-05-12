@@ -1363,6 +1363,8 @@ Contains
     Real(pr) :: time_diag, time_expect, time_field, time_gamdel, time_stage_sum, time_cpu_gap
     Real(pr) :: xmix_before_update, siold_before_update
     Real(pr) :: xmix_host_residual, xmix_host_abs_residual
+    Real(pr) :: hfb355_host_residual, hfb355_host_abs_residual
+    Real(pr) :: hfb355_host_brin_at_idx, hfb355_host_brout_minus_brin
     Real(pr) :: trace_prev_etot, trace_delta_etot, trace_delta_n, trace_delta_p, trace_delta_total
     Real(pr) :: trace_res_l2, trace_res_max, trace_res_sum, trace_res_abs_sum, trace_res_diff
     Integer(ipr), Parameter :: stop_trace_buffer_capacity = 128
@@ -1370,9 +1372,11 @@ Contains
     Integer(ipr) :: trace_res_n, trace_i, stop_trace_i, stop_trace_n, stop_trace_idx
     Integer(ipr) :: stop_trace_start, stop_trace_end, stop_env_status, stop_env_length
     Integer(ipr) :: xmix_trace_start, xmix_trace_end
+    Integer(ipr) :: hfb355_trace_start, hfb355_trace_end
     Integer(ipr) :: fixed_txn_trace_start, fixed_txn_trace_end, fixed_txn_trace_idx, fixed_txn_res_n
     Integer(ipr) :: hfb350_broyden_size
     Integer(ipr) :: xmix_res_n, xmix_i, xmix_host_idx
+    Integer(ipr) :: hfb355_res_n, hfb355_i, hfb355_host_idx
     Integer(ipr) :: stop_lambda_guard_min_iter
     Integer(ipr) :: stop_buffer_count, stop_buffer_slot
     Integer(ipr) :: stop_trace_iw_start, stop_trace_iw_end
@@ -1407,6 +1411,7 @@ Contains
     Logical :: negative_coulomb_cpu_owned
     Logical :: block_stop_trace, block_stop_buffer_trace, block_stop_lambda_guard, block_row1b_consumer_trace
     Logical :: hfb347_stop_trace_enabled, hfb347_stop_buffer_trace_enabled, hfb347_stop_trace_supported
+    Logical :: hfb355_decision_trace_enabled
     Character(Len=32) :: stop_env_value, xmix_env_value, xmix_decision, fixed_txn_env_value
     Character(Len=32) :: stop_trace_window_label, stop_trace_buffer_label
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
@@ -1423,6 +1428,7 @@ Contains
     block_row1b_consumer_trace = .False.
     hfb347_stop_trace_enabled = .False.
     hfb347_stop_buffer_trace_enabled = .False.
+    hfb355_decision_trace_enabled = .False.
     stop_trace_window_label = '[HFB101_STOP_WINDOW]'
     stop_trace_buffer_label = '[HFB101_STOP_BUFFER]'
     xmix_trace_enabled = .False.
@@ -1441,6 +1447,8 @@ Contains
     stop_lambda_guard_min_iter = 42
     xmix_trace_start = 1
     xmix_trace_end = Huge(0_ipr)
+    hfb355_trace_start = 34
+    hfb355_trace_end = 45
     fixed_txn_trace_start = 27
     fixed_txn_trace_end = 30
     fixed_txn_trace_idx = 1
@@ -1505,6 +1513,27 @@ Contains
     If(hfb347_stop_buffer_trace_enabled) stop_trace_buffer_label = '[HFB347_STOP_BUFFER]'
     block_stop_buffer_trace = (block_stop_buffer_trace .And. finite_range .And. Any(nkblo_INI /= 0)) .Or. &
          (hfb347_stop_buffer_trace_enabled .And. hfb347_stop_trace_supported)
+    stop_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_HFB355_DECISION_TRACE', Value=stop_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Then
+       stop_env_value = Adjustl(stop_env_value)
+       hfb355_decision_trace_enabled = stop_env_value(1:1) == '1' .Or. stop_env_value(1:1) == 'T' .Or. &
+            stop_env_value(1:1) == 't' .Or. stop_env_value(1:1) == 'Y' .Or. stop_env_value(1:1) == 'y'
+    End If
+    stop_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_HFB355_DECISION_TRACE_START', Value=stop_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Read(stop_env_value(1:stop_env_length), *, Err=90231) hfb355_trace_start
+90231 Continue
+    stop_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_HFB355_DECISION_TRACE_END', Value=stop_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Read(stop_env_value(1:stop_env_length), *, Err=90232) hfb355_trace_end
+90232 Continue
+    If(hfb355_trace_end < hfb355_trace_start) hfb355_trace_end = hfb355_trace_start
+    hfb355_decision_trace_enabled = hfb355_decision_trace_enabled .And. hfb347_stop_trace_supported .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))
     stop_env_value = ''
     Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD', Value=stop_env_value, &
          Length=stop_env_length, Status=stop_env_status)
@@ -1584,7 +1613,6 @@ Contains
          fixed_txn_coulomb_trace_supported .And. (.Not. switch_on_temperature) .And. (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
     fixed_txn_trace_enabled = fixed_txn_trace_enabled .Or. fixed_txn_scaffold_enabled
-
     !---------------------------------------------------
     ! print to screen('lout')/thoout.dat('lfile')
     !---------------------------------------------------
@@ -1652,14 +1680,28 @@ Contains
                   'block_unsafe=', block_hfbdiag_wel_device_unsafe_is_enabled()
              Call Flush(6)
           End If
-          If(do_print == 1) Then
-             Do iw=lout,lfile
-                Write(iw,'(i4,a1,1x,f12.8,f5.2,f7.3,f13.6,1x,f6.1,2(f8.3)," | ",4(f8.3)," | ",4(f8.3))') &
-                      iiter,bbroyden,si,xmix,bet,etot,varmas,rms(1),rms(2),ept(1)+frept(1),delLN(1), &
-                      ept(2)+frept(2),delLN(2),alast(1),alast(2),time,wct_gogny
-             End Do
-          End If
-       End If
+	          If(do_print == 1) Then
+	             Do iw=lout,lfile
+	                Write(iw,'(i4,a1,1x,f12.8,f5.2,f7.3,f13.6,1x,f6.1,2(f8.3)," | ",4(f8.3)," | ",4(f8.3))') &
+	                      iiter,bbroyden,si,xmix,bet,etot,varmas,rms(1),rms(2),ept(1)+frept(1),delLN(1), &
+	                      ept(2)+frept(2),delLN(2),alast(1),alast(2),time,wct_gogny
+	             End Do
+	          End If
+	          If(hfb355_decision_trace_enabled .And. (iiter >= hfb355_trace_start) .And. &
+	               (iiter <= hfb355_trace_end)) Then
+	             brin_device_owner = gpu_state_brin_is_ready()
+	             density_device_owner = gpu_state_density_buffers_ready()
+	             field_device_owner = gogny_fields_device_authoritative
+	             Do iw=lout,lfile
+	                Write(iw,*) '[HFB355_ROW_EMIT]', 'iter=', iiter, 'bb=', bbroyden//' ', &
+	                     'exit_before_row=', exit_loop, 'conv_before_row=', iter_conv, 'do_broyden=', do_broyden, &
+	                     'si=', si, 'epsi=', epsi, 'siold=', siold, 'xmix=', xmix, &
+	                     'etot=', etot, 'time_prev=', time, 'wct_gogny_prev=', wct_gogny, &
+	                     'brin_ready=', brin_device_owner, 'density_ready=', density_device_owner, &
+	                     'fields_ready=', field_device_owner, 'trace_gate=', 'HFBTHO_HFB355_DECISION_TRACE'
+	             End Do
+	          End If
+	       End If
        !-------------------------------------------------
        ! [PROFILING] Variable Declarations are at top of routine (assumed exist or implicitly added if Fortran allows, but strictly we should add declarations).
        ! Assuming fortran allows implicit or we added them. Let's rely on `wct1, wct2` being reused.
@@ -1757,11 +1799,70 @@ Contains
                   'dn=', trace_delta_n, 'dp=', trace_delta_p, 'dvarmas=', trace_delta_total, &
                   'etot=', etot, 'detot=', trace_delta_etot, 'host_residual=', stop_trace_host_residual, &
                   'host_abs_residual=', Abs(stop_trace_host_residual), 'mix=', bbroyden
-          End Do
-          If(hfb347_stop_trace_enabled) Call Flush(6)
-       End If
-       If(block_stop_buffer_trace .And. (lpr .Or. hfb347_stop_buffer_trace_enabled) .And. &
-            (iiter >= stop_trace_start) .And. (iiter <= stop_trace_end) .And. &
+	          End Do
+	          If(hfb347_stop_trace_enabled) Call Flush(6)
+	       End If
+	       If(hfb355_decision_trace_enabled .And. (iiter >= hfb355_trace_start) .And. &
+	            (iiter <= hfb355_trace_end)) Then
+	          hfb355_res_n = nhhdim4 + lambdaMax
+	          If(neck_constraints) hfb355_res_n = hfb355_res_n + 2
+	          hfb355_res_n = Min(hfb355_res_n, Size(brout), Size(brin))
+		          hfb355_host_idx = 0
+		          hfb355_host_residual = zero
+		          hfb355_host_abs_residual = zero
+		          hfb355_host_brin_at_idx = zero
+		          hfb355_host_brout_minus_brin = zero
+		          If(hfb355_res_n > 0) Then
+		             hfb355_host_idx = 1
+		             hfb355_host_residual = brout(1)
+		             hfb355_host_abs_residual = Abs(hfb355_host_residual)
+		             Do hfb355_i = 2, hfb355_res_n
+		                trace_res_diff = brout(hfb355_i)
+		                If(Abs(trace_res_diff) > hfb355_host_abs_residual) Then
+		                   hfb355_host_idx = hfb355_i
+		                   hfb355_host_residual = trace_res_diff
+		                   hfb355_host_abs_residual = Abs(trace_res_diff)
+		                End If
+		             End Do
+		             hfb355_host_brin_at_idx = brin(hfb355_host_idx)
+		             hfb355_host_brout_minus_brin = brout(hfb355_host_idx) - brin(hfb355_host_idx)
+		          End If
+	          brin_device_owner = gpu_state_brin_is_ready()
+	          density_device_owner = gpu_state_density_buffers_ready()
+	          field_device_owner = gogny_fields_device_authoritative
+	          stop_device_valid_c = 0_C_Int
+	          stop_device_iter_c = -1_C_Int
+	          stop_device_n_c = 0_C_Int
+	          stop_device_idx_c = 0_C_Int
+	          stop_device_residual_c = 0.0_C_Double
+	          stop_device_si_c = 0.0_C_Double
+#if(USE_GPU==1)
+	          Call gpu_broyden_last_residual(stop_device_valid_c, stop_device_iter_c, stop_device_n_c, &
+	               stop_device_idx_c, stop_device_residual_c, stop_device_si_c)
+#endif
+	          Do iw=lout,lfile
+	             Write(iw,*) '[HFB355_STOP_DECISION]', 'iter=', iiter, 'mini=', mini, 'maxi=', maxi, &
+	                  'exit=', exit_loop, 'conv=', iter_conv, &
+	                  'conv_candidate=', (iiter >= mini+1 .And. si < epsi), &
+	                  'max_iter_candidate=', (iiter+1 == maxi+1), &
+	                  'slow_lambda_candidate=', (iiter >= 1000 .And. (alast(1) > zero .Or. alast(2) > zero)), &
+		                  'si=', si, 'epsi=', epsi, 'siold=', siold, 'xmix=', xmix, &
+		                  'host_idx=', hfb355_host_idx, 'host_residual=', hfb355_host_residual, &
+		                  'host_abs_residual=', hfb355_host_abs_residual, &
+		                  'host_residual_source=', 'brout_workspace ', &
+		                  'host_brin_at_idx=', hfb355_host_brin_at_idx, &
+		                  'host_brout_minus_brin_at_idx=', hfb355_host_brout_minus_brin, &
+		                  'dev_valid=', Int(stop_device_valid_c, Kind=ipr), &
+	                  'dev_iter=', Int(stop_device_iter_c, Kind=ipr), &
+	                  'dev_n=', Int(stop_device_n_c, Kind=ipr), 'dev_idx=', Int(stop_device_idx_c, Kind=ipr), &
+	                  'dev_residual=', Real(stop_device_residual_c, Kind=pr), &
+	                  'dev_si=', Real(stop_device_si_c, Kind=pr), &
+	                  'brin_ready=', brin_device_owner, 'density_ready=', density_device_owner, &
+	                  'fields_ready=', field_device_owner, 'trace_gate=', 'HFBTHO_HFB355_DECISION_TRACE'
+	          End Do
+	       End If
+	       If(block_stop_buffer_trace .And. (lpr .Or. hfb347_stop_buffer_trace_enabled) .And. &
+	            (iiter >= stop_trace_start) .And. (iiter <= stop_trace_end) .And. &
             (stop_buffer_count < stop_trace_buffer_capacity)) Then
           trace_delta_etot = etot - trace_prev_etot
           trace_delta_n = ass(1) - Real(npr(1), Kind=pr)
@@ -2385,9 +2486,9 @@ Contains
 	               'density_owner=', Trim(Merge('device', 'host  ', gpu_state_density_buffers_ready())), &
 	               'field_owner=', Trim(Merge('device', 'host  ', gogny_fields_device_authoritative)), &
 	               'xmix_owner=', 'host_policy', 'decision=', Trim(xmix_decision), 'sync_marker=', 'xmix_policy_commit'
-	          Call Flush(6)
-	       End If
-	       If(xmix_trace_enabled .And. iiter >= xmix_trace_start .And. iiter <= xmix_trace_end) Then
+		          Call Flush(6)
+		       End If
+		       If(xmix_trace_enabled .And. iiter >= xmix_trace_start .And. iiter <= xmix_trace_end) Then
           xmix_res_n = nhhdim4 + lambdaMax
           If(neck_constraints) xmix_res_n = xmix_res_n + 2
           xmix_res_n = Min(xmix_res_n, Size(brout), Size(brin))
@@ -2419,9 +2520,9 @@ Contains
                xmix_device_idx_c, xmix_device_residual_c, xmix_device_si_c, xmix_device_brout_pre_c, &
                xmix_device_brin_pre_c)
 #endif
-          Write(*,'(a,1x,a,i0,1x,a,a1,1x,a,a,1x,3(a,i0,1x),13(a,es24.16,1x),4(a,l1,1x))') '[GOGNY_XMIX_TRACE]', &
-               'iter=', iiter, 'bb=', bbroyden, 'decision=', Trim(xmix_decision), &
-               'host_idx=', xmix_host_idx, 'dev_valid=', Int(xmix_device_valid_c, Kind=ipr), &
+	          Write(*,'(a,1x,a,i0,1x,a,a1,1x,a,a,1x,3(a,i0,1x),13(a,es24.16,1x),4(a,l1,1x))') '[GOGNY_XMIX_TRACE]', &
+	               'iter=', iiter, 'bb=', bbroyden, 'decision=', Trim(xmix_decision), &
+	               'host_idx=', xmix_host_idx, 'dev_valid=', Int(xmix_device_valid_c, Kind=ipr), &
                'dev_idx=', Int(xmix_device_idx_c, Kind=ipr), &
                'si=', si, 'siold=', siold_before_update, 'delta_si=', si - siold_before_update, &
                'xmix_before=', xmix_before_update, 'xmix_after=', xmix, 'xmax=', xmax, &
@@ -2430,12 +2531,74 @@ Contains
                'dev_brout_pre=', Real(xmix_device_brout_pre_c, Kind=pr), &
                'dev_brin_pre=', Real(xmix_device_brin_pre_c, Kind=pr), &
                'dev_residual_check=', Real(xmix_device_brout_pre_c - xmix_device_brin_pre_c, Kind=pr), &
-               'brin_ready=', gpu_state_brin_is_ready(), 'fields_device=', gogny_fields_device_authoritative, &
-               'density_device=', gpu_state_density_buffers_ready(), 'rkak_device=', gpu_state_rkak_is_ready()
-	          Call Flush(6)
+	               'brin_ready=', gpu_state_brin_is_ready(), 'fields_device=', gogny_fields_device_authoritative, &
+	               'density_device=', gpu_state_density_buffers_ready(), 'rkak_device=', gpu_state_rkak_is_ready()
+		          Call Flush(6)
+		       End If
+	       If(hfb355_decision_trace_enabled .And. (iiter >= hfb355_trace_start) .And. &
+	            (iiter <= hfb355_trace_end)) Then
+	          hfb355_res_n = nhhdim4 + lambdaMax
+	          If(neck_constraints) hfb355_res_n = hfb355_res_n + 2
+	          hfb355_res_n = Min(hfb355_res_n, Size(brout), Size(brin))
+		          hfb355_host_idx = 0
+		          hfb355_host_residual = zero
+		          hfb355_host_abs_residual = zero
+		          hfb355_host_brin_at_idx = zero
+		          hfb355_host_brout_minus_brin = zero
+		          If(hfb355_res_n > 0) Then
+		             hfb355_host_idx = 1
+		             hfb355_host_residual = brout(1)
+	             hfb355_host_abs_residual = Abs(hfb355_host_residual)
+	             Do hfb355_i = 2, hfb355_res_n
+	                If(Abs(brout(hfb355_i)) > hfb355_host_abs_residual) Then
+	                   hfb355_host_idx = hfb355_i
+	                   hfb355_host_residual = brout(hfb355_i)
+		                   hfb355_host_abs_residual = Abs(hfb355_host_residual)
+		                End If
+		             End Do
+		             hfb355_host_brin_at_idx = brin(hfb355_host_idx)
+		             hfb355_host_brout_minus_brin = brout(hfb355_host_idx) - brin(hfb355_host_idx)
+		          End If
+	          brin_device_owner = gpu_state_brin_is_ready()
+	          density_device_owner = gpu_state_density_buffers_ready()
+	          field_device_owner = gogny_fields_device_authoritative
+	          xmix_device_valid_c = 0_C_Int
+	          xmix_device_iter_c = -1_C_Int
+	          xmix_device_n_c = 0_C_Int
+	          xmix_device_idx_c = 0_C_Int
+	          xmix_device_residual_c = 0.0_C_Double
+	          xmix_device_si_c = 0.0_C_Double
+	          xmix_device_brout_pre_c = 0.0_C_Double
+	          xmix_device_brin_pre_c = 0.0_C_Double
+#if(USE_GPU==1)
+	          Call gpu_broyden_last_residual_pair(xmix_device_valid_c, xmix_device_iter_c, xmix_device_n_c, &
+	               xmix_device_idx_c, xmix_device_residual_c, xmix_device_si_c, xmix_device_brout_pre_c, &
+	               xmix_device_brin_pre_c)
+#endif
+	          Do iw=lout,lfile
+		             Write(iw,*) '[HFB355_XMIX_DECISION]', 'iter=', iiter, 'bb=', bbroyden//' ', &
+		                  'decision=', Trim(xmix_decision)//' ', 'do_broyden=', do_broyden, &
+	                  'si=', si, 'siold_before=', siold_before_update, 'siold_after_pending=', si, &
+	                  'delta_si=', si - siold_before_update, 'xmix_before=', xmix_before_update, &
+		                  'xmix_after=', xmix, 'xmax=', xmax, 'host_idx=', hfb355_host_idx, &
+		                  'host_residual=', hfb355_host_residual, 'host_abs_residual=', hfb355_host_abs_residual, &
+		                  'host_residual_source=', 'brout_workspace ', &
+		                  'host_brin_at_idx=', hfb355_host_brin_at_idx, &
+		                  'host_brout_minus_brin_at_idx=', hfb355_host_brout_minus_brin, &
+		                  'dev_valid=', Int(xmix_device_valid_c, Kind=ipr), &
+	                  'dev_iter=', Int(xmix_device_iter_c, Kind=ipr), &
+	                  'dev_n=', Int(xmix_device_n_c, Kind=ipr), 'dev_idx=', Int(xmix_device_idx_c, Kind=ipr), &
+	                  'dev_residual=', Real(xmix_device_residual_c, Kind=pr), &
+	                  'dev_si=', Real(xmix_device_si_c, Kind=pr), &
+	                  'dev_brout_pre=', Real(xmix_device_brout_pre_c, Kind=pr), &
+	                  'dev_brin_pre=', Real(xmix_device_brin_pre_c, Kind=pr), &
+	                  'dev_residual_check=', Real(xmix_device_brout_pre_c - xmix_device_brin_pre_c, Kind=pr), &
+	                  'brin_ready=', brin_device_owner, 'density_ready=', density_device_owner, &
+	                  'fields_ready=', field_device_owner, 'trace_gate=', 'HFBTHO_HFB355_DECISION_TRACE'
+	          End Do
 	       End If
-	       If(fixed_txn_seed_trace_active) Then
-	          Call gogny_fixed_point_seed_trace_report(iiter, 'post_xmix_next_brin_ready', fixed_txn_trace_idx, fixed_txn_res_n, &
+		       If(fixed_txn_seed_trace_active) Then
+		          Call gogny_fixed_point_seed_trace_report(iiter, 'post_xmix_next_brin_ready', fixed_txn_trace_idx, fixed_txn_res_n, &
 	               Int(xmix_device_valid_c, Kind=ipr), Int(xmix_device_iter_c, Kind=ipr), Int(xmix_device_n_c, Kind=ipr), &
 	               Int(xmix_device_idx_c, Kind=ipr), Real(xmix_device_residual_c, Kind=pr), &
 	               Real(xmix_device_si_c, Kind=pr), fixed_txn_brin_ready_before, fixed_txn_brin_h2d_sync, &

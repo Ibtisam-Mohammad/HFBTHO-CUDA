@@ -2,7 +2,7 @@
 
 Last updated: 2026-05-12 18:24 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-354 working tree after `cc1d05d`
+Current commit: HFB-355 working tree after `261ee53`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -94,7 +94,7 @@ What has been excluded:
 - Broyden output publication to next-iteration HFBdiag consumption is coherent
   at traced precision.
 
-Current owner hypothesis after HFB-354:
+Current owner hypothesis after HFB-355:
 
 The default Cr50 `icou=-4` path still has a near-floor strict-row split, but
 the selected finite-range/Coulomb field and Broyden-entry neighborhoods are no
@@ -103,22 +103,27 @@ authoritative device density summaries as the obvious iteration-36 owner.
 HFB-353 shows CPU/GPU iteration-36 Gogny field components and packed brout
 increments agree at about `1e-8` to `4.3e-8` across lanes `1`, `328`, `1096`,
 `1334`, and `1661`, with `increment_minus_packed=0` on both CPU and GPU traces.
-HFB-354 then records preserved output-unit Broyden-entry markers for CPU and
-GPU at iteration 23: both select max lane `536`, and selected residual/`si`
-differences are at most about `7.7e-12`.
+HFB-354 records preserved output-unit Broyden-entry markers for CPU and GPU at
+iteration 23: both select max lane `536`, and selected residual/`si`
+differences are at most about `7.7e-12`. HFB-355 then traces the preserved
+stop/xmix/final-row boundary over iterations `20-26`. CPU and GPU make the same
+xmix decisions over that window, but the authoritative residual trajectory
+splits before the stop gate: the active max lane first differs at iteration
+`25` (`GPU 1018`, `CPU 1348`) and the largest traced authoritative residual
+delta is `5.147612114342337e-09` at iteration `26`.
 
 This evidence is still localization-only. The no-trace default anchor remains
 row-rejected (`89/45`) even though it is solver-clean, final-energy clean to
 printed precision, sustained, and low-transfer (`H2D/D2H 0.194/0.049 MiB`).
-The next target is therefore the near-floor stop/xmix/final-row decision
-boundary and any late-row accounting or publication logic that consumes the
-residual trajectory.
+The next target is therefore the residual producer feeding Broyden around
+iterations `24-26`, especially active lanes `1018`, `1348`, and `326`. The
+stop policy, row emission, and xmix decision logic are not repair targets.
 
 Immediate next milestone:
 
-- HFB-355 should trace the stop/xmix/final-row decision boundary with preserved
-  output-unit telemetry, including exact `si`, `siold`, `xmix`, convergence
-  predicate, last Broyden owner, and row-emission state.
+- HFB-356 should trace the compact residual-producer transaction around the
+  first active max-lane split, including local-field, Gogny-field, brin seed,
+  and Broyden-entry ownership for lanes `1018`, `1348`, and `326`.
 - Repair the first confirmed owner only after the split is observed at its
   producer. Do not relax rows, substitute CPU residuals, force CPU-owned
   Broyden, or add a nucleus-specific Cr50 branch.
@@ -162,8 +167,10 @@ Immediate next milestone:
 - [x] HFB-353: add lower-perturbation selected-point field/increment telemetry.
 - [x] HFB-354: trace compact Broyden-entry residual/max-lane ownership without
   full matrix summaries.
-- [ ] HFB-355: trace the stop/xmix/final-row decision boundary with preserved
+- [x] HFB-355: trace the stop/xmix/final-row decision boundary with preserved
   output-unit telemetry.
+- [ ] HFB-356: trace active residual-producer lanes `1018`, `1348`, and `326`
+  around iterations `24-26`.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
@@ -252,6 +259,35 @@ HFB-354 result:
 - Interpretation: the blocker is not selected-lane field pack failure and not
   Broyden-entry residual/max-lane arithmetic at this late near-floor point.
   Continue with HFB-355 on the stop/xmix/final-row decision boundary.
+
+HFB-355 result:
+
+- Code and policy scaffold added default-off preserved-output
+  `HFBTHO_HFB355_DECISION_TRACE` telemetry with `START/END` controls and
+  `[HFB355_ROW_EMIT]`, `[HFB355_STOP_DECISION]`, and
+  `[HFB355_XMIX_DECISION]` markers.
+- The trace explicitly labels post-Broyden `brout` as the residual workspace
+  and logs `brout-brin` separately, avoiding accidental use of stale GPU host
+  mirrors as physics evidence.
+- Final current-source build check passed with executable sha
+  `12022668d1001042931905637e3da573cb03316240af0e8ef2f4f0efffa14cfc`; solver
+  env policy tests pass (`17` tests), JSON validation passes, and diff check
+  passes.
+- Default Cr50 `icou=-4` anchor emitted no HFB-355 markers and remained
+  localization-blocked (`38/45`, elapsed `10.0 s`, wall `11.01 s`, sustained
+  GPU, H2D/D2H `0.173/0.049 MiB`, no fatal/CUDA/NaN markers).
+- GPU trace over iterations `20-26` emitted `21` HFB-355 markers and remained
+  solver-clean/final-energy clean but row-rejected (`38/45`, elapsed `14.1 s`,
+  wall `15.18 s`, sustained GPU, H2D/D2H `0.173/0.049 MiB`).
+- CPU trace over iterations `20-26` emitted `21` HFB-355 markers (`45` rows,
+  elapsed `5.7 s`, wall `7.50 s`, zero H2D/D2H).
+- CPU/GPU xmix decisions match for every traced iteration `20-26`; the first
+  active max-residual lane split is iteration `25` (`GPU 1018`, `CPU 1348`),
+  and the largest authoritative residual delta is `5.147612114342337e-09` at
+  iteration `26`.
+- Interpretation: HFB-108 remains blocked, but the stop/xmix/final-row
+  controller is not the repair target. Continue with HFB-356 on the
+  residual-producer transaction feeding Broyden around iterations `24-26`.
 
 ## Code Ownership Map
 
