@@ -2,7 +2,7 @@
 
 Last updated: 2026-05-12 19:16 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-357 working tree after `5b37b49`
+Current commit: HFB-358 working tree after `047d4f3`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -140,9 +140,11 @@ Immediate next milestone:
 - HFB-358 has started localizing the iteration-34 residual-trajectory split.
   The brin seed handoff from iteration `33` post-Broyden to iteration `34`
   pre-HFBdiag is coherent inside each run, but CPU/GPU brin seeds entering
-  iteration `34` already differ by up to `4.107906904e-08`, and iteration `33`
-  pre-Broyden residuals are already split. Move the next trace window earlier
-  than iteration `33`.
+  iteration `34` already differ by up to `3.694749751e-08` in the
+  current-source HFB350-only smoke. Wider HFB350 windows move the first
+  selected pre-HFBdiag brin split back to iteration `25` (`idx=1`,
+  `2.771116669e-12`) and show sharp growth at iteration `26` (`idx=1661`,
+  `4.485656291e-10`) while CPU/GPU `xmix` still matches.
 - Repair the first confirmed owner only after the split is observed at its
   producer. Do not relax rows, substitute CPU residuals, force CPU-owned
   Broyden, or add a nucleus-specific Cr50 branch.
@@ -191,9 +193,11 @@ Immediate next milestone:
 - [x] HFB-356: add a lower-perturbation CUDA-side Broyden residual latch and
   classify current default run-to-run row-tail variability.
 - [x] HFB-357: add the matching CPU-side compact residual latch/comparison.
-- [ ] HFB-358: localize the residual trajectory split earlier than iteration
+- [x] HFB-358: localize the residual trajectory split earlier than iteration
   `33`; same-run brin handoff from `33` post-Broyden to `34` pre-HFBdiag is
   now excluded as stale-copy causality.
+- [ ] HFB-359: trace the iteration `24/25` residual producer and Broyden-history
+  transaction with compact preserved-output telemetry.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
@@ -362,7 +366,7 @@ HFB-357 result:
   the iteration-34 residual trajectory split, not Broyden max extraction,
   stop-policy relaxation, row-count relaxation, or CPU residual substitution.
 
-HFB-358 preliminary result:
+HFB-358 result:
 
 - Reused HFB-349/HFB-350 selected-lane traces over iterations `33-34` and
   added a source cleanup so HFB-350 brin-seed telemetry writes through
@@ -382,9 +386,32 @@ HFB-358 preliminary result:
 - Iteration `33` pre-Broyden is already split too: lane `1` CPU
   `4.961234623e-08` vs GPU `-1.469651068e-09`, and lane `328` CPU
   `4.716478230e-08` vs GPU `-7.428582194e-10`.
-- Interpretation: stale brin handoff from iteration `33` to `34` is excluded.
-  Continue earlier than iteration `33`, ideally with a lower-perturbation
-  brin/Broyden-history latch rather than combined HFB349/HFB350 tracing.
+- A fresh current-source HFB350-only rebuild produced executable sha
+  `542f4d45ae7825a5985b301387d946e485388d65966ab15b49de47690b437d5f`
+  in `36.00 s`; solver-env policy tests pass (`19` tests), JSON validation
+  passes, and `git diff --check` passes.
+- Current-source HFB350-only `33-34` smoke: CPU clean (`45` rows, `6.4 s`,
+  wall `9.19 s`, zero transfer); GPU solver-clean/sustained but row-rejected
+  (`55/45`, `27.9 s`, wall `30.60 s`, H2D/D2H `0.180/0.049 MiB`). GPU
+  iteration `33` post-Broyden brin equals iteration `34` pre-HFBdiag brin
+  exactly at traced precision; CPU/GPU iteration-34 pre-HFBdiag brin is still
+  already split by up to `3.694749751e-08` at lane `328`.
+- Current-source HFB350-only `26-34` window: CPU clean (`45` rows, `7.2 s`,
+  wall `14.74 s`, zero transfer); GPU solver-clean/sustained but row-rejected
+  (`50/45`, `16.9 s`, wall `19.42 s`, H2D/D2H `0.178/0.049 MiB`). First
+  selected pre-HFBdiag split in this window is iteration `26`, lane `1661`,
+  delta `4.483808880e-10`; CPU/GPU `xmix` both equal `0.22`.
+- Current-source HFB350-only `20-26` window: CPU clean (`45` rows, `7.2 s`,
+  wall `12.58 s`, zero transfer); GPU solver-clean/sustained but row-rejected
+  (`71/45`, `28.9 s`, wall `32.63 s`, H2D/D2H `0.186/0.049 MiB`). Selected
+  pre-HFBdiag brin is aligned below `1e-12` through iteration `24`, first
+  exceeds `1e-12` at iteration `25` lane `1` (`2.771116669e-12`), then grows
+  sharply at iteration `26` lane `1661` (`4.485656291e-10`), while `xmix`
+  still matches.
+- Interpretation: stale brin handoff from post-Broyden publication to
+  next-iteration HFBdiag consumption is excluded. The next owner search is the
+  iteration `24/25` residual producer and Broyden-history transaction, not stop
+  policy, row-count relaxation, CPU residual substitution, or a Cr50 branch.
 
 ## Code Ownership Map
 

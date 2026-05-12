@@ -2,7 +2,8 @@
   "schema_version": 1,
   "issue": "HFB-358",
   "created_utc": "2026-05-12T19:16:00Z",
-  "classification": "Localization-only evidence. The iteration-33 to iteration-34 brin handoff is coherent within each CPU/GPU run, but the CPU/GPU brin seeds and pre-Broyden residuals are already split before iteration 34.",
+  "updated_utc": "2026-05-12T19:16:39Z",
+  "classification": "Localization-only evidence. The brin publication/consumption handoff is coherent within each CPU/GPU run. Current-source lower-perturbation HFB350 windows move the selected-lane split back to iterations 25-26, with xmix still matched, so the owner is earlier than iteration-34 stop/Broyden latch behavior.",
   "source_changes": {
     "solver": "code/src/hfbtho_solver.f90",
     "test": "tools/test_gogny_solver_env_policy.py",
@@ -18,7 +19,7 @@
   "validation": {
     "solver_env_policy": "python3 tools/test_gogny_solver_env_policy.py: passed, 19 tests",
     "diff_check": "git diff --check: passed",
-    "error_scan": "No CUDA, cuSOLVER, FATAL, NaN, nan, GPU_ERROR, or [GPU_WARN] markers found in the HFB-358 CPU/GPU handoff traces or preserved-output smoke."
+    "error_scan": "No CUDA, cuSOLVER, FATAL, NaN, nan, GPU_ERROR, or [GPU_WARN] markers found in the HFB-358 CPU/GPU handoff traces, preserved-output smoke, or current-source HFB350 lower-perturbation windows."
   },
   "combined_handoff_trace": {
     "executable_sha256": "5ef35c2c9f522fce965e423ba687cdee0a43e94d5f0e437a7c3618046c4aba24",
@@ -67,6 +68,179 @@
     "marker_location": "hfbtho.out and thoout.dat",
     "transfer_h2d_mib": 0.0,
     "transfer_d2h_mib": 0.0
+  },
+  "current_source_hfb350_windows": {
+    "executable_sha256": "542f4d45ae7825a5985b301387d946e485388d65966ab15b49de47690b437d5f",
+    "env": {
+      "HFBTHO_HFB350_BRIN_SEED_TRACE": "1",
+      "HFBTHO_HFB350_BRIN_SEED_TRACE_EXTRA_IDX": "326"
+    },
+    "iteration_33_34_smoke": {
+      "cpu": {
+        "run_dir": "audit_runs/hfb358_cpu_hfb350_brin_handoff_i33_34_idx326_20260512/cpu-gogny/cr50_d1s_n08_icou_m4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 6.4,
+        "wall_elapsed_sec": 9.19,
+        "rows": "45/no_reference",
+        "transfer_h2d_mib": 0.0,
+        "transfer_d2h_mib": 0.0,
+        "marker_count": 24
+      },
+      "gpu": {
+        "run_dir": "audit_runs/hfb358_gpu_hfb350_brin_handoff_i33_34_idx326_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 27.9,
+        "wall_elapsed_sec": 30.6,
+        "rows": "55/45",
+        "row_status": 1,
+        "gpu_shape": "sustained",
+        "transfer_h2d_mib": 0.18,
+        "transfer_d2h_mib": 0.049,
+        "marker_count": 24
+      },
+      "gpu_same_run_post33_to_pre34_max_abs_delta": 0.0,
+      "cpu_gpu_iter34_pre_hfbdiag_max_selected_brin_delta": {
+        "idx": 328,
+        "delta": 3.6947497505934734e-08
+      }
+    },
+    "iteration_26_34_window": {
+      "cpu": {
+        "run_dir": "audit_runs/hfb358_cpu_hfb350_brin_window_i26_34_idx326_20260512/cpu-gogny/cr50_d1s_n08_icou_m4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 7.2,
+        "wall_elapsed_sec": 14.74,
+        "rows": "45/no_reference",
+        "transfer_h2d_mib": 0.0,
+        "transfer_d2h_mib": 0.0,
+        "marker_count": 108
+      },
+      "gpu": {
+        "run_dir": "audit_runs/hfb358_gpu_hfb350_brin_window_i26_34_idx326_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 16.9,
+        "wall_elapsed_sec": 19.42,
+        "rows": "50/45",
+        "row_status": 1,
+        "gpu_shape": "sustained",
+        "transfer_h2d_mib": 0.178,
+        "transfer_d2h_mib": 0.049,
+        "marker_count": 108
+      },
+      "first_selected_pre_hfbdiag_split_gt_1e_minus_12": {
+        "iteration": 26,
+        "idx": 1661,
+        "gpu_minus_cpu_brin": -4.483808879740536e-10,
+        "max_abs_delta": 4.483808879740536e-10,
+        "cpu_si": 2.13251816205684e-09,
+        "gpu_si": 2.149901590087211e-09,
+        "cpu_xmix": 0.22000000000000003,
+        "gpu_xmix": 0.22000000000000003
+      },
+      "gpu_same_run_post_to_next_pre_max_abs_delta": 0.0
+    },
+    "iteration_20_26_window": {
+      "cpu": {
+        "run_dir": "audit_runs/hfb358_cpu_hfb350_brin_window_i20_26_idx326_20260512/cpu-gogny/cr50_d1s_n08_icou_m4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 7.2,
+        "wall_elapsed_sec": 12.58,
+        "rows": "45/no_reference",
+        "transfer_h2d_mib": 0.0,
+        "transfer_d2h_mib": 0.0,
+        "marker_count": 84
+      },
+      "gpu": {
+        "run_dir": "audit_runs/hfb358_gpu_hfb350_brin_window_i20_26_idx326_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 28.9,
+        "wall_elapsed_sec": 32.63,
+        "rows": "71/45",
+        "row_status": 1,
+        "gpu_shape": "sustained",
+        "transfer_h2d_mib": 0.186,
+        "transfer_d2h_mib": 0.049,
+        "marker_count": 84
+      },
+      "selected_pre_hfbdiag_max_abs_deltas": [
+        {
+          "iteration": 20,
+          "idx": 1,
+          "max_abs_delta": 5.258016244624741e-13,
+          "cpu_xmix": 0.9,
+          "gpu_xmix": 0.9
+        },
+        {
+          "iteration": 21,
+          "idx": 1,
+          "max_abs_delta": 5.329070518200751e-13,
+          "cpu_xmix": 0.9,
+          "gpu_xmix": 0.9
+        },
+        {
+          "iteration": 22,
+          "idx": 1096,
+          "max_abs_delta": 2.611244553918368e-13,
+          "cpu_xmix": 0.9,
+          "gpu_xmix": 0.9
+        },
+        {
+          "iteration": 23,
+          "idx": 1096,
+          "max_abs_delta": 5.293543381412746e-13,
+          "cpu_xmix": 0.9,
+          "gpu_xmix": 0.9
+        },
+        {
+          "iteration": 24,
+          "idx": 1,
+          "max_abs_delta": 7.958078640513122e-13,
+          "cpu_xmix": 0.2,
+          "gpu_xmix": 0.2
+        },
+        {
+          "iteration": 25,
+          "idx": 1,
+          "max_abs_delta": 2.7711166694643907e-12,
+          "cpu_xmix": 0.2,
+          "gpu_xmix": 0.2
+        },
+        {
+          "iteration": 26,
+          "idx": 1661,
+          "max_abs_delta": 4.4856562908535125e-10,
+          "cpu_xmix": 0.22000000000000003,
+          "gpu_xmix": 0.22000000000000003
+        }
+      ],
+      "first_selected_pre_hfbdiag_split_gt_1e_minus_12": {
+        "iteration": 25,
+        "idx": 1,
+        "gpu_minus_cpu_brin": -2.7711166694643907e-12,
+        "max_abs_delta": 2.7711166694643907e-12,
+        "cpu_si": 1.2743868182951701e-08,
+        "gpu_si": 1.2781910641024297e-08,
+        "cpu_xmix": 0.2,
+        "gpu_xmix": 0.2
+      },
+      "first_large_growth": {
+        "iteration": 26,
+        "idx": 1661,
+        "gpu_minus_cpu_brin": -4.4856562908535125e-10,
+        "max_abs_delta": 4.4856562908535125e-10,
+        "cpu_si": 2.13251816205684e-09,
+        "gpu_si": 2.1499086955145685e-09,
+        "cpu_xmix": 0.22000000000000003,
+        "gpu_xmix": 0.22000000000000003
+      },
+      "gpu_same_run_post_to_next_pre_max_abs_delta": 0.0
+    }
   },
   "same_run_handoff_checks": {
     "cpu_post33_to_pre34_delta": {
@@ -126,15 +300,15 @@
       "gpu_minus_cpu": -2.961558287495336e-08
     }
   },
-  "interpretation": "HFB-358 excludes a stale brin handoff between post-Broyden publication at iteration 33 and pre-HFBdiag consumption at iteration 34. The CPU/GPU residual split is already present at iteration 33 pre-Broyden, so the next owner search must move earlier than iteration 33 or use a lower-perturbation Broyden-history/brin-seed latch.",
+  "interpretation": "HFB-358 excludes a stale brin handoff between post-Broyden publication and next-iteration pre-HFBdiag consumption. Current-source HFB350-only windows show the GPU handoff is exact inside each run, selected CPU/GPU brin is aligned to sub-1e-12 through iteration 24, begins separating at iteration 25, and grows sharply at iteration 26 while xmix still matches. The next owner search should target the iteration-24/25 residual producer and Broyden-history transaction, not stop policy, row formatting, or brin publication.",
   "promotion_status": {
     "hfb108_unblocked": false,
     "publication_promotable": false,
     "reason": "This is diagnostic localization only. The GPU trace is row-rejected and perturbing."
   },
   "next_steps": [
-    "Move the compact handoff window earlier to iteration 32/33, preferably with a lower-perturbation latch rather than combined HFB349/HFB350 tracing.",
-    "If pre-HFBdiag brin is already split at iteration 33 from iteration 32 post-Broyden, inspect Broyden history inputs or the previous iteration residual producer.",
+    "Trace the iteration-24/25 pre-Broyden residual producer and Broyden-history update with a compact preserved-output latch.",
+    "Compare selected lanes 1, 326, 328, 1096, 1334, and 1661 plus the active max lane at iteration 25, because iteration 26 already contains a 4.5e-10 brin split.",
     "Do not repair stop rows or substitute CPU residuals; the split is upstream of the final row-tail symptom."
   ]
 }
