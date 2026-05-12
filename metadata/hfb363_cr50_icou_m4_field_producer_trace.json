@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-363",
-  "updated_utc": "2026-05-12T20:27:00Z",
-  "classification": "HFB-363 localizes the Cr50 D1S icou=-4 iteration-25 proton p-h field-state split to the central local density-to-field producer values themselves, not local-pack arithmetic, Broyden, stop policy, packed-index mapping, stale field mirrors, or diagnostic index ambiguity. HFB-108 remains blocked.",
+  "updated_utc": "2026-05-12T20:35:00Z",
+  "classification": "HFB-363 localizes the Cr50 D1S icou=-4 iteration-25 neutron/proton p-h field-state split to the central local density-to-field producer values themselves, not local-pack arithmetic, Broyden, stop policy, packed-index mapping, stale field mirrors, or diagnostic index ambiguity. HFB-108 remains blocked.",
   "source_change": {
     "summary": "Adds default-off [HFB363_FIELD_PRODUCER] telemetry under the existing HFBTHO_GOGNY_RESIDUAL_POINT_TRACE gate. The marker reports the requested packed idx, derived local_idx, lane, block/n1/n2 metadata, sum_vh, central term_vn/term_vp sums, max-point vn/vp contributions, and rho0/rho1 at the max-contributing Gauss point. The existing residual-point selector is treated as HFBTHO_GOGNY_RESIDUAL_POINT_IDX, not HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_IDX.",
     "files": [
@@ -24,6 +24,44 @@
     ]
   },
   "clean_global_runs": [
+    {
+      "requested_idx": 1018,
+      "local_idx": 1018,
+      "lane": 0,
+      "cpu": {
+        "output_root": "audit_runs/hfb363_cpu_field_producer_idx1018_i25_20260512",
+        "wall_sec": null,
+        "solver_status": "ended_without_errors",
+        "rows": "45/0",
+        "row_status": "no_reference",
+        "elapsed_sec": 6.7,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu": {
+        "output_root": "audit_runs/hfb363_gpu_field_producer_idx1018_i25_20260512",
+        "wall_sec": null,
+        "solver_status": "ended_without_errors",
+        "rows": "48/45",
+        "row_status": 1,
+        "elapsed_sec": 21.8,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 83.5,
+        "gpu_max_util_pct": 96,
+        "gpu_mem_min_mib": 920,
+        "gpu_mem_max_mib": 1885,
+        "h2d_mib": 0.177,
+        "d2h_mib": 12.939
+      },
+      "gpu_minus_cpu": {
+        "term_vn": -1.746514044498326e-11,
+        "term_vp": -5.390177193476120e-11,
+        "max_vn": -6.063771706285654e-11,
+        "max_vp": -1.799805638142512e-10,
+        "rho0": -1.145195049900849e-13,
+        "rho1": -1.188493747861230e-13
+      }
+    },
     {
       "requested_idx": 1334,
       "local_idx": 1,
@@ -151,14 +189,14 @@
     ]
   },
   "validation": {
-    "fatal_cuda_cusolver_nan_gpuwarn_scan": "clean for all clean local and global CPU/GPU output roots",
+    "fatal_cuda_cusolver_nan_gpuwarn_scan": "clean for hfbtho.out/thoout.dat/stderr.log/run.log in the clean local and global CPU/GPU output roots; suite_summary.tsv may contain expected no_reference nan for the standalone idx1018 CPU reference",
     "pinned_executable_sha256_stable_after_runs": true,
-    "json_policy_validation": "pending final validation run",
-    "solver_env_policy_tests": "pending final validation run",
-    "diff_check": "pending final validation run"
+    "json_policy_validation": "passed: python3 -m json.tool on tools/gogny_solver_env_policy.json, metadata/gogny_capability_ledger.json, and metadata/hfb363_cr50_icou_m4_field_producer_trace.json",
+    "solver_env_policy_tests": "passed: python3 tools/test_gogny_solver_env_policy.py, 23 tests",
+    "diff_check": "passed: git diff --check"
   },
   "interpretation": {
-    "physics_owner": "The central local density-to-field producer has already diverged at the exact HFB-362 proton p-h lanes before local packing. The largest confirmed lane, idx1334, has term_vp GPU-minus-CPU -4.954e-10, matching the HFB-362 field-state scale. rho0/rho1 differences at the max Gauss point are only O(1e-13), but they feed nonlinear EDF derivatives and local fields strongly enough to create O(1e-10) central-field differences near the convergence floor.",
+    "physics_owner": "The central local density-to-field producer has already diverged at the exact HFB-362 p-h lanes before local packing. The largest confirmed lane, idx1334, has term_vp GPU-minus-CPU -4.954e-10, matching the HFB-362 field-state scale; idx1018 confirms the neutron companion at term_vn -1.747e-11. rho0/rho1 differences at the max Gauss points are only O(1e-13), but they feed nonlinear EDF derivatives and local fields strongly enough to create O(1e-10) central-field differences near the convergence floor.",
     "excluded_owners": [
       "same-input local-pack arithmetic/order",
       "packed-index metadata",

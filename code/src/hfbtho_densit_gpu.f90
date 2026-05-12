@@ -1145,6 +1145,23 @@ Contains
          'nablar_n=', trace_nablar(point, 1), 'nablar_p=', trace_nablar(point, 2), &
          'nablaz_n=', trace_nablaz(point, 1), 'nablaz_p=', trace_nablaz(point, 2), &
          'rho0=', rho0, 'rho1=', rho1, 'dj0=', dj0, 'dj1=', dj1
+    Write(*,'(a,1x,a,1x,4(a,i0,1x),29(a,es24.16,1x),a,a)') '[HFB364_DENSITY_PRODUCER]', &
+         'source='//Trim(source), &
+         'iter=', iteration, 'densit_call=', densit_call, 'ihli=', point, 'mirror_mode=', mirror_mode, &
+         'sum_ro_n=', density_sums(1), 'sum_ro_p=', density_sums(2), &
+         'sum_dro_n=', density_sums(3), 'sum_dro_p=', density_sums(4), &
+         'norm_s_n=', norm_s(1), 'norm_s_p=', norm_s(2), &
+         'norm_sd_n=', norm_sd(1), 'norm_sd_p=', norm_sd(2), &
+         'piu_n=', norm_piu(1), 'piu_p=', norm_piu(2), 'wdcori=', wdcori(point), &
+         'final_ro_n=', trace_ro(point, 1), 'final_ro_p=', trace_ro(point, 2), &
+         'final_tau_n=', trace_tau(point, 1), 'final_tau_p=', trace_tau(point, 2), &
+         'final_dro_n=', trace_dro(point, 1), 'final_dro_p=', trace_dro(point, 2), &
+         'final_dj_n=', trace_dj(point, 1), 'final_dj_p=', trace_dj(point, 2), &
+         'final_aka_n=', trace_aka(point, 1), 'final_aka_p=', trace_aka(point, 2), &
+         'final_nablar_n=', trace_nablar(point, 1), 'final_nablar_p=', trace_nablar(point, 2), &
+         'final_nablaz_n=', trace_nablaz(point, 1), 'final_nablaz_p=', trace_nablaz(point, 2), &
+         'rho0=', rho0, 'rho1=', rho1, 'dj0=', dj0, 'dj1=', dj1, &
+         'trace_gate=', 'HFBTHO_GOGNY_RESIDUAL_POINT_TRACE'
     Write(*,'(a,1x,a,1x,3(a,i0,1x),8(a,es24.16,1x))') '[GOGNY_GPU_DENSIT_SPIN_POINT]', &
          'source='//Trim(source), 'iter=', iteration, 'densit_call=', densit_call, 'ihli=', point, &
          'szfi_n=', trace_szfi(point, 1), 'szfi_p=', trace_szfi(point, 2), &

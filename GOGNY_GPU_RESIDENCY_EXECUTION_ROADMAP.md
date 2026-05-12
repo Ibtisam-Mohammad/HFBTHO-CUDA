@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-12 20:45 UTC
+Last updated: 2026-05-12 20:42 UTC
 Branch: `experimental-symphony-orchestration`
 Current commit: HFB-363 working tree after `7f6bdc2`
 Current hard gate: HFB-108 remains blocked
@@ -182,8 +182,8 @@ are not the leading owner. The owner has moved one transaction earlier to
 central-field production or density feedback.
 
 HFB-363 extends the existing default-off residual-point trace so global
-Broyden lanes such as `1334` map to compact local field indices. A forced
-rebuild passed in `77.58 s`; solver-env policy tests pass (`22/22`). Four
+Broyden lanes such as `1334` map to compact local field indices. A warning-free
+forced rebuild passed in `34.96 s`; solver-env policy tests pass (`23/23`). Four
 serialized CPU/GPU trace pairs at iteration `25` confirm that the HFB-362 field
 split is already present at the density-to-field producer boundary. The mapped
 local geometry and max quadrature points match exactly: `1018 -> local 1018`,
@@ -191,10 +191,23 @@ local geometry and max quadrature points match exactly: `1018 -> local 1018`,
 proton p-h producer deltas are `term_vp=-4.96e-10` at `1334`,
 `-1.23e-10` at `1348`, and `-3.14e-10` at `1661`; the neutron companion
 `1018` has `term_vn=-1.75e-11`. The density inputs already differ at
-`O(1e-13)`, mostly in neutron-side density/current channels, while `sum_vh`,
+`O(1e-13)`, while `sum_vh`,
 local index mapping, and max mesh points are unchanged. Therefore field formula
 and local pack are not the repair target; the active owner is now upstream
 density/HFBdiag feedback feeding `field()`.
+
+Initial HFB-364 evidence adds a shared `[HFB364_DENSITY_PRODUCER]` marker for
+CPU `densit()` and GPU `compute_densit_gpu()`. The focused idx1334/ihli81
+iteration-25 pair is solver-clean; CPU is row-clean and transfer-free
+(`45/45`, elapsed `6.0 s`, wall `7.92 s`), while GPU remains sustained but
+row-rejected (`61/45`, elapsed `18.1 s`, wall `21.12 s`, H2D/D2H
+`0.182/16.430 MiB`). The producer split is already visible in density
+normalization and final density: GPU-minus-CPU `norm_s_n=+1.570e-10`,
+`piu_n=-1.207e-11`, `final_ro_n=-4.663e-13`, `final_tau_n=-4.054e-13`,
+`final_dro_n=+1.637e-13`, and `final_dj_n=+1.532e-13`, while proton channels
+are near roundoff. The next owner is therefore GPU density normalization or the
+neutron QP/HFBdiag inputs feeding `gpu_launch_densit()`, not the local field
+formula.
 
 Immediate next milestone:
 
@@ -210,6 +223,9 @@ Immediate next milestone:
   the `icou=-4` split at iteration `25`. The next target is the upstream
   density producer: `densit()` normalization/raw accumulation and the resident
   QP/rk/ak/HFBdiag feedback that feeds those density inputs.
+- Initial HFB-364 idx1334/ihli81 evidence shows the density-producer split is
+  neutron-normalization dominated. Complete the same check for `1018`, `1348`,
+  and `1661` before proposing a density-reduction or QP-input repair.
 - Simple Broyden compatibility toggles are not sufficient: DSYTRF-only,
   CPU-normalization plus DSYTRF, and full CPU-compatible Broyden numerics all
   remain strict-row rejected. Do not promote those debug bridges as residency
@@ -283,9 +299,10 @@ Immediate next milestone:
 - [x] HFB-363: trace the density-to-field producer boundary for ordinary Cr50
   D1S `icou=-4` at iteration `25`, focusing on density inputs and central
   `vn/vp` field production.
-- [ ] HFB-364: trace the upstream density producer for the same mapped lanes
+- [ ] HFB-364: complete upstream density-producer tracing for all mapped lanes
   and max quadrature points, especially raw accumulation, normalization, and
-  QP/rk/ak/HFBdiag feedback at iterations `24-25`.
+  QP/rk/ak/HFBdiag feedback at iterations `24-25`. Initial idx1334/ihli81
+  CPU/GPU evidence is complete; `1018/1348/1661` remain.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.

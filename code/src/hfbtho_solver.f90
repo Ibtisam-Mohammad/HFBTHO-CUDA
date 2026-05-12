@@ -10518,7 +10518,7 @@ Contains
     Use HFBTHO_utilities, Only : read_wel_broyden_trace_in_range, block_hfbdiag_wel_trace_is_enabled, &
                                  block_hfbdiag_wel_device_unsafe_is_enabled, &
                                  block_hfbdiag_wel_device_density_shadow_is_enabled, &
-                                 gogny_residual_point_trace_in_range, &
+                                 gogny_residual_point_trace_in_range, gogny_residual_point_trace_idx, &
                                  gogny_qp_trajectory_trace_in_range, gogny_qp_trajectory_trace_block_count, &
                                  i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
     Use HFBTHO_Gauss, Only : nghl,nleg,wdcori
@@ -10526,7 +10526,7 @@ Contains
                        bloblo,keyblo,ka,kd,y_opt,QHLA_opt,FI2D_opt,FI1Z_opt,FI1R_opt,ns,iiter,blo123d, &
                        switch_on_temperature,si,epsi,iError_in_HO,ro_normalization,drhoi,Sumnz,varmas, &
                        DNfactor,tz,icou,cou,RVqpN,RVqpP,RUqpN,RUqpP,KpwiP,KpwiN,KqpN,KqpP,fn_T,fp_T,debug_solver, &
-                       nkblo_INI, allibro, REqpN, REqpP, ala
+                       nkblo_INI, allibro, REqpN, REqpP, ala, nhhdim
 
     Integer(ipr) :: nsa,k,i,nd,ihil,laplus
     Integer(ipr) :: imen,ib,im,it,J,JJ,JA,JN,k0,k1,k2,ibiblo
@@ -10560,7 +10560,9 @@ Contains
     Real(pr), Allocatable :: OMPAN(:),OMPANK(:),f_T(:),f1_T(:)
     Real(pr) :: dnrm2
     Logical :: block_density_trace_active, gogny_cpu_densit_qp_trace, gogny_qp_trajectory_trace
+    Logical :: hfb364_density_producer_trace_active
     Integer(ipr) :: block_density_trace_ihli
+    Integer(ipr) :: hfb364_target_idx, hfb364_local_idx, hfb364_lane
     Integer(ipr) :: trace_n_states_common, trace_it, trace_nuv, trace_n_states
     Integer(i8) :: trace_kpwi_sum, trace_kqp_sum
     Real(pr) :: trace_rv_abs, trace_ru_abs, trace_rv_sq, trace_ru_sq
@@ -10608,7 +10610,21 @@ Contains
     ! The representative HFB-91 density probe must fire before the WEL-read flag is visible to field().
     block_density_trace_active = Any(nkblo_INI /= 0) .And. block_hfbdiag_wel_trace_is_enabled() .And. &
          (read_wel_broyden_trace_in_range(iiter) .Or. (iiter >= 38 .And. iiter <= 60))
-    block_density_trace_active = block_density_trace_active .Or. gogny_residual_point_trace_in_range(iiter)
+    hfb364_density_producer_trace_active = gogny_residual_point_trace_in_range(iiter)
+    block_density_trace_active = block_density_trace_active .Or. hfb364_density_producer_trace_active
+    hfb364_target_idx = 1
+    hfb364_local_idx = 1
+    hfb364_lane = 0
+    If(hfb364_density_producer_trace_active) Then
+       hfb364_target_idx = gogny_residual_point_trace_idx()
+       If(hfb364_target_idx < 1 .Or. nhhdim < 1) Then
+          hfb364_density_producer_trace_active = .False.
+       Else
+          hfb364_lane = (hfb364_target_idx - 1) / nhhdim
+          hfb364_local_idx = hfb364_target_idx - hfb364_lane * nhhdim
+          If(hfb364_local_idx < 1 .Or. hfb364_local_idx > nhhdim) hfb364_density_producer_trace_active = .False.
+       End If
+    End If
     block_density_trace_ihli = 81
     density_trace_ihli_env = ''
     density_trace_env_len = 0
@@ -11503,6 +11519,23 @@ Contains
     End If
 #endif
     If(block_density_trace_active .And. block_density_trace_ihli <= nghl) Then
+       If(hfb364_density_producer_trace_active) Then
+          Write(*,'(a,1x,5(a,i0,1x),21(a,es24.16,1x),a,a)') '[HFB364_DENSITY_PRODUCER]', &
+               'iter=', iiter, 'idx=', hfb364_target_idx, &
+               'local_idx=', hfb364_local_idx, 'lane=', hfb364_lane, 'ihli=', block_density_trace_ihli, &
+               'raw_ro_n=', block_density_raw_ro(1), 'raw_ro_p=', block_density_raw_ro(2), &
+               'raw_tau_n=', block_density_raw_tau(1), 'raw_tau_p=', block_density_raw_tau(2), &
+               'raw_dro_n=', block_density_raw_dro(1), 'raw_dro_p=', block_density_raw_dro(2), &
+               'raw_dj_n=', block_density_raw_dj(1), 'raw_dj_p=', block_density_raw_dj(2), &
+               'norm_s_n=', block_density_norm_s(1), 'norm_s_p=', block_density_norm_s(2), &
+               'piu_n=', block_density_norm_piu(1), 'piu_p=', block_density_norm_piu(2), &
+               'wdcori=', wdcori(block_density_trace_ihli), &
+               'final_ro_n=', block_density_final_ro(1), 'final_ro_p=', block_density_final_ro(2), &
+               'final_tau_n=', block_density_final_tau(1), 'final_tau_p=', block_density_final_tau(2), &
+               'final_dro_n=', block_density_final_dro(1), 'final_dro_p=', block_density_final_dro(2), &
+               'final_dj_n=', block_density_final_dj(1), 'final_dj_p=', block_density_final_dj(2), &
+               'trace_gate=', 'HFBTHO_GOGNY_RESIDUAL_POINT_TRACE'
+       End If
        Write(*,'(a,1x,8(a,i0,1x),13(a,es24.16,1x))') '[BLOCK_DENSITY_POINT]', &
             'iter=', iiter, 'idx=', 1, 'ib=', 1, 'n1=', 1, 'n2=', 1, 'ihli=', block_density_trace_ihli, &
             'keyblo_n=', keyblo(1), 'state_n=', blo123d(1), &

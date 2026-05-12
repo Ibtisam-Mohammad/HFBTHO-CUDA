@@ -169,6 +169,19 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_GOGNY_RESIDUAL_POINT_", policy)
         self.assertIn("TRACE(_START|_END)?|IDX", policy)
 
+    def test_hfb364_density_producer_reuses_residual_trace_gate(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("[HFB364_DENSITY_PRODUCER]", solver)
+        self.assertIn("[HFB364_DENSITY_PRODUCER]", densit_gpu)
+        self.assertIn("'source='//Trim(source)", densit_gpu)
+        self.assertIn("hfb364_local_idx = hfb364_target_idx - hfb364_lane * nhhdim", solver)
+        self.assertIn("'final_ro_n=', block_density_final_ro(1)", solver)
+        self.assertIn("trace_gate=', 'HFBTHO_GOGNY_RESIDUAL_POINT_TRACE'", solver)
+        self.assertIn("HFBTHO_GOGNY_DENSITY_POINT_IHLI", policy)
+        self.assertIn("HFBTHO_GOGNY_RESIDUAL_POINT_", policy)
+
     def test_hfb347_stop_trace_is_even_even_audit_only(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB347_STOP_TRACE", solver)
