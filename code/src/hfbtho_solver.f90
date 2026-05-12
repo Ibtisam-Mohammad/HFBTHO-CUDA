@@ -12906,6 +12906,7 @@ Contains
     Integer(ipr) :: hfb314_t0, hfb314_t1, hfb314_rate, hfb314_countmax
     Logical :: used_cpu_pack_fallback
     Logical :: do_brpack_shadow
+    Logical :: do_hfb361_local_pack_shadow
     Logical :: gogny_gpu_requested
     Logical :: brpack_gpu_large_enabled
     Logical :: allow_gpu_skyrme_pack
@@ -13026,10 +13027,13 @@ Contains
     hfb354_max_idx = 0
     hfb354_max_residual = zero
     hfb354_max_si = zero
+    Call hfb361_local_pack_shadow_config(iiter, do_hfb361_local_pack_shadow)
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
-    do_brpack_shadow = finite_range .And. brpack_shadow_is_enabled() .And. iiter == brpack_shadow_target_iteration()
+    do_brpack_shadow = finite_range .And. &
+         ((brpack_shadow_is_enabled() .And. iiter == brpack_shadow_target_iteration()) .Or. &
+         do_hfb361_local_pack_shadow)
     gogny_gpu_requested = .True.
     env_value = ''
     env_length = 0
@@ -13988,6 +13992,9 @@ Contains
                   Main_State%d_brout)
              Call gpu_get_matrix_d2h(c_brout_size, 1_C_Int, Main_State%d_brout, brout_shadow)
              Call brpack_shadow_report(iiter, brout(1:nhhdim4), brout_shadow(1:nhhdim4))
+             If(do_hfb361_local_pack_shadow) Call hfb361_local_pack_shadow_report(iiter, &
+                  brout(1:nhhdim4), brout_shadow(1:nhhdim4), fields_synced_for_pack, &
+                  gogny_fields_device_authoritative, gpu_state_brin_is_ready())
              Deallocate(brout_shadow)
           End Block
        End If
@@ -17736,7 +17743,7 @@ Contains
        brout_pre, brin_pre, brin_post, brout_pre_valid, brin_pre_valid, brin_post_valid, max_valid, &
        max_idx, max_residual, max_si, do_mixing, fields_device, brin_ready_before, brin_ready_after, gpu_broyden_owner)
 	    Use HFBTHO_utilities, Only: pr, ipr, zero, lout, lfile
-	    Use HFBTHO, Only : brout, brin, si, xmix, ala, alast, bbroyden
+	    Use HFBTHO, Only : brout, brin, si, siold, epsi, xmix, ala, alast, bet, etot, varmas, bbroyden
 
     Integer(ipr), Intent(In) :: iteration, n, trace_count, max_idx
     Integer(ipr), Intent(In) :: trace_points(:)
@@ -17757,6 +17764,7 @@ Contains
 	       Write(iw,*) '[HFB354_BROYDEN_ENTRY_MAX]', 'iter=', iteration, 'stage=', Trim(stage), &
 	            'source=', Trim(source), 'n=', n, 'max_valid=', max_valid, 'max_idx=', max_idx, &
 	            'max_residual=', max_residual, 'max_si=', max_si, 'si=', si, 'xmix=', xmix, &
+	            'siold=', siold, 'epsi=', epsi, 'bet=', bet, 'etot=', etot, 'varmas=', varmas, &
 	            'do_mixing=', do_mixing, 'fields_device=', fields_device, 'brin_ready_before=', brin_ready_before, &
 	            'brin_ready_after=', brin_ready_after, 'gpu_broyden_owner=', gpu_broyden_owner, &
 	            'broyden_label=', bbroyden, 'trace_gate=', 'HFBTHO_HFB354_BROYDEN_ENTRY_TRACE'
@@ -17790,6 +17798,7 @@ Contains
 	               'brin_delta=', brin_delta, 'host_brout_mirror=', host_brout, 'host_brin_mirror=', host_brin, &
 	               'max_idx=', max_idx, 'max_residual=', max_residual, 'max_si=', max_si, &
 	               'si=', si, 'xmix=', xmix, 'ala_n=', ala(1), 'ala_p=', ala(2), &
+	               'siold=', siold, 'epsi=', epsi, 'bet=', bet, 'etot=', etot, 'varmas=', varmas, &
 	               'alast_n=', alast(1), 'alast_p=', alast(2), 'broyden_label=', bbroyden, &
 	               'trace_gate=', 'HFBTHO_HFB354_BROYDEN_ENTRY_TRACE'
 	       End Do
@@ -17812,6 +17821,7 @@ Contains
 	               'brin_post=', zero, 'brin_delta=', zero, 'host_brout_mirror=', host_brout, &
 	               'host_brin_mirror=', host_brin, 'max_idx=', max_idx, 'max_residual=', max_residual, &
 	               'max_si=', max_si, 'si=', si, 'xmix=', xmix, 'ala_n=', ala(1), 'ala_p=', ala(2), &
+	               'siold=', siold, 'epsi=', epsi, 'bet=', bet, 'etot=', etot, 'varmas=', varmas, &
 	               'alast_n=', alast(1), 'alast_p=', alast(2), 'broyden_label=', bbroyden, &
 	               'trace_gate=', 'HFBTHO_HFB354_BROYDEN_ENTRY_TRACE'
 	       End Do
@@ -18112,11 +18122,245 @@ Contains
     End Do
     Call Flush(lout)
     Call Flush(lfile)
-  End Subroutine hfb349_brout_brin_trace_report
-  !=======================================================================
-  !> Shadow copy of Broyden with private saved history for GPU-comparison runs
-  !=======================================================================
-  Subroutine broyden_min_shadow(N,vout,vin,alpha,si,iter,M,bbroyden)
+	  End Subroutine hfb349_brout_brin_trace_report
+	  !=======================================================================
+	  !> HFB-361 default-off local-pack shadow window.
+	  !>
+	  !> This trace deliberately reuses the brpack shadow path: the production GPU
+	  !> pack remains authoritative, then a host shadow and a second device pack are
+	  !> compared for a compact set of suspect Cr50 icou=-4 lanes.
+	  !=======================================================================
+	  Subroutine hfb361_local_pack_shadow_config(iteration, active)
+	    Use HFBTHO_utilities, Only: ipr
+
+	    Integer(ipr), Intent(In) :: iteration
+	    Logical, Intent(Out) :: active
+
+	    Logical, Save :: initialized = .False.
+	    Logical, Save :: enabled = .False.
+	    Integer(ipr), Save :: start_iter = 25
+	    Integer(ipr), Save :: end_iter = 25
+	    Character(Len=64) :: env_value
+	    Integer(ipr) :: env_length, env_status, read_status
+
+	    If(.Not. initialized) Then
+	       enabled = .False.
+	       start_iter = 25
+	       end_iter = 25
+
+	       env_value = ''
+	       env_length = 0
+	       env_status = 0
+	       Call Get_Environment_Variable('HFBTHO_HFB361_LOCAL_PACK_SHADOW', env_value, &
+	            Length=env_length, Status=env_status)
+	       If(env_status == 0 .And. env_length > 0) Then
+	          Select Case(env_value(1:1))
+	          Case('1','t','T','y','Y')
+	             enabled = .True.
+	          End Select
+	       End If
+
+	       env_value = ''
+	       env_length = 0
+	       env_status = 0
+	       Call Get_Environment_Variable('HFBTHO_HFB361_LOCAL_PACK_SHADOW_START', env_value, &
+	            Length=env_length, Status=env_status)
+	       If(env_status == 0 .And. env_length > 0) Then
+	          Read(env_value(1:env_length), *, Iostat=read_status) start_iter
+	          If(read_status /= 0) start_iter = 25
+	       End If
+
+	       env_value = ''
+	       env_length = 0
+	       env_status = 0
+	       Call Get_Environment_Variable('HFBTHO_HFB361_LOCAL_PACK_SHADOW_END', env_value, &
+	            Length=env_length, Status=env_status)
+	       If(env_status == 0 .And. env_length > 0) Then
+	          Read(env_value(1:env_length), *, Iostat=read_status) end_iter
+	          If(read_status /= 0) end_iter = start_iter
+	       End If
+
+	       If(end_iter < start_iter) end_iter = start_iter
+	       initialized = .True.
+	    End If
+
+	    active = enabled .And. iteration >= start_iter .And. iteration <= end_iter
+	  End Subroutine hfb361_local_pack_shadow_config
+	  !=======================================================================
+	  !> Optional extra packed index for the HFB-361 local-pack shadow trace.
+	  !=======================================================================
+	  Integer(ipr) Function hfb361_local_pack_shadow_extra_idx()
+	    Use HFBTHO_utilities, Only: ipr
+
+	    Logical, Save :: initialized = .False.
+	    Integer(ipr), Save :: extra_idx = 0
+	    Character(Len=64) :: env_value
+	    Integer(ipr) :: env_length, env_status, read_status
+
+	    If(.Not. initialized) Then
+	       extra_idx = 0
+	       env_value = ''
+	       env_length = 0
+	       env_status = 0
+	       Call Get_Environment_Variable('HFBTHO_HFB361_LOCAL_PACK_SHADOW_EXTRA_IDX', env_value, &
+	            Length=env_length, Status=env_status)
+	       If(env_status == 0 .And. env_length > 0) Then
+	          Read(env_value(1:env_length), *, Iostat=read_status) extra_idx
+	          If(read_status /= 0) extra_idx = 0
+	       End If
+	       If(extra_idx < 1) extra_idx = 0
+	       initialized = .True.
+	    End If
+
+	    hfb361_local_pack_shadow_extra_idx = extra_idx
+	  End Function hfb361_local_pack_shadow_extra_idx
+	  !=======================================================================
+	  !> HFB-361 compact CPU-vs-GPU local-pack shadow report.
+	  !=======================================================================
+	  Subroutine hfb361_local_pack_shadow_report(iteration, host_vals, device_vals, fields_synced, field_device, brin_ready)
+	    Use HFBTHO_utilities, Only: pr, ipr, zero, lout, lfile
+	    Use HFBTHO, Only : allibro, id, ia, nb, nbx, nhhdim, nhhdim2, nhhdim3, nhhdim4, ns, brin, rk, ak
+
+	    Integer(ipr), Intent(In) :: iteration
+	    Real(pr), Intent(In) :: host_vals(:), device_vals(:)
+	    Logical, Intent(In) :: fields_synced, field_device, brin_ready
+
+	    Integer(ipr), Parameter :: n_default_targets = 4_ipr
+	    Integer(ipr), Dimension(n_default_targets) :: targets
+	    Integer(ipr) :: t, idx, extra_idx, iw
+	    Integer(ipr) :: lane_base, local_idx, trace_ib, trace_nd, tri_pos, pos, n1, n2, ja1, ja2
+	    Integer(ipr) :: n12, field_col
+	    Character(Len=16) :: lane, branch
+	    Logical :: found, duplicate
+	    Real(pr) :: cpu_brout, gpu_brout, brout_delta, brout_abs_delta
+	    Real(pr) :: brin_value, cpu_residual, gpu_residual, rk_entry, ak_entry
+
+	    targets = (/ 1018_ipr, 1334_ipr, 1348_ipr, 1661_ipr /)
+	    extra_idx = hfb361_local_pack_shadow_extra_idx()
+
+	    Do t = 1, n_default_targets + 1
+	       If(t <= n_default_targets) Then
+	          idx = targets(t)
+	       Else
+	          idx = extra_idx
+	          If(idx <= 0) Cycle
+	          duplicate = .False.
+	          Do iw = 1, n_default_targets
+	             If(targets(iw) == idx) duplicate = .True.
+	          End Do
+	          If(duplicate) Cycle
+	       End If
+	       If(idx < 1 .Or. idx > nhhdim4) Cycle
+	       If(idx > Size(host_vals) .Or. idx > Size(device_vals) .Or. idx > Size(brin)) Cycle
+
+	       lane = 'constraint'
+	       branch = 'none'
+	       lane_base = 0
+	       If(idx <= nhhdim) Then
+	          lane = 'n_ph'
+	          lane_base = 0
+	       Else If(idx <= nhhdim2) Then
+	          lane = 'p_ph'
+	          lane_base = nhhdim
+	       Else If(idx <= nhhdim3) Then
+	          lane = 'n_pair'
+	          lane_base = nhhdim2
+	       Else
+	          lane = 'p_pair'
+	          lane_base = nhhdim3
+	       End If
+	       local_idx = idx - lane_base
+	       trace_ib = 0
+	       trace_nd = 0
+	       n1 = 0
+	       n2 = 0
+	       ja1 = 0
+	       ja2 = 0
+	       found = .False.
+
+	       If(local_idx >= 1) Then
+	          Do trace_ib = 1, nb
+	             trace_nd = id(trace_ib)
+	             If(trace_nd <= 0) Cycle
+	             If(local_idx < allibro(trace_ib) + 1) Cycle
+	             If(local_idx > allibro(trace_ib) + trace_nd * (trace_nd + 1) / 2) Cycle
+	             tri_pos = local_idx - allibro(trace_ib)
+	             pos = 0
+	             Do n1 = 1, trace_nd
+	                Do n2 = 1, n1
+	                   pos = pos + 1
+	                   If(pos == tri_pos) Then
+	                      found = .True.
+	                      Exit
+	                   End If
+	                End Do
+	                If(found) Exit
+	             End Do
+	             If(found) Exit
+	          End Do
+	       End If
+	       If(found) Then
+	          ja1 = ia(trace_ib) + n1
+	          ja2 = ia(trace_ib) + n2
+	          If(ns(ja1) + ns(ja2) /= 0) Then
+	             If(ns(ja2) > 0) Then
+	                branch = 'same_up'
+	             Else
+	                branch = 'same_down'
+	             End If
+	          Else
+	             If(ns(ja2) > 0) Then
+	                branch = 'mixed_down_up'
+	             Else
+	                branch = 'mixed_up_down'
+	             End If
+	          End If
+	       End If
+
+	       field_col = trace_ib
+	       If(idx > nhhdim .And. idx <= nhhdim2) field_col = trace_ib + nbx
+	       If(idx > nhhdim2 .And. idx <= nhhdim3) field_col = trace_ib
+	       If(idx > nhhdim3 .And. idx <= nhhdim4) field_col = trace_ib + nbx
+	       n12 = 0
+	       rk_entry = zero
+	       ak_entry = zero
+	       If(found) Then
+	          n12 = n1 + (n2 - 1) * trace_nd
+	          If(n12 >= 1 .And. n12 <= Size(rk, 1) .And. field_col >= 1 .And. field_col <= Size(rk, 2)) &
+	               rk_entry = rk(n12, field_col)
+	          If(n12 >= 1 .And. n12 <= Size(ak, 1) .And. field_col >= 1 .And. field_col <= Size(ak, 2)) &
+	               ak_entry = ak(n12, field_col)
+	       End If
+
+	       cpu_brout = host_vals(idx)
+	       gpu_brout = device_vals(idx)
+	       brout_delta = gpu_brout - cpu_brout
+	       brout_abs_delta = Abs(brout_delta)
+	       brin_value = brin(idx)
+	       cpu_residual = cpu_brout - brin_value
+	       gpu_residual = gpu_brout - brin_value
+
+	       Do iw = lout, lfile
+	          Write(iw,*) '[HFB361_LOCAL_PACK_SHADOW]', 'iter=', iteration, 'idx=', idx, &
+	               'lane=', Trim(lane), 'branch=', Trim(branch), 'local_idx=', local_idx, &
+	               'ib=', trace_ib, 'n1=', n1, 'n2=', n2, 'ja1=', ja1, 'ja2=', ja2, &
+	               'n12=', n12, 'field_col=', field_col, 'fields_synced=', fields_synced, &
+	               'fields_device=', field_device, 'brin_ready=', brin_ready, 'cpu_brout=', cpu_brout, &
+	               'gpu_brout=', gpu_brout, 'delta_gpu_minus_cpu=', brout_delta, &
+	               'abs_delta=', brout_abs_delta, 'brin=', brin_value, 'cpu_residual=', cpu_residual, &
+	               'gpu_residual=', gpu_residual, 'rk_entry=', rk_entry, 'ak_entry=', ak_entry, &
+	               'trace_gate=', 'HFBTHO_HFB361_LOCAL_PACK_SHADOW'
+	          Flush(iw)
+	       End Do
+
+	       If(found .And. (idx <= nhhdim2)) Call block_brout_source_trace_report(iteration, &
+	            'hfb361_cpu_shadow_after_local_pack', idx, cpu_brout, brin_value, field_device, brin_ready, .False., .False.)
+	    End Do
+	  End Subroutine hfb361_local_pack_shadow_report
+	  !=======================================================================
+	  !> Shadow copy of Broyden with private saved history for GPU-comparison runs
+	  !=======================================================================
+	  Subroutine broyden_min_shadow(N,vout,vin,alpha,si,iter,M,bbroyden)
     Use HFBTHO_utilities, Only: pr,ipr
     Use HFBTHO, Only: ierror_flag,ierror_info,xmix
 

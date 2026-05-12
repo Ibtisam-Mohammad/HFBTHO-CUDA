@@ -159,6 +159,11 @@
       "note": "Default-off CPU-side compact Broyden residual latch matching HFB-356 for Cr50 icou=-4 CPU/GPU max-lane divergence localization; not promotion evidence."
     },
     {
+      "pattern": "^HFBTHO_HFB361_LOCAL_PACK_SHADOW(_START|_END|_EXTRA_IDX)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off compact local-pack CPU/GPU shadow telemetry for Cr50 icou=-4 brout producer localization; not promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB356_BROYDEN_LATCH_TRACE(_START|_END)?$",
       "status": "audit-telemetry",
       "note": "Default-off low-perturbation CUDA-side Broyden residual latch for Cr50 icou=-4 residual-trajectory/synchronization localization; not promotion evidence."

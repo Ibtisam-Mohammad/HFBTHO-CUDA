@@ -2,7 +2,7 @@
   "schema_version": 1,
   "issue": "HFB-359",
   "created_utc": "2026-05-12T19:27:33Z",
-  "classification": "Localization-only evidence. HFB-359 rejects selected-lane local-pack and post-Gogny brout production as the iteration-24/26 owner in a lower-perturbation trace, and shows simple CPU-compatible Broyden beta-factorization and normalization hypotheses do not unblock Cr50 D1S icou=-4.",
+  "classification": "Localization-only evidence. HFB-359 shows the Cr50 D1S icou=-4 split is already present at Broyden-entry residuals and is brout-dominated by iteration 24/25. Selected-lane local-pack and Gogny finite-range increments contribute only near-floor O(1e-11) drift in this window, while simple CPU-compatible Broyden beta-factorization, normalization, and global --fmad=false hypotheses do not unblock the strict row tail.",
   "build": {
     "command": "touch code/src/hfbtho_solver.f90 && make -C code/src USE_GPU=1 hfbtho_gpu",
     "status": "passed",
@@ -114,7 +114,155 @@
         "pre_broyden": 4.661160346586257e-12
       }
     },
-    "interpretation": "The lower-perturbation HFB349 trace keeps selected local-pack, post-Gogny, and pre-Broyden brout/brin/residual values aligned to roundoff-scale through iteration 26. This rejects selected same-iteration local-pack or Gogny field production as the leading owner for the HFB358 brin split."
+    "interpretation": "The lower-perturbation HFB349 trace keeps selected local-pack, post-Gogny, and pre-Broyden brout/brin/residual values near the numerical floor through iteration 26. This weakens a large same-iteration selected local-pack or Gogny-field bug hypothesis, but later HFB348/HFB349/HFB353 windows show that near-floor selected brout drift does exist and can seed the subsequent residual trajectory."
+  },
+  "hfb348_history_window_24_26": {
+    "env": {
+      "HFBTHO_HFB348_BROYDEN_POINT_TRACE": "1",
+      "HFBTHO_HFB348_BROYDEN_POINT_TRACE_START": "24",
+      "HFBTHO_HFB348_BROYDEN_POINT_TRACE_END": "26",
+      "HFBTHO_HFB348_BROYDEN_HISTORY_TRACE": "1"
+    },
+    "cpu": {
+      "run_dir": "audit_runs/hfb359_cpu_hfb348_history_i24_26_20260512/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.2,
+      "wall_elapsed_sec": 9.54,
+      "rows": "45/no_reference",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0
+    },
+    "gpu": {
+      "run_dir": "audit_runs/hfb359_gpu_hfb348_history_i24_26_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 14.6,
+      "wall_elapsed_sec": 19.12,
+      "rows": "43/45",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.175,
+      "transfer_d2h_mib": 0.049
+    },
+    "comparison": {
+      "iteration_24_entry_residual": {
+        "max_selected_lane": 1,
+        "delta_residual": -6.415e-11,
+        "delta_brout_pre": -6.548e-11,
+        "delta_brin": -1.329e-12,
+        "interpretation": "The split is already present at Broyden entry and is dominated by brout_pre, not by the Broyden history update."
+      },
+      "iteration_25_entry_residual": {
+        "max_selected_lane": 1334,
+        "delta_residual": -7.89e-10,
+        "delta_brout_pre": -7.891e-10,
+        "delta_brin": -9.0e-14
+      },
+      "iteration_26_entry_residual": {
+        "selected_lane_1_delta_residual": 5.76e-09,
+        "selected_lane_1_delta_brout_pre": 5.592e-09,
+        "selected_lane_1_delta_brin": -1.688e-10,
+        "selected_lane_1661_delta_brin": -4.486e-10
+      }
+    },
+    "interpretation": "Broyden history arithmetic is downstream of the first observed HFB-359 split. The next owner search must inspect the upstream brout producer and non-selected dynamic max lanes before Broyden."
+  },
+  "hfb349_iter24_producer_trace": {
+    "env": {
+      "HFBTHO_HFB349_BROUT_BRIN_TRACE": "1",
+      "HFBTHO_HFB349_BROUT_BRIN_TRACE_START": "24",
+      "HFBTHO_HFB349_BROUT_BRIN_TRACE_END": "24"
+    },
+    "cpu": {
+      "run_dir": "audit_runs/hfb359_cpu_hfb349_brout_i24_20260512/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.5,
+      "wall_elapsed_sec": 8.13,
+      "rows": "45/no_reference",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0
+    },
+    "gpu": {
+      "run_dir": "audit_runs/hfb359_gpu_hfb349_brout_i24_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.8,
+      "wall_elapsed_sec": 18.28,
+      "rows": "53/45",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.179,
+      "transfer_d2h_mib": 0.049
+    },
+    "comparison": {
+      "after_local_pack_iteration_24": {
+        "max_selected_lane": 1,
+        "delta_brout": -3.395e-11,
+        "delta_brin": -5.613e-13
+      },
+      "after_gogny_pre_broyden_iteration_24": {
+        "max_selected_lane": 1,
+        "delta_brout": -5.252e-11,
+        "delta_residual": -5.196e-11,
+        "delta_brin": -5.613e-13
+      }
+    },
+    "interpretation": "The selected-lane brout drift is visible before Broyden: local pack contributes roughly 3.4e-11 at lane 1 and the Gogny increment adds roughly 1.9e-11 in this diagnostic run. This is too small to be a gross physics error but large enough to seed a near-threshold row-tail trajectory."
+  },
+  "hfb353_iter24_field_trace": {
+    "env": {
+      "HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE": "1",
+      "HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE_START": "24",
+      "HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE_END": "24"
+    },
+    "cpu": {
+      "run_dir": "audit_runs/hfb359_cpu_hfb353_field_i24_20260512/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 8.2,
+      "wall_elapsed_sec": 10.27,
+      "rows": "45/no_reference",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0
+    },
+    "gpu": {
+      "run_dir": "audit_runs/hfb359_gpu_hfb353_field_i24_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.4,
+      "wall_elapsed_sec": 15.14,
+      "rows": "42/45",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.175,
+      "transfer_d2h_mib": 0.049
+    },
+    "comparison": {
+      "increment_minus_packed": "zero on traced lanes",
+      "lane_1": {
+        "delta_gogny_increment": -9.521e-12,
+        "delta_gamma_dir": -9.976e-12,
+        "delta_gamma_exc": 4.69e-13,
+        "delta_coul_total": 0.0,
+        "delta_base": -1.634e-11,
+        "delta_after": -2.585e-11
+      },
+      "lane_328": {
+        "delta_gogny_increment": -1.361e-11,
+        "delta_gamma_dir": -1.41e-11,
+        "delta_base": -1.03e-11,
+        "delta_after": -2.392e-11
+      },
+      "lane_1096": {
+        "delta_gogny_increment": -1.484e-11,
+        "delta_gamma_dir": -1.599e-11,
+        "delta_base": 3.268e-13,
+        "delta_after": -1.451e-11
+      }
+    },
+    "interpretation": "The field pack is self-consistent at traced precision. Finite-range direct-field arithmetic contributes a small near-floor drift, while Coulomb total is zero for these selected components in the trace."
   },
   "broyden_numerics_hypothesis_tests": {
     "dsytrf_only": {
@@ -199,13 +347,45 @@
       "transfer_h2d_mib": 0.173,
       "transfer_d2h_mib": 0.049
     },
-    "interpretation": "--fmad=false is numerically relevant but not stable enough to become the default. It may still guide a narrower kernel-level FMA/reduction audit."
+    "repeat2_run": {
+      "run_dir": "audit_runs/hfb359_gpu_fmad_false_repeat2_20260512",
+      "executable_sha256": "a2a346dd9335488706a47f8074c00541353fe404287ca4464325f520b8b1c1f1",
+      "repeat_01": {
+        "rows": "62/45",
+        "row_status": 1,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 20.5,
+        "transfer_h2d_mib": 0.183,
+        "transfer_d2h_mib": 0.049
+      },
+      "repeat_02": {
+        "rows": "86/45",
+        "row_status": 1,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 29.1,
+        "transfer_h2d_mib": 0.192,
+        "transfer_d2h_mib": 0.049
+      }
+    },
+    "producer_trace_under_fmad_false": {
+      "run_dir": "audit_runs/hfb359_gpu_fmad_false_hfb349_i24_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 16.3,
+      "wall_elapsed_sec": 20.12,
+      "rows": "52/45",
+      "row_status": 1,
+      "after_local_pack_iteration_24_max_delta_brout": -3.189e-11,
+      "after_gogny_pre_broyden_iteration_24_max_delta_brout": -4.984e-11,
+      "interpretation": "Global --fmad=false does not materially shrink the selected iteration-24 brout producer drift."
+    },
+    "interpretation": "--fmad=false is numerically relevant but not stable enough to become the default and does not materially shrink the selected brout producer drift. It may still guide a narrower kernel-level FMA/reduction audit."
   },
-  "conclusion": "The current strongest evidence is that selected same-iteration brout production is not the HFB358 split owner, simple Broyden beta/norm/CPU-numerics substitutions do not repair the strict rows, and global --fmad=false is an unstable default candidate. The next owner search should target non-selected max lanes and scalar feedback entering Broyden/stop around iterations 24-26, especially lanes 1018 and 1348, plus lambda/particle-number feedback, rather than changing row policy or enabling CPU Broyden fallback.",
+  "conclusion": "The current strongest evidence is that Broyden history/update is not the first owner: the residual is already split at Broyden entry and the split is brout-dominated by iterations 24-25. Selected local-pack and Gogny finite-range direct-field arithmetic produce near-floor O(1e-11) drift in the same window, enough to seed the sensitive row tail but not yet enough to explain the later non-selected max-lane trajectory by itself. Simple Broyden beta/norm/CPU-numerics substitutions and global --fmad=false do not repair strict rows. The next owner search should target non-selected dynamic max lanes and scalar feedback entering Broyden/stop around iterations 24-26, especially lanes 1018 and 1348 plus lambda/particle-number feedback, rather than changing row policy, enabling CPU Broyden fallback, or promoting global compiler flags.",
   "next_steps": [
     "Add or reuse a compact multi-lane Broyden/max-lane trace that includes selected lanes 1, 326, 328, 1096, 1334, 1661 and dynamic max lanes 1018 and 1348 without full-vector history output.",
-    "Trace lambda/particle-number scalar feedback around iterations 24-26 because CPU/GPU selected brout agrees while max-lane and post-Broyden trajectory still diverge.",
-    "Audit FMA-sensitive kernels narrowly instead of committing global --fmad=false; the first run reached 45/45 rows but the repeat returned to 38/45.",
+    "Trace lambda/particle-number scalar feedback around iterations 24-26 because CPU/GPU selected brout differs only near the floor while max-lane and post-Broyden trajectory still diverge.",
+    "Audit FMA-sensitive kernels narrowly instead of committing global --fmad=false; one run reached 45/45 rows but repeats returned 38/45, 62/45, and 86/45.",
     "Do not promote DSYTRF, CPU-normalization, or CPU-numerics debug bridges as residency repairs; all remain row-rejected."
   ],
   "promotion_status": {

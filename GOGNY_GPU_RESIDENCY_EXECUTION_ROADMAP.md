@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-12 19:27 UTC
+Last updated: 2026-05-12 19:54 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-359 working tree after `e52576b`
+Current commit: HFB-361 working tree after `01b1dd3`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -94,7 +94,7 @@ What has been excluded:
 - Broyden output publication to next-iteration HFBdiag consumption is coherent
   at traced precision.
 
-Current owner hypothesis after HFB-355:
+Current owner hypothesis after HFB-361:
 
 The default Cr50 `icou=-4` path still has a near-floor strict-row split, but
 the selected finite-range/Coulomb field, Broyden-entry residual arithmetic, and
@@ -124,30 +124,62 @@ low-transfer (`38/45`) and captures compact device max-lane records at
 iterations `34-36`. The stop policy, row emission, xmix threshold rules, CPU
 residual substitution, and nucleus-specific branches are not repair targets.
 
-HFB-357 adds the matching default-off CPU compact Broyden residual latch and
-compares it with the HFB-356 GPU latch. The CPU run records iterations `34-43`
-and stops below threshold at iteration `43` (`idx=1`, `si=7.790958989e-10`).
-The current-SHA GPU latch records iterations `34-42` and stops below threshold
-at iteration `42` (`idx=1`, `si=9.014939906e-10`), so this repeat is an
-early-stop row-tail split rather than the earlier above-threshold long tail.
-The compact max-lane trajectory is already different at iteration `34` (CPU
-`idx=1`, `si=2.832510404e-08`; GPU `idx=328`, `si=1.446123576e-08`). The next
-target is the producer of that iteration-34 residual trajectory split, not a
-row/stop policy relaxation.
+HFB-357 and HFB-358 move the first useful split window earlier than the late
+stop tail. HFB-357 shows compact max-lane trajectory differences by iteration
+`34`, while HFB-358 excludes the post-Broyden brin handoff from `33 -> 34` and
+finds selected pre-HFBdiag brin aligned below `1e-12` through iteration `24`,
+then splitting first above `1e-12` at iteration `25` and growing at iteration
+`26`.
+
+HFB-359 now excludes Broyden history/update as the first owner in the `24-26`
+window. HFB348 history tracing shows Broyden-entry residuals are already split:
+at iteration `24` lane `1`, CPU/GPU residual delta is about `-6.4e-11` and is
+brout-dominated (`d_brout_pre=-6.5e-11`, `d_brin=-1.3e-12`). By iteration `25`
+lane `1334`, residual and brout-pre deltas are about `-7.9e-10`. HFB349 and
+HFB353 then show a small selected producer drift before Broyden: local pack
+contributes about `3.4e-11`, the post-Gogny/pre-Broyden selected brout drift is
+about `5.3e-11`, and the traced finite-range direct-field increment contributes
+about `1e-11` while `increment_minus_packed=0`.
+
+HFB-360 adds the dynamic lanes that actually control the iteration-25 max
+trajectory (`1018` and `1348`) plus scalar feedback. The scalar side is not the
+owner: `xmix` remains identical when the max lane flips. The HFB354 dynamic-lane
+trace shows CPU max `1348` versus GPU max `1018` at iteration `25`, with the
+largest traced residual split at lane `1334` and dominated by `brout_pre`
+(`d_res=-7.891e-10`, `d_brin=1.4e-14`). The HFB349 producer trace then shows
+that most of this split is already present immediately after local pack at
+iteration `25`: `d_res=-4.962e-10` at `1334`, `-3.153e-10` at `1661`, and
+`-1.256e-10` at `1348`; the post-Gogny/pre-Broyden stage grows those to
+`-7.888e-10`, `-7.451e-10`, and `-4.387e-10`.
+
+HFB-361 rejects the local-pack kernel arithmetic/order hypothesis. It adds a
+default-off same-run CPU-shadow/GPU-pack comparison for the suspect iteration-25
+lanes `1018`, `1334`, `1348`, and `1661`. The HFB-361 preflight is solver-clean
+but still row-rejected (`38/45`, elapsed `9.7 s`, wall `12.87 s`, sustained GPU,
+H2D/D2H `0.173/10.253 MiB`). The local-pack shadow deltas are only
+`5.7e-14` to `1.7e-13` in absolute value. Therefore the large CPU-vs-GPU
+trajectory split observed after local pack is not caused by the GPU pack kernel
+when it consumes the same fields; the owner has moved upstream to field/density
+feedback entering local pack or earlier HFBdiag/densit/expect state.
 
 Immediate next milestone:
 
-- HFB-359 rejects selected same-iteration local-pack/post-Gogny brout
-  production in the iteration `24-26` window: the lower-perturbation HFB349
-  trace keeps selected pre-Broyden residuals aligned to about `1e-12` through
-  iteration `26`. HFB354 remains useful but perturbing in this window.
+- HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
+  shadow and GPU pack match at lanes `1018/1334/1348/1661` to roundoff.
+- The next owner search must compare ordinary D1S CPU/GPU field-state inputs
+  entering local pack at iteration `25`, especially `vp/vhbp/vn/vhbn` terms and
+  density/rk/ak fingerprints. The existing WEL/blocking field-state trace is
+  not sufficient because it is gated to `wel_file_read_attempted`.
 - Simple Broyden compatibility toggles are not sufficient: DSYTRF-only,
   CPU-normalization plus DSYTRF, and full CPU-compatible Broyden numerics all
   remain strict-row rejected. Do not promote those debug bridges as residency
   repairs.
-- The next trace must include the non-selected max lanes that appear in the
-  HFB354 window (`1018` and `1348`) plus selected lanes and scalar feedback
-  around iterations `24-26`.
+- Global `--fmad=false` is numerically relevant but rejected as a default fix:
+  one run reached `45/45` with xmix value differences, while repeats returned
+  `38/45`, `62/45`, and `86/45`, and the iteration-24 brout drift did not
+  materially shrink.
+- Do not repair the local-pack kernel based on HFB-360 alone; HFB-361 shows the
+  same-input pack is coherent.
 - Repair the first confirmed owner only after the split is observed at its
   producer. Do not relax rows, substitute CPU residuals, force CPU-owned
   Broyden, or add a nucleus-specific Cr50 branch.
@@ -161,7 +193,7 @@ Immediate next milestone:
 | M2 | Small even-even D1S no-Coulomb | Blocked | 45% | Cr50-like small cases pass strict rows with coherent density/field/residual/Broyden ownership. |
 | M3 | Positive Coulomb `icou=2` | Promoted with limits | 75% | Current three promoted cases stay clean and independent coverage remains branch-generic. |
 | M4 | Positive Coulomb `icou=1` | Blocked | 35% | Strict rows, components, final observables, transfer ceiling, and timing pass twice. |
-| M5 | Coulomb-Gaussian `icou=-4` | Active stop/xmix row-tail blocker | 66% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
+| M5 | Coulomb-Gaussian `icou=-4` | Active field/density-feedback producer blocker | 69% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
 | M6 | Other negative Coulomb `icou=-5,-3,-2,-1` | Unpromoted | 30% | Reuse the repaired Coulomb-Gaussian method across all negative branches. |
 | M7 | Force families `D1`, `D1p`, `D1N`, `READ` | Fallback only | 20% | Force constants, Gaussian terms, fields, components, and READ/WEL inputs validate without D1S-only assumptions. |
 | M8 | Finite temperature and weak pairing | Partial/fallback | 25% | Occupations, entropy/free energy, thermal densities, lambda feedback, and Broyden are device-owned. |
@@ -201,8 +233,13 @@ Immediate next milestone:
   now excluded as stale-copy causality.
 - [x] HFB-359: trace the iteration `24/25` residual producer and Broyden-history
   transaction with compact preserved-output telemetry.
-- [ ] HFB-360: trace dynamic max lanes `1018/1348` and scalar feedback around
+- [x] HFB-360: trace dynamic max lanes `1018/1348` and scalar feedback around
   iterations `24-26` without full-vector history output.
+- [x] HFB-361: trace D1S local-pack inputs/arithmetic for lanes
+  `1334/1348/1661/1018` at iteration `25`.
+- [ ] HFB-362: adapt compact field-state trajectory telemetry to ordinary D1S
+  `icou=-4` so it is not WEL/blocking-gated, then compare CPU/GPU field inputs
+  entering local pack at iteration `25`.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.

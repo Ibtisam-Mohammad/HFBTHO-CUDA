@@ -283,6 +283,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("residual_check=", solver)
         self.assertIn("HFBTHO_HFB357_CPU_BROYDEN_LATCH_TRACE", policy)
 
+    def test_hfb361_local_pack_shadow_is_default_off_audit_only(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB361_LOCAL_PACK_SHADOW", solver)
+        self.assertIn("HFBTHO_HFB361_LOCAL_PACK_SHADOW_START", solver)
+        self.assertIn("HFBTHO_HFB361_LOCAL_PACK_SHADOW_END", solver)
+        self.assertIn("HFBTHO_HFB361_LOCAL_PACK_SHADOW_EXTRA_IDX", solver)
+        self.assertIn("[HFB361_LOCAL_PACK_SHADOW]", solver)
+        self.assertIn("do_hfb361_local_pack_shadow", solver)
+        self.assertIn("hfb361_local_pack_shadow_report", solver)
+        self.assertIn("1018_ipr, 1334_ipr, 1348_ipr, 1661_ipr", solver)
+        self.assertIn("trace_gate=', 'HFBTHO_HFB361_LOCAL_PACK_SHADOW'", solver)
+        self.assertIn("HFBTHO_HFB361_LOCAL_PACK_SHADOW", policy)
+
 
 if __name__ == "__main__":
     unittest.main()
