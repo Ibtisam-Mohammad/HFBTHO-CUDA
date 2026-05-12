@@ -1,0 +1,172 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-363",
+  "updated_utc": "2026-05-12T20:27:00Z",
+  "classification": "HFB-363 localizes the Cr50 D1S icou=-4 iteration-25 proton p-h field-state split to the central local density-to-field producer values themselves, not local-pack arithmetic, Broyden, stop policy, packed-index mapping, stale field mirrors, or diagnostic index ambiguity. HFB-108 remains blocked.",
+  "source_change": {
+    "summary": "Adds default-off [HFB363_FIELD_PRODUCER] telemetry under the existing HFBTHO_GOGNY_RESIDUAL_POINT_TRACE gate. The marker reports the requested packed idx, derived local_idx, lane, block/n1/n2 metadata, sum_vh, central term_vn/term_vp sums, max-point vn/vp contributions, and rho0/rho1 at the max-contributing Gauss point. The existing residual-point selector is treated as HFBTHO_GOGNY_RESIDUAL_POINT_IDX, not HFBTHO_GOGNY_RESIDUAL_POINT_TRACE_IDX.",
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "tools/gogny_solver_env_policy.json",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "env_policy_status": "audit-telemetry",
+    "promotion_status": "diagnostic-only"
+  },
+  "build": {
+    "command": "sleep 2 && touch code/src/hfbtho_solver.f90 && /usr/bin/time -f 'HFB363_REBUILD4_ELAPSED_SEC=%e' make -C code/src USE_GPU=1 hfbtho_gpu && sha256sum code/src/hfbtho_gpu",
+    "elapsed_sec": 34.96,
+    "warning_free": true,
+    "executable_sha256": "c3fad34626e473524e4bb44e870c565930a5b99f805b11d7a3632e822c32c3fa",
+    "pinned_executable_roots": [
+      "audit_runs/hfb363_clean_pinned_bin_20260512",
+      "audit_runs/hfb363_clean_global_pinned_bin_20260512"
+    ]
+  },
+  "clean_global_runs": [
+    {
+      "requested_idx": 1334,
+      "local_idx": 1,
+      "lane": 1,
+      "cpu": {
+        "output_root": "audit_runs/hfb363_global_cpu_field_producer_idx1334_i25_20260512",
+        "wall_sec": 8.53,
+        "solver_status": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": 0,
+        "elapsed_sec": 6.1,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu": {
+        "output_root": "audit_runs/hfb363_global_gpu_field_producer_idx1334_i25_20260512",
+        "wall_sec": 15.67,
+        "solver_status": "ended_without_errors",
+        "rows": "54/45",
+        "row_status": 1,
+        "elapsed_sec": 14.6,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 68.1,
+        "gpu_max_util_pct": 80,
+        "gpu_mem_min_mib": 908,
+        "gpu_mem_max_mib": 1411,
+        "h2d_mib": 0.179,
+        "d2h_mib": 14.550
+      },
+      "gpu_minus_cpu": {
+        "term_vn": -1.262492332898546e-10,
+        "term_vp": -4.953619736625114e-10,
+        "max_vn": -1.582236563990591e-10,
+        "max_vp": -6.837979071860900e-10,
+        "rho0": -4.640177131420842e-13,
+        "rho1": -4.679034937282722e-13
+      }
+    },
+    {
+      "requested_idx": 1348,
+      "local_idx": 15,
+      "lane": 1,
+      "cpu": {
+        "output_root": "audit_runs/hfb363_global_cpu_field_producer_idx1348_i25_20260512",
+        "wall_sec": 8.34,
+        "solver_status": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": 0,
+        "elapsed_sec": 6.1,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu": {
+        "output_root": "audit_runs/hfb363_global_gpu_field_producer_idx1348_i25_20260512",
+        "wall_sec": 12.29,
+        "solver_status": "ended_without_errors",
+        "rows": "38/45",
+        "row_status": 1,
+        "elapsed_sec": 9.8,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 64.6,
+        "gpu_max_util_pct": 79,
+        "gpu_mem_min_mib": 920,
+        "gpu_mem_max_mib": 1411,
+        "h2d_mib": 0.173,
+        "d2h_mib": 10.253
+      },
+      "gpu_minus_cpu": {
+        "term_vn": -3.285549610154703e-11,
+        "term_vp": -1.233573243553110e-10,
+        "max_vn": -1.336815103059052e-10,
+        "max_vp": -4.685460908149253e-10,
+        "rho0": -3.095301792654936e-13,
+        "rho1": -3.102657020193078e-13
+      }
+    },
+    {
+      "requested_idx": 1661,
+      "local_idx": 328,
+      "lane": 1,
+      "cpu": {
+        "output_root": "audit_runs/hfb363_global_cpu_field_producer_idx1661_i25_20260512",
+        "wall_sec": 7.32,
+        "solver_status": "ended_without_errors",
+        "rows": "45/45",
+        "row_status": 0,
+        "elapsed_sec": 6.8,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu": {
+        "output_root": "audit_runs/hfb363_global_gpu_field_producer_idx1661_i25_20260512",
+        "wall_sec": 12.27,
+        "solver_status": "ended_without_errors",
+        "rows": "38/45",
+        "row_status": 1,
+        "elapsed_sec": 9.7,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 64.8,
+        "gpu_max_util_pct": 80,
+        "gpu_mem_min_mib": 920,
+        "gpu_mem_max_mib": 1407,
+        "h2d_mib": 0.173,
+        "d2h_mib": 10.253
+      },
+      "gpu_minus_cpu": {
+        "term_vn": -8.877520940586692e-11,
+        "term_vp": -3.141877868984011e-10,
+        "max_vn": -1.329283350059995e-10,
+        "max_vp": -4.670539510698291e-10,
+        "rho0": -3.082534227871747e-13,
+        "rho1": -3.096412015679562e-13
+      }
+    }
+  ],
+  "supporting_local_runs": {
+    "summary": "The same clean pinned executable was also run for local indices 1, 15, and 328. These reproduce the global-index values with lane=0 and confirm that the new global-to-local diagnostic mapping does not change the field computation being sampled.",
+    "roots": [
+      "audit_runs/hfb363_clean_cpu_field_producer_idx1_i25_20260512",
+      "audit_runs/hfb363_clean_gpu_field_producer_idx1_i25_20260512",
+      "audit_runs/hfb363_clean_cpu_field_producer_idx15_i25_20260512",
+      "audit_runs/hfb363_clean_gpu_field_producer_idx15_i25_20260512",
+      "audit_runs/hfb363_clean_cpu_field_producer_idx328_i25_20260512",
+      "audit_runs/hfb363_clean_gpu_field_producer_idx328_i25_20260512"
+    ]
+  },
+  "validation": {
+    "fatal_cuda_cusolver_nan_gpuwarn_scan": "clean for all clean local and global CPU/GPU output roots",
+    "pinned_executable_sha256_stable_after_runs": true,
+    "json_policy_validation": "pending final validation run",
+    "solver_env_policy_tests": "pending final validation run",
+    "diff_check": "pending final validation run"
+  },
+  "interpretation": {
+    "physics_owner": "The central local density-to-field producer has already diverged at the exact HFB-362 proton p-h lanes before local packing. The largest confirmed lane, idx1334, has term_vp GPU-minus-CPU -4.954e-10, matching the HFB-362 field-state scale. rho0/rho1 differences at the max Gauss point are only O(1e-13), but they feed nonlinear EDF derivatives and local fields strongly enough to create O(1e-10) central-field differences near the convergence floor.",
+    "excluded_owners": [
+      "same-input local-pack arithmetic/order",
+      "packed-index metadata",
+      "stale field host/device mirror",
+      "Broyden arithmetic",
+      "stop-policy-only behavior",
+      "CPU field substitution as a valid residency repair"
+    ],
+    "next_repair_hypothesis": "The next source owner is the density producer / density feedback transaction feeding the central local field at the max-contributing Gauss points. HFB-364 should trace or compare the upstream densit() outputs and resident density mirrors for the exact ihli points before proposing any arithmetic repair."
+  }
+}

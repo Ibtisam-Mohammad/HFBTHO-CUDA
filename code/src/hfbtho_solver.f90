@@ -11702,8 +11702,10 @@ Contains
     Real(pr) :: block_trace_qhla, block_trace_ssu, block_trace_ssd
     Real(pr) :: block_trace_fiun1, block_trace_fidn1, block_trace_fiun2, block_trace_fidn2, block_trace_vh
     Real(pr) :: block_trace_local_sum, block_trace_rhorho_point, block_trace_rhorho_max_abs
+    Real(pr) :: block_trace_vn_sum, block_trace_vp_sum, block_trace_vn_point, block_trace_vp_point
     Real(pr) :: block_trace_rhorho_max_vh, block_trace_rhorho_max_rho0, block_trace_rhorho_max_rho1
     Real(pr) :: block_trace_rhorho_max_value, block_trace_vh_sum, block_trace_rhorho_max_ro_n
+    Real(pr) :: block_trace_rhorho_max_vn, block_trace_rhorho_max_vp
     Real(pr) :: block_trace_rhorho_max_ro_p, block_trace_rhorho_max_tau_n, block_trace_rhorho_max_tau_p
     Real(pr) :: block_trace_rhorho_max_dro_n, block_trace_rhorho_max_dro_p, block_trace_rhorho_max_dj_n
     Real(pr) :: block_trace_rhorho_max_dj_p, block_trace_rhorho_max_nablar_n, block_trace_rhorho_max_nablar_p
@@ -11751,6 +11753,7 @@ Contains
     block_wel_field_parity_trace = .False.
     block_field_state_trace_requested = .False.
     block_trace_idx = 1
+    block_trace_lane = 0
     block_field_state_target_idx = 1
     env_value = ''
     env_length = 0
@@ -11767,9 +11770,14 @@ Contains
     gogny_residual_field_trace_active = finite_range .And. (.Not. wel_file_read_attempted) .And. &
          gogny_residual_point_trace_in_range(iiter)
     If(gogny_residual_field_trace_active) Then
-       block_trace_idx = gogny_residual_point_trace_idx()
-       block_field_state_target_idx = block_trace_idx
-       If(block_trace_idx < 1 .Or. block_trace_idx > nhhdim) gogny_residual_field_trace_active = .False.
+       block_field_state_target_idx = gogny_residual_point_trace_idx()
+       If(block_field_state_target_idx < 1 .Or. nhhdim < 1) Then
+          gogny_residual_field_trace_active = .False.
+       Else
+          block_trace_lane = (block_field_state_target_idx - 1) / nhhdim
+          block_trace_idx = block_field_state_target_idx - block_trace_lane * nhhdim
+          If(block_trace_idx < 1 .Or. block_trace_idx > nhhdim) gogny_residual_field_trace_active = .False.
+       End If
     End If
     block_trace_active = (finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
          read_wel_broyden_trace_in_range(iiter)) .Or. gogny_residual_field_trace_active
@@ -11812,6 +11820,12 @@ Contains
     block_trace_rhorho_max_rho0rho1 = zero
     block_trace_rhorho_max_component = zero
     block_trace_vh_sum = zero
+    block_trace_vn_sum = zero
+    block_trace_vp_sum = zero
+    block_trace_vn_point = zero
+    block_trace_vp_point = zero
+    block_trace_rhorho_max_vn = zero
+    block_trace_rhorho_max_vp = zero
     block_trace_vn_label = '[BLOCK_VN_EDF_TERMS]'
     block_trace_rhorho_label = '[BLOCK_RHORHO_TRACE]'
     block_trace_point_label = '[BLOCK_RHORHO_POINT]'
@@ -12496,6 +12510,8 @@ Contains
                 block_trace_rhorho_max_rho0rho1 = RHO_0 * RHO_1
                 block_trace_rhorho_max_component = block_trace_comp(1)
                 block_trace_rhorho_max_value = block_trace_rhorho_point
+                block_trace_rhorho_max_vn = pUr(1)
+                block_trace_rhorho_max_vp = pUr(2)
                 block_trace_rhorho_max_tau_n = tau(ihli, 1)
                 block_trace_rhorho_max_tau_p = tau(ihli, 2)
                 block_trace_rhorho_max_dro_n = dro(ihli, 1)
@@ -12562,6 +12578,10 @@ Contains
              block_trace_local_sum = Sum(block_trace_comp(1:11))
              block_trace_comp(12) = pUr(1) - block_trace_local_sum
              block_trace_sum = block_trace_sum + block_trace_vh * block_trace_comp
+             block_trace_vn_point = block_trace_vh * pUr(1)
+             block_trace_vp_point = block_trace_vh * pUr(2)
+             block_trace_vn_sum = block_trace_vn_sum + block_trace_vn_point
+             block_trace_vp_sum = block_trace_vp_sum + block_trace_vp_point
           End If
        End If
 
@@ -12618,6 +12638,19 @@ Contains
                'sfir_p=', block_trace_rhorho_max_sfir_p, 'rho0=', block_trace_rhorho_max_rho0, &
                'rho1=', block_trace_rhorho_max_rho1, 'dj0=', block_trace_rhorho_max_dj0, &
                'dj1=', block_trace_rhorho_max_dj1
+          If(gogny_residual_field_trace_active) Then
+             Write(block_trace_iw,*) '[HFB363_FIELD_PRODUCER]', 'iter=', iiter, &
+                  'idx=', block_field_state_target_idx, 'local_idx=', block_trace_idx, 'lane=', block_trace_lane, &
+                  'ib=', block_trace_ib, 'n1=', block_trace_n1, 'n2=', block_trace_n2, &
+                  'max_ihli=', block_trace_rhorho_max_ihli, 'sum_vh=', block_trace_vh_sum, &
+                  'term_vn=', block_trace_vn_sum, 'term_vp=', block_trace_vp_sum, &
+                  'max_vh=', block_trace_rhorho_max_vh, 'max_vn=', block_trace_rhorho_max_vn, &
+                  'max_vp=', block_trace_rhorho_max_vp, &
+                  'max_vn_contrib=', block_trace_rhorho_max_vh * block_trace_rhorho_max_vn, &
+                  'max_vp_contrib=', block_trace_rhorho_max_vh * block_trace_rhorho_max_vp, &
+                  'rho0=', block_trace_rhorho_max_rho0, 'rho1=', block_trace_rhorho_max_rho1, &
+                  'trace_gate=', 'HFBTHO_GOGNY_RESIDUAL_POINT_TRACE'
+          End If
        End Do
     End If
 #if(USE_GPU==1)

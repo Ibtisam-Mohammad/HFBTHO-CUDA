@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-12 20:20 UTC
+Last updated: 2026-05-12 20:45 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-362 working tree after `1c1055d`
+Current commit: HFB-363 working tree after `7f6bdc2`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -181,6 +181,21 @@ Same-run GPU device and host mirror field reports agree, so stale field mirrors
 are not the leading owner. The owner has moved one transaction earlier to
 central-field production or density feedback.
 
+HFB-363 extends the existing default-off residual-point trace so global
+Broyden lanes such as `1334` map to compact local field indices. A forced
+rebuild passed in `77.58 s`; solver-env policy tests pass (`22/22`). Four
+serialized CPU/GPU trace pairs at iteration `25` confirm that the HFB-362 field
+split is already present at the density-to-field producer boundary. The mapped
+local geometry and max quadrature points match exactly: `1018 -> local 1018`,
+`1334 -> local 1`, `1348 -> local 15`, and `1661 -> local 328`. The dominant
+proton p-h producer deltas are `term_vp=-4.96e-10` at `1334`,
+`-1.23e-10` at `1348`, and `-3.14e-10` at `1661`; the neutron companion
+`1018` has `term_vn=-1.75e-11`. The density inputs already differ at
+`O(1e-13)`, mostly in neutron-side density/current channels, while `sum_vh`,
+local index mapping, and max mesh points are unchanged. Therefore field formula
+and local pack are not the repair target; the active owner is now upstream
+density/HFBdiag feedback feeding `field()`.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
@@ -191,9 +206,10 @@ Immediate next milestone:
   central local-field terms for proton p-h lanes. The existing WEL/blocking
   field-state trace was not sufficient; the new ordinary-path trace closes that
   gap.
-- HFB-363 should compare the density-to-field producer transaction at iteration
-  `25`, especially density inputs and the central `vn/vp` field terms, without
-  changing ownership.
+- HFB-363 confirms the density-to-field producer transaction already contains
+  the `icou=-4` split at iteration `25`. The next target is the upstream
+  density producer: `densit()` normalization/raw accumulation and the resident
+  QP/rk/ak/HFBdiag feedback that feeds those density inputs.
 - Simple Broyden compatibility toggles are not sufficient: DSYTRF-only,
   CPU-normalization plus DSYTRF, and full CPU-compatible Broyden numerics all
   remain strict-row rejected. Do not promote those debug bridges as residency
@@ -217,7 +233,7 @@ Immediate next milestone:
 | M2 | Small even-even D1S no-Coulomb | Blocked | 45% | Cr50-like small cases pass strict rows with coherent density/field/residual/Broyden ownership. |
 | M3 | Positive Coulomb `icou=2` | Promoted with limits | 75% | Current three promoted cases stay clean and independent coverage remains branch-generic. |
 | M4 | Positive Coulomb `icou=1` | Blocked | 35% | Strict rows, components, final observables, transfer ceiling, and timing pass twice. |
-| M5 | Coulomb-Gaussian `icou=-4` | Active density-to-field producer blocker | 70% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
+| M5 | Coulomb-Gaussian `icou=-4` | Active density/HFBdiag feedback blocker | 72% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
 | M6 | Other negative Coulomb `icou=-5,-3,-2,-1` | Unpromoted | 30% | Reuse the repaired Coulomb-Gaussian method across all negative branches. |
 | M7 | Force families `D1`, `D1p`, `D1N`, `READ` | Fallback only | 20% | Force constants, Gaussian terms, fields, components, and READ/WEL inputs validate without D1S-only assumptions. |
 | M8 | Finite temperature and weak pairing | Partial/fallback | 25% | Occupations, entropy/free energy, thermal densities, lambda feedback, and Broyden are device-owned. |
@@ -264,9 +280,12 @@ Immediate next milestone:
 - [x] HFB-362: adapt compact field-state trajectory telemetry to ordinary D1S
   `icou=-4` so it is not WEL/blocking-gated, then compare CPU/GPU field inputs
   entering local pack at iteration `25`.
-- [ ] HFB-363: trace the density-to-field producer boundary for ordinary Cr50
+- [x] HFB-363: trace the density-to-field producer boundary for ordinary Cr50
   D1S `icou=-4` at iteration `25`, focusing on density inputs and central
   `vn/vp` field production.
+- [ ] HFB-364: trace the upstream density producer for the same mapped lanes
+  and max quadrature points, especially raw accumulation, normalization, and
+  QP/rk/ak/HFBdiag feedback at iterations `24-25`.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.

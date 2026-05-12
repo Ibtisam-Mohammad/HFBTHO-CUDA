@@ -155,6 +155,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("[HFB345_GOGNY_INPUT]", gogny)
         self.assertIn("It never", gogny)
 
+    def test_hfb363_field_producer_reuses_residual_trace_gate(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_GOGNY_RESIDUAL_POINT_TRACE", solver)
+        self.assertIn("HFBTHO_GOGNY_RESIDUAL_POINT_IDX", utilities)
+        self.assertIn("[HFB363_FIELD_PRODUCER]", solver)
+        self.assertIn("term_vp=", solver)
+        self.assertIn("block_trace_lane = (block_field_state_target_idx - 1) / nhhdim", solver)
+        self.assertIn("'local_idx=', block_trace_idx", solver)
+        self.assertIn("trace_gate=', 'HFBTHO_GOGNY_RESIDUAL_POINT_TRACE'", solver)
+        self.assertIn("HFBTHO_GOGNY_RESIDUAL_POINT_", policy)
+        self.assertIn("TRACE(_START|_END)?|IDX", policy)
+
     def test_hfb347_stop_trace_is_even_even_audit_only(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB347_STOP_TRACE", solver)

@@ -119,6 +119,11 @@
       "note": "Default-off generic Gogny gamdel input fingerprint trace for rk/ak, density, and host/device mirror localization; not promotion evidence."
     },
     {
+      "pattern": "^HFBTHO_GOGNY_RESIDUAL_POINT_(TRACE(_START|_END)?|IDX)$",
+      "status": "audit-telemetry",
+      "note": "Default-off compact residual/local-field/density producer trace reused by HFB-363 for Cr50 icou=-4; not promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB347_STOP_(TRACE(_START|_END)?|BUFFER_TRACE)$",
       "status": "audit-telemetry",
       "note": "Default-off even-even finite-range stop-policy trace for Cr50 icou=-4 near-floor convergence-tail localization; not promotion evidence."
