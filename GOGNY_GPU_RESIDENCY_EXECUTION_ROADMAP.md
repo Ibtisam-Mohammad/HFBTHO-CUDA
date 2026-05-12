@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-12 19:08 UTC
+Last updated: 2026-05-12 19:16 UTC
 Branch: `experimental-symphony-orchestration`
 Current commit: HFB-357 working tree after `5b37b49`
 Current hard gate: HFB-108 remains blocked
@@ -137,9 +137,12 @@ row/stop policy relaxation.
 
 Immediate next milestone:
 
-- HFB-358 should localize the producer of the iteration-34 residual-trajectory
-  split, starting at the previous-iteration brin/Broyden history handoff and
-  then the HFBdiag/density feedback feeding the next local pack.
+- HFB-358 has started localizing the iteration-34 residual-trajectory split.
+  The brin seed handoff from iteration `33` post-Broyden to iteration `34`
+  pre-HFBdiag is coherent inside each run, but CPU/GPU brin seeds entering
+  iteration `34` already differ by up to `4.107906904e-08`, and iteration `33`
+  pre-Broyden residuals are already split. Move the next trace window earlier
+  than iteration `33`.
 - Repair the first confirmed owner only after the split is observed at its
   producer. Do not relax rows, substitute CPU residuals, force CPU-owned
   Broyden, or add a nucleus-specific Cr50 branch.
@@ -188,8 +191,9 @@ Immediate next milestone:
 - [x] HFB-356: add a lower-perturbation CUDA-side Broyden residual latch and
   classify current default run-to-run row-tail variability.
 - [x] HFB-357: add the matching CPU-side compact residual latch/comparison.
-- [ ] HFB-358: localize the iteration-34 residual trajectory split to the
-  previous-iteration handoff or the next HFBdiag/density/local-pack producer.
+- [ ] HFB-358: localize the residual trajectory split earlier than iteration
+  `33`; same-run brin handoff from `33` post-Broyden to `34` pre-HFBdiag is
+  now excluded as stale-copy causality.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
@@ -357,6 +361,30 @@ HFB-357 result:
 - Interpretation: HFB-108 remains blocked. The next target is the producer of
   the iteration-34 residual trajectory split, not Broyden max extraction,
   stop-policy relaxation, row-count relaxation, or CPU residual substitution.
+
+HFB-358 preliminary result:
+
+- Reused HFB-349/HFB-350 selected-lane traces over iterations `33-34` and
+  added a source cleanup so HFB-350 brin-seed telemetry writes through
+  preserved `lout/lfile` output units.
+- The combined CPU/GPU handoff trace is localization-only: CPU remained clean
+  (`45` rows, `6.0 s`, wall `7.72 s`, zero transfer), while GPU stayed
+  solver-clean and sustained but was strongly perturbed (`131/45`, `44.4 s`,
+  wall `45.29 s`, H2D/D2H `0.211/0.049 MiB`).
+- Same-run brin handoff is coherent: for lanes `1`, `328`, `1096`, `1334`,
+  and `1661`, iteration `33` post-Broyden brin equals iteration `34`
+  pre-HFBdiag brin exactly at traced precision on both CPU and GPU.
+- CPU/GPU iteration-34 pre-HFBdiag brin is already split by
+  `3.645143920e-08` at lane `1` and `4.107906904e-08` at lane `328`; the
+  corresponding pre-Broyden residuals are CPU `2.832510404e-08` vs GPU
+  `1.548677631e-09` at lane `1`, and CPU `2.686223155e-08` vs GPU
+  `1.928320614e-09` at lane `328`.
+- Iteration `33` pre-Broyden is already split too: lane `1` CPU
+  `4.961234623e-08` vs GPU `-1.469651068e-09`, and lane `328` CPU
+  `4.716478230e-08` vs GPU `-7.428582194e-10`.
+- Interpretation: stale brin handoff from iteration `33` to `34` is excluded.
+  Continue earlier than iteration `33`, ideally with a lower-perturbation
+  brin/Broyden-history latch rather than combined HFB349/HFB350 tracing.
 
 ## Code Ownership Map
 

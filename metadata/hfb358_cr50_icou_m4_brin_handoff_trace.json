@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-358",
+  "created_utc": "2026-05-12T19:16:00Z",
+  "classification": "Localization-only evidence. The iteration-33 to iteration-34 brin handoff is coherent within each CPU/GPU run, but the CPU/GPU brin seeds and pre-Broyden residuals are already split before iteration 34.",
+  "source_changes": {
+    "solver": "code/src/hfbtho_solver.f90",
+    "test": "tools/test_gogny_solver_env_policy.py",
+    "summary": "Routed HFB-350 brin-seed telemetry through the preserved HFBTHO output units lout/lfile and extended the solver-env policy regression to require that preserved-output sink."
+  },
+  "build": {
+    "command": "make -C code/src USE_GPU=1 hfbtho_gpu",
+    "status": "passed",
+    "executable_sha256_after_source_change": "542f4d45ae7825a5985b301387d946e485388d65966ab15b49de47690b437d5f",
+    "git_commit_at_trace": "2daabc1f1b3561ecdea019d09755b25ba526486f",
+    "git_dirty_at_trace": true
+  },
+  "validation": {
+    "solver_env_policy": "python3 tools/test_gogny_solver_env_policy.py: passed, 19 tests",
+    "diff_check": "git diff --check: passed",
+    "error_scan": "No CUDA, cuSOLVER, FATAL, NaN, nan, GPU_ERROR, or [GPU_WARN] markers found in the HFB-358 CPU/GPU handoff traces or preserved-output smoke."
+  },
+  "combined_handoff_trace": {
+    "executable_sha256": "5ef35c2c9f522fce965e423ba687cdee0a43e94d5f0e437a7c3618046c4aba24",
+    "env": {
+      "HFBTHO_HFB349_BROUT_BRIN_TRACE": "1",
+      "HFBTHO_HFB349_BROUT_BRIN_TRACE_START": "33",
+      "HFBTHO_HFB349_BROUT_BRIN_TRACE_END": "34",
+      "HFBTHO_HFB350_BRIN_SEED_TRACE": "1",
+      "HFBTHO_HFB350_BRIN_SEED_TRACE_START": "33",
+      "HFBTHO_HFB350_BRIN_SEED_TRACE_END": "34"
+    },
+    "cpu": {
+      "run_dir": "audit_runs/hfb358_cpu_handoff_trace_20260512/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.0,
+      "wall_elapsed_sec": 7.72,
+      "rows": "45/no_reference",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0
+    },
+    "gpu": {
+      "run_dir": "audit_runs/hfb358_gpu_handoff_trace_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 44.4,
+      "wall_elapsed_sec": 45.29,
+      "rows": "131/45",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.211,
+      "transfer_d2h_mib": 0.049,
+      "note": "The combined HFB349/HFB350 trace is strongly perturbing and must not be used as promotion or timing evidence."
+    },
+    "marker_count": 100
+  },
+  "preserved_output_smoke": {
+    "command": "env HFBTHO_HFB350_BRIN_SEED_TRACE=1 HFBTHO_HFB350_BRIN_SEED_TRACE_START=33 HFBTHO_HFB350_BRIN_SEED_TRACE_END=33 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode cpu-gogny --output-root audit_runs/hfb358_cpu_hfb350_preserved_smoke_20260512 --timeout-sec 300 --sample-interval 1.0",
+    "run_dir": "audit_runs/hfb358_cpu_hfb350_preserved_smoke_20260512/cpu-gogny/cr50_d1s_n08_icou_m4",
+    "executable_sha256": "542f4d45ae7825a5985b301387d946e485388d65966ab15b49de47690b437d5f",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 7.5,
+    "wall_elapsed_sec": 8.97,
+    "rows": "45/no_reference",
+    "marker_location": "hfbtho.out and thoout.dat",
+    "transfer_h2d_mib": 0.0,
+    "transfer_d2h_mib": 0.0
+  },
+  "same_run_handoff_checks": {
+    "cpu_post33_to_pre34_delta": {
+      "idx1": 0.0,
+      "idx328": 0.0,
+      "idx1096": 0.0,
+      "idx1334": 0.0,
+      "idx1661": 0.0
+    },
+    "gpu_post33_to_pre34_delta": {
+      "idx1": 0.0,
+      "idx328": 0.0,
+      "idx1096": 0.0,
+      "idx1334": 0.0,
+      "idx1661": 0.0
+    },
+    "interpretation": "The post-Broyden brin seed is handed to the next iteration's pre-HFBdiag consumer exactly at traced precision inside each run."
+  },
+  "cpu_gpu_iter34_pre_hfbdiag_brin_delta": {
+    "idx1": 3.645143920039118e-08,
+    "idx328": 4.1079069035276916e-08,
+    "idx1096": 1.2500755985911383e-09,
+    "idx1334": 1.3600327974927495e-08,
+    "idx1661": 1.7194274448684155e-08
+  },
+  "cpu_gpu_iter34_pre_broyden_residuals": {
+    "idx1": {
+      "cpu": 2.8325104040050064e-08,
+      "gpu": 1.5486776305806416e-09,
+      "gpu_minus_cpu": -2.6776426409469423e-08
+    },
+    "idx328": {
+      "cpu": 2.6862231550239812e-08,
+      "gpu": 1.928320614297263e-09,
+      "gpu_minus_cpu": -2.493391093594255e-08
+    },
+    "idx1096": {
+      "cpu": 1.5345470671945804e-08,
+      "gpu": -5.594049667934087e-10,
+      "gpu_minus_cpu": -1.5904875638739213e-08
+    }
+  },
+  "cpu_gpu_iter33_pre_broyden_residuals": {
+    "idx1": {
+      "cpu": 4.9612346231242554e-08,
+      "gpu": -1.4696510675094032e-09,
+      "gpu_minus_cpu": -5.108199729875196e-08
+    },
+    "idx328": {
+      "cpu": 4.716478230193388e-08,
+      "gpu": -7.428582193824695e-10,
+      "gpu_minus_cpu": -4.790764052131635e-08
+    },
+    "idx1096": {
+      "cpu": 2.7252683665324184e-08,
+      "gpu": -2.3628992096291768e-09,
+      "gpu_minus_cpu": -2.961558287495336e-08
+    }
+  },
+  "interpretation": "HFB-358 excludes a stale brin handoff between post-Broyden publication at iteration 33 and pre-HFBdiag consumption at iteration 34. The CPU/GPU residual split is already present at iteration 33 pre-Broyden, so the next owner search must move earlier than iteration 33 or use a lower-perturbation Broyden-history/brin-seed latch.",
+  "promotion_status": {
+    "hfb108_unblocked": false,
+    "publication_promotable": false,
+    "reason": "This is diagnostic localization only. The GPU trace is row-rejected and perturbing."
+  },
+  "next_steps": [
+    "Move the compact handoff window earlier to iteration 32/33, preferably with a lower-perturbation latch rather than combined HFB349/HFB350 tracing.",
+    "If pre-HFBdiag brin is already split at iteration 33 from iteration 32 post-Broyden, inspect Broyden history inputs or the previous iteration residual producer.",
+    "Do not repair stop rows or substitute CPU residuals; the split is upstream of the final row-tail symptom."
+  ]
+}

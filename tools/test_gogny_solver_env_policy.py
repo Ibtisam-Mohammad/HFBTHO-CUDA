@@ -191,6 +191,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_hfb350_brin_seed_trace_is_brin_only_audit(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        hfb350_report = solver.split("Subroutine hfb350_brin_seed_trace_report", 1)[1].split(
+            "End Subroutine hfb350_brin_seed_trace_report", 1
+        )[0]
         self.assertIn("HFBTHO_HFB350_BRIN_SEED_TRACE", solver)
         self.assertIn("HFBTHO_HFB350_BRIN_SEED_TRACE_EXTRA_IDX", solver)
         self.assertIn("[HFB350_BRIN_SEED]", solver)
@@ -200,6 +203,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("transforms d_brout into residual workspace", solver)
         self.assertIn("gpu_get_vector_segment_d2h(Int(lo_idx - 1", solver)
         self.assertIn("1661", solver)
+        self.assertIn("Do iw=lout,lfile", hfb350_report)
+        self.assertIn("Call Flush(lout)", hfb350_report)
+        self.assertIn("Call Flush(lfile)", hfb350_report)
 
     def test_hfb353_gogny_field_point_trace_is_low_copy_audit_only(self) -> None:
         gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")

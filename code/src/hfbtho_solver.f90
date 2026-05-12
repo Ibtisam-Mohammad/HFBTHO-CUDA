@@ -17330,14 +17330,15 @@ Contains
   Subroutine hfb350_brin_seed_trace_report(iteration, stage, source, n, idx, point_brin, host_brin, point_brin_valid, &
        brin_ready_before, brin_ready_after, brin_h2d_sync, gpu_broyden_owner)
     Use HFBTHO_utilities, Only: pr, ipr, zero
-    Use HFBTHO, Only : allibro, id, ia, nb, nhhdim, nhhdim2, nhhdim3, nhhdim4, ns, si, xmix, ala, alast, bbroyden
+    Use HFBTHO, Only : allibro, id, ia, nb, nhhdim, nhhdim2, nhhdim3, nhhdim4, ns, si, xmix, ala, alast, bbroyden, &
+         lout, lfile
 
     Integer(ipr), Intent(In) :: iteration, n, idx
     Character(*), Intent(In) :: stage, source
     Real(pr), Intent(In) :: point_brin, host_brin
     Logical, Intent(In) :: point_brin_valid, brin_ready_before, brin_ready_after, brin_h2d_sync, gpu_broyden_owner
 
-    Integer(ipr) :: lane_base, local_idx, trace_ib, trace_nd, tri_pos, pos, n1, n2, ja1, ja2
+    Integer(ipr) :: lane_base, local_idx, trace_ib, trace_nd, tri_pos, pos, n1, n2, ja1, ja2, iw
     Character(Len=16) :: lane, branch
     Logical :: found
     Real(pr) :: host_device_delta
@@ -17410,17 +17411,20 @@ Contains
     host_device_delta = zero
     If(point_brin_valid) host_device_delta = point_brin - host_brin
 
-    Write(*,'(a,1x,a,i0,1x,4(a,a,1x),9(a,i0,1x),5(a,l1,1x),9(a,es24.16,1x),2(a,a,1x))') &
-         '[HFB350_BRIN_SEED]', 'iter=', iteration, 'stage=', Trim(stage), 'source=', Trim(source), &
-         'lane=', Trim(lane), 'branch=', Trim(branch), 'n=', n, 'idx=', idx, 'local_idx=', local_idx, &
-         'ib=', trace_ib, 'n1=', n1, 'n2=', n2, 'ja1=', ja1, 'ja2=', ja2, 'lane_base=', lane_base, &
-         'brin_ready_before=', brin_ready_before, 'brin_ready_after=', brin_ready_after, &
-         'brin_h2d_sync=', brin_h2d_sync, 'brin_valid=', point_brin_valid, &
-         'gpu_broyden_owner=', gpu_broyden_owner, 'brin=', point_brin, 'host_brin=', host_brin, &
-         'host_device_delta=', host_device_delta, 'si=', si, 'xmix=', xmix, 'ala_n=', ala(1), &
-         'ala_p=', ala(2), 'alast_n=', alast(1), 'alast_p=', alast(2), &
-         'broyden_label=', bbroyden, 'trace_gate=', 'HFBTHO_HFB350_BRIN_SEED_TRACE'
-    Call Flush(6)
+    Do iw=lout,lfile
+       Write(iw,'(a,1x,a,i0,1x,4(a,a,1x),9(a,i0,1x),5(a,l1,1x),9(a,es24.16,1x),2(a,a,1x))') &
+            '[HFB350_BRIN_SEED]', 'iter=', iteration, 'stage=', Trim(stage), 'source=', Trim(source), &
+            'lane=', Trim(lane), 'branch=', Trim(branch), 'n=', n, 'idx=', idx, 'local_idx=', local_idx, &
+            'ib=', trace_ib, 'n1=', n1, 'n2=', n2, 'ja1=', ja1, 'ja2=', ja2, 'lane_base=', lane_base, &
+            'brin_ready_before=', brin_ready_before, 'brin_ready_after=', brin_ready_after, &
+            'brin_h2d_sync=', brin_h2d_sync, 'brin_valid=', point_brin_valid, &
+            'gpu_broyden_owner=', gpu_broyden_owner, 'brin=', point_brin, 'host_brin=', host_brin, &
+            'host_device_delta=', host_device_delta, 'si=', si, 'xmix=', xmix, 'ala_n=', ala(1), &
+            'ala_p=', ala(2), 'alast_n=', alast(1), 'alast_p=', alast(2), &
+            'broyden_label=', bbroyden, 'trace_gate=', 'HFBTHO_HFB350_BRIN_SEED_TRACE'
+    End Do
+    Call Flush(lout)
+    Call Flush(lfile)
   End Subroutine hfb350_brin_seed_trace_report
   !=======================================================================
   !> HFB-354 compact Broyden-entry residual/max-lane trace.

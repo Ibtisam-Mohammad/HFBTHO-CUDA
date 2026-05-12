@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-357",
-  "updated_utc": "2026-05-12T19:08:00Z",
+  "latest_issue": "HFB-358",
+  "updated_utc": "2026-05-12T19:16:00Z",
+  "latest_hfb358_evidence": {
+    "metadata": "metadata/hfb358_cr50_icou_m4_brin_handoff_trace.json",
+    "classification": "HFB-358 excludes a stale iteration-33 to iteration-34 brin handoff as the Cr50 D1S icou=-4 row-tail owner, while showing CPU/GPU brin seeds and pre-Broyden residuals are already split before iteration 34. HFB-108 remains blocked.",
+    "summary": "HFB-358 reruns existing HFB349/HFB350 selected-lane traces over iterations 33-34 and adds a source cleanup so HFB350 brin-seed telemetry writes through preserved HFBTHO output units lout/lfile. The combined CPU/GPU trace used executable sha256 5ef35c2c9f522fce965e423ba687cdee0a43e94d5f0e437a7c3618046c4aba24 and is localization-only: CPU is clean (45 rows, 6.0 s, wall 7.72 s, zero transfer), while GPU is solver-clean and sustained but strongly perturbed (131/45, 44.4 s, wall 45.29 s, H2D/D2H 0.211/0.049 MiB). Same-run brin handoff is coherent: iteration 33 post-Broyden brin equals iteration 34 pre-HFBdiag brin exactly at traced precision for lanes 1, 328, 1096, 1334, and 1661 on both CPU and GPU. CPU/GPU iteration-34 pre-HFBdiag brin is already split by 3.645143920e-08 at lane 1 and 4.107906904e-08 at lane 328; corresponding pre-Broyden residuals are CPU 2.832510404e-08 vs GPU 1.548677631e-09 at lane 1, and CPU 2.686223155e-08 vs GPU 1.928320614e-09 at lane 328. Iteration 33 pre-Broyden is already split too: lane 1 CPU 4.961234623e-08 vs GPU -1.469651068e-09, lane 328 CPU 4.716478230e-08 vs GPU -7.428582194e-10. A current-source smoke with executable sha256 542f4d45ae7825a5985b301387d946e485388d65966ab15b49de47690b437d5f confirms HFB350 markers now appear in hfbtho.out/thoout.dat; solver-env policy tests pass (19 tests), JSON validation passes, diff check passes, and fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean. HFB-108 remains blocked; next work should move earlier than iteration 33, preferably with a lower-perturbation brin/Broyden-history latch rather than combined HFB349/HFB350 tracing."
+  },
   "latest_hfb357_evidence": {
     "metadata": "metadata/hfb357_cr50_icou_m4_cpu_gpu_broyden_latch_comparison.json",
     "classification": "HFB-357 adds a CPU-side compact Broyden residual latch matching HFB-356 and localizes the Cr50 D1S icou=-4 blocker to an already-split residual trajectory by iteration 34. HFB-108 remains blocked.",
