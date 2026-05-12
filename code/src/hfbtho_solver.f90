@@ -12907,6 +12907,7 @@ Contains
     Logical :: used_cpu_pack_fallback
     Logical :: do_brpack_shadow
     Logical :: do_hfb361_local_pack_shadow
+    Logical :: do_hfb362_field_state_trace
     Logical :: gogny_gpu_requested
     Logical :: brpack_gpu_large_enabled
     Logical :: allow_gpu_skyrme_pack
@@ -13006,6 +13007,7 @@ Contains
     block_pack_input_trace_requested = .False.
     block_field_state_trace_requested = .False.
     block_field_state_trace_active = .False.
+    do_hfb362_field_state_trace = .False.
     residual_point_trace_active = .False.
     residual_point_trace_idx = 1
     hfb349_trace_active = .False.
@@ -13028,6 +13030,7 @@ Contains
     hfb354_max_residual = zero
     hfb354_max_si = zero
     Call hfb361_local_pack_shadow_config(iiter, do_hfb361_local_pack_shadow)
+    Call hfb362_field_state_trace_config(iiter, do_hfb362_field_state_trace)
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
@@ -13278,6 +13281,19 @@ Contains
                'numberCons=', numberCons, 'blocking_on=', Any(nkblo_INI /= 0), &
                'projection_like=', projection_like_runtime, 'wel_read=', wel_file_read_attempted, &
                'icou=', icou, 'broyden_n=', hfb354_broyden_size, 'points=', hfb354_point_count
+       End Do
+    End If
+    If(do_hfb362_field_state_trace) Then
+       do_hfb362_field_state_trace = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == -4) .And. &
+            (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+            (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (.Not. projection_like_runtime)
+       Do iw=lout,lfile
+          Write(iw,*) '[HFB362_FIELD_STATE_GATE]', 'iter=', iiter, 'active=', do_hfb362_field_state_trace, &
+               'finite_range=', finite_range, 'skyrme=', Trim(skyrme), 'icou=', icou, &
+               'wel_read=', wel_file_read_attempted, 'blocking_on=', Any(nkblo_INI /= 0), &
+               'temperature_on=', switch_on_temperature, 'numberCons=', numberCons, &
+               'projection_like=', projection_like_runtime
+          Flush(iw)
        End Do
     End If
     ! Keep unvalidated Gogny force families on the conservative CPU-owned
@@ -13619,6 +13635,48 @@ Contains
                vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
        End If
 
+       If(do_hfb362_field_state_trace) Then
+          If(Allocated(block_field_state_device)) Deallocate(block_field_state_device)
+          Allocate(block_field_state_device(nghl, 22))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vn_persist, block_field_state_device(:, 1))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vp_persist, block_field_state_device(:, 2))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_dvn_persist, block_field_state_device(:, 3))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_dvp_persist, block_field_state_device(:, 4))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vrn_persist, block_field_state_device(:, 5))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vrp_persist, block_field_state_device(:, 6))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vzn_persist, block_field_state_device(:, 7))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vzp_persist, block_field_state_device(:, 8))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vdn_persist, block_field_state_device(:, 9))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vdp_persist, block_field_state_device(:,10))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsn_persist, block_field_state_device(:,11))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsp_persist, block_field_state_device(:,12))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbn_persist, block_field_state_device(:,13))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbp_persist, block_field_state_device(:,14))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSZFIn_persist, block_field_state_device(:,15))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIZn_persist, block_field_state_device(:,16))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSRFIn_persist, block_field_state_device(:,17))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIRn_persist, block_field_state_device(:,18))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSZFIp_persist, block_field_state_device(:,19))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIZp_persist, block_field_state_device(:,20))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSRFIp_persist, block_field_state_device(:,21))
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIRp_persist, block_field_state_device(:,22))
+          Call hfb362_field_state_trace_report(iiter, 'pre_pack', 'device', &
+               block_field_state_device(:, 1), block_field_state_device(:, 2), &
+               block_field_state_device(:, 3), block_field_state_device(:, 4), &
+               block_field_state_device(:, 5), block_field_state_device(:, 6), &
+               block_field_state_device(:, 7), block_field_state_device(:, 8), &
+               block_field_state_device(:, 9), block_field_state_device(:,10), &
+               block_field_state_device(:,11), block_field_state_device(:,12), &
+               block_field_state_device(:,13), block_field_state_device(:,14), &
+               block_field_state_device(:,15), block_field_state_device(:,16), &
+               block_field_state_device(:,17), block_field_state_device(:,18), &
+               block_field_state_device(:,19), block_field_state_device(:,20), &
+               block_field_state_device(:,21), block_field_state_device(:,22))
+          Call hfb362_field_state_trace_report(iiter, 'pre_pack_host_mirror', 'host_mirror', &
+               vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, vdn, vdp, vsn, vsp, vhbn, vhbp, &
+               vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
+       End If
+
        If(block_pack_input_trace_requested .And. block_residual_broyden_requested .And. &
             read_wel_broyden_trace_in_range(iiter)) Then
           pack_trace_vals(:) = 0.0_C_Double
@@ -13802,9 +13860,57 @@ Contains
 7779 continue
     End Block
 #endif
+#if(USE_GPU==1)
+    If(do_hfb361_local_pack_shadow .And. (.Not. fields_synced_for_pack) .And. &
+         gogny_large_gpu_field_runtime_is_active()) Then
+       Block
+          Use Iso_C_Binding, Only : C_Int
+          Use HFBTHO_GPU, Only : gpu_get_matrix_d2h
+          Use HFBTHO_GPU_State, Only : d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
+               d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
+               d_vdn_persist, d_vdp_persist, d_vsn_persist, d_vsp_persist, &
+               d_vhbn_persist, d_vhbp_persist, d_vSZFIn_persist, d_vSFIZn_persist, &
+               d_vSRFIn_persist, d_vSFIRn_persist, d_vSZFIp_persist, d_vSFIZp_persist, &
+               d_vSRFIp_persist, d_vSFIRp_persist
+          Integer(C_Int) :: c_nghl
+
+          ! Diagnostic-only: make the CPU local-pack shadow consume the same
+          ! device-owned fields as the resident GPU pack.
+          c_nghl = Int(nghl, C_Int)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vn_persist, vn)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vp_persist, vp)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_dvn_persist, dvn)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_dvp_persist, dvp)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vrn_persist, vrn)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vrp_persist, vrp)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vzn_persist, vzn)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vzp_persist, vzp)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vdn_persist, vdn)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vdp_persist, vdp)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsn_persist, vsn)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vsp_persist, vsp)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbn_persist, vhbn)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vhbp_persist, vhbp)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSZFIn_persist, vSZFIn)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIZn_persist, vSFIZn)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSRFIn_persist, vSRFIn)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIRn_persist, vSFIRn)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSZFIp_persist, vSZFIp)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIZp_persist, vSFIZp)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSRFIp_persist, vSRFIp)
+          Call gpu_get_matrix_d2h(c_nghl, 1_C_Int, d_vSFIRp_persist, vSFIRp)
+          fields_synced_for_pack = .True.
+       End Block
+    End If
+#endif
     If(block_field_state_trace_active .And. (.Not. block_residual_broyden_requested)) Then
        Call block_field_state_trace_report(iiter, 'pre_pack', 'host', &
             Merge(block_broyden_pair_point_trace_idx, 1_ipr, block_broyden_pair_point_trace_requested), &
+            vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, vdn, vdp, vsn, vsp, vhbn, vhbp, &
+            vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
+    End If
+    If(do_hfb362_field_state_trace) Then
+       Call hfb362_field_state_trace_report(iiter, 'pre_pack', 'host', &
             vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, vdn, vdp, vsn, vsp, vhbn, vhbp, &
             vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
     End If
@@ -18123,6 +18229,152 @@ Contains
     Call Flush(lout)
     Call Flush(lfile)
 	  End Subroutine hfb349_brout_brin_trace_report
+	  !=======================================================================
+	  !> HFB-362 default-off field-state trace for ordinary D1S icou=-4.
+	  !>
+	  !> HFB-361 rejected the local-pack kernel as the leading owner when CPU and
+	  !> GPU consume the same fields.  This trace observes the compact field
+	  !> state entering local pack on the ordinary Cr50 D1S icou=-4 path, without
+	  !> using the older WEL/blocking gate and without changing solver state.
+	  !=======================================================================
+	  Subroutine hfb362_field_state_trace_config(iteration, active)
+	    Use HFBTHO_utilities, Only: ipr
+
+	    Integer(ipr), Intent(In) :: iteration
+	    Logical, Intent(Out) :: active
+
+	    Logical, Save :: initialized = .False.
+	    Logical, Save :: enabled = .False.
+	    Integer(ipr), Save :: start_iter = 25
+	    Integer(ipr), Save :: end_iter = 25
+	    Character(Len=64) :: env_value
+	    Integer(ipr) :: env_length, env_status, read_status
+
+	    If(.Not. initialized) Then
+	       enabled = .False.
+	       start_iter = 25
+	       end_iter = 25
+
+	       env_value = ''
+	       env_length = 0
+	       env_status = 0
+	       Call Get_Environment_Variable('HFBTHO_HFB362_FIELD_STATE_TRACE', env_value, &
+	            Length=env_length, Status=env_status)
+	       If(env_status == 0 .And. env_length > 0) Then
+	          Select Case(env_value(1:1))
+	          Case('1','t','T','y','Y')
+	             enabled = .True.
+	          End Select
+	       End If
+
+	       env_value = ''
+	       env_length = 0
+	       env_status = 0
+	       Call Get_Environment_Variable('HFBTHO_HFB362_FIELD_STATE_TRACE_START', env_value, &
+	            Length=env_length, Status=env_status)
+	       If(env_status == 0 .And. env_length > 0) Then
+	          Read(env_value(1:env_length), *, Iostat=read_status) start_iter
+	          If(read_status /= 0) start_iter = 25
+	       End If
+
+	       env_value = ''
+	       env_length = 0
+	       env_status = 0
+	       Call Get_Environment_Variable('HFBTHO_HFB362_FIELD_STATE_TRACE_END', env_value, &
+	            Length=env_length, Status=env_status)
+	       If(env_status == 0 .And. env_length > 0) Then
+	          Read(env_value(1:env_length), *, Iostat=read_status) end_iter
+	          If(read_status /= 0) end_iter = start_iter
+	       End If
+
+	       If(end_iter < start_iter) end_iter = start_iter
+	       initialized = .True.
+	    End If
+
+	    active = enabled .And. iteration >= start_iter .And. iteration <= end_iter
+	  End Subroutine hfb362_field_state_trace_config
+	  !=======================================================================
+	  !> Optional extra packed index for the HFB-362 field-state trace.
+	  !=======================================================================
+	  Integer(ipr) Function hfb362_field_state_trace_extra_idx()
+	    Use HFBTHO_utilities, Only: ipr
+
+	    Logical, Save :: initialized = .False.
+	    Integer(ipr), Save :: extra_idx = 0
+	    Character(Len=64) :: env_value
+	    Integer(ipr) :: env_length, env_status, read_status
+
+	    If(.Not. initialized) Then
+	       extra_idx = 0
+	       env_value = ''
+	       env_length = 0
+	       env_status = 0
+	       Call Get_Environment_Variable('HFBTHO_HFB362_FIELD_STATE_TRACE_EXTRA_IDX', env_value, &
+	            Length=env_length, Status=env_status)
+	       If(env_status == 0 .And. env_length > 0) Then
+	          Read(env_value(1:env_length), *, Iostat=read_status) extra_idx
+	          If(read_status /= 0) extra_idx = 0
+	       End If
+	       If(extra_idx < 1) extra_idx = 0
+	       initialized = .True.
+	    End If
+
+	    hfb362_field_state_trace_extra_idx = extra_idx
+	  End Function hfb362_field_state_trace_extra_idx
+	  !=======================================================================
+	  !> Emit compact HFB-362 field-state reports for selected packed PH lanes.
+	  !=======================================================================
+	  Subroutine hfb362_field_state_trace_report(iteration, stage, source, &
+	       vn_vals, vp_vals, dvn_vals, dvp_vals, vrn_vals, vrp_vals, vzn_vals, vzp_vals, &
+	       vdn_vals, vdp_vals, vsn_vals, vsp_vals, vhbn_vals, vhbp_vals, &
+	       vSZFIn_vals, vSFIZn_vals, vSRFIn_vals, vSFIRn_vals, &
+	       vSZFIp_vals, vSFIZp_vals, vSRFIp_vals, vSFIRp_vals)
+	    Use HFBTHO_utilities, Only: pr, ipr, lout, lfile
+	    Use HFBTHO, Only : nhhdim2
+
+	    Integer(ipr), Intent(In) :: iteration
+	    Character(*), Intent(In) :: stage, source
+	    Real(pr), Intent(In) :: vn_vals(:), vp_vals(:), dvn_vals(:), dvp_vals(:)
+	    Real(pr), Intent(In) :: vrn_vals(:), vrp_vals(:), vzn_vals(:), vzp_vals(:)
+	    Real(pr), Intent(In) :: vdn_vals(:), vdp_vals(:), vsn_vals(:), vsp_vals(:)
+	    Real(pr), Intent(In) :: vhbn_vals(:), vhbp_vals(:)
+	    Real(pr), Intent(In) :: vSZFIn_vals(:), vSFIZn_vals(:), vSRFIn_vals(:), vSFIRn_vals(:)
+	    Real(pr), Intent(In) :: vSZFIp_vals(:), vSFIZp_vals(:), vSRFIp_vals(:), vSFIRp_vals(:)
+
+	    Integer(ipr), Parameter :: n_default_targets = 4_ipr
+	    Integer(ipr), Dimension(n_default_targets) :: targets
+	    Integer(ipr) :: t, k, idx, extra_idx, iw
+	    Logical :: duplicate
+
+	    targets = (/ 1018_ipr, 1334_ipr, 1348_ipr, 1661_ipr /)
+	    extra_idx = hfb362_field_state_trace_extra_idx()
+
+	    Do t = 1, n_default_targets + 1
+	       If(t <= n_default_targets) Then
+	          idx = targets(t)
+	       Else
+	          idx = extra_idx
+	          If(idx <= 0) Cycle
+	          duplicate = .False.
+	          Do k = 1, n_default_targets
+	             If(targets(k) == idx) duplicate = .True.
+	          End Do
+	          If(duplicate) Cycle
+	       End If
+	       If(idx < 1 .Or. idx > nhhdim2) Cycle
+
+	       Do iw = lout, lfile
+	          Write(iw,*) '[HFB362_FIELD_STATE_TRACE]', 'iter=', iteration, 'stage=', Trim(stage), &
+	               'source=', Trim(source), 'idx=', idx, 'trace_gate=', 'HFBTHO_HFB362_FIELD_STATE_TRACE'
+	          Flush(iw)
+	       End Do
+	       Call block_field_state_trace_report(iteration, stage, source, idx, &
+	            vn_vals, vp_vals, dvn_vals, dvp_vals, vrn_vals, vrp_vals, vzn_vals, vzp_vals, &
+	            vdn_vals, vdp_vals, vsn_vals, vsp_vals, vhbn_vals, vhbp_vals, &
+	            vSZFIn_vals, vSFIZn_vals, vSRFIn_vals, vSFIRn_vals, &
+	            vSZFIp_vals, vSFIZp_vals, vSRFIp_vals, vSFIRp_vals)
+	    End Do
+	  End Subroutine hfb362_field_state_trace_report
 	  !=======================================================================
 	  !> HFB-361 default-off local-pack shadow window.
 	  !>

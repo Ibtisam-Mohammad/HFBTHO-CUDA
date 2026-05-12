@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-12 19:54 UTC
+Last updated: 2026-05-12 20:08 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-361 working tree after `01b1dd3`
+Current commit: HFB-362 working tree after `1c1055d`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -154,22 +154,46 @@ iteration `25`: `d_res=-4.962e-10` at `1334`, `-3.153e-10` at `1661`, and
 
 HFB-361 rejects the local-pack kernel arithmetic/order hypothesis. It adds a
 default-off same-run CPU-shadow/GPU-pack comparison for the suspect iteration-25
-lanes `1018`, `1334`, `1348`, and `1661`. The HFB-361 preflight is solver-clean
-but still row-rejected (`38/45`, elapsed `9.7 s`, wall `12.87 s`, sustained GPU,
-H2D/D2H `0.173/10.253 MiB`). The local-pack shadow deltas are only
-`5.7e-14` to `1.7e-13` in absolute value. Therefore the large CPU-vs-GPU
-trajectory split observed after local pack is not caused by the GPU pack kernel
-when it consumes the same fields; the owner has moved upstream to field/density
-feedback entering local pack or earlier HFBdiag/densit/expect state.
+lanes `1018`, `1334`, `1348`, and `1661`. The first HFB-361 attempt is explicitly
+rejected as stale-host evidence because it printed `fields_synced=F` and
+`cpu_brout=0` while device fields were authoritative. The corrected diagnostic
+now mirrors device-owned fields back to host only under the HFB-361 gate before
+the CPU shadow. The fixed HFB-361 preflight is solver-clean but still
+row-rejected (`42/45`, elapsed `10.6 s`, wall `13.45 s`, sustained GPU, H2D/D2H
+`0.174/11.328 MiB`). The local-pack shadow deltas are only `9.95e-14` to
+`1.99e-13` in absolute value with `fields_synced=T`. Therefore the large
+CPU-vs-GPU trajectory split observed after local pack is not caused by the GPU
+pack kernel when it consumes the same fields; the owner has moved upstream to
+field/density feedback entering local pack or earlier HFBdiag/densit/expect
+state.
+
+HFB-362 adapts compact field-state telemetry to the ordinary D1S `icou=-4`
+path, rather than the older WEL/blocking gate. The CPU trace is solver-clean
+with `45` rows, elapsed `6.3 s`, wall `9.01 s`, and zero transfers. The GPU
+trace is solver-clean and sustained but diagnostic-perturbed (`80/45`, elapsed
+`20.7 s`, wall `22.38 s`, H2D/D2H `0.190/21.533 MiB`). At iteration `25`, the
+CPU-vs-GPU device field state entering local pack already contains the
+HFB-360-scale local split: local reconstructed deltas are `-3.58e-11` at
+`1018`, `-4.97e-10` at `1334`, `-1.23e-10` at `1348`, and `-3.15e-10` at
+`1661`. The proton p-h lanes are dominated by the central local-field
+contribution, while the `vhb` sums are unchanged. Same-run GPU device and host
+mirror field reports agree, so stale field mirrors are not the leading owner.
+The owner has moved one transaction earlier to central-field production or
+density feedback.
 
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
-  shadow and GPU pack match at lanes `1018/1334/1348/1661` to roundoff.
-- The next owner search must compare ordinary D1S CPU/GPU field-state inputs
-  entering local pack at iteration `25`, especially `vp/vhbp/vn/vhbn` terms and
-  density/rk/ak fingerprints. The existing WEL/blocking field-state trace is
-  not sufficient because it is gated to `wel_file_read_attempted`.
+  shadow and GPU pack match at lanes `1018/1334/1348/1661` to roundoff after a
+  diagnostic-only device-field D2H sync; the earlier unsynced HFB-361 attempt is
+  rejected.
+- HFB-362 localizes the split to field state entering local pack, especially
+  central local-field terms for proton p-h lanes. The existing WEL/blocking
+  field-state trace was not sufficient; the new ordinary-path trace closes that
+  gap.
+- HFB-363 should compare the density-to-field producer transaction at iteration
+  `25`, especially density inputs and the central `vn/vp` field terms, without
+  changing ownership.
 - Simple Broyden compatibility toggles are not sufficient: DSYTRF-only,
   CPU-normalization plus DSYTRF, and full CPU-compatible Broyden numerics all
   remain strict-row rejected. Do not promote those debug bridges as residency
@@ -193,7 +217,7 @@ Immediate next milestone:
 | M2 | Small even-even D1S no-Coulomb | Blocked | 45% | Cr50-like small cases pass strict rows with coherent density/field/residual/Broyden ownership. |
 | M3 | Positive Coulomb `icou=2` | Promoted with limits | 75% | Current three promoted cases stay clean and independent coverage remains branch-generic. |
 | M4 | Positive Coulomb `icou=1` | Blocked | 35% | Strict rows, components, final observables, transfer ceiling, and timing pass twice. |
-| M5 | Coulomb-Gaussian `icou=-4` | Active field/density-feedback producer blocker | 69% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
+| M5 | Coulomb-Gaussian `icou=-4` | Active density-to-field producer blocker | 70% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
 | M6 | Other negative Coulomb `icou=-5,-3,-2,-1` | Unpromoted | 30% | Reuse the repaired Coulomb-Gaussian method across all negative branches. |
 | M7 | Force families `D1`, `D1p`, `D1N`, `READ` | Fallback only | 20% | Force constants, Gaussian terms, fields, components, and READ/WEL inputs validate without D1S-only assumptions. |
 | M8 | Finite temperature and weak pairing | Partial/fallback | 25% | Occupations, entropy/free energy, thermal densities, lambda feedback, and Broyden are device-owned. |
@@ -237,9 +261,12 @@ Immediate next milestone:
   iterations `24-26` without full-vector history output.
 - [x] HFB-361: trace D1S local-pack inputs/arithmetic for lanes
   `1334/1348/1661/1018` at iteration `25`.
-- [ ] HFB-362: adapt compact field-state trajectory telemetry to ordinary D1S
+- [x] HFB-362: adapt compact field-state trajectory telemetry to ordinary D1S
   `icou=-4` so it is not WEL/blocking-gated, then compare CPU/GPU field inputs
   entering local pack at iteration `25`.
+- [ ] HFB-363: trace the density-to-field producer boundary for ordinary Cr50
+  D1S `icou=-4` at iteration `25`, focusing on density inputs and central
+  `vn/vp` field production.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.

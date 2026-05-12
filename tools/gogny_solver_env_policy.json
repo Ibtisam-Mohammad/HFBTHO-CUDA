@@ -164,6 +164,11 @@
       "note": "Default-off compact local-pack CPU/GPU shadow telemetry for Cr50 icou=-4 brout producer localization; not promotion evidence."
     },
     {
+      "pattern": "^HFBTHO_HFB362_FIELD_STATE_TRACE(_START|_END|_EXTRA_IDX)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off compact ordinary D1S icou=-4 field-state telemetry before local pack; not promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB356_BROYDEN_LATCH_TRACE(_START|_END)?$",
       "status": "audit-telemetry",
       "note": "Default-off low-perturbation CUDA-side Broyden residual latch for Cr50 icou=-4 residual-trajectory/synchronization localization; not promotion evidence."

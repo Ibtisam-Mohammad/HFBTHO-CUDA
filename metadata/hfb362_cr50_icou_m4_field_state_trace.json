@@ -1,0 +1,150 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-362",
+  "created_utc": "2026-05-12T20:20:00Z",
+  "classification": "Localization-only source/evidence progress. HFB-362 adapts compact field-state telemetry to the ordinary D1S icou=-4 path and shows the iteration-25 CPU/GPU local-pack split is dominated by upstream direct-field trajectory differences, not by local-pack arithmetic, packed-index mapping, or stale GPU host mirrors.",
+  "source_changes": {
+    "file": "code/src/hfbtho_solver.f90",
+    "summary": "Added default-off HFBTHO_HFB362_FIELD_STATE_TRACE telemetry with START/END/EXTRA_IDX controls for ordinary non-WEL, non-blocked D1S icou=-4 runs. The trace emits HFB362_FIELD_STATE_GATE/HFB362_FIELD_STATE_TRACE markers and reuses block_field_state_trace_report for compact lanes 1018, 1334, 1348, and 1661 before local pack.",
+    "default_behavior": "No production behavior changes unless HFBTHO_HFB362_FIELD_STATE_TRACE is explicitly enabled. The trace copies device field arrays only for diagnostics and is not promotion or performance evidence."
+  },
+  "build": {
+    "command": "touch code/src/hfbtho_solver.f90 && /usr/bin/time -f 'HFB362_REBUILD_ELAPSED_SEC=%e' make -C code/src USE_GPU=1 hfbtho_gpu && sha256sum code/src/hfbtho_gpu",
+    "status": "passed",
+    "elapsed_sec": 36.27,
+    "executable_sha256": "742e6a4749d54758a637c4444550556e9f31d9c5d40a5280be235bf16dee7708",
+    "note": "The build emitted the known clock-skew warning from filesystem timestamping; the executable was freshly rebuilt and hashed."
+  },
+  "validation": {
+    "solver_env_policy": "python3 tools/test_gogny_solver_env_policy.py passed: 21 tests.",
+    "solver_error_scan": "CPU and GPU stderr logs were empty; no ERROR, FATAL, CUDA, cuSOLVER, NaN/nan, GPU_ERROR, or [GPU_WARN] markers were found in the checked solver outputs.",
+    "promotion_status": "Diagnostic-only. The GPU trace remains strict-row rejected and transfer-heavy because HFB362 intentionally performs field D2H for telemetry."
+  },
+  "runs": {
+    "cpu_trace": {
+      "command": "HFBTHO_HFB362_FIELD_STATE_TRACE=1 HFBTHO_HFB362_FIELD_STATE_TRACE_START=25 HFBTHO_HFB362_FIELD_STATE_TRACE_END=25 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode cpu-gogny --reference-root audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny --output-root audit_runs/hfb362_cpu_field_state_i25_20260512 --timeout-sec 240 --sample-interval 0.25",
+      "run_dir": "audit_runs/hfb362_cpu_field_state_i25_20260512/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.0,
+      "wall_elapsed_sec": 8.57,
+      "rows": "45/45",
+      "row_status": 0,
+      "energy": -441.183151,
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "markers": {
+        "HFB362_FIELD_STATE_GATE": 1,
+        "HFB362_FIELD_STATE_TRACE": 4,
+        "BLOCK_FIELD_STATE": 4
+      }
+    },
+    "gpu_trace": {
+      "command": "python tools/gpu_serial_run.py --name hfb362-cr50-icou-m4-field-state-i25 -- env HFBTHO_HFB362_FIELD_STATE_TRACE=1 HFBTHO_HFB362_FIELD_STATE_TRACE_START=25 HFBTHO_HFB362_FIELD_STATE_TRACE_END=25 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb362_cpu_field_state_i25_20260512/cpu-gogny --output-root audit_runs/hfb362_gpu_field_state_i25_20260512 --timeout-sec 240 --sample-interval 0.25",
+      "run_dir": "audit_runs/hfb362_gpu_field_state_i25_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 41.4,
+      "wall_elapsed_sec": 44.47,
+      "rows": "157/45",
+      "row_status": 1,
+      "energy": -441.18315,
+      "energy_diff": 9.99999997475e-07,
+      "gpu_shape": "sustained",
+      "gpu_samples": 141,
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 98.6,
+      "gpu_mean_util_pct": 73.1,
+      "gpu_max_util_pct": 81,
+      "gpu_mem_min_mib": 920,
+      "gpu_mem_max_mib": 1411,
+      "gpu_mem_delta_mib": 491,
+      "gpu_burst_count": 2,
+      "gpu_longest_idle_samples": 2,
+      "transfer_h2d_mib": 0.221,
+      "transfer_d2h_mib": 42.211,
+      "top_transfers": [
+        "D2H densit.ro 80x 1.953 MiB",
+        "D2H densit.tau 80x 1.953 MiB",
+        "D2H densit.dro 80x 1.953 MiB"
+      ],
+      "markers": {
+        "HFB362_FIELD_STATE_GATE": 1,
+        "HFB362_FIELD_STATE_TRACE": 8,
+        "BLOCK_FIELD_STATE": 8
+      }
+    }
+  },
+  "field_state_comparison": {
+    "iteration": 25,
+    "interpretation": "GPU device and GPU host-mirror reports are identical for all traced lanes, so the split is not stale host/device mirror state. CPU/GPU trajectory differences are concentrated in the direct field term_vn and are already large enough relative to the 1e-9 stop threshold to explain near-floor row sensitivity.",
+    "target_lanes": [
+      {
+        "idx": 1018,
+        "lane": "n_ph",
+        "branch": "same_down",
+        "cpu_local_reconstructed": 92.2696345296149,
+        "gpu_device_local_reconstructed": 92.26963452957906,
+        "delta_gpu_minus_cpu": -3.584e-11,
+        "dominant_component": "term_vn/term_vsn",
+        "term_vn_delta": -1.702e-11,
+        "term_vsn_delta": -1.882e-11,
+        "term_vhbn_delta": 0.0
+      },
+      {
+        "idx": 1334,
+        "lane": "p_ph",
+        "branch": "same_up",
+        "cpu_local_reconstructed": 113.36478620281454,
+        "gpu_device_local_reconstructed": 113.36478620231759,
+        "delta_gpu_minus_cpu": -4.97e-10,
+        "dominant_component": "term_vn",
+        "term_vn_delta": -4.97e-10,
+        "term_vhbn_delta": 0.0
+      },
+      {
+        "idx": 1348,
+        "lane": "p_ph",
+        "branch": "same_up",
+        "cpu_local_reconstructed": 85.17318504991489,
+        "gpu_device_local_reconstructed": 85.17318504979178,
+        "delta_gpu_minus_cpu": -1.231e-10,
+        "dominant_component": "term_vn",
+        "term_vn_delta": -1.231e-10,
+        "term_vhbn_delta": 0.0
+      },
+      {
+        "idx": 1661,
+        "lane": "p_ph",
+        "branch": "same_up",
+        "cpu_local_reconstructed": 109.16391885026279,
+        "gpu_device_local_reconstructed": 109.1639188499481,
+        "delta_gpu_minus_cpu": -3.147e-10,
+        "dominant_component": "term_vn",
+        "term_vn_delta": -3.147e-10,
+        "term_vhbn_delta": 0.0
+      }
+    ],
+    "aggregate_field_deltas": {
+      "sum_vp_delta_gpu_minus_cpu": -1.371154e-08,
+      "sum_vn_delta_gpu_minus_cpu": -3.531e-09,
+      "max_local_reconstructed_abs_delta": 4.97e-10
+    }
+  },
+  "conclusion": {
+    "hfb108_unblocked": false,
+    "publication_promotable": false,
+    "excluded_hypotheses": [
+      "local-pack GPU kernel arithmetic/order",
+      "packed-index metadata or lane mapping",
+      "stale host mirror feeding the GPU pack",
+      "same-run device-vs-host field array desynchronization before pack"
+    ],
+    "remaining_owner": "Upstream direct field/density feedback trajectory that produces vn/vp before local pack, likely through field construction from resident density/HFBdiag feedback rather than Broyden or stop policy.",
+    "next_steps": [
+      "Add a lower-copy HFB363 trace at the field-production boundary for the max-contributing Gauss points behind lanes 1334, 1348, 1661, and 1018.",
+      "Compare CPU/GPU raw density inputs and direct-field increments that produce vn/vp at those points before they are consumed by local pack.",
+      "Do not repair local pack, relax strict rows, or substitute CPU-owned fields; repair only the first confirmed field/density producer."
+    ]
+  }
+}

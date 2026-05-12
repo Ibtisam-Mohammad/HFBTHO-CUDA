@@ -1,52 +1,59 @@
 {
   "schema_version": 1,
   "issue": "HFB-361",
-  "created_utc": "2026-05-12T19:54:13Z",
+  "created_utc": "2026-05-12T20:03:00Z",
   "classification": "Localization-only source/evidence progress. HFB-361 rejects the D1S local-pack GPU kernel arithmetic/order as the Cr50 D1S icou=-4 iteration-25 brout producer owner when CPU and GPU consume the same field inputs. The remaining owner is upstream field/density/feedback state along the CPU-vs-GPU trajectory.",
   "source_changes": {
     "file": "code/src/hfbtho_solver.f90",
-    "summary": "Added default-off HFBTHO_HFB361_LOCAL_PACK_SHADOW telemetry. When enabled for an iteration window, it reuses the existing brpack shadow path to compare host local-pack output with a second GPU pack for compact suspect lanes 1018, 1334, 1348, and 1661, then emits local-pack component decomposition for the CPU shadow.",
+    "summary": "Added default-off HFBTHO_HFB361_LOCAL_PACK_SHADOW telemetry. When enabled for an iteration window, it reuses the existing brpack shadow path to compare host local-pack output with a second GPU pack for compact suspect lanes 1018, 1334, 1348, and 1661, then emits local-pack component decomposition for the CPU shadow. The corrected version mirrors device-owned fields back to host under the HFB361 gate before the CPU shadow so the comparison is same-input rather than stale-host.",
     "default_behavior": "No production behavior changes unless HFBTHO_HFB361_LOCAL_PACK_SHADOW is explicitly enabled. The older HFB349/HFB354 default selected-lane sets remain unchanged; dynamic-lane probing is isolated to HFB361."
   },
   "build": {
-    "command": "touch code/src/hfbtho_solver.f90 && make -C code/src USE_GPU=1 hfbtho_gpu",
+    "command": "/usr/bin/time -f 'HFB361_REBUILD_WALL_SEC %e' make -C code/src USE_GPU=1 hfbtho_gpu -B",
     "status": "passed",
-    "elapsed_sec": 35.21,
-    "executable_sha256": "a72f1b62538eb186286afee7e8066224c7ca56494e945eaf6db70106c12fcd5a"
+    "elapsed_sec": 73.72,
+    "executable_sha256": "c74388ea1908a7e4987682dbeb99279b7ee56ee15d68d4b6400b108c17448e31"
   },
   "validation": {
     "diff_check": "git diff --check passed.",
-    "solver_env_policy": "python3 tools/test_gogny_solver_env_policy.py passed: 20 tests.",
+    "solver_env_policy": "python3 tools/test_gogny_solver_env_policy.py passed: 21 tests.",
     "solver_error_scan": "No ERROR, FATAL, CUDA, cuSOLVER, NaN/nan, GPU_ERROR, or [GPU_WARN] markers found in the HFB-361 preflight solver output.",
     "promotion_status": "Diagnostic-only. The GPU preflight remains strict-row rejected and HFB-108 remains blocked."
   },
   "preflight": {
-    "command": "HFBTHO_HFB361_LOCAL_PACK_SHADOW=1 HFBTHO_HFB361_LOCAL_PACK_SHADOW_START=25 HFBTHO_HFB361_LOCAL_PACK_SHADOW_END=25 python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny --output-root audit_runs/hfb361_gpu_local_pack_shadow_i25_20260512 --timeout-sec 240 --sample-interval 0.25",
-    "run_dir": "audit_runs/hfb361_gpu_local_pack_shadow_i25_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+    "command": "HFBTHO_HFB361_LOCAL_PACK_SHADOW=1 HFBTHO_HFB361_LOCAL_PACK_SHADOW_START=25 HFBTHO_HFB361_LOCAL_PACK_SHADOW_END=25 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny --output-root audit_runs/hfb361_gpu_local_pack_shadow_i25_fixed_20260512 --timeout-sec 240 --sample-interval 0.25",
+    "run_dir": "audit_runs/hfb361_gpu_local_pack_shadow_i25_fixed_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
     "status": 0,
     "solver_status": "ended_without_errors",
-    "elapsed_sec": 9.7,
-    "wall_elapsed_sec": 12.87,
-    "rows": "38/45",
+    "elapsed_sec": 10.6,
+    "wall_elapsed_sec": 13.45,
+    "rows": "42/45",
     "row_status": 1,
-    "energy_diff": 9.99999997475e-07,
+    "energy_diff": 0.0,
     "gpu_shape": "sustained",
-    "gpu_samples": 34,
+    "gpu_samples": 37,
     "gpu_active_pct": 100.0,
-    "gpu_active10_pct": 91.2,
-    "gpu_mean_util_pct": 62.5,
-    "gpu_max_util_pct": 80,
+    "gpu_active10_pct": 94.6,
+    "gpu_mean_util_pct": 64.1,
+    "gpu_max_util_pct": 79,
     "gpu_mem_min_mib": 908,
-    "gpu_mem_max_mib": 1399,
-    "gpu_mem_delta_mib": 491,
-    "transfer_h2d_mib": 0.173,
-    "transfer_d2h_mib": 10.253,
+    "gpu_mem_max_mib": 1407,
+    "gpu_mem_delta_mib": 499,
+    "gpu_burst_count": 2,
+    "gpu_longest_idle_samples": 2,
+    "transfer_h2d_mib": 0.174,
+    "transfer_d2h_mib": 11.328,
+    "transfer_time_sec": 0.040327,
     "top_transfers": [
-      "D2H densit.ro 38x 0.928 MiB",
-      "D2H densit.tau 38x 0.928 MiB",
-      "D2H densit.dro 38x 0.928 MiB"
+      "D2H densit.ro 42x 1.025 MiB",
+      "D2H densit.tau 42x 1.025 MiB",
+      "D2H densit.dro 42x 1.025 MiB"
     ],
-    "transfer_interpretation": "The run is still dominated by repeated density-family D2H from the stable default host mirror path. HFB361 itself adds only diagnostic brpack shadow traffic and is not a transfer optimization."
+    "transfer_interpretation": "The run is still dominated by repeated density-family D2H from the stable default host mirror path. HFB361 itself adds diagnostic field D2H and brpack shadow traffic and is not a transfer optimization."
+  },
+  "rejected_prior_attempt": {
+    "run_dir": "audit_runs/hfb361_gpu_local_pack_shadow_i25_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+    "reason": "The first attempt emitted fields_synced=F and cpu_brout=0 for all target lanes while the device fields were authoritative. It is retained only as evidence that the pre-fix diagnostic was invalid, not as physics evidence."
   },
   "local_pack_shadow_results": {
     "iteration": 25,
@@ -57,8 +64,11 @@
         "ib": 6,
         "n1": 1,
         "n2": 1,
-        "delta_gpu_minus_cpu": -7.105427357601002e-14,
-        "abs_delta": 7.105427357601002e-14
+        "fields_synced": true,
+        "cpu_brout": 92.26963452961644,
+        "gpu_brout": 92.26963452961634,
+        "delta_gpu_minus_cpu": -9.947598300641403e-14,
+        "abs_delta": 9.947598300641403e-14
       },
       {
         "idx": 1334,
@@ -66,8 +76,11 @@
         "ib": 1,
         "n1": 1,
         "n2": 1,
-        "delta_gpu_minus_cpu": -1.5631940186722204e-13,
-        "abs_delta": 1.5631940186722204e-13
+        "fields_synced": true,
+        "cpu_brout": 113.36478620281682,
+        "gpu_brout": 113.36478620281662,
+        "delta_gpu_minus_cpu": -1.9895196601282805e-13,
+        "abs_delta": 1.9895196601282805e-13
       },
       {
         "idx": 1348,
@@ -75,8 +88,11 @@
         "ib": 1,
         "n1": 5,
         "n2": 5,
-        "delta_gpu_minus_cpu": -5.684341886080802e-14,
-        "abs_delta": 5.684341886080802e-14
+        "fields_synced": true,
+        "cpu_brout": 85.17318504991344,
+        "gpu_brout": 85.17318504991329,
+        "delta_gpu_minus_cpu": -1.5631940186722204e-13,
+        "abs_delta": 1.5631940186722204e-13
       },
       {
         "idx": 1661,
@@ -84,8 +100,11 @@
         "ib": 2,
         "n1": 2,
         "n2": 2,
-        "delta_gpu_minus_cpu": 1.7053025658242404e-13,
-        "abs_delta": 1.7053025658242404e-13
+        "fields_synced": true,
+        "cpu_brout": 109.16391885026292,
+        "gpu_brout": 109.1639188502631,
+        "delta_gpu_minus_cpu": 1.8474111129762605e-13,
+        "abs_delta": 1.8474111129762605e-13
       }
     ],
     "interpretation": "The suspect local-pack lanes match to roundoff when CPU and GPU pack from the same fields. This rejects local-pack kernel arithmetic/order and packed-index metadata as the leading owner of the HFB360 CPU-vs-GPU trajectory split. The observed CPU-vs-GPU brout split must come from upstream trajectory state, most likely field/density feedback entering local pack or earlier HFBdiag/densit/expect state."
