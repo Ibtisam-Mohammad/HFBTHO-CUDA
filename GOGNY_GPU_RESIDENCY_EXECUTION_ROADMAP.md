@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-07 09:05 UTC
+Last updated: 2026-05-12 18:20 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: `6304345`
+Current commit: HFB-353 working tree after `3987f17`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -94,23 +94,33 @@ What has been excluded:
 - Broyden output publication to next-iteration HFBdiag consumption is coherent
   at traced precision.
 
-Current owner hypothesis after HFB-352:
+Current owner hypothesis after HFB-353:
 
 The split is already present at Broyden input. HFB-352 excludes the selected
 HFB345 target `rk/ak` points and authoritative device density summaries as the
-obvious iteration-36 owner, but it also shows the current HFB345 full-summary
-trace can perturb the near-floor tail. The remaining target is a narrower
-field-pack or seed-feedback transaction observed without full matrix-summary
-D2H and without stale host mirror interpretation.
+obvious iteration-36 owner. HFB-353 then adds compact selected-lane
+field/increment telemetry and shows CPU/GPU iteration-36 Gogny field components
+and packed brout increments agree at about `1e-8` to `4.3e-8` across lanes
+`1`, `328`, `1096`, `1334`, and `1661`, with `increment_minus_packed=0` on both
+CPU and GPU traces.
+
+This keeps the evidence localization-only because the GPU trace still perturbs
+the row tail (`68/45`) and the default anchor remains row-rejected (`52/45`),
+but it makes a wrong selected-lane finite-range/Coulomb field producer an
+unlikely primary repair target. The remaining target is the near-floor
+residual trajectory around Broyden input/feedback and stop-adjacent residual
+consumption, observed with compact selected-lane telemetry and active max-lane
+selection rather than full matrix-summary D2H.
 
 Immediate next milestone:
 
-- HFB-353 must add lower-perturbation selected-point field/increment telemetry.
-- Report only mapped lane values for brout base, post-Gogny increment,
-  `gamma_g_dir`, `gamma_g_exc`, `delta_g_dir`, Coulomb field components, and
-  `brin`.
-- Avoid full matrix summaries, CPU substitutions, stop-policy edits, and
-  nucleus-specific branches.
+- HFB-354 should trace the Broyden-entry residual/max-lane neighborhood with
+  the HFB-353 compact method.
+- Report selected lanes plus the active max residual lane, same-iteration
+  `brout/brin/residual/si`, Broyden history inputs actually consumed, and stop
+  controller state.
+- Avoid full matrix summaries, CPU substitutions, stop-policy edits, strict-row
+  relaxation, and nucleus-specific branches.
 
 ## Milestone Board
 
@@ -121,7 +131,7 @@ Immediate next milestone:
 | M2 | Small even-even D1S no-Coulomb | Blocked | 45% | Cr50-like small cases pass strict rows with coherent density/field/residual/Broyden ownership. |
 | M3 | Positive Coulomb `icou=2` | Promoted with limits | 75% | Current three promoted cases stay clean and independent coverage remains branch-generic. |
 | M4 | Positive Coulomb `icou=1` | Blocked | 35% | Strict rows, components, final observables, transfer ceiling, and timing pass twice. |
-| M5 | Coulomb-Gaussian `icou=-4` | Active low-perturbation trace blocker | 62% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
+| M5 | Coulomb-Gaussian `icou=-4` | Active Broyden/residual-tail blocker | 64% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
 | M6 | Other negative Coulomb `icou=-5,-3,-2,-1` | Unpromoted | 30% | Reuse the repaired Coulomb-Gaussian method across all negative branches. |
 | M7 | Force families `D1`, `D1p`, `D1N`, `READ` | Fallback only | 20% | Force constants, Gaussian terms, fields, components, and READ/WEL inputs validate without D1S-only assumptions. |
 | M8 | Finite temperature and weak pairing | Partial/fallback | 25% | Occupations, entropy/free energy, thermal densities, lambda feedback, and Broyden are device-owned. |
@@ -148,7 +158,9 @@ Immediate next milestone:
 - [x] HFB-351: localize the Cr50 `icou=-4` split to Broyden input.
 - [x] HFB-352: trace iteration-36 residual producer chain before Broyden and
   classify the current full-summary input trace as localization-only.
-- [ ] HFB-353: add lower-perturbation selected-point field/increment telemetry.
+- [x] HFB-353: add lower-perturbation selected-point field/increment telemetry.
+- [ ] HFB-354: trace compact Broyden-entry residual/max-lane ownership without
+  full matrix summaries.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
@@ -196,6 +208,23 @@ Interpretation gates:
 
 Do not repair this by relaxing rows, substituting CPU residuals, changing stop
 policy, or adding a nucleus-specific branch.
+
+HFB-353 result:
+
+- Code and policy scaffold added default-off telemetry for selected lanes `1`,
+  `328`, `1096`, `1334`, `1661`, plus optional extra index.
+- Default Cr50 `icou=-4` anchor emitted no HFB-353 markers and remained
+  row-rejected (`52/45`, sustained GPU, H2D/D2H `0.179/0.049 MiB`).
+- GPU trace at iteration 36 emitted five device markers and remained
+  localization-only (`68/45`, sustained GPU, H2D/D2H `0.185/0.049 MiB`).
+- CPU trace at iteration 36 emitted five host markers (`45` rows, zero
+  H2D/D2H).
+- CPU/GPU selected-lane comparison at iteration 36 had maximum component
+  difference `4.301534772821469e-08` at lane `328` in `gamma_g_dir`, and
+  `increment_minus_packed=0` at traced precision on both paths.
+- Interpretation: selected-lane finite-range/Coulomb field arithmetic and pack
+  are not the leading Cr50 `icou=-4` row-tail owner. Continue at compact
+  Broyden-entry residual/max-lane ownership.
 
 ## Code Ownership Map
 

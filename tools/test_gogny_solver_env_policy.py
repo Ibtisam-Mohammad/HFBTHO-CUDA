@@ -200,6 +200,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gpu_get_vector_segment_d2h(Int(lo_idx - 1", solver)
         self.assertIn("1661", solver)
 
+    def test_hfb353_gogny_field_point_trace_is_low_copy_audit_only(self) -> None:
+        gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE", gogny)
+        self.assertIn("HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE_EXTRA_IDX", gogny)
+        self.assertIn("[HFB353_GOGNY_FIELD_POINT]", gogny)
+        self.assertIn("hfb353_capture_device_vector_points", gogny)
+        self.assertIn("gpu_get_vector_segment_d2h(Int(lo_idx - 1", gogny)
+        self.assertIn("increment_minus_packed", gogny)
+        self.assertIn("1661", gogny)
+
 
 if __name__ == "__main__":
     unittest.main()

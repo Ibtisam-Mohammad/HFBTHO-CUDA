@@ -1,0 +1,173 @@
+{
+  "issue": "HFB-353",
+  "title": "Cr50 D1S icou=-4 selected-lane Gogny field/increment trace",
+  "created_utc": "2026-05-12T18:20:00Z",
+  "classification": "localization-only",
+  "publication_ready": false,
+  "hfb108_status": "blocked",
+  "source_summary": {
+    "solver_change": "Added default-off selected-lane HFB-353 Gogny field/increment telemetry in code/src/hfbtho_gogny.f90.",
+    "policy_change": "Registered HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE and START/END/EXTRA_IDX as audit telemetry in tools/gogny_solver_env_policy.json.",
+    "test_change": "Added a solver-env policy test that checks the HFB-353 switch, marker, compact device segment copy, selected lanes, and increment_minus_packed diagnostic.",
+    "env": [
+      "HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE",
+      "HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE_START",
+      "HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE_END",
+      "HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE_EXTRA_IDX"
+    ],
+    "default_behavior": "off"
+  },
+  "build": {
+    "command": "make -C code/src USE_GPU=1 hfbtho_gpu",
+    "status": "passed",
+    "executable_sha256": "2ff368de608c470d1137adecc0216ce09b78c72c717ba312bea54a52572669da",
+    "note": "The tracked executable was rebuilt only for runtime evidence and must be restored before commit."
+  },
+  "default_anchor": {
+    "run_dir": "audit_runs/hfb353_default_anchor_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+    "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile icou-m4-coulgauss-resident-candidate --case cr50_d1s_n08_icou_m4 --output-root audit_runs/hfb353_default_anchor_20260512 --timeout-sec 300 --sample-interval 1.0",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 15.8,
+    "current_energy": -441.183150,
+    "reference_energy": -441.183151,
+    "energy_diff": 0.000001,
+    "current_rows": 52,
+    "reference_rows": 45,
+    "rows_physics_diff_status": 1,
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 93.8,
+    "gpu_mean_util_pct": 62.9,
+    "gpu_max_util_pct": 76.0,
+    "gpu_min_mem_mib": 670,
+    "gpu_max_mem_mib": 1173,
+    "transfer_h2d_mib": 0.179,
+    "transfer_d2h_mib": 0.049,
+    "transfer_time_sec": 0.006253,
+    "hfb353_marker_count": 0,
+    "interpretation": "Default path remains marker-clean and unpromoted; the known strict-row tail split persists."
+  },
+  "gpu_trace": {
+    "run_dir": "audit_runs/hfb353_trace_iter36_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+    "command": "env HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE=1 HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE_START=36 HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE_END=36 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile icou-m4-coulgauss-resident-candidate --case cr50_d1s_n08_icou_m4 --output-root audit_runs/hfb353_trace_iter36_20260512 --timeout-sec 300 --sample-interval 1.0",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 19.0,
+    "current_energy": -441.183150,
+    "reference_energy": -441.183151,
+    "energy_diff": 0.000001,
+    "current_rows": 68,
+    "reference_rows": 45,
+    "rows_physics_diff_status": 1,
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 94.4,
+    "gpu_mean_util_pct": 64.2,
+    "gpu_max_util_pct": 76.0,
+    "gpu_min_mem_mib": 697,
+    "gpu_max_mem_mib": 1137,
+    "transfer_h2d_mib": 0.185,
+    "transfer_d2h_mib": 0.049,
+    "transfer_time_sec": 0.011222,
+    "hfb353_marker_count": 5,
+    "trace_iteration": 36,
+    "selected_lanes": [1, 328, 1096, 1334, 1661],
+    "max_abs_increment_minus_packed": 0.0,
+    "interpretation": "Device packed-field increments are internally self-consistent at all selected lanes, but the trace perturbs the row tail and is localization-only."
+  },
+  "cpu_trace": {
+    "run_dir": "audit_runs/hfb353_cpu_trace_iter36_20260512/cpu-gogny/cr50_d1s_n08_icou_m4",
+    "command": "env HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE=1 HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE_START=36 HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE_END=36 python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode cpu-gogny --output-root audit_runs/hfb353_cpu_trace_iter36_20260512 --timeout-sec 300 --sample-interval 1.0",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 4.8,
+    "current_energy": -441.183151,
+    "current_rows": 45,
+    "gpu_shape": "bursty",
+    "transfer_h2d_mib": 0.0,
+    "transfer_d2h_mib": 0.0,
+    "hfb353_marker_count": 5,
+    "trace_iteration": 36,
+    "max_abs_increment_minus_packed": 0.0,
+    "interpretation": "CPU finite-range/Coulomb packed-field increments are internally self-consistent at all selected lanes."
+  },
+  "cpu_gpu_selected_lane_comparison": {
+    "gpu_run": "audit_runs/hfb353_trace_iter36_20260512/gpu-audit/cr50_d1s_n08_icou_m4/run.log",
+    "cpu_run": "audit_runs/hfb353_cpu_trace_iter36_20260512/cpu-gogny/cr50_d1s_n08_icou_m4/run.log",
+    "iteration": 36,
+    "fields_compared": [
+      "brout_base",
+      "brout_after",
+      "gogny_increment",
+      "brin",
+      "residual",
+      "gamma_g_dir",
+      "gamma_g_exc",
+      "gamma_total",
+      "delta_g_dir",
+      "coulf_g_dir",
+      "coulf_g_exc",
+      "coul_total",
+      "packed_field",
+      "increment_minus_packed"
+    ],
+    "max_abs_component_diff": 4.301534772821469e-08,
+    "max_abs_component_diff_location": {
+      "idx": 328,
+      "field": "gamma_g_dir",
+      "gpu": -133.76343452787754,
+      "cpu": -133.76343457089288,
+      "gpu_minus_cpu": 4.301534772821469e-08
+    },
+    "per_lane": [
+      {
+        "idx": 1,
+        "brout_after_diff": 1.475363031397078e-08,
+        "packed_field_diff": 2.882216687035223e-08,
+        "brin_diff": 6.958182474566158e-09,
+        "max_component_diff": 2.8996534067316633e-08
+      },
+      {
+        "idx": 328,
+        "brout_after_diff": 1.816286143490142e-08,
+        "packed_field_diff": 4.286918819980579e-08,
+        "brin_diff": 1.049040145009814e-08,
+        "max_component_diff": 4.301534772821469e-08
+      },
+      {
+        "idx": 1096,
+        "brout_after_diff": -2.462976044461844e-09,
+        "packed_field_diff": -1.520797363845078e-08,
+        "brin_diff": -6.709096611094821e-09,
+        "max_component_diff": 1.520797363845078e-08
+      },
+      {
+        "idx": 1334,
+        "brout_after_diff": 3.438039319621167e-09,
+        "packed_field_diff": 2.059617098553804e-08,
+        "brin_diff": 1.250270278701040e-08,
+        "max_component_diff": 2.196045478078653e-08
+      },
+      {
+        "idx": 1661,
+        "brout_after_diff": 6.970367416105888e-09,
+        "packed_field_diff": 3.244673329095822e-08,
+        "brin_diff": 1.574598939139297e-08,
+        "max_component_diff": 3.388311142771272e-08
+      }
+    ],
+    "interpretation": "At the selected lanes, GPU and CPU finite-range/Coulomb field components and packed increments agree at roughly 1e-8 to 4.3e-8. This is too small to support a wrong finite-range physics hypothesis for the Cr50 icou=-4 row-tail blocker."
+  },
+  "conclusion": {
+    "excluded_owner": "selected-lane finite-range/Coulomb field producer and brout packer at iteration 36",
+    "remaining_hypothesis": "The active Cr50 icou=-4 blocker is still a near-floor residual/trajectory issue around Broyden input/feedback or stop-adjacent residual consumption, not a selected-lane Gogny field arithmetic error.",
+    "next_step": "Instrument the Broyden input residual vector and row-tail stop neighborhood with the same compact selected-lane method, including exact active max-lane selection and same-iteration brout/brin/si ownership, without full matrix summaries or CPU substitutions."
+  },
+  "validation": {
+    "json_tool": "passed",
+    "solver_env_policy_tests": "passed: Ran 15 tests in 0.474s",
+    "publication_readiness_audit": "passed: publication_ready=false, 5/40 ready, 35 blocked",
+    "diff_check": "passed"
+  }
+}

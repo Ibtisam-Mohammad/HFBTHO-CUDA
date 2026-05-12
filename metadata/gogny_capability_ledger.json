@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-352",
-  "updated_utc": "2026-05-07T09:05:00Z",
+  "latest_issue": "HFB-353",
+  "updated_utc": "2026-05-12T18:20:00Z",
+  "latest_hfb353_evidence": {
+    "metadata": "metadata/hfb353_cr50_icou_m4_field_point_trace.json",
+    "classification": "HFB-353 excludes the selected-lane finite-range/Coulomb field producer and brout packer as the leading Cr50 D1S icou=-4 row-tail owner, while keeping the run localization-only because strict rows still split and trace-enabled GPU rows perturb further.",
+    "summary": "HFB-353 adds default-off compact selected-lane Gogny field/increment telemetry under HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE with START/END/EXTRA_IDX controls. The switch is registered as audit telemetry and is not campaign-emitted or promotion evidence. The GPU build passes with executable sha256 2ff368de608c470d1137adecc0216ce09b78c72c717ba312bea54a52572669da. A no-HFB353-env Cr50 D1S icou=-4 default anchor emits no HFB-353 markers, remains solver-clean/final-energy clean to printed precision, sustained, low-transfer, and row-rejected (52/45, wall 15.8 s, H2D/D2H 0.179/0.049 MiB). The trace-enabled GPU iteration-36 run emits five device markers for lanes 1, 328, 1096, 1334, and 1661, remains sustained and low-transfer, but is localization-only because rows perturb to 68/45. The matching CPU iteration-36 trace emits five host markers with 45 rows and zero H2D/D2H. CPU/GPU selected-lane field comparison at iteration 36 has maximum component difference 4.301534772821469e-08 at lane 328 in gamma_g_dir, with increment_minus_packed=0 on both CPU and GPU paths. This makes wrong selected-lane finite-range/Coulomb field arithmetic or pack an unlikely primary repair target. HFB-108 remains blocked; the next target is compact Broyden-entry residual/max-lane ownership and stop-adjacent residual consumption, not finite-range field repair, CPU substitution, strict-row relaxation, or a nucleus-specific branch."
+  },
   "latest_hfb352_evidence": {
     "metadata": "metadata/hfb352_cr50_icou_m4_residual_producer_trace.json",
     "classification": "HFB-352 excludes selected iteration-36 HFB345 target rk/ak points and authoritative device density summaries as the obvious Cr50 icou=-4 residual-producer owner, but classifies the full-summary trace as too perturbing for final owner proof.",
