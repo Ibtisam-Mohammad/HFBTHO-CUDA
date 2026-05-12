@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-364",
+  "updated_utc": "2026-05-12T20:58:00Z",
+  "classification": "HFB-364 adds shared CPU/GPU density-producer telemetry and localizes the remaining Cr50 D1S icou=-4 producer split to upstream neutron density production/reduction/normalization feeding the Gogny field. Current-source R3 evidence supersedes the earlier idx1334-only result: idx1334 is repeat-stable at roundoff scale, but idx1018, idx1348, and idx1661 still reproduce the HFB-363-scale density-to-field split. This is diagnostic-only and does not unblock HFB-108.",
+  "source_change": {
+    "summary": "Adds formatted [HFB364_DENSITY_PRODUCER] telemetry under the existing HFBTHO_GOGNY_RESIDUAL_POINT_TRACE gate. CPU densit() reports raw density/current accumulation, normalization scalars, piu factors, and final density/current values. GPU compute_densit_gpu() emits the same marker label from the GPU density point report, while existing GOGNY_DENSIT_BLOCK_TOTAL records expose the raw resident-QP accumulation per isospin.",
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "code/src/hfbtho_densit_gpu.f90",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "env_policy_status": "audit-telemetry",
+    "promotion_status": "diagnostic-only"
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'HFB364_REBUILD_R3_WALL_SEC %e' make -C code/src USE_GPU=1 hfbtho_gpu -B",
+    "wall_sec": 70.26,
+    "executable_sha256": "11be87e06a31dd38fb5a4a3f0ca6c559aa66432bde79f81bb42c9c490124f22a",
+    "pinned_executable": "audit_runs/hfb364_bin_r3_20260512/hfbtho_gpu_hfb364",
+    "build_warnings": "known CUDA unused-variable warnings only"
+  },
+  "runs": [
+    {
+      "idx": 1018,
+      "ihli": 241,
+      "cpu": {
+        "output_root": "audit_runs/hfb364_cpu_density_producer_idx1018_ihli241_i24_25_r3_20260512",
+        "wall_sec": 7.93,
+        "solver_status": "ended_without_errors",
+        "rows": "45/0",
+        "row_status": "no_reference",
+        "elapsed_sec": 5.8,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu": {
+        "output_root": "audit_runs/hfb364_gpu_density_producer_idx1018_ihli241_i24_25_r3_20260512",
+        "wall_sec": 10.05,
+        "solver_status": "ended_without_errors",
+        "rows": "38/0",
+        "row_status": "no_reference",
+        "elapsed_sec": 9.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.173,
+        "d2h_mib": 10.253
+      },
+      "iteration_25_gpu_minus_cpu": {
+        "max_abs_raw_density_current_delta": 1.888e-12,
+        "max_abs_final_density_current_delta": 2.287e-13,
+        "norm_s_n": 1.570e-10,
+        "term_vn": -1.639e-11,
+        "term_vp": -5.273e-11,
+        "rho0": -1.122e-13,
+        "rho1": -1.187e-13
+      }
+    },
+    {
+      "idx": 1334,
+      "ihli": 81,
+      "cpu": {
+        "output_root": "audit_runs/hfb364_cpu_density_producer_idx1334_ihli81_i24_25_r3_20260512",
+        "wall_sec": 7.73,
+        "solver_status": "ended_without_errors",
+        "rows": "45/0",
+        "row_status": "no_reference",
+        "elapsed_sec": 6.1,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu": {
+        "output_root": "audit_runs/hfb364_gpu_density_producer_idx1334_ihli81_i24_25_r3_20260512",
+        "wall_sec": 14.01,
+        "solver_status": "ended_without_errors",
+        "rows": "42/0",
+        "row_status": "no_reference",
+        "elapsed_sec": 12.3,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.174,
+        "d2h_mib": 11.328
+      },
+      "repeat_gpu_output_root": "audit_runs/hfb364_gpu_density_producer_idx1334_ihli81_i24_25_r3b_20260512",
+      "iteration_25_gpu_minus_cpu": {
+        "max_abs_raw_density_current_delta": 7.799e-15,
+        "max_abs_final_density_current_delta": 4.927e-15,
+        "norm_s_n": 1.279e-13,
+        "term_vn": 2.345e-12,
+        "term_vp": 3.297e-12,
+        "rho0": 3.969e-15,
+        "rho1": 1.527e-16
+      }
+    },
+    {
+      "idx": 1348,
+      "ihli": 85,
+      "cpu": {
+        "output_root": "audit_runs/hfb364_cpu_density_producer_idx1348_ihli85_i24_25_r3_20260512",
+        "wall_sec": 7.70,
+        "solver_status": "ended_without_errors",
+        "rows": "45/0",
+        "row_status": "no_reference",
+        "elapsed_sec": 6.1,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu": {
+        "output_root": "audit_runs/hfb364_gpu_density_producer_idx1348_ihli85_i24_25_r3_20260512",
+        "wall_sec": 10.91,
+        "solver_status": "ended_without_errors",
+        "rows": "38/0",
+        "row_status": "no_reference",
+        "elapsed_sec": 9.2,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.173,
+        "d2h_mib": 10.253
+      },
+      "iteration_25_gpu_minus_cpu": {
+        "max_abs_raw_density_current_delta": 7.591e-13,
+        "max_abs_final_density_current_delta": 4.235e-13,
+        "norm_s_n": 1.570e-10,
+        "term_vn": -3.207e-11,
+        "term_vp": -1.224e-10,
+        "rho0": -3.087e-13,
+        "rho1": -3.100e-13
+      }
+    },
+    {
+      "idx": 1661,
+      "ihli": 85,
+      "cpu": {
+        "output_root": "audit_runs/hfb364_cpu_density_producer_idx1661_ihli85_i24_25_r3_20260512",
+        "wall_sec": 7.75,
+        "solver_status": "ended_without_errors",
+        "rows": "45/0",
+        "row_status": "no_reference",
+        "elapsed_sec": 5.8,
+        "h2d_mib": 0.0,
+        "d2h_mib": 0.0
+      },
+      "gpu": {
+        "output_root": "audit_runs/hfb364_gpu_density_producer_idx1661_ihli85_i24_25_r3_20260512",
+        "wall_sec": 14.19,
+        "solver_status": "ended_without_errors",
+        "rows": "52/0",
+        "row_status": "no_reference",
+        "elapsed_sec": 12.4,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.178,
+        "d2h_mib": 14.013
+      },
+      "iteration_25_gpu_minus_cpu": {
+        "max_abs_raw_density_current_delta": 7.564e-13,
+        "max_abs_final_density_current_delta": 4.176e-13,
+        "norm_s_n": 1.569e-10,
+        "term_vn": -8.887e-11,
+        "term_vp": -3.140e-10,
+        "rho0": -3.079e-13,
+        "rho1": -3.092e-13
+      }
+    }
+  ],
+  "validation": {
+    "fatal_cuda_cusolver_nan_gpuwarn_scan": "clean for hfbtho.out/thoout.dat/stderr.log/run.log in all four R3 CPU/GPU output roots; grep only matched the expected 'HFBTHO_SOLVER ended without errors' lines",
+    "solver_env_policy_tests": "passed: python3 tools/test_gogny_solver_env_policy.py, 23 tests",
+    "diff_check": "passed: git diff --check",
+    "json_validation": "passed: python3 -m json.tool on metadata/gogny_capability_ledger.json, metadata/hfb364_cr50_icou_m4_density_producer_trace.json, metadata/hfb363_cr50_icou_m4_field_producer_trace.json, and tools/gogny_solver_env_policy.json",
+    "row_compare_note": "manual trace roots report no_reference row status; they are localization evidence, not promotion evidence"
+  },
+  "interpretation": {
+    "physics_owner": "The HFB-363 split is still present in current-source HFB-364 R3 evidence on idx1018, idx1348, and idx1661. It appears first in the density producer, especially neutron-side raw density/current and global normalization, then propagates through rho0/rho1 into central Gogny field terms. The local field formula, local pack, and same-input field arithmetic remain excluded.",
+    "idx1334_status": "The earlier idx1334-only density-producer result is superseded by R3/R3B evidence: idx1334/ihli81 is repeat-stable near roundoff for this clean rebuild and should not be used alone as the active blocker proof.",
+    "performance_owner": "GPU runs are sustained, but the density-family host mirror still dominates transfers: densit.ro/tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir are copied D2H every traced row family, yielding 10.253-14.013 MiB D2H in these runs.",
+    "next_repair_hypothesis": "Repair should target deterministic GPU density reduction/normalization and the neutron QP/HFBdiag inputs feeding gpu_launch_densit(), then rerun the four-lane HFB-364 trace and a strict Cr50 D1S icou=-4 preflight. It should not introduce CPU-owned density substitution or nucleus-specific branches."
+  }
+}
