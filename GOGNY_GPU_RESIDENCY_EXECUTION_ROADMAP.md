@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-12 20:08 UTC
+Last updated: 2026-05-12 20:20 UTC
 Branch: `experimental-symphony-orchestration`
 Current commit: HFB-362 working tree after `1c1055d`
 Current hard gate: HFB-108 remains blocked
@@ -169,17 +169,17 @@ state.
 
 HFB-362 adapts compact field-state telemetry to the ordinary D1S `icou=-4`
 path, rather than the older WEL/blocking gate. The CPU trace is solver-clean
-with `45` rows, elapsed `6.3 s`, wall `9.01 s`, and zero transfers. The GPU
-trace is solver-clean and sustained but diagnostic-perturbed (`80/45`, elapsed
-`20.7 s`, wall `22.38 s`, H2D/D2H `0.190/21.533 MiB`). At iteration `25`, the
-CPU-vs-GPU device field state entering local pack already contains the
-HFB-360-scale local split: local reconstructed deltas are `-3.58e-11` at
-`1018`, `-4.97e-10` at `1334`, `-1.23e-10` at `1348`, and `-3.15e-10` at
-`1661`. The proton p-h lanes are dominated by the central local-field
-contribution, while the `vhb` sums are unchanged. Same-run GPU device and host
-mirror field reports agree, so stale field mirrors are not the leading owner.
-The owner has moved one transaction earlier to central-field production or
-density feedback.
+with `45/45` rows, elapsed `6.0 s`, wall `8.57 s`, and zero transfers. The GPU
+trace is solver-clean and sustained but diagnostic-heavy and row-rejected
+(`157/45` in the summary, elapsed `41.4 s`, wall `44.47 s`, H2D/D2H
+`0.221/42.211 MiB`). At iteration `25`, the CPU-vs-GPU device field state
+entering local pack already contains the HFB-360-scale local split: local
+reconstructed deltas are `-3.58e-11` at `1018`, `-4.97e-10` at `1334`,
+`-1.23e-10` at `1348`, and `-3.15e-10` at `1661`. The proton p-h lanes are
+dominated by the central local-field/direct `term_vn` contribution, while
+`term_vhbn` is unchanged. Same-run GPU device and host mirror field reports
+agree, so stale field mirrors are not the leading owner. The owner has moved
+one transaction earlier to central-field production or density feedback.
 
 Immediate next milestone:
 
