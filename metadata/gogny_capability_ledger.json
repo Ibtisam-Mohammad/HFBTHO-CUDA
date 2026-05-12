@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-353",
-  "updated_utc": "2026-05-12T18:20:00Z",
+  "latest_issue": "HFB-354",
+  "updated_utc": "2026-05-12T18:24:00Z",
+  "latest_hfb354_evidence": {
+    "metadata": "metadata/hfb354_cr50_icou_m4_broyden_entry_trace.json",
+    "classification": "HFB-354 excludes compact late-iteration selected-lane Broyden-entry residual/max-lane ownership as the leading Cr50 D1S icou=-4 row-tail blocker, while keeping HFB-108 blocked because the default anchor remains strict-row rejected.",
+    "summary": "HFB-354 adds default-off compact Broyden-entry telemetry under HFBTHO_HFB354_BROYDEN_ENTRY_TRACE with START/END/EXTRA_IDX controls. Markers are routed through preserved HFBTHO output units as [HFB354_BROYDEN_ENTRY_GATE], [HFB354_BROYDEN_ENTRY_MAX], and [HFB354_BROYDEN_ENTRY_POINT], and the switch is registered as audit telemetry, not promotion evidence. The current-source GPU build passes with executable sha256 295fa90e4ab7df1e4397815ae8d95de04c15070ed9511fb96c7200a14350307f. A no-HFB354-env Cr50 D1S icou=-4 default anchor emits no HFB-354 markers, remains solver-clean/final-energy clean to printed precision, sustained, low-transfer, and row-rejected (89/45, wall 27.0 s, H2D/D2H 0.194/0.049 MiB). The trace-enabled GPU iteration-23 run emits device_broyden_entry markers, remains sustained and low-transfer, but is localization-only because rows are still rejected (38/45, wall 13.0 s, H2D/D2H 0.173/0.049 MiB). The matching CPU iteration-23 trace emits host_broyden_entry markers with 45 rows and zero H2D/D2H. CPU/GPU selected-lane comparison at iteration 23 has the same active max lane 536, max_si delta 5.4853899200679734e-12, largest selected brout_pre delta 7.652545264136279e-12, and largest selected residual delta 7.275957614183426e-12. This makes Broyden-entry residual arithmetic/max-lane ownership an unlikely leading repair target at this late near-floor point. HFB-108 remains blocked; the next target is the stop/xmix/final-row decision boundary, not Broyden CPU substitution, strict-row relaxation, or a nucleus-specific branch."
+  },
   "latest_hfb353_evidence": {
     "metadata": "metadata/hfb353_cr50_icou_m4_field_point_trace.json",
     "classification": "HFB-353 excludes the selected-lane finite-range/Coulomb field producer and brout packer as the leading Cr50 D1S icou=-4 row-tail owner, while keeping the run localization-only because strict rows still split and trace-enabled GPU rows perturb further.",
@@ -1834,6 +1839,7 @@
     "Treat stream4 queue-all plus greedy balance as the current opt-in large-D1S speed-layer baseline, not a broad default; require fresh current-source validation before CUDA graph, allocation-lifetime, or default-speed promotion issues.",
     "Do not dispatch a publication full-suite promotion campaign while the planner still resolves most cases to fallback-expected tiers or coverage has missing strict Gogny targets.",
     "Do not schedule a speedup/promotion issue from a fallback-boundary, shadow-debug, or rejected capability entry.",
+    "For Cr50 D1S icou=-4, HFB-354 makes the current blocker an iteration 22-25 near-floor fixed-point transaction split; do not pursue stop-policy relaxation, CPU residual substitution, DSYTRF-only Broyden promotion, or CPU-compatible Broyden debug bridges as publication repairs.",
     "Every campaign-runner or campaign-profile HFBTHO environment switch emitted by `tools/gogny_truth_set.py` must be registered in `tools/gogny_env_switch_registry.json`; rejected-no-go switches must not be emitted by runner modes or central profiles.",
     "Every solver-facing HFBTHO environment switch consumed through source env calls/helpers must match `tools/gogny_solver_env_policy.json`; unsafe WEL/blocking probes and rejected no-go switches must stay explicitly labeled.",
     "A candidate default-promotion issue must name the exact capability id, accepted cases, row/final-observable/component gates, residency owner trace, timing baseline, excluded variants, and an update to the HFB-304 default-path regression guard.",

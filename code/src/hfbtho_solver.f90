@@ -12718,11 +12718,14 @@ Contains
     Logical :: residual_point_trace_active
     Logical :: hfb349_trace_active
     Logical :: hfb350_trace_active
+    Logical :: hfb354_trace_requested, hfb354_trace_active
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
     Integer(ipr) :: read_wel_broyden_size
     Integer(ipr) :: hfb349_broyden_size
     Integer(ipr) :: hfb350_broyden_size
+    Integer(ipr) :: hfb354_broyden_size
+    Integer(ipr) :: hfb354_points(6), hfb354_point_count
     Integer(ipr) :: residual_point_trace_idx
     Integer(ipr) :: block_broyden_pair_point_trace_idx
     Integer(ipr) :: block_broyden_pair_point_trace_start, block_broyden_pair_point_trace_end
@@ -12736,6 +12739,11 @@ Contains
     Real(pr), Allocatable :: block_trace_device_brout_local(:), block_trace_device_brout_gogny(:)
     Real(pr), Allocatable :: block_trace_device_brin_before(:), block_trace_device_brin_after(:)
     Real(pr), Allocatable :: block_field_state_device(:,:)
+    Real(pr) :: hfb354_brout_pre(6), hfb354_brin_pre(6), hfb354_brin_post(6)
+    Real(pr) :: hfb354_max_residual, hfb354_max_si
+    Integer(ipr) :: hfb354_max_idx
+    Logical :: hfb354_brout_pre_valid, hfb354_brin_pre_valid, hfb354_brin_post_valid
+    Logical :: hfb354_dev_valid
     Real(pr) :: si_shadow
     Character(1) :: bbroyden_shadow
     
@@ -12786,6 +12794,21 @@ Contains
     hfb349_broyden_size = 0
     hfb350_trace_active = .False.
     hfb350_broyden_size = 0
+    hfb354_trace_requested = .False.
+    hfb354_trace_active = .False.
+    hfb354_broyden_size = 0
+    hfb354_points = 0
+    hfb354_point_count = 0
+    hfb354_brout_pre = zero
+    hfb354_brin_pre = zero
+    hfb354_brin_post = zero
+    hfb354_brout_pre_valid = .False.
+    hfb354_brin_pre_valid = .False.
+    hfb354_brin_post_valid = .False.
+    hfb354_dev_valid = .False.
+    hfb354_max_idx = 0
+    hfb354_max_residual = zero
+    hfb354_max_si = zero
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
@@ -13011,6 +13034,30 @@ Contains
           hfb350_broyden_size = nhhdim4+lambdaMax
        End If
        hfb350_broyden_size = Min(hfb350_broyden_size, Size(brin))
+    End If
+    hfb354_trace_requested = hfb354_broyden_entry_trace_in_range(iiter)
+    hfb354_trace_active = finite_range .And. hfb354_trace_requested .And. &
+         (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. wel_file_read_attempted) .And. &
+         (.Not. (icou == -3 .Or. icou == -2 .Or. icou == -1))
+    If(hfb354_trace_active) Then
+       If(neck_constraints) Then
+          hfb354_broyden_size = nhhdim4 + lambdaMax + 2
+       Else
+          hfb354_broyden_size = nhhdim4 + lambdaMax
+       End If
+       hfb354_broyden_size = Min(hfb354_broyden_size, Size(brout), Size(brin))
+       Call hfb354_broyden_entry_trace_points(hfb354_broyden_size, hfb354_points, hfb354_point_count)
+       hfb354_trace_active = hfb354_point_count > 0
+    End If
+    If(hfb354_trace_requested) Then
+       Do iw=lout,lfile
+          Write(iw,*) '[HFB354_BROYDEN_ENTRY_GATE]', 'iter=', iiter, 'active=', hfb354_trace_active, &
+               'finite_range=', finite_range, 'temperature_on=', switch_on_temperature, &
+               'numberCons=', numberCons, 'blocking_on=', Any(nkblo_INI /= 0), &
+               'projection_like=', projection_like_runtime, 'wel_read=', wel_file_read_attempted, &
+               'icou=', icou, 'broyden_n=', hfb354_broyden_size, 'points=', hfb354_point_count
+       End Do
     End If
     ! Keep unvalidated Gogny force families on the conservative CPU-owned
     ! finite-range path. D1/D1p/D1N/READ need force-specific validation before
@@ -14281,6 +14328,12 @@ Contains
                      brin_h2d_after_cpu_mix)
              End If
           End If
+          If(hfb354_trace_active) Then
+             Call hfb354_capture_host_points(brout, hfb354_points, hfb354_point_count, hfb354_brout_pre)
+             Call hfb354_capture_host_points(brin, hfb354_points, hfb354_point_count, hfb354_brin_pre)
+             Call hfb354_find_host_max(hfb354_broyden_size, brout, brin, hfb354_max_idx, &
+                  hfb354_max_residual, hfb354_max_si)
+          End If
           If(read_wel_broyden_trace_active) Then
              Call read_wel_broyden_trace_state_report(iiter, 'pre_broyden', brout(1:read_wel_broyden_size), &
                   brin(1:read_wel_broyden_size))
@@ -14313,6 +14366,15 @@ Contains
           Else
              Call broyden_min(nhhdim4+lambdaMax, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
           End If
+          If(hfb354_trace_active) Then
+             Call hfb354_capture_host_points(brin, hfb354_points, hfb354_point_count, hfb354_brin_post)
+             Call hfb354_broyden_entry_trace_report(iiter, 'host_cpu_fallback_broyden_entry', &
+                  'host_cpu_fallback', hfb354_broyden_size, hfb354_points, hfb354_point_count, &
+                  hfb354_brout_pre, hfb354_brin_pre, hfb354_brin_post, .True., .True., .True., .True., &
+                  hfb354_max_idx, hfb354_max_residual, hfb354_max_si, DoMixing, &
+                  gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                  gpu_state_brin_is_ready(), .False.)
+          End If
           block_brin_proton_restore_active = block_brin_proton_restore_requested .And. &
                block_hfbdiag_wel_device_unsafe_is_enabled() .And. finite_range .And. wel_file_read_attempted .And. &
                Any(nkblo_INI /= 0) .And. read_wel_broyden_trace_active .And. Allocated(read_wel_trace_brin_before)
@@ -14342,6 +14404,12 @@ Contains
             (.Not. Any(nkblo_INI /= 0)) .And. gpu_state_brin_is_ready()
 
        If(finite_range .And. allow_gogny_gpu_broyden) Then
+          If(hfb354_trace_active) Then
+             Call hfb354_capture_device_points(Main_State%d_brout, hfb354_points, hfb354_point_count, &
+                  hfb354_brout_pre, hfb354_brout_pre_valid)
+             Call hfb354_capture_device_points(Main_State%d_brin, hfb354_points, hfb354_point_count, &
+                  hfb354_brin_pre, hfb354_brin_pre_valid)
+          End If
           If(residual_point_trace_active) Call gogny_residual_point_trace_device(iiter, &
                'device_pre_broyden', residual_point_trace_idx, gogny_fields_device_authoritative, &
                gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
@@ -14383,6 +14451,20 @@ Contains
              Call gpu_broyden_update(Int(nhhdim4+lambdaMax, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
           End If
           gpu_broyden_used = .True.
+          If(hfb354_trace_active) Then
+             Call hfb354_capture_device_points(Main_State%d_brin, hfb354_points, hfb354_point_count, &
+                  hfb354_brin_post, hfb354_brin_post_valid)
+             hfb354_dev_valid = .False.
+             hfb354_max_idx = 0
+             hfb354_max_residual = zero
+             hfb354_max_si = zero
+             Call hfb354_device_last_residual(hfb354_dev_valid, hfb354_max_idx, hfb354_max_residual, hfb354_max_si)
+             Call hfb354_broyden_entry_trace_report(iiter, 'device_broyden_entry', 'device', hfb354_broyden_size, &
+                  hfb354_points, hfb354_point_count, hfb354_brout_pre, hfb354_brin_pre, hfb354_brin_post, &
+                  hfb354_brout_pre_valid, hfb354_brin_pre_valid, hfb354_brin_post_valid, hfb354_dev_valid, &
+                  hfb354_max_idx, hfb354_max_residual, hfb354_max_si, DoMixing, gogny_fields_device_authoritative, &
+                  .True., gpu_state_brin_is_ready(), gpu_broyden_used)
+          End If
           If(do_gogny_broyden_shadow .And. iiter == gogny_broyden_shadow_target_iteration()) Then
              Block
                 Use Iso_C_Binding
@@ -14434,10 +14516,24 @@ Contains
                   'host_pre_broyden', hfb349_broyden_size, brout(1:hfb349_broyden_size), &
                   brin(1:hfb349_broyden_size), .True., gogny_fields_device_authoritative, &
                   gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+             If(hfb354_trace_active) Then
+                Call hfb354_capture_host_points(brout, hfb354_points, hfb354_point_count, hfb354_brout_pre)
+                Call hfb354_capture_host_points(brin, hfb354_points, hfb354_point_count, hfb354_brin_pre)
+                Call hfb354_find_host_max(hfb354_broyden_size, brout, brin, hfb354_max_idx, &
+                     hfb354_max_residual, hfb354_max_si)
+             End If
              If(neck_constraints) Then
                 Call broyden_min(nhhdim4+lambdaMax+2, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
              Else
                 Call broyden_min(nhhdim4+lambdaMax, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
+             End If
+             If(hfb354_trace_active) Then
+                Call hfb354_capture_host_points(brin, hfb354_points, hfb354_point_count, hfb354_brin_post)
+                Call hfb354_broyden_entry_trace_report(iiter, 'host_broyden_entry', 'host', hfb354_broyden_size, &
+                     hfb354_points, hfb354_point_count, hfb354_brout_pre, hfb354_brin_pre, hfb354_brin_post, &
+                     .True., .True., .True., .True., hfb354_max_idx, hfb354_max_residual, hfb354_max_si, &
+                     DoMixing, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                     gpu_state_brin_is_ready(), .False.)
              End If
 
              If (.Not. C_Associated(Main_State%d_brin)) Then
@@ -16983,6 +17079,399 @@ Contains
          'broyden_label=', bbroyden, 'trace_gate=', 'HFBTHO_HFB350_BRIN_SEED_TRACE'
     Call Flush(6)
   End Subroutine hfb350_brin_seed_trace_report
+  !=======================================================================
+  !> HFB-354 compact Broyden-entry residual/max-lane trace.
+  !>
+  !> This diagnostic is default-off and copies only a compact selected-lane
+  !> window.  It observes the Broyden input residual transaction without
+  !> changing mixing ownership, stop policy, or CPU/GPU fallback decisions.
+  !=======================================================================
+  Logical Function hfb354_broyden_entry_trace_in_range(iteration)
+    Use HFBTHO_utilities, Only: ipr
+
+    Integer(ipr), Intent(In) :: iteration
+    Logical, Save :: initialized = .False.
+    Logical, Save :: enabled = .False.
+    Integer(ipr), Save :: trace_start = 36
+    Integer(ipr), Save :: trace_end = 36
+    Integer(ipr) :: env_status, env_length
+    Character(Len=32) :: env_value
+
+    If(.Not. initialized) Then
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB354_BROYDEN_ENTRY_TRACE', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Then
+          env_value = Adjustl(env_value)
+          enabled = env_value(1:1) == '1' .Or. env_value(1:1) == 'T' .Or. &
+               env_value(1:1) == 't' .Or. env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+       End If
+
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB354_BROYDEN_ENTRY_TRACE_START', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93541) trace_start
+93541  Continue
+
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB354_BROYDEN_ENTRY_TRACE_END', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93542) trace_end
+93542  Continue
+
+       If(trace_end < trace_start) trace_end = trace_start
+       initialized = .True.
+    End If
+
+    hfb354_broyden_entry_trace_in_range = enabled .And. iteration >= trace_start .And. iteration <= trace_end
+  End Function hfb354_broyden_entry_trace_in_range
+  !=======================================================================
+  Integer(ipr) Function hfb354_broyden_entry_extra_idx()
+    Use HFBTHO_utilities, Only: ipr
+
+    Logical, Save :: initialized = .False.
+    Integer(ipr), Save :: extra_idx = 0
+    Integer(ipr) :: env_status, env_length
+    Character(Len=32) :: env_value
+
+    If(.Not. initialized) Then
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB354_BROYDEN_ENTRY_TRACE_EXTRA_IDX', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93543) extra_idx
+93543  Continue
+       If(extra_idx < 1) extra_idx = 0
+       initialized = .True.
+    End If
+
+    hfb354_broyden_entry_extra_idx = extra_idx
+  End Function hfb354_broyden_entry_extra_idx
+  !=======================================================================
+  Subroutine hfb354_broyden_entry_trace_points(n, trace_points, trace_count)
+    Use HFBTHO_utilities, Only: ipr
+
+    Integer(ipr), Intent(In) :: n
+    Integer(ipr), Intent(Out) :: trace_points(6), trace_count
+
+    Integer(ipr), Parameter :: default_points(5) = (/ 1_ipr, 328_ipr, 1096_ipr, 1334_ipr, 1661_ipr /)
+    Integer(ipr) :: p, q, candidate, extra_idx
+    Logical :: duplicate
+
+    trace_points = 0
+    trace_count = 0
+    If(n <= 0) Return
+
+    Do p = 1, 5
+       candidate = default_points(p)
+       If(candidate < 1 .Or. candidate > n) Cycle
+       trace_count = trace_count + 1
+       trace_points(trace_count) = candidate
+    End Do
+
+    extra_idx = hfb354_broyden_entry_extra_idx()
+    If(extra_idx >= 1 .And. extra_idx <= n) Then
+       duplicate = .False.
+       Do q = 1, trace_count
+          If(trace_points(q) == extra_idx) duplicate = .True.
+       End Do
+       If(.Not. duplicate) Then
+          trace_count = trace_count + 1
+          trace_points(trace_count) = extra_idx
+       End If
+    End If
+  End Subroutine hfb354_broyden_entry_trace_points
+  !=======================================================================
+  Subroutine hfb354_capture_host_points(vals, trace_points, trace_count, point_vals)
+    Use HFBTHO_utilities, Only: pr, ipr, zero
+
+    Real(pr), Intent(In) :: vals(:)
+    Integer(ipr), Intent(In) :: trace_points(:), trace_count
+    Real(pr), Intent(Out) :: point_vals(:)
+
+    Integer(ipr) :: p, idx
+
+    point_vals = zero
+    Do p = 1, Min(trace_count, Size(point_vals))
+       idx = trace_points(p)
+       If(idx >= 1 .And. idx <= Size(vals)) point_vals(p) = vals(idx)
+    End Do
+  End Subroutine hfb354_capture_host_points
+  !=======================================================================
+  Subroutine hfb354_capture_device_points(d_vec, trace_points, trace_count, point_vals, valid)
+    Use HFBTHO_utilities, Only: pr, ipr, zero
+#if(USE_GPU==1)
+    Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
+#endif
+    Use Iso_C_Binding, Only : C_Associated, C_Int, C_Ptr
+
+    Type(C_Ptr), Intent(In) :: d_vec
+    Integer(ipr), Intent(In) :: trace_points(:), trace_count
+    Real(pr), Intent(Out) :: point_vals(:)
+    Logical, Intent(Out) :: valid
+
+    Integer(ipr) :: p, idx, lo_idx, hi_idx, window_n, local_idx
+    Real(pr), Allocatable :: window(:)
+
+    point_vals = zero
+    valid = .False.
+    If(trace_count <= 0) Return
+    If(.Not. C_Associated(d_vec)) Return
+
+    lo_idx = Huge(0_ipr)
+    hi_idx = 0
+    Do p = 1, trace_count
+       idx = trace_points(p)
+       If(idx < 1) Cycle
+       lo_idx = Min(lo_idx, idx)
+       hi_idx = Max(hi_idx, idx)
+    End Do
+    If(lo_idx < 1 .Or. hi_idx < lo_idx) Return
+
+    window_n = hi_idx - lo_idx + 1
+    Allocate(window(window_n))
+    window = zero
+#if(USE_GPU==1)
+    Call gpu_get_vector_segment_d2h(Int(lo_idx - 1, C_Int), Int(window_n, C_Int), d_vec, window)
+    valid = .True.
+#endif
+    Do p = 1, Min(trace_count, Size(point_vals))
+       idx = trace_points(p)
+       local_idx = idx - lo_idx + 1
+       If(local_idx >= 1 .And. local_idx <= window_n) point_vals(p) = window(local_idx)
+    End Do
+    Deallocate(window)
+  End Subroutine hfb354_capture_device_points
+  !=======================================================================
+  Subroutine hfb354_find_host_max(n, brout_vals, brin_vals, max_idx, max_residual, max_si)
+    Use HFBTHO_utilities, Only: pr, ipr, zero
+
+    Integer(ipr), Intent(In) :: n
+    Real(pr), Intent(In) :: brout_vals(:), brin_vals(:)
+    Integer(ipr), Intent(Out) :: max_idx
+    Real(pr), Intent(Out) :: max_residual, max_si
+
+    Integer(ipr) :: i, n_use
+    Real(pr) :: residual, abs_residual
+
+    n_use = Min(n, Size(brout_vals), Size(brin_vals))
+    max_idx = 0
+    max_residual = zero
+    max_si = zero
+    If(n_use <= 0) Return
+
+    max_idx = 1
+    max_residual = brout_vals(1) - brin_vals(1)
+    max_si = Abs(max_residual)
+    Do i = 2, n_use
+       residual = brout_vals(i) - brin_vals(i)
+       abs_residual = Abs(residual)
+       If(abs_residual > max_si) Then
+          max_si = abs_residual
+          max_residual = residual
+          max_idx = i
+       End If
+    End Do
+  End Subroutine hfb354_find_host_max
+  !=======================================================================
+  Subroutine hfb354_device_last_residual(valid, max_idx, max_residual, max_si)
+    Use HFBTHO_utilities, Only: pr, ipr, zero
+#if(USE_GPU==1)
+    Use HFBTHO_GPU, Only : gpu_broyden_last_residual_pair
+    Use Iso_C_Binding, Only : C_Int, C_Double
+#endif
+
+    Logical, Intent(Out) :: valid
+    Integer(ipr), Intent(Out) :: max_idx
+    Real(pr), Intent(Out) :: max_residual, max_si
+
+#if(USE_GPU==1)
+    Integer(C_Int) :: c_valid, c_iter, c_n, c_idx
+    Real(C_Double) :: c_residual, c_si, c_brout_pre, c_brin_pre
+#endif
+
+    valid = .False.
+    max_idx = 0
+    max_residual = zero
+    max_si = zero
+#if(USE_GPU==1)
+    c_valid = 0_C_Int
+    c_iter = -1_C_Int
+    c_n = 0_C_Int
+    c_idx = 0_C_Int
+    c_residual = 0.0_C_Double
+    c_si = 0.0_C_Double
+    c_brout_pre = 0.0_C_Double
+    c_brin_pre = 0.0_C_Double
+    Call gpu_broyden_last_residual_pair(c_valid, c_iter, c_n, c_idx, c_residual, c_si, c_brout_pre, c_brin_pre)
+    valid = c_valid /= 0_C_Int
+    max_idx = Int(c_idx, Kind=ipr)
+    max_residual = Real(c_residual, Kind=pr)
+    max_si = Real(c_si, Kind=pr)
+#endif
+  End Subroutine hfb354_device_last_residual
+  !=======================================================================
+  Subroutine hfb354_lane_metadata(idx, lane, branch, lane_base, local_idx, trace_ib, n1, n2)
+    Use HFBTHO_utilities, Only: ipr
+    Use HFBTHO, Only : allibro, id, ia, nb, nhhdim, nhhdim2, nhhdim3, nhhdim4, ns
+
+    Integer(ipr), Intent(In) :: idx
+    Character(Len=16), Intent(Out) :: lane, branch
+    Integer(ipr), Intent(Out) :: lane_base, local_idx, trace_ib, n1, n2
+
+    Integer(ipr) :: trace_nd, tri_pos, pos, ja1, ja2
+    Logical :: found
+
+    lane_base = 0
+    local_idx = idx
+    lane = 'constraint'
+    branch = 'none'
+    trace_ib = 0
+    n1 = 0
+    n2 = 0
+    found = .False.
+
+    If(idx <= nhhdim) Then
+       lane = 'n_ph'
+       lane_base = 0
+    Else If(idx <= nhhdim2) Then
+       lane = 'p_ph'
+       lane_base = nhhdim
+    Else If(idx <= nhhdim3) Then
+       lane = 'n_pair'
+       lane_base = nhhdim2
+    Else If(idx <= nhhdim4) Then
+       lane = 'p_pair'
+       lane_base = nhhdim3
+    End If
+    local_idx = idx - lane_base
+
+    If(idx <= nhhdim4) Then
+       Do trace_ib = 1, nb
+          trace_nd = id(trace_ib)
+          If(trace_nd <= 0) Cycle
+          If(local_idx < allibro(trace_ib) + 1) Cycle
+          If(local_idx > allibro(trace_ib) + trace_nd * (trace_nd + 1) / 2) Cycle
+          tri_pos = local_idx - allibro(trace_ib)
+          pos = 0
+          Do n1 = 1, trace_nd
+             Do n2 = 1, n1
+                pos = pos + 1
+                If(pos == tri_pos) Then
+                   found = .True.
+                   Exit
+                End If
+             End Do
+             If(found) Exit
+          End Do
+          If(found) Exit
+       End Do
+       If(found) Then
+          ja1 = ia(trace_ib) + n1
+          ja2 = ia(trace_ib) + n2
+          If(ns(ja1) + ns(ja2) /= 0) Then
+             If(ns(ja2) > 0) Then
+                branch = 'same_up'
+             Else
+                branch = 'same_down'
+             End If
+          Else
+             If(ns(ja2) > 0) Then
+                branch = 'mixed_down_up'
+             Else
+                branch = 'mixed_up_down'
+             End If
+          End If
+       End If
+    End If
+  End Subroutine hfb354_lane_metadata
+  !=======================================================================
+  Subroutine hfb354_broyden_entry_trace_report(iteration, stage, source, n, trace_points, trace_count, &
+       brout_pre, brin_pre, brin_post, brout_pre_valid, brin_pre_valid, brin_post_valid, max_valid, &
+       max_idx, max_residual, max_si, do_mixing, fields_device, brin_ready_before, brin_ready_after, gpu_broyden_owner)
+	    Use HFBTHO_utilities, Only: pr, ipr, zero, lout, lfile
+	    Use HFBTHO, Only : brout, brin, si, xmix, ala, alast, bbroyden
+
+    Integer(ipr), Intent(In) :: iteration, n, trace_count, max_idx
+    Integer(ipr), Intent(In) :: trace_points(:)
+    Character(*), Intent(In) :: stage, source
+    Real(pr), Intent(In) :: brout_pre(:), brin_pre(:), brin_post(:)
+    Real(pr), Intent(In) :: max_residual, max_si
+    Logical, Intent(In) :: brout_pre_valid, brin_pre_valid, brin_post_valid, max_valid
+    Logical, Intent(In) :: do_mixing, fields_device, brin_ready_before, brin_ready_after, gpu_broyden_owner
+
+	    Integer(ipr) :: iw, p, idx, lane_base, local_idx, trace_ib, n1, n2
+    Character(Len=16) :: lane, branch
+    Real(pr) :: residual_pre, brin_delta, host_brout, host_brin
+    Logical :: point_valid, max_point_reported
+
+    If(n <= 0 .Or. trace_count <= 0) Return
+
+	    Do iw=lout,lfile
+	       Write(iw,*) '[HFB354_BROYDEN_ENTRY_MAX]', 'iter=', iteration, 'stage=', Trim(stage), &
+	            'source=', Trim(source), 'n=', n, 'max_valid=', max_valid, 'max_idx=', max_idx, &
+	            'max_residual=', max_residual, 'max_si=', max_si, 'si=', si, 'xmix=', xmix, &
+	            'do_mixing=', do_mixing, 'fields_device=', fields_device, 'brin_ready_before=', brin_ready_before, &
+	            'brin_ready_after=', brin_ready_after, 'gpu_broyden_owner=', gpu_broyden_owner, &
+	            'broyden_label=', bbroyden, 'trace_gate=', 'HFBTHO_HFB354_BROYDEN_ENTRY_TRACE'
+	    End Do
+
+    max_point_reported = .False.
+    Do p = 1, Min(trace_count, Size(trace_points), Size(brout_pre), Size(brin_pre), Size(brin_post))
+       idx = trace_points(p)
+       If(idx < 1 .Or. idx > n) Cycle
+       If(idx == max_idx) max_point_reported = .True.
+       Call hfb354_lane_metadata(idx, lane, branch, lane_base, local_idx, trace_ib, n1, n2)
+       point_valid = brout_pre_valid .And. brin_pre_valid
+       residual_pre = zero
+       If(point_valid) residual_pre = brout_pre(p) - brin_pre(p)
+       brin_delta = zero
+       If(brin_pre_valid .And. brin_post_valid) brin_delta = brin_post(p) - brin_pre(p)
+       host_brout = zero
+       host_brin = zero
+       If(idx <= Size(brout)) host_brout = brout(idx)
+       If(idx <= Size(brin)) host_brin = brin(idx)
+
+	       Do iw=lout,lfile
+	          Write(iw,*) '[HFB354_BROYDEN_ENTRY_POINT]', 'iter=', iteration, 'stage=', Trim(stage), &
+	               'source=', Trim(source), 'n=', n, 'idx=', idx, 'is_max=', idx == max_idx, &
+	               'lane=', Trim(lane), 'branch=', Trim(branch), 'lane_base=', lane_base, &
+	               'local_idx=', local_idx, 'ib=', trace_ib, 'n1=', n1, 'n2=', n2, &
+	               'point_valid=', point_valid, 'brout_pre_valid=', brout_pre_valid, &
+	               'brin_pre_valid=', brin_pre_valid, 'brin_post_valid=', brin_post_valid, &
+	               'brout_pre=', brout_pre(p), 'brin_pre=', brin_pre(p), 'residual_pre=', residual_pre, &
+	               'abs_residual_pre=', Abs(residual_pre), 'brin_post=', brin_post(p), &
+	               'brin_delta=', brin_delta, 'host_brout_mirror=', host_brout, 'host_brin_mirror=', host_brin, &
+	               'max_idx=', max_idx, 'max_residual=', max_residual, 'max_si=', max_si, &
+	               'si=', si, 'xmix=', xmix, 'ala_n=', ala(1), 'ala_p=', ala(2), &
+	               'alast_n=', alast(1), 'alast_p=', alast(2), 'broyden_label=', bbroyden, &
+	               'trace_gate=', 'HFBTHO_HFB354_BROYDEN_ENTRY_TRACE'
+	       End Do
+    End Do
+    If(max_valid .And. max_idx >= 1 .And. max_idx <= n .And. (.Not. max_point_reported)) Then
+       Call hfb354_lane_metadata(max_idx, lane, branch, lane_base, local_idx, trace_ib, n1, n2)
+       host_brout = zero
+       host_brin = zero
+       If(max_idx <= Size(brout)) host_brout = brout(max_idx)
+       If(max_idx <= Size(brin)) host_brin = brin(max_idx)
+
+	       Do iw=lout,lfile
+	          Write(iw,*) '[HFB354_BROYDEN_ENTRY_POINT]', 'iter=', iteration, 'stage=', Trim(stage), &
+	               'source=', Trim(source), 'n=', n, 'idx=', max_idx, 'is_max=', .True., &
+	               'max_only=', .True., 'lane=', Trim(lane), 'branch=', Trim(branch), &
+	               'lane_base=', lane_base, 'local_idx=', local_idx, 'ib=', trace_ib, 'n1=', n1, 'n2=', n2, &
+	               'point_valid=', .False., 'brout_pre_valid=', .False., 'brin_pre_valid=', .False., &
+	               'brin_post_valid=', .False., 'brout_pre=', zero, 'brin_pre=', zero, &
+	               'residual_pre=', max_residual, 'abs_residual_pre=', Abs(max_residual), &
+	               'brin_post=', zero, 'brin_delta=', zero, 'host_brout_mirror=', host_brout, &
+	               'host_brin_mirror=', host_brin, 'max_idx=', max_idx, 'max_residual=', max_residual, &
+	               'max_si=', max_si, 'si=', si, 'xmix=', xmix, 'ala_n=', ala(1), 'ala_p=', ala(2), &
+	               'alast_n=', alast(1), 'alast_p=', alast(2), 'broyden_label=', bbroyden, &
+	               'trace_gate=', 'HFBTHO_HFB354_BROYDEN_ENTRY_TRACE'
+	       End Do
+	    End If
+	    Call Flush(lout)
+	    Call Flush(lfile)
+  End Subroutine hfb354_broyden_entry_trace_report
   !=======================================================================
   !> HFB-349 upstream brout/brin producer-stage trace gate.
   !=======================================================================

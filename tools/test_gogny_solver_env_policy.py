@@ -210,6 +210,19 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("increment_minus_packed", gogny)
         self.assertIn("1661", gogny)
 
+    def test_hfb354_broyden_entry_trace_is_low_copy_audit_only(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("HFBTHO_HFB354_BROYDEN_ENTRY_TRACE", solver)
+        self.assertIn("HFBTHO_HFB354_BROYDEN_ENTRY_TRACE_EXTRA_IDX", solver)
+        self.assertIn("[HFB354_BROYDEN_ENTRY_GATE]", solver)
+        self.assertIn("[HFB354_BROYDEN_ENTRY_POINT]", solver)
+        self.assertIn("[HFB354_BROYDEN_ENTRY_MAX]", solver)
+        self.assertIn("hfb354_capture_device_points", solver)
+        self.assertIn("gpu_get_vector_segment_d2h(Int(lo_idx - 1", solver)
+        self.assertIn("gpu_broyden_last_residual_pair", solver)
+        self.assertIn("max_only", solver)
+        self.assertIn("1661", solver)
+
 
 if __name__ == "__main__":
     unittest.main()
