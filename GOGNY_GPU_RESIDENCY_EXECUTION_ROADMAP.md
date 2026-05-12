@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-12 18:52 UTC
+Last updated: 2026-05-12 18:56 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-355 working tree after `261ee53`
+Current commit: HFB-356 working tree after `207a6b2`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -116,16 +116,19 @@ default anchor is still row-rejected (`43/45`) but solver-clean, sustained, and
 low-transfer (`H2D/D2H 0.175/0.049 MiB`). Trace-mode itself perturbs the
 near-threshold GPU tail (`91/45`), so HFB-355 must remain localization-only.
 
-The next target is therefore a lower-perturbation residual-producer and
-synchronization probe before the stop gate. The stop policy, row emission,
-xmix threshold rules, CPU residual substitution, and nucleus-specific branches
-are not repair targets.
+HFB-356 adds a lower-perturbation CUDA-side Broyden residual latch. It confirms
+that the Cr50 `icou=-4` blocker is now a near-floor determinism/residual
+trajectory problem: current-SHA default repeats vary (`71/45`, then `56/45`)
+without HFB-356 markers, while the latch run remains solver-clean and
+low-transfer (`38/45`) and captures compact device max-lane records at
+iterations `34-36`. The stop policy, row emission, xmix threshold rules, CPU
+residual substitution, and nucleus-specific branches are not repair targets.
 
 Immediate next milestone:
 
-- HFB-356 should trace the compact residual-producer transaction around the
-  first active max-lane split, including local-field, Gogny-field, brin seed,
-  and Broyden-entry ownership for lanes `1018`, `1348`, and `326`.
+- HFB-357 should add the CPU-side counterpart or a shared compact residual-latch
+  report, then compare earliest CPU/GPU max-lane divergence under
+  repeat-controlled runs.
 - Repair the first confirmed owner only after the split is observed at its
   producer. Do not relax rows, substitute CPU residuals, force CPU-owned
   Broyden, or add a nucleus-specific Cr50 branch.
@@ -171,8 +174,9 @@ Immediate next milestone:
   full matrix summaries.
 - [x] HFB-355: trace the stop/xmix/final-row decision boundary with preserved
   output-unit telemetry.
-- [ ] HFB-356: trace active residual-producer lanes `1018`, `1348`, and `326`
-  around iterations `24-26`.
+- [x] HFB-356: add a lower-perturbation CUDA-side Broyden residual latch and
+  classify current default run-to-run row-tail variability.
+- [ ] HFB-357: add the matching CPU-side compact residual latch/comparison.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
@@ -292,6 +296,28 @@ HFB-355 result:
   controller is downstream of the residual trajectory. Continue with HFB-356 on
   a lower-perturbation residual-producer/synchronization trace before Broyden
   and xmix; do not relax stop thresholds or substitute CPU residuals.
+
+HFB-356 result:
+
+- Added default-off `HFBTHO_HFB356_BROYDEN_LATCH_TRACE` with `START/END`
+  controls, implemented inside the CUDA Broyden update and reported once at
+  solver end through `[HFB356_BROYDEN_LATCH_SUMMARY]` and
+  `[HFB356_BROYDEN_LATCH_POINT]`.
+- Build passed with executable sha
+  `8a90b60e7f63a472d42cf16487dad979e9a8a2179f9e467d013520b2f175fda8`; solver
+  env policy tests pass (`18` tests), JSON validation passes, and diff check
+  passes.
+- Default Cr50 `icou=-4` current-SHA repeats emitted no HFB-356 markers and
+  remained solver-clean/sustained/low-transfer but row-rejected: `71/45`
+  (`20.1 s`, wall `22.07 s`, H2D/D2H `0.186/0.049 MiB`) and `56/45`
+  (`17.2 s`, wall `18.08 s`, H2D/D2H `0.180/0.049 MiB`).
+- Latch-enabled GPU run emitted one summary plus three point records for
+  iterations `34-36`, remained solver-clean/sustained/low-transfer, and was
+  still row-rejected (`38/45`, `10.6 s`, wall `11.63 s`, H2D/D2H
+  `0.173/0.049 MiB`).
+- Interpretation: HFB-108 remains blocked. The next repair target is
+  repeat-controlled residual determinism and earliest CPU/GPU max-lane
+  divergence, not stop policy or heavier per-iteration tracing.
 
 ## Code Ownership Map
 

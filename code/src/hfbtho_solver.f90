@@ -1333,7 +1333,8 @@ Contains
     Use Iso_C_Binding, Only : C_Int, C_Double
 #if(USE_GPU==1)
     Use HFBTHO_GPU, Only : gpu_debug_last_error, gpu_broyden_last_residual, &
-                           gpu_broyden_last_residual_pair
+                           gpu_broyden_last_residual_pair, gpu_broyden_latch_report, &
+                           gpu_broyden_latch_config
 #endif
     Use HFBTHO_GPU_State, Only : gpu_state_sync_rkak_host_to_device, gpu_state_mark_rkak_dirty, gpu_state_rkak_is_ready, &
                                  gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready, &
@@ -1373,6 +1374,7 @@ Contains
     Integer(ipr) :: stop_trace_start, stop_trace_end, stop_env_status, stop_env_length
     Integer(ipr) :: xmix_trace_start, xmix_trace_end
     Integer(ipr) :: hfb355_trace_start, hfb355_trace_end
+    Integer(ipr) :: hfb356_latch_trace_start, hfb356_latch_trace_end
     Integer(ipr) :: fixed_txn_trace_start, fixed_txn_trace_end, fixed_txn_trace_idx, fixed_txn_res_n
     Integer(ipr) :: hfb350_broyden_size
     Integer(ipr) :: xmix_res_n, xmix_i, xmix_host_idx
@@ -1412,6 +1414,7 @@ Contains
     Logical :: block_stop_trace, block_stop_buffer_trace, block_stop_lambda_guard, block_row1b_consumer_trace
     Logical :: hfb347_stop_trace_enabled, hfb347_stop_buffer_trace_enabled, hfb347_stop_trace_supported
     Logical :: hfb355_decision_trace_enabled
+    Logical :: hfb356_latch_trace_enabled
     Character(Len=32) :: stop_env_value, xmix_env_value, xmix_decision, fixed_txn_env_value
     Character(Len=32) :: stop_trace_window_label, stop_trace_buffer_label
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
@@ -1429,6 +1432,7 @@ Contains
     hfb347_stop_trace_enabled = .False.
     hfb347_stop_buffer_trace_enabled = .False.
     hfb355_decision_trace_enabled = .False.
+    hfb356_latch_trace_enabled = .False.
     stop_trace_window_label = '[HFB101_STOP_WINDOW]'
     stop_trace_buffer_label = '[HFB101_STOP_BUFFER]'
     xmix_trace_enabled = .False.
@@ -1449,6 +1453,8 @@ Contains
     xmix_trace_end = Huge(0_ipr)
     hfb355_trace_start = 34
     hfb355_trace_end = 45
+    hfb356_latch_trace_start = 34
+    hfb356_latch_trace_end = 55
     fixed_txn_trace_start = 27
     fixed_txn_trace_end = 30
     fixed_txn_trace_idx = 1
@@ -1534,6 +1540,31 @@ Contains
     If(hfb355_trace_end < hfb355_trace_start) hfb355_trace_end = hfb355_trace_start
     hfb355_decision_trace_enabled = hfb355_decision_trace_enabled .And. hfb347_stop_trace_supported .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))
+    stop_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_HFB356_BROYDEN_LATCH_TRACE', Value=stop_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Then
+       stop_env_value = Adjustl(stop_env_value)
+       hfb356_latch_trace_enabled = stop_env_value(1:1) == '1' .Or. stop_env_value(1:1) == 'T' .Or. &
+            stop_env_value(1:1) == 't' .Or. stop_env_value(1:1) == 'Y' .Or. stop_env_value(1:1) == 'y'
+    End If
+    stop_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_HFB356_BROYDEN_LATCH_TRACE_START', Value=stop_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Read(stop_env_value(1:stop_env_length), *, Err=90233) hfb356_latch_trace_start
+90233 Continue
+    stop_env_value = ''
+    Call Get_Environment_Variable('HFBTHO_HFB356_BROYDEN_LATCH_TRACE_END', Value=stop_env_value, &
+         Length=stop_env_length, Status=stop_env_status)
+    If(stop_env_status == 0 .And. stop_env_length > 0) Read(stop_env_value(1:stop_env_length), *, Err=90234) hfb356_latch_trace_end
+90234 Continue
+    If(hfb356_latch_trace_end < hfb356_latch_trace_start) hfb356_latch_trace_end = hfb356_latch_trace_start
+    hfb356_latch_trace_enabled = hfb356_latch_trace_enabled .And. hfb347_stop_trace_supported .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0))
+#if(USE_GPU==1)
+    Call gpu_broyden_latch_config(Merge(1_C_Int, 0_C_Int, hfb356_latch_trace_enabled), &
+         Int(hfb356_latch_trace_start, C_Int), Int(hfb356_latch_trace_end, C_Int))
+#endif
     stop_env_value = ''
     Call Get_Environment_Variable('HFBTHO_BLOCK_HFBDIAG_WEL_STOP_LAMBDA_GUARD', Value=stop_env_value, &
          Length=stop_env_length, Status=stop_env_status)
@@ -2719,9 +2750,12 @@ Contains
                   'dvarmas=', stop_buffer_dvarmas(stop_trace_i), 'detot=', stop_buffer_detot(stop_trace_i), &
                   'dev_residual=', stop_buffer_dev_residual(stop_trace_i), 'dev_si=', stop_buffer_dev_si(stop_trace_i)
           End Do
-       End Do
-       If(hfb347_stop_buffer_trace_enabled) Call Flush(6)
+    End Do
+    If(hfb347_stop_buffer_trace_enabled) Call Flush(6)
     End If
+#if(USE_GPU==1)
+    Call gpu_broyden_latch_report()
+#endif
 
     ! Increase start for subsequent calls to iter
     mini = iiter + 1
@@ -17833,7 +17867,7 @@ Contains
     Real(pr), Intent(In) :: point_brout, point_brin, host_brout, host_brin
     Logical, Intent(In) :: point_brin_valid, field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
 
-    Integer(ipr) :: lane_base, local_idx, trace_ib, trace_nd, tri_pos, pos, n1, n2, ja1, ja2
+    Integer(ipr) :: iw, lane_base, local_idx, trace_ib, trace_nd, tri_pos, pos, n1, n2, ja1, ja2
     Character(Len=16) :: lane, branch
     Logical :: found
     Real(pr) :: residual, abs_residual, host_residual, brout_host_delta, brin_host_delta
@@ -17914,17 +17948,20 @@ Contains
     brin_host_delta = zero
     If(point_brin_valid) brin_host_delta = point_brin - host_brin
 
-    Write(*,'(a,1x,a,i0,1x,4(a,a,1x),9(a,i0,1x),5(a,l1,1x),9(a,es24.16,1x))') &
-         '[HFB349_BROUT_BRIN]', 'iter=', iteration, 'stage=', Trim(stage), 'source=', Trim(source), &
-         'lane=', Trim(lane), 'branch=', Trim(branch), 'n=', n, 'idx=', idx, 'local_idx=', local_idx, &
-         'ib=', trace_ib, 'n1=', n1, 'n2=', n2, 'ja1=', ja1, 'ja2=', ja2, 'lane_base=', lane_base, &
-         'brin_valid=', point_brin_valid, 'fields_device=', field_device, 'brin_ready=', brin_ready, &
-         'brout_d2h=', brout_d2h_for_cpu_mix, 'brin_h2d=', brin_h2d_after_cpu_mix, &
-         'brout=', point_brout, 'brin=', point_brin, 'residual=', residual, &
-         'abs_residual=', abs_residual, 'host_brout=', host_brout, 'host_brin=', host_brin, &
-         'host_residual=', host_residual, 'brout_host_delta=', brout_host_delta, &
-         'brin_host_delta=', brin_host_delta
-    Call Flush(6)
+    Do iw=lout,lfile
+       Write(iw,'(a,1x,a,i0,1x,4(a,a,1x),9(a,i0,1x),5(a,l1,1x),9(a,es24.16,1x))') &
+            '[HFB349_BROUT_BRIN]', 'iter=', iteration, 'stage=', Trim(stage), 'source=', Trim(source), &
+            'lane=', Trim(lane), 'branch=', Trim(branch), 'n=', n, 'idx=', idx, 'local_idx=', local_idx, &
+            'ib=', trace_ib, 'n1=', n1, 'n2=', n2, 'ja1=', ja1, 'ja2=', ja2, 'lane_base=', lane_base, &
+            'brin_valid=', point_brin_valid, 'fields_device=', field_device, 'brin_ready=', brin_ready, &
+            'brout_d2h=', brout_d2h_for_cpu_mix, 'brin_h2d=', brin_h2d_after_cpu_mix, &
+            'brout=', point_brout, 'brin=', point_brin, 'residual=', residual, &
+            'abs_residual=', abs_residual, 'host_brout=', host_brout, 'host_brin=', host_brin, &
+            'host_residual=', host_residual, 'brout_host_delta=', brout_host_delta, &
+            'brin_host_delta=', brin_host_delta
+    End Do
+    Call Flush(lout)
+    Call Flush(lfile)
   End Subroutine hfb349_brout_brin_trace_report
   !=======================================================================
   !> Shadow copy of Broyden with private saved history for GPU-comparison runs

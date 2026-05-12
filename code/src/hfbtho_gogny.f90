@@ -2282,6 +2282,7 @@ Contains
     Real(pr), Intent(In) :: gamma_dir, gamma_exc, delta_dir, coulf_dir, coulf_exc, coulf_delta
     Real(pr), Intent(In) :: host_brout, host_brin
 
+    Integer(ipr) :: iw
     Real(pr) :: increment, residual, gamma_total, coul_total, packed_field
 
     increment = brout_after - brout_base
@@ -2303,19 +2304,22 @@ Contains
        If(icou_in /= 0) packed_field = packed_field + coulf_delta
     End Select
 
-    Write(*,*) '[HFB353_GOGNY_FIELD_POINT]', 'iter=', iteration, 'stage=', Trim(stage), &
-         'source=', Trim(source), 'n=', n, 'idx=', idx, 'lane=', Trim(lane), &
-         'branch=', Trim(branch), 'mapped=', mapped, 'fields_valid=', fields_valid, &
-         'base_valid=', base_valid, 'brin_valid=', brin_valid, 'lane_base=', lane_base, &
-         'local_idx=', local_idx, 'ib=', ib, 'nd=', nd, 'n1=', n1, 'n2=', n2, &
-         'n12=', n12, 'field_col=', field_col, 'icou=', icou_in, 'brout_base=', brout_base, &
-         'brout_after=', brout_after, 'gogny_increment=', increment, 'brin=', point_brin, &
-         'residual=', residual, 'gamma_g_dir=', gamma_dir, 'gamma_g_exc=', gamma_exc, &
-         'gamma_total=', gamma_total, 'delta_g_dir=', delta_dir, 'coulf_g_dir=', coulf_dir, &
-         'coulf_g_exc=', coulf_exc, 'coul_total=', coul_total, 'coulf_d_dir=', coulf_delta, &
-         'packed_field=', packed_field, 'increment_minus_packed=', increment - packed_field, &
-         'host_brout_mirror=', host_brout, 'host_brin_mirror=', host_brin
-    Call Flush(6)
+    Do iw=lout,lfile
+       Write(iw,*) '[HFB353_GOGNY_FIELD_POINT]', 'iter=', iteration, 'stage=', Trim(stage), &
+            'source=', Trim(source), 'n=', n, 'idx=', idx, 'lane=', Trim(lane), &
+            'branch=', Trim(branch), 'mapped=', mapped, 'fields_valid=', fields_valid, &
+            'base_valid=', base_valid, 'brin_valid=', brin_valid, 'lane_base=', lane_base, &
+            'local_idx=', local_idx, 'ib=', ib, 'nd=', nd, 'n1=', n1, 'n2=', n2, &
+            'n12=', n12, 'field_col=', field_col, 'icou=', icou_in, 'brout_base=', brout_base, &
+            'brout_after=', brout_after, 'gogny_increment=', increment, 'brin=', point_brin, &
+            'residual=', residual, 'gamma_g_dir=', gamma_dir, 'gamma_g_exc=', gamma_exc, &
+            'gamma_total=', gamma_total, 'delta_g_dir=', delta_dir, 'coulf_g_dir=', coulf_dir, &
+            'coulf_g_exc=', coulf_exc, 'coul_total=', coul_total, 'coulf_d_dir=', coulf_delta, &
+            'packed_field=', packed_field, 'increment_minus_packed=', increment - packed_field, &
+            'host_brout_mirror=', host_brout, 'host_brin_mirror=', host_brin
+    End Do
+    Call Flush(lout)
+    Call Flush(lfile)
   End Subroutine hfb353_field_trace_print
   !======================================================================
   !> Print CPU/GPU finite-range field comparison for shadow diagnostics.

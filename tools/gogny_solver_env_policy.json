@@ -154,6 +154,11 @@
       "note": "Default-off preserved stop/xmix/final-row decision trace for Cr50 icou=-4 row-tail localization; not promotion evidence."
     },
     {
+      "pattern": "^HFBTHO_HFB356_BROYDEN_LATCH_TRACE(_START|_END)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off low-perturbation CUDA-side Broyden residual latch for Cr50 icou=-4 residual-trajectory/synchronization localization; not promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB113_SMALL_GOGNY_EXPECT$",
       "status": "rejected-no-go",
       "note": "Small-D1S expect takeover reduced transfers but produced wrong finite-range physics."

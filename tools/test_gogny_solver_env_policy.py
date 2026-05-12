@@ -185,6 +185,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("device_after_gogny_pre_broyden", solver)
         self.assertIn("device_pre_broyden", solver)
         self.assertIn("host_pre_broyden", solver)
+        self.assertIn("Do iw=lout,lfile", solver)
         self.assertIn("gpu_get_vector_segment_d2h(Int(lo_idx - 1", solver)
         self.assertIn("1661", solver)
 
@@ -208,6 +209,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb353_capture_device_vector_points", gogny)
         self.assertIn("gpu_get_vector_segment_d2h(Int(lo_idx - 1", gogny)
         self.assertIn("increment_minus_packed", gogny)
+        self.assertIn("Do iw=lout,lfile", gogny)
         self.assertIn("1661", gogny)
 
     def test_hfb354_broyden_entry_trace_is_low_copy_audit_only(self) -> None:
@@ -238,6 +240,26 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "hfb355_decision_trace_enabled = hfb355_decision_trace_enabled .And. hfb347_stop_trace_supported",
             solver,
         )
+
+    def test_hfb356_broyden_latch_trace_is_low_perturbation_audit_only(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB356_BROYDEN_LATCH_TRACE", kernels)
+        self.assertIn("HFBTHO_HFB356_BROYDEN_LATCH_TRACE_START", kernels)
+        self.assertIn("HFBTHO_HFB356_BROYDEN_LATCH_TRACE_END", kernels)
+        self.assertIn("HFBTHO_HFB356_BROYDEN_LATCH_TRACE", solver)
+        self.assertIn("HFBTHO_HFB356_BROYDEN_LATCH_TRACE_START", solver)
+        self.assertIn("HFBTHO_HFB356_BROYDEN_LATCH_TRACE_END", solver)
+        self.assertIn("[HFB356_BROYDEN_LATCH_SUMMARY]", kernels)
+        self.assertIn("[HFB356_BROYDEN_LATCH_POINT]", kernels)
+        self.assertIn("hfb356_broyden_latch_record", kernels)
+        self.assertIn("gpu_broyden_latch_config", bridge)
+        self.assertIn("gpu_broyden_latch_config", solver)
+        self.assertIn("gpu_broyden_latch_report", bridge)
+        self.assertIn("gpu_broyden_latch_report", solver)
+        self.assertIn("HFBTHO_HFB356_BROYDEN_LATCH_TRACE", policy)
         self.assertIn("gpu_broyden_last_residual", solver)
         self.assertIn("gpu_broyden_last_residual_pair", solver)
 

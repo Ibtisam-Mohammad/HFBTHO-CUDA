@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-355",
-  "updated_utc": "2026-05-12T18:52:00Z",
+  "latest_issue": "HFB-356",
+  "updated_utc": "2026-05-12T18:56:00Z",
+  "latest_hfb356_evidence": {
+    "metadata": "metadata/hfb356_cr50_icou_m4_broyden_latch_trace.json",
+    "classification": "HFB-356 adds a lower-perturbation CUDA-side Broyden residual latch and classifies the Cr50 D1S icou=-4 blocker as near-floor residual-trajectory/determinism sensitive. HFB-108 remains blocked.",
+    "summary": "HFB-356 adds default-off HFBTHO_HFB356_BROYDEN_LATCH_TRACE with START/END controls. The CUDA Broyden update records already-computed max residual metadata and prints one compact end-of-run [HFB356_BROYDEN_LATCH_SUMMARY]/[HFB356_BROYDEN_LATCH_POINT] report, avoiding HFB-355's heavy per-iteration Fortran stop/xmix logging. Build passes with executable sha256 8a90b60e7f63a472d42cf16487dad979e9a8a2179f9e467d013520b2f175fda8; solver-env policy tests pass (18 tests), JSON validation passes, and diff check passes. Current-SHA no-latch Cr50 D1S icou=-4 repeats remain solver-clean, sustained, low-transfer, marker-clean, and row-rejected but vary strongly in row tail: 71/45 (20.1 s, wall 22.07 s, H2D/D2H 0.186/0.049 MiB) and 56/45 (17.2 s, wall 18.08 s, H2D/D2H 0.180/0.049 MiB). The latch-enabled GPU run emits one summary plus three point records at iterations 34-36, remains solver-clean, sustained, low-transfer, and row-rejected (38/45, 10.6 s, wall 11.63 s, H2D/D2H 0.173/0.049 MiB). HFB-108 remains blocked; the next target is a CPU-side compact residual latch/comparison and repeat-controlled earliest max-lane divergence, not stop-policy relaxation, CPU residual substitution, or heavier tracing."
+  },
   "latest_hfb355_evidence": {
     "metadata": "metadata/hfb355_cr50_icou_m4_stop_xmix_decision_trace.json",
     "classification": "HFB-355 excludes stop/xmix/final-row threshold policy as the leading Cr50 D1S icou=-4 repair target, while exposing near-threshold GPU residual-trajectory and trace-perturbation sensitivity. HFB-108 remains blocked because the default anchor remains strict-row rejected.",
@@ -1844,7 +1849,7 @@
     "Treat stream4 queue-all plus greedy balance as the current opt-in large-D1S speed-layer baseline, not a broad default; require fresh current-source validation before CUDA graph, allocation-lifetime, or default-speed promotion issues.",
     "Do not dispatch a publication full-suite promotion campaign while the planner still resolves most cases to fallback-expected tiers or coverage has missing strict Gogny targets.",
     "Do not schedule a speedup/promotion issue from a fallback-boundary, shadow-debug, or rejected capability entry.",
-    "For Cr50 D1S icou=-4, HFB-355 makes the current blocker a residual-trajectory/synchronization split before the stop/xmix/final-row controller; do not pursue stop-policy relaxation, CPU residual substitution, row-emission changes, DSYTRF-only Broyden promotion, or CPU-compatible Broyden debug bridges as publication repairs.",
+    "For Cr50 D1S icou=-4, HFB-356 makes the current blocker a near-floor residual-trajectory/determinism problem before the stop/xmix/final-row controller; do not pursue stop-policy relaxation, CPU residual substitution, row-emission changes, DSYTRF-only Broyden promotion, or CPU-compatible Broyden debug bridges as publication repairs.",
     "Every campaign-runner or campaign-profile HFBTHO environment switch emitted by `tools/gogny_truth_set.py` must be registered in `tools/gogny_env_switch_registry.json`; rejected-no-go switches must not be emitted by runner modes or central profiles.",
     "Every solver-facing HFBTHO environment switch consumed through source env calls/helpers must match `tools/gogny_solver_env_policy.json`; unsafe WEL/blocking probes and rejected no-go switches must stay explicitly labeled.",
     "A candidate default-promotion issue must name the exact capability id, accepted cases, row/final-observable/component gates, residency owner trace, timing baseline, excluded variants, and an update to the HFB-304 default-path regression guard.",

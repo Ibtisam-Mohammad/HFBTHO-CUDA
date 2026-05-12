@@ -529,6 +529,15 @@ Module HFBTHO_GPU
              Real(C_Double), Intent(Out) :: residual, si_value, brout_pre, brin_pre
         End Subroutine gpu_broyden_last_residual_pair
 
+        Subroutine gpu_broyden_latch_report() Bind(C, Name="gpu_broyden_latch_report")
+             Use Iso_C_Binding
+        End Subroutine gpu_broyden_latch_report
+
+        Subroutine gpu_broyden_latch_config(active, start_iter, end_iter) Bind(C, Name="gpu_broyden_latch_config")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: active, start_iter, end_iter
+        End Subroutine gpu_broyden_latch_config
+
         Subroutine gpu_normalize_density(d_ro, d_tau, d_dro, d_dj, d_aka, &
              d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, piu, nghl, offset) Bind(C, Name="gpu_normalize_density")
              Use Iso_C_Binding
