@@ -1,0 +1,216 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-359",
+  "created_utc": "2026-05-12T19:27:33Z",
+  "classification": "Localization-only evidence. HFB-359 rejects selected-lane local-pack and post-Gogny brout production as the iteration-24/26 owner in a lower-perturbation trace, and shows simple CPU-compatible Broyden beta-factorization and normalization hypotheses do not unblock Cr50 D1S icou=-4.",
+  "build": {
+    "command": "touch code/src/hfbtho_solver.f90 && make -C code/src USE_GPU=1 hfbtho_gpu",
+    "status": "passed",
+    "elapsed_sec": 39.62,
+    "executable_sha256": "542f4d45ae7825a5985b301387d946e485388d65966ab15b49de47690b437d5f",
+    "note": "Build reported a clock-skew warning after touching hfbtho_solver.f90, but linked successfully and produced the same current-source executable SHA used by HFB-358."
+  },
+  "validation": {
+    "solver_error_scan": "No FATAL, CUDA, cuSOLVER, NaN/nan, GPU_ERROR, or [GPU_WARN] markers found in HFB-359 solver outputs.",
+    "promotion_status": "All HFB-359 GPU runs remain row-rejected and are diagnostic-only."
+  },
+  "hfb354_broyden_entry_window_24_26": {
+    "env": {
+      "HFBTHO_HFB354_BROYDEN_ENTRY_TRACE": "1",
+      "HFBTHO_HFB354_BROYDEN_ENTRY_TRACE_START": "24",
+      "HFBTHO_HFB354_BROYDEN_ENTRY_TRACE_END": "26",
+      "HFBTHO_HFB354_BROYDEN_ENTRY_TRACE_EXTRA_IDX": "326"
+    },
+    "cpu": {
+      "run_dir": "audit_runs/hfb359_cpu_hfb354_broyden_entry_i24_26_idx326_20260512/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.6,
+      "wall_elapsed_sec": 8.69,
+      "rows": "45/no_reference",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0
+    },
+    "gpu": {
+      "run_dir": "audit_runs/hfb359_gpu_hfb354_broyden_entry_i24_26_idx326_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 18.8,
+      "wall_elapsed_sec": 21.01,
+      "rows": "58/45",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.181,
+      "transfer_d2h_mib": 0.049
+    },
+    "comparison": {
+      "iteration_24_max": {
+        "cpu_idx": 1,
+        "cpu_si": 1.2743868182951701e-08,
+        "gpu_idx": 1,
+        "gpu_si": 1.280870520758981e-08,
+        "si_delta": 6.483702463810914e-11
+      },
+      "iteration_25_max": {
+        "cpu_idx": 1348,
+        "cpu_si": 2.13251816205684e-09,
+        "gpu_idx": 1018,
+        "gpu_si": 2.149635136561301e-09,
+        "si_delta": 1.7116974504460814e-11
+      },
+      "iteration_26_max": {
+        "cpu_idx": 326,
+        "cpu_si": 7.424652892495942e-09,
+        "gpu_idx": 1018,
+        "gpu_si": 2.2754793604917722e-09,
+        "si_delta": -5.14917353200417e-09
+      },
+      "interpretation": "HFB354 is useful but perturbing in this window; it suggested post-Broyden trajectory sensitivity, but must be reconciled against the lower-perturbation HFB349 producer trace before assigning ownership."
+    }
+  },
+  "hfb349_producer_window_24_26": {
+    "env": {
+      "HFBTHO_HFB349_BROUT_BRIN_TRACE": "1",
+      "HFBTHO_HFB349_BROUT_BRIN_TRACE_START": "24",
+      "HFBTHO_HFB349_BROUT_BRIN_TRACE_END": "26",
+      "HFBTHO_HFB349_BROUT_BRIN_TRACE_EXTRA_IDX": "326"
+    },
+    "cpu": {
+      "run_dir": "audit_runs/hfb359_cpu_hfb349_brout_brin_i24_26_idx326_20260512/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.3,
+      "wall_elapsed_sec": 9.39,
+      "rows": "45/no_reference",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0
+    },
+    "gpu": {
+      "run_dir": "audit_runs/hfb359_gpu_hfb349_brout_brin_i24_26_idx326_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.1,
+      "wall_elapsed_sec": 15.4,
+      "rows": "42/45",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.175,
+      "transfer_d2h_mib": 0.049
+    },
+    "selected_lane_worst_abs_deltas": {
+      "iteration_24": {
+        "after_local_pack": 1.107025582314236e-11,
+        "after_gogny_pre_broyden": 1.7365664461976848e-11,
+        "pre_broyden": 1.7365664461976848e-11
+      },
+      "iteration_25": {
+        "after_local_pack": 3.467448550509289e-12,
+        "after_gogny_pre_broyden": 1.9397816686250735e-12,
+        "pre_broyden": 1.9397816686250735e-12
+      },
+      "iteration_26": {
+        "after_local_pack": 5.88329385209363e-12,
+        "after_gogny_pre_broyden": 4.661160346586257e-12,
+        "pre_broyden": 4.661160346586257e-12
+      }
+    },
+    "interpretation": "The lower-perturbation HFB349 trace keeps selected local-pack, post-Gogny, and pre-Broyden brout/brin/residual values aligned to roundoff-scale through iteration 26. This rejects selected same-iteration local-pack or Gogny field production as the leading owner for the HFB358 brin split."
+  },
+  "broyden_numerics_hypothesis_tests": {
+    "dsytrf_only": {
+      "env": {
+        "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF": "1"
+      },
+      "run_dir": "audit_runs/hfb359_gpu_dsytrf_anchor_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 25.6,
+      "wall_elapsed_sec": 28.37,
+      "rows": "75/45",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.188,
+      "transfer_d2h_mib": 0.049,
+      "result": "Rejected as a production fix; CPU-compatible beta factorization alone is slower and remains row-rejected."
+    },
+    "cpu_norm_plus_dsytrf": {
+      "env": {
+        "HFBTHO_READ_WEL_DEVICE_BROYDEN_DEBUG_BRIDGE": "1",
+        "HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NORM": "1",
+        "HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF": "1"
+      },
+      "run_dir": "audit_runs/hfb359_gpu_cpu_norm_dsytrf_anchor_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.4,
+      "wall_elapsed_sec": 15.37,
+      "rows": "41/45",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.174,
+      "transfer_d2h_mib": 0.049,
+      "result": "Diagnostic-only and row-rejected; CPU-compatible history normalization plus DSYTRF is not sufficient."
+    },
+    "cpu_broyden_numerics": {
+      "env": {
+        "HFBTHO_READ_WEL_DEVICE_BROYDEN_DEBUG_BRIDGE": "1",
+        "HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS": "1"
+      },
+      "run_dir": "audit_runs/hfb359_gpu_cpu_numerics_anchor_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.1,
+      "wall_elapsed_sec": 15.4,
+      "rows": "38/45",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.173,
+      "transfer_d2h_mib": 0.049,
+      "result": "Diagnostic-only and row-rejected; full CPU-compatible Broyden numerics do not by themselves recover the strict row tail."
+    }
+  },
+  "fmad_false_hypothesis": {
+    "source_change": "code/src/Makefile CUDA_FLAGS += --fmad=false",
+    "status": "rejected_as_default_fix_unstable_repeat",
+    "first_run": {
+      "run_dir": "audit_runs/hfb359_gpu_fmad_false_default_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+      "executable_sha256": "a2a346dd9335488706a47f8074c00541353fe404287ca4464325f520b8b1c1f1",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 15.0,
+      "rows": "45/45",
+      "row_status": 1,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.176,
+      "transfer_d2h_mib": 0.049,
+      "row_compare": "metadata/hfb359_fmad_false_rows_compare.json reports matching 45-row tail but xmix value differences beginning at row 27 and max xmix delta 0.1."
+    },
+    "repeat_run": {
+      "run_dir": "audit_runs/hfb359_gpu_fmad_false_repeat_20260512/gpu-audit/cr50_d1s_n08_icou_m4",
+      "executable_sha256": "a2a346dd9335488706a47f8074c00541353fe404287ca4464325f520b8b1c1f1",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.8,
+      "wall_elapsed_sec": 14.85,
+      "rows": "38/45",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.173,
+      "transfer_d2h_mib": 0.049
+    },
+    "interpretation": "--fmad=false is numerically relevant but not stable enough to become the default. It may still guide a narrower kernel-level FMA/reduction audit."
+  },
+  "conclusion": "The current strongest evidence is that selected same-iteration brout production is not the HFB358 split owner, simple Broyden beta/norm/CPU-numerics substitutions do not repair the strict rows, and global --fmad=false is an unstable default candidate. The next owner search should target non-selected max lanes and scalar feedback entering Broyden/stop around iterations 24-26, especially lanes 1018 and 1348, plus lambda/particle-number feedback, rather than changing row policy or enabling CPU Broyden fallback.",
+  "next_steps": [
+    "Add or reuse a compact multi-lane Broyden/max-lane trace that includes selected lanes 1, 326, 328, 1096, 1334, 1661 and dynamic max lanes 1018 and 1348 without full-vector history output.",
+    "Trace lambda/particle-number scalar feedback around iterations 24-26 because CPU/GPU selected brout agrees while max-lane and post-Broyden trajectory still diverge.",
+    "Audit FMA-sensitive kernels narrowly instead of committing global --fmad=false; the first run reached 45/45 rows but the repeat returned to 38/45.",
+    "Do not promote DSYTRF, CPU-normalization, or CPU-numerics debug bridges as residency repairs; all remain row-rejected."
+  ],
+  "promotion_status": {
+    "hfb108_unblocked": false,
+    "publication_promotable": false,
+    "reason": "All HFB-359 GPU evidence remains strict-row rejected and diagnostic-only."
+  }
+}

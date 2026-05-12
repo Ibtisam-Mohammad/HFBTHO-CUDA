@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-358",
-  "updated_utc": "2026-05-12T19:16:39Z",
+  "latest_issue": "HFB-359",
+  "updated_utc": "2026-05-12T19:27:33Z",
+  "latest_hfb359_evidence": {
+    "metadata": "metadata/hfb359_cr50_icou_m4_broyden_producer_hypotheses.json",
+    "classification": "HFB-359 rejects selected-lane local-pack/post-Gogny brout production and simple Broyden beta/norm/CPU-numerics substitutions as Cr50 D1S icou=-4 row-tail fixes. HFB-108 remains blocked.",
+    "summary": "HFB-359 uses current-source executable sha256 542f4d45ae7825a5985b301387d946e485388d65966ab15b49de47690b437d5f after a 39.62 s rebuild. HFB354 Broyden-entry tracing over iterations 24-26 is solver-clean but perturbing (CPU 45 rows, 6.6 s, wall 8.69 s; GPU sustained 58/45, 18.8 s, wall 21.01 s, H2D/D2H 0.181/0.049 MiB) and shows max-lane trajectory sensitivity by iteration 26. The lower-perturbation HFB349 producer trace over the same window is cleaner (CPU 45 rows, 6.3 s, wall 9.39 s; GPU sustained 42/45, 13.1 s, wall 15.40 s, H2D/D2H 0.175/0.049 MiB) and keeps selected local-pack, post-Gogny, and pre-Broyden brout/brin/residual aligned to roundoff scale: worst selected pre-Broyden deltas are 1.74e-11 at iteration 24, 1.94e-12 at iteration 25, and 4.66e-12 at iteration 26. This rejects selected same-iteration brout production as the owner of the HFB358 brin split. Broyden numerics probes are all row-rejected: DSYTRF-only 75/45 (25.6 s, wall 28.37 s), CPU-norm plus DSYTRF 41/45 (12.4 s, wall 15.37 s), and CPU-compatible Broyden numerics 38/45 (12.1 s, wall 15.40 s). A global --fmad=false build is numerically relevant but unstable: one run reached 45/45 with matching row tail but xmix value differences, while a repeat returned to 38/45, so it is rejected as a default fix. Solver-output fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean. HFB-108 remains blocked; next work should trace non-selected max lanes 1018/1348, scalar feedback, and narrow FMA-sensitive kernels around iterations 24-26, not promote CPU debug bridges, global --fmad=false, or row relaxation."
+  },
   "latest_hfb358_evidence": {
     "metadata": "metadata/hfb358_cr50_icou_m4_brin_handoff_trace.json",
     "classification": "HFB-358 excludes brin publication/consumption handoff corruption as the Cr50 D1S icou=-4 row-tail owner and moves the selected-lane split back to iterations 25-26 while xmix is still matched. HFB-108 remains blocked.",

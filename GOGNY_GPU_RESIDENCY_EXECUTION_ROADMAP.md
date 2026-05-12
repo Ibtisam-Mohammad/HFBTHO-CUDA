@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-12 19:16 UTC
+Last updated: 2026-05-12 19:27 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-358 working tree after `047d4f3`
+Current commit: HFB-359 working tree after `e52576b`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -137,14 +137,17 @@ row/stop policy relaxation.
 
 Immediate next milestone:
 
-- HFB-358 has started localizing the iteration-34 residual-trajectory split.
-  The brin seed handoff from iteration `33` post-Broyden to iteration `34`
-  pre-HFBdiag is coherent inside each run, but CPU/GPU brin seeds entering
-  iteration `34` already differ by up to `3.694749751e-08` in the
-  current-source HFB350-only smoke. Wider HFB350 windows move the first
-  selected pre-HFBdiag brin split back to iteration `25` (`idx=1`,
-  `2.771116669e-12`) and show sharp growth at iteration `26` (`idx=1661`,
-  `4.485656291e-10`) while CPU/GPU `xmix` still matches.
+- HFB-359 rejects selected same-iteration local-pack/post-Gogny brout
+  production in the iteration `24-26` window: the lower-perturbation HFB349
+  trace keeps selected pre-Broyden residuals aligned to about `1e-12` through
+  iteration `26`. HFB354 remains useful but perturbing in this window.
+- Simple Broyden compatibility toggles are not sufficient: DSYTRF-only,
+  CPU-normalization plus DSYTRF, and full CPU-compatible Broyden numerics all
+  remain strict-row rejected. Do not promote those debug bridges as residency
+  repairs.
+- The next trace must include the non-selected max lanes that appear in the
+  HFB354 window (`1018` and `1348`) plus selected lanes and scalar feedback
+  around iterations `24-26`.
 - Repair the first confirmed owner only after the split is observed at its
   producer. Do not relax rows, substitute CPU residuals, force CPU-owned
   Broyden, or add a nucleus-specific Cr50 branch.
@@ -196,8 +199,10 @@ Immediate next milestone:
 - [x] HFB-358: localize the residual trajectory split earlier than iteration
   `33`; same-run brin handoff from `33` post-Broyden to `34` pre-HFBdiag is
   now excluded as stale-copy causality.
-- [ ] HFB-359: trace the iteration `24/25` residual producer and Broyden-history
+- [x] HFB-359: trace the iteration `24/25` residual producer and Broyden-history
   transaction with compact preserved-output telemetry.
+- [ ] HFB-360: trace dynamic max lanes `1018/1348` and scalar feedback around
+  iterations `24-26` without full-vector history output.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
@@ -412,6 +417,39 @@ HFB-358 result:
   next-iteration HFBdiag consumption is excluded. The next owner search is the
   iteration `24/25` residual producer and Broyden-history transaction, not stop
   policy, row-count relaxation, CPU residual substitution, or a Cr50 branch.
+
+HFB-359 result:
+
+- Rebuilt current source in `39.62 s`; executable sha
+  `542f4d45ae7825a5985b301387d946e485388d65966ab15b49de47690b437d5f`.
+- HFB354 Broyden-entry trace over iterations `24-26` is solver-clean but
+  perturbing: CPU `45` rows (`6.6 s`, wall `8.69 s`, zero transfer); GPU
+  sustained but row-rejected (`58/45`, `18.8 s`, wall `21.01 s`, H2D/D2H
+  `0.181/0.049 MiB`). It shows max-lane sensitivity by iteration `26`
+  (`CPU idx=326`, `si=7.424652892e-09`; `GPU idx=1018`,
+  `si=2.275479360e-09`).
+- HFB349 producer-stage trace over the same window is lower perturbation and
+  rejects selected same-iteration brout ownership: CPU `45` rows (`6.3 s`,
+  wall `9.39 s`, zero transfer); GPU sustained but row-rejected (`42/45`,
+  `13.1 s`, wall `15.40 s`, H2D/D2H `0.175/0.049 MiB`). Worst selected
+  pre-Broyden brout/brin/residual deltas are `1.736566446e-11` at iteration
+  `24`, `1.939781669e-12` at iteration `25`, and `4.661160347e-12` at
+  iteration `26`.
+- Broyden-numerics hypotheses were tested without trace markers: DSYTRF-only
+  is solver-clean but worse (`75/45`, `25.6 s`, wall `28.37 s`); CPU-norm plus
+  DSYTRF remains rejected (`41/45`, `12.4 s`, wall `15.37 s`); full
+  CPU-compatible Broyden numerics also remains rejected (`38/45`, `12.1 s`,
+  wall `15.40 s`). These are diagnostic-only and not residency repairs.
+- A global CUDA `--fmad=false` build is numerically relevant but unstable and
+  rejected as a default fix. The first run with executable sha
+  `a2a346dd9335488706a47f8074c00541353fe404287ca4464325f520b8b1c1f1`
+  reached `45/45` rows but still had strict value mismatches beginning at row
+  `27` in `xmix`; the repeat returned to `38/45`. Use this only as a signal
+  for a narrow FMA/reduction audit.
+- Interpretation: selected local-pack/Gogny brout production is not the current
+  owner, and simple Broyden beta/norm/CPU-numerics substitutions do not repair
+  strict rows. The next target is dynamic max-lane and scalar feedback
+  ownership around iterations `24-26`, especially lanes `1018` and `1348`.
 
 ## Code Ownership Map
 
