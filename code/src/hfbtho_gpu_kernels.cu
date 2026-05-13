@@ -62,6 +62,9 @@ cublasHandle_t cublasH = NULL;  // Added for linear mixing
 double *d_work_cached = NULL;
 size_t d_work_size_cached = 0;
 int *d_info_cached = NULL;
+static int* d_vector_points_indices_cached = NULL;
+static double* d_vector_points_values_cached = NULL;
+static int vector_points_capacity_cached = 0;
 void gpu_hfbdiag_scratch_finalize();
 void gpu_reductions_scratch_finalize();
 void gpu_gogny_kernel_scratch_finalize();
@@ -161,6 +164,18 @@ void gpu_get_vector_segment_d2h(int offset, int nvals, double* d_ptr, double* h_
     CHECK_CUDA(cudaMemcpy(h_ptr, d_ptr + offset, size, cudaMemcpyDeviceToHost));
 }
 
+static void free_vector_points_gather_cache() {
+    if (d_vector_points_indices_cached != NULL) {
+        cudaFree(d_vector_points_indices_cached);
+        d_vector_points_indices_cached = NULL;
+    }
+    if (d_vector_points_values_cached != NULL) {
+        cudaFree(d_vector_points_values_cached);
+        d_vector_points_values_cached = NULL;
+    }
+    vector_points_capacity_cached = 0;
+}
+
 __global__ void k_gather_vector_points(const double* d_ptr, const int* d_indices0,
                                        double* d_out, int npts) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
@@ -172,23 +187,26 @@ __global__ void k_gather_vector_points(const double* d_ptr, const int* d_indices
 void gpu_get_vector_points_d2h(int npts, const int* h_indices0, double* d_ptr, double* h_ptr) {
     if (npts <= 0 || d_ptr == NULL || h_ptr == NULL || h_indices0 == NULL) return;
 
-    int* d_indices0 = NULL;
-    double* d_out = NULL;
     size_t index_bytes = (size_t)npts * sizeof(int);
     size_t value_bytes = (size_t)npts * sizeof(double);
 
-    CHECK_CUDA(cudaMalloc((void**)&d_indices0, index_bytes));
-    CHECK_CUDA(cudaMalloc((void**)&d_out, value_bytes));
-    CHECK_CUDA(cudaMemcpy(d_indices0, h_indices0, index_bytes, cudaMemcpyHostToDevice));
+    if (vector_points_capacity_cached < npts || d_vector_points_indices_cached == NULL ||
+        d_vector_points_values_cached == NULL) {
+        free_vector_points_gather_cache();
+        CHECK_CUDA(cudaMalloc((void**)&d_vector_points_indices_cached, index_bytes));
+        CHECK_CUDA(cudaMalloc((void**)&d_vector_points_values_cached, value_bytes));
+        vector_points_capacity_cached = npts;
+    }
+    if (d_vector_points_indices_cached == NULL || d_vector_points_values_cached == NULL) return;
+
+    CHECK_CUDA(cudaMemcpy(d_vector_points_indices_cached, h_indices0, index_bytes, cudaMemcpyHostToDevice));
 
     int threads = 128;
     int blocks = (npts + threads - 1) / threads;
-    k_gather_vector_points<<<blocks, threads>>>(d_ptr, d_indices0, d_out, npts);
+    k_gather_vector_points<<<blocks, threads>>>(d_ptr, d_vector_points_indices_cached,
+                                                d_vector_points_values_cached, npts);
     CHECK_CUDA(cudaGetLastError());
-    CHECK_CUDA(cudaMemcpy(h_ptr, d_out, value_bytes, cudaMemcpyDeviceToHost));
-
-    CHECK_CUDA(cudaFree(d_out));
-    CHECK_CUDA(cudaFree(d_indices0));
+    CHECK_CUDA(cudaMemcpy(h_ptr, d_vector_points_values_cached, value_bytes, cudaMemcpyDeviceToHost));
 }
 
 __global__ void k_matrix_column_stats(const double* d_ptr, int rows, int ld, int col0, double* d_stats) {
@@ -2174,6 +2192,7 @@ static int ensure_gogny_force_cache(
 }
 
 void gpu_gogny_kernel_scratch_finalize() {
+    free_vector_points_gather_cache();
     free_gogny_force_cache();
     free_gogny_phase2_compact_cache();
     free_gogny_phase_timing_events();

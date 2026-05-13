@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-393",
+  "updated_utc": "2026-05-13T14:02:00Z",
+  "classification": "cached-selected-point-gather-scratch",
+  "question": "Can the new HFB-349 selected-point gather avoid cudaMalloc/cudaFree inside each default-off diagnostic trace call?",
+  "answer": "Yes. The selected-point gather now caches its small device index/value scratch buffers and frees them through the existing GPU solver scratch finalizer. This removes per-call allocation/free synchronization from the active-lane diagnostic path without changing production physics or solver ownership.",
+  "source_change": {
+    "status": "accepted-diagnostic-residency-improvement",
+    "files": [
+      "code/src/hfbtho_gpu_kernels.cu"
+    ],
+    "summary": "Add cached d_vector_points_indices_cached and d_vector_points_values_cached buffers for gpu_get_vector_points_d2h. The cache grows when needed and is released by gpu_gogny_kernel_scratch_finalize()."
+  },
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "wall_sec": 57.61,
+    "user_sec": 52.09,
+    "system_sec": 2.49,
+    "max_rss_kb": 619736,
+    "status": "pass",
+    "warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "static_validation": {
+    "git_diff_check": "pass",
+    "solver_env_policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "pass",
+      "tests": 27
+    }
+  },
+  "runtime_validation": {
+    "cached_gather_smoke": {
+      "command": "env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 HFBTHO_HFB314_TIMING_PROFILE=1 HFBTHO_HFB349_BROUT_BRIN_TRACE=1 HFBTHO_HFB349_BROUT_BRIN_TRACE_START=35 HFBTHO_HFB349_BROUT_BRIN_TRACE_END=35 python tools/gpu_serial_run.py --name hfb393-hfb349-cached-gather-gpu-smoke -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb392_hfb349_cpu_cr50_icoum4_i35_i36_20260513/cpu-gogny --output-root audit_runs/hfb393_hfb349_cached_gather_gpu_smoke_20260513 --timeout-sec 600 --sample-interval 1",
+      "root": "audit_runs/hfb393_hfb349_cached_gather_gpu_smoke_20260513",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 18.7,
+      "energy": -441.183150,
+      "rows": "64/45",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.4,
+      "gpu_mean_util_pct": 62.3,
+      "gpu_max_util_pct": 74,
+      "gpu_mem_max_mib": 3584,
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 0.049,
+      "hfb349_records": 15,
+      "hfb349_stages": [
+        "device_after_local_pack",
+        "device_after_gogny_pre_broyden",
+        "device_pre_broyden"
+      ],
+      "fatal_marker_scan": "clean"
+    }
+  },
+  "physics_scope": {
+    "changes_physics": false,
+    "changes_production_path": false,
+    "changes_hfb108_status": false,
+    "note": "The row count remains run-sensitive and rejected, as expected for this diagnostic trace. HFB-393 is a trace-residency/perturbation-control fix, not a strict-row repair."
+  },
+  "decision": {
+    "status": "accepted-diagnostic-residency-progress",
+    "promotion": "no-default-promotion",
+    "hfb108_impact": "still-blocked",
+    "next_required_step": "Continue with compact active-lane producer/seed feedback tracing using selected-point/scalar reductions, then repair the first real producer owner."
+  }
+}

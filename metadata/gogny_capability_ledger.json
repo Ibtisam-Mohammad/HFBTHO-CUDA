@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-392",
-  "updated_utc": "2026-05-13T13:58:00Z",
+  "latest_issue": "HFB-393",
+  "updated_utc": "2026-05-13T14:02:00Z",
+  "latest_hfb393_evidence": {
+    "metadata": "metadata/hfb393_hfb349_gather_scratch_cache.json",
+    "classification": "HFB-393 removes per-call cudaMalloc/cudaFree synchronization from the default-off HFB-349 selected-point gather by caching its small device scratch buffers.",
+    "summary": "HFB-393 changes code/src/hfbtho_gpu_kernels.cu so gpu_get_vector_points_d2h reuses cached device index/value buffers and releases them from gpu_gogny_kernel_scratch_finalize(). A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 57.61 s with only known CUDA unused-variable warnings, git diff --check passes, and python3 tools/test_gogny_solver_env_policy.py passes 27 tests. A Cr50 D1S icou=-4 cached-gather GPU smoke with HFB-349 tracing emits 15 device records across device_after_local_pack, device_after_gogny_pre_broyden, and device_pre_broyden, stays solver-clean and sustained, and remains low-transfer (18.7 s, rows 64/45, energy -441.183150, H2D/D2H 0.158/0.049 MiB). Fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean. This is diagnostic residency/perturbation-control progress only; it does not change production physics, strict-row behavior, or HFB-108 promotion status."
+  },
   "latest_hfb392_evidence": {
     "metadata": "metadata/hfb392_hfb349_selected_point_gather.json",
     "classification": "HFB-392 lowers the perturbation and D2H footprint of the default-off HFB-349 brout/brin device trace by gathering only selected vector points instead of copying the full selected-lane window.",

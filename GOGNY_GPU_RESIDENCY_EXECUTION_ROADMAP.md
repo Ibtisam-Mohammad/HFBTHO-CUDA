@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 13:58 UTC
+Last updated: 2026-05-13 14:02 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-392 working tree after `753d35b`
+Current commit: HFB-393 working tree after `02ccd2c`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -709,6 +709,15 @@ near-floor physics blocker: at iteration `36`, lane `1`, CPU residual is
 `-1.088e-08` while GPU residual is `+1.518e-08`. This improves diagnostic
 residency and perturbation control; it does not promote HFB-108.
 
+HFB-393 completes that selected-point gather cleanup by caching the small device
+index/value scratch buffers and freeing them through `gpu_gogny_kernel_scratch_finalize()`.
+A fresh GPU build passed in `57.61 s`, policy tests pass, and a Cr50 D1S
+`icou=-4` HFB-349 smoke emits `15` device records over the three expected stages.
+The run is solver-clean, sustained, low-transfer (`18.7 s`, `64/45` rows,
+`0.158/0.049 MiB`), and fatal-marker clean. This removes diagnostic
+`cudaMalloc/cudaFree` synchronization; it does not change production physics or
+strict-row status.
+
 Immediate next milestone:
 
 - HFB-392 keeps the next target on compact active-lane producer/seed feedback,
@@ -918,6 +927,8 @@ Immediate next milestone:
   resident field refreshes.
 - [x] HFB-392: replace HFB-349 selected-window device copies with selected-point
   gathers for lower-perturbation active-lane diagnostics.
+- [x] HFB-393: cache HFB-349 selected-point gather scratch buffers to remove
+  per-trace allocation/free synchronization.
 - [ ] Trace active-lane producer/seed feedback with selected-point/scalar
   telemetry over the earliest common split window, including dynamic max lanes.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
