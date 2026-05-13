@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 19:50 UTC
+Last updated: 2026-05-13 20:00 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-433 working tree after `e15b9d3`
+Current commit: HFB-434 working tree after `da21929`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1480,6 +1480,12 @@ Immediate next milestone:
   handoff on device for the guarded D1S resident path; Cr50 T=1.5 and Ca48
   T=0.5 remain strict-row clean, Cr50 T=3.0 preserves the accepted `29/30`
   row-status boundary, and guarded D2H falls to `0.000 MiB`.
+- [x] HFB-434: promote the guarded finite-temperature D1S no-Coulomb resident
+  chain to default behavior while keeping `HFBTHO_THERMAL_HFBDIAG_GPU`,
+  `HFBTHO_THERMAL_DEVICE_FT`, and `HFBTHO_THERMAL_DEVICE_ALAMBDA` as opt-out
+  boundaries. Default no-env Cr50 T=1.5 and Ca48 T=0.5 are strict-row clean,
+  Cr50 T=3.0 preserves the accepted `29/30` row-status boundary, and all three
+  default checks stay at `D2H=0.000 MiB`.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
@@ -1497,7 +1503,13 @@ Immediate next milestone:
 - [ ] Generalize to `icou=-5,-3,-2,-1`.
 - [ ] Revisit and validate `icou=1`.
 - [ ] Generalize force-family handling for `D1`, `D1p`, `D1N`, and `READ`.
-- [ ] Promote finite-temperature only after thermal loop ownership is resident.
+- [x] Promote the narrow even-even D1S no-Coulomb finite-temperature resident
+  slice after Cr50 T=1.5, Ca48 weak-pairing T=0.5, and Cr50 T=3.0 default
+  checks.
+- [ ] Broaden finite-temperature promotion beyond the current even-even D1S
+  no-Coulomb slice only after the same residency/correctness proof exists for
+  Coulomb, constraints, blocking, projection-like paths, and other force
+  families.
 - [ ] Promote blocking only after selected-state feedback is resident and
   deterministic.
 - [ ] Promote constraints/projection/THO/fission only after their hot-loop
@@ -1764,9 +1776,11 @@ Checklist:
 - [x] Remove the final-reporting density mirror for the same guarded Cr50 D1S
   finite-temperature slice by allowing final expectation ownership to use the
   same device reductions.
-- [ ] Promote only after broader finite-temperature references cover T=3.0,
-  weak-pairing, and non-Cr nuclei; the current source change remains a guarded
-  validation opt-in.
+- [x] Promote the guarded D1S/no-Coulomb finite-temperature slice after
+  references cover T=3.0, weak-pairing, and non-Cr nuclei.
+- [ ] Keep constrained, Coulomb, blocking, projection-like, and non-D1S
+  finite-temperature cases unpromoted until their CPU semantics and residency
+  gates are proven.
 
 Evidence:
 
@@ -1851,6 +1865,21 @@ Evidence:
   exact energy, H2D/D2H `0.117/0.532 MiB`, with
   `D2H:hfbdiag.pn_eval:0.491 MiB/3315x` and one
   `D2H:gamdel.brout_no_mixing` transfer still present.
+- HFB-434 guarded thermal default promotion: `HFBTHO_THERMAL_HFBDIAG_GPU`,
+  `HFBTHO_THERMAL_DEVICE_FT`, and `HFBTHO_THERMAL_DEVICE_ALAMBDA` now default
+  to enabled, but solver activation remains restricted to finite-temperature
+  even-even D1S no-Coulomb runs without constraints, WEL, blocking, or
+  projection-like runtime. Default no-env Cr50 D1S T=1.5 is strict `31/31`,
+  exact energy `-538.912328`, elapsed `6.0 s`, GPU sustained, H2D/D2H
+  `0.117/0.000 MiB`; default no-env Ca48 weak-pairing T=0.5 is strict
+  `34/34`, exact energy `-495.609384`, elapsed `7.5 s`, H2D/D2H
+  `0.117/0.000 MiB`; default no-env Cr50 T=3.0 is exact energy
+  `-515.114182`, `29/30` rows with row-status pass, elapsed `5.4 s`, H2D/D2H
+  `0.117/0.000 MiB`. Explicit opt-out with
+  `HFBTHO_THERMAL_DEVICE_ALAMBDA=0` remains strict `31/31`, exact energy,
+  H2D/D2H `0.117/0.532 MiB`, with `D2H:hfbdiag.pn_eval:0.491 MiB/3315x` and
+  one `D2H:gamdel.brout_no_mixing` transfer, confirming the CPU scalar
+  boundary is still available.
 - HFB-427 broader thermal smoke: Cr50 D1S T=3.0, solver-clean, energy
   `-515.114182`, elapsed `7.2 s`, GPU sustained, H2D/D2H `0.187/0.737 MiB`;
   no CPU reference rows were available in the current reference root, so this
@@ -1867,11 +1896,13 @@ issue; it was caused by leaving local field/pack and Broyden consumers
 CPU-owned. HFB-432 removes the packed `hfbdiag.pn_eval` hot-loop D2H and
 computes the thermal scalar/ALambda transaction from resident device metadata.
 HFB-433 then removes the final `gamdel.brout_no_mixing` D2H by keeping the
-tail handoff device-owned. Remaining work is broad finite-temperature
-validation, eliminating the first-iteration `gamdel.brin_cpu_mix` seed upload
-or proving it is a legitimate initialization boundary, and deciding whether the
-Cr50 T=3.0 `29/30` row boundary is an acceptable strict policy match or still
-needs producer-level repair.
+tail handoff device-owned. HFB-434 makes this already-guarded chain the default
+for its validated physics slice while preserving explicit opt-out. Remaining
+work is eliminating the first-iteration `gamdel.brin_cpu_mix` seed upload or
+proving it is a legitimate initialization boundary, deciding whether the Cr50
+T=3.0 `29/30` row boundary is an acceptable strict policy match or still needs
+producer-level repair, and broadening finite-temperature residency beyond the
+current D1S no-Coulomb even-even slice.
 
 | Transaction | Primary files | What to check |
 |---|---|---|

@@ -10,6 +10,7 @@
     "rejected-no-go": "Classified no-go or obsolete experiment that central campaigns must not emit.",
     "promoted-branch-limited": "Part of the HFB-302/HFB-303 small-D1S icou=2 promoted branch-limited chain.",
     "promoted-large-limited": "Part of the HFB-309 large even-even D1S no-Coulomb promoted branch-limited chain.",
+    "promoted-thermal-d1s-limited": "Default-enabled only inside the guarded finite-temperature even-even D1S no-Coulomb resident path.",
     "golden-diagnostic": "Golden-output or metadata-shadow diagnostic switch."
   },
   "patterns": [
@@ -70,18 +71,18 @@
     },
     {
       "pattern": "^HFBTHO_THERMAL_HFBDIAG_GPU$",
-      "status": "validation-opt-in",
-      "note": "Default-off finite-temperature HFBdiag GPU validation control; CPU thermal occupations and ALambda remain authoritative until separately promoted."
+      "status": "promoted-thermal-d1s-limited",
+      "note": "Default-enabled but guarded to finite-temperature even-even D1S no-Coulomb residency; the env remains an opt-out/override boundary."
     },
     {
       "pattern": "^HFBTHO_THERMAL_DEVICE_FT$",
-      "status": "validation-opt-in",
-      "note": "Default-off finite-temperature device occupation reconstruction candidate; removes fT H2D but remains validation-only until row/tail trajectory is classified."
+      "status": "promoted-thermal-d1s-limited",
+      "note": "Default-enabled only when the guarded thermal D1S resident HFBdiag path is active; reconstructs fT on device from resident metadata."
     },
     {
       "pattern": "^HFBTHO_THERMAL_DEVICE_ALAMBDA$",
-      "status": "validation-opt-in",
-      "note": "Default-off finite-temperature device ALambda/scalar metadata candidate; removes hfbdiag pn/eval D2H only when paired with device fT and resident thermal metadata."
+      "status": "promoted-thermal-d1s-limited",
+      "note": "Default-enabled only when paired with guarded thermal D1S device fT and resident metadata; env opt-out restores the CPU scalar boundary."
     },
     {
       "pattern": "^HFBTHO_THERMAL_DEVICE_FT_TRACE$",

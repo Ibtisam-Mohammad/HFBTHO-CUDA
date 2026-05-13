@@ -1,0 +1,131 @@
+{
+  "id": "HFB-434",
+  "title": "Promote guarded finite-temperature D1S no-Coulomb resident path to default behavior",
+  "date_utc": "2026-05-13",
+  "source_change": "HFBTHO_THERMAL_HFBDIAG_GPU, HFBTHO_THERMAL_DEVICE_FT, and HFBTHO_THERMAL_DEVICE_ALAMBDA now default to enabled. Solver activation is tightened so the default path is restricted to finite-temperature even-even D1S no-Coulomb runs without constraints, WEL/restart feedback, blocking, or projection-like runtime. The environment variables remain effective opt-out boundaries.",
+  "physics_finding": "The HFB-431 through HFB-433 resident thermal chain is stable enough to become default for the narrow validated D1S no-Coulomb finite-temperature slice. Default no-env runs reproduce CPU final energies and accepted row physics while preserving zero D2H in the guarded resident loop. Explicit ALambda opt-out restores the CPU scalar/metadata boundary, proving the promotion is reversible.",
+  "default_behavior": "changed for the validated finite-temperature D1S no-Coulomb slice only. Constrained, Coulomb, WEL, blocking, projection-like, and non-D1S finite-temperature cases remain outside the default resident activation predicates.",
+  "build": {
+    "command": "make USE_GPU=1 hfbtho_gpu -B",
+    "status": "passed",
+    "note": "Build passed with only pre-existing CUDA unused-variable warnings."
+  },
+  "tests": [
+    {
+      "name": "gogny_solver_env_policy",
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "passed",
+      "tests": 56
+    }
+  ],
+  "validation": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb434_thermal_default_cr50_temp_t15_20260513",
+      "reference_root": "audit_runs/hfb11_d1s_temp_cpu_20260430/cpu-gogny",
+      "thermal_env_overrides": {},
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.0,
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "rows": "31/31",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "h2d_mib": 0.117,
+      "d2h_mib": 0.0,
+      "env_evidence": "env_delta contains audit/residency/rkak controls only; no HFBTHO_THERMAL_* override was set",
+      "top_transfer_1": "H2D:gamdel.brin_cpu_mix:0.041MiB/1x"
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb434_thermal_default_ca48_temp_t05_20260513",
+      "reference_root": "audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny",
+      "thermal_env_overrides": {},
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.5,
+      "energy": -495.609384,
+      "reference_energy": -495.609384,
+      "energy_diff": 0.0,
+      "rows": "34/34",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "h2d_mib": 0.117,
+      "d2h_mib": 0.0
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb434_thermal_default_cr50_temp_t30_20260513",
+      "reference_root": "audit_runs/hfb89_high_temp_cpu_20260502/cpu-gogny",
+      "thermal_env_overrides": {},
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.4,
+      "energy": -515.114182,
+      "reference_energy": -515.114182,
+      "energy_diff": 0.0,
+      "rows": "29/30",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "h2d_mib": 0.117,
+      "d2h_mib": 0.0,
+      "classification": "preserves the pre-existing high-temperature row-status boundary under default activation"
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb434_thermal_default_alambda_optout_cr50_temp_t15_20260513",
+      "reference_root": "audit_runs/hfb11_d1s_temp_cpu_20260430/cpu-gogny",
+      "thermal_env_overrides": {
+        "HFBTHO_THERMAL_DEVICE_ALAMBDA": "0"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.0,
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "rows": "31/31",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.117,
+      "d2h_mib": 0.532,
+      "top_transfers": [
+        "D2H:hfbdiag.pn_eval:0.491MiB/3315x",
+        "H2D:gamdel.brin_cpu_mix:0.041MiB/1x",
+        "D2H:gamdel.brout_no_mixing:0.041MiB/1x"
+      ],
+      "classification": "opt-out regression; confirms the CPU scalar boundary is preserved when ALambda default promotion is disabled"
+    }
+  ],
+  "fatal_marker_scan": {
+    "status": "clean",
+    "patterns": [
+      "CUDA",
+      "GPU_ERROR",
+      "fatal",
+      "NaN",
+      "nan",
+      "STOP:"
+    ],
+    "checked_roots": [
+      "audit_runs/hfb434_thermal_default_cr50_temp_t15_20260513",
+      "audit_runs/hfb434_thermal_default_ca48_temp_t05_20260513",
+      "audit_runs/hfb434_thermal_default_cr50_temp_t30_20260513",
+      "audit_runs/hfb434_thermal_default_alambda_optout_cr50_temp_t15_20260513"
+    ]
+  },
+  "remaining_blockers": [
+    "Classify or eliminate the first-iteration gamdel.brin_cpu_mix H2D seed boundary from CPU Woods-Saxon initialization.",
+    "Decide whether the Cr50 T=3.0 29/30 row-status boundary is publication-promotable or requires producer-level repair.",
+    "Do not broaden this default beyond D1S no-Coulomb even-even finite-temperature runs until Coulomb, constraints, blocking, projection-like paths, and force-family variants have equivalent CPU/GPU evidence."
+  ]
+}

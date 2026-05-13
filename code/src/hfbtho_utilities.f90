@@ -1059,7 +1059,7 @@ Contains
   !=======================================================================
   Subroutine init_thermal_hfbdiag_gpu()
     If(thermal_hfbdiag_gpu_initialized) Return
-    thermal_hfbdiag_gpu_enabled = .False.
+    thermal_hfbdiag_gpu_enabled = .True.
     Call load_rkak_golden_logical_env('HFBTHO_THERMAL_HFBDIAG_GPU', thermal_hfbdiag_gpu_enabled)
     thermal_hfbdiag_gpu_initialized = .True.
   End Subroutine init_thermal_hfbdiag_gpu
@@ -1075,7 +1075,7 @@ Contains
   !=======================================================================
   Subroutine init_thermal_device_ft()
     If(thermal_device_ft_initialized) Return
-    thermal_device_ft_enabled = .False.
+    thermal_device_ft_enabled = .True.
     Call load_rkak_golden_logical_env('HFBTHO_THERMAL_DEVICE_FT', thermal_device_ft_enabled)
     thermal_device_ft_initialized = .True.
   End Subroutine init_thermal_device_ft
@@ -1091,7 +1091,7 @@ Contains
   !=======================================================================
   Subroutine init_thermal_device_alambda()
     If(thermal_device_alambda_initialized) Return
-    thermal_device_alambda_enabled = .False.
+    thermal_device_alambda_enabled = .True.
     Call load_rkak_golden_logical_env('HFBTHO_THERMAL_DEVICE_ALAMBDA', thermal_device_alambda_enabled)
     thermal_device_alambda_initialized = .True.
   End Subroutine init_thermal_device_alambda

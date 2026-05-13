@@ -1427,7 +1427,7 @@ Contains
                        mini,maxi,iiter,ass,del,frdel,bbroyden,si,xmix,bet,etot,varmas,rms,ept,frept,alast, &
                        wct_gogny,iter_fail,iter_fail_max,ierror_flag,ierror_info,epsi,siold,xmax,kindhfb,ala, &
                        itass,itmin,itmax,brin,brout,nhhdim4,lambdaMax,neck_constraints,Main_State, &
-                       switch_on_temperature,wel_file_read_attempted,nkblo_INI,PNP_is_on,AMP_is_on,icou, &
+                       switch_on_temperature,wel_file_read_attempted,nkblo_INI,PNP_is_on,AMP_is_on,icou,skyrme, &
                        inner,keyblo,blo123d,blok1k2d,sumnz,eqpmin,klmax
 
 
@@ -2205,7 +2205,8 @@ Contains
        !-------------------------------------------------
 #if(USE_GPU==1)
 	       If(hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. &
-             ((.Not. switch_on_temperature) .Or. thermal_hfbdiag_gpu_is_enabled()) .And. &
+             ((.Not. switch_on_temperature) .Or. (thermal_hfbdiag_gpu_is_enabled() .And. finite_range .And. &
+             (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian))) .And. &
 	            ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. (numberCons == 0) .And. (.Not. projection_like_runtime) .And. &
 	            (.Not. Any(nkblo_INI /= 0)) .And. (.Not. negative_coulomb_cpu_owned)) Then
 	          Call gpu_state_mark_rkak_dirty()
@@ -3188,6 +3189,7 @@ Contains
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     thermal_hfbdiag_gpu_active = switch_on_temperature .And. thermal_hfbdiag_gpu_is_enabled() .And. &
          (temper > 1.e-12_pr) .And. finite_range .And. (numberCons == 0) .And. &
+         (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
          (.Not. force_cpu_densit_is_enabled()) .And. (.Not. wel_file_read_attempted)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
@@ -20910,6 +20912,7 @@ Contains
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
     thermal_hfbdiag_densit_gpu_active = basis == 1 .And. switch_on_temperature .And. thermal_hfbdiag_gpu_is_enabled() .And. &
          finite_range .And. ((n00 <= 12) .Or. densit_gpu_large_is_enabled()) .And. &
+         (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
          (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (.Not. projection_like_runtime) .And. (.Not. force_cpu_densit_is_enabled()) .And. &
          (.Not. (finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)))

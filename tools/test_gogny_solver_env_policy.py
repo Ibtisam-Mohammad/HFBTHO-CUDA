@@ -436,22 +436,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             init_body,
         )
 
-    def test_thermal_hfbdiag_gpu_is_default_off_validation_opt_in(self) -> None:
+    def test_thermal_hfbdiag_gpu_is_default_enabled_but_guarded(self) -> None:
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         init_body = utilities.split("Subroutine init_thermal_hfbdiag_gpu()", 1)[1].split(
             "End Subroutine init_thermal_hfbdiag_gpu", 1
         )[0]
-        self.assertIn("thermal_hfbdiag_gpu_enabled = .False.", init_body)
+        self.assertIn("thermal_hfbdiag_gpu_enabled = .True.", init_body)
         self.assertIn(
             "Call load_rkak_golden_logical_env('HFBTHO_THERMAL_HFBDIAG_GPU', thermal_hfbdiag_gpu_enabled)",
             init_body,
         )
         self.assertIn("thermal_hfbdiag_gpu_active = switch_on_temperature .And. thermal_hfbdiag_gpu_is_enabled()", solver)
+        self.assertIn("(Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian)", solver)
         ft_body = utilities.split("Subroutine init_thermal_device_ft()", 1)[1].split(
             "End Subroutine init_thermal_device_ft", 1
         )[0]
-        self.assertIn("thermal_device_ft_enabled = .False.", ft_body)
+        self.assertIn("thermal_device_ft_enabled = .True.", ft_body)
         self.assertIn(
             "Call load_rkak_golden_logical_env('HFBTHO_THERMAL_DEVICE_FT', thermal_device_ft_enabled)",
             ft_body,
@@ -461,7 +462,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         alambda_body = utilities.split("Subroutine init_thermal_device_alambda()", 1)[1].split(
             "End Subroutine init_thermal_device_alambda", 1
         )[0]
-        self.assertIn("thermal_device_alambda_enabled = .False.", alambda_body)
+        self.assertIn("thermal_device_alambda_enabled = .True.", alambda_body)
         self.assertIn(
             "Call load_rkak_golden_logical_env('HFBTHO_THERMAL_DEVICE_ALAMBDA', thermal_device_alambda_enabled)",
             alambda_body,
@@ -497,13 +498,13 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("thermal_hfbdiag_densit_gpu_active .And. &", solver)
         self.assertIn("((.Not. switch_on_temperature) .Or. thermal_gogny_device_residency_active)", solver)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_HFBDIAG_GPU")}
-        self.assertIn("validation-opt-in", statuses)
+        self.assertIn("promoted-thermal-d1s-limited", statuses)
         trace_statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_DEVICE_FT_TRACE")}
         self.assertIn("audit-telemetry", trace_statuses)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_DEVICE_FT")}
-        self.assertIn("validation-opt-in", statuses)
+        self.assertIn("promoted-thermal-d1s-limited", statuses)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_DEVICE_ALAMBDA")}
-        self.assertIn("validation-opt-in", statuses)
+        self.assertIn("promoted-thermal-d1s-limited", statuses)
 
     def test_promoted_icou2_takeovers_are_default_enabled_and_guarded(self) -> None:
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
