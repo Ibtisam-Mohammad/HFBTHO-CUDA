@@ -2744,7 +2744,6 @@ void gpu_pack_brout(
         d_ib_zrls, d_id, d_ia, d_allibro,
         map_zmax, map_rmax, map_lmax, gamma_stride, icou
     );
-    cudaDeviceSynchronize();
     cudaError_t err = cudaGetLastError();
     if (err != cudaSuccess) {
        printf("[GPU_ERROR] k_pack_brout LAUNCH/EXEC FAILED: %s\n", cudaGetErrorString(err));

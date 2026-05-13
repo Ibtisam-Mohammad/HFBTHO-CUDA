@@ -408,7 +408,10 @@ extern "C" {
             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp,
             d_brout
         );
-        cudaDeviceSynchronize();
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            printf("[GPU_ERROR] k_pack_skyrme launch failed: %s\n", cudaGetErrorString(err));
+        }
     }
 
     void gpu_trace_pack_skyrme_input(

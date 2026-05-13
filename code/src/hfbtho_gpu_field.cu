@@ -198,7 +198,10 @@ extern "C" {
             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         );
-        cudaDeviceSynchronize();
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            printf("[GPU_ERROR] k_field_skyrme launch failed: %s\n", cudaGetErrorString(err));
+        }
     }
 
     void gpu_launch_field_skyrme(

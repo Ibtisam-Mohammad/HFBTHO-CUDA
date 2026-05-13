@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-415",
+  "created_utc": "2026-05-13T16:37:00Z",
+  "classification": "Remove production host-wide synchronization barriers from resident local field, local pack, and Gogny brout pack launches.",
+  "source_changes": [
+    "code/src/hfbtho_gpu_field.cu: gpu_launch_field_skyrme_internal now checks k_field_skyrme launch status with cudaGetLastError instead of forcing cudaDeviceSynchronize.",
+    "code/src/hfbtho_gpu_pack_skyrme.cu: gpu_launch_pack_skyrme now checks k_pack_skyrme launch status with cudaGetLastError instead of forcing cudaDeviceSynchronize.",
+    "code/src/hfbtho_gpu_kernels.cu: gpu_pack_brout no longer synchronizes immediately after k_pack_brout; downstream default-stream consumers preserve ordering and required host reads synchronize through D2H/cublas paths.",
+    "tools/test_gogny_solver_env_policy.py: adds regression coverage requiring these resident field/pack launches to avoid host synchronization barriers."
+  ],
+  "physics_scope": {
+    "changed": "Host synchronization policy for three resident field/pack launch wrappers.",
+    "unchanged": [
+      "Local Skyrme field arithmetic",
+      "Local HFB matrix pack arithmetic",
+      "Finite-range Gogny pack arithmetic",
+      "Gogny force and Coulomb options",
+      "Finite-temperature local-pack guard policy",
+      "Broyden math",
+      "strict-row and stopping policy"
+    ],
+    "ordering_argument": "The field, local-pack, and Gogny-pack kernels write device-resident arrays consumed by later default-stream kernels or explicit D2H/cublas synchronization points. Removing immediate host-wide waits does not reorder the device work.",
+    "publication_status": "Does not promote HFB-108, does not change the HFB-409 rejected thermal local-pack guard, and does not remove finite-temperature brout CPU-mix ownership."
+  },
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "elapsed_wall_seconds": 57.85,
+    "max_rss_kb": 617420,
+    "exit_status": 0,
+    "sha256": "b4a59f18cc92a05e645bb20dd69069f3aed4a3a93d07e12918e7a9409af57fd3",
+    "known_warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "checks": {
+    "git_diff_check": "pass",
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "tests": 47,
+      "status": "pass"
+    }
+  },
+  "validations": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "profile": "stable-core",
+      "timing_profile": false,
+      "reference": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "output": "audit_runs/hfb415_pack_sync_cr50_icou_p2_noprofile_20260513",
+      "elapsed_solver_seconds": 5.9,
+      "rows": "26/26",
+      "row_status": 0,
+      "energy": -441.141157,
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_usage": "sustained",
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "timing_profile": false,
+      "reference": "audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny",
+      "output": "audit_runs/hfb415_pack_sync_cr50_temp_t15_noprofile_20260513",
+      "elapsed_solver_seconds": 4.0,
+      "rows": "31/31",
+      "row_status": 0,
+      "energy": -538.912328,
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_usage": "sustained",
+      "h2d_mib": 3.914,
+      "d2h_mib": 1.220,
+      "top_transfers": [
+        "H2D:thermal_rkak.RVU_fT:2.4MiB/60x",
+        "H2D:gamdel.brout_cpu_prefinite:1.2MiB/30x",
+        "D2H:gamdel.brout_cpu_fallback_mix:1.2MiB/29x"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "profile": "stable-core",
+      "timing_profile": true,
+      "reference": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "output": "audit_runs/hfb415_pack_sync_cr50_icou_p2_profile_20260513",
+      "elapsed_solver_seconds": 6.3,
+      "rows": "26/26",
+      "row_status": 0,
+      "energy": -441.141157,
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_usage": "sustained",
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049,
+      "profile": {
+        "hfb314_iter_total_wall": "4.964s/25x",
+        "hfb314_hfbdiag_driver_wall": "3.257s/25x",
+        "hfb314_gamdel_driver_wall": "0.990s/25x",
+        "hfb314_gamdel_gogny_total_wall": "0.902s/25x",
+        "hfb318_gogny_device_path": "0.467186s/25x"
+      }
+    }
+  ],
+  "fatal_scan": "Clean for fatal/CUDA/cuSOLVER/NaN/GPU_WARN markers; broad text scan only matched expected 'HFBTHO_SOLVER ended without errors' lines.",
+  "performance_interpretation": {
+    "syncs_removed": [
+      "One host-wide synchronization after k_field_skyrme on resident local-field paths.",
+      "One host-wide synchronization after k_pack_skyrme on resident local-pack paths.",
+      "One host-wide synchronization after k_pack_brout on finite-range Gogny pack paths."
+    ],
+    "claim_scope": "Synchronization-barrier cleanup only. The small Cr50 timings are run-sensitive and should not be reported as a broad speedup.",
+    "remaining_blockers": [
+      "Finite-temperature gamdel.brout_cpu_prefinite/fallback_mix CPU ownership remains unchanged.",
+      "Thermal QP values still originate from CPU HFBdiag/occupation solves.",
+      "Cr50 icou=-4 remains blocked by source-authority row/tail behavior."
+    ]
+  },
+  "decision": "Accept as resident field/pack launch synchronization cleanup. Correctness is preserved on promoted icou=2 and thermal guard cases; no publication promotion is claimed."
+}

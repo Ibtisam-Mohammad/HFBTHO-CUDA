@@ -1099,6 +1099,22 @@ profiled timing path remains clean for Cr50 `T=1.5 MeV` (`4.0 s`,
 not change Gogny physics, thermal local-pack/Broyden ownership, or HFB-108
 publication status.
 
+HFB-415 removes production host-wide synchronization barriers from resident
+local field, local pack, and Gogny brout-pack launches. `k_field_skyrme`,
+`k_pack_skyrme`, and `k_pack_brout` now keep launch-status checks with
+`cudaGetLastError()` but no longer force immediate `cudaDeviceSynchronize()`;
+their outputs are consumed by later default-stream device work or explicit
+D2H/cublas synchronization points. A fresh GPU build passed in `0:57.85`,
+`git diff --check` passed, and policy tests pass (`47` tests). No-profile
+Cr50 D1S `icou=2` remains strict-row clean (`5.9 s`, `26/26` rows, energy diff
+`0`, `0.159/0.049 MiB`, sustained). No-profile Cr50 D1S finite-temperature
+`T=1.5 MeV` remains strict-row clean (`4.0 s`, `31/31` rows, energy diff `0`,
+`3.914/1.220 MiB`, sustained). A profiled Cr50 `icou=2` control remains clean
+(`6.3 s`, `26/26` rows, `hfb314_iter_total_wall=4.964 s/25x`,
+`hfb314_gamdel_driver_wall=0.990 s/25x`). This is resident launch
+synchronization cleanup only; it does not alter the HFB-409 thermal guard
+classification or promote HFB-108.
+
 Immediate next milestone:
 
 - Remove the remaining finite-temperature transfer owners after HFB-408:
@@ -1361,6 +1377,8 @@ Immediate next milestone:
   from rk/ak full-column builders while preserving default-stream ordering.
 - [x] HFB-414: remove the unconditional final device-wide synchronization from
   `gpu_launch_gogny_kernel`; keep HFB-314 timing synchronized by event.
+- [x] HFB-415: remove production host-wide synchronization barriers from
+  resident local-field, local-pack, and Gogny brout-pack launch wrappers.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [ ] Remove finite-temperature `gamdel.brout_cpu_prefinite/mix` transfer

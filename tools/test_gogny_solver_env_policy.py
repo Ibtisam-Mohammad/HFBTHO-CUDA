@@ -445,6 +445,29 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn(": cudaGetLastError();", launch)
         self.assertNotIn("cudaError_t final_err = cudaDeviceSynchronize();", launch)
 
+    def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
+        field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
+        pack = (CODE / "hfbtho_gpu_pack_skyrme.cu").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        field_launch = field.split("static void gpu_launch_field_skyrme_internal(", 1)[1].split(
+            "void gpu_launch_field_skyrme(", 1
+        )[0]
+        local_pack_launch = pack.split("void gpu_launch_pack_skyrme(", 1)[1].split(
+            "void gpu_trace_pack_skyrme_input(", 1
+        )[0]
+        gogny_pack_launch = kernels.split("void gpu_pack_brout(", 1)[1].split(
+            "// ----------------------------------------------------------------------", 1
+        )[0]
+        self.assertIn("k_field_skyrme<<<blocks, threads>>>", field_launch)
+        self.assertIn("cudaGetLastError()", field_launch)
+        self.assertNotIn("cudaDeviceSynchronize()", field_launch)
+        self.assertIn("k_pack_skyrme<<<blocks, threads>>>", local_pack_launch)
+        self.assertIn("cudaGetLastError()", local_pack_launch)
+        self.assertNotIn("cudaDeviceSynchronize()", local_pack_launch)
+        self.assertIn("k_pack_brout<<<blocks, threads>>>", gogny_pack_launch)
+        self.assertIn("cudaGetLastError()", gogny_pack_launch)
+        self.assertNotIn("cudaDeviceSynchronize()", gogny_pack_launch)
+
     def test_density_sum_reuses_scratch_and_avoids_explicit_sync(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         body = reductions.split("void gpu_sum_density_columns(", 1)[1].split(

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-414",
-  "updated_utc": "2026-05-13T16:31:00Z",
+  "latest_issue": "HFB-415",
+  "updated_utc": "2026-05-13T16:37:00Z",
+  "latest_hfb415_evidence": {
+    "metadata": "metadata/hfb415_field_pack_sync_removal.json",
+    "classification": "HFB-415 removes production host-wide synchronization barriers from resident local field, local pack, and Gogny brout pack launches.",
+    "summary": "HFB-415 changes code/src/hfbtho_gpu_field.cu, code/src/hfbtho_gpu_pack_skyrme.cu, and code/src/hfbtho_gpu_kernels.cu so k_field_skyrme, k_pack_skyrme, and k_pack_brout no longer force immediate cudaDeviceSynchronize calls in production wrappers. Each wrapper keeps cudaGetLastError launch-status checks, and downstream device consumers remain default-stream ordered while host reads still synchronize through D2H/cublas paths. Regression coverage in tools/test_gogny_solver_env_policy.py now passes 47 tests and rejects these resident field/pack host-sync barriers. git diff --check passes and /usr/bin/time -v make -C code/src gpu passes in 0:57.85 with only known CUDA unused-variable warnings; rebuilt executable sha256 is b4a59f18cc92a05e645bb20dd69069f3aed4a3a93d07e12918e7a9409af57fd3. No-profile Cr50 D1S icou=2 remains strict-row clean (5.9 s, 26/26 rows, energy diff 0, H2D/D2H 0.159/0.049 MiB, sustained). No-profile Cr50 D1S T=1.5 remains strict-row clean (4.0 s, 31/31 rows, energy diff 0, H2D/D2H 3.914/1.220 MiB, sustained). Profiled Cr50 icou=2 remains clean (6.3 s, 26/26 rows, hfb314_iter_total_wall=4.964s/25x, hfb314_gamdel_driver_wall=0.990s/25x). Fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean. This is synchronization-barrier cleanup only; finite-temperature brout CPU-mix ownership and HFB-108 blockers remain unchanged."
+  },
   "latest_hfb414_evidence": {
     "metadata": "metadata/hfb414_gogny_final_sync_removal.json",
     "classification": "HFB-414 removes the unconditional final device-wide synchronization from gpu_launch_gogny_kernel.",
