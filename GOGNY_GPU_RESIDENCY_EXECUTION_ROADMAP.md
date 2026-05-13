@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 20:55 UTC
+Last updated: 2026-05-13 21:10 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-440 working tree after `02a984d`
+Current commit: HFB-441 working tree after `7561496`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1523,6 +1523,17 @@ Immediate next milestone:
   (`~0.036 MiB`). Total H2D drops from `~8.076 MiB` after HFB-439 to
   `~0.043 MiB`, while iteration 0 remains device-owned and final
   CPU-vs-GPU physical observables remain exact/to-roundoff.
+- [x] HFB-441: remove the remaining host wavefunction-table dependency from
+  the HO pack-geometry seed on the promoted D1S `icou=2` path. The GPU now
+  reconstructs the needed `qh/qh1/ql/ql1` values from compact Gauss
+  nodes/weights and basis quantum numbers using the same `gaupol()` Hermite and
+  Laguerre recurrences before applying the HFB-440 geometry formulas. The
+  conservative HFB-440 table-copy entry point remains available as a fallback,
+  but the default validated path uses `state.pack_geometry_ho_nodes_seed`
+  (`3260 bytes` for the n=8 trio). Cr50, Ca48, and Ni56 remain
+  final-observable clean versus HFB-440 with max drifts `0`,
+  `5.684e-13`, and `7.958e-13`; H2D drops from `~0.043 MiB` to
+  `~0.010 MiB`, D2H stays `~0.001 MiB`, and GPU activity remains sustained.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
@@ -1969,10 +1980,12 @@ device-owned. It also exposes the previously implicit pack-geometry boundary:
 `QHLA`, `FI2D`, `FI1Z`, `FI1R`, and `y_opt` are now staged once under explicit
 `state.pack_geometry.*` audit labels, contributing about `8.06 MiB` H2D on
 the n=8 promoted trio. HFB-440 replaces that full-array boundary with compact
-device-side HO geometry construction. The promoted n=8 trio is back to
-`~0.043 MiB` H2D while retaining device-owned iteration-0 pack/Broyden.
+device-side HO geometry construction. HFB-441 removes the remaining
+wavefunction-table seed upload by evaluating the `gaupol()` Hermite/Laguerre
+recurrences on device from Gauss nodes/weights. The promoted n=8 trio is now at
+`~0.010 MiB` H2D while retaining device-owned iteration-0 pack/Broyden.
 
-Remaining work is caching/reusing the compact HO seed inputs instead of
+Remaining work is caching/reusing the tiny node-seed buffers instead of
 reallocating temporary seed buffers, classifying the small
 `expect.coulomb.reductions` scalar D2H owner, deciding whether the Cr50 T=3.0
 `29/30` row boundary is an acceptable strict policy match or still needs

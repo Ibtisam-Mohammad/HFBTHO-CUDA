@@ -1,0 +1,91 @@
+{
+  "id": "HFB-441",
+  "date_utc": "2026-05-13",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "7561496",
+  "objective": "Remove the remaining compact HO wavefunction-table H2D dependency from the promoted D1S icou=2 pack-geometry seed.",
+  "source_changes": [
+    "Added gpu_seed_pack_geometry_ho_from_nodes() C/Fortran binding and CUDA implementation.",
+    "Added device-side gaupol-equivalent Hermite and Laguerre recurrence evaluators for the HO qh/qh1/ql/ql1 values needed by each local-pack geometry lane.",
+    "Added gpu_state_seed_pack_geometry_ho_from_nodes() to allocate persistent QHLA/FI2D/FI1Z/FI1R/y_opt buffers and seed them from xh/wh/xl/wl plus nz/nr/nl.",
+    "Changed the already-guarded validated D1S zero-temperature icou=2 startup path to use the node/weight seed instead of uploading qh/qh1/ql/ql1 tables.",
+    "Kept gpu_seed_pack_geometry_ho_from_basis() and gpu_state_seed_pack_geometry_ho_from_basis() as conservative fallback entry points for future guarded comparisons or unvalidated geometry paths."
+  ],
+  "physics_method": "The CUDA seed reproduces hfbtho_gauss.gaupol() Hermite and Laguerre recurrences from Gauss nodes/weights, then applies the HFB-440 optHFBTHO_HO local-pack formulas for QHLA, FI2D, FI1Z, FI1R, and y_opt. It is not a nucleus-specific shortcut; it remains gated by the existing validated HO D1S icou=2 capability guard.",
+  "validation": {
+    "build": {
+      "command": "make USE_GPU=1 hfbtho_gpu -B",
+      "status": "passed",
+      "warnings": "existing CUDA unused-variable warnings only"
+    },
+    "unit_tests": [
+      "python3 tools/test_gogny_solver_env_policy.py: 56 passed",
+      "python3 tools/test_gogny_default_path_regression.py: 9 passed",
+      "python3 tools/test_gogny_planner_profiles.py: 9 passed"
+    ],
+    "gpu_runs": [
+      {
+        "case": "cr50_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb441_nodes_seed_cr50_icou_p2_20260513T210234Z",
+        "elapsed_sec": 5.8,
+        "energy": -441.141157,
+        "rows": 26,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.01,
+        "d2h_mib": 0.001,
+        "pack_seed_label": "state.pack_geometry_ho_nodes_seed",
+        "pack_seed_bytes": 3260,
+        "max_observable_drift_vs_hfb440": 0.0
+      },
+      {
+        "case": "ca48_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb441_nodes_seed_ca_ni_icou_p2_20260513T210249Z",
+        "elapsed_sec": 4.9,
+        "energy": -423.767233,
+        "rows": 34,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.01,
+        "d2h_mib": 0.001,
+        "pack_seed_label": "state.pack_geometry_ho_nodes_seed",
+        "pack_seed_bytes": 3260,
+        "max_observable_drift_vs_hfb440": 5.684e-13
+      },
+      {
+        "case": "ni56_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb441_nodes_seed_ca_ni_icou_p2_20260513T210249Z",
+        "elapsed_sec": 4.2,
+        "energy": -491.049645,
+        "rows": 29,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.01,
+        "d2h_mib": 0.001,
+        "pack_seed_label": "state.pack_geometry_ho_nodes_seed",
+        "pack_seed_bytes": 3260,
+        "max_observable_drift_vs_hfb440": 7.958e-13
+      }
+    ],
+    "observable_compares": [
+      "Cr50 HFB-441 vs HFB-440 overall_max_abs_diff=0.000e+00",
+      "Ca48 HFB-441 vs HFB-440 overall_max_abs_diff=5.684e-13",
+      "Ni56 HFB-441 vs HFB-440 overall_max_abs_diff=7.958e-13"
+    ],
+    "fatal_marker_scan": "No CUDA/GPU_ERROR/NaN/fatal/STOP markers in accepted HFB-441 Cr50/Ca48/Ni56 roots."
+  },
+  "transfer_delta": {
+    "hfb440_promoted_h2d_mib": 0.043,
+    "hfb441_promoted_h2d_mib": 0.01,
+    "removed_from_default_validated_path": [
+      "state.pack_geometry_ho_seed"
+    ],
+    "added": [
+      "state.pack_geometry_ho_nodes_seed"
+    ],
+    "interpretation": "The full HO geometry arrays were already device-built by HFB-440; HFB-441 removes the compact qh/qh1/ql/ql1 table upload by deriving the needed basis functions on device from Gauss nodes and weights. Remaining H2D owners are tiny one-shot metadata/mesh/force/coulomb caches."
+  },
+  "boundary_check": {
+    "case": "cr50_d1s_n08_nocoul",
+    "root": "audit_runs/hfb441_nodes_seed_cr50_20260513T210141Z",
+    "interpretation": "This broad-manifest icou=0 run did not exercise the new node seed because the validated startup guard is still icou=2 only. It used the expected host pack fallback and is not promotion evidence for no-Coulomb icou=0."
+  },
+  "next_target": "Classify whether the remaining promoted icou=2 scalar D2H owners should be folded into a device-owned convergence/final-scalar transaction, or whether the next high-value work should return to the unpromoted icou=0 and icou=-4 density/field fixed-point ownership blockers."
+}

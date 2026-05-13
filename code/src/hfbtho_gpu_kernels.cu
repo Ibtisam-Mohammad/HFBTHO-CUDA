@@ -1029,6 +1029,207 @@ void gpu_seed_pack_geometry_ho_from_basis(int ngh, int ngl, int ntx,
     CHECK_CUDA(cudaFree(d_nl));
 }
 
+__device__ __forceinline__ double d_wfi_from_l(int l) {
+    double value = 1.0;
+    for (int i = 1; i <= l; ++i) {
+        value /= sqrt((double)i);
+    }
+    return value;
+}
+
+__device__ __forceinline__ void d_eval_ho_qh(int nza, double xh, double wh,
+                                             double* qh_out, double* qh1_out) {
+    const double w4pii = 0.75112554446494248285870300477622769305236506675606;
+    double w0 = w4pii * exp(-0.5 * xh * xh) * sqrt(wh);
+    if (nza <= 0) {
+        *qh_out = w0;
+        *qh1_out = -w0 * xh;
+        return;
+    }
+
+    double qh_nm2 = w0;
+    double qh_nm1 = sqrt(2.0) * w0 * xh;
+    double qh1_nm1 = sqrt(2.0) * w0 * (1.0 - xh * xh);
+    if (nza == 1) {
+        *qh_out = qh_nm1;
+        *qh1_out = qh1_nm1;
+        return;
+    }
+
+    double qh_n = 0.0;
+    double qh1_n = 0.0;
+    for (int n = 2; n <= nza; ++n) {
+        qh_n = (sqrt(2.0) * xh * qh_nm1 - sqrt((double)(n - 1)) * qh_nm2) / sqrt((double)n);
+        qh1_n = sqrt((double)(n + n)) * qh_nm1 - xh * qh_n;
+        qh_nm2 = qh_nm1;
+        qh_nm1 = qh_n;
+    }
+    *qh_out = qh_n;
+    *qh1_out = qh1_n;
+}
+
+__device__ __forceinline__ void d_eval_ho_ql(int nra, int nla, double xl, double wl,
+                                             double* ql_out, double* ql1_out) {
+    double w00 = sqrt(2.0) * exp(-0.5 * xl);
+    double xl_pow_l = 1.0;
+    for (int i = 0; i < nla; ++i) {
+        xl_pow_l *= xl;
+    }
+    double w0 = w00 * sqrt(0.5 * wl * xl_pow_l);
+    double wfi_l = d_wfi_from_l(nla);
+    double ql_nm2 = wfi_l * w0;
+    double ql1_nm2 = ((double)nla - xl) * wfi_l * w0;
+    if (nra <= 0) {
+        *ql_out = ql_nm2;
+        *ql1_out = ql1_nm2;
+        return;
+    }
+
+    double wfi_lp1 = wfi_l / sqrt((double)(nla + 1));
+    double ql_nm1 = ((double)(nla + 1) - xl) * wfi_lp1 * w0;
+    double ql1_nm1 = ((double)(nla * nla + nla) - xl * (double)(nla + nla + 3) + xl * xl) * wfi_lp1 * w0;
+    if (nra == 1) {
+        *ql_out = ql_nm1;
+        *ql1_out = ql1_nm1;
+        return;
+    }
+
+    double ql_n = 0.0;
+    double ql1_n = 0.0;
+    for (int n = 2; n <= nra; ++n) {
+        double dsq = sqrt((double)n) * sqrt((double)(n + nla));
+        double d1 = (double)(n + n + nla - 1) - xl;
+        double d2 = sqrt((double)(n - 1)) * sqrt((double)(n - 1 + nla));
+        double d3 = (double)(n + n + nla) - xl;
+        double d4 = 2.0 * dsq;
+        ql_n = (d1 * ql_nm1 - d2 * ql_nm2) / dsq;
+        ql1_n = d3 * ql_n - d4 * ql_nm1;
+        ql_nm2 = ql_nm1;
+        ql_nm1 = ql_n;
+    }
+    *ql_out = ql_n;
+    *ql1_out = ql1_n;
+}
+
+__global__ void k_seed_pack_geometry_ho_from_nodes(int ngh, int ngl, int ntx,
+                                                   double bz, double bp,
+                                                   const double* d_xh, const double* d_wh,
+                                                   const double* d_xl, const double* d_wl,
+                                                   const int* d_nz, const int* d_nr, const int* d_nl,
+                                                   double* d_QHLA, double* d_FI2D,
+                                                   double* d_FI1Z, double* d_FI1R,
+                                                   double* d_y) {
+    int total = ntx * ngh * ngl;
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= total) return;
+
+    int ja0 = idx % ntx;
+    int ihil0 = idx / ntx;
+    int ih0 = ihil0 % ngh;
+    int il0 = ihil0 / ngh;
+
+    int nza = d_nz[ja0];
+    int nra = d_nr[ja0];
+    int nla = d_nl[ja0];
+    if (nza < 0 || nra < 0 || nla < 0) {
+        return;
+    }
+
+    double xh = d_xh[ih0];
+    double wh = d_wh[ih0];
+    double xl = d_xl[il0];
+    double wl = d_wl[il0];
+    double qha = 0.0, qh1a = 0.0, qla = 0.0, ql1a = 0.0;
+    d_eval_ho_qh(nza, xh, wh, &qha, &qh1a);
+    d_eval_ho_ql(nra, nla, xl, wl, &qla, &ql1a);
+
+    const double half = 0.5;
+    const double one = 1.0;
+    const double four = 4.0;
+    const double p14 = 0.25;
+    double bpi = one / bp;
+    double bzi = one / bz;
+    double bpi2 = bpi * bpi;
+    double bzi2 = bzi * bzi;
+    double v2 = half / xl;
+    double v4 = v2 * v2;
+    double y = one / (sqrt(xl) * bp);
+    double qhla = qha * qla;
+    double qhl1a = qha * ql1a * v2;
+    double qh1la = qh1a * qla;
+    double sml2 = (double)(nla * nla);
+    double cnzaa = (double)(nza + nza + 1);
+    double cnraa = (double)(nra + nra + nla + 1);
+    double fi1r = (2.0 * sqrt(xl) * bpi) * qhl1a;
+    double fi1z = bzi * qh1la;
+    double fi2d = (((xh * xh - cnzaa) * bzi2) +
+                   four * (p14 - cnraa * v2 + sml2 * v4) * xl * bpi2) * qhla;
+
+    d_QHLA[idx] = qhla;
+    d_FI2D[idx] = fi2d;
+    d_FI1Z[idx] = fi1z;
+    d_FI1R[idx] = fi1r;
+    if (ja0 == 0) {
+        d_y[ihil0] = y;
+    }
+}
+
+void gpu_seed_pack_geometry_ho_from_nodes(int ngh, int ngl, int ntx,
+                                          double bz, double bp,
+                                          const double* h_xh, const double* h_wh,
+                                          const double* h_xl, const double* h_wl,
+                                          const int* h_nz, const int* h_nr, const int* h_nl,
+                                          double* d_QHLA, double* d_FI2D,
+                                          double* d_FI1Z, double* d_FI1R,
+                                          double* d_y) {
+    if (ngh <= 0 || ngl <= 0 || ntx <= 0 ||
+        h_xh == NULL || h_wh == NULL || h_xl == NULL || h_wl == NULL ||
+        h_nz == NULL || h_nr == NULL || h_nl == NULL ||
+        d_QHLA == NULL || d_FI2D == NULL || d_FI1Z == NULL || d_FI1R == NULL || d_y == NULL) {
+        printf("[GPU_PACK_GEOMETRY_HO_NODES_SEED_ERROR] invalid arguments ngh=%d ngl=%d ntx=%d\n", ngh, ngl, ntx);
+        return;
+    }
+
+    double *d_xh = NULL, *d_wh = NULL, *d_xl = NULL, *d_wl = NULL;
+    int *d_nz = NULL, *d_nr = NULL, *d_nl = NULL;
+    size_t bytes_h = (size_t)ngh * sizeof(double);
+    size_t bytes_l = (size_t)ngl * sizeof(double);
+    size_t bytes_ntx_i = (size_t)ntx * sizeof(int);
+
+    CHECK_CUDA(cudaMalloc((void**)&d_xh, bytes_h));
+    CHECK_CUDA(cudaMalloc((void**)&d_wh, bytes_h));
+    CHECK_CUDA(cudaMalloc((void**)&d_xl, bytes_l));
+    CHECK_CUDA(cudaMalloc((void**)&d_wl, bytes_l));
+    CHECK_CUDA(cudaMalloc((void**)&d_nz, bytes_ntx_i));
+    CHECK_CUDA(cudaMalloc((void**)&d_nr, bytes_ntx_i));
+    CHECK_CUDA(cudaMalloc((void**)&d_nl, bytes_ntx_i));
+
+    CHECK_CUDA(cudaMemcpy(d_xh, h_xh, bytes_h, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_wh, h_wh, bytes_h, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_xl, h_xl, bytes_l, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_wl, h_wl, bytes_l, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_nz, h_nz, bytes_ntx_i, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_nr, h_nr, bytes_ntx_i, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_nl, h_nl, bytes_ntx_i, cudaMemcpyHostToDevice));
+
+    int total = ntx * ngh * ngl;
+    int threads = 256;
+    int blocks = (total + threads - 1) / threads;
+    k_seed_pack_geometry_ho_from_nodes<<<blocks, threads>>>(ngh, ngl, ntx, bz, bp,
+                                                            d_xh, d_wh, d_xl, d_wl,
+                                                            d_nz, d_nr, d_nl,
+                                                            d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y);
+    CHECK_CUDA(cudaGetLastError());
+
+    CHECK_CUDA(cudaFree(d_xh));
+    CHECK_CUDA(cudaFree(d_wh));
+    CHECK_CUDA(cudaFree(d_xl));
+    CHECK_CUDA(cudaFree(d_wl));
+    CHECK_CUDA(cudaFree(d_nz));
+    CHECK_CUDA(cudaFree(d_nr));
+    CHECK_CUDA(cudaFree(d_nl));
+}
+
 __global__ void k_zero_density_family(int n, double* d_ro, double* d_tau,
                                       double* d_dro, double* d_dj, double* d_aka,
                                       double* d_nablar, double* d_nablaz,
