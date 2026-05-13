@@ -1,0 +1,88 @@
+{
+  "id": "HFB-430",
+  "title": "Guard device-side thermal fT reconstruction from resident HFBdiag metadata",
+  "date_utc": "2026-05-13",
+  "source_change": "Adds a default-off HFBTHO_THERMAL_DEVICE_FT switch. When enabled with HFBTHO_THERMAL_HFBDIAG_GPU, thermal metadata blocks store pn/eigenvalue data in persistent device scalar buffers and reconstruct f_T on device after the CPU ALambda result, avoiding the hfbdiag.fT H2D upload.",
+  "physics_contract": "CPU ALambda remains authoritative. The device f_T kernel reconstructs the same thermal quasiparticle energy from pn, Eqp, the HFBdiag input lambda, and the CPU ALambda output lambda, using the CPU ALambda scaled b calculation order.",
+  "default_behavior": "unchanged; HFBTHO_THERMAL_DEVICE_FT defaults off because the candidate changes the printed convergence tail by one row in Cr50 T=1.5.",
+  "build": {
+    "command": "make USE_GPU=1 hfbtho_gpu",
+    "status": "passed"
+  },
+  "tests": [
+    {
+      "name": "gogny_solver_env_policy",
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "passed",
+      "tests": 56,
+      "wall_sec": 0.70
+    }
+  ],
+  "validation": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "name": "default-after-ft-guard",
+      "output_root": "audit_runs/hfb430_thermal_default_after_ft_guard_cr50_temp_t15_20260513",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.8,
+      "wall_sec": 9.29,
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "rows": "31/31",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.192,
+      "d2h_mib": 0.532,
+      "top_transfers": [
+        "D2H:hfbdiag.pn_eval:0.491MiB/3315x",
+        "H2D:hfbdiag.fT:0.076MiB/60x",
+        "H2D:gamdel.brin_cpu_mix:0.041MiB/1x"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "name": "device-ft-guarded-candidate",
+      "output_root": "audit_runs/hfb430_thermal_device_ft_guarded_cr50_temp_t15_20260513",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1",
+        "HFBTHO_THERMAL_DEVICE_FT": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.9,
+      "wall_sec": 9.33,
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "rows": "30/31",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.117,
+      "d2h_mib": 0.514,
+      "transfer_time_sec": 0.245141,
+      "top_transfers": [
+        "D2H:hfbdiag.pn_eval:0.473MiB/3196x",
+        "H2D:gamdel.brin_cpu_mix:0.041MiB/1x",
+        "D2H:gamdel.brout_no_mixing:0.041MiB/1x"
+      ],
+      "classification": "not-promoted: hfbdiag.fT H2D is eliminated, but the printed convergence tail is one row shorter than CPU/HFB-429"
+    }
+  ],
+  "comparison_to_hfb429": {
+    "hfb429_h2d_mib": 0.192,
+    "hfb430_device_ft_h2d_mib": 0.117,
+    "h2d_reduction_mib": 0.075,
+    "hfb429_ft_transfer": "H2D:hfbdiag.fT:0.076MiB/60x",
+    "hfb430_device_ft_transfer": "absent",
+    "promotion_status": "default-off validation candidate only"
+  },
+  "remaining_blockers": [
+    "Classify the one-row convergence-tail difference before promotion.",
+    "Eliminate packed hfbdiag.pn_eval D2H by moving thermal ALambda and scalar reductions to device.",
+    "Broaden finite-temperature validation beyond Cr50 T=1.5."
+  ]
+}

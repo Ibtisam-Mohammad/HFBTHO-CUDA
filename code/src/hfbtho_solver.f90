@@ -2930,6 +2930,7 @@ Contains
     Use HFBTHO_multipole_moments, Only : numberCons
 	    Use HFBTHO_utilities, Only : rkak_golden_handle, rkak_golden_target_matches, rkak_golden_compare_candidate, rkak_shadow_all_is_enabled, &
 		                                 rkak_gpu_takeover_is_enabled, rkak_device_build_is_enabled, thermal_rkak_device_build_is_enabled, &
+                                             thermal_device_ft_is_enabled, &
                                              thermal_rkak_cpu_arith_is_enabled, &
                                              thermal_rkak_input_trace_is_enabled, thermal_rkak_input_trace_iter, &
                                              thermal_rkak_input_trace_it, thermal_rkak_input_trace_ib, &
@@ -3002,7 +3003,7 @@ Contains
                    thermal_rkak_contrib_trace_enabled_local, thermal_rkak_contrib_trace_this_block, &
 	                   large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, &
 	                   gogny_residency_trace_enabled_local, projection_like_runtime, blocking_hfbdiag_gpu_optin, &
-                       thermal_hfbdiag_gpu_active, thermal_metadata_only_block, &
+                       thermal_hfbdiag_gpu_active, thermal_metadata_only_block, thermal_device_ft_active, &
 	                   gogny_qp_scalar_metadata_trace_active, gogny_qp_scalar_value_trace_active, &
 	                   gogny_qp_reduction_trace_active, &
 	                   gogny_qp_producer_trace_active, &
@@ -4456,8 +4457,15 @@ Contains
                            ' ib=', ib, ' nd=', nd, ' branch=metadata_even_even'
                       Call Flush(6)
                    End If
-                   Call gpu_diagonalize_brin_block_even_even_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_pn, qp_eval, ier, &
-                        d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+                   If(thermal_metadata_only_block .And. C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)) Then
+                      Call gpu_diagonalize_brin_block_even_even_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
+                           qp_pn, qp_eval, ier, d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset, &
+                           d_pn_all=d_qp_pn_active, d_qp_eval_all=d_qp_eval_active, qp_offset=qpmeta_diag_offset)
+                      qpmeta_diag_offset = qpmeta_diag_offset + nd
+                   Else
+                      Call gpu_diagonalize_brin_block_even_even_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
+                           qp_pn, qp_eval, ier, d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+                   End If
                    If(hfbdiag_trace_enabled_local) Then
                       Call system_clock(trace_diag_end)
                       trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
@@ -7580,9 +7588,13 @@ Contains
 #if defined(USE_GPU)
     If (use_device_hfb_build .And. icanon == 0 .And. (numberCons == 0) .And. (.Not. projection_like_runtime) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. negative_coulomb_cpu_owned)) Then
+       thermal_device_ft_active = switch_on_temperature .And. thermal_device_ft_is_enabled() .And. thermal_hfbdiag_gpu_active .And. &
+            thermal_rkak_device_build_enabled_local .And. qpvec_device_sync_enabled .And. (kl > 0) .And. &
+            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
        If (qpvec_device_sync_enabled) Then
           Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag', .True., &
-               reuse_structure=finite_range, sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr), &
+               reuse_structure=finite_range, &
+               sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr .And. (.Not. thermal_device_ft_active)), &
                preserve_scalar_metadata=(gpu_scalar_metadata_enabled .And. gpu_state_qp_scalar_metadata_is_ready(it)))
        Else
           Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag')
@@ -7599,6 +7611,11 @@ Contains
           d_Kpwi_shadow = d_KpwiP_persist
           d_Kqp_shadow = d_KqpP_persist
           d_fT_shadow = d_fp_T_persist
+       End If
+
+       If (thermal_device_ft_active) Then
+          Call gpu_compute_thermal_ft_from_metadata(Int(kl, C_Int), Real(al_ref_hfb, C_Double), Real(al, C_Double), &
+               Real(temper, C_Double), d_qp_pn_active, d_qp_eval_active, d_fT_shadow)
        End If
 
        If (shadow_ready .And. shadow_nd > 0 .And. shadow_kdib > 0) Then

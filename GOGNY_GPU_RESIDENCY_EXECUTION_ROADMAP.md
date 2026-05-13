@@ -1784,6 +1784,15 @@ Evidence:
   `hfbdiag.pn_eval`, reducing metadata D2H call count from `6630` to `3315`
   and measured metadata D2H time from about `0.385 s` to `0.229 s`. This is a
   physics-neutral overhead reduction, not full thermal scalar residency.
+- HFB-430 guarded device-side `f_T` reconstruction candidate: default-off
+  `HFBTHO_THERMAL_DEVICE_FT=1` stores thermal `pn/eval` metadata into the
+  persistent device scalar buffers and reconstructs `f_T` on device after CPU
+  `ALambda`. Cr50 D1S T=1.5 remains solver-clean with exact final energy
+  `-538.912328` and removes the `hfbdiag.fT` H2D label, reducing H2D from
+  `0.192` to `0.117 MiB`; however, it converges one printed row earlier
+  (`30/31`), so it is not promoted and remains a trajectory-classification
+  candidate. With the new env unset, the HFB-429 path remains `31/31`,
+  H2D/D2H `0.192/0.532 MiB`.
 - HFB-427 broader thermal smoke: Cr50 D1S T=3.0, solver-clean, energy
   `-515.114182`, elapsed `7.2 s`, GPU sustained, H2D/D2H `0.187/0.737 MiB`;
   no CPU reference rows were available in the current reference root, so this
@@ -1797,10 +1806,12 @@ no-Coulomb, no-constraint, no-blocking finite-temperature slice without breaking
 strict Cr50 T=1.5 physics. The earlier no-mirror failure was not a fundamental
 finite-temperature physics issue; it was caused by leaving local field/pack and
 Broyden consumers CPU-owned. HFB-429 removes half of the small per-block
-metadata copy launches, but the CPU still owns the finite-temperature lambda,
-occupation, entropy/free-energy scalar path. Remaining work is broad
-finite-temperature validation and replacing packed `hfbdiag.pn_eval` plus
-`hfbdiag.fT` transfers with a device-owned thermal scalar/occupation producer.
+metadata copy launches. HFB-430 shows `f_T` can be reconstructed on device from
+resident metadata and the CPU `ALambda` result, but also proves that this can
+shift the printed convergence tail by one row even when the final energy is
+unchanged. Remaining work is broad finite-temperature validation and replacing
+packed `hfbdiag.pn_eval` plus `hfbdiag.fT` transfers with a trajectory-matched
+device-owned thermal scalar/occupation producer.
 
 | Transaction | Primary files | What to check |
 |---|---|---|

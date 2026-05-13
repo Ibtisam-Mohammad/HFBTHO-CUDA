@@ -1,6 +1,7 @@
 #include <cuda_runtime.h>
 #include <cusolverDn.h>
 #include <cublas_v2.h>
+#include <float.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -692,6 +693,39 @@ __global__ void k_pack_qp_block_metadata(
 
     d_meta[k] = sum;
     d_meta[nd + k] = d_eigenvalues[nd + k];
+}
+
+__global__ void k_compute_thermal_ft_from_metadata(
+    int kl,
+    double al_ref,
+    double al_curr,
+    double temper,
+    const double* d_pn_all,
+    const double* d_qp_eval_all,
+    double* d_fT
+) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= kl) return;
+
+    double eqp = d_qp_eval_all[i];
+    double pn = d_pn_all[i];
+    double ela = eqp * (1.0 - 2.0 * pn);
+    double erhfb = ela + al_ref;
+    double drhfb = sqrt(fabs(eqp * eqp - ela * ela));
+    double y = erhfb - al_curr;
+    double scale = fmax(fabs(y), fabs(drhfb));
+    double b = 0.0;
+    if (scale > DBL_MIN) {
+        double ys = y / scale;
+        double dels = drhfb / scale;
+        b = scale * sqrt(ys * ys + dels * dels);
+    }
+
+    if (temper > 1.0e-12) {
+        d_fT[i] = 0.5 * (1.0 - tanh(0.5 * b / temper));
+    } else {
+        d_fT[i] = 0.0;
+    }
 }
 
 __global__ void k_extract_vu_and_store_qp_metadata_block(
@@ -1877,6 +1911,26 @@ void gpu_pack_qp_metadata_from_block(
     if (blocks < 1) blocks = 1;
 
     k_pack_qp_block_metadata<<<blocks, threads>>>(nd, d_eigenvectors, d_eigenvalues, d_meta);
+    CHECK_CUDA(cudaGetLastError());
+}
+
+void gpu_compute_thermal_ft_from_metadata(
+    int kl,
+    double al_ref,
+    double al_curr,
+    double temper,
+    double* d_pn_all,
+    double* d_qp_eval_all,
+    double* d_fT
+) {
+    if (kl <= 0) return;
+
+    int threads = 256;
+    int blocks = (kl + threads - 1) / threads;
+    if (blocks < 1) blocks = 1;
+
+    k_compute_thermal_ft_from_metadata<<<blocks, threads>>>(
+        kl, al_ref, al_curr, temper, d_pn_all, d_qp_eval_all, d_fT);
     CHECK_CUDA(cudaGetLastError());
 }
 

@@ -448,6 +448,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             init_body,
         )
         self.assertIn("thermal_hfbdiag_gpu_active = switch_on_temperature .And. thermal_hfbdiag_gpu_is_enabled()", solver)
+        ft_body = utilities.split("Subroutine init_thermal_device_ft()", 1)[1].split(
+            "End Subroutine init_thermal_device_ft", 1
+        )[0]
+        self.assertIn("thermal_device_ft_enabled = .False.", ft_body)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_THERMAL_DEVICE_FT', thermal_device_ft_enabled)",
+            ft_body,
+        )
+        self.assertIn("thermal_device_ft_is_enabled()", solver)
+        self.assertIn("gpu_compute_thermal_ft_from_metadata", solver)
         self.assertIn("((.Not. switch_on_temperature) .Or. thermal_hfbdiag_gpu_active)", solver)
         self.assertIn("thermal_metadata_only_block = thermal_hfbdiag_gpu_active .And. thermal_rkak_device_build_enabled_local", solver)
         self.assertIn("((.Not. switch_on_temperature) .Or. thermal_metadata_only_block)", solver)
@@ -457,6 +467,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("thermal_hfbdiag_densit_gpu_active .And. &", solver)
         self.assertIn("((.Not. switch_on_temperature) .Or. thermal_gogny_device_residency_active)", solver)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_HFBDIAG_GPU")}
+        self.assertIn("validation-opt-in", statuses)
+        statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_DEVICE_FT")}
         self.assertIn("validation-opt-in", statuses)
 
     def test_promoted_icou2_takeovers_are_default_enabled_and_guarded(self) -> None:

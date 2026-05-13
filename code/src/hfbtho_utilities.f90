@@ -171,6 +171,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfbdiag_gpu_enabled = .True.
   Logical, Save :: thermal_hfbdiag_gpu_initialized = .False.
   Logical, Save :: thermal_hfbdiag_gpu_enabled = .False.
+  Logical, Save :: thermal_device_ft_initialized = .False.
+  Logical, Save :: thermal_device_ft_enabled = .False.
   Logical, Save :: block_hfbdiag_gpu_initialized = .False.
   Logical, Save :: block_hfbdiag_gpu_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_trace_initialized = .False.
@@ -1064,6 +1066,22 @@ Contains
     Call init_thermal_hfbdiag_gpu()
     thermal_hfbdiag_gpu_is_enabled = thermal_hfbdiag_gpu_enabled
   End Function thermal_hfbdiag_gpu_is_enabled
+  !=======================================================================
+  !> Initialize guarded device-side finite-temperature occupation reconstruction
+  !=======================================================================
+  Subroutine init_thermal_device_ft()
+    If(thermal_device_ft_initialized) Return
+    thermal_device_ft_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_THERMAL_DEVICE_FT', thermal_device_ft_enabled)
+    thermal_device_ft_initialized = .True.
+  End Subroutine init_thermal_device_ft
+  !=======================================================================
+  !> True if thermal f_T may be reconstructed on device from resident metadata
+  !=======================================================================
+  Logical Function thermal_device_ft_is_enabled()
+    Call init_thermal_device_ft()
+    thermal_device_ft_is_enabled = thermal_device_ft_enabled
+  End Function thermal_device_ft_is_enabled
   !=======================================================================
   !> Initialize the default-off blocking HFB diagonalization GPU opt-in
   !=======================================================================

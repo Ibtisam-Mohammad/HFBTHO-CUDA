@@ -478,6 +478,14 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_eigenvectors, d_eigenvalues, d_meta
         End Subroutine gpu_pack_qp_metadata_from_block
 
+        Subroutine gpu_compute_thermal_ft_from_metadata(kl, al_ref, al_curr, temper, d_pn_all, d_qp_eval_all, d_fT) &
+             Bind(C, Name="gpu_compute_thermal_ft_from_metadata")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: kl
+            Real(C_Double), Value :: al_ref, al_curr, temper
+            Type(C_Ptr), Value :: d_pn_all, d_qp_eval_all, d_fT
+        End Subroutine gpu_compute_thermal_ft_from_metadata
+
         Subroutine gpu_store_qp_block_metadata(nd, qp_offset, d_pn_block, d_eigenvalues, d_pn_all, d_qp_eval_all) Bind(C, Name="gpu_store_qp_block_metadata")
             Use Iso_C_Binding
             Integer(C_Int), Value :: nd, qp_offset
@@ -931,7 +939,7 @@ Contains
     ! the qp energies and even-even occupation probabilities needed by the
     ! steady iterative metadata path.
     ! ------------------------------------------------------------------
-    Subroutine gpu_diagonalize_brin_block_even_even_metadata(nd, ibro_start, nhhph, nhhpp, al, d_brin, h_pn, h_qp_eval, info, d_Vqp, d_Uqp, uv_offset)
+    Subroutine gpu_diagonalize_brin_block_even_even_metadata(nd, ibro_start, nhhph, nhhpp, al, d_brin, h_pn, h_qp_eval, info, d_Vqp, d_Uqp, uv_offset, d_pn_all, d_qp_eval_all, qp_offset)
       Use HFBTHO_utilities, Only : i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
       Implicit None
       Integer, Intent(In) :: nd, ibro_start, nhhph, nhhpp
@@ -941,9 +949,11 @@ Contains
       Integer, Intent(Out) :: info
       Type(C_Ptr), Intent(In), Optional :: d_Vqp, d_Uqp
       Integer, Intent(In), Optional :: uv_offset
+      Type(C_Ptr), Intent(In), Optional :: d_pn_all, d_qp_eval_all
+      Integer, Intent(In), Optional :: qp_offset
 
       Type(C_Ptr) :: d_A, d_W, d_meta
-      Integer(C_Int) :: c_nd, c_nhfb, c_ibro_start, c_nhhph, c_nhhpp, c_info, c_uv_offset
+      Integer(C_Int) :: c_nd, c_nhfb, c_ibro_start, c_nhhph, c_nhhpp, c_info, c_uv_offset, c_qp_offset
       Integer :: audit_t0
       Real(C_Double), Allocatable :: h_meta(:)
 
@@ -969,6 +979,10 @@ Contains
 
       Allocate(h_meta(2*nd))
       Call gpu_pack_qp_metadata_from_block(c_nd, d_A, d_W, d_meta)
+      If (Present(d_pn_all) .And. Present(d_qp_eval_all) .And. Present(qp_offset)) Then
+         c_qp_offset = Int(qp_offset, C_Int)
+         Call gpu_store_qp_block_metadata(c_nd, c_qp_offset, d_meta, d_W, d_pn_all, d_qp_eval_all)
+      End If
       Call gpu_transfer_audit_begin(audit_t0)
       Call gpu_get_matrix_d2h(Int(2*nd, C_Int), 1_C_Int, d_meta, h_meta)
       Call gpu_transfer_audit_end('hfbdiag.pn_eval', 'D2H', Int(2*nd, i8) * 8_i8, audit_t0)
