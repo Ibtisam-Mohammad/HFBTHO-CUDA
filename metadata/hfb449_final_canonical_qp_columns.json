@@ -1,0 +1,135 @@
+{
+  "id": "HFB-449",
+  "title": "Audit full HFBdiag D2H and use positive QP columns for large final canonical",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "db685474e4b47d96dcb78d156dedff2918d71ec5",
+  "summary": [
+    "The full GPU HFBdiag fallback now audits full eigenvector/eigenvalue D2H instead of leaving those copies hidden.",
+    "The large zero-temperature nonblocking D1S final-canonical path now uses the existing positive-QP-column bridge for icanon /= 0, so negative-energy eigenvector columns are no longer copied for that safe envelope.",
+    "A more aggressive final-canonical metadata-only intermediate split was tested and rejected because it reduced D2H but caused a CUDA illegal-memory-access failure on Zr100."
+  ],
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "details": [
+        "Added transfer audit labels hfbdiag.full_eigenvectors and hfbdiag.full_eigenvalues around gpu_diagonalize_brin_block full D2H.",
+        "Added audit labels hfbdiag.full_qp_shadow_v and hfbdiag.full_qp_shadow_u for the optional shadow pullback."
+      ]
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "details": [
+        "Added large_final_canonical_qp_columns guard for the large D1S nonblocking zero-temperature final-canonical path.",
+        "Extended the existing gpu_diagonalize_brin_block_qp_columns branch to icanon /= 0 only under the large validated envelope."
+      ]
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "details": [
+        "Added policy regression coverage for final-canonical QP-column routing and full-fallback audit labels."
+      ]
+    }
+  ],
+  "validation": {
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "result": "63 passed"
+      },
+      {
+        "command": "python3 tools/test_gogny_default_path_regression.py",
+        "result": "9 passed"
+      },
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "result": "9 passed"
+      },
+      {
+        "command": "make USE_GPU=1 hfbtho_gpu -B",
+        "workdir": "code/src",
+        "result": "passed with known CUDA unused-variable warnings"
+      }
+    ],
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_icou_p2",
+        "output_root": "audit_runs/hfb449_final_qp_columns_cr50_icou_p2_20260513T2328Z",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 5.9,
+        "wall_clock_time": "0:08.23",
+        "energy": -441.141157,
+        "rows": "26/26",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 100.0,
+        "gpu_max_mem_mib": 3234,
+        "transfer_h2d_mib": 0.005,
+        "transfer_d2h_mib": 2.602,
+        "top_transfer": [
+          "D2H:hfbdiag.full_eigenvectors:2.5MiB/561x",
+          "D2H:hfbdiag.full_eigenvalues:0.1MiB/561x"
+        ],
+        "interpretation": "Small positive-Coulomb path remains physics-clean; the newly visible D2H is the audited full fallback, not a new copy."
+      },
+      {
+        "case": "zr100_n20_gogny_nocoul",
+        "output_root": "audit_runs/hfb449_final_qp_columns_safe_zr100_20260514T0001Z",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 206.0,
+        "wall_clock_time": "3:13.11",
+        "energy": -1096.280225,
+        "energy_diff": -9.99999883788e-07,
+        "rows": "46/46",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 95.7,
+        "gpu_max_mem_mib": 4998,
+        "transfer_h2d_mib": 0.030,
+        "transfer_d2h_mib": 92.068,
+        "top_transfer": [
+          "D2H:hfbdiag.qp_v_columns:44.7MiB/1596x",
+          "D2H:hfbdiag.qp_u_columns:44.7MiB/1596x",
+          "D2H:gamdel.brin_final_canonical:2.2MiB/1x"
+        ],
+        "interpretation": "Strict-row clean. Final canonical now copies positive QP columns instead of the previously hidden full eigensystem; remaining D2H is still too large for full residency."
+      },
+      {
+        "case": "sn120_n20_gogny_data",
+        "output_root": "audit_runs/hfb449_final_qp_columns_safe_sn120_20260514T0007Z",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 371.1,
+        "wall_clock_time": "5:45.76",
+        "energy": -1385.166935,
+        "energy_diff": -1.99999999495e-06,
+        "rows": "94/94",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 97.6,
+        "gpu_max_mem_mib": 4998,
+        "transfer_h2d_mib": 0.030,
+        "transfer_d2h_mib": 52.447,
+        "top_transfer": [
+          "D2H:hfbdiag.qp_v_columns:25.0MiB/851x",
+          "D2H:hfbdiag.qp_u_columns:25.0MiB/851x",
+          "D2H:gamdel.brin_final_canonical:2.2MiB/1x"
+        ],
+        "interpretation": "Strict-row clean. Same final-canonical QP-column boundary appears at lower total count than Zr100."
+      }
+    ],
+    "fatal_scan": {
+      "command": "rg -n \"GPU_PACK_GEOMETRY|CUDA error|CUDA Error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" audit_runs/hfb449_final_qp_columns_cr50_icou_p2_20260513T2328Z audit_runs/hfb449_final_qp_columns_safe_zr100_20260514T0001Z audit_runs/hfb449_final_qp_columns_safe_sn120_20260514T0007Z -S",
+      "result": "no matches"
+    }
+  },
+  "rejected_hypothesis": {
+    "name": "final canonical intermediate metadata-only split",
+    "output_root": "audit_runs/hfb449_final_metadata_split_zr100_20260513T2348Z",
+    "observed": "Zr100 transfer D2H dropped to 2.156 MiB, but the run failed with CUDA illegal memory access after the first hfbdiag.pn_eval transfer.",
+    "decision": "Rejected and removed from source. Future work must implement a coherent device-owned final canonical/lambda/reporting transaction rather than partially dropping host QP publication inside the existing CPU canonical loop."
+  },
+  "next_recommended_target": "Replace the repeated final-canonical QP-column D2H with a coherent device-owned final canonical/reporting transaction, or batch final lambda normalization with a validated device metadata owner and publish host QP columns only once on the final pass."
+}

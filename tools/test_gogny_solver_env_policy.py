@@ -759,6 +759,19 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call gpu_get_matrix_d2h(Int(Size(brin), C_Int)", final_branch)
         self.assertIn("'gamdel.brin_final_canonical'", final_branch)
 
+    def test_large_final_canonical_uses_qp_column_bridge(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("large_final_canonical_qp_columns = use_device_hfb_build .And. (icanon /= 0)", solver)
+        self.assertIn("hfbdiag_gpu_large_device_qp_is_enabled() .And. &", solver)
+        self.assertIn("densit_gpu_large_is_enabled() .And. finite_range .And. (Trim(skyrme) == 'D1S')", solver)
+        self.assertIn("If (((icanon == 0) .Or. large_final_canonical_qp_columns) .And. .Not. qpvec_shadow_enabled) Then", solver)
+        self.assertIn("' final_canonical=', large_final_canonical_qp_columns", solver)
+        self.assertIn("'hfbdiag.full_eigenvectors'", bridge)
+        self.assertIn("'hfbdiag.full_eigenvalues'", bridge)
+        self.assertIn("'hfbdiag.qp_v_columns'", bridge)
+        self.assertIn("'hfbdiag.qp_u_columns'", bridge)
+
     def test_hfbdiag_queue_all_timing_uses_cached_events(self) -> None:
         hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
         finalizer = hfbdiag.split("void gpu_hfbdiag_scratch_finalize()", 1)[1].split(

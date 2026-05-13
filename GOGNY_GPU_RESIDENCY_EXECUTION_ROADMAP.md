@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 23:04 UTC
+Last updated: 2026-05-14 00:18 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-448 working tree after `85122ba`
+Current commit: HFB-449 working tree after `db68547`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -2097,6 +2097,23 @@ CUDA seed cache. Cr50 `icou=2` remains clean (`26/26`, H2D/D2H
 `0.030/2.199 MiB`). This confirms that the repeated setup seed labels are now
 zero-copy after cache population. It does not change the dominant large-case
 final `gamdel.brin_final_canonical` reporting boundary.
+
+HFB-449 makes the final HFBdiag transfer evidence honest and narrows the safe
+large final-canonical eigensystem bridge. The remaining full-eigensystem GPU
+fallback now audits `hfbdiag.full_eigenvectors` and `hfbdiag.full_eigenvalues`
+instead of hiding those D2H copies. The validated large D1S final-canonical
+path uses the existing positive-QP-column bridge for `icanon /= 0`, avoiding
+negative-energy columns while preserving the host canonical/reporting consumer.
+Cr50 `icou=2` remains strict-row clean (`26/26`, energy unchanged) and now
+exposes the small-case full fallback as `2.602 MiB` D2H. Zr100 remains clean
+(`46/46`, elapsed `206.0 s`, H2D/D2H `0.030/92.068 MiB`, sustained GPU), and
+Sn120 remains clean (`94/94`, elapsed `371.1 s`, H2D/D2H `0.030/52.447 MiB`,
+sustained GPU). The large D2H increase is audit visibility, not a new physics
+fallback: the old final full-eigenvector copy was unaccounted; the new positive
+QP bridge is about half the full eigenvector payload. A tested intermediate
+metadata-only final-canonical split reduced D2H to `2.156 MiB` on Zr100 but
+caused a CUDA illegal-memory-access failure, so it is rejected and not present
+in source.
 
 Remaining work is full device publication of the final canonical/reporting
 consumer if the last final D2H must be eliminated, classifying the small

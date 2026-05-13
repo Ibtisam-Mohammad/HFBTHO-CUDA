@@ -912,6 +912,7 @@ Contains
     ! High-Level Bridge: Build one HFB block from device brin and diagonalize
     ! ------------------------------------------------------------------
     Subroutine gpu_diagonalize_brin_block(nd, ibro_start, nhhph, nhhpp, al, d_brin, h_A, h_W, info, d_Vqp, d_Uqp, uv_offset, h_Vqp_shadow, h_Uqp_shadow)
+      Use HFBTHO_utilities, Only : i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
       Implicit None
       Integer, Intent(In) :: nd, ibro_start, nhhph, nhhpp
       Real(8), Intent(In) :: al
@@ -925,6 +926,7 @@ Contains
 
       Type(C_Ptr) :: d_A, d_W, d_Vshadow, d_Ushadow
       Integer(C_Int) :: c_nd, c_nhfb, c_ibro_start, c_nhhph, c_nhhpp, c_info, c_uv_offset
+      Integer :: audit_t0
 
       c_nd = Int(nd, C_Int)
       c_nhfb = Int(2*nd, C_Int)
@@ -948,8 +950,12 @@ Contains
          Call gpu_allocate_matrices(Int(nd*nd, C_Int), 1_C_Int, d_Vshadow)
          Call gpu_allocate_matrices(Int(nd*nd, C_Int), 1_C_Int, d_Ushadow)
          Call gpu_extract_vu_from_block(c_nd, 0_C_Int, d_A, d_Vshadow, d_Ushadow)
+         Call gpu_transfer_audit_begin(audit_t0)
          Call gpu_get_matrix_d2h(Int(nd*nd, C_Int), 1_C_Int, d_Vshadow, h_Vqp_shadow)
+         Call gpu_transfer_audit_end('hfbdiag.full_qp_shadow_v', 'D2H', Int(nd*nd, i8) * 8_i8, audit_t0)
+         Call gpu_transfer_audit_begin(audit_t0)
          Call gpu_get_matrix_d2h(Int(nd*nd, C_Int), 1_C_Int, d_Ushadow, h_Uqp_shadow)
+         Call gpu_transfer_audit_end('hfbdiag.full_qp_shadow_u', 'D2H', Int(nd*nd, i8) * 8_i8, audit_t0)
          Call gpu_free(d_Vshadow)
          Call gpu_free(d_Ushadow)
       End If
@@ -959,8 +965,12 @@ Contains
          Call gpu_extract_vu_from_block(c_nd, c_uv_offset, d_A, d_Vqp, d_Uqp)
       End If
 
+      Call gpu_transfer_audit_begin(audit_t0)
       Call gpu_get_matrix_d2h(c_nhfb, c_nhfb, d_A, h_A)
+      Call gpu_transfer_audit_end('hfbdiag.full_eigenvectors', 'D2H', Int(c_nhfb, i8) * Int(c_nhfb, i8) * 8_i8, audit_t0)
+      Call gpu_transfer_audit_begin(audit_t0)
       Call gpu_get_matrix_d2h(c_nhfb, 1_C_Int, d_W, h_W)
+      Call gpu_transfer_audit_end('hfbdiag.full_eigenvalues', 'D2H', Int(c_nhfb, i8) * 8_i8, audit_t0)
 
       Call gpu_free(d_A)
       Call gpu_free(d_W)

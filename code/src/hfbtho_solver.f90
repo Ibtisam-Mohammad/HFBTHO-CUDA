@@ -3050,6 +3050,7 @@ Contains
 	                       block_selected_scalar_alambda_ready, &
 	                       block_selected_scalar_device_source_valid, &
 	                       block_selected_column_bridge_active, &
+                       large_final_canonical_qp_columns, &
 	                       fixed_txn_input_trace_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
@@ -3232,6 +3233,7 @@ Contains
     thermal_rkak_device_build_enabled_local = .False.
     large_device_qp_device_rkak_enabled = .False.
     large_metadata_batch_enabled = .False.
+    large_final_canonical_qp_columns = .False.
 	    device_build_blocks = 0
 	    al_ref_hfb = zero
 	    thermal_device_ft_lambda = zero
@@ -3745,6 +3747,14 @@ Contains
                'selected-column shadow validates per-block debug path only'
        End If
     End If
+    large_final_canonical_qp_columns = use_device_hfb_build .And. (icanon /= 0) .And. &
+         (n00 > 12) .And. hfbdiag_gpu_large_is_enabled() .And. hfbdiag_gpu_large_device_qp_is_enabled() .And. &
+         densit_gpu_large_is_enabled() .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+         (numberCons == 0) .And. (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. wel_file_read_attempted) .And. &
+         (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_mode_is_enabled()) .And. &
+         (.Not. metadata_shadow_enabled) .And. (.Not. qpvec_shadow_is_enabled()) .And. &
+         (.Not. negative_coulomb_cpu_owned)
 #endif
 
     If(it == 1) Then
@@ -4521,15 +4531,16 @@ Contains
                 Cycle
              End If
 
-             If (icanon == 0 .And. .Not. qpvec_shadow_enabled) Then
+             If (((icanon == 0) .Or. large_final_canonical_qp_columns) .And. .Not. qpvec_shadow_enabled) Then
                 Allocate(qp_eval(nd), qp_cols(nhfb, nd))
                 qp_eval = zero
                 qp_cols = zero
                 ier = 0
                 If(hfbdiag_trace_enabled_local) Then
                    Call system_clock(trace_diag_start, trace_count_rate)
-                   Write(*,'(a,5(a,i0,1x),a,l1)') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
-                        ' ib=', ib, ' nd=', nd, ' branch=qp_columns live_sync=', qpvec_live_sync_enabled
+                   Write(*,'(a,5(a,i0,1x),2(a,l1,1x))') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
+                        ' ib=', ib, ' nd=', nd, ' branch=qp_columns live_sync=', qpvec_live_sync_enabled, &
+                        ' final_canonical=', large_final_canonical_qp_columns
                    Call Flush(6)
                 End If
                 If(block_hfbdiag_wel_device_densit .And. blocking_hfbdiag_gpu_optin .And. &
