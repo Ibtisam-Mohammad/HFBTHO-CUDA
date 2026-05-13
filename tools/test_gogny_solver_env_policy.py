@@ -347,6 +347,19 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("cudaGetLastError()", launch)
         self.assertNotIn("cudaDeviceSynchronize()", launch)
 
+    def test_densit_pair_launch_fuses_neutron_proton_accumulation(self) -> None:
+        densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        pair_launch = kernels.split("void gpu_launch_densit_pair(", 1)[1].split("void gpu_build_rkak_block", 1)[0]
+        self.assertIn("Subroutine gpu_launch_densit_pair", bridge)
+        self.assertIn("__global__ void k_densit_pair", kernels)
+        self.assertIn("dim3 blocks(nghl, nb, 2)", pair_launch)
+        self.assertIn("densit_pair_launch = npr_INI(1) > 0 .And. npr_INI(2) > 0", densit)
+        self.assertIn("If(.Not. densit_pair_launch) Then", densit)
+        self.assertIn("Call gpu_launch_densit_pair", densit)
+        self.assertNotIn("cudaDeviceSynchronize()", pair_launch)
+
     def test_density_sum_reuses_scratch_and_avoids_explicit_sync(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         body = reductions.split("void gpu_sum_density_columns(", 1)[1].split(

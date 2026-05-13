@@ -623,6 +623,26 @@ Module HFBTHO_GPU
              Integer(C_Int), Value :: rv_max, offset, qhla_stride
         End Subroutine gpu_launch_densit
 
+        Subroutine gpu_launch_densit_pair(nghl, nb, n_states_n, n_states_p, &
+             d_ro, d_tau, d_dro, d_dj, d_aka, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
+             d_RVqp_n, d_RUqp_n, d_RVqp_p, d_RUqp_p, d_QHLA, d_FI2D, d_FI1Z, d_FI1R, &
+             d_ka, d_kd, d_kpwi_n, d_kpwi_p, d_blocked_k0, d_fn_T, d_fp_T, &
+             switch_temp, d_y_opt, parity, d_id, d_ia, d_ns, rv_max_n, rv_max_p, qhla_stride) &
+             Bind(C, Name="gpu_launch_densit_pair")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nghl, nb, n_states_n, n_states_p
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+             Type(C_Ptr), Value :: d_RVqp_n, d_RUqp_n, d_RVqp_p, d_RUqp_p
+             Type(C_Ptr), Value :: d_QHLA, d_FI2D, d_FI1Z, d_FI1R
+             Type(C_Ptr), Value :: d_ka, d_kd, d_kpwi_n, d_kpwi_p, d_blocked_k0, d_fn_T, d_fp_T
+             Integer(C_Int), Value :: switch_temp
+             Type(C_Ptr), Value :: d_y_opt
+             Integer(C_Int), Value :: parity
+             Type(C_Ptr), Value :: d_id, d_ia, d_ns
+             Integer(C_Int), Value :: rv_max_n, rv_max_p, qhla_stride
+        End Subroutine gpu_launch_densit_pair
+
         Subroutine gpu_build_rkak_block(nd, k1, k2, blocked_k, switch_temp, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block) &
              Bind(C, Name="gpu_build_rkak_block")
              Use Iso_C_Binding

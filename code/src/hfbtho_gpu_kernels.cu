@@ -5064,7 +5064,8 @@ void gpu_dsyevd(int n, double* d_A, double* d_W, int* info) {
 // ----------------------------------------------------------------------
 // DENSIT KERNEL PORT
 // ----------------------------------------------------------------------
-__global__ void k_densit(
+__device__ void densit_accumulate_body(
+    int ihil, int ib_idx, int tid,
     int nghl, int nb, int n_states,
     double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
     double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
@@ -5077,13 +5078,6 @@ __global__ void k_densit(
     int rv_max, int offset,
     int qhla_stride // New argument
 ) {
-    // Grid: x=ihil (0..nghl-1), y=ib (0..nb-1)
-    // Block: threads (128) handling K (0..imen-1)
-    
-    int ihil = blockIdx.x; // 0-based
-    int ib_idx = blockIdx.y; // 0-based (ib = ib_idx + 1)
-    int tid = threadIdx.x;
-    
     if (ihil >= nghl || ib_idx >= nb) return;
     
     // 1. Setup Block Constants
@@ -5356,6 +5350,63 @@ __global__ void k_densit(
     
     atomicAdd(&d_sfir[ihil + offset], my_tsfirihil);
     atomicAdd(&d_srfi[ihil + offset], my_tsrfiihil);
+}
+
+__global__ void k_densit(
+    int nghl, int nb, int n_states,
+    double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+    double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+    double* d_RVqp, double* d_RUqp,
+    double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
+    int* d_ka, int* d_kd, int* d_kpwi, int* d_blocked_k0, double* d_fn_T, double* d_fp_T,
+    int switch_temp, double* d_y_opt, int it, int is_proton, int parity,
+    int* d_id, int* d_ia, int* d_ns,
+    int rv_max, int offset,
+    int qhla_stride)
+{
+    densit_accumulate_body(
+        blockIdx.x, blockIdx.y, threadIdx.x,
+        nghl, nb, n_states,
+        d_ro, d_tau, d_dro, d_dj, d_aka,
+        d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+        d_RVqp, d_RUqp, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
+        d_ka, d_kd, d_kpwi, d_blocked_k0, d_fn_T, d_fp_T,
+        switch_temp, d_y_opt, it, is_proton, parity,
+        d_id, d_ia, d_ns, rv_max, offset, qhla_stride);
+}
+
+__global__ void k_densit_pair(
+    int nghl, int nb, int n_states_n, int n_states_p,
+    double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+    double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+    double* d_RVqp_n, double* d_RUqp_n, double* d_RVqp_p, double* d_RUqp_p,
+    double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
+    int* d_ka, int* d_kd, int* d_kpwi_n, int* d_kpwi_p, int* d_blocked_k0,
+    double* d_fn_T, double* d_fp_T, int switch_temp, double* d_y_opt, int parity,
+    int* d_id, int* d_ia, int* d_ns, int rv_max_n, int rv_max_p, int qhla_stride)
+{
+    int lane = blockIdx.z;
+    if (lane == 0) {
+        densit_accumulate_body(
+            blockIdx.x, blockIdx.y, threadIdx.x,
+            nghl, nb, n_states_n,
+            d_ro, d_tau, d_dro, d_dj, d_aka,
+            d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+            d_RVqp_n, d_RUqp_n, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
+            d_ka, d_kd, d_kpwi_n, d_blocked_k0, d_fn_T, d_fp_T,
+            switch_temp, d_y_opt, 1, 0, parity,
+            d_id, d_ia, d_ns, rv_max_n, 0, qhla_stride);
+    } else {
+        densit_accumulate_body(
+            blockIdx.x, blockIdx.y, threadIdx.x,
+            nghl, nb, n_states_p,
+            d_ro, d_tau, d_dro, d_dj, d_aka,
+            d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+            d_RVqp_p, d_RUqp_p, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
+            d_ka, d_kd, d_kpwi_p, d_blocked_k0, d_fn_T, d_fp_T,
+            switch_temp, d_y_opt, 2, 1, parity,
+            d_id, d_ia, d_ns, rv_max_p, nghl, qhla_stride);
+    }
 }
 
 
@@ -5685,6 +5736,36 @@ void gpu_launch_densit(
     cudaError_t err = cudaGetLastError();
     if (err != cudaSuccess) {
         printf("GPU Error in gpu_launch_densit: %s\n", cudaGetErrorString(err));
+    }
+}
+
+void gpu_launch_densit_pair(
+    int nghl, int nb, int n_states_n, int n_states_p,
+    double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+    double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+    double* d_RVqp_n, double* d_RUqp_n, double* d_RVqp_p, double* d_RUqp_p,
+    double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
+    int* d_ka, int* d_kd, int* d_kpwi_n, int* d_kpwi_p, int* d_blocked_k0,
+    double* d_fn_T, double* d_fp_T, int switch_temp, double* d_y_opt, int parity,
+    int* d_id, int* d_ia, int* d_ns, int rv_max_n, int rv_max_p, int qhla_stride)
+{
+    if (nghl <= 0 || nb <= 0 || n_states_n <= 0 || n_states_p <= 0) return;
+
+    dim3 threads(256);
+    dim3 blocks(nghl, nb, 2);
+    k_densit_pair<<<blocks, threads, 0>>>(
+        nghl, nb, n_states_n, n_states_p,
+        d_ro, d_tau, d_dro, d_dj, d_aka,
+        d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+        d_RVqp_n, d_RUqp_n, d_RVqp_p, d_RUqp_p,
+        d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
+        d_ka, d_kd, d_kpwi_n, d_kpwi_p, d_blocked_k0,
+        d_fn_T, d_fp_T, switch_temp, d_y_opt, parity,
+        d_id, d_ia, d_ns, rv_max_n, rv_max_p, qhla_stride);
+
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        printf("GPU Error in gpu_launch_densit_pair: %s\n", cudaGetErrorString(err));
     }
 }
 

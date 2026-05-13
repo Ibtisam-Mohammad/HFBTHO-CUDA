@@ -38,7 +38,7 @@ Contains
     ! Dimensions & Types
     Integer(C_Int) :: c_nghl, c_nb, c_n_states, c_switch_temp
     Integer(C_Int) :: c_it, c_is_proton, c_parity, c_offset, c_n_RVqp
-    Integer(C_Int) :: c_n_qp
+    Integer(C_Int) :: c_n_qp, c_n_states_n, c_n_states_p, c_n_RVqp_n, c_n_RVqp_p
     
     ! Pointers for isospin-specific arrays
     Real(pr), Pointer :: p_RVqp(:), p_RUqp(:)
@@ -62,6 +62,7 @@ Contains
     Integer(ipr) :: trace_ib, trace_k1, trace_k2, trace_kmid, trace_k, trace_blocked_k0
     Integer(ipr) :: gogny_density_trace_ihli, trace_n_states_common
     Logical :: hfb101_densit_input_trace, gogny_densit_point_trace, trace_qp_ready_before
+    Logical :: densit_pair_launch
     Logical :: gogny_qp_trajectory_trace, qp_trace_full_columns
     Real(pr), Allocatable :: trace_rv(:), trace_ru(:), trace_ft(:)
     Integer(ipr), Allocatable :: trace_kpwi(:), trace_kqp(:)
@@ -134,6 +135,12 @@ Contains
     c_nb = Int(nb, C_Int)
     c_n_RVqp = Int(Size(RVqpN), C_Int)
     c_n_qp = Int(Size(KpwiN), C_Int)
+    c_n_RVqp_n = Int(Size(RVqpN), C_Int)
+    c_n_RVqp_p = Int(Size(RVqpP), C_Int)
+    c_n_states_n = Int(Size(KpwiN), C_Int)
+    c_n_states_p = Int(Size(KpwiP), C_Int)
+    densit_pair_launch = npr_INI(1) > 0 .And. npr_INI(2) > 0 .And. &
+         c_n_states_n > 0 .And. c_n_states_p > 0
     gogny_density_trace_ihli = gogny_densit_trace_ihli(81_ipr, nghl)
     
     ! --------------------------------------------------------------------------
@@ -667,15 +674,28 @@ Contains
              Call Flush(6)
           End If
 
-          Call gpu_launch_densit(c_nghl, c_nb, c_n_states, &
+          If(.Not. densit_pair_launch) Then
+             Call gpu_launch_densit(c_nghl, c_nb, c_n_states, &
+                   d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, d_aka_persist, &
+                   d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
+                   d_RVqp, d_RUqp, d_QHLA_persist, d_FI2D_persist, d_FI1Z_persist, d_FI1R_persist, &
+                   d_ka, d_kd, d_kpwi, d_blocked_k0, d_fn_T_persist, d_fp_T_persist, &
+                   c_switch_temp, d_y_opt_persist, c_it, c_is_proton, c_parity, &
+                   d_id, d_ia, d_ns, &
+                   c_n_RVqp, c_offset, Int(dim_QHLA_1, C_Int))
+          End If
+       End Do
+
+       If(densit_pair_launch) Then
+          Call gpu_launch_densit_pair(c_nghl, c_nb, c_n_states_n, c_n_states_p, &
                 d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, d_aka_persist, &
                 d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
-                d_RVqp, d_RUqp, d_QHLA_persist, d_FI2D_persist, d_FI1Z_persist, d_FI1R_persist, &
-                d_ka, d_kd, d_kpwi, d_blocked_k0, d_fn_T_persist, d_fp_T_persist, &
-                c_switch_temp, d_y_opt_persist, c_it, c_is_proton, c_parity, &
-                d_id, d_ia, d_ns, &
-                c_n_RVqp, c_offset, Int(dim_QHLA_1, C_Int))
-       End Do
+                d_RVqpN_persist, d_RUqpN_persist, d_RVqpP_persist, d_RUqpP_persist, &
+                d_QHLA_persist, d_FI2D_persist, d_FI1Z_persist, d_FI1R_persist, &
+                d_ka, d_kd, d_KpwiN_persist, d_KpwiP_persist, d_blocked_k0, &
+                d_fn_T_persist, d_fp_T_persist, c_switch_temp, d_y_opt_persist, c_parity, &
+                d_id, d_ia, d_ns, c_n_RVqp_n, c_n_RVqp_p, Int(dim_QHLA_1, C_Int))
+       End If
        
        ! 4. Reduce normalization scalars on the device
        Call gpu_sum_density_columns(c_nghl, d_ro_persist, d_dro_persist, density_sums)

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-405",
-  "updated_utc": "2026-05-13T16:45:00Z",
+  "latest_issue": "HFB-406",
+  "updated_utc": "2026-05-13T15:24:00Z",
   "latest_hfb405_evidence": {
     "metadata": "metadata/hfb405_density_sum_cache.json",
     "classification": "HFB-405 caches density-sum scratch and removes redundant synchronization from gpu_sum_density_columns.",
@@ -2094,5 +2094,14 @@
     "Every solver-facing HFBTHO environment switch consumed through source env calls/helpers must match `tools/gogny_solver_env_policy.json`; unsafe WEL/blocking probes and rejected no-go switches must stay explicitly labeled.",
     "A candidate default-promotion issue must name the exact capability id, accepted cases, row/final-observable/component gates, residency owner trace, timing baseline, excluded variants, and an update to the HFB-304 default-path regression guard.",
     "If evidence conflicts, trust the newest checked-in roadmap/metadata entry and require a fresh CPU-authoritative comparison."
-  ]
+  ],
+  "latest_hfb406_evidence": {
+    "title": "Fuse neutron/proton raw GPU density accumulation into one paired launch",
+    "base_commit": "51fae1ed6ff40f3a55bc114ba2d9d5e2baade846",
+    "metadata": "metadata/hfb406_density_pair_launch.json",
+    "source_result": "Normal two-active-species Gogny density accumulation now uses one paired 3D-grid CUDA launch instead of separate neutron/proton raw accumulation launches; single-species fallback is preserved.",
+    "validation_result": "build 57.95s; policy 40/40; Cr50 D1S icou=2 promoted control 26/26 rows, energy diff 0, overall diff 8.750e-10, H2D/D2H 0.159/0.049 MiB; Cr50 D1S icou=-4 remains row-rejected 38/45 but clean at existing final/component tolerance; Cr50 D1S finite-temp T=1.5 is 31/31 rows, energy diff 0, overall diff 2.387e-12.",
+    "decision": "Accept as real launch-surface/residency cleanup for the density producer; do not promote HFB-108 or finite-temperature full residency from this change alone.",
+    "next_action": "Prioritize finite-temperature expect_fr rk/ak and gamdel brout transfer ownership, while keeping HFB-108 no-Coulomb row/tail source-authority work separate."
+  }
 }

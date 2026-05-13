@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 16:45 UTC
+Last updated: 2026-05-13 15:24 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-405 working tree after `f939662`
+Current commit: HFB-406 working tree after `51fae1e`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -914,8 +914,34 @@ near-floor tail (`21.6 s`, `73/45` rows, `0.158/0.049 MiB`, max memory
 `3581 MiB`, overall diff `1.000e-06`). This is a production allocation/sync
 cleanup for promoted paths, not an HFB-108 repair or speedup claim.
 
+HFB-406 fuses raw resident density accumulation over neutron and proton
+species. The `k_densit` arithmetic is now shared through
+`densit_accumulate_body`, and normal two-active-species Gogny runs use
+`gpu_launch_densit_pair` with a 3D grid (`z=neutron/proton`) instead of issuing
+separate raw accumulation launches for each isospin. Single-species cases keep
+the original `gpu_launch_densit` fallback, and the per-species QP readiness/sync
+checks, density scalar validation, `piu` normalization, fields, HFBdiag,
+Broyden, and stop policy are unchanged. A fresh GPU build passed in `0:57.95`,
+`git diff --check` passed, and policy tests pass (`40` tests). The promoted
+Cr50 D1S `icou=2` stable-core control remains strict-row and final/component
+clean (`6.2 s`, `26/26` rows, energy diff `0`, `0.159/0.049 MiB`, overall diff
+`8.750e-10`). The Cr50 D1S `icou=-4` resident validation remains solver-clean,
+sustained, low-transfer, and component-clean at existing tolerance but still
+row-rejected (`10.5 s`, `38/45` rows, `0.158/0.049 MiB`, max memory
+`3573 MiB`, overall diff `1.000e-06`). A finite-temperature Cr50 D1S
+`T=1.5 MeV` control also remains strict-row/final clean (`4.0 s`, `31/31` rows,
+energy diff `0`, overall diff `2.387e-12`), but it exposes the remaining
+thermal transfer blockers: `expect_fr.rk/ak` H2D (`4.864 MiB` each over `30`
+calls) and `gamdel.brout_cpu_prefinite/mix` H2D/D2H (`1.222/1.180 MiB`). This
+is real density launch-surface cleanup, not an HFB-108 promotion or
+finite-temperature full-residency claim.
+
 Immediate next milestone:
 
+- Remove the finite-temperature transfer owners that HFB-406 exposed:
+  `expect_fr.rk/ak` H2D and `gamdel.brout_cpu_prefinite/mix` D2H/H2D. These are
+  now the clearest near-term residency/performance blockers outside the
+  no-Coulomb strict-row source-authority gate.
 - Continue source-authority repair from the device-owned `brout/brin/residual`
   transaction. Combined HFB-349/HFB-350/HFB-395/HFB-396 evidence says the GPU
   device brin handoff is coherent inside a run, while the host brin mirror is
@@ -1150,8 +1176,12 @@ Immediate next milestone:
   accumulation launches while preserving default-stream ordering.
 - [x] HFB-405: cache density-sum scratch and remove redundant synchronization
   before the required four-scalar normalization D2H boundary.
+- [x] HFB-406: fuse raw resident density accumulation over neutron/proton
+  species into one paired launch for normal two-active-species Gogny runs.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
+- [ ] Remove finite-temperature `expect_fr.rk/ak` and
+  `gamdel.brout_cpu_prefinite/mix` transfer ownership exposed by HFB-406.
 - [ ] Trace and repair the first device-owned source-authority divergence in
   the near-floor `brout/brin/residual` transaction without using stale host
   mirrors.
