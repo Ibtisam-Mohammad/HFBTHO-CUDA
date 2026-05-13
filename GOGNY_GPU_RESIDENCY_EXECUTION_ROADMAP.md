@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 20:00 UTC
+Last updated: 2026-05-13 20:05 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-434 working tree after `da21929`
+Current commit: HFB-435 working tree after `11b8997`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1486,6 +1486,10 @@ Immediate next milestone:
   boundaries. Default no-env Cr50 T=1.5 and Ca48 T=0.5 are strict-row clean,
   Cr50 T=3.0 preserves the accepted `29/30` row-status boundary, and all three
   default checks stay at `D2H=0.000 MiB`.
+- [x] HFB-435: avoid H2D uploads for identically zero external-field mesh
+  arrays by zeroing device buffers when host `Vexternal` arrays are zero.
+  Default Cr50 T=1.5 and Ca48 weak-pairing T=0.5 remain strict-row clean with
+  D2H `0.000 MiB`, and H2D drops from `0.117 MiB` to `0.093 MiB`.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
@@ -1880,6 +1884,16 @@ Evidence:
   H2D/D2H `0.117/0.532 MiB`, with `D2H:hfbdiag.pn_eval:0.491 MiB/3315x` and
   one `D2H:gamdel.brout_no_mixing` transfer, confirming the CPU scalar
   boundary is still available.
+- HFB-435 zero external-field mesh upload trim: `Vexternal()` is currently
+  identically zero, so `gpu_state_sync_mesh_arrays()` now zeroes
+  `d_extfield0_persist` and `d_extfield1_persist` on device when the host
+  arrays are zero, while preserving the original audited H2D path for any
+  future nonzero external field. Default Cr50 D1S T=1.5 is strict `31/31`,
+  exact energy `-538.912328`, elapsed `6.0 s`, GPU sustained, H2D/D2H
+  `0.093/0.000 MiB`; default Ca48 weak-pairing T=0.5 is strict `34/34`, exact
+  energy `-495.609384`, elapsed `7.5 s`, GPU sustained, H2D/D2H
+  `0.093/0.000 MiB`. Transfer summaries no longer contain `state.ext0` or
+  `state.ext1`, and fatal-marker scans are clean.
 - HFB-427 broader thermal smoke: Cr50 D1S T=3.0, solver-clean, energy
   `-515.114182`, elapsed `7.2 s`, GPU sustained, H2D/D2H `0.187/0.737 MiB`;
   no CPU reference rows were available in the current reference root, so this
@@ -1897,12 +1911,14 @@ CPU-owned. HFB-432 removes the packed `hfbdiag.pn_eval` hot-loop D2H and
 computes the thermal scalar/ALambda transaction from resident device metadata.
 HFB-433 then removes the final `gamdel.brout_no_mixing` D2H by keeping the
 tail handoff device-owned. HFB-434 makes this already-guarded chain the default
-for its validated physics slice while preserving explicit opt-out. Remaining
-work is eliminating the first-iteration `gamdel.brin_cpu_mix` seed upload or
-proving it is a legitimate initialization boundary, deciding whether the Cr50
-T=3.0 `29/30` row boundary is an acceptable strict policy match or still needs
-producer-level repair, and broadening finite-temperature residency beyond the
-current D1S no-Coulomb even-even slice.
+for its validated physics slice while preserving explicit opt-out. HFB-435
+trims another initialization transfer by zeroing inactive external-field device
+buffers instead of uploading zero host arrays. Remaining work is eliminating the
+first-iteration `gamdel.brin_cpu_mix` seed upload or proving it is a legitimate
+initialization boundary, deciding whether the Cr50 T=3.0 `29/30` row boundary
+is an acceptable strict policy match or still needs producer-level repair, and
+broadening finite-temperature residency beyond the current D1S no-Coulomb
+even-even slice.
 
 | Transaction | Primary files | What to check |
 |---|---|---|

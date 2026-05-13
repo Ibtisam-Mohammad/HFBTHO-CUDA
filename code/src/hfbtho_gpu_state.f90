@@ -1121,13 +1121,21 @@ Contains
     Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_fl, d_fl_persist)
     Call gpu_transfer_audit_end('state.fl', 'H2D', Int(c_nghl, i8) * 8_i8, audit_t0)
 
-    Call gpu_transfer_audit_begin(audit_t0)
-    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_ext0, d_extfield0_persist)
-    Call gpu_transfer_audit_end('state.ext0', 'H2D', Int(c_nghl, i8) * 8_i8, audit_t0)
+    If(Maxval(Abs(h_ext0)) == 0.0_pr) Then
+       Call gpu_zero_matrix(c_nghl, 1_C_INT, d_extfield0_persist)
+    Else
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_ext0, d_extfield0_persist)
+       Call gpu_transfer_audit_end('state.ext0', 'H2D', Int(c_nghl, i8) * 8_i8, audit_t0)
+    End If
 
-    Call gpu_transfer_audit_begin(audit_t0)
-    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_ext1, d_extfield1_persist)
-    Call gpu_transfer_audit_end('state.ext1', 'H2D', Int(c_nghl, i8) * 8_i8, audit_t0)
+    If(Maxval(Abs(h_ext1)) == 0.0_pr) Then
+       Call gpu_zero_matrix(c_nghl, 1_C_INT, d_extfield1_persist)
+    Else
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_ext1, d_extfield1_persist)
+       Call gpu_transfer_audit_end('state.ext1', 'H2D', Int(c_nghl, i8) * 8_i8, audit_t0)
+    End If
 
     mesh_ready = .True.
   End Subroutine gpu_state_sync_mesh_arrays

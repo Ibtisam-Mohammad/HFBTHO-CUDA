@@ -1,0 +1,89 @@
+{
+  "id": "HFB-435",
+  "title": "Avoid H2D uploads for zero external-field mesh arrays",
+  "date_utc": "2026-05-13",
+  "source_change": "gpu_state_sync_mesh_arrays now zeroes d_extfield0_persist and d_extfield1_persist on device when the corresponding host external-field arrays are exactly zero. If either host array is nonzero, the original audited H2D copy path is preserved.",
+  "physics_finding": "The current UNEDF Vexternal function returns zero identically, so uploading state.ext0 and state.ext1 transfers zero data. Device zeroing preserves the same external-field contribution while reducing initialization H2D for resident Gogny runs.",
+  "default_behavior": "unchanged physics. The optimization is automatic for zero external fields and falls back to host-to-device copies for any future nonzero external-field configuration.",
+  "build": {
+    "command": "make USE_GPU=1 hfbtho_gpu -B",
+    "status": "passed",
+    "note": "Build passed with only pre-existing CUDA unused-variable warnings."
+  },
+  "tests": [
+    {
+      "name": "gogny_solver_env_policy",
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "passed",
+      "tests": 56
+    }
+  ],
+  "validation": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb435_zero_external_field_cr50_temp_t15_20260513",
+      "reference_root": "audit_runs/hfb11_d1s_temp_cpu_20260430/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.0,
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "rows": "31/31",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "h2d_mib_before_hfb434": 0.117,
+      "h2d_mib_after": 0.093,
+      "d2h_mib": 0.0,
+      "removed_transfers": [
+        "H2D:state.ext0:0.012MiB/1x",
+        "H2D:state.ext1:0.012MiB/1x"
+      ]
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb435_zero_external_field_ca48_temp_t05_20260513",
+      "reference_root": "audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.5,
+      "energy": -495.609384,
+      "reference_energy": -495.609384,
+      "energy_diff": 0.0,
+      "rows": "34/34",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "h2d_mib_before_hfb434": 0.117,
+      "h2d_mib_after": 0.093,
+      "d2h_mib": 0.0,
+      "removed_transfers": [
+        "H2D:state.ext0:0.012MiB/1x",
+        "H2D:state.ext1:0.012MiB/1x"
+      ]
+    }
+  ],
+  "fatal_marker_scan": {
+    "status": "clean",
+    "patterns": [
+      "CUDA",
+      "GPU_ERROR",
+      "fatal",
+      "NaN",
+      "nan",
+      "STOP:"
+    ],
+    "checked_roots": [
+      "audit_runs/hfb435_zero_external_field_cr50_temp_t15_20260513",
+      "audit_runs/hfb435_zero_external_field_ca48_temp_t05_20260513"
+    ]
+  },
+  "remaining_blockers": [
+    "Classify or remove the first-iteration gamdel.brin_cpu_mix H2D seed boundary from CPU Woods-Saxon initialization.",
+    "Decide whether the Cr50 T=3.0 29/30 row-status boundary is publication-promotable or requires producer-level repair.",
+    "Broaden finite-temperature residency beyond D1S no-Coulomb even-even runs only after equivalent evidence exists."
+  ]
+}
