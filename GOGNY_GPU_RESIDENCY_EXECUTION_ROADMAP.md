@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 22:26 UTC
+Last updated: 2026-05-13 22:47 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-446 working tree after `e303561`
+Current commit: HFB-447 working tree after `ef00488`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1555,6 +1555,17 @@ Immediate next milestone:
   was rejected because it zeroed the canonical `Sum e_v*V^2` report; the
   final `gamdel.brout_no_mixing` D2H remains a documented output/reporting
   boundary until a canonical-safe owner exists.
+- [x] HFB-447: reuse the resident `Main_State%d_nz/d_nr/d_nl` basis quantum
+  numbers in the HO node-based pack-geometry seed. This avoids re-uploading
+  `nz/nr/nl` after `preparer()` has already populated the persistent Gogny
+  basis metadata and keeps the original host-basis seed as a fallback when
+  resident pointers are unavailable. Cr50 `icou=2` remains strict-row and
+  final-energy clean with total H2D `0.007 MiB`; Zr100 and Sn120 remain
+  strict-row clean at `46/46` and `94/94`, both with H2D `0.033 MiB`. The
+  `state.pack_geometry_ho_nodes_seed` label drops from about `0.022 MiB` to
+  `0.002 MiB` on the n=20 cases. This is a setup-transfer residency cleanup,
+  not a wall-time speedup claim; the final `gamdel.brin_final_canonical` D2H
+  remains the dominant large-case boundary.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
@@ -2051,6 +2062,20 @@ remains solver-clean and strict-row clean at `46/46` with the same
 `2.154 MiB` final canonical/reporting D2H. Single-run elapsed comparisons are
 neutral to mildly favorable (`5.8 s` Cr50, `204.6 s` Zr100) and are not a
 median speedup claim.
+
+HFB-447 removes another setup-only duplicate transfer by letting the HO
+node-based pack-geometry seed consume the resident basis quantum numbers
+already present in `Main_State%d_nz/d_nr/d_nl`. The CUDA entry point still
+copies compact Gauss nodes/weights and launches the same HO geometry kernel,
+but it no longer stages `nz/nr/nl` through temporary host-to-device seed
+buffers when resident pointers are available. Cr50 `icou=2` remains
+strict-row/final-energy clean (`26/26`, H2D/D2H `0.007/0.001 MiB`). Zr100
+remains strict-row clean (`46/46`, H2D/D2H `0.033/2.154 MiB`) and Sn120 remains
+strict-row clean (`94/94`, H2D/D2H `0.033/2.199 MiB`). On the n=20 cases,
+`state.pack_geometry_ho_nodes_seed` drops from about `0.022 MiB` to
+`0.002 MiB`. The physics result is unchanged in the current-GPU comparisons
+and against CPU references at the accepted tolerance; the remaining dominant
+large-case D2H is still final canonical/reporting.
 
 Remaining work is full device publication of the final canonical/reporting
 consumer if the last final D2H must be eliminated, classifying the small

@@ -1289,6 +1289,48 @@ void gpu_seed_pack_geometry_ho_from_nodes(int ngh, int ngl, int ntx,
     CHECK_CUDA(cudaGetLastError());
 }
 
+void gpu_seed_pack_geometry_ho_from_nodes_device_basis(int ngh, int ngl, int ntx,
+                                                       double bz, double bp,
+                                                       const double* h_xh, const double* h_wh,
+                                                       const double* h_xl, const double* h_wl,
+                                                       const int* d_nz, const int* d_nr, const int* d_nl,
+                                                       double* d_QHLA, double* d_FI2D,
+                                                       double* d_FI1Z, double* d_FI1R,
+                                                       double* d_y) {
+    if (ngh <= 0 || ngl <= 0 || ntx <= 0 ||
+        h_xh == NULL || h_wh == NULL || h_xl == NULL || h_wl == NULL ||
+        d_nz == NULL || d_nr == NULL || d_nl == NULL ||
+        d_QHLA == NULL || d_FI2D == NULL || d_FI1Z == NULL || d_FI1R == NULL || d_y == NULL) {
+        printf("[GPU_PACK_GEOMETRY_HO_NODES_DEVICE_BASIS_SEED_ERROR] invalid arguments ngh=%d ngl=%d ntx=%d\n",
+               ngh, ngl, ntx);
+        return;
+    }
+
+    size_t bytes_h = (size_t)ngh * sizeof(double);
+    size_t bytes_l = (size_t)ngl * sizeof(double);
+
+    if (!ensure_seed_geometry_cache(ngh, ngl, ntx)) {
+        printf("[GPU_PACK_GEOMETRY_HO_NODES_DEVICE_BASIS_SEED_ERROR] scratch allocation failed ngh=%d ngl=%d ntx=%d\n",
+               ngh, ngl, ntx);
+        return;
+    }
+
+    CHECK_CUDA(cudaMemcpy(d_seed_xh_cached, h_xh, bytes_h, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_seed_wh_cached, h_wh, bytes_h, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_seed_xl_cached, h_xl, bytes_l, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_seed_wl_cached, h_wl, bytes_l, cudaMemcpyHostToDevice));
+
+    int total = ntx * ngh * ngl;
+    int threads = 256;
+    int blocks = (total + threads - 1) / threads;
+    k_seed_pack_geometry_ho_from_nodes<<<blocks, threads>>>(ngh, ngl, ntx, bz, bp,
+                                                            d_seed_xh_cached, d_seed_wh_cached,
+                                                            d_seed_xl_cached, d_seed_wl_cached,
+                                                            d_nz, d_nr, d_nl,
+                                                            d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y);
+    CHECK_CUDA(cudaGetLastError());
+}
+
 __global__ void k_zero_density_family(int n, double* d_ro, double* d_tau,
                                       double* d_dro, double* d_dj, double* d_aka,
                                       double* d_nablar, double* d_nablaz,

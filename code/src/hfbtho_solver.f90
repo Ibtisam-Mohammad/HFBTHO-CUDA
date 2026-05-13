@@ -10498,7 +10498,7 @@ Contains
     If(seed_ws_fields_on_device) Then
        If(iLST == 0) Then
           Call gpu_state_seed_pack_geometry_ho_from_nodes(Int(ngh, C_Int), Int(ngl, C_Int), Int(ntx, C_Int), &
-               bz, bp, xh, wh, xl, wl, nz, nr, nl)
+               bz, bp, xh, wh, xl, wl, nz, nr, nl, Main_State%d_nz, Main_State%d_nr, Main_State%d_nl)
        End If
        Call gpu_state_seed_ws_fields_from_gauss(Int(ngh, C_Int), Int(ngl, C_Int), bz, bp, xh, xl, &
             amas, hqc, amu, v0ws, akv, r0, b2_0, b3_0, b4_0, hb0n, hb0p, &

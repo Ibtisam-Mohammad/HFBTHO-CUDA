@@ -1,0 +1,138 @@
+{
+  "id": "HFB-447",
+  "title": "Reuse resident basis quantum numbers in HO pack-geometry node seed",
+  "timestamp_utc": "2026-05-13T22:47:51Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "ef00488c28bd19e6af1c69f4c32df4f8f5adf92a",
+  "classification": "accepted setup-transfer residency cleanup",
+  "claim": "The HO pack-geometry node seed now reuses resident Main_State basis quantum numbers when available, so it uploads only Gauss nodes/weights instead of duplicating nz/nr/nl transfers.",
+  "non_claims": [
+    "No median wall-time speedup is claimed.",
+    "No final canonical/reporting D2H boundary is removed.",
+    "No physics formula, basis ordering, or convergence policy is changed."
+  ],
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Added a C binding for gpu_seed_pack_geometry_ho_from_nodes_device_basis."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_state.f90",
+      "summary": "Added optional device-basis arguments to gpu_state_seed_pack_geometry_ho_from_nodes and fall back to the original host-basis path when resident pointers are unavailable."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Passed Main_State%d_nz/d_nr/d_nl into the HO node-seed path after preparer has populated the resident Gogny basis metadata."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Added the device-basis seed entry point that copies only xh/wh/xl/wl and launches the existing HO geometry kernel with resident nz/nr/nl pointers."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added a policy regression test that requires the resident-basis seed path and guards against reintroducing nz/nr/nl host copies in that entry point."
+    }
+  ],
+  "validation": {
+    "build": {
+      "command": "make USE_GPU=1 hfbtho_gpu -B",
+      "status": "passed",
+      "notes": "Only known CUDA unused-variable warnings were observed."
+    },
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "status": "passed",
+        "count": "61 tests"
+      },
+      {
+        "command": "python3 tools/test_gogny_default_path_regression.py",
+        "status": "passed",
+        "count": "9 tests"
+      },
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "status": "passed",
+        "count": "9 tests"
+      }
+    ],
+    "fatal_marker_scan": {
+      "command": "rg -n \"GPU_PACK_GEOMETRY|CUDA error|CUDA Error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" audit_runs/hfb447_device_basis_pack_seed_cr50_icou_p2_20260513T2240Z audit_runs/hfb447_device_basis_pack_seed_zr100_20260513T2240Z audit_runs/hfb447_device_basis_pack_seed_sn120_20260513T2240Z -S",
+      "status": "passed",
+      "notes": "No matches; rg exit code 1 means no fatal-marker lines were found."
+    }
+  },
+  "case_evidence": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "output_root": "audit_runs/hfb447_device_basis_pack_seed_cr50_icou_p2_20260513T2240Z",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.8,
+      "energy": -441.141157,
+      "energy_diff": 0.0,
+      "rows": "26/26",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 100.0,
+      "gpu_max_mem_mib": 3235,
+      "h2d_mib": 0.007,
+      "d2h_mib": 0.001,
+      "pack_geometry_ho_nodes_seed_mib": 0.001,
+      "previous_h2d_mib": 0.009,
+      "previous_pack_geometry_ho_nodes_seed_mib": 0.003,
+      "interpretation": "Small promoted icou=2 path remains strict-row and final-energy clean; duplicate basis upload is removed from the seed label."
+    },
+    {
+      "case": "zr100_n20_gogny_nocoul",
+      "mode": "gpu-large-device-expect-audit",
+      "reference_root": "audit_runs/hfb245_zr100_cpu_20260506/cpu-gogny",
+      "output_root": "audit_runs/hfb447_device_basis_pack_seed_zr100_20260513T2240Z",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 204.6,
+      "energy": -1096.280225,
+      "energy_diff": -0.000001,
+      "rows": "46/46",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 97.8,
+      "gpu_max_mem_mib": 5010,
+      "h2d_mib": 0.033,
+      "d2h_mib": 2.154,
+      "pack_geometry_ho_nodes_seed_mib": 0.002,
+      "previous_h2d_mib": 0.053,
+      "previous_pack_geometry_ho_nodes_seed_mib": 0.022,
+      "comparison": "Exact current-GPU agreement against HFB-446 summary: speedup 1.000, delta_energy 0, rows 46/46.",
+      "interpretation": "Large promoted no-Coulomb path remains strict-row clean; setup H2D drops while the final canonical/reporting D2H remains dominant."
+    },
+    {
+      "case": "sn120_n20_gogny_data",
+      "mode": "gpu-large-device-expect-audit",
+      "reference_root": "audit_runs/hfb245_sn120_cpu_20260506/cpu-gogny",
+      "output_root": "audit_runs/hfb447_device_basis_pack_seed_sn120_20260513T2240Z",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 369.9,
+      "energy": -1385.166935,
+      "energy_diff": -0.000002,
+      "rows": "94/94",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 98.2,
+      "gpu_max_mem_mib": 5011,
+      "h2d_mib": 0.033,
+      "d2h_mib": 2.199,
+      "pack_geometry_ho_nodes_seed_mib": 0.002,
+      "previous_h2d_mib": 0.053,
+      "previous_pack_geometry_ho_nodes_seed_mib": 0.022,
+      "comparison": "Against HFB-445 summary: speedup 1.006, delta_energy 0, rows 94/94.",
+      "interpretation": "Large promoted no-Coulomb data case remains strict-row clean; setup H2D drops while the final canonical/reporting D2H remains dominant."
+    }
+  ],
+  "remaining_blockers": [
+    "The large-case D2H owner is still gamdel.brin_final_canonical, a final CPU canonical/reporting boundary.",
+    "HFB-447 does not address the Cr50 icou=-4 row-tail determinism blocker.",
+    "HFB-447 does not broaden force-family, blocking, finite-temperature, restart, projection, or constraint promotion."
+  ],
+  "next_recommended_target": "Move or narrow the final canonical/reporting brin consumer to a device-owned summary path without breaking the canonical Sum e_v*V^2 report."
+}

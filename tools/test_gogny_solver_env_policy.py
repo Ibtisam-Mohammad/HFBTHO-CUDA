@@ -705,6 +705,25 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaMalloc((void**)&d_xh", body)
         self.assertNotIn("cudaFree(d_xh)", body)
 
+    def test_ho_node_seed_can_reuse_resident_basis_quantum_numbers(self) -> None:
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        body = state.split("Subroutine gpu_state_seed_pack_geometry_ho_from_nodes", 1)[1].split(
+            "End Subroutine gpu_state_seed_pack_geometry_ho_from_nodes", 1
+        )[0]
+        device_body = kernels.split("void gpu_seed_pack_geometry_ho_from_nodes_device_basis", 1)[1].split(
+            "__global__ void k_zero_density_family", 1
+        )[0]
+        self.assertIn("gpu_seed_pack_geometry_ho_from_nodes_device_basis", kernels)
+        self.assertIn("d_basis_nz", body)
+        self.assertIn("use_device_basis", body)
+        self.assertIn("C_Associated(d_basis_nz)", body)
+        self.assertIn("Size(h_xh) + Size(h_wh) + Size(h_xl) + Size(h_wl)", body)
+        self.assertIn("d_nz, d_nr, d_nl", device_body)
+        self.assertNotIn("cudaMemcpy(d_seed_nz_cached", device_body)
+        self.assertIn("Main_State%d_nz, Main_State%d_nr, Main_State%d_nl", solver)
+
     def test_large_final_no_mixing_refreshes_host_brin_for_canonical_only(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         final_refresh = solver.split("device_no_mixing_host_brin_refresh = ", 1)[1].split(
