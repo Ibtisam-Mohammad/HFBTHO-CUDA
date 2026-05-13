@@ -13316,7 +13316,7 @@ Contains
                                  block_hfbdiag_wel_device_residual_broyden_is_enabled, &
                                  gogny_residual_point_trace_in_range, gogny_residual_point_trace_idx, &
                                  hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
-                                 thermal_hfbdiag_gpu_is_enabled
+                                 thermal_hfbdiag_gpu_is_enabled, thermal_device_ft_is_enabled, thermal_device_alambda_is_enabled
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
@@ -13360,6 +13360,7 @@ Contains
     Logical :: allow_gpu_skyrme_pack
     Logical :: fields_synced_for_pack
     Logical :: brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, gogny_residency_trace_enabled_local
+    Logical :: device_no_mixing_brin_copy
     Logical :: allow_gogny_gpu_broyden, gpu_broyden_used
     Logical :: do_gogny_broyden_shadow
     Logical :: read_wel_broyden_trace_active
@@ -13424,6 +13425,7 @@ Contains
     fields_synced_for_pack = .False.
     brout_d2h_for_cpu_mix = .False.
     brin_h2d_after_cpu_mix = .False.
+    device_no_mixing_brin_copy = .False.
     allow_gogny_gpu_broyden = .False.
     gpu_broyden_used = .False.
     do_gogny_broyden_shadow = .False.
@@ -14816,7 +14818,7 @@ Contains
     ! Append constraints to the GPU brout array directly
     Block
        Use Iso_C_Binding
-       Use HFBTHO_GPU, Only: gpu_append_constraints_to_brout, gpu_get_matrix_d2h
+       Use HFBTHO_GPU, Only: gpu_append_constraints_to_brout, gpu_get_matrix_d2h, gpu_copy_matrix_d2d
        Use HFBTHO, Only: Main_State
        
        Integer(C_Int) :: c_offset, c_n_const
@@ -14842,9 +14844,17 @@ Contains
           Call gpu_append_constraints_to_brout(Main_State%d_brout, c_offset, c_n_const, d_const_ptr)
        End If
 
-       ! The normal GPU path mixes d_brout directly on device. Refresh the host
-       ! copy only for the no-mixing branch, where brin=brout still uses CPU data.
-       If((.Not. DoMixing) .And. (.Not. used_cpu_pack_fallback)) Then
+       device_no_mixing_brin_copy = (.Not. DoMixing) .And. (.Not. used_cpu_pack_fallback) .And. &
+            thermal_gogny_device_residency_active .And. gogny_fields_device_authoritative .And. &
+            thermal_device_ft_is_enabled() .And. thermal_device_alambda_is_enabled() .And. &
+            C_Associated(Main_State%d_brout) .And. C_Associated(Main_State%d_brin)
+
+       ! The resident finite-temperature D1S path keeps the final brin=brout
+       ! no-mixing handoff on device. Fallback paths retain the CPU mirror.
+       If(device_no_mixing_brin_copy) Then
+          Call gpu_copy_matrix_d2d(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, Main_State%d_brin)
+          Call gpu_state_mark_brin_ready()
+       Else If((.Not. DoMixing) .And. (.Not. used_cpu_pack_fallback)) Then
           Call gpu_transfer_audit_begin(audit_t0)
           Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, brout)
           Call gpu_transfer_audit_end('gamdel.brout_no_mixing', 'D2H', Int(Size(brout), i8) * 8_i8, audit_t0)
@@ -15543,6 +15553,9 @@ Contains
 #endif
 	    Else
 	       bbroyden='N'
+	       If(device_no_mixing_brin_copy) Then
+	          Call gpu_state_mark_brin_ready()
+	       Else
 	       If(gogny_fields_device_authoritative .And. (.Not. brout_d2h_for_cpu_mix)) Then
 	          Block
 	             Use Iso_C_Binding
@@ -15555,8 +15568,9 @@ Contains
 		             brout_d2h_for_cpu_mix = .True.
 		          End Block
 		       End If
-	       brin=brout
-	       Call gpu_state_mark_brin_dirty()
+	          brin=brout
+	          Call gpu_state_mark_brin_dirty()
+	       End If
 	    End If
 	    If(debug_solver >= 1) Call get_CPU_time('broyden',1)
 

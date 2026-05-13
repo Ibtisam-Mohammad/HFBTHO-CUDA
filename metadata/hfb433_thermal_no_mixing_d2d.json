@@ -1,0 +1,123 @@
+{
+  "id": "HFB-433",
+  "title": "Keep guarded thermal no-mixing brin handoff resident on device",
+  "date_utc": "2026-05-13",
+  "source_change": "Adds a generic gpu_copy_matrix_d2d bridge and uses it in gamdel for the final no-mixing brin=brout handoff when the guarded finite-temperature D1S resident path is active. The guard requires thermal HFBdiag GPU, HFBTHO_THERMAL_DEVICE_FT, HFBTHO_THERMAL_DEVICE_ALAMBDA, finite range D1S, no Coulomb, no constraints, no WEL/restart feedback, no blocking, no projection-like runtime, and device-authoritative brout/brin buffers.",
+  "physics_finding": "The final no-mixing operation is a state-ownership handoff, not a physics calculation. For the already validated resident thermal D1S slice, copying d_brout to d_brin preserves the same fixed-point state while avoiding a host brout refresh that immediately made brin host-authoritative. This removes the last guarded D2H transfer in the tested finite-temperature path without changing energies or accepted row physics.",
+  "default_behavior": "Unchanged for default-off thermal ALambda and all unvalidated variants. If HFBTHO_THERMAL_DEVICE_ALAMBDA is not set, the CPU-bound pn/eval and gamdel.brout_no_mixing transfers remain visible.",
+  "build": {
+    "command": "make USE_GPU=1 hfbtho_gpu -B",
+    "status": "passed",
+    "note": "Tracked hfbtho_gpu binary was rebuilt for validation and must be restored before commit."
+  },
+  "tests": [
+    {
+      "name": "gogny_solver_env_policy",
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "passed",
+      "tests": 56
+    }
+  ],
+  "validation": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "output_root": "audit_runs/hfb433_thermal_no_mixing_d2d_cr50_temp_t15_final_20260513",
+      "reference_root": "audit_runs/hfb11_d1s_temp_cpu_20260430/cpu-gogny",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1",
+        "HFBTHO_THERMAL_DEVICE_FT": "1",
+        "HFBTHO_THERMAL_DEVICE_ALAMBDA": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.0,
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "rows": "31/31",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "h2d_mib": 0.117,
+      "d2h_mib": 0.0,
+      "removed_transfer": "D2H:gamdel.brout_no_mixing:0.041MiB/1x",
+      "residency_marker": "final repeated no-mixing iteration reports brin=device and cumulative D2H=0 bytes"
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "output_root": "audit_runs/hfb433_thermal_no_mixing_d2d_ca48_temp_t05_final_20260513",
+      "reference_root": "audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1",
+        "HFBTHO_THERMAL_DEVICE_FT": "1",
+        "HFBTHO_THERMAL_DEVICE_ALAMBDA": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.5,
+      "energy": -495.609384,
+      "reference_energy": -495.609384,
+      "energy_diff": 0.0,
+      "rows": "34/34",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "h2d_mib": 0.117,
+      "d2h_mib": 0.0
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "output_root": "audit_runs/hfb433_thermal_no_mixing_d2d_cr50_temp_t30_final_20260513",
+      "reference_root": "audit_runs/hfb89_high_temp_cpu_20260502/cpu-gogny",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1",
+        "HFBTHO_THERMAL_DEVICE_FT": "1",
+        "HFBTHO_THERMAL_DEVICE_ALAMBDA": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.5,
+      "energy": -515.114182,
+      "reference_energy": -515.114182,
+      "energy_diff": 0.0,
+      "rows": "29/30",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "h2d_mib": 0.117,
+      "d2h_mib": 0.0,
+      "classification": "preserves the pre-existing high-temperature row-status boundary while removing the final no-mixing D2H owner"
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "output_root": "audit_runs/hfb433_thermal_no_mixing_d2d_defaultoff_cr50_temp_t15_20260513",
+      "reference_root": "audit_runs/hfb11_d1s_temp_cpu_20260430/cpu-gogny",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1",
+        "HFBTHO_THERMAL_DEVICE_FT": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.7,
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "rows": "31/31",
+      "rows_physics_diff_status": 1,
+      "h2d_mib": 0.117,
+      "d2h_mib": 0.532,
+      "top_transfers": [
+        "D2H:hfbdiag.pn_eval:0.491MiB/3315x",
+        "H2D:gamdel.brin_cpu_mix:0.041MiB/1x",
+        "D2H:gamdel.brout_no_mixing:0.041MiB/1x"
+      ],
+      "classification": "guard boundary regression; confirms HFB-433 does not activate without HFBTHO_THERMAL_DEVICE_ALAMBDA"
+    }
+  ],
+  "remaining_blockers": [
+    "Broaden finite-temperature D1S validation beyond the current no-Coulomb even-even slice and repeat runs for publication promotion.",
+    "Classify or repair the pre-existing Cr50 T=3.0 29/30 row-status boundary before default promotion.",
+    "Eliminate or explicitly classify the first-iteration gamdel.brin_cpu_mix H2D seed upload.",
+    "Broaden resident ALambda/fT semantics beyond D1S only after D1, D1p, D1N, and READ force-family thermal branches are matched to CPU semantics."
+  ]
+}

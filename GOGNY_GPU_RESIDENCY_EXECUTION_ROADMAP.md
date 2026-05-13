@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 19:35 UTC
+Last updated: 2026-05-13 19:50 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-432 working tree after `e4b8573`
+Current commit: HFB-433 working tree after `e15b9d3`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1476,10 +1476,17 @@ Immediate next milestone:
   T=1.5 and Ca48 weak-pairing T=0.5 are strict-row clean, Cr50 T=3.0 preserves
   the known `29/30` high-temperature boundary, and `hfbdiag.pn_eval` D2H is
   removed in the guarded path.
+- [x] HFB-433: keep the final finite-temperature no-mixing `brin=brout`
+  handoff on device for the guarded D1S resident path; Cr50 T=1.5 and Ca48
+  T=0.5 remain strict-row clean, Cr50 T=3.0 preserves the accepted `29/30`
+  row-status boundary, and guarded D2H falls to `0.000 MiB`.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
-- [ ] Remove finite-temperature `gamdel.brout_cpu_prefinite/mix` transfer
-  ownership. HFB-412 reduces `RVqp/RUqp/fT` transfer calls but not total bytes.
+- [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
+  transfer ownership by making the final no-mixing handoff device-owned.
+- [ ] Remove remaining finite-temperature seed/upload transfer ownership.
+  HFB-412 reduces `RVqp/RUqp/fT` transfer calls and HFB-419 trims fallback seed
+  upload, but `gamdel.brin_cpu_mix` remains a first-iteration H2D boundary.
 - [ ] Trace and repair the first device-owned source-authority divergence in
   the near-floor `brout/brin/residual` transaction without using stale host
   mirrors.
@@ -1829,6 +1836,21 @@ Evidence:
   H2D/D2H `0.117/0.041 MiB`. No guarded HFB-432 run reports
   `hfbdiag.pn_eval` in the transfer audit; the remaining D2H owner is the one
   final `gamdel.brout_no_mixing` boundary.
+- HFB-433 guarded thermal no-mixing D2D handoff: default-off only through the
+  already explicit `HFBTHO_THERMAL_DEVICE_FT=1` and
+  `HFBTHO_THERMAL_DEVICE_ALAMBDA=1` resident path. The final no-mixing
+  `brin=brout` operation now copies `d_brout` to `d_brin` with a device-to-device
+  matrix copy and leaves `brin` device-authoritative rather than refreshing
+  host `brout`. Cr50 D1S T=1.5 is strict `31/31`, exact energy `-538.912328`,
+  elapsed `6.0 s`, GPU sustained, H2D/D2H `0.117/0.000 MiB`; Ca48
+  weak-pairing T=0.5 is strict `34/34`, exact energy `-495.609384`, elapsed
+  `7.5 s`, H2D/D2H `0.117/0.000 MiB`; Cr50 T=3.0 is exact energy
+  `-515.114182`, `29/30` rows with row-status pass, elapsed `5.5 s`, H2D/D2H
+  `0.117/0.000 MiB`. The default-off ALambda boundary remains CPU-owned:
+  Cr50 T=1.5 with `HFBTHO_THERMAL_DEVICE_ALAMBDA` unset is strict `31/31`,
+  exact energy, H2D/D2H `0.117/0.532 MiB`, with
+  `D2H:hfbdiag.pn_eval:0.491 MiB/3315x` and one
+  `D2H:gamdel.brout_no_mixing` transfer still present.
 - HFB-427 broader thermal smoke: Cr50 D1S T=3.0, solver-clean, energy
   `-515.114182`, elapsed `7.2 s`, GPU sustained, H2D/D2H `0.187/0.737 MiB`;
   no CPU reference rows were available in the current reference root, so this
@@ -1844,10 +1866,12 @@ earlier no-mirror failure was not a fundamental finite-temperature physics
 issue; it was caused by leaving local field/pack and Broyden consumers
 CPU-owned. HFB-432 removes the packed `hfbdiag.pn_eval` hot-loop D2H and
 computes the thermal scalar/ALambda transaction from resident device metadata.
-Remaining work is broad finite-temperature validation, moving the final
-`gamdel.brout_no_mixing` reporting boundary to a one-shot/non-feedback path, and
-deciding whether the Cr50 T=3.0 `29/30` row boundary is an acceptable strict
-policy match or still needs producer-level repair.
+HFB-433 then removes the final `gamdel.brout_no_mixing` D2H by keeping the
+tail handoff device-owned. Remaining work is broad finite-temperature
+validation, eliminating the first-iteration `gamdel.brin_cpu_mix` seed upload
+or proving it is a legitimate initialization boundary, and deciding whether the
+Cr50 T=3.0 `29/30` row boundary is an acceptable strict policy match or still
+needs producer-level repair.
 
 | Transaction | Primary files | What to check |
 |---|---|---|

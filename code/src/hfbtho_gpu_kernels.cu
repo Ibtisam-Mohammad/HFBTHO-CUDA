@@ -589,6 +589,16 @@ void gpu_copy_matrix_h2d(int rows, int cols, double* h_ptr, double* d_ptr) {
     CHECK_CUDA(cudaMemcpy(d_ptr, h_ptr, size, cudaMemcpyHostToDevice));
 }
 
+void gpu_copy_matrix_d2d(int rows, int cols, double* d_src, double* d_dst) {
+    size_t size = (size_t)rows * cols * sizeof(double);
+    if (d_src == NULL || d_dst == NULL) {
+        printf("[GPU_COPY_ERROR] D2D matrix rows=%d cols=%d bytes=%zu d_src=%p d_dst=%p\n",
+               rows, cols, size, (void*)d_src, (void*)d_dst);
+        return;
+    }
+    CHECK_CUDA(cudaMemcpy(d_dst, d_src, size, cudaMemcpyDeviceToDevice));
+}
+
 void gpu_zero_matrix(int rows, int cols, double* d_ptr) {
     size_t size = (size_t)rows * cols * sizeof(double);
     CHECK_CUDA(cudaMemset(d_ptr, 0, size));
