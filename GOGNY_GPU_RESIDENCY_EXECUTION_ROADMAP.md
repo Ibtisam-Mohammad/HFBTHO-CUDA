@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 16:10 UTC
+Last updated: 2026-05-13 16:25 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-403 working tree after `f330ce8`
+Current commit: HFB-404 working tree after `17a0fc8`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -881,6 +881,23 @@ sustained, low-transfer, and component-clean at existing tolerance (`12.3 s`,
 from thirteen launches per density call to two around the raw density
 accumulation stage. This is not an HFB-108 physics promotion.
 
+HFB-404 removes a device-wide synchronization from the raw GPU density
+accumulation launcher. `gpu_launch_densit` previously called
+`cudaDeviceSynchronize()` immediately after every `k_densit` launch, which
+forced the neutron/proton density accumulation path into bursty host/device
+barriers. The downstream density sum and normalization use the same default
+stream ordering, so the explicit device-wide synchronization is not needed for
+correct ordering; launch-error checking with `cudaGetLastError()` remains. A
+fresh GPU build passed in `0:57.83`, `git diff --check` passed, and policy
+tests pass (`38` tests). The promoted Cr50 D1S `icou=2` stable-core control
+remains strict-row and final/component clean (`5.8 s`, `26/26` rows, energy
+diff `0`, `0.159/0.049 MiB`, overall diff `7.401e-10`). The Cr50 D1S
+`icou=-4` resident validation remains solver-clean, sustained, low-transfer,
+and component-clean at existing tolerance (`11.7 s`, `41/45` rows,
+`0.158/0.049 MiB`, max memory `3581 MiB`, overall diff `1.000e-06`). This
+removes two hot-loop device-wide synchronization barriers per density call when
+both isospins are active; it is not an HFB-108 physics promotion.
+
 Immediate next milestone:
 
 - Continue source-authority repair from the device-owned `brout/brin/residual`
@@ -1113,6 +1130,8 @@ Immediate next milestone:
   density accumulation.
 - [x] HFB-403: fuse GPU density normalization over both isospin columns into one
   launch after scalar validation.
+- [x] HFB-404: remove device-wide synchronization from raw GPU density
+  accumulation launches while preserving default-stream ordering.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [ ] Trace and repair the first device-owned source-authority divergence in

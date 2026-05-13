@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-404",
+  "title": "Remove device-wide synchronization from raw GPU density accumulation launches",
+  "updated_utc": "2026-05-13T16:25:00Z",
+  "classification": "production density residency/performance cleanup",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Removed cudaDeviceSynchronize from gpu_launch_densit after k_densit launch, preserving launch-error checking with cudaGetLastError."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added a regression test requiring gpu_launch_densit to avoid a device-wide synchronization while retaining launch-error checking."
+    }
+  ],
+  "physics_contract": {
+    "owner": "Raw GPU density accumulation ordering",
+    "invariant": "The density accumulation kernel still launches on the default stream, and downstream density reductions/normalization use the same stream ordering. Removing the explicit device-wide synchronization does not change accumulation inputs, arithmetic, buffers, normalization, fields, Broyden, stop policy, or final observables.",
+    "non_goals": [
+      "No change to density accumulation arithmetic",
+      "No change to density normalization factors",
+      "No CPU density substitution",
+      "No row relaxation",
+      "No promotion of the Cr50 icou=-4 branch"
+    ]
+  },
+  "validation": {
+    "git_diff_check": "pass",
+    "solver_env_policy_tests": "pass: 38 tests",
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "elapsed": "0:57.83",
+      "status": "pass",
+      "warnings": "known CUDA unused-variable warnings only",
+      "executable_sha256": "7e236a9a1581f3b96a34accd8fa52eb0d4e7241d83e451189ddd7d12417470fd"
+    },
+    "fatal_marker_scans": "clean for both validation roots"
+  },
+  "evidence_runs": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "stable-core campaign",
+      "root": "audit_runs/hfb404_densit_no_sync_gpu_cr50_icou_p2_20260513",
+      "status": "solver-clean and strict-row clean",
+      "elapsed_solver": "5.8 s",
+      "rows": "26/26",
+      "energy": "-441.141157",
+      "energy_diff_vs_reference": "0",
+      "component_compare_overall_max_abs_diff": "7.401e-10",
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049,
+      "transfer_time_s": 0.001928,
+      "gpu_util_mean_percent": 60.5,
+      "gpu_util_max_percent": 82,
+      "gpu_memory_max_mib": 3478
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "root": "audit_runs/hfb404_densit_no_sync_gpu_cr50_icoum4_20260513",
+      "status": "solver-clean, row-rejected as expected",
+      "elapsed_solver": "11.7 s",
+      "rows": "41/45",
+      "energy": "-441.183150",
+      "energy_diff_vs_reference": "9.99999997475e-07",
+      "component_compare_overall_max_abs_diff": "1.000e-06",
+      "h2d_mib": 0.158,
+      "d2h_mib": 0.049,
+      "transfer_time_s": 0.001249,
+      "gpu_util_mean_percent": 59.1,
+      "gpu_util_max_percent": 76,
+      "gpu_memory_max_mib": 3581,
+      "profile": {
+        "hfb314_iter_total_wall": "10.132 s / 40 calls",
+        "hfb314_hfbdiag_solve_device": "8.229 s / 624 calls",
+        "hfb314_hfbdiag_driver_wall": "7.349 s / 40 calls"
+      }
+    }
+  ],
+  "performance_conclusion": "This removes one device-wide synchronization from each raw-density accumulation launch. With separate neutron and proton accumulation, that removes two hot-loop synchronization barriers per compute_densit_gpu call while preserving default-stream ordering. Wall-time remains run-sensitive and should not be reported as broad speedup without repeated timing evidence.",
+  "physics_conclusion": "The promoted icou=2 control remains strict-row, final-observable, and component clean. The Cr50 icou=-4 validation remains solver-clean and final/component clean at existing tolerance but strict-row rejected, so HFB-108 remains blocked by the independent near-floor source-authority trajectory split.",
+  "remaining_blockers": [
+    "HFB-108 Cr50 D1S icou=-4 strict row/tail rejection",
+    "HFBdiag host-submit/cuSOLVER orchestration remains the dominant profiled cost",
+    "Raw density accumulation still launches once per active isospin, but no longer forces a device-wide synchronization after each launch"
+  ]
+}

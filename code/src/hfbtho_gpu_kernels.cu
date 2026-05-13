@@ -5680,9 +5680,8 @@ void gpu_launch_densit(
         d_id, d_ia, d_ns,
         rv_max, offset, qhla_stride
     );
-    cudaDeviceSynchronize();
-    
-    // Check for errors
+    // Keep density launches ordered by the default stream without forcing a
+    // device-wide synchronization between neutron/proton accumulation.
     cudaError_t err = cudaGetLastError();
     if (err != cudaSuccess) {
         printf("GPU Error in gpu_launch_densit: %s\n", cudaGetErrorString(err));

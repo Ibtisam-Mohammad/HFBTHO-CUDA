@@ -340,6 +340,13 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("trace_norm_piu(1), trace_norm_piu(2)", densit)
         self.assertNotIn("Call gpu_normalize_density(d_ro_persist", densit)
 
+    def test_densit_raw_launch_does_not_force_device_sync(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        launch = kernels.split("void gpu_launch_densit(", 1)[1].split("void gpu_build_rkak_block", 1)[0]
+        self.assertIn("k_densit<<<blocks, threads, shared_mem>>>", launch)
+        self.assertIn("cudaGetLastError()", launch)
+        self.assertNotIn("cudaDeviceSynchronize()", launch)
+
     def test_hfbdiag_queue_all_timing_uses_cached_events(self) -> None:
         hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
         finalizer = hfbdiag.split("void gpu_hfbdiag_scratch_finalize()", 1)[1].split(
