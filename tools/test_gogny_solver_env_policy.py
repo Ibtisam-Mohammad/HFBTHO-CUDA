@@ -663,6 +663,17 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaDeviceSynchronize()", body)
         self.assertNotIn("cudaFree(d_out)", body)
 
+    def test_large_last_bound_selector_uses_scalar_insertion_path(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        body = reductions.split("void gpu_qp_last_bound_zero_temp(", 1)[1].split(
+            "void gpu_launch_trace_product", 1
+        )[0]
+        self.assertIn("LAST_BOUND_INSERT_MAX_NTH", reductions)
+        self.assertIn("k_qp_last_bound_zero_temp_select_insert", reductions)
+        self.assertIn("(kl <= 4096) && (nth <= LAST_BOUND_INSERT_MAX_NTH)", body)
+        self.assertIn("last_bound_copy_bytes = (long long)sizeof(double)", body)
+        self.assertIn("(!use_insert_device_select) &&", body)
+
     def test_ho_node_seed_reuses_temporary_device_buffers(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
         body = kernels.split("void gpu_seed_pack_geometry_ho_from_nodes(", 1)[1].split(

@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 21:44 UTC
+Last updated: 2026-05-13 22:18 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-443 working tree after `7bd44b0`
+Current commit: HFB-445 working tree after `dc49400`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -2028,6 +2028,19 @@ zeroed: Zr100 matches CPU canonical `Sum e_v*V^2` to `2.196e-08`, Sn120 to
 `6.830e-09`, with strict rows `46/46` and `94/94`. HFB-444 also caches the
 temporary compact HO node-seed buffers in CUDA to avoid repeated seed
 allocation/free churn.
+
+HFB-445 removes the repeated large-D1S `hfbdiag.alast_last_bound_metadata`
+vector readback from the default promoted path by replacing the host
+`std::nth_element` bridge with a bounded device insertion selector for
+`kl<=4096` and `nth<=128`. This preserves the same zero-temperature last-bound
+order-statistic contract while copying back only one scalar. Zr100 remains
+strict-row and CPU-observable clean at `46/46`, with total D2H reduced from
+`2.276 MiB` to `2.154 MiB`; Sn120 remains strict-row and CPU-observable clean
+at `94/94`, with total D2H reduced from `3.132 MiB` to `2.199 MiB`. This is a
+transfer-residency improvement, not a wall-time claim: elapsed times are neutral
+within noise (`204.8 s` for Zr100, `372.3 s` for Sn120). The dominant remaining
+large-case D2H is now the intentional final `gamdel.brin_final_canonical`
+CPU canonical/reporting boundary.
 
 Remaining work is full device publication of the final canonical/reporting
 consumer if the last final D2H must be eliminated, classifying the small

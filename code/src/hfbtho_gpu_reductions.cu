@@ -13,6 +13,7 @@ static double* d_density_sums_cached = nullptr;
 static bool last_bound_device_select_env_initialized = false;
 static bool last_bound_device_select_cached = false;
 static long long last_bound_copy_bytes = 0;
+static constexpr int LAST_BOUND_INSERT_MAX_NTH = 128;
 
 static bool gpu_transfer_audit_enabled_c() {
     const char* env = getenv("HFBTHO_GPU_TRANSFER_AUDIT");
@@ -1543,6 +1544,34 @@ __global__ void k_qp_last_bound_zero_temp_select_combined(int kl, double al_ref,
     }
 }
 
+__global__ void k_qp_last_bound_zero_temp_select_insert(int kl, double al_ref, int nth,
+                                                        const double* d_pn_all,
+                                                        const double* d_qp_eval_all,
+                                                        double* d_out) {
+    if (blockIdx.x != 0 || threadIdx.x != 0 || nth <= 0 || nth > LAST_BOUND_INSERT_MAX_NTH) return;
+
+    double best[LAST_BOUND_INSERT_MAX_NTH];
+    for (int i = 0; i < nth; ++i) {
+        best[i] = 1.0e300;
+    }
+
+    for (int i = 0; i < kl; ++i) {
+        const double eqp = d_qp_eval_all[i];
+        const double pn = d_pn_all[i];
+        const double value = eqp * (1.0 - 2.0 * pn) + al_ref;
+        if (value < best[nth - 1]) {
+            int pos = nth - 1;
+            while (pos > 0 && value < best[pos - 1]) {
+                best[pos] = best[pos - 1];
+                --pos;
+            }
+            best[pos] = value;
+        }
+    }
+
+    d_out[0] = best[nth - 1];
+}
+
 extern "C" {
     void gpu_reductions_scratch_finalize() {
         if (d_last_bound_enb_cached != nullptr) {
@@ -1574,8 +1603,10 @@ extern "C" {
         if (kl <= 0 || nth <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
         if (nth > kl) nth = kl;
         const int nsort = next_power_of_two_int(kl);
-        const bool use_scalar_device_select =
-            (nsort <= 4096) && (last_bound_device_select_enabled() || kl <= 256);
+        const bool use_insert_device_select =
+            (kl <= 4096) && (nth <= LAST_BOUND_INSERT_MAX_NTH);
+        const bool use_bitonic_device_select =
+            (!use_insert_device_select) && (nsort <= 4096) && last_bound_device_select_enabled();
 
         if (d_last_bound_enb_size_cached < (size_t)kl) {
             if (d_last_bound_enb_cached != nullptr) {
@@ -1592,7 +1623,26 @@ extern "C" {
             d_last_bound_enb_size_cached = (size_t)kl;
         }
 
-        if (use_scalar_device_select) {
+        if (use_insert_device_select) {
+            k_qp_last_bound_zero_temp_select_insert<<<1, 1>>>(
+                kl, al_ref, nth, d_pn_all, d_qp_eval_all, d_last_bound_enb_cached);
+            cudaError_t err = cudaGetLastError();
+            if (err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp insertion select failed: %s\n",
+                        cudaGetErrorString(err));
+                return;
+            }
+            err = cudaMemcpy(out_val, d_last_bound_enb_cached, sizeof(double), cudaMemcpyDeviceToHost);
+            if (err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp scalar insertion result copy failed: %s\n",
+                        cudaGetErrorString(err));
+                return;
+            }
+            last_bound_copy_bytes = (long long)sizeof(double);
+            return;
+        }
+
+        if (use_bitonic_device_select) {
             int select_threads = 256;
             if (nsort < select_threads) select_threads = nsort;
             k_qp_last_bound_zero_temp_select_combined<<<1, select_threads, (size_t)nsort * sizeof(double)>>>(

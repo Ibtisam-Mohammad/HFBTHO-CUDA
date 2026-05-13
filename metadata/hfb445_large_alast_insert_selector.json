@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-445",
+  "title": "Reduce large-D1S last-bound metadata bridge to scalar-copy scale",
+  "created_utc": "2026-05-13T22:18:08Z",
+  "classification": "accepted_large_d1s_transfer_residency_cleanup",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Add a bounded device insertion selector for zero-temperature qp last-bound rank selection when kl <= 4096 and nth <= 128. The selector computes the same nth-smallest enb order statistic from resident pn/eigenvalue metadata and copies back only one double."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Add policy coverage proving the large last-bound path now prefers the bounded scalar insertion selector and leaves the older bitonic selector as a fallback only when insertion selection is not used."
+    }
+  ],
+  "physics_rationale": "The last-bound lambda_alast metadata is a scalar order statistic of resident quasiparticle occupation/eigenvalue data. The previous large-D1S default built compact enb metadata on the GPU, copied the full compact vector to the host, and selected with std::nth_element. HFB-445 keeps the same rank-selection contract but performs the bounded small-rank selection on device, so the hot-loop host mirror is no longer the owner of the metadata. This is not a change to finite-range Gogny physics, pairing, density production, Broyden, or row-stop policy.",
+  "accepted_scope": {
+    "force": "D1S",
+    "basis": "large and promoted small zero-temperature paths covered by kl <= 4096 and nth <= 128",
+    "temperature": "zero temperature",
+    "coulomb": "validated on promoted positive-Coulomb small control and promoted large no-Coulomb cases",
+    "runtime": "scratch/no WEL restart, no blocking, no constraints, no projection/PNP/AMP"
+  },
+  "not_claimed": [
+    "No new wall-time speedup is claimed: Zr100 and Sn120 elapsed times are neutral within observed noise.",
+    "This does not remove the remaining final gamdel.brin_final_canonical D2H boundary, which still belongs to CPU canonical/reporting output.",
+    "This does not broaden the publication-ready matrix beyond the already promoted strict-row cases."
+  ],
+  "validation": {
+    "build": {
+      "command": "make USE_GPU=1 hfbtho_gpu -B",
+      "status": "passed",
+      "notes": "Only known CUDA unused-variable warnings."
+    },
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "status": "passed",
+        "tests": 59
+      },
+      {
+        "command": "python3 tools/test_gogny_default_path_regression.py",
+        "status": "passed",
+        "tests": 9
+      },
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "status": "passed",
+        "tests": 9
+      },
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      }
+    ],
+    "smoke_cr50_icou2": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_p2 --profile stable-core --output-root audit_runs/hfb445_alast_insert_cr50_icou_p2_20260513T220657Z --sample-interval 1 --timeout-sec 600",
+      "status": "solver-clean, strict-row clean",
+      "rows": "26/26",
+      "elapsed_sec": 6.1,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.009,
+      "d2h_mib": 0.001,
+      "transfer_note": "D2H:hfbdiag.alast_last_bound_metadata 6x 0.000 MiB"
+    },
+    "zr100_stable_core": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stable-core --output-root audit_runs/hfb445_alast_insert_zr100_20260513T220657Z --sample-interval 2 --timeout-sec 1800",
+      "summary": "audit_runs/hfb445_alast_insert_zr100_20260513T220657Z/suite_summary.tsv",
+      "status": "solver-clean, strict-row clean, CPU-observable clean",
+      "rows": "46/46",
+      "energy": -1096.280225,
+      "elapsed_sec": 204.8,
+      "gpu_shape": "sustained",
+      "active10_pct": 96.8,
+      "mean_util_pct": 90.3,
+      "max_memory_mib": 5010,
+      "h2d_mib": 0.053,
+      "d2h_mib": 2.154,
+      "observable_max_diff_vs_cpu": 1.0e-06,
+      "canonical_sum_diff_vs_cpu": 1.194e-08,
+      "observable_max_diff_vs_hfb444_gpu": 1.002e-08,
+      "d2h_reduction_vs_hfb444_mib": 0.122,
+      "remaining_transfer_labels": [
+        "D2H:gamdel.brin_final_canonical:2.154 MiB/1x",
+        "D2H:hfbdiag.alast_last_bound_metadata:0.000 MiB/9x"
+      ]
+    },
+    "sn120_stable_core": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case sn120_n20_gogny_data --profile stable-core --output-root audit_runs/hfb445_alast_insert_sn120_20260513T220657Z --sample-interval 2 --timeout-sec 1800",
+      "summary": "audit_runs/hfb445_alast_insert_sn120_20260513T220657Z/suite_summary.tsv",
+      "status": "solver-clean, strict-row clean, CPU-observable clean",
+      "rows": "94/94",
+      "energy": -1385.166935,
+      "elapsed_sec": 372.3,
+      "gpu_shape": "sustained",
+      "active10_pct": 97.6,
+      "mean_util_pct": 93.7,
+      "max_memory_mib": 5010,
+      "h2d_mib": 0.053,
+      "d2h_mib": 2.199,
+      "observable_max_diff_vs_cpu": 2.0e-06,
+      "canonical_sum_diff_vs_cpu": 6.021e-09,
+      "observable_max_diff_vs_hfb444_gpu": 8.088e-10,
+      "d2h_reduction_vs_hfb444_mib": 0.933,
+      "remaining_transfer_labels": [
+        "D2H:gamdel.brin_final_canonical:2.198 MiB/1x",
+        "D2H:hfbdiag.alast_last_bound_metadata:0.001 MiB/69x"
+      ]
+    },
+    "fatal_marker_scan": {
+      "command": "rg -n \"CUDA error|CUDA Error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" audit_runs/hfb445_alast_insert_cr50_icou_p2_20260513T220657Z audit_runs/hfb445_alast_insert_zr100_20260513T220657Z audit_runs/hfb445_alast_insert_sn120_20260513T220657Z -S",
+      "status": "clean"
+    }
+  },
+  "decision": "Accept as a real residency cleanup for the repeated large-D1S alast metadata bridge. The remaining dominant D2H on Zr100/Sn120 is now the intentional final CPU canonical/reporting brin refresh.",
+  "next_steps": [
+    "Port or explicitly publish the final canonical/reporting consumer if eliminating the final gamdel.brin_final_canonical D2H is required.",
+    "Continue the small-D1S no-Coulomb and Coulomb-Gaussian row-tail owner investigation; do not treat this scalar metadata cleanup as a fix for those strict-row blockers.",
+    "Keep wall-time claims conservative until repeated median timing shows improvement beyond run-to-run noise."
+  ]
+}
