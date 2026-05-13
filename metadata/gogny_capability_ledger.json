@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-376",
-  "updated_utc": "2026-05-13T11:11:12Z",
+  "latest_issue": "HFB-377",
+  "updated_utc": "2026-05-13T11:31:00Z",
+  "latest_hfb377_evidence": {
+    "metadata": "metadata/hfb377_phase2_shadow_column_trace.json",
+    "classification": "HFB-377 adds a default-off same-input phase-2 shadow-column diagnostic and rejects phase-2 atomic/output order as the leading Cr50 D1S icou=-4 column-drift owner.",
+    "summary": "HFB-377 adds HFBTHO_HFB377_PHASE2_SHADOW_COLUMN_TRACE with START/END/FIELD_COL controls in code/src/hfbtho_gpu_kernels.cu and registers it as audit telemetry. The production phase-2 kernel still writes the real finite-range fields; a deterministic phase-2 kernel writes separate scratch fields from the same d_work_zrho input, and compact column diff stats compare production minus deterministic scratch for gamma_g_dir, gamma_g_exc, and delta_g_dir. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 71.68 s with executable sha256 4780ddc44b8c3a4c55e0a31cdeea5ee9f0e5ee1188cb57fcb18c4e23517f5b74 and only known CUDA unused-variable warnings. Solver-env policy tests pass (27 tests), JSON policy validation passes, and git diff --check passes. The HFB-377 Cr50 D1S icou=-4 run is solver-clean and final-observable clean against the HFB-375 CPU reference (overall max abs diff 1.000e-06, total energy diff 0, finite_range_total diff 0), sustained and low-transfer (H2D/D2H 0.177/0.049 MiB), but still row-rejected (47/45). Over iterations 37-43 for field column 1, production-minus-deterministic shadow is roundoff-scale: max gamma_dir entry diff 2.842171e-14 and max gamma_dir weighted-sum diff 3.952458e-11, far below HFB-375 CPU/GPU gamma_dir column drift O(1e-5). A same-binary no-shadow control is also solver-clean/final-observable clean and low-transfer but row-rejected (63/45), confirming the branch remains near-threshold/run-sensitive. Therefore the active owner is upstream of same-input phase-2 accumulation: the trajectory feeding d_work_zrho/gamma_g_dir, density/QP/HFBdiag feedback, brin seed, or CPU/GPU fixed-point state. Do not promote HFB-342 deterministic phase2 or HFB-377 shadow tracing."
+  },
   "latest_hfb376_evidence": {
     "metadata": "metadata/hfb376_phase2_deterministic_column_rejection.json",
     "classification": "HFB-376 rejects the existing deterministic phase-2 finite-range kernel as a Cr50 D1S icou=-4 repair when judged with HFB-375 column checksums.",

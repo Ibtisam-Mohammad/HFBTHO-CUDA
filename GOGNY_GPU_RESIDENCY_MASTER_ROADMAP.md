@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-07 08:43 UTC
+Last updated: 2026-05-13 11:31 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -80,13 +80,15 @@ Current exclusions:
 - HFB-349 shows selected-lane `brout` is close after local pack and after Gogny, while the `brin` seed entering Broyden differs at near-floor scale and flips residual signs.
 - HFB-350 excludes the post-Broyden `d_brin` publication to next-iteration HFBdiag consumption handoff: GPU iteration-37 post-Broyden `d_brin` is consumed unchanged at iteration 38 pre-HFBdiag.
 - HFB-351 localizes the selected-lane split upstream of Broyden output: at iteration 36, CPU and GPU residual signs and `si` already differ at Broyden input.
+- HFB-374 through HFB-377 narrow the tail owner past single-entry `rk/ak`, Broyden fallback, deterministic phase-2 replacement, and same-input phase-2 output order. The HFB-377 production-minus-deterministic phase-2 shadow is roundoff-scale while prior CPU/GPU `gamma_g_dir` column drift is O(`1e-5`).
 
 Current working hypothesis:
 
 The next real owner is the pre-Broyden residual producer stream: same-iteration
-post-Gogny `brout`, its density/rk/ak/field inputs, and the incoming `brin`
-seed trajectory. Broyden output publication and next-iteration HFBdiag
-consumption are downstream.
+post-Gogny `brout`, its density/rk/ak/field inputs, the incoming `brin` seed
+trajectory, and the fixed-point trajectory feeding `d_work_zrho/gamma_g_dir`.
+Broyden output publication, next-iteration HFBdiag consumption, and same-input
+phase-2 output order are downstream.
 
 Immediate next issue:
 
@@ -108,7 +110,7 @@ publication claim.
 | M2 | Small even-even D1S no-Coulomb | Blocked | 45% | Cr50-like no-Coulomb cases pass strict rows with no repeated density D2H and no CPU residual substitution. |
 | M3 | Small D1S positive Coulomb `icou=2` | Promoted with limits | 75% | Add independent cases/repeats without case-specific switches. |
 | M4 | Positive Coulomb `icou=1` | Blocked | 35% | Branch passes strict rows, components, final observables, transfer ceiling, and timing gate twice. |
-| M5 | Coulomb-Gaussian `icou=-4` | Active residual-producer blocker | 60% | Cr50 and Pb208 pass the same branch method, or the branch remains explicitly unpromoted. |
+| M5 | Coulomb-Gaussian `icou=-4` | Active upstream trajectory-state blocker | 75% | Cr50 and Pb208 pass the same branch method, or the branch remains explicitly unpromoted. |
 | M6 | Other negative Coulomb `icou=-5,-3,-2,-1` | Unpromoted | 30% | Reuse the repaired `icou=-4` ownership method and validate each branch. |
 | M7 | Non-D1S force families `D1`, `D1p`, `D1N`, `READ` | Fallback only | 20% | Force constants, Gaussian terms, fields, and components validate without D1S-only assumptions. |
 | M8 | Finite temperature and weak pairing | Partial/fallback | 25% | Occupations, entropy/free energy, thermal densities, chemical-potential feedback, and Broyden are device-owned. |
@@ -129,7 +131,7 @@ publication claim.
 - [x] Exclude stop policy, Broyden arithmetic/update, same-iteration field arithmetic, targeted `Zrho`, and local-pack `brout` as primary `icou=-4` owners.
 - [x] HFB-350: exclude the previous-iteration `brin` publication to next-iteration HFBdiag consumption handoff for Cr50 `icou=-4`.
 - [x] HFB-351: show selected-lane residual signs and `si` are already split at Broyden input.
-- [ ] HFB-352: trace the iteration-36 residual producer chain before Broyden.
+- [x] HFB-352 through HFB-377: trace the residual producer chain and reject stop policy, Broyden fallback, single-entry `rk/ak`, deterministic phase-2 replacement, and same-input phase-2 output order as sufficient repairs.
 - [ ] Repair the first real residual-producer/seed feedback owner or formally keep `icou=-4` out of publication scope.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
 - [ ] Return to small D1S no-Coulomb and apply the same fixed-point transaction repair.

@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-377",
+  "title": "Classify same-input phase-2 shadow-column finite-range drift",
+  "created_utc": "2026-05-13T11:31:00Z",
+  "classification": "diagnostic-only; rejects phase-2 atomic/output order as the leading Cr50 D1S icou=-4 column-drift owner",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Adds a default-off HFBTHO_HFB377_PHASE2_SHADOW_COLUMN_TRACE diagnostic. When enabled for selected iterations, the production phase-2 kernel still writes the real finite-range fields while a deterministic phase-2 kernel writes separate scratch fields from the same d_work_zrho input; compact column statistics then compare production minus deterministic scratch for gamma_g_dir, gamma_g_exc, and delta_g_dir."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Registers HFBTHO_HFB377_PHASE2_SHADOW_COLUMN_TRACE and START/END/FIELD_COL controls as audit telemetry."
+    }
+  ],
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "status": "passed",
+    "wall_seconds": 71.68,
+    "executable_sha256": "4780ddc44b8c3a4c55e0a31cdeea5ee9f0e5ee1188cb57fcb18c4e23517f5b74",
+    "warnings": "Known CUDA unused-variable warnings only."
+  },
+  "static_validation": [
+    {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "passed: 27 tests"
+    },
+    {
+      "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null",
+      "result": "passed"
+    },
+    {
+      "command": "git diff --check",
+      "result": "passed"
+    }
+  ],
+  "primary_run": {
+    "name": "hfb377-icoum4-phase2-shadow-column",
+    "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb377-icoum4-phase2-shadow-column -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 --env HFBTHO_HFB377_PHASE2_SHADOW_COLUMN_TRACE=1 --env HFBTHO_HFB377_PHASE2_SHADOW_COLUMN_TRACE_START=37 --env HFBTHO_HFB377_PHASE2_SHADOW_COLUMN_TRACE_END=43 --env HFBTHO_HFB377_PHASE2_SHADOW_COLUMN_TRACE_FIELD_COL=1 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1 --exe code/src/hfbtho_gpu --output-root audit_runs/hfb377_gpu_icoum4_phase2_shadow_column_20260513 --reference-root audit_runs/hfb375_cpu_icoum4_gogny_source_column_20260513/cpu-gogny --timeout-sec 300 --sample-interval 1",
+    "run_dir": "audit_runs/hfb377_gpu_icoum4_phase2_shadow_column_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+    "reference_root": "audit_runs/hfb375_cpu_icoum4_gogny_source_column_20260513/cpu-gogny",
+    "status": "solver-clean",
+    "fatal_marker_scan": "clean for fatal, CUDA Error, cuSOLVER, NaN, GPU_WARN, ERROR, Error, and STOP markers",
+    "final_observable_compare": {
+      "overall_max_abs_diff_vs_cpu": 1.0e-6,
+      "total_energy_diff": 0.0,
+      "finite_range_total_diff": 0.0
+    },
+    "rows": {
+      "gpu_rows": 47,
+      "cpu_reference_rows": 45,
+      "strict_row_status": "rejected"
+    },
+    "timing_and_transfer": {
+      "suite_elapsed_seconds": 17.9,
+      "time_command_wall_seconds": 20.45,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 61.8,
+      "gpu_memory_min_mib": 2703,
+      "gpu_memory_max_mib": 3199,
+      "transfer_h2d_mib": 0.177,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_seconds": 0.009381,
+      "top_profile": [
+        "hfb314_iter_total_wall:16.141s/46x",
+        "hfb314_hfbdiag_driver_wall:11.576s/46x",
+        "hfb314_hfbdiag_solve_device:10.376s/745x",
+        "hfb318_gogny_phase2_gamma_device:1.570567s/46x"
+      ],
+      "shadow_transfer_note": "HFB-377 adds 21 audited D2H hfb377.phase2_shadow.stats transfers totaling 0.001 MiB for the 7 selected iterations."
+    },
+    "shadow_column_max_abs_diffs": {
+      "trace_iterations": "37..43",
+      "field_col": 1,
+      "rows_per_column": 625,
+      "gamma_dir_sum": {
+        "value": -1.4463430453304227e-13,
+        "iteration": 37
+      },
+      "gamma_dir_square_sum": {
+        "value": 2.643016062812802e-27,
+        "iteration": 37
+      },
+      "gamma_dir_weighted_sum": {
+        "value": -3.952457805489473e-11,
+        "iteration": 37
+      },
+      "gamma_dir_max_entry": {
+        "value": -2.8421709430404007e-14,
+        "iteration": 37
+      },
+      "gamma_exc_weighted_sum": {
+        "value": -4.478956134838938e-12,
+        "iteration": 37
+      },
+      "gamma_exc_max_entry": {
+        "value": 1.4210854715202004e-14,
+        "iteration": 41
+      },
+      "delta_dir_weighted_sum": {
+        "value": -2.5925935739080644e-13,
+        "iteration": 39
+      },
+      "delta_dir_max_entry": {
+        "value": 4.440892098500626e-16,
+        "iteration": 37
+      }
+    }
+  },
+  "control_run": {
+    "name": "hfb377-control-icoum4-no-shadow",
+    "run_dir": "audit_runs/hfb377_gpu_icoum4_control_no_shadow_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+    "status": "solver-clean",
+    "fatal_marker_scan": "clean",
+    "final_observable_compare": {
+      "overall_max_abs_diff_vs_cpu": 1.0e-6,
+      "total_energy_diff": 0.0
+    },
+    "rows": {
+      "gpu_rows": 63,
+      "cpu_reference_rows": 45,
+      "strict_row_status": "rejected"
+    },
+    "timing_and_transfer": {
+      "suite_elapsed_seconds": 23.8,
+      "time_command_wall_seconds": 26.83,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 55.8,
+      "gpu_memory_min_mib": 2695,
+      "gpu_memory_max_mib": 3272,
+      "transfer_h2d_mib": 0.183,
+      "transfer_d2h_mib": 0.049,
+      "top_profile": [
+        "hfb314_iter_total_wall:21.940s/62x",
+        "hfb314_hfbdiag_driver_wall:16.670s/62x",
+        "hfb314_hfbdiag_solve_device:15.743s/1148x",
+        "hfb318_gogny_phase2_gamma_device:1.305379s/62x"
+      ]
+    }
+  },
+  "scientific_interpretation": {
+    "rejected_hypothesis": "The HFB-375 O(1e-5) finite-range gamma_g_dir column checksum drift is caused primarily by same-input phase-2 atomic/output accumulation order.",
+    "reason": "For the same d_work_zrho input and same iteration range, production phase-2 output and deterministic phase-2 scratch output differ only at roundoff scale: gamma_dir max entry is O(1e-14) and gamma_dir weighted-sum diff is O(1e-11), far below the HFB-375 CPU/GPU column drift O(1e-5).",
+    "current_owner": "The remaining owner is upstream of phase-2 same-input accumulation: the trajectory feeding phase-2, especially density/rk/ak/HFBdiag feedback or CPU/GPU fixed-point state entering the finite-range contraction.",
+    "promotion_status": "No promotion. Cr50 D1S icou=-4 remains strict-row rejected and HFB-108 remains blocked."
+  },
+  "next_steps": [
+    "Do not default-enable HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2 or HFBTHO_HFB377_PHASE2_SHADOW_COLUMN_TRACE.",
+    "Add a same-input CPU/GPU phase-2 microcomparison only if it can compare one selected column without substituting CPU fields or changing trajectory.",
+    "Continue upstream into the trajectory feeding d_work_zrho and gamma_g_dir: density/QP/HFBdiag feedback, brin seed, and field input checksums for the first row-tail split window.",
+    "Keep performance work separate from correctness: repeated hot-loop density D2H mirrors should be removed only where ownership is already scientifically classified."
+  ]
+}

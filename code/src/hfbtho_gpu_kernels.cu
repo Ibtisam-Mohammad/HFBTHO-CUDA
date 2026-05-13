@@ -206,6 +206,51 @@ __global__ void k_matrix_column_stats(const double* d_ptr, int rows, int col0, d
     }
 }
 
+__global__ void k_matrix_column_diff_stats(const double* d_left, const double* d_right, int rows, int col0, double* d_stats) {
+    __shared__ double s_sum[256];
+    __shared__ double s_sq[256];
+    __shared__ double s_wsum[256];
+    __shared__ double s_max[256];
+
+    int tid = threadIdx.x;
+    double sum = 0.0;
+    double sq = 0.0;
+    double wsum = 0.0;
+    double maxv = 0.0;
+    const long long base = (long long)col0 * (long long)rows;
+
+    for (int i = tid; i < rows; i += blockDim.x) {
+        double v = d_left[base + i] - d_right[base + i];
+        sum += v;
+        sq += v * v;
+        wsum += v * (double)(i + 1);
+        if (fabs(v) > fabs(maxv)) maxv = v;
+    }
+
+    s_sum[tid] = sum;
+    s_sq[tid] = sq;
+    s_wsum[tid] = wsum;
+    s_max[tid] = maxv;
+    __syncthreads();
+
+    for (int stride = blockDim.x / 2; stride > 0; stride >>= 1) {
+        if (tid < stride) {
+            s_sum[tid] += s_sum[tid + stride];
+            s_sq[tid] += s_sq[tid + stride];
+            s_wsum[tid] += s_wsum[tid + stride];
+            if (fabs(s_max[tid + stride]) > fabs(s_max[tid])) s_max[tid] = s_max[tid + stride];
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        d_stats[0] = s_sum[0];
+        d_stats[1] = s_sq[0];
+        d_stats[2] = s_wsum[0];
+        d_stats[3] = s_max[0];
+    }
+}
+
 void gpu_matrix_column_stats_d2h(int rows, int col0, double* d_ptr, double* h_stats) {
     double* d_stats = NULL;
     if (h_stats == NULL) return;
@@ -1232,6 +1277,11 @@ static int hfb329_phase2_compact_env_initialized = 0;
 static int hfb329_phase2_compact_env_enabled = 0;
 static int hfb342_phase2_deterministic_env_initialized = 0;
 static int hfb342_phase2_deterministic_env_enabled = 0;
+static int hfb377_phase2_shadow_env_initialized = 0;
+static int hfb377_phase2_shadow_env_enabled = 0;
+static int hfb377_phase2_shadow_start = 37;
+static int hfb377_phase2_shadow_end = 43;
+static int hfb377_phase2_shadow_field_col = 1;
 static int hfb343_zrho_trace_env_initialized = 0;
 static int hfb343_zrho_trace_env_enabled = 0;
 static int hfb343_zrho_trace_iter = -1;
@@ -1302,6 +1352,146 @@ static int hfb343_parse_int_env(const char* name, int default_value) {
     long parsed = strtol(env, &endptr, 10);
     if (endptr == env) return default_value;
     return (int)parsed;
+}
+
+static void hfb377_phase2_shadow_init() {
+    if (hfb377_phase2_shadow_env_initialized) return;
+    const char* env = getenv("HFBTHO_HFB377_PHASE2_SHADOW_COLUMN_TRACE");
+    hfb377_phase2_shadow_env_enabled = (env != NULL && env[0] != '\0' && env[0] != '0');
+    hfb377_phase2_shadow_start = hfb343_parse_int_env("HFBTHO_HFB377_PHASE2_SHADOW_COLUMN_TRACE_START", 37);
+    hfb377_phase2_shadow_end = hfb343_parse_int_env("HFBTHO_HFB377_PHASE2_SHADOW_COLUMN_TRACE_END", hfb377_phase2_shadow_start);
+    hfb377_phase2_shadow_field_col = hfb343_parse_int_env("HFBTHO_HFB377_PHASE2_SHADOW_COLUMN_TRACE_FIELD_COL", 1);
+    if (hfb377_phase2_shadow_end < hfb377_phase2_shadow_start) {
+        hfb377_phase2_shadow_end = hfb377_phase2_shadow_start;
+    }
+    hfb377_phase2_shadow_env_initialized = 1;
+}
+
+static int hfb377_phase2_shadow_enabled(int iteration) {
+    hfb377_phase2_shadow_init();
+    if (!hfb377_phase2_shadow_env_enabled) return 0;
+    if (hfb377_phase2_shadow_field_col <= 0) return 0;
+    return iteration >= hfb377_phase2_shadow_start && iteration <= hfb377_phase2_shadow_end;
+}
+
+static int hfb377_prepare_shadow_buffers(size_t gamma_elems,
+                                         double** d_shadow_gamma_dir,
+                                         double** d_shadow_gamma_exc,
+                                         double** d_shadow_delta_dir,
+                                         double** d_shadow_coulf_dir,
+                                         double** d_shadow_coulf_exc,
+                                         double** d_shadow_coulf_delta) {
+    size_t bytes = gamma_elems * sizeof(double);
+    *d_shadow_gamma_dir = NULL;
+    *d_shadow_gamma_exc = NULL;
+    *d_shadow_delta_dir = NULL;
+    *d_shadow_coulf_dir = NULL;
+    *d_shadow_coulf_exc = NULL;
+    *d_shadow_coulf_delta = NULL;
+    if (gamma_elems == 0) return 0;
+    if (cudaMalloc((void**)d_shadow_gamma_dir, bytes) != cudaSuccess) goto fail;
+    if (cudaMalloc((void**)d_shadow_gamma_exc, bytes) != cudaSuccess) goto fail;
+    if (cudaMalloc((void**)d_shadow_delta_dir, bytes) != cudaSuccess) goto fail;
+    if (cudaMalloc((void**)d_shadow_coulf_dir, bytes) != cudaSuccess) goto fail;
+    if (cudaMalloc((void**)d_shadow_coulf_exc, bytes) != cudaSuccess) goto fail;
+    if (cudaMalloc((void**)d_shadow_coulf_delta, bytes) != cudaSuccess) goto fail;
+    cudaMemset(*d_shadow_gamma_dir, 0, bytes);
+    cudaMemset(*d_shadow_gamma_exc, 0, bytes);
+    cudaMemset(*d_shadow_delta_dir, 0, bytes);
+    cudaMemset(*d_shadow_coulf_dir, 0, bytes);
+    cudaMemset(*d_shadow_coulf_exc, 0, bytes);
+    cudaMemset(*d_shadow_coulf_delta, 0, bytes);
+    return 1;
+
+fail:
+    if (*d_shadow_gamma_dir != NULL) cudaFree(*d_shadow_gamma_dir);
+    if (*d_shadow_gamma_exc != NULL) cudaFree(*d_shadow_gamma_exc);
+    if (*d_shadow_delta_dir != NULL) cudaFree(*d_shadow_delta_dir);
+    if (*d_shadow_coulf_dir != NULL) cudaFree(*d_shadow_coulf_dir);
+    if (*d_shadow_coulf_exc != NULL) cudaFree(*d_shadow_coulf_exc);
+    if (*d_shadow_coulf_delta != NULL) cudaFree(*d_shadow_coulf_delta);
+    *d_shadow_gamma_dir = NULL;
+    *d_shadow_gamma_exc = NULL;
+    *d_shadow_delta_dir = NULL;
+    *d_shadow_coulf_dir = NULL;
+    *d_shadow_coulf_exc = NULL;
+    *d_shadow_coulf_delta = NULL;
+    return 0;
+}
+
+static void hfb377_free_shadow_buffers(double* d_shadow_gamma_dir,
+                                       double* d_shadow_gamma_exc,
+                                       double* d_shadow_delta_dir,
+                                       double* d_shadow_coulf_dir,
+                                       double* d_shadow_coulf_exc,
+                                       double* d_shadow_coulf_delta) {
+    if (d_shadow_gamma_dir != NULL) cudaFree(d_shadow_gamma_dir);
+    if (d_shadow_gamma_exc != NULL) cudaFree(d_shadow_gamma_exc);
+    if (d_shadow_delta_dir != NULL) cudaFree(d_shadow_delta_dir);
+    if (d_shadow_coulf_dir != NULL) cudaFree(d_shadow_coulf_dir);
+    if (d_shadow_coulf_exc != NULL) cudaFree(d_shadow_coulf_exc);
+    if (d_shadow_coulf_delta != NULL) cudaFree(d_shadow_coulf_delta);
+}
+
+static int hfb377_copy_column_diff_stats(double* d_left, double* d_right, int rows, int col0, double h_stats[4]) {
+    double* d_stats = NULL;
+    h_stats[0] = 0.0;
+    h_stats[1] = 0.0;
+    h_stats[2] = 0.0;
+    h_stats[3] = 0.0;
+    if (d_left == NULL || d_right == NULL || rows <= 0 || col0 < 0) return 0;
+    if (cudaMalloc((void**)&d_stats, 4 * sizeof(double)) != cudaSuccess) return 0;
+    k_matrix_column_diff_stats<<<1, 256>>>(d_left, d_right, rows, col0, d_stats);
+    cudaError_t kernel_err = cudaGetLastError();
+    if (kernel_err != cudaSuccess) {
+        cudaFree(d_stats);
+        return 0;
+    }
+    cudaError_t copy_err = gpu_kernel_audited_memcpy(h_stats, d_stats, 4 * sizeof(double),
+                                                     cudaMemcpyDeviceToHost, "D2H",
+                                                     "hfb377.phase2_shadow.stats");
+    cudaFree(d_stats);
+    return copy_err == cudaSuccess;
+}
+
+static void hfb377_report_phase2_shadow_column(int iteration, int nbx, int gamma_stride, int* d_id,
+                                               double* d_gamma_g_dir, double* d_gamma_g_exc, double* d_delta_g_dir,
+                                               double* d_shadow_gamma_dir, double* d_shadow_gamma_exc,
+                                               double* d_shadow_delta_dir) {
+    int field_col = hfb377_phase2_shadow_field_col;
+    int ib = field_col;
+    int nd = 0;
+    int rows = 0;
+    int valid = 1;
+    double gd_stats[4], ge_stats[4], dd_stats[4];
+
+    if (field_col < 1 || field_col > 2 * nbx) valid = 0;
+    if (valid) {
+        if (field_col > nbx) ib = field_col - nbx;
+        if (ib < 1 || ib > nbx) valid = 0;
+    }
+    if (valid) {
+        if (cudaMemcpy(&nd, d_id + ib - 1, sizeof(int), cudaMemcpyDeviceToHost) != cudaSuccess) valid = 0;
+    }
+    if (valid) {
+        rows = nd * nd;
+        if (rows <= 0 || rows > gamma_stride) rows = gamma_stride;
+    }
+
+    int gd_valid = valid && hfb377_copy_column_diff_stats(d_gamma_g_dir, d_shadow_gamma_dir, rows, field_col - 1, gd_stats);
+    int ge_valid = valid && hfb377_copy_column_diff_stats(d_gamma_g_exc, d_shadow_gamma_exc, rows, field_col - 1, ge_stats);
+    int dd_valid = valid && hfb377_copy_column_diff_stats(d_delta_g_dir, d_shadow_delta_dir, rows, field_col - 1, dd_stats);
+
+    printf("[HFB377_PHASE2_SHADOW_COLUMN] iter=%d field_col=%d ib=%d nd=%d rows=%d valid=%d "
+           "gamma_dir_valid=%d gamma_dir_diff_sum=% .17e gamma_dir_diff_sq=% .17e gamma_dir_diff_wsum=% .17e gamma_dir_diff_max=% .17e "
+           "gamma_exc_valid=%d gamma_exc_diff_sum=% .17e gamma_exc_diff_sq=% .17e gamma_exc_diff_wsum=% .17e gamma_exc_diff_max=% .17e "
+           "delta_dir_valid=%d delta_dir_diff_sum=% .17e delta_dir_diff_sq=% .17e delta_dir_diff_wsum=% .17e delta_dir_diff_max=% .17e "
+           "trace_gate=HFBTHO_HFB377_PHASE2_SHADOW_COLUMN_TRACE\n",
+           iteration, field_col, ib, nd, rows, valid,
+           gd_valid, gd_stats[0], gd_stats[1], gd_stats[2], gd_stats[3],
+           ge_valid, ge_stats[0], ge_stats[1], ge_stats[2], ge_stats[3],
+           dd_valid, dd_stats[0], dd_stats[1], dd_stats[2], dd_stats[3]);
+    fflush(stdout);
 }
 
 static void hfb343_zrho_trace_init() {
@@ -1801,6 +1991,28 @@ void gpu_launch_gogny_kernel(
     int use_phase2_deterministic = hfb342_phase2_deterministic_enabled();
     int use_hfb343_zrho_trace = hfb343_zrho_trace_enabled(iteration) &&
         ensure_hfb343_zrho_trace_buffers();
+    int use_hfb377_phase2_shadow = hfb377_phase2_shadow_enabled(iteration);
+    double* d_hfb377_gamma_dir = NULL;
+    double* d_hfb377_gamma_exc = NULL;
+    double* d_hfb377_delta_dir = NULL;
+    double* d_hfb377_coulf_dir = NULL;
+    double* d_hfb377_coulf_exc = NULL;
+    double* d_hfb377_coulf_delta = NULL;
+    size_t gamma_total_elems = (size_t)gamma_stride * (size_t)(2 * nbx);
+    if (use_hfb377_phase2_shadow) {
+        use_hfb377_phase2_shadow = hfb377_prepare_shadow_buffers(gamma_total_elems,
+                                                                  &d_hfb377_gamma_dir,
+                                                                  &d_hfb377_gamma_exc,
+                                                                  &d_hfb377_delta_dir,
+                                                                  &d_hfb377_coulf_dir,
+                                                                  &d_hfb377_coulf_exc,
+                                                                  &d_hfb377_coulf_delta);
+        if (!use_hfb377_phase2_shadow) {
+            printf("[HFB377_PHASE2_SHADOW_COLUMN] iter=%d allocation_failed=1 gamma_total_elems=%zu trace_gate=HFBTHO_HFB377_PHASE2_SHADOW_COLUMN_TRACE\n",
+                   iteration, gamma_total_elems);
+            fflush(stdout);
+        }
+    }
     if (use_hfb343_zrho_trace) {
         cudaMemset(d_hfb343_zrho_stats, 0, 4 * sizeof(double));
         cudaMemset(d_hfb343_zrho_meta, 0, 11 * sizeof(int));
@@ -1821,6 +2033,10 @@ void gpu_launch_gogny_kernel(
             cudaError_t phase1_err = cudaDeviceSynchronize();
             if (phase1_err != cudaSuccess) {
                 printf("[GPU_DEBUG] iter=%d k_phase1_zrho failed za=%d zc=%d err=%s\n", iteration, za, zc, cudaGetErrorString(phase1_err));
+                if (use_hfb377_phase2_shadow) {
+                    hfb377_free_shadow_buffers(d_hfb377_gamma_dir, d_hfb377_gamma_exc, d_hfb377_delta_dir,
+                                               d_hfb377_coulf_dir, d_hfb377_coulf_exc, d_hfb377_coulf_delta);
+                }
                 return;
             }
         }
@@ -1864,11 +2080,30 @@ void gpu_launch_gogny_kernel(
         } else {
             k_phase2_gamma<<<grid_p2, block_p2>>>(nbx, ndx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax, nox, n_rlx, ntx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou, e2charg, d_V_g_coul_local, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, d_work_zrho, d_VrGogny, d_gogny_Wg_cached, d_gogny_Bg_cached, d_gogny_Hg_cached, d_gogny_Mg_cached, d_NBlock, d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns, d_allibro, za, zc, max_vr_idx, 0, 0, 0, NULL, NULL);
         }
+        if (use_hfb377_phase2_shadow) {
+            if (use_phase2_compact) {
+                int active_offset = h_gogny_phase2_pair_offsets_cached[pair_index];
+                int active_count = h_gogny_phase2_pair_counts_cached[pair_index];
+                if (active_count > 0) {
+                    dim3 block_p2_det(128, 1, 1);
+                    dim3 grid_p2_det((active_count + 127)/128, 1, 1);
+                    k_phase2_gamma_deterministic<<<grid_p2_det, block_p2_det>>>(nbx, ndx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax, nox, n_rlx, ntx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou, e2charg, d_V_g_coul_local, d_hfb377_gamma_dir, d_hfb377_gamma_exc, d_hfb377_delta_dir, d_hfb377_coulf_dir, d_hfb377_coulf_exc, d_hfb377_coulf_delta, d_work_zrho, d_VrGogny, d_gogny_Wg_cached, d_gogny_Bg_cached, d_gogny_Hg_cached, d_gogny_Mg_cached, d_NBlock, d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns, d_allibro, za, zc, max_vr_idx, 1, active_offset, active_count, d_gogny_phase2_active_ita_cached, d_gogny_phase2_active_itc_cached);
+                }
+            } else {
+                dim3 block_p2_det(128, 1, 1);
+                dim3 grid_p2_det((ntx * ntx + 127)/128, 1, 1);
+                k_phase2_gamma_deterministic<<<grid_p2_det, block_p2_det>>>(nbx, ndx, n_g, n_g_all, nzx, nrx, map_zmax, map_rmax, map_lmax, nox, n_rlx, ntx, n_block_dim, rk_stride, gamma_stride, n_rlx_cutoff, icou, e2charg, d_V_g_coul_local, d_hfb377_gamma_dir, d_hfb377_gamma_exc, d_hfb377_delta_dir, d_hfb377_coulf_dir, d_hfb377_coulf_exc, d_hfb377_coulf_delta, d_work_zrho, d_VrGogny, d_gogny_Wg_cached, d_gogny_Bg_cached, d_gogny_Hg_cached, d_gogny_Mg_cached, d_NBlock, d_ib_zrls, d_id, d_ia, d_nz, d_nr, d_nl, d_ns, d_allibro, za, zc, max_vr_idx, 0, 0, 0, NULL, NULL);
+            }
+        }
         if (phase_timing_ready) cudaEventRecord(gogny_phase2_end_events[pair_index], 0);
         if (sync_debug) {
             cudaError_t phase2_err = cudaDeviceSynchronize();
             if (phase2_err != cudaSuccess) {
                 printf("[GPU_DEBUG] iter=%d k_phase2_gamma failed za=%d zc=%d err=%s\n", iteration, za, zc, cudaGetErrorString(phase2_err));
+                if (use_hfb377_phase2_shadow) {
+                    hfb377_free_shadow_buffers(d_hfb377_gamma_dir, d_hfb377_gamma_exc, d_hfb377_delta_dir,
+                                               d_hfb377_coulf_dir, d_hfb377_coulf_exc, d_hfb377_coulf_delta);
+                }
                 return;
             }
         }
@@ -1877,7 +2112,18 @@ void gpu_launch_gogny_kernel(
     cudaError_t final_err = cudaDeviceSynchronize();
     if (final_err != cudaSuccess) {
         printf("CUDA Error at %s:%d - %s\n", __FILE__, __LINE__, cudaGetErrorString(final_err));
+        if (use_hfb377_phase2_shadow) {
+            hfb377_free_shadow_buffers(d_hfb377_gamma_dir, d_hfb377_gamma_exc, d_hfb377_delta_dir,
+                                       d_hfb377_coulf_dir, d_hfb377_coulf_exc, d_hfb377_coulf_delta);
+        }
         return;
+    }
+    if (use_hfb377_phase2_shadow) {
+        hfb377_report_phase2_shadow_column(iteration, nbx, gamma_stride, d_id,
+                                           d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir,
+                                           d_hfb377_gamma_dir, d_hfb377_gamma_exc, d_hfb377_delta_dir);
+        hfb377_free_shadow_buffers(d_hfb377_gamma_dir, d_hfb377_gamma_exc, d_hfb377_delta_dir,
+                                   d_hfb377_coulf_dir, d_hfb377_coulf_exc, d_hfb377_coulf_delta);
     }
     if (use_hfb343_zrho_trace) {
         double h_stats[4] = {0.0, 0.0, 0.0, 0.0};

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 03:32 UTC
+Last updated: 2026-05-13 11:31 UTC
 Branch: `experimental-symphony-orchestration`
 Current commit: HFB-370 working tree after `67819ff`
 Current hard gate: HFB-108 remains blocked
@@ -415,6 +415,27 @@ default-enable `HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2`; move upstream of
 phase-2 atomic order to the trajectory feeding `gamma_g_dir`, feedback/Broyden
 state, or a same-input CPU/GPU microcomparison.
 
+HFB-377 adds that same-input phase-2 shadow-column check without changing the
+production trajectory. With `HFBTHO_HFB377_PHASE2_SHADOW_COLUMN_TRACE=1`, the
+normal phase-2 kernel writes the real fields and a deterministic phase-2 kernel
+writes separate scratch fields from the same `d_work_zrho`; only compact column
+diff stats are copied back. A fresh GPU rebuild passed in `71.68 s` with
+executable sha256 `4780ddc44b8c3a4c55e0a31cdeea5ee9f0e5ee1188cb57fcb18c4e23517f5b74`;
+policy tests pass (`27` tests), JSON policy validation passes, and
+`git diff --check` passes. The Cr50 D1S `icou=-4` shadow run is solver-clean,
+final-observable clean against the HFB-375 CPU reference
+(`overall_max_abs_diff_vs_cpu=1.000e-06`, total energy diff `0`,
+`finite_range_total` diff `0`), sustained and low-transfer (`0.177/0.049 MiB`),
+but still row-rejected (`47/45`). Across iterations `37-43`, field column `1`
+has production-minus-deterministic shadow differences only at roundoff scale:
+max `gamma_dir` entry diff `2.842171e-14` and max `gamma_dir` weighted-sum diff
+`3.952458e-11`. That is far below the HFB-375 CPU/GPU
+`gamma_dir` column drift (`O(1e-5)` weighted/square checksums). Therefore the
+remaining owner is upstream of same-input phase-2 accumulation: trajectory state
+feeding `d_work_zrho/gamma_g_dir`, density/QP/HFBdiag feedback, `brin` seed, or
+fixed-point state. Do not promote HFB-342 deterministic phase2 or HFB-377
+shadow tracing.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
@@ -464,6 +485,9 @@ Immediate next milestone:
   Same-lane tail evidence points more strongly at Broyden `brin`/history state
   than isolated `brout` production, but selected-window HFB-349 tail tracing is
   too perturbing for promotion evidence.
+- HFB-377 rejects same-input phase-2 accumulation/output order as the leading
+  HFB-375 column-drift owner; continue upstream into trajectory state feeding
+  `d_work_zrho/gamma_g_dir`.
 - Next target: split the remaining work into two non-conflicting slices:
   repeat-controlled fixed-point row-tail ownership for correctness, and removal
   of repeated hot-loop `densit.*` D2H mirrors for performance/residency without
@@ -491,7 +515,7 @@ Immediate next milestone:
 | M2 | Small even-even D1S no-Coulomb | Blocked | 45% | Cr50-like small cases pass strict rows with coherent density/field/residual/Broyden ownership. |
 | M3 | Positive Coulomb `icou=2` | Promoted with limits | 75% | Current three promoted cases stay clean and independent coverage remains branch-generic. |
 | M4 | Positive Coulomb `icou=1` | Blocked | 35% | Strict rows, components, final observables, transfer ceiling, and timing pass twice. |
-| M5 | Coulomb-Gaussian `icou=-4` | Active finite-range contraction/output blocker | 74% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
+| M5 | Coulomb-Gaussian `icou=-4` | Active upstream trajectory-state blocker | 75% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
 | M6 | Other negative Coulomb `icou=-5,-3,-2,-1` | Unpromoted | 30% | Reuse the repaired Coulomb-Gaussian method across all negative branches. |
 | M7 | Force families `D1`, `D1p`, `D1N`, `READ` | Fallback only | 20% | Force constants, Gaussian terms, fields, components, and READ/WEL inputs validate without D1S-only assumptions. |
 | M8 | Finite temperature and weak pairing | Partial/fallback | 25% | Occupations, entropy/free energy, thermal densities, lambda feedback, and Broyden are device-owned. |
@@ -561,6 +585,8 @@ Immediate next milestone:
   trajectory.
 - [x] HFB-376: reject deterministic phase-2 as a repair using HFB-375 column
   checksums; do not default-enable `HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2`.
+- [x] HFB-377: reject same-input phase-2 output/atomic order with a
+  non-production shadow-column comparison; continue upstream of `d_work_zrho`.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
