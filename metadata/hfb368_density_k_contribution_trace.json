@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-368",
+  "updated_utc": "2026-05-13T02:53:00Z",
+  "classification": "HFB-368 adds per-K density contribution telemetry and localizes the Cr50 D1S icou=-4 density blocker to specific neutron QP-to-density projected columns in blocks 2 and 4. The next repair target is QP phase/projection trajectory for those columns, not global density reduction, density atomics, metadata, or simple QP norms. HFB-108 remains blocked.",
+  "source_change": {
+    "summary": "Adds [HFB368_DENSITY_K_CONTRIB] under the existing residual/density point trace plus HFBTHO_GOGNY_QP_TRAJECTORY_FULL gate. CPU densit() and GPU resident-QP CPU-order reconstruction report per-K raw_ro/raw_tau/raw_dro/raw_dj/raw_aka and projected fi/pfi values at the traced ihli for the configured leading blocks.",
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "code/src/hfbtho_densit_gpu.f90",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "env_policy_status": "audit-telemetry via existing full QP trajectory gate",
+    "promotion_status": "diagnostic-only"
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'HFB368_BUILD_WALL_SEC %e' make -C code/src USE_GPU=1 hfbtho_gpu -B",
+    "wall_sec": 57.62,
+    "executable_sha256": "2f9b5aa73caf605bebb07e0307e20424a462d6669ab5c6c6eca5a577831ade19",
+    "pinned_executable": "audit_runs/hfb368_pinned_bin_20260513/hfbtho_gpu",
+    "build_warnings": "known CUDA unused-variable warnings only"
+  },
+  "run": {
+    "case": "cr50_d1s_n08_icou_m4",
+    "idx": 1661,
+    "ihli": 85,
+    "iteration": 25,
+    "block_limit": 4,
+    "cpu_output_root": "audit_runs/hfb368_cpu_kcontrib_icou_m4_idx1661_20260513",
+    "gpu_output_root": "audit_runs/hfb368_gpu_kcontrib_icou_m4_idx1661_20260513",
+    "cpu_wall_sec": 8.11,
+    "gpu_wall_sec": 10.63,
+    "cpu_elapsed_sec": 5.2,
+    "gpu_elapsed_sec": 10.6,
+    "solver_status": "ended_without_errors",
+    "rows": "cpu 45/0, gpu 41/0",
+    "row_status": "no_reference",
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.174,
+    "d2h_mib": 11.162
+  },
+  "trace_result": {
+    "matched_neutron_k_contrib_records": 81,
+    "block_raw_density_delta_sums": {
+      "block_1_sum_delta_raw_ro": 5.311870948912815e-15,
+      "block_2_sum_delta_raw_ro": 9.888155646781625e-14,
+      "block_3_sum_delta_raw_ro": 1.94245570730398e-15,
+      "block_4_sum_delta_raw_ro": 1.2867514214527046e-13
+    },
+    "largest_raw_density_contribution_deltas": [
+      {
+        "block": 2,
+        "k": 33,
+        "delta_raw_ro": -2.256524e-13,
+        "delta_raw_dro": 1.679984e-13,
+        "delta_raw_aka": -2.081200e-13
+      },
+      {
+        "block": 2,
+        "k": 34,
+        "delta_raw_ro": 2.188284e-13,
+        "delta_raw_dro": -1.607985e-13,
+        "delta_raw_aka": 2.060613e-13
+      },
+      {
+        "block": 2,
+        "k": 26,
+        "delta_raw_ro": 8.853552e-14,
+        "delta_raw_tau": 3.020362e-13,
+        "delta_raw_dro": 1.375853e-13
+      },
+      {
+        "block": 4,
+        "k": 66,
+        "delta_raw_ro": 1.263746e-13,
+        "delta_raw_tau": 2.048101e-13,
+        "delta_raw_dj": 8.393286e-14
+      },
+      {
+        "block": 4,
+        "k": 71,
+        "delta_raw_ro": -5.789981e-14,
+        "delta_raw_tau": -7.038483e-14
+      },
+      {
+        "block": 4,
+        "k": 72,
+        "delta_raw_ro": 5.759976e-14,
+        "delta_raw_tau": 7.034737e-14
+      }
+    ]
+  },
+  "validation": {
+    "solver_env_policy_tests": "passed: python3 tools/test_gogny_solver_env_policy.py, 26 tests",
+    "diff_check": "passed before build/run",
+    "fatal_cuda_cusolver_nan_gpuwarn_scan": "clean for hfbtho.out/thoout.dat/stderr.log/run.log; grep only matched expected 'HFBTHO_SOLVER ended without errors' lines",
+    "json_validation": "pending final validation after ledger/roadmap edits"
+  },
+  "interpretation": {
+    "excluded_owner": "The blocker is not a broad all-column density issue; the dominant raw-density delta is concentrated in a small set of projected neutron QP columns, especially block 2 k=33/34/26 and block 4 k=66/71/72.",
+    "remaining_owner": "QP phase/projection trajectory for selected neutron columns feeding density at ihli=85. The projected fi/pfi values differ enough at these columns to produce the observed block raw-density deltas.",
+    "next_repair_hypothesis": "Trace the HFBdiag publication/selection source for neutron block 2 columns 33 and 34 and block 4 column 66: compare eigenvector signs/column phase, current-lambda metadata, and host/device QP publication before densit(). A repair should canonicalize resident QP column phase/order or align HFBdiag trajectory, not substitute CPU density."
+  }
+}

@@ -207,6 +207,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_GOGNY_(XMIX_TRACE", policy)
         self.assertIn("QP_[A-Z0-9_]+", policy)
 
+    def test_hfb368_density_k_contrib_uses_full_qp_trace_gate(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("[HFB368_DENSITY_K_CONTRIB]", solver)
+        self.assertIn("[HFB368_DENSITY_K_CONTRIB]", densit_gpu)
+        self.assertIn("qp_trace_full_columns .And. ihil == block_density_trace_ihli", solver)
+        self.assertIn("trace_k_contrib = gogny_qp_trajectory_trace_full()", densit_gpu)
+        self.assertIn("'raw_ro=', TEMP2", solver)
+        self.assertIn("'raw_ro=', temp2", densit_gpu)
+
     def test_hfb347_stop_trace_is_even_even_audit_only(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB347_STOP_TRACE", solver)

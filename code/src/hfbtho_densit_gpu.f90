@@ -881,6 +881,8 @@ Contains
     Real(pr) :: block_v_sum, block_u_sum, block_v_abs, block_u_abs, block_v_sq, block_u_sq
     Real(pr) :: block_ft_abs, block_ft_sq
     Integer(ipr) :: traced_blocks
+    Integer(ipr) :: trace_block_limit
+    Logical :: trace_k_contrib
 
     If(it < 1 .Or. it > 2) Return
     point = Max(1_ipr, Min(ihli, nghl))
@@ -897,6 +899,8 @@ Contains
     total_srfi = zero
     total_sfir = zero
     traced_blocks = 0_ipr
+    trace_block_limit = Max(1_ipr, gogny_qp_trajectory_trace_block_count())
+    trace_k_contrib = gogny_qp_trajectory_trace_full()
 
     Do ib = 1, nb
        nd = id(ib)
@@ -1058,6 +1062,18 @@ Contains
           temp9 = (fiuz * fid - fidz * fiu) * fk + (pfiuz * pfid - pfidz * pfiu) * f1k
           temp10 = (fiur * fiu + fidr * fid) * fk + (pfiur * pfiu + pfidr * pfid) * f1k
           temp11 = (fiuz * fiu + fidz * fid) * fk + (pfiuz * pfiu + pfidz * pfid) * f1k
+
+          If(trace_k_contrib .And. ib <= trace_block_limit) Then
+             Write(*,'(a,1x,a,1x,9(a,i0,1x),18(a,es24.16,1x))') '[HFB368_DENSITY_K_CONTRIB]', &
+                  'source='//Trim(source), &
+                  'iter=', iteration, 'densit_call=', densit_call, 'it=', it, 'ib=', ib, &
+                  'ihli=', point, 'k=', global_k, 'local_k=', local_k, 'k0=', k0, 'kpwi=', kpwi(global_k), &
+                  'raw_ro=', temp2, 'raw_tau=', temp4, 'raw_dro=', temp5, 'raw_dj=', temp3, &
+                  'raw_aka=', temp1, 'raw_nablar=', temp10, 'raw_nablaz=', temp11, &
+                  'fiu=', fiu, 'fid=', fid, 'pfiu=', pfiu, 'pfid=', pfid, &
+                  'fiur=', fiur, 'fidr=', fidr, 'fiuz=', fiuz, 'fidz=', fidz, &
+                  'fk=', fk, 'f1k=', f1k
+          End If
 
           raw_aka = raw_aka + temp1
           raw_ro = raw_ro + temp2

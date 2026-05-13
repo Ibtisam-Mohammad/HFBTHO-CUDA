@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 02:49 UTC
+Last updated: 2026-05-13 02:53 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-367 working tree after `c5d5cb0`
+Current commit: HFB-368 working tree after `24ed7f2`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -262,6 +262,21 @@ remain near roundoff (`block 2 sum_delta_v_sq=-1.14e-13`,
 per-K QP-to-density projection/phase trajectory in dominant neutron blocks `2`
 and `4`, not metadata or simple QP column norms.
 
+HFB-368 adds `[HFB368_DENSITY_K_CONTRIB]` under the same residual/density point
+trace plus full-QP trajectory gate. The focused `icou=-4`, `idx1661/ihli85`,
+iteration-25 CPU/GPU run is solver-clean localization evidence: CPU `5.2 s`
+solver / `8.11 s` wall; GPU `10.6 s` solver / `10.63 s` wall, sustained,
+H2D/D2H `0.174/11.162 MiB`. The trace captures `81` matched neutron per-K
+density contribution records. The raw-density delta is concentrated in block
+`2` (`+9.89e-14`) and block `4` (`+1.29e-13`), not globally across all blocks.
+Top projected contributors are block `2`, `k=33` (`delta_raw_ro=-2.26e-13`),
+block `2`, `k=34` (`+2.19e-13`), block `2`, `k=26` (`+8.85e-14`, with
+`delta_raw_tau=+3.02e-13`), and block `4`, `k=66` (`+1.26e-13`, with
+`delta_raw_tau=+2.05e-13`). The active repair target is now QP
+phase/projection trajectory for these columns before `densit()`, not density
+reduction, density atomics, metadata, simple QP norms, or CPU density
+substitution.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
@@ -295,6 +310,10 @@ Immediate next milestone:
   and `4` at `ihli=85`, rank the columns by raw density contribution delta, and
   only then decide whether the repair belongs in QP sign/phase canonicalization,
   HFBdiag trajectory, or density projection arithmetic.
+- HFB-368 ranks the projected per-K density contributors. Next target: trace
+  HFBdiag publication/selection for neutron block `2` columns `33/34/26` and
+  block `4` column `66`, then decide whether a device QP sign/phase
+  canonicalization repair is valid without CPU density substitution.
 - Simple Broyden compatibility toggles are not sufficient: DSYTRF-only,
   CPU-normalization plus DSYTRF, and full CPU-compatible Broyden numerics all
   remain strict-row rejected. Do not promote those debug bridges as residency

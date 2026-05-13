@@ -11035,6 +11035,7 @@ Contains
              Do K=1,IMEN
                 TFIU=OMPFIU(K); TFIUZ=OMPFIUZ(K); TFIUR=OMPFIUR(K); TFIUD2=OMPFIUD2N(K); TPFIU=OMPPFIU(K)
                 TFID=OMPFID(K); TFIDZ=OMPFIDZ(K); TFIDR=OMPFIDR(K); TFIDD2=OMPFIDD2N(K); TPFID=OMPPFID(K)
+                fk=one; f1k=zero
 
                 If(switch_on_temperature) Then
 
@@ -11091,6 +11092,33 @@ Contains
                    TEMP10 = TFIUR*TFIU+TFIDR*TFID;                  TNABLARIHIL = TNABLARIHIL+ TEMP10
                    TEMP11 = TFIUZ*TFIU+TFIDZ*TFID;                  TNABLAZIHIL = TNABLAZIHIL+ TEMP11
 
+                End If
+
+                If(block_density_trace_active .And. qp_trace_full_columns .And. ihil == block_density_trace_ihli .And. &
+                     ib <= qp_trace_block_limit) Then
+                   If(it == 1) Then
+                      Write(*,'(a,1x,a,1x,9(a,i0,1x),18(a,es24.16,1x))') '[HFB368_DENSITY_K_CONTRIB]', &
+                           'source=cpu_host', &
+                           'iter=', iiter, 'densit_call=', 0, 'it=', it, 'ib=', ib, &
+                           'ihli=', ihil, 'k=', k1 + K - 1, 'local_k=', K, 'k0=', K0, &
+                           'kpwi=', KpwiN(k1 + K - 1), &
+                           'raw_ro=', TEMP2, 'raw_tau=', TEMP4, 'raw_dro=', TEMP5, 'raw_dj=', TEMP3, &
+                           'raw_aka=', TEMP1, 'raw_nablar=', TEMP10, 'raw_nablaz=', TEMP11, &
+                           'fiu=', TFIU, 'fid=', TFID, 'pfiu=', TPFIU, 'pfid=', TPFID, &
+                           'fiur=', TFIUR, 'fidr=', TFIDR, 'fiuz=', TFIUZ, 'fidz=', TFIDZ, &
+                           'fk=', fk, 'f1k=', f1k
+                   Else
+                      Write(*,'(a,1x,a,1x,9(a,i0,1x),18(a,es24.16,1x))') '[HFB368_DENSITY_K_CONTRIB]', &
+                           'source=cpu_host', &
+                           'iter=', iiter, 'densit_call=', 0, 'it=', it, 'ib=', ib, &
+                           'ihli=', ihil, 'k=', k1 + K - 1, 'local_k=', K, 'k0=', K0, &
+                           'kpwi=', KpwiP(k1 + K - 1), &
+                           'raw_ro=', TEMP2, 'raw_tau=', TEMP4, 'raw_dro=', TEMP5, 'raw_dj=', TEMP3, &
+                           'raw_aka=', TEMP1, 'raw_nablar=', TEMP10, 'raw_nablaz=', TEMP11, &
+                           'fiu=', TFIU, 'fid=', TFID, 'pfiu=', TPFIU, 'pfid=', TPFID, &
+                           'fiur=', TFIUR, 'fidr=', TFIDR, 'fiuz=', TFIUZ, 'fidz=', TFIDZ, &
+                           'fk=', fk, 'f1k=', f1k
+                   End If
                 End If
 
                 If(K /= K0) Cycle

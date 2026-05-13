@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-367",
-  "updated_utc": "2026-05-13T02:49:00Z",
+  "latest_issue": "HFB-368",
+  "updated_utc": "2026-05-13T02:53:00Z",
+  "latest_hfb368_evidence": {
+    "metadata": "metadata/hfb368_density_k_contribution_trace.json",
+    "classification": "HFB-368 adds per-K density contribution telemetry and localizes the Cr50 D1S icou=-4 density blocker to specific neutron QP-to-density projected columns in blocks 2 and 4. The next repair target is QP phase/projection trajectory for those columns, not global density reduction, density atomics, metadata, or simple QP norms. HFB-108 remains blocked.",
+    "summary": "HFB-368 adds [HFB368_DENSITY_K_CONTRIB] under the existing residual/density point trace plus HFBTHO_GOGNY_QP_TRAJECTORY_FULL gate. A forced rebuild passes in 57.62 s with executable sha256 2f9b5aa73caf605bebb07e0307e20424a462d6669ab5c6c6eca5a577831ade19 and only known CUDA unused-variable warnings. Solver-env policy tests pass (26 tests), and git diff --check passes. The Cr50 D1S icou=-4 idx1661/ihli85 iteration-25 per-K contribution trace is solver-clean and no_reference localization-only: CPU elapsed/wall 5.2/8.11 s with zero transfers, GPU elapsed/wall 10.6/10.63 s, sustained, H2D/D2H 0.174/11.162 MiB. Fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean apart from expected 'ended without errors' lines. The trace captures 81 matched neutron per-K density contribution records over blocks 1-4. Block raw-density deltas are concentrated in block 2 (+9.89e-14 raw_ro) and block 4 (+1.29e-13 raw_ro), while blocks 1 and 3 are near roundoff. The largest projected contributors are block 2 k=33 (delta_raw_ro=-2.26e-13, delta_raw_dro=+1.68e-13), block 2 k=34 (+2.19e-13, -1.61e-13), block 2 k=26 (+8.85e-14 raw_ro, +3.02e-13 raw_tau), and block 4 k=66 (+1.26e-13 raw_ro, +2.05e-13 raw_tau). The next repair target is QP phase/projection trajectory for those columns, not density substitution."
+  },
   "latest_hfb367_evidence": {
     "metadata": "metadata/hfb367_qp_trajectory_full_columns.json",
     "classification": "HFB-367 adds default-off full-column QP trajectory telemetry and uses it to show that the Cr50 D1S icou=-4 density blocker is not Kpwi/Kqp metadata drift or simple QP column norm drift. The remaining owner is per-K QP-to-density projection/phase trajectory feeding the dominant neutron blocks. HFB-108 remains blocked.",
