@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 02:33 UTC
+Last updated: 2026-05-13 02:41 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-365 working tree after `da18276`
+Current commit: HFB-366 working tree after `0bc1639`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -234,6 +234,21 @@ before the normalization reduction. The active owner moves upstream to
 `k_densit` atomic accumulation into resident density arrays or the resident
 neutron QP inputs consumed by that kernel.
 
+HFB-366 tests and rejects the obvious density-atomic repair route. Two reverted
+source experiments were run on the same `icou=-4`, `idx1661/ihli85`,
+`iter=24..25` trace: first a shared-memory block reduction with one atomic per
+`(ihli,ib,component)`, then an atom-free partial-buffer path with deterministic
+`ib`-order reduction. Both builds passed and both GPU runs ended cleanly, but
+the neutron normalization split remained `+1.57e-10`. The block-reduction probe
+was faster in this trace (`10.1 s` solver) only because it changed the
+convergence tail; the atom-free path was slower (`14.1 s`). Neither is
+publication-promotable, and both source edits were reverted. The important
+physics signal is that the GPU resident-QP CPU-order reconstruction already
+differs from the CPU raw point at iteration `25`
+(`raw_ro_n` delta `2.76e-13`), so the next owner is resident neutron
+QP/HFBdiag trajectory or QP-to-density arithmetic before accumulation, not
+`gpu_sum_density_columns()` and not density atomic accumulation order.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
@@ -258,6 +273,10 @@ Immediate next milestone:
   localize or replace `k_densit` atomic accumulation into `d_ro_persist`, while
   separately checking whether resident neutron QP inputs already differ before
   accumulation.
+- HFB-366 rejects density atomic order as the first owner. Next target: compare
+  resident neutron QP columns/metadata and per-K selected-block density
+  contributions against CPU at the exact iteration-25 producer block, without
+  CPU substituting density or relaxing row policy.
 - Simple Broyden compatibility toggles are not sufficient: DSYTRF-only,
   CPU-normalization plus DSYTRF, and full CPU-compatible Broyden numerics all
   remain strict-row rejected. Do not promote those debug bridges as residency

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-365",
-  "updated_utc": "2026-05-13T02:33:00Z",
+  "latest_issue": "HFB-366",
+  "updated_utc": "2026-05-13T02:41:00Z",
+  "latest_hfb366_evidence": {
+    "metadata": "metadata/hfb366_density_atomic_order_rejection.json",
+    "classification": "HFB-366 rejects density atomic accumulation order as a sufficient correctness repair for the Cr50 D1S icou=-4 row-tail blocker. Removing per-thread atomics, and then removing all density accumulation atomics with deterministic (ihli,ib) partial reductions, did not reduce the iteration-25 neutron normalization split. HFB-108 remains blocked.",
+    "summary": "HFB-366 made two reverted source experiments against the current-source HFB-365 icou=-4 idx1661/ihli85 iter-24..25 CPU reference. A shared-memory block reduction with one atomic per (ihli,ib,component) built in 61.63 s (sha256 797f3f1632b1d2186192632690255f434cfd5d7b0a27de500ce8cea502aa79ef) and ran solver-clean/sustained in 10.1 s solver, wall 10.92 s, H2D/D2H 0.173/10.351 MiB, but left GPU norm_s_n=26.000000000091376, delta +1.56898e-10 vs CPU. An atom-free partial-buffer plus deterministic ib-order reduction built in 57.24 s (sha256 00c5002eb51d7113fb63cf5e5dd2a4ed54071e1e46f6a56f37ea1be63d7b7ce2) and ran solver-clean/sustained in 14.1 s solver, wall 14.81 s, H2D/D2H 0.179/14.379 MiB, but left GPU norm_s_n=26.000000000091397, delta +1.56920e-10 vs CPU. Both runs had clean fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans apart from expected 'ended without errors' lines. The experiments are reverted and not committed as default behavior. Supporting HFB-365 traces show CPU raw_ro_n=0.11926351821939533 while GPU resident-QP CPU-order raw_ro_n=0.11926351821967136 at iter25, delta 2.76e-13, so the next owner is resident neutron QP/HFBdiag trajectory or QP-to-density arithmetic before accumulation, not gpu_sum_density_columns() or density atomic accumulation order."
+  },
   "latest_hfb365_evidence": {
     "metadata": "metadata/hfb365_density_sum_audit.json",
     "classification": "HFB-365 excludes gpu_sum_density_columns() as the first owner of the Cr50 D1S icou=-4 neutron normalization split. The device reduction agrees with a same-run host sequential sum of raw device density to roundoff; the offset is already resident in d_ro_persist before normalization. HFB-108 remains blocked.",

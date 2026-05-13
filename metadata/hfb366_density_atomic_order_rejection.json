@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-366",
+  "updated_utc": "2026-05-13T02:41:00Z",
+  "classification": "HFB-366 rejects density atomic accumulation order as a sufficient correctness repair for the Cr50 D1S icou=-4 row-tail blocker. Removing per-thread atomics, and then removing all density accumulation atomics with deterministic (ihli,ib) partial reductions, did not reduce the iteration-25 neutron normalization split. HFB-108 remains blocked.",
+  "baseline_reference": {
+    "metadata": "metadata/hfb365_density_sum_audit.json",
+    "cpu_reference_root": "audit_runs/hfb365_cpu_icou_m4_idx1661_i24_25_density_sum_audit_20260513",
+    "case": "cr50_d1s_n08_icou_m4",
+    "idx": 1661,
+    "ihli": 85,
+    "cpu_iteration_25_norm_s_n": 25.999999999934477
+  },
+  "experiments": [
+    {
+      "name": "shared-memory block reduction with one atomic per (ihli,ib,component)",
+      "source_status": "reverted; not committed",
+      "build_wall_sec": 61.63,
+      "executable_sha256": "797f3f1632b1d2186192632690255f434cfd5d7b0a27de500ce8cea502aa79ef",
+      "gpu_output_root": "audit_runs/hfb366_gpu_icou_m4_idx1661_i24_25_block_reduce_20260513",
+      "solver_status": "ended_without_errors",
+      "gpu_elapsed_sec": 10.1,
+      "gpu_wall_sec": 10.92,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.173,
+      "d2h_mib": 10.351,
+      "iteration_25_gpu_norm_s_n": 26.000000000091376,
+      "iteration_25_gpu_minus_cpu_norm_s_n": 1.5689849419686652e-10,
+      "interpretation": "This reduced traced runtime and transfers through a different convergence tail, but it did not repair the neutron normalization split or provide promotable row evidence."
+    },
+    {
+      "name": "atom-free density partials plus deterministic ib-order reduction",
+      "source_status": "reverted; not committed",
+      "build_wall_sec": 57.24,
+      "executable_sha256": "00c5002eb51d7113fb63cf5e5dd2a4ed54071e1e46f6a56f37ea1be63d7b7ce2",
+      "gpu_output_root": "audit_runs/hfb366_det_gpu_icou_m4_idx1661_i24_25_20260513",
+      "solver_status": "ended_without_errors",
+      "gpu_elapsed_sec": 14.1,
+      "gpu_wall_sec": 14.81,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.179,
+      "d2h_mib": 14.379,
+      "iteration_25_gpu_norm_s_n": 26.000000000091397,
+      "iteration_25_gpu_minus_cpu_norm_s_n": 1.5691981047893933e-10,
+      "interpretation": "A fully atom-free density accumulation path still leaves the same normalization split and worsens the traced convergence tail. This is rejected as a default repair."
+    }
+  ],
+  "supporting_trace_comparison": {
+    "cpu_hfb364_iter25_raw_ro_n": 0.11926351821939533,
+    "gpu_resident_qp_cpu_order_iter25_raw_ro_n": 0.11926351821967136,
+    "gpu_minus_cpu_raw_ro_n": 2.7602919945641037e-13,
+    "source": "CPU [HFB364_DENSITY_PRODUCER] versus GPU [GOGNY_DENSIT_BLOCK_TOTAL] source=resident_qp_cpu_order in the HFB-365 current-source icou=-4 idx1661 iter-24..25 traces"
+  },
+  "validation": {
+    "builds": "both experimental builds passed with only known CUDA unused-variable warnings",
+    "solver_runs": "both experimental GPU runs ended without errors",
+    "fatal_cuda_cusolver_nan_gpuwarn_scan": "clean for hfbtho.out/thoout.dat/stderr.log/run.log; grep only matched expected 'HFBTHO_SOLVER ended without errors' lines",
+    "final_source_state": "atomic-order experiments reverted; no HFB-366 solver source change is committed"
+  },
+  "next_repair_hypothesis": "The next owner is resident neutron QP/HFBdiag trajectory or QP-to-density arithmetic order before d_ro_persist accumulation, not density atomic accumulation order or gpu_sum_density_columns(). The next source step should compare resident GPU QP columns/metadata against CPU at the exact iteration-25 producing block(s), or add a trace-only CPU-order selected-block reconstruction that reports per-K deltas for the dominant neutron block contribution."
+}
