@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 15:25 UTC
+Last updated: 2026-05-13 15:35 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-400 working tree after `bf9c573`
+Current commit: HFB-401 working tree after `c46a212`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -831,6 +831,24 @@ final/component clean (`5.8 s`, `26/26` rows, energy diff `0`,
 `0.159/0.049 MiB`, overall diff `7.980e-10`). This is real HFBdiag launch-count
 reduction, not an `icou=-4` physics repair.
 
+HFB-401 removes the remaining unconditional pre-queue batch-info memset for
+all-valid HFBdiag batches. Since HFB-398 made each valid block pass
+`d_hfbdiag_info_batch_cached + ib` directly as the cuSOLVER `devInfo`
+destination, the batch-info array only needs a device memset when invalid
+blocks may leave unused slots uninitialized before the host copy. A fresh GPU
+build passed in `1:00.41`, `git diff --check` passed, and policy tests pass
+(`35` tests). The Cr50 D1S `icou=-4` launch-gap validation remains
+solver-clean, sustained, low-transfer, and component-clean at existing
+tolerance (`11.5 s`, `42/45` rows, `0.158/0.049 MiB`, max memory `3555 MiB`,
+overall diff `1.000e-06`). Launch-gap telemetry remains `enqueue_ops=51` for
+`17` HFB blocks because this change removes a pre-queue memset, not one of the
+three per-block queue operations left after HFB-400. A promoted Cr50 D1S
+`icou=2` stable-core control remains strict-row and final/component clean
+(`5.8 s`, `26/26` rows, energy diff `0`, `0.159/0.049 MiB`, overall diff
+`9.588e-10`). This is real launch/synchronization cleanup and preserves the
+strict-row clean promoted control; it does not repair the `icou=-4`
+source-authority blocker.
+
 Immediate next milestone:
 
 - Continue source-authority repair from the device-owned `brout/brin/residual`
@@ -1057,6 +1075,8 @@ Immediate next milestone:
   extraction when V/U buffers are requested.
 - [x] HFB-400: fuse HFBdiag matrix zeroing and HFB matrix construction into one
   deterministic direct-fill kernel.
+- [x] HFB-401: guard HFBdiag batch-info memset so all-valid batches skip the
+  redundant device memset.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [ ] Trace and repair the first device-owned source-authority divergence in

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-400",
-  "updated_utc": "2026-05-13T15:25:00Z",
+  "latest_issue": "HFB-401",
+  "updated_utc": "2026-05-13T15:35:00Z",
+  "latest_hfb401_evidence": {
+    "metadata": "metadata/hfb401_hfbdiag_conditional_info_memset.json",
+    "classification": "HFB-401 guards the HFBdiag batch-info memset so all-valid batches skip a redundant pre-queue device memset.",
+    "summary": "HFB-401 changes code/src/hfbtho_gpu_hfbdiag.cu to count valid HFB blocks once, skip the d_hfbdiag_info_batch_cached memset when every block is valid, and reuse that valid-block count for queue balancing. This is valid because HFB-398 made every valid block pass d_hfbdiag_info_batch_cached + ib directly as the cuSOLVER devInfo destination; the memset is only needed to initialize status slots for invalid blocks. Regression coverage in tools/test_gogny_solver_env_policy.py now passes 35 tests and asserts the invalid-block guard. git diff --check passes and /usr/bin/time -v make -C code/src gpu passes in 1:00.41 with only known CUDA unused-variable warnings. The Cr50 D1S icou=-4 resident launch-gap validation is solver-clean, sustained, low-transfer, and final/component clean at existing tolerance (11.5 s, rows 42/45, energy -441.183151, H2D/D2H 0.158/0.049 MiB, max GPU memory 3555 MiB, overall max diff 1.000e-06). Launch-gap telemetry remains enqueue_ops=51 for 17 blocks because this change removes a pre-queue memset, not one of the three per-block queue operations left after HFB-400. A promoted Cr50 D1S icou=2 stable-core control remains strict-row/final/component clean (5.8 s, rows 26/26, energy diff 0, H2D/D2H 0.159/0.049 MiB, max GPU memory 3457 MiB, overall max diff 9.588e-10). Fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean. This is real HFBdiag launch/synchronization cleanup, not an HFB-108 physics promotion; Cr50 icou=-4 remains blocked by the independent near-floor source-authority row split."
+  },
   "latest_hfb400_evidence": {
     "metadata": "metadata/hfb400_hfbdiag_fill_matrix_kernel.json",
     "classification": "HFB-400 fuses HFBdiag matrix zeroing and HFB matrix construction into one deterministic fill kernel.",

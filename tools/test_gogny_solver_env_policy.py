@@ -363,6 +363,14 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaMemsetAsync(d_hfbdiag_A_stream_cached", hfbdiag)
         self.assertNotIn("cudaMemset(d_hfbdiag_A_cached", hfbdiag)
 
+    def test_hfbdiag_batch_info_memset_is_invalid_block_guard_only(self) -> None:
+        hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("int valid_hfb_blocks = 0", hfbdiag)
+        self.assertIn("valid_hfb_blocks += 1", hfbdiag)
+        self.assertIn("if (valid_hfb_blocks < nb)", hfbdiag)
+        self.assertIn("while (assigned_blocks < valid_hfb_blocks)", hfbdiag)
+        self.assertNotIn("int valid_blocks = 0", hfbdiag)
+
     def test_hfb353_gogny_field_point_trace_is_low_copy_audit_only(self) -> None:
         gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE", gogny)

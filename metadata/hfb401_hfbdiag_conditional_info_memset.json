@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-401",
+  "title": "Guard HFBdiag batch-info memset for all-valid batches",
+  "updated_utc": "2026-05-13T15:35:00Z",
+  "classification": "production residency/performance cleanup",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "summary": "Count valid HFB blocks once, skip the d_hfbdiag_info_batch_cached memset when every block is valid, and reuse the same valid-block count for queue balancing."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Add a policy regression test requiring the invalid-block guard and rejecting the removed local valid_blocks recount."
+    }
+  ],
+  "physics_contract": {
+    "owner": "HFBdiag batch status slots",
+    "invariant": "Every valid HFB block writes its own cuSOLVER devInfo directly to d_hfbdiag_info_batch_cached + ib after HFB-398. The device memset is only required when invalid blocks may leave unused status slots uninitialized before the host copy.",
+    "non_goals": [
+      "No row relaxation",
+      "No CPU residual substitution",
+      "No force-family or nucleus-specific branch",
+      "No change to HFB matrix values, eigenvectors, quasiparticle metadata, densities, Broyden, stop policy, or final observables"
+    ]
+  },
+  "validation": {
+    "git_diff_check": "pass",
+    "solver_env_policy_tests": "pass: 35 tests",
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "elapsed": "1:00.41",
+      "status": "pass",
+      "warnings": "known CUDA unused-variable warnings only"
+    },
+    "fatal_marker_scans": "clean for both validation roots"
+  },
+  "evidence_runs": [
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "root": "audit_runs/hfb401_hfbdiag_conditional_info_memset_gpu_cr50_icoum4_20260513",
+      "status": "solver-clean, row-rejected as expected",
+      "elapsed_solver": "11.5 s",
+      "rows": "42/45",
+      "energy": "-441.183151",
+      "energy_diff_vs_reference": "0",
+      "component_compare_overall_max_abs_diff": "1.000e-06",
+      "h2d_mib": 0.158,
+      "d2h_mib": 0.049,
+      "transfer_time_s": 0.001205,
+      "gpu_util_mean_percent": 57.7,
+      "gpu_util_max_percent": 72,
+      "gpu_memory_max_mib": 3555,
+      "hfbdiag_queue_all_enqueue_ops": "51 for 17 blocks",
+      "profile": {
+        "hfb314_iter_total_wall": "9.951 s / 41 calls",
+        "hfb314_hfbdiag_solve_device": "7.428 s / 578 calls",
+        "hfb314_hfbdiag_driver_wall": "7.118 s / 41 calls",
+        "hfbdiag_host_submit": "5.271972 s",
+        "hfbdiag_device_path": "2.311975 s"
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "stable-core campaign",
+      "root": "audit_runs/hfb401_hfbdiag_conditional_info_memset_gpu_cr50_icou_p2_20260513",
+      "status": "solver-clean and strict-row clean",
+      "elapsed_solver": "5.8 s",
+      "rows": "26/26",
+      "energy": "-441.141157",
+      "energy_diff_vs_reference": "0",
+      "component_compare_overall_max_abs_diff": "9.588e-10",
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049,
+      "transfer_time_s": 0.001063,
+      "gpu_util_mean_percent": 56.0,
+      "gpu_util_max_percent": 80,
+      "gpu_memory_max_mib": 3457
+    }
+  ],
+  "performance_conclusion": "This removes one pre-queue device memset launch per HFBdiag batch when all HFB blocks are valid. It does not change the in-loop queue-all operation count, which remains 51 enqueue operations for 17 blocks after HFB-400. Wall-time changes are run-sensitive and should not be reported as broad speedup.",
+  "physics_conclusion": "The promoted icou=2 control remains strict-row, final-observable, and component clean. The Cr50 icou=-4 validation remains final/component clean at existing tolerance but strict-row rejected, so HFB-108 remains blocked by the independent near-floor source-authority trajectory split.",
+  "remaining_blockers": [
+    "HFB-108 Cr50 D1S icou=-4 strict row/tail rejection",
+    "HFBdiag still launches three queue-all operations per valid block after HFB-400: direct fill, cuSOLVER solve, and fused V/U plus metadata extraction",
+    "HFBdiag host-submit/cusolver orchestration is still a major profiled cost"
+  ]
+}

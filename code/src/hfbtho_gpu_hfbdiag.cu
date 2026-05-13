@@ -1000,9 +1000,11 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
     set_host_infos(nb, h_info, 0);
 
     int max_nhfb = 0;
+    int valid_hfb_blocks = 0;
     for (int ib = 0; ib < nb; ++ib) {
         int nhfb = 2 * h_id[ib];
         if (nhfb > max_nhfb) max_nhfb = nhfb;
+        if (h_id[ib] > 0 && nhfb > 0) valid_hfb_blocks += 1;
     }
     if (max_nhfb <= 0) return;
 
@@ -1014,7 +1016,9 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
             set_host_infos(nb, h_info, -2);
             return;
         }
-        CHECK_CUDA(cudaMemset(d_hfbdiag_info_batch_cached, 0, (size_t)nb * sizeof(int)));
+        if (valid_hfb_blocks < nb) {
+            CHECK_CUDA(cudaMemset(d_hfbdiag_info_batch_cached, 0, (size_t)nb * sizeof(int)));
+        }
 
         if (!ensure_hfbdiag_scratch((size_t)max_nhfb * max_nhfb, (size_t)max_nhfb)) {
             set_host_infos(nb, h_info, -4);
@@ -1156,7 +1160,9 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 set_host_infos(nb, h_info, -2);
                 return;
             }
-            CHECK_CUDA(cudaMemset(d_hfbdiag_info_batch_cached, 0, (size_t)nb * sizeof(int)));
+            if (valid_hfb_blocks < nb) {
+                CHECK_CUDA(cudaMemset(d_hfbdiag_info_batch_cached, 0, (size_t)nb * sizeof(int)));
+            }
 
             const bool queue_balance = hfbdiag_batch_queue_balance_enabled();
             if (!ensure_hfbdiag_host_int_scratch(&h_hfbdiag_lane_assign_cached,
@@ -1184,15 +1190,8 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 bool* block_assigned = h_hfbdiag_block_assigned_cached;
                 for (int ib = 0; ib < nb; ++ib) block_assigned[ib] = false;
 
-                int valid_blocks = 0;
-                for (int ib = 0; ib < nb; ++ib) {
-                    int nd = h_id[ib];
-                    int nhfb = 2 * nd;
-                    if (nd > 0 && nhfb > 0) valid_blocks += 1;
-                }
-
                 int assigned_blocks = 0;
-                while (assigned_blocks < valid_blocks) {
+                while (assigned_blocks < valid_hfb_blocks) {
                     int best_ib = -1;
                     int best_nhfb = -1;
                     for (int ib = 0; ib < nb; ++ib) {
