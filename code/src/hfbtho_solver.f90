@@ -10286,7 +10286,11 @@ Contains
     Use Iso_C_Binding, Only : C_Int, C_Associated
     Use HFBTHO_Gauss, Only : ngh,ngl,nghl,xh,xl,wh,wl
     Use HFBTHO_PNP, Only : iproj,npr1pj,npr2pj
-    Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready
+    Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, &
+                                 gpu_state_seed_ws_fields_from_gauss
+    Use HFBTHO_utilities, Only : set_gogny_large_gpu_field_runtime_active
+    Use HFBTHO_multipole_moments, Only : numberCons
+    Use UNEDF, Only : finite_range, use_TMR_pairing
 #if(USE_GPU==1)
     Use HFBTHO_GPU, Only : gpu_zero_matrix
 #endif
@@ -10296,11 +10300,13 @@ Contains
                        icahartree,do_print,b1_0,b2_0,b3_0,b4_0,v0ws,akv,r0v,av,vso,rso,aso,amas,amu,hqc,bz,bp, &
                        vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp,cou,alphi,ak,rk,brin,iiter,r0,  &
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp,ro,aka,tz,bet,hb0n,hb0p,icou,ala, &
-                       Main_State
+                       Main_State,switch_on_temperature,wel_file_read_attempted,nkblo_INI,PNP_is_on,AMP_is_on, &
+                       pairing_regularization
 
     Integer(ipr) :: iw,ih,il,ihl,it,ita
     Real(pr) :: zb(ngh),rrb(ngl),rb(ngl),rav,rao,vpws,vls,fac,facb,zz,rr,r,ctet,s,u,w,f,rc,c,beta00, &
                 b1_ws,b2_ws,b3_ws,b4_ws,pleg1,pleg2,pleg3,pleg4,zcm
+    Logical :: seed_ws_fields_on_device
 
     !----------------------------------------------------------------------------
     ! Re-initializing all again since scratch calculation
@@ -10474,6 +10480,17 @@ Contains
     ak=0.1_pr; rk=0.1_pr  ! initial density matrix elements (improve later)
     brin=zero             ! initial matrix elements to zero
 #if(USE_GPU==1)
+    seed_ws_fields_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == 2) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+    If(seed_ws_fields_on_device) Then
+       Call gpu_state_seed_ws_fields_from_gauss(Int(ngh, C_Int), Int(ngl, C_Int), bz, bp, xh, xl, &
+            amas, hqc, amu, v0ws, akv, r0, b2_0, b3_0, b4_0, hb0n, hb0p, &
+            Int(npr(1), C_Int), Int(npr(2), C_Int), r0v, av, vso, rso, aso)
+       Call set_gogny_large_gpu_field_runtime_active(.True.)
+    End If
     If(C_Associated(Main_State%d_brin)) Then
        ! The scratch seed is exactly brin=0 on host; publish the identical
        ! device seed so the first resident Broyden update does not round-trip
@@ -13961,6 +13978,10 @@ Contains
           Call gpu_state_ensure_capacity(nghl)
        End If
 
+       If(finite_range .And. allow_gpu_skyrme_pack) Then
+          Call gpu_state_ensure_pack_geometry(QHLA_opt, FI2D_opt, FI1Z_opt, FI1R_opt, y_opt)
+       End If
+
        If(block_residual_broyden_requested) Then
           If(.Not. C_Associated(d_QHLA_persist)) Then
              Call gpu_transfer_audit_begin(audit_t0)
@@ -14321,6 +14342,7 @@ Contains
              d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
              d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
              Main_State%d_rk, Main_State%d_brout)
+       If(WoodsSaxon .And. finite_range) gogny_fields_device_authoritative = .True.
        If(hfb314_timing_profile_is_enabled()) Then
           Call System_Clock(hfb314_t1, hfb314_rate, hfb314_countmax)
           If(hfb314_rate > 0) Call hfb314_gpu_profile_report('hfb314_local_pack_gpu_wall', iiter, &

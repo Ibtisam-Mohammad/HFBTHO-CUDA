@@ -146,6 +146,24 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_wdcori
         End Subroutine gpu_seed_wdcori_from_gauss
 
+        Subroutine gpu_seed_ws_fields_from_gauss(ngh, ngl, bz, bp, h_xh, h_xl, &
+             amas, hqc, amu, v0ws, akv, r0, b2_0, b3_0, b4_0, hb0n, hb0p, &
+             npr_n, npr_p, h_r0v, h_av, h_vso, h_rso, h_aso, &
+             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
+             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
+             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp) &
+             Bind(C, Name="gpu_seed_ws_fields_from_gauss")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: ngh, ngl, npr_n, npr_p
+            Real(C_Double), Value :: bz, bp, amas, hqc, amu, v0ws, akv, r0
+            Real(C_Double), Value :: b2_0, b3_0, b4_0, hb0n, hb0p
+            Real(C_Double), Intent(In) :: h_xh(*), h_xl(*), h_r0v(*), h_av(*), h_vso(*), h_rso(*), h_aso(*)
+            Type(C_Ptr), Value :: d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp
+            Type(C_Ptr), Value :: d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp
+            Type(C_Ptr), Value :: d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn
+            Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
+        End Subroutine gpu_seed_ws_fields_from_gauss
+
         Subroutine gpu_zero_densities(nghl, d_ro, d_tau, d_dro, d_dj, d_aka, &
              d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir) Bind(C, Name="gpu_zero_densities")
             Use Iso_C_Binding

@@ -10,7 +10,8 @@ Module HFBTHO_GPU_State
   Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_allocate_integers, gpu_free, gpu_copy_matrix_h2d, &
        gpu_copy_integers_h2d, gpu_zero_matrix, gpu_zero_integers, gpu_scatter_thermal_qp_stage, &
        gpu_seed_mesh_arrays_from_gauss_c => gpu_seed_mesh_arrays_from_gauss, &
-       gpu_seed_wdcori_from_gauss_c => gpu_seed_wdcori_from_gauss
+       gpu_seed_wdcori_from_gauss_c => gpu_seed_wdcori_from_gauss, &
+       gpu_seed_ws_fields_from_gauss_c => gpu_seed_ws_fields_from_gauss
   Use HFBTHO_utilities, Only : pr, ipr, i8, gpu_transfer_audit_begin, gpu_transfer_audit_end, gogny_residency_trace_is_enabled
   Implicit None
 
@@ -1080,6 +1081,52 @@ Contains
   End Subroutine gpu_state_sync_field_arrays
 
   !----------------------------------------------------------------------------
+  ! Ensure the local-pack HO geometry is resident before gpu_launch_pack_skyrme().
+  ! These arrays are basis geometry, not iteration fields, so they should be
+  ! copied once per basis size and then reused by every resident pack.
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_ensure_pack_geometry(h_QHLA, h_FI2D, h_FI1Z, h_FI1R, h_y)
+    Real(pr), Intent(In) :: h_QHLA(:,:), h_FI2D(:,:), h_FI1Z(:,:), h_FI1R(:,:), h_y(:)
+    Integer(ipr) :: audit_t0
+    Integer(C_INT) :: c_rows, c_cols, c_nghl
+
+    c_rows = Int(Size(h_QHLA, 1), C_INT)
+    c_cols = Int(Size(h_QHLA, 2), C_INT)
+    c_nghl = Int(Size(h_y), C_INT)
+
+    If(.Not. C_Associated(d_QHLA_persist)) Then
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_allocate_matrices(c_rows, c_cols, d_QHLA_persist)
+       Call gpu_copy_matrix_h2d(c_rows, c_cols, h_QHLA, d_QHLA_persist)
+       Call gpu_transfer_audit_end('state.pack_geometry.qhla', 'H2D', Int(Size(h_QHLA), i8) * 8_i8, audit_t0)
+    End If
+    If(.Not. C_Associated(d_FI2D_persist)) Then
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_allocate_matrices(Int(Size(h_FI2D, 1), C_INT), Int(Size(h_FI2D, 2), C_INT), d_FI2D_persist)
+       Call gpu_copy_matrix_h2d(Int(Size(h_FI2D, 1), C_INT), Int(Size(h_FI2D, 2), C_INT), h_FI2D, d_FI2D_persist)
+       Call gpu_transfer_audit_end('state.pack_geometry.fi2d', 'H2D', Int(Size(h_FI2D), i8) * 8_i8, audit_t0)
+    End If
+    If(.Not. C_Associated(d_FI1Z_persist)) Then
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_allocate_matrices(Int(Size(h_FI1Z, 1), C_INT), Int(Size(h_FI1Z, 2), C_INT), d_FI1Z_persist)
+       Call gpu_copy_matrix_h2d(Int(Size(h_FI1Z, 1), C_INT), Int(Size(h_FI1Z, 2), C_INT), h_FI1Z, d_FI1Z_persist)
+       Call gpu_transfer_audit_end('state.pack_geometry.fi1z', 'H2D', Int(Size(h_FI1Z), i8) * 8_i8, audit_t0)
+    End If
+    If(.Not. C_Associated(d_FI1R_persist)) Then
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_allocate_matrices(Int(Size(h_FI1R, 1), C_INT), Int(Size(h_FI1R, 2), C_INT), d_FI1R_persist)
+       Call gpu_copy_matrix_h2d(Int(Size(h_FI1R, 1), C_INT), Int(Size(h_FI1R, 2), C_INT), h_FI1R, d_FI1R_persist)
+       Call gpu_transfer_audit_end('state.pack_geometry.fi1r', 'H2D', Int(Size(h_FI1R), i8) * 8_i8, audit_t0)
+    End If
+    If(.Not. C_Associated(d_y_opt_persist)) Then
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_allocate_matrices(c_nghl, 1_C_INT, d_y_opt_persist)
+       Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_y, d_y_opt_persist)
+       Call gpu_transfer_audit_end('state.pack_geometry.y', 'H2D', Int(Size(h_y), i8) * 8_i8, audit_t0)
+    End If
+  End Subroutine gpu_state_ensure_pack_geometry
+
+  !----------------------------------------------------------------------------
   ! Synchronize only the normalization weights into persistent device buffers
   !----------------------------------------------------------------------------
   Subroutine gpu_state_sync_wdcori(h_wdcori)
@@ -1193,6 +1240,40 @@ Contains
     wdcori_ready = .True.
     mesh_ready = .True.
   End Subroutine gpu_state_seed_mesh_arrays_from_gauss
+
+  !----------------------------------------------------------------------------
+  ! Seed the scratch Woods-Saxon local fields directly on device from compact
+  ! Gauss/scalar inputs. This mirrors start()'s initial local-field formulas and
+  ! avoids the first gamdel() CPU pack/Broyden brin upload on the validated
+  ! Gogny D1S resident path.
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_seed_ws_fields_from_gauss(ngh, ngl, bz, bp, h_xh, h_xl, &
+       amas, hqc, amu, v0ws, akv, r0, b2_0, b3_0, b4_0, hb0n, hb0p, npr_n, npr_p, &
+       h_r0v, h_av, h_vso, h_rso, h_aso)
+    Integer(C_INT), Intent(In) :: ngh, ngl, npr_n, npr_p
+    Real(pr), Intent(In) :: bz, bp, amas, hqc, amu, v0ws, akv, r0
+    Real(pr), Intent(In) :: b2_0, b3_0, b4_0, hb0n, hb0p
+    Real(pr), Intent(In) :: h_xh(:), h_xl(:), h_r0v(:), h_av(:), h_vso(:), h_rso(:), h_aso(:)
+    Integer(ipr) :: audit_t0
+    Integer(C_INT) :: c_nghl
+    Integer(i8) :: seed_bytes
+
+    c_nghl = ngh * ngl
+    Call gpu_state_ensure_capacity(c_nghl)
+
+    seed_bytes = Int(ngh + ngl + 10, i8) * 8_i8
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_seed_ws_fields_from_gauss_c(ngh, ngl, bz, bp, h_xh, h_xl, &
+         amas, hqc, amu, v0ws, akv, r0, b2_0, b3_0, b4_0, hb0n, hb0p, &
+         npr_n, npr_p, h_r0v, h_av, h_vso, h_rso, h_aso, &
+         d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
+         d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
+         d_vdn_persist, d_vdp_persist, d_vsn_persist, d_vsp_persist, &
+         d_vhbn_persist, d_vhbp_persist, &
+         d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+         d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+    Call gpu_transfer_audit_end('state.ws_field_seed', 'H2D', seed_bytes, audit_t0)
+  End Subroutine gpu_state_seed_ws_fields_from_gauss
 
   !----------------------------------------------------------------------------
   ! Synchronize host rk/ak to device ownership buffers

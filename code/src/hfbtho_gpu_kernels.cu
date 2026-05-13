@@ -702,6 +702,206 @@ void gpu_seed_wdcori_from_gauss(int ngh, int ngl, double bz, double bp,
     CHECK_CUDA(cudaFree(d_wl));
 }
 
+__global__ void k_seed_ws_fields_from_gauss(int ngh, int ngl, double bz, double bp,
+                                            const double* d_xh, const double* d_xl,
+                                            double amas, double hqc, double amu,
+                                            double v0ws, double akv, double r0,
+                                            double b2_0, double b3_0, double b4_0,
+                                            double hb0n, double hb0p,
+                                            int npr_n, int npr_p,
+                                            const double* d_r0v, const double* d_av,
+                                            const double* d_vso, const double* d_rso,
+                                            const double* d_aso,
+                                            double* d_vn, double* d_vp,
+                                            double* d_dvn, double* d_dvp,
+                                            double* d_vrn, double* d_vrp,
+                                            double* d_vzn, double* d_vzp,
+                                            double* d_vdn, double* d_vdp,
+                                            double* d_vsn, double* d_vsp,
+                                            double* d_vhbn, double* d_vhbp,
+                                            double* d_vSZFIn, double* d_vSFIZn,
+                                            double* d_vSRFIn, double* d_vSFIRn,
+                                            double* d_vSZFIp, double* d_vSFIZp,
+                                            double* d_vSRFIp, double* d_vSFIRp) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int nghl = ngh * ngl;
+    if (idx >= nghl) return;
+
+    int ih = idx % ngh;
+    int il = idx / ngh;
+    const double pi = 3.141592653589793238462643383279502884;
+    const double one = 1.0;
+    const double two = 2.0;
+    const double three = 3.0;
+    const double four = 4.0;
+    const double five = 5.0;
+    const double six = 6.0;
+    const double seven = 7.0;
+    const double half = 0.5;
+    const double eight = 8.0;
+    const double p13 = one / three;
+
+    const double b2_ws = b2_0 * sqrt(5.0 / (4.0 * pi));
+    const double b3_ws = b3_0 * sqrt(7.0 / (4.0 * pi));
+    const double b4_ws = b4_0 * sqrt(9.0 / (4.0 * pi));
+    double fac_den = two + (two * b4_ws * b4_ws) / three
+        + (40.0 * b2_ws * b4_ws * b4_ws) / 231.0
+        + (36.0 * b4_ws * b4_ws * b4_ws) / 1001.0
+        + (six * b2_ws * b2_ws) / five
+        + (four * b2_ws * b2_ws * b2_ws) / 35.0
+        + (12.0 * b2_ws * b2_ws * b4_ws) / 35.0
+        + (six * b3_ws * b3_ws) / seven
+        + (eight * b2_ws * b3_ws * b3_ws) / 35.0
+        + (12.0 * b3_ws * b3_ws * b4_ws) / 77.0;
+    const double fac = pow(two / fac_den, p13);
+    double zcm_den = two + (six * b2_ws * b2_ws) / five
+        + (four * b2_ws * b2_ws * b2_ws) / 35.0
+        + (six * b3_ws * b3_ws) / seven
+        + (eight * b2_ws * b3_ws * b3_ws) / 35.0
+        + (12.0 * b2_ws * b2_ws * b4_ws) / 35.0
+        + (12.0 * b3_ws * b3_ws * b4_ws) / 77.0
+        + (two * b4_ws * b4_ws) / three
+        + (40.0 * b2_ws * b4_ws * b4_ws) / 231.0
+        + (36.0 * b4_ws * b4_ws * b4_ws) / 1001.0;
+    double zcm_num = (72.0 * b2_ws * b3_ws) / 35.0
+        + (48.0 * b2_ws * b2_ws * b3_ws) / 35.0
+        + (24.0 * b2_ws * b2_ws * b2_ws * b3_ws) / 55.0
+        + (96.0 * b3_ws * b3_ws * b3_ws) / 385.0
+        + (1656.0 * b2_ws * b3_ws * b3_ws * b3_ws) / 5005.0
+        + (32.0 * b3_ws * b4_ws) / 21.0
+        + (2272.0 * b2_ws * b3_ws * b4_ws) / 1155.0
+        + (1856.0 * b2_ws * b2_ws * b3_ws * b4_ws) / 2145.0
+        + (3904.0 * b3_ws * b3_ws * b3_ws * b4_ws) / 15015.0
+        + (544.0 * b3_ws * b4_ws * b4_ws) / 1001.0
+        + (488.0 * b2_ws * b3_ws * b4_ws * b4_ws) / 715.0
+        + (512.0 * b3_ws * b4_ws * b4_ws * b4_ws) / 2431.0;
+    const double zcm = (three * pow(one / zcm_den, four / three) * zcm_num * r0) /
+        (two * pow(two, one / three));
+
+    const double zb = bz * d_xh[ih];
+    const double rrb = bp * bp * d_xl[il];
+    const double zz = (zb - zcm) * (zb - zcm);
+    const double rr = rrb + zz;
+    const double r = sqrt(rr);
+    const double ctet = zz / rr;
+    const double sqrt_ctet = sqrt(ctet);
+    const double pleg2 = half * (three * ctet - one);
+    const double pleg3 = half * (5.0 * pow(ctet, 1.5) - three * sqrt_ctet);
+    const double pleg4 = (35.0 * ctet * ctet - 30.0 * ctet + three) / eight;
+    const double facb = fac * (one + b2_ws * pleg2 + b3_ws * pleg3 + b4_ws * pleg4);
+    const double amas13 = pow(amas, p13);
+    const double hqc_amu = hqc / amu;
+
+    const int npr[2] = {npr_n, npr_p};
+    double u[2];
+    double w[2];
+    double dv[2];
+    for (int it = 0; it < 2; ++it) {
+        int ita = 1 - it;
+        double rav = d_r0v[it] * amas13;
+        double rao = d_rso[it] * amas13;
+        double vpws = v0ws * (one - akv * ((double)(npr[it] - npr[ita])) / amas);
+        double vls = half * hqc_amu * hqc_amu * vpws * d_vso[it];
+        double e_ws = exp((r - rav * facb) / d_av[it]);
+        double e_so = exp((r - rao * facb) / d_aso[it]);
+        u[it] = vpws / (one + e_ws);
+        w[it] = -vls / (one + e_so);
+        dv[it] = -0.5 * exp((r - rav * facb) / 2.0);
+    }
+
+    d_vn[idx] = u[0];
+    d_vp[idx] = u[1];
+    d_dvn[idx] = dv[0];
+    d_dvp[idx] = dv[1];
+    d_vsn[idx] = w[0];
+    d_vsp[idx] = w[1];
+    d_vhbn[idx] = hb0n;
+    d_vhbp[idx] = hb0p;
+
+    d_vrn[idx] = 0.0; d_vrp[idx] = 0.0;
+    d_vzn[idx] = 0.0; d_vzp[idx] = 0.0;
+    d_vdn[idx] = 0.0; d_vdp[idx] = 0.0;
+    d_vSZFIn[idx] = 0.0; d_vSFIZn[idx] = 0.0;
+    d_vSRFIn[idx] = 0.0; d_vSFIRn[idx] = 0.0;
+    d_vSZFIp[idx] = 0.0; d_vSFIZp[idx] = 0.0;
+    d_vSRFIp[idx] = 0.0; d_vSFIRp[idx] = 0.0;
+}
+
+void gpu_seed_ws_fields_from_gauss(int ngh, int ngl, double bz, double bp,
+                                   const double* h_xh, const double* h_xl,
+                                   double amas, double hqc, double amu,
+                                   double v0ws, double akv, double r0,
+                                   double b2_0, double b3_0, double b4_0,
+                                   double hb0n, double hb0p,
+                                   int npr_n, int npr_p,
+                                   const double* h_r0v, const double* h_av,
+                                   const double* h_vso, const double* h_rso,
+                                   const double* h_aso,
+                                   double* d_vn, double* d_vp,
+                                   double* d_dvn, double* d_dvp,
+                                   double* d_vrn, double* d_vrp,
+                                   double* d_vzn, double* d_vzp,
+                                   double* d_vdn, double* d_vdp,
+                                   double* d_vsn, double* d_vsp,
+                                   double* d_vhbn, double* d_vhbp,
+                                   double* d_vSZFIn, double* d_vSFIZn,
+                                   double* d_vSRFIn, double* d_vSFIRn,
+                                   double* d_vSZFIp, double* d_vSFIZp,
+                                   double* d_vSRFIp, double* d_vSFIRp) {
+    if (ngh <= 0 || ngl <= 0 || h_xh == NULL || h_xl == NULL ||
+        h_r0v == NULL || h_av == NULL || h_vso == NULL || h_rso == NULL || h_aso == NULL ||
+        d_vn == NULL || d_vp == NULL || d_dvn == NULL || d_dvp == NULL ||
+        d_vrn == NULL || d_vrp == NULL || d_vzn == NULL || d_vzp == NULL ||
+        d_vdn == NULL || d_vdp == NULL || d_vsn == NULL || d_vsp == NULL ||
+        d_vhbn == NULL || d_vhbp == NULL ||
+        d_vSZFIn == NULL || d_vSFIZn == NULL || d_vSRFIn == NULL || d_vSFIRn == NULL ||
+        d_vSZFIp == NULL || d_vSFIZp == NULL || d_vSRFIp == NULL || d_vSFIRp == NULL) {
+        printf("[GPU_WS_FIELD_SEED_ERROR] invalid arguments ngh=%d ngl=%d\n", ngh, ngl);
+        return;
+    }
+
+    double *d_xh = NULL, *d_xl = NULL, *d_r0v = NULL, *d_av = NULL, *d_vso = NULL, *d_rso = NULL, *d_aso = NULL;
+    size_t bytes_h = (size_t)ngh * sizeof(double);
+    size_t bytes_l = (size_t)ngl * sizeof(double);
+    size_t bytes_iso = 2 * sizeof(double);
+    CHECK_CUDA(cudaMalloc((void**)&d_xh, bytes_h));
+    CHECK_CUDA(cudaMalloc((void**)&d_xl, bytes_l));
+    CHECK_CUDA(cudaMalloc((void**)&d_r0v, bytes_iso));
+    CHECK_CUDA(cudaMalloc((void**)&d_av, bytes_iso));
+    CHECK_CUDA(cudaMalloc((void**)&d_vso, bytes_iso));
+    CHECK_CUDA(cudaMalloc((void**)&d_rso, bytes_iso));
+    CHECK_CUDA(cudaMalloc((void**)&d_aso, bytes_iso));
+    CHECK_CUDA(cudaMemcpy(d_xh, h_xh, bytes_h, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_xl, h_xl, bytes_l, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_r0v, h_r0v, bytes_iso, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_av, h_av, bytes_iso, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_vso, h_vso, bytes_iso, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_rso, h_rso, bytes_iso, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_aso, h_aso, bytes_iso, cudaMemcpyHostToDevice));
+
+    int nghl = ngh * ngl;
+    int threads = 256;
+    int blocks = (nghl + threads - 1) / threads;
+    k_seed_ws_fields_from_gauss<<<blocks, threads>>>(ngh, ngl, bz, bp, d_xh, d_xl,
+                                                     amas, hqc, amu, v0ws, akv, r0,
+                                                     b2_0, b3_0, b4_0, hb0n, hb0p,
+                                                     npr_n, npr_p, d_r0v, d_av, d_vso, d_rso, d_aso,
+                                                     d_vn, d_vp, d_dvn, d_dvp,
+                                                     d_vrn, d_vrp, d_vzn, d_vzp,
+                                                     d_vdn, d_vdp, d_vsn, d_vsp,
+                                                     d_vhbn, d_vhbp,
+                                                     d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn,
+                                                     d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp);
+    CHECK_CUDA(cudaGetLastError());
+    CHECK_CUDA(cudaFree(d_xh));
+    CHECK_CUDA(cudaFree(d_xl));
+    CHECK_CUDA(cudaFree(d_r0v));
+    CHECK_CUDA(cudaFree(d_av));
+    CHECK_CUDA(cudaFree(d_vso));
+    CHECK_CUDA(cudaFree(d_rso));
+    CHECK_CUDA(cudaFree(d_aso));
+}
+
 __global__ void k_zero_density_family(int n, double* d_ro, double* d_tau,
                                       double* d_dro, double* d_dj, double* d_aka,
                                       double* d_nablar, double* d_nablaz,

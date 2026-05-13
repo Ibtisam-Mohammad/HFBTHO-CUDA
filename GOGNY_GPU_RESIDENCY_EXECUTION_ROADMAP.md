@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 20:34 UTC
+Last updated: 2026-05-13 21:10 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-438 working tree after `2b12a7e`
+Current commit: HFB-439 working tree after `d769144`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1501,6 +1501,18 @@ Immediate next milestone:
   `state.wdcori_gauss_seed` and `state.gauss_mesh_seed` labels. Cr50, Ca48,
   and Ni56 remain strict-row clean/final-energy exact with H2D reduced from
   about `0.094 MiB` after HFB-437 to `0.047 MiB`.
+- [x] HFB-439: move the first scratch Woods-Saxon `gamdel(.true.,.true.)`
+  local-field seed and local-pack/Broyden transaction onto the GPU for the
+  validated D1S zero-temperature `icou=2` non-blocking path. The seed uses the
+  same Woods-Saxon formulas as `start()` from compact Gauss/scalar inputs and
+  marks the resulting local pack as device-authoritative, eliminating
+  `gamdel.brin_cpu_mix` at iteration 0. The same repair also makes HO
+  pack-geometry residency explicit as `state.pack_geometry.*`; this exposes a
+  real one-time `~8.06 MiB` H2D owner that must be reduced by a future
+  device-side geometry build/cache step, not hidden as an untracked transfer.
+  Cr50, Ca48, and Ni56 remain final-observable clean against HFB-438 evidence
+  (`0`, `2.3e-13`, and `1.0e-12` max physical-observable drift excluding the
+  known canonical-sum report).
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
@@ -1941,12 +1953,17 @@ D2H is now `0.001 MiB` in each case, and the repeated
 state from full-array host uploads to device seeding from compact Gauss inputs.
 The same `icou=2` trio remains strict-row and final-observable clean, while
 H2D falls to `0.047 MiB`; the only remaining first-order H2D owner is the
-first-iteration `gamdel.brin_cpu_mix` seed.
+first-iteration `gamdel.brin_cpu_mix` seed. HFB-439 removes that seed by
+making the first scratch Woods-Saxon local-field/pack/Broyden transaction
+device-owned. It also exposes the previously implicit pack-geometry boundary:
+`QHLA`, `FI2D`, `FI1Z`, `FI1R`, and `y_opt` are now staged once under explicit
+`state.pack_geometry.*` audit labels, contributing about `8.06 MiB` H2D on
+the n=8 promoted trio.
 
-Remaining work is eliminating the first-iteration `gamdel.brin_cpu_mix` seed
-upload or proving it is a legitimate initialization boundary, classifying the
-small `expect.coulomb.reductions` scalar D2H owner, deciding whether the Cr50
-T=3.0 `29/30` row boundary is an acceptable strict policy match or still needs
+Remaining work is reducing or eliminating the one-time pack-geometry H2D owner
+by building/caching HO geometry on device, classifying the small
+`expect.coulomb.reductions` scalar D2H owner, deciding whether the Cr50 T=3.0
+`29/30` row boundary is an acceptable strict policy match or still needs
 producer-level repair, repairing the zero-temperature no-Coulomb density/field
 mirror path before any no-Coulomb promotion, and broadening finite-temperature
 residency beyond the current D1S no-Coulomb even-even slice.

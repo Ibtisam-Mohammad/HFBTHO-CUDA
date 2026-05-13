@@ -1,0 +1,71 @@
+{
+  "id": "HFB-439",
+  "date_utc": "2026-05-13",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "d769144b34719e61348929bf9e212820521b45c6",
+  "objective": "Remove the first-iteration gamdel.brin_cpu_mix H2D boundary on the validated D1S icou=2 resident path.",
+  "source_changes": [
+    "Added gpu_seed_ws_fields_from_gauss() C/Fortran binding and CUDA kernel to seed scratch Woods-Saxon local fields from compact Gauss/scalar inputs.",
+    "Added gpu_state_seed_ws_fields_from_gauss() wrapper with state.ws_field_seed transfer audit.",
+    "Made start() call the compact WS seed only for validated zero-temperature D1S icou=2 non-blocking/non-projection/non-constraint runs.",
+    "Marked the first Woods-Saxon GPU local pack as device-authoritative so GPU Broyden can consume it without CPU brout/brin mixing.",
+    "Added gpu_state_ensure_pack_geometry() so QHLA/FI2D/FI1Z/FI1R/y_opt are explicit resident pack-geometry owners on all GPU local-pack paths."
+  ],
+  "validation": {
+    "build": "make USE_GPU=1 hfbtho_gpu -B",
+    "unit_tests": [
+      "python3 tools/test_gogny_solver_env_policy.py: 56 passed",
+      "python3 tools/test_gogny_default_path_regression.py: 9 passed",
+      "python3 tools/test_gogny_planner_profiles.py: 9 passed"
+    ],
+    "gpu_runs": [
+      {
+        "case": "cr50_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb439_ws_seed_geometry_cr50_20260513",
+        "elapsed_sec": 5.7,
+        "energy": -441.141157,
+        "gpu_shape": "sustained",
+        "h2d_mib": 8.076,
+        "d2h_mib": 0.001,
+        "iter0": "field_path=device pack_fallback=no brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=no broyden=gpu"
+      },
+      {
+        "case": "ca48_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb439_ws_seed_geometry_ca_ni_20260513",
+        "elapsed_sec": 4.9,
+        "energy": -423.767233,
+        "gpu_shape": "sustained",
+        "h2d_mib": 8.076,
+        "d2h_mib": 0.001,
+        "max_observable_drift_vs_hfb438": 2.274e-13
+      },
+      {
+        "case": "ni56_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb439_ws_seed_geometry_ca_ni_20260513",
+        "elapsed_sec": 4.1,
+        "energy": -491.049645,
+        "gpu_shape": "bursty",
+        "h2d_mib": 8.076,
+        "d2h_mib": 0.001,
+        "max_observable_drift_vs_hfb438": 1.023e-12
+      }
+    ],
+    "fatal_marker_scan": "No fatal/STOP/NaN/CUDA/GPU_ERROR markers in HFB-439 accepted Cr50/Ca48/Ni56 run roots.",
+    "cr50_observables": "All physical observables/components match HFB-438 exactly; only known sum_canonical_ev2 reporting mismatch remains outside the physical promotion set."
+  },
+  "transfer_delta": {
+    "removed": [
+      "gamdel.brin_cpu_mix"
+    ],
+    "added": [
+      "state.ws_field_seed",
+      "state.pack_geometry.qhla",
+      "state.pack_geometry.fi2d",
+      "state.pack_geometry.fi1z",
+      "state.pack_geometry.fi1r",
+      "state.pack_geometry.y"
+    ],
+    "interpretation": "The hot-loop first-iteration brin upload is removed. The explicit pack-geometry labels expose a one-time basis-geometry H2D owner of about 8.06 MiB for n=8; this is the next performance/residency target and should be reduced by device-side geometry build/cache rather than hidden."
+  },
+  "next_target": "Port or cache HO pack geometry (QHLA/FI2D/FI1Z/FI1R/y_opt) on device so the now-explicit one-time state.pack_geometry.* H2D owner is reduced."
+}
