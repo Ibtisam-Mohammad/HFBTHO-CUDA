@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 14:45 UTC
+Last updated: 2026-05-13 14:55 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-396 working tree after `b63f085`
+Current commit: HFB-397 working tree after `3ae0bff`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -765,6 +765,24 @@ the default four-stream HFBdiag policy remains the best tested choice for this
 case. This is profiling-path residency/performance hygiene and diagnostic
 source-authority hardening; it does not repair strict rows or promote HFB-108.
 
+HFB-397 removes a redundant HFBdiag hot-loop launch. The previous CUDA HFBdiag
+paths zeroed cuSOLVER `devInfo` buffers immediately before
+`cusolverDnDsyevd`. cuSOLVER overwrites `devInfo`, so this memset was launch
+traffic rather than physics state. The batch info array is still zeroed for
+invalid blocks, but per-block stream `devInfo` and single-block `d_info_cached`
+pre-zeroing are gone. A fresh GPU build passed in `58.27 s`, `git diff --check`
+passed, and policy tests pass (`31` tests). The Cr50 D1S `icou=-4` launch-gap
+validation is solver-clean, sustained, low-transfer, and component-clean at the
+existing tolerance (`12.1 s`, `41/45` rows, `0.158/0.049 MiB`, max memory
+`3566 MiB`, overall diff `1.000e-06`). The launch counter now reports
+`enqueue_ops=102` for `17` HFB blocks, i.e. `6` queue-all operations per block
+after removing the redundant info memset; the previous source path enqueued
+`7` operations per block. A promoted Cr50 D1S `icou=2` stable-core control
+remains strict-row clean and final/component clean (`5.9 s`, `26/26` rows,
+energy diff `0`, `0.159/0.049 MiB`, overall diff `7.486e-10`). This is a real
+HFBdiag launch-count and synchronization-surface reduction; it does not change
+the `icou=-4` near-floor source-authority blocker.
+
 Immediate next milestone:
 
 - Continue source-authority repair from the device-owned `brout/brin/residual`
@@ -983,6 +1001,8 @@ Immediate next milestone:
   selected lanes plus the dynamic max-residual lane without full-vector D2H.
 - [x] HFB-396: fix scalar/selected trace helper ownership and cache profiled
   queue-all HFBdiag timing events to remove per-profiled-batch event churn.
+- [x] HFB-397: remove redundant cuSOLVER `devInfo` pre-zero launches from
+  HFBdiag while preserving strict-row behavior on a promoted control.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [ ] Trace and repair the first device-owned source-authority divergence in

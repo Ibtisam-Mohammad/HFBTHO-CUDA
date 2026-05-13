@@ -818,7 +818,6 @@ void gpu_diagonalize_brin_block_device_metadata_cached(
         d_work_size_cached = required_bytes;
     }
 
-    CHECK_CUDA(cudaMemset(d_info_cached, 0, sizeof(int)));
     solver_status = cusolverDnDsyevd(
         cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
         nhfb, d_hfbdiag_A_cached, nhfb, d_hfbdiag_W_cached,
@@ -1209,8 +1208,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
 
                 if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(build_start_events[ib], streams[lane]));
                 CHECK_CUDA(cudaMemsetAsync(d_hfbdiag_A_stream_cached[lane], 0, (size_t)nhfb * nhfb * sizeof(double), streams[lane]));
-                CHECK_CUDA(cudaMemsetAsync(d_hfbdiag_info_stream_cached[lane], 0, sizeof(int), streams[lane]));
-                queue_enqueue_ops += 2;
+                queue_enqueue_ops += 1;
 
                 int ibro_start = h_allibro[ib];
                 int total_pairs = nd * (nd + 1) / 2;
@@ -1418,8 +1416,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
 
                 if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(build_start_events[lane], streams[lane]));
                 CHECK_CUDA(cudaMemsetAsync(d_hfbdiag_A_stream_cached[lane], 0, (size_t)nhfb * nhfb * sizeof(double), streams[lane]));
-                CHECK_CUDA(cudaMemsetAsync(d_hfbdiag_info_stream_cached[lane], 0, sizeof(int), streams[lane]));
-                wave_enqueue_ops += 2;
+                wave_enqueue_ops += 1;
 
                 int ibro_start = h_allibro[ib];
                 int total_pairs = nd * (nd + 1) / 2;
@@ -1649,7 +1646,6 @@ void gpu_hfbdiag_eigensolver(
             d_work_size_cached = required_bytes;
         }
 
-        CHECK_CUDA(cudaMemset(d_info_cached, 0, sizeof(int)));
         CHECK_CUSOLVER(cusolverDnDsyevd(
             cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
             nhfb, d_A, nhfb, d_W, d_work_cached, lwork, d_info_cached));

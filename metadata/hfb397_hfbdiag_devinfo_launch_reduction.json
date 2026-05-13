@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-397",
+  "created_utc": "2026-05-13T14:55:00Z",
+  "classification": "HFB-397 removes redundant per-HFB-block cuSOLVER devInfo pre-zero launches from HFBdiag.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "summary": "Removed cudaMemset/cudaMemsetAsync pre-zeroing of cuSOLVER devInfo buffers immediately before cusolverDnDsyevd. cuSOLVER overwrites devInfo; the batch info array remains zeroed to preserve invalid-block host results."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added a source-shape regression test that keeps batch-info zeroing but rejects per-block stream devInfo and single-block d_info_cached pre-zeroing."
+    }
+  ],
+  "validation": {
+    "git_diff_check": "pass",
+    "solver_env_policy_tests": "31 tests pass",
+    "gpu_build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "pass",
+      "elapsed_sec": 58.27,
+      "notes": "Only known CUDA unused-variable warnings were emitted."
+    },
+    "fatal_marker_scans": [
+      {
+        "path": "audit_runs/hfb397_devinfo_no_prezero_gpu_cr50_icoum4_20260513",
+        "status": "clean",
+        "patterns": [
+          "FATAL",
+          "CUDA Error",
+          "cuSOLVER",
+          "GPU_WARN",
+          "NaN",
+          "nan"
+        ]
+      },
+      {
+        "path": "audit_runs/hfb397_devinfo_no_prezero_gpu_cr50_icou_p2_20260513",
+        "status": "clean",
+        "patterns": [
+          "FATAL",
+          "CUDA Error",
+          "cuSOLVER",
+          "GPU_WARN",
+          "NaN",
+          "nan"
+        ]
+      }
+    ]
+  },
+  "evidence_runs": [
+    {
+      "path": "audit_runs/hfb397_devinfo_no_prezero_gpu_cr50_icoum4_20260513",
+      "mode": "gpu-audit",
+      "profile": "manual icou=-4 resident audit",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": "solver-clean row-sensitive",
+      "elapsed_sec": 12.1,
+      "energy": -441.183150,
+      "reference_energy": -441.183151,
+      "energy_diff": 9.99999997475e-07,
+      "rows": "41/45",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 60.6,
+      "gpu_max_util_pct": 73,
+      "gpu_max_mem_mib": 3566,
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_sec": 0.000151,
+      "component_compare": "overall_max_abs_diff_vs_cpu=1.000e-06",
+      "hfbdiag_launch_gap": "queue-all HFBdiag reports enqueue_ops=102 for 17 blocks, i.e. 6 operations per block after removing the redundant devInfo memset launch. The previous source path enqueued 7 operations per block in this path.",
+      "top_gpu_profile": [
+        "hfb314_iter_total_wall:10.484s/40x",
+        "hfb314_hfbdiag_solve_device:7.734s/623x",
+        "hfb314_hfbdiag_driver_wall:7.692s/40x"
+      ],
+      "purpose": "Stress validation on the current Cr50 D1S icou=-4 localization blocker."
+    },
+    {
+      "path": "audit_runs/hfb397_devinfo_no_prezero_gpu_cr50_icou_p2_20260513",
+      "mode": "gpu-audit",
+      "profile": "stable-core",
+      "case": "cr50_d1s_n08_icou_p2",
+      "status": "solver-clean strict-row-clean",
+      "elapsed_sec": 5.9,
+      "energy": -441.141157,
+      "reference_energy": -441.141157,
+      "energy_diff": 0.0,
+      "rows": "26/26",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 58.8,
+      "gpu_max_util_pct": 83,
+      "gpu_max_mem_mib": 3469,
+      "transfer_h2d_mib": 0.159,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_sec": 0.001889,
+      "component_compare": "overall_max_abs_diff_vs_cpu=7.486e-10",
+      "purpose": "Promoted branch control proving the HFBdiag devInfo launch removal preserves strict rows and final components on a publication-ready envelope."
+    }
+  ],
+  "physics_conclusion": "Removing devInfo pre-zeroing does not change the HFB matrix, eigenvectors, eigenvalues, quasiparticle metadata, Broyden math, Gogny fields, or stop policy. The promoted Cr50 icou=2 branch remains strict-row and component clean. The Cr50 icou=-4 branch remains row-sensitive for the known near-floor source-authority reason, not because of cuSOLVER devInfo handling.",
+  "performance_conclusion": "The queue-all HFBdiag hot path now avoids one host-enqueued cudaMemsetAsync launch per valid HFB block. In the Cr50 icou=-4 launch-gap run this removes 17 launches per HFBdiag batch, reducing the queue-all count to 102 operations for 17 blocks. Runtime remains run-sensitive on the icou=-4 blocker, so the defensible claim is launch-count and synchronization-surface reduction, not a broad end-to-end speedup yet.",
+  "remaining_blockers": [
+    "HFB-108 remains blocked by strict row rejection on Cr50 D1S icou=-4.",
+    "HFBdiag host submission remains the dominant measured overhead and still needs larger structural reductions such as kernel fusion or graph-like replay after correctness boundaries are stable.",
+    "The next physics owner remains the near-floor device-owned brout/brin/residual transaction, not cuSOLVER devInfo initialization."
+  ],
+  "next_steps": [
+    "Continue reducing HFBdiag host-launch count where launches are provably redundant or fuseable.",
+    "Do not relax rows or use CPU residual substitution to hide the icou=-4 source-authority split.",
+    "Use promoted icou=2 controls for future low-risk HFBdiag performance changes before interpreting row-sensitive icou=-4 timing."
+  ]
+}

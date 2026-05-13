@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-396",
-  "updated_utc": "2026-05-13T14:45:00Z",
+  "latest_issue": "HFB-397",
+  "updated_utc": "2026-05-13T14:55:00Z",
+  "latest_hfb397_evidence": {
+    "metadata": "metadata/hfb397_hfbdiag_devinfo_launch_reduction.json",
+    "classification": "HFB-397 removes redundant per-HFB-block cuSOLVER devInfo pre-zero launches from HFBdiag.",
+    "summary": "HFB-397 changes code/src/hfbtho_gpu_hfbdiag.cu so cusolverDnDsyevd devInfo buffers are no longer pre-zeroed immediately before each solve; cuSOLVER overwrites devInfo, while the batch info array remains zeroed for invalid HFB blocks. This removes one host-enqueued cudaMemset/cudaMemsetAsync launch per valid HFB block in the single, wave, and queue-all HFBdiag paths without touching HFB matrix construction, eigenvalue/eigenvector extraction, QP metadata, Gogny fields, Broyden, or stop policy. Regression coverage in tools/test_gogny_solver_env_policy.py now passes 31 tests and asserts batch-info zeroing remains while per-block devInfo pre-zeroing stays absent. git diff --check passes and /usr/bin/time -v make -C code/src gpu passes in 58.27 s with only known CUDA unused-variable warnings. The Cr50 D1S icou=-4 resident validation is solver-clean, sustained, low-transfer, and component-clean at existing tolerance (12.1 s, rows 41/45, energy -441.183150 versus -441.183151, H2D/D2H 0.158/0.049 MiB, max GPU memory 3566 MiB, overall observable/component max diff 1.000e-06). Launch-gap telemetry confirms queue-all HFBdiag now reports enqueue_ops=102 for 17 blocks, i.e. 6 operations per block after removing the devInfo memset; the previous source path enqueued 7 operations per block in this path. A promoted Cr50 D1S icou=2 stable-core control remains strict-row/final/component clean (5.9 s, rows 26/26, energy diff 0, H2D/D2H 0.159/0.049 MiB, max GPU memory 3469 MiB, overall max diff 7.486e-10). Fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean. This is real HFBdiag host-launch and synchronization-surface reduction, not an HFB-108 physics promotion; Cr50 icou=-4 remains row-sensitive for the known near-floor source-authority blocker."
+  },
   "latest_hfb396_evidence": {
     "metadata": "metadata/hfb396_trace_helper_and_hfbdiag_timing_cache.json",
     "classification": "HFB-396 fixes selected trace helper ownership and removes per-batch CUDA event allocation from profiled queue-all HFBdiag.",
