@@ -59,6 +59,7 @@ static cudaEvent_t* h_hfbdiag_queue_solve_start_events_cached = nullptr;
 static cudaEvent_t* h_hfbdiag_queue_solve_end_events_cached = nullptr;
 static cudaEvent_t* h_hfbdiag_queue_metadata_start_events_cached = nullptr;
 static cudaEvent_t* h_hfbdiag_queue_metadata_end_events_cached = nullptr;
+static cudaEvent_t h_hfbdiag_lane_done_events_cached[MAX_STREAMS] = {nullptr};
 static bool* h_hfbdiag_queue_event_ready_cached = nullptr;
 static size_t h_hfbdiag_qp_offsets_size_cached = 0;
 static size_t h_hfbdiag_uv_offsets_size_cached = 0;
@@ -231,6 +232,30 @@ static bool ensure_hfbdiag_queue_timing_event_cache(int nb) {
         return false;
     }
     return true;
+}
+
+static bool ensure_hfbdiag_lane_done_event_cache(int lane_count) {
+    if (lane_count < 0) return false;
+    if (lane_count > MAX_STREAMS) lane_count = MAX_STREAMS;
+    for (int lane = 0; lane < lane_count; ++lane) {
+        if (h_hfbdiag_lane_done_events_cached[lane] != nullptr) continue;
+        cudaError_t err = cudaEventCreateWithFlags(&h_hfbdiag_lane_done_events_cached[lane],
+                                                   cudaEventDisableTiming);
+        if (err == cudaSuccess) continue;
+        fprintf(stderr, "CUDA Error: hfbdiag lane completion event creation failed for lane %d: %s\n",
+                lane, cudaGetErrorString(err));
+        h_hfbdiag_lane_done_events_cached[lane] = nullptr;
+        return false;
+    }
+    return true;
+}
+
+static void release_hfbdiag_lane_done_event_cache() {
+    for (int lane = 0; lane < MAX_STREAMS; ++lane) {
+        if (h_hfbdiag_lane_done_events_cached[lane] == nullptr) continue;
+        CHECK_CUDA(cudaEventDestroy(h_hfbdiag_lane_done_events_cached[lane]));
+        h_hfbdiag_lane_done_events_cached[lane] = nullptr;
+    }
 }
 
 static int hfbdiag_batch_stream_count() {
@@ -727,6 +752,7 @@ void gpu_build_hfb_block_from_brin(
 
 void gpu_hfbdiag_scratch_finalize() {
     release_hfbdiag_queue_timing_event_cache();
+    release_hfbdiag_lane_done_event_cache();
     if (d_hfbdiag_A_cached != nullptr) {
         CHECK_CUDA(cudaFree(d_hfbdiag_A_cached));
         d_hfbdiag_A_cached = nullptr;
@@ -1329,10 +1355,22 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
             double queue_sync_start_ms = 0.0;
             double queue_sync_copy_ms = 0.0;
             if (timing_enabled) queue_sync_start_ms = monotonic_time_ms();
-            for (int lane = 0; lane < lane_count; ++lane) {
-                CHECK_CUDA(cudaStreamSynchronize(streams[lane]));
+            if (ensure_hfbdiag_lane_done_event_cache(lane_count)) {
+                for (int lane = 0; lane < lane_count; ++lane) {
+                    if (lane_max_nhfb[lane] <= 0) continue;
+                    CHECK_CUDA(cudaEventRecord(h_hfbdiag_lane_done_events_cached[lane], streams[lane]));
+                }
+                for (int lane = 0; lane < lane_count; ++lane) {
+                    if (lane_max_nhfb[lane] <= 0) continue;
+                    CHECK_CUDA(cudaStreamWaitEvent(0, h_hfbdiag_lane_done_events_cached[lane], 0));
+                }
+                CHECK_CUDA(cudaMemcpy(h_info, d_hfbdiag_info_batch_cached, (size_t)nb * sizeof(int), cudaMemcpyDeviceToHost));
+            } else {
+                for (int lane = 0; lane < lane_count; ++lane) {
+                    CHECK_CUDA(cudaStreamSynchronize(streams[lane]));
+                }
+                CHECK_CUDA(cudaMemcpy(h_info, d_hfbdiag_info_batch_cached, (size_t)nb * sizeof(int), cudaMemcpyDeviceToHost));
             }
-            CHECK_CUDA(cudaMemcpy(h_info, d_hfbdiag_info_batch_cached, (size_t)nb * sizeof(int), cudaMemcpyDeviceToHost));
             if (timing_enabled) {
                 float queue_build_ms_sum = 0.0f;
                 float queue_solve_ms_sum = 0.0f;

@@ -510,6 +510,26 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_batch_cached + ib", hfbdiag)
         self.assertNotIn("cudaMemcpyAsync(\n                    d_hfbdiag_info_batch_cached + ib", hfbdiag)
 
+    def test_hfbdiag_queue_all_uses_lane_events_before_info_copy(self) -> None:
+        hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
+        finalizer = hfbdiag.split("void gpu_hfbdiag_scratch_finalize()", 1)[1].split(
+            "void gpu_diagonalize_brin_blocks_device_metadata_cached", 1
+        )[0]
+        queue_all = hfbdiag.split("const bool queue_all_blocks = hfbdiag_batch_queue_all_enabled();", 1)[1].split(
+            "        } else {\n        for (int base = 0; base < nb; base += lane_count)", 1
+        )[0]
+        queue_wait = queue_all.split("if (ensure_hfbdiag_lane_done_event_cache(lane_count))", 1)[1].split(
+            "} else {\n                for (int lane = 0; lane < lane_count; ++lane) {", 1
+        )[0]
+        self.assertIn("h_hfbdiag_lane_done_events_cached[MAX_STREAMS]", hfbdiag)
+        self.assertIn("cudaEventCreateWithFlags(&h_hfbdiag_lane_done_events_cached[lane]", hfbdiag)
+        self.assertIn("cudaEventDisableTiming", hfbdiag)
+        self.assertIn("release_hfbdiag_lane_done_event_cache();", finalizer)
+        self.assertIn("cudaEventRecord(h_hfbdiag_lane_done_events_cached[lane], streams[lane])", queue_wait)
+        self.assertIn("cudaStreamWaitEvent(0, h_hfbdiag_lane_done_events_cached[lane], 0)", queue_wait)
+        self.assertIn("cudaMemcpy(h_info, d_hfbdiag_info_batch_cached", queue_wait)
+        self.assertNotIn("cudaStreamSynchronize(streams[lane])", queue_wait)
+
     def test_hfbdiag_fuses_vu_extract_and_qp_metadata_when_vu_requested(self) -> None:
         hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("__global__ void k_extract_vu_and_store_qp_metadata_block", hfbdiag)

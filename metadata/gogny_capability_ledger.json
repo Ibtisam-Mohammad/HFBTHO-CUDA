@@ -2165,5 +2165,14 @@
     "validation_result": "build 59.82s; policy 43/43; promoted Cr50 icou=2 remains 26/26 with overall diff 8.457e-10; Cr50 T=1.5 remains 31/31 with H2D/D2H 3.914/1.220 MiB and overall diff 4.434e-12; Cr50 icou=-4 remains solver-clean/final-energy clean but row-policy rejected with overall diff 1.000e-06.",
     "decision": "Accept as launch-surface cleanup only. It is not HFB-108 promotion and does not remove thermal CPU-owned transfer boundaries.",
     "next_action": "Continue with true thermal field/pack feedback ownership or the icou=-4 source-authority blocker; avoid guard-removal shortcuts already rejected by HFB-409."
+  },
+  "latest_hfb416_evidence": {
+    "title": "Use cached lane events for active HFBdiag queue-all completion",
+    "base_commit": "222cee6ce9914424f08131feda123e2caee28349",
+    "metadata": "metadata/hfb416_hfbdiag_lane_event_wait.json",
+    "source_result": "The active metadata-batched HFBdiag queue-all path now records cached lane-completion events on each stream and makes the default stream wait on those events before the required devInfo copy, replacing the normal per-lane host cudaStreamSynchronize loop. The old lane-sync path remains only as an event-allocation fallback.",
+    "validation_result": "build 61.01s; policy 48/48; Cr50 D1S icou=2 remains 26/26 rows with energy diff 0 and H2D/D2H 0.159/0.049 MiB in no-profile and profile runs; profiled HFBdiag sync/info copy is 0.027271s/281x; sequential Cr50 T=1.5 remains 31/31 rows with energy diff 0 and H2D/D2H 3.914/1.220 MiB.",
+    "decision": "Accept as safe HFBdiag synchronization cleanup only. It is not a broad speedup claim, does not promote HFB-108, and does not change the finite-temperature CPU brout ownership boundary.",
+    "next_action": "Prioritize true finite-temperature brout/field/pack feedback ownership and the icou=-4 source-authority blocker; HFBdiag host-submit/cuSOLVER cost remains a separate performance target."
   }
 }

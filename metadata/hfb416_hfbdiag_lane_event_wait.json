@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-416",
+  "created_utc": "2026-05-13T16:39:19Z",
+  "classification": "Replace active HFBdiag queue-all per-lane host waits with cached lane-completion events before the devInfo copy.",
+  "source_changes": [
+    "code/src/hfbtho_gpu_hfbdiag.cu: adds cached cudaEventDisableTiming lane-completion events for the active metadata-batched HFBdiag queue-all path.",
+    "code/src/hfbtho_gpu_hfbdiag.cu: records one event per active lane after all queued build/solve/metadata work, makes the default stream wait on those events, then performs the existing devInfo D2H copy.",
+    "code/src/hfbtho_gpu_hfbdiag.cu: preserves the old per-lane cudaStreamSynchronize fallback if lane event allocation fails.",
+    "tools/test_gogny_solver_env_policy.py: adds regression coverage requiring cached lane events and no per-lane stream synchronization in the normal queue-all info-copy path."
+  ],
+  "physics_scope": {
+    "changed": "Host/device ordering mechanism before reading cuSOLVER devInfo in the active HFBdiag metadata batch queue-all path.",
+    "unchanged": [
+      "HFB matrix construction arithmetic",
+      "cuSOLVER eigensolver call sequence",
+      "QP eigenvalue/eigenvector metadata extraction",
+      "Thermal occupation logic",
+      "Gogny finite-range field arithmetic",
+      "Local-pack arithmetic",
+      "Broyden and stopping policy",
+      "strict-row policy"
+    ],
+    "ordering_argument": "Each lane completion event is recorded on the same stream that owns that lane's HFB matrix build, cuSOLVER Dsyevd, and metadata kernel chain. The default stream waits on all active lane events before the unchanged devInfo D2H copy, so the host reads the same completed info array without waiting lane-by-lane.",
+    "publication_status": "Does not promote HFB-108, does not change the HFB-409 rejected thermal local-pack guard, and does not remove finite-temperature brout CPU ownership."
+  },
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "elapsed_wall_seconds": 61.01,
+    "max_rss_kb": 616140,
+    "exit_status": 0,
+    "sha256": "d5fe8467973c7535842e5dcf27667a865167abb8467546ff2822b8ba058814ad",
+    "known_warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "checks": {
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "tests": 48,
+      "status": "pass"
+    },
+    "git_diff_check": "pass"
+  },
+  "validations": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "profile": "stable-core",
+      "timing_profile": false,
+      "reference": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "output": "audit_runs/hfb416_hfbdiag_events_cr50_icou_p2_noprofile_20260513",
+      "elapsed_solver_seconds": 5.7,
+      "rows": "26/26",
+      "row_status": 0,
+      "energy": -441.141157,
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_usage": "sustained",
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "profile": "stable-core",
+      "timing_profile": true,
+      "reference": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "output": "audit_runs/hfb416_hfbdiag_events_cr50_icou_p2_profile_20260513",
+      "elapsed_solver_seconds": 6.5,
+      "rows": "26/26",
+      "row_status": 0,
+      "energy": -441.141157,
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_usage": "sustained",
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049,
+      "profile": {
+        "hfb314_iter_total_wall": "5.096s/25x",
+        "hfb314_hfbdiag_driver_wall": "3.371s/25x",
+        "hfb314_hfbdiag_total_wall": "2.653846s/281x",
+        "hfb314_hfbdiag_host_submit": "2.616549s/281x",
+        "hfb314_hfbdiag_sync_copy": "0.027271s/281x",
+        "hfb314_gamdel_driver_wall": "0.991s/25x",
+        "hfb318_gogny_device_path": "0.458256s/25x"
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "timing_profile": false,
+      "reference": "audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny",
+      "output": "audit_runs/hfb416_hfbdiag_events_cr50_temp_t15_noprofile_seq_20260513",
+      "elapsed_solver_seconds": 3.9,
+      "rows": "31/31",
+      "row_status": 0,
+      "energy": -538.912328,
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_usage": "bursty",
+      "h2d_mib": 3.914,
+      "d2h_mib": 1.220,
+      "top_transfers": [
+        "H2D:thermal_rkak.RVU_fT:2.365MiB/60x",
+        "H2D:gamdel.brout_cpu_prefinite:1.222MiB/30x",
+        "D2H:gamdel.brout_cpu_fallback_mix:1.180MiB/29x"
+      ]
+    }
+  ],
+  "fatal_scan": "Clean for fatal/CUDA/cuSOLVER/NaN/GPU_ERROR markers; broad scan only matched expected 'HFBTHO_SOLVER ended without errors' lines.",
+  "performance_interpretation": {
+    "claim_scope": "Active HFBdiag queue-all synchronization cleanup. Correctness is preserved, but small Cr50 timing changes are within run noise and should not be reported as broad speedup.",
+    "measured_effect": "The active queue-all path now avoids normal per-lane host stream synchronization before the info copy. The measured info/sync-copy total remains about 0.027s/281 calls, confirming this is not the dominant current blocker.",
+    "remaining_blockers": [
+      "HFBdiag host-submit/cuSOLVER path still dominates Cr50 icou=2 profile.",
+      "Finite-temperature gamdel.brout_cpu_prefinite/fallback_mix CPU ownership remains unchanged.",
+      "Thermal QP values still originate from CPU-side thermal HFB/occupation state.",
+      "Cr50 icou=-4 remains blocked by source-authority row/tail behavior."
+    ]
+  },
+  "decision": "Accept as a safe resident HFBdiag synchronization cleanup. Do not promote HFB-108 or finite-temperature full residency from this change."
+}

@@ -1115,6 +1115,22 @@ Cr50 D1S `icou=2` remains strict-row clean (`5.9 s`, `26/26` rows, energy diff
 synchronization cleanup only; it does not alter the HFB-409 thermal guard
 classification or promote HFB-108.
 
+HFB-416 removes the normal per-lane host synchronization loop from the active
+metadata-batched HFBdiag queue-all completion path. Each active lane now records
+a cached `cudaEventDisableTiming` completion event on its own stream after the
+queued matrix-build, cuSOLVER, and metadata kernels; the default stream waits on
+those lane events before the unchanged `devInfo` D2H copy. The old per-lane
+`cudaStreamSynchronize()` path remains only as an allocation-failure fallback.
+A fresh GPU build passed in `1:01.01`, policy tests pass (`48` tests), and
+Cr50 D1S `icou=2` remains strict-row clean in both no-profile (`5.7 s`,
+`26/26`, energy diff `0`, `0.159/0.049 MiB`, sustained) and profiled (`6.5 s`,
+`26/26`, `hfb314_hfbdiag_sync_copy=0.027271 s/281x`) runs. A sequential
+Cr50 D1S finite-temperature `T=1.5 MeV` check also remains strict-row clean
+(`3.9 s`, `31/31`, energy diff `0`, `3.914/1.220 MiB`, bursty). This is a
+safe HFBdiag synchronization cleanup, not a broad speedup claim: the measured
+info/sync-copy time is small and unchanged within noise, while HFBdiag host
+submit/cuSOLVER work and thermal CPU brout ownership remain the major blockers.
+
 Immediate next milestone:
 
 - Remove the remaining finite-temperature transfer owners after HFB-408:
@@ -1379,6 +1395,8 @@ Immediate next milestone:
   `gpu_launch_gogny_kernel`; keep HFB-314 timing synchronized by event.
 - [x] HFB-415: remove production host-wide synchronization barriers from
   resident local-field, local-pack, and Gogny brout-pack launch wrappers.
+- [x] HFB-416: replace active HFBdiag queue-all per-lane host waits with cached
+  lane-completion events before the required `devInfo` D2H copy.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [ ] Remove finite-temperature `gamdel.brout_cpu_prefinite/mix` transfer
