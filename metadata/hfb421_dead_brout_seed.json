@@ -1,0 +1,61 @@
+{
+  "issue": "HFB-421",
+  "title": "Remove dead finite-range startup brout H2D seed on CPU-fallback entry",
+  "classification": "small production transfer/residency cleanup",
+  "source_changes": [
+    "code/src/hfbtho_solver.f90: the gamdel.brout_cpu_fallback H2D seed is now restricted to non-finite-range fallback paths.",
+    "tools/test_gogny_solver_env_policy.py: regression coverage requires the fallback seed block to exclude finite_range."
+  ],
+  "physics_argument": {
+    "removed_copy": "In the finite-range CPU-fallback startup iteration, host brout is consumed by CPU Broyden. The following CPU Broyden result uploads brin to seed the resident device loop.",
+    "why_dead": "The device brout copy made by gamdel.brout_cpu_fallback is not consumed before the next finite-range device pack overwrites Main_State%d_brout.",
+    "unchanged_paths": "No finite-range field, local pack, Coulomb, HFB diagonalization, Broyden arithmetic, convergence, row policy, or final observable arithmetic changed."
+  },
+  "validation": {
+    "static_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "53 tests OK"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "passed",
+      "wall_seconds": 56.00,
+      "binary_sha256": "d13deaa1e0e82d386424b3823ed3517dcd47e214e60ff3d9ad5e6fd3167981ad",
+      "notes": "Existing CUDA unused-variable warnings only."
+    },
+    "cr50_icou2_gpu_audit": {
+      "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb421-dead-brout-seed-cr50 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --case cr50_d1s_n08_icou_p2 --exe code/src/hfbtho_gpu --output-root audit_runs/hfb421_dead_brout_seed_cr50_icou_p2_20260513 --timeout-sec 600 --sample-interval 1",
+      "output_root": "audit_runs/hfb421_dead_brout_seed_cr50_icou_p2_20260513",
+      "solver_elapsed_seconds": 5.8,
+      "wall_seconds": 9.00,
+      "solver_status": "ended_without_errors",
+      "rows": "26/26",
+      "row_status": 0,
+      "energy": -441.141157,
+      "delta_energy_vs_cpu": 0.0,
+      "speedup_vs_cpu": 1.948,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 83.3,
+      "gpu_mean_util_pct": 58.5,
+      "gpu_max_util_pct": 82,
+      "gpu_max_mem_mib": 3289,
+      "gpu_burst_count": 1,
+      "h2d_mib_before_hfb420": 0.159,
+      "h2d_mib_after": 0.118,
+      "h2d_delta_mib": -0.041,
+      "d2h_mib": 0.049,
+      "removed_transfer_label": "H2D:gamdel.brout_cpu_fallback:0.041 MiB/1x",
+      "remaining_top_transfers": [
+        "H2D:gamdel.brin_cpu_mix:0.041 MiB/1x",
+        "D2H:gamdel.brout_no_mixing:0.041 MiB/1x",
+        "H2D:state.wdcori:0.012 MiB/1x"
+      ],
+      "cuda_nan_scan": "No CUDA error, GPU_STAGE_ERROR, GPU_ERROR, NaN, nan_marker, or fatal_marker lines found."
+    }
+  },
+  "decision": "Accept as a narrow transfer cleanup. It removes one dead startup H2D copy from finite-range Gogny promoted runs without changing physics ownership or promotion scope."
+}

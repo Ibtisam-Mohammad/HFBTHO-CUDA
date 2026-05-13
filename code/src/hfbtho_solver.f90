@@ -14661,7 +14661,8 @@ Contains
        End If
     End Block
 
-    If(used_cpu_pack_fallback .And. (n00 <= 12) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+    If(used_cpu_pack_fallback .And. (.Not. finite_range) .And. (n00 <= 12) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. gogny_fields_device_authoritative)) Then
        Block

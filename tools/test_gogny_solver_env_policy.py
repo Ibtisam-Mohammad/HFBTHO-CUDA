@@ -492,6 +492,14 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
                 self.assertIn("STOP: CUDA error after", block)
                 self.assertIn("Return", block)
 
+    def test_finite_range_cpu_fallback_does_not_seed_dead_device_brout(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        fallback_seed = solver.split("gamdel.brout_cpu_fallback", 1)[0].rsplit(
+            "If(used_cpu_pack_fallback", 1
+        )[1]
+        self.assertIn("(.Not. finite_range)", fallback_seed)
+        self.assertIn("gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)", fallback_seed)
+
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
         pack = (CODE / "hfbtho_gpu_pack_skyrme.cu").read_text(encoding="utf-8", errors="ignore")
