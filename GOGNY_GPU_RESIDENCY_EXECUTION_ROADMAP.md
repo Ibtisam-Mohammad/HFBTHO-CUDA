@@ -360,6 +360,29 @@ already rejected, HFB-373 points away from Broyden fallback or row relaxation an
 back toward upstream residual-trajectory production feeding Broyden:
 density/HFBdiag feedback and finite-range field inputs on dynamic tail lanes.
 
+HFB-374 adds a narrower scalar-only Gogny source trace:
+`HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE(_START|_END|_IDX)`. It records exactly
+one packed residual lane after Gogny packing, including `brout`/`brin`,
+finite-range/Coulomb scalar fields, and resident `rk`/`ak` source scalars, without
+selected vector windows or full-matrix GPU D2H. A fresh GPU rebuild passed in
+`62.21 s` with executable sha256
+`28885f2aedeb2f815f0c8c432a056ab31c1b3a5bc74245937f7ee136b4e83826`; policy tests
+pass (`27` tests), `git diff --check` passes, and the HFB-374B fatal/CUDA/cuSOLVER/
+NaN/GPU_WARN scans are clean. The CPU Cr50 D1S `icou=-4` trace is `45` rows,
+`5.4 s` solver (`6.20 s` wall), zero transfer. The HFB-336 GPU trace is
+final-observable clean to printed precision (`overall_max_abs_diff_vs_cpu=1.000e-06`,
+`finite_range_total` diff `0`) and low-transfer (`0.187/0.049 MiB`), but remains
+trace-perturbed and row-rejected (`72/45`, `26.9 s` solver, `28.59 s` wall). For
+lane `1` over common iterations `37-43`, the largest deltas are in accumulated
+finite-range/direct field and feedback state (`d_gamma_total=+3.975941e-08`,
+`d_gamma_g_dir=+3.900723e-08`, `d_brin=+2.634906e-08`, `d_brout_base=-2.537327e-08`
+at iteration `43`), while the scalar source entries are much smaller
+(`d_rk_entry=-9.747758e-12`, `d_ak_entry=O(1e-11)`). This rejects a single
+packed-lane `rk`/`ak` scalar as the leading repair target. The next target is
+compact source-column/checksum diagnostics or deterministic resident reduction
+evidence for the finite-range contraction inputs feeding `gamma_g_dir`, preferably
+on dynamic tail lanes `1`, `1334`, and `1661` without broad D2H.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
@@ -436,7 +459,7 @@ Immediate next milestone:
 | M2 | Small even-even D1S no-Coulomb | Blocked | 45% | Cr50-like small cases pass strict rows with coherent density/field/residual/Broyden ownership. |
 | M3 | Positive Coulomb `icou=2` | Promoted with limits | 75% | Current three promoted cases stay clean and independent coverage remains branch-generic. |
 | M4 | Positive Coulomb `icou=1` | Blocked | 35% | Strict rows, components, final observables, transfer ceiling, and timing pass twice. |
-| M5 | Coulomb-Gaussian `icou=-4` | Active density/HFBdiag feedback blocker | 72% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
+| M5 | Coulomb-Gaussian `icou=-4` | Active finite-range source/feedback blocker | 73% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
 | M6 | Other negative Coulomb `icou=-5,-3,-2,-1` | Unpromoted | 30% | Reuse the repaired Coulomb-Gaussian method across all negative branches. |
 | M7 | Force families `D1`, `D1p`, `D1N`, `READ` | Fallback only | 20% | Force constants, Gaussian terms, fields, components, and READ/WEL inputs validate without D1S-only assumptions. |
 | M8 | Finite temperature and weak pairing | Partial/fallback | 25% | Occupations, entropy/free energy, thermal densities, lambda feedback, and Broyden are device-owned. |
@@ -486,10 +509,21 @@ Immediate next milestone:
 - [x] HFB-363: trace the density-to-field producer boundary for ordinary Cr50
   D1S `icou=-4` at iteration `25`, focusing on density inputs and central
   `vn/vp` field production.
-- [ ] HFB-364: complete upstream density-producer tracing for all mapped lanes
-  and max quadrature points, especially raw accumulation, normalization, and
-  QP/rk/ak/HFBdiag feedback at iterations `24-25`. Initial idx1334/ihli81
-  CPU/GPU evidence is complete; `1018/1348/1661` remain.
+- [x] HFB-364: complete upstream density-producer tracing for current-source
+  mapped lanes and classify `1018/1348/1661` as persistent while `1334` is
+  superseded/repeat-sensitive.
+- [x] HFB-365/HFB-366: exclude `gpu_sum_density_columns()` and density atomic
+  accumulation order as sufficient repairs.
+- [x] HFB-367/HFB-368/HFB-369: reject QP metadata, simple QP norms, and
+  sign/phase canonicalization as the first owner.
+- [x] HFB-370: reject stale zero-transfer evidence and decompose `icou=-4`
+  resident owner boundaries with current-source binaries.
+- [x] HFB-371/HFB-372: add scalar Broyden tail fingerprints without selected
+  vector-window D2H and classify dynamic tail lane behavior.
+- [x] HFB-373: trace fixed-lane Broyden state/history and reject Broyden
+  fallback/row relaxation as the repair.
+- [x] HFB-374: trace scalar Gogny source lane `1` over iterations `37-43` and
+  reject a single `rk`/`ak` entry mismatch as the leading tail owner.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.

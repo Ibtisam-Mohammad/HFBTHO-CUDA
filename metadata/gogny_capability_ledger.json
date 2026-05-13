@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-373",
-  "updated_utc": "2026-05-13T03:58:00Z",
+  "latest_issue": "HFB-374",
+  "updated_utc": "2026-05-13T10:57:28Z",
+  "latest_hfb374_evidence": {
+    "metadata": "metadata/hfb374_gogny_source_scalar_trace.json",
+    "classification": "HFB-374 adds default-off scalar-only Gogny source telemetry for one packed residual lane and rejects a single rk/ak entry mismatch as the leading Cr50 D1S icou=-4 tail owner. It is diagnostic-only and not promotion evidence.",
+    "summary": "HFB-374 adds HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE with START/END/IDX controls in hfbtho_gogny.f90 and registers it as audit telemetry. The trace captures one packed lane after Gogny packing, including brout/brin, finite-range/Coulomb scalar fields, and rk/ak source scalars, avoiding the selected vector-window/full-matrix D2H used by older diagnostics. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 62.21 s with executable sha256 28885f2aedeb2f815f0c8c432a056ab31c1b3a5bc74245937f7ee136b4e83826 and only known CUDA unused-variable warnings. Solver-env policy tests pass (27 tests), git diff --check passes, and hfb374b fatal/CUDA/cuSOLVER/NaN/GPU_WARN/ERROR/STOP scans are clean. The CPU Cr50 D1S icou=-4 trace is 45 rows, 5.4 s solver, 6.20 s wall, zero transfers, and 8 scalar records. The HFB-336 GPU trace is solver-clean and final-observable clean to printed precision (overall max abs diff 1.000e-06, total energy diff 1.000e-06, finite_range_total diff 0), sustained and low-transfer (H2D/D2H 0.187/0.049 MiB), but remains row-rejected and trace-perturbed (72/45, 26.9 s solver, 28.59 s wall). For common iterations 37-43 at lane 1, the largest source deltas are gamma_total +3.975941e-08 and gamma_g_dir +3.900723e-08 at iteration 43, brin +2.634906e-08, brout_base -2.537327e-08, and residual -1.196293e-08, while rk_entry is only -9.747758e-12 and ak_entry is O(1e-11). Therefore the next repair target is not a single packed-lane rk/ak scalar but accumulated finite-range contraction/source-column trajectory plus brin/base feedback, preferably traced via compact source-column/checksum diagnostics on dynamic tail lanes without broad D2H."
+  },
   "latest_hfb373_evidence": {
     "metadata": "metadata/hfb373_fixed_lane_broyden_state_trace.json",
     "classification": "HFB-373 adds default-off CPU/GPU fixed-lane Broyden state telemetry and satisfies the HFB-372 same-lane history-state diagnostic target. The evidence supports Broyden history as an amplifier of an already-split tail residual trajectory, not as a standalone production repair.",

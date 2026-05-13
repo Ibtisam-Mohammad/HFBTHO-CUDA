@@ -357,13 +357,16 @@ Contains
     Logical :: needs_host_zrho_work
     Logical :: debug_gogny_sums
     Logical :: gpu_stage_trace_enabled
-    Logical :: hfb345_trace_active
-    Logical :: hfb353_trace_active
-    Logical :: hfb353_device_brout_base_valid
-    Integer(ipr) :: gogny_gpu_shadow_iteration
-    Integer(ipr) :: hfb345_trace_idx
-    Integer(ipr) :: hfb353_points(6), hfb353_point_count
-    Integer(ipr) :: i1,i2,i3
+          Logical :: hfb345_trace_active
+          Logical :: hfb353_trace_active
+          Logical :: hfb353_device_brout_base_valid
+          Logical :: hfb374_trace_active
+          Logical :: hfb374_device_brout_base_valid
+          Integer(ipr) :: gogny_gpu_shadow_iteration
+          Integer(ipr) :: hfb345_trace_idx
+          Integer(ipr) :: hfb353_points(6), hfb353_point_count
+          Integer(ipr) :: hfb374_trace_idx
+          Integer(ipr) :: i1,i2,i3
     Integer(C_Int) :: c_map_zmax, c_map_rmax, c_map_lmax
     Integer(C_Int) :: gpu_stage_ierr
     Integer(ipr) :: nlb,nld,nzac
@@ -395,7 +398,8 @@ Contains
    Logical, Save :: first_call_gamdel = .True.
     Integer(ipr) :: ita,itb,itc,itd,npb,npd,izb,izd
     Integer(ipr) :: ibcx,ibdx,idc,idd,k,sz_grp
-    Real(pr) :: hfb353_host_brout_base(6), hfb353_device_brout_base(6)
+          Real(pr) :: hfb353_host_brout_base(6), hfb353_device_brout_base(6)
+          Real(pr) :: hfb374_host_brout_base, hfb374_device_brout_base
 
     ! [DEBUG_NAN] Check INPUTS to gamdel
     If (Any(IEEE_IS_NAN(rk))) Then
@@ -432,11 +436,16 @@ Contains
     hfb345_trace_active = .False.
     hfb345_trace_idx = 326
     hfb353_trace_active = .False.
-    hfb353_points = 0
-    hfb353_point_count = 0
-    hfb353_host_brout_base = zero
-    hfb353_device_brout_base = zero
-    hfb353_device_brout_base_valid = .False.
+          hfb353_points = 0
+          hfb353_point_count = 0
+          hfb353_host_brout_base = zero
+          hfb353_device_brout_base = zero
+          hfb353_device_brout_base_valid = .False.
+          hfb374_trace_active = .False.
+          hfb374_trace_idx = 1_ipr
+          hfb374_host_brout_base = zero
+          hfb374_device_brout_base = zero
+          hfb374_device_brout_base_valid = .False.
     block_residual_broyden_field_requested = .False.
     block_gamdel_producer_trace_requested = .False.
     block_gamdel_producer_trace_active = .False.
@@ -640,12 +649,16 @@ Contains
        End Select
     End If
 
-    Call hfb345_gogny_input_trace_config(iiter, hfb345_trace_active, hfb345_trace_idx)
-    Call hfb353_field_trace_config(iiter, hfb353_trace_active)
-    If(hfb353_trace_active) Then
-       Call hfb353_field_trace_points(Size(brout), hfb353_points, hfb353_point_count)
-       Call hfb353_capture_host_brout_points(brout, hfb353_points, hfb353_point_count, hfb353_host_brout_base)
-    End If
+          Call hfb345_gogny_input_trace_config(iiter, hfb345_trace_active, hfb345_trace_idx)
+          Call hfb353_field_trace_config(iiter, hfb353_trace_active)
+          Call hfb374_source_scalar_trace_config(iiter, hfb374_trace_active, hfb374_trace_idx)
+          If(hfb353_trace_active) Then
+             Call hfb353_field_trace_points(Size(brout), hfb353_points, hfb353_point_count)
+             Call hfb353_capture_host_brout_points(brout, hfb353_points, hfb353_point_count, hfb353_host_brout_base)
+          End If
+          If(hfb374_trace_active .And. hfb374_trace_idx >= 1 .And. hfb374_trace_idx <= Size(brout)) Then
+             hfb374_host_brout_base = brout(hfb374_trace_idx)
+          End If
     If(hfb345_trace_active) Then
        Call hfb345_trace_marker(iiter, 'gamdel_gogny_entry', 'device_field_requested', &
             Trim(Merge('yes', 'no ', use_gpu_gogny_path)))
@@ -990,10 +1003,14 @@ Contains
              Allocate(block_gamdel_brout_base(Size(brout)))
              Call gpu_get_matrix_d2h(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, block_gamdel_brout_base)
           End If
-          If(hfb353_trace_active .And. hfb353_point_count > 0) Then
-             Call hfb353_capture_device_brout_points(hfb353_points, hfb353_point_count, &
-                  hfb353_device_brout_base, hfb353_device_brout_base_valid)
-          End If
+                If(hfb353_trace_active .And. hfb353_point_count > 0) Then
+                   Call hfb353_capture_device_brout_points(hfb353_points, hfb353_point_count, &
+                        hfb353_device_brout_base, hfb353_device_brout_base_valid)
+                End If
+                If(hfb374_trace_active) Then
+                   Call hfb374_capture_device_scalar(Main_State%d_brout, hfb374_trace_idx, &
+                        hfb374_device_brout_base, hfb374_device_brout_base_valid)
+                End If
           
           ! [PHASE 3B] Execute GPU Packing
           If(hfb314_timing_profile_is_enabled()) Call System_Clock(hfb314_t0, hfb314_rate, hfb314_countmax)
@@ -1013,10 +1030,14 @@ Contains
              Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
              Call gpu_stage_error_report(iiter, 'gamdel_gogny.after_pack', Int(gpu_stage_ierr, ipr))
           End If
-          If(hfb353_trace_active .And. hfb353_point_count > 0) Then
-             Call hfb353_field_trace_report_device(iiter, 'device_after_gogny', Size(brout), &
-                  hfb353_points, hfb353_point_count, hfb353_device_brout_base, hfb353_device_brout_base_valid)
-          End If
+                If(hfb353_trace_active .And. hfb353_point_count > 0) Then
+                   Call hfb353_field_trace_report_device(iiter, 'device_after_gogny', Size(brout), &
+                        hfb353_points, hfb353_point_count, hfb353_device_brout_base, hfb353_device_brout_base_valid)
+                End If
+                If(hfb374_trace_active) Then
+                   Call hfb374_source_scalar_report_device(iiter, 'device_after_gogny', Size(brout), &
+                        hfb374_trace_idx, hfb374_device_brout_base, hfb374_device_brout_base_valid)
+                End If
              
           If(gogny_gpu_shadow .Or. read_wel_upstream_trace_active) Then
              Allocate(gamma_gpu_dir(Size(gamma_g_dir,1), Size(gamma_g_dir,2)))
@@ -1743,11 +1764,16 @@ Contains
 
 #endif
 
-    If(hfb353_trace_active .And. hfb353_point_count > 0 .And. (.Not. gogny_fields_device_authoritative)) Then
-       Call hfb353_field_trace_report_host(iiter, 'host_after_gogny', Size(brout), hfb353_points, &
-            hfb353_point_count, hfb353_host_brout_base, brout, gamma_g_dir, gamma_g_exc, delta_g_dir, &
-            coulf_g_dir, coulf_g_exc, coulf_d_dir)
-    End If
+          If(hfb353_trace_active .And. hfb353_point_count > 0 .And. (.Not. gogny_fields_device_authoritative)) Then
+             Call hfb353_field_trace_report_host(iiter, 'host_after_gogny', Size(brout), hfb353_points, &
+                  hfb353_point_count, hfb353_host_brout_base, brout, gamma_g_dir, gamma_g_exc, delta_g_dir, &
+                  coulf_g_dir, coulf_g_exc, coulf_d_dir)
+          End If
+          If(hfb374_trace_active .And. (.Not. gogny_fields_device_authoritative)) Then
+             Call hfb374_source_scalar_report_host(iiter, 'host_after_gogny', Size(brout), hfb374_trace_idx, &
+                  hfb374_host_brout_base, brout, gamma_g_dir, gamma_g_exc, delta_g_dir, &
+                  coulf_g_dir, coulf_g_exc, coulf_d_dir, rk, ak)
+          End If
 
     If(gogny_gpu_shadow_ready) Then
        If(read_wel_upstream_trace_active) Then
@@ -2320,11 +2346,324 @@ Contains
     End Do
     Call Flush(lout)
     Call Flush(lfile)
-  End Subroutine hfb353_field_trace_print
-  !======================================================================
-  !> Print CPU/GPU finite-range field comparison for shadow diagnostics.
-  !======================================================================
-  Subroutine gogny_shadow_report_matrix(label, iter, cpu, gpu)
+        End Subroutine hfb353_field_trace_print
+        !======================================================================
+        !> HFB-374 scalar Gogny source trace.
+        !>
+        !> This is intentionally narrower than HFB-353: one configured packed lane
+        !> and one device scalar per source array.  It avoids selected-lane windows
+        !> and full matrix D2H while tracing the tail residual producer.
+        !======================================================================
+        Subroutine hfb374_source_scalar_trace_config(iteration, active, idx)
+          Integer(ipr), Intent(In) :: iteration
+          Logical, Intent(Out) :: active
+          Integer(ipr), Intent(Out) :: idx
+
+          Logical, Save :: initialized = .False.
+          Logical, Save :: enabled = .False.
+          Integer(ipr), Save :: start_iter = 37
+          Integer(ipr), Save :: end_iter = 43
+          Integer(ipr), Save :: target_idx = 1
+          Character(Len=64) :: env_value
+          Integer(ipr) :: env_length, env_status, read_status
+
+          If(.Not. initialized) Then
+             enabled = .False.
+             start_iter = 37
+             end_iter = 43
+             target_idx = 1
+
+             env_value = ''
+             env_length = 0
+             env_status = 0
+             Call Get_Environment_Variable('HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE', env_value, &
+                  Length=env_length, Status=env_status)
+             If(env_status == 0 .And. env_length > 0) Then
+                Select Case(env_value(1:1))
+                Case('1','t','T','y','Y')
+                   enabled = .True.
+                End Select
+             End If
+
+             env_value = ''
+             env_length = 0
+             env_status = 0
+             read_status = 0
+             Call Get_Environment_Variable('HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE_START', env_value, &
+                  Length=env_length, Status=env_status)
+             If(env_status == 0 .And. env_length > 0) Then
+                Read(env_value(1:env_length), *, Iostat=read_status) start_iter
+                If(read_status /= 0) start_iter = 37
+             End If
+
+             env_value = ''
+             env_length = 0
+             env_status = 0
+             read_status = 0
+             Call Get_Environment_Variable('HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE_END', env_value, &
+                  Length=env_length, Status=env_status)
+             If(env_status == 0 .And. env_length > 0) Then
+                Read(env_value(1:env_length), *, Iostat=read_status) end_iter
+                If(read_status /= 0) end_iter = start_iter
+             End If
+
+             env_value = ''
+             env_length = 0
+             env_status = 0
+             read_status = 0
+             Call Get_Environment_Variable('HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE_IDX', env_value, &
+                  Length=env_length, Status=env_status)
+             If(env_status == 0 .And. env_length > 0) Then
+                Read(env_value(1:env_length), *, Iostat=read_status) target_idx
+                If(read_status /= 0) target_idx = 1
+             End If
+
+             If(end_iter < start_iter) end_iter = start_iter
+             initialized = .True.
+          End If
+
+          idx = target_idx
+          active = enabled .And. target_idx > 0 .And. iteration >= start_iter .And. iteration <= end_iter
+        End Subroutine hfb374_source_scalar_trace_config
+        !======================================================================
+        Subroutine hfb374_capture_device_scalar(d_vec, idx, value, valid)
+#if(USE_GPU==1)
+          Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
+#endif
+          Type(C_Ptr), Intent(In) :: d_vec
+          Integer(ipr), Intent(In) :: idx
+          Real(pr), Intent(Out) :: value
+          Logical, Intent(Out) :: valid
+
+#if(USE_GPU==1)
+          Real(pr) :: scalar(1)
+
+          value = zero
+          valid = .False.
+          If(idx < 1) Return
+          If(.Not. C_Associated(d_vec)) Return
+          scalar = zero
+          Call gpu_get_vector_segment_d2h(Int(idx - 1, C_Int), 1_C_Int, d_vec, scalar)
+          value = scalar(1)
+          valid = .True.
+#else
+          value = zero
+          valid = .False.
+#endif
+        End Subroutine hfb374_capture_device_scalar
+        !======================================================================
+        Subroutine hfb374_source_scalar_report_host(iteration, stage, n, idx, brout_base, brout_vals, &
+             gamma_dir, gamma_exc, delta_dir, coulf_dir, coulf_exc, coulf_delta, rk_vals, ak_vals)
+          Use HFBTHO, Only : brin, icou
+          Integer(ipr), Intent(In) :: iteration, n, idx
+          Character(*), Intent(In) :: stage
+          Real(pr), Intent(In) :: brout_base
+          Real(pr), Intent(In) :: brout_vals(:)
+          Real(pr), Intent(In) :: gamma_dir(:,:), gamma_exc(:,:), delta_dir(:,:)
+          Real(pr), Intent(In) :: coulf_dir(:,:), coulf_exc(:,:), coulf_delta(:,:)
+          Real(pr), Intent(In) :: rk_vals(:,:), ak_vals(:,:)
+
+          Integer(ipr) :: lane_base, local_idx, ib, nd, n1, n2, n12, field_col
+          Character(Len=16) :: lane, branch
+          Logical :: mapped, fields_valid, brin_valid, rk_valid, ak_valid
+          Real(pr) :: brout_after, point_brin, g_dir, g_exc, d_dir, c_dir, c_exc, c_delta
+          Real(pr) :: rk_entry, ak_entry
+
+          If(idx < 1 .Or. idx > n .Or. idx > Size(brout_vals)) Return
+          Call hfb353_map_point(idx, mapped, lane, branch, lane_base, local_idx, ib, nd, n1, n2, n12, field_col)
+
+          fields_valid = mapped .And. n12 >= 1 .And. n12 <= Size(gamma_dir,1) .And. &
+               field_col >= 1 .And. field_col <= Size(gamma_dir,2)
+          brout_after = brout_vals(idx)
+          brin_valid = idx <= Size(brin)
+          point_brin = zero
+          If(brin_valid) point_brin = brin(idx)
+
+          g_dir = zero
+          g_exc = zero
+          d_dir = zero
+          c_dir = zero
+          c_exc = zero
+          c_delta = zero
+          If(fields_valid) Then
+             g_dir = gamma_dir(n12, field_col)
+             g_exc = gamma_exc(n12, field_col)
+             d_dir = delta_dir(n12, field_col)
+             c_dir = coulf_dir(n12, field_col)
+             c_exc = coulf_exc(n12, field_col)
+             c_delta = coulf_delta(n12, field_col)
+          End If
+
+          rk_valid = mapped .And. n12 >= 1 .And. n12 <= Size(rk_vals,1) .And. field_col >= 1 .And. &
+               field_col <= Size(rk_vals,2)
+          ak_valid = mapped .And. n12 >= 1 .And. n12 <= Size(ak_vals,1) .And. field_col >= 1 .And. &
+               field_col <= Size(ak_vals,2)
+          rk_entry = zero
+          ak_entry = zero
+          If(rk_valid) rk_entry = rk_vals(n12, field_col)
+          If(ak_valid) ak_entry = ak_vals(n12, field_col)
+
+          Call hfb374_source_scalar_print(iteration, stage, 'host', n, idx, mapped, fields_valid, .True., &
+               brin_valid, rk_valid, ak_valid, lane, branch, lane_base, local_idx, ib, nd, n1, n2, n12, &
+               field_col, icou, brout_base, brout_after, point_brin, g_dir, g_exc, d_dir, c_dir, c_exc, c_delta, &
+               rk_entry, ak_entry, brout_after, point_brin, rk_entry, ak_entry)
+        End Subroutine hfb374_source_scalar_report_host
+        !======================================================================
+        Subroutine hfb374_source_scalar_report_device(iteration, stage, n, idx, brout_base, base_valid)
+          Use HFBTHO, Only : Main_State, brout, brin, icou, rk, ak
+          Use HFBTHO_GPU_State, Only : gpu_state_brin_is_ready, gpu_state_rkak_is_ready
+#if(USE_GPU==1)
+          Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
+#endif
+          Integer(ipr), Intent(In) :: iteration, n, idx
+          Character(*), Intent(In) :: stage
+          Real(pr), Intent(In) :: brout_base
+          Logical, Intent(In) :: base_valid
+
+#if(USE_GPU==1)
+          Integer(ipr) :: lane_base, local_idx, ib, nd, n1, n2, n12, field_col, field_rows
+          Integer(ipr) :: field_offset
+          Character(Len=16) :: lane, branch
+          Logical :: mapped, fields_valid, brout_valid, brin_valid, rk_valid, ak_valid
+          Logical :: host_rk_valid, host_ak_valid
+          Real(pr) :: brout_after, point_brin, g_dir, g_exc, d_dir, c_dir, c_exc, c_delta, scalar(1)
+          Real(pr) :: rk_entry, ak_entry, host_brout, host_brin, host_rk, host_ak
+
+          If(idx < 1 .Or. idx > n) Return
+          Call hfb353_map_point(idx, mapped, lane, branch, lane_base, local_idx, ib, nd, n1, n2, n12, field_col)
+          fields_valid = mapped .And. n12 >= 1 .And. n12 <= Size(gamma_g_dir,1) .And. &
+               field_col >= 1 .And. field_col <= Size(gamma_g_dir,2)
+
+          Call hfb374_capture_device_scalar(Main_State%d_brout, idx, brout_after, brout_valid)
+          brin_valid = C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()
+          point_brin = zero
+          If(brin_valid) Call hfb374_capture_device_scalar(Main_State%d_brin, idx, point_brin, brin_valid)
+          If(.Not. brout_valid) Return
+
+          g_dir = zero
+          g_exc = zero
+          d_dir = zero
+          c_dir = zero
+          c_exc = zero
+          c_delta = zero
+          rk_entry = zero
+          ak_entry = zero
+          rk_valid = .False.
+          ak_valid = .False.
+          If(fields_valid) Then
+             field_rows = Size(gamma_g_dir, 1)
+             field_offset = (field_col - 1) * field_rows + (n12 - 1)
+             scalar = zero
+             Call gpu_get_vector_segment_d2h(Int(field_offset, C_Int), 1_C_Int, d_gamma_g_dir, scalar)
+             g_dir = scalar(1)
+             scalar = zero
+             Call gpu_get_vector_segment_d2h(Int(field_offset, C_Int), 1_C_Int, d_gamma_g_exc, scalar)
+             g_exc = scalar(1)
+             scalar = zero
+             Call gpu_get_vector_segment_d2h(Int(field_offset, C_Int), 1_C_Int, d_delta_g_dir, scalar)
+             d_dir = scalar(1)
+             scalar = zero
+             Call gpu_get_vector_segment_d2h(Int(field_offset, C_Int), 1_C_Int, d_coulf_g_dir, scalar)
+             c_dir = scalar(1)
+             scalar = zero
+             Call gpu_get_vector_segment_d2h(Int(field_offset, C_Int), 1_C_Int, d_coulf_g_exc, scalar)
+             c_exc = scalar(1)
+             scalar = zero
+             Call gpu_get_vector_segment_d2h(Int(field_offset, C_Int), 1_C_Int, d_coulf_d_dir, scalar)
+             c_delta = scalar(1)
+             If(C_Associated(Main_State%d_rk) .And. gpu_state_rkak_is_ready()) Then
+                scalar = zero
+                Call gpu_get_vector_segment_d2h(Int(field_offset, C_Int), 1_C_Int, Main_State%d_rk, scalar)
+                rk_entry = scalar(1)
+                rk_valid = .True.
+             End If
+             If(C_Associated(Main_State%d_ak) .And. gpu_state_rkak_is_ready()) Then
+                scalar = zero
+                Call gpu_get_vector_segment_d2h(Int(field_offset, C_Int), 1_C_Int, Main_State%d_ak, scalar)
+                ak_entry = scalar(1)
+                ak_valid = .True.
+             End If
+          End If
+
+          host_brout = zero
+          host_brin = zero
+          host_rk = zero
+          host_ak = zero
+          If(idx <= Size(brout)) host_brout = brout(idx)
+          If(idx <= Size(brin)) host_brin = brin(idx)
+          host_rk_valid = mapped .And. n12 >= 1 .And. n12 <= Size(rk,1) .And. field_col >= 1 .And. &
+               field_col <= Size(rk,2)
+          host_ak_valid = mapped .And. n12 >= 1 .And. n12 <= Size(ak,1) .And. field_col >= 1 .And. &
+               field_col <= Size(ak,2)
+          If(host_rk_valid) host_rk = rk(n12, field_col)
+          If(host_ak_valid) host_ak = ak(n12, field_col)
+
+          Call hfb374_source_scalar_print(iteration, stage, 'device', n, idx, mapped, fields_valid, base_valid, &
+               brin_valid, rk_valid, ak_valid, lane, branch, lane_base, local_idx, ib, nd, n1, n2, n12, field_col, &
+               icou, brout_base, brout_after, point_brin, g_dir, g_exc, d_dir, c_dir, c_exc, c_delta, &
+               rk_entry, ak_entry, host_brout, host_brin, host_rk, host_ak)
+#else
+          Return
+#endif
+        End Subroutine hfb374_source_scalar_report_device
+        !======================================================================
+        Subroutine hfb374_source_scalar_print(iteration, stage, source, n, idx, mapped, fields_valid, base_valid, &
+             brin_valid, rk_valid, ak_valid, lane, branch, lane_base, local_idx, ib, nd, n1, n2, n12, field_col, &
+             icou_in, brout_base, brout_after, point_brin, gamma_dir, gamma_exc, delta_dir, coulf_dir, coulf_exc, &
+             coulf_delta, rk_entry, ak_entry, host_brout, host_brin, host_rk, host_ak)
+          Integer(ipr), Intent(In) :: iteration, n, idx, lane_base, local_idx, ib, nd, n1, n2, n12, field_col, icou_in
+          Character(*), Intent(In) :: stage, source, lane, branch
+          Logical, Intent(In) :: mapped, fields_valid, base_valid, brin_valid, rk_valid, ak_valid
+          Real(pr), Intent(In) :: brout_base, brout_after, point_brin
+          Real(pr), Intent(In) :: gamma_dir, gamma_exc, delta_dir, coulf_dir, coulf_exc, coulf_delta
+          Real(pr), Intent(In) :: rk_entry, ak_entry, host_brout, host_brin, host_rk, host_ak
+
+          Integer(ipr) :: iw
+          Real(pr) :: increment, residual, gamma_total, coul_total, packed_field
+
+          increment = brout_after - brout_base
+          residual = zero
+          If(brin_valid) residual = brout_after - point_brin
+          gamma_total = gamma_dir + gamma_exc
+          coul_total = coulf_dir + coulf_exc
+          packed_field = zero
+          Select Case(Trim(lane))
+          Case('n_ph')
+             packed_field = gamma_total
+          Case('p_ph')
+             packed_field = gamma_total
+             If(icou_in /= 0) packed_field = packed_field + coul_total
+          Case('n_pair')
+             packed_field = delta_dir
+          Case('p_pair')
+             packed_field = delta_dir
+             If(icou_in /= 0) packed_field = packed_field + coulf_delta
+          End Select
+
+          Do iw=lout,lfile
+             Write(iw,*) '[HFB374_GOGNY_SOURCE_SCALAR]', 'iter=', iteration, &
+                  'stage='//Trim(stage)//' ', 'source='//Trim(source)//' ', 'n=', n, 'idx=', idx, &
+                  'lane='//Trim(lane)//' ', 'branch='//Trim(branch)//' ', 'mapped=', mapped, 'fields_valid=', fields_valid, &
+                  'base_valid=', base_valid, 'brin_valid=', brin_valid, 'rk_valid=', rk_valid, &
+                  'ak_valid=', ak_valid, 'lane_base=', lane_base, 'local_idx=', local_idx, 'ib=', ib, &
+                  'nd=', nd, 'n1=', n1, 'n2=', n2, 'n12=', n12, 'field_col=', field_col, &
+                  'icou=', icou_in, 'brout_base=', brout_base, 'brout_after=', brout_after, &
+                  'gogny_increment=', increment, 'brin=', point_brin, 'residual=', residual, &
+                  'gamma_g_dir=', gamma_dir, 'gamma_g_exc=', gamma_exc, 'gamma_total=', gamma_total, &
+                  'delta_g_dir=', delta_dir, 'coulf_g_dir=', coulf_dir, 'coulf_g_exc=', coulf_exc, &
+                  'coul_total=', coul_total, 'coulf_d_dir=', coulf_delta, 'packed_field=', packed_field, &
+                  'increment_minus_packed=', increment - packed_field, 'rk_entry=', rk_entry, 'ak_entry=', ak_entry, &
+                  'host_brout_mirror=', host_brout, 'host_brin_mirror=', host_brin, &
+                  'host_rk_mirror=', host_rk, 'host_ak_mirror=', host_ak, &
+                  'trace_gate=HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE'
+          End Do
+          Call Flush(lout)
+          Call Flush(lfile)
+        End Subroutine hfb374_source_scalar_print
+        !======================================================================
+        !> Print CPU/GPU finite-range field comparison for shadow diagnostics.
+        !======================================================================
+        Subroutine gogny_shadow_report_matrix(label, iter, cpu, gpu)
     Character(Len=*), Intent(In) :: label
     Integer(ipr), Intent(In) :: iter
     Real(pr), Intent(In) :: cpu(:,:), gpu(:,:)

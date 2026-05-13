@@ -1,0 +1,132 @@
+{
+  "issue": "HFB-374",
+  "title": "Trace scalar Gogny source lane for Cr50 D1S icou=-4 tail residual",
+  "created_utc": "2026-05-13T10:57:28Z",
+  "classification": "diagnostic-only",
+  "source_changes": {
+    "trace_gate": "HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE",
+    "controls": [
+      "HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE_START",
+      "HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE_END",
+      "HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE_IDX"
+    ],
+    "files": [
+      "code/src/hfbtho_gogny.f90",
+      "tools/gogny_solver_env_policy.json"
+    ],
+    "purpose": "Capture exactly one packed residual lane after Gogny packing, including brout/brin, finite-range/Coulomb scalar fields, and rk/ak source scalars, without selected vector-window or full-matrix GPU D2H."
+  },
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "status": "pass",
+    "wall_time_sec": 62.21,
+    "max_rss_kib": 614668,
+    "executable_sha256": "28885f2aedeb2f815f0c8c432a056ab31c1b3a5bc74245937f7ee136b4e83826",
+    "warnings": "known CUDA unused-variable warnings only"
+  },
+  "tests": {
+    "solver_env_policy": "python3 tools/test_gogny_solver_env_policy.py passed 27 tests",
+    "diff_check": "git diff --check passed",
+    "fatal_scan": "No fatal/CUDA/cuSOLVER/NaN/GPU_WARN/ERROR/STOP markers in hfb374b CPU/GPU run.log, stderr.log, hfbtho.out."
+  },
+  "runs": {
+    "cpu": {
+      "root": "audit_runs/hfb374b_cpu_icoum4_gogny_source_scalar_20260513",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "cpu-gogny",
+      "solver_status": "ended_without_errors",
+      "solver_elapsed_sec": 5.4,
+      "wall_time_sec": 6.20,
+      "rows": "45/0",
+      "gpu_shape": "bursty",
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "marker_count": 8
+    },
+    "gpu": {
+      "root": "audit_runs/hfb374b_gpu_icoum4_hfb336_gogny_source_scalar_20260513",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "env": [
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+        "HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE=1",
+        "HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE_START=37",
+        "HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE_END=43",
+        "HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE_IDX=1",
+        "HFBTHO_HFB314_TIMING_PROFILE=1"
+      ],
+      "solver_status": "ended_without_errors",
+      "solver_elapsed_sec": 26.9,
+      "wall_time_sec": 28.59,
+      "rows": "72/45",
+      "row_status": "rejected",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 96.2,
+      "gpu_mean_util_pct": 59.2,
+      "gpu_max_util_pct": 69,
+      "gpu_memory_mib": {
+        "min": 2401,
+        "max": 2923,
+        "delta": 522
+      },
+      "transfer_h2d_mib": 0.187,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_sec": 0.011077,
+      "marker_count": 7,
+      "top_profile": [
+        "hfb314_iter_total_wall:25.140s/71x",
+        "hfb314_hfbdiag_driver_wall:19.392s/71x",
+        "hfb314_hfbdiag_solve_device:17.698s/1305x"
+      ]
+    }
+  },
+  "observable_compare": {
+    "command": "python3 tools/compare_thoout_observables.py --run cpu=... --run gpu=...",
+    "overall_max_abs_diff_vs_cpu": 1.0e-6,
+    "total_energy_diff": 1.0e-6,
+    "finite_range_total_diff": 0.0,
+    "finite_range_direct_diff": 1.0e-6
+  },
+  "scalar_trace_findings": {
+    "common_iterations": "37-43",
+    "target_idx": 1,
+    "mapped_lane": "n_ph same_up ib=1 nd=25 n1=1 n2=1 n12=1 field_col=1",
+    "max_deltas_gpu_minus_cpu": {
+      "gamma_total": {
+        "iteration": 43,
+        "delta": 3.975941e-8
+      },
+      "gamma_g_dir": {
+        "iteration": 43,
+        "delta": 3.900723e-8
+      },
+      "brin": {
+        "iteration": 43,
+        "delta": 2.634906e-8
+      },
+      "brout_base": {
+        "iteration": 43,
+        "delta": -2.537327e-8
+      },
+      "residual": {
+        "iteration": 43,
+        "delta": -1.196293e-8
+      },
+      "rk_entry": {
+        "iteration": 43,
+        "delta": -9.747758e-12
+      },
+      "ak_entry": {
+        "iteration": 40,
+        "delta": 1.821732e-11
+      }
+    },
+    "interpretation": "The selected lane's scalar rk/ak entries are not the leading standalone owner. The larger tail differences are in accumulated finite-range direct/gamma output plus brin/base feedback, consistent with an upstream source-column or feedback trajectory problem rather than a single packed-lane rk/ak scalar mismatch."
+  },
+  "decision": {
+    "promotion": "reject",
+    "reason": "Trace-enabled GPU remains row-rejected and run-sensitive, and HFB-374 is telemetry only.",
+    "next_target": "Add compact source-column/checksum diagnostics or deterministic resident reduction evidence for the finite-range contraction inputs feeding gamma_g_dir, preferably on dynamic tail lanes 1, 1334, and 1661 without broad D2H."
+  }
+}
