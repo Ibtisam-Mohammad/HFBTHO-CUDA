@@ -11938,7 +11938,8 @@ Contains
                                  hfb294_icou2_gpu_vc_takeover_is_enabled, &
                                  hfb298_icou2_bootstrap_device_coulomb_is_enabled, &
                                  hfb312_coulgauss_field_is_enabled, &
-                                 hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report
+                                 hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
+                                 thermal_hfbdiag_gpu_is_enabled
     Integer(ipr) :: it,ita,ihli,lambda,icons
     Integer(ipr) :: block_trace_ib, block_trace_nd, block_trace_im, block_trace_n1, block_trace_n2, block_trace_idx
     Integer(ipr) :: block_field_state_target_idx, block_trace_lane
@@ -11972,6 +11973,7 @@ Contains
     Real(pr), Dimension(12) :: block_trace_comp, block_trace_sum
     Real(pr), Dimension(5) :: block_trace_rhorho_basis_sum
     Logical :: large_gogny_gpu_field_active, block_wel_device_field_active, do_large_gogny_field_shadow
+    Logical :: thermal_gogny_gpu_field_active
     Logical :: hfb287_icou2_field_shadow_active, hfb288_icou2_field_takeover_active
     Logical :: hfb289_icou2_coulomb_cache_active
     Logical :: hfb290_icou2_zero_hartree_cache_active
@@ -12001,6 +12003,7 @@ Contains
     hfb291_icou2_device_coulomb_active = .False.
     hfb298_icou2_bootstrap_device_coulomb_active = .False.
     hfb312_coulgauss_field_active = .False.
+    thermal_gogny_gpu_field_active = .False.
     block_wel_field_parity_trace = .False.
     block_field_state_trace_requested = .False.
     block_trace_idx = 1
@@ -12116,6 +12119,12 @@ Contains
     large_gogny_gpu_field_active = (n00 > 12) .And. finite_range .And. gogny_large_gpu_field_is_enabled() .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (icou == 0) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+    thermal_gogny_gpu_field_active = (n00 <= 12) .And. finite_range .And. switch_on_temperature .And. &
+         thermal_hfbdiag_gpu_is_enabled() .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &
+         (.Not. coulomb_gaussian) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
+         (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
     block_wel_device_field_active = (n00 <= 12) .And. finite_range .And. wel_file_read_attempted .And. &
          Any(nkblo_INI /= 0) .And. block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
          block_hfbdiag_wel_device_residual_broyden_is_enabled() .And. &
@@ -12136,6 +12145,7 @@ Contains
     block_field_state_trace_active = finite_range .And. wel_file_read_attempted .And. Any(nkblo_INI /= 0) .And. &
          block_field_state_trace_requested .And. read_wel_broyden_trace_in_range(iiter)
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. block_wel_device_field_active
+    large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. thermal_gogny_gpu_field_active
     block_wel_field_parity_trace = block_wel_device_field_active .And. &
          block_hfbdiag_wel_field_parity_trace_is_enabled() .And. read_wel_broyden_trace_in_range(iiter)
     hfb287_icou2_field_shadow_active = finite_range .And. (n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. &
@@ -13156,7 +13166,8 @@ Contains
                                  block_hfbdiag_wel_device_proton_hfbqp_is_enabled, &
                                  block_hfbdiag_wel_device_residual_broyden_is_enabled, &
                                  gogny_residual_point_trace_in_range, gogny_residual_point_trace_idx, &
-                                 hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report
+                                 hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
+                                 thermal_hfbdiag_gpu_is_enabled
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
@@ -13208,6 +13219,7 @@ Contains
     Logical :: read_wel_upstream_trace_active
     Logical :: read_wel_feedback_trace_active
     Logical :: projection_like_runtime
+    Logical :: thermal_gogny_device_residency_active
     Logical :: gogny_gpu_shadow_requested
     Logical :: hfb106_d1_device_field_requested, hfb106_d1p_device_field_requested, hfb106_d1n_device_field_requested
     Logical :: block_brin_proton_restore_requested, block_brin_proton_restore_active
@@ -13333,6 +13345,11 @@ Contains
     Call hfb361_local_pack_shadow_config(iiter, do_hfb361_local_pack_shadow)
     Call hfb362_field_state_trace_config(iiter, do_hfb362_field_state_trace)
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
+    thermal_gogny_device_residency_active = finite_range .And. switch_on_temperature .And. &
+         thermal_hfbdiag_gpu_is_enabled() .And. (n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. &
+         (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. wel_file_read_attempted) .And. &
+         (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
     do_brpack_shadow = finite_range .And. &
@@ -13770,7 +13787,7 @@ Contains
        If(block_broyden_pair_point_trace_requested) &
             pack_trace_target_idx = Int(block_broyden_pair_point_trace_idx, C_Int)
        allow_gpu_skyrme_pack = finite_range .And. gogny_gpu_requested .And. brpack_gpu_large_enabled .And. &
-            (.Not. switch_on_temperature) .And. &
+            ((.Not. switch_on_temperature) .Or. thermal_gogny_device_residency_active) .And. &
             ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active .Or. block_residual_broyden_requested) .And. &
             (numberCons == 0) .And. ((.Not. Any(nkblo_INI /= 0)) .Or. block_residual_broyden_requested) .And. &
             (.Not. projection_like_runtime)
@@ -13779,7 +13796,7 @@ Contains
           used_cpu_pack_fallback = .True.
           goto 7779
        End If
-       If (switch_on_temperature .Or. &
+       If ((switch_on_temperature .And. (.Not. thermal_gogny_device_residency_active)) .Or. &
             (wel_file_read_attempted .And. (.Not. read_wel_full_device_loop_active) .And. (.Not. block_residual_broyden_requested)) .Or. &
             (numberCons > 0) .Or. (Any(nkblo_INI /= 0) .And. (.Not. block_residual_broyden_requested)) .Or. &
             projection_like_runtime) Then
@@ -14716,7 +14733,8 @@ Contains
        ! We DO NOT copy `brin` back from CPU either; it's maintained fully on the GPU by the kernel!
 
        If(((n00 > 12) .And. (.Not. (hfbdiag_gpu_is_enabled() .And. hfbdiag_gpu_large_is_enabled()))) .Or. &
-            switch_on_temperature .Or. wel_file_read_attempted .Or. (numberCons > 0) .Or. Any(nkblo_INI /= 0)) Then
+            (switch_on_temperature .And. (.Not. thermal_gogny_device_residency_active)) .Or. &
+            wel_file_read_attempted .Or. (numberCons > 0) .Or. Any(nkblo_INI /= 0)) Then
           If(neck_constraints) Then
              read_wel_broyden_size = nhhdim4+lambdaMax+2
           Else
@@ -15087,7 +15105,8 @@ Contains
 
        allow_gogny_gpu_broyden = finite_range .And. gogny_gpu_broyden_is_enabled() .And. gogny_fields_device_authoritative .And. &
             (.Not. used_cpu_pack_fallback) .And. hfbdiag_gpu_is_enabled() .And. ((n00 <= 12) .Or. hfbdiag_gpu_large_is_enabled()) .And. &
-            (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+            ((.Not. switch_on_temperature) .Or. thermal_gogny_device_residency_active) .And. &
+            (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
             (.Not. Any(nkblo_INI /= 0)) .And. gpu_state_brin_is_ready()
 
        If(finite_range .And. allow_gogny_gpu_broyden) Then
@@ -20851,6 +20870,11 @@ Contains
                                  (numberCons == 0) .And. &
                                  (.Not. Any(nkblo_INI /= 0)) .And. &
                                  (.Not. finite_range) .And. (.Not. projection_like_runtime) .And. (icou == 0 .Or. icou > 0 .Or. icou == -2)
+    gpu_expect_takeover_active = gpu_expect_takeover_active .Or. &
+                                 (thermal_hfbdiag_densit_gpu_active .And. (.Not. lpr) .And. &
+                                 (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &
+                                 (.Not. coulomb_gaussian) .And. (.Not. pairing_regularization) .And. &
+                                 (use_TMR_pairing == 0))
     large_gogny_final_expect_active = basis == 1 .And. (n00 > 12) .And. lpr .And. finite_range .And. &
                                  (.Not. coulomb_gaussian) .And. (icou == 0) .And. gogny_large_gpu_expect_is_enabled() .And. &
                                  gogny_large_final_expect_is_enabled() .And. densit_gpu_large_is_enabled() .And. &

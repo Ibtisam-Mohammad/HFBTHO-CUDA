@@ -1,0 +1,161 @@
+{
+  "id": "HFB-427",
+  "title": "Guarded finite-temperature D1S Gogny device field/pack/Broyden/expect residency",
+  "date_utc": "2026-05-13",
+  "source_change": "Extends the default-off HFBTHO_THERMAL_HFBDIAG_GPU validation path so the narrow D1S no-Coulomb finite-temperature slice can keep local fields, local pack, Broyden feedback, and iteration expectation reductions device-owned.",
+  "physics_scope": {
+    "functional": "D1S",
+    "basis_shells": "n00 <= 12",
+    "temperature": "finite temperature",
+    "coulomb": "icou == 0, coulomb_gaussian == false",
+    "excluded": [
+      "WEL/restart",
+      "blocking",
+      "constraints",
+      "projection",
+      "collective inertia",
+      "fission fragments",
+      "pairing regularization",
+      "TMR pairing",
+      "DO_FITT"
+    ],
+    "default_behavior": "unchanged; path requires HFBTHO_THERMAL_HFBDIAG_GPU=1"
+  },
+  "hypotheses_tested": [
+    {
+      "hypothesis": "The earlier thermal no-mirror failure was caused by CPU-owned local field/pack and CPU Broyden consumers, not by an invalid GPU thermal density producer.",
+      "result": "supported",
+      "evidence": "After porting field/pack/Broyden and expectation handoff for the guarded slice, Cr50 D1S T=1.5 matches CPU rows and energy with per-iteration density mirrors removed."
+    },
+    {
+      "hypothesis": "Thermal occupation changes upstream density/rk-ak production, but the local EDF field, basis pack, and Broyden algebra can use the existing zero-temperature device kernels once inputs are resident.",
+      "result": "supported for guarded D1S/no-Coulomb Cr50 T=1.5; broader references still required"
+    }
+  ],
+  "builds": [
+    {
+      "label": "thermal_field_pack_build",
+      "command": "make -C code/src gpu",
+      "wall_sec": 62.59,
+      "status": "passed"
+    },
+    {
+      "label": "thermal_field_pack_broyden_build",
+      "command": "make -C code/src gpu",
+      "wall_sec": 61.23,
+      "status": "passed"
+    },
+    {
+      "label": "thermal_expect_nomirror_build",
+      "command": "make -C code/src gpu",
+      "wall_sec": 62.45,
+      "status": "passed"
+    }
+  ],
+  "validation": [
+    {
+      "label": "field_pack_only_optin",
+      "case": "cr50_d1s_n08_temp_t15",
+      "output_root": "audit_runs/hfb427_thermal_field_pack_cr50_temp_t15_20260513",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.7,
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "rows": "31/31",
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.374,
+      "d2h_mib": 10.037,
+      "interpretation": "Local field and pack are device-owned; CPU Broyden and full density mirror still dominate transfers."
+    },
+    {
+      "label": "field_pack_broyden_optin",
+      "case": "cr50_d1s_n08_temp_t15",
+      "output_root": "audit_runs/hfb427_thermal_field_pack_broyden_cr50_temp_t15_20260513",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.6,
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "rows": "31/31",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.192,
+      "d2h_mib": 8.857,
+      "interpretation": "Device Broyden removes repeated brout/brin transfer; repeated density-family D2H remains."
+    },
+    {
+      "label": "expect_nomirror_optin",
+      "case": "cr50_d1s_n08_temp_t15",
+      "output_root": "audit_runs/hfb427_thermal_expect_nomirror_cr50_temp_t15_20260513",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.8,
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "rows": "31/31",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.192,
+      "d2h_mib": 0.800,
+      "top_transfers": [
+        "D2H:hfbdiag.pn:0.2MiB/3315x",
+        "D2H:hfbdiag.qp_eigenvalues:0.2MiB/3315x",
+        "H2D:hfbdiag.fT:0.1MiB/60x"
+      ],
+      "interpretation": "Per-iteration density-family D2H is removed; one final density mirror remains for final reporting."
+    },
+    {
+      "label": "default_guard",
+      "case": "cr50_d1s_n08_temp_t15",
+      "output_root": "audit_runs/hfb427_default_guard_cr50_temp_t15_20260513",
+      "env": {},
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.3,
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "rows": "31/31",
+      "gpu_shape": "sustained",
+      "h2d_mib": 3.912,
+      "d2h_mib": 1.220,
+      "interpretation": "Default-off guard preserves the prior safe path."
+    },
+    {
+      "label": "thermal_t30_smoke",
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "output_root": "audit_runs/hfb427_thermal_expect_nomirror_cr50_temp_t30_20260513",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.2,
+      "energy": -515.114182,
+      "reference_energy": null,
+      "rows": "29/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.187,
+      "d2h_mib": 0.737,
+      "interpretation": "Residency smoke only; reference rows are missing in the current CPU reference root."
+    }
+  ],
+  "remaining_blockers": [
+    "Remove the one final-reporting density mirror or prove it is acceptable outside the iteration loop.",
+    "Create CPU references and strict row comparisons for T=3.0 and weak-pairing finite-temperature cases.",
+    "Retire remaining hfbdiag.pn and hfbdiag.qp_eigenvalues scalar D2H if full publication-level residency requires it.",
+    "Broaden beyond D1S/no-Coulomb only after the guarded slice is stable."
+  ]
+}

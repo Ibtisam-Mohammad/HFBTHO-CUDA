@@ -1739,12 +1739,16 @@ Checklist:
   QP V/U columns stay resident and `thermal_rkak.RVU_fT` H2D is removed.
 - [x] Require GPU density for the same opt-in slice so CPU density never
   consumes invalid host QP amplitudes.
-- [x] Reject no-mirror and `ro`-only mirrors with evidence; both reduce transfer
-  but change Cr50 D1S finite-temperature physics.
-- [ ] Port or retire the remaining full density-family host consumers before
-  promoting thermal HFBdiag as a performance path.
-- [ ] Re-test on larger finite-temperature cases after the density-family mirror
-  is removed; small Cr50 D1S is correctness-only and currently slower.
+- [x] Reject the first no-mirror and `ro`-only mirrors with evidence; both
+  reduced transfer but changed Cr50 D1S finite-temperature physics because the
+  local field/pack/Broyden path was still CPU-owned.
+- [x] Port the guarded D1S/no-Coulomb finite-temperature local field, local pack,
+  Broyden update, and expectation handoff to device ownership.
+- [x] Remove per-iteration density-family D2H for the guarded Cr50 D1S
+  finite-temperature slice while preserving strict CPU rows.
+- [ ] Promote only after broader finite-temperature references cover T=3.0,
+  weak-pairing, and non-Cr nuclei; the current source change remains a guarded
+  validation opt-in.
 
 Evidence:
 
@@ -1758,14 +1762,29 @@ Evidence:
   rows, H2D/D2H `2.343/1.966 MiB`.
 - Rejected `ro`-only mirror opt-in: Cr50 D1S T=1.5, energy `-536.183616`,
   `30/31` rows, H2D/D2H `2.510/2.625 MiB`.
+- HFB-427 guarded field/pack/Broyden takeover: Cr50 D1S T=1.5, `31/31` rows,
+  energy `-538.912328`, elapsed `7.6 s`, GPU sustained, H2D/D2H
+  `0.192/8.857 MiB`; `gamdel.brout_cpu_prefinite`,
+  `gamdel.brout_cpu_fallback_mix`, and repeated `iter.brin` transfers are
+  removed, leaving full density-family D2H as the main blocker.
+- HFB-427 guarded expectation/no-mirror takeover: Cr50 D1S T=1.5, `31/31`
+  rows, energy `-538.912328`, elapsed `7.8 s`, GPU sustained, H2D/D2H
+  `0.192/0.800 MiB`; per-iteration `densit.*` D2H is removed, with one final
+  density mirror still present for final reporting.
+- HFB-427 broader thermal smoke: Cr50 D1S T=3.0, solver-clean, energy
+  `-515.114182`, elapsed `7.2 s`, GPU sustained, H2D/D2H `0.187/0.737 MiB`;
+  no CPU reference rows were available in the current reference root, so this
+  is residency smoke evidence only.
 
 Interpretation:
 
-The thermal HFBdiag/QP producer can be made GPU-resident without breaking
-strict Cr50 finite-temperature physics, but publication-grade speedup is blocked
-by density-family host consumers. Full GPU residency now requires moving the
-thermal density-derived CPU consumers behind device reductions or proving a
-minimal mirror stronger than `ro` but smaller than the full density family.
+The thermal HFBdiag/QP producer, local field, local pack, Broyden feedback, and
+iteration expectation handoff can be made GPU-resident for the narrow D1S,
+no-Coulomb, no-constraint, no-blocking finite-temperature slice without breaking
+strict Cr50 T=1.5 physics. The earlier no-mirror failure was not a fundamental
+finite-temperature physics issue; it was caused by leaving local field/pack and
+Broyden consumers CPU-owned. Remaining work is broad finite-temperature
+validation and removing the final-reporting density mirror.
 
 | Transaction | Primary files | What to check |
 |---|---|---|
