@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-388",
+  "created_utc": "2026-05-13T13:10:00Z",
+  "classification": "HFB-388 adds compact Broyden history-slot save/update telemetry and localizes the slot-2 normalized-df divergence upstream of normalization, into the residual vectors saved at iter37 and subtracted at iter38.",
+  "source_changes": [
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_gpu_kernels.cu",
+    "tools/gogny_solver_env_policy.json"
+  ],
+  "environment_switches": [
+    "HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE",
+    "HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE_START",
+    "HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE_END",
+    "HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE_SLOT"
+  ],
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "status": "passed",
+    "wall_seconds": 60.07,
+    "executable_sha256": "d49ef56bcc1a70caff833bd0707b7c87b68a6901bda5b6fe8f285290800219ad",
+    "warnings": "Known CUDA unused-variable warnings only."
+  },
+  "validation": {
+    "json_policy_valid": true,
+    "solver_env_policy_unittest": "27 tests passed in 0.363 s",
+    "git_diff_check": "passed"
+  },
+  "runs": {
+    "cpu_slot2_trace": {
+      "root": "audit_runs/hfb388_cpu_icoum4_slot2_lineage_20260513",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "cpu-gogny",
+      "status": "ended_without_errors",
+      "solver_seconds": 5.5,
+      "wall_seconds": 5.67,
+      "rows": "45/0",
+      "energy": -441.183151,
+      "gpu_shape": "bursty",
+      "transfer_h2d_mib": 17.893,
+      "transfer_d2h_mib": 0.0,
+      "hfb388_records": 10
+    },
+    "gpu_slot2_trace_first_attempt": {
+      "root": "audit_runs/hfb388_gpu_icoum4_slot2_lineage_20260513",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "solver_seconds": 11.6,
+      "wall_seconds": 14.26,
+      "rows": "38/0",
+      "energy": -441.18315,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.173,
+      "transfer_d2h_mib": 0.049,
+      "hfb388_records": 0,
+      "note": "Run stopped before the slot-2 GPU Broyden lineage marker fired; retained as run-sensitivity evidence but not used for record comparison."
+    },
+    "gpu_slot2_trace_repeat": {
+      "root": "audit_runs/hfb388_gpu_icoum4_slot2_lineage_r2_20260513",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "solver_seconds": 20.2,
+      "wall_seconds": 22.62,
+      "rows": "65/0",
+      "energy": -441.18315,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.184,
+      "transfer_d2h_mib": 0.049,
+      "hfb388_records": 10,
+      "fatal_error_marker_scan": "clean for HFB388/STOP/NaN/GPU_ERROR/GPU_WARN/fatal/Traceback markers"
+    },
+    "gpu_control_no_hfb388": {
+      "root": "audit_runs/hfb388_gpu_icoum4_control_20260513",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "solver_seconds": 13.7,
+      "wall_seconds": 13.76,
+      "rows": "43/0",
+      "energy": -441.18315,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.175,
+      "transfer_d2h_mib": 0.049,
+      "hfb388_records": 0,
+      "fatal_error_marker_scan": "clean for HFB388/STOP/NaN/GPU_ERROR/GPU_WARN/fatal/Traceback markers"
+    }
+  },
+  "record_comparison": {
+    "cpu_records": 10,
+    "gpu_repeat_records": 10,
+    "common_records": 10,
+    "missing_cpu_records": 0,
+    "missing_gpu_records": 0,
+    "parse_failures": 0,
+    "slot": 2,
+    "source_iter": 37,
+    "key_findings": {
+      "iter37_save_next_df_slot_saved": {
+        "cpu_sum": 7.476015607589649e-7,
+        "gpu_sum": 5.190241147544162e-7,
+        "cpu_l2": 5.398776610785985e-8,
+        "gpu_l2": 4.111762486551535e-8,
+        "cpu_wsum": 7.497543445179927e-4,
+        "gpu_wsum": 3.086326110940608e-4,
+        "cpu_first_value": 8.366626502720465e-9,
+        "gpu_first_value": 6.142336417269689e-9,
+        "interpretation": "The raw residual saved into slot 2 at source_iter=37 is already different on GPU."
+      },
+      "iter37_save_next_dv_slot_saved": {
+        "cpu_sum": 11574.353165333208,
+        "gpu_sum": 11574.353168282601,
+        "cpu_l2": 728.3855026607198,
+        "gpu_l2": 728.3855026655079,
+        "cpu_first_value": -54.37260509444205,
+        "gpu_first_value": -54.372605091281095,
+        "interpretation": "The large vin/dv seed saved with the slot is essentially unchanged compared with the residual-vector differences."
+      },
+      "iter38_history_previous_vout_residual": {
+        "cpu_sum": 6.45739931582756e-9,
+        "gpu_sum": 4.412913529993245e-7,
+        "cpu_l2": 1.987087544179613e-8,
+        "gpu_l2": 2.241992011567187e-8,
+        "cpu_wsum": 1.8755348547176085e-4,
+        "gpu_wsum": 5.954791256529596e-4,
+        "cpu_first_value": -1.907984881199809e-9,
+        "gpu_first_value": 2.2432899982050003e-9,
+        "cpu_max_idx": 1661,
+        "gpu_max_idx": 6,
+        "interpretation": "The current residual being subtracted at iter38 is also already different before slot normalization."
+      },
+      "iter38_history_pre_norm_df_slot": {
+        "cpu_sum": -7.411441614431377e-7,
+        "gpu_sum": -7.773276175509159e-8,
+        "cpu_l2": 6.444854947441839e-8,
+        "gpu_l2": 2.861101333849934e-8,
+        "cpu_wsum": -5.622008590462324e-4,
+        "gpu_wsum": 2.868465145588995e-4,
+        "cpu_first_value": -1.0274611383920274e-8,
+        "gpu_first_value": -3.899046419064689e-9,
+        "interpretation": "The subtraction df(:,slot)=vout-df_old produces a different pre-normalized column; the later norm only rescales this already-divergent vector."
+      },
+      "iter38_history_post_norm_df_slot": {
+        "cpu_sum": -11.499780328451292,
+        "gpu_sum": -2.716882510781011,
+        "cpu_l2": 0.9999999999999984,
+        "gpu_l2": 1.0000000000000004,
+        "cpu_wsum": -8723.250773384558,
+        "gpu_wsum": 10025.737682381025,
+        "cpu_normi": 15516253.013528733,
+        "gpu_normi": 34951575.750530504,
+        "interpretation": "Both post-normalized columns have unit norm; the orientation/shape difference is inherited from pre-norm residual arithmetic, not from normalization magnitude itself."
+      }
+    }
+  },
+  "physics_interpretation": {
+    "excluded": [
+      "history-source iteration mismatch for slot 2",
+      "vin/dv save boundary as the dominant source of slot-2 divergence",
+      "normalization magnitude as the primary upstream owner",
+      "small beta-matrix inversion as the primary upstream owner"
+    ],
+    "remaining_owner": "The slot-2 history column divergence is already present in the small residual vectors: the raw residual saved at iter37 and the current residual vout at iter38 differ before the Broyden history subtraction and normalization. The large state vector vin/dv is close, so the next owner is upstream production of the Broyden residual vout/brout-brin around iterations 37-38.",
+    "next_target": "Trace compact brout/brin/vout residual producer fingerprints immediately before gpu_broyden_update for iterations 37-38, with the same slot-2 lineage context, and compare against CPU host brout/brin."
+  },
+  "publication_status": "HFB-108 remains blocked. HFB-388 is diagnostic evidence only and does not promote the Cr50 D1S icou=-4 path."
+}

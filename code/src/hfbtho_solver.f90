@@ -207,6 +207,11 @@ Module HFBTHO_solver
   Integer(ipr), Save :: hfb387_cpu_df_pair_trace_end = 40
   Integer(ipr), Save :: hfb387_cpu_df_pair_trace_row = 2
   Integer(ipr), Save :: hfb387_cpu_df_pair_trace_col = 6
+  Logical, Save :: hfb388_cpu_slot_lineage_initialized = .False.
+  Logical, Save :: hfb388_cpu_slot_lineage_enabled = .False.
+  Integer(ipr), Save :: hfb388_cpu_slot_lineage_start = 37
+  Integer(ipr), Save :: hfb388_cpu_slot_lineage_end = 38
+  Integer(ipr), Save :: hfb388_cpu_slot_lineage_slot = 2
 
 Contains
   !=======================================================================
@@ -17156,6 +17161,7 @@ Contains
 		    Integer(ipr) :: hfb385_gamma_history
 		    Integer(ipr) :: hfb386_beta_history
 		    Integer(ipr) :: hfb387_df_row, hfb387_df_col
+		    Integer(ipr) :: hfb388_slot
 		    Integer(ipr), Allocatable, Save :: iwork(:), history_source_iter(:)
 		    Real(pr), Allocatable, Save  :: beta(:,:),work(:)
 		    Real(pr), Allocatable, Save  :: df(:,:),dv(:,:),curv(:)
@@ -17170,6 +17176,7 @@ Contains
 		    Real(pr) :: DNRM2,DDOT
 		    Logical :: trace_history, hfb348_trace, hfb348_history_trace, hfb373_fixed_trace, hfb383_history_trace
 		    Logical :: hfb384_lineage_trace, hfb385_gamma_trace, hfb386_beta_trace, hfb387_df_pair_trace
+		    Logical :: hfb388_slot_lineage_trace
 
     sf=-1.0_pr; Call DAXPY(N,sf,vin,1,vout,1)
     si=Maxval(Abs(vout))
@@ -17201,6 +17208,8 @@ Contains
 		    hfb387_df_pair_trace = hfb387_broyden_df_pair_trace_active(iter)
 		    hfb387_df_row = hfb387_broyden_df_pair_trace_row_index()
 		    hfb387_df_col = hfb387_broyden_df_pair_trace_col_index()
+		    hfb388_slot_lineage_trace = hfb388_broyden_slot_lineage_active(iter)
+		    hfb388_slot = hfb388_broyden_slot_lineage_slot_index()
 		    hfb373_fixed_residual = 0.0_pr
 	    hfb373_fixed_brin_pre = 0.0_pr
 	    hfb373_fixed_brout_pre = 0.0_pr
@@ -17258,6 +17267,20 @@ Contains
 	            Call hfb373_cpu_broyden_fixed_lane_record(iter, N, 'history_previous', hfb373_fixed_idx, &
 	            iter_used, ipos, inext, si, normi, curvature, '-', hfb373_fixed_brout_pre, hfb373_fixed_brin_pre, &
 	            hfb373_fixed_residual, vin(hfb373_fixed_idx), df(hfb373_fixed_idx,ipos), dv(hfb373_fixed_idx,ipos), 0.0_pr)
+	       If(hfb388_slot_lineage_trace .And. ipos == hfb388_slot) Then
+	          Call hfb388_broyden_slot_lineage_report(iter, 'history_previous', 'df_slot_old', N, M, &
+	               iter_used, ipos, inext, hfb388_slot, Merge(history_source_iter(hfb388_slot), -1_ipr, &
+	               Allocated(history_source_iter)), si, normi, df(1:N,ipos))
+	          Call hfb388_broyden_slot_lineage_report(iter, 'history_previous', 'dv_slot_old', N, M, &
+	               iter_used, ipos, inext, hfb388_slot, Merge(history_source_iter(hfb388_slot), -1_ipr, &
+	               Allocated(history_source_iter)), si, normi, dv(1:N,ipos))
+	          Call hfb388_broyden_slot_lineage_report(iter, 'history_previous', 'vout_residual', N, M, &
+	               iter_used, ipos, inext, hfb388_slot, Merge(history_source_iter(hfb388_slot), -1_ipr, &
+	               Allocated(history_source_iter)), si, normi, vout)
+	          Call hfb388_broyden_slot_lineage_report(iter, 'history_previous', 'vin_pre', N, M, &
+	               iter_used, ipos, inext, hfb388_slot, Merge(history_source_iter(hfb388_slot), -1_ipr, &
+	               Allocated(history_source_iter)), si, normi, vin)
+	       End If
 	       df(:,ipos)=vout(:)-df(:,ipos); dv(:,ipos)=vin(:)-dv(:,ipos)
 	       If(hfb348_history_trace) Call hfb348_broyden_point_trace_cpu(iter, 'history_pre_norm', N, M, iter_used, ipos, inext, &
 	            si, normi, curvature, '-', vout, vin, df(1:N,ipos), dv(1:N,ipos))
@@ -17265,6 +17288,14 @@ Contains
 	            Call hfb373_cpu_broyden_fixed_lane_record(iter, N, 'history_pre_norm', hfb373_fixed_idx, &
 	            iter_used, ipos, inext, si, normi, curvature, '-', hfb373_fixed_brout_pre, hfb373_fixed_brin_pre, &
 	            hfb373_fixed_residual, vin(hfb373_fixed_idx), df(hfb373_fixed_idx,ipos), dv(hfb373_fixed_idx,ipos), 0.0_pr)
+	       If(hfb388_slot_lineage_trace .And. ipos == hfb388_slot) Then
+	          Call hfb388_broyden_slot_lineage_report(iter, 'history_pre_norm', 'df_slot_pre_norm', N, M, &
+	               iter_used, ipos, inext, hfb388_slot, Merge(history_source_iter(hfb388_slot), -1_ipr, &
+	               Allocated(history_source_iter)), si, normi, df(1:N,ipos))
+	          Call hfb388_broyden_slot_lineage_report(iter, 'history_pre_norm', 'dv_slot_pre_norm', N, M, &
+	               iter_used, ipos, inext, hfb388_slot, Merge(history_source_iter(hfb388_slot), -1_ipr, &
+	               Allocated(history_source_iter)), si, normi, dv(1:N,ipos))
+	       End If
        If(trace_history) Then
           Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_pre_norm', 'df_ipos_pre_norm', df(1:N,ipos))
           Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_pre_norm', 'dv_ipos_pre_norm', dv(1:N,ipos))
@@ -17278,6 +17309,14 @@ Contains
 	            Call hfb373_cpu_broyden_fixed_lane_record(iter, N, 'history_post_norm', hfb373_fixed_idx, &
 	            iter_used, ipos, inext, si, normi, curvature, '-', hfb373_fixed_brout_pre, hfb373_fixed_brin_pre, &
 	            hfb373_fixed_residual, vin(hfb373_fixed_idx), df(hfb373_fixed_idx,ipos), dv(hfb373_fixed_idx,ipos), 0.0_pr)
+	       If(hfb388_slot_lineage_trace .And. ipos == hfb388_slot) Then
+	          Call hfb388_broyden_slot_lineage_report(iter, 'history_post_norm', 'df_slot_post_norm', N, M, &
+	               iter_used, ipos, inext, hfb388_slot, Merge(history_source_iter(hfb388_slot), -1_ipr, &
+	               Allocated(history_source_iter)), si, normi, df(1:N,ipos))
+	          Call hfb388_broyden_slot_lineage_report(iter, 'history_post_norm', 'dv_slot_post_norm', N, M, &
+	               iter_used, ipos, inext, hfb388_slot, Merge(history_source_iter(hfb388_slot), -1_ipr, &
+	               Allocated(history_source_iter)), si, normi, dv(1:N,ipos))
+	       End If
        If(trace_history) Then
           Call read_wel_broyden_trace_scalar_report(iter, 'cpu', 'history_update', &
                N, M, iter_used, ipos, inext, si, normi, curvature, '-')
@@ -17394,6 +17433,14 @@ Contains
 	    Call DCOPY(N,vout,1,df(1,inext),1)
 	    Call DCOPY(N,vin,1,dv(1,inext),1)
 	    If(Allocated(history_source_iter)) history_source_iter(inext) = iter
+	    If(hfb388_slot_lineage_trace .And. inext == hfb388_slot) Then
+	       Call hfb388_broyden_slot_lineage_report(iter, 'save_next', 'df_slot_saved', N, M, &
+	            iter_used, ipos, inext, hfb388_slot, Merge(history_source_iter(hfb388_slot), -1_ipr, &
+	            Allocated(history_source_iter)), si, normi, df(1:N,inext))
+	       Call hfb388_broyden_slot_lineage_report(iter, 'save_next', 'dv_slot_saved', N, M, &
+	            iter_used, ipos, inext, hfb388_slot, Merge(history_source_iter(hfb388_slot), -1_ipr, &
+	            Allocated(history_source_iter)), si, normi, dv(1:N,inext))
+	    End If
 	    If(hfb384_lineage_trace .And. hfb384_lineage_idx > 0) &
 	         Call hfb384_broyden_history_lineage_report(iter, 'save_next', N, M, iter_used, ipos, inext, inext, &
 	         Merge(history_source_iter(inext), -1_ipr, Allocated(history_source_iter)), hfb384_lineage_idx, &
@@ -18192,6 +18239,112 @@ Contains
 		            'max_product_idx=', imax, 'trace_gate=', 'HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE'
 		    End Do
 		  End Subroutine hfb387_broyden_df_pair_trace_report
+		  !=======================================================================
+		  !> Default-off HFB-388 Broyden slot save/update lineage trace.
+		  !>
+		  !> This emits compact vector fingerprints for one history slot at the
+		  !> raw save boundary and at previous/pre-norm/post-norm update stages.
+		  !=======================================================================
+		  Subroutine hfb388_broyden_slot_lineage_init()
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr) :: env_status, env_length
+		    Character(Len=32) :: env_value
+
+		    If(hfb388_cpu_slot_lineage_initialized) Return
+
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Then
+		       env_value = Adjustl(env_value)
+		       hfb388_cpu_slot_lineage_enabled = env_value(1:1) == '1' .Or. env_value(1:1) == 'T' .Or. &
+		            env_value(1:1) == 't' .Or. env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+		    End If
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE_START', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93880) hfb388_cpu_slot_lineage_start
+93880 Continue
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE_END', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93881) hfb388_cpu_slot_lineage_end
+93881 Continue
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE_SLOT', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93882) hfb388_cpu_slot_lineage_slot
+93882 Continue
+		    If(hfb388_cpu_slot_lineage_end < hfb388_cpu_slot_lineage_start) &
+		         hfb388_cpu_slot_lineage_end = hfb388_cpu_slot_lineage_start
+		    If(hfb388_cpu_slot_lineage_slot < 1) hfb388_cpu_slot_lineage_slot = 1
+		    hfb388_cpu_slot_lineage_initialized = .True.
+		  End Subroutine hfb388_broyden_slot_lineage_init
+		  !=======================================================================
+		  Logical Function hfb388_broyden_slot_lineage_active(iteration)
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr), Intent(In) :: iteration
+
+		    Call hfb388_broyden_slot_lineage_init()
+		    hfb388_broyden_slot_lineage_active = hfb388_cpu_slot_lineage_enabled .And. &
+		         iteration >= hfb388_cpu_slot_lineage_start .And. iteration <= hfb388_cpu_slot_lineage_end
+		  End Function hfb388_broyden_slot_lineage_active
+		  !=======================================================================
+		  Integer(ipr) Function hfb388_broyden_slot_lineage_slot_index()
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Call hfb388_broyden_slot_lineage_init()
+		    hfb388_broyden_slot_lineage_slot_index = hfb388_cpu_slot_lineage_slot
+		  End Function hfb388_broyden_slot_lineage_slot_index
+		  !=======================================================================
+		  Subroutine hfb388_broyden_slot_lineage_report(iteration, stage, label, n, m, iter_used, ipos, inext, &
+		       slot_idx, source_iter, si, normi, vals)
+		    Use HFBTHO_utilities, Only: pr, ipr
+		    Use HFBTHO, Only: lout, lfile
+
+		    Integer(ipr), Intent(In) :: iteration, n, m, iter_used, ipos, inext, slot_idx, source_iter
+		    Character(Len=*), Intent(In) :: stage, label
+		    Real(pr), Intent(In) :: si, normi, vals(:)
+		    Integer(ipr) :: i, imax, iw, nlocal
+		    Real(pr) :: val_abs, vals_sum, vals_l2, vals_wsum, vals_max_abs, vals_max_value, vals_first
+
+		    If(.Not. hfb388_cpu_slot_lineage_enabled) Return
+
+		    nlocal = Min(n, Size(vals))
+		    If(nlocal <= 0) Return
+		    vals_sum = 0.0_pr
+		    vals_l2 = 0.0_pr
+		    vals_wsum = 0.0_pr
+		    vals_max_abs = -1.0_pr
+		    vals_max_value = 0.0_pr
+		    vals_first = vals(1)
+		    imax = 1
+		    Do i=1,nlocal
+		       vals_sum = vals_sum + vals(i)
+		       vals_l2 = vals_l2 + vals(i) * vals(i)
+		       vals_wsum = vals_wsum + vals(i) * Real(i, Kind=pr)
+		       val_abs = Abs(vals(i))
+		       If(val_abs > vals_max_abs) Then
+		          vals_max_abs = val_abs
+		          vals_max_value = vals(i)
+		          imax = i
+		       End If
+		    End Do
+		    vals_l2 = Sqrt(vals_l2)
+
+		    Do iw=lout,lfile
+		       Write(iw,'(a,1x,a,a,1x,a,a,1x,8(a,i0,1x),a,a,1x,8(a,es24.16,1x),a,i0,1x,a,a)') &
+		            '[HFB388_BROYDEN_SLOT_VECTOR]', 'stage=', Trim(stage), 'label=', Trim(label), &
+		            'iter=', iteration, 'n=', nlocal, 'm=', m, 'iter_used=', iter_used, &
+		            'ipos=', ipos, 'inext=', inext, 'slot=', slot_idx, 'source_iter=', source_iter, &
+		            'source=', 'cpu', 'si=', si, 'normi=', normi, 'sum=', vals_sum, &
+		            'l2=', vals_l2, 'wsum=', vals_wsum, 'max_abs=', vals_max_abs, &
+		            'max_value=', vals_max_value, 'first_value=', vals_first, 'idx=', imax, &
+		            'trace_gate=', 'HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE'
+		    End Do
+		  End Subroutine hfb388_broyden_slot_lineage_report
 		  !=======================================================================
 		  !> Default-off HFB-348 Broyden entry/history point trace.
   !>

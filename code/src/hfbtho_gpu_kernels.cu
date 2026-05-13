@@ -2535,6 +2535,13 @@ static int hfb387_broyden_df_pair_trace_row = 2;
 static int hfb387_broyden_df_pair_trace_col = 6;
 static double* d_hfb387_broyden_df_pair_stats = NULL;
 static int* d_hfb387_broyden_df_pair_idx = NULL;
+static int hfb388_broyden_slot_lineage_initialized = 0;
+static int hfb388_broyden_slot_lineage_enabled = 0;
+static int hfb388_broyden_slot_lineage_start = 37;
+static int hfb388_broyden_slot_lineage_end = 38;
+static int hfb388_broyden_slot_lineage_slot = 2;
+static double* d_hfb388_broyden_slot_stats = NULL;
+static int* d_hfb388_broyden_slot_idx = NULL;
 
 __global__ void k_hfb381_broyden_si_shadow(const double* vals, int n,
                                            double* stats, int* idx_out) {
@@ -2619,6 +2626,41 @@ __global__ void k_hfb387_broyden_df_pair_stats(const double* df_row,
     stats[11] = sqrt(l2_col);
     stats[12] = wsum_row;
     stats[13] = wsum_col;
+    idx_out[0] = max_idx;
+}
+
+__global__ void k_hfb388_broyden_slot_vector_stats(const double* vals, int n,
+                                                   double* stats,
+                                                   int* idx_out) {
+    if (blockIdx.x != 0 || threadIdx.x != 0) return;
+
+    double sum = 0.0;
+    double l2 = 0.0;
+    double wsum = 0.0;
+    double max_abs = -1.0;
+    double max_value = 0.0;
+    double first_value = (n > 0) ? vals[0] : 0.0;
+    int max_idx = 0;
+
+    for (int i = 0; i < n; ++i) {
+        double value = vals[i];
+        double abs_value = fabs(value);
+        sum += value;
+        l2 += value * value;
+        wsum += value * (double)(i + 1);
+        if (abs_value > max_abs) {
+            max_abs = abs_value;
+            max_value = value;
+            max_idx = i + 1;
+        }
+    }
+
+    stats[0] = sum;
+    stats[1] = sqrt(l2);
+    stats[2] = wsum;
+    stats[3] = max_abs;
+    stats[4] = max_value;
+    stats[5] = first_value;
     idx_out[0] = max_idx;
 }
 
@@ -3046,6 +3088,94 @@ static void hfb387_broyden_df_pair_trace_print(int iter, int n, int m,
            stats[2], stats[3], stats[4], stats[5], stats[6], stats[7],
            stats[8], stats[9], stats[10], stats[11], stats[12], stats[13],
            max_idx);
+    fflush(stdout);
+}
+
+static void hfb388_broyden_slot_lineage_init() {
+    if (hfb388_broyden_slot_lineage_initialized) return;
+    hfb388_broyden_slot_lineage_enabled =
+        read_wel_broyden_trace_env_true("HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE");
+    hfb388_broyden_slot_lineage_start =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE_START", 37);
+    hfb388_broyden_slot_lineage_end =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE_END", 38);
+    hfb388_broyden_slot_lineage_slot =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE_SLOT", 2);
+    if (hfb388_broyden_slot_lineage_end < hfb388_broyden_slot_lineage_start) {
+        hfb388_broyden_slot_lineage_end = hfb388_broyden_slot_lineage_start;
+    }
+    if (hfb388_broyden_slot_lineage_slot < 1) hfb388_broyden_slot_lineage_slot = 1;
+    hfb388_broyden_slot_lineage_initialized = 1;
+}
+
+static int hfb388_broyden_slot_lineage_enabled_for_iter(int iter) {
+    hfb388_broyden_slot_lineage_init();
+    return hfb388_broyden_slot_lineage_enabled &&
+           iter >= hfb388_broyden_slot_lineage_start &&
+           iter <= hfb388_broyden_slot_lineage_end;
+}
+
+static int hfb388_broyden_slot_lineage_slot_index() {
+    hfb388_broyden_slot_lineage_init();
+    return hfb388_broyden_slot_lineage_slot;
+}
+
+static void hfb388_broyden_slot_lineage_print(int iter, const char* stage,
+                                              const char* label, int n,
+                                              int m, int iter_used, int ipos,
+                                              int inext, int slot0,
+                                              int source_iter, double si,
+                                              double normi,
+                                              const double* d_vals) {
+    if (n <= 0 || d_vals == NULL) return;
+    if (d_hfb388_broyden_slot_stats == NULL) {
+        if (cudaMalloc((void**)&d_hfb388_broyden_slot_stats,
+                       6 * sizeof(double)) != cudaSuccess) {
+            printf("[HFB388_BROYDEN_SLOT_STATUS] iter=%d status=stats_allocation_failed trace_gate=HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE\n",
+                   iter);
+            fflush(stdout);
+            return;
+        }
+    }
+    if (d_hfb388_broyden_slot_idx == NULL) {
+        if (cudaMalloc((void**)&d_hfb388_broyden_slot_idx,
+                       sizeof(int)) != cudaSuccess) {
+            printf("[HFB388_BROYDEN_SLOT_STATUS] iter=%d status=idx_allocation_failed trace_gate=HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE\n",
+                   iter);
+            fflush(stdout);
+            return;
+        }
+    }
+
+    k_hfb388_broyden_slot_vector_stats<<<1, 1>>>(d_vals, n,
+                                                 d_hfb388_broyden_slot_stats,
+                                                 d_hfb388_broyden_slot_idx);
+    cudaError_t launch_status = cudaGetLastError();
+    if (launch_status != cudaSuccess) {
+        printf("[HFB388_BROYDEN_SLOT_STATUS] iter=%d status=launch_failed cuda_status=%d trace_gate=HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE\n",
+               iter, (int)launch_status);
+        fflush(stdout);
+        return;
+    }
+
+    double stats[6] = {0.0};
+    int max_idx = 0;
+    cudaError_t stats_status = cudaMemcpy(stats, d_hfb388_broyden_slot_stats,
+                                          6 * sizeof(double),
+                                          cudaMemcpyDeviceToHost);
+    cudaError_t idx_status = cudaMemcpy(&max_idx, d_hfb388_broyden_slot_idx,
+                                        sizeof(int), cudaMemcpyDeviceToHost);
+    if (stats_status != cudaSuccess || idx_status != cudaSuccess) {
+        printf("[HFB388_BROYDEN_SLOT_STATUS] iter=%d status=copy_failed stats_status=%d idx_status=%d trace_gate=HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE\n",
+               iter, (int)stats_status, (int)idx_status);
+        fflush(stdout);
+        return;
+    }
+
+    printf("[HFB388_BROYDEN_SLOT_VECTOR] stage=%s label=%s iter=%d n=%d m=%d iter_used=%d ipos=%d inext=%d slot=%d source_iter=%d source=gpu si=% .16e normi=% .16e sum=% .16e l2=% .16e wsum=% .16e max_abs=% .16e max_value=% .16e first_value=% .16e idx=%d trace_gate=HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE\n",
+           stage, label, iter, n, m, iter_used, ipos + 1, inext + 1,
+           slot0 + 1, source_iter, si, normi, stats[0], stats[1],
+           stats[2], stats[3], stats[4], stats[5], max_idx);
     fflush(stdout);
 }
 
@@ -3766,6 +3896,8 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     int hfb387_df_pair_trace = hfb387_broyden_df_pair_trace_enabled_for_iter(iter);
     int hfb387_df_pair_row = hfb387_broyden_df_pair_trace_row_index();
     int hfb387_df_pair_col = hfb387_broyden_df_pair_trace_col_index();
+    int hfb388_slot_lineage_trace = hfb388_broyden_slot_lineage_enabled_for_iter(iter);
+    int hfb388_slot = hfb388_broyden_slot_lineage_slot_index();
 
     hfb101_broyden_last_valid = 0;
     hfb101_broyden_last_iter = iter;
@@ -3941,6 +4073,26 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                         hfb101_broyden_device_value(d_dv_col, hfb373_fixed_idx0),
                                         0.0);
         }
+        if (hfb388_slot_lineage_trace && hfb388_slot == ipos + 1) {
+            int source_iter = (h_broyden_history_source_iter != NULL) ?
+                h_broyden_history_source_iter[ipos] : -1;
+            hfb388_broyden_slot_lineage_print(iter, "history_previous",
+                                              "df_slot_old", n, m, iter_used,
+                                              ipos, inext, ipos, source_iter,
+                                              *si, normi_print, d_df_col);
+            hfb388_broyden_slot_lineage_print(iter, "history_previous",
+                                              "dv_slot_old", n, m, iter_used,
+                                              ipos, inext, ipos, source_iter,
+                                              *si, normi_print, d_dv_col);
+            hfb388_broyden_slot_lineage_print(iter, "history_previous",
+                                              "vout_residual", n, m, iter_used,
+                                              ipos, inext, ipos, source_iter,
+                                              *si, normi_print, d_vout);
+            hfb388_broyden_slot_lineage_print(iter, "history_previous",
+                                              "vin_pre", n, m, iter_used,
+                                              ipos, inext, ipos, source_iter,
+                                              *si, normi_print, d_vin);
+        }
         if (hfb348_history_trace) {
             hfb348_broyden_point_trace_stage(iter, "history_previous", n, m, iter_used, ipos, inext,
                                              max_idx, *si, normi_print, curvature_print, '-',
@@ -3972,6 +4124,20 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                         hfb101_broyden_device_value(d_df_col, hfb373_fixed_idx0),
                                         hfb101_broyden_device_value(d_dv_col, hfb373_fixed_idx0),
                                         0.0);
+        }
+        if (hfb388_slot_lineage_trace && hfb388_slot == ipos + 1) {
+            int source_iter = (h_broyden_history_source_iter != NULL) ?
+                h_broyden_history_source_iter[ipos] : -1;
+            hfb388_broyden_slot_lineage_print(iter, "history_pre_norm",
+                                              "df_slot_pre_norm", n, m,
+                                              iter_used, ipos, inext, ipos,
+                                              source_iter, *si, normi_print,
+                                              d_df_col);
+            hfb388_broyden_slot_lineage_print(iter, "history_pre_norm",
+                                              "dv_slot_pre_norm", n, m,
+                                              iter_used, ipos, inext, ipos,
+                                              source_iter, *si, normi_print,
+                                              d_dv_col);
         }
         if (hfb348_history_trace) {
             hfb348_broyden_point_trace_stage(iter, "history_pre_norm", n, m, iter_used, ipos, inext,
@@ -4040,6 +4206,20 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                         hfb101_broyden_device_value(d_df_col, hfb373_fixed_idx0),
                                         hfb101_broyden_device_value(d_dv_col, hfb373_fixed_idx0),
                                         0.0);
+        }
+        if (hfb388_slot_lineage_trace && hfb388_slot == ipos + 1) {
+            int source_iter = (h_broyden_history_source_iter != NULL) ?
+                h_broyden_history_source_iter[ipos] : -1;
+            hfb388_broyden_slot_lineage_print(iter, "history_post_norm",
+                                              "df_slot_post_norm", n, m,
+                                              iter_used, ipos, inext, ipos,
+                                              source_iter, *si, normi_print,
+                                              d_df_col);
+            hfb388_broyden_slot_lineage_print(iter, "history_post_norm",
+                                              "dv_slot_post_norm", n, m,
+                                              iter_used, ipos, inext, ipos,
+                                              source_iter, *si, normi_print,
+                                              d_dv_col);
         }
         if (hfb348_history_trace) {
             hfb348_broyden_point_trace_stage(iter, "history_post_norm", n, m, iter_used, ipos, inext,
@@ -4305,6 +4485,18 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     cstat = cublasDcopy(cublasH, n, d_vin, 1, d_dv_next, 1);
     if (h_broyden_history_source_iter != NULL) {
         h_broyden_history_source_iter[inext] = iter;
+    }
+    if (hfb388_slot_lineage_trace && hfb388_slot == inext + 1) {
+        int source_iter = (h_broyden_history_source_iter != NULL) ?
+            h_broyden_history_source_iter[inext] : -1;
+        hfb388_broyden_slot_lineage_print(iter, "save_next",
+                                          "df_slot_saved", n, m, iter_used,
+                                          ipos, inext, inext, source_iter,
+                                          *si, normi_print, d_df_next);
+        hfb388_broyden_slot_lineage_print(iter, "save_next",
+                                          "dv_slot_saved", n, m, iter_used,
+                                          ipos, inext, inext, source_iter,
+                                          *si, normi_print, d_dv_next);
     }
     if (hfb384_history_lineage_trace) {
         double df_saved = hfb101_broyden_device_value(d_df_next,

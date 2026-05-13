@@ -619,13 +619,40 @@ save/update lineage for normalized history slot 2 around source_iter `37`, not
 normalization magnitude, source-index bookkeeping, a localized product spike, or
 small-matrix inversion.
 
+HFB-388 adds compact Broyden history-slot save/update telemetry:
+`HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE(_START|_END|_SLOT)`. It records
+vector fingerprints for one slot at `save_next`, `history_previous`,
+`history_pre_norm`, and `history_post_norm`, plus current `vout`/`vin` seed
+vectors for the update; the GPU path copies only `6` scalar stats plus one index
+per vector. The build passed in `60.07 s` with executable sha256
+`d49ef56bcc1a70caff833bd0707b7c87b68a6901bda5b6fe8f285290800219ad`. Policy
+tests pass (`27` tests), JSON policy validation passes, and `git diff --check`
+passes. The CPU slot-2 trace is solver-clean (`45` rows, `5.5 s` solver,
+`10` records). The first GPU attempt is solver-clean and low-transfer but stops
+at `38` rows before any slot-2 marker fires, so it is retained only as
+run-sensitivity evidence. The repeat GPU trace is solver-clean, sustained and
+low-transfer (`0.184/0.049 MiB`), row-sensitive (`65` rows, `20.2 s` solver),
+and emits `10` matching records. A no-HFB388 GPU control emits no HFB388 or
+fatal/error markers and remains low-transfer/sustained (`43` rows, `13.7 s`,
+`0.175/0.049 MiB`). The decisive localization is upstream of normalization:
+at iteration `37`, raw `df_slot_saved` already differs (CPU sum/l2/wsum/first
+`7.476e-07/5.399e-08/7.498e-04/8.367e-09`; GPU
+`5.190e-07/4.112e-08/3.086e-04/6.142e-09`), while `dv_slot_saved` is nearly
+identical at large-state scale. At iteration `38`, current `vout_residual`
+already differs before subtraction (CPU sum `6.457e-09`, wsum `1.876e-04`,
+first `-1.908e-09`, max lane `1661`; GPU sum `4.413e-07`, wsum `5.955e-04`,
+first `+2.243e-09`, max lane `6`). The pre-normalized slot then differs and
+normalization only rescales it to unit norm. Therefore the next owner is
+upstream Broyden residual production `vout=brout-brin` around iterations
+`37-38`, not `vin`/`dv` save, source-index bookkeeping, normalization,
+gamma summation, or beta inversion.
+
 Immediate next milestone:
 
-- HFB-387 moves the next target to history-slot-2 save/update lineage around
-  source_iter `37`: pre-norm and post-norm `df` fingerprints, residual `vout`
-  seed, and the previous-slot subtraction that forms
-  `df(:,ipos)=vout-df(:,ipos)`. Do not implement row relaxation, CPU residual
-  substitution, full residual-vector D2H, or an inversion-only repair.
+- HFB-388 moves the next target to compact `brout`/`brin`/`vout` residual
+  producer fingerprints immediately before `gpu_broyden_update` for iterations
+  `37-38`, using the same slot-2 context. Do not implement row relaxation, CPU
+  residual substitution, full residual-vector D2H, or an inversion-only repair.
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
   shadow and GPU pack match at lanes `1018/1334/1348/1661` to roundoff after a
   diagnostic-only device-field D2H sync; the earlier unsynced HFB-361 attempt is

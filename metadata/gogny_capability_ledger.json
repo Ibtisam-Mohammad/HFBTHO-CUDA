@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-387",
-  "updated_utc": "2026-05-13T13:05:00Z",
+  "latest_issue": "HFB-388",
+  "updated_utc": "2026-05-13T13:10:00Z",
+  "latest_hfb388_evidence": {
+    "metadata": "metadata/hfb388_broyden_slot_lineage_trace.json",
+    "classification": "HFB-388 adds compact Broyden history-slot save/update telemetry and localizes the slot-2 normalized-df divergence upstream of normalization, into the residual vectors saved at iter37 and subtracted at iter38.",
+    "summary": "HFB-388 adds HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE(_START|_END|_SLOT) in CPU broyden_min and GPU gpu_broyden_update, registered as audit telemetry. It emits compact vector fingerprints for one Broyden history slot at save_next, history_previous, history_pre_norm, and history_post_norm, plus current vout/vin seed vectors for the slot update; the GPU path uses a resident single-thread reduction and copies only 6 scalar stats plus one index per vector. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 60.07 s with executable sha256 d49ef56bcc1a70caff833bd0707b7c87b68a6901bda5b6fe8f285290800219ad and only known CUDA unused-variable warnings. Solver-env policy tests pass (27 tests), JSON policy validation passes, and git diff --check passes. The CPU slot-2 trace is solver-clean, 45 rows, 5.5 s solver, and emits 10 HFB388 records. The first GPU slot-2 attempt is solver-clean and low-transfer but stops at 38 rows before any slot-2 marker fires; this is retained as run-sensitivity evidence only. A repeat GPU trace is solver-clean, sustained and low-transfer (H2D/D2H 0.184/0.049 MiB), row-rejected/run-sensitive (65 rows, 20.2 s solver), and emits 10 matching HFB388 records. The no-HFB388 GPU control emits no HFB388 or fatal/error markers and remains low-transfer/sustained (43 rows, 13.7 s solver, H2D/D2H 0.175/0.049 MiB). The decisive result is that slot-2 source_iter=37 divergence is present before normalization: iter37 raw df_slot_saved CPU sum/l2/wsum/first = 7.476e-07/5.399e-08/7.498e-04/8.367e-09 versus GPU 5.190e-07/4.112e-08/3.086e-04/6.142e-09, while dv_slot_saved is essentially identical at the large-state scale. At iter38, vout_residual already differs before subtraction (CPU sum 6.457e-09, wsum 1.876e-04, first -1.908e-09, max_idx 1661; GPU sum 4.413e-07, wsum 5.955e-04, first +2.243e-09, max_idx 6). The pre-normalized df_slot then differs (CPU l2 6.445e-08, wsum -5.622e-04; GPU l2 2.861e-08, wsum +2.868e-04), and normalization only rescales it to unit norm. Therefore the next owner is upstream production of the Broyden residual vout=brout-brin around iterations 37-38, not vin/dv save, source-index bookkeeping, normalization magnitude, gamma summation, or beta inversion. HFB-108 remains blocked."
+  },
   "latest_hfb387_evidence": {
     "metadata": "metadata/hfb387_broyden_df_pair_trace.json",
     "classification": "HFB-387 adds compact selected-pair normalized-df overlap telemetry and shows the HFB-386 row2/col6 sign-flipped beta overlap is caused primarily by a global sign/orientation flip in history column 2, not by norm drift or history-source indexing.",
