@@ -146,6 +146,12 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_wdcori
         End Subroutine gpu_seed_wdcori_from_gauss
 
+        Function gpu_seed_geometry_cache_last_copy_bytes() &
+             Bind(C, Name="gpu_seed_geometry_cache_last_copy_bytes") Result(copy_bytes)
+            Use Iso_C_Binding
+            Integer(C_Long_Long) :: copy_bytes
+        End Function gpu_seed_geometry_cache_last_copy_bytes
+
         Subroutine gpu_seed_ws_fields_from_gauss(ngh, ngl, bz, bp, h_xh, h_xl, &
              amas, hqc, amu, v0ws, akv, r0, b2_0, b3_0, b4_0, hb0n, hb0p, &
              npr_n, npr_p, h_r0v, h_av, h_vso, h_rso, h_aso, &

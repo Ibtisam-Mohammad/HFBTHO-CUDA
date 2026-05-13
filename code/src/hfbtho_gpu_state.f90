@@ -11,6 +11,7 @@ Module HFBTHO_GPU_State
        gpu_copy_integers_h2d, gpu_zero_matrix, gpu_zero_integers, gpu_scatter_thermal_qp_stage, &
        gpu_seed_mesh_arrays_from_gauss_c => gpu_seed_mesh_arrays_from_gauss, &
        gpu_seed_wdcori_from_gauss_c => gpu_seed_wdcori_from_gauss, &
+       gpu_seed_geometry_cache_last_copy_bytes_c => gpu_seed_geometry_cache_last_copy_bytes, &
        gpu_seed_ws_fields_from_gauss_c => gpu_seed_ws_fields_from_gauss, &
        gpu_seed_pack_geometry_ho_from_basis_c => gpu_seed_pack_geometry_ho_from_basis, &
        gpu_seed_pack_geometry_ho_from_nodes_c => gpu_seed_pack_geometry_ho_from_nodes, &
@@ -1203,20 +1204,19 @@ Contains
 
     Call gpu_transfer_audit_begin(audit_t0)
     If(use_device_basis) Then
-       seed_bytes = Int(Size(h_xh) + Size(h_wh) + Size(h_xl) + Size(h_wl), i8) * 8_i8
        Call gpu_seed_pack_geometry_ho_from_nodes_device_basis_c(ngh, ngl, ntx, bz, bp, &
             h_xh, h_wh, h_xl, h_wl, d_basis_nz, d_basis_nr, d_basis_nl, &
             d_QHLA_persist, d_FI2D_persist, d_FI1Z_persist, d_FI1R_persist, d_y_opt_persist)
+       seed_bytes = Int(gpu_seed_geometry_cache_last_copy_bytes_c(), i8)
     Else
        Allocate(c_nz(Size(h_nz)), c_nr(Size(h_nr)), c_nl(Size(h_nl)))
        c_nz = Int(h_nz, C_INT)
        c_nr = Int(h_nr, C_INT)
        c_nl = Int(h_nl, C_INT)
-       seed_bytes = Int(Size(h_xh) + Size(h_wh) + Size(h_xl) + Size(h_wl), i8) * 8_i8 + &
-            Int(Size(c_nz) + Size(c_nr) + Size(c_nl), i8) * 4_i8
        Call gpu_seed_pack_geometry_ho_from_nodes_c(ngh, ngl, ntx, bz, bp, &
             h_xh, h_wh, h_xl, h_wl, c_nz, c_nr, c_nl, &
             d_QHLA_persist, d_FI2D_persist, d_FI1Z_persist, d_FI1R_persist, d_y_opt_persist)
+       seed_bytes = Int(gpu_seed_geometry_cache_last_copy_bytes_c(), i8)
        Deallocate(c_nz, c_nr, c_nl)
     End If
     Call gpu_transfer_audit_end('state.pack_geometry_ho_nodes_seed', 'H2D', seed_bytes, audit_t0)
@@ -1257,9 +1257,9 @@ Contains
     Call gpu_state_ensure_capacity(c_nghl)
     If(wdcori_ready) Return
 
-    seed_bytes = Int(ngh + ngl, i8) * 8_i8
     Call gpu_transfer_audit_begin(audit_t0)
     Call gpu_seed_wdcori_from_gauss_c(ngh, ngl, bz, bp, h_wh, h_wl, d_wdcori_persist)
+    seed_bytes = Int(gpu_seed_geometry_cache_last_copy_bytes_c(), i8)
     Call gpu_transfer_audit_end('state.wdcori_gauss_seed', 'H2D', seed_bytes, audit_t0)
     wdcori_ready = .True.
   End Subroutine gpu_state_seed_wdcori_from_gauss
@@ -1326,11 +1326,11 @@ Contains
     Call gpu_state_ensure_capacity(c_nghl)
     If(mesh_ready) Return
 
-    seed_bytes = Int(2 * (ngh + ngl), i8) * 8_i8
     Call gpu_transfer_audit_begin(audit_t0)
     Call gpu_seed_mesh_arrays_from_gauss_c(ngh, ngl, bz, bp, h_xh, h_wh, h_xl, h_wl, &
          d_wdcori_persist, d_wdcor_persist, d_fh_persist, d_fl_persist, &
          d_extfield0_persist, d_extfield1_persist)
+    seed_bytes = Int(gpu_seed_geometry_cache_last_copy_bytes_c(), i8)
     Call gpu_transfer_audit_end('state.gauss_mesh_seed', 'H2D', seed_bytes, audit_t0)
 
     wdcori_ready = .True.
@@ -1357,7 +1357,6 @@ Contains
     c_nghl = ngh * ngl
     Call gpu_state_ensure_capacity(c_nghl)
 
-    seed_bytes = Int(ngh + ngl + 10, i8) * 8_i8
     Call gpu_transfer_audit_begin(audit_t0)
     Call gpu_seed_ws_fields_from_gauss_c(ngh, ngl, bz, bp, h_xh, h_xl, &
          amas, hqc, amu, v0ws, akv, r0, b2_0, b3_0, b4_0, hb0n, hb0p, &
@@ -1368,6 +1367,7 @@ Contains
          d_vhbn_persist, d_vhbp_persist, &
          d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
          d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
+    seed_bytes = Int(gpu_seed_geometry_cache_last_copy_bytes_c(), i8)
     Call gpu_transfer_audit_end('state.ws_field_seed', 'H2D', seed_bytes, audit_t0)
   End Subroutine gpu_state_seed_ws_fields_from_gauss
 

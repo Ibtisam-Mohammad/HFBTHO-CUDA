@@ -1,0 +1,132 @@
+{
+  "id": "HFB-448",
+  "title": "Reuse cached Gauss seed inputs across setup kernels",
+  "timestamp_utc": "2026-05-13T23:04:06Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "85122ba",
+  "classification": "accepted setup-transfer residency cleanup",
+  "claim": "The setup seed kernels now share the existing CUDA Gauss-node cache, so mesh and Woods-Saxon seed stages reuse resident xh/wh/xl/wl values after the pack-geometry seed has populated them.",
+  "non_claims": [
+    "No physics formula or convergence criterion is changed.",
+    "No median wall-time speedup is claimed.",
+    "The final large-case gamdel.brin_final_canonical D2H boundary is unchanged."
+  ],
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Added readiness tracking and actual-copy byte accounting for cached Gauss x/weight seed buffers; mesh, wdcori, Woods-Saxon, and HO node seed paths now reuse the cache."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Exposed gpu_seed_geometry_cache_last_copy_bytes to Fortran."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_state.f90",
+      "summary": "Changed setup seed transfer auditing to use actual CUDA cache-copy bytes instead of static worst-case seed sizes."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added a regression test requiring shared Gauss-cache use and actual-copy audit accounting."
+    }
+  ],
+  "validation": {
+    "build": {
+      "command": "make USE_GPU=1 hfbtho_gpu -B",
+      "status": "passed",
+      "notes": "Only known CUDA unused-variable warnings were observed."
+    },
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_default_path_regression.py",
+        "status": "passed",
+        "count": "9 tests"
+      },
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "status": "passed",
+        "count": "9 tests"
+      },
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "status": "passed",
+        "count": "62 tests"
+      }
+    ],
+    "fatal_marker_scan": {
+      "command": "rg -n \"GPU_PACK_GEOMETRY|CUDA error|CUDA Error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" audit_runs/hfb448_gauss_seed_cache_cr50_icou_p2_20260513T2258Z audit_runs/hfb448_gauss_seed_cache_zr100_20260513T2258Z audit_runs/hfb448_gauss_seed_cache_sn120_20260513T2258Z -S",
+      "status": "passed",
+      "notes": "No matches; rg exit code 1 means no fatal-marker lines were found."
+    }
+  },
+  "case_evidence": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb448_gauss_seed_cache_cr50_icou_p2_20260513T2258Z",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.8,
+      "energy": -441.141157,
+      "energy_diff_vs_hfb447": 0.0,
+      "rows": "26/26",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 83.3,
+      "gpu_max_mem_mib": 3234,
+      "h2d_mib": 0.005,
+      "previous_h2d_mib": 0.007,
+      "d2h_mib": 0.001,
+      "key_transfer_labels": {
+        "state.pack_geometry_ho_nodes_seed_mib": 0.001,
+        "state.gauss_mesh_seed_mib": 0.0,
+        "state.ws_field_seed_mib": 0.0
+      }
+    },
+    {
+      "case": "zr100_n20_gogny_nocoul",
+      "mode": "gpu-large-device-expect-audit",
+      "output_root": "audit_runs/hfb448_gauss_seed_cache_zr100_20260513T2258Z",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 204.6,
+      "energy": -1096.280225,
+      "energy_diff_vs_hfb447": 0.0,
+      "rows": "46/46",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 96.8,
+      "gpu_max_mem_mib": 5010,
+      "h2d_mib": 0.030,
+      "previous_h2d_mib": 0.033,
+      "d2h_mib": 2.154,
+      "key_transfer_labels": {
+        "state.pack_geometry_ho_nodes_seed_mib": 0.002,
+        "state.wdcori_gauss_seed_mib": 0.0,
+        "state.gauss_mesh_seed_mib": 0.0,
+        "state.ws_field_seed_mib": 0.0,
+        "gamdel.brin_final_canonical_mib": 2.154
+      }
+    },
+    {
+      "case": "sn120_n20_gogny_data",
+      "mode": "gpu-large-device-expect-audit",
+      "output_root": "audit_runs/hfb448_gauss_seed_cache_sn120_20260513T2258Z",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 370.3,
+      "energy": -1385.166935,
+      "energy_diff_vs_hfb447": 0.0,
+      "rows": "94/94",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 97.6,
+      "gpu_max_mem_mib": 5010,
+      "h2d_mib": 0.030,
+      "previous_h2d_mib": 0.033,
+      "d2h_mib": 2.199,
+      "key_transfer_labels": {
+        "state.pack_geometry_ho_nodes_seed_mib": 0.002,
+        "state.wdcori_gauss_seed_mib": 0.0,
+        "state.gauss_mesh_seed_mib": 0.0,
+        "state.ws_field_seed_mib": 0.0,
+        "gamdel.brin_final_canonical_mib": 2.198
+      }
+    }
+  ],
+  "interpretation": "This removes redundant setup H2D copies that were independent of the nucleus once Gauss dimensions were fixed. It is a small but real residency improvement and keeps the scientific result unchanged.",
+  "next_recommended_target": "The remaining first-order large-case residency target is still a device-owned final canonical/reporting path for Sum canonical e_v*V^2, not slicing the existing brin refresh because both neutron and proton canonical consumers require all four brin quarters."
+}

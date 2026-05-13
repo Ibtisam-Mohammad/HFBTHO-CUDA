@@ -705,6 +705,25 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaMalloc((void**)&d_xh", body)
         self.assertNotIn("cudaFree(d_xh)", body)
 
+    def test_gauss_seed_inputs_are_cached_across_setup_kernels(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        mesh_body = kernels.split("void gpu_seed_mesh_arrays_from_gauss(", 1)[1].split(
+            "__global__ void k_seed_wdcori_from_gauss", 1
+        )[0]
+        ws_body = kernels.split("void gpu_seed_ws_fields_from_gauss(", 1)[1].split(
+            "__global__ void k_seed_pack_geometry_ho_from_basis", 1
+        )[0]
+        self.assertIn("seed_x_values_ready", kernels)
+        self.assertIn("seed_w_values_ready", kernels)
+        self.assertIn("upload_seed_geometry_x_values", mesh_body)
+        self.assertIn("upload_seed_geometry_w_values", mesh_body)
+        self.assertIn("upload_seed_geometry_x_values", ws_body)
+        self.assertNotIn("cudaMalloc((void**)&d_xh", mesh_body)
+        self.assertNotIn("cudaMalloc((void**)&d_xh", ws_body)
+        self.assertIn("gpu_seed_geometry_cache_last_copy_bytes_c", state)
+        self.assertIn("seed_bytes = Int(gpu_seed_geometry_cache_last_copy_bytes_c(), i8)", state)
+
     def test_ho_node_seed_can_reuse_resident_basis_quantum_numbers(self) -> None:
         state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
@@ -719,7 +738,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("d_basis_nz", body)
         self.assertIn("use_device_basis", body)
         self.assertIn("C_Associated(d_basis_nz)", body)
-        self.assertIn("Size(h_xh) + Size(h_wh) + Size(h_xl) + Size(h_wl)", body)
+        self.assertIn("gpu_seed_geometry_cache_last_copy_bytes_c", body)
         self.assertIn("d_nz, d_nr, d_nl", device_body)
         self.assertNotIn("cudaMemcpy(d_seed_nz_cached", device_body)
         self.assertIn("Main_State%d_nz, Main_State%d_nr, Main_State%d_nl", solver)

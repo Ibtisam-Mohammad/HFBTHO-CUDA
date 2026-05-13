@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 22:47 UTC
+Last updated: 2026-05-13 23:04 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-447 working tree after `ef00488`
+Current commit: HFB-448 working tree after `85122ba`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1566,6 +1566,15 @@ Immediate next milestone:
   `0.002 MiB` on the n=20 cases. This is a setup-transfer residency cleanup,
   not a wall-time speedup claim; the final `gamdel.brin_final_canonical` D2H
   remains the dominant large-case boundary.
+- [x] HFB-448: reuse the CUDA Gauss-node/weight seed cache across setup
+  kernels and audit actual cache-copy bytes. After the HO node seed populates
+  the cache, `state.gauss_mesh_seed`, `state.wdcori_gauss_seed`, and
+  `state.ws_field_seed` no longer repeat the same `xh/wh/xl/wl` H2D copies.
+  Cr50 `icou=2` remains strict-row/final-energy clean with H2D reduced from
+  `0.007 MiB` to `0.005 MiB`. Zr100 and Sn120 remain strict-row clean at
+  `46/46` and `94/94`; their H2D drops from `0.033 MiB` to `0.030 MiB`, while
+  the final canonical/reporting D2H remains `2.154 MiB` and `2.199 MiB`.
+  This is a setup residency improvement, not a wall-time speedup claim.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
@@ -2076,6 +2085,18 @@ strict-row clean (`94/94`, H2D/D2H `0.033/2.199 MiB`). On the n=20 cases,
 `0.002 MiB`. The physics result is unchanged in the current-GPU comparisons
 and against CPU references at the accepted tolerance; the remaining dominant
 large-case D2H is still final canonical/reporting.
+
+HFB-448 removes the next duplicate setup transfer class. The existing CUDA
+seed cache now tracks whether compact Gauss nodes and weights are already
+resident, and the mesh, inverse-weight, Woods-Saxon, and HO node seed paths
+reuse those buffers instead of uploading the same `xh/wh/xl/wl` arrays again.
+The Fortran transfer audit now reports actual cache-copy bytes returned by the
+CUDA seed cache. Cr50 `icou=2` remains clean (`26/26`, H2D/D2H
+`0.005/0.001 MiB`). Zr100 remains clean (`46/46`, H2D/D2H
+`0.030/2.154 MiB`) and Sn120 remains clean (`94/94`, H2D/D2H
+`0.030/2.199 MiB`). This confirms that the repeated setup seed labels are now
+zero-copy after cache population. It does not change the dominant large-case
+final `gamdel.brin_final_canonical` reporting boundary.
 
 Remaining work is full device publication of the final canonical/reporting
 consumer if the last final D2H must be eliminated, classifying the small
