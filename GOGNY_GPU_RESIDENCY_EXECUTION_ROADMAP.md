@@ -1490,6 +1490,10 @@ Immediate next milestone:
   arrays by zeroing device buffers when host `Vexternal` arrays are zero.
   Default Cr50 T=1.5 and Ca48 weak-pairing T=0.5 remain strict-row clean with
   D2H `0.000 MiB`, and H2D drops from `0.117 MiB` to `0.093 MiB`.
+- [x] HFB-437: fuse small-`kl` zero-temperature `alast` last-bound selection
+  into one device kernel. The stable-core promoted `icou=2` Cr50/Ca48/Ni56 trio
+  remains strict-row clean and final-energy exact, while total D2H is
+  `0.001 MiB` for each case.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
@@ -1920,14 +1924,21 @@ with D2H reduced to `0.008 MiB`, while thermal Cr50 T=1.5 remains exact with
 zero D2H. A temporary no-Coulomb Cr50 control was deliberately not promoted:
 it reproduced final energy but remained row-rejected and still used repeated
 density/field host mirrors, so zero-temperature `icou=0` stays outside the new
-handoff guard.
+handoff guard. HFB-437 fuses the small-`kl` zero-temperature last-bound
+selection into one device kernel for `kl<=256`, preserving the large-D1S
+compact host `nth_element` path. The promoted stable-core `icou=2` trio remains
+strict-row and final-energy clean (`Cr50 26/26`, `Ca48 34/34`, `Ni56 29/29`);
+D2H is now `0.001 MiB` in each case, and the repeated
+`hfbdiag.alast_last_bound_metadata` label falls to scalar-copy scale
+(`0.000-0.001 MiB`).
 
 Remaining work is eliminating the first-iteration `gamdel.brin_cpu_mix` seed
-upload or proving it is a legitimate initialization boundary, deciding whether
-the Cr50 T=3.0 `29/30` row boundary is an acceptable strict policy match or
-still needs producer-level repair, repairing the zero-temperature no-Coulomb
-density/field mirror path before any no-Coulomb promotion, and broadening
-finite-temperature residency beyond the current D1S no-Coulomb even-even slice.
+upload or proving it is a legitimate initialization boundary, classifying the
+small `expect.coulomb.reductions` scalar D2H owner, deciding whether the Cr50
+T=3.0 `29/30` row boundary is an acceptable strict policy match or still needs
+producer-level repair, repairing the zero-temperature no-Coulomb density/field
+mirror path before any no-Coulomb promotion, and broadening finite-temperature
+residency beyond the current D1S no-Coulomb even-even slice.
 
 | Transaction | Primary files | What to check |
 |---|---|---|
@@ -1975,7 +1986,7 @@ Correctness comes first. These are planning targets after strict physics gates:
 |---|---|---|
 | Large D1S no-Coulomb | Real promoted speedups: Zr100 about 2.8x, Sn120 about 3.1x. | 3x to 4x after HFBdiag, kernel, and one-shot boundary cleanup. |
 | Small D1S no-Coulomb | Blocked by row/tail drift and density mirrors. | 1.2x to 2x after coherent fixed-point ownership. |
-| Positive Coulomb `icou=2` | Promoted with branch limits; final no-mixing D2H removed for the guarded D1S resident slice. | Modest small-case speedup; broader coverage matters more than timing. |
+| Positive Coulomb `icou=2` | Promoted with branch limits; final no-mixing and compact small-`kl` alast D2H removed for the guarded D1S resident slice. | Modest small-case speedup; remaining work is first-iteration seed upload and Coulomb scalar reduction cleanup. |
 | Coulomb-Gaussian | Pb208 evidence is useful but unpromoted; Cr50 `icou=-4` blocks. | 1.1x to 2x after branch-generic field/residual/Broyden ownership. |
 | Force families | Fallback only. | Similar to D1S once force constants and READ/WEL state are generalized. |
 | Finite temperature | Guarded D1S no-Coulomb Cr50 T=1.5 path is row/energy clean with field/pack/Broyden/final expectation on device; HFBdiag metadata is packed but thermal lambda/occupations remain CPU-owned. | 1.5x to 3x on larger thermal cases after occupations and entropy/free energy are resident. |

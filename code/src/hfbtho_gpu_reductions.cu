@@ -1502,12 +1502,21 @@ __global__ void k_qp_last_bound_zero_temp_values(int kl, double al_ref,
     d_enb_out[i] = eqp * (1.0 - 2.0 * pn) + al_ref;
 }
 
-__global__ void k_select_nth_ascending_bitonic(int kl, int nth, int nsort, double* d_values) {
+__global__ void k_qp_last_bound_zero_temp_select_combined(int kl, double al_ref, int nth, int nsort,
+                                                          const double* d_pn_all,
+                                                          const double* d_qp_eval_all,
+                                                          double* d_out) {
     extern __shared__ double s_values[];
     const int tid = threadIdx.x;
 
     for (int i = tid; i < nsort; i += blockDim.x) {
-        s_values[i] = (i < kl) ? d_values[i] : 1.0e300;
+        if (i < kl) {
+            const double eqp = d_qp_eval_all[i];
+            const double pn = d_pn_all[i];
+            s_values[i] = eqp * (1.0 - 2.0 * pn) + al_ref;
+        } else {
+            s_values[i] = 1.0e300;
+        }
     }
     __syncthreads();
 
@@ -1530,7 +1539,7 @@ __global__ void k_select_nth_ascending_bitonic(int kl, int nth, int nsort, doubl
     }
 
     if (tid == 0) {
-        d_values[0] = s_values[nth - 1];
+        d_out[0] = s_values[nth - 1];
     }
 }
 
@@ -1564,6 +1573,9 @@ extern "C" {
         last_bound_copy_bytes = 0;
         if (kl <= 0 || nth <= 0 || d_pn_all == nullptr || d_qp_eval_all == nullptr) return;
         if (nth > kl) nth = kl;
+        const int nsort = next_power_of_two_int(kl);
+        const bool use_scalar_device_select =
+            (nsort <= 4096) && (last_bound_device_select_enabled() || kl <= 256);
 
         if (d_last_bound_enb_size_cached < (size_t)kl) {
             if (d_last_bound_enb_cached != nullptr) {
@@ -1578,6 +1590,27 @@ extern "C" {
                 return;
             }
             d_last_bound_enb_size_cached = (size_t)kl;
+        }
+
+        if (use_scalar_device_select) {
+            int select_threads = 256;
+            if (nsort < select_threads) select_threads = nsort;
+            k_qp_last_bound_zero_temp_select_combined<<<1, select_threads, (size_t)nsort * sizeof(double)>>>(
+                kl, al_ref, nth, nsort, d_pn_all, d_qp_eval_all, d_last_bound_enb_cached);
+            cudaError_t err = cudaGetLastError();
+            if (err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp combined select failed: %s\n",
+                        cudaGetErrorString(err));
+                return;
+            }
+            err = cudaMemcpy(out_val, d_last_bound_enb_cached, sizeof(double), cudaMemcpyDeviceToHost);
+            if (err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp scalar result copy failed: %s\n",
+                        cudaGetErrorString(err));
+                return;
+            }
+            last_bound_copy_bytes = (long long)sizeof(double);
+            return;
         }
 
         if (h_last_bound_enb_size_cached < (size_t)kl) {
@@ -1602,26 +1635,6 @@ extern "C" {
         cudaError_t err = cudaGetLastError();
         if (err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp values failed: %s\n", cudaGetErrorString(err));
-            return;
-        }
-
-        const int nsort = next_power_of_two_int(kl);
-        if (last_bound_device_select_enabled() && nsort <= 4096) {
-            int select_threads = 256;
-            if (nsort < select_threads) select_threads = nsort;
-            k_select_nth_ascending_bitonic<<<1, select_threads, (size_t)nsort * sizeof(double)>>>(
-                kl, nth, nsort, d_last_bound_enb_cached);
-            err = cudaGetLastError();
-            if (err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp device select failed: %s\n", cudaGetErrorString(err));
-                return;
-            }
-            err = cudaMemcpy(out_val, d_last_bound_enb_cached, sizeof(double), cudaMemcpyDeviceToHost);
-            if (err != cudaSuccess) {
-                fprintf(stderr, "CUDA Error: gpu_qp_last_bound_zero_temp scalar result copy failed: %s\n", cudaGetErrorString(err));
-                return;
-            }
-            last_bound_copy_bytes = (long long)sizeof(double);
             return;
         }
 

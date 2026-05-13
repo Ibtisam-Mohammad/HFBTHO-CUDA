@@ -1,0 +1,157 @@
+{
+  "id": "HFB-437",
+  "title": "Fuse small zero-temperature last-bound selection on device",
+  "source_change": {
+    "file": "code/src/hfbtho_gpu_reductions.cu",
+    "summary": "Adds a fused small-kl zero-temperature last-bound selector that computes the HFBdiag enb values and nth bound state in one device kernel, then copies back only the selected scalar. The automatic path is limited to kl<=256; larger cases keep the established compact host nth_element bridge. The existing HFBTHO_LAST_BOUND_DEVICE_SELECT diagnostic still routes through scalar device selection, but campaign profiles do not emit that rejected switch."
+  },
+  "physics_scope": {
+    "promoted_default_cases_checked": [
+      "cr50_d1s_n08_icou_p2",
+      "ca48_d1s_n08_icou_p2",
+      "ni56_d1s_n08_icou_p2"
+    ],
+    "large_case_behavior": "unchanged for kl>256, preserving the HFB-257/HFB-263 large-D1S compact host nth_element timing compromise",
+    "explicit_non_claims": [
+      "does not repair zero-temperature no-Coulomb D1S row-tail behavior",
+      "does not promote HFBTHO_LAST_BOUND_DEVICE_SELECT as a campaign/profile switch",
+      "does not change finite-range fields, density mirrors, Broyden, or Coulomb physics"
+    ]
+  },
+  "validation": {
+    "build": {
+      "command": "make USE_GPU=1 hfbtho_gpu -B",
+      "status": "passed",
+      "notes": "Only known CUDA unused-variable warnings were emitted."
+    },
+    "policy_tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "status": "passed",
+        "tests": 56
+      },
+      {
+        "command": "python3 tools/test_gogny_default_path_regression.py",
+        "status": "passed",
+        "tests": 9
+      },
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "status": "passed",
+        "tests": 9
+      }
+    ],
+    "manual_gpu_audits": [
+      {
+        "case": "cr50_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb437_fused_alast_cr50_icou_p2_20260513",
+        "status": "solver-clean, strict-row clean, final-energy exact",
+        "rows": "26/26",
+        "energy_diff": 0.0,
+        "elapsed_s": 6.2,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.094,
+        "d2h_mib": 0.001
+      },
+      {
+        "case": "ca48_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb437_fused_alast_ca48_icou_p2_20260513",
+        "status": "solver-clean, strict-row clean, final-energy exact",
+        "rows": "34/34",
+        "energy_diff": 0.0,
+        "elapsed_s": 4.6,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.094,
+        "d2h_mib": 0.001
+      },
+      {
+        "case": "ni56_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb437_fused_alast_ni56_icou_p2_20260513",
+        "status": "solver-clean, strict-row clean, final-energy exact",
+        "rows": "29/29",
+        "energy_diff": 0.0,
+        "elapsed_s": 4.2,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.094,
+        "d2h_mib": 0.001
+      }
+    ],
+    "stable_core_default_profile": [
+      {
+        "case": "cr50_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb437_fused_alast_stable_cr50_icou_p2_20260513",
+        "support_tier": "promoted-default-gpu-with-branch-limits",
+        "status": "solver-clean, strict-row clean, final-energy exact",
+        "rows": "26/26",
+        "elapsed_s": 5.8,
+        "active10_percent": 100.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.094,
+        "d2h_mib": 0.001,
+        "alast_label": "D2H:hfbdiag.alast_last_bound_metadata 6x 0.000 MiB",
+        "comparison_note": "The pre-existing Cr50 canonical-Ev2 reporting mismatch remains visible in compare_thoout_observables, but total energy, lambdas, finite-range components, Coulomb components, radii, particle numbers, and strict rows match CPU."
+      },
+      {
+        "case": "ca48_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb437_fused_alast_stable_ca48_icou_p2_20260513",
+        "support_tier": "promoted-default-gpu-with-branch-limits",
+        "status": "solver-clean, strict-row clean, final-energy/component clean",
+        "rows": "34/34",
+        "elapsed_s": 4.7,
+        "active10_percent": 100.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.094,
+        "d2h_mib": 0.001,
+        "alast_label": "D2H:hfbdiag.alast_last_bound_metadata 70x 0.001 MiB",
+        "observable_max_abs_diff": 4.320e-12
+      },
+      {
+        "case": "ni56_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb437_fused_alast_stable_ni56_icou_p2_20260513",
+        "support_tier": "promoted-default-gpu-with-branch-limits",
+        "status": "solver-clean, strict-row clean, final-energy/component clean",
+        "rows": "29/29",
+        "elapsed_s": 4.1,
+        "active10_percent": 80.0,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.094,
+        "d2h_mib": 0.001,
+        "alast_label": "D2H:hfbdiag.alast_last_bound_metadata 73x 0.001 MiB",
+        "observable_max_abs_diff": 2.501e-12
+      }
+    ],
+    "fatal_marker_scan": {
+      "command": "rg -n \"CUDA error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" audit_runs/hfb437_fused_alast_stable_cr50_icou_p2_20260513 audit_runs/hfb437_fused_alast_stable_ca48_icou_p2_20260513 audit_runs/hfb437_fused_alast_stable_ni56_icou_p2_20260513",
+      "status": "clean"
+    }
+  },
+  "transfer_result": {
+    "before": {
+      "cr50_after_hfb436": "D2H:hfbdiag.alast_last_bound_metadata 6x 0.008 MiB",
+      "ca48_after_hfb424": "D2H:hfbdiag.alast_last_bound_metadata 70x 0.088 MiB",
+      "ni56_after_hfb424": "D2H:hfbdiag.alast_last_bound_metadata 73x 0.092 MiB"
+    },
+    "after": {
+      "cr50": "0.000 MiB label / total D2H 0.001 MiB",
+      "ca48": "0.001 MiB label / total D2H 0.001 MiB",
+      "ni56": "0.001 MiB label / total D2H 0.001 MiB"
+    },
+    "remaining_transfer_owners": [
+      "first-iteration H2D:gamdel.brin_cpu_mix",
+      "one-time mesh H2D state.wdcori/wdcor/fh/fl",
+      "small D2H:expect.coulomb.reductions"
+    ]
+  },
+  "decision": {
+    "accepted": [
+      "The small-kl fused selector is a safe default source-level residency cleanup for the promoted small-D1S icou=2 slice.",
+      "The old scalar-selector no-go was an implementation/performance no-go for a separate environment switch, not a physics no-go for a fused small-kl default path.",
+      "The large-D1S compact host nth_element path remains unchanged until a separate large-case timing gate proves a better device selector."
+    ],
+    "next_steps": [
+      "Remove or classify the remaining first-iteration gamdel.brin_cpu_mix H2D seed.",
+      "Investigate whether expect.coulomb.reductions can be batched or retained on device without hiding required host scalar reporting.",
+      "Return to the zero-temperature no-Coulomb row-tail/density-field mirror blocker only with a coherent fixed-point ownership design."
+    ]
+  }
+}
