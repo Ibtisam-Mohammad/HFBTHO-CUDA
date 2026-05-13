@@ -21242,6 +21242,16 @@ Contains
           Write(*,'(a)') '[EXPECT_TRACE] densit_gpu_start'
           Call Flush(6)
        End If
+       If(icou2_device_coulomb_active) Then
+          Block
+             Use Iso_C_Binding, Only : C_Int
+             Use HFBTHO_GPU_State, Only : gpu_state_mesh_is_ready, gpu_state_seed_mesh_arrays_from_gauss
+
+             If(.Not. gpu_state_mesh_is_ready()) Then
+                Call gpu_state_seed_mesh_arrays_from_gauss(Int(ngh, C_Int), Int(ngl, C_Int), bz, bp, xh, wh, xl, wl)
+             End If
+          End Block
+       End If
        Call compute_densit_gpu(densit_gpu_success)
        If(expect_trace_enabled) Then
           Call system_clock(expect_t2,expect_rate,expect_countmax)

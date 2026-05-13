@@ -1,0 +1,77 @@
+{
+  "id": "HFB-442",
+  "date_utc": "2026-05-13",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "fbfd855",
+  "objective": "Remove the redundant wdcori compact seed on the promoted D1S icou=2 resident path by pre-seeding the zero-external-field mesh before GPU density.",
+  "source_changes": [
+    "In expect(), before compute_densit_gpu(), call gpu_state_seed_mesh_arrays_from_gauss() when the existing icou2_device_coulomb_active guard is true and the mesh is not already resident.",
+    "This makes gpu_state_seed_wdcori_from_gauss() in compute_densit_gpu() return immediately because wdcori_ready is already true, and makes the later expect() mesh synchronization block a no-op.",
+    "No new physics guard was introduced; the change uses the already-promoted icou2_device_coulomb_active predicate, which excludes constraints, projection-like runtime, finite temperature, WEL/READ, blocking, and nonzero external-field variants."
+  ],
+  "validation": {
+    "build": {
+      "command": "make USE_GPU=1 hfbtho_gpu -B",
+      "status": "passed",
+      "warnings": "existing CUDA unused-variable warnings only"
+    },
+    "unit_tests": [
+      "python3 tools/test_gogny_solver_env_policy.py: 56 passed",
+      "python3 tools/test_gogny_default_path_regression.py: 9 passed",
+      "python3 tools/test_gogny_planner_profiles.py: 9 passed"
+    ],
+    "gpu_runs": [
+      {
+        "case": "cr50_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb442_preseed_mesh_icou_p2_20260513T210721Z",
+        "elapsed_sec": 5.9,
+        "energy": -441.141157,
+        "rows": 26,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.009,
+        "d2h_mib": 0.001,
+        "max_observable_drift_vs_hfb441": 0.0
+      },
+      {
+        "case": "ca48_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb442_preseed_mesh_icou_p2_20260513T210721Z",
+        "elapsed_sec": 4.7,
+        "energy": -423.767233,
+        "rows": 34,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.009,
+        "d2h_mib": 0.001,
+        "max_observable_drift_vs_hfb441": 2.387e-12
+      },
+      {
+        "case": "ni56_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb442_preseed_mesh_icou_p2_20260513T210721Z",
+        "elapsed_sec": 4.1,
+        "energy": -491.049645,
+        "rows": 29,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.009,
+        "d2h_mib": 0.001,
+        "max_observable_drift_vs_hfb441": 1.137e-13
+      }
+    ],
+    "fatal_marker_scan": "No CUDA/GPU_ERROR/NaN/fatal/STOP markers in audit_runs/hfb442_preseed_mesh_icou_p2_20260513T210721Z."
+  },
+  "transfer_delta": {
+    "hfb441_promoted_h2d_mib": 0.01,
+    "hfb442_promoted_h2d_mib": 0.009,
+    "removed_from_transfer_summary": [
+      "state.wdcori_gauss_seed"
+    ],
+    "retained": [
+      "state.gauss_mesh_seed",
+      "state.pack_geometry_ho_nodes_seed",
+      "state.ws_field_seed",
+      "hfbdiag.Kpwi",
+      "hfbdiag.Kqp",
+      "expect.coulomb.reductions"
+    ],
+    "interpretation": "The resident mesh now owns wdcori before density normalization on the promoted icou=2 path, eliminating one duplicate compact Gauss-weight upload. The remaining transfers are tiny one-shot startup/metadata caches or scalar reporting reductions."
+  },
+  "next_target": "The only remaining repeated promoted-path D2H owner is expect.coulomb.reductions; removing it correctly requires a broader device-owned scalar convergence/final-reporting transaction rather than hiding required CPU-visible energies."
+}

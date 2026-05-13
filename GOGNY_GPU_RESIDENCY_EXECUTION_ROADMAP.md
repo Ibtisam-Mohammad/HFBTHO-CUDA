@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 21:10 UTC
+Last updated: 2026-05-13 21:12 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-441 working tree after `7561496`
+Current commit: HFB-442 working tree after `fbfd855`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1534,6 +1534,13 @@ Immediate next milestone:
   final-observable clean versus HFB-440 with max drifts `0`,
   `5.684e-13`, and `7.958e-13`; H2D drops from `~0.043 MiB` to
   `~0.010 MiB`, D2H stays `~0.001 MiB`, and GPU activity remains sustained.
+- [x] HFB-442: pre-seed the zero-external-field mesh before GPU density on the
+  already-promoted `icou2_device_coulomb_active` path. This makes the density
+  kernel reuse resident `wdcori` and removes the separate
+  `state.wdcori_gauss_seed` transfer without changing physics ownership.
+  Cr50, Ca48, and Ni56 remain final-observable clean versus HFB-441 with max
+  drifts `0`, `2.387e-12`, and `1.137e-13`; H2D drops from `~0.010 MiB` to
+  `~0.009 MiB`, D2H stays `~0.001 MiB`, and GPU activity remains sustained.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
@@ -1982,8 +1989,11 @@ device-owned. It also exposes the previously implicit pack-geometry boundary:
 the n=8 promoted trio. HFB-440 replaces that full-array boundary with compact
 device-side HO geometry construction. HFB-441 removes the remaining
 wavefunction-table seed upload by evaluating the `gaupol()` Hermite/Laguerre
-recurrences on device from Gauss nodes/weights. The promoted n=8 trio is now at
-`~0.010 MiB` H2D while retaining device-owned iteration-0 pack/Broyden.
+recurrences on device from Gauss nodes/weights. HFB-442 then pre-seeds the
+zero-external-field mesh before density on the same promoted `icou=2` device
+Coulomb path, eliminating the separate `state.wdcori_gauss_seed` copy. The
+promoted n=8 trio is now at `~0.009 MiB` H2D while retaining device-owned
+iteration-0 pack/Broyden.
 
 Remaining work is caching/reusing the tiny node-seed buffers instead of
 reallocating temporary seed buffers, classifying the small
