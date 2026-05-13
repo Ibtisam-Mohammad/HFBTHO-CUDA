@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-443",
+  "title": "Extend scratch-start resident seed to promoted large D1S no-Coulomb",
+  "created_utc": "2026-05-13T21:44:00Z",
+  "classification": "accepted_large_d1s_startup_h2d_residency_repair",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "The scratch `start()` path now seeds large even-even D1S no-Coulomb WS local fields and HO pack geometry on device under the promoted large density/expect guards, reusing the compact Gauss-node HO recurrence seed and WS-field seed already validated for the promoted icou=2 path."
+    }
+  ],
+  "physics_rationale": "The large D1S no-Coulomb stable-core path already owns density, local fields, local pack, and Broyden on device after the first iteration. The remaining H2D boundary was the first scratch Woods-Saxon local-field/pack/Broyden seed (`gamdel.brin_cpu_mix`). HFB-439/HFB-441 supplied the missing source-authoritative device producers: WS local fields from the same `start()` formulas and HO pack geometry from Gauss nodes/weights plus basis quantum numbers. HFB-443 applies those producers to the large no-Coulomb capability instead of copying a CPU-produced seed.",
+  "accepted_scope": {
+    "force": "D1S",
+    "basis": "n00 > 12",
+    "coulomb": "icou == 0 and not Coulomb-Gaussian",
+    "temperature": "zero temperature",
+    "runtime": "scratch/no WEL restart, no blocking, no constraints, no projection/PNP/AMP, no pairing regularization, no TMR pairing",
+    "required_guards": [
+      "HFBTHO_DENSIT_GPU_LARGE",
+      "HFBTHO_EXPECT_SKIP_ITER_J",
+      "stable-core promoted large-D1S chain"
+    ]
+  },
+  "rejected_scope": {
+    "large_final_no_mixing_d2d": {
+      "status": "rejected",
+      "reason": "A trial extension of the final `brout=brin` no-mixing handoff to large no-Coulomb removed `gamdel.brout_no_mixing` D2H and preserved rows/bulk observables, but made the canonical `Sum e_v*V^2` report print zero. The final host refresh remains a required output/reporting boundary until a canonical-safe device owner is implemented."
+    },
+    "manual_explicit_mode_without_large_field_profile": {
+      "status": "diagnostic_only",
+      "reason": "A bare explicit `gpu-large-device-expect-audit` run without the stable-core large-field/mirror-none env showed repeated `state.field_arrays` H2D and density mirrors. This is not the promoted default capability path."
+    }
+  },
+  "validation": {
+    "build": {
+      "command": "make USE_GPU=1 hfbtho_gpu -B",
+      "status": "passed",
+      "notes": "Only known CUDA unused-variable warnings."
+    },
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "status": "passed",
+        "tests": 56
+      },
+      {
+        "command": "python3 tools/test_gogny_default_path_regression.py",
+        "status": "passed",
+        "tests": 9
+      },
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "status": "passed",
+        "tests": 9
+      }
+    ],
+    "zr100_stable_core": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stable-core --output-root audit_runs/hfb443_start_seed_stable_zr100_20260513T213334Z --timeout-sec 700 --sample-interval 1",
+      "summary": "audit_runs/hfb443_start_seed_stable_zr100_20260513T213334Z/suite_summary.tsv",
+      "status": "solver-clean, strict-row clean, CPU-observable clean",
+      "rows": "46/46",
+      "energy": -1096.280225,
+      "energy_diff_vs_cpu": -9.99999883788e-07,
+      "elapsed_sec": 205.5,
+      "gpu_shape": "sustained",
+      "active_pct": 100.0,
+      "active10_pct": 95.7,
+      "mean_util_pct": 89.5,
+      "max_memory_mib": 5010,
+      "h2d_mib": 0.053,
+      "d2h_mib": 2.276,
+      "observable_max_diff_vs_cpu": 1.0e-06,
+      "observable_max_diff_vs_hfb256_gpu": 8.59e-09,
+      "removed_transfer_labels": [
+        "gamdel.brin_cpu_mix"
+      ],
+      "remaining_transfer_labels": [
+        "D2H:gamdel.brout_no_mixing:2.154 MiB/1x",
+        "D2H:hfbdiag.alast_last_bound_metadata:0.122 MiB/9x",
+        "H2D:state.pack_geometry_ho_nodes_seed:0.022 MiB/1x"
+      ],
+      "residency_marker": "gamdel_iter=0 field_path=device pack_fallback=no brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=no broyden=gpu"
+    },
+    "sn120_stable_core": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case sn120_n20_gogny_data --profile stable-core --output-root audit_runs/hfb443_start_seed_stable_sn120_20260513T213701Z --timeout-sec 1000 --sample-interval 1",
+      "summary": "audit_runs/hfb443_start_seed_stable_sn120_20260513T213701Z/suite_summary.tsv",
+      "status": "solver-clean, strict-row clean, CPU-observable clean",
+      "rows": "94/94",
+      "energy": -1385.166935,
+      "energy_diff_vs_cpu": -1.99999999495e-06,
+      "elapsed_sec": 372.4,
+      "gpu_shape": "sustained",
+      "active_pct": 100.0,
+      "active10_pct": 97.6,
+      "mean_util_pct": 94.0,
+      "max_memory_mib": 5010,
+      "h2d_mib": 0.053,
+      "d2h_mib": 3.132,
+      "observable_max_diff_vs_cpu": 2.052e-06,
+      "observable_max_diff_vs_hfb256_gpu": 2.069e-11,
+      "removed_transfer_labels": [
+        "gamdel.brin_cpu_mix"
+      ],
+      "remaining_transfer_labels": [
+        "D2H:gamdel.brout_no_mixing:2.198 MiB/1x",
+        "D2H:hfbdiag.alast_last_bound_metadata:0.933 MiB/69x",
+        "H2D:state.pack_geometry_ho_nodes_seed:0.022 MiB/1x"
+      ],
+      "residency_marker": "gamdel_iter=0 field_path=device pack_fallback=no brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=no broyden=gpu"
+    },
+    "fatal_marker_scan": {
+      "command": "rg -n \"CUDA|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" audit_runs/hfb443_start_seed_stable_zr100_20260513T213334Z audit_runs/hfb443_start_seed_stable_sn120_20260513T213701Z",
+      "status": "clean except benign 'ended_without_errors' strings when present"
+    }
+  },
+  "performance_delta": {
+    "zr100_vs_hfb256": {
+      "hfb256_h2d_mib": 2.297,
+      "hfb443_h2d_mib": 0.053,
+      "h2d_reduction_mib": 2.244,
+      "hfb256_total_transfer_mib": 4.573,
+      "hfb443_total_transfer_mib": 2.329
+    },
+    "sn120_vs_hfb256": {
+      "hfb256_h2d_mib": 2.341,
+      "hfb443_h2d_mib": 0.053,
+      "h2d_reduction_mib": 2.288,
+      "hfb256_total_transfer_mib": 5.473,
+      "hfb443_total_transfer_mib": 3.185
+    }
+  },
+  "next_steps": [
+    "Design a canonical/reporting-safe large-D1S final no-mixing device handoff before removing `gamdel.brout_no_mixing`.",
+    "Cache/reuse compact node-seed temporary buffers to reduce the remaining small startup allocation overhead.",
+    "Continue source-authority work on the small-D1S no-Coulomb and Coulomb-Gaussian row-tail blockers."
+  ]
+}

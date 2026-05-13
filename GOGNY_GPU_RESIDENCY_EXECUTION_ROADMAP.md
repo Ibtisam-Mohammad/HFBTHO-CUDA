@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 21:12 UTC
+Last updated: 2026-05-13 21:44 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-442 working tree after `fbfd855`
+Current commit: HFB-443 working tree after `7bd44b0`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1541,6 +1541,20 @@ Immediate next milestone:
   Cr50, Ca48, and Ni56 remain final-observable clean versus HFB-441 with max
   drifts `0`, `2.387e-12`, and `1.137e-13`; H2D drops from `~0.010 MiB` to
   `~0.009 MiB`, D2H stays `~0.001 MiB`, and GPU activity remains sustained.
+- [x] HFB-443: extend the same scratch-start resident seed method to the
+  promoted large even-even D1S no-Coulomb stable-core path. For Zr100 and
+  Sn120, `gamdel_iter=0` is now device-owned (`field_path=device`,
+  `pack_fallback=no`, `brin_h2d_after_cpu_mix=no`, `broyden=gpu`) and the
+  previous one-shot `gamdel.brin_cpu_mix` H2D upload is replaced by compact
+  `state.pack_geometry_ho_nodes_seed` plus `state.ws_field_seed` transfers.
+  Stable-core Zr100 remains strict-row clean (`46/46`) with CPU observable
+  max diff `1.0e-6`, H2D `0.053 MiB`, D2H `2.276 MiB`, and sustained GPU.
+  Stable-core Sn120 remains strict-row clean (`94/94`) with CPU observable
+  max diff `2.052e-6`, H2D `0.053 MiB`, D2H `3.132 MiB`, and sustained GPU.
+  A trial extension of the final no-mixing D2D handoff to large no-Coulomb
+  was rejected because it zeroed the canonical `Sum e_v*V^2` report; the
+  final `gamdel.brout_no_mixing` D2H remains a documented output/reporting
+  boundary until a canonical-safe owner exists.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
@@ -1993,15 +2007,24 @@ recurrences on device from Gauss nodes/weights. HFB-442 then pre-seeds the
 zero-external-field mesh before density on the same promoted `icou=2` device
 Coulomb path, eliminating the separate `state.wdcori_gauss_seed` copy. The
 promoted n=8 trio is now at `~0.009 MiB` H2D while retaining device-owned
-iteration-0 pack/Broyden.
+iteration-0 pack/Broyden. HFB-443 applies the same source-authoritative
+scratch-start method to the promoted large even-even D1S no-Coulomb
+stable-core path. Zr100 and Sn120 now start with device-owned
+field/pack/Broyden at iteration 0 and no `gamdel.brin_cpu_mix` H2D upload;
+their stable-core H2D falls to `0.053 MiB` while strict rows, final
+observables, canonical `Sum e_v*V^2`, and finite-range components remain
+clean against CPU/current GPU baselines. The final no-mixing host refresh is
+deliberately retained for large no-Coulomb because a D2D-only trial preserved
+bulk observables but broke canonical reporting.
 
 Remaining work is caching/reusing the tiny node-seed buffers instead of
-reallocating temporary seed buffers, classifying the small
+reallocating temporary seed buffers, designing a canonical/reporting-safe final
+no-mixing device handoff for large D1S no-Coulomb, classifying the small
 `expect.coulomb.reductions` scalar D2H owner, deciding whether the Cr50 T=3.0
 `29/30` row boundary is an acceptable strict policy match or still needs
-producer-level repair, repairing the zero-temperature no-Coulomb density/field
-mirror path before any no-Coulomb promotion, and broadening finite-temperature
-residency beyond the current D1S no-Coulomb even-even slice.
+producer-level repair, repairing the zero-temperature small no-Coulomb
+row-tail/density boundary, and broadening finite-temperature residency beyond
+the current D1S no-Coulomb even-even slice.
 
 | Transaction | Primary files | What to check |
 |---|---|---|
