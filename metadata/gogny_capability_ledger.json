@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-382",
-  "updated_utc": "2026-05-13T12:30:00Z",
+  "latest_issue": "HFB-383",
+  "updated_utc": "2026-05-13T12:45:00Z",
+  "latest_hfb383_evidence": {
+    "metadata": "metadata/hfb383_broyden_history_point_trace.json",
+    "classification": "HFB-383 adds default-off scalar CPU/GPU Broyden per-history contribution telemetry and localizes the Cr50 D1S icou=-4 lane-1 curvature/update split to amplified normalized history contributions, especially history slot 2.",
+    "summary": "HFB-383 adds HFBTHO_HFB383_BROYDEN_HISTORY_POINT_TRACE(_START|_END|_IDX) in CPU broyden_min and GPU gpu_broyden_update, registered as audit telemetry. It reports one configured lane's per-history gamma, work, normalized df/dv, alpha, contribution=gamma*(dv+alpha*df), and curv_before/curv_after without broad vector D2H or production behavior changes. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 56.35 s with executable sha256 f47d810491dd4dc2d524691218e5ec06e9ef4d0e8ec8659fdb5997be0d37b867 and only known CUDA unused-variable warnings. The CPU trace run is solver-clean, 45 rows, 6.5 s solver, 8.85 s wall, energy -441.183151. The GPU trace run is solver-clean/final-observable clean but trace-perturbed and strict-row rejected, 79/45 rows, 26.4 s solver, 28.85 s wall, sustained, H2D/D2H 0.189/0.049 MiB. CPU and GPU each emit 35 matching HFB383 records over iterations 39-43, histories 1-7, idx=1. The largest contribution deltas are concentrated in history slot 2: iter41 d_contribution=-7.16304e-09, iter39 d_contribution=-6.516243e-09, iter40 d_contribution=-4.960366e-09, and iter42 d_contribution=-2.970256e-09. The no-HFB383 control emits no HFB383 markers and remains low-transfer/final-observable clean at existing tolerance, but strict-row rejected, 50/45 rows, 15.2 s solver, H2D/D2H 0.178/0.049 MiB. HFB-108 remains blocked; next target is scalar history-slot lineage/provenance for the dominant saved df/dv columns, not Idamax, xmix, DSYTRF-only, CPU Broyden fallback, or row relaxation."
+  },
   "latest_hfb382_evidence": {
     "metadata": "metadata/hfb382_broyden_latch_dsytrf_recheck.json",
     "classification": "HFB-382 uses existing low-perturbation Broyden latches to classify the Cr50 D1S icou=-4 tail split as mostly brin_pre dominated on same lane 1, then rejects DSYTRF-only GPU Broyden as a repair.",

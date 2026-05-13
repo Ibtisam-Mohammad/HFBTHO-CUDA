@@ -164,6 +164,11 @@
       "note": "Default-off scalar fixed-lane Broyden state latch for Cr50 icou=-4 tail divergence classification; records one lane across residual/history/curvature/post-update stages and is not promotion evidence."
     },
     {
+      "pattern": "^HFBTHO_HFB383_BROYDEN_HISTORY_POINT_TRACE(_START|_END|_IDX)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off scalar CPU/GPU Broyden per-history contribution trace for one configured packed residual lane; localizes gamma/work/df/dv curvature contributions without broad vector transfers and is not promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE(_START|_END|_IDX)?$",
       "status": "audit-telemetry",
       "note": "Default-off scalar-only Gogny source trace for one packed residual lane; captures brout/brin, finite-range/Coulomb field components, and rk/ak source scalars without broad GPU D2H windows; not promotion evidence."

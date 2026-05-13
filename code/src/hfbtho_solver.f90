@@ -181,6 +181,11 @@ Module HFBTHO_solver
   Real(pr), Save :: hfb373_cpu_fixed_lane_df(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
   Real(pr), Save :: hfb373_cpu_fixed_lane_dv(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
   Real(pr), Save :: hfb373_cpu_fixed_lane_curv(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
+  Logical, Save :: hfb383_cpu_history_point_initialized = .False.
+  Logical, Save :: hfb383_cpu_history_point_enabled = .False.
+  Integer(ipr), Save :: hfb383_cpu_history_point_start = 39
+  Integer(ipr), Save :: hfb383_cpu_history_point_end = 43
+  Integer(ipr), Save :: hfb383_cpu_history_point_idx = 1
 
 Contains
   !=======================================================================
@@ -17123,17 +17128,19 @@ Contains
     Real(pr), Intent(InOut) :: vout(N),vin(N)
 
 	    Integer(ipr) :: i,j,iter_used,ipos,inext,info
-	    Integer(ipr) :: latch_max_idx
-	    Integer(ipr) :: hfb373_fixed_idx
-	    Integer(ipr), Allocatable, Save :: iwork(:)
-	    Real(pr), Allocatable, Save  :: beta(:,:),work(:)
-	    Real(pr), Allocatable, Save  :: df(:,:),dv(:,:),curv(:)
-	    Real(pr), Save  :: w0
-	    Real(pr) :: normi,gamma,curvature,sf
-	    Real(pr) :: latch_residual, latch_brin_pre, latch_brout_pre
-	    Real(pr) :: hfb373_fixed_residual, hfb373_fixed_brin_pre, hfb373_fixed_brout_pre
-	    Real(pr) :: DNRM2,DDOT
-	    Logical :: trace_history, hfb348_trace, hfb348_history_trace, hfb373_fixed_trace
+		    Integer(ipr) :: latch_max_idx
+		    Integer(ipr) :: hfb373_fixed_idx
+		    Integer(ipr) :: hfb383_history_idx
+		    Integer(ipr), Allocatable, Save :: iwork(:)
+		    Real(pr), Allocatable, Save  :: beta(:,:),work(:)
+		    Real(pr), Allocatable, Save  :: df(:,:),dv(:,:),curv(:)
+		    Real(pr), Save  :: w0
+		    Real(pr) :: normi,gamma,curvature,sf
+		    Real(pr) :: latch_residual, latch_brin_pre, latch_brout_pre
+		    Real(pr) :: hfb373_fixed_residual, hfb373_fixed_brin_pre, hfb373_fixed_brout_pre
+		    Real(pr) :: hfb383_contribution, hfb383_curv_before, hfb383_curv_after
+		    Real(pr) :: DNRM2,DDOT
+		    Logical :: trace_history, hfb348_trace, hfb348_history_trace, hfb373_fixed_trace, hfb383_history_trace
 
     sf=-1.0_pr; Call DAXPY(N,sf,vin,1,vout,1)
     si=Maxval(Abs(vout))
@@ -17152,9 +17159,11 @@ Contains
 	    hfb348_history_trace = hfb348_trace .And. hfb348_broyden_history_trace_is_enabled()
 	    normi = -1.0_pr
 	    curvature = -1.0_pr
-	    hfb373_fixed_trace = hfb373_cpu_broyden_fixed_lane_active(iter, N)
-	    hfb373_fixed_idx = hfb373_cpu_broyden_fixed_lane_index(N)
-	    hfb373_fixed_residual = 0.0_pr
+		    hfb373_fixed_trace = hfb373_cpu_broyden_fixed_lane_active(iter, N)
+		    hfb373_fixed_idx = hfb373_cpu_broyden_fixed_lane_index(N)
+		    hfb383_history_trace = hfb383_broyden_history_point_active(iter, N)
+		    hfb383_history_idx = hfb383_broyden_history_point_index(N)
+		    hfb373_fixed_residual = 0.0_pr
 	    hfb373_fixed_brin_pre = 0.0_pr
 	    hfb373_fixed_brout_pre = 0.0_pr
 	    If(hfb373_fixed_trace .And. hfb373_fixed_idx > 0) Then
@@ -17284,13 +17293,22 @@ Contains
        Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'work', 'work', work(1:iter_used))
     End If
     curv=alpha*vout
-    Do i=1,iter_used
-       gamma=0.0_pr
-       Do j=1,iter_used
-          gamma=gamma+beta(j,i)*work(j)
-       End Do
-       curv=curv-gamma*(dv(:,i)+alpha*df(:,i))
-    End Do
+	    Do i=1,iter_used
+	       gamma=0.0_pr
+	       Do j=1,iter_used
+	          gamma=gamma+beta(j,i)*work(j)
+	       End Do
+	       If(hfb383_history_trace .And. hfb383_history_idx > 0) Then
+	          hfb383_contribution = gamma*(dv(hfb383_history_idx,i)+alpha*df(hfb383_history_idx,i))
+	          hfb383_curv_before = curv(hfb383_history_idx)
+	          hfb383_curv_after = hfb383_curv_before - hfb383_contribution
+	          Call hfb383_broyden_history_point_report(iter, N, M, iter_used, ipos, inext, i, &
+	               hfb383_history_idx, gamma, work(i), df(hfb383_history_idx,i), &
+	               dv(hfb383_history_idx,i), alpha, hfb383_contribution, &
+	               hfb383_curv_before, hfb383_curv_after)
+	       End If
+	       curv=curv-gamma*(dv(:,i)+alpha*df(:,i))
+	    End Do
     Call DCOPY(N,vout,1,df(1,inext),1)
     Call DCOPY(N,vin,1,dv(1,inext),1)
 	    curvature=DDOT(N,vout,1,curv,1)
@@ -17585,10 +17603,101 @@ Contains
 	       End Do
 	    End Do
 	    Call Flush(lout)
-	    Call Flush(lfile)
-	  End Subroutine hfb373_cpu_broyden_fixed_lane_report
-	  !=======================================================================
-	  !> Default-off HFB-348 Broyden entry/history point trace.
+		    Call Flush(lfile)
+		  End Subroutine hfb373_cpu_broyden_fixed_lane_report
+		  !=======================================================================
+		  !> Default-off HFB-383 Broyden per-history point contribution trace.
+		  !>
+		  !> This emits scalar-only CPU/GPU comparable data for one configured
+		  !> Broyden component inside the curvature accumulation loop.
+		  !=======================================================================
+		  Subroutine hfb383_broyden_history_point_init()
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr) :: env_status, env_length
+		    Character(Len=32) :: env_value
+
+		    If(hfb383_cpu_history_point_initialized) Return
+
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB383_BROYDEN_HISTORY_POINT_TRACE', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Then
+		       env_value = Adjustl(env_value)
+		       hfb383_cpu_history_point_enabled = env_value(1:1) == '1' .Or. env_value(1:1) == 'T' .Or. &
+		            env_value(1:1) == 't' .Or. env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+		    End If
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB383_BROYDEN_HISTORY_POINT_TRACE_START', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93830) hfb383_cpu_history_point_start
+93830 Continue
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB383_BROYDEN_HISTORY_POINT_TRACE_END', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93831) hfb383_cpu_history_point_end
+93831 Continue
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB383_BROYDEN_HISTORY_POINT_TRACE_IDX', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93832) hfb383_cpu_history_point_idx
+93832 Continue
+		    If(hfb383_cpu_history_point_end < hfb383_cpu_history_point_start) &
+		         hfb383_cpu_history_point_end = hfb383_cpu_history_point_start
+		    If(hfb383_cpu_history_point_idx < 1) hfb383_cpu_history_point_idx = 1
+		    hfb383_cpu_history_point_initialized = .True.
+		  End Subroutine hfb383_broyden_history_point_init
+		  !=======================================================================
+		  Logical Function hfb383_broyden_history_point_active(iteration, n)
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr), Intent(In) :: iteration, n
+
+		    Call hfb383_broyden_history_point_init()
+		    hfb383_broyden_history_point_active = hfb383_cpu_history_point_enabled .And. n > 0 .And. &
+		         iteration >= hfb383_cpu_history_point_start .And. iteration <= hfb383_cpu_history_point_end
+		  End Function hfb383_broyden_history_point_active
+		  !=======================================================================
+		  Integer(ipr) Function hfb383_broyden_history_point_index(n)
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr), Intent(In) :: n
+
+		    Call hfb383_broyden_history_point_init()
+		    If(n <= 0) Then
+		       hfb383_broyden_history_point_index = 0
+		    Else
+		       hfb383_broyden_history_point_index = Min(Max(hfb383_cpu_history_point_idx, 1_ipr), n)
+		    End If
+		  End Function hfb383_broyden_history_point_index
+		  !=======================================================================
+		  Subroutine hfb383_broyden_history_point_report(iteration, n, m, iter_used, ipos, inext, &
+		       history_i, idx, gamma, work_value, df_value, dv_value, alpha, contribution, curv_before, curv_after)
+		    Use HFBTHO_utilities, Only: pr, ipr
+		    Use HFBTHO, Only: lout, lfile
+
+		    Integer(ipr), Intent(In) :: iteration, n, m, iter_used, ipos, inext, history_i, idx
+		    Real(pr), Intent(In) :: gamma, work_value, df_value, dv_value, alpha, contribution
+		    Real(pr), Intent(In) :: curv_before, curv_after
+		    Integer(ipr) :: iw
+
+		    If(.Not. hfb383_cpu_history_point_enabled) Return
+		    If(idx <= 0 .Or. idx > n) Return
+
+		    Do iw=lout,lfile
+		       Write(iw,'(a,1x,8(a,i0,1x),a,a,1x,8(a,es24.16,1x),a,a)') &
+		            '[HFB383_BROYDEN_HISTORY_POINT]', &
+		            'iter=', iteration, 'n=', n, 'm=', m, 'iter_used=', iter_used, &
+		            'ipos=', ipos, 'inext=', inext, 'history_i=', history_i, &
+		            'idx=', idx, 'source=', 'cpu', 'gamma=', gamma, &
+		            'work=', work_value, 'df=', df_value, 'dv=', dv_value, &
+		            'alpha=', alpha, 'contribution=', contribution, &
+		            'curv_before=', curv_before, 'curv_after=', curv_after, &
+		            'trace_gate=', 'HFBTHO_HFB383_BROYDEN_HISTORY_POINT_TRACE'
+		    End Do
+		  End Subroutine hfb383_broyden_history_point_report
+		  !=======================================================================
+		  !> Default-off HFB-348 Broyden entry/history point trace.
   !>
   !> The trace reports a fixed set of packed residual lanes plus the active
   !> max-residual lane. It is localization-only telemetry and does not change

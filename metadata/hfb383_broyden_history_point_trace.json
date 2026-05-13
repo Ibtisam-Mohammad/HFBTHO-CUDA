@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-383",
+  "title": "Add scalar CPU/GPU Broyden per-history contribution trace for Cr50 D1S icou=-4",
+  "created_utc": "2026-05-13T12:45:00Z",
+  "classification": "source-level diagnostic; no promotion",
+  "purpose": "Localize the HFB-382 brin_pre-dominated tail split inside the Broyden curvature accumulation without broad vector D2H, CPU fallback, row relaxation, or production behavior changes.",
+  "source_changes": [
+    "Added default-off HFBTHO_HFB383_BROYDEN_HISTORY_POINT_TRACE(_START|_END|_IDX) telemetry to CPU broyden_min and GPU gpu_broyden_update.",
+    "The trace emits one configured lane's per-history gamma, work, normalized df/dv, alpha, contribution=gamma*(dv+alpha*df), and curv_before/curv_after.",
+    "Registered the new environment gate in tools/gogny_solver_env_policy.json as audit telemetry."
+  ],
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "status": "passed",
+    "wall_seconds": 56.35,
+    "executable_sha256": "f47d810491dd4dc2d524691218e5ec06e9ef4d0e8ec8659fdb5997be0d37b867",
+    "warnings": "Known CUDA unused-variable warnings only."
+  },
+  "validation": {
+    "trace_record_coverage": "CPU and GPU each emitted 35 HFB383_BROYDEN_HISTORY_POINT records over iterations 39-43, histories 1-7, idx=1; no missing CPU/GPU record keys.",
+    "default_off_control": "The no-HFB383 GPU control emitted no HFB383 markers and retained low-transfer behavior.",
+    "fatal_marker_scan": "No FATAL, ERROR, WARN, or HFB383 markers were found in the no-HFB383 control run logs."
+  },
+  "runs": [
+    {
+      "name": "hfb383-cpu-icoum4-history-point-lane1",
+      "root": "audit_runs/hfb383_cpu_icoum4_history_point_lane1_20260513/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean",
+      "solver_elapsed_seconds": 6.5,
+      "time_command_wall_seconds": 8.85,
+      "rows": 45,
+      "energy": -441.183151,
+      "gpu_shape": "bursty",
+      "transfer_h2d_mib": 17.893,
+      "transfer_d2h_mib": 0.0
+    },
+    {
+      "name": "hfb383-gpu-icoum4-history-point-lane1",
+      "root": "audit_runs/hfb383_gpu_icoum4_history_point_lane1_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean; final-observable clean; strict-row rejected; trace-perturbed",
+      "solver_elapsed_seconds": 26.4,
+      "time_command_wall_seconds": 28.85,
+      "rows": "79/45",
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 96.2,
+      "gpu_mean_util_pct": 61.0,
+      "gpu_memory_min_mib": 2744,
+      "gpu_memory_max_mib": 3230,
+      "transfer_h2d_mib": 0.189,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_seconds": 0.011521,
+      "top_profile": [
+        "hfb314_iter_total_wall:24.742s/78x",
+        "hfb314_hfbdiag_driver_wall:19.180s/78x",
+        "hfb314_hfbdiag_solve_device:19.055s/1503x"
+      ]
+    },
+    {
+      "name": "hfb383-gpu-icoum4-control-no-history-point",
+      "root": "audit_runs/hfb383_gpu_icoum4_control_no_history_point_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean; final-observable clean at existing tolerance; strict-row rejected",
+      "solver_elapsed_seconds": 15.2,
+      "time_command_wall_seconds": 17.61,
+      "rows": "50/45",
+      "energy_diff_vs_cpu": 9.99999997475e-07,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 93.3,
+      "gpu_mean_util_pct": 58.1,
+      "gpu_memory_min_mib": 2842,
+      "gpu_memory_max_mib": 3314,
+      "transfer_h2d_mib": 0.178,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_seconds": 0.004918,
+      "top_profile": [
+        "hfb314_iter_total_wall:13.603s/49x",
+        "hfb314_hfbdiag_solve_device:10.307s/779x",
+        "hfb314_hfbdiag_driver_wall:9.981s/49x"
+      ]
+    }
+  ],
+  "top_history_contribution_deltas": [
+    {
+      "iter": 41,
+      "history_i": 2,
+      "idx": 1,
+      "gpu_minus_cpu_contribution": -7.16304e-09,
+      "gpu_minus_cpu_gamma": -5.993696e-08,
+      "gpu_minus_cpu_work": -8.787934e-08,
+      "gpu_minus_cpu_df": 0.3193081,
+      "gpu_minus_cpu_dv": -0.1334408,
+      "gpu_minus_cpu_curv_after": -2.262127e-10
+    },
+    {
+      "iter": 39,
+      "history_i": 2,
+      "idx": 1,
+      "gpu_minus_cpu_contribution": -6.516243e-09,
+      "gpu_minus_cpu_gamma": -5.42529e-08,
+      "gpu_minus_cpu_work": -8.39867e-08,
+      "gpu_minus_cpu_df": 0.3193081,
+      "gpu_minus_cpu_dv": -0.1334408,
+      "gpu_minus_cpu_curv_after": -1.396343e-09
+    },
+    {
+      "iter": 40,
+      "history_i": 2,
+      "idx": 1,
+      "gpu_minus_cpu_contribution": -4.960366e-09,
+      "gpu_minus_cpu_gamma": -2.310344e-08,
+      "gpu_minus_cpu_work": -2.47696e-08,
+      "gpu_minus_cpu_df": 0.3193081,
+      "gpu_minus_cpu_dv": -0.1334408,
+      "gpu_minus_cpu_curv_after": -3.627781e-09
+    },
+    {
+      "iter": 39,
+      "history_i": 7,
+      "idx": 1,
+      "gpu_minus_cpu_contribution": -3.772305e-09,
+      "gpu_minus_cpu_gamma": 2.658658e-08,
+      "gpu_minus_cpu_work": -8.337094e-08,
+      "gpu_minus_cpu_df": 0.3133854,
+      "gpu_minus_cpu_dv": -0.1225785,
+      "gpu_minus_cpu_curv_after": 3.500309e-09
+    },
+    {
+      "iter": 42,
+      "history_i": 2,
+      "idx": 1,
+      "gpu_minus_cpu_contribution": -2.970256e-09,
+      "gpu_minus_cpu_gamma": -3.300523e-08,
+      "gpu_minus_cpu_work": -1.067524e-07,
+      "gpu_minus_cpu_df": 0.3193081,
+      "gpu_minus_cpu_dv": -0.1334408,
+      "gpu_minus_cpu_curv_after": -4.639953e-10
+    }
+  ],
+  "fixed_lane_corollary": {
+    "records": "CPU and GPU HFB373 fixed-lane trace each emitted 30 records over iterations 39-43.",
+    "interpretation": "The HFB383 per-history trace explains the HFB373 aggregate lane-1 curvature/update differences as the result of amplified normalized history columns and gamma/work deltas, especially history slot 2. It does not identify a single local scalar selector or factorization switch as sufficient.",
+    "same_lane_examples": [
+      "iter39 history_post_norm: d_df=-2.976931e-01, d_dv=+1.509885e-01, d_normi=-5.980033e+07; post_update d_curv=+3.500309e-09",
+      "iter40 history_post_norm: d_df=-7.642022e-04, d_dv=+3.128792e-02, d_normi=+2.049152e+07; post_update d_curv=-2.498169e-10",
+      "iter41 history_post_norm: d_df=+3.141354e-03, d_dv=+4.647751e-02, d_normi=+8.158130e+07; post_update d_curv=+1.139599e-09"
+    ]
+  },
+  "scientific_interpretation": {
+    "current_owner": "The Cr50 D1S icou=-4 strict-row blocker remains a near-floor trajectory/history problem. The largest lane-1 curvature contribution deltas repeatedly involve the same old normalized history slot 2, while the current ipos normalized column also shifts strongly. This points to resident Broyden history state seeded by prior residual/field/HFBdiag trajectory differences, not to Idamax, xmix scalar policy, DSYTRF-only beta inversion, Broyden publication, or a case-specific row policy.",
+    "promotion_status": "No promotion. HFB-108 remains blocked because strict rows still reject and the HFB383 trace is intentionally perturbing."
+  },
+  "next_steps": [
+    "Trace history slot provenance for the dominant slot 2 and the current ipos column: identify which earlier iteration wrote each df/dv column and compare the residual/brin state at that write time.",
+    "Add a scalar lineage trace for selected history slots that records save-time df/dv source residual and vin seed, then compare CPU/GPU without selected vector-window transfers.",
+    "Keep the default production path unchanged until the history-lineage owner is identified; do not promote HFB383 telemetry, DSYTRF-only, CPU Broyden fallback, or row relaxation."
+  ]
+}

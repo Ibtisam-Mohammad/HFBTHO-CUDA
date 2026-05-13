@@ -2504,6 +2504,12 @@ static double hfb373_broyden_fixed_df[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
 static double hfb373_broyden_fixed_dv[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
 static double hfb373_broyden_fixed_curv[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
 
+static int hfb383_broyden_history_point_initialized = 0;
+static int hfb383_broyden_history_point_enabled = 0;
+static int hfb383_broyden_history_point_start = 39;
+static int hfb383_broyden_history_point_end = 43;
+static int hfb383_broyden_history_point_idx = 1;
+
 __global__ void k_hfb381_broyden_si_shadow(const double* vals, int n,
                                            double* stats, int* idx_out) {
     if (blockIdx.x != 0 || threadIdx.x != 0) return;
@@ -2665,6 +2671,55 @@ static int hfb373_broyden_fixed_idx0(int n) {
     if (idx < 1) idx = 1;
     if (idx > n) idx = n;
     return idx - 1;
+}
+
+static void hfb383_broyden_history_point_init() {
+    if (hfb383_broyden_history_point_initialized) return;
+    hfb383_broyden_history_point_enabled =
+        read_wel_broyden_trace_env_true("HFBTHO_HFB383_BROYDEN_HISTORY_POINT_TRACE");
+    hfb383_broyden_history_point_start =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB383_BROYDEN_HISTORY_POINT_TRACE_START", 39);
+    hfb383_broyden_history_point_end =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB383_BROYDEN_HISTORY_POINT_TRACE_END", 43);
+    hfb383_broyden_history_point_idx =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB383_BROYDEN_HISTORY_POINT_TRACE_IDX", 1);
+    if (hfb383_broyden_history_point_end < hfb383_broyden_history_point_start) {
+        hfb383_broyden_history_point_end = hfb383_broyden_history_point_start;
+    }
+    if (hfb383_broyden_history_point_idx < 1) {
+        hfb383_broyden_history_point_idx = 1;
+    }
+    hfb383_broyden_history_point_initialized = 1;
+}
+
+static int hfb383_broyden_history_point_enabled_for_iter(int iter, int n) {
+    hfb383_broyden_history_point_init();
+    return hfb383_broyden_history_point_enabled &&
+           iter >= hfb383_broyden_history_point_start &&
+           iter <= hfb383_broyden_history_point_end &&
+           n > 0;
+}
+
+static int hfb383_broyden_history_point_idx0(int n) {
+    int idx = hfb383_broyden_history_point_idx;
+    if (idx < 1) idx = 1;
+    if (idx > n) idx = n;
+    return idx - 1;
+}
+
+static void hfb383_broyden_history_point_print(int iter, int n, int m,
+                                               int iter_used, int ipos, int inext,
+                                               int history_i, int idx0,
+                                               double gamma, double work,
+                                               double df_value, double dv_value,
+                                               double alpha, double contribution,
+                                               double curv_before,
+                                               double curv_after) {
+    printf("[HFB383_BROYDEN_HISTORY_POINT] iter=%d n=%d m=%d iter_used=%d ipos=%d inext=%d history_i=%d idx=%d source=gpu gamma=% .16e work=% .16e df=% .16e dv=% .16e alpha=% .16e contribution=% .16e curv_before=% .16e curv_after=% .16e trace_gate=HFBTHO_HFB383_BROYDEN_HISTORY_POINT_TRACE\n",
+           iter, n, m, iter_used, ipos + 1, inext + 1, history_i + 1, idx0 + 1,
+           gamma, work, df_value, dv_value, alpha, contribution,
+           curv_before, curv_after);
+    fflush(stdout);
 }
 
 static void hfb373_broyden_fixed_record(int iter, int n, const char* stage,
@@ -3371,6 +3426,9 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     double hfb373_fixed_brin_pre = 0.0;
     double hfb373_fixed_residual = 0.0;
     double hfb373_fixed_vin_pre_update = 0.0;
+    int hfb383_history_point_trace = hfb383_broyden_history_point_enabled_for_iter(iter, n);
+    int hfb383_history_point_idx0 = hfb383_history_point_trace ?
+        hfb383_broyden_history_point_idx0(n) : -1;
 
     hfb101_broyden_last_valid = 0;
     hfb101_broyden_last_iter = iter;
@@ -3789,6 +3847,21 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                    iter, i + 1, point_idx + 1, gamma, df_i_point, dv_i_point,
                    gamma * (dv_i_point + alpha * df_i_point), h_work_cpu[i]);
             fflush(stdout);
+        }
+        if (hfb383_history_point_trace) {
+            double df_i_point = hfb101_broyden_device_value(d_df_global + (size_t)i * n,
+                                                            hfb383_history_point_idx0);
+            double dv_i_point = hfb101_broyden_device_value(d_dv_global + (size_t)i * n,
+                                                            hfb383_history_point_idx0);
+            double contribution = gamma * (dv_i_point + alpha * df_i_point);
+            double curv_before = hfb101_broyden_device_value(d_curv_global,
+                                                             hfb383_history_point_idx0);
+            double curv_after = curv_before - contribution;
+            hfb383_broyden_history_point_print(iter, n, m, iter_used, ipos, inext,
+                                               i, hfb383_history_point_idx0, gamma,
+                                               h_work_cpu[i], df_i_point, dv_i_point,
+                                               alpha, contribution, curv_before,
+                                               curv_after);
         }
         double neg_gamma = -gamma;
         double neg_gamma_alpha = -gamma * alpha;
