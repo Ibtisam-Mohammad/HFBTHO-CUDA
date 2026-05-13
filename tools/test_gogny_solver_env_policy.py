@@ -318,6 +318,17 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE", policy)
         self.assertIn("1661", solver)
 
+    def test_densit_zeroes_density_family_with_one_launch(self) -> None:
+        densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("Subroutine gpu_zero_densities", bridge)
+        self.assertIn("__global__ void k_zero_density_family", kernels)
+        self.assertIn("void gpu_zero_densities", kernels)
+        self.assertIn("Call gpu_zero_densities(c_nghl", densit)
+        self.assertNotIn("Call gpu_zero_matrix(c_nghl, 2, d_ro_persist)", densit)
+        self.assertNotIn("Call gpu_zero_matrix(c_nghl, 2, d_sfir_persist)", densit)
+
     def test_hfbdiag_queue_all_timing_uses_cached_events(self) -> None:
         hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
         finalizer = hfbdiag.split("void gpu_hfbdiag_scratch_finalize()", 1)[1].split(

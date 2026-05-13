@@ -122,6 +122,14 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_ptr
         End Subroutine gpu_zero_matrix
 
+        Subroutine gpu_zero_densities(nghl, d_ro, d_tau, d_dro, d_dj, d_aka, &
+             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir) Bind(C, Name="gpu_zero_densities")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nghl
+            Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+            Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir
+        End Subroutine gpu_zero_densities
+
         Subroutine gpu_zero_integers(size, d_ptr) Bind(C, Name="gpu_zero_integers")
             Use Iso_C_Binding
             Integer(C_Int), Value :: size

@@ -305,18 +305,9 @@ Contains
        ! Update normalization weights once per mesh lifetime.
        Call gpu_state_sync_wdcori(wdcori)
        
-       ! Zero Output Buffers (Persistent)
-       Call gpu_zero_matrix(c_nghl, 2, d_ro_persist)
-       Call gpu_zero_matrix(c_nghl, 2, d_tau_persist)
-       Call gpu_zero_matrix(c_nghl, 2, d_dro_persist)
-       Call gpu_zero_matrix(c_nghl, 2, d_dj_persist)
-       Call gpu_zero_matrix(c_nghl, 2, d_aka_persist)
-       Call gpu_zero_matrix(c_nghl, 2, d_nablar_persist)
-       Call gpu_zero_matrix(c_nghl, 2, d_nablaz_persist)
-       Call gpu_zero_matrix(c_nghl, 2, d_szfi_persist)
-       Call gpu_zero_matrix(c_nghl, 2, d_sfiz_persist)
-       Call gpu_zero_matrix(c_nghl, 2, d_srfi_persist)
-       Call gpu_zero_matrix(c_nghl, 2, d_sfir_persist)
+       ! Zero the density family in one launch before accumulation.
+       Call gpu_zero_densities(c_nghl, d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, d_aka_persist, &
+            d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist)
 
        If (switch_on_temperature) Then
             c_switch_temp = 1

@@ -594,6 +594,45 @@ void gpu_zero_matrix(int rows, int cols, double* d_ptr) {
     CHECK_CUDA(cudaMemset(d_ptr, 0, size));
 }
 
+__global__ void k_zero_density_family(int n, double* d_ro, double* d_tau,
+                                      double* d_dro, double* d_dj, double* d_aka,
+                                      double* d_nablar, double* d_nablaz,
+                                      double* d_szfi, double* d_sfiz,
+                                      double* d_srfi, double* d_sfir) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= n) return;
+    d_ro[idx] = 0.0;
+    d_tau[idx] = 0.0;
+    d_dro[idx] = 0.0;
+    d_dj[idx] = 0.0;
+    d_aka[idx] = 0.0;
+    d_nablar[idx] = 0.0;
+    d_nablaz[idx] = 0.0;
+    d_szfi[idx] = 0.0;
+    d_sfiz[idx] = 0.0;
+    d_srfi[idx] = 0.0;
+    d_sfir[idx] = 0.0;
+}
+
+void gpu_zero_densities(int nghl, double* d_ro, double* d_tau, double* d_dro,
+                        double* d_dj, double* d_aka, double* d_nablar,
+                        double* d_nablaz, double* d_szfi, double* d_sfiz,
+                        double* d_srfi, double* d_sfir) {
+    if (nghl <= 0 || d_ro == NULL || d_tau == NULL || d_dro == NULL ||
+        d_dj == NULL || d_aka == NULL || d_nablar == NULL ||
+        d_nablaz == NULL || d_szfi == NULL || d_sfiz == NULL ||
+        d_srfi == NULL || d_sfir == NULL) {
+        return;
+    }
+    int n = 2 * nghl;
+    int threads = 256;
+    int blocks = (n + threads - 1) / threads;
+    k_zero_density_family<<<blocks, threads>>>(n, d_ro, d_tau, d_dro, d_dj,
+                                               d_aka, d_nablar, d_nablaz,
+                                               d_szfi, d_sfiz, d_srfi, d_sfir);
+    CHECK_CUDA(cudaGetLastError());
+}
+
 void gpu_zero_integers(int size, int* d_ptr) {
     if (d_ptr == NULL) return;
     cudaMemset(d_ptr, 0, size * sizeof(int));

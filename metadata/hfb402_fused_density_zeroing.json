@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-402",
+  "title": "Fuse GPU density-family zeroing into one launch",
+  "updated_utc": "2026-05-13T15:50:00Z",
+  "classification": "production density residency/performance cleanup",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Added k_zero_density_family and gpu_zero_densities to zero all eleven persistent density-family arrays in one kernel launch."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Added the Fortran C binding for gpu_zero_densities."
+    },
+    {
+      "path": "code/src/hfbtho_densit_gpu.f90",
+      "summary": "Replaced eleven gpu_zero_matrix calls in compute_densit_gpu with one gpu_zero_densities call before density accumulation."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added a regression test requiring the fused density-zeroing bridge/kernel and rejecting the old ro/sfir per-array zero calls."
+    }
+  ],
+  "physics_contract": {
+    "owner": "Persistent density-family device buffers before k_densit accumulation",
+    "invariant": "The same ro, tau, dro, dj, aka, nablar, nablaz, szfi, sfiz, srfi, and sfir device arrays are set to IEEE zero before every density accumulation. Only the launch topology changes.",
+    "non_goals": [
+      "No change to density normalization",
+      "No change to QP inputs, finite-range fields, Coulomb fields, Broyden, stop policy, or final observables",
+      "No CPU density substitution",
+      "No row relaxation or nucleus-specific branch"
+    ]
+  },
+  "validation": {
+    "git_diff_check": "pass",
+    "solver_env_policy_tests": "pass: 36 tests",
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "elapsed": "0:59.92",
+      "status": "pass",
+      "warnings": "known CUDA unused-variable warnings only",
+      "executable_sha256": "af3066f34717b0caff38ac8fd11b07390eaf500ea1cbb2700c31de512e534fb1"
+    },
+    "fatal_marker_scans": "clean for both validation roots"
+  },
+  "evidence_runs": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "stable-core campaign",
+      "root": "audit_runs/hfb402_fused_density_zero_gpu_cr50_icou_p2_20260513",
+      "status": "solver-clean and strict-row clean",
+      "elapsed_solver": "6.3 s",
+      "rows": "26/26",
+      "energy": "-441.141157",
+      "energy_diff_vs_reference": "0",
+      "component_compare_overall_max_abs_diff": "8.322e-10",
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049,
+      "transfer_time_s": 0.001196,
+      "gpu_util_mean_percent": 46.0,
+      "gpu_util_max_percent": 81,
+      "gpu_memory_max_mib": 3471
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "root": "audit_runs/hfb402_fused_density_zero_gpu_cr50_icoum4_20260513",
+      "status": "solver-clean, row-rejected as expected",
+      "elapsed_solver": "10.7 s",
+      "rows": "38/45",
+      "energy": "-441.183150",
+      "energy_diff_vs_reference": "9.99999997475e-07",
+      "component_compare_overall_max_abs_diff": "1.000e-06",
+      "h2d_mib": 0.158,
+      "d2h_mib": 0.049,
+      "transfer_time_s": 0.000179,
+      "gpu_util_mean_percent": 58.5,
+      "gpu_util_max_percent": 72,
+      "gpu_memory_max_mib": 3579,
+      "profile": {
+        "hfb314_iter_total_wall": "9.092 s / 37 calls",
+        "hfb314_hfbdiag_solve_device": "6.918 s / 534 calls",
+        "hfb314_hfbdiag_driver_wall": "6.514 s / 37 calls"
+      }
+    }
+  ],
+  "performance_conclusion": "This replaces eleven density-family zero launches per compute_densit_gpu call with one fused kernel launch, removing ten hot-loop launches per density call on the GPU density path. Wall-time changes remain run-sensitive and should not be reported as a broad speedup without a repeated timing campaign.",
+  "physics_conclusion": "The promoted icou=2 control remains strict-row, final-observable, and component clean. The Cr50 icou=-4 validation remains solver-clean and final/component clean at existing tolerance but strict-row rejected, so HFB-108 remains blocked by the independent near-floor source-authority trajectory split.",
+  "remaining_blockers": [
+    "HFB-108 Cr50 D1S icou=-4 strict row/tail rejection",
+    "HFBdiag host-submit/cuSOLVER orchestration remains the dominant profiled cost",
+    "Full Gogny residency still requires eliminating scientifically classified hot-loop mirrors and repairing the first true source-authority divergence"
+  ]
+}

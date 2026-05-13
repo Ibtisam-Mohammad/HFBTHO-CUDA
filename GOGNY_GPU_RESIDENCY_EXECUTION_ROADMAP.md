@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 15:35 UTC
+Last updated: 2026-05-13 15:50 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-401 working tree after `c46a212`
+Current commit: HFB-402 working tree after `0512a7f`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -849,6 +849,22 @@ three per-block queue operations left after HFB-400. A promoted Cr50 D1S
 strict-row clean promoted control; it does not repair the `icou=-4`
 source-authority blocker.
 
+HFB-402 fuses GPU density-family zeroing. `compute_densit_gpu` used to issue
+eleven separate `gpu_zero_matrix` launches for `ro`, `tau`, `dro`, `dj`, `aka`,
+`nablar`, `nablaz`, `szfi`, `sfiz`, `srfi`, and `sfir` before every density
+accumulation. The new `gpu_zero_densities` bridge resets the same persistent
+arrays to IEEE zero with one CUDA kernel launch, removing ten hot-loop launches
+per GPU density call without changing density normalization, QP inputs, fields,
+Broyden, or stop policy. A fresh GPU build passed in `0:59.92`,
+`git diff --check` passed, and policy tests pass (`36` tests). The promoted
+Cr50 D1S `icou=2` stable-core control remains strict-row and final/component
+clean (`6.3 s`, `26/26` rows, energy diff `0`, `0.159/0.049 MiB`, overall diff
+`8.322e-10`). The Cr50 D1S `icou=-4` resident validation remains solver-clean,
+sustained, low-transfer, and component-clean at existing tolerance (`10.7 s`,
+`38/45` rows, `0.158/0.049 MiB`, max memory `3579 MiB`, overall diff
+`1.000e-06`), so this is a production launch-count cleanup and not an HFB-108
+physics promotion.
+
 Immediate next milestone:
 
 - Continue source-authority repair from the device-owned `brout/brin/residual`
@@ -1077,6 +1093,8 @@ Immediate next milestone:
   deterministic direct-fill kernel.
 - [x] HFB-401: guard HFBdiag batch-info memset so all-valid batches skip the
   redundant device memset.
+- [x] HFB-402: fuse GPU density-family zeroing into one launch before resident
+  density accumulation.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [ ] Trace and repair the first device-owned source-authority divergence in
