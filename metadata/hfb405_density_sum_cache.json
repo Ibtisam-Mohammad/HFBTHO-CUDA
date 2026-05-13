@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-405",
+  "title": "Cache density-sum scratch and remove redundant reduction synchronization",
+  "updated_utc": "2026-05-13T16:45:00Z",
+  "classification": "production density residency/performance cleanup with icou=-4 tail-sensitivity caveat",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Added a persistent four-double density-sum scratch buffer, released from gpu_reductions_scratch_finalize, and removed cudaMalloc/cudaFree plus cudaDeviceSynchronize from gpu_sum_density_columns."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added a regression test requiring cached density-sum scratch, retained launch/copy checking, finalizer cleanup, and no explicit cudaDeviceSynchronize/cudaFree(d_out) in gpu_sum_density_columns."
+    }
+  ],
+  "physics_contract": {
+    "owner": "Device reduction of raw ro/dro sums used to construct density normalization scalars",
+    "invariant": "The same k_sum_density_columns reduction produces the same four sums. The required scalar D2H copy remains the synchronization boundary before host-side scalar validation and piu construction. Only the temporary scratch lifetime and explicit synchronization topology change.",
+    "non_goals": [
+      "No change to density reduction arithmetic",
+      "No change to density normalization factors",
+      "No CPU density substitution",
+      "No row relaxation",
+      "No promotion of the Cr50 icou=-4 branch"
+    ]
+  },
+  "validation": {
+    "git_diff_check": "pass",
+    "solver_env_policy_tests": "pass: 39 tests",
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "elapsed": "0:59.30",
+      "status": "pass",
+      "warnings": "known CUDA unused-variable warnings only",
+      "executable_sha256": "9fd7583f1d7c81930a39a82822ac202389dbe9d6db189d3ff0eb4ae99fe53957"
+    },
+    "fatal_marker_scans": "clean for both validation roots"
+  },
+  "evidence_runs": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "stable-core campaign",
+      "root": "audit_runs/hfb405_density_sum_cache_gpu_cr50_icou_p2_20260513",
+      "status": "solver-clean and strict-row clean",
+      "elapsed_solver": "5.9 s",
+      "rows": "26/26",
+      "energy": "-441.141157",
+      "energy_diff_vs_reference": "0",
+      "component_compare_overall_max_abs_diff": "7.258e-10",
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049,
+      "transfer_time_s": 0.002980,
+      "gpu_util_mean_percent": 57.2,
+      "gpu_util_max_percent": 83,
+      "gpu_memory_max_mib": 3474
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "root": "audit_runs/hfb405_density_sum_cache_gpu_cr50_icoum4_20260513",
+      "status": "solver-clean, final/component clean at existing tolerance, row-rejected with a longer near-floor tail",
+      "elapsed_solver": "21.6 s",
+      "rows": "73/45",
+      "energy": "-441.183150",
+      "energy_diff_vs_reference": "9.99999997475e-07",
+      "component_compare_overall_max_abs_diff": "1.000e-06",
+      "h2d_mib": 0.158,
+      "d2h_mib": 0.049,
+      "transfer_time_s": 0.000155,
+      "gpu_util_mean_percent": 63.3,
+      "gpu_util_max_percent": 75,
+      "gpu_memory_max_mib": 3581,
+      "profile": {
+        "hfb314_iter_total_wall": "19.927 s / 72 calls",
+        "hfb314_hfbdiag_solve_device": "16.046 s / 1244 calls",
+        "hfb314_hfbdiag_driver_wall": "14.748 s / 72 calls"
+      }
+    }
+  ],
+  "performance_conclusion": "This removes one cudaMalloc/cudaFree pair and one explicit device-wide synchronization per gpu_sum_density_columns call. The remaining four-scalar D2H copy is still required because host scalar validation and piu construction currently consume the sums. The icou=-4 run demonstrates near-floor tail sensitivity and must not be used as a broad speedup claim.",
+  "physics_conclusion": "The promoted icou=2 control remains strict-row, final-observable, and component clean. The Cr50 icou=-4 validation remains solver-clean and final/component clean at existing tolerance but row-rejected with a longer tail, so HFB-108 remains blocked by the independent near-floor source-authority trajectory split.",
+  "remaining_blockers": [
+    "HFB-108 Cr50 D1S icou=-4 strict row/tail rejection",
+    "Host scalar validation/piu construction still forces a four-double D2H boundary after density accumulation",
+    "HFBdiag host-submit/cuSOLVER orchestration remains the dominant profiled cost"
+  ]
+}

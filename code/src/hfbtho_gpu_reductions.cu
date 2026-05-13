@@ -9,6 +9,7 @@ static double* d_last_bound_enb_cached = nullptr;
 static size_t d_last_bound_enb_size_cached = 0;
 static double* h_last_bound_enb_cached = nullptr;
 static size_t h_last_bound_enb_size_cached = 0;
+static double* d_density_sums_cached = nullptr;
 static bool last_bound_device_select_env_initialized = false;
 static bool last_bound_device_select_cached = false;
 static long long last_bound_copy_bytes = 0;
@@ -1447,6 +1448,10 @@ extern "C" {
             h_last_bound_enb_cached = nullptr;
             h_last_bound_enb_size_cached = 0;
         }
+        if (d_density_sums_cached != nullptr) {
+            cudaFree(d_density_sums_cached);
+            d_density_sums_cached = nullptr;
+        }
         last_bound_copy_bytes = 0;
     }
 
@@ -1567,20 +1572,34 @@ extern "C" {
     }
 
     void gpu_sum_density_columns(int nghl, double* d_ro, double* d_dro, double* sums_out) {
-        double* d_out;
-        cudaMalloc(&d_out, 4 * sizeof(double));
-        cudaMemset(d_out, 0, 4 * sizeof(double));
+        if (d_density_sums_cached == nullptr) {
+            cudaError_t alloc_err = cudaMalloc((void**)&d_density_sums_cached, 4 * sizeof(double));
+            if (alloc_err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_sum_density_columns scratch allocation failed: %s\n",
+                        cudaGetErrorString(alloc_err));
+                return;
+            }
+        }
+        cudaMemset(d_density_sums_cached, 0, 4 * sizeof(double));
 
         int threads = 256;
         int blocks = (nghl + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         if (blocks > 256) blocks = 256;
 
-        k_sum_density_columns<<<blocks, threads, 4 * threads * sizeof(double)>>>(nghl, d_ro, d_dro, d_out);
-        cudaDeviceSynchronize();
+        k_sum_density_columns<<<blocks, threads, 4 * threads * sizeof(double)>>>(nghl, d_ro, d_dro, d_density_sums_cached);
+        cudaError_t launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_sum_density_columns launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
 
-        cudaMemcpy(sums_out, d_out, 4 * sizeof(double), cudaMemcpyDeviceToHost);
-        cudaFree(d_out);
+        cudaError_t copy_err = cudaMemcpy(sums_out, d_density_sums_cached, 4 * sizeof(double), cudaMemcpyDeviceToHost);
+        if (copy_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_sum_density_columns result copy failed: %s\n",
+                    cudaGetErrorString(copy_err));
+        }
     }
 
     void gpu_expect_basic_reductions(int nghl, double* d_ro, double* d_tau, double* d_wdcor, double* d_fh,

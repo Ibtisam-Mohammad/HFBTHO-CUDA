@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 16:25 UTC
+Last updated: 2026-05-13 16:45 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-404 working tree after `17a0fc8`
+Current commit: HFB-405 working tree after `f939662`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -898,6 +898,22 @@ and component-clean at existing tolerance (`11.7 s`, `41/45` rows,
 removes two hot-loop device-wide synchronization barriers per density call when
 both isospins are active; it is not an HFB-108 physics promotion.
 
+HFB-405 caches the density-sum scratch buffer and removes another redundant
+sync from the scalar normalization boundary. `gpu_sum_density_columns` still
+computes the same four raw `ro/dro` sums with `k_sum_density_columns`, and the
+four-scalar D2H copy remains because host scalar validation and `piu`
+construction still consume those sums. The change removes the per-call
+`cudaMalloc/cudaFree` pair and the explicit `cudaDeviceSynchronize()` before
+the D2H copy. A fresh GPU build passed in `0:59.30`, `git diff --check` passed,
+and policy tests pass (`39` tests). The promoted Cr50 D1S `icou=2` stable-core
+control remains strict-row and final/component clean (`5.9 s`, `26/26` rows,
+energy diff `0`, `0.159/0.049 MiB`, overall diff `7.258e-10`). The Cr50 D1S
+`icou=-4` resident validation remains solver-clean, sustained, low-transfer,
+and component-clean at existing tolerance, but it is row-rejected with a longer
+near-floor tail (`21.6 s`, `73/45` rows, `0.158/0.049 MiB`, max memory
+`3581 MiB`, overall diff `1.000e-06`). This is a production allocation/sync
+cleanup for promoted paths, not an HFB-108 repair or speedup claim.
+
 Immediate next milestone:
 
 - Continue source-authority repair from the device-owned `brout/brin/residual`
@@ -1132,6 +1148,8 @@ Immediate next milestone:
   launch after scalar validation.
 - [x] HFB-404: remove device-wide synchronization from raw GPU density
   accumulation launches while preserving default-stream ordering.
+- [x] HFB-405: cache density-sum scratch and remove redundant synchronization
+  before the required four-scalar normalization D2H boundary.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [ ] Trace and repair the first device-owned source-authority divergence in

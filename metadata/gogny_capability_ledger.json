@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-404",
-  "updated_utc": "2026-05-13T16:25:00Z",
+  "latest_issue": "HFB-405",
+  "updated_utc": "2026-05-13T16:45:00Z",
+  "latest_hfb405_evidence": {
+    "metadata": "metadata/hfb405_density_sum_cache.json",
+    "classification": "HFB-405 caches density-sum scratch and removes redundant synchronization from gpu_sum_density_columns.",
+    "summary": "HFB-405 changes code/src/hfbtho_gpu_reductions.cu so gpu_sum_density_columns reuses a persistent four-double device scratch buffer, releases it from gpu_reductions_scratch_finalize, keeps launch/copy error checking, and removes the old cudaMalloc/cudaFree plus explicit cudaDeviceSynchronize. The required four-scalar D2H copy remains because host scalar validation and piu construction still consume the density sums. Regression coverage in tools/test_gogny_solver_env_policy.py now passes 39 tests and rejects the old explicit sync/free pattern. git diff --check passes and /usr/bin/time -v make -C code/src gpu passes in 0:59.30 with only known CUDA unused-variable warnings; executable sha256 is 9fd7583f1d7c81930a39a82822ac202389dbe9d6db189d3ff0eb4ae99fe53957. A promoted Cr50 D1S icou=2 stable-core control remains strict-row/final/component clean (5.9 s, rows 26/26, energy diff 0, H2D/D2H 0.159/0.049 MiB, max GPU memory 3474 MiB, overall max diff 7.258e-10). The Cr50 D1S icou=-4 resident validation remains solver-clean, sustained, low-transfer, and final/component clean at existing tolerance but row-rejected with a longer near-floor tail (21.6 s, rows 73/45, energy -441.183150, H2D/D2H 0.158/0.049 MiB, max GPU memory 3581 MiB, overall max diff 1.000e-06). Fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean. This removes one allocation/free pair and one explicit synchronization per density-sum call, but is not HFB-108 progress and should not be reported as a broad speedup."
+  },
   "latest_hfb404_evidence": {
     "metadata": "metadata/hfb404_densit_no_device_sync.json",
     "classification": "HFB-404 removes device-wide synchronization after raw GPU density accumulation launches.",

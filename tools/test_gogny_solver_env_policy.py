@@ -347,6 +347,22 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("cudaGetLastError()", launch)
         self.assertNotIn("cudaDeviceSynchronize()", launch)
 
+    def test_density_sum_reuses_scratch_and_avoids_explicit_sync(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        body = reductions.split("void gpu_sum_density_columns(", 1)[1].split(
+            "void gpu_expect_basic_reductions", 1
+        )[0]
+        finalizer = reductions.split("void gpu_reductions_scratch_finalize()", 1)[1].split(
+            "void gpu_qp_last_bound_zero_temp", 1
+        )[0]
+        self.assertIn("static double* d_density_sums_cached", reductions)
+        self.assertIn("d_density_sums_cached == nullptr", body)
+        self.assertIn("cudaGetLastError()", body)
+        self.assertIn("cudaMemcpy(sums_out, d_density_sums_cached", body)
+        self.assertIn("cudaFree(d_density_sums_cached)", finalizer)
+        self.assertNotIn("cudaDeviceSynchronize()", body)
+        self.assertNotIn("cudaFree(d_out)", body)
+
     def test_hfbdiag_queue_all_timing_uses_cached_events(self) -> None:
         hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
         finalizer = hfbdiag.split("void gpu_hfbdiag_scratch_finalize()", 1)[1].split(
