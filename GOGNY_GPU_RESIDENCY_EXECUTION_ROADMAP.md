@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 22:18 UTC
+Last updated: 2026-05-13 22:26 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-445 working tree after `dc49400`
+Current commit: HFB-446 working tree after `e303561`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -2041,6 +2041,16 @@ transfer-residency improvement, not a wall-time claim: elapsed times are neutral
 within noise (`204.8 s` for Zr100, `372.3 s` for Sn120). The dominant remaining
 large-case D2H is now the intentional final `gamdel.brin_final_canonical`
 CPU canonical/reporting boundary.
+
+HFB-446 is a smaller performance hygiene step: expect-stage rho/Coulomb scalar
+reductions now reuse a cached three-double device output buffer instead of
+allocating and freeing it on every call. This is allocation-churn cleanup, not
+a physics or residency ownership change. Cr50 `icou=2` remains solver-clean and
+strict-row clean at `26/26` with sustained GPU and `0.001 MiB` D2H; Zr100
+remains solver-clean and strict-row clean at `46/46` with the same
+`2.154 MiB` final canonical/reporting D2H. Single-run elapsed comparisons are
+neutral to mildly favorable (`5.8 s` Cr50, `204.6 s` Zr100) and are not a
+median speedup claim.
 
 Remaining work is full device publication of the final canonical/reporting
 consumer if the last final D2H must be eliminated, classifying the small

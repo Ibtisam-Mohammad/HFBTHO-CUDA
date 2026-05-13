@@ -674,6 +674,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("last_bound_copy_bytes = (long long)sizeof(double)", body)
         self.assertIn("(!use_insert_device_select) &&", body)
 
+    def test_expect_scalar_reductions_reuse_output_buffer(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        helper = reductions.split("static double* gpu_expect_scalar_out_buffer", 1)[1].split(
+            "static int next_power_of_two_int", 1
+        )[0]
+        finalizer = reductions.split("void gpu_reductions_scratch_finalize()", 1)[1].split(
+            "void gpu_qp_last_bound_zero_temp", 1
+        )[0]
+        expect_body = reductions.split("void gpu_expect_ro_scalar_reductions(", 1)[1].split(
+            "void gpu_expect_multipole_reductions", 1
+        )[0]
+        self.assertIn("static double* d_expect_scalar_out_cached", reductions)
+        self.assertIn("d_expect_scalar_out_count_cached < count", helper)
+        self.assertIn("cudaFree(d_expect_scalar_out_cached)", finalizer)
+        self.assertIn("gpu_expect_scalar_out_buffer(3)", expect_body)
+        self.assertNotIn("cudaFree(d_out)", expect_body)
+
     def test_ho_node_seed_reuses_temporary_device_buffers(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
         body = kernels.split("void gpu_seed_pack_geometry_ho_from_nodes(", 1)[1].split(

@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-446",
+  "title": "Reuse expect-stage scalar reduction output buffer",
+  "created_utc": "2026-05-13T22:26:15Z",
+  "classification": "accepted_expect_stage_allocation_churn_cleanup",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "summary": "Add a cached 3-double device output buffer for expect-stage scalar reductions and reuse it in rho-scalar and Coulomb reduction entry points instead of cudaMalloc/cudaFree on every call."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Add source-policy coverage requiring the expect scalar reductions to use the cached output buffer and free it only through gpu_reductions_scratch_finalize."
+    }
+  ],
+  "physics_rationale": "The expect-stage rho and Coulomb reduction kernels already compute scalar observables on device and return three double-precision scalars to the host for the existing CPU energy/reporting contract. Reusing the device output buffer changes only allocation ownership; it does not change reduction formulas, Coulomb exchange/direct physics, density inputs, field feedback, Broyden, stop logic, or printed observables.",
+  "accepted_scope": {
+    "functions": [
+      "gpu_expect_ro_scalar_reductions",
+      "gpu_expect_coulomb_ro_reductions",
+      "gpu_expect_coulomb_ro_reductions_cached",
+      "gpu_expect_coulomb_ro_reductions_cached_zero_hartree",
+      "gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree"
+    ],
+    "runtime": "all GPU paths using these reduction entry points"
+  },
+  "not_claimed": [
+    "No transfer-byte reduction is claimed; the existing scalar D2H remains because CPU energy/reporting still consumes the scalar results.",
+    "No median wall-time speedup is claimed from the single Cr50 and Zr100 validation pair.",
+    "This does not address the large-D1S final gamdel.brin_final_canonical reporting boundary."
+  ],
+  "validation": {
+    "build": {
+      "command": "make USE_GPU=1 hfbtho_gpu -B",
+      "status": "passed",
+      "notes": "Only known CUDA unused-variable warnings."
+    },
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "status": "passed",
+        "tests": 60
+      },
+      {
+        "command": "python3 tools/test_gogny_default_path_regression.py",
+        "status": "passed",
+        "tests": 9
+      },
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "status": "passed",
+        "tests": 9
+      },
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      }
+    ],
+    "cr50_icou2": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_p2 --profile stable-core --output-root audit_runs/hfb446_expect_scalar_cache_cr50_icou_p2_20260513T2220Z --sample-interval 1 --timeout-sec 600",
+      "status": "solver-clean, strict-row clean",
+      "rows": "26/26",
+      "energy": -441.141157,
+      "elapsed_sec": 5.8,
+      "speedup_vs_hfb445_single_run": 1.052,
+      "gpu_shape": "sustained",
+      "active10_pct": 83.3,
+      "max_memory_mib": 3234,
+      "h2d_mib": 0.009,
+      "d2h_mib": 0.001,
+      "transfer_note": "D2H:expect.coulomb.reductions remains scalar-only at 0.001 MiB/26x."
+    },
+    "zr100_stable_core": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stable-core --output-root audit_runs/hfb446_expect_scalar_cache_zr100_20260513T2220Z --sample-interval 2 --timeout-sec 1800",
+      "status": "solver-clean, strict-row clean",
+      "rows": "46/46",
+      "energy": -1096.280225,
+      "elapsed_sec": 204.6,
+      "speedup_vs_hfb445_single_run": 1.001,
+      "gpu_shape": "sustained",
+      "active10_pct": 96.8,
+      "max_memory_mib": 5010,
+      "h2d_mib": 0.053,
+      "d2h_mib": 2.154,
+      "top_transfer": "D2H:gamdel.brin_final_canonical:2.154 MiB/1x"
+    },
+    "fatal_marker_scan": {
+      "command": "rg -n \"CUDA error|CUDA Error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" audit_runs/hfb446_expect_scalar_cache_cr50_icou_p2_20260513T2220Z audit_runs/hfb446_expect_scalar_cache_zr100_20260513T2220Z -S",
+      "status": "clean"
+    }
+  },
+  "decision": "Accept as a low-risk performance hygiene cleanup. It reduces repeated CUDA allocation/free churn in the expect scalar path while preserving the current scalar host reporting boundary.",
+  "next_steps": [
+    "Treat the final large-D1S canonical/reporting D2H as the dominant remaining transfer owner.",
+    "Do not advertise a speedup until repeated median timing shows a stable wall-time gain.",
+    "Continue source-level porting toward a device-owned final canonical/reporting consumer."
+  ]
+}

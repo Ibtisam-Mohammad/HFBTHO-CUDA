@@ -10,6 +10,8 @@ static size_t d_last_bound_enb_size_cached = 0;
 static double* h_last_bound_enb_cached = nullptr;
 static size_t h_last_bound_enb_size_cached = 0;
 static double* d_density_sums_cached = nullptr;
+static double* d_expect_scalar_out_cached = nullptr;
+static size_t d_expect_scalar_out_count_cached = 0;
 static bool last_bound_device_select_env_initialized = false;
 static bool last_bound_device_select_cached = false;
 static long long last_bound_copy_bytes = 0;
@@ -20,6 +22,27 @@ static bool gpu_transfer_audit_enabled_c() {
     if (env == nullptr || env[0] == '\0') return false;
     char c = env[0];
     return !(c == '0' || c == 'f' || c == 'F' || c == 'n' || c == 'N');
+}
+
+static double* gpu_expect_scalar_out_buffer(size_t count) {
+    if (count == 0) return nullptr;
+    if (d_expect_scalar_out_count_cached < count || d_expect_scalar_out_cached == nullptr) {
+        if (d_expect_scalar_out_cached != nullptr) {
+            cudaFree(d_expect_scalar_out_cached);
+            d_expect_scalar_out_cached = nullptr;
+            d_expect_scalar_out_count_cached = 0;
+        }
+        cudaError_t err = cudaMalloc((void**)&d_expect_scalar_out_cached, count * sizeof(double));
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: expect scalar output cache allocation failed: %s\n",
+                    cudaGetErrorString(err));
+            d_expect_scalar_out_cached = nullptr;
+            d_expect_scalar_out_count_cached = 0;
+            return nullptr;
+        }
+        d_expect_scalar_out_count_cached = count;
+    }
+    return d_expect_scalar_out_cached;
 }
 
 static double gpu_audit_seconds_now_c() {
@@ -1588,6 +1611,11 @@ extern "C" {
             cudaFree(d_density_sums_cached);
             d_density_sums_cached = nullptr;
         }
+        if (d_expect_scalar_out_cached != nullptr) {
+            cudaFree(d_expect_scalar_out_cached);
+            d_expect_scalar_out_cached = nullptr;
+            d_expect_scalar_out_count_cached = 0;
+        }
         last_bound_copy_bytes = 0;
     }
 
@@ -1843,9 +1871,9 @@ extern "C" {
     void gpu_expect_ro_scalar_reductions(int nghl, double* d_ro, double* d_wdcor, double* d_ext0,
                                          double* d_ext1, double cdrho0, double cdrho1, double sigma,
                                          double* out_vals) {
-        double* d_out;
+        double* d_out = gpu_expect_scalar_out_buffer(3);
+        if (d_out == nullptr) return;
 
-        cudaMalloc(&d_out, 3 * sizeof(double));
         cudaMemset(d_out, 0, 3 * sizeof(double));
 
         int threads = 256;
@@ -1858,18 +1886,16 @@ extern "C" {
         cudaDeviceSynchronize();
 
         cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
-
-        cudaFree(d_out);
     }
 
     void gpu_expect_coulomb_ro_reductions(int nghl, double* d_ro, const double* h_cou,
                                           const double* h_vdhartree, double* d_wdcor,
                                           double cex, double cexpar, int icou, double* out_vals) {
-        double* d_out;
+        double* d_out = gpu_expect_scalar_out_buffer(3);
         double* d_cou = nullptr;
         double* d_vdhartree = nullptr;
+        if (d_out == nullptr) return;
 
-        cudaMalloc(&d_out, 3 * sizeof(double));
         cudaMalloc(&d_cou, (size_t)nghl * sizeof(double));
         cudaMalloc(&d_vdhartree, (size_t)2 * nghl * sizeof(double));
         cudaMemset(d_out, 0, 3 * sizeof(double));
@@ -1896,7 +1922,6 @@ extern "C" {
         gpu_transfer_audit_print_c("D2H", "expect.coulomb.reductions",
                                    3 * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
 
-        cudaFree(d_out);
         cudaFree(d_cou);
         cudaFree(d_vdhartree);
     }
@@ -1905,9 +1930,9 @@ extern "C" {
                                                  const double* h_vdhartree, double* d_wdcor,
                                                  double cex, double cexpar, int icou, int epoch,
                                                  double* out_vals) {
-        double* d_out;
+        double* d_out = gpu_expect_scalar_out_buffer(3);
+        if (d_out == nullptr) return;
 
-        cudaMalloc(&d_out, 3 * sizeof(double));
         cudaMemset(d_out, 0, 3 * sizeof(double));
         gpu_coulomb_cache_sync_expect(nghl, h_cou, h_vdhartree, epoch);
 
@@ -1925,16 +1950,14 @@ extern "C" {
         cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
         gpu_transfer_audit_print_c("D2H", "expect.coulomb.reductions",
                                    3 * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
-
-        cudaFree(d_out);
     }
 
     void gpu_expect_coulomb_ro_reductions_cached_zero_hartree(int nghl, double* d_ro, const double* h_cou,
                                                               double* d_wdcor, double cex, double cexpar,
                                                               int icou, int epoch, double* out_vals) {
-        double* d_out;
+        double* d_out = gpu_expect_scalar_out_buffer(3);
+        if (d_out == nullptr) return;
 
-        cudaMalloc(&d_out, 3 * sizeof(double));
         cudaMemset(d_out, 0, 3 * sizeof(double));
         gpu_coulomb_cache_sync_expect_cou_only(nghl, h_cou, epoch);
 
@@ -1951,22 +1974,19 @@ extern "C" {
         cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
         gpu_transfer_audit_print_c("D2H", "expect.coulomb.reductions",
                                    3 * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
-
-        cudaFree(d_out);
     }
 
     void gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree(int nghl, double* d_ro, double* d_wdcor,
                                                                   double cex, double cexpar, int icou,
                                                                   int epoch, double* out_vals) {
-        double* d_out;
+        double* d_out = gpu_expect_scalar_out_buffer(3);
+        if (d_out == nullptr) return;
 
-        cudaMalloc(&d_out, 3 * sizeof(double));
         cudaMemset(d_out, 0, 3 * sizeof(double));
         if (!gpu_coulomb_cache_is_valid(nghl, epoch)) {
             printf("[GPU_FATAL] device Coulomb cache is not valid for expect epoch %d\n", epoch);
             fflush(stdout);
             cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
-            cudaFree(d_out);
             return;
         }
 
@@ -1983,8 +2003,6 @@ extern "C" {
         cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
         gpu_transfer_audit_print_c("D2H", "expect.coulomb.reductions",
                                    3 * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
-
-        cudaFree(d_out);
     }
 
     void gpu_expect_multipole_reductions(int nghl, int lambda_max, int parity, double* d_ro, double* d_wdcor,
