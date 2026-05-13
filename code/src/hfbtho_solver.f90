@@ -12122,11 +12122,15 @@ Contains
          (icou == 2) .And. hfb287_icou2_field_shadow_is_enabled() .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
+         (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
          iiter == gogny_large_gpu_field_shadow_target_iteration()
     hfb288_icou2_field_takeover_active = finite_range .And. (n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. &
          (icou == 2) .And. hfb288_icou2_field_takeover_is_enabled() .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
-         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
+         (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
     hfb289_icou2_coulomb_cache_active = hfb288_icou2_field_takeover_active .And. hfb289_icou2_coulomb_cache_is_enabled()
     hfb290_icou2_zero_hartree_cache_active = hfb289_icou2_coulomb_cache_active .And. &
          hfb290_icou2_zero_hartree_cache_is_enabled() .And. (Maxval(Abs(vDHartree)) == zero)

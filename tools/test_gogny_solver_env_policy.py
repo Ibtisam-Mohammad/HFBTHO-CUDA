@@ -434,6 +434,44 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             init_body,
         )
 
+    def test_promoted_icou2_takeovers_are_default_enabled_and_guarded(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        default_on = {
+            "hfb286_icou2_expect_scalar_takeover": "HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER",
+            "hfb288_icou2_field_takeover": "HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER",
+            "hfb288_icou2_ro_mirror": "HFBTHO_HFB288_ICOUP2_RO_MIRROR",
+            "hfb289_icou2_coulomb_cache": "HFBTHO_HFB289_ICOUP2_COULOMB_CACHE",
+            "hfb290_icou2_zero_hartree_cache": "HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE",
+            "hfb291_icou2_device_coulomb": "HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB",
+            "hfb294_icou2_gpu_vc_takeover": "HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER",
+            "hfb298_icou2_bootstrap_device_coulomb": "HFBTHO_HFB298_ICOUP2_BOOTSTRAP_DEVICE_COULOMB",
+            "hfb300_icou2_final_expect": "HFBTHO_HFB300_ICOUP2_FINAL_EXPECT",
+        }
+        for stem, env_name in default_on.items():
+            with self.subTest(stem=stem):
+                init_body = utilities.split(f"Subroutine init_{stem}()", 1)[1].split(
+                    f"End Subroutine init_{stem}", 1
+                )[0]
+                self.assertIn(f"{stem}_enabled = .True.", init_body)
+                self.assertIn(f"Call load_rkak_golden_logical_env('{env_name}'", init_body)
+
+        field_gate = solver.split("hfb288_icou2_field_takeover_active = finite_range", 1)[1].split(
+            "hfb289_icou2_coulomb_cache_active", 1
+        )[0]
+        for guard in (
+            "(.Not. DO_FITT)",
+            "(iLST == 0)",
+            "(iproj == 0)",
+            "(PNP_is_on <= 0)",
+            "(AMP_is_on <= 0)",
+            "(.Not. collective_inertia)",
+            "(.Not. fission_fragments)",
+            "(kindhfb >= 0)",
+        ):
+            with self.subTest(guard=guard):
+                self.assertIn(guard, field_gate)
+
     def test_thermal_rkak_full_qp_sync_reuses_structure_metadata(self) -> None:
         state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

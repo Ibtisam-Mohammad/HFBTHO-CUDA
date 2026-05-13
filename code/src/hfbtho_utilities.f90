@@ -2782,18 +2782,18 @@ Contains
     hfb113_small_gogny_expect_is_enabled = hfb113_small_gogny_expect_enabled
   End Function hfb113_small_gogny_expect_is_enabled
   !=======================================================================
-  !> Initialize HFB-286 scalar-only icou=2 expect takeover probe
+  !> Initialize promoted small-D1S icou=2 scalar expect takeover
   !=======================================================================
   Subroutine init_hfb286_icou2_expect_scalar_takeover()
     If(hfb286_icou2_expect_scalar_takeover_initialized) Return
 
-    hfb286_icou2_expect_scalar_takeover_enabled = .False.
+    hfb286_icou2_expect_scalar_takeover_enabled = .True.
     Call load_rkak_golden_logical_env('HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER', &
          hfb286_icou2_expect_scalar_takeover_enabled)
     hfb286_icou2_expect_scalar_takeover_initialized = .True.
   End Subroutine init_hfb286_icou2_expect_scalar_takeover
   !=======================================================================
-  !> True only for the explicit HFB-286 scalar substitution probe
+  !> True for promoted small-D1S icou=2 scalar substitution unless disabled
   !=======================================================================
   Logical Function hfb286_icou2_expect_scalar_takeover_is_enabled()
     Call init_hfb286_icou2_expect_scalar_takeover()
@@ -2845,86 +2845,86 @@ Contains
     hfb287_icou2_field_shadow_is_enabled = hfb287_icou2_field_shadow_enabled
   End Function hfb287_icou2_field_shadow_is_enabled
   !=======================================================================
-  !> Initialize HFB-288 positive-Coulomb local-field takeover probe
+  !> Initialize promoted small-D1S icou=2 local-field takeover
   !=======================================================================
   Subroutine init_hfb288_icou2_field_takeover()
     If(hfb288_icou2_field_takeover_initialized) Return
 
-    hfb288_icou2_field_takeover_enabled = .False.
+    hfb288_icou2_field_takeover_enabled = .True.
     Call load_rkak_golden_logical_env('HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER', hfb288_icou2_field_takeover_enabled)
     hfb288_icou2_field_takeover_initialized = .True.
   End Subroutine init_hfb288_icou2_field_takeover
   !=======================================================================
-  !> True only for the explicit HFB-288 positive-Coulomb field takeover
+  !> True for promoted small-D1S icou=2 positive-Coulomb field takeover unless disabled
   !=======================================================================
   Logical Function hfb288_icou2_field_takeover_is_enabled()
     Call init_hfb288_icou2_field_takeover()
     hfb288_icou2_field_takeover_is_enabled = hfb288_icou2_field_takeover_enabled
   End Function hfb288_icou2_field_takeover_is_enabled
   !=======================================================================
-  !> Initialize HFB-288 reduced density mirror probe
+  !> Initialize promoted small-D1S icou=2 reduced density mirror
   !=======================================================================
   Subroutine init_hfb288_icou2_ro_mirror()
     If(hfb288_icou2_ro_mirror_initialized) Return
 
-    hfb288_icou2_ro_mirror_enabled = .False.
+    hfb288_icou2_ro_mirror_enabled = .True.
     Call load_rkak_golden_logical_env('HFBTHO_HFB288_ICOUP2_RO_MIRROR', hfb288_icou2_ro_mirror_enabled)
     hfb288_icou2_ro_mirror_initialized = .True.
   End Subroutine init_hfb288_icou2_ro_mirror
   !=======================================================================
-  !> True only when HFB-288 should test reduced density mirrors
+  !> True when promoted small-D1S icou=2 expect may use reduced density mirrors
   !=======================================================================
   Logical Function hfb288_icou2_ro_mirror_is_enabled()
     Call init_hfb288_icou2_ro_mirror()
     hfb288_icou2_ro_mirror_is_enabled = hfb288_icou2_ro_mirror_enabled
   End Function hfb288_icou2_ro_mirror_is_enabled
   !=======================================================================
-  !> Initialize HFB-289 shared per-iteration Coulomb device cache probe
+  !> Initialize promoted small-D1S icou=2 per-iteration Coulomb device cache
   !=======================================================================
   Subroutine init_hfb289_icou2_coulomb_cache()
     If(hfb289_icou2_coulomb_cache_initialized) Return
 
-    hfb289_icou2_coulomb_cache_enabled = .False.
+    hfb289_icou2_coulomb_cache_enabled = .True.
     Call load_rkak_golden_logical_env('HFBTHO_HFB289_ICOUP2_COULOMB_CACHE', hfb289_icou2_coulomb_cache_enabled)
     hfb289_icou2_coulomb_cache_initialized = .True.
   End Subroutine init_hfb289_icou2_coulomb_cache
   !=======================================================================
-  !> True only when HFB-289 should share cou/vDHartree between expect and field
+  !> True when small-D1S icou=2 should share cou/vDHartree between expect and field
   !=======================================================================
   Logical Function hfb289_icou2_coulomb_cache_is_enabled()
     Call init_hfb289_icou2_coulomb_cache()
     hfb289_icou2_coulomb_cache_is_enabled = hfb289_icou2_coulomb_cache_enabled
   End Function hfb289_icou2_coulomb_cache_is_enabled
   !=======================================================================
-  !> Initialize HFB-290 zero direct-Hartree Coulomb-cache elision probe
+  !> Initialize promoted small-D1S icou=2 zero direct-Hartree cache elision
   !=======================================================================
   Subroutine init_hfb290_icou2_zero_hartree_cache()
     If(hfb290_icou2_zero_hartree_cache_initialized) Return
 
-    hfb290_icou2_zero_hartree_cache_enabled = .False.
+    hfb290_icou2_zero_hartree_cache_enabled = .True.
     Call load_rkak_golden_logical_env('HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE', &
          hfb290_icou2_zero_hartree_cache_enabled)
     hfb290_icou2_zero_hartree_cache_initialized = .True.
   End Subroutine init_hfb290_icou2_zero_hartree_cache
   !=======================================================================
-  !> True only when HFB-290 may elide proven-zero vDHartree uploads
+  !> True when promoted small-D1S icou=2 may elide proven-zero vDHartree uploads
   !=======================================================================
   Logical Function hfb290_icou2_zero_hartree_cache_is_enabled()
     Call init_hfb290_icou2_zero_hartree_cache()
     hfb290_icou2_zero_hartree_cache_is_enabled = hfb290_icou2_zero_hartree_cache_enabled
   End Function hfb290_icou2_zero_hartree_cache_is_enabled
   !=======================================================================
-  !> Initialize HFB-291 device direct-Coulomb producer probe
+  !> Initialize promoted small-D1S icou=2 device direct-Coulomb producer
   !=======================================================================
   Subroutine init_hfb291_icou2_device_coulomb()
     If(hfb291_icou2_device_coulomb_initialized) Return
 
-    hfb291_icou2_device_coulomb_enabled = .False.
+    hfb291_icou2_device_coulomb_enabled = .True.
     Call load_rkak_golden_logical_env('HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB', hfb291_icou2_device_coulomb_enabled)
     hfb291_icou2_device_coulomb_initialized = .True.
   End Subroutine init_hfb291_icou2_device_coulomb
   !=======================================================================
-  !> True only when HFB-291 may compute cou = vc * ro_p on device
+  !> True when promoted small-D1S icou=2 may compute cou = vc * ro_p on device
   !=======================================================================
   Logical Function hfb291_icou2_device_coulomb_is_enabled()
     Call init_hfb291_icou2_device_coulomb()
@@ -2948,54 +2948,54 @@ Contains
     hfb293_icou2_vc_shadow_is_enabled = hfb293_icou2_vc_shadow_enabled
   End Function hfb293_icou2_vc_shadow_is_enabled
   !=======================================================================
-  !> Initialize HFB-294 device-built vc takeover probe
+  !> Initialize promoted small-D1S icou=2 device-built vc takeover
   !=======================================================================
   Subroutine init_hfb294_icou2_gpu_vc_takeover()
     If(hfb294_icou2_gpu_vc_takeover_initialized) Return
 
-    hfb294_icou2_gpu_vc_takeover_enabled = .False.
+    hfb294_icou2_gpu_vc_takeover_enabled = .True.
     Call load_rkak_golden_logical_env('HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER', &
          hfb294_icou2_gpu_vc_takeover_enabled)
     hfb294_icou2_gpu_vc_takeover_initialized = .True.
   End Subroutine init_hfb294_icou2_gpu_vc_takeover
   !=======================================================================
-  !> True only when HFB-294 should feed GPU-built vc into the device matvec
+  !> True when promoted small-D1S icou=2 should feed GPU-built vc into the device matvec
   !=======================================================================
   Logical Function hfb294_icou2_gpu_vc_takeover_is_enabled()
     Call init_hfb294_icou2_gpu_vc_takeover()
     hfb294_icou2_gpu_vc_takeover_is_enabled = hfb294_icou2_gpu_vc_takeover_enabled
   End Function hfb294_icou2_gpu_vc_takeover_is_enabled
   !=======================================================================
-  !> Initialize HFB-298 first-iteration device-Coulomb bootstrap probe
+  !> Initialize promoted small-D1S icou=2 first-iteration device-Coulomb bootstrap
   !=======================================================================
   Subroutine init_hfb298_icou2_bootstrap_device_coulomb()
     If(hfb298_icou2_bootstrap_device_coulomb_initialized) Return
 
-    hfb298_icou2_bootstrap_device_coulomb_enabled = .False.
+    hfb298_icou2_bootstrap_device_coulomb_enabled = .True.
     Call load_rkak_golden_logical_env('HFBTHO_HFB298_ICOUP2_BOOTSTRAP_DEVICE_COULOMB', &
          hfb298_icou2_bootstrap_device_coulomb_enabled)
     hfb298_icou2_bootstrap_device_coulomb_initialized = .True.
   End Subroutine init_hfb298_icou2_bootstrap_device_coulomb
   !=======================================================================
-  !> True only when HFB-298 may compute first-iteration cou on device
+  !> True when promoted small-D1S icou=2 may compute first-iteration cou on device
   !=======================================================================
   Logical Function hfb298_icou2_bootstrap_device_coulomb_is_enabled()
     Call init_hfb298_icou2_bootstrap_device_coulomb()
     hfb298_icou2_bootstrap_device_coulomb_is_enabled = hfb298_icou2_bootstrap_device_coulomb_enabled
   End Function hfb298_icou2_bootstrap_device_coulomb_is_enabled
   !=======================================================================
-  !> Initialize HFB-300 final small-D1S icou=2 device-expect probe
+  !> Initialize promoted final small-D1S icou=2 device expect
   !=======================================================================
   Subroutine init_hfb300_icou2_final_expect()
     If(hfb300_icou2_final_expect_initialized) Return
 
-    hfb300_icou2_final_expect_enabled = .False.
+    hfb300_icou2_final_expect_enabled = .True.
     Call load_rkak_golden_logical_env('HFBTHO_HFB300_ICOUP2_FINAL_EXPECT', &
          hfb300_icou2_final_expect_enabled)
     hfb300_icou2_final_expect_initialized = .True.
   End Subroutine init_hfb300_icou2_final_expect
   !=======================================================================
-  !> True only when HFB-300 may use GPU final expect for small icou=2
+  !> True when promoted small-D1S icou=2 may use GPU final expect
   !=======================================================================
   Logical Function hfb300_icou2_final_expect_is_enabled()
     Call init_hfb300_icou2_final_expect()

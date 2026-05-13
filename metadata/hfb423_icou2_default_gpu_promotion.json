@@ -1,0 +1,76 @@
+{
+  "issue": "HFB-423",
+  "title": "Promote eligible small-D1S icou=2 GPU takeover to source default",
+  "classification": "default GPU residency promotion",
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90: promoted HFB-286/HFB-288/HFB-289/HFB-290/HFB-291/HFB-294/HFB-298/HFB-300 small-D1S icou=2 switches now default to enabled and remain env-overridable.",
+    "code/src/hfbtho_solver.f90: the icou=2 field-shadow and field-takeover gates now include the same fit/projection/collective/fission/LN exclusions used by the promoted campaign resolver.",
+    "tools/test_gogny_solver_env_policy.py: regression coverage requires default-on promoted icou=2 switches and the added source-side physics guards."
+  ],
+  "physics_argument": {
+    "promoted_domain": "D1S, n00 <= 12, icou=2 Coulomb substitution, even-even, zero-temperature, no restart/WEL, no constraints, no blocking, no pairing regularization/TMR pairing, no fit, no THO/projection, no collective inertia/fission, and kindhfb >= 0.",
+    "why_default_is_safe": "This is the same domain that the stable-core campaign already classified as promoted-default GPU. The source gate now carries the missing field-side exclusions, so default activation cannot leak into the unsupported projection/collective/fission/fit/LN variants.",
+    "override": "Each promoted switch still calls load_rkak_golden_logical_env, so setting the corresponding HFBTHO_HFB*_ICOUP2_* env variable to 0/f/n disables that subpath."
+  },
+  "validation": {
+    "static_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "55 tests OK"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "passed",
+      "wall_seconds": 57.27,
+      "binary_sha256": "4867377c43021a8a2dcfc7f28aab735529565749094737d30ee001fd388f9e84",
+      "notes": "Existing CUDA unused-variable warnings only."
+    },
+    "direct_cr50_icou2_default_gpu_audit": {
+      "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb423-icou2-default-gpu-direct-cr50 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb423_icou2_default_gpu_direct_cr50_20260513 --timeout-sec 600 --sample-interval 1",
+      "output_root": "audit_runs/hfb423_icou2_default_gpu_direct_cr50_20260513",
+      "env_delta": [
+        "HFBTHO_GOGNY_GPU_BROYDEN=1",
+        "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+        "HFBTHO_GPU_TRANSFER_AUDIT=1",
+        "HFBTHO_RKAK_DEVICE_BUILD=1"
+      ],
+      "solver_elapsed_seconds": 5.5,
+      "wall_seconds": 7.54,
+      "solver_status": "ended_without_errors",
+      "rows": "26/26",
+      "row_status": 0,
+      "energy": -441.141157,
+      "delta_energy_vs_cpu": 0.0,
+      "speedup_vs_cpu": 2.055,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 83.3,
+      "gpu_max_mem_mib": 3259,
+      "h2d_mib": 0.118,
+      "d2h_mib": 0.049,
+      "state_field_arrays_seen": false,
+      "residency_log": "Iterations after startup report field_path=device, pack_fallback=no, brout_d2h_for_cpu_mix=no, brin_h2d_after_cpu_mix=no, broyden=gpu.",
+      "cuda_nan_scan": "No CUDA error, GPU_STAGE_ERROR, GPU_ERROR, NaN, nan_marker, fatal_marker, or state.field_arrays lines found."
+    },
+    "thermal_guard": {
+      "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb423-icou2-default-gpu-thermal-guard -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_temp_t15 --mode gpu-audit --reference-root audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny --output-root audit_runs/hfb423_icou2_default_gpu_thermal_guard_20260513 --timeout-sec 600 --sample-interval 1",
+      "output_root": "audit_runs/hfb423_icou2_default_gpu_thermal_guard_20260513",
+      "solver_elapsed_seconds": 3.6,
+      "wall_seconds": 5.66,
+      "solver_status": "ended_without_errors",
+      "rows": "31/31",
+      "row_status": 0,
+      "energy": -538.912328,
+      "delta_energy_vs_cpu": 0.0,
+      "speedup_vs_cpu": 1.944,
+      "gpu_shape": "sustained",
+      "h2d_mib": 3.912,
+      "d2h_mib": 1.220,
+      "state_field_arrays_seen": false,
+      "cuda_nan_scan": "No CUDA error, GPU_STAGE_ERROR, GPU_ERROR, NaN, nan_marker, fatal_marker, or state.field_arrays lines found."
+    }
+  },
+  "decision": "Accept as real default-behavior progress: eligible small-D1S positive-Coulomb runs no longer require stable-core env injection to get the promoted resident GPU path, while finite-temperature remains guarded out."
+}
