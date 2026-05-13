@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-398",
+  "created_utc": "2026-05-13T15:05:00Z",
+  "classification": "HFB-398 makes queue-all HFBdiag write cuSOLVER devInfo directly into the batch info array, removing the per-block device-to-device info copy.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "summary": "Changed the queue-all cusolverDnDsyevd call to use d_hfbdiag_info_batch_cached + ib as its devInfo pointer. This removes the cudaMemcpyAsync device-to-device copy from per-stream devInfo into the batch array for every valid HFB block."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added a regression test requiring queue-all HFBdiag to pass the batch devInfo slot directly and rejecting the old queue-all D2D info-copy pattern."
+    }
+  ],
+  "validation": {
+    "git_diff_check": "pass",
+    "solver_env_policy_tests": "32 tests pass",
+    "gpu_build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "pass",
+      "elapsed_sec": 58.99,
+      "notes": "Only known CUDA unused-variable warnings were emitted."
+    },
+    "fatal_marker_scans": [
+      {
+        "path": "audit_runs/hfb398_hfbdiag_direct_info_gpu_cr50_icoum4_20260513",
+        "status": "clean",
+        "patterns": [
+          "FATAL",
+          "CUDA Error",
+          "cuSOLVER",
+          "GPU_WARN",
+          "NaN",
+          "nan"
+        ]
+      },
+      {
+        "path": "audit_runs/hfb398_hfbdiag_direct_info_gpu_cr50_icou_p2_20260513",
+        "status": "clean",
+        "patterns": [
+          "FATAL",
+          "CUDA Error",
+          "cuSOLVER",
+          "GPU_WARN",
+          "NaN",
+          "nan"
+        ]
+      }
+    ]
+  },
+  "evidence_runs": [
+    {
+      "path": "audit_runs/hfb398_hfbdiag_direct_info_gpu_cr50_icoum4_20260513",
+      "mode": "gpu-audit",
+      "profile": "manual icou=-4 resident audit with launch-gap tracing",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": "solver-clean row-sensitive",
+      "elapsed_sec": 11.5,
+      "energy": -441.183151,
+      "reference_energy": -441.183151,
+      "energy_diff": 0.0,
+      "rows": "42/45",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 56.6,
+      "gpu_max_util_pct": 73,
+      "gpu_max_mem_mib": 3566,
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_sec": 0.001204,
+      "component_compare": "overall_max_abs_diff_vs_cpu=1.000e-06",
+      "hfbdiag_launch_gap": "queue-all HFBdiag reports enqueue_ops=85 for 17 blocks, i.e. 5 operations per block after direct batch devInfo writes. HFB-397 reported 102 operations for the same 17-block queue-all shape.",
+      "top_gpu_profile": [
+        "hfb314_iter_total_wall:9.957s/41x",
+        "hfb314_hfbdiag_solve_device:7.503s/578x",
+        "hfb314_hfbdiag_driver_wall:7.074s/41x"
+      ],
+      "purpose": "Stress validation on the row-sensitive Cr50 D1S icou=-4 Coulomb-Gaussian blocker."
+    },
+    {
+      "path": "audit_runs/hfb398_hfbdiag_direct_info_gpu_cr50_icou_p2_20260513",
+      "mode": "gpu-audit",
+      "profile": "stable-core",
+      "case": "cr50_d1s_n08_icou_p2",
+      "status": "solver-clean strict-row-clean",
+      "elapsed_sec": 5.9,
+      "energy": -441.141157,
+      "reference_energy": -441.141157,
+      "energy_diff": 0.0,
+      "rows": "26/26",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 58.0,
+      "gpu_max_util_pct": 82,
+      "gpu_max_mem_mib": 3469,
+      "transfer_h2d_mib": 0.159,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_sec": 0.000789,
+      "component_compare": "overall_max_abs_diff_vs_cpu=7.800e-10",
+      "purpose": "Promoted branch control proving direct batch devInfo writes preserve strict rows and final components on a publication-ready envelope."
+    }
+  ],
+  "physics_conclusion": "Directing cuSOLVER devInfo writes into the batch info array changes only the destination of the solver status integer. It does not alter matrix construction, eigenvectors, eigenvalues, quasiparticle metadata, finite-range fields, Broyden, or stop policy. The promoted icou=2 control remains strict-row and component clean.",
+  "performance_conclusion": "The queue-all HFBdiag hot path now avoids one cudaMemcpyAsync device-to-device operation per valid HFB block. The Cr50 icou=-4 launch-gap trace confirms the queue-all operation count fell from HFB-397's 102 operations for 17 blocks to 85 operations for 17 blocks, i.e. from 6 to 5 operations per block after HFB-397 had already removed devInfo pre-zeroing.",
+  "remaining_blockers": [
+    "HFB-108 remains blocked by the Cr50 icou=-4 near-floor strict-row split.",
+    "HFBdiag host submission is still the dominant performance bottleneck even after removing two redundant per-block operations.",
+    "The next large HFBdiag speed step likely requires fusing metadata/extract work, graph-like replay, or changing the eigensolver orchestration, all of which require careful strict-row controls."
+  ],
+  "next_steps": [
+    "Investigate whether HFBdiag metadata storage and V/U extraction can be safely fused into one post-solve kernel.",
+    "Keep using promoted icou=2 controls for HFBdiag launch-reduction validation.",
+    "Continue the icou=-4 source-authority investigation separately; do not treat HFBdiag launch reduction as strict-row repair."
+  ]
+}

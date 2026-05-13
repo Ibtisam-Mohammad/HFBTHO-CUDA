@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 14:55 UTC
+Last updated: 2026-05-13 15:05 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-397 working tree after `3ae0bff`
+Current commit: HFB-398 working tree after `0bd17c5`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -783,6 +783,23 @@ energy diff `0`, `0.159/0.049 MiB`, overall diff `7.486e-10`). This is a real
 HFBdiag launch-count and synchronization-surface reduction; it does not change
 the `icou=-4` near-floor source-authority blocker.
 
+HFB-398 removes the next redundant queue-all HFBdiag operation. The queue-all
+path now passes `d_hfbdiag_info_batch_cached + ib` directly to
+`cusolverDnDsyevd` as the `devInfo` destination, instead of asking cuSOLVER to
+write a per-stream info slot and then launching a device-to-device copy into
+the batch array. A fresh GPU build passed in `58.99 s`, `git diff --check`
+passed, and policy tests pass (`32` tests). The Cr50 D1S `icou=-4`
+launch-gap validation is solver-clean, sustained, low-transfer, and
+component-clean at existing tolerance (`11.5 s`, `42/45` rows,
+`0.158/0.049 MiB`, max memory `3566 MiB`, overall diff `1.000e-06`).
+Launch-gap telemetry reports `enqueue_ops=85` for `17` HFB blocks, i.e. `5`
+queue-all operations per block; HFB-397 reported `102` operations for the same
+17-block shape after removing devInfo pre-zeroing. A promoted Cr50 D1S
+`icou=2` stable-core control remains strict-row and final/component clean
+(`5.9 s`, `26/26` rows, energy diff `0`, `0.159/0.049 MiB`, overall diff
+`7.800e-10`). This is another real HFBdiag launch-count reduction; it does not
+repair the `icou=-4` strict-row blocker.
+
 Immediate next milestone:
 
 - Continue source-authority repair from the device-owned `brout/brin/residual`
@@ -1003,6 +1020,8 @@ Immediate next milestone:
   queue-all HFBdiag timing events to remove per-profiled-batch event churn.
 - [x] HFB-397: remove redundant cuSOLVER `devInfo` pre-zero launches from
   HFBdiag while preserving strict-row behavior on a promoted control.
+- [x] HFB-398: write queue-all cuSOLVER `devInfo` directly into the batch info
+  array and remove the per-block D2D info copy.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [ ] Trace and repair the first device-owned source-authority divergence in

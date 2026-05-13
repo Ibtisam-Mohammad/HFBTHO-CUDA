@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-397",
-  "updated_utc": "2026-05-13T14:55:00Z",
+  "latest_issue": "HFB-398",
+  "updated_utc": "2026-05-13T15:05:00Z",
+  "latest_hfb398_evidence": {
+    "metadata": "metadata/hfb398_hfbdiag_direct_batch_devinfo.json",
+    "classification": "HFB-398 makes queue-all HFBdiag write cuSOLVER devInfo directly into the batch info array, removing the per-block device-to-device info copy.",
+    "summary": "HFB-398 changes the queue-all cusolverDnDsyevd call in code/src/hfbtho_gpu_hfbdiag.cu to pass d_hfbdiag_info_batch_cached + ib directly as devInfo. This removes the per-block cudaMemcpyAsync device-to-device copy from the per-stream devInfo slot into the batch info array. The older wave path is unchanged. Regression coverage in tools/test_gogny_solver_env_policy.py now passes 32 tests and rejects the old queue-all D2D info-copy pattern. git diff --check passes and /usr/bin/time -v make -C code/src gpu passes in 58.99 s with only known CUDA unused-variable warnings. The Cr50 D1S icou=-4 resident launch-gap validation is solver-clean, sustained, low-transfer, and final/component clean at existing tolerance (11.5 s, rows 42/45, energy -441.183151, H2D/D2H 0.158/0.049 MiB, max GPU memory 3566 MiB, overall max diff 1.000e-06). Launch-gap telemetry confirms queue-all HFBdiag now reports enqueue_ops=85 for 17 blocks, i.e. 5 operations per block; HFB-397 reported 102 operations for the same 17-block queue-all shape after devInfo pre-zeroing was removed. A promoted Cr50 D1S icou=2 stable-core control remains strict-row/final/component clean (5.9 s, rows 26/26, energy diff 0, H2D/D2H 0.159/0.049 MiB, max GPU memory 3469 MiB, overall max diff 7.800e-10). Fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean. This is real HFBdiag launch-count and synchronization-surface reduction, not an HFB-108 physics promotion; Cr50 icou=-4 remains row-sensitive for the known near-floor source-authority blocker."
+  },
   "latest_hfb397_evidence": {
     "metadata": "metadata/hfb397_hfbdiag_devinfo_launch_reduction.json",
     "classification": "HFB-397 removes redundant per-HFB-block cuSOLVER devInfo pre-zero launches from HFBdiag.",

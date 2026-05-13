@@ -339,6 +339,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaMemsetAsync(d_hfbdiag_info_stream_cached", hfbdiag)
         self.assertNotIn("cudaMemset(d_info_cached, 0, sizeof(int))", hfbdiag)
 
+    def test_hfbdiag_queue_all_writes_devinfo_directly_to_batch_slot(self) -> None:
+        hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_batch_cached + ib", hfbdiag)
+        self.assertNotIn("cudaMemcpyAsync(\n                    d_hfbdiag_info_batch_cached + ib", hfbdiag)
+
     def test_hfb353_gogny_field_point_trace_is_low_copy_audit_only(self) -> None:
         gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE", gogny)

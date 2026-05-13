@@ -1224,7 +1224,7 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 cusolverStatus_t solver_status = cusolverDnDsyevd(
                     cusolver_handles[lane], CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
                     nhfb, d_hfbdiag_A_stream_cached[lane], nhfb, d_hfbdiag_W_stream_cached[lane],
-                    d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_stream_cached[lane]);
+                    d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_batch_cached + ib);
                 if (solver_status != CUSOLVER_STATUS_SUCCESS) {
                     fprintf(stderr, "CUSOLVER Error: hfbdiag queued Dsyevd failed with status %d\n", solver_status);
                     for (int sync_lane = 0; sync_lane < lane_count; ++sync_lane) CHECK_CUDA(cudaStreamSynchronize(streams[sync_lane]));
@@ -1251,13 +1251,6 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                     queue_enqueue_ops += 1;
                 }
                 CHECK_CUDA(cudaGetLastError());
-                CHECK_CUDA(cudaMemcpyAsync(
-                    d_hfbdiag_info_batch_cached + ib,
-                    d_hfbdiag_info_stream_cached[lane],
-                    sizeof(int),
-                    cudaMemcpyDeviceToDevice,
-                    streams[lane]));
-                queue_enqueue_ops += 1;
                 if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(metadata_end_events[ib], streams[lane]));
             }
             if (timing_enabled) queue_submit_ms = monotonic_time_ms() - queue_submit_start_ms;
