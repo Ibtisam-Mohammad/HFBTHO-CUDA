@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 11:31 UTC
+Last updated: 2026-05-13 12:18 UTC
 Branch: `experimental-symphony-orchestration`
 Current commit: HFB-370 working tree after `67819ff`
 Current hard gate: HFB-108 remains blocked
@@ -471,6 +471,27 @@ while GPU increases to `0.29`, then GPU stops at `40N` while CPU continues to
 decision and resulting `xmix` branch, not an active finite-range source-column
 population bug.
 
+HFB-381 tests the only safe local scalar-repair hypothesis left by HFB-380:
+whether cuBLAS `Idamax` or max-selector tie behavior differs from a CPU-order
+resident max scan. The source adds
+`HFBTHO_HFB381_BROYDEN_SI_SHADOW_TRACE`, which scans the already-resident
+Broyden residual on device with a one-thread serial kernel and compares that
+index/residual/`si` against cuBLAS without full residual-vector D2H or
+production behavior changes. A fresh GPU rebuild passed in `61.52 s` with
+executable sha256
+`78ae63c6d6818f2ad0cb5d53e4980defbe7ca45b8985e582b9b246db826e5ce5`; policy
+tests pass (`27` tests), JSON validation passes, and fatal/CUDA/cuSOLVER/NaN/
+GPU_WARN/ERROR/STOP scans are clean. The fresh CPU baseline is `45` rows,
+`5.6 s` solver, `7.87 s` wall, energy `-441.183151`. The HFB-381 GPU shadow run
+is solver-clean, final-observable clean (energy diff `0`), sustained, and
+low-transfer (`0.177/0.049 MiB`), but still strict-row rejected (`47/45`). For
+iterations `37-43`, cuBLAS and the deterministic device scan agree exactly:
+`delta_idx=0` and `delta_si=0` for max lanes `328, 328, 1, 1, 1, 1, 1`.
+Therefore do not implement an `Idamax` replacement or scalar max-selector
+policy patch as a production repair. The scalar `xmix` policy is consuming a
+valid resident GPU residual scalar; the remaining owner is upstream residual
+trajectory/seed feedback before Broyden entry.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
@@ -529,8 +550,11 @@ Immediate next milestone:
   evidence.
 - HFB-380 rechecks corrected dynamic tail columns `idx=1` and `idx=1334` and
   moves the leading owner to the resident Broyden `si`/`xmix` tail decision.
+- HFB-381 rejects cuBLAS `Idamax`/max-selector behavior as the local scalar
+  repair: deterministic device max and cuBLAS match exactly on the same resident
+  residual for iterations `37-43`.
 - Next target: split the remaining work into two non-conflicting slices:
-  repeat-controlled scalar Broyden `si`/`xmix` ownership for correctness, and
+  upstream residual-producer/seed-feedback ownership before Broyden entry, and
   removal of repeated hot-loop `densit.*` D2H mirrors only where ownership is
   already scientifically classified.
 - Simple Broyden compatibility toggles are not sufficient: DSYTRF-only,
@@ -634,6 +658,8 @@ Immediate next milestone:
   non-leading `rk/ak` mismatch evidence as inactive-tail/stride artifact.
 - [x] HFB-380: recheck corrected `idx=1/1334` source columns and localize the
   remaining strict-row split to Broyden `si`/`xmix` tail policy.
+- [x] HFB-381: reject cuBLAS `Idamax`/max-selector behavior as the scalar tail
+  repair using a resident deterministic device max shadow.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.

@@ -184,6 +184,11 @@
       "note": "Default-off compact whole-matrix Gogny rk/ak input checksum trace at gamdel entry and device pre-Gogny launch; avoids broad matrix D2H by reducing device inputs to scalar statistics."
     },
     {
+      "pattern": "^HFBTHO_HFB381_BROYDEN_SI_SHADOW_TRACE(_START|_END)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off device-side deterministic Broyden si/max-index shadow for Cr50 icou=-4 tail classification; compares cuBLAS Idamax with a CPU-order serial device scan without residual-vector D2H."
+    },
+    {
       "pattern": "^HFBTHO_HFB355_DECISION_TRACE(_START|_END)?$",
       "status": "audit-telemetry",
       "note": "Default-off preserved stop/xmix/final-row decision trace for Cr50 icou=-4 row-tail localization; not promotion evidence."

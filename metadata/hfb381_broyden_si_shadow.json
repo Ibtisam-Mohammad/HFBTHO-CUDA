@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-381",
+  "title": "Classify resident Broyden si max-selector behavior for Cr50 D1S icou=-4",
+  "created_utc": "2026-05-13T12:18:00Z",
+  "classification": "source-level diagnostic; no promotion",
+  "purpose": "Test whether the remaining Cr50 D1S icou=-4 strict-row tail split can be repaired by replacing cuBLAS Idamax with a deterministic CPU-order device max scan for the resident Broyden residual si.",
+  "source_changes": {
+    "code/src/hfbtho_gpu_kernels.cu": "Adds default-off HFBTHO_HFB381_BROYDEN_SI_SHADOW_TRACE. After resident residual formation, it runs a one-thread device scan over d_vout and compares deterministic max index/residual/si against cuBLAS Idamax without residual-vector D2H or production behavior changes.",
+    "tools/gogny_solver_env_policy.json": "Registers HFBTHO_HFB381_BROYDEN_SI_SHADOW_TRACE(_START|_END) as audit telemetry."
+  },
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "status": "passed",
+    "wall_seconds": 61.52,
+    "executable_sha256": "78ae63c6d6818f2ad0cb5d53e4980defbe7ca45b8985e582b9b246db826e5ce5",
+    "warnings": "Known CUDA unused-variable warnings only."
+  },
+  "validation": {
+    "json_policy_validation": "python3 -m json.tool tools/gogny_solver_env_policy.json passed",
+    "solver_env_policy_tests": "python3 tools/test_gogny_solver_env_policy.py: 27 tests OK",
+    "fatal_marker_scan": "Clean for CUDA Error, cuSOLVER, NaN, GPU_WARN, ERROR, STOP, and fatal markers across the HFB-381 CPU/GPU roots."
+  },
+  "runs": [
+    {
+      "name": "hfb381-cpu-icoum4-baseline",
+      "root": "audit_runs/hfb381_cpu_icoum4_baseline_20260513/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb381-cpu-icoum4-baseline -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode cpu-gogny --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1 --exe code/src/hfbtho_gpu --output-root audit_runs/hfb381_cpu_icoum4_baseline_20260513 --timeout-sec 300 --sample-interval 1",
+      "status": "solver-clean",
+      "solver_elapsed_seconds": 5.6,
+      "time_command_wall_seconds": 7.87,
+      "rows": 45,
+      "energy": -441.183151,
+      "gpu_shape": "bursty CPU-reference executable setup",
+      "transfer_h2d_mib": 17.893,
+      "transfer_d2h_mib": 0.0
+    },
+    {
+      "name": "hfb381-gpu-icoum4-si-shadow",
+      "root": "audit_runs/hfb381_gpu_icoum4_si_shadow_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+      "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb381-gpu-icoum4-si-shadow -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 --env HFBTHO_HFB381_BROYDEN_SI_SHADOW_TRACE=1 --env HFBTHO_HFB381_BROYDEN_SI_SHADOW_TRACE_START=37 --env HFBTHO_HFB381_BROYDEN_SI_SHADOW_TRACE_END=43 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1 --exe code/src/hfbtho_gpu --output-root audit_runs/hfb381_gpu_icoum4_si_shadow_20260513 --reference-root audit_runs/hfb381_cpu_icoum4_baseline_20260513/cpu-gogny --timeout-sec 300 --sample-interval 1",
+      "status": "solver-clean; final-observable clean; strict-row rejected",
+      "solver_elapsed_seconds": 14.8,
+      "time_command_wall_seconds": 14.91,
+      "rows": "47/45",
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 91.7,
+      "gpu_mean_util_pct": 62.1,
+      "gpu_memory_min_mib": 2737,
+      "gpu_memory_max_mib": 3210,
+      "transfer_h2d_mib": 0.177,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_seconds": 0.005524,
+      "top_profile": [
+        "hfb314_iter_total_wall:13.232s/46x",
+        "hfb314_hfbdiag_driver_wall:9.885s/46x",
+        "hfb314_hfbdiag_solve_device:9.752s/726x"
+      ]
+    },
+    {
+      "name": "hfb381-gpu-icoum4-xmix-tail-supporting-trace",
+      "root": "audit_runs/hfb381_gpu_icoum4_xmix_tail_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+      "classification": "supporting localization only; more trace-perturbed than si-shadow",
+      "solver_elapsed_seconds": 23.0,
+      "time_command_wall_seconds": 25.44,
+      "rows": "73/45",
+      "energy_diff_vs_cpu": 9.99999997475e-07,
+      "transfer_h2d_mib": 0.187,
+      "transfer_d2h_mib": 0.049
+    }
+  ],
+  "shadow_results": [
+    {
+      "iter": 37,
+      "cublas_idx": 328,
+      "det_idx": 328,
+      "residual": 5.680860226675577e-09,
+      "delta_si": 0.0
+    },
+    {
+      "iter": 38,
+      "cublas_idx": 328,
+      "det_idx": 328,
+      "residual": 3.5518326058081584e-09,
+      "delta_si": 0.0
+    },
+    {
+      "iter": 39,
+      "cublas_idx": 1,
+      "det_idx": 1,
+      "residual": 5.5692126466055925e-09,
+      "delta_si": 0.0
+    },
+    {
+      "iter": 40,
+      "cublas_idx": 1,
+      "det_idx": 1,
+      "residual": 3.132598180854984e-09,
+      "delta_si": 0.0
+    },
+    {
+      "iter": 41,
+      "cublas_idx": 1,
+      "det_idx": 1,
+      "residual": -8.84983109017412e-09,
+      "delta_si": 0.0
+    },
+    {
+      "iter": 42,
+      "cublas_idx": 1,
+      "det_idx": 1,
+      "residual": 8.919919025629497e-09,
+      "delta_si": 0.0
+    },
+    {
+      "iter": 43,
+      "cublas_idx": 1,
+      "det_idx": 1,
+      "residual": 3.630248102126643e-09,
+      "delta_si": 0.0
+    }
+  ],
+  "scientific_interpretation": {
+    "rejected_hypothesis": "Replacing cuBLAS Idamax with a CPU-order deterministic resident max scan is the first repair for Cr50 D1S icou=-4 strict-row tail behavior.",
+    "reason": "For all traced tail iterations 37-43, cuBLAS Idamax and the deterministic serial device scan produce exactly the same max index, signed residual, and si on the same resident residual vector.",
+    "current_owner": "The scalar xmix policy is consuming a valid resident GPU residual scalar. The CPU/GPU split is already in the residual trajectory feeding Broyden, so the next repair target must move upstream to residual producer/seed feedback, density/HFBdiag trajectory, or brin/base state; it must not change row policy or substitute CPU residuals.",
+    "promotion_status": "No promotion. HFB-108 remains blocked because strict rows still reject."
+  },
+  "next_steps": [
+    "Do not implement a cuBLAS Idamax replacement as a production repair for HFB-108.",
+    "Use low-perturbation repeat-controlled scalar latches, not heavy xmix printing, when classifying near-floor tail behavior.",
+    "Return to the upstream residual producer/seed feedback chain and identify which resident state first diverges before Broyden entry on the same trajectory."
+  ]
+}

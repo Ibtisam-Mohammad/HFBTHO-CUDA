@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-380",
-  "updated_utc": "2026-05-13T12:02:00Z",
+  "latest_issue": "HFB-381",
+  "updated_utc": "2026-05-13T12:18:00Z",
+  "latest_hfb381_evidence": {
+    "metadata": "metadata/hfb381_broyden_si_shadow.json",
+    "classification": "HFB-381 adds a default-off resident Broyden si/max-index shadow and rejects cuBLAS Idamax or max-selector tie behavior as the current Cr50 D1S icou=-4 repair target.",
+    "summary": "HFB-381 adds HFBTHO_HFB381_BROYDEN_SI_SHADOW_TRACE in code/src/hfbtho_gpu_kernels.cu and registers it as audit telemetry. The diagnostic runs a one-thread device scan over the already-resident Broyden residual after d_vout -= d_vin and compares deterministic CPU-order max index/residual/si against cuBLAS Idamax without residual-vector D2H or production behavior changes. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 61.52 s with executable sha256 78ae63c6d6818f2ad0cb5d53e4980defbe7ca45b8985e582b9b246db826e5ce5 and only known CUDA unused-variable warnings. Solver-env policy tests pass (27 tests), JSON policy validation passes, and fatal/CUDA/cuSOLVER/NaN/GPU_WARN/ERROR/STOP scans are clean. The fresh CPU baseline is 45 rows, 5.6 s solver, 7.87 s wall, energy -441.183151. The HFB-381 GPU shadow run is solver-clean, final-observable clean (energy diff 0), sustained, low-transfer (H2D/D2H 0.177/0.049 MiB), and less perturbing than xmix printing, but still strict-row rejected (47/45). For iterations 37-43, cuBLAS Idamax and the deterministic device scan agree exactly: delta_idx=0 and delta_si=0 for max lanes 328, 328, 1, 1, 1, 1, 1. Therefore do not implement a cuBLAS Idamax replacement or scalar max-selector policy patch as a production repair; the scalar xmix policy is consuming a valid resident GPU residual scalar, and the next owner remains upstream residual trajectory/seed feedback before Broyden entry."
+  },
   "latest_hfb380_evidence": {
     "metadata": "metadata/hfb380_tail_column_recheck.json",
     "classification": "HFB-380 rechecks corrected HFB-375 active source columns on dynamic Cr50 D1S icou=-4 tail lanes and rejects idx=1/1334 source-column population as the remaining strict-row owner.",

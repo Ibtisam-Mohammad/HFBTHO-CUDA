@@ -2453,6 +2453,8 @@ static double hfb101_broyden_last_residual = 0.0;
 static double hfb101_broyden_last_si = 0.0;
 static double hfb101_broyden_last_brout_pre = 0.0;
 static double hfb101_broyden_last_brin_pre = 0.0;
+static double* d_hfb381_broyden_si_stats = NULL;
+static int* d_hfb381_broyden_si_idx = NULL;
 
 #define HFB356_BROYDEN_LATCH_CAPACITY 128
 static int hfb356_broyden_latch_initialized = 0;
@@ -2502,6 +2504,29 @@ static double hfb373_broyden_fixed_df[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
 static double hfb373_broyden_fixed_dv[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
 static double hfb373_broyden_fixed_curv[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
 
+__global__ void k_hfb381_broyden_si_shadow(const double* vals, int n,
+                                           double* stats, int* idx_out) {
+    if (blockIdx.x != 0 || threadIdx.x != 0) return;
+
+    double max_abs = -1.0;
+    double max_val = 0.0;
+    int max_idx = 0;
+    for (int i = 0; i < n; ++i) {
+        double val = vals[i];
+        double abs_val = fabs(val);
+        if (abs_val > max_abs) {
+            max_abs = abs_val;
+            max_val = val;
+            max_idx = i + 1;
+        }
+    }
+
+    stats[0] = max_val;
+    stats[1] = max_abs;
+    stats[2] = (double)n;
+    idx_out[0] = max_idx;
+}
+
 void gpu_broyden_point_trace_context(int active) {
     hfb101_broyden_point_context_active = active ? 1 : 0;
 }
@@ -2542,6 +2567,70 @@ static int read_wel_broyden_trace_env_int(const char* name, int default_value) {
     const char* val = getenv(name);
     if (val == NULL || val[0] == '\0') return default_value;
     return atoi(val);
+}
+
+static int hfb381_broyden_si_shadow_enabled(int iter) {
+    if (!read_wel_broyden_trace_env_true("HFBTHO_HFB381_BROYDEN_SI_SHADOW_TRACE")) return 0;
+    int start = read_wel_broyden_trace_env_int("HFBTHO_HFB381_BROYDEN_SI_SHADOW_TRACE_START", 37);
+    int end = read_wel_broyden_trace_env_int("HFBTHO_HFB381_BROYDEN_SI_SHADOW_TRACE_END", 43);
+    if (end < start) end = start;
+    return iter >= start && iter <= end;
+}
+
+static void hfb381_broyden_si_shadow_trace(int iter, int n, const double* d_vout,
+                                           int cublas_idx, double cublas_residual,
+                                           double cublas_si) {
+    if (!hfb381_broyden_si_shadow_enabled(iter) || n <= 0 || d_vout == NULL) return;
+
+    if (d_hfb381_broyden_si_stats == NULL) {
+        if (cudaMalloc((void**)&d_hfb381_broyden_si_stats, 3 * sizeof(double)) != cudaSuccess) {
+            printf("[HFB381_BROYDEN_SI_SHADOW_STATUS] iter=%d status=stats_allocation_failed trace_gate=HFBTHO_HFB381_BROYDEN_SI_SHADOW_TRACE\n",
+                   iter);
+            fflush(stdout);
+            return;
+        }
+    }
+    if (d_hfb381_broyden_si_idx == NULL) {
+        if (cudaMalloc((void**)&d_hfb381_broyden_si_idx, sizeof(int)) != cudaSuccess) {
+            printf("[HFB381_BROYDEN_SI_SHADOW_STATUS] iter=%d status=idx_allocation_failed trace_gate=HFBTHO_HFB381_BROYDEN_SI_SHADOW_TRACE\n",
+                   iter);
+            fflush(stdout);
+            return;
+        }
+    }
+
+    k_hfb381_broyden_si_shadow<<<1, 1>>>(d_vout, n, d_hfb381_broyden_si_stats,
+                                         d_hfb381_broyden_si_idx);
+    cudaError_t launch_status = cudaGetLastError();
+    if (launch_status != cudaSuccess) {
+        printf("[HFB381_BROYDEN_SI_SHADOW_STATUS] iter=%d status=launch_failed cuda_status=%d trace_gate=HFBTHO_HFB381_BROYDEN_SI_SHADOW_TRACE\n",
+               iter, (int)launch_status);
+        fflush(stdout);
+        return;
+    }
+
+    double stats[3] = {0.0, 0.0, 0.0};
+    int det_idx = 0;
+    cudaError_t stats_status = cudaMemcpy(stats, d_hfb381_broyden_si_stats,
+                                          3 * sizeof(double), cudaMemcpyDeviceToHost);
+    cudaError_t idx_status = cudaMemcpy(&det_idx, d_hfb381_broyden_si_idx,
+                                        sizeof(int), cudaMemcpyDeviceToHost);
+    if (stats_status != cudaSuccess || idx_status != cudaSuccess) {
+        printf("[HFB381_BROYDEN_SI_SHADOW_STATUS] iter=%d status=copy_failed stats_status=%d idx_status=%d trace_gate=HFBTHO_HFB381_BROYDEN_SI_SHADOW_TRACE\n",
+               iter, (int)stats_status, (int)idx_status);
+        fflush(stdout);
+        return;
+    }
+
+    double det_residual = stats[0];
+    double det_si = stats[1];
+    int idx_match = (det_idx == cublas_idx);
+    int si_match = (fabs(det_si - cublas_si) <= 0.0);
+    printf("[HFB381_BROYDEN_SI_SHADOW] iter=%d n=%d cublas_idx=%d cublas_residual=% .16e cublas_si=% .16e det_idx=%d det_residual=% .16e det_si=% .16e delta_idx=%d delta_si=% .16e idx_match=%d si_match_exact=%d trace_gate=HFBTHO_HFB381_BROYDEN_SI_SHADOW_TRACE\n",
+           iter, n, cublas_idx, cublas_residual, cublas_si, det_idx,
+           det_residual, det_si, det_idx - cublas_idx, det_si - cublas_si,
+           idx_match, si_match);
+    fflush(stdout);
 }
 
 static void hfb373_broyden_fixed_init() {
@@ -3326,6 +3415,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         hfb101_broyden_last_si = *si;
         hfb101_broyden_last_brin_pre = hfb101_broyden_device_value(d_vin, max_idx - 1);
         hfb101_broyden_last_brout_pre = hfb101_broyden_last_brin_pre + max_val;
+        hfb381_broyden_si_shadow_trace(iter, n, d_vout, max_idx, max_val, *si);
         if (index_trace) {
             hfb101_broyden_index_print(iter, "entry_residual", n, m, max_idx, max_val, *si);
         }
@@ -3803,6 +3893,8 @@ void gpu_broyden_cleanup() {
     if (d_work_broyden) { cudaFree(d_work_broyden); d_work_broyden = NULL; }
     if (h_beta) { free(h_beta); h_beta = NULL; }
     if (h_work_cpu) { free(h_work_cpu); h_work_cpu = NULL; }
+    if (d_hfb381_broyden_si_stats) { cudaFree(d_hfb381_broyden_si_stats); d_hfb381_broyden_si_stats = NULL; }
+    if (d_hfb381_broyden_si_idx) { cudaFree(d_hfb381_broyden_si_idx); d_hfb381_broyden_si_idx = NULL; }
     broyden_n_cached = 0;
     broyden_m_cached = 0;
     read_wel_broyden_cpu_numerics_free();
