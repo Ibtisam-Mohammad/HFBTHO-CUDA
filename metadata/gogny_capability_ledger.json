@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-410",
-  "updated_utc": "2026-05-13T15:57:05Z",
+  "latest_issue": "HFB-411",
+  "updated_utc": "2026-05-13T16:04:00Z",
+  "latest_hfb411_evidence": {
+    "metadata": "metadata/hfb411_pack_direct_write.json",
+    "classification": "HFB-411 removes unnecessary atomic publication and production pre-zeroing from the resident Gogny local-pack path.",
+    "summary": "HFB-411 changes code/src/hfbtho_gpu_pack_skyrme.cu so k_pack_skyrme publishes each thread-owned packed brout lane with direct stores instead of four atomicAdd calls, and adds an explicit brout_size guard for the last lane. code/src/hfbtho_solver.f90 no longer clears Main_State%d_brout immediately before the production gpu_launch_pack_skyrme call because the resident local-pack path writes every local packed lane directly and remains guarded away from thermal, constraint, projection-like, and CPU-owned fallback variants. Regression coverage in tools/test_gogny_solver_env_policy.py now passes 44 tests and rejects both d_brout atomicAdd reintroduction and the old production gpu_zero_matrix(c_brout_size, ...) pre-zero. git diff --check passes and /usr/bin/time -v make -C code/src gpu passes in 1:01.26 with only known CUDA unused-variable warnings; executable sha256 is dcafe6361aae69f975fe27df39059941b0245791d98b9b405dab1c9703eb92e8. The promoted Cr50 D1S icou=2 control remains strict-row/final/component clean (7.2 s, rows 26/26, energy diff 0, H2D/D2H 0.159/0.049 MiB, sustained, max GPU memory 3852 MiB, overall max diff 8.527e-10). The Cr50 D1S finite-temperature T=1.5 guard remains strict-row/final clean (4.2 s, rows 31/31, energy diff 0, overall max diff 4.434e-12) but is still bursty with H2D/D2H 3.914/1.220 MiB owned by gamdel.brout_cpu_prefinite, gamdel.brout_cpu_fallback_mix, and thermal_rkak RVqp/RUqp/fT. The Cr50 D1S icou=-4 guard remains solver-clean and sustained but row-rejected (11.2 s, rows 38/45, row_status 1, energy diff 1e-6, H2D/D2H 0.158/10.253 MiB, overall max diff 1e-6). Fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean. This is a real local-pack launch/atomic topology cleanup, not HFB-108 promotion; wall-time remains dominated by HFBdiag and finite-range Gogny kernels."
+  },
   "latest_hfb405_evidence": {
     "metadata": "metadata/hfb405_density_sum_cache.json",
     "classification": "HFB-405 caches density-sum scratch and removes redundant synchronization from gpu_sum_density_columns.",

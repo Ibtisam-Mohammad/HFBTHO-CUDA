@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 15:57 UTC
+Last updated: 2026-05-13 16:04 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-410 working tree after `be933c6`
+Current commit: HFB-411 working tree after `d4a550c`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1016,6 +1016,29 @@ solver-clean and sustained with final energy matching at printed precision, but
 still row-policy rejected (`14.9 s`, `45/45` rows, row status `1`, overall diff
 `1.000e-06`), so HFB-108 remains blocked.
 
+HFB-411 removes unnecessary atomic publication and production pre-zeroing from
+the resident Gogny local-pack path. `k_pack_skyrme` maps one CUDA thread to one
+packed HFB matrix element and writes the four corresponding `brout` lanes
+directly, so the previous final `atomicAdd` calls were not needed on this
+thread-owned path. The production solver path also no longer clears
+`Main_State%d_brout` immediately before `gpu_launch_pack_skyrme`; the path
+remains restricted by the existing zero-temperature/unconstrained/resident
+guards, and diagnostic shadow pack still keeps its independent zero. This is a
+launch/atomic topology cleanup only: force constants, finite-range arithmetic,
+thermal guards, Broyden math, stop policy, Coulomb policy, and row policy are
+unchanged. A fresh GPU build passed in `1:01.26`, `git diff --check` passed, and
+policy tests pass (`44` tests). The promoted Cr50 D1S `icou=2` guard remains
+strict-row/final clean (`7.2 s`, `26/26` rows, energy diff `0`,
+`0.159/0.049 MiB`, sustained, overall diff `8.527e-10`). Cr50 D1S
+finite-temperature `T=1.5 MeV` remains strict-row/final clean (`4.2 s`,
+`31/31` rows, energy diff `0`, overall diff `4.434e-12`) but still reports a
+bursty GPU shape with `3.914/1.220 MiB` transfers owned by
+`gamdel.brout_cpu_prefinite`, `gamdel.brout_cpu_fallback_mix`, and thermal
+`RVqp/RUqp/fT`. Cr50 D1S `icou=-4` remains solver-clean and sustained, but is
+still row-policy rejected (`11.2 s`, `38/45` rows, row status `1`, overall diff
+`1.000e-06`) and currently mirrors density-family arrays (`D2H=10.253 MiB`).
+HFB-108 remains blocked.
+
 Immediate next milestone:
 
 - Remove the remaining finite-temperature transfer owners after HFB-408:
@@ -1270,6 +1293,8 @@ Immediate next milestone:
   thermal local-pack guard removal as a no-go.
 - [x] HFB-410: fuse finite-range Zrho workspace zeroing into the Gogny
   field-output zero kernel.
+- [x] HFB-411: remove resident local-pack `d_brout` atomics and the redundant
+  production pre-pack `d_brout` zero under existing safe guards.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [ ] Remove finite-temperature `gamdel.brout_cpu_prefinite/mix` transfer

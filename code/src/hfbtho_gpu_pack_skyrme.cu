@@ -174,11 +174,12 @@ __global__ void k_pack_skyrme(
     int i1 = idx + nhhdim;
     int i2 = idx + 2 * nhhdim;
     int i3 = idx + 3 * nhhdim;
+    if (i3 >= brout_size) return;
 
-    atomicAdd(&d_brout[i0], sum_i0);
-    atomicAdd(&d_brout[i1], sum_i1);
-    atomicAdd(&d_brout[i2], sum_i2);
-    atomicAdd(&d_brout[i3], sum_i3);
+    d_brout[i0] = sum_i0;
+    d_brout[i1] = sum_i1;
+    d_brout[i2] = sum_i2;
+    d_brout[i3] = sum_i3;
 }
 
 __global__ void k_trace_pack_skyrme_input(

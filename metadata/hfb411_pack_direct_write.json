@@ -1,0 +1,103 @@
+{
+  "issue": "HFB-411",
+  "title": "Direct-write resident Gogny local pack without production pre-zero",
+  "timestamp_utc": "2026-05-13T16:04:00Z",
+  "classification": "resident local-pack launch/atomic cleanup; not an HFB-108 promotion",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_pack_skyrme.cu",
+      "details": "k_pack_skyrme now publishes each thread-owned packed row with direct stores to the four brout lanes instead of atomicAdd. The kernel also guards i3 against brout_size so the formerly unused size argument is an explicit bounds contract."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "details": "The production resident local-pack path no longer clears Main_State%d_brout before gpu_launch_pack_skyrme. This is restricted to the existing allowed GPU pack path, where each local packed lane is directly owned by the kernel and constraints/thermal/WEL fallback cases still use their guarded paths."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "details": "Added a regression guard rejecting d_brout atomicAdd reintroduction and rejecting the old production gpu_zero_matrix(c_brout_size, ...) pre-zero before gpu_launch_pack_skyrme."
+    }
+  ],
+  "physics_rationale": {
+    "local_pack_mapping": "Each CUDA thread maps one packed HFB matrix element idx and writes exactly idx, idx+nhhdim, idx+2*nhhdim, and idx+3*nhhdim. No two threads write the same local brout lane, so atomicAdd is unnecessary for the local Skyrme/Gogny p-h contribution on the resident pack path.",
+    "guarded_scope": "The production GPU pack path remains limited by the existing solver guards: finite range, requested GPU Gogny, large brpack enabled, zero temperature, no constraints, no projection-like runtime, and no unowned WEL/blocking fallback except the explicit guarded device loop. Thermal and CPU-owned variants are not promoted by this change.",
+    "non_claim": "This does not alter force constants, density construction, finite-range Gogny contraction, Broyden math, stopping policy, row policy, or Coulomb policy."
+  },
+  "verification": {
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "44 tests passed"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "elapsed": "1:01.26",
+      "sha256": "dcafe6361aae69f975fe27df39059941b0245791d98b9b405dab1c9703eb92e8",
+      "warnings": "known CUDA unused-variable warnings only"
+    }
+  },
+  "validation_runs": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "output_root": "audit_runs/hfb411_pack_direct_write_cr50_icou_p2_20260513",
+      "status": "solver-clean, strict-row clean, sustained GPU",
+      "elapsed_sec": 7.2,
+      "rows": "26/26",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "overall_max_abs_diff_vs_cpu": 8.527e-10,
+      "transfer_h2d_mib": 0.159,
+      "transfer_d2h_mib": 0.049,
+      "gpu_shape": "sustained",
+      "gpu_max_mem_mib": 3852,
+      "local_pack_profile": "hfb314_local_pack_gpu_wall=0.412s/25x",
+      "fatal_scan": "clean"
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "output_root": "audit_runs/hfb411_pack_direct_write_cr50_temp_t15_20260513",
+      "status": "solver-clean, strict-row clean, guarded thermal path unchanged",
+      "elapsed_sec": 4.2,
+      "rows": "31/31",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "overall_max_abs_diff_vs_cpu": 4.434e-12,
+      "transfer_h2d_mib": 3.914,
+      "transfer_d2h_mib": 1.220,
+      "gpu_shape": "bursty",
+      "gpu_max_mem_mib": 3795,
+      "top_transfer_owners": [
+        "H2D:gamdel.brout_cpu_prefinite:1.222MiB/30x",
+        "D2H:gamdel.brout_cpu_fallback_mix:1.180MiB/29x",
+        "H2D:thermal_rkak.RVqp:1.145MiB/60x",
+        "H2D:thermal_rkak.RUqp:1.145MiB/60x",
+        "H2D:thermal_rkak.fT:0.076MiB/60x"
+      ],
+      "fatal_scan": "clean"
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "output_root": "audit_runs/hfb411_pack_direct_write_cr50_icou_m4_20260513",
+      "status": "solver-clean and sustained, but still row-rejected",
+      "elapsed_sec": 11.2,
+      "rows": "38/45",
+      "row_status": 1,
+      "energy_diff": 1.0e-6,
+      "overall_max_abs_diff_vs_cpu": 1.0e-6,
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 10.253,
+      "gpu_shape": "sustained",
+      "gpu_max_mem_mib": 4186,
+      "local_pack_profile": "hfb314_local_pack_gpu_wall=0.540s/37x",
+      "top_transfer_owners": [
+        "D2H:densit.ro:0.928MiB/38x",
+        "D2H:densit.tau:0.928MiB/38x",
+        "D2H:densit.dro:0.928MiB/38x"
+      ],
+      "fatal_scan": "clean"
+    }
+  ],
+  "decision": "Keep HFB-411 as a safe resident local-pack topology cleanup. It removes four atomics per packed row and one production brout pre-zero launch, but wall-time is still dominated by HFBdiag and finite-range Gogny kernels. HFB-108 remains blocked, and thermal burstiness remains owned by the known CPU brout and thermal QP transfer boundaries."
+}

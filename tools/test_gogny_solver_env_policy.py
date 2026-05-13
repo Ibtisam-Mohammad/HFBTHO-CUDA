@@ -344,6 +344,21 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("Call gpu_zero_integers(n_rows * n_cols, d_exc_count)", zero_body)
         self.assertNotIn("Call gpu_zero_matrix(zrho_sz", zero_body)
 
+    def test_local_pack_direct_writes_without_production_prezero(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        pack = (CODE / "hfbtho_gpu_pack_skyrme.cu").read_text(encoding="utf-8", errors="ignore")
+        production_pack = "gpu_launch_pack_skyrme owns every local packed lane directly" + solver.split(
+            "gpu_launch_pack_skyrme owns every local packed lane directly", 1
+        )[1].split(
+            "If(hfb314_timing_profile_is_enabled()) Then", 1
+        )[0]
+        self.assertIn("gpu_launch_pack_skyrme owns every local packed lane directly", production_pack)
+        self.assertIn("Call gpu_launch_pack_skyrme", production_pack)
+        self.assertNotIn("Call gpu_zero_matrix(c_brout_size", production_pack)
+        self.assertNotIn("atomicAdd(&d_brout", pack)
+        self.assertIn("d_brout[i0] = sum_i0;", pack)
+        self.assertIn("if (i3 >= brout_size) return;", pack)
+
     def test_densit_normalizes_isospins_with_one_launch(self) -> None:
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")

@@ -14085,9 +14085,7 @@ Contains
             gogny_fields_device_authoritative, gpu_state_brin_is_ready())
        
        If(hfb314_timing_profile_is_enabled()) Call System_Clock(hfb314_t0, hfb314_rate, hfb314_countmax)
-       ! **CRITICAL**: Clear the GPU brout array before accumulating Skyrme fields!
-       Call gpu_zero_matrix(c_brout_size, 1_4, Main_State%d_brout)
-       
+       ! gpu_launch_pack_skyrme owns every local packed lane directly on this path.
        Call gpu_launch_pack_skyrme(c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
              Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
              d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
