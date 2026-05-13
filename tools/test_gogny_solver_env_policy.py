@@ -478,6 +478,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn(": cudaGetLastError();", launch)
         self.assertNotIn("cudaError_t final_err = cudaDeviceSynchronize();", launch)
 
+    def test_gpu_stage_errors_fail_closed_by_default(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        iter_body = solver.split("Subroutine iter(lpr,history)", 1)[1].split(
+            "End Subroutine iter", 1
+        )[0]
+        self.assertIn("Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)", iter_body)
+        for stage in ("post_diag", "post_expect", "post_field", "post_gamdel"):
+            with self.subTest(stage=stage):
+                block = iter_body.split(f"gpu_stage_error_report(iiter, '{stage}'", 1)[1].split("#endif", 1)[0]
+                self.assertIn("If(gpu_stage_ierr /= 0_C_Int) Then", block)
+                self.assertIn("ierror_flag = ierror_flag + 1", block)
+                self.assertIn("STOP: CUDA error after", block)
+                self.assertIn("Return", block)
+
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
         pack = (CODE / "hfbtho_gpu_pack_skyrme.cu").read_text(encoding="utf-8", errors="ignore")

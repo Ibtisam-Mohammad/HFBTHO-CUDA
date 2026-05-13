@@ -1,0 +1,60 @@
+{
+  "issue": "HFB-420",
+  "title": "Fail closed on CUDA stage errors in Gogny GPU iteration stages",
+  "classification": "GPU port correctness guard; not a residency promotion",
+  "motivation": {
+    "rejected_predecessor": "The broad finite-temperature local-field/local-pack takeover probe reduced transfers but produced CUDA illegal-memory errors, NaN rows, and non-physical finite-range output. That path remains rejected.",
+    "failure_mode": "CUDA errors from field/pack/Gogny GPU work could be printed by C/CUDA wrappers while the Fortran solver continued far enough to emit NaN physics rows.",
+    "physics_requirement": "A publication-quality GPU port must stop on device runtime errors rather than treating corrupted resident state as converged or comparable HFBTHO physics."
+  },
+  "source_changes": [
+    "code/src/hfbtho_solver.f90: clear stale CUDA error state at each iteration entry.",
+    "code/src/hfbtho_solver.f90: check and clear CUDA status after hfbdiag, expect, field, and gamdel stages.",
+    "code/src/hfbtho_solver.f90: convert nonzero CUDA status after any checked stage into ierror_flag plus a STOP message.",
+    "tools/test_gogny_solver_env_policy.py: regression coverage requires fail-closed checks for post_diag, post_expect, post_field, and post_gamdel."
+  ],
+  "what_did_not_change": [
+    "No thermal local-field or local-pack takeover was promoted.",
+    "No finite-range Gogny arithmetic, Coulomb arithmetic, Broyden update, HFB diagonalization math, row policy, or fallback boundary was changed.",
+    "HFBTHO_GPU_STAGE_ERROR_TRACE remains trace-only output control; fatal behavior is now default for nonzero CUDA stage status."
+  ],
+  "validation": {
+    "static_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "52 tests OK"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "passed",
+      "wall_seconds": 57.13,
+      "binary_sha256": "5b3044c3a9ab9bd9583d62e2b7f2403a466c6f2d63e94bc0cab595050b4369e6",
+      "notes": "Existing CUDA unused-variable warnings only."
+    },
+    "cr50_icou2_gpu_audit": {
+      "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb420-cuda-stage-guard-cr50-smoke -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --case cr50_d1s_n08_icou_p2 --exe code/src/hfbtho_gpu --output-root audit_runs/hfb420_cuda_stage_guard_cr50_icou_p2_20260513 --timeout-sec 600 --sample-interval 1",
+      "output_root": "audit_runs/hfb420_cuda_stage_guard_cr50_icou_p2_20260513",
+      "solver_elapsed_seconds": 5.5,
+      "wall_seconds": 7.70,
+      "solver_status": "ended_without_errors",
+      "rows": "26/26",
+      "row_status": 0,
+      "energy": -441.141157,
+      "delta_energy_vs_cpu": 0.0,
+      "speedup_vs_cpu": 2.055,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 83.3,
+      "gpu_mean_util_pct": 57.3,
+      "gpu_max_util_pct": 82,
+      "gpu_max_mem_mib": 3289,
+      "gpu_burst_count": 1,
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049,
+      "cuda_nan_scan": "No CUDA error, GPU_STAGE_ERROR, GPU_ERROR, NaN, nan_marker, or fatal_marker lines found."
+    }
+  },
+  "decision": "Accept as a necessary port safety repair. It makes future residency experiments fail closed when device work corrupts runtime state, while preserving the current promoted Cr50 D1S icou=2 GPU-audit behavior."
+}

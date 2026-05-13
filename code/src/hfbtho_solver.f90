@@ -2196,10 +2196,8 @@ Contains
 	       fixed_txn_brin_ready_before = gpu_state_brin_is_ready()
 	       fixed_txn_brin_h2d_sync = .False.
 #if(USE_GPU==1)
-	       If(gpu_stage_error_trace_is_enabled()) Then
-	          Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)
-	          Call gpu_stage_error_report(iiter, 'iter_begin_clear', Int(gpu_stage_ierr, ipr))
-	       End If
+	       Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)
+	       Call gpu_stage_error_report(iiter, 'iter_begin_clear', Int(gpu_stage_ierr, ipr))
 #endif
        !-------------------------------------------------
        ! hfbdiag
@@ -2378,9 +2376,15 @@ Contains
           Call Flush(6)
        End If
 #if(USE_GPU==1)
-       If(gpu_stage_error_trace_is_enabled()) Then
-          Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
-          Call gpu_stage_error_report(iiter, 'post_diag', Int(gpu_stage_ierr, ipr))
+       Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)
+       Call gpu_stage_error_report(iiter, 'post_diag', Int(gpu_stage_ierr, ipr))
+       If(gpu_stage_ierr /= 0_C_Int) Then
+          If(ierror_flag < Size(ierror_info)) Then
+             ierror_flag = ierror_flag + 1
+             Write(ierror_info(ierror_flag),'("STOP: CUDA error after hfbdiag stage at iteration ",i0," code ",i0)') &
+                  iiter, Int(gpu_stage_ierr, ipr)
+          End If
+          Return
        End If
 #endif
        !-------------------------------------------------
@@ -2428,9 +2432,15 @@ Contains
 	          Call Flush(6)
        End If
 #if(USE_GPU==1)
-       If(gpu_stage_error_trace_is_enabled()) Then
-          Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
-          Call gpu_stage_error_report(iiter, 'post_expect', Int(gpu_stage_ierr, ipr))
+       Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)
+       Call gpu_stage_error_report(iiter, 'post_expect', Int(gpu_stage_ierr, ipr))
+       If(gpu_stage_ierr /= 0_C_Int) Then
+          If(ierror_flag < Size(ierror_info)) Then
+             ierror_flag = ierror_flag + 1
+             Write(ierror_info(ierror_flag),'("STOP: CUDA error after expect stage at iteration ",i0," code ",i0)') &
+                  iiter, Int(gpu_stage_ierr, ipr)
+          End If
+          Return
        End If
 #endif
 
@@ -2479,9 +2489,15 @@ Contains
 	          Call Flush(6)
        End If
 #if(USE_GPU==1)
-       If(gpu_stage_error_trace_is_enabled()) Then
-          Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
-          Call gpu_stage_error_report(iiter, 'post_field', Int(gpu_stage_ierr, ipr))
+       Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)
+       Call gpu_stage_error_report(iiter, 'post_field', Int(gpu_stage_ierr, ipr))
+       If(gpu_stage_ierr /= 0_C_Int) Then
+          If(ierror_flag < Size(ierror_info)) Then
+             ierror_flag = ierror_flag + 1
+             Write(ierror_info(ierror_flag),'("STOP: CUDA error after field stage at iteration ",i0," code ",i0)') &
+                  iiter, Int(gpu_stage_ierr, ipr)
+          End If
+          Return
        End If
 #endif
 
@@ -2552,9 +2568,15 @@ Contains
 	          Call Flush(6)
        End If
 #if(USE_GPU==1)
-       If(gpu_stage_error_trace_is_enabled()) Then
-          Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
-          Call gpu_stage_error_report(iiter, 'post_gamdel', Int(gpu_stage_ierr, ipr))
+       Call gpu_debug_last_error(1_C_Int, gpu_stage_ierr)
+       Call gpu_stage_error_report(iiter, 'post_gamdel', Int(gpu_stage_ierr, ipr))
+       If(gpu_stage_ierr /= 0_C_Int) Then
+          If(ierror_flag < Size(ierror_info)) Then
+             ierror_flag = ierror_flag + 1
+             Write(ierror_info(ierror_flag),'("STOP: CUDA error after gamdel stage at iteration ",i0," code ",i0)') &
+                  iiter, Int(gpu_stage_ierr, ipr)
+          End If
+          Return
        End If
 #endif
        If(ierror_flag /= 0) Return
