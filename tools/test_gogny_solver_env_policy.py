@@ -182,6 +182,17 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_GOGNY_DENSITY_POINT_IHLI", policy)
         self.assertIn("HFBTHO_GOGNY_RESIDUAL_POINT_", policy)
 
+    def test_hfb365_density_sum_audit_reuses_residual_trace_gate(self) -> None:
+        densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("[HFB365_DENSITY_SUM_AUDIT]", densit_gpu)
+        self.assertIn("host_density_sums(1) = Sum(trace_raw_ro(:,1))", densit_gpu)
+        self.assertIn("'delta_ro_n=', density_sums(1) - host_density_sums(1)", densit_gpu)
+        self.assertIn("densit.hfb365_raw_ro", densit_gpu)
+        self.assertIn("densit.hfb365_raw_dro", densit_gpu)
+        self.assertIn("trace_gate=', 'HFBTHO_GOGNY_RESIDUAL_POINT_TRACE'", densit_gpu)
+        self.assertIn("HFBTHO_GOGNY_RESIDUAL_POINT_", policy)
+
     def test_hfb347_stop_trace_is_even_even_audit_only(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB347_STOP_TRACE", solver)

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-364",
-  "updated_utc": "2026-05-12T21:00:00Z",
+  "latest_issue": "HFB-365",
+  "updated_utc": "2026-05-13T02:33:00Z",
+  "latest_hfb365_evidence": {
+    "metadata": "metadata/hfb365_density_sum_audit.json",
+    "classification": "HFB-365 excludes gpu_sum_density_columns() as the first owner of the Cr50 D1S icou=-4 neutron normalization split. The device reduction agrees with a same-run host sequential sum of raw device density to roundoff; the offset is already resident in d_ro_persist before normalization. HFB-108 remains blocked.",
+    "summary": "HFB-365 adds default-off [HFB365_DENSITY_SUM_AUDIT] telemetry under the existing HFBTHO_GOGNY_RESIDUAL_POINT_TRACE gate. A forced rebuild passes in 68.51 s with executable sha256 66438ec9f6ac218554a6083755041df20d763b7b97e80ae61e4037633ad22e93 and only known CUDA unused-variable warnings; solver-env policy tests pass (24 tests), JSON validation passes, and git diff --check passes. The current-source Cr50 D1S icou=-4 idx1661/ihli85 iter-24..25 CPU/GPU audit is solver-clean and no_reference localization-only: CPU elapsed/wall 6.2/8.03 s with zero transfers, GPU elapsed/wall 12.1/15.11 s, sustained, H2D/D2H 0.175/11.962 MiB. Fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean apart from expected 'ended without errors' lines. The run reproduces the HFB-364 neutron normalization split at iteration 25: CPU norm_s_n=25.999999999934477 and GPU norm_s_n=26.000000000091454, delta=1.57e-10. In the same GPU iteration, gpu_sum_density_columns reports device_sum_ro_n=13.000000000045727 while the same raw d_ro_persist copied back and summed host-sequentially gives 13.000000000045718, delta=8.88e-15; ro_p delta is 7.11e-15 and dro deltas are below 2e-16. Therefore gpu_sum_density_columns() reduction order is not the first owner. The split is already present in d_ro_persist before normalization, so the next owner is upstream: k_densit atomic accumulation into d_ro_persist or the resident neutron QP inputs consumed by k_densit."
+  },
   "latest_hfb364_evidence": {
     "metadata": "metadata/hfb364_cr50_icou_m4_density_producer_trace.json",
     "classification": "HFB-364 adds shared CPU/GPU density-producer telemetry and localizes the remaining Cr50 D1S icou=-4 producer split to upstream neutron density production/reduction/normalization feeding the Gogny field. Current-source R3 evidence supersedes the earlier idx1334-only result: idx1334 is repeat-stable near roundoff, but idx1018, idx1348, and idx1661 still reproduce the HFB-363-scale density-to-field split. HFB-108 remains blocked.",

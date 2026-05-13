@@ -66,6 +66,7 @@ Contains
     Real(pr), Allocatable :: trace_rv(:), trace_ru(:), trace_ft(:)
     Integer(ipr), Allocatable :: trace_kpwi(:), trace_kqp(:)
     Real(pr), Allocatable :: trace_ro(:,:), trace_tau(:,:), trace_dro(:,:), trace_dj(:,:), trace_aka(:,:)
+    Real(pr), Allocatable :: trace_raw_ro(:,:), trace_raw_dro(:,:)
     Real(pr), Allocatable :: trace_nablar(:,:), trace_nablaz(:,:), trace_szfi(:,:), trace_sfiz(:,:)
     Real(pr), Allocatable :: trace_srfi(:,:), trace_sfir(:,:)
     Real(pr) :: host_rv_abs, host_ru_abs, host_rv_sq, host_ru_sq, host_ft_abs, host_ft_sq
@@ -78,6 +79,7 @@ Contains
     Integer(ipr) :: qp_trace_uv_offset
     Real(pr), Allocatable :: qp_trace_v(:), qp_trace_u(:)
     Real(pr) :: qp_trace_pn, qp_trace_eval, qp_trace_host_eval
+    Real(pr) :: host_density_sums(4)
     Real(pr) :: qp_trace_v_sum, qp_trace_u_sum, qp_trace_v_abs, qp_trace_u_abs
     Real(pr) :: qp_trace_v_sq, qp_trace_u_sq
 
@@ -114,6 +116,7 @@ Contains
     trace_norm_s = 0.0_pr
     trace_norm_sd = 0.0_pr
     trace_norm_piu = 0.0_pr
+    host_density_sums = 0.0_pr
 
     ! Skip if no particles
     If (npr_INI(1) == 0 .and. npr_INI(2) == 0) Then
@@ -621,6 +624,29 @@ Contains
                'sum_ro_n=', density_sums(1), 'sum_ro_p=', density_sums(2), &
                'sum_dro_n=', density_sums(3), 'sum_dro_p=', density_sums(4), &
                'iter=', iiter, 'densit_call=', gogny_densit_call_count, 'ihli=', gogny_density_trace_ihli
+          Allocate(trace_raw_ro(c_nghl,2), trace_raw_dro(c_nghl,2))
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_get_matrix_d2h(c_nghl, 2, d_ro_persist, trace_raw_ro)
+          Call gpu_transfer_audit_end('densit.hfb365_raw_ro', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+          Call gpu_transfer_audit_begin(audit_t0)
+          Call gpu_get_matrix_d2h(c_nghl, 2, d_dro_persist, trace_raw_dro)
+          Call gpu_transfer_audit_end('densit.hfb365_raw_dro', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+          host_density_sums(1) = Sum(trace_raw_ro(:,1))
+          host_density_sums(2) = Sum(trace_raw_ro(:,2))
+          host_density_sums(3) = Sum(trace_raw_dro(:,1))
+          host_density_sums(4) = Sum(trace_raw_dro(:,2))
+          Write(*,'(a,1x,3(a,i0,1x),12(a,es24.16,1x),a,a)') '[HFB365_DENSITY_SUM_AUDIT]', &
+               'iter=', iiter, 'densit_call=', gogny_densit_call_count, 'ihli=', gogny_density_trace_ihli, &
+               'device_sum_ro_n=', density_sums(1), 'host_sum_ro_n=', host_density_sums(1), &
+               'delta_ro_n=', density_sums(1) - host_density_sums(1), &
+               'device_sum_ro_p=', density_sums(2), 'host_sum_ro_p=', host_density_sums(2), &
+               'delta_ro_p=', density_sums(2) - host_density_sums(2), &
+               'device_sum_dro_n=', density_sums(3), 'host_sum_dro_n=', host_density_sums(3), &
+               'delta_dro_n=', density_sums(3) - host_density_sums(3), &
+               'device_sum_dro_p=', density_sums(4), 'host_sum_dro_p=', host_density_sums(4), &
+               'delta_dro_p=', density_sums(4) - host_density_sums(4), &
+               'trace_gate=', 'HFBTHO_GOGNY_RESIDUAL_POINT_TRACE'
+          Deallocate(trace_raw_ro, trace_raw_dro)
           Call Flush(6)
        End If
        If(hfb101_densit_input_trace) Then

@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-365",
+  "updated_utc": "2026-05-13T02:33:00Z",
+  "classification": "HFB-365 excludes gpu_sum_density_columns() as the first owner of the Cr50 D1S icou=-4 neutron normalization split. The device reduction agrees with a same-run host sequential sum of raw device density to roundoff; the offset is already resident in d_ro_persist before normalization. HFB-108 remains blocked.",
+  "source_change": {
+    "summary": "Adds default-off [HFB365_DENSITY_SUM_AUDIT] telemetry under the existing HFBTHO_GOGNY_RESIDUAL_POINT_TRACE gate. When the density point trace is active, compute_densit_gpu() copies raw pre-normalized d_ro_persist/d_dro_persist for audit only, sums them on the host in deterministic column order, and reports device reduction minus host sequential reduction.",
+    "files": [
+      "code/src/hfbtho_densit_gpu.f90",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "env_policy_status": "audit-telemetry",
+    "promotion_status": "diagnostic-only"
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'HFB365_REBUILD_WALL_SEC %e' make -C code/src USE_GPU=1 hfbtho_gpu -B",
+    "wall_sec": 68.51,
+    "executable_sha256": "66438ec9f6ac218554a6083755041df20d763b7b97e80ae61e4037633ad22e93",
+    "pinned_executable": "audit_runs/hfb365_pinned_bin_20260512/hfbtho_gpu",
+    "build_warnings": "known CUDA unused-variable warnings only"
+  },
+  "run": {
+    "case": "cr50_d1s_n08_icou_m4",
+    "idx": 1661,
+    "ihli": 85,
+    "cpu_output_root": "audit_runs/hfb365_cpu_icou_m4_idx1661_i24_25_density_sum_audit_20260513",
+    "gpu_output_root": "audit_runs/hfb365_gpu_icou_m4_idx1661_i24_25_density_sum_audit_20260513",
+    "cpu_wall_sec": 8.03,
+    "gpu_wall_sec": 15.11,
+    "solver_status": "ended_without_errors",
+    "rows": "cpu 45/0, gpu 44/0",
+    "row_status": "no_reference",
+    "cpu_elapsed_sec": 6.2,
+    "gpu_elapsed_sec": 12.1,
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.175,
+    "d2h_mib": 11.962
+  },
+  "iteration_25_sum_audit": {
+    "cpu_norm_s_n": 25.999999999934477,
+    "gpu_norm_s_n": 26.000000000091454,
+    "gpu_minus_cpu_norm_s_n": 1.569766983433568e-10,
+    "device_sum_ro_n": 13.000000000045727,
+    "host_sum_ro_n": 13.000000000045718,
+    "delta_ro_n_device_minus_host": 8.881784197001252e-15,
+    "delta_ro_p_device_minus_host": 7.105427357601002e-15,
+    "delta_dro_n_device_minus_host": -1.618594767235837e-16,
+    "delta_dro_p_device_minus_host": -1.0686341179563566e-16
+  },
+  "validation": {
+    "fatal_cuda_cusolver_nan_gpuwarn_scan": "clean for hfbtho.out/thoout.dat/stderr.log/run.log; grep only matched the expected 'HFBTHO_SOLVER ended without errors' lines",
+    "solver_env_policy_tests": "passed: python3 tools/test_gogny_solver_env_policy.py, 24 tests",
+    "diff_check": "passed: git diff --check",
+    "json_validation": "passed for metadata/hfb365_density_sum_audit.json and metadata/gogny_capability_ledger.json"
+  },
+  "interpretation": {
+    "excluded_owner": "gpu_sum_density_columns() reduction order is not the first owner for the observed neutron normalization offset in this run because the device reduction and host sequential reduction of the same raw device density agree at roundoff.",
+    "remaining_owner": "The neutron density offset is already present in d_ro_persist before normalization. The next repair/localization target is k_densit atomic accumulation into d_ro_persist, especially per-thread/per-block atomicAdd order, or the resident neutron QP inputs consumed by k_densit.",
+    "next_repair_hypothesis": "Add a deterministic audit or replacement path for k_densit accumulation: either per-block partial density buffers plus ordered reduction into d_ro_persist, or a trace-only CPU-order device/host reconstruction that proves whether resident QP inputs already differ before accumulation."
+  }
+}

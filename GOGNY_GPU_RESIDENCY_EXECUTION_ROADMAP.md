@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-12 21:00 UTC
+Last updated: 2026-05-13 02:33 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-364 working tree after `9523a75`
+Current commit: HFB-365 working tree after `da18276`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -216,6 +216,24 @@ near roundoff. The remaining owner is upstream neutron density
 production/reduction/normalization or the neutron QP/HFBdiag inputs feeding
 `gpu_launch_densit()`, not the local field formula.
 
+HFB-365 adds a trace-only `[HFB365_DENSITY_SUM_AUDIT]` to distinguish the
+global reduction from the already-resident raw device density. A forced rebuild
+passed in `68.51 s` with only known CUDA unused-variable warnings (`sha256
+66438ec9f6ac218554a6083755041df20d763b7b97e80ae61e4037633ad22e93`). The
+focused `idx1661/ihli85`, `iter=24..25`, `icou=-4` CPU/GPU audit is
+solver-clean but no-reference localization evidence: CPU `6.2 s` solver / `8.03
+s` wall, GPU `12.1 s` solver / `15.11 s` wall, sustained GPU, H2D/D2H
+`0.175/11.962 MiB`. It reproduces the HFB-364 neutron normalization split at
+iteration `25`: CPU `norm_s_n=25.999999999934477`, GPU
+`norm_s_n=26.000000000091454`, delta `1.57e-10`. In the same GPU iteration,
+`gpu_sum_density_columns()` reports `device_sum_ro_n=13.000000000045727`, while
+the same raw `d_ro_persist` copied back and summed in host column order gives
+`13.000000000045718`, a delta of only `8.88e-15`; proton and `dro` channels are
+also roundoff-close. Therefore the split is already present in `d_ro_persist`
+before the normalization reduction. The active owner moves upstream to
+`k_densit` atomic accumulation into resident density arrays or the resident
+neutron QP inputs consumed by that kernel.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
@@ -236,6 +254,10 @@ Immediate next milestone:
   Next repair target: deterministic neutron density reduction/normalization and
   resident QP/HFBdiag inputs, then rerun the four-lane trace and strict Cr50
   preflight.
+- HFB-365 excludes `gpu_sum_density_columns()` as the first owner. Next target:
+  localize or replace `k_densit` atomic accumulation into `d_ro_persist`, while
+  separately checking whether resident neutron QP inputs already differ before
+  accumulation.
 - Simple Broyden compatibility toggles are not sufficient: DSYTRF-only,
   CPU-normalization plus DSYTRF, and full CPU-compatible Broyden numerics all
   remain strict-row rejected. Do not promote those debug bridges as residency
