@@ -436,6 +436,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("CHECK_CUDA(cudaGetLastError())", full_column_cpu)
         self.assertNotIn("cudaDeviceSynchronize()", full_column_cpu)
 
+    def test_gogny_kernel_launch_avoids_unconditional_final_device_sync(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        launch = kernels.split("void gpu_launch_gogny_kernel(", 1)[1].split(
+            "// ----------------------------------------------------------------------", 1
+        )[0]
+        self.assertIn("cudaEventSynchronize(gogny_total_end_event)", launch)
+        self.assertIn(": cudaGetLastError();", launch)
+        self.assertNotIn("cudaError_t final_err = cudaDeviceSynchronize();", launch)
+
     def test_density_sum_reuses_scratch_and_avoids_explicit_sync(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         body = reductions.split("void gpu_sum_density_columns(", 1)[1].split(

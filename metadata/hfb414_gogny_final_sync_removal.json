@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-414",
+  "created_utc": "2026-05-13T16:31:00Z",
+  "classification": "Remove unconditional final device-wide synchronization from the finite-range Gogny kernel wrapper.",
+  "source_changes": [
+    "code/src/hfbtho_gpu_kernels.cu: gpu_launch_gogny_kernel no longer calls cudaDeviceSynchronize unconditionally after enqueuing the Gogny phase loop. Non-profile production uses cudaGetLastError for launch-status checking and relies on default-stream ordering for downstream pack/Broyden/copy consumers.",
+    "code/src/hfbtho_gpu_kernels.cu: HFBTHO_HFB314_TIMING_PROFILE still synchronizes on gogny_total_end_event so timing-event summaries remain valid and host-readable.",
+    "tools/test_gogny_solver_env_policy.py: adds a regression guard rejecting reintroduction of the unconditional final cudaDeviceSynchronize in gpu_launch_gogny_kernel."
+  ],
+  "physics_scope": {
+    "changed": "Host synchronization policy at the end of the Gogny kernel wrapper.",
+    "unchanged": [
+      "Gogny finite-range arithmetic",
+      "Coulomb Gaussian arithmetic",
+      "rk/ak construction",
+      "local Skyrme pack policy",
+      "finite-temperature CPU local-pack/Broyden guard policy",
+      "Broyden math",
+      "stop and strict-row policy",
+      "final observables"
+    ],
+    "ordering_argument": "All production consumers of the finite-range output fields launch or copy on the default stream after gpu_launch_gogny_kernel returns. Removing the host-wide synchronize does not reorder device work; it only lets the host enqueue the next default-stream consumer without an intervening global wait. Timing and diagnostic paths that read device results still synchronize through CUDA events or D2H copies.",
+    "publication_status": "Does not promote HFB-108 and does not remove the finite-temperature gamdel.brout_cpu_prefinite/fallback_mix ownership boundary."
+  },
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "elapsed_wall_seconds": 59.05,
+    "max_rss_kb": 615972,
+    "exit_status": 0,
+    "sha256": "0c811875714d194082f756d2a9652dd6063f1c77a58114033f5aa5ecfb028ad6",
+    "known_warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "checks": {
+    "git_diff_check": "pass",
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "tests": 46,
+      "status": "pass"
+    }
+  },
+  "validations": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "profile": "stable-core",
+      "timing_profile": false,
+      "reference": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "output": "audit_runs/hfb414_gogny_final_nosync_cr50_icou_p2_noprofile_20260513",
+      "elapsed_solver_seconds": 5.8,
+      "rows": "26/26",
+      "row_status": 0,
+      "energy": -441.141157,
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_usage": "sustained",
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "timing_profile": false,
+      "reference": "audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny",
+      "output": "audit_runs/hfb414_gogny_final_nosync_cr50_temp_t15_noprofile_20260513",
+      "elapsed_solver_seconds": 3.9,
+      "rows": "31/31",
+      "row_status": 0,
+      "energy": -538.912328,
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_usage": "sustained",
+      "h2d_mib": 3.914,
+      "d2h_mib": 1.220,
+      "top_transfers": [
+        "H2D:thermal_rkak.RVU_fT:2.4MiB/60x",
+        "H2D:gamdel.brout_cpu_prefinite:1.2MiB/30x",
+        "D2H:gamdel.brout_cpu_fallback_mix:1.2MiB/29x"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "timing_profile": true,
+      "reference": "audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny",
+      "output": "audit_runs/hfb414_gogny_final_nosync_cr50_temp_t15_profile_20260513",
+      "elapsed_solver_seconds": 4.0,
+      "rows": "31/31",
+      "row_status": 0,
+      "energy": -538.912328,
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_usage": "sustained",
+      "h2d_mib": 3.914,
+      "d2h_mib": 1.220,
+      "profile": {
+        "hfb314_iter_total_wall": "2.928s/30x",
+        "hfb314_gamdel_driver_wall": "1.137s/30x",
+        "hfb314_gamdel_gogny_total_wall": "0.724s/30x",
+        "hfb314_gogny_kernel_enqueue_wall": "0.695s/30x",
+        "hfb318_gogny_device_path": "0.603373s/30x"
+      }
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "mode": "gpu-audit",
+      "timing_profile": true,
+      "reference": "audit_runs/hfb196_ca48_weakpair_cpu_rebuilt_20260505/cpu-gogny",
+      "output": "audit_runs/hfb414_gogny_final_nosync_ca48_weakpair_profile_20260513",
+      "elapsed_solver_seconds": 4.4,
+      "rows": "34/34",
+      "row_status": 0,
+      "energy": -495.609384,
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_usage": "sustained",
+      "h2d_mib": 4.273,
+      "d2h_mib": 1.342,
+      "profile": {
+        "hfb314_iter_total_wall": "3.288s/33x",
+        "hfb314_gamdel_driver_wall": "1.273s/33x",
+        "hfb314_gamdel_gogny_total_wall": "0.815s/33x",
+        "hfb314_gogny_kernel_enqueue_wall": "0.751s/33x",
+        "hfb318_gogny_device_path": "0.665357s/33x"
+      }
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "profile": "stable-core",
+      "timing_profile": true,
+      "reference": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "output": "audit_runs/hfb414_gogny_final_nosync_cr50_icou_p2_profile_20260513",
+      "elapsed_solver_seconds": 6.7,
+      "rows": "26/26",
+      "row_status": 0,
+      "energy": -441.141157,
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_usage": "sustained",
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049,
+      "profile": {
+        "hfb314_iter_total_wall": "5.323s/25x",
+        "hfb314_gamdel_driver_wall": "1.018s/25x",
+        "hfb314_gamdel_gogny_total_wall": "0.560s/25x",
+        "hfb314_gogny_kernel_enqueue_wall": "0.534s/25x",
+        "hfb318_gogny_device_path": "0.465955s/25x"
+      }
+    }
+  ],
+  "fatal_scan": "Clean for fatal/CUDA/cuSOLVER/NaN/GPU_WARN markers; broad text scan only matched expected 'HFBTHO_SOLVER ended without errors' lines and environment/audit labels.",
+  "performance_interpretation": {
+    "production_no_profile": "The non-profile production path no longer forces a host-wide wait at the end of every finite-range Gogny kernel wrapper call.",
+    "profiled_audit_runs": "HFBTHO_HFB314_TIMING_PROFILE still synchronizes on the recorded end event, so profiled audit timing remains intentionally synchronized and should not be used as the pure production speedup estimate.",
+    "remaining_blockers": [
+      "Finite-temperature gamdel.brout_cpu_prefinite H2D from CPU local-pack ownership.",
+      "Finite-temperature gamdel.brout_cpu_fallback_mix D2H from CPU Broyden ownership.",
+      "Thermal RVqp/RUqp/fT total bytes from CPU HFBdiag/occupation ownership.",
+      "Cr50 icou=-4 source-authority row/tail blocker."
+    ]
+  },
+  "decision": "Accept as a synchronization-barrier cleanup in the finite-range Gogny hot wrapper. It is correctness-neutral under default-stream ordering and preserves timing-event correctness, but it is not a thermal-residency promotion or HFB-108 publication promotion."
+}

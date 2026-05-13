@@ -1081,6 +1081,24 @@ promoted zero-temperature Cr50 `icou=2` control remains clean (`6.8 s`,
 This is synchronization-barrier/performance progress only; it does not remove
 the thermal `gamdel.brout_cpu_prefinite/fallback_mix` ownership boundary.
 
+HFB-414 removes the unconditional final device-wide synchronization from
+`gpu_launch_gogny_kernel`. The non-profile production path now checks launch
+status with `cudaGetLastError()` and relies on default-stream ordering for the
+following pack/Broyden/copy consumers; profiled timing still synchronizes on
+`gogny_total_end_event` so HFB-314 device timing summaries remain valid. A
+fresh GPU build passed in `0:59.05`, `git diff --check` passed, and policy
+tests pass (`46` tests). No-profile Cr50 D1S `icou=2` remains strict-row clean
+(`5.8 s`, `26/26` rows, energy diff `0`, `0.159/0.049 MiB`, sustained).
+No-profile Cr50 D1S finite-temperature `T=1.5 MeV` remains strict-row clean
+(`3.9 s`, `31/31` rows, energy diff `0`, `3.914/1.220 MiB`, sustained). The
+profiled timing path remains clean for Cr50 `T=1.5 MeV` (`4.0 s`,
+`hfb314_gogny_kernel_enqueue_wall=0.695 s/30x`,
+`hfb318_gogny_device_path=0.603373 s/30x`), Ca48 weak-pair `T=0.5 MeV`
+(`4.4 s`, `34/34` rows, `0.751 s/33x` kernel enqueue), and Cr50 `icou=2`
+(`6.7 s`, `26/26` rows). This is synchronization-barrier cleanup only; it does
+not change Gogny physics, thermal local-pack/Broyden ownership, or HFB-108
+publication status.
+
 Immediate next milestone:
 
 - Remove the remaining finite-temperature transfer owners after HFB-408:
@@ -1341,6 +1359,8 @@ Immediate next milestone:
   thermal rk/ak sync and scatter on device.
 - [x] HFB-413: remove production per-block `cudaDeviceSynchronize()` barriers
   from rk/ak full-column builders while preserving default-stream ordering.
+- [x] HFB-414: remove the unconditional final device-wide synchronization from
+  `gpu_launch_gogny_kernel`; keep HFB-314 timing synchronized by event.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [ ] Remove finite-temperature `gamdel.brout_cpu_prefinite/mix` transfer

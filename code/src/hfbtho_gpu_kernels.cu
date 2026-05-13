@@ -2574,7 +2574,9 @@ void gpu_launch_gogny_kernel(
         }
     }
     if (phase_timing_ready) cudaEventRecord(gogny_total_end_event, 0);
-    cudaError_t final_err = cudaDeviceSynchronize();
+    cudaError_t final_err = phase_timing_ready
+        ? cudaEventSynchronize(gogny_total_end_event)
+        : cudaGetLastError();
     if (final_err != cudaSuccess) {
         printf("CUDA Error at %s:%d - %s\n", __FILE__, __LINE__, cudaGetErrorString(final_err));
         if (use_hfb377_phase2_shadow) {
