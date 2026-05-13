@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 00:18 UTC
+Last updated: 2026-05-14 01:08 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-449 working tree after `db68547`
+Current commit: HFB-450 working tree after `59c82ce`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1305,7 +1305,7 @@ Immediate next milestone:
 | ID | Capability | State | Planning progress | Done when |
 |---|---|---|---:|---|
 | M0 | Governance, references, audit, env policy | Stable | 95% | Audit/policy/hygiene/default-path tests stay green after every change. |
-| M1 | Large even-even D1S no-Coulomb | Promoted with limits | 80% | Zr100 and Sn120 remain strict-row clean with repeat timing and no hot-loop density D2H. |
+| M1 | Large even-even D1S no-Coulomb | Promoted with limits | 88% | Zr100 and Sn120 remain strict-row clean with repeat timing and no hot-loop density D2H. |
 | M2 | Small even-even D1S no-Coulomb | Blocked | 45% | Cr50-like small cases pass strict rows with coherent density/field/residual/Broyden ownership. |
 | M3 | Positive Coulomb `icou=2` | Promoted with limits | 75% | Current three promoted cases stay clean and independent coverage remains branch-generic. |
 | M4 | Positive Coulomb `icou=1` | Blocked | 35% | Strict rows, components, final observables, transfer ceiling, and timing pass twice. |
@@ -1316,8 +1316,8 @@ Immediate next milestone:
 | M9 | Odd-A and odd-odd blocking | Safety fallback | 15% | Selected-state identity, blocked densities, residual map, lambda trajectory, and final reporting match CPU. |
 | M10 | Constraints, neck, fission, projection, THO | Fallback/baseline | 20% | Constraint/projected/collective observables are resident or explicitly one-shot. |
 | M11 | Restart/WEL serialization | Fallback/debug | 20% | Saved/reloaded Gogny state rehydrates the same authoritative device transaction. |
-| M12 | Final observables/reporting | Partial | 55% | Hot-loop observables are device-produced; host reporting is one-shot and non-feedback. |
-| M13 | Performance and burst reduction | Partial | 60% | GPU activity is sustained because of real ownership and faster kernels, not artificial work. |
+| M12 | Final observables/reporting | Partial | 60% | Hot-loop observables are device-produced; host reporting is one-shot and non-feedback. |
+| M13 | Performance and burst reduction | Partial | 65% | GPU activity is sustained because of real ownership and faster kernels, not artificial work. |
 | M14 | HFB-108 all-Gogny publication campaign | Blocked | 12.5% hard | `tools/gogny_publication_readiness_audit.py --require-ready` passes. |
 
 ## Critical Path Checklist
@@ -1575,6 +1575,17 @@ Immediate next milestone:
   `46/46` and `94/94`; their H2D drops from `0.033 MiB` to `0.030 MiB`, while
   the final canonical/reporting D2H remains `2.154 MiB` and `2.199 MiB`.
   This is a setup residency improvement, not a wall-time speedup claim.
+- [x] HFB-449: audit hidden full HFBdiag fallback copies and use the positive
+  QP-column bridge for the large final-canonical publication envelope. This
+  made the remaining final HFBdiag copies visible and classified the repeated
+  QP-column D2H owner.
+- [x] HFB-450: replace repeated large final-canonical intermediate QP-column
+  readbacks with metadata-only HFBdiag passes. Zr100 remains strict-row clean
+  at `46/46` with D2H reduced from `92.068 MiB` to `7.519 MiB`; Sn120 remains
+  strict-row clean at `94/94` with D2H reduced from `52.447 MiB` to
+  `7.650 MiB`. QP-column publication now occurs only on the final publication
+  pass (`76x` for Zr100, `74x` for Sn120), while intermediate passes use tiny
+  `hfbdiag.pn_eval` metadata (`1520x` and `1480x`).
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
@@ -2114,6 +2125,24 @@ QP bridge is about half the full eigenvector payload. A tested intermediate
 metadata-only final-canonical split reduced D2H to `2.156 MiB` on Zr100 but
 caused a CUDA illegal-memory-access failure, so it is rejected and not present
 in source.
+
+HFB-450 fixes the real owner exposed by HFB-449: repeated large final-canonical
+intermediate passes were publishing host QP columns even though the existing
+branch immediately cycled and did not feed host scalar reduction. The validated
+source now classifies those intermediate passes as metadata-only, calls
+`gpu_diagonalize_brin_block_even_even_metadata()` without V/U output buffers,
+and preserves the final positive-QP-column bridge for the final
+canonical/reporting publication pass. A first fallthrough attempt was rejected
+because it added `hfbdiag.pn_eval` copies while still executing the QP-column
+branch (`93.151 MiB` D2H on Zr100). The corrected cycle-preserving source is
+strict-row clean: Zr100 `46/46`, energy diff `-1.0e-6`, elapsed `206.4 s`,
+H2D/D2H `0.030/7.519 MiB`, sustained GPU; Sn120 `94/94`, energy diff
+`-2.0e-6`, elapsed `374.2 s`, H2D/D2H `0.030/7.650 MiB`, sustained GPU. Fatal
+marker scans over both HFB-450 roots are clean. The remaining dominant D2H is
+the intentional final `gamdel.brin_final_canonical` host reporting boundary
+plus one final-pass QP-column publication; eliminating those requires moving
+canonical/reporting consumers to a coherent device-owned publication
+transaction.
 
 Remaining work is full device publication of the final canonical/reporting
 consumer if the last final D2H must be eliminated, classifying the small

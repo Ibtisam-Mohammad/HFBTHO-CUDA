@@ -3050,7 +3050,7 @@ Contains
 	                       block_selected_scalar_alambda_ready, &
 	                       block_selected_scalar_device_source_valid, &
 	                       block_selected_column_bridge_active, &
-                       large_final_canonical_qp_columns, &
+	                       large_final_canonical_qp_columns, large_final_canonical_metadata_only, &
 	                       fixed_txn_input_trace_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
@@ -3234,6 +3234,7 @@ Contains
     large_device_qp_device_rkak_enabled = .False.
     large_metadata_batch_enabled = .False.
     large_final_canonical_qp_columns = .False.
+    large_final_canonical_metadata_only = .False.
 	    device_build_blocks = 0
 	    al_ref_hfb = zero
 	    thermal_device_ft_lambda = zero
@@ -4353,13 +4354,15 @@ Contains
              End If
           End If
           If(use_device_hfb_build .And. (.Not. qpvec_column_shadow_enabled)) Then
-             qp_metadata_only_block = (icanon == 0) .And. qpvec_device_sync_enabled .And. &
+             large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
+             qp_metadata_only_block = large_final_canonical_metadata_only .Or. &
+                  ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
                   ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
                   (numberCons == 0) .And. &
                   (.Not. qpvec_shadow_enabled) .And. (.Not. cpu_rkak_reference_needed) .And. &
-	                  ((.Not. block_hfbdiag_wel_device_proton_hfbqp) .Or. block_hfbdiag_wel_device_densit) .And. &
-	                  ((iparenti(it) == 0) .Or. (blocked_block_known .And. &
-	                  ((ib /= ibiblo) .Or. block_hfbdiag_wel_no_takeover_metadata)))
+		                  ((.Not. block_hfbdiag_wel_device_proton_hfbqp) .Or. block_hfbdiag_wel_device_densit) .And. &
+		                  ((iparenti(it) == 0) .Or. (blocked_block_known .And. &
+		                  ((ib /= ibiblo) .Or. block_hfbdiag_wel_no_takeover_metadata))))
 	             If(gogny_qp_scalar_metadata_trace_active .And. &
 	                  (ib <= gogny_qp_scalar_metadata_trace_block_count())) Then
 	                Write(*,'(a,13(a,i0,1x),15(a,l1,1x),5(a,es24.16,1x))') &
@@ -4484,10 +4487,13 @@ Contains
                            ' ib=', ib, ' nd=', nd, ' branch=metadata_even_even'
                       Call Flush(6)
                    End If
-                   If(thermal_metadata_only_block .And. C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)) Then
-                      Call gpu_diagonalize_brin_block_even_even_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
-                           qp_pn, qp_eval, ier, d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset, &
-                           d_pn_all=d_qp_pn_active, d_qp_eval_all=d_qp_eval_active, qp_offset=qpmeta_diag_offset)
+	                   If(large_final_canonical_metadata_only) Then
+	                      Call gpu_diagonalize_brin_block_even_even_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
+	                           qp_pn, qp_eval, ier)
+	                   Else If(thermal_metadata_only_block .And. C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)) Then
+	                      Call gpu_diagonalize_brin_block_even_even_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
+	                           qp_pn, qp_eval, ier, d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset, &
+	                           d_pn_all=d_qp_pn_active, d_qp_eval_all=d_qp_eval_active, qp_offset=qpmeta_diag_offset)
                       qpmeta_diag_offset = qpmeta_diag_offset + nd
                    Else
                       Call gpu_diagonalize_brin_block_even_even_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
@@ -4528,8 +4534,15 @@ Contains
                    End If
                 End If
 
-                Cycle
-             End If
+	                If(large_final_canonical_metadata_only .And. hfbdiag_trace_enabled_local) Then
+	                   Write(*,'(a,6(a,i0,1x),2(a,l1,1x))') '[HFB450_FINAL_CANONICAL_METADATA]', &
+	                        'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
+	                        'kl_before=', kl, 'metadata_only=', qp_metadata_only_block, &
+	                        'final_qp_columns=', large_final_canonical_qp_columns
+	                   Call Flush(6)
+	                End If
+	                Cycle
+	             End If
 
              If (((icanon == 0) .Or. large_final_canonical_qp_columns) .And. .Not. qpvec_shadow_enabled) Then
                 Allocate(qp_eval(nd), qp_cols(nhfb, nd))

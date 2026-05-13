@@ -1,0 +1,119 @@
+{
+  "id": "HFB-450",
+  "title": "Cycle large final-canonical intermediate passes through metadata-only HFBdiag",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "59c82ce245ab33b55d2ed9758b134b1fcbb4a0de",
+  "summary": [
+    "Large zero-temperature nonblocking D1S final-canonical intermediate passes now use metadata-only HFBdiag instead of publishing host QP columns that the existing branch immediately discarded.",
+    "The final canonical/reporting publication pass still uses the positive-QP-column bridge, preserving CPU-visible canonical/reporting behavior.",
+    "Zr100 D2H dropped from 92.068 MiB to 7.519 MiB and Sn120 D2H dropped from 52.447 MiB to 7.650 MiB without row or energy regressions."
+  ],
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "details": [
+        "Added large_final_canonical_metadata_only as large_final_canonical_qp_columns && norm_to_improve.",
+        "Classified those intermediate passes as qp_metadata_only_block.",
+        "Called gpu_diagonalize_brin_block_even_even_metadata without V/U output buffers for the intermediate final-canonical path.",
+        "Preserved the existing metadata-only Cycle semantics so the intermediate path does not fall through into QP-column publication."
+      ]
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "details": [
+        "Added structural policy assertions for the large final-canonical metadata-only guard."
+      ]
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "details": [
+        "Recorded HFB-450 evidence and updated large even-even D1S/final-reporting planning progress."
+      ]
+    }
+  ],
+  "validation": {
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "result": "63 passed"
+      },
+      {
+        "command": "python3 tools/test_gogny_default_path_regression.py",
+        "result": "9 passed"
+      },
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "result": "9 passed"
+      },
+      {
+        "command": "make USE_GPU=1 hfbtho_gpu -B",
+        "workdir": "code/src",
+        "result": "passed with known CUDA unused-variable warnings"
+      }
+    ],
+    "runs": [
+      {
+        "case": "zr100_n20_gogny_nocoul",
+        "output_root": "audit_runs/hfb450_final_canonical_metadata_cycle_zr100_20260514T0048Z",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 206.4,
+        "wall_clock_time": "3:10.87",
+        "energy": -1096.280225,
+        "energy_diff": -9.99999883788e-07,
+        "rows": "46/46",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 95.7,
+        "gpu_max_mem_mib": 4998,
+        "transfer_h2d_mib": 0.030,
+        "transfer_d2h_mib": 7.519,
+        "top_transfer": [
+          "D2H:gamdel.brin_final_canonical:2.2MiB/1x",
+          "D2H:hfbdiag.qp_v_columns:2.1MiB/76x",
+          "D2H:hfbdiag.qp_u_columns:2.1MiB/76x"
+        ],
+        "metadata_transfer": "D2H:hfbdiag.pn_eval:1.083MiB/1520x",
+        "previous_hfb449_transfer_d2h_mib": 92.068,
+        "interpretation": "Strict-row clean. Intermediate final-canonical passes no longer publish QP columns; remaining QP columns are final-pass publication."
+      },
+      {
+        "case": "sn120_n20_gogny_data",
+        "output_root": "audit_runs/hfb450_final_canonical_metadata_cycle_sn120_20260514T0055Z",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 374.2,
+        "wall_clock_time": "5:46.53",
+        "energy": -1385.166935,
+        "energy_diff": -1.99999999495e-06,
+        "rows": "94/94",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 97.1,
+        "gpu_max_mem_mib": 4998,
+        "transfer_h2d_mib": 0.030,
+        "transfer_d2h_mib": 7.650,
+        "top_transfer": [
+          "D2H:gamdel.brin_final_canonical:2.2MiB/1x",
+          "D2H:hfbdiag.qp_v_columns:2.2MiB/74x",
+          "D2H:hfbdiag.qp_u_columns:2.2MiB/74x"
+        ],
+        "metadata_transfer": "D2H:hfbdiag.pn_eval:1.082MiB/1480x",
+        "previous_hfb449_transfer_d2h_mib": 52.447,
+        "interpretation": "Strict-row clean with the same final-pass-only QP-column publication pattern."
+      }
+    ],
+    "fatal_scan": {
+      "command": "rg -n \"GPU_PACK_GEOMETRY|CUDA error|CUDA Error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" audit_runs/hfb450_final_canonical_metadata_cycle_zr100_20260514T0048Z audit_runs/hfb450_final_canonical_metadata_cycle_sn120_20260514T0055Z -S",
+      "result": "no matches"
+    }
+  },
+  "rejected_hypothesis": {
+    "name": "fall through from final-canonical metadata into QP columns",
+    "output_root": "audit_runs/hfb450_final_canonical_metadata_zr100_20260514T0018Z",
+    "observed": "Zr100 remained row/energy clean but D2H increased to 93.151 MiB because hfbdiag.pn_eval was added while hfbdiag.qp_v_columns and hfbdiag.qp_u_columns still ran 1596 times.",
+    "decision": "Rejected. The source now preserves the existing metadata-only Cycle behavior so intermediate metadata passes do not execute QP-column publication."
+  },
+  "next_recommended_target": "Move the final gamdel.brin_final_canonical and final-pass QP-column publication consumers into a coherent device-owned final canonical/reporting transaction, or keep them as explicit one-shot output/reporting boundaries while focusing on the remaining small-Coulomb and small-no-Coulomb blockers."
+}
