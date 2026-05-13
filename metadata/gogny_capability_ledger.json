@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-391",
-  "updated_utc": "2026-05-13T13:34:00Z",
+  "latest_issue": "HFB-392",
+  "updated_utc": "2026-05-13T13:58:00Z",
+  "latest_hfb392_evidence": {
+    "metadata": "metadata/hfb392_hfb349_selected_point_gather.json",
+    "classification": "HFB-392 lowers the perturbation and D2H footprint of the default-off HFB-349 brout/brin device trace by gathering only selected vector points instead of copying the full selected-lane window.",
+    "summary": "HFB-392 adds gpu_get_vector_points_d2h and updates hfb349_brout_brin_trace_device so the diagnostic copies only configured selected offsets from d_brout/d_brin. For the default HFB-349 point set this changes each traced vector from a contiguous 1661-double device window to 5 selected doubles plus a tiny index list. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 60.20 s with only known CUDA unused-variable warnings, git diff --check passes, and python3 tools/test_gogny_solver_env_policy.py passes 27 tests. The first 37-38 probe showed the GPU can converge before the requested window, so a 35-36 common-window probe was used. CPU emitted 30 records and stayed solver-clean at 45 rows, 5.0 s, energy -441.183151. GPU emitted 30 device records, stayed solver-clean, sustained, low-transfer (12.5 s, energy -441.183150, rows 43/45, H2D/D2H 0.158/0.049 MiB, max GPU memory 3579 MiB). Selected-lane evidence remains near-floor and row-sensitive: at iteration 36 lane 1, CPU residual is -1.088e-08 while GPU residual is +1.518e-08, with max selected post-Gogny/pre-Broyden residual delta 2.607e-08. This is real diagnostic residency/performance progress, but it does not repair strict rows or promote HFB-336/HFB-108."
+  },
   "latest_hfb391_evidence": {
     "metadata": "metadata/hfb391_field_scalar_persistent_cache.json",
     "classification": "HFB-391 makes the GPU local-field scalar coefficient block persistent instead of allocating/freeing a 32-double device buffer inside each resident field refresh.",

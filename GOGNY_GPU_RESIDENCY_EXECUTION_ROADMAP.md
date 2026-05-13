@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 13:34 UTC
+Last updated: 2026-05-13 13:58 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-391 working tree after `d3a00fd`
+Current commit: HFB-392 working tree after `753d35b`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -689,14 +689,35 @@ clean. Compared with the previous no-HFB389 control, total H2D falls from
 `72` bytes. This is a production residency/performance fix, not a Cr50
 near-floor correctness promotion.
 
+HFB-391 removes another resident-path allocation/synchronization point by making
+the 32-double local-field scalar coefficient block persistent in GPU state. The
+same buffer is reused by the standard GPU `field()` path and the `gamdel`
+field-buffer-owner refresh path, then freed by `gpu_state_free()`. A fresh GPU
+build passed in `59.62 s`; the tight Cr50 D1S `icou=-4` resident audit remains
+solver-clean, sustained, and low-transfer (`10.8 s`, `0.158/0.049 MiB`,
+`energy=-441.183150`). This is production residency/performance progress, not a
+strict-row repair.
+
+HFB-392 lowers the footprint of the default-off HFB-349 brout/brin device trace:
+it now gathers selected vector points from device memory instead of copying the
+contiguous lane window from `1` to `1661`. A fresh GPU build passed in
+`60.20 s`, solver-env policy tests pass (`27` tests), and a common-window
+Cr50 D1S `icou=-4` run emits `30` CPU and `30` GPU trace records over
+iterations `35-36`. GPU remains solver-clean, sustained, low-transfer
+(`12.5 s`, `43/45` rows, `0.158/0.049 MiB`). The trace confirms the same
+near-floor physics blocker: at iteration `36`, lane `1`, CPU residual is
+`-1.088e-08` while GPU residual is `+1.518e-08`. This improves diagnostic
+residency and perturbation control; it does not promote HFB-108.
+
 Immediate next milestone:
 
-- HFB-389 moves the next target to active-lane producer/seed feedback for lanes
-  `1`, `1334`, and `1661`: post-Gogny `brout`, incoming `brin`, post-Broyden
-  `brin` publication, HFBdiag consumption, and residual sign movement across
-  end-iteration `37` and start-iteration `38`. Do not implement row relaxation,
-  CPU residual substitution, full residual-vector D2H, or an inversion-only
-  repair.
+- HFB-392 keeps the next target on compact active-lane producer/seed feedback,
+  but the trace should now use selected-point/scalar reductions rather than
+  selected-window vector D2H. Focus on the earliest common split window and
+  dynamic max lanes: post-Gogny `brout`, incoming `brin`, post-Broyden `brin`
+  publication, HFBdiag consumption, and residual sign movement. Do not
+  implement row relaxation, CPU residual substitution, full residual-vector D2H,
+  or an inversion-only repair.
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
   shadow and GPU pack match at lanes `1018/1334/1348/1661` to roundoff after a
   diagnostic-only device-field D2H sync; the earlier unsynced HFB-361 attempt is
@@ -891,8 +912,14 @@ Immediate next milestone:
   normalization into raw residual save/current residual vectors.
 - [x] HFB-389: trace compact pre-Broyden `brout`/`brin`/residual fingerprints
   and show the iteration-38 residual differs before Broyden history algebra.
-- [ ] Trace active-lane producer/seed feedback for lanes `1`, `1334`, and
-  `1661` across end-iteration `37` and start-iteration `38`.
+- [x] HFB-390: make Gogny force constants genuinely resident by caching host
+  mirrors and skipping repeated unchanged H2D uploads.
+- [x] HFB-391: make the 32-double field-scalar GPU buffer persistent across
+  resident field refreshes.
+- [x] HFB-392: replace HFB-349 selected-window device copies with selected-point
+  gathers for lower-perturbation active-lane diagnostics.
+- [ ] Trace active-lane producer/seed feedback with selected-point/scalar
+  telemetry over the earliest common split window, including dynamic max lanes.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.

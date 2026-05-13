@@ -60,6 +60,14 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: h_data(*)
         End Subroutine gpu_get_vector_segment_d2h
 
+        Subroutine gpu_get_vector_points_d2h(npts, h_indices0, d_data, h_data) Bind(C, Name="gpu_get_vector_points_d2h")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: npts
+            Integer(C_Int), Intent(In) :: h_indices0(*)
+            Type(C_Ptr), Value :: d_data
+            Real(C_Double), Intent(Out) :: h_data(*)
+        End Subroutine gpu_get_vector_points_d2h
+
         Subroutine gpu_matrix_column_stats_d2h(rows, ld, col0, d_data, h_stats) Bind(C, Name="gpu_matrix_column_stats_d2h")
             Use Iso_C_Binding
             Integer(C_Int), Value :: rows, ld, col0

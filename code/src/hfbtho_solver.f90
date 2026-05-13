@@ -15334,7 +15334,7 @@ Contains
     Use HFBTHO_GPU_State, Only : gpu_state_brin_is_ready, gpu_state_density_buffers_ready, &
          gpu_state_qp_is_ready, gpu_state_qp_scalar_metadata_is_ready, gpu_state_rkak_is_ready
 #if(USE_GPU==1)
-    Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
+    Use HFBTHO_GPU, Only : gpu_get_vector_points_d2h
     Use Iso_C_Binding, Only : C_Associated, C_Int
 #endif
 
@@ -19588,8 +19588,9 @@ Contains
     Logical, Intent(In) :: device_brin_valid, field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
 
 #if(USE_GPU==1)
-    Integer(ipr) :: points(6), point_count, p, idx, lo_idx, hi_idx, window_n, local_idx
-    Real(pr), Allocatable :: device_brout_window(:), device_brin_window(:)
+    Integer(ipr) :: points(6), point_count, p, idx
+    Integer(C_Int) :: point_offsets0(6)
+    Real(pr) :: device_brout_points(6), device_brin_points(6)
     Real(pr) :: device_brout, device_brin
 
     If(n <= 0) Return
@@ -19598,35 +19599,28 @@ Contains
     Call hfb349_brout_brin_trace_points(n, points, point_count)
     If(point_count <= 0) Return
 
-    lo_idx = points(1)
-    hi_idx = points(1)
-    Do p = 2, point_count
-       lo_idx = Min(lo_idx, points(p))
-       hi_idx = Max(hi_idx, points(p))
+    point_offsets0 = 0_C_Int
+    device_brout_points = zero
+    device_brin_points = zero
+    Do p = 1, point_count
+       point_offsets0(p) = Int(points(p) - 1, C_Int)
     End Do
-    window_n = hi_idx - lo_idx + 1
-    Allocate(device_brout_window(window_n), device_brin_window(window_n))
-    device_brout_window = zero
-    device_brin_window = zero
 
-    Call gpu_get_vector_segment_d2h(Int(lo_idx - 1, C_Int), Int(window_n, C_Int), &
-         Main_State%d_brout, device_brout_window)
+    Call gpu_get_vector_points_d2h(Int(point_count, C_Int), point_offsets0, &
+         Main_State%d_brout, device_brout_points)
     If(device_brin_valid .And. C_Associated(Main_State%d_brin)) &
-         Call gpu_get_vector_segment_d2h(Int(lo_idx - 1, C_Int), Int(window_n, C_Int), &
-         Main_State%d_brin, device_brin_window)
+         Call gpu_get_vector_points_d2h(Int(point_count, C_Int), point_offsets0, &
+         Main_State%d_brin, device_brin_points)
 
     Do p = 1, point_count
        idx = points(p)
-       local_idx = idx - lo_idx + 1
-       device_brout = device_brout_window(local_idx)
+       device_brout = device_brout_points(p)
        device_brin = zero
-       If(device_brin_valid .And. C_Associated(Main_State%d_brin)) device_brin = device_brin_window(local_idx)
+       If(device_brin_valid .And. C_Associated(Main_State%d_brin)) device_brin = device_brin_points(p)
        Call hfb349_brout_brin_trace_report(iteration, stage, 'device', n, idx, device_brout, &
             device_brin, device_brin_valid .And. C_Associated(Main_State%d_brin), brout(idx), brin(idx), &
             field_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
     End Do
-
-    Deallocate(device_brout_window, device_brin_window)
 #else
     Return
 #endif

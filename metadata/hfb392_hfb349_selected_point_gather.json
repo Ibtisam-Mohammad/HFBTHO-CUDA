@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-392",
+  "updated_utc": "2026-05-13T13:58:00Z",
+  "classification": "lower-perturbation-selected-point-device-trace",
+  "question": "Can the HFB-349 brout/brin device trace avoid copying the full selected-lane window while still localizing the Cr50 D1S icou=-4 row-tail residual split?",
+  "answer": "Yes. HFB-349 now gathers only the configured selected vector points from device memory. This removes the previous contiguous-window D2H over lanes 1..1661 for each traced vector and replaces it with a compact selected-point gather. The probe remains default-off audit telemetry and is not promotion evidence.",
+  "source_change": {
+    "status": "accepted-diagnostic-residency-improvement",
+    "files": [
+      "code/src/hfbtho_gpu_bridge.f90",
+      "code/src/hfbtho_gpu_kernels.cu",
+      "code/src/hfbtho_solver.f90",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "summary": "Add gpu_get_vector_points_d2h and use it inside hfb349_brout_brin_trace_device. The device trace now copies only the selected offsets for brout and brin instead of copying a contiguous window from the lowest to highest selected lane."
+  },
+  "diagnostic_transfer_scope": {
+    "old_hfb349_device_trace": "For default selected lanes 1, 328, 1096, 1334, and 1661, each traced vector copied a 1661-double window from device to host.",
+    "new_hfb349_device_trace": "Each traced vector copies only 5 selected doubles for the default point set, plus a tiny host-to-device index list used by the diagnostic gather.",
+    "production_impact": "No production path is changed. The helper allocates small temporary diagnostic buffers per trace call, which is acceptable for default-off telemetry and should not be used as a hot production primitive."
+  },
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "wall_sec": 60.20,
+    "user_sec": 51.82,
+    "system_sec": 2.34,
+    "max_rss_kb": 619776,
+    "status": "pass",
+    "warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "static_validation": {
+    "git_diff_check": "pass",
+    "solver_env_policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "pass",
+      "tests": 27
+    }
+  },
+  "runtime_validation": {
+    "initial_trace_window": {
+      "window": "iterations 37-38",
+      "cpu_root": "audit_runs/hfb392_hfb349_cpu_cr50_icoum4_20260513",
+      "gpu_root": "audit_runs/hfb392_hfb349_gpu_cr50_icoum4_20260513",
+      "result": "CPU emitted the requested records, but the GPU run converged before the 37-38 trace window. This is not a gather failure; it is the known Cr50 icou=-4 row-tail run sensitivity."
+    },
+    "common_trace_window": {
+      "window": "iterations 35-36",
+      "cpu_command": "env HFBTHO_HFB349_BROUT_BRIN_TRACE=1 HFBTHO_HFB349_BROUT_BRIN_TRACE_START=35 HFBTHO_HFB349_BROUT_BRIN_TRACE_END=36 python tools/gpu_serial_run.py --name hfb392-hfb349-cpu-cr50-icoum4-i35-i36 -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode cpu-gogny --output-root audit_runs/hfb392_hfb349_cpu_cr50_icoum4_i35_i36_20260513 --timeout-sec 600 --sample-interval 1",
+      "gpu_command": "env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 HFBTHO_HFB314_TIMING_PROFILE=1 HFBTHO_HFB349_BROUT_BRIN_TRACE=1 HFBTHO_HFB349_BROUT_BRIN_TRACE_START=35 HFBTHO_HFB349_BROUT_BRIN_TRACE_END=36 python tools/gpu_serial_run.py --name hfb392-hfb349-gpu-cr50-icoum4-i35-i36 -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb392_hfb349_cpu_cr50_icoum4_i35_i36_20260513/cpu-gogny --output-root audit_runs/hfb392_hfb349_gpu_cr50_icoum4_i35_i36_20260513 --timeout-sec 600 --sample-interval 1",
+      "cpu": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 5.0,
+        "energy": -441.183151,
+        "rows": "45/0",
+        "hfb349_records": 30
+      },
+      "gpu": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 12.5,
+        "energy": -441.183150,
+        "rows": "43/45",
+        "row_status": 1,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 92.3,
+        "gpu_mean_util_pct": 60.8,
+        "gpu_max_util_pct": 75,
+        "gpu_mem_max_mib": 3579,
+        "transfer_h2d_mib": 0.158,
+        "transfer_d2h_mib": 0.049,
+        "hfb349_records": 30
+      }
+    }
+  },
+  "physics_evidence": {
+    "selected_lanes": [
+      1,
+      328,
+      1096,
+      1334,
+      1661
+    ],
+    "comparison": "CPU and GPU both emit local-pack, post-Gogny/pre-Broyden, and pre-Broyden records for iterations 35 and 36. Device-local-pack brout is close to CPU at selected lanes, but near-floor post-Gogny/pre-Broyden residual signs and magnitudes still differ in the convergence tail.",
+    "largest_common_selected_deltas": {
+      "iter35_post_gogny_pre_broyden_max_abs_residual_delta": 4.161e-09,
+      "iter36_post_gogny_pre_broyden_max_abs_residual_delta": 2.607e-08,
+      "iter36_post_gogny_pre_broyden_worst_lane": 1,
+      "iter36_lane1_cpu_residual": -1.088e-08,
+      "iter36_lane1_gpu_residual": 1.518e-08
+    },
+    "interpretation": "The selected-point gather confirms the earlier physics picture with less diagnostic D2H: the Cr50 D1S icou=-4 blocker is still a near-floor residual trajectory split before or at Broyden entry, not a gross final-observable failure. This source change reduces diagnostic perturbation but does not repair strict rows."
+  },
+  "decision": {
+    "status": "accepted-diagnostic-residency-progress",
+    "promotion": "no-default-promotion",
+    "hfb108_impact": "still-blocked",
+    "next_required_step": "Use compact active-lane producer/seed feedback traces over the earliest common split window, focusing on dynamic max lanes and scalar feedback, not broad selected-window copies, row relaxation, CPU residual substitution, or default promotion of HFB-336."
+  }
+}

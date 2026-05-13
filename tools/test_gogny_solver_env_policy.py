@@ -257,8 +257,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("device_after_gogny_pre_broyden", solver)
         self.assertIn("device_pre_broyden", solver)
         self.assertIn("host_pre_broyden", solver)
+        self.assertIn("gpu_get_vector_points_d2h", solver)
         self.assertIn("Do iw=lout,lfile", solver)
-        self.assertIn("gpu_get_vector_segment_d2h(Int(lo_idx - 1", solver)
         self.assertIn("1661", solver)
 
     def test_hfb350_brin_seed_trace_is_brin_only_audit(self) -> None:

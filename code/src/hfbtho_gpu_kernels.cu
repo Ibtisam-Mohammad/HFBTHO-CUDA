@@ -161,6 +161,36 @@ void gpu_get_vector_segment_d2h(int offset, int nvals, double* d_ptr, double* h_
     CHECK_CUDA(cudaMemcpy(h_ptr, d_ptr + offset, size, cudaMemcpyDeviceToHost));
 }
 
+__global__ void k_gather_vector_points(const double* d_ptr, const int* d_indices0,
+                                       double* d_out, int npts) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < npts) {
+        d_out[i] = d_ptr[d_indices0[i]];
+    }
+}
+
+void gpu_get_vector_points_d2h(int npts, const int* h_indices0, double* d_ptr, double* h_ptr) {
+    if (npts <= 0 || d_ptr == NULL || h_ptr == NULL || h_indices0 == NULL) return;
+
+    int* d_indices0 = NULL;
+    double* d_out = NULL;
+    size_t index_bytes = (size_t)npts * sizeof(int);
+    size_t value_bytes = (size_t)npts * sizeof(double);
+
+    CHECK_CUDA(cudaMalloc((void**)&d_indices0, index_bytes));
+    CHECK_CUDA(cudaMalloc((void**)&d_out, value_bytes));
+    CHECK_CUDA(cudaMemcpy(d_indices0, h_indices0, index_bytes, cudaMemcpyHostToDevice));
+
+    int threads = 128;
+    int blocks = (npts + threads - 1) / threads;
+    k_gather_vector_points<<<blocks, threads>>>(d_ptr, d_indices0, d_out, npts);
+    CHECK_CUDA(cudaGetLastError());
+    CHECK_CUDA(cudaMemcpy(h_ptr, d_out, value_bytes, cudaMemcpyDeviceToHost));
+
+    CHECK_CUDA(cudaFree(d_out));
+    CHECK_CUDA(cudaFree(d_indices0));
+}
+
 __global__ void k_matrix_column_stats(const double* d_ptr, int rows, int ld, int col0, double* d_stats) {
     __shared__ double s_sum[256];
     __shared__ double s_sq[256];
