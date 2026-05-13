@@ -1,0 +1,94 @@
+{
+  "id": "HFB-429",
+  "title": "Pack thermal HFBdiag pn/eigenvalue metadata into one D2H readback",
+  "date_utc": "2026-05-13",
+  "source_change": "Adds a CUDA-side qp metadata packer and changes gpu_diagonalize_brin_block_even_even_metadata to copy pn and positive-energy qp eigenvalues through one packed hfbdiag.pn_eval D2H transfer per block.",
+  "physics_contract": "The existing CPU finite-temperature lambda, occupation, entropy, and scalar logic still receives the same pn and qp eigenvalue values; only the device packing and D2H transfer shape changed.",
+  "default_behavior": "unchanged; the thermal promotion path still requires HFBTHO_THERMAL_HFBDIAG_GPU=1",
+  "build": {
+    "command": "make USE_GPU=1 hfbtho_gpu",
+    "status": "passed",
+    "wall_sec": "not captured for the incremental compile"
+  },
+  "tests": [
+    {
+      "name": "gogny_solver_env_policy",
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "passed",
+      "tests": 56,
+      "wall_sec": 0.78
+    }
+  ],
+  "validation": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "output_root": "audit_runs/hfb429_thermal_packed_metadata_cr50_temp_t15_20260513",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.2,
+      "wall_sec": 9.86,
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "rows": "31/31",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.192,
+      "d2h_mib": 0.532,
+      "transfer_time_sec": 0.261078,
+      "top_transfers": [
+        "D2H:hfbdiag.pn_eval:0.491MiB/3315x/0.229s",
+        "H2D:hfbdiag.fT:0.076MiB/60x",
+        "H2D:gamdel.brin_cpu_mix:0.041MiB/1x"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "output_root": "audit_runs/hfb429_thermal_packed_metadata_default_cr50_temp_t15_20260513",
+      "env": {},
+      "purpose": "default-off policy guard",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.1,
+      "wall_sec": 6.70,
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "rows": "31/31",
+      "gpu_shape": "sustained",
+      "h2d_mib": 3.912,
+      "d2h_mib": 1.220
+    },
+    {
+      "case": "cr50_d1s_n08_nocoul_data",
+      "output_root": "audit_runs/hfb429_zerotemp_packed_metadata_cr50_ref_20260513",
+      "purpose": "shared-path zero-temperature smoke against matching CPU reference",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.9,
+      "wall_sec": 13.40,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "52/88",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained"
+    }
+  ],
+  "comparison_to_hfb428": {
+    "hfb428_metadata_d2h_calls": 6630,
+    "hfb429_metadata_d2h_calls": 3315,
+    "hfb428_metadata_d2h_time_sec": 0.385,
+    "hfb429_metadata_d2h_time_sec": 0.229,
+    "metadata_d2h_time_reduction_pct": 40.5,
+    "d2h_bytes_changed": false
+  },
+  "remaining_blockers": [
+    "The packed hfbdiag.pn_eval transfer is still CPU-bound thermal scalar ownership, only with less copy overhead.",
+    "The hfbdiag.fT upload remains because finite-temperature occupations are still computed on CPU.",
+    "Publication promotion still needs broader T=3.0, weak-pairing, and non-Cr finite-temperature CPU references."
+  ]
+}

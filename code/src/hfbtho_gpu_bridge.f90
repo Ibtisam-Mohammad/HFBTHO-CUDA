@@ -472,6 +472,12 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_eigenvectors, d_pn
         End Subroutine gpu_compute_pn_from_block
 
+        Subroutine gpu_pack_qp_metadata_from_block(nd, d_eigenvectors, d_eigenvalues, d_meta) Bind(C, Name="gpu_pack_qp_metadata_from_block")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nd
+            Type(C_Ptr), Value :: d_eigenvectors, d_eigenvalues, d_meta
+        End Subroutine gpu_pack_qp_metadata_from_block
+
         Subroutine gpu_store_qp_block_metadata(nd, qp_offset, d_pn_block, d_eigenvalues, d_pn_all, d_qp_eval_all) Bind(C, Name="gpu_store_qp_block_metadata")
             Use Iso_C_Binding
             Integer(C_Int), Value :: nd, qp_offset
@@ -936,9 +942,10 @@ Contains
       Type(C_Ptr), Intent(In), Optional :: d_Vqp, d_Uqp
       Integer, Intent(In), Optional :: uv_offset
 
-      Type(C_Ptr) :: d_A, d_W, d_pn
+      Type(C_Ptr) :: d_A, d_W, d_meta
       Integer(C_Int) :: c_nd, c_nhfb, c_ibro_start, c_nhhph, c_nhhpp, c_info, c_uv_offset
       Integer :: audit_t0
+      Real(C_Double), Allocatable :: h_meta(:)
 
       c_nd = Int(nd, C_Int)
       c_nhfb = Int(2*nd, C_Int)
@@ -948,34 +955,35 @@ Contains
 
       Call gpu_allocate_matrices(c_nhfb, c_nhfb, d_A)
       Call gpu_allocate_matrices(c_nhfb, 1_C_Int, d_W)
-      Call gpu_allocate_matrices(c_nd, 1_C_Int, d_pn)
+      Call gpu_allocate_matrices(Int(2*nd, C_Int), 1_C_Int, d_meta)
       Call gpu_build_hfb_block_from_brin(c_nd, c_ibro_start, c_nhhph, c_nhhpp, Real(al, C_Double), d_brin, d_A)
       Call gpu_dsyevd(c_nhfb, d_A, d_W, c_info)
       info = Int(c_info)
 
       If (info /= 0) Then
-         Call gpu_free(d_pn)
+         Call gpu_free(d_meta)
          Call gpu_free(d_A)
          Call gpu_free(d_W)
          Return
       End If
 
-      Call gpu_compute_pn_from_block(c_nd, d_A, d_pn)
+      Allocate(h_meta(2*nd))
+      Call gpu_pack_qp_metadata_from_block(c_nd, d_A, d_W, d_meta)
       Call gpu_transfer_audit_begin(audit_t0)
-      Call gpu_get_matrix_d2h(c_nd, 1_C_Int, d_pn, h_pn)
-      Call gpu_transfer_audit_end('hfbdiag.pn', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
-      Call gpu_transfer_audit_begin(audit_t0)
-      Call gpu_get_vector_segment_d2h(c_nd, c_nd, d_W, h_qp_eval)
-      Call gpu_transfer_audit_end('hfbdiag.qp_eigenvalues', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
+      Call gpu_get_matrix_d2h(Int(2*nd, C_Int), 1_C_Int, d_meta, h_meta)
+      Call gpu_transfer_audit_end('hfbdiag.pn_eval', 'D2H', Int(2*nd, i8) * 8_i8, audit_t0)
+      h_pn(1:nd) = h_meta(1:nd)
+      h_qp_eval(1:nd) = h_meta(nd+1:2*nd)
 
       If (Present(d_Vqp) .And. Present(d_Uqp) .And. Present(uv_offset)) Then
          c_uv_offset = Int(uv_offset, C_Int)
          Call gpu_extract_vu_from_block(c_nd, c_uv_offset, d_A, d_Vqp, d_Uqp)
       End If
 
-      Call gpu_free(d_pn)
+      Call gpu_free(d_meta)
       Call gpu_free(d_A)
       Call gpu_free(d_W)
+      Deallocate(h_meta)
     End Subroutine gpu_diagonalize_brin_block_even_even_metadata
 
     ! ------------------------------------------------------------------

@@ -1778,6 +1778,12 @@ Evidence:
   energy `-538.912328`, elapsed `7.9 s`, GPU sustained, H2D/D2H
   `0.192/0.532 MiB`; the final-reporting `densit.*` mirror is removed. The
   remaining top D2H labels are `hfbdiag.pn` and `hfbdiag.qp_eigenvalues`.
+- HFB-429 packed thermal HFBdiag metadata readback: Cr50 D1S T=1.5, `31/31`
+  rows, energy `-538.912328`, elapsed `7.2 s`, GPU sustained, H2D/D2H
+  `0.192/0.532 MiB`; the two per-block D2H labels are fused into
+  `hfbdiag.pn_eval`, reducing metadata D2H call count from `6630` to `3315`
+  and measured metadata D2H time from about `0.385 s` to `0.229 s`. This is a
+  physics-neutral overhead reduction, not full thermal scalar residency.
 - HFB-427 broader thermal smoke: Cr50 D1S T=3.0, solver-clean, energy
   `-515.114182`, elapsed `7.2 s`, GPU sustained, H2D/D2H `0.187/0.737 MiB`;
   no CPU reference rows were available in the current reference root, so this
@@ -1790,8 +1796,11 @@ iteration expectation handoff can be made GPU-resident for the narrow D1S,
 no-Coulomb, no-constraint, no-blocking finite-temperature slice without breaking
 strict Cr50 T=1.5 physics. The earlier no-mirror failure was not a fundamental
 finite-temperature physics issue; it was caused by leaving local field/pack and
-Broyden consumers CPU-owned. Remaining work is broad finite-temperature
-validation and retiring the remaining HFBdiag scalar/eigenvalue readbacks.
+Broyden consumers CPU-owned. HFB-429 removes half of the small per-block
+metadata copy launches, but the CPU still owns the finite-temperature lambda,
+occupation, entropy/free-energy scalar path. Remaining work is broad
+finite-temperature validation and replacing packed `hfbdiag.pn_eval` plus
+`hfbdiag.fT` transfers with a device-owned thermal scalar/occupation producer.
 
 | Transaction | Primary files | What to check |
 |---|---|---|
@@ -1842,7 +1851,7 @@ Correctness comes first. These are planning targets after strict physics gates:
 | Positive Coulomb `icou=2` | Promoted with branch limits. | Modest small-case speedup; broader coverage matters more than timing. |
 | Coulomb-Gaussian | Pb208 evidence is useful but unpromoted; Cr50 `icou=-4` blocks. | 1.1x to 2x after branch-generic field/residual/Broyden ownership. |
 | Force families | Fallback only. | Similar to D1S once force constants and READ/WEL state are generalized. |
-| Finite temperature | Thermal probes exist; loop still CPU-coupled. | 1.5x to 3x on larger thermal cases after occupations and entropy/free energy are resident. |
+| Finite temperature | Guarded D1S no-Coulomb Cr50 T=1.5 path is row/energy clean with field/pack/Broyden/final expectation on device; HFBdiag metadata is packed but thermal lambda/occupations remain CPU-owned. | 1.5x to 3x on larger thermal cases after occupations and entropy/free energy are resident. |
 | Blocking | Safe fallback only. | Modest for one selected state; larger gains possible for candidate scans. |
 | Constraints/projection/THO | Mostly fallback/final-path work. | Case-dependent; separate hot-loop feedback from final reporting. |
 

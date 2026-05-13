@@ -673,6 +673,27 @@ __global__ void k_compute_store_qp_block_metadata(
     d_qp_eval_all[qp_offset + k] = d_eigenvalues[nd + k];
 }
 
+__global__ void k_pack_qp_block_metadata(
+    int nd,
+    const double* d_eigenvectors,
+    const double* d_eigenvalues,
+    double* d_meta
+) {
+    int k = blockIdx.x * blockDim.x + threadIdx.x;
+    if (k >= nd) return;
+
+    int nhfb = 2 * nd;
+    int col = nd + k;
+    double sum = 0.0;
+    for (int n = 0; n < nd; ++n) {
+        double v = d_eigenvectors[(nd + n) + col * nhfb];
+        sum += v * v;
+    }
+
+    d_meta[k] = sum;
+    d_meta[nd + k] = d_eigenvalues[nd + k];
+}
+
 __global__ void k_extract_vu_and_store_qp_metadata_block(
     int nd,
     int qp_offset,
@@ -1840,6 +1861,22 @@ void gpu_compute_pn_from_block(
     if (blocks < 1) blocks = 1;
 
     k_compute_pn_block<<<blocks, threads>>>(nd, d_eigenvectors, d_pn);
+    CHECK_CUDA(cudaGetLastError());
+}
+
+void gpu_pack_qp_metadata_from_block(
+    int nd,
+    double* d_eigenvectors,
+    double* d_eigenvalues,
+    double* d_meta
+) {
+    if (nd <= 0) return;
+
+    int threads = 256;
+    int blocks = (nd + threads - 1) / threads;
+    if (blocks < 1) blocks = 1;
+
+    k_pack_qp_block_metadata<<<blocks, threads>>>(nd, d_eigenvectors, d_eigenvalues, d_meta);
     CHECK_CUDA(cudaGetLastError());
 }
 
