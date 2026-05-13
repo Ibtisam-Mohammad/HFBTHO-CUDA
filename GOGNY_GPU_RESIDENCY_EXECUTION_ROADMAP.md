@@ -2,7 +2,7 @@
 
 Last updated: 2026-05-13 15:24 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-406 working tree after `51fae1e`
+Current commit: HFB-407 working tree after `9b1d9cd`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -936,12 +936,32 @@ calls) and `gamdel.brout_cpu_prefinite/mix` H2D/D2H (`1.222/1.180 MiB`). This
 is real density launch-surface cleanup, not an HFB-108 promotion or
 finite-temperature full-residency claim.
 
+HFB-407 makes the existing finite-temperature rk/ak device-build path default
+inside its prior eligibility gate. `HFBTHO_THERMAL_RKAK_DEVICE_BUILD` now
+defaults to enabled, while `HFBTHO_THERMAL_RKAK_DEVICE_BUILD=0` restores the old
+CPU-rkak-transfer boundary. The gate still excludes WEL/restart,
+projection-like runtime, constraints, blocking, and the negative-Coulomb
+CPU-owned cases, so zero-temperature Gogny and HFB-108 source-authority gates
+are not changed. A fresh GPU build passed in `0:57.53`, `git diff --check`
+passed, and policy tests pass (`41` tests). Cr50 D1S finite-temperature
+`T=1.5 MeV` is strict-row/final clean (`4.1 s`, `31/31` rows, energy diff `0`,
+overall diff `4.434e-12`) and H2D/D2H drops from HFB-406 default
+`11.274/1.221 MiB` to `3.987/1.220 MiB`; repeated `expect_fr.rk/ak` H2D is
+reduced from `4.864 MiB` each over `30` calls to one `0.162 MiB` copy each. The
+Ca48 weak-pairing finite-temperature guard remains strict-row/final clean
+(`4.5 s`, `34/34` rows, energy diff `0`, overall diff `2.615e-12`,
+`4.354/1.342 MiB`). The promoted zero-temperature Cr50 `icou=2` guard remains
+unchanged (`6.0 s`, `26/26` rows, energy diff `0`, `0.159/0.049 MiB`, overall
+diff `7.478e-10`). Remaining finite-temperature residency owners are
+`gamdel.brout_cpu_prefinite`, `gamdel.brout_cpu_fallback_mix`, and the thermal
+QP/fT/Kpwi/Kqp H2D feeding device rk/ak construction.
+
 Immediate next milestone:
 
-- Remove the finite-temperature transfer owners that HFB-406 exposed:
-  `expect_fr.rk/ak` H2D and `gamdel.brout_cpu_prefinite/mix` D2H/H2D. These are
-  now the clearest near-term residency/performance blockers outside the
-  no-Coulomb strict-row source-authority gate.
+- Remove the remaining finite-temperature transfer owners after HFB-407:
+  `gamdel.brout_cpu_prefinite`, `gamdel.brout_cpu_fallback_mix`, and thermal
+  QP/fT/Kpwi/Kqp input H2D. These are now the clearest near-term residency
+  blockers outside the no-Coulomb strict-row source-authority gate.
 - Continue source-authority repair from the device-owned `brout/brin/residual`
   transaction. Combined HFB-349/HFB-350/HFB-395/HFB-396 evidence says the GPU
   device brin handoff is coherent inside a run, while the host brin mirror is
@@ -1178,10 +1198,12 @@ Immediate next milestone:
   before the required four-scalar normalization D2H boundary.
 - [x] HFB-406: fuse raw resident density accumulation over neutron/proton
   species into one paired launch for normal two-active-species Gogny runs.
+- [x] HFB-407: default-enable eligible finite-temperature rk/ak device build and
+  remove repeated `expect_fr.rk/ak` H2D from the default thermal path.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
-- [ ] Remove finite-temperature `expect_fr.rk/ak` and
-  `gamdel.brout_cpu_prefinite/mix` transfer ownership exposed by HFB-406.
+- [ ] Remove finite-temperature `gamdel.brout_cpu_prefinite/mix` transfer
+  ownership and thermal QP/fT/Kpwi/Kqp input H2D exposed by HFB-407.
 - [ ] Trace and repair the first device-owned source-authority divergence in
   the near-floor `brout/brin/residual` transaction without using stale host
   mirrors.

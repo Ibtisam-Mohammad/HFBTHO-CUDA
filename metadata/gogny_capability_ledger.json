@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-406",
-  "updated_utc": "2026-05-13T15:24:00Z",
+  "latest_issue": "HFB-407",
+  "updated_utc": "2026-05-13T15:31:00Z",
   "latest_hfb405_evidence": {
     "metadata": "metadata/hfb405_density_sum_cache.json",
     "classification": "HFB-405 caches density-sum scratch and removes redundant synchronization from gpu_sum_density_columns.",
@@ -2103,5 +2103,14 @@
     "validation_result": "build 57.95s; policy 40/40; Cr50 D1S icou=2 promoted control 26/26 rows, energy diff 0, overall diff 8.750e-10, H2D/D2H 0.159/0.049 MiB; Cr50 D1S icou=-4 remains row-rejected 38/45 but clean at existing final/component tolerance; Cr50 D1S finite-temp T=1.5 is 31/31 rows, energy diff 0, overall diff 2.387e-12.",
     "decision": "Accept as real launch-surface/residency cleanup for the density producer; do not promote HFB-108 or finite-temperature full residency from this change alone.",
     "next_action": "Prioritize finite-temperature expect_fr rk/ak and gamdel brout transfer ownership, while keeping HFB-108 no-Coulomb row/tail source-authority work separate."
+  },
+  "latest_hfb407_evidence": {
+    "title": "Default eligible finite-temperature rk/ak device build",
+    "base_commit": "9b1d9cd2a51a51b21cbc52f87bac5d6b31507f08",
+    "metadata": "metadata/hfb407_thermal_rkak_default.json",
+    "source_result": "Eligible finite-temperature runs now default to device-side rk/ak construction via the existing thermal_rkak gate; HFBTHO_THERMAL_RKAK_DEVICE_BUILD=0 keeps the old behavior available.",
+    "validation_result": "build 57.53s; policy 41/41; Cr50 T=1.5 row-clean with H2D/D2H 3.987/1.220 MiB versus HFB-406 default 11.274/1.221 MiB; Ca48 weak-pair row-clean with H2D/D2H 4.354/1.342 MiB; zero-temperature Cr50 icou=2 guard remains 26/26 with overall diff 7.478e-10.",
+    "decision": "Accept as a default finite-temperature residency improvement inside the existing safe eligibility gate. It reduces repeated expect_fr rk/ak H2D, but it does not claim finite-temperature full residency or HFB-108 publication readiness.",
+    "next_action": "Target gamdel brout CPU prefinite/mix and thermal QP input H2D to continue finite-temperature residency."
   }
 }

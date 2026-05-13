@@ -839,11 +839,11 @@ Contains
     rkak_device_build_is_enabled = rkak_device_build_enabled
   End Function rkak_device_build_is_enabled
   !=======================================================================
-  !> Initialize finite-temperature debug opt-in for device-side rk/ak build
+  !> Initialize finite-temperature device-side rk/ak build.
   !=======================================================================
   Subroutine init_thermal_rkak_device_build()
     If(thermal_rkak_device_build_initialized) Return
-    thermal_rkak_device_build_enabled = .False.
+    thermal_rkak_device_build_enabled = .True.
     thermal_rkak_cpu_arith_enabled = .False.
     thermal_rkak_input_trace_enabled = .False.
     thermal_rkak_contrib_trace_enabled = .False.

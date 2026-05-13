@@ -1,0 +1,94 @@
+{
+  "issue": "HFB-407",
+  "title": "Default eligible finite-temperature rk/ak device build",
+  "created_utc": "2026-05-13T15:31:00Z",
+  "base_commit": "9b1d9cd2a51a51b21cbc52f87bac5d6b31507f08",
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90: make HFBTHO_THERMAL_RKAK_DEVICE_BUILD default true while preserving environment override",
+    "tools/test_gogny_solver_env_policy.py: assert thermal rk/ak device build is default-enabled and still overridable"
+  ],
+  "physics_scope": {
+    "changed_transaction": "finite-temperature rk/ak construction from thermal QP amplitudes for solver paths already passing the existing thermal_rkak_device_build_enabled_local eligibility gate",
+    "eligibility_gate": "switch_on_temperature, finite_range/coulomb_gaussian rkak_device_build gate, no WEL/restart, no projection-like runtime, no constraints, no blocking, non-negative-Coulomb CPU-owned exclusion",
+    "unchanged_transactions": [
+      "zero-temperature Gogny paths",
+      "blocking/WEL paths",
+      "projection/THO paths",
+      "constraints/fission paths",
+      "HFB-108 icou=-4 no-Coulomb strict-row source-authority gate",
+      "CPU Broyden/mixing policy"
+    ],
+    "override": "Set HFBTHO_THERMAL_RKAK_DEVICE_BUILD=0 to restore the former CPU-rkak-transfer boundary."
+  },
+  "performance_residency_effect": {
+    "cr50_t15_default_before_hfb407": "H2D/D2H 11.274/1.221 MiB; top H2D expect_fr.rk 4.864 MiB/30x and expect_fr.ak 4.864 MiB/30x; elapsed 4.0 s in HFB-406 rebuilt validation",
+    "cr50_t15_default_after_hfb407": "H2D/D2H 3.987/1.220 MiB; expect_fr.rk/ak reduced to one 0.162 MiB copy each; elapsed 4.1 s",
+    "remaining_blockers": [
+      "gamdel.brout_cpu_prefinite H2D remains iterative",
+      "gamdel.brout_cpu_fallback_mix D2H remains iterative",
+      "thermal_rkak QP/fT/Kpwi/Kqp H2D remains iterative until thermal QP producer is resident"
+    ]
+  },
+  "validation": {
+    "git_diff_check": "pass",
+    "policy_tests": "41/41 pass",
+    "gpu_build": {
+      "status": "pass",
+      "wall_time_sec": 57.53,
+      "max_rss_kb": 617224
+    },
+    "cr50_d1s_temp_t15_default": {
+      "root": "audit_runs/hfb407_thermal_rkak_default_cr50_temp_t15_20260513",
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_sec": 4.1,
+      "rows": "31/31",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "overall_max_abs_diff_vs_cpu": 4.434e-12,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 18.2,
+      "gpu_max_util_pct": 29,
+      "gpu_max_mem_mib": 3247,
+      "transfer_h2d_mib": 3.987,
+      "transfer_d2h_mib": 1.22,
+      "fatal_scan": "clean"
+    },
+    "ca48_d1s_temp_t05_weakpair_default": {
+      "root": "audit_runs/hfb407_thermal_rkak_default_ca48_weakpair_20260513",
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_sec": 4.5,
+      "rows": "34/34",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "overall_max_abs_diff_vs_cpu": 2.615e-12,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 20.6,
+      "gpu_max_util_pct": 30,
+      "gpu_max_mem_mib": 3247,
+      "transfer_h2d_mib": 4.354,
+      "transfer_d2h_mib": 1.342,
+      "fatal_scan": "clean"
+    },
+    "cr50_d1s_icou_p2_zero_temp_guard": {
+      "root": "audit_runs/hfb407_thermal_rkak_default_cr50_icou_p2_20260513",
+      "status": 0,
+      "solver": "ended_without_errors",
+      "elapsed_sec": 6.0,
+      "rows": "26/26",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "overall_max_abs_diff_vs_cpu": 7.478e-10,
+      "transfer_h2d_mib": 0.159,
+      "transfer_d2h_mib": 0.049,
+      "fatal_scan": "clean"
+    }
+  },
+  "decision": "Accept as a default finite-temperature residency improvement inside the existing safe eligibility gate. It reduces repeated expect_fr rk/ak H2D, but it does not claim finite-temperature full residency or HFB-108 publication readiness.",
+  "next_actions": [
+    "Remove or device-own gamdel.brout_cpu_prefinite and gamdel.brout_cpu_fallback_mix for finite-temperature paths.",
+    "Move thermal QP/fT/Kpwi/Kqp production toward resident ownership to remove the new thermal_rkak input H2D labels.",
+    "Keep no-Coulomb HFB-108 row-tail source-authority work separate."
+  ]
+}

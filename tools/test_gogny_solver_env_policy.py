@@ -360,6 +360,17 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call gpu_launch_densit_pair", densit)
         self.assertNotIn("cudaDeviceSynchronize()", pair_launch)
 
+    def test_thermal_rkak_device_build_is_default_enabled_but_overridable(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        init_body = utilities.split("Subroutine init_thermal_rkak_device_build()", 1)[1].split(
+            "End Subroutine init_thermal_rkak_device_build", 1
+        )[0]
+        self.assertIn("thermal_rkak_device_build_enabled = .True.", init_body)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_THERMAL_RKAK_DEVICE_BUILD', thermal_rkak_device_build_enabled)",
+            init_body,
+        )
+
     def test_density_sum_reuses_scratch_and_avoids_explicit_sync(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         body = reductions.split("void gpu_sum_density_columns(", 1)[1].split(
