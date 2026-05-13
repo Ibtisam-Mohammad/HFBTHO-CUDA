@@ -89,6 +89,15 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: h_stats(*)
         End Subroutine gpu_broyden_residual_triplet_stats_d2h
 
+        Subroutine gpu_broyden_feedback_snapshot_d2h(n, npts, h_indices0, d_brout, d_brin, h_snapshot) &
+             Bind(C, Name="gpu_broyden_feedback_snapshot_d2h")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: n, npts
+            Integer(C_Int), Intent(In) :: h_indices0(*)
+            Type(C_Ptr), Value :: d_brout, d_brin
+            Real(C_Double), Intent(Out) :: h_snapshot(*)
+        End Subroutine gpu_broyden_feedback_snapshot_d2h
+
         Subroutine gpu_debug_last_error(clear_error, ierr) Bind(C, Name="gpu_debug_last_error")
             Use Iso_C_Binding
             Integer(C_Int), Value :: clear_error

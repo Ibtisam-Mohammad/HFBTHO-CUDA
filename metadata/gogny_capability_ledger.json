@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-394",
-  "updated_utc": "2026-05-13T14:08:00Z",
+  "latest_issue": "HFB-395",
+  "updated_utc": "2026-05-13T14:15:00Z",
+  "latest_hfb395_evidence": {
+    "metadata": "metadata/hfb395_active_feedback_snapshot.json",
+    "classification": "HFB-395 adds a default-off combined active-feedback snapshot that records selected Broyden lanes and the dynamic max-residual lane in one resident GPU diagnostic transaction.",
+    "summary": "HFB-395 adds gpu_broyden_feedback_snapshot_d2h() in code/src/hfbtho_gpu_kernels.cu and exposes it through code/src/hfbtho_gpu_bridge.f90. The snapshot uses a cached tiny device output buffer and the existing gather-index cache, then emits selected lanes plus aggregate brout/brin/residual stats in one diagnostic D2H. The solver now supports HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE(_START|_END|_EXTRA_IDX) and emits [HFB395_ACTIVE_FEEDBACK_MAX]/[HFB395_ACTIVE_FEEDBACK_POINT] records on CPU and resident GPU pre-Broyden paths without CPU residual substitution, row relaxation, or full residual-vector D2H. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 57.32 s with only known CUDA unused-variable warnings; git diff --check passes; python3 tools/test_gogny_solver_env_policy.py passes 28 tests; JSON policy validation passes. A Cr50 D1S icou=-4 HFB-395 35-36 CPU run is solver-clean at 45 rows, 5.3 s, energy -441.183151 and emits 2 max plus 10 point records. The matching final-source GPU trace is solver-clean, sustained, low-transfer, and final-energy clean at printed precision (46/45 rows, 13.3 s, H2D/D2H 0.158/0.049 MiB, max GPU memory 3575 MiB), with HFB395 snapshot D2H reported as 2 copies/about 0.001 MiB. Fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean. A default-off GPU control emits no HFB395 records and remains low-transfer/sustained but row-sensitive (48/45, 13.8 s). HFB-395 captures dynamic max lanes without full-vector D2H, but the final retained GPU run and repeat show the existing icou=-4 run sensitivity: CPU max lanes are 1661 and 1 over iterations 35-36, while GPU retained max lanes are 1 and 1 and the repeat gives 326 and 1659. Selected-lane deltas remain useful: retained iter35 lane1 is seed dominated (d_res=-1.879e-08, d_brout=+6.131e-10, d_brin=+1.940e-08), while iter36 lane1 is brout dominated (d_res=+1.616e-08, d_brout=+1.268e-08, d_brin=-3.477e-09). This is diagnostic residency/localization progress, not a strict-row repair or HFB-108 promotion."
+  },
   "latest_hfb394_evidence": {
     "metadata": "metadata/hfb394_hfb350_selected_point_brin_seed.json",
     "classification": "HFB-394 moves the HFB-350 brin seed handoff trace from a contiguous selected-lane device window to the selected-point/cached-gather path.",

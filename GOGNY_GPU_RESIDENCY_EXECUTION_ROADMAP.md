@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 14:08 UTC
+Last updated: 2026-05-13 14:10 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-394 working tree after `89a0c73`
+Current commit: HFB-395 working tree after `b7f0f56`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -728,15 +728,32 @@ rows, `0.158/0.049 MiB`). The handoff is coherent within the GPU run, while
 CPU/GPU selected brin seeds still differ at up to `2.214e-08` in the traced
 window. This sharpens active-feedback evidence; it does not repair strict rows.
 
+HFB-395 adds a default-off combined active-feedback snapshot for the pre-Broyden
+transaction. The GPU path uses one diagnostic kernel/copy to report aggregate
+brout/brin/residual stats, selected packed lanes, and the dynamic max-residual
+brout/brin pair; no CPU residual substitution, row relaxation, or full residual
+vector D2H is introduced. A fresh GPU build passed in `57.86 s`, policy tests
+pass (`28` tests), and the retained Cr50 D1S `icou=-4` `35-36` probe is
+solver-clean on both CPU and GPU. CPU is `45` rows, `5.3 s`, energy
+`-441.183151`; GPU is sustained and low-transfer (`46/45` rows, `13.3 s`,
+`0.158/0.049 MiB`, max memory `3575 MiB`) with HFB-395 D2H reported as two
+tiny snapshot copies. The final-source traces expose run sensitivity rather
+than promotion-grade same-trajectory agreement: CPU dynamic max lanes are
+`1661` then `1`, the retained GPU run selects lane `1` in both iterations, and
+a GPU repeat selects `326` then `1659`. Selected-lane evidence still narrows the
+feedback owner: retained iteration-35 lane `1` is seed dominated
+(`d_res=-1.879e-08`, `d_brout=+6.131e-10`, `d_brin=+1.940e-08`), while
+iteration-36 lane `1` is brout dominated (`d_res=+1.616e-08`,
+`d_brout=+1.268e-08`, `d_brin=-3.477e-09`). This is diagnostic
+residency/localization progress; it does not promote HFB-108.
+
 Immediate next milestone:
 
-- HFB-392 keeps the next target on compact active-lane producer/seed feedback,
-  but the trace should now use selected-point/scalar reductions rather than
-  selected-window vector D2H. Focus on the earliest common split window and
-  dynamic max lanes: post-Gogny `brout`, incoming `brin`, post-Broyden `brin`
-  publication, HFBdiag consumption, and residual sign movement. Do not
-  implement row relaxation, CPU residual substitution, full residual-vector D2H,
-  or an inversion-only repair.
+- Use HFB-395 with HFB-349/HFB-350 to decide whether the remaining
+  active-feedback owner is post-Gogny `brout` production, incoming `brin` seed,
+  or previous Broyden-history residual save. Do not implement row relaxation,
+  CPU residual substitution, full residual-vector D2H, or an inversion-only
+  repair.
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
   shadow and GPU pack match at lanes `1018/1334/1348/1661` to roundoff after a
   diagnostic-only device-field D2H sync; the earlier unsynced HFB-361 attempt is
@@ -941,8 +958,10 @@ Immediate next milestone:
   per-trace allocation/free synchronization.
 - [x] HFB-394: move HFB-350 brin-seed handoff tracing from selected-window D2H
   to selected-point gather D2H.
-- [ ] Trace active-lane producer/seed feedback with selected-point/scalar
-  telemetry over the earliest common split window, including dynamic max lanes.
+- [x] HFB-395: add combined active-feedback pre-Broyden snapshot telemetry for
+  selected lanes plus the dynamic max-residual lane without full-vector D2H.
+- [ ] Correlate HFB-395 with HFB-349/HFB-350 to classify the remaining
+  active-feedback owner.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.

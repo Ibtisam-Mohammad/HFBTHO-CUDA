@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-13 13:34 UTC
+Last updated: 2026-05-13 14:10 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -132,17 +132,27 @@ caching its small device scratch buffers and freeing them through the existing
 GPU solver finalizer. HFB-394 moves the HFB-350 brin-seed handoff trace onto the
 same selected-point/cached-gather path, so post-Broyden brin publication and
 next-iteration pre-HFBdiag brin consumption can be checked without selected-lane
-window D2H. This is diagnostic residency progress, not a row repair.
+window D2H. HFB-395 adds a combined active-feedback snapshot for the pre-Broyden
+transaction: one device diagnostic call emits brout/brin/residual aggregate
+stats, selected packed lanes, and the dynamic max-residual brout/brin pair. In
+the final-source Cr50 D1S `icou=-4` `35-36` probe, the trace stays solver-clean
+and low-transfer, but it also exposes the existing run sensitivity: CPU dynamic
+max lanes are `1661` then `1`, while the retained GPU run selects lane `1` in
+both iterations and a GPU repeat selects `326` then `1659`. The selected-lane
+evidence remains useful: retained iteration-35 lane `1` is seed dominated
+(`d_res=-1.879e-08`, `d_brout=+6.131e-10`, `d_brin=+1.940e-08`), while
+iteration-36 lane `1` is brout dominated (`d_res=+1.616e-08`,
+`d_brout=+1.268e-08`, `d_brin=-3.477e-09`). This is diagnostic residency and
+localization progress, not a row repair.
 
 Immediate next issue:
 
-The next issue should trace the first active-lane producer/seed transaction with
-compact selected-point or scalar reductions only. Focus on dynamic max lanes and
-feedback scalars around the earliest common split window: post-Gogny `brout`,
-incoming `brin`, post-Broyden `brin` publication, HFBdiag consumption, and
-residual sign movement. It must not relax rows, force CPU residuals, copy full
-residual vectors to host, replace cuBLAS `Idamax`, or promote DSYTRF-only
-factorization as a publication fix.
+The next issue should use HFB-395 together with HFB-349/HFB-350 to close the
+remaining active feedback gap: locate whether the brout-dominated pre-Broyden
+delta comes from the post-Gogny field increment, the incoming brin seed, or the
+previous Broyden-history residual save. It must not relax rows, force CPU
+residuals, copy full residual vectors to host, replace cuBLAS `Idamax`, or
+promote DSYTRF-only factorization as a publication fix.
 
 ## Milestone Board
 
@@ -181,7 +191,8 @@ publication claim.
 - [x] HFB-392: lower HFB-349 diagnostic D2H by replacing selected-window device copies with selected-point gather copies.
 - [x] HFB-393: cache HFB-349 selected-point gather scratch buffers to avoid per-trace cudaMalloc/cudaFree synchronization.
 - [x] HFB-394: move HFB-350 brin-seed handoff tracing to the selected-point gather path.
-- [ ] Trace active-lane producer/seed feedback for lanes `1`, `1334`, and `1661` across end-iteration `37` and start-iteration `38`.
+- [x] HFB-395: add combined active-feedback pre-Broyden snapshot telemetry for selected lanes plus the dynamic max-residual lane without full-vector D2H.
+- [ ] Correlate HFB-395 with HFB-349/HFB-350 to decide whether the remaining active-feedback owner is post-Gogny brout production, incoming brin seed, or Broyden-history residual save.
 - [ ] Repair the first real residual-producer/seed feedback owner or formally keep `icou=-4` out of publication scope.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
 - [ ] Return to small D1S no-Coulomb and apply the same fixed-point transaction repair.

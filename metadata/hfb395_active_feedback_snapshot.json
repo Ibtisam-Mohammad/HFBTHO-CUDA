@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-395",
+  "created_utc": "2026-05-13T14:15:00Z",
+  "classification": "Default-off combined active-feedback Broyden snapshot for Gogny row-tail localization.",
+  "source_changes": [
+    "code/src/hfbtho_gpu_kernels.cu adds gpu_broyden_feedback_snapshot_d2h(), a single-kernel Broyden feedback snapshot that returns brout/brin/residual aggregate stats plus selected packed lanes and the dynamic max-residual brout/brin pair; its tiny device snapshot buffer is cached and released by the GPU solver finalizer.",
+    "code/src/hfbtho_gpu_bridge.f90 exposes gpu_broyden_feedback_snapshot_d2h() to Fortran.",
+    "code/src/hfbtho_solver.f90 adds HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE(_START|_END|_EXTRA_IDX) and [HFB395_ACTIVE_FEEDBACK_MAX]/[HFB395_ACTIVE_FEEDBACK_POINT] preserved-output telemetry on the CPU and resident GPU pre-Broyden paths.",
+    "code/src/hfbtho_solver.f90 also corrects the HFB-349 device trace import to name gpu_get_vector_points_d2h.",
+    "tools/gogny_solver_env_policy.json and tools/test_gogny_solver_env_policy.py register HFB-395 as audit telemetry."
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "elapsed_sec": 57.32,
+      "status": "pass",
+      "notes": "Only known CUDA unused-variable warnings were emitted."
+    },
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "status": "pass",
+        "tests": 28
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null",
+        "status": "pass"
+      }
+    ],
+    "runs": [
+      {
+        "name": "hfb395-active-feedback-cpu-cr50-icoum4-i35-i36-v2",
+        "root": "audit_runs/hfb395_active_feedback_cpu_cr50_icoum4_i35_i36_v3_20260513",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "cpu-gogny",
+        "trace_window": "35-36",
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 5.3,
+        "rows": "45/0",
+        "energy": -441.183151,
+        "hfb395_max_records": 2,
+        "hfb395_point_records": 10
+      },
+      {
+        "name": "hfb395-active-feedback-gpu-cr50-icoum4-i35-i36-v2",
+        "root": "audit_runs/hfb395_active_feedback_gpu_cr50_icoum4_i35_i36_v3_20260513",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "trace_window": "35-36",
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 13.3,
+        "rows": "46/45",
+        "energy": -441.183150,
+        "gpu_shape": "sustained",
+        "gpu_mean_util_pct": 62.5,
+        "gpu_max_util_pct": 78,
+        "gpu_mem_mib": "3101-3575",
+        "transfer_h2d_mib": 0.158,
+        "transfer_d2h_mib": 0.049,
+        "hfb395_snapshot_d2h": "2 copies, about 0.001 MiB reported total",
+        "hfb395_max_records": 2,
+        "hfb395_point_records": 10
+      },
+      {
+        "name": "hfb395-active-feedback-gpu-cr50-icoum4-i35-i36-v3-repeat",
+        "root": "audit_runs/hfb395_active_feedback_gpu_cr50_icoum4_i35_i36_v3_repeat_20260513",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "trace_window": "35-36",
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 15.6,
+        "rows": "60/45",
+        "energy": -441.183151,
+        "gpu_shape": "sustained",
+        "transfer_h2d_mib": 0.158,
+        "transfer_d2h_mib": 0.049,
+        "notes": "Repeat confirms the unpromoted icou=-4 path is run-sensitive even with the compact HFB-395 snapshot."
+      },
+      {
+        "name": "hfb395-default-off-gpu-cr50-icoum4-v3",
+        "root": "audit_runs/hfb395_default_off_gpu_cr50_icoum4_v3_20260513",
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 13.8,
+        "rows": "48/45",
+        "energy": -441.183151,
+        "gpu_shape": "sustained",
+        "transfer_h2d_mib": 0.158,
+        "transfer_d2h_mib": 0.049,
+        "hfb395_records": 0,
+        "notes": "Confirms HFB-395 is default-off. Row count remains run-sensitive on the existing unpromoted icou=-4 path."
+      }
+    ],
+    "fatal_scans": {
+      "patterns": "fatal|cuda error|cusolver|gpu_warn|error stop",
+      "status": "clean"
+    },
+    "nan_scan": {
+      "scope": "audit run logs excluding summary TSV files",
+      "status": "clean"
+    }
+  },
+  "physics_findings": [
+    "HFB-395 captures the active pre-Broyden dynamic max lane without a full residual-vector D2H. In the final-source retained 35-36 window, CPU selects lane 1661 at iteration 35 and lane 1 at iteration 36; GPU selects lane 1 in both iterations, with xmix already on a different branch at iteration 35.",
+    "The retained GPU run is solver-clean and low-transfer but row-sensitive. The HFB-395 repeat changes the dynamic max sequence again (lanes 326 and 1659), confirming the existing icou=-4 trajectory sensitivity rather than establishing a promotion-quality same-trajectory comparison.",
+    "Selected-lane deltas remain physically useful. In the retained run, iteration 35 lane 1 is seed dominated (d_res=-1.879e-08, d_brout=+6.131e-10, d_brin=+1.940e-08), while iteration 36 lane 1 is brout dominated (d_res=+1.616e-08, d_brout=+1.268e-08, d_brin=-3.477e-09).",
+    "This is diagnostic residency and localization progress, not a strict-row repair or HFB-108 promotion. The Cr50 icou=-4 path remains unpromoted and row-sensitive."
+  ],
+  "next_recommended_step": "Use the new HFB-395 snapshot together with the existing HFB-350 seed handoff trace over the earliest common split window to determine whether the brout-dominated pre-Broyden delta originates in the post-Gogny field increment, the incoming brin seed, or the previous Broyden-history residual save."
+}

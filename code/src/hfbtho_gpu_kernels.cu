@@ -65,6 +65,8 @@ int *d_info_cached = NULL;
 static int* d_vector_points_indices_cached = NULL;
 static double* d_vector_points_values_cached = NULL;
 static int vector_points_capacity_cached = 0;
+static double* d_broyden_feedback_snapshot_cached = NULL;
+static int broyden_feedback_snapshot_capacity_cached = 0;
 void gpu_hfbdiag_scratch_finalize();
 void gpu_reductions_scratch_finalize();
 void gpu_gogny_kernel_scratch_finalize();
@@ -174,6 +176,14 @@ static void free_vector_points_gather_cache() {
         d_vector_points_values_cached = NULL;
     }
     vector_points_capacity_cached = 0;
+}
+
+static void free_broyden_feedback_snapshot_cache() {
+    if (d_broyden_feedback_snapshot_cached != NULL) {
+        cudaFree(d_broyden_feedback_snapshot_cached);
+        d_broyden_feedback_snapshot_cached = NULL;
+    }
+    broyden_feedback_snapshot_capacity_cached = 0;
 }
 
 __global__ void k_gather_vector_points(const double* d_ptr, const int* d_indices0,
@@ -392,6 +402,77 @@ __global__ void k_broyden_residual_triplet_stats(const double* d_brout,
     }
 }
 
+__global__ void k_broyden_feedback_snapshot(const double* d_brout,
+                                            const double* d_brin,
+                                            const int* d_indices0,
+                                            int n, int npts,
+                                            double* d_snapshot) {
+    if (blockIdx.x != 0 || threadIdx.x != 0) return;
+
+    double sum[3] = {0.0, 0.0, 0.0};
+    double l2[3] = {0.0, 0.0, 0.0};
+    double wsum[3] = {0.0, 0.0, 0.0};
+    double max_abs[3] = {-1.0, -1.0, -1.0};
+    double max_value[3] = {0.0, 0.0, 0.0};
+    double first_value[3] = {0.0, 0.0, 0.0};
+    int max_idx[3] = {0, 0, 0};
+
+    for (int i = 0; i < n; ++i) {
+        double vals[3];
+        vals[0] = d_brout[i];
+        vals[1] = d_brin[i];
+        vals[2] = d_brout[i] - d_brin[i];
+        if (i == 0) {
+            first_value[0] = vals[0];
+            first_value[1] = vals[1];
+            first_value[2] = vals[2];
+        }
+        for (int k = 0; k < 3; ++k) {
+            const double value = vals[k];
+            const double abs_value = fabs(value);
+            sum[k] += value;
+            l2[k] += value * value;
+            wsum[k] += value * (double)(i + 1);
+            if (abs_value > max_abs[k]) {
+                max_abs[k] = abs_value;
+                max_value[k] = value;
+                max_idx[k] = i + 1;
+            }
+        }
+    }
+
+    for (int k = 0; k < 3; ++k) {
+        const int base = 7 * k;
+        d_snapshot[base + 0] = sum[k];
+        d_snapshot[base + 1] = sqrt(l2[k]);
+        d_snapshot[base + 2] = wsum[k];
+        d_snapshot[base + 3] = max_abs[k];
+        d_snapshot[base + 4] = max_value[k];
+        d_snapshot[base + 5] = first_value[k];
+        d_snapshot[base + 6] = (double)max_idx[k];
+    }
+
+    const int residual_idx0 = max_idx[2] - 1;
+    d_snapshot[21] = (residual_idx0 >= 0 && residual_idx0 < n) ? d_brout[residual_idx0] : 0.0;
+    d_snapshot[22] = (residual_idx0 >= 0 && residual_idx0 < n) ? d_brin[residual_idx0] : 0.0;
+
+    for (int p = 0; p < npts; ++p) {
+        const int idx0 = d_indices0[p];
+        const int out = 23 + 3 * p;
+        if (idx0 >= 0 && idx0 < n) {
+            const double brout = d_brout[idx0];
+            const double brin = d_brin[idx0];
+            d_snapshot[out + 0] = brout;
+            d_snapshot[out + 1] = brin;
+            d_snapshot[out + 2] = brout - brin;
+        } else {
+            d_snapshot[out + 0] = 0.0;
+            d_snapshot[out + 1] = 0.0;
+            d_snapshot[out + 2] = 0.0;
+        }
+    }
+}
+
 void gpu_matrix_column_stats_d2h(int rows, int ld, int col0, double* d_ptr, double* h_stats) {
     double* d_stats = NULL;
     if (h_stats == NULL) return;
@@ -443,6 +524,52 @@ void gpu_broyden_residual_triplet_stats_d2h(int n, double* d_brout,
                                          cudaMemcpyDeviceToHost, "D2H",
                                          "hfb389.broyden_residual_triplet_stats"));
     CHECK_CUDA(cudaFree(d_stats));
+}
+
+void gpu_broyden_feedback_snapshot_d2h(int n, int npts, const int* h_indices0,
+                                       double* d_brout, double* d_brin,
+                                       double* h_snapshot) {
+    if (h_snapshot == NULL) return;
+
+    int safe_npts = npts;
+    if (safe_npts < 0) safe_npts = 0;
+    const int snapshot_len = 23 + 3 * safe_npts;
+    for (int i = 0; i < snapshot_len; ++i) h_snapshot[i] = 0.0;
+    if (d_brout == NULL || d_brin == NULL || n <= 0) return;
+    if (safe_npts > 0 && h_indices0 == NULL) return;
+
+    const size_t index_bytes = (size_t)safe_npts * sizeof(int);
+    const size_t snapshot_bytes = (size_t)snapshot_len * sizeof(double);
+
+    if (safe_npts > 0 &&
+        (vector_points_capacity_cached < safe_npts || d_vector_points_indices_cached == NULL)) {
+        free_vector_points_gather_cache();
+        CHECK_CUDA(cudaMalloc((void**)&d_vector_points_indices_cached, index_bytes));
+        CHECK_CUDA(cudaMalloc((void**)&d_vector_points_values_cached,
+                              (size_t)safe_npts * sizeof(double)));
+        vector_points_capacity_cached = safe_npts;
+    }
+    if (safe_npts > 0) {
+        if (d_vector_points_indices_cached == NULL) return;
+        CHECK_CUDA(cudaMemcpy(d_vector_points_indices_cached, h_indices0, index_bytes,
+                              cudaMemcpyHostToDevice));
+    }
+
+    if (broyden_feedback_snapshot_capacity_cached < snapshot_len ||
+        d_broyden_feedback_snapshot_cached == NULL) {
+        free_broyden_feedback_snapshot_cache();
+        CHECK_CUDA(cudaMalloc((void**)&d_broyden_feedback_snapshot_cached, snapshot_bytes));
+        broyden_feedback_snapshot_capacity_cached = snapshot_len;
+    }
+    if (d_broyden_feedback_snapshot_cached == NULL) return;
+
+    CHECK_CUDA(cudaMemset(d_broyden_feedback_snapshot_cached, 0, snapshot_bytes));
+    k_broyden_feedback_snapshot<<<1, 1>>>(d_brout, d_brin, d_vector_points_indices_cached,
+                                          n, safe_npts, d_broyden_feedback_snapshot_cached);
+    CHECK_CUDA(cudaGetLastError());
+    CHECK_CUDA(gpu_kernel_audited_memcpy(h_snapshot, d_broyden_feedback_snapshot_cached, snapshot_bytes,
+                                         cudaMemcpyDeviceToHost, "D2H",
+                                         "hfb395.broyden_feedback_snapshot"));
 }
 
 void gpu_debug_last_error(int clear_error, int* ierr) {
@@ -2193,6 +2320,7 @@ static int ensure_gogny_force_cache(
 
 void gpu_gogny_kernel_scratch_finalize() {
     free_vector_points_gather_cache();
+    free_broyden_feedback_snapshot_cache();
     free_gogny_force_cache();
     free_gogny_phase2_compact_cache();
     free_gogny_phase_timing_events();

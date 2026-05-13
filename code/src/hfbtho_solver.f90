@@ -14974,10 +14974,16 @@ Contains
           If(neck_constraints) Then
              Call hfb389_broyden_residual_producer_host_report(iiter, 'host_pre_broyden', &
                   nhhdim4+lambdaMax+2, brout, brin)
+             Call hfb395_active_feedback_snapshot_host(iiter, 'host_pre_broyden', nhhdim4+lambdaMax+2, &
+                  brout, brin, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                  brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, .False.)
              Call broyden_min(nhhdim4+lambdaMax+2, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
           Else
              Call hfb389_broyden_residual_producer_host_report(iiter, 'host_pre_broyden', &
                   nhhdim4+lambdaMax, brout, brin)
+             Call hfb395_active_feedback_snapshot_host(iiter, 'host_pre_broyden', nhhdim4+lambdaMax, &
+                  brout, brin, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                  brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, .False.)
              Call broyden_min(nhhdim4+lambdaMax, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
           End If
           If(hfb354_trace_active) Then
@@ -15031,6 +15037,21 @@ Contains
                'device_pre_broyden', hfb349_broyden_size, gpu_state_brin_is_ready(), &
                gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
                brin_h2d_after_cpu_mix)
+          If(hfb395_active_feedback_trace_in_range(iiter)) Then
+             Block
+                Integer(ipr) :: hfb395_n
+
+                If(neck_constraints) Then
+                   hfb395_n = nhhdim4 + lambdaMax + 2
+                Else
+                   hfb395_n = nhhdim4 + lambdaMax
+                End If
+                hfb395_n = Min(hfb395_n, Size(brout), Size(brin))
+                Call hfb395_active_feedback_snapshot_device(iiter, 'device_pre_broyden', hfb395_n, &
+                     gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                     brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, .True.)
+             End Block
+          End If
           do_gogny_broyden_shadow = gogny_broyden_shadow_is_enabled()
           If(do_gogny_broyden_shadow) Then
              Block
@@ -15185,10 +15206,16 @@ Contains
              If(neck_constraints) Then
                 Call hfb389_broyden_residual_producer_host_report(iiter, 'host_pre_broyden', &
                      nhhdim4+lambdaMax+2, brout, brin)
+                Call hfb395_active_feedback_snapshot_host(iiter, 'host_pre_broyden', nhhdim4+lambdaMax+2, &
+                     brout, brin, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                     brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, .False.)
                 Call broyden_min(nhhdim4+lambdaMax+2, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
              Else
                 Call hfb389_broyden_residual_producer_host_report(iiter, 'host_pre_broyden', &
                      nhhdim4+lambdaMax, brout, brin)
+                Call hfb395_active_feedback_snapshot_host(iiter, 'host_pre_broyden', nhhdim4+lambdaMax, &
+                     brout, brin, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                     brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, .False.)
                 Call broyden_min(nhhdim4+lambdaMax, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
              End If
              If(hfb354_trace_active) Then
@@ -15412,7 +15439,7 @@ Contains
        brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
     Use HFBTHO, Only : Main_State, brout
 #if(USE_GPU==1)
-    Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
+    Use HFBTHO_GPU, Only : gpu_get_vector_points_d2h
     Use Iso_C_Binding, Only : C_Associated, C_Int
 #endif
 
@@ -19306,6 +19333,296 @@ Contains
 	    Call Flush(lout)
 	    Call Flush(lfile)
   End Subroutine hfb354_broyden_entry_trace_report
+  !=======================================================================
+  !> HFB-395 active feedback snapshot trace.
+  !>
+  !> This default-off trace captures selected packed lanes and the dynamic
+  !> max-residual lane in one device snapshot before Broyden updates d_brin.
+  !> It is localization-only telemetry: it does not substitute CPU values,
+  !> change mixing ownership, or relax convergence row policy.
+  !=======================================================================
+  Logical Function hfb395_active_feedback_trace_in_range(iteration)
+    Use HFBTHO_utilities, Only: ipr
+
+    Integer(ipr), Intent(In) :: iteration
+    Logical, Save :: initialized = .False.
+    Logical, Save :: enabled = .False.
+    Integer(ipr), Save :: trace_start = 37
+    Integer(ipr), Save :: trace_end = 38
+    Integer(ipr) :: env_status, env_length
+    Character(Len=32) :: env_value
+
+    If(.Not. initialized) Then
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Then
+          env_value = Adjustl(env_value)
+          enabled = env_value(1:1) == '1' .Or. env_value(1:1) == 'T' .Or. &
+               env_value(1:1) == 't' .Or. env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+       End If
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE_START', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93951) trace_start
+93951  Continue
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE_END', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93952) trace_end
+93952  Continue
+       If(trace_end < trace_start) trace_end = trace_start
+       initialized = .True.
+    End If
+
+    hfb395_active_feedback_trace_in_range = enabled .And. iteration >= trace_start .And. iteration <= trace_end
+  End Function hfb395_active_feedback_trace_in_range
+  !=======================================================================
+  Integer(ipr) Function hfb395_active_feedback_extra_idx()
+    Use HFBTHO_utilities, Only: ipr
+
+    Logical, Save :: initialized = .False.
+    Integer(ipr), Save :: extra_idx = 0
+    Integer(ipr) :: env_status, env_length
+    Character(Len=32) :: env_value
+
+    If(.Not. initialized) Then
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE_EXTRA_IDX', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93953) extra_idx
+93953  Continue
+       If(extra_idx < 1) extra_idx = 0
+       initialized = .True.
+    End If
+
+    hfb395_active_feedback_extra_idx = extra_idx
+  End Function hfb395_active_feedback_extra_idx
+  !=======================================================================
+  Subroutine hfb395_active_feedback_points(n, trace_points, trace_count)
+    Use HFBTHO_utilities, Only: ipr
+
+    Integer(ipr), Intent(In) :: n
+    Integer(ipr), Intent(Out) :: trace_points(6), trace_count
+
+    Integer(ipr), Parameter :: default_points(5) = (/ 1_ipr, 328_ipr, 1096_ipr, 1334_ipr, 1661_ipr /)
+    Integer(ipr) :: p, q, candidate, extra_idx
+    Logical :: duplicate
+
+    trace_points = 0
+    trace_count = 0
+    If(n <= 0) Return
+
+    Do p = 1, 5
+       candidate = default_points(p)
+       If(candidate < 1 .Or. candidate > n) Cycle
+       trace_count = trace_count + 1
+       trace_points(trace_count) = candidate
+    End Do
+
+    extra_idx = hfb395_active_feedback_extra_idx()
+    If(extra_idx >= 1 .And. extra_idx <= n) Then
+       duplicate = .False.
+       Do q = 1, trace_count
+          If(trace_points(q) == extra_idx) duplicate = .True.
+       End Do
+       If(.Not. duplicate) Then
+          trace_count = trace_count + 1
+          trace_points(trace_count) = extra_idx
+       End If
+    End If
+  End Subroutine hfb395_active_feedback_points
+  !=======================================================================
+  Subroutine hfb395_active_feedback_snapshot_host(iteration, stage, n, brout_vals, brin_vals, fields_device, &
+       brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, gpu_broyden_owner)
+    Use HFBTHO_utilities, Only: pr, ipr, zero
+
+    Integer(ipr), Intent(In) :: iteration, n
+    Character(*), Intent(In) :: stage
+    Real(pr), Intent(In) :: brout_vals(:), brin_vals(:)
+    Logical, Intent(In) :: fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+    Logical, Intent(In) :: gpu_broyden_owner
+
+    Integer(ipr) :: i, k, nlocal, points(6), point_count, idx
+    Real(pr) :: stats(23), point_values(3,6), vals(3), val_abs
+
+    If(.Not. hfb395_active_feedback_trace_in_range(iteration)) Return
+    nlocal = Min(n, Size(brout_vals), Size(brin_vals))
+    If(nlocal <= 0) Return
+
+    stats = zero
+    stats(4) = -1.0_pr
+    stats(11) = -1.0_pr
+    stats(18) = -1.0_pr
+    stats(6) = brout_vals(1)
+    stats(13) = brin_vals(1)
+    stats(20) = brout_vals(1) - brin_vals(1)
+    Do i = 1, nlocal
+       vals(1) = brout_vals(i)
+       vals(2) = brin_vals(i)
+       vals(3) = brout_vals(i) - brin_vals(i)
+       Do k = 1, 3
+          stats(7 * (k - 1) + 1) = stats(7 * (k - 1) + 1) + vals(k)
+          stats(7 * (k - 1) + 2) = stats(7 * (k - 1) + 2) + vals(k) * vals(k)
+          stats(7 * (k - 1) + 3) = stats(7 * (k - 1) + 3) + vals(k) * Real(i, Kind=pr)
+          val_abs = Abs(vals(k))
+          If(val_abs > stats(7 * (k - 1) + 4)) Then
+             stats(7 * (k - 1) + 4) = val_abs
+             stats(7 * (k - 1) + 5) = vals(k)
+             stats(7 * (k - 1) + 7) = Real(i, Kind=pr)
+          End If
+       End Do
+    End Do
+    stats(2) = Sqrt(stats(2))
+    stats(9) = Sqrt(stats(9))
+    stats(16) = Sqrt(stats(16))
+    idx = Int(stats(21), Kind=ipr)
+    If(idx >= 1 .And. idx <= nlocal) Then
+       stats(22) = brout_vals(idx)
+       stats(23) = brin_vals(idx)
+    End If
+
+    Call hfb395_active_feedback_points(nlocal, points, point_count)
+    point_values = zero
+    Do i = 1, point_count
+       idx = points(i)
+       point_values(1, i) = brout_vals(idx)
+       point_values(2, i) = brin_vals(idx)
+       point_values(3, i) = brout_vals(idx) - brin_vals(idx)
+    End Do
+
+    Call hfb395_active_feedback_snapshot_report(iteration, stage, 'host', nlocal, stats, &
+         points, point_count, point_values, fields_device, brin_ready, brout_d2h_for_cpu_mix, &
+         brin_h2d_after_cpu_mix, gpu_broyden_owner)
+  End Subroutine hfb395_active_feedback_snapshot_host
+  !=======================================================================
+  Subroutine hfb395_active_feedback_snapshot_device(iteration, stage, n, fields_device, brin_ready, &
+       brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, gpu_broyden_owner)
+    Use HFBTHO_utilities, Only: pr, ipr, zero
+    Use HFBTHO, Only : Main_State
+    Use Iso_C_Binding, Only : C_Associated, C_Int
+#if(USE_GPU==1)
+    Use HFBTHO_GPU, Only : gpu_broyden_feedback_snapshot_d2h
+#endif
+
+    Integer(ipr), Intent(In) :: iteration, n
+    Character(*), Intent(In) :: stage
+    Logical, Intent(In) :: fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+    Logical, Intent(In) :: gpu_broyden_owner
+
+    Integer(ipr) :: points(6), point_count, p, snapshot_len
+    Integer(C_Int) :: point_offsets0(6)
+    Real(pr) :: snapshot(23 + 3 * 6), stats(23), point_values(3,6)
+
+    If(.Not. hfb395_active_feedback_trace_in_range(iteration)) Return
+    If(n <= 0) Return
+    Call hfb395_active_feedback_points(n, points, point_count)
+    If(point_count <= 0) Return
+
+    point_offsets0 = 0_C_Int
+    Do p = 1, point_count
+       point_offsets0(p) = Int(points(p) - 1, C_Int)
+    End Do
+    snapshot = zero
+    stats = zero
+    point_values = zero
+    snapshot_len = 23 + 3 * point_count
+
+#if(USE_GPU==1)
+    If(C_Associated(Main_State%d_brout) .And. C_Associated(Main_State%d_brin)) Then
+       Call gpu_broyden_feedback_snapshot_d2h(Int(n, C_Int), Int(point_count, C_Int), point_offsets0, &
+            Main_State%d_brout, Main_State%d_brin, snapshot)
+       stats = snapshot(1:23)
+       Do p = 1, point_count
+          point_values(1, p) = snapshot(24 + 3 * (p - 1))
+          point_values(2, p) = snapshot(25 + 3 * (p - 1))
+          point_values(3, p) = snapshot(26 + 3 * (p - 1))
+       End Do
+       Call hfb395_active_feedback_snapshot_report(iteration, stage, 'device', n, stats, &
+            points, point_count, point_values, fields_device, brin_ready, brout_d2h_for_cpu_mix, &
+            brin_h2d_after_cpu_mix, gpu_broyden_owner)
+    End If
+#else
+    snapshot_len = snapshot_len
+    Return
+#endif
+  End Subroutine hfb395_active_feedback_snapshot_device
+  !=======================================================================
+  Subroutine hfb395_active_feedback_snapshot_report(iteration, stage, source, n, stats, trace_points, trace_count, &
+       point_values, fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, gpu_broyden_owner)
+    Use HFBTHO_utilities, Only: pr, ipr, zero, lout, lfile
+    Use HFBTHO, Only : si, siold, epsi, xmix, ala, alast, bet, etot, varmas, bbroyden
+
+    Integer(ipr), Intent(In) :: iteration, n, trace_count
+    Integer(ipr), Intent(In) :: trace_points(:)
+    Character(*), Intent(In) :: stage, source
+    Real(pr), Intent(In) :: stats(:), point_values(:,:)
+    Logical, Intent(In) :: fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+    Logical, Intent(In) :: gpu_broyden_owner
+
+    Integer(ipr) :: iw, p, idx, max_idx, lane_base, local_idx, trace_ib, n1, n2
+    Character(Len=16) :: lane, branch
+    Real(pr) :: residual, brout_pre, brin_pre
+
+    If(n <= 0 .Or. Size(stats) < 23) Return
+    max_idx = Int(stats(21), Kind=ipr)
+    brout_pre = stats(22)
+    brin_pre = stats(23)
+    residual = brout_pre - brin_pre
+    If(max_idx >= 1 .And. max_idx <= n) Then
+       Call hfb354_lane_metadata(max_idx, lane, branch, lane_base, local_idx, trace_ib, n1, n2)
+    Else
+       lane = 'none'
+       branch = 'none'
+       lane_base = 0
+       local_idx = 0
+       trace_ib = 0
+       n1 = 0
+       n2 = 0
+    End If
+
+    Do iw = lout, lfile
+       Write(iw,'(a,1x,a,i0,1x,4(a,a,1x),7(a,i0,1x),5(a,l1,1x),25(a,es24.16,1x),2(a,a,1x))') &
+            '[HFB395_ACTIVE_FEEDBACK_MAX]', 'iter=', iteration, 'stage=', Trim(stage), &
+            'source=', Trim(source), 'lane=', Trim(lane), 'branch=', Trim(branch), 'n=', n, &
+            'idx=', max_idx, 'local_idx=', local_idx, 'ib=', trace_ib, 'n1=', n1, 'n2=', n2, &
+            'lane_base=', lane_base, 'fields_device=', fields_device, 'brin_ready=', brin_ready, &
+            'brout_d2h=', brout_d2h_for_cpu_mix, 'brin_h2d=', brin_h2d_after_cpu_mix, &
+            'gpu_broyden_owner=', gpu_broyden_owner, 'residual=', residual, 'abs_residual=', Abs(residual), &
+            'si_snapshot=', stats(18), 'brout_pre=', brout_pre, 'brin_pre=', brin_pre, &
+            'brout_sum=', stats(1), 'brout_l2=', stats(2), 'brout_wsum=', stats(3), &
+            'brin_sum=', stats(8), 'brin_l2=', stats(9), 'brin_wsum=', stats(10), &
+            'residual_sum=', stats(15), 'residual_l2=', stats(16), 'residual_wsum=', stats(17), &
+            'si=', si, 'siold=', siold, 'epsi=', epsi, 'xmix=', xmix, 'ala_n=', ala(1), &
+            'ala_p=', ala(2), 'alast_n=', alast(1), 'alast_p=', alast(2), 'bet=', bet, &
+            'etot=', etot, 'varmas=', varmas, 'broyden_label=', bbroyden, &
+            'trace_gate=', 'HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE'
+    End Do
+
+    Do p = 1, Min(trace_count, Size(trace_points), Size(point_values, 2))
+       idx = trace_points(p)
+       If(idx < 1 .Or. idx > n) Cycle
+       Call hfb354_lane_metadata(idx, lane, branch, lane_base, local_idx, trace_ib, n1, n2)
+       Do iw = lout, lfile
+          Write(iw,'(a,1x,a,i0,1x,4(a,a,1x),8(a,i0,1x),6(a,l1,1x),16(a,es24.16,1x),2(a,a,1x))') &
+               '[HFB395_ACTIVE_FEEDBACK_POINT]', 'iter=', iteration, 'stage=', Trim(stage), &
+               'source=', Trim(source), 'lane=', Trim(lane), 'branch=', Trim(branch), 'n=', n, &
+               'idx=', idx, 'local_idx=', local_idx, 'ib=', trace_ib, 'n1=', n1, 'n2=', n2, &
+               'lane_base=', lane_base, 'max_idx=', max_idx, 'is_residual_max=', idx == max_idx, &
+               'fields_device=', fields_device, 'brin_ready=', brin_ready, &
+               'brout_d2h=', brout_d2h_for_cpu_mix, 'brin_h2d=', brin_h2d_after_cpu_mix, &
+               'gpu_broyden_owner=', gpu_broyden_owner, 'brout_pre=', point_values(1, p), &
+               'brin_pre=', point_values(2, p), 'residual=', point_values(3, p), &
+               'abs_residual=', Abs(point_values(3, p)), 'max_residual=', stats(19), &
+               'max_abs_residual=', stats(18), 'brout_sum=', stats(1), 'brin_sum=', stats(8), &
+               'residual_sum=', stats(15), 'residual_l2=', stats(16), 'si=', si, 'siold=', siold, &
+               'epsi=', epsi, 'xmix=', xmix, 'ala_n=', ala(1), 'ala_p=', ala(2), &
+               'broyden_label=', bbroyden, 'trace_gate=', 'HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE'
+       End Do
+    End Do
+    Call Flush(lout)
+    Call Flush(lfile)
+  End Subroutine hfb395_active_feedback_snapshot_report
   !=======================================================================
   !> HFB-371 scalar-only Broyden fingerprint trace.
   !>

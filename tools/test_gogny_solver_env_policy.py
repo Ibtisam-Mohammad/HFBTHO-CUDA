@@ -279,6 +279,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call Flush(lout)", hfb350_report)
         self.assertIn("Call Flush(lfile)", hfb350_report)
 
+    def test_hfb395_active_feedback_trace_is_combined_snapshot_audit(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE", solver)
+        self.assertIn("HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE_EXTRA_IDX", solver)
+        self.assertIn("[HFB395_ACTIVE_FEEDBACK_MAX]", solver)
+        self.assertIn("[HFB395_ACTIVE_FEEDBACK_POINT]", solver)
+        self.assertIn("gpu_broyden_feedback_snapshot_d2h", solver)
+        self.assertIn("gpu_broyden_feedback_snapshot_d2h", bridge)
+        self.assertIn("k_broyden_feedback_snapshot", kernels)
+        self.assertIn("hfb395.broyden_feedback_snapshot", kernels)
+        self.assertIn("d_broyden_feedback_snapshot_cached", kernels)
+        self.assertIn("free_broyden_feedback_snapshot_cache", kernels)
+        self.assertIn("HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE", policy)
+        self.assertIn("1661", solver)
+
     def test_hfb353_gogny_field_point_trace_is_low_copy_audit_only(self) -> None:
         gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE", gogny)
