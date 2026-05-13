@@ -500,6 +500,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(.Not. finite_range)", fallback_seed)
         self.assertIn("gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)", fallback_seed)
 
+    def test_cpu_pack_field_mirror_is_shadow_only_and_audited(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        post_cpu_pack = solver.split("7778 continue", 1)[1].split(
+            "If(finite_range .And. wel_file_read_attempted", 1
+        )[0]
+        field_sync = state.split("Subroutine gpu_state_sync_field_arrays", 1)[1].split(
+            "End Subroutine gpu_state_sync_field_arrays", 1
+        )[0]
+        self.assertIn("(numberCons == 0) .And. do_brpack_shadow", post_cpu_pack)
+        self.assertNotIn("If(do_brpack_shadow) Then", post_cpu_pack)
+        self.assertIn("Call gpu_transfer_audit_begin(audit_t0)", field_sync)
+        self.assertIn("'state.field_arrays', 'H2D'", field_sync)
+
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
         pack = (CODE / "hfbtho_gpu_pack_skyrme.cu").read_text(encoding="utf-8", errors="ignore")

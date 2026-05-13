@@ -14361,7 +14361,8 @@ Contains
          brin_h2d_after_cpu_mix)
 #if(USE_GPU==1)
 7778 continue
-    If(finite_range .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. (numberCons == 0)) Then
+    If(finite_range .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
+         (numberCons == 0) .And. do_brpack_shadow) Then
        Block
           Use HFBTHO_GPU_State, Only : gpu_state_sync_field_arrays
 
@@ -14371,50 +14372,48 @@ Contains
                   vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
           End If
        End Block
-       If(do_brpack_shadow) Then
-          Block
-             Use Iso_C_Binding
-             Use HFBTHO_GPU, Only : gpu_zero_matrix, gpu_get_matrix_d2h, gpu_launch_pack_skyrme
-             Use HFBTHO_GPU_State
-             Use HFBTHO, Only : Main_State
-             Integer(C_Int) :: c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride
-             Integer(C_Int) :: c_kindhfb, c_rk_stride
-             Real(C_Double) :: c_ala2n, c_ala2p
+       Block
+          Use Iso_C_Binding
+          Use HFBTHO_GPU, Only : gpu_zero_matrix, gpu_get_matrix_d2h, gpu_launch_pack_skyrme
+          Use HFBTHO_GPU_State
+          Use HFBTHO, Only : Main_State
+          Integer(C_Int) :: c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride
+          Integer(C_Int) :: c_kindhfb, c_rk_stride
+          Real(C_Double) :: c_ala2n, c_ala2p
 
-             c_nghl = Int(nghl, C_Int)
-             c_nbx = Int(nbx, C_Int)
-             c_nhhdim = Int(nhhdim, C_Int)
-             c_brout_size = Int(Size(brout), C_Int)
-             c_qhla_stride = Int(Size(QHLA_opt, 1), C_Int)
-             c_kindhfb = Int(kindhfb, C_Int)
-             c_rk_stride = Int(Size(rk, 1), C_Int)
-             c_ala2n = Real(ala2(1), C_Double)
-             c_ala2p = Real(ala2(2), C_Double)
+          c_nghl = Int(nghl, C_Int)
+          c_nbx = Int(nbx, C_Int)
+          c_nhhdim = Int(nhhdim, C_Int)
+          c_brout_size = Int(Size(brout), C_Int)
+          c_qhla_stride = Int(Size(QHLA_opt, 1), C_Int)
+          c_kindhfb = Int(kindhfb, C_Int)
+          c_rk_stride = Int(Size(rk, 1), C_Int)
+          c_ala2n = Real(ala2(1), C_Double)
+          c_ala2p = Real(ala2(2), C_Double)
 
-             If(Allocated(brout_shadow)) Deallocate(brout_shadow)
-             Allocate(brout_shadow(Size(brout)))
-             brout_shadow = zero
+          If(Allocated(brout_shadow)) Deallocate(brout_shadow)
+          Allocate(brout_shadow(Size(brout)))
+          brout_shadow = zero
 
-             Call gpu_zero_matrix(c_brout_size, 1_C_Int, Main_State%d_brout)
-             Call gpu_launch_pack_skyrme(c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
-                  Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
-                  c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
-                  d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
-                  d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
-                  d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
-                  d_vdn_persist, d_vdp_persist, d_vsn_persist, d_vsp_persist, &
-                  d_vhbn_persist, d_vhbp_persist, &
-                  d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
-                  d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
-                  Main_State%d_rk, Main_State%d_brout)
-             Call gpu_get_matrix_d2h(c_brout_size, 1_C_Int, Main_State%d_brout, brout_shadow)
-             Call brpack_shadow_report(iiter, brout(1:nhhdim4), brout_shadow(1:nhhdim4))
-             If(do_hfb361_local_pack_shadow) Call hfb361_local_pack_shadow_report(iiter, &
-                  brout(1:nhhdim4), brout_shadow(1:nhhdim4), fields_synced_for_pack, &
-                  gogny_fields_device_authoritative, gpu_state_brin_is_ready())
-             Deallocate(brout_shadow)
-          End Block
-       End If
+          Call gpu_zero_matrix(c_brout_size, 1_C_Int, Main_State%d_brout)
+          Call gpu_launch_pack_skyrme(c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
+               Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
+               c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
+               d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
+               d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
+               d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
+               d_vdn_persist, d_vdp_persist, d_vsn_persist, d_vsp_persist, &
+               d_vhbn_persist, d_vhbp_persist, &
+               d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+               d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
+               Main_State%d_rk, Main_State%d_brout)
+          Call gpu_get_matrix_d2h(c_brout_size, 1_C_Int, Main_State%d_brout, brout_shadow)
+          Call brpack_shadow_report(iiter, brout(1:nhhdim4), brout_shadow(1:nhhdim4))
+          If(do_hfb361_local_pack_shadow) Call hfb361_local_pack_shadow_report(iiter, &
+               brout(1:nhhdim4), brout_shadow(1:nhhdim4), fields_synced_for_pack, &
+               gogny_fields_device_authoritative, gpu_state_brin_is_ready())
+          Deallocate(brout_shadow)
+       End Block
     End If
 #endif
     If(finite_range .And. wel_file_read_attempted .And. &

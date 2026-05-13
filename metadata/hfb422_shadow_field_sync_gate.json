@@ -1,0 +1,75 @@
+{
+  "issue": "HFB-422",
+  "title": "Gate post-CPU-pack field mirror to explicit shadow diagnostics",
+  "classification": "finite-range Gogny transfer/residency cleanup",
+  "source_changes": [
+    "code/src/hfbtho_solver.f90: the post-CPU-local-pack gpu_state_sync_field_arrays call now runs only when do_brpack_shadow is active.",
+    "code/src/hfbtho_gpu_state.f90: gpu_state_sync_field_arrays now emits an aggregate state.field_arrays H2D transfer-audit record.",
+    "tools/test_gogny_solver_env_policy.py: regression coverage requires the CPU-pack field mirror to be shadow-only and audited."
+  ],
+  "physics_argument": {
+    "removed_copy": "On finite-range CPU-local-pack fallback paths, the host local-pack result is the physics producer. Mirroring all 22 field arrays to device after the CPU pack is dead unless an explicit GPU shadow pack is requested.",
+    "why_safe": "The change does not alter density construction, mean-field/pairing-field arithmetic, local packing arithmetic, finite-range Gogny brout addition, Coulomb, HFB diagonalization, or Broyden mixing. It only suppresses a device mirror whose only consumer is the disabled-by-default shadow diagnostic.",
+    "shadow_preserved": "When HFB361/brpack shadow diagnostics are enabled, the same field mirror still occurs before the shadow gpu_launch_pack_skyrme call."
+  },
+  "validation": {
+    "static_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "54 tests OK"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "result": "passed",
+      "wall_seconds": 53.49,
+      "binary_sha256": "fcf412bc499f18abeed1c20f0c95897f1c3a72467102cf92088b1d709b981468",
+      "notes": "Existing CUDA unused-variable warnings only."
+    },
+    "thermal_cr50_gpu_audit": {
+      "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb422-shadow-field-sync-gate-cr50-temp-t15 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_temp_t15 --mode gpu-audit --reference-root audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny --output-root audit_runs/hfb422_shadow_field_sync_gate_cr50_temp_t15_20260513 --timeout-sec 600 --sample-interval 1",
+      "output_root": "audit_runs/hfb422_shadow_field_sync_gate_cr50_temp_t15_20260513",
+      "solver_elapsed_seconds": 4.0,
+      "wall_seconds": 7.46,
+      "solver_status": "ended_without_errors",
+      "rows": "31/31",
+      "row_status": 0,
+      "energy": -538.912328,
+      "delta_energy_vs_cpu": 0.0,
+      "speedup_vs_cpu": 1.750,
+      "gpu_shape": "bursty",
+      "gpu_active10_pct": 50.0,
+      "gpu_max_mem_mib": 3029,
+      "h2d_mib": 3.912,
+      "d2h_mib": 1.220,
+      "state_field_arrays_seen": false,
+      "cuda_nan_scan": "No CUDA error, GPU_STAGE_ERROR, GPU_ERROR, NaN, nan_marker, fatal_marker, or state.field_arrays lines found."
+    },
+    "stable_core_cr50_icou2_gpu_audit": {
+      "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb422-shadow-field-sync-gate-stable-cr50-icou-p2 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --case cr50_d1s_n08_icou_p2 --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --output-root audit_runs/hfb422_shadow_field_sync_gate_stable_cr50_icou_p2_20260513 --timeout-sec 600 --sample-interval 1",
+      "output_root": "audit_runs/hfb422_shadow_field_sync_gate_stable_cr50_icou_p2_20260513",
+      "solver_elapsed_seconds": 5.5,
+      "wall_seconds": 7.64,
+      "solver_status": "ended_without_errors",
+      "rows": "26/26",
+      "row_status": 0,
+      "energy": -441.141157,
+      "delta_energy_vs_cpu": 0.0,
+      "speedup_vs_cpu": 2.055,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 83.3,
+      "gpu_max_mem_mib": 3259,
+      "h2d_mib": 0.118,
+      "d2h_mib": 0.049,
+      "state_field_arrays_seen": false,
+      "cuda_nan_scan": "No CUDA error, GPU_STAGE_ERROR, GPU_ERROR, NaN, nan_marker, fatal_marker, or state.field_arrays lines found."
+    },
+    "diagnostic_manual_cr50_icou2": {
+      "status": "not promotion evidence",
+      "note": "A direct manual gpu-audit run without the stable-core Coulomb takeover env exposed state.field_arrays H2D=6.714 MiB/25x and density D2H=7.031 MiB. This confirms the new audit catches CPU-field mirror fallback debt, but the run is not the promoted path."
+    }
+  },
+  "decision": "Accept as a narrow, physics-neutral residency cleanup and instrumentation hardening. The normal thermal fallback no longer performs the dead post-pack field mirror, and promoted stable-core Coulomb runs remain row/energy clean with no state.field_arrays transfer."
+}

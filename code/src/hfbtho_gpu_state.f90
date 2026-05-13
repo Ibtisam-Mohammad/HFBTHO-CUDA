@@ -1045,11 +1045,13 @@ Contains
     Real(pr), Intent(In) :: h_vn(:), h_vp(:), h_dvn(:), h_dvp(:), h_vrn(:), h_vrp(:), h_vzn(:), h_vzp(:)
     Real(pr), Intent(In) :: h_vdn(:), h_vdp(:), h_vsn(:), h_vsp(:), h_vhbn(:), h_vhbp(:)
     Real(pr), Intent(In) :: h_vSZFIn(:), h_vSFIZn(:), h_vSRFIn(:), h_vSFIRn(:), h_vSZFIp(:), h_vSFIZp(:), h_vSRFIp(:), h_vSFIRp(:)
+    Integer(ipr) :: audit_t0
     Integer(C_INT) :: c_nghl
 
     c_nghl = Int(Size(h_vn), C_INT)
     Call gpu_state_ensure_capacity(c_nghl)
 
+    Call gpu_transfer_audit_begin(audit_t0)
     Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vn, d_vn_persist)
     Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vp, d_vp_persist)
     Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_dvn, d_dvn_persist)
@@ -1072,6 +1074,7 @@ Contains
     Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vSFIZp, d_vSFIZp_persist)
     Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vSRFIp, d_vSRFIp_persist)
     Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vSFIRp, d_vSFIRp_persist)
+    Call gpu_transfer_audit_end('state.field_arrays', 'H2D', Int(c_nghl, i8) * 22_i8 * 8_i8, audit_t0)
   End Subroutine gpu_state_sync_field_arrays
 
   !----------------------------------------------------------------------------
