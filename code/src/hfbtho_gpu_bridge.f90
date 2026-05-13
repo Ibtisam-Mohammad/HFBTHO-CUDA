@@ -652,6 +652,13 @@ Module HFBTHO_GPU
              Integer(C_Int), Value :: rv_max_n, rv_max_p, qhla_stride
         End Subroutine gpu_launch_densit_pair
 
+        Subroutine gpu_scatter_thermal_qp_stage(nuv, nqp, d_stage, d_RVqp, d_RUqp, d_fT) &
+             Bind(C, Name="gpu_scatter_thermal_qp_stage")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: nuv, nqp
+             Type(C_Ptr), Value :: d_stage, d_RVqp, d_RUqp, d_fT
+        End Subroutine gpu_scatter_thermal_qp_stage
+
         Subroutine gpu_build_rkak_block(nd, k1, k2, blocked_k, switch_temp, d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_rk_block, d_ak_block) &
              Bind(C, Name="gpu_build_rkak_block")
              Use Iso_C_Binding

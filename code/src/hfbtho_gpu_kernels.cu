@@ -5546,6 +5546,24 @@ __global__ void k_build_rkak_block(
     d_ak_block[n21] = -s2;
 }
 
+__global__ void k_scatter_thermal_qp_stage(
+    int nuv, int nqp,
+    const double* d_stage,
+    double* d_RVqp, double* d_RUqp, double* d_fT)
+{
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int total = 2 * nuv + nqp;
+    if (idx >= total) return;
+
+    if (idx < nuv) {
+        d_RVqp[idx] = d_stage[idx];
+    } else if (idx < 2 * nuv) {
+        d_RUqp[idx - nuv] = d_stage[idx];
+    } else {
+        d_fT[idx - 2 * nuv] = d_stage[idx];
+    }
+}
+
 __global__ void k_build_rkak_into_full(
     int nd, int k1, int k2, int blocked_k, int switch_temp, int cpu_arith, int ld_rk, int column_offset,
     const double* d_RVqp, const double* d_RUqp,
@@ -5810,6 +5828,23 @@ void gpu_launch_densit_pair(
     cudaError_t err = cudaGetLastError();
     if (err != cudaSuccess) {
         printf("GPU Error in gpu_launch_densit_pair: %s\n", cudaGetErrorString(err));
+    }
+}
+
+void gpu_scatter_thermal_qp_stage(
+    int nuv, int nqp,
+    double* d_stage, double* d_RVqp, double* d_RUqp, double* d_fT)
+{
+    if (nuv <= 0 || nqp < 0) return;
+    int total = 2 * nuv + nqp;
+    if (total <= 0) return;
+
+    int threads = 256;
+    int blocks = (total + threads - 1) / threads;
+    k_scatter_thermal_qp_stage<<<blocks, threads>>>(nuv, nqp, d_stage, d_RVqp, d_RUqp, d_fT);
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        printf("GPU Error in gpu_scatter_thermal_qp_stage: %s\n", cudaGetErrorString(err));
     }
 }
 

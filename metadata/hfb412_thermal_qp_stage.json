@@ -1,0 +1,106 @@
+{
+  "issue": "HFB-412",
+  "title": "Stage finite-temperature RV/RU/fT H2D for thermal rk/ak device builds",
+  "timestamp_utc": "2026-05-13T16:12:00Z",
+  "classification": "finite-temperature transfer-call reduction; not full thermal residency",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_state.f90",
+      "details": "gpu_state_sync_qp_host_to_device now detects the thermal_rkak source label, packs RVqp, RUqp, and fT into a persistent host staging vector, copies it to a persistent device staging buffer once, then scatters into the existing device RVqp/RUqp/fT buffers. Kpwi/Kqp structure reuse from HFB-408 is unchanged."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "details": "Added k_scatter_thermal_qp_stage/gpu_scatter_thermal_qp_stage to scatter the staged vector on the default stream before the same rk/ak build kernels consume the buffers."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "details": "Added the Fortran C binding for gpu_scatter_thermal_qp_stage."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "details": "Extended thermal rk/ak policy coverage to require staged thermal RVU_fT sync and the scatter bridge/kernel."
+    }
+  ],
+  "physics_rationale": {
+    "what_changed": "The same host RVqp, RUqp, and fT values are still transferred every thermal rk/ak call because finite-temperature HFB updates them each iteration. The change fuses three H2D API transactions into one staged H2D plus a device scatter.",
+    "what_did_not_change": "No thermal occupation, quasiparticle amplitude, force, density, finite-range Gogny, Broyden, stop-policy, or row-policy arithmetic is changed.",
+    "remaining_boundary": "The thermal path still has CPU brout ownership through gamdel.brout_cpu_prefinite and gamdel.brout_cpu_fallback_mix. Full thermal residency requires removing that end-to-end CPU brout/field/pack feedback boundary, not only staging QP copies."
+  },
+  "verification": {
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "44 tests passed"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "elapsed": "0:56.46",
+      "sha256": "fdd5bfdba0f840ebc19235563917b2567b856f4e96e28c94981d91bd6826ef32",
+      "warnings": "known CUDA unused-variable warnings only"
+    }
+  },
+  "validation_runs": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "output_root": "audit_runs/hfb412_thermal_qp_stage_cr50_temp_t15_20260513",
+      "status": "solver-clean, strict-row clean, sustained GPU",
+      "elapsed_sec": 4.6,
+      "rows": "31/31",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "overall_max_abs_diff_vs_cpu": 4.434e-12,
+      "transfer_h2d_mib": 3.914,
+      "transfer_d2h_mib": 1.220,
+      "transfer_time_sec": 0.011128,
+      "gpu_shape": "sustained",
+      "gpu_max_mem_mib": 4139,
+      "top_transfer_owners": [
+        "H2D:thermal_rkak.RVU_fT:2.365MiB/60x",
+        "H2D:gamdel.brout_cpu_prefinite:1.222MiB/30x",
+        "D2H:gamdel.brout_cpu_fallback_mix:1.180MiB/29x"
+      ],
+      "comparison_to_hfb411": "HFB-411 had separate thermal_rkak.RVqp/RUqp/fT labels with 60 copies each and a bursty GPU sample. HFB-412 has one RVU_fT label with 60 staged copies and sustained sampling; total bytes are unchanged.",
+      "fatal_scan": "clean"
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "output_root": "audit_runs/hfb412_thermal_qp_stage_ca48_weakpair_t05_20260513",
+      "status": "solver-clean, strict-row clean, sustained GPU",
+      "elapsed_sec": 4.8,
+      "rows": "34/34",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "overall_max_abs_diff_vs_cpu": 2.615e-12,
+      "transfer_h2d_mib": 4.273,
+      "transfer_d2h_mib": 1.342,
+      "transfer_time_sec": 0.009132,
+      "gpu_shape": "sustained",
+      "gpu_max_mem_mib": 4091,
+      "top_transfer_owners": [
+        "H2D:thermal_rkak.RVU_fT:2.602MiB/66x",
+        "H2D:gamdel.brout_cpu_prefinite:1.344MiB/33x",
+        "D2H:gamdel.brout_cpu_fallback_mix:1.302MiB/32x"
+      ],
+      "fatal_scan": "clean"
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "output_root": "audit_runs/hfb412_thermal_stage_cr50_icou_p2_control_20260513",
+      "status": "solver-clean, strict-row clean, sustained GPU zero-temperature control",
+      "elapsed_sec": 6.7,
+      "rows": "26/26",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "overall_max_abs_diff_vs_cpu": 8.077e-10,
+      "transfer_h2d_mib": 0.159,
+      "transfer_d2h_mib": 0.049,
+      "gpu_shape": "sustained",
+      "gpu_max_mem_mib": 4317,
+      "fatal_scan": "clean"
+    }
+  ],
+  "decision": "Accept HFB-412 as a finite-temperature transfer-call and burstiness reduction. It does not reduce total thermal QP bytes and does not remove the remaining thermal CPU brout handoff. Next thermal residency work should target gamdel.brout_cpu_prefinite and gamdel.brout_cpu_fallback_mix by making the thermal local field/pack/Broyden feedback transaction device-owned."
+}

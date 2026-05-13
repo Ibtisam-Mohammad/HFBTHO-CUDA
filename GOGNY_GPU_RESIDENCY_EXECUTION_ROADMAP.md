@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 16:04 UTC
+Last updated: 2026-05-13 16:12 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-411 working tree after `d4a550c`
+Current commit: HFB-412 working tree after `a4debda`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1039,6 +1039,28 @@ still row-policy rejected (`11.2 s`, `38/45` rows, row status `1`, overall diff
 `1.000e-06`) and currently mirrors density-family arrays (`D2H=10.253 MiB`).
 HFB-108 remains blocked.
 
+HFB-412 stages finite-temperature `RVqp/RUqp/fT` H2D for thermal rk/ak device
+builds. The values still refresh every thermal call because the finite-
+temperature HFB solve changes the quasiparticle amplitudes and occupations, but
+`gpu_state_sync_qp_host_to_device` now packs those three arrays into one
+persistent host staging vector for the `thermal_rkak` source, copies it once to
+a persistent device staging buffer, and scatters into the existing device
+`RVqp`, `RUqp`, and `fT` buffers before the same rk/ak kernels consume them.
+This reduces thermal QP copy transactions from three H2D calls per isospin sync
+to one staged H2D call per isospin sync; total bytes are unchanged. A fresh GPU
+build passed in `0:56.46`, `git diff --check` passed, and policy tests pass
+(`44` tests). Cr50 D1S finite-temperature `T=1.5 MeV` remains strict-row/final
+clean (`4.6 s`, `31/31` rows, energy diff `0`, overall diff `4.434e-12`) and
+now reports `thermal_rkak.RVU_fT=2.365 MiB/60x` instead of separate
+`RVqp/RUqp/fT` labels, with sustained GPU sampling. Ca48 D1S weak-pair
+`T=0.5 MeV` remains strict-row/final clean (`4.8 s`, `34/34` rows, energy diff
+`0`, overall diff `2.615e-12`) and reports `thermal_rkak.RVU_fT=2.602 MiB/66x`,
+also sustained. The promoted zero-temperature Cr50 `icou=2` control remains
+clean (`6.7 s`, `26/26` rows, energy diff `0`, `0.159/0.049 MiB`, overall diff
+`8.077e-10`). This is transfer-call and burstiness cleanup only; the remaining
+thermal residency owner is still `gamdel.brout_cpu_prefinite` and
+`gamdel.brout_cpu_fallback_mix`.
+
 Immediate next milestone:
 
 - Remove the remaining finite-temperature transfer owners after HFB-408:
@@ -1295,10 +1317,12 @@ Immediate next milestone:
   field-output zero kernel.
 - [x] HFB-411: remove resident local-pack `d_brout` atomics and the redundant
   production pre-pack `d_brout` zero under existing safe guards.
+- [x] HFB-412: stage finite-temperature `RVqp/RUqp/fT` into one H2D transfer per
+  thermal rk/ak sync and scatter on device.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [ ] Remove finite-temperature `gamdel.brout_cpu_prefinite/mix` transfer
-  ownership and repeated thermal `RVqp/RUqp/fT` input H2D exposed by HFB-408.
+  ownership. HFB-412 reduces `RVqp/RUqp/fT` transfer calls but not total bytes.
 - [ ] Trace and repair the first device-owned source-authority divergence in
   the near-floor `brout/brin/residual` transaction without using stale host
   mirrors.

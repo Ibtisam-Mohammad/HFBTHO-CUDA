@@ -7,7 +7,8 @@
 !------------------------------------------------------------------------------
 Module HFBTHO_GPU_State
   Use, Intrinsic :: ISO_C_BINDING
-  Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_allocate_integers, gpu_free, gpu_copy_matrix_h2d, gpu_copy_integers_h2d, gpu_zero_matrix, gpu_zero_integers
+  Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_allocate_integers, gpu_free, gpu_copy_matrix_h2d, &
+       gpu_copy_integers_h2d, gpu_zero_matrix, gpu_zero_integers, gpu_scatter_thermal_qp_stage
   Use HFBTHO_utilities, Only : pr, ipr, i8, gpu_transfer_audit_begin, gpu_transfer_audit_end, gogny_residency_trace_is_enabled
   Implicit None
 
@@ -78,6 +79,7 @@ Module HFBTHO_GPU_State
   Type(C_PTR), Save, Public :: d_KqpP_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_fn_T_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_fp_T_persist = C_NULL_PTR
+  Type(C_PTR), Save :: d_qp_thermal_stage_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_qp_pnN_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_qp_pnP_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_qp_evalN_persist = C_NULL_PTR
@@ -112,6 +114,8 @@ Module HFBTHO_GPU_State
   Integer(C_INT), Save :: current_nghl = 0
   Integer(C_INT), Save :: current_nuv = 0
   Integer(C_INT), Save :: current_nqp = 0
+  Integer(C_INT), Save :: qp_thermal_stage_capacity = 0
+  Real(pr), Allocatable, Save :: h_qp_thermal_stage(:)
   Logical, Save :: qp_ready(2) = (/ .False., .False. /)
   Logical, Save :: qp_structure_ready(2) = (/ .False., .False. /)
   Logical, Save :: qp_temperature_zeroed(2) = (/ .False., .False. /)
@@ -237,6 +241,7 @@ Contains
     If (C_Associated(d_KqpP_persist)) Call gpu_free(d_KqpP_persist)
     If (C_Associated(d_fn_T_persist)) Call gpu_free(d_fn_T_persist)
     If (C_Associated(d_fp_T_persist)) Call gpu_free(d_fp_T_persist)
+    If (C_Associated(d_qp_thermal_stage_persist)) Call gpu_free(d_qp_thermal_stage_persist)
     If (C_Associated(d_qp_pnN_persist)) Call gpu_free(d_qp_pnN_persist)
     If (C_Associated(d_qp_pnP_persist)) Call gpu_free(d_qp_pnP_persist)
     If (C_Associated(d_qp_evalN_persist)) Call gpu_free(d_qp_evalN_persist)
@@ -252,6 +257,9 @@ Contains
     d_KqpP_persist = C_NULL_PTR
     d_fn_T_persist = C_NULL_PTR
     d_fp_T_persist = C_NULL_PTR
+    d_qp_thermal_stage_persist = C_NULL_PTR
+    qp_thermal_stage_capacity = 0
+    If (Allocated(h_qp_thermal_stage)) Deallocate(h_qp_thermal_stage)
     d_qp_pnN_persist = C_NULL_PTR
     d_qp_pnP_persist = C_NULL_PTR
     d_qp_evalN_persist = C_NULL_PTR
@@ -414,6 +422,20 @@ Contains
        Call Flush(6)
     End If
   End Subroutine gpu_state_ensure_qp_capacity
+
+  Subroutine gpu_state_ensure_qp_thermal_stage_capacity(nstage)
+    Integer(C_INT), Intent(In) :: nstage
+
+    If (nstage <= 0) Return
+    If (C_Associated(d_qp_thermal_stage_persist) .And. qp_thermal_stage_capacity >= nstage) Return
+
+    If (C_Associated(d_qp_thermal_stage_persist)) Call gpu_free(d_qp_thermal_stage_persist)
+    d_qp_thermal_stage_persist = C_NULL_PTR
+    qp_thermal_stage_capacity = 0
+
+    Call gpu_allocate_matrices(nstage, 1_C_INT, d_qp_thermal_stage_persist)
+    If (C_Associated(d_qp_thermal_stage_persist)) qp_thermal_stage_capacity = nstage
+  End Subroutine gpu_state_ensure_qp_thermal_stage_capacity
 
   Subroutine gpu_state_ensure_qp_active_tuple_capacity(nqp)
     Integer(C_INT), Intent(In) :: nqp
@@ -769,16 +791,19 @@ Contains
     Character(Len=*), Intent(In), Optional :: source_label
     Logical, Intent(In), Optional :: reuse_structure
 
-    Integer(C_INT) :: c_nuv, c_nqp
+    Integer(C_INT) :: c_nuv, c_nqp, c_stage
+    Integer(ipr) :: n_uv, n_qp, n_stage
     Integer(ipr) :: audit_t0
     Type(C_PTR) :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT
     Character(Len=64) :: label_base
-    Logical :: keep_structure, upload_structure
+    Logical :: keep_structure, upload_structure, thermal_stage_sync
 
     If (it < 1 .Or. it > 2) Return
 
-    c_nuv = Int(Size(h_RVqp), C_INT)
-    c_nqp = Int(Size(h_Kpwi), C_INT)
+    n_uv = Size(h_RVqp)
+    n_qp = Size(h_Kpwi)
+    c_nuv = Int(n_uv, C_INT)
+    c_nqp = Int(n_qp, C_INT)
     Call gpu_state_ensure_qp_capacity(c_nuv, c_nqp)
 
     If (Present(source_label)) Then
@@ -789,6 +814,7 @@ Contains
     keep_structure = .False.
     If (Present(reuse_structure)) keep_structure = reuse_structure
     upload_structure = (.Not. keep_structure) .Or. (.Not. qp_structure_ready(it))
+    thermal_stage_sync = Trim(label_base) == 'thermal_rkak'
 
     If (it == 1) Then
       d_RVqp = d_RVqpN_persist
@@ -804,13 +830,32 @@ Contains
       d_fT = d_fp_T_persist
     End If
 
-    Call gpu_transfer_audit_begin(audit_t0)
-    Call gpu_copy_matrix_h2d(c_nuv, 1_C_INT, h_RVqp, d_RVqp)
-    Call gpu_transfer_audit_end(Trim(label_base)//'.RVqp', 'H2D', Int(c_nuv, i8) * 8_i8, audit_t0)
+    If (thermal_stage_sync) Then
+      n_stage = 2_ipr * n_uv + n_qp
+      c_stage = Int(n_stage, C_INT)
+      Call gpu_state_ensure_qp_thermal_stage_capacity(c_stage)
+      If (.Not. C_Associated(d_qp_thermal_stage_persist)) Return
+      If ((.Not. Allocated(h_qp_thermal_stage)) .Or. Size(h_qp_thermal_stage) < n_stage) Then
+        If (Allocated(h_qp_thermal_stage)) Deallocate(h_qp_thermal_stage)
+        Allocate(h_qp_thermal_stage(n_stage))
+      End If
+      h_qp_thermal_stage(1:n_uv) = h_RVqp
+      h_qp_thermal_stage(n_uv+1:2*n_uv) = h_RUqp
+      h_qp_thermal_stage(2*n_uv+1:n_stage) = h_fT
 
-    Call gpu_transfer_audit_begin(audit_t0)
-    Call gpu_copy_matrix_h2d(c_nuv, 1_C_INT, h_RUqp, d_RUqp)
-    Call gpu_transfer_audit_end(Trim(label_base)//'.RUqp', 'H2D', Int(c_nuv, i8) * 8_i8, audit_t0)
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_copy_matrix_h2d(c_stage, 1_C_INT, h_qp_thermal_stage, d_qp_thermal_stage_persist)
+      Call gpu_transfer_audit_end(Trim(label_base)//'.RVU_fT', 'H2D', Int(n_stage, i8) * 8_i8, audit_t0)
+      Call gpu_scatter_thermal_qp_stage(c_nuv, c_nqp, d_qp_thermal_stage_persist, d_RVqp, d_RUqp, d_fT)
+    Else
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_copy_matrix_h2d(c_nuv, 1_C_INT, h_RVqp, d_RVqp)
+      Call gpu_transfer_audit_end(Trim(label_base)//'.RVqp', 'H2D', Int(c_nuv, i8) * 8_i8, audit_t0)
+
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_copy_matrix_h2d(c_nuv, 1_C_INT, h_RUqp, d_RUqp)
+      Call gpu_transfer_audit_end(Trim(label_base)//'.RUqp', 'H2D', Int(c_nuv, i8) * 8_i8, audit_t0)
+    End If
 
     If (upload_structure) Then
       Call gpu_transfer_audit_begin(audit_t0)
@@ -822,9 +867,11 @@ Contains
       Call gpu_transfer_audit_end(Trim(label_base)//'.Kqp', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
     End If
 
-    Call gpu_transfer_audit_begin(audit_t0)
-    Call gpu_copy_matrix_h2d(c_nqp, 1_C_INT, h_fT, d_fT)
-    Call gpu_transfer_audit_end(Trim(label_base)//'.fT', 'H2D', Int(c_nqp, i8) * 8_i8, audit_t0)
+    If (.Not. thermal_stage_sync) Then
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_copy_matrix_h2d(c_nqp, 1_C_INT, h_fT, d_fT)
+      Call gpu_transfer_audit_end(Trim(label_base)//'.fT', 'H2D', Int(c_nqp, i8) * 8_i8, audit_t0)
+    End If
 
     qp_ready(it) = .True.
     qp_structure_ready(it) = .True.
@@ -1179,6 +1226,7 @@ Contains
     Call gpu_free(d_KqpP_persist)
     Call gpu_free(d_fn_T_persist)
     Call gpu_free(d_fp_T_persist)
+    Call gpu_free(d_qp_thermal_stage_persist)
     Call gpu_free(d_qp_pnN_persist)
     Call gpu_free(d_qp_pnP_persist)
     Call gpu_free(d_qp_evalN_persist)
@@ -1234,6 +1282,9 @@ Contains
     d_KqpP_persist = C_NULL_PTR
     d_fn_T_persist = C_NULL_PTR
     d_fp_T_persist = C_NULL_PTR
+    d_qp_thermal_stage_persist = C_NULL_PTR
+    qp_thermal_stage_capacity = 0
+    If (Allocated(h_qp_thermal_stage)) Deallocate(h_qp_thermal_stage)
     d_qp_pnN_persist = C_NULL_PTR
     d_qp_pnP_persist = C_NULL_PTR
     d_qp_evalN_persist = C_NULL_PTR

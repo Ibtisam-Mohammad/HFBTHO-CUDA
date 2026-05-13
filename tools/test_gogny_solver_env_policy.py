@@ -404,6 +404,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
     def test_thermal_rkak_full_qp_sync_reuses_structure_metadata(self) -> None:
         state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
         sync_body = state.split("Subroutine gpu_state_sync_qp_host_to_device(", 1)[1].split(
             "End Subroutine gpu_state_sync_qp_host_to_device", 1
         )[0]
@@ -411,6 +413,12 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("If (Present(reuse_structure)) keep_structure = reuse_structure", sync_body)
         self.assertIn("upload_structure = (.Not. keep_structure) .Or. (.Not. qp_structure_ready(it))", sync_body)
         self.assertIn("If (upload_structure) Then", sync_body)
+        self.assertIn("thermal_stage_sync = Trim(label_base) == 'thermal_rkak'", sync_body)
+        self.assertIn("h_qp_thermal_stage(1:n_uv) = h_RVqp", sync_body)
+        self.assertIn("Trim(label_base)//'.RVU_fT'", sync_body)
+        self.assertIn("Call gpu_scatter_thermal_qp_stage", sync_body)
+        self.assertIn("__global__ void k_scatter_thermal_qp_stage", kernels)
+        self.assertIn("Subroutine gpu_scatter_thermal_qp_stage", bridge)
         self.assertIn("'thermal_rkak', reuse_structure=.True.", solver)
 
     def test_density_sum_reuses_scratch_and_avoids_explicit_sync(self) -> None:
