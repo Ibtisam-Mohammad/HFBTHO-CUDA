@@ -201,6 +201,12 @@ Module HFBTHO_solver
   Integer(ipr), Save :: hfb386_cpu_beta_trace_start = 39
   Integer(ipr), Save :: hfb386_cpu_beta_trace_end = 40
   Integer(ipr), Save :: hfb386_cpu_beta_trace_history = 0
+  Logical, Save :: hfb387_cpu_df_pair_trace_initialized = .False.
+  Logical, Save :: hfb387_cpu_df_pair_trace_enabled = .False.
+  Integer(ipr), Save :: hfb387_cpu_df_pair_trace_start = 39
+  Integer(ipr), Save :: hfb387_cpu_df_pair_trace_end = 40
+  Integer(ipr), Save :: hfb387_cpu_df_pair_trace_row = 2
+  Integer(ipr), Save :: hfb387_cpu_df_pair_trace_col = 6
 
 Contains
   !=======================================================================
@@ -17149,6 +17155,7 @@ Contains
 		    Integer(ipr) :: hfb384_lineage_idx
 		    Integer(ipr) :: hfb385_gamma_history
 		    Integer(ipr) :: hfb386_beta_history
+		    Integer(ipr) :: hfb387_df_row, hfb387_df_col
 		    Integer(ipr), Allocatable, Save :: iwork(:), history_source_iter(:)
 		    Real(pr), Allocatable, Save  :: beta(:,:),work(:)
 		    Real(pr), Allocatable, Save  :: df(:,:),dv(:,:),curv(:)
@@ -17162,7 +17169,7 @@ Contains
 		    Real(pr) :: hfb386_beta_value
 		    Real(pr) :: DNRM2,DDOT
 		    Logical :: trace_history, hfb348_trace, hfb348_history_trace, hfb373_fixed_trace, hfb383_history_trace
-		    Logical :: hfb384_lineage_trace, hfb385_gamma_trace, hfb386_beta_trace
+		    Logical :: hfb384_lineage_trace, hfb385_gamma_trace, hfb386_beta_trace, hfb387_df_pair_trace
 
     sf=-1.0_pr; Call DAXPY(N,sf,vin,1,vout,1)
     si=Maxval(Abs(vout))
@@ -17191,6 +17198,9 @@ Contains
 		    hfb385_gamma_history = hfb385_broyden_gamma_trace_history_index()
 		    hfb386_beta_trace = hfb386_broyden_beta_trace_active(iter)
 		    hfb386_beta_history = hfb386_broyden_beta_trace_history_index()
+		    hfb387_df_pair_trace = hfb387_broyden_df_pair_trace_active(iter)
+		    hfb387_df_row = hfb387_broyden_df_pair_trace_row_index()
+		    hfb387_df_col = hfb387_broyden_df_pair_trace_col_index()
 		    hfb373_fixed_residual = 0.0_pr
 	    hfb373_fixed_brin_pre = 0.0_pr
 	    hfb373_fixed_brout_pre = 0.0_pr
@@ -17292,6 +17302,12 @@ Contains
           End Do
        End Do
     End If
+    If(hfb387_df_pair_trace .And. hfb387_df_row >= 1 .And. hfb387_df_row <= iter_used .And. &
+         hfb387_df_col >= 1 .And. hfb387_df_col <= iter_used) &
+         Call hfb387_broyden_df_pair_trace_report(iter, N, M, iter_used, ipos, inext, &
+         hfb387_df_row, Merge(history_source_iter(hfb387_df_row), -1_ipr, Allocated(history_source_iter)), &
+         hfb387_df_col, Merge(history_source_iter(hfb387_df_col), -1_ipr, Allocated(history_source_iter)), &
+         df(1:N,hfb387_df_row), df(1:N,hfb387_df_col))
     If(trace_history) Then
        Do i=1,iter_used
           Do j=i+1,iter_used
@@ -18031,6 +18047,151 @@ Contains
 		            'beta=', beta_value, 'trace_gate=', 'HFBTHO_HFB386_BROYDEN_BETA_TRACE'
 		    End Do
 		  End Subroutine hfb386_broyden_beta_trace_report
+		  !=======================================================================
+		  !> Default-off HFB-387 selected normalized-df overlap trace.
+		  !>
+		  !> This reports compact scalar fingerprints for one df(:,row)*df(:,col)
+		  !> overlap that feeds the HFB-386 beta pre-inverse matrix.
+		  !=======================================================================
+		  Subroutine hfb387_broyden_df_pair_trace_init()
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr) :: env_status, env_length
+		    Character(Len=32) :: env_value
+
+		    If(hfb387_cpu_df_pair_trace_initialized) Return
+
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Then
+		       env_value = Adjustl(env_value)
+		       hfb387_cpu_df_pair_trace_enabled = env_value(1:1) == '1' .Or. env_value(1:1) == 'T' .Or. &
+		            env_value(1:1) == 't' .Or. env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+		    End If
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE_START', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93870) hfb387_cpu_df_pair_trace_start
+93870 Continue
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE_END', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93871) hfb387_cpu_df_pair_trace_end
+93871 Continue
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE_ROW', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93872) hfb387_cpu_df_pair_trace_row
+93872 Continue
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE_COL', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93873) hfb387_cpu_df_pair_trace_col
+93873 Continue
+		    If(hfb387_cpu_df_pair_trace_end < hfb387_cpu_df_pair_trace_start) &
+		         hfb387_cpu_df_pair_trace_end = hfb387_cpu_df_pair_trace_start
+		    If(hfb387_cpu_df_pair_trace_row < 1) hfb387_cpu_df_pair_trace_row = 1
+		    If(hfb387_cpu_df_pair_trace_col < 1) hfb387_cpu_df_pair_trace_col = 1
+		    hfb387_cpu_df_pair_trace_initialized = .True.
+		  End Subroutine hfb387_broyden_df_pair_trace_init
+		  !=======================================================================
+		  Logical Function hfb387_broyden_df_pair_trace_active(iteration)
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr), Intent(In) :: iteration
+
+		    Call hfb387_broyden_df_pair_trace_init()
+		    hfb387_broyden_df_pair_trace_active = hfb387_cpu_df_pair_trace_enabled .And. &
+		         iteration >= hfb387_cpu_df_pair_trace_start .And. iteration <= hfb387_cpu_df_pair_trace_end
+		  End Function hfb387_broyden_df_pair_trace_active
+		  !=======================================================================
+		  Integer(ipr) Function hfb387_broyden_df_pair_trace_row_index()
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Call hfb387_broyden_df_pair_trace_init()
+		    hfb387_broyden_df_pair_trace_row_index = hfb387_cpu_df_pair_trace_row
+		  End Function hfb387_broyden_df_pair_trace_row_index
+		  !=======================================================================
+		  Integer(ipr) Function hfb387_broyden_df_pair_trace_col_index()
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Call hfb387_broyden_df_pair_trace_init()
+		    hfb387_broyden_df_pair_trace_col_index = hfb387_cpu_df_pair_trace_col
+		  End Function hfb387_broyden_df_pair_trace_col_index
+		  !=======================================================================
+		  Subroutine hfb387_broyden_df_pair_trace_report(iteration, n, m, iter_used, ipos, inext, &
+		       row_i, source_iter_i, col_j, source_iter_j, df_row, df_col)
+		    Use HFBTHO_utilities, Only: pr, ipr
+		    Use HFBTHO, Only: lout, lfile
+
+		    Integer(ipr), Intent(In) :: iteration, n, m, iter_used, ipos, inext
+		    Integer(ipr), Intent(In) :: row_i, source_iter_i, col_j, source_iter_j
+		    Real(pr), Intent(In) :: df_row(:), df_col(:)
+		    Integer(ipr) :: i, imax, iw, nlocal
+		    Real(pr) :: product_value, product_abs, dot_value, product_wsum, product_abs_sum
+		    Real(pr) :: product_l2, max_abs_product, max_product, df_row_at_max, df_col_at_max
+		    Real(pr) :: sum_row, sum_col, l2_row, l2_col, wsum_row, wsum_col
+
+		    If(.Not. hfb387_cpu_df_pair_trace_enabled) Return
+
+		    nlocal = Min(n, Size(df_row), Size(df_col))
+		    If(nlocal <= 0) Return
+		    dot_value = 0.0_pr
+		    product_wsum = 0.0_pr
+		    product_abs_sum = 0.0_pr
+		    product_l2 = 0.0_pr
+		    max_abs_product = -1.0_pr
+		    max_product = 0.0_pr
+		    df_row_at_max = 0.0_pr
+		    df_col_at_max = 0.0_pr
+		    sum_row = 0.0_pr
+		    sum_col = 0.0_pr
+		    l2_row = 0.0_pr
+		    l2_col = 0.0_pr
+		    wsum_row = 0.0_pr
+		    wsum_col = 0.0_pr
+		    imax = 1
+		    Do i=1,nlocal
+		       product_value = df_row(i) * df_col(i)
+		       product_abs = Abs(product_value)
+		       dot_value = dot_value + product_value
+		       product_wsum = product_wsum + product_value * Real(i, Kind=pr)
+		       product_abs_sum = product_abs_sum + product_abs
+		       product_l2 = product_l2 + product_value * product_value
+		       sum_row = sum_row + df_row(i)
+		       sum_col = sum_col + df_col(i)
+		       l2_row = l2_row + df_row(i) * df_row(i)
+		       l2_col = l2_col + df_col(i) * df_col(i)
+		       wsum_row = wsum_row + df_row(i) * Real(i, Kind=pr)
+		       wsum_col = wsum_col + df_col(i) * Real(i, Kind=pr)
+		       If(product_abs > max_abs_product) Then
+		          max_abs_product = product_abs
+		          max_product = product_value
+		          df_row_at_max = df_row(i)
+		          df_col_at_max = df_col(i)
+		          imax = i
+		       End If
+		    End Do
+		    product_l2 = Sqrt(product_l2)
+		    l2_row = Sqrt(l2_row)
+		    l2_col = Sqrt(l2_col)
+
+		    Do iw=lout,lfile
+		       Write(iw,'(a,1x,10(a,i0,1x),a,a,1x,14(a,es24.16,1x),a,i0,1x,a,a)') &
+		            '[HFB387_BROYDEN_DF_PAIR]', 'iter=', iteration, 'n=', nlocal, 'm=', m, &
+		            'iter_used=', iter_used, 'ipos=', ipos, 'inext=', inext, &
+		            'row_i=', row_i, 'source_iter_i=', source_iter_i, 'col_j=', col_j, &
+		            'source_iter_j=', source_iter_j, 'source=', 'cpu', &
+		            'dot=', dot_value, 'product_wsum=', product_wsum, &
+		            'product_abs_sum=', product_abs_sum, 'product_l2=', product_l2, &
+		            'max_abs_product=', max_abs_product, 'max_product=', max_product, &
+		            'df_row_at_max=', df_row_at_max, 'df_col_at_max=', df_col_at_max, &
+		            'sum_row=', sum_row, 'sum_col=', sum_col, 'l2_row=', l2_row, &
+		            'l2_col=', l2_col, 'wsum_row=', wsum_row, 'wsum_col=', wsum_col, &
+		            'max_product_idx=', imax, 'trace_gate=', 'HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE'
+		    End Do
+		  End Subroutine hfb387_broyden_df_pair_trace_report
 		  !=======================================================================
 		  !> Default-off HFB-348 Broyden entry/history point trace.
   !>

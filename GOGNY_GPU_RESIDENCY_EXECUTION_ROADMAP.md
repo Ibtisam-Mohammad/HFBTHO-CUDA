@@ -594,13 +594,38 @@ iteration `39` row6/col7 is CPU `+0.9977842046737834` versus GPU
 `df` history overlap/provenance feeding beta pre-inverse; the inverse amplifies
 those differences but is not the sole upstream source.
 
+HFB-387 adds compact selected-pair normalized-`df` overlap telemetry:
+`HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE(_START|_END|_ROW|_COL)`. It computes
+scalar fingerprints for `df(:,row)*df(:,col)` on CPU and with a resident
+single-thread GPU reduction, copying only `14` scalar stats plus one index. The
+build passed in `57.44 s` with executable sha256
+`4423bbf02f2ab4c25f01a28f6df659b868c74a18bf5ebf2a6d196a63d95f26e5`. Policy
+tests pass (`27` tests), JSON policy validation passes, and `git diff --check`
+passes. For the HFB-386 largest sign-flip pair row2/col6, CPU and GPU emit two
+matching records over iterations `39-40` with zero source-label mismatches:
+row2 source_iter `37`, col6 source_iter `34`. The CPU trace is solver-clean
+(`45` rows, `5.4 s` solver). The GPU trace is solver-clean, sustained and
+low-transfer (`0.184/0.049 MiB`), but row-sensitive (`65` rows, `19.2 s`
+solver). A no-HFB387 GPU control emits no HFB387 or fatal/error markers and
+remains low-transfer/sustained but run-sensitive (`104` rows, `31.3 s`,
+`0.200/0.049 MiB`). The physics result is stronger than HFB-386: both columns
+remain unit-normalized, but history slot 2 reverses global orientation. At
+iteration `39`, dot is CPU `+0.9987673894444178` versus GPU
+`-0.9941703686243208`; `l2_row` and `l2_col` are both `~1` on both paths;
+`sum_row` flips from CPU `-11.499780328451292` to GPU `+12.32821503304519`;
+`wsum_row` flips from CPU `-8723.250773384558` to GPU `+10512.282965709288`;
+`sum_col` remains negative on both paths. Therefore the current owner is the
+save/update lineage for normalized history slot 2 around source_iter `37`, not
+normalization magnitude, source-index bookkeeping, a localized product spike, or
+small-matrix inversion.
+
 Immediate next milestone:
 
-- HFB-386 moves the next target to scalar selected-component `df` overlap
-  provenance for the largest pre-inverse beta-delta pairs, especially history
-  slots `2/6` and `2/4` around iterations `39-40`. Do not implement row
-  relaxation, CPU residual substitution, full residual-vector D2H, or an
-  inversion-only repair.
+- HFB-387 moves the next target to history-slot-2 save/update lineage around
+  source_iter `37`: pre-norm and post-norm `df` fingerprints, residual `vout`
+  seed, and the previous-slot subtraction that forms
+  `df(:,ipos)=vout-df(:,ipos)`. Do not implement row relaxation, CPU residual
+  substitution, full residual-vector D2H, or an inversion-only repair.
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
   shadow and GPU pack match at lanes `1018/1334/1348/1661` to roundoff after a
   diagnostic-only device-field D2H sync; the earlier unsynced HFB-361 attempt is

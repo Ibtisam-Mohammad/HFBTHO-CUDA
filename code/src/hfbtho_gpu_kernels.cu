@@ -2527,6 +2527,14 @@ static int hfb386_broyden_beta_trace_enabled = 0;
 static int hfb386_broyden_beta_trace_start = 39;
 static int hfb386_broyden_beta_trace_end = 40;
 static int hfb386_broyden_beta_trace_history = 0;
+static int hfb387_broyden_df_pair_trace_initialized = 0;
+static int hfb387_broyden_df_pair_trace_enabled = 0;
+static int hfb387_broyden_df_pair_trace_start = 39;
+static int hfb387_broyden_df_pair_trace_end = 40;
+static int hfb387_broyden_df_pair_trace_row = 2;
+static int hfb387_broyden_df_pair_trace_col = 6;
+static double* d_hfb387_broyden_df_pair_stats = NULL;
+static int* d_hfb387_broyden_df_pair_idx = NULL;
 
 __global__ void k_hfb381_broyden_si_shadow(const double* vals, int n,
                                            double* stats, int* idx_out) {
@@ -2548,6 +2556,69 @@ __global__ void k_hfb381_broyden_si_shadow(const double* vals, int n,
     stats[0] = max_val;
     stats[1] = max_abs;
     stats[2] = (double)n;
+    idx_out[0] = max_idx;
+}
+
+__global__ void k_hfb387_broyden_df_pair_stats(const double* df_row,
+                                               const double* df_col,
+                                               int n, double* stats,
+                                               int* idx_out) {
+    if (blockIdx.x != 0 || threadIdx.x != 0) return;
+
+    double dot = 0.0;
+    double product_wsum = 0.0;
+    double product_abs_sum = 0.0;
+    double product_l2 = 0.0;
+    double max_abs_product = -1.0;
+    double max_product = 0.0;
+    double df_row_at_max = 0.0;
+    double df_col_at_max = 0.0;
+    double sum_row = 0.0;
+    double sum_col = 0.0;
+    double l2_row = 0.0;
+    double l2_col = 0.0;
+    double wsum_row = 0.0;
+    double wsum_col = 0.0;
+    int max_idx = 0;
+
+    for (int i = 0; i < n; ++i) {
+        double row_value = df_row[i];
+        double col_value = df_col[i];
+        double product_value = row_value * col_value;
+        double product_abs = fabs(product_value);
+        dot += product_value;
+        product_wsum += product_value * (double)(i + 1);
+        product_abs_sum += product_abs;
+        product_l2 += product_value * product_value;
+        sum_row += row_value;
+        sum_col += col_value;
+        l2_row += row_value * row_value;
+        l2_col += col_value * col_value;
+        wsum_row += row_value * (double)(i + 1);
+        wsum_col += col_value * (double)(i + 1);
+        if (product_abs > max_abs_product) {
+            max_abs_product = product_abs;
+            max_product = product_value;
+            df_row_at_max = row_value;
+            df_col_at_max = col_value;
+            max_idx = i + 1;
+        }
+    }
+
+    stats[0] = dot;
+    stats[1] = product_wsum;
+    stats[2] = product_abs_sum;
+    stats[3] = sqrt(product_l2);
+    stats[4] = max_abs_product;
+    stats[5] = max_product;
+    stats[6] = df_row_at_max;
+    stats[7] = df_col_at_max;
+    stats[8] = sum_row;
+    stats[9] = sum_col;
+    stats[10] = sqrt(l2_row);
+    stats[11] = sqrt(l2_col);
+    stats[12] = wsum_row;
+    stats[13] = wsum_col;
     idx_out[0] = max_idx;
 }
 
@@ -2877,6 +2948,104 @@ static void hfb386_broyden_beta_trace_print(const char* stage, int iter, int n,
     printf("[HFB386_BROYDEN_BETA_ENTRY] stage=%s iter=%d n=%d m=%d iter_used=%d ipos=%d inext=%d row_i=%d source_iter_i=%d col_j=%d source_iter_j=%d source=gpu beta=% .16e trace_gate=HFBTHO_HFB386_BROYDEN_BETA_TRACE\n",
            stage, iter, n, m, iter_used, ipos + 1, inext + 1, row_i + 1,
            source_iter_i, col_j + 1, source_iter_j, beta);
+    fflush(stdout);
+}
+
+static void hfb387_broyden_df_pair_trace_init() {
+    if (hfb387_broyden_df_pair_trace_initialized) return;
+    hfb387_broyden_df_pair_trace_enabled =
+        read_wel_broyden_trace_env_true("HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE");
+    hfb387_broyden_df_pair_trace_start =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE_START", 39);
+    hfb387_broyden_df_pair_trace_end =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE_END", 40);
+    hfb387_broyden_df_pair_trace_row =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE_ROW", 2);
+    hfb387_broyden_df_pair_trace_col =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE_COL", 6);
+    if (hfb387_broyden_df_pair_trace_end < hfb387_broyden_df_pair_trace_start) {
+        hfb387_broyden_df_pair_trace_end = hfb387_broyden_df_pair_trace_start;
+    }
+    if (hfb387_broyden_df_pair_trace_row < 1) hfb387_broyden_df_pair_trace_row = 1;
+    if (hfb387_broyden_df_pair_trace_col < 1) hfb387_broyden_df_pair_trace_col = 1;
+    hfb387_broyden_df_pair_trace_initialized = 1;
+}
+
+static int hfb387_broyden_df_pair_trace_enabled_for_iter(int iter) {
+    hfb387_broyden_df_pair_trace_init();
+    return hfb387_broyden_df_pair_trace_enabled &&
+           iter >= hfb387_broyden_df_pair_trace_start &&
+           iter <= hfb387_broyden_df_pair_trace_end;
+}
+
+static int hfb387_broyden_df_pair_trace_row_index() {
+    hfb387_broyden_df_pair_trace_init();
+    return hfb387_broyden_df_pair_trace_row;
+}
+
+static int hfb387_broyden_df_pair_trace_col_index() {
+    hfb387_broyden_df_pair_trace_init();
+    return hfb387_broyden_df_pair_trace_col;
+}
+
+static void hfb387_broyden_df_pair_trace_print(int iter, int n, int m,
+                                               int iter_used, int ipos,
+                                               int inext, int row_i,
+                                               int source_iter_i, int col_j,
+                                               int source_iter_j,
+                                               const double* d_df_row,
+                                               const double* d_df_col) {
+    if (n <= 0 || d_df_row == NULL || d_df_col == NULL) return;
+    if (d_hfb387_broyden_df_pair_stats == NULL) {
+        if (cudaMalloc((void**)&d_hfb387_broyden_df_pair_stats,
+                       14 * sizeof(double)) != cudaSuccess) {
+            printf("[HFB387_BROYDEN_DF_PAIR_STATUS] iter=%d status=stats_allocation_failed trace_gate=HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE\n",
+                   iter);
+            fflush(stdout);
+            return;
+        }
+    }
+    if (d_hfb387_broyden_df_pair_idx == NULL) {
+        if (cudaMalloc((void**)&d_hfb387_broyden_df_pair_idx,
+                       sizeof(int)) != cudaSuccess) {
+            printf("[HFB387_BROYDEN_DF_PAIR_STATUS] iter=%d status=idx_allocation_failed trace_gate=HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE\n",
+                   iter);
+            fflush(stdout);
+            return;
+        }
+    }
+
+    k_hfb387_broyden_df_pair_stats<<<1, 1>>>(d_df_row, d_df_col, n,
+                                             d_hfb387_broyden_df_pair_stats,
+                                             d_hfb387_broyden_df_pair_idx);
+    cudaError_t launch_status = cudaGetLastError();
+    if (launch_status != cudaSuccess) {
+        printf("[HFB387_BROYDEN_DF_PAIR_STATUS] iter=%d status=launch_failed cuda_status=%d trace_gate=HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE\n",
+               iter, (int)launch_status);
+        fflush(stdout);
+        return;
+    }
+
+    double stats[14] = {0.0};
+    int max_idx = 0;
+    cudaError_t stats_status = cudaMemcpy(stats, d_hfb387_broyden_df_pair_stats,
+                                          14 * sizeof(double),
+                                          cudaMemcpyDeviceToHost);
+    cudaError_t idx_status = cudaMemcpy(&max_idx, d_hfb387_broyden_df_pair_idx,
+                                        sizeof(int), cudaMemcpyDeviceToHost);
+    if (stats_status != cudaSuccess || idx_status != cudaSuccess) {
+        printf("[HFB387_BROYDEN_DF_PAIR_STATUS] iter=%d status=copy_failed stats_status=%d idx_status=%d trace_gate=HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE\n",
+               iter, (int)stats_status, (int)idx_status);
+        fflush(stdout);
+        return;
+    }
+
+    printf("[HFB387_BROYDEN_DF_PAIR] iter=%d n=%d m=%d iter_used=%d ipos=%d inext=%d row_i=%d source_iter_i=%d col_j=%d source_iter_j=%d source=gpu dot=% .16e product_wsum=% .16e product_abs_sum=% .16e product_l2=% .16e max_abs_product=% .16e max_product=% .16e df_row_at_max=% .16e df_col_at_max=% .16e sum_row=% .16e sum_col=% .16e l2_row=% .16e l2_col=% .16e wsum_row=% .16e wsum_col=% .16e max_product_idx=%d trace_gate=HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE\n",
+           iter, n, m, iter_used, ipos + 1, inext + 1, row_i + 1,
+           source_iter_i, col_j + 1, source_iter_j, stats[0], stats[1],
+           stats[2], stats[3], stats[4], stats[5], stats[6], stats[7],
+           stats[8], stats[9], stats[10], stats[11], stats[12], stats[13],
+           max_idx);
     fflush(stdout);
 }
 
@@ -3594,6 +3763,9 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     int hfb385_gamma_history = hfb385_broyden_gamma_trace_history_index();
     int hfb386_beta_trace = hfb386_broyden_beta_trace_enabled_for_iter(iter);
     int hfb386_beta_history = hfb386_broyden_beta_trace_history_index();
+    int hfb387_df_pair_trace = hfb387_broyden_df_pair_trace_enabled_for_iter(iter);
+    int hfb387_df_pair_row = hfb387_broyden_df_pair_trace_row_index();
+    int hfb387_df_pair_col = hfb387_broyden_df_pair_trace_col_index();
 
     hfb101_broyden_last_valid = 0;
     hfb101_broyden_last_iter = iter;
@@ -3919,6 +4091,21 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                                 h_beta[i + j * m]);
             }
         }
+    }
+    if (hfb387_df_pair_trace &&
+        hfb387_df_pair_row >= 1 && hfb387_df_pair_row <= iter_used &&
+        hfb387_df_pair_col >= 1 && hfb387_df_pair_col <= iter_used) {
+        int row0 = hfb387_df_pair_row - 1;
+        int col0 = hfb387_df_pair_col - 1;
+        int source_iter_i = (h_broyden_history_source_iter != NULL) ?
+            h_broyden_history_source_iter[row0] : -1;
+        int source_iter_j = (h_broyden_history_source_iter != NULL) ?
+            h_broyden_history_source_iter[col0] : -1;
+        hfb387_broyden_df_pair_trace_print(iter, n, m, iter_used, ipos,
+                                           inext, row0, source_iter_i, col0,
+                                           source_iter_j,
+                                           d_df_global + (size_t)row0 * n,
+                                           d_df_global + (size_t)col0 * n);
     }
     
     // Invert beta using LAPACK on CPU (beta is small: m x m, typically 7x7).

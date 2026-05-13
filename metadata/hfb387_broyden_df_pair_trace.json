@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-387",
+  "created_utc": "2026-05-13T13:05:00Z",
+  "classification": "HFB-387 adds compact selected-pair normalized-df overlap telemetry and shows the HFB-386 row2/col6 sign-flipped beta overlap is caused primarily by a global sign/orientation flip in history column 2, not by norm drift or history-source indexing.",
+  "source_changes": [
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_gpu_kernels.cu",
+    "tools/gogny_solver_env_policy.json"
+  ],
+  "environment_switches": [
+    "HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE",
+    "HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE_START",
+    "HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE_END",
+    "HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE_ROW",
+    "HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE_COL"
+  ],
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "status": "passed",
+    "wall_seconds": 57.44,
+    "executable_sha256": "4423bbf02f2ab4c25f01a28f6df659b868c74a18bf5ebf2a6d196a63d95f26e5",
+    "warnings": "Known CUDA unused-variable warnings only."
+  },
+  "validation": {
+    "json_policy_valid": true,
+    "solver_env_policy_unittest": "27 tests passed in 0.469 s",
+    "git_diff_check": "passed"
+  },
+  "runs": {
+    "cpu_pair_trace": {
+      "root": "audit_runs/hfb387_cpu_icoum4_df_pair_2_6_20260513",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "cpu-gogny",
+      "status": "ended_without_errors",
+      "solver_seconds": 5.4,
+      "wall_seconds": 4.99,
+      "rows": "45/0",
+      "energy": -441.183151,
+      "gpu_shape": "bursty",
+      "transfer_h2d_mib": 17.893,
+      "transfer_d2h_mib": 0.0,
+      "hfb387_records": 2
+    },
+    "gpu_pair_trace": {
+      "root": "audit_runs/hfb387_gpu_icoum4_df_pair_2_6_20260513",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "solver_seconds": 19.2,
+      "wall_seconds": 21.28,
+      "rows": "65/0",
+      "energy": -441.183151,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.184,
+      "transfer_d2h_mib": 0.049,
+      "hfb387_records": 2
+    },
+    "gpu_control_no_hfb387": {
+      "root": "audit_runs/hfb387_gpu_icoum4_control_20260513",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "solver_seconds": 31.3,
+      "wall_seconds": 31.03,
+      "rows": "104/0",
+      "energy": -441.183151,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.200,
+      "transfer_d2h_mib": 0.049,
+      "hfb387_records": 0,
+      "fatal_error_marker_scan": "clean for HFB387/STOP/NaN/GPU_ERROR/GPU_WARN/fatal/Traceback markers"
+    }
+  },
+  "record_comparison": {
+    "pair": {
+      "row_i": 2,
+      "col_j": 6,
+      "source_iter_i": 37,
+      "source_iter_j": 34
+    },
+    "cpu_records": 2,
+    "gpu_records": 2,
+    "common_records": 2,
+    "parse_failures": 0,
+    "source_iter_mismatches": 0,
+    "iteration_39": {
+      "dot_cpu": 0.9987673894444178,
+      "dot_gpu": -0.9941703686243208,
+      "dot_delta": -1.9929377580687386,
+      "product_abs_sum_cpu": 0.9989455773319379,
+      "product_abs_sum_gpu": 0.9951682349443936,
+      "l2_row_cpu": 0.9999999999999984,
+      "l2_row_gpu": 1.0000000000000004,
+      "l2_col_cpu": 1.0000000000000024,
+      "l2_col_gpu": 0.9999999999999998,
+      "sum_row_cpu": -11.499780328451292,
+      "sum_row_gpu": 12.32821503304519,
+      "sum_col_cpu": -11.16168282306943,
+      "sum_col_gpu": -11.904927374561705,
+      "wsum_row_cpu": -8723.250773384558,
+      "wsum_row_gpu": 10512.282965709288,
+      "wsum_col_cpu": -8046.927542776038,
+      "wsum_col_gpu": -8521.834290727627,
+      "max_product_idx_cpu": 1,
+      "max_product_idx_gpu": 1,
+      "df_row_at_max_cpu": -0.15942346984858957,
+      "df_row_at_max_gpu": 0.15984763118219561,
+      "df_col_at_max_cpu": -0.16064733510169577,
+      "df_col_at_max_gpu": -0.16128142764800885
+    },
+    "iteration_40": "Same compact fingerprints as iteration 39 for row2/col6 in this run."
+  },
+  "physics_interpretation": {
+    "excluded": [
+      "history-source iteration mismatch for the row2/col6 pair",
+      "df column normalization magnitude drift",
+      "a localized single-component product spike as the sole explanation",
+      "small beta-matrix inversion as the primary upstream owner"
+    ],
+    "remaining_owner": "The history column with source_iter=37, stored in beta row/history slot 2, has opposite global orientation on the GPU trajectory while the comparison column 6 remains nearly same-oriented and both columns remain unit-normalized. This makes the beta pre-inverse overlap flip sign before any matrix inversion.",
+    "next_target": "Trace the save/update lineage for history slot 2 around the source_iter=37 transaction: pre-norm and post-norm df column fingerprints, residual vout column seed, and the previous-slot subtraction that forms df(:,ipos)=vout-df(:,ipos)."
+  },
+  "publication_status": "HFB-108 remains blocked. HFB-387 is diagnostic evidence only and does not promote the Cr50 D1S icou=-4 path."
+}

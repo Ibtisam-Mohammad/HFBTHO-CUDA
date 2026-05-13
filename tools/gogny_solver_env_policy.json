@@ -184,6 +184,11 @@
       "note": "Default-off scalar CPU/GPU Broyden beta-matrix provenance trace; records pre-inverse and post-inverse beta entries with history source labels without broad vector transfers and is not promotion evidence."
     },
     {
+      "pattern": "^HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE(_START|_END|_ROW|_COL)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off compact CPU/GPU Broyden normalized-df pair telemetry; records selected df overlap reductions feeding beta pre-inverse without broad vector transfers and is not promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE(_START|_END|_IDX)?$",
       "status": "audit-telemetry",
       "note": "Default-off scalar-only Gogny source trace for one packed residual lane; captures brout/brin, finite-range/Coulomb field components, and rk/ak source scalars without broad GPU D2H windows; not promotion evidence."

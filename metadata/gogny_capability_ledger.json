@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-386",
-  "updated_utc": "2026-05-13T12:55:00Z",
+  "latest_issue": "HFB-387",
+  "updated_utc": "2026-05-13T13:05:00Z",
+  "latest_hfb387_evidence": {
+    "metadata": "metadata/hfb387_broyden_df_pair_trace.json",
+    "classification": "HFB-387 adds compact selected-pair normalized-df overlap telemetry and shows the HFB-386 row2/col6 sign-flipped beta overlap is caused primarily by a global sign/orientation flip in history column 2, not by norm drift or history-source indexing.",
+    "summary": "HFB-387 adds HFBTHO_HFB387_BROYDEN_DF_PAIR_TRACE(_START|_END|_ROW|_COL) in CPU broyden_min and GPU gpu_broyden_update, registered as audit telemetry. It computes compact scalar fingerprints of df(:,row)*df(:,col) on CPU and with a resident single-thread GPU reduction, copying only 14 scalar stats plus one max-product index from device. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 57.44 s with executable sha256 4423bbf02f2ab4c25f01a28f6df659b868c74a18bf5ebf2a6d196a63d95f26e5 and only known CUDA unused-variable warnings. Solver-env policy tests pass (27 tests), JSON policy validation passes, and git diff --check passes. The row2/col6 CPU trace is solver-clean, 45 rows, 5.4 s solver, and emits 2 HFB387 records. The matching GPU trace is solver-clean, sustained and low-transfer (H2D/D2H 0.184/0.049 MiB), but trace/run-sensitive row-rejected (65 rows, 19.2 s solver), and emits 2 records. The no-HFB387 GPU control emits no HFB387 or fatal/error markers and remains low-transfer/sustained but run-sensitive row-rejected (104 rows, 31.3 s solver, H2D/D2H 0.200/0.049 MiB). CPU/GPU row2/col6 records match source_iter labels exactly: row2 source_iter=37, col6 source_iter=34. The decisive result is that both columns remain unit-normalized while the row2 history column reverses global orientation: iter39 dot CPU +0.9987673894444178 versus GPU -0.9941703686243208; l2_row CPU 0.9999999999999984 versus GPU 1.0000000000000004; l2_col CPU 1.0000000000000024 versus GPU 0.9999999999999998; sum_row CPU -11.499780328451292 versus GPU +12.32821503304519; wsum_row CPU -8723.250773384558 versus GPU +10512.282965709288; sum_col remains negative on both paths. The max product is at idx=1 on both paths, with df_row_at_max changing sign (-0.15942346984858957 CPU versus +0.15984763118219561 GPU) while df_col_at_max remains negative. Therefore the current owner is the save/update lineage for normalized history slot 2 around source_iter=37, especially pre-norm/post-norm df fingerprints, residual vout seed, and the previous-slot subtraction forming df(:,ipos)=vout-df(:,ipos). HFB-108 remains blocked."
+  },
   "latest_hfb386_evidence": {
     "metadata": "metadata/hfb386_broyden_beta_matrix_trace.json",
     "classification": "HFB-386 adds default-off scalar CPU/GPU Broyden beta-matrix telemetry and proves the Cr50 D1S icou=-4 beta-inverse deltas are downstream of already divergent pre-inverse normalized-history overlaps.",
