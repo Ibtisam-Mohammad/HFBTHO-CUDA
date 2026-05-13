@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 12:18 UTC
+Last updated: 2026-05-13 12:30 UTC
 Branch: `experimental-symphony-orchestration`
 Current commit: HFB-370 working tree after `67819ff`
 Current hard gate: HFB-108 remains blocked
@@ -492,6 +492,24 @@ policy patch as a production repair. The scalar `xmix` policy is consuming a
 valid resident GPU residual scalar; the remaining owner is upstream residual
 trajectory/seed feedback before Broyden entry.
 
+HFB-382 uses the existing low-perturbation HFB-357 CPU latch and HFB-356 GPU
+latch over iterations `24-43`, then tests the existing DSYTRF beta-inversion
+opt-in. A fresh GPU rebuild passed in `60.99 s` with executable sha256
+`6273b7be0a1e735fc7a7abac71e23ca3ed74a9a6ce5b1f304dcfa0aebccf9da7`. The CPU
+latch run is solver-clean with `45` rows, `6.0 s` solver, and zero D2H. The
+default HFB-336 GPU latch run is solver-clean/final-observable clean, sustained,
+and low-transfer (`0.179/0.049 MiB`), but remains strict-row rejected (`54/45`)
+and `16.6 s` solver. Both latches record `20` points with zero drops. On same
+lane `1`, the default tail split is mostly `brin_pre` dominated: at iteration
+`37`, `d_res=+3.21e-08` while `d_brout=+7.37e-10` and `d_brin=-3.14e-08`; at
+iteration `40`, `d_res=+8.32e-08` while `d_brout=-1.07e-08` and
+`d_brin=-9.39e-08`; iterations `41-42` show the same pattern. The DSYTRF opt-in
+is rejected as a repair: it remains final-observable clean and low-transfer but
+worsens rows to `76/45` and slows to `24.6 s` solver. The next owner is
+therefore the resident Broyden seed/history trajectory producing `d_brin`, not
+`Idamax`, scalar xmix policy, Broyden result publication, or DSYTRF-only
+factorization.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
@@ -553,10 +571,12 @@ Immediate next milestone:
 - HFB-381 rejects cuBLAS `Idamax`/max-selector behavior as the local scalar
   repair: deterministic device max and cuBLAS match exactly on the same resident
   residual for iterations `37-43`.
+- HFB-382 classifies the default same-lane tail split as mostly `brin_pre`
+  dominated and rejects DSYTRF-only Broyden factorization as a repair.
 - Next target: split the remaining work into two non-conflicting slices:
-  upstream residual-producer/seed-feedback ownership before Broyden entry, and
-  removal of repeated hot-loop `densit.*` D2H mirrors only where ownership is
-  already scientifically classified.
+  resident `d_brin` seed/history production before Broyden entry, and removal
+  of repeated hot-loop `densit.*` D2H mirrors only where ownership is already
+  scientifically classified.
 - Simple Broyden compatibility toggles are not sufficient: DSYTRF-only,
   CPU-normalization plus DSYTRF, and full CPU-compatible Broyden numerics all
   remain strict-row rejected. Do not promote those debug bridges as residency
@@ -660,6 +680,8 @@ Immediate next milestone:
   remaining strict-row split to Broyden `si`/`xmix` tail policy.
 - [x] HFB-381: reject cuBLAS `Idamax`/max-selector behavior as the scalar tail
   repair using a resident deterministic device max shadow.
+- [x] HFB-382: classify same-lane tail residual as mostly `brin_pre` dominated
+  and reject DSYTRF-only GPU Broyden as a repair.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.

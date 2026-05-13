@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-382",
+  "title": "Classify low-perturbation Broyden latch and DSYTRF opt-in for Cr50 D1S icou=-4",
+  "created_utc": "2026-05-13T12:30:00Z",
+  "classification": "evidence-only localization; no promotion",
+  "purpose": "Use existing low-perturbation CPU/GPU Broyden latches to classify whether the Cr50 D1S icou=-4 tail split is dominated by brout_pre or brin_pre, then test whether the existing GPU DSYTRF beta-inversion opt-in is a viable repair.",
+  "source_changes": "None. This uses the HFB-357 CPU latch, HFB-356 GPU latch, and existing DSYTRF validation opt-in after the HFB-381 source commit.",
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "status": "passed",
+    "wall_seconds": 60.99,
+    "executable_sha256": "6273b7be0a1e735fc7a7abac71e23ca3ed74a9a6ce5b1f304dcfa0aebccf9da7",
+    "warnings": "Known CUDA unused-variable warnings only."
+  },
+  "validation": {
+    "fatal_marker_scan": "Clean for CUDA Error, cuSOLVER, NaN, GPU_WARN, ERROR, STOP, and fatal markers across the HFB-382 CPU/GPU roots.",
+    "latch_counts": "CPU HFB-357 and GPU HFB-356 latches both recorded 20 points over iterations 24-43 with zero dropped records."
+  },
+  "runs": [
+    {
+      "name": "hfb382-cpu-icoum4-broyden-latch",
+      "root": "audit_runs/hfb382_cpu_icoum4_broyden_latch_20260513/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean",
+      "solver_elapsed_seconds": 6.0,
+      "time_command_wall_seconds": 6.02,
+      "rows": 45,
+      "energy": -441.183151,
+      "transfer_h2d_mib": 17.893,
+      "transfer_d2h_mib": 0.0
+    },
+    {
+      "name": "hfb382-gpu-icoum4-broyden-latch",
+      "root": "audit_runs/hfb382_gpu_icoum4_broyden_latch_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean; final-observable clean; strict-row rejected",
+      "solver_elapsed_seconds": 16.6,
+      "time_command_wall_seconds": 19.11,
+      "rows": "54/45",
+      "energy_diff_vs_cpu": 9.99999997475e-07,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.1,
+      "gpu_mean_util_pct": 64.8,
+      "gpu_memory_min_mib": 2674,
+      "gpu_memory_max_mib": 3149,
+      "transfer_h2d_mib": 0.179,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_seconds": 0.007174,
+      "top_profile": [
+        "hfb314_iter_total_wall:15.042s/53x",
+        "hfb314_hfbdiag_driver_wall:11.052s/53x",
+        "hfb314_hfbdiag_solve_device:10.873s/822x"
+      ]
+    },
+    {
+      "name": "hfb382-gpu-icoum4-broyden-dsytrf-latch",
+      "root": "audit_runs/hfb382_gpu_icoum4_broyden_dsytrf_latch_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean; final-observable clean; strict-row rejected and slower",
+      "solver_elapsed_seconds": 24.6,
+      "time_command_wall_seconds": 24.61,
+      "rows": "76/45",
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 95.5,
+      "gpu_mean_util_pct": 64.6,
+      "gpu_memory_min_mib": 2674,
+      "gpu_memory_max_mib": 3149,
+      "transfer_h2d_mib": 0.188,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_seconds": 0.008396,
+      "top_profile": [
+        "hfb314_iter_total_wall:22.981s/75x",
+        "hfb314_hfbdiag_solve_device:19.093s/1417x",
+        "hfb314_hfbdiag_driver_wall:17.470s/75x"
+      ]
+    }
+  ],
+  "default_broyden_same_lane_findings": [
+    {
+      "iter": 37,
+      "idx": 1,
+      "gpu_minus_cpu_residual": 3.214571e-08,
+      "gpu_minus_cpu_brout_pre": 7.373586e-10,
+      "gpu_minus_cpu_brin_pre": -3.140836e-08,
+      "dominant_term": "brin_pre"
+    },
+    {
+      "iter": 40,
+      "idx": 1,
+      "gpu_minus_cpu_residual": 8.317754e-08,
+      "gpu_minus_cpu_brout_pre": -1.074356e-08,
+      "gpu_minus_cpu_brin_pre": -9.392109e-08,
+      "dominant_term": "brin_pre"
+    },
+    {
+      "iter": 41,
+      "idx": 1,
+      "gpu_minus_cpu_residual": 7.641567e-08,
+      "gpu_minus_cpu_brout_pre": -1.491109e-09,
+      "gpu_minus_cpu_brin_pre": -7.790678e-08,
+      "dominant_term": "brin_pre"
+    },
+    {
+      "iter": 42,
+      "idx": 1,
+      "gpu_minus_cpu_residual": 7.034932e-08,
+      "gpu_minus_cpu_brout_pre": 7.181335e-09,
+      "gpu_minus_cpu_brin_pre": -6.316799e-08,
+      "dominant_term": "brin_pre"
+    },
+    {
+      "iter": 43,
+      "idx": 1,
+      "gpu_minus_cpu_residual": 1.259956e-08,
+      "gpu_minus_cpu_brout_pre": 1.299567e-08,
+      "gpu_minus_cpu_brin_pre": 3.961063e-10,
+      "dominant_term": "brout_pre after prior tail already diverged"
+    }
+  ],
+  "dsytrf_interpretation": {
+    "result": "Rejected as a repair.",
+    "reason": "The DSYTRF opt-in remains solver-clean and low-transfer but worsens strict rows from 54/45 to 76/45 and slows the run from 16.6 s to 24.6 s solver time. It changes tail residual magnitudes, but does not restore CPU row behavior and produces a longer near-floor trajectory.",
+    "policy": "Do not promote or default-enable HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF for the Cr50 D1S icou=-4 publication path."
+  },
+  "scientific_interpretation": {
+    "current_owner": "For the default HFB-336 Cr50 D1S icou=-4 path, the late same-lane residual split is mostly brin_pre dominated on lane 1 through iterations 37 and 40-42. This points upstream to the Broyden seed/history trajectory that produces the next resident brin, not to cuBLAS max selection, scalar xmix policy, Broyden result publication, or repeated CPU fallback.",
+    "promotion_status": "No promotion. HFB-108 remains blocked because strict rows still reject."
+  },
+  "next_steps": [
+    "Trace the production of d_brin in the previous Broyden update, especially history normalization/curvature application for lane 1 and dynamic lanes 328/1018/1661.",
+    "Do not use DSYTRF-only, CPU residual substitution, CPU Broyden fallback, or row relaxation as publication repairs.",
+    "Keep transfer optimization separate: HFB-336 remains low-D2H, but correctness and HFBdiag/Broyden trajectory still block promotion."
+  ]
+}

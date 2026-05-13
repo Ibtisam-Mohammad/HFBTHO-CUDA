@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-381",
-  "updated_utc": "2026-05-13T12:18:00Z",
+  "latest_issue": "HFB-382",
+  "updated_utc": "2026-05-13T12:30:00Z",
+  "latest_hfb382_evidence": {
+    "metadata": "metadata/hfb382_broyden_latch_dsytrf_recheck.json",
+    "classification": "HFB-382 uses existing low-perturbation Broyden latches to classify the Cr50 D1S icou=-4 tail split as mostly brin_pre dominated on same lane 1, then rejects DSYTRF-only GPU Broyden as a repair.",
+    "summary": "HFB-382 makes no source change after HFB-381. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 60.99 s with executable sha256 6273b7be0a1e735fc7a7abac71e23ca3ed74a9a6ce5b1f304dcfa0aebccf9da7 and only known CUDA unused-variable warnings. Fatal/CUDA/cuSOLVER/NaN/GPU_WARN/ERROR/STOP scans are clean. The CPU HFB-357 latch run is solver-clean, 45 rows, 6.0 s solver, 6.02 s wall, energy -441.183151. The default HFB-336 GPU HFB-356 latch run is solver-clean/final-observable clean, sustained, low-transfer (H2D/D2H 0.179/0.049 MiB), but strict-row rejected (54/45) and 16.6 s solver. Both latches record 20 points over iterations 24-43 with zero drops. On same lane 1, the default GPU-minus-CPU residual split is brin_pre dominated through the tail: at iter37 d_res=+3.21e-08 with d_brout=+7.37e-10 and d_brin=-3.14e-08; at iter40 d_res=+8.32e-08 with d_brout=-1.07e-08 and d_brin=-9.39e-08; at iter41 d_res=+7.64e-08 with d_brout=-1.49e-09 and d_brin=-7.79e-08; at iter42 d_res=+7.03e-08 with d_brout=+7.18e-09 and d_brin=-6.32e-08. The existing DSYTRF beta-inversion opt-in is not a repair: it remains low-transfer and final-observable clean, but worsens rows to 76/45 and slows to 24.6 s solver. Therefore the next owner is the resident Broyden seed/history trajectory producing d_brin before Broyden entry, not Idamax, xmix policy, Broyden result publication, or DSYTRF-only factorization."
+  },
   "latest_hfb381_evidence": {
     "metadata": "metadata/hfb381_broyden_si_shadow.json",
     "classification": "HFB-381 adds a default-off resident Broyden si/max-index shadow and rejects cuBLAS Idamax or max-selector tie behavior as the current Cr50 D1S icou=-4 repair target.",
