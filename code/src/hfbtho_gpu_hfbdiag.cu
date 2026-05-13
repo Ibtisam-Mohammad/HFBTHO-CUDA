@@ -709,20 +709,22 @@ __global__ void k_compute_thermal_ft_from_metadata(
 
     double eqp = d_qp_eval_all[i];
     double pn = d_pn_all[i];
-    double ela = eqp * (1.0 - 2.0 * pn);
-    double erhfb = ela + al_ref;
-    double drhfb = sqrt(fabs(eqp * eqp - ela * ela));
-    double y = erhfb - al_curr;
+    double one_minus_two_pn = __dsub_rn(1.0, __dmul_rn(2.0, pn));
+    double ela = __dmul_rn(eqp, one_minus_two_pn);
+    double erhfb = __dadd_rn(ela, al_ref);
+    double drhfb = sqrt(fabs(__dsub_rn(__dmul_rn(eqp, eqp), __dmul_rn(ela, ela))));
+    double y = __dsub_rn(erhfb, al_curr);
     double scale = fmax(fabs(y), fabs(drhfb));
     double b = 0.0;
     if (scale > DBL_MIN) {
-        double ys = y / scale;
-        double dels = drhfb / scale;
-        b = scale * sqrt(ys * ys + dels * dels);
+        double ys = __ddiv_rn(y, scale);
+        double dels = __ddiv_rn(drhfb, scale);
+        double smetric = __dadd_rn(__dmul_rn(ys, ys), __dmul_rn(dels, dels));
+        b = __dmul_rn(scale, sqrt(smetric));
     }
 
     if (temper > 1.0e-12) {
-        d_fT[i] = 0.5 * (1.0 - tanh(0.5 * b / temper));
+        d_fT[i] = __dmul_rn(0.5, __dsub_rn(1.0, tanh(__ddiv_rn(__dmul_rn(0.5, b), temper))));
     } else {
         d_fT[i] = 0.0;
     }

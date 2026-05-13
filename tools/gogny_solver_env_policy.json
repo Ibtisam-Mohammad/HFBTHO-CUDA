@@ -79,6 +79,11 @@
       "note": "Default-off finite-temperature device occupation reconstruction candidate; removes fT H2D but remains validation-only until row/tail trajectory is classified."
     },
     {
+      "pattern": "^HFBTHO_THERMAL_DEVICE_FT_TRACE$",
+      "status": "audit-telemetry",
+      "note": "Default-off HFB-431 direct host/device thermal occupation comparison after device fT reconstruction; diagnostic D2H only and not promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB286_ICOUP2_EXPECT_RO_MIRROR$",
       "status": "rejected-no-go",
       "note": "HFB-286 ro-only mirror probe was rejected and fail-closed."

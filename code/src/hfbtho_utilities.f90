@@ -173,6 +173,8 @@ Module HFBTHO_utilities
   Logical, Save :: thermal_hfbdiag_gpu_enabled = .False.
   Logical, Save :: thermal_device_ft_initialized = .False.
   Logical, Save :: thermal_device_ft_enabled = .False.
+  Logical, Save :: thermal_device_ft_trace_initialized = .False.
+  Logical, Save :: thermal_device_ft_trace_enabled = .False.
   Logical, Save :: block_hfbdiag_gpu_initialized = .False.
   Logical, Save :: block_hfbdiag_gpu_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_trace_initialized = .False.
@@ -1082,6 +1084,22 @@ Contains
     Call init_thermal_device_ft()
     thermal_device_ft_is_enabled = thermal_device_ft_enabled
   End Function thermal_device_ft_is_enabled
+  !=======================================================================
+  !> Initialize default-off thermal f_T host/device producer trace
+  !=======================================================================
+  Subroutine init_thermal_device_ft_trace()
+    If(thermal_device_ft_trace_initialized) Return
+    thermal_device_ft_trace_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_THERMAL_DEVICE_FT_TRACE', thermal_device_ft_trace_enabled)
+    thermal_device_ft_trace_initialized = .True.
+  End Subroutine init_thermal_device_ft_trace
+  !=======================================================================
+  !> True if thermal f_T host/device comparison trace is enabled
+  !=======================================================================
+  Logical Function thermal_device_ft_trace_is_enabled()
+    Call init_thermal_device_ft_trace()
+    thermal_device_ft_trace_is_enabled = thermal_device_ft_trace_enabled
+  End Function thermal_device_ft_trace_is_enabled
   !=======================================================================
   !> Initialize the default-off blocking HFB diagonalization GPU opt-in
   !=======================================================================

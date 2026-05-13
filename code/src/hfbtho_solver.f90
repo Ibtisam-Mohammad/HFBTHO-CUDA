@@ -2930,7 +2930,7 @@ Contains
     Use HFBTHO_multipole_moments, Only : numberCons
 	    Use HFBTHO_utilities, Only : rkak_golden_handle, rkak_golden_target_matches, rkak_golden_compare_candidate, rkak_shadow_all_is_enabled, &
 		                                 rkak_gpu_takeover_is_enabled, rkak_device_build_is_enabled, thermal_rkak_device_build_is_enabled, &
-                                             thermal_device_ft_is_enabled, &
+	                                             thermal_device_ft_is_enabled, thermal_device_ft_trace_is_enabled, &
                                              thermal_rkak_cpu_arith_is_enabled, &
                                              thermal_rkak_input_trace_is_enabled, thermal_rkak_input_trace_iter, &
                                              thermal_rkak_input_trace_it, thermal_rkak_input_trace_ib, &
@@ -3003,7 +3003,7 @@ Contains
                    thermal_rkak_contrib_trace_enabled_local, thermal_rkak_contrib_trace_this_block, &
 	                   large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, &
 	                   gogny_residency_trace_enabled_local, projection_like_runtime, blocking_hfbdiag_gpu_optin, &
-                       thermal_hfbdiag_gpu_active, thermal_metadata_only_block, thermal_device_ft_active, &
+	                       thermal_hfbdiag_gpu_active, thermal_metadata_only_block, thermal_device_ft_active, thermal_device_ft_trace_active, &
 	                   gogny_qp_scalar_metadata_trace_active, gogny_qp_scalar_value_trace_active, &
 	                   gogny_qp_reduction_trace_active, &
 	                   gogny_qp_producer_trace_active, &
@@ -3066,8 +3066,9 @@ Contains
 	                trace_gpu_seconds, trace_cpu_seconds, qpvec_column_shadow_pn, qpvec_column_shadow_eval, qpvec_column_cpu_pn, &
 	                qpvec_column_max_u, qpvec_column_max_v, qpvec_column_max_uv, qpvec_column_dot, qpvec_column_sign, &
 	                block_device_alambda_pre_al, &
-                    thermal_trace_max_v, thermal_trace_max_u, thermal_trace_max_ft, thermal_trace_delta, &
-                    thermal_contrib_max_term_delta, thermal_contrib_max_cum_delta, thermal_contrib_max_input_delta, &
+	                    thermal_trace_max_v, thermal_trace_max_u, thermal_trace_max_ft, thermal_trace_delta, &
+	                    thermal_device_ft_lambda, &
+	                    thermal_contrib_max_term_delta, thermal_contrib_max_cum_delta, thermal_contrib_max_input_delta, &
                     thermal_contrib_cpu_s1, thermal_contrib_cpu_s2, thermal_contrib_cpu_rk, thermal_contrib_cpu_ak, &
                     thermal_contrib_device_rk, thermal_contrib_device_ak, thermal_contrib_stored_rk, thermal_contrib_shadow_rk, &
                     thermal_contrib_stored_ak, thermal_contrib_shadow_ak, thermal_contrib_delta, thermal_contrib_term_delta, &
@@ -3116,10 +3117,11 @@ Contains
 	                    qp_reduction_emin, qp_reduction_alnorm
     Integer(ipr) :: shadow_all_blocks,shadow_all_worst_ib,blocked_ib,thermal_rkak_input_trace_target_iter, &
                     thermal_rkak_input_trace_target_it, thermal_rkak_input_trace_target_ib, thermal_trace_k, thermal_trace_n, &
-                    thermal_trace_idx_host, thermal_trace_idx_dev, thermal_trace_q_host, thermal_trace_q_dev, &
-                    thermal_trace_kpwi_mismatch, thermal_trace_kqp_mismatch, thermal_trace_worst_k, thermal_trace_worst_n, &
-                    thermal_trace_worst_host_base, thermal_trace_worst_dev_base, thermal_trace_worst_host_q, thermal_trace_worst_dev_q, &
-                    thermal_rkak_contrib_trace_target_iter, thermal_rkak_contrib_trace_target_it, thermal_rkak_contrib_trace_target_ib, &
+	                    thermal_trace_idx_host, thermal_trace_idx_dev, thermal_trace_q_host, thermal_trace_q_dev, &
+	                    thermal_trace_kpwi_mismatch, thermal_trace_kqp_mismatch, thermal_trace_worst_k, thermal_trace_worst_n, &
+	                    thermal_trace_worst_host_base, thermal_trace_worst_dev_base, thermal_trace_worst_host_q, thermal_trace_worst_dev_q, &
+	                    thermal_trace_worst_q, &
+	                    thermal_rkak_contrib_trace_target_iter, thermal_rkak_contrib_trace_target_it, thermal_rkak_contrib_trace_target_ib, &
                     thermal_contrib_stride, thermal_contrib_worst_flat, thermal_contrib_worst_n1, thermal_contrib_worst_n2, &
                     thermal_contrib_trace_len, thermal_contrib_row, thermal_contrib_summary, thermal_contrib_worst_k, &
                     block_hfb_shadow_ibro, block_hfb_shadow_info, block_qp_norm_bridge_info, &
@@ -3226,7 +3228,8 @@ Contains
     large_device_qp_device_rkak_enabled = .False.
     large_metadata_batch_enabled = .False.
 	    device_build_blocks = 0
-    al_ref_hfb = zero
+	    al_ref_hfb = zero
+	    thermal_device_ft_lambda = zero
     gpu_sum_pn = zero
     gpu_emin = zero
     gpu_alnorm = zero
@@ -7221,7 +7224,7 @@ Contains
 	                Call Flush(6)
 	             End If
 	          Else
-	             Call ALambda(al,it,kl)
+	             Call ALambda(al,it,kl,thermal_device_ft_lambda)
 	          End If
 	          If(hfbdiag_trace_enabled_local) Then
 	             Call system_clock(trace_diag_end)
@@ -7275,7 +7278,7 @@ Contains
 	                     'sumnz=', sumnz(it), 'ala_before=', ala(it), 'al_in=', al
 	                Call Flush(6)
 	             End If
-	             Call ALambda(al,it,kl)
+		             Call ALambda(al,it,kl,thermal_device_ft_lambda)
 	             If(block_hfbdiag_wel_qp_bridge_trace .And. ((iiter <= 2) .Or. read_wel_broyden_trace_in_range(iiter))) Then
 	                Write(*,'(a,9(a,i0,1x),8(a,l1,1x),9(a,es24.16,1x))') '[BLOCK_SELECTED_SCALAR_ALAMBDA_REFINE]', &
 	                     'stage=', 1, 'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ibiblo, &
@@ -7614,8 +7617,34 @@ Contains
        End If
 
        If (thermal_device_ft_active) Then
-          Call gpu_compute_thermal_ft_from_metadata(Int(kl, C_Int), Real(al_ref_hfb, C_Double), Real(al, C_Double), &
+          Call gpu_compute_thermal_ft_from_metadata(Int(kl, C_Int), Real(al_ref_hfb, C_Double), Real(thermal_device_ft_lambda, C_Double), &
                Real(temper, C_Double), d_qp_pn_active, d_qp_eval_active, d_fT_shadow)
+          thermal_device_ft_trace_active = thermal_device_ft_trace_is_enabled() .And. (kl > 0)
+          If (thermal_device_ft_trace_active) Then
+             thermal_trace_n = Min(kl, Int(Size(f_T), ipr))
+             If (thermal_trace_n > 0) Then
+                Allocate(qp_mirror_ft(thermal_trace_n))
+                Call gpu_transfer_audit_begin(audit_t0)
+                Call gpu_get_matrix_d2h(Int(thermal_trace_n, C_Int), 1_C_Int, d_fT_shadow, qp_mirror_ft)
+                Call gpu_transfer_audit_end('hfb431.device_ft_trace.fT', 'D2H', Int(thermal_trace_n, i8) * 8_i8, audit_t0)
+                thermal_trace_max_ft = zero
+                thermal_trace_worst_q = 1
+                Do thermal_trace_k = 1, thermal_trace_n
+                   thermal_trace_delta = Abs(f_T(thermal_trace_k) - qp_mirror_ft(thermal_trace_k))
+                   If (thermal_trace_delta > thermal_trace_max_ft) Then
+                      thermal_trace_max_ft = thermal_trace_delta
+                      thermal_trace_worst_q = thermal_trace_k
+                   End If
+                End Do
+                Write(*,'(a,5(a,i0,1x),7(a,es23.15,1x))') '[HFB431_THERMAL_DEVICE_FT_TRACE]', &
+                     ' iter=', iiter, ' it=', it, ' inner=', inner(it), ' kl=', kl, &
+                     ' worst_q=', thermal_trace_worst_q, ' max_dfT=', thermal_trace_max_ft, &
+                     ' host_ft=', f_T(thermal_trace_worst_q), ' device_ft=', qp_mirror_ft(thermal_trace_worst_q), &
+                     ' al_ref=', al_ref_hfb, ' al_ft=', thermal_device_ft_lambda, ' al_final=', al, ' temper=', temper
+                Call Flush(6)
+                Deallocate(qp_mirror_ft)
+             End If
+          End If
        End If
 
        If (shadow_ready .And. shadow_nd > 0 .And. shadow_kdib > 0) Then
@@ -8746,7 +8775,7 @@ Contains
   !> This routine determines the Fermi energy based on the value of the particle
   !> number and the current density matrix.
   !=======================================================================
-  Subroutine ALambda(al,it,kl)
+  Subroutine ALambda(al,it,kl,al_fT_out)
     Use UNEDF, Only : CpV0
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use HFBTHO, Only : switch_on_temperature,temper,fn_T,fp_T,skyrme,tz,drhfb,erhfb,blok1k2d,do_print,iter_fail,ierror_flag,ierror_info
@@ -8754,12 +8783,15 @@ Contains
     Integer(ipr), Intent(In) :: it !< - Type of particle: 1 neutrons, 2 protons
     Integer(ipr), Intent(In) :: kl !< - Size of the current K-block
     Real(pr), Intent(Inout) :: al !< - Value of the FErmi energy
+    Real(pr), Intent(Out), Optional :: al_fT_out !< Lambda used for the stored thermal occupations
 
     Integer(ipr) :: i,k,icze,lit,ntz,iw
     Real(pr), Save :: fm7=1.0e-7_pr,fm10=1.0e-10_pr
     Real(pr) :: vh,xinf,xsup,esup,ez,dez,dfz,dvh,y,a,b,einf,absez,sn,scale,ys,dels,smetric
     Real(pr) :: fT,dfT
     Real(pr), Pointer :: f_T(:)
+
+    If(Present(al_fT_out)) al_fT_out = al
 
     !-------------------------------------------------
     ! Fermi-Dirac occupations
@@ -8792,6 +8824,7 @@ Contains
     !-------------------------------------------------
     xinf=-1000.0_pr; xsup=1000.0_pr; esup=one; icze=0
     Do lit=1,500
+       If(Present(al_fT_out)) al_fT_out = al
        sn=zero;dez=zero;dfz=zero
        Do i=1,kl
           If((.Not. IEEE_IS_FINITE(al)) .Or. (.Not. IEEE_IS_FINITE(erhfb(i))) .Or. (.Not. IEEE_IS_FINITE(drhfb(i)))) Then

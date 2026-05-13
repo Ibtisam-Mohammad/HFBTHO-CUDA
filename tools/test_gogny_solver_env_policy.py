@@ -458,6 +458,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )
         self.assertIn("thermal_device_ft_is_enabled()", solver)
         self.assertIn("gpu_compute_thermal_ft_from_metadata", solver)
+        ft_trace_body = utilities.split("Subroutine init_thermal_device_ft_trace()", 1)[1].split(
+            "End Subroutine init_thermal_device_ft_trace", 1
+        )[0]
+        self.assertIn("thermal_device_ft_trace_enabled = .False.", ft_trace_body)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_THERMAL_DEVICE_FT_TRACE', thermal_device_ft_trace_enabled)",
+            ft_trace_body,
+        )
+        self.assertIn("thermal_device_ft_trace_is_enabled()", solver)
+        self.assertIn("HFB431_THERMAL_DEVICE_FT_TRACE", solver)
+        self.assertIn("Subroutine ALambda(al,it,kl,al_fT_out)", solver)
+        self.assertIn("If(Present(al_fT_out)) al_fT_out = al", solver)
+        self.assertIn("thermal_device_ft_lambda", solver)
+        self.assertIn("Real(thermal_device_ft_lambda, C_Double)", solver)
         self.assertIn("((.Not. switch_on_temperature) .Or. thermal_hfbdiag_gpu_active)", solver)
         self.assertIn("thermal_metadata_only_block = thermal_hfbdiag_gpu_active .And. thermal_rkak_device_build_enabled_local", solver)
         self.assertIn("((.Not. switch_on_temperature) .Or. thermal_metadata_only_block)", solver)
@@ -468,6 +482,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("((.Not. switch_on_temperature) .Or. thermal_gogny_device_residency_active)", solver)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_HFBDIAG_GPU")}
         self.assertIn("validation-opt-in", statuses)
+        trace_statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_DEVICE_FT_TRACE")}
+        self.assertIn("audit-telemetry", trace_statuses)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_DEVICE_FT")}
         self.assertIn("validation-opt-in", statuses)
 

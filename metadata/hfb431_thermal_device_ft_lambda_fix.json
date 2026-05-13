@@ -1,0 +1,117 @@
+{
+  "id": "HFB-431",
+  "title": "Repair guarded thermal device fT reconstruction with CPU ALambda occupation lambda",
+  "date_utc": "2026-05-13",
+  "source_change": "Adds a default-off HFBTHO_THERMAL_DEVICE_FT_TRACE producer-boundary diagnostic and changes the guarded HFBTHO_THERMAL_DEVICE_FT path to reconstruct device f_T with the lambda value used by CPU ALambda when it stored host finite-temperature occupations.",
+  "physics_finding": "CPU ALambda computes and stores f_T for the current trial lambda, then updates al and may return immediately. Therefore the returned final chemical potential is not always the lambda corresponding to the stored f_T vector. HFB-430 used the returned al and shifted the Cr50 T=1.5 printed convergence tail by one row. HFB-431 records the occupation-producing lambda and uses it for device f_T reconstruction.",
+  "default_behavior": "unchanged; HFBTHO_THERMAL_DEVICE_FT and HFBTHO_THERMAL_DEVICE_FT_TRACE remain default-off guarded switches.",
+  "build": {
+    "command": "make USE_GPU=1 hfbtho_gpu -B",
+    "status": "passed",
+    "note": "Forced rebuild used because hfbtho_gpu is tracked and restored binaries can otherwise mask stale sources."
+  },
+  "tests": [
+    {
+      "name": "gogny_solver_env_policy",
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "passed",
+      "tests": 56
+    }
+  ],
+  "validation": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "name": "device-ft-lambda-fix",
+      "output_root": "audit_runs/hfb431_device_ft_lambda_fix_cr50_temp_t15_20260513",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1",
+        "HFBTHO_THERMAL_DEVICE_FT": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.9,
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "rows": "31/31",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.117,
+      "d2h_mib": 0.532,
+      "top_transfers": [
+        "D2H:hfbdiag.pn_eval:0.491MiB/3315x",
+        "H2D:gamdel.brin_cpu_mix:0.041MiB/1x",
+        "D2H:gamdel.brout_no_mixing:0.041MiB/1x"
+      ],
+      "classification": "guarded promotion candidate for the Cr50 T=1.5 finite-temperature D1S no-Coulomb slice; hfbdiag.fT H2D is absent and the HFB-430 one-row tail loss is repaired"
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "name": "device-ft-lambda-fix-trace",
+      "output_root": "audit_runs/hfb431_device_ft_lambda_fix_trace_cr50_temp_t15_20260513",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1",
+        "HFBTHO_THERMAL_DEVICE_FT": "1",
+        "HFBTHO_THERMAL_DEVICE_FT_TRACE": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "31/31",
+      "max_host_device_ft_delta": 1.110223024625157e-16,
+      "trace_records": 60,
+      "trace_transfer": "D2H:hfb431.device_ft_trace.fT:0.073MiB/60x",
+      "classification": "diagnostic only; verifies occupation mismatch collapsed from HFB-430's 1.645e-10 max delta to roundoff"
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "name": "device-ft-lambda-fix-weakpair",
+      "output_root": "audit_runs/hfb431_device_ft_lambda_fix_ca48_weakpair_20260513",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1",
+        "HFBTHO_THERMAL_DEVICE_FT": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 8.8,
+      "energy": -495.609384,
+      "reference_energy": -495.609384,
+      "energy_diff": 0.0,
+      "rows": "34/34",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.117,
+      "d2h_mib": 0.718,
+      "top_transfer": "D2H:hfbdiag.pn_eval:0.677MiB/4573x"
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "name": "device-ft-lambda-fix-high-temperature",
+      "output_root": "audit_runs/hfb431_device_ft_lambda_fix_cr50_temp_t30_20260513",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1",
+        "HFBTHO_THERMAL_DEVICE_FT": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.1,
+      "energy": -515.114182,
+      "reference_energy": -515.114182,
+      "energy_diff": 0.0,
+      "rows": "29/30",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.117,
+      "d2h_mib": 0.469,
+      "default_guard_comparison": {
+        "output_root": "audit_runs/hfb431_t30_default_after_lambda_fix_20260513",
+        "rows": "29/30",
+        "h2d_mib": 0.187,
+        "d2h_mib": 0.469,
+        "removed_transfer": "H2D:hfbdiag.fT:0.070MiB/56x"
+      },
+      "classification": "device fT does not introduce the T=3.0 row boundary; the same row boundary appears with device fT disabled"
+    }
+  ],
+  "remaining_blockers": [
+    "Move thermal ALambda and scalar reductions to device to eliminate packed hfbdiag.pn_eval D2H.",
+    "Classify the pre-existing Cr50 T=3.0 29/30 row-tail boundary in the guarded thermal HFBdiag/rkak path.",
+    "Broaden finite-temperature device-fT validation before enabling HFBTHO_THERMAL_DEVICE_FT by default."
+  ]
+}

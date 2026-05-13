@@ -1793,6 +1793,18 @@ Evidence:
   (`30/31`), so it is not promoted and remains a trajectory-classification
   candidate. With the new env unset, the HFB-429 path remains `31/31`,
   H2D/D2H `0.192/0.532 MiB`.
+- HFB-431 thermal occupation lambda-boundary repair: CPU `ALambda` stores
+  finite-temperature occupations before the final Newton/bisection lambda update
+  that may trigger return, so device `f_T` must use the occupation-producing
+  lambda, not the returned final lambda. The guarded device-`f_T` path now
+  restores Cr50 D1S T=1.5 to `31/31` rows with exact energy `-538.912328`,
+  H2D/D2H `0.117/0.532 MiB`, and no `hfbdiag.fT` H2D label. Direct trace
+  reduces host/device `f_T` mismatch from `1.645e-10` to `1.110e-16`.
+  Broader checks: Ca48 D1S weak-pairing T=0.5 is `34/34`, exact energy
+  `-495.609384`, H2D/D2H `0.117/0.718 MiB`; Cr50 D1S T=3.0 remains exact
+  energy `-515.114182` with `29/30` rows, matching the default guarded thermal
+  HFBdiag path's existing high-temperature row boundary while removing
+  `0.070 MiB/56x` of `hfbdiag.fT` H2D.
 - HFB-427 broader thermal smoke: Cr50 D1S T=3.0, solver-clean, energy
   `-515.114182`, elapsed `7.2 s`, GPU sustained, H2D/D2H `0.187/0.737 MiB`;
   no CPU reference rows were available in the current reference root, so this
@@ -1807,11 +1819,11 @@ strict Cr50 T=1.5 physics. The earlier no-mirror failure was not a fundamental
 finite-temperature physics issue; it was caused by leaving local field/pack and
 Broyden consumers CPU-owned. HFB-429 removes half of the small per-block
 metadata copy launches. HFB-430 shows `f_T` can be reconstructed on device from
-resident metadata and the CPU `ALambda` result, but also proves that this can
-shift the printed convergence tail by one row even when the final energy is
-unchanged. Remaining work is broad finite-temperature validation and replacing
-packed `hfbdiag.pn_eval` plus `hfbdiag.fT` transfers with a trajectory-matched
-device-owned thermal scalar/occupation producer.
+resident metadata, and HFB-431 fixes the CPU `ALambda` lambda-boundary
+semantics so the guarded device-occupation path is row-clean for Cr50 T=1.5 and
+Ca48 weak-pairing T=0.5 while removing `hfbdiag.fT` H2D. Remaining work is
+broad finite-temperature validation and replacing packed `hfbdiag.pn_eval`
+transfers with a device-owned thermal scalar/ALambda producer.
 
 | Transaction | Primary files | What to check |
 |---|---|---|
