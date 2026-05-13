@@ -21,7 +21,7 @@ __device__ int find_ib(int local_idx, int* d_allibro, int nbx) {
 
 __global__ void k_pack_skyrme(
     int nghl, int nbx, int nhhdim, int brout_size, int qhla_stride,
-    int kindhfb, int rk_stride, double ala2n, double ala2p,
+    int parity_flag, int kindhfb, int rk_stride, double ala2n, double ala2p,
     int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
     double* d_QHLA, double* d_FI1R, double* d_FI1Z, double* d_FI2D,
     double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
@@ -58,10 +58,8 @@ __global__ void k_pack_skyrme(
     int ssu2 = (nsb > 0) ? nsb : 0;
     int ssd2 = (nsb < 0) ? -nsb : 0;
 
-    int parity = 1; // Assuming positive parity block check if needed, wait! 
     // In Fortran: LAPLUS = (ib+1)/2 if Parity else ib.
-    // For now we assume Parity=1 (which is typical).
-    int laplus = (ib + 1) / 2;
+    int laplus = (parity_flag != 0) ? (ib + 1) / 2 : ib;
     double xlap = (double)laplus;
     double xlam = xlap - 1.0;
     double xlap2 = xlap * xlap;
@@ -199,7 +197,7 @@ __global__ void k_pack_skyrme(
 
 __global__ void k_trace_pack_skyrme_input(
     int nghl, int nbx, int nhhdim, int qhla_stride, int target_idx_1based,
-    int kindhfb, int rk_stride, double ala2n, double ala2p,
+    int parity_flag, int kindhfb, int rk_stride, double ala2n, double ala2p,
     int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
     double* d_QHLA, double* d_FI1R, double* d_FI1Z, double* d_FI2D,
     double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
@@ -229,7 +227,7 @@ __global__ void k_trace_pack_skyrme_input(
     int ssd1 = (nsa < 0) ? -nsa : 0;
     int ssu2 = (nsb > 0) ? nsb : 0;
     int ssd2 = (nsb < 0) ? -nsb : 0;
-    int laplus = (ib + 1) / 2;
+    int laplus = (parity_flag != 0) ? (ib + 1) / 2 : ib;
     double xlap = (double)laplus;
     double xlam = xlap - 1.0;
     double xlap2 = xlap * xlap;
@@ -418,7 +416,7 @@ extern "C" {
     void gpu_launch_pack_skyrme(
         int nghl, int nbx, int nhhdim, int brout_size, int qhla_stride,
         int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
-        int kindhfb, int rk_stride, double ala2n, double ala2p,
+        int parity_flag, int kindhfb, int rk_stride, double ala2n, double ala2p,
         double* d_QHLA, double* d_FI1R, double* d_FI1Z, double* d_FI2D,
         double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
         double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
@@ -432,7 +430,7 @@ extern "C" {
         int blocks = (nhhdim + threads - 1) / threads;
         k_pack_skyrme<<<blocks, threads>>>(
             nghl, nbx, nhhdim, brout_size, qhla_stride,
-            kindhfb, rk_stride, ala2n, ala2p,
+            parity_flag, kindhfb, rk_stride, ala2n, ala2p,
             d_id, d_ia, d_ns, d_allibro, d_y,
             d_QHLA, d_FI1R, d_FI1Z, d_FI2D,
             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp,
@@ -449,7 +447,7 @@ extern "C" {
     void gpu_trace_pack_skyrme_input(
         int nghl, int nbx, int nhhdim, int qhla_stride, int target_idx_1based,
         int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
-        int kindhfb, int rk_stride, double ala2n, double ala2p,
+        int parity_flag, int kindhfb, int rk_stride, double ala2n, double ala2p,
         double* d_QHLA, double* d_FI1R, double* d_FI1Z, double* d_FI2D,
         double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
         double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
@@ -464,7 +462,7 @@ extern "C" {
         cudaMemset(d_out, 0, 64 * sizeof(double));
         k_trace_pack_skyrme_input<<<1, 1>>>(
             nghl, nbx, nhhdim, qhla_stride, target_idx_1based,
-            kindhfb, rk_stride, ala2n, ala2p,
+            parity_flag, kindhfb, rk_stride, ala2n, ala2p,
             d_id, d_ia, d_ns, d_allibro, d_y,
             d_QHLA, d_FI1R, d_FI1Z, d_FI2D,
             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp,

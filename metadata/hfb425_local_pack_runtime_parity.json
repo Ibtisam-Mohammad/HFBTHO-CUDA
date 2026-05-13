@@ -1,0 +1,92 @@
+{
+  "id": "HFB-425",
+  "title": "Thread runtime parity into resident GPU local pack",
+  "date_utc": "2026-05-13",
+  "classification": "Source-level physics-correctness cleanup for the resident Gogny local-pack path",
+  "problem": {
+    "observed_shortcut": "The resident CUDA local-pack and trace kernels used LAPLUS=(ib+1)/2 unconditionally, which matches the CPU loop only when reflection parity is conserved.",
+    "cpu_reference_behavior": "The CPU local-pack path uses LAPLUS=(ib+1)/2 when Parity is true and LAPLUS=ib when Parity is false.",
+    "physics_risk": "The hardcoded parity-conserved formula is not acceptable for a publication-quality GPU port intended to cover arbitrary HFBTHO v4 nuclei and conditions, including future parity-breaking constraints, fission, projection, and related non-reflection-symmetric paths."
+  },
+  "source_changes": [
+    "code/src/hfbtho_gpu_pack_skyrme.cu: k_pack_skyrme and k_trace_pack_skyrme_input now receive parity_flag and compute laplus with the same parity branch as the CPU local-pack loop.",
+    "code/src/hfbtho_gpu_bridge.f90: C bindings for gpu_launch_pack_skyrme and gpu_trace_pack_skyrme_input now include parity_flag.",
+    "code/src/hfbtho_solver.f90: production pack, input trace, and diagnostic shadow-pack calls now pass Merge(1_C_Int, 0_C_Int, Parity).",
+    "code/src/verify_pack_skyrme.cu: stale wrapper declaration/call updated to the current pack signature, including parity, Lipkin-Nogami, spin-current, and rk arguments.",
+    "tools/test_gogny_solver_env_policy.py: resident local-pack policy test now requires parity_flag threading and runtime Parity conversion in addition to the existing Lipkin-Nogami p-h checks."
+  ],
+  "validation": {
+    "build": {
+      "command": "/usr/bin/time -f 'HFB425_GPU_BUILD_WALL_SEC %e' make -C code/src gpu",
+      "wall_sec": 58.71,
+      "executable_sha256": "041bfebc32d935cd7a643765d89829449789f6b254420a92c475a4e18b01cd80",
+      "result": "OK with only known CUDA unused-variable warnings"
+    },
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "result": "55 tests OK"
+      },
+      {
+        "command": "git diff --check",
+        "result": "OK before metadata/roadmap edits"
+      }
+    ],
+    "runtime_controls": [
+      {
+        "case": "cr50_d1s_n08_icou_p2",
+        "mode": "gpu-audit",
+        "command": "python3 tools/gpu_serial_run.py --name hfb425-cr50-icou2-parity-pack-control-ref -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb425_parity_pack_cr50_icou2_ref_20260513 --timeout-sec 600 --sample-interval 1",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 5.6,
+        "energy_diff": 0.0,
+        "rows": "26/26",
+        "rows_physics_diff_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 58.5,
+        "gpu_max_util_pct": 83.0,
+        "gpu_memory_mib": "2883-3260",
+        "transfer_h2d_mib": 0.118,
+        "transfer_d2h_mib": 0.049,
+        "summary": "audit_runs/hfb425_parity_pack_cr50_icou2_ref_20260513/suite_summary.tsv"
+      },
+      {
+        "case": "cr50_d1s_n08_temp_t15",
+        "mode": "gpu-audit",
+        "command": "python3 tools/gpu_serial_run.py --name hfb425-cr50-temp-parity-pack-guard -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --case cr50_d1s_n08_temp_t15 --mode gpu-audit --reference-root audit_runs/hfb11_d1s_temp_cpu_20260430/cpu-gogny --output-root audit_runs/hfb425_parity_pack_cr50_temp_t15_20260513 --timeout-sec 600 --sample-interval 1",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 3.7,
+        "energy_diff": 0.0,
+        "rows": "31/31",
+        "rows_physics_diff_status": 0,
+        "gpu_shape": "bursty",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 13.0,
+        "gpu_max_util_pct": 21.0,
+        "gpu_memory_mib": "2883-3030",
+        "transfer_h2d_mib": 3.912,
+        "transfer_d2h_mib": 1.220,
+        "top_transfer_owners": [
+          "H2D:thermal_rkak.RVU_fT:2.4MiB/60x",
+          "H2D:gamdel.brout_cpu_prefinite:1.2MiB/30x",
+          "D2H:gamdel.brout_cpu_fallback_mix:1.2MiB/29x"
+        ],
+        "summary": "audit_runs/hfb425_parity_pack_cr50_temp_t15_20260513/suite_summary.tsv"
+      }
+    ]
+  },
+  "decision": "Accept as real source-level Gogny GPU porting progress: the resident local-pack path no longer assumes conserved reflection parity. This is not a speedup claim and not an HFB-108 promotion.",
+  "unchanged_boundaries": [
+    "Finite-temperature local pack remains CPU-owned at the existing guard; HFB-409 still rejects direct thermal guard removal.",
+    "The Cr50 D1S icou=-4 near-floor row-tail/source-authority blocker is unchanged.",
+    "No row relaxation, CPU residual substitution, nucleus-specific branch, or stale host mirror ownership was introduced."
+  ],
+  "next_steps": [
+    "Add a dedicated parity-breaking or constraint/fission validation case before promoting any non-reflection-symmetric Gogny path.",
+    "Continue removing finite-temperature gamdel.brout_cpu_prefinite/fallback_mix ownership only by making the full thermal field/pack feedback transaction resident.",
+    "Continue the icou=-4 source-authority repair from device-owned brout/brin/residual evidence, not stale host mirrors."
+  ]
+}

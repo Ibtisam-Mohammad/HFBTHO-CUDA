@@ -13722,7 +13722,7 @@ Contains
             gpu_launch_field_skyrme, gpu_free
        
        Integer(C_Int) :: c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride
-       Integer(C_Int) :: c_kindhfb, c_rk_stride
+       Integer(C_Int) :: c_parity_flag, c_kindhfb, c_rk_stride
        Integer(C_Int) :: pack_trace_target_idx
        Real(C_Double) :: pack_trace_vals(64)
        Real(C_Double) :: c_ala2n, c_ala2p
@@ -13741,6 +13741,7 @@ Contains
        c_nhhdim = Int(nhhdim, C_Int)
        c_brout_size = Int(Size(brout), C_Int)
        c_qhla_stride = Int(Size(QHLA_opt, 1), C_Int)
+       c_parity_flag = Merge(1_C_Int, 0_C_Int, Parity)
        c_kindhfb = Int(kindhfb, C_Int)
        c_rk_stride = Int(Size(rk, 1), C_Int)
        c_ala2n = Real(ala2(1), C_Double)
@@ -13990,7 +13991,7 @@ Contains
           pack_trace_vals(:) = 0.0_C_Double
           Call gpu_trace_pack_skyrme_input(c_nghl, c_nbx, c_nhhdim, c_qhla_stride, pack_trace_target_idx, &
                Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
-               c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
+               c_parity_flag, c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
                d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
                d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
                d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
@@ -14121,7 +14122,7 @@ Contains
        ! gpu_launch_pack_skyrme owns every local packed lane directly on this path.
        Call gpu_launch_pack_skyrme(c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
              Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
-             c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
+             c_parity_flag, c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
              d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
              d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
              d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
@@ -14382,7 +14383,7 @@ Contains
           Use HFBTHO_GPU_State
           Use HFBTHO, Only : Main_State
           Integer(C_Int) :: c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride
-          Integer(C_Int) :: c_kindhfb, c_rk_stride
+          Integer(C_Int) :: c_parity_flag, c_kindhfb, c_rk_stride
           Real(C_Double) :: c_ala2n, c_ala2p
 
           c_nghl = Int(nghl, C_Int)
@@ -14390,6 +14391,7 @@ Contains
           c_nhhdim = Int(nhhdim, C_Int)
           c_brout_size = Int(Size(brout), C_Int)
           c_qhla_stride = Int(Size(QHLA_opt, 1), C_Int)
+          c_parity_flag = Merge(1_C_Int, 0_C_Int, Parity)
           c_kindhfb = Int(kindhfb, C_Int)
           c_rk_stride = Int(Size(rk, 1), C_Int)
           c_ala2n = Real(ala2(1), C_Double)
@@ -14402,7 +14404,7 @@ Contains
           Call gpu_zero_matrix(c_brout_size, 1_C_Int, Main_State%d_brout)
           Call gpu_launch_pack_skyrme(c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
                Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
-               c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
+               c_parity_flag, c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
                d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
                d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
                d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &

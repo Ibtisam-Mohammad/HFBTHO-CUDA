@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 16:18 UTC
+Last updated: 2026-05-13 18:03 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-413 working tree after `c22dc19`
+Current commit: HFB-425 working tree after `eda008f`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1175,6 +1175,23 @@ total H2D drops from `3.914 MiB` to `3.912 MiB` with
 `0.159/0.049 MiB`, sustained). This is transfer-tail cleanup only; the dominant
 thermal CPU fallback owners remain.
 
+HFB-425 removes a real source-level shortcut in the resident local-pack path.
+The CUDA pack and trace kernels hardcoded the CPU parity-conserving formula
+`LAPLUS=(ib+1)/2`, while the CPU local-pack loop uses `LAPLUS=ib` when
+reflection parity is not conserved. The GPU pack/trace wrappers now receive
+the runtime `Parity` flag from Fortran and apply the same branch as the CPU
+loop in both production and diagnostic shadow-pack paths. A fresh GPU build
+passed in `58.71 s` with executable sha256
+`041bfebc32d935cd7a643765d89829449789f6b254420a92c475a4e18b01cd80`;
+solver-env policy tests pass (`55` tests). Cr50 D1S `icou=2` remains
+strict-row clean (`5.6 s`, `26/26`, energy diff `0`, `0.118/0.049 MiB`,
+sustained). Cr50 D1S finite-temperature `T=1.5 MeV` remains strict-row clean
+under the existing CPU-owned thermal boundary (`3.7 s`, `31/31`, energy diff
+`0`, `3.912/1.220 MiB`, bursty). This is accepted as publication-quality
+methodology cleanup: it removes an implicit parity-conserved assumption before
+future constraints/fission/parity-breaking capability work, but it does not
+promote thermal local pack or repair HFB-108.
+
 Immediate next milestone:
 
 - Remove the remaining finite-temperature transfer owners after HFB-408:
@@ -1445,6 +1462,12 @@ Immediate next milestone:
   lane-completion events before the required `devInfo` D2H copy.
 - [x] HFB-417: remove dead `gamdel_gogny()` debug counter state and the
   unconditional unused integer D2H copy after the GPU Gogny kernel.
+- [x] HFB-418: close the resident local-pack Lipkin-Nogami p-h term gap under
+  existing source guards.
+- [x] HFB-419: trim finite-temperature fallback brout seed upload to packed HFB
+  lanes only.
+- [x] HFB-425: thread runtime `Parity` into resident GPU local-pack production,
+  trace, and shadow-pack paths instead of assuming conserved reflection parity.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [ ] Remove finite-temperature `gamdel.brout_cpu_prefinite/mix` transfer

@@ -8,13 +8,17 @@
 extern "C" {
     // The kernel wrapper we will implement in hfbtho_gpu_kernels.cu
     void gpu_launch_pack_skyrme(
-        int nghl, int nbx, int nhhdim, int brout_size,
+        int nghl, int nbx, int nhhdim, int brout_size, int qhla_stride,
         int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
+        int parity_flag, int kindhfb, int rk_stride, double ala2n, double ala2p,
         double* d_QHLA, double* d_FI1R, double* d_FI1Z, double* d_FI2D,
         double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
         double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
         double* d_vdn, double* d_vdp, double* d_vsn, double* d_vsp,
         double* d_vhbn, double* d_vhbp,
+        double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
+        double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp,
+        double* d_rk,
         double* d_brout
     );
 }
@@ -122,10 +126,13 @@ int main() {
 
     // Launch Pack Kernel
     gpu_launch_pack_skyrme(
-        nghl, nbx, nhhdim, brout_size,
+        nghl, nbx, nhhdim, brout_size, ntx,
         d_id, d_ia, d_ns, d_allibro, d_y_opt,
+        1, 0, 0, 0.0, 0.0,
         d_QHLA, d_FI1R, d_FI1Z, d_FI2D,
         d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
+        nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+        nullptr,
         d_brout
     );
 

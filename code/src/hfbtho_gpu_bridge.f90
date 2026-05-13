@@ -271,14 +271,14 @@ Module HFBTHO_GPU
         End Subroutine gpu_launch_field_skyrme_with_device_coulomb_zero_hartree
 
         Subroutine gpu_launch_pack_skyrme(nghl, nbx, nhhdim, brout_size, qhla_stride, d_id, d_ia, d_ns, d_allibro, d_y, &
-             kindhfb, rk_stride, ala2n, ala2p, &
+             parity_flag, kindhfb, rk_stride, ala2n, ala2p, &
              d_QHLA, d_FI1R, d_FI1Z, d_FI2D, &
              d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
              d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
              d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp, &
              d_rk, d_brout) Bind(C, Name="gpu_launch_pack_skyrme")
              Use Iso_C_Binding
-             Integer(C_Int), Value :: nghl, nbx, nhhdim, brout_size, qhla_stride, kindhfb, rk_stride
+             Integer(C_Int), Value :: nghl, nbx, nhhdim, brout_size, qhla_stride, parity_flag, kindhfb, rk_stride
              Real(C_Double), Value :: ala2n, ala2p
              Type(C_Ptr), Value :: d_id, d_ia, d_ns, d_allibro, d_y
              Type(C_Ptr), Value :: d_QHLA, d_FI1R, d_FI1Z, d_FI2D
@@ -289,14 +289,14 @@ Module HFBTHO_GPU
         End Subroutine gpu_launch_pack_skyrme
 
         Subroutine gpu_trace_pack_skyrme_input(nghl, nbx, nhhdim, qhla_stride, target_idx, d_id, d_ia, d_ns, d_allibro, d_y, &
-             kindhfb, rk_stride, ala2n, ala2p, &
+             parity_flag, kindhfb, rk_stride, ala2n, ala2p, &
              d_QHLA, d_FI1R, d_FI1Z, d_FI2D, &
              d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp, &
              d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp, &
              d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp, &
              d_rk, out_vals) Bind(C, Name="gpu_trace_pack_skyrme_input")
              Use Iso_C_Binding
-             Integer(C_Int), Value :: nghl, nbx, nhhdim, qhla_stride, target_idx, kindhfb, rk_stride
+             Integer(C_Int), Value :: nghl, nbx, nhhdim, qhla_stride, target_idx, parity_flag, kindhfb, rk_stride
              Real(C_Double), Value :: ala2n, ala2p
              Type(C_Ptr), Value :: d_id, d_ia, d_ns, d_allibro, d_y
              Type(C_Ptr), Value :: d_QHLA, d_FI1R, d_FI1Z, d_FI2D
