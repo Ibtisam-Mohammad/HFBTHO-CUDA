@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-369",
+  "updated_utc": "2026-05-13T03:12:00Z",
+  "classification": "HFB-369 adds QP anchor/eigengap telemetry and rejects QP sign/phase canonicalization as the Cr50 D1S icou=-4 publication blocker. The current-source HFB-368 per-K density deltas reproduce at roundoff scale, while strict rows and repeated density D2H remain unresolved.",
+  "source_change": {
+    "summary": "Extends the existing default-off [GOGNY_QP_TRAJECTORY_COL] CPU and device-resident traces with anchor_kind, anchor_local, anchor_sign, anchor_value, anchor_abs, gap_prev, and gap_next. The GPU path reads adjacent eigengaps from resident d_qp_eval instead of stale host eigenvalue arrays.",
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "code/src/hfbtho_densit_gpu.f90",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "env_policy_status": "audit telemetry only via existing HFBTHO_GOGNY_QP_TRAJECTORY_TRACE and HFBTHO_GOGNY_QP_TRAJECTORY_FULL gates",
+    "promotion_status": "diagnostic-only"
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'HFB369_REBUILD_WALL_SEC %e' make -C code/src USE_GPU=1 hfbtho_gpu -B",
+    "wall_sec": 60.19,
+    "executable_sha256": "69cac459cdfdba8bfe665a07f365939c9acb55868297155f5fcc1eb9e4f5de14",
+    "pinned_executable": "audit_runs/hfb369_pinned_bin_20260513/hfbtho_gpu",
+    "build_warnings": "known CUDA unused-variable warnings only"
+  },
+  "validation": {
+    "solver_env_policy_tests": "passed: python3 tools/test_gogny_solver_env_policy.py, 27 tests",
+    "diff_check": "passed: git diff --check",
+    "fatal_cuda_cusolver_nan_gpuwarn_scan": "clean for CPU and GPU run.log/stderr.log/hfbtho.out",
+    "observable_compare": "python3 tools/compare_thoout_observables.py reports overall_max_abs_diff_vs_cpu=1.000e-06; final energy, finite-range components, Coulomb components, particle numbers, radii, and pairing energy match at printed precision or better."
+  },
+  "focused_run": {
+    "case": "cr50_d1s_n08_icou_m4",
+    "manifest": "tools/gogny_truth_set_broad_matrix_manifest.json",
+    "idx": 1661,
+    "ihli": 85,
+    "iteration": 25,
+    "block_limit": 4,
+    "cpu_output_root": "audit_runs/hfb369_cpu_anchor_icoum4_idx1661_20260513",
+    "gpu_output_root": "audit_runs/hfb369_gpu_anchor_icoum4_idx1661_20260513",
+    "cpu_elapsed_sec": 5.2,
+    "gpu_elapsed_sec": 11.5,
+    "solver_status": "ended_without_errors",
+    "rows": "cpu 45/0 no_reference, gpu 42/45 row_status=1",
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.174,
+    "d2h_mib": 11.433,
+    "top_transfer_family": "repeated density mirrors: densit.ro/tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir each 42 calls and about 1.025 MiB"
+  },
+  "trace_result": {
+    "matched_neutron_qp_records": 81,
+    "same_anchor_kind_and_local": 81,
+    "same_anchor_sign_flips": 41,
+    "changed_anchor_locations": 0,
+    "max_qp_norm_delta": 5.129230373768223e-14,
+    "max_qp_eval_delta": 1.6342482922482304e-12,
+    "max_qp_gap_delta": 1.2505552149377763e-12,
+    "focus_columns": [
+      {
+        "block": 2,
+        "k": 26,
+        "anchor": "same V local 10, sign flipped",
+        "delta_raw_ro": 6.444497713253838e-16,
+        "delta_raw_tau": 1.1102230246251565e-16
+      },
+      {
+        "block": 2,
+        "k": 33,
+        "anchor": "same U local 6, sign flipped",
+        "delta_raw_ro": -6.691695808580533e-16,
+        "delta_raw_dro": 5.54460991009087e-16
+      },
+      {
+        "block": 2,
+        "k": 34,
+        "anchor": "same V local 2, sign flipped",
+        "delta_raw_ro": -9.610368056911511e-16,
+        "delta_raw_dro": 1.0373646386341306e-15
+      },
+      {
+        "block": 4,
+        "k": 66,
+        "anchor": "same V local 3, same sign",
+        "delta_raw_ro": 3.859759734048396e-16,
+        "delta_raw_tau": -1.7520707107365752e-16
+      }
+    ],
+    "block_raw_density_delta_sums": {
+      "block_1_sum_delta_raw_ro": 5.952166324415466e-16,
+      "block_2_sum_delta_raw_ro": 1.6482014199474776e-15,
+      "block_3_sum_delta_raw_ro": 3.7649761749450533e-16,
+      "block_4_sum_delta_raw_ro": 3.4066568204017895e-16
+    }
+  },
+  "rejected_hypothesis": {
+    "hypothesis": "The HFB-368 blocker is caused by wrong resident QP phase/sign or eigengap/order at neutron block 2 columns 33/34/26 and block 4 column 66.",
+    "result": "Rejected. QP anchor locations are identical across all 81 traced neutron records, sign flips are global column phase changes, norms/eigenvalues/gaps match to roundoff-to-1e-12 scale, and per-K density contribution deltas are roundoff scale in the fresh current-source rerun.",
+    "publication_implication": "Do not implement a QP sign/phase canonicalization repair as a physics fix for HFB-108. It may reduce trace noise but would not address strict-row rejection or density mirror traffic."
+  },
+  "next_action": {
+    "correctness": "Return to the compact fixed-point row-tail owner: residual/brout/brin trajectory and near-floor max-lane determinism, with repeat-controlled evidence rather than heavy perturbing traces.",
+    "performance": "Start a separate density-output boundary slice that removes or gates repeated hot-loop densit.* D2H mirrors for non-debug GPU runs while preserving final-reporting observables."
+  }
+}

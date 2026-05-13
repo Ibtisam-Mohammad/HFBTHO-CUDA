@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-368",
-  "updated_utc": "2026-05-13T02:53:00Z",
+  "latest_issue": "HFB-369",
+  "updated_utc": "2026-05-13T03:12:00Z",
+  "latest_hfb369_evidence": {
+    "metadata": "metadata/hfb369_qp_anchor_gap_trace.json",
+    "classification": "HFB-369 adds QP anchor/eigengap telemetry and rejects QP sign/phase canonicalization as the Cr50 D1S icou=-4 publication blocker. The current-source HFB-368 per-K density deltas reproduce at roundoff scale, while strict rows and repeated density D2H remain unresolved.",
+    "summary": "HFB-369 extends the existing default-off [GOGNY_QP_TRAJECTORY_COL] CPU/device-resident traces with anchor_kind, anchor_local, anchor_sign, anchor_value, anchor_abs, gap_prev, and gap_next; the GPU trace reads adjacent eigengaps from resident d_qp_eval instead of stale host eigenvalue arrays. A forced rebuild passes in 60.19 s with executable sha256 69cac459cdfdba8bfe665a07f365939c9acb55868297155f5fcc1eb9e4f5de14 and only known CUDA unused-variable warnings. Solver-env policy tests pass (27 tests), and git diff --check passes. The focused Cr50 D1S icou=-4 idx1661/ihli85 iteration-25 run is solver-clean: CPU elapsed 5.2 s, GPU elapsed 11.5 s, GPU sustained, H2D/D2H 0.174/11.433 MiB. Final observables/components remain clean to overall max diff 1.000e-06, but strict rows remain rejected (GPU 42/45). Fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean. The trace captures 81 matched neutron QP records; all 81 have the same anchor kind/local index, 41 are harmless global sign flips, max QP norm delta is 5.13e-14, max eigengap delta is 1.25e-12, and max eigenvalue delta is 1.63e-12. The fresh current-source per-K density contribution rerun has block raw_ro deltas only at roundoff scale: block1 5.95e-16, block2 1.65e-15, block3 3.76e-16, block4 3.41e-16. Therefore QP phase/sign canonicalization is rejected as a physics repair for HFB-108; next work should separate the remaining strict row-tail owner from the repeated density D2H mirror performance boundary."
+  },
   "latest_hfb368_evidence": {
     "metadata": "metadata/hfb368_density_k_contribution_trace.json",
     "classification": "HFB-368 adds per-K density contribution telemetry and localizes the Cr50 D1S icou=-4 density blocker to specific neutron QP-to-density projected columns in blocks 2 and 4. The next repair target is QP phase/projection trajectory for those columns, not global density reduction, density atomics, metadata, or simple QP norms. HFB-108 remains blocked.",

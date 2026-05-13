@@ -217,6 +217,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("'raw_ro=', TEMP2", solver)
         self.assertIn("'raw_ro=', temp2", densit_gpu)
 
+    def test_hfb369_qp_trajectory_reports_anchor_and_gap(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("'anchor_kind=', qp_trace_anchor_kind", solver)
+        self.assertIn("'anchor_value=', qp_trace_anchor_value", solver)
+        self.assertIn("'gap_prev=', qp_trace_gap_prev", solver)
+        self.assertIn("'anchor_kind=', qp_trace_anchor_kind", densit_gpu)
+        self.assertIn("'anchor_value=', qp_trace_anchor_value", densit_gpu)
+        self.assertIn("'gap_prev=', qp_trace_gap_prev", densit_gpu)
+
     def test_hfb347_stop_trace_is_even_even_audit_only(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB347_STOP_TRACE", solver)

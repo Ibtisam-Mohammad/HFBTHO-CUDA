@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 02:53 UTC
+Last updated: 2026-05-13 03:12 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-368 working tree after `24ed7f2`
+Current commit: HFB-369 working tree after `550f588`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -272,10 +272,23 @@ density contribution records. The raw-density delta is concentrated in block
 Top projected contributors are block `2`, `k=33` (`delta_raw_ro=-2.26e-13`),
 block `2`, `k=34` (`+2.19e-13`), block `2`, `k=26` (`+8.85e-14`, with
 `delta_raw_tau=+3.02e-13`), and block `4`, `k=66` (`+1.26e-13`, with
-`delta_raw_tau=+2.05e-13`). The active repair target is now QP
-phase/projection trajectory for these columns before `densit()`, not density
-reduction, density atomics, metadata, simple QP norms, or CPU density
-substitution.
+`delta_raw_tau=+2.05e-13`). This made QP phase/projection the next hypothesis,
+not a repair claim.
+
+HFB-369 adds QP anchor/eigengap fields to the same default-off trajectory trace
+and reruns the exact Cr50 D1S `icou=-4`, `idx1661/ihli85`, iteration-25
+localization. The corrected GPU trace reads adjacent gaps from resident
+`d_qp_eval`, not stale host `REqp*` arrays. Current-source evidence rejects QP
+sign/phase canonicalization as the HFB-108 repair: all `81` neutron columns have
+the same anchor kind/local index, `41` are only global sign flips, max QP norm
+delta is `5.13e-14`, max eigenvalue delta is `1.63e-12`, and max eigengap delta
+is `1.25e-12`. The fresh per-K density contribution deltas are roundoff-scale:
+block `1` `5.95e-16`, block `2` `1.65e-15`, block `3` `3.76e-16`, and block
+`4` `3.41e-16`. The run remains solver-clean/final-component-clean but
+strict-row rejected (`42/45`) and dominated by repeated density mirror D2H
+(`11.433 MiB`, with each density family copied `42` times). Therefore the next
+work is not QP canonicalization; it is the fixed-point row-tail owner plus a
+separate density-output boundary performance slice.
 
 Immediate next milestone:
 
@@ -310,10 +323,14 @@ Immediate next milestone:
   and `4` at `ihli=85`, rank the columns by raw density contribution delta, and
   only then decide whether the repair belongs in QP sign/phase canonicalization,
   HFBdiag trajectory, or density projection arithmetic.
-- HFB-368 ranks the projected per-K density contributors. Next target: trace
-  HFBdiag publication/selection for neutron block `2` columns `33/34/26` and
-  block `4` column `66`, then decide whether a device QP sign/phase
-  canonicalization repair is valid without CPU density substitution.
+- HFB-368 ranks the projected per-K density contributors.
+- HFB-369 rejects QP sign/phase/eigengap ownership for those columns in a fresh
+  current-source run. Do not implement QP canonicalization as a physics repair
+  for HFB-108.
+- Next target: split the remaining work into two non-conflicting slices:
+  repeat-controlled fixed-point row-tail ownership for correctness, and removal
+  of repeated hot-loop `densit.*` D2H mirrors for performance/residency without
+  changing final-reporting observables.
 - Simple Broyden compatibility toggles are not sufficient: DSYTRF-only,
   CPU-normalization plus DSYTRF, and full CPU-compatible Broyden numerics all
   remain strict-row rejected. Do not promote those debug bridges as residency

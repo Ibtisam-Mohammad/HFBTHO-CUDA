@@ -10572,8 +10572,12 @@ Contains
     Integer(ipr) :: qp_trace_block_limit, qp_trace_ib, qp_trace_nd, qp_trace_k1, qp_trace_k2
     Integer(ipr) :: qp_trace_kmid, qp_trace_k, qp_trace_kpwi, qp_trace_kqp, qp_trace_local_k
     Integer(ipr) :: qp_trace_start_idx, qp_trace_end_idx, qp_trace_nvals
+    Integer(ipr) :: qp_trace_i, qp_trace_anchor_kind, qp_trace_anchor_local, qp_trace_anchor_sign
+    Integer(ipr) :: qp_trace_prev_kqp, qp_trace_next_kqp
     Real(pr) :: qp_trace_v_sum, qp_trace_u_sum, qp_trace_v_abs, qp_trace_u_abs
     Real(pr) :: qp_trace_v_sq, qp_trace_u_sq, qp_trace_eval
+    Real(pr) :: qp_trace_anchor_abs, qp_trace_anchor_value, qp_trace_candidate
+    Real(pr) :: qp_trace_eval_prev, qp_trace_eval_next, qp_trace_gap_prev, qp_trace_gap_next
     Real(pr), Dimension(2) :: block_density_raw_ro, block_density_raw_tau, block_density_raw_dro
     Real(pr), Dimension(2) :: block_density_raw_dj, block_density_raw_aka
     Real(pr), Dimension(2) :: block_density_raw_nablar, block_density_raw_nablaz
@@ -10759,6 +10763,38 @@ Contains
                    Else
                       qp_trace_eval = zero
                    End If
+                   qp_trace_anchor_abs = zero
+                   qp_trace_anchor_value = zero
+                   qp_trace_anchor_kind = 0
+                   qp_trace_anchor_local = 0
+                   Do qp_trace_i = 1, qp_trace_nd
+                      qp_trace_candidate = RVqpN(qp_trace_kpwi + qp_trace_i)
+                      If(Abs(qp_trace_candidate) > qp_trace_anchor_abs) Then
+                         qp_trace_anchor_abs = Abs(qp_trace_candidate)
+                         qp_trace_anchor_value = qp_trace_candidate
+                         qp_trace_anchor_kind = 1
+                         qp_trace_anchor_local = qp_trace_i
+                      End If
+                      qp_trace_candidate = RUqpN(qp_trace_kpwi + qp_trace_i)
+                      If(Abs(qp_trace_candidate) > qp_trace_anchor_abs) Then
+                         qp_trace_anchor_abs = Abs(qp_trace_candidate)
+                         qp_trace_anchor_value = qp_trace_candidate
+                         qp_trace_anchor_kind = 2
+                         qp_trace_anchor_local = qp_trace_i
+                      End If
+                   End Do
+                   qp_trace_eval_prev = zero
+                   qp_trace_eval_next = zero
+                   If(qp_trace_k > qp_trace_k1 .And. qp_trace_k - 1 <= Size(KqpN)) Then
+                      qp_trace_prev_kqp = KqpN(qp_trace_k - 1)
+                      If(qp_trace_prev_kqp >= 1 .And. qp_trace_prev_kqp <= Size(REqpN)) &
+                           qp_trace_eval_prev = REqpN(qp_trace_prev_kqp)
+                   End If
+                   If(qp_trace_k < qp_trace_k2 .And. qp_trace_k + 1 <= Size(KqpN)) Then
+                      qp_trace_next_kqp = KqpN(qp_trace_k + 1)
+                      If(qp_trace_next_kqp >= 1 .And. qp_trace_next_kqp <= Size(REqpN)) &
+                           qp_trace_eval_next = REqpN(qp_trace_next_kqp)
+                   End If
                 Else
                    If(qp_trace_k < 1 .Or. qp_trace_k > Size(KpwiP) .Or. qp_trace_k > Size(KqpP)) Cycle
                    qp_trace_kpwi = KpwiP(qp_trace_k)
@@ -10780,10 +10816,47 @@ Contains
                    Else
                       qp_trace_eval = zero
                    End If
+                   qp_trace_anchor_abs = zero
+                   qp_trace_anchor_value = zero
+                   qp_trace_anchor_kind = 0
+                   qp_trace_anchor_local = 0
+                   Do qp_trace_i = 1, qp_trace_nd
+                      qp_trace_candidate = RVqpP(qp_trace_kpwi + qp_trace_i)
+                      If(Abs(qp_trace_candidate) > qp_trace_anchor_abs) Then
+                         qp_trace_anchor_abs = Abs(qp_trace_candidate)
+                         qp_trace_anchor_value = qp_trace_candidate
+                         qp_trace_anchor_kind = 1
+                         qp_trace_anchor_local = qp_trace_i
+                      End If
+                      qp_trace_candidate = RUqpP(qp_trace_kpwi + qp_trace_i)
+                      If(Abs(qp_trace_candidate) > qp_trace_anchor_abs) Then
+                         qp_trace_anchor_abs = Abs(qp_trace_candidate)
+                         qp_trace_anchor_value = qp_trace_candidate
+                         qp_trace_anchor_kind = 2
+                         qp_trace_anchor_local = qp_trace_i
+                      End If
+                   End Do
+                   qp_trace_eval_prev = zero
+                   qp_trace_eval_next = zero
+                   If(qp_trace_k > qp_trace_k1 .And. qp_trace_k - 1 <= Size(KqpP)) Then
+                      qp_trace_prev_kqp = KqpP(qp_trace_k - 1)
+                      If(qp_trace_prev_kqp >= 1 .And. qp_trace_prev_kqp <= Size(REqpP)) &
+                           qp_trace_eval_prev = REqpP(qp_trace_prev_kqp)
+                   End If
+                   If(qp_trace_k < qp_trace_k2 .And. qp_trace_k + 1 <= Size(KqpP)) Then
+                      qp_trace_next_kqp = KqpP(qp_trace_k + 1)
+                      If(qp_trace_next_kqp >= 1 .And. qp_trace_next_kqp <= Size(REqpP)) &
+                           qp_trace_eval_next = REqpP(qp_trace_next_kqp)
+                   End If
                 End If
+                qp_trace_anchor_sign = Merge(1_ipr, -1_ipr, qp_trace_anchor_value >= zero)
+                qp_trace_gap_prev = zero
+                qp_trace_gap_next = zero
+                If(qp_trace_eval_prev /= zero) qp_trace_gap_prev = qp_trace_eval - qp_trace_eval_prev
+                If(qp_trace_eval_next /= zero) qp_trace_gap_next = qp_trace_eval_next - qp_trace_eval
                 qp_trace_local_k = qp_trace_k - qp_trace_k1 + 1
                 qp_trace_nvals = qp_trace_end_idx - qp_trace_start_idx + 1
-                Write(*,'(a,1x,a,1x,14(a,i0,1x),11(a,es24.16,1x))') '[GOGNY_QP_TRAJECTORY_COL]', &
+                Write(*,'(a,1x,a,1x,17(a,i0,1x),15(a,es24.16,1x))') '[GOGNY_QP_TRAJECTORY_COL]', &
                      'source=cpu_host', &
                      'iter=', iiter, 'it=', trace_it, 'ib=', qp_trace_ib, 'k=', qp_trace_k, &
                      'local_k=', qp_trace_local_k, 'nd=', qp_trace_nd, 'nvals=', qp_trace_nvals, &
@@ -10791,11 +10864,15 @@ Contains
                      'keyblo=', keyblo(trace_it), 'state=', blo123d(trace_it), &
                      'selected=', Merge(1_ipr, 0_ipr, bloblo(keyblo(trace_it), trace_it) == qp_trace_ib .And. &
                      qp_trace_local_k == blo123d(trace_it)), &
+                     'anchor_kind=', qp_trace_anchor_kind, 'anchor_local=', qp_trace_anchor_local, &
+                     'anchor_sign=', qp_trace_anchor_sign, &
                      'eval=', qp_trace_eval, 'al_ref=', ala(trace_it), 'sumnz=', Sumnz(trace_it), &
                      'dnfactor=', DNFactor(trace_it), 'tz=', tz(trace_it), &
                      'v_sum=', qp_trace_v_sum, 'u_sum=', qp_trace_u_sum, &
                      'v_abs=', qp_trace_v_abs, 'u_abs=', qp_trace_u_abs, &
-                     'v_sq=', qp_trace_v_sq, 'u_sq=', qp_trace_u_sq
+                     'v_sq=', qp_trace_v_sq, 'u_sq=', qp_trace_u_sq, &
+                     'anchor_value=', qp_trace_anchor_value, 'anchor_abs=', qp_trace_anchor_abs, &
+                     'gap_prev=', qp_trace_gap_prev, 'gap_next=', qp_trace_gap_next
              End Do
           End Do
        End Do

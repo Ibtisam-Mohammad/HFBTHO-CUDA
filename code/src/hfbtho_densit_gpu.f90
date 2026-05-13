@@ -77,11 +77,16 @@ Contains
     Integer(ipr) :: qp_trace_block_limit, qp_trace_ib, qp_trace_nd, qp_trace_k1, qp_trace_k2
     Integer(ipr) :: qp_trace_kmid, qp_trace_k, qp_trace_local_k, qp_trace_kpwi, qp_trace_kqp
     Integer(ipr) :: qp_trace_uv_offset
+    Integer(ipr) :: qp_trace_i, qp_trace_anchor_kind, qp_trace_anchor_local, qp_trace_anchor_sign
+    Integer(ipr) :: qp_trace_prev_kqp, qp_trace_next_kqp
     Real(pr), Allocatable :: qp_trace_v(:), qp_trace_u(:)
     Real(pr) :: qp_trace_pn, qp_trace_eval, qp_trace_host_eval
     Real(pr) :: host_density_sums(4)
     Real(pr) :: qp_trace_v_sum, qp_trace_u_sum, qp_trace_v_abs, qp_trace_u_abs
     Real(pr) :: qp_trace_v_sq, qp_trace_u_sq
+    Real(pr) :: qp_trace_anchor_abs, qp_trace_anchor_value, qp_trace_candidate
+    Real(pr) :: qp_trace_eval_prev, qp_trace_eval_next, qp_trace_gap_prev, qp_trace_gap_next
+    Real(pr) :: qp_trace_scalar(1)
 
     success = .False.
     gogny_densit_call_count = gogny_densit_call_count + 1_ipr
@@ -412,11 +417,44 @@ Contains
                    qp_trace_u_abs = Sum(Abs(qp_trace_u))
                    qp_trace_v_sq = Sum(qp_trace_v * qp_trace_v)
                    qp_trace_u_sq = Sum(qp_trace_u * qp_trace_u)
+                   qp_trace_anchor_abs = zero
+                   qp_trace_anchor_value = zero
+                   qp_trace_anchor_kind = 0
+                   qp_trace_anchor_local = 0
+                   Do qp_trace_i = 1, qp_trace_nd
+                      qp_trace_candidate = qp_trace_v(qp_trace_i)
+                      If(Abs(qp_trace_candidate) > qp_trace_anchor_abs) Then
+                         qp_trace_anchor_abs = Abs(qp_trace_candidate)
+                         qp_trace_anchor_value = qp_trace_candidate
+                         qp_trace_anchor_kind = 1
+                         qp_trace_anchor_local = qp_trace_i
+                      End If
+                      qp_trace_candidate = qp_trace_u(qp_trace_i)
+                      If(Abs(qp_trace_candidate) > qp_trace_anchor_abs) Then
+                         qp_trace_anchor_abs = Abs(qp_trace_candidate)
+                         qp_trace_anchor_value = qp_trace_candidate
+                         qp_trace_anchor_kind = 2
+                         qp_trace_anchor_local = qp_trace_i
+                      End If
+                   End Do
+                   qp_trace_anchor_sign = Merge(1_ipr, -1_ipr, qp_trace_anchor_value >= zero)
+                   qp_trace_eval_prev = zero
+                   qp_trace_eval_next = zero
                    If(it == 1) Then
                       If(qp_trace_kqp >= 1 .And. qp_trace_kqp <= Size(REqpN)) Then
                          qp_trace_host_eval = REqpN(qp_trace_kqp)
                       Else
                          qp_trace_host_eval = zero
+                      End If
+                      If(qp_trace_k > qp_trace_k1 .And. qp_trace_k - 1 <= Size(p_Kqp)) Then
+                         qp_trace_prev_kqp = p_Kqp(qp_trace_k - 1)
+                         If(qp_trace_prev_kqp >= 1 .And. qp_trace_prev_kqp <= Size(REqpN)) &
+                              qp_trace_eval_prev = REqpN(qp_trace_prev_kqp)
+                      End If
+                      If(qp_trace_k < qp_trace_k2 .And. qp_trace_k + 1 <= Size(p_Kqp)) Then
+                         qp_trace_next_kqp = p_Kqp(qp_trace_k + 1)
+                         If(qp_trace_next_kqp >= 1 .And. qp_trace_next_kqp <= Size(REqpN)) &
+                              qp_trace_eval_next = REqpN(qp_trace_next_kqp)
                       End If
                    Else
                       If(qp_trace_kqp >= 1 .And. qp_trace_kqp <= Size(REqpP)) Then
@@ -424,8 +462,34 @@ Contains
                       Else
                          qp_trace_host_eval = zero
                       End If
+                      If(qp_trace_k > qp_trace_k1 .And. qp_trace_k - 1 <= Size(p_Kqp)) Then
+                         qp_trace_prev_kqp = p_Kqp(qp_trace_k - 1)
+                         If(qp_trace_prev_kqp >= 1 .And. qp_trace_prev_kqp <= Size(REqpP)) &
+                              qp_trace_eval_prev = REqpP(qp_trace_prev_kqp)
+                      End If
+                      If(qp_trace_k < qp_trace_k2 .And. qp_trace_k + 1 <= Size(p_Kqp)) Then
+                         qp_trace_next_kqp = p_Kqp(qp_trace_k + 1)
+                         If(qp_trace_next_kqp >= 1 .And. qp_trace_next_kqp <= Size(REqpP)) &
+                              qp_trace_eval_next = REqpP(qp_trace_next_kqp)
+                      End If
                    End If
-                   Write(*,'(a,1x,a,1x,14(a,i0,1x),13(a,es24.16,1x),3(a,l1,1x))') &
+                   If(qp_trace_local_k > 1) Then
+                      Call gpu_transfer_audit_begin(audit_t0)
+                      Call gpu_get_vector_segment_d2h(Int(qp_trace_k - 2, C_Int), 1_C_Int, d_qp_eval, qp_trace_scalar)
+                      Call gpu_transfer_audit_end('hfb369.qp_gap_prev', 'D2H', 8_i8, audit_t0)
+                      qp_trace_eval_prev = qp_trace_scalar(1)
+                   End If
+                   If(qp_trace_local_k < qp_trace_k2 - qp_trace_k1 + 1) Then
+                      Call gpu_transfer_audit_begin(audit_t0)
+                      Call gpu_get_vector_segment_d2h(Int(qp_trace_k, C_Int), 1_C_Int, d_qp_eval, qp_trace_scalar)
+                      Call gpu_transfer_audit_end('hfb369.qp_gap_next', 'D2H', 8_i8, audit_t0)
+                      qp_trace_eval_next = qp_trace_scalar(1)
+                   End If
+                   qp_trace_gap_prev = zero
+                   qp_trace_gap_next = zero
+                   If(qp_trace_eval_prev /= zero) qp_trace_gap_prev = qp_trace_eval - qp_trace_eval_prev
+                   If(qp_trace_eval_next /= zero) qp_trace_gap_next = qp_trace_eval_next - qp_trace_eval
+                   Write(*,'(a,1x,a,1x,17(a,i0,1x),17(a,es24.16,1x),3(a,l1,1x))') &
                         '[GOGNY_QP_TRAJECTORY_COL]', 'source=device_resident', &
                         'iter=', iiter, 'densit_call=', gogny_densit_call_count, 'it=', it, &
                         'ib=', qp_trace_ib, 'k=', qp_trace_k, 'local_k=', qp_trace_local_k, &
@@ -434,12 +498,16 @@ Contains
                         'keyblo=', keyblo(it), 'state=', blo123d(it), &
                         'selected=', Merge(1_ipr, 0_ipr, bloblo(keyblo(it), it) == qp_trace_ib .And. &
                         qp_trace_local_k == blo123d(it)), &
+                        'anchor_kind=', qp_trace_anchor_kind, 'anchor_local=', qp_trace_anchor_local, &
+                        'anchor_sign=', qp_trace_anchor_sign, &
                         'host_eval=', qp_trace_host_eval, 'device_eval=', qp_trace_eval, &
                         'device_pn=', qp_trace_pn, 'al_ref=', ala(it), 'sumnz=', Sumnz(it), &
                         'dnfactor=', DNFactor(it), 'tz=', tz(it), &
                         'v_sum=', qp_trace_v_sum, 'u_sum=', qp_trace_u_sum, &
                         'v_abs=', qp_trace_v_abs, 'u_abs=', qp_trace_u_abs, &
                         'v_sq=', qp_trace_v_sq, 'u_sq=', qp_trace_u_sq, &
+                        'anchor_value=', qp_trace_anchor_value, 'anchor_abs=', qp_trace_anchor_abs, &
+                        'gap_prev=', qp_trace_gap_prev, 'gap_next=', qp_trace_gap_next, &
                         'qp_ready=', gpu_state_qp_is_ready(it), &
                         'scalar_metadata_ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
                         'switch_temp=', switch_on_temperature
