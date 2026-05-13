@@ -883,16 +883,18 @@ Contains
        ! 2. Zero Output Arrays on GPU
        If(hfb314_timing_profile_is_enabled()) Call System_Clock(hfb314_t0, hfb314_rate, hfb314_countmax)
        Block
-         Integer(C_Int) :: n_rows, n_cols
+         Integer(C_Int) :: n_rows, n_cols, zrho_sz, safe_nox
          n_rows = Int(Size(gamma_g_dir,1), C_Int)
          n_cols = Int(Size(gamma_g_dir,2), C_Int)
+         safe_nox = Int(Max(nox, 10), C_Int) ! Ensure bound covers access
+         zrho_sz = Int(n_g_all * (nrx+1)**2 * 4 * (safe_nox+2), C_Int)
          ! Basis quantum numbers are now treated as persistent Gogny constants.
          ! gpu_copy_gogny_constants() refreshes them on first use and whenever the
          ! active basis changes, so they do not need to be re-uploaded here.
 
     
-         Call gpu_zero_gogny_fields(n_rows * n_cols, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
-              d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, d_exc_count)
+         Call gpu_zero_gogny_fields(n_rows * n_cols, zrho_sz, Main_State%d_work_zrho, &
+              d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, d_exc_count)
          If(gpu_stage_trace_enabled) Then
             Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
             Call gpu_stage_error_report(iiter, 'gamdel_gogny.after_zero', Int(gpu_stage_ierr, ipr))
@@ -904,21 +906,6 @@ Contains
                Real(hfb314_t1 - hfb314_t0, Kind=pr) / Real(hfb314_rate, Kind=pr))
        End If
        
-       ! [FIX] Zero Zrho Workspace (Prevent Accumulation Bug)
-       If(hfb314_timing_profile_is_enabled()) Call System_Clock(hfb314_t0, hfb314_rate, hfb314_countmax)
-       Block
-         Integer(C_Int) :: zrho_sz, safe_nox
-         safe_nox = Max(nox, 10) ! Ensure bound covers access
-         zrho_sz = n_g_all * (nrx+1)**2 * 4 * (safe_nox+2) 
-         Call gpu_zero_matrix(zrho_sz, 1_4, Main_State%d_work_zrho)
-       End Block
-       If(hfb314_timing_profile_is_enabled()) Then
-          Call System_Clock(hfb314_t1, hfb314_rate, hfb314_countmax)
-          If(hfb314_rate > 0) Call hfb314_gpu_profile_report('hfb314_gogny_zrho_zero_wall', iiter, &
-               Real(hfb314_t1 - hfb314_t0, Kind=pr) / Real(hfb314_rate, Kind=pr))
-       End If
-
-
        ! [FIX] Use n_rlx_cutoff for Physics Logic (14), n_rlx for Allocation Logic (15)
        Block
          Integer(C_Int) :: n_rlx_cutoff

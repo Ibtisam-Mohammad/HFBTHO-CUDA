@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-410",
+  "created_utc": "2026-05-13T15:57:05Z",
+  "classification": "Fuse finite-range Gogny Zrho workspace zeroing into the existing field-output zero kernel.",
+  "source_changes": [
+    "code/src/hfbtho_gpu_kernels.cu: gpu_zero_gogny_fields now accepts field-output and Zrho-work sizes and zeros both regions in one launch.",
+    "code/src/hfbtho_gpu_bridge.f90: updated the gpu_zero_gogny_fields Fortran interface to pass d_work_zrho and both extents.",
+    "code/src/hfbtho_gogny.f90: removed the separate gpu_zero_matrix call and timing block for Main_State%d_work_zrho; zrho zeroing is now folded into the field-output zero call.",
+    "tools/test_gogny_solver_env_policy.py: policy coverage now asserts that the Gogny zero path includes Main_State%d_work_zrho and no separate zrho gpu_zero_matrix remains."
+  ],
+  "physics_scope": {
+    "changed": "Launch topology for zero-initializing finite-range Gogny output and work buffers before accumulation.",
+    "unchanged": [
+      "Gogny finite-range arithmetic",
+      "Coulomb Gaussian arithmetic",
+      "rk/ak ownership",
+      "thermal occupation handling",
+      "local-pack guard policy",
+      "Broyden ownership",
+      "stop and row policy"
+    ],
+    "publication_status": "Does not promote HFB-108; Cr50 D1S icou=-4 remains blocked by row/source-authority policy."
+  },
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "elapsed_wall_seconds": 59.82,
+    "max_rss_kb": 617076,
+    "exit_status": 0,
+    "sha256": "9905c0f6f22c8c53b372bf1290c89db585a65b5f00433323c54ff738672aa180",
+    "known_warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "checks": {
+    "git_diff_check": "pass",
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "tests": 43,
+      "status": "pass"
+    }
+  },
+  "validations": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "profile": "stable-core",
+      "mode": "gpu-audit",
+      "reference": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "output": "audit_runs/hfb410_gogny_work_zero_fusion_cr50_icou_p2_20260513",
+      "elapsed_solver_seconds": 7.9,
+      "rows": "26/26",
+      "energy": -441.141157,
+      "energy_diff_vs_cpu": 0.0,
+      "overall_max_abs_diff_vs_cpu": 8.457e-10,
+      "gpu_usage": "sustained",
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049,
+      "fatal_scan": "clean",
+      "profile_result": "hfb314_gogny_zrho_zero_wall no longer appears; hfb314_gogny_zero_wall is the fused zero timing label."
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "reference": "audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny",
+      "output": "audit_runs/hfb410_gogny_work_zero_fusion_cr50_temp_t15_20260513",
+      "elapsed_solver_seconds": 4.4,
+      "rows": "31/31",
+      "energy": -538.912328,
+      "energy_diff_vs_cpu": 0.0,
+      "overall_max_abs_diff_vs_cpu": 4.434e-12,
+      "gpu_usage": "sustained",
+      "h2d_mib": 3.914,
+      "d2h_mib": 1.220,
+      "fatal_scan": "clean",
+      "transfer_result": "HFB-408 thermal transfer profile preserved; thermal local-pack CPU boundary unchanged."
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "profile": "stable-core",
+      "mode": "gpu-audit",
+      "reference": "audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny",
+      "output": "audit_runs/hfb410_gogny_work_zero_fusion_cr50_icou_m4_20260513",
+      "elapsed_solver_seconds": 14.9,
+      "rows": "45/45",
+      "row_status": "rejected_expected_blocker",
+      "energy": -441.183151,
+      "energy_diff_vs_cpu": 0.0,
+      "overall_max_abs_diff_vs_cpu": 1.0e-06,
+      "gpu_usage": "sustained",
+      "h2d_mib": 0.158,
+      "d2h_mib": 12.133,
+      "fatal_scan": "clean"
+    }
+  ],
+  "performance_interpretation": {
+    "launches_removed_per_gamdel_gogny_call": 1,
+    "before": "HFB-409 used one fused field-output zero launch plus one separate Zrho workspace cudaMemset launch.",
+    "after": "One CUDA kernel launch zeros field outputs, exc_count, and Zrho workspace.",
+    "scope": "Small launch-surface cleanup in the finite-range hot path; it is correctness-neutral and not a broad wall-time claim."
+  },
+  "remaining_transfer_owners": [
+    "gamdel.brout_cpu_prefinite H2D for thermal CPU local-pack boundary",
+    "gamdel.brout_cpu_fallback_mix D2H for thermal CPU Broyden",
+    "thermal_rkak.RVqp H2D",
+    "thermal_rkak.RUqp H2D",
+    "thermal_rkak.fT H2D",
+    "densit.* D2H on conservative no-Coulomb row-blocked audits"
+  ]
+}

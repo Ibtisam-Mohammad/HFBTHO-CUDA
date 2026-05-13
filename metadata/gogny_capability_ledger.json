@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-409",
-  "updated_utc": "2026-05-13T15:50:45Z",
+  "latest_issue": "HFB-410",
+  "updated_utc": "2026-05-13T15:57:05Z",
   "latest_hfb405_evidence": {
     "metadata": "metadata/hfb405_density_sum_cache.json",
     "classification": "HFB-405 caches density-sum scratch and removes redundant synchronization from gpu_sum_density_columns.",
@@ -2131,5 +2131,14 @@
     "decision": "Accept as launch-surface cleanup only. Do not treat it as HFB-108 promotion or finite-temperature full-residency progress.",
     "rejected_hypothesis": "Directly enabling the existing GPU local pack for switch_on_temperature was tested and reverted: Cr50 T=1.5 hit nan_marker_seen after 7/31 rows and wrong energy 2869.140737, so thermal brout_cpu_prefinite requires a real thermal field/pack feedback owner.",
     "next_action": "For thermal residency, implement/source-localize the thermal local-field and pack feedback owner before removing gamdel.brout_cpu_prefinite; keep no-Coulomb icou=-4 source-authority work separate."
+  },
+  "latest_hfb410_evidence": {
+    "title": "Fuse Gogny Zrho workspace zero with field-output zero",
+    "base_commit": "be933c6f4b9f410ca6697523cb2a011f08ec3472",
+    "metadata": "metadata/hfb410_gogny_work_zero_fusion.json",
+    "source_result": "gpu_zero_gogny_fields now zeros Main_State%d_work_zrho as well as finite-range field outputs and exc_count, removing the separate zrho workspace gpu_zero_matrix launch and timing block.",
+    "validation_result": "build 59.82s; policy 43/43; promoted Cr50 icou=2 remains 26/26 with overall diff 8.457e-10; Cr50 T=1.5 remains 31/31 with H2D/D2H 3.914/1.220 MiB and overall diff 4.434e-12; Cr50 icou=-4 remains solver-clean/final-energy clean but row-policy rejected with overall diff 1.000e-06.",
+    "decision": "Accept as launch-surface cleanup only. It is not HFB-108 promotion and does not remove thermal CPU-owned transfer boundaries.",
+    "next_action": "Continue with true thermal field/pack feedback ownership or the icou=-4 source-authority blocker; avoid guard-removal shortcuts already rejected by HFB-409."
   }
 }

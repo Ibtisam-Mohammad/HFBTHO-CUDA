@@ -339,9 +339,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Subroutine gpu_zero_gogny_fields", bridge)
         self.assertIn("__global__ void k_zero_gogny_fields", kernels)
         self.assertIn("void gpu_zero_gogny_fields", kernels)
-        self.assertIn("Call gpu_zero_gogny_fields(n_rows * n_cols", zero_body)
+        self.assertIn("Call gpu_zero_gogny_fields(n_rows * n_cols, zrho_sz, Main_State%d_work_zrho", zero_body)
         self.assertNotIn("Call gpu_zero_matrix(n_rows, n_cols, d_gamma_g_dir)", zero_body)
         self.assertNotIn("Call gpu_zero_integers(n_rows * n_cols, d_exc_count)", zero_body)
+        self.assertNotIn("Call gpu_zero_matrix(zrho_sz", zero_body)
 
     def test_densit_normalizes_isospins_with_one_launch(self) -> None:
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")

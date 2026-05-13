@@ -633,34 +633,44 @@ void gpu_zero_densities(int nghl, double* d_ro, double* d_tau, double* d_dro,
     CHECK_CUDA(cudaGetLastError());
 }
 
-__global__ void k_zero_gogny_fields(int n, double* d_gamma_g_dir,
+__global__ void k_zero_gogny_fields(int n_fields, int n_zrho,
+                                    double* d_work_zrho,
+                                    double* d_gamma_g_dir,
                                     double* d_gamma_g_exc, double* d_delta_g_dir,
                                     double* d_coulf_g_dir, double* d_coulf_g_exc,
                                     double* d_coulf_d_dir, int* d_exc_count) {
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
-    if (idx >= n) return;
-    d_gamma_g_dir[idx] = 0.0;
-    d_gamma_g_exc[idx] = 0.0;
-    d_delta_g_dir[idx] = 0.0;
-    d_coulf_g_dir[idx] = 0.0;
-    d_coulf_g_exc[idx] = 0.0;
-    d_coulf_d_dir[idx] = 0.0;
-    d_exc_count[idx] = 0;
+    if (idx < n_fields) {
+        d_gamma_g_dir[idx] = 0.0;
+        d_gamma_g_exc[idx] = 0.0;
+        d_delta_g_dir[idx] = 0.0;
+        d_coulf_g_dir[idx] = 0.0;
+        d_coulf_g_exc[idx] = 0.0;
+        d_coulf_d_dir[idx] = 0.0;
+        d_exc_count[idx] = 0;
+    }
+    if (idx < n_zrho) {
+        d_work_zrho[idx] = 0.0;
+    }
 }
 
-void gpu_zero_gogny_fields(int n, double* d_gamma_g_dir,
+void gpu_zero_gogny_fields(int n_fields, int n_zrho, double* d_work_zrho,
+                           double* d_gamma_g_dir,
                            double* d_gamma_g_exc, double* d_delta_g_dir,
                            double* d_coulf_g_dir, double* d_coulf_g_exc,
                            double* d_coulf_d_dir, int* d_exc_count) {
-    if (n <= 0 || d_gamma_g_dir == NULL || d_gamma_g_exc == NULL ||
+    if ((n_fields <= 0 && n_zrho <= 0) || d_work_zrho == NULL ||
+        d_gamma_g_dir == NULL || d_gamma_g_exc == NULL ||
         d_delta_g_dir == NULL || d_coulf_g_dir == NULL ||
         d_coulf_g_exc == NULL || d_coulf_d_dir == NULL ||
         d_exc_count == NULL) {
         return;
     }
+    int n = MAX(n_fields, n_zrho);
     int threads = 256;
     int blocks = (n + threads - 1) / threads;
-    k_zero_gogny_fields<<<blocks, threads>>>(n, d_gamma_g_dir, d_gamma_g_exc,
+    k_zero_gogny_fields<<<blocks, threads>>>(n_fields, n_zrho, d_work_zrho,
+                                             d_gamma_g_dir, d_gamma_g_exc,
                                              d_delta_g_dir, d_coulf_g_dir,
                                              d_coulf_g_exc, d_coulf_d_dir,
                                              d_exc_count);
