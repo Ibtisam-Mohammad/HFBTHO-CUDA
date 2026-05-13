@@ -458,6 +458,22 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )
         self.assertIn("thermal_device_ft_is_enabled()", solver)
         self.assertIn("gpu_compute_thermal_ft_from_metadata", solver)
+        alambda_body = utilities.split("Subroutine init_thermal_device_alambda()", 1)[1].split(
+            "End Subroutine init_thermal_device_alambda", 1
+        )[0]
+        self.assertIn("thermal_device_alambda_enabled = .False.", alambda_body)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_THERMAL_DEVICE_ALAMBDA', thermal_device_alambda_enabled)",
+            alambda_body,
+        )
+        self.assertIn("thermal_device_alambda_is_enabled()", solver)
+        self.assertIn("thermal_device_alambda_active = switch_on_temperature .And. thermal_device_alambda_is_enabled()", solver)
+        self.assertIn("finite_range .And. (Trim(skyrme) == 'D1S')", solver)
+        self.assertIn("Call gpu_qp_static_thermal_metadata", solver)
+        self.assertIn("Call ALambda_gpu_thermal", solver)
+        self.assertIn("Subroutine gpu_qp_static_thermal_metadata", (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore"))
+        self.assertIn("k_qp_alambda_thermal_reduction_cpu_order", (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore"))
+        self.assertIn("preserve_scalar_metadata=((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active)", solver)
         ft_trace_body = utilities.split("Subroutine init_thermal_device_ft_trace()", 1)[1].split(
             "End Subroutine init_thermal_device_ft_trace", 1
         )[0]
@@ -485,6 +501,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         trace_statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_DEVICE_FT_TRACE")}
         self.assertIn("audit-telemetry", trace_statuses)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_DEVICE_FT")}
+        self.assertIn("validation-opt-in", statuses)
+        statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_DEVICE_ALAMBDA")}
         self.assertIn("validation-opt-in", statuses)
 
     def test_promoted_icou2_takeovers_are_default_enabled_and_guarded(self) -> None:

@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 18:03 UTC
+Last updated: 2026-05-13 19:35 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-425 working tree after `eda008f`
+Current commit: HFB-432 working tree after `e4b8573`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1312,7 +1312,7 @@ Immediate next milestone:
 | M5 | Coulomb-Gaussian `icou=-4` | Active upstream trajectory-state blocker | 75% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
 | M6 | Other negative Coulomb `icou=-5,-3,-2,-1` | Unpromoted | 30% | Reuse the repaired Coulomb-Gaussian method across all negative branches. |
 | M7 | Force families `D1`, `D1p`, `D1N`, `READ` | Fallback only | 20% | Force constants, Gaussian terms, fields, components, and READ/WEL inputs validate without D1S-only assumptions. |
-| M8 | Finite temperature and weak pairing | Partial/fallback | 25% | Occupations, entropy/free energy, thermal densities, lambda feedback, and Broyden are device-owned. |
+| M8 | Finite temperature and weak pairing | Guarded resident scalar path | 45% | Occupations, entropy/free energy, thermal densities, lambda feedback, and Broyden are device-owned. |
 | M9 | Odd-A and odd-odd blocking | Safety fallback | 15% | Selected-state identity, blocked densities, residual map, lambda trajectory, and final reporting match CPU. |
 | M10 | Constraints, neck, fission, projection, THO | Fallback/baseline | 20% | Constraint/projected/collective observables are resident or explicitly one-shot. |
 | M11 | Restart/WEL serialization | Fallback/debug | 20% | Saved/reloaded Gogny state rehydrates the same authoritative device transaction. |
@@ -1468,6 +1468,14 @@ Immediate next milestone:
   lanes only.
 - [x] HFB-425: thread runtime `Parity` into resident GPU local-pack production,
   trace, and shadow-pack paths instead of assuming conserved reflection parity.
+- [x] HFB-429: fuse thermal HFBdiag `pn/eval` metadata readback into one packed
+  D2H label to classify the remaining scalar-metadata owner.
+- [x] HFB-431: repair finite-temperature device-occupation lambda semantics by
+  using the CPU occupation-producing lambda, not the final returned lambda.
+- [x] HFB-432: add default-off thermal device ALambda/scalar metadata path; Cr50
+  T=1.5 and Ca48 weak-pairing T=0.5 are strict-row clean, Cr50 T=3.0 preserves
+  the known `29/30` high-temperature boundary, and `hfbdiag.pn_eval` D2H is
+  removed in the guarded path.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [ ] Remove finite-temperature `gamdel.brout_cpu_prefinite/mix` transfer
@@ -1805,6 +1813,22 @@ Evidence:
   energy `-515.114182` with `29/30` rows, matching the default guarded thermal
   HFBdiag path's existing high-temperature row boundary while removing
   `0.070 MiB/56x` of `hfbdiag.fT` H2D.
+- HFB-432 guarded thermal device ALambda/scalar metadata path: default-off
+  `HFBTHO_THERMAL_DEVICE_ALAMBDA=1`, paired with `HFBTHO_THERMAL_DEVICE_FT=1`,
+  keeps thermal `pn/eval` scalar metadata resident, computes entropy,
+  finite-temperature normalization, minimum QP metadata, and ALambda Newton sums
+  from device buffers, is explicitly gated to `Trim(skyrme) == 'D1S'`, and
+  preserves scalar metadata through the later device
+  `f_T` sync. Cr50 D1S T=1.5 is strict `31/31`, exact energy `-538.912328`,
+  elapsed `6.0 s`, GPU sustained, H2D/D2H `0.117/0.041 MiB`; default-off
+  regression with the same device-`f_T` path remains strict `31/31`, exact
+  energy, H2D/D2H `0.117/0.532 MiB`, and top transfer
+  `D2H:hfbdiag.pn_eval:0.491 MiB/3315x`. Ca48 weak-pairing T=0.5 is strict
+  `34/34`, exact energy `-495.609384`, H2D/D2H `0.117/0.041 MiB`; Cr50 T=3.0
+  is exact energy `-515.114182`, `29/30` rows with row status pass, and
+  H2D/D2H `0.117/0.041 MiB`. No guarded HFB-432 run reports
+  `hfbdiag.pn_eval` in the transfer audit; the remaining D2H owner is the one
+  final `gamdel.brout_no_mixing` boundary.
 - HFB-427 broader thermal smoke: Cr50 D1S T=3.0, solver-clean, energy
   `-515.114182`, elapsed `7.2 s`, GPU sustained, H2D/D2H `0.187/0.737 MiB`;
   no CPU reference rows were available in the current reference root, so this
@@ -1812,18 +1836,18 @@ Evidence:
 
 Interpretation:
 
-The thermal HFBdiag/QP producer, local field, local pack, Broyden feedback, and
-iteration expectation handoff can be made GPU-resident for the narrow D1S,
-no-Coulomb, no-constraint, no-blocking finite-temperature slice without breaking
-strict Cr50 T=1.5 physics. The earlier no-mirror failure was not a fundamental
-finite-temperature physics issue; it was caused by leaving local field/pack and
-Broyden consumers CPU-owned. HFB-429 removes half of the small per-block
-metadata copy launches. HFB-430 shows `f_T` can be reconstructed on device from
-resident metadata, and HFB-431 fixes the CPU `ALambda` lambda-boundary
-semantics so the guarded device-occupation path is row-clean for Cr50 T=1.5 and
-Ca48 weak-pairing T=0.5 while removing `hfbdiag.fT` H2D. Remaining work is
-broad finite-temperature validation and replacing packed `hfbdiag.pn_eval`
-transfers with a device-owned thermal scalar/ALambda producer.
+The thermal HFBdiag/QP producer, scalar metadata, local field, local pack,
+Broyden feedback, and iteration expectation handoff can be made GPU-resident
+for the narrow D1S, no-Coulomb, no-constraint, no-blocking finite-temperature
+slice without breaking strict Cr50 T=1.5 or Ca48 weak-pairing T=0.5 physics. The
+earlier no-mirror failure was not a fundamental finite-temperature physics
+issue; it was caused by leaving local field/pack and Broyden consumers
+CPU-owned. HFB-432 removes the packed `hfbdiag.pn_eval` hot-loop D2H and
+computes the thermal scalar/ALambda transaction from resident device metadata.
+Remaining work is broad finite-temperature validation, moving the final
+`gamdel.brout_no_mixing` reporting boundary to a one-shot/non-feedback path, and
+deciding whether the Cr50 T=3.0 `29/30` row boundary is an acceptable strict
+policy match or still needs producer-level repair.
 
 | Transaction | Primary files | What to check |
 |---|---|---|

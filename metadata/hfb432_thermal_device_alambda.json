@@ -1,0 +1,124 @@
+{
+  "id": "HFB-432",
+  "title": "Move guarded thermal ALambda and scalar metadata reductions to resident device metadata",
+  "date_utc": "2026-05-13",
+  "source_change": "Adds default-off HFBTHO_THERMAL_DEVICE_ALAMBDA. When paired with HFBTHO_THERMAL_DEVICE_FT and the existing guarded thermal HFBdiag/rkak residency path, thermal pn/eval metadata stays resident, static thermal normalization/entropy/minimum-QP metadata are reduced from device buffers, and ALambda Newton sums consume resident device metadata instead of hfbdiag.pn_eval D2H.",
+  "physics_finding": "For even-even finite-temperature D1S no-Coulomb runs without constraints/projection/blocking, the thermal scalar transaction can be reproduced from the same device pn/eval metadata that already feeds device fT. This removes the repeated host metadata bridge without changing accepted Cr50 T=1.5 or Ca48 weak-pairing trajectories. The known Cr50 T=3.0 29/30 row boundary is unchanged from the prior guarded thermal path.",
+  "default_behavior": "unchanged; HFBTHO_THERMAL_DEVICE_ALAMBDA remains default-off and requires HFBTHO_THERMAL_DEVICE_FT plus the guarded thermal GPU HFBdiag path. The current guarded implementation is explicitly restricted to D1S until D1/D1p/D1N/READ thermal ALambda semantics are validated.",
+  "build": {
+    "command": "make USE_GPU=1 hfbtho_gpu -B",
+    "status": "passed",
+    "note": "Forced rebuild used because hfbtho_gpu is tracked and restored binaries can otherwise mask stale sources."
+  },
+  "tests": [
+    {
+      "name": "gogny_solver_env_policy",
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "passed",
+      "tests": 56
+    }
+  ],
+  "validation": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "name": "thermal-device-alambda-cr50-t15",
+      "output_root": "audit_runs/hfb432_thermal_device_alambda_cr50_temp_t15_finalgate_20260513",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1",
+        "HFBTHO_THERMAL_DEVICE_FT": "1",
+        "HFBTHO_THERMAL_DEVICE_ALAMBDA": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.0,
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "rows": "31/31",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "h2d_mib": 0.117,
+      "d2h_mib": 0.041,
+      "top_transfers": [
+        "H2D:gamdel.brin_cpu_mix:0.041MiB/1x",
+        "D2H:gamdel.brout_no_mixing:0.041MiB/1x",
+        "H2D:state.wdcori:0.012MiB/1x"
+      ],
+      "removed_transfer": "D2H:hfbdiag.pn_eval:0.491MiB/3315x"
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "name": "thermal-device-alambda-default-off-regression",
+      "output_root": "audit_runs/hfb432_thermal_device_alambda_defaultoff_cr50_temp_t15_20260513",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1",
+        "HFBTHO_THERMAL_DEVICE_FT": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.9,
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "rows": "31/31",
+      "h2d_mib": 0.117,
+      "d2h_mib": 0.532,
+      "top_transfer": "D2H:hfbdiag.pn_eval:0.491MiB/3315x",
+      "classification": "confirms HFBTHO_THERMAL_DEVICE_ALAMBDA is default-off and does not alter the HFB-431 guarded path unless explicitly requested"
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "name": "thermal-device-alambda-weakpair-strict",
+      "output_root": "audit_runs/hfb432_thermal_device_alambda_ca48_weakpair_cpusemantics_20260513",
+      "reference_root": "audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1",
+        "HFBTHO_THERMAL_DEVICE_FT": "1",
+        "HFBTHO_THERMAL_DEVICE_ALAMBDA": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.4,
+      "energy": -495.609384,
+      "reference_energy": -495.609384,
+      "energy_diff": 0.0,
+      "rows": "34/34",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.117,
+      "d2h_mib": 0.041,
+      "removed_transfer": "D2H:hfbdiag.pn_eval:0.677MiB/4573x"
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "name": "thermal-device-alambda-high-temperature-strict",
+      "output_root": "audit_runs/hfb432_thermal_device_alambda_cr50_temp_t30_cpusemantics_20260513",
+      "reference_root": "audit_runs/hfb89_high_temp_cpu_20260502/cpu-gogny",
+      "env": {
+        "HFBTHO_THERMAL_HFBDIAG_GPU": "1",
+        "HFBTHO_THERMAL_DEVICE_FT": "1",
+        "HFBTHO_THERMAL_DEVICE_ALAMBDA": "1"
+      },
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.7,
+      "energy": -515.114182,
+      "reference_energy": -515.114182,
+      "energy_diff": 0.0,
+      "rows": "29/30",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.117,
+      "d2h_mib": 0.041,
+      "removed_transfer": "D2H:hfbdiag.pn_eval:0.428MiB/2890x",
+      "classification": "does not introduce the high-temperature row boundary; preserves the previously accepted row-status behavior while removing the metadata D2H owner"
+    }
+  ],
+  "remaining_blockers": [
+    "Broaden finite-temperature device-ALambda validation beyond the current D1S no-Coulomb even-even slice.",
+    "Classify or repair the pre-existing Cr50 T=3.0 29/30 row-tail boundary before any default promotion.",
+    "Move the remaining final gamdel.brout_no_mixing D2H to an explicit one-shot output/reporting boundary and prove it is non-feedback.",
+    "Decide whether HFBTHO_THERMAL_DEVICE_FT and HFBTHO_THERMAL_DEVICE_ALAMBDA can be promoted together after repeated broad validation."
+  ]
+}

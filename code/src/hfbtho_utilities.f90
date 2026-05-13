@@ -173,6 +173,8 @@ Module HFBTHO_utilities
   Logical, Save :: thermal_hfbdiag_gpu_enabled = .False.
   Logical, Save :: thermal_device_ft_initialized = .False.
   Logical, Save :: thermal_device_ft_enabled = .False.
+  Logical, Save :: thermal_device_alambda_initialized = .False.
+  Logical, Save :: thermal_device_alambda_enabled = .False.
   Logical, Save :: thermal_device_ft_trace_initialized = .False.
   Logical, Save :: thermal_device_ft_trace_enabled = .False.
   Logical, Save :: block_hfbdiag_gpu_initialized = .False.
@@ -1084,6 +1086,22 @@ Contains
     Call init_thermal_device_ft()
     thermal_device_ft_is_enabled = thermal_device_ft_enabled
   End Function thermal_device_ft_is_enabled
+  !=======================================================================
+  !> Initialize guarded finite-temperature device ALambda/scalar metadata path
+  !=======================================================================
+  Subroutine init_thermal_device_alambda()
+    If(thermal_device_alambda_initialized) Return
+    thermal_device_alambda_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_THERMAL_DEVICE_ALAMBDA', thermal_device_alambda_enabled)
+    thermal_device_alambda_initialized = .True.
+  End Subroutine init_thermal_device_alambda
+  !=======================================================================
+  !> True if thermal ALambda/scalar reductions may consume resident metadata
+  !=======================================================================
+  Logical Function thermal_device_alambda_is_enabled()
+    Call init_thermal_device_alambda()
+    thermal_device_alambda_is_enabled = thermal_device_alambda_enabled
+  End Function thermal_device_alambda_is_enabled
   !=======================================================================
   !> Initialize default-off thermal f_T host/device producer trace
   !=======================================================================

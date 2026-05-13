@@ -2930,7 +2930,8 @@ Contains
     Use HFBTHO_multipole_moments, Only : numberCons
 	    Use HFBTHO_utilities, Only : rkak_golden_handle, rkak_golden_target_matches, rkak_golden_compare_candidate, rkak_shadow_all_is_enabled, &
 		                                 rkak_gpu_takeover_is_enabled, rkak_device_build_is_enabled, thermal_rkak_device_build_is_enabled, &
-	                                             thermal_device_ft_is_enabled, thermal_device_ft_trace_is_enabled, &
+		                                             thermal_device_ft_is_enabled, thermal_device_ft_trace_is_enabled, &
+		                                             thermal_device_alambda_is_enabled, &
                                              thermal_rkak_cpu_arith_is_enabled, &
                                              thermal_rkak_input_trace_is_enabled, thermal_rkak_input_trace_iter, &
                                              thermal_rkak_input_trace_it, thermal_rkak_input_trace_ib, &
@@ -2985,7 +2986,7 @@ Contains
                        nhhdim,nb,si,sumnz,inner,entropy,ala,iparenti,blomax,debug_solver,kindhfb, &
                        blo123d,blok1k2d,blok1k2,blocanon,bloblo,lcanon,id,ia,iiter,blocking_never_done,hb0n,hb0p, &
                        keyblo,ierror_flag,blocross,do_print,nkblo_INI,iasswrong,tz,cutoff_tol,ndx2,wel_file_read_attempted, &
-                       switch_on_temperature,temper,zhfb,hfb,hfb1,eresbl,erhfb,drhfb,rk,ak,brin,ierror_info,blo123,protn, &
+	                       switch_on_temperature,temper,skyrme,zhfb,hfb,hfb1,eresbl,erhfb,drhfb,rk,ak,brin,ierror_info,blo123,protn, &
                        tb,ereslbl,uk,ka,kd,alast,frept,ass,ept,n00,iLST,PNP_is_on,AMP_is_on,icou
 #if(USE_OPENMP==1)
     Use omp_lib
@@ -3003,7 +3004,8 @@ Contains
                    thermal_rkak_contrib_trace_enabled_local, thermal_rkak_contrib_trace_this_block, &
 	                   large_device_qp_device_rkak_enabled, large_metadata_batch_enabled, &
 	                   gogny_residency_trace_enabled_local, projection_like_runtime, blocking_hfbdiag_gpu_optin, &
-	                       thermal_hfbdiag_gpu_active, thermal_metadata_only_block, thermal_device_ft_active, thermal_device_ft_trace_active, &
+		                       thermal_hfbdiag_gpu_active, thermal_metadata_only_block, thermal_device_ft_active, thermal_device_ft_trace_active, &
+		                       thermal_device_alambda_active, &
 	                   gogny_qp_scalar_metadata_trace_active, gogny_qp_scalar_value_trace_active, &
 	                   gogny_qp_reduction_trace_active, &
 	                   gogny_qp_producer_trace_active, &
@@ -3067,7 +3069,7 @@ Contains
 	                qpvec_column_max_u, qpvec_column_max_v, qpvec_column_max_uv, qpvec_column_dot, qpvec_column_sign, &
 	                block_device_alambda_pre_al, &
 	                    thermal_trace_max_v, thermal_trace_max_u, thermal_trace_max_ft, thermal_trace_delta, &
-	                    thermal_device_ft_lambda, &
+		                    thermal_device_ft_lambda, gpu_sumnz_raw, gpu_entropy, &
 	                    thermal_contrib_max_term_delta, thermal_contrib_max_cum_delta, thermal_contrib_max_input_delta, &
                     thermal_contrib_cpu_s1, thermal_contrib_cpu_s2, thermal_contrib_cpu_rk, thermal_contrib_cpu_ak, &
                     thermal_contrib_device_rk, thermal_contrib_device_ak, thermal_contrib_stored_rk, thermal_contrib_shadow_rk, &
@@ -3213,9 +3215,10 @@ Contains
     qpvec_column_shadow_k = 1
     qpvec_column_shadow_pn = zero
     qpvec_column_shadow_eval = zero
-    block_gpu_takeover_enabled = .False.
-    block_gpu_compare_enabled = .False.
-    gpu_scalar_metadata_enabled = .False.
+	    block_gpu_takeover_enabled = .False.
+	    block_gpu_compare_enabled = .False.
+	    gpu_scalar_metadata_enabled = .False.
+	    thermal_device_alambda_active = .False.
     negative_coulomb_cpu_owned = finite_range .And. (icou == -3 .Or. icou == -2 .Or. icou == -1)
     ! Keep fixed-point diagnostics available for the device-capable Gaussian
     ! Coulomb branches while preserving CPU-owned exclusions.
@@ -3230,9 +3233,11 @@ Contains
 	    device_build_blocks = 0
 	    al_ref_hfb = zero
 	    thermal_device_ft_lambda = zero
-    gpu_sum_pn = zero
-    gpu_emin = zero
-    gpu_alnorm = zero
+	    gpu_sum_pn = zero
+	    gpu_emin = zero
+	    gpu_alnorm = zero
+	    gpu_sumnz_raw = zero
+	    gpu_entropy = zero
 #if(USE_GPU==1)
     blocking_hfbdiag_gpu_optin = Any(nkblo_INI /= 0) .And. block_hfbdiag_gpu_is_enabled() .And. (iparenti(it) /= 0)
     block_hfbdiag_wel_trace_active = blocking_hfbdiag_gpu_optin .And. wel_file_read_attempted .And. &
@@ -3716,12 +3721,19 @@ Contains
          (.Not. metadata_shadow_enabled)
     If(large_device_qp_device_rkak_enabled) takeover_enabled = .False.
 	    gpu_scalar_metadata_enabled = use_device_hfb_build .And. qpvec_device_sync_enabled .And. (takeover_enabled .Or. large_device_qp_device_rkak_enabled) .And. finite_range .And. &
-         (icanon == 0) .And. &
-         (numberCons == 0) .And. &
-         (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. (.Not. shadow_all_enabled) .And. &
-         (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_shadow_enabled) .And. (.Not. qpvec_shadow_is_enabled()) .And. &
-         (.Not. large_device_qp_cpu_reference) .And. (.Not. blocking_hfbdiag_gpu_optin)
-    ! Historical variable name: this now covers any default-safe
+	         (icanon == 0) .And. &
+	         (numberCons == 0) .And. &
+	         (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. (.Not. shadow_all_enabled) .And. &
+	         (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_shadow_enabled) .And. (.Not. qpvec_shadow_is_enabled()) .And. &
+	         (.Not. large_device_qp_cpu_reference) .And. (.Not. blocking_hfbdiag_gpu_optin)
+	    thermal_device_alambda_active = switch_on_temperature .And. thermal_device_alambda_is_enabled() .And. &
+	         thermal_device_ft_is_enabled() .And. thermal_hfbdiag_gpu_active .And. &
+	         use_device_hfb_build .And. qpvec_device_sync_enabled .And. thermal_rkak_device_build_enabled_local .And. &
+	         finite_range .And. (Trim(skyrme) == 'D1S') .And. (icanon == 0) .And. (numberCons == 0) .And. (iparenti(it) == 0) .And. &
+	         (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_shadow_enabled) .And. &
+	         (.Not. qpvec_shadow_is_enabled()) .And. (.Not. projection_like_runtime) .And. &
+	         (.Not. blocking_hfbdiag_gpu_optin) .And. (.Not. negative_coulomb_cpu_owned)
+	    ! Historical variable name: this now covers any default-safe
     ! scalar-metadata path, not only the large-basis opt-in.
     large_metadata_batch_enabled = gpu_scalar_metadata_enabled .And. hfbdiag_metadata_batch_is_enabled() .And. (iparenti(it) == 0)
     If(qpvec_column_shadow_is_enabled()) Then
@@ -4363,10 +4375,10 @@ Contains
 	                ier = 0
 	                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
                 allevvk(ib)%arr(1:nhfb) = zero
-                If (gpu_scalar_metadata_enabled) Then
-                   If(hfbdiag_trace_enabled_local) Then
-                      Call system_clock(trace_diag_start, trace_count_rate)
-                      Write(*,'(a,5(a,i0,1x),a)') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
+	                If (gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active) Then
+	                   If(hfbdiag_trace_enabled_local) Then
+	                      Call system_clock(trace_diag_start, trace_count_rate)
+	                      Write(*,'(a,5(a,i0,1x),a)') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
                            ' ib=', ib, ' nd=', nd, ' branch=metadata_device'
                       Call Flush(6)
                    End If
@@ -6243,7 +6255,7 @@ Contains
              End If
              Cycle
           End If
-          If(gpu_scalar_metadata_enabled .And. qp_metadata_only_block) Then
+	          If((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active) .And. qp_metadata_only_block) Then
              kaib=kl
              Do k=1,nd
                 i_eqp=i_eqp+1
@@ -6260,7 +6272,7 @@ Contains
                 kd(ib,it)=kdib
                 lcanon(ib,it)=lc
              End If
-	             If(gogny_qp_reduction_trace_active .And. (ib <= gogny_qp_reduction_trace_block_count())) Then
+		             If(gpu_scalar_metadata_enabled .And. gogny_qp_reduction_trace_active .And. (ib <= gogny_qp_reduction_trace_block_count())) Then
 	                Call gpu_qp_static_zero_temp_metadata_segment(qpmeta_block_offset, nd, d_qp_pn_active, &
 	                     d_qp_eval_active, qp_reduction_sum_pn, qp_reduction_emin, qp_reduction_alnorm)
 	                Write(*,'(a,12(a,i0,1x),8(a,l1,1x),8(a,es24.16,1x))') '[GOGNY_QP_REDUCTION_BLOCK]', &
@@ -6707,6 +6719,16 @@ Contains
 	          eqpmin(it)=emin
 	          klmax(it)=kl
 	          Call gpu_state_mark_qp_scalar_metadata_ready(it)
+	       Else If(thermal_device_alambda_active) Then
+	          Call gpu_qp_static_thermal_metadata(kl, temper, d_qp_pn_active, d_qp_eval_active, &
+	               gpu_sumnz_raw, gpu_emin, gpu_alnorm, gpu_entropy)
+	          emin = gpu_emin
+	          alnorm = gpu_alnorm
+	          entropy(it) = gpu_entropy
+	          sumnz(it) = gpu_sumnz_raw - tz(it)
+	          eqpmin(it)=emin
+	          klmax(it)=kl
+	          Call gpu_state_mark_qp_scalar_metadata_ready(it)
 	       Else
 	          eqpmin(it)=emin; klmax(it)=kl; sumnz(it)=sumnz(it)-tz(it)
 	       End If
@@ -7134,7 +7156,7 @@ Contains
                'eqpmin=', eqpmin(it), 'sitest=', sitest, 'si=', si, 'temper=', temper
           Call Flush(6)
        End If
-       If(.Not. gpu_scalar_metadata_enabled) Then
+	       If((.Not. gpu_scalar_metadata_enabled) .And. (.Not. thermal_device_alambda_active)) Then
           Do k=1,kl
              If((.Not. IEEE_IS_FINITE(erhfb(k))) .Or. (.Not. IEEE_IS_FINITE(drhfb(k)))) Then
                 Write(*,'(a,3(i0,1x),2(a,es24.16,1x))') '[GPU_HFBDIAG_GUARD] invalid lambda input at it/k/kl=', &
@@ -7296,8 +7318,31 @@ Contains
 	                Call Flush(6)
 	             End If
 	          End If
+	       Else If(thermal_device_alambda_active) Then
+	          If(.Not. gpu_state_qp_scalar_metadata_is_ready(it)) Then
+	             ierror_flag = ierror_flag + 1
+	             ierror_info(ierror_flag) = 'STOP: thermal device ALambda requires resident QP scalar metadata'
+	             Return
+	          End If
+	          If(hfbdiag_trace_enabled_local) Then
+	             Call system_clock(trace_diag_start, trace_count_rate)
+	             Write(*,'(a,4(a,i0,1x),3(a,es13.5,1x))') '[HFBDIAG_TRACE] thermal_alambda_gpu_start', &
+	                  ' iter=', iiter, ' it=', it, ' inner=', inner(it), ' kl=', kl, &
+	                  ' al_in=', al, ' sumnz=', sumnz(it), ' temper=', temper
+	             Call Flush(6)
+	          End If
+	          Call ALambda_gpu_thermal(al,it,kl,al_ref_hfb,temper,d_qp_pn_active,d_qp_eval_active,0_ipr,thermal_device_ft_lambda)
+	          If(hfbdiag_trace_enabled_local) Then
+	             Call system_clock(trace_diag_end)
+	             trace_diag_seconds = Real(trace_diag_end - trace_diag_start, pr) / Real(trace_count_rate, pr)
+	             Write(*,'(a,4(a,i0,1x),4(a,es13.5,1x))') '[HFBDIAG_TRACE] thermal_alambda_gpu_end', &
+	                  ' iter=', iiter, ' it=', it, ' inner=', inner(it), ' kl=', kl, &
+	                  ' al_out=', al, ' fT_lambda=', thermal_device_ft_lambda, ' sumnz=', sumnz(it), &
+	                  ' seconds=', trace_diag_seconds
+	             Call Flush(6)
+	          End If
 	       Else
-          If(hfbdiag_trace_enabled_local) Then
+	          If(hfbdiag_trace_enabled_local) Then
              Call system_clock(trace_diag_start, trace_count_rate)
              Write(*,'(a,4(a,i0,1x),2(a,es13.5,1x))') '[HFBDIAG_TRACE] alambda_gpu_start', ' iter=', iiter, ' it=', it, &
                   ' inner=', inner(it), ' kl=', kl, ' al_in=', al, ' sumnz=', sumnz(it)
@@ -7595,10 +7640,11 @@ Contains
             thermal_rkak_device_build_enabled_local .And. qpvec_device_sync_enabled .And. (kl > 0) .And. &
             C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
        If (qpvec_device_sync_enabled) Then
-          Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag', .True., &
-               reuse_structure=finite_range, &
-               sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr .And. (.Not. thermal_device_ft_active)), &
-               preserve_scalar_metadata=(gpu_scalar_metadata_enabled .And. gpu_state_qp_scalar_metadata_is_ready(it)))
+	          Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag', .True., &
+	               reuse_structure=finite_range, &
+	               sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr .And. (.Not. thermal_device_ft_active)), &
+	               preserve_scalar_metadata=((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active) .And. &
+	               gpu_state_qp_scalar_metadata_is_ready(it)))
        Else
           Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag')
        End If
@@ -8770,10 +8816,63 @@ Contains
     iter_fail=iter_fail+1
     ierror_flag = ierror_flag + 1
     ierror_info(ierror_flag)='STOP: ALambda_gpu_zero_temp_erdr did not converge'
-  End Subroutine ALambda_gpu_zero_temp_erdr
-  !=======================================================================
-  !> This routine determines the Fermi energy based on the value of the particle
-  !> number and the current density matrix.
+	  End Subroutine ALambda_gpu_zero_temp_erdr
+	  !=======================================================================
+	  !> Finite-temperature GPU-assisted chemical-potential search based on
+	  !> device-resident qp scalar metadata.
+	  !=======================================================================
+	  Subroutine ALambda_gpu_thermal(al,it,kl,al_ref,temper_in,d_pn_all,d_qp_eval_all,blocked_k,al_fT_out)
+	    Use HFBTHO_GPU, Only : gpu_qp_alambda_thermal_metadata
+	    Use, Intrinsic :: ISO_C_BINDING
+	    Use HFBTHO, Only : tz, do_print, iter_fail, ierror_flag, ierror_info
+
+	    Integer(ipr), Intent(In) :: it, kl, blocked_k
+	    Real(pr), Intent(Inout) :: al
+	    Real(pr), Intent(In) :: al_ref, temper_in
+	    Type(C_PTR), Intent(In) :: d_pn_all, d_qp_eval_all
+	    Real(pr), Intent(Out), Optional :: al_fT_out
+
+	    Integer(ipr) :: lit, iw
+	    Real(pr), Save :: fm10=1.0e-10_pr
+	    Real(pr) :: xinf,xsup,esup,ez,dez,einf,absez,sn
+
+	    If(Present(al_fT_out)) al_fT_out = al
+	    xinf=-1000.0_pr; xsup=1000.0_pr; esup=one
+	    Do lit=1,500
+	       If(Present(al_fT_out)) al_fT_out = al
+	       Call gpu_qp_alambda_thermal_metadata(kl, blocked_k, al_ref, al, temper_in, d_pn_all, d_qp_eval_all, sn, dez)
+	       ez=sn-tz(it)
+	       absez=Abs(ez)/tz(it)
+	       If(ez < zero) Then
+	          xinf=Max(xinf,al); einf=ez
+	       Else
+	          xsup=Min(xsup,al); esup=ez
+	       End If
+	       If(lit == 1) Then
+	          If(absez <= 0.10_pr) Then
+	             al=al-ez
+	          Else
+	             al=al-0.10_pr*Sign(one,ez)
+	          End If
+	       Else
+	          al=al-ez/(dez+1.e-20_pr)
+	       End If
+	       If(al < xinf .Or. al > xsup) al=half*(xinf+xsup)
+	       If(absez <= fm10) Return
+	    End Do
+
+	    If(do_print == 1) Then
+	       Do iw=lout,lfile
+	         Write(iw,'(a,2(e12.5,2x),a,2(2x,f8.4),a,i2)') ' Low accuracy=',sn,ez,' for N,Z=',tz,' it=',it
+	       End Do
+	    End If
+	    iter_fail=iter_fail+1
+	    ierror_flag = ierror_flag + 1
+	    ierror_info(ierror_flag)='STOP: ALambda_gpu_thermal did not converge'
+	  End Subroutine ALambda_gpu_thermal
+	  !=======================================================================
+	  !> This routine determines the Fermi energy based on the value of the particle
+	  !> number and the current density matrix.
   !=======================================================================
   Subroutine ALambda(al,it,kl,al_fT_out)
     Use UNEDF, Only : CpV0
