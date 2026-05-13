@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-418",
+  "created_utc": "2026-05-13T16:58:00Z",
+  "classification": "Extend resident GPU local pack to include the CPU Lipkin-Nogami particle-hole contribution.",
+  "source_changes": [
+    "code/src/hfbtho_gpu_pack_skyrme.cu: k_pack_skyrme now accepts kindhfb, ala2 neutron/proton values, rk stride, and d_rk.",
+    "code/src/hfbtho_gpu_pack_skyrme.cu: when kindhfb < 0, the GPU pack adds the same two * (ala2 * rk + diagonal shift) neutron/proton p-h terms as the CPU local-pack loop.",
+    "code/src/hfbtho_gpu_pack_skyrme.cu: gpu_trace_pack_skyrme_input applies the same LN term so diagnostic local-pack traces remain formula-compatible.",
+    "code/src/hfbtho_gpu_bridge.f90 and code/src/hfbtho_solver.f90: the Fortran C binding and production/shadow launch sites pass kindhfb, ala2, rk stride, and Main_State%d_rk to the GPU pack.",
+    "tools/test_gogny_solver_env_policy.py: adds regression coverage for the LN term, d_rk indexing, ABI argument order, and production launch ownership."
+  ],
+  "physics_scope": {
+    "changed": "The resident GPU local pack now has the same Lipkin-Nogami p-h correction path as the CPU local pack for kindhfb < 0.",
+    "unchanged": [
+      "Non-LN even-even/zero-temperature Gogny arithmetic when kindhfb >= 0",
+      "Finite-temperature guard policy; the rejected HFB-409 switch_on_temperature shortcut remains rejected",
+      "Gogny finite-range gamma/delta construction",
+      "Coulomb Gaussian/substitution handling",
+      "Broyden and residual mixing math",
+      "strict-row and stopping policy"
+    ],
+    "indexing_argument": "CPU uses n12=N1+(N2-1)*ND and columns ib/ib+nbx in Fortran 1-based layout. The GPU pack uses zero-based row (N1-1)+(N2-1)*ND with column offsets (ib-1)*rk_stride and (ib+nbx-1)*rk_stride, matching the existing finite-range d_rk indexing convention.",
+    "publication_status": "Accept as source-level physics parity progress for Gogny LN variants. No dedicated LN truth-set case was present in the current manifest, so this does not promote LN or HFB-108 by itself."
+  },
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "elapsed_wall_seconds": 55.74,
+    "max_rss_kb": 615832,
+    "exit_status": 0,
+    "sha256": "1ed3059766a0371ef2e1374411ac2fe54f95d216965971b765c0defd0f31072a",
+    "known_warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "checks": {
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "tests": 50,
+      "status": "pass"
+    },
+    "git_diff_check": "pass",
+    "ln_manifest_search": "No current broad-matrix manifest case advertises type_of_calculation=-1 or LN."
+  },
+  "validations": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "profile": "stable-core",
+      "reference": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "output": "audit_runs/hfb418_ln_pack_parity_cr50_icou_p2_noprofile_20260513",
+      "elapsed_solver_seconds": 5.7,
+      "rows": "26/26",
+      "row_status": 0,
+      "energy": -441.141157,
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_usage": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 59.2,
+      "gpu_max_util_pct": 82.0,
+      "gpu_memory_mib": "2912-3289",
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "reference": "audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny",
+      "output": "audit_runs/hfb418_ln_pack_parity_cr50_temp_t15_noprofile_20260513",
+      "elapsed_solver_seconds": 3.9,
+      "rows": "31/31",
+      "row_status": 0,
+      "energy": -538.912328,
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_usage": "bursty",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 13.5,
+      "gpu_max_util_pct": 20.0,
+      "gpu_memory_mib": "2912-3061",
+      "h2d_mib": 3.914,
+      "d2h_mib": 1.220,
+      "top_transfers": [
+        "H2D:thermal_rkak.RVU_fT:2.4MiB/60x",
+        "H2D:gamdel.brout_cpu_prefinite:1.2MiB/30x",
+        "D2H:gamdel.brout_cpu_fallback_mix:1.2MiB/29x"
+      ]
+    }
+  ],
+  "fatal_scan": "Clean for fatal/CUDA/cuSOLVER/NaN/GPU_ERROR/GPU_WARN markers; broad scan only matched expected 'HFBTHO_SOLVER ended without errors' lines.",
+  "performance_interpretation": {
+    "claim_scope": "Physics coverage/residency-enablement for LN Gogny local pack. This is not expected to change non-LN Cr50 timings because kindhfb >= 0 skips the new d_rk reads.",
+    "remaining_blockers": [
+      "Add a dedicated small Gogny LN CPU/GPU truth-set case and run strict-row/component validation.",
+      "Finite-temperature gamdel.brout_cpu_prefinite/fallback_mix CPU ownership remains unchanged.",
+      "Thermal QP values still originate from CPU-side thermal HFB/occupation state.",
+      "Cr50 icou=-4 remains blocked by source-authority row/tail behavior."
+    ]
+  },
+  "decision": "Accept as bounded resident local-pack physics parity progress. Do not claim HFB-108 or thermal residency promotion from this change alone."
+}

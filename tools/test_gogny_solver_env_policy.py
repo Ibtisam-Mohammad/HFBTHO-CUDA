@@ -359,6 +359,30 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("d_brout[i0] = sum_i0;", pack)
         self.assertIn("if (i3 >= brout_size) return;", pack)
 
+    def test_local_pack_gpu_includes_lipkin_nogami_ph_term(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        pack = (CODE / "hfbtho_gpu_pack_skyrme.cu").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        production_pack = "gpu_launch_pack_skyrme owns every local packed lane directly" + solver.split(
+            "gpu_launch_pack_skyrme owns every local packed lane directly", 1
+        )[1].split(
+            "If(hfb314_timing_profile_is_enabled()) Then", 1
+        )[0]
+        launch_signature = pack.split("void gpu_launch_pack_skyrme(", 1)[1].split(") {", 1)[0]
+        launch_call = pack.split("k_pack_skyrme<<<blocks, threads>>>(", 1)[1].split(");", 1)[0]
+        self.assertIn("int kindhfb, int rk_stride, double ala2n, double ala2p", pack)
+        self.assertIn("if (kindhfb < 0 && d_rk != nullptr && rk_stride > 0)", pack)
+        self.assertIn("int n12_idx = (N1 - 1) + (N2 - 1) * nd;", pack)
+        self.assertIn("long long rk_n = n12_idx + (ib - 1) * (long long)rk_stride;", pack)
+        self.assertIn("long long rk_p = n12_idx + (ib + nbx - 1) * (long long)rk_stride;", pack)
+        self.assertIn("sum_i0 += 2.0 * (ala2n * d_rk[rk_n] + diag_n);", pack)
+        self.assertIn("sum_i1 += 2.0 * (ala2p * d_rk[rk_p] + diag_p);", pack)
+        self.assertIn("kindhfb, rk_stride, ala2n, ala2p", launch_call)
+        self.assertIn("int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,\n        int kindhfb", launch_signature)
+        self.assertIn("kindhfb, rk_stride, ala2n, ala2p", bridge)
+        self.assertIn("c_kindhfb, c_rk_stride, c_ala2n, c_ala2p", production_pack)
+        self.assertIn("Main_State%d_rk, Main_State%d_brout", production_pack)
+
     def test_densit_normalizes_isospins_with_one_launch(self) -> None:
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")

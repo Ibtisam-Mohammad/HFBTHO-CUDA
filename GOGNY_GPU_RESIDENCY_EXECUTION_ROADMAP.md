@@ -1144,12 +1144,32 @@ energy diff `0`, `0.159/0.049 MiB`), and Cr50 D1S finite-temperature
 `3.914/1.220 MiB`). This is source-hygiene and synchronization-risk cleanup
 only; it does not reduce the audited thermal transfer owners.
 
+HFB-418 closes a source-level local-pack physics parity gap for Gogny
+Lipkin-Nogami runs. The CPU local-pack loop adds a p-h LN correction when
+`kindhfb < 0`, but the resident GPU pack previously had no `ala2` or `rk`
+inputs and therefore could not own that branch correctly. `k_pack_skyrme` and
+the matching trace kernel now accept `kindhfb`, neutron/proton `ala2`, the
+`rk` stride, and `Main_State%d_rk`; for `kindhfb < 0` they add the same
+`2*(ala2*rk + diagonal_shift)` neutron/proton terms as the CPU loop. The GPU
+indexing uses `(N1-1)+(N2-1)*ND` with column offsets `(ib-1)*rk_stride` and
+`(ib+nbx-1)*rk_stride`, matching the existing finite-range device `rk` layout.
+A fresh GPU build passed in `0:55.74`, policy tests pass (`50` tests), Cr50 D1S
+`icou=2` remains strict-row clean (`5.7 s`, `26/26`, energy diff `0`,
+`0.159/0.049 MiB`, sustained), and Cr50 D1S finite-temperature `T=1.5 MeV`
+remains strict-row clean (`3.9 s`, `31/31`, energy diff `0`,
+`3.914/1.220 MiB`, bursty). No current broad-matrix manifest case advertises
+`type_of_calculation=-1`, so this is accepted as bounded source-level LN
+coverage and not as an LN publication promotion. The next validation gap is to
+add a dedicated small Gogny LN truth-set case.
+
 Immediate next milestone:
 
 - Remove the remaining finite-temperature transfer owners after HFB-408:
   `gamdel.brout_cpu_prefinite`, `gamdel.brout_cpu_fallback_mix`, and repeated
   thermal `RVqp/RUqp/fT` input H2D. These are now the clearest near-term
   residency blockers outside the no-Coulomb strict-row source-authority gate.
+- Add and run a dedicated small Gogny Lipkin-Nogami CPU/GPU truth-set case now
+  that the resident local pack contains the CPU LN p-h term.
 - Do not promote thermal GPU local pack by just deleting the
   `switch_on_temperature` guard. HFB-409 rejects that shortcut; the valid next
   path is to own the thermal field/pack feedback state end-to-end before

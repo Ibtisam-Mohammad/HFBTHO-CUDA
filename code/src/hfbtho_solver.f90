@@ -13696,8 +13696,10 @@ Contains
             gpu_launch_field_skyrme, gpu_free
        
        Integer(C_Int) :: c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride
+       Integer(C_Int) :: c_kindhfb, c_rk_stride
        Integer(C_Int) :: pack_trace_target_idx
        Real(C_Double) :: pack_trace_vals(64)
+       Real(C_Double) :: c_ala2n, c_ala2p
        Integer(ipr) :: trace_key_n, trace_key_p, trace_block_n, trace_block_p
        Integer(ipr) :: trace_k0_n, trace_k0_p, trace_k1_n, trace_k1_p
        Integer(ipr) :: trace_kpwi_n, trace_kpwi_p, trace_kqp_n, trace_kqp_p
@@ -13713,6 +13715,10 @@ Contains
        c_nhhdim = Int(nhhdim, C_Int)
        c_brout_size = Int(Size(brout), C_Int)
        c_qhla_stride = Int(Size(QHLA_opt, 1), C_Int)
+       c_kindhfb = Int(kindhfb, C_Int)
+       c_rk_stride = Int(Size(rk, 1), C_Int)
+       c_ala2n = Real(ala2(1), C_Double)
+       c_ala2p = Real(ala2(2), C_Double)
        pack_trace_target_idx = 1_C_Int
        If(block_broyden_pair_point_trace_requested) &
             pack_trace_target_idx = Int(block_broyden_pair_point_trace_idx, C_Int)
@@ -13958,6 +13964,7 @@ Contains
           pack_trace_vals(:) = 0.0_C_Double
           Call gpu_trace_pack_skyrme_input(c_nghl, c_nbx, c_nhhdim, c_qhla_stride, pack_trace_target_idx, &
                Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
+               c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
                d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
                d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
                d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
@@ -13965,7 +13972,7 @@ Contains
                d_vhbn_persist, d_vhbp_persist, &
                d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
-               pack_trace_vals)
+               Main_State%d_rk, pack_trace_vals)
           trace_key_n = 0
           trace_key_p = 0
           trace_block_n = 0
@@ -14088,6 +14095,7 @@ Contains
        ! gpu_launch_pack_skyrme owns every local packed lane directly on this path.
        Call gpu_launch_pack_skyrme(c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
              Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
+             c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
              d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
              d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
              d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
@@ -14095,7 +14103,7 @@ Contains
              d_vhbn_persist, d_vhbp_persist, &
              d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
              d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
-             Main_State%d_brout)
+             Main_State%d_rk, Main_State%d_brout)
        If(hfb314_timing_profile_is_enabled()) Then
           Call System_Clock(hfb314_t1, hfb314_rate, hfb314_countmax)
           If(hfb314_rate > 0) Call hfb314_gpu_profile_report('hfb314_local_pack_gpu_wall', iiter, &
@@ -14348,12 +14356,18 @@ Contains
              Use HFBTHO_GPU_State
              Use HFBTHO, Only : Main_State
              Integer(C_Int) :: c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride
+             Integer(C_Int) :: c_kindhfb, c_rk_stride
+             Real(C_Double) :: c_ala2n, c_ala2p
 
              c_nghl = Int(nghl, C_Int)
              c_nbx = Int(nbx, C_Int)
              c_nhhdim = Int(nhhdim, C_Int)
              c_brout_size = Int(Size(brout), C_Int)
              c_qhla_stride = Int(Size(QHLA_opt, 1), C_Int)
+             c_kindhfb = Int(kindhfb, C_Int)
+             c_rk_stride = Int(Size(rk, 1), C_Int)
+             c_ala2n = Real(ala2(1), C_Double)
+             c_ala2p = Real(ala2(2), C_Double)
 
              If(Allocated(brout_shadow)) Deallocate(brout_shadow)
              Allocate(brout_shadow(Size(brout)))
@@ -14362,6 +14376,7 @@ Contains
              Call gpu_zero_matrix(c_brout_size, 1_C_Int, Main_State%d_brout)
              Call gpu_launch_pack_skyrme(c_nghl, c_nbx, c_nhhdim, c_brout_size, c_qhla_stride, &
                   Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
+                  c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
                   d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
                   d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
                   d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
@@ -14369,7 +14384,7 @@ Contains
                   d_vhbn_persist, d_vhbp_persist, &
                   d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                   d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
-                  Main_State%d_brout)
+                  Main_State%d_rk, Main_State%d_brout)
              Call gpu_get_matrix_d2h(c_brout_size, 1_C_Int, Main_State%d_brout, brout_shadow)
              Call brpack_shadow_report(iiter, brout(1:nhhdim4), brout_shadow(1:nhhdim4))
              If(do_hfb361_local_pack_shadow) Call hfb361_local_pack_shadow_report(iiter, &

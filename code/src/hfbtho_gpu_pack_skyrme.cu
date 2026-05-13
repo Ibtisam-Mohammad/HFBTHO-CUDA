@@ -21,6 +21,7 @@ __device__ int find_ib(int local_idx, int* d_allibro, int nbx) {
 
 __global__ void k_pack_skyrme(
     int nghl, int nbx, int nhhdim, int brout_size, int qhla_stride,
+    int kindhfb, int rk_stride, double ala2n, double ala2p,
     int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
     double* d_QHLA, double* d_FI1R, double* d_FI1Z, double* d_FI2D,
     double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
@@ -29,7 +30,7 @@ __global__ void k_pack_skyrme(
     double* d_vhbn, double* d_vhbp,
     double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
     double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp,
-    double* d_brout
+    double* d_rk, double* d_brout
 ) {
     int idx = blockIdx.x * blockDim.x + threadIdx.x; // 0 to nhhdim - 1
     if (idx >= nhhdim) return;
@@ -170,6 +171,20 @@ __global__ void k_pack_skyrme(
         }
     }
 
+    if (kindhfb < 0 && d_rk != nullptr && rk_stride > 0) {
+        double diag_n = 0.0;
+        double diag_p = 0.0;
+        if (N1 == N2) {
+            diag_n = -ala2n;
+            diag_p = -ala2p;
+        }
+        int n12_idx = (N1 - 1) + (N2 - 1) * nd;
+        long long rk_n = n12_idx + (ib - 1) * (long long)rk_stride;
+        long long rk_p = n12_idx + (ib + nbx - 1) * (long long)rk_stride;
+        sum_i0 += 2.0 * (ala2n * d_rk[rk_n] + diag_n);
+        sum_i1 += 2.0 * (ala2p * d_rk[rk_p] + diag_p);
+    }
+
     int i0 = idx;
     int i1 = idx + nhhdim;
     int i2 = idx + 2 * nhhdim;
@@ -184,6 +199,7 @@ __global__ void k_pack_skyrme(
 
 __global__ void k_trace_pack_skyrme_input(
     int nghl, int nbx, int nhhdim, int qhla_stride, int target_idx_1based,
+    int kindhfb, int rk_stride, double ala2n, double ala2p,
     int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
     double* d_QHLA, double* d_FI1R, double* d_FI1Z, double* d_FI2D,
     double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
@@ -192,7 +208,7 @@ __global__ void k_trace_pack_skyrme_input(
     double* d_vhbn, double* d_vhbp,
     double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
     double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp,
-    double* d_out
+    double* d_rk, double* d_out
 ) {
     int packed_idx = target_idx_1based - 1;
     if (packed_idx < 0 || packed_idx >= 4 * nhhdim) return;
@@ -339,6 +355,20 @@ __global__ void k_trace_pack_skyrme_input(
         }
     }
 
+    if (kindhfb < 0 && d_rk != nullptr && rk_stride > 0) {
+        double diag_n = 0.0;
+        double diag_p = 0.0;
+        if (N1 == N2) {
+            diag_n = -ala2n;
+            diag_p = -ala2p;
+        }
+        int n12_idx = (N1 - 1) + (N2 - 1) * nd;
+        long long rk_n = n12_idx + (ib - 1) * (long long)rk_stride;
+        long long rk_p = n12_idx + (ib + nbx - 1) * (long long)rk_stride;
+        sum_i0 += 2.0 * (ala2n * d_rk[rk_n] + diag_n);
+        sum_i1 += 2.0 * (ala2p * d_rk[rk_p] + diag_p);
+    }
+
     d_out[0] = (double)target_idx_1based;
     d_out[1] = (double)ib;
     d_out[2] = (double)(local_i + 1);
@@ -388,6 +418,7 @@ extern "C" {
     void gpu_launch_pack_skyrme(
         int nghl, int nbx, int nhhdim, int brout_size, int qhla_stride,
         int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
+        int kindhfb, int rk_stride, double ala2n, double ala2p,
         double* d_QHLA, double* d_FI1R, double* d_FI1Z, double* d_FI2D,
         double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
         double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
@@ -395,18 +426,19 @@ extern "C" {
         double* d_vhbn, double* d_vhbp,
         double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
         double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp,
-        double* d_brout
+        double* d_rk, double* d_brout
     ) {
         int threads = 256;
         int blocks = (nhhdim + threads - 1) / threads;
         k_pack_skyrme<<<blocks, threads>>>(
             nghl, nbx, nhhdim, brout_size, qhla_stride,
+            kindhfb, rk_stride, ala2n, ala2p,
             d_id, d_ia, d_ns, d_allibro, d_y,
             d_QHLA, d_FI1R, d_FI1Z, d_FI2D,
             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp,
             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp,
-            d_brout
+            d_rk, d_brout
         );
         cudaError_t err = cudaGetLastError();
         if (err != cudaSuccess) {
@@ -417,6 +449,7 @@ extern "C" {
     void gpu_trace_pack_skyrme_input(
         int nghl, int nbx, int nhhdim, int qhla_stride, int target_idx_1based,
         int* d_id, int* d_ia, int* d_ns, int* d_allibro, double* d_y,
+        int kindhfb, int rk_stride, double ala2n, double ala2p,
         double* d_QHLA, double* d_FI1R, double* d_FI1Z, double* d_FI2D,
         double* d_vn, double* d_vp, double* d_dvn, double* d_dvp,
         double* d_vrn, double* d_vrp, double* d_vzn, double* d_vzp,
@@ -424,19 +457,20 @@ extern "C" {
         double* d_vhbn, double* d_vhbp,
         double* d_vSZFIn, double* d_vSFIZn, double* d_vSRFIn, double* d_vSFIRn,
         double* d_vSZFIp, double* d_vSFIZp, double* d_vSRFIp, double* d_vSFIRp,
-        double* h_out
+        double* d_rk, double* h_out
     ) {
         double* d_out = nullptr;
         cudaMalloc(&d_out, 64 * sizeof(double));
         cudaMemset(d_out, 0, 64 * sizeof(double));
         k_trace_pack_skyrme_input<<<1, 1>>>(
             nghl, nbx, nhhdim, qhla_stride, target_idx_1based,
+            kindhfb, rk_stride, ala2n, ala2p,
             d_id, d_ia, d_ns, d_allibro, d_y,
             d_QHLA, d_FI1R, d_FI1Z, d_FI2D,
             d_vn, d_vp, d_dvn, d_dvp, d_vrn, d_vrp, d_vzn, d_vzp,
             d_vdn, d_vdp, d_vsn, d_vsp, d_vhbn, d_vhbp,
             d_vSZFIn, d_vSFIZn, d_vSRFIn, d_vSFIRn, d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp,
-            d_out
+            d_rk, d_out
         );
         cudaDeviceSynchronize();
         cudaMemcpy(h_out, d_out, 64 * sizeof(double), cudaMemcpyDeviceToHost);

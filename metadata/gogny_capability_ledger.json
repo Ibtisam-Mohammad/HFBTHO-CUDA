@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-415",
-  "updated_utc": "2026-05-13T16:37:00Z",
+  "latest_issue": "HFB-418",
+  "updated_utc": "2026-05-13T16:58:00Z",
   "latest_hfb415_evidence": {
     "metadata": "metadata/hfb415_field_pack_sync_removal.json",
     "classification": "HFB-415 removes production host-wide synchronization barriers from resident local field, local pack, and Gogny brout pack launches.",
@@ -2183,5 +2183,14 @@
     "validation_result": "build 58.34s; policy 49/49; Cr50 D1S icou=2 remains 26/26 rows with energy diff 0 and H2D/D2H 0.159/0.049 MiB; Cr50 T=1.5 remains 31/31 rows with energy diff 0 and H2D/D2H 3.914/1.220 MiB.",
     "decision": "Accept as safe source-hygiene and dead synchronization-risk cleanup only. Audited thermal transfer owners are unchanged, and no HFB-108 or finite-temperature residency promotion is claimed.",
     "next_action": "Continue with true finite-temperature brout/field/pack feedback ownership and the icou=-4 source-authority blocker."
+  },
+  "latest_hfb418_evidence": {
+    "title": "Add Lipkin-Nogami p-h parity to resident GPU local pack",
+    "base_commit": "cc95f13bc6886021c26400d039e5bf4821ba2a0e",
+    "metadata": "metadata/hfb418_ln_local_pack_parity.json",
+    "source_result": "k_pack_skyrme and gpu_trace_pack_skyrme_input now accept kindhfb, neutron/proton ala2, rk stride, and Main_State%d_rk, and add the CPU-equivalent 2*(ala2*rk + diagonal_shift) local-pack p-h contribution when kindhfb < 0. The Fortran/C binding and both production/shadow launch sites pass the new resident rk inputs.",
+    "validation_result": "build 55.74s; policy 50/50; Cr50 D1S icou=2 remains 26/26 rows with energy diff 0 and H2D/D2H 0.159/0.049 MiB; Cr50 T=1.5 remains 31/31 rows with energy diff 0 and H2D/D2H 3.914/1.220 MiB.",
+    "decision": "Accept as bounded source-level Gogny LN local-pack parity progress. No dedicated LN truth-set case exists in the current manifest, so this is not an LN publication promotion or HFB-108 promotion.",
+    "next_action": "Add a small Gogny Lipkin-Nogami CPU/GPU truth-set case, then continue true finite-temperature brout/field/pack feedback ownership and the icou=-4 source-authority blocker."
   }
 }
