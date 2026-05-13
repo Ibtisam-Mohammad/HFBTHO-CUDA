@@ -80,7 +80,7 @@ Current exclusions:
 - HFB-349 shows selected-lane `brout` is close after local pack and after Gogny, while the `brin` seed entering Broyden differs at near-floor scale and flips residual signs.
 - HFB-350 excludes the post-Broyden `d_brin` publication to next-iteration HFBdiag consumption handoff: GPU iteration-37 post-Broyden `d_brin` is consumed unchanged at iteration 38 pre-HFBdiag.
 - HFB-351 localizes the selected-lane split upstream of Broyden output: at iteration 36, CPU and GPU residual signs and `si` already differ at Broyden input.
-- HFB-374 through HFB-377 narrow the tail owner past single-entry `rk/ak`, Broyden fallback, deterministic phase-2 replacement, and same-input phase-2 output order. HFB-379 then fixes the HFB-375 device-column stride, showing the apparent non-leading `rk/ak` source-column mismatch was a stride/tail diagnostic artifact rather than active physics evidence. HFB-380 rechecks corrected active columns `idx=1/1334` and moves the leading owner to the near-floor Broyden `si`/`xmix` tail decision. HFB-381 then rejects cuBLAS `Idamax`/max-selector behavior as the local scalar repair: a deterministic CPU-order device scan agrees exactly with cuBLAS on the same resident residual for iterations `37-43`. HFB-382 shows the default same-lane tail split is mostly `brin_pre` dominated and rejects DSYTRF-only GPU Broyden factorization as a repair. HFB-383 adds scalar CPU/GPU per-history Broyden contribution telemetry and localizes the lane-1 curvature/update split to amplified normalized history contributions, especially history slot `2`.
+- HFB-374 through HFB-377 narrow the tail owner past single-entry `rk/ak`, Broyden fallback, deterministic phase-2 replacement, and same-input phase-2 output order. HFB-379 then fixes the HFB-375 device-column stride, showing the apparent non-leading `rk/ak` source-column mismatch was a stride/tail diagnostic artifact rather than active physics evidence. HFB-380 rechecks corrected active columns `idx=1/1334` and moves the leading owner to the near-floor Broyden `si`/`xmix` tail decision. HFB-381 then rejects cuBLAS `Idamax`/max-selector behavior as the local scalar repair: a deterministic CPU-order device scan agrees exactly with cuBLAS on the same resident residual for iterations `37-43`. HFB-382 shows the default same-lane tail split is mostly `brin_pre` dominated and rejects DSYTRF-only GPU Broyden factorization as a repair. HFB-383 adds scalar CPU/GPU per-history Broyden contribution telemetry and localizes the lane-1 curvature/update split to amplified normalized history contributions. HFB-384 adds history-slot lineage and rules out circular-buffer provenance/indexing mismatch: CPU/GPU `source_iter` matches for all common records.
 
 Current working hypothesis:
 
@@ -91,15 +91,15 @@ seed/history trajectory entering Broyden. Active source columns, Broyden output
 publication, next-iteration HFBdiag consumption, same-input phase-2 output
 order, cuBLAS max-index selection, DSYTRF-only factorization, and simple local
 Broyden scalar toggles are not the leading owner on current evidence. The
-dominant remaining handle is history-slot lineage: which earlier residual and
-`brin` seed wrote the saved `df/dv` columns now amplified in the convergence
-tail.
+dominant remaining handle is beta/work/gamma provenance and the already-split
+residual/seed values feeding normalized history columns, not history-slot
+indexing.
 
 Immediate next issue:
 
-The next issue should trace Broyden history-slot lineage for the dominant saved
-columns, starting with lane `1` history slot `2` and the current `ipos` column,
-then extend to dynamic lanes `328/1018/1661`. It must not relax rows, force CPU
+The next issue should trace scalar beta/work/gamma provenance for the dominant
+history slots and the current `ipos` column, starting on lane `1` and then
+extending to dynamic lanes `328/1018/1661`. It must not relax rows, force CPU
 residuals, copy the full residual vector to host, replace cuBLAS `Idamax`, or
 promote DSYTRF-only factorization as a publication fix.
 
@@ -136,8 +136,8 @@ publication claim.
 - [x] Exclude stop policy, Broyden arithmetic/update, same-iteration field arithmetic, targeted `Zrho`, and local-pack `brout` as primary `icou=-4` owners.
 - [x] HFB-350: exclude the previous-iteration `brin` publication to next-iteration HFBdiag consumption handoff for Cr50 `icou=-4`.
 - [x] HFB-351: show selected-lane residual signs and `si` are already split at Broyden input.
-- [x] HFB-352 through HFB-383: trace the residual producer chain and reject stop policy, Broyden fallback, single-entry `rk/ak`, deterministic phase-2 replacement, same-input phase-2 output order, pre-HFB-379 non-leading column mismatch evidence, corrected `idx=1/1334` active source columns, cuBLAS max-selector behavior, DSYTRF-only factorization, and unqualified local Broyden scalar toggles as sufficient repairs.
-- [ ] Trace dominant Broyden history-slot lineage for lane `1` slot `2`, then dynamic lanes `328/1018/1661`, without broad vector D2H.
+- [x] HFB-352 through HFB-384: trace the residual producer chain and reject stop policy, Broyden fallback, single-entry `rk/ak`, deterministic phase-2 replacement, same-input phase-2 output order, pre-HFB-379 non-leading column mismatch evidence, corrected `idx=1/1334` active source columns, cuBLAS max-selector behavior, DSYTRF-only factorization, history-slot provenance mismatch, and unqualified local Broyden scalar toggles as sufficient repairs.
+- [ ] Trace scalar beta/work/gamma provenance for dominant history slots, then dynamic lanes `328/1018/1661`, without broad vector D2H.
 - [ ] Repair the first real residual-producer/seed feedback owner or formally keep `icou=-4` out of publication scope.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
 - [ ] Return to small D1S no-Coulomb and apply the same fixed-point transaction repair.

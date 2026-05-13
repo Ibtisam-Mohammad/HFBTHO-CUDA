@@ -186,6 +186,11 @@ Module HFBTHO_solver
   Integer(ipr), Save :: hfb383_cpu_history_point_start = 39
   Integer(ipr), Save :: hfb383_cpu_history_point_end = 43
   Integer(ipr), Save :: hfb383_cpu_history_point_idx = 1
+  Logical, Save :: hfb384_cpu_history_lineage_initialized = .False.
+  Logical, Save :: hfb384_cpu_history_lineage_enabled = .False.
+  Integer(ipr), Save :: hfb384_cpu_history_lineage_start = 39
+  Integer(ipr), Save :: hfb384_cpu_history_lineage_end = 43
+  Integer(ipr), Save :: hfb384_cpu_history_lineage_idx = 1
 
 Contains
   !=======================================================================
@@ -17131,7 +17136,8 @@ Contains
 		    Integer(ipr) :: latch_max_idx
 		    Integer(ipr) :: hfb373_fixed_idx
 		    Integer(ipr) :: hfb383_history_idx
-		    Integer(ipr), Allocatable, Save :: iwork(:)
+		    Integer(ipr) :: hfb384_lineage_idx
+		    Integer(ipr), Allocatable, Save :: iwork(:), history_source_iter(:)
 		    Real(pr), Allocatable, Save  :: beta(:,:),work(:)
 		    Real(pr), Allocatable, Save  :: df(:,:),dv(:,:),curv(:)
 		    Real(pr), Save  :: w0
@@ -17139,8 +17145,10 @@ Contains
 		    Real(pr) :: latch_residual, latch_brin_pre, latch_brout_pre
 		    Real(pr) :: hfb373_fixed_residual, hfb373_fixed_brin_pre, hfb373_fixed_brout_pre
 		    Real(pr) :: hfb383_contribution, hfb383_curv_before, hfb383_curv_after
+		    Real(pr) :: hfb384_contribution, hfb384_curv_before, hfb384_curv_after
 		    Real(pr) :: DNRM2,DDOT
 		    Logical :: trace_history, hfb348_trace, hfb348_history_trace, hfb373_fixed_trace, hfb383_history_trace
+		    Logical :: hfb384_lineage_trace
 
     sf=-1.0_pr; Call DAXPY(N,sf,vin,1,vout,1)
     si=Maxval(Abs(vout))
@@ -17163,6 +17171,8 @@ Contains
 		    hfb373_fixed_idx = hfb373_cpu_broyden_fixed_lane_index(N)
 		    hfb383_history_trace = hfb383_broyden_history_point_active(iter, N)
 		    hfb383_history_idx = hfb383_broyden_history_point_index(N)
+		    hfb384_lineage_trace = hfb384_broyden_history_lineage_active(iter, N)
+		    hfb384_lineage_idx = hfb384_broyden_history_lineage_index(N)
 		    hfb373_fixed_residual = 0.0_pr
 	    hfb373_fixed_brin_pre = 0.0_pr
 	    hfb373_fixed_brout_pre = 0.0_pr
@@ -17204,11 +17214,12 @@ Contains
     inext=iter-((iter-1)/M)*M
     If(trace_history) Call read_wel_broyden_trace_scalar_report(iter, 'cpu', 'history_indices', &
          N, M, iter_used, ipos, inext, si, normi, curvature, '-')
-    If(iter == 1) Then
-       w0=0.010_pr
-       If(Allocated(df)) Deallocate(curv,df,dv,beta,work,iwork)
-       Allocate(curv(N),df(N,M),dv(N,M),beta(M,M),work(M),iwork(M))
-    Else
+	    If(iter == 1) Then
+	       w0=0.010_pr
+	       If(Allocated(df)) Deallocate(curv,df,dv,beta,work,iwork,history_source_iter)
+	       Allocate(curv(N),df(N,M),dv(N,M),beta(M,M),work(M),iwork(M),history_source_iter(M))
+	       history_source_iter = -1_ipr
+	    Else
        If(trace_history) Then
           Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_previous', 'df_ipos_old', df(1:N,ipos))
           Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_previous', 'dv_ipos_old', dv(1:N,ipos))
@@ -17307,10 +17318,26 @@ Contains
 	               dv(hfb383_history_idx,i), alpha, hfb383_contribution, &
 	               hfb383_curv_before, hfb383_curv_after)
 	       End If
+	       If(hfb384_lineage_trace .And. hfb384_lineage_idx > 0) Then
+	          hfb384_contribution = gamma*(dv(hfb384_lineage_idx,i)+alpha*df(hfb384_lineage_idx,i))
+	          hfb384_curv_before = curv(hfb384_lineage_idx)
+	          hfb384_curv_after = hfb384_curv_before - hfb384_contribution
+	          Call hfb384_broyden_history_lineage_report(iter, 'contribution', N, M, iter_used, ipos, inext, i, &
+	               Merge(history_source_iter(i), -1_ipr, Allocated(history_source_iter)), hfb384_lineage_idx, &
+	               gamma, work(i), df(hfb384_lineage_idx,i), dv(hfb384_lineage_idx,i), alpha, &
+	               hfb384_contribution, hfb384_curv_before, hfb384_curv_after, &
+	               vout(hfb384_lineage_idx), vin(hfb384_lineage_idx))
+	       End If
 	       curv=curv-gamma*(dv(:,i)+alpha*df(:,i))
 	    End Do
-    Call DCOPY(N,vout,1,df(1,inext),1)
-    Call DCOPY(N,vin,1,dv(1,inext),1)
+	    Call DCOPY(N,vout,1,df(1,inext),1)
+	    Call DCOPY(N,vin,1,dv(1,inext),1)
+	    If(Allocated(history_source_iter)) history_source_iter(inext) = iter
+	    If(hfb384_lineage_trace .And. hfb384_lineage_idx > 0) &
+	         Call hfb384_broyden_history_lineage_report(iter, 'save_next', N, M, iter_used, ipos, inext, inext, &
+	         Merge(history_source_iter(inext), -1_ipr, Allocated(history_source_iter)), hfb384_lineage_idx, &
+	         0.0_pr, 0.0_pr, df(hfb384_lineage_idx,inext), dv(hfb384_lineage_idx,inext), alpha, &
+	         0.0_pr, 0.0_pr, 0.0_pr, vout(hfb384_lineage_idx), vin(hfb384_lineage_idx))
 	    curvature=DDOT(N,vout,1,curv,1)
 	    If(hfb348_history_trace) Call hfb348_broyden_point_trace_cpu(iter, 'curvature_pre_apply', N, M, iter_used, ipos, inext, &
 	         si, normi, curvature, '-', vout, vin, df(1:N,inext), dv(1:N,inext), curv)
@@ -17696,6 +17723,101 @@ Contains
 		            'trace_gate=', 'HFBTHO_HFB383_BROYDEN_HISTORY_POINT_TRACE'
 		    End Do
 		  End Subroutine hfb383_broyden_history_point_report
+		  !=======================================================================
+		  !> Default-off HFB-384 Broyden history-slot lineage trace.
+		  !>
+		  !> This records which iteration last saved each Broyden history column and
+		  !> emits scalar save/contribution records for one configured lane.
+		  !=======================================================================
+		  Subroutine hfb384_broyden_history_lineage_init()
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr) :: env_status, env_length
+		    Character(Len=32) :: env_value
+
+		    If(hfb384_cpu_history_lineage_initialized) Return
+
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB384_BROYDEN_HISTORY_LINEAGE_TRACE', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Then
+		       env_value = Adjustl(env_value)
+		       hfb384_cpu_history_lineage_enabled = env_value(1:1) == '1' .Or. env_value(1:1) == 'T' .Or. &
+		            env_value(1:1) == 't' .Or. env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+		    End If
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB384_BROYDEN_HISTORY_LINEAGE_TRACE_START', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93840) hfb384_cpu_history_lineage_start
+93840 Continue
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB384_BROYDEN_HISTORY_LINEAGE_TRACE_END', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93841) hfb384_cpu_history_lineage_end
+93841 Continue
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB384_BROYDEN_HISTORY_LINEAGE_TRACE_IDX', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93842) hfb384_cpu_history_lineage_idx
+93842 Continue
+		    If(hfb384_cpu_history_lineage_end < hfb384_cpu_history_lineage_start) &
+		         hfb384_cpu_history_lineage_end = hfb384_cpu_history_lineage_start
+		    If(hfb384_cpu_history_lineage_idx < 1) hfb384_cpu_history_lineage_idx = 1
+		    hfb384_cpu_history_lineage_initialized = .True.
+		  End Subroutine hfb384_broyden_history_lineage_init
+		  !=======================================================================
+		  Logical Function hfb384_broyden_history_lineage_active(iteration, n)
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr), Intent(In) :: iteration, n
+
+		    Call hfb384_broyden_history_lineage_init()
+		    hfb384_broyden_history_lineage_active = hfb384_cpu_history_lineage_enabled .And. n > 0 .And. &
+		         iteration >= hfb384_cpu_history_lineage_start .And. iteration <= hfb384_cpu_history_lineage_end
+		  End Function hfb384_broyden_history_lineage_active
+		  !=======================================================================
+		  Integer(ipr) Function hfb384_broyden_history_lineage_index(n)
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr), Intent(In) :: n
+
+		    Call hfb384_broyden_history_lineage_init()
+		    If(n <= 0) Then
+		       hfb384_broyden_history_lineage_index = 0
+		    Else
+		       hfb384_broyden_history_lineage_index = Min(Max(hfb384_cpu_history_lineage_idx, 1_ipr), n)
+		    End If
+		  End Function hfb384_broyden_history_lineage_index
+		  !=======================================================================
+		  Subroutine hfb384_broyden_history_lineage_report(iteration, stage, n, m, iter_used, ipos, inext, &
+		       history_i, source_iter, idx, gamma, work_value, df_value, dv_value, alpha, contribution, &
+		       curv_before, curv_after, residual_value, vin_seed)
+		    Use HFBTHO_utilities, Only: pr, ipr
+		    Use HFBTHO, Only: lout, lfile
+
+		    Integer(ipr), Intent(In) :: iteration, n, m, iter_used, ipos, inext, history_i, source_iter, idx
+		    Character(Len=*), Intent(In) :: stage
+		    Real(pr), Intent(In) :: gamma, work_value, df_value, dv_value, alpha, contribution
+		    Real(pr), Intent(In) :: curv_before, curv_after, residual_value, vin_seed
+		    Integer(ipr) :: iw
+
+		    If(.Not. hfb384_cpu_history_lineage_enabled) Return
+		    If(idx <= 0 .Or. idx > n) Return
+
+		    Do iw=lout,lfile
+		       Write(iw,'(a,1x,a,a,1x,9(a,i0,1x),a,a,1x,10(a,es24.16,1x),a,a)') &
+		            '[HFB384_BROYDEN_HISTORY_LINEAGE]', &
+		            'stage=', Trim(stage), 'iter=', iteration, 'n=', n, 'm=', m, &
+		            'iter_used=', iter_used, 'ipos=', ipos, 'inext=', inext, &
+		            'history_i=', history_i, 'source_iter=', source_iter, 'idx=', idx, &
+		            'source=', 'cpu', 'gamma=', gamma, 'work=', work_value, &
+		            'df=', df_value, 'dv=', dv_value, 'alpha=', alpha, &
+		            'contribution=', contribution, 'curv_before=', curv_before, &
+		            'curv_after=', curv_after, 'residual=', residual_value, &
+		            'vin_seed=', vin_seed, &
+		            'trace_gate=', 'HFBTHO_HFB384_BROYDEN_HISTORY_LINEAGE_TRACE'
+		    End Do
+		  End Subroutine hfb384_broyden_history_lineage_report
 		  !=======================================================================
 		  !> Default-off HFB-348 Broyden entry/history point trace.
   !>

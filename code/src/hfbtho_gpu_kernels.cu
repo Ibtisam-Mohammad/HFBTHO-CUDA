@@ -2426,6 +2426,7 @@ static double* d_curv_global = NULL;
 static double* d_work_broyden = NULL;  // GPU workspace for beta matrix operations
 static double* h_beta = NULL;          // Host beta matrix
 static double* h_work_cpu = NULL;      // Host workspace for work(m)
+static int* h_broyden_history_source_iter = NULL;
 static int broyden_n_cached = 0;
 static int broyden_m_cached = 0;
 static double w0_global = 0.01;
@@ -2509,6 +2510,12 @@ static int hfb383_broyden_history_point_enabled = 0;
 static int hfb383_broyden_history_point_start = 39;
 static int hfb383_broyden_history_point_end = 43;
 static int hfb383_broyden_history_point_idx = 1;
+
+static int hfb384_broyden_history_lineage_initialized = 0;
+static int hfb384_broyden_history_lineage_enabled = 0;
+static int hfb384_broyden_history_lineage_start = 39;
+static int hfb384_broyden_history_lineage_end = 43;
+static int hfb384_broyden_history_lineage_idx = 1;
 
 __global__ void k_hfb381_broyden_si_shadow(const double* vals, int n,
                                            double* stats, int* idx_out) {
@@ -2719,6 +2726,59 @@ static void hfb383_broyden_history_point_print(int iter, int n, int m,
            iter, n, m, iter_used, ipos + 1, inext + 1, history_i + 1, idx0 + 1,
            gamma, work, df_value, dv_value, alpha, contribution,
            curv_before, curv_after);
+    fflush(stdout);
+}
+
+static void hfb384_broyden_history_lineage_init() {
+    if (hfb384_broyden_history_lineage_initialized) return;
+    hfb384_broyden_history_lineage_enabled =
+        read_wel_broyden_trace_env_true("HFBTHO_HFB384_BROYDEN_HISTORY_LINEAGE_TRACE");
+    hfb384_broyden_history_lineage_start =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB384_BROYDEN_HISTORY_LINEAGE_TRACE_START", 39);
+    hfb384_broyden_history_lineage_end =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB384_BROYDEN_HISTORY_LINEAGE_TRACE_END", 43);
+    hfb384_broyden_history_lineage_idx =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB384_BROYDEN_HISTORY_LINEAGE_TRACE_IDX", 1);
+    if (hfb384_broyden_history_lineage_end < hfb384_broyden_history_lineage_start) {
+        hfb384_broyden_history_lineage_end = hfb384_broyden_history_lineage_start;
+    }
+    if (hfb384_broyden_history_lineage_idx < 1) {
+        hfb384_broyden_history_lineage_idx = 1;
+    }
+    hfb384_broyden_history_lineage_initialized = 1;
+}
+
+static int hfb384_broyden_history_lineage_enabled_for_iter(int iter, int n) {
+    hfb384_broyden_history_lineage_init();
+    return hfb384_broyden_history_lineage_enabled &&
+           iter >= hfb384_broyden_history_lineage_start &&
+           iter <= hfb384_broyden_history_lineage_end &&
+           n > 0;
+}
+
+static int hfb384_broyden_history_lineage_idx0(int n) {
+    int idx = hfb384_broyden_history_lineage_idx;
+    if (idx < 1) idx = 1;
+    if (idx > n) idx = n;
+    return idx - 1;
+}
+
+static void hfb384_broyden_history_lineage_print(int iter, const char* stage,
+                                                 int n, int m, int iter_used,
+                                                 int ipos, int inext,
+                                                 int history_i, int source_iter,
+                                                 int idx0, double gamma,
+                                                 double work, double df_value,
+                                                 double dv_value, double alpha,
+                                                 double contribution,
+                                                 double curv_before,
+                                                 double curv_after,
+                                                 double residual_value,
+                                                 double vin_seed) {
+    printf("[HFB384_BROYDEN_HISTORY_LINEAGE] stage=%s iter=%d n=%d m=%d iter_used=%d ipos=%d inext=%d history_i=%d source_iter=%d idx=%d source=gpu gamma=% .16e work=% .16e df=% .16e dv=% .16e alpha=% .16e contribution=% .16e curv_before=% .16e curv_after=% .16e residual=% .16e vin_seed=% .16e trace_gate=HFBTHO_HFB384_BROYDEN_HISTORY_LINEAGE_TRACE\n",
+           stage, iter, n, m, iter_used, ipos + 1, inext + 1, history_i + 1,
+           source_iter, idx0 + 1, gamma, work, df_value, dv_value, alpha,
+           contribution, curv_before, curv_after, residual_value, vin_seed);
     fflush(stdout);
 }
 
@@ -3429,6 +3489,9 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     int hfb383_history_point_trace = hfb383_broyden_history_point_enabled_for_iter(iter, n);
     int hfb383_history_point_idx0 = hfb383_history_point_trace ?
         hfb383_broyden_history_point_idx0(n) : -1;
+    int hfb384_history_lineage_trace = hfb384_broyden_history_lineage_enabled_for_iter(iter, n);
+    int hfb384_history_lineage_idx0 = hfb384_history_lineage_trace ?
+        hfb384_broyden_history_lineage_idx0(n) : -1;
 
     hfb101_broyden_last_valid = 0;
     hfb101_broyden_last_iter = iter;
@@ -3551,6 +3614,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         if (d_work_broyden) cudaFree(d_work_broyden);
         if (h_beta) free(h_beta);
         if (h_work_cpu) free(h_work_cpu);
+        if (h_broyden_history_source_iter) free(h_broyden_history_source_iter);
         
         // Allocate new
         cudaMalloc(&d_df_global, (size_t)n * m * sizeof(double));
@@ -3562,6 +3626,10 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         
         h_beta = (double*)malloc(m * m * sizeof(double));
         h_work_cpu = (double*)malloc(m * sizeof(double));
+        h_broyden_history_source_iter = (int*)malloc((size_t)m * sizeof(int));
+        if (h_broyden_history_source_iter != NULL) {
+            for (int i = 0; i < m; ++i) h_broyden_history_source_iter[i] = -1;
+        }
         
         broyden_n_cached = n;
         broyden_m_cached = m;
@@ -3863,6 +3931,31 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                                alpha, contribution, curv_before,
                                                curv_after);
         }
+        if (hfb384_history_lineage_trace) {
+            double df_i_point = hfb101_broyden_device_value(d_df_global + (size_t)i * n,
+                                                            hfb384_history_lineage_idx0);
+            double dv_i_point = hfb101_broyden_device_value(d_dv_global + (size_t)i * n,
+                                                            hfb384_history_lineage_idx0);
+            double contribution = gamma * (dv_i_point + alpha * df_i_point);
+            double curv_before = hfb101_broyden_device_value(d_curv_global,
+                                                             hfb384_history_lineage_idx0);
+            double curv_after = curv_before - contribution;
+            double residual_value = hfb101_broyden_device_value(d_vout,
+                                                                hfb384_history_lineage_idx0);
+            double vin_seed = hfb101_broyden_device_value(d_vin,
+                                                          hfb384_history_lineage_idx0);
+            int source_iter = (h_broyden_history_source_iter != NULL) ?
+                h_broyden_history_source_iter[i] : -1;
+            hfb384_broyden_history_lineage_print(iter, "contribution", n, m,
+                                                 iter_used, ipos, inext, i,
+                                                 source_iter,
+                                                 hfb384_history_lineage_idx0,
+                                                 gamma, h_work_cpu[i],
+                                                 df_i_point, dv_i_point, alpha,
+                                                 contribution, curv_before,
+                                                 curv_after, residual_value,
+                                                 vin_seed);
+        }
         double neg_gamma = -gamma;
         double neg_gamma_alpha = -gamma * alpha;
         double* d_dv_i = d_dv_global + (size_t)i * n;
@@ -3876,6 +3969,28 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     double* d_dv_next = d_dv_global + (size_t)inext * n;
     cstat = cublasDcopy(cublasH, n, d_vout, 1, d_df_next, 1);
     cstat = cublasDcopy(cublasH, n, d_vin, 1, d_dv_next, 1);
+    if (h_broyden_history_source_iter != NULL) {
+        h_broyden_history_source_iter[inext] = iter;
+    }
+    if (hfb384_history_lineage_trace) {
+        double df_saved = hfb101_broyden_device_value(d_df_next,
+                                                      hfb384_history_lineage_idx0);
+        double dv_saved = hfb101_broyden_device_value(d_dv_next,
+                                                      hfb384_history_lineage_idx0);
+        double residual_value = hfb101_broyden_device_value(d_vout,
+                                                            hfb384_history_lineage_idx0);
+        double vin_seed = hfb101_broyden_device_value(d_vin,
+                                                      hfb384_history_lineage_idx0);
+        int source_iter = (h_broyden_history_source_iter != NULL) ?
+            h_broyden_history_source_iter[inext] : -1;
+        hfb384_broyden_history_lineage_print(iter, "save_next", n, m,
+                                             iter_used, ipos, inext, inext,
+                                             source_iter,
+                                             hfb384_history_lineage_idx0, 0.0,
+                                             0.0, df_saved, dv_saved, alpha,
+                                             0.0, 0.0, 0.0, residual_value,
+                                             vin_seed);
+    }
     
     // Curvature check: curvature = vout' * curv
     double curvature;

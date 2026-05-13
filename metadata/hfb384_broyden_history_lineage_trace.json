@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-384",
+  "title": "Trace Broyden history-slot lineage for Cr50 D1S icou=-4",
+  "created_utc": "2026-05-13T12:55:00Z",
+  "classification": "source-level diagnostic; no promotion",
+  "purpose": "Extend the HFB-383 per-history contribution localization by recording which iteration last saved each Broyden history column, so dominant curvature contribution deltas can be tied to their saved residual/seed provenance without broad vector D2H.",
+  "source_changes": [
+    "Added default-off HFBTHO_HFB384_BROYDEN_HISTORY_LINEAGE_TRACE(_START|_END|_IDX) telemetry to CPU broyden_min and GPU gpu_broyden_update.",
+    "Tracked a per-history-column source_iter on CPU and GPU when df/dv are saved into the circular Broyden history.",
+    "Emitted scalar contribution records with source_iter and save_next records with saved df/dv, residual, and vin_seed for one configured packed residual lane.",
+    "Registered the HFB-384 gate in tools/gogny_solver_env_policy.json as audit telemetry."
+  ],
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "status": "passed",
+    "wall_seconds": 56.12,
+    "executable_sha256": "c1e9b5b4390363c23cbe39e819b80b957c21500b88fe213e1cddf48e5ae3064e",
+    "warnings": "Known CUDA unused-variable warnings only."
+  },
+  "validation": {
+    "fatal_marker_scan": "Clean for CUDA Error, cuSOLVER, GPU_WARN, ERROR, FATAL, STOP, NaN, and nan markers across hfbtho.out/run.log/stderr.log for the narrow CPU/GPU/control evidence roots.",
+    "default_off_control": "The no-HFB384 GPU control emitted no HFB384_BROYDEN_HISTORY_LINEAGE markers and retained low-transfer behavior.",
+    "narrow_record_coverage": "CPU and GPU each emitted 40 HFB384 records over iterations 39-43: 35 contribution records plus 5 save_next records. Common keys matched exactly and source_iter_mismatch_count=0.",
+    "wide_record_coverage": "The wider START=36,END=43 run captured save_next provenance for source iterations 36-40 before the GPU trajectory stopped early; common keys again had source_iter_mismatch_count=0."
+  },
+  "runs": [
+    {
+      "name": "hfb384-cpu-icoum4-history-lineage-lane1",
+      "root": "audit_runs/hfb384_cpu_icoum4_history_lineage_lane1_20260513/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean",
+      "solver_elapsed_seconds": 5.6,
+      "time_command_wall_seconds": 8.06,
+      "rows": 45,
+      "energy": -441.183151,
+      "gpu_shape": "tiny_bursts",
+      "transfer_h2d_mib": 17.893,
+      "transfer_d2h_mib": 0.0
+    },
+    {
+      "name": "hfb384-gpu-icoum4-history-lineage-lane1",
+      "root": "audit_runs/hfb384_gpu_icoum4_history_lineage_lane1_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean; final-observable clean at existing tolerance; strict-row rejected",
+      "solver_elapsed_seconds": 19.3,
+      "time_command_wall_seconds": 19.31,
+      "rows": "60/45",
+      "energy_diff_vs_cpu": 9.99999997475e-07,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.1,
+      "gpu_mean_util_pct": 65.8,
+      "gpu_memory_min_mib": 2918,
+      "gpu_memory_max_mib": 3413,
+      "transfer_h2d_mib": 0.182,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_seconds": 0.008635,
+      "top_profile": [
+        "hfb314_iter_total_wall:17.715s/59x",
+        "hfb314_hfbdiag_solve_device:13.803s/1048x",
+        "hfb314_hfbdiag_driver_wall:13.365s/59x"
+      ]
+    },
+    {
+      "name": "hfb384-gpu-icoum4-control-no-lineage",
+      "root": "audit_runs/hfb384_gpu_icoum4_control_no_lineage_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean; final-observable clean; strict-row rejected",
+      "solver_elapsed_seconds": 13.8,
+      "time_command_wall_seconds": 13.53,
+      "rows": "47/45",
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 90.9,
+      "gpu_mean_util_pct": 58.0,
+      "gpu_memory_min_mib": 2892,
+      "gpu_memory_max_mib": 3367,
+      "transfer_h2d_mib": 0.177,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_seconds": 0.00595,
+      "top_profile": [
+        "hfb314_iter_total_wall:12.350s/46x",
+        "hfb314_hfbdiag_solve_device:9.936s/784x",
+        "hfb314_hfbdiag_driver_wall:9.047s/46x"
+      ]
+    },
+    {
+      "name": "hfb384b-cpu-icoum4-history-lineage-lane1-wide",
+      "root": "audit_runs/hfb384b_cpu_icoum4_history_lineage_lane1_wide_20260513/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean",
+      "solver_elapsed_seconds": 5.4,
+      "time_command_wall_seconds": 7.82,
+      "rows": 45,
+      "energy": -441.183151,
+      "transfer_h2d_mib": 17.893,
+      "transfer_d2h_mib": 0.0
+    },
+    {
+      "name": "hfb384b-gpu-icoum4-history-lineage-lane1-wide",
+      "root": "audit_runs/hfb384b_gpu_icoum4_history_lineage_lane1_wide_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean; final-observable clean; strict-row rejected and stopped before iterations 41-43",
+      "solver_elapsed_seconds": 11.7,
+      "time_command_wall_seconds": 11.56,
+      "rows": "42/45",
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 80.0,
+      "gpu_mean_util_pct": 55.6,
+      "transfer_h2d_mib": 0.175,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_seconds": 0.004153,
+      "top_profile": [
+        "hfb314_iter_total_wall:10.193s/41x",
+        "hfb314_hfbdiag_solve_device:7.509s/578x",
+        "hfb314_hfbdiag_driver_wall:7.287s/41x"
+      ]
+    }
+  ],
+  "lineage_findings": {
+    "source_iter_policy": "CPU/GPU source_iter provenance matches exactly for all common narrow and wide records. The Broyden circular history-slot bookkeeping is not the current owner.",
+    "narrow_top_deltas": [
+      "iter39 history1 source_iter36 d_contribution=-3.006920e-08 with d_gamma=-1.450689e-07 and d_work=-1.902236e-07",
+      "iter39 history4 source_iter32 d_contribution=+1.009080e-08 with d_gamma=+1.194813e-07 and d_work=+1.902299e-07",
+      "iter39 history6 source_iter34 d_contribution=-8.224030e-09 with d_gamma=-1.684483e-07 and d_work=+1.891825e-07",
+      "iter40 history1 source_iter36 d_contribution=-8.132498e-09 with d_gamma=-7.422765e-08 and d_work=-2.314105e-07"
+    ],
+    "narrow_save_next_deltas": [
+      "iter39 saved history4: d_df=-3.070853e-08, d_dv=+3.544569e-08",
+      "iter40 saved history5: d_df=-3.726280e-08, d_dv=+4.193174e-08",
+      "iter41 saved history6: d_df=-1.331401e-08, d_dv=+2.305644e-08",
+      "iter42 saved history7: d_df=-2.588010e-09, d_dv=+1.896529e-08",
+      "iter43 saved history1: d_df=-3.550120e-09, d_dv=+1.965427e-08"
+    ],
+    "wide_save_next_deltas": [
+      "iter36 saved history1: d_df=-8.869137e-10, d_dv=-7.710099e-11",
+      "iter37 saved history2: d_df=-1.894946e-10, d_dv=+3.232330e-10",
+      "iter38 saved history3: d_df=+2.725741e-09, d_dv=-2.120814e-09",
+      "iter39 saved history4: d_df=+1.777401e-09, d_dv=-1.911047e-09",
+      "iter40 saved history5: d_df=-6.327220e-09, d_dv=+6.713549e-09"
+    ]
+  },
+  "scientific_interpretation": {
+    "current_owner": "HFB-384 rules out wrong history-slot provenance as the tail owner. The same source iterations feed the same history slots on CPU and GPU. The remaining amplification is numerical trajectory state inside beta/work/gamma and normalized df/dv values generated from already-split residual/seed inputs, not circular-buffer indexing or history save-order corruption.",
+    "promotion_status": "No promotion. HFB-108 remains blocked because strict rows reject and HFB-384 is diagnostic-only."
+  },
+  "next_steps": [
+    "Trace beta/work/gamma provenance for the dominant history slots using scalar matrix/vector records rather than full history D2H.",
+    "In parallel only after correctness ownership is classified, remove repeated constant-force H2D copies and residual brout/brin bookkeeping transfers from the low-transfer control path.",
+    "Do not promote CPU Broyden fallback, DSYTRF-only factorization, row relaxation, or lineage telemetry as publication repairs."
+  ]
+}

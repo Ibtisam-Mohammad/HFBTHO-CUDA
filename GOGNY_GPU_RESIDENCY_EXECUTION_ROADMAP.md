@@ -533,6 +533,25 @@ moves the next owner from aggregate `brin_pre` to history-slot lineage/provenanc
 for the saved `df/dv` columns, not a local `Idamax`, `xmix`, DSYTRF-only, CPU
 Broyden fallback, or row-relaxation repair.
 
+HFB-384 adds default-off scalar CPU/GPU history-lineage telemetry:
+`HFBTHO_HFB384_BROYDEN_HISTORY_LINEAGE_TRACE(_START|_END|_IDX)`. It records
+the `source_iter` that last saved each circular Broyden `df/dv` history column
+and emits scalar `contribution` plus `save_next` records for one configured
+lane. The build passed in `56.12 s` with executable sha256
+`c1e9b5b4390363c23cbe39e819b80b957c21500b88fe213e1cddf48e5ae3064e`. The
+narrow CPU run is solver-clean (`45` rows, `5.6 s` solver, `8.06 s` wall).
+The narrow GPU run is solver-clean/final-observable clean at existing tolerance,
+sustained and low-transfer (`0.182/0.049 MiB`), but strict-row rejected
+(`60/45`, `19.3 s` solver). The no-lineage control emits no HFB384 markers and
+remains low-transfer/final-observable clean but row-rejected (`47/45`,
+`13.8 s`, `0.177/0.049 MiB`). CPU/GPU common lineage keys have
+`source_iter_mismatch_count=0`. A wider `36-43` run captures source writes for
+slots `1-5` before the GPU stops early at `42/45`; common keys again have
+`source_iter_mismatch_count=0`. The important classification is that Broyden
+circular-buffer provenance/indexing is not the owner. The next owner is
+beta/work/gamma provenance and the already-split residual/seed values feeding
+normalized history columns.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
@@ -599,9 +618,11 @@ Immediate next milestone:
 - HFB-383 localizes the aggregate Broyden tail update split to per-history
   contribution deltas, especially lane `1` history slot `2`, and confirms the
   trace is default-off in a low-transfer control.
-- Next target: trace history-slot lineage/provenance for the dominant saved
-  `df/dv` columns, then split off removal of repeated hot-loop `densit.*` D2H
-  mirrors only where ownership is already scientifically classified.
+- HFB-384 traces history-slot lineage/provenance and rules out circular-buffer
+  source-iteration mismatch as the tail owner.
+- Next target: trace scalar beta/work/gamma provenance for dominant slots, then
+  split off removal of repeated hot-loop `densit.*` D2H mirrors only where
+  ownership is already scientifically classified.
 - Simple Broyden compatibility toggles are not sufficient: DSYTRF-only,
   CPU-normalization plus DSYTRF, and full CPU-compatible Broyden numerics all
   remain strict-row rejected. Do not promote those debug bridges as residency
@@ -710,8 +731,10 @@ Immediate next milestone:
 - [x] HFB-383: add scalar CPU/GPU per-history contribution telemetry and
   localize the lane-1 curvature/update split to dominant saved history
   contributions, especially slot `2`.
-- [ ] Trace Broyden history-slot lineage/provenance for lane `1` slot `2` and
-  the current `ipos` column, then extend to dynamic lanes `328/1018/1661`.
+- [x] HFB-384: trace Broyden history-slot lineage/provenance and rule out
+  circular-buffer source-iteration mismatch as the current owner.
+- [ ] Trace scalar beta/work/gamma provenance for lane `1` dominant slots and
+  current `ipos`, then extend to dynamic lanes `328/1018/1661`.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.

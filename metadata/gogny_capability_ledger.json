@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-383",
-  "updated_utc": "2026-05-13T12:45:00Z",
+  "latest_issue": "HFB-384",
+  "updated_utc": "2026-05-13T12:55:00Z",
+  "latest_hfb384_evidence": {
+    "metadata": "metadata/hfb384_broyden_history_lineage_trace.json",
+    "classification": "HFB-384 adds default-off scalar CPU/GPU Broyden history-slot lineage telemetry and rules out circular-buffer provenance mismatch as the Cr50 D1S icou=-4 lane-1 tail owner.",
+    "summary": "HFB-384 adds HFBTHO_HFB384_BROYDEN_HISTORY_LINEAGE_TRACE(_START|_END|_IDX) in CPU broyden_min and GPU gpu_broyden_update, registered as audit telemetry. It tracks source_iter for each saved Broyden history column and emits scalar contribution/save_next records for one configured lane without broad vector D2H. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 56.12 s with executable sha256 c1e9b5b4390363c23cbe39e819b80b957c21500b88fe213e1cddf48e5ae3064e and only known CUDA unused-variable warnings. The narrow CPU lineage run is solver-clean, 45 rows, 5.6 s solver, 8.06 s wall, energy -441.183151. The narrow GPU lineage run is solver-clean/final-observable clean at existing tolerance, sustained and low-transfer (H2D/D2H 0.182/0.049 MiB), but strict-row rejected (60/45) and 19.3 s solver. The no-lineage control emits no HFB384 markers and remains low-transfer/final-observable clean, but row-rejected (47/45), 13.8 s solver, H2D/D2H 0.177/0.049 MiB. CPU/GPU common lineage keys match exactly with source_iter_mismatch_count=0. A wider START=36,END=43 run captures the source writes for history slots 1-5 before the GPU stops early at 42/45; common keys again have source_iter_mismatch_count=0. Therefore the Broyden circular history-slot provenance/indexing is not the owner. Remaining deltas are in saved residual/seed values and beta/work/gamma amplification of normalized history columns; next target is scalar beta/work/gamma provenance for dominant slots, not Idamax, xmix policy, DSYTRF-only factorization, CPU Broyden fallback, row relaxation, or lineage telemetry promotion."
+  },
   "latest_hfb383_evidence": {
     "metadata": "metadata/hfb383_broyden_history_point_trace.json",
     "classification": "HFB-383 adds default-off scalar CPU/GPU Broyden per-history contribution telemetry and localizes the Cr50 D1S icou=-4 lane-1 curvature/update split to amplified normalized history contributions, especially history slot 2.",
