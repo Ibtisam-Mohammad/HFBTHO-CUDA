@@ -1,0 +1,46 @@
+{
+  "id": "HFB-428",
+  "title": "Remove guarded thermal D1S final density mirror via final expectation takeover",
+  "date_utc": "2026-05-13",
+  "source_change": "Allows the HFBTHO_THERMAL_HFBDIAG_GPU D1S no-Coulomb expectation takeover to remain active during lpr/final reporting, using device reductions instead of a final host density mirror.",
+  "default_behavior": "unchanged; requires HFBTHO_THERMAL_HFBDIAG_GPU=1",
+  "build": {
+    "label": "thermal_final_expect_build",
+    "command": "make -C code/src gpu",
+    "wall_sec": 63.65,
+    "status": "passed"
+  },
+  "validation": {
+    "case": "cr50_d1s_n08_temp_t15",
+    "output_root": "audit_runs/hfb428_thermal_final_expect_cr50_temp_t15_20260513",
+    "env": {
+      "HFBTHO_THERMAL_HFBDIAG_GPU": "1"
+    },
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 7.9,
+    "energy": -538.912328,
+    "reference_energy": -538.912328,
+    "energy_diff": 0.0,
+    "rows": "31/31",
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.192,
+    "d2h_mib": 0.532,
+    "top_transfers": [
+      "D2H:hfbdiag.pn:0.2MiB/3315x",
+      "D2H:hfbdiag.qp_eigenvalues:0.2MiB/3315x",
+      "H2D:hfbdiag.fT:0.1MiB/60x"
+    ]
+  },
+  "comparison": {
+    "hfb426_full_mirror_d2h_mib": 10.037,
+    "hfb427_iteration_no_mirror_d2h_mib": 0.800,
+    "hfb428_final_no_mirror_d2h_mib": 0.532,
+    "density_family_d2h": "removed from both iteration and final reporting in the guarded slice"
+  },
+  "remaining_blockers": [
+    "HFBdiag pn and qp eigenvalue readbacks are now the dominant D2H transfer labels.",
+    "T=3.0 and weak-pairing finite-temperature cases still need CPU reference rows for strict promotion.",
+    "The path remains intentionally limited to D1S no-Coulomb, no-blocking, no-constraint, no-projection cases."
+  ]
+}

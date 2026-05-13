@@ -1746,6 +1746,9 @@ Checklist:
   Broyden update, and expectation handoff to device ownership.
 - [x] Remove per-iteration density-family D2H for the guarded Cr50 D1S
   finite-temperature slice while preserving strict CPU rows.
+- [x] Remove the final-reporting density mirror for the same guarded Cr50 D1S
+  finite-temperature slice by allowing final expectation ownership to use the
+  same device reductions.
 - [ ] Promote only after broader finite-temperature references cover T=3.0,
   weak-pairing, and non-Cr nuclei; the current source change remains a guarded
   validation opt-in.
@@ -1771,6 +1774,10 @@ Evidence:
   rows, energy `-538.912328`, elapsed `7.8 s`, GPU sustained, H2D/D2H
   `0.192/0.800 MiB`; per-iteration `densit.*` D2H is removed, with one final
   density mirror still present for final reporting.
+- HFB-428 guarded final-expectation takeover: Cr50 D1S T=1.5, `31/31` rows,
+  energy `-538.912328`, elapsed `7.9 s`, GPU sustained, H2D/D2H
+  `0.192/0.532 MiB`; the final-reporting `densit.*` mirror is removed. The
+  remaining top D2H labels are `hfbdiag.pn` and `hfbdiag.qp_eigenvalues`.
 - HFB-427 broader thermal smoke: Cr50 D1S T=3.0, solver-clean, energy
   `-515.114182`, elapsed `7.2 s`, GPU sustained, H2D/D2H `0.187/0.737 MiB`;
   no CPU reference rows were available in the current reference root, so this
@@ -1784,7 +1791,7 @@ no-Coulomb, no-constraint, no-blocking finite-temperature slice without breaking
 strict Cr50 T=1.5 physics. The earlier no-mirror failure was not a fundamental
 finite-temperature physics issue; it was caused by leaving local field/pack and
 Broyden consumers CPU-owned. Remaining work is broad finite-temperature
-validation and removing the final-reporting density mirror.
+validation and retiring the remaining HFBdiag scalar/eigenvalue readbacks.
 
 | Transaction | Primary files | What to check |
 |---|---|---|

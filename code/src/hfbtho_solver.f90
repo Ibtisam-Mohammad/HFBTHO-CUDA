@@ -20871,7 +20871,7 @@ Contains
                                  (.Not. Any(nkblo_INI /= 0)) .And. &
                                  (.Not. finite_range) .And. (.Not. projection_like_runtime) .And. (icou == 0 .Or. icou > 0 .Or. icou == -2)
     gpu_expect_takeover_active = gpu_expect_takeover_active .Or. &
-                                 (thermal_hfbdiag_densit_gpu_active .And. (.Not. lpr) .And. &
+                                 (thermal_hfbdiag_densit_gpu_active .And. &
                                  (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. &
                                  (.Not. coulomb_gaussian) .And. (.Not. pairing_regularization) .And. &
                                  (use_TMR_pairing == 0))

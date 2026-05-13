@@ -454,7 +454,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("thermal_hfbdiag_densit_gpu_active = basis == 1 .And. switch_on_temperature", solver)
         self.assertIn("thermal_gogny_gpu_field_active = (n00 <= 12) .And. finite_range .And. switch_on_temperature", solver)
         self.assertIn("thermal_gogny_device_residency_active = finite_range .And. switch_on_temperature", solver)
-        self.assertIn("thermal_hfbdiag_densit_gpu_active .And. (.Not. lpr)", solver)
+        self.assertIn("thermal_hfbdiag_densit_gpu_active .And. &", solver)
         self.assertIn("((.Not. switch_on_temperature) .Or. thermal_gogny_device_residency_active)", solver)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_HFBDIAG_GPU")}
         self.assertIn("validation-opt-in", statuses)
