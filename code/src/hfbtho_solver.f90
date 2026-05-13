@@ -12144,7 +12144,6 @@ Contains
                                 gpu_launch_field_skyrme_with_coulomb_cached_zero_hartree, &
                                 gpu_launch_field_skyrme_with_device_coulomb_zero_hartree
 
-          Type(C_Ptr) :: d_scalars = C_Null_Ptr
           Real(pr) :: gpu_scalars(32)
           Integer(C_Int) :: c_nghl
 
@@ -12168,8 +12167,9 @@ Contains
           gpu_scalars(26) = Cnrho(0); gpu_scalars(27) = Cnrho(1)
           gpu_scalars(28) = Cjdr(0); gpu_scalars(29) = Cjdr(1)
 
-          Call gpu_allocate_matrices(32_4, 1_4, d_scalars)
-          Call gpu_copy_matrix_h2d(32_4, 1_4, gpu_scalars, d_scalars)
+          If(.Not. C_Associated(d_field_scalars_persist)) &
+             Call gpu_allocate_matrices(32_4, 1_4, d_field_scalars_persist)
+          Call gpu_copy_matrix_h2d(32_4, 1_4, gpu_scalars, d_field_scalars_persist)
 
           If (.Not. C_Associated(d_vn_persist)) Then
              Write(*,*) "[GPU_FATAL] Field persist pointers not allocated!"
@@ -12177,7 +12177,7 @@ Contains
           End If
 
           If(hfb291_icou2_device_coulomb_active) Then
-             Call gpu_launch_field_skyrme_with_device_coulomb_zero_hartree(c_nghl, d_scalars, &
+             Call gpu_launch_field_skyrme_with_device_coulomb_zero_hartree(c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_aka_persist, &
                   d_nablar_persist, d_nablaz_persist, &
@@ -12194,7 +12194,7 @@ Contains
                   d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                   d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
           Else If(hfb290_icou2_zero_hartree_cache_active) Then
-             Call gpu_launch_field_skyrme_with_coulomb_cached_zero_hartree(c_nghl, d_scalars, &
+             Call gpu_launch_field_skyrme_with_coulomb_cached_zero_hartree(c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_aka_persist, &
                   d_nablar_persist, d_nablaz_persist, &
@@ -12211,7 +12211,7 @@ Contains
                   d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                   d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
           Else If(hfb289_icou2_coulomb_cache_active) Then
-             Call gpu_launch_field_skyrme_with_coulomb_cached(c_nghl, d_scalars, &
+             Call gpu_launch_field_skyrme_with_coulomb_cached(c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_aka_persist, &
                   d_nablar_persist, d_nablaz_persist, &
@@ -12228,7 +12228,7 @@ Contains
                   d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                   d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
           Else If(hfb287_icou2_field_shadow_active .Or. hfb288_icou2_field_takeover_active) Then
-             Call gpu_launch_field_skyrme_with_coulomb(c_nghl, d_scalars, &
+             Call gpu_launch_field_skyrme_with_coulomb(c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_aka_persist, &
                   d_nablar_persist, d_nablaz_persist, &
@@ -12244,7 +12244,7 @@ Contains
                   d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                   d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
           Else
-             Call gpu_launch_field_skyrme(c_nghl, d_scalars, &
+             Call gpu_launch_field_skyrme(c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_aka_persist, &
                   d_nablar_persist, d_nablaz_persist, &
@@ -12352,7 +12352,6 @@ Contains
              End If
           End If
 
-          Call gpu_free(d_scalars)
           If(hfb314_timing_profile_is_enabled()) Then
              Call System_Clock(hfb314_t1, hfb314_rate, hfb314_countmax)
              If(hfb314_rate > 0) Call hfb314_gpu_profile_report('hfb314_field_gpu_total_wall', iiter, &
@@ -13704,7 +13703,6 @@ Contains
        Real(pr) :: trace_host_fi1z1, trace_host_fi1z2, trace_host_fi2d1, trace_host_fi2d2
        Real(pr) :: trace_host_sum_qhla1, trace_host_sum_qhla2, trace_host_sum_fi1r1, trace_host_sum_fi1r2
        Real(pr) :: trace_host_sum_fi1z1, trace_host_sum_fi1z2, trace_host_sum_fi2d1, trace_host_sum_fi2d2
-       Type(C_Ptr) :: d_field_scalars
        Real(C_Double) :: field_scalars(32)
        c_nghl = Int(nghl, C_Int)
        c_nbx = Int(nbx, C_Int)
@@ -13787,7 +13785,6 @@ Contains
 
        If(block_field_buffer_owner_active) Then
           If(gpu_state_density_buffers_ready()) Then
-             d_field_scalars = C_Null_Ptr
              field_scalars = 0.0_C_Double
              field_scalars(1) = Real(Crho(0), C_Double)
              field_scalars(2) = Real(Crho(1), C_Double)
@@ -13818,9 +13815,10 @@ Contains
              field_scalars(27) = Real(Cnrho(1), C_Double)
              field_scalars(28) = Real(Cjdr(0), C_Double)
              field_scalars(29) = Real(Cjdr(1), C_Double)
-             Call gpu_allocate_matrices(32_C_Int, 1_C_Int, d_field_scalars)
-             Call gpu_copy_matrix_h2d(32_C_Int, 1_C_Int, field_scalars, d_field_scalars)
-             Call gpu_launch_field_skyrme(c_nghl, d_field_scalars, &
+             If(.Not. C_Associated(d_field_scalars_persist)) &
+                Call gpu_allocate_matrices(32_C_Int, 1_C_Int, d_field_scalars_persist)
+             Call gpu_copy_matrix_h2d(32_C_Int, 1_C_Int, field_scalars, d_field_scalars_persist)
+             Call gpu_launch_field_skyrme(c_nghl, d_field_scalars_persist, &
                   d_ro_persist, d_tau_persist, d_dro_persist, &
                   d_dj_persist, d_aka_persist, &
                   d_nablar_persist, d_nablaz_persist, &
@@ -13835,7 +13833,6 @@ Contains
                   d_vhbn_persist, d_vhbp_persist, &
                   d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
                   d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist)
-             Call gpu_free(d_field_scalars)
              Call set_gogny_large_gpu_field_runtime_active(.True.)
              Do iw=lout,lfile
                 Write(iw,'(a,1x,a,i0,1x,a,l1,1x,a,l1,1x,a)') '[HFB207_FIELD_BUFFER_OWNER]', &

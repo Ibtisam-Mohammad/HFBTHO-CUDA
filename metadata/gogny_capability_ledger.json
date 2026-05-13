@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-390",
-  "updated_utc": "2026-05-13T15:20:00Z",
+  "latest_issue": "HFB-391",
+  "updated_utc": "2026-05-13T13:34:00Z",
+  "latest_hfb391_evidence": {
+    "metadata": "metadata/hfb391_field_scalar_persistent_cache.json",
+    "classification": "HFB-391 makes the GPU local-field scalar coefficient block persistent instead of allocating/freeing a 32-double device buffer inside each resident field refresh.",
+    "summary": "HFB-391 changes code/src/hfbtho_gpu_state.f90 and code/src/hfbtho_solver.f90 so d_field_scalars_persist is allocated once, reused by the field() GPU local-field path and the gamdel field-buffer-owner refresh path, and freed/reset by gpu_state_free(). A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 59.62 s with only known CUDA unused-variable warnings. The comparable Cr50 D1S icou=-4 resident GPU audit remains solver-clean and low-transfer (38 rows, energy -441.183150, elapsed 10.8 s, H2D/D2H 0.158/0.049 MiB, sustained GPU). A separate full-mirror control without HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT reports 45/45 rows and D2H 12.133 MiB because it intentionally mirrors density arrays every iteration; that is a launch-policy difference, not a scalar-cache regression. This is real allocation-lifetime/residency performance progress, but it does not change physics, Broyden trajectory, density mirror policy, or HFB-336 default-promotion status. HFB-108 remains blocked by the Cr50 icou=-4 pre-Broyden residual trajectory."
+  },
   "latest_hfb390_evidence": {
     "metadata": "metadata/hfb390_gogny_force_cache_residency.json",
     "classification": "HFB-390 converts the Gogny force-constant cache from a per-iteration upload path into a real resident cache, copying finite-range W/B/H/M and Coulomb Gaussian constants only when their host values change.",

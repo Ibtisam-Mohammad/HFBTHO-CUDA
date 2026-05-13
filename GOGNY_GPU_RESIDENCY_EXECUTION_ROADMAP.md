@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 12:30 UTC
+Last updated: 2026-05-13 13:34 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-370 working tree after `67819ff`
+Current commit: HFB-391 working tree after `d3a00fd`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`

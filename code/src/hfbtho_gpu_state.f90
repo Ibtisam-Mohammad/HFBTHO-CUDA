@@ -65,6 +65,7 @@ Module HFBTHO_GPU_State
   Type(C_PTR), Save, Public :: d_fl_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_extfield0_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_extfield1_persist = C_NULL_PTR
+  Type(C_PTR), Save, Public :: d_field_scalars_persist = C_NULL_PTR
 
   ! Persistent quasiparticle buffers for the density kernel
   Type(C_PTR), Save, Public :: d_RVqpN_persist = C_NULL_PTR
@@ -1160,6 +1161,7 @@ Contains
     Call gpu_free(d_fl_persist)
     Call gpu_free(d_extfield0_persist)
     Call gpu_free(d_extfield1_persist)
+    Call gpu_free(d_field_scalars_persist)
     Call gpu_free(d_RVqpN_persist)
     Call gpu_free(d_RVqpP_persist)
     Call gpu_free(d_RUqpN_persist)
@@ -1214,6 +1216,7 @@ Contains
     d_fl_persist = C_NULL_PTR
     d_extfield0_persist = C_NULL_PTR
     d_extfield1_persist = C_NULL_PTR
+    d_field_scalars_persist = C_NULL_PTR
     d_RVqpN_persist = C_NULL_PTR
     d_RVqpP_persist = C_NULL_PTR
     d_RUqpN_persist = C_NULL_PTR

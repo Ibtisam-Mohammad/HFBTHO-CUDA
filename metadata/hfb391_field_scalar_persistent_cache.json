@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-391",
+  "updated_utc": "2026-05-13T13:34:00Z",
+  "classification": "resident-field-scalar-cache-for-gpu-local-field-paths",
+  "question": "Can the small local-field coefficient buffer be made persistent so the resident GPU field paths do not allocate and free a 32-double device buffer every field refresh?",
+  "answer": "Yes. The local Skyrme/Gogny field scalar buffer is now part of the persistent GPU state and is reused by both the standard GPU field path and the gamdel field-buffer-owner refresh path. This removes repeated cudaMalloc/cudaFree synchronization points from a hot resident path without changing the physics transaction or host/device ownership policy.",
+  "source_change": {
+    "status": "accepted-source-residency-improvement",
+    "files": [
+      "code/src/hfbtho_gpu_state.f90",
+      "code/src/hfbtho_solver.f90"
+    ],
+    "summary": "Add d_field_scalars_persist to HFBTHO_GPU_State, free/reset it in gpu_state_free(), and reuse it for the 32-double local-field coefficient block passed to gpu_launch_field_skyrme and its Coulomb variants. The scalar values are still refreshed H2D when coefficients are assembled on host, but the device allocation lifetime is now resident rather than per-call."
+  },
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "wall_sec": 59.62,
+    "user_sec": 53.19,
+    "system_sec": 2.62,
+    "max_rss_kb": 619820,
+    "status": "pass",
+    "warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "validation": {
+    "tight_cr50_icou_m4": {
+      "command": "env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 HFBTHO_HFB314_TIMING_PROFILE=1 python tools/gpu_serial_run.py --name hfb391-field-scalar-cache-cr50-icoum4-tight -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb389_cpu_icoum4_resprod_20260513 --output-root audit_runs/hfb391_field_scalar_cache_cr50_icoum4_tight_20260513",
+      "root": "audit_runs/hfb391_field_scalar_cache_cr50_icoum4_tight_20260513",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.8,
+      "energy": -441.183150,
+      "rows": "38/0",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 54.5,
+      "gpu_max_util_pct": 74,
+      "gpu_mem_max_mib": 3579,
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 0.049,
+      "top_transfers": [
+        "H2D:gamdel.brout_cpu_fallback:0.041 MiB/1x",
+        "H2D:gamdel.brin_cpu_mix:0.041 MiB/1x",
+        "D2H:gamdel.brout_no_mixing:0.041 MiB/1x"
+      ],
+      "interpretation": "The change preserves the current low-transfer resident Cr50 icou=-4 envelope. The run remains strict-row sensitive exactly as before and is not publication-promotable."
+    },
+    "full_mirror_control": {
+      "root": "audit_runs/hfb391_field_scalar_cache_cr50_icoum4_20260513",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.0,
+      "energy": -441.183150,
+      "rows": "45/45",
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 12.133,
+      "interpretation": "This run intentionally lacked the HFB-336 resident Coulomb-Gaussian policy and therefore kept full density mirrors. The large D2H is a launch-policy/instrumentation difference, not a regression from the scalar-cache source change."
+    }
+  },
+  "physics_scope": {
+    "changes_physics": false,
+    "changes_broyden_trajectory": false,
+    "changes_density_mirror_policy": false,
+    "changes_hfb336_default_policy": false,
+    "hfb108_impact": "still-blocked"
+  },
+  "decision": {
+    "status": "accepted-residency-performance-progress",
+    "promotion": "no-default-promotion",
+    "next_required_step": "Continue the Cr50 D1S icou=-4 correctness blocker by tracing active-lane producer/seed feedback across the end-iteration-37/start-iteration-38 residual boundary; do not default-promote the HFB-336 compound resident path until strict row/tail behavior is repaired."
+  }
+}

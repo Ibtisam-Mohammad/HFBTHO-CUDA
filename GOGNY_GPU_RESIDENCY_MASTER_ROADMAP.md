@@ -2,7 +2,7 @@
 
 Canonical active execution board: `GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md`
 
-Last updated: 2026-05-13 13:10 UTC
+Last updated: 2026-05-13 13:34 UTC
 Branch: `experimental-symphony-orchestration`
 Current hard gate: HFB-108 is blocked
 Historical lab notebook: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -108,6 +108,14 @@ On Cr50 D1S `icou=-4`, audited `gogny.force.*` uploads fall from `77` copies
 per label to `1`, total H2D falls from `198264` to `165752` bytes, and D2H is
 unchanged. This is a residency/performance improvement only; it does not promote
 HFB-108.
+
+HFB-391 then removes another avoidable resident-path synchronization point:
+the 32-double local-field scalar coefficient block is now a persistent GPU
+state buffer reused by both the standard `field()` GPU path and the `gamdel`
+field-buffer-owner refresh path. The Cr50 D1S `icou=-4` resident audit remains
+clean and low-transfer (`H2D/D2H=0.158/0.049 MiB`, sustained GPU,
+`energy=-441.183150`). This is allocation-lifetime progress, not a physics
+promotion; the strict-row residual trajectory blocker remains.
 
 Immediate next issue:
 
