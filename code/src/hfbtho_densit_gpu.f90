@@ -744,13 +744,12 @@ Contains
           trace_norm_sd(it) = sd_gpu
           trace_norm_piu(it) = piu
           
-          c_offset = Int((it - 1), C_Int) * c_nghl
-          
-          ! IN-PLACE GPU NORMALIZATION
-          Call gpu_normalize_density(d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, d_aka_persist, &
-                                   d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
-                                   d_wdcori_persist, piu, c_nghl, c_offset)
        End Do
+
+       ! Normalize both isospin columns in one launch using the same piu factors.
+       Call gpu_normalize_density_pair(d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, d_aka_persist, &
+            d_nablar_persist, d_nablaz_persist, d_szfi_persist, d_sfiz_persist, d_srfi_persist, d_sfir_persist, &
+            d_wdcori_persist, trace_norm_piu(1), trace_norm_piu(2), c_nghl)
        
        DNFactor(3) = DNFactor(1) + DNFactor(2)
        

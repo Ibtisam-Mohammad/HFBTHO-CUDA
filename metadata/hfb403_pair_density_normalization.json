@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-403",
+  "title": "Fuse GPU density normalization over both isospins",
+  "updated_utc": "2026-05-13T16:10:00Z",
+  "classification": "production density residency/performance cleanup",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Added k_normalize_density_pair and gpu_normalize_density_pair to normalize both density isospin columns in one launch."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Added the Fortran C binding for gpu_normalize_density_pair."
+    },
+    {
+      "path": "code/src/hfbtho_densit_gpu.f90",
+      "summary": "Compute both piu factors as before, then normalize both isospin columns with one gpu_normalize_density_pair call after scalar validation."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added a regression test requiring the fused pair-normalization bridge/kernel and rejecting the old per-isospin normalization call from compute_densit_gpu."
+    }
+  ],
+  "physics_contract": {
+    "owner": "Persistent density-family device buffers after raw density accumulation and scalar normalization-factor construction",
+    "invariant": "The neutron and proton columns are scaled by the same piu_n and piu_p factors as before. The same ro, tau, dro, dj, aka, nablar, nablaz, szfi, sfiz, srfi, and sfir scaling rules are applied; only the launch topology changes.",
+    "non_goals": [
+      "No change to density sums or piu construction",
+      "No change to QP inputs, density accumulation, finite-range fields, Coulomb fields, Broyden, stop policy, or final observables",
+      "No CPU density substitution",
+      "No row relaxation or nucleus-specific branch"
+    ]
+  },
+  "validation": {
+    "git_diff_check": "pass",
+    "solver_env_policy_tests": "pass: 37 tests",
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "elapsed": "1:00.55",
+      "status": "pass",
+      "warnings": "known CUDA unused-variable warnings only",
+      "executable_sha256": "75e3c21f78f384ef3d12caed4df7c4b6f7a323e8f17ed9874a50d3e91cb1d411"
+    },
+    "fatal_marker_scans": "clean for both validation roots"
+  },
+  "evidence_runs": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "stable-core campaign",
+      "root": "audit_runs/hfb403_pair_density_normalize_gpu_cr50_icou_p2_20260513",
+      "status": "solver-clean and strict-row clean",
+      "elapsed_solver": "6.2 s",
+      "rows": "26/26",
+      "energy": "-441.141157",
+      "energy_diff_vs_reference": "0",
+      "component_compare_overall_max_abs_diff": "8.783e-10",
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049,
+      "transfer_time_s": 0.004029,
+      "gpu_util_mean_percent": 50.2,
+      "gpu_util_max_percent": 82,
+      "gpu_memory_max_mib": 3474
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "root": "audit_runs/hfb403_pair_density_normalize_gpu_cr50_icoum4_20260513",
+      "status": "solver-clean, row-rejected as expected",
+      "elapsed_solver": "12.3 s",
+      "rows": "41/45",
+      "energy": "-441.183150",
+      "energy_diff_vs_reference": "9.99999997475e-07",
+      "component_compare_overall_max_abs_diff": "1.000e-06",
+      "h2d_mib": 0.158,
+      "d2h_mib": 0.049,
+      "transfer_time_s": 0.000151,
+      "gpu_util_mean_percent": 56.7,
+      "gpu_util_max_percent": 75,
+      "gpu_memory_max_mib": 3595,
+      "profile": {
+        "hfb314_iter_total_wall": "10.715 s / 40 calls",
+        "hfb314_hfbdiag_solve_device": "8.107 s / 623 calls",
+        "hfb314_hfbdiag_driver_wall": "7.878 s / 40 calls"
+      }
+    }
+  ],
+  "performance_conclusion": "This replaces two per-isospin density normalization launches per compute_densit_gpu call with one fused pair-normalization launch, removing one hot-loop launch per GPU density call. Combined with HFB-402, the density initialization/normalization launch surface is reduced from thirteen launches to two around the raw density accumulation stage. Wall-time remains run-sensitive and should not be reported as a broad speedup without repeated timing evidence.",
+  "physics_conclusion": "The promoted icou=2 control remains strict-row, final-observable, and component clean. The Cr50 icou=-4 validation remains solver-clean and final/component clean at existing tolerance but strict-row rejected, so HFB-108 remains blocked by the independent near-floor source-authority trajectory split.",
+  "remaining_blockers": [
+    "HFB-108 Cr50 D1S icou=-4 strict row/tail rejection",
+    "HFBdiag host-submit/cuSOLVER orchestration remains the dominant profiled cost",
+    "Raw density accumulation still launches once per active isospin and is not yet fused"
+  ]
+}

@@ -5849,3 +5849,52 @@ extern "C" void gpu_normalize_density(
     );
     CHECK_CUDA(cudaGetLastError());
 }
+
+__global__ void k_normalize_density_pair(
+    double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+    double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+    const double* d_wdcori, double piu_n, double piu_p, int nghl
+) {
+    int global_idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int total = 2 * nghl;
+    if (global_idx >= total) return;
+
+    int local_idx = global_idx;
+    double piu = piu_n;
+    if (global_idx >= nghl) {
+        local_idx = global_idx - nghl;
+        piu = piu_p;
+    }
+
+    double factor = d_wdcori[local_idx] * piu;
+    d_ro[global_idx] *= factor;
+    d_tau[global_idx] *= factor;
+    d_aka[global_idx] *= (0.5 * factor);
+    d_szfi[global_idx] *= factor;
+    d_sfiz[global_idx] *= factor;
+    d_srfi[global_idx] *= factor;
+    d_sfir[global_idx] *= factor;
+
+    double factor2 = 2.0 * factor;
+    d_dro[global_idx] *= factor2;
+    d_dj[global_idx] *= factor2;
+    d_nablar[global_idx] *= factor2;
+    d_nablaz[global_idx] *= factor2;
+}
+
+extern "C" void gpu_normalize_density_pair(
+    double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+    double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+    double* d_wdcori, double piu_n, double piu_p, int nghl
+) {
+    int total = 2 * nghl;
+    if (total <= 0) return;
+    int threads = 256;
+    int blocks = (total + threads - 1) / threads;
+    k_normalize_density_pair<<<blocks, threads>>>(
+        d_ro, d_tau, d_dro, d_dj, d_aka,
+        d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+        d_wdcori, piu_n, piu_p, nghl
+    );
+    CHECK_CUDA(cudaGetLastError());
+}

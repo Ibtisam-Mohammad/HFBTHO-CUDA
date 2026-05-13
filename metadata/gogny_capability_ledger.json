@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-402",
-  "updated_utc": "2026-05-13T15:50:00Z",
+  "latest_issue": "HFB-403",
+  "updated_utc": "2026-05-13T16:10:00Z",
+  "latest_hfb403_evidence": {
+    "metadata": "metadata/hfb403_pair_density_normalization.json",
+    "classification": "HFB-403 fuses GPU density normalization over both isospin columns into one launch.",
+    "summary": "HFB-403 adds gpu_normalize_density_pair in code/src/hfbtho_gpu_kernels.cu and exposes it through code/src/hfbtho_gpu_bridge.f90. compute_densit_gpu now constructs the same neutron/proton piu factors as before, validates both scalar sums, then normalizes the ro/tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir neutron and proton columns with one fused pair-normalization kernel instead of one launch per isospin. Regression coverage in tools/test_gogny_solver_env_policy.py now passes 37 tests and rejects the old per-isospin normalization call in compute_densit_gpu. git diff --check passes and /usr/bin/time -v make -C code/src gpu passes in 1:00.55 with only known CUDA unused-variable warnings; executable sha256 is 75e3c21f78f384ef3d12caed4df7c4b6f7a323e8f17ed9874a50d3e91cb1d411. A promoted Cr50 D1S icou=2 stable-core control remains strict-row/final/component clean (6.2 s, rows 26/26, energy diff 0, H2D/D2H 0.159/0.049 MiB, max GPU memory 3474 MiB, overall max diff 8.783e-10). The Cr50 D1S icou=-4 resident validation remains solver-clean, sustained, low-transfer, and final/component clean at existing tolerance but strict-row rejected as expected (12.3 s, rows 41/45, energy -441.183150, H2D/D2H 0.158/0.049 MiB, max GPU memory 3595 MiB, overall max diff 1.000e-06). Fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean. This removes one hot-loop normalization launch per GPU density call; combined with HFB-402 it reduces the density initialization/normalization launch surface from thirteen launches to two around raw density accumulation. HFB-108 remains blocked by the independent Cr50 icou=-4 near-floor source-authority row split."
+  },
   "latest_hfb402_evidence": {
     "metadata": "metadata/hfb402_fused_density_zeroing.json",
     "classification": "HFB-402 fuses GPU density-family zeroing into one launch before resident density accumulation.",

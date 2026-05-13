@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 15:50 UTC
+Last updated: 2026-05-13 16:10 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-402 working tree after `0512a7f`
+Current commit: HFB-403 working tree after `f330ce8`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -865,6 +865,22 @@ sustained, low-transfer, and component-clean at existing tolerance (`10.7 s`,
 `1.000e-06`), so this is a production launch-count cleanup and not an HFB-108
 physics promotion.
 
+HFB-403 fuses GPU density normalization over both isospin columns. The solver
+still constructs the same neutron/proton normalization scalars, `DNFactor`, and
+`piu` factors, and still validates both density sums before scaling. The change
+is that `gpu_normalize_density_pair` applies the same `ro/tau/dro/dj/aka` and
+spin-current scaling rules to both columns in one launch instead of calling
+`gpu_normalize_density` once per isospin. A fresh GPU build passed in `1:00.55`,
+`git diff --check` passed, and policy tests pass (`37` tests). The promoted
+Cr50 D1S `icou=2` stable-core control remains strict-row and final/component
+clean (`6.2 s`, `26/26` rows, energy diff `0`, `0.159/0.049 MiB`, overall diff
+`8.783e-10`). The Cr50 D1S `icou=-4` resident validation remains solver-clean,
+sustained, low-transfer, and component-clean at existing tolerance (`12.3 s`,
+`41/45` rows, `0.158/0.049 MiB`, max memory `3595 MiB`, overall diff
+`1.000e-06`). Combined with HFB-402, density zero/normalize launch traffic drops
+from thirteen launches per density call to two around the raw density
+accumulation stage. This is not an HFB-108 physics promotion.
+
 Immediate next milestone:
 
 - Continue source-authority repair from the device-owned `brout/brin/residual`
@@ -1095,6 +1111,8 @@ Immediate next milestone:
   redundant device memset.
 - [x] HFB-402: fuse GPU density-family zeroing into one launch before resident
   density accumulation.
+- [x] HFB-403: fuse GPU density normalization over both isospin columns into one
+  launch after scalar validation.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [ ] Trace and repair the first device-owned source-authority divergence in

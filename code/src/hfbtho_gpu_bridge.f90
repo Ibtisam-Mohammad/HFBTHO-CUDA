@@ -593,6 +593,16 @@ Module HFBTHO_GPU
              Integer(C_Int), Value :: nghl, offset
         End Subroutine gpu_normalize_density
 
+        Subroutine gpu_normalize_density_pair(d_ro, d_tau, d_dro, d_dj, d_aka, &
+             d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori, piu_n, piu_p, nghl) &
+             Bind(C, Name="gpu_normalize_density_pair")
+             Use Iso_C_Binding
+             Type(C_Ptr), Value :: d_ro, d_tau, d_dro, d_dj, d_aka
+             Type(C_Ptr), Value :: d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcori
+             Real(C_Double), Value :: piu_n, piu_p
+             Integer(C_Int), Value :: nghl
+        End Subroutine gpu_normalize_density_pair
+
         Subroutine gpu_launch_densit(nghl, nb, n_states, d_ro, d_tau, d_dro, d_dj, d_aka, &
              d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, &
              d_RVqp, d_RUqp, d_QHLA, d_FI2D, d_FI1Z, d_FI1R, &
