@@ -383,6 +383,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("c_kindhfb, c_rk_stride, c_ala2n, c_ala2p", production_pack)
         self.assertIn("Main_State%d_rk, Main_State%d_brout", production_pack)
 
+    def test_gamdel_cpu_prefinite_seed_uploads_only_packed_hfb_lanes(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        prefinite = solver.split("gamdel.brout_cpu_prefinite", 1)[0].rsplit(
+            "If(used_cpu_pack_fallback .And. finite_range", 1
+        )[1]
+        self.assertIn("gpu_copy_matrix_h2d(Int(nhhdim4, C_Int), 1_C_Int, brout, Main_State%d_brout)", prefinite)
+        self.assertIn("Int(nhhdim4, i8) * 8_i8", solver.split("gamdel.brout_cpu_prefinite", 1)[1].split("End Block", 1)[0])
+        self.assertNotIn("gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)", prefinite)
+
     def test_densit_normalizes_isospins_with_one_launch(self) -> None:
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")

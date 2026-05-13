@@ -14435,9 +14435,11 @@ Contains
                 If (.Not. C_Associated(Main_State%d_brout)) Then
                    Call gpu_allocate_matrices(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout)
                 End If
+                ! gamdel_gogny only consumes the four packed HFB lanes here;
+                ! constraints are appended after the finite-range update.
                 Call gpu_transfer_audit_begin(audit_t0)
-                Call gpu_copy_matrix_h2d(Int(Size(brout), C_Int), 1_C_Int, brout, Main_State%d_brout)
-                Call gpu_transfer_audit_end('gamdel.brout_cpu_prefinite', 'H2D', Int(Size(brout), i8) * 8_i8, audit_t0)
+                Call gpu_copy_matrix_h2d(Int(nhhdim4, C_Int), 1_C_Int, brout, Main_State%d_brout)
+                Call gpu_transfer_audit_end('gamdel.brout_cpu_prefinite', 'H2D', Int(nhhdim4, i8) * 8_i8, audit_t0)
              End Block
           End If
 #endif

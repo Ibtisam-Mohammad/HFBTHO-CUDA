@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-419",
+  "created_utc": "2026-05-13T17:03:00Z",
+  "classification": "Narrow finite-temperature CPU local-pack seed upload to the packed HFB lanes consumed by gamdel_gogny.",
+  "source_changes": [
+    "code/src/hfbtho_solver.f90: the used_cpu_pack_fallback finite-range pre-gamdel seed now copies nhhdim4 brout entries to Main_State%d_brout instead of Size(brout).",
+    "code/src/hfbtho_solver.f90: transfer audit bytes for gamdel.brout_cpu_prefinite now report nhhdim4 * 8 bytes.",
+    "tools/test_gogny_solver_env_policy.py: adds regression coverage rejecting a return to Size(brout) for the prefinite seed upload."
+  ],
+  "physics_scope": {
+    "changed": "Only the length of the host-to-device seed copy before gamdel_gogny on CPU local-pack fallback paths.",
+    "unchanged": [
+      "CPU local-pack arithmetic and the thermal fallback policy",
+      "GPU Gogny finite-range field arithmetic",
+      "Broyden ownership and CPU fallback mixing",
+      "Thermal rk/ak and occupation handling",
+      "strict-row and stopping policy"
+    ],
+    "safety_argument": "Before gamdel_gogny, only the four packed HFB lanes are consumed and updated by gpu_pack_brout. Constraint entries are appended later, after the finite-range update.",
+    "publication_status": "Small transfer-tail cleanup only; no thermal residency or HFB-108 promotion."
+  },
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "elapsed_wall_seconds": 54.97,
+    "max_rss_kb": 615880,
+    "exit_status": 0,
+    "sha256": "f45539c05127d08a56aac8ddb487cbe7d36513d449cc4c222097bf4825038c4d",
+    "known_warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "checks": {
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "tests": 51,
+      "status": "pass"
+    },
+    "git_diff_check": "pass"
+  },
+  "validations": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "reference": "audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny",
+      "output": "audit_runs/hfb419_prefinite_lane_upload_cr50_temp_t15_noprofile_20260513",
+      "elapsed_solver_seconds": 3.9,
+      "rows": "31/31",
+      "row_status": 0,
+      "energy": -538.912328,
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_usage": "bursty",
+      "h2d_mib": 3.912,
+      "d2h_mib": 1.220,
+      "transfer_change": "gamdel.brout_cpu_prefinite is 1.220 MiB/30x versus HFB-418/HFB-417 1.222 MiB/30x; total H2D is 3.912 MiB versus 3.914 MiB."
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "profile": "stable-core",
+      "reference": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "output": "audit_runs/hfb419_prefinite_lane_upload_cr50_icou_p2_noprofile_20260513",
+      "elapsed_solver_seconds": 5.5,
+      "rows": "26/26",
+      "row_status": 0,
+      "energy": -441.141157,
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_usage": "sustained",
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049
+    }
+  ],
+  "fatal_scan": "Clean for fatal/CUDA/cuSOLVER/NaN/GPU_ERROR/GPU_WARN markers; broad scan only matched expected 'HFBTHO_SOLVER ended without errors' lines.",
+  "performance_interpretation": {
+    "claim_scope": "Small but real H2D byte reduction on CPU local-pack fallback seed paths. The major thermal residency blockers remain because CPU local pack and CPU Broyden are still active.",
+    "remaining_blockers": [
+      "gamdel.brout_cpu_fallback_mix D2H remains 1.180 MiB/29x in the Cr50 T=1.5 run.",
+      "thermal_rkak.RVU_fT remains 2.365 MiB/60x.",
+      "The HFB-409 rejected direct switch_on_temperature GPU local-pack takeover remains rejected."
+    ]
+  },
+  "decision": "Accept as safe transfer-tail cleanup. Do not overstate speedup or residency progress."
+}

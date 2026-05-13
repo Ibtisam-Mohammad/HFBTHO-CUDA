@@ -1162,6 +1162,19 @@ remains strict-row clean (`3.9 s`, `31/31`, energy diff `0`,
 coverage and not as an LN publication promotion. The next validation gap is to
 add a dedicated small Gogny LN truth-set case.
 
+HFB-419 trims a small but real finite-temperature fallback transfer. The
+CPU-local-pack fallback seed uploaded `Size(brout)` to `Main_State%d_brout`
+before `gamdel_gogny()`, but at that point `gamdel_gogny()` consumes and
+updates only the four packed HFB lanes; constraints are appended later. The
+seed copy and audit byte count now use `nhhdim4`. A fresh GPU build passed in
+`0:54.97`, policy tests pass (`51` tests), Cr50 D1S finite-temperature
+`T=1.5 MeV` remains strict-row clean (`3.9 s`, `31/31`, energy diff `0`) and
+total H2D drops from `3.914 MiB` to `3.912 MiB` with
+`gamdel.brout_cpu_prefinite=1.220 MiB/30x` instead of `1.222 MiB/30x`. Cr50 D1S
+`icou=2` remains strict-row clean (`5.5 s`, `26/26`, energy diff `0`,
+`0.159/0.049 MiB`, sustained). This is transfer-tail cleanup only; the dominant
+thermal CPU fallback owners remain.
+
 Immediate next milestone:
 
 - Remove the remaining finite-temperature transfer owners after HFB-408:
