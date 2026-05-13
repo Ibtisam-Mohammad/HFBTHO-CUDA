@@ -161,6 +161,68 @@ void gpu_get_vector_segment_d2h(int offset, int nvals, double* d_ptr, double* h_
     CHECK_CUDA(cudaMemcpy(h_ptr, d_ptr + offset, size, cudaMemcpyDeviceToHost));
 }
 
+__global__ void k_matrix_column_stats(const double* d_ptr, int rows, int col0, double* d_stats) {
+    __shared__ double s_sum[256];
+    __shared__ double s_sq[256];
+    __shared__ double s_wsum[256];
+    __shared__ double s_max[256];
+
+    int tid = threadIdx.x;
+    double sum = 0.0;
+    double sq = 0.0;
+    double wsum = 0.0;
+    double maxv = 0.0;
+    const long long base = (long long)col0 * (long long)rows;
+
+    for (int i = tid; i < rows; i += blockDim.x) {
+        double v = d_ptr[base + i];
+        sum += v;
+        sq += v * v;
+        wsum += v * (double)(i + 1);
+        if (fabs(v) > fabs(maxv)) maxv = v;
+    }
+
+    s_sum[tid] = sum;
+    s_sq[tid] = sq;
+    s_wsum[tid] = wsum;
+    s_max[tid] = maxv;
+    __syncthreads();
+
+    for (int stride = blockDim.x / 2; stride > 0; stride >>= 1) {
+        if (tid < stride) {
+            s_sum[tid] += s_sum[tid + stride];
+            s_sq[tid] += s_sq[tid + stride];
+            s_wsum[tid] += s_wsum[tid + stride];
+            if (fabs(s_max[tid + stride]) > fabs(s_max[tid])) s_max[tid] = s_max[tid + stride];
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        d_stats[0] = s_sum[0];
+        d_stats[1] = s_sq[0];
+        d_stats[2] = s_wsum[0];
+        d_stats[3] = s_max[0];
+    }
+}
+
+void gpu_matrix_column_stats_d2h(int rows, int col0, double* d_ptr, double* h_stats) {
+    double* d_stats = NULL;
+    if (h_stats == NULL) return;
+    h_stats[0] = 0.0;
+    h_stats[1] = 0.0;
+    h_stats[2] = 0.0;
+    h_stats[3] = 0.0;
+    if (d_ptr == NULL || rows <= 0 || col0 < 0) return;
+
+    CHECK_CUDA(cudaMalloc((void**)&d_stats, 4 * sizeof(double)));
+    if (d_stats == NULL) return;
+    k_matrix_column_stats<<<1, 256>>>(d_ptr, rows, col0, d_stats);
+    CHECK_CUDA(cudaGetLastError());
+    CHECK_CUDA(cudaMemcpy(h_stats, d_stats, 4 * sizeof(double), cudaMemcpyDeviceToHost));
+    CHECK_CUDA(cudaFree(d_stats));
+}
+
 void gpu_debug_last_error(int clear_error, int* ierr) {
     cudaError_t err = clear_error ? cudaGetLastError() : cudaPeekAtLastError();
     if (ierr != NULL) {

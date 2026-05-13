@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-374",
-  "updated_utc": "2026-05-13T10:57:28Z",
+  "latest_issue": "HFB-375",
+  "updated_utc": "2026-05-13T11:05:23Z",
+  "latest_hfb375_evidence": {
+    "metadata": "metadata/hfb375_gogny_source_column_trace.json",
+    "classification": "HFB-375 adds compact GPU source-column checksums and moves the Cr50 D1S icou=-4 tail owner past simple rk/ak source-column population into finite-range direct-field accumulation/output or its trajectory.",
+    "summary": "HFB-375 adds gpu_matrix_column_stats_d2h plus HFBTHO_HFB375_GOGNY_SOURCE_COLUMN_TRACE with START/END/IDX controls. For one mapped packed lane it reports column sum, square sum, index-weighted sum, and max-by-absolute-value for rk, ak, gamma_g_dir, gamma_g_exc, and delta_g_dir without full-column D2H. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 63.11 s with executable sha256 3cf014453ce8f8028be60bf3eb2499c39a39bd7778fde55b4c7a9f3df7c567fa and only known CUDA unused-variable warnings. Solver-env policy tests pass (27 tests), git diff --check passes, and HFB-375 fatal/CUDA/cuSOLVER/NaN/GPU_WARN/ERROR/STOP scans are clean. The CPU Cr50 D1S icou=-4 trace is 45 rows, 5.5 s solver, 7.50 s wall, zero transfer. The HFB-336 GPU trace is final-observable clean (overall max abs diff 1.000e-06, total energy diff 0, finite_range_total diff 0) and low-transfer (H2D/D2H 0.195/0.049 MiB), but remains row-rejected and strongly trace-perturbed (92/45, 35.9 s solver). For lane 1 over common iterations 37-43, rk_sum and ak_sum deltas remain only O(1e-10), while finite-range direct-field column output differs much more: gamma_dir_wsum reaches +6.774499e-05 at iteration 42, gamma_dir_sq reaches -5.530470e-05 at iteration 43, and gamma_dir_sum reaches +2.577e-07 at iteration 42. Therefore the next repair target is finite-range gamma_g_dir contraction/output accumulation order or its immediate trajectory, not single-entry rk/ak or simple source-column population."
+  },
   "latest_hfb374_evidence": {
     "metadata": "metadata/hfb374_gogny_source_scalar_trace.json",
     "classification": "HFB-374 adds default-off scalar-only Gogny source telemetry for one packed residual lane and rejects a single rk/ak entry mismatch as the leading Cr50 D1S icou=-4 tail owner. It is diagnostic-only and not promotion evidence.",

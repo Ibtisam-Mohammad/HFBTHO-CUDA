@@ -383,6 +383,25 @@ compact source-column/checksum diagnostics or deterministic resident reduction
 evidence for the finite-range contraction inputs feeding `gamma_g_dir`, preferably
 on dynamic tail lanes `1`, `1334`, and `1661` without broad D2H.
 
+HFB-375 implements that compact column diagnostic with
+`HFBTHO_HFB375_GOGNY_SOURCE_COLUMN_TRACE(_START|_END|_IDX)` and a GPU helper that
+returns only four scalars per matrix column: sum, square sum, index-weighted sum,
+and max-by-absolute-value. A fresh GPU rebuild passed in `63.11 s` with executable
+sha256 `3cf014453ce8f8028be60bf3eb2499c39a39bd7778fde55b4c7a9f3df7c567fa`;
+policy tests pass (`27` tests), `git diff --check` passes, and HFB-375
+fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean. The CPU trace is `45` rows,
+`5.5 s` solver (`7.50 s` wall), zero transfer. The HFB-336 GPU trace remains
+final-observable clean (`overall_max_abs_diff_vs_cpu=1.000e-06`, total energy diff
+`0`, `finite_range_total` diff `0`) and low-transfer (`0.195/0.049 MiB`), but is
+strongly trace-perturbed and row-rejected (`92/45`, `35.9 s` solver). The key
+physics result is that full-column `rk/ak` source sums remain near `O(1e-10)` while
+the finite-range direct-field output column is already much farther apart:
+`d_gamma_dir_wsum=+6.774499e-05` at iteration `42`,
+`d_gamma_dir_sq=-5.530470e-05` at iteration `43`, and
+`d_gamma_dir_sum=+2.577e-07` at iteration `42`. The next repair target is therefore
+inside finite-range `gamma_g_dir` contraction/output accumulation order or its
+immediate trajectory, not `rk/ak` column population.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
@@ -459,7 +478,7 @@ Immediate next milestone:
 | M2 | Small even-even D1S no-Coulomb | Blocked | 45% | Cr50-like small cases pass strict rows with coherent density/field/residual/Broyden ownership. |
 | M3 | Positive Coulomb `icou=2` | Promoted with limits | 75% | Current three promoted cases stay clean and independent coverage remains branch-generic. |
 | M4 | Positive Coulomb `icou=1` | Blocked | 35% | Strict rows, components, final observables, transfer ceiling, and timing pass twice. |
-| M5 | Coulomb-Gaussian `icou=-4` | Active finite-range source/feedback blocker | 73% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
+| M5 | Coulomb-Gaussian `icou=-4` | Active finite-range contraction/output blocker | 74% | Cr50 and Pb208 pass the same repaired branch method, or the branch stays unpromoted. |
 | M6 | Other negative Coulomb `icou=-5,-3,-2,-1` | Unpromoted | 30% | Reuse the repaired Coulomb-Gaussian method across all negative branches. |
 | M7 | Force families `D1`, `D1p`, `D1N`, `READ` | Fallback only | 20% | Force constants, Gaussian terms, fields, components, and READ/WEL inputs validate without D1S-only assumptions. |
 | M8 | Finite temperature and weak pairing | Partial/fallback | 25% | Occupations, entropy/free energy, thermal densities, lambda feedback, and Broyden are device-owned. |
@@ -524,6 +543,9 @@ Immediate next milestone:
   fallback/row relaxation as the repair.
 - [x] HFB-374: trace scalar Gogny source lane `1` over iterations `37-43` and
   reject a single `rk`/`ak` entry mismatch as the leading tail owner.
+- [x] HFB-375: trace compact source-column checksums and move the active owner to
+  finite-range `gamma_g_dir` contraction/output accumulation or its immediate
+  trajectory.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.

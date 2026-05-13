@@ -169,6 +169,11 @@
       "note": "Default-off scalar-only Gogny source trace for one packed residual lane; captures brout/brin, finite-range/Coulomb field components, and rk/ak source scalars without broad GPU D2H windows; not promotion evidence."
     },
     {
+      "pattern": "^HFBTHO_HFB375_GOGNY_SOURCE_COLUMN_TRACE(_START|_END|_IDX)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off compact source-column checksum trace for one mapped Gogny field column; reports GPU/CPU column sum, square sum, weighted sum, and max scalars for rk, ak, and finite-range fields without full-column D2H."
+    },
+    {
       "pattern": "^HFBTHO_HFB355_DECISION_TRACE(_START|_END)?$",
       "status": "audit-telemetry",
       "note": "Default-off preserved stop/xmix/final-row decision trace for Cr50 icou=-4 row-tail localization; not promotion evidence."
