@@ -196,6 +196,11 @@ Module HFBTHO_solver
   Integer(ipr), Save :: hfb385_cpu_gamma_trace_start = 36
   Integer(ipr), Save :: hfb385_cpu_gamma_trace_end = 43
   Integer(ipr), Save :: hfb385_cpu_gamma_trace_history = 0
+  Logical, Save :: hfb386_cpu_beta_trace_initialized = .False.
+  Logical, Save :: hfb386_cpu_beta_trace_enabled = .False.
+  Integer(ipr), Save :: hfb386_cpu_beta_trace_start = 39
+  Integer(ipr), Save :: hfb386_cpu_beta_trace_end = 40
+  Integer(ipr), Save :: hfb386_cpu_beta_trace_history = 0
 
 Contains
   !=======================================================================
@@ -17143,6 +17148,7 @@ Contains
 		    Integer(ipr) :: hfb383_history_idx
 		    Integer(ipr) :: hfb384_lineage_idx
 		    Integer(ipr) :: hfb385_gamma_history
+		    Integer(ipr) :: hfb386_beta_history
 		    Integer(ipr), Allocatable, Save :: iwork(:), history_source_iter(:)
 		    Real(pr), Allocatable, Save  :: beta(:,:),work(:)
 		    Real(pr), Allocatable, Save  :: df(:,:),dv(:,:),curv(:)
@@ -17153,9 +17159,10 @@ Contains
 		    Real(pr) :: hfb383_contribution, hfb383_curv_before, hfb383_curv_after
 		    Real(pr) :: hfb384_contribution, hfb384_curv_before, hfb384_curv_after
 		    Real(pr) :: hfb385_gamma_term
+		    Real(pr) :: hfb386_beta_value
 		    Real(pr) :: DNRM2,DDOT
 		    Logical :: trace_history, hfb348_trace, hfb348_history_trace, hfb373_fixed_trace, hfb383_history_trace
-		    Logical :: hfb384_lineage_trace, hfb385_gamma_trace
+		    Logical :: hfb384_lineage_trace, hfb385_gamma_trace, hfb386_beta_trace
 
     sf=-1.0_pr; Call DAXPY(N,sf,vin,1,vout,1)
     si=Maxval(Abs(vout))
@@ -17182,6 +17189,8 @@ Contains
 		    hfb384_lineage_idx = hfb384_broyden_history_lineage_index(N)
 		    hfb385_gamma_trace = hfb385_broyden_gamma_trace_active(iter)
 		    hfb385_gamma_history = hfb385_broyden_gamma_trace_history_index()
+		    hfb386_beta_trace = hfb386_broyden_beta_trace_active(iter)
+		    hfb386_beta_history = hfb386_broyden_beta_trace_history_index()
 		    hfb373_fixed_residual = 0.0_pr
 	    hfb373_fixed_brin_pre = 0.0_pr
 	    hfb373_fixed_brout_pre = 0.0_pr
@@ -17272,6 +17281,17 @@ Contains
        End Do
        beta(i,i)=1.0_pr+w0*w0
     End Do
+    If(hfb386_beta_trace) Then
+       Do i=1,iter_used
+          If(hfb386_beta_history /= 0 .And. hfb386_beta_history /= i) Cycle
+          Do j=1,iter_used
+             hfb386_beta_value = Merge(beta(i,j), beta(j,i), i <= j)
+             Call hfb386_broyden_beta_trace_report('pre_inverse', iter, N, M, iter_used, ipos, inext, i, &
+                  Merge(history_source_iter(i), -1_ipr, Allocated(history_source_iter)), j, &
+                  Merge(history_source_iter(j), -1_ipr, Allocated(history_source_iter)), hfb386_beta_value)
+          End Do
+       End Do
+    End If
     If(trace_history) Then
        Do i=1,iter_used
           Do j=i+1,iter_used
@@ -17306,6 +17326,16 @@ Contains
        End Do
        work(i)=DDOT(N,df(1,i),1,vout,1)
     End Do
+    If(hfb386_beta_trace) Then
+       Do i=1,iter_used
+          If(hfb386_beta_history /= 0 .And. hfb386_beta_history /= i) Cycle
+          Do j=1,iter_used
+             Call hfb386_broyden_beta_trace_report('inverse', iter, N, M, iter_used, ipos, inext, i, &
+                  Merge(history_source_iter(i), -1_ipr, Allocated(history_source_iter)), j, &
+                  Merge(history_source_iter(j), -1_ipr, Allocated(history_source_iter)), beta(i,j))
+          End Do
+       End Do
+    End If
     If(trace_history) Then
        Call read_wel_broyden_trace_matrix_report(iter, 'cpu', 'history_active', 'df', df(1:N,1:iter_used))
        Call read_wel_broyden_trace_matrix_report(iter, 'cpu', 'history_active', 'dv', dv(1:N,1:iter_used))
@@ -17917,6 +17947,90 @@ Contains
 		            'trace_gate=', 'HFBTHO_HFB385_BROYDEN_GAMMA_TRACE'
 		    End Do
 		  End Subroutine hfb385_broyden_gamma_trace_report
+		  !=======================================================================
+		  !> Default-off HFB-386 Broyden beta matrix construction trace.
+		  !>
+		  !> This emits scalar pre-inverse and post-inverse beta matrix entries with
+		  !> history source labels. It is provenance-only telemetry and does not
+		  !> alter Broyden state or factorization choice.
+		  !=======================================================================
+		  Subroutine hfb386_broyden_beta_trace_init()
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr) :: env_status, env_length
+		    Character(Len=32) :: env_value
+
+		    If(hfb386_cpu_beta_trace_initialized) Return
+
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB386_BROYDEN_BETA_TRACE', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Then
+		       env_value = Adjustl(env_value)
+		       hfb386_cpu_beta_trace_enabled = env_value(1:1) == '1' .Or. env_value(1:1) == 'T' .Or. &
+		            env_value(1:1) == 't' .Or. env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+		    End If
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB386_BROYDEN_BETA_TRACE_START', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93860) hfb386_cpu_beta_trace_start
+93860 Continue
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB386_BROYDEN_BETA_TRACE_END', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93861) hfb386_cpu_beta_trace_end
+93861 Continue
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB386_BROYDEN_BETA_TRACE_HISTORY', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93862) hfb386_cpu_beta_trace_history
+93862 Continue
+		    If(hfb386_cpu_beta_trace_end < hfb386_cpu_beta_trace_start) &
+		         hfb386_cpu_beta_trace_end = hfb386_cpu_beta_trace_start
+		    If(hfb386_cpu_beta_trace_history < 0) hfb386_cpu_beta_trace_history = 0
+		    hfb386_cpu_beta_trace_initialized = .True.
+		  End Subroutine hfb386_broyden_beta_trace_init
+		  !=======================================================================
+		  Logical Function hfb386_broyden_beta_trace_active(iteration)
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr), Intent(In) :: iteration
+
+		    Call hfb386_broyden_beta_trace_init()
+		    hfb386_broyden_beta_trace_active = hfb386_cpu_beta_trace_enabled .And. &
+		         iteration >= hfb386_cpu_beta_trace_start .And. iteration <= hfb386_cpu_beta_trace_end
+		  End Function hfb386_broyden_beta_trace_active
+		  !=======================================================================
+		  Integer(ipr) Function hfb386_broyden_beta_trace_history_index()
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Call hfb386_broyden_beta_trace_init()
+		    hfb386_broyden_beta_trace_history_index = hfb386_cpu_beta_trace_history
+		  End Function hfb386_broyden_beta_trace_history_index
+		  !=======================================================================
+		  Subroutine hfb386_broyden_beta_trace_report(stage, iteration, n, m, iter_used, ipos, inext, &
+		       row_i, source_iter_i, col_j, source_iter_j, beta_value)
+		    Use HFBTHO_utilities, Only: pr, ipr
+		    Use HFBTHO, Only: lout, lfile
+
+		    Character(Len=*), Intent(In) :: stage
+		    Integer(ipr), Intent(In) :: iteration, n, m, iter_used, ipos, inext
+		    Integer(ipr), Intent(In) :: row_i, source_iter_i, col_j, source_iter_j
+		    Real(pr), Intent(In) :: beta_value
+		    Integer(ipr) :: iw
+
+		    If(.Not. hfb386_cpu_beta_trace_enabled) Return
+
+		    Do iw=lout,lfile
+		       Write(iw,'(a,1x,a,a,1x,10(a,i0,1x),a,a,1x,a,es24.16,1x,a,a)') &
+		            '[HFB386_BROYDEN_BETA_ENTRY]', 'stage=', Trim(stage), &
+		            'iter=', iteration, 'n=', n, 'm=', m, 'iter_used=', iter_used, &
+		            'ipos=', ipos, 'inext=', inext, 'row_i=', row_i, &
+		            'source_iter_i=', source_iter_i, 'col_j=', col_j, &
+		            'source_iter_j=', source_iter_j, 'source=', 'cpu', &
+		            'beta=', beta_value, 'trace_gate=', 'HFBTHO_HFB386_BROYDEN_BETA_TRACE'
+		    End Do
+		  End Subroutine hfb386_broyden_beta_trace_report
 		  !=======================================================================
 		  !> Default-off HFB-348 Broyden entry/history point trace.
   !>

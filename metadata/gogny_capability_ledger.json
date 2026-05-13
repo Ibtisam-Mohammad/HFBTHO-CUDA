@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-385",
-  "updated_utc": "2026-05-13T13:05:00Z",
+  "latest_issue": "HFB-386",
+  "updated_utc": "2026-05-13T12:55:00Z",
+  "latest_hfb386_evidence": {
+    "metadata": "metadata/hfb386_broyden_beta_matrix_trace.json",
+    "classification": "HFB-386 adds default-off scalar CPU/GPU Broyden beta-matrix telemetry and proves the Cr50 D1S icou=-4 beta-inverse deltas are downstream of already divergent pre-inverse normalized-history overlaps.",
+    "summary": "HFB-386 adds HFBTHO_HFB386_BROYDEN_BETA_TRACE(_START|_END|_HISTORY) in CPU broyden_min and GPU gpu_broyden_update, registered as audit telemetry. It emits scalar pre_inverse and inverse beta matrix entries with HFB-384 source_iter labels and no broad residual-vector D2H. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 57.12 s with executable sha256 0d687bbdecf428a026f190f1560716f1462a0e3221d204960d940bbb76e40566 and only known CUDA unused-variable warnings. Solver-env policy tests pass (27 tests), JSON policy validation passes, and git diff --check passes. The CPU all-history beta trace is solver-clean, 45 rows, 5.1 s solver, 7.22 s wall, and emits 196 HFB386 records. The matching GPU all-history beta trace is solver-clean, sustained and low-transfer (H2D/D2H 0.209/0.049 MiB), but intentionally trace-perturbed (127 rows, 41.2 s solver, 38.64 s wall), and also emits 196 records. The no-HFB386 GPU control emits no HFB386 or fatal/error markers and remains low-transfer/sustained (38 rows, 10.6 s solver, H2D/D2H 0.173/0.049 MiB). CPU/GPU beta records match one-to-one with zero source_iter mismatches. The decisive result is that pre-inverse off-diagonal overlaps already differ by sign and O(2): iter39 row2/col6 CPU +0.9987673894444178 versus GPU -0.9968387268401256; iter40 row2/col4 CPU -0.9840715162207164 versus GPU +0.9977045169712924; iter39 row6/col7 CPU +0.9977842046737834 versus GPU -0.9794871330339425. Therefore the primary owner is selected normalized df history overlap/provenance feeding beta pre-inverse; the small-matrix inverse amplifies those trajectory differences but is not the sole upstream source. HFB-108 remains blocked."
+  },
   "latest_hfb385_evidence": {
     "metadata": "metadata/hfb385_broyden_gamma_trace.json",
     "classification": "HFB-385 adds default-off scalar CPU/GPU Broyden beta/work/gamma construction telemetry and localizes the Cr50 D1S icou=-4 lane-1 tail amplification to large beta-inverse entry differences rather than source-iteration bookkeeping or gamma summation wiring.",

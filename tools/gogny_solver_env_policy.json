@@ -179,6 +179,11 @@
       "note": "Default-off scalar CPU/GPU Broyden beta/work/gamma construction trace; records beta(j,i)*work(j) terms and gamma accumulation provenance without broad vector transfers and is not promotion evidence."
     },
     {
+      "pattern": "^HFBTHO_HFB386_BROYDEN_BETA_TRACE(_START|_END|_HISTORY)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off scalar CPU/GPU Broyden beta-matrix provenance trace; records pre-inverse and post-inverse beta entries with history source labels without broad vector transfers and is not promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE(_START|_END|_IDX)?$",
       "status": "audit-telemetry",
       "note": "Default-off scalar-only Gogny source trace for one packed residual lane; captures brout/brin, finite-range/Coulomb field components, and rk/ak source scalars without broad GPU D2H windows; not promotion evidence."

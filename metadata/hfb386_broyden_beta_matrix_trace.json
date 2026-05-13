@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-386",
+  "created_utc": "2026-05-13T12:55:00Z",
+  "classification": "HFB-386 adds default-off scalar CPU/GPU Broyden beta-matrix telemetry and proves the Cr50 D1S icou=-4 beta-inverse deltas are downstream of already divergent pre-inverse normalized-history overlaps.",
+  "source_changes": [
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_gpu_kernels.cu",
+    "tools/gogny_solver_env_policy.json"
+  ],
+  "environment_switches": [
+    "HFBTHO_HFB386_BROYDEN_BETA_TRACE",
+    "HFBTHO_HFB386_BROYDEN_BETA_TRACE_START",
+    "HFBTHO_HFB386_BROYDEN_BETA_TRACE_END",
+    "HFBTHO_HFB386_BROYDEN_BETA_TRACE_HISTORY"
+  ],
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "status": "passed",
+    "wall_seconds": 57.12,
+    "executable_sha256": "0d687bbdecf428a026f190f1560716f1462a0e3221d204960d940bbb76e40566",
+    "warnings": "Known CUDA unused-variable warnings only."
+  },
+  "validation": {
+    "json_policy_valid": true,
+    "solver_env_policy_unittest": "27 tests passed in 0.305 s",
+    "git_diff_check": "passed"
+  },
+  "runs": {
+    "cpu_trace": {
+      "root": "audit_runs/hfb386_cpu_icoum4_beta_all_20260513",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "cpu-gogny",
+      "status": "ended_without_errors",
+      "solver_seconds": 5.1,
+      "wall_seconds": 7.22,
+      "rows": "45/0",
+      "energy": -441.183151,
+      "gpu_shape": "tiny_bursts",
+      "transfer_h2d_mib": 17.893,
+      "transfer_d2h_mib": 0.0,
+      "hfb386_records": 196
+    },
+    "gpu_trace": {
+      "root": "audit_runs/hfb386_gpu_icoum4_beta_all_20260513",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "solver_seconds": 41.2,
+      "wall_seconds": 38.64,
+      "rows": "127/0",
+      "energy": -441.18315,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.209,
+      "transfer_d2h_mib": 0.049,
+      "hfb386_records": 196,
+      "note": "All-history beta tracing is intentionally perturbing because it prints both stages for every active Broyden-history pair."
+    },
+    "gpu_control_no_hfb386": {
+      "root": "audit_runs/hfb386_gpu_icoum4_control_20260513",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "solver_seconds": 10.6,
+      "wall_seconds": 12.78,
+      "rows": "38/0",
+      "energy": -441.18315,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.173,
+      "transfer_d2h_mib": 0.049,
+      "hfb386_records": 0,
+      "fatal_error_marker_scan": "clean for HFB386/STOP/NaN/GPU_ERROR/GPU_WARN/fatal/Traceback markers"
+    }
+  },
+  "record_comparison": {
+    "cpu_records": 196,
+    "gpu_records": 196,
+    "common_records": 196,
+    "missing_cpu_records": 0,
+    "missing_gpu_records": 0,
+    "parse_failures": 0,
+    "source_iter_mismatches": 0,
+    "largest_pre_inverse_beta_deltas": [
+      {
+        "key": "stage=pre_inverse iter=39 row_i=2 col_j=6",
+        "cpu": 0.9987673894444178,
+        "gpu": -0.9968387268401256,
+        "delta": -1.9956061162845434,
+        "source_iter_cpu": [37, 34],
+        "source_iter_gpu": [37, 34]
+      },
+      {
+        "key": "stage=pre_inverse iter=40 row_i=2 col_j=4",
+        "cpu": -0.9840715162207164,
+        "gpu": 0.9977045169712924,
+        "delta": 1.9817760331920088,
+        "source_iter_cpu": [37, 39],
+        "source_iter_gpu": [37, 39]
+      },
+      {
+        "key": "stage=pre_inverse iter=39 row_i=6 col_j=7",
+        "cpu": 0.9977842046737834,
+        "gpu": -0.9794871330339425,
+        "delta": -1.9772713377077259,
+        "source_iter_cpu": [34, 35],
+        "source_iter_gpu": [34, 35]
+      }
+    ],
+    "dominant_hfb385_key_followup": [
+      {
+        "term": "iter=40 history=2 work=2",
+        "pre_inverse_delta": 0.0,
+        "inverse_delta": -4120.438497539279
+      },
+      {
+        "term": "iter=40 history=1 work=1",
+        "pre_inverse_delta": 0.0,
+        "inverse_delta": -4467.628830211977
+      },
+      {
+        "term": "iter=40 history=3 work=4",
+        "pre_inverse_delta": -1.940499060764481,
+        "inverse_delta": 1911.2548957850
+      }
+    ]
+  },
+  "physics_interpretation": {
+    "excluded": [
+      "HFB-384 source-iteration lineage/indexing mismatch",
+      "HFB-385 gamma summation wiring",
+      "small-matrix inversion as the sole primary source",
+      "cuBLAS Idamax/max-selector behavior",
+      "row relaxation or CPU trajectory substitution"
+    ],
+    "remaining_owner": "The normalized Broyden history columns entering the beta pre-inverse dot products already differ, often by sign in off-diagonal overlaps. The beta inverse then amplifies this near-floor trajectory difference because the small beta matrix is ill-conditioned near convergence.",
+    "next_target": "Trace selected normalized df overlap components for the largest pre-inverse beta-delta pairs, especially history slots 2/6 and 2/4 around iterations 39-40, then walk backward to the saved residual/seed producer that flips the column orientation."
+  },
+  "publication_status": "HFB-108 remains blocked. HFB-386 is diagnostic evidence only and does not promote the Cr50 D1S icou=-4 path."
+}

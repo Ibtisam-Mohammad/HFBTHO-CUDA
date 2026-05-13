@@ -2522,6 +2522,11 @@ static int hfb385_broyden_gamma_trace_enabled = 0;
 static int hfb385_broyden_gamma_trace_start = 36;
 static int hfb385_broyden_gamma_trace_end = 43;
 static int hfb385_broyden_gamma_trace_history = 0;
+static int hfb386_broyden_beta_trace_initialized = 0;
+static int hfb386_broyden_beta_trace_enabled = 0;
+static int hfb386_broyden_beta_trace_start = 39;
+static int hfb386_broyden_beta_trace_end = 40;
+static int hfb386_broyden_beta_trace_history = 0;
 
 __global__ void k_hfb381_broyden_si_shadow(const double* vals, int n,
                                            double* stats, int* idx_out) {
@@ -2830,6 +2835,48 @@ static void hfb385_broyden_gamma_trace_print(int iter, int n, int m,
            iter, n, m, iter_used, ipos + 1, inext + 1, history_i + 1,
            source_iter_i, work_j + 1, source_iter_j, beta, work, term,
            gamma_after);
+    fflush(stdout);
+}
+
+static void hfb386_broyden_beta_trace_init() {
+    if (hfb386_broyden_beta_trace_initialized) return;
+    hfb386_broyden_beta_trace_enabled =
+        read_wel_broyden_trace_env_true("HFBTHO_HFB386_BROYDEN_BETA_TRACE");
+    hfb386_broyden_beta_trace_start =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB386_BROYDEN_BETA_TRACE_START", 39);
+    hfb386_broyden_beta_trace_end =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB386_BROYDEN_BETA_TRACE_END", 40);
+    hfb386_broyden_beta_trace_history =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB386_BROYDEN_BETA_TRACE_HISTORY", 0);
+    if (hfb386_broyden_beta_trace_end < hfb386_broyden_beta_trace_start) {
+        hfb386_broyden_beta_trace_end = hfb386_broyden_beta_trace_start;
+    }
+    if (hfb386_broyden_beta_trace_history < 0) {
+        hfb386_broyden_beta_trace_history = 0;
+    }
+    hfb386_broyden_beta_trace_initialized = 1;
+}
+
+static int hfb386_broyden_beta_trace_enabled_for_iter(int iter) {
+    hfb386_broyden_beta_trace_init();
+    return hfb386_broyden_beta_trace_enabled &&
+           iter >= hfb386_broyden_beta_trace_start &&
+           iter <= hfb386_broyden_beta_trace_end;
+}
+
+static int hfb386_broyden_beta_trace_history_index() {
+    hfb386_broyden_beta_trace_init();
+    return hfb386_broyden_beta_trace_history;
+}
+
+static void hfb386_broyden_beta_trace_print(const char* stage, int iter, int n,
+                                            int m, int iter_used, int ipos,
+                                            int inext, int row_i,
+                                            int source_iter_i, int col_j,
+                                            int source_iter_j, double beta) {
+    printf("[HFB386_BROYDEN_BETA_ENTRY] stage=%s iter=%d n=%d m=%d iter_used=%d ipos=%d inext=%d row_i=%d source_iter_i=%d col_j=%d source_iter_j=%d source=gpu beta=% .16e trace_gate=HFBTHO_HFB386_BROYDEN_BETA_TRACE\n",
+           stage, iter, n, m, iter_used, ipos + 1, inext + 1, row_i + 1,
+           source_iter_i, col_j + 1, source_iter_j, beta);
     fflush(stdout);
 }
 
@@ -3545,6 +3592,8 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         hfb384_broyden_history_lineage_idx0(n) : -1;
     int hfb385_gamma_trace = hfb385_broyden_gamma_trace_enabled_for_iter(iter);
     int hfb385_gamma_history = hfb385_broyden_gamma_trace_history_index();
+    int hfb386_beta_trace = hfb386_broyden_beta_trace_enabled_for_iter(iter);
+    int hfb386_beta_history = hfb386_broyden_beta_trace_history_index();
 
     hfb101_broyden_last_valid = 0;
     hfb101_broyden_last_iter = iter;
@@ -3855,6 +3904,22 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     if (trace_history) {
         read_wel_broyden_history_matrix_host_gpu(iter, "beta_pre_inverse", "beta", h_beta, iter_used, iter_used, m);
     }
+    if (hfb386_beta_trace) {
+        for (int i = 0; i < iter_used; i++) {
+            if (hfb386_beta_history != 0 && hfb386_beta_history != i + 1) continue;
+            int source_iter_i = (h_broyden_history_source_iter != NULL) ?
+                h_broyden_history_source_iter[i] : -1;
+            for (int j = 0; j < iter_used; j++) {
+                int source_iter_j = (h_broyden_history_source_iter != NULL) ?
+                    h_broyden_history_source_iter[j] : -1;
+                hfb386_broyden_beta_trace_print("pre_inverse", iter, n, m,
+                                                iter_used, ipos, inext, i,
+                                                source_iter_i, j,
+                                                source_iter_j,
+                                                h_beta[i + j * m]);
+            }
+        }
+    }
     
     // Invert beta using LAPACK on CPU (beta is small: m x m, typically 7x7).
     // The default production path preserves the existing Cholesky behavior.
@@ -3932,6 +3997,22 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     for (int i = 0; i < iter_used; i++) {
         for (int j = i + 1; j < iter_used; j++) {
             h_beta[j + i * m] = h_beta[i + j * m];
+        }
+    }
+    if (hfb386_beta_trace) {
+        for (int i = 0; i < iter_used; i++) {
+            if (hfb386_beta_history != 0 && hfb386_beta_history != i + 1) continue;
+            int source_iter_i = (h_broyden_history_source_iter != NULL) ?
+                h_broyden_history_source_iter[i] : -1;
+            for (int j = 0; j < iter_used; j++) {
+                int source_iter_j = (h_broyden_history_source_iter != NULL) ?
+                    h_broyden_history_source_iter[j] : -1;
+                hfb386_broyden_beta_trace_print("inverse", iter, n, m,
+                                                iter_used, ipos, inext, i,
+                                                source_iter_i, j,
+                                                source_iter_j,
+                                                h_beta[i + j * m]);
+            }
         }
     }
     

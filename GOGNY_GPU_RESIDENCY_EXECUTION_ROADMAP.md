@@ -573,8 +573,34 @@ iteration `40` history4 `+5.966633e-08` and history1 `-5.045887e-08`. The next
 owner is beta pre-inverse overlap construction versus small-matrix inversion
 conditioning, not source-iteration provenance or gamma summation wiring.
 
+HFB-386 adds default-off scalar CPU/GPU beta-matrix telemetry:
+`HFBTHO_HFB386_BROYDEN_BETA_TRACE(_START|_END|_HISTORY)`. It records
+`pre_inverse` and `inverse` beta entries with HFB-384 `source_iter` labels. The
+build passed in `57.12 s` with executable sha256
+`0d687bbdecf428a026f190f1560716f1462a0e3221d204960d940bbb76e40566`. Policy
+tests pass (`27` tests), JSON policy validation passes, and `git diff --check`
+passes. The CPU all-history trace is solver-clean (`45` rows, `5.1 s` solver,
+`196` records). The matching GPU all-history trace is solver-clean, sustained
+and low-transfer (`0.209/0.049 MiB`), but deliberately trace-perturbed
+(`127` rows, `41.2 s` solver, `196` records). The no-HFB386 GPU control emits
+no HFB386 or fatal/error markers and remains low-transfer/sustained (`38` rows,
+`10.6 s`, `0.173/0.049 MiB`). CPU/GPU beta records match one-to-one with zero
+`source_iter` mismatches. The decisive result is that pre-inverse off-diagonal
+overlaps already differ by sign and `O(2)`: iteration `39` row2/col6 is CPU
+`+0.9987673894444178` versus GPU `-0.9968387268401256`; iteration `40`
+row2/col4 is CPU `-0.9840715162207164` versus GPU `+0.9977045169712924`;
+iteration `39` row6/col7 is CPU `+0.9977842046737834` versus GPU
+`-0.9794871330339425`. Therefore the current owner is selected normalized
+`df` history overlap/provenance feeding beta pre-inverse; the inverse amplifies
+those differences but is not the sole upstream source.
+
 Immediate next milestone:
 
+- HFB-386 moves the next target to scalar selected-component `df` overlap
+  provenance for the largest pre-inverse beta-delta pairs, especially history
+  slots `2/6` and `2/4` around iterations `39-40`. Do not implement row
+  relaxation, CPU residual substitution, full residual-vector D2H, or an
+  inversion-only repair.
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
   shadow and GPU pack match at lanes `1018/1334/1348/1661` to roundoff after a
   diagnostic-only device-field D2H sync; the earlier unsynced HFB-361 attempt is
