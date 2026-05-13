@@ -1,0 +1,83 @@
+{
+  "id": "HFB-436",
+  "title": "Keep promoted final no-mixing brout-to-brin handoff on device",
+  "source_change": "Generalized the gamdel no-mixing device handoff so the final brout=brin copy stays D2D for guarded resident slices. The zero-temperature extension is restricted to finite-range D1S icou=2 with authoritative device fields, no WEL/restart, no blocking, no constraints, no projection-like runtime, no Coulomb-Gaussian branch, and associated device brout/brin buffers. The prior thermal D1S no-Coulomb guard remains active through the finite-temperature resident predicate.",
+  "physics_finding": "The final no-mixing storage iteration does not need to pull brout to the host for the promoted icou=2 resident slice. Keeping brout->brin on device preserves strict rows and final energy while removing the remaining final no-mixing D2H boundary. The zero-temperature icou=0 Cr50 path remains excluded because a control run showed separate row rejection and repeated density/field host mirrors; that capability still needs producer-level residency work before promotion.",
+  "guard_scope": {
+    "zero_temperature_enabled": "D1S, finite_range, icou=2, non-Gaussian Coulomb, no constraints, no WEL/restart, no blocking, no projection-like runtime, device fields authoritative",
+    "finite_temperature_enabled": "existing thermal_gogny_device_residency_active plus device fT and ALambda guards",
+    "explicitly_excluded": [
+      "zero-temperature icou=0 no-Coulomb path",
+      "Coulomb-Gaussian icou<0 paths",
+      "constraints, WEL/restart, blocking, projection-like runtime",
+      "CPU-pack fallback paths"
+    ]
+  },
+  "validation": {
+    "build": {
+      "command": "make USE_GPU=1 hfbtho_gpu -B",
+      "status": "passed",
+      "notes": "Only known CUDA unused-variable warnings were emitted."
+    },
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "passed",
+      "tests": 56
+    },
+    "icou2_promoted_control": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb436b-icou2-device-nomix-cr50 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb190_cr50_icou_p2_cpu_rebuilt_20260505/cpu-gogny --output-root audit_runs/hfb436_device_nomix_guarded_cr50_icou_p2_20260513",
+      "summary": "audit_runs/hfb436_device_nomix_guarded_cr50_icou_p2_20260513/suite_summary.tsv",
+      "status": "solver-clean, strict-row clean, final-energy exact",
+      "rows": "26/26",
+      "energy": -441.141157,
+      "delta_energy": 0.0,
+      "elapsed_s": 5.6,
+      "cpu_baseline_s": 10.3,
+      "speedup": 1.839,
+      "gpu_shape": "sustained",
+      "active10_percent": 100.0,
+      "max_memory_mib": 3223,
+      "h2d_mib": 0.094,
+      "d2h_mib": 0.008,
+      "removed_transfer_labels": [
+        "gamdel.brout_no_mixing",
+        "gamdel.brout_no_mixing_fallback"
+      ],
+      "remaining_d2h": [
+        "hfbdiag.alast_last_bound_metadata",
+        "expect.coulomb.reductions"
+      ]
+    },
+    "thermal_regression_control": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb436b-thermal-device-nomix-cr50 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_temp_t15 --mode gpu-audit --reference-root audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny --output-root audit_runs/hfb436_device_nomix_guarded_cr50_temp_t15_20260513",
+      "summary": "audit_runs/hfb436_device_nomix_guarded_cr50_temp_t15_20260513/suite_summary.tsv",
+      "status": "solver-clean, row-count clean, final-energy exact, zero D2H preserved",
+      "rows": "31/31",
+      "energy": -538.912328,
+      "delta_energy": 0.0,
+      "elapsed_s": 6.1,
+      "cpu_baseline_s": 7.0,
+      "speedup": 1.148,
+      "gpu_shape": "sustained",
+      "active10_percent": 83.3,
+      "max_memory_mib": 3055,
+      "h2d_mib": 0.093,
+      "d2h_mib": 0.0
+    },
+    "fatal_marker_scan": {
+      "command": "rg -n \"CUDA error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" audit_runs/hfb436_device_nomix_guarded_cr50_icou_p2_20260513 audit_runs/hfb436_device_nomix_guarded_cr50_temp_t15_20260513",
+      "status": "clean"
+    }
+  },
+  "excluded_probe": {
+    "case": "cr50_d1s_n08_nocoul_data",
+    "status": "not promotion evidence",
+    "reason": "A temporary broad-guard control reproduced final energy but remained row-rejected (92/88 against the available CPU reference) and showed repeated density/field mirror transfers around 24 MiB each direction. The final source guard was tightened to exclude zero-temperature icou=0."
+  },
+  "next_steps": [
+    "Remove or classify the first-iteration gamdel.brin_cpu_mix seed upload without replacing it with larger Woods-Saxon field uploads.",
+    "Move remaining icou=2 D2H scalar reductions and alast metadata only after proving host consumers can be eliminated safely.",
+    "Repair zero-temperature no-Coulomb density/field mirror ownership before any no-Coulomb no-mixing guard promotion.",
+    "Keep icou=-4 Coulomb-Gaussian row-tail source-authority repair as the HFB-108 blocker."
+  ]
+}

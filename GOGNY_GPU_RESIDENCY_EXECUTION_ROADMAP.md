@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 20:05 UTC
+Last updated: 2026-05-13 20:14 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-435 working tree after `11b8997`
+Current commit: HFB-436 working tree after `07e04f2`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1909,16 +1909,25 @@ earlier no-mirror failure was not a fundamental finite-temperature physics
 issue; it was caused by leaving local field/pack and Broyden consumers
 CPU-owned. HFB-432 removes the packed `hfbdiag.pn_eval` hot-loop D2H and
 computes the thermal scalar/ALambda transaction from resident device metadata.
-HFB-433 then removes the final `gamdel.brout_no_mixing` D2H by keeping the
-tail handoff device-owned. HFB-434 makes this already-guarded chain the default
-for its validated physics slice while preserving explicit opt-out. HFB-435
-trims another initialization transfer by zeroing inactive external-field device
-buffers instead of uploading zero host arrays. Remaining work is eliminating the
-first-iteration `gamdel.brin_cpu_mix` seed upload or proving it is a legitimate
-initialization boundary, deciding whether the Cr50 T=3.0 `29/30` row boundary
-is an acceptable strict policy match or still needs producer-level repair, and
-broadening finite-temperature residency beyond the current D1S no-Coulomb
-even-even slice.
+HFB-433 then removes the thermal final `gamdel.brout_no_mixing` D2H by keeping
+the tail handoff device-owned. HFB-434 makes this already-guarded chain the
+default for its validated physics slice while preserving explicit opt-out.
+HFB-435 trims another initialization transfer by zeroing inactive
+external-field device buffers instead of uploading zero host arrays. HFB-436
+extends the final no-mixing D2D handoff to the promoted zero-temperature D1S
+`icou=2` slice only; Cr50 `icou=2` remains strict-row and final-energy exact
+with D2H reduced to `0.008 MiB`, while thermal Cr50 T=1.5 remains exact with
+zero D2H. A temporary no-Coulomb Cr50 control was deliberately not promoted:
+it reproduced final energy but remained row-rejected and still used repeated
+density/field host mirrors, so zero-temperature `icou=0` stays outside the new
+handoff guard.
+
+Remaining work is eliminating the first-iteration `gamdel.brin_cpu_mix` seed
+upload or proving it is a legitimate initialization boundary, deciding whether
+the Cr50 T=3.0 `29/30` row boundary is an acceptable strict policy match or
+still needs producer-level repair, repairing the zero-temperature no-Coulomb
+density/field mirror path before any no-Coulomb promotion, and broadening
+finite-temperature residency beyond the current D1S no-Coulomb even-even slice.
 
 | Transaction | Primary files | What to check |
 |---|---|---|
@@ -1966,7 +1975,7 @@ Correctness comes first. These are planning targets after strict physics gates:
 |---|---|---|
 | Large D1S no-Coulomb | Real promoted speedups: Zr100 about 2.8x, Sn120 about 3.1x. | 3x to 4x after HFBdiag, kernel, and one-shot boundary cleanup. |
 | Small D1S no-Coulomb | Blocked by row/tail drift and density mirrors. | 1.2x to 2x after coherent fixed-point ownership. |
-| Positive Coulomb `icou=2` | Promoted with branch limits. | Modest small-case speedup; broader coverage matters more than timing. |
+| Positive Coulomb `icou=2` | Promoted with branch limits; final no-mixing D2H removed for the guarded D1S resident slice. | Modest small-case speedup; broader coverage matters more than timing. |
 | Coulomb-Gaussian | Pb208 evidence is useful but unpromoted; Cr50 `icou=-4` blocks. | 1.1x to 2x after branch-generic field/residual/Broyden ownership. |
 | Force families | Fallback only. | Similar to D1S once force constants and READ/WEL state are generalized. |
 | Finite temperature | Guarded D1S no-Coulomb Cr50 T=1.5 path is row/energy clean with field/pack/Broyden/final expectation on device; HFBdiag metadata is packed but thermal lambda/occupations remain CPU-owned. | 1.5x to 3x on larger thermal cases after occupations and entropy/free energy are resident. |

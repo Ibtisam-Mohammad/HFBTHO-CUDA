@@ -14847,12 +14847,17 @@ Contains
        End If
 
        device_no_mixing_brin_copy = (.Not. DoMixing) .And. (.Not. used_cpu_pack_fallback) .And. &
-            thermal_gogny_device_residency_active .And. gogny_fields_device_authoritative .And. &
-            thermal_device_ft_is_enabled() .And. thermal_device_alambda_is_enabled() .And. &
-            C_Associated(Main_State%d_brout) .And. C_Associated(Main_State%d_brin)
+            gogny_fields_device_authoritative .And. C_Associated(Main_State%d_brout) .And. &
+            C_Associated(Main_State%d_brin) .And. (numberCons == 0) .And. &
+            (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+            (.Not. projection_like_runtime) .And. finite_range .And. &
+            (((.Not. switch_on_temperature) .And. (Trim(skyrme) == 'D1S') .And. &
+            (.Not. coulomb_gaussian) .And. (icou == 2)) .Or. &
+            (thermal_gogny_device_residency_active .And. thermal_device_ft_is_enabled() .And. &
+            thermal_device_alambda_is_enabled()))
 
-       ! The resident finite-temperature D1S path keeps the final brin=brout
-       ! no-mixing handoff on device. Fallback paths retain the CPU mirror.
+       ! Resident promoted slices keep the final brin=brout no-mixing handoff
+       ! on device. Fallback/unpromoted paths retain the CPU mirror.
        If(device_no_mixing_brin_copy) Then
           Call gpu_copy_matrix_d2d(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, Main_State%d_brin)
           Call gpu_state_mark_brin_ready()
