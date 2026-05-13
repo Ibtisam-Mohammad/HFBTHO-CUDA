@@ -15,8 +15,8 @@ Module HFBTHO_Densit_GPU
                      RVqpN, RVqpP, RUqpN, RUqpP, KpwiP, KpwiN, &
                      KqpN, KqpP, REqpN, REqpP, fn_T, fp_T, ala, &
                      tz, &
-                     DNFactor, Sumnz, varmas, drhoi, ierror_flag, ierror_info
-  Use HFBTHO_Gauss, Only : nghl, wdcori
+                     DNFactor, Sumnz, varmas, drhoi, ierror_flag, ierror_info, bz, bp
+  Use HFBTHO_Gauss, Only : ngh, ngl, nghl, wh, wl, wdcori
   Use HFBTHO_GPU_State
   Implicit None
 
@@ -309,8 +309,9 @@ Contains
        End If
        Deallocate(blocked_k0)
 
-       ! Update normalization weights once per mesh lifetime.
-       Call gpu_state_sync_wdcori(wdcori)
+       ! Update normalization weights once per mesh lifetime from compact
+       ! Gauss weights; the full mesh/external-field state is resolved later.
+       Call gpu_state_seed_wdcori_from_gauss(Int(ngh, C_Int), Int(ngl, C_Int), bz, bp, wh, wl)
        
        ! Zero the density family in one launch before accumulation.
        Call gpu_zero_densities(c_nghl, d_ro_persist, d_tau_persist, d_dro_persist, d_dj_persist, d_aka_persist, &

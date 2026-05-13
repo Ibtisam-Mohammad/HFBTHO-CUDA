@@ -1,0 +1,120 @@
+{
+  "id": "HFB-438",
+  "title": "Seed zero-external-field Gauss mesh arrays on device",
+  "source_change": {
+    "summary": "Replaces full-length H2D uploads of the fixed Gauss mesh and inverse quadrature weights with compact Gauss-input device seeding for zero-external-field runs.",
+    "files": [
+      "code/src/hfbtho_gpu_bridge.f90",
+      "code/src/hfbtho_gpu_kernels.cu",
+      "code/src/hfbtho_gpu_state.f90",
+      "code/src/hfbtho_densit_gpu.f90",
+      "code/src/hfbtho_solver.f90"
+    ],
+    "physics_method": "The device kernel uses the same HFBTHO Gauss formulas: fh=bz*xh, fl=bp*sqrt(xl), wdcor=pi*wh*wl*bz*bp**2, and wdcori=1/wdcor. The full host mesh path remains available for nonzero external fields."
+  },
+  "validation": {
+    "build": {
+      "command": "make USE_GPU=1 hfbtho_gpu -B",
+      "status": "passed",
+      "notes": "Only known CUDA unused-variable warnings were emitted."
+    },
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "status": "passed",
+        "tests": 56
+      },
+      {
+        "command": "python3 tools/test_gogny_default_path_regression.py",
+        "status": "passed",
+        "tests": 9
+      },
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "status": "passed",
+        "tests": 9
+      },
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      }
+    ],
+    "promoted_icou2_runs": [
+      {
+        "case": "cr50_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb438_mesh_seed_cr50_icou_p2c_20260513",
+        "status": "solver-clean, strict-row clean, final-energy exact",
+        "rows": "26/26",
+        "elapsed_s": 6.2,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.047,
+        "d2h_mib": 0.001,
+        "observable_note": "All physical observables/components match CPU; the known pre-existing Cr50 canonical-Ev2 reporting mismatch remains."
+      },
+      {
+        "case": "ca48_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb438_mesh_seed_ca48_icou_p2_rows_20260513",
+        "status": "solver-clean, strict-row clean, final-energy/component clean",
+        "rows": "34/34",
+        "elapsed_s": 4.7,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.047,
+        "d2h_mib": 0.001,
+        "observable_max_abs_diff": 3.979e-12
+      },
+      {
+        "case": "ni56_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb438_mesh_seed_ni56_icou_p2_20260513",
+        "status": "solver-clean, strict-row clean, final-energy/component clean",
+        "rows": "29/29",
+        "elapsed_s": 4.1,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.047,
+        "d2h_mib": 0.001,
+        "observable_max_abs_diff": 2.956e-12
+      }
+    ],
+    "fatal_marker_scan": {
+      "command": "rg -n \"CUDA error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" audit_runs/hfb438_mesh_seed_cr50_icou_p2c_20260513 audit_runs/hfb438_mesh_seed_ca48_icou_p2_rows_20260513 audit_runs/hfb438_mesh_seed_ni56_icou_p2_20260513",
+      "status": "clean"
+    }
+  },
+  "transfer_result": {
+    "before_hfb437": {
+      "stable_icou2_h2d_mib": 0.094,
+      "full_array_labels": [
+        "state.wdcori",
+        "state.wdcor",
+        "state.fh",
+        "state.fl"
+      ]
+    },
+    "after_hfb438": {
+      "stable_icou2_h2d_mib": 0.047,
+      "new_compact_labels": [
+        "state.wdcori_gauss_seed",
+        "state.gauss_mesh_seed"
+      ],
+      "removed_full_array_labels": [
+        "state.wdcori",
+        "state.wdcor",
+        "state.fh",
+        "state.fl"
+      ]
+    },
+    "remaining_top_owner": "H2D:gamdel.brin_cpu_mix 0.041 MiB / 1x"
+  },
+  "decision": {
+    "accepted": "Safe default source-level residency cleanup for zero-external-field promoted stable-core D1S icou=2 runs.",
+    "explicit_non_claims": [
+      "Does not repair zero-temperature no-Coulomb D1S row-tail behavior.",
+      "Does not remove the first-iteration brin seed upload.",
+      "Does not change finite-range force, Coulomb, Broyden, HFBdiag, or final observable physics."
+    ],
+    "next_steps": [
+      "Decide whether gamdel.brin_cpu_mix is a legitimate initialization boundary or port the initial Woods-Saxon finite-range seed transaction.",
+      "Classify or batch expect.coulomb.reductions without hiding required host output scalars.",
+      "Return to the icou=-4 and zero-temperature no-Coulomb producer-ownership blockers only with strict fixed-point transaction evidence."
+    ]
+  }
+}

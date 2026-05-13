@@ -128,6 +128,24 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_ptr
         End Subroutine gpu_zero_matrix
 
+        Subroutine gpu_seed_mesh_arrays_from_gauss(ngh, ngl, bz, bp, h_xh, h_wh, h_xl, h_wl, &
+             d_wdcori, d_wdcor, d_fh, d_fl, d_ext0, d_ext1) Bind(C, Name="gpu_seed_mesh_arrays_from_gauss")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: ngh, ngl
+            Real(C_Double), Value :: bz, bp
+            Real(C_Double), Intent(In) :: h_xh(*), h_wh(*), h_xl(*), h_wl(*)
+            Type(C_Ptr), Value :: d_wdcori, d_wdcor, d_fh, d_fl, d_ext0, d_ext1
+        End Subroutine gpu_seed_mesh_arrays_from_gauss
+
+        Subroutine gpu_seed_wdcori_from_gauss(ngh, ngl, bz, bp, h_wh, h_wl, d_wdcori) &
+             Bind(C, Name="gpu_seed_wdcori_from_gauss")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: ngh, ngl
+            Real(C_Double), Value :: bz, bp
+            Real(C_Double), Intent(In) :: h_wh(*), h_wl(*)
+            Type(C_Ptr), Value :: d_wdcori
+        End Subroutine gpu_seed_wdcori_from_gauss
+
         Subroutine gpu_zero_densities(nghl, d_ro, d_tau, d_dro, d_dj, d_aka, &
              d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir) Bind(C, Name="gpu_zero_densities")
             Use Iso_C_Binding

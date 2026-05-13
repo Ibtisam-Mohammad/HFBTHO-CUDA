@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 20:14 UTC
+Last updated: 2026-05-13 20:34 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-436 working tree after `07e04f2`
+Current commit: HFB-438 working tree after `2b12a7e`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1494,6 +1494,13 @@ Immediate next milestone:
   into one device kernel. The stable-core promoted `icou=2` Cr50/Ca48/Ni56 trio
   remains strict-row clean and final-energy exact, while total D2H is
   `0.001 MiB` for each case.
+- [x] HFB-438: seed zero-external-field Gauss mesh/normalization arrays on
+  device from compact Gauss inputs. This removes the full-length
+  `state.wdcori`, `state.wdcor`, `state.fh`, and `state.fl` H2D uploads from
+  the promoted stable-core D1S `icou=2` path and replaces them with small
+  `state.wdcori_gauss_seed` and `state.gauss_mesh_seed` labels. Cr50, Ca48,
+  and Ni56 remain strict-row clean/final-energy exact with H2D reduced from
+  about `0.094 MiB` after HFB-437 to `0.047 MiB`.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
@@ -1930,7 +1937,11 @@ compact host `nth_element` path. The promoted stable-core `icou=2` trio remains
 strict-row and final-energy clean (`Cr50 26/26`, `Ca48 34/34`, `Ni56 29/29`);
 D2H is now `0.001 MiB` in each case, and the repeated
 `hfbdiag.alast_last_bound_metadata` label falls to scalar-copy scale
-(`0.000-0.001 MiB`).
+(`0.000-0.001 MiB`). HFB-438 then moves the fixed Gauss mesh and inverse-weight
+state from full-array host uploads to device seeding from compact Gauss inputs.
+The same `icou=2` trio remains strict-row and final-observable clean, while
+H2D falls to `0.047 MiB`; the only remaining first-order H2D owner is the
+first-iteration `gamdel.brin_cpu_mix` seed.
 
 Remaining work is eliminating the first-iteration `gamdel.brin_cpu_mix` seed
 upload or proving it is a legitimate initialization boundary, classifying the

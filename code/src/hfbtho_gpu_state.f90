@@ -8,7 +8,9 @@
 Module HFBTHO_GPU_State
   Use, Intrinsic :: ISO_C_BINDING
   Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_allocate_integers, gpu_free, gpu_copy_matrix_h2d, &
-       gpu_copy_integers_h2d, gpu_zero_matrix, gpu_zero_integers, gpu_scatter_thermal_qp_stage
+       gpu_copy_integers_h2d, gpu_zero_matrix, gpu_zero_integers, gpu_scatter_thermal_qp_stage, &
+       gpu_seed_mesh_arrays_from_gauss_c => gpu_seed_mesh_arrays_from_gauss, &
+       gpu_seed_wdcori_from_gauss_c => gpu_seed_wdcori_from_gauss
   Use HFBTHO_utilities, Only : pr, ipr, i8, gpu_transfer_audit_begin, gpu_transfer_audit_end, gogny_residency_trace_is_enabled
   Implicit None
 
@@ -1096,6 +1098,30 @@ Contains
   End Subroutine gpu_state_sync_wdcori
 
   !----------------------------------------------------------------------------
+  ! Seed only the inverse quadrature weights for density normalization.
+  ! This avoids publishing a full wdcori host mirror before expect() has enough
+  ! context to decide whether the complete mesh/external-field state is resident.
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_seed_wdcori_from_gauss(ngh, ngl, bz, bp, h_wh, h_wl)
+    Integer(C_INT), Intent(In) :: ngh, ngl
+    Real(pr), Intent(In) :: bz, bp
+    Real(pr), Intent(In) :: h_wh(:), h_wl(:)
+    Integer(ipr) :: audit_t0
+    Integer(C_INT) :: c_nghl
+    Integer(i8) :: seed_bytes
+
+    c_nghl = ngh * ngl
+    Call gpu_state_ensure_capacity(c_nghl)
+    If(wdcori_ready) Return
+
+    seed_bytes = Int(ngh + ngl, i8) * 8_i8
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_seed_wdcori_from_gauss_c(ngh, ngl, bz, bp, h_wh, h_wl, d_wdcori_persist)
+    Call gpu_transfer_audit_end('state.wdcori_gauss_seed', 'H2D', seed_bytes, audit_t0)
+    wdcori_ready = .True.
+  End Subroutine gpu_state_seed_wdcori_from_gauss
+
+  !----------------------------------------------------------------------------
   ! Synchronize fixed mesh/geometry arrays into persistent device buffers
   !----------------------------------------------------------------------------
   Subroutine gpu_state_sync_mesh_arrays(h_wdcori, h_wdcor, h_fh, h_fl, h_ext0, h_ext1)
@@ -1139,6 +1165,34 @@ Contains
 
     mesh_ready = .True.
   End Subroutine gpu_state_sync_mesh_arrays
+
+  !----------------------------------------------------------------------------
+  ! Seed fixed mesh/geometry arrays directly on device from compact Gauss arrays.
+  ! This is valid only when external fields are zero; nonzero external-field runs
+  ! must keep the host Vexternal evaluation path.
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_seed_mesh_arrays_from_gauss(ngh, ngl, bz, bp, h_xh, h_wh, h_xl, h_wl)
+    Integer(C_INT), Intent(In) :: ngh, ngl
+    Real(pr), Intent(In) :: bz, bp
+    Real(pr), Intent(In) :: h_xh(:), h_wh(:), h_xl(:), h_wl(:)
+    Integer(ipr) :: audit_t0
+    Integer(C_INT) :: c_nghl
+    Integer(i8) :: seed_bytes
+
+    c_nghl = ngh * ngl
+    Call gpu_state_ensure_capacity(c_nghl)
+    If(mesh_ready) Return
+
+    seed_bytes = Int(2 * (ngh + ngl), i8) * 8_i8
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_seed_mesh_arrays_from_gauss_c(ngh, ngl, bz, bp, h_xh, h_wh, h_xl, h_wl, &
+         d_wdcori_persist, d_wdcor_persist, d_fh_persist, d_fl_persist, &
+         d_extfield0_persist, d_extfield1_persist)
+    Call gpu_transfer_audit_end('state.gauss_mesh_seed', 'H2D', seed_bytes, audit_t0)
+
+    wdcori_ready = .True.
+    mesh_ready = .True.
+  End Subroutine gpu_state_seed_mesh_arrays_from_gauss
 
   !----------------------------------------------------------------------------
   ! Synchronize host rk/ak to device ownership buffers

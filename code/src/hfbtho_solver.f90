@@ -20818,7 +20818,7 @@ Contains
                                  block_hfbdiag_wel_device_rkak_is_enabled, &
                                  block_hfbdiag_wel_device_densit_is_enabled, &
                                  block_hfbdiag_wel_device_expect_is_enabled
-    Use HFBTHO_Gauss, Only : nghl,wdcor,wdcori,fh,fl,nleg,xleg,wleg
+    Use HFBTHO_Gauss, Only : ngh,ngl,nghl,xh,wh,xl,wl,wdcor,wdcori,fh,fl,nleg,xleg,wleg
     Use HFBTHO_canonical, Only : v2min,Dispersion,vkmax,numax,statistical_PNP,sample_occupations
     Use HFBTHO_multipole_moments, Only : qmoment,q_units,moments_computeValue,J_computeValue,numberCons
     Use HFBTHO_collective, Only : calculate_collective_mass,print_collective,E0_ATD,E0_GCM
@@ -21242,16 +21242,26 @@ Contains
        End If
        If(densit_gpu_success) Then
           Block
-             Use HFBTHO_GPU_State, Only : gpu_state_mesh_is_ready, gpu_state_sync_mesh_arrays
+             Use Iso_C_Binding, Only : C_Int
+             Use HFBTHO_GPU_State, Only : gpu_state_mesh_is_ready, gpu_state_sync_mesh_arrays, &
+                                          gpu_state_seed_mesh_arrays_from_gauss
+             Logical :: ext_fields_zero
 
              If(.Not. gpu_state_mesh_is_ready()) Then
                 Allocate(ext_field_iso0(nghl), ext_field_iso1(nghl))
+                ext_fields_zero = .True.
                 Do ihli=1,nghl
                    z = fh(ihli)
                    ext_field_iso0(ihli) = Vexternal(0, zero, fl(ihli), z)
                    ext_field_iso1(ihli) = Vexternal(1, zero, fl(ihli), z)
+                   ext_fields_zero = ext_fields_zero .And. (ext_field_iso0(ihli) == zero) .And. &
+                        (ext_field_iso1(ihli) == zero)
                 End Do
-                Call gpu_state_sync_mesh_arrays(wdcori, wdcor, fh, fl, ext_field_iso0, ext_field_iso1)
+                If(ext_fields_zero) Then
+                   Call gpu_state_seed_mesh_arrays_from_gauss(Int(ngh, C_Int), Int(ngl, C_Int), bz, bp, xh, wh, xl, wl)
+                Else
+                   Call gpu_state_sync_mesh_arrays(wdcori, wdcor, fh, fl, ext_field_iso0, ext_field_iso1)
+                End If
                 Deallocate(ext_field_iso0, ext_field_iso1)
              End If
           End Block

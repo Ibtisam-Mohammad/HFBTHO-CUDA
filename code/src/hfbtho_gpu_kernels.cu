@@ -604,6 +604,104 @@ void gpu_zero_matrix(int rows, int cols, double* d_ptr) {
     CHECK_CUDA(cudaMemset(d_ptr, 0, size));
 }
 
+__global__ void k_seed_mesh_arrays_from_gauss(int ngh, int ngl, double bz, double bp,
+                                              const double* d_xh, const double* d_wh,
+                                              const double* d_xl, const double* d_wl,
+                                              double* d_wdcori, double* d_wdcor,
+                                              double* d_fh, double* d_fl,
+                                              double* d_ext0, double* d_ext1) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int nghl = ngh * ngl;
+    if (idx >= nghl) return;
+
+    int ih = idx % ngh;
+    int il = idx / ngh;
+    const double pi = 3.141592653589793238462643383279502884;
+    double wdcor = pi * d_wh[ih] * d_wl[il] * bz * bp * bp;
+    d_fh[idx] = bz * d_xh[ih];
+    d_fl[idx] = bp * sqrt(d_xl[il]);
+    d_wdcor[idx] = wdcor;
+    d_wdcori[idx] = 1.0 / wdcor;
+    d_ext0[idx] = 0.0;
+    d_ext1[idx] = 0.0;
+}
+
+void gpu_seed_mesh_arrays_from_gauss(int ngh, int ngl, double bz, double bp,
+                                     const double* h_xh, const double* h_wh,
+                                     const double* h_xl, const double* h_wl,
+                                     double* d_wdcori, double* d_wdcor,
+                                     double* d_fh, double* d_fl,
+                                     double* d_ext0, double* d_ext1) {
+    if (ngh <= 0 || ngl <= 0 || h_xh == NULL || h_wh == NULL ||
+        h_xl == NULL || h_wl == NULL || d_wdcori == NULL || d_wdcor == NULL ||
+        d_fh == NULL || d_fl == NULL || d_ext0 == NULL || d_ext1 == NULL) {
+        printf("[GPU_MESH_SEED_ERROR] invalid arguments ngh=%d ngl=%d\n", ngh, ngl);
+        return;
+    }
+
+    double *d_xh = NULL, *d_wh = NULL, *d_xl = NULL, *d_wl = NULL;
+    size_t bytes_h = (size_t)ngh * sizeof(double);
+    size_t bytes_l = (size_t)ngl * sizeof(double);
+    CHECK_CUDA(cudaMalloc((void**)&d_xh, bytes_h));
+    CHECK_CUDA(cudaMalloc((void**)&d_wh, bytes_h));
+    CHECK_CUDA(cudaMalloc((void**)&d_xl, bytes_l));
+    CHECK_CUDA(cudaMalloc((void**)&d_wl, bytes_l));
+    CHECK_CUDA(cudaMemcpy(d_xh, h_xh, bytes_h, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_wh, h_wh, bytes_h, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_xl, h_xl, bytes_l, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_wl, h_wl, bytes_l, cudaMemcpyHostToDevice));
+
+    int nghl = ngh * ngl;
+    int threads = 256;
+    int blocks = (nghl + threads - 1) / threads;
+    k_seed_mesh_arrays_from_gauss<<<blocks, threads>>>(ngh, ngl, bz, bp, d_xh, d_wh, d_xl, d_wl,
+                                                       d_wdcori, d_wdcor, d_fh, d_fl, d_ext0, d_ext1);
+    CHECK_CUDA(cudaGetLastError());
+    CHECK_CUDA(cudaFree(d_xh));
+    CHECK_CUDA(cudaFree(d_wh));
+    CHECK_CUDA(cudaFree(d_xl));
+    CHECK_CUDA(cudaFree(d_wl));
+}
+
+__global__ void k_seed_wdcori_from_gauss(int ngh, int ngl, double bz, double bp,
+                                         const double* d_wh, const double* d_wl,
+                                         double* d_wdcori) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int nghl = ngh * ngl;
+    if (idx >= nghl) return;
+
+    int ih = idx % ngh;
+    int il = idx / ngh;
+    const double pi = 3.141592653589793238462643383279502884;
+    double wdcor = pi * d_wh[ih] * d_wl[il] * bz * bp * bp;
+    d_wdcori[idx] = 1.0 / wdcor;
+}
+
+void gpu_seed_wdcori_from_gauss(int ngh, int ngl, double bz, double bp,
+                                const double* h_wh, const double* h_wl,
+                                double* d_wdcori) {
+    if (ngh <= 0 || ngl <= 0 || h_wh == NULL || h_wl == NULL || d_wdcori == NULL) {
+        printf("[GPU_WDCORI_SEED_ERROR] invalid arguments ngh=%d ngl=%d\n", ngh, ngl);
+        return;
+    }
+
+    double *d_wh = NULL, *d_wl = NULL;
+    size_t bytes_h = (size_t)ngh * sizeof(double);
+    size_t bytes_l = (size_t)ngl * sizeof(double);
+    CHECK_CUDA(cudaMalloc((void**)&d_wh, bytes_h));
+    CHECK_CUDA(cudaMalloc((void**)&d_wl, bytes_l));
+    CHECK_CUDA(cudaMemcpy(d_wh, h_wh, bytes_h, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_wl, h_wl, bytes_l, cudaMemcpyHostToDevice));
+
+    int nghl = ngh * ngl;
+    int threads = 256;
+    int blocks = (nghl + threads - 1) / threads;
+    k_seed_wdcori_from_gauss<<<blocks, threads>>>(ngh, ngl, bz, bp, d_wh, d_wl, d_wdcori);
+    CHECK_CUDA(cudaGetLastError());
+    CHECK_CUDA(cudaFree(d_wh));
+    CHECK_CUDA(cudaFree(d_wl));
+}
+
 __global__ void k_zero_density_family(int n, double* d_ro, double* d_tau,
                                       double* d_dro, double* d_dj, double* d_aka,
                                       double* d_nablar, double* d_nablaz,
