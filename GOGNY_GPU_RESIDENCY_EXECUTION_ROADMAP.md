@@ -455,6 +455,22 @@ non-leading HFB-375/HFB-378 full-matrix evidence is inactive-tail or stride
 diagnostic artifact, not proof of an active `rk/ak` physics producer bug.
 Future `rk/ak` checks must mask active rows and use the true leading dimension.
 
+HFB-380 reruns the corrected HFB-375 active-column trace on current source for
+dynamic tail lanes `idx=1334` and `idx=1`. A fresh GPU rebuild passed in
+`59.52 s` with executable sha256
+`2c6bbb669c283aa130346d33c7197efd63805bf592fcff702410e372845e6243`. Both
+CPU/GPU pairs are solver-clean and marker-clean. The GPU runs remain sustained
+and low-transfer (`idx=1334`: `50/45`, H2D/D2H `0.178/0.049 MiB`; `idx=1`:
+`42/45`, H2D/D2H `0.175/0.049 MiB`) but strict-row rejected. Corrected
+active-column `rk/ak` weighted-sum deltas are small (`O(1e-8)` or lower), and
+field-column checksum deltas stay at tail scale (`idx=1334`
+`gamma_dir_wsum=2.18e-05`, `idx=1` `gamma_dir_wsum=7.74e-06`). For `idx=1`,
+printed rows match through row `39`; at row `40` CPU resets `xmix` to `0.20`
+while GPU increases to `0.29`, then GPU stops at `40N` while CPU continues to
+`43N`. The leading owner is therefore the scalar Broyden `si`/`siold` tail
+decision and resulting `xmix` branch, not an active finite-range source-column
+population bug.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
@@ -511,10 +527,12 @@ Immediate next milestone:
   non-leading `rk/ak` source-column mismatch as a stride/tail diagnostic
   artifact. Do not use full `nqx` inactive-tail checks as active physics
   evidence.
+- HFB-380 rechecks corrected dynamic tail columns `idx=1` and `idx=1334` and
+  moves the leading owner to the resident Broyden `si`/`xmix` tail decision.
 - Next target: split the remaining work into two non-conflicting slices:
-  repeat-controlled fixed-point row-tail ownership for correctness, and removal
-  of repeated hot-loop `densit.*` D2H mirrors for performance/residency without
-  changing final-reporting observables.
+  repeat-controlled scalar Broyden `si`/`xmix` ownership for correctness, and
+  removal of repeated hot-loop `densit.*` D2H mirrors only where ownership is
+  already scientifically classified.
 - Simple Broyden compatibility toggles are not sufficient: DSYTRF-only,
   CPU-normalization plus DSYTRF, and full CPU-compatible Broyden numerics all
   remain strict-row rejected. Do not promote those debug bridges as residency
@@ -614,6 +632,8 @@ Immediate next milestone:
   as mirror/tail diagnostic-only rather than active physics evidence.
 - [x] HFB-379: fix compact device-column stride and reclassify pre-HFB-379
   non-leading `rk/ak` mismatch evidence as inactive-tail/stride artifact.
+- [x] HFB-380: recheck corrected `idx=1/1334` source columns and localize the
+  remaining strict-row split to Broyden `si`/`xmix` tail policy.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.

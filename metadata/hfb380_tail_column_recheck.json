@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-380",
+  "title": "Recheck corrected tail source columns after HFB-379 stride repair",
+  "created_utc": "2026-05-13T12:02:00Z",
+  "classification": "evidence-only localization; no promotion",
+  "purpose": "Use the corrected HFB-375 active-row/leading-dimension column diagnostic on the Cr50 D1S icou=-4 dynamic tail lanes to decide whether the remaining strict-row blocker is still an active finite-range source-column problem.",
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "status": "passed",
+    "wall_seconds": 59.52,
+    "executable_sha256": "2c6bbb669c283aa130346d33c7197efd63805bf592fcff702410e372845e6243",
+    "warnings": "Known CUDA unused-variable warnings only."
+  },
+  "runs": [
+    {
+      "name": "hfb380-idx1334-corrected-column",
+      "target_idx": 1334,
+      "mapped_lane": "p_ph same_up ib=1 nd=25 n1=1 n2=1 n12=1 field_col=18 active_rows=625",
+      "cpu_root": "audit_runs/hfb380_cpu_icoum4_idx1334_column_20260513/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "gpu_root": "audit_runs/hfb380_gpu_icoum4_idx1334_column_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+      "cpu": {
+        "solver_elapsed_seconds": 5.6,
+        "time_command_wall_seconds": 7.78,
+        "rows": 45,
+        "energy": -441.183151,
+        "transfer_h2d_mib": 17.893,
+        "transfer_d2h_mib": 0.0
+      },
+      "gpu": {
+        "solver_elapsed_seconds": 15.3,
+        "time_command_wall_seconds": 14.82,
+        "rows": "50/45",
+        "strict_row_status": "rejected",
+        "energy_diff_vs_cpu": 9.99999997475e-07,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 92.3,
+        "gpu_mean_util_pct": 59.2,
+        "gpu_memory_min_mib": 2741,
+        "gpu_memory_max_mib": 3246,
+        "transfer_h2d_mib": 0.178,
+        "transfer_d2h_mib": 0.049,
+        "transfer_time_seconds": 0.005282,
+        "top_profile": [
+          "hfb314_iter_total_wall:13.710s/49x",
+          "hfb314_hfbdiag_solve_device:10.328s/760x",
+          "hfb314_hfbdiag_driver_wall:9.956s/49x"
+        ]
+      },
+      "corrected_column_max_abs_diffs_gpu_minus_cpu": {
+        "rk_sum": -1.813358352365e-10,
+        "rk_wsum": -5.51074208488e-08,
+        "ak_sum": 6.192812929129e-11,
+        "ak_wsum": 1.986833808587e-09,
+        "gamma_dir_sum": 9.192399375024e-08,
+        "gamma_dir_sq": -2.445135032758e-05,
+        "gamma_dir_wsum": 2.178532304242e-05,
+        "gamma_exc_sum": -5.108432787893e-09,
+        "gamma_exc_wsum": -1.777712896001e-06,
+        "delta_dir_sum": -5.224229937539e-10,
+        "delta_dir_wsum": -1.29075942823e-07
+      }
+    },
+    {
+      "name": "hfb380-idx1-corrected-column",
+      "target_idx": 1,
+      "mapped_lane": "n_ph same_up ib=1 nd=25 n1=1 n2=1 n12=1 field_col=1 active_rows=625",
+      "cpu_root": "audit_runs/hfb380_cpu_icoum4_idx1_column_20260513/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "gpu_root": "audit_runs/hfb380_gpu_icoum4_idx1_column_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+      "cpu": {
+        "solver_elapsed_seconds": 6.4,
+        "time_command_wall_seconds": 9.22,
+        "rows": 45,
+        "energy": -441.183151,
+        "transfer_h2d_mib": 17.893,
+        "transfer_d2h_mib": 0.0
+      },
+      "gpu": {
+        "solver_elapsed_seconds": 12.4,
+        "time_command_wall_seconds": 12.63,
+        "rows": "42/45",
+        "strict_row_status": "rejected",
+        "energy_diff_vs_cpu": 0.0,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 92.3,
+        "gpu_mean_util_pct": 59.2,
+        "gpu_memory_min_mib": 2741,
+        "gpu_memory_max_mib": 3246,
+        "transfer_h2d_mib": 0.175,
+        "transfer_d2h_mib": 0.049,
+        "transfer_time_seconds": 0.005282,
+        "top_profile": [
+          "hfb314_iter_total_wall:10.760s/41x",
+          "hfb314_hfbdiag_solve_device:7.942609s/578x",
+          "hfb314_hfbdiag_driver_wall:7.695s/41x",
+          "hfb318_gogny_phase2_gamma_device:0.822274s/41x"
+        ]
+      },
+      "corrected_column_max_abs_diffs_gpu_minus_cpu": {
+        "rk_sum": 1.686872863615e-10,
+        "rk_wsum": -6.372283678502e-08,
+        "ak_sum": 1.176233555e-10,
+        "ak_wsum": 1.463022414327e-08,
+        "gamma_dir_sum": 3.46522028849e-08,
+        "gamma_dir_sq": -1.124670961872e-05,
+        "gamma_dir_wsum": 7.741269655526e-06,
+        "gamma_exc_sum": -3.25657367739e-09,
+        "gamma_exc_wsum": -1.043983502313e-06,
+        "delta_dir_sum": -2.937182941309e-09,
+        "delta_dir_wsum": -6.679929356324e-07
+      },
+      "row_tail_observation": "Reference and GPU rows match through printed row 39. At row 40, CPU resets xmix to 0.20 while GPU increases to 0.29 because the raw near-floor si comparison crosses the opposite side of siold; GPU then emits row 40N while CPU continues to row 43N."
+    }
+  ],
+  "fatal_marker_scan": "clean for fatal, CUDA Error, cuSOLVER, NaN, GPU_WARN, ERROR, and STOP markers across the HFB-380 CPU/GPU roots",
+  "scientific_interpretation": {
+    "rejected_hypothesis": "The remaining Cr50 D1S icou=-4 strict-row blocker is an active-row source-column population error at dynamic tail lanes idx=1 or idx=1334.",
+    "reason": "After HFB-379 corrected the device column stride, both selected active columns show rk/ak agreement at near-roundoff-to-tail scale and finite-range field-column checksum differences far below the earlier artifact scale. The row rejection persists even when the selected columns are coherent.",
+    "current_owner": "The current leading owner is the raw Broyden convergence-tail decision, specifically si versus siold and the resulting xmix reset/increase branch near rows 39-40, not an active finite-range source-column mismatch.",
+    "promotion_status": "No promotion. HFB-108 remains blocked because strict rows still reject."
+  },
+  "next_steps": [
+    "Add or use compact Broyden si/xmix decision telemetry over rows 37-43 on the current source without selected vector D2H.",
+    "Do not repair by row relaxation or by forcing CPU residual/Broyden fallback.",
+    "If a production repair is attempted, it should make the resident device Broyden si/xmix decision deterministic and CPU-method-compatible at the scalar policy level without copying full residual vectors to host."
+  ]
+}

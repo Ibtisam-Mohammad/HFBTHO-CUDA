@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-379",
-  "updated_utc": "2026-05-13T11:52:00Z",
+  "latest_issue": "HFB-380",
+  "updated_utc": "2026-05-13T12:02:00Z",
+  "latest_hfb380_evidence": {
+    "metadata": "metadata/hfb380_tail_column_recheck.json",
+    "classification": "HFB-380 rechecks corrected HFB-375 active source columns on dynamic Cr50 D1S icou=-4 tail lanes and rejects idx=1/1334 source-column population as the remaining strict-row owner.",
+    "summary": "After HFB-379 fixed device column stride, a fresh 59.52 s rebuild with executable sha256 2c6bbb669c283aa130346d33c7197efd63805bf592fcff702410e372845e6243 was used for one-by-one CPU/GPU corrected column traces at idx=1334 and idx=1. Both GPU runs are solver-clean, sustained, low-transfer, and final-observable clean to printed precision, but remain strict-row rejected: idx=1334 gives 50/45 rows with H2D/D2H 0.178/0.049 MiB; idx=1 gives 42/45 rows with H2D/D2H 0.175/0.049 MiB. Corrected active-column deltas are small: idx=1334 rk/ak weighted sums are O(1e-8)/O(1e-9) and gamma_dir weighted-sum worst is 2.18e-05; idx=1 rk/ak weighted sums are O(1e-8) and gamma_dir weighted-sum worst is 7.74e-06. Rows match through printed row 39 in the idx=1 run; at row 40 CPU resets xmix to 0.20 while GPU increases to 0.29 because the raw near-floor si comparison crosses the opposite side of siold. The leading owner is now the resident Broyden si/xmix tail decision, not active finite-range source-column population."
+  },
   "latest_hfb379_evidence": {
     "metadata": "metadata/hfb379_stride_corrected_column_trace.json",
     "classification": "HFB-379 fixes the compact source-column diagnostic stride and rejects the earlier non-leading proton rk/ak source-column mismatch as a leading physics blocker.",
