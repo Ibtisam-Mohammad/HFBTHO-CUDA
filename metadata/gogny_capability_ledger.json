@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-412",
-  "updated_utc": "2026-05-13T16:12:00Z",
+  "latest_issue": "HFB-413",
+  "updated_utc": "2026-05-13T16:18:00Z",
+  "latest_hfb413_evidence": {
+    "metadata": "metadata/hfb413_rkak_full_column_nosync.json",
+    "classification": "HFB-413 removes per-block device-wide synchronization from production rk/ak full-column GPU builds.",
+    "summary": "HFB-413 changes code/src/hfbtho_gpu_kernels.cu so gpu_build_rkak_into_full and gpu_build_rkak_into_full_cpu_arith no longer call cudaDeviceSynchronize after every k_build_rkak_into_full launch. The full-column rk/ak path writes Main_State%d_rk/Main_State%d_ak on the default stream, and downstream consumers are default-stream ordered, so the per-block device-wide barrier was a performance synchronization point rather than a physics requirement. Launch error checking with cudaGetLastError remains, and diagnostic shadow/trace helpers keep their synchronization behavior. Regression coverage in tools/test_gogny_solver_env_policy.py now passes 45 tests and rejects per-block sync reintroduction in the production full-column builders. git diff --check passes and /usr/bin/time -v make -C code/src gpu passes in 0:59.06 with only known CUDA unused-variable warnings; executable sha256 is f7e3f6a56018022c76130b1a09acefebb6e1e05808c8294e712629ac678ac12c. Cr50 D1S finite-temperature T=1.5 remains strict-row/final clean (4.2 s, rows 31/31, energy diff 0, overall max diff 4.434e-12, H2D/D2H 3.914/1.220 MiB, sustained), while hfb314_hfbdiag_driver_wall drops to 0.297s/30x from HFB-412's 0.801s/30x and hfb314_iter_total_wall drops to 3.093s/30x from 3.488s/30x. Ca48 D1S weak-pair T=0.5 remains strict-row/final clean (4.6 s, rows 34/34, energy diff 0, overall max diff 2.615e-12, H2D/D2H 4.273/1.342 MiB, sustained), with hfb314_hfbdiag_driver_wall at 0.374s/33x versus HFB-412's 0.450s/33x. The promoted Cr50 icou=2 zero-temperature control remains strict-row/final clean (6.8 s, rows 26/26, energy diff 0, H2D/D2H 0.159/0.049 MiB, overall max diff 9.236e-10). Fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean. This is real synchronization-barrier/performance progress, not full thermal residency or HFB-108 promotion; gamdel.brout_cpu_prefinite/fallback_mix remains the next thermal ownership blocker."
+  },
   "latest_hfb412_evidence": {
     "metadata": "metadata/hfb412_thermal_qp_stage.json",
     "classification": "HFB-412 stages finite-temperature RVqp/RUqp/fT host data into one H2D transfer per thermal rk/ak sync, then scatters on device.",

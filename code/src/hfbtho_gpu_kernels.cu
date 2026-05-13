@@ -5916,7 +5916,6 @@ void gpu_build_rkak_into_full(
         d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
         d_rk_full, d_ak_full);
     CHECK_CUDA(cudaGetLastError());
-    CHECK_CUDA(cudaDeviceSynchronize());
 }
 
 void gpu_build_rkak_into_full_cpu_arith(
@@ -5941,7 +5940,6 @@ void gpu_build_rkak_into_full_cpu_arith(
         d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT,
         d_rk_full, d_ak_full);
     CHECK_CUDA(cudaGetLastError());
-    CHECK_CUDA(cudaDeviceSynchronize());
 }
 
 void gpu_trace_rkak_contrib(

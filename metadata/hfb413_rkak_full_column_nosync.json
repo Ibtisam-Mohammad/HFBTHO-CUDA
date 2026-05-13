@@ -1,0 +1,103 @@
+{
+  "issue": "HFB-413",
+  "title": "Remove per-block device synchronization from production rk/ak full-column builds",
+  "timestamp_utc": "2026-05-13T16:18:00Z",
+  "classification": "finite-temperature rk/ak synchronization-barrier removal; not full thermal residency",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "details": "gpu_build_rkak_into_full and gpu_build_rkak_into_full_cpu_arith no longer call cudaDeviceSynchronize after each k_build_rkak_into_full launch. Launch error checking with cudaGetLastError is retained."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "details": "Added a policy guard asserting the production full-column rk/ak builders keep launch error checks but do not reintroduce per-block device-wide synchronization."
+    }
+  ],
+  "physics_rationale": {
+    "ordering": "The rk/ak full-column path writes into Main_State%d_rk/Main_State%d_ak on the default stream. The per-block memsets, build kernels, and downstream finite-range consumers are ordered by the default stream, so synchronizing the entire device after each block is not required for physics correctness.",
+    "scope": "The diagnostic shadow and trace helpers retain their synchronization behavior because they are immediately followed by host D2H inspection and are not production hot-loop work.",
+    "non_claim": "This does not change rk/ak arithmetic, thermal occupation factors, force constants, finite-range Gogny contraction, Broyden, stop policy, row policy, or the remaining thermal brout CPU boundary."
+  },
+  "verification": {
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "45 tests passed"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "passed"
+    },
+    "build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "elapsed": "0:59.06",
+      "sha256": "f7e3f6a56018022c76130b1a09acefebb6e1e05808c8294e712629ac678ac12c",
+      "warnings": "known CUDA unused-variable warnings only"
+    }
+  },
+  "validation_runs": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "output_root": "audit_runs/hfb413_rkak_nosync_cr50_temp_t15_20260513",
+      "status": "solver-clean, strict-row clean, sustained GPU",
+      "elapsed_sec": 4.2,
+      "rows": "31/31",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "overall_max_abs_diff_vs_cpu": 4.434e-12,
+      "transfer_h2d_mib": 3.914,
+      "transfer_d2h_mib": 1.220,
+      "transfer_time_sec": 0.004064,
+      "gpu_shape": "sustained",
+      "gpu_max_mem_mib": 3010,
+      "profile_hfb314_hfbdiag_driver_wall_sec": 0.297,
+      "profile_hfb314_iter_total_wall_sec": 3.093,
+      "hfb412_comparison": "HFB-412 Cr50 T=1.5 profile had hfb314_hfbdiag_driver_wall=0.801s/30x and hfb314_iter_total_wall=3.488s/30x.",
+      "top_transfer_owners": [
+        "H2D:thermal_rkak.RVU_fT:2.365MiB/60x",
+        "H2D:gamdel.brout_cpu_prefinite:1.222MiB/30x",
+        "D2H:gamdel.brout_cpu_fallback_mix:1.180MiB/29x"
+      ],
+      "fatal_scan": "clean"
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "output_root": "audit_runs/hfb413_rkak_nosync_ca48_weakpair_t05_20260513",
+      "status": "solver-clean, strict-row clean, sustained GPU",
+      "elapsed_sec": 4.6,
+      "rows": "34/34",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "overall_max_abs_diff_vs_cpu": 2.615e-12,
+      "transfer_h2d_mib": 4.273,
+      "transfer_d2h_mib": 1.342,
+      "transfer_time_sec": 0.015057,
+      "gpu_shape": "sustained",
+      "gpu_max_mem_mib": 3039,
+      "profile_hfb314_hfbdiag_driver_wall_sec": 0.374,
+      "profile_hfb314_iter_total_wall_sec": 3.464,
+      "hfb412_comparison": "HFB-412 Ca48 weak-pair profile had hfb314_hfbdiag_driver_wall=0.450s/33x and hfb314_iter_total_wall=3.677s/33x.",
+      "top_transfer_owners": [
+        "H2D:thermal_rkak.RVU_fT:2.602MiB/66x",
+        "H2D:gamdel.brout_cpu_prefinite:1.344MiB/33x",
+        "D2H:gamdel.brout_cpu_fallback_mix:1.302MiB/32x"
+      ],
+      "fatal_scan": "clean"
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "output_root": "audit_runs/hfb413_rkak_nosync_cr50_icou_p2_control_20260513",
+      "status": "solver-clean, strict-row clean, sustained GPU zero-temperature control",
+      "elapsed_sec": 6.8,
+      "rows": "26/26",
+      "row_status": 0,
+      "energy_diff": 0.0,
+      "overall_max_abs_diff_vs_cpu": 9.236e-10,
+      "transfer_h2d_mib": 0.159,
+      "transfer_d2h_mib": 0.049,
+      "gpu_shape": "sustained",
+      "gpu_max_mem_mib": 3267,
+      "fatal_scan": "clean"
+    }
+  ],
+  "decision": "Accept HFB-413 as production thermal rk/ak synchronization-barrier removal. It improves profiled thermal HFBdiag/rkak driver time while preserving strict CPU/GPU physics agreement. It does not remove thermal gamdel.brout_cpu_prefinite/fallback_mix transfers and does not promote HFB-108."
+}

@@ -421,6 +421,21 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Subroutine gpu_scatter_thermal_qp_stage", bridge)
         self.assertIn("'thermal_rkak', reuse_structure=.True.", solver)
 
+    def test_rkak_full_column_build_avoids_per_block_device_sync(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        full_column = kernels.split("void gpu_build_rkak_into_full(", 1)[1].split(
+            "void gpu_build_rkak_into_full_cpu_arith", 1
+        )[0]
+        full_column_cpu = kernels.split("void gpu_build_rkak_into_full_cpu_arith(", 1)[1].split(
+            "void gpu_trace_rkak_contrib", 1
+        )[0]
+        self.assertIn("k_build_rkak_into_full<<<blocks, threads>>>", full_column)
+        self.assertIn("CHECK_CUDA(cudaGetLastError())", full_column)
+        self.assertNotIn("cudaDeviceSynchronize()", full_column)
+        self.assertIn("k_build_rkak_into_full<<<blocks, threads>>>", full_column_cpu)
+        self.assertIn("CHECK_CUDA(cudaGetLastError())", full_column_cpu)
+        self.assertNotIn("cudaDeviceSynchronize()", full_column_cpu)
+
     def test_density_sum_reuses_scratch_and_avoids_explicit_sync(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         body = reductions.split("void gpu_sum_density_columns(", 1)[1].split(

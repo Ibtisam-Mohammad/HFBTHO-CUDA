@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 16:12 UTC
+Last updated: 2026-05-13 16:18 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-412 working tree after `a4debda`
+Current commit: HFB-413 working tree after `c22dc19`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1061,6 +1061,26 @@ clean (`6.7 s`, `26/26` rows, energy diff `0`, `0.159/0.049 MiB`, overall diff
 thermal residency owner is still `gamdel.brout_cpu_prefinite` and
 `gamdel.brout_cpu_fallback_mix`.
 
+HFB-413 removes production per-block device-wide synchronization from the
+thermal rk/ak full-column builders. `gpu_build_rkak_into_full` and
+`gpu_build_rkak_into_full_cpu_arith` now retain launch error checks but no
+longer call `cudaDeviceSynchronize()` after every block build. The writes to
+`Main_State%d_rk` and `Main_State%d_ak` are still ordered by the default stream
+before downstream finite-range consumers; diagnostic shadow/trace helpers keep
+their synchronization behavior. A fresh GPU build passed in `0:59.06`,
+`git diff --check` passed, and policy tests pass (`45` tests). Cr50 D1S
+finite-temperature `T=1.5 MeV` remains strict-row/final clean (`4.2 s`,
+`31/31` rows, energy diff `0`, overall diff `4.434e-12`) while
+`hfb314_hfbdiag_driver_wall` drops from HFB-412's `0.801 s/30x` to
+`0.297 s/30x` and `hfb314_iter_total_wall` drops from `3.488 s/30x` to
+`3.093 s/30x`. Ca48 D1S weak-pair `T=0.5 MeV` remains strict-row/final clean
+(`4.6 s`, `34/34` rows, energy diff `0`, overall diff `2.615e-12`) with
+`hfb314_hfbdiag_driver_wall=0.374 s/33x` versus HFB-412's `0.450 s/33x`. The
+promoted zero-temperature Cr50 `icou=2` control remains clean (`6.8 s`,
+`26/26` rows, energy diff `0`, `0.159/0.049 MiB`, overall diff `9.236e-10`).
+This is synchronization-barrier/performance progress only; it does not remove
+the thermal `gamdel.brout_cpu_prefinite/fallback_mix` ownership boundary.
+
 Immediate next milestone:
 
 - Remove the remaining finite-temperature transfer owners after HFB-408:
@@ -1319,6 +1339,8 @@ Immediate next milestone:
   production pre-pack `d_brout` zero under existing safe guards.
 - [x] HFB-412: stage finite-temperature `RVqp/RUqp/fT` into one H2D transfer per
   thermal rk/ak sync and scatter on device.
+- [x] HFB-413: remove production per-block `cudaDeviceSynchronize()` barriers
+  from rk/ak full-column builders while preserving default-stream ordering.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [ ] Remove finite-temperature `gamdel.brout_cpu_prefinite/mix` transfer
