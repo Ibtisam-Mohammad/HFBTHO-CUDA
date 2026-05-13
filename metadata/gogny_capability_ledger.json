@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-384",
-  "updated_utc": "2026-05-13T12:55:00Z",
+  "latest_issue": "HFB-385",
+  "updated_utc": "2026-05-13T13:05:00Z",
+  "latest_hfb385_evidence": {
+    "metadata": "metadata/hfb385_broyden_gamma_trace.json",
+    "classification": "HFB-385 adds default-off scalar CPU/GPU Broyden beta/work/gamma construction telemetry and localizes the Cr50 D1S icou=-4 lane-1 tail amplification to large beta-inverse entry differences rather than source-iteration bookkeeping or gamma summation wiring.",
+    "summary": "HFB-385 adds HFBTHO_HFB385_BROYDEN_GAMMA_TRACE(_START|_END|_HISTORY) in CPU broyden_min and GPU gpu_broyden_update, registered as audit telemetry. It emits scalar beta(j,i), work(j), beta*work term, gamma_after, history/work indices, and HFB-384 source_iter labels without broad vector D2H. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 60.51 s with executable sha256 692197c55b070bd68a812452c0807b696975c3cf64b2914e1ccb63c8d6831566 and only known CUDA unused-variable warnings. The targeted HISTORY=1 CPU trace is solver-clean, 45 rows, 5.1 s solver, 7.12 s wall; the matching GPU trace is solver-clean/final-observable clean at existing tolerance, sustained and low-transfer (H2D/D2H 0.175/0.049 MiB), but row-rejected (43/45), 12.3 s solver, 14.44 s wall. The no-gamma control emits no HFB385 markers and remains low-transfer/final-observable clean, but row-rejected (42/45), 11.5 s solver, H2D/D2H 0.175/0.049 MiB. The all-history trace emits 98 CPU and 98 GPU records over iterations 39-40, histories 1-7, with source_iter_i/source_iter_j mismatches equal to zero. Dominant term deltas are driven by beta-inverse differences: iter40 history2/work2 d_term=+2.991780e-04 with d_beta=-5.477463e+03; iter40 history1/work1 d_term=-1.950810e-04 with d_beta=-5.013932e+03; iter40 history3/work4 d_term=+1.570786e-04 with d_beta=+4.144720e+03. Final gamma deltas remain O(1e-08), e.g. iter40 history4 +5.966633e-08 and history1 -5.045887e-08. Therefore the next owner is beta pre-inverse overlap construction versus small-matrix inversion conditioning, not Idamax, xmix policy, source_iter provenance, gamma summation wiring, DSYTRF-only factorization, CPU Broyden fallback, or row relaxation."
+  },
   "latest_hfb384_evidence": {
     "metadata": "metadata/hfb384_broyden_history_lineage_trace.json",
     "classification": "HFB-384 adds default-off scalar CPU/GPU Broyden history-slot lineage telemetry and rules out circular-buffer provenance mismatch as the Cr50 D1S icou=-4 lane-1 tail owner.",

@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-385",
+  "title": "Trace Broyden beta/work/gamma construction for Cr50 D1S icou=-4",
+  "created_utc": "2026-05-13T13:05:00Z",
+  "classification": "source-level diagnostic; no promotion",
+  "purpose": "Extend HFB-384 by decomposing gamma_i = sum_j beta(j,i)*work(j), so the Broyden tail amplification can be separated into beta inverse entries, work dot-products, and gamma summation terms without broad history-vector D2H.",
+  "source_changes": [
+    "Added default-off HFBTHO_HFB385_BROYDEN_GAMMA_TRACE(_START|_END|_HISTORY) telemetry to CPU broyden_min and GPU gpu_broyden_update.",
+    "The trace emits scalar beta(j,i), work(j), beta*work term, gamma_after, history_i/work_j, and HFB-384 source_iter labels.",
+    "Registered the HFB-385 gate in tools/gogny_solver_env_policy.json as audit telemetry."
+  ],
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "status": "passed",
+    "wall_seconds": 60.51,
+    "executable_sha256": "692197c55b070bd68a812452c0807b696975c3cf64b2914e1ccb63c8d6831566",
+    "warnings": "Known CUDA unused-variable warnings only."
+  },
+  "validation": {
+    "fatal_marker_scan": "Clean for CUDA Error, cuSOLVER, GPU_WARN, ERROR, FATAL, STOP, NaN, and nan markers across hfbtho.out/run.log/stderr.log for the targeted CPU/GPU/control roots.",
+    "default_off_control": "The no-HFB385 GPU control emitted no HFB385_BROYDEN_GAMMA_TERM markers and retained low-transfer behavior.",
+    "targeted_record_coverage": "The HISTORY=1 trace emitted 14 CPU and 14 GPU gamma records over iterations 39-40, with no missing keys and source_iter_i/source_iter_j mismatches equal to zero.",
+    "all_history_record_coverage": "The HISTORY=0 trace emitted 98 CPU and 98 GPU gamma records over iterations 39-40, histories 1-7, with no missing keys and source_iter_i/source_iter_j mismatches equal to zero."
+  },
+  "runs": [
+    {
+      "name": "hfb385-cpu-icoum4-gamma-history1",
+      "root": "audit_runs/hfb385_cpu_icoum4_gamma_history1_20260513/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean",
+      "solver_elapsed_seconds": 5.1,
+      "time_command_wall_seconds": 7.12,
+      "rows": 45,
+      "energy": -441.183151,
+      "gpu_shape": "tiny_bursts",
+      "transfer_h2d_mib": 17.893,
+      "transfer_d2h_mib": 0.0
+    },
+    {
+      "name": "hfb385-gpu-icoum4-gamma-history1",
+      "root": "audit_runs/hfb385_gpu_icoum4_gamma_history1_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean; final-observable clean at existing tolerance; strict-row rejected",
+      "solver_elapsed_seconds": 12.3,
+      "time_command_wall_seconds": 14.44,
+      "rows": "43/45",
+      "energy_diff_vs_cpu": 9.99999997475e-07,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 83.3,
+      "gpu_mean_util_pct": 55.2,
+      "gpu_memory_min_mib": 2752,
+      "gpu_memory_max_mib": 3227,
+      "transfer_h2d_mib": 0.175,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_seconds": 0.004972,
+      "top_profile": [
+        "hfb314_iter_total_wall:10.805s/42x",
+        "hfb314_hfbdiag_solve_device:8.360s/659x",
+        "hfb314_hfbdiag_driver_wall:7.852s/42x"
+      ]
+    },
+    {
+      "name": "hfb385-gpu-icoum4-control-no-gamma",
+      "root": "audit_runs/hfb385_gpu_icoum4_control_no_gamma_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean; final-observable clean; strict-row rejected",
+      "solver_elapsed_seconds": 11.5,
+      "time_command_wall_seconds": 14.01,
+      "rows": "42/45",
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 83.3,
+      "gpu_mean_util_pct": 55.3,
+      "gpu_memory_min_mib": 2751,
+      "gpu_memory_max_mib": 3243,
+      "transfer_h2d_mib": 0.175,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_seconds": 0.00602,
+      "top_profile": [
+        "hfb314_iter_total_wall:9.892s/41x",
+        "hfb314_hfbdiag_solve_device:7.346s/578x",
+        "hfb314_hfbdiag_driver_wall:7.032s/41x"
+      ]
+    },
+    {
+      "name": "hfb385b-cpu-icoum4-gamma-all",
+      "root": "audit_runs/hfb385b_cpu_icoum4_gamma_all_20260513/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean",
+      "solver_elapsed_seconds": 5.6,
+      "time_command_wall_seconds": 7.75,
+      "rows": 45,
+      "energy": -441.183151,
+      "transfer_h2d_mib": 17.893,
+      "transfer_d2h_mib": 0.0
+    },
+    {
+      "name": "hfb385b-gpu-icoum4-gamma-all",
+      "root": "audit_runs/hfb385b_gpu_icoum4_gamma_all_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean; final-observable clean at existing tolerance; strict-row rejected and trace-perturbed",
+      "solver_elapsed_seconds": 19.6,
+      "time_command_wall_seconds": 22.22,
+      "rows": "63/45",
+      "energy_diff_vs_cpu": 9.99999997475e-07,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 83.3,
+      "gpu_mean_util_pct": 55.2,
+      "transfer_h2d_mib": 0.183,
+      "transfer_d2h_mib": 0.049
+    }
+  ],
+  "gamma_findings": {
+    "source_iter_policy": "CPU/GPU source_iter_i and source_iter_j match exactly for both targeted and all-history traces. The gamma split is not source-iteration bookkeeping.",
+    "targeted_history1": [
+      "iter39 final gamma_1: CPU +3.1773639062237484e-08, GPU -2.3848938209868457e-08, delta -5.562258e-08",
+      "iter40 final gamma_1: CPU +5.3344245926687363e-08, GPU +2.1131514971163367e-09, delta -5.123109e-08",
+      "iter40 history1/work1: d_term=-1.444326e-04 with d_beta=+6.329148e+01 and d_work=-2.663469e-08",
+      "iter39 history1/work1: d_term=-1.289298e-04 with d_beta=-2.938268e+03 and d_work=-3.087762e-08"
+    ],
+    "all_history_top_terms": [
+      "iter40 history2/work2: d_term=+2.991780e-04 with d_beta=-5.477463e+03 and d_work=+7.546639e-08",
+      "iter40 history1/work1: d_term=-1.950810e-04 with d_beta=-5.013932e+03 and d_work=-3.825966e-09",
+      "iter40 history3/work4: d_term=+1.570786e-04 with d_beta=+4.144720e+03 and d_work=+1.146970e-10",
+      "iter40 history2/work1: d_term=-1.345754e-04 with d_beta=-3.517230e+03 and d_work=-3.825966e-09",
+      "iter40 history3/work3: d_term=-1.238501e-04 with d_beta=+2.819220e+03 and d_work=-7.100616e-08"
+    ],
+    "all_history_final_gamma": [
+      "iter39 gamma deltas are O(1e-08) across histories 1-7; largest listed delta is history4 -3.223350e-08",
+      "iter40 gamma deltas are O(1e-08) across histories 1-7; history4 reaches +5.966633e-08 and history1 reaches -5.045887e-08"
+    ]
+  },
+  "scientific_interpretation": {
+    "current_owner": "HFB-385 moves the remaining Broyden-tail owner one level earlier: gamma summation bookkeeping and source_iter provenance match, but beta-inverse entries differ by O(10^3) and dominate beta*work term deltas even when work differences are near O(1e-8). The next question is whether those beta differences originate in the pre-inverse overlap matrix beta(i,j)=df_j dot df_i or in the CPU/GPU matrix factorization/inversion path.",
+    "promotion_status": "No promotion. HFB-108 remains blocked because strict rows still reject and HFB-385 is diagnostic-only."
+  },
+  "next_steps": [
+    "Add a scalar beta pre-inverse versus beta inverse trace for the dominant small matrix entries, including source_iter_i/source_iter_j labels.",
+    "If pre-inverse beta already differs, trace selected df dot-product provenance; if pre-inverse matches but inverse differs, compare DPOTRF/DPOTRI versus DSYTRF/DSYTRI conditioning without promoting fallback.",
+    "Do not promote HFB-385 telemetry, DSYTRF-only factorization, CPU Broyden fallback, or row relaxation as a publication repair."
+  ]
+}

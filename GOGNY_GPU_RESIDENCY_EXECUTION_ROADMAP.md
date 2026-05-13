@@ -552,6 +552,27 @@ circular-buffer provenance/indexing is not the owner. The next owner is
 beta/work/gamma provenance and the already-split residual/seed values feeding
 normalized history columns.
 
+HFB-385 adds default-off scalar CPU/GPU gamma-construction telemetry:
+`HFBTHO_HFB385_BROYDEN_GAMMA_TRACE(_START|_END|_HISTORY)`. It records each
+`beta(j,i)*work(j)` term used to build `gamma_i`, plus `gamma_after` and
+HFB-384 `source_iter` labels. The build passed in `60.51 s` with executable
+sha256 `692197c55b070bd68a812452c0807b696975c3cf64b2914e1ccb63c8d6831566`.
+The targeted `HISTORY=1` CPU run is solver-clean (`45` rows, `5.1 s` solver).
+The matching GPU run is solver-clean/final-observable clean at existing
+tolerance, sustained and low-transfer (`0.175/0.049 MiB`), but row-rejected
+(`43/45`, `12.3 s` solver). The no-gamma control emits no HFB385 markers and is
+also low-transfer/final-observable clean but row-rejected (`42/45`, `11.5 s`).
+The all-history trace emits `98` CPU and `98` GPU records over iterations
+`39-40`, histories `1-7`, with zero `source_iter_i/source_iter_j` mismatches.
+Dominant term deltas are beta-inverse dominated: iteration `40`
+history2/work2 has `d_term=+2.991780e-04` with `d_beta=-5.477463e+03`;
+history1/work1 has `d_term=-1.950810e-04` with `d_beta=-5.013932e+03`;
+history3/work4 has `d_term=+1.570786e-04` with `d_beta=+4.144720e+03`.
+Final gamma deltas remain at the expected tail scale (`O(1e-08)`), including
+iteration `40` history4 `+5.966633e-08` and history1 `-5.045887e-08`. The next
+owner is beta pre-inverse overlap construction versus small-matrix inversion
+conditioning, not source-iteration provenance or gamma summation wiring.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
@@ -620,9 +641,11 @@ Immediate next milestone:
   trace is default-off in a low-transfer control.
 - HFB-384 traces history-slot lineage/provenance and rules out circular-buffer
   source-iteration mismatch as the tail owner.
-- Next target: trace scalar beta/work/gamma provenance for dominant slots, then
-  split off removal of repeated hot-loop `densit.*` D2H mirrors only where
-  ownership is already scientifically classified.
+- HFB-385 traces scalar beta/work/gamma construction and shows dominant gamma
+  term deltas are beta-inverse dominated.
+- Next target: trace beta pre-inverse versus beta inverse entries for dominant
+  terms, then split off removal of repeated hot-loop `densit.*` D2H mirrors only
+  where ownership is already scientifically classified.
 - Simple Broyden compatibility toggles are not sufficient: DSYTRF-only,
   CPU-normalization plus DSYTRF, and full CPU-compatible Broyden numerics all
   remain strict-row rejected. Do not promote those debug bridges as residency
@@ -733,8 +756,10 @@ Immediate next milestone:
   contributions, especially slot `2`.
 - [x] HFB-384: trace Broyden history-slot lineage/provenance and rule out
   circular-buffer source-iteration mismatch as the current owner.
-- [ ] Trace scalar beta/work/gamma provenance for lane `1` dominant slots and
-  current `ipos`, then extend to dynamic lanes `328/1018/1661`.
+- [x] HFB-385: trace scalar beta/work/gamma construction and localize dominant
+  term deltas to beta-inverse entries rather than gamma summation wiring.
+- [ ] Trace beta pre-inverse versus beta inverse entries for dominant terms;
+  if pre-inverse differs, trace selected `df` dot-product provenance.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.

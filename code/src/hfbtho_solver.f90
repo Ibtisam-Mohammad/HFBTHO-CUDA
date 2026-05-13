@@ -191,6 +191,11 @@ Module HFBTHO_solver
   Integer(ipr), Save :: hfb384_cpu_history_lineage_start = 39
   Integer(ipr), Save :: hfb384_cpu_history_lineage_end = 43
   Integer(ipr), Save :: hfb384_cpu_history_lineage_idx = 1
+  Logical, Save :: hfb385_cpu_gamma_trace_initialized = .False.
+  Logical, Save :: hfb385_cpu_gamma_trace_enabled = .False.
+  Integer(ipr), Save :: hfb385_cpu_gamma_trace_start = 36
+  Integer(ipr), Save :: hfb385_cpu_gamma_trace_end = 43
+  Integer(ipr), Save :: hfb385_cpu_gamma_trace_history = 0
 
 Contains
   !=======================================================================
@@ -17137,6 +17142,7 @@ Contains
 		    Integer(ipr) :: hfb373_fixed_idx
 		    Integer(ipr) :: hfb383_history_idx
 		    Integer(ipr) :: hfb384_lineage_idx
+		    Integer(ipr) :: hfb385_gamma_history
 		    Integer(ipr), Allocatable, Save :: iwork(:), history_source_iter(:)
 		    Real(pr), Allocatable, Save  :: beta(:,:),work(:)
 		    Real(pr), Allocatable, Save  :: df(:,:),dv(:,:),curv(:)
@@ -17146,9 +17152,10 @@ Contains
 		    Real(pr) :: hfb373_fixed_residual, hfb373_fixed_brin_pre, hfb373_fixed_brout_pre
 		    Real(pr) :: hfb383_contribution, hfb383_curv_before, hfb383_curv_after
 		    Real(pr) :: hfb384_contribution, hfb384_curv_before, hfb384_curv_after
+		    Real(pr) :: hfb385_gamma_term
 		    Real(pr) :: DNRM2,DDOT
 		    Logical :: trace_history, hfb348_trace, hfb348_history_trace, hfb373_fixed_trace, hfb383_history_trace
-		    Logical :: hfb384_lineage_trace
+		    Logical :: hfb384_lineage_trace, hfb385_gamma_trace
 
     sf=-1.0_pr; Call DAXPY(N,sf,vin,1,vout,1)
     si=Maxval(Abs(vout))
@@ -17173,6 +17180,8 @@ Contains
 		    hfb383_history_idx = hfb383_broyden_history_point_index(N)
 		    hfb384_lineage_trace = hfb384_broyden_history_lineage_active(iter, N)
 		    hfb384_lineage_idx = hfb384_broyden_history_lineage_index(N)
+		    hfb385_gamma_trace = hfb385_broyden_gamma_trace_active(iter)
+		    hfb385_gamma_history = hfb385_broyden_gamma_trace_history_index()
 		    hfb373_fixed_residual = 0.0_pr
 	    hfb373_fixed_brin_pre = 0.0_pr
 	    hfb373_fixed_brout_pre = 0.0_pr
@@ -17307,7 +17316,13 @@ Contains
 	    Do i=1,iter_used
 	       gamma=0.0_pr
 	       Do j=1,iter_used
-	          gamma=gamma+beta(j,i)*work(j)
+	          hfb385_gamma_term = beta(j,i)*work(j)
+	          gamma=gamma+hfb385_gamma_term
+	          If(hfb385_gamma_trace .And. (hfb385_gamma_history == 0 .Or. hfb385_gamma_history == i)) &
+	               Call hfb385_broyden_gamma_trace_report(iter, N, M, iter_used, ipos, inext, i, &
+	               Merge(history_source_iter(i), -1_ipr, Allocated(history_source_iter)), j, &
+	               Merge(history_source_iter(j), -1_ipr, Allocated(history_source_iter)), &
+	               beta(j,i), work(j), hfb385_gamma_term, gamma)
 	       End Do
 	       If(hfb383_history_trace .And. hfb383_history_idx > 0) Then
 	          hfb383_contribution = gamma*(dv(hfb383_history_idx,i)+alpha*df(hfb383_history_idx,i))
@@ -17818,6 +17833,90 @@ Contains
 		            'trace_gate=', 'HFBTHO_HFB384_BROYDEN_HISTORY_LINEAGE_TRACE'
 		    End Do
 		  End Subroutine hfb384_broyden_history_lineage_report
+		  !=======================================================================
+		  !> Default-off HFB-385 Broyden gamma construction trace.
+		  !>
+		  !> This emits the scalar beta(j,i)*work(j) terms used to build gamma(i).
+		  !> It is provenance-only telemetry and does not touch Broyden state.
+		  !=======================================================================
+		  Subroutine hfb385_broyden_gamma_trace_init()
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr) :: env_status, env_length
+		    Character(Len=32) :: env_value
+
+		    If(hfb385_cpu_gamma_trace_initialized) Return
+
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB385_BROYDEN_GAMMA_TRACE', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Then
+		       env_value = Adjustl(env_value)
+		       hfb385_cpu_gamma_trace_enabled = env_value(1:1) == '1' .Or. env_value(1:1) == 'T' .Or. &
+		            env_value(1:1) == 't' .Or. env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+		    End If
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB385_BROYDEN_GAMMA_TRACE_START', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93850) hfb385_cpu_gamma_trace_start
+93850 Continue
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB385_BROYDEN_GAMMA_TRACE_END', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93851) hfb385_cpu_gamma_trace_end
+93851 Continue
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB385_BROYDEN_GAMMA_TRACE_HISTORY', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93852) hfb385_cpu_gamma_trace_history
+93852 Continue
+		    If(hfb385_cpu_gamma_trace_end < hfb385_cpu_gamma_trace_start) &
+		         hfb385_cpu_gamma_trace_end = hfb385_cpu_gamma_trace_start
+		    If(hfb385_cpu_gamma_trace_history < 0) hfb385_cpu_gamma_trace_history = 0
+		    hfb385_cpu_gamma_trace_initialized = .True.
+		  End Subroutine hfb385_broyden_gamma_trace_init
+		  !=======================================================================
+		  Logical Function hfb385_broyden_gamma_trace_active(iteration)
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr), Intent(In) :: iteration
+
+		    Call hfb385_broyden_gamma_trace_init()
+		    hfb385_broyden_gamma_trace_active = hfb385_cpu_gamma_trace_enabled .And. &
+		         iteration >= hfb385_cpu_gamma_trace_start .And. iteration <= hfb385_cpu_gamma_trace_end
+		  End Function hfb385_broyden_gamma_trace_active
+		  !=======================================================================
+		  Integer(ipr) Function hfb385_broyden_gamma_trace_history_index()
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Call hfb385_broyden_gamma_trace_init()
+		    hfb385_broyden_gamma_trace_history_index = hfb385_cpu_gamma_trace_history
+		  End Function hfb385_broyden_gamma_trace_history_index
+		  !=======================================================================
+		  Subroutine hfb385_broyden_gamma_trace_report(iteration, n, m, iter_used, ipos, inext, &
+		       history_i, source_iter_i, work_j, source_iter_j, beta_value, work_value, term_value, gamma_after)
+		    Use HFBTHO_utilities, Only: pr, ipr
+		    Use HFBTHO, Only: lout, lfile
+
+		    Integer(ipr), Intent(In) :: iteration, n, m, iter_used, ipos, inext
+		    Integer(ipr), Intent(In) :: history_i, source_iter_i, work_j, source_iter_j
+		    Real(pr), Intent(In) :: beta_value, work_value, term_value, gamma_after
+		    Integer(ipr) :: iw
+
+		    If(.Not. hfb385_cpu_gamma_trace_enabled) Return
+
+		    Do iw=lout,lfile
+		       Write(iw,'(a,1x,10(a,i0,1x),a,a,1x,4(a,es24.16,1x),a,a)') &
+		            '[HFB385_BROYDEN_GAMMA_TERM]', &
+		            'iter=', iteration, 'n=', n, 'm=', m, 'iter_used=', iter_used, &
+		            'ipos=', ipos, 'inext=', inext, 'history_i=', history_i, &
+		            'source_iter_i=', source_iter_i, 'work_j=', work_j, &
+		            'source_iter_j=', source_iter_j, 'source=', 'cpu', &
+		            'beta=', beta_value, 'work=', work_value, 'term=', term_value, &
+		            'gamma_after=', gamma_after, &
+		            'trace_gate=', 'HFBTHO_HFB385_BROYDEN_GAMMA_TRACE'
+		    End Do
+		  End Subroutine hfb385_broyden_gamma_trace_report
 		  !=======================================================================
 		  !> Default-off HFB-348 Broyden entry/history point trace.
   !>

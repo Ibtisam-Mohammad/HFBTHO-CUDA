@@ -2517,6 +2517,12 @@ static int hfb384_broyden_history_lineage_start = 39;
 static int hfb384_broyden_history_lineage_end = 43;
 static int hfb384_broyden_history_lineage_idx = 1;
 
+static int hfb385_broyden_gamma_trace_initialized = 0;
+static int hfb385_broyden_gamma_trace_enabled = 0;
+static int hfb385_broyden_gamma_trace_start = 36;
+static int hfb385_broyden_gamma_trace_end = 43;
+static int hfb385_broyden_gamma_trace_history = 0;
+
 __global__ void k_hfb381_broyden_si_shadow(const double* vals, int n,
                                            double* stats, int* idx_out) {
     if (blockIdx.x != 0 || threadIdx.x != 0) return;
@@ -2779,6 +2785,51 @@ static void hfb384_broyden_history_lineage_print(int iter, const char* stage,
            stage, iter, n, m, iter_used, ipos + 1, inext + 1, history_i + 1,
            source_iter, idx0 + 1, gamma, work, df_value, dv_value, alpha,
            contribution, curv_before, curv_after, residual_value, vin_seed);
+    fflush(stdout);
+}
+
+static void hfb385_broyden_gamma_trace_init() {
+    if (hfb385_broyden_gamma_trace_initialized) return;
+    hfb385_broyden_gamma_trace_enabled =
+        read_wel_broyden_trace_env_true("HFBTHO_HFB385_BROYDEN_GAMMA_TRACE");
+    hfb385_broyden_gamma_trace_start =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB385_BROYDEN_GAMMA_TRACE_START", 36);
+    hfb385_broyden_gamma_trace_end =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB385_BROYDEN_GAMMA_TRACE_END", 43);
+    hfb385_broyden_gamma_trace_history =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB385_BROYDEN_GAMMA_TRACE_HISTORY", 0);
+    if (hfb385_broyden_gamma_trace_end < hfb385_broyden_gamma_trace_start) {
+        hfb385_broyden_gamma_trace_end = hfb385_broyden_gamma_trace_start;
+    }
+    if (hfb385_broyden_gamma_trace_history < 0) {
+        hfb385_broyden_gamma_trace_history = 0;
+    }
+    hfb385_broyden_gamma_trace_initialized = 1;
+}
+
+static int hfb385_broyden_gamma_trace_enabled_for_iter(int iter) {
+    hfb385_broyden_gamma_trace_init();
+    return hfb385_broyden_gamma_trace_enabled &&
+           iter >= hfb385_broyden_gamma_trace_start &&
+           iter <= hfb385_broyden_gamma_trace_end;
+}
+
+static int hfb385_broyden_gamma_trace_history_index() {
+    hfb385_broyden_gamma_trace_init();
+    return hfb385_broyden_gamma_trace_history;
+}
+
+static void hfb385_broyden_gamma_trace_print(int iter, int n, int m,
+                                             int iter_used, int ipos,
+                                             int inext, int history_i,
+                                             int source_iter_i, int work_j,
+                                             int source_iter_j, double beta,
+                                             double work, double term,
+                                             double gamma_after) {
+    printf("[HFB385_BROYDEN_GAMMA_TERM] iter=%d n=%d m=%d iter_used=%d ipos=%d inext=%d history_i=%d source_iter_i=%d work_j=%d source_iter_j=%d source=gpu beta=% .16e work=% .16e term=% .16e gamma_after=% .16e trace_gate=HFBTHO_HFB385_BROYDEN_GAMMA_TRACE\n",
+           iter, n, m, iter_used, ipos + 1, inext + 1, history_i + 1,
+           source_iter_i, work_j + 1, source_iter_j, beta, work, term,
+           gamma_after);
     fflush(stdout);
 }
 
@@ -3492,6 +3543,8 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     int hfb384_history_lineage_trace = hfb384_broyden_history_lineage_enabled_for_iter(iter, n);
     int hfb384_history_lineage_idx0 = hfb384_history_lineage_trace ?
         hfb384_broyden_history_lineage_idx0(n) : -1;
+    int hfb385_gamma_trace = hfb385_broyden_gamma_trace_enabled_for_iter(iter);
+    int hfb385_gamma_history = hfb385_broyden_gamma_trace_history_index();
 
     hfb101_broyden_last_valid = 0;
     hfb101_broyden_last_iter = iter;
@@ -3905,7 +3958,20 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     for (int i = 0; i < iter_used; i++) {
         double gamma = 0.0;
         for (int j = 0; j < iter_used; j++) {
-            gamma += h_beta[j + i * m] * h_work_cpu[j];
+            double term = h_beta[j + i * m] * h_work_cpu[j];
+            gamma += term;
+            if (hfb385_gamma_trace &&
+                (hfb385_gamma_history == 0 || hfb385_gamma_history == i + 1)) {
+                int source_iter_i = (h_broyden_history_source_iter != NULL) ?
+                    h_broyden_history_source_iter[i] : -1;
+                int source_iter_j = (h_broyden_history_source_iter != NULL) ?
+                    h_broyden_history_source_iter[j] : -1;
+                hfb385_broyden_gamma_trace_print(iter, n, m, iter_used, ipos,
+                                                 inext, i, source_iter_i, j,
+                                                 source_iter_j,
+                                                 h_beta[j + i * m],
+                                                 h_work_cpu[j], term, gamma);
+            }
         }
         if (point_trace) {
             double df_i_point = hfb101_broyden_device_value(d_df_global + (size_t)i * n, point_idx);
