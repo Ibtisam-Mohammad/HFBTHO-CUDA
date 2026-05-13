@@ -607,6 +607,41 @@ __global__ void k_compute_store_qp_block_metadata(
     d_qp_eval_all[qp_offset + k] = d_eigenvalues[nd + k];
 }
 
+__global__ void k_extract_vu_and_store_qp_metadata_block(
+    int nd,
+    int qp_offset,
+    int uv_offset,
+    const double* d_eigenvectors,
+    const double* d_eigenvalues,
+    double* d_pn_all,
+    double* d_qp_eval_all,
+    double* d_Vqp,
+    double* d_Uqp
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int uv_size = nd * nd;
+    if (idx >= uv_size) return;
+
+    int nhfb = 2 * nd;
+    int k = idx / nd;
+    int n = idx - k * nd;
+    int col = nd + k;
+    double v = d_eigenvectors[(nd + n) + col * nhfb];
+
+    d_Uqp[uv_offset + idx] = d_eigenvectors[n + col * nhfb];
+    d_Vqp[uv_offset + idx] = v;
+
+    if (n == 0) {
+        double sum = v * v;
+        for (int in = 1; in < nd; ++in) {
+            double vi = d_eigenvectors[(nd + in) + col * nhfb];
+            sum += vi * vi;
+        }
+        d_pn_all[qp_offset + k] = sum;
+        d_qp_eval_all[qp_offset + k] = d_eigenvalues[nd + k];
+    }
+}
+
 __global__ void k_compute_block_overlaps(
     int nd,
     int ncols,
@@ -830,16 +865,19 @@ void gpu_diagonalize_brin_block_device_metadata_cached(
     CHECK_CUDA(cudaMemcpy(info, d_info_cached, sizeof(int), cudaMemcpyDeviceToHost));
     if (*info != 0) return;
 
-    threads = 256;
-    blocks = (nd + threads - 1) / threads;
-    if (blocks < 1) blocks = 1;
-    k_compute_store_qp_block_metadata<<<blocks, threads>>>(nd, qp_offset, d_hfbdiag_A_cached, d_hfbdiag_W_cached, d_pn_all, d_qp_eval_all);
-
     if (d_Vqp != nullptr && d_Uqp != nullptr) {
         int uv_size = nd * nd;
+        threads = 256;
         blocks = (uv_size + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
-        k_extract_vu_block<<<blocks, threads>>>(nd, uv_offset, d_hfbdiag_A_cached, d_Vqp, d_Uqp);
+        k_extract_vu_and_store_qp_metadata_block<<<blocks, threads>>>(
+            nd, qp_offset, uv_offset, d_hfbdiag_A_cached, d_hfbdiag_W_cached,
+            d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp);
+    } else {
+        threads = 256;
+        blocks = (nd + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        k_compute_store_qp_block_metadata<<<blocks, threads>>>(nd, qp_offset, d_hfbdiag_A_cached, d_hfbdiag_W_cached, d_pn_all, d_qp_eval_all);
     }
     CHECK_CUDA(cudaGetLastError());
 }
@@ -1018,16 +1056,19 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
             }
 
             if (trace_events_ready) CHECK_CUDA(cudaEventRecord(stage_start));
-            threads = 256;
-            blocks = (nd + threads - 1) / threads;
-            if (blocks < 1) blocks = 1;
-            k_compute_store_qp_block_metadata<<<blocks, threads>>>(nd, qp_offset, d_hfbdiag_A_cached, d_hfbdiag_W_cached, d_pn_all, d_qp_eval_all);
-
             if (d_Vqp != nullptr && d_Uqp != nullptr) {
                 int uv_size = nd * nd;
+                threads = 256;
                 blocks = (uv_size + threads - 1) / threads;
                 if (blocks < 1) blocks = 1;
-                k_extract_vu_block<<<blocks, threads>>>(nd, uv_offset, d_hfbdiag_A_cached, d_Vqp, d_Uqp);
+                k_extract_vu_and_store_qp_metadata_block<<<blocks, threads>>>(
+                    nd, qp_offset, uv_offset, d_hfbdiag_A_cached, d_hfbdiag_W_cached,
+                    d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp);
+            } else {
+                threads = 256;
+                blocks = (nd + threads - 1) / threads;
+                if (blocks < 1) blocks = 1;
+                k_compute_store_qp_block_metadata<<<blocks, threads>>>(nd, qp_offset, d_hfbdiag_A_cached, d_hfbdiag_W_cached, d_pn_all, d_qp_eval_all);
             }
             CHECK_CUDA(cudaGetLastError());
             if (trace_events_ready) {
@@ -1235,19 +1276,21 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(solve_end_events[ib], streams[lane]));
 
                 if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(metadata_start_events[ib], streams[lane]));
-                threads = 256;
-                blocks = (nd + threads - 1) / threads;
-                if (blocks < 1) blocks = 1;
-                k_compute_store_qp_block_metadata<<<blocks, threads, 0, streams[lane]>>>(
-                    nd, qp_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all);
-                queue_enqueue_ops += 1;
-
                 if (d_Vqp != nullptr && d_Uqp != nullptr) {
                     int uv_size = nd * nd;
+                    threads = 256;
                     blocks = (uv_size + threads - 1) / threads;
                     if (blocks < 1) blocks = 1;
-                    k_extract_vu_block<<<blocks, threads, 0, streams[lane]>>>(
-                        nd, uv_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_Vqp, d_Uqp);
+                    k_extract_vu_and_store_qp_metadata_block<<<blocks, threads, 0, streams[lane]>>>(
+                        nd, qp_offsets[ib], uv_offsets[ib], d_hfbdiag_A_stream_cached[lane],
+                        d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp);
+                    queue_enqueue_ops += 1;
+                } else {
+                    threads = 256;
+                    blocks = (nd + threads - 1) / threads;
+                    if (blocks < 1) blocks = 1;
+                    k_compute_store_qp_block_metadata<<<blocks, threads, 0, streams[lane]>>>(
+                        nd, qp_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all);
                     queue_enqueue_ops += 1;
                 }
                 CHECK_CUDA(cudaGetLastError());
@@ -1436,19 +1479,21 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(solve_end_events[lane], streams[lane]));
 
                 if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(metadata_start_events[lane], streams[lane]));
-                threads = 256;
-                blocks = (nd + threads - 1) / threads;
-                if (blocks < 1) blocks = 1;
-                k_compute_store_qp_block_metadata<<<blocks, threads, 0, streams[lane]>>>(
-                    nd, qp_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all);
-                wave_enqueue_ops += 1;
-
                 if (d_Vqp != nullptr && d_Uqp != nullptr) {
                     int uv_size = nd * nd;
+                    threads = 256;
                     blocks = (uv_size + threads - 1) / threads;
                     if (blocks < 1) blocks = 1;
-                    k_extract_vu_block<<<blocks, threads, 0, streams[lane]>>>(
-                        nd, uv_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_Vqp, d_Uqp);
+                    k_extract_vu_and_store_qp_metadata_block<<<blocks, threads, 0, streams[lane]>>>(
+                        nd, qp_offsets[ib], uv_offsets[ib], d_hfbdiag_A_stream_cached[lane],
+                        d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all, d_Vqp, d_Uqp);
+                    wave_enqueue_ops += 1;
+                } else {
+                    threads = 256;
+                    blocks = (nd + threads - 1) / threads;
+                    if (blocks < 1) blocks = 1;
+                    k_compute_store_qp_block_metadata<<<blocks, threads, 0, streams[lane]>>>(
+                        nd, qp_offsets[ib], d_hfbdiag_A_stream_cached[lane], d_hfbdiag_W_stream_cached[lane], d_pn_all, d_qp_eval_all);
                     wave_enqueue_ops += 1;
                 }
                 CHECK_CUDA(cudaGetLastError());

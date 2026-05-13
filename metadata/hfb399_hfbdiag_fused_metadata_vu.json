@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-399",
+  "created_utc": "2026-05-13T15:15:00Z",
+  "classification": "HFB-399 fuses HFBdiag post-solve quasiparticle metadata storage with V/U extraction when V/U buffers are requested.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "summary": "Added k_extract_vu_and_store_qp_metadata_block, which copies V/U quasiparticle columns and stores pn/eigenvalue metadata in one post-solve kernel. HFBdiag paths use this fused kernel when d_Vqp and d_Uqp are present, retaining the metadata-only fallback otherwise."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added a regression test requiring the fused V/U+metadata kernel and confirming it stores U, V, pn, and qp eigenvalue outputs."
+    }
+  ],
+  "validation": {
+    "git_diff_check": "pass",
+    "solver_env_policy_tests": "33 tests pass",
+    "gpu_build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "pass",
+      "elapsed_sec": 57.46,
+      "notes": "Only known CUDA unused-variable warnings were emitted."
+    },
+    "fatal_marker_scans": [
+      {
+        "path": "audit_runs/hfb399_hfbdiag_fused_metadata_vu_gpu_cr50_icoum4_20260513",
+        "status": "clean",
+        "patterns": [
+          "FATAL",
+          "CUDA Error",
+          "cuSOLVER",
+          "GPU_WARN",
+          "NaN",
+          "nan"
+        ]
+      },
+      {
+        "path": "audit_runs/hfb399_hfbdiag_fused_metadata_vu_gpu_cr50_icou_p2_20260513",
+        "status": "clean",
+        "patterns": [
+          "FATAL",
+          "CUDA Error",
+          "cuSOLVER",
+          "GPU_WARN",
+          "NaN",
+          "nan"
+        ]
+      }
+    ]
+  },
+  "evidence_runs": [
+    {
+      "path": "audit_runs/hfb399_hfbdiag_fused_metadata_vu_gpu_cr50_icoum4_20260513",
+      "mode": "gpu-audit",
+      "profile": "manual icou=-4 resident audit with launch-gap tracing",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": "solver-clean row-sensitive",
+      "elapsed_sec": 11.3,
+      "energy": -441.183151,
+      "reference_energy": -441.183151,
+      "energy_diff": 0.0,
+      "rows": "42/45",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 61.0,
+      "gpu_max_util_pct": 77,
+      "gpu_max_mem_mib": 3566,
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_sec": 0.001174,
+      "component_compare": "overall_max_abs_diff_vs_cpu=1.000e-06",
+      "hfbdiag_launch_gap": "queue-all HFBdiag reports enqueue_ops=68 for 17 blocks, i.e. 4 operations per block. HFB-398 reported 85 operations for the same 17-block queue-all shape.",
+      "top_gpu_profile": [
+        "hfb314_iter_total_wall:9.698s/41x",
+        "hfb314_hfbdiag_solve_device:7.329s/563x",
+        "hfb314_hfbdiag_driver_wall:6.830s/41x"
+      ],
+      "purpose": "Stress validation on the row-sensitive Cr50 D1S icou=-4 Coulomb-Gaussian blocker."
+    },
+    {
+      "path": "audit_runs/hfb399_hfbdiag_fused_metadata_vu_gpu_cr50_icou_p2_20260513",
+      "mode": "gpu-audit",
+      "profile": "stable-core",
+      "case": "cr50_d1s_n08_icou_p2",
+      "status": "solver-clean strict-row-clean",
+      "elapsed_sec": 5.8,
+      "energy": -441.141157,
+      "reference_energy": -441.141157,
+      "energy_diff": 0.0,
+      "rows": "26/26",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 56.7,
+      "gpu_max_util_pct": 82,
+      "gpu_max_mem_mib": 3468,
+      "transfer_h2d_mib": 0.159,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_sec": 0.002801,
+      "component_compare": "overall_max_abs_diff_vs_cpu=8.597e-10",
+      "purpose": "Promoted branch control proving the fused post-solve kernel preserves strict rows and final components on a publication-ready envelope."
+    }
+  ],
+  "physics_conclusion": "The fused kernel computes the same pn metadata from the V part of the cuSOLVER eigenvectors and copies the same U/V columns as the previous two-kernel sequence. The promoted icou=2 control remains strict-row and component clean. The icou=-4 case remains row-sensitive for the known near-floor source-authority blocker.",
+  "performance_conclusion": "The queue-all HFBdiag hot path now avoids one post-solve kernel launch per valid HFB block when V/U output is requested. The Cr50 icou=-4 launch-gap trace confirms the queue-all operation count fell from HFB-398's 85 operations for 17 blocks to 68 operations for 17 blocks, i.e. from 5 to 4 operations per block. HFBdiag driver wall in the profiled icou=-4 run was 6.830 s, compared with 7.074 s in the HFB-398 evidence run; run-to-run row sensitivity still prevents claiming a universal speedup from a single sample.",
+  "remaining_blockers": [
+    "HFB-108 remains blocked by strict row rejection on Cr50 D1S icou=-4.",
+    "HFBdiag still has four queued operations per block in queue-all mode: matrix zero, matrix construction, cuSOLVER solve, and fused post-solve metadata/VU storage.",
+    "Further HFBdiag acceleration likely requires fusing zero+construction, reducing cuSOLVER host submission overhead, or graph-like replay; each must be checked against promoted controls."
+  ],
+  "next_steps": [
+    "Investigate whether HFB matrix zeroing can be avoided or fused into construction without leaving stale lower-triangle entries.",
+    "Keep validating HFBdiag launch reductions on promoted icou=2 controls before interpreting row-sensitive icou=-4 timing.",
+    "Continue separate source-authority work for the icou=-4 near-floor row split."
+  ]
+}

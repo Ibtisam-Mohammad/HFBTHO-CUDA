@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 15:05 UTC
+Last updated: 2026-05-13 15:15 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-398 working tree after `0bd17c5`
+Current commit: HFB-399 working tree after `c6032a7`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -800,6 +800,22 @@ queue-all operations per block; HFB-397 reported `102` operations for the same
 `7.800e-10`). This is another real HFBdiag launch-count reduction; it does not
 repair the `icou=-4` strict-row blocker.
 
+HFB-399 fuses the HFBdiag post-solve metadata and V/U extraction kernels. When
+V/U output buffers are present, `k_extract_vu_and_store_qp_metadata_block`
+copies the same U/V columns and stores the same quasiparticle particle-number
+metadata/eigenvalue outputs that previously required separate launches. The
+metadata-only fallback remains for paths without V/U output. A fresh GPU build
+passed in `57.46 s`, `git diff --check` passed, and policy tests pass
+(`33` tests). The Cr50 D1S `icou=-4` launch-gap validation is solver-clean,
+sustained, low-transfer, and component-clean at existing tolerance (`11.3 s`,
+`42/45` rows, `0.158/0.049 MiB`, max memory `3566 MiB`, overall diff
+`1.000e-06`). Launch-gap telemetry reports `enqueue_ops=68` for `17` HFB
+blocks, i.e. `4` queue-all operations per block; HFB-398 reported `85`
+operations for the same shape. A promoted Cr50 D1S `icou=2` stable-core control
+remains strict-row and final/component clean (`5.8 s`, `26/26` rows, energy
+diff `0`, `0.159/0.049 MiB`, overall diff `8.597e-10`). This is real HFBdiag
+launch-count reduction, not an `icou=-4` physics repair.
+
 Immediate next milestone:
 
 - Continue source-authority repair from the device-owned `brout/brin/residual`
@@ -1022,6 +1038,8 @@ Immediate next milestone:
   HFBdiag while preserving strict-row behavior on a promoted control.
 - [x] HFB-398: write queue-all cuSOLVER `devInfo` directly into the batch info
   array and remove the per-block D2D info copy.
+- [x] HFB-399: fuse HFBdiag post-solve quasiparticle metadata storage with V/U
+  extraction when V/U buffers are requested.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [ ] Trace and repair the first device-owned source-authority divergence in

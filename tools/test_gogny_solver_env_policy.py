@@ -344,6 +344,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("d_hfbdiag_work_stream_cached[lane], lwork, d_hfbdiag_info_batch_cached + ib", hfbdiag)
         self.assertNotIn("cudaMemcpyAsync(\n                    d_hfbdiag_info_batch_cached + ib", hfbdiag)
 
+    def test_hfbdiag_fuses_vu_extract_and_qp_metadata_when_vu_requested(self) -> None:
+        hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("__global__ void k_extract_vu_and_store_qp_metadata_block", hfbdiag)
+        self.assertIn("d_Uqp[uv_offset + idx]", hfbdiag)
+        self.assertIn("d_Vqp[uv_offset + idx]", hfbdiag)
+        self.assertIn("d_pn_all[qp_offset + k] = sum", hfbdiag)
+        self.assertIn("d_qp_eval_all[qp_offset + k] = d_eigenvalues[nd + k]", hfbdiag)
+        self.assertGreaterEqual(hfbdiag.count("k_extract_vu_and_store_qp_metadata_block<<<"), 4)
+
     def test_hfb353_gogny_field_point_trace_is_low_copy_audit_only(self) -> None:
         gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE", gogny)
