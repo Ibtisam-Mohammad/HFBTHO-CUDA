@@ -169,6 +169,8 @@ Module HFBTHO_utilities
   Logical, Save :: qpvec_device_sync_enabled = .False.
   Logical, Save :: hfbdiag_gpu_initialized = .False.
   Logical, Save :: hfbdiag_gpu_enabled = .True.
+  Logical, Save :: thermal_hfbdiag_gpu_initialized = .False.
+  Logical, Save :: thermal_hfbdiag_gpu_enabled = .False.
   Logical, Save :: block_hfbdiag_gpu_initialized = .False.
   Logical, Save :: block_hfbdiag_gpu_enabled = .False.
   Logical, Save :: block_hfbdiag_wel_trace_initialized = .False.
@@ -1046,6 +1048,22 @@ Contains
     Call init_hfbdiag_gpu()
     hfbdiag_gpu_is_enabled = hfbdiag_gpu_enabled
   End Function hfbdiag_gpu_is_enabled
+  !=======================================================================
+  !> Initialize the guarded finite-temperature HFBdiag GPU validation switch
+  !=======================================================================
+  Subroutine init_thermal_hfbdiag_gpu()
+    If(thermal_hfbdiag_gpu_initialized) Return
+    thermal_hfbdiag_gpu_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_THERMAL_HFBDIAG_GPU', thermal_hfbdiag_gpu_enabled)
+    thermal_hfbdiag_gpu_initialized = .True.
+  End Subroutine init_thermal_hfbdiag_gpu
+  !=======================================================================
+  !> True if finite-temperature HFBdiag may use the existing GPU QP-column path
+  !=======================================================================
+  Logical Function thermal_hfbdiag_gpu_is_enabled()
+    Call init_thermal_hfbdiag_gpu()
+    thermal_hfbdiag_gpu_is_enabled = thermal_hfbdiag_gpu_enabled
+  End Function thermal_hfbdiag_gpu_is_enabled
   !=======================================================================
   !> Initialize the default-off blocking HFB diagonalization GPU opt-in
   !=======================================================================

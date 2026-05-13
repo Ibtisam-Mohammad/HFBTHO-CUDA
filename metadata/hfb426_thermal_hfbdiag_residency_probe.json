@@ -1,0 +1,155 @@
+{
+  "id": "HFB-426",
+  "title": "Default-off thermal HFBdiag GPU residency probe",
+  "date_utc": "2026-05-13",
+  "classification": "validation-opt-in-localization",
+  "promotion_status": "not_promoted",
+  "summary": {
+    "source_change": "Adds a guarded HFBTHO_THERMAL_HFBDIAG_GPU path that lets finite-temperature HFBdiag use GPU metadata/QP production, keeps QP V/U resident, requires GPU density for the same slice, and leaves the default path unchanged.",
+    "physics_result": "The safe full-density-mirror opt-in matches the Cr50 D1S T=1.5 CPU baseline, but reduced mirrors are wrong.",
+    "performance_result": "Small Cr50 T=1.5 is slower under the opt-in because full densit.* D2H replaces the removed thermal_rkak.RVU_fT transfer.",
+    "next_blocker": "Port or eliminate full density-family host consumers before thermal HFBdiag can be promoted for speed."
+  },
+  "builds": [
+    {
+      "label": "initial_scope_failure",
+      "status": "failed",
+      "wall_seconds": 21.88,
+      "reason": "thermal_hfbdiag_gpu_active was referenced outside its hfbdiag scope"
+    },
+    {
+      "label": "thermal_hfbdiag_correctness_build",
+      "status": "passed",
+      "wall_seconds": 53.40,
+      "exe_sha256": "a91c6eeb0c2778537aab86304890b407580c2ec1b0481ed18217be636df4e769"
+    },
+    {
+      "label": "thermal_metadata_gpu_build",
+      "status": "passed",
+      "wall_seconds": 58.36
+    },
+    {
+      "label": "thermal_no_mirror_build",
+      "status": "passed",
+      "wall_seconds": 57.81
+    },
+    {
+      "label": "thermal_ro_mirror_build",
+      "status": "passed",
+      "wall_seconds": 58.28
+    },
+    {
+      "label": "safe_full_mirror_final_build",
+      "status": "passed",
+      "wall_seconds": 59.96,
+      "exe_sha256": "cd90ddf96e8a64ba9015c2a483ba4aac9dfe7b108e941406ac4c3e2e440b0923"
+    }
+  ],
+  "validation": {
+    "static": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "result": "56 tests OK"
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null",
+        "result": "OK"
+      },
+      {
+        "command": "git diff --check",
+        "result": "OK"
+      }
+    ],
+    "runs": [
+      {
+        "label": "default_off_guard",
+        "case": "cr50_d1s_n08_temp_t15",
+        "output_root": "audit_runs/hfb426_thermal_hfbdiag_safe_default_guard_cr50_temp_t15_20260513",
+        "env": {},
+        "status": 0,
+        "solver": "ended_without_errors",
+        "elapsed_seconds": 4.2,
+        "energy": -538.912328,
+        "rows": "31/31",
+        "row_status": 0,
+        "gpu_shape": "bursty",
+        "h2d_mib": 3.912,
+        "d2h_mib": 1.220,
+        "classification": "default_guard"
+      },
+      {
+        "label": "safe_full_density_mirror_optin",
+        "case": "cr50_d1s_n08_temp_t15",
+        "output_root": "audit_runs/hfb426_thermal_hfbdiag_safe_full_mirror_cr50_temp_t15_20260513",
+        "env": {
+          "HFBTHO_THERMAL_HFBDIAG_GPU": "1"
+        },
+        "status": 0,
+        "solver": "ended_without_errors",
+        "elapsed_seconds": 7.7,
+        "energy": -538.912328,
+        "rows": "31/31",
+        "row_status": 1,
+        "gpu_shape": "sustained",
+        "h2d_mib": 2.594,
+        "d2h_mib": 10.037,
+        "top_transfers": [
+          "D2H:densit.ro/tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir, 0.757 MiB each",
+          "D2H:hfbdiag.pn, 0.245 MiB",
+          "D2H:hfbdiag.qp_eigenvalues, 0.245 MiB",
+          "H2D:iter.brin, 1.222 MiB",
+          "H2D:gamdel.brout_cpu_prefinite, 1.220 MiB"
+        ],
+        "classification": "correct_but_not_performance_promoted"
+      },
+      {
+        "label": "no_mirror_rejected",
+        "case": "cr50_d1s_n08_temp_t15",
+        "output_root": "audit_runs/hfb426_thermal_hfbdiag_metadata_nomirror_cr50_temp_t15_20260513",
+        "env": {
+          "HFBTHO_THERMAL_HFBDIAG_GPU": "1"
+        },
+        "status": 0,
+        "solver": "ended_without_errors",
+        "elapsed_seconds": 8.4,
+        "energy": 3321.987680,
+        "rows": "28/31",
+        "row_status": 1,
+        "gpu_shape": "bursty",
+        "h2d_mib": 2.343,
+        "d2h_mib": 1.966,
+        "classification": "rejected_wrong_physics"
+      },
+      {
+        "label": "ro_only_mirror_rejected",
+        "case": "cr50_d1s_n08_temp_t15",
+        "output_root": "audit_runs/hfb426_thermal_hfbdiag_metadata_ro_mirror_cr50_temp_t15_20260513",
+        "env": {
+          "HFBTHO_THERMAL_HFBDIAG_GPU": "1"
+        },
+        "status": 0,
+        "solver": "ended_without_errors",
+        "elapsed_seconds": 6.9,
+        "energy": -536.183616,
+        "rows": "30/31",
+        "row_status": 1,
+        "gpu_shape": "sustained",
+        "h2d_mib": 2.510,
+        "d2h_mib": 2.625,
+        "classification": "rejected_wrong_physics"
+      }
+    ]
+  },
+  "source_files": [
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_utilities.f90",
+    "tools/gogny_solver_env_policy.json",
+    "tools/test_gogny_solver_env_policy.py",
+    "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md"
+  ],
+  "physics_notes": [
+    "The no-mirror and ro-only mirror tests prove that finite-temperature CPU-side consumers still require more than rho during iteration.",
+    "The safe opt-in is useful because it separates QP production residency from density-family host-consumer residency.",
+    "Do not claim small-case thermal speedup until densit.* D2H is removed without changing rows and final energy."
+  ]
+}

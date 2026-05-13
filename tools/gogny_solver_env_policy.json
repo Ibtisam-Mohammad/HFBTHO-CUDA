@@ -69,6 +69,11 @@
       "note": "Large-field/mirror-none branch-local candidate controls."
     },
     {
+      "pattern": "^HFBTHO_THERMAL_HFBDIAG_GPU$",
+      "status": "validation-opt-in",
+      "note": "Default-off finite-temperature HFBdiag GPU validation control; CPU thermal occupations and ALambda remain authoritative until separately promoted."
+    },
+    {
       "pattern": "^HFBTHO_HFB286_ICOUP2_EXPECT_RO_MIRROR$",
       "status": "rejected-no-go",
       "note": "HFB-286 ro-only mirror probe was rejected and fail-closed."

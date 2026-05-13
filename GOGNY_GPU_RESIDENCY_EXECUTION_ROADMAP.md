@@ -1725,6 +1725,48 @@ HFB-359 result:
 
 ## Code Ownership Map
 
+## HFB-426 Thermal HFBdiag Residency Probe
+
+State: implemented as a default-off validation/localization opt-in, not a
+promotion.
+
+Checklist:
+
+- [x] Add `HFBTHO_THERMAL_HFBDIAG_GPU` as a default-off validation control.
+- [x] Restrict the opt-in to finite-range, no-WEL, no-blocking,
+  no-projection, unconstrained finite-temperature cases.
+- [x] Route the guarded thermal path through GPU HFBdiag metadata production so
+  QP V/U columns stay resident and `thermal_rkak.RVU_fT` H2D is removed.
+- [x] Require GPU density for the same opt-in slice so CPU density never
+  consumes invalid host QP amplitudes.
+- [x] Reject no-mirror and `ro`-only mirrors with evidence; both reduce transfer
+  but change Cr50 D1S finite-temperature physics.
+- [ ] Port or retire the remaining full density-family host consumers before
+  promoting thermal HFBdiag as a performance path.
+- [ ] Re-test on larger finite-temperature cases after the density-family mirror
+  is removed; small Cr50 D1S is correctness-only and currently slower.
+
+Evidence:
+
+- Safe default-off guard: Cr50 D1S T=1.5, `31/31` rows, energy
+  `-538.912328`, elapsed `4.2 s`, GPU bursty, H2D/D2H `3.912/1.220 MiB`.
+- Safe opt-in with full density mirror: Cr50 D1S T=1.5, `31/31` rows, energy
+  `-538.912328`, elapsed `7.7 s`, GPU sustained, H2D/D2H `2.594/10.037 MiB`.
+  This removes broad QP-vector D2H/H2D ownership but replaces it with full
+  `densit.*` D2H, so it is not a performance promotion.
+- Rejected no-mirror opt-in: Cr50 D1S T=1.5, energy `3321.987680`, `28/31`
+  rows, H2D/D2H `2.343/1.966 MiB`.
+- Rejected `ro`-only mirror opt-in: Cr50 D1S T=1.5, energy `-536.183616`,
+  `30/31` rows, H2D/D2H `2.510/2.625 MiB`.
+
+Interpretation:
+
+The thermal HFBdiag/QP producer can be made GPU-resident without breaking
+strict Cr50 finite-temperature physics, but publication-grade speedup is blocked
+by density-family host consumers. Full GPU residency now requires moving the
+thermal density-derived CPU consumers behind device reductions or proving a
+minimal mirror stronger than `ro` but smaller than the full density family.
+
 | Transaction | Primary files | What to check |
 |---|---|---|
 | Campaign planning and gates | `tools/gogny_truth_set.py`, `tools/gogny_publication_readiness_audit.py` | Capability classification, fallback expectations, promotion gates, reference roots. |

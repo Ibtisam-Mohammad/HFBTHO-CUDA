@@ -436,6 +436,25 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             init_body,
         )
 
+    def test_thermal_hfbdiag_gpu_is_default_off_validation_opt_in(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        init_body = utilities.split("Subroutine init_thermal_hfbdiag_gpu()", 1)[1].split(
+            "End Subroutine init_thermal_hfbdiag_gpu", 1
+        )[0]
+        self.assertIn("thermal_hfbdiag_gpu_enabled = .False.", init_body)
+        self.assertIn(
+            "Call load_rkak_golden_logical_env('HFBTHO_THERMAL_HFBDIAG_GPU', thermal_hfbdiag_gpu_enabled)",
+            init_body,
+        )
+        self.assertIn("thermal_hfbdiag_gpu_active = switch_on_temperature .And. thermal_hfbdiag_gpu_is_enabled()", solver)
+        self.assertIn("((.Not. switch_on_temperature) .Or. thermal_hfbdiag_gpu_active)", solver)
+        self.assertIn("thermal_metadata_only_block = thermal_hfbdiag_gpu_active .And. thermal_rkak_device_build_enabled_local", solver)
+        self.assertIn("((.Not. switch_on_temperature) .Or. thermal_metadata_only_block)", solver)
+        self.assertIn("thermal_hfbdiag_densit_gpu_active = basis == 1 .And. switch_on_temperature", solver)
+        statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_HFBDIAG_GPU")}
+        self.assertIn("validation-opt-in", statuses)
+
     def test_promoted_icou2_takeovers_are_default_enabled_and_guarded(self) -> None:
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
