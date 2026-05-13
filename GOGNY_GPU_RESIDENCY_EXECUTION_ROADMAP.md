@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 21:10 UTC
+Last updated: 2026-05-13 20:55 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-439 working tree after `d769144`
+Current commit: HFB-440 working tree after `02a984d`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1513,6 +1513,16 @@ Immediate next milestone:
   Cr50, Ca48, and Ni56 remain final-observable clean against HFB-438 evidence
   (`0`, `2.3e-13`, and `1.0e-12` max physical-observable drift excluding the
   known canonical-sum report).
+- [x] HFB-440: replace the explicit full HO pack-geometry uploads exposed by
+  HFB-439 with a compact device-side HO geometry build. The GPU now reconstructs
+  `QHLA`, `FI2D`, `FI1Z`, `FI1R`, and `y_opt` from compact `xh/xl`,
+  `qh/qh1/ql/ql1`, and `nz/nr/nl` inputs using the same `optHFBTHO_HO`
+  formulas; THO/unvalidated variants keep the conservative full-array fallback.
+  On the promoted D1S `icou=2` Cr50/Ca48/Ni56 trio, the `state.pack_geometry.*`
+  uploads disappear and are replaced by `state.pack_geometry_ho_seed`
+  (`~0.036 MiB`). Total H2D drops from `~8.076 MiB` after HFB-439 to
+  `~0.043 MiB`, while iteration 0 remains device-owned and final
+  CPU-vs-GPU physical observables remain exact/to-roundoff.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
@@ -1958,10 +1968,12 @@ making the first scratch Woods-Saxon local-field/pack/Broyden transaction
 device-owned. It also exposes the previously implicit pack-geometry boundary:
 `QHLA`, `FI2D`, `FI1Z`, `FI1R`, and `y_opt` are now staged once under explicit
 `state.pack_geometry.*` audit labels, contributing about `8.06 MiB` H2D on
-the n=8 promoted trio.
+the n=8 promoted trio. HFB-440 replaces that full-array boundary with compact
+device-side HO geometry construction. The promoted n=8 trio is back to
+`~0.043 MiB` H2D while retaining device-owned iteration-0 pack/Broyden.
 
-Remaining work is reducing or eliminating the one-time pack-geometry H2D owner
-by building/caching HO geometry on device, classifying the small
+Remaining work is caching/reusing the compact HO seed inputs instead of
+reallocating temporary seed buffers, classifying the small
 `expect.coulomb.reductions` scalar D2H owner, deciding whether the Cr50 T=3.0
 `29/30` row boundary is an acceptable strict policy match or still needs
 producer-level repair, repairing the zero-temperature no-Coulomb density/field

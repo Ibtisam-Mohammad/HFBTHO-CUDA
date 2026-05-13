@@ -11,7 +11,8 @@ Module HFBTHO_GPU_State
        gpu_copy_integers_h2d, gpu_zero_matrix, gpu_zero_integers, gpu_scatter_thermal_qp_stage, &
        gpu_seed_mesh_arrays_from_gauss_c => gpu_seed_mesh_arrays_from_gauss, &
        gpu_seed_wdcori_from_gauss_c => gpu_seed_wdcori_from_gauss, &
-       gpu_seed_ws_fields_from_gauss_c => gpu_seed_ws_fields_from_gauss
+       gpu_seed_ws_fields_from_gauss_c => gpu_seed_ws_fields_from_gauss, &
+       gpu_seed_pack_geometry_ho_from_basis_c => gpu_seed_pack_geometry_ho_from_basis
   Use HFBTHO_utilities, Only : pr, ipr, i8, gpu_transfer_audit_begin, gpu_transfer_audit_end, gogny_residency_trace_is_enabled
   Implicit None
 
@@ -1125,6 +1126,49 @@ Contains
        Call gpu_transfer_audit_end('state.pack_geometry.y', 'H2D', Int(Size(h_y), i8) * 8_i8, audit_t0)
     End If
   End Subroutine gpu_state_ensure_pack_geometry
+
+  !----------------------------------------------------------------------------
+  ! Build HO local-pack geometry on device from compact basis/Gauss data.
+  ! This preserves the optHFBTHO_HO formulas while avoiding full QHLA/FI*
+  ! host-to-device uploads on ordinary HO runs.
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_seed_pack_geometry_ho_from_basis(ngh, ngl, ntx, bz, bp, &
+       h_xh, h_xl, h_qh, h_qh1, h_ql, h_ql1, h_nz, h_nr, h_nl)
+    Integer(C_INT), Intent(In) :: ngh, ngl, ntx
+    Real(pr), Intent(In) :: bz, bp
+    Real(pr), Intent(In) :: h_xh(:), h_xl(:), h_qh(:,:), h_qh1(:,:), h_ql(:,:,:), h_ql1(:,:,:)
+    Integer(ipr), Intent(In) :: h_nz(:), h_nr(:), h_nl(:)
+    Integer(ipr) :: audit_t0
+    Integer(C_INT) :: c_nghl, c_qh_n, c_ql_n, c_ql_l
+    Integer(i8) :: seed_bytes
+    Integer(C_INT), Allocatable :: c_nz(:), c_nr(:), c_nl(:)
+
+    c_nghl = ngh * ngl
+    c_qh_n = Int(Size(h_qh, 1), C_INT)
+    c_ql_n = Int(Size(h_ql, 1), C_INT)
+    c_ql_l = Int(Size(h_ql, 2), C_INT)
+
+    If(.Not. C_Associated(d_QHLA_persist)) Call gpu_allocate_matrices(ntx, c_nghl, d_QHLA_persist)
+    If(.Not. C_Associated(d_FI2D_persist)) Call gpu_allocate_matrices(ntx, c_nghl, d_FI2D_persist)
+    If(.Not. C_Associated(d_FI1Z_persist)) Call gpu_allocate_matrices(ntx, c_nghl, d_FI1Z_persist)
+    If(.Not. C_Associated(d_FI1R_persist)) Call gpu_allocate_matrices(ntx, c_nghl, d_FI1R_persist)
+    If(.Not. C_Associated(d_y_opt_persist)) Call gpu_allocate_matrices(c_nghl, 1_C_INT, d_y_opt_persist)
+
+    Allocate(c_nz(Size(h_nz)), c_nr(Size(h_nr)), c_nl(Size(h_nl)))
+    c_nz = Int(h_nz, C_INT)
+    c_nr = Int(h_nr, C_INT)
+    c_nl = Int(h_nl, C_INT)
+
+    seed_bytes = Int(Size(h_xh) + Size(h_xl) + Size(h_qh) + Size(h_qh1) + Size(h_ql) + Size(h_ql1), i8) * 8_i8 + &
+         Int(Size(c_nz) + Size(c_nr) + Size(c_nl), i8) * 4_i8
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_seed_pack_geometry_ho_from_basis_c(ngh, ngl, ntx, c_qh_n, c_ql_n, c_ql_l, bz, bp, &
+         h_xh, h_xl, h_qh, h_qh1, h_ql, h_ql1, c_nz, c_nr, c_nl, &
+         d_QHLA_persist, d_FI2D_persist, d_FI1Z_persist, d_FI1R_persist, d_y_opt_persist)
+    Call gpu_transfer_audit_end('state.pack_geometry_ho_seed', 'H2D', seed_bytes, audit_t0)
+
+    Deallocate(c_nz, c_nr, c_nl)
+  End Subroutine gpu_state_seed_pack_geometry_ho_from_basis
 
   !----------------------------------------------------------------------------
   ! Synchronize only the normalization weights into persistent device buffers

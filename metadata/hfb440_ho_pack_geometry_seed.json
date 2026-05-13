@@ -1,0 +1,73 @@
+{
+  "id": "HFB-440",
+  "date_utc": "2026-05-13",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "02a984d",
+  "objective": "Remove the one-time full HO pack-geometry H2D owner exposed by HFB-439 on the validated D1S icou=2 resident path.",
+  "source_changes": [
+    "Added gpu_seed_pack_geometry_ho_from_basis() C/Fortran binding and CUDA implementation.",
+    "Added gpu_state_seed_pack_geometry_ho_from_basis() to allocate persistent QHLA/FI2D/FI1Z/FI1R/y_opt buffers and build them on device from compact xh/xl, qh/qh1/ql/ql1, and nz/nr/nl inputs.",
+    "Wired the compact HO geometry seed into start() only for the already-validated HO D1S zero-temperature icou=2 resident path.",
+    "Kept gpu_state_ensure_pack_geometry() full-array upload as the conservative fallback for THO or unvalidated geometry variants."
+  ],
+  "validation": {
+    "build": "make USE_GPU=1 hfbtho_gpu -B",
+    "unit_tests": [
+      "python3 tools/test_gogny_solver_env_policy.py: 56 passed",
+      "python3 tools/test_gogny_default_path_regression.py: 9 passed",
+      "python3 tools/test_gogny_planner_profiles.py: 9 passed"
+    ],
+    "gpu_runs": [
+      {
+        "case": "cr50_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb440_ho_geometry_seed_cr50_20260513",
+        "elapsed_sec": 6.2,
+        "energy": -441.141157,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.043,
+        "d2h_mib": 0.001,
+        "iter0": "field_path=device pack_fallback=no brout_d2h_for_cpu_mix=no brin_h2d_after_cpu_mix=no broyden=gpu",
+        "cpu_vs_gpu": "physical observables exact; overall compare includes known Cr50 sum_canonical_ev2 reporting mismatch"
+      },
+      {
+        "case": "ca48_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb440_ho_geometry_seed_ca_ni_20260513",
+        "elapsed_sec": 4.6,
+        "energy": -423.767233,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.043,
+        "d2h_mib": 0.001,
+        "max_observable_drift_vs_hfb439": 1.023e-12,
+        "cpu_vs_gpu_max_observable_drift": 3.183e-12
+      },
+      {
+        "case": "ni56_d1s_n08_icou_p2",
+        "root": "audit_runs/hfb440_ho_geometry_seed_ca_ni_20260513",
+        "elapsed_sec": 4.3,
+        "energy": -491.049645,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.043,
+        "d2h_mib": 0.001,
+        "max_observable_drift_vs_hfb439": 0.0,
+        "cpu_vs_gpu_max_observable_drift": 1.933e-12
+      }
+    ],
+    "fatal_marker_scan": "No fatal/STOP/NaN/CUDA/GPU_ERROR markers in accepted HFB-440 Cr50/Ca48/Ni56 run roots."
+  },
+  "transfer_delta": {
+    "removed": [
+      "state.pack_geometry.qhla",
+      "state.pack_geometry.fi2d",
+      "state.pack_geometry.fi1z",
+      "state.pack_geometry.fi1r",
+      "state.pack_geometry.y"
+    ],
+    "added": [
+      "state.pack_geometry_ho_seed"
+    ],
+    "h2d_before_mib": 8.076,
+    "h2d_after_mib": 0.043,
+    "interpretation": "The full HO geometry H2D transfer is replaced by a compact seed of qh/qh1/ql/ql1 and basis quantum numbers. The next refinement is caching the compact seed buffers to remove temporary cudaMalloc/cudaMemcpy overhead from the first seed call."
+  },
+  "next_target": "Reduce residual compact initialization transfers/cudaMalloc overhead and classify the remaining small scalar D2H owners."
+}

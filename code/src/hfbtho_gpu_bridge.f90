@@ -164,6 +164,17 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_vSZFIp, d_vSFIZp, d_vSRFIp, d_vSFIRp
         End Subroutine gpu_seed_ws_fields_from_gauss
 
+        Subroutine gpu_seed_pack_geometry_ho_from_basis(ngh, ngl, ntx, qh_n, ql_n, ql_l, bz, bp, &
+             h_xh, h_xl, h_qh, h_qh1, h_ql, h_ql1, h_nz, h_nr, h_nl, &
+             d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y) Bind(C, Name="gpu_seed_pack_geometry_ho_from_basis")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: ngh, ngl, ntx, qh_n, ql_n, ql_l
+            Real(C_Double), Value :: bz, bp
+            Real(C_Double), Intent(In) :: h_xh(*), h_xl(*), h_qh(*), h_qh1(*), h_ql(*), h_ql1(*)
+            Integer(C_Int), Intent(In) :: h_nz(*), h_nr(*), h_nl(*)
+            Type(C_Ptr), Value :: d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y
+        End Subroutine gpu_seed_pack_geometry_ho_from_basis
+
         Subroutine gpu_zero_densities(nghl, d_ro, d_tau, d_dro, d_dj, d_aka, &
              d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir) Bind(C, Name="gpu_zero_densities")
             Use Iso_C_Binding

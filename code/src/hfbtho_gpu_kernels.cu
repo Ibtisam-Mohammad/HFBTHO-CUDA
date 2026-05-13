@@ -902,6 +902,133 @@ void gpu_seed_ws_fields_from_gauss(int ngh, int ngl, double bz, double bp,
     CHECK_CUDA(cudaFree(d_aso));
 }
 
+__global__ void k_seed_pack_geometry_ho_from_basis(int ngh, int ngl, int ntx,
+                                                   int qh_n, int ql_n, int ql_l,
+                                                   double bz, double bp,
+                                                   const double* d_xh, const double* d_xl,
+                                                   const double* d_qh, const double* d_qh1,
+                                                   const double* d_ql, const double* d_ql1,
+                                                   const int* d_nz, const int* d_nr, const int* d_nl,
+                                                   double* d_QHLA, double* d_FI2D,
+                                                   double* d_FI1Z, double* d_FI1R,
+                                                   double* d_y) {
+    int total = ntx * ngh * ngl;
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= total) return;
+
+    int ja0 = idx % ntx;
+    int ihil0 = idx / ntx;
+    int ih0 = ihil0 % ngh;
+    int il0 = ihil0 / ngh;
+
+    const double half = 0.5;
+    const double one = 1.0;
+    const double four = 4.0;
+    const double p14 = 0.25;
+    int nza = d_nz[ja0];
+    int nra = d_nr[ja0];
+    int nla = d_nl[ja0];
+    if (nza < 0 || nza >= qh_n || nra < 0 || nra >= ql_n || nla < 0 || nla >= ql_l) {
+        return;
+    }
+
+    double xl = d_xl[il0];
+    double xh = d_xh[ih0];
+    double bpi = one / bp;
+    double bzi = one / bz;
+    double bpi2 = bpi * bpi;
+    double bzi2 = bzi * bzi;
+    double v2 = half / xl;
+    double v4 = v2 * v2;
+    double y = one / (sqrt(xl) * bp);
+    double qha = d_qh[nza + ih0 * qh_n];
+    double qla = d_ql[nra + nla * ql_n + il0 * ql_n * ql_l];
+    double qhl1a = qha * d_ql1[nra + nla * ql_n + il0 * ql_n * ql_l] * v2;
+    double qh1la = d_qh1[nza + ih0 * qh_n] * qla;
+    double qhla = qha * qla;
+    double sml2 = (double)(nla * nla);
+    double cnzaa = (double)(nza + nza + 1);
+    double cnraa = (double)(nra + nra + nla + 1);
+    double fi1r = (2.0 * sqrt(xl) * bpi) * qhl1a;
+    double fi1z = bzi * qh1la;
+    double fi2d = (((xh * xh - cnzaa) * bzi2) +
+                   four * (p14 - cnraa * v2 + sml2 * v4) * xl * bpi2) * qhla;
+
+    d_QHLA[idx] = qhla;
+    d_FI2D[idx] = fi2d;
+    d_FI1Z[idx] = fi1z;
+    d_FI1R[idx] = fi1r;
+    if (ja0 == 0) {
+        d_y[ihil0] = y;
+    }
+}
+
+void gpu_seed_pack_geometry_ho_from_basis(int ngh, int ngl, int ntx,
+                                          int qh_n, int ql_n, int ql_l,
+                                          double bz, double bp,
+                                          const double* h_xh, const double* h_xl,
+                                          const double* h_qh, const double* h_qh1,
+                                          const double* h_ql, const double* h_ql1,
+                                          const int* h_nz, const int* h_nr, const int* h_nl,
+                                          double* d_QHLA, double* d_FI2D,
+                                          double* d_FI1Z, double* d_FI1R,
+                                          double* d_y) {
+    if (ngh <= 0 || ngl <= 0 || ntx <= 0 || qh_n <= 0 || ql_n <= 0 || ql_l <= 0 ||
+        h_xh == NULL || h_xl == NULL || h_qh == NULL || h_qh1 == NULL ||
+        h_ql == NULL || h_ql1 == NULL || h_nz == NULL || h_nr == NULL || h_nl == NULL ||
+        d_QHLA == NULL || d_FI2D == NULL || d_FI1Z == NULL || d_FI1R == NULL || d_y == NULL) {
+        printf("[GPU_PACK_GEOMETRY_HO_SEED_ERROR] invalid arguments ngh=%d ngl=%d ntx=%d\n", ngh, ngl, ntx);
+        return;
+    }
+
+    double *d_xh = NULL, *d_xl = NULL, *d_qh = NULL, *d_qh1 = NULL, *d_ql = NULL, *d_ql1 = NULL;
+    int *d_nz = NULL, *d_nr = NULL, *d_nl = NULL;
+    size_t bytes_xh = (size_t)ngh * sizeof(double);
+    size_t bytes_xl = (size_t)ngl * sizeof(double);
+    size_t bytes_qh = (size_t)qh_n * ngh * sizeof(double);
+    size_t bytes_ql = (size_t)ql_n * ql_l * ngl * sizeof(double);
+    size_t bytes_ntx_i = (size_t)ntx * sizeof(int);
+
+    CHECK_CUDA(cudaMalloc((void**)&d_xh, bytes_xh));
+    CHECK_CUDA(cudaMalloc((void**)&d_xl, bytes_xl));
+    CHECK_CUDA(cudaMalloc((void**)&d_qh, bytes_qh));
+    CHECK_CUDA(cudaMalloc((void**)&d_qh1, bytes_qh));
+    CHECK_CUDA(cudaMalloc((void**)&d_ql, bytes_ql));
+    CHECK_CUDA(cudaMalloc((void**)&d_ql1, bytes_ql));
+    CHECK_CUDA(cudaMalloc((void**)&d_nz, bytes_ntx_i));
+    CHECK_CUDA(cudaMalloc((void**)&d_nr, bytes_ntx_i));
+    CHECK_CUDA(cudaMalloc((void**)&d_nl, bytes_ntx_i));
+
+    CHECK_CUDA(cudaMemcpy(d_xh, h_xh, bytes_xh, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_xl, h_xl, bytes_xl, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_qh, h_qh, bytes_qh, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_qh1, h_qh1, bytes_qh, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_ql, h_ql, bytes_ql, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_ql1, h_ql1, bytes_ql, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_nz, h_nz, bytes_ntx_i, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_nr, h_nr, bytes_ntx_i, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_nl, h_nl, bytes_ntx_i, cudaMemcpyHostToDevice));
+
+    int total = ntx * ngh * ngl;
+    int threads = 256;
+    int blocks = (total + threads - 1) / threads;
+    k_seed_pack_geometry_ho_from_basis<<<blocks, threads>>>(ngh, ngl, ntx, qh_n, ql_n, ql_l, bz, bp,
+                                                            d_xh, d_xl, d_qh, d_qh1, d_ql, d_ql1,
+                                                            d_nz, d_nr, d_nl,
+                                                            d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y);
+    CHECK_CUDA(cudaGetLastError());
+
+    CHECK_CUDA(cudaFree(d_xh));
+    CHECK_CUDA(cudaFree(d_xl));
+    CHECK_CUDA(cudaFree(d_qh));
+    CHECK_CUDA(cudaFree(d_qh1));
+    CHECK_CUDA(cudaFree(d_ql));
+    CHECK_CUDA(cudaFree(d_ql1));
+    CHECK_CUDA(cudaFree(d_nz));
+    CHECK_CUDA(cudaFree(d_nr));
+    CHECK_CUDA(cudaFree(d_nl));
+}
+
 __global__ void k_zero_density_family(int n, double* d_ro, double* d_tau,
                                       double* d_dro, double* d_dj, double* d_aka,
                                       double* d_nablar, double* d_nablaz,

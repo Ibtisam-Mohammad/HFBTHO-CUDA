@@ -10284,10 +10284,11 @@ Contains
   Subroutine start()
     Use, Intrinsic :: IEEE_ARITHMETIC
     Use Iso_C_Binding, Only : C_Int, C_Associated
-    Use HFBTHO_Gauss, Only : ngh,ngl,nghl,xh,xl,wh,wl
+    Use HFBTHO_Gauss, Only : ngh,ngl,nghl,xh,xl,wh,wl,qh,qh1,ql,ql1
     Use HFBTHO_PNP, Only : iproj,npr1pj,npr2pj
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, &
-                                 gpu_state_seed_ws_fields_from_gauss
+                                 gpu_state_seed_ws_fields_from_gauss, &
+                                 gpu_state_seed_pack_geometry_ho_from_basis
     Use HFBTHO_utilities, Only : set_gogny_large_gpu_field_runtime_active
     Use HFBTHO_multipole_moments, Only : numberCons
     Use UNEDF, Only : finite_range, use_TMR_pairing
@@ -10300,7 +10301,7 @@ Contains
                        icahartree,do_print,b1_0,b2_0,b3_0,b4_0,v0ws,akv,r0v,av,vso,rso,aso,amas,amu,hqc,bz,bp, &
                        vhbn,vn,vrn,vzn,vdn,vsn,dvn,vhbp,vp,vrp,vzp,vdp,vsp,dvp,cou,alphi,ak,rk,brin,iiter,r0,  &
                        vSZFIn,vSFIZn,vSRFIn,vSFIRn,vSZFIp,vSFIZp,vSRFIp,vSFIRp,ro,aka,tz,bet,hb0n,hb0p,icou,ala, &
-                       Main_State,switch_on_temperature,wel_file_read_attempted,nkblo_INI,PNP_is_on,AMP_is_on, &
+                       Main_State,switch_on_temperature,wel_file_read_attempted,nkblo_INI,PNP_is_on,AMP_is_on,nz,nr,nl,ntx, &
                        pairing_regularization
 
     Integer(ipr) :: iw,ih,il,ihl,it,ita
@@ -10486,6 +10487,10 @@ Contains
          (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
     If(seed_ws_fields_on_device) Then
+       If(iLST == 0) Then
+          Call gpu_state_seed_pack_geometry_ho_from_basis(Int(ngh, C_Int), Int(ngl, C_Int), Int(ntx, C_Int), &
+               bz, bp, xh, xl, qh, qh1, ql, ql1, nz, nr, nl)
+       End If
        Call gpu_state_seed_ws_fields_from_gauss(Int(ngh, C_Int), Int(ngl, C_Int), bz, bp, xh, xl, &
             amas, hqc, amu, v0ws, akv, r0, b2_0, b3_0, b4_0, hb0n, hb0p, &
             Int(npr(1), C_Int), Int(npr(2), C_Int), r0v, av, vso, rso, aso)
