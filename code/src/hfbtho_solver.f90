@@ -10520,6 +10520,7 @@ Contains
                                  block_hfbdiag_wel_device_density_shadow_is_enabled, &
                                  gogny_residual_point_trace_in_range, gogny_residual_point_trace_idx, &
                                  gogny_qp_trajectory_trace_in_range, gogny_qp_trajectory_trace_block_count, &
+                                 gogny_qp_trajectory_trace_full, &
                                  i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
     Use HFBTHO_Gauss, Only : nghl,nleg,wdcori
     Use HFBTHO, Only : n00max,aka,ro,tau,dro,dj,nablar,nablaz,szfi,sfiz,srfi,sfir,nb,npr_INI,id,ia,Parity, &
@@ -10560,6 +10561,7 @@ Contains
     Real(pr), Allocatable :: OMPAN(:),OMPANK(:),f_T(:),f1_T(:)
     Real(pr) :: dnrm2
     Logical :: block_density_trace_active, gogny_cpu_densit_qp_trace, gogny_qp_trajectory_trace
+    Logical :: qp_trace_full_columns
     Logical :: hfb364_density_producer_trace_active
     Integer(ipr) :: block_density_trace_ihli
     Integer(ipr) :: hfb364_target_idx, hfb364_local_idx, hfb364_lane
@@ -10663,6 +10665,7 @@ Contains
     gogny_cpu_densit_qp_trace = gogny_residual_point_trace_in_range(iiter)
     gogny_qp_trajectory_trace = gogny_qp_trajectory_trace_in_range(iiter)
     qp_trace_block_limit = Min(nb, gogny_qp_trajectory_trace_block_count())
+    qp_trace_full_columns = gogny_qp_trajectory_trace_full()
     If(gogny_cpu_densit_qp_trace) Then
        Do trace_it = 1, 2
           If(npr_INI(trace_it) == 0) Cycle
@@ -10720,9 +10723,10 @@ Contains
        Call Flush(6)
     End If
     If(gogny_qp_trajectory_trace) Then
-       Write(*,'(a,1x,5(a,i0,1x),2(a,es24.16,1x))') '[GOGNY_QP_TRAJECTORY_CONFIG]', &
+       Write(*,'(a,1x,5(a,i0,1x),a,l1,1x,2(a,es24.16,1x))') '[GOGNY_QP_TRAJECTORY_CONFIG]', &
             'iter=', iiter, 'blocks=', qp_trace_block_limit, 'ihli=', block_density_trace_ihli, &
-            'npr_n=', npr_INI(1), 'npr_p=', npr_INI(2), 'ala_n=', ala(1), 'ala_p=', ala(2)
+            'npr_n=', npr_INI(1), 'npr_p=', npr_INI(2), &
+            'full_columns=', qp_trace_full_columns, 'ala_n=', ala(1), 'ala_p=', ala(2)
        Do trace_it = 1, 2
           If(npr_INI(trace_it) == 0) Cycle
           Do qp_trace_ib = 1, qp_trace_block_limit
@@ -10732,7 +10736,7 @@ Contains
              If(qp_trace_nd <= 0 .Or. qp_trace_k2 < qp_trace_k1) Cycle
              qp_trace_kmid = (qp_trace_k1 + qp_trace_k2) / 2
              Do qp_trace_k = qp_trace_k1, qp_trace_k2
-                If(qp_trace_k /= qp_trace_k1 .And. qp_trace_k /= qp_trace_kmid .And. &
+                If((.Not. qp_trace_full_columns) .And. qp_trace_k /= qp_trace_k1 .And. qp_trace_k /= qp_trace_kmid .And. &
                      qp_trace_k /= qp_trace_k2) Cycle
                 If(trace_it == 1) Then
                    If(qp_trace_k < 1 .Or. qp_trace_k > Size(KpwiN) .Or. qp_trace_k > Size(KqpN)) Cycle

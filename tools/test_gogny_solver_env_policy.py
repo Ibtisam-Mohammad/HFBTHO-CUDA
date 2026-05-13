@@ -193,6 +193,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("trace_gate=', 'HFBTHO_GOGNY_RESIDUAL_POINT_TRACE'", densit_gpu)
         self.assertIn("HFBTHO_GOGNY_RESIDUAL_POINT_", policy)
 
+    def test_hfb367_qp_trajectory_full_columns_is_default_off_audit(self) -> None:
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_GOGNY_QP_TRAJECTORY_FULL", utilities)
+        self.assertIn("gogny_qp_trajectory_trace_full_columns = .False.", utilities)
+        self.assertIn("gogny_qp_trajectory_trace_full()", solver)
+        self.assertIn("gogny_qp_trajectory_trace_full()", densit_gpu)
+        self.assertIn("full_columns=", solver)
+        self.assertIn("full_columns=", densit_gpu)
+        self.assertIn("HFBTHO_GOGNY_(XMIX_TRACE", policy)
+        self.assertIn("QP_[A-Z0-9_]+", policy)
+
     def test_hfb347_stop_trace_is_even_even_audit_only(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB347_STOP_TRACE", solver)

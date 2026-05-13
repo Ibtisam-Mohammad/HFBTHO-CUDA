@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-366",
-  "updated_utc": "2026-05-13T02:41:00Z",
+  "latest_issue": "HFB-367",
+  "updated_utc": "2026-05-13T02:49:00Z",
+  "latest_hfb367_evidence": {
+    "metadata": "metadata/hfb367_qp_trajectory_full_columns.json",
+    "classification": "HFB-367 adds default-off full-column QP trajectory telemetry and uses it to show that the Cr50 D1S icou=-4 density blocker is not Kpwi/Kqp metadata drift or simple QP column norm drift. The remaining owner is per-K QP-to-density projection/phase trajectory feeding the dominant neutron blocks. HFB-108 remains blocked.",
+    "summary": "HFB-367 adds HFBTHO_GOGNY_QP_TRAJECTORY_FULL as an audit-only extension of the existing HFBTHO_GOGNY_QP_TRAJECTORY_TRACE gate. A forced rebuild passes in 56.82 s with executable sha256 22f1d813d1a056957507e0d7bf35ec75db09a179b7814f37d5e93289acb7c7a2 and only known CUDA unused-variable warnings. Solver-env policy tests pass (25 tests), and git diff --check passes. The Cr50 D1S icou=-4 idx1661/ihli85 iteration-25 full-column trace is solver-clean and no_reference localization-only: CPU elapsed/wall 5.4/7.69 s with zero transfers, GPU elapsed/wall 10.6/12.85 s, sustained, H2D/D2H 0.174/11.430 MiB. Fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean apart from expected 'ended without errors' lines. The trace captures 81 matched neutron QP records over blocks 1-4. Kpwi/Kqp metadata matches for all traced columns. Large phase-sensitive v_sum/u_sum deltas exist, for example block 2 k=43 has delta_u_sum=-5.051750 and delta_v_sum=+0.01416295, but norm-like invariants remain near roundoff: block 2 sum_delta_v_sq=-1.137476e-13 and sum_delta_u_sq=+1.211878e-13; block 4 sum_delta_v_sq=-8.768515e-14 and sum_delta_u_sq=+8.670842e-14. Therefore the next owner is not metadata or simple QP column norms; it is per-K QP-to-density projection/phase trajectory in the dominant neutron blocks 2 and 4."
+  },
   "latest_hfb366_evidence": {
     "metadata": "metadata/hfb366_density_atomic_order_rejection.json",
     "classification": "HFB-366 rejects density atomic accumulation order as a sufficient correctness repair for the Cr50 D1S icou=-4 row-tail blocker. Removing per-thread atomics, and then removing all density accumulation atomics with deterministic (ihli,ib) partial reductions, did not reduce the iteration-25 neutron normalization split. HFB-108 remains blocked.",

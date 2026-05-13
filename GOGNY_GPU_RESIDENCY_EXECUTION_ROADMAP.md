@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 02:41 UTC
+Last updated: 2026-05-13 02:49 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-366 working tree after `0bc1639`
+Current commit: HFB-367 working tree after `c5d5cb0`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -249,6 +249,19 @@ differs from the CPU raw point at iteration `25`
 QP/HFBdiag trajectory or QP-to-density arithmetic before accumulation, not
 `gpu_sum_density_columns()` and not density atomic accumulation order.
 
+HFB-367 extends the default-off QP trajectory trace with
+`HFBTHO_GOGNY_QP_TRAJECTORY_FULL=1`, which emits every K column in the configured
+leading-block window. The focused `icou=-4`, `idx1661/ihli85`, iteration-25 run
+is solver-clean localization evidence: CPU `5.4 s` solver / `7.69 s` wall; GPU
+`10.6 s` solver / `12.85 s` wall, sustained, H2D/D2H `0.174/11.430 MiB`. The
+trace captures `81` matched neutron QP records over blocks `1..4`; Kpwi/Kqp
+metadata matches for all columns. Large phase-sensitive `v_sum/u_sum` deltas
+exist, e.g. block `2`, `k=43`, `delta_u_sum=-5.051750`, but norm-like invariants
+remain near roundoff (`block 2 sum_delta_v_sq=-1.14e-13`,
+`sum_delta_u_sq=+1.21e-13`; block `4` similar). The next owner is therefore
+per-K QP-to-density projection/phase trajectory in dominant neutron blocks `2`
+and `4`, not metadata or simple QP column norms.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
@@ -277,6 +290,11 @@ Immediate next milestone:
   resident neutron QP columns/metadata and per-K selected-block density
   contributions against CPU at the exact iteration-25 producer block, without
   CPU substituting density or relaxing row policy.
+- HFB-367 excludes metadata and simple norm drift in the leading neutron QP
+  blocks. Next target: add per-K density contribution telemetry for blocks `2`
+  and `4` at `ihli=85`, rank the columns by raw density contribution delta, and
+  only then decide whether the repair belongs in QP sign/phase canonicalization,
+  HFBdiag trajectory, or density projection arithmetic.
 - Simple Broyden compatibility toggles are not sufficient: DSYTRF-only,
   CPU-normalization plus DSYTRF, and full CPU-compatible Broyden numerics all
   remain strict-row rejected. Do not promote those debug bridges as residency

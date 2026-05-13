@@ -62,7 +62,7 @@ Contains
     Integer(ipr) :: trace_ib, trace_k1, trace_k2, trace_kmid, trace_k, trace_blocked_k0
     Integer(ipr) :: gogny_density_trace_ihli, trace_n_states_common
     Logical :: hfb101_densit_input_trace, gogny_densit_point_trace, trace_qp_ready_before
-    Logical :: gogny_qp_trajectory_trace
+    Logical :: gogny_qp_trajectory_trace, qp_trace_full_columns
     Real(pr), Allocatable :: trace_rv(:), trace_ru(:), trace_ft(:)
     Integer(ipr), Allocatable :: trace_kpwi(:), trace_kqp(:)
     Real(pr), Allocatable :: trace_ro(:,:), trace_tau(:,:), trace_dro(:,:), trace_dj(:,:), trace_aka(:,:)
@@ -105,6 +105,7 @@ Contains
          gogny_densit_call_count <= gogny_densit_trace_end
     gogny_qp_trajectory_trace = gogny_qp_trajectory_trace_in_range(iiter)
     qp_trace_block_limit = Min(nb, gogny_qp_trajectory_trace_block_count())
+    qp_trace_full_columns = gogny_qp_trajectory_trace_full()
     If(gogny_densit_trace_enabled .And. gogny_densit_call_count == gogny_densit_trace_start) Then
        Write(*,'(a,1x,5(a,i0,1x),a,l1)') '[GOGNY_DENSIT_TRACE_CONFIG]', &
             'iter=', iiter, 'densit_call=', gogny_densit_call_count, &
@@ -374,14 +375,14 @@ Contains
           dim_QHLA_1 = Size(QHLA_opt, 1)
 
           If(gogny_qp_trajectory_trace .And. c_n_states > 0) Then
-             Write(*,'(a,1x,a,1x,7(a,i0,1x),4(a,l1,1x),4(a,es24.16,1x))') &
+             Write(*,'(a,1x,a,1x,7(a,i0,1x),5(a,l1,1x),4(a,es24.16,1x))') &
                   '[GOGNY_QP_TRAJECTORY_CONFIG]', 'source=device_resident', &
                   'iter=', iiter, 'densit_call=', gogny_densit_call_count, 'it=', it, &
                   'blocks=', qp_trace_block_limit, 'nuv=', c_n_RVqp, 'n_states=', c_n_states, &
                   'ihli=', gogny_density_trace_ihli, &
                   'qp_ready_before=', trace_qp_ready_before, 'qp_ready_after=', gpu_state_qp_is_ready(it), &
                   'scalar_metadata_ready=', gpu_state_qp_scalar_metadata_is_ready(it), &
-                  'switch_temp=', switch_on_temperature, &
+                  'switch_temp=', switch_on_temperature, 'full_columns=', qp_trace_full_columns, &
                   'ala=', ala(it), 'sumnz=', Sumnz(it), 'dnfactor=', DNFactor(it), 'tz=', tz(it)
              Do qp_trace_ib = 1, qp_trace_block_limit
                 qp_trace_nd = id(qp_trace_ib)
@@ -390,7 +391,7 @@ Contains
                 If(qp_trace_nd <= 0 .Or. qp_trace_k2 < qp_trace_k1) Cycle
                 qp_trace_kmid = (qp_trace_k1 + qp_trace_k2) / 2
                 Do qp_trace_k = qp_trace_k1, qp_trace_k2
-                   If(qp_trace_k /= qp_trace_k1 .And. qp_trace_k /= qp_trace_kmid .And. &
+                   If((.Not. qp_trace_full_columns) .And. qp_trace_k /= qp_trace_k1 .And. qp_trace_k /= qp_trace_kmid .And. &
                         qp_trace_k /= qp_trace_k2) Cycle
                    If(qp_trace_k < 1 .Or. qp_trace_k > Size(p_Kpwi) .Or. qp_trace_k > Size(p_Kqp)) Cycle
                    qp_trace_local_k = qp_trace_k - qp_trace_k1 + 1

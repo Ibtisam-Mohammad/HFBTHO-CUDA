@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-367",
+  "updated_utc": "2026-05-13T02:49:00Z",
+  "classification": "HFB-367 adds default-off full-column QP trajectory telemetry and uses it to show that the Cr50 D1S icou=-4 density blocker is not Kpwi/Kqp metadata drift or simple QP column norm drift. The remaining owner is per-K QP-to-density projection/phase trajectory feeding the dominant neutron blocks. HFB-108 remains blocked.",
+  "source_change": {
+    "summary": "Adds HFBTHO_GOGNY_QP_TRAJECTORY_FULL as an audit-only extension of the existing HFBTHO_GOGNY_QP_TRAJECTORY_TRACE gate. When enabled, CPU and GPU QP trajectory reporters emit every K column in the configured leading-block window instead of only first/middle/last columns.",
+    "files": [
+      "code/src/hfbtho_utilities.f90",
+      "code/src/hfbtho_solver.f90",
+      "code/src/hfbtho_densit_gpu.f90",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "env_policy_status": "audit-telemetry via HFBTHO_GOGNY_QP_[A-Z0-9_]+ policy",
+    "promotion_status": "diagnostic-only"
+  },
+  "build": {
+    "command": "/usr/bin/time -f 'HFB367_BUILD_WALL_SEC %e' make -C code/src USE_GPU=1 hfbtho_gpu -B",
+    "wall_sec": 56.82,
+    "executable_sha256": "22f1d813d1a056957507e0d7bf35ec75db09a179b7814f37d5e93289acb7c7a2",
+    "pinned_executable": "audit_runs/hfb367_pinned_bin_20260513/hfbtho_gpu",
+    "build_warnings": "known CUDA unused-variable warnings only"
+  },
+  "run": {
+    "case": "cr50_d1s_n08_icou_m4",
+    "idx": 1661,
+    "ihli": 85,
+    "iteration": 25,
+    "block_limit": 4,
+    "cpu_output_root": "audit_runs/hfb367_cpu_full_qptrj_icou_m4_idx1661_20260513",
+    "gpu_output_root": "audit_runs/hfb367_gpu_full_qptrj_icou_m4_idx1661_20260513",
+    "cpu_wall_sec": 7.69,
+    "gpu_wall_sec": 12.85,
+    "cpu_elapsed_sec": 5.4,
+    "gpu_elapsed_sec": 10.6,
+    "solver_status": "ended_without_errors",
+    "rows": "cpu 45/0, gpu 42/0",
+    "row_status": "no_reference",
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.174,
+    "d2h_mib": 11.430
+  },
+  "trace_result": {
+    "matched_neutron_qp_records": 81,
+    "metadata_alignment": "Kpwi/Kqp matched for all traced neutron columns.",
+    "largest_phase_sensitive_sum_delta": {
+      "block": 1,
+      "k": 21,
+      "delta_u_sum": -5.248027,
+      "delta_v_sum": 0.006757632
+    },
+    "largest_block2_sum_delta": {
+      "block": 2,
+      "k": 43,
+      "delta_u_sum": -5.051750,
+      "delta_v_sum": 0.01416295
+    },
+    "block2_norm_invariant_summary": {
+      "sum_delta_v_sq": -1.137476e-13,
+      "sum_delta_u_sq": 1.211878e-13,
+      "max_abs_norm_invariant_delta": 1.624256e-13
+    },
+    "block4_norm_invariant_summary": {
+      "sum_delta_v_sq": -8.768515e-14,
+      "sum_delta_u_sq": 8.670842e-14,
+      "max_abs_norm_invariant_delta": 2.884804e-12
+    }
+  },
+  "validation": {
+    "solver_env_policy_tests": "passed: python3 tools/test_gogny_solver_env_policy.py, 25 tests",
+    "diff_check": "passed before build/run",
+    "fatal_cuda_cusolver_nan_gpuwarn_scan": "clean for hfbtho.out/thoout.dat/stderr.log/run.log; grep only matched expected 'HFBTHO_SOLVER ended without errors' lines",
+    "json_validation": "pending final validation after ledger/roadmap edits"
+  },
+  "interpretation": {
+    "excluded_owner": "Kpwi/Kqp metadata drift and simple QP column norm drift are not sufficient explanations for the density blocker in the traced leading neutron blocks.",
+    "remaining_owner": "The large v_sum/u_sum deltas are phase-sensitive and need to be projected through QHLA/FI basis functions before they can be assigned to density. The active owner is per-K QP-to-density projection/phase trajectory in dominant neutron blocks 2 and 4.",
+    "next_repair_hypothesis": "Add a trace-only per-K density contribution report for selected neutron blocks at the active ihli. It should compute the same raw_ro/raw_tau/raw_dro/raw_dj contribution terms per K on CPU and GPU-resident QP data, then rank the columns that produce the block 2/4 raw density deltas."
+  }
+}

@@ -245,6 +245,7 @@ Module HFBTHO_utilities
   Integer(ipr), Save :: gogny_qp_trajectory_trace_start = 1
   Integer(ipr), Save :: gogny_qp_trajectory_trace_end = Huge(0_ipr)
   Integer(ipr), Save :: gogny_qp_trajectory_trace_block_limit = 4
+  Logical, Save :: gogny_qp_trajectory_trace_full_columns = .False.
   Logical, Save :: gogny_qp_scalar_metadata_trace_initialized = .False.
   Logical, Save :: gogny_qp_scalar_metadata_trace_enabled = .False.
   Integer(ipr), Save :: gogny_qp_scalar_metadata_trace_start = 1
@@ -1677,6 +1678,7 @@ Contains
     gogny_qp_trajectory_trace_start = 1
     gogny_qp_trajectory_trace_end = Huge(0_ipr)
     gogny_qp_trajectory_trace_block_limit = 4
+    gogny_qp_trajectory_trace_full_columns = .False.
     Call load_rkak_golden_logical_env('HFBTHO_GOGNY_QP_TRAJECTORY_TRACE', &
          gogny_qp_trajectory_trace_enabled)
     Call load_rkak_golden_integer_env('HFBTHO_GOGNY_QP_TRAJECTORY_TRACE_START', &
@@ -1685,6 +1687,8 @@ Contains
          gogny_qp_trajectory_trace_end)
     Call load_rkak_golden_integer_env('HFBTHO_GOGNY_QP_TRAJECTORY_BLOCK_LIMIT', &
          gogny_qp_trajectory_trace_block_limit)
+    Call load_rkak_golden_logical_env('HFBTHO_GOGNY_QP_TRAJECTORY_FULL', &
+         gogny_qp_trajectory_trace_full_columns)
     If(gogny_qp_trajectory_trace_start < 1) gogny_qp_trajectory_trace_start = 1
     If(gogny_qp_trajectory_trace_end < gogny_qp_trajectory_trace_start) &
          gogny_qp_trajectory_trace_end = gogny_qp_trajectory_trace_start
@@ -1709,6 +1713,13 @@ Contains
     Call init_gogny_qp_trajectory_trace()
     gogny_qp_trajectory_trace_block_count = gogny_qp_trajectory_trace_block_limit
   End Function gogny_qp_trajectory_trace_block_count
+  !=======================================================================
+  !> Whether the HFBdiag/QP trajectory trace emits every K column in scope.
+  !=======================================================================
+  Logical Function gogny_qp_trajectory_trace_full()
+    Call init_gogny_qp_trajectory_trace()
+    gogny_qp_trajectory_trace_full = gogny_qp_trajectory_trace_full_columns
+  End Function gogny_qp_trajectory_trace_full
   !=======================================================================
   !> Initialize the default-off HFBdiag/QP scalar metadata readiness trace.
   !=======================================================================
