@@ -530,6 +530,17 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("cudaMemcpy(h_info, d_hfbdiag_info_batch_cached", queue_wait)
         self.assertNotIn("cudaStreamSynchronize(streams[lane])", queue_wait)
 
+    def test_gamdel_gogny_has_no_dead_debug_counter_copy(self) -> None:
+        gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
+        gamdel = gogny.split("Subroutine gamdel_gogny()", 1)[1].split(
+            "End Subroutine gamdel_gogny", 1
+        )[0]
+        self.assertNotIn("d_debug_count", gamdel)
+        self.assertNotIn("debug_count_gpu", gamdel)
+        self.assertNotIn("debug_event_count", gamdel)
+        self.assertNotIn("gpu_copy_integers_d2h(1", gamdel)
+        self.assertNotIn("COUNTER-STRIKE", gamdel)
+
     def test_hfbdiag_fuses_vu_extract_and_qp_metadata_when_vu_requested(self) -> None:
         hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("__global__ void k_extract_vu_and_store_qp_metadata_block", hfbdiag)

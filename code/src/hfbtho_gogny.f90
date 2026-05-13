@@ -329,11 +329,6 @@ Contains
     Integer(C_Int) :: n_rows, n_cols
     Integer(ipr) :: hfb314_t0, hfb314_t1, hfb314_rate, hfb314_countmax
 
-    ! [COUNTER-STRIKE] Debug Counters
-    Integer(ipr) :: debug_event_count
-    Type(C_Ptr) :: d_debug_count
-    Integer(C_Int) :: debug_count_gpu(1)
-
     ! Debug Round Trip
     Integer(C_Int), Allocatable :: nz_check(:)
 
@@ -965,14 +960,6 @@ Contains
        End Block
 
        
-       ! [COUNTER-STRIKE] 3. Retrieve GPU Counter
-       Call gpu_copy_integers_d2h(1, d_debug_count, debug_count_gpu)
-       
-       debug_event_count = 0 
-       
- 
-
-       
        ! --- GPU PRODUCTION COPY-BACK ---
           
           ! [PHASE 4] Production brout already contains Skyrme/Kinetic terms
@@ -1316,9 +1303,6 @@ Contains
                                         ! print *, "CPU_TRACE: V_abcd=", V_abcd, " U_abcd=", U_abcd, " V_abdc=", V_abdc
                                         ! print *, "CPU_TRACE: Indices: ir_abcd=", ir_abcd, " jr_abcd=", jr_abcd, " ir_abdc=", ir_abdc
                                      End If
-                                     !$OMP ATOMIC UPDATE
-                                     debug_event_count = debug_event_count + 1
-                                     
                                      gamma_n_dir = gamma_n_dir + Vdir*((W+B-M-H)*zrho_nd + (W+B)*zrho_pd) &
                                                                + Udir*(    (W-H)*zrho_nd + W*zrho_pd)
 
@@ -1708,8 +1692,6 @@ Contains
                          Udel = V_acbd*Vz_Gogny(ig,za,zc,zb,zd)
                       End If
                        
-                       debug_event_count = debug_event_count + 1
-
                       gamma_n_dir = gamma_n_dir + Vdir*((W+B-M-H)*rho_n + (W+B)*rho_p)&
                                                 + Udir*(    (W-H)*rho_n +     W*rho_p)
                       gamma_p_dir = gamma_p_dir + Vdir*((W+B-M-H)*rho_p + (W+B)*rho_n)&

@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-417",
+  "created_utc": "2026-05-13T16:44:28Z",
+  "classification": "Remove dead gamdel_gogny debug counter state and unconditional integer D2H call.",
+  "source_changes": [
+    "code/src/hfbtho_gogny.f90: removes the unused local debug_event_count/d_debug_count/debug_count_gpu variables from gamdel_gogny.",
+    "code/src/hfbtho_gogny.f90: removes the unconditional gpu_copy_integers_d2h(1, d_debug_count, debug_count_gpu) call after the GPU Gogny kernel.",
+    "code/src/hfbtho_gogny.f90: removes CPU-loop increments of debug_event_count, which had no consumer or report path.",
+    "tools/test_gogny_solver_env_policy.py: adds regression coverage preventing the dead counter/copy path from returning."
+  ],
+  "physics_scope": {
+    "changed": "Dead debug bookkeeping and a no-op/pointer-risk D2H call in gamdel_gogny.",
+    "unchanged": [
+      "Finite-range Gogny field arithmetic",
+      "Coulomb Gaussian handling",
+      "Local-pack arithmetic",
+      "Thermal rk/ak and occupation handling",
+      "Broyden and mixing math",
+      "strict-row and stopping policy"
+    ],
+    "ordering_argument": "The removed variables were not consumed by any physics, diagnostics, control flow, or output. The removed GPU copy used a local debug pointer that was not allocated by gamdel_gogny and the copy wrapper returned immediately for null pointers.",
+    "publication_status": "Source hygiene and synchronization-risk cleanup only; no HFB-108 or finite-temperature residency promotion."
+  },
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "elapsed_wall_seconds": 58.34,
+    "max_rss_kb": 615960,
+    "exit_status": 0,
+    "sha256": "99a30e3a3ba3c404c929aa840b7aacf2e4773a5bcf92f09204827bff388165f7",
+    "known_warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "checks": {
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "tests": 49,
+      "status": "pass"
+    },
+    "git_diff_check": "pass"
+  },
+  "validations": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "profile": "stable-core",
+      "reference": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "output": "audit_runs/hfb417_gamdel_debug_copy_cr50_icou_p2_noprofile_20260513",
+      "elapsed_solver_seconds": 5.8,
+      "rows": "26/26",
+      "row_status": 0,
+      "energy": -441.141157,
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_usage": "bursty",
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "reference": "audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny",
+      "output": "audit_runs/hfb417_gamdel_debug_copy_cr50_temp_t15_noprofile_20260513",
+      "elapsed_solver_seconds": 4.1,
+      "rows": "31/31",
+      "row_status": 0,
+      "energy": -538.912328,
+      "energy_diff_vs_cpu": 0.0,
+      "gpu_usage": "bursty",
+      "h2d_mib": 3.914,
+      "d2h_mib": 1.220,
+      "top_transfers": [
+        "H2D:thermal_rkak.RVU_fT:2.365MiB/60x",
+        "H2D:gamdel.brout_cpu_prefinite:1.222MiB/30x",
+        "D2H:gamdel.brout_cpu_fallback_mix:1.180MiB/29x"
+      ]
+    }
+  ],
+  "fatal_scan": "Clean for fatal/CUDA/cuSOLVER/NaN/GPU_ERROR markers; broad scan only matched expected 'HFBTHO_SOLVER ended without errors' lines.",
+  "performance_interpretation": {
+    "claim_scope": "Production dead-code and pointer-risk cleanup only. The audited transfer totals are unchanged because the removed integer copy was not part of the transfer-audit labels and was effectively inert when the pointer was null.",
+    "remaining_blockers": [
+      "Finite-temperature gamdel.brout_cpu_prefinite/fallback_mix CPU ownership remains unchanged.",
+      "Thermal QP values still originate from CPU-side thermal HFB/occupation state.",
+      "Cr50 icou=-4 remains blocked by source-authority row/tail behavior."
+    ]
+  },
+  "decision": "Accept as safe gamdel_gogny source hygiene and dead synchronization-risk cleanup. No promotion claim."
+}

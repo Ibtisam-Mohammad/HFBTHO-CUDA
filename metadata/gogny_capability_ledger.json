@@ -2174,5 +2174,14 @@
     "validation_result": "build 61.01s; policy 48/48; Cr50 D1S icou=2 remains 26/26 rows with energy diff 0 and H2D/D2H 0.159/0.049 MiB in no-profile and profile runs; profiled HFBdiag sync/info copy is 0.027271s/281x; sequential Cr50 T=1.5 remains 31/31 rows with energy diff 0 and H2D/D2H 3.914/1.220 MiB.",
     "decision": "Accept as safe HFBdiag synchronization cleanup only. It is not a broad speedup claim, does not promote HFB-108, and does not change the finite-temperature CPU brout ownership boundary.",
     "next_action": "Prioritize true finite-temperature brout/field/pack feedback ownership and the icou=-4 source-authority blocker; HFBdiag host-submit/cuSOLVER cost remains a separate performance target."
+  },
+  "latest_hfb417_evidence": {
+    "title": "Remove dead gamdel_gogny debug counter copy",
+    "base_commit": "d2148ccd092554e1314e899b8474ee5ed0542130",
+    "metadata": "metadata/hfb417_gamdel_dead_debug_copy_removal.json",
+    "source_result": "gamdel_gogny no longer declares unused debug counter state, no longer performs the unconditional gpu_copy_integers_d2h(1, d_debug_count, debug_count_gpu) call after the GPU Gogny kernel, and no longer increments an unreported CPU-loop debug counter.",
+    "validation_result": "build 58.34s; policy 49/49; Cr50 D1S icou=2 remains 26/26 rows with energy diff 0 and H2D/D2H 0.159/0.049 MiB; Cr50 T=1.5 remains 31/31 rows with energy diff 0 and H2D/D2H 3.914/1.220 MiB.",
+    "decision": "Accept as safe source-hygiene and dead synchronization-risk cleanup only. Audited thermal transfer owners are unchanged, and no HFB-108 or finite-temperature residency promotion is claimed.",
+    "next_action": "Continue with true finite-temperature brout/field/pack feedback ownership and the icou=-4 source-authority blocker."
   }
 }

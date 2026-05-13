@@ -1131,6 +1131,19 @@ safe HFBdiag synchronization cleanup, not a broad speedup claim: the measured
 info/sync-copy time is small and unchanged within noise, while HFBdiag host
 submit/cuSOLVER work and thermal CPU brout ownership remain the major blockers.
 
+HFB-417 removes a dead `gamdel_gogny()` debug counter path: unused local
+`debug_event_count/d_debug_count/debug_count_gpu` state, the unconditional
+`gpu_copy_integers_d2h(1, d_debug_count, debug_count_gpu)` call after the GPU
+Gogny kernel, and CPU-loop increments of the unused counter. The removed values
+had no consumer, output, or control-flow effect; the copy wrapper returned
+immediately for null pointers, but the local C pointer was still unnecessary
+production-side risk. A fresh GPU build passed in `0:58.34`, policy tests pass
+(`49` tests), Cr50 D1S `icou=2` remains strict-row clean (`5.8 s`, `26/26`,
+energy diff `0`, `0.159/0.049 MiB`), and Cr50 D1S finite-temperature
+`T=1.5 MeV` remains strict-row clean (`4.1 s`, `31/31`, energy diff `0`,
+`3.914/1.220 MiB`). This is source-hygiene and synchronization-risk cleanup
+only; it does not reduce the audited thermal transfer owners.
+
 Immediate next milestone:
 
 - Remove the remaining finite-temperature transfer owners after HFB-408:
@@ -1397,6 +1410,8 @@ Immediate next milestone:
   resident local-field, local-pack, and Gogny brout-pack launch wrappers.
 - [x] HFB-416: replace active HFBdiag queue-all per-lane host waits with cached
   lane-completion events before the required `devInfo` D2H copy.
+- [x] HFB-417: remove dead `gamdel_gogny()` debug counter state and the
+  unconditional unused integer D2H copy after the GPU Gogny kernel.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [ ] Remove finite-temperature `gamdel.brout_cpu_prefinite/mix` transfer
