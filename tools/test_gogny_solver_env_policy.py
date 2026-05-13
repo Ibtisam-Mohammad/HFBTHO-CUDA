@@ -663,6 +663,36 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaDeviceSynchronize()", body)
         self.assertNotIn("cudaFree(d_out)", body)
 
+    def test_ho_node_seed_reuses_temporary_device_buffers(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        body = kernels.split("void gpu_seed_pack_geometry_ho_from_nodes(", 1)[1].split(
+            "__global__ void k_zero_density_family", 1
+        )[0]
+        finalizer = kernels.split("void gpu_solver_finalize()", 1)[1].split(
+            "// ----------------------------------------------------------------------", 1
+        )[0]
+        self.assertIn("static double *d_seed_xh_cached", kernels)
+        self.assertIn("ensure_seed_geometry_cache(ngh, ngl, ntx)", body)
+        self.assertIn("free_seed_geometry_cache();", finalizer)
+        self.assertNotIn("cudaMalloc((void**)&d_xh", body)
+        self.assertNotIn("cudaFree(d_xh)", body)
+
+    def test_large_final_no_mixing_refreshes_host_brin_for_canonical_only(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        final_refresh = solver.split("device_no_mixing_host_brin_refresh = ", 1)[1].split(
+            "Else If((.Not. DoMixing)", 1
+        )[0]
+        final_branch = solver.split("Else If(device_no_mixing_host_brin_refresh) Then", 1)[1].split(
+            "Else If((.Not. DoMixing)", 1
+        )[0]
+        self.assertIn("(n00 > 12)", final_refresh)
+        self.assertIn("(Trim(skyrme) == 'D1S')", final_refresh)
+        self.assertIn("(icou == 0)", final_refresh)
+        self.assertIn("gogny_large_gpu_field_runtime_is_active()", final_refresh)
+        self.assertIn("Call gpu_copy_matrix_d2d(Int(Size(brin), C_Int)", final_branch)
+        self.assertIn("Call gpu_get_matrix_d2h(Int(Size(brin), C_Int)", final_branch)
+        self.assertIn("'gamdel.brin_final_canonical'", final_branch)
+
     def test_hfbdiag_queue_all_timing_uses_cached_events(self) -> None:
         hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
         finalizer = hfbdiag.split("void gpu_hfbdiag_scratch_finalize()", 1)[1].split(

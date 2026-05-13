@@ -2017,9 +2017,20 @@ clean against CPU/current GPU baselines. The final no-mixing host refresh is
 deliberately retained for large no-Coulomb because a D2D-only trial preserved
 bulk observables but broke canonical reporting.
 
-Remaining work is caching/reusing the tiny node-seed buffers instead of
-reallocating temporary seed buffers, designing a canonical/reporting-safe final
-no-mixing device handoff for large D1S no-Coulomb, classifying the small
+HFB-444 resolves the first safe part of that final boundary. The promoted
+large D1S no-Coulomb final no-mixing path now copies `d_brout` to `d_brin` on
+device, then refreshes host `brin` directly for the existing CPU
+canonical/reporting consumer. The old `D2H:gamdel.brout_no_mixing` label is
+gone in Zr100/Sn120 and replaced by `D2H:gamdel.brin_final_canonical`; the byte
+count is intentionally unchanged because CPU canonical output still needs host
+`brin`. This preserves the canonical sums that the rejected D2D-only trial
+zeroed: Zr100 matches CPU canonical `Sum e_v*V^2` to `2.196e-08`, Sn120 to
+`6.830e-09`, with strict rows `46/46` and `94/94`. HFB-444 also caches the
+temporary compact HO node-seed buffers in CUDA to avoid repeated seed
+allocation/free churn.
+
+Remaining work is full device publication of the final canonical/reporting
+consumer if the last final D2H must be eliminated, classifying the small
 `expect.coulomb.reductions` scalar D2H owner, deciding whether the Cr50 T=3.0
 `29/30` row boundary is an acceptable strict policy match or still needs
 producer-level repair, repairing the zero-temperature small no-Coulomb

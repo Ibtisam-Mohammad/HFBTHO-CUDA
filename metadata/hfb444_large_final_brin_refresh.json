@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-444",
+  "title": "Make large-D1S final no-mixing host refresh canonical-specific",
+  "created_utc": "2026-05-13T22:05:00Z",
+  "classification": "accepted_large_d1s_final_reporting_owner_cleanup",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "For promoted large even-even D1S no-Coulomb no-mixing finalization, copy device brout to device brin, then refresh host brin directly for the CPU canonical/reporting pass. Host brout is no longer made the final owner on this path."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Cache the compact HO node-seed temporary device arrays used by gpu_seed_pack_geometry_ho_from_nodes, avoiding repeated cudaMalloc/cudaFree churn for the Gauss-node and basis-quantum-number seed inputs."
+    }
+  ],
+  "physics_rationale": "HFB-443 showed that a pure D2D final brin=brout handoff was not publishable because resu() calls hfbdiag(..., icanon=1), and that canonical CPU path reads host brin. HFB-444 keeps the device handoff authoritative but performs the minimal host-brin refresh required by the existing canonical/output contract. This preserves the nonzero canonical Sum e_v*V^2 report while narrowing the final CPU boundary from host brout ownership to canonical/reporting host brin refresh.",
+  "accepted_scope": {
+    "force": "D1S",
+    "basis": "n00 > 12",
+    "coulomb": "icou == 0 and not Coulomb-Gaussian",
+    "temperature": "zero temperature",
+    "runtime": "scratch/no WEL restart, no blocking, no constraints, no projection/PNP/AMP",
+    "required_runtime_state": [
+      "gogny_fields_device_authoritative",
+      "gogny_large_gpu_field_runtime_is_active",
+      "hfbdiag_gpu large enabled"
+    ]
+  },
+  "not_claimed": [
+    "This does not remove the final 2.1-2.2 MiB D2H required by the current CPU canonical/reporting implementation.",
+    "This does not broaden the large-D1S envelope beyond the existing promoted no-Coulomb even-even zero-temperature path.",
+    "This does not repair small-D1S no-Coulomb row-tail behavior or Coulomb-Gaussian row policy."
+  ],
+  "validation": {
+    "build": {
+      "command": "make USE_GPU=1 hfbtho_gpu -B",
+      "status": "passed",
+      "notes": "Only known CUDA unused-variable warnings."
+    },
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "status": "passed",
+        "tests": 58
+      },
+      {
+        "command": "python3 tools/test_gogny_default_path_regression.py",
+        "status": "passed",
+        "tests": 9
+      },
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "status": "passed",
+        "tests": 9
+      },
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      }
+    ],
+    "smoke_cr50_icou2": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case cr50_d1s_n08_icou_p2 --profile stable-core --output-root audit_runs/hfb444_smoke_cr50_icou_p2_20260513T215141Z --sample-interval 1 --timeout-sec 600",
+      "status": "solver-clean, strict-row clean",
+      "rows": "26/26",
+      "elapsed_sec": 5.8,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.009,
+      "d2h_mib": 0.001
+    },
+    "zr100_stable_core": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stable-core --output-root audit_runs/hfb444_zr100_final_brin_refresh_20260513T215141Z --sample-interval 2 --timeout-sec 1800",
+      "summary": "audit_runs/hfb444_zr100_final_brin_refresh_20260513T215141Z/suite_summary.tsv",
+      "status": "solver-clean, strict-row clean, CPU-observable clean",
+      "rows": "46/46",
+      "energy": -1096.280225,
+      "energy_diff_vs_cpu": -9.99999883788e-07,
+      "elapsed_sec": 204.9,
+      "gpu_shape": "sustained",
+      "active_pct": 100.0,
+      "active10_pct": 95.7,
+      "mean_util_pct": 90.3,
+      "max_memory_mib": 5010,
+      "h2d_mib": 0.053,
+      "d2h_mib": 2.276,
+      "observable_max_diff_vs_cpu": 1.0e-06,
+      "canonical_sum_diff_vs_cpu": 2.196e-08,
+      "observable_max_diff_vs_hfb443_gpu": 1.632e-08,
+      "removed_transfer_labels": [
+        "gamdel.brout_no_mixing"
+      ],
+      "replacement_transfer_labels": [
+        "D2H:gamdel.brin_final_canonical:2.154 MiB/1x"
+      ],
+      "remaining_transfer_labels": [
+        "D2H:hfbdiag.alast_last_bound_metadata:0.122 MiB/9x",
+        "H2D:state.pack_geometry_ho_nodes_seed:0.022 MiB/1x"
+      ]
+    },
+    "sn120_stable_core": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case sn120_n20_gogny_data --profile stable-core --output-root audit_runs/hfb444_sn120_final_brin_refresh_20260513T215141Z --sample-interval 2 --timeout-sec 1800",
+      "summary": "audit_runs/hfb444_sn120_final_brin_refresh_20260513T215141Z/suite_summary.tsv",
+      "status": "solver-clean, strict-row clean, CPU-observable clean",
+      "rows": "94/94",
+      "energy": -1385.166935,
+      "energy_diff_vs_cpu": -1.99999999495e-06,
+      "elapsed_sec": 372.1,
+      "gpu_shape": "sustained",
+      "active_pct": 100.0,
+      "active10_pct": 97.6,
+      "mean_util_pct": 93.9,
+      "max_memory_mib": 5011,
+      "h2d_mib": 0.053,
+      "d2h_mib": 3.132,
+      "observable_max_diff_vs_cpu": 2.0e-06,
+      "canonical_sum_diff_vs_cpu": 6.830e-09,
+      "observable_max_diff_vs_hfb443_gpu": 2.059e-06,
+      "removed_transfer_labels": [
+        "gamdel.brout_no_mixing"
+      ],
+      "replacement_transfer_labels": [
+        "D2H:gamdel.brin_final_canonical:2.198 MiB/1x"
+      ],
+      "remaining_transfer_labels": [
+        "D2H:hfbdiag.alast_last_bound_metadata:0.933 MiB/69x",
+        "H2D:state.pack_geometry_ho_nodes_seed:0.022 MiB/1x"
+      ]
+    },
+    "fatal_marker_scan": {
+      "command": "rg -n \"CUDA error|CUDA Error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" audit_runs/hfb444_smoke_cr50_icou_p2_20260513T215141Z audit_runs/hfb444_zr100_final_brin_refresh_20260513T215141Z audit_runs/hfb444_sn120_final_brin_refresh_20260513T215141Z -S",
+      "status": "clean"
+    }
+  },
+  "decision": "Accept as a canonical-safe final owner cleanup and small startup allocation cleanup. The final D2H byte count remains because CPU canonical reporting still requires host brin, but the code no longer misclassifies the final large-D1S output boundary as host brout ownership.",
+  "next_steps": [
+    "If full final D2H removal is still desired, port the final canonical hfbdiag/resu reporting consumer or publish canonical arrays from device with matching CPU output.",
+    "Target the repeated large-D1S hfbdiag.alast_last_bound_metadata bridge only if a faster device selector beats the compact host nth_element path in serialized Zr100/Sn120.",
+    "Continue the small-D1S no-Coulomb and Coulomb-Gaussian row-tail source-owner investigations."
+  ]
+}

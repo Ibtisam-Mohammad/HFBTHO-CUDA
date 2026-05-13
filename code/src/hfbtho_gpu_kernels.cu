@@ -67,6 +67,12 @@ static double* d_vector_points_values_cached = NULL;
 static int vector_points_capacity_cached = 0;
 static double* d_broyden_feedback_snapshot_cached = NULL;
 static int broyden_feedback_snapshot_capacity_cached = 0;
+static double *d_seed_xh_cached = NULL, *d_seed_wh_cached = NULL;
+static double *d_seed_xl_cached = NULL, *d_seed_wl_cached = NULL;
+static int *d_seed_nz_cached = NULL, *d_seed_nr_cached = NULL, *d_seed_nl_cached = NULL;
+static size_t seed_h_capacity_cached = 0, seed_l_capacity_cached = 0, seed_ntx_capacity_cached = 0;
+static void free_seed_geometry_cache();
+static bool ensure_seed_geometry_cache(int ngh, int ngl, int ntx);
 void gpu_hfbdiag_scratch_finalize();
 void gpu_reductions_scratch_finalize();
 void gpu_gogny_kernel_scratch_finalize();
@@ -107,6 +113,7 @@ void gpu_solver_finalize() {
         cudaFree(d_info_cached);
         d_info_cached = NULL;
     }
+    free_seed_geometry_cache();
 }
 
 // ----------------------------------------------------------------------
@@ -184,6 +191,70 @@ static void free_broyden_feedback_snapshot_cache() {
         d_broyden_feedback_snapshot_cached = NULL;
     }
     broyden_feedback_snapshot_capacity_cached = 0;
+}
+
+static void free_seed_geometry_cache() {
+    if (d_seed_xh_cached != NULL) { cudaFree(d_seed_xh_cached); d_seed_xh_cached = NULL; }
+    if (d_seed_wh_cached != NULL) { cudaFree(d_seed_wh_cached); d_seed_wh_cached = NULL; }
+    if (d_seed_xl_cached != NULL) { cudaFree(d_seed_xl_cached); d_seed_xl_cached = NULL; }
+    if (d_seed_wl_cached != NULL) { cudaFree(d_seed_wl_cached); d_seed_wl_cached = NULL; }
+    if (d_seed_nz_cached != NULL) { cudaFree(d_seed_nz_cached); d_seed_nz_cached = NULL; }
+    if (d_seed_nr_cached != NULL) { cudaFree(d_seed_nr_cached); d_seed_nr_cached = NULL; }
+    if (d_seed_nl_cached != NULL) { cudaFree(d_seed_nl_cached); d_seed_nl_cached = NULL; }
+    seed_h_capacity_cached = 0;
+    seed_l_capacity_cached = 0;
+    seed_ntx_capacity_cached = 0;
+}
+
+static bool ensure_seed_geometry_cache(int ngh, int ngl, int ntx) {
+    const size_t h_count = (size_t)ngh;
+    const size_t l_count = (size_t)ngl;
+    const size_t ntx_count = (size_t)ntx;
+
+    if (seed_h_capacity_cached < h_count || d_seed_xh_cached == NULL || d_seed_wh_cached == NULL) {
+        if (d_seed_xh_cached != NULL) cudaFree(d_seed_xh_cached);
+        if (d_seed_wh_cached != NULL) cudaFree(d_seed_wh_cached);
+        d_seed_xh_cached = NULL;
+        d_seed_wh_cached = NULL;
+        seed_h_capacity_cached = 0;
+        if (cudaMalloc((void**)&d_seed_xh_cached, h_count * sizeof(double)) != cudaSuccess ||
+            cudaMalloc((void**)&d_seed_wh_cached, h_count * sizeof(double)) != cudaSuccess) {
+            free_seed_geometry_cache();
+            return false;
+        }
+        seed_h_capacity_cached = h_count;
+    }
+    if (seed_l_capacity_cached < l_count || d_seed_xl_cached == NULL || d_seed_wl_cached == NULL) {
+        if (d_seed_xl_cached != NULL) cudaFree(d_seed_xl_cached);
+        if (d_seed_wl_cached != NULL) cudaFree(d_seed_wl_cached);
+        d_seed_xl_cached = NULL;
+        d_seed_wl_cached = NULL;
+        seed_l_capacity_cached = 0;
+        if (cudaMalloc((void**)&d_seed_xl_cached, l_count * sizeof(double)) != cudaSuccess ||
+            cudaMalloc((void**)&d_seed_wl_cached, l_count * sizeof(double)) != cudaSuccess) {
+            free_seed_geometry_cache();
+            return false;
+        }
+        seed_l_capacity_cached = l_count;
+    }
+    if (seed_ntx_capacity_cached < ntx_count || d_seed_nz_cached == NULL ||
+        d_seed_nr_cached == NULL || d_seed_nl_cached == NULL) {
+        if (d_seed_nz_cached != NULL) cudaFree(d_seed_nz_cached);
+        if (d_seed_nr_cached != NULL) cudaFree(d_seed_nr_cached);
+        if (d_seed_nl_cached != NULL) cudaFree(d_seed_nl_cached);
+        d_seed_nz_cached = NULL;
+        d_seed_nr_cached = NULL;
+        d_seed_nl_cached = NULL;
+        seed_ntx_capacity_cached = 0;
+        if (cudaMalloc((void**)&d_seed_nz_cached, ntx_count * sizeof(int)) != cudaSuccess ||
+            cudaMalloc((void**)&d_seed_nr_cached, ntx_count * sizeof(int)) != cudaSuccess ||
+            cudaMalloc((void**)&d_seed_nl_cached, ntx_count * sizeof(int)) != cudaSuccess) {
+            free_seed_geometry_cache();
+            return false;
+        }
+        seed_ntx_capacity_cached = ntx_count;
+    }
+    return true;
 }
 
 __global__ void k_gather_vector_points(const double* d_ptr, const int* d_indices0,
@@ -1190,44 +1261,32 @@ void gpu_seed_pack_geometry_ho_from_nodes(int ngh, int ngl, int ntx,
         return;
     }
 
-    double *d_xh = NULL, *d_wh = NULL, *d_xl = NULL, *d_wl = NULL;
-    int *d_nz = NULL, *d_nr = NULL, *d_nl = NULL;
     size_t bytes_h = (size_t)ngh * sizeof(double);
     size_t bytes_l = (size_t)ngl * sizeof(double);
     size_t bytes_ntx_i = (size_t)ntx * sizeof(int);
 
-    CHECK_CUDA(cudaMalloc((void**)&d_xh, bytes_h));
-    CHECK_CUDA(cudaMalloc((void**)&d_wh, bytes_h));
-    CHECK_CUDA(cudaMalloc((void**)&d_xl, bytes_l));
-    CHECK_CUDA(cudaMalloc((void**)&d_wl, bytes_l));
-    CHECK_CUDA(cudaMalloc((void**)&d_nz, bytes_ntx_i));
-    CHECK_CUDA(cudaMalloc((void**)&d_nr, bytes_ntx_i));
-    CHECK_CUDA(cudaMalloc((void**)&d_nl, bytes_ntx_i));
+    if (!ensure_seed_geometry_cache(ngh, ngl, ntx)) {
+        printf("[GPU_PACK_GEOMETRY_HO_NODES_SEED_ERROR] scratch allocation failed ngh=%d ngl=%d ntx=%d\n", ngh, ngl, ntx);
+        return;
+    }
 
-    CHECK_CUDA(cudaMemcpy(d_xh, h_xh, bytes_h, cudaMemcpyHostToDevice));
-    CHECK_CUDA(cudaMemcpy(d_wh, h_wh, bytes_h, cudaMemcpyHostToDevice));
-    CHECK_CUDA(cudaMemcpy(d_xl, h_xl, bytes_l, cudaMemcpyHostToDevice));
-    CHECK_CUDA(cudaMemcpy(d_wl, h_wl, bytes_l, cudaMemcpyHostToDevice));
-    CHECK_CUDA(cudaMemcpy(d_nz, h_nz, bytes_ntx_i, cudaMemcpyHostToDevice));
-    CHECK_CUDA(cudaMemcpy(d_nr, h_nr, bytes_ntx_i, cudaMemcpyHostToDevice));
-    CHECK_CUDA(cudaMemcpy(d_nl, h_nl, bytes_ntx_i, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_seed_xh_cached, h_xh, bytes_h, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_seed_wh_cached, h_wh, bytes_h, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_seed_xl_cached, h_xl, bytes_l, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_seed_wl_cached, h_wl, bytes_l, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_seed_nz_cached, h_nz, bytes_ntx_i, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_seed_nr_cached, h_nr, bytes_ntx_i, cudaMemcpyHostToDevice));
+    CHECK_CUDA(cudaMemcpy(d_seed_nl_cached, h_nl, bytes_ntx_i, cudaMemcpyHostToDevice));
 
     int total = ntx * ngh * ngl;
     int threads = 256;
     int blocks = (total + threads - 1) / threads;
     k_seed_pack_geometry_ho_from_nodes<<<blocks, threads>>>(ngh, ngl, ntx, bz, bp,
-                                                            d_xh, d_wh, d_xl, d_wl,
-                                                            d_nz, d_nr, d_nl,
+                                                            d_seed_xh_cached, d_seed_wh_cached,
+                                                            d_seed_xl_cached, d_seed_wl_cached,
+                                                            d_seed_nz_cached, d_seed_nr_cached, d_seed_nl_cached,
                                                             d_QHLA, d_FI2D, d_FI1Z, d_FI1R, d_y);
     CHECK_CUDA(cudaGetLastError());
-
-    CHECK_CUDA(cudaFree(d_xh));
-    CHECK_CUDA(cudaFree(d_wh));
-    CHECK_CUDA(cudaFree(d_xl));
-    CHECK_CUDA(cudaFree(d_wl));
-    CHECK_CUDA(cudaFree(d_nz));
-    CHECK_CUDA(cudaFree(d_nr));
-    CHECK_CUDA(cudaFree(d_nl));
 }
 
 __global__ void k_zero_density_family(int n, double* d_ro, double* d_tau,
