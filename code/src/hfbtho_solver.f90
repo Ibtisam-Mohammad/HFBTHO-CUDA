@@ -7766,9 +7766,11 @@ Contains
     If(thermal_rkak_device_build_enabled_local .And. (.Not. use_device_hfb_build)) Then
        If(it == 1) Then
           If(Allocated(thermal_rkak_ft_snapshot)) Then
-             Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, thermal_rkak_ft_snapshot, 'thermal_rkak')
+             Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, thermal_rkak_ft_snapshot, &
+                  'thermal_rkak', reuse_structure=.True.)
           Else
-             Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, 'thermal_rkak')
+             Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, &
+                  'thermal_rkak', reuse_structure=.True.)
           End If
           d_RVqp_shadow = d_RVqpN_persist
           d_RUqp_shadow = d_RUqpN_persist
@@ -7777,9 +7779,11 @@ Contains
           d_fT_shadow = d_fn_T_persist
        Else
           If(Allocated(thermal_rkak_ft_snapshot)) Then
-             Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, thermal_rkak_ft_snapshot, 'thermal_rkak')
+             Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, thermal_rkak_ft_snapshot, &
+                  'thermal_rkak', reuse_structure=.True.)
           Else
-             Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, 'thermal_rkak')
+             Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, &
+                  'thermal_rkak', reuse_structure=.True.)
           End If
           d_RVqp_shadow = d_RVqpP_persist
           d_RUqp_shadow = d_RUqpP_persist

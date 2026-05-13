@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-407",
-  "updated_utc": "2026-05-13T15:31:00Z",
+  "latest_issue": "HFB-408",
+  "updated_utc": "2026-05-13T15:38:46Z",
   "latest_hfb405_evidence": {
     "metadata": "metadata/hfb405_density_sum_cache.json",
     "classification": "HFB-405 caches density-sum scratch and removes redundant synchronization from gpu_sum_density_columns.",
@@ -2112,5 +2112,14 @@
     "validation_result": "build 57.53s; policy 41/41; Cr50 T=1.5 row-clean with H2D/D2H 3.987/1.220 MiB versus HFB-406 default 11.274/1.221 MiB; Ca48 weak-pair row-clean with H2D/D2H 4.354/1.342 MiB; zero-temperature Cr50 icou=2 guard remains 26/26 with overall diff 7.478e-10.",
     "decision": "Accept as a default finite-temperature residency improvement inside the existing safe eligibility gate. It reduces repeated expect_fr rk/ak H2D, but it does not claim finite-temperature full residency or HFB-108 publication readiness.",
     "next_action": "Target gamdel brout CPU prefinite/mix and thermal QP input H2D to continue finite-temperature residency."
+  },
+  "latest_hfb408_evidence": {
+    "title": "Reuse thermal QP index structure during finite-temperature rk/ak device build",
+    "base_commit": "c5e2901393cc929e13361bd531a43c2a80d55d0e",
+    "metadata": "metadata/hfb408_thermal_structure_reuse.json",
+    "source_result": "gpu_state_sync_qp_host_to_device now accepts optional reuse_structure, and thermal_rkak callers set it so persistent Kpwi/Kqp metadata is uploaded only when the QP structure is not already resident; RVqp, RUqp, and fT still refresh every call.",
+    "validation_result": "build 57.55s; policy 42/42; Cr50 T=1.5 row-clean with H2D/D2H 3.914/1.220 MiB and overall diff 4.434e-12; Ca48 weak-pair row-clean with H2D/D2H 4.273/1.342 MiB and overall diff 2.615e-12; zero-temperature Cr50 icou=2 guard remains 26/26 with overall diff 8.620e-10. thermal_rkak.Kpwi/Kqp drop to 2 setup copies in both thermal cases.",
+    "decision": "Accept as a finite-temperature transfer-ownership cleanup. It removes repeated thermal QP structure H2D without changing physics arithmetic or publication gates, and it does not promote HFB-108.",
+    "next_action": "Target the remaining finite-temperature owners: gamdel.brout_cpu_prefinite, gamdel.brout_cpu_fallback_mix, and repeated thermal RVqp/RUqp/fT H2D."
   }
 }

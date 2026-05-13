@@ -371,6 +371,18 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             init_body,
         )
 
+    def test_thermal_rkak_full_qp_sync_reuses_structure_metadata(self) -> None:
+        state = (CODE / "hfbtho_gpu_state.f90").read_text(encoding="utf-8", errors="ignore")
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        sync_body = state.split("Subroutine gpu_state_sync_qp_host_to_device(", 1)[1].split(
+            "End Subroutine gpu_state_sync_qp_host_to_device", 1
+        )[0]
+        self.assertIn("Logical, Intent(In), Optional :: reuse_structure", sync_body)
+        self.assertIn("If (Present(reuse_structure)) keep_structure = reuse_structure", sync_body)
+        self.assertIn("upload_structure = (.Not. keep_structure) .Or. (.Not. qp_structure_ready(it))", sync_body)
+        self.assertIn("If (upload_structure) Then", sync_body)
+        self.assertIn("'thermal_rkak', reuse_structure=.True.", solver)
+
     def test_density_sum_reuses_scratch_and_avoids_explicit_sync(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         body = reductions.split("void gpu_sum_density_columns(", 1)[1].split(

@@ -761,17 +761,19 @@ Contains
   !----------------------------------------------------------------------------
   ! Synchronize host qp amplitudes/indices into persistent device buffers
   !----------------------------------------------------------------------------
-  Subroutine gpu_state_sync_qp_host_to_device(it, h_RVqp, h_RUqp, h_Kpwi, h_Kqp, h_fT, source_label)
+  Subroutine gpu_state_sync_qp_host_to_device(it, h_RVqp, h_RUqp, h_Kpwi, h_Kqp, h_fT, source_label, reuse_structure)
     Integer(ipr), Intent(In) :: it
     Real(pr), Intent(In) :: h_RVqp(:), h_RUqp(:)
     Integer(ipr), Intent(In) :: h_Kpwi(:), h_Kqp(:)
     Real(pr), Intent(In) :: h_fT(:)
     Character(Len=*), Intent(In), Optional :: source_label
+    Logical, Intent(In), Optional :: reuse_structure
 
     Integer(C_INT) :: c_nuv, c_nqp
     Integer(ipr) :: audit_t0
     Type(C_PTR) :: d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT
     Character(Len=64) :: label_base
+    Logical :: keep_structure, upload_structure
 
     If (it < 1 .Or. it > 2) Return
 
@@ -784,6 +786,9 @@ Contains
     Else
       label_base = 'qp_sync'
     End If
+    keep_structure = .False.
+    If (Present(reuse_structure)) keep_structure = reuse_structure
+    upload_structure = (.Not. keep_structure) .Or. (.Not. qp_structure_ready(it))
 
     If (it == 1) Then
       d_RVqp = d_RVqpN_persist
@@ -807,13 +812,15 @@ Contains
     Call gpu_copy_matrix_h2d(c_nuv, 1_C_INT, h_RUqp, d_RUqp)
     Call gpu_transfer_audit_end(Trim(label_base)//'.RUqp', 'H2D', Int(c_nuv, i8) * 8_i8, audit_t0)
 
-    Call gpu_transfer_audit_begin(audit_t0)
-    Call gpu_copy_integers_h2d(c_nqp, h_Kpwi, d_Kpwi)
-    Call gpu_transfer_audit_end(Trim(label_base)//'.Kpwi', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
+    If (upload_structure) Then
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_copy_integers_h2d(c_nqp, h_Kpwi, d_Kpwi)
+      Call gpu_transfer_audit_end(Trim(label_base)//'.Kpwi', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
 
-    Call gpu_transfer_audit_begin(audit_t0)
-    Call gpu_copy_integers_h2d(c_nqp, h_Kqp, d_Kqp)
-    Call gpu_transfer_audit_end(Trim(label_base)//'.Kqp', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_copy_integers_h2d(c_nqp, h_Kqp, d_Kqp)
+      Call gpu_transfer_audit_end(Trim(label_base)//'.Kqp', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
+    End If
 
     Call gpu_transfer_audit_begin(audit_t0)
     Call gpu_copy_matrix_h2d(c_nqp, 1_C_INT, h_fT, d_fT)

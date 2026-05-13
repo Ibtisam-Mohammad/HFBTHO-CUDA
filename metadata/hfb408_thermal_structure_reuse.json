@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-408",
+  "created_utc": "2026-05-13T15:38:46Z",
+  "classification": "Reuse resident thermal quasiparticle index structure during finite-temperature rk/ak device builds.",
+  "source_changes": [
+    "code/src/hfbtho_gpu_state.f90: gpu_state_sync_qp_host_to_device accepts optional reuse_structure and skips Kpwi/Kqp H2D when persistent QP structure is already ready.",
+    "code/src/hfbtho_solver.f90: finite-temperature thermal_rkak sync calls request reuse_structure=.True. while still refreshing RVqp, RUqp, and fT.",
+    "tools/test_gogny_solver_env_policy.py: policy coverage asserts the optional structure reuse gate and thermal caller wiring."
+  ],
+  "physics_scope": {
+    "changed": "Transfer ownership for repeated finite-temperature QP index metadata only.",
+    "unchanged": [
+      "Gogny force constants",
+      "finite-range expectation arithmetic",
+      "thermal occupation values",
+      "densities and fields",
+      "Broyden state",
+      "Coulomb policy",
+      "stop and row policy",
+      "final observables"
+    ],
+    "publication_status": "Does not promote HFB-108; Cr50 D1S no-Coulomb strict row/tail source-authority remains blocked."
+  },
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "elapsed_wall_seconds": 57.55,
+    "max_rss_kb": 615972,
+    "exit_status": 0,
+    "sha256": "8c386f1bc69ced49e5fe0cfd2e2b42b337730fb1ff724dcfd0d6a1ce6f6c485d",
+    "known_warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "checks": {
+    "git_diff_check": "pass",
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "tests": 42,
+      "status": "pass"
+    }
+  },
+  "validations": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "reference": "audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny",
+      "output": "audit_runs/hfb408_thermal_structure_reuse_cr50_temp_t15_20260513",
+      "elapsed_solver_seconds": 4.1,
+      "rows": "31/31",
+      "energy": -538.912328,
+      "energy_diff_vs_cpu": 0.0,
+      "overall_max_abs_diff_vs_cpu": 4.434e-12,
+      "gpu_usage": "bursty",
+      "h2d_mib": 3.914,
+      "d2h_mib": 1.220,
+      "fatal_scan": "clean",
+      "transfer_result": "thermal_rkak.Kpwi and thermal_rkak.Kqp reduced to 2 setup copies each; previous HFB-407 evidence showed 60 copies each."
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "mode": "gpu-audit",
+      "reference": "audit_runs/hfb196_ca48_weakpair_cpu_rebuilt_20260505/cpu-gogny",
+      "output": "audit_runs/hfb408_thermal_structure_reuse_ca48_weakpair_20260513",
+      "elapsed_solver_seconds": 4.4,
+      "rows": "34/34",
+      "energy": -495.609384,
+      "energy_diff_vs_cpu": 0.0,
+      "overall_max_abs_diff_vs_cpu": 2.615e-12,
+      "gpu_usage": "bursty",
+      "h2d_mib": 4.273,
+      "d2h_mib": 1.342,
+      "fatal_scan": "clean",
+      "transfer_result": "thermal_rkak.Kpwi and thermal_rkak.Kqp reduced to 2 setup copies each; previous HFB-407 evidence showed 66 copies each."
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "profile": "stable-core",
+      "mode": "gpu-audit",
+      "reference": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "output": "audit_runs/hfb408_thermal_structure_reuse_cr50_icou_p2_20260513",
+      "elapsed_solver_seconds": 6.6,
+      "rows": "26/26",
+      "energy": -441.141157,
+      "energy_diff_vs_cpu": 0.0,
+      "overall_max_abs_diff_vs_cpu": 8.620e-10,
+      "gpu_usage": "sustained",
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049,
+      "fatal_scan": "clean"
+    }
+  ],
+  "remaining_transfer_owners": [
+    "gamdel.brout_cpu_prefinite H2D",
+    "gamdel.brout_cpu_fallback_mix D2H",
+    "thermal_rkak.RVqp H2D",
+    "thermal_rkak.RUqp H2D",
+    "thermal_rkak.fT H2D"
+  ]
+}
