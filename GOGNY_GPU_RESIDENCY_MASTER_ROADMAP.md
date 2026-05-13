@@ -129,7 +129,10 @@ residual delta in that probe is `2.607e-08` at iteration `36`, lane `1`
 (`CPU=-1.088e-08`, `GPU=+1.518e-08`). HFB-393 then removes the remaining
 per-call `cudaMalloc/cudaFree` synchronization from that diagnostic gather by
 caching its small device scratch buffers and freeing them through the existing
-GPU solver finalizer. This is diagnostic residency progress, not a row repair.
+GPU solver finalizer. HFB-394 moves the HFB-350 brin-seed handoff trace onto the
+same selected-point/cached-gather path, so post-Broyden brin publication and
+next-iteration pre-HFBdiag brin consumption can be checked without selected-lane
+window D2H. This is diagnostic residency progress, not a row repair.
 
 Immediate next issue:
 
@@ -177,6 +180,7 @@ publication claim.
 - [x] HFB-352 through HFB-389: trace the residual producer/Broyden-history chain and reject stop policy, Broyden fallback, single-entry `rk/ak`, deterministic phase-2 replacement, same-input phase-2 output order, pre-HFB-379 non-leading column mismatch evidence, corrected `idx=1/1334` active source columns, cuBLAS max-selector behavior, DSYTRF-only factorization, history-slot provenance mismatch, gamma summation wiring, beta inversion alone, selected `df` dot-product provenance, normalization, and unqualified local Broyden scalar toggles as sufficient repairs.
 - [x] HFB-392: lower HFB-349 diagnostic D2H by replacing selected-window device copies with selected-point gather copies.
 - [x] HFB-393: cache HFB-349 selected-point gather scratch buffers to avoid per-trace cudaMalloc/cudaFree synchronization.
+- [x] HFB-394: move HFB-350 brin-seed handoff tracing to the selected-point gather path.
 - [ ] Trace active-lane producer/seed feedback for lanes `1`, `1334`, and `1661` across end-iteration `37` and start-iteration `38`.
 - [ ] Repair the first real residual-producer/seed feedback owner or formally keep `icou=-4` out of publication scope.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.

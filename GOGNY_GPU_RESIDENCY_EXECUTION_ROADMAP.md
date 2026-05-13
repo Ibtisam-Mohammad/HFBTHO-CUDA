@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 14:02 UTC
+Last updated: 2026-05-13 14:08 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-393 working tree after `02ccd2c`
+Current commit: HFB-394 working tree after `89a0c73`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -718,6 +718,16 @@ The run is solver-clean, sustained, low-transfer (`18.7 s`, `64/45` rows,
 `cudaMalloc/cudaFree` synchronization; it does not change production physics or
 strict-row status.
 
+HFB-394 moves the HFB-350 brin-seed handoff trace onto the same selected-point
+gather path. The post-Broyden seed and next-iteration pre-HFBdiag consumption
+now avoid selected-window D2H while preserving the brin-only semantics. A fresh
+GPU build passed in `57.50 s`, policy tests pass, and a combined HFB-349/HFB-350
+Cr50 D1S `icou=-4` run emits `30` HFB-349 and `20` HFB-350 records on both CPU
+and GPU. GPU remains solver-clean, sustained, low-transfer (`18.2 s`, `58/45`
+rows, `0.158/0.049 MiB`). The handoff is coherent within the GPU run, while
+CPU/GPU selected brin seeds still differ at up to `2.214e-08` in the traced
+window. This sharpens active-feedback evidence; it does not repair strict rows.
+
 Immediate next milestone:
 
 - HFB-392 keeps the next target on compact active-lane producer/seed feedback,
@@ -929,6 +939,8 @@ Immediate next milestone:
   gathers for lower-perturbation active-lane diagnostics.
 - [x] HFB-393: cache HFB-349 selected-point gather scratch buffers to remove
   per-trace allocation/free synchronization.
+- [x] HFB-394: move HFB-350 brin-seed handoff tracing from selected-window D2H
+  to selected-point gather D2H.
 - [ ] Trace active-lane producer/seed feedback with selected-point/scalar
   telemetry over the earliest common split window, including dynamic max lanes.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`

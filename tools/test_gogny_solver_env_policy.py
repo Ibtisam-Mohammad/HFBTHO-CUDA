@@ -273,7 +273,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("iter_pre_hfbdiag_brin", solver)
         self.assertIn("cpu_broyden_h2d_post_brin_seed", solver)
         self.assertIn("transforms d_brout into residual workspace", solver)
-        self.assertIn("gpu_get_vector_segment_d2h(Int(lo_idx - 1", solver)
+        self.assertIn("gpu_get_vector_points_d2h", solver)
         self.assertIn("1661", solver)
         self.assertIn("Do iw=lout,lfile", hfb350_report)
         self.assertIn("Call Flush(lout)", hfb350_report)

@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-394",
+  "updated_utc": "2026-05-13T14:08:00Z",
+  "classification": "lower-perturbation-brin-seed-feedback-trace",
+  "question": "Can the HFB-350 post-Broyden brin seed and next-iteration consumption trace use the same selected-point gather path as HFB-349, rather than copying a contiguous selected-lane window?",
+  "answer": "Yes. HFB-350 now uses gpu_get_vector_points_d2h for device brin seed stages. This keeps the brin-only trace scientifically focused on the seed handoff while avoiding the previous contiguous selected-lane window copy.",
+  "source_change": {
+    "status": "accepted-diagnostic-residency-improvement",
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "tools/test_gogny_solver_env_policy.py"
+    ],
+    "summary": "hfb350_brin_seed_trace_device now builds selected 0-based offsets and calls gpu_get_vector_points_d2h, matching the HFB-349 selected-point/cached-gather approach. The diagnostic still deliberately avoids d_brout after Broyden because GPU Broyden transforms d_brout into residual workspace."
+  },
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "wall_sec": 57.50,
+    "user_sec": 51.49,
+    "system_sec": 2.67,
+    "max_rss_kb": 619552,
+    "status": "pass",
+    "warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "static_validation": {
+    "git_diff_check": "pass",
+    "solver_env_policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "pass",
+      "tests": 27
+    }
+  },
+  "runtime_validation": {
+    "combined_hfb349_hfb350_trace": {
+      "cpu_command": "env HFBTHO_HFB349_BROUT_BRIN_TRACE=1 HFBTHO_HFB349_BROUT_BRIN_TRACE_START=35 HFBTHO_HFB349_BROUT_BRIN_TRACE_END=36 HFBTHO_HFB350_BRIN_SEED_TRACE=1 HFBTHO_HFB350_BRIN_SEED_TRACE_START=35 HFBTHO_HFB350_BRIN_SEED_TRACE_END=36 python tools/gpu_serial_run.py --name hfb394-hfb349-hfb350-cpu-cr50-icoum4-i35-i36 -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode cpu-gogny --output-root audit_runs/hfb394_hfb349_hfb350_cpu_cr50_icoum4_i35_i36_20260513 --timeout-sec 600 --sample-interval 1",
+      "gpu_command": "env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 HFBTHO_HFB314_TIMING_PROFILE=1 HFBTHO_HFB349_BROUT_BRIN_TRACE=1 HFBTHO_HFB349_BROUT_BRIN_TRACE_START=35 HFBTHO_HFB349_BROUT_BRIN_TRACE_END=36 HFBTHO_HFB350_BRIN_SEED_TRACE=1 HFBTHO_HFB350_BRIN_SEED_TRACE_START=35 HFBTHO_HFB350_BRIN_SEED_TRACE_END=36 python tools/gpu_serial_run.py --name hfb394-hfb349-hfb350-gpu-cr50-icoum4-i35-i36 -- python tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --exe code/src/hfbtho_gpu --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb394_hfb349_hfb350_cpu_cr50_icoum4_i35_i36_20260513/cpu-gogny --output-root audit_runs/hfb394_hfb349_hfb350_gpu_cr50_icoum4_i35_i36_20260513 --timeout-sec 600 --sample-interval 1",
+      "cpu": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 5.4,
+        "energy": -441.183151,
+        "rows": "45/0",
+        "transfer_h2d_mib": 0.0,
+        "transfer_d2h_mib": 0.0,
+        "hfb349_records": 30,
+        "hfb350_records": 20
+      },
+      "gpu": {
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 18.2,
+        "energy": -441.183150,
+        "rows": "58/45",
+        "row_status": 1,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 93.8,
+        "gpu_mean_util_pct": 59.9,
+        "gpu_max_util_pct": 77,
+        "gpu_mem_max_mib": 3579,
+        "transfer_h2d_mib": 0.158,
+        "transfer_d2h_mib": 0.049,
+        "hfb349_records": 30,
+        "hfb350_records": 20,
+        "top_transfers": [
+          "H2D gamdel.brout_cpu_fallback 42720 bytes / 1x",
+          "H2D gamdel.brin_cpu_mix 42720 bytes / 1x",
+          "D2H gamdel.brout_no_mixing 42720 bytes / 1x",
+          "D2H hfbdiag.alast_last_bound_metadata 7920 bytes / 6x"
+        ],
+        "fatal_marker_scan": "clean"
+      }
+    }
+  },
+  "physics_evidence": {
+    "selected_lanes": [
+      1,
+      328,
+      1096,
+      1334,
+      1661
+    ],
+    "handoff_check": "Within each run, the HFB-350 post-Broyden brin seed is the next iteration's pre-HFBdiag brin seed at the same selected lanes. On the GPU path, iteration-35 device_post_broyden_brin_seed matches iteration-36 iter_pre_hfbdiag_brin at the parsed precision.",
+    "cpu_gpu_seed_deltas": {
+      "iter35_pre_hfbdiag_max_abs_delta": 2.2143382238937193e-08,
+      "iter35_pre_hfbdiag_worst_lane": 328,
+      "iter36_post_broyden_max_abs_delta": 2.094677853392568e-08,
+      "iter36_post_broyden_worst_lane": 328
+    },
+    "interpretation": "The lower-perturbation HFB-350 path preserves the existing physics conclusion: the brin seed handoff is coherent inside each CPU/GPU run, but the CPU and GPU seed trajectories already differ at near-floor scale in the convergence tail. The next owner search must continue upstream into active-lane producer/feedback scalars, not a stale brin publication bridge."
+  },
+  "decision": {
+    "status": "accepted-diagnostic-residency-progress",
+    "promotion": "no-default-promotion",
+    "hfb108_impact": "still-blocked",
+    "next_required_step": "Use the selected-point HFB-349/HFB-350 transaction evidence to target the first active-lane producer/seed feedback scalar or field trajectory that creates the near-floor brin/residual seed split."
+  }
+}

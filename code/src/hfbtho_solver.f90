@@ -18758,16 +18758,16 @@ Contains
   !=======================================================================
   !> HFB-350 selected-lane trace for device-owned brin seed stages.
   !>
-  !> This copies only one compact selected-lane window from d_brin. Unlike
-  !> residual traces, it deliberately avoids interpreting d_brout after Broyden
-  !> because the GPU Broyden update transforms d_brout into residual workspace.
+  !> This copies only the selected d_brin points. Unlike residual traces, it
+  !> deliberately avoids interpreting d_brout after Broyden because the GPU
+  !> Broyden update transforms d_brout into residual workspace.
   !=======================================================================
   Subroutine hfb350_brin_seed_trace_device(iteration, stage, n, brin_ready_before, brin_h2d_sync, gpu_broyden_owner)
     Use HFBTHO_utilities, Only: pr, ipr, zero
     Use HFBTHO, Only : Main_State, brin
     Use HFBTHO_GPU_State, Only : gpu_state_brin_is_ready
 #if(USE_GPU==1)
-    Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
+    Use HFBTHO_GPU, Only : gpu_get_vector_points_d2h
     Use Iso_C_Binding, Only : C_Associated, C_Int
 #endif
 
@@ -18775,8 +18775,9 @@ Contains
     Character(*), Intent(In) :: stage
     Logical, Intent(In) :: brin_ready_before, brin_h2d_sync, gpu_broyden_owner
 
-    Integer(ipr) :: points(6), point_count, p, idx, lo_idx, hi_idx, window_n, local_idx
-    Real(pr), Allocatable :: device_brin_window(:)
+    Integer(ipr) :: points(6), point_count, p, idx
+    Integer(C_Int) :: point_offsets0(6)
+    Real(pr) :: device_brin_points(6)
     Real(pr) :: device_brin
     Logical :: device_brin_valid
 
@@ -18784,35 +18785,28 @@ Contains
     Call hfb350_brin_seed_trace_points(n, points, point_count)
     If(point_count <= 0) Return
 
-    lo_idx = points(1)
-    hi_idx = points(1)
-    Do p = 2, point_count
-       lo_idx = Min(lo_idx, points(p))
-       hi_idx = Max(hi_idx, points(p))
+    point_offsets0 = 0_C_Int
+    device_brin_points = zero
+    Do p = 1, point_count
+       point_offsets0(p) = Int(points(p) - 1, C_Int)
     End Do
-    window_n = hi_idx - lo_idx + 1
-    Allocate(device_brin_window(window_n))
-    device_brin_window = zero
     device_brin_valid = .False.
 
 #if(USE_GPU==1)
     If(C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()) Then
-       Call gpu_get_vector_segment_d2h(Int(lo_idx - 1, C_Int), Int(window_n, C_Int), &
-            Main_State%d_brin, device_brin_window)
+       Call gpu_get_vector_points_d2h(Int(point_count, C_Int), point_offsets0, &
+            Main_State%d_brin, device_brin_points)
        device_brin_valid = .True.
     End If
 #endif
 
     Do p = 1, point_count
        idx = points(p)
-       local_idx = idx - lo_idx + 1
        device_brin = zero
-       If(device_brin_valid) device_brin = device_brin_window(local_idx)
+       If(device_brin_valid) device_brin = device_brin_points(p)
        Call hfb350_brin_seed_trace_report(iteration, stage, 'device', n, idx, device_brin, brin(idx), &
             device_brin_valid, brin_ready_before, gpu_state_brin_is_ready(), brin_h2d_sync, gpu_broyden_owner)
     End Do
-
-    Deallocate(device_brin_window)
   End Subroutine hfb350_brin_seed_trace_device
   !=======================================================================
   !> Print one HFB-350 selected brin seed lane with packed-coordinate metadata.
@@ -19570,9 +19564,9 @@ Contains
   !=======================================================================
   !> HFB-349 selected-lane trace for device-owned brout/brin stages.
   !>
-  !> This copies one compact index window covering all selected lanes. That is
-  !> deliberately less perturbing than full-vector mirrors while avoiding many
-  !> scalar synchronization points.
+  !> This copies only the selected brout/brin points from device memory. That is
+  !> deliberately less perturbing than full-vector mirrors or selected-lane
+  !> windows while avoiding many scalar synchronization points.
   !=======================================================================
   Subroutine hfb349_brout_brin_trace_device(iteration, stage, n, device_brin_valid, field_device, brin_ready, &
        brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)

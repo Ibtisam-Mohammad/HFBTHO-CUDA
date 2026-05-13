@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-393",
-  "updated_utc": "2026-05-13T14:02:00Z",
+  "latest_issue": "HFB-394",
+  "updated_utc": "2026-05-13T14:08:00Z",
+  "latest_hfb394_evidence": {
+    "metadata": "metadata/hfb394_hfb350_selected_point_brin_seed.json",
+    "classification": "HFB-394 moves the HFB-350 brin seed handoff trace from a contiguous selected-lane device window to the selected-point/cached-gather path.",
+    "summary": "HFB-394 changes code/src/hfbtho_solver.f90 so hfb350_brin_seed_trace_device calls gpu_get_vector_points_d2h for only the selected brin seed lanes, matching the HFB-349/HFB-392 selected-point approach. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 57.50 s with only known CUDA unused-variable warnings, git diff --check passes, and python3 tools/test_gogny_solver_env_policy.py passes 27 tests. A combined HFB-349/HFB-350 Cr50 D1S icou=-4 trace emits 30 HFB349 and 20 HFB350 records on CPU and GPU. CPU is solver-clean at 45 rows, 5.4 s, energy -441.183151. GPU is solver-clean, sustained, low-transfer, and row-sensitive as expected (58/45 rows, 18.2 s, energy -441.183150, H2D/D2H 0.158/0.049 MiB, max GPU memory 3579 MiB). Fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean. The HFB-350 handoff remains coherent within each run: GPU iteration-35 post-Broyden brin seed is consumed as iteration-36 pre-HFBdiag brin at parsed precision. CPU/GPU seed trajectories still differ at near-floor scale, with max selected deltas about 2.214e-08 at iter35 pre-HFBdiag and 2.095e-08 at iter36 post-Broyden, both at lane 328. This is diagnostic residency progress and sharper active-feedback evidence, not a strict-row repair or HFB-108 promotion."
+  },
   "latest_hfb393_evidence": {
     "metadata": "metadata/hfb393_hfb349_gather_scratch_cache.json",
     "classification": "HFB-393 removes per-call cudaMalloc/cudaFree synchronization from the default-off HFB-349 selected-point gather by caching its small device scratch buffers.",
