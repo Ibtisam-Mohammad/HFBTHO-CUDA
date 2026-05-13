@@ -402,6 +402,19 @@ the finite-range direct-field output column is already much farther apart:
 inside finite-range `gamma_g_dir` contraction/output accumulation order or its
 immediate trajectory, not `rk/ak` column population.
 
+HFB-376 retests the existing deterministic phase-2 finite-range kernel under the
+new HFB-375 column checksum. A fresh GPU rebuild passed in `64.91 s` with
+executable sha256 `a8ba14a9fd37c141e2e3e658039c63829db443eb31770c522266e4d8fdbba979`.
+The run is solver-clean and final-observable clean to printed precision
+(`overall_max_abs_diff_vs_cpu=1.000e-06`, `finite_range_total` diff `0`) and still
+low-transfer (`0.239/0.049 MiB`), but it is much worse as a trajectory repair:
+`202/45` rows, `91.8 s` solver, and deterministic phase2 consumes
+`19.064 s/201x`. The column drift is not removed (`d_gamma_dir_wsum=+6.136595e-05`,
+`d_gamma_dir_sq=-5.383641e-05` at iteration `43`). Therefore do not promote or
+default-enable `HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2`; move upstream of
+phase-2 atomic order to the trajectory feeding `gamma_g_dir`, feedback/Broyden
+state, or a same-input CPU/GPU microcomparison.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
@@ -546,6 +559,8 @@ Immediate next milestone:
 - [x] HFB-375: trace compact source-column checksums and move the active owner to
   finite-range `gamma_g_dir` contraction/output accumulation or its immediate
   trajectory.
+- [x] HFB-376: reject deterministic phase-2 as a repair using HFB-375 column
+  checksums; do not default-enable `HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2`.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.

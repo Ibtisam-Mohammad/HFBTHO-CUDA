@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-375",
-  "updated_utc": "2026-05-13T11:05:23Z",
+  "latest_issue": "HFB-376",
+  "updated_utc": "2026-05-13T11:11:12Z",
+  "latest_hfb376_evidence": {
+    "metadata": "metadata/hfb376_phase2_deterministic_column_rejection.json",
+    "classification": "HFB-376 rejects the existing deterministic phase-2 finite-range kernel as a Cr50 D1S icou=-4 repair when judged with HFB-375 column checksums.",
+    "summary": "HFB-376 makes no source change and tests the existing HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2=1 switch together with HFBTHO_HFB375_GOGNY_SOURCE_COLUMN_TRACE. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 64.91 s with executable sha256 a8ba14a9fd37c141e2e3e658039c63829db443eb31770c522266e4d8fdbba979 and only known CUDA unused-variable warnings. The deterministic-phase2 GPU run is solver-clean and final-observable clean to printed precision (overall max abs diff 1.000e-06, total energy diff 1.000e-06, finite_range_total diff 0) and remains low-transfer (H2D/D2H 0.239/0.049 MiB), but it is strongly row-rejected and much slower (202/45, 91.8 s solver, 89.34 s wall). The top profile is dominated by hfbdiag and deterministic phase2 overhead: hfb314_iter_total_wall 89.642 s/201x, hfb314_hfbdiag_driver_wall 56.609 s/201x, hfb314_gamdel_gogny_total_wall 22.884 s/201x, hfb318_gogny_phase2_gamma_device 19.064 s/201x. HFB-375 column checksums still show substantial gamma_g_dir drift: gamma_dir_wsum reaches +6.136595e-05 and gamma_dir_sq reaches -5.383641e-05 at iteration 43. Therefore do not promote or default-enable deterministic phase2; the active repair target remains upstream of phase2 atomic order, in the trajectory feeding finite-range gamma_g_dir, Broyden/feedback state, or a same-input CPU/GPU microcomparison."
+  },
   "latest_hfb375_evidence": {
     "metadata": "metadata/hfb375_gogny_source_column_trace.json",
     "classification": "HFB-375 adds compact GPU source-column checksums and moves the Cr50 D1S icou=-4 tail owner past simple rk/ak source-column population into finite-range direct-field accumulation/output or its trajectory.",
