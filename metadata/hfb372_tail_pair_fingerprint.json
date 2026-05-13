@@ -1,0 +1,60 @@
+{
+  "issue": "HFB-372",
+  "title": "Tail Broyden pair fingerprint refinement for Cr50 D1S icou=-4",
+  "updated_utc": "2026-05-13T03:44:37Z",
+  "classification": "Diagnostic refinement only. HFB-372 extends the scalar-only HFB-371 fingerprint with max-lane brout_pre and brin_pre so the Cr50 D1S icou=-4 tail split can be classified without selected vector-window D2H.",
+  "source_changes": {
+    "code/src/hfbtho_solver.f90": [
+      "Adds hfb371_device_last_residual_pair(), which reads the existing GPU Broyden max residual pair record.",
+      "Extends [HFB371_BROYDEN_FINGERPRINT] with max_brout_pre and max_brin_pre for host and device Broyden paths.",
+      "No new production switch and no default behavior change."
+    ]
+  },
+  "build": {
+    "command": "make -C code/src gpu",
+    "elapsed_seconds": 59,
+    "status": "passed",
+    "executable_sha256": "9fb31c9cfdb0a2410cfff86911dff5f54bfc0fa5617a1bb62f96f50a7a25d3d0",
+    "warnings": "Known CUDA unused-variable warnings only."
+  },
+  "validation": {
+    "policy_tests": "python3 tools/test_gogny_solver_env_policy.py -> 27 tests OK",
+    "diff_check": "git diff --check -> OK",
+    "fatal_scan": "No fatal/CUDA/cuSOLVER/NaN/GPU_WARN/ERROR/Error matches in hfb373 run.log, stderr.log, or hfbtho.out roots.",
+    "observable_compare": "overall_max_abs_diff_vs_cpu=1.000e-06; total energy matches printed CPU/GPU value -441.183151."
+  },
+  "runs": {
+    "perturbing_hfb349_tail": {
+      "cpu_root": "audit_runs/hfb372_cpu_icoum4_hfb349_tail_20260513",
+      "gpu_root": "audit_runs/hfb372_gpu_icoum4_hfb336_hfb349_tail_20260513",
+      "cpu": "5.8 s, 45 rows, H2D/D2H 0.000/0.000 MiB",
+      "gpu": "31.3 s, 83/45 rows, H2D/D2H 0.191/0.049 MiB",
+      "decision": "Rejected as row-tail evidence because selected-window HFB-349 tracing strongly perturbs the trajectory."
+    },
+    "scalar_pair_tail": {
+      "cpu_root": "audit_runs/hfb373_cpu_icoum4_hfb371_pair_tail_20260513",
+      "gpu_root": "audit_runs/hfb373_gpu_icoum4_hfb336_hfb371_pair_tail_20260513",
+      "cpu": "5.4 s, 45 rows, H2D/D2H 0.000/0.000 MiB",
+      "gpu": "19.0 s, 58/45 rows, sustained, H2D/D2H 0.181/0.049 MiB",
+      "gpu_profile": "28.925245 s total profile; hfb314_iter_total_wall 17.513 s/57x; hfb314_hfbdiag_driver_wall 13.211 s/57x; hfb314_hfbdiag_solve_device 13.202 s/1010x"
+    }
+  },
+  "pair_trace_summary": [
+    {
+      "iterations": "37-39",
+      "observation": "The max lane can differ between CPU and GPU in repeated tail runs, so direct brout/brin subtraction across different max_idx values is not a repair proof."
+    },
+    {
+      "iterations": "40-43",
+      "observation": "When both CPU and GPU max_idx are lane 1, brin_pre deltas are larger than brout_pre deltas. Examples: iteration 40 d_brout=+1.765e-09 and d_brin=+1.840e-08; iteration 43 d_brout=+1.487e-08 and d_brin=+2.059e-08."
+    },
+    {
+      "interpretation": "The tail split is more consistent with Broyden brin/history state entering the max-lane residual than with an isolated brout/local-field producer error at the same lane, but the row-tail remains near-floor and run-sensitive."
+    }
+  ],
+  "decision": {
+    "promote_hfb336": false,
+    "reason": "The low-D2H path remains strict-row rejected and run-sensitive despite clean final observables.",
+    "next_target": "Add or reuse low-perturbation Broyden-history/state telemetry for the same-lane tail, especially lane 1 around iterations 38-43, before attempting a repair. Do not use HFB-349 selected-window tail runs as promotion evidence."
+  }
+}

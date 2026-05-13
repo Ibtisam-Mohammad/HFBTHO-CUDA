@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-371",
-  "updated_utc": "2026-05-13T03:36:12Z",
+  "latest_issue": "HFB-372",
+  "updated_utc": "2026-05-13T03:44:37Z",
+  "latest_hfb372_evidence": {
+    "metadata": "metadata/hfb372_tail_pair_fingerprint.json",
+    "classification": "HFB-372 extends the scalar-only HFB-371 trace with max-lane brout_pre/brin_pre and rejects selected-window HFB-349 tail tracing as too perturbing for Cr50 D1S icou=-4 promotion evidence. Same-lane tail evidence points more strongly at Broyden brin/history state than isolated brout production, but the HFB-336 path remains row-rejected and run-sensitive.",
+    "summary": "HFB-372 adds `hfb371_device_last_residual_pair()` and extends `[HFB371_BROYDEN_FINGERPRINT]` with max-lane `max_brout_pre` and `max_brin_pre` using the existing GPU Broyden residual-pair record; no new production switch or default behavior change is introduced. A fresh `make -C code/src gpu` rebuild passes in 59 s with executable sha256 9fb31c9cfdb0a2410cfff86911dff5f54bfc0fa5617a1bb62f96f50a7a25d3d0 and only known CUDA unused-variable warnings. Solver-env policy tests pass (27 tests), git diff --check passes, and hfb373 fatal/CUDA/cuSOLVER/NaN/GPU_WARN/ERROR scans are clean. The HFB-349 selected-window tail probe is rejected as evidence because it perturbs the HFB-336 path to 83/45 rows and 31.3 s. The enhanced scalar-pair tail probe remains final-observable clean (overall max diff 1.000e-06, total energy -441.183151) and low-transfer (H2D/D2H 0.181/0.049 MiB) but is still row-rejected and run-sensitive (58/45, 19.0 s). When CPU/GPU share max lane 1 in iterations 40-43, brin_pre deltas are larger than brout_pre deltas: iteration 40 d_brout=+1.765e-09 versus d_brin=+1.840e-08; iteration 43 d_brout=+1.487e-08 versus d_brin=+2.059e-08. Therefore the next target is low-perturbation Broyden-history/state telemetry for same-lane tail behavior, not selected-window HFB-349 evidence or a brout-only field/local-pack repair."
+  },
   "latest_hfb371_evidence": {
     "metadata": "metadata/hfb371_broyden_fingerprint_tail_trace.json",
     "classification": "HFB-371 adds default-off scalar-only Broyden fingerprint telemetry and uses it to reject early dynamic max-lane/Broyden scalar ownership through iteration 37 for the Cr50 D1S icou=-4 HFB-336 low-D2H path. The path remains low-transfer and final-observable clean but strict-row rejected.",

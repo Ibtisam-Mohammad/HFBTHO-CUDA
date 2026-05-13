@@ -325,6 +325,20 @@ Therefore early dynamic max-lane/Broyden scalar ownership is rejected; the next
 correctness target is the residual-vector producer/field-local-pack tail feeding
 lanes `1661`, `1334`, and `1` between iterations `37-40`.
 
+HFB-372 extends the HFB-371 scalar-only trace with max-lane `brout_pre` and
+`brin_pre` from the existing GPU Broyden residual-pair record, still without
+selected vector-window D2H. A fresh build passed in `59 s` with executable
+sha256 `9fb31c9cfdb0a2410cfff86911dff5f54bfc0fa5617a1bb62f96f50a7a25d3d0`.
+The selected-window HFB-349 tail run is rejected as evidence because it strongly
+perturbs the HFB-336 trajectory (`83/45`, `31.3 s`). The enhanced scalar-pair
+tail run remains final-observable clean and low-D2H (`0.181/0.049 MiB`) but
+row-rejected and run-sensitive (`58/45`). When CPU/GPU share the same max lane
+`1` in iterations `40-43`, `brin_pre` deltas are larger than `brout_pre` deltas
+(`iter40 d_brin=1.84e-08` versus `d_brout=1.77e-09`; `iter43 d_brin=2.06e-08`
+versus `d_brout=1.49e-08`). The next target is therefore low-perturbation
+Broyden-history/state telemetry for the same-lane tail, not selected-window
+HFB-349 promotion evidence.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
@@ -370,6 +384,10 @@ Immediate next milestone:
   dynamic max-lane/Broyden scalar ownership through iteration `37`. The first
   visible split is the convergence tail at iterations `38-40`; next trace/repair
   target is residual-vector producer input for lanes `1661`, `1334`, and `1`.
+- HFB-372 extends that scalar fingerprint with max-lane `brout_pre/brin_pre`.
+  Same-lane tail evidence points more strongly at Broyden `brin`/history state
+  than isolated `brout` production, but selected-window HFB-349 tail tracing is
+  too perturbing for promotion evidence.
 - Next target: split the remaining work into two non-conflicting slices:
   repeat-controlled fixed-point row-tail ownership for correctness, and removal
   of repeated hot-loop `densit.*` D2H mirrors for performance/residency without
