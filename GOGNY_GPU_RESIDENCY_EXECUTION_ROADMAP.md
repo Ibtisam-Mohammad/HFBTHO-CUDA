@@ -672,6 +672,23 @@ remains part of the feedback transaction. Therefore the next owner is the
 active-lane producer/seed feedback feeding `brout` and `brin` across
 end-iteration `37` and start-iteration `38`, not Broyden history algebra.
 
+HFB-390 adds a real Gogny force-constant residency fix. The old kernel launcher
+allocated cached device buffers for `W/B/H/M/V_coul`, but still uploaded them on
+every Gogny iteration. It also copied `W/B/H/M` over `n_g_all`, including
+inactive Coulomb slots that are not read through those arrays. The fixed cache
+stores host mirrors, copies finite-range `W/B/H/M` over `n_g`, and uploads again
+only if values change; `V_coul` remains cached separately. The build passed in
+`60.50 s` with executable sha256
+`6c426c28a582957b7951546c7e4e593a94cb9422d3339863c4d5a69386f3cddd`. A Cr50 D1S
+`icou=-4` GPU audit is solver-clean, sustained, and low-transfer (`38` rows,
+`10.9 s` solver, `0.158/0.049 MiB`). Fatal/error/CUDA/NaN/GPU_WARN scans are
+clean. Compared with the previous no-HFB389 control, total H2D falls from
+`198264` to `165752` bytes while D2H stays `50964` bytes. Per-label
+`gogny.force.*` uploads fall from `77` copies each to `1`: `W/B/H/M` move from
+`6776` bytes each to `16` bytes each, and `V_coul` moves from `5544` bytes to
+`72` bytes. This is a production residency/performance fix, not a Cr50
+near-floor correctness promotion.
+
 Immediate next milestone:
 
 - HFB-389 moves the next target to active-lane producer/seed feedback for lanes

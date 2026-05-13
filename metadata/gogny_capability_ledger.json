@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-389",
-  "updated_utc": "2026-05-13T14:35:00Z",
+  "latest_issue": "HFB-390",
+  "updated_utc": "2026-05-13T15:20:00Z",
+  "latest_hfb390_evidence": {
+    "metadata": "metadata/hfb390_gogny_force_cache_residency.json",
+    "classification": "HFB-390 converts the Gogny force-constant cache from a per-iteration upload path into a real resident cache, copying finite-range W/B/H/M and Coulomb Gaussian constants only when their host values change.",
+    "summary": "HFB-390 changes code/src/hfbtho_gpu_kernels.cu so the Gogny force cache stores host mirrors and skips H2D when constants are unchanged. It also copies W/B/H/M over n_g finite-range Gaussians rather than n_g_all, because Coulomb slots are not read through those arrays; V_coul remains cached separately. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 60.50 s with executable sha256 6c426c28a582957b7951546c7e4e593a94cb9422d3339863c4d5a69386f3cddd and only known CUDA unused-variable warnings. The Cr50 D1S icou=-4 GPU audit is solver-clean, sustained, low-transfer, and row-sensitive as before (38 rows, 10.9 s solver, H2D/D2H 0.158/0.049 MiB). Fatal/error/CUDA/NaN/GPU_WARN scans are clean. Compared with the previous no-HFB389 control, total audited H2D falls from 198264 to 165752 bytes while D2H stays 50964 bytes. Per-label gogny.force uploads fall from 77 copies each to one copy each: Wg/Bg/Hg/Mg move from 6776 bytes each to 16 bytes each, and V_coul moves from 5544 bytes to 72 bytes. This is a real residency/performance fix and not a physics promotion; HFB-108 remains blocked by near-floor residual trajectory behavior."
+  },
   "latest_hfb389_evidence": {
     "metadata": "metadata/hfb389_broyden_residual_producer_trace.json",
     "classification": "HFB-389 adds compact Broyden brout/brin/residual producer telemetry and shows the Cr50 D1S icou=-4 slot-2 divergence is already present in the pre-Broyden residual transaction, with iteration-38 residual location/orientation differing before Broyden history algebra.",

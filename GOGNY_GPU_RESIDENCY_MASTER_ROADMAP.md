@@ -97,6 +97,18 @@ iteration `38`, not history-slot indexing, gamma summation wiring,
 normalization magnitude, `vin`/`dv` save, or small-matrix inversion as the sole
 primary source.
 
+Performance/residency update:
+
+HFB-390 makes the Gogny force-constant cache genuinely resident. The previous
+launcher cache allocated device buffers but still uploaded `W/B/H/M/V_coul`
+every Gogny iteration and copied finite-range `W/B/H/M` over inactive Coulomb
+slots. The fixed launcher copies `W/B/H/M` over `n_g`, caches host mirrors, and
+uploads again only if values change; `V_coul` remains a separate cached array.
+On Cr50 D1S `icou=-4`, audited `gogny.force.*` uploads fall from `77` copies
+per label to `1`, total H2D falls from `198264` to `165752` bytes, and D2H is
+unchanged. This is a residency/performance improvement only; it does not promote
+HFB-108.
+
 Immediate next issue:
 
 The next issue should trace the first active-lane producer/seed transaction for
@@ -125,7 +137,7 @@ publication claim.
 | M9 | Odd-A and odd-odd blocking | Safety fallback | 15% | Selected-state identity, blocked density, residual map, lambda trajectory, and final state reporting match CPU. |
 | M10 | Constraints, neck, fission, projection, THO | Fallback/baseline | 20% | Constraint vectors and collective/projection observables are resident or explicitly one-shot. |
 | M11 | Final observables, canonical basis, reporting | Partial | 55% | Hot-loop observables are device-produced; remaining host output is one-shot and non-feedback. |
-| M12 | Performance, burst reduction, kernel overhead | Partial | 60% | Sustained GPU activity comes from real ownership and faster kernels, not artificial work. |
+| M12 | Performance, burst reduction, kernel overhead | Partial | 62% | Sustained GPU activity comes from real ownership and faster kernels, not artificial work. |
 | M13 | HFB-108 all-Gogny publication campaign | Blocked | 12.5% hard | `tools/gogny_publication_readiness_audit.py --require-ready` passes. |
 
 ## Critical Path Checklist

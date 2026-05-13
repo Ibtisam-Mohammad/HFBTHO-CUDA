@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-390",
+  "created_utc": "2026-05-13T15:20:00Z",
+  "classification": "HFB-390 converts the Gogny force-constant cache from a per-iteration upload path into a real resident cache, copying finite-range W/B/H/M and Coulomb Gaussian constants only when their host values change.",
+  "source_changes": [
+    "code/src/hfbtho_gpu_kernels.cu"
+  ],
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "status": "passed",
+    "wall_seconds": 60.5,
+    "executable_sha256": "6c426c28a582957b7951546c7e4e593a94cb9422d3339863c4d5a69386f3cddd",
+    "warnings": "Known CUDA unused-variable warnings only."
+  },
+  "validation": {
+    "git_diff_check": "passed",
+    "fatal_error_marker_scan": "clean for FATAL/ERROR/CUDA/NaN/GPU_WARN/STOP markers"
+  },
+  "runs": {
+    "gpu_force_cache_control": {
+      "root": "audit_runs/hfb390_gpu_force_cache_tight_20260513",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "solver_seconds": 10.9,
+      "wall_seconds": 10.65,
+      "rows": "38/0",
+      "energy": -441.18315,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 0.049
+    }
+  },
+  "transfer_comparison": {
+    "baseline_root": "audit_runs/hfb389_gpu_icoum4_control_20260513",
+    "baseline_total_h2d_bytes": 198264,
+    "hfb390_total_h2d_bytes": 165752,
+    "baseline_total_d2h_bytes": 50964,
+    "hfb390_total_d2h_bytes": 50964,
+    "gogny_force_uploads_before": {
+      "Wg": {
+        "count": 77,
+        "bytes": 6776
+      },
+      "Bg": {
+        "count": 77,
+        "bytes": 6776
+      },
+      "Hg": {
+        "count": 77,
+        "bytes": 6776
+      },
+      "Mg": {
+        "count": 77,
+        "bytes": 6776
+      },
+      "V_coul": {
+        "count": 77,
+        "bytes": 5544
+      }
+    },
+    "gogny_force_uploads_after": {
+      "Wg": {
+        "count": 1,
+        "bytes": 16
+      },
+      "Bg": {
+        "count": 1,
+        "bytes": 16
+      },
+      "Hg": {
+        "count": 1,
+        "bytes": 16
+      },
+      "Mg": {
+        "count": 1,
+        "bytes": 16
+      },
+      "V_coul": {
+        "count": 1,
+        "bytes": 72
+      }
+    },
+    "interpretation": "The previous cache re-uploaded force constants every Gogny iteration and copied W/B/H/M over n_g_all, including inactive Coulomb slots. HFB-390 copies only n_g finite-range constants for W/B/H/M, caches a host mirror, and skips H2D unless values change; Coulomb Gaussian constants are cached separately."
+  },
+  "physics_interpretation": {
+    "safe_scope": "The patch does not change the kernels' mathematical inputs: finite-range W/B/H/M are read only for ig < n_g, and Coulomb constants are read through the separate V_coul cache. The change removes redundant transfers and avoids comparing inactive host slots that are not part of the finite-range force.",
+    "publication_status": "HFB-108 remains blocked by the Cr50 icou=-4 near-floor residual trajectory. HFB-390 is a real residency/performance improvement, not a correctness promotion."
+  }
+}
