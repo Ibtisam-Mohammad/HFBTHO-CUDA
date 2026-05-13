@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-388",
-  "updated_utc": "2026-05-13T13:10:00Z",
+  "latest_issue": "HFB-389",
+  "updated_utc": "2026-05-13T14:35:00Z",
+  "latest_hfb389_evidence": {
+    "metadata": "metadata/hfb389_broyden_residual_producer_trace.json",
+    "classification": "HFB-389 adds compact Broyden brout/brin/residual producer telemetry and shows the Cr50 D1S icou=-4 slot-2 divergence is already present in the pre-Broyden residual transaction, with iteration-38 residual location/orientation differing before Broyden history algebra.",
+    "summary": "HFB-389 adds HFBTHO_HFB389_BROYDEN_RESIDUAL_PRODUCER_TRACE(_START|_END) and a compact device residual-triplet reduction. CPU and GPU traces emit brout, brin, and residual fingerprints immediately before Broyden without full-vector D2H. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 70.64 s with executable sha256 e13b54b48c3d7d365cd52519a51b6557f9cfc9af2597a3147bd7b4aacdbe9c78 and only known CUDA unused-variable warnings. Solver-env policy tests pass (27 tests), JSON policy validation passes, and git diff --check passes. The CPU trace is solver-clean, 45 rows, 5.9 s solver, 8.58 s wall, and emits 6 HFB389 records. The matching GPU trace is solver-clean, sustained and low-transfer (H2D/D2H 0.175/0.049 MiB), row-sensitive (42 rows, 13.4 s solver), and emits 6 HFB389 records. The no-HFB389 GPU control emits no HFB389/fatal/error markers and remains low-transfer/sustained (78 rows, 28.7 s solver, H2D/D2H 0.189/0.049 MiB), confirming the gate is default-off while the branch remains run-sensitive. The decisive result is that the iter38 current residual differs before Broyden history subtraction: CPU sum/l2/wsum/first/max_idx = 6.457e-09/1.987e-08/1.876e-04/-1.908e-09/1661 versus GPU 1.707e-07/1.334e-08/2.689e-04/+7.698e-10/1334. At iter37 the residual is close but not bitwise identical (CPU sum 7.476e-07 versus GPU 7.791e-07), consistent with HFB-388's raw slot-save divergence. In this run the iter38 aggregate residual split is brout dominated (brout sum delta +1.513e-07, brin sum delta -1.299e-08), but brin remains part of the feedback transaction. The next target is deterministic active-lane producer/seed feedback across end-iter37 and start-iter38, not source-index bookkeeping, normalization, beta/gamma algebra, cuBLAS max selection, row relaxation, or CPU residual substitution. HFB-108 remains blocked."
+  },
   "latest_hfb388_evidence": {
     "metadata": "metadata/hfb388_broyden_slot_lineage_trace.json",
     "classification": "HFB-388 adds compact Broyden history-slot save/update telemetry and localizes the slot-2 normalized-df divergence upstream of normalization, into the residual vectors saved at iter37 and subtracted at iter38.",

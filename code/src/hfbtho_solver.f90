@@ -212,6 +212,10 @@ Module HFBTHO_solver
   Integer(ipr), Save :: hfb388_cpu_slot_lineage_start = 37
   Integer(ipr), Save :: hfb388_cpu_slot_lineage_end = 38
   Integer(ipr), Save :: hfb388_cpu_slot_lineage_slot = 2
+  Logical, Save :: hfb389_cpu_residual_producer_initialized = .False.
+  Logical, Save :: hfb389_cpu_residual_producer_enabled = .False.
+  Integer(ipr), Save :: hfb389_cpu_residual_producer_start = 37
+  Integer(ipr), Save :: hfb389_cpu_residual_producer_end = 38
 
 Contains
   !=======================================================================
@@ -14674,10 +14678,12 @@ Contains
              Block
                 Use Iso_C_Binding
                 Use HFBTHO_GPU, Only : gpu_allocate_matrices, gpu_copy_matrix_h2d, gpu_get_matrix_d2h, &
-                     gpu_broyden_update, gpu_broyden_point_trace_context, gpu_broyden_summary_trace_context
+                     gpu_broyden_update, gpu_broyden_point_trace_context, gpu_broyden_summary_trace_context, &
+                     gpu_broyden_residual_triplet_stats_d2h
                 Use HFBTHO, Only : Main_State
                 Character(Len=16) :: block_point_lane, block_point_branch
                 Logical :: block_point_found
+                Real(pr) :: hfb389_device_stats(21)
 
                 If (.Not. C_Associated(Main_State%d_brin)) Then
                    Call gpu_allocate_matrices(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin)
@@ -14800,6 +14806,12 @@ Contains
                 Call gpu_broyden_point_trace_context(Merge(1_C_Int, 0_C_Int, block_broyden_pair_point_trace_context))
                 Call gpu_broyden_summary_trace_context(Merge(1_C_Int, 0_C_Int, Any(nkblo_INI /= 0) .And. (keyblo(1) /= 0)), &
                      Int(nhhdim, C_Int), Int(nhhdim2, C_Int), Int(nhhdim3, C_Int), Int(nhhdim4, C_Int))
+                If(hfb389_broyden_residual_producer_active(iiter)) Then
+                   Call gpu_broyden_residual_triplet_stats_d2h(Int(read_wel_broyden_size, C_Int), &
+                        Main_State%d_brout, Main_State%d_brin, hfb389_device_stats)
+                   Call hfb389_broyden_residual_producer_stats_report(iiter, 'device_pre_broyden', 'gpu', &
+                        read_wel_broyden_size, hfb389_device_stats)
+                End If
                 If(neck_constraints) Then
                    Call gpu_broyden_update(Int(read_wel_broyden_size, C_Int), Int(nbroyden, C_Int), Int(iiter, C_Int), &
                         Real(alphamix, C_Double), Main_State%d_brout, Main_State%d_brin, si, bbroyden)
@@ -14963,8 +14975,12 @@ Contains
              End If
           End If
           If(neck_constraints) Then
+             Call hfb389_broyden_residual_producer_host_report(iiter, 'host_pre_broyden', &
+                  nhhdim4+lambdaMax+2, brout, brin)
              Call broyden_min(nhhdim4+lambdaMax+2, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
           Else
+             Call hfb389_broyden_residual_producer_host_report(iiter, 'host_pre_broyden', &
+                  nhhdim4+lambdaMax, brout, brin)
              Call broyden_min(nhhdim4+lambdaMax, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
           End If
           If(hfb354_trace_active) Then
@@ -15044,6 +15060,26 @@ Contains
              Else
                 Call broyden_min_shadow(nhhdim4+lambdaMax, broyden_shadow_vout, broyden_shadow_vin, alphamix, si_shadow, iiter, nbroyden, bbroyden_shadow)
              End If
+          End If
+
+          If(hfb389_broyden_residual_producer_active(iiter)) Then
+             Block
+                Use Iso_C_Binding
+                Use HFBTHO_GPU, Only : gpu_broyden_residual_triplet_stats_d2h
+                Use HFBTHO, Only : Main_State
+                Integer(C_Int) :: c_broyden_size
+                Real(pr) :: hfb389_device_stats(21)
+
+                If(neck_constraints) Then
+                   c_broyden_size = Int(nhhdim4+lambdaMax+2, C_Int)
+                Else
+                   c_broyden_size = Int(nhhdim4+lambdaMax, C_Int)
+                End If
+                Call gpu_broyden_residual_triplet_stats_d2h(c_broyden_size, Main_State%d_brout, &
+                     Main_State%d_brin, hfb389_device_stats)
+                Call hfb389_broyden_residual_producer_stats_report(iiter, 'device_pre_broyden', 'gpu', &
+                     Int(c_broyden_size, ipr), hfb389_device_stats)
+             End Block
           End If
 
           If(neck_constraints) Then
@@ -15150,8 +15186,12 @@ Contains
                 End If
              End If
              If(neck_constraints) Then
+                Call hfb389_broyden_residual_producer_host_report(iiter, 'host_pre_broyden', &
+                     nhhdim4+lambdaMax+2, brout, brin)
                 Call broyden_min(nhhdim4+lambdaMax+2, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
              Else
+                Call hfb389_broyden_residual_producer_host_report(iiter, 'host_pre_broyden', &
+                     nhhdim4+lambdaMax, brout, brin)
                 Call broyden_min(nhhdim4+lambdaMax, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
              End If
              If(hfb354_trace_active) Then
@@ -18345,6 +18385,126 @@ Contains
 		            'trace_gate=', 'HFBTHO_HFB388_BROYDEN_SLOT_LINEAGE_TRACE'
 		    End Do
 		  End Subroutine hfb388_broyden_slot_lineage_report
+		  !=======================================================================
+		  !> Default-off HFB-389 brout/brin/residual producer trace.
+		  !>
+		  !> This reports compact fingerprints immediately before Broyden mixing
+		  !> so CPU and device paths can be compared without broad vector D2H.
+		  !=======================================================================
+		  Subroutine hfb389_broyden_residual_producer_init()
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr) :: env_status, env_length
+		    Character(Len=32) :: env_value
+
+		    If(hfb389_cpu_residual_producer_initialized) Return
+
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB389_BROYDEN_RESIDUAL_PRODUCER_TRACE', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Then
+		       env_value = Adjustl(env_value)
+		       hfb389_cpu_residual_producer_enabled = env_value(1:1) == '1' .Or. env_value(1:1) == 'T' .Or. &
+		            env_value(1:1) == 't' .Or. env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+		    End If
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB389_BROYDEN_RESIDUAL_PRODUCER_TRACE_START', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) &
+		         Read(env_value(1:env_length), *, Err=93890) hfb389_cpu_residual_producer_start
+93890		    Continue
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB389_BROYDEN_RESIDUAL_PRODUCER_TRACE_END', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) &
+		         Read(env_value(1:env_length), *, Err=93891) hfb389_cpu_residual_producer_end
+93891		    Continue
+		    If(hfb389_cpu_residual_producer_end < hfb389_cpu_residual_producer_start) &
+		         hfb389_cpu_residual_producer_end = hfb389_cpu_residual_producer_start
+		    hfb389_cpu_residual_producer_initialized = .True.
+		  End Subroutine hfb389_broyden_residual_producer_init
+		  !=======================================================================
+		  Logical Function hfb389_broyden_residual_producer_active(iteration)
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr), Intent(In) :: iteration
+
+		    Call hfb389_broyden_residual_producer_init()
+		    hfb389_broyden_residual_producer_active = hfb389_cpu_residual_producer_enabled .And. &
+		         iteration >= hfb389_cpu_residual_producer_start .And. &
+		         iteration <= hfb389_cpu_residual_producer_end
+		  End Function hfb389_broyden_residual_producer_active
+		  !=======================================================================
+		  Subroutine hfb389_broyden_residual_producer_host_report(iteration, stage, n, brout_vals, brin_vals)
+		    Use HFBTHO_utilities, Only: pr, ipr
+
+		    Integer(ipr), Intent(In) :: iteration, n
+		    Character(Len=*), Intent(In) :: stage
+		    Real(pr), Intent(In) :: brout_vals(:), brin_vals(:)
+		    Integer(ipr) :: i, k, nlocal
+		    Real(pr) :: stats(21), vals(3), val_abs
+
+		    If(.Not. hfb389_broyden_residual_producer_active(iteration)) Return
+		    nlocal = Min(n, Size(brout_vals), Size(brin_vals))
+		    If(nlocal <= 0) Return
+
+		    stats(:) = 0.0_pr
+		    stats(4) = -1.0_pr
+		    stats(11) = -1.0_pr
+		    stats(18) = -1.0_pr
+		    stats(6) = brout_vals(1)
+		    stats(13) = brin_vals(1)
+		    stats(20) = brout_vals(1) - brin_vals(1)
+		    Do i=1,nlocal
+		       vals(1) = brout_vals(i)
+		       vals(2) = brin_vals(i)
+		       vals(3) = brout_vals(i) - brin_vals(i)
+		       Do k=1,3
+		          stats(7*(k-1)+1) = stats(7*(k-1)+1) + vals(k)
+		          stats(7*(k-1)+2) = stats(7*(k-1)+2) + vals(k) * vals(k)
+		          stats(7*(k-1)+3) = stats(7*(k-1)+3) + vals(k) * Real(i, Kind=pr)
+		          val_abs = Abs(vals(k))
+		          If(val_abs > stats(7*(k-1)+4)) Then
+		             stats(7*(k-1)+4) = val_abs
+		             stats(7*(k-1)+5) = vals(k)
+		             stats(7*(k-1)+7) = Real(i, Kind=pr)
+		          End If
+		       End Do
+		    End Do
+		    stats(2) = Sqrt(stats(2))
+		    stats(9) = Sqrt(stats(9))
+		    stats(16) = Sqrt(stats(16))
+
+		    Call hfb389_broyden_residual_producer_stats_report(iteration, stage, 'cpu', nlocal, stats)
+		  End Subroutine hfb389_broyden_residual_producer_host_report
+		  !=======================================================================
+		  Subroutine hfb389_broyden_residual_producer_stats_report(iteration, stage, source, n, stats)
+		    Use HFBTHO_utilities, Only: pr, ipr
+		    Use HFBTHO, Only: lout, lfile
+
+		    Integer(ipr), Intent(In) :: iteration, n
+		    Character(Len=*), Intent(In) :: stage, source
+		    Real(pr), Intent(In) :: stats(:)
+		    Character(Len=8), Dimension(3) :: labels
+		    Integer(ipr) :: iw, k, base
+
+		    If(.Not. hfb389_cpu_residual_producer_enabled) Return
+		    If(Size(stats) < 21) Return
+		    labels = (/ 'brout   ', 'brin    ', 'residual' /)
+		    Do k=1,3
+		       base = 7 * (k - 1)
+		       Do iw=lout,lfile
+		          Write(iw,'(a,1x,a,a,1x,a,a,1x,a,a,1x,2(a,i0,1x),6(a,es24.16,1x),a,i0,1x,a,a)') &
+		               '[HFB389_BROYDEN_RESIDUAL_PRODUCER]', 'stage=', Trim(stage), &
+		               'label=', Trim(labels(k)), 'source=', Trim(source), 'iter=', iteration, &
+		               'n=', n, 'sum=', stats(base+1), 'l2=', stats(base+2), &
+		               'wsum=', stats(base+3), 'max_abs=', stats(base+4), &
+		               'max_value=', stats(base+5), 'first_value=', stats(base+6), &
+		               'idx=', Int(stats(base+7), Kind=ipr), &
+		               'trace_gate=', 'HFBTHO_HFB389_BROYDEN_RESIDUAL_PRODUCER_TRACE'
+		       End Do
+		    End Do
+		  End Subroutine hfb389_broyden_residual_producer_stats_report
 		  !=======================================================================
 		  !> Default-off HFB-348 Broyden entry/history point trace.
   !>

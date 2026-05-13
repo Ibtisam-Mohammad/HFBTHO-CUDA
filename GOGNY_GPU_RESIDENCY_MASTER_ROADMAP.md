@@ -80,7 +80,7 @@ Current exclusions:
 - HFB-349 shows selected-lane `brout` is close after local pack and after Gogny, while the `brin` seed entering Broyden differs at near-floor scale and flips residual signs.
 - HFB-350 excludes the post-Broyden `d_brin` publication to next-iteration HFBdiag consumption handoff: GPU iteration-37 post-Broyden `d_brin` is consumed unchanged at iteration 38 pre-HFBdiag.
 - HFB-351 localizes the selected-lane split upstream of Broyden output: at iteration 36, CPU and GPU residual signs and `si` already differ at Broyden input.
-- HFB-374 through HFB-377 narrow the tail owner past single-entry `rk/ak`, Broyden fallback, deterministic phase-2 replacement, and same-input phase-2 output order. HFB-379 then fixes the HFB-375 device-column stride, showing the apparent non-leading `rk/ak` source-column mismatch was a stride/tail diagnostic artifact rather than active physics evidence. HFB-380 rechecks corrected active columns `idx=1/1334` and moves the leading owner to the near-floor Broyden `si`/`xmix` tail decision. HFB-381 then rejects cuBLAS `Idamax`/max-selector behavior as the local scalar repair: a deterministic CPU-order device scan agrees exactly with cuBLAS on the same resident residual for iterations `37-43`. HFB-382 shows the default same-lane tail split is mostly `brin_pre` dominated and rejects DSYTRF-only GPU Broyden factorization as a repair. HFB-383 adds scalar CPU/GPU per-history Broyden contribution telemetry and localizes the lane-1 curvature/update split to amplified normalized history contributions. HFB-384 adds history-slot lineage and rules out circular-buffer provenance/indexing mismatch. HFB-385 traces scalar beta/work/gamma construction and localizes the amplification to large beta-inverse entry deltas rather than gamma summation wiring. HFB-386 traces beta pre-inverse and inverse entries and shows the pre-inverse normalized-history overlaps already differ by sign for key off-diagonal pairs. HFB-387 then traces compact selected-pair `df` overlap fingerprints and shows the row2/col6 sign flip is primarily a global orientation flip in history slot 2 with source_iter `37`, not norm drift, source-index mismatch, or an inversion-only repair. HFB-388 traces slot-2 save/update lineage and moves the owner upstream of normalization: the raw residual saved at iteration `37` and the current residual subtracted at iteration `38` already differ, while the large `vin`/`dv` seed is close.
+- HFB-374 through HFB-377 narrow the tail owner past single-entry `rk/ak`, Broyden fallback, deterministic phase-2 replacement, and same-input phase-2 output order. HFB-379 then fixes the HFB-375 device-column stride, showing the apparent non-leading `rk/ak` source-column mismatch was a stride/tail diagnostic artifact rather than active physics evidence. HFB-380 rechecks corrected active columns `idx=1/1334` and moves the leading owner to the near-floor Broyden `si`/`xmix` tail decision. HFB-381 then rejects cuBLAS `Idamax`/max-selector behavior as the local scalar repair: a deterministic CPU-order device scan agrees exactly with cuBLAS on the same resident residual for iterations `37-43`. HFB-382 shows the default same-lane tail split is mostly `brin_pre` dominated and rejects DSYTRF-only GPU Broyden factorization as a repair. HFB-383 adds scalar CPU/GPU per-history Broyden contribution telemetry and localizes the lane-1 curvature/update split to amplified normalized history contributions. HFB-384 adds history-slot lineage and rules out circular-buffer provenance/indexing mismatch. HFB-385 traces scalar beta/work/gamma construction and localizes the amplification to large beta-inverse entry deltas rather than gamma summation wiring. HFB-386 traces beta pre-inverse and inverse entries and shows the pre-inverse normalized-history overlaps already differ by sign for key off-diagonal pairs. HFB-387 then traces compact selected-pair `df` overlap fingerprints and shows the row2/col6 sign flip is primarily a global orientation flip in history slot 2 with source_iter `37`, not norm drift, source-index mismatch, or an inversion-only repair. HFB-388 traces slot-2 save/update lineage and moves the owner upstream of normalization: the raw residual saved at iteration `37` and the current residual subtracted at iteration `38` already differ, while the large `vin`/`dv` seed is close. HFB-389 traces compact pre-Broyden `brout`, `brin`, and residual fingerprints and confirms the iteration-38 residual location/orientation already differs before Broyden history algebra.
 
 Current working hypothesis:
 
@@ -91,18 +91,20 @@ seed/history trajectory entering Broyden. Active source columns, Broyden output
 publication, next-iteration HFBdiag consumption, same-input phase-2 output
 order, cuBLAS max-index selection, DSYTRF-only factorization, and simple local
 Broyden scalar toggles are not the leading owner on current evidence. The
-dominant remaining handle is upstream Broyden residual production
-`vout=brout-brin` around iterations `37-38`, not history-slot indexing,
-gamma summation wiring, normalization magnitude, `vin`/`dv` save, or
-small-matrix inversion as the sole primary source.
+dominant remaining handle is deterministic active-lane producer/seed feedback
+feeding `brout` and `brin` across the end of iteration `37` and beginning of
+iteration `38`, not history-slot indexing, gamma summation wiring,
+normalization magnitude, `vin`/`dv` save, or small-matrix inversion as the sole
+primary source.
 
 Immediate next issue:
 
-The next issue should trace compact `brout`/`brin`/`vout` residual producer
-fingerprints immediately before `gpu_broyden_update` for iterations `37-38`,
-using the same slot-2 context. It must not relax rows, force CPU residuals, copy
-the full residual vector to host, replace cuBLAS `Idamax`, or promote
-DSYTRF-only factorization as a publication fix.
+The next issue should trace the first active-lane producer/seed transaction for
+lanes `1`, `1334`, and `1661`: post-Gogny `brout`, incoming `brin`, post-Broyden
+`brin` publication, HFBdiag consumption, and residual sign movement from
+end-iteration `37` to start-iteration `38`. It must not relax rows, force CPU
+residuals, copy the full residual vector to host, replace cuBLAS `Idamax`, or
+promote DSYTRF-only factorization as a publication fix.
 
 ## Milestone Board
 
@@ -137,8 +139,8 @@ publication claim.
 - [x] Exclude stop policy, Broyden arithmetic/update, same-iteration field arithmetic, targeted `Zrho`, and local-pack `brout` as primary `icou=-4` owners.
 - [x] HFB-350: exclude the previous-iteration `brin` publication to next-iteration HFBdiag consumption handoff for Cr50 `icou=-4`.
 - [x] HFB-351: show selected-lane residual signs and `si` are already split at Broyden input.
-- [x] HFB-352 through HFB-385: trace the residual producer chain and reject stop policy, Broyden fallback, single-entry `rk/ak`, deterministic phase-2 replacement, same-input phase-2 output order, pre-HFB-379 non-leading column mismatch evidence, corrected `idx=1/1334` active source columns, cuBLAS max-selector behavior, DSYTRF-only factorization, history-slot provenance mismatch, gamma summation wiring, and unqualified local Broyden scalar toggles as sufficient repairs.
-- [ ] Trace beta pre-inverse versus beta inverse entries for dominant terms, then selected `df` dot-product provenance if pre-inverse already differs.
+- [x] HFB-352 through HFB-389: trace the residual producer/Broyden-history chain and reject stop policy, Broyden fallback, single-entry `rk/ak`, deterministic phase-2 replacement, same-input phase-2 output order, pre-HFB-379 non-leading column mismatch evidence, corrected `idx=1/1334` active source columns, cuBLAS max-selector behavior, DSYTRF-only factorization, history-slot provenance mismatch, gamma summation wiring, beta inversion alone, selected `df` dot-product provenance, normalization, and unqualified local Broyden scalar toggles as sufficient repairs.
+- [ ] Trace active-lane producer/seed feedback for lanes `1`, `1334`, and `1661` across end-iteration `37` and start-iteration `38`.
 - [ ] Repair the first real residual-producer/seed feedback owner or formally keep `icou=-4` out of publication scope.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
 - [ ] Return to small D1S no-Coulomb and apply the same fixed-point transaction repair.

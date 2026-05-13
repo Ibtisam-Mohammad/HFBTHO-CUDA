@@ -647,12 +647,39 @@ upstream Broyden residual production `vout=brout-brin` around iterations
 `37-38`, not `vin`/`dv` save, source-index bookkeeping, normalization,
 gamma summation, or beta inversion.
 
+HFB-389 adds compact pre-Broyden residual producer telemetry:
+`HFBTHO_HFB389_BROYDEN_RESIDUAL_PRODUCER_TRACE(_START|_END)`. It records
+`brout`, `brin`, and `residual=brout-brin` fingerprints immediately before CPU
+or GPU Broyden mixing; the GPU path uses a resident one-thread reduction and
+copies only `21` scalar values. The build passed in `70.64 s` with executable
+sha256 `e13b54b48c3d7d365cd52519a51b6557f9cfc9af2597a3147bd7b4aacdbe9c78`.
+Policy tests pass (`27` tests), JSON policy validation passes, and
+`git diff --check` passes. The CPU trace is solver-clean (`45` rows,
+`5.9 s` solver, `6` records). The matching GPU trace is solver-clean,
+sustained and low-transfer (`0.175/0.049 MiB`), row-sensitive (`42` rows,
+`13.4 s` solver), and emits `6` matching records. A no-HFB389 GPU control emits
+no HFB389 or fatal/error markers and remains low-transfer/sustained (`78` rows,
+`28.7 s`, `0.189/0.049 MiB`), confirming the gate is default-off while the
+branch remains near-floor run-sensitive. The decisive localization is that
+iteration `38` current residual already differs before Broyden history algebra:
+CPU sum/l2/wsum/first/max lane is
+`6.457e-09/1.987e-08/1.876e-04/-1.908e-09/1661`, while GPU is
+`1.707e-07/1.334e-08/2.689e-04/+7.698e-10/1334`. At iteration `37`, the raw
+residual save is close but not bitwise identical (CPU sum `7.476e-07`, GPU
+`7.791e-07`), matching the HFB-388 slot-save boundary. In this run the
+iteration-38 aggregate residual-sum split is `brout` dominated, but `brin`
+remains part of the feedback transaction. Therefore the next owner is the
+active-lane producer/seed feedback feeding `brout` and `brin` across
+end-iteration `37` and start-iteration `38`, not Broyden history algebra.
+
 Immediate next milestone:
 
-- HFB-388 moves the next target to compact `brout`/`brin`/`vout` residual
-  producer fingerprints immediately before `gpu_broyden_update` for iterations
-  `37-38`, using the same slot-2 context. Do not implement row relaxation, CPU
-  residual substitution, full residual-vector D2H, or an inversion-only repair.
+- HFB-389 moves the next target to active-lane producer/seed feedback for lanes
+  `1`, `1334`, and `1661`: post-Gogny `brout`, incoming `brin`, post-Broyden
+  `brin` publication, HFBdiag consumption, and residual sign movement across
+  end-iteration `37` and start-iteration `38`. Do not implement row relaxation,
+  CPU residual substitution, full residual-vector D2H, or an inversion-only
+  repair.
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
   shadow and GPU pack match at lanes `1018/1334/1348/1661` to roundoff after a
   diagnostic-only device-field D2H sync; the earlier unsynced HFB-361 attempt is
@@ -721,9 +748,12 @@ Immediate next milestone:
   source-iteration mismatch as the tail owner.
 - HFB-385 traces scalar beta/work/gamma construction and shows dominant gamma
   term deltas are beta-inverse dominated.
-- Next target: trace beta pre-inverse versus beta inverse entries for dominant
-  terms, then split off removal of repeated hot-loop `densit.*` D2H mirrors only
-  where ownership is already scientifically classified.
+- HFB-386 through HFB-389 rule out beta inversion alone, selected `df` overlap
+  provenance, slot normalization, and pre-Broyden residual-triplet bookkeeping
+  as sufficient repairs. Next target: the active-lane producer/seed feedback
+  crossing the iteration `37/38` boundary, then split off removal of repeated
+  hot-loop `densit.*` D2H mirrors only where ownership is already
+  scientifically classified.
 - Simple Broyden compatibility toggles are not sufficient: DSYTRF-only,
   CPU-normalization plus DSYTRF, and full CPU-compatible Broyden numerics all
   remain strict-row rejected. Do not promote those debug bridges as residency
@@ -836,8 +866,16 @@ Immediate next milestone:
   circular-buffer source-iteration mismatch as the current owner.
 - [x] HFB-385: trace scalar beta/work/gamma construction and localize dominant
   term deltas to beta-inverse entries rather than gamma summation wiring.
-- [ ] Trace beta pre-inverse versus beta inverse entries for dominant terms;
-  if pre-inverse differs, trace selected `df` dot-product provenance.
+- [x] HFB-386: trace beta pre-inverse versus beta inverse entries and show key
+  normalized-history overlaps already differ before inversion.
+- [x] HFB-387: trace selected `df` dot-product provenance and localize the sign
+  flip to history slot `2` orientation, not norm drift.
+- [x] HFB-388: trace slot-2 save/update lineage and move the owner upstream of
+  normalization into raw residual save/current residual vectors.
+- [x] HFB-389: trace compact pre-Broyden `brout`/`brin`/residual fingerprints
+  and show the iteration-38 residual differs before Broyden history algebra.
+- [ ] Trace active-lane producer/seed feedback for lanes `1`, `1334`, and
+  `1661` across end-iteration `37` and start-iteration `38`.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.

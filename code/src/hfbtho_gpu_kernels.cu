@@ -295,6 +295,55 @@ __global__ void k_matrix_global_stats(const double* d_ptr, int total_elems, doub
     }
 }
 
+__global__ void k_broyden_residual_triplet_stats(const double* d_brout,
+                                                 const double* d_brin,
+                                                 int n, double* d_stats) {
+    if (blockIdx.x != 0 || threadIdx.x != 0) return;
+
+    double sum[3] = {0.0, 0.0, 0.0};
+    double l2[3] = {0.0, 0.0, 0.0};
+    double wsum[3] = {0.0, 0.0, 0.0};
+    double max_abs[3] = {-1.0, -1.0, -1.0};
+    double max_value[3] = {0.0, 0.0, 0.0};
+    double first_value[3] = {0.0, 0.0, 0.0};
+    int max_idx[3] = {0, 0, 0};
+
+    for (int i = 0; i < n; ++i) {
+        double vals[3];
+        vals[0] = d_brout[i];
+        vals[1] = d_brin[i];
+        vals[2] = d_brout[i] - d_brin[i];
+        if (i == 0) {
+            first_value[0] = vals[0];
+            first_value[1] = vals[1];
+            first_value[2] = vals[2];
+        }
+        for (int k = 0; k < 3; ++k) {
+            const double value = vals[k];
+            const double abs_value = fabs(value);
+            sum[k] += value;
+            l2[k] += value * value;
+            wsum[k] += value * (double)(i + 1);
+            if (abs_value > max_abs[k]) {
+                max_abs[k] = abs_value;
+                max_value[k] = value;
+                max_idx[k] = i + 1;
+            }
+        }
+    }
+
+    for (int k = 0; k < 3; ++k) {
+        const int base = 7 * k;
+        d_stats[base + 0] = sum[k];
+        d_stats[base + 1] = sqrt(l2[k]);
+        d_stats[base + 2] = wsum[k];
+        d_stats[base + 3] = max_abs[k];
+        d_stats[base + 4] = max_value[k];
+        d_stats[base + 5] = first_value[k];
+        d_stats[base + 6] = (double)max_idx[k];
+    }
+}
+
 void gpu_matrix_column_stats_d2h(int rows, int ld, int col0, double* d_ptr, double* h_stats) {
     double* d_stats = NULL;
     if (h_stats == NULL) return;
@@ -328,6 +377,23 @@ void gpu_matrix_global_stats_d2h(int total_elems, double* d_ptr, double* h_stats
     CHECK_CUDA(gpu_kernel_audited_memcpy(h_stats, d_stats, 4 * sizeof(double),
                                          cudaMemcpyDeviceToHost, "D2H",
                                          "hfb378.matrix_global_stats"));
+    CHECK_CUDA(cudaFree(d_stats));
+}
+
+void gpu_broyden_residual_triplet_stats_d2h(int n, double* d_brout,
+                                            double* d_brin, double* h_stats) {
+    double* d_stats = NULL;
+    if (h_stats == NULL) return;
+    for (int i = 0; i < 21; ++i) h_stats[i] = 0.0;
+    if (d_brout == NULL || d_brin == NULL || n <= 0) return;
+
+    CHECK_CUDA(cudaMalloc((void**)&d_stats, 21 * sizeof(double)));
+    if (d_stats == NULL) return;
+    k_broyden_residual_triplet_stats<<<1, 1>>>(d_brout, d_brin, n, d_stats);
+    CHECK_CUDA(cudaGetLastError());
+    CHECK_CUDA(gpu_kernel_audited_memcpy(h_stats, d_stats, 21 * sizeof(double),
+                                         cudaMemcpyDeviceToHost, "D2H",
+                                         "hfb389.broyden_residual_triplet_stats"));
     CHECK_CUDA(cudaFree(d_stats));
 }
 

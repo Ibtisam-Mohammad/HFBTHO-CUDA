@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-389",
+  "created_utc": "2026-05-13T14:35:00Z",
+  "classification": "HFB-389 adds compact Broyden brout/brin/residual producer telemetry and shows the Cr50 D1S icou=-4 slot-2 divergence is already present in the pre-Broyden residual transaction, with iteration-38 residual location/orientation differing before Broyden history algebra.",
+  "source_changes": [
+    "code/src/hfbtho_solver.f90",
+    "code/src/hfbtho_gpu_bridge.f90",
+    "code/src/hfbtho_gpu_kernels.cu",
+    "tools/gogny_solver_env_policy.json"
+  ],
+  "environment_switches": [
+    "HFBTHO_HFB389_BROYDEN_RESIDUAL_PRODUCER_TRACE",
+    "HFBTHO_HFB389_BROYDEN_RESIDUAL_PRODUCER_TRACE_START",
+    "HFBTHO_HFB389_BROYDEN_RESIDUAL_PRODUCER_TRACE_END"
+  ],
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "status": "passed",
+    "wall_seconds": 70.64,
+    "executable_sha256": "e13b54b48c3d7d365cd52519a51b6557f9cfc9af2597a3147bd7b4aacdbe9c78",
+    "warnings": "Known CUDA unused-variable warnings only."
+  },
+  "validation": {
+    "json_policy_valid": true,
+    "solver_env_policy_unittest": "27 tests passed in 0.671 s",
+    "git_diff_check": "passed"
+  },
+  "runs": {
+    "cpu_residual_producer_trace": {
+      "root": "audit_runs/hfb389_cpu_icoum4_resprod_20260513",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "cpu-gogny",
+      "status": "ended_without_errors",
+      "solver_seconds": 5.9,
+      "wall_seconds": 8.58,
+      "rows": "45/0",
+      "energy": -441.183151,
+      "gpu_shape": "bursty",
+      "transfer_h2d_mib": 17.893,
+      "transfer_d2h_mib": 0.0,
+      "hfb389_records": 6
+    },
+    "gpu_residual_producer_trace": {
+      "root": "audit_runs/hfb389_gpu_icoum4_resprod_20260513",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "solver_seconds": 13.4,
+      "wall_seconds": 16.49,
+      "rows": "42/0",
+      "energy": -441.183151,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.175,
+      "transfer_d2h_mib": 0.049,
+      "hfb389_records": 6,
+      "fatal_error_marker_scan": "clean for FATAL/ERROR/CUDA/NaN/GPU_WARN markers"
+    },
+    "gpu_control_no_hfb389": {
+      "root": "audit_runs/hfb389_gpu_icoum4_control_20260513",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "status": "ended_without_errors",
+      "solver_seconds": 28.7,
+      "wall_seconds": 29.62,
+      "rows": "78/0",
+      "energy": -441.18315,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.189,
+      "transfer_d2h_mib": 0.049,
+      "hfb389_records": 0,
+      "fatal_error_marker_scan": "clean for HFB389/FATAL/ERROR/CUDA/NaN/GPU_WARN markers",
+      "note": "The longer row count is consistent with existing near-floor run sensitivity; the control confirms the new gate is default-off."
+    }
+  },
+  "record_comparison": {
+    "cpu_records": 6,
+    "gpu_records": 6,
+    "common_records": 6,
+    "missing_cpu_records": 0,
+    "missing_gpu_records": 0,
+    "parse_failures": 0,
+    "key_findings": {
+      "iter37_residual": {
+        "cpu_sum": 7.476015607589649e-7,
+        "gpu_sum": 7.79055318592543e-7,
+        "cpu_l2": 5.398776610785985e-8,
+        "gpu_l2": 5.389311475349706e-8,
+        "cpu_wsum": 7.497543445179927e-4,
+        "gpu_wsum": 8.409444605243285e-4,
+        "cpu_first_value": 8.366626502720465e-9,
+        "gpu_first_value": 8.110156102247856e-9,
+        "cpu_max_idx": 1,
+        "gpu_max_idx": 1,
+        "interpretation": "The source_iter=37 residual save is close but not bitwise identical; this is the same boundary HFB-388 identified as already divergent before normalization."
+      },
+      "iter38_residual": {
+        "cpu_sum": 6.45739931582756e-9,
+        "gpu_sum": 1.7074414897575405e-7,
+        "cpu_l2": 1.987087544179613e-8,
+        "gpu_l2": 1.3343456334970656e-8,
+        "cpu_wsum": 1.8755348547176085e-4,
+        "gpu_wsum": 2.6893652359698955e-4,
+        "cpu_first_value": -1.907984881199809e-9,
+        "gpu_first_value": 7.698375270592806e-10,
+        "cpu_max_idx": 1661,
+        "gpu_max_idx": 1334,
+        "interpretation": "The current residual entering Broyden at iter38 has a different maximum lane and first-lane sign before any Broyden history subtraction, so the next repair target must be the producer/seed feedback feeding brout/brin."
+      },
+      "iter38_brout_brin": {
+        "brout_sum_delta_gpu_minus_cpu": 1.5133082342799753e-7,
+        "brin_sum_delta_gpu_minus_cpu": -1.2993041309528053e-8,
+        "residual_sum_delta_gpu_minus_cpu": 1.6428674965992648e-7,
+        "interpretation": "In this traced run the iter38 residual-sum split is brout dominated at the aggregate level, but brin remains a feedback participant and must be checked at the first active lane/producer boundary before changing physics code."
+      }
+    }
+  },
+  "physics_interpretation": {
+    "excluded": [
+      "Broyden source-index bookkeeping as the slot-2 owner",
+      "normalization magnitude as the primary owner",
+      "beta inversion or gamma summation as the first owner",
+      "cuBLAS Idamax/max-selector behavior as the first owner",
+      "post-Broyden brin publication handoff as a sufficient repair"
+    ],
+    "remaining_owner": "The divergence is present at the pre-Broyden brout/brin residual producer boundary. The next source-level target is the deterministic ownership of the tiny near-floor brout and brin updates feeding iterations 37-38, especially the feedback path that writes the next brin seed and the brout producer lane whose max residual moves from CPU lane 1661 to GPU lane 1334/other near-floor lanes.",
+    "next_target": "Trace the first active-lane brout/brin producer transaction across the end of iteration 37 and beginning of iteration 38: post-Gogny brout, incoming brin seed, post-Broyden brin publication, HFBdiag consumption, and per-lane residual signs for lanes 1, 1334, and 1661, without row relaxation or CPU residual substitution."
+  },
+  "publication_status": "HFB-108 remains blocked. HFB-389 is diagnostic evidence only and does not promote the Cr50 D1S icou=-4 path."
+}
