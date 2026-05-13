@@ -15361,7 +15361,7 @@ Contains
     Use HFBTHO_GPU_State, Only : gpu_state_brin_is_ready, gpu_state_density_buffers_ready, &
          gpu_state_qp_is_ready, gpu_state_qp_scalar_metadata_is_ready, gpu_state_rkak_is_ready
 #if(USE_GPU==1)
-    Use HFBTHO_GPU, Only : gpu_get_vector_points_d2h
+    Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
     Use Iso_C_Binding, Only : C_Associated, C_Int
 #endif
 
@@ -15439,7 +15439,7 @@ Contains
        brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
     Use HFBTHO, Only : Main_State, brout
 #if(USE_GPU==1)
-    Use HFBTHO_GPU, Only : gpu_get_vector_points_d2h
+    Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
     Use Iso_C_Binding, Only : C_Associated, C_Int
 #endif
 
@@ -19890,7 +19890,7 @@ Contains
     Use HFBTHO_utilities, Only: pr, ipr, zero
     Use HFBTHO, Only : Main_State, brout, brin
 #if(USE_GPU==1)
-    Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
+    Use HFBTHO_GPU, Only : gpu_get_vector_points_d2h
     Use Iso_C_Binding, Only : C_Associated, C_Int
 #endif
 

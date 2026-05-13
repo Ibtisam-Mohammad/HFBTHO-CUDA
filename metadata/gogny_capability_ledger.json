@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-395",
-  "updated_utc": "2026-05-13T14:15:00Z",
+  "latest_issue": "HFB-396",
+  "updated_utc": "2026-05-13T14:45:00Z",
+  "latest_hfb396_evidence": {
+    "metadata": "metadata/hfb396_trace_helper_and_hfbdiag_timing_cache.json",
+    "classification": "HFB-396 fixes selected trace helper ownership and removes per-batch CUDA event allocation from profiled queue-all HFBdiag.",
+    "summary": "HFB-396 corrects source helper imports in code/src/hfbtho_solver.f90 so scalar residual diagnostics use gpu_get_vector_segment_d2h while HFB-349 selected-lane diagnostics use gpu_get_vector_points_d2h. It also adds a cached CUDA-event pool in code/src/hfbtho_gpu_hfbdiag.cu so HFBTHO_HFB314_TIMING_PROFILE queue-all HFBdiag no longer creates and destroys six CUDA events per block on every profiled batch; events are released from gpu_hfbdiag_scratch_finalize(). Regression coverage in tools/test_gogny_solver_env_policy.py now passes 30 tests, git diff --check passes, and /usr/bin/time -v make -C code/src gpu passes in 57.80 s with only known CUDA unused-variable warnings. Combined HFB-349/HFB-350/HFB-395 CPU/GPU Cr50 D1S icou=-4 evidence remains solver-clean and low-transfer; it shows device brin handoff is coherent inside the GPU run while the host brin mirror is stale when device Broyden owns brin. Stream controls reject changing the default policy for this case: one stream takes 21.4 s and eight streams take 32.0 s, both slower than the four-stream default. The post-patch profiled GPU validation is solver-clean, final-energy clean at printed precision, sustained, and low-transfer (11.4 s, energy -441.183151, rows 42/45, H2D/D2H 0.158/0.049 MiB, max GPU memory 3566 MiB, mean/max utilization 60.5/74%). Fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean. This is real profiling-path residency/performance hygiene and source-authority diagnostic hardening, not a physics repair or HFB-108 promotion; strict row behavior remains rejected and the next owner remains the near-floor brout/brin/residual source-authority transaction."
+  },
   "latest_hfb395_evidence": {
     "metadata": "metadata/hfb395_active_feedback_snapshot.json",
     "classification": "HFB-395 adds a default-off combined active-feedback snapshot that records selected Broyden lanes and the dynamic max-residual lane in one resident GPU diagnostic transaction.",

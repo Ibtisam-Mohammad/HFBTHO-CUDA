@@ -250,6 +250,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_hfb349_brout_brin_trace_is_selected_lane_audit_only(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        hfb349_device = solver.split("Subroutine hfb349_brout_brin_trace_device", 1)[1].split(
+            "End Subroutine hfb349_brout_brin_trace_device", 1
+        )[0]
         self.assertIn("HFBTHO_HFB349_BROUT_BRIN_TRACE", solver)
         self.assertIn("HFBTHO_HFB349_BROUT_BRIN_TRACE_EXTRA_IDX", solver)
         self.assertIn("[HFB349_BROUT_BRIN]", solver)
@@ -258,6 +261,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("device_pre_broyden", solver)
         self.assertIn("host_pre_broyden", solver)
         self.assertIn("gpu_get_vector_points_d2h", solver)
+        self.assertIn("Use HFBTHO_GPU, Only : gpu_get_vector_points_d2h", hfb349_device)
+        self.assertIn("Call gpu_get_vector_points_d2h", hfb349_device)
+        self.assertNotIn("Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h", hfb349_device)
         self.assertIn("Do iw=lout,lfile", solver)
         self.assertIn("1661", solver)
 
@@ -279,6 +285,21 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call Flush(lout)", hfb350_report)
         self.assertIn("Call Flush(lfile)", hfb350_report)
 
+    def test_scalar_residual_traces_import_segment_helper(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        fixed_seed = solver.split("Subroutine gogny_fixed_point_seed_trace_report", 1)[1].split(
+            "End Subroutine gogny_fixed_point_seed_trace_report", 1
+        )[0]
+        residual_device = solver.split("Subroutine gogny_residual_point_trace_device", 1)[1].split(
+            "End Subroutine gogny_residual_point_trace_device", 1
+        )[0]
+        self.assertIn("Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h", fixed_seed)
+        self.assertIn("Call gpu_get_vector_segment_d2h", fixed_seed)
+        self.assertNotIn("Use HFBTHO_GPU, Only : gpu_get_vector_points_d2h", fixed_seed)
+        self.assertIn("Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h", residual_device)
+        self.assertIn("Call gpu_get_vector_segment_d2h", residual_device)
+        self.assertNotIn("Use HFBTHO_GPU, Only : gpu_get_vector_points_d2h", residual_device)
+
     def test_hfb395_active_feedback_trace_is_combined_snapshot_audit(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
@@ -296,6 +317,21 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("free_broyden_feedback_snapshot_cache", kernels)
         self.assertIn("HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE", policy)
         self.assertIn("1661", solver)
+
+    def test_hfbdiag_queue_all_timing_uses_cached_events(self) -> None:
+        hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
+        finalizer = hfbdiag.split("void gpu_hfbdiag_scratch_finalize()", 1)[1].split(
+            "void gpu_diagonalize_brin_blocks_device_metadata_cached", 1
+        )[0]
+        self.assertIn("h_hfbdiag_queue_build_start_events_cached", hfbdiag)
+        self.assertIn("ensure_hfbdiag_queue_timing_event_cache", hfbdiag)
+        self.assertIn("release_hfbdiag_queue_timing_event_cache", hfbdiag)
+        self.assertIn("resize_hfbdiag_queue_event_array", hfbdiag)
+        self.assertIn("hfbdiag queue-all timing disabled for this batch", hfbdiag)
+        self.assertIn("release_hfbdiag_queue_timing_event_cache();", finalizer)
+        self.assertIn("ensure_hfbdiag_queue_timing_event_cache(nb)", hfbdiag)
+        self.assertNotIn("calloc((size_t)nb, sizeof(cudaEvent_t))", hfbdiag)
+        self.assertNotIn("cleanup_hfbdiag_queue_timing_events", hfbdiag)
 
     def test_hfb353_gogny_field_point_trace_is_low_copy_audit_only(self) -> None:
         gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")

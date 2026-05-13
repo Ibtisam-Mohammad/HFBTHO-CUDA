@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 14:10 UTC
+Last updated: 2026-05-13 14:45 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-395 working tree after `b7f0f56`
+Current commit: HFB-396 working tree after `b63f085`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -747,13 +747,34 @@ iteration-36 lane `1` is brout dominated (`d_res=+1.616e-08`,
 `d_brout=+1.268e-08`, `d_brin=-3.477e-09`). This is diagnostic
 residency/localization progress; it does not promote HFB-108.
 
+HFB-396 hardens that diagnostic path and removes a real profiling overhead in
+queue-all HFBdiag. The scalar residual traces now import the contiguous segment
+D2H helper, while the selected-lane HFB-349 trace imports the selected-point
+D2H helper. This matters because scalar snapshots and selected sparse lane
+gathers have different source-authority contracts. HFB-396 also caches the
+CUDA timing events used by `HFBTHO_HFB314_TIMING_PROFILE` in the HFBdiag
+queue-all path, instead of creating and destroying six events per HFB block for
+every profiled batch. The cache is released by `gpu_hfbdiag_scratch_finalize()`.
+A fresh GPU build passed in `57.80 s`, `git diff --check` passed, and policy
+tests pass (`30` tests). The post-patch Cr50 D1S `icou=-4` GPU validation is
+solver-clean, final-energy clean at printed precision, sustained, and
+low-transfer (`11.4 s`, `42/45` rows, `0.158/0.049 MiB`, max memory
+`3566 MiB`, mean/max utilization `60.5/74%`). Fatal-marker scans are clean.
+One-stream and eight-stream controls were slower (`21.4 s` and `32.0 s`), so
+the default four-stream HFBdiag policy remains the best tested choice for this
+case. This is profiling-path residency/performance hygiene and diagnostic
+source-authority hardening; it does not repair strict rows or promote HFB-108.
+
 Immediate next milestone:
 
-- Use HFB-395 with HFB-349/HFB-350 to decide whether the remaining
-  active-feedback owner is post-Gogny `brout` production, incoming `brin` seed,
-  or previous Broyden-history residual save. Do not implement row relaxation,
-  CPU residual substitution, full residual-vector D2H, or an inversion-only
-  repair.
+- Continue source-authority repair from the device-owned `brout/brin/residual`
+  transaction. Combined HFB-349/HFB-350/HFB-395/HFB-396 evidence says the GPU
+  device brin handoff is coherent inside a run, while the host brin mirror is
+  stale by design once device Broyden owns brin. Do not use stale host mirrors
+  as repair targets; compare device-owned state or explicit one-shot mirrors.
+- Do not implement row relaxation, CPU residual substitution, full residual
+  vector D2H, stop-policy changes, or HFBdiag stream-count changes as a
+  shortcut for the Cr50 `icou=-4` blocker.
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
   shadow and GPU pack match at lanes `1018/1334/1348/1661` to roundoff after a
   diagnostic-only device-field D2H sync; the earlier unsynced HFB-361 attempt is
@@ -960,8 +981,13 @@ Immediate next milestone:
   to selected-point gather D2H.
 - [x] HFB-395: add combined active-feedback pre-Broyden snapshot telemetry for
   selected lanes plus the dynamic max-residual lane without full-vector D2H.
-- [ ] Correlate HFB-395 with HFB-349/HFB-350 to classify the remaining
-  active-feedback owner.
+- [x] HFB-396: fix scalar/selected trace helper ownership and cache profiled
+  queue-all HFBdiag timing events to remove per-profiled-batch event churn.
+- [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
+  `brin` mirrors as non-authoritative when device Broyden owns `brin`.
+- [ ] Trace and repair the first device-owned source-authority divergence in
+  the near-floor `brout/brin/residual` transaction without using stale host
+  mirrors.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.

@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-396",
+  "created_utc": "2026-05-13T14:45:00Z",
+  "classification": "HFB-396 fixes selected trace helper ownership and removes per-batch CUDA event allocation from profiled queue-all HFBdiag.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Corrected scalar residual trace routines to import the contiguous segment D2H helper and HFB-349 selected-lane tracing to import the selected-point D2H helper. This preserves the intended data-shape contract for low-perturbation diagnostics."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "summary": "Added a cached CUDA-event pool for the HFBdiag queue-all timing path. Profiling no longer creates and destroys six CUDA events per block on every profiled HFBdiag batch; cached events are released from gpu_hfbdiag_scratch_finalize()."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added source-shape regression tests for the scalar/selected trace helper imports and the cached HFBdiag queue-all timing-event policy."
+    }
+  ],
+  "validation": {
+    "git_diff_check": "pass",
+    "solver_env_policy_tests": "30 tests pass",
+    "gpu_build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "pass",
+      "elapsed_sec": 57.80,
+      "notes": "Only known CUDA unused-variable warnings were emitted."
+    },
+    "fatal_marker_scan": {
+      "path": "audit_runs/hfb396_timing_cache_gpu_cr50_icoum4_20260513",
+      "status": "clean",
+      "patterns": [
+        "FATAL",
+        "CUDA Error",
+        "cuSOLVER",
+        "GPU_WARN",
+        "NaN",
+        "nan"
+      ]
+    }
+  },
+  "evidence_runs": [
+    {
+      "path": "audit_runs/hfb396_combined_feedback_cpu_cr50_icoum4_i25_i26_20260513",
+      "mode": "cpu",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": "solver-clean",
+      "elapsed_sec": 5.2,
+      "energy": -441.183151,
+      "rows": 45,
+      "purpose": "Combined HFB-349/HFB-350/HFB-395 trace-helper validation before the HFBdiag timing-cache patch."
+    },
+    {
+      "path": "audit_runs/hfb396_combined_feedback_gpu_cr50_icoum4_i25_i26_20260513",
+      "mode": "gpu-audit",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": "solver-clean row-sensitive",
+      "elapsed_sec": 12.7,
+      "energy": -441.183151,
+      "rows": "45/45",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 0.049,
+      "max_gpu_mem_mib": 3574,
+      "purpose": "Combined trace-helper validation. Device brin handoff remains coherent, while host brin mirror is stale when device Broyden owns brin."
+    },
+    {
+      "path": "audit_runs/hfb396_stream1_gpu_cr50_icoum4_20260513",
+      "mode": "gpu-audit",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": "solver-clean row-sensitive",
+      "elapsed_sec": 21.4,
+      "rows": "56/45",
+      "gpu_shape": "sustained",
+      "purpose": "Stream-count control; one stream is slower than the default four-stream policy."
+    },
+    {
+      "path": "audit_runs/hfb396_stream8_gpu_cr50_icoum4_20260513",
+      "mode": "gpu-audit",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": "solver-clean row-sensitive",
+      "elapsed_sec": 32.0,
+      "rows": "103/45",
+      "gpu_shape": "sustained",
+      "purpose": "Stream-count control; eight streams are slower than the default four-stream policy."
+    },
+    {
+      "path": "audit_runs/hfb396_timing_cache_gpu_cr50_icoum4_20260513",
+      "mode": "gpu-audit",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": "solver-clean row-sensitive",
+      "elapsed_sec": 11.4,
+      "energy": -441.183151,
+      "reference_energy": -441.183151,
+      "energy_diff": 0.0,
+      "rows": "42/45",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 60.5,
+      "gpu_max_util_pct": 74,
+      "gpu_max_mem_mib": 3566,
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_sec": 0.001256,
+      "top_gpu_profile": [
+        "hfb314_iter_total_wall:9.877s/41x",
+        "hfb314_hfbdiag_solve_device:7.379s/578x",
+        "hfb314_hfbdiag_driver_wall:7.066s/41x"
+      ],
+      "purpose": "Post-patch validation of cached profiled HFBdiag timing events."
+    }
+  ],
+  "physics_conclusion": "The patch does not alter Gogny finite-range physics, Broyden mathematics, stop policy, or promotion status. Final energy remains clean at printed precision, but strict row behavior remains rejected. The combined HFB-349/HFB-350/HFB-395 evidence says the GPU-owned device brin path is internally coherent; the host mirror is stale by design once device Broyden owns brin and should not be treated as the authoritative source in diagnostics or repairs.",
+  "performance_conclusion": "Default four-stream queue-all HFBdiag remains the best tested Cr50 D1S icou=-4 policy. The new timing-event cache removes a per-profiled-batch allocation/free synchronization source and the post-patch profiled run completes in 11.4 s versus the comparable default-stream profiled run at 12.7 s. This is a profiling-path overhead reduction, not yet a broad production speedup claim.",
+  "remaining_blockers": [
+    "HFB-108 remains blocked because Cr50 D1S icou=-4 is strict-row rejected.",
+    "The next physics owner is still the near-floor source-authority/feedback transaction feeding brout/brin/residual, not stop policy, row relaxation, CPU residual substitution, or HFBdiag stream-count tuning.",
+    "Repeated density D2H and other CPU-owned fallbacks still block broader all-Gogny residency outside promoted envelopes."
+  ],
+  "next_steps": [
+    "Use source-authority diagnostics that compare device-owned brin/brout directly and avoid stale host mirrors.",
+    "Continue from the earliest true producer of the near-floor residual split rather than downstream Broyden or stop symptoms.",
+    "Keep HFBTHO_HFBDIAG_BATCH_STREAMS at the default four-stream policy for this case unless a broader benchmark disproves it."
+  ]
+}
