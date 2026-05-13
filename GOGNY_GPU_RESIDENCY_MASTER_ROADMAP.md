@@ -80,7 +80,7 @@ Current exclusions:
 - HFB-349 shows selected-lane `brout` is close after local pack and after Gogny, while the `brin` seed entering Broyden differs at near-floor scale and flips residual signs.
 - HFB-350 excludes the post-Broyden `d_brin` publication to next-iteration HFBdiag consumption handoff: GPU iteration-37 post-Broyden `d_brin` is consumed unchanged at iteration 38 pre-HFBdiag.
 - HFB-351 localizes the selected-lane split upstream of Broyden output: at iteration 36, CPU and GPU residual signs and `si` already differ at Broyden input.
-- HFB-374 through HFB-377 narrow the tail owner past single-entry `rk/ak`, Broyden fallback, deterministic phase-2 replacement, and same-input phase-2 output order. The HFB-377 production-minus-deterministic phase-2 shadow is roundoff-scale while prior CPU/GPU `gamma_g_dir` column drift is O(`1e-5`).
+- HFB-374 through HFB-377 narrow the tail owner past single-entry `rk/ak`, Broyden fallback, deterministic phase-2 replacement, and same-input phase-2 output order. HFB-379 then fixes the HFB-375 device-column stride, showing the apparent non-leading `rk/ak` source-column mismatch was a stride/tail diagnostic artifact rather than active physics evidence.
 
 Current working hypothesis:
 
@@ -131,7 +131,7 @@ publication claim.
 - [x] Exclude stop policy, Broyden arithmetic/update, same-iteration field arithmetic, targeted `Zrho`, and local-pack `brout` as primary `icou=-4` owners.
 - [x] HFB-350: exclude the previous-iteration `brin` publication to next-iteration HFBdiag consumption handoff for Cr50 `icou=-4`.
 - [x] HFB-351: show selected-lane residual signs and `si` are already split at Broyden input.
-- [x] HFB-352 through HFB-377: trace the residual producer chain and reject stop policy, Broyden fallback, single-entry `rk/ak`, deterministic phase-2 replacement, and same-input phase-2 output order as sufficient repairs.
+- [x] HFB-352 through HFB-379: trace the residual producer chain and reject stop policy, Broyden fallback, single-entry `rk/ak`, deterministic phase-2 replacement, same-input phase-2 output order, and pre-HFB-379 non-leading column mismatch evidence as sufficient repairs.
 - [ ] Repair the first real residual-producer/seed feedback owner or formally keep `icou=-4` out of publication scope.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.
 - [ ] Return to small D1S no-Coulomb and apply the same fixed-point transaction repair.

@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-378",
+  "title": "Add default-off global Gogny rk/ak input checksum trace",
+  "created_utc": "2026-05-13T11:48:00Z",
+  "classification": "diagnostic-only; superseded for active-column physics interpretation by HFB-379",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Adds gpu_matrix_global_stats_d2h and a compact CUDA reduction for whole-allocation sum, squared sum, weighted sum, and max-magnitude scalar checks."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Adds the Fortran C binding for gpu_matrix_global_stats_d2h."
+    },
+    {
+      "path": "code/src/hfbtho_gogny.f90",
+      "summary": "Adds HFBTHO_HFB378_GOGNY_INPUT_GLOBAL_TRACE with START/END gates to print host and device rk/ak global checksums at gamdel_gogny entry and device pre-Gogny launch."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Registers HFBTHO_HFB378_GOGNY_INPUT_GLOBAL_TRACE as audit telemetry, not a production behavior switch."
+    }
+  ],
+  "evidence": {
+    "diagnostic_runs": [
+      {
+        "name": "hfb378b-active-rkak-device-build",
+        "summary": "Whole-allocation host/device rk/ak checksums differed strongly, with host sums around the full populated allocation and device sums much smaller. This indicated an ownership/mirror question but did not distinguish active block rows from inactive/tail rows."
+      },
+      {
+        "name": "hfb378f-rkak-all-device-off",
+        "summary": "Disabling both HFBTHO_RKAK_DEVICE_BUILD and HFBTHO_RKAK_GPU_TAKEOVER forced host-to-device rk/ak synchronization and made full host/device checksums agree, but at high transfer cost: H2D/D2H 15.741/28.740 MiB."
+      },
+      {
+        "name": "hfb378g-takeover-off-build-on",
+        "summary": "Keeping resident device rk/ak build enabled while takeover was off retained small device whole-allocation checksums, showing that the full-matrix trace was dominated by mirror/tail policy rather than by an active-row proof."
+      }
+    ],
+    "superseding_result": "metadata/hfb379_stride_corrected_column_trace.json"
+  },
+  "scientific_interpretation": {
+    "valid_use": "Use HFB-378 only to detect broad host/device mirror-policy changes and unexpected full-allocation writes.",
+    "invalid_use": "Do not use HFB-378 whole-matrix rk/ak mismatch alone as active finite-range physics evidence, because inactive/tail rows can legitimately differ in resident GPU mode.",
+    "resolved_by_hfb379": "HFB-379 fixed the active source-column diagnostic stride and showed the apparent non-leading rk/ak mismatch at idx=1661 was a stride/tail artifact; active-row checks agree with CPU at O(1e-9) weighted-sum scale."
+  },
+  "promotion_status": "No promotion. HFB-378 is instrumentation only and HFB-108 remains blocked by strict row-tail/fixed-point behavior."
+}

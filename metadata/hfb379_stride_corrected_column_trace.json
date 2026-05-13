@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-379",
+  "title": "Repair Gogny source-column diagnostic stride and reclassify non-leading rk/ak evidence",
+  "created_utc": "2026-05-13T11:52:00Z",
+  "classification": "diagnostic-correction; rejects the HFB-378/HFB-375 non-leading rk/ak source-column mismatch as a leading physics blocker because the prior device column helper used the active row count as the leading dimension",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Changes gpu_matrix_column_stats_d2h/k_matrix_column_stats to accept both active row count and storage leading dimension, so compact column checksums read column m at offset (m-1)*ld instead of (m-1)*active_rows."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Updates the C binding for gpu_matrix_column_stats_d2h with the explicit leading-dimension argument."
+    },
+    {
+      "path": "code/src/hfbtho_gogny.f90",
+      "summary": "Passes Size(Main_State%rk,1), Size(Main_State%ak,1), and finite-range field leading dimensions to HFB-375 device-column diagnostics while keeping active_rows=nd*nd for the physics portion of each block column."
+    }
+  ],
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "status": "passed",
+    "wall_seconds": 59.60,
+    "executable_sha256": "5e5e2c008f52a9591de859c307a4973df47f89347345b10fbe3f9a30224899dc",
+    "warnings": "Known CUDA unused-variable warnings only."
+  },
+  "static_validation": [
+    {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "passed: 27 tests"
+    },
+    {
+      "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null",
+      "result": "passed"
+    },
+    {
+      "command": "git diff --check",
+      "result": "passed"
+    }
+  ],
+  "primary_run": {
+    "name": "hfb379-icoum4-idx1661-stride-fixed",
+    "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb379-icoum4-idx1661-stride-fixed -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 --env HFBTHO_HFB375_GOGNY_SOURCE_COLUMN_TRACE=1 --env HFBTHO_HFB375_GOGNY_SOURCE_COLUMN_TRACE_START=37 --env HFBTHO_HFB375_GOGNY_SOURCE_COLUMN_TRACE_END=38 --env HFBTHO_HFB375_GOGNY_SOURCE_COLUMN_TRACE_IDX=1661 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_GPU_TRANSFER_AUDIT=1 --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --output-root audit_runs/hfb379_gpu_icoum4_idx1661_stride_fixed_20260513 --reference-root audit_runs/hfb378c_cpu_icoum4_idx1661_column_20260513/cpu-gogny --timeout-sec 300 --sample-interval 1",
+    "run_dir": "audit_runs/hfb379_gpu_icoum4_idx1661_stride_fixed_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+    "reference_root": "audit_runs/hfb378c_cpu_icoum4_idx1661_column_20260513/cpu-gogny",
+    "status": "solver-clean",
+    "fatal_marker_scan": "clean for fatal, CUDA Error, cuSOLVER, NaN, GPU_WARN, ERROR, Error, and STOP markers",
+    "final_observable_compare": {
+      "overall_max_abs_diff_vs_cpu": 1.0e-6,
+      "total_energy_diff": 0.0
+    },
+    "rows": {
+      "gpu_rows": 42,
+      "cpu_reference_rows": 45,
+      "strict_row_status": "rejected"
+    },
+    "timing_and_transfer": {
+      "suite_elapsed_seconds": 12.2,
+      "time_command_wall_seconds": 14.86,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 61.6,
+      "gpu_memory_min_mib": 2703,
+      "gpu_memory_max_mib": 3177,
+      "transfer_h2d_mib": 0.175,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_seconds": 0.005235,
+      "top_profile": [
+        "hfb314_iter_total_wall:10.549s/41x",
+        "hfb314_hfbdiag_solve_device:7.673s/574x",
+        "hfb314_hfbdiag_driver_wall:7.645s/41x",
+        "hfb318_gogny_phase2_gamma_device:0.815462s/41x"
+      ]
+    },
+    "corrected_column_compare_vs_cpu": {
+      "idx": 1661,
+      "field_col": 19,
+      "ib": 2,
+      "nd": 20,
+      "active_rows": 400,
+      "storage_leading_dimension": 625,
+      "max_abs_diffs": {
+        "iter37_rk_wsum": 2.4267921006071447e-9,
+        "iter37_ak_wsum": 7.209521868389857e-10,
+        "iter37_gamma_dir_wsum": 1.8870923668146133e-6,
+        "iter37_gamma_exc_wsum": 1.7070487956516445e-7,
+        "iter37_delta_dir_wsum": 5.979927664157003e-9,
+        "iter38_rk_wsum": 7.832822390696492e-9,
+        "iter38_ak_wsum": 4.991093760509102e-9,
+        "iter38_gamma_dir_sq": 4.747707862406969e-6,
+        "iter38_gamma_exc_wsum": 3.395580279175192e-7,
+        "iter38_delta_dir_wsum": 7.123480827431194e-8
+      }
+    }
+  },
+  "control_observations": [
+    {
+      "name": "hfb378f-rkak-all-device-off",
+      "run_dir": "audit_runs/hfb378f_gpu_icoum4_input_global_rkak_all_device_off_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+      "summary": "Disabling both HFBTHO_RKAK_DEVICE_BUILD and HFBTHO_RKAK_GPU_TAKEOVER forces iter.rk/iter.ak host-to-device sync and makes full host/device checksums agree, but at high transfer cost: H2D/D2H 15.741/28.740 MiB."
+    },
+    {
+      "name": "hfb378g-takeover-off-build-on",
+      "run_dir": "audit_runs/hfb378g_gpu_icoum4_input_global_takeover_off_build_on_20260513/gpu-audit/cr50_d1s_n08_icou_m4",
+      "summary": "With takeover off and resident device build on, the older full-matrix HFB-378 checksum still reports a small device global sum because it includes inactive/tail rows and is not a valid active-physics column check."
+    }
+  ],
+  "scientific_interpretation": {
+    "rejected_hypothesis": "The Cr50 D1S icou=-4 resident path has a large non-leading proton rk/ak source-column population error at idx=1661.",
+    "reason": "The old HFB-375 device-column helper addressed column m with active_rows as the stride. For field_col=19 and nd=20 it read offset 18*400 instead of the actual global matrix offset 18*625. After the helper accepts an explicit leading dimension, active-row rk/ak source-column checksums at idx=1661 agree with CPU to O(1e-9) weighted-sum scale, and finite-range field checksums are no longer the large O(1e2) artifact previously inferred.",
+    "remaining_blocker": "Cr50 D1S icou=-4 remains strict-row rejected and HFB-108 remains blocked. The remaining owner is the near-floor fixed-point row-tail trajectory and inactive/tail mirror policy, not a proven non-leading active rk/ak source-column bug.",
+    "promotion_status": "No promotion. HFB-379 corrects the diagnostic evidence base and narrows the next work; it does not repair strict row parity."
+  },
+  "next_steps": [
+    "Treat full-matrix rk/ak host/device checksum differences as inactive-tail/mirror diagnostics unless the check explicitly masks active rows with the correct leading dimension.",
+    "Do not use pre-HFB-379 HFB-375 non-leading column stats as evidence for active physics mismatch.",
+    "Continue Cr50 icou=-4 work at the strict row-tail/fixed-point boundary with active-row masked diagnostics and repeat-controlled row trajectory evidence.",
+    "If a full-residency rk/ak producer is promoted later, require active-row masked checks over all blocks and isospins rather than full nqx tail checks."
+  ]
+}

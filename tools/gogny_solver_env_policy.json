@@ -179,6 +179,11 @@
       "note": "Default-off same-input phase-2 shadow-column trace; compares production finite-range fields against deterministic scratch fields without changing the production GPU trajectory."
     },
     {
+      "pattern": "^HFBTHO_HFB378_GOGNY_INPUT_GLOBAL_TRACE(_START|_END)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off compact whole-matrix Gogny rk/ak input checksum trace at gamdel entry and device pre-Gogny launch; avoids broad matrix D2H by reducing device inputs to scalar statistics."
+    },
+    {
       "pattern": "^HFBTHO_HFB355_DECISION_TRACE(_START|_END)?$",
       "status": "audit-telemetry",
       "note": "Default-off preserved stop/xmix/final-row decision trace for Cr50 icou=-4 row-tail localization; not promotion evidence."

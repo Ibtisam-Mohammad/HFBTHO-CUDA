@@ -363,6 +363,7 @@ Contains
     Logical :: hfb374_trace_active
     Logical :: hfb374_device_brout_base_valid
     Logical :: hfb375_trace_active
+    Logical :: hfb378_trace_active
     Integer(ipr) :: gogny_gpu_shadow_iteration
     Integer(ipr) :: hfb345_trace_idx
     Integer(ipr) :: hfb353_points(6), hfb353_point_count
@@ -657,6 +658,7 @@ Contains
     Call hfb353_field_trace_config(iiter, hfb353_trace_active)
     Call hfb374_source_scalar_trace_config(iiter, hfb374_trace_active, hfb374_trace_idx)
     Call hfb375_source_column_trace_config(iiter, hfb375_trace_active, hfb375_trace_idx)
+    Call hfb378_gogny_input_global_trace_config(iiter, hfb378_trace_active)
           If(hfb353_trace_active) Then
              Call hfb353_field_trace_points(Size(brout), hfb353_points, hfb353_point_count)
              Call hfb353_capture_host_brout_points(brout, hfb353_points, hfb353_point_count, hfb353_host_brout_base)
@@ -664,6 +666,10 @@ Contains
           If(hfb374_trace_active .And. hfb374_trace_idx >= 1 .And. hfb374_trace_idx <= Size(brout)) Then
              hfb374_host_brout_base = brout(hfb374_trace_idx)
           End If
+    If(hfb378_trace_active) Then
+       Call hfb378_gogny_input_global_report_host(iiter, 'gamdel_gogny_entry', 'host_module', rk, ak)
+       Call hfb378_gogny_input_global_report_host(iiter, 'gamdel_gogny_entry', 'host_main_state', Main_State%rk, Main_State%ak)
+    End If
     If(hfb345_trace_active) Then
        Call hfb345_trace_marker(iiter, 'gamdel_gogny_entry', 'device_field_requested', &
             Trim(Merge('yes', 'no ', use_gpu_gogny_path)))
@@ -867,6 +873,11 @@ Contains
        ! 1. Ensure current density matrices are already resident on the device.
        If (.Not. gpu_state_rkak_is_ready()) Then
           Call gpu_state_sync_rkak_host_to_device(Main_State%rk, Main_State%ak, Main_State%d_rk, Main_State%d_ak, 'gamdel_fallback')
+       End If
+       If(hfb378_trace_active) Then
+          Call hfb378_gogny_input_global_report_host(iiter, 'device_pre_gogny', 'host_main_state', &
+               Main_State%rk, Main_State%ak)
+          Call hfb378_gogny_input_global_report_device(iiter, 'device_pre_gogny')
        End If
 
        ! 2. Zero Output Arrays on GPU
@@ -2770,21 +2781,21 @@ Contains
 	    valid = .True.
 	  End Subroutine hfb375_host_column_stats
 	  !======================================================================
-	  Subroutine hfb375_device_column_stats(d_vals, rows, col, stats, valid)
+	  Subroutine hfb375_device_column_stats(d_vals, rows, ld, col, stats, valid)
 #if(USE_GPU==1)
 	    Use HFBTHO_GPU, Only : gpu_matrix_column_stats_d2h
 #endif
 	    Type(C_Ptr), Intent(In) :: d_vals
-	    Integer(ipr), Intent(In) :: rows, col
+	    Integer(ipr), Intent(In) :: rows, ld, col
 	    Real(pr), Intent(Out) :: stats(4)
 	    Logical, Intent(Out) :: valid
 
 #if(USE_GPU==1)
 	    stats = zero
 	    valid = .False.
-	    If(rows <= 0 .Or. col < 1) Return
+	    If(rows <= 0 .Or. ld < rows .Or. col < 1) Return
 	    If(.Not. C_Associated(d_vals)) Return
-	    Call gpu_matrix_column_stats_d2h(Int(rows, C_Int), Int(col - 1, C_Int), d_vals, stats)
+	    Call gpu_matrix_column_stats_d2h(Int(rows, C_Int), Int(ld, C_Int), Int(col - 1, C_Int), d_vals, stats)
 	    valid = .True.
 #else
 	    stats = zero
@@ -2833,13 +2844,13 @@ Contains
 	    fields_valid = mapped .And. field_col >= 1 .And. field_col <= Size(gamma_g_dir, 2)
 	    nrows = 0
 	    If(mapped) nrows = Min(nd * nd, Size(gamma_g_dir, 1))
-	    Call hfb375_device_column_stats(Main_State%d_rk, nrows, field_col, rk_stats, rk_valid)
+	    Call hfb375_device_column_stats(Main_State%d_rk, nrows, Size(Main_State%rk, 1), field_col, rk_stats, rk_valid)
 	    If(.Not. gpu_state_rkak_is_ready()) rk_valid = .False.
-	    Call hfb375_device_column_stats(Main_State%d_ak, nrows, field_col, ak_stats, ak_valid)
+	    Call hfb375_device_column_stats(Main_State%d_ak, nrows, Size(Main_State%ak, 1), field_col, ak_stats, ak_valid)
 	    If(.Not. gpu_state_rkak_is_ready()) ak_valid = .False.
-	    Call hfb375_device_column_stats(d_gamma_g_dir, nrows, field_col, gd_stats, gd_valid)
-	    Call hfb375_device_column_stats(d_gamma_g_exc, nrows, field_col, ge_stats, ge_valid)
-	    Call hfb375_device_column_stats(d_delta_g_dir, nrows, field_col, dd_stats, dd_valid)
+	    Call hfb375_device_column_stats(d_gamma_g_dir, nrows, Size(gamma_g_dir, 1), field_col, gd_stats, gd_valid)
+	    Call hfb375_device_column_stats(d_gamma_g_exc, nrows, Size(gamma_g_exc, 1), field_col, ge_stats, ge_valid)
+	    Call hfb375_device_column_stats(d_delta_g_dir, nrows, Size(delta_g_dir, 1), field_col, dd_stats, dd_valid)
 	    Call hfb375_source_column_print(iteration, stage, 'device', n, idx, mapped, fields_valid, &
 	         rk_valid, ak_valid, gd_valid, ge_valid, dd_valid, lane, branch, lane_base, local_idx, ib, nd, n1, n2, &
 	         n12, field_col, nrows, rk_stats, ak_stats, gd_stats, ge_stats, dd_stats)
@@ -2874,6 +2885,162 @@ Contains
 	    Call Flush(lout)
 	    Call Flush(lfile)
 	  End Subroutine hfb375_source_column_print
+	  !======================================================================
+	  !> HFB-378 compact global Gogny source-input checksum trace.
+	  !======================================================================
+	  Subroutine hfb378_gogny_input_global_trace_config(iteration, active)
+	    Integer(ipr), Intent(In) :: iteration
+	    Logical, Intent(Out) :: active
+
+	    Logical, Save :: initialized = .False.
+	    Logical, Save :: enabled = .False.
+	    Integer(ipr), Save :: start_iter = 37
+	    Integer(ipr), Save :: end_iter = 43
+	    Character(Len=64) :: env_value
+	    Integer(ipr) :: env_length, env_status, read_status
+
+	    If(.Not. initialized) Then
+	       enabled = .False.
+	       start_iter = 37
+	       end_iter = 43
+
+	       env_value = ''
+	       env_length = 0
+	       env_status = 0
+	       Call Get_Environment_Variable('HFBTHO_HFB378_GOGNY_INPUT_GLOBAL_TRACE', env_value, &
+	            Length=env_length, Status=env_status)
+	       If(env_status == 0 .And. env_length > 0) Then
+	          Select Case(env_value(1:1))
+	          Case('1','t','T','y','Y')
+	             enabled = .True.
+	          End Select
+	       End If
+
+	       env_value = ''
+	       env_length = 0
+	       env_status = 0
+	       read_status = 0
+	       Call Get_Environment_Variable('HFBTHO_HFB378_GOGNY_INPUT_GLOBAL_TRACE_START', env_value, &
+	            Length=env_length, Status=env_status)
+	       If(env_status == 0 .And. env_length > 0) Then
+	          Read(env_value(1:env_length), *, Iostat=read_status) start_iter
+	          If(read_status /= 0) start_iter = 37
+	       End If
+
+	       env_value = ''
+	       env_length = 0
+	       env_status = 0
+	       read_status = 0
+	       Call Get_Environment_Variable('HFBTHO_HFB378_GOGNY_INPUT_GLOBAL_TRACE_END', env_value, &
+	            Length=env_length, Status=env_status)
+	       If(env_status == 0 .And. env_length > 0) Then
+	          Read(env_value(1:env_length), *, Iostat=read_status) end_iter
+	          If(read_status /= 0) end_iter = start_iter
+	       End If
+
+	       If(end_iter < start_iter) end_iter = start_iter
+	       initialized = .True.
+	    End If
+
+	    active = enabled .And. iteration >= start_iter .And. iteration <= end_iter
+	  End Subroutine hfb378_gogny_input_global_trace_config
+	  !======================================================================
+	  Subroutine hfb378_host_global_stats(vals, stats, valid)
+	    Real(pr), Intent(In) :: vals(:,:)
+	    Real(pr), Intent(Out) :: stats(4)
+	    Logical, Intent(Out) :: valid
+
+	    Integer(ipr) :: i, j, idx
+	    Real(pr) :: v
+
+	    stats = zero
+	    valid = Size(vals) > 0
+	    If(.Not. valid) Return
+	    idx = 0
+	    Do j=1,Size(vals,2)
+	       Do i=1,Size(vals,1)
+	          idx = idx + 1
+	          v = vals(i,j)
+	          stats(1) = stats(1) + v
+	          stats(2) = stats(2) + v * v
+	          stats(3) = stats(3) + v * Real(idx, Kind=pr)
+	          If(Abs(v) > Abs(stats(4))) stats(4) = v
+	       End Do
+	    End Do
+	  End Subroutine hfb378_host_global_stats
+	  !======================================================================
+	  Subroutine hfb378_device_global_stats(d_vals, total_elems, stats, valid)
+#if(USE_GPU==1)
+	    Use HFBTHO_GPU, Only : gpu_matrix_global_stats_d2h
+#endif
+	    Type(C_Ptr), Intent(In) :: d_vals
+	    Integer(ipr), Intent(In) :: total_elems
+	    Real(pr), Intent(Out) :: stats(4)
+	    Logical, Intent(Out) :: valid
+
+	    stats = zero
+	    valid = .False.
+#if(USE_GPU==1)
+	    If(total_elems <= 0) Return
+	    If(.Not. C_Associated(d_vals)) Return
+	    Call gpu_matrix_global_stats_d2h(Int(total_elems, C_Int), d_vals, stats)
+	    valid = .True.
+#endif
+	  End Subroutine hfb378_device_global_stats
+	  !======================================================================
+	  Subroutine hfb378_gogny_input_global_report_host(iteration, stage, source, rk_vals, ak_vals)
+	    Integer(ipr), Intent(In) :: iteration
+	    Character(*), Intent(In) :: stage, source
+	    Real(pr), Intent(In) :: rk_vals(:,:), ak_vals(:,:)
+
+	    Real(pr) :: rk_stats(4), ak_stats(4)
+	    Logical :: rk_valid, ak_valid
+
+	    Call hfb378_host_global_stats(rk_vals, rk_stats, rk_valid)
+	    Call hfb378_host_global_stats(ak_vals, ak_stats, ak_valid)
+	    Call hfb378_gogny_input_global_print(iteration, stage, source, &
+	         Size(rk_vals,1), Size(rk_vals,2), Size(rk_vals), rk_valid, ak_valid, rk_stats, ak_stats)
+	  End Subroutine hfb378_gogny_input_global_report_host
+	  !======================================================================
+	  Subroutine hfb378_gogny_input_global_report_device(iteration, stage)
+	    Use HFBTHO, Only : Main_State, rk, ak
+	    Use HFBTHO_GPU_State, Only : gpu_state_rkak_is_ready
+	    Integer(ipr), Intent(In) :: iteration
+	    Character(*), Intent(In) :: stage
+
+	    Real(pr) :: rk_stats(4), ak_stats(4)
+	    Logical :: rk_valid, ak_valid, rkak_ready
+
+	    rkak_ready = gpu_state_rkak_is_ready()
+	    Call hfb378_device_global_stats(Main_State%d_rk, Size(rk), rk_stats, rk_valid)
+	    If(.Not. rkak_ready) rk_valid = .False.
+	    Call hfb378_device_global_stats(Main_State%d_ak, Size(ak), ak_stats, ak_valid)
+	    If(.Not. rkak_ready) ak_valid = .False.
+	    Call hfb378_gogny_input_global_print(iteration, stage, 'device', &
+	         Size(rk,1), Size(rk,2), Size(rk), rk_valid, ak_valid, rk_stats, ak_stats)
+	  End Subroutine hfb378_gogny_input_global_report_device
+	  !======================================================================
+	  Subroutine hfb378_gogny_input_global_print(iteration, stage, source, nrows, ncols, total_elems, &
+	       rk_valid, ak_valid, rk_stats, ak_stats)
+	    Integer(ipr), Intent(In) :: iteration, nrows, ncols, total_elems
+	    Character(*), Intent(In) :: stage, source
+	    Logical, Intent(In) :: rk_valid, ak_valid
+	    Real(pr), Intent(In) :: rk_stats(4), ak_stats(4)
+
+	    Integer(ipr) :: iw
+
+	    Do iw=lout,lfile
+	       Write(iw,*) '[HFB378_GOGNY_INPUT_GLOBAL]', 'iter=', iteration, &
+	            'stage='//Trim(stage)//' ', 'source='//Trim(source)//' ', &
+	            'nrows=', nrows, 'ncols=', ncols, 'total_elems=', total_elems, &
+	            'rk_valid=', rk_valid, 'ak_valid=', ak_valid, &
+	            'rk_sum=', rk_stats(1), 'rk_sq=', rk_stats(2), 'rk_wsum=', rk_stats(3), 'rk_max=', rk_stats(4), &
+	            'ak_sum=', ak_stats(1), 'ak_sq=', ak_stats(2), 'ak_wsum=', ak_stats(3), 'ak_max=', ak_stats(4), &
+	            'trace_gate=HFBTHO_HFB378_GOGNY_INPUT_GLOBAL_TRACE'
+	    End Do
+	    Call Flush(lout)
+	    Call Flush(lfile)
+	  End Subroutine hfb378_gogny_input_global_print
 	  !======================================================================
 	  !> Print CPU/GPU finite-range field comparison for shadow diagnostics.
 	  !======================================================================

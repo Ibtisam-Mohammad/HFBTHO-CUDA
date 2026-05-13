@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-377",
-  "updated_utc": "2026-05-13T11:31:00Z",
+  "latest_issue": "HFB-379",
+  "updated_utc": "2026-05-13T11:52:00Z",
+  "latest_hfb379_evidence": {
+    "metadata": "metadata/hfb379_stride_corrected_column_trace.json",
+    "classification": "HFB-379 fixes the compact source-column diagnostic stride and rejects the earlier non-leading proton rk/ak source-column mismatch as a leading physics blocker.",
+    "summary": "HFB-379 changes gpu_matrix_column_stats_d2h and its Fortran binding to accept both active row count and storage leading dimension. The older HFB-375 helper addressed column m with active_rows as the stride, so for idx=1661 / field_col=19 / ib=2 / nd=20 it read device offset 18*400 instead of the actual global matrix offset 18*625. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 59.60 s with executable sha256 5e5e2c008f52a9591de859c307a4973df47f89347345b10fbe3f9a30224899dc and only known CUDA unused-variable warnings. Solver-env policy tests pass (27 tests), JSON policy validation passes, and git diff --check passes. The corrected HFB-375 idx=1661 Cr50 D1S icou=-4 GPU run is solver-clean, final-observable clean to printed precision (overall max abs diff 1.000e-06, total energy diff 0), sustained and low-transfer (H2D/D2H 0.175/0.049 MiB), but still strict-row rejected (42/45). Corrected active-row source checks now agree with CPU at the expected near-tail scale: over iterations 37-38, rk/ak weighted-sum diffs are O(1e-9), gamma_dir worst checksum diffs are O(1e-6), and the previous O(1e2) non-leading-column mismatch disappears. Therefore full-matrix rk/ak checksum differences and pre-HFB-379 non-leading column stats are inactive-tail/stride diagnostic artifacts, not active physics proof. HFB-108 remains blocked by strict row-tail/fixed-point behavior, not by a proven active non-leading rk/ak population bug."
+  },
   "latest_hfb377_evidence": {
     "metadata": "metadata/hfb377_phase2_shadow_column_trace.json",
     "classification": "HFB-377 adds a default-off same-input phase-2 shadow-column diagnostic and rejects phase-2 atomic/output order as the leading Cr50 D1S icou=-4 column-drift owner.",

@@ -436,6 +436,25 @@ feeding `d_work_zrho/gamma_g_dir`, density/QP/HFBdiag feedback, `brin` seed, or
 fixed-point state. Do not promote HFB-342 deterministic phase2 or HFB-377
 shadow tracing.
 
+HFB-379 corrects the compact source-column diagnostic before using the HFB-378
+global `rk/ak` evidence for physics decisions. The previous HFB-375 device
+column helper addressed column `m` with `active_rows` as the stride; for dynamic
+lane `idx=1661` (`field_col=19`, `ib=2`, `nd=20`) that read device offset
+`18*400` instead of the actual global matrix offset `18*625`. The helper now
+takes both active row count and storage leading dimension. A fresh GPU rebuild
+passed in `59.60 s` with executable sha256
+`5e5e2c008f52a9591de859c307a4973df47f89347345b10fbe3f9a30224899dc`; policy tests
+pass (`27` tests), JSON validation passes, and `git diff --check` passes. The
+corrected `idx=1661` Cr50 D1S `icou=-4` GPU run is solver-clean,
+final-observable clean (`overall_max_abs_diff_vs_cpu=1.000e-06`, total energy
+diff `0`), sustained and low-transfer (`0.175/0.049 MiB`), but still
+row-rejected (`42/45`). Corrected active-row checks over iterations `37-38`
+show `rk/ak` weighted-sum differences only at `O(1e-9)`, while the previous
+large non-leading-column mismatch disappears. Therefore pre-HFB-379
+non-leading HFB-375/HFB-378 full-matrix evidence is inactive-tail or stride
+diagnostic artifact, not proof of an active `rk/ak` physics producer bug.
+Future `rk/ak` checks must mask active rows and use the true leading dimension.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
@@ -488,6 +507,10 @@ Immediate next milestone:
 - HFB-377 rejects same-input phase-2 accumulation/output order as the leading
   HFB-375 column-drift owner; continue upstream into trajectory state feeding
   `d_work_zrho/gamma_g_dir`.
+- HFB-379 fixes HFB-375 device-column addressing and rejects the apparent
+  non-leading `rk/ak` source-column mismatch as a stride/tail diagnostic
+  artifact. Do not use full `nqx` inactive-tail checks as active physics
+  evidence.
 - Next target: split the remaining work into two non-conflicting slices:
   repeat-controlled fixed-point row-tail ownership for correctness, and removal
   of repeated hot-loop `densit.*` D2H mirrors for performance/residency without
@@ -587,6 +610,10 @@ Immediate next milestone:
   checksums; do not default-enable `HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2`.
 - [x] HFB-377: reject same-input phase-2 output/atomic order with a
   non-production shadow-column comparison; continue upstream of `d_work_zrho`.
+- [x] HFB-378: add whole-allocation `rk/ak` input checksum telemetry, classified
+  as mirror/tail diagnostic-only rather than active physics evidence.
+- [x] HFB-379: fix compact device-column stride and reclassify pre-HFB-379
+  non-leading `rk/ak` mismatch evidence as inactive-tail/stride artifact.
 - [ ] Repair the first real producer owner or formally keep `icou=-4`
   unpromoted.
 - [ ] Run Cr50 and Pb208 `icou=-4` two-repeat promotion gates after repair.

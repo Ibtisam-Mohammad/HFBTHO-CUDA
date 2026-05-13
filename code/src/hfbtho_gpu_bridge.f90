@@ -60,12 +60,19 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: h_data(*)
         End Subroutine gpu_get_vector_segment_d2h
 
-        Subroutine gpu_matrix_column_stats_d2h(rows, col0, d_data, h_stats) Bind(C, Name="gpu_matrix_column_stats_d2h")
+        Subroutine gpu_matrix_column_stats_d2h(rows, ld, col0, d_data, h_stats) Bind(C, Name="gpu_matrix_column_stats_d2h")
             Use Iso_C_Binding
-            Integer(C_Int), Value :: rows, col0
+            Integer(C_Int), Value :: rows, ld, col0
             Type(C_Ptr), Value :: d_data
             Real(C_Double), Intent(Out) :: h_stats(*)
         End Subroutine gpu_matrix_column_stats_d2h
+
+        Subroutine gpu_matrix_global_stats_d2h(total_elems, d_data, h_stats) Bind(C, Name="gpu_matrix_global_stats_d2h")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: total_elems
+            Type(C_Ptr), Value :: d_data
+            Real(C_Double), Intent(Out) :: h_stats(*)
+        End Subroutine gpu_matrix_global_stats_d2h
 
         Subroutine gpu_debug_last_error(clear_error, ierr) Bind(C, Name="gpu_debug_last_error")
             Use Iso_C_Binding
