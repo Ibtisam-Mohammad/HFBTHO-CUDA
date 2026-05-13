@@ -329,6 +329,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("Call gpu_zero_matrix(c_nghl, 2, d_ro_persist)", densit)
         self.assertNotIn("Call gpu_zero_matrix(c_nghl, 2, d_sfir_persist)", densit)
 
+    def test_gogny_field_outputs_zero_with_one_launch(self) -> None:
+        gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        zero_body = gogny.split("! 2. Zero Output Arrays on GPU", 1)[1].split(
+            "! [FIX] Zero Zrho Workspace", 1
+        )[0]
+        self.assertIn("Subroutine gpu_zero_gogny_fields", bridge)
+        self.assertIn("__global__ void k_zero_gogny_fields", kernels)
+        self.assertIn("void gpu_zero_gogny_fields", kernels)
+        self.assertIn("Call gpu_zero_gogny_fields(n_rows * n_cols", zero_body)
+        self.assertNotIn("Call gpu_zero_matrix(n_rows, n_cols, d_gamma_g_dir)", zero_body)
+        self.assertNotIn("Call gpu_zero_integers(n_rows * n_cols, d_exc_count)", zero_body)
+
     def test_densit_normalizes_isospins_with_one_launch(self) -> None:
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")

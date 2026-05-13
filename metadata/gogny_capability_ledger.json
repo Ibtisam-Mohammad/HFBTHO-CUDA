@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-408",
-  "updated_utc": "2026-05-13T15:38:46Z",
+  "latest_issue": "HFB-409",
+  "updated_utc": "2026-05-13T15:50:45Z",
   "latest_hfb405_evidence": {
     "metadata": "metadata/hfb405_density_sum_cache.json",
     "classification": "HFB-405 caches density-sum scratch and removes redundant synchronization from gpu_sum_density_columns.",
@@ -2121,5 +2121,15 @@
     "validation_result": "build 57.55s; policy 42/42; Cr50 T=1.5 row-clean with H2D/D2H 3.914/1.220 MiB and overall diff 4.434e-12; Ca48 weak-pair row-clean with H2D/D2H 4.273/1.342 MiB and overall diff 2.615e-12; zero-temperature Cr50 icou=2 guard remains 26/26 with overall diff 8.620e-10. thermal_rkak.Kpwi/Kqp drop to 2 setup copies in both thermal cases.",
     "decision": "Accept as a finite-temperature transfer-ownership cleanup. It removes repeated thermal QP structure H2D without changing physics arithmetic or publication gates, and it does not promote HFB-108.",
     "next_action": "Target the remaining finite-temperature owners: gamdel.brout_cpu_prefinite, gamdel.brout_cpu_fallback_mix, and repeated thermal RVqp/RUqp/fT H2D."
+  },
+  "latest_hfb409_evidence": {
+    "title": "Fuse finite-range Gogny field-output zeroing",
+    "base_commit": "1ef2278cc6533a3e89f4b5c2defbdc4778528223",
+    "metadata": "metadata/hfb409_gogny_field_zero_fusion.json",
+    "source_result": "gamdel_gogny now zeroes gamma_g_dir, gamma_g_exc, delta_g_dir, coulf_g_dir, coulf_g_exc, coulf_d_dir, and exc_count through one gpu_zero_gogny_fields kernel instead of six gpu_zero_matrix calls plus one gpu_zero_integers call.",
+    "validation_result": "build 56.99s; policy 43/43; promoted Cr50 icou=2 remains 26/26 with overall diff 7.409e-10; Cr50 T=1.5 remains 31/31 with H2D/D2H 3.914/1.220 MiB and overall diff 4.434e-12; Cr50 icou=-4 remains solver-clean/final-component clean at existing tolerance but row-rejected 60/45 with overall diff 1.000e-06.",
+    "decision": "Accept as launch-surface cleanup only. Do not treat it as HFB-108 promotion or finite-temperature full-residency progress.",
+    "rejected_hypothesis": "Directly enabling the existing GPU local pack for switch_on_temperature was tested and reverted: Cr50 T=1.5 hit nan_marker_seen after 7/31 rows and wrong energy 2869.140737, so thermal brout_cpu_prefinite requires a real thermal field/pack feedback owner.",
+    "next_action": "For thermal residency, implement/source-localize the thermal local-field and pack feedback owner before removing gamdel.brout_cpu_prefinite; keep no-Coulomb icou=-4 source-authority work separate."
   }
 }

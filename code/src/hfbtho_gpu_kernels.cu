@@ -633,6 +633,40 @@ void gpu_zero_densities(int nghl, double* d_ro, double* d_tau, double* d_dro,
     CHECK_CUDA(cudaGetLastError());
 }
 
+__global__ void k_zero_gogny_fields(int n, double* d_gamma_g_dir,
+                                    double* d_gamma_g_exc, double* d_delta_g_dir,
+                                    double* d_coulf_g_dir, double* d_coulf_g_exc,
+                                    double* d_coulf_d_dir, int* d_exc_count) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= n) return;
+    d_gamma_g_dir[idx] = 0.0;
+    d_gamma_g_exc[idx] = 0.0;
+    d_delta_g_dir[idx] = 0.0;
+    d_coulf_g_dir[idx] = 0.0;
+    d_coulf_g_exc[idx] = 0.0;
+    d_coulf_d_dir[idx] = 0.0;
+    d_exc_count[idx] = 0;
+}
+
+void gpu_zero_gogny_fields(int n, double* d_gamma_g_dir,
+                           double* d_gamma_g_exc, double* d_delta_g_dir,
+                           double* d_coulf_g_dir, double* d_coulf_g_exc,
+                           double* d_coulf_d_dir, int* d_exc_count) {
+    if (n <= 0 || d_gamma_g_dir == NULL || d_gamma_g_exc == NULL ||
+        d_delta_g_dir == NULL || d_coulf_g_dir == NULL ||
+        d_coulf_g_exc == NULL || d_coulf_d_dir == NULL ||
+        d_exc_count == NULL) {
+        return;
+    }
+    int threads = 256;
+    int blocks = (n + threads - 1) / threads;
+    k_zero_gogny_fields<<<blocks, threads>>>(n, d_gamma_g_dir, d_gamma_g_exc,
+                                             d_delta_g_dir, d_coulf_g_dir,
+                                             d_coulf_g_exc, d_coulf_d_dir,
+                                             d_exc_count);
+    CHECK_CUDA(cudaGetLastError());
+}
+
 void gpu_zero_integers(int size, int* d_ptr) {
     if (d_ptr == NULL) return;
     cudaMemset(d_ptr, 0, size * sizeof(int));

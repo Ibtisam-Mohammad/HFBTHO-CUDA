@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 15:38 UTC
+Last updated: 2026-05-13 15:50 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-408 working tree after `c5e2901`
+Current commit: HFB-409 working tree after `1ef2278`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -976,12 +976,38 @@ energy diff `0`, `0.159/0.049 MiB`, overall diff `8.620e-10`). Remaining
 finite-temperature residency owners are `gamdel.brout_cpu_prefinite`,
 `gamdel.brout_cpu_fallback_mix`, and repeated thermal `RVqp/RUqp/fT` H2D.
 
+HFB-409 fuses finite-range Gogny field-output zeroing. `gamdel_gogny` now calls
+`gpu_zero_gogny_fields` once to zero `gamma_g_dir`, `gamma_g_exc`,
+`delta_g_dir`, `coulf_g_dir`, `coulf_g_exc`, `coulf_d_dir`, and `exc_count`,
+instead of issuing six double-array zero calls plus one integer zero call. This
+changes only zero-initialization launch topology before the same Gogny field
+kernel; it does not change finite-range arithmetic, local-pack policy,
+thermal occupation handling, Broyden, stop policy, or row policy. A fresh GPU
+build passed in `0:56.99`, `git diff --check` passed, and policy tests pass
+(`43` tests). The promoted Cr50 D1S `icou=2` guard remains strict-row/final
+clean (`7.3 s`, `26/26` rows, energy diff `0`, `0.159/0.049 MiB`, overall diff
+`7.409e-10`). Cr50 D1S finite-temperature `T=1.5 MeV` remains strict-row/final
+clean (`4.4 s`, `31/31` rows, energy diff `0`, `3.914/1.220 MiB`, overall diff
+`4.434e-12`). Cr50 D1S `icou=-4` remains solver-clean, sustained, and
+component-clean at existing tolerance but row-rejected (`18.4 s`, `60/45` rows,
+energy `-441.183150`, overall diff `1.000e-06`). A direct attempt to remove the
+thermal local-pack CPU boundary by allowing the existing zero-temperature GPU
+pack under `switch_on_temperature` was rejected and reverted: Cr50
+finite-temperature hit `nan_marker_seen` after `7/31` rows with energy
+`2869.140737`. Therefore thermal `gamdel.brout_cpu_prefinite` is not a simple
+guard-removal shortcut; it requires a true thermal local-field/pack feedback
+owner.
+
 Immediate next milestone:
 
 - Remove the remaining finite-temperature transfer owners after HFB-408:
   `gamdel.brout_cpu_prefinite`, `gamdel.brout_cpu_fallback_mix`, and repeated
   thermal `RVqp/RUqp/fT` input H2D. These are now the clearest near-term
   residency blockers outside the no-Coulomb strict-row source-authority gate.
+- Do not promote thermal GPU local pack by just deleting the
+  `switch_on_temperature` guard. HFB-409 rejects that shortcut; the valid next
+  path is to own the thermal field/pack feedback state end-to-end before
+  `gpu_launch_pack_skyrme`.
 - Continue source-authority repair from the device-owned `brout/brin/residual`
   transaction. Combined HFB-349/HFB-350/HFB-395/HFB-396 evidence says the GPU
   device brin handoff is coherent inside a run, while the host brin mirror is
@@ -1222,6 +1248,8 @@ Immediate next milestone:
   remove repeated `expect_fr.rk/ak` H2D from the default thermal path.
 - [x] HFB-408: reuse resident thermal QP `Kpwi/Kqp` structure during default
   finite-temperature rk/ak device builds.
+- [x] HFB-409: fuse finite-range Gogny field-output zeroing and reject direct
+  thermal local-pack guard removal as a no-go.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [ ] Remove finite-temperature `gamdel.brout_cpu_prefinite/mix` transfer

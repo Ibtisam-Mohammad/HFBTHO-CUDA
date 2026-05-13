@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-409",
+  "created_utc": "2026-05-13T15:50:45Z",
+  "classification": "Fuse finite-range Gogny device field-output zeroing into one CUDA launch.",
+  "source_changes": [
+    "code/src/hfbtho_gpu_kernels.cu: add k_zero_gogny_fields/gpu_zero_gogny_fields to zero gamma_g_dir, gamma_g_exc, delta_g_dir, coulf_g_dir, coulf_g_exc, coulf_d_dir, and exc_count together.",
+    "code/src/hfbtho_gpu_bridge.f90: expose gpu_zero_gogny_fields to Fortran.",
+    "code/src/hfbtho_gogny.f90: replace six gpu_zero_matrix calls plus one gpu_zero_integers call in gamdel_gogny with one gpu_zero_gogny_fields call.",
+    "tools/test_gogny_solver_env_policy.py: add a policy guard rejecting regression to separate finite-range field-output zero launches."
+  ],
+  "physics_scope": {
+    "changed": "Launch topology for zero-initializing finite-range device output arrays before Gogny field accumulation.",
+    "unchanged": [
+      "rk/ak input ownership",
+      "Gogny and Coulomb Gaussian field arithmetic",
+      "local Skyrme pack policy",
+      "thermal occupation handling",
+      "Broyden ownership",
+      "stop and row policy",
+      "final observables"
+    ],
+    "publication_status": "Does not promote HFB-108; Cr50 D1S icou=-4 strict row/tail source-authority remains blocked."
+  },
+  "rejected_hypothesis": {
+    "name": "Enable existing GPU local pack directly for switch_on_temperature",
+    "result": "Rejected and reverted before commit.",
+    "evidence": "audit_runs/hfb409_thermal_local_pack_cr50_temp_t15_20260513",
+    "summary": "Removing the thermal CPU-pack guard caused Cr50 D1S T=1.5 MeV to hit nan_marker_seen after 7/31 rows with energy 2869.140737 versus CPU -538.912328. This proves the thermal local-pack boundary cannot be promoted by simply toggling the existing zero-temperature pack path; a true thermal field/feedback owner is required."
+  },
+  "build": {
+    "command": "/usr/bin/time -v make -C code/src gpu",
+    "elapsed_wall_seconds": 56.99,
+    "max_rss_kb": 616120,
+    "exit_status": 0,
+    "sha256": "bfbe5a5781b9320e270d32be43aae7aa8298f2efe1f90c799780d379d42b7f2b",
+    "known_warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "checks": {
+    "git_diff_check": "pass",
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "tests": 43,
+      "status": "pass"
+    }
+  },
+  "validations": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "profile": "stable-core",
+      "mode": "gpu-audit",
+      "reference": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "output": "audit_runs/hfb409_gogny_zero_fusion_cr50_icou_p2_20260513",
+      "elapsed_solver_seconds": 7.3,
+      "rows": "26/26",
+      "energy": -441.141157,
+      "energy_diff_vs_cpu": 0.0,
+      "overall_max_abs_diff_vs_cpu": 7.409e-10,
+      "gpu_usage": "sustained",
+      "h2d_mib": 0.159,
+      "d2h_mib": 0.049,
+      "fatal_scan": "clean"
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "mode": "gpu-audit",
+      "reference": "audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny",
+      "output": "audit_runs/hfb409_gogny_zero_fusion_cr50_temp_t15_20260513",
+      "elapsed_solver_seconds": 4.4,
+      "rows": "31/31",
+      "energy": -538.912328,
+      "energy_diff_vs_cpu": 0.0,
+      "overall_max_abs_diff_vs_cpu": 4.434e-12,
+      "gpu_usage": "bursty",
+      "h2d_mib": 3.914,
+      "d2h_mib": 1.220,
+      "fatal_scan": "clean",
+      "transfer_result": "HFB-408 transfer profile preserved; thermal local-pack CPU boundary remains required."
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "profile": "stable-core",
+      "mode": "gpu-audit",
+      "reference": "audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny",
+      "output": "audit_runs/hfb409_gogny_zero_fusion_cr50_icou_m4_20260513",
+      "elapsed_solver_seconds": 18.4,
+      "rows": "60/45",
+      "row_status": "rejected_expected_blocker",
+      "energy": -441.183150,
+      "overall_max_abs_diff_vs_cpu": 1.0e-06,
+      "gpu_usage": "sustained",
+      "h2d_mib": 0.158,
+      "d2h_mib": 16.162,
+      "fatal_scan": "clean"
+    }
+  ],
+  "performance_interpretation": {
+    "launches_removed_per_gamdel_gogny_call": 6,
+    "before": "Six double-array cudaMemset launches plus one integer cudaMemset launch for finite-range field outputs.",
+    "after": "One CUDA kernel launch zeros the six double arrays and integer exc_count together.",
+    "scope": "Small launch-surface cleanup; timing remains dominated by HFBdiag and Gogny kernels on small Cr50 cases."
+  },
+  "remaining_transfer_owners": [
+    "gamdel.brout_cpu_prefinite H2D for thermal CPU local-pack boundary",
+    "gamdel.brout_cpu_fallback_mix D2H for thermal CPU Broyden",
+    "thermal_rkak.RVqp H2D",
+    "thermal_rkak.RUqp H2D",
+    "thermal_rkak.fT H2D",
+    "densit.* D2H on conservative no-Coulomb row-blocked audits"
+  ]
+}

@@ -891,13 +891,8 @@ Contains
          ! active basis changes, so they do not need to be re-uploaded here.
 
     
-    Call gpu_zero_matrix(n_rows, n_cols, d_gamma_g_dir)
-         Call gpu_zero_matrix(n_rows, n_cols, d_gamma_g_exc)
-         Call gpu_zero_matrix(n_rows, n_cols, d_delta_g_dir)
-         Call gpu_zero_matrix(n_rows, n_cols, d_coulf_g_dir)
-         Call gpu_zero_matrix(n_rows, n_cols, d_coulf_g_exc)
-         Call gpu_zero_matrix(n_rows, n_cols, d_coulf_d_dir)
-         Call gpu_zero_integers(n_rows * n_cols, d_exc_count) ! Zero exc_count on GPU
+         Call gpu_zero_gogny_fields(n_rows * n_cols, d_gamma_g_dir, d_gamma_g_exc, d_delta_g_dir, &
+              d_coulf_g_dir, d_coulf_g_exc, d_coulf_d_dir, d_exc_count)
          If(gpu_stage_trace_enabled) Then
             Call gpu_debug_last_error(0_C_Int, gpu_stage_ierr)
             Call gpu_stage_error_report(iiter, 'gamdel_gogny.after_zero', Int(gpu_stage_ierr, ipr))
