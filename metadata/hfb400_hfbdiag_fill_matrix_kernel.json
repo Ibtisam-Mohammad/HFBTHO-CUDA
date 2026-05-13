@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-400",
+  "created_utc": "2026-05-13T15:25:00Z",
+  "classification": "HFB-400 fuses HFBdiag matrix zeroing and HFB matrix construction into one deterministic fill kernel.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "summary": "Added k_fill_hfbmat_block, which writes every HFB matrix element to either its exact lower-triangle HFB value or zero. Replaced cudaMemset plus k_construct_hfbmat_block in active HFBdiag block paths with the direct fill kernel."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added a regression test requiring the direct matrix-fill kernel and rejecting the old d_hfbdiag_A memset path."
+    }
+  ],
+  "validation": {
+    "git_diff_check": "pass",
+    "solver_env_policy_tests": "34 tests pass",
+    "gpu_build": {
+      "command": "/usr/bin/time -v make -C code/src gpu",
+      "status": "pass",
+      "elapsed_sec": 57.48,
+      "notes": "Only known CUDA unused-variable warnings were emitted."
+    },
+    "fatal_marker_scans": [
+      {
+        "path": "audit_runs/hfb400_hfbdiag_fill_matrix_gpu_cr50_icoum4_20260513",
+        "status": "clean",
+        "patterns": [
+          "FATAL",
+          "CUDA Error",
+          "cuSOLVER",
+          "GPU_WARN",
+          "NaN",
+          "nan"
+        ]
+      },
+      {
+        "path": "audit_runs/hfb400_hfbdiag_fill_matrix_gpu_cr50_icou_p2_20260513",
+        "status": "clean",
+        "patterns": [
+          "FATAL",
+          "CUDA Error",
+          "cuSOLVER",
+          "GPU_WARN",
+          "NaN",
+          "nan"
+        ]
+      }
+    ]
+  },
+  "evidence_runs": [
+    {
+      "path": "audit_runs/hfb400_hfbdiag_fill_matrix_gpu_cr50_icoum4_20260513",
+      "mode": "gpu-audit",
+      "profile": "manual icou=-4 resident audit with launch-gap tracing",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": "solver-clean row-sensitive",
+      "elapsed_sec": 11.5,
+      "energy": -441.183151,
+      "reference_energy": -441.183151,
+      "energy_diff": 0.0,
+      "rows": "42/45",
+      "rows_physics_diff_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 59.9,
+      "gpu_max_util_pct": 76,
+      "gpu_max_mem_mib": 3566,
+      "transfer_h2d_mib": 0.158,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_sec": 0.002222,
+      "component_compare": "overall_max_abs_diff_vs_cpu=1.000e-06",
+      "hfbdiag_launch_gap": "queue-all HFBdiag reports enqueue_ops=51 for 17 blocks, i.e. 3 operations per block. HFB-399 reported 68 operations for the same 17-block queue-all shape.",
+      "top_gpu_profile": [
+        "hfb314_iter_total_wall:9.904s/41x",
+        "hfb314_hfbdiag_solve_device:7.364s/578x",
+        "hfb314_hfbdiag_driver_wall:7.055s/41x"
+      ],
+      "purpose": "Stress validation on the row-sensitive Cr50 D1S icou=-4 Coulomb-Gaussian blocker."
+    },
+    {
+      "path": "audit_runs/hfb400_hfbdiag_fill_matrix_gpu_cr50_icou_p2_20260513",
+      "mode": "gpu-audit",
+      "profile": "stable-core",
+      "case": "cr50_d1s_n08_icou_p2",
+      "status": "solver-clean strict-row-clean",
+      "elapsed_sec": 5.8,
+      "energy": -441.141157,
+      "reference_energy": -441.141157,
+      "energy_diff": 0.0,
+      "rows": "26/26",
+      "rows_physics_diff_status": 0,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 56.8,
+      "gpu_max_util_pct": 83,
+      "gpu_max_mem_mib": 3468,
+      "transfer_h2d_mib": 0.159,
+      "transfer_d2h_mib": 0.049,
+      "transfer_time_sec": 0.003039,
+      "component_compare": "overall_max_abs_diff_vs_cpu=7.980e-10",
+      "purpose": "Promoted branch control proving the direct matrix-fill kernel preserves strict rows and final components on a publication-ready envelope."
+    }
+  ],
+  "physics_conclusion": "The direct fill kernel writes the same lower-triangle HFB matrix entries as the old construction kernel and writes zero for entries previously cleared by cudaMemset. The promoted icou=2 control remains strict-row and component clean. The icou=-4 case remains row-sensitive for the known near-floor source-authority blocker.",
+  "performance_conclusion": "The queue-all HFBdiag hot path now avoids the matrix cudaMemset launch for each valid HFB block. The Cr50 icou=-4 launch-gap trace confirms the queue-all operation count fell from HFB-399's 68 operations for 17 blocks to 51 operations for 17 blocks, i.e. from 4 to 3 operations per block.",
+  "remaining_blockers": [
+    "HFB-108 remains blocked by strict row rejection on Cr50 D1S icou=-4.",
+    "Queue-all HFBdiag still has three operations per block: direct matrix fill, cuSOLVER solve, and fused post-solve metadata/VU storage.",
+    "Further HFBdiag launch reduction likely requires graph-like replay or deeper cuSOLVER orchestration changes; these need broad promoted-control validation."
+  ],
+  "next_steps": [
+    "Consider whether queue-all HFBdiag can use CUDA graph capture/replay for stable block shapes.",
+    "Keep promoted icou=2 controls in the validation loop for every HFBdiag orchestration change.",
+    "Continue separate source-authority investigation for the icou=-4 near-floor row split."
+  ]
+}

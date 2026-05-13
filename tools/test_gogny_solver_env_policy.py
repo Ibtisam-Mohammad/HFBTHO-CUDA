@@ -353,6 +353,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("d_qp_eval_all[qp_offset + k] = d_eigenvalues[nd + k]", hfbdiag)
         self.assertGreaterEqual(hfbdiag.count("k_extract_vu_and_store_qp_metadata_block<<<"), 4)
 
+    def test_hfbdiag_fuses_matrix_zero_and_construction(self) -> None:
+        hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("__global__ void k_fill_hfbmat_block", hfbdiag)
+        self.assertIn("d_hfbmat[idx] = value", hfbdiag)
+        self.assertIn("value = 0.0", hfbdiag)
+        self.assertIn("if (row >= col)", hfbdiag)
+        self.assertIn("k_fill_hfbmat_block<<<", hfbdiag)
+        self.assertNotIn("cudaMemsetAsync(d_hfbdiag_A_stream_cached", hfbdiag)
+        self.assertNotIn("cudaMemset(d_hfbdiag_A_cached", hfbdiag)
+
     def test_hfb353_gogny_field_point_trace_is_low_copy_audit_only(self) -> None:
         gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB353_GOGNY_FIELD_POINT_TRACE", gogny)

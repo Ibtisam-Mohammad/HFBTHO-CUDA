@@ -502,6 +502,47 @@ __global__ void k_construct_hfbmat_block(
     }
 }
 
+__global__ void k_fill_hfbmat_block(
+    int nd,
+    int ibro_start,
+    int nhhph,
+    int nhhpp,
+    double al,
+    const double* d_brin,
+    double* d_hfbmat
+) {
+    int nhfb = 2 * nd;
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int matrix_size = nhfb * nhfb;
+    if (idx >= matrix_size) return;
+
+    int row = idx % nhfb;
+    int col = idx / nhfb;
+    double value = 0.0;
+
+    if (row >= col) {
+        if (row < nd && col < nd) {
+            int pair_idx = row * (row + 1) / 2 + col;
+            value = d_brin[nhhph + ibro_start + pair_idx];
+            if (row == col) value -= al;
+        } else if (row >= nd && col < nd) {
+            int rb = row - nd;
+            int hi = rb > col ? rb : col;
+            int lo = rb > col ? col : rb;
+            int pair_idx = hi * (hi + 1) / 2 + lo;
+            value = d_brin[nhhpp + ibro_start + pair_idx];
+        } else if (row >= nd && col >= nd) {
+            int rb = row - nd;
+            int cb = col - nd;
+            int pair_idx = rb * (rb + 1) / 2 + cb;
+            value = -d_brin[nhhph + ibro_start + pair_idx];
+            if (rb == cb) value += al;
+        }
+    }
+
+    d_hfbmat[idx] = value;
+}
+
 __global__ void k_extract_vu_all(
     int nb,
     const int* d_id,
@@ -676,14 +717,11 @@ void gpu_build_hfb_block_from_brin(
     double* d_A
 ) {
     int nhfb = 2 * nd;
-    CHECK_CUDA(cudaMemset(d_A, 0, (size_t)nhfb * nhfb * sizeof(double)));
-
-    int total_pairs = nd * (nd + 1) / 2;
     int threads = 256;
-    int blocks = (total_pairs + threads - 1) / threads;
+    int blocks = (nhfb * nhfb + threads - 1) / threads;
     if (blocks < 1) blocks = 1;
 
-    k_construct_hfbmat_block<<<blocks, threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_A);
+    k_fill_hfbmat_block<<<blocks, threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_A);
     CHECK_CUDA(cudaGetLastError());
 }
 
@@ -809,13 +847,10 @@ void gpu_diagonalize_brin_block_device_metadata_cached(
         return;
     }
 
-    CHECK_CUDA(cudaMemset(d_hfbdiag_A_cached, 0, (size_t)nhfb * nhfb * sizeof(double)));
-
-    int total_pairs = nd * (nd + 1) / 2;
     int threads = 256;
-    int blocks = (total_pairs + threads - 1) / threads;
+    int blocks = (nhfb * nhfb + threads - 1) / threads;
     if (blocks < 1) blocks = 1;
-    k_construct_hfbmat_block<<<blocks, threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_cached);
+    k_fill_hfbmat_block<<<blocks, threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_cached);
     CHECK_CUDA(cudaGetLastError());
 
     if (d_info_cached == NULL) {
@@ -1020,14 +1055,12 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
             if (nd <= 0 || nhfb <= 0) continue;
 
             if (trace_events_ready) CHECK_CUDA(cudaEventRecord(stage_start));
-            CHECK_CUDA(cudaMemset(d_hfbdiag_A_cached, 0, (size_t)nhfb * nhfb * sizeof(double)));
             int ibro_start = h_allibro[ib];
 
-            int total_pairs = nd * (nd + 1) / 2;
             int threads = 256;
-            int blocks = (total_pairs + threads - 1) / threads;
+            int blocks = (nhfb * nhfb + threads - 1) / threads;
             if (blocks < 1) blocks = 1;
-            k_construct_hfbmat_block<<<blocks, threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_cached);
+            k_fill_hfbmat_block<<<blocks, threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_cached);
             CHECK_CUDA(cudaGetLastError());
             if (trace_events_ready) {
                 float stage_ms = 0.0f;
@@ -1248,15 +1281,11 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 }
 
                 if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(build_start_events[ib], streams[lane]));
-                CHECK_CUDA(cudaMemsetAsync(d_hfbdiag_A_stream_cached[lane], 0, (size_t)nhfb * nhfb * sizeof(double), streams[lane]));
-                queue_enqueue_ops += 1;
-
                 int ibro_start = h_allibro[ib];
-                int total_pairs = nd * (nd + 1) / 2;
                 int threads = 256;
-                int blocks = (total_pairs + threads - 1) / threads;
+                int blocks = (nhfb * nhfb + threads - 1) / threads;
                 if (blocks < 1) blocks = 1;
-                k_construct_hfbmat_block<<<blocks, threads, 0, streams[lane]>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_stream_cached[lane]);
+                k_fill_hfbmat_block<<<blocks, threads, 0, streams[lane]>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_stream_cached[lane]);
                 CHECK_CUDA(cudaGetLastError());
                 queue_enqueue_ops += 1;
                 if (block_trace_ready != nullptr && block_trace_ready[ib]) CHECK_CUDA(cudaEventRecord(build_end_events[ib], streams[lane]));
@@ -1451,15 +1480,12 @@ void gpu_diagonalize_brin_blocks_device_metadata_cached(
                 }
 
                 if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(build_start_events[lane], streams[lane]));
-                CHECK_CUDA(cudaMemsetAsync(d_hfbdiag_A_stream_cached[lane], 0, (size_t)nhfb * nhfb * sizeof(double), streams[lane]));
-                wave_enqueue_ops += 1;
 
                 int ibro_start = h_allibro[ib];
-                int total_pairs = nd * (nd + 1) / 2;
                 int threads = 256;
-                int blocks = (total_pairs + threads - 1) / threads;
+                int blocks = (nhfb * nhfb + threads - 1) / threads;
                 if (blocks < 1) blocks = 1;
-                k_construct_hfbmat_block<<<blocks, threads, 0, streams[lane]>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_stream_cached[lane]);
+                k_fill_hfbmat_block<<<blocks, threads, 0, streams[lane]>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_stream_cached[lane]);
                 CHECK_CUDA(cudaGetLastError());
                 wave_enqueue_ops += 1;
                 if (lane_trace_ready[lane]) CHECK_CUDA(cudaEventRecord(build_end_events[lane], streams[lane]));

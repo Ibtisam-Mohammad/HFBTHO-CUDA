@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-399",
-  "updated_utc": "2026-05-13T15:15:00Z",
+  "latest_issue": "HFB-400",
+  "updated_utc": "2026-05-13T15:25:00Z",
+  "latest_hfb400_evidence": {
+    "metadata": "metadata/hfb400_hfbdiag_fill_matrix_kernel.json",
+    "classification": "HFB-400 fuses HFBdiag matrix zeroing and HFB matrix construction into one deterministic fill kernel.",
+    "summary": "HFB-400 adds k_fill_hfbmat_block in code/src/hfbtho_gpu_hfbdiag.cu. The new direct-fill kernel writes every HFB matrix element either to its exact lower-triangle HFB value or to zero, replacing the previous cudaMemset plus sparse k_construct_hfbmat_block sequence in active HFBdiag block paths. Regression coverage in tools/test_gogny_solver_env_policy.py now passes 34 tests and rejects the old d_hfbdiag_A memset path. git diff --check passes and /usr/bin/time -v make -C code/src gpu passes in 57.48 s with only known CUDA unused-variable warnings. The Cr50 D1S icou=-4 resident launch-gap validation is solver-clean, sustained, low-transfer, and final/component clean at existing tolerance (11.5 s, rows 42/45, energy -441.183151, H2D/D2H 0.158/0.049 MiB, max GPU memory 3566 MiB, overall max diff 1.000e-06). Launch-gap telemetry confirms queue-all HFBdiag now reports enqueue_ops=51 for 17 blocks, i.e. 3 operations per block; HFB-399 reported 68 operations for the same 17-block shape. A promoted Cr50 D1S icou=2 stable-core control remains strict-row/final/component clean (5.8 s, rows 26/26, energy diff 0, H2D/D2H 0.159/0.049 MiB, max GPU memory 3468 MiB, overall max diff 7.980e-10). Fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean. This is real HFBdiag launch-count reduction; HFB-108 remains blocked by the independent Cr50 icou=-4 near-floor source-authority row split."
+  },
   "latest_hfb399_evidence": {
     "metadata": "metadata/hfb399_hfbdiag_fused_metadata_vu.json",
     "classification": "HFB-399 fuses HFBdiag post-solve quasiparticle metadata storage with V/U extraction when V/U buffers are requested.",
