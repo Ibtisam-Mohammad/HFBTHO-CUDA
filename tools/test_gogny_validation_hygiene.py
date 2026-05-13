@@ -334,6 +334,70 @@ class ValidationHygieneTests(unittest.TestCase):
             self.assertIn("repeat=1/2", captured.getvalue())
             self.assertIn("repeat=2/2", captured.getvalue())
 
+    def test_command_run_env_override_is_applied_after_mode_defaults(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exe = root / "fake_hfbtho.sh"
+            exe.write_text(
+                "#!/bin/sh\n"
+                "cat > hfbtho.out <<'OUT'\n"
+                f"{ENDED}{ENERGY}"
+                "OUT\n",
+                encoding="utf-8",
+            )
+            exe.chmod(0o755)
+            namelist = root / "hfbtho_NAMELIST.dat"
+            namelist.write_text(
+                "&HFBTHO_GENERAL\n"
+                " proton_number = 24,\n"
+                " neutron_number = 26,\n"
+                " number_of_shells = 8,\n"
+                " type_of_coulomb = 0,\n"
+                " functional = 'D1S',\n"
+                "/\n",
+                encoding="utf-8",
+            )
+            manifest = root / "manifest.json"
+            manifest.write_text(
+                json.dumps(
+                    {
+                        "cases": [
+                            {
+                                "name": "fake_env",
+                                "namelist": str(namelist),
+                                "description": "env override smoke",
+                                "timeout_sec": 30,
+                            }
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            output_root = root / "audit"
+            args = argparse.Namespace(
+                manifest=manifest,
+                case=None,
+                mode=["gpu-audit"],
+                exe=exe,
+                output_root=output_root,
+                timeout_sec=30,
+                sample_interval=0.01,
+                reference_root=None,
+                keep_existing=False,
+                repeat=1,
+                env=["HFBTHO_GOGNY_GPU_BROYDEN=0"],
+            )
+
+            status = gogny_truth_set.command_run(args)
+
+            self.assertEqual(status, 0)
+            env_text = (output_root / "gpu-audit" / "fake_env" / "env.txt").read_text(encoding="utf-8")
+            self.assertIn("HFBTHO_GOGNY_GPU_BROYDEN=0", env_text)
+
+    def test_parse_env_overrides_rejects_malformed_value(self) -> None:
+        with self.assertRaises(ValueError):
+            gogny_truth_set.parse_env_overrides(["HFBTHO_GOGNY_GPU_BROYDEN"])
+
     def test_command_campaign_repeat_dry_run_writes_index(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

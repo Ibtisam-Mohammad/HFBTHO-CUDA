@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-13 03:12 UTC
+Last updated: 2026-05-13 03:32 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-369 working tree after `550f588`
+Current commit: HFB-370 working tree after `67819ff`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -290,6 +290,24 @@ strict-row rejected (`42/45`) and dominated by repeated density mirror D2H
 work is not QP canonicalization; it is the fixed-point row-tail owner plus a
 separate density-output boundary performance slice.
 
+HFB-370 rejects a stale-binary false positive and decomposes the HFB-336
+`icou=-4` resident candidate with a fresh rebuild (`make -C code/src gpu`,
+`59 s`, sha256 `e22345580ffd338807dc5020be589d4cc252ce44e27dd00c2e0eb7ae6924f510`).
+The stale tracked executable after restore had sha256
+`508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1` and lacked
+`GPU_AUDIT` strings, so its zero-transfer evidence is rejected. A small runner
+change adds `gogny_truth_set.py run --env KEY=VALUE`, applied after mode
+defaults, for controlled diagnostics only. Fresh Cr50 D1S `icou=-4` evidence:
+CPU reference is `45` rows, `5.5 s`; stable GPU is `46/45`, `12.0 s`,
+H2D/D2H `0.176/12.402 MiB`; HFB-311 expect alone is physically wrong
+(`energy=3443.716822`); HFB-312 field alone is final-energy clean but still
+D2H-heavy (`11.328 MiB`); HFB-329 compact alone is not a repair; HFB-311+312 is
+low-D2H (`0.048 MiB`) but severe row-tail (`99/45`, `31.2 s`); HFB-336 improves
+that to `54/45`, `16.0 s`, D2H `0.049 MiB`, but remains unpromoted. Forcing CPU
+Broyden under HFB-336 gives final-energy clean `53/45` and reintroduces repeated
+`brin/brout` transfers (`2.257/2.126 MiB`), so CPU Broyden fallback is rejected
+as a repair.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
@@ -327,6 +345,10 @@ Immediate next milestone:
 - HFB-369 rejects QP sign/phase/eigengap ownership for those columns in a fresh
   current-source run. Do not implement QP canonicalization as a physics repair
   for HFB-108.
+- HFB-370 rejects stale-binary zero-transfer evidence and adds explicit
+  diagnostic `--env` overrides for hypothesis tests. HFB-336 remains
+  low-transfer but row-rejected on Cr50 `icou=-4`; CPU Broyden fallback does not
+  repair the row tail and should not be promoted.
 - Next target: split the remaining work into two non-conflicting slices:
   repeat-controlled fixed-point row-tail ownership for correctness, and removal
   of repeated hot-loop `densit.*` D2H mirrors for performance/residency without

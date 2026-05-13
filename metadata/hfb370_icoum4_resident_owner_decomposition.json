@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-370",
+  "updated_utc": "2026-05-13T03:32:00Z",
+  "classification": "HFB-370 rejects stale-binary zero-transfer evidence, adds explicit run-time env overrides for controlled diagnostics, and decomposes the Cr50 D1S icou=-4 HFB-336 resident blocker. HFB-311 expect ownership is the density-mirror removal boundary, but HFB-311 alone is physically invalid and HFB-311+HFB-312 still has a near-floor row-tail split.",
+  "source_change": {
+    "summary": "Adds repeatable `gogny_truth_set.py run --env KEY=VALUE` overrides applied after mode defaults, so diagnostics can test individual ownership hypotheses without ad hoc scripts or ambient environment races.",
+    "files": [
+      "tools/gogny_truth_set.py",
+      "tools/test_gogny_validation_hygiene.py"
+    ],
+    "promotion_status": "diagnostic runner only; not campaign promotion evidence"
+  },
+  "build": {
+    "command": "make -C code/src gpu",
+    "wall_sec": 59,
+    "executable_sha256": "e22345580ffd338807dc5020be589d4cc252ce44e27dd00c2e0eb7ae6924f510",
+    "pinned_executable": "audit_runs/hfb370_pinned_bin_20260513/hfbtho_gpu",
+    "build_warnings": "known CUDA unused-variable warnings only",
+    "stale_binary_rejection": "The tracked executable restored after HFB-369 had sha256 508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1 and lacked `GPU_AUDIT` strings. Runs made with that binary are rejected as stale/invalid for transfer or residency claims."
+  },
+  "validation": {
+    "tests": [
+      "python3 tools/test_gogny_validation_hygiene.py: 23 tests OK",
+      "python3 tools/test_gogny_solver_env_policy.py: 27 tests OK",
+      "python3 tools/test_gogny_planner_profiles.py: 9 tests OK"
+    ],
+    "fatal_cuda_cusolver_nan_gpuwarn_scan": "clean for run.log, stderr.log, and hfbtho.out in the rebuilt CPU, stable GPU, HFB-336 GPU-Broyden, and HFB-336 CPU-Broyden evidence roots",
+    "observable_compare": "CPU vs HFB-336 GPU-Broyden vs HFB-336 CPU-Broyden final observable/component comparison has overall_max_abs_diff_vs_cpu=1.000e-06."
+  },
+  "rebuilt_reference": {
+    "case": "cr50_d1s_n08_icou_m4",
+    "manifest": "tools/gogny_truth_set_broad_matrix_manifest.json",
+    "cpu_root": "audit_runs/hfb370_rebuilt_cpu_icoum4_20260513",
+    "cpu_elapsed_sec": 5.5,
+    "cpu_rows": "45/0 no_reference",
+    "cpu_energy": -441.183151
+  },
+  "owner_decomposition": [
+    {
+      "label": "stable gpu-audit control",
+      "root": "audit_runs/hfb370_rebuilt_gpu_icoum4_stable_20260513",
+      "elapsed_sec": 12.0,
+      "energy": -441.183151,
+      "rows": "46/45 row_status=1",
+      "h2d_mib": 0.176,
+      "d2h_mib": 12.402,
+      "top_transfer": "density-family D2H mirrors: densit.ro/tau/dro each 1.123 MiB/46x",
+      "conclusion": "Baseline remains row-rejected and density-D2H heavy."
+    },
+    {
+      "label": "HFB-311 Coulomb-Gaussian expect only",
+      "root": "audit_runs/hfb370_rebuilt_gpu_icoum4_hfb311_only_20260513",
+      "elapsed_sec": 5.7,
+      "energy": 3443.716822,
+      "rows": "32/45 row_status=1",
+      "h2d_mib": 0.170,
+      "d2h_mib": 0.135,
+      "conclusion": "Rejected. Expect ownership alone removes most density mirrors but is physically wrong."
+    },
+    {
+      "label": "HFB-312 Coulomb-Gaussian field only",
+      "root": "audit_runs/hfb370_rebuilt_gpu_icoum4_hfb312_only_20260513",
+      "elapsed_sec": 11.8,
+      "energy": -441.183151,
+      "rows": "42/45 row_status=1",
+      "h2d_mib": 0.174,
+      "d2h_mib": 11.328,
+      "conclusion": "Final energy is clean, but this does not remove repeated density mirrors and remains row-rejected."
+    },
+    {
+      "label": "HFB-329 compact phase2 only",
+      "root": "audit_runs/hfb370_rebuilt_gpu_icoum4_hfb329_only_20260513",
+      "elapsed_sec": 14.1,
+      "energy": -441.183150,
+      "rows": "46/45 row_status=1",
+      "h2d_mib": 0.176,
+      "d2h_mib": 12.402,
+      "conclusion": "Compact phase2 alone is not the density-mirror or row-tail repair."
+    },
+    {
+      "label": "HFB-311 + HFB-312, no compact",
+      "root": "audit_runs/hfb370_rebuilt_gpu_icoum4_hfb311_hfb312_20260513",
+      "elapsed_sec": 31.2,
+      "energy": -441.183150,
+      "rows": "99/45 row_status=1",
+      "h2d_mib": 0.197,
+      "d2h_mib": 0.048,
+      "conclusion": "Expect+field is final-observable clean and low-D2H, but near-floor row-tail amplification is severe."
+    },
+    {
+      "label": "HFB-336 compound resident candidate, GPU Broyden",
+      "root": "audit_runs/hfb370_rebuilt_gpu_icoum4_hfb336_20260513",
+      "elapsed_sec": 16.0,
+      "energy": -441.183150,
+      "rows": "54/45 row_status=1",
+      "h2d_mib": 0.179,
+      "d2h_mib": 0.049,
+      "conclusion": "Compact phase2 improves the expect+field tail and preserves low D2H, but the candidate remains row-rejected and slower than the stable GPU control for Cr50."
+    },
+    {
+      "label": "HFB-336 compound resident candidate, CPU Broyden override",
+      "root": "audit_runs/hfb370_rebuilt_gpu_icoum4_hfb336_cpu_broyden_20260513",
+      "elapsed_sec": 16.9,
+      "energy": -441.183151,
+      "rows": "53/45 row_status=1",
+      "h2d_mib": 2.257,
+      "d2h_mib": 2.126,
+      "top_transfer": "gamdel.brin_cpu_mix 2.119 MiB/52x and gamdel.brout_cpu_mix 2.078 MiB/51x",
+      "conclusion": "Rejected as a repair. CPU Broyden preserves final energy but does not repair rows and reintroduces repeated brin/brout transfers."
+    }
+  ],
+  "rejected_hypotheses": [
+    {
+      "hypothesis": "HFB-336 is already promotable for Cr50 icou=-4 if tested with a fresh current-source executable.",
+      "result": "Rejected. Fresh rebuild shows HFB-336 is low-D2H but row-rejected (54/45) and slower than stable control for Cr50."
+    },
+    {
+      "hypothesis": "GPU Broyden is the primary row-tail amplifier in the HFB-336 resident path.",
+      "result": "Rejected. Forcing CPU Broyden leaves rows rejected (53/45) and increases transfers to H2D/D2H 2.257/2.126 MiB."
+    },
+    {
+      "hypothesis": "HFB-311 expect takeover can be used alone to remove density mirrors.",
+      "result": "Rejected. It produces wrong finite-range/Coulomb-Gaussian physics (energy 3443.716822)."
+    }
+  ],
+  "next_action": {
+    "correctness": "Keep HFB-336 default-off for Cr50 icou=-4. The next repair target remains the near-floor density/HFBdiag feedback trajectory feeding field(), not CPU Broyden fallback, compact phase2, or expect-only takeover.",
+    "performance": "Do not trade correctness for mirror removal. Low-D2H evidence must be paired with strict-row or explicitly justified convergence-equivalence evidence before promotion."
+  }
+}

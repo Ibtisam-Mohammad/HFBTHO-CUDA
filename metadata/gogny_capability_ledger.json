@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-369",
-  "updated_utc": "2026-05-13T03:12:00Z",
+  "latest_issue": "HFB-370",
+  "updated_utc": "2026-05-13T03:32:00Z",
+  "latest_hfb370_evidence": {
+    "metadata": "metadata/hfb370_icoum4_resident_owner_decomposition.json",
+    "classification": "HFB-370 rejects stale-binary zero-transfer evidence, adds explicit diagnostic run env overrides, and decomposes the Cr50 D1S icou=-4 HFB-336 resident blocker. HFB-311 expect ownership removes the density mirrors only when coupled to the field owner, but the coupled path still has near-floor row-tail divergence.",
+    "summary": "HFB-370 adds repeatable `gogny_truth_set.py run --env KEY=VALUE` overrides applied after mode defaults, with validation-hygiene coverage, so controlled diagnostics can override switches such as `HFBTHO_GOGNY_GPU_BROYDEN=0` without ad hoc scripts. A clean `make -C code/src gpu` rebuild passes in 59 s with executable sha256 e22345580ffd338807dc5020be589d4cc252ce44e27dd00c2e0eb7ae6924f510 and only known CUDA unused-variable warnings. The stale tracked executable sha256 508562907e21a1e7053ffae95a6cc00bdc5e1f03df2cc24db256bd456ee8e4b1 lacked `GPU_AUDIT` strings, so earlier zero-transfer runs from that binary are rejected. Tests pass: validation hygiene 23 tests, solver env policy 27 tests, planner profiles 9 tests; rebuilt run.log/stderr.log/hfbtho.out fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are clean. Fresh Cr50 D1S icou=-4 CPU reference is 45 rows, 5.5 s, energy -441.183151. Fresh stable GPU is row-rejected (46/45), 12.0 s, H2D/D2H 0.176/12.402 MiB. HFB-311 expect alone is rejected as physically wrong (energy 3443.716822). HFB-312 field alone is final-energy clean but still density-D2H heavy (11.328 MiB) and row-rejected (42/45). HFB-329 compact alone is not the repair (46/45, 12.402 MiB D2H). HFB-311+HFB-312 without compact is final-observable clean and low-D2H (0.048 MiB) but has severe row-tail amplification (99/45, 31.2 s). HFB-336 compound improves that to 54/45 and 16.0 s with low D2H 0.049 MiB, but remains row-rejected and slower than stable control for Cr50. Forcing CPU Broyden under HFB-336 is rejected: final energy matches, but rows remain rejected (53/45) and repeated brin/brout transfers return (H2D/D2H 2.257/2.126 MiB). Therefore keep HFB-336 default-off for Cr50 icou=-4; the next correctness target remains near-floor density/HFBdiag feedback into field(), not CPU Broyden fallback, compact phase2, or expect-only takeover."
+  },
   "latest_hfb369_evidence": {
     "metadata": "metadata/hfb369_qp_anchor_gap_trace.json",
     "classification": "HFB-369 adds QP anchor/eigengap telemetry and rejects QP sign/phase canonicalization as the Cr50 D1S icou=-4 publication blocker. The current-source HFB-368 per-K density deltas reproduce at roundoff scale, while strict rows and repeated density D2H remain unresolved.",

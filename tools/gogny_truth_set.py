@@ -488,6 +488,20 @@ def append_env_unique(
     return tuple(merged)
 
 
+def parse_env_overrides(values: list[str] | None) -> dict[str, str]:
+    """Parse explicit KEY=VALUE run overrides applied after mode defaults."""
+    overrides: dict[str, str] = {}
+    for raw in values or []:
+        if "=" not in raw:
+            raise ValueError(f"invalid --env override {raw!r}; expected KEY=VALUE")
+        key, value = raw.split("=", 1)
+        key = key.strip()
+        if not key:
+            raise ValueError(f"invalid --env override {raw!r}; empty key")
+        overrides[key] = value
+    return overrides
+
+
 def load_cases(manifest: Path | None) -> list[CaseSpec]:
     if manifest is None:
         return list(DEFAULT_CASES)
@@ -1765,6 +1779,7 @@ def command_run(args: argparse.Namespace) -> int:
         if missing:
             raise SystemExit(f"unknown case(s): {', '.join(sorted(missing))}")
     repeat_count = max(1, int(getattr(args, "repeat", 1)))
+    run_env_overrides = parse_env_overrides(getattr(args, "env", None))
     args.output_root.mkdir(parents=True, exist_ok=True)
     write_repeat_summary_index(args.output_root, repeat_count)
 
@@ -1788,7 +1803,7 @@ def command_run(args: argparse.Namespace) -> int:
                         sample_interval=args.sample_interval,
                         reference_root=args.reference_root,
                         keep_existing=args.keep_existing,
-                        extra_env=None,
+                        extra_env=run_env_overrides,
                         compare_rows=True,
                         plan_profile="manual-run",
                         plan_note="explicit mode run",
@@ -2758,6 +2773,13 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--sample-interval", type=float, default=1.0, help="GPU sample interval in seconds.")
     run_parser.add_argument("--reference-root", type=Path, help="Optional root containing reference outputs.")
     run_parser.add_argument("--keep-existing", action="store_true", help="Do not delete an existing case run directory.")
+    run_parser.add_argument(
+        "--env",
+        action="append",
+        default=None,
+        metavar="KEY=VALUE",
+        help="Explicit environment override applied after mode defaults. Repeatable; intended for guarded diagnostics.",
+    )
     run_parser.add_argument(
         "--repeat",
         type=int,
