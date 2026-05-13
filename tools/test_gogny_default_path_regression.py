@@ -51,7 +51,6 @@ class GognyDefaultPathRegressionTests(unittest.TestCase):
         self.assertEqual(promoted, set(PROMOTED_DEFAULT_EVIDENCE))
 
     def test_promoted_icou2_defaults_use_exact_guarded_device_chain(self) -> None:
-        expected_env = tuple(gogny_truth_set.ICOUP2_FINAL_EXPECT_ENV)
         for name in PROMOTED_ICOUP2_EVIDENCE:
             with self.subTest(case=name):
                 plan = self.plans[name]
@@ -61,7 +60,8 @@ class GognyDefaultPathRegressionTests(unittest.TestCase):
                 self.assertFalse(plan.fallback_expected)
                 self.assertTrue(plan.compare_rows)
                 self.assertIsNotNone(plan.reference_root)
-                self.assertEqual(tuple(plan.extra_env), expected_env)
+                self.assertEqual(tuple(plan.extra_env), ())
+                self.assertIn("source-default", plan.note)
                 self.assertNotIn("HFBTHO_LAST_BOUND_DEVICE_SELECT", dict(plan.extra_env))
 
     def test_promoted_large_d1s_defaults_use_exact_guarded_device_chain(self) -> None:

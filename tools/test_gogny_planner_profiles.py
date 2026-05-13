@@ -80,14 +80,16 @@ class GognyPlannerProfileTests(unittest.TestCase):
         self.assertEqual(plan.capability_class, "coulomb-substitution-icou2-final-expect")
         self.assertEqual(plan.support_tier, "promoted-default-gpu-with-branch-limits")
         self.assertFalse(plan.fallback_expected)
-        self.assertIn("branch-limited promoted", plan.note)
-        self.assertEqual(env["HFBTHO_HFB300_ICOUP2_FINAL_EXPECT"], "1")
-        self.assertEqual(env["HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER"], "1")
+        self.assertIn("branch-limited source-default", plan.note)
+        self.assertIn("source-default", plan.note)
+        self.assertNotIn("HFBTHO_HFB300_ICOUP2_FINAL_EXPECT", env)
+        self.assertNotIn("HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER", env)
+        self.assertNotIn("HFBTHO_HFB295_ICOUP2_VC_PROFILE", env)
         self.assertNotIn("HFBTHO_LAST_BOUND_DEVICE_SELECT", env)
         self.assertIsNotNone(plan.reference_root)
         self.assertIn("hfb276_cr50_icou_p1p2_current_cpu_repeat2", str(plan.reference_root))
 
-    def test_icou2_final_expect_profile_injects_exact_hfb300_chain(self) -> None:
+    def test_icou2_final_expect_profile_is_source_default_alias(self) -> None:
         plan = gogny_truth_set.resolve_campaign_plan(
             self.cases["cr50_d1s_n08_icou_p2"],
             "icou2-final-expect-candidate",
@@ -98,17 +100,8 @@ class GognyPlannerProfileTests(unittest.TestCase):
         self.assertEqual(plan.capability_class, "coulomb-substitution-icou2-final-expect")
         self.assertEqual(plan.support_tier, "promoted-default-gpu-with-branch-limits")
         self.assertFalse(plan.fallback_expected)
-        self.assertIn("HFB-300", plan.note)
-        self.assertEqual(env["HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER"], "1")
-        self.assertEqual(env["HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER"], "1")
-        self.assertEqual(env["HFBTHO_HFB288_ICOUP2_RO_MIRROR"], "1")
-        self.assertEqual(env["HFBTHO_HFB289_ICOUP2_COULOMB_CACHE"], "1")
-        self.assertEqual(env["HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE"], "1")
-        self.assertEqual(env["HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB"], "1")
-        self.assertEqual(env["HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER"], "1")
-        self.assertEqual(env["HFBTHO_HFB298_ICOUP2_BOOTSTRAP_DEVICE_COULOMB"], "1")
-        self.assertEqual(env["HFBTHO_HFB300_ICOUP2_FINAL_EXPECT"], "1")
-        self.assertEqual(env["HFBTHO_HFB295_ICOUP2_VC_PROFILE"], "1")
+        self.assertIn("source-default", plan.note)
+        self.assertEqual(env, {})
         self.assertNotIn("HFBTHO_LAST_BOUND_DEVICE_SELECT", env)
         self.assertNotIn("HFBTHO_LAST_BOUND_DEVICE_NTH", env)
 

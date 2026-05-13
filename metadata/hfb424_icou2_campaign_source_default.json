@@ -1,0 +1,145 @@
+{
+  "id": "HFB-424",
+  "title": "Route promoted small-D1S icou=2 campaigns through solver source defaults",
+  "date_utc": "2026-05-13",
+  "classification": "Planner/performance-evidence cleanup for a promoted branch-limited GPU path",
+  "source_changes": [
+    "tools/gogny_truth_set.py: stable-core and legacy icou2-final-expect-candidate planning no longer inject the HFB-286/HFB-300 takeover chain or HFB-295 profiling switch; the guarded solver defaults from HFB-423 are the single source of behavior.",
+    "tools/gogny_env_switch_registry.json: removed icou=2 takeover/profile switches from the campaign-profile registry because they are no longer emitted by the campaign planner.",
+    "tools/test_gogny_default_path_regression.py and tools/test_gogny_planner_profiles.py: require promoted icou=2 campaign plans to have empty extra_env and source-default notes."
+  ],
+  "physics_scope": {
+    "accepted": "even-even zero-temperature D1S small-N positive-Coulomb substitution branch icou=2 under existing HFB-423 guards",
+    "unchanged_boundaries": [
+      "finite-temperature remains capability-gated out of this takeover",
+      "blocking, projection/THO, collective/fission, WEL/restart, constraints, non-D1S, READ, and negative-Coulomb branches remain unpromoted unless separately guarded",
+      "Cr50 no-Coulomb and Coulomb-Gaussian row-tail blockers are not repaired by this planner cleanup"
+    ]
+  },
+  "why_this_matters": [
+    "Before this change, stable-core campaign evidence could still be produced by launch-time env overrides even though HFB-423 had moved the path into guarded source defaults.",
+    "The old campaign env also enabled HFBTHO_HFB295_ICOUP2_VC_PROFILE, adding optional telemetry overhead to normal performance evidence.",
+    "After this change, campaign evidence tests the same behavior a normal user gets from the solver defaults, with no profile-induced timing overhead."
+  ],
+  "validation": {
+    "focused_tests": [
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "result": "9 tests OK"
+      },
+      {
+        "command": "python3 tools/test_gogny_default_path_regression.py",
+        "result": "9 tests OK"
+      },
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "result": "55 tests OK"
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_env_switch_registry.json >/dev/null",
+        "result": "OK"
+      },
+      {
+        "command": "git diff --check",
+        "result": "OK"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'HFB424_GPU_BUILD_WALL_SEC %e' make -C code/src gpu",
+      "wall_sec": 55.25,
+      "executable_sha256": "5576b10edca7833fce97bfee58f4ee93f1f3e3fa498a03c9720ad6f4ae1c6676",
+      "note": "A preceding generic make invocation attempted the CPU target and failed with missing GPU symbols; this branch validation uses the explicit GPU target."
+    },
+    "dry_run": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --case cr50_d1s_n08_icou_p2 --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb424_icou2_source_default_campaign_dryrun_20260513 --dry-run",
+      "plan_extra_env": "",
+      "plan_note": "branch-limited source-default positive-Coulomb final-expect GPU path"
+    },
+    "runtime_campaigns": [
+      {
+        "case": "cr50_d1s_n08_icou_p2",
+        "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb424-icou2-source-default-campaign-cr50 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --case cr50_d1s_n08_icou_p2 --reference-catalog tools/gogny_reference_catalog.json --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --output-root audit_runs/hfb424_icou2_source_default_campaign_cr50_20260513 --timeout-sec 600 --sample-interval 1",
+        "wall_clock": "0:07.78",
+        "solver_elapsed_sec": 5.6,
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy_diff": 0.0,
+        "rows": "26/26",
+        "rows_physics_diff_status": 0,
+        "gpu_shape": "bursty",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 53.8,
+        "gpu_max_util_pct": 82.0,
+        "gpu_memory_mib": "2883-3260",
+        "transfer_h2d_mib": 0.118,
+        "transfer_d2h_mib": 0.049,
+        "gpu_profile_time_sec": 0.0,
+        "plan_extra_env": "",
+        "env_delta": [
+          "HFBTHO_GOGNY_GPU_BROYDEN=1",
+          "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+          "HFBTHO_GPU_TRANSFER_AUDIT=1",
+          "HFBTHO_RKAK_DEVICE_BUILD=1"
+        ]
+      },
+      {
+        "case": "ca48_d1s_n08_icou_p2",
+        "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb424-icou2-source-default-campaign-ca48 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --case ca48_d1s_n08_icou_p2 --reference-catalog tools/gogny_reference_catalog.json --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --output-root audit_runs/hfb424_icou2_source_default_campaign_ca48_20260513 --timeout-sec 600 --sample-interval 1",
+        "wall_clock": "0:07.24",
+        "solver_elapsed_sec": 4.8,
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy_diff": 0.0,
+        "rows": "34/34",
+        "rows_physics_diff_status": 0,
+        "gpu_shape": "bursty",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 52.4,
+        "gpu_max_util_pct": 84.0,
+        "gpu_memory_mib": "2883-3260",
+        "transfer_h2d_mib": 0.118,
+        "transfer_d2h_mib": 0.130,
+        "gpu_profile_time_sec": 0.0,
+        "plan_extra_env": "",
+        "env_delta": [
+          "HFBTHO_GOGNY_GPU_BROYDEN=1",
+          "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+          "HFBTHO_GPU_TRANSFER_AUDIT=1",
+          "HFBTHO_RKAK_DEVICE_BUILD=1"
+        ]
+      },
+      {
+        "case": "ni56_d1s_n08_icou_p2",
+        "command": "/usr/bin/time -v python3 tools/gpu_serial_run.py --name hfb424-icou2-source-default-campaign-ni56 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --case ni56_d1s_n08_icou_p2 --reference-catalog tools/gogny_reference_catalog.json --exe /mnt/i/AI/porting/HFBTHO/symphony_workspaces/_project_hfbtho-gogny-residency/code/src/hfbtho_gpu --output-root audit_runs/hfb424_icou2_source_default_campaign_ni56_20260513 --timeout-sec 600 --sample-interval 1",
+        "wall_clock": "0:06.41",
+        "solver_elapsed_sec": 4.2,
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "energy_diff": 0.0,
+        "rows": "29/29",
+        "rows_physics_diff_status": 0,
+        "gpu_shape": "bursty",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 46.4,
+        "gpu_max_util_pct": 80.0,
+        "gpu_memory_mib": "2883-3260",
+        "transfer_h2d_mib": 0.118,
+        "transfer_d2h_mib": 0.133,
+        "gpu_profile_time_sec": 0.0,
+        "plan_extra_env": "",
+        "env_delta": [
+          "HFBTHO_GOGNY_GPU_BROYDEN=1",
+          "HFBTHO_GOGNY_RESIDENCY_TRACE=1",
+          "HFBTHO_GPU_TRANSFER_AUDIT=1",
+          "HFBTHO_RKAK_DEVICE_BUILD=1"
+        ]
+      }
+    ]
+  },
+  "remaining_observed_transfer_boundary": {
+    "label": "gamdel.brout_no_mixing",
+    "classification": "one-shot no-mixing/final CPU handoff, not repeated profile-env masking",
+    "reason_not_changed_here": "The CPU no-mixing branch still performs brin=brout on host. Removing this D2H safely requires a source-level device brout-to-brin ownership path and proof that no downstream host brin consumer is active for the relevant final/no-mixing call."
+  },
+  "decision": "Accept as real evidence-path performance/residency progress for the promoted icou=2 branch: normal stable-core campaigns now test solver source-default GPU behavior without the old profile-env crutch or HFB-295 timing overhead."
+}

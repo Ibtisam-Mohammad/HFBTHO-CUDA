@@ -126,18 +126,10 @@ LARGE_D1S_PROMOTED_ENV = (
     ("HFBTHO_GOGNY_LARGE_FINAL_EXPECT", "1"),
     ("HFBTHO_GOGNY_LARGE_MIRROR_NONE_PROMOTED", "1"),
 ) + STREAM4_BALANCED_ENV
-ICOUP2_FINAL_EXPECT_ENV = (
-    ("HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER", "1"),
-    ("HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER", "1"),
-    ("HFBTHO_HFB288_ICOUP2_RO_MIRROR", "1"),
-    ("HFBTHO_HFB289_ICOUP2_COULOMB_CACHE", "1"),
-    ("HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE", "1"),
-    ("HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB", "1"),
-    ("HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER", "1"),
-    ("HFBTHO_HFB298_ICOUP2_BOOTSTRAP_DEVICE_COULOMB", "1"),
-    ("HFBTHO_HFB300_ICOUP2_FINAL_EXPECT", "1"),
-    ("HFBTHO_HFB295_ICOUP2_VC_PROFILE", "1"),
-)
+# HFB-423 promotes the guarded small-D1S icou=2 chain to source defaults.
+# Campaign planning must not re-enable it through profile env, otherwise
+# default-behavior evidence can be accidentally masked by launch-time switches.
+ICOUP2_FINAL_EXPECT_ENV: tuple[tuple[str, str], ...] = ()
 ICOUM4_COULGAUSS_RESIDENT_ENV = (
     ("HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT", "1"),
     ("HFBTHO_HFB314_TIMING_PROFILE", "1"),
@@ -855,7 +847,7 @@ def resolve_campaign_plan(
                 extra_env=append_env_unique(case.extra_env, ICOUP2_FINAL_EXPECT_ENV),
                 compare_rows=compare_rows,
                 profile=profile,
-                note="branch-limited promoted positive-Coulomb final-expect GPU path",
+                note="branch-limited source-default positive-Coulomb final-expect GPU path",
                 capability_class=capability_class,
                 support_tier=support_tier,
                 fallback_expected=False,
@@ -942,7 +934,7 @@ def resolve_campaign_plan(
                 extra_env=append_env_unique(case.extra_env, ICOUP2_FINAL_EXPECT_ENV),
                 compare_rows=compare_rows,
                 profile=profile,
-                note="guarded HFB-300 positive-Coulomb final-expect path under branch-limited support tier",
+                note="guarded source-default positive-Coulomb final-expect path under branch-limited support tier",
                 capability_class=capability_class,
                 support_tier=support_tier,
                 fallback_expected=False,

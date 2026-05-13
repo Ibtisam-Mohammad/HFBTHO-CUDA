@@ -129,56 +129,6 @@
       "owner": "profile_extra_env",
       "note": "Promoted alias for the repeated Zr100/Sn120 mirror-none evidence used by the HFB-309 large-D1S stable-core envelope."
     },
-    "HFBTHO_HFB286_ICOUP2_EXPECT_SCALAR_TAKEOVER": {
-      "status": "promoted-branch-limited",
-      "owner": "profile_extra_env",
-      "note": "Small-D1S icou=2 expect scalar owner in the HFB-302/HFB-303 promoted branch-limited chain."
-    },
-    "HFBTHO_HFB288_ICOUP2_FIELD_TAKEOVER": {
-      "status": "promoted-branch-limited",
-      "owner": "profile_extra_env",
-      "note": "Small-D1S icou=2 Coulomb-aware field owner in the promoted branch-limited chain."
-    },
-    "HFBTHO_HFB288_ICOUP2_RO_MIRROR": {
-      "status": "promoted-branch-limited",
-      "owner": "profile_extra_env",
-      "note": "Reduced density mirror mode accepted only with the full icou=2 field/expect chain."
-    },
-    "HFBTHO_HFB289_ICOUP2_COULOMB_CACHE": {
-      "status": "promoted-branch-limited",
-      "owner": "profile_extra_env",
-      "note": "Shared Coulomb cache in the promoted branch-limited chain."
-    },
-    "HFBTHO_HFB290_ICOUP2_ZERO_HARTREE_CACHE": {
-      "status": "promoted-branch-limited",
-      "owner": "profile_extra_env",
-      "note": "Zero-direct-Hartree cache elision in the promoted branch-limited chain."
-    },
-    "HFBTHO_HFB291_ICOUP2_DEVICE_COULOMB": {
-      "status": "promoted-branch-limited",
-      "owner": "profile_extra_env",
-      "note": "Device direct-Coulomb producer in the promoted branch-limited chain."
-    },
-    "HFBTHO_HFB294_ICOUP2_GPU_VC_TAKEOVER": {
-      "status": "promoted-branch-limited",
-      "owner": "profile_extra_env",
-      "note": "GPU-built positive-Coulomb vc matrix in the promoted branch-limited chain."
-    },
-    "HFBTHO_HFB298_ICOUP2_BOOTSTRAP_DEVICE_COULOMB": {
-      "status": "promoted-branch-limited",
-      "owner": "profile_extra_env",
-      "note": "First-iteration device Coulomb bootstrap in the promoted branch-limited chain."
-    },
-    "HFBTHO_HFB300_ICOUP2_FINAL_EXPECT": {
-      "status": "promoted-branch-limited",
-      "owner": "profile_extra_env",
-      "note": "Final GPU expect owner in the promoted branch-limited chain."
-    },
-    "HFBTHO_HFB295_ICOUP2_VC_PROFILE": {
-      "status": "promoted-branch-limited",
-      "owner": "profile_extra_env",
-      "note": "Profiling/telemetry companion switch kept with the HFB-302/HFB-303 icou=2 default evidence chain."
-    },
     "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT": {
       "status": "experimental-opt-in",
       "owner": "profile_extra_env",
