@@ -154,6 +154,33 @@ Module HFBTHO_solver
   Real(pr), Save :: hfb357_cpu_broyden_latch_normi(hfb357_cpu_broyden_latch_capacity) = 0.0_pr
   Real(pr), Save :: hfb357_cpu_broyden_latch_curvature(hfb357_cpu_broyden_latch_capacity) = 0.0_pr
   Character(1), Save :: hfb357_cpu_broyden_latch_mix(hfb357_cpu_broyden_latch_capacity) = '-'
+  Integer(ipr), Parameter :: hfb373_cpu_fixed_lane_capacity = 512
+  Logical, Save :: hfb373_cpu_fixed_lane_initialized = .False.
+  Logical, Save :: hfb373_cpu_fixed_lane_enabled = .False.
+  Integer(ipr), Save :: hfb373_cpu_fixed_lane_start = 37
+  Integer(ipr), Save :: hfb373_cpu_fixed_lane_end = 43
+  Integer(ipr), Save :: hfb373_cpu_fixed_lane_idx = 1
+  Integer(ipr), Save :: hfb373_cpu_fixed_lane_count = 0
+  Integer(ipr), Save :: hfb373_cpu_fixed_lane_dropped = 0
+  Integer(ipr), Save :: hfb373_cpu_fixed_lane_iter(hfb373_cpu_fixed_lane_capacity) = 0
+  Integer(ipr), Save :: hfb373_cpu_fixed_lane_n(hfb373_cpu_fixed_lane_capacity) = 0
+  Integer(ipr), Save :: hfb373_cpu_fixed_lane_idx_record(hfb373_cpu_fixed_lane_capacity) = 0
+  Integer(ipr), Save :: hfb373_cpu_fixed_lane_iter_used(hfb373_cpu_fixed_lane_capacity) = 0
+  Integer(ipr), Save :: hfb373_cpu_fixed_lane_ipos(hfb373_cpu_fixed_lane_capacity) = 0
+  Integer(ipr), Save :: hfb373_cpu_fixed_lane_inext(hfb373_cpu_fixed_lane_capacity) = 0
+  Character(Len=32), Save :: hfb373_cpu_fixed_lane_stage(hfb373_cpu_fixed_lane_capacity) = ''
+  Character(1), Save :: hfb373_cpu_fixed_lane_mix(hfb373_cpu_fixed_lane_capacity) = '-'
+  Real(pr), Save :: hfb373_cpu_fixed_lane_si(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
+  Real(pr), Save :: hfb373_cpu_fixed_lane_normi(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
+  Real(pr), Save :: hfb373_cpu_fixed_lane_curvature(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
+  Real(pr), Save :: hfb373_cpu_fixed_lane_brout_pre(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
+  Real(pr), Save :: hfb373_cpu_fixed_lane_brin_pre(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
+  Real(pr), Save :: hfb373_cpu_fixed_lane_residual(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
+  Real(pr), Save :: hfb373_cpu_fixed_lane_vin_current(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
+  Real(pr), Save :: hfb373_cpu_fixed_lane_update_delta(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
+  Real(pr), Save :: hfb373_cpu_fixed_lane_df(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
+  Real(pr), Save :: hfb373_cpu_fixed_lane_dv(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
+  Real(pr), Save :: hfb373_cpu_fixed_lane_curv(hfb373_cpu_fixed_lane_capacity) = 0.0_pr
 
 Contains
   !=======================================================================
@@ -2773,11 +2800,12 @@ Contains
     If(hfb347_stop_buffer_trace_enabled) Call Flush(6)
     End If
 #if(USE_GPU==1)
-    Call gpu_broyden_latch_report()
+	    Call gpu_broyden_latch_report()
 #endif
-    Call hfb357_cpu_broyden_latch_report()
+	    Call hfb357_cpu_broyden_latch_report()
+	    Call hfb373_cpu_broyden_fixed_lane_report()
 
-    ! Increase start for subsequent calls to iter
+	    ! Increase start for subsequent calls to iter
     mini = iiter + 1
     delLN=del+frdel; If(kindhfb < 0) delLN=del+frdel+ala2
 
@@ -17094,16 +17122,18 @@ Contains
     Character(1), Intent(Out) :: bbroyden
     Real(pr), Intent(InOut) :: vout(N),vin(N)
 
-    Integer(ipr) :: i,j,iter_used,ipos,inext,info
-    Integer(ipr) :: latch_max_idx
-    Integer(ipr), Allocatable, Save :: iwork(:)
-    Real(pr), Allocatable, Save  :: beta(:,:),work(:)
-    Real(pr), Allocatable, Save  :: df(:,:),dv(:,:),curv(:)
-    Real(pr), Save  :: w0
-    Real(pr) :: normi,gamma,curvature,sf
-    Real(pr) :: latch_residual, latch_brin_pre, latch_brout_pre
-    Real(pr) :: DNRM2,DDOT
-    Logical :: trace_history, hfb348_trace, hfb348_history_trace
+	    Integer(ipr) :: i,j,iter_used,ipos,inext,info
+	    Integer(ipr) :: latch_max_idx
+	    Integer(ipr) :: hfb373_fixed_idx
+	    Integer(ipr), Allocatable, Save :: iwork(:)
+	    Real(pr), Allocatable, Save  :: beta(:,:),work(:)
+	    Real(pr), Allocatable, Save  :: df(:,:),dv(:,:),curv(:)
+	    Real(pr), Save  :: w0
+	    Real(pr) :: normi,gamma,curvature,sf
+	    Real(pr) :: latch_residual, latch_brin_pre, latch_brout_pre
+	    Real(pr) :: hfb373_fixed_residual, hfb373_fixed_brin_pre, hfb373_fixed_brout_pre
+	    Real(pr) :: DNRM2,DDOT
+	    Logical :: trace_history, hfb348_trace, hfb348_history_trace, hfb373_fixed_trace
 
     sf=-1.0_pr; Call DAXPY(N,sf,vin,1,vout,1)
     si=Maxval(Abs(vout))
@@ -17117,13 +17147,26 @@ Contains
        latch_brin_pre = vin(latch_max_idx)
        latch_brout_pre = latch_brin_pre + latch_residual
     End If
-    trace_history = read_wel_broyden_trace_in_range(iter)
-    hfb348_trace = hfb348_broyden_point_trace_in_range(iter)
-    hfb348_history_trace = hfb348_trace .And. hfb348_broyden_history_trace_is_enabled()
-    normi = -1.0_pr
-    curvature = -1.0_pr
-    If(hfb348_trace) Call hfb348_broyden_point_trace_cpu(iter, 'entry_residual', N, M, -1, -1, -1, &
-         si, normi, curvature, '-', vout, vin)
+	    trace_history = read_wel_broyden_trace_in_range(iter)
+	    hfb348_trace = hfb348_broyden_point_trace_in_range(iter)
+	    hfb348_history_trace = hfb348_trace .And. hfb348_broyden_history_trace_is_enabled()
+	    normi = -1.0_pr
+	    curvature = -1.0_pr
+	    hfb373_fixed_trace = hfb373_cpu_broyden_fixed_lane_active(iter, N)
+	    hfb373_fixed_idx = hfb373_cpu_broyden_fixed_lane_index(N)
+	    hfb373_fixed_residual = 0.0_pr
+	    hfb373_fixed_brin_pre = 0.0_pr
+	    hfb373_fixed_brout_pre = 0.0_pr
+	    If(hfb373_fixed_trace .And. hfb373_fixed_idx > 0) Then
+	       hfb373_fixed_residual = vout(hfb373_fixed_idx)
+	       hfb373_fixed_brin_pre = vin(hfb373_fixed_idx)
+	       hfb373_fixed_brout_pre = hfb373_fixed_brin_pre + hfb373_fixed_residual
+	       Call hfb373_cpu_broyden_fixed_lane_record(iter, N, 'entry_residual', hfb373_fixed_idx, -1, -1, -1, &
+	            si, normi, curvature, '-', hfb373_fixed_brout_pre, hfb373_fixed_brin_pre, hfb373_fixed_residual, &
+	            hfb373_fixed_brin_pre, 0.0_pr, 0.0_pr, 0.0_pr)
+	    End If
+	    If(hfb348_trace) Call hfb348_broyden_point_trace_cpu(iter, 'entry_residual', N, M, -1, -1, -1, &
+	         si, normi, curvature, '-', vout, vin)
     If(trace_history) Then
        Call read_wel_broyden_trace_scalar_report(iter, 'cpu', 'entry', N, M, -1, -1, -1, si, normi, curvature, '-')
        Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'entry', 'vout_residual', vout)
@@ -17161,20 +17204,32 @@ Contains
           Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_previous', 'df_ipos_old', df(1:N,ipos))
           Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_previous', 'dv_ipos_old', dv(1:N,ipos))
        End If
-       If(hfb348_history_trace) Call hfb348_broyden_point_trace_cpu(iter, 'history_previous', N, M, iter_used, ipos, inext, &
-            si, normi, curvature, '-', vout, vin, df(1:N,ipos), dv(1:N,ipos))
-       df(:,ipos)=vout(:)-df(:,ipos); dv(:,ipos)=vin(:)-dv(:,ipos)
-       If(hfb348_history_trace) Call hfb348_broyden_point_trace_cpu(iter, 'history_pre_norm', N, M, iter_used, ipos, inext, &
-            si, normi, curvature, '-', vout, vin, df(1:N,ipos), dv(1:N,ipos))
+	       If(hfb348_history_trace) Call hfb348_broyden_point_trace_cpu(iter, 'history_previous', N, M, iter_used, ipos, inext, &
+	            si, normi, curvature, '-', vout, vin, df(1:N,ipos), dv(1:N,ipos))
+	       If(hfb373_fixed_trace .And. hfb373_fixed_idx > 0) &
+	            Call hfb373_cpu_broyden_fixed_lane_record(iter, N, 'history_previous', hfb373_fixed_idx, &
+	            iter_used, ipos, inext, si, normi, curvature, '-', hfb373_fixed_brout_pre, hfb373_fixed_brin_pre, &
+	            hfb373_fixed_residual, vin(hfb373_fixed_idx), df(hfb373_fixed_idx,ipos), dv(hfb373_fixed_idx,ipos), 0.0_pr)
+	       df(:,ipos)=vout(:)-df(:,ipos); dv(:,ipos)=vin(:)-dv(:,ipos)
+	       If(hfb348_history_trace) Call hfb348_broyden_point_trace_cpu(iter, 'history_pre_norm', N, M, iter_used, ipos, inext, &
+	            si, normi, curvature, '-', vout, vin, df(1:N,ipos), dv(1:N,ipos))
+	       If(hfb373_fixed_trace .And. hfb373_fixed_idx > 0) &
+	            Call hfb373_cpu_broyden_fixed_lane_record(iter, N, 'history_pre_norm', hfb373_fixed_idx, &
+	            iter_used, ipos, inext, si, normi, curvature, '-', hfb373_fixed_brout_pre, hfb373_fixed_brin_pre, &
+	            hfb373_fixed_residual, vin(hfb373_fixed_idx), df(hfb373_fixed_idx,ipos), dv(hfb373_fixed_idx,ipos), 0.0_pr)
        If(trace_history) Then
           Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_pre_norm', 'df_ipos_pre_norm', df(1:N,ipos))
           Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'history_pre_norm', 'dv_ipos_pre_norm', dv(1:N,ipos))
        End If
        Normi=1.0_pr/Sqrt((DNRM2(N,df(1,ipos),1))**2)
-       Call DSCAL(N,Normi,df(1,ipos),1)
-       Call DSCAL(N,Normi,dv(1,ipos),1)
-       If(hfb348_history_trace) Call hfb348_broyden_point_trace_cpu(iter, 'history_post_norm', N, M, iter_used, ipos, inext, &
-            si, normi, curvature, '-', vout, vin, df(1:N,ipos), dv(1:N,ipos))
+	       Call DSCAL(N,Normi,df(1,ipos),1)
+	       Call DSCAL(N,Normi,dv(1,ipos),1)
+	       If(hfb348_history_trace) Call hfb348_broyden_point_trace_cpu(iter, 'history_post_norm', N, M, iter_used, ipos, inext, &
+	            si, normi, curvature, '-', vout, vin, df(1:N,ipos), dv(1:N,ipos))
+	       If(hfb373_fixed_trace .And. hfb373_fixed_idx > 0) &
+	            Call hfb373_cpu_broyden_fixed_lane_record(iter, N, 'history_post_norm', hfb373_fixed_idx, &
+	            iter_used, ipos, inext, si, normi, curvature, '-', hfb373_fixed_brout_pre, hfb373_fixed_brin_pre, &
+	            hfb373_fixed_residual, vin(hfb373_fixed_idx), df(hfb373_fixed_idx,ipos), dv(hfb373_fixed_idx,ipos), 0.0_pr)
        If(trace_history) Then
           Call read_wel_broyden_trace_scalar_report(iter, 'cpu', 'history_update', &
                N, M, iter_used, ipos, inext, si, normi, curvature, '-')
@@ -17238,9 +17293,14 @@ Contains
     End Do
     Call DCOPY(N,vout,1,df(1,inext),1)
     Call DCOPY(N,vin,1,dv(1,inext),1)
-    curvature=DDOT(N,vout,1,curv,1)
-    If(hfb348_history_trace) Call hfb348_broyden_point_trace_cpu(iter, 'curvature_pre_apply', N, M, iter_used, ipos, inext, &
-         si, normi, curvature, '-', vout, vin, df(1:N,inext), dv(1:N,inext), curv)
+	    curvature=DDOT(N,vout,1,curv,1)
+	    If(hfb348_history_trace) Call hfb348_broyden_point_trace_cpu(iter, 'curvature_pre_apply', N, M, iter_used, ipos, inext, &
+	         si, normi, curvature, '-', vout, vin, df(1:N,inext), dv(1:N,inext), curv)
+	    If(hfb373_fixed_trace .And. hfb373_fixed_idx > 0) &
+	         Call hfb373_cpu_broyden_fixed_lane_record(iter, N, 'curvature_pre_apply', hfb373_fixed_idx, &
+	         iter_used, ipos, inext, si, normi, curvature, '-', hfb373_fixed_brout_pre, hfb373_fixed_brin_pre, &
+	         hfb373_fixed_residual, vin(hfb373_fixed_idx), df(hfb373_fixed_idx,inext), dv(hfb373_fixed_idx,inext), &
+	         curv(hfb373_fixed_idx))
     If(trace_history) Then
        Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'curvature', 'curv_pre_apply', curv)
        Call read_wel_broyden_trace_vector_report(iter, 'cpu', 'saved_next', 'df_inext', df(1:N,inext))
@@ -17248,11 +17308,16 @@ Contains
        Call read_wel_broyden_trace_scalar_report(iter, 'cpu', 'curvature', &
             N, M, iter_used, ipos, inext, si, normi, curvature, '-')
     End If
-    If(curvature > -1.0_pr) Then
-       bbroyden='B'; sf=+1.0_pr; Call DAXPY(N,sf,curv,1,vin,1)
-    Else
-       bbroyden='L'; sf=alpha*0.50_pr; Call DAXPY(N,sf,vout,1,vin,1)
-    End If
+	    If(curvature > -1.0_pr) Then
+	       bbroyden='B'; sf=+1.0_pr; Call DAXPY(N,sf,curv,1,vin,1)
+	    Else
+	       bbroyden='L'; sf=alpha*0.50_pr; Call DAXPY(N,sf,vout,1,vin,1)
+	    End If
+	    If(hfb373_fixed_trace .And. hfb373_fixed_idx > 0) &
+	         Call hfb373_cpu_broyden_fixed_lane_record(iter, N, 'post_update', hfb373_fixed_idx, &
+	         iter_used, ipos, inext, si, normi, curvature, bbroyden, hfb373_fixed_brout_pre, hfb373_fixed_brin_pre, &
+	         hfb373_fixed_residual, vin(hfb373_fixed_idx), df(hfb373_fixed_idx,inext), dv(hfb373_fixed_idx,inext), &
+	         curv(hfb373_fixed_idx))
     Call hfb357_cpu_broyden_latch_record(iter, N, latch_max_idx, latch_residual, si, &
          latch_brout_pre, latch_brin_pre, normi, curvature, bbroyden)
     If(trace_history) Then
@@ -17369,9 +17434,161 @@ Contains
     End Do
     Call Flush(lout)
     Call Flush(lfile)
-  End Subroutine hfb357_cpu_broyden_latch_report
-  !=======================================================================
-  !> Default-off HFB-348 Broyden entry/history point trace.
+	  End Subroutine hfb357_cpu_broyden_latch_report
+	  !=======================================================================
+	  !> Default-off HFB-373 CPU fixed-lane Broyden state latch.
+	  !>
+	  !> This records one configured Broyden component across the same stages as
+	  !> the CUDA fixed-lane latch. It is intentionally scalar-only so the trace
+	  !> can classify tail divergence without selected-window vector transfers.
+	  !=======================================================================
+	  Subroutine hfb373_cpu_broyden_fixed_lane_init()
+	    Use HFBTHO_utilities, Only: ipr
+
+	    Integer(ipr) :: env_status, env_length
+	    Character(Len=32) :: env_value
+
+	    If(hfb373_cpu_fixed_lane_initialized) Return
+
+	    env_value = ''
+	    Call Get_Environment_Variable('HFBTHO_HFB373_BROYDEN_FIXED_LANE_TRACE', Value=env_value, &
+	         Length=env_length, Status=env_status)
+	    If(env_status == 0 .And. env_length > 0) Then
+	       env_value = Adjustl(env_value)
+	       hfb373_cpu_fixed_lane_enabled = env_value(1:1) == '1' .Or. env_value(1:1) == 'T' .Or. &
+	            env_value(1:1) == 't' .Or. env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+	    End If
+	    env_value = ''
+	    Call Get_Environment_Variable('HFBTHO_HFB373_BROYDEN_FIXED_LANE_TRACE_START', Value=env_value, &
+	         Length=env_length, Status=env_status)
+	    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93730) hfb373_cpu_fixed_lane_start
+93730 Continue
+	    env_value = ''
+	    Call Get_Environment_Variable('HFBTHO_HFB373_BROYDEN_FIXED_LANE_TRACE_END', Value=env_value, &
+	         Length=env_length, Status=env_status)
+	    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93731) hfb373_cpu_fixed_lane_end
+93731 Continue
+	    env_value = ''
+	    Call Get_Environment_Variable('HFBTHO_HFB373_BROYDEN_FIXED_LANE_TRACE_IDX', Value=env_value, &
+	         Length=env_length, Status=env_status)
+	    If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93732) hfb373_cpu_fixed_lane_idx
+93732 Continue
+	    If(hfb373_cpu_fixed_lane_end < hfb373_cpu_fixed_lane_start) &
+	         hfb373_cpu_fixed_lane_end = hfb373_cpu_fixed_lane_start
+	    If(hfb373_cpu_fixed_lane_idx < 1) hfb373_cpu_fixed_lane_idx = 1
+	    hfb373_cpu_fixed_lane_initialized = .True.
+	  End Subroutine hfb373_cpu_broyden_fixed_lane_init
+	  !=======================================================================
+	  Logical Function hfb373_cpu_broyden_fixed_lane_active(iteration, n)
+	    Use HFBTHO_utilities, Only: ipr
+
+	    Integer(ipr), Intent(In) :: iteration, n
+
+	    Call hfb373_cpu_broyden_fixed_lane_init()
+	    hfb373_cpu_broyden_fixed_lane_active = hfb373_cpu_fixed_lane_enabled .And. n > 0 .And. &
+	         iteration >= hfb373_cpu_fixed_lane_start .And. iteration <= hfb373_cpu_fixed_lane_end
+	  End Function hfb373_cpu_broyden_fixed_lane_active
+	  !=======================================================================
+	  Integer(ipr) Function hfb373_cpu_broyden_fixed_lane_index(n)
+	    Use HFBTHO_utilities, Only: ipr
+
+	    Integer(ipr), Intent(In) :: n
+
+	    Call hfb373_cpu_broyden_fixed_lane_init()
+	    If(n <= 0) Then
+	       hfb373_cpu_broyden_fixed_lane_index = 0
+	    Else
+	       hfb373_cpu_broyden_fixed_lane_index = Min(Max(hfb373_cpu_fixed_lane_idx, 1_ipr), n)
+	    End If
+	  End Function hfb373_cpu_broyden_fixed_lane_index
+	  !=======================================================================
+	  Subroutine hfb373_cpu_broyden_fixed_lane_record(iteration, n, stage, idx, iter_used, ipos, inext, &
+	       si, normi, curvature, mix_label, brout_pre, brin_pre, residual, vin_current, df_value, dv_value, curv_value)
+	    Use HFBTHO_utilities, Only: pr, ipr
+
+	    Integer(ipr), Intent(In) :: iteration, n, idx, iter_used, ipos, inext
+	    Character(Len=*), Intent(In) :: stage
+	    Character(1), Intent(In) :: mix_label
+	    Real(pr), Intent(In) :: si, normi, curvature, brout_pre, brin_pre, residual, vin_current
+	    Real(pr), Intent(In) :: df_value, dv_value, curv_value
+	    Integer(ipr) :: slot
+
+	    Call hfb373_cpu_broyden_fixed_lane_init()
+	    If(.Not. hfb373_cpu_fixed_lane_enabled) Return
+	    If(iteration < hfb373_cpu_fixed_lane_start .Or. iteration > hfb373_cpu_fixed_lane_end) Return
+	    If(idx <= 0 .Or. idx > n) Return
+
+	    If(hfb373_cpu_fixed_lane_count >= hfb373_cpu_fixed_lane_capacity) Then
+	       hfb373_cpu_fixed_lane_dropped = hfb373_cpu_fixed_lane_dropped + 1
+	       Return
+	    End If
+
+	    hfb373_cpu_fixed_lane_count = hfb373_cpu_fixed_lane_count + 1
+	    slot = hfb373_cpu_fixed_lane_count
+	    hfb373_cpu_fixed_lane_iter(slot) = iteration
+	    hfb373_cpu_fixed_lane_n(slot) = n
+	    hfb373_cpu_fixed_lane_idx_record(slot) = idx
+	    hfb373_cpu_fixed_lane_iter_used(slot) = iter_used
+	    hfb373_cpu_fixed_lane_ipos(slot) = ipos
+	    hfb373_cpu_fixed_lane_inext(slot) = inext
+	    hfb373_cpu_fixed_lane_stage(slot) = stage
+	    hfb373_cpu_fixed_lane_mix(slot) = mix_label
+	    hfb373_cpu_fixed_lane_si(slot) = si
+	    hfb373_cpu_fixed_lane_normi(slot) = normi
+	    hfb373_cpu_fixed_lane_curvature(slot) = curvature
+	    hfb373_cpu_fixed_lane_brout_pre(slot) = brout_pre
+	    hfb373_cpu_fixed_lane_brin_pre(slot) = brin_pre
+	    hfb373_cpu_fixed_lane_residual(slot) = residual
+	    hfb373_cpu_fixed_lane_vin_current(slot) = vin_current
+	    hfb373_cpu_fixed_lane_update_delta(slot) = vin_current - brin_pre
+	    hfb373_cpu_fixed_lane_df(slot) = df_value
+	    hfb373_cpu_fixed_lane_dv(slot) = dv_value
+	    hfb373_cpu_fixed_lane_curv(slot) = curv_value
+	  End Subroutine hfb373_cpu_broyden_fixed_lane_record
+	  !=======================================================================
+	  Subroutine hfb373_cpu_broyden_fixed_lane_report()
+	    Use HFBTHO_utilities, Only: ipr
+	    Use HFBTHO, Only: lout, lfile
+
+	    Integer(ipr) :: iw, slot
+
+	    Call hfb373_cpu_broyden_fixed_lane_init()
+	    If(.Not. hfb373_cpu_fixed_lane_enabled) Return
+
+	    Do iw=lout,lfile
+	       Write(iw,'(a,1x,6(a,i0,1x),a,a,1x,a,a)') '[HFB373_BROYDEN_FIXED_LANE_SUMMARY]', &
+	            'count=', hfb373_cpu_fixed_lane_count, &
+	            'dropped=', hfb373_cpu_fixed_lane_dropped, 'start=', hfb373_cpu_fixed_lane_start, &
+	            'end=', hfb373_cpu_fixed_lane_end, 'idx=', hfb373_cpu_fixed_lane_idx, &
+	            'capacity=', hfb373_cpu_fixed_lane_capacity, 'source=', 'cpu', &
+	            'trace_gate=', 'HFBTHO_HFB373_BROYDEN_FIXED_LANE_TRACE'
+	       Do slot=1,hfb373_cpu_fixed_lane_count
+	          Write(iw,'(a,1x,2(a,i0,1x),a,a,1x,5(a,i0,1x),a,a,1x,12(a,es24.16,1x),a,a1,1x,a,a)') &
+	               '[HFB373_BROYDEN_FIXED_LANE_POINT]', &
+	               'slot=', slot, 'iter=', hfb373_cpu_fixed_lane_iter(slot), &
+	               'stage=', Trim(hfb373_cpu_fixed_lane_stage(slot)), &
+	               'n=', hfb373_cpu_fixed_lane_n(slot), 'idx=', hfb373_cpu_fixed_lane_idx_record(slot), &
+	               'iter_used=', hfb373_cpu_fixed_lane_iter_used(slot), 'ipos=', hfb373_cpu_fixed_lane_ipos(slot), &
+	               'inext=', hfb373_cpu_fixed_lane_inext(slot), 'source=', 'cpu', &
+	               'residual=', hfb373_cpu_fixed_lane_residual(slot), &
+	               'si=', hfb373_cpu_fixed_lane_si(slot), &
+	               'brout_pre=', hfb373_cpu_fixed_lane_brout_pre(slot), &
+	               'brin_pre=', hfb373_cpu_fixed_lane_brin_pre(slot), &
+	               'residual_check=', hfb373_cpu_fixed_lane_brout_pre(slot) - hfb373_cpu_fixed_lane_brin_pre(slot), &
+	               'vin_current=', hfb373_cpu_fixed_lane_vin_current(slot), &
+	               'update_delta=', hfb373_cpu_fixed_lane_update_delta(slot), &
+	               'df=', hfb373_cpu_fixed_lane_df(slot), 'dv=', hfb373_cpu_fixed_lane_dv(slot), &
+	               'curv=', hfb373_cpu_fixed_lane_curv(slot), 'normi=', hfb373_cpu_fixed_lane_normi(slot), &
+	               'curvature=', hfb373_cpu_fixed_lane_curvature(slot), &
+	               'mix=', hfb373_cpu_fixed_lane_mix(slot), &
+	               'trace_gate=', 'HFBTHO_HFB373_BROYDEN_FIXED_LANE_TRACE'
+	       End Do
+	    End Do
+	    Call Flush(lout)
+	    Call Flush(lfile)
+	  End Subroutine hfb373_cpu_broyden_fixed_lane_report
+	  !=======================================================================
+	  !> Default-off HFB-348 Broyden entry/history point trace.
   !>
   !> The trace reports a fixed set of packed residual lanes plus the active
   !> max-residual lane. It is localization-only telemetry and does not change

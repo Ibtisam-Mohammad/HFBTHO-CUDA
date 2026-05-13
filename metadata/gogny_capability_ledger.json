@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-372",
-  "updated_utc": "2026-05-13T03:44:37Z",
+  "latest_issue": "HFB-373",
+  "updated_utc": "2026-05-13T03:58:00Z",
+  "latest_hfb373_evidence": {
+    "metadata": "metadata/hfb373_fixed_lane_broyden_state_trace.json",
+    "classification": "HFB-373 adds default-off CPU/GPU fixed-lane Broyden state telemetry and satisfies the HFB-372 same-lane history-state diagnostic target. The evidence supports Broyden history as an amplifier of an already-split tail residual trajectory, not as a standalone production repair.",
+    "summary": "HFB-373 adds HFBTHO_HFB373_BROYDEN_FIXED_LANE_TRACE with START/END/IDX controls, recording one configured lane across entry_residual, history_previous, history_pre_norm, history_post_norm, curvature_pre_apply, and post_update on both CPU and GPU. A fresh /usr/bin/time -v make -C code/src gpu rebuild passes in 59.03 s with executable sha256 a88746e75551837bbb2854ce03a1ecc5a9e9734826834e1fc5f356a3b5e15cb6 and only known CUDA unused-variable warnings. Solver-env policy tests pass (27 tests), git diff --check passes, and hfb373b fatal/CUDA/cuSOLVER/NaN/GPU_WARN/ERROR scans are clean. The Cr50 D1S icou=-4 CPU reference is 45 rows, 5.8 s solver, 7.85 s wall, zero transfer, and 42 fixed-lane records over iterations 37-43. The HFB-336 GPU trace is solver-clean/final-observable clean (overall max abs diff 1.000e-06, total energy diff 0), sustained, low-transfer (H2D/D2H 0.178/0.049 MiB), but row-rejected and run-sensitive (51/45, 15.9 s solver, 16.31 s wall). The fixed lane 1 is already split at entry_residual in the tail; maximum observed deltas over common iterations 37-43 include d_brin_pre=+1.708579e-08 at iteration 43, d_brout_pre=+1.429657e-08 at iteration 42, and d_residual=-1.510211e-08 at iteration 40. Normalized Broyden history amplifies the near-floor differences (e.g. d_normi=-5.065573e07 at iteration 39, history_post_norm; d_df=-0.3188748 at iteration 43, history_post_norm), but prior HFB-359 rejected DSYTRF-only, CPU-norm, and CPU-compatible Broyden debug bridges. Therefore do not promote HFB-336, CPU Broyden fallback, or row relaxation; the next production repair target remains upstream residual trajectory production feeding Broyden, especially density/HFBdiag feedback and finite-range field inputs on dynamic tail lanes."
+  },
   "latest_hfb372_evidence": {
     "metadata": "metadata/hfb372_tail_pair_fingerprint.json",
     "classification": "HFB-372 extends the scalar-only HFB-371 trace with max-lane brout_pre/brin_pre and rejects selected-window HFB-349 tail tracing as too perturbing for Cr50 D1S icou=-4 promotion evidence. Same-lane tail evidence points more strongly at Broyden brin/history state than isolated brout production, but the HFB-336 path remains row-rejected and run-sensitive.",

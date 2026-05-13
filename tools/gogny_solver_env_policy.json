@@ -159,6 +159,11 @@
       "note": "Default-off scalar-only Broyden fingerprint trace for Cr50 icou=-4 row-tail repeat classification; no selected vector-window GPU D2H and not promotion evidence."
     },
     {
+      "pattern": "^HFBTHO_HFB373_BROYDEN_FIXED_LANE_TRACE(_START|_END|_IDX)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off scalar fixed-lane Broyden state latch for Cr50 icou=-4 tail divergence classification; records one lane across residual/history/curvature/post-update stages and is not promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB355_DECISION_TRACE(_START|_END)?$",
       "status": "audit-telemetry",
       "note": "Default-off preserved stop/xmix/final-row decision trace for Cr50 icou=-4 row-tail localization; not promotion evidence."

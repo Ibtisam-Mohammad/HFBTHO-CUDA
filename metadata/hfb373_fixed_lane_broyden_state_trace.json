@@ -1,0 +1,140 @@
+{
+  "issue": "HFB-373",
+  "title": "Trace fixed-lane Broyden history/state in Cr50 D1S icou=-4 tail",
+  "updated_utc": "2026-05-13T03:58:00Z",
+  "classification": "diagnostic-only source progress; not promotion evidence",
+  "summary": "HFB-373 adds default-off CPU/GPU fixed-lane Broyden state telemetry under HFBTHO_HFB373_BROYDEN_FIXED_LANE_TRACE with START/END/IDX controls. The trace records one configured Broyden component across entry residual, history_previous, history_pre_norm, history_post_norm, curvature_pre_apply, and post_update stages. This directly addresses the HFB-372 same-lane brin/history hypothesis without using selected vector-window GPU D2H. The Cr50 D1S icou=-4 HFB-336 path remains final-observable clean and low-transfer, but strict rows remain rejected and run-sensitive.",
+  "code_changes": [
+    "code/src/hfbtho_gpu_kernels.cu: added HFB-373 fixed-lane CUDA latch storage, env parsing, Broyden-stage scalar records, and end-of-run GPU report piggybacked on gpu_broyden_latch_report().",
+    "code/src/hfbtho_solver.f90: added matching HFB-373 CPU fixed-lane latch, formatted preserved-output report, and calls from broyden_min() at the same logical stages.",
+    "tools/gogny_solver_env_policy.json: registered HFBTHO_HFB373_BROYDEN_FIXED_LANE_TRACE(_START|_END|_IDX) as audit telemetry only."
+  ],
+  "build_and_validation": {
+    "build_command": "/usr/bin/time -v make -C code/src gpu",
+    "build_wall_time_sec": 59.03,
+    "build_max_rss_kib": 614940,
+    "executable_sha256": "a88746e75551837bbb2854ce03a1ecc5a9e9734826834e1fc5f356a3b5e15cb6",
+    "build_result": "passed with only known CUDA unused-variable warnings",
+    "solver_env_policy_tests": "27 tests passed",
+    "git_diff_check": "passed",
+    "fatal_cuda_cusolver_nan_gpuwarn_scan": "clean for hfb373b CPU/GPU roots"
+  },
+  "runs": {
+    "cpu_reference": {
+      "root": "audit_runs/hfb373b_cpu_icoum4_fixed_lane_20260513",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "cpu-gogny",
+      "solver_elapsed_sec": 5.8,
+      "wall_time_sec": 7.85,
+      "max_rss_kib": 321492,
+      "rows": "45/0",
+      "energy": -441.183151,
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "trace_points": 42,
+      "trace_iterations": "37-43"
+    },
+    "gpu_hfb336": {
+      "root": "audit_runs/hfb373b_gpu_icoum4_hfb336_fixed_lane_20260513",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "enabled_env": "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+      "solver_elapsed_sec": 15.9,
+      "wall_time_sec": 16.31,
+      "max_rss_kib": 365684,
+      "rows": "51/45",
+      "row_status": "rejected",
+      "gpu_shape": "sustained",
+      "gpu_samples": 13,
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 92.3,
+      "gpu_mean_util_pct": 60.1,
+      "gpu_max_util_pct": 74,
+      "gpu_memory_min_mib": 1773,
+      "gpu_memory_max_mib": 2360,
+      "gpu_memory_delta_mib": 587,
+      "energy": -441.183151,
+      "energy_diff": 0.0,
+      "h2d_mib": 0.178,
+      "d2h_mib": 0.049,
+      "transfer_time_sec": 0.005609,
+      "profile_time_sec": 23.876207,
+      "top_profile_entries": [
+        "hfb314_iter_total_wall:14.377s/50x",
+        "hfb314_hfbdiag_solve_device:11.353s/866x",
+        "hfb314_hfbdiag_driver_wall:10.695s/50x"
+      ],
+      "trace_points": 42,
+      "trace_iterations": "37-43"
+    }
+  },
+  "observable_comparison": {
+    "tool": "tools/compare_thoout_observables.py",
+    "overall_max_abs_diff_vs_cpu": 1.0e-06,
+    "total_energy_diff": 0.0,
+    "finite_range_total_diff": 0.0,
+    "largest_reported_component_diffs": [
+      "volume_energy max|diff|=1.000e-06",
+      "rho_rho max|diff|=1.000e-06",
+      "finite_range_direct max|diff|=1.000e-06"
+    ]
+  },
+  "fixed_lane_findings": {
+    "lane_idx": 1,
+    "common_iterations": "37-43",
+    "summary": "The same fixed lane is already split at entry_residual in the tail. Normalized Broyden history then strongly amplifies the near-floor differences, including sign changes in normalized df/dv, but this is consistent with history-state amplification of an upstream residual trajectory rather than an isolated Broyden arithmetic bug.",
+    "max_deltas": {
+      "brin_pre": {
+        "delta": 1.708579e-08,
+        "iteration": 43,
+        "stage": "entry_residual"
+      },
+      "brout_pre": {
+        "delta": 1.429657e-08,
+        "iteration": 42,
+        "stage": "entry_residual"
+      },
+      "residual": {
+        "delta": -1.510211e-08,
+        "iteration": 40,
+        "stage": "entry_residual"
+      },
+      "normi": {
+        "delta": -5.065573e07,
+        "iteration": 39,
+        "stage": "history_post_norm"
+      },
+      "df": {
+        "delta": -0.3188748,
+        "iteration": 43,
+        "stage": "history_post_norm"
+      },
+      "dv": {
+        "delta": 0.2263232,
+        "iteration": 37,
+        "stage": "history_post_norm"
+      },
+      "curv": {
+        "delta": 9.443356e-09,
+        "iteration": 39,
+        "stage": "curvature_pre_apply"
+      },
+      "update_delta": {
+        "delta": 9.443355e-09,
+        "iteration": 39,
+        "stage": "post_update"
+      }
+    }
+  },
+  "interpretation": [
+    "HFB-373 satisfies the immediate HFB-372 request for same-lane Broyden-history/state telemetry.",
+    "The trace does not justify promoting HFB-336: GPU rows are still rejected (51/45), and earlier HFB-373 pre-format run showed 42/45 with the same source family, confirming row-tail run sensitivity.",
+    "Because entry_residual is already split and prior HFB-359 rejected DSYTRF-only, CPU-norm, and CPU-compatible Broyden debug bridges, the next production repair should not be CPU Broyden fallback or row relaxation.",
+    "The next correctness target remains upstream residual trajectory production feeding Broyden: density/HFBdiag feedback and finite-range field inputs on the dynamic tail lanes, with any additional trace kept scalar/default-off and not treated as promotion evidence."
+  ],
+  "next_steps": [
+    "Use HFB-373 together with HFB-371/HFB-372 to select the earliest repeat-stable tail lane and iteration for a non-perturbing upstream producer trace.",
+    "Prefer tracing resident density/HFBdiag feedback into field() over adding more Broyden compatibility toggles.",
+    "Keep HFBTHO_HFB373_BROYDEN_FIXED_LANE_TRACE default-off and exclude it from promotion campaigns."
+  ]
+}

@@ -339,6 +339,27 @@ versus `d_brout=1.49e-08`). The next target is therefore low-perturbation
 Broyden-history/state telemetry for the same-lane tail, not selected-window
 HFB-349 promotion evidence.
 
+HFB-373 implements that same-lane Broyden-history/state telemetry as default-off
+`HFBTHO_HFB373_BROYDEN_FIXED_LANE_TRACE(_START|_END|_IDX)` on CPU and GPU. It
+records one configured lane at `entry_residual`, `history_previous`,
+`history_pre_norm`, `history_post_norm`, `curvature_pre_apply`, and
+`post_update`; it is audit telemetry only and is not campaign/promotable
+evidence. A timed rebuild passed in `59.03 s` with executable sha256
+`a88746e75551837bbb2854ce03a1ecc5a9e9734826834e1fc5f356a3b5e15cb6`, solver-env
+policy tests pass (`27` tests), and fatal/CUDA/cuSOLVER/NaN/GPU_WARN scans are
+clean for the HFB-373B roots. The CPU reference is `45` rows, `5.8 s` solver
+(`7.85 s` wall), zero transfers; the HFB-336 GPU run is final-observable clean
+(`overall_max_abs_diff_vs_cpu=1.000e-06`) and low-transfer (`0.178/0.049 MiB`),
+but remains row-rejected and run-sensitive (`51/45`, `15.9 s` solver,
+`16.31 s` wall). Fixed lane `1` is already split at `entry_residual` in the tail
+(`max d_brin_pre=1.708579e-08`, `max d_brout_pre=1.429657e-08`,
+`max d_residual=-1.510211e-08` over iterations `37-43`), and
+`history_post_norm` amplifies near-floor differences (`d_normi=-5.065573e07`,
+`d_df=-0.3188748`). Because prior DSYTRF/CPU-norm/full CPU-Broyden bridges were
+already rejected, HFB-373 points away from Broyden fallback or row relaxation and
+back toward upstream residual-trajectory production feeding Broyden:
+density/HFBdiag feedback and finite-range field inputs on dynamic tail lanes.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU

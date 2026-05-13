@@ -5,6 +5,7 @@
 #include <malloc.h>
 #include <math.h>
 #include <time.h>
+#include <string.h>
 #include <cusolverDn.h>
 #include <cublas_v2.h>
 
@@ -2101,6 +2102,35 @@ static double hfb356_broyden_latch_normi[HFB356_BROYDEN_LATCH_CAPACITY];
 static double hfb356_broyden_latch_curvature[HFB356_BROYDEN_LATCH_CAPACITY];
 static char hfb356_broyden_latch_mix[HFB356_BROYDEN_LATCH_CAPACITY];
 
+#define HFB373_BROYDEN_FIXED_LANE_CAPACITY 512
+#define HFB373_BROYDEN_FIXED_LANE_STAGE_LEN 32
+static int hfb373_broyden_fixed_initialized = 0;
+static int hfb373_broyden_fixed_enabled = 0;
+static int hfb373_broyden_fixed_start = 37;
+static int hfb373_broyden_fixed_end = 43;
+static int hfb373_broyden_fixed_idx = 1;
+static int hfb373_broyden_fixed_count = 0;
+static int hfb373_broyden_fixed_dropped = 0;
+static int hfb373_broyden_fixed_iter[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
+static int hfb373_broyden_fixed_n[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
+static int hfb373_broyden_fixed_idx_record[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
+static int hfb373_broyden_fixed_iter_used[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
+static int hfb373_broyden_fixed_ipos[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
+static int hfb373_broyden_fixed_inext[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
+static char hfb373_broyden_fixed_stage[HFB373_BROYDEN_FIXED_LANE_CAPACITY][HFB373_BROYDEN_FIXED_LANE_STAGE_LEN];
+static char hfb373_broyden_fixed_mix[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
+static double hfb373_broyden_fixed_si[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
+static double hfb373_broyden_fixed_normi[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
+static double hfb373_broyden_fixed_curvature[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
+static double hfb373_broyden_fixed_brout_pre[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
+static double hfb373_broyden_fixed_brin_pre[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
+static double hfb373_broyden_fixed_residual[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
+static double hfb373_broyden_fixed_vin_current[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
+static double hfb373_broyden_fixed_update_delta[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
+static double hfb373_broyden_fixed_df[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
+static double hfb373_broyden_fixed_dv[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
+static double hfb373_broyden_fixed_curv[HFB373_BROYDEN_FIXED_LANE_CAPACITY];
+
 void gpu_broyden_point_trace_context(int active) {
     hfb101_broyden_point_context_active = active ? 1 : 0;
 }
@@ -2143,6 +2173,78 @@ static int read_wel_broyden_trace_env_int(const char* name, int default_value) {
     return atoi(val);
 }
 
+static void hfb373_broyden_fixed_init() {
+    if (hfb373_broyden_fixed_initialized) return;
+    hfb373_broyden_fixed_enabled =
+        read_wel_broyden_trace_env_true("HFBTHO_HFB373_BROYDEN_FIXED_LANE_TRACE");
+    hfb373_broyden_fixed_start =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB373_BROYDEN_FIXED_LANE_TRACE_START", 37);
+    hfb373_broyden_fixed_end =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB373_BROYDEN_FIXED_LANE_TRACE_END", 43);
+    hfb373_broyden_fixed_idx =
+        read_wel_broyden_trace_env_int("HFBTHO_HFB373_BROYDEN_FIXED_LANE_TRACE_IDX", 1);
+    if (hfb373_broyden_fixed_end < hfb373_broyden_fixed_start) {
+        hfb373_broyden_fixed_end = hfb373_broyden_fixed_start;
+    }
+    if (hfb373_broyden_fixed_idx < 1) {
+        hfb373_broyden_fixed_idx = 1;
+    }
+    hfb373_broyden_fixed_initialized = 1;
+}
+
+static int hfb373_broyden_fixed_enabled_for_iter(int iter, int n) {
+    hfb373_broyden_fixed_init();
+    return hfb373_broyden_fixed_enabled &&
+           iter >= hfb373_broyden_fixed_start &&
+           iter <= hfb373_broyden_fixed_end &&
+           n > 0;
+}
+
+static int hfb373_broyden_fixed_idx0(int n) {
+    int idx = hfb373_broyden_fixed_idx;
+    if (idx < 1) idx = 1;
+    if (idx > n) idx = n;
+    return idx - 1;
+}
+
+static void hfb373_broyden_fixed_record(int iter, int n, const char* stage,
+                                        int idx0, int iter_used, int ipos, int inext,
+                                        double si, double normi, double curvature,
+                                        char mix, double brout_pre, double brin_pre,
+                                        double residual, double vin_current,
+                                        double df_value, double dv_value,
+                                        double curv_value) {
+    hfb373_broyden_fixed_init();
+    if (!hfb373_broyden_fixed_enabled) return;
+    if (iter < hfb373_broyden_fixed_start || iter > hfb373_broyden_fixed_end) return;
+    if (idx0 < 0 || idx0 >= n) return;
+    if (hfb373_broyden_fixed_count >= HFB373_BROYDEN_FIXED_LANE_CAPACITY) {
+        hfb373_broyden_fixed_dropped++;
+        return;
+    }
+
+    int slot = hfb373_broyden_fixed_count++;
+    hfb373_broyden_fixed_iter[slot] = iter;
+    hfb373_broyden_fixed_n[slot] = n;
+    hfb373_broyden_fixed_idx_record[slot] = idx0 + 1;
+    hfb373_broyden_fixed_iter_used[slot] = iter_used;
+    hfb373_broyden_fixed_ipos[slot] = ipos;
+    hfb373_broyden_fixed_inext[slot] = inext;
+    snprintf(hfb373_broyden_fixed_stage[slot], HFB373_BROYDEN_FIXED_LANE_STAGE_LEN, "%s", stage);
+    hfb373_broyden_fixed_mix[slot] = mix;
+    hfb373_broyden_fixed_si[slot] = si;
+    hfb373_broyden_fixed_normi[slot] = normi;
+    hfb373_broyden_fixed_curvature[slot] = curvature;
+    hfb373_broyden_fixed_brout_pre[slot] = brout_pre;
+    hfb373_broyden_fixed_brin_pre[slot] = brin_pre;
+    hfb373_broyden_fixed_residual[slot] = residual;
+    hfb373_broyden_fixed_vin_current[slot] = vin_current;
+    hfb373_broyden_fixed_update_delta[slot] = vin_current - brin_pre;
+    hfb373_broyden_fixed_df[slot] = df_value;
+    hfb373_broyden_fixed_dv[slot] = dv_value;
+    hfb373_broyden_fixed_curv[slot] = curv_value;
+}
+
 static void hfb356_broyden_latch_init() {
     if (hfb356_broyden_latch_initialized) return;
     hfb356_broyden_latch_enabled =
@@ -2181,19 +2283,42 @@ static void hfb356_broyden_latch_record(int iter, int n, double normi, double cu
 
 void gpu_broyden_latch_report() {
     hfb356_broyden_latch_init();
-    if (!hfb356_broyden_latch_enabled) return;
-    printf("[HFB356_BROYDEN_LATCH_SUMMARY] count=%d dropped=%d start=%d end=%d capacity=%d trace_gate=HFBTHO_HFB356_BROYDEN_LATCH_TRACE\n",
-           hfb356_broyden_latch_count, hfb356_broyden_latch_dropped,
-           hfb356_broyden_latch_start, hfb356_broyden_latch_end,
-           HFB356_BROYDEN_LATCH_CAPACITY);
-    for (int i = 0; i < hfb356_broyden_latch_count; ++i) {
-        printf("[HFB356_BROYDEN_LATCH_POINT] slot=%d iter=%d n=%d valid=%d idx=%d residual=% .16e si=% .16e brout_pre=% .16e brin_pre=% .16e normi=% .16e curvature=% .16e mix=%c trace_gate=HFBTHO_HFB356_BROYDEN_LATCH_TRACE\n",
-               i + 1, hfb356_broyden_latch_iter[i], hfb356_broyden_latch_n[i],
-               hfb356_broyden_latch_valid[i], hfb356_broyden_latch_idx[i],
-               hfb356_broyden_latch_residual[i], hfb356_broyden_latch_si[i],
-               hfb356_broyden_latch_brout_pre[i], hfb356_broyden_latch_brin_pre[i],
-               hfb356_broyden_latch_normi[i], hfb356_broyden_latch_curvature[i],
-               hfb356_broyden_latch_mix[i]);
+    if (hfb356_broyden_latch_enabled) {
+        printf("[HFB356_BROYDEN_LATCH_SUMMARY] count=%d dropped=%d start=%d end=%d capacity=%d trace_gate=HFBTHO_HFB356_BROYDEN_LATCH_TRACE\n",
+               hfb356_broyden_latch_count, hfb356_broyden_latch_dropped,
+               hfb356_broyden_latch_start, hfb356_broyden_latch_end,
+               HFB356_BROYDEN_LATCH_CAPACITY);
+        for (int i = 0; i < hfb356_broyden_latch_count; ++i) {
+            printf("[HFB356_BROYDEN_LATCH_POINT] slot=%d iter=%d n=%d valid=%d idx=%d residual=% .16e si=% .16e brout_pre=% .16e brin_pre=% .16e normi=% .16e curvature=% .16e mix=%c trace_gate=HFBTHO_HFB356_BROYDEN_LATCH_TRACE\n",
+                   i + 1, hfb356_broyden_latch_iter[i], hfb356_broyden_latch_n[i],
+                   hfb356_broyden_latch_valid[i], hfb356_broyden_latch_idx[i],
+                   hfb356_broyden_latch_residual[i], hfb356_broyden_latch_si[i],
+                   hfb356_broyden_latch_brout_pre[i], hfb356_broyden_latch_brin_pre[i],
+                   hfb356_broyden_latch_normi[i], hfb356_broyden_latch_curvature[i],
+                   hfb356_broyden_latch_mix[i]);
+        }
+    }
+    hfb373_broyden_fixed_init();
+    if (hfb373_broyden_fixed_enabled) {
+        printf("[HFB373_BROYDEN_FIXED_LANE_SUMMARY] count=%d dropped=%d start=%d end=%d idx=%d capacity=%d source=gpu trace_gate=HFBTHO_HFB373_BROYDEN_FIXED_LANE_TRACE\n",
+               hfb373_broyden_fixed_count, hfb373_broyden_fixed_dropped,
+               hfb373_broyden_fixed_start, hfb373_broyden_fixed_end,
+               hfb373_broyden_fixed_idx, HFB373_BROYDEN_FIXED_LANE_CAPACITY);
+        for (int i = 0; i < hfb373_broyden_fixed_count; ++i) {
+            printf("[HFB373_BROYDEN_FIXED_LANE_POINT] slot=%d iter=%d stage=%s n=%d idx=%d iter_used=%d ipos=%d inext=%d source=gpu residual=% .16e si=% .16e brout_pre=% .16e brin_pre=% .16e residual_check=% .16e vin_current=% .16e update_delta=% .16e df=% .16e dv=% .16e curv=% .16e normi=% .16e curvature=% .16e mix=%c trace_gate=HFBTHO_HFB373_BROYDEN_FIXED_LANE_TRACE\n",
+                   i + 1, hfb373_broyden_fixed_iter[i], hfb373_broyden_fixed_stage[i],
+                   hfb373_broyden_fixed_n[i], hfb373_broyden_fixed_idx_record[i],
+                   hfb373_broyden_fixed_iter_used[i], hfb373_broyden_fixed_ipos[i],
+                   hfb373_broyden_fixed_inext[i], hfb373_broyden_fixed_residual[i],
+                   hfb373_broyden_fixed_si[i], hfb373_broyden_fixed_brout_pre[i],
+                   hfb373_broyden_fixed_brin_pre[i],
+                   hfb373_broyden_fixed_brout_pre[i] - hfb373_broyden_fixed_brin_pre[i],
+                   hfb373_broyden_fixed_vin_current[i],
+                   hfb373_broyden_fixed_update_delta[i], hfb373_broyden_fixed_df[i],
+                   hfb373_broyden_fixed_dv[i], hfb373_broyden_fixed_curv[i],
+                   hfb373_broyden_fixed_normi[i], hfb373_broyden_fixed_curvature[i],
+                   hfb373_broyden_fixed_mix[i]);
+        }
     }
     fflush(stdout);
 }
@@ -2780,6 +2905,12 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     double summary_brin_post = 0.0;
     double normi_print = -1.0;
     double curvature_print = -1.0;
+    int hfb373_fixed_trace = hfb373_broyden_fixed_enabled_for_iter(iter, n);
+    int hfb373_fixed_idx0 = hfb373_fixed_trace ? hfb373_broyden_fixed_idx0(n) : -1;
+    double hfb373_fixed_brout_pre = 0.0;
+    double hfb373_fixed_brin_pre = 0.0;
+    double hfb373_fixed_residual = 0.0;
+    double hfb373_fixed_vin_pre_update = 0.0;
 
     hfb101_broyden_last_valid = 0;
     hfb101_broyden_last_iter = iter;
@@ -2795,7 +2926,11 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         point_brin_pre = hfb101_broyden_device_value(d_vin, point_idx);
         hfb101_broyden_point_print(iter, "entry_pre_residual", n, m, -1, -1, -1, point_idx,
                                   point_brout_pre, point_brin_pre, point_brout_pre - point_brin_pre,
-                                  -1.0, -1.0, -1.0, '-', 0.0, 0.0, 0.0, 0.0, 0.0);
+                                          -1.0, -1.0, -1.0, '-', 0.0, 0.0, 0.0, 0.0, 0.0);
+    }
+    if (hfb373_fixed_trace) {
+        hfb373_fixed_brout_pre = hfb101_broyden_device_value(d_vout, hfb373_fixed_idx0);
+        hfb373_fixed_brin_pre = hfb101_broyden_device_value(d_vin, hfb373_fixed_idx0);
     }
     
     // Step 1: vout = vout - vin (compute residual)
@@ -2847,6 +2982,14 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         hfb101_broyden_point_print(iter, "entry_residual", n, m, -1, -1, -1, point_idx,
                                   point_brout_pre, point_brin_pre, point_residual, *si,
                                   -1.0, -1.0, '-', 0.0, 0.0, 0.0, 0.0, 0.0);
+    }
+    if (hfb373_fixed_trace) {
+        hfb373_fixed_residual = hfb101_broyden_device_value(d_vout, hfb373_fixed_idx0);
+        hfb373_broyden_fixed_record(iter, n, "entry_residual", hfb373_fixed_idx0,
+                                    -1, -1, -1, *si, normi_print, curvature_print, '-',
+                                    hfb373_fixed_brout_pre, hfb373_fixed_brin_pre,
+                                    hfb373_fixed_residual, hfb373_fixed_brin_pre,
+                                    0.0, 0.0, 0.0);
     }
     if (trace_history) {
         read_wel_broyden_history_scalar_gpu(iter, "entry", n, m, -1, -1, -1, *si, normi_print, curvature_print, '-');
@@ -2925,7 +3068,17 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
             point_dv = hfb101_broyden_device_value(d_dv_col, point_idx);
             hfb101_broyden_point_print(iter, "history_previous", n, m, iter_used, ipos, inext, point_idx,
                                       point_brout_pre, point_brin_pre, point_residual, *si,
-                                      normi_print, curvature_print, '-', point_df, point_dv, 0.0, 0.0, 0.0);
+                                          normi_print, curvature_print, '-', point_df, point_dv, 0.0, 0.0, 0.0);
+        }
+        if (hfb373_fixed_trace) {
+            hfb373_broyden_fixed_record(iter, n, "history_previous", hfb373_fixed_idx0,
+                                        iter_used, ipos + 1, inext + 1, *si, normi_print,
+                                        curvature_print, '-', hfb373_fixed_brout_pre,
+                                        hfb373_fixed_brin_pre, hfb373_fixed_residual,
+                                        hfb101_broyden_device_value(d_vin, hfb373_fixed_idx0),
+                                        hfb101_broyden_device_value(d_df_col, hfb373_fixed_idx0),
+                                        hfb101_broyden_device_value(d_dv_col, hfb373_fixed_idx0),
+                                        0.0);
         }
         if (hfb348_history_trace) {
             hfb348_broyden_point_trace_stage(iter, "history_previous", n, m, iter_used, ipos, inext,
@@ -2947,7 +3100,17 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
             point_dv = hfb101_broyden_device_value(d_dv_col, point_idx);
             hfb101_broyden_point_print(iter, "history_pre_norm", n, m, iter_used, ipos, inext, point_idx,
                                       point_brout_pre, point_brin_pre, point_residual, *si,
-                                      normi_print, curvature_print, '-', point_df, point_dv, 0.0, 0.0, 0.0);
+                                          normi_print, curvature_print, '-', point_df, point_dv, 0.0, 0.0, 0.0);
+        }
+        if (hfb373_fixed_trace) {
+            hfb373_broyden_fixed_record(iter, n, "history_pre_norm", hfb373_fixed_idx0,
+                                        iter_used, ipos + 1, inext + 1, *si, normi_print,
+                                        curvature_print, '-', hfb373_fixed_brout_pre,
+                                        hfb373_fixed_brin_pre, hfb373_fixed_residual,
+                                        hfb101_broyden_device_value(d_vin, hfb373_fixed_idx0),
+                                        hfb101_broyden_device_value(d_df_col, hfb373_fixed_idx0),
+                                        hfb101_broyden_device_value(d_dv_col, hfb373_fixed_idx0),
+                                        0.0);
         }
         if (hfb348_history_trace) {
             hfb348_broyden_point_trace_stage(iter, "history_pre_norm", n, m, iter_used, ipos, inext,
@@ -3005,7 +3168,17 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
             point_dv = hfb101_broyden_device_value(d_dv_col, point_idx);
             hfb101_broyden_point_print(iter, "history_post_norm", n, m, iter_used, ipos, inext, point_idx,
                                       point_brout_pre, point_brin_pre, point_residual, *si,
-                                      normi_print, curvature_print, '-', point_df, point_dv, 0.0, 0.0, 0.0);
+                                          normi_print, curvature_print, '-', point_df, point_dv, 0.0, 0.0, 0.0);
+        }
+        if (hfb373_fixed_trace) {
+            hfb373_broyden_fixed_record(iter, n, "history_post_norm", hfb373_fixed_idx0,
+                                        iter_used, ipos + 1, inext + 1, *si, normi_print,
+                                        curvature_print, '-', hfb373_fixed_brout_pre,
+                                        hfb373_fixed_brin_pre, hfb373_fixed_residual,
+                                        hfb101_broyden_device_value(d_vin, hfb373_fixed_idx0),
+                                        hfb101_broyden_device_value(d_df_col, hfb373_fixed_idx0),
+                                        hfb101_broyden_device_value(d_dv_col, hfb373_fixed_idx0),
+                                        0.0);
         }
         if (hfb348_history_trace) {
             hfb348_broyden_point_trace_stage(iter, "history_post_norm", n, m, iter_used, ipos, inext,
@@ -3182,6 +3355,17 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                   normi_print, curvature_print, '-', point_df, point_dv, point_curv,
                                   point_gamma_sum, 0.0);
     }
+    if (hfb373_fixed_trace) {
+        hfb373_fixed_vin_pre_update = hfb101_broyden_device_value(d_vin, hfb373_fixed_idx0);
+        hfb373_broyden_fixed_record(iter, n, "curvature_pre_apply", hfb373_fixed_idx0,
+                                    iter_used, ipos + 1, inext + 1, *si, normi_print,
+                                    curvature_print, '-', hfb373_fixed_brout_pre,
+                                    hfb373_fixed_brin_pre, hfb373_fixed_residual,
+                                    hfb373_fixed_vin_pre_update,
+                                    hfb101_broyden_device_value(d_df_next, hfb373_fixed_idx0),
+                                    hfb101_broyden_device_value(d_dv_next, hfb373_fixed_idx0),
+                                    hfb101_broyden_device_value(d_curv_global, hfb373_fixed_idx0));
+    }
     if (hfb348_history_trace) {
         hfb348_broyden_point_trace_stage(iter, "curvature_pre_apply", n, m, iter_used, ipos, inext,
                                          max_idx, *si, normi_print, curvature_print, '-',
@@ -3219,6 +3403,16 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                   point_brout_pre, point_vin_post_update, point_residual, *si,
                                   normi_print, curvature_print, *bbroyden, point_df, point_dv, point_curv,
                                   point_gamma_sum, point_vin_post_update - point_vin_pre_update);
+    }
+    if (hfb373_fixed_trace) {
+        hfb373_broyden_fixed_record(iter, n, "post_update", hfb373_fixed_idx0,
+                                    iter_used, ipos + 1, inext + 1, *si, normi_print,
+                                    curvature_print, *bbroyden, hfb373_fixed_brout_pre,
+                                    hfb373_fixed_brin_pre, hfb373_fixed_residual,
+                                    hfb101_broyden_device_value(d_vin, hfb373_fixed_idx0),
+                                    hfb101_broyden_device_value(d_df_next, hfb373_fixed_idx0),
+                                    hfb101_broyden_device_value(d_dv_next, hfb373_fixed_idx0),
+                                    hfb101_broyden_device_value(d_curv_global, hfb373_fixed_idx0));
     }
     if (trace_history) {
         read_wel_broyden_history_scalar_gpu(iter, "post_update", n, m, iter_used, ipos + 1, inext + 1,
