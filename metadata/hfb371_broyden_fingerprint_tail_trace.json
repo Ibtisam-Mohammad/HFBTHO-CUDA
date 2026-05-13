@@ -1,0 +1,80 @@
+{
+  "issue": "HFB-371",
+  "title": "Scalar-only Broyden fingerprint trace for Cr50 D1S icou=-4 row-tail ownership",
+  "updated_utc": "2026-05-13T03:36:12Z",
+  "classification": "Localization evidence only. HFB-371 adds a default-off scalar-only Broyden fingerprint trace and uses it to reject early dynamic max-lane/Broyden scalar ownership through iteration 37 for the HFB-336 low-D2H Cr50 D1S icou=-4 path. The first visible scalar trajectory split is in the convergence tail at iterations 38-40.",
+  "source_changes": {
+    "code/src/hfbtho_solver.f90": [
+      "Adds HFBTHO_HFB371_BROYDEN_FINGERPRINT_TRACE with START/END bounds.",
+      "Records Broyden owner, max residual index, max residual, si, xmix, etot, lambda scalars, lane metadata, and transfer-owner flags.",
+      "Avoids selected vector-window GPU D2H; device runs query the already-recorded gpu_broyden_last_residual_pair."
+    ],
+    "tools/gogny_solver_env_policy.json": [
+      "Registers HFBTHO_HFB371_BROYDEN_FINGERPRINT_TRACE(_START|_END) as default-off audit telemetry."
+    ]
+  },
+  "build": {
+    "command": "make -C code/src gpu",
+    "elapsed_seconds": 63,
+    "status": "passed",
+    "executable_sha256": "edb6d6ebc2c1cf7b7e70e59d2f0dd6b04e8404061e67546b5862b024ab443cab",
+    "warnings": "Known CUDA unused-variable warnings only."
+  },
+  "validation": {
+    "policy_tests": "python3 tools/test_gogny_solver_env_policy.py -> 27 tests OK",
+    "json_policy": "python3 -m json.tool tools/gogny_solver_env_policy.json -> OK",
+    "diff_check": "git diff --check -> OK",
+    "fatal_scan": "No fatal/CUDA/cuSOLVER/NaN/GPU_WARN/ERROR/Error matches in run.log, stderr.log, or hfbtho.out for hfb371c CPU/GPU roots.",
+    "observable_compare": "overall_max_abs_diff_vs_cpu=1.000e-06; total energy matches printed CPU/GPU value -441.183151."
+  },
+  "runs": {
+    "short_trace_24_26": {
+      "cpu_root": "audit_runs/hfb371b_cpu_icoum4_fingerprint_20260513",
+      "gpu_root": "audit_runs/hfb371b_gpu_icoum4_hfb336_fingerprint_20260513",
+      "cpu": "5.5 s, 45 rows, H2D/D2H 0.000/0.000 MiB",
+      "gpu": "14.2 s, 42/45 rows, sustained, H2D/D2H 0.175/0.049 MiB",
+      "result": "CPU/GPU max-lane sequence matches for iterations 24-26: 1, 1348, 326."
+    },
+    "tail_trace_24_45": {
+      "cpu_root": "audit_runs/hfb371c_cpu_icoum4_tail_fingerprint_20260513",
+      "gpu_root": "audit_runs/hfb371c_gpu_icoum4_hfb336_tail_fingerprint_20260513",
+      "cpu": "5.6 s, 45 rows, H2D/D2H 0.000/0.000 MiB",
+      "gpu": "13.9 s, 42/45 rows, sustained, H2D/D2H 0.175/0.049 MiB",
+      "gpu_profile": "20.101538 s total profile; hfb314_iter_total_wall 12.293 s/41x; hfb314_hfbdiag_driver_wall 8.877 s/41x; hfb314_hfbdiag_solve_device 8.235 s/575x"
+    }
+  },
+  "tail_fingerprint_summary": [
+    {
+      "iterations": "24-37",
+      "observation": "CPU and GPU max residual lanes match in every traced iteration; residual/si differences stay near roundoff-to-near-floor scale while rows still later diverge."
+    },
+    {
+      "iteration": 38,
+      "cpu": "max_idx 1661, si 2.161208101e-09, etot -441.18315065847162",
+      "gpu": "max_idx 1334, si 2.112471975e-09, etot -441.18315061472640",
+      "interpretation": "First visible scalar max-lane split in the tail."
+    },
+    {
+      "iteration": 39,
+      "cpu": "max_idx 1661, si 1.315228815e-09, etot -441.18315049827936",
+      "gpu": "max_idx 1, si 1.938254002e-09, etot -441.18315050000984",
+      "interpretation": "Tail max-lane split persists but final observables remain printed-clean."
+    },
+    {
+      "iteration": 40,
+      "cpu": "max_idx 1, si 6.296438926e-09, etot -441.18315041885126",
+      "gpu": "max_idx 1, si 4.621583116e-10, etot -441.18315053409270",
+      "interpretation": "GPU falls below epsi while CPU stays above threshold, explaining the shorter GPU row tail."
+    }
+  ],
+  "decision": {
+    "promote_hfb336": false,
+    "reason": "The HFB-336 low-D2H path remains strict-row rejected despite clean final observables and low transfers.",
+    "rejected_hypotheses": [
+      "Early dynamic max-lane selection before iteration 38 is not the owner.",
+      "A broad selected vector-window D2H trace is not needed to see the tail split.",
+      "CPU Broyden fallback remains rejected by HFB-370 because it does not repair rows and reintroduces transfers."
+    ],
+    "next_target": "Trace or repair the producer that changes residual vector ordering/magnitudes between iterations 37 and 40 under the resident density/field/Broyden path, focusing on tail local-pack/field residual inputs for lanes 1661, 1334, and 1 rather than early density/QP phase or Broyden max-lane logic."
+  }
+}

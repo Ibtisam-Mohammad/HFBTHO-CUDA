@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-370",
-  "updated_utc": "2026-05-13T03:32:00Z",
+  "latest_issue": "HFB-371",
+  "updated_utc": "2026-05-13T03:36:12Z",
+  "latest_hfb371_evidence": {
+    "metadata": "metadata/hfb371_broyden_fingerprint_tail_trace.json",
+    "classification": "HFB-371 adds default-off scalar-only Broyden fingerprint telemetry and uses it to reject early dynamic max-lane/Broyden scalar ownership through iteration 37 for the Cr50 D1S icou=-4 HFB-336 low-D2H path. The path remains low-transfer and final-observable clean but strict-row rejected.",
+    "summary": "HFB-371 adds `HFBTHO_HFB371_BROYDEN_FINGERPRINT_TRACE` with START/END bounds. The trace records Broyden owner, max residual index, max residual, si, xmix, etot, lambda scalars, lane metadata, and transfer-owner flags without selected vector-window GPU D2H; device runs use the already-recorded `gpu_broyden_last_residual_pair`. A fresh `make -C code/src gpu` rebuild passes in 63 s with executable sha256 edb6d6ebc2c1cf7b7e70e59d2f0dd6b04e8404061e67546b5862b024ab443cab and only known CUDA unused-variable warnings. Solver-env policy tests pass (27 tests), JSON policy validation and git diff --check pass, and hfb371c run.log/stderr.log/hfbtho.out fatal/CUDA/cuSOLVER/NaN/GPU_WARN/ERROR scans are clean. Cr50 D1S icou=-4 CPU tail trace is 45 rows, 5.6 s, zero transfers. The HFB-336 GPU tail trace is solver-clean and final-observable clean (overall max diff 1.000e-06, total energy -441.183151), sustained, 13.9 s, H2D/D2H 0.175/0.049 MiB, but remains row-rejected (42/45). CPU/GPU max residual lanes match for iterations 24-37. The first visible tail split occurs at iteration 38 (CPU max_idx=1661, si=2.161208101e-09; GPU max_idx=1334, si=2.112471975e-09), persists at iteration 39 (CPU max_idx=1661, si=1.315228815e-09; GPU max_idx=1, si=1.938254002e-09), and by iteration 40 GPU falls below threshold (si=4.621583116e-10) while CPU remains above threshold (si=6.296438926e-09). Therefore do not pursue early dynamic max-lane/Broyden scalar logic as the first repair; the next target is the residual-vector producer/field-local-pack tail feeding lanes 1661, 1334, and 1 between iterations 37-40."
+  },
   "latest_hfb370_evidence": {
     "metadata": "metadata/hfb370_icoum4_resident_owner_decomposition.json",
     "classification": "HFB-370 rejects stale-binary zero-transfer evidence, adds explicit diagnostic run env overrides, and decomposes the Cr50 D1S icou=-4 HFB-336 resident blocker. HFB-311 expect ownership removes the density mirrors only when coupled to the field owner, but the coupled path still has near-floor row-tail divergence.",

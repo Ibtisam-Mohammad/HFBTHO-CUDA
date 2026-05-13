@@ -308,6 +308,23 @@ Broyden under HFB-336 gives final-energy clean `53/45` and reintroduces repeated
 `brin/brout` transfers (`2.257/2.126 MiB`), so CPU Broyden fallback is rejected
 as a repair.
 
+HFB-371 adds a default-off scalar-only Broyden fingerprint trace
+(`HFBTHO_HFB371_BROYDEN_FINGERPRINT_TRACE`) that records the active Broyden owner,
+max residual lane, `si/xmix/etot`, lambda scalars, and lane metadata without
+selected vector-window GPU D2H. A fresh build passed in `63 s` with executable
+sha256 `edb6d6ebc2c1cf7b7e70e59d2f0dd6b04e8404061e67546b5862b024ab443cab` and
+only known CUDA unused-variable warnings. Cr50 D1S `icou=-4` HFB-336 tail
+evidence is solver-clean/final-observable-clean (`overall_max_abs_diff_vs_cpu =
+1.000e-06`), low-transfer (`0.175/0.049 MiB`), sustained GPU, and still
+row-rejected (`42/45`). The scalar trace shows CPU/GPU max residual lanes match
+for iterations `24-37`; the first visible tail split is iteration `38`
+(`CPU max_idx=1661`, `GPU max_idx=1334`), persists at iteration `39`
+(`CPU max_idx=1661`, `GPU max_idx=1`), and causes the GPU to fall below
+threshold at iteration `40` (`GPU si=4.62e-10` while `CPU si=6.30e-09`).
+Therefore early dynamic max-lane/Broyden scalar ownership is rejected; the next
+correctness target is the residual-vector producer/field-local-pack tail feeding
+lanes `1661`, `1334`, and `1` between iterations `37-40`.
+
 Immediate next milestone:
 
 - HFB-361 rejects same-input local-pack arithmetic/order as the owner: CPU
@@ -349,6 +366,10 @@ Immediate next milestone:
   diagnostic `--env` overrides for hypothesis tests. HFB-336 remains
   low-transfer but row-rejected on Cr50 `icou=-4`; CPU Broyden fallback does not
   repair the row tail and should not be promoted.
+- HFB-371 adds scalar-only Broyden fingerprint telemetry and rejects early
+  dynamic max-lane/Broyden scalar ownership through iteration `37`. The first
+  visible split is the convergence tail at iterations `38-40`; next trace/repair
+  target is residual-vector producer input for lanes `1661`, `1334`, and `1`.
 - Next target: split the remaining work into two non-conflicting slices:
   repeat-controlled fixed-point row-tail ownership for correctness, and removal
   of repeated hot-loop `densit.*` D2H mirrors for performance/residency without

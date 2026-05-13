@@ -154,6 +154,11 @@
       "note": "Default-off compact selected-lane Broyden-entry residual/max-lane trace for Cr50 icou=-4 row-tail localization; not promotion evidence."
     },
     {
+      "pattern": "^HFBTHO_HFB371_BROYDEN_FINGERPRINT_TRACE(_START|_END)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off scalar-only Broyden fingerprint trace for Cr50 icou=-4 row-tail repeat classification; no selected vector-window GPU D2H and not promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB355_DECISION_TRACE(_START|_END)?$",
       "status": "audit-telemetry",
       "note": "Default-off preserved stop/xmix/final-row decision trace for Cr50 icou=-4 row-tail localization; not promotion evidence."

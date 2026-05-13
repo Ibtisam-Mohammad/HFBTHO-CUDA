@@ -13113,12 +13113,14 @@ Contains
     Logical :: hfb349_trace_active
     Logical :: hfb350_trace_active
     Logical :: hfb354_trace_requested, hfb354_trace_active
+    Logical :: hfb371_trace_requested, hfb371_trace_active
     Character(Len=32) :: env_value
     Integer(ipr) :: env_length, env_status
     Integer(ipr) :: read_wel_broyden_size
     Integer(ipr) :: hfb349_broyden_size
     Integer(ipr) :: hfb350_broyden_size
     Integer(ipr) :: hfb354_broyden_size
+    Integer(ipr) :: hfb371_broyden_size
     Integer(ipr) :: hfb354_points(6), hfb354_point_count
     Integer(ipr) :: residual_point_trace_idx
     Integer(ipr) :: block_broyden_pair_point_trace_idx
@@ -13136,8 +13138,11 @@ Contains
     Real(pr) :: hfb354_brout_pre(6), hfb354_brin_pre(6), hfb354_brin_post(6)
     Real(pr) :: hfb354_max_residual, hfb354_max_si
     Integer(ipr) :: hfb354_max_idx
+    Integer(ipr) :: hfb371_max_idx
     Logical :: hfb354_brout_pre_valid, hfb354_brin_pre_valid, hfb354_brin_post_valid
     Logical :: hfb354_dev_valid
+    Logical :: hfb371_max_valid
+    Real(pr) :: hfb371_max_residual, hfb371_max_si
     Real(pr) :: si_shadow
     Character(1) :: bbroyden_shadow
     
@@ -13191,7 +13196,10 @@ Contains
     hfb350_broyden_size = 0
     hfb354_trace_requested = .False.
     hfb354_trace_active = .False.
+    hfb371_trace_requested = .False.
+    hfb371_trace_active = .False.
     hfb354_broyden_size = 0
+    hfb371_broyden_size = 0
     hfb354_points = 0
     hfb354_point_count = 0
     hfb354_brout_pre = zero
@@ -13204,6 +13212,10 @@ Contains
     hfb354_max_idx = 0
     hfb354_max_residual = zero
     hfb354_max_si = zero
+    hfb371_max_idx = 0
+    hfb371_max_valid = .False.
+    hfb371_max_residual = zero
+    hfb371_max_si = zero
     Call hfb361_local_pack_shadow_config(iiter, do_hfb361_local_pack_shadow)
     Call hfb362_field_state_trace_config(iiter, do_hfb362_field_state_trace)
     projection_like_runtime = (iLST /= 0) .Or. (iproj /= 0) .Or. (PNP_is_on > 0) .Or. (AMP_is_on > 0)
@@ -13456,6 +13468,29 @@ Contains
                'numberCons=', numberCons, 'blocking_on=', Any(nkblo_INI /= 0), &
                'projection_like=', projection_like_runtime, 'wel_read=', wel_file_read_attempted, &
                'icou=', icou, 'broyden_n=', hfb354_broyden_size, 'points=', hfb354_point_count
+       End Do
+    End If
+    hfb371_trace_requested = hfb371_broyden_fingerprint_trace_in_range(iiter)
+    hfb371_trace_active = finite_range .And. hfb371_trace_requested .And. &
+         (.Not. switch_on_temperature) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. wel_file_read_attempted) .And. &
+         (.Not. (icou == -3 .Or. icou == -2 .Or. icou == -1))
+    If(hfb371_trace_active) Then
+       If(neck_constraints) Then
+          hfb371_broyden_size = nhhdim4 + lambdaMax + 2
+       Else
+          hfb371_broyden_size = nhhdim4 + lambdaMax
+       End If
+       hfb371_broyden_size = Min(hfb371_broyden_size, Size(brout), Size(brin))
+       hfb371_trace_active = hfb371_broyden_size > 0
+    End If
+    If(hfb371_trace_requested) Then
+       Do iw=lout,lfile
+          Write(iw,*) '[HFB371_BROYDEN_FINGERPRINT_GATE]', ' iter=', iiter, ' active=', hfb371_trace_active, &
+               ' finite_range=', finite_range, ' temperature_on=', switch_on_temperature, &
+               ' numberCons=', numberCons, ' blocking_on=', Any(nkblo_INI /= 0), &
+               ' projection_like=', projection_like_runtime, ' wel_read=', wel_file_read_attempted, &
+               ' icou=', icou, ' broyden_n=', hfb371_broyden_size
        End Do
     End If
     If(do_hfb362_field_state_trace) Then
@@ -14970,6 +15005,17 @@ Contains
                   hfb354_max_idx, hfb354_max_residual, hfb354_max_si, DoMixing, gogny_fields_device_authoritative, &
                   .True., gpu_state_brin_is_ready(), gpu_broyden_used)
           End If
+          If(hfb371_trace_active) Then
+             hfb371_max_valid = .False.
+             hfb371_max_idx = 0
+             hfb371_max_residual = zero
+             hfb371_max_si = zero
+             Call hfb354_device_last_residual(hfb371_max_valid, hfb371_max_idx, hfb371_max_residual, hfb371_max_si)
+             Call hfb371_broyden_fingerprint_report(iiter, 'device_broyden_update', 'device', &
+                  hfb371_broyden_size, hfb371_max_valid, hfb371_max_idx, hfb371_max_residual, &
+                  hfb371_max_si, DoMixing, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                  brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, gpu_broyden_used)
+          End If
           If(do_gogny_broyden_shadow .And. iiter == gogny_broyden_shadow_target_iteration()) Then
              Block
                 Use Iso_C_Binding
@@ -15027,6 +15073,11 @@ Contains
                 Call hfb354_find_host_max(hfb354_broyden_size, brout, brin, hfb354_max_idx, &
                      hfb354_max_residual, hfb354_max_si)
              End If
+             If(hfb371_trace_active) Then
+                Call hfb354_find_host_max(hfb371_broyden_size, brout, brin, hfb371_max_idx, &
+                     hfb371_max_residual, hfb371_max_si)
+                hfb371_max_valid = hfb371_max_idx >= 1
+             End If
              If(neck_constraints) Then
                 Call broyden_min(nhhdim4+lambdaMax+2, brout, brin, alphamix, si, iiter, nbroyden, bbroyden)
              Else
@@ -15039,6 +15090,12 @@ Contains
                      .True., .True., .True., .True., hfb354_max_idx, hfb354_max_residual, hfb354_max_si, &
                      DoMixing, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
                      gpu_state_brin_is_ready(), .False.)
+             End If
+             If(hfb371_trace_active) Then
+                Call hfb371_broyden_fingerprint_report(iiter, 'host_broyden_update', 'host', &
+                     hfb371_broyden_size, hfb371_max_valid, hfb371_max_idx, hfb371_max_residual, &
+                     hfb371_max_si, DoMixing, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                     brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, .False.)
              End If
 
              If (.Not. C_Associated(Main_State%d_brin)) Then
@@ -18110,6 +18167,98 @@ Contains
 	    Call Flush(lout)
 	    Call Flush(lfile)
   End Subroutine hfb354_broyden_entry_trace_report
+  !=======================================================================
+  !> HFB-371 scalar-only Broyden fingerprint trace.
+  !>
+  !> This diagnostic is default-off and avoids selected vector-window GPU D2H.
+  !> It records the residual max lane and scalar feedback already available to
+  !> the active Broyden path so repeat runs can classify near-floor row tails
+  !> without perturbing the resident density/field boundary.
+  !=======================================================================
+  Logical Function hfb371_broyden_fingerprint_trace_in_range(iteration)
+    Use HFBTHO_utilities, Only: ipr
+
+    Integer(ipr), Intent(In) :: iteration
+    Logical, Save :: initialized = .False.
+    Logical, Save :: enabled = .False.
+    Integer(ipr), Save :: trace_start = 24
+    Integer(ipr), Save :: trace_end = 26
+    Integer(ipr) :: env_status, env_length
+    Character(Len=32) :: env_value
+
+    If(.Not. initialized) Then
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB371_BROYDEN_FINGERPRINT_TRACE', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Then
+          env_value = Adjustl(env_value)
+          enabled = env_value(1:1) == '1' .Or. env_value(1:1) == 'T' .Or. &
+               env_value(1:1) == 't' .Or. env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+       End If
+
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB371_BROYDEN_FINGERPRINT_TRACE_START', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93711) trace_start
+93711  Continue
+
+       env_value = ''
+       Call Get_Environment_Variable('HFBTHO_HFB371_BROYDEN_FINGERPRINT_TRACE_END', Value=env_value, &
+            Length=env_length, Status=env_status)
+       If(env_status == 0 .And. env_length > 0) Read(env_value(1:env_length), *, Err=93712) trace_end
+93712  Continue
+
+       If(trace_end < trace_start) trace_end = trace_start
+       initialized = .True.
+    End If
+
+    hfb371_broyden_fingerprint_trace_in_range = enabled .And. iteration >= trace_start .And. iteration <= trace_end
+  End Function hfb371_broyden_fingerprint_trace_in_range
+  !=======================================================================
+  Subroutine hfb371_broyden_fingerprint_report(iteration, stage, source, n, max_valid, max_idx, &
+       max_residual, max_si, do_mixing, fields_device, brin_ready, brout_d2h_for_cpu_mix, &
+       brin_h2d_after_cpu_mix, gpu_broyden_owner)
+    Use HFBTHO_utilities, Only: pr, ipr, lout, lfile
+    Use HFBTHO, Only : si, siold, epsi, xmix, ala, alast, bet, etot, varmas, bbroyden
+
+    Integer(ipr), Intent(In) :: iteration, n, max_idx
+    Character(*), Intent(In) :: stage, source
+    Real(pr), Intent(In) :: max_residual, max_si
+    Logical, Intent(In) :: max_valid, do_mixing, fields_device, brin_ready
+    Logical, Intent(In) :: brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, gpu_broyden_owner
+
+    Integer(ipr) :: iw, lane_base, local_idx, trace_ib, n1, n2
+    Character(Len=16) :: lane, branch
+
+    If(n <= 0) Return
+    If(max_valid .And. max_idx >= 1 .And. max_idx <= n) Then
+       Call hfb354_lane_metadata(max_idx, lane, branch, lane_base, local_idx, trace_ib, n1, n2)
+    Else
+       lane = 'none'
+       branch = 'none'
+       lane_base = 0
+       local_idx = 0
+       trace_ib = 0
+       n1 = 0
+       n2 = 0
+    End If
+
+    Do iw=lout,lfile
+       Write(iw,*) '[HFB371_BROYDEN_FINGERPRINT]', ' iter=', iteration, ' stage=', Trim(stage), &
+            ' source=', Trim(source), ' n=', n, ' max_valid=', max_valid, ' max_idx=', max_idx, &
+            ' max_residual=', max_residual, ' max_si=', max_si, ' si=', si, ' xmix=', xmix, &
+            ' siold=', siold, ' epsi=', epsi, ' bet=', bet, ' etot=', etot, ' varmas=', varmas, &
+            ' ala_n=', ala(1), ' ala_p=', ala(2), ' alast_n=', alast(1), ' alast_p=', alast(2), &
+            ' lane=', Trim(lane), ' branch=', Trim(branch), ' lane_base=', lane_base, &
+            ' local_idx=', local_idx, ' ib=', trace_ib, ' n1=', n1, ' n2=', n2, &
+            ' do_mixing=', do_mixing, ' fields_device=', fields_device, ' brin_ready=', brin_ready, &
+            ' brout_d2h=', brout_d2h_for_cpu_mix, ' brin_h2d=', brin_h2d_after_cpu_mix, &
+            ' gpu_broyden_owner=', gpu_broyden_owner, ' broyden_label=', bbroyden, &
+            ' trace_gate=', 'HFBTHO_HFB371_BROYDEN_FINGERPRINT_TRACE'
+    End Do
+    Call Flush(lout)
+    Call Flush(lfile)
+  End Subroutine hfb371_broyden_fingerprint_report
   !=======================================================================
   !> HFB-349 upstream brout/brin producer-stage trace gate.
   !=======================================================================
