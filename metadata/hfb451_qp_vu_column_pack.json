@@ -1,0 +1,123 @@
+{
+  "id": "HFB-451",
+  "title": "Fuse final positive-QP U/V column readback",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "3dd42184a4482f1990fc59c1422c92b524c610af",
+  "summary": [
+    "The final positive-QP publication bridge now packs U and V columns into one contiguous device buffer and performs one D2H readback per block.",
+    "The host qp_cols layout is preserved: U columns fill rows 1:nd and V columns fill rows nd+1:2*nd.",
+    "This reduces final QP-column D2H call count from two calls per block to one call per block without changing physics or the remaining byte count."
+  ],
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "details": [
+        "Added k_pack_vu_columns_block to pack positive-energy U columns followed by V columns from the cuSOLVER eigenvector matrix.",
+        "Added gpu_pack_vu_columns_from_block C entry point."
+      ]
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "details": [
+        "Added the gpu_pack_vu_columns_from_block binding.",
+        "Changed gpu_diagonalize_brin_block_qp_columns to allocate one 2*nd*nd device/host buffer and audit a single hfbdiag.qp_vu_columns D2H transfer.",
+        "Removed separate hfbdiag.qp_v_columns and hfbdiag.qp_u_columns transfers from the positive-QP publication path."
+      ]
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "details": [
+        "Added structural regression coverage for the fused QP-column publication buffer and host layout."
+      ]
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "details": [
+        "Recorded HFB-451 validation and updated the performance/burst-reduction planning estimate."
+      ]
+    }
+  ],
+  "validation": {
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "result": "64 passed"
+      },
+      {
+        "command": "python3 tools/test_gogny_default_path_regression.py",
+        "result": "9 passed"
+      },
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "result": "9 passed"
+      },
+      {
+        "command": "make USE_GPU=1 hfbtho_gpu -B",
+        "workdir": "code/src",
+        "result": "passed with known CUDA unused-variable warnings"
+      }
+    ],
+    "runs": [
+      {
+        "case": "zr100_n20_gogny_nocoul",
+        "output_root": "audit_runs/hfb451_qp_vu_pack_zr100_20260514T0118Z",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 205.5,
+        "wall_clock_time": "3:12.40",
+        "energy": -1096.280225,
+        "energy_diff": -9.99999883788e-07,
+        "rows": "46/46",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 95.7,
+        "gpu_max_mem_mib": 4998,
+        "transfer_h2d_mib": 0.030,
+        "transfer_d2h_mib": 7.519,
+        "top_transfer": [
+          "D2H:hfbdiag.qp_vu_columns:4.3MiB/76x",
+          "D2H:gamdel.brin_final_canonical:2.2MiB/1x",
+          "D2H:hfbdiag.pn_eval:1.1MiB/1520x"
+        ],
+        "previous_hfb450_qp_transfer_labels": [
+          "D2H:hfbdiag.qp_v_columns:2.1MiB/76x",
+          "D2H:hfbdiag.qp_u_columns:2.1MiB/76x"
+        ],
+        "interpretation": "Strict-row clean. Final QP publication is one D2H call per block instead of separate U/V calls."
+      },
+      {
+        "case": "sn120_n20_gogny_data",
+        "output_root": "audit_runs/hfb451_qp_vu_pack_sn120_20260514T0125Z",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 375.4,
+        "wall_clock_time": "5:47.69",
+        "energy": -1385.166935,
+        "energy_diff": -1.99999999495e-06,
+        "rows": "94/94",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 98.8,
+        "gpu_max_mem_mib": 5000,
+        "transfer_h2d_mib": 0.030,
+        "transfer_d2h_mib": 7.650,
+        "top_transfer": [
+          "D2H:hfbdiag.qp_vu_columns:4.3MiB/74x",
+          "D2H:gamdel.brin_final_canonical:2.2MiB/1x",
+          "D2H:hfbdiag.pn_eval:1.1MiB/1480x"
+        ],
+        "previous_hfb450_qp_transfer_labels": [
+          "D2H:hfbdiag.qp_v_columns:2.2MiB/74x",
+          "D2H:hfbdiag.qp_u_columns:2.2MiB/74x"
+        ],
+        "interpretation": "Strict-row clean with the same fused final-QP publication pattern."
+      }
+    ],
+    "fatal_scan": {
+      "command": "rg -n \"GPU_PACK_GEOMETRY|CUDA error|CUDA Error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" audit_runs/hfb451_qp_vu_pack_zr100_20260514T0118Z audit_runs/hfb451_qp_vu_pack_sn120_20260514T0125Z -S",
+      "result": "no matches"
+    }
+  },
+  "next_recommended_target": "The remaining large final boundary is still gamdel.brin_final_canonical plus final-pass QP publication bytes. Removing that safely requires a coherent device-owned canonical/reporting transaction; otherwise return to the small no-Coulomb and Coulomb-Gaussian row-tail producer blockers."
+}

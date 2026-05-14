@@ -618,6 +618,24 @@ __global__ void k_extract_vu_block(
     d_Vqp[uv_offset + idx] = d_eigenvectors[(nd + n) + col * nhfb];
 }
 
+__global__ void k_pack_vu_columns_block(
+    int nd,
+    const double* d_eigenvectors,
+    double* d_vu_cols
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int uv_size = nd * nd;
+    if (idx >= uv_size) return;
+
+    int nhfb = 2 * nd;
+    int k = idx / nd;
+    int n = idx - k * nd;
+    int col = nd + k;
+
+    d_vu_cols[idx] = d_eigenvectors[n + col * nhfb];
+    d_vu_cols[uv_size + idx] = d_eigenvectors[(nd + n) + col * nhfb];
+}
+
 __global__ void k_compute_pn_block(
     int nd,
     const double* d_eigenvectors,
@@ -1882,6 +1900,22 @@ void gpu_extract_vu_from_block(
     if (blocks < 1) blocks = 1;
 
     k_extract_vu_block<<<blocks, threads>>>(nd, uv_offset, d_eigenvectors, d_Vqp, d_Uqp);
+    CHECK_CUDA(cudaGetLastError());
+}
+
+void gpu_pack_vu_columns_from_block(
+    int nd,
+    double* d_eigenvectors,
+    double* d_vu_cols
+) {
+    int uv_size = nd * nd;
+    if (uv_size <= 0) return;
+
+    int threads = 256;
+    int blocks = (uv_size + threads - 1) / threads;
+    if (blocks < 1) blocks = 1;
+
+    k_pack_vu_columns_block<<<blocks, threads>>>(nd, d_eigenvectors, d_vu_cols);
     CHECK_CUDA(cudaGetLastError());
 }
 

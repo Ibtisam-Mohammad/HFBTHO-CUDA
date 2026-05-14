@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 01:08 UTC
+Last updated: 2026-05-14 01:35 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-450 working tree after `59c82ce`
+Current commit: HFB-451 working tree after `3dd4218`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1317,7 +1317,7 @@ Immediate next milestone:
 | M10 | Constraints, neck, fission, projection, THO | Fallback/baseline | 20% | Constraint/projected/collective observables are resident or explicitly one-shot. |
 | M11 | Restart/WEL serialization | Fallback/debug | 20% | Saved/reloaded Gogny state rehydrates the same authoritative device transaction. |
 | M12 | Final observables/reporting | Partial | 60% | Hot-loop observables are device-produced; host reporting is one-shot and non-feedback. |
-| M13 | Performance and burst reduction | Partial | 65% | GPU activity is sustained because of real ownership and faster kernels, not artificial work. |
+| M13 | Performance and burst reduction | Partial | 66% | GPU activity is sustained because of real ownership and faster kernels, not artificial work. |
 | M14 | HFB-108 all-Gogny publication campaign | Blocked | 12.5% hard | `tools/gogny_publication_readiness_audit.py --require-ready` passes. |
 
 ## Critical Path Checklist
@@ -1586,6 +1586,13 @@ Immediate next milestone:
   `7.650 MiB`. QP-column publication now occurs only on the final publication
   pass (`76x` for Zr100, `74x` for Sn120), while intermediate passes use tiny
   `hfbdiag.pn_eval` metadata (`1520x` and `1480x`).
+- [x] HFB-451: fuse final positive-QP U/V column readback into one
+  `hfbdiag.qp_vu_columns` transfer per block. Zr100 remains strict-row clean
+  at `46/46`; the final QP publication labels change from
+  `hfbdiag.qp_v_columns:2.127 MiB/76x` plus
+  `hfbdiag.qp_u_columns:2.127 MiB/76x` to
+  `hfbdiag.qp_vu_columns:4.255 MiB/76x`. Sn120 remains strict-row clean at
+  `94/94`, with the same label fusion to `4.342 MiB/74x`.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
@@ -2143,6 +2150,19 @@ the intentional final `gamdel.brin_final_canonical` host reporting boundary
 plus one final-pass QP-column publication; eliminating those requires moving
 canonical/reporting consumers to a coherent device-owned publication
 transaction.
+
+HFB-451 reduces the final positive-QP publication transfer call surface. The
+QP-column bridge now packs U and V columns into one contiguous device buffer
+with `k_pack_vu_columns_block()` and pulls that buffer back under a single
+`hfbdiag.qp_vu_columns` audit label. This preserves the host `qp_cols` layout
+(`U` rows first, `V` rows second) and does not change the remaining byte count
+or the final canonical/reporting ownership boundary. Zr100 stays clean
+(`46/46`, energy diff `-1.0e-6`, elapsed `205.5 s`, H2D/D2H
+`0.030/7.519 MiB`, sustained GPU), and Sn120 stays clean (`94/94`, energy diff
+`-2.0e-6`, elapsed `375.4 s`, H2D/D2H `0.030/7.650 MiB`, sustained GPU). Fatal
+marker scans over both HFB-451 roots are clean. The practical improvement is
+one D2H publication call per final block instead of two, so this is a
+transfer-call/burst cleanup, not a full final-residency solution.
 
 Remaining work is full device publication of the final canonical/reporting
 consumer if the last final D2H must be eliminated, classifying the small
