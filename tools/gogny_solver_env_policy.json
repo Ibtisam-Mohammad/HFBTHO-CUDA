@@ -140,6 +140,16 @@
       "note": "Rejected HFB-474 compact final-canonical packet route. It reduced final QP-column D2H only by dropping or destabilizing host pairing-tensor publication; requests are fail-closed and ignored."
     },
     {
+      "pattern": "^HFBTHO_HFB475_SMALL_NOCOUL_NO_MIXING_D2D$",
+      "status": "rejected-no-go",
+      "note": "Rejected HFB-475 small-D1S no-Coulomb final no-mixing D2D handoff. It removes gamdel.brout_no_mixing but increases final QP/canonical traffic and strict-row drift; requests are fail-closed and ignored."
+    },
+    {
+      "pattern": "^HFBTHO_HFB476_SMALL_NOCOUL_FINAL_EXPECT$",
+      "status": "validation-opt-in",
+      "note": "Default-off small-D1S no-Coulomb final-expect mirror-none probe; gated behind HFB-471/472/473 and keeps HFB-474/HFB-475 rejected paths disabled."
+    },
+    {
       "pattern": "^HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT$",
       "status": "validation-opt-in",
       "note": "Compound Coulomb-Gaussian icou=-4 validation control that enables the proven HFB-311 expect, HFB-312 field, and HFB-329 compact phase2 combination together; HFB-311 alone remains rejected-no-go."

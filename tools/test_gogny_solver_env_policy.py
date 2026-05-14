@@ -505,6 +505,13 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &", solver)
         self.assertIn("hfb471_small_nocoul_field_takeover_is_enabled() .And. &", solver)
         self.assertIn("hfb473_small_nocoul_expect_mirror_none_is_enabled()", solver)
+        statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB475_SMALL_NOCOUL_NO_MIXING_D2D")}
+        self.assertIn("rejected-no-go", statuses)
+        statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_HFB476_SMALL_NOCOUL_FINAL_EXPECT")}
+        self.assertIn("validation-opt-in", statuses)
+        self.assertIn("small_nocoul_final_expect_active = basis == 1 .And. (n00 <= 12) .And. lpr", solver)
+        self.assertIn("hfb476_small_nocoul_final_expect_is_enabled() .And. &", solver)
+        self.assertIn("small_nocoul_expect_mirror_none_active = small_nocoul_expect_mirror_none_active .Or. small_nocoul_final_expect_active", solver)
         self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_none)", solver)
         self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_ro_only)", solver)
         self.assertIn("seed_ws_thermal_on_device .Or. seed_ws_small_nocoul_on_device", solver)
@@ -797,8 +804,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaMemcpy(d_seed_nz_cached", device_body)
         self.assertIn("Main_State%d_nz, Main_State%d_nr, Main_State%d_nl", solver)
 
-    def test_large_final_no_mixing_keeps_brin_device_owned_for_canonical_projection(self) -> None:
+    def test_final_no_mixing_keeps_brin_device_owned_for_canonical_projection(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
         canonical = (CODE / "hfbtho_canonical.f90").read_text(encoding="utf-8", errors="ignore")
         bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
@@ -812,6 +820,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(Trim(skyrme) == 'D1S')", final_refresh)
         self.assertIn("(icou == 0)", final_refresh)
         self.assertIn("gogny_large_gpu_field_runtime_is_active()", final_refresh)
+        self.assertIn("(n00 <= 12) .And. hfb471_small_nocoul_field_takeover_is_enabled() .And. &", final_refresh)
+        self.assertIn("hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &", final_refresh)
+        self.assertIn("hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &", final_refresh)
+        self.assertIn("hfb475_small_nocoul_no_mixing_d2d_is_enabled()", final_refresh)
+        self.assertIn("HFBTHO_HFB475_SMALL_NOCOUL_NO_MIXING_D2D", utilities)
         self.assertIn("Call gpu_copy_matrix_d2d(Int(Size(brin), C_Int)", final_branch)
         self.assertNotIn("Call gpu_get_matrix_d2h(Int(Size(brin), C_Int)", final_branch)
         self.assertNotIn("'gamdel.brin_final_canonical'", final_branch)

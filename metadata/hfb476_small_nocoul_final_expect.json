@@ -1,0 +1,93 @@
+{
+  "id": "HFB-476",
+  "title": "Small D1S no-Coulomb final-expect mirror-none probe",
+  "date_utc": "2026-05-14",
+  "status": "validated_default_off_not_promoted",
+  "switch": "HFBTHO_HFB476_SMALL_NOCOUL_FINAL_EXPECT",
+  "gating": [
+    "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+    "HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR=1",
+    "HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE=1",
+    "small even-even zero-temperature D1S no-Coulomb only",
+    "no blocking, no constraints, no projection-like runtime, no WEL/restart, no collective/fission output"
+  ],
+  "source_change": {
+    "summary": "Extends the already validated HFB-473 small no-Coulomb mirror-none density owner to the final expect(lpr=.true.) pass under a new default-off HFB-476 guard.",
+    "rejected_control": "HFB-475 small no-Coulomb no-mixing D2D is now fail-closed. The trial removed gamdel.brout_no_mixing but increased final hfbdiag.qp_vu_eval/canonical traffic and total D2H."
+  },
+  "same_source_control": {
+    "run_root": "/tmp/hfb473_current_guard_20260514",
+    "case": "cr50_d1s_n08_nocoul",
+    "mode": "gpu-audit",
+    "solver": "ended_without_errors",
+    "elapsed_seconds_reported": 13.5,
+    "wall_time": "0:14.75",
+    "energy": -542.724908,
+    "rows": "70/62",
+    "row_status": 1,
+    "gpu_usage": "sustained",
+    "h2d_mib": 0.004,
+    "d2h_mib": 1.216,
+    "top_transfers": [
+      "D2H:hfbdiag.qp_vu_eval:0.907 MiB/391x",
+      "D2H:gamdel.brout_no_mixing:0.041 MiB/1x",
+      "D2H:densit.ro/tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir:0.264 MiB total"
+    ]
+  },
+  "candidate": {
+    "run_root": "/tmp/hfb476_cr50_final_expect_20260514",
+    "case": "cr50_d1s_n08_nocoul",
+    "mode": "gpu-audit",
+    "solver": "ended_without_errors",
+    "elapsed_seconds_reported": 13.5,
+    "wall_time": "0:14.96",
+    "energy": -542.724908,
+    "rows": "64/62",
+    "row_status": 1,
+    "gpu_usage": "sustained",
+    "h2d_mib": 0.004,
+    "d2h_mib": 0.947,
+    "top_transfers": [
+      "D2H:hfbdiag.qp_vu_eval:0.907 MiB/391x",
+      "D2H:gamdel.brout_no_mixing:0.041 MiB/1x"
+    ],
+    "removed_transfer": "Final density-family D2H labels densit.ro/tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir are absent."
+  },
+  "rejected_hfb475_guard": {
+    "run_root": "/tmp/hfb475_rejected_guard_20260514",
+    "case": "cr50_d1s_n08_nocoul",
+    "mode": "gpu-audit",
+    "solver": "ended_without_errors",
+    "h2d_mib": 0.004,
+    "d2h_mib": 1.216,
+    "markers": [
+      "[HFB475_SMALL_NOCOUL_NO_MIXING_D2D_REJECTED] HFBTHO_HFB475_SMALL_NOCOUL_NO_MIXING_D2D was requested but is ignored.",
+      "[HFB475_SMALL_NOCOUL_NO_MIXING_D2D_REJECTED] The small no-Coulomb D2D no-mixing handoff increases final QP/canonical traffic and is not performance evidence."
+    ],
+    "observables": "overall_max_abs_diff_vs_cpu=2.621e-08"
+  },
+  "observables": {
+    "reference": "/tmp/hfb471_cr50_cpu_20260514/cpu-gogny/cr50_d1s_n08_nocoul/thoout.dat",
+    "candidate": "/tmp/hfb476_cr50_final_expect_20260514/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 1.0e-06,
+    "finite_range_direct_max_abs_diff": 0.0,
+    "finite_range_exchange_max_abs_diff": 0.0,
+    "finite_range_total_max_abs_diff": 0.0,
+    "finite_range_pairing_max_abs_diff": 0.0,
+    "jx2_rho_max_abs_diff": 0.0,
+    "jx2_kappa_max_abs_diff": 0.0,
+    "total_energy_max_abs_diff": 0.0
+  },
+  "validation": {
+    "build": "passed in 1:04.69 with known CUDA unused-variable warnings",
+    "tests": [
+      "tools/test_gogny_solver_env_policy.py: 66/66",
+      "tools/test_gogny_default_path_regression.py: 9/9",
+      "python3 -m json.tool tools/gogny_solver_env_policy.json",
+      "git diff --check"
+    ],
+    "fatal_marker_scan": "clean for HFB-476 candidate and same-source HFB-473 control"
+  },
+  "performance_conclusion": "HFB-476 is real default-off residency progress for the small D1S no-Coulomb boundary: it removes the final full density-family D2H mirror and reduces total D2H from 1.216 MiB to 0.947 MiB against the same-source HFB-473 control. It does not improve wall time in the single small run and is not publication-promoted because strict row-tail behavior remains rejected.",
+  "next_recommended_target": "Resolve the strict row-tail/xmix trajectory mismatch for the HFB-471/472/473/476 small no-Coulomb chain, then attack the remaining final hfbdiag.qp_vu_eval publication owner with a coherent final paired-density/pairing-tensor transaction rather than a report-only packet."
+}

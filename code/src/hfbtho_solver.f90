@@ -13680,7 +13680,11 @@ Contains
                                  block_hfbdiag_wel_device_residual_broyden_is_enabled, &
                                  gogny_residual_point_trace_in_range, gogny_residual_point_trace_idx, &
                                  hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
-                                 thermal_hfbdiag_gpu_is_enabled, thermal_device_ft_is_enabled, thermal_device_alambda_is_enabled
+                                 thermal_hfbdiag_gpu_is_enabled, thermal_device_ft_is_enabled, thermal_device_alambda_is_enabled, &
+                                 hfb471_small_nocoul_field_takeover_is_enabled, &
+                                 hfb472_small_nocoul_expect_ro_mirror_is_enabled, &
+                                 hfb473_small_nocoul_expect_mirror_none_is_enabled, &
+                                 hfb475_small_nocoul_no_mixing_d2d_is_enabled
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
@@ -15229,10 +15233,15 @@ Contains
             gogny_fields_device_authoritative .And. C_Associated(Main_State%d_brout) .And. &
             C_Associated(Main_State%d_brin) .And. (numberCons == 0) .And. &
             (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
-            (.Not. projection_like_runtime) .And. finite_range .And. (n00 > 12) .And. &
-            hfbdiag_gpu_is_enabled() .And. hfbdiag_gpu_large_is_enabled() .And. &
-            gogny_large_gpu_field_runtime_is_active() .And. (.Not. switch_on_temperature) .And. &
-            (Trim(skyrme) == 'D1S') .And. (.Not. coulomb_gaussian) .And. (icou == 0)
+            (.Not. projection_like_runtime) .And. finite_range .And. &
+            hfbdiag_gpu_is_enabled() .And. (.Not. switch_on_temperature) .And. &
+            (Trim(skyrme) == 'D1S') .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+            (((n00 > 12) .And. hfbdiag_gpu_large_is_enabled() .And. &
+            gogny_large_gpu_field_runtime_is_active()) .Or. &
+            ((n00 <= 12) .And. hfb471_small_nocoul_field_takeover_is_enabled() .And. &
+            hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
+            hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
+            hfb475_small_nocoul_no_mixing_d2d_is_enabled()))
 
        ! Resident promoted slices keep the final brin=brout no-mixing handoff
        ! on device. Fallback/unpromoted paths retain the CPU mirror.
@@ -15240,8 +15249,8 @@ Contains
           Call gpu_copy_matrix_d2d(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, Main_State%d_brin)
           Call gpu_state_mark_brin_ready()
        Else If(device_no_mixing_final_canonical_device_brin) Then
-          ! Large D1S no-Coulomb final canonical reporting projects ek/dk
-          ! from device brin, so the full host brin mirror is not refreshed.
+	          ! Validated final canonical/reporting paths project ek/dk from
+	          ! device brin, so the full host brin mirror is not refreshed.
           Call gpu_copy_matrix_d2d(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brout, Main_State%d_brin)
           Call gpu_state_mark_brin_ready()
        Else If((.Not. DoMixing) .And. (.Not. used_cpu_pack_fallback)) Then
@@ -21184,14 +21193,15 @@ Contains
                                  gogny_large_final_expect_is_enabled, gogny_large_mirror_none_unstable_is_enabled, &
                                  read_wel_full_device_loop_is_enabled, &
                                  thermal_hfbdiag_gpu_is_enabled, &
-	                                 hfb113_small_gogny_expect_is_enabled, &
-	                                 hfb471_small_nocoul_field_takeover_is_enabled, &
-	                                 hfb472_small_nocoul_expect_ro_mirror_is_enabled, &
-	                                 hfb473_small_nocoul_expect_mirror_none_is_enabled, &
-	                                 hfb286_icou2_expect_scalar_takeover_is_enabled, &
-	                                 hfb286_icou2_expect_ro_mirror_is_enabled, &
-	                                 hfb288_icou2_field_takeover_is_enabled, hfb288_icou2_ro_mirror_is_enabled, &
-	                                 hfb289_icou2_coulomb_cache_is_enabled, &
+                                 hfb113_small_gogny_expect_is_enabled, &
+                                 hfb471_small_nocoul_field_takeover_is_enabled, &
+                                 hfb472_small_nocoul_expect_ro_mirror_is_enabled, &
+                                 hfb473_small_nocoul_expect_mirror_none_is_enabled, &
+                                 hfb476_small_nocoul_final_expect_is_enabled, &
+                                 hfb286_icou2_expect_scalar_takeover_is_enabled, &
+                                 hfb286_icou2_expect_ro_mirror_is_enabled, &
+                                 hfb288_icou2_field_takeover_is_enabled, hfb288_icou2_ro_mirror_is_enabled, &
+                                 hfb289_icou2_coulomb_cache_is_enabled, &
 	                                 hfb290_icou2_zero_hartree_cache_is_enabled, &
 	                                 hfb291_icou2_device_coulomb_is_enabled, &
 	                                 hfb293_icou2_vc_shadow_is_enabled, &
@@ -21264,6 +21274,7 @@ Contains
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Logical :: average_J, gpu_expect_takeover_active, large_gogny_expect_takeover_active, small_gogny_expect_takeover_active
     Logical :: small_nocoul_expect_ro_mirror_active, small_nocoul_expect_mirror_none_active
+    Logical :: small_nocoul_final_expect_active
     Logical :: icou2_expect_scalar_takeover_active, icou2_field_takeover_active
     Logical :: icou2_coulomb_cache_active
     Logical :: icou2_zero_hartree_cache_active
@@ -21463,6 +21474,20 @@ Contains
                                  (.Not. projection_like_runtime) .And. (.Not. force_cpu_densit_is_enabled())
     small_nocoul_expect_mirror_none_active = small_nocoul_expect_ro_mirror_active .And. &
                                  hfb473_small_nocoul_expect_mirror_none_is_enabled()
+    small_nocoul_final_expect_active = basis == 1 .And. (n00 <= 12) .And. lpr .And. finite_range .And. &
+                                 Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+                                 hfb476_small_nocoul_final_expect_is_enabled() .And. &
+                                 hfb471_small_nocoul_field_takeover_is_enabled() .And. &
+                                 hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
+                                 hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
+                                 gogny_fields_device_authoritative .And. (.Not. pairing_regularization) .And. &
+                                 (use_TMR_pairing == 0) .And. (.Not. DO_FITT) .And. &
+                                 (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+                                 (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+                                 (.Not. projection_like_runtime) .And. (.Not. collective_inertia) .And. &
+                                 (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
+                                 (.Not. force_cpu_densit_is_enabled())
+    small_nocoul_expect_mirror_none_active = small_nocoul_expect_mirror_none_active .Or. small_nocoul_final_expect_active
     icou2_expect_scalar_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
                                  Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
                                  hfb286_icou2_expect_scalar_takeover_is_enabled() .And. gogny_fields_device_authoritative .And. &

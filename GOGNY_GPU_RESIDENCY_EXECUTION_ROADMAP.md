@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 06:33 UTC
+Last updated: 2026-05-14 06:45 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-474 final-canonical packet route rejected/fail-closed; HFB-473 remains the safe small no-Coulomb residency boundary
+Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror under a default-off guard; HFB-475 is rejected/fail-closed
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -56,6 +56,41 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-476 attacks the small no-Coulomb transfer owner that remained after
+HFB-473 but was not part of the rejected HFB-474 packet shortcut: the final
+`expect(lpr=.true.)` density-family host mirror. The new
+`HFBTHO_HFB476_SMALL_NOCOUL_FINAL_EXPECT=1` guard is default-off and only
+composes with the HFB-471/HFB-472/HFB-473 small even-even zero-temperature D1S
+no-Coulomb chain.
+
+Outcome:
+
+- Same-source HFB-473 control (`/tmp/hfb473_current_guard_20260514`):
+  solver-clean, sustained GPU, H2D/D2H `0.004/1.216 MiB`, rows rejected
+  `70/62`, elapsed `13.5 s`.
+- HFB-476 candidate (`/tmp/hfb476_cr50_final_expect_20260514`): solver-clean,
+  sustained GPU, H2D/D2H `0.004/0.947 MiB`, rows rejected `64/62`, elapsed
+  `13.5 s`.
+- The final density-family D2H labels
+  `densit.ro/tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir` are absent in
+  the HFB-476 candidate. Remaining D2H is `hfbdiag.qp_vu_eval`
+  (`0.907 MiB/391x`) and `gamdel.brout_no_mixing` (`0.041 MiB/1x`).
+- Final observables remain CPU-clean at printed precision:
+  `overall_max_abs_diff_vs_cpu=1.0e-6`, `Jx2_rho/kappa` clean, finite-range
+  direct/exchange/total/pairing clean, total energy exact at printed
+  precision.
+- The HFB-475 small no-Coulomb no-mixing D2D hypothesis is rejected and
+  fail-closed. The raw trial removed `gamdel.brout_no_mixing` but increased
+  final QP/canonical traffic and total D2H (`1.535 MiB`), so requests now log
+  rejection markers and are ignored.
+
+Conclusion: HFB-476 is real default-off transfer/residency progress
+(`1.216 -> 0.947 MiB` D2H against same-source HFB-473). It is not a publication
+promotion because strict row-tail behavior still differs and the remaining
+dominant final-reporting owner is `hfbdiag.qp_vu_eval`.
+
+## Previous Increment
 
 HFB-474 tested the next obvious transfer owner after HFB-473:
 `hfbdiag.qp_vu_eval` in the final/reporting HFBdiag pass. The hypothesis was to

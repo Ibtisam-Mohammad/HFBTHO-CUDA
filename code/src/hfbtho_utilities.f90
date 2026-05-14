@@ -314,6 +314,10 @@ Module HFBTHO_utilities
   Logical, Save :: hfb473_small_nocoul_expect_mirror_none_enabled = .False.
   Logical, Save :: hfb474_small_nocoul_final_canonical_packet_initialized = .False.
   Logical, Save :: hfb474_small_nocoul_final_canonical_packet_enabled = .False.
+  Logical, Save :: hfb475_small_nocoul_no_mixing_d2d_initialized = .False.
+  Logical, Save :: hfb475_small_nocoul_no_mixing_d2d_enabled = .False.
+  Logical, Save :: hfb476_small_nocoul_final_expect_initialized = .False.
+  Logical, Save :: hfb476_small_nocoul_final_expect_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_initialized = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_ro_mirror_initialized = .False.
@@ -2946,6 +2950,55 @@ Contains
     Call init_hfb474_small_nocoul_final_canonical_packet()
     hfb474_small_nocoul_final_canonical_packet_is_enabled = hfb474_small_nocoul_final_canonical_packet_enabled
   End Function hfb474_small_nocoul_final_canonical_packet_is_enabled
+  !=======================================================================
+  !> Initialize HFB-475 small-D1S no-Coulomb final no-mixing D2D handoff
+  !=======================================================================
+  Subroutine init_hfb475_small_nocoul_no_mixing_d2d()
+    Character(Len=32) :: value
+    Integer :: env_length, env_status
+
+    If(hfb475_small_nocoul_no_mixing_d2d_initialized) Return
+    value = ''
+    env_length = 0
+    env_status = 0
+
+    hfb475_small_nocoul_no_mixing_d2d_enabled = .False.
+    Call Get_Environment_Variable('HFBTHO_HFB475_SMALL_NOCOUL_NO_MIXING_D2D', &
+         value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Write(*,'(a)') '[HFB475_SMALL_NOCOUL_NO_MIXING_D2D_REJECTED] ' // &
+            'HFBTHO_HFB475_SMALL_NOCOUL_NO_MIXING_D2D was requested but is ignored.'
+       Write(*,'(a)') '[HFB475_SMALL_NOCOUL_NO_MIXING_D2D_REJECTED] ' // &
+            'The small no-Coulomb D2D no-mixing handoff increases final QP/canonical traffic and is not performance evidence.'
+       Call Flush(6)
+    End If
+    hfb475_small_nocoul_no_mixing_d2d_initialized = .True.
+  End Subroutine init_hfb475_small_nocoul_no_mixing_d2d
+  !=======================================================================
+  !> Always false: HFB-475 small no-Coulomb no-mixing D2D is rejected
+  !=======================================================================
+  Logical Function hfb475_small_nocoul_no_mixing_d2d_is_enabled()
+    Call init_hfb475_small_nocoul_no_mixing_d2d()
+    hfb475_small_nocoul_no_mixing_d2d_is_enabled = hfb475_small_nocoul_no_mixing_d2d_enabled
+  End Function hfb475_small_nocoul_no_mixing_d2d_is_enabled
+  !=======================================================================
+  !> Initialize HFB-476 small-D1S no-Coulomb final-expect mirror-none probe
+  !=======================================================================
+  Subroutine init_hfb476_small_nocoul_final_expect()
+    If(hfb476_small_nocoul_final_expect_initialized) Return
+
+    hfb476_small_nocoul_final_expect_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB476_SMALL_NOCOUL_FINAL_EXPECT', &
+         hfb476_small_nocoul_final_expect_enabled)
+    hfb476_small_nocoul_final_expect_initialized = .True.
+  End Subroutine init_hfb476_small_nocoul_final_expect
+  !=======================================================================
+  !> True only for the default-off HFB-476 small final-expect mirror-none probe
+  !=======================================================================
+  Logical Function hfb476_small_nocoul_final_expect_is_enabled()
+    Call init_hfb476_small_nocoul_final_expect()
+    hfb476_small_nocoul_final_expect_is_enabled = hfb476_small_nocoul_final_expect_enabled
+  End Function hfb476_small_nocoul_final_expect_is_enabled
   !=======================================================================
   !> Initialize promoted small-D1S icou=2 scalar expect takeover
   !=======================================================================
