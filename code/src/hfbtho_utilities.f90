@@ -308,6 +308,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb113_small_gogny_expect_enabled = .False.
   Logical, Save :: hfb471_small_nocoul_field_takeover_initialized = .False.
   Logical, Save :: hfb471_small_nocoul_field_takeover_enabled = .False.
+  Logical, Save :: hfb472_small_nocoul_expect_ro_mirror_initialized = .False.
+  Logical, Save :: hfb472_small_nocoul_expect_ro_mirror_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_initialized = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_ro_mirror_initialized = .False.
@@ -2873,6 +2875,24 @@ Contains
     Call init_hfb471_small_nocoul_field_takeover()
     hfb471_small_nocoul_field_takeover_is_enabled = hfb471_small_nocoul_field_takeover_enabled
   End Function hfb471_small_nocoul_field_takeover_is_enabled
+  !=======================================================================
+  !> Initialize HFB-472 small-D1S no-Coulomb expect takeover with ro mirror
+  !=======================================================================
+  Subroutine init_hfb472_small_nocoul_expect_ro_mirror()
+    If(hfb472_small_nocoul_expect_ro_mirror_initialized) Return
+
+    hfb472_small_nocoul_expect_ro_mirror_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR', &
+         hfb472_small_nocoul_expect_ro_mirror_enabled)
+    hfb472_small_nocoul_expect_ro_mirror_initialized = .True.
+  End Subroutine init_hfb472_small_nocoul_expect_ro_mirror
+  !=======================================================================
+  !> True only for the default-off HFB-472 small-D1S no-Coulomb expect probe
+  !=======================================================================
+  Logical Function hfb472_small_nocoul_expect_ro_mirror_is_enabled()
+    Call init_hfb472_small_nocoul_expect_ro_mirror()
+    hfb472_small_nocoul_expect_ro_mirror_is_enabled = hfb472_small_nocoul_expect_ro_mirror_enabled
+  End Function hfb472_small_nocoul_expect_ro_mirror_is_enabled
   !=======================================================================
   !> Initialize promoted small-D1S icou=2 scalar expect takeover
   !=======================================================================

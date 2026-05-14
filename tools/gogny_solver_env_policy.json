@@ -125,6 +125,11 @@
       "note": "Default-off small-D1S no-Coulomb local-field source-owner validation probe; does not disable density mirrors or claim promotion."
     },
     {
+      "pattern": "^HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR$",
+      "status": "validation-opt-in",
+      "note": "Default-off small-D1S no-Coulomb expect takeover composed with HFB-471; uses GPU reductions while preserving an ro-only host mirror, not HFB-113 mirror-none behavior."
+    },
+    {
       "pattern": "^HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT$",
       "status": "validation-opt-in",
       "note": "Compound Coulomb-Gaussian icou=-4 validation control that enables the proven HFB-311 expect, HFB-312 field, and HFB-329 compact phase2 combination together; HFB-311 alone remains rejected-no-go."

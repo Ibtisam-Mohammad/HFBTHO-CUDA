@@ -1,0 +1,147 @@
+{
+  "id": "HFB-472",
+  "title": "Default-off small-D1S no-Coulomb expect takeover with ro-only mirror",
+  "date_utc": "2026-05-14",
+  "classification": "default-off residency/performance progress; not publication promotion",
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90",
+    "code/src/hfbtho_solver.f90",
+    "tools/gogny_solver_env_policy.json",
+    "tools/test_gogny_solver_env_policy.py",
+    "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md"
+  ],
+  "gate": {
+    "name": "HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR",
+    "default": "off",
+    "policy": "validation-opt-in",
+    "scope": "small n00<=12 even-even zero-temperature finite-range D1S no-Coulomb, composed with HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1, no constraints, no blocking, no WEL/restart, no projection/collective/fission, no pairing regularization, no TMR pairing"
+  },
+  "physics_argument": {
+    "implemented": [
+      "Uses existing GPU reductions in expect() for basic particle/radius/multipole inputs, kinetic energy, pairing, local EDF pieces, ro scalar diagnostics, and multipole moments.",
+      "Requires HFB-471 local-field ownership and authoritative device Gogny fields before enabling the small no-Coulomb expect takeover.",
+      "Keeps densit.ro mirrored on the host for residual CPU-only reporting/diagnostics while suppressing repeated tau/dro/dj/aka/nablar/nablaz/spin-current density family D2H."
+    ],
+    "avoided_shortcut": "Does not reactivate HFB-113 mirror-none behavior. HFB-113 was rejected because removing all density mirrors before coherent downstream ownership produced wrong finite-range physics.",
+    "not_claimed": [
+      "No HFB-108 publication promotion.",
+      "No strict-row repair.",
+      "No default behavior change.",
+      "No full density mirror removal; ro remains mirrored in this validation path."
+    ]
+  },
+  "build": {
+    "command": "cd code/src && /usr/bin/time -f 'build elapsed=%E maxrss_kb=%M' make USE_GPU=1 hfbtho_gpu -B",
+    "result": "pass",
+    "elapsed": "1:04.78",
+    "maxrss_kb": 526080,
+    "notes": "Only known CUDA unused-variable warnings."
+  },
+  "lightweight_tests": [
+    {
+      "command": "/usr/bin/time -f 'policy elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "pass",
+      "tests": "66/66",
+      "elapsed": "0:00.91",
+      "maxrss_kb": 19208
+    },
+    {
+      "command": "/usr/bin/time -f 'default_regression elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_default_path_regression -q",
+      "result": "pass",
+      "tests": "9/9",
+      "elapsed": "0:00.91",
+      "maxrss_kb": 22272
+    },
+    {
+      "command": "/usr/bin/time -f 'planner_profiles elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_planner_profiles -q",
+      "result": "pass",
+      "tests": "9/9",
+      "elapsed": "0:00.78",
+      "maxrss_kb": 22144
+    },
+    {
+      "command": "git diff --check",
+      "result": "pass"
+    }
+  ],
+  "same_source_hfb471_control": {
+    "case": "cr50_d1s_n08_nocoul",
+    "output_root": "/tmp/hfb472_cr50_hfb471_control_20260514",
+    "env": "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 13.6,
+    "wall": "0:14.98",
+    "maxrss_kb": 359028,
+    "energy": -542.724908,
+    "energy_diff_vs_cpu": 0.0,
+    "rows": "66/62",
+    "row_status": 1,
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 96.0,
+    "gpu_mean_util_pct": 75.0,
+    "gpu_max_mem_mib": 2647,
+    "transfer_h2d_mib": 0.004,
+    "transfer_d2h_mib": 18.672,
+    "top_transfers": [
+      "D2H:densit.ro: 1.611 MiB/66x",
+      "D2H:densit.tau: 1.611 MiB/66x",
+      "D2H:densit.dro: 1.611 MiB/66x"
+    ]
+  },
+  "hfb472_guarded_gpu_candidate": {
+    "case": "cr50_d1s_n08_nocoul",
+    "output_root": "/tmp/hfb472_cr50_expect_ro_20260514",
+    "env": "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1 HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR=1",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 13.3,
+    "wall": "0:14.55",
+    "maxrss_kb": 355656,
+    "energy": -542.724909,
+    "energy_diff_vs_cpu": -0.000001,
+    "rows": "65/62",
+    "row_status": 1,
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 96.0,
+    "gpu_mean_util_pct": 75.3,
+    "gpu_max_mem_mib": 2662,
+    "transfer_h2d_mib": 0.004,
+    "transfer_d2h_mib": 2.779,
+    "top_transfers": [
+      "D2H:densit.ro: 1.587 MiB/65x",
+      "D2H:hfbdiag.qp_vu_eval: 0.907 MiB/391x",
+      "D2H:gamdel.brout_no_mixing: 0.041 MiB/1x"
+    ],
+    "residual_final_density_transfers": "tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir each appear once at 0.024 MiB during final/reporting cleanup",
+    "final_observable_status": "overall_max_abs_diff_vs_cpu=1.000e-06; finite-range direct/exchange/total/pairing clean at printed precision"
+  },
+  "before_after": {
+    "same_source_elapsed_sec": "13.6 -> 13.3",
+    "same_source_h2d_mib": "0.004 -> 0.004",
+    "same_source_d2h_mib": "18.672 -> 2.779",
+    "same_source_transfer_time_sec": "0.102122 -> 0.073089",
+    "interpretation": "HFB-472 collapses repeated non-ro density D2H while preserving CPU-clean final observables. Runtime is still dominated by unresolved strict-row/iteration behavior and small-kernel overhead."
+  },
+  "strict_row_promoted_control": {
+    "case": "cr50_d1s_n08_icou_p2",
+    "output_root": "/tmp/hfb472_cr50_icou2_control_20260514",
+    "reference_root": "audit_runs/hfb190_cr50_icou_p2_cpu_rebuilt_20260505/cpu-gogny",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 5.3,
+    "wall": "0:06.94",
+    "maxrss_kb": 359472,
+    "energy": -441.141157,
+    "rows": "26/26",
+    "row_status": 0,
+    "gpu_shape": "sustained",
+    "transfer_h2d_mib": 0.044,
+    "transfer_d2h_mib": 1.307,
+    "interpretation": "The already-promoted small positive-Coulomb branch remains strict-row clean; HFB-472 is default-off and does not regress the promoted control."
+  },
+  "fatal_marker_scan": {
+    "command": "rg -n \"CUDA error|CUSOLVER Error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" /tmp/hfb472_cr50_hfb471_control_20260514 /tmp/hfb472_cr50_expect_ro_20260514 || true",
+    "result": "clean"
+  },
+  "next_recommended_target": "Classify why the no-Coulomb GPU trajectory still has strict-row/tail drift after field ownership and expect ro-mirror takeover. The likely next blocker is Broyden/residual feedback or remaining host brout/brin no-mixing handoff, not full density-family D2H."
+}
