@@ -2955,6 +2955,7 @@ Contains
 			                                   force_cpu_densit_is_enabled, hfbdiag_gpu_large_device_qp_is_enabled, &
 			                                   hfbdiag_metadata_batch_is_enabled, metadata_rkak_shadow_is_enabled, &
 			                                   metadata_rkak_shadow_target_matches, hfbdiag_trace_is_enabled, densit_gpu_large_is_enabled, &
+	                                           gogny_large_gpu_expect_is_enabled, gogny_large_final_expect_is_enabled, &
 	                                           gogny_residency_trace_is_enabled, read_wel_full_device_loop_is_enabled, &
 	                                           read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
 	                                           read_wel_feedback_trace_marker, read_wel_broyden_trace_in_range, &
@@ -2988,7 +2989,8 @@ Contains
                        blo123d,blok1k2d,blok1k2,blocanon,bloblo,lcanon,id,ia,iiter,blocking_never_done,hb0n,hb0p, &
                        keyblo,ierror_flag,blocross,do_print,nkblo_INI,iasswrong,tz,cutoff_tol,ndx2,wel_file_read_attempted, &
 	                       switch_on_temperature,temper,skyrme,zhfb,hfb,hfb1,eresbl,erhfb,drhfb,rk,ak,brin,ierror_info,blo123,protn, &
-	                       tb,ereslbl,uk,ka,kd,alast,frept,ass,ept,n00,iLST,PNP_is_on,AMP_is_on,icou,canonical_wavefunctions
+	                       tb,ereslbl,uk,ka,kd,alast,frept,ass,ept,n00,iLST,PNP_is_on,AMP_is_on,icou,canonical_wavefunctions, &
+	                       DO_FITT,collective_inertia,fission_fragments
 #if(USE_OPENMP==1)
     Use omp_lib
 #endif
@@ -3056,6 +3058,7 @@ Contains
 	                       large_final_canonical_vanishing_packet_block, &
 		                       large_final_canonical_device_report_block, &
 		                       large_final_canonical_compact_report_block, &
+		                       large_final_canonical_report_only_block, &
 	                       fixed_txn_input_trace_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
@@ -3248,6 +3251,7 @@ Contains
     large_final_canonical_vanishing_packet_block = .False.
     large_final_canonical_device_report_block = .False.
     large_final_canonical_compact_report_block = .False.
+    large_final_canonical_report_only_block = .False.
 	    device_build_blocks = 0
 	    al_ref_hfb = zero
 	    thermal_device_ft_lambda = zero
@@ -4381,6 +4385,13 @@ Contains
 	                  (.Not. large_final_canonical_vanishing_packet_block) .And. (nd >= 3)
 	             large_final_canonical_compact_report_block = large_final_canonical_device_report_block .And. &
 	                  (.Not. canonical_wavefunctions)
+	             large_final_canonical_report_only_block = large_final_canonical_compact_report_block .And. &
+	                  (n00 > 12) .And. finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+	                  gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled() .And. &
+	                  densit_gpu_large_is_enabled() .And. (.Not. DO_FITT) .And. (.Not. wel_file_read_attempted) .And. &
+	                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (iLST == 0) .And. &
+	                  (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. (.Not. collective_inertia) .And. &
+	                  (.Not. fission_fragments) .And. (kindhfb >= 0)
 	             qp_metadata_only_block = large_final_canonical_metadata_only .Or. &
                   ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
                   ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
@@ -4639,6 +4650,7 @@ Contains
 	                   If(large_final_canonical_vanishing_packet_block) final_canonical_packet_mode = 1
 	                   If(large_final_canonical_device_report_block) final_canonical_packet_mode = 2
 	                   If(large_final_canonical_compact_report_block) final_canonical_packet_mode = 3
+	                   If(large_final_canonical_report_only_block) final_canonical_packet_mode = 4
 		                   Call gpu_diagonalize_brin_block_final_canonical_packet(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
 		                        qp_packet_rho, qp_pn, qp_eval, qp_packet_vkmax, qp_packet_numax, ier, &
 		                        packet_mode=final_canonical_packet_mode, &
@@ -4802,7 +4814,8 @@ Contains
 	                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
 	                allevvk(ib)%arr(1:nhfb) = zero
 	                If(large_final_canonical_packet_block) Then
-		                   allhfb(ib)%arr(1:nd,1:nd) = qp_packet_rho(1:nd,1:nd)
+		                   If(.Not. large_final_canonical_report_only_block) &
+		                        allhfb(ib)%arr(1:nd,1:nd) = qp_packet_rho(1:nd,1:nd)
 	                   If(large_final_canonical_compact_report_block) Then
 	                      allhfb(ib)%arr(1:nd,nd+1) = qp_packet_can_evvk(1:nd)
 	                      allhfb(ib)%arr(1:nd,nd+2) = qp_packet_can_ek(1:nd)
@@ -5633,6 +5646,13 @@ Contains
 	               (.Not. large_final_canonical_vanishing_packet_block) .And. (nd >= 3)
 	          large_final_canonical_compact_report_block = large_final_canonical_device_report_block .And. &
 	               (.Not. canonical_wavefunctions)
+	          large_final_canonical_report_only_block = large_final_canonical_compact_report_block .And. &
+	               (n00 > 12) .And. finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+	               gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled() .And. &
+	               densit_gpu_large_is_enabled() .And. (.Not. DO_FITT) .And. (.Not. wel_file_read_attempted) .And. &
+	               (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (iLST == 0) .And. &
+	               (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. (.Not. collective_inertia) .And. &
+	               (.Not. fission_fragments) .And. (kindhfb >= 0)
 		          qp_metadata_only_block = large_final_canonical_metadata_only .Or. &
                ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
 	               ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
@@ -6635,6 +6655,10 @@ Contains
 			                If(large_final_canonical_packet_block .And. large_final_canonical_vanishing_packet_block) Then
 			                   rk(1:nd*nd,m)=zero
 			                   ak(1:nd*nd,m)=zero
+		                Else If(large_final_canonical_packet_block .And. large_final_canonical_report_only_block) Then
+		                   ! Promoted large final-expect recomputes final densities on device.
+		                   ! Keep host rk/ak untouched and use the packet only for report scalars.
+		                   Continue
 		                Else If(large_final_canonical_packet_block) Then
 	                   Do n2=1,nd
 	                      Do n1=n2,nd
@@ -6687,8 +6711,10 @@ Contains
 	                      End Do !n1
 	                   End Do !n2
 	                End If
-	                Call rkak_golden_handle('cpu_ref', iiter, it, ib, nd, kaib, kdib, blok1k2d(it), rk(:,m), ak(:,m))
-                If (rkak_golden_target_matches(iiter, it, ib) .Or. metadata_shadow_block) Then
+	                If(.Not. large_final_canonical_report_only_block) &
+	                     Call rkak_golden_handle('cpu_ref', iiter, it, ib, nd, kaib, kdib, blok1k2d(it), rk(:,m), ak(:,m))
+                If ((.Not. large_final_canonical_report_only_block) .And. &
+                     (rkak_golden_target_matches(iiter, it, ib) .Or. metadata_shadow_block)) Then
                    shadow_ready = .True.
                    shadow_nd = nd
                    shadow_kaib = kaib

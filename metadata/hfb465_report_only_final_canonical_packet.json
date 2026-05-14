@@ -1,0 +1,111 @@
+{
+  "id": "HFB-465",
+  "title": "Report-only final canonical packet for promoted large-D1S final-expect",
+  "date_utc": "2026-05-14",
+  "classification": "final canonical reporting D2H reduction",
+  "summary": {
+    "implemented": [
+      "Added packet mode 4 for the final paired canonical compact report path.",
+      "Packet mode 4 omits the host density matrix and transfers only canonical/QP report scalars.",
+      "The mode is enabled only for the already-promoted large D1S no-Coulomb final-expect branch with no WEL/restart, no finite temperature, no blocking, no projection, no constraints, no fission, no collective inertia, no Lipkin-Nogami, and canonical_wavefunctions disabled.",
+      "The final canonical CPU rk/ak rebuild is skipped only in this report-only mode; canonical and quasiparticle print scalars are still published."
+    ],
+    "physics_argument": "For the promoted large-final-expect branch, final observables are recomputed by the GPU density/expectation path, and post-diagonalization WEL output does not write rk/ak. The final hfbdiag density block is therefore a legacy host rebuild for reporting-era CPU consumers, not the authoritative final observable producer in this branch.",
+    "not_claimed": [
+      "No change to CPU reference physics.",
+      "No broad Gogny publication promotion.",
+      "No use for WEL/restart, finite-temperature, blocking, projection, constraints, fission, LN, Coulomb, small-D1S, or canonical_wavefunctions paths.",
+      "No timing speedup claim; transfer residency is the measured improvement."
+    ]
+  },
+  "source_changes": [
+    "code/src/hfbtho_gpu_hfbdiag.cu",
+    "code/src/hfbtho_gpu_bridge.f90",
+    "code/src/hfbtho_solver.f90",
+    "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md"
+  ],
+  "build": {
+    "command": "cd code/src && /usr/bin/time -f 'build elapsed=%E maxrss_kb=%M' make USE_GPU=1 hfbtho_gpu -B",
+    "result": "pass",
+    "elapsed": "0:59.98",
+    "maxrss_kb": 521144,
+    "notes": "Only known CUDA unused-variable warnings."
+  },
+  "lightweight_tests": [
+    {
+      "command": "/usr/bin/time -f 'policy elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "pass",
+      "tests": "66/66",
+      "elapsed": "0:00.74",
+      "maxrss_kb": 19264
+    },
+    {
+      "command": "/usr/bin/time -f 'default_regression elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_default_path_regression",
+      "result": "pass",
+      "tests": "9/9",
+      "elapsed": "0:00.68",
+      "maxrss_kb": 22016
+    },
+    {
+      "command": "/usr/bin/time -f 'planner_profiles elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_planner_profiles",
+      "result": "pass",
+      "tests": "9/9",
+      "elapsed": "0:00.56",
+      "maxrss_kb": 22272
+    }
+  ],
+  "validation": [
+    {
+      "case": "zr100_n20_gogny_nocoul",
+      "profile": "stable-core",
+      "output_root": "/tmp/hfb465_report_only_final_packet_zr100_20260514",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 189.0,
+      "wall": "3:11.69",
+      "rows": "46/46",
+      "row_status": "0",
+      "energy_diff": -0.000001,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 96.2,
+      "gpu_mean_util_pct": 91.2,
+      "gpu_max_mem_mib": 4794,
+      "transfer_h2d_mib": 0.030,
+      "transfer_d2h_mib": 0.244,
+      "previous_hfb463_d2h_mib": 1.321,
+      "final_canonical_packet_mib": 0.243,
+      "previous_hfb463_final_canonical_packet_mib": 1.320,
+      "interpretation": "Strict rows and final energy remain clean while the accepted-path final canonical D2H is reduced by omitting the report-only density matrix."
+    },
+    {
+      "case": "sn120_n20_gogny_data",
+      "profile": "stable-core",
+      "output_root": "/tmp/hfb465_report_only_final_packet_sn120_20260514",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 340.2,
+      "wall": "5:42.44",
+      "rows": "94/94",
+      "row_status": "0",
+      "energy_diff": -0.000002,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 97.9,
+      "gpu_mean_util_pct": 94.7,
+      "gpu_max_mem_mib": 4794,
+      "transfer_h2d_mib": 0.030,
+      "transfer_d2h_mib": 1.262,
+      "previous_hfb463_d2h_mib": 1.841,
+      "final_canonical_packet_mib": 1.261,
+      "previous_hfb463_final_canonical_packet_mib": 1.811,
+      "interpretation": "Strict rows and final energy remain clean. The packet reduction is smaller than Zr100 because remaining Sn120 final canonical payload is still dominated by non-report-only packet branches/tails."
+    }
+  ],
+  "marker_scan": {
+    "command": "grep -Ei 'fatal|[^_]nan[^_]|cuda error|cusolver error|segmentation|sigsegv|STOP:' selected hfbtho.out/run.log/stderr.log",
+    "result": "clean"
+  },
+  "performance_conclusion": "HFB-465 reduces accepted large-D1S final canonical D2H without changing strict rows. Zr100 total D2H drops from 1.321 to 0.244 MiB; Sn120 drops from 1.841 to 1.262 MiB. The improvement is residency/transfer cleanup, not a timing-speedup claim.",
+  "next_recommended_target": "Classify the remaining Sn120 final canonical payload and decide whether vanishing/tail canonical packet branches can use an equivalent report-only scalar contract without breaking canonical_wavefunctions, WEL/restart, or LN/projection consumers."
+}

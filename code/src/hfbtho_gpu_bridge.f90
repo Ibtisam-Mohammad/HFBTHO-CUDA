@@ -1178,14 +1178,16 @@ Contains
 
 	      If (info /= 0) Return
 
-	      If(c_packet_mode == 1_C_Int .Or. c_packet_mode == 2_C_Int) Then
+	      If(c_packet_mode == 4_C_Int) Then
+	         matrix_size = 0
+	      Else If(c_packet_mode == 1_C_Int .Or. c_packet_mode == 2_C_Int) Then
 	         matrix_size = nd*nd
 	      Else
 	         matrix_size = nd*(nd+1)/2
 	      End If
 	      If(c_packet_mode == 2_C_Int) Then
 	         packet_size = matrix_size + 7*nd
-	      Else If(c_packet_mode == 3_C_Int) Then
+	      Else If(c_packet_mode == 3_C_Int .Or. c_packet_mode == 4_C_Int) Then
 	         packet_size = matrix_size + 9*nd
 	      Else
 	         packet_size = matrix_size + 4*nd
@@ -1236,6 +1238,26 @@ Contains
 	            End Do
 	         End Do
 	         meta_offset = matrix_size
+	         If(Present(h_can_evvk)) h_can_evvk(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         If(Present(h_can_ek)) h_can_ek(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         If(Present(h_can_dk)) h_can_dk(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         If(Present(h_can_ovmax)) h_can_ovmax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         If(Present(h_can_numax)) h_can_numax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         h_pn(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         h_qp_eval(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         h_vkmax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         h_numax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         Return
+	      Else If(c_packet_mode == 4_C_Int) Then
+	         meta_offset = 0
 	         If(Present(h_can_evvk)) h_can_evvk(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
 	         meta_offset = meta_offset + nd
 	         If(Present(h_can_ek)) h_can_ek(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)

@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 04:20 UTC
+Last updated: 2026-05-14 04:35 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-464 active-QP prefix metadata sync validated after `8790489`
+Current state: HFB-465 report-only final canonical packet validated after `6f1cade`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -56,6 +56,34 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-465 adds a report-only final canonical packet mode for the already-promoted
+large D1S no-Coulomb final-expect branch. In that branch, final densities are
+recomputed by the device expectation path and post-diagonalization WEL output
+does not write `rk/ak`, so the final canonical packet no longer returns the
+host density matrix. It still returns canonical and QP report scalars, and it
+keeps the previous packet behavior for non-promoted final paths, WEL/restart,
+finite-temperature, blocking, projection, constraints, fission, LN, Coulomb,
+and `canonical_wavefunctions`.
+
+Validation:
+
+- Build passed with the known CUDA unused-variable warnings.
+- Fast tests passed: solver env policy `66/66`, default-path regression `9/9`,
+  planner profiles `9/9`.
+- Zr100 stable-core promoted large-D1S gate stayed strict-row clean (`46/46`,
+  row status `0`, energy diff `-1.0e-6`, sustained GPU). D2H dropped
+  `1.321 -> 0.244 MiB`; `hfbdiag.final_canonical_packet` dropped
+  `1.320 -> 0.243 MiB`.
+- Sn120 stable-core promoted large-D1S gate stayed strict-row clean (`94/94`,
+  row status `0`, energy diff `-2.0e-6`, sustained GPU). D2H dropped
+  `1.841 -> 1.262 MiB`; `hfbdiag.final_canonical_packet` dropped
+  `1.811 -> 1.261 MiB`.
+
+Remaining accepted-path D2H is now mostly non-report-only final canonical
+payload in Sn120, plus tiny canonical tail fallbacks and `alast` metadata.
+
+## Previous Increment
 
 HFB-464 makes `hfbdiag` metadata synchronization copy only the active
 `Kpwi/Kqp` prefix (`kl`) when a device QP metadata path refreshes structure
