@@ -332,6 +332,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb484_small_nocoul_fused_metadata_enabled = .False.
   Logical, Save :: hfb487_small_nocoul_scalar_metadata_initialized = .False.
   Logical, Save :: hfb487_small_nocoul_scalar_metadata_enabled = .False.
+  Logical, Save :: hfb488_small_nocoul_noak_packet_initialized = .False.
+  Logical, Save :: hfb488_small_nocoul_noak_packet_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_initialized = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_ro_mirror_initialized = .False.
@@ -3172,6 +3174,57 @@ Contains
     Call init_hfb487_small_nocoul_scalar_metadata()
     hfb487_small_nocoul_scalar_metadata_is_enabled = hfb487_small_nocoul_scalar_metadata_enabled
   End Function hfb487_small_nocoul_scalar_metadata_is_enabled
+  !=======================================================================
+  !> Initialize HFB-488 small-D1S final packet without host-ak publication
+  !=======================================================================
+  Subroutine init_hfb488_small_nocoul_noak_packet()
+    Character(Len=32) :: value, j_value
+    Integer :: env_length, env_status, j_length, j_status
+    Logical :: requested, j_device_rkak
+
+    If(hfb488_small_nocoul_noak_packet_initialized) Return
+    value = ''
+    j_value = ''
+    env_length = 0
+    j_length = 0
+    env_status = 0
+    j_status = 0
+    requested = .False.
+    j_device_rkak = .False.
+
+    hfb488_small_nocoul_noak_packet_enabled = .False.
+    Call Get_Environment_Variable('HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET', &
+         value, Length=env_length, Status=env_status)
+    requested = env_status == 0 .And. env_length > 0
+    If(requested) Then
+       Call Get_Environment_Variable('HFBTHO_HFB479_J_DEVICE_RKAK', j_value, Length=j_length, Status=j_status)
+       If(j_status == 0 .And. j_length > 0) Then
+          Select Case(Trim(AdjustL(j_value)))
+          Case('1','true','TRUE','True','yes','YES','Yes','on','ON','On')
+             j_device_rkak = .True.
+          Case Default
+             j_device_rkak = .False.
+          End Select
+       End If
+    End If
+    If(requested .And. j_device_rkak) Then
+       hfb488_small_nocoul_noak_packet_enabled = .True.
+    Else If(requested) Then
+       Write(*,'(a)') '[HFB488_SMALL_NOCOUL_NOAK_PACKET_REJECTED] ' // &
+            'HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET was requested but is ignored.'
+       Write(*,'(a)') '[HFB488_SMALL_NOCOUL_NOAK_PACKET_REJECTED] ' // &
+            'Enable HFBTHO_HFB479_J_DEVICE_RKAK=1 first; otherwise final <J^2> can fall back to host ak.'
+       Call Flush(6)
+    End If
+    hfb488_small_nocoul_noak_packet_initialized = .True.
+  End Subroutine init_hfb488_small_nocoul_noak_packet
+  !=======================================================================
+  !> True only for the small-D1S no-host-ak final packet validation path
+  !=======================================================================
+  Logical Function hfb488_small_nocoul_noak_packet_is_enabled()
+    Call init_hfb488_small_nocoul_noak_packet()
+    hfb488_small_nocoul_noak_packet_is_enabled = hfb488_small_nocoul_noak_packet_enabled
+  End Function hfb488_small_nocoul_noak_packet_is_enabled
   !=======================================================================
   !> Initialize promoted small-D1S icou=2 scalar expect takeover
   !=======================================================================

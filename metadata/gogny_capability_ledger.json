@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-419",
-  "updated_utc": "2026-05-13T17:03:00Z",
+  "latest_issue": "HFB-488",
+  "updated_utc": "2026-05-14T11:17:00Z",
+  "latest_hfb488_evidence": {
+    "metadata": "metadata/hfb488_small_nocoul_noak_packet.json",
+    "classification": "HFB-488 removes host-ak publication from the guarded small-D1S no-Coulomb final packet when resident device-J is active.",
+    "summary": "HFB-488 adds default-off HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET, fail-closed behind HFBTHO_HFB479_J_DEVICE_RKAK, and switches the guarded small final packet from rho+ak+metadata mode 7 to rho+metadata mode 3. The host ak decode is deliberately zeroed under the guard, so clean final Jx2 requires resident device rk/ak and no HFB479 fallback marker. A same-build HFB-487 control is solver-clean, sustained, row-rejected 54/62, and reports H2D/D2H 0.023/0.066 MiB with hfbdiag.small_final_packet_bulk 0.062 MiB/2x. The accepted HFB-488 repeat is solver-clean, sustained, row-rejected 53/62, final-observable clean with overall max diff 1.0e-6, and reports H2D/D2H 0.023/0.046 MiB with hfbdiag.small_final_packet_bulk 0.042 MiB/2x. Marker scan finds no HFB479 fallback, no HFB488 rejection, and no CUDA/fatal/NaN/STOP markers. This is narrow default-off final-reporting transfer residency progress, not strict-row repair, robust wall-time promotion, or HFB-108 publication evidence."
+  },
   "latest_hfb415_evidence": {
     "metadata": "metadata/hfb415_field_pack_sync_removal.json",
     "classification": "HFB-415 removes production host-wide synchronization barriers from resident local field, local pack, and Gogny brout pack launches.",

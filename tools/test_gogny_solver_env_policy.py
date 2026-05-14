@@ -1206,6 +1206,25 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr,.False.)", solver)
         self.assertIn("validation-opt-in", policy_statuses)
 
+    def test_hfb488_small_final_packet_can_skip_host_ak_only_with_device_j(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET")
+        }
+        self.assertIn("HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET", utilities)
+        self.assertIn("HFBTHO_HFB479_J_DEVICE_RKAK", utilities)
+        self.assertIn("[HFB488_SMALL_NOCOUL_NOAK_PACKET_REJECTED]", utilities)
+        self.assertIn("hfb488_small_nocoul_noak_packet_is_enabled", solver)
+        self.assertIn("small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &", solver)
+        self.assertIn("hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &", solver)
+        self.assertIn("If(small_final_canonical_packet_no_ak) final_canonical_packet_mode = 3", solver)
+        self.assertIn("small_final_canonical_packet_entry_size = nd*(nd+1)/2 + 9*nd", solver)
+        self.assertIn("small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + &", solver)
+        self.assertIn("ak(n12,m)=zero", solver)
+        self.assertIn("validation-opt-in", policy_statuses)
+
 
 if __name__ == "__main__":
     unittest.main()
