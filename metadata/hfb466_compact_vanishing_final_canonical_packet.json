@@ -1,0 +1,109 @@
+{
+  "id": "HFB-466",
+  "title": "Compact vanishing final canonical packet for promoted large-D1S final-expect",
+  "date_utc": "2026-05-14",
+  "classification": "final canonical reporting D2H reduction",
+  "summary": {
+    "implemented": [
+      "Added packet mode 5 for final vanishing-pairing canonical blocks.",
+      "Mode 5 transfers occupation, QP energy, QP max-overlap/index, and canonical max-overlap/index scalars instead of full canonical orbitals.",
+      "Canonical() now accepts compact vanishing packet scalars and reconstructs the minimal ddc entry needed by final canonical label/overlap reporting.",
+      "The mode is enabled only for the already-promoted large D1S no-Coulomb final-expect branch with no WEL/restart, no finite temperature, no blocking, no projection, no constraints, no fission, no collective inertia, no Lipkin-Nogami, and canonical_wavefunctions disabled."
+    ],
+    "physics_argument": "In the promoted large-final-expect branch, final densities are recomputed by the device expectation path, and final canonical wavefunctions on grid are disabled. For vanishing-pairing final text output, full canonical orbitals are only used to recover the displayed dominant oscillator component. Transferring the dominant component value/index preserves that reporting contract without transferring the full orbital matrix.",
+    "not_claimed": [
+      "No broad Gogny publication promotion.",
+      "No change for WEL/restart, finite-temperature, blocking, projection, constraints, fission, LN, Coulomb, small-D1S, or canonical_wavefunctions paths.",
+      "No timing speedup claim; measured progress is transfer/residency reduction."
+    ]
+  },
+  "source_changes": [
+    "code/src/hfbtho_canonical.f90",
+    "code/src/hfbtho_gpu_hfbdiag.cu",
+    "code/src/hfbtho_gpu_bridge.f90",
+    "code/src/hfbtho_solver.f90",
+    "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md"
+  ],
+  "build": {
+    "command": "cd code/src && /usr/bin/time -f 'build elapsed=%E maxrss_kb=%M' make USE_GPU=1 hfbtho_gpu -B",
+    "result": "pass",
+    "elapsed": "0:59.48",
+    "maxrss_kb": 521108,
+    "notes": "Only known CUDA unused-variable warnings."
+  },
+  "lightweight_tests": [
+    {
+      "command": "/usr/bin/time -f 'policy elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "pass",
+      "tests": "66/66",
+      "elapsed": "0:00.62",
+      "maxrss_kb": 19336
+    },
+    {
+      "command": "/usr/bin/time -f 'default_regression elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_default_path_regression",
+      "result": "pass",
+      "tests": "9/9",
+      "elapsed": "0:00.64",
+      "maxrss_kb": 21888
+    },
+    {
+      "command": "/usr/bin/time -f 'planner_profiles elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_planner_profiles",
+      "result": "pass",
+      "tests": "9/9",
+      "elapsed": "0:00.54",
+      "maxrss_kb": 22144
+    }
+  ],
+  "validation": [
+    {
+      "case": "sn120_n20_gogny_data",
+      "profile": "stable-core",
+      "output_root": "/tmp/hfb466_vanishing_report_packet_sn120_20260514",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 345.5,
+      "wall": "5:47.73",
+      "rows": "94/94",
+      "row_status": "0",
+      "energy_diff": -0.000002,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 98.2,
+      "gpu_mean_util_pct": 94.4,
+      "gpu_max_mem_mib": 4898,
+      "transfer_h2d_mib": 0.030,
+      "transfer_d2h_mib": 0.203,
+      "previous_hfb465_d2h_mib": 1.262,
+      "final_canonical_packet_mib": 0.203,
+      "previous_hfb465_final_canonical_packet_mib": 1.261,
+      "interpretation": "Strict rows and final energy remain clean while the vanishing-pairing full-orbital packet payload is replaced by scalar reporting metadata."
+    },
+    {
+      "case": "zr100_n20_gogny_nocoul",
+      "profile": "stable-core",
+      "output_root": "/tmp/hfb466_vanishing_report_packet_zr100_20260514",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 188.9,
+      "wall": "3:11.46",
+      "rows": "46/46",
+      "row_status": "0",
+      "energy_diff": -0.000001,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 96.2,
+      "gpu_mean_util_pct": 90.8,
+      "gpu_max_mem_mib": 4961,
+      "transfer_h2d_mib": 0.030,
+      "transfer_d2h_mib": 0.244,
+      "final_canonical_packet_mib": 0.243,
+      "interpretation": "Regression check for the shared final canonical path; Zr100 remains strict-row clean and transfer-stable versus HFB-465."
+    }
+  ],
+  "marker_scan": {
+    "command": "grep -Ei 'fatal|[^_]nan[^_]|cuda error|cusolver error|segmentation|sigsegv|STOP:' selected hfbtho.out/run.log/stderr.log",
+    "result": "clean"
+  },
+  "performance_conclusion": "HFB-466 removes the dominant remaining accepted-path Sn120 final canonical packet payload. Sn120 total D2H drops from HFB-465 1.262 MiB to 0.203 MiB, while Zr100 remains clean and unchanged at 0.244 MiB. This is transfer/residency progress, not a timing-speedup claim.",
+  "next_recommended_target": "Shift back to the HFB-108 hard blocker: the unpromoted Coulomb-Gaussian/small-path correctness boundary, or classify the remaining tiny accepted-path Kpwi/Kqp and alast metadata transfers if staying on large-D1S cleanup."
+}

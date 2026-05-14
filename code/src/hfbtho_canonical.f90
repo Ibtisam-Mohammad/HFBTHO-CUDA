@@ -149,6 +149,7 @@ Contains
   Subroutine Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibroib,skip_qp_max_from_host, &
        packet_vanishing_orbitals, packet_vanishing_vx, packet_vanishing_eval, &
        packet_vanishing_vkmax, packet_vanishing_numax, &
+       packet_vanishing_ovmax, packet_vanishing_can_numax, &
        packet_paired_orbitals, packet_paired_evvk, packet_paired_ek, packet_paired_dk, &
        packet_paired_ovmax, packet_paired_numax)
     Use HFBTHO, Only : RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiN,KpwiP,KqpN,KqpP,ept,switch_on_temperature, &
@@ -167,6 +168,7 @@ Contains
     Real(pr), Intent(In), Optional :: packet_vanishing_orbitals(nd,nd), packet_vanishing_vx(nd), &
                                       packet_vanishing_eval(nd), packet_vanishing_vkmax(nd), &
                                       packet_vanishing_numax(nd)
+    Real(pr), Intent(In), Optional :: packet_vanishing_ovmax(nd), packet_vanishing_can_numax(nd)
     Real(pr), Intent(In), Optional :: packet_paired_orbitals(nd,nd), packet_paired_evvk(nd), &
                                       packet_paired_ek(nd), packet_paired_dk(nd)
     Real(pr), Intent(In), Optional :: packet_paired_ovmax(nd), packet_paired_numax(nd)
@@ -179,7 +181,8 @@ Contains
     Real(pr), Pointer     :: EqpPo(:),VqpPo(:),UqpPo(:)
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Logical :: canonical_gpu_projection_ready
-    Logical :: skip_qp_max, use_packet_vanishing, use_packet_paired, use_packet_paired_full, use_packet_paired_compact
+    Logical :: skip_qp_max, use_packet_vanishing, use_packet_vanishing_full, use_packet_vanishing_compact
+    Logical :: use_packet_paired, use_packet_paired_full, use_packet_paired_compact
 #if(USE_ESSL==0)
     Integer(ipr), Allocatable :: ISUPPZ(:)
     Real(pr), Allocatable :: eigenv(:),eigenf(:,:)
@@ -213,8 +216,12 @@ Contains
     canonical_gpu_projection_ready = .False.
     skip_qp_max = .False.
     If(Present(skip_qp_max_from_host)) skip_qp_max = skip_qp_max_from_host
-    use_packet_vanishing = Present(packet_vanishing_orbitals) .And. Present(packet_vanishing_vx) .And. &
+    use_packet_vanishing_full = Present(packet_vanishing_orbitals) .And. Present(packet_vanishing_vx) .And. &
          Present(packet_vanishing_eval) .And. Present(packet_vanishing_vkmax) .And. Present(packet_vanishing_numax)
+    use_packet_vanishing_compact = Present(packet_vanishing_vx) .And. Present(packet_vanishing_eval) .And. &
+         Present(packet_vanishing_vkmax) .And. Present(packet_vanishing_numax) .And. &
+         Present(packet_vanishing_ovmax) .And. Present(packet_vanishing_can_numax)
+    use_packet_vanishing = use_packet_vanishing_full .Or. use_packet_vanishing_compact
     use_packet_paired_full = Present(packet_paired_orbitals) .And. Present(packet_paired_evvk) .And. &
          Present(packet_paired_ek) .And. Present(packet_paired_dk)
     use_packet_paired_compact = Present(packet_paired_evvk) .And. Present(packet_paired_ek) .And. &
@@ -240,8 +247,14 @@ Contains
           End If
           If(vx <= zero) vx=zero                         ! roundoff errors
           If(vx >= one ) vx=one
-          If(use_packet_vanishing) Then
+          If(use_packet_vanishing_full) Then
              ddc(1:nd,lc,it)=packet_vanishing_orbitals(1:nd,k)
+             vkmax(kk,it)=packet_vanishing_vkmax(k)
+             numax(kk,it)=i0+Max(1_ipr,Min(nd,Int(Nint(packet_vanishing_numax(k)),ipr)))
+          Else If(use_packet_vanishing_compact) Then
+             ddc(1:nd,lc,it)=zero
+             packet_max_idx = Max(1_ipr, Min(nd, Int(Nint(packet_vanishing_can_numax(k)), ipr)))
+             ddc(packet_max_idx,lc,it)=packet_vanishing_ovmax(k)
              vkmax(kk,it)=packet_vanishing_vkmax(k)
              numax(kk,it)=i0+Max(1_ipr,Min(nd,Int(Nint(packet_vanishing_numax(k)),ipr)))
           Else

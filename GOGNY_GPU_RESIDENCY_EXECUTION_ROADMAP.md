@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 04:35 UTC
+Last updated: 2026-05-14 04:50 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-465 report-only final canonical packet validated after `6f1cade`
+Current state: HFB-466 compact vanishing final canonical packet validated after `d01f42b`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -56,6 +56,34 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-466 extends the HFB-465 report-only packet contract to final vanishing-
+pairing canonical blocks in the already-promoted large D1S no-Coulomb
+final-expect branch. These blocks previously used packet mode 1, which returned
+full canonical orbitals. The new packet mode returns only occupation,
+quasiparticle metadata, and canonical max-overlap/index scalars needed by final
+text reporting. Full-orbital behavior is preserved for non-promoted branches,
+WEL/restart, finite-temperature, blocking, projection, constraints, fission,
+LN, Coulomb, and `canonical_wavefunctions`.
+
+Validation:
+
+- Build passed with known CUDA unused-variable warnings.
+- Fast tests passed: solver env policy `66/66`, default-path regression `9/9`,
+  planner profiles `9/9`.
+- Sn120 stable-core promoted large-D1S gate stayed strict-row clean (`94/94`,
+  row status `0`, energy diff `-2.0e-6`, sustained GPU). D2H dropped
+  `1.262 -> 0.203 MiB`; `hfbdiag.final_canonical_packet` dropped
+  `1.261 -> 0.203 MiB`.
+- Zr100 stable-core regression stayed strict-row clean (`46/46`, row status
+  `0`, energy diff `-1.0e-6`, sustained GPU). D2H remained `0.244 MiB`.
+
+Remaining accepted-path transfers are now small: `hfbdiag.Kpwi/Kqp` seed
+uploads, rounded-zero tiny-tail canonical projection labels, and tiny `alast`
+metadata. HFB-108 remains blocked by unpromoted Coulomb-Gaussian/small-path
+correctness, not by this large-D1S final packet boundary.
+
+## Previous Increment
 
 HFB-465 adds a report-only final canonical packet mode for the already-promoted
 large D1S no-Coulomb final-expect branch. In that branch, final densities are

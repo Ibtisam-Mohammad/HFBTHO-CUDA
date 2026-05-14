@@ -1178,7 +1178,7 @@ Contains
 
 	      If (info /= 0) Return
 
-	      If(c_packet_mode == 4_C_Int) Then
+	      If(c_packet_mode == 4_C_Int .Or. c_packet_mode == 5_C_Int) Then
 	         matrix_size = 0
 	      Else If(c_packet_mode == 1_C_Int .Or. c_packet_mode == 2_C_Int) Then
 	         matrix_size = nd*nd
@@ -1189,6 +1189,8 @@ Contains
 	         packet_size = matrix_size + 7*nd
 	      Else If(c_packet_mode == 3_C_Int .Or. c_packet_mode == 4_C_Int) Then
 	         packet_size = matrix_size + 9*nd
+	      Else If(c_packet_mode == 5_C_Int) Then
+	         packet_size = matrix_size + 6*nd
 	      Else
 	         packet_size = matrix_size + 4*nd
 	      End If
@@ -1275,6 +1277,20 @@ Contains
 	         h_vkmax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
 	         meta_offset = meta_offset + nd
 	         h_numax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         Return
+	      Else If(c_packet_mode == 5_C_Int) Then
+	         meta_offset = 0
+	         h_pn(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         h_qp_eval(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         h_vkmax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         h_numax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         If(Present(h_can_ovmax)) h_can_ovmax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         If(Present(h_can_numax)) h_can_numax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
 	         Return
 	      Else If(c_packet_mode == 1_C_Int) Then
 		         h_rho(1:nd,1:nd) = Reshape(h_packet_flat(1:matrix_size), (/ nd, nd /))

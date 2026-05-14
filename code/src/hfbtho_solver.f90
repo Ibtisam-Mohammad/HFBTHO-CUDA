@@ -3056,6 +3056,7 @@ Contains
 	                       large_final_canonical_scalar_metadata_pass, &
 	                       large_final_canonical_packet_block, &
 	                       large_final_canonical_vanishing_packet_block, &
+	                       large_final_canonical_vanishing_report_only_block, &
 		                       large_final_canonical_device_report_block, &
 		                       large_final_canonical_compact_report_block, &
 		                       large_final_canonical_report_only_block, &
@@ -3249,6 +3250,7 @@ Contains
     large_final_canonical_scalar_metadata_pass = .False.
     large_final_canonical_packet_block = .False.
     large_final_canonical_vanishing_packet_block = .False.
+    large_final_canonical_vanishing_report_only_block = .False.
     large_final_canonical_device_report_block = .False.
     large_final_canonical_compact_report_block = .False.
     large_final_canonical_report_only_block = .False.
@@ -4380,7 +4382,14 @@ Contains
 	             large_final_canonical_packet_block = large_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
 	                  (iparenti(it) == 0) .And. (.Not. switch_on_temperature)
 	             large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
-		                  (Abs(ept(it)) < 0.0001_pr)
+	                  (Abs(ept(it)) < 0.0001_pr)
+	             large_final_canonical_vanishing_report_only_block = large_final_canonical_vanishing_packet_block .And. &
+	                  (n00 > 12) .And. finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+	                  gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled() .And. &
+	                  densit_gpu_large_is_enabled() .And. (.Not. DO_FITT) .And. (.Not. wel_file_read_attempted) .And. &
+	                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (iLST == 0) .And. &
+	                  (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. (.Not. collective_inertia) .And. &
+	                  (.Not. fission_fragments) .And. (kindhfb >= 0) .And. (.Not. canonical_wavefunctions)
 	             large_final_canonical_device_report_block = large_final_canonical_packet_block .And. &
 	                  (.Not. large_final_canonical_vanishing_packet_block) .And. (nd >= 3)
 	             large_final_canonical_compact_report_block = large_final_canonical_device_report_block .And. &
@@ -4648,6 +4657,7 @@ Contains
 	                If(large_final_canonical_packet_block) Then
 	                   final_canonical_packet_mode = 0
 	                   If(large_final_canonical_vanishing_packet_block) final_canonical_packet_mode = 1
+	                   If(large_final_canonical_vanishing_report_only_block) final_canonical_packet_mode = 5
 	                   If(large_final_canonical_device_report_block) final_canonical_packet_mode = 2
 	                   If(large_final_canonical_compact_report_block) final_canonical_packet_mode = 3
 	                   If(large_final_canonical_report_only_block) final_canonical_packet_mode = 4
@@ -4814,8 +4824,13 @@ Contains
 	                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
 	                allevvk(ib)%arr(1:nhfb) = zero
 	                If(large_final_canonical_packet_block) Then
-		                   If(.Not. large_final_canonical_report_only_block) &
+		                   If((.Not. large_final_canonical_report_only_block) .And. &
+		                        (.Not. large_final_canonical_vanishing_report_only_block)) &
 		                        allhfb(ib)%arr(1:nd,1:nd) = qp_packet_rho(1:nd,1:nd)
+	                   If(large_final_canonical_vanishing_report_only_block) Then
+	                      allhfb(ib)%arr(1:nd,1) = qp_packet_can_ovmax(1:nd)
+	                      allhfb(ib)%arr(1:nd,2) = qp_packet_can_numax(1:nd)
+	                   End If
 	                   If(large_final_canonical_compact_report_block) Then
 	                      allhfb(ib)%arr(1:nd,nd+1) = qp_packet_can_evvk(1:nd)
 	                      allhfb(ib)%arr(1:nd,nd+2) = qp_packet_can_ek(1:nd)
@@ -5642,6 +5657,13 @@ Contains
 	               (iparenti(it) == 0) .And. (.Not. switch_on_temperature)
 	          large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
 	               (Abs(ept(it)) < 0.0001_pr)
+	          large_final_canonical_vanishing_report_only_block = large_final_canonical_vanishing_packet_block .And. &
+	               (n00 > 12) .And. finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
+	               gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled() .And. &
+	               densit_gpu_large_is_enabled() .And. (.Not. DO_FITT) .And. (.Not. wel_file_read_attempted) .And. &
+	               (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (iLST == 0) .And. &
+	               (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. (.Not. collective_inertia) .And. &
+	               (.Not. fission_fragments) .And. (kindhfb >= 0) .And. (.Not. canonical_wavefunctions)
 	          large_final_canonical_device_report_block = large_final_canonical_packet_block .And. &
 	               (.Not. large_final_canonical_vanishing_packet_block) .And. (nd >= 3)
 	          large_final_canonical_compact_report_block = large_final_canonical_device_report_block .And. &
@@ -6776,7 +6798,16 @@ Contains
              ! Canonical basis
              !------------------------------------------------------------------
 		             If(cpu_rkak_reference_needed .And. k1 <= k2) Then
-				                If(large_final_canonical_compact_report_block) Then
+			                If(large_final_canonical_vanishing_report_only_block) Then
+			                   Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro, &
+			                        skip_qp_max_from_host=.True., &
+			                        packet_vanishing_vx=allevvk(ib)%arr(1:nd), &
+		                        packet_vanishing_eval=allevvk(ib)%arr(nd+1:nhfb), &
+		                        packet_vanishing_vkmax=allhfb(ib)%arr(nd+1:nhfb,1), &
+		                        packet_vanishing_numax=allhfb(ib)%arr(nd+1:nhfb,2), &
+		                        packet_vanishing_ovmax=allhfb(ib)%arr(1:nd,1), &
+		                        packet_vanishing_can_numax=allhfb(ib)%arr(1:nd,2))
+			                Else If(large_final_canonical_compact_report_block) Then
 				                   Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro, &
 				                        skip_qp_max_from_host=.True., &
 				                        packet_paired_evvk=allhfb(ib)%arr(1:nd,nd+1), &

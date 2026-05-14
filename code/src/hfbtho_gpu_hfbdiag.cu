@@ -673,8 +673,10 @@ __global__ void k_pack_final_canonical_packet_block(
     double* d_packet
 ) {
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
-    int matrix_size = (packet_mode == 1) ? (nd * nd) : (nd * (nd + 1) / 2);
-    int total_size = matrix_size + 4 * nd;
+    int matrix_size = (packet_mode == 1) ? (nd * nd) :
+        ((packet_mode == 5) ? 0 : (nd * (nd + 1) / 2));
+    int meta_groups = (packet_mode == 5) ? 6 : 4;
+    int total_size = matrix_size + meta_groups * nd;
     if (idx >= total_size) return;
 
     int nhfb = 2 * nd;
@@ -738,6 +740,25 @@ __global__ void k_pack_final_canonical_packet_block(
         }
         d_packet[matrix_size + 2 * nd + k] = best;
         d_packet[matrix_size + 3 * nd + k] = (double)(best_n + 1);
+    } else if (packet_mode == 5 && group == 4) {
+        double pn = 0.0;
+        for (int n = 0; n < nd; ++n) {
+            double v = d_eigenvectors[(nd + n) + qp_col * nhfb];
+            pn += v * v;
+        }
+        double best = 0.0;
+        int best_n = 0;
+        for (int n = 0; n < nd; ++n) {
+            double val = (pn >= 0.5) ?
+                fabs(d_eigenvectors[(nd + n) + qp_col * nhfb]) :
+                fabs(d_eigenvectors[n + qp_col * nhfb]);
+            if (val > best) {
+                best = val;
+                best_n = n;
+            }
+        }
+        d_packet[matrix_size + 4 * nd + k] = best;
+        d_packet[matrix_size + 5 * nd + k] = (double)(best_n + 1);
     }
 }
 
@@ -1452,7 +1473,7 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
     int nhfb = 2 * nd;
     if (nd <= 0 || nhfb <= 0) return;
 
-    size_t matrix_size = (packet_mode == 4) ? 0 :
+    size_t matrix_size = (packet_mode == 4 || packet_mode == 5) ? 0 :
         ((packet_mode == 1 || packet_mode == 2) ?
          ((size_t)nd * (size_t)nd) :
          ((size_t)nd * (size_t)(nd + 1) / 2));
@@ -1460,7 +1481,9 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
         (matrix_size + (size_t)7 * (size_t)nd) :
         ((packet_mode == 3 || packet_mode == 4) ?
          (matrix_size + (size_t)9 * (size_t)nd) :
-         (matrix_size + (size_t)4 * (size_t)nd));
+         ((packet_mode == 5) ?
+          (matrix_size + (size_t)6 * (size_t)nd) :
+          (matrix_size + (size_t)4 * (size_t)nd)));
     if (!ensure_hfbdiag_scratch((size_t)nhfb * nhfb, (size_t)nhfb) ||
         !ensure_hfbdiag_qp_vu_cols(packet_size) ||
         ((packet_mode == 2 || packet_mode == 3 || packet_mode == 4) &&
