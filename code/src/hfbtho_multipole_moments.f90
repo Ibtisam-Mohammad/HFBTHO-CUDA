@@ -347,7 +347,8 @@ Contains
   !=====================================================
   Subroutine J_computeValue()
     Use HFBTHO, Only : nb,id,ia,kd,nt,ka,RVqpN,RUqpN,KpwiN,RVqpP,RUqpP,KpwiP, &
-                       jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP,rk,ak,nbx,Main_State
+                       jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP,rk,ak,nbx,Main_State,icou,skyrme
+    Use UNEDF, Only : finite_range,coulomb_gaussian
 #if(USE_GPU==1)
     Use, Intrinsic :: ISO_C_BINDING, Only : C_INT, C_DOUBLE, C_ASSOCIATED
     Use HFBTHO_GPU, Only : gpu_jx_from_rkak_reductions
@@ -383,6 +384,8 @@ Contains
           j_from_rkak = .False.
        End Select
     End If
+    If(finite_range .And. (Trim(skyrme) == 'D1S') .And. coulomb_gaussian .And. &
+         (icou == -4) .And. hfb336_coulgauss_icoum4_resident_is_enabled()) j_from_rkak = .True.
 
     env_value = ''
     env_length = 0

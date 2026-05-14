@@ -99,7 +99,7 @@ A case or capability is promoted only when all items are true:
 | C2 | Small even-even D1S no-Coulomb | Blocked | 45% | HFB-108/HFB-117/HFB-127/HFB-242 classify near-floor fixed-point row-tail drift and repeated density D2H. | Do not add local CPU substitutions; solve or formally exclude the full fixed-point transaction boundary. |
 | C3 | Positive Coulomb substitution `icou=2` | Promoted with branch limits | 76% | Cr50, Ca48, and Ni56 D1S `icou=2` are publication-ready. HFB-501 extends the final-canonical packet path to the guarded `icou=2` chain for non-vanishing pairing. HFB-502 adds the weak-pairing-safe vanishing canonical packet for Ca48/Ni56, reducing their D2H from `0.159 MiB` to `0.095 MiB`. HFB-503 widens that scalar-only packet to `nd=1,2` final tiny blocks. HFB-504 routes the remaining weak-pairing final canonical norm-improvement pass through scalar metadata, dropping Ca48/Ni56 D2H to `0.016 MiB` and removing `hfbdiag.qp_vu_eval` from their transfer summaries. | Preserve default path; remaining C3 work is smaller final-reporting residue and broader Coulomb-branch generalization, not weak-pairing QP-column ownership. |
 | C4 | Positive Coulomb substitution `icou=1` | Blocked | 35% | HFB-284 localizes blocker to near-floor deterministic fixed-point reproducibility, not gross Coulomb/finite-range physics. | Revisit after the residual/Broyden/stop transaction owner is coherent. |
-| C5 | Negative Coulomb-Gaussian `icou=-4` | Active blocker | 57% | Pb208 branch-local resident composition works but is unpromoted; independent Cr50 `icou=-4` fails strict rows/performance. HFB-347 classifies the iteration-40 stop split as downstream of the residual stream, not a stop-policy arithmetic bug. HFB-499 appends the dynamic residual-max lane to the low-perturbation stage-point trace and finds the largest common CPU/GPU deltas already present at `after_local_pack`. HFB-505 proves selected-lane CUDA local-pack reconstruction matches CPU local-pack reconstruction to `<=3.264e-9`, rejecting a gross local-pack formula mismatch. | HFB-348: trace the previous-`brin` feedback seed and post-Gogny finite-range/Coulomb-Gaussian handoff, especially dynamic `idx=1659`, without CPU trajectory substitution. |
+| C5 | Negative Coulomb-Gaussian `icou=-4` | Active blocker | 60% | Pb208 branch-local resident composition works but is unpromoted; independent Cr50 `icou=-4` fails strict rows/performance. HFB-347 classifies the iteration-40 stop split as downstream of the residual stream, not a stop-policy arithmetic bug. HFB-499 appends the dynamic residual-max lane to the low-perturbation stage-point trace and finds the largest common CPU/GPU deltas already present at `after_local_pack`. HFB-505 proves selected-lane CUDA local-pack reconstruction matches CPU local-pack reconstruction to `<=3.264e-9`, rejecting a gross local-pack formula mismatch. HFB-507 promotes the HFB336 `icou=-4` final-packet/no-mixing brin residency path by default under the HFB336 gate, reducing Cr50 final D2H from `0.948 MiB` to `0.063 MiB` while preserving final observables. | HFB-348: trace the post-Gogny finite-range/Coulomb-Gaussian handoff and residual transaction, especially dynamic `idx=1659`, without CPU trajectory substitution. |
 | C6 | Other negative/mixed Coulomb branches `icou=-5,-3,-2,-1` | Unpromoted | 30% | Cr50 `icou=-5` has useful branch evidence; `-3,-2,-1` remain CPU-owned or mixed fallback. | Generalize only after `icou=-4` has a validated common owner. |
 | C7 | Non-D1S force families: D1, D1p, D1N, READ | Correct fallback coverage | 20% | CPU/fallback references are clean; D1S GPU finite-range ownership is not force-family safe. | Replay the same device ownership method after D1S is stable, then sweep force constants. |
 | C8 | Finite temperature and weak pairing | Partial/fallback | 25% | Thermal `rk/ak` device probes reduce transfers and preserve final thermal observables in selected cases, but HFB/Broyden/entropy loop remains CPU-coupled. | Treat occupations, entropy, free energy, and thermal density feedback as first-class device state. |
@@ -107,7 +107,7 @@ A case or capability is promoted only when all items are true:
 | C10 | Constraints, neck, fission, projection, THO | Baseline/fallback | 20% | References and fallback boundaries exist; collective/final/projection paths are not resident. | Defer until the core even-even fixed-point loop is publication clean. |
 | C11 | Restart, WEL, READ rehydration | Fallback/debug | 20% | Restart/WEL evidence is seed-sensitive; traces exist but device rehydration is not authoritative. | Treat saved state as a separate serialization problem after C5/C2. |
 | C12 | Final observables/reporting | Partial | 55% | Many GPU expectation reductions exist; one-shot final CPU reporting boundaries are classified. | Keep one-shot boundaries documented; do not let them mask hot-loop ownership. |
-| C13 | Performance and burst elimination | Partial | 66% | Large cases show sustained speedup; smaller/fallback paths show bursts from CPU orchestration and HFBdiag/Broyden boundaries. HFB-500 removes unnecessary atomics from the finite-range Gogny GPU pack because each triangular lane is single-owner. HFB-501 removes paired Cr50 `icou=2` final QP publication traffic under a pairing-safe guard. HFB-502/HFB-503/HFB-504 reduce weak-pairing Ca48/Ni56 final-publication traffic using the vanishing-pairing packet plus scalar norm metadata; weak-pairing D2H is now `0.016 MiB`. | Continue with source-authoritative producer fixes first; then remove measured HFBdiag/Broyden/final-reporting transfer boundaries outside the promoted C3 weak-pairing path. |
+| C13 | Performance and burst elimination | Partial | 67% | Large cases show sustained speedup; smaller/fallback paths show bursts from CPU orchestration and HFBdiag/Broyden boundaries. HFB-500 removes unnecessary atomics from the finite-range Gogny GPU pack because each triangular lane is single-owner. HFB-501 removes paired Cr50 `icou=2` final QP publication traffic under a pairing-safe guard. HFB-502/HFB-503/HFB-504 reduce weak-pairing Ca48/Ni56 final-publication traffic using the vanishing-pairing packet plus scalar norm metadata; weak-pairing D2H is now `0.016 MiB`. HFB-507 removes the repeated final QP-vector publication and final `gamdel.brout_no_mixing` D2H for the HFB336 small `icou=-4` resident path. | Continue with source-authoritative producer fixes first; then remove measured HFBdiag/Broyden/final-reporting transfer boundaries outside the promoted C3 weak-pairing and HFB336 `icou=-4` final paths. |
 | C14 | HFB-108 all-Gogny publication campaign | Blocked | 12.5% | Publication audit is false: `5/40` ready. | Complete C2-C11 in priority order, then run the final campaign. |
 
 ## Active Critical Path
@@ -196,6 +196,25 @@ HFB-505 local-pack source update:
 - [x] Classify the next source target as previous-`brin` feedback seed and
   post-Gogny finite-range/Coulomb-Gaussian handoff, not a gross local-pack
   arithmetic bug and not stop-policy relaxation.
+
+HFB-507 `icou=-4` final residency update:
+
+- [x] Promote the validated compact final-packet and final brin D2D handoff for
+  the HFB336 small D1S `icou=-4` resident envelope without requiring unrelated
+  no-Coulomb HFB477/HFB480/HFB482/HFB483/HFB484/HFB487 switches.
+- [x] Factor the no-Coulomb, `icou=2`, and `icou=-4` final metadata/packet
+  gates into named logical chains so the path remains capability-based and
+  auditable rather than case-specific.
+- [x] Validate Cr50 D1S `icou=-4` with only
+  `HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1`: solver-clean, sustained GPU,
+  final observables clean to `overall_max_abs_diff_vs_cpu=1.0e-6`, H2D/D2H
+  `0.005/0.063 MiB`, but strict rows still rejected at `42/45`.
+- [x] Remove the previous final transfer hot spots on this path:
+  `hfbdiag.qp_vu_eval` drops from `391` calls / `0.907 MiB` to tiny scalar
+  residue, and `gamdel.brout_no_mixing` disappears from the transfer summary.
+- [ ] Do not count HFB-507 as an HFB-108 promotion. The upstream strict-row
+  source remains the active HFB-348/HFB-499 finite-range residual transaction
+  blocker.
 
 HFB-500 finite-range pack topology update:
 

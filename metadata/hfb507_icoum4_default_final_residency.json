@@ -1,0 +1,113 @@
+{
+  "id": "HFB-507",
+  "date_utc": "2026-05-14",
+  "title": "Promote small D1S icou=-4 final residency chain under the HFB336 resident path",
+  "scope": {
+    "force": "D1S",
+    "case_class": "small n00<=12 even-even zero-temperature Coulomb-Gaussian icou=-4",
+    "default_gate": "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+    "not_promoted": [
+      "strict row equality",
+      "HFB-108 publication campaign",
+      "small no-Coulomb row-tail repair",
+      "non-D1S force-family residency",
+      "blocking, finite-temperature, projection, WEL/READ residency"
+    ]
+  },
+  "source_changes": [
+    "Factored the small final-canonical no-Coulomb/icou=2/icou=-4 metadata and packet predicates into named logical chains in hfbdiag so the icou=-4 HFB336 resident path can use the already validated compact final packet without requiring unrelated no-Coulomb HFB477/HFB480/HFB482/HFB483/HFB484/HFB487 switches.",
+    "Allowed the final no-mixing brin device-to-device handoff for D1S icou=-4 when HFB336 resident ownership is active, n00<=12, Coulomb-Gaussian is active, and canonical wavefunction output is not requested.",
+    "Made final J observable evaluation use the rk/ak source automatically for the same HFB336 D1S icou=-4 resident envelope so final reporting does not depend on stale host QP vectors."
+  ],
+  "physics_interpretation": {
+    "brin_seed_trace": "HFB350 idx=1659 CPU/GPU pre-HFBDIAG brin differences from iterations 24-38 were at most 5.767e-10, so the current evidence does not support previous-brin seed as the dominant divergence source.",
+    "correctness_boundary": "Final observables/components are unchanged within the existing tolerance, but strict printed-row tail behavior remains rejected. This is a transfer/residency cleanup on an already final-observable-clean path, not a trajectory repair.",
+    "residency_boundary": "The hot repeated final QP-vector publication and final gamdel brout D2H are removed for the HFB336 icou=-4 resident final path. The remaining strict-row blocker is upstream fixed-point residual/finite-range trajectory ownership."
+  },
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "status": "pass"
+      },
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "status": "pass",
+        "tests": 80,
+        "elapsed_seconds": 1.213
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'WALL_SECONDS=%e MAXRSS_KB=%M' make -C code/src gpu",
+      "status": "pass",
+      "wall_seconds": 70.98,
+      "maxrss_kb": 565004
+    },
+    "focused_gpu_run": {
+      "command": "/usr/bin/time -f 'WALL_SECONDS=%e MAXRSS_KB=%M' python3 tools/gpu_serial_run.py --name hfb507-cr50-icoum4-default-final-chain -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb506_cr50_icoum4_idx1659_brin_cpu_24_38_20260514/cpu-gogny --output-root audit_runs/hfb507_cr50_icoum4_default_final_chain_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "status": "pass",
+      "solver": "ended_without_errors",
+      "elapsed_seconds": 15.2,
+      "wall_seconds": 18.20,
+      "maxrss_kb": 366016,
+      "energy": -441.183151,
+      "rows": "42/45",
+      "row_status": 1,
+      "gpu_usage": "sustained",
+      "h2d_mib": 0.005,
+      "d2h_mib": 0.063
+    },
+    "final_observable_compare": {
+      "command": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb506_cr50_icoum4_idx1659_brin_cpu_24_38_20260514/cpu-gogny/cr50_d1s_n08_icou_m4/thoout.dat --run gpu=audit_runs/hfb507_cr50_icoum4_default_final_chain_gpu_20260514/gpu-audit/cr50_d1s_n08_icou_m4/thoout.dat",
+      "overall_max_abs_diff_vs_cpu": 1.0e-6,
+      "total_energy_cpu": -441.183151,
+      "total_energy_gpu": -441.183151
+    }
+  },
+  "transfer_delta": {
+    "control_hfb506": {
+      "run": "audit_runs/hfb506_cr50_icoum4_idx1659_brin_gpu_24_38_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "d2h_mib": 0.948,
+      "top_d2h": [
+        "hfbdiag.qp_vu_eval: 391 calls, 0.907 MiB",
+        "gamdel.brout_no_mixing: 1 call, 0.041 MiB"
+      ]
+    },
+    "hfb507": {
+      "run": "audit_runs/hfb507_cr50_icoum4_default_final_chain_gpu_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "d2h_mib": 0.063,
+      "top_d2h": [
+        "hfbdiag.small_final_packet_bulk: 2 calls, 0.062 MiB",
+        "hfbdiag.qp_vu_eval: 8 tiny calls, 0.000 MiB"
+      ],
+      "removed_hot_labels": [
+        "gamdel.brout_no_mixing",
+        "large repeated hfbdiag.qp_vu_eval final publication"
+      ],
+      "d2h_reduction_factor": 15.0
+    }
+  },
+  "timing_profile": {
+    "rows": 41,
+    "sum_seconds": {
+      "total": 12.821,
+      "hfbdiag": 9.290,
+      "expect": 1.029,
+      "field": 0.028,
+      "gamdel": 2.350
+    },
+    "max_seconds": {
+      "total": 0.753,
+      "hfbdiag": 0.642,
+      "expect": 0.032,
+      "field": 0.006,
+      "gamdel": 0.421
+    }
+  },
+  "next_steps": [
+    "Do not mark HFB-108 ready from HFB-507; strict row mismatch remains.",
+    "Continue HFB-348/HFB-499 source localization at the post-Gogny finite-range/Coulomb-Gaussian handoff and residual transaction around dynamic idx=1659.",
+    "Apply the same named-chain style when promoting future final-packet residency gates so force/path ownership remains auditable.",
+    "Run a broader icou=-4 repeat only after the upstream row-tail source has a non-substitution repair candidate."
+  ]
+}

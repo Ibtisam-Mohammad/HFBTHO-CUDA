@@ -315,9 +315,9 @@
       "note": "Default-off selected-lane scalar extension of HFB-491 stage telemetry for icou=-4 residual producer localization; copies only configured scalar points and is not promotion evidence."
     },
     {
-      "pattern": "^HFBTHO_HFB505_LOCAL_PACK_SOURCE_TRACE$",
+      "pattern": "^HFBTHO_HFB505_LOCAL_PACK_SOURCE(_TRACE|_EXTRA_IDX)$",
       "status": "audit-telemetry",
-      "note": "Default-off local-pack selected-lane source reconstruction attached to HFB-494 points; reports brout/brin scalars, local fields, finite-range/Coulomb-Gaussian slots, and rk/ak source checksums for producer localization only."
+      "note": "Default-off local-pack selected-lane source reconstruction attached to HFB-494 points, with one optional explicit packed lane for dynamic post-Gogny source localization; reports brout/brin scalars, local fields, finite-range/Coulomb-Gaussian slots, and rk/ak source checksums for producer localization only."
     },
     {
       "pattern": "^HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE(_START|_END|_EXTRA_IDX)?$",
