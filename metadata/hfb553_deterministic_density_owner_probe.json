@@ -1,0 +1,132 @@
+{
+  "issue": "HFB-553",
+  "title": "Classify deterministic density ownership for Cr50 D1S icou=-4 full-device blocker",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "5231223b2498b015976d0ca1087a3996697f8af6",
+  "classification": "default-off GPU-resident localization probe; not promotion evidence",
+  "production_path_changed": false,
+  "source_changes": [
+    "Added HFBTHO_HFB553_DETERMINISTIC_DENSIT as a validation-opt-in environment switch.",
+    "Refactored the CUDA density body into a reusable device accumulator while preserving the default k_densit_pair launch.",
+    "Added k_densit_pair_deterministic_owner, a one-owner mesh/species GPU kernel that sums basis blocks and quasiparticle states in fixed order without cross-block atomics.",
+    "Registered the switch in tools/gogny_solver_env_policy.json and added policy regression coverage."
+  ],
+  "physics_rationale": {
+    "hypothesis": "The Cr50 D1S icou=-4 near-threshold row-tail mismatch might be seeded by non-CPU-order density accumulation, because the normal GPU density pair launch has multiple CUDA blocks atomically adding the same mesh/species density cells.",
+    "test": "Keep all density work on the GPU, but serialize ownership per mesh/species and basis block under an explicit default-off switch. Do not relax row policy and do not introduce a CPU density fallback.",
+    "result": "The deterministic density path is solver-clean and low-transfer, but it does not improve strict rows. The blocker remains near_threshold_tail at 41/45. Combining deterministic density with deterministic Gogny phase1 and phase2 also remains near_threshold_tail and worsens elapsed time and row count to 50/45."
+  },
+  "validation": {
+    "diff_check": {
+      "command": "git diff --check",
+      "status": "OK"
+    },
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "tests": 97,
+      "status": "OK"
+    },
+    "gpu_build": {
+      "command": "make -C code/src gpu",
+      "wall_seconds": 70.92,
+      "maxrss_kb": 569648,
+      "status": "OK",
+      "known_warning": "hfbtho_gpu_kernels.cu(1609): variable iz_abdc was declared but never referenced"
+    }
+  },
+  "runs": [
+    {
+      "name": "default guard after density refactor",
+      "root": "audit_runs/hfb553_cr50_icoum4_default_guard_probe_20260514",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "env": {
+        "HFBTHO_HFB314_TIMING_PROFILE": "1",
+        "HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER": "1",
+        "HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER": "1"
+      },
+      "elapsed_sec": 11.4,
+      "wall_seconds": 14.06,
+      "energy": -441.183150,
+      "reference_energy": -441.183151,
+      "energy_diff": 9.99999997475e-7,
+      "rows": "41/45",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "gpu_max_mem_mib": 3335,
+      "h2d_mib": 0.045,
+      "d2h_mib": 0.227,
+      "top_profile": [
+        "hfb314_iter_total_wall:9.827s/40x",
+        "hfb314_hfbdiag_solve_device:8.274168s/618x",
+        "hfb314_hfbdiag_host_submit:5.373362s/618x"
+      ]
+    },
+    {
+      "name": "deterministic density owner",
+      "root": "audit_runs/hfb553_cr50_icoum4_det_densit_full_device_probe_20260514",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "env": {
+        "HFBTHO_HFB314_TIMING_PROFILE": "1",
+        "HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER": "1",
+        "HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER": "1",
+        "HFBTHO_HFB553_DETERMINISTIC_DENSIT": "1"
+      },
+      "elapsed_sec": 13.4,
+      "wall_seconds": 13.14,
+      "energy": -441.183150,
+      "reference_energy": -441.183151,
+      "energy_diff": 9.99999997475e-7,
+      "rows": "41/45",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "gpu_max_mem_mib": 3335,
+      "h2d_mib": 0.045,
+      "d2h_mib": 0.227,
+      "top_profile": [
+        "hfb314_iter_total_wall:11.013s/40x",
+        "hfb314_hfbdiag_solve_device:8.381798s/623x",
+        "hfb314_expect_driver_wall:2.406s/40x"
+      ]
+    },
+    {
+      "name": "deterministic density plus deterministic Gogny phase1 and phase2",
+      "root": "audit_runs/hfb553_cr50_icoum4_all_det_producer_probe_20260514",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "env": {
+        "HFBTHO_HFB314_TIMING_PROFILE": "1",
+        "HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER": "1",
+        "HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER": "1",
+        "HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2": "1",
+        "HFBTHO_HFB512_DETERMINISTIC_GOGNY_PHASE1": "1",
+        "HFBTHO_HFB553_DETERMINISTIC_DENSIT": "1"
+      },
+      "elapsed_sec": 17.8,
+      "wall_seconds": 18.21,
+      "energy": -441.183150,
+      "reference_energy": -441.183151,
+      "energy_diff": 9.99999997475e-7,
+      "rows": "50/45",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "gpu_max_mem_mib": 3335,
+      "h2d_mib": 0.045,
+      "d2h_mib": 0.230,
+      "top_profile": [
+        "hfb314_iter_total_wall:16.121s/49x",
+        "hfb314_hfbdiag_solve_device:9.790175s/743x",
+        "hfb314_gamdel_driver_wall:4.374s/49x"
+      ]
+    }
+  ],
+  "conclusion": {
+    "accepted_as_default": false,
+    "density_atomic_ordering_owner": "rejected as the primary Cr50 D1S icou=-4 publication blocker",
+    "finite_range_atomic_ordering_owner": "still rejected when combined with deterministic density; the all-deterministic producer run is slower and not row-clean",
+    "remaining_blocker": "Near-floor fixed-point trajectory/source-authority mismatch in the HFB312 full-device field/expect path, with HFBdiag host-submit still the dominant performance cost.",
+    "next_step": "Do not retry density or Gogny phase atomic-order fixes for this blocker. Next source-level work should target a coherent fixed-point transaction owner around HFBdiag -> rk/ak -> density/field/expect -> brout, or a bounded HFBdiag orchestration speedup that does not alter row physics."
+  }
+}

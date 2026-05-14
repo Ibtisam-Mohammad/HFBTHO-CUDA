@@ -230,6 +230,11 @@
       "note": "Default-off GPU-resident deterministic phase1 Zrho producer probe that replaces phase1 atomic accumulation with one-owner fixed-order summation for same-GPU repeat-determinism localization; not promotion evidence by itself."
     },
     {
+      "pattern": "^HFBTHO_HFB553_DETERMINISTIC_DENSIT$",
+      "status": "validation-opt-in",
+      "note": "Default-off GPU-resident deterministic density producer probe that replaces cross-block density atomics with one-owner fixed-order mesh/species summation for Cr50 D1S icou=-4 row-tail localization; not promotion evidence by itself."
+    },
+    {
       "pattern": "^HFBTHO_HFB345_GOGNY_INPUT_TRACE(_START|_END|_IDX)?$",
       "status": "audit-telemetry",
       "note": "Default-off generic Gogny gamdel input fingerprint trace for rk/ak, density, and host/device mirror localization; not promotion evidence."

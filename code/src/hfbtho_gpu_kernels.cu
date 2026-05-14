@@ -2575,6 +2575,8 @@ static int hfb342_phase2_deterministic_env_initialized = 0;
 static int hfb342_phase2_deterministic_env_enabled = 0;
 static int hfb512_phase1_deterministic_env_initialized = 0;
 static int hfb512_phase1_deterministic_env_enabled = 0;
+static int hfb553_densit_deterministic_env_initialized = 0;
+static int hfb553_densit_deterministic_env_enabled = 0;
 static int hfb377_phase2_shadow_env_initialized = 0;
 static int hfb377_phase2_shadow_env_enabled = 0;
 static int hfb377_phase2_shadow_start = 37;
@@ -2650,6 +2652,15 @@ static int hfb512_phase1_deterministic_enabled() {
         hfb512_phase1_deterministic_env_initialized = 1;
     }
     return hfb512_phase1_deterministic_env_enabled;
+}
+
+static int hfb553_densit_deterministic_enabled() {
+    if (!hfb553_densit_deterministic_env_initialized) {
+        const char* env = getenv("HFBTHO_HFB553_DETERMINISTIC_DENSIT");
+        hfb553_densit_deterministic_env_enabled = (env != NULL && env[0] != '\0' && env[0] != '0');
+        hfb553_densit_deterministic_env_initialized = 1;
+    }
+    return hfb553_densit_deterministic_env_enabled;
 }
 
 static int hfb343_parse_int_env(const char* name, int default_value) {
@@ -6882,8 +6893,39 @@ void gpu_dsyevd(int n, double* d_A, double* d_W, int* info) {
 // ----------------------------------------------------------------------
 // DENSIT KERNEL PORT
 // ----------------------------------------------------------------------
-__device__ void densit_accumulate_body(
-    int ihil, int ib_idx, int tid,
+struct DensitAccum {
+    double aka;
+    double ro;
+    double dj;
+    double tau;
+    double dro;
+    double srfi;
+    double sfir;
+    double sfiz;
+    double szfi;
+    double nablar;
+    double nablaz;
+};
+
+__device__ inline DensitAccum densit_zero_accum()
+{
+    DensitAccum out;
+    out.aka = 0.0;
+    out.ro = 0.0;
+    out.dj = 0.0;
+    out.tau = 0.0;
+    out.dro = 0.0;
+    out.srfi = 0.0;
+    out.sfir = 0.0;
+    out.sfiz = 0.0;
+    out.szfi = 0.0;
+    out.nablar = 0.0;
+    out.nablaz = 0.0;
+    return out;
+}
+
+__device__ DensitAccum densit_compute_body(
+    int ihil, int ib_idx, int tid, int k_stride,
     int nghl, int nb, int n_states,
     double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
     double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
@@ -6896,7 +6938,8 @@ __device__ void densit_accumulate_body(
     int rv_max, int offset,
     int qhla_stride // New argument
 ) {
-    if (ihil >= nghl || ib_idx >= nb) return;
+    DensitAccum out = densit_zero_accum();
+    if (ihil >= nghl || ib_idx >= nb) return out;
     
     // 1. Setup Block Constants
     int ib = ib_idx + 1;
@@ -6934,7 +6977,7 @@ __device__ void densit_accumulate_body(
     }
     
     // Safety check for imen
-    if (imen <= 0) return;
+    if (imen <= 0) return out;
 
     
     // Accumulators for Densities (Scalar Reduction Targets)
@@ -6953,7 +6996,7 @@ __device__ void densit_accumulate_body(
 // [RESET] Clean working version without complex accumulation refactoring
 // Loop over K states handled by this thread
     // Loop over K states handled by this thread
-    for (int K_local = tid; K_local < imen; K_local += blockDim.x) {
+    for (int K_local = tid; K_local < imen; K_local += k_stride) {
         int K_global = k1 + K_local; // 1-based index into Kpwi
         int kpwi_val = d_kpwi[K_global - 1]; // 0-based offset
         
@@ -7152,22 +7195,54 @@ __device__ void densit_accumulate_body(
         
     }
 
-    // Accumulate to Global Memory
+    out.aka = my_takaihil;
+    out.ro = my_troihil;
+    out.dj = my_tdjihil;
+    out.tau = my_ttauihil;
+    out.dro = my_tdroihil;
+    out.srfi = my_tsrfiihil;
+    out.sfir = my_tsfirihil;
+    out.sfiz = my_tsfizihil;
+    out.szfi = my_tszfiihil;
+    out.nablar = my_tnablarihil;
+    out.nablaz = my_tnablazihil;
+    return out;
+}
 
+__device__ void densit_accumulate_body(
+    int ihil, int ib_idx, int tid,
+    int nghl, int nb, int n_states,
+    double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+    double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+    double* d_RVqp, double* d_RUqp,
+    double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
+    int* d_ka, int* d_kd, int* d_kpwi, int* d_blocked_k0, double* d_fn_T, double* d_fp_T,
+    int switch_temp, double* d_y_opt, int it, int is_proton, int parity,
+    int* d_id, int* d_ia, int* d_ns,
+    int rv_max, int offset,
+    int qhla_stride)
+{
+    DensitAccum acc = densit_compute_body(
+        ihil, ib_idx, tid, blockDim.x,
+        nghl, nb, n_states,
+        d_ro, d_tau, d_dro, d_dj, d_aka,
+        d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+        d_RVqp, d_RUqp, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
+        d_ka, d_kd, d_kpwi, d_blocked_k0, d_fn_T, d_fp_T,
+        switch_temp, d_y_opt, it, is_proton, parity,
+        d_id, d_ia, d_ns, rv_max, offset, qhla_stride);
 
-    // Accumulate to Global Memory (with offset)
-    atomicAdd(&d_ro[ihil + offset], my_troihil);
-    atomicAdd(&d_tau[ihil + offset], my_ttauihil);
-    atomicAdd(&d_dro[ihil + offset], my_tdroihil);
-    atomicAdd(&d_dj[ihil + offset], my_tdjihil);
-    atomicAdd(&d_aka[ihil + offset], my_takaihil);
-    atomicAdd(&d_nablar[ihil + offset], my_tnablarihil);
-    atomicAdd(&d_nablaz[ihil + offset], my_tnablazihil);
-    atomicAdd(&d_szfi[ihil + offset], my_tszfiihil);
-    atomicAdd(&d_sfiz[ihil + offset], my_tsfizihil);
-    
-    atomicAdd(&d_sfir[ihil + offset], my_tsfirihil);
-    atomicAdd(&d_srfi[ihil + offset], my_tsrfiihil);
+    atomicAdd(&d_ro[ihil + offset], acc.ro);
+    atomicAdd(&d_tau[ihil + offset], acc.tau);
+    atomicAdd(&d_dro[ihil + offset], acc.dro);
+    atomicAdd(&d_dj[ihil + offset], acc.dj);
+    atomicAdd(&d_aka[ihil + offset], acc.aka);
+    atomicAdd(&d_nablar[ihil + offset], acc.nablar);
+    atomicAdd(&d_nablaz[ihil + offset], acc.nablaz);
+    atomicAdd(&d_szfi[ihil + offset], acc.szfi);
+    atomicAdd(&d_sfiz[ihil + offset], acc.sfiz);
+    atomicAdd(&d_sfir[ihil + offset], acc.sfir);
+    atomicAdd(&d_srfi[ihil + offset], acc.srfi);
 }
 
 __global__ void k_densit(
@@ -7225,6 +7300,72 @@ __global__ void k_densit_pair(
             switch_temp, d_y_opt, 2, 1, parity,
             d_id, d_ia, d_ns, rv_max_p, nghl, qhla_stride);
     }
+}
+
+__global__ void k_densit_pair_deterministic_owner(
+    int nghl, int nb, int n_states_n, int n_states_p,
+    double* d_ro, double* d_tau, double* d_dro, double* d_dj, double* d_aka,
+    double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz, double* d_srfi, double* d_sfir,
+    double* d_RVqp_n, double* d_RUqp_n, double* d_RVqp_p, double* d_RUqp_p,
+    double* d_QHLA, double* d_FI2D, double* d_FI1Z, double* d_FI1R,
+    int* d_ka, int* d_kd, int* d_kpwi_n, int* d_kpwi_p, int* d_blocked_k0,
+    double* d_fn_T, double* d_fp_T, int switch_temp, double* d_y_opt, int parity,
+    int* d_id, int* d_ia, int* d_ns, int rv_max_n, int rv_max_p, int qhla_stride)
+{
+    int ihil = blockIdx.x;
+    int lane = blockIdx.y;
+    if (ihil >= nghl || threadIdx.x != 0) return;
+
+    DensitAccum total = densit_zero_accum();
+    for (int ib_idx = 0; ib_idx < nb; ++ib_idx) {
+        DensitAccum acc;
+        if (lane == 0) {
+            acc = densit_compute_body(
+                ihil, ib_idx, 0, 1,
+                nghl, nb, n_states_n,
+                d_ro, d_tau, d_dro, d_dj, d_aka,
+                d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+                d_RVqp_n, d_RUqp_n, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
+                d_ka, d_kd, d_kpwi_n, d_blocked_k0, d_fn_T, d_fp_T,
+                switch_temp, d_y_opt, 1, 0, parity,
+                d_id, d_ia, d_ns, rv_max_n, 0, qhla_stride);
+        } else {
+            acc = densit_compute_body(
+                ihil, ib_idx, 0, 1,
+                nghl, nb, n_states_p,
+                d_ro, d_tau, d_dro, d_dj, d_aka,
+                d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+                d_RVqp_p, d_RUqp_p, d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
+                d_ka, d_kd, d_kpwi_p, d_blocked_k0, d_fn_T, d_fp_T,
+                switch_temp, d_y_opt, 2, 1, parity,
+                d_id, d_ia, d_ns, rv_max_p, nghl, qhla_stride);
+        }
+        total.aka += acc.aka;
+        total.ro += acc.ro;
+        total.dj += acc.dj;
+        total.tau += acc.tau;
+        total.dro += acc.dro;
+        total.srfi += acc.srfi;
+        total.sfir += acc.sfir;
+        total.sfiz += acc.sfiz;
+        total.szfi += acc.szfi;
+        total.nablar += acc.nablar;
+        total.nablaz += acc.nablaz;
+    }
+
+    int offset = (lane == 0) ? 0 : nghl;
+    int idx = ihil + offset;
+    d_ro[idx] = total.ro;
+    d_tau[idx] = total.tau;
+    d_dro[idx] = total.dro;
+    d_dj[idx] = total.dj;
+    d_aka[idx] = total.aka;
+    d_nablar[idx] = total.nablar;
+    d_nablaz[idx] = total.nablaz;
+    d_szfi[idx] = total.szfi;
+    d_sfiz[idx] = total.sfiz;
+    d_sfir[idx] = total.sfir;
+    d_srfi[idx] = total.srfi;
 }
 
 
@@ -7616,17 +7757,31 @@ void gpu_launch_densit_pair(
 {
     if (nghl <= 0 || nb <= 0 || n_states_n <= 0 || n_states_p <= 0) return;
 
-    dim3 threads(256);
-    dim3 blocks(nghl, nb, 2);
-    k_densit_pair<<<blocks, threads, 0>>>(
-        nghl, nb, n_states_n, n_states_p,
-        d_ro, d_tau, d_dro, d_dj, d_aka,
-        d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
-        d_RVqp_n, d_RUqp_n, d_RVqp_p, d_RUqp_p,
-        d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
-        d_ka, d_kd, d_kpwi_n, d_kpwi_p, d_blocked_k0,
-        d_fn_T, d_fp_T, switch_temp, d_y_opt, parity,
-        d_id, d_ia, d_ns, rv_max_n, rv_max_p, qhla_stride);
+    if (hfb553_densit_deterministic_enabled()) {
+        dim3 threads(1);
+        dim3 blocks(nghl, 2);
+        k_densit_pair_deterministic_owner<<<blocks, threads, 0>>>(
+            nghl, nb, n_states_n, n_states_p,
+            d_ro, d_tau, d_dro, d_dj, d_aka,
+            d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+            d_RVqp_n, d_RUqp_n, d_RVqp_p, d_RUqp_p,
+            d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
+            d_ka, d_kd, d_kpwi_n, d_kpwi_p, d_blocked_k0,
+            d_fn_T, d_fp_T, switch_temp, d_y_opt, parity,
+            d_id, d_ia, d_ns, rv_max_n, rv_max_p, qhla_stride);
+    } else {
+        dim3 threads(256);
+        dim3 blocks(nghl, nb, 2);
+        k_densit_pair<<<blocks, threads, 0>>>(
+            nghl, nb, n_states_n, n_states_p,
+            d_ro, d_tau, d_dro, d_dj, d_aka,
+            d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir,
+            d_RVqp_n, d_RUqp_n, d_RVqp_p, d_RUqp_p,
+            d_QHLA, d_FI2D, d_FI1Z, d_FI1R,
+            d_ka, d_kd, d_kpwi_n, d_kpwi_p, d_blocked_k0,
+            d_fn_T, d_fp_T, switch_temp, d_y_opt, parity,
+            d_id, d_ia, d_ns, rv_max_n, rv_max_p, qhla_stride);
+    }
 
     cudaError_t err = cudaGetLastError();
     if (err != cudaSuccess) {

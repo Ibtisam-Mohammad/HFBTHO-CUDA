@@ -160,6 +160,18 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("k_phase1_zrho<<<", kernels)
         self.assertIn("validation-opt-in", statuses)
 
+    def test_hfb553_density_deterministic_probe_is_default_off_gpu_resident(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB553_DETERMINISTIC_DENSIT")
+        }
+        self.assertIn("HFBTHO_HFB553_DETERMINISTIC_DENSIT", kernels)
+        self.assertIn("hfb553_densit_deterministic_enabled", kernels)
+        self.assertIn("k_densit_pair_deterministic_owner", kernels)
+        self.assertIn("k_densit_pair<<<", kernels)
+        self.assertIn("validation-opt-in", statuses)
+
     def test_hfb345_gogny_input_trace_is_audit_only(self) -> None:
         gogny = (CODE / "hfbtho_gogny.f90").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB345_GOGNY_INPUT_TRACE", gogny)

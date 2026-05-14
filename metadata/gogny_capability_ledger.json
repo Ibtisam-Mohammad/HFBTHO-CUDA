@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-551",
-  "updated_utc": "2026-05-14T22:20:00Z",
+  "latest_issue": "HFB-553",
+  "updated_utc": "2026-05-14T23:05:00Z",
+  "latest_hfb553_evidence": {
+    "metadata": "metadata/hfb553_deterministic_density_owner_probe.json",
+    "classification": "HFB-553 adds a default-off GPU-resident deterministic density owner probe and rejects density/Gogny atomic ordering as the primary Cr50 D1S icou=-4 full-device row-tail blocker.",
+    "summary": "HFB-553 introduces HFBTHO_HFB553_DETERMINISTIC_DENSIT as validation-opt-in, refactors the CUDA density body into a reusable device accumulator, and adds k_densit_pair_deterministic_owner so one GPU owner per mesh/species sums basis blocks and quasiparticle states in fixed order without cross-block density atomics. Default behavior is guarded: the post-refactor default HFB311+HFB312 Cr50 D1S icou=-4 probe remains solver-clean, sustained, final-energy clean to the known 1e-6 printed tail, low-transfer at H2D/D2H 0.045/0.227 MiB, and row-rejected at 41/45. Enabling deterministic density also remains 41/45 and is slower. Enabling deterministic density together with deterministic Gogny phase1 and phase2 remains near-threshold rejected at 50/45 and is slower. Policy tests pass 97 tests, git diff --check passes, and GPU build passes in 70.92 s with the known CUDA unused-variable warning. This is source-level localization progress only: do not retry density or finite-range atomic-ordering fixes for this blocker without new trace evidence; the next repair target is coherent fixed-point transaction/source authority around HFBdiag, resident rk/ak, density/field/expect, and brout."
+  },
   "latest_hfb551_evidence": {
     "metadata": "metadata/hfb551_icoum4_full_device_density_probe.json",
     "classification": "HFB-551 makes the default-off HFB311+HFB312 D1S icou=-4 full-device probe actually run without repeated hot-loop density D2H, but keeps it rejected for publication because strict rows remain 41/45.",
