@@ -48,14 +48,13 @@ Current audit result:
 Engineering percentages below are planning estimates only. They should never be
 used as publication-readiness claims.
 
-Current update: HFB-516 changes the HFBdiag CUDA batch default from 4 streams
-to 8 streams, preserving explicit env overrides. On the guarded Cr50 D1S
-`icou=-4` resident profile this kept transfers at `H2D/D2H=0.005/0.063 MiB`
-and reduced HFBdiag driver cost from about `0.223 s/iter` to `0.179 s/iter`.
-HFB-515 also sampled density/field/local-pack boundaries at iteration 1: the
-sampled field and local-pack fingerprints were repeat-identical, with only
-tiny `dro` sum differences near `1e-17`. This improves performance and
-localization, but it is not HFB-108 promotion evidence.
+Current update: HFB-517 promotes stream8 queue-balanced HFBdiag dispatch inside
+the already branch-limited large-D1S stable-core planner. Current-source Zr100
+and Sn120 large-D1S validations remain CPU-row clean (`46/46` and `94/94`),
+sustained, and low-transfer (`D2H=0.244 MiB` and `0.203 MiB`). HFB-516 also
+changed the HFBdiag CUDA batch default from 4 streams to 8 streams, preserving
+explicit env overrides. These are performance/residency improvements, not
+HFB-108 all-Gogny promotion evidence.
 
 ## Source Of Truth
 
@@ -104,7 +103,7 @@ A case or capability is promoted only when all items are true:
 | ID | Capability / path | Current state | Planning progress | Current evidence | Next move |
 |---|---|---|---:|---|---|
 | C0 | Validation, telemetry, reference governance | Stable | 95% | Truth-set runner, references, env policy, promotion gate, publication audit. | Keep tests green and update references only with current-source evidence. |
-| C1 | Large even-even D1S no-Coulomb | Promoted with branch limits | 80% | `zr100_n20_gogny_nocoul` and `sn120_n20_gogny_data` are publication-ready; speedup is real and sustained. | Treat as the stable resident baseline; optimize only after correctness blockers. |
+| C1 | Large even-even D1S no-Coulomb | Promoted with branch limits | 82% | `zr100_n20_gogny_nocoul` and `sn120_n20_gogny_data` are publication-ready; HFB-517 moves stable-core planning to stream8 queue-balanced HFBdiag dispatch with strict CPU-row clean current-source validation on both cases. | Use as the stable resident baseline; next verify planner-run campaign parity and avoid broadening scope until small-D1S blockers are repaired. |
 | C2 | Small even-even D1S no-Coulomb | Blocked | 45% | HFB-108/HFB-117/HFB-127/HFB-242 classify near-floor fixed-point row-tail drift and repeated density D2H. | Do not add local CPU substitutions; solve or formally exclude the full fixed-point transaction boundary. |
 | C3 | Positive Coulomb substitution `icou=2` | Promoted with branch limits | 76% | Cr50, Ca48, and Ni56 D1S `icou=2` are publication-ready. HFB-501 extends the final-canonical packet path to the guarded `icou=2` chain for non-vanishing pairing. HFB-502 adds the weak-pairing-safe vanishing canonical packet for Ca48/Ni56, reducing their D2H from `0.159 MiB` to `0.095 MiB`. HFB-503 widens that scalar-only packet to `nd=1,2` final tiny blocks. HFB-504 routes the remaining weak-pairing final canonical norm-improvement pass through scalar metadata, dropping Ca48/Ni56 D2H to `0.016 MiB` and removing `hfbdiag.qp_vu_eval` from their transfer summaries. | Preserve default path; remaining C3 work is smaller final-reporting residue and broader Coulomb-branch generalization, not weak-pairing QP-column ownership. |
 | C4 | Positive Coulomb substitution `icou=1` | Blocked | 35% | HFB-284 localizes blocker to near-floor deterministic fixed-point reproducibility, not gross Coulomb/finite-range physics. | Revisit after the residual/Broyden/stop transaction owner is coherent. |
@@ -116,7 +115,7 @@ A case or capability is promoted only when all items are true:
 | C10 | Constraints, neck, fission, projection, THO | Baseline/fallback | 20% | References and fallback boundaries exist; collective/final/projection paths are not resident. | Defer until the core even-even fixed-point loop is publication clean. |
 | C11 | Restart, WEL, READ rehydration | Fallback/debug | 20% | Restart/WEL evidence is seed-sensitive; traces exist but device rehydration is not authoritative. | Treat saved state as a separate serialization problem after C5/C2. |
 | C12 | Final observables/reporting | Partial | 55% | Many GPU expectation reductions exist; one-shot final CPU reporting boundaries are classified. | Keep one-shot boundaries documented; do not let them mask hot-loop ownership. |
-| C13 | Performance and burst elimination | Partial | 72% | Large cases show sustained speedup; smaller/fallback paths show bursts from CPU orchestration and HFBdiag/Broyden boundaries. HFB-500 removes unnecessary atomics from the finite-range Gogny GPU pack because each triangular lane is single-owner. HFB-501 removes paired Cr50 `icou=2` final QP publication traffic under a pairing-safe guard. HFB-502/HFB-503/HFB-504 reduce weak-pairing Ca48/Ni56 final-publication traffic using the vanishing-pairing packet plus scalar norm metadata; weak-pairing D2H is now `0.016 MiB`. HFB-507 removes the repeated final QP-vector publication and final `gamdel.brout_no_mixing` D2H for the HFB336 small `icou=-4` resident path. HFB-508 removes the hidden small-D1S `rk/ak` host shadow takeover in the guarded HFB336 `icou=-4` path and avoids the `22.8 MiB` QP-column D2H fallback seen when takeover was disabled without metadata ownership. HFB-516 raises default HFBdiag batching to 8 streams, improving Cr50 `icou=-4` HFBdiag driver cost from about `0.223 s/iter` to `0.179 s/iter` without increasing hot-loop transfer volume. | Broader campaign-check the new stream default, then attack remaining HFBdiag host-submit/kernel-batching cost. |
+| C13 | Performance and burst elimination | Partial | 74% | Large cases show sustained speedup; smaller/fallback paths show bursts from CPU orchestration and HFBdiag/Broyden boundaries. HFB-500 removes unnecessary atomics from the finite-range Gogny GPU pack because each triangular lane is single-owner. HFB-501 removes paired Cr50 `icou=2` final QP publication traffic under a pairing-safe guard. HFB-502/HFB-503/HFB-504 reduce weak-pairing Ca48/Ni56 final-publication traffic using the vanishing-pairing packet plus scalar norm metadata; weak-pairing D2H is now `0.016 MiB`. HFB-507 removes the repeated final QP-vector publication and final `gamdel.brout_no_mixing` D2H for the HFB336 small `icou=-4` resident path. HFB-508 removes the hidden small-D1S `rk/ak` host shadow takeover in the guarded HFB336 `icou=-4` path and avoids the `22.8 MiB` QP-column D2H fallback seen when takeover was disabled without metadata ownership. HFB-516 raises default HFBdiag batching to 8 streams, improving Cr50 `icou=-4` HFBdiag driver cost from about `0.223 s/iter` to `0.179 s/iter` without increasing hot-loop transfer volume. HFB-517 moves large-D1S stable-core planning to stream8 queue-balanced dispatch with Zr100/Sn120 strict-row validation and no transfer regression. | Rerun planner-driven large campaign parity, then attack remaining HFBdiag host-submit/kernel-batching and finite-range phase-2 queue occupancy cost. |
 | C14 | HFB-108 all-Gogny publication campaign | Blocked | 12.5% | Publication audit is false: `5/40` ready. | Complete C2-C11 in priority order, then run the final campaign. |
 
 ## Active Critical Path

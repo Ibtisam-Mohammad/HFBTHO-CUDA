@@ -120,12 +120,18 @@ STREAM4_BALANCED_ENV = (
     ("HFBTHO_HFBDIAG_BATCH_QUEUE_ALL", "1"),
     ("HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE", "1"),
 )
+STREAM8_ENV = (("HFBTHO_HFBDIAG_BATCH_STREAMS", "8"),)
+STREAM8_BALANCED_ENV = (
+    ("HFBTHO_HFBDIAG_BATCH_STREAMS", "8"),
+    ("HFBTHO_HFBDIAG_BATCH_QUEUE_ALL", "1"),
+    ("HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE", "1"),
+)
 LARGE_D1S_PROMOTED_ENV = (
     ("HFBTHO_GOGNY_LARGE_GPU_FIELD", "1"),
     ("HFBTHO_GOGNY_LARGE_GPU_FIELD_PROMOTED", "1"),
     ("HFBTHO_GOGNY_LARGE_FINAL_EXPECT", "1"),
     ("HFBTHO_GOGNY_LARGE_MIRROR_NONE_PROMOTED", "1"),
-) + STREAM4_BALANCED_ENV
+) + STREAM8_BALANCED_ENV
 # HFB-423 promotes the guarded small-D1S icou=2 chain to source defaults.
 # Campaign planning must not re-enable it through profile env, otherwise
 # default-behavior evidence can be accidentally masked by launch-time switches.
@@ -862,7 +868,7 @@ def resolve_campaign_plan(
                 extra_env=append_env_unique(case.extra_env, LARGE_D1S_PROMOTED_ENV),
                 compare_rows=compare_rows,
                 profile=profile,
-                note="branch-limited promoted large-D1S stream4 field/final-expect/mirror-none GPU path",
+                note="branch-limited promoted large-D1S stream8 field/final-expect/mirror-none GPU path",
                 capability_class=capability_class,
                 support_tier=support_tier,
                 fallback_expected=fallback_expected,

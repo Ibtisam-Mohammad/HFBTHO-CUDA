@@ -57,7 +57,7 @@
     {
       "pattern": "^HFBTHO_(HFBDIAG_BATCH_(STREAMS|QUEUE_ALL|QUEUE_BALANCE)|GOGNY_LARGE_(GPU_FIELD_PROMOTED|MIRROR_NONE_PROMOTED))$",
       "status": "promoted-large-limited",
-      "note": "HFB-309 large-D1S branch-limited promoted controls; central planner restricts them to the validated large even-even no-Coulomb envelope."
+      "note": "HFB-517 large-D1S branch-limited promoted controls; central planner restricts stream8 queue-balanced dispatch to the validated large even-even no-Coulomb envelope."
     },
     {
       "pattern": "^HFBTHO_(HFBDIAG_SKIP_ZERO_MATRIX|HFBDIAG_BATCH_QUEUE_HEAVY_FIRST|HFBDIAG_BATCH_GLOBAL_BUILD|LAST_BOUND_DEVICE_SELECT|LAST_BOUND_DEVICE_NTH)$",

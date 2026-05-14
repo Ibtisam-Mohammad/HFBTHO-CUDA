@@ -1,0 +1,174 @@
+{
+  "issue": "HFB-517",
+  "title": "Promote stream8 queue-balanced HFBdiag dispatch in the large-D1S stable-core planner",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "2e02736b4247f89a312603b8d5db7783c661f22e",
+  "classification": "planner-level performance/residency promotion for the already branch-limited large-D1S envelope",
+  "source_changes": [
+    {
+      "path": "tools/gogny_truth_set.py",
+      "change": "Add STREAM8_ENV and STREAM8_BALANCED_ENV; switch LARGE_D1S_PROMOTED_ENV from stream4-balanced to stream8-balanced dispatch."
+    },
+    {
+      "path": "tools/test_gogny_planner_profiles.py",
+      "change": "Add a stable-core planner regression proving promoted large-D1S cases receive stream8 queue-balanced HFBdiag dispatch, while stream4 comparison profiles remain explicit candidates."
+    },
+    {
+      "path": "tools/gogny_env_switch_registry.json",
+      "change": "Update HFBTHO_HFBDIAG_BATCH_STREAMS governance to record the HFB-517 stream8 large-D1S stable-core envelope."
+    },
+    {
+      "path": "tools/gogny_support_matrix.json",
+      "change": "Document promoted stream8 queue-balanced large-D1S planning under the stable-core profile."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "change": "Update promoted-large-limited policy text to match the HFB-517 stream8 queue-balanced envelope."
+    }
+  ],
+  "build": {
+    "command": "make -C code/src gpu",
+    "wall_seconds": 79.4,
+    "maxrss_kb": 568376,
+    "status": "OK",
+    "warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "runtime_evidence": [
+    {
+      "name": "Zr100 current-source stream4 performance-only baseline",
+      "root": "audit_runs/hfb517_zr100_large_stream4_current_20260514",
+      "case": "zr100_n20_gogny_nocoul",
+      "mode": "gpu-large-device-expect-audit",
+      "elapsed_sec": 214.2,
+      "wall_sec": 204.24,
+      "maxrss_kb": 1004012,
+      "solver_status": "ended_without_errors",
+      "energy": -1096.280225,
+      "rows": "46/0",
+      "rows_physics_diff_status": "no_reference",
+      "reference_caveat": "The reference root was accidentally passed as ../audit_runs/..., so this run is performance-only and is not correctness evidence. The generated directory was later removed to free disk space after summary capture.",
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 87.7,
+      "gpu_max_util_pct": 100,
+      "gpu_mem_min_max_mib": "3320/5656",
+      "transfer_h2d_mib": 0.03,
+      "transfer_d2h_mib": 0.244,
+      "hfbdiag_driver_sec": 46.541,
+      "hfbdiag_driver_iterations": 45,
+      "hfbdiag_driver_sec_per_iteration": 1.034244,
+      "gamdel_driver_sec": 133.71,
+      "gogny_device_path_sec": 115.715306
+    },
+    {
+      "name": "Zr100 current-source stream8 promoted-envelope validation",
+      "root": "audit_runs/hfb517_zr100_large_stream8_current_20260514",
+      "case": "zr100_n20_gogny_nocoul",
+      "mode": "gpu-large-device-expect-audit",
+      "reference_root": "audit_runs/hfb245_zr100_cpu_20260506/cpu-gogny",
+      "elapsed_sec": 206.9,
+      "wall_sec": 197.66,
+      "maxrss_kb": 1005568,
+      "solver_status": "ended_without_errors",
+      "current_energy": -1096.280225,
+      "reference_energy": -1096.280224,
+      "energy_diff": -9.99999883788e-07,
+      "rows": "46/46",
+      "rows_physics_diff_status": "0",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 94.6,
+      "gpu_mean_util_pct": 86.8,
+      "gpu_max_util_pct": 100,
+      "gpu_mem_min_max_mib": "3216/5541",
+      "gpu_mem_delta_mib": 2325,
+      "transfer_h2d_mib": 0.03,
+      "transfer_d2h_mib": 0.244,
+      "top_transfer": "D2H:hfbdiag.final_canonical_packet:0.2MiB/76x",
+      "hfbdiag_driver_sec": 43.752,
+      "hfbdiag_driver_iterations": 45,
+      "hfbdiag_driver_sec_per_iteration": 0.972267,
+      "gamdel_driver_sec": 129.461,
+      "gogny_device_path_sec": 112.076828,
+      "finding": "Stream8 preserved strict CPU row agreement and final observables, kept the same small transfer envelope, and modestly improved wall time relative to the stream4 performance-only baseline."
+    },
+    {
+      "name": "Sn120 current-source stream8 promoted-envelope validation",
+      "root": "audit_runs/hfb517_sn120_large_stream8_current_20260514",
+      "case": "sn120_n20_gogny_data",
+      "mode": "gpu-large-device-expect-audit",
+      "reference_root": "audit_runs/hfb245_sn120_cpu_20260506/cpu-gogny",
+      "elapsed_sec": 379.1,
+      "wall_sec": 356.71,
+      "maxrss_kb": 874276,
+      "solver_status": "ended_without_errors",
+      "current_energy": -1385.166935,
+      "reference_energy": -1385.166933,
+      "energy_diff": -1.99999999495e-06,
+      "rows": "94/94",
+      "rows_physics_diff_status": "0",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 96.8,
+      "gpu_mean_util_pct": 92.3,
+      "gpu_max_util_pct": 100,
+      "gpu_mem_min_max_mib": "3216/5673",
+      "gpu_mem_delta_mib": 2457,
+      "transfer_h2d_mib": 0.03,
+      "transfer_d2h_mib": 0.203,
+      "top_transfer": "D2H:hfbdiag.final_canonical_packet:0.2MiB/74x",
+      "hfbdiag_driver_sec": 62.43,
+      "hfbdiag_driver_iterations": 93,
+      "hfbdiag_driver_sec_per_iteration": 0.67129,
+      "gamdel_driver_sec": 274.581,
+      "gogny_device_path_sec": 238.128755,
+      "finding": "The second promoted large-D1S publication-ready case remains CPU-row clean with stream8 queue-balanced dispatch and sustained GPU utilization."
+    }
+  ],
+  "validation": {
+    "planner_profiles": {
+      "command": "python3 tools/test_gogny_planner_profiles.py",
+      "status": "OK",
+      "tests": 10,
+      "wall_seconds": 1.26,
+      "maxrss_kb": 28524
+    },
+    "default_path_regression": {
+      "command": "python3 tools/test_gogny_default_path_regression.py",
+      "status": "OK",
+      "tests": 9,
+      "wall_seconds": 1.76,
+      "maxrss_kb": 28172
+    },
+    "env_policy": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "OK",
+      "tests": 85,
+      "wall_seconds": 2.65,
+      "maxrss_kb": 25228
+    },
+    "json_files": {
+      "command": "python3 -m json.tool tools/gogny_env_switch_registry.json tools/gogny_support_matrix.json tools/gogny_solver_env_policy.json",
+      "status": "OK"
+    },
+    "planner_dry_run": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --case zr100_n20_gogny_nocoul --case sn120_n20_gogny_data --output-root audit_runs/hfb517_planner_dry_run_20260514 --dry-run",
+      "status": "OK",
+      "wall_seconds": 1.27,
+      "maxrss_kb": 27228,
+      "finding": "The dry-run selected the two promoted large-D1S cases with correct CPU reference roots. It also exposed a stale stream4 note string, which HFB-517 corrected to stream8 and covered in the planner test."
+    },
+    "dry_run_caveat": "An earlier incorrectly ordered command placed --output-root before the campaign subcommand and exited with usage status 2; it was rerun with the documented argument order."
+  },
+  "interpretation": {
+    "physics_status": "The change is methodologically valid because it is capability-envelope based and is validated on both current promoted large even-even D1S no-Coulomb cases, not on a nucleus-specific shortcut.",
+    "performance_status": "The large-D1S path remains dominated by finite-range Gogny kernels and HFBdiag solve/submission time, but stream8 queue-balanced dispatch gives a modest current-source improvement without increasing hot-loop transfer volume.",
+    "promotion_boundary": "This promotes the planner dispatch inside the existing large-D1S branch-limited support tier. It does not unblock small-D1S row-tail determinism, finite-temperature, blocking, READ/non-D1S force families, constraints, or HFB-108 all-Gogny publication promotion."
+  },
+  "next_steps": [
+    "Rerun the stable-core broad dry-run with an explicit fresh output root to confirm campaign planning after the stream8 change.",
+    "Run a two-case large-D1S stable-core campaign from the planner rather than manual explicit-mode invocations, and compare against the HFB-517 manual evidence.",
+    "Return to the HFB-108/HFB-117 small-D1S blocker: identify the first producer of repeat-sensitive near-floor residual drift upstream of the local-pack boundary.",
+    "Profile HFBdiag host-submit and finite-range phase-2 queue occupancy next; these remain the dominant large-D1S wall-time owners after stream dispatch promotion."
+  ]
+}

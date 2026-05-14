@@ -1,17 +1,14 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 16:41 UTC
+Last updated: 2026-05-14 17:12 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-516 makes a measured source-level performance change by
-raising the default HFBdiag batch stream count from 4 to 8 while preserving env
-overrides for explicitly pinned campaigns. In the Cr50 D1S `icou=-4` resident
-profile, the patched default selected `lanes=8`, preserved low transfers, and
-reduced per-iteration HFBdiag driver cost from about `0.223 s/iter` to
-`0.179 s/iter`. HFB-515 then used density/field boundary telemetry to show
-repeat-identical sampled field/local-pack fingerprints at iteration 1, with
-only tiny `dro` sum differences near `1e-17`; this is localization evidence,
-not a strict-row repair. HFB-108 remains blocked because strict rows are not
-reproducible or CPU-promotable.
+Current state: HFB-517 moves the large even-even D1S no-Coulomb stable-core
+planner from explicit stream4-balanced HFBdiag dispatch to stream8-balanced
+dispatch inside the existing branch-limited promoted envelope. Current-source
+Zr100 and Sn120 validations remain strict CPU-row clean, sustained, and
+low-transfer. HFB-516 also raised the source default HFBdiag stream count from
+4 to 8 for unpinned paths. HFB-108 remains blocked because small-D1S strict
+rows are not reproducible or CPU-promotable.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -65,6 +62,38 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-517 promotes stream8 queue-balanced HFBdiag dispatch in the stable-core
+large-D1S planner. This is a planner-level performance/residency improvement
+for the already promoted, branch-limited large even-even D1S no-Coulomb
+envelope; it does not broaden HFB-108 publication scope.
+
+- Build: GPU rebuild passed in `79.40 s` before runtime evidence.
+- Planner policy: `LARGE_D1S_PROMOTED_ENV` now uses
+  `HFBTHO_HFBDIAG_BATCH_STREAMS=8`, `HFBTHO_HFBDIAG_BATCH_QUEUE_ALL=1`, and
+  `HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE=1`. Historical stream4 profiles remain
+  explicit comparison candidates.
+- Zr100 stream8 validation
+  (`audit_runs/hfb517_zr100_large_stream8_current_20260514`): rows `46/46`,
+  row-status `0`, energy diff about `1.0e-6 MeV`, sustained GPU,
+  `H2D/D2H=0.030/0.244 MiB`, elapsed `206.9 s`.
+- Sn120 stream8 validation
+  (`audit_runs/hfb517_sn120_large_stream8_current_20260514`): rows `94/94`,
+  row-status `0`, energy diff about `2.0e-6 MeV`, sustained GPU,
+  `H2D/D2H=0.030/0.203 MiB`, elapsed `379.1 s`.
+- Zr100 stream4 performance-only baseline was solver-clean and sustained at
+  `214.2 s`, but used an invalid `../audit_runs/...` reference root and is not
+  correctness evidence.
+- Tests: planner profiles `10` OK, default-path regression `9` OK, solver env
+  policy `85` OK, JSON validation OK.
+
+Conclusion: HFB-517 is real capability-envelope performance progress for the
+large-D1S stable path. It preserves strict CPU agreement on both promoted large
+cases and keeps hot-loop transfers small. The next correctness target remains
+the small-D1S near-floor residual/row-tail producer, not row relaxation or CPU
+substitution.
+
+## Previous Increment
 
 HFB-516 raises the CUDA HFBdiag batch default stream count from `4` to `8`.
 This is a direct performance/residency improvement: HFBdiag remains the dominant

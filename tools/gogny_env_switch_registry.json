@@ -92,7 +92,7 @@
     "HFBTHO_HFBDIAG_BATCH_STREAMS": {
       "status": "promoted-large-limited",
       "owner": "profile_extra_env",
-      "note": "Stream4 HFBdiag acceleration layer promoted only inside the HFB-309 large-D1S stable-core envelope."
+      "note": "Stream8 HFBdiag acceleration layer promoted only inside the HFB-517 large-D1S stable-core envelope; stream4 profiles remain explicit comparison candidates."
     },
     "HFBTHO_HFBDIAG_BATCH_QUEUE_ALL": {
       "status": "promoted-large-limited",
