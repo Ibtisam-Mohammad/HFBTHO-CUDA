@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 23:50 UTC
+Last updated: 2026-05-14 21:39 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -9,9 +9,12 @@ D1S density mirror to `ro/tau/dro/dj/aka`; HFB-545 then proves `dro` is not a
 hot-loop host consumer in that same guarded envelope, leaving
 `ro/tau/dj/aka`. HFB-546 splits final-canonical metadata-only publication from
 the unsafe packet/J gate, reducing `hfbdiag.qp_vu_eval` while preserving final
-observables. The Cr50 `icou=-4` run remains solver-clean at `45/45` rows with
-final observables clean, while transfer drops from HFB-540
-`H2D/D2H=19.930/13.044 MiB` to HFB-546 `4.342/4.696 MiB`. HFB-108 remains
+observables. HFB-547 extends the compact local-density mirror to final/reporting
+`expect` calls, eliminating the one-shot final full-density mirror while keeping
+the same strict-row and final-observable result. The Cr50 `icou=-4` run remains
+solver-clean at `45/45` rows with final observables clean, while transfer drops
+from HFB-540 `H2D/D2H=19.930/13.044 MiB` to HFB-547
+`4.342/4.526 MiB`. HFB-108 remains
 blocked because CPU field authority remains and full field residency is not yet
 row-safe.
 Current hard gate: HFB-108 remains blocked
@@ -68,6 +71,42 @@ percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
 
+HFB-547 removes the final/reporting full-density mirror from the compact
+broad-default D1S `icou=-4` envelope by allowing the already-validated local
+`ro/tau/dj/aka` mirror to apply during final `expect` calls. This is a bounded
+performance/residency change: it does not move field ownership, Broyden
+ownership, or compact final packet/J authority.
+
+- Build: GPU rebuild passed in `70.17 s`; executable SHA256
+  `c6a2846d1714621355a117d2554fff89bd6af2be9af9d5fe8010985c61d24f03`.
+- Governance checks: `git diff --check` passed;
+  `PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_planner_profiles`
+  passed `107` tests.
+- Broad-default Cr50 D1S `icou=-4`
+  (`audit_runs/hfb547_cr50_icoum4_final_density_mirror_gpu_20260514`):
+  solver-clean, `45/45` rows, `overall_max_abs_diff_vs_cpu=1.000e-06`,
+  sustained GPU, `11.24 s` wall, `H2D/D2H=4.342/4.526 MiB`.
+  Final one-shot `densit.dro`, `densit.nablar`, `densit.nablaz`,
+  `densit.szfi`, `densit.sfiz`, `densit.srfi`, and `densit.sfir` D2H labels
+  are removed; the remaining repeated density mirrors are `ro/tau/dj/aka`.
+- Promoted Cr50 D1S `icou=2` control
+  (`audit_runs/hfb547_cr50_icoup2_final_density_mirror_gpu_20260514`):
+  solver-clean, `26/26` rows, `overall_max_abs_diff_vs_cpu=7.390e-11`,
+  sustained GPU, `8.38 s` wall, `H2D/D2H=0.024/0.029 MiB`.
+- Rejected sub-hypothesis
+  (`audit_runs/hfb547_cr50_icoum4_final_brin_d2d_gpu_20260514`): replacing the
+  final `brout -> brin` host handoff with device-to-device copy removed
+  `D2H:gamdel.brout_no_mixing`, but induced new canonical projection transfers
+  and left total transfer/performance essentially unchanged
+  (`H2D/D2H=4.380/4.661 MiB`). It is not accepted as progress.
+
+Conclusion: HFB-547 is real final/reporting density-transfer progress, but it
+is not a field-residency repair. The remaining repeated D2H is dominated by
+`ro/tau/dj/aka` host mirrors feeding the CPU local-field owner; those require
+HFB312 row-safe field authority before removal.
+
+## Previous Increment
+
 HFB-546 separates the D1S `icou=-4` final-canonical metadata-only gate from the
 rejected HFB336 field-takeover/packet gate. The safe compact-default envelope
 can now use metadata-only PN/eigenvalue publication for final norm-improvement
@@ -97,11 +136,9 @@ authority gate.
   narrow.
 
 Conclusion: HFB-546 is real final-reporting transfer progress, but it is not a
-field-residency repair. The remaining repeated D2H is dominated by
-`ro/tau/dj/aka` host mirrors feeding the CPU local-field owner; those require
-HFB312 row-safe field authority before removal.
+field-residency repair.
 
-## Previous Increment
+## Earlier Increment
 
 HFB-545 removes the hot-loop `dro` host mirror from the compact D1S `icou=-4`
 density path. Under the same narrow zero-temperature D1S HO envelope, the

@@ -23665,7 +23665,7 @@ Contains
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
                                  (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
                                  (.Not. force_cpu_densit_is_enabled())
-    coulg_d1s_local_density_mirror_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. &
+    coulg_d1s_local_density_mirror_active = basis == 1 .And. (n00 <= 12) .And. &
                                  finite_range .And. coulomb_gaussian .And. Trim(skyrme) == 'D1S' .And. &
                                  (icou == -4) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
                                  (.Not. DO_FITT) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
