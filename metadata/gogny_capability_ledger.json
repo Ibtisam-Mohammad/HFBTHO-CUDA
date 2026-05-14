@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-499",
-  "updated_utc": "2026-05-14T13:10:00Z",
+  "latest_issue": "HFB-500",
+  "updated_utc": "2026-05-14T13:20:00Z",
+  "latest_hfb500_evidence": {
+    "metadata": "metadata/hfb500_gogny_pack_direct_update.json",
+    "classification": "HFB-500 removes unnecessary atomicAdd operations from the finite-range Gogny GPU brout pack and replaces them with direct additive updates on single-owner triangular HFB lanes.",
+    "summary": "HFB-500 changes code/src/hfbtho_gpu_kernels.cu so k_pack_brout updates d_brout[i], d_brout[i+nhhdim], d_brout[i+2*nhhdim], and d_brout[i+3*nhhdim] directly instead of using atomicAdd. The physics argument is that accepted kernel threads are one-to-one with triangular (ita,itc) matrix lanes, and the four HFB lane offsets are disjoint, so this is not a multi-writer reduction. The finite-range, Coulomb, pairing, local-pack, Broyden, stop-policy, row-policy, and final-observable formulas are unchanged. Policy coverage now rejects atomicAdd(&d_brout in k_pack_brout and passes 77 tests; git diff checks are clean; GPU rebuild passes in 68.03 s wall with known CUDA unused-variable warnings. Cr50 D1S icou=2 remains solver-clean, strict-row clean at 26/26, sustained, final-observable clean to overall max diff 8.174e-11, 7.7 s solver versus 11.3 s CPU, 10.37 s wall, 361268 KB max RSS, H2D/D2H 0.044/1.267 MiB. Cr50 D1S icou=-4 full gate remains solver-clean, sustained, final-observable clean to overall max diff 1.0e-6, 12.4 s solver, 12.50 s wall, 391752 KB max RSS, H2D/D2H 0.005/0.063 MiB, but remains strict-row rejected at 42/45. Fatal/CUDA/GPU/NaN/STOP marker scans are clean. This is bounded source-level pack topology/performance progress, not HFB-108 promotion or an icou=-4 strict-row repair."
+  },
   "latest_hfb499_evidence": {
     "metadata": "metadata/hfb499_dynamic_stage_max_trace.json",
     "classification": "HFB-499 appends the active HFB491 residual-max lane to the default-off HFB494 selected stage-point trace for the Cr50 D1S icou=-4 HFB-348 blocker.",

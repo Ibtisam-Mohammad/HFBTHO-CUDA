@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-500",
+  "title": "Use direct single-owner updates in the finite-range Gogny GPU pack",
+  "created_utc": "2026-05-14T13:20:00Z",
+  "classification": "source-level finite-range GPU pack topology and performance cleanup",
+  "is_publication_promotion": false,
+  "is_physics_repair": false,
+  "source_changes": [
+    "code/src/hfbtho_gpu_kernels.cu: k_pack_brout now uses direct additive updates to d_brout for gamma_n, gamma_p, delta_n, and delta_p instead of atomicAdd.",
+    "tools/test_gogny_solver_env_policy.py: coverage now rejects atomicAdd in k_pack_brout and requires the single-owner direct-update comments and assignments."
+  ],
+  "physics_argument": [
+    "The kernel launches one thread per triangular basis pair with itc <= ita.",
+    "For a fixed block iba, the mapping i = allibro(iba) + na*(na-1)/2 + nc is unique for each accepted (ita,itc) pair.",
+    "The four target lanes i, i+nhhdim, i+2*nhhdim, and i+3*nhhdim are disjoint offsets, so the Gogny finite-range/Coulomb contribution is an additive update to an existing local-pack base, not a multi-writer reduction.",
+    "The finite-range, Coulomb, pairing, local-pack, Broyden, stop-policy, row-policy, and final-observable formulas are unchanged."
+  ],
+  "validation": {
+    "policy_unittest": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "77 tests OK"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "clean"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -f 'WALL_SECONDS=%e MAXRSS_KB=%M' make -C code/src gpu",
+      "wall_seconds": 68.03,
+      "max_rss_kb": 554644,
+      "result": "passed with known CUDA unused-variable warnings"
+    },
+    "cr50_icou_m4_full_gate": {
+      "root": "audit_runs/hfb500_cr50_icoum4_direct_gogny_pack_20260514/gpu-audit",
+      "reference_root": "audit_runs/hfb494_cr50_icoum4_cpu_i24_26_20260514/cpu-gogny",
+      "case": "cr50_d1s_n08_icou_m4",
+      "status": "solver-clean, sustained, final-observable clean, strict-row rejected",
+      "elapsed_sec": 12.4,
+      "wall_seconds": 12.50,
+      "max_rss_kb": 391752,
+      "energy": -441.183151,
+      "energy_delta": 0.0,
+      "rows": "42/45 rejected",
+      "overall_max_abs_diff_vs_cpu": 0.000001,
+      "gpu_active10_pct": 91.7,
+      "gpu_max_mem_mib": 2775,
+      "transfer_h2d_mib": 0.005,
+      "transfer_d2h_mib": 0.063
+    },
+    "cr50_icou_p2_control": {
+      "root": "audit_runs/hfb500_cr50_icoup2_direct_gogny_pack_20260514/gpu-audit",
+      "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny",
+      "case": "cr50_d1s_n08_icou_p2",
+      "status": "solver-clean, sustained, strict-row clean, final-observable clean",
+      "elapsed_sec": 7.7,
+      "wall_seconds": 10.37,
+      "max_rss_kb": 361268,
+      "cpu_elapsed_sec": 11.3,
+      "speedup_vs_cpu": 1.468,
+      "energy": -441.141157,
+      "energy_delta": 0.0,
+      "rows": "26/26 accepted",
+      "overall_max_abs_diff_vs_cpu": 0.00000000008174,
+      "gpu_active10_pct": 100.0,
+      "gpu_max_mem_mib": 2710,
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 1.267
+    },
+    "marker_scan": {
+      "command": "rg -n \"FATAL|CUDA_ERROR|GPU_ERROR|NaN|STOP:|segmentation|Traceback\" audit_runs/hfb500_cr50_icoum4_direct_gogny_pack_20260514 audit_runs/hfb500_cr50_icoup2_direct_gogny_pack_20260514 || true",
+      "result": "no fatal/CUDA/GPU/NaN/STOP markers"
+    }
+  },
+  "decision": "Accept as bounded source-level Gogny GPU pack topology/performance progress. It preserves promoted icou=2 correctness and keeps the icou=-4 full-gate path final-observable clean, but it does not repair strict-row rejection or promote HFB-108."
+}

@@ -3491,10 +3491,12 @@ __global__ void k_pack_brout(
         delta_p += d_coulf_d_dir[gamma_idx_x];
     }
 
-    atomicAdd(&d_brout[i-1],  gamma_n);
-    atomicAdd(&d_brout[i1-1], gamma_p);
-    atomicAdd(&d_brout[i2-1], delta_n);
-    atomicAdd(&d_brout[i3-1], delta_p);
+    // Each triangular HFB matrix lane is owned by exactly one (ita,itc) thread.
+    // This is an additive update to the existing local-pack base, not a reduction.
+    d_brout[i-1]  += gamma_n;
+    d_brout[i1-1] += gamma_p;
+    d_brout[i2-1] += delta_n;
+    d_brout[i3-1] += delta_p;
 }
 
 // Wrapper

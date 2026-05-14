@@ -107,7 +107,7 @@ A case or capability is promoted only when all items are true:
 | C10 | Constraints, neck, fission, projection, THO | Baseline/fallback | 20% | References and fallback boundaries exist; collective/final/projection paths are not resident. | Defer until the core even-even fixed-point loop is publication clean. |
 | C11 | Restart, WEL, READ rehydration | Fallback/debug | 20% | Restart/WEL evidence is seed-sensitive; traces exist but device rehydration is not authoritative. | Treat saved state as a separate serialization problem after C5/C2. |
 | C12 | Final observables/reporting | Partial | 55% | Many GPU expectation reductions exist; one-shot final CPU reporting boundaries are classified. | Keep one-shot boundaries documented; do not let them mask hot-loop ownership. |
-| C13 | Performance and burst elimination | Partial | 60% | Large cases show sustained speedup; smaller/fallback paths show bursts from CPU orchestration and HFBdiag/Broyden boundaries. | Optimize after physics ownership is stable; no artificial busy work. |
+| C13 | Performance and burst elimination | Partial | 62% | Large cases show sustained speedup; smaller/fallback paths show bursts from CPU orchestration and HFBdiag/Broyden boundaries. HFB-500 removes unnecessary atomics from the finite-range Gogny GPU pack because each triangular lane is single-owner. | Continue with source-authoritative producer fixes first; then remove measured HFBdiag/Broyden/final-reporting transfer boundaries. |
 | C14 | HFB-108 all-Gogny publication campaign | Blocked | 12.5% | Publication audit is false: `5/40` ready. | Complete C2-C11 in priority order, then run the final campaign. |
 
 ## Active Critical Path
@@ -172,6 +172,24 @@ HFB-499 localization update:
   finite-range/Coulomb-Gaussian contribution ownership.
 - [ ] Keep HFB-499 out of HFB-108 evidence: it is localization telemetry, not
   a normal-gate promotion or speedup.
+
+HFB-500 finite-range pack topology update:
+
+- [x] Replace `atomicAdd` in `k_pack_brout` with direct additive updates to the
+  four packed HFB lanes. The accepted thread mapping is single-owner for each
+  triangular `(ita,itc)` lane, so this removes unnecessary atomic machinery
+  without changing the finite-range/Coulomb formulas.
+- [x] Add policy coverage that rejects `atomicAdd(&d_brout` in `k_pack_brout`
+  and requires the direct-update assignments.
+- [x] Validate Cr50 D1S `icou=2`: strict rows `26/26`, final observables clean
+  to `8.174e-11`, solver `7.7 s` versus CPU `11.3 s`, sustained GPU,
+  H2D/D2H `0.044/1.267 MiB`.
+- [x] Validate Cr50 D1S `icou=-4` full gate: solver-clean, sustained,
+  final-observable clean to `1.0e-6`, H2D/D2H `0.005/0.063 MiB`, but still
+  strict-row rejected at `42/45`.
+- [ ] Do not treat HFB-500 as an HFB-108 repair. It is a bounded source-level
+  pack performance/topology cleanup; the HFB-348 local-pack/field-seed
+  source-owner blocker remains.
 
 HFB-498 transfer/residency update:
 

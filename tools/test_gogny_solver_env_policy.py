@@ -725,6 +725,18 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("cudaGetLastError()", gogny_pack_launch)
         self.assertNotIn("cudaDeviceSynchronize()", gogny_pack_launch)
 
+    def test_gogny_finite_range_pack_uses_single_owner_direct_updates(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        pack_kernel = kernels.split("__global__ void k_pack_brout(", 1)[1].split(
+            "void gpu_pack_brout(", 1
+        )[0]
+        self.assertIn("Each triangular HFB matrix lane is owned by exactly one (ita,itc) thread", pack_kernel)
+        self.assertNotIn("atomicAdd(&d_brout", pack_kernel)
+        self.assertIn("d_brout[i-1]  += gamma_n;", pack_kernel)
+        self.assertIn("d_brout[i1-1] += gamma_p;", pack_kernel)
+        self.assertIn("d_brout[i2-1] += delta_n;", pack_kernel)
+        self.assertIn("d_brout[i3-1] += delta_p;", pack_kernel)
+
     def test_density_sum_reuses_scratch_and_avoids_explicit_sync(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
         body = reductions.split("void gpu_sum_density_columns(", 1)[1].split(
