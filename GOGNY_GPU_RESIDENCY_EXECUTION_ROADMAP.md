@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 03:35 UTC
+Last updated: 2026-05-14 03:55 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-461 compact final-canonical packet validated after `657eb94`
+Current state: HFB-462 paired final canonical report packet validated after `9ef6576`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -2399,6 +2399,24 @@ HFB-461 roots are clean. This is a real final-reporting D2H reduction without
 weakening physics gates; it is not full final canonical residency because
 `canonical.hfbcan_projection` and `canonical.ekdk_projection` still cross the
 host boundary.
+
+HFB-462 moves the paired final canonical report transaction onto the device for
+the large even-even no-Coulomb zero-temperature path. The GPU now diagonalizes
+the paired canonical density, projects canonical `ek/dk` from resident `brin`,
+and publishes canonical orbitals/eigenvalues/projections plus QP scalar
+metadata in one final report packet. The CPU still owns final output arrays,
+but it no longer diagonalizes the paired density and no longer uploads
+`hfbcan` back to the GPU. Validation: Zr100 remains clean at `46/46`, energy
+diff `-1.0e-6`, elapsed `184.6 s`, sustained GPU, H2D/D2H `0.030/2.317 MiB`;
+`canonical.hfbcan_projection` and `canonical.ekdk_projection` are absent and
+total audited transfer drops from HFB-461 `3.397 MiB` to `2.347 MiB`. Sn120
+remains clean at `94/94`, energy diff `-2.0e-6`, elapsed `335.2 s`, sustained
+GPU, H2D/D2H `0.030/2.320 MiB`; the canonical projection labels are absent and
+total audited transfer drops from HFB-461 `2.886 MiB` to `2.350 MiB`.
+Fatal/CUDA/cuSOLVER/NaN/SIGSEGV scans over the accepted HFB-462 roots are
+clean. Remaining final-reporting transfer is now the intentionally larger
+`hfbdiag.final_canonical_packet`, which carries the actual host-consumed final
+canonical report rather than a CPU round-trip payload.
 
 Remaining work is full device publication of the final canonical/reporting
 consumer if the last final H2D/D2H boundary must be eliminated, classifying the small

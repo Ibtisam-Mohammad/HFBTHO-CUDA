@@ -1,0 +1,159 @@
+{
+  "id": "HFB-462",
+  "title": "Publish paired final canonical report from device",
+  "date_utc": "2026-05-14",
+  "classification": "final canonical/reporting GPU residency and transfer reduction",
+  "summary": {
+    "implemented": [
+      "Added a paired final canonical report packet mode for large even-even zero-temperature D1S no-Coulomb final passes.",
+      "The GPU now builds and diagonalizes the paired canonical density matrix, projects canonical ek/dk from resident brin, and publishes the final canonical report arrays in one D2H packet.",
+      "Canonical() can consume packet-owned paired canonical orbitals, density eigenvalues, ek, and dk instead of CPU-diagonalizing density and re-uploading hfbcan for projection.",
+      "The old canonical.hfbcan_projection H2D and canonical.ekdk_projection D2H labels are removed on the accepted paired large-D1S final path."
+    ],
+    "safe_scope": [
+      "large D1S no-Coulomb",
+      "even-even, zero-temperature",
+      "final canonical/reporting pass",
+      "paired final-canonical branch",
+      "vanishing-pairing final branch remains on the HFB-460 packet mode"
+    ],
+    "not_claimed": [
+      "blocking residency",
+      "finite-temperature residency",
+      "projection residency",
+      "WEL/restart residency",
+      "negative-Coulomb branch residency",
+      "full host-free final output publication"
+    ]
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "details": [
+        "Added cached canonical-density, canonical-eigenvalue, and canonical-ekdk device scratch buffers.",
+        "Added kernels to build paired canonical density from HFB eigenvectors, project canonical ek/dk from resident brin, and pack canonical report arrays plus QP scalar metadata.",
+        "Added packet_mode=2 to diagonalize the canonical density on device after HFBdiag and publish the paired final canonical report packet."
+      ]
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "details": [
+        "Unpacked packet_mode=2 canonical orbitals, density eigenvalues, ek, dk, QP pn/eval, vkmax, and numax.",
+        "Reconstructed the paired density matrix from packet-owned canonical orbitals/eigenvalues for legacy final-density bookkeeping without transferring the density separately."
+      ]
+    },
+    {
+      "path": "code/src/hfbtho_canonical.f90",
+      "details": [
+        "Added optional paired packet canonical orbitals/eigenvalues/ek/dk inputs.",
+        "Skipped CPU DSYEVD and skipped the GPU hfbcan projection upload when paired packet-owned canonical arrays are present."
+      ]
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "details": [
+        "Selected packet_mode=2 for paired large final canonical packets.",
+        "Persisted packet-owned paired canonical report arrays in allhfb for the later Canonical() call while preserving QP scalar metadata and reconstructed density bookkeeping."
+      ]
+    }
+  ],
+  "build": {
+    "command": "/usr/bin/time -f 'build elapsed=%E maxrss_kb=%M' make USE_GPU=1 hfbtho_gpu -B",
+    "result": "passed",
+    "elapsed": "0:55.92",
+    "maxrss_kb": 515728,
+    "notes": "Only known CUDA unused-variable warnings were observed."
+  },
+  "lightweight_tests": [
+    {
+      "command": "/usr/bin/time -f 'policy elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_solver_env_policy.py",
+      "result": "66 passed",
+      "elapsed": "0:00.87",
+      "maxrss_kb": 22420
+    },
+    {
+      "command": "/usr/bin/time -f 'default_regression elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_default_path_regression.py",
+      "result": "9 passed",
+      "elapsed": "0:00.85",
+      "maxrss_kb": 22528
+    },
+    {
+      "command": "/usr/bin/time -f 'planner_profiles elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_planner_profiles.py",
+      "result": "9 passed",
+      "elapsed": "0:00.73",
+      "maxrss_kb": 22656
+    }
+  ],
+  "validation": [
+    {
+      "case": "zr100_n20_gogny_nocoul",
+      "profile": "stable-core",
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stable-core --output-root /tmp/hfb462_device_report_zr100_r2_20260514T --sample-interval 2 --timeout-sec 1800",
+      "output_root": "/tmp/hfb462_device_report_zr100_r2_20260514T",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "46/46",
+      "energy": -1096.280225,
+      "reference_energy": -1096.280224,
+      "energy_diff": -0.000001,
+      "elapsed_sec": 184.6,
+      "wall_time": "3:06.23",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 92.3,
+      "gpu_mean_util_pct": 90.5,
+      "gpu_max_mem_mib": 5048,
+      "h2d_mib": 0.030,
+      "d2h_mib": 2.317,
+      "top_transfers": [
+        "D2H:hfbdiag.final_canonical_packet:2.317MiB/76x",
+        "H2D:hfbdiag.Kpwi:0.014MiB/2x",
+        "H2D:hfbdiag.Kqp:0.014MiB/2x"
+      ],
+      "removed_transfers": [
+        "H2D:canonical.hfbcan_projection",
+        "D2H:canonical.ekdk_projection"
+      ],
+      "baseline_comparison": "HFB-461 Zr100 total audited transfer was 3.397 MiB with H2D/D2H 2.157/1.240 MiB. HFB-462 reduces total audited transfer to 2.347 MiB with H2D/D2H 0.030/2.317 MiB."
+    },
+    {
+      "case": "sn120_n20_gogny_data",
+      "profile": "stable-core",
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case sn120_n20_gogny_data --profile stable-core --output-root /tmp/hfb462_device_report_sn120_20260514T --sample-interval 2 --timeout-sec 1800",
+      "output_root": "/tmp/hfb462_device_report_sn120_20260514T",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "94/94",
+      "energy": -1385.166935,
+      "reference_energy": -1385.166933,
+      "energy_diff": -0.000002,
+      "elapsed_sec": 335.2,
+      "wall_time": "5:37.03",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 95.8,
+      "gpu_mean_util_pct": 94.4,
+      "gpu_max_mem_mib": 5046,
+      "h2d_mib": 0.030,
+      "d2h_mib": 2.320,
+      "top_transfers": [
+        "D2H:hfbdiag.final_canonical_packet:2.320MiB/74x",
+        "H2D:hfbdiag.Kpwi:0.014MiB/2x",
+        "H2D:hfbdiag.Kqp:0.014MiB/2x"
+      ],
+      "removed_transfers": [
+        "H2D:canonical.hfbcan_projection",
+        "D2H:canonical.ekdk_projection"
+      ],
+      "baseline_comparison": "HFB-461 Sn120 total audited transfer was 2.886 MiB with H2D/D2H 1.115/1.771 MiB. HFB-462 reduces total audited transfer to 2.350 MiB with H2D/D2H 0.030/2.320 MiB."
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"GPU_FATAL|CUDA error|CUDA Error|CUSOLVER|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:|SIGSEGV|Segmentation\" /tmp/hfb462_device_report_zr100_r2_20260514T /tmp/hfb462_device_report_sn120_20260514T -S || true",
+    "result": "clean"
+  },
+  "rejected_intermediate": {
+    "output_root": "/tmp/hfb462_device_report_zr100_20260514T",
+    "reason": "The first local implementation was physics-clean but duplicated the old Canonical() hfbcan upload because packet-owned canonical arrays were transient and not persisted for the later Canonical() call. That version is not the accepted implementation."
+  },
+  "performance_conclusion": "HFB-462 removes the paired final canonical CPU-diagonalize/GPU-projection round trip from the accepted large D1S no-Coulomb path. The final packet is larger because it carries host-consumed canonical report data, but total audited transfer drops and both accepted large validations remain strict-row and energy clean.",
+  "next_recommended_target": "Classify or remove the remaining tiny hfbdiag.Kpwi/Kqp H2D seeds and hfbdiag.alast_last_bound_metadata D2H, then decide whether final canonical host output itself can become device-published without reintroducing duplicate report payloads."
+}

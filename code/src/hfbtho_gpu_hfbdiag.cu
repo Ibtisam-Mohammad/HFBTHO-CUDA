@@ -38,10 +38,16 @@ static int streams_initialized_count = 0;
 static double* d_hfbdiag_A_cached = nullptr;
 static double* d_hfbdiag_W_cached = nullptr;
 static double* d_hfbdiag_qp_vu_cols_cached = nullptr;
+static double* d_hfbdiag_canonical_A_cached = nullptr;
+static double* d_hfbdiag_canonical_W_cached = nullptr;
+static double* d_hfbdiag_canonical_ekdk_cached = nullptr;
 static int* d_hfbdiag_info_batch_cached = nullptr;
 static size_t d_hfbdiag_A_size_cached = 0;
 static size_t d_hfbdiag_W_size_cached = 0;
 static size_t d_hfbdiag_qp_vu_cols_size_cached = 0;
+static size_t d_hfbdiag_canonical_A_size_cached = 0;
+static size_t d_hfbdiag_canonical_W_size_cached = 0;
+static size_t d_hfbdiag_canonical_ekdk_size_cached = 0;
 static size_t d_hfbdiag_info_batch_size_cached = 0;
 static double* d_hfbdiag_A_stream_cached[MAX_STREAMS] = {nullptr};
 static double* d_hfbdiag_W_stream_cached[MAX_STREAMS] = {nullptr};
@@ -735,6 +741,118 @@ __global__ void k_pack_final_canonical_packet_block(
     }
 }
 
+__global__ void k_build_paired_canonical_density_block(
+    int nd,
+    const double* d_eigenvectors,
+    double* d_rho
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int total = nd * nd;
+    if (idx >= total) return;
+
+    int row = idx % nd;
+    int col = idx / nd;
+    int nhfb = 2 * nd;
+    double rho = 0.0;
+    for (int k = 0; k < nd; ++k) {
+        int qp_col = nd + k;
+        double v_row = d_eigenvectors[(nd + row) + qp_col * nhfb];
+        double v_col = d_eigenvectors[(nd + col) + qp_col * nhfb];
+        rho += v_row * v_col;
+    }
+    d_rho[idx] = 2.0 * rho;
+}
+
+__global__ void k_project_canonical_ekdk_from_brin_hfbdiag(
+    int nd,
+    int ibro_start,
+    int nhhph,
+    int nhhpp,
+    const double* d_brin,
+    const double* d_hfbcan,
+    double* d_ekdk
+) {
+    int k = blockIdx.x * blockDim.x + threadIdx.x;
+    if (k >= nd) return;
+
+    double ek = 0.0;
+    double dk = 0.0;
+    for (int n2 = 0; n2 < nd; ++n2) {
+        double h2 = 0.0;
+        double d2 = 0.0;
+        for (int n1 = 0; n1 < nd; ++n1) {
+            int hi = n1 > n2 ? n1 : n2;
+            int lo = n1 > n2 ? n2 : n1;
+            int packed = hi * (hi + 1) / 2 + lo;
+            double c = d_hfbcan[n1 + k * nd];
+            h2 += c * d_brin[nhhph + ibro_start + packed];
+            d2 += c * d_brin[nhhpp + ibro_start + packed];
+        }
+        double c2 = d_hfbcan[n2 + k * nd];
+        ek += h2 * c2;
+        dk += d2 * c2;
+    }
+
+    d_ekdk[k] = ek;
+    d_ekdk[nd + k] = dk;
+}
+
+__global__ void k_pack_final_paired_canonical_report_packet_block(
+    int nd,
+    const double* d_hfb_eigenvectors,
+    const double* d_hfb_eigenvalues,
+    const double* d_can_eigenvectors,
+    const double* d_can_eigenvalues,
+    const double* d_can_ekdk,
+    double* d_packet
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int matrix_size = nd * nd;
+    int total_size = matrix_size + 7 * nd;
+    if (idx >= total_size) return;
+
+    if (idx < matrix_size) {
+        d_packet[idx] = d_can_eigenvectors[idx];
+        return;
+    }
+
+    int meta = idx - matrix_size;
+    int k = meta % nd;
+    int group = meta / nd;
+    int nhfb = 2 * nd;
+    int qp_col = nd + k;
+    if (group == 0) {
+        d_packet[matrix_size + k] = d_can_eigenvalues[k];
+    } else if (group == 1) {
+        d_packet[matrix_size + nd + k] = d_can_ekdk[k];
+    } else if (group == 2) {
+        d_packet[matrix_size + 2 * nd + k] = d_can_ekdk[nd + k];
+    } else if (group == 3) {
+        double pn = 0.0;
+        for (int n = 0; n < nd; ++n) {
+            double v = d_hfb_eigenvectors[(nd + n) + qp_col * nhfb];
+            pn += v * v;
+        }
+        d_packet[matrix_size + 3 * nd + k] = pn;
+    } else if (group == 4) {
+        d_packet[matrix_size + 4 * nd + k] = d_hfb_eigenvalues[nd + k];
+    } else if (group == 5) {
+        double best = 0.0;
+        int best_n = 0;
+        for (int n = 0; n < nd; ++n) {
+            double u = fabs(d_hfb_eigenvectors[n + qp_col * nhfb]);
+            double v = fabs(d_hfb_eigenvectors[(nd + n) + qp_col * nhfb]);
+            double val = fmax(u, v);
+            if (val > best) {
+                best = val;
+                best_n = n;
+            }
+        }
+        d_packet[matrix_size + 5 * nd + k] = best;
+        d_packet[matrix_size + 6 * nd + k] = (double)(best_n + 1);
+    }
+}
+
 __global__ void k_compute_pn_block(
     int nd,
     const double* d_eigenvectors,
@@ -942,6 +1060,21 @@ void gpu_hfbdiag_scratch_finalize() {
         d_hfbdiag_qp_vu_cols_cached = nullptr;
         d_hfbdiag_qp_vu_cols_size_cached = 0;
     }
+    if (d_hfbdiag_canonical_A_cached != nullptr) {
+        CHECK_CUDA(cudaFree(d_hfbdiag_canonical_A_cached));
+        d_hfbdiag_canonical_A_cached = nullptr;
+        d_hfbdiag_canonical_A_size_cached = 0;
+    }
+    if (d_hfbdiag_canonical_W_cached != nullptr) {
+        CHECK_CUDA(cudaFree(d_hfbdiag_canonical_W_cached));
+        d_hfbdiag_canonical_W_cached = nullptr;
+        d_hfbdiag_canonical_W_size_cached = 0;
+    }
+    if (d_hfbdiag_canonical_ekdk_cached != nullptr) {
+        CHECK_CUDA(cudaFree(d_hfbdiag_canonical_ekdk_cached));
+        d_hfbdiag_canonical_ekdk_cached = nullptr;
+        d_hfbdiag_canonical_ekdk_size_cached = 0;
+    }
     if (d_hfbdiag_info_batch_cached != nullptr) {
         CHECK_CUDA(cudaFree(d_hfbdiag_info_batch_cached));
         d_hfbdiag_info_batch_cached = nullptr;
@@ -1022,6 +1155,52 @@ static bool ensure_hfbdiag_scratch(size_t nA, size_t nW) {
     }
 
     return d_hfbdiag_A_cached != nullptr && d_hfbdiag_W_cached != nullptr;
+}
+
+static bool ensure_hfbdiag_canonical_scratch(size_t nA, size_t nW, size_t nEkdk) {
+    cudaError_t err;
+    if (d_hfbdiag_canonical_A_size_cached < nA) {
+        if (d_hfbdiag_canonical_A_cached != nullptr) {
+            CHECK_CUDA(cudaFree(d_hfbdiag_canonical_A_cached));
+            d_hfbdiag_canonical_A_cached = nullptr;
+            d_hfbdiag_canonical_A_size_cached = 0;
+        }
+        err = cudaMalloc((void**)&d_hfbdiag_canonical_A_cached, nA * sizeof(double));
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: hfbdiag canonical A allocation failed: %s\n", cudaGetErrorString(err));
+            return false;
+        }
+        d_hfbdiag_canonical_A_size_cached = nA;
+    }
+    if (d_hfbdiag_canonical_W_size_cached < nW) {
+        if (d_hfbdiag_canonical_W_cached != nullptr) {
+            CHECK_CUDA(cudaFree(d_hfbdiag_canonical_W_cached));
+            d_hfbdiag_canonical_W_cached = nullptr;
+            d_hfbdiag_canonical_W_size_cached = 0;
+        }
+        err = cudaMalloc((void**)&d_hfbdiag_canonical_W_cached, nW * sizeof(double));
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: hfbdiag canonical W allocation failed: %s\n", cudaGetErrorString(err));
+            return false;
+        }
+        d_hfbdiag_canonical_W_size_cached = nW;
+    }
+    if (d_hfbdiag_canonical_ekdk_size_cached < nEkdk) {
+        if (d_hfbdiag_canonical_ekdk_cached != nullptr) {
+            CHECK_CUDA(cudaFree(d_hfbdiag_canonical_ekdk_cached));
+            d_hfbdiag_canonical_ekdk_cached = nullptr;
+            d_hfbdiag_canonical_ekdk_size_cached = 0;
+        }
+        err = cudaMalloc((void**)&d_hfbdiag_canonical_ekdk_cached, nEkdk * sizeof(double));
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: hfbdiag canonical ekdk allocation failed: %s\n", cudaGetErrorString(err));
+            return false;
+        }
+        d_hfbdiag_canonical_ekdk_size_cached = nEkdk;
+    }
+    return d_hfbdiag_canonical_A_cached != nullptr &&
+           d_hfbdiag_canonical_W_cached != nullptr &&
+           d_hfbdiag_canonical_ekdk_cached != nullptr;
 }
 
 static bool ensure_hfbdiag_qp_vu_cols(size_t nVU) {
@@ -1190,12 +1369,16 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
     int nhfb = 2 * nd;
     if (nd <= 0 || nhfb <= 0) return;
 
-    size_t matrix_size = (packet_mode == 1) ?
+    size_t matrix_size = (packet_mode == 1 || packet_mode == 2) ?
         ((size_t)nd * (size_t)nd) :
         ((size_t)nd * (size_t)(nd + 1) / 2);
-    size_t packet_size = matrix_size + (size_t)4 * (size_t)nd;
+    size_t packet_size = (packet_mode == 2) ?
+        (matrix_size + (size_t)7 * (size_t)nd) :
+        (matrix_size + (size_t)4 * (size_t)nd);
     if (!ensure_hfbdiag_scratch((size_t)nhfb * nhfb, (size_t)nhfb) ||
-        !ensure_hfbdiag_qp_vu_cols(packet_size)) {
+        !ensure_hfbdiag_qp_vu_cols(packet_size) ||
+        (packet_mode == 2 &&
+         !ensure_hfbdiag_canonical_scratch((size_t)nd * nd, (size_t)nd, (size_t)2 * nd))) {
         *info = -4;
         return;
     }
@@ -1263,6 +1446,89 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
 
     CHECK_CUDA(cudaMemcpy(info, d_info_cached, sizeof(int), cudaMemcpyDeviceToHost));
     if (*info != 0) return;
+
+    if (packet_mode == 2) {
+        blocks = (nd * nd + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        k_build_paired_canonical_density_block<<<blocks, threads>>>(
+            nd, d_hfbdiag_A_cached, d_hfbdiag_canonical_A_cached);
+        launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: paired canonical density build launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            *info = -8;
+            return;
+        }
+
+        int can_lwork = 0;
+        solver_status = cusolverDnDsyevd_bufferSize(
+            cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+            nd, d_hfbdiag_canonical_A_cached, nd, d_hfbdiag_canonical_W_cached, &can_lwork);
+        if (solver_status != CUSOLVER_STATUS_SUCCESS) {
+            fprintf(stderr, "CUSOLVER Error: paired canonical density bufferSize failed with status %d\n",
+                    solver_status);
+            *info = -9;
+            return;
+        }
+
+        required_bytes = (size_t)can_lwork * sizeof(double);
+        if (d_work_cached == NULL || d_work_size_cached < required_bytes) {
+            if (d_work_cached != NULL) {
+                CHECK_CUDA(cudaFree(d_work_cached));
+                d_work_cached = NULL;
+                d_work_size_cached = 0;
+            }
+            cudaError_t work_err = cudaMalloc((void**)&d_work_cached, required_bytes);
+            if (work_err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: paired canonical density workspace allocation failed: %s\n",
+                        cudaGetErrorString(work_err));
+                *info = -10;
+                return;
+            }
+            d_work_size_cached = required_bytes;
+        }
+
+        solver_status = cusolverDnDsyevd(
+            cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+            nd, d_hfbdiag_canonical_A_cached, nd, d_hfbdiag_canonical_W_cached,
+            d_work_cached, can_lwork, d_info_cached);
+        if (solver_status != CUSOLVER_STATUS_SUCCESS) {
+            fprintf(stderr, "CUSOLVER Error: paired canonical density Dsyevd failed with status %d\n",
+                    solver_status);
+            *info = -11;
+            return;
+        }
+        CHECK_CUDA(cudaMemcpy(info, d_info_cached, sizeof(int), cudaMemcpyDeviceToHost));
+        if (*info != 0) return;
+
+        blocks = (nd + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        k_project_canonical_ekdk_from_brin_hfbdiag<<<blocks, threads>>>(
+            nd, ibro_start, nhhph, nhhpp, d_brin,
+            d_hfbdiag_canonical_A_cached, d_hfbdiag_canonical_ekdk_cached);
+        launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: paired canonical ekdk projection launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            *info = -12;
+            return;
+        }
+
+        blocks = ((int)packet_size + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        k_pack_final_paired_canonical_report_packet_block<<<blocks, threads>>>(
+            nd, d_hfbdiag_A_cached, d_hfbdiag_W_cached,
+            d_hfbdiag_canonical_A_cached, d_hfbdiag_canonical_W_cached,
+            d_hfbdiag_canonical_ekdk_cached, d_hfbdiag_qp_vu_cols_cached);
+        launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: paired canonical report packet pack launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            *info = -13;
+            return;
+        }
+        return;
+    }
 
     blocks = ((int)packet_size + threads - 1) / threads;
     if (blocks < 1) blocks = 1;

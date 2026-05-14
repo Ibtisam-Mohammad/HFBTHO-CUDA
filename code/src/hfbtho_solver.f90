@@ -3054,6 +3054,7 @@ Contains
 	                       large_final_canonical_scalar_metadata_pass, &
 	                       large_final_canonical_packet_block, &
 	                       large_final_canonical_vanishing_packet_block, &
+	                       large_final_canonical_device_report_block, &
 	                       fixed_txn_input_trace_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
@@ -3063,7 +3064,7 @@ Contains
     Integer(ipr) :: audit_t0,shadow_nd,shadow_kaib,shadow_kdib,shadow_blocked,shadow_ib,takeover_blocks, qpvec_diag_uv_offset, qpvec_block_uv_offset, qpmeta_diag_offset, &
                     brin_block_max_index, brin_size_host, trace_gpu_calls, trace_metadata_calls, trace_qpcol_calls, trace_full_calls, trace_cpu_calls, &
 	                    trace_loop_blocks, device_build_blocks, qpvec_column_shadow_k, block_brin_trace_idx_ph, block_brin_trace_idx_pair, &
-	                    fixed_txn_input_idx
+                    fixed_txn_input_idx, final_canonical_packet_mode
     Integer :: block_brin_env_status
     Integer(C_Long_Long) :: alast_copy_bytes
     Integer :: trace_count_rate, trace_loop_start, trace_loop_end, trace_diag_start, trace_diag_end, trace_host_start, trace_host_end
@@ -3143,7 +3144,8 @@ Contains
     Integer(ipr), Allocatable :: ISUPPZ(:),lwork_p(:)
     Integer(C_Int), Allocatable :: hfbdiag_batch_id(:), hfbdiag_batch_allibro(:), hfbdiag_batch_info(:)
     Real(pr), Allocatable :: alwork_p(:),eigenv(:),eigenf(:,:),hfbmat(:,:),qp_eval(:),qp_cols(:,:),qp_pn(:), &
-                             qp_packet_rho(:,:), qp_packet_vkmax(:), qp_packet_numax(:)
+                             qp_packet_rho(:,:), qp_packet_vkmax(:), qp_packet_numax(:), &
+                             qp_packet_can_orbitals(:,:), qp_packet_can_evvk(:), qp_packet_can_ek(:), qp_packet_can_dk(:)
     Real(pr), Allocatable :: H_diag(:,:),Wmat(:,:),bufmat(:,:),diag_elems(:),Ub(:),Vb(:),rk_shadow(:),ak_shadow(:),rk_shadow_full(:), ak_shadow_full(:), &
                              qp_u_shadow(:), qp_v_shadow(:), qp_u_col_shadow(:), qp_v_col_shadow(:), block_overlap_shadow(:), blocked_ref_shadow(:), block_overlap_gpu(:), &
                              qp_mirror_v(:), qp_mirror_u(:), qp_mirror_pn(:), qp_mirror_eval(:), qp_mirror_work(:), qp_mirror_ft(:), &
@@ -3242,6 +3244,7 @@ Contains
     large_final_canonical_scalar_metadata_pass = .False.
     large_final_canonical_packet_block = .False.
     large_final_canonical_vanishing_packet_block = .False.
+    large_final_canonical_device_report_block = .False.
 	    device_build_blocks = 0
 	    al_ref_hfb = zero
 	    thermal_device_ft_lambda = zero
@@ -4370,7 +4373,9 @@ Contains
 	             large_final_canonical_packet_block = large_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
 	                  (iparenti(it) == 0) .And. (.Not. switch_on_temperature)
 	             large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
-	                  (Abs(ept(it)) < 0.0001_pr)
+		                  (Abs(ept(it)) < 0.0001_pr)
+	             large_final_canonical_device_report_block = large_final_canonical_packet_block .And. &
+	                  (.Not. large_final_canonical_vanishing_packet_block)
 	             qp_metadata_only_block = large_final_canonical_metadata_only .Or. &
                   ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
                   ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
@@ -4569,12 +4574,17 @@ Contains
 
 	             If (((icanon == 0) .Or. large_final_canonical_qp_columns) .And. .Not. qpvec_shadow_enabled) Then
 	                If(large_final_canonical_packet_block) Then
-	                   Allocate(qp_eval(nd), qp_pn(nd), qp_cols(nhfb, nd), qp_packet_rho(nd, nd), &
-	                        qp_packet_vkmax(nd), qp_packet_numax(nd))
-	                   qp_pn = zero
-	                   qp_packet_rho = zero
-	                   qp_packet_vkmax = zero
-	                   qp_packet_numax = zero
+		                   Allocate(qp_eval(nd), qp_pn(nd), qp_cols(nhfb, nd), qp_packet_rho(nd, nd), &
+		                        qp_packet_vkmax(nd), qp_packet_numax(nd), qp_packet_can_orbitals(nd, nd), &
+		                        qp_packet_can_evvk(nd), qp_packet_can_ek(nd), qp_packet_can_dk(nd))
+		                   qp_pn = zero
+		                   qp_packet_rho = zero
+		                   qp_packet_vkmax = zero
+		                   qp_packet_numax = zero
+		                   qp_packet_can_orbitals = zero
+		                   qp_packet_can_evvk = zero
+		                   qp_packet_can_ek = zero
+		                   qp_packet_can_dk = zero
 	                Else
 	                   Allocate(qp_eval(nd), qp_cols(nhfb, nd))
 	                End If
@@ -4617,9 +4627,14 @@ Contains
                    End If
                 End If
 	                If(large_final_canonical_packet_block) Then
-	                   Call gpu_diagonalize_brin_block_final_canonical_packet(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
-	                        qp_packet_rho, qp_pn, qp_eval, qp_packet_vkmax, qp_packet_numax, ier, &
-	                        packet_mode=Merge(1, 0, large_final_canonical_vanishing_packet_block))
+	                   final_canonical_packet_mode = 0
+	                   If(large_final_canonical_vanishing_packet_block) final_canonical_packet_mode = 1
+	                   If(large_final_canonical_device_report_block) final_canonical_packet_mode = 2
+		                   Call gpu_diagonalize_brin_block_final_canonical_packet(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
+		                        qp_packet_rho, qp_pn, qp_eval, qp_packet_vkmax, qp_packet_numax, ier, &
+		                        packet_mode=final_canonical_packet_mode, &
+		                        h_can_orbitals=qp_packet_can_orbitals, h_can_evvk=qp_packet_can_evvk, &
+		                        h_can_ek=qp_packet_can_ek, h_can_dk=qp_packet_can_dk)
 	                Else If (qpvec_live_sync_enabled) Then
 	                   Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier, &
 	                        d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
@@ -4777,9 +4792,15 @@ Contains
 	                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
 	                allevvk(ib)%arr(1:nhfb) = zero
 	                If(large_final_canonical_packet_block) Then
-	                   allhfb(ib)%arr(1:nd,1:nd) = qp_packet_rho(1:nd,1:nd)
-	                   allhfb(ib)%arr(nd+1:nhfb,1) = qp_packet_vkmax(1:nd)
-	                   allhfb(ib)%arr(nd+1:nhfb,2) = qp_packet_numax(1:nd)
+		                   allhfb(ib)%arr(1:nd,1:nd) = qp_packet_rho(1:nd,1:nd)
+	                   If(large_final_canonical_device_report_block) Then
+	                      allhfb(ib)%arr(1:nd,nd+1:nhfb) = qp_packet_can_orbitals(1:nd,1:nd)
+	                      allhfb(ib)%arr(nd+1:nhfb,3) = qp_packet_can_evvk(1:nd)
+	                      allhfb(ib)%arr(nd+1:nhfb,4) = qp_packet_can_ek(1:nd)
+	                      allhfb(ib)%arr(nd+1:nhfb,5) = qp_packet_can_dk(1:nd)
+	                   End If
+		                   allhfb(ib)%arr(nd+1:nhfb,1) = qp_packet_vkmax(1:nd)
+		                   allhfb(ib)%arr(nd+1:nhfb,2) = qp_packet_numax(1:nd)
 	                   allevvk(ib)%arr(1:nd) = qp_pn(1:nd)
 	                   allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
 	                Else
@@ -4947,7 +4968,8 @@ Contains
                 End If
 
 	                If(large_final_canonical_packet_block) Then
-	                   Deallocate(qp_eval, qp_pn, qp_cols, qp_packet_rho, qp_packet_vkmax, qp_packet_numax)
+		                   Deallocate(qp_eval, qp_pn, qp_cols, qp_packet_rho, qp_packet_vkmax, qp_packet_numax, &
+		                        qp_packet_can_orbitals, qp_packet_can_evvk, qp_packet_can_ek, qp_packet_can_dk)
 	                Else
 	                   Deallocate(qp_eval, qp_cols)
 	                End If
@@ -5590,6 +5612,8 @@ Contains
 	               (iparenti(it) == 0) .And. (.Not. switch_on_temperature)
 	          large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
 	               (Abs(ept(it)) < 0.0001_pr)
+	          large_final_canonical_device_report_block = large_final_canonical_packet_block .And. &
+	               (.Not. large_final_canonical_vanishing_packet_block)
 		          qp_metadata_only_block = large_final_canonical_metadata_only .Or. &
                ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
 	               ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
@@ -6589,9 +6613,9 @@ Contains
 	             End If
 		             If(cpu_rkak_reference_needed) Then
 		                eqpe=0.0_pr; hfbcan=0.0_pr
-		                If(large_final_canonical_packet_block .And. large_final_canonical_vanishing_packet_block) Then
-		                   rk(1:nd*nd,m)=zero
-		                   ak(1:nd*nd,m)=zero
+			                If(large_final_canonical_packet_block .And. large_final_canonical_vanishing_packet_block) Then
+			                   rk(1:nd*nd,m)=zero
+			                   ak(1:nd*nd,m)=zero
 		                Else If(large_final_canonical_packet_block) Then
 	                   Do n2=1,nd
 	                      Do n1=n2,nd
@@ -6707,9 +6731,16 @@ Contains
              ! Canonical basis
              !------------------------------------------------------------------
 		             If(cpu_rkak_reference_needed .And. k1 <= k2) Then
-		                If(large_final_canonical_vanishing_packet_block) Then
-		                   Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro, &
-		                        skip_qp_max_from_host=.True., &
+			                If(large_final_canonical_device_report_block) Then
+			                   Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro, &
+			                        skip_qp_max_from_host=.True., &
+			                        packet_paired_orbitals=allhfb(ib)%arr(1:nd,nd+1:nhfb), &
+			                        packet_paired_evvk=allhfb(ib)%arr(nd+1:nhfb,3), &
+			                        packet_paired_ek=allhfb(ib)%arr(nd+1:nhfb,4), &
+			                        packet_paired_dk=allhfb(ib)%arr(nd+1:nhfb,5))
+			                Else If(large_final_canonical_vanishing_packet_block) Then
+			                   Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro, &
+			                        skip_qp_max_from_host=.True., &
 		                        packet_vanishing_orbitals=allhfb(ib)%arr(1:nd,1:nd), &
 		                        packet_vanishing_vx=allevvk(ib)%arr(1:nd), &
 		                        packet_vanishing_eval=allevvk(ib)%arr(nd+1:nhfb), &

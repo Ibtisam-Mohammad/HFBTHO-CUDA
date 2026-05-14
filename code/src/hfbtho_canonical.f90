@@ -148,7 +148,8 @@ Contains
   !=======================================================================
   Subroutine Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibroib,skip_qp_max_from_host, &
        packet_vanishing_orbitals, packet_vanishing_vx, packet_vanishing_eval, &
-       packet_vanishing_vkmax, packet_vanishing_numax)
+       packet_vanishing_vkmax, packet_vanishing_numax, &
+       packet_paired_orbitals, packet_paired_evvk, packet_paired_ek, packet_paired_dk)
     Use HFBTHO, Only : RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiN,KpwiP,KqpN,KqpP,ept,switch_on_temperature, &
                        blocanon,nhhdim,brin,pwiblo,eqpmin,blomax,bloall,bloblo,blo123,blok1k2,bloqpdif, &
                        alwork,lwork,ialwork,ilwork,ierror_flag,ierror_info,ndx,ala,iparenti, &
@@ -165,6 +166,8 @@ Contains
     Real(pr), Intent(In), Optional :: packet_vanishing_orbitals(nd,nd), packet_vanishing_vx(nd), &
                                       packet_vanishing_eval(nd), packet_vanishing_vkmax(nd), &
                                       packet_vanishing_numax(nd)
+    Real(pr), Intent(In), Optional :: packet_paired_orbitals(nd,nd), packet_paired_evvk(nd), &
+                                      packet_paired_ek(nd), packet_paired_dk(nd)
 
     Integer(ipr) :: i,k,kk,n1,n2,nd1,ier
     Integer(ipr) :: nhhph,nhhpp,ibro,il,iu,NUMFOU
@@ -174,7 +177,7 @@ Contains
     Real(pr), Pointer     :: EqpPo(:),VqpPo(:),UqpPo(:)
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Logical :: canonical_gpu_projection_ready
-    Logical :: skip_qp_max, use_packet_vanishing
+    Logical :: skip_qp_max, use_packet_vanishing, use_packet_paired
 #if(USE_ESSL==0)
     Integer(ipr), Allocatable :: ISUPPZ(:)
     Real(pr), Allocatable :: eigenv(:),eigenf(:,:)
@@ -210,6 +213,8 @@ Contains
     If(Present(skip_qp_max_from_host)) skip_qp_max = skip_qp_max_from_host
     use_packet_vanishing = Present(packet_vanishing_orbitals) .And. Present(packet_vanishing_vx) .And. &
          Present(packet_vanishing_eval) .And. Present(packet_vanishing_vkmax) .And. Present(packet_vanishing_numax)
+    use_packet_paired = Present(packet_paired_orbitals) .And. Present(packet_paired_evvk) .And. &
+         Present(packet_paired_ek) .And. Present(packet_paired_dk)
     If(use_packet_vanishing) skip_qp_max = .True.
 
     !------------------------------------------------------
@@ -265,31 +270,36 @@ Contains
        !------------------------------------------------------
        ! Pairing => calculate canonical basis
        !------------------------------------------------------
+       If(use_packet_paired) Then
+          hfbcan(1:nd,1:nd) = packet_paired_orbitals(1:nd,1:nd)
+          evvkcan(1:nd) = packet_paired_evvk(1:nd)
+       Else
 #if(USE_ESSL==0)
-       VL=0.0_pr; VU=0.0_pr; IL=1; IU=nd; NUMFOU=0
-       Allocate(ISUPPZ(2*nd))
-       Allocate(eigenv(nd)); eigenv(1:nd)=0.0_pr
-       Allocate(eigenf(nd,nd)); eigenf(1:nd,1:nd)=0.0_pr
-       ier=0; Call DSYEVD('V','L',nd,hfbcan,ndx,eigenv,ALWORK,ialwork,LWORK,ilwork,ier)
-       !ier=0; Call DSYEVR('V','A','L',nd,hfbcan,ndx,VL,VU,IL,IU,ABSTOL,NUMFOU, &
-       !                   eigenv,eigenf,nd,ISUPPZ,ALWORK,ialwork,LWORK,ilwork,ier)
-       !hfbcan(1:nd,1:nd) = eigenf(1:nd,1:nd)
-       evvkcan(1:nd) = eigenv(1:nd)
-       Deallocate(eigenv,eigenf,ISUPPZ)
+          VL=0.0_pr; VU=0.0_pr; IL=1; IU=nd; NUMFOU=0
+          Allocate(ISUPPZ(2*nd))
+          Allocate(eigenv(nd)); eigenv(1:nd)=0.0_pr
+          Allocate(eigenf(nd,nd)); eigenf(1:nd,1:nd)=0.0_pr
+          ier=0; Call DSYEVD('V','L',nd,hfbcan,ndx,eigenv,ALWORK,ialwork,LWORK,ilwork,ier)
+          !ier=0; Call DSYEVR('V','A','L',nd,hfbcan,ndx,VL,VU,IL,IU,ABSTOL,NUMFOU, &
+          !                   eigenv,eigenf,nd,ISUPPZ,ALWORK,ialwork,LWORK,ilwork,ier)
+          !hfbcan(1:nd,1:nd) = eigenf(1:nd,1:nd)
+          evvkcan(1:nd) = eigenv(1:nd)
+          Deallocate(eigenv,eigenf,ISUPPZ)
 #else
-       vl=0.0_pr; vu=0.0_pr; il=1; iu=1; m=0; abstol=0.0_pr
-       Allocate(ifail(nd),ewavef(ndx,ndx))
-       ier=0; Call DSYEVX('V','A','L',nd,hfbcan,ndx,vl,vu,il,iu,abstol,m, &
-                          evvkcan,ewavef,ndx,ALWORK,ialwork,LWORK,ifail,ier)
-       hfbcan(1:ndx,1:ndx) = ewavef(1:ndx,1:ndx)
-       Deallocate(ifail,ewavef)
+          vl=0.0_pr; vu=0.0_pr; il=1; iu=1; m=0; abstol=0.0_pr
+          Allocate(ifail(nd),ewavef(ndx,ndx))
+          ier=0; Call DSYEVX('V','A','L',nd,hfbcan,ndx,vl,vu,il,iu,abstol,m, &
+                             evvkcan,ewavef,ndx,ALWORK,ialwork,LWORK,ifail,ier)
+          hfbcan(1:ndx,1:ndx) = ewavef(1:ndx,1:ndx)
+          Deallocate(ifail,ewavef)
 #endif
+       End If
        !------------------------------------------------------
        ! Eigenvalues and wavefunctions
        !------------------------------------------------------
        If(icanon /= 0) Then
 #if(USE_GPU==1)
-          If(C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()) Then
+          If((.Not. use_packet_paired) .And. C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()) Then
              nhhph=(it-1)*nhhdim; nhhpp=(it+1)*nhhdim
              Allocate(ek_proj(nd),dk_proj(nd))
              Call gpu_canonical_project_ekdk_from_brin(nd,ibroib,nhhph,nhhpp,Main_State%d_brin, &
@@ -334,7 +344,10 @@ Contains
           !------------------------------------------------------
           If(icanon /= 0) Then
              ! canonical energies and deltas (no physical meaning in PNP)
-             If(canonical_gpu_projection_ready) Then
+             If(use_packet_paired) Then
+                ek(lc,it)=packet_paired_ek(k)
+                dk(lc,it)=packet_paired_dk(k)
+             Else If(canonical_gpu_projection_ready) Then
                 ek(lc,it)=ek_proj(k)
                 dk(lc,it)=dk_proj(k)
              Else
