@@ -356,7 +356,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("residual_max_idx", solver)
         self.assertIn("Int(stats(21), Kind=ipr)", solver)
         self.assertIn("Integer(ipr), Intent(Out) :: points(:), point_count", solver)
-        self.assertIn("Integer(ipr) :: points(10), point_count", solver)
+        self.assertIn("Integer(ipr) :: points(16), point_count", solver)
         self.assertIn("gpu_get_vector_points_d2h", solver)
         self.assertIn("HFBTHO_HFB494_BROYDEN_STAGE_POINTS_TRACE", policy)
 
@@ -391,6 +391,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Index(stage, 'after_local_pack') > 0", solver)
         self.assertIn("Index(stage, 'after_gogny') > 0", solver)
         self.assertIn("HFBTHO_HFB524_GOGNY_INCREMENT_TRACE(_EXTRA_IDX)?", policy)
+
+    def test_hfb525_brin_provenance_trace_is_selected_point_audit_only(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB525_BRIN_PROVENANCE_TRACE", solver)
+        self.assertIn("HFBTHO_HFB525_BRIN_PROVENANCE_TRACE_START", solver)
+        self.assertIn("HFBTHO_HFB525_BRIN_PROVENANCE_TRACE_END", solver)
+        self.assertIn("HFBTHO_HFB525_BRIN_PROVENANCE_TRACE_EXTRA_IDX", solver)
+        self.assertIn("hfb525_brin_provenance_trace_point", solver)
+        self.assertIn("[HFB525_BRIN_PROVENANCE]", solver)
+        self.assertIn("iter_pre_hfbdiag_brin", solver)
+        self.assertIn("post_broyden_brin_seed", solver)
+        self.assertIn("Index(stage, 'after_local_pack') > 0", solver)
+        self.assertIn("delta_to_prior_post=", solver)
+        self.assertIn("delta_to_pre=", solver)
+        self.assertIn("gpu_get_vector_points_d2h", solver)
+        self.assertIn("HFBTHO_HFB525_BRIN_PROVENANCE_TRACE(_START|_END|_EXTRA_IDX)?", policy)
 
     def test_hfb495_icoum4_final_packet_uses_existing_compact_gate(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

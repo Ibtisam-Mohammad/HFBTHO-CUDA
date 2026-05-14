@@ -1,16 +1,17 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 18:35 UTC
+Last updated: 2026-05-14 18:40 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-524 adds selected-point local-pack to post-Gogny increment
-telemetry for the Cr50 D1S `icou=-4` blocker. It shows the forced dynamic lane
-`idx=1659` remains CPU/GPU clean after the Gogny increment in iterations
-35-38, so the next source target is the incoming `brin`/local-pack seed
-feedback before the Gogny increment, not a broad finite-range/Coulomb
-arithmetic rewrite. HFB-523 reduced the guarded `icou=-4` final-reporting
-transfer to `H2D/D2H=0.023/0.023 MiB`; HFB-521/HFB-520 made the small-D1S
-no-Coulomb preflight audit path resident and low-transfer. HFB-108 remains
-blocked because small-D1S strict rows are not yet CPU-promotable.
+Current state: HFB-525 adds selected-point previous-`brin` provenance telemetry
+for the Cr50 D1S `icou=-4` blocker. It shows the incoming `brin` seed is handed
+unchanged into local-pack consumption in the selected lanes; CPU/GPU differences
+are already present in that seed, so the next source target is the previous
+Broyden update/history-save transaction, not local-pack brin consumption or
+post-Gogny finite-range/Coulomb arithmetic. HFB-523 reduced the guarded
+`icou=-4` final-reporting transfer to `H2D/D2H=0.023/0.023 MiB`;
+HFB-521/HFB-520 made the small-D1S no-Coulomb preflight audit path resident and
+low-transfer. HFB-108 remains blocked because small-D1S strict rows are not yet
+CPU-promotable.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -64,6 +65,39 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-525 adds `HFBTHO_HFB525_BRIN_PROVENANCE_TRACE=1` as default-off selected
+point telemetry attached to the existing HFB-491/HFB-494 stage trace. It records
+selected `brin` lanes at post-Broyden seed publication, next pre-HFBdiag seed
+use, and local-pack consumption without broad vector transfers or numerical
+substitution. It also uses a fixed output format so the trace is parseable.
+
+- Build: final GPU rebuild passed in `68.73 s`.
+- Governance checks: `tools/test_gogny_solver_env_policy.py` passed `89` tests;
+  JSON validation and `git diff --check` passed.
+- Cr50 D1S `icou=-4` CPU trace
+  (`audit_runs/hfb525_fmt_cr50_icoum4_brin_provenance_cpu_35_38_20260514`):
+  solver-clean, `45` rows, energy `-441.183151`, `72` HFB-525 records, and
+  `H2D/D2H=0.000/0.000 MiB`.
+- Matching GPU trace
+  (`audit_runs/hfb525_fmt_cr50_icoum4_brin_provenance_gpu_35_38_20260514`):
+  solver-clean, final energy diff `0`, rows `42/45` with `near_threshold_tail`,
+  sustained GPU, `H2D/D2H=0.023/0.025 MiB`, and `108` HFB-525 records.
+- In both CPU and GPU traces, selected pre-HFBdiag `brin` equals local-pack
+  consumed `brin` exactly for all traced lanes in iterations 35-38
+  (`delta_to_pre=0`). On the GPU path, selected local-pack `brin` also equals
+  the previous post-Broyden published seed exactly (`delta_to_prior_post=0`).
+- The largest selected CPU/GPU incoming-seed delta is already present at
+  iteration 38 before local pack: `idx=1` differs by `-2.2541186695e-9`; the
+  same delta is seen at local-pack consumption. Forced dynamic `idx=1659`
+  differs by `-5.7383076069e-10`.
+
+Conclusion: HFB-525 is source-localization progress, not a promotion. It
+rejects previous-`brin` handoff/local-pack consumption as the dominant owner and
+moves the next bounded target to the Broyden update/history-save provenance
+that creates the next iteration's seed.
+
+## Previous Increment
 
 HFB-524 adds `HFBTHO_HFB524_GOGNY_INCREMENT_TRACE=1` as default-off selected
 point telemetry attached to HFB-494. For each selected lane it stores

@@ -238,6 +238,25 @@ Module HFBTHO_solver
   Real(pr), Save :: hfb524_gogny_increment_local_brout(hfb524_gogny_increment_capacity) = 0.0_pr
   Real(pr), Save :: hfb524_gogny_increment_local_brin(hfb524_gogny_increment_capacity) = 0.0_pr
   Real(pr), Save :: hfb524_gogny_increment_local_residual(hfb524_gogny_increment_capacity) = 0.0_pr
+  Integer(ipr), Parameter :: hfb525_brin_provenance_capacity = 512
+  Logical, Save :: hfb525_brin_provenance_initialized = .False.
+  Logical, Save :: hfb525_brin_provenance_enabled = .False.
+  Integer(ipr), Save :: hfb525_brin_provenance_start = 37
+  Integer(ipr), Save :: hfb525_brin_provenance_end = 38
+  Logical, Save :: hfb525_brin_provenance_extra_initialized = .False.
+  Integer(ipr), Save :: hfb525_brin_provenance_extra_value = 0
+  Integer(ipr), Save :: hfb525_brin_provenance_post_count = 0
+  Integer(ipr), Save :: hfb525_brin_provenance_pre_count = 0
+  Integer(ipr), Save :: hfb525_brin_provenance_post_iter(hfb525_brin_provenance_capacity) = 0
+  Integer(ipr), Save :: hfb525_brin_provenance_post_idx(hfb525_brin_provenance_capacity) = 0
+  Integer(ipr), Save :: hfb525_brin_provenance_pre_iter(hfb525_brin_provenance_capacity) = 0
+  Integer(ipr), Save :: hfb525_brin_provenance_pre_idx(hfb525_brin_provenance_capacity) = 0
+  Character(Len=16), Save :: hfb525_brin_provenance_post_source(hfb525_brin_provenance_capacity) = ''
+  Character(Len=16), Save :: hfb525_brin_provenance_pre_source(hfb525_brin_provenance_capacity) = ''
+  Character(Len=16), Save :: hfb525_brin_provenance_post_owner(hfb525_brin_provenance_capacity) = ''
+  Character(Len=16), Save :: hfb525_brin_provenance_pre_owner(hfb525_brin_provenance_capacity) = ''
+  Real(pr), Save :: hfb525_brin_provenance_post_brin(hfb525_brin_provenance_capacity) = 0.0_pr
+  Real(pr), Save :: hfb525_brin_provenance_pre_brin(hfb525_brin_provenance_capacity) = 0.0_pr
 
 Contains
   !=======================================================================
@@ -1510,6 +1529,7 @@ Contains
     Logical :: fixed_txn_input_trace_active
     Logical :: fixed_txn_seed_trace_active
     Logical :: hfb350_trace_active
+    Logical :: hfb525_trace_active
     Logical :: fixed_txn_brin_ready_before
     Logical :: fixed_txn_brin_h2d_sync
     Logical :: brin_device_owner, rkak_device_owner, density_device_owner, field_device_owner, broyden_device_owner
@@ -1547,6 +1567,7 @@ Contains
     fixed_txn_input_trace_active = .False.
     fixed_txn_seed_trace_active = .False.
     hfb350_trace_active = .False.
+    hfb525_trace_active = .False.
     fixed_txn_brin_ready_before = .False.
     fixed_txn_brin_h2d_sync = .False.
     stop_buffer_count = 0
@@ -2129,7 +2150,11 @@ Contains
 	            (n00 <= 12) .And. (.Not. switch_on_temperature) .And. &
 	            (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
 	            (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
-	       If(hfb350_trace_active) Then
+	       hfb525_trace_active = hfb525_brin_provenance_trace_in_range(iiter) .And. fixed_txn_coulomb_trace_supported .And. &
+	            (n00 <= 12) .And. (.Not. switch_on_temperature) .And. &
+	            (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+	            (.Not. projection_like_runtime) .And. (.Not. negative_coulomb_cpu_owned)
+	       If(hfb350_trace_active .Or. hfb525_trace_active) Then
 	          If(neck_constraints) Then
 	             hfb350_broyden_size = nhhdim4 + lambdaMax + 2
 	          Else
@@ -2257,6 +2282,15 @@ Contains
 	                  fixed_txn_brin_ready_before, fixed_txn_brin_h2d_sync, .False.)
 	          Else
 	             Call hfb350_brin_seed_trace_host(iiter, 'iter_pre_hfbdiag_brin', hfb350_broyden_size, &
+	                  brin(1:hfb350_broyden_size), fixed_txn_brin_ready_before, fixed_txn_brin_h2d_sync, .False.)
+	          End If
+	       End If
+	       If(hfb525_trace_active .And. hfb350_broyden_size > 0) Then
+	          If(gpu_state_brin_is_ready()) Then
+	             Call hfb525_brin_provenance_trace_device(iiter, 'iter_pre_hfbdiag_brin', hfb350_broyden_size, &
+	                  fixed_txn_brin_ready_before, fixed_txn_brin_h2d_sync, .False.)
+	          Else
+	             Call hfb525_brin_provenance_trace_host(iiter, 'iter_pre_hfbdiag_brin', hfb350_broyden_size, &
 	                  brin(1:hfb350_broyden_size), fixed_txn_brin_ready_before, fixed_txn_brin_h2d_sync, .False.)
 	          End If
 	       End If
@@ -14490,6 +14524,7 @@ Contains
     Logical :: residual_point_trace_active
     Logical :: hfb349_trace_active
     Logical :: hfb350_trace_active
+    Logical :: hfb525_trace_active
     Logical :: hfb354_trace_requested, hfb354_trace_active
     Logical :: hfb371_trace_requested, hfb371_trace_active
     Character(Len=32) :: env_value
@@ -14575,6 +14610,7 @@ Contains
     hfb349_trace_active = .False.
     hfb349_broyden_size = 0
     hfb350_trace_active = .False.
+    hfb525_trace_active = .False.
     hfb350_broyden_size = 0
     hfb354_trace_requested = .False.
     hfb354_trace_active = .False.
@@ -14827,7 +14863,8 @@ Contains
        End If
     End If
     hfb350_trace_active = finite_range .And. hfb350_brin_seed_trace_in_range(iiter)
-    If(hfb350_trace_active) Then
+    hfb525_trace_active = finite_range .And. hfb525_brin_provenance_trace_in_range(iiter)
+    If(hfb350_trace_active .Or. hfb525_trace_active) Then
        If(neck_constraints) Then
           hfb350_broyden_size = nhhdim4+lambdaMax+2
        Else
@@ -16663,6 +16700,9 @@ Contains
           If(hfb350_trace_active .And. hfb350_broyden_size > 0) &
                Call hfb350_brin_seed_trace_device(iiter, 'device_post_broyden_brin_seed', &
                hfb350_broyden_size, .True., .False., .True.)
+          If(hfb525_trace_active .And. hfb350_broyden_size > 0) &
+               Call hfb525_brin_provenance_trace_device(iiter, 'device_post_broyden_brin_seed', &
+               hfb350_broyden_size, .True., .False., .True.)
           goto 7780
        End If
 
@@ -16753,6 +16793,9 @@ Contains
           Call gpu_state_mark_brin_ready()
           If(hfb350_trace_active .And. hfb350_broyden_size > 0) &
                Call hfb350_brin_seed_trace_device(iiter, 'cpu_broyden_h2d_post_brin_seed', &
+               hfb350_broyden_size, .False., brin_h2d_after_cpu_mix, .False.)
+          If(hfb525_trace_active .And. hfb350_broyden_size > 0) &
+               Call hfb525_brin_provenance_trace_device(iiter, 'cpu_broyden_h2d_post_brin_seed', &
                hfb350_broyden_size, .False., brin_h2d_after_cpu_mix, .False.)
           goto 7780
        End If
@@ -20315,6 +20358,72 @@ Contains
 			    hfb524_gogny_increment_extra_idx = hfb524_gogny_increment_extra_value
 			  End Function hfb524_gogny_increment_extra_idx
 			  !=======================================================================
+			  Logical Function hfb525_brin_provenance_trace_enabled()
+			    Use HFBTHO_utilities, Only: ipr
+
+			    Integer(ipr) :: env_status, env_length
+			    Character(Len=32) :: env_value
+
+			    If(.Not. hfb525_brin_provenance_initialized) Then
+			       env_value = ''
+			       Call Get_Environment_Variable('HFBTHO_HFB525_BRIN_PROVENANCE_TRACE', &
+			            Value=env_value, Length=env_length, Status=env_status)
+			       If(env_status == 0 .And. env_length > 0) Then
+			          env_value = Adjustl(env_value)
+			          hfb525_brin_provenance_enabled = env_value(1:1) == '1' .Or. &
+			               env_value(1:1) == 'T' .Or. env_value(1:1) == 't' .Or. &
+			               env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+			       End If
+			       env_value = ''
+			       Call Get_Environment_Variable('HFBTHO_HFB525_BRIN_PROVENANCE_TRACE_START', &
+			            Value=env_value, Length=env_length, Status=env_status)
+			       If(env_status == 0 .And. env_length > 0) &
+			            Read(env_value(1:env_length), *, Err=95250) hfb525_brin_provenance_start
+95250			       Continue
+			       env_value = ''
+			       Call Get_Environment_Variable('HFBTHO_HFB525_BRIN_PROVENANCE_TRACE_END', &
+			            Value=env_value, Length=env_length, Status=env_status)
+			       If(env_status == 0 .And. env_length > 0) &
+			            Read(env_value(1:env_length), *, Err=95251) hfb525_brin_provenance_end
+95251			       Continue
+			       If(hfb525_brin_provenance_end < hfb525_brin_provenance_start) &
+			            hfb525_brin_provenance_end = hfb525_brin_provenance_start
+			       hfb525_brin_provenance_initialized = .True.
+			    End If
+			    hfb525_brin_provenance_trace_enabled = hfb525_brin_provenance_enabled
+			  End Function hfb525_brin_provenance_trace_enabled
+			  !=======================================================================
+			  Logical Function hfb525_brin_provenance_trace_in_range(iteration)
+			    Use HFBTHO_utilities, Only: ipr
+
+			    Integer(ipr), Intent(In) :: iteration
+
+			    hfb525_brin_provenance_trace_in_range = hfb525_brin_provenance_trace_enabled() .And. &
+			         iteration >= hfb525_brin_provenance_start .And. &
+			         iteration <= hfb525_brin_provenance_end
+			  End Function hfb525_brin_provenance_trace_in_range
+			  !=======================================================================
+			  Integer(ipr) Function hfb525_brin_provenance_extra_idx()
+			    Use HFBTHO_utilities, Only: ipr
+
+			    Integer(ipr) :: env_status, env_length, read_status
+			    Character(Len=32) :: env_value
+
+			    If(.Not. hfb525_brin_provenance_extra_initialized) Then
+			       hfb525_brin_provenance_extra_value = 0
+			       env_value = ''
+			       Call Get_Environment_Variable('HFBTHO_HFB525_BRIN_PROVENANCE_TRACE_EXTRA_IDX', &
+			            Value=env_value, Length=env_length, Status=env_status)
+			       If(env_status == 0 .And. env_length > 0) Then
+			          Read(env_value(1:env_length), *, Iostat=read_status) hfb525_brin_provenance_extra_value
+			          If(read_status /= 0) hfb525_brin_provenance_extra_value = 0
+			       End If
+			       If(hfb525_brin_provenance_extra_value < 1) hfb525_brin_provenance_extra_value = 0
+			       hfb525_brin_provenance_extra_initialized = .True.
+			    End If
+			    hfb525_brin_provenance_extra_idx = hfb525_brin_provenance_extra_value
+			  End Function hfb525_brin_provenance_extra_idx
+			  !=======================================================================
 			  Subroutine hfb494_broyden_stage_points(n, points, point_count, residual_max_idx)
 			    Use HFBTHO_utilities, Only: ipr
 
@@ -20381,6 +20490,19 @@ Contains
 				          End If
 				       End If
 				    End If
+				    If(hfb525_brin_provenance_trace_enabled()) Then
+				       candidate = hfb525_brin_provenance_extra_idx()
+				       If(candidate >= 1 .And. candidate <= n .And. point_count < Size(points)) Then
+				          duplicate = .False.
+				          Do q = 1, point_count
+				             If(points(q) == candidate) duplicate = .True.
+				          End Do
+				          If(.Not. duplicate) Then
+				             point_count = point_count + 1
+				             points(point_count) = candidate
+				          End If
+				       End If
+				    End If
 				  End Subroutine hfb494_broyden_stage_points
 			  !=======================================================================
 			  Subroutine hfb494_broyden_stage_points_trace_host(iteration, stage, n, brout_vals, brin_vals, &
@@ -20393,9 +20515,10 @@ Contains
 			    Logical, Intent(In) :: fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
 			    Integer(ipr), Intent(In), Optional :: residual_max_idx
 
-			    Integer(ipr) :: points(10), point_count, p, idx, nlocal
+			    Integer(ipr) :: points(16), point_count, p, idx, nlocal
 
-			    If(.Not. hfb494_broyden_stage_points_trace_enabled()) Return
+			    If((.Not. hfb494_broyden_stage_points_trace_enabled()) .And. &
+			         (.Not. hfb525_brin_provenance_trace_enabled())) Return
 			    nlocal = Min(n, Size(brout_vals), Size(brin_vals))
 			    If(nlocal <= 0) Return
 			    Call hfb494_broyden_stage_points(nlocal, points, point_count, residual_max_idx)
@@ -20421,14 +20544,15 @@ Contains
 			    Logical, Intent(In) :: fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
 			    Integer(ipr), Intent(In), Optional :: residual_max_idx
 
-			    Integer(ipr) :: points(10), point_count, p, idx
+			    Integer(ipr) :: points(16), point_count, p, idx
 #if(USE_GPU==1)
-			    Integer(C_Int) :: point_offsets0(10)
-			    Real(pr) :: brout_points(10), brin_points(10)
+			    Integer(C_Int) :: point_offsets0(16)
+			    Real(pr) :: brout_points(16), brin_points(16)
 			    Logical :: brout_valid, brin_valid
 #endif
 
-			    If(.Not. hfb494_broyden_stage_points_trace_enabled()) Return
+			    If((.Not. hfb494_broyden_stage_points_trace_enabled()) .And. &
+			         (.Not. hfb525_brin_provenance_trace_enabled())) Return
 			    If(n <= 0) Return
 			    Call hfb494_broyden_stage_points(n, points, point_count, residual_max_idx)
 			    If(point_count <= 0) Return
@@ -20548,6 +20672,203 @@ Contains
 				    End Do
 				  End Subroutine hfb524_gogny_increment_trace_point
 				  !=======================================================================
+				  Subroutine hfb525_brin_provenance_trace_host(iteration, stage, n, brin_vals, &
+				       brin_ready_before, brin_h2d_sync, gpu_broyden_owner)
+				    Use HFBTHO_utilities, Only: pr, ipr
+
+				    Integer(ipr), Intent(In) :: iteration, n
+				    Character(Len=*), Intent(In) :: stage
+				    Real(pr), Intent(In) :: brin_vals(:)
+				    Logical, Intent(In) :: brin_ready_before, brin_h2d_sync, gpu_broyden_owner
+
+				    Integer(ipr) :: points(16), point_count, p, idx, nlocal
+
+				    If(.Not. hfb525_brin_provenance_trace_in_range(iteration)) Return
+				    nlocal = Min(n, Size(brin_vals))
+				    If(nlocal <= 0) Return
+				    Call hfb494_broyden_stage_points(nlocal, points, point_count)
+				    Do p = 1, point_count
+				       idx = points(p)
+				       Call hfb525_brin_provenance_trace_point(iteration, stage, 'host', nlocal, idx, &
+				            brin_vals(idx), .True., .False., brin_ready_before, .False., brin_h2d_sync, &
+				            gpu_broyden_owner)
+				    End Do
+				  End Subroutine hfb525_brin_provenance_trace_host
+				  !=======================================================================
+				  Subroutine hfb525_brin_provenance_trace_device(iteration, stage, n, brin_ready_before, &
+				       brin_h2d_sync, gpu_broyden_owner)
+				    Use HFBTHO_utilities, Only: pr, ipr, zero
+				    Use HFBTHO_GPU_State, Only : gpu_state_brin_is_ready
+#if(USE_GPU==1)
+				    Use HFBTHO_GPU, Only : gpu_get_vector_points_d2h
+				    Use HFBTHO, Only : Main_State
+				    Use Iso_C_Binding, Only : C_Associated, C_Int
+#endif
+
+				    Integer(ipr), Intent(In) :: iteration, n
+				    Character(Len=*), Intent(In) :: stage
+				    Logical, Intent(In) :: brin_ready_before, brin_h2d_sync, gpu_broyden_owner
+
+				    Integer(ipr) :: points(16), point_count, p, idx
+				    Logical :: brin_valid
+#if(USE_GPU==1)
+				    Integer(C_Int) :: point_offsets0(16)
+				    Real(pr) :: brin_points(16)
+#else
+				    Real(pr) :: brin_points(16)
+#endif
+
+				    If(.Not. hfb525_brin_provenance_trace_in_range(iteration)) Return
+				    If(n <= 0) Return
+				    Call hfb494_broyden_stage_points(n, points, point_count)
+				    If(point_count <= 0) Return
+
+				    brin_valid = .False.
+				    brin_points = zero
+#if(USE_GPU==1)
+				    point_offsets0 = 0_C_Int
+				    Do p = 1, point_count
+				       point_offsets0(p) = Int(points(p) - 1, C_Int)
+				    End Do
+				    If(C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()) Then
+				       Call gpu_get_vector_points_d2h(Int(point_count, C_Int), point_offsets0, &
+				            Main_State%d_brin, brin_points)
+				       brin_valid = .True.
+				    End If
+#endif
+				    Do p = 1, point_count
+				       idx = points(p)
+				       Call hfb525_brin_provenance_trace_point(iteration, stage, 'device', n, idx, &
+				            brin_points(p), brin_valid, .False., brin_ready_before, .False., brin_h2d_sync, &
+				            gpu_broyden_owner)
+				    End Do
+				  End Subroutine hfb525_brin_provenance_trace_device
+				  !=======================================================================
+				  Subroutine hfb525_brin_provenance_trace_point(iteration, stage, source, n, idx, brin_val, &
+				       brin_valid, fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, &
+				       gpu_broyden_owner)
+				    Use HFBTHO_utilities, Only: pr, ipr, zero
+				    Use HFBTHO, Only: lout, lfile, si, siold, epsi, xmix, bbroyden
+
+				    Integer(ipr), Intent(In) :: iteration, n, idx
+				    Character(Len=*), Intent(In) :: stage, source
+				    Real(pr), Intent(In) :: brin_val
+				    Logical, Intent(In) :: brin_valid, fields_device, brin_ready, brout_d2h_for_cpu_mix
+				    Logical, Intent(In) :: brin_h2d_after_cpu_mix, gpu_broyden_owner
+
+				    Integer(ipr) :: slot, iw, post_slot, pre_slot
+				    Logical :: post_stage, pre_stage, local_stage, prior_valid, pre_valid
+				    Character(Len=16) :: owner_label, prior_source, prior_owner, pre_source, pre_owner
+				    Real(pr) :: prior_post_brin, pre_brin, delta_to_post, delta_to_pre
+
+				    If(.Not. hfb525_brin_provenance_trace_in_range(iteration)) Return
+				    If(.Not. brin_valid) Return
+				    If(idx <= 0 .Or. idx > n) Return
+
+				    post_stage = Index(stage, 'post_broyden_brin_seed') > 0
+				    pre_stage = Index(stage, 'iter_pre_hfbdiag_brin') > 0
+				    local_stage = Index(stage, 'after_local_pack') > 0
+				    If((.Not. post_stage) .And. (.Not. pre_stage) .And. (.Not. local_stage)) Return
+
+				    owner_label = 'cpu_broyden'
+				    If(gpu_broyden_owner) owner_label = 'gpu_broyden'
+
+				    post_slot = 0
+				    Do slot = 1, hfb525_brin_provenance_post_count
+				       If(hfb525_brin_provenance_post_iter(slot) == iteration - 1 .And. &
+				            hfb525_brin_provenance_post_idx(slot) == idx) Then
+				          post_slot = slot
+				          Exit
+				       End If
+				    End Do
+				    prior_valid = post_slot > 0
+				    prior_post_brin = zero
+				    prior_source = 'none'
+				    prior_owner = 'none'
+				    If(prior_valid) Then
+				       prior_post_brin = hfb525_brin_provenance_post_brin(post_slot)
+				       prior_source = hfb525_brin_provenance_post_source(post_slot)
+				       prior_owner = hfb525_brin_provenance_post_owner(post_slot)
+				    End If
+
+				    pre_slot = 0
+				    Do slot = 1, hfb525_brin_provenance_pre_count
+				       If(hfb525_brin_provenance_pre_iter(slot) == iteration .And. &
+				            hfb525_brin_provenance_pre_idx(slot) == idx) Then
+				          pre_slot = slot
+				          Exit
+				       End If
+				    End Do
+				    pre_valid = pre_slot > 0
+				    pre_brin = zero
+				    pre_source = 'none'
+				    pre_owner = 'none'
+				    If(pre_valid) Then
+				       pre_brin = hfb525_brin_provenance_pre_brin(pre_slot)
+				       pre_source = hfb525_brin_provenance_pre_source(pre_slot)
+				       pre_owner = hfb525_brin_provenance_pre_owner(pre_slot)
+				    End If
+
+				    If(post_stage) Then
+				       slot = 0
+				       Do iw = 1, hfb525_brin_provenance_post_count
+				          If(hfb525_brin_provenance_post_iter(iw) == iteration .And. &
+				               hfb525_brin_provenance_post_idx(iw) == idx) Then
+				             slot = iw
+				             Exit
+				          End If
+				       End Do
+				       If(slot == 0) Then
+				          If(hfb525_brin_provenance_post_count >= hfb525_brin_provenance_capacity) Return
+				          hfb525_brin_provenance_post_count = hfb525_brin_provenance_post_count + 1
+				          slot = hfb525_brin_provenance_post_count
+				       End If
+				       hfb525_brin_provenance_post_iter(slot) = iteration
+				       hfb525_brin_provenance_post_idx(slot) = idx
+				       hfb525_brin_provenance_post_source(slot) = source
+				       hfb525_brin_provenance_post_owner(slot) = owner_label
+				       hfb525_brin_provenance_post_brin(slot) = brin_val
+				    End If
+
+				    If(pre_stage) Then
+				       slot = pre_slot
+				       If(slot == 0) Then
+				          If(hfb525_brin_provenance_pre_count >= hfb525_brin_provenance_capacity) Return
+				          hfb525_brin_provenance_pre_count = hfb525_brin_provenance_pre_count + 1
+				          slot = hfb525_brin_provenance_pre_count
+				       End If
+				       hfb525_brin_provenance_pre_iter(slot) = iteration
+				       hfb525_brin_provenance_pre_idx(slot) = idx
+				       hfb525_brin_provenance_pre_source(slot) = source
+				       hfb525_brin_provenance_pre_owner(slot) = owner_label
+				       hfb525_brin_provenance_pre_brin(slot) = brin_val
+				       pre_valid = .True.
+				       pre_brin = brin_val
+				       pre_source = source
+				       pre_owner = owner_label
+				    End If
+
+				    delta_to_post = zero
+				    delta_to_pre = zero
+				    If(prior_valid) delta_to_post = brin_val - prior_post_brin
+				    If(pre_valid) delta_to_pre = brin_val - pre_brin
+
+				    Do iw=lout,lfile
+				       Write(iw,'(a,1x,a,i0,1x,2(a,a,1x),2(a,i0,1x),a,es24.16,1x,a,l1,1x,2(a,es24.16,1x),2(a,a,1x),a,l1,1x,2(a,es24.16,1x),2(a,a,1x),5(a,l1,1x),4(a,es24.16,1x),2(a,a,1x))') &
+				            '[HFB525_BRIN_PROVENANCE]', 'iter=', iteration, 'stage=', Trim(stage), &
+				            'source=', Trim(source), 'n=', n, 'idx=', idx, 'brin=', brin_val, &
+				            'prior_post_valid=', prior_valid, 'prior_post_brin=', prior_post_brin, &
+				            'delta_to_prior_post=', delta_to_post, 'prior_source=', Trim(prior_source), &
+				            'prior_owner=', Trim(prior_owner), 'pre_valid=', pre_valid, 'pre_brin=', pre_brin, &
+				            'delta_to_pre=', delta_to_pre, 'pre_source=', Trim(pre_source), &
+				            'pre_owner=', Trim(pre_owner), 'fields_device=', fields_device, &
+				            'brin_ready=', brin_ready, 'brout_d2h=', brout_d2h_for_cpu_mix, &
+				            'brin_h2d=', brin_h2d_after_cpu_mix, 'gpu_broyden_owner=', gpu_broyden_owner, &
+				            'si=', si, 'siold=', siold, 'epsi=', epsi, 'xmix=', xmix, &
+				            'broyden_label=', bbroyden, 'trace_gate=', 'HFBTHO_HFB525_BRIN_PROVENANCE_TRACE'
+				    End Do
+				  End Subroutine hfb525_brin_provenance_trace_point
+				  !=======================================================================
 				  Subroutine hfb494_broyden_stage_point_report(iteration, stage, source, n, idx, brout_val, brin_val, &
 			       point_valid, fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
 			    Use HFBTHO_utilities, Only: pr, ipr, zero
@@ -20564,6 +20885,9 @@ Contains
 			    Character(Len=64) :: reconstruction_label
 			    Real(pr) :: residual
 
+			    Call hfb525_brin_provenance_trace_point(iteration, stage, source, n, idx, brin_val, &
+			         point_valid, fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, &
+			         Trim(source) == 'gpu')
 			    If(.Not. hfb494_broyden_stage_points_enabled) Return
 			    lane = 'constraint'
 			    If(idx <= nhhdim) Then

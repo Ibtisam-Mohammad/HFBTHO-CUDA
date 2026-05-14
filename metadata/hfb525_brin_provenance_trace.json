@@ -1,0 +1,113 @@
+{
+  "id": "HFB-525",
+  "created_utc": "2026-05-14T18:40:00Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "ca19b90ed8cfa095d65c85d59eaebda779486b69",
+  "title": "Trace selected previous-brin provenance for Cr50 D1S icou=-4",
+  "purpose": "Localize whether the Cr50 D1S Coulomb-Gaussian strict-row tail is created by previous-brin seed handoff/local-pack consumption or further upstream in Broyden history/update provenance.",
+  "source_changes": [
+    "Added default-off HFBTHO_HFB525_BRIN_PROVENANCE_TRACE(_START|_END|_EXTRA_IDX) in code/src/hfbtho_solver.f90.",
+    "Recorded selected brin lanes at iter_pre_hfbdiag_brin, after_local_pack, and device_post_broyden_brin_seed using scalar-only device reads.",
+    "Reused the HFB-494 selected lane set and optional extra lane without broad vector transfers or numerical substitutions.",
+    "Updated tools/gogny_solver_env_policy.json and tools/test_gogny_solver_env_policy.py to keep the trace classified as audit telemetry."
+  ],
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "status": "passed"
+      },
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "status": "passed",
+        "tests": 89
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json",
+        "status": "passed"
+      }
+    ],
+    "builds": [
+      {
+        "command": "/usr/bin/time -f 'BUILD_HFB525_FMT wall=%e maxrss=%M' make -C code/src gpu",
+        "status": "passed",
+        "wall_sec": 68.73,
+        "maxrss_kb": 564192
+      }
+    ],
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "cpu-gogny",
+        "run_dir": "audit_runs/hfb525_fmt_cr50_icoum4_brin_provenance_cpu_35_38_20260514/cpu-gogny/cr50_d1s_n08_icou_m4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "wall_sec": 5.18,
+        "elapsed_sec": 5.3,
+        "energy": -441.183151,
+        "rows": "45/0",
+        "gpu_shape": "bursty",
+        "transfer_h2d_mib": 0.0,
+        "transfer_d2h_mib": 0.0,
+        "hfb525_records": 72
+      },
+      {
+        "case": "cr50_d1s_n08_icou_m4",
+        "mode": "gpu-audit",
+        "run_dir": "audit_runs/hfb525_fmt_cr50_icoum4_brin_provenance_gpu_35_38_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "wall_sec": 13.03,
+        "elapsed_sec": 11.2,
+        "energy": -441.183151,
+        "reference_energy": -441.183151,
+        "energy_diff": 0.0,
+        "rows": "42/45",
+        "row_status": "near_threshold_tail:first_mismatch=40,row_delta=3,tail_si=1e-08,final_payload_diff=0",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 95.2,
+        "gpu_mean_util_pct": 62.5,
+        "gpu_max_util_pct": 78.0,
+        "transfer_h2d_mib": 0.023,
+        "transfer_d2h_mib": 0.025,
+        "hfb525_records": 108
+      }
+    ]
+  },
+  "physics_findings": {
+    "selected_lanes": [
+      1,
+      326,
+      328,
+      1018,
+      1096,
+      1334,
+      1348,
+      1661,
+      1659
+    ],
+    "window": "iterations 35-38",
+    "handoff_result": "For all selected CPU and GPU lanes, pre-HFBdiag brin equals local-pack-consumed brin exactly within printed precision. On the GPU path, local-pack brin also equals the prior post-Broyden published seed exactly.",
+    "largest_cpu_gpu_seed_delta": {
+      "iteration": 38,
+      "idx": 1,
+      "stage": "iter_pre_hfbdiag_brin",
+      "delta_gpu_minus_cpu": -2.2541186694979842e-9
+    },
+    "forced_dynamic_idx_1659_delta": {
+      "iteration": 38,
+      "stage": "iter_pre_hfbdiag_brin",
+      "delta_gpu_minus_cpu": -5.738307606861781e-10
+    },
+    "local_pack_comparison": "The CPU/GPU deltas at host/device after_local_pack are identical to the incoming pre-HFBdiag brin deltas for the same lanes.",
+    "excluded_owner": "previous-brin handoff from seed to local-pack consumption",
+    "remaining_owner_hypothesis": "previous Broyden update and/or Broyden history-save provenance creates the next-iteration seed split"
+  },
+  "promotion_status": "not_promoted",
+  "next_steps": [
+    "Add selected-lane Broyden post-update/history-save provenance for the same HFB-525 lanes.",
+    "Compare CPU and GPU Broyden work/beta/gamma/history slot lineage at the seed-producing iteration using same-input scalar evidence.",
+    "Only after a true arithmetic or ordering owner is proven, implement a producer-side GPU fix; do not substitute CPU brin seeds or relax row policy."
+  ]
+}

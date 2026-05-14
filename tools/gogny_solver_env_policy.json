@@ -335,6 +335,11 @@
       "note": "Default-off selected-point local-pack to post-Gogny increment trace for Cr50 icou=-4 residual producer localization; records only selected brout/brin scalars and never changes Broyden or row policy."
     },
     {
+      "pattern": "^HFBTHO_HFB525_BRIN_PROVENANCE_TRACE(_START|_END|_EXTRA_IDX)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off selected-point previous-brin provenance trace for Cr50 icou=-4 residual producer localization; records post-Broyden seed, next pre-HFBdiag seed, and local-pack brin consumption without broad vector transfers or numerical substitutions."
+    },
+    {
       "pattern": "^HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE(_START|_END|_EXTRA_IDX)?$",
       "status": "audit-telemetry",
       "note": "Default-off combined selected-lane and dynamic max-residual Broyden feedback snapshot for Gogny row-tail localization; not promotion evidence."
