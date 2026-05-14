@@ -146,7 +146,9 @@ Contains
   !=======================================================================
   !> This routines determines the canonical basis by diagonalization of the density matrix.
   !=======================================================================
-  Subroutine Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibroib,skip_qp_max_from_host)
+  Subroutine Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibroib,skip_qp_max_from_host, &
+       packet_vanishing_orbitals, packet_vanishing_vx, packet_vanishing_eval, &
+       packet_vanishing_vkmax, packet_vanishing_numax)
     Use HFBTHO, Only : RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiN,KpwiP,KqpN,KqpP,ept,switch_on_temperature, &
                        blocanon,nhhdim,brin,pwiblo,eqpmin,blomax,bloall,bloblo,blo123,blok1k2,bloqpdif, &
                        alwork,lwork,ialwork,ilwork,ierror_flag,ierror_info,ndx,ala,iparenti, &
@@ -160,6 +162,9 @@ Contains
     Integer(ipr), Intent(In) :: it,icanon,k2,k1,nd,i0,ib,ibiblo,ibroib
     Integer(ipr), Intent(Inout) :: lc,m
     Logical, Intent(In), Optional :: skip_qp_max_from_host
+    Real(pr), Intent(In), Optional :: packet_vanishing_orbitals(nd,nd), packet_vanishing_vx(nd), &
+                                      packet_vanishing_eval(nd), packet_vanishing_vkmax(nd), &
+                                      packet_vanishing_numax(nd)
 
     Integer(ipr) :: i,k,kk,n1,n2,nd1,ier
     Integer(ipr) :: nhhph,nhhpp,ibro,il,iu,NUMFOU
@@ -169,7 +174,7 @@ Contains
     Real(pr), Pointer     :: EqpPo(:),VqpPo(:),UqpPo(:)
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Logical :: canonical_gpu_projection_ready
-    Logical :: skip_qp_max
+    Logical :: skip_qp_max, use_packet_vanishing
 #if(USE_ESSL==0)
     Integer(ipr), Allocatable :: ISUPPZ(:)
     Real(pr), Allocatable :: eigenv(:),eigenf(:,:)
@@ -203,6 +208,9 @@ Contains
     canonical_gpu_projection_ready = .False.
     skip_qp_max = .False.
     If(Present(skip_qp_max_from_host)) skip_qp_max = skip_qp_max_from_host
+    use_packet_vanishing = Present(packet_vanishing_orbitals) .And. Present(packet_vanishing_vx) .And. &
+         Present(packet_vanishing_eval) .And. Present(packet_vanishing_vkmax) .And. Present(packet_vanishing_numax)
+    If(use_packet_vanishing) skip_qp_max = .True.
 
     !------------------------------------------------------
     ! Vanishing pairing => just taking the HF states
@@ -213,18 +221,28 @@ Contains
           ddc(1:nd,lc,it)=zero; vk(lc,it)=zero            ! zeros: nd could be larger then k2-k1+1
           If(kk > k2) Cycle
           vx=zero
-          Do i=1,nd
-             h1=VqpPo(KpwiPo(kk)+i)**2; vx=vx+h1
-          End Do
+          If(use_packet_vanishing) Then
+             vx=packet_vanishing_vx(k)
+          Else
+             Do i=1,nd
+                h1=VqpPo(KpwiPo(kk)+i)**2; vx=vx+h1
+             End Do
+          End If
           If(vx <= zero) vx=zero                         ! roundoff errors
           If(vx >= one ) vx=one
-          Do i=1,nd
-             If(vx >= half) Then
-                ddc(i,lc,it)=VqpPo(KpwiPo(kk)+i)          ! (ph) s.p. orbitals in conf.space
-             Else
-                ddc(i,lc,it)=UqpPo(KpwiPo(kk)+i)          ! (ph) s.p. orbitals in conf.space
-             End If
-          End Do
+          If(use_packet_vanishing) Then
+             ddc(1:nd,lc,it)=packet_vanishing_orbitals(1:nd,k)
+             vkmax(kk,it)=packet_vanishing_vkmax(k)
+             numax(kk,it)=i0+Max(1_ipr,Min(nd,Int(Nint(packet_vanishing_numax(k)),ipr)))
+          Else
+             Do i=1,nd
+                If(vx >= half) Then
+                   ddc(i,lc,it)=VqpPo(KpwiPo(kk)+i)          ! (ph) s.p. orbitals in conf.space
+                Else
+                   ddc(i,lc,it)=UqpPo(KpwiPo(kk)+i)          ! (ph) s.p. orbitals in conf.space
+                End If
+             End Do
+          End If
           Dispersion(it)=Dispersion(it)+four*vx*(one-vx)  ! internal P/N Dispersion
           If(Abs(vx-half) <= v2min(it)) Then
              v2min(it)=Abs(vx-half); v2minv(it)=vx        ! divergent condition
@@ -235,7 +253,11 @@ Contains
           ! RESU only
           !------------------------------------------------------
           If(icanon /= 0) Then
-             ek(lc,it)=EqpPo(KqpPo(kk))*(one-two*vx)+ala(it)      ! (ph) s.p. energies
+             If(use_packet_vanishing) Then
+                ek(lc,it)=packet_vanishing_eval(k)*(one-two*vx)+ala(it)
+             Else
+                ek(lc,it)=EqpPo(KqpPo(kk))*(one-two*vx)+ala(it)   ! (ph) s.p. energies
+             End If
              dk(lc,it)=zero                                       ! (ph) s.p. deltas
           End If
        End Do !k

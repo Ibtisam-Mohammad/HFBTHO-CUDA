@@ -661,6 +661,7 @@ __global__ void k_pack_vu_columns_eval_block(
 
 __global__ void k_pack_final_canonical_packet_block(
     int nd,
+    int packet_mode,
     const double* d_eigenvectors,
     const double* d_eigenvalues,
     double* d_packet
@@ -674,6 +675,18 @@ __global__ void k_pack_final_canonical_packet_block(
     if (idx < rho_size) {
         int row = idx % nd;
         int col = idx / nd;
+        if (packet_mode == 1) {
+            int qp_col = nd + col;
+            double vx = 0.0;
+            for (int n = 0; n < nd; ++n) {
+                double v = d_eigenvectors[(nd + n) + qp_col * nhfb];
+                vx += v * v;
+            }
+            d_packet[idx] = (vx >= 0.5) ?
+                d_eigenvectors[(nd + row) + qp_col * nhfb] :
+                d_eigenvectors[row + qp_col * nhfb];
+            return;
+        }
         double rho = 0.0;
         for (int k = 0; k < nd; ++k) {
             int qp_col = nd + k;
@@ -1159,6 +1172,7 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
     int nhhpp,
     double al,
     double* d_brin,
+    int packet_mode,
     int* info
 ) {
     if (cusolverH == NULL) {
@@ -1243,7 +1257,7 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
     blocks = ((int)packet_size + threads - 1) / threads;
     if (blocks < 1) blocks = 1;
     k_pack_final_canonical_packet_block<<<blocks, threads>>>(
-        nd, d_hfbdiag_A_cached, d_hfbdiag_W_cached, d_hfbdiag_qp_vu_cols_cached);
+        nd, packet_mode, d_hfbdiag_A_cached, d_hfbdiag_W_cached, d_hfbdiag_qp_vu_cols_cached);
     launch_err = cudaGetLastError();
     if (launch_err != cudaSuccess) {
         fprintf(stderr, "CUDA Error: hfbdiag final-canonical packet pack launch failed: %s\n",

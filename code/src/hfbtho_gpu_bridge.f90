@@ -569,10 +569,10 @@ Module HFBTHO_GPU
 	            Integer(C_Int), Intent(Out) :: info
 	        End Subroutine gpu_diagonalize_brin_block_qp_columns_cached_c
 
-	        Subroutine gpu_diagonalize_brin_block_final_canonical_packet_cached_c(nd, ibro_start, nhhph, nhhpp, al, d_brin, info) &
+	        Subroutine gpu_diagonalize_brin_block_final_canonical_packet_cached_c(nd, ibro_start, nhhph, nhhpp, al, d_brin, packet_mode, info) &
 	             Bind(C, Name="gpu_diagonalize_brin_block_final_canonical_packet_cached_device")
 	            Use Iso_C_Binding
-	            Integer(C_Int), Value :: nd, ibro_start, nhhph, nhhpp
+	            Integer(C_Int), Value :: nd, ibro_start, nhhph, nhhpp, packet_mode
 	            Real(C_Double), Value :: al
 	            Type(C_Ptr), Value :: d_brin
 	            Integer(C_Int), Intent(Out) :: info
@@ -1147,7 +1147,7 @@ Contains
 	    ! returning full positive-energy U/V columns.
 	    ! ------------------------------------------------------------------
 	    Subroutine gpu_diagonalize_brin_block_final_canonical_packet(nd, ibro_start, nhhph, nhhpp, al, d_brin, &
-	         h_rho, h_pn, h_qp_eval, h_vkmax, h_numax, info)
+	         h_rho, h_pn, h_qp_eval, h_vkmax, h_numax, info, packet_mode)
 	      Use HFBTHO_utilities, Only : i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
 	      Implicit None
 	      Integer, Intent(In) :: nd, ibro_start, nhhph, nhhpp
@@ -1155,9 +1155,10 @@ Contains
 	      Type(C_Ptr), Intent(In) :: d_brin
 	      Real(8), Intent(Out) :: h_rho(nd,nd), h_pn(nd), h_qp_eval(nd), h_vkmax(nd), h_numax(nd)
 	      Integer, Intent(Out) :: info
+	      Integer, Intent(In), Optional :: packet_mode
 
 	      Type(C_Ptr) :: d_packet
-	      Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_info
+	      Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_packet_mode, c_info
 	      Integer :: audit_t0, rho_size, packet_size
 	      Real(C_Double), Allocatable, Save :: h_packet_flat(:)
 
@@ -1165,9 +1166,11 @@ Contains
 	      c_ibro_start = Int(ibro_start, C_Int)
 	      c_nhhph = Int(nhhph, C_Int)
 	      c_nhhpp = Int(nhhpp, C_Int)
+	      c_packet_mode = 0_C_Int
+	      If(Present(packet_mode)) c_packet_mode = Int(packet_mode, C_Int)
 
 	      Call gpu_diagonalize_brin_block_final_canonical_packet_cached_c(c_nd, c_ibro_start, c_nhhph, c_nhhpp, &
-	           Real(al, C_Double), d_brin, c_info)
+	           Real(al, C_Double), d_brin, c_packet_mode, c_info)
 	      info = Int(c_info)
 
 	      If (info /= 0) Return

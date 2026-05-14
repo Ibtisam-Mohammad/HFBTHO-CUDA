@@ -2,7 +2,7 @@
 
 Last updated: 2026-05-14 02:30 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-459 working tree after `4c7e988`
+Current commit: HFB-460 working tree after `6334456`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -2363,9 +2363,28 @@ diagonalizes canonical density matrices and the packet currently excludes
 vanishing-pairing, blocking, finite-temperature, projection, WEL/restart, and
 negative-Coulomb branches.
 
+HFB-460 extends the final-canonical packet to the large even-even
+zero-temperature vanishing-pairing branch. The CUDA packet now has a second
+mode that publishes the HF-like canonical orbital matrix, `vx`, qp energies,
+`vkmax`, and `numax`; `Canonical()` consumes those packet arrays directly
+instead of reading host U/V for the collapsed-pairing final output path. This
+keeps the branch final-reporting-only and still excludes blocking,
+finite-temperature, projection, WEL/restart, and negative-Coulomb paths.
+Validation: Zr100 remains clean at `46/46`, energy diff `-1.0e-6`, elapsed
+`203.0 s`, sustained GPU, H2D/D2H `2.157/2.290 MiB`; its paired-packet profile
+is unchanged. Sn120 remains clean at `94/94`, energy diff `-2.0e-6`, elapsed
+`372.2 s`, sustained GPU, H2D/D2H `1.115/2.307 MiB`; the remaining
+`hfbdiag.qp_vu_eval` is eliminated and all 74 final blocks now use
+`hfbdiag.final_canonical_packet` (`2.279 MiB/74x`). Fatal/CUDA/cuSOLVER/NaN/
+SIGSEGV scans over the accepted HFB-460 roots are clean. Relative to HFB-459,
+Sn120 D2H drops from `3.352 MiB` to `2.307 MiB`. The remaining large
+final-reporting boundary is now the paired canonical density matrix upload
+`canonical.hfbcan_projection` plus small `canonical.ekdk_projection`; full
+final canonical/reporting residency would require moving the canonical density
+diagonalization/projection/output transaction itself to device.
+
 Remaining work is full device publication of the final canonical/reporting
-consumer if the last final D2H must be eliminated, extending or replacing the
-packet for vanishing-pairing/fallback final branches, classifying the small
+consumer if the last final H2D/D2H boundary must be eliminated, classifying the small
 `expect.coulomb.reductions` scalar D2H owner, deciding whether the Cr50 T=3.0
 `29/30` row boundary is an acceptable strict policy match or still needs
 producer-level repair, repairing the zero-temperature small no-Coulomb

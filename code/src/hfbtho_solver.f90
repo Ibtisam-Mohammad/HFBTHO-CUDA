@@ -3053,6 +3053,7 @@ Contains
 	                       large_final_canonical_qp_columns, large_final_canonical_metadata_only, &
 	                       large_final_canonical_scalar_metadata_pass, &
 	                       large_final_canonical_packet_block, &
+	                       large_final_canonical_vanishing_packet_block, &
 	                       fixed_txn_input_trace_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
@@ -3240,6 +3241,7 @@ Contains
     large_final_canonical_metadata_only = .False.
     large_final_canonical_scalar_metadata_pass = .False.
     large_final_canonical_packet_block = .False.
+    large_final_canonical_vanishing_packet_block = .False.
 	    device_build_blocks = 0
 	    al_ref_hfb = zero
 	    thermal_device_ft_lambda = zero
@@ -4366,7 +4368,9 @@ Contains
 	             large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
 	                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 	             large_final_canonical_packet_block = large_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
-	                  (iparenti(it) == 0) .And. (Abs(ept(it)) >= 0.0001_pr) .And. (.Not. switch_on_temperature)
+	                  (iparenti(it) == 0) .And. (.Not. switch_on_temperature)
+	             large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
+	                  (Abs(ept(it)) < 0.0001_pr)
 	             qp_metadata_only_block = large_final_canonical_metadata_only .Or. &
                   ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
                   ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
@@ -4614,7 +4618,8 @@ Contains
                 End If
 	                If(large_final_canonical_packet_block) Then
 	                   Call gpu_diagonalize_brin_block_final_canonical_packet(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
-	                        qp_packet_rho, qp_pn, qp_eval, qp_packet_vkmax, qp_packet_numax, ier)
+	                        qp_packet_rho, qp_pn, qp_eval, qp_packet_vkmax, qp_packet_numax, ier, &
+	                        packet_mode=Merge(1, 0, large_final_canonical_vanishing_packet_block))
 	                Else If (qpvec_live_sync_enabled) Then
 	                   Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier, &
 	                        d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
@@ -4774,11 +4779,7 @@ Contains
 	                If(large_final_canonical_packet_block) Then
 	                   allhfb(ib)%arr(1:nd,1:nd) = qp_packet_rho(1:nd,1:nd)
 	                   allhfb(ib)%arr(nd+1:nhfb,1) = qp_packet_vkmax(1:nd)
-	                   If(nd == 1) Then
-	                      allhfb(ib)%arr(nhfb,nhfb) = qp_packet_numax(1)
-	                   Else
-	                      allhfb(ib)%arr(nd+1:nhfb,2) = qp_packet_numax(1:nd)
-	                   End If
+	                   allhfb(ib)%arr(nd+1:nhfb,2) = qp_packet_numax(1:nd)
 	                   allevvk(ib)%arr(1:nd) = qp_pn(1:nd)
 	                   allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
 	                Else
@@ -5586,7 +5587,9 @@ Contains
 	          large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
 	               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 	          large_final_canonical_packet_block = large_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
-	               (iparenti(it) == 0) .And. (Abs(ept(it)) >= 0.0001_pr) .And. (.Not. switch_on_temperature)
+	               (iparenti(it) == 0) .And. (.Not. switch_on_temperature)
+	          large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
+	               (Abs(ept(it)) < 0.0001_pr)
 		          qp_metadata_only_block = large_final_canonical_metadata_only .Or. &
                ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
 	               ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
@@ -6485,14 +6488,10 @@ Contains
                    emin=eqpe; alnorm=pn                        !min qpe and its occupation
                 End If
 	                erhfb(kl)=enb; drhfb(kl)=ekb; uk(kl,it)=pn     !ref.s.p. energies, deltas, occupancies
-	                If(large_final_canonical_packet_block) Then
-	                   vkmax(kl,it)=allhfb(ib)%arr(nd+k,1)
-	                   If(nd == 1) Then
-	                      numax(kl,it)=i0+Max(1_ipr,Min(nd,Int(Nint(allhfb(ib)%arr(nhfb,nhfb)),ipr)))
-	                   Else
-	                      numax(kl,it)=i0+Max(1_ipr,Min(nd,Int(Nint(allhfb(ib)%arr(nd+k,2)),ipr)))
-	                   End If
-	                End If
+		                If(large_final_canonical_packet_block) Then
+		                   vkmax(kl,it)=allhfb(ib)%arr(nd+k,1)
+		                   numax(kl,it)=i0+Max(1_ipr,Min(nd,Int(Nint(allhfb(ib)%arr(nd+k,2)),ipr)))
+		                End If
 	                sumnz(it)=sumnz(it)+two*pn+two*(one-two*pn)*fT !internal normalization
                 qp_reduction_sum_pn = qp_reduction_sum_pn + pn
                 If((eqpe <= qp_reduction_emin) .And. (pn > 0.0001_pr)) Then
@@ -6590,7 +6589,10 @@ Contains
 	             End If
 		             If(cpu_rkak_reference_needed) Then
 		                eqpe=0.0_pr; hfbcan=0.0_pr
-	                If(large_final_canonical_packet_block) Then
+		                If(large_final_canonical_packet_block .And. large_final_canonical_vanishing_packet_block) Then
+		                   rk(1:nd*nd,m)=zero
+		                   ak(1:nd*nd,m)=zero
+		                Else If(large_final_canonical_packet_block) Then
 	                   Do n2=1,nd
 	                      Do n1=n2,nd
 	                         s1=allhfb(ib)%arr(n1,n2)
@@ -6704,9 +6706,19 @@ Contains
              !------------------------------------------------------------------
              ! Canonical basis
              !------------------------------------------------------------------
-	             If(cpu_rkak_reference_needed .And. k1 <= k2) Then
-	                Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro, &
-	                     skip_qp_max_from_host=large_final_canonical_packet_block)
+		             If(cpu_rkak_reference_needed .And. k1 <= k2) Then
+		                If(large_final_canonical_vanishing_packet_block) Then
+		                   Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro, &
+		                        skip_qp_max_from_host=.True., &
+		                        packet_vanishing_orbitals=allhfb(ib)%arr(1:nd,1:nd), &
+		                        packet_vanishing_vx=allevvk(ib)%arr(1:nd), &
+		                        packet_vanishing_eval=allevvk(ib)%arr(nd+1:nhfb), &
+		                        packet_vanishing_vkmax=allhfb(ib)%arr(nd+1:nhfb,1), &
+		                        packet_vanishing_numax=allhfb(ib)%arr(nd+1:nhfb,2))
+		                Else
+		                   Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro, &
+		                        skip_qp_max_from_host=large_final_canonical_packet_block)
+		                End If
                 If(ierror_flag /= 0) Return
              End If
              lcanon(ib,it)=lc

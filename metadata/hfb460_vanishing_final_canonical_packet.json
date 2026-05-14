@@ -1,0 +1,145 @@
+{
+  "id": "HFB-460",
+  "title": "Extend final canonical packet to vanishing-pairing branch",
+  "date_utc": "2026-05-14",
+  "classification": "final canonical/reporting GPU residency and D2H reduction",
+  "summary": {
+    "implemented": [
+      "Added a second final-canonical packet mode for large even-even zero-temperature vanishing-pairing final branches.",
+      "The packet publishes HF-like canonical orbitals, vx occupations, qp energies, vkmax, and numax from the GPU.",
+      "Canonical() now consumes optional packet-owned vanishing-pairing arrays instead of reading host U/V for that final reporting path.",
+      "The Sn120 final hfbdiag.qp_vu_eval publication boundary is removed under the existing large D1S no-Coulomb branch limits."
+    ],
+    "safe_scope": [
+      "large D1S no-Coulomb",
+      "even-even, zero-temperature",
+      "final canonical/reporting pass",
+      "paired branch from HFB-459",
+      "vanishing-pairing final branch from HFB-460"
+    ],
+    "not_claimed": [
+      "blocking residency",
+      "finite-temperature residency",
+      "projection residency",
+      "WEL/restart residency",
+      "negative-Coulomb branch residency",
+      "full device canonical density diagonalization"
+    ]
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "details": [
+        "Extended k_pack_final_canonical_packet_block with packet_mode=1 for vanishing-pairing canonical orbitals.",
+        "Threaded packet_mode through gpu_diagonalize_brin_block_final_canonical_packet_cached_device."
+      ]
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "details": [
+        "Threaded optional packet_mode through the Fortran final-canonical packet wrapper and C binding."
+      ]
+    },
+    {
+      "path": "code/src/hfbtho_canonical.f90",
+      "details": [
+        "Added optional packet_vanishing_orbitals, packet_vanishing_vx, packet_vanishing_eval, packet_vanishing_vkmax, and packet_vanishing_numax inputs.",
+        "The vanishing-pairing branch uses packet arrays when present and skips host U/V maximal-overlap reads."
+      ]
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "details": [
+        "Removed the nonzero-pairing-only packet gate for final large D1S no-Coulomb output.",
+        "Added large_final_canonical_vanishing_packet_block to select packet_mode=1 and pass packet arrays to Canonical()."
+      ]
+    }
+  ],
+  "build": {
+    "command": "/usr/bin/time -f 'build elapsed=%E maxrss_kb=%M' make USE_GPU=1 hfbtho_gpu -B",
+    "result": "passed",
+    "elapsed": "1:00.36",
+    "maxrss_kb": 509220,
+    "notes": "Only known CUDA unused-variable warnings were observed."
+  },
+  "lightweight_tests": [
+    {
+      "command": "/usr/bin/time -f 'policy elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_solver_env_policy.py",
+      "result": "66 passed",
+      "elapsed": "0:00.95",
+      "maxrss_kb": 22268
+    },
+    {
+      "command": "/usr/bin/time -f 'default_regression elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_default_path_regression.py",
+      "result": "9 passed",
+      "elapsed": "0:00.75",
+      "maxrss_kb": 22656
+    },
+    {
+      "command": "/usr/bin/time -f 'planner_profiles elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_planner_profiles.py",
+      "result": "9 passed",
+      "elapsed": "0:00.59",
+      "maxrss_kb": 22528
+    }
+  ],
+  "validation": [
+    {
+      "case": "zr100_n20_gogny_nocoul",
+      "profile": "stable-core",
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stable-core --output-root /tmp/hfb460_vanishing_packet_zr100_20260514T --sample-interval 2 --timeout-sec 1800",
+      "output_root": "/tmp/hfb460_vanishing_packet_zr100_20260514T",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "46/46",
+      "energy": -1096.280225,
+      "reference_energy": -1096.280224,
+      "energy_diff": -0.000001,
+      "elapsed_sec": 203.0,
+      "wall_time": "3:10.17",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 96.8,
+      "gpu_mean_util_pct": 90.2,
+      "gpu_max_mem_mib": 5002,
+      "h2d_mib": 2.157,
+      "d2h_mib": 2.290,
+      "top_transfers": [
+        "D2H:hfbdiag.final_canonical_packet:2.236MiB/76x",
+        "H2D:canonical.hfbcan_projection:2.127MiB/76x",
+        "D2H:canonical.ekdk_projection:0.054MiB/76x"
+      ],
+      "interpretation": "Paired final-canonical packet path remains strict-row and energy clean with the same transfer profile as HFB-459."
+    },
+    {
+      "case": "sn120_n20_gogny_data",
+      "profile": "stable-core",
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case sn120_n20_gogny_data --profile stable-core --output-root /tmp/hfb460_vanishing_packet_sn120_20260514T --sample-interval 2 --timeout-sec 1800",
+      "output_root": "/tmp/hfb460_vanishing_packet_sn120_20260514T",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "94/94",
+      "energy": -1385.166935,
+      "reference_energy": -1385.166933,
+      "energy_diff": -0.000002,
+      "elapsed_sec": 372.2,
+      "wall_time": "5:44.28",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 98.2,
+      "gpu_mean_util_pct": 94.1,
+      "gpu_max_mem_mib": 5104,
+      "h2d_mib": 1.115,
+      "d2h_mib": 2.307,
+      "top_transfers": [
+        "D2H:hfbdiag.final_canonical_packet:2.279MiB/74x",
+        "H2D:canonical.hfbcan_projection:1.086MiB/37x",
+        "D2H:canonical.ekdk_projection:0.027MiB/37x"
+      ],
+      "baseline_comparison": "HFB-459 Sn120 D2H was 3.352 MiB and still had D2H:hfbdiag.qp_vu_eval:2.185MiB/37x. HFB-460 removes that remaining qpv publication and reduces total D2H to 2.307 MiB."
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"GPU_FATAL|CUDA error|CUDA Error|CUSOLVER|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:|SIGSEGV|Segmentation\" /tmp/hfb460_vanishing_packet_zr100_20260514T /tmp/hfb460_vanishing_packet_sn120_20260514T -S || true",
+    "result": "clean"
+  },
+  "performance_conclusion": "HFB-460 removes the remaining large Sn120 final hfbdiag.qp_vu_eval D2H boundary while preserving strict rows and final energy. Zr100 is unchanged and remains clean. The large even-even no-Coulomb final QP publication boundary is now represented by hfbdiag.final_canonical_packet for both paired and vanishing-pairing final branches.",
+  "next_recommended_target": "Move paired canonical density diagonalization/projection/output itself to device, or otherwise eliminate canonical.hfbcan_projection and canonical.ekdk_projection without weakening strict CPU/GPU physics gates."
+}
