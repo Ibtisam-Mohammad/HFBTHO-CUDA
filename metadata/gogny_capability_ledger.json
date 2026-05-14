@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-492",
-  "updated_utc": "2026-05-14T11:58:00Z",
+  "latest_issue": "HFB-493",
+  "updated_utc": "2026-05-14T12:03:00Z",
+  "latest_hfb493_evidence": {
+    "metadata": "metadata/hfb493_icoum4_ws_startup_seed.json",
+    "classification": "HFB-493 removes the one-shot gamdel.brin_cpu_mix H2D startup boundary from the guarded Cr50 D1S icou=-4 HFB-336 resident candidate.",
+    "summary": "HFB-493 extends the existing device Woods-Saxon local-field seed to the default-off HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT icou=-4 path under the same zero-temperature, no-WEL, no-constraints, no-blocking, axial-basis, no-projection, no-pairing-regularization, and no-TMR guards. The compact HO pack-geometry seed now follows the same startup owner, so the first finite-range local-pack/Broyden seed can stay on device. Policy, default-path, validation-hygiene, marker-scan, and GPU build validation pass with only known CUDA unused-variable warnings. A fresh Cr50 D1S icou=-4 CPU reference is solver-clean at 45 rows and 5.1 s solver with zero transfers. The guarded GPU candidate is solver-clean, sustained, final-observable/component clean to overall max diff 1.0e-6, removes H2D:gamdel.brin_cpu_mix, and reduces total H2D from HFB492's 0.045 MiB to 0.005 MiB while improving solver time from 24.1 s to 18.1 s. D2H remains 0.948 MiB dominated by hfbdiag.qp_vu_eval plus final gamdel.brout_no_mixing, and strict rows remain rejected at 60/45. This is real startup residency/performance progress, not an HFB-108 strict-row repair."
+  },
   "latest_hfb492_evidence": {
     "metadata": "metadata/hfb492_icoum4_pack_geometry_seed.json",
     "classification": "HFB-492 removes full HO pack-geometry uploads from the guarded Cr50 D1S icou=-4 HFB-336 resident candidate.",
