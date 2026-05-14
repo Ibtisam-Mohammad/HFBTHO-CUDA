@@ -989,6 +989,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("compact_d1s_field_sync_active = finite_range .And. coulomb_gaussian", solver)
         self.assertIn("Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)", solver)
         self.assertIn("'state.field_arrays_d1s_compact', 'H2D'", compact_field_sync)
+        self.assertIn("'state.field_arrays_d1s_compact_vhb_seed', 'H2D'", compact_field_sync)
+        self.assertIn("d1s_compact_vhb_seeded", compact_field_sync)
+        self.assertIn("Int(c_nghl, i8) * 6_i8 * 8_i8", compact_field_sync)
         self.assertIn("Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vrn_persist)", compact_field_sync)
         self.assertNotIn("h_vrn", compact_field_sync)
 

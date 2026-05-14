@@ -11,10 +11,12 @@ hot-loop host consumer in that same guarded envelope, leaving
 the unsafe packet/J gate, reducing `hfbdiag.qp_vu_eval` while preserving final
 observables. HFB-547 extends the compact local-density mirror to final/reporting
 `expect` calls, eliminating the one-shot final full-density mirror while keeping
-the same strict-row and final-observable result. The Cr50 `icou=-4` run remains
+the same strict-row and final-observable result. HFB-549 then seeds compact
+D1S `vhbn/vhbp` once instead of uploading those effective-mass field arrays
+every iteration. The Cr50 `icou=-4` run remains
 solver-clean at `45/45` rows with final observables clean, while transfer drops
 from HFB-540 `H2D/D2H=19.930/13.044 MiB` to HFB-547
-`4.342/4.526 MiB`. HFB-108 remains
+`4.342/4.526 MiB`, then HFB-549 `3.292/4.526 MiB`. HFB-108 remains
 blocked because CPU field authority remains and full field residency is not yet
 row-safe.
 Current hard gate: HFB-108 remains blocked
@@ -71,6 +73,34 @@ percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
 
+HFB-549 reduces the compact D1S `icou=-4` local-field upload by treating
+`vhbn/vhbp` as seed-once effective-mass fields in this guarded zero-temperature
+D1S envelope. The CPU local-field loop still owns the strict-row field values;
+the repeated compact upload now sends `vn/vp/dvn/dvp/vsn/vsp` every iteration
+and one small `vhbn/vhbp` seed packet per GPU-state lifetime.
+
+- Build: GPU rebuild passed in `67.94 s`; executable SHA256
+  `0dc4d380d7842fa493a0f6c85164564376f5de3d5520da98d3c887845b9ff474`.
+- Governance checks: `git diff --check` passed;
+  `PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_planner_profiles`
+  passed `107` tests.
+- Broad-default Cr50 D1S `icou=-4`
+  (`audit_runs/hfb549_cr50_icoum4_vhb_seed_gpu_20260514`):
+  solver-clean, `45/45` rows, `overall_max_abs_diff_vs_cpu=1.000e-06`,
+  sustained GPU, `14.81 s` wall, `H2D/D2H=3.292/4.526 MiB`.
+  `state.field_arrays_d1s_compact` drops to `3.223 MiB/44x`, with one
+  `state.field_arrays_d1s_compact_vhb_seed=0.024 MiB/1x` packet.
+- Promoted Cr50 D1S `icou=2` control
+  (`audit_runs/hfb549_cr50_icoup2_vhb_seed_control_gpu_20260514`):
+  solver-clean, `26/26` rows, `overall_max_abs_diff_vs_cpu=7.390e-11`,
+  sustained GPU, `5.88 s` wall, `H2D/D2H=0.024/0.029 MiB`.
+
+Conclusion: HFB-549 is real H2D residency progress under the existing
+CPU-authoritative field boundary. It does not change the remaining D2H
+blockers, which are still `ro/tau/dj/aka` density mirrors plus final brout.
+
+## Previous Increment
+
 HFB-547 removes the final/reporting full-density mirror from the compact
 broad-default D1S `icou=-4` envelope by allowing the already-validated local
 `ro/tau/dj/aka` mirror to apply during final `expect` calls. This is a bounded
@@ -113,7 +143,7 @@ is still wrong because row reporting consumes host `tau`. Therefore `tau`
 remains a real row-output/kinetic-energy owner until a non-rejected
 Coulomb-Gaussian device-expect path owns row energy.
 
-## Previous Increment
+## Earlier Increment
 
 HFB-546 separates the D1S `icou=-4` final-canonical metadata-only gate from the
 rejected HFB336 field-takeover/packet gate. The safe compact-default envelope

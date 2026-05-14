@@ -62,6 +62,7 @@ Module HFBTHO_GPU_State
   Type(C_PTR), Save, Public :: d_vSFIZp_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_vSRFIp_persist = C_NULL_PTR
   Type(C_PTR), Save, Public :: d_vSFIRp_persist = C_NULL_PTR
+  Logical, Save :: d1s_compact_vhb_seeded = .False.
 
   ! Normalized Density Pointers (Aliases or separate buffers? Alias for now)
   ! We will normalize in-place, so these point to the same memory.
@@ -1109,9 +1110,15 @@ Contains
     Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_dvp, d_dvp_persist)
     Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vsn, d_vsn_persist)
     Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vsp, d_vsp_persist)
-    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vhbn, d_vhbn_persist)
-    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vhbp, d_vhbp_persist)
-    Call gpu_transfer_audit_end('state.field_arrays_d1s_compact', 'H2D', Int(c_nghl, i8) * 8_i8 * 8_i8, audit_t0)
+    Call gpu_transfer_audit_end('state.field_arrays_d1s_compact', 'H2D', Int(c_nghl, i8) * 6_i8 * 8_i8, audit_t0)
+
+    If(.Not. d1s_compact_vhb_seeded) Then
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vhbn, d_vhbn_persist)
+       Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vhbp, d_vhbp_persist)
+       Call gpu_transfer_audit_end('state.field_arrays_d1s_compact_vhb_seed', 'H2D', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+       d1s_compact_vhb_seeded = .True.
+    End If
 
     Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vrn_persist)
     Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vrp_persist)
@@ -1588,6 +1595,7 @@ Contains
     brin_ready = .False.
     wdcori_ready = .False.
     mesh_ready = .False.
+    d1s_compact_vhb_seeded = .False.
   End Subroutine gpu_state_free
 
 End Module HFBTHO_GPU_State
