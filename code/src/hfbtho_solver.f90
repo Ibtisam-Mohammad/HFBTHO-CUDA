@@ -2943,7 +2943,7 @@ Contains
 		                                 rkak_gpu_takeover_is_enabled, rkak_device_build_is_enabled, thermal_rkak_device_build_is_enabled, &
 		                                             thermal_device_ft_is_enabled, thermal_device_ft_trace_is_enabled, &
 		                                             thermal_device_alambda_is_enabled, &
-                                             thermal_rkak_cpu_arith_is_enabled, &
+                                             thermal_rkak_cpu_arith_is_enabled, hfb509_icoum4_rkak_cpu_arith_is_enabled, &
                                              thermal_rkak_input_trace_is_enabled, thermal_rkak_input_trace_iter, &
                                              thermal_rkak_input_trace_it, thermal_rkak_input_trace_ib, &
                                              thermal_rkak_contrib_trace_is_enabled, thermal_rkak_contrib_trace_iter, &
@@ -3035,6 +3035,7 @@ Contains
                qpvec_shadow_enabled, qpvec_device_sync_enabled, qpvec_column_shadow_enabled, qp_metadata_only_block, blocked_block_known, gpu_scalar_metadata_enabled, qpvec_live_sync_enabled, &
                block_gpu_takeover_enabled, block_gpu_compare_enabled, block_gpu_scoring_active, metadata_shadow_enabled, metadata_shadow_block, metadata_shadow_ready, &
 	               hfbdiag_trace_enabled_local, large_device_qp_cpu_reference, rkak_device_build_enabled_local, rkak_device_build_completed, &
+                       hfb509_icoum4_rkak_cpu_arith_local, &
 	                   thermal_rkak_device_build_enabled_local, thermal_rkak_cpu_arith_enabled_local, &
                    thermal_rkak_input_trace_enabled_local, thermal_rkak_input_trace_this_block, &
                    thermal_rkak_contrib_trace_enabled_local, thermal_rkak_contrib_trace_this_block, &
@@ -3298,6 +3299,7 @@ Contains
 	    large_device_qp_cpu_reference = .False.
 	    rkak_device_build_enabled_local = .False.
 	    rkak_device_build_completed = .False.
+    hfb509_icoum4_rkak_cpu_arith_local = .False.
     thermal_rkak_device_build_enabled_local = .False.
     large_device_qp_device_rkak_enabled = .False.
     large_metadata_batch_enabled = .False.
@@ -3836,6 +3838,8 @@ Contains
        ! rk/ak builder plus scalar metadata keeps this Coulomb-Gaussian path resident.
        takeover_enabled = .False.
     End If
+    hfb509_icoum4_rkak_cpu_arith_local = small_icoum4_direct_rkak_metadata .And. &
+         hfb509_icoum4_rkak_cpu_arith_is_enabled()
 	    gpu_scalar_metadata_enabled = use_device_hfb_build .And. qpvec_device_sync_enabled .And. &
 	         (takeover_enabled .Or. large_device_qp_device_rkak_enabled .Or. small_icoum4_direct_rkak_metadata) .And. finite_range .And. &
 	         (icanon == 0) .And. &
@@ -8709,14 +8713,22 @@ Contains
 	             shadow_blocked = 0
 	             If (blocked_ib == ib) shadow_blocked = blok1k2d(it)
 
+             If(hfb509_icoum4_rkak_cpu_arith_local) Then
+                Call gpu_build_rkak_device_column_cpu_arith(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
+                     d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, &
+                     Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+             Else
 	             Call gpu_build_rkak_device_column(nd, kaib, kdib, shadow_blocked, Merge(1,0,switch_on_temperature), &
-	                  d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+	                  d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, &
+                     Main_State%d_rk, Main_State%d_ak, Size(rk,1), m)
+             End If
 	             device_build_blocks = device_build_blocks + 1
 	          End Do
 	          Call gpu_state_mark_rkak_ready()
 	          rkak_device_build_completed = .True.
 	          If (gogny_residency_trace_enabled_local) Then
-	             Write(*,'(a,1x,3(a,i0,1x))') '[RKAK_DEVICE_BUILD]', 'iter=', iiter, 'it=', it, 'blocks=', device_build_blocks
+	             Write(*,'(a,1x,3(a,i0,1x),a,l1)') '[RKAK_DEVICE_BUILD]', 'iter=', iiter, 'it=', it, &
+                  'blocks=', device_build_blocks, ' cpu_arith=', hfb509_icoum4_rkak_cpu_arith_local
 	             Call Flush(6)
 	          End If
 	          End If

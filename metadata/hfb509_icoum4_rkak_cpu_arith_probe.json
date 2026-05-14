@@ -1,0 +1,80 @@
+{
+  "id": "HFB-509",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "scope": "Small D1S Cr50 icou=-4 resident rk/ak arithmetic-order probe",
+  "hypothesis": "The remaining Cr50 icou=-4 strict-row tail may be driven primarily by arithmetic-order differences in resident device rk/ak construction. Reusing the existing CPU-order device builder for the guarded HFB336 icou=-4 envelope might reduce or remove the tail split without CPU transfers.",
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_utilities.f90",
+      "summary": "Added default-off HFBTHO_HFB509_ICOUM4_RKAK_CPU_ARITH gate."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "summary": "Routed the guarded HFB336 small-D1S icou=-4 direct rk/ak device builder through gpu_build_rkak_device_column_cpu_arith only when the HFB-509 gate is enabled, and reported cpu_arith in RKAK_DEVICE_BUILD traces."
+    },
+    {
+      "file": "tools/gogny_solver_env_policy.json and tools/test_gogny_solver_env_policy.py",
+      "summary": "Registered and tested the HFB-509 opt-in as validation-only, not publication evidence."
+    }
+  ],
+  "validation": [
+    {
+      "name": "policy_tests_after_hfb509",
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "82 tests OK"
+    },
+    {
+      "name": "gpu_build_after_hfb509",
+      "command": "/usr/bin/time -f 'WALL_SECONDS=%e MAXRSS_KB=%M' make -C code/src gpu",
+      "result": "pass",
+      "wall_seconds": 73.37,
+      "maxrss_kb": 561568
+    },
+    {
+      "name": "hfb509_cpu_arith_default_tail_probe",
+      "command": "python3 tools/gpu_serial_run.py --name hfb509-icoum4-rkak-cpu-arith -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb508_icoum4_hfb374_colstats_cpu_20260514/cpu-gogny --output-root audit_runs/hfb509_icoum4_rkak_cpu_arith_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB509_ICOUM4_RKAK_CPU_ARITH=1",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds": 12.5,
+      "wall_seconds": 15.52,
+      "maxrss_kb": 365904,
+      "energy": -441.183151,
+      "rows": "42/45",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "transfer_mib": {
+        "h2d": 0.005,
+        "d2h": 0.063
+      }
+    },
+    {
+      "name": "hfb509_cpu_arith_hfb374_source_trace",
+      "command": "python3 tools/gpu_serial_run.py --name hfb509-icoum4-rkak-cpu-arith-hfb374 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb508_icoum4_hfb374_colstats_cpu_20260514/cpu-gogny --output-root audit_runs/hfb509_icoum4_rkak_cpu_arith_hfb374_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB509_ICOUM4_RKAK_CPU_ARITH=1 --env HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE=1 --env HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE_START=35 --env HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE_END=40 --env HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE_IDX=1659",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds": 12.7,
+      "wall_seconds": 15.46,
+      "maxrss_kb": 368940,
+      "rows": "41/45",
+      "row_status": 1,
+      "transfer_mib": {
+        "h2d": 0.005,
+        "d2h": 0.063
+      },
+      "hfb374_vs_cpu_max_abs": {
+        "gamma_g_dir": 1.602296606507e-8,
+        "gamma_total": 1.565521756675e-8,
+        "rk_entry": 5.253730783750e-11,
+        "rk_col_sum": 1.042154362807e-9,
+        "rk_col_weighted_sum": 7.422467307450e-8,
+        "residual": 4.511687023978e-9
+      }
+    }
+  ],
+  "conclusion": "Rejected for default promotion. CPU-order device rk/ak arithmetic lowers the focused HFB374 finite-range source delta but does not repair strict rows, and the non-trace run is slightly slower than HFB-508 default. The remaining blocker is not solely resident rk/ak arithmetic order.",
+  "next_steps": [
+    "Keep HFBTHO_HFB509_ICOUM4_RKAK_CPU_ARITH as a validation-only probe for paired source traces.",
+    "Continue localizing the near-floor tail through fixed-point/Broyden residual transaction state rather than promoting CPU-order rk/ak by default."
+  ]
+}

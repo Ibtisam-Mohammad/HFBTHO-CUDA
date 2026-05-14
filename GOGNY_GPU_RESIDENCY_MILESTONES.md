@@ -223,6 +223,22 @@ HFB-508 `icou=-4` direct `rk/ak` residency update:
   near-floor trajectory reproducibility rather than gross finite-range physics
   or visible transfer volume.
 
+HFB-509 `icou=-4` `rk/ak` arithmetic-order probe:
+
+- [x] Add `HFBTHO_HFB509_ICOUM4_RKAK_CPU_ARITH` as a default-off,
+  validation-only gate for the guarded HFB336 small-D1S `icou=-4` resident
+  envelope. It routes the direct device `rk/ak` builder through the existing
+  CPU-order arithmetic kernel and reports `cpu_arith=` in `[RKAK_DEVICE_BUILD]`.
+- [x] Validate the non-trace Cr50 D1S `icou=-4` run: solver-clean, sustained,
+  H2D/D2H `0.005/0.063 MiB`, elapsed `12.5 s`, but strict rows remain
+  rejected at `42/45`.
+- [x] Validate the focused HFB374 `idx=1659` trace: CPU-order `rk/ak` lowers
+  the max `gamma_g_dir` source delta to `1.602e-8`, but the trace run still
+  row-rejects at `41/45` and does not change the publication conclusion.
+- [x] Reject HFB-509 for default promotion. The remaining strict-row/tail
+  blocker is not solely resident `rk/ak` arithmetic order; continue with the
+  fixed-point/Broyden residual transaction state.
+
 HFB-507 `icou=-4` final residency update:
 
 - [x] Promote the validated compact final-packet and final brin D2D handoff for

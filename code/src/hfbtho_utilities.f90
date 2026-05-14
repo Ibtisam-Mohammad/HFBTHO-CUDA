@@ -142,6 +142,8 @@ Module HFBTHO_utilities
   Logical, Save :: rkak_gpu_takeover_enabled = .False.
   Logical, Save :: rkak_device_build_initialized = .False.
   Logical, Save :: rkak_device_build_enabled = .True.
+  Logical, Save :: hfb509_icoum4_rkak_cpu_arith_initialized = .False.
+  Logical, Save :: hfb509_icoum4_rkak_cpu_arith_enabled = .False.
   Logical, Save :: thermal_rkak_device_build_initialized = .False.
   Logical, Save :: thermal_rkak_device_build_enabled = .False.
   Logical, Save :: thermal_rkak_cpu_arith_enabled = .False.
@@ -878,6 +880,23 @@ Contains
     Call init_rkak_device_build()
     rkak_device_build_is_enabled = rkak_device_build_enabled
   End Function rkak_device_build_is_enabled
+  !=======================================================================
+  !> Initialize HFB-509 icou=-4 CPU-order rk/ak device-builder probe.
+  !=======================================================================
+  Subroutine init_hfb509_icoum4_rkak_cpu_arith()
+    If(hfb509_icoum4_rkak_cpu_arith_initialized) Return
+    hfb509_icoum4_rkak_cpu_arith_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB509_ICOUM4_RKAK_CPU_ARITH', &
+         hfb509_icoum4_rkak_cpu_arith_enabled)
+    hfb509_icoum4_rkak_cpu_arith_initialized = .True.
+  End Subroutine init_hfb509_icoum4_rkak_cpu_arith
+  !=======================================================================
+  !> True if the small icou=-4 resident rk/ak builder should use CPU-order arithmetic.
+  !=======================================================================
+  Logical Function hfb509_icoum4_rkak_cpu_arith_is_enabled()
+    Call init_hfb509_icoum4_rkak_cpu_arith()
+    hfb509_icoum4_rkak_cpu_arith_is_enabled = hfb509_icoum4_rkak_cpu_arith_enabled
+  End Function hfb509_icoum4_rkak_cpu_arith_is_enabled
   !=======================================================================
   !> Initialize finite-temperature device-side rk/ak build.
   !=======================================================================

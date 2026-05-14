@@ -400,6 +400,22 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("cpu_rkak_reference_needed = .False.", hfbdiag)
         self.assertIn("small_icoum4_direct_rkak_metadata) .And. finite_range", hfbdiag)
 
+    def test_hfb509_icoum4_rkak_cpu_arith_probe_is_opt_in(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB509_ICOUM4_RKAK_CPU_ARITH")
+        }
+        self.assertIn("HFBTHO_HFB509_ICOUM4_RKAK_CPU_ARITH", utilities)
+        self.assertIn("hfb509_icoum4_rkak_cpu_arith_is_enabled", solver)
+        self.assertIn("hfb509_icoum4_rkak_cpu_arith_local = small_icoum4_direct_rkak_metadata .And. &", solver)
+        self.assertIn("Call gpu_build_rkak_device_column_cpu_arith", solver)
+        self.assertIn("cpu_arith=", solver)
+        self.assertIn("gpu_build_rkak_into_full_cpu_arith", bridge)
+        self.assertIn("validation-opt-in", policy_statuses)
+
     def test_hfb501_icou2_final_packet_reuses_guarded_device_chain(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]

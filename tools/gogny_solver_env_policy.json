@@ -400,6 +400,11 @@
       "note": "rk/ak golden and takeover diagnostics."
     },
     {
+      "pattern": "^HFBTHO_HFB509_ICOUM4_RKAK_CPU_ARITH$",
+      "status": "validation-opt-in",
+      "note": "Default-off Cr50/small-D1S icou=-4 resident rk/ak CPU-order arithmetic probe; use only to test near-floor trajectory sensitivity, not as publication evidence by itself."
+    },
+    {
       "pattern": "^HFBTHO_THERMAL_RKAK_[A-Z0-9_]+$",
       "status": "validation-opt-in",
       "note": "Finite-temperature rk/ak validation probes."
