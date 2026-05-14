@@ -1,0 +1,114 @@
+{
+  "id": "HFB-453",
+  "title": "Cache final positive-QP publication device buffers",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "b3e4815a37abd5ed7ca5e0a2e09098cb19e7b39a",
+  "summary": [
+    "The final positive-QP publication bridge now uses a C-side cached device transaction for build, cuSOLVER diagonalization, U/V column packing, and optional resident Vqp/Uqp storage.",
+    "The existing Fortran wrapper still performs the same audited D2H copies for hfbdiag.qp_vu_columns and hfbdiag.qp_eigenvalues, preserving byte labels and host layout.",
+    "This removes per-final-block cudaMalloc/cudaFree churn for the HFB matrix, eigenvalue vector, and packed U/V column staging buffer; it is not a D2H byte reduction."
+  ],
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "details": [
+        "Added persistent d_hfbdiag_qp_vu_cols_cached scratch and finalizer cleanup.",
+        "Added gpu_diagonalize_brin_block_qp_columns_cached_device to reuse cached HFBdiag A/W/workspace buffers, pack final U/V columns, and optionally store resident Vqp/Uqp.",
+        "Added device pointer accessors for the cached qp_vu staging buffer and cached eigenvalue vector."
+      ]
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "details": [
+        "Added bindings for the cached final QP-column transaction and device pointer accessors.",
+        "Changed gpu_diagonalize_brin_block_qp_columns to use the cached transaction while preserving the existing hfbdiag.qp_vu_columns and hfbdiag.qp_eigenvalues audit labels."
+      ]
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "details": [
+        "Extended static regression coverage to require the cached final QP-column transaction and reject reintroducing per-block d_A/d_W/d_VUcols allocation/free in the publication wrapper."
+      ]
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "details": [
+        "Recorded HFB-453 validation and updated M13 performance/burst-reduction progress."
+      ]
+    }
+  ],
+  "validation": {
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "result": "66 passed"
+      },
+      {
+        "command": "python3 tools/test_gogny_default_path_regression.py",
+        "result": "9 passed"
+      },
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "result": "9 passed"
+      },
+      {
+        "command": "make USE_GPU=1 hfbtho_gpu -B",
+        "workdir": "code/src",
+        "result": "passed in 0:59.49 with known CUDA unused-variable warnings"
+      }
+    ],
+    "runs": [
+      {
+        "case": "zr100_n20_gogny_nocoul",
+        "output_root": "audit_runs/hfb453_cached_qp_columns_zr100_20260514T",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 205.9,
+        "wall_clock_time": "3:12.88",
+        "energy": -1096.280225,
+        "energy_diff": -9.99999883788e-07,
+        "rows": "46/46",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 95.7,
+        "gpu_max_mem_mib": 5000,
+        "transfer_h2d_mib": 0.030,
+        "transfer_d2h_mib": 7.519,
+        "top_transfer": [
+          "D2H:hfbdiag.qp_vu_columns:4.3MiB/76x",
+          "D2H:gamdel.brin_final_canonical:2.2MiB/1x",
+          "D2H:hfbdiag.pn_eval:1.1MiB/1520x"
+        ]
+      },
+      {
+        "case": "sn120_n20_gogny_data",
+        "output_root": "audit_runs/hfb453_cached_qp_columns_sn120_20260514T",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 375.0,
+        "wall_clock_time": "5:47.15",
+        "energy": -1385.166935,
+        "energy_diff": -1.99999999495e-06,
+        "rows": "94/94",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 97.6,
+        "gpu_max_mem_mib": 5000,
+        "transfer_h2d_mib": 0.030,
+        "transfer_d2h_mib": 7.650,
+        "top_transfer": [
+          "D2H:hfbdiag.qp_vu_columns:4.3MiB/74x",
+          "D2H:gamdel.brin_final_canonical:2.2MiB/1x",
+          "D2H:hfbdiag.pn_eval:1.1MiB/1480x"
+        ]
+      }
+    ],
+    "fatal_scan": {
+      "command": "rg -n \"GPU_FATAL|CUDA error|CUDA Error|CUSOLVER|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" audit_runs/hfb453_cached_qp_columns_zr100_20260514T audit_runs/hfb453_cached_qp_columns_sn120_20260514T -S || true",
+      "result": "no matches"
+    }
+  },
+  "performance_conclusion": "This is final-publication allocation/synchronization cleanup. The D2H byte boundary remains unchanged and is still dominated by hfbdiag.qp_vu_columns, gamdel.brin_final_canonical, and hfbdiag.pn_eval.",
+  "next_recommended_target": "Either move the final canonical/reporting consumer to a coherent device-owned transaction to remove gamdel.brin_final_canonical, or return to the small no-Coulomb/Coulomb-Gaussian strict-row producer blockers."
+}

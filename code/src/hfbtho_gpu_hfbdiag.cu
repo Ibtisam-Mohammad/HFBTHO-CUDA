@@ -37,9 +37,11 @@ static cusolverDnHandle_t cusolver_handles[MAX_STREAMS];
 static int streams_initialized_count = 0;
 static double* d_hfbdiag_A_cached = nullptr;
 static double* d_hfbdiag_W_cached = nullptr;
+static double* d_hfbdiag_qp_vu_cols_cached = nullptr;
 static int* d_hfbdiag_info_batch_cached = nullptr;
 static size_t d_hfbdiag_A_size_cached = 0;
 static size_t d_hfbdiag_W_size_cached = 0;
+static size_t d_hfbdiag_qp_vu_cols_size_cached = 0;
 static size_t d_hfbdiag_info_batch_size_cached = 0;
 static double* d_hfbdiag_A_stream_cached[MAX_STREAMS] = {nullptr};
 static double* d_hfbdiag_W_stream_cached[MAX_STREAMS] = {nullptr};
@@ -838,6 +840,11 @@ void gpu_hfbdiag_scratch_finalize() {
         d_hfbdiag_W_cached = nullptr;
         d_hfbdiag_W_size_cached = 0;
     }
+    if (d_hfbdiag_qp_vu_cols_cached != nullptr) {
+        CHECK_CUDA(cudaFree(d_hfbdiag_qp_vu_cols_cached));
+        d_hfbdiag_qp_vu_cols_cached = nullptr;
+        d_hfbdiag_qp_vu_cols_size_cached = 0;
+    }
     if (d_hfbdiag_info_batch_cached != nullptr) {
         CHECK_CUDA(cudaFree(d_hfbdiag_info_batch_cached));
         d_hfbdiag_info_batch_cached = nullptr;
@@ -918,6 +925,150 @@ static bool ensure_hfbdiag_scratch(size_t nA, size_t nW) {
     }
 
     return d_hfbdiag_A_cached != nullptr && d_hfbdiag_W_cached != nullptr;
+}
+
+static bool ensure_hfbdiag_qp_vu_cols(size_t nVU) {
+    if (d_hfbdiag_qp_vu_cols_size_cached >= nVU && d_hfbdiag_qp_vu_cols_cached != nullptr) {
+        return true;
+    }
+
+    if (d_hfbdiag_qp_vu_cols_cached != nullptr) {
+        CHECK_CUDA(cudaFree(d_hfbdiag_qp_vu_cols_cached));
+        d_hfbdiag_qp_vu_cols_cached = nullptr;
+        d_hfbdiag_qp_vu_cols_size_cached = 0;
+    }
+
+    cudaError_t err = cudaMalloc((void**)&d_hfbdiag_qp_vu_cols_cached, nVU * sizeof(double));
+    if (err != cudaSuccess) {
+        fprintf(stderr, "CUDA Error: hfbdiag cached qp_vu column allocation failed: %s\n",
+                cudaGetErrorString(err));
+        return false;
+    }
+    d_hfbdiag_qp_vu_cols_size_cached = nVU;
+    return true;
+}
+
+double* gpu_hfbdiag_qp_vu_columns_cached_device() {
+    return d_hfbdiag_qp_vu_cols_cached;
+}
+
+double* gpu_hfbdiag_eigenvalues_cached_device() {
+    return d_hfbdiag_W_cached;
+}
+
+void gpu_diagonalize_brin_block_qp_columns_cached_device(
+    int nd,
+    int ibro_start,
+    int nhhph,
+    int nhhpp,
+    double al,
+    double* d_brin,
+    int* info,
+    double* d_Vqp,
+    double* d_Uqp,
+    int uv_offset
+) {
+    if (cusolverH == NULL) {
+        gpu_solver_init();
+    }
+
+    *info = 0;
+    int nhfb = 2 * nd;
+    if (nd <= 0 || nhfb <= 0) return;
+
+    if (!ensure_hfbdiag_scratch((size_t)nhfb * nhfb, (size_t)nhfb) ||
+        !ensure_hfbdiag_qp_vu_cols((size_t)2 * (size_t)nd * (size_t)nd)) {
+        *info = -4;
+        return;
+    }
+
+    int threads = 256;
+    int blocks = (nhfb * nhfb + threads - 1) / threads;
+    if (blocks < 1) blocks = 1;
+    k_fill_hfbmat_block<<<blocks, threads>>>(nd, ibro_start, nhhph, nhhpp, al, d_brin, d_hfbdiag_A_cached);
+    cudaError_t launch_err = cudaGetLastError();
+    if (launch_err != cudaSuccess) {
+        fprintf(stderr, "CUDA Error: hfbdiag cached qp-column build launch failed: %s\n",
+                cudaGetErrorString(launch_err));
+        *info = -6;
+        return;
+    }
+
+    if (d_info_cached == NULL) {
+        cudaError_t info_err = cudaMalloc((void**)&d_info_cached, sizeof(int));
+        if (info_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: hfbdiag cached qp-column info allocation failed: %s\n",
+                    cudaGetErrorString(info_err));
+            *info = -2;
+            return;
+        }
+    }
+
+    int lwork = 0;
+    cusolverStatus_t solver_status = cusolverDnDsyevd_bufferSize(
+        cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+        nhfb, d_hfbdiag_A_cached, nhfb, d_hfbdiag_W_cached, &lwork);
+    if (solver_status != CUSOLVER_STATUS_SUCCESS) {
+        fprintf(stderr, "CUSOLVER Error: hfbdiag cached qp-column bufferSize failed with status %d\n",
+                solver_status);
+        *info = -3;
+        return;
+    }
+
+    size_t required_bytes = (size_t)lwork * sizeof(double);
+    if (d_work_cached == NULL || d_work_size_cached < required_bytes) {
+        if (d_work_cached != NULL) {
+            CHECK_CUDA(cudaFree(d_work_cached));
+            d_work_cached = NULL;
+            d_work_size_cached = 0;
+        }
+        cudaError_t work_err = cudaMalloc((void**)&d_work_cached, required_bytes);
+        if (work_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: hfbdiag cached qp-column workspace allocation failed: %s\n",
+                    cudaGetErrorString(work_err));
+            *info = -4;
+            return;
+        }
+        d_work_size_cached = required_bytes;
+    }
+
+    solver_status = cusolverDnDsyevd(
+        cusolverH, CUSOLVER_EIG_MODE_VECTOR, CUBLAS_FILL_MODE_LOWER,
+        nhfb, d_hfbdiag_A_cached, nhfb, d_hfbdiag_W_cached,
+        d_work_cached, lwork, d_info_cached);
+    if (solver_status != CUSOLVER_STATUS_SUCCESS) {
+        fprintf(stderr, "CUSOLVER Error: hfbdiag cached qp-column Dsyevd failed with status %d\n",
+                solver_status);
+        *info = -5;
+        return;
+    }
+
+    CHECK_CUDA(cudaMemcpy(info, d_info_cached, sizeof(int), cudaMemcpyDeviceToHost));
+    if (*info != 0) return;
+
+    k_pack_vu_columns_block<<<((nd * nd) + 255) / 256, 256>>>(
+        nd, d_hfbdiag_A_cached, d_hfbdiag_qp_vu_cols_cached);
+    launch_err = cudaGetLastError();
+    if (launch_err != cudaSuccess) {
+        fprintf(stderr, "CUDA Error: hfbdiag cached qp-column pack launch failed: %s\n",
+                cudaGetErrorString(launch_err));
+        *info = -7;
+        return;
+    }
+
+    if (d_Vqp != nullptr && d_Uqp != nullptr && uv_offset >= 0) {
+        int uv_size = nd * nd;
+        blocks = (uv_size + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        k_extract_vu_block<<<blocks, threads>>>(nd, uv_offset, d_hfbdiag_A_cached, d_Vqp, d_Uqp);
+        launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: hfbdiag cached qp-column V/U store launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            *info = -8;
+            return;
+        }
+    }
 }
 
 void gpu_diagonalize_brin_block_device_metadata_cached(

@@ -553,6 +553,27 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_eigenvectors, d_vu_cols
         End Subroutine gpu_pack_vu_columns_from_block
 
+        Subroutine gpu_diagonalize_brin_block_qp_columns_cached_c(nd, ibro_start, nhhph, nhhpp, al, d_brin, info, &
+             d_Vqp, d_Uqp, uv_offset) Bind(C, Name="gpu_diagonalize_brin_block_qp_columns_cached_device")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nd, ibro_start, nhhph, nhhpp, uv_offset
+            Real(C_Double), Value :: al
+            Type(C_Ptr), Value :: d_brin, d_Vqp, d_Uqp
+            Integer(C_Int), Intent(Out) :: info
+        End Subroutine gpu_diagonalize_brin_block_qp_columns_cached_c
+
+        Function gpu_hfbdiag_qp_vu_columns_cached_device() Result(d_ptr) &
+             Bind(C, Name="gpu_hfbdiag_qp_vu_columns_cached_device")
+            Use Iso_C_Binding
+            Type(C_Ptr) :: d_ptr
+        End Function gpu_hfbdiag_qp_vu_columns_cached_device
+
+        Function gpu_hfbdiag_eigenvalues_cached_device() Result(d_ptr) &
+             Bind(C, Name="gpu_hfbdiag_eigenvalues_cached_device")
+            Use Iso_C_Binding
+            Type(C_Ptr) :: d_ptr
+        End Function gpu_hfbdiag_eigenvalues_cached_device
+
         Subroutine gpu_compute_pn_from_block(nd, d_eigenvectors, d_pn) Bind(C, Name="gpu_compute_pn_from_block")
             Use Iso_C_Binding
             Integer(C_Int), Value :: nd
@@ -998,32 +1019,36 @@ Contains
       Type(C_Ptr), Intent(In), Optional :: d_Vqp, d_Uqp
       Integer, Intent(In), Optional :: uv_offset
 
-      Type(C_Ptr) :: d_A, d_W, d_VUcols
-      Integer(C_Int) :: c_nd, c_nhfb, c_ibro_start, c_nhhph, c_nhhpp, c_info, c_uv_offset
+      Type(C_Ptr) :: d_W, d_VUcols, d_Vqp_arg, d_Uqp_arg
+      Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_info, c_uv_offset
       Integer :: audit_t0
       Real(C_Double), Allocatable :: h_vu_flat(:)
 
       c_nd = Int(nd, C_Int)
-      c_nhfb = Int(2*nd, C_Int)
       c_ibro_start = Int(ibro_start, C_Int)
       c_nhhph = Int(nhhph, C_Int)
       c_nhhpp = Int(nhhpp, C_Int)
 
-      Call gpu_allocate_matrices(c_nhfb, c_nhfb, d_A)
-      Call gpu_allocate_matrices(c_nhfb, 1_C_Int, d_W)
-      Call gpu_build_hfb_block_from_brin(c_nd, c_ibro_start, c_nhhph, c_nhhpp, Real(al, C_Double), d_brin, d_A)
-      Call gpu_dsyevd(c_nhfb, d_A, d_W, c_info)
+      d_Vqp_arg = C_NULL_PTR
+      d_Uqp_arg = C_NULL_PTR
+      c_uv_offset = -1_C_Int
+      If (Present(d_Vqp) .And. Present(d_Uqp) .And. Present(uv_offset)) Then
+         d_Vqp_arg = d_Vqp
+         d_Uqp_arg = d_Uqp
+         c_uv_offset = Int(uv_offset, C_Int)
+      End If
+
+      Call gpu_diagonalize_brin_block_qp_columns_cached_c(c_nd, c_ibro_start, c_nhhph, c_nhhpp, &
+           Real(al, C_Double), d_brin, c_info, d_Vqp_arg, d_Uqp_arg, c_uv_offset)
       info = Int(c_info)
 
       If (info /= 0) Then
-         Call gpu_free(d_A)
-         Call gpu_free(d_W)
          Return
       End If
 
       Allocate(h_vu_flat(2*nd*nd))
-      Call gpu_allocate_matrices(Int(2*nd*nd, C_Int), 1_C_Int, d_VUcols)
-      Call gpu_pack_vu_columns_from_block(c_nd, d_A, d_VUcols)
+      d_VUcols = gpu_hfbdiag_qp_vu_columns_cached_device()
+      d_W = gpu_hfbdiag_eigenvalues_cached_device()
       Call gpu_transfer_audit_begin(audit_t0)
       Call gpu_get_matrix_d2h(Int(2*nd*nd, C_Int), 1_C_Int, d_VUcols, h_vu_flat)
       Call gpu_transfer_audit_end('hfbdiag.qp_vu_columns', 'D2H', Int(2*nd*nd, i8) * 8_i8, audit_t0)
@@ -1033,14 +1058,6 @@ Contains
       Call gpu_get_vector_segment_d2h(c_nd, c_nd, d_W, h_qp_eval)
       Call gpu_transfer_audit_end('hfbdiag.qp_eigenvalues', 'D2H', Int(nd, i8) * 8_i8, audit_t0)
 
-      If (Present(d_Vqp) .And. Present(d_Uqp) .And. Present(uv_offset)) Then
-         c_uv_offset = Int(uv_offset, C_Int)
-         Call gpu_extract_vu_from_block(c_nd, c_uv_offset, d_A, d_Vqp, d_Uqp)
-      End If
-
-      Call gpu_free(d_VUcols)
-      Call gpu_free(d_A)
-      Call gpu_free(d_W)
       Deallocate(h_vu_flat)
     End Subroutine gpu_diagonalize_brin_block_qp_columns
 

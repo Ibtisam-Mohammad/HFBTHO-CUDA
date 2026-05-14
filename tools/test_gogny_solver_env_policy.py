@@ -814,7 +814,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("' final_canonical=', large_final_canonical_qp_columns", solver)
         self.assertIn("'hfbdiag.full_eigenvectors'", bridge)
         self.assertIn("'hfbdiag.full_eigenvalues'", bridge)
-        self.assertIn("gpu_pack_vu_columns_from_block", bridge)
+        self.assertIn("gpu_diagonalize_brin_block_qp_columns_cached_c", bridge)
+        self.assertIn("gpu_hfbdiag_qp_vu_columns_cached_device", bridge)
         self.assertIn("'hfbdiag.qp_vu_columns'", bridge)
         self.assertNotIn("'hfbdiag.qp_v_columns'", bridge)
         self.assertNotIn("'hfbdiag.qp_u_columns'", bridge)
@@ -825,13 +826,25 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("__global__ void k_pack_vu_columns_block", hfbdiag)
         self.assertIn("d_vu_cols[idx] = d_eigenvectors[n + col * nhfb]", hfbdiag)
         self.assertIn("d_vu_cols[uv_size + idx] = d_eigenvectors[(nd + n) + col * nhfb]", hfbdiag)
-        qp_columns = bridge.split("Subroutine gpu_diagonalize_brin_block_qp_columns", 1)[1].split(
+        self.assertIn("static double* d_hfbdiag_qp_vu_cols_cached", hfbdiag)
+        self.assertIn("ensure_hfbdiag_qp_vu_cols", hfbdiag)
+        self.assertIn("cudaFree(d_hfbdiag_qp_vu_cols_cached)", hfbdiag)
+        self.assertIn("void gpu_diagonalize_brin_block_qp_columns_cached_device", hfbdiag)
+        self.assertIn("k_pack_vu_columns_block<<<((nd * nd) + 255) / 256, 256>>>", hfbdiag)
+        qp_columns = bridge.split("Subroutine gpu_diagonalize_brin_block_qp_columns(nd", 1)[1].split(
             "End Subroutine gpu_diagonalize_brin_block_qp_columns", 1
         )[0]
-        self.assertIn("Call gpu_pack_vu_columns_from_block(c_nd, d_A, d_VUcols)", qp_columns)
+        self.assertIn("Call gpu_diagonalize_brin_block_qp_columns_cached_c", qp_columns)
+        self.assertIn("d_VUcols = gpu_hfbdiag_qp_vu_columns_cached_device()", qp_columns)
+        self.assertIn("d_W = gpu_hfbdiag_eigenvalues_cached_device()", qp_columns)
         self.assertIn("Call gpu_get_matrix_d2h(Int(2*nd*nd, C_Int), 1_C_Int, d_VUcols, h_vu_flat)", qp_columns)
         self.assertIn("h_qp_cols(1:nd,1:nd) = Reshape(h_vu_flat(1:nd*nd), (/ nd, nd /))", qp_columns)
         self.assertIn("h_qp_cols(nd+1:2*nd,1:nd) = Reshape(h_vu_flat(nd*nd+1:2*nd*nd), (/ nd, nd /))", qp_columns)
+        self.assertNotIn("Call gpu_allocate_matrices(c_nhfb, c_nhfb, d_A)", qp_columns)
+        self.assertNotIn("Call gpu_allocate_matrices(Int(2*nd*nd, C_Int), 1_C_Int, d_VUcols)", qp_columns)
+        self.assertNotIn("Call gpu_free(d_VUcols)", qp_columns)
+        self.assertNotIn("Call gpu_free(d_A)", qp_columns)
+        self.assertNotIn("Call gpu_free(d_W)", qp_columns)
 
     def test_hfbdiag_queue_all_timing_uses_cached_events(self) -> None:
         hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
