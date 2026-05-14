@@ -8,7 +8,7 @@ This file is retained as the previous concise tracker. New state changes should
 be summarized in the execution roadmap and backed by `metadata/hfbNNN_*.json`
 evidence.
 
-Last updated: 2026-05-07
+Last updated: 2026-05-14
 
 This is the canonical day-to-day tracker for the Gogny GPU-residency effort.
 Keep the long historical narrative in `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
@@ -97,7 +97,7 @@ A case or capability is promoted only when all items are true:
 | C0 | Validation, telemetry, reference governance | Stable | 95% | Truth-set runner, references, env policy, promotion gate, publication audit. | Keep tests green and update references only with current-source evidence. |
 | C1 | Large even-even D1S no-Coulomb | Promoted with branch limits | 80% | `zr100_n20_gogny_nocoul` and `sn120_n20_gogny_data` are publication-ready; speedup is real and sustained. | Treat as the stable resident baseline; optimize only after correctness blockers. |
 | C2 | Small even-even D1S no-Coulomb | Blocked | 45% | HFB-108/HFB-117/HFB-127/HFB-242 classify near-floor fixed-point row-tail drift and repeated density D2H. | Do not add local CPU substitutions; solve or formally exclude the full fixed-point transaction boundary. |
-| C3 | Positive Coulomb substitution `icou=2` | Promoted with branch limits | 72% | Cr50, Ca48, and Ni56 D1S `icou=2` are publication-ready. HFB-501 extends the final-canonical packet path to the guarded `icou=2` chain for non-vanishing pairing, reducing paired Cr50 D2H to `0.023 MiB`, while weak-pairing Ca48/Ni56 safely retain the full-QP canonical publication boundary. | Preserve default path; next design a weak-pairing-safe canonical packet before removing Ca48/Ni56 final QP traffic. |
+| C3 | Positive Coulomb substitution `icou=2` | Promoted with branch limits | 74% | Cr50, Ca48, and Ni56 D1S `icou=2` are publication-ready. HFB-501 extends the final-canonical packet path to the guarded `icou=2` chain for non-vanishing pairing. HFB-502 adds the weak-pairing-safe vanishing canonical packet for Ca48/Ni56, reducing their D2H from `0.159 MiB` to `0.095 MiB` while preserving strict rows and final observables. | Preserve default path; next remove or narrow the remaining final `icanon=0` `hfbdiag.qp_vu_eval` sync without changing host/device QP source authority. |
 | C4 | Positive Coulomb substitution `icou=1` | Blocked | 35% | HFB-284 localizes blocker to near-floor deterministic fixed-point reproducibility, not gross Coulomb/finite-range physics. | Revisit after the residual/Broyden/stop transaction owner is coherent. |
 | C5 | Negative Coulomb-Gaussian `icou=-4` | Active blocker | 55% | Pb208 branch-local resident composition works but is unpromoted; independent Cr50 `icou=-4` fails strict rows/performance. HFB-347 classifies the iteration-40 stop split as downstream of the residual stream, not a stop-policy arithmetic bug. HFB-499 appends the dynamic residual-max lane to the low-perturbation stage-point trace and finds the largest common CPU/GPU deltas already present at `after_local_pack`. | HFB-348: trace the local-pack / previous-`brin` / field-seed producer transaction for the active lane without CPU trajectory substitution. |
 | C6 | Other negative/mixed Coulomb branches `icou=-5,-3,-2,-1` | Unpromoted | 30% | Cr50 `icou=-5` has useful branch evidence; `-3,-2,-1` remain CPU-owned or mixed fallback. | Generalize only after `icou=-4` has a validated common owner. |
@@ -107,7 +107,7 @@ A case or capability is promoted only when all items are true:
 | C10 | Constraints, neck, fission, projection, THO | Baseline/fallback | 20% | References and fallback boundaries exist; collective/final/projection paths are not resident. | Defer until the core even-even fixed-point loop is publication clean. |
 | C11 | Restart, WEL, READ rehydration | Fallback/debug | 20% | Restart/WEL evidence is seed-sensitive; traces exist but device rehydration is not authoritative. | Treat saved state as a separate serialization problem after C5/C2. |
 | C12 | Final observables/reporting | Partial | 55% | Many GPU expectation reductions exist; one-shot final CPU reporting boundaries are classified. | Keep one-shot boundaries documented; do not let them mask hot-loop ownership. |
-| C13 | Performance and burst elimination | Partial | 63% | Large cases show sustained speedup; smaller/fallback paths show bursts from CPU orchestration and HFBdiag/Broyden boundaries. HFB-500 removes unnecessary atomics from the finite-range Gogny GPU pack because each triangular lane is single-owner. HFB-501 removes paired Cr50 `icou=2` final QP publication traffic under a pairing-safe guard and keeps weak-pairing cases correct. | Continue with source-authoritative producer fixes first; then remove measured HFBdiag/Broyden/final-reporting transfer boundaries. |
+| C13 | Performance and burst elimination | Partial | 64% | Large cases show sustained speedup; smaller/fallback paths show bursts from CPU orchestration and HFBdiag/Broyden boundaries. HFB-500 removes unnecessary atomics from the finite-range Gogny GPU pack because each triangular lane is single-owner. HFB-501 removes paired Cr50 `icou=2` final QP publication traffic under a pairing-safe guard. HFB-502 reduces weak-pairing Ca48/Ni56 final-publication D2H using the vanishing-pairing packet but leaves the separate final `icanon=0` QP sync visible. | Continue with source-authoritative producer fixes first; then remove measured HFBdiag/Broyden/final-reporting transfer boundaries. |
 | C14 | HFB-108 all-Gogny publication campaign | Blocked | 12.5% | Publication audit is false: `5/40` ready. | Complete C2-C11 in priority order, then run the final campaign. |
 
 ## Active Critical Path
@@ -213,9 +213,36 @@ HFB-501 positive-Coulomb final-packet residency update:
 - [x] Validate Ni56 D1S `icou=2`: strict rows `29/29`, final observables clean
   to `1.137e-12`, sustained GPU, solver `4.4 s`, H2D/D2H `0.024/0.159 MiB`;
   compact packet bypassed by the weak-pairing guard.
-- [ ] Do not treat HFB-501 as an all-Gogny promotion or `icou=-4` repair. It
+- [x] Do not treat HFB-501 as an all-Gogny promotion or `icou=-4` repair. It
   is branch-limited final-reporting residency progress; the next C3 target is
   a weak-pairing-safe canonical packet, and the global blocker remains HFB-348.
+
+HFB-502 positive-Coulomb weak-pairing vanishing-packet update:
+
+- [x] Keep the HFB-501 paired compact packet guard for `Abs(ept(it)) >= 1e-4`
+  and add a separate `small_final_icou2_vanishing_device_chain` for
+  `Abs(ept(it)) < 1e-4`.
+- [x] Reuse the existing final packet mode 5 and `Canonical`'s
+  `packet_vanishing_*` interface for weak-pairing final canonical publication;
+  do not route Ca48/Ni56 through the paired compact packet.
+- [x] Apply the same weak-pairing packet predicate in the hfbdiag
+  preallocation, GPU diagonalization, and decode/publication blocks with
+  `6*nd` packet sizing.
+- [x] Validate Ca48 D1S `icou=2`: strict rows `34/34`, final observables clean
+  to `3.411e-12`, sustained GPU, solver `5.2 s`, wall `7.34 s`,
+  H2D/D2H `0.024/0.095 MiB`.
+- [x] Validate Ni56 D1S `icou=2`: strict rows `29/29`, final observables clean
+  to `3.979e-12`, sustained GPU, solver `4.5 s`, wall `7.02 s`,
+  H2D/D2H `0.024/0.095 MiB`.
+- [x] Regress Cr50 D1S `icou=2` paired path: strict rows `26/26`, final
+  observables clean to `6.321e-11`, sustained GPU, solver `5.9 s`, wall
+  `8.21 s`, H2D/D2H `0.024/0.023 MiB`.
+- [ ] Remaining C3 transfer blocker: Ca48/Ni56 still report
+  `D2H:hfbdiag.qp_vu_eval 0.079 MiB/42x` from the final `icanon=0` QP sync
+  path immediately before final canonical publication. Remove or narrow that
+  only after proving the host/device QP source-authority boundary.
+- [ ] Do not treat HFB-502 as an all-Gogny promotion or `icou=-4` repair. It
+  is branch-limited final-reporting residency progress.
 
 HFB-498 transfer/residency update:
 

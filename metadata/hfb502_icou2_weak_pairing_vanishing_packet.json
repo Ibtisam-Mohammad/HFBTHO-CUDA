@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-502",
+  "created_utc": "2026-05-14T13:36:24Z",
+  "title": "Route weak-pairing icou=2 final canonical publication through vanishing-pairing GPU packet",
+  "classification": "branch-limited final-reporting residency progress",
+  "physics_basis": {
+    "problem": "HFB-501 correctly rejected paired compact canonical packets for weak-pairing Ca48/Ni56 because they corrupted Sum canonical e_v*V^2_k even when row and total-energy checks stayed clean.",
+    "method": "Keep the paired compact icou=2 chain guarded by Abs(ept(it)) >= 1e-4 and add a separate weak-pairing chain guarded by Abs(ept(it)) < 1e-4. The weak-pairing chain uses the existing vanishing-pairing final packet mode 5: qp occupation, qp eigenvalue, qp max-amplitude metadata, canonical max-overlap, and canonical max-index only.",
+    "safety": "No finite-range, Coulomb, density, Broyden, stop, row-policy, or pairing physics formulas were changed. The change only changes the final canonical publication payload after the device HFB diagonalization has already produced the same eigenvectors/eigenvalues."
+  },
+  "source_changes": [
+    "code/src/hfbtho_solver.f90 adds small_final_icou2_vanishing_device_chain and small_final_canonical_vanishing_packet_chain.",
+    "The preallocation, GPU diagonalization, and decode/publication hfbdiag gate blocks now agree on 6*nd packet sizing for weak-pairing icou=2 cases.",
+    "Final canonical decode maps mode-5 packet groups into Canonical's packet_vanishing_* arguments instead of the paired packet_paired_* arguments.",
+    "tools/test_gogny_solver_env_policy.py adds HFB-502 guard coverage and updates HFB-501 exact-string coverage for the split paired/vanishing packet topology."
+  ],
+  "validation": {
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "79 tests OK"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "clean"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -f 'WALL_SECONDS=%e MAXRSS_KB=%M' make -C code/src gpu",
+      "wall_seconds": 69.66,
+      "maxrss_kb": 562360,
+      "result": "pass with known CUDA unused-variable warnings"
+    }
+  },
+  "runs": [
+    {
+      "case": "ca48_d1s_n08_icou_p2",
+      "profile": "stable-core",
+      "run_dir": "audit_runs/hfb502_ca48_icoup2_vanishing_packet_20260514/gpu-audit/ca48_d1s_n08_icou_p2",
+      "cpu_reference": "audit_runs/hfb297_ca48_icou_p2_cpu_20260507/cpu-gogny/ca48_d1s_n08_icou_p2",
+      "solver_seconds": 5.2,
+      "wall_seconds": 7.34,
+      "maxrss_kb": 357676,
+      "rows": "34/34",
+      "row_status": 0,
+      "final_energy_diff": 0.0,
+      "overall_max_abs_diff_vs_cpu": 3.411e-12,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 55.2,
+      "gpu_max_util_pct": 79,
+      "gpu_memory_mib": "2258-2665",
+      "h2d_mib": 0.024,
+      "d2h_mib": 0.095,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_vu_eval:0.079 MiB/42x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.015 MiB/2x"
+      ]
+    },
+    {
+      "case": "ni56_d1s_n08_icou_p2",
+      "profile": "stable-core",
+      "run_dir": "audit_runs/hfb502_ni56_icoup2_vanishing_packet_20260514/gpu-audit/ni56_d1s_n08_icou_p2",
+      "cpu_reference": "audit_runs/hfb303_ni56_icou2_cpu_repeat2_20260507/repeat_01/cpu-gogny/ni56_d1s_n08_icou_p2",
+      "solver_seconds": 4.5,
+      "wall_seconds": 7.02,
+      "maxrss_kb": 357768,
+      "rows": "29/29",
+      "row_status": 0,
+      "final_energy_diff": 0.0,
+      "overall_max_abs_diff_vs_cpu": 3.979e-12,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 57.8,
+      "gpu_max_util_pct": 84,
+      "gpu_memory_mib": "2314-2712",
+      "h2d_mib": 0.024,
+      "d2h_mib": 0.095,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_vu_eval:0.079 MiB/42x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.015 MiB/2x"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "profile": "stable-core",
+      "run_dir": "audit_runs/hfb502_cr50_icoup2_paired_regression_20260514/gpu-audit/cr50_d1s_n08_icou_p2",
+      "cpu_reference": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny/cr50_d1s_n08_icou_p2",
+      "solver_seconds": 5.9,
+      "wall_seconds": 8.21,
+      "maxrss_kb": 356016,
+      "rows": "26/26",
+      "row_status": 0,
+      "final_energy_diff": 0.0,
+      "overall_max_abs_diff_vs_cpu": 6.321e-11,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 60.5,
+      "gpu_max_util_pct": 84,
+      "gpu_memory_mib": "2286-2662",
+      "h2d_mib": 0.024,
+      "d2h_mib": 0.023,
+      "top_transfers": [
+        "D2H:hfbdiag.small_final_packet_bulk:0.022 MiB/2x"
+      ]
+    }
+  ],
+  "comparison_to_hfb501": {
+    "ca48_d2h_mib": "0.159 -> 0.095",
+    "ni56_d2h_mib": "0.159 -> 0.095",
+    "cr50_d2h_mib": "0.023 -> 0.023 regression-clean"
+  },
+  "remaining_blocker": "Ca48/Ni56 still show D2H:hfbdiag.qp_vu_eval 0.079 MiB/42x from the final icanon=0 QP sync path immediately before final canonical publication. Removing that is a separate source-authority task because it feeds the broader host/device QP state, not just Canonical's weak-pairing report.",
+  "promotion_impact": "This is real weak-pairing final-canonical transfer reduction for the already branch-limited icou=2 path. It is not HFB-108 all-Gogny completion, not an icou=-4 strict-row repair, and not a claim that all final QP traffic is gone for weak-pairing nuclei."
+}

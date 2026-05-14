@@ -382,8 +382,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb300_icou2_final_expect_is_enabled()", hfbdiag)
         self.assertIn("(Abs(ept(it)) >= 0.0001_pr)", hfbdiag)
         self.assertIn("small_final_icou2_device_chain) .And. &", hfbdiag)
-        self.assertIn("small_final_canonical_packet_bulk = small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &", hfbdiag)
-        self.assertIn("small_final_canonical_packet_bulk = small_final_canonical_compact_ak_packet_chain .And. &", hfbdiag)
+        self.assertIn("small_final_canonical_packet_bulk = (small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &", hfbdiag)
+        self.assertIn("small_final_canonical_packet_bulk = (small_final_canonical_compact_ak_packet_chain .Or. &", hfbdiag)
+
+    def test_hfb502_icou2_weak_pairing_uses_vanishing_packet(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]
+        self.assertIn("small_final_icou2_vanishing_device_chain = (icou == 2) .And. (.Not. coulomb_gaussian) .And. &", hfbdiag)
+        self.assertIn("(Abs(ept(it)) < 0.0001_pr)", hfbdiag)
+        self.assertIn("small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &", hfbdiag)
+        self.assertIn("small_final_icou2_vanishing_device_chain .And. &", hfbdiag)
+        self.assertIn("small_final_canonical_vanishing_packet_chain) .And. &", hfbdiag)
+        self.assertIn("(.Not. small_final_canonical_vanishing_packet_chain) .And. &", hfbdiag)
+        self.assertIn("small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + 6*nd", hfbdiag)
+        self.assertIn("If(small_final_canonical_vanishing_packet_chain) final_canonical_packet_mode = 5", hfbdiag)
+        self.assertIn("small_final_canonical_packet_entry_size = 6*nd", hfbdiag)
+        self.assertIn("packet_vanishing_vx=allevvk(ib)%arr(1:nd)", hfbdiag)
+        self.assertIn("packet_vanishing_ovmax=allhfb(ib)%arr(1:nd,1)", hfbdiag)
 
     def test_densit_zeroes_density_family_with_one_launch(self) -> None:
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")

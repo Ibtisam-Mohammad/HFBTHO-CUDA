@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-501",
-  "updated_utc": "2026-05-14T13:35:00Z",
+  "latest_issue": "HFB-502",
+  "updated_utc": "2026-05-14T13:36:24Z",
+  "latest_hfb502_evidence": {
+    "metadata": "metadata/hfb502_icou2_weak_pairing_vanishing_packet.json",
+    "classification": "HFB-502 routes weak-pairing positive-Coulomb icou=2 final canonical publication through the existing vanishing-pairing GPU packet mode instead of the paired compact packet or full final canonical QP publication.",
+    "summary": "HFB-502 changes code/src/hfbtho_solver.f90 by adding small_final_icou2_vanishing_device_chain and small_final_canonical_vanishing_packet_chain. The paired HFB-501 path remains guarded by Abs(ept(it)) >= 1e-4; the new weak-pairing path uses Abs(ept(it)) < 1e-4 and final packet mode 5, carrying only qp occupation, qp eigenvalue, qp max-amplitude metadata, canonical max-overlap, and canonical max-index. The preallocation, GPU diagonalization, and decode/publication hfbdiag blocks now agree on the 6*nd weak-pairing packet size, and Canonical receives packet_vanishing_* data instead of packet_paired_* data. No finite-range, Coulomb, density, Broyden, stop-policy, row-policy, or pairing formulas are changed. Policy tests pass (79 tests), git diff checks are clean, and GPU rebuild passes in 69.66 s wall with known CUDA unused-variable warnings. Ca48 D1S icou=2 is strict-row clean at 34/34, final-observable clean to 3.411e-12, sustained, 5.2 s solver, 7.34 s wall, H2D/D2H 0.024/0.095 MiB. Ni56 D1S icou=2 is strict-row clean at 29/29, final-observable clean to 3.979e-12, sustained, 4.5 s solver, 7.02 s wall, H2D/D2H 0.024/0.095 MiB. Cr50 D1S icou=2 paired regression stays strict-row clean at 26/26, final-observable clean to 6.321e-11, sustained, 5.9 s solver, 8.21 s wall, H2D/D2H 0.024/0.023 MiB. Compared with HFB-501, weak-pairing Ca48/Ni56 D2H drops from 0.159 MiB to 0.095 MiB. Remaining weak-pairing D2H is hfbdiag.qp_vu_eval 0.079 MiB/42x from the final icanon=0 QP sync path, so the next source-authority task is removing or narrowing that path separately."
+  },
   "latest_hfb501_evidence": {
     "metadata": "metadata/hfb501_icou2_pairing_guarded_final_packet.json",
     "classification": "HFB-501 extends the existing small final-canonical metadata/packet gates to the guarded positive-Coulomb icou=2 device chain, but only for non-vanishing pairing where the compact canonical packet is physically safe.",

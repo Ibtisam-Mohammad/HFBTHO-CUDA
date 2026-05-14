@@ -3090,7 +3090,8 @@ Contains
 			                       small_final_canonical_packet_no_ak, &
 			                       small_final_canonical_packet_no_rho, &
 			                       small_final_canonical_packet_chain, small_final_canonical_compact_ak_packet_chain, &
-			                       small_final_icou2_device_chain, &
+			                       small_final_canonical_vanishing_packet_chain, &
+			                       small_final_icou2_device_chain, small_final_icou2_vanishing_device_chain, &
 		                       large_final_canonical_packet_block, &
 	                       large_final_canonical_vanishing_packet_block, &
 	                       large_final_canonical_vanishing_report_only_block, &
@@ -3310,6 +3311,9 @@ Contains
 		    small_final_canonical_packet_diag_offset = 0
 		    small_final_canonical_packet_chain = .False.
 	    small_final_canonical_compact_ak_packet_chain = .False.
+	    small_final_canonical_vanishing_packet_chain = .False.
+	    small_final_icou2_device_chain = .False.
+	    small_final_icou2_vanishing_device_chain = .False.
 	    large_final_canonical_packet_block = .False.
     large_final_canonical_vanishing_packet_block = .False.
     large_final_canonical_vanishing_report_only_block = .False.
@@ -4028,6 +4032,7 @@ Contains
 	       small_final_canonical_packet_no_rho = .False.
 	       small_final_canonical_packet_bulk_size = 0
 	       small_final_canonical_packet_diag_offset = 0
+	       small_final_canonical_vanishing_packet_chain = .False.
 	       If(Allocated(small_final_metadata_pn)) Deallocate(small_final_metadata_pn)
 	       If(Allocated(small_final_metadata_eval)) Deallocate(small_final_metadata_eval)
 	       If(Allocated(small_final_metadata_pair)) Deallocate(small_final_metadata_pair)
@@ -4078,6 +4083,16 @@ Contains
 	            hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &
 	            hfb300_icou2_final_expect_is_enabled() .And. &
 	            (Abs(ept(it)) >= 0.0001_pr)
+	       small_final_icou2_vanishing_device_chain = (icou == 2) .And. (.Not. coulomb_gaussian) .And. &
+	            hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
+	            hfb288_icou2_field_takeover_is_enabled() .And. &
+	            hfb289_icou2_coulomb_cache_is_enabled() .And. &
+	            hfb290_icou2_zero_hartree_cache_is_enabled() .And. &
+	            hfb291_icou2_device_coulomb_is_enabled() .And. &
+	            hfb294_icou2_gpu_vc_takeover_is_enabled() .And. &
+	            hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &
+	            hfb300_icou2_final_expect_is_enabled() .And. &
+	            (Abs(ept(it)) < 0.0001_pr)
 	       large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
 	       small_final_canonical_metadata_only = small_final_canonical_qp_columns .And. norm_to_improve .And. &
 	            (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
@@ -4106,7 +4121,12 @@ Contains
 	            hfb481_small_nocoul_bulk_metadata_is_enabled() .And. &
 	            (.Not. small_final_canonical_scalar_metadata_pass) .And. &
 	            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
-	       small_final_canonical_packet_bulk = small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
+	       small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &
+	            (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+	            finite_range .And. (Trim(skyrme) == 'D1S') .And. small_final_icou2_vanishing_device_chain .And. &
+	            hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
+	            (.Not. canonical_wavefunctions)
+	       small_final_canonical_packet_bulk = (small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
 	            (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 	            finite_range .And. (Trim(skyrme) == 'D1S') .And. &
 	            (((icou == 0) .And. (.Not. coulomb_gaussian) .And. &
@@ -4116,9 +4136,13 @@ Contains
 	            hfb476_small_nocoul_final_expect_is_enabled()) .Or. &
 	            small_final_icou2_device_chain) .And. &
 	            hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
+	            (.Not. canonical_wavefunctions)) .Or. &
+	            small_final_canonical_vanishing_packet_chain
+	       small_final_canonical_packet_bulk = small_final_canonical_packet_bulk .And. &
 	            hfb482_small_nocoul_bulk_final_packet_is_enabled() .And. &
 	            (.Not. canonical_wavefunctions)
 	       small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
+	            (.Not. small_final_canonical_vanishing_packet_chain) .And. &
 	            hfb488_small_nocoul_noak_packet_is_enabled() .And. &
 	            hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 	            hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
@@ -4129,7 +4153,9 @@ Contains
 	          Do ib=1,nb
 	             nd=id(ib)
 	             If(nd >= 3) Then
-	                If(small_final_canonical_packet_no_rho) Then
+	                If(small_final_canonical_vanishing_packet_chain) Then
+	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + 6*nd
+	                Else If(small_final_canonical_packet_no_rho) Then
 	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + 9*nd
 	                Else If(small_final_canonical_packet_no_ak) Then
 	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + &
@@ -4559,6 +4585,16 @@ Contains
 		                  hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &
 		                  hfb300_icou2_final_expect_is_enabled() .And. &
 		                  (Abs(ept(it)) >= 0.0001_pr)
+		             small_final_icou2_vanishing_device_chain = (icou == 2) .And. (.Not. coulomb_gaussian) .And. &
+		                  hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
+		                  hfb288_icou2_field_takeover_is_enabled() .And. &
+		                  hfb289_icou2_coulomb_cache_is_enabled() .And. &
+		                  hfb290_icou2_zero_hartree_cache_is_enabled() .And. &
+		                  hfb291_icou2_device_coulomb_is_enabled() .And. &
+		                  hfb294_icou2_gpu_vc_takeover_is_enabled() .And. &
+		                  hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &
+		                  hfb300_icou2_final_expect_is_enabled() .And. &
+		                  (Abs(ept(it)) < 0.0001_pr)
 		             large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
 		             small_final_canonical_metadata_only = small_final_canonical_qp_columns .And. norm_to_improve .And. &
 		                  (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
@@ -4607,10 +4643,18 @@ Contains
 		                  small_final_icou2_device_chain) .And. &
 		                  hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 		                  (.Not. canonical_wavefunctions)
-		             small_final_canonical_packet_bulk = small_final_canonical_compact_ak_packet_chain .And. &
+		             small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &
+		                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+		                  (nd >= 3) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+		                  small_final_icou2_vanishing_device_chain .And. &
+		                  hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
+		                  (.Not. canonical_wavefunctions)
+		             small_final_canonical_packet_bulk = (small_final_canonical_compact_ak_packet_chain .Or. &
+		                  small_final_canonical_vanishing_packet_chain) .And. &
 		                  hfb482_small_nocoul_bulk_final_packet_is_enabled() .And. &
 		                  C_Associated(d_small_final_packet_bulk)
 		             small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
+		                  (.Not. small_final_canonical_vanishing_packet_chain) .And. &
 		                  hfb488_small_nocoul_noak_packet_is_enabled() .And. &
 		                  hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 		                  hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
@@ -4618,7 +4662,8 @@ Contains
 		             small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
 		                  hfb490_small_nocoul_norho_packet_is_enabled()
 		             large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
-		                  small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain
+		                  small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain .Or. &
+		                  small_final_canonical_vanishing_packet_chain
 		             large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
 		                  (Abs(ept(it)) < 0.0001_pr)
 	             large_final_canonical_vanishing_report_only_block = large_final_canonical_vanishing_packet_block .And. &
@@ -4923,6 +4968,7 @@ Contains
 		                   final_canonical_packet_mode = 0
 	                   If(large_final_canonical_vanishing_packet_block) final_canonical_packet_mode = 1
 	                   If(large_final_canonical_vanishing_report_only_block) final_canonical_packet_mode = 5
+	                   If(small_final_canonical_vanishing_packet_chain) final_canonical_packet_mode = 5
 	                   If(large_final_canonical_device_report_block) final_canonical_packet_mode = 2
 	                   If(large_final_canonical_compact_report_block) final_canonical_packet_mode = 3
 	                   If(large_final_canonical_report_only_block) final_canonical_packet_mode = 4
@@ -4934,7 +4980,9 @@ Contains
 		                   If(small_final_canonical_packet_no_rho) final_canonical_packet_mode = 4
 		                   If(small_final_canonical_packet_bulk) Then
 		                      small_final_canonical_packet_block_offset = small_final_canonical_packet_diag_offset
-		                      If(small_final_canonical_packet_no_rho) Then
+		                      If(small_final_canonical_vanishing_packet_chain) Then
+		                         small_final_canonical_packet_entry_size = 6*nd
+		                      Else If(small_final_canonical_packet_no_rho) Then
 		                         small_final_canonical_packet_entry_size = 9*nd
 		                      Else If(small_final_canonical_packet_no_ak) Then
 		                         small_final_canonical_packet_entry_size = nd*(nd+1)/2 + 9*nd
@@ -6033,6 +6081,16 @@ Contains
 		               hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &
 		               hfb300_icou2_final_expect_is_enabled() .And. &
 		               (Abs(ept(it)) >= 0.0001_pr)
+		          small_final_icou2_vanishing_device_chain = (icou == 2) .And. (.Not. coulomb_gaussian) .And. &
+		               hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
+		               hfb288_icou2_field_takeover_is_enabled() .And. &
+		               hfb289_icou2_coulomb_cache_is_enabled() .And. &
+		               hfb290_icou2_zero_hartree_cache_is_enabled() .And. &
+		               hfb291_icou2_device_coulomb_is_enabled() .And. &
+		               hfb294_icou2_gpu_vc_takeover_is_enabled() .And. &
+		               hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &
+		               hfb300_icou2_final_expect_is_enabled() .And. &
+		               (Abs(ept(it)) < 0.0001_pr)
 		          large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
 		          small_final_canonical_metadata_only = small_final_canonical_qp_columns .And. norm_to_improve .And. &
 		               (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
@@ -6081,10 +6139,18 @@ Contains
 		               small_final_icou2_device_chain) .And. &
 		               hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 		               (.Not. canonical_wavefunctions)
-		          small_final_canonical_packet_bulk = small_final_canonical_compact_ak_packet_chain .And. &
+		          small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &
+		               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+		               (nd >= 3) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+		               small_final_icou2_vanishing_device_chain .And. &
+		               hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
+		               (.Not. canonical_wavefunctions)
+		          small_final_canonical_packet_bulk = (small_final_canonical_compact_ak_packet_chain .Or. &
+		               small_final_canonical_vanishing_packet_chain) .And. &
 		               hfb482_small_nocoul_bulk_final_packet_is_enabled() .And. &
 		               small_final_canonical_packet_bulk_ready
 		          small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
+		               (.Not. small_final_canonical_vanishing_packet_chain) .And. &
 		               hfb488_small_nocoul_noak_packet_is_enabled() .And. &
 		               hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 		               hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
@@ -6092,7 +6158,8 @@ Contains
 		          small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
 		               hfb490_small_nocoul_norho_packet_is_enabled()
 		          large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
-		               small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain
+		               small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain .Or. &
+		               small_final_canonical_vanishing_packet_chain
 		          large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
 		               (Abs(ept(it)) < 0.0001_pr)
 	          large_final_canonical_vanishing_report_only_block = large_final_canonical_vanishing_packet_block .And. &
@@ -6136,7 +6203,9 @@ Contains
 	          End If
 	          If(small_final_canonical_packet_bulk) Then
 	             small_final_canonical_packet_block_offset = small_final_canonical_packet_diag_offset
-	             If(small_final_canonical_packet_no_rho) Then
+	             If(small_final_canonical_vanishing_packet_chain) Then
+	                small_final_canonical_packet_entry_size = 6*nd
+	             Else If(small_final_canonical_packet_no_rho) Then
 	                small_final_canonical_packet_entry_size = 9*nd
 	             Else If(small_final_canonical_packet_no_ak) Then
 	                small_final_canonical_packet_entry_size = nd*(nd+1)/2 + 9*nd
@@ -6148,7 +6217,9 @@ Contains
 	                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
 	                allevvk(ib)%arr(1:nhfb) = zero
 	                small_final_canonical_packet_rho_size = nd*(nd+1)/2
-	                If(small_final_canonical_packet_no_rho) Then
+	                If(small_final_canonical_vanishing_packet_chain) Then
+	                   small_final_canonical_packet_meta_offset = small_final_canonical_packet_block_offset
+	                Else If(small_final_canonical_packet_no_rho) Then
 	                   Do n1=1,nd
 	                      Do n2=1,n1
 	                         n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
@@ -6198,24 +6269,39 @@ Contains
 	                        2*small_final_canonical_packet_rho_size
 	                   End If
 	                End If
-	                allhfb(ib)%arr(1:nd,nd+1) = &
-	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+1:small_final_canonical_packet_meta_offset+nd)
-	                allhfb(ib)%arr(1:nd,nd+2) = &
-	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+nd+1:small_final_canonical_packet_meta_offset+2*nd)
-	                allhfb(ib)%arr(1:nd,nd+3) = &
-	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+2*nd+1:small_final_canonical_packet_meta_offset+3*nd)
-	                allhfb(ib)%arr(nd+1:nhfb,3) = &
-	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+3*nd+1:small_final_canonical_packet_meta_offset+4*nd)
-	                allhfb(ib)%arr(nd+1:nhfb,4) = &
-	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+4*nd+1:small_final_canonical_packet_meta_offset+5*nd)
-	                allevvk(ib)%arr(1:nd) = &
-	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+5*nd+1:small_final_canonical_packet_meta_offset+6*nd)
-	                allevvk(ib)%arr(nd+1:nhfb) = &
-	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+6*nd+1:small_final_canonical_packet_meta_offset+7*nd)
-	                allhfb(ib)%arr(nd+1:nhfb,1) = &
-	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+7*nd+1:small_final_canonical_packet_meta_offset+8*nd)
-	                allhfb(ib)%arr(nd+1:nhfb,2) = &
-	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+8*nd+1:small_final_canonical_packet_meta_offset+9*nd)
+	                If(small_final_canonical_vanishing_packet_chain) Then
+	                   allevvk(ib)%arr(1:nd) = &
+	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+1:small_final_canonical_packet_meta_offset+nd)
+	                   allevvk(ib)%arr(nd+1:nhfb) = &
+	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+nd+1:small_final_canonical_packet_meta_offset+2*nd)
+	                   allhfb(ib)%arr(nd+1:nhfb,1) = &
+	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+2*nd+1:small_final_canonical_packet_meta_offset+3*nd)
+	                   allhfb(ib)%arr(nd+1:nhfb,2) = &
+	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+3*nd+1:small_final_canonical_packet_meta_offset+4*nd)
+	                   allhfb(ib)%arr(1:nd,1) = &
+	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+4*nd+1:small_final_canonical_packet_meta_offset+5*nd)
+	                   allhfb(ib)%arr(1:nd,2) = &
+	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+5*nd+1:small_final_canonical_packet_meta_offset+6*nd)
+	                Else
+	                   allhfb(ib)%arr(1:nd,nd+1) = &
+	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+1:small_final_canonical_packet_meta_offset+nd)
+	                   allhfb(ib)%arr(1:nd,nd+2) = &
+	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+nd+1:small_final_canonical_packet_meta_offset+2*nd)
+	                   allhfb(ib)%arr(1:nd,nd+3) = &
+	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+2*nd+1:small_final_canonical_packet_meta_offset+3*nd)
+	                   allhfb(ib)%arr(nd+1:nhfb,3) = &
+	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+3*nd+1:small_final_canonical_packet_meta_offset+4*nd)
+	                   allhfb(ib)%arr(nd+1:nhfb,4) = &
+	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+4*nd+1:small_final_canonical_packet_meta_offset+5*nd)
+	                   allevvk(ib)%arr(1:nd) = &
+	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+5*nd+1:small_final_canonical_packet_meta_offset+6*nd)
+	                   allevvk(ib)%arr(nd+1:nhfb) = &
+	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+6*nd+1:small_final_canonical_packet_meta_offset+7*nd)
+	                   allhfb(ib)%arr(nd+1:nhfb,1) = &
+	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+7*nd+1:small_final_canonical_packet_meta_offset+8*nd)
+	                   allhfb(ib)%arr(nd+1:nhfb,2) = &
+	                        small_final_packet_bulk(small_final_canonical_packet_meta_offset+8*nd+1:small_final_canonical_packet_meta_offset+9*nd)
+	                End If
 	                small_final_canonical_packet_diag_offset = small_final_canonical_packet_diag_offset + &
 	                     small_final_canonical_packet_entry_size
 	             Else
@@ -7347,7 +7433,8 @@ Contains
              ! Canonical basis
              !------------------------------------------------------------------
 		             If(cpu_rkak_reference_needed .And. k1 <= k2) Then
-			                If(large_final_canonical_vanishing_report_only_block) Then
+			                If(large_final_canonical_vanishing_report_only_block .Or. &
+			                     small_final_canonical_vanishing_packet_chain) Then
 			                   Call Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibro, &
 			                        skip_qp_max_from_host=.True., &
 			                        packet_vanishing_vx=allevvk(ib)%arr(1:nd), &
