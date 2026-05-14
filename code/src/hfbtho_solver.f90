@@ -3090,6 +3090,7 @@ Contains
 	                    small_final_canonical_packet_block_offset, small_final_canonical_packet_entry_size, &
 	                    small_final_canonical_packet_rho_size, small_final_canonical_packet_meta_offset, &
 	                    small_final_canonical_packet_idx
+    Integer(ipr), Save :: small_final_packet_bulk_capacity = 0
     Integer(ipr), Save :: small_final_metadata_pair_capacity = 0
     Integer :: block_brin_env_status
     Integer(C_Long_Long) :: alast_copy_bytes
@@ -3184,8 +3185,8 @@ Contains
 	                             block_qp_norm_v_host(:), block_qp_norm_u_host(:), block_hfbqp_dev_ph(:), block_hfbqp_dev_pair(:)
     Integer(C_Int), Allocatable :: qp_mirror_kpwi(:), qp_mirror_kqp(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active, &
-	    d_qp_pn_active, d_qp_eval_active, d_qp_tuple_er_active, d_qp_tuple_dr_active, &
-	                   d_small_final_packet_bulk
+	    d_qp_pn_active, d_qp_eval_active, d_qp_tuple_er_active, d_qp_tuple_dr_active
+    Type(C_PTR), Save :: d_small_final_packet_bulk = C_NULL_PTR
     Type(C_PTR), Save :: d_small_final_metadata_pair = C_NULL_PTR
     Real(pr), External :: DLAMCH
 
@@ -3846,7 +3847,6 @@ Contains
 	    d_qp_eval_active = C_NULL_PTR
 	    d_qp_tuple_er_active = C_NULL_PTR
 	    d_qp_tuple_dr_active = C_NULL_PTR
-	    d_small_final_packet_bulk = C_NULL_PTR
 #if(USE_GPU==1)
     If (qpvec_device_sync_enabled .Or. large_final_canonical_qp_columns .Or. &
          small_final_canonical_qp_columns .Or. thermal_final_canonical_qp_columns) Then
@@ -4007,10 +4007,6 @@ Contains
 	       If(Allocated(small_final_metadata_eval)) Deallocate(small_final_metadata_eval)
 	       If(Allocated(small_final_metadata_pair)) Deallocate(small_final_metadata_pair)
 	       If(Allocated(small_final_packet_bulk)) Deallocate(small_final_packet_bulk)
-	       If(C_Associated(d_small_final_packet_bulk)) Then
-	          Call gpu_free(d_small_final_packet_bulk)
-	          d_small_final_packet_bulk = C_NULL_PTR
-	       End If
 	       trace_gpu_seconds = zero
        trace_cpu_seconds = zero
        trace_loop_seconds = zero
@@ -4083,8 +4079,18 @@ Contains
 	                  small_final_canonical_packet_bulk_size + nd*(nd+10)
 	          End Do
 	          If(small_final_canonical_packet_bulk_size > 0) Then
-	             Call gpu_allocate_matrices(Int(small_final_canonical_packet_bulk_size, C_Int), 1_C_Int, &
-	                  d_small_final_packet_bulk)
+	             If(C_Associated(d_small_final_packet_bulk) .And. &
+	                  small_final_packet_bulk_capacity < small_final_canonical_packet_bulk_size) Then
+	                Call gpu_free(d_small_final_packet_bulk)
+	                d_small_final_packet_bulk = C_NULL_PTR
+	                small_final_packet_bulk_capacity = 0
+	             End If
+	             If(.Not. C_Associated(d_small_final_packet_bulk)) Then
+	                Call gpu_allocate_matrices(Int(small_final_canonical_packet_bulk_size, C_Int), 1_C_Int, &
+	                     d_small_final_packet_bulk)
+	                If(C_Associated(d_small_final_packet_bulk)) &
+	                     small_final_packet_bulk_capacity = small_final_canonical_packet_bulk_size
+	             End If
 	          End If
 	       End If
 	       If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
@@ -7372,10 +7378,6 @@ Contains
 	               'al_ref=', al_ref_hfb, 'emin=', emin, 'alnorm=', alnorm, &
 	               'eqpmin=', eqpmin(it), 'gpu_sum_pn=', gpu_sum_pn
 	          Call Flush(6)
-	       End If
-	       If(C_Associated(d_small_final_packet_bulk)) Then
-	          Call gpu_free(d_small_final_packet_bulk)
-	          d_small_final_packet_bulk = C_NULL_PTR
 	       End If
 	       If(Allocated(small_final_packet_bulk)) Deallocate(small_final_packet_bulk)
 	       If(gogny_qp_scalar_value_trace_active) Then

@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 11:05 UTC
+Last updated: 2026-05-14 11:15 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak; HFB-480 narrows small final-canonical norm-improve QP-vector transfers to pn/eigenvalue metadata while keeping CPU canonical scalar reductions authoritative; HFB-481 bulk-publishes that metadata; HFB-482 bulk-publishes the compact final-canonical packet; HFB-483 removes final no-mixing `brout` D2H; HFB-484 fuses small final metadata D2H; HFB-485 caches the fused metadata device scratch buffer across `hfbdiag` invocations
+Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak; HFB-480 narrows small final-canonical norm-improve QP-vector transfers to pn/eigenvalue metadata while keeping CPU canonical scalar reductions authoritative; HFB-481 bulk-publishes that metadata; HFB-482 bulk-publishes the compact final-canonical packet; HFB-483 removes final no-mixing `brout` D2H; HFB-484 fuses small final metadata D2H; HFB-485 caches the fused metadata device scratch buffer across `hfbdiag` invocations; HFB-486 caches the compact final packet device scratch buffer
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -56,6 +56,35 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-486 applies the HFB-485 scratch-cache pattern to the compact small final
+packet path. `d_small_final_packet_bulk` is now a persistent `hfbdiag` device
+buffer with cached capacity, so the HFB-482 final packet path no longer
+allocates/frees its device publication buffer at every `hfbdiag` pass. Host
+packet contents, final observable semantics, and default-off guards are
+unchanged.
+
+- Reused CPU reference (`/tmp/hfb485_cpu_ref_20260514`): solver-clean, elapsed
+  `6.1 s`, energy `-542.724908`, rows `62`.
+- HFB-486 candidate (`/tmp/hfb486_cached_final_packet_20260514`):
+  solver-clean, sustained GPU, elapsed `9.8 s`, `H2D/D2H=0.023/0.141 MiB`,
+  audited transfer time `0.013630 s`, row-rejected `50/62`.
+- Top transfers remain final-reporting boundaries:
+  `hfbdiag.small_final_metadata_pair_bulk=0.078 MiB/31x` and
+  `hfbdiag.small_final_packet_bulk=0.062 MiB/2x`.
+- Final observables/components remain CPU-clean:
+  `overall_max_abs_diff_vs_cpu=1.000e-06`; `lambda_ala`, `lambda_alast`,
+  canonical sum, `Jx2_rho/kappa`, finite-range direct/exchange/total/pairing,
+  pairing energy, and total energy match CPU at recorded precision.
+
+Conclusion: HFB-486 is accepted as narrow source-level allocator/synchronization
+cleanup. It does not reduce final-packet D2H bytes, does not repair strict rows,
+and does not promote HFB-108. The remaining dominant small-D1S reporting
+boundary is the repeated CPU-order final metadata/canonical scalar contract;
+HFB-480 already showed that replacing it with a naive device scalar path gives
+wrong final canonical/lambda behavior.
+
+## Previous Increment
 
 HFB-485 tightens the HFB-484 fused metadata path by removing avoidable
 per-publication device allocation/free behavior. The fused metadata scratch
