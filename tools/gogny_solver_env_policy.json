@@ -121,8 +121,13 @@
     },
     {
       "pattern": "^HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START$",
-      "status": "validation-opt-in",
-      "note": "HFB-556 opt-in Coulomb-Gaussian hybrid audit cutoff; restores CPU local-field/density authority from the selected iteration to classify near-threshold tail noise without claiming full residency."
+      "status": "production-or-runner-mode",
+      "note": "HFB-556/HFB-558 Coulomb-Gaussian hybrid cutoff; source-default is the validated tail boundary and values below 1 disable the guarded hybrid path."
+    },
+    {
+      "pattern": "^HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT$",
+      "status": "production-or-runner-mode",
+      "note": "HFB-558 source-default guarded D1S icou=-4 hybrid path; early HFB311/HFB312 device ownership with HFB556 CPU-tail restoration, not full-residency promotion."
     },
     {
       "pattern": "^HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER$",

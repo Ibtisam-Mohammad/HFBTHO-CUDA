@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-557",
+  "latest_issue": "HFB-558",
   "updated_utc": "2026-05-14T23:59:00Z",
+  "latest_hfb558_evidence": {
+    "metadata": "metadata/hfb558_coulgauss_hybrid_default.json",
+    "classification": "HFB-558 makes the validated D1S icou=-4 early-device/tail-CPU hybrid source-default, reducing accepted default transfers on Cr50 and Pb208 without claiming full HFB312 residency.",
+    "summary": "HFB-558 adds HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT, default-on, and makes the HFB556 CPU-tail cutoff default to iteration 12. HFB311 expect and HFB312 field helpers become default-enabled only when a finite HFB556 cutoff is configured, so the path uses GPU field/density ownership in the early fixed-point phase and restores CPU local-field/D1S local-density authority for the strict row-sensitive tail. Static checks pass, policy tests pass 98 tests, and a forced GPU build passes in 70.56 s with the known unused-variable CUDA warning. A stale-binary Pb208 probe that reported zero transfers was explicitly rejected before interpretation. Fresh source-default runs require no HFB311/HFB312/HFB556 env flags: Cr50 D1S icou=-4 remains 45/45 rows with energy diff 0, sustained GPU, and H2D/D2H 1.681/1.791 MiB; Pb208 remains exact 39/39 rows with energy diff 0, sustained GPU, H2D/D2H 1.564/2.007 MiB, and wall 19.82 s versus HFB557's 22.65 s. The Cr50 opt-out control with HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT=0 restores the HFB557 CPU-field-authoritative transfer profile at H2D/D2H 2.218/2.328 MiB. This is accepted hybrid default performance/residency progress only; HFB312 full field residency and HFB-108 promotion remain blocked."
+  },
   "latest_hfb557_evidence": {
     "metadata": "metadata/hfb557_d1s_inactive_pairing_field_sync.json",
     "classification": "HFB-557 removes inactive local zero-range pairing field uploads from the accepted compact D1S icou=-4 field sync while preserving CPU local-field authority.",

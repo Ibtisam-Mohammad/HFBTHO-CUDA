@@ -370,6 +370,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb311_coulgauss_expect_enabled = .False.
   Logical, Save :: hfb312_coulgauss_field_initialized = .False.
   Logical, Save :: hfb312_coulgauss_field_enabled = .False.
+  Logical, Save :: hfb558_coulgauss_hybrid_initialized = .False.
+  Logical, Save :: hfb558_coulgauss_hybrid_enabled = .False.
   Logical, Save :: hfb556_coulgauss_tail_cpu_initialized = .False.
   Integer(ipr), Save :: hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
   Logical, Save :: hfb336_coulgauss_icoum4_resident_initialized = .False.
@@ -3548,6 +3550,29 @@ Contains
     hfb300_icou2_final_expect_is_enabled = hfb300_icou2_final_expect_enabled
   End Function hfb300_icou2_final_expect_is_enabled
   !=======================================================================
+  !> Initialize HFB-558 guarded Coulomb-Gaussian hybrid default.
+  !>
+  !> This enables the already-classified HFB311/HFB312 device path only for the
+  !> early fixed-point phase; HFB556 restores CPU field authority for the strict
+  !> row-sensitive tail.  It is a default-safe hybrid performance boundary, not
+  !> a full-residency promotion.
+  !=======================================================================
+  Subroutine init_hfb558_coulgauss_hybrid()
+    If(hfb558_coulgauss_hybrid_initialized) Return
+
+    hfb558_coulgauss_hybrid_enabled = .True.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT', &
+         hfb558_coulgauss_hybrid_enabled)
+    hfb558_coulgauss_hybrid_initialized = .True.
+  End Subroutine init_hfb558_coulgauss_hybrid
+  !=======================================================================
+  !> True when the HFB-558 guarded hybrid Coulomb-Gaussian path is default-on.
+  !=======================================================================
+  Logical Function hfb558_coulgauss_hybrid_is_enabled()
+    Call init_hfb558_coulgauss_hybrid()
+    hfb558_coulgauss_hybrid_is_enabled = hfb558_coulgauss_hybrid_enabled
+  End Function hfb558_coulgauss_hybrid_is_enabled
+  !=======================================================================
   !> Initialize HFB-311 Coulomb-Gaussian device-expect probe
   !=======================================================================
   Subroutine init_hfb311_coulgauss_expect()
@@ -3562,7 +3587,7 @@ Contains
     Call load_rkak_golden_logical_env('HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT', &
          hfb336_coulgauss_resident_enabled)
     hfb311_coulgauss_expect_enabled = hfb311_coulgauss_expect_enabled .Or. &
-         hfb336_coulgauss_resident_enabled
+         hfb336_coulgauss_resident_enabled .Or. hfb556_coulgauss_tail_cpu_is_enabled()
     hfb311_coulgauss_expect_initialized = .True.
   End Subroutine init_hfb311_coulgauss_expect
   !=======================================================================
@@ -3587,7 +3612,7 @@ Contains
     Call load_rkak_golden_logical_env('HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT', &
          hfb336_coulgauss_resident_enabled)
     hfb312_coulgauss_field_enabled = hfb312_coulgauss_field_enabled .Or. &
-         hfb336_coulgauss_resident_enabled
+         hfb336_coulgauss_resident_enabled .Or. hfb556_coulgauss_tail_cpu_is_enabled()
     hfb312_coulgauss_field_initialized = .True.
   End Subroutine init_hfb312_coulgauss_field
   !=======================================================================
@@ -3600,14 +3625,20 @@ Contains
   !=======================================================================
   !> Initialize the HFB-556 Coulomb-Gaussian tail CPU-boundary cutoff.
   !>
-  !> The cutoff is intentionally opt-in.  It allows HFB-312 device fields in
-  !> the numerically stiff hot phase, then restores the CPU local-field/density
-  !> boundary for near-converged strict-row audits.
+  !> The cutoff is defaulted by HFB-558 to the validated Cr50/Pb208 boundary.
+  !> It allows HFB-312 device fields in the numerically stiff hot phase, then
+  !> restores the CPU local-field/density boundary for near-converged strict-row
+  !> audits.  The environment variable still overrides the default; values < 1
+  !> disable the cutoff and therefore the guarded hybrid default.
   !=======================================================================
   Subroutine init_hfb556_coulgauss_tail_cpu()
     If(hfb556_coulgauss_tail_cpu_initialized) Return
 
-    hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
+    If(hfb558_coulgauss_hybrid_is_enabled()) Then
+       hfb556_coulgauss_tail_cpu_start = 12_ipr
+    Else
+       hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
+    End If
     Call load_rkak_golden_integer_env('HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START', &
          hfb556_coulgauss_tail_cpu_start)
     If(hfb556_coulgauss_tail_cpu_start < 1) hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
@@ -3622,6 +3653,13 @@ Contains
     Call init_hfb556_coulgauss_tail_cpu()
     hfb556_coulgauss_field_tail_cpu_active = iteration >= hfb556_coulgauss_tail_cpu_start
   End Function hfb556_coulgauss_field_tail_cpu_active
+  !=======================================================================
+  !> True when a finite HFB-556 tail cutoff is configured.
+  !=======================================================================
+  Logical Function hfb556_coulgauss_tail_cpu_is_enabled()
+    Call init_hfb556_coulgauss_tail_cpu()
+    hfb556_coulgauss_tail_cpu_is_enabled = hfb556_coulgauss_tail_cpu_start < Huge(0_ipr)
+  End Function hfb556_coulgauss_tail_cpu_is_enabled
   !=======================================================================
   !> Initialize HFB-336 Coulomb-Gaussian compound resident candidate
   !=======================================================================

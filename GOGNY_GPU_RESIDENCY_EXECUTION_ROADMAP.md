@@ -35,7 +35,11 @@ now `H2D/D2H=2.218/2.328 MiB`, the HFB556 tail-12 hybrid path is
 `1.681/1.791 MiB`, and Pb208 validates the same method at exact `39/39` rows
 with `2.101/2.544 MiB`. HFB-108 remains blocked because this is transfer
 cleanup on the CPU-field-authoritative boundary, not full row-safe field
-residency.
+residency. HFB-558 makes the validated early-device/tail-CPU hybrid source
+default for the guarded D1S `icou=-4` path. Cr50 now defaults to
+`H2D/D2H=1.681/1.791 MiB` at `45/45` rows; Pb208 defaults to
+`1.564/2.007 MiB` at exact `39/39` rows. This is still a hybrid boundary:
+HFB312 full field residency and HFB-108 publication promotion remain blocked.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -89,6 +93,44 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-558 makes the validated D1S `icou=-4` early-device/tail-CPU hybrid source
+default. `HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT` is default-on and can be set
+to `0` to restore the HFB-557 CPU-field-authoritative path. When enabled, the
+HFB-556 tail cutoff defaults to iteration `12`; HFB311 expect and HFB312 field
+ownership are default-enabled only when that finite cutoff is configured. The
+result is a controlled hybrid: GPU owns the early fixed-point field/density
+phase, then CPU local-field and D1S local-density mirror authority are restored
+for the strict row-sensitive tail.
+
+- Build/checks: `git diff --check` passed; `python3
+  tools/test_gogny_solver_env_policy.py` passed `98` tests; forced GPU build
+  passed in `70.56 s` with the known unused-variable CUDA warning.
+- Stale-binary control: an initial Pb208 tail-12 probe with the restored tracked
+  executable reported zero transfers and was rejected before interpretation.
+- Cr50 source default with no HFB311/HFB312/HFB556 env flags
+  (`audit_runs/hfb558_cr50_icoum4_source_default_20260515`): solver-clean,
+  `45/45` rows, energy diff `0`, sustained GPU, `H2D/D2H=1.681/1.791 MiB`.
+  Compared with HFB-557 default, this saves `0.537 MiB` H2D and `0.537 MiB`
+  D2H.
+- Pb208 source default with no HFB311/HFB312/HFB556 env flags
+  (`audit_runs/hfb558_pb208_icoum4_source_default_20260515`): solver-clean,
+  exact `39/39` rows, energy diff `0`, sustained GPU,
+  `H2D/D2H=1.564/2.007 MiB`, wall `19.82 s`. Compared with HFB-557 default,
+  this saves `0.537 MiB` H2D and `0.537 MiB` D2H and reduces wall time by
+  `2.83 s` in this serialized run.
+- Opt-out control
+  (`audit_runs/hfb558_cr50_icoum4_optout_20260515`): setting
+  `HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT=0` restores the HFB-557
+  CPU-field-authoritative transfer profile, `H2D/D2H=2.218/2.328 MiB`, with
+  `45/45` rows.
+
+Conclusion: HFB-558 is accepted default C5/C13 performance/residency progress
+for the guarded D1S `icou=-4` capability. It is not full HFB312 residency and
+does not promote HFB-108; the remaining hard problem is still coherent
+device-owned fixed-point source authority beyond the hybrid boundary.
+
+## Previous Increment
 
 HFB-557 removes inactive local zero-range pairing field uploads from the compact
 D1S `icou=-4` Coulomb-Gaussian field sync. This is not a nucleus-specific

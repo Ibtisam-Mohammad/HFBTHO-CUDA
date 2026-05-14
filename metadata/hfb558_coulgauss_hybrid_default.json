@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-558",
+  "title": "Make the validated D1S icou=-4 early-device/tail-CPU hybrid source-default",
+  "updated_utc": "2026-05-14T23:59:00Z",
+  "base_commit": "37b18e105fff75f6399efdef6d90976a3c45a612",
+  "classification": "accepted source-default hybrid performance/residency improvement for D1S icou=-4; not HFB312 full field residency and not HFB-108 promotion",
+  "physics_rationale": {
+    "gate": "The default path reuses the existing HFB311/HFB312 Coulomb-Gaussian device expect/field owner only inside the guarded D1S icou=-4, zero-temperature, no-constraint, no-blocking, no-projection, no-pairing-regularization envelope.",
+    "tail_boundary": "The HFB556 CPU-tail cutoff now defaults to iteration 12 when HFB558 is enabled. Iterations before the cutoff use device field/density ownership; the strict row-sensitive tail returns to CPU local-field and D1S local-density mirror authority.",
+    "validated_scope": "Cr50 and Pb208 D1S icou=-4 both pass strict row/final-energy comparison with the source-default hybrid and show sustained GPU activity with lower H2D/D2H transfer than the HFB557 CPU-field-authoritative default.",
+    "opt_out": "HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT=0 disables the source-default hybrid and restores the HFB557 CPU-field-authoritative transfer profile. HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START still overrides the cutoff; values below 1 disable the finite cutoff.",
+    "non_claim": "This does not repair the full HFB312 fixed-point source-authority problem. It is a safe hybrid default that uses GPU field ownership only for the validated early phase and keeps the row-sensitive tail CPU-authoritative."
+  },
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90 adds HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT, default-on.",
+    "code/src/hfbtho_utilities.f90 defaults HFB556 Coulomb-Gaussian tail CPU cutoff to iteration 12 when HFB558 is enabled.",
+    "code/src/hfbtho_utilities.f90 makes HFB311 expect and HFB312 field helpers default-enable only when a finite HFB556 cutoff is configured.",
+    "tools/gogny_solver_env_policy.json classifies HFB558 and the HFB556 cutoff as production-or-runner-mode controls for the guarded hybrid path.",
+    "tools/test_gogny_solver_env_policy.py guards the default-on HFB558 switch, cutoff default, and HFB311/HFB312 coupling to the finite tail boundary."
+  ],
+  "validation": [
+    {
+      "name": "git diff --check",
+      "status": "passed"
+    },
+    {
+      "name": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "passed",
+      "tests": 98
+    },
+    {
+      "name": "forced GPU build",
+      "status": "passed",
+      "command": "make -B -C code/src hfbtho_gpu USE_GPU=1",
+      "wall_sec": 70.56,
+      "maxrss_kb": 569668,
+      "known_warning": "hfbtho_gpu_kernels.cu(1609): warning #177-D: variable iz_abdc was declared but never referenced"
+    },
+    {
+      "name": "stale-binary rejection",
+      "status": "rejected as evidence",
+      "run_dir": "audit_runs/hfb558_pb208_icoum4_tail12_probe_20260515/gpu-audit/pb208_coul_exact",
+      "reason": "The restored tracked executable lacked HFB556/HFB557 audit strings and produced zero transfer/timing evidence. It was discarded before source-default interpretation."
+    },
+    {
+      "name": "Pb208 manual tail-12 after forced rebuild",
+      "run_dir": "audit_runs/hfb558_pb208_icoum4_tail12_rebuilt_20260515/gpu-audit/pb208_coul_exact",
+      "status": "solver-clean",
+      "rows": "39/39",
+      "row_status": "0",
+      "energy_current": -1648.700670,
+      "energy_reference": -1648.700670,
+      "energy_diff": 0,
+      "elapsed_sec": 20.2,
+      "wall_sec": 19.80,
+      "maxrss_kb": 494564,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.564,
+      "d2h_mib": 2.007
+    },
+    {
+      "name": "Cr50 source-default hybrid without HFB311/HFB312/HFB556 env",
+      "run_dir": "audit_runs/hfb558_cr50_icoum4_source_default_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean marker-clean",
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "energy_current": -441.183151,
+      "energy_reference": -441.183151,
+      "energy_diff": 0,
+      "elapsed_sec": 12.5,
+      "wall_sec": 14.98,
+      "maxrss_kb": 369664,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 91.3,
+      "gpu_mean_util_pct": 62.0,
+      "gpu_max_util_pct": 80,
+      "h2d_mib": 1.681,
+      "d2h_mib": 1.791,
+      "top_transfers": [
+        "H2D state.field_arrays_d1s_compact_no_pair 1.611 MiB/33x",
+        "D2H densit.ro 0.830 MiB/34x",
+        "D2H densit.dj 0.830 MiB/34x"
+      ],
+      "comparison_vs_hfb557_default": {
+        "h2d_reduction_mib": 0.537,
+        "h2d_reduction_percent": 24.2,
+        "d2h_reduction_mib": 0.537,
+        "d2h_reduction_percent": 23.1
+      }
+    },
+    {
+      "name": "Pb208 source-default hybrid without HFB311/HFB312/HFB556 env",
+      "run_dir": "audit_runs/hfb558_pb208_icoum4_source_default_20260515/gpu-audit/pb208_coul_exact",
+      "status": "solver-clean marker-clean",
+      "rows": "39/39",
+      "row_status": "0",
+      "energy_current": -1648.700670,
+      "energy_reference": -1648.700670,
+      "energy_diff": 0,
+      "elapsed_sec": 19.8,
+      "wall_sec": 19.82,
+      "maxrss_kb": 494904,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 84.4,
+      "gpu_mean_util_pct": 65.9,
+      "gpu_max_util_pct": 96,
+      "h2d_mib": 1.564,
+      "d2h_mib": 2.007,
+      "top_transfers": [
+        "H2D state.field_arrays_d1s_compact_no_pair 1.318 MiB/27x",
+        "D2H densit.ro 0.684 MiB/28x",
+        "D2H densit.dj 0.684 MiB/28x"
+      ],
+      "comparison_vs_hfb557_default": {
+        "h2d_reduction_mib": 0.537,
+        "h2d_reduction_percent": 25.6,
+        "d2h_reduction_mib": 0.537,
+        "d2h_reduction_percent": 21.1,
+        "wall_reduction_sec": 2.83,
+        "wall_reduction_percent": 12.5
+      }
+    },
+    {
+      "name": "Cr50 HFB558 opt-out control",
+      "run_dir": "audit_runs/hfb558_cr50_icoum4_optout_20260515/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean marker-clean",
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "h2d_mib": 2.218,
+      "d2h_mib": 2.328,
+      "detail": "HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT=0 restores the HFB557 CPU-field-authoritative transfer profile."
+    }
+  ],
+  "decision": "Accept HFB558 as the default behavior for the guarded D1S icou=-4 Coulomb-Gaussian capability class. It is a validated hybrid performance/residency improvement on Cr50 and Pb208, with explicit opt-out and no full-residency or publication-promotion claim.",
+  "next_actions": [
+    "Continue full HFB312 fixed-point source-authority repair; HFB558 only reduces the accepted default CPU-field boundary by 11 early iterations.",
+    "Use the HFB558 default Cr50/Pb208 transfer profiles as the new baseline for C5 performance accounting.",
+    "Do not generalize HFB558 to icou=-5,-3,-2,-1, finite-temperature, blocking, constraints, projection, or other Gogny forces without branch-local CPU/GPU evidence."
+  ]
+}

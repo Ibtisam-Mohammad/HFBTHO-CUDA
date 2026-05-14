@@ -193,16 +193,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_GOGNY_RESIDUAL_POINT_", policy)
         self.assertIn("TRACE(_START|_END)?|IDX", policy)
 
-    def test_hfb556_coulgauss_tail_cpu_cutoff_is_explicit_opt_in(self) -> None:
+    def test_hfb558_coulgauss_hybrid_default_has_tail_cpu_boundary(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
         policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT", utilities)
+        self.assertIn("hfb558_coulgauss_hybrid_enabled = .True.", utilities)
         self.assertIn("HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START", utilities)
+        self.assertIn("hfb556_coulgauss_tail_cpu_start = 12_ipr", utilities)
+        self.assertIn("hfb556_coulgauss_tail_cpu_is_enabled()", utilities)
+        self.assertIn("hfb311_coulgauss_expect_enabled = hfb311_coulgauss_expect_enabled .Or. &", utilities)
+        self.assertIn("hfb312_coulgauss_field_enabled = hfb312_coulgauss_field_enabled .Or. &", utilities)
         self.assertIn("hfb556_coulgauss_field_tail_cpu_active(iiter)", solver)
         self.assertIn("coulg_full_device_density_active", solver)
         self.assertIn("hfb312_coulgauss_field_active", solver)
         self.assertIn("HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START", policy)
-        self.assertIn("validation-opt-in", policy)
+        self.assertIn("HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT", policy)
+        self.assertIn("production-or-runner-mode", policy)
 
     def test_hfb364_density_producer_reuses_residual_trace_gate(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

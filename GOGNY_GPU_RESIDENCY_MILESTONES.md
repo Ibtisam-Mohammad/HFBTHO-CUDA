@@ -115,7 +115,13 @@ The Cr50 broad-default path remains `45/45` and drops to
 `H2D/D2H=2.218/2.328 MiB`; the HFB556 tail-12 hybrid path remains `45/45` and
 drops to `1.681/1.791 MiB`; Pb208 validates the same method at exact `39/39`
 with `2.101/2.544 MiB`. This is default-path transfer cleanup, not HFB312 full
-field residency or HFB-108 promotion.
+field residency or HFB-108 promotion. HFB-558 makes that validated
+early-device/tail-CPU hybrid source-default for the guarded D1S `icou=-4`
+path. Cr50 now defaults to `H2D/D2H=1.681/1.791 MiB` at `45/45` rows; Pb208
+defaults to `1.564/2.007 MiB` at exact `39/39` rows. The opt-out switch
+`HFBTHO_HFB558_COULGAUSS_HYBRID_DEFAULT=0` restores the HFB-557
+CPU-field-authoritative profile. This is hybrid default performance progress,
+not HFB312 full field residency or HFB-108 promotion.
 This is real C3/C5/C13 residency progress, but HFB-108 remains blocked by
 C2/C5 strict-row source authority.
 
