@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-542",
+  "created_utc": "2026-05-14T21:40:00Z",
+  "title": "Seed icou=-4 HO pack geometry by default without Coulomb-Gaussian field takeover",
+  "classification": "accepted source-level residency and performance improvement with no publication-readiness promotion",
+  "physics_basis": {
+    "problem": "The broad default Cr50 D1S icou=-4 path still uploaded the full HO local-pack geometry arrays QHLA/FI2D/FI1Z/FI1R/y from host to device before GPU finite-range packing. Earlier HFB336/HFB311/HFB312 resident takeovers reduced more traffic but changed the near-floor row trajectory, and HFB311-only broke finite-range physics badly.",
+    "method": "Decouple deterministic HO pack-geometry seeding from the broader HFB336 Coulomb-Gaussian field/expect takeover. For safe D1S icou=-4 zero-temperature, no-WEL, no-blocking, no-constraint, no-projection, HO-basis runs, build the local-pack geometry on device from compact Gauss nodes/weights and basis quantum numbers. Leave Woods-Saxon field seeding, density mirror policy, finite-range fields, Coulomb-Gaussian expect ownership, Broyden arithmetic, and stop policy unchanged.",
+    "safety": "The seeded arrays are basis geometry, not density-dependent or iteration-dependent physics state. The same safe envelope already guards adjacent D1S startup residency paths; the change does not enable the HFB336 field runtime unless the existing HFB336 gate is explicitly enabled.",
+    "non_claim": "This is not an HFB-108 publication promotion. The Cr50 icou=-4 path still has repeated state.field_arrays H2D and density D2H, and the strict-row/source-authority blocker remains."
+  },
+  "source_changes": [
+    "code/src/hfbtho_solver.f90: seed_pack_geometry_icoum4_on_device is now a default-safe D1S icou=-4 geometry-only envelope instead of being tied to seed_ws_icoum4_on_device/HFB336.",
+    "code/src/hfbtho_solver.f90: seed_ws_icoum4_on_device remains gated by hfb336_coulgauss_icoum4_resident_is_enabled(), so field takeover remains default-off.",
+    "tools/test_gogny_solver_env_policy.py: static policy coverage now asserts the geometry-only icou=-4 seed and the retained HFB336 field gate."
+  ],
+  "rejected_boundary_evidence": [
+    {
+      "name": "HFB311 expect-only density mirror removal",
+      "run_dir": "audit_runs/hfb542_cr50_icoum4_hfb311_only_probe_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "result": "rejected",
+      "reason": "solver ended but finite-range physics was wrong: energy 3443.716822 MeV, rows 32/45, row_status 1, H2D/D2H 16.439/0.207 MiB"
+    },
+    {
+      "name": "HFB311+HFB312 expect and field takeover",
+      "run_dir": "audit_runs/hfb542_cr50_icoum4_hfb311_312_probe_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "result": "not promotable",
+      "reason": "final observables were clean but rows changed to 41/45 and full pack-geometry H2D remained visible"
+    }
+  ],
+  "validation": {
+    "static_tests": [
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      },
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_planner_profiles",
+        "result": "107 tests passed",
+        "wall_seconds": 1.521
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_HFB542_GEOM wall=%e maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall_seconds": 68.94,
+      "maxrss_kib": 570860,
+      "warnings": "known CUDA unused-variable warnings only",
+      "executable_sha256": "5b2b9c3e38ad16dde5a85fd5a92aec380d98f777ecd458c759b7d8128de1400e",
+      "base_commit": "2e63bb5ec3f2c9636cd3035d2dfc01f4ec5fd654"
+    }
+  },
+  "runtime_evidence": [
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "purpose": "C5 negative Coulomb-Gaussian broad-default representative",
+      "command": "/usr/bin/time -f 'HFB542_GEOM_ICOUM4 wall=%e maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny --output-root audit_runs/hfb542_cr50_icoum4_geom_seed_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "run_dir": "audit_runs/hfb542_cr50_icoum4_geom_seed_gpu_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.6,
+      "wall_seconds": 14.58,
+      "maxrss_kib": 367220,
+      "energy_mev": -441.183150,
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "row_reason": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08,final_payload_diff=9.99999997475e-07",
+      "observable_compare": "overall_max_abs_diff_vs_cpu=1.000e-06",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 95.8,
+      "gpu_mean_util_pct": 62.3,
+      "gpu_max_util_pct": 75,
+      "gpu_memory_mib": "2571-3357",
+      "transfer_h2d_mib": 11.861,
+      "transfer_d2h_mib": 13.044,
+      "transfer_time_sec": 0.126899,
+      "top_transfers": [
+        "H2D:state.field_arrays:11.816 MiB/44x",
+        "D2H:densit.ro:1.099 MiB/45x",
+        "D2H:densit.tau:1.099 MiB/45x",
+        "H2D:state.pack_geometry_ho_nodes_seed:0.001 MiB/1x"
+      ],
+      "removed_transfer": "Full H2D state.pack_geometry.qhla/fi2d/fi1z/fi1r/y uploads are absent; previous broad-default HFB-540 H2D was 19.930 MiB.",
+      "top_gpu_profile": [
+        "hfb314_iter_total_wall:10.951 s/44x",
+        "hfb314_hfbdiag_solve_device:9.104 s/677x",
+        "hfb314_hfbdiag_driver_wall:7.757 s/44x"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "purpose": "promoted source-default icou=2 control",
+      "command": "/usr/bin/time -f 'HFB542_GEOM_ICOUP2 wall=%e maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb542_cr50_icoup2_geom_seed_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "run_dir": "audit_runs/hfb542_cr50_icoup2_geom_seed_gpu_20260514/gpu-audit/cr50_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.8,
+      "wall_seconds": 8.82,
+      "maxrss_kib": 359672,
+      "energy_mev": -441.141157,
+      "rows": "26/26",
+      "row_status": 0,
+      "observable_compare": "overall_max_abs_diff_vs_cpu=7.390e-11",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 92.3,
+      "gpu_mean_util_pct": 59.0,
+      "gpu_max_util_pct": 78,
+      "gpu_memory_mib": "2571-3259",
+      "transfer_h2d_mib": 0.024,
+      "transfer_d2h_mib": 0.029,
+      "top_gpu_profile": [
+        "hfb314_iter_total_wall:5.103 s/25x",
+        "hfb314_hfbdiag_solve_device:3.753 s/281x",
+        "hfb314_hfbdiag_driver_wall:3.432 s/25x"
+      ]
+    }
+  ],
+  "marker_scan": {
+    "patterns": "CUDA Error|CUSOLVER Error|NaN|nan|fatal|ERROR STOP|STOP:|GPU_STAGE_ERROR|REJECTED",
+    "result": "no matches in accepted HFB542 run directories"
+  },
+  "accepted_claims": [
+    "Default-safe D1S icou=-4 now avoids full host upload of HO local-pack geometry.",
+    "Cr50 D1S icou=-4 broad-default rows and final observables match the previous CPU reference classification while H2D drops from 19.930 MiB to 11.861 MiB.",
+    "The unsafe density/field takeover remains default-off; HFB311-only and HFB311+HFB312 probes are explicitly not promoted.",
+    "The promoted icou=2 control remains strict-row and low-transfer."
+  ],
+  "remaining_blockers": [
+    "Cr50 icou=-4 still repeatedly uploads state.field_arrays: 11.816 MiB over 44 iterations.",
+    "Cr50 icou=-4 still mirrors density components to host every iteration: total D2H 13.044 MiB.",
+    "HFBdiag host-submit remains a dominant wall-time cost.",
+    "HFB-108 remains blocked until C5/C2 strict-row and hot-loop ownership are solved without unsafe density/field shortcuts."
+  ],
+  "next_steps": [
+    "Target state.field_arrays H2D with a field-ownership boundary that preserves the 45/45 row trajectory, unlike the current HFB336/HFB312 takeover.",
+    "Then target density D2H by proving the finite-range/Coulomb-Gaussian consumers no longer need host mirrors under the same field owner.",
+    "Keep HFBdiag host-submit batching as a separate performance track after the physics-state hot-loop transfers are removed."
+  ]
+}

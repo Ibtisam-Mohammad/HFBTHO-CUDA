@@ -1,16 +1,15 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 19:15 UTC
+Last updated: 2026-05-14 21:40 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-528 exposes Broyden scalar and CPU-debug bridge transfers in
-the standard transfer accounting, so CPU-numerics fallback can no longer appear
-resident. HFB-527 fixes GPU Broyden history initialization so `iter == 1`
-resets `df/dv` history like CPU `broyden_min`. HFB-526 shows the selected Cr50
-D1S `icou=-4` CPU/GPU split is already present in the pre-Broyden residual/seed
-stream by iterations 35-38, while HFB-525 excluded previous-`brin` handoff and
-local-pack consumption. HFB-523 reduced the guarded `icou=-4` final-reporting
-transfer to `H2D/D2H=0.023/0.023 MiB`. HFB-108 remains blocked because
-small-D1S strict rows are not yet CPU-promotable.
+Current state: HFB-542 makes deterministic HO pack-geometry seeding
+source-default for the safe D1S `icou=-4` envelope without enabling the unsafe
+HFB336 Coulomb-Gaussian field/expect takeover. The broad-default Cr50
+`icou=-4` run remains solver-clean at `45/45` rows with final observables clean,
+while H2D drops from `19.930 MiB` to `11.861 MiB` and full
+`state.pack_geometry.*` uploads disappear. HFB-108 remains blocked because the
+same path still has repeated `state.field_arrays` H2D, repeated density D2H, and
+unresolved source authority for full hot-loop residency.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -65,32 +64,49 @@ percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
 
+HFB-542 decouples default-safe HO pack-geometry residency from the broader
+HFB336 Coulomb-Gaussian field/expect takeover. This is a production source
+change, not a profile switch: for safe D1S `icou=-4` zero-temperature HO-basis
+runs, the GPU now builds QHLA/FI2D/FI1Z/FI1R/y geometry from compact Gauss
+nodes/weights and basis quantum numbers. Woods-Saxon field seeding remains
+behind the existing default-off HFB336 gate.
+
+- Build: GPU rebuild passed in `68.94 s`; executable SHA256
+  `5b2b9c3e38ad16dde5a85fd5a92aec380d98f777ecd458c759b7d8128de1400e`.
+- Governance checks: `git diff --check` passed;
+  `PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_planner_profiles`
+  passed `107` tests.
+- Broad-default Cr50 D1S `icou=-4`
+  (`audit_runs/hfb542_cr50_icoum4_geom_seed_gpu_20260514`): solver-clean,
+  `45/45` rows with the known `near_threshold_tail` printed tail,
+  `overall_max_abs_diff_vs_cpu=1.000e-06`, sustained GPU, `14.58 s` wall,
+  `H2D/D2H=11.861/13.044 MiB`. The full `state.pack_geometry.qhla`,
+  `state.pack_geometry.fi2d`, `state.pack_geometry.fi1z`,
+  `state.pack_geometry.fi1r`, and `state.pack_geometry.y` uploads are replaced
+  by `state.pack_geometry_ho_nodes_seed=0.001 MiB/1x`.
+- Promoted Cr50 D1S `icou=2` control
+  (`audit_runs/hfb542_cr50_icoup2_geom_seed_gpu_20260514`): solver-clean,
+  `26/26` rows, `overall_max_abs_diff_vs_cpu=7.390e-11`, sustained GPU,
+  `8.82 s` wall, `H2D/D2H=0.024/0.029 MiB`.
+- Rejected boundary evidence is retained in
+  `metadata/hfb542_icoum4_default_pack_geometry_seed.json`: HFB311 expect-only
+  density mirror removal gives wrong finite-range physics, and HFB311+HFB312
+  field/expect takeover changes the row trajectory.
+
+Conclusion: HFB-542 is real C5/C13 residency progress because it removes about
+`8.07 MiB` of broad-default H2D without a physics shortcut. It does not promote
+HFB-108. The next valid target is the repeated `state.field_arrays` H2D owner,
+followed by density D2H, using a method that preserves the HFB-542 `45/45`
+trajectory.
+
+## Previous Increment
+
 HFB-528 routes Broyden CPU-debug bridge transfers through the audited GPU copy
 wrapper and labels the default Broyden `si` scalar copy. This is a residency
 measurement fix: it does not reduce the copies, but it prevents hidden
 CPU-substitution paths from being misclassified as resident.
 
-- Build: GPU rebuild passed in `69.18 s`.
-- Governance checks: `git diff --check` passed; `tools/test_gogny_solver_env_policy.py`
-  passed `92` tests.
-- Normal guarded Cr50 D1S `icou=-4` audit
-  (`audit_runs/hfb528_cr50_icoum4_broyden_audit_gpu_20260514`): solver-clean,
-  final energy diff `0`, rows `42/45`, sustained GPU, `12.67 s` wall,
-  `H2D/D2H=0.023/0.023 MiB`, and visible `D2H broyden.si_max_value` with
-  `41` scalar copies.
-- Default-off CPU-numerics control
-  (`audit_runs/hfb528_cr50_icoum4_broyden_cpu_numerics_audit_gpu_20260514`):
-  solver-clean but not promotable (`49/45`, final energy diff `1e-6`), with
-  formerly hidden full-vector traffic now visible: `D2H
-  broyden.cpu_numerics.vout=1.956 MiB`, `D2H
-  broyden.cpu_numerics.vin=1.956 MiB`, and total
-  `H2D/D2H=3.934/3.934 MiB`.
-
-Conclusion: HFB-528 rejects CPU-numerics fallback as a residency shortcut and
-gives future performance audits an honest Broyden transfer ledger. The next
-strict-row work is still the device-owned Broyden arithmetic transaction.
-
-## Previous Increment
+## Earlier Increment
 
 HFB-527 makes the CUDA Broyden history owner match CPU initialization semantics:
 when the current Broyden iteration is `1`, the GPU path now frees and zeros the
