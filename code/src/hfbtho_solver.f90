@@ -2941,9 +2941,10 @@ Contains
     Use HFBTHO_multipole_moments, Only : numberCons
 	    Use HFBTHO_utilities, Only : rkak_golden_handle, rkak_golden_target_matches, rkak_golden_compare_candidate, rkak_shadow_all_is_enabled, &
 		                                 rkak_gpu_takeover_is_enabled, rkak_device_build_is_enabled, thermal_rkak_device_build_is_enabled, &
-		                                             thermal_device_ft_is_enabled, thermal_device_ft_trace_is_enabled, &
-		                                             thermal_device_alambda_is_enabled, &
+                                             thermal_device_ft_is_enabled, thermal_device_ft_trace_is_enabled, &
+                                             thermal_device_alambda_is_enabled, &
                                              thermal_rkak_cpu_arith_is_enabled, hfb509_icoum4_rkak_cpu_arith_is_enabled, &
+                                             hfb513_qp_rkak_trace_in_range, &
                                              thermal_rkak_input_trace_is_enabled, thermal_rkak_input_trace_iter, &
                                              thermal_rkak_input_trace_it, thermal_rkak_input_trace_ib, &
                                              thermal_rkak_contrib_trace_is_enabled, thermal_rkak_contrib_trace_iter, &
@@ -3036,6 +3037,7 @@ Contains
                block_gpu_takeover_enabled, block_gpu_compare_enabled, block_gpu_scoring_active, metadata_shadow_enabled, metadata_shadow_block, metadata_shadow_ready, &
 	               hfbdiag_trace_enabled_local, large_device_qp_cpu_reference, rkak_device_build_enabled_local, rkak_device_build_completed, &
                        hfb509_icoum4_rkak_cpu_arith_local, &
+                       hfb513_qp_rkak_trace_active, &
 	                   thermal_rkak_device_build_enabled_local, thermal_rkak_cpu_arith_enabled_local, &
                    thermal_rkak_input_trace_enabled_local, thermal_rkak_input_trace_this_block, &
                    thermal_rkak_contrib_trace_enabled_local, thermal_rkak_contrib_trace_this_block, &
@@ -3120,7 +3122,7 @@ Contains
 	                    small_final_canonical_packet_bulk_size, small_final_canonical_packet_diag_offset, &
 	                    small_final_canonical_packet_block_offset, small_final_canonical_packet_entry_size, &
 	                    small_final_canonical_packet_rho_size, small_final_canonical_packet_meta_offset, &
-	                    small_final_canonical_packet_idx
+	                    small_final_canonical_packet_idx, hfb513_qp_elems
     Integer(ipr), Save :: small_final_packet_bulk_capacity = 0
     Integer(ipr), Save :: small_final_metadata_pair_capacity = 0
     Integer :: block_brin_env_status
@@ -3177,10 +3179,12 @@ Contains
 	                    block_selected_scalar_source_pn_corr, block_selected_scalar_source_er, &
 	                    block_selected_scalar_source_dr, block_selected_scalar_rayleigh_eval, &
 	                    block_selected_scalar_cpu_eval, block_selected_scalar_cpu_pn, &
-	                    block_selected_scalar_cpu_u_sq, block_selected_scalar_cpu_v_sq, &
-	                    block_selected_scalar_cpu_pn_corr, block_selected_scalar_cpu_er, &
-	                    block_selected_scalar_cpu_dr, qp_reduction_sum_pn, &
-	                    qp_reduction_emin, qp_reduction_alnorm
+                    block_selected_scalar_cpu_u_sq, block_selected_scalar_cpu_v_sq, &
+                    block_selected_scalar_cpu_pn_corr, block_selected_scalar_cpu_er, &
+                    block_selected_scalar_cpu_dr, qp_reduction_sum_pn, &
+	                    qp_reduction_emin, qp_reduction_alnorm, &
+	                    hfb513_rv_stats(4), hfb513_ru_stats(4), &
+	                    hfb513_rk_stats(4), hfb513_ak_stats(4)
     Integer(ipr) :: shadow_all_blocks,shadow_all_worst_ib,blocked_ib,thermal_rkak_input_trace_target_iter, &
                     thermal_rkak_input_trace_target_it, thermal_rkak_input_trace_target_ib, thermal_trace_k, thermal_trace_n, &
 	                    thermal_trace_idx_host, thermal_trace_idx_dev, thermal_trace_q_host, thermal_trace_q_dev, &
@@ -3300,6 +3304,10 @@ Contains
 	    rkak_device_build_enabled_local = .False.
 	    rkak_device_build_completed = .False.
     hfb509_icoum4_rkak_cpu_arith_local = .False.
+    hfb513_qp_rkak_trace_active = .False.
+    hfb513_qp_rkak_trace_active = hfb513_qp_rkak_trace_in_range(iiter) .And. &
+         (finite_range .Or. coulomb_gaussian) .And. &
+         (icanon == 0) .And. (numberCons == 0)
     thermal_rkak_device_build_enabled_local = .False.
     large_device_qp_device_rkak_enabled = .False.
     large_metadata_batch_enabled = .False.
@@ -8726,6 +8734,47 @@ Contains
 	          End Do
 	          Call gpu_state_mark_rkak_ready()
 	          rkak_device_build_completed = .True.
+	          If (hfb513_qp_rkak_trace_active .And. gpu_state_rkak_is_ready()) Then
+	             hfb513_qp_elems = Size(VqpPo)
+	             If ((hfb513_qp_elems > 0) .And. C_Associated(d_RVqp_shadow) .And. &
+	                  C_Associated(d_RUqp_shadow) .And. C_Associated(Main_State%d_rk) .And. &
+	                  C_Associated(Main_State%d_ak)) Then
+	                hfb513_rv_stats = zero
+	                hfb513_ru_stats = zero
+	                hfb513_rk_stats = zero
+	                hfb513_ak_stats = zero
+	                Call gpu_matrix_global_stats_d2h(Int(hfb513_qp_elems, C_Int), &
+	                     d_RVqp_shadow, hfb513_rv_stats)
+	                Call gpu_matrix_global_stats_d2h(Int(hfb513_qp_elems, C_Int), &
+	                     d_RUqp_shadow, hfb513_ru_stats)
+	                Call gpu_matrix_global_stats_d2h(Int(Size(rk), C_Int), &
+	                     Main_State%d_rk, hfb513_rk_stats)
+	                Call gpu_matrix_global_stats_d2h(Int(Size(ak), C_Int), &
+	                     Main_State%d_ak, hfb513_ak_stats)
+	                Write(*,'(a,1x,6(a,i0,1x),3(a,l1,1x))') '[HFB513_QP_RKAK_TRACE]', &
+	                     'iter=', iiter, 'it=', it, 'inner=', inner(it), 'kl=', kl, &
+	                     'blocks=', device_build_blocks, 'qp_elems=', hfb513_qp_elems, &
+	                     'qp_ready=', gpu_state_qp_is_ready(it), 'rkak_ready=', gpu_state_rkak_is_ready(), &
+	                     'cpu_arith=', hfb509_icoum4_rkak_cpu_arith_local
+	                Write(*,'(a,1x,3(a,i0,1x),4(a,es23.15,1x))') '[HFB513_QP_RKAK_TRACE_RV]', &
+	                     'iter=', iiter, 'it=', it, 'elems=', hfb513_qp_elems, &
+	                     'sum=', hfb513_rv_stats(1), 'sq=', hfb513_rv_stats(2), &
+	                     'wsum=', hfb513_rv_stats(3), 'max=', hfb513_rv_stats(4)
+	                Write(*,'(a,1x,3(a,i0,1x),4(a,es23.15,1x))') '[HFB513_QP_RKAK_TRACE_RU]', &
+	                     'iter=', iiter, 'it=', it, 'elems=', hfb513_qp_elems, &
+	                     'sum=', hfb513_ru_stats(1), 'sq=', hfb513_ru_stats(2), &
+	                     'wsum=', hfb513_ru_stats(3), 'max=', hfb513_ru_stats(4)
+	                Write(*,'(a,1x,3(a,i0,1x),4(a,es23.15,1x))') '[HFB513_QP_RKAK_TRACE_RK]', &
+	                     'iter=', iiter, 'it=', it, 'elems=', Size(rk), &
+	                     'sum=', hfb513_rk_stats(1), 'sq=', hfb513_rk_stats(2), &
+	                     'wsum=', hfb513_rk_stats(3), 'max=', hfb513_rk_stats(4)
+	                Write(*,'(a,1x,3(a,i0,1x),4(a,es23.15,1x))') '[HFB513_QP_RKAK_TRACE_AK]', &
+	                     'iter=', iiter, 'it=', it, 'elems=', Size(ak), &
+	                     'sum=', hfb513_ak_stats(1), 'sq=', hfb513_ak_stats(2), &
+	                     'wsum=', hfb513_ak_stats(3), 'max=', hfb513_ak_stats(4)
+	                Call Flush(6)
+	             End If
+	          End If
 	          If (gogny_residency_trace_enabled_local) Then
 	             Write(*,'(a,1x,3(a,i0,1x),a,l1)') '[RKAK_DEVICE_BUILD]', 'iter=', iiter, 'it=', it, &
                   'blocks=', device_build_blocks, ' cpu_arith=', hfb509_icoum4_rkak_cpu_arith_local

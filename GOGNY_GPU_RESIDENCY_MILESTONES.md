@@ -48,6 +48,13 @@ Current audit result:
 Engineering percentages below are planning estimates only. They should never be
 used as publication-readiness claims.
 
+Current localization update: HFB-513 adds default-off QP/rk/ak boundary
+fingerprints for the guarded Cr50 D1S `icou=-4` resident path. Same-GPU repeats
+are identical at the iteration-1 HFBdiag-to-`rk/ak` boundary and first split at
+iteration 2 at roundoff scale, so the next owner to inspect is iteration-1
+field/expect/residual/Broyden feedback into iteration-2 HFBdiag. This is not
+HFB-108 promotion evidence.
+
 ## Source Of Truth
 
 | File | Role |

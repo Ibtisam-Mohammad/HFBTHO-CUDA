@@ -1,0 +1,146 @@
+{
+  "issue": "HFB-513",
+  "title": "Cr50 D1S icou=-4 QP-to-rk/ak resident boundary trace",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "960170c5c1395470fb4903ee7f3283633c07fb88",
+  "classification": "localization-only audit telemetry",
+  "production_path_changed": false,
+  "source_changes": [
+    "Added default-off HFBTHO_HFB513_QP_RKAK_TRACE with START/END iteration bounds.",
+    "Emits compact device-side global fingerprints for RVqp, RUqp, resident rk, and resident ak after device rk/ak is marked ready in hfbdiag.",
+    "Registered the switch as audit-telemetry and added policy tests."
+  ],
+  "validation": {
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "tests": 85,
+      "status": "OK",
+      "wall_seconds": 1.47,
+      "maxrss_kb": 25652
+    },
+    "json_policy": "python3 -m json.tool tools/gogny_solver_env_policy.json",
+    "diff_check": "git diff --check",
+    "gpu_builds": [
+      {
+        "purpose": "initial HFB513 compile",
+        "wall_seconds": 74.46,
+        "maxrss_kb": 564940,
+        "status": "OK"
+      },
+      {
+        "purpose": "telemetry gate loosened from qp-ready to pointer/rkak-ready",
+        "wall_seconds": 71.94,
+        "maxrss_kb": 565016,
+        "status": "OK"
+      },
+      {
+        "purpose": "trace activation ordering fix",
+        "wall_seconds": 68.19,
+        "maxrss_kb": 568888,
+        "status": "OK"
+      }
+    ]
+  },
+  "runs": [
+    {
+      "name": "iter1 repeat after activation ordering fix",
+      "root": "audit_runs/hfb513_qp_rkak_iter1_repeat3_20260514",
+      "command_case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-large-device-expect-audit",
+      "env": {
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT": "1",
+        "HFBTHO_HFB314_TIMING_PROFILE": "1",
+        "HFBTHO_HFB513_QP_RKAK_TRACE": "1",
+        "HFBTHO_HFB513_QP_RKAK_TRACE_START": "1",
+        "HFBTHO_HFB513_QP_RKAK_TRACE_END": "1"
+      },
+      "repeat_1": {
+        "elapsed_sec": 15.7,
+        "energy": -441.183150,
+        "rows": 50,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 88.0,
+        "gpu_mean_util_pct": 55.1,
+        "gpu_max_util_pct": 78,
+        "gpu_mem_min_mib": 2940,
+        "gpu_mem_max_mib": 3457,
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.063
+      },
+      "repeat_2": {
+        "elapsed_sec": 17.5,
+        "energy": -441.183151,
+        "rows": 54,
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 93.9,
+        "gpu_mean_util_pct": 64.6,
+        "gpu_max_util_pct": 76,
+        "gpu_mem_min_mib": 2873,
+        "gpu_mem_max_mib": 3425,
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.063
+      },
+      "finding": "Iteration-1 RVqp/RUqp/rk/ak fingerprints are identical across repeats for both neutron and proton branches. The initial HFBdiag-to-rk/ak transaction is not the first repeat-drift producer."
+    },
+    {
+      "name": "iter1-12 repeat after activation ordering fix",
+      "root": "audit_runs/hfb513_qp_rkak_iter1_12_repeat_20260514",
+      "command_case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-large-device-expect-audit",
+      "env": {
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT": "1",
+        "HFBTHO_HFB314_TIMING_PROFILE": "1",
+        "HFBTHO_HFB513_QP_RKAK_TRACE": "1",
+        "HFBTHO_HFB513_QP_RKAK_TRACE_START": "1",
+        "HFBTHO_HFB513_QP_RKAK_TRACE_END": "12"
+      },
+      "repeat_1": {
+        "elapsed_sec": 13.4,
+        "energy": -441.183151,
+        "rows": 42,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.066
+      },
+      "repeat_2": {
+        "elapsed_sec": 12.1,
+        "energy": -441.183150,
+        "rows": 38,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.066
+      },
+      "first_boundary_difference": {
+        "iteration": 2,
+        "isospin": 1,
+        "record": "HFB513_QP_RKAK_TRACE_AK",
+        "repeat_1": {
+          "sum": 6.176302791992446,
+          "sq": 1.449067950373268,
+          "wsum": 63772.58066438428,
+          "max": 0.4213258005816058
+        },
+        "repeat_2": {
+          "sum": 6.176302791992439,
+          "sq": 1.449067950373252,
+          "wsum": 63772.58066438424,
+          "max": 0.4213258005815985
+        }
+      },
+      "finding": "The first detectable repeat split appears at iteration 2 at roundoff scale in resident rk/ak-derived fingerprints. Therefore the likely owner is feedback from iteration-1 device field/expect/Broyden/residual state into the next HFBdiag, not the initial QP import."
+    }
+  ],
+  "interpretation": {
+    "excluded_owner": "Initial iteration-1 HFBdiag QP-to-rk/ak device build.",
+    "remaining_owner_hypothesis": "Roundoff-scale nondeterminism is introduced after iteration-1 rk/ak publication, most likely in device finite-range field/expect reductions or Broyden/residual feedback before iteration-2 HFBdiag.",
+    "publication_status": "Does not unblock HFB-108. Strict rows remain non-reproducible and Cr50 D1S icou=-4 remains localization-only."
+  },
+  "next_steps": [
+    "Add or reuse a compact trace at the iteration-1 field/residual/Broyden boundary and compare same-GPU repeats before iteration-2 HFBdiag.",
+    "Do not relax row policy; treat HFB513 as a producer-localization result only.",
+    "Keep the remaining hfbdiag.small_final_packet_bulk D2H classified as final-reporting transfer, not hot-loop density fallback."
+  ]
+}

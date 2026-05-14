@@ -447,6 +447,23 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS\") &&\n           read_wel_broyden_debug_bridge_enabled", kernels)
         self.assertIn("validation-opt-in", policy_statuses)
 
+    def test_hfb513_qp_rkak_trace_is_audit_telemetry(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB513_QP_RKAK_TRACE")
+        }
+        hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]
+        self.assertIn("HFBTHO_HFB513_QP_RKAK_TRACE", utilities)
+        self.assertIn("HFBTHO_HFB513_QP_RKAK_TRACE_START", utilities)
+        self.assertIn("HFBTHO_HFB513_QP_RKAK_TRACE_END", utilities)
+        self.assertIn("hfb513_qp_rkak_trace_in_range", hfbdiag)
+        self.assertIn("gpu_matrix_global_stats_d2h", hfbdiag)
+        self.assertIn("[HFB513_QP_RKAK_TRACE]", hfbdiag)
+        self.assertIn("[HFB513_QP_RKAK_TRACE_RK]", hfbdiag)
+        self.assertIn("audit-telemetry", policy_statuses)
+
     def test_hfb501_icou2_final_packet_reuses_guarded_device_chain(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]

@@ -144,6 +144,10 @@ Module HFBTHO_utilities
   Logical, Save :: rkak_device_build_enabled = .True.
   Logical, Save :: hfb509_icoum4_rkak_cpu_arith_initialized = .False.
   Logical, Save :: hfb509_icoum4_rkak_cpu_arith_enabled = .False.
+  Logical, Save :: hfb513_qp_rkak_trace_initialized = .False.
+  Logical, Save :: hfb513_qp_rkak_trace_enabled = .False.
+  Integer(ipr), Save :: hfb513_qp_rkak_trace_start = 1
+  Integer(ipr), Save :: hfb513_qp_rkak_trace_end = 1
   Logical, Save :: thermal_rkak_device_build_initialized = .False.
   Logical, Save :: thermal_rkak_device_build_enabled = .False.
   Logical, Save :: thermal_rkak_cpu_arith_enabled = .False.
@@ -897,6 +901,33 @@ Contains
     Call init_hfb509_icoum4_rkak_cpu_arith()
     hfb509_icoum4_rkak_cpu_arith_is_enabled = hfb509_icoum4_rkak_cpu_arith_enabled
   End Function hfb509_icoum4_rkak_cpu_arith_is_enabled
+  !=======================================================================
+  !> Initialize HFB-513 QP-to-rk/ak boundary fingerprint telemetry.
+  !=======================================================================
+  Subroutine init_hfb513_qp_rkak_trace()
+    If(hfb513_qp_rkak_trace_initialized) Return
+    hfb513_qp_rkak_trace_enabled = .False.
+    hfb513_qp_rkak_trace_start = 1
+    hfb513_qp_rkak_trace_end = 1
+    Call load_rkak_golden_logical_env('HFBTHO_HFB513_QP_RKAK_TRACE', &
+         hfb513_qp_rkak_trace_enabled)
+    Call load_rkak_golden_integer_env('HFBTHO_HFB513_QP_RKAK_TRACE_START', &
+         hfb513_qp_rkak_trace_start)
+    Call load_rkak_golden_integer_env('HFBTHO_HFB513_QP_RKAK_TRACE_END', &
+         hfb513_qp_rkak_trace_end)
+    hfb513_qp_rkak_trace_initialized = .True.
+  End Subroutine init_hfb513_qp_rkak_trace
+  !=======================================================================
+  !> True when compact QP/rk/ak device fingerprints should be emitted.
+  !=======================================================================
+  Logical Function hfb513_qp_rkak_trace_in_range(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_hfb513_qp_rkak_trace()
+    hfb513_qp_rkak_trace_in_range = hfb513_qp_rkak_trace_enabled .And. &
+         (iteration >= hfb513_qp_rkak_trace_start) .And. &
+         (iteration <= hfb513_qp_rkak_trace_end)
+  End Function hfb513_qp_rkak_trace_in_range
   !=======================================================================
   !> Initialize finite-temperature device-side rk/ak build.
   !=======================================================================

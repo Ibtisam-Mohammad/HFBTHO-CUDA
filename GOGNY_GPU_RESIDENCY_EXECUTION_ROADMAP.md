@@ -1,13 +1,13 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 18:10 UTC
+Last updated: 2026-05-14 16:25 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-512 adds a default-off deterministic phase-1 Zrho producer
-probe and rejects finite-range phase-1/phase-2 atomic order, metadata-batch
-disablement, and CPU-order `rk/ak` arithmetic as complete Cr50 D1S `icou=-4`
-repeat repairs. Earlier HFB-507/HFB-508/HFB-510 work keeps the guarded resident
-path low-transfer and methodology-clean, but HFB-108 remains blocked because
-strict rows are not reproducible or CPU-promotable.
+Current state: HFB-513 adds default-off QP/rk/ak boundary telemetry and shows
+that the Cr50 D1S `icou=-4` repeat split is not introduced by the initial
+iteration-1 HFBdiag-to-`rk/ak` transaction. HFB-512 already rejected
+finite-range phase-1/phase-2 atomic order, metadata-batch disablement, and
+CPU-order `rk/ak` arithmetic as complete repairs. HFB-108 remains blocked
+because strict rows are not reproducible or CPU-promotable.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -61,6 +61,34 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-513 adds `HFBTHO_HFB513_QP_RKAK_TRACE`, a default-off audit telemetry switch
+with START/END iteration bounds. When enabled, HFBdiag emits compact device-side
+fingerprints for resident `RVqp`, `RUqp`, `rk`, and `ak` immediately after the
+device `rk/ak` build is marked ready. It does not change the default production
+path.
+
+- Validation/build: solver env policy tests pass (`85` tests, `1.47 s`), JSON
+  policy validation passes, `git diff --check` passes, and GPU rebuilds pass
+  after the telemetry wiring fixes (`74.46 s`, `71.94 s`, `68.19 s`).
+- Iteration-1 repeat
+  (`audit_runs/hfb513_qp_rkak_iter1_repeat3_20260514`): solver-clean,
+  sustained, low-transfer (`H2D/D2H=0.005/0.063 MiB`), but rows still split
+  (`50/54`). The iteration-1 neutron and proton `RVqp/RUqp/rk/ak`
+  fingerprints are identical across repeats.
+- Iteration 1-12 repeat
+  (`audit_runs/hfb513_qp_rkak_iter1_12_repeat_20260514`): solver-clean,
+  sustained, low-transfer (`H2D/D2H=0.005/0.066 MiB`). The first detected
+  boundary split is at iteration `2`, isospin `1`, in `ak`, at roundoff scale
+  (`sum 6.176302791992446` versus `6.176302791992439`).
+- Interpretation: the initial QP import and resident `rk/ak` build are not the
+  first repeat-drift producer. The next source target is the iteration-1
+  field/expect/residual/Broyden feedback that enters iteration-2 HFBdiag.
+
+Conclusion: HFB-513 is localization evidence only, not HFB-108 promotion
+evidence. Keep strict row policy unchanged and do not add CPU fallback.
+
+## Previous Increment
 
 HFB-512 adds `HFBTHO_HFB512_DETERMINISTIC_GOGNY_PHASE1`, a default-off
 GPU-resident deterministic phase-1 Zrho producer. The probe assigns one thread
