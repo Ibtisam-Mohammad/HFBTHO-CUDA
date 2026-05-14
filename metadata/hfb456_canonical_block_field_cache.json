@@ -1,0 +1,100 @@
+{
+  "id": "HFB-456",
+  "title": "Cache final canonical block field matrices for reporting projections",
+  "date_utc": "2026-05-14",
+  "base_commit": "a47e0dcc425bcbdb72ae21e44b0071a900a7689c",
+  "source_change": [
+    "In hfbtho_canonical.f90, the paired canonical branch now builds the symmetric hh/de work matrices once per block when icanon != 0.",
+    "The per-canonical-state ek/dk projection formulas are unchanged; only the repeated allocation, brin reread, symmetric fill, and deallocation were moved outside the k loop.",
+    "This preserves the current CPU final canonical/reporting boundary and does not claim new GPU ownership."
+  ],
+  "physics_ownership": {
+    "unchanged_boundary": [
+      "hfbdiag.qp_vu_eval final QP publication D2H",
+      "gamdel.brin_final_canonical final brin publication D2H",
+      "CPU final canonical/reporting projections"
+    ],
+    "not_promoted": "Full final canonical/reporting residency is not claimed. This is a CPU-bound reporting-path performance cleanup after the promoted large-D1S GPU fixed-point loop."
+  },
+  "validation": {
+    "build": {
+      "command": "make USE_GPU=1 hfbtho_gpu -B",
+      "elapsed": "0:58.90",
+      "status": "passed",
+      "notes": "Known CUDA unused-variable warnings only."
+    },
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "result": "66 passed",
+        "elapsed": "0:00.98"
+      },
+      {
+        "command": "python3 tools/test_gogny_default_path_regression.py",
+        "result": "9 passed",
+        "elapsed": "0:00.85"
+      },
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "result": "9 passed",
+        "elapsed": "0:00.69"
+      }
+    ],
+    "runs": [
+      {
+        "case": "zr100_n20_gogny_nocoul",
+        "root": "audit_runs/hfb456_canonical_block_field_cache_zr100_20260514T",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "elapsed_sec": 204.9,
+        "wall": "3:11.84",
+        "energy": -1096.280225,
+        "reference_energy": -1096.280224,
+        "energy_diff": -0.000001,
+        "rows": "46/46",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 96.8,
+        "gpu_mean_util_pct": 89.6,
+        "gpu_max_mem_mib": 5013,
+        "transfer": {
+          "h2d_mib": 0.030,
+          "d2h_mib": 6.436,
+          "top_remaining": [
+            "D2H:hfbdiag.qp_vu_eval:4.282 MiB/76x",
+            "D2H:gamdel.brin_final_canonical:2.154 MiB/1x"
+          ]
+        }
+      },
+      {
+        "case": "sn120_n20_gogny_data",
+        "root": "audit_runs/hfb456_canonical_block_field_cache_sn120_20260514T",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "elapsed_sec": 373.2,
+        "wall": "5:47.70",
+        "energy": -1385.166935,
+        "reference_energy": -1385.166933,
+        "energy_diff": -0.000002,
+        "rows": "94/94",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 97.6,
+        "gpu_mean_util_pct": 94.3,
+        "gpu_max_mem_mib": 5012,
+        "transfer": {
+          "h2d_mib": 0.030,
+          "d2h_mib": 6.568,
+          "top_remaining": [
+            "D2H:hfbdiag.qp_vu_eval:4.369 MiB/74x",
+            "D2H:gamdel.brin_final_canonical:2.198 MiB/1x"
+          ]
+        }
+      }
+    ],
+    "fatal_scan": "No GPU_FATAL, CUDA error, CUSOLVER, NaN, fatal, ERROR STOP, or STOP markers in the HFB-456 Zr100/Sn120 roots.",
+    "diff_check": "git diff --check passed before validation."
+  },
+  "performance_conclusion": "This removes O(nd) repeated CPU allocation and brin rereads inside final canonical reporting for each paired block. Single-run large-case wall times are neutral within noise; the value is reducing avoidable CPU final-boundary work while preserving strict physics.",
+  "next_recommended_target": "For true residency progress, the remaining byte owners are still hfbdiag.qp_vu_eval and gamdel.brin_final_canonical. Eliminating them requires moving final canonical/reporting publication to a coherent device-owned transaction, not further CPU loop cleanup."
+}

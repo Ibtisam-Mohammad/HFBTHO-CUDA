@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 01:18 UTC
+Last updated: 2026-05-14 01:35 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-455 working tree after `554e475`
+Current commit: HFB-456 working tree after `a47e0dc`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -2259,6 +2259,20 @@ remains clean at `94/94`, energy diff `-2.0e-6`, elapsed `372.2 s`, H2D/D2H
 `0.030/6.568 MiB`, sustained GPU. `hfbdiag.pn_eval` is absent from both transfer
 summaries; remaining large D2H owners are `hfbdiag.qp_vu_eval` and
 `gamdel.brin_final_canonical`.
+
+HFB-456 is a narrow final canonical/reporting performance cleanup, not a new GPU
+ownership claim. The paired canonical branch now builds the symmetric `hh/de`
+field matrices once per block for `icanon /= 0` and reuses them for all
+canonical-state `ek/dk` projections, instead of allocating, filling from `brin`,
+and deallocating the same matrices inside every `k` iteration. The projection
+formulas and CPU final reporting boundary are unchanged. Validation: Zr100
+remains clean at `46/46`, energy diff `-1.0e-6`, elapsed `204.9 s`, H2D/D2H
+`0.030/6.436 MiB`, sustained GPU; Sn120 remains clean at `94/94`, energy diff
+`-2.0e-6`, elapsed `373.2 s`, H2D/D2H `0.030/6.568 MiB`, sustained GPU. The
+fast policy/default/planner tests all pass, and fatal/CUDA/cuSOLVER/NaN marker
+scans over both roots are clean. Single-run wall times are neutral within noise;
+the value is removing avoidable CPU final-boundary churn while preserving
+physics.
 
 Remaining work is full device publication of the final canonical/reporting
 consumer if the last final D2H must be eliminated, classifying the small

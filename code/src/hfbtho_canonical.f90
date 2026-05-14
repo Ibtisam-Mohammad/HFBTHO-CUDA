@@ -253,6 +253,21 @@ Contains
        !------------------------------------------------------
        ! Eigenvalues and wavefunctions
        !------------------------------------------------------
+       If(icanon /= 0) Then
+          ! The canonical-energy projections use the same HFB fields for every
+          ! canonical state in this block, so build the symmetric work matrices
+          ! once instead of reallocating and rereading brin for every k.
+          nhhph=(it-1)*nhhdim; nhhpp=(it+1)*nhhdim
+          Allocate(hh(nd,nd),de(nd,nd))
+          ibro=ibroib
+          Do n1=1,nd
+             Do n2=1,n1
+                ibro=ibro+1
+                vx=brin(nhhph+ibro); hh(n2,n1)=vx; hh(n1,n2)=vx
+                vx=brin(nhhpp+ibro); de(n2,n1)=vx; de(n1,n2)=vx
+             End Do
+          End Do
+       End If
        Do k=1,nd
           lc=lc+1 ! total number of canonical states
           Do i=1,nd
@@ -274,16 +289,6 @@ Contains
           !------------------------------------------------------
           If(icanon /= 0) Then
              ! canonical energies and deltas (no physical meaning in PNP)
-             nhhph=(it-1)*nhhdim; nhhpp=(it+1)*nhhdim
-             Allocate(hh(nd,nd),de(nd,nd))
-             ibro=ibroib
-             Do n1=1,nd
-                Do n2=1,n1
-                   ibro=ibro+1
-                   vx=brin(nhhph+ibro); hh(n2,n1)=vx; hh(n1,n2)=vx
-                   vx=brin(nhhpp+ibro); de(n2,n1)=vx; de(n1,n2)=vx
-                End Do
-             End Do
              h1=zero; d1=zero
              Do n2=1,nd
                 h2=zero; d2=zero
@@ -298,9 +303,9 @@ Contains
              End Do
              ek(lc,it)=h1 ! (ph) canon s.p. energies
              dk(lc,it)=d1 ! (ph) canon s.p. deltas
-             Deallocate(hh,de)
           End If
        End Do !k
+       If(Allocated(hh)) Deallocate(hh,de)
     End If
 
     !------------------------------------------------------
