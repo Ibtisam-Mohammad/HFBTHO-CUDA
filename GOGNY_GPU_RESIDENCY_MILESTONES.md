@@ -215,6 +215,11 @@ HFB-499 localization update:
   arithmetic. Cr50 `icou=-4` remains clean at `42/45`, sustained GPU,
   `H2D/D2H=0.023/0.041 MiB`; the extra visible D2H is formerly hidden
   cuBLAS host-result traffic.
+- [x] HFB-533 combines default Broyden cuBLAS beta/work dot-result publication
+  into one audited `broyden.beta_work_dot_packet`, removing the separate
+  `broyden.beta_dot_matrix` and `broyden.work_dot_vector` D2H labels while
+  preserving cuBLAS arithmetic. Cr50 `icou=-4` remains clean at `42/45`,
+  sustained GPU, `H2D/D2H=0.023/0.041 MiB`, wall `12.99 s`.
 - [ ] Replace or explicitly bound host-owned Broyden beta/work/gamma scalar
   and small-matrix transactions without perturbing the near-floor row tail.
 - [ ] Keep HFB-499 out of HFB-108 evidence: it is localization telemetry, not

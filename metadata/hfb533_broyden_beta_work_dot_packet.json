@@ -1,0 +1,119 @@
+{
+  "id": "HFB-533",
+  "title": "Combine default Broyden beta/work cuBLAS dot-result publication",
+  "status": "validated_residency_performance_improvement_not_publication_promotion",
+  "date_utc": "2026-05-14",
+  "summary": "The default GPU Broyden path now computes beta-matrix and work-vector cuBLAS Ddot results into one device packet and publishes them with one audited D2H copy per Broyden iteration. The change preserves cuBLAS arithmetic and only reduces the number of host-result publications/synchronization points exposed by HFB-531.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Add broyden_cublas_beta_work_device_result_host and a persistent host packet buffer; enlarge the Broyden device work buffer to hold beta plus work results."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Route the default non-HFB511/non-HFB529 Broyden beta/work path through the combined audited label broyden.beta_work_dot_packet, while retaining separate beta/work helpers as fallbacks."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Add source regression coverage for the combined beta/work packet and for preventing the separate work-vector copy after the combined packet succeeds."
+    }
+  ],
+  "physics_position": [
+    "The numerical dot products still use cuBLAS Ddot; the order of beta/work arithmetic is not changed to the rejected HFB-529 parallel reduction order.",
+    "The work vector depends only on the resident df history and current residual vout, not on the CPU beta inverse, so computing it before the small CPU beta inversion is mathematically equivalent.",
+    "No CPU trajectory substitution, row relaxation, force-branch special case, or fallback promotion is introduced."
+  ],
+  "validation": {
+    "static_checks": [
+      "git diff --check: pass",
+      "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy: pass, 93 tests"
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_HFB533_FINAL wall=%e maxrss=%M' make -C code/src gpu",
+      "status": "pass",
+      "wall_seconds": 66.49,
+      "maxrss_kb": 565748,
+      "notes": "Known existing CUDA unused-variable warnings only."
+    },
+    "runtime": {
+      "command": "/usr/bin/time -f 'HFB533_FINAL_GPU wall=%e maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb526_cr50_icoum4_broyden_seed_cpu_35_38_20260514/cpu-gogny --output-root audit_runs/hfb533_cr50_icoum4_beta_work_packet_final_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB479_J_DEVICE_RKAK=1 --env HFBTHO_EXPECT_SKIP_ITER_J=1 --env HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET=1",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb533_cr50_icoum4_beta_work_packet_final_gpu_20260514",
+      "solver_status": "ended_without_errors",
+      "final_energy": -441.183151,
+      "reference_energy": -441.183151,
+      "energy_diff_vs_cpu": 0.0,
+      "rows_gpu_vs_cpu": "42/45",
+      "row_status": "near_threshold_tail",
+      "wall_seconds": 12.99,
+      "elapsed_seconds": 11.1,
+      "maxrss_kb": 366776,
+      "gpu_usage": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 63.6,
+      "gpu_memory_mib": {
+        "min": 2827,
+        "max": 3468,
+        "delta": 641
+      },
+      "transfer_h2d_mib": 0.023,
+      "transfer_d2h_mib": 0.041,
+      "transfer_time_seconds": 0.030278
+    }
+  },
+  "transfer_evidence": [
+    {
+      "label": "broyden.beta_work_dot_packet",
+      "direction": "D2H",
+      "count": 39,
+      "mib": 0.017,
+      "seconds": 0.007127
+    },
+    {
+      "label": "broyden.beta_dot_matrix",
+      "direction": "D2H",
+      "count": 0,
+      "interpretation": "Separate beta matrix copy is absent from the final HFB-533 transfer summary."
+    },
+    {
+      "label": "broyden.work_dot_vector",
+      "direction": "D2H",
+      "count": 0,
+      "interpretation": "Separate work vector copy is absent from the final HFB-533 transfer summary."
+    },
+    {
+      "label": "broyden.curvature_dot",
+      "direction": "D2H",
+      "count": 40,
+      "mib": 0.0,
+      "seconds": 0.004125
+    }
+  ],
+  "profile_evidence": [
+    {
+      "label": "hfb314_iter_total_wall",
+      "count": 41,
+      "seconds": 9.275
+    },
+    {
+      "label": "hfb314_hfbdiag_solve_device",
+      "count": 578,
+      "seconds": 7.670295
+    },
+    {
+      "label": "hfb314_hfbdiag_host_submit",
+      "count": 578,
+      "seconds": 5.255542
+    }
+  ],
+  "interpretation": [
+    "The representative Cr50 D1S icou=-4 run remains final-energy clean and stays at the current blocked 42/45 near-threshold row-tail class.",
+    "Compared with HFB-531, this removes the separate broyden.beta_dot_matrix and broyden.work_dot_vector D2H labels and reduces audited Broyden dot-result publication count for beta/work from 78 to 39 per run.",
+    "This is source-level residency/performance progress, but HFB-108 remains blocked by strict-row physics and the remaining final packet/HFBdiag boundaries."
+  ],
+  "rejected_side_probe": {
+    "summary": "A fused Broyden curvature update was tested before this accepted patch and rejected because it stayed final-energy clean but worsened rows to 69/45 and slowed the representative audit. The source experiment was reverted."
+  },
+  "next_step": "Target the remaining Broyden curvature scalar publication, the final hfbdiag.small_final_packet_bulk D2H, or HFBdiag host-submit overhead without changing near-floor Broyden arithmetic order."
+}

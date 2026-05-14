@@ -3756,6 +3756,7 @@ static double* d_broyden_serial_scalar = NULL;
 static double* d_broyden_si_max_packet = NULL;
 static double* h_beta = NULL;          // Host beta matrix
 static double* h_work_cpu = NULL;      // Host workspace for work(m)
+static double* h_broyden_dot_packet = NULL;
 static int* h_broyden_history_source_iter = NULL;
 static int broyden_n_cached = 0;
 static int broyden_m_cached = 0;
@@ -4343,6 +4344,71 @@ static int broyden_cublas_work_vector_device_result_host(int n, int iter_used,
                                                 cudaMemcpyDeviceToHost, "D2H",
                                                 "broyden.work_dot_vector");
     return err == cudaSuccess;
+}
+
+static int broyden_cublas_beta_work_device_result_host(int n, int m, int iter_used,
+                                                       const double* df,
+                                                       const double* vout,
+                                                       double* h_beta_out,
+                                                       double* h_work_out,
+                                                       double* d_packet_work,
+                                                       double* h_packet_out) {
+    if (n <= 0 || m <= 0 || iter_used <= 0 || df == NULL || vout == NULL ||
+        h_beta_out == NULL || h_work_out == NULL ||
+        d_packet_work == NULL || h_packet_out == NULL) return 0;
+
+    const size_t beta_count = (size_t)m * (size_t)m;
+    const size_t work_offset = beta_count;
+    const size_t packet_count = beta_count + (size_t)iter_used;
+    cudaError_t err = cudaMemset(d_packet_work, 0, packet_count * sizeof(double));
+    if (err != cudaSuccess) return 0;
+
+    cublasPointerMode_t previous_mode;
+    if (!broyden_cublas_pointer_mode_begin_device(&previous_mode)) return 0;
+
+    int ok = 1;
+    for (int i = 0; i < iter_used && ok; i++) {
+        const double* d_df_i = df + (size_t)i * n;
+        for (int j = i; j < iter_used; j++) {
+            const double* d_df_j = df + (size_t)j * n;
+            double* d_result = d_packet_work + i + (size_t)j * m;
+            cublasStatus_t status = cublasDdot(cublasH, n, d_df_j, 1, d_df_i, 1, d_result);
+            if (status != CUBLAS_STATUS_SUCCESS) {
+                printf("[BROYDEN_DOT_DEVICE_RESULT] status=beta_work_beta_dot_failed i=%d j=%d cublas_status=%d\n",
+                       i + 1, j + 1, (int)status);
+                fflush(stdout);
+                ok = 0;
+                break;
+            }
+        }
+        cublasStatus_t status = cublasDdot(cublasH, n, d_df_i, 1, vout, 1,
+                                           d_packet_work + work_offset + i);
+        if (status != CUBLAS_STATUS_SUCCESS) {
+            printf("[BROYDEN_DOT_DEVICE_RESULT] status=beta_work_work_dot_failed i=%d cublas_status=%d\n",
+                   i + 1, (int)status);
+            fflush(stdout);
+            ok = 0;
+            break;
+        }
+    }
+    broyden_cublas_pointer_mode_restore(previous_mode);
+    if (!ok) return 0;
+
+    err = gpu_kernel_audited_memcpy(h_packet_out, d_packet_work,
+                                    packet_count * sizeof(double),
+                                    cudaMemcpyDeviceToHost, "D2H",
+                                    "broyden.beta_work_dot_packet");
+    if (err != cudaSuccess) return 0;
+
+    for (int i = 0; i < m * m; i++) h_beta_out[i] = h_packet_out[i];
+    for (int i = 0; i < iter_used; i++) {
+        for (int j = i + 1; j < iter_used; j++) {
+            h_beta_out[j + (size_t)i * m] = h_beta_out[i + (size_t)j * m];
+        }
+        h_beta_out[i + (size_t)i * m] = 1.0 + w0_global * w0_global;
+        h_work_out[i] = h_packet_out[work_offset + (size_t)i];
+    }
+    return 1;
 }
 
 static int broyden_cublas_dot_device_result_host(int n, const double* x, const double* y,
@@ -5915,20 +5981,22 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         if (d_dv_global) cudaFree(d_dv_global);
         if (d_curv_global) cudaFree(d_curv_global);
         if (d_work_broyden) cudaFree(d_work_broyden);
-        if (h_beta) free(h_beta);
-        if (h_work_cpu) free(h_work_cpu);
+        if (h_beta) { free(h_beta); h_beta = NULL; }
+        if (h_work_cpu) { free(h_work_cpu); h_work_cpu = NULL; }
+        if (h_broyden_dot_packet) { free(h_broyden_dot_packet); h_broyden_dot_packet = NULL; }
         if (h_broyden_history_source_iter) free(h_broyden_history_source_iter);
         
         // Allocate new
         cudaMalloc(&d_df_global, (size_t)n * m * sizeof(double));
         cudaMalloc(&d_dv_global, (size_t)n * m * sizeof(double));
         cudaMalloc(&d_curv_global, (size_t)n * sizeof(double));
-        cudaMalloc(&d_work_broyden, (size_t)m * m * sizeof(double));
+        cudaMalloc(&d_work_broyden, ((size_t)m * m + (size_t)m) * sizeof(double));
         cudaMemset(d_df_global, 0, (size_t)n * m * sizeof(double));
         cudaMemset(d_dv_global, 0, (size_t)n * m * sizeof(double));
         
         h_beta = (double*)malloc(m * m * sizeof(double));
         h_work_cpu = (double*)malloc(m * sizeof(double));
+        h_broyden_dot_packet = (double*)malloc(((size_t)m * m + (size_t)m) * sizeof(double));
         h_broyden_history_source_iter = (int*)malloc((size_t)m * sizeof(int));
         if (h_broyden_history_source_iter != NULL) {
             for (int i = 0; i < m; ++i) h_broyden_history_source_iter[i] = -1;
@@ -6159,6 +6227,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     int used_parallel_beta_matrix = 0;
     int used_serial_beta_matrix = 0;
     int used_cublas_device_beta_matrix = 0;
+    int used_cublas_device_work_vector = 0;
     if (hfb529_parallel_reductions) {
         used_parallel_beta_matrix = broyden_parallel_beta_matrix_host(n, m, iter_used,
                                                                       d_df_global, h_beta,
@@ -6170,6 +6239,16 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                                                   d_work_broyden);
     }
     if ((!used_parallel_beta_matrix) && (!used_serial_beta_matrix)) {
+        used_cublas_device_beta_matrix =
+            broyden_cublas_beta_work_device_result_host(n, m, iter_used,
+                                                        d_df_global, d_vout,
+                                                        h_beta, h_work_cpu,
+                                                        d_work_broyden,
+                                                        h_broyden_dot_packet);
+        used_cublas_device_work_vector = used_cublas_device_beta_matrix;
+    }
+    if ((!used_parallel_beta_matrix) && (!used_serial_beta_matrix) &&
+        (!used_cublas_device_beta_matrix)) {
         used_cublas_device_beta_matrix =
             broyden_cublas_beta_matrix_device_result_host(n, m, iter_used,
                                                           d_df_global, h_beta,
@@ -6324,7 +6403,6 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     // Compute work(i) = df(:,i)' * vout
     int used_parallel_work_vector = 0;
     int used_serial_work_vector = 0;
-    int used_cublas_device_work_vector = 0;
     if (hfb529_parallel_reductions) {
         used_parallel_work_vector = broyden_parallel_work_vector_host(n, iter_used,
                                                                       d_df_global, d_vout,
@@ -6337,7 +6415,8 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                                                   h_work_cpu,
                                                                   d_work_broyden);
     }
-    if ((!used_parallel_work_vector) && (!used_serial_work_vector)) {
+    if ((!used_parallel_work_vector) && (!used_serial_work_vector) &&
+        (!used_cublas_device_work_vector)) {
         used_cublas_device_work_vector =
             broyden_cublas_work_vector_device_result_host(n, iter_used,
                                                           d_df_global, d_vout,
@@ -6586,6 +6665,7 @@ void gpu_broyden_cleanup() {
     if (d_broyden_si_max_packet) { cudaFree(d_broyden_si_max_packet); d_broyden_si_max_packet = NULL; }
     if (h_beta) { free(h_beta); h_beta = NULL; }
     if (h_work_cpu) { free(h_work_cpu); h_work_cpu = NULL; }
+    if (h_broyden_dot_packet) { free(h_broyden_dot_packet); h_broyden_dot_packet = NULL; }
     if (h_broyden_history_source_iter) { free(h_broyden_history_source_iter); h_broyden_history_source_iter = NULL; }
     if (d_hfb381_broyden_si_stats) { cudaFree(d_hfb381_broyden_si_stats); d_hfb381_broyden_si_stats = NULL; }
     if (d_hfb381_broyden_si_idx) { cudaFree(d_hfb381_broyden_si_idx); d_hfb381_broyden_si_idx = NULL; }
