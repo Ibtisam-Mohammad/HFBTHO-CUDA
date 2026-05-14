@@ -554,6 +554,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn('"broyden.cpu_norm.dv"', kernels)
         self.assertIn('"broyden.cpu_norm.df_scaled"', kernels)
         self.assertIn('"broyden.cpu_norm.dv_scaled"', kernels)
+        self.assertIn("static int ensure_broyden_factor_workspace(int m)", kernels)
+        self.assertIn("static void release_broyden_factor_workspace()", kernels)
         cpu_numerics = kernels.split("static int gpu_broyden_update_cpu_numerics", 1)[1].split(
             "void gpu_broyden_update", 1
         )[0]
@@ -562,6 +564,13 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "// Cleanup function for Broyden history", 1
         )[0]
         self.assertNotIn("cublasIdamax", broyden_update)
+        self.assertIn("release_broyden_factor_workspace();", broyden_update)
+        dsytrf_branch = broyden_update.split("if (use_dsytrf) {", 1)[1].split(
+            "    } else {", 1
+        )[0]
+        self.assertIn("ensure_broyden_factor_workspace(m)", dsytrf_branch)
+        self.assertNotIn("malloc(", dsytrf_branch)
+        self.assertNotIn("free(", dsytrf_branch)
 
     def test_hfb513_qp_rkak_trace_is_audit_telemetry(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

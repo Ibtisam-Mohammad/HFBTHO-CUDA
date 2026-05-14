@@ -120,7 +120,7 @@ A case or capability is promoted only when all items are true:
 
 ## Active Critical Path
 
-Current owner: HFB-348, following HFB-347.
+Current owner: HFB-537, following HFB-536.
 
 HFB-346 finding:
 
@@ -228,6 +228,13 @@ HFB-499 localization update:
   `broyden.beta_work_dot_packet` helper. The representative Cr50 `icou=-4`
   audit remains clean at `42/45`, sustained GPU, `H2D/D2H=0.023/0.033 MiB`;
   this is hot-path cleanup, not a measured wall-time speedup claim.
+- [x] HFB-537 caches the CPU LAPACK DSYTRF/DSYTRI factorization work arrays
+  used at the remaining small-Broyden-beta boundary. This removes
+  per-iteration host allocator churn without changing beta construction,
+  factorization method, gamma accumulation, curvature logic, or vector update
+  order. Cr50 `icou=-4` remains final-observable clean at `42/45`, sustained
+  GPU, `H2D/D2H=0.023/0.033 MiB`; Cr50 `icou=2` remains strict-row clean at
+  `26/26`.
 - [ ] Replace or explicitly bound host-owned Broyden beta/work/gamma scalar
   and small-matrix transactions without perturbing the near-floor row tail.
 - [ ] Keep HFB-499 out of HFB-108 evidence: it is localization telemetry, not

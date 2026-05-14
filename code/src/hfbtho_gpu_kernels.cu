@@ -3756,6 +3756,9 @@ static double* d_broyden_serial_scalar = NULL;
 static double* d_broyden_si_max_packet = NULL;
 static double* h_beta = NULL;          // Host beta matrix
 static double* h_work_cpu = NULL;      // Host workspace for work(m)
+static int* h_broyden_factor_iwork = NULL;
+static double* h_broyden_factor_work = NULL;
+static int h_broyden_factor_capacity = 0;
 static double* h_broyden_dot_packet = NULL;
 static int* h_broyden_history_source_iter = NULL;
 static int broyden_n_cached = 0;
@@ -5288,6 +5291,38 @@ static int read_wel_broyden_dsytrf_enabled() {
     return read_wel_broyden_trace_env_true("HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF");
 }
 
+static void release_broyden_factor_workspace() {
+    if (h_broyden_factor_iwork != NULL) {
+        free(h_broyden_factor_iwork);
+        h_broyden_factor_iwork = NULL;
+    }
+    if (h_broyden_factor_work != NULL) {
+        free(h_broyden_factor_work);
+        h_broyden_factor_work = NULL;
+    }
+    h_broyden_factor_capacity = 0;
+}
+
+static int ensure_broyden_factor_workspace(int m) {
+    int workspace_len = (m > 1) ? m : 1;
+    if (h_broyden_factor_capacity >= workspace_len &&
+        h_broyden_factor_iwork != NULL &&
+        h_broyden_factor_work != NULL) {
+        return 1;
+    }
+
+    release_broyden_factor_workspace();
+    h_broyden_factor_iwork = (int*)malloc((size_t)workspace_len * sizeof(int));
+    h_broyden_factor_work = (double*)malloc((size_t)workspace_len * sizeof(double));
+    if (h_broyden_factor_iwork == NULL || h_broyden_factor_work == NULL) {
+        release_broyden_factor_workspace();
+        return 0;
+    }
+
+    h_broyden_factor_capacity = workspace_len;
+    return 1;
+}
+
 static int hfb101_broyden_point_trace_enabled(int iter) {
     if (!hfb101_broyden_point_context_active) return 0;
     if (!read_wel_broyden_trace_env_true("HFBTHO_BLOCK_HFBDIAG_WEL_BROYDEN_PAIR_POINT_TRACE")) return 0;
@@ -5987,6 +6022,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         if (d_work_broyden) cudaFree(d_work_broyden);
         if (h_beta) { free(h_beta); h_beta = NULL; }
         if (h_work_cpu) { free(h_work_cpu); h_work_cpu = NULL; }
+        release_broyden_factor_workspace();
         if (h_broyden_dot_packet) { free(h_broyden_dot_packet); h_broyden_dot_packet = NULL; }
         if (h_broyden_history_source_iter) free(h_broyden_history_source_iter);
         
@@ -6319,20 +6355,17 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     if (use_dsytrf) {
         extern void dsytrf_(char*, int*, double*, int*, int*, double*, int*, int*);
         extern void dsytri_(char*, int*, double*, int*, int*, double*, int*);
-        int workspace_len = (m > 1) ? m : 1;
-        int* iwork = (int*)malloc((size_t)workspace_len * sizeof(int));
-        double* work = (double*)malloc((size_t)workspace_len * sizeof(double));
-        int lwork = workspace_len;
-        if (iwork == NULL || work == NULL) {
+        if (!ensure_broyden_factor_workspace(m)) {
             info = -1000;
         } else {
-            dsytrf_(&uplo, &iter_used, h_beta, &m, iwork, work, &lwork, &info);
+            int lwork = h_broyden_factor_capacity;
+            dsytrf_(&uplo, &iter_used, h_beta, &m, h_broyden_factor_iwork,
+                    h_broyden_factor_work, &lwork, &info);
             if (info == 0) {
-                dsytri_(&uplo, &iter_used, h_beta, &m, iwork, work, &info);
+                dsytri_(&uplo, &iter_used, h_beta, &m, h_broyden_factor_iwork,
+                        h_broyden_factor_work, &info);
             }
         }
-        if (iwork != NULL) free(iwork);
-        if (work != NULL) free(work);
         if (trace_history) {
             printf("[READ_WEL_BROYDEN_FACTOR] iter=%d path=gpu method=dsytrf_dsytri info=%d\n",
                    iter, info);
@@ -6669,6 +6702,7 @@ void gpu_broyden_cleanup() {
     if (d_broyden_si_max_packet) { cudaFree(d_broyden_si_max_packet); d_broyden_si_max_packet = NULL; }
     if (h_beta) { free(h_beta); h_beta = NULL; }
     if (h_work_cpu) { free(h_work_cpu); h_work_cpu = NULL; }
+    release_broyden_factor_workspace();
     if (h_broyden_dot_packet) { free(h_broyden_dot_packet); h_broyden_dot_packet = NULL; }
     if (h_broyden_history_source_iter) { free(h_broyden_history_source_iter); h_broyden_history_source_iter = NULL; }
     if (d_hfb381_broyden_si_stats) { cudaFree(d_hfb381_broyden_si_stats); d_hfb381_broyden_si_stats = NULL; }

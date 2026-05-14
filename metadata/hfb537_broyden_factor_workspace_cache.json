@@ -1,0 +1,92 @@
+{
+  "id": "HFB-537",
+  "title": "Cache Broyden DSYTRF work arrays across GPU-resident iterations",
+  "status": "validated_host_boundary_cleanup_no_broad_speedup_claim",
+  "date_utc": "2026-05-14",
+  "summary": "The default GPU-resident Broyden path now reuses the small CPU LAPACK DSYTRF/DSYTRI factorization work arrays instead of allocating and freeing them inside every Broyden iteration. This removes per-iteration host allocator churn at the remaining small-beta boundary while preserving the existing beta construction, LAPACK method, gamma accumulation order, curvature branch, and vector update order.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Add cached h_broyden_factor_iwork/h_broyden_factor_work storage with ensure/release helpers, reuse it in the DSYTRF/DSYTRI branch, and release it on Broyden history reset and cleanup."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Add regression coverage proving the GPU Broyden DSYTRF branch uses the cached workspace helper and no longer contains per-iteration malloc/free calls."
+    }
+  ],
+  "physics_position": [
+    "No residual, density, finite-range field, HFBdiag, Broyden dot product, beta inversion method, gamma summation order, curvature decision, or final observable formula is changed.",
+    "The remaining host boundary is still mathematically the same CPU LAPACK small-matrix inversion; only the lifetime of its work arrays changes.",
+    "This is safe hot-path cleanup, not a strict-row repair and not a fallback or case-specific physics workaround."
+  ],
+  "validation": {
+    "static_checks": [
+      "git diff --check: pass",
+      "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy: pass, 94 tests"
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_HFB537 wall=%e maxrss=%M' make -C code/src gpu",
+      "status": "pass",
+      "wall_seconds": 72.30,
+      "maxrss_kb": 565740,
+      "notes": "Known existing CUDA unused-variable warnings only."
+    },
+    "runtime": [
+      {
+        "name": "Cr50 D1S icou=-4 Broyden factor-cache canary",
+        "command": "/usr/bin/time -f 'HFB537_GPU wall=%e maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb526_cr50_icoum4_broyden_seed_cpu_35_38_20260514/cpu-gogny --output-root audit_runs/hfb537_cr50_icoum4_broyden_factor_cache_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB479_J_DEVICE_RKAK=1 --env HFBTHO_EXPECT_SKIP_ITER_J=1 --env HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET=1",
+        "solver_status": "ended_without_errors",
+        "rows_gpu_vs_cpu": "42/45",
+        "row_status": "near_threshold_tail",
+        "energy_diff_vs_cpu": 0.0,
+        "elapsed_seconds": 11.1,
+        "wall_seconds": 10.47,
+        "maxrss_kb": 366520,
+        "gpu_usage": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_active10_pct": 90.5,
+        "gpu_mean_util_pct": 59.6,
+        "gpu_memory_mib": {
+          "min": 2565,
+          "max": 3361,
+          "delta": 796
+        },
+        "transfer_h2d_mib": 0.023,
+        "transfer_d2h_mib": 0.033,
+        "transfer_time_seconds": 0.029251,
+        "hfbdiag_driver_seconds": 6.466,
+        "hfbdiag_host_submit_seconds": 5.001762,
+        "broyden_beta_work_packet": {
+          "direction": "D2H",
+          "count": 39,
+          "mib": 0.009,
+          "seconds": 0.007246
+        },
+        "observable_compare": "overall_max_abs_diff_vs_cpu=1.000e-06; total_energy diff=0.000e+00; finite_range_total diff=0.000e+00"
+      },
+      {
+        "name": "Cr50 D1S icou=2 promoted-branch smoke",
+        "command": "/usr/bin/time -f 'HFB537_ICOUP2_GPU wall=%e maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb190_cr50_icou_p2_cpu_rebuilt_20260505/cpu-gogny --output-root audit_runs/hfb537_cr50_icoup2_broyden_factor_cache_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+        "solver_status": "ended_without_errors",
+        "rows_gpu_vs_cpu": "26/26",
+        "row_status": "0",
+        "energy_diff_vs_cpu": 0.0,
+        "elapsed_seconds": 6.5,
+        "wall_seconds": 6.33,
+        "maxrss_kb": 361132,
+        "gpu_usage": "sustained",
+        "transfer_h2d_mib": 0.044,
+        "transfer_d2h_mib": 1.273,
+        "hfbdiag_driver_seconds": 3.136,
+        "observable_compare": "overall_max_abs_diff_vs_cpu=7.412e-11; total_energy diff=0.000e+00; finite_range_total diff=0.000e+00"
+      }
+    ]
+  },
+  "interpretation": [
+    "The change removes an avoidable CPU allocator operation from every Broyden DSYTRF/DSYTRI iteration and therefore reduces the CPU orchestration work at a known remaining host boundary.",
+    "Transfer volume is unchanged, as expected, because the same compact beta/work and scalar Broyden publications remain.",
+    "Single-run Cr50 timings are clean and not worse, but this metadata does not claim a stable standalone speedup because small-case HFBdiag host-submit variability still dominates.",
+    "The HFB-108/HFB-117 strict-row blocker remains the near-floor fixed-point/Broyden trajectory, not LAPACK workspace allocation."
+  ],
+  "next_step": "Target the next larger remaining owner: either remove/bound the Broyden curvature/gamma host scalar boundary without changing row tails, or reduce HFBdiag host-submit/kernel batching cost."
+}
