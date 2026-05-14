@@ -175,6 +175,11 @@
       "note": "Default-off small-D1S no-Coulomb final-canonical bulk metadata probe. It composes with HFB-480 and replaces many per-block pn/eigenvalue D2H calls with two bulk pn/eigenvalue copies while keeping CPU canonical scalar reductions authoritative."
     },
     {
+      "pattern": "^HFBTHO_HFB482_SMALL_NOCOUL_BULK_FINAL_PACKET$",
+      "status": "validation-opt-in",
+      "note": "Default-off small-D1S no-Coulomb final-canonical bulk packet probe. It composes with the accepted compact-ak final packet and replaces per-block final-canonical packet D2H calls with a bulk publication while preserving packet contents and CPU canonical scalar semantics."
+    },
+    {
       "pattern": "^HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT$",
       "status": "validation-opt-in",
       "note": "Compound Coulomb-Gaussian icou=-4 validation control that enables the proven HFB-311 expect, HFB-312 field, and HFB-329 compact phase2 combination together; HFB-311 alone remains rejected-no-go."

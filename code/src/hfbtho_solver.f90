@@ -2975,6 +2975,7 @@ Contains
 	                                           hfb477_small_nocoul_compact_ak_packet_is_enabled, &
 	                                           hfb480_small_nocoul_final_metadata_is_enabled, &
 	                                           hfb481_small_nocoul_bulk_metadata_is_enabled, &
+	                                           hfb482_small_nocoul_bulk_final_packet_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -3065,6 +3066,7 @@ Contains
 			                       thermal_final_canonical_qp_columns, &
 			                       large_final_canonical_scalar_metadata_pass, small_final_canonical_scalar_metadata_pass, &
 			                       small_final_canonical_bulk_metadata, small_final_canonical_bulk_metadata_ready, &
+			                       small_final_canonical_packet_bulk, small_final_canonical_packet_bulk_ready, &
 			                       small_final_canonical_packet_chain, small_final_canonical_compact_ak_packet_chain, &
 		                       large_final_canonical_packet_block, &
 	                       large_final_canonical_vanishing_packet_block, &
@@ -3081,7 +3083,11 @@ Contains
 	    Integer(ipr) :: audit_t0,shadow_nd,shadow_kaib,shadow_kdib,shadow_blocked,shadow_ib,takeover_blocks, qpvec_diag_uv_offset, qpvec_block_uv_offset, qpmeta_diag_offset, &
 	                    brin_block_max_index, brin_size_host, trace_gpu_calls, trace_metadata_calls, trace_qpcol_calls, trace_full_calls, trace_cpu_calls, &
 		                    trace_loop_blocks, device_build_blocks, qpvec_column_shadow_k, block_brin_trace_idx_ph, block_brin_trace_idx_pair, &
-	                    fixed_txn_input_idx, final_canonical_packet_mode, small_final_canonical_bulk_metadata_count
+	                    fixed_txn_input_idx, final_canonical_packet_mode, small_final_canonical_bulk_metadata_count, &
+	                    small_final_canonical_packet_bulk_size, small_final_canonical_packet_diag_offset, &
+	                    small_final_canonical_packet_block_offset, small_final_canonical_packet_entry_size, &
+	                    small_final_canonical_packet_rho_size, small_final_canonical_packet_meta_offset, &
+	                    small_final_canonical_packet_idx
     Integer :: block_brin_env_status
     Integer(C_Long_Long) :: alast_copy_bytes
     Integer :: trace_count_rate, trace_loop_start, trace_loop_end, trace_diag_start, trace_diag_end, trace_host_start, trace_host_end
@@ -3168,13 +3174,14 @@ Contains
                              qp_u_shadow(:), qp_v_shadow(:), qp_u_col_shadow(:), qp_v_col_shadow(:), block_overlap_shadow(:), blocked_ref_shadow(:), block_overlap_gpu(:), &
 	                             qp_mirror_v(:), qp_mirror_u(:), qp_mirror_pn(:), qp_mirror_eval(:), qp_mirror_work(:), qp_mirror_ft(:), &
 	                             qp_tuple_pn(:), qp_tuple_eval(:), qp_tuple_er(:), qp_tuple_dr(:), qp_tuple_uk(:), qp_tuple_sums(:), &
-	                             qp_lambda_history_sums(:), &
-		                             small_final_metadata_pn(:), small_final_metadata_eval(:), &
+		                             qp_lambda_history_sums(:), &
+			                             small_final_metadata_pn(:), small_final_metadata_eval(:), small_final_packet_bulk(:), &
 		                             thermal_contrib_trace(:), thermal_rkak_ft_snapshot(:), block_qp_norm_v_persist(:), block_qp_norm_u_persist(:), &
 	                             block_qp_norm_v_host(:), block_qp_norm_u_host(:), block_hfbqp_dev_ph(:), block_hfbqp_dev_pair(:)
     Integer(C_Int), Allocatable :: qp_mirror_kpwi(:), qp_mirror_kqp(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active, &
-                   d_qp_pn_active, d_qp_eval_active, d_qp_tuple_er_active, d_qp_tuple_dr_active
+	                   d_qp_pn_active, d_qp_eval_active, d_qp_tuple_er_active, d_qp_tuple_dr_active, &
+	                   d_small_final_packet_bulk
     Real(pr), External :: DLAMCH
 
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',0)
@@ -3268,6 +3275,10 @@ Contains
 		    small_final_canonical_bulk_metadata = .False.
 		    small_final_canonical_bulk_metadata_ready = .False.
 		    small_final_canonical_bulk_metadata_count = 0
+		    small_final_canonical_packet_bulk = .False.
+		    small_final_canonical_packet_bulk_ready = .False.
+		    small_final_canonical_packet_bulk_size = 0
+		    small_final_canonical_packet_diag_offset = 0
 		    small_final_canonical_packet_chain = .False.
 	    small_final_canonical_compact_ak_packet_chain = .False.
 	    large_final_canonical_packet_block = .False.
@@ -3826,10 +3837,11 @@ Contains
     d_fT_shadow = C_NULL_PTR
     d_RVqp_active = C_NULL_PTR
     d_RUqp_active = C_NULL_PTR
-    d_qp_pn_active = C_NULL_PTR
-    d_qp_eval_active = C_NULL_PTR
-    d_qp_tuple_er_active = C_NULL_PTR
-    d_qp_tuple_dr_active = C_NULL_PTR
+	    d_qp_pn_active = C_NULL_PTR
+	    d_qp_eval_active = C_NULL_PTR
+	    d_qp_tuple_er_active = C_NULL_PTR
+	    d_qp_tuple_dr_active = C_NULL_PTR
+	    d_small_final_packet_bulk = C_NULL_PTR
 #if(USE_GPU==1)
     If (qpvec_device_sync_enabled .Or. large_final_canonical_qp_columns .Or. &
          small_final_canonical_qp_columns .Or. thermal_final_canonical_qp_columns) Then
@@ -3983,8 +3995,16 @@ Contains
 	       trace_loop_blocks = 0
 	       small_final_canonical_bulk_metadata_ready = .False.
 	       small_final_canonical_bulk_metadata_count = 0
+	       small_final_canonical_packet_bulk_ready = .False.
+	       small_final_canonical_packet_bulk_size = 0
+	       small_final_canonical_packet_diag_offset = 0
 	       If(Allocated(small_final_metadata_pn)) Deallocate(small_final_metadata_pn)
 	       If(Allocated(small_final_metadata_eval)) Deallocate(small_final_metadata_eval)
+	       If(Allocated(small_final_packet_bulk)) Deallocate(small_final_packet_bulk)
+	       If(C_Associated(d_small_final_packet_bulk)) Then
+	          Call gpu_free(d_small_final_packet_bulk)
+	          d_small_final_packet_bulk = C_NULL_PTR
+	       End If
 	       trace_gpu_seconds = zero
        trace_cpu_seconds = zero
        trace_loop_seconds = zero
@@ -4040,6 +4060,27 @@ Contains
 	       small_final_canonical_bulk_metadata = small_final_canonical_metadata_only .And. &
 	            hfb481_small_nocoul_bulk_metadata_is_enabled() .And. &
 	            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
+	       small_final_canonical_packet_bulk = small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
+	            (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+	            finite_range .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+	            hfb471_small_nocoul_field_takeover_is_enabled() .And. &
+	            hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
+	            hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
+	            hfb476_small_nocoul_final_expect_is_enabled() .And. &
+	            hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
+	            hfb482_small_nocoul_bulk_final_packet_is_enabled() .And. &
+	            (.Not. canonical_wavefunctions)
+	       If(small_final_canonical_packet_bulk) Then
+	          Do ib=1,nb
+	             nd=id(ib)
+	             If(nd >= 3) small_final_canonical_packet_bulk_size = &
+	                  small_final_canonical_packet_bulk_size + nd*(nd+10)
+	          End Do
+	          If(small_final_canonical_packet_bulk_size > 0) Then
+	             Call gpu_allocate_matrices(Int(small_final_canonical_packet_bulk_size, C_Int), 1_C_Int, &
+	                  d_small_final_packet_bulk)
+	          End If
+	       End If
 	       If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
 	            small_final_canonical_scalar_metadata_pass .Or. &
 	            block_hfbdiag_wel_device_alambda) &
@@ -4471,6 +4512,9 @@ Contains
 		                  hfb476_small_nocoul_final_expect_is_enabled() .And. &
 		                  hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 		                  (.Not. canonical_wavefunctions)
+		             small_final_canonical_packet_bulk = small_final_canonical_compact_ak_packet_chain .And. &
+		                  hfb482_small_nocoul_bulk_final_packet_is_enabled() .And. &
+		                  C_Associated(d_small_final_packet_bulk)
 		             large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
 		                  small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain
 		             large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
@@ -4715,8 +4759,8 @@ Contains
              If (((icanon == 0) .Or. large_final_canonical_qp_columns .Or. &
                   small_final_canonical_qp_columns .Or. thermal_final_canonical_qp_columns) .And. &
                   .Not. qpvec_shadow_enabled) Then
-	                If(large_final_canonical_packet_block) Then
-		                   Allocate(qp_eval(nd), qp_pn(nd), qp_cols(nhfb, nd), qp_packet_rho(nd, nd), qp_packet_ak(nd, nd), &
+		                If(large_final_canonical_packet_block .And. (.Not. small_final_canonical_packet_bulk)) Then
+			                   Allocate(qp_eval(nd), qp_pn(nd), qp_cols(nhfb, nd), qp_packet_rho(nd, nd), qp_packet_ak(nd, nd), &
 		                        qp_packet_vkmax(nd), qp_packet_numax(nd), qp_packet_can_orbitals(nd, nd), &
 		                        qp_packet_can_evvk(nd), qp_packet_can_ek(nd), qp_packet_can_dk(nd), &
 		                        qp_packet_can_ovmax(nd), qp_packet_can_numax(nd))
@@ -4731,11 +4775,11 @@ Contains
 		                   qp_packet_can_dk = zero
 		                   qp_packet_can_ovmax = zero
 		                   qp_packet_can_numax = zero
-	                Else
-	                   Allocate(qp_eval(nd), qp_cols(nhfb, nd))
-	                End If
-	                qp_eval = zero
-	                qp_cols = zero
+		                Else If(.Not. large_final_canonical_packet_block) Then
+		                   Allocate(qp_eval(nd), qp_cols(nhfb, nd))
+		                End If
+		                If(Allocated(qp_eval)) qp_eval = zero
+		                If(Allocated(qp_cols)) qp_cols = zero
                 ier = 0
                 If(hfbdiag_trace_enabled_local) Then
                    Call system_clock(trace_diag_start, trace_count_rate)
@@ -4773,8 +4817,8 @@ Contains
                       Call Flush(6)
                    End If
                 End If
-	                If(large_final_canonical_packet_block) Then
-	                   final_canonical_packet_mode = 0
+		                If(large_final_canonical_packet_block) Then
+		                   final_canonical_packet_mode = 0
 	                   If(large_final_canonical_vanishing_packet_block) final_canonical_packet_mode = 1
 	                   If(large_final_canonical_vanishing_report_only_block) final_canonical_packet_mode = 5
 	                   If(large_final_canonical_device_report_block) final_canonical_packet_mode = 2
@@ -4782,15 +4826,25 @@ Contains
 	                   If(large_final_canonical_report_only_block) final_canonical_packet_mode = 4
 	                   If(small_final_canonical_packet_chain .And. &
 	                        (.Not. large_final_canonical_vanishing_packet_block)) final_canonical_packet_mode = 6
-	                   If(small_final_canonical_compact_ak_packet_chain .And. &
-	                        (.Not. large_final_canonical_vanishing_packet_block)) final_canonical_packet_mode = 7
-		                   Call gpu_diagonalize_brin_block_final_canonical_packet(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
-		                        qp_packet_rho, qp_pn, qp_eval, qp_packet_vkmax, qp_packet_numax, ier, &
-		                        packet_mode=final_canonical_packet_mode, &
-		                        h_ak=qp_packet_ak, &
-		                        h_can_orbitals=qp_packet_can_orbitals, h_can_evvk=qp_packet_can_evvk, &
-		                        h_can_ek=qp_packet_can_ek, h_can_dk=qp_packet_can_dk, &
-		                        h_can_ovmax=qp_packet_can_ovmax, h_can_numax=qp_packet_can_numax)
+		                   If(small_final_canonical_compact_ak_packet_chain .And. &
+		                        (.Not. large_final_canonical_vanishing_packet_block)) final_canonical_packet_mode = 7
+		                   If(small_final_canonical_packet_bulk) Then
+		                      small_final_canonical_packet_block_offset = small_final_canonical_packet_diag_offset
+		                      small_final_canonical_packet_entry_size = nd*(nd+10)
+		                      Call gpu_diagonalize_brin_block_final_canonical_packet_to_device(nd, ibro, nhhph, nhhpp, &
+		                           buffer, Main_State%d_brin, final_canonical_packet_mode, d_small_final_packet_bulk, &
+		                           small_final_canonical_packet_block_offset, ier)
+		                      If(ier == 0) small_final_canonical_packet_diag_offset = &
+		                           small_final_canonical_packet_diag_offset + small_final_canonical_packet_entry_size
+		                   Else
+			                      Call gpu_diagonalize_brin_block_final_canonical_packet(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
+			                           qp_packet_rho, qp_pn, qp_eval, qp_packet_vkmax, qp_packet_numax, ier, &
+			                           packet_mode=final_canonical_packet_mode, &
+			                           h_ak=qp_packet_ak, &
+			                           h_can_orbitals=qp_packet_can_orbitals, h_can_evvk=qp_packet_can_evvk, &
+			                           h_can_ek=qp_packet_can_ek, h_can_dk=qp_packet_can_dk, &
+			                           h_can_ovmax=qp_packet_can_ovmax, h_can_numax=qp_packet_can_numax)
+		                   End If
 	                Else If (qpvec_live_sync_enabled) Then
 	                   Call gpu_diagonalize_brin_block_qp_columns(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, qp_cols, qp_eval, ier, &
 	                        d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
@@ -4945,9 +4999,12 @@ Contains
                         ' inner=', inner(it), ' ib=', ib, ' nd=', nd, ' ier=', ier, ' seconds=', trace_diag_seconds
                    Call Flush(6)
                 End If
-	                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
-	                allevvk(ib)%arr(1:nhfb) = zero
-	                If(large_final_canonical_packet_block) Then
+		                If(small_final_canonical_packet_bulk) Then
+		                   Continue
+		                Else
+		                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
+		                allevvk(ib)%arr(1:nhfb) = zero
+		                If(large_final_canonical_packet_block) Then
 		                   If((.Not. large_final_canonical_report_only_block) .And. &
 		                        (.Not. large_final_canonical_vanishing_report_only_block)) &
 		                        allhfb(ib)%arr(1:nd,1:nd) = qp_packet_rho(1:nd,1:nd)
@@ -4983,10 +5040,11 @@ Contains
 		                         End Do
 		                      End Do
 		                   End If
-	                Else
-	                   allhfb(ib)%arr(1:nhfb,nd+1:nhfb) = qp_cols(1:nhfb,1:nd)
-	                   allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
-	                End If
+		                Else
+		                   allhfb(ib)%arr(1:nhfb,nd+1:nhfb) = qp_cols(1:nhfb,1:nd)
+		                   allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
+		                End If
+		                End If
 	                If(block_selected_hfbqp_trace_active .And. ier == 0 .And. (.Not. large_final_canonical_packet_block)) Then
                    block_hfbqp_kmax = Min(nd, 6)
                    Do k=1,block_hfbqp_kmax
@@ -5147,13 +5205,13 @@ Contains
                    End If
                 End If
 
-	                If(large_final_canonical_packet_block) Then
-			                   Deallocate(qp_eval, qp_pn, qp_cols, qp_packet_rho, qp_packet_ak, qp_packet_vkmax, qp_packet_numax, &
-		                        qp_packet_can_orbitals, qp_packet_can_evvk, qp_packet_can_ek, qp_packet_can_dk, &
-		                        qp_packet_can_ovmax, qp_packet_can_numax)
-	                Else
-	                   Deallocate(qp_eval, qp_cols)
-	                End If
+		                If(large_final_canonical_packet_block .And. (.Not. small_final_canonical_packet_bulk)) Then
+				                   Deallocate(qp_eval, qp_pn, qp_cols, qp_packet_rho, qp_packet_ak, qp_packet_vkmax, qp_packet_numax, &
+			                        qp_packet_can_orbitals, qp_packet_can_evvk, qp_packet_can_ek, qp_packet_can_dk, &
+			                        qp_packet_can_ovmax, qp_packet_can_numax)
+		                Else If(.Not. large_final_canonical_packet_block) Then
+		                   Deallocate(qp_eval, qp_cols)
+		                End If
 	                Cycle
              End If
 
@@ -5764,9 +5822,20 @@ Contains
 	               Int(small_final_canonical_bulk_metadata_count, i8) * 8_i8, audit_t0)
 	          small_final_canonical_bulk_metadata_ready = .True.
 	       End If
+	       If(C_Associated(d_small_final_packet_bulk) .And. small_final_canonical_packet_diag_offset > 0) Then
+	          small_final_canonical_packet_bulk_size = small_final_canonical_packet_diag_offset
+	          Allocate(small_final_packet_bulk(small_final_canonical_packet_bulk_size))
+	          Call gpu_transfer_audit_begin(audit_t0)
+	          Call gpu_get_matrix_d2h(Int(small_final_canonical_packet_bulk_size, C_Int), 1_C_Int, &
+	               d_small_final_packet_bulk, small_final_packet_bulk)
+	          Call gpu_transfer_audit_end('hfbdiag.small_final_packet_bulk', 'D2H', &
+	               Int(small_final_canonical_packet_bulk_size, i8) * 8_i8, audit_t0)
+	          small_final_canonical_packet_bulk_ready = .True.
+	       End If
 #endif
        qpvec_diag_uv_offset = 0
        qpmeta_diag_offset = 0
+       small_final_canonical_packet_diag_offset = 0
        Do ib=1,NB
           nd=id(ib); nhfb=nd+nd; i0=ia(ib); m=ib+(it-1)*nbx; ibro=allibro(ib)
           qpvec_block_uv_offset = qpvec_diag_uv_offset
@@ -5838,6 +5907,9 @@ Contains
 		               hfb476_small_nocoul_final_expect_is_enabled() .And. &
 		               hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 		               (.Not. canonical_wavefunctions)
+		          small_final_canonical_packet_bulk = small_final_canonical_compact_ak_packet_chain .And. &
+		               hfb482_small_nocoul_bulk_final_packet_is_enabled() .And. &
+		               small_final_canonical_packet_bulk_ready
 		          large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
 		               small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain
 		          large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
@@ -5878,6 +5950,65 @@ Contains
 	                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') &
 	                     'STOP: HFB481 small final metadata bulk bounds at it/ib/offset/nd=', &
 	                     it, ib, qpmeta_block_offset, nd
+	                Return
+	             End If
+	          End If
+	          If(small_final_canonical_packet_bulk) Then
+	             small_final_canonical_packet_block_offset = small_final_canonical_packet_diag_offset
+	             small_final_canonical_packet_entry_size = nd*(nd+10)
+	             If(small_final_canonical_packet_block_offset + small_final_canonical_packet_entry_size <= &
+	                  small_final_canonical_packet_bulk_size) Then
+	                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
+	                allevvk(ib)%arr(1:nhfb) = zero
+	                small_final_canonical_packet_rho_size = nd*(nd+1)/2
+	                small_final_canonical_packet_idx = small_final_canonical_packet_block_offset
+	                Do n1=1,nd
+	                   Do n2=1,n1
+	                      small_final_canonical_packet_idx = small_final_canonical_packet_idx + 1
+	                      s1 = small_final_packet_bulk(small_final_canonical_packet_idx)
+	                      n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
+	                      allhfb(ib)%arr(n1,n2)=s1; allhfb(ib)%arr(n2,n1)=s1
+	                      rk(n12,m)=s1; rk(n21,m)=s1
+	                      hfbcan(n1,n2)=s1; hfbcan(n2,n1)=s1
+	                   End Do
+	                End Do
+	                small_final_canonical_packet_idx = small_final_canonical_packet_block_offset + &
+	                     small_final_canonical_packet_rho_size
+	                Do n1=1,nd
+	                   Do n2=1,n1
+	                      small_final_canonical_packet_idx = small_final_canonical_packet_idx + 1
+	                      n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
+	                      ak(n12,m)=small_final_packet_bulk(small_final_canonical_packet_idx)
+	                      ak(n21,m)=small_final_packet_bulk(small_final_canonical_packet_idx)
+	                   End Do
+	                End Do
+	                small_final_canonical_packet_meta_offset = small_final_canonical_packet_block_offset + &
+	                     2*small_final_canonical_packet_rho_size
+	                allhfb(ib)%arr(1:nd,nd+1) = &
+	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+1:small_final_canonical_packet_meta_offset+nd)
+	                allhfb(ib)%arr(1:nd,nd+2) = &
+	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+nd+1:small_final_canonical_packet_meta_offset+2*nd)
+	                allhfb(ib)%arr(1:nd,nd+3) = &
+	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+2*nd+1:small_final_canonical_packet_meta_offset+3*nd)
+	                allhfb(ib)%arr(nd+1:nhfb,3) = &
+	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+3*nd+1:small_final_canonical_packet_meta_offset+4*nd)
+	                allhfb(ib)%arr(nd+1:nhfb,4) = &
+	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+4*nd+1:small_final_canonical_packet_meta_offset+5*nd)
+	                allevvk(ib)%arr(1:nd) = &
+	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+5*nd+1:small_final_canonical_packet_meta_offset+6*nd)
+	                allevvk(ib)%arr(nd+1:nhfb) = &
+	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+6*nd+1:small_final_canonical_packet_meta_offset+7*nd)
+	                allhfb(ib)%arr(nd+1:nhfb,1) = &
+	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+7*nd+1:small_final_canonical_packet_meta_offset+8*nd)
+	                allhfb(ib)%arr(nd+1:nhfb,2) = &
+	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+8*nd+1:small_final_canonical_packet_meta_offset+9*nd)
+	                small_final_canonical_packet_diag_offset = small_final_canonical_packet_diag_offset + &
+	                     small_final_canonical_packet_entry_size
+	             Else
+	                ierror_flag = ierror_flag + 1
+	                Write(ierror_info(ierror_flag),'(a,4(i0,1x))') &
+	                     'STOP: HFB482 small final packet bulk bounds at it/ib/offset/nd=', &
+	                     it, ib, small_final_canonical_packet_block_offset, nd
 	                Return
 	             End If
 	          End If
@@ -7194,6 +7325,11 @@ Contains
 	               'eqpmin=', eqpmin(it), 'gpu_sum_pn=', gpu_sum_pn
 	          Call Flush(6)
 	       End If
+	       If(C_Associated(d_small_final_packet_bulk)) Then
+	          Call gpu_free(d_small_final_packet_bulk)
+	          d_small_final_packet_bulk = C_NULL_PTR
+	       End If
+	       If(Allocated(small_final_packet_bulk)) Deallocate(small_final_packet_bulk)
 	       If(gogny_qp_scalar_value_trace_active) Then
 	          Write(*,'(a,7(a,i0,1x),8(a,l1,1x),15(a,es24.16,1x))') '[GOGNY_QP_SCALAR_VALUE_TRACE]', &
 	               'stage=', 1, 'iter=', iiter, 'it=', it, 'inner=', inner(it), &

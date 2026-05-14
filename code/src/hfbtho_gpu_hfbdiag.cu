@@ -1520,6 +1520,21 @@ double* gpu_hfbdiag_final_canonical_packet_cached_device() {
     return d_hfbdiag_qp_vu_cols_cached;
 }
 
+void gpu_copy_final_canonical_packet_cached_to_device(
+    int packet_size,
+    double* d_dst,
+    int dst_offset
+) {
+    if (packet_size <= 0) return;
+    if (d_hfbdiag_qp_vu_cols_cached == nullptr || d_dst == nullptr) {
+        fprintf(stderr, "CUDA Error: final-canonical packet D2D copy has null source/destination\n");
+        return;
+    }
+    CHECK_CUDA(cudaMemcpy(d_dst + dst_offset, d_hfbdiag_qp_vu_cols_cached,
+                          (size_t)packet_size * sizeof(double),
+                          cudaMemcpyDeviceToDevice));
+}
+
 double* gpu_hfbdiag_eigenvalues_cached_device() {
     return d_hfbdiag_W_cached;
 }

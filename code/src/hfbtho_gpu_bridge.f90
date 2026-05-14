@@ -601,6 +601,13 @@ Module HFBTHO_GPU
 	            Type(C_Ptr) :: d_ptr
 	        End Function gpu_hfbdiag_final_canonical_packet_cached_device
 
+	        Subroutine gpu_copy_final_canonical_packet_cached_to_device(packet_size, d_dst, dst_offset) &
+	             Bind(C, Name="gpu_copy_final_canonical_packet_cached_to_device")
+	            Use Iso_C_Binding
+	            Integer(C_Int), Value :: packet_size, dst_offset
+	            Type(C_Ptr), Value :: d_dst
+	        End Subroutine gpu_copy_final_canonical_packet_cached_to_device
+
         Subroutine gpu_compute_pn_from_block(nd, d_eigenvectors, d_pn) Bind(C, Name="gpu_compute_pn_from_block")
             Use Iso_C_Binding
             Integer(C_Int), Value :: nd
@@ -1375,6 +1382,57 @@ Contains
 	      h_vkmax(1:nd) = h_packet_flat(matrix_size+2*nd+1:matrix_size+3*nd)
 	      h_numax(1:nd) = h_packet_flat(matrix_size+3*nd+1:matrix_size+4*nd)
 	    End Subroutine gpu_diagonalize_brin_block_final_canonical_packet
+
+	    ! ------------------------------------------------------------------
+	    ! High-Level Bridge: final paired canonical packet, staged into a
+	    ! caller-owned device buffer for later bulk publication.
+	    ! ------------------------------------------------------------------
+	    Subroutine gpu_diagonalize_brin_block_final_canonical_packet_to_device(nd, ibro_start, nhhph, nhhpp, al, d_brin, &
+	         packet_mode, d_packet_all, packet_offset, info)
+	      Implicit None
+	      Integer, Intent(In) :: nd, ibro_start, nhhph, nhhpp, packet_mode, packet_offset
+	      Real(8), Intent(In) :: al
+	      Type(C_Ptr), Intent(In) :: d_brin, d_packet_all
+	      Integer, Intent(Out) :: info
+
+	      Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_packet_mode, c_packet_offset, c_info
+	      Integer :: matrix_size, kappa_size, packet_size
+
+	      c_nd = Int(nd, C_Int)
+	      c_ibro_start = Int(ibro_start, C_Int)
+	      c_nhhph = Int(nhhph, C_Int)
+	      c_nhhpp = Int(nhhpp, C_Int)
+	      c_packet_mode = Int(packet_mode, C_Int)
+	      c_packet_offset = Int(packet_offset, C_Int)
+
+	      Call gpu_diagonalize_brin_block_final_canonical_packet_cached_c(c_nd, c_ibro_start, c_nhhph, c_nhhpp, &
+	           Real(al, C_Double), d_brin, c_packet_mode, c_info)
+	      info = Int(c_info)
+	      If(info /= 0) Return
+
+	      If(c_packet_mode == 4_C_Int .Or. c_packet_mode == 5_C_Int) Then
+	         matrix_size = 0
+	      Else If(c_packet_mode == 1_C_Int .Or. c_packet_mode == 2_C_Int .Or. c_packet_mode == 6_C_Int) Then
+	         matrix_size = nd*nd
+	      Else
+	         matrix_size = nd*(nd+1)/2
+	      End If
+	      kappa_size = 0
+	      If(c_packet_mode == 6_C_Int .Or. c_packet_mode == 7_C_Int) kappa_size = nd*(nd+1)/2
+	      If(c_packet_mode == 7_C_Int) Then
+	         packet_size = matrix_size + kappa_size + 9*nd
+	      Else If(c_packet_mode == 2_C_Int .Or. c_packet_mode == 6_C_Int) Then
+	         packet_size = matrix_size + kappa_size + 7*nd
+	      Else If(c_packet_mode == 3_C_Int .Or. c_packet_mode == 4_C_Int) Then
+	         packet_size = matrix_size + 9*nd
+	      Else If(c_packet_mode == 5_C_Int) Then
+	         packet_size = matrix_size + 6*nd
+	      Else
+	         packet_size = matrix_size + 4*nd
+	      End If
+
+	      Call gpu_copy_final_canonical_packet_cached_to_device(Int(packet_size, C_Int), d_packet_all, c_packet_offset)
+	    End Subroutine gpu_diagonalize_brin_block_final_canonical_packet_to_device
 
 	    ! ------------------------------------------------------------------
     ! High-Level Bridge: Build one HFB block, diagonalize, and pull back only

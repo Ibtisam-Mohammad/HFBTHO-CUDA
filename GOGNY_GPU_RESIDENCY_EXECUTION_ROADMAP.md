@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 08:20 UTC
+Last updated: 2026-05-14 08:40 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak; HFB-480 narrows small final-canonical norm-improve QP-vector transfers to pn/eigenvalue metadata while keeping CPU canonical scalar reductions authoritative; HFB-481 bulk-publishes that metadata to reduce D2H call count/latency
+Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak; HFB-480 narrows small final-canonical norm-improve QP-vector transfers to pn/eigenvalue metadata while keeping CPU canonical scalar reductions authoritative; HFB-481 bulk-publishes that metadata; HFB-482 bulk-publishes the compact final-canonical packet
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -216,6 +216,35 @@ not D2H-byte progress and not publication promotion. It proves that the
 accepted metadata boundary can be bulk-published without changing final physics
 observables, but strict row-tail behavior and the final
 `hfbdiag.final_canonical_packet`/`gamdel.brout_no_mixing` host boundary remain.
+
+HFB-482 applies the same copy-shape idea to the remaining compact final
+canonical packet. Under the new default-off
+`HFBTHO_HFB482_SMALL_NOCOUL_BULK_FINAL_PACKET=1` guard, each block still builds
+the same compact `rho/ak/canonical-scalar/qp-metadata` packet on device, but the
+packets are staged into one contiguous device buffer and copied back in bulk.
+The CPU canonical/reporting consumers still receive the same packet contents;
+no `ala/alast` or canonical ordering shortcut is introduced.
+
+- Same-build HFB-481 control
+  (`/tmp/hfb481_control_for_hfb482_20260514`) is solver-clean and sustained,
+  `12.1 s`, `H2D/D2H=0.023/0.156 MiB`, row-rejected `66/62`, with
+  `hfbdiag.final_canonical_packet=0.062 MiB/26x`.
+- HFB-482 bulk final-packet candidate
+  (`/tmp/hfb482_bulk_packet_20260514`) is solver-clean and sustained,
+  `13.3 s`, `H2D/D2H=0.023/0.156 MiB`, row-rejected `71/62`, with
+  `hfbdiag.small_final_packet_bulk=0.062 MiB/2x`.
+- Final observables/components remain CPU-clean:
+  `overall_max_abs_diff_vs_cpu=1.000e-06`; `lambda_ala`, `lambda_alast`,
+  `Jx2_rho/kappa`, finite-range direct/exchange/total/pairing, pairing energy,
+  and total energy match CPU at recorded precision. Canonical sum differs only
+  by `1.459e-08`.
+
+Conclusion: HFB-482 is a safe final-packet synchronization-count reduction, not
+a D2H-byte reduction, wall-time speedup, or publication promotion. It removes
+the per-block host synchronization pattern for this packet while preserving the
+existing compact packet physics contract. The remaining hard blockers are
+strict row-tail rejection, the final `gamdel.brout_no_mixing` host/reporting
+copy, and the broader unsupported Gogny variants.
 
 Next target: reduce or fuse the remaining final-reporting
 transactions without changing CPU canonical scalar semantics. The immediate
