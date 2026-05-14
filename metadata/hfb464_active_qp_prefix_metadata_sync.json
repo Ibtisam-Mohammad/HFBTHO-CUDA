@@ -1,0 +1,113 @@
+{
+  "id": "HFB-464",
+  "title": "Active-QP prefix metadata synchronization for Kpwi/Kqp",
+  "date_utc": "2026-05-14",
+  "classification": "small QP-structure residency cleanup",
+  "summary": {
+    "implemented": [
+      "Added optional active_count to gpu_state_sync_qp_metadata_host_to_device.",
+      "Bound Kpwi/Kqp structure H2D copies to the active quasiparticle prefix instead of the full host allocation when active_count is supplied.",
+      "Passed kl from the production hfbdiag metadata sync and the guarded blocking metadata sync call sites."
+    ],
+    "physics_argument": "The resident density/rk-ak consumers use active quasiparticle ranges. The existing finite-range metadata path already treats the first synchronized structure as reusable, so limiting that copy to kl does not introduce a new cross-iteration ownership assumption.",
+    "not_claimed": [
+      "No broad Gogny publication promotion.",
+      "No repair of the Cr50 small-D1S row/tail blocker.",
+      "No large-D1S speedup claim: Zr100 active Kpwi/Kqp occupancy is effectively full-size, so the promoted large path remains dominated by the final canonical report packet."
+    ]
+  },
+  "source_changes": [
+    "code/src/hfbtho_gpu_state.f90",
+    "code/src/hfbtho_solver.f90",
+    "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md"
+  ],
+  "build": {
+    "command": "cd code/src && /usr/bin/time -f 'build elapsed=%E maxrss_kb=%M' make USE_GPU=1 hfbtho_gpu -B",
+    "result": "pass",
+    "elapsed": "0:55.50",
+    "maxrss_kb": 518892,
+    "notes": "Only known CUDA unused-variable warnings."
+  },
+  "lightweight_tests": [
+    {
+      "command": "/usr/bin/time -f 'policy elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy",
+      "result": "pass",
+      "tests": "66/66",
+      "elapsed": "0:00.57",
+      "maxrss_kb": 21660
+    },
+    {
+      "command": "/usr/bin/time -f 'default_regression elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_default_path_regression",
+      "result": "pass",
+      "tests": "9/9",
+      "elapsed": "0:00.54",
+      "maxrss_kb": 22272
+    },
+    {
+      "command": "/usr/bin/time -f 'planner_profiles elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_planner_profiles",
+      "result": "pass",
+      "tests": "9/9",
+      "elapsed": "0:00.52",
+      "maxrss_kb": 22268
+    }
+  ],
+  "validation": [
+    {
+      "case": "cr50_d1s_n08_nocoul",
+      "profile": "manual gpu-audit smoke",
+      "output_root": "/tmp/hfb464_active_qp_prefix_cr50_smoke_20260514",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.2,
+      "wall": "0:11.79",
+      "rows": "54/0",
+      "row_status": "no_reference",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 90.0,
+      "gpu_mean_util_pct": 70.2,
+      "gpu_max_mem_mib": 3246,
+      "transfer_h2d_mib": 22.347,
+      "transfer_d2h_mib": 16.356,
+      "hfbdiag_kpwi_mib": 0.001,
+      "hfbdiag_kqp_mib": 0.001,
+      "interpretation": "Smoke proves the active-prefix metadata copy is exercised on a small path and does not crash. This is not promotion evidence because no CPU reference was used."
+    },
+    {
+      "case": "zr100_n20_gogny_nocoul",
+      "profile": "stable-core",
+      "output_root": "/tmp/hfb464_active_qp_prefix_zr100_stable_20260514",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 188.4,
+      "wall": "3:10.67",
+      "rows": "46/46",
+      "row_status": "0",
+      "energy_diff": -0.000001,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 96.2,
+      "gpu_mean_util_pct": 91.0,
+      "gpu_max_mem_mib": 4824,
+      "transfer_h2d_mib": 0.030,
+      "transfer_d2h_mib": 1.321,
+      "top_transfer_1": "D2H:hfbdiag.final_canonical_packet:1.320 MiB/76x",
+      "hfbdiag_kpwi_mib": 0.014,
+      "hfbdiag_kqp_mib": 0.014,
+      "interpretation": "Promoted large-D1S path remains strict-row and final-energy clean. Kpwi/Kqp do not shrink here because the active prefix is effectively the full structure; the dominant remaining accepted-path transfer is still the final canonical packet."
+    }
+  ],
+  "excluded_runs": [
+    {
+      "case": "zr100_n20_gogny_nocoul",
+      "output_root": "/tmp/hfb464_active_qp_prefix_zr100_20260514",
+      "reason": "Manual mode omitted the stable-core promoted field/mirror-none extra environment and therefore reintroduced expected field/density mirrors. It was physically clean but is not used for residency comparison."
+    }
+  ],
+  "marker_scan": {
+    "command": "grep -Ei 'fatal|[^_]nan[^_]|cuda error|cusolver error|segmentation|sigsegv|STOP:' selected hfbtho.out/run.log/stderr.log",
+    "result": "clean"
+  },
+  "performance_conclusion": "HFB-464 is a narrow metadata-transfer cleanup. It reduces small-path Kpwi/Kqp seed bytes when active QP count is below allocation size, while preserving the accepted Zr100 large-D1S result. It does not move the large-D1S dominant transfer, which remains hfbdiag.final_canonical_packet.",
+  "next_recommended_target": "Attack hfbdiag.final_canonical_packet by deciding whether final host density/rk reporting can become a smaller scalar/report boundary without weakening final output, restart, or canonical reporting semantics."
+}

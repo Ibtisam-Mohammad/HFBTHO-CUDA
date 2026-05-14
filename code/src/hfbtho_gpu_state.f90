@@ -889,7 +889,8 @@ Contains
   !----------------------------------------------------------------------------
   ! Synchronize only qp metadata after device-side V/U extraction
   !----------------------------------------------------------------------------
-  Subroutine gpu_state_sync_qp_metadata_host_to_device(it, h_qp_ref, h_Kpwi, h_Kqp, h_fT, source_label, skip_ensure, reuse_structure, sync_temperature, preserve_scalar_metadata)
+  Subroutine gpu_state_sync_qp_metadata_host_to_device(it, h_qp_ref, h_Kpwi, h_Kqp, h_fT, source_label, &
+       skip_ensure, reuse_structure, sync_temperature, preserve_scalar_metadata, active_count)
     Integer(ipr), Intent(In) :: it
     Real(pr), Intent(In) :: h_qp_ref(:), h_fT(:)
     Integer(ipr), Intent(In) :: h_Kpwi(:), h_Kqp(:)
@@ -898,8 +899,9 @@ Contains
     Logical, Intent(In), Optional :: reuse_structure
     Logical, Intent(In), Optional :: sync_temperature
     Logical, Intent(In), Optional :: preserve_scalar_metadata
+    Integer(ipr), Intent(In), Optional :: active_count
 
-    Integer(C_INT) :: c_nuv, c_nqp
+    Integer(C_INT) :: c_nuv, c_nqp, c_nstruct
     Integer(ipr) :: audit_t0
     Type(C_PTR) :: d_Kpwi, d_Kqp, d_fT
     Character(Len=64) :: label_base
@@ -909,6 +911,8 @@ Contains
 
     c_nuv = Int(Size(h_qp_ref), C_INT)
     c_nqp = Int(Size(h_Kpwi), C_INT)
+    c_nstruct = c_nqp
+    If (Present(active_count)) c_nstruct = Int(Max(0_ipr, Min(active_count, Size(h_Kpwi), Size(h_Kqp))), C_INT)
     do_ensure = .True.
     If (Present(skip_ensure)) do_ensure = .Not. skip_ensure
     If (do_ensure) Call gpu_state_ensure_qp_capacity(c_nuv, c_nqp)
@@ -936,14 +940,14 @@ Contains
       d_fT = d_fp_T_persist
     End If
 
-    If (upload_structure) Then
+    If (upload_structure .And. c_nstruct > 0_C_INT) Then
       Call gpu_transfer_audit_begin(audit_t0)
-      Call gpu_copy_integers_h2d(c_nqp, h_Kpwi, d_Kpwi)
-      Call gpu_transfer_audit_end(Trim(label_base)//'.Kpwi', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
+      Call gpu_copy_integers_h2d(c_nstruct, h_Kpwi, d_Kpwi)
+      Call gpu_transfer_audit_end(Trim(label_base)//'.Kpwi', 'H2D', Int(c_nstruct, i8) * 4_i8, audit_t0)
 
       Call gpu_transfer_audit_begin(audit_t0)
-      Call gpu_copy_integers_h2d(c_nqp, h_Kqp, d_Kqp)
-      Call gpu_transfer_audit_end(Trim(label_base)//'.Kqp', 'H2D', Int(c_nqp, i8) * 4_i8, audit_t0)
+      Call gpu_copy_integers_h2d(c_nstruct, h_Kqp, d_Kqp)
+      Call gpu_transfer_audit_end(Trim(label_base)//'.Kqp', 'H2D', Int(c_nstruct, i8) * 4_i8, audit_t0)
     End If
 
     If (upload_temperature) Then

@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 04:10 UTC
+Last updated: 2026-05-14 04:20 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-463 compact paired final canonical report packet validated after `53ed5b5`
+Current state: HFB-464 active-QP prefix metadata sync validated after `8790489`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -54,6 +54,31 @@ Publication-ready cases today:
 
 The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
+
+## Latest Increment
+
+HFB-464 makes `hfbdiag` metadata synchronization copy only the active
+`Kpwi/Kqp` prefix (`kl`) when a device QP metadata path refreshes structure
+state. This is a safe ownership cleanup because device density/rk-ak consumers
+index only active quasiparticles, and the existing finite-range path already
+reuses the first synchronized structure instead of repeatedly mirroring full
+host allocations.
+
+Validation:
+
+- Build passed with the known CUDA unused-variable warnings.
+- Fast tests passed: solver env policy `66/66`, default-path regression `9/9`,
+  planner profiles `9/9`.
+- Cr50 D1S no-Coulomb smoke stayed solver-clean and sustained; `hfbdiag.Kpwi`
+  and `hfbdiag.Kqp` each dropped to `0.001 MiB` for the two structure uploads.
+- Zr100 stable-core promoted large-D1S gate stayed strict-row clean (`46/46`,
+  row status `0`, energy diff `-1.0e-6`, H2D/D2H `0.030/1.321 MiB`, sustained
+  GPU). Its active structure is effectively full-size, so `Kpwi/Kqp` remain
+  `0.014 MiB` each and HFB-464 claims no large-path speedup.
+
+Next performance target remains the dominant accepted-path
+`hfbdiag.final_canonical_packet` D2H (`1.320 MiB` on Zr100), plus the already
+classified rounded-zero tiny-tail canonical fallback.
 
 ## Method We Must Keep
 

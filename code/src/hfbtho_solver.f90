@@ -7823,7 +7823,7 @@ Contains
 	               reuse_structure=finite_range, &
 	               sync_temperature=(switch_on_temperature .And. temper > 1.e-12_pr .And. (.Not. thermal_device_ft_active)), &
 	               preserve_scalar_metadata=((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active) .And. &
-	               gpu_state_qp_scalar_metadata_is_ready(it)))
+	               gpu_state_qp_scalar_metadata_is_ready(it)), active_count=kl)
        Else
           Call gpu_state_sync_qp_host_to_device(it, VqpPo, UqpPo, KpwiPo, KqpPo, f_T, 'hfbdiag')
        End If
@@ -7976,7 +7976,8 @@ Contains
           ! metadata here; copying host V/U would overwrite device columns with
           ! stale/zero CPU arrays before GPU densit().
           Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, &
-               'block_density_shadow.proton_qp_metadata', .True., reuse_structure=.False., sync_temperature=.False.)
+               'block_density_shadow.proton_qp_metadata', .True., reuse_structure=.False., sync_temperature=.False., &
+               active_count=kl)
        Else
           ! HFB-91 diagnostic/probe only: mirror finalized CPU proton QP columns
           ! into the same persistent device buffers for cross-isospin density
@@ -8020,7 +8021,7 @@ Contains
           ! the small structure metadata every blocked pass without a broad V/U
           ! host mirror.
           Call gpu_state_sync_qp_metadata_host_to_device(it, VqpPo, KpwiPo, KqpPo, f_T, &
-               'hfb101.block_rkak_metadata', .True., reuse_structure=.False., sync_temperature=.False.)
+               'hfb101.block_rkak_metadata', .True., reuse_structure=.False., sync_temperature=.False., active_count=kl)
        End If
 
        If(gpu_state_qp_is_ready(it)) Then
