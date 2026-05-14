@@ -1,0 +1,99 @@
+{
+  "issue": "HFB-520",
+  "title": "Route small-D1S no-Coulomb preflight audits through the resident chain",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "ad61cedb1ea44f03e129f8880a783e7c3683ac2f",
+  "classification": "planner-level residency/transfer progress for a preflight-blocked capability; not publication promotion",
+  "source_changes": [
+    {
+      "path": "tools/gogny_truth_set.py",
+      "change": "Add SMALL_D1S_NOCOUL_RESIDENT_AUDIT_ENV and make stable-core select that chain for the small-d1s-preflight-blocked capability class."
+    },
+    {
+      "path": "tools/test_gogny_planner_profiles.py",
+      "change": "Add regression coverage that the Cr50 small D1S no-Coulomb stable-core plan uses the resident audit chain while remaining preflight-blocked."
+    },
+    {
+      "path": "tools/gogny_support_matrix.json",
+      "change": "Document that stable-core includes a preflight-blocked small-D1S no-Coulomb resident-audit chain when eligible."
+    }
+  ],
+  "physics_rationale": {
+    "owner": "The small D1S no-Coulomb default audit was repeatedly uploading 22 local-field arrays before GPU local packing because field production stayed CPU-owned.",
+    "accepted_boundary": "HFB-471 through HFB-487 already validated a default-off resident chain that preserves final energy/observables for the representative Cr50 case while removing the hot state.field_arrays H2D and most density/final metadata D2H.",
+    "method": "The campaign resolver now selects that full resident chain for the capability class that is already marked preflight-blocked and row-skip. The support tier remains preflight-blocked and fallback_expected remains true, so this is not a silent publication promotion."
+  },
+  "build": {
+    "command": "make -C code/src gpu",
+    "wall_seconds": 67.19,
+    "maxrss_kb": 568252,
+    "status": "OK",
+    "warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "runtime_evidence": {
+    "name": "Cr50 D1S no-Coulomb stable-core resident-audit planner smoke",
+    "root": "audit_runs/hfb520_small_nocoul_resident_planner_20260514",
+    "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --case cr50_d1s_n08_nocoul_data --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb520_small_nocoul_resident_planner_20260514 --timeout-sec 300 --sample-interval 1.0",
+    "wall_seconds": 16.65,
+    "maxrss_kb": 359708,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 14.5,
+    "energy": -542.724908,
+    "reference_energy": -542.724908,
+    "energy_diff": 0.0,
+    "rows": "70/53",
+    "rows_physics_diff_status": "skip_policy",
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 100.0,
+    "gpu_mean_util_pct": 73.5,
+    "gpu_mem_min_max_mib": "2771/3294",
+    "transfer_h2d_mib": 0.023,
+    "transfer_d2h_mib": 0.063,
+    "top_transfer": "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+    "comparison_to_hfb519_fallback": {
+      "previous_root": "audit_runs/hfb519_expect_det_cr50_nocoul_stable_20260514",
+      "previous_elapsed_sec": 11.9,
+      "previous_transfer_h2d_mib": 23.69,
+      "previous_transfer_d2h_mib": 16.792,
+      "finding": "H2D falls from 23.690 MiB to 0.023 MiB and D2H falls from 16.792 MiB to 0.063 MiB. Wall time is not improved in this single smoke because the blocked row tail takes 70 rows instead of 59."
+    }
+  },
+  "validation": {
+    "planner_profiles": {
+      "command": "python3 tools/test_gogny_planner_profiles.py",
+      "status": "OK",
+      "tests": 11,
+      "wall_seconds": 0.64,
+      "maxrss_kb": 29200
+    },
+    "default_path_regression": {
+      "command": "python3 tools/test_gogny_default_path_regression.py",
+      "status": "OK",
+      "tests": 9,
+      "wall_seconds": 0.81,
+      "maxrss_kb": 28804
+    },
+    "marker_scan": {
+      "root": "audit_runs/hfb520_small_nocoul_resident_planner_20260514",
+      "pattern": "CUDA Error|CUSOLVER Error|NaN|nan|fatal|ERROR STOP|STOP:|GPU_STAGE_ERROR|REJECTED",
+      "result": "clean"
+    }
+  },
+  "accepted_claims": [
+    "Stable-core now uses a capability-based resident-audit chain for small D1S no-Coulomb preflight-blocked cases.",
+    "The Cr50 representative removes the repeated state.field_arrays H2D transfer from the stable-core smoke.",
+    "Final energy remains clean at printed precision and the run is solver-clean, marker-clean, and sustained-GPU."
+  ],
+  "non_claims": [
+    "Does not promote small D1S no-Coulomb to publication-ready default GPU behavior.",
+    "Does not repair strict row-tail behavior; rows remain skip_policy and the observed row count is 70/53.",
+    "Does not claim wall-time speedup from this smoke; elapsed time increased versus HFB-519 because row-tail length changed.",
+    "Does not cover Coulomb branches, finite temperature, blocking, constraints, restart/WEL, projection, fission, or non-D1S force families."
+  ],
+  "next_steps": [
+    "Investigate the strict row-tail owner for the resident small no-Coulomb chain so it can graduate from preflight-blocked to row-comparable evidence.",
+    "Run at least two serialized repeats of the resident small no-Coulomb stable-core chain once disk space allows, specifically tracking row-tail stability and final packet count.",
+    "Keep HFB-108 blocked until strict rows, broad representative coverage, and timing evidence all pass."
+  ]
+}

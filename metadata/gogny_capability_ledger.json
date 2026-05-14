@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-519",
-  "updated_utc": "2026-05-14T17:34:00Z",
+  "latest_issue": "HFB-520",
+  "updated_utc": "2026-05-14T17:41:00Z",
+  "latest_hfb520_evidence": {
+    "metadata": "metadata/hfb520_small_nocoul_resident_planner.json",
+    "classification": "HFB-520 routes the small-D1S no-Coulomb preflight-blocked stable-core audit through the reviewed resident chain.",
+    "summary": "HFB-520 changes tools/gogny_truth_set.py so the small-d1s-preflight-blocked capability class uses the HFB-471/HFB-487 resident audit chain under stable-core instead of the CPU-field-upload fallback. tools/test_gogny_planner_profiles.py now covers this plan, and tools/gogny_support_matrix.json documents it. The support tier remains preflight-blocked, fallback_expected remains true, and rows remain skip_policy, so this is not publication promotion. GPU rebuild passes in 67.19 s wall with known CUDA unused-variable warnings. Planner tests pass 11 tests and default-path regression passes 9 tests. The Cr50 D1S no-Coulomb representative stable-core smoke is solver-clean, marker-clean, sustained, final-energy clean, and has H2D/D2H 0.023/0.063 MiB. Compared with the HFB-519 fallback-heavy stable-core smoke at H2D/D2H 23.690/16.792 MiB, the repeated state.field_arrays H2D transfer is removed. Wall time is not claimed as improved because the blocked row tail changes from 59 to 70 rows and rows remain skip_policy."
+  },
   "latest_hfb519_evidence": {
     "metadata": "metadata/hfb519_deterministic_expect_scalar_reductions.json",
     "classification": "HFB-519 removes nondeterministic atomic accumulation from the production GPU expectation scalar reductions.",

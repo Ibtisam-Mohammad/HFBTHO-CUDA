@@ -28,7 +28,7 @@
     "generic-gogny": "Any other Gogny combination not yet assigned to a more specific class."
   },
   "profiles": {
-    "stable-core": "Capability-based conservative campaign profile intended for broad regression/audit use; includes the branch-limited promoted small-D1S icou=2 final-expect device chain and promoted stream8 queue-balanced large-D1S device chain when eligible.",
+    "stable-core": "Capability-based conservative campaign profile intended for broad regression/audit use; includes the branch-limited promoted small-D1S icou=2 final-expect device chain, promoted stream8 queue-balanced large-D1S device chain, and preflight-blocked small-D1S no-Coulomb resident-audit chain when eligible.",
     "fast-large-candidate": "Capability-based campaign profile that only enables the large fast combined path when the case falls inside the explicit fast-eligibility envelope.",
     "icou2-final-expect-candidate": "Capability-based campaign profile that explicitly replays the guarded HFB-300 positive-Coulomb icou=2 final-expect chain for eligible small even-even zero-temperature D1S cases; stable-core now uses the same chain under branch-limited support.",
     "stream4-large-hfb-candidate": "Capability-based campaign profile that follows stable-core planning but adds HFBTHO_HFBDIAG_BATCH_STREAMS=4 as an experimental large-HFB acceleration.",

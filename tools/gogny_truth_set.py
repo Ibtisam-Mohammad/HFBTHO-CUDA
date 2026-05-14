@@ -140,6 +140,22 @@ ICOUM4_COULGAUSS_RESIDENT_ENV = (
     ("HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT", "1"),
     ("HFBTHO_HFB314_TIMING_PROFILE", "1"),
 )
+SMALL_D1S_NOCOUL_RESIDENT_AUDIT_ENV = (
+    ("HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER", "1"),
+    ("HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR", "1"),
+    ("HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE", "1"),
+    ("HFBTHO_HFB476_SMALL_NOCOUL_FINAL_EXPECT", "1"),
+    ("HFBTHO_HFB478_J_FROM_RKAK", "1"),
+    ("HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET", "1"),
+    ("HFBTHO_HFB479_J_DEVICE_RKAK", "1"),
+    ("HFBTHO_EXPECT_SKIP_ITER_J", "1"),
+    ("HFBTHO_HFB480_SMALL_NOCOUL_FINAL_METADATA", "1"),
+    ("HFBTHO_HFB481_SMALL_NOCOUL_BULK_METADATA", "1"),
+    ("HFBTHO_HFB482_SMALL_NOCOUL_BULK_FINAL_PACKET", "1"),
+    ("HFBTHO_HFB483_SMALL_NOCOUL_FINAL_BRIN_D2D", "1"),
+    ("HFBTHO_HFB484_SMALL_NOCOUL_FUSED_METADATA", "1"),
+    ("HFBTHO_HFB487_SMALL_NOCOUL_SCALAR_METADATA", "1"),
+)
 
 
 DEFAULT_COVERAGE_TARGETS: tuple[CoverageTarget, ...] = (
@@ -815,7 +831,21 @@ def resolve_campaign_plan(
                 fallback_mode = "gpu-large-device-expect-audit"
                 fallback_note = "single workflow path with expected capability fallback"
             if capability_class == "small-d1s-preflight-blocked":
-                fallback_note = "preflight-blocked GPU audit only; not promotion evidence"
+                fallback_note = "preflight-blocked resident GPU audit chain; not promotion evidence"
+                return PlannedRun(
+                    case=case,
+                    mode=fallback_mode,
+                    reference_root=reference_root,
+                    extra_env=append_env_unique(case.extra_env, SMALL_D1S_NOCOUL_RESIDENT_AUDIT_ENV),
+                    compare_rows=compare_rows,
+                    profile=profile,
+                    note=fallback_note,
+                    capability_class=capability_class,
+                    support_tier=support_tier,
+                    fallback_expected=True,
+                    fallback_reason=reason,
+                    planner_source="capability_resolver",
+                )
             return PlannedRun(
                 case=case,
                 mode=fallback_mode,

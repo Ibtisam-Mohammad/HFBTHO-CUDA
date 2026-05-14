@@ -107,6 +107,25 @@ class GognyPlannerProfileTests(unittest.TestCase):
         self.assertIsNotNone(plan.reference_root)
         self.assertIn("hfb276_cr50_icou_p1p2_current_cpu_repeat2", str(plan.reference_root))
 
+    def test_stable_core_uses_resident_audit_chain_for_small_nocoul_preflight_blocker(self) -> None:
+        plan = gogny_truth_set.resolve_campaign_plan(
+            self.cases["cr50_d1s_n08_nocoul_data"],
+            "stable-core",
+            self.catalog,
+        )
+        env = dict(plan.extra_env)
+        self.assertEqual(plan.mode, "gpu-audit")
+        self.assertEqual(plan.capability_class, "small-d1s-preflight-blocked")
+        self.assertEqual(plan.support_tier, "preflight-blocked")
+        self.assertTrue(plan.fallback_expected)
+        self.assertFalse(plan.compare_rows)
+        self.assertIn("resident GPU audit chain", plan.note)
+        self.assertEqual(tuple(plan.extra_env), gogny_truth_set.SMALL_D1S_NOCOUL_RESIDENT_AUDIT_ENV)
+        self.assertEqual(env["HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER"], "1")
+        self.assertEqual(env["HFBTHO_HFB487_SMALL_NOCOUL_SCALAR_METADATA"], "1")
+        self.assertNotIn("HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET", env)
+        self.assertNotIn("HFBTHO_HFB490_SMALL_NOCOUL_NORHO_PACKET", env)
+
     def test_icou2_final_expect_profile_is_source_default_alias(self) -> None:
         plan = gogny_truth_set.resolve_campaign_plan(
             self.cases["cr50_d1s_n08_icou_p2"],

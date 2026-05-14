@@ -1,14 +1,14 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 17:34 UTC
+Last updated: 2026-05-14 17:41 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-519 removes block-level `atomicAdd` accumulation from the
-production GPU expectation scalar reductions and replaces it with deterministic
-per-block partials plus a fixed-order finalizer. HFB-518 already did the same
-for density-normalization sums. The Cr50 D1S `icou=-4` resident candidate is
-repeat-identical and low-transfer, but still rejects CPU strict rows at `42/45`.
-HFB-108 remains blocked because small-D1S strict rows and small no-Coulomb field
-ownership are not yet CPU-promotable.
+Current state: HFB-520 routes the small-D1S no-Coulomb preflight-blocked
+stable-core audit through the reviewed resident chain instead of the
+CPU-field-upload path, reducing Cr50 no-Coulomb transfer from
+`H2D/D2H=23.690/16.792 MiB` to `0.023/0.063 MiB` while preserving the
+preflight-blocked support tier. HFB-519/HFB-518 removed nondeterministic scalar
+atomic reductions from expectation and density-normalization paths. HFB-108
+remains blocked because small-D1S strict rows are not yet CPU-promotable.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -62,6 +62,32 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-520 changes `stable-core` planning for the `small-d1s-preflight-blocked`
+capability class. Instead of using the conservative CPU-field-upload audit path,
+the planner now injects the reviewed HFB-471/HFB-487 resident small no-Coulomb
+chain. This is a capability-class choice, not a nucleus-specific shortcut, and
+the support tier remains `preflight-blocked`.
+
+- Build: GPU rebuild passed in `67.19 s`.
+- Planner tests: `tools/test_gogny_planner_profiles.py` passes `11` tests;
+  `tools/test_gogny_default_path_regression.py` passes `9` tests.
+- Cr50 D1S no-Coulomb stable-core resident-audit smoke
+  (`audit_runs/hfb520_small_nocoul_resident_planner_20260514`): solver-clean,
+  marker-clean, sustained GPU, final energy diff `0`, rows `70/53` with
+  `skip_policy`, and `H2D/D2H=0.023/0.063 MiB`.
+- Compared with the HFB-519 stable-core fallback-heavy smoke, the same
+  representative case removes the repeated `state.field_arrays` transfer:
+  `H2D` falls from `23.690 MiB` to `0.023 MiB`, and `D2H` falls from
+  `16.792 MiB` to `0.063 MiB`. Wall time is not promoted because the blocked
+  row tail changed from `59` rows to `70` rows.
+
+Conclusion: HFB-520 is real residency/transfer progress for the small
+no-Coulomb preflight-blocked audit path. It is not publication evidence and not
+a speedup claim. The next scientific blocker is the resident-chain strict
+row-tail owner.
+
+## Previous Increment
 
 HFB-519 makes the production GPU expectation scalar reductions deterministic.
 The previous `gpu_expect_*` kernels used block-level `atomicAdd` into final
