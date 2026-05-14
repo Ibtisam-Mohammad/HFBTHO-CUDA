@@ -1159,7 +1159,7 @@ Contains
 
 	      Type(C_Ptr) :: d_packet
 	      Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_packet_mode, c_info
-	      Integer :: audit_t0, rho_size, packet_size
+	      Integer :: audit_t0, matrix_size, packet_size, i, j, idx
 	      Real(C_Double), Allocatable, Save :: h_packet_flat(:)
 
 	      c_nd = Int(nd, C_Int)
@@ -1175,8 +1175,12 @@ Contains
 
 	      If (info /= 0) Return
 
-	      rho_size = nd*nd
-	      packet_size = rho_size + 4*nd
+	      If(c_packet_mode == 1_C_Int) Then
+	         matrix_size = nd*nd
+	      Else
+	         matrix_size = nd*(nd+1)/2
+	      End If
+	      packet_size = matrix_size + 4*nd
 	      If(Allocated(h_packet_flat)) Then
 	         If(Size(h_packet_flat) < packet_size) Deallocate(h_packet_flat)
 	      End If
@@ -1186,11 +1190,23 @@ Contains
 	      Call gpu_get_matrix_d2h(Int(packet_size, C_Int), 1_C_Int, d_packet, h_packet_flat)
 	      Call gpu_transfer_audit_end('hfbdiag.final_canonical_packet', 'D2H', Int(packet_size, i8) * 8_i8, audit_t0)
 
-	      h_rho(1:nd,1:nd) = Reshape(h_packet_flat(1:rho_size), (/ nd, nd /))
-	      h_pn(1:nd) = h_packet_flat(rho_size+1:rho_size+nd)
-	      h_qp_eval(1:nd) = h_packet_flat(rho_size+nd+1:rho_size+2*nd)
-	      h_vkmax(1:nd) = h_packet_flat(rho_size+2*nd+1:rho_size+3*nd)
-	      h_numax(1:nd) = h_packet_flat(rho_size+3*nd+1:rho_size+4*nd)
+	      If(c_packet_mode == 1_C_Int) Then
+	         h_rho(1:nd,1:nd) = Reshape(h_packet_flat(1:matrix_size), (/ nd, nd /))
+	      Else
+	         h_rho(1:nd,1:nd) = 0.0_8
+	         idx = 0
+	         Do i = 1, nd
+	            Do j = 1, i
+	               idx = idx + 1
+	               h_rho(i,j) = h_packet_flat(idx)
+	               h_rho(j,i) = h_packet_flat(idx)
+	            End Do
+	         End Do
+	      End If
+	      h_pn(1:nd) = h_packet_flat(matrix_size+1:matrix_size+nd)
+	      h_qp_eval(1:nd) = h_packet_flat(matrix_size+nd+1:matrix_size+2*nd)
+	      h_vkmax(1:nd) = h_packet_flat(matrix_size+2*nd+1:matrix_size+3*nd)
+	      h_numax(1:nd) = h_packet_flat(matrix_size+3*nd+1:matrix_size+4*nd)
 	    End Subroutine gpu_diagonalize_brin_block_final_canonical_packet
 
 	    ! ------------------------------------------------------------------

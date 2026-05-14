@@ -1,0 +1,133 @@
+{
+  "id": "HFB-461",
+  "title": "Compact paired final canonical packet",
+  "date_utc": "2026-05-14",
+  "classification": "final canonical/reporting D2H reduction",
+  "summary": {
+    "implemented": [
+      "Compacted the paired final-canonical packet to publish only the lower triangle of the symmetric canonical density matrix.",
+      "Kept the vanishing-pairing packet full-size because that mode publishes canonical orbitals rather than a symmetric density matrix.",
+      "Reconstructed the symmetric paired density matrix in the Fortran bridge before the existing canonical diagonalization path."
+    ],
+    "safe_scope": [
+      "large D1S no-Coulomb",
+      "even-even, zero-temperature",
+      "final canonical/reporting pass",
+      "paired final-canonical density packet from HFB-459",
+      "vanishing-pairing final-canonical packet from HFB-460 remains supported"
+    ],
+    "not_claimed": [
+      "full device canonical density diagonalization",
+      "blocking residency",
+      "finite-temperature residency",
+      "projection residency",
+      "WEL/restart residency",
+      "negative-Coulomb branch residency"
+    ]
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "details": [
+        "Changed paired packet sizing from nd*nd + 4*nd to nd*(nd+1)/2 + 4*nd.",
+        "Packed paired rho(row,col) only for lower-triangular row >= col entries.",
+        "Preserved full nd*nd matrix sizing for packet_mode=1 vanishing-pairing orbital packets."
+      ]
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "details": [
+        "Matched packet allocation and D2H audit sizing to paired lower-triangular packets.",
+        "Reconstructed paired h_rho by symmetrizing lower-triangular packet entries.",
+        "Preserved direct reshape for full vanishing-pairing packet_mode=1 matrices."
+      ]
+    }
+  ],
+  "build": {
+    "command": "/usr/bin/time -f 'build elapsed=%E maxrss_kb=%M' make USE_GPU=1 hfbtho_gpu -B",
+    "result": "passed",
+    "elapsed": "1:00.74",
+    "maxrss_kb": 509516,
+    "notes": "Only known CUDA unused-variable warnings were observed."
+  },
+  "lightweight_tests": [
+    {
+      "command": "/usr/bin/time -f 'policy elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_solver_env_policy.py",
+      "result": "66 passed",
+      "elapsed": "0:00.96",
+      "maxrss_kb": 22228
+    },
+    {
+      "command": "/usr/bin/time -f 'default_regression elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_default_path_regression.py",
+      "result": "9 passed",
+      "elapsed": "0:00.71",
+      "maxrss_kb": 22528
+    },
+    {
+      "command": "/usr/bin/time -f 'planner_profiles elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_planner_profiles.py",
+      "result": "9 passed",
+      "elapsed": "0:00.57",
+      "maxrss_kb": 22784
+    }
+  ],
+  "validation": [
+    {
+      "case": "zr100_n20_gogny_nocoul",
+      "profile": "stable-core",
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stable-core --output-root /tmp/hfb461_compact_packet_zr100_20260514T --sample-interval 2 --timeout-sec 1800",
+      "output_root": "/tmp/hfb461_compact_packet_zr100_20260514T",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "46/46",
+      "energy": -1096.280225,
+      "reference_energy": -1096.280224,
+      "energy_diff": -0.000001,
+      "elapsed_sec": 204.2,
+      "wall_time": "3:10.99",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 92.6,
+      "gpu_mean_util_pct": 89.6,
+      "gpu_max_mem_mib": 5205,
+      "h2d_mib": 2.157,
+      "d2h_mib": 1.240,
+      "top_transfers": [
+        "H2D:canonical.hfbcan_projection:2.127MiB/76x",
+        "D2H:hfbdiag.final_canonical_packet:1.185MiB/76x",
+        "D2H:canonical.ekdk_projection:0.054MiB/76x"
+      ],
+      "baseline_comparison": "HFB-460 Zr100 D2H was 2.290 MiB and hfbdiag.final_canonical_packet was 2.236 MiB/76x. HFB-461 reduces total D2H to 1.240 MiB and the final packet to 1.185 MiB/76x."
+    },
+    {
+      "case": "sn120_n20_gogny_data",
+      "profile": "stable-core",
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case sn120_n20_gogny_data --profile stable-core --output-root /tmp/hfb461_compact_packet_sn120_20260514T --sample-interval 2 --timeout-sec 1800",
+      "output_root": "/tmp/hfb461_compact_packet_sn120_20260514T",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "94/94",
+      "energy": -1385.166935,
+      "reference_energy": -1385.166933,
+      "energy_diff": -0.000002,
+      "elapsed_sec": 359.9,
+      "wall_time": "5:48.77",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 98.8,
+      "gpu_mean_util_pct": 95.1,
+      "gpu_max_mem_mib": 5148,
+      "h2d_mib": 1.115,
+      "d2h_mib": 1.771,
+      "top_transfers": [
+        "D2H:hfbdiag.final_canonical_packet:1.743MiB/74x",
+        "H2D:canonical.hfbcan_projection:1.086MiB/37x",
+        "D2H:canonical.ekdk_projection:0.027MiB/37x"
+      ],
+      "baseline_comparison": "HFB-460 Sn120 D2H was 2.307 MiB and hfbdiag.final_canonical_packet was 2.279 MiB/74x. HFB-461 reduces total D2H to 1.771 MiB and the final packet to 1.743 MiB/74x."
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"GPU_FATAL|CUDA error|CUDA Error|CUSOLVER|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:|SIGSEGV|Segmentation\" /tmp/hfb461_compact_packet_zr100_20260514T /tmp/hfb461_compact_packet_sn120_20260514T -S || true",
+    "result": "clean"
+  },
+  "performance_conclusion": "HFB-461 reduces final-reporting D2H by avoiding redundant symmetric density transfer in paired final-canonical packets while preserving strict rows and final energies on the accepted large D1S no-Coulomb cases.",
+  "next_recommended_target": "Eliminate canonical.hfbcan_projection and canonical.ekdk_projection by moving the canonical density diagonalization/projection/output transaction to the device, or by publishing a smaller device-owned canonical report packet with strict CPU/GPU equivalence checks."
+}

@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 02:30 UTC
+Last updated: 2026-05-14 03:35 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-460 working tree after `6334456`
+Current state: HFB-461 compact final-canonical packet validated after `657eb94`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -2382,6 +2382,23 @@ final-reporting boundary is now the paired canonical density matrix upload
 `canonical.hfbcan_projection` plus small `canonical.ekdk_projection`; full
 final canonical/reporting residency would require moving the canonical density
 diagonalization/projection/output transaction itself to device.
+
+HFB-461 compacts the paired final-canonical packet by exploiting the symmetry
+of the paired canonical density matrix. The paired branch now publishes only
+the lower triangle of `rho`; the Fortran bridge reconstructs the symmetric
+matrix before the existing CPU canonical diagonalization. The vanishing-pairing
+packet remains full-size because it carries canonical orbitals, not a symmetric
+density matrix. Validation: Zr100 remains clean at `46/46`, energy diff
+`-1.0e-6`, elapsed `204.2 s`, sustained GPU, H2D/D2H `2.157/1.240 MiB`;
+`hfbdiag.final_canonical_packet` drops from HFB-460 `2.236 MiB/76x` to
+`1.185 MiB/76x`. Sn120 remains clean at `94/94`, energy diff `-2.0e-6`,
+elapsed `359.9 s`, sustained GPU, H2D/D2H `1.115/1.771 MiB`;
+`hfbdiag.final_canonical_packet` drops from HFB-460 `2.279 MiB/74x` to
+`1.743 MiB/74x`. Fatal/CUDA/cuSOLVER/NaN/SIGSEGV scans over the accepted
+HFB-461 roots are clean. This is a real final-reporting D2H reduction without
+weakening physics gates; it is not full final canonical residency because
+`canonical.hfbcan_projection` and `canonical.ekdk_projection` still cross the
+host boundary.
 
 Remaining work is full device publication of the final canonical/reporting
 consumer if the last final H2D/D2H boundary must be eliminated, classifying the small

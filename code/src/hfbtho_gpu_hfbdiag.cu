@@ -667,15 +667,15 @@ __global__ void k_pack_final_canonical_packet_block(
     double* d_packet
 ) {
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
-    int rho_size = nd * nd;
-    int total_size = rho_size + 4 * nd;
+    int matrix_size = (packet_mode == 1) ? (nd * nd) : (nd * (nd + 1) / 2);
+    int total_size = matrix_size + 4 * nd;
     if (idx >= total_size) return;
 
     int nhfb = 2 * nd;
-    if (idx < rho_size) {
-        int row = idx % nd;
-        int col = idx / nd;
+    if (idx < matrix_size) {
         if (packet_mode == 1) {
+            int row = idx % nd;
+            int col = idx / nd;
             int qp_col = nd + col;
             double vx = 0.0;
             for (int n = 0; n < nd; ++n) {
@@ -687,6 +687,13 @@ __global__ void k_pack_final_canonical_packet_block(
                 d_eigenvectors[row + qp_col * nhfb];
             return;
         }
+        int row = 0;
+        int rem = idx;
+        while (rem > row) {
+            rem -= (row + 1);
+            ++row;
+        }
+        int col = rem;
         double rho = 0.0;
         for (int k = 0; k < nd; ++k) {
             int qp_col = nd + k;
@@ -698,7 +705,7 @@ __global__ void k_pack_final_canonical_packet_block(
         return;
     }
 
-    int meta = idx - rho_size;
+    int meta = idx - matrix_size;
     int k = meta % nd;
     int group = meta / nd;
     int qp_col = nd + k;
@@ -708,9 +715,9 @@ __global__ void k_pack_final_canonical_packet_block(
             double v = d_eigenvectors[(nd + n) + qp_col * nhfb];
             pn += v * v;
         }
-        d_packet[rho_size + k] = pn;
+        d_packet[matrix_size + k] = pn;
     } else if (group == 1) {
-        d_packet[rho_size + nd + k] = d_eigenvalues[nd + k];
+        d_packet[matrix_size + nd + k] = d_eigenvalues[nd + k];
     } else if (group == 2) {
         double best = 0.0;
         int best_n = 0;
@@ -723,8 +730,8 @@ __global__ void k_pack_final_canonical_packet_block(
                 best_n = n;
             }
         }
-        d_packet[rho_size + 2 * nd + k] = best;
-        d_packet[rho_size + 3 * nd + k] = (double)(best_n + 1);
+        d_packet[matrix_size + 2 * nd + k] = best;
+        d_packet[matrix_size + 3 * nd + k] = (double)(best_n + 1);
     }
 }
 
@@ -1183,7 +1190,10 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
     int nhfb = 2 * nd;
     if (nd <= 0 || nhfb <= 0) return;
 
-    size_t packet_size = (size_t)nd * (size_t)nd + (size_t)4 * (size_t)nd;
+    size_t matrix_size = (packet_mode == 1) ?
+        ((size_t)nd * (size_t)nd) :
+        ((size_t)nd * (size_t)(nd + 1) / 2);
+    size_t packet_size = matrix_size + (size_t)4 * (size_t)nd;
     if (!ensure_hfbdiag_scratch((size_t)nhfb * nhfb, (size_t)nhfb) ||
         !ensure_hfbdiag_qp_vu_cols(packet_size)) {
         *info = -4;
