@@ -427,6 +427,13 @@ Module HFBTHO_GPU
              Real(C_Double), Intent(Out) :: sums_out(*)
         End Subroutine gpu_sum_density_columns
 
+        Subroutine gpu_max_abs_matrix(n, d_values, max_abs_out) Bind(C, Name="gpu_max_abs_matrix")
+             Use Iso_C_Binding
+             Integer(C_Int), Value :: n
+             Type(C_Ptr), Value :: d_values
+             Real(C_Double), Intent(Out) :: max_abs_out
+        End Subroutine gpu_max_abs_matrix
+
         Subroutine gpu_expect_basic_reductions(nghl, d_ro, d_tau, d_wdcor, d_fh, d_fl, hb0n, hb0p, facECM, out_vals) Bind(C, Name="gpu_expect_basic_reductions")
              Use Iso_C_Binding
              Integer(C_Int), Value :: nghl

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-554",
-  "updated_utc": "2026-05-14T23:25:00Z",
+  "latest_issue": "HFB-555",
+  "updated_utc": "2026-05-14T23:35:00Z",
+  "latest_hfb555_evidence": {
+    "metadata": "metadata/hfb555_d1s_inactive_pairing_aka_mirror.json",
+    "classification": "HFB-555 removes the repeated compact-D1S densit.aka D2H host mirror when local zero-range pairing couplings are inactive, while preserving the old full aka copy for nonzero local pairing and keeping HFB312 default-off.",
+    "summary": "HFB-555 adds a physics gate in hfbtho_densit_gpu.f90: for compact D1S local mirror modes, if CpV0(0)=CpV0(1)=0 then aka is locally zero-filled because the CPU local field's delta and pairing-rearrangement terms are independent of aka. A generic gpu_max_abs_matrix fallback was added for future nonzero-coupling exact-zero aka cases, but the accepted Cr50 improvement comes from the CpV0 inactive-local-pairing condition. Static checks pass, policy tests pass 97 tests, and the final incremental GPU build passes in 3.00 s. The accepted Cr50 D1S icou=-4 broad-default run remains solver-clean at 45/45 rows with final energy -441.183150 versus CPU -441.183151, sustained GPU, and H2D/D2H 3.292/2.328 MiB; densit.aka is absent from transfer_summary.tsv, dropping D2H from HFB-554's 3.427 MiB. The HFB311+HFB312 diagnostic remains the known non-promotable 41/45 near-threshold tail, with D2H reduced to 0.179 MiB. Rejected HFB555 probes showed rounded GPU field arithmetic worsened rows to 72/45, pairing-order-only was neutral, and exact-zero aka probing alone did not help because finite-range pairing leaves aka nonzero."
+  },
   "latest_hfb554_evidence": {
     "metadata": "metadata/hfb554_icoum4_final_tau_mirror_removal.json",
     "classification": "HFB-554 removes the final/reporting densit.tau D2H copy from the compact D1S icou=-4 path by using the existing resident device kinetic-energy reduction for final expect calls as well as row-output calls.",

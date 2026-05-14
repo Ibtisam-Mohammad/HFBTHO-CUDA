@@ -6,6 +6,7 @@
 !------------------------------------------------------------------------------
 Module HFBTHO_Densit_GPU
   Use, Intrinsic :: IEEE_ARITHMETIC
+  Use UNEDF, Only : CpV0
   Use HFBTHO_utilities
   Use HFBTHO_GPU
   Use HFBTHO, Only : n00max,aka,ro,tau,dro,dj,nablar,nablaz,szfi,sfiz,srfi,sfir,nb,npr_INI,id,ia,Parity, &
@@ -51,7 +52,7 @@ Contains
     Integer :: trace_env_len, trace_env_status
     
     ! Normalization scalars
-    Real(pr) :: s_gpu, sd_gpu, piu, density_sums(4)
+    Real(pr) :: s_gpu, sd_gpu, piu, density_sums(4), aka_max_abs
     Real(pr) :: trace_norm_s(2), trace_norm_sd(2), trace_norm_piu(2)
     
     ! Device buffers selected per isospin
@@ -62,6 +63,7 @@ Contains
     Integer(ipr) :: trace_ib, trace_k1, trace_k2, trace_kmid, trace_k, trace_blocked_k0
     Integer(ipr) :: gogny_density_trace_ihli, trace_n_states_common
     Logical :: hfb101_densit_input_trace, gogny_densit_point_trace, trace_qp_ready_before
+    Logical :: d1s_local_pairing_inactive
     Logical :: densit_pair_launch
     Logical :: gogny_qp_trajectory_trace, qp_trace_full_columns
     Real(pr), Allocatable :: trace_rv(:), trace_ru(:), trace_ft(:)
@@ -775,6 +777,9 @@ Contains
        DNFactor(3) = DNFactor(1) + DNFactor(2)
        
        host_mirror_mode = get_densit_host_mirror_mode()
+       d1s_local_pairing_inactive = (host_mirror_mode == densit_host_mirror_d1s_local .Or. &
+            host_mirror_mode == densit_host_mirror_d1s_local_no_tau) .And. &
+            (CpV0(0) == zero) .And. (CpV0(1) == zero)
        If(host_mirror_mode /= densit_host_mirror_none) Then
           ! 6. Retrieve the host mirror needed by the active CPU path.
           Call gpu_transfer_audit_begin(audit_t0)
@@ -805,9 +810,25 @@ Contains
              Call gpu_transfer_audit_begin(audit_t0)
              Call gpu_get_matrix_d2h(c_nghl, 2, d_dj_persist, dj)
              Call gpu_transfer_audit_end('densit.dj', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
-             Call gpu_transfer_audit_begin(audit_t0)
-             Call gpu_get_matrix_d2h(c_nghl, 2, d_aka_persist, aka)
-             Call gpu_transfer_audit_end('densit.aka', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+             If(d1s_local_pairing_inactive) Then
+                aka = zero
+             Else If(host_mirror_mode == densit_host_mirror_d1s_local .Or. &
+                  host_mirror_mode == densit_host_mirror_d1s_local_no_tau) Then
+                Call gpu_transfer_audit_begin(audit_t0)
+                Call gpu_max_abs_matrix(2_C_Int * c_nghl, d_aka_persist, aka_max_abs)
+                Call gpu_transfer_audit_end('densit.aka_max_abs', 'D2H', 8_i8, audit_t0)
+                If(aka_max_abs == zero) Then
+                   aka = zero
+                Else
+                   Call gpu_transfer_audit_begin(audit_t0)
+                   Call gpu_get_matrix_d2h(c_nghl, 2, d_aka_persist, aka)
+                   Call gpu_transfer_audit_end('densit.aka', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+                End If
+             Else
+                Call gpu_transfer_audit_begin(audit_t0)
+                Call gpu_get_matrix_d2h(c_nghl, 2, d_aka_persist, aka)
+                Call gpu_transfer_audit_end('densit.aka', 'D2H', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+             End If
              If(host_mirror_mode == densit_host_mirror_d1s_local .Or. &
                   host_mirror_mode == densit_host_mirror_d1s_local_no_tau) Then
                 nablar = zero

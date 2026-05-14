@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-555",
+  "title": "Elide compact D1S aka host mirror when local pairing couplings are inactive",
+  "updated_utc": "2026-05-14T23:35:00Z",
+  "base_commit": "3619d879d7511a3cc624bf348ee297304c504325",
+  "classification": "accepted-path D1S icou=-4 transfer-residency improvement; not HFB312 publication promotion",
+  "physics_rationale": {
+    "owner": "CPU local field remains the row-authoritative path for broad-default compact D1S icou=-4.",
+    "safe_elision": "In the compact D1S local mirror, aka only enters the zero-range/local pairing delta and rearrangement pieces through CpV0. For the audited D1S finite-range path CpV0(0)=CpV0(1)=0, so the local CPU field is independent of aka even though finite-range Gogny pairing remains active elsewhere.",
+    "fallback": "If either local pairing coupling is nonzero, the code keeps the old full aka D2H path unless a device max-abs probe proves aka is exactly zero.",
+    "non_claim": "This does not repair the HFB312 field/source row-tail blocker and does not promote the full-device HFB311+HFB312 path."
+  },
+  "source_changes": [
+    "code/src/hfbtho_densit_gpu.f90 imports CpV0 and detects d1s_local_pairing_inactive for compact D1S host mirror modes.",
+    "When local pairing is inactive, aka is zero-filled on host and densit.aka D2H is skipped.",
+    "code/src/hfbtho_gpu_reductions.cu adds gpu_max_abs_matrix as a generic device max-abs scalar reducer for the nonzero-coupling exact-zero fallback.",
+    "code/src/hfbtho_gpu_bridge.f90 exposes gpu_max_abs_matrix to Fortran.",
+    "tools/test_gogny_solver_env_policy.py guards the new inactive-local-pairing aka mirror policy."
+  ],
+  "validation": [
+    {
+      "name": "git diff --check",
+      "status": "passed"
+    },
+    {
+      "name": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "passed",
+      "tests": 97
+    },
+    {
+      "name": "incremental GPU build after final source state",
+      "status": "passed",
+      "command": "make -C code/src all USE_GPU=1",
+      "wall_sec": 3.0,
+      "maxrss_kb": 184576
+    },
+    {
+      "name": "Cr50 D1S icou=-4 broad-default accepted path",
+      "run_dir": "audit_runs/hfb555_cr50_icoum4_final_default_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean",
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "energy_current": -441.18315,
+      "energy_reference": -441.183151,
+      "energy_diff": 9.99999997475e-07,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 88.9,
+      "gpu_mean_util_pct": 61.8,
+      "gpu_max_util_pct": 78,
+      "gpu_memory_mib": "2548-3335",
+      "h2d_mib": 3.292,
+      "d2h_mib": 2.328,
+      "transfer_time_sec": 0.052336,
+      "top_transfers": [
+        "H2D:state.field_arrays_d1s_compact:3.223 MiB/44x",
+        "D2H:densit.ro:1.099 MiB/45x",
+        "D2H:densit.dj:1.099 MiB/45x",
+        "densit.aka absent"
+      ],
+      "comparison": "D2H drops from HFB-554 3.427 MiB to 2.328 MiB by removing the repeated densit.aka mirror; rows and final energy remain at the accepted broad-default level."
+    },
+    {
+      "name": "Cr50 D1S icou=-4 HFB311+HFB312 low-transfer diagnostic",
+      "run_dir": "audit_runs/hfb555_cr50_icoum4_final_hfb312_probe_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean but not publication-promotable",
+      "rows": "41/45",
+      "row_status": "near_threshold_tail",
+      "energy_current": -441.18315,
+      "energy_reference": -441.183151,
+      "h2d_mib": 0.045,
+      "d2h_mib": 0.179,
+      "gpu_shape": "sustained",
+      "comparison": "The known HFB312 row-tail blocker remains; transfer floor improves from the HFB-554 diagnostic 0.203 MiB D2H to 0.179 MiB."
+    }
+  ],
+  "rejected_hypotheses": [
+    {
+      "hypothesis": "Force rounded GPU field arithmetic to mimic CPU operation order for compact D1S.",
+      "result": "rejected",
+      "run_dir": "audit_runs/hfb555_cr50_icoum4_field_cpuorder_probe_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "evidence": "Rows worsened to 72/45 with H2D/D2H 0.045/0.212 MiB, so the patch was removed."
+    },
+    {
+      "hypothesis": "Only preserve CPU loop order for local pairing rearrangement in the GPU field kernel.",
+      "result": "neutral and removed",
+      "run_dir": "audit_runs/hfb555_cr50_icoum4_pairorder_probe_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "evidence": "Rows returned to the existing 41/45 HFB312 diagnostic behavior with H2D/D2H 0.045/0.203 MiB; no residency or correctness benefit."
+    },
+    {
+      "hypothesis": "Skip aka D2H only when device max(abs(aka)) is exactly zero.",
+      "result": "insufficient for Cr50 D1S icou=-4",
+      "run_dir": "audit_runs/hfb555_cr50_icoum4_akamax_default_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "evidence": "aka is nonzero because finite-range pairing is active, so D2H remained 3.427 MiB until the CpV0 local-pairing-inactive condition was added."
+    }
+  ],
+  "remaining_blockers": [
+    "Repeated densit.ro and densit.dj D2H remain in the accepted broad-default path because CPU local-field authority still consumes them.",
+    "Repeated state.field_arrays_d1s_compact H2D remains until HFB312 field/source authority is row-safe.",
+    "HFB312 full-device field/source path remains near-threshold row divergent at 41/45 and must not be promoted.",
+    "HFBdiag host-submit/solve time remains the dominant wall-time component."
+  ],
+  "next_steps": [
+    "Target row-safe HFB312 fixed-point source authority before removing ro/dj mirrors.",
+    "Use the low-transfer HFB311+HFB312 diagnostic harness for source-localization, but keep it default-off.",
+    "For accepted broad-default performance, only remove CPU mirrors whose physics consumers are proven inactive or device-owned."
+  ]
+}

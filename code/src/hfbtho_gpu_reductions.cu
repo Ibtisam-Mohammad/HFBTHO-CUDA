@@ -965,6 +965,38 @@ __global__ void k_finalize_density_columns(int partial_count, const double* d_pa
     d_out[4 * partial_count + col] = sum;
 }
 
+__global__ void k_max_abs_values(int n, const double* d_values, double* d_out) {
+    extern __shared__ double sdata[];
+    int tid = threadIdx.x;
+    int stride = blockDim.x * gridDim.x;
+    int idx = blockIdx.x * blockDim.x + tid;
+
+    double local_max = 0.0;
+    for (int i = idx; i < n; i += stride) {
+        local_max = fmax(local_max, fabs(d_values[i]));
+    }
+
+    sdata[tid] = local_max;
+    __syncthreads();
+
+    for (int offset = blockDim.x / 2; offset > 0; offset >>= 1) {
+        if (tid < offset) {
+            sdata[tid] = fmax(sdata[tid], sdata[tid + offset]);
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) d_out[blockIdx.x] = sdata[0];
+}
+
+__global__ void k_finalize_max_abs(int partial_count, const double* d_partials, double* d_out) {
+    double max_abs = 0.0;
+    for (int i = 0; i < partial_count; ++i) {
+        max_abs = fmax(max_abs, d_partials[i]);
+    }
+    d_out[partial_count] = max_abs;
+}
+
 __global__ void k_finalize_expect_scalar_reductions(int nout, int partial_count,
                                                     const double* d_partials,
                                                     double* d_out) {
@@ -2306,6 +2338,55 @@ extern "C" {
                                           4 * sizeof(double), cudaMemcpyDeviceToHost);
         if (copy_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_sum_density_columns result copy failed: %s\n",
+                    cudaGetErrorString(copy_err));
+        }
+    }
+
+    void gpu_max_abs_matrix(int n, double* d_values, double* max_abs_out) {
+        if (max_abs_out == nullptr) return;
+        *max_abs_out = 0.0;
+        if (n <= 0 || d_values == nullptr) return;
+
+        int threads = 256;
+        int blocks = (n + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+
+        const size_t required_count = (size_t)(blocks + 1);
+        if (d_density_sums_cached == nullptr || d_density_sums_count_cached < required_count) {
+            if (d_density_sums_cached != nullptr) {
+                cudaFree(d_density_sums_cached);
+                d_density_sums_cached = nullptr;
+                d_density_sums_count_cached = 0;
+            }
+            cudaError_t alloc_err = cudaMalloc((void**)&d_density_sums_cached, required_count * sizeof(double));
+            if (alloc_err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: gpu_max_abs_matrix scratch allocation failed: %s\n",
+                        cudaGetErrorString(alloc_err));
+                return;
+            }
+            d_density_sums_count_cached = required_count;
+        }
+
+        k_max_abs_values<<<blocks, threads, threads * sizeof(double)>>>(n, d_values, d_density_sums_cached);
+        cudaError_t launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_max_abs_matrix launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
+        k_finalize_max_abs<<<1, 1>>>(blocks, d_density_sums_cached, d_density_sums_cached);
+        launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_max_abs_matrix finalize launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
+
+        cudaError_t copy_err = cudaMemcpy(max_abs_out, d_density_sums_cached + blocks,
+                                          sizeof(double), cudaMemcpyDeviceToHost);
+        if (copy_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_max_abs_matrix result copy failed: %s\n",
                     cudaGetErrorString(copy_err));
         }
     }

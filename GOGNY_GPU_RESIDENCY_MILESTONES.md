@@ -93,7 +93,14 @@ worsens to `50/45` while remaining slower. HFB-554 removes the last final
 device kinetic-energy reduction to final/reporting calls as well as row-output
 calls; the row-clean broad-default Cr50 run remains `45/45` and D2H drops to
 `3.427 MiB`, while the HFB311+HFB312 full-device probe remains rejected at
-`41/45`.
+`41/45`. HFB-555 then removes the repeated `densit.aka` host mirror from the
+same accepted compact D1S `icou=-4` path when local zero-range pairing
+couplings are inactive (`CpV0(0)=CpV0(1)=0`), because the CPU local field is
+then independent of local `aka` even though finite-range Gogny pairing remains
+active. The broad-default Cr50 run remains `45/45`, final energy remains clean
+to the known printed `1e-6` tail, and D2H drops further to `2.328 MiB`; the
+HFB311+HFB312 diagnostic remains default-off and rejected at `41/45` but its
+D2H floor drops to `0.179 MiB`.
 This is real C3/C5/C13 residency progress, but HFB-108 remains blocked by
 C2/C5 strict-row source authority.
 

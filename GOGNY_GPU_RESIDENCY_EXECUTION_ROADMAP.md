@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 22:20 UTC
+Last updated: 2026-05-14 23:35 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -21,9 +21,13 @@ clean, while transfer drops from HFB-540 `H2D/D2H=19.930/13.044 MiB` to
 HFB-549 `3.292/4.526 MiB`, then HFB-550 `3.292/3.451 MiB`. HFB-551 proves the
 explicit default-off HFB311+HFB312 full-device probe can remove repeated
 hot-loop density D2H (`H2D/D2H=0.045/0.227 MiB`), but it remains row-rejected
-at `41/45`. HFB-108 remains blocked because CPU field authority still requires
-`ro/dj/aka` mirrors on the accepted default path and full field residency is
-not yet row-safe.
+at `41/45`. HFB-554 removes the final/reporting `tau` mirror using resident
+device kinetic-energy reductions, and HFB-555 removes the repeated `aka` mirror
+when local zero-range pairing couplings are inactive. The accepted Cr50
+`icou=-4` broad-default path is now `H2D/D2H=3.292/2.328 MiB` with `45/45`
+rows. HFB-108 remains blocked because CPU field authority still requires
+`ro/dj` mirrors on the accepted default path and full field residency is not
+yet row-safe.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -77,6 +81,34 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-555 removes the compact D1S `icou=-4` `densit.aka` host mirror when local
+zero-range pairing is inactive. This is a physics gate, not a case gate:
+`aka` only enters the CPU local field through local pairing delta/rearrangement
+terms proportional to `CpV0`; if `CpV0(0)=CpV0(1)=0`, the local CPU field is
+independent of `aka` even though finite-range Gogny pairing remains active in
+the finite-range owner. For nonzero local pairing, the old full `aka` copy is
+preserved unless a device max-abs reduction proves exact zero.
+
+- Build/checks: `git diff --check` passed; `python3
+  tools/test_gogny_solver_env_policy.py` passed `97` tests; final incremental
+  GPU build passed in `3.00 s`.
+- Broad-default Cr50 D1S `icou=-4`
+  (`audit_runs/hfb555_cr50_icoum4_final_default_20260514`): solver-clean,
+  `45/45` rows, final energy `-441.183150` versus CPU `-441.183151`,
+  sustained GPU, `H2D/D2H=3.292/2.328 MiB`. `densit.aka` is absent from
+  `transfer_summary.tsv`.
+- Default-off HFB311+HFB312 diagnostic
+  (`audit_runs/hfb555_cr50_icoum4_final_hfb312_probe_20260514`): still the
+  known non-promotable `41/45` near-threshold tail, but D2H drops to
+  `0.179 MiB`.
+
+Conclusion: HFB-555 is accepted-path residency progress and removes one more
+CPU local-field mirror. It does not promote HFB312; remaining accepted-path
+mirrors are `ro/dj`, and the repeated compact field upload remains until
+row-safe field/source authority is repaired.
+
+## Previous Increment
 
 HFB-551 makes the default-off HFB311+HFB312 D1S `icou=-4` full-device probe
 select `densit_host_mirror_none` in non-final `expect()` calls. This only fires
