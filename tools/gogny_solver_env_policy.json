@@ -190,6 +190,11 @@
       "note": "Default-off small-D1S no-Coulomb final metadata fusion probe. It preserves CPU scalar semantics but publishes pn/eigenvalue metadata as one packed D2H per pass instead of two D2H calls."
     },
     {
+      "pattern": "^HFBTHO_HFB487_SMALL_NOCOUL_SCALAR_METADATA$",
+      "status": "validation-opt-in",
+      "note": "Default-off small-D1S no-Coulomb scalar metadata/ALambda probe. It composes only after HFB-483/HFB-484 and skips norm-improve pn/eigenvalue D2H by using resident metadata for scalar summaries and ALambda; final reporting remains separately validated."
+    },
+    {
       "pattern": "^HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT$",
       "status": "validation-opt-in",
       "note": "Compound Coulomb-Gaussian icou=-4 validation control that enables the proven HFB-311 expect, HFB-312 field, and HFB-329 compact phase2 combination together; HFB-311 alone remains rejected-no-go."

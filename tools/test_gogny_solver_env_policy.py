@@ -1188,6 +1188,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("cudaMemcpy(d_pair + count, d_eval", hfbdiag)
         self.assertIn("validation-opt-in", policy_statuses)
 
+    def test_hfb487_small_final_scalar_metadata_uses_device_alambda(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB487_SMALL_NOCOUL_SCALAR_METADATA")
+        }
+        self.assertIn("HFBTHO_HFB487_SMALL_NOCOUL_SCALAR_METADATA", utilities)
+        self.assertIn("hfb487_small_nocoul_scalar_metadata_is_enabled", solver)
+        self.assertIn("hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &", solver)
+        self.assertIn("hfb484_small_nocoul_fused_metadata_is_enabled() .And. &", solver)
+        self.assertIn("small_final_canonical_scalar_metadata_pass = small_final_canonical_metadata_only .And. &", solver)
+        self.assertIn("(.Not. small_final_canonical_scalar_metadata_pass) .And. &", solver)
+        self.assertIn("(.Not. large_final_canonical_scalar_metadata_pass) .And. &", solver)
+        self.assertIn("(.Not. small_final_canonical_scalar_metadata_pass)) Then", solver)
+        self.assertIn("Call ALambda_gpu_zero_temp(al,it,kl,al_ref_hfb,d_qp_pn_active,d_qp_eval_active,0_ipr,.False.)", solver)
+        self.assertIn("validation-opt-in", policy_statuses)
+
 
 if __name__ == "__main__":
     unittest.main()

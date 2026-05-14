@@ -1,0 +1,114 @@
+{
+  "id": "HFB-487",
+  "date_utc": "2026-05-14",
+  "title": "Small-D1S no-Coulomb resident scalar metadata and ALambda",
+  "classification": "default-off transfer/residency progress; not publication promotion",
+  "scope": {
+    "force": "D1S",
+    "case": "Cr50 n00=8 no-Coulomb",
+    "physics_envelope": "even-even, zero-temperature, unconstrained, nonblocking, no projection, no WEL/restart",
+    "guard": "HFBTHO_HFB487_SMALL_NOCOUL_SCALAR_METADATA=1",
+    "required_chain": [
+      "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+      "HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR=1",
+      "HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE=1",
+      "HFBTHO_HFB476_SMALL_NOCOUL_FINAL_EXPECT=1",
+      "HFBTHO_HFB478_J_FROM_RKAK=1",
+      "HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET=1",
+      "HFBTHO_HFB479_J_DEVICE_RKAK=1",
+      "HFBTHO_EXPECT_SKIP_ITER_J=1",
+      "HFBTHO_HFB480_SMALL_NOCOUL_FINAL_METADATA=1",
+      "HFBTHO_HFB481_SMALL_NOCOUL_BULK_METADATA=1",
+      "HFBTHO_HFB482_SMALL_NOCOUL_BULK_FINAL_PACKET=1",
+      "HFBTHO_HFB483_SMALL_NOCOUL_FINAL_BRIN_D2D=1",
+      "HFBTHO_HFB484_SMALL_NOCOUL_FUSED_METADATA=1"
+    ]
+  },
+  "implementation": {
+    "summary": "Adds a guarded small-D1S scalar metadata path that keeps norm-improve pn/eigenvalue metadata resident and uses the resident metadata for scalar summary and ALambda. This avoids the HFB-480 rejected shortcut: ALambda no longer falls through to stale CPU erhfb/drhfb arrays when host metadata D2H is skipped. Final compact packet publication and final observable semantics remain unchanged.",
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "code/src/hfbtho_utilities.f90",
+      "tools/gogny_solver_env_policy.json",
+      "tools/test_gogny_solver_env_policy.py"
+    ]
+  },
+  "fresh_cpu_reference": {
+    "run": "/tmp/hfb485_cpu_ref_20260514/cpu-gogny/cr50_d1s_n08_nocoul",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 6.1,
+    "energy": -542.724908,
+    "rows": 62
+  },
+  "same_build_control": {
+    "run": "/tmp/hfb487_samebuild_control_20260514/gpu-audit/cr50_d1s_n08_nocoul",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 12.5,
+    "energy_diff_vs_cpu": 0.0,
+    "rows": "68/62",
+    "rows_physics_diff_status": "1",
+    "gpu_shape": "sustained",
+    "gpu_mean_util_pct": 69.8,
+    "gpu_max_util_pct": 84,
+    "gpu_memory_mib": "2382-2754",
+    "h2d_mib": 0.023,
+    "d2h_mib": 0.136,
+    "transfer_time_sec": 0.014593,
+    "metadata_publication": "D2H:hfbdiag.small_final_metadata_pair_bulk:0.073 MiB/29x",
+    "final_packet_publication": "D2H:hfbdiag.small_final_packet_bulk:0.062 MiB/2x"
+  },
+  "accepted_candidate": {
+    "run": "/tmp/hfb487_scalar_metadata_20260514/gpu-audit/cr50_d1s_n08_nocoul",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 10.8,
+    "energy_diff_vs_cpu": 0.0,
+    "rows": "59/62",
+    "rows_physics_diff_status": "1",
+    "gpu_shape": "sustained",
+    "gpu_mean_util_pct": 69.4,
+    "gpu_max_util_pct": 85,
+    "gpu_memory_mib": "2382-2754",
+    "h2d_mib": 0.023,
+    "d2h_mib": 0.063,
+    "transfer_time_sec": 0.013589,
+    "metadata_publication": "absent; norm-improve pn/eigenvalue metadata remains resident",
+    "final_packet_publication": "D2H:hfbdiag.small_final_packet_bulk:0.062 MiB/2x"
+  },
+  "observable_compare": {
+    "tool": "python3 tools/compare_thoout_observables.py --run cpu=/tmp/hfb485_cpu_ref_20260514/cpu-gogny/cr50_d1s_n08_nocoul/thoout.dat --run control=/tmp/hfb487_samebuild_control_20260514/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat --run hfb487=/tmp/hfb487_scalar_metadata_20260514/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 1.0e-6,
+    "canonical_sum_diff": 1.038e-7,
+    "lambda_ala": "clean",
+    "lambda_alast": "clean",
+    "jx2_rho_kappa": "clean",
+    "finite_range_components": "clean",
+    "pairing_energy": "clean",
+    "total_energy": "clean"
+  },
+  "marker_scan": {
+    "command": "rg -n \"CUDA|CUSOLVER|fatal|Fatal|ERROR|NaN|STOP:\" /tmp/hfb487_samebuild_control_20260514/gpu-audit/cr50_d1s_n08_nocoul/run.log /tmp/hfb487_samebuild_control_20260514/gpu-audit/cr50_d1s_n08_nocoul/stderr.log /tmp/hfb487_scalar_metadata_20260514/gpu-audit/cr50_d1s_n08_nocoul/run.log /tmp/hfb487_scalar_metadata_20260514/gpu-audit/cr50_d1s_n08_nocoul/stderr.log /tmp/hfb485_cpu_ref_20260514/cpu-gogny/cr50_d1s_n08_nocoul/run.log /tmp/hfb485_cpu_ref_20260514/cpu-gogny/cr50_d1s_n08_nocoul/stderr.log",
+    "result": "no matches"
+  },
+  "validation": [
+    "make -C code/src gpu",
+    "python3 tools/test_gogny_solver_env_policy.py",
+    "python3 -m json.tool tools/gogny_solver_env_policy.json",
+    "git diff --check",
+    "python3 tools/gpu_serial_run.py --name hfb487-samebuild-control-cr50 -- python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --reference-root /tmp/hfb485_cpu_ref_20260514/cpu-gogny --output-root /tmp/hfb487_samebuild_control_20260514 with the HFB-471/472/473/476/477/478/479/480/481/482/483/484 chain",
+    "python3 tools/gpu_serial_run.py --name hfb487-scalar-metadata-cr50 -- python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --reference-root /tmp/hfb485_cpu_ref_20260514/cpu-gogny --output-root /tmp/hfb487_scalar_metadata_20260514 with the HFB-471/472/473/476/477/478/479/480/481/482/483/484/487 chain",
+    "python3 tools/compare_thoout_observables.py for CPU, same-build control, and HFB-487 candidate"
+  ],
+  "accepted_claims": [
+    "Removes repeated norm-improve pn/eigenvalue metadata D2H on the small-D1S no-Coulomb final path under a validation-only guard.",
+    "Corrects the HFB-480 rejected scalar shortcut by routing ALambda through resident GPU metadata instead of stale CPU scalar arrays when host metadata is skipped.",
+    "Reduces same-build Cr50 D1S no-Coulomb D2H from 0.136 MiB to 0.063 MiB and removes the hfbdiag.small_final_metadata_pair_bulk label.",
+    "Preserves final CPU-observable agreement for lambdas, canonical sum, Jx2, finite-range components, pairing, and total energy at recorded precision."
+  ],
+  "non_claims": [
+    "Does not repair strict row-tail behavior; the candidate remains row-rejected at 59/62.",
+    "Does not remove the final compact packet D2H boundary, now the dominant remaining small-D1S final reporting transfer.",
+    "Does not promote small D1S no-Coulomb to publication-ready default GPU behavior.",
+    "Does not cover Coulomb, finite-temperature, blocking, WEL/restart, constraints, projection, fission, or non-D1S force families."
+  ],
+  "next_step": "Attack the remaining final compact packet/reporting boundary only if final canonical/J/reporting semantics can be preserved, or return to the strict-row fixed-point producer because HFB-108 remains blocked by row-tail divergence."
+}

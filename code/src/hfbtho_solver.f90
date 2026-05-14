@@ -2978,6 +2978,7 @@ Contains
 	                                           hfb482_small_nocoul_bulk_final_packet_is_enabled, &
 	                                           hfb483_small_nocoul_final_brin_d2d_is_enabled, &
 	                                           hfb484_small_nocoul_fused_metadata_is_enabled, &
+	                                           hfb487_small_nocoul_scalar_metadata_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -4058,9 +4059,14 @@ Contains
 	            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 	       ! HFB-480 intentionally keeps the small final-canonical CPU scalar
 	       ! reductions authoritative; only the transfer payload is narrowed.
-	       small_final_canonical_scalar_metadata_pass = .False.
+	       small_final_canonical_scalar_metadata_pass = small_final_canonical_metadata_only .And. &
+	            hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
+	            hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
+	            hfb484_small_nocoul_fused_metadata_is_enabled() .And. &
+	            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 	       small_final_canonical_bulk_metadata = small_final_canonical_metadata_only .And. &
 	            hfb481_small_nocoul_bulk_metadata_is_enabled() .And. &
+	            (.Not. small_final_canonical_scalar_metadata_pass) .And. &
 	            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 	       small_final_canonical_packet_bulk = small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
 	            (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
@@ -4501,9 +4507,14 @@ Contains
 		                  (.Not. canonical_wavefunctions)
 		             large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
 		                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
-		             small_final_canonical_scalar_metadata_pass = .False.
+		             small_final_canonical_scalar_metadata_pass = small_final_canonical_metadata_only .And. &
+		                  hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
+		                  hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
+		                  hfb484_small_nocoul_fused_metadata_is_enabled() .And. &
+		                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 		             small_final_canonical_bulk_metadata = small_final_canonical_metadata_only .And. &
 		                  hfb481_small_nocoul_bulk_metadata_is_enabled() .And. &
+		                  (.Not. small_final_canonical_scalar_metadata_pass) .And. &
 		                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 		             large_final_canonical_packet_block = large_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
 		                  (iparenti(it) == 0) .And. (.Not. switch_on_temperature)
@@ -5938,9 +5949,14 @@ Contains
 		               (.Not. canonical_wavefunctions)
 		          large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
 		               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
-		          small_final_canonical_scalar_metadata_pass = .False.
+		          small_final_canonical_scalar_metadata_pass = small_final_canonical_metadata_only .And. &
+		               hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
+		               hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
+		               hfb484_small_nocoul_fused_metadata_is_enabled() .And. &
+		               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 		          small_final_canonical_bulk_metadata = small_final_canonical_metadata_only .And. &
 		               hfb481_small_nocoul_bulk_metadata_is_enabled() .And. &
+		               (.Not. small_final_canonical_scalar_metadata_pass) .And. &
 		               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
 		          large_final_canonical_packet_block = large_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
 		               (iparenti(it) == 0) .And. (.Not. switch_on_temperature)
@@ -7783,7 +7799,9 @@ Contains
                'eqpmin=', eqpmin(it), 'sitest=', sitest, 'si=', si, 'temper=', temper
           Call Flush(6)
        End If
-	       If((.Not. gpu_scalar_metadata_enabled) .And. (.Not. thermal_device_alambda_active)) Then
+	       If((.Not. gpu_scalar_metadata_enabled) .And. (.Not. thermal_device_alambda_active) .And. &
+	            (.Not. large_final_canonical_scalar_metadata_pass) .And. &
+	            (.Not. small_final_canonical_scalar_metadata_pass)) Then
           Do k=1,kl
              If((.Not. IEEE_IS_FINITE(erhfb(k))) .Or. (.Not. IEEE_IS_FINITE(drhfb(k)))) Then
                 Write(*,'(a,3(i0,1x),2(a,es24.16,1x))') '[GPU_HFBDIAG_GUARD] invalid lambda input at it/k/kl=', &

@@ -330,6 +330,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb483_small_nocoul_final_brin_d2d_enabled = .False.
   Logical, Save :: hfb484_small_nocoul_fused_metadata_initialized = .False.
   Logical, Save :: hfb484_small_nocoul_fused_metadata_enabled = .False.
+  Logical, Save :: hfb487_small_nocoul_scalar_metadata_initialized = .False.
+  Logical, Save :: hfb487_small_nocoul_scalar_metadata_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_initialized = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_ro_mirror_initialized = .False.
@@ -3152,6 +3154,24 @@ Contains
     Call init_hfb484_small_nocoul_fused_metadata()
     hfb484_small_nocoul_fused_metadata_is_enabled = hfb484_small_nocoul_fused_metadata_enabled
   End Function hfb484_small_nocoul_fused_metadata_is_enabled
+  !=======================================================================
+  !> Initialize HFB-487 small-D1S scalar metadata/ALambda validation path
+  !=======================================================================
+  Subroutine init_hfb487_small_nocoul_scalar_metadata()
+    If(hfb487_small_nocoul_scalar_metadata_initialized) Return
+
+    hfb487_small_nocoul_scalar_metadata_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB487_SMALL_NOCOUL_SCALAR_METADATA', &
+         hfb487_small_nocoul_scalar_metadata_enabled)
+    hfb487_small_nocoul_scalar_metadata_initialized = .True.
+  End Subroutine init_hfb487_small_nocoul_scalar_metadata
+  !=======================================================================
+  !> True only for the small-D1S scalar metadata/ALambda validation path
+  !=======================================================================
+  Logical Function hfb487_small_nocoul_scalar_metadata_is_enabled()
+    Call init_hfb487_small_nocoul_scalar_metadata()
+    hfb487_small_nocoul_scalar_metadata_is_enabled = hfb487_small_nocoul_scalar_metadata_enabled
+  End Function hfb487_small_nocoul_scalar_metadata_is_enabled
   !=======================================================================
   !> Initialize promoted small-D1S icou=2 scalar expect takeover
   !=======================================================================
