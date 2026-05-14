@@ -185,6 +185,11 @@
       "note": "Default-off post-HFB-482 small-D1S no-Coulomb final no-mixing brin D2D retest. It must compose with the repaired final-expect, compact-ak packet, metadata, and bulk packet chain before removing the final gamdel.brout_no_mixing host refresh."
     },
     {
+      "pattern": "^HFBTHO_HFB484_SMALL_NOCOUL_FUSED_METADATA$",
+      "status": "validation-opt-in",
+      "note": "Default-off small-D1S no-Coulomb final metadata fusion probe. It preserves CPU scalar semantics but publishes pn/eigenvalue metadata as one packed D2H per pass instead of two D2H calls."
+    },
+    {
       "pattern": "^HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT$",
       "status": "validation-opt-in",
       "note": "Compound Coulomb-Gaussian icou=-4 validation control that enables the proven HFB-311 expect, HFB-312 field, and HFB-329 compact phase2 combination together; HFB-311 alone remains rejected-no-go."

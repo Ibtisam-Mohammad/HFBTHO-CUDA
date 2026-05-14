@@ -57,6 +57,43 @@ percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
 
+HFB-484 attacks the small no-Coulomb final metadata synchronization shape left
+after HFB-483. Under the new default-off
+`HFBTHO_HFB484_SMALL_NOCOUL_FUSED_METADATA=1` guard, and only when the
+HFB-483 final-brin D2D chain is active, each final metadata pass packs resident
+`pn` and eigenvalue metadata into one contiguous device buffer and publishes it
+with one D2H instead of two. CPU scalar/canonical semantics are unchanged: the
+host still receives the same `pn` and eigenvalue arrays before the CPU scalar
+reductions.
+
+- Fresh CPU reference (`/tmp/hfb484_cpu_ref_20260514`): solver-clean, elapsed
+  `5.4 s`, energy `-542.724908`, rows `62`.
+- Same-build HFB-483 control (`/tmp/hfb484_tight_control_20260514`):
+  solver-clean, sustained GPU, elapsed `13.7 s`, `H2D/D2H=0.023/0.149 MiB`,
+  row-rejected `71/62`, with metadata publication
+  `hfbdiag.small_final_metadata_pn_bulk=0.043 MiB/34x` plus
+  `hfbdiag.small_final_metadata_eval_bulk=0.043 MiB/34x`.
+- HFB-484 candidate (`/tmp/hfb484_tight_fused_metadata_20260514`):
+  solver-clean, sustained GPU, elapsed `13.5 s`, `H2D/D2H=0.023/0.156 MiB`,
+  row-rejected `71/62`, with
+  `hfbdiag.small_final_metadata_pair_bulk=0.093 MiB/37x`.
+- Final observables/components remain CPU-clean:
+  `overall_max_abs_diff_vs_cpu=1.000e-06`; `lambda_ala`, `lambda_alast`,
+  canonical sum, `Jx2_rho/kappa`, finite-range direct/exchange/total/pairing,
+  pairing energy, and total energy match CPU at recorded precision.
+- Accepted claim is synchronization shape only: metadata publication calls drop
+  from `68` to `37`, and audited transfer time drops from `0.018627 s` to
+  `0.013679 s`. Total D2H bytes do not improve in this smoke because the
+  candidate takes `37` metadata passes versus `34` in the control.
+
+Conclusion: HFB-484 is accepted as narrow source-level synchronization/latency
+progress, not as D2H-byte progress, robust wall-time speedup, strict-row repair,
+or publication promotion. The varying final metadata pass count is now the
+local performance/correctness object to classify before claiming further byte
+or timing wins on this path.
+
+## Previous Increment
+
 HFB-483 revisits the small no-Coulomb final no-mixing D2D hypothesis only after
 the HFB-476/HFB-477/HFB-480/HFB-481/HFB-482 final reporting chain is active.
 This is deliberately a new default-off guard,

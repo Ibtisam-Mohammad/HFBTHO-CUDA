@@ -2976,6 +2976,8 @@ Contains
 	                                           hfb480_small_nocoul_final_metadata_is_enabled, &
 	                                           hfb481_small_nocoul_bulk_metadata_is_enabled, &
 	                                           hfb482_small_nocoul_bulk_final_packet_is_enabled, &
+	                                           hfb483_small_nocoul_final_brin_d2d_is_enabled, &
+	                                           hfb484_small_nocoul_fused_metadata_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -3176,12 +3178,13 @@ Contains
 	                             qp_tuple_pn(:), qp_tuple_eval(:), qp_tuple_er(:), qp_tuple_dr(:), qp_tuple_uk(:), qp_tuple_sums(:), &
 		                             qp_lambda_history_sums(:), &
 			                             small_final_metadata_pn(:), small_final_metadata_eval(:), small_final_packet_bulk(:), &
+			                             small_final_metadata_pair(:), &
 		                             thermal_contrib_trace(:), thermal_rkak_ft_snapshot(:), block_qp_norm_v_persist(:), block_qp_norm_u_persist(:), &
 	                             block_qp_norm_v_host(:), block_qp_norm_u_host(:), block_hfbqp_dev_ph(:), block_hfbqp_dev_pair(:)
     Integer(C_Int), Allocatable :: qp_mirror_kpwi(:), qp_mirror_kqp(:)
     Type(C_PTR) :: d_RVqp_shadow, d_RUqp_shadow, d_Kpwi_shadow, d_Kqp_shadow, d_fT_shadow, d_RVqp_active, d_RUqp_active, &
 	                   d_qp_pn_active, d_qp_eval_active, d_qp_tuple_er_active, d_qp_tuple_dr_active, &
-	                   d_small_final_packet_bulk
+	                   d_small_final_packet_bulk, d_small_final_metadata_pair
     Real(pr), External :: DLAMCH
 
     If(debug_solver >= 1) Call get_CPU_time('hfbdiag',0)
@@ -4000,6 +4003,7 @@ Contains
 	       small_final_canonical_packet_diag_offset = 0
 	       If(Allocated(small_final_metadata_pn)) Deallocate(small_final_metadata_pn)
 	       If(Allocated(small_final_metadata_eval)) Deallocate(small_final_metadata_eval)
+	       If(Allocated(small_final_metadata_pair)) Deallocate(small_final_metadata_pair)
 	       If(Allocated(small_final_packet_bulk)) Deallocate(small_final_packet_bulk)
 	       If(C_Associated(d_small_final_packet_bulk)) Then
 	          Call gpu_free(d_small_final_packet_bulk)
@@ -5810,16 +5814,51 @@ Contains
 	          small_final_canonical_bulk_metadata_count = qpmeta_diag_offset
 	          Allocate(small_final_metadata_pn(small_final_canonical_bulk_metadata_count), &
 	               small_final_metadata_eval(small_final_canonical_bulk_metadata_count))
-	          Call gpu_transfer_audit_begin(audit_t0)
-	          Call gpu_get_matrix_d2h(Int(small_final_canonical_bulk_metadata_count, C_Int), 1_C_Int, &
-	               d_qp_pn_active, small_final_metadata_pn)
-	          Call gpu_transfer_audit_end('hfbdiag.small_final_metadata_pn_bulk', 'D2H', &
-	               Int(small_final_canonical_bulk_metadata_count, i8) * 8_i8, audit_t0)
-	          Call gpu_transfer_audit_begin(audit_t0)
-	          Call gpu_get_matrix_d2h(Int(small_final_canonical_bulk_metadata_count, C_Int), 1_C_Int, &
-	               d_qp_eval_active, small_final_metadata_eval)
-	          Call gpu_transfer_audit_end('hfbdiag.small_final_metadata_eval_bulk', 'D2H', &
-	               Int(small_final_canonical_bulk_metadata_count, i8) * 8_i8, audit_t0)
+	          If(hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
+	               hfb484_small_nocoul_fused_metadata_is_enabled()) Then
+	             Allocate(small_final_metadata_pair(2*small_final_canonical_bulk_metadata_count))
+	             d_small_final_metadata_pair = C_NULL_PTR
+	             Call gpu_allocate_matrices(Int(2*small_final_canonical_bulk_metadata_count, C_Int), 1_C_Int, &
+	                  d_small_final_metadata_pair)
+	             If(C_Associated(d_small_final_metadata_pair)) Then
+	                Call gpu_pack_small_final_metadata_pair(Int(small_final_canonical_bulk_metadata_count, C_Int), &
+	                     d_qp_pn_active, d_qp_eval_active, d_small_final_metadata_pair)
+	                Call gpu_transfer_audit_begin(audit_t0)
+	                Call gpu_get_matrix_d2h(Int(2*small_final_canonical_bulk_metadata_count, C_Int), 1_C_Int, &
+	                     d_small_final_metadata_pair, small_final_metadata_pair)
+	                Call gpu_transfer_audit_end('hfbdiag.small_final_metadata_pair_bulk', 'D2H', &
+	                     Int(2*small_final_canonical_bulk_metadata_count, i8) * 8_i8, audit_t0)
+	                small_final_metadata_pn(1:small_final_canonical_bulk_metadata_count) = &
+	                     small_final_metadata_pair(1:small_final_canonical_bulk_metadata_count)
+	                small_final_metadata_eval(1:small_final_canonical_bulk_metadata_count) = &
+	                     small_final_metadata_pair(small_final_canonical_bulk_metadata_count+1: &
+	                     2*small_final_canonical_bulk_metadata_count)
+	                Call gpu_free(d_small_final_metadata_pair)
+	                d_small_final_metadata_pair = C_NULL_PTR
+	             Else
+	                Call gpu_transfer_audit_begin(audit_t0)
+	                Call gpu_get_matrix_d2h(Int(small_final_canonical_bulk_metadata_count, C_Int), 1_C_Int, &
+	                     d_qp_pn_active, small_final_metadata_pn)
+	                Call gpu_transfer_audit_end('hfbdiag.small_final_metadata_pn_bulk', 'D2H', &
+	                     Int(small_final_canonical_bulk_metadata_count, i8) * 8_i8, audit_t0)
+	                Call gpu_transfer_audit_begin(audit_t0)
+	                Call gpu_get_matrix_d2h(Int(small_final_canonical_bulk_metadata_count, C_Int), 1_C_Int, &
+	                     d_qp_eval_active, small_final_metadata_eval)
+	                Call gpu_transfer_audit_end('hfbdiag.small_final_metadata_eval_bulk', 'D2H', &
+	                     Int(small_final_canonical_bulk_metadata_count, i8) * 8_i8, audit_t0)
+	             End If
+	          Else
+	             Call gpu_transfer_audit_begin(audit_t0)
+	             Call gpu_get_matrix_d2h(Int(small_final_canonical_bulk_metadata_count, C_Int), 1_C_Int, &
+	                  d_qp_pn_active, small_final_metadata_pn)
+	             Call gpu_transfer_audit_end('hfbdiag.small_final_metadata_pn_bulk', 'D2H', &
+	                  Int(small_final_canonical_bulk_metadata_count, i8) * 8_i8, audit_t0)
+	             Call gpu_transfer_audit_begin(audit_t0)
+	             Call gpu_get_matrix_d2h(Int(small_final_canonical_bulk_metadata_count, C_Int), 1_C_Int, &
+	                  d_qp_eval_active, small_final_metadata_eval)
+	             Call gpu_transfer_audit_end('hfbdiag.small_final_metadata_eval_bulk', 'D2H', &
+	                  Int(small_final_canonical_bulk_metadata_count, i8) * 8_i8, audit_t0)
+	          End If
 	          small_final_canonical_bulk_metadata_ready = .True.
 	       End If
 	       If(C_Associated(d_small_final_packet_bulk) .And. small_final_canonical_packet_diag_offset > 0) Then

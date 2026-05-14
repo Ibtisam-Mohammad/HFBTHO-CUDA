@@ -1157,6 +1157,25 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gpu_jx_cache_signature", reductions)
         self.assertIn("HFBTHO_HFB479_J_DEVICE_RKAK", policy)
 
+    def test_hfb484_small_final_metadata_fuses_pn_eval_copy(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        hfbdiag = (CODE / "hfbtho_gpu_hfbdiag.cu").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB484_SMALL_NOCOUL_FUSED_METADATA")
+        }
+        self.assertIn("HFBTHO_HFB484_SMALL_NOCOUL_FUSED_METADATA", utilities)
+        self.assertIn("hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &", solver)
+        self.assertIn("hfb484_small_nocoul_fused_metadata_is_enabled()", solver)
+        self.assertIn("'hfbdiag.small_final_metadata_pair_bulk'", solver)
+        self.assertIn("small_final_metadata_pair(1:small_final_canonical_bulk_metadata_count)", solver)
+        self.assertIn("gpu_pack_small_final_metadata_pair", bridge)
+        self.assertIn("cudaMemcpy(d_pair, d_pn", hfbdiag)
+        self.assertIn("cudaMemcpy(d_pair + count, d_eval", hfbdiag)
+        self.assertIn("validation-opt-in", policy_statuses)
+
 
 if __name__ == "__main__":
     unittest.main()

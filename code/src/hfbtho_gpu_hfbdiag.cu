@@ -1520,6 +1520,22 @@ double* gpu_hfbdiag_final_canonical_packet_cached_device() {
     return d_hfbdiag_qp_vu_cols_cached;
 }
 
+void gpu_pack_small_final_metadata_pair(
+    int count,
+    double* d_pn,
+    double* d_eval,
+    double* d_pair
+) {
+    if (count <= 0) return;
+    if (d_pn == nullptr || d_eval == nullptr || d_pair == nullptr) {
+        fprintf(stderr, "CUDA Error: small final metadata pair pack has null source/destination\n");
+        return;
+    }
+    const size_t bytes = (size_t)count * sizeof(double);
+    CHECK_CUDA(cudaMemcpy(d_pair, d_pn, bytes, cudaMemcpyDeviceToDevice));
+    CHECK_CUDA(cudaMemcpy(d_pair + count, d_eval, bytes, cudaMemcpyDeviceToDevice));
+}
+
 void gpu_copy_final_canonical_packet_cached_to_device(
     int packet_size,
     double* d_dst,

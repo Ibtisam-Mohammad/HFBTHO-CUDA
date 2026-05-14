@@ -620,6 +620,12 @@ Module HFBTHO_GPU
             Type(C_Ptr), Value :: d_eigenvectors, d_eigenvalues, d_meta
         End Subroutine gpu_pack_qp_metadata_from_block
 
+        Subroutine gpu_pack_small_final_metadata_pair(count, d_pn, d_eval, d_pair) Bind(C, Name="gpu_pack_small_final_metadata_pair")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: count
+            Type(C_Ptr), Value :: d_pn, d_eval, d_pair
+        End Subroutine gpu_pack_small_final_metadata_pair
+
         Subroutine gpu_compute_thermal_ft_from_metadata(kl, al_ref, al_curr, temper, d_pn_all, d_qp_eval_all, d_fT) &
              Bind(C, Name="gpu_compute_thermal_ft_from_metadata")
             Use Iso_C_Binding
