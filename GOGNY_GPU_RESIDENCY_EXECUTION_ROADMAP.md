@@ -1,17 +1,16 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 19:05 UTC
+Last updated: 2026-05-14 19:15 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-527 fixes GPU Broyden history initialization so `iter == 1`
-resets `df/dv` history like CPU `broyden_min`; this prevents stale Broyden
-history reuse in same-size multi-case or restart-like execution. HFB-526 shows
-the selected Cr50 D1S `icou=-4` CPU/GPU split is already present in the
-pre-Broyden residual/seed stream by iterations 35-38, while HFB-525 excluded
-previous-`brin` handoff and local-pack consumption. HFB-523 reduced the guarded
-`icou=-4` final-reporting transfer to `H2D/D2H=0.023/0.023 MiB`;
-HFB-521/HFB-520 made the small-D1S no-Coulomb preflight audit path resident and
-low-transfer. HFB-108 remains blocked because small-D1S strict rows are not yet
-CPU-promotable.
+Current state: HFB-528 exposes Broyden scalar and CPU-debug bridge transfers in
+the standard transfer accounting, so CPU-numerics fallback can no longer appear
+resident. HFB-527 fixes GPU Broyden history initialization so `iter == 1`
+resets `df/dv` history like CPU `broyden_min`. HFB-526 shows the selected Cr50
+D1S `icou=-4` CPU/GPU split is already present in the pre-Broyden residual/seed
+stream by iterations 35-38, while HFB-525 excluded previous-`brin` handoff and
+local-pack consumption. HFB-523 reduced the guarded `icou=-4` final-reporting
+transfer to `H2D/D2H=0.023/0.023 MiB`. HFB-108 remains blocked because
+small-D1S strict rows are not yet CPU-promotable.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -66,6 +65,33 @@ percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
 
+HFB-528 routes Broyden CPU-debug bridge transfers through the audited GPU copy
+wrapper and labels the default Broyden `si` scalar copy. This is a residency
+measurement fix: it does not reduce the copies, but it prevents hidden
+CPU-substitution paths from being misclassified as resident.
+
+- Build: GPU rebuild passed in `69.18 s`.
+- Governance checks: `git diff --check` passed; `tools/test_gogny_solver_env_policy.py`
+  passed `92` tests.
+- Normal guarded Cr50 D1S `icou=-4` audit
+  (`audit_runs/hfb528_cr50_icoum4_broyden_audit_gpu_20260514`): solver-clean,
+  final energy diff `0`, rows `42/45`, sustained GPU, `12.67 s` wall,
+  `H2D/D2H=0.023/0.023 MiB`, and visible `D2H broyden.si_max_value` with
+  `41` scalar copies.
+- Default-off CPU-numerics control
+  (`audit_runs/hfb528_cr50_icoum4_broyden_cpu_numerics_audit_gpu_20260514`):
+  solver-clean but not promotable (`49/45`, final energy diff `1e-6`), with
+  formerly hidden full-vector traffic now visible: `D2H
+  broyden.cpu_numerics.vout=1.956 MiB`, `D2H
+  broyden.cpu_numerics.vin=1.956 MiB`, and total
+  `H2D/D2H=3.934/3.934 MiB`.
+
+Conclusion: HFB-528 rejects CPU-numerics fallback as a residency shortcut and
+gives future performance audits an honest Broyden transfer ledger. The next
+strict-row work is still the device-owned Broyden arithmetic transaction.
+
+## Previous Increment
+
 HFB-527 makes the CUDA Broyden history owner match CPU initialization semantics:
 when the current Broyden iteration is `1`, the GPU path now frees and zeros the
 resident `df/dv` history, beta/work buffers, and history-source metadata before
@@ -88,7 +114,7 @@ to repair the single-run Cr50 near-floor row tail; HFB-526 still points the
 next strict-row repair at Broyden arithmetic/history parity and hidden transfer
 accounting.
 
-## Previous Increment
+## Earlier Increment
 
 HFB-526 adds `HFBTHO_HFB526_BROYDEN_SEED_UPDATE_TRACE=1` as default-off
 selected-point telemetry around the Broyden seed transaction. For the same

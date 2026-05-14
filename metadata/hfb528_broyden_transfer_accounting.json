@@ -1,0 +1,104 @@
+{
+  "id": "HFB-528",
+  "title": "Expose Broyden scalar and CPU-debug bridge transfers",
+  "date_utc": "2026-05-14T19:15:00Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "0adeb90",
+  "status": "residency_accounting_fix_not_promotion",
+  "problem": {
+    "summary": "Broyden CPU-debug bridge and selected scalar copies used raw cudaMemcpy calls, so transfer summaries could under-report CPU traffic.",
+    "physics_risk": "A CPU-numerics fallback can change the fixed-point trajectory and should never be mistaken for a resident publication path.",
+    "performance_risk": "Hidden full-vector D2H/H2D copies mask burst sources and make future speedup claims unreliable."
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Route gpu_broyden_update_cpu_numerics D2H/H2D copies through gpu_kernel_audited_memcpy with broyden.cpu_numerics labels."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Route the default Broyden si max-value scalar copy through gpu_kernel_audited_memcpy as broyden.si_max_value."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Route the optional CPU-norm bridge df/dv full-vector copies through audited broyden.cpu_norm labels."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Add source regression coverage requiring audited Broyden CPU-debug transfer labels and no raw cudaMemcpy in gpu_broyden_update_cpu_numerics."
+    }
+  ],
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      },
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "result": "passed",
+        "tests": 92
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_HFB528 wall=%e maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall_sec": 69.18,
+      "maxrss_kb": 566216,
+      "notes": "CUDA unused-variable warnings only"
+    },
+    "normal_guarded_gpu_audit": {
+      "case": "cr50_d1s_n08_icou_m4",
+      "output_root": "audit_runs/hfb528_cr50_icoum4_broyden_audit_gpu_20260514",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.1,
+      "wall_sec": 12.67,
+      "energy": -441.183151,
+      "energy_diff_vs_cpu": 0.0,
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.023,
+      "transfer_d2h_mib": 0.023,
+      "new_visible_transfer": {
+        "direction": "D2H",
+        "label": "broyden.si_max_value",
+        "count": 41,
+        "mib": 0.0,
+        "seconds": 0.001733
+      }
+    },
+    "cpu_numerics_control": {
+      "case": "cr50_d1s_n08_icou_m4",
+      "output_root": "audit_runs/hfb528_cr50_icoum4_broyden_cpu_numerics_audit_gpu_20260514",
+      "env": [
+        "HFBTHO_READ_WEL_DEVICE_BROYDEN_DEBUG_BRIDGE=1",
+        "HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS=1"
+      ],
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.3,
+      "wall_sec": 15.51,
+      "energy": -441.183150,
+      "energy_diff_vs_cpu": 9.99999997475e-7,
+      "rows": "49/45",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 3.934,
+      "transfer_d2h_mib": 3.934,
+      "top_transfer_labels": [
+        "D2H broyden.cpu_numerics.vout 48x 1.956 MiB",
+        "D2H broyden.cpu_numerics.vin 48x 1.956 MiB",
+        "H2D broyden.cpu_numerics.vout_residual 48x 1.956 MiB",
+        "H2D broyden.cpu_numerics.vin_post 47x 1.915 MiB"
+      ]
+    }
+  },
+  "interpretation": "The normal guarded path remains behavior-clean and low-transfer, but now reports the default Broyden si scalar D2H. The CPU-numerics bridge is clearly non-resident and remains a diagnostic/control only; it transfers full Broyden vectors and changes the near-floor trajectory.",
+  "next_actions": [
+    "Do not use CPU-numerics Broyden as a publication fallback.",
+    "Move or explicitly bound remaining Broyden beta/work/gamma host scalar and small-matrix transactions.",
+    "Use HFB-528 labels in future burst analyses to distinguish real resident runs from CPU-substitution controls."
+  ]
+}

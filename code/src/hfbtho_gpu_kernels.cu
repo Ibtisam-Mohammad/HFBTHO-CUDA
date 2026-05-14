@@ -5080,8 +5080,10 @@ static int gpu_broyden_update_cpu_numerics(
         fflush(stdout);
         goto cleanup;
     }
-    if (cudaMemcpy(h_vout, d_vout, n_bytes, cudaMemcpyDeviceToHost) != cudaSuccess ||
-        cudaMemcpy(h_vin, d_vin, n_bytes, cudaMemcpyDeviceToHost) != cudaSuccess) {
+    if (gpu_kernel_audited_memcpy(h_vout, d_vout, n_bytes, cudaMemcpyDeviceToHost,
+                                  "D2H", "broyden.cpu_numerics.vout") != cudaSuccess ||
+        gpu_kernel_audited_memcpy(h_vin, d_vin, n_bytes, cudaMemcpyDeviceToHost,
+                                  "D2H", "broyden.cpu_numerics.vin") != cudaSuccess) {
         printf("[READ_WEL_BROYDEN_CPU_NUMERICS] iter=%d requested=1 used=0 reason=device_to_host_copy_failed\n", iter);
         fflush(stdout);
         goto cleanup;
@@ -5106,8 +5108,10 @@ static int gpu_broyden_update_cpu_numerics(
     if (m <= 0) {
         for (int i = 0; i < n; ++i) h_vin[i] += alpha * h_vout[i];
         *bbroyden = 'L';
-        if (cudaMemcpy(d_vout, h_vout, n_bytes, cudaMemcpyHostToDevice) != cudaSuccess ||
-            cudaMemcpy(d_vin, h_vin, n_bytes, cudaMemcpyHostToDevice) != cudaSuccess) {
+        if (gpu_kernel_audited_memcpy(d_vout, h_vout, n_bytes, cudaMemcpyHostToDevice,
+                                      "H2D", "broyden.cpu_numerics.vout_residual") != cudaSuccess ||
+            gpu_kernel_audited_memcpy(d_vin, h_vin, n_bytes, cudaMemcpyHostToDevice,
+                                      "H2D", "broyden.cpu_numerics.vin_linear") != cudaSuccess) {
             printf("[READ_WEL_BROYDEN_CPU_NUMERICS] iter=%d requested=1 used=0 reason=host_to_device_copy_failed\n", iter);
             fflush(stdout);
             goto cleanup;
@@ -5122,8 +5126,10 @@ static int gpu_broyden_update_cpu_numerics(
     if (iter == 0) {
         for (int i = 0; i < n; ++i) h_vin[i] += alpha * h_vout[i];
         *bbroyden = 'L';
-        if (cudaMemcpy(d_vout, h_vout, n_bytes, cudaMemcpyHostToDevice) != cudaSuccess ||
-            cudaMemcpy(d_vin, h_vin, n_bytes, cudaMemcpyHostToDevice) != cudaSuccess) {
+        if (gpu_kernel_audited_memcpy(d_vout, h_vout, n_bytes, cudaMemcpyHostToDevice,
+                                      "H2D", "broyden.cpu_numerics.vout_residual") != cudaSuccess ||
+            gpu_kernel_audited_memcpy(d_vin, h_vin, n_bytes, cudaMemcpyHostToDevice,
+                                      "H2D", "broyden.cpu_numerics.vin_iter0") != cudaSuccess) {
             printf("[READ_WEL_BROYDEN_CPU_NUMERICS] iter=%d requested=1 used=0 reason=host_to_device_copy_failed\n", iter);
             fflush(stdout);
             goto cleanup;
@@ -5292,8 +5298,10 @@ static int gpu_broyden_update_cpu_numerics(
         read_wel_broyden_history_vector_host_gpu(iter, "cpu_numerics_post_update", "vin_post", h_vin, n);
     }
 
-    if (cudaMemcpy(d_vout, h_vout, n_bytes, cudaMemcpyHostToDevice) != cudaSuccess ||
-        cudaMemcpy(d_vin, h_vin, n_bytes, cudaMemcpyHostToDevice) != cudaSuccess) {
+    if (gpu_kernel_audited_memcpy(d_vout, h_vout, n_bytes, cudaMemcpyHostToDevice,
+                                  "H2D", "broyden.cpu_numerics.vout_residual") != cudaSuccess ||
+        gpu_kernel_audited_memcpy(d_vin, h_vin, n_bytes, cudaMemcpyHostToDevice,
+                                  "H2D", "broyden.cpu_numerics.vin_post") != cudaSuccess) {
         printf("[READ_WEL_BROYDEN_CPU_NUMERICS] iter=%d requested=1 used=0 reason=host_to_device_copy_failed\n", iter);
         fflush(stdout);
         goto cleanup;
@@ -5405,7 +5413,13 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     cstat = cublasIdamax(cublasH, n, d_vout, 1, &max_idx);
     if (cstat == CUBLAS_STATUS_SUCCESS && max_idx > 0 && max_idx <= n) {
         double max_val;
-        cudaMemcpy(&max_val, d_vout + max_idx - 1, sizeof(double), cudaMemcpyDeviceToHost);
+        cudaError_t max_copy = gpu_kernel_audited_memcpy(&max_val, d_vout + max_idx - 1,
+                                                         sizeof(double), cudaMemcpyDeviceToHost,
+                                                         "D2H", "broyden.si_max_value");
+        if (max_copy != cudaSuccess) {
+            *si = 0.0;
+            return;
+        }
         *si = fabs(max_val);
         hfb101_broyden_last_valid = 1;
         hfb101_broyden_last_iter = iter;
@@ -5630,8 +5644,12 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
             double* h_df_col = (double*)malloc((size_t)n * sizeof(double));
             double* h_dv_col = (double*)malloc((size_t)n * sizeof(double));
             if (h_df_col != NULL && h_dv_col != NULL) {
-                cudaError_t df_err = cudaMemcpy(h_df_col, d_df_col, (size_t)n * sizeof(double), cudaMemcpyDeviceToHost);
-                cudaError_t dv_err = cudaMemcpy(h_dv_col, d_dv_col, (size_t)n * sizeof(double), cudaMemcpyDeviceToHost);
+                cudaError_t df_err = gpu_kernel_audited_memcpy(h_df_col, d_df_col, (size_t)n * sizeof(double),
+                                                               cudaMemcpyDeviceToHost, "D2H",
+                                                               "broyden.cpu_norm.df");
+                cudaError_t dv_err = gpu_kernel_audited_memcpy(h_dv_col, d_dv_col, (size_t)n * sizeof(double),
+                                                               cudaMemcpyDeviceToHost, "D2H",
+                                                               "broyden.cpu_norm.dv");
                 if (df_err == cudaSuccess && dv_err == cudaSuccess) {
                     extern double dnrm2_(int*, double*, int*);
                     extern void dscal_(int*, double*, double*, int*);
@@ -5643,8 +5661,12 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                         normi_print = normi;
                         dscal_(&n_blas, &normi, h_df_col, &inc);
                         dscal_(&n_blas, &normi, h_dv_col, &inc);
-                        cudaError_t df_set = cudaMemcpy(d_df_col, h_df_col, (size_t)n * sizeof(double), cudaMemcpyHostToDevice);
-                        cudaError_t dv_set = cudaMemcpy(d_dv_col, h_dv_col, (size_t)n * sizeof(double), cudaMemcpyHostToDevice);
+                        cudaError_t df_set = gpu_kernel_audited_memcpy(d_df_col, h_df_col, (size_t)n * sizeof(double),
+                                                                       cudaMemcpyHostToDevice, "H2D",
+                                                                       "broyden.cpu_norm.df_scaled");
+                        cudaError_t dv_set = gpu_kernel_audited_memcpy(d_dv_col, h_dv_col, (size_t)n * sizeof(double),
+                                                                       cudaMemcpyHostToDevice, "H2D",
+                                                                       "broyden.cpu_norm.dv_scaled");
                         used_cpu_norm = (df_set == cudaSuccess && dv_set == cudaSuccess);
                     } else {
                         used_cpu_norm = 1;

@@ -506,6 +506,21 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("cudaMemset(d_dv_global, 0, (size_t)n * m * sizeof(double));", kernels)
         self.assertIn("free(h_broyden_history_source_iter); h_broyden_history_source_iter = NULL;", kernels)
 
+    def test_broyden_cpu_debug_bridges_use_audited_transfers(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn('"broyden.si_max_value"', kernels)
+        self.assertIn('"broyden.cpu_numerics.vout"', kernels)
+        self.assertIn('"broyden.cpu_numerics.vin"', kernels)
+        self.assertIn('"broyden.cpu_numerics.vin_post"', kernels)
+        self.assertIn('"broyden.cpu_norm.df"', kernels)
+        self.assertIn('"broyden.cpu_norm.dv"', kernels)
+        self.assertIn('"broyden.cpu_norm.df_scaled"', kernels)
+        self.assertIn('"broyden.cpu_norm.dv_scaled"', kernels)
+        cpu_numerics = kernels.split("static int gpu_broyden_update_cpu_numerics", 1)[1].split(
+            "void gpu_broyden_update", 1
+        )[0]
+        self.assertNotIn("cudaMemcpy(", cpu_numerics)
+
     def test_hfb513_qp_rkak_trace_is_audit_telemetry(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
