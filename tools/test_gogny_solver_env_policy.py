@@ -1227,6 +1227,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("ak(n12,m)=zero", solver)
         self.assertIn("validation-opt-in", policy_statuses)
 
+    def test_hfb490_small_final_packet_can_skip_host_rho_only_after_hfb488(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB490_SMALL_NOCOUL_NORHO_PACKET")
+        }
+        self.assertIn("HFBTHO_HFB490_SMALL_NOCOUL_NORHO_PACKET", utilities)
+        self.assertIn("hfb488_small_nocoul_noak_packet_is_enabled()", utilities)
+        self.assertIn("[HFB490_SMALL_NOCOUL_NORHO_PACKET_REJECTED]", utilities)
+        self.assertIn("hfb490_small_nocoul_norho_packet_is_enabled", solver)
+        self.assertIn("small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &", solver)
+        self.assertIn("If(small_final_canonical_packet_no_rho) final_canonical_packet_mode = 4", solver)
+        self.assertIn("small_final_canonical_packet_entry_size = 9*nd", solver)
+        self.assertIn("rk(n12,m)=zero", solver)
+        self.assertIn("hfbcan(n1,n2)=zero", solver)
+        self.assertIn("validation-opt-in", policy_statuses)
+
 
 if __name__ == "__main__":
     unittest.main()

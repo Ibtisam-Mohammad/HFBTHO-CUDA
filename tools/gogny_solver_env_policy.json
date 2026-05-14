@@ -200,6 +200,11 @@
       "note": "Default-off small-D1S no-Coulomb final-packet no-host-ak probe. It fail-closes unless HFB-479 device J is requested, composes after HFB-487 scalar metadata, and is publication evidence only when logs show no HFB479 fallback."
     },
     {
+      "pattern": "^HFBTHO_HFB490_SMALL_NOCOUL_NORHO_PACKET$",
+      "status": "validation-opt-in",
+      "note": "Default-off small-D1S no-Coulomb final-packet no-host-rho probe. It fail-closes unless the accepted HFB-488 no-host-ak/device-J/skip-iter-J chain is active, and is evidence only if final observables stay CPU-clean while host rk/ak are zeroed."
+    },
+    {
       "pattern": "^HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT$",
       "status": "validation-opt-in",
       "note": "Compound Coulomb-Gaussian icou=-4 validation control that enables the proven HFB-311 expect, HFB-312 field, and HFB-329 compact phase2 combination together; HFB-311 alone remains rejected-no-go."

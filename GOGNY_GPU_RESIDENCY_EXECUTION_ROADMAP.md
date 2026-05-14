@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 11:25 UTC
+Last updated: 2026-05-14 11:40 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak; HFB-480 narrows small final-canonical norm-improve QP-vector transfers to pn/eigenvalue metadata while keeping CPU canonical scalar reductions authoritative; HFB-481 bulk-publishes that metadata; HFB-482 bulk-publishes the compact final-canonical packet; HFB-483 removes final no-mixing `brout` D2H; HFB-484 fuses small final metadata D2H; HFB-485 caches the fused metadata device scratch buffer across `hfbdiag` invocations; HFB-486 caches the compact final packet device scratch buffer; HFB-487 keeps norm-improve scalar metadata and ALambda resident; HFB-488 drops host `ak` from guarded final packet publication when device-J is active; HFB-489 fail-closes that path unless iterative J reporting is skipped
+Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak; HFB-480 narrows small final-canonical norm-improve QP-vector transfers to pn/eigenvalue metadata while keeping CPU canonical scalar reductions authoritative; HFB-481 bulk-publishes that metadata; HFB-482 bulk-publishes the compact final-canonical packet; HFB-483 removes final no-mixing `brout` D2H; HFB-484 fuses small final metadata D2H; HFB-485 caches the fused metadata device scratch buffer across `hfbdiag` invocations; HFB-486 caches the compact final packet device scratch buffer; HFB-487 keeps norm-improve scalar metadata and ALambda resident; HFB-488 drops host `ak` from guarded final packet publication when device-J is active; HFB-489 fail-closes that path unless iterative J reporting is skipped; HFB-490 drops host `rho` from that guarded final packet and publishes only scalar/canonical metadata
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -57,6 +57,39 @@ percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
 
+HFB-490 composes after the HFB-488/HFB-489 guarded no-host-`ak` packet path
+and switches the small final bulk packet to existing report-only packet mode 4:
+only the nine scalar/canonical metadata vectors are copied back. The decode
+path deliberately zeros host `rk`, `ak`, and `hfbcan`, so the accepted final
+observable comparison proves this path is no longer using host density/kappa
+publication for final no-Coulomb reporting.
+
+- Same-build HFB-488/HFB-489 control
+  (`/tmp/hfb490_control_no_hfb490_20260514`): solver-clean, sustained GPU,
+  elapsed `16.6 s`, `H2D/D2H=0.023/0.043 MiB`, row-rejected `77/62`, with
+  `hfbdiag.small_final_packet_bulk=0.042 MiB/2x` and
+  `multipole.jx_from_rkak=1x`.
+- HFB-490 candidate (`/tmp/hfb490_norho_packet_20260514`): solver-clean,
+  sustained GPU, elapsed `8.6 s`, `H2D/D2H=0.023/0.023 MiB`, row-rejected
+  `43/62`, with `hfbdiag.small_final_packet_bulk=0.022 MiB/2x` and
+  `multipole.jx_from_rkak=1x`.
+- Negative guard check (`/tmp/hfb490_no_skip_reject_20260514`): requesting
+  HFB-488/HFB-490 without `HFBTHO_EXPECT_SKIP_ITER_J=1` rejects the prerequisite
+  HFB-488 no-host-`ak` path and shows the avoided pattern:
+  `multipole.jx_from_rkak=56x`, `0.084475 s`, total D2H `0.066 MiB`.
+- Final observables/components remain CPU-clean:
+  `overall_max_abs_diff_vs_cpu=1.000e-06`; `lambda_ala`, `lambda_alast`,
+  `Jx2_rho/kappa`, finite-range direct/exchange/total/pairing, pairing energy,
+  and total energy match CPU at recorded precision.
+
+Conclusion: HFB-490 is accepted as narrow default-off final-reporting transfer
+residency progress. It is not strict-row repair, not HFB-108 publication
+evidence, and not a broad speedup claim because the row-tail convergence path is
+still the blocker. The next high-value work is fixed-point/source-authority
+repair, not further final-report trimming.
+
+## Previous Increment
+
 HFB-489 hardens the HFB-488 no-host-`ak` packet path so it cannot silently
 reintroduce per-iteration device-J scalar D2H. The HFB-488 helper now rejects
 requests unless both `HFBTHO_HFB479_J_DEVICE_RKAK=1` and
@@ -89,7 +122,7 @@ Conclusion: HFB-489 is accepted as guard hardening plus real final/reporting
 transfer cleanup. It removes an easy-to-miss performance trap in the HFB-488
 composition. It is not strict-row repair and not HFB-108 publication evidence.
 
-## Previous Increment
+## Earlier Increment
 
 HFB-488 removes the host-`ak` half of the guarded small-D1S final packet
 publication. The packet switches from mode 7 (`rho + ak + 9 metadata vectors`)

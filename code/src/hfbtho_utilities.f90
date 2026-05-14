@@ -334,6 +334,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb487_small_nocoul_scalar_metadata_enabled = .False.
   Logical, Save :: hfb488_small_nocoul_noak_packet_initialized = .False.
   Logical, Save :: hfb488_small_nocoul_noak_packet_enabled = .False.
+  Logical, Save :: hfb490_small_nocoul_norho_packet_initialized = .False.
+  Logical, Save :: hfb490_small_nocoul_norho_packet_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_initialized = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_ro_mirror_initialized = .False.
@@ -3228,6 +3230,45 @@ Contains
     Call init_hfb488_small_nocoul_noak_packet()
     hfb488_small_nocoul_noak_packet_is_enabled = hfb488_small_nocoul_noak_packet_enabled
   End Function hfb488_small_nocoul_noak_packet_is_enabled
+  !=======================================================================
+  !> Initialize HFB-490 small-D1S final packet without host-rho publication
+  !=======================================================================
+  Subroutine init_hfb490_small_nocoul_norho_packet()
+    Character(Len=32) :: value
+    Integer :: env_length, env_status
+    Logical :: requested, noak_ready
+
+    If(hfb490_small_nocoul_norho_packet_initialized) Return
+    value = ''
+    env_length = 0
+    env_status = 0
+    requested = .False.
+    noak_ready = .False.
+
+    hfb490_small_nocoul_norho_packet_enabled = .False.
+    Call Get_Environment_Variable('HFBTHO_HFB490_SMALL_NOCOUL_NORHO_PACKET', &
+         value, Length=env_length, Status=env_status)
+    requested = env_status == 0 .And. env_length > 0
+    If(requested) noak_ready = hfb488_small_nocoul_noak_packet_is_enabled()
+
+    If(requested .And. noak_ready) Then
+       hfb490_small_nocoul_norho_packet_enabled = .True.
+    Else If(requested) Then
+       Write(*,'(a)') '[HFB490_SMALL_NOCOUL_NORHO_PACKET_REJECTED] ' // &
+            'HFBTHO_HFB490_SMALL_NOCOUL_NORHO_PACKET was requested but is ignored.'
+       Write(*,'(a)') '[HFB490_SMALL_NOCOUL_NORHO_PACKET_REJECTED] ' // &
+            'Enable the accepted HFB-488 no-host-ak packet chain first; otherwise host rho/ak may still be physics-owned.'
+       Call Flush(6)
+    End If
+    hfb490_small_nocoul_norho_packet_initialized = .True.
+  End Subroutine init_hfb490_small_nocoul_norho_packet
+  !=======================================================================
+  !> True only for the small-D1S no-host-rho final packet validation path
+  !=======================================================================
+  Logical Function hfb490_small_nocoul_norho_packet_is_enabled()
+    Call init_hfb490_small_nocoul_norho_packet()
+    hfb490_small_nocoul_norho_packet_is_enabled = hfb490_small_nocoul_norho_packet_enabled
+  End Function hfb490_small_nocoul_norho_packet_is_enabled
   !=======================================================================
   !> Initialize promoted small-D1S icou=2 scalar expect takeover
   !=======================================================================

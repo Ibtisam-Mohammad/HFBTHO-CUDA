@@ -1,0 +1,141 @@
+{
+  "id": "HFB-490",
+  "date_utc": "2026-05-14",
+  "title": "Small-D1S no-Coulomb final packet without host-rho publication",
+  "classification": "default-off final-reporting transfer/residency progress; not publication promotion",
+  "scope": {
+    "force": "D1S",
+    "case": "Cr50 n00=8 no-Coulomb",
+    "physics_envelope": "even-even, zero-temperature, unconstrained, nonblocking, no projection, no WEL/restart",
+    "guard": "HFBTHO_HFB490_SMALL_NOCOUL_NORHO_PACKET=1",
+    "required_chain": [
+      "HFBTHO_EXPECT_SKIP_ITER_J=1",
+      "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+      "HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR=1",
+      "HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE=1",
+      "HFBTHO_HFB476_SMALL_NOCOUL_FINAL_EXPECT=1",
+      "HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET=1",
+      "HFBTHO_HFB478_J_FROM_RKAK=1",
+      "HFBTHO_HFB479_J_DEVICE_RKAK=1",
+      "HFBTHO_HFB480_SMALL_NOCOUL_FINAL_METADATA=1",
+      "HFBTHO_HFB481_SMALL_NOCOUL_BULK_METADATA=1",
+      "HFBTHO_HFB482_SMALL_NOCOUL_BULK_FINAL_PACKET=1",
+      "HFBTHO_HFB483_SMALL_NOCOUL_FINAL_BRIN_D2D=1",
+      "HFBTHO_HFB484_SMALL_NOCOUL_FUSED_METADATA=1",
+      "HFBTHO_HFB487_SMALL_NOCOUL_SCALAR_METADATA=1",
+      "HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET=1"
+    ]
+  },
+  "implementation": {
+    "summary": "HFB-490 composes after the HFB-488 no-host-ak packet guard and switches the small final bulk packet to existing report-only packet mode 4, which publishes only nine scalar/canonical metadata vectors. The decode path deliberately zeroes host rk, ak, and hfbcan for the block, so clean final observables require the guarded device-owned final expectation/J path rather than host density/kappa publication.",
+    "files": [
+      "code/src/hfbtho_solver.f90",
+      "code/src/hfbtho_utilities.f90",
+      "tools/gogny_solver_env_policy.json",
+      "tools/test_gogny_solver_env_policy.py"
+    ]
+  },
+  "fresh_cpu_reference": {
+    "run": "/tmp/hfb485_cpu_ref_20260514/cpu-gogny/cr50_d1s_n08_nocoul",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 6.1,
+    "energy": -542.724908,
+    "rows": 62
+  },
+  "same_build_control": {
+    "run": "/tmp/hfb490_control_no_hfb490_20260514/gpu-audit/cr50_d1s_n08_nocoul",
+    "enabled_chain": "HFB-471/472/473/476/477/478/479/480/481/482/483/484/487/488 plus HFBTHO_EXPECT_SKIP_ITER_J=1",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 16.6,
+    "energy": -542.724908,
+    "rows": "77/62",
+    "row_compare_status": "rejected",
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 96.8,
+    "gpu_active10_pct": 93.5,
+    "gpu_mean_util_pct": 74.5,
+    "gpu_max_mem_mib": 2754,
+    "h2d_mib": 0.023,
+    "d2h_mib": 0.043,
+    "transfer_time_sec": 0.014667,
+    "final_packet_publication": "D2H:hfbdiag.small_final_packet_bulk:0.042 MiB/2x",
+    "device_j_publication": "D2H:multipole.jx_from_rkak:1x"
+  },
+  "accepted_candidate": {
+    "run": "/tmp/hfb490_norho_packet_20260514/gpu-audit/cr50_d1s_n08_nocoul",
+    "enabled_chain": "HFB-471/472/473/476/477/478/479/480/481/482/483/484/487/488/490 plus HFBTHO_EXPECT_SKIP_ITER_J=1",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 8.6,
+    "energy": -542.724909,
+    "rows": "43/62",
+    "row_compare_status": "rejected",
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 87.5,
+    "gpu_mean_util_pct": 68.1,
+    "gpu_max_mem_mib": 2754,
+    "h2d_mib": 0.023,
+    "d2h_mib": 0.023,
+    "transfer_time_sec": 0.014765,
+    "final_packet_publication": "D2H:hfbdiag.small_final_packet_bulk:0.022 MiB/2x",
+    "device_j_publication": "D2H:multipole.jx_from_rkak:1x"
+  },
+  "negative_guard_check": {
+    "run": "/tmp/hfb490_no_skip_reject_20260514/gpu-audit/cr50_d1s_n08_nocoul",
+    "requested": "HFB-488 and HFB-490 requested without HFBTHO_EXPECT_SKIP_ITER_J",
+    "result": "HFB-488 rejects the prerequisite no-host-ak packet path, so HFB-490 cannot take over host-rho publication",
+    "marker": "[HFB488_SMALL_NOCOUL_NOAK_PACKET_REJECTED]",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 11.3,
+    "rows": "56/62",
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.023,
+    "d2h_mib": 0.066,
+    "transfer_time_sec": 0.097653,
+    "reintroduced_iterative_j": "D2H:multipole.jx_from_rkak:56x, 0.084475 s",
+    "final_packet_publication": "D2H:hfbdiag.small_final_packet_bulk:0.062 MiB/2x"
+  },
+  "observable_compare": {
+    "tool": "python3 tools/compare_thoout_observables.py --run cpu=/tmp/hfb485_cpu_ref_20260514/cpu-gogny/cr50_d1s_n08_nocoul/thoout.dat --run control=/tmp/hfb490_control_no_hfb490_20260514/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat --run hfb490=/tmp/hfb490_norho_packet_20260514/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 1.0e-6,
+    "lambda_ala": "clean",
+    "lambda_alast": "clean",
+    "jx2_rho_kappa": "clean",
+    "finite_range_components": "clean",
+    "pairing_energy": "clean",
+    "total_energy": "clean"
+  },
+  "row_compare": {
+    "tool": "python3 tools/compare_hfbtho_iteration_rows.py --run cpu=/tmp/hfb485_cpu_ref_20260514/cpu-gogny/cr50_d1s_n08_nocoul/thoout.dat --run control=/tmp/hfb490_control_no_hfb490_20260514/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat --run hfb490=/tmp/hfb490_norho_packet_20260514/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat",
+    "json": "/tmp/hfb490_row_compare_20260514.json",
+    "control_rows": "77/62",
+    "candidate_rows": "43/62",
+    "matching_prefix_rows": 38,
+    "status": "strict rows still rejected"
+  },
+  "marker_scan": {
+    "command": "rg -n \"HFB479_J_DEVICE_RKAK_FALLBACK|HFB488_SMALL_NOCOUL_NOAK_PACKET_REJECTED|HFB490_SMALL_NOCOUL_NORHO_PACKET_REJECTED|CUDA Error|CUSOLVER Error|NaN|STOP|fatal|illegal\" /tmp/hfb490_control_no_hfb490_20260514/gpu-audit/cr50_d1s_n08_nocoul /tmp/hfb490_norho_packet_20260514/gpu-audit/cr50_d1s_n08_nocoul",
+    "result": "no matches for control or accepted candidate"
+  },
+  "validation": [
+    "make -C code/src gpu",
+    "python3 tools/test_gogny_solver_env_policy.py",
+    "python3 tools/gpu_serial_run.py --name hfb490_control_no_hfb490_20260514 -- python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root /tmp/hfb490_control_no_hfb490_20260514 with the HFB-471/472/473/476/477/478/479/480/481/482/483/484/487/488 chain and HFBTHO_EXPECT_SKIP_ITER_J=1",
+    "python3 tools/gpu_serial_run.py --name hfb490_norho_packet_20260514 -- python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root /tmp/hfb490_norho_packet_20260514 with the HFB-471/472/473/476/477/478/479/480/481/482/483/484/487/488/490 chain and HFBTHO_EXPECT_SKIP_ITER_J=1",
+    "python3 tools/gpu_serial_run.py --name hfb490_no_skip_reject_20260514 -- python3 tools/gogny_truth_set.py run --case cr50_d1s_n08_nocoul --mode gpu-audit --output-root /tmp/hfb490_no_skip_reject_20260514 with HFB-488/HFB-490 requested but HFBTHO_EXPECT_SKIP_ITER_J omitted",
+    "python3 tools/compare_thoout_observables.py for CPU, HFB-490 control, and HFB-490 candidate",
+    "python3 tools/compare_hfbtho_iteration_rows.py for CPU, HFB-490 control, and HFB-490 candidate"
+  ],
+  "accepted_claims": [
+    "HFB-490 removes final host-rho packet publication under the guarded small-D1S no-Coulomb final-reporting path.",
+    "The small final packet D2H drops from 0.042 MiB to 0.022 MiB, and total D2H drops from 0.043 MiB to 0.023 MiB against the same-build HFB-488/489 control.",
+    "Final CPU-observable agreement is preserved for lambdas, Jx2, finite-range components, pairing, and total energy at recorded precision while host rk/ak/hfbcan are zeroed in the decode proof path."
+  ],
+  "non_claims": [
+    "Does not repair strict row-tail behavior; row comparison remains rejected.",
+    "Does not promote small D1S no-Coulomb or HFB-108.",
+    "Does not cover Coulomb, finite-temperature, blocking, WEL/restart, constraints, projection, fission, or non-D1S force families.",
+    "Does not prove broad wall-time speedup because elapsed time is dominated by known row-tail sensitivity."
+  ],
+  "next_step": "Return to fixed-point row-tail/source-authority repair; final-reporting transfer payload is now mostly scalar metadata and is no longer the dominant publication blocker."
+}

@@ -2980,6 +2980,7 @@ Contains
 	                                           hfb484_small_nocoul_fused_metadata_is_enabled, &
 	                                           hfb487_small_nocoul_scalar_metadata_is_enabled, &
 	                                           hfb488_small_nocoul_noak_packet_is_enabled, &
+	                                           hfb490_small_nocoul_norho_packet_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -3072,6 +3073,7 @@ Contains
 			                       small_final_canonical_bulk_metadata, small_final_canonical_bulk_metadata_ready, &
 			                       small_final_canonical_packet_bulk, small_final_canonical_packet_bulk_ready, &
 			                       small_final_canonical_packet_no_ak, &
+			                       small_final_canonical_packet_no_rho, &
 			                       small_final_canonical_packet_chain, small_final_canonical_compact_ak_packet_chain, &
 		                       large_final_canonical_packet_block, &
 	                       large_final_canonical_vanishing_packet_block, &
@@ -3287,6 +3289,7 @@ Contains
 		    small_final_canonical_packet_bulk = .False.
 		    small_final_canonical_packet_bulk_ready = .False.
 		    small_final_canonical_packet_no_ak = .False.
+		    small_final_canonical_packet_no_rho = .False.
 		    small_final_canonical_packet_bulk_size = 0
 		    small_final_canonical_packet_diag_offset = 0
 		    small_final_canonical_packet_chain = .False.
@@ -4006,6 +4009,7 @@ Contains
 	       small_final_canonical_bulk_metadata_count = 0
 	       small_final_canonical_packet_bulk_ready = .False.
 	       small_final_canonical_packet_no_ak = .False.
+	       small_final_canonical_packet_no_rho = .False.
 	       small_final_canonical_packet_bulk_size = 0
 	       small_final_canonical_packet_diag_offset = 0
 	       If(Allocated(small_final_metadata_pn)) Deallocate(small_final_metadata_pn)
@@ -4087,11 +4091,15 @@ Contains
 	            hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 	            hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 	            hfb484_small_nocoul_fused_metadata_is_enabled()
+	       small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
+	            hfb490_small_nocoul_norho_packet_is_enabled()
 	       If(small_final_canonical_packet_bulk) Then
 	          Do ib=1,nb
 	             nd=id(ib)
 	             If(nd >= 3) Then
-	                If(small_final_canonical_packet_no_ak) Then
+	                If(small_final_canonical_packet_no_rho) Then
+	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + 9*nd
+	                Else If(small_final_canonical_packet_no_ak) Then
 	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + &
 	                        nd*(nd+1)/2 + 9*nd
 	                Else
@@ -4558,6 +4566,8 @@ Contains
 		                  hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 		                  hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 		                  hfb484_small_nocoul_fused_metadata_is_enabled()
+		             small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
+		                  hfb490_small_nocoul_norho_packet_is_enabled()
 		             large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
 		                  small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain
 		             large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
@@ -4872,9 +4882,12 @@ Contains
 		                   If(small_final_canonical_compact_ak_packet_chain .And. &
 		                        (.Not. large_final_canonical_vanishing_packet_block)) final_canonical_packet_mode = 7
 		                   If(small_final_canonical_packet_no_ak) final_canonical_packet_mode = 3
+		                   If(small_final_canonical_packet_no_rho) final_canonical_packet_mode = 4
 		                   If(small_final_canonical_packet_bulk) Then
 		                      small_final_canonical_packet_block_offset = small_final_canonical_packet_diag_offset
-		                      If(small_final_canonical_packet_no_ak) Then
+		                      If(small_final_canonical_packet_no_rho) Then
+		                         small_final_canonical_packet_entry_size = 9*nd
+		                      Else If(small_final_canonical_packet_no_ak) Then
 		                         small_final_canonical_packet_entry_size = nd*(nd+1)/2 + 9*nd
 		                      Else
 		                         small_final_canonical_packet_entry_size = nd*(nd+10)
@@ -6010,6 +6023,8 @@ Contains
 		               hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 		               hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 		               hfb484_small_nocoul_fused_metadata_is_enabled()
+		          small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
+		               hfb490_small_nocoul_norho_packet_is_enabled()
 		          large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
 		               small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain
 		          large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
@@ -6055,7 +6070,9 @@ Contains
 	          End If
 	          If(small_final_canonical_packet_bulk) Then
 	             small_final_canonical_packet_block_offset = small_final_canonical_packet_diag_offset
-	             If(small_final_canonical_packet_no_ak) Then
+	             If(small_final_canonical_packet_no_rho) Then
+	                small_final_canonical_packet_entry_size = 9*nd
+	             Else If(small_final_canonical_packet_no_ak) Then
 	                small_final_canonical_packet_entry_size = nd*(nd+1)/2 + 9*nd
 	             Else
 	                small_final_canonical_packet_entry_size = nd*(nd+10)
@@ -6065,30 +6082,44 @@ Contains
 	                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
 	                allevvk(ib)%arr(1:nhfb) = zero
 	                small_final_canonical_packet_rho_size = nd*(nd+1)/2
-	                small_final_canonical_packet_idx = small_final_canonical_packet_block_offset
-	                Do n1=1,nd
-	                   Do n2=1,n1
-	                      small_final_canonical_packet_idx = small_final_canonical_packet_idx + 1
-	                      s1 = small_final_packet_bulk(small_final_canonical_packet_idx)
-	                      n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
-	                      allhfb(ib)%arr(n1,n2)=s1; allhfb(ib)%arr(n2,n1)=s1
-	                      rk(n12,m)=s1; rk(n21,m)=s1
-	                      hfbcan(n1,n2)=s1; hfbcan(n2,n1)=s1
-	                   End Do
-	                End Do
-	                If(small_final_canonical_packet_no_ak) Then
+	                If(small_final_canonical_packet_no_rho) Then
 	                   Do n1=1,nd
 	                      Do n2=1,n1
 	                         n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
+	                         rk(n12,m)=zero
+	                         rk(n21,m)=zero
 	                         ak(n12,m)=zero
 	                         ak(n21,m)=zero
+	                         hfbcan(n1,n2)=zero
+	                         hfbcan(n2,n1)=zero
 	                      End Do
 	                   End Do
-	                   small_final_canonical_packet_meta_offset = small_final_canonical_packet_block_offset + &
-	                        small_final_canonical_packet_rho_size
+	                   small_final_canonical_packet_meta_offset = small_final_canonical_packet_block_offset
 	                Else
-	                   small_final_canonical_packet_idx = small_final_canonical_packet_block_offset + &
-	                        small_final_canonical_packet_rho_size
+	                   small_final_canonical_packet_idx = small_final_canonical_packet_block_offset
+	                   Do n1=1,nd
+	                      Do n2=1,n1
+	                         small_final_canonical_packet_idx = small_final_canonical_packet_idx + 1
+	                         s1 = small_final_packet_bulk(small_final_canonical_packet_idx)
+	                         n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
+	                         allhfb(ib)%arr(n1,n2)=s1; allhfb(ib)%arr(n2,n1)=s1
+	                         rk(n12,m)=s1; rk(n21,m)=s1
+	                         hfbcan(n1,n2)=s1; hfbcan(n2,n1)=s1
+	                      End Do
+	                   End Do
+	                   If(small_final_canonical_packet_no_ak) Then
+	                      Do n1=1,nd
+	                         Do n2=1,n1
+	                            n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
+	                            ak(n12,m)=zero
+	                            ak(n21,m)=zero
+	                         End Do
+	                      End Do
+	                      small_final_canonical_packet_meta_offset = small_final_canonical_packet_block_offset + &
+	                           small_final_canonical_packet_rho_size
+	                   Else
+	                      small_final_canonical_packet_idx = small_final_canonical_packet_block_offset + &
+	                           small_final_canonical_packet_rho_size
 	                   Do n1=1,nd
 	                      Do n2=1,n1
 	                         small_final_canonical_packet_idx = small_final_canonical_packet_idx + 1
@@ -6099,6 +6130,7 @@ Contains
 	                   End Do
 	                   small_final_canonical_packet_meta_offset = small_final_canonical_packet_block_offset + &
 	                        2*small_final_canonical_packet_rho_size
+	                   End If
 	                End If
 	                allhfb(ib)%arr(1:nd,nd+1) = &
 	                     small_final_packet_bulk(small_final_canonical_packet_meta_offset+1:small_final_canonical_packet_meta_offset+nd)
