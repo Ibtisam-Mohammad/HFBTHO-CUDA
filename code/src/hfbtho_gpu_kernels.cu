@@ -6544,6 +6544,35 @@ __global__ void k_trace_rkak_contrib(
     d_trace[summary + 9] = block_s2_delta;
 }
 
+__global__ void k_project_canonical_ekdk_from_brin(
+    int nd, int ibro_start, int nhhph, int nhhpp,
+    const double* d_brin, const double* d_hfbcan, double* d_ekdk)
+{
+    int k = blockIdx.x * blockDim.x + threadIdx.x;
+    if (k >= nd) return;
+
+    double ek = 0.0;
+    double dk = 0.0;
+    for (int n2 = 0; n2 < nd; ++n2) {
+        double h2 = 0.0;
+        double d2 = 0.0;
+        for (int n1 = 0; n1 < nd; ++n1) {
+            int hi = n1 > n2 ? n1 : n2;
+            int lo = n1 > n2 ? n2 : n1;
+            int packed = hi * (hi + 1) / 2 + lo;
+            double c = d_hfbcan[n1 + k * nd];
+            h2 += c * d_brin[nhhph + ibro_start + packed];
+            d2 += c * d_brin[nhhpp + ibro_start + packed];
+        }
+        double c2 = d_hfbcan[n2 + k * nd];
+        ek += h2 * c2;
+        dk += d2 * c2;
+    }
+
+    d_ekdk[k] = ek;
+    d_ekdk[nd + k] = dk;
+}
+
 
 void gpu_launch_densit(
     int nghl, int nb, int n_states,
@@ -6736,6 +6765,18 @@ void gpu_trace_rkak_contrib(
         d_RVqp, d_RUqp, d_Kpwi, d_Kqp, d_fT, d_trace);
     CHECK_CUDA(cudaGetLastError());
     CHECK_CUDA(cudaDeviceSynchronize());
+}
+
+void gpu_project_canonical_ekdk_from_brin(
+    int nd, int ibro_start, int nhhph, int nhhpp,
+    double* d_brin, double* d_hfbcan, double* d_ekdk)
+{
+    if (nd <= 0) return;
+    int threads = 128;
+    int blocks = (nd + threads - 1) / threads;
+    k_project_canonical_ekdk_from_brin<<<blocks, threads>>>(
+        nd, ibro_start, nhhph, nhhpp, d_brin, d_hfbcan, d_ekdk);
+    CHECK_CUDA(cudaGetLastError());
 }
 } // extern C
 

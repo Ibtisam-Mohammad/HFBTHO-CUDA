@@ -104,6 +104,13 @@ Module HFBTHO_GPU
             Real(C_Double), Intent(Out) :: h_snapshot(*)
         End Subroutine gpu_broyden_feedback_snapshot_d2h
 
+        Subroutine gpu_project_canonical_ekdk_from_brin_c(nd, ibro_start, nhhph, nhhpp, d_brin, d_hfbcan, d_ekdk) &
+             Bind(C, Name="gpu_project_canonical_ekdk_from_brin")
+            Use Iso_C_Binding
+            Integer(C_Int), Value :: nd, ibro_start, nhhph, nhhpp
+            Type(C_Ptr), Value :: d_brin, d_hfbcan, d_ekdk
+        End Subroutine gpu_project_canonical_ekdk_from_brin_c
+
         Subroutine gpu_debug_last_error(clear_error, ierr) Bind(C, Name="gpu_debug_last_error")
             Use Iso_C_Binding
             Integer(C_Int), Value :: clear_error
@@ -882,6 +889,71 @@ Module HFBTHO_GPU
     End Interface
 
 Contains
+
+    Subroutine gpu_canonical_project_ekdk_from_brin(nd, ibro_start, nhhph, nhhpp, d_brin, h_hfbcan, ld_hfbcan, h_ek, h_dk)
+      Use HFBTHO_utilities, Only : i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
+      Implicit None
+      Integer, Intent(In) :: nd, ibro_start, nhhph, nhhpp, ld_hfbcan
+      Type(C_Ptr), Intent(In) :: d_brin
+      Real(8), Intent(In) :: h_hfbcan(ld_hfbcan, *)
+      Real(8), Intent(Out) :: h_ek(nd), h_dk(nd)
+
+      Type(C_Ptr), Save :: d_hfbcan = C_NULL_PTR, d_ekdk = C_NULL_PTR
+      Integer, Save :: hfbcan_capacity = 0, ekdk_capacity = 0
+      Real(C_Double), Allocatable, Save :: h_hfbcan_flat(:), h_ekdk(:)
+      Integer :: audit_t0, i, k, hfbcan_size, ekdk_size
+
+      If(nd <= 0) Return
+
+      hfbcan_size = nd*nd
+      ekdk_size = 2*nd
+
+      If(C_Associated(d_hfbcan) .And. hfbcan_capacity < hfbcan_size) Then
+         Call gpu_free(d_hfbcan)
+         d_hfbcan = C_NULL_PTR
+         hfbcan_capacity = 0
+      End If
+      If(.Not. C_Associated(d_hfbcan)) Then
+         Call gpu_allocate_matrices(Int(hfbcan_size, C_Int), 1_C_Int, d_hfbcan)
+         hfbcan_capacity = hfbcan_size
+      End If
+      If(C_Associated(d_ekdk) .And. ekdk_capacity < ekdk_size) Then
+         Call gpu_free(d_ekdk)
+         d_ekdk = C_NULL_PTR
+         ekdk_capacity = 0
+      End If
+      If(.Not. C_Associated(d_ekdk)) Then
+         Call gpu_allocate_matrices(Int(ekdk_size, C_Int), 1_C_Int, d_ekdk)
+         ekdk_capacity = ekdk_size
+      End If
+
+      If(Allocated(h_hfbcan_flat)) Then
+         If(Size(h_hfbcan_flat) < hfbcan_size) Deallocate(h_hfbcan_flat)
+      End If
+      If(.Not. Allocated(h_hfbcan_flat)) Allocate(h_hfbcan_flat(hfbcan_size))
+      If(Allocated(h_ekdk)) Then
+         If(Size(h_ekdk) < ekdk_size) Deallocate(h_ekdk)
+      End If
+      If(.Not. Allocated(h_ekdk)) Allocate(h_ekdk(ekdk_size))
+
+      Do k=1,nd
+         Do i=1,nd
+            h_hfbcan_flat(i + (k-1)*nd) = h_hfbcan(i,k)
+         End Do
+      End Do
+
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_copy_matrix_h2d(Int(hfbcan_size, C_Int), 1_C_Int, h_hfbcan_flat, d_hfbcan)
+      Call gpu_transfer_audit_end('canonical.hfbcan_projection', 'H2D', Int(hfbcan_size, i8) * 8_i8, audit_t0)
+      Call gpu_project_canonical_ekdk_from_brin_c(Int(nd, C_Int), Int(ibro_start, C_Int), &
+           Int(nhhph, C_Int), Int(nhhpp, C_Int), d_brin, d_hfbcan, d_ekdk)
+      Call gpu_transfer_audit_begin(audit_t0)
+      Call gpu_get_matrix_d2h(Int(ekdk_size, C_Int), 1_C_Int, d_ekdk, h_ekdk)
+      Call gpu_transfer_audit_end('canonical.ekdk_projection', 'D2H', Int(ekdk_size, i8) * 8_i8, audit_t0)
+
+      h_ek(1:nd) = h_ekdk(1:nd)
+      h_dk(1:nd) = h_ekdk(nd+1:2*nd)
+    End Subroutine gpu_canonical_project_ekdk_from_brin
 
     ! ------------------------------------------------------------------
     ! High-Level Bridge: Handles Memory Allocation & Copy for Diagonalization

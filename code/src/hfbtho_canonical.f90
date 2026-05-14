@@ -151,6 +151,11 @@ Contains
                        blocanon,nhhdim,brin,pwiblo,eqpmin,blomax,bloall,bloblo,blo123,blok1k2,bloqpdif, &
                        alwork,lwork,ialwork,ilwork,ierror_flag,ierror_info,ndx,ala,iparenti, &
                        Main_State, Bind_Globals
+#if(USE_GPU==1)
+    Use Iso_C_Binding, Only : C_Associated
+    Use HFBTHO_GPU, Only : gpu_canonical_project_ekdk_from_brin
+    Use HFBTHO_GPU_State, Only : gpu_state_brin_is_ready
+#endif
 
     Integer(ipr), Intent(In) :: it,icanon,k2,k1,nd,i0,ib,ibiblo,ibroib
     Integer(ipr), Intent(Inout) :: lc,m
@@ -159,8 +164,10 @@ Contains
     Integer(ipr) :: nhhph,nhhpp,ibro,il,iu,NUMFOU
     Real(pr) :: s1,s2,vx,h1,d1,h2,d2,ddn1,ddn2,vl,vu,ABSTOL
     Real(pr), Allocatable :: hh(:,:),de(:,:)
+    Real(pr), Allocatable :: ek_proj(:),dk_proj(:)
     Real(pr), Pointer     :: EqpPo(:),VqpPo(:),UqpPo(:)
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
+    Logical :: canonical_gpu_projection_ready
 #if(USE_ESSL==0)
     Integer(ipr), Allocatable :: ISUPPZ(:)
     Real(pr), Allocatable :: eigenv(:),eigenf(:,:)
@@ -191,6 +198,7 @@ Contains
 
     ABSTOL=2.0_pr*DLAMCH('S')
     m=0
+    canonical_gpu_projection_ready = .False.
 
     !------------------------------------------------------
     ! Vanishing pairing => just taking the HF states
@@ -254,6 +262,17 @@ Contains
        ! Eigenvalues and wavefunctions
        !------------------------------------------------------
        If(icanon /= 0) Then
+#if(USE_GPU==1)
+          If(C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()) Then
+             nhhph=(it-1)*nhhdim; nhhpp=(it+1)*nhhdim
+             Allocate(ek_proj(nd),dk_proj(nd))
+             Call gpu_canonical_project_ekdk_from_brin(nd,ibroib,nhhph,nhhpp,Main_State%d_brin, &
+                  hfbcan,Size(hfbcan,1),ek_proj,dk_proj)
+             canonical_gpu_projection_ready = .True.
+          End If
+#endif
+       End If
+       If(icanon /= 0 .And. (.Not. canonical_gpu_projection_ready)) Then
           ! The canonical-energy projections use the same HFB fields for every
           ! canonical state in this block, so build the symmetric work matrices
           ! once instead of reallocating and rereading brin for every k.
@@ -289,23 +308,29 @@ Contains
           !------------------------------------------------------
           If(icanon /= 0) Then
              ! canonical energies and deltas (no physical meaning in PNP)
-             h1=zero; d1=zero
-             Do n2=1,nd
-                h2=zero; d2=zero
-                Do n1=1,nd
-                   ddn1=hfbcan(n1,k)
-                   h2=h2+ddn1*hh(n1,n2)
-                   d2=d2+ddn1*de(n1,n2)
+             If(canonical_gpu_projection_ready) Then
+                ek(lc,it)=ek_proj(k)
+                dk(lc,it)=dk_proj(k)
+             Else
+                h1=zero; d1=zero
+                Do n2=1,nd
+                   h2=zero; d2=zero
+                   Do n1=1,nd
+                      ddn1=hfbcan(n1,k)
+                      h2=h2+ddn1*hh(n1,n2)
+                      d2=d2+ddn1*de(n1,n2)
+                   End Do
+                   ddn2=hfbcan(n2,k)
+                   h1=h1+h2*ddn2
+                   d1=d1+d2*ddn2
                 End Do
-                ddn2=hfbcan(n2,k)
-                h1=h1+h2*ddn2
-                d1=d1+d2*ddn2
-             End Do
-             ek(lc,it)=h1 ! (ph) canon s.p. energies
-             dk(lc,it)=d1 ! (ph) canon s.p. deltas
+                ek(lc,it)=h1 ! (ph) canon s.p. energies
+                dk(lc,it)=d1 ! (ph) canon s.p. deltas
+             End If
           End If
        End Do !k
        If(Allocated(hh)) Deallocate(hh,de)
+       If(Allocated(ek_proj)) Deallocate(ek_proj,dk_proj)
     End If
 
     !------------------------------------------------------

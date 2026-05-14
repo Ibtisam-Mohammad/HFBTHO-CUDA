@@ -1,0 +1,201 @@
+{
+  "id": "HFB-458",
+  "title": "Project final canonical ek/dk from device brin",
+  "created_utc": "2026-05-14T02:30:00Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "83581cb HFB-457 cache final QP host staging",
+  "classification": "final canonical/reporting GPU residency and transfer-time reduction",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_canonical.f90",
+      "summary": "When device brin is authoritative, Canonical() now computes final canonical ek/dk projections through a GPU bridge instead of reading host brin."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "summary": "Add a cached bridge that uploads the active canonical eigenvector block, launches the device brin projection, and reads back only ek/dk."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Add k_project_canonical_ekdk_from_brin, which reconstructs the packed brin hh/de matrix elements and computes hfbcan^T H hfbcan and hfbcan^T Delta hfbcan per canonical state."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "For the large D1S no-Coulomb final no-mixing handoff, keep brin device-owned with a D2D brout-to-brin copy and remove the full gamdel.brin_final_canonical D2H mirror."
+    },
+    {
+      "path": "code/src/Makefile",
+      "summary": "Add GPU bridge/state dependencies for hfbtho_canonical.o in USE_GPU builds."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Update policy coverage so the large final no-mixing branch is checked as device-owned canonical projection rather than host brin refresh."
+    }
+  ],
+  "physics_ownership": {
+    "changed": true,
+    "notes": [
+      "The final canonical ek/dk projection now consumes device brin when gpu_state_brin_is_ready() is true.",
+      "The CPU still owns the canonical density diagonalization and final output arrays; this is not full final-reporting residency.",
+      "The final hfbdiag.qp_vu_eval QP publication D2H remains present.",
+      "The full gamdel.brin_final_canonical D2H is removed from the large D1S no-Coulomb promoted path."
+    ]
+  },
+  "performance_effect": {
+    "zr100_n20_gogny_nocoul": {
+      "baseline_hfb457_h2d_mib": 0.030,
+      "baseline_hfb457_d2h_mib": 6.436,
+      "baseline_hfb457_transfer_time_sec": 1.945264,
+      "hfb458_h2d_mib": 2.157,
+      "hfb458_d2h_mib": 4.336,
+      "hfb458_transfer_time_sec": 0.110323,
+      "removed_transfer": "D2H gamdel.brin_final_canonical 1 2.154 MiB",
+      "replacement_transfers": [
+        "H2D canonical.hfbcan_projection 76 2.127 MiB 0.000s",
+        "D2H canonical.ekdk_projection 76 0.054 MiB 0.044s"
+      ]
+    },
+    "sn120_n20_gogny_data": {
+      "baseline_hfb457_h2d_mib": 0.030,
+      "baseline_hfb457_d2h_mib": 6.568,
+      "baseline_hfb457_transfer_time_sec": 2.012245,
+      "hfb458_h2d_mib": 1.115,
+      "hfb458_d2h_mib": 4.397,
+      "hfb458_transfer_time_sec": 0.110314,
+      "removed_transfer": "D2H gamdel.brin_final_canonical 1 2.198 MiB",
+      "replacement_transfers": [
+        "H2D canonical.hfbcan_projection 37 1.086 MiB 0.001s",
+        "D2H canonical.ekdk_projection 37 0.027 MiB 0.021s"
+      ]
+    }
+  },
+  "validated_commands": [
+    {
+      "name": "forced GPU build",
+      "command": "/usr/bin/time -f 'build elapsed=%E maxrss_kb=%M' make USE_GPU=1 hfbtho_gpu -B",
+      "cwd": "code/src",
+      "status": 0,
+      "elapsed": "0:59.32",
+      "maxrss_kb": 627280,
+      "notes": "Known CUDA unused-variable warnings only."
+    },
+    {
+      "name": "solver env policy",
+      "command": "/usr/bin/time -f 'policy elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_solver_env_policy.py",
+      "status": 0,
+      "elapsed": "0:00.83",
+      "maxrss_kb": 22400,
+      "result": "66 passed"
+    },
+    {
+      "name": "default path regression",
+      "command": "/usr/bin/time -f 'default elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_default_path_regression.py",
+      "status": 0,
+      "elapsed": "0:00.69",
+      "maxrss_kb": 22528,
+      "result": "9 passed"
+    },
+    {
+      "name": "planner profiles",
+      "command": "/usr/bin/time -f 'planner elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_planner_profiles.py",
+      "status": 0,
+      "elapsed": "0:00.55",
+      "maxrss_kb": 22784,
+      "result": "9 passed"
+    }
+  ],
+  "large_validation": [
+    {
+      "case": "zr100_n20_gogny_nocoul",
+      "profile": "stable-core",
+      "output_root": "/tmp/hfb458_final_canonical_device_projection_zr100_20260514T",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "46/46",
+      "row_status": 0,
+      "elapsed_sec": 204.0,
+      "wall_time": "3:10.65",
+      "energy": -1096.280225,
+      "reference_energy": -1096.280224,
+      "energy_diff": -0.000001,
+      "gpu_activity": {
+        "classification": "sustained",
+        "active10_pct": 96.8,
+        "mean_util_pct": 90.7,
+        "max_mem_mib": 5015
+      },
+      "transfer_summary_mib": {
+        "h2d": 2.157,
+        "d2h": 4.336
+      },
+      "transfer_time_sec": 0.110323,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_vu_eval:4.3MiB/76x",
+        "H2D:canonical.hfbcan_projection:2.1MiB/76x",
+        "D2H:canonical.ekdk_projection:0.1MiB/76x"
+      ]
+    },
+    {
+      "case": "sn120_n20_gogny_data",
+      "profile": "stable-core",
+      "output_root": "/tmp/hfb458_final_canonical_device_projection_sn120_20260514T",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "94/94",
+      "row_status": 0,
+      "elapsed_sec": 372.2,
+      "wall_time": "5:46.67",
+      "energy": -1385.166935,
+      "reference_energy": -1385.166933,
+      "energy_diff": -0.000002,
+      "gpu_activity": {
+        "classification": "sustained",
+        "active10_pct": 97.1,
+        "mean_util_pct": 93.8,
+        "max_mem_mib": 5014
+      },
+      "transfer_summary_mib": {
+        "h2d": 1.115,
+        "d2h": 4.397
+      },
+      "transfer_time_sec": 0.110314,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_vu_eval:4.4MiB/74x",
+        "H2D:canonical.hfbcan_projection:1.1MiB/37x",
+        "D2H:canonical.ekdk_projection:0.0MiB/37x"
+      ]
+    }
+  ],
+  "small_validation": {
+    "case": "cr50_d1s_n08_icou_p2",
+    "profile": "stable-core",
+    "output_root": "/tmp/hfb458_canonical_gpu_projection_cr50_p2_20260514T",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "rows": "26/26",
+    "row_status": 0,
+    "elapsed_sec": 6.2,
+    "wall_time": "0:08.07",
+    "energy": -441.141157,
+    "reference_energy": -441.141157,
+    "energy_diff": 0.0,
+    "gpu_activity": "sustained",
+    "transfer_summary_mib": {
+      "h2d": 0.044,
+      "d2h": 2.529
+    },
+    "projection_transfers": [
+      "H2D canonical.hfbcan_projection 34 0.038 MiB",
+      "D2H canonical.ekdk_projection 34 0.005 MiB"
+    ]
+  },
+  "fatal_marker_scan": {
+    "roots": [
+      "/tmp/hfb458_canonical_gpu_projection_cr50_p2_20260514T",
+      "/tmp/hfb458_final_canonical_device_projection_zr100_20260514T",
+      "/tmp/hfb458_final_canonical_device_projection_sn120_20260514T"
+    ],
+    "result": "clean"
+  },
+  "storage_note": "/mnt/i remains full, so successful large evidence roots are under /tmp rather than audit_runs/.",
+  "next_recommended_target": "Remove or device-own the remaining final hfbdiag.qp_vu_eval publication boundary, or broaden this canonical projection path to the next safe final-reporting capability after mapping its host-state consumers."
+}

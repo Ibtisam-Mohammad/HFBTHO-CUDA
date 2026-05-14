@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 02:05 UTC
+Last updated: 2026-05-14 02:30 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-457 working tree after `cd9852a`
+Current commit: HFB-458 working tree after `83581cb`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1647,6 +1647,19 @@ Immediate next milestone:
   lowered Zr100 D2H to `4.390 MiB` but crashed with `SIGSEGV` in
   `Canonical`, so it is rejected until the hidden final reporting host-state
   contract is fully mapped.
+- [x] HFB-458: project final canonical `ek/dk` from device `brin` and remove
+  the large no-Coulomb `gamdel.brin_final_canonical` D2H. `Canonical()` now
+  uses a GPU projection helper when `gpu_state_brin_is_ready()` is true; the
+  helper uploads the active canonical eigenvector block and reads back only
+  `ek/dk`, preserving the CPU canonical density diagonalization and final
+  reporting arrays. Zr100 remains strict-row clean at `46/46`, energy diff
+  `-1.0e-6`, H2D/D2H `2.157/4.336 MiB`, sustained GPU, transfer time
+  `0.110 s`; Sn120 remains strict-row clean at `94/94`, energy diff
+  `-2.0e-6`, H2D/D2H `1.115/4.397 MiB`, sustained GPU, transfer time
+  `0.110 s`. The old full `brin` D2H is replaced by
+  `canonical.hfbcan_projection` H2D plus small `canonical.ekdk_projection`
+  D2H, so this is a real D2H and transfer-time reduction but not full final
+  reporting residency because `hfbdiag.qp_vu_eval` remains.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
@@ -2301,6 +2314,28 @@ packet lowered Zr100 D2H to `4.390 MiB`, but it produced status `-11`, missing
 end marker, `35/46` rows, `nan` energy, and a `SIGSEGV` in
 `__hfbtho_canonical_MOD_canonical`; that path is rejected until the final
 reporting host-state contract is fully mapped.
+
+HFB-458 resolves the specific host-state dependency that made the reduced
+final-canonical packet crash: `Canonical()` used host `brin` for the final
+canonical single-particle energy and pairing-gap projections. The new source
+keeps the large D1S no-Coulomb final no-mixing `brout -> brin` handoff on
+device and computes `ek/dk` from device `brin` through
+`gpu_canonical_project_ekdk_from_brin` whenever device `brin` is authoritative.
+The CPU still diagonalizes the canonical density matrix and owns final output
+arrays, so this is a targeted residency improvement rather than a full
+canonical/reporting GPU port. Validation: Cr50 `icou=2` remains clean at
+`26/26`, energy diff `0`, and exercises the new projection labels. Zr100
+remains clean at `46/46`, energy diff `-1.0e-6`, elapsed `204.0 s`, sustained
+GPU, H2D/D2H `2.157/4.336 MiB`, transfer time `0.110 s`; Sn120 remains clean
+at `94/94`, energy diff `-2.0e-6`, elapsed `372.2 s`, sustained GPU, H2D/D2H
+`1.115/4.397 MiB`, transfer time `0.110 s`. Relative to HFB-457, the large
+full `gamdel.brin_final_canonical` D2H (`2.154 MiB` Zr100, `2.198 MiB` Sn120)
+is gone. It is replaced by `canonical.hfbcan_projection` H2D (`2.127 MiB`
+Zr100, `1.086 MiB` Sn120) and small `canonical.ekdk_projection` D2H
+(`0.054 MiB` Zr100, `0.027 MiB` Sn120). Fatal/CUDA/cuSOLVER/NaN/SIGSEGV scans
+over all HFB-458 roots are clean. The remaining dominant final D2H is
+`hfbdiag.qp_vu_eval` (`4.282 MiB` Zr100, `4.369 MiB` Sn120), which now defines
+the next final-publication residency target.
 
 Remaining work is full device publication of the final canonical/reporting
 consumer if the last final D2H must be eliminated, classifying the small

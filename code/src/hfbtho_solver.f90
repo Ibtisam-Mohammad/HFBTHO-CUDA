@@ -13437,7 +13437,7 @@ Contains
     Logical :: fields_synced_for_pack
     Logical :: brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, gogny_residency_trace_enabled_local
     Logical :: device_no_mixing_brin_copy
-    Logical :: device_no_mixing_host_brin_refresh
+    Logical :: device_no_mixing_final_canonical_device_brin
     Logical :: allow_gogny_gpu_broyden, gpu_broyden_used
     Logical :: do_gogny_broyden_shadow
     Logical :: read_wel_broyden_trace_active
@@ -13503,7 +13503,7 @@ Contains
     brout_d2h_for_cpu_mix = .False.
     brin_h2d_after_cpu_mix = .False.
     device_no_mixing_brin_copy = .False.
-    device_no_mixing_host_brin_refresh = .False.
+    device_no_mixing_final_canonical_device_brin = .False.
     allow_gogny_gpu_broyden = .False.
     gpu_broyden_used = .False.
     do_gogny_broyden_shadow = .False.
@@ -14937,7 +14937,7 @@ Contains
             (thermal_gogny_device_residency_active .And. thermal_device_ft_is_enabled() .And. &
             thermal_device_alambda_is_enabled()))
 
-       device_no_mixing_host_brin_refresh = (.Not. DoMixing) .And. (.Not. used_cpu_pack_fallback) .And. &
+       device_no_mixing_final_canonical_device_brin = (.Not. DoMixing) .And. (.Not. used_cpu_pack_fallback) .And. &
             gogny_fields_device_authoritative .And. C_Associated(Main_State%d_brout) .And. &
             C_Associated(Main_State%d_brin) .And. (numberCons == 0) .And. &
             (.Not. wel_file_read_attempted) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
@@ -14951,14 +14951,10 @@ Contains
        If(device_no_mixing_brin_copy) Then
           Call gpu_copy_matrix_d2d(Int(Size(brout), C_Int), 1_C_Int, Main_State%d_brout, Main_State%d_brin)
           Call gpu_state_mark_brin_ready()
-       Else If(device_no_mixing_host_brin_refresh) Then
-          ! Large D1S no-Coulomb still needs host brin for final canonical
-          ! reporting, but downstream device state should remain authoritative.
+       Else If(device_no_mixing_final_canonical_device_brin) Then
+          ! Large D1S no-Coulomb final canonical reporting projects ek/dk
+          ! from device brin, so the full host brin mirror is not refreshed.
           Call gpu_copy_matrix_d2d(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brout, Main_State%d_brin)
-          Call gpu_transfer_audit_begin(audit_t0)
-          Call gpu_get_matrix_d2h(Int(Size(brin), C_Int), 1_C_Int, Main_State%d_brin, brin)
-          Call gpu_transfer_audit_end('gamdel.brin_final_canonical', 'D2H', Int(Size(brin), i8) * 8_i8, audit_t0)
-          brout_d2h_for_cpu_mix = .True.
           Call gpu_state_mark_brin_ready()
        Else If((.Not. DoMixing) .And. (.Not. used_cpu_pack_fallback)) Then
           Call gpu_transfer_audit_begin(audit_t0)
@@ -15661,7 +15657,7 @@ Contains
 	       bbroyden='N'
 	       If(device_no_mixing_brin_copy) Then
 	          Call gpu_state_mark_brin_ready()
-	       Else If(device_no_mixing_host_brin_refresh) Then
+	       Else If(device_no_mixing_final_canonical_device_brin) Then
 	          Call gpu_state_mark_brin_ready()
 	       Else
 	       If(gogny_fields_device_authoritative .And. (.Not. brout_d2h_for_cpu_mix)) Then

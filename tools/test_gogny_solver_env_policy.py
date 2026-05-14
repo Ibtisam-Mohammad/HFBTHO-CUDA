@@ -784,12 +784,15 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaMemcpy(d_seed_nz_cached", device_body)
         self.assertIn("Main_State%d_nz, Main_State%d_nr, Main_State%d_nl", solver)
 
-    def test_large_final_no_mixing_refreshes_host_brin_for_canonical_only(self) -> None:
+    def test_large_final_no_mixing_keeps_brin_device_owned_for_canonical_projection(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
-        final_refresh = solver.split("device_no_mixing_host_brin_refresh = ", 1)[1].split(
+        canonical = (CODE / "hfbtho_canonical.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        final_refresh = solver.split("device_no_mixing_final_canonical_device_brin = ", 1)[1].split(
             "Else If((.Not. DoMixing)", 1
         )[0]
-        final_branch = solver.split("Else If(device_no_mixing_host_brin_refresh) Then", 1)[1].split(
+        final_branch = solver.split("Else If(device_no_mixing_final_canonical_device_brin) Then", 1)[1].split(
             "Else If((.Not. DoMixing)", 1
         )[0]
         self.assertIn("(n00 > 12)", final_refresh)
@@ -797,8 +800,13 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(icou == 0)", final_refresh)
         self.assertIn("gogny_large_gpu_field_runtime_is_active()", final_refresh)
         self.assertIn("Call gpu_copy_matrix_d2d(Int(Size(brin), C_Int)", final_branch)
-        self.assertIn("Call gpu_get_matrix_d2h(Int(Size(brin), C_Int)", final_branch)
-        self.assertIn("'gamdel.brin_final_canonical'", final_branch)
+        self.assertNotIn("Call gpu_get_matrix_d2h(Int(Size(brin), C_Int)", final_branch)
+        self.assertNotIn("'gamdel.brin_final_canonical'", final_branch)
+        self.assertIn("gpu_canonical_project_ekdk_from_brin", canonical)
+        self.assertIn("canonical_gpu_projection_ready", canonical)
+        self.assertIn("'canonical.hfbcan_projection'", bridge)
+        self.assertIn("'canonical.ekdk_projection'", bridge)
+        self.assertIn("k_project_canonical_ekdk_from_brin", kernels)
 
     def test_large_final_canonical_uses_qp_column_bridge(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
