@@ -1,0 +1,219 @@
+{
+  "id": "HFB-511",
+  "title": "Probe GPU-resident serial Broyden scalar reductions for Cr50 D1S icou=-4",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "commit_before_change": "eaee323a9aac0171576c69f4272cb584cdec4730",
+  "scope": "Cr50 D1S n00=8 icou=-4 HFB336 Coulomb-Gaussian resident path",
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_gpu_kernels.cu",
+      "summary": "Added default-off HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS kernels for one-thread GPU-resident Broyden scalar dot products, plus batched beta-matrix and work-vector reductions that copy only scalar/matrix results back to host."
+    },
+    {
+      "file": "tools/gogny_solver_env_policy.json",
+      "summary": "Registered HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS as validation-opt-in."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added policy regression coverage that the HFB-511 probe is default-off and not debug-bridge gated."
+    }
+  ],
+  "validation": [
+    {
+      "name": "policy_tests_after_final_patch",
+      "command": "/usr/bin/time -f 'WALL_SECONDS=%e MAXRSS_KB=%M' python3 tools/test_gogny_solver_env_policy.py",
+      "result": "pass",
+      "tests": 83,
+      "wall_seconds": 1.19,
+      "maxrss_kb": 25908
+    },
+    {
+      "name": "gpu_build_after_final_patch",
+      "command": "/usr/bin/time -f 'WALL_SECONDS=%e MAXRSS_KB=%M' make -C code/src gpu",
+      "result": "pass",
+      "wall_seconds": 70.12,
+      "maxrss_kb": 563556
+    },
+    {
+      "name": "initial_per_dot_serial_reductions_probe",
+      "output_root": "audit_runs/hfb511_icoum4_broyden_serial_reductions_probe_20260514",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-large-device-expect-audit",
+      "env": [
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+        "HFBTHO_HFB314_TIMING_PROFILE=1",
+        "HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS=1"
+      ],
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds": 15.2,
+      "wall_seconds": 15.05,
+      "energy": -441.183150,
+      "rows": 48,
+      "converged_after_steps": 46,
+      "gpu_shape": "sustained",
+      "transfer_mib": {
+        "h2d": 0.005,
+        "d2h": 0.075
+      },
+      "top_transfer_labels": [
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+        "D2H:hfb511.broyden_serial_beta:0.0MiB/1148x",
+        "D2H:hfb511.broyden_serial_work:0.0MiB/294x"
+      ],
+      "assessment": "Rejected as promotion evidence; it is GPU-resident but creates many tiny scalar copies and moves the row tail away from CPU."
+    },
+    {
+      "name": "batched_serial_reductions_probe_before_final_cleanup",
+      "output_root": "audit_runs/hfb511_icoum4_broyden_serial_reductions_batched_probe_20260514",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-large-device-expect-audit",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds": 14.2,
+      "wall_seconds": 16.25,
+      "energy": -441.183150,
+      "rows": 43,
+      "converged_after_steps": 41,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 59.3,
+      "gpu_max_util_pct": 80,
+      "gpu_memory_mib": {
+        "min": 2954,
+        "max": 3444,
+        "delta": 490
+      },
+      "transfer_mib": {
+        "h2d": 0.005,
+        "d2h": 0.081
+      },
+      "top_transfer_labels": [
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+        "D2H:hfb511.broyden_serial_beta_matrix:0.0MiB/40x",
+        "D2H:hfb511.broyden_serial_work_vector:0.0MiB/40x"
+      ],
+      "assessment": "Batched beta/work copies reduce copy count versus the per-dot probe but still do not give a promotable strict-row trajectory."
+    },
+    {
+      "name": "default_current_source_repeat_smoke_after_hfb511",
+      "output_roots": [
+        "audit_runs/hfb511_icoum4_default_regression_20260514",
+        "audit_runs/hfb511_icoum4_default_regression_repeat2_20260514"
+      ],
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-large-device-expect-audit",
+      "env": [
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+        "HFBTHO_HFB314_TIMING_PROFILE=1"
+      ],
+      "runs": [
+        {
+          "elapsed_seconds": 18.1,
+          "wall_seconds": 19.86,
+          "rows": 60,
+          "energy": -441.183151,
+          "transfer_mib": {
+            "h2d": 0.005,
+            "d2h": 0.063
+          }
+        },
+        {
+          "elapsed_seconds": 10.2,
+          "wall_seconds": 12.06,
+          "rows": 38,
+          "energy": -441.183150,
+          "transfer_mib": {
+            "h2d": 0.005,
+            "d2h": 0.063
+          }
+        }
+      ],
+      "assessment": "Default path remains low-transfer and solver-clean, but the near-floor row tail is repeat-unstable."
+    },
+    {
+      "name": "rebuilt_hfb510_source_repeat_control",
+      "output_root": "audit_runs/hfb511_eaee323_source_default_repeat_20260514",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-large-device-expect-audit",
+      "source_commit": "eaee323a9aac0171576c69f4272cb584cdec4730",
+      "build_wall_seconds": 66.48,
+      "runs": [
+        {
+          "elapsed_seconds": 9.9,
+          "rows": 42,
+          "energy": -441.183151,
+          "gpu_shape": "sustained",
+          "transfer_mib": {
+            "h2d": 0.005,
+            "d2h": 0.063
+          }
+        },
+        {
+          "elapsed_seconds": 17.4,
+          "rows": 62,
+          "energy": -441.183150,
+          "gpu_shape": "sustained",
+          "transfer_mib": {
+            "h2d": 0.005,
+            "d2h": 0.063
+          }
+        }
+      ],
+      "assessment": "The repeat instability exists in rebuilt HFB-510 source before HFB-511, so HFB-511 is not the root cause."
+    },
+    {
+      "name": "final_batched_serial_reductions_probe",
+      "output_root": "audit_runs/hfb511_icoum4_broyden_serial_reductions_batched_final_20260514",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-large-device-expect-audit",
+      "env": [
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+        "HFBTHO_HFB314_TIMING_PROFILE=1",
+        "HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS=1"
+      ],
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds": 16.4,
+      "wall_seconds": 16.58,
+      "energy": -441.183151,
+      "rows": 55,
+      "converged_after_steps": 53,
+      "gpu_shape": "sustained",
+      "gpu_mean_util_pct": 63.2,
+      "gpu_max_util_pct": 77,
+      "gpu_memory_mib": {
+        "min": 3039,
+        "max": 3675,
+        "delta": 636
+      },
+      "transfer_mib": {
+        "h2d": 0.005,
+        "d2h": 0.086
+      },
+      "top_transfer_labels": [
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+        "D2H:hfb511.broyden_serial_beta_matrix:0.0MiB/52x",
+        "D2H:hfb511.broyden_serial_work_vector:0.0MiB/52x"
+      ],
+      "assessment": "Rejected as promotion evidence; it confirms Broyden scalar reductions perturb the near-floor tail but do not restore CPU strict rows."
+    }
+  ],
+  "findings": [
+    "The HFB-511 probe is GPU-resident in the sense that active Broyden vectors stay on device; only scalar or small matrix reduction results are copied back for the existing host beta solve.",
+    "Batched beta/work reductions reduce copy count from per-dot beta/work copies to one beta matrix copy and one work-vector copy per Broyden update.",
+    "The probe changes the Cr50 D1S icou=-4 convergence tail but does not make it CPU-row-clean.",
+    "Rebuilt HFB-510 source already shows same-configuration repeat instability, with rows 42 and 62 in consecutive repeats.",
+    "The remaining blocker is therefore the deterministic fixed-point transaction around near-floor residual/Broyden feedback, not a single cuBLAS scalar-reduction replacement."
+  ],
+  "publication_assessment": {
+    "promotable": false,
+    "reason": "HFB-511 is a default-off diagnostic. It does not pass strict row promotion and it adds validation-only scalar D2H traffic."
+  },
+  "next_steps": [
+    "Add a non-perturbing repeat-determinism harness for Cr50 icou=-4 that records row, si, active residual lane, and selected brin/brout fingerprints for consecutive repeats from the same rebuilt executable.",
+    "Localize the first divergence between two GPU repeats before comparing GPU to CPU; CPU/GPU strict-row repair is not credible while same-GPU repeats can end at different near-floor rows.",
+    "Keep Broyden scalar-reduction probes default-off and use them only to classify sensitivity, not as a production path.",
+    "After same-GPU repeat determinism is fixed or formally bounded, return to the CPU/GPU residual producer comparison at local-pack, post-Gogny, and pre-Broyden boundaries."
+  ]
+}

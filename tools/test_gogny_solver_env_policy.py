@@ -416,6 +416,25 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gpu_build_rkak_into_full_cpu_arith", bridge)
         self.assertIn("validation-opt-in", policy_statuses)
 
+    def test_hfb511_broyden_serial_reductions_probe_is_gpu_resident(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS")
+        }
+        self.assertIn("HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS", kernels)
+        self.assertIn("k_broyden_serial_dot", kernels)
+        self.assertIn("k_broyden_serial_beta_matrix", kernels)
+        self.assertIn("k_broyden_serial_work_vector", kernels)
+        self.assertIn("broyden_serial_beta_matrix_host(n, m, iter_used", kernels)
+        self.assertIn("broyden_serial_work_vector_host(n, iter_used", kernels)
+        self.assertIn("broyden_serial_dot_host(n, d_vout, d_curv_global", kernels)
+        self.assertIn("hfb511.broyden_serial_norm", kernels)
+        self.assertIn("hfb511.broyden_serial_beta_matrix", kernels)
+        self.assertIn("hfb511.broyden_serial_work_vector", kernels)
+        self.assertNotIn("HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS\") &&\n           read_wel_broyden_debug_bridge_enabled", kernels)
+        self.assertIn("validation-opt-in", policy_statuses)
+
     def test_hfb501_icou2_final_packet_reuses_guarded_device_chain(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]

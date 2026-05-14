@@ -405,6 +405,11 @@
       "note": "Default-off Cr50/small-D1S icou=-4 resident rk/ak CPU-order arithmetic probe; use only to test near-floor trajectory sensitivity, not as publication evidence by itself."
     },
     {
+      "pattern": "^HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS$",
+      "status": "validation-opt-in",
+      "note": "Default-off GPU-resident serial scalar-reduction probe for Broyden norm/beta/work/curvature; does not copy active vectors to CPU."
+    },
+    {
       "pattern": "^HFBTHO_THERMAL_RKAK_[A-Z0-9_]+$",
       "status": "validation-opt-in",
       "note": "Finite-temperature rk/ak validation probes."

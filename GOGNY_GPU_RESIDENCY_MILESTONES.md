@@ -99,7 +99,7 @@ A case or capability is promoted only when all items are true:
 | C2 | Small even-even D1S no-Coulomb | Blocked | 45% | HFB-108/HFB-117/HFB-127/HFB-242 classify near-floor fixed-point row-tail drift and repeated density D2H. | Do not add local CPU substitutions; solve or formally exclude the full fixed-point transaction boundary. |
 | C3 | Positive Coulomb substitution `icou=2` | Promoted with branch limits | 76% | Cr50, Ca48, and Ni56 D1S `icou=2` are publication-ready. HFB-501 extends the final-canonical packet path to the guarded `icou=2` chain for non-vanishing pairing. HFB-502 adds the weak-pairing-safe vanishing canonical packet for Ca48/Ni56, reducing their D2H from `0.159 MiB` to `0.095 MiB`. HFB-503 widens that scalar-only packet to `nd=1,2` final tiny blocks. HFB-504 routes the remaining weak-pairing final canonical norm-improvement pass through scalar metadata, dropping Ca48/Ni56 D2H to `0.016 MiB` and removing `hfbdiag.qp_vu_eval` from their transfer summaries. | Preserve default path; remaining C3 work is smaller final-reporting residue and broader Coulomb-branch generalization, not weak-pairing QP-column ownership. |
 | C4 | Positive Coulomb substitution `icou=1` | Blocked | 35% | HFB-284 localizes blocker to near-floor deterministic fixed-point reproducibility, not gross Coulomb/finite-range physics. | Revisit after the residual/Broyden/stop transaction owner is coherent. |
-| C5 | Negative Coulomb-Gaussian `icou=-4` | Active blocker | 64% | Pb208 branch-local resident composition works but is unpromoted; independent Cr50 `icou=-4` fails strict rows/performance. HFB-347 classifies the iteration-40 stop split as downstream of the residual stream, not a stop-policy arithmetic bug. HFB-499 appends the dynamic residual-max lane to the low-perturbation stage-point trace and finds the largest common CPU/GPU deltas already present at `after_local_pack`. HFB-505 proves selected-lane CUDA local-pack reconstruction matches CPU local-pack reconstruction to `<=3.264e-9`, rejecting a gross local-pack formula mismatch. HFB-507 promotes the HFB336 `icou=-4` final-packet/no-mixing brin residency path by default under the HFB336 gate, reducing Cr50 final D2H from `0.948 MiB` to `0.063 MiB` while preserving final observables. HFB-508 removes the small-D1S host shadow `rk/ak` takeover from the guarded HFB336 `icou=-4` resident path and keeps scalar QP metadata resident, dropping the default Cr50 elapsed time to `12.0 s` with H2D/D2H `0.005/0.063 MiB`. | Continue HFB-348/HFB-508: remove the remaining near-floor strict-row/tail mismatch and classify the one-shot final packet/reporting residue without CPU trajectory substitution. |
+| C5 | Negative Coulomb-Gaussian `icou=-4` | Active blocker | 64% | Pb208 branch-local resident composition works but is unpromoted; independent Cr50 `icou=-4` fails strict rows/performance. HFB-347 classifies the iteration-40 stop split as downstream of the residual stream, not a stop-policy arithmetic bug. HFB-499 appends the dynamic residual-max lane to the low-perturbation stage-point trace and finds the largest common CPU/GPU deltas already present at `after_local_pack`. HFB-505 proves selected-lane CUDA local-pack reconstruction matches CPU local-pack reconstruction to `<=3.264e-9`, rejecting a gross local-pack formula mismatch. HFB-507 promotes the HFB336 `icou=-4` final-packet/no-mixing brin residency path by default under the HFB336 gate, reducing Cr50 final D2H from `0.948 MiB` to `0.063 MiB` while preserving final observables. HFB-508 removes the small-D1S host shadow `rk/ak` takeover from the guarded HFB336 `icou=-4` resident path and keeps scalar QP metadata resident, dropping the default Cr50 elapsed time to `12.0 s` with H2D/D2H `0.005/0.063 MiB`. HFB-511 shows rebuilt resident Cr50 repeats can still end at different near-floor rows (`42/62` on HFB-510 source), so repeat determinism must be solved before CPU/GPU row promotion. | First localize same-GPU repeat divergence in the fixed-point residual/Broyden transaction; do not promote Broyden scalar-reduction probes or CPU substitutions. |
 | C6 | Other negative/mixed Coulomb branches `icou=-5,-3,-2,-1` | Unpromoted | 30% | Cr50 `icou=-5` has useful branch evidence; `-3,-2,-1` remain CPU-owned or mixed fallback. | Generalize only after `icou=-4` has a validated common owner. |
 | C7 | Non-D1S force families: D1, D1p, D1N, READ | Correct fallback coverage | 20% | CPU/fallback references are clean; D1S GPU finite-range ownership is not force-family safe. | Replay the same device ownership method after D1S is stable, then sweep force constants. |
 | C8 | Finite temperature and weak pairing | Partial/fallback | 25% | Thermal `rk/ak` device probes reduce transfers and preserve final thermal observables in selected cases, but HFB/Broyden/entropy loop remains CPU-coupled. | Treat occupations, entropy, free energy, and thermal density feedback as first-class device state. |
@@ -267,6 +267,34 @@ HFB-510 Broyden beta-method alignment:
   with H2D/D2H `0.005/0.063 MiB`, elapsed `12.6 s`, energy `-441.183151`,
   and unchanged row rejection (`42` printed rows). Row/tail status remains
   unresolved; the change is a methodology cleanup, not HFB-108 promotion.
+
+HFB-511 GPU-resident Broyden scalar-reduction probe:
+
+- [x] Add `HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS` as a default-off,
+  validation-only probe for Broyden norm, beta, work, and curvature scalar
+  reductions. Active Broyden vectors remain device-owned; the probe copies
+  only scalar or small matrix/vector reduction results needed by the existing
+  host beta solve.
+- [x] Batch the beta-matrix and work-vector serial reductions so the diagnostic
+  no longer emits per-dot beta/work copies. The initial per-dot probe had
+  `1148` beta scalar copies and `294` work scalar copies; the batched final
+  probe emitted `52` beta-matrix copies and `52` work-vector copies.
+- [x] Validate policy and build: `tools/test_gogny_solver_env_policy.py`
+  passed (`83` tests, `1.19 s`), and `make -C code/src gpu` passed
+  (`70.12 s`).
+- [x] Run Cr50 D1S `icou=-4` final batched probe: solver-clean, sustained,
+  elapsed `16.4 s`, energy `-441.183151`, H2D/D2H `0.005/0.086 MiB`, but
+  row-rejected at `55` printed rows (`53` convergence steps). This is not a
+  promotion or default path.
+- [x] Separate HFB-511 from the repeat blocker by rebuilding HFB-510 source in
+  a temporary worktree. Two same-source resident repeats returned `42` and
+  `62` rows with the same low-transfer path, proving same-GPU near-floor
+  repeat instability predates HFB-511.
+- [ ] Next source target is same-GPU repeat determinism: compare consecutive
+  repeats at low perturbation for `si`, active residual lane, `brout/brin`, and
+  Broyden history fingerprints before making any CPU/GPU strict-row claim.
+- [ ] Keep HFB-511 default-off. It is sensitivity telemetry, not an HFB-108
+  repair, and not a performance optimization for production.
 
 HFB-507 `icou=-4` final residency update:
 
