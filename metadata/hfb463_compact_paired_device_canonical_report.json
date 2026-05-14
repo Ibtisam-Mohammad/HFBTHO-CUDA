@@ -1,0 +1,162 @@
+{
+  "id": "HFB-463",
+  "title": "Compact paired final canonical device report",
+  "date_utc": "2026-05-14",
+  "classification": "final canonical/reporting GPU residency and D2H reduction",
+  "summary": {
+    "implemented": [
+      "Added a compact paired final canonical report packet mode for default large even-even zero-temperature D1S no-Coulomb final passes.",
+      "The compact packet publishes lower-triangular paired density, canonical occupations, canonical ek/dk, canonical max-overlap metadata, and QP scalar metadata instead of full canonical orbitals.",
+      "Canonical() now accepts packet-owned paired canonical max-overlap metadata and skips CPU canonical density diagonalization plus host-brin projection for compact report blocks.",
+      "The full-orbital device report remains available when canonical wavefunction export is requested."
+    ],
+    "safe_scope": [
+      "large D1S no-Coulomb",
+      "even-even, zero-temperature",
+      "final canonical/reporting pass",
+      "paired final-canonical branch",
+      "canonical_wavefunctions disabled",
+      "compact report blocks with nd >= 3"
+    ],
+    "intentional_tail_fallback": [
+      "nd < 3 tail blocks use the HFB-461-style scalar path to avoid unsafe scalar persistence in the legacy allhfb block buffer.",
+      "The tail fallback produces rounded-zero canonical.hfbcan_projection and canonical.ekdk_projection labels only."
+    ],
+    "not_claimed": [
+      "blocking residency",
+      "finite-temperature residency",
+      "projection residency",
+      "WEL/restart residency",
+      "negative-Coulomb branch residency",
+      "canonical wavefunction export residency",
+      "full host-free final output publication"
+    ]
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "details": [
+        "Added packet_mode=3 compact paired canonical report packing.",
+        "Packed lower-triangular density, canonical evvk/ek/dk, canonical overlap/index metadata, and QP pn/eval/vkmax/numax.",
+        "Reused the device canonical density diagonalization and resident-brin ek/dk projection from HFB-462."
+      ]
+    },
+    {
+      "path": "code/src/hfbtho_gpu_bridge.f90",
+      "details": [
+        "Unpacked packet_mode=3 lower-triangular density and canonical scalar/max-overlap report arrays.",
+        "Kept packet_mode=2 full-orbital report support for canonical wavefunction export."
+      ]
+    },
+    {
+      "path": "code/src/hfbtho_canonical.f90",
+      "details": [
+        "Added optional packet_paired_ovmax and packet_paired_numax inputs.",
+        "For compact paired packet reports, filled the minimal ddc max-overlap slot needed by canonical label/overlap printing without requiring full canonical orbitals.",
+        "Avoided the unused CPU host-brin projection work when paired packet-owned ek/dk is present."
+      ]
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "details": [
+        "Selected compact packet_mode=3 for paired final canonical report blocks when canonical_wavefunctions is false and nd >= 3.",
+        "Kept full report mode for canonical wavefunction export and safe tiny-tail fallback for nd < 3."
+      ]
+    }
+  ],
+  "build": {
+    "command": "/usr/bin/time -f 'build elapsed=%E maxrss_kb=%M' make USE_GPU=1 hfbtho_gpu -B",
+    "result": "passed",
+    "elapsed": "0:55.17",
+    "maxrss_kb": 517796,
+    "notes": "Only known CUDA unused-variable warnings were observed."
+  },
+  "lightweight_tests": [
+    {
+      "command": "/usr/bin/time -f 'policy elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_solver_env_policy.py",
+      "result": "66 passed",
+      "elapsed": "0:00.72",
+      "maxrss_kb": 22028
+    },
+    {
+      "command": "/usr/bin/time -f 'default_regression elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_default_path_regression.py",
+      "result": "9 passed",
+      "elapsed": "0:00.66",
+      "maxrss_kb": 22656
+    },
+    {
+      "command": "/usr/bin/time -f 'planner_profiles elapsed=%E maxrss_kb=%M' python3 tools/test_gogny_planner_profiles.py",
+      "result": "9 passed",
+      "elapsed": "0:00.57",
+      "maxrss_kb": 22528
+    }
+  ],
+  "validation": [
+    {
+      "case": "zr100_n20_gogny_nocoul",
+      "profile": "stable-core",
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case zr100_n20_gogny_nocoul --profile stable-core --output-root /tmp/hfb463_compact_report_zr100_20260514T --sample-interval 2 --timeout-sec 1800",
+      "output_root": "/tmp/hfb463_compact_report_zr100_20260514T",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "46/46",
+      "energy": -1096.280225,
+      "reference_energy": -1096.280224,
+      "energy_diff": -0.000001,
+      "elapsed_sec": 184.8,
+      "wall_time": "3:06.29",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 92.3,
+      "gpu_mean_util_pct": 90.5,
+      "gpu_max_mem_mib": 5048,
+      "h2d_mib": 0.030,
+      "d2h_mib": 1.321,
+      "top_transfers": [
+        "D2H:hfbdiag.final_canonical_packet:1.320MiB/76x",
+        "H2D:hfbdiag.Kpwi:0.014MiB/2x",
+        "H2D:hfbdiag.Kqp:0.014MiB/2x"
+      ],
+      "tail_fallback": [
+        "H2D:canonical.hfbcan_projection:6x rounded 0.000MiB",
+        "D2H:canonical.ekdk_projection:6x rounded 0.000MiB"
+      ],
+      "baseline_comparison": "HFB-462 Zr100 total audited transfer was 2.347 MiB with H2D/D2H 0.030/2.317 MiB. HFB-463 reduces total audited transfer to 1.351 MiB with H2D/D2H 0.030/1.321 MiB."
+    },
+    {
+      "case": "sn120_n20_gogny_data",
+      "profile": "stable-core",
+      "command": "/usr/bin/time -v python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --case sn120_n20_gogny_data --profile stable-core --output-root /tmp/hfb463_compact_report_sn120_20260514T --sample-interval 2 --timeout-sec 1800",
+      "output_root": "/tmp/hfb463_compact_report_sn120_20260514T",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "rows": "94/94",
+      "energy": -1385.166935,
+      "reference_energy": -1385.166933,
+      "energy_diff": -0.000002,
+      "elapsed_sec": 335.2,
+      "wall_time": "5:36.80",
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 95.8,
+      "gpu_mean_util_pct": 94.3,
+      "gpu_max_mem_mib": 5046,
+      "h2d_mib": 0.030,
+      "d2h_mib": 1.811,
+      "top_transfers": [
+        "D2H:hfbdiag.final_canonical_packet:1.811MiB/74x",
+        "H2D:hfbdiag.Kpwi:0.014MiB/2x",
+        "H2D:hfbdiag.Kqp:0.014MiB/2x"
+      ],
+      "tail_fallback": [
+        "H2D:canonical.hfbcan_projection:3x rounded 0.000MiB",
+        "D2H:canonical.ekdk_projection:3x rounded 0.000MiB"
+      ],
+      "baseline_comparison": "HFB-462 Sn120 total audited transfer was 2.350 MiB with H2D/D2H 0.030/2.320 MiB. HFB-463 reduces total audited transfer to 1.841 MiB with H2D/D2H 0.030/1.811 MiB."
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"GPU_FATAL|CUDA error|CUDA Error|CUSOLVER|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:|SIGSEGV|Segmentation\" /tmp/hfb463_compact_report_zr100_20260514T /tmp/hfb463_compact_report_sn120_20260514T -S || true",
+    "result": "clean"
+  },
+  "performance_conclusion": "HFB-463 shrinks the paired final canonical report packet by not transferring full canonical orbitals on the default publication path. Strict rows and energies remain clean on both accepted large D1S no-Coulomb cases; total audited transfer drops below both HFB-462 and HFB-461 while preserving the device-owned canonical density diagonalization and resident-brin ek/dk projection.",
+  "next_recommended_target": "Either remove the rounded-zero nd<3 tail canonical fallback with a dedicated tiny-block scalar store, or move to the next non-final-reporting blocker such as hfbdiag.Kpwi/Kqp seed residency or hfbdiag.alast_last_bound_metadata."
+}

@@ -149,7 +149,8 @@ Contains
   Subroutine Canonical(it,icanon,k2,k1,nd,i0,lc,ib,ibiblo,m,ibroib,skip_qp_max_from_host, &
        packet_vanishing_orbitals, packet_vanishing_vx, packet_vanishing_eval, &
        packet_vanishing_vkmax, packet_vanishing_numax, &
-       packet_paired_orbitals, packet_paired_evvk, packet_paired_ek, packet_paired_dk)
+       packet_paired_orbitals, packet_paired_evvk, packet_paired_ek, packet_paired_dk, &
+       packet_paired_ovmax, packet_paired_numax)
     Use HFBTHO, Only : RVqpN,RVqpP,RUqpN,RUqpP,REqpN,REqpP,KpwiN,KpwiP,KqpN,KqpP,ept,switch_on_temperature, &
                        blocanon,nhhdim,brin,pwiblo,eqpmin,blomax,bloall,bloblo,blo123,blok1k2,bloqpdif, &
                        alwork,lwork,ialwork,ilwork,ierror_flag,ierror_info,ndx,ala,iparenti, &
@@ -168,8 +169,9 @@ Contains
                                       packet_vanishing_numax(nd)
     Real(pr), Intent(In), Optional :: packet_paired_orbitals(nd,nd), packet_paired_evvk(nd), &
                                       packet_paired_ek(nd), packet_paired_dk(nd)
+    Real(pr), Intent(In), Optional :: packet_paired_ovmax(nd), packet_paired_numax(nd)
 
-    Integer(ipr) :: i,k,kk,n1,n2,nd1,ier
+    Integer(ipr) :: i,k,kk,n1,n2,nd1,ier, packet_max_idx
     Integer(ipr) :: nhhph,nhhpp,ibro,il,iu,NUMFOU
     Real(pr) :: s1,s2,vx,h1,d1,h2,d2,ddn1,ddn2,vl,vu,ABSTOL
     Real(pr), Allocatable :: hh(:,:),de(:,:)
@@ -177,7 +179,7 @@ Contains
     Real(pr), Pointer     :: EqpPo(:),VqpPo(:),UqpPo(:)
     Integer(ipr), Pointer :: KpwiPo(:),KqpPo(:)
     Logical :: canonical_gpu_projection_ready
-    Logical :: skip_qp_max, use_packet_vanishing, use_packet_paired
+    Logical :: skip_qp_max, use_packet_vanishing, use_packet_paired, use_packet_paired_full, use_packet_paired_compact
 #if(USE_ESSL==0)
     Integer(ipr), Allocatable :: ISUPPZ(:)
     Real(pr), Allocatable :: eigenv(:),eigenf(:,:)
@@ -213,8 +215,11 @@ Contains
     If(Present(skip_qp_max_from_host)) skip_qp_max = skip_qp_max_from_host
     use_packet_vanishing = Present(packet_vanishing_orbitals) .And. Present(packet_vanishing_vx) .And. &
          Present(packet_vanishing_eval) .And. Present(packet_vanishing_vkmax) .And. Present(packet_vanishing_numax)
-    use_packet_paired = Present(packet_paired_orbitals) .And. Present(packet_paired_evvk) .And. &
+    use_packet_paired_full = Present(packet_paired_orbitals) .And. Present(packet_paired_evvk) .And. &
          Present(packet_paired_ek) .And. Present(packet_paired_dk)
+    use_packet_paired_compact = Present(packet_paired_evvk) .And. Present(packet_paired_ek) .And. &
+         Present(packet_paired_dk) .And. Present(packet_paired_ovmax) .And. Present(packet_paired_numax)
+    use_packet_paired = use_packet_paired_full .Or. use_packet_paired_compact
     If(use_packet_vanishing) skip_qp_max = .True.
 
     !------------------------------------------------------
@@ -270,8 +275,10 @@ Contains
        !------------------------------------------------------
        ! Pairing => calculate canonical basis
        !------------------------------------------------------
-       If(use_packet_paired) Then
+       If(use_packet_paired_full) Then
           hfbcan(1:nd,1:nd) = packet_paired_orbitals(1:nd,1:nd)
+          evvkcan(1:nd) = packet_paired_evvk(1:nd)
+       Else If(use_packet_paired_compact) Then
           evvkcan(1:nd) = packet_paired_evvk(1:nd)
        Else
 #if(USE_ESSL==0)
@@ -308,7 +315,7 @@ Contains
           End If
 #endif
        End If
-       If(icanon /= 0 .And. (.Not. canonical_gpu_projection_ready)) Then
+       If(icanon /= 0 .And. (.Not. canonical_gpu_projection_ready) .And. (.Not. use_packet_paired)) Then
           ! The canonical-energy projections use the same HFB fields for every
           ! canonical state in this block, so build the symmetric work matrices
           ! once instead of reallocating and rereading brin for every k.
@@ -325,9 +332,15 @@ Contains
        End If
        Do k=1,nd
           lc=lc+1 ! total number of canonical states
-          Do i=1,nd
-             ddc(i,lc,it)=hfbcan(i,k) ! (ph) canon orbitals in conf.space
-          End Do
+          If(use_packet_paired_compact) Then
+             ddc(1:nd,lc,it)=zero
+             packet_max_idx = Max(1_ipr, Min(nd, Int(Nint(packet_paired_numax(k)), ipr)))
+             ddc(packet_max_idx,lc,it)=packet_paired_ovmax(k)
+          Else
+             Do i=1,nd
+                ddc(i,lc,it)=hfbcan(i,k) ! (ph) canon orbitals in conf.space
+             End Do
+          End If
           vx=evvkcan(k)*half
           If(vx <= zero) vx=zero ! roundoff errors
           If(vx >= one ) vx=one

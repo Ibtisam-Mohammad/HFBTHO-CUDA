@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 03:55 UTC
+Last updated: 2026-05-14 04:10 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-462 paired final canonical report packet validated after `9ef6576`
+Current state: HFB-463 compact paired final canonical report packet validated after `53ed5b5`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -2417,6 +2417,26 @@ Fatal/CUDA/cuSOLVER/NaN/SIGSEGV scans over the accepted HFB-462 roots are
 clean. Remaining final-reporting transfer is now the intentionally larger
 `hfbdiag.final_canonical_packet`, which carries the actual host-consumed final
 canonical report rather than a CPU round-trip payload.
+
+HFB-463 compacts that paired device report for default publication runs. When
+canonical wavefunction export is off and the block is large enough for safe
+persistent scalar storage, the final packet now carries lower-triangular paired
+density plus canonical occupations, `ek/dk`, canonical max-overlap metadata,
+and QP scalar metadata instead of full canonical orbitals. `Canonical()` uses
+the packet-owned scalar/max-overlap report and skips both CPU density
+diagonalization and host-`brin` projection for those blocks. The full-orbital
+report remains available when canonical wavefunctions are requested; `nd < 3`
+tail blocks deliberately fall back to the HFB-461-style scalar path to avoid
+unsafe persistence in the legacy `allhfb` block buffer. Validation: Zr100
+remains clean at `46/46`, energy diff `-1.0e-6`, elapsed `184.8 s`, sustained
+GPU, H2D/D2H `0.030/1.321 MiB`; `hfbdiag.final_canonical_packet` drops from
+HFB-462 `2.317 MiB/76x` to `1.320 MiB/76x`, and the only remaining
+`canonical.*projection` labels are six rounded-zero tiny-tail fallbacks. Sn120
+remains clean at `94/94`, energy diff `-2.0e-6`, elapsed `335.2 s`, sustained
+GPU, H2D/D2H `0.030/1.811 MiB`; `hfbdiag.final_canonical_packet` drops from
+HFB-462 `2.320 MiB/74x` to `1.811 MiB/74x`, with three rounded-zero
+tiny-tail canonical fallback calls. Fatal/CUDA/cuSOLVER/NaN/SIGSEGV scans over
+the accepted HFB-463 roots are clean.
 
 Remaining work is full device publication of the final canonical/reporting
 consumer if the last final H2D/D2H boundary must be eliminated, classifying the small

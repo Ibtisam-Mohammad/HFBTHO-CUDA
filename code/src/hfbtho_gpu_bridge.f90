@@ -1146,18 +1146,19 @@ Contains
 	    ! matrix and small qp metadata needed by CPU canonical output without
 	    ! returning full positive-energy U/V columns.
 	    ! ------------------------------------------------------------------
-		    Subroutine gpu_diagonalize_brin_block_final_canonical_packet(nd, ibro_start, nhhph, nhhpp, al, d_brin, &
-		         h_rho, h_pn, h_qp_eval, h_vkmax, h_numax, info, packet_mode, &
-		         h_can_orbitals, h_can_evvk, h_can_ek, h_can_dk)
+	    Subroutine gpu_diagonalize_brin_block_final_canonical_packet(nd, ibro_start, nhhph, nhhpp, al, d_brin, &
+	         h_rho, h_pn, h_qp_eval, h_vkmax, h_numax, info, packet_mode, &
+	         h_can_orbitals, h_can_evvk, h_can_ek, h_can_dk, h_can_ovmax, h_can_numax)
 	      Use HFBTHO_utilities, Only : i8, gpu_transfer_audit_begin, gpu_transfer_audit_end
 	      Implicit None
 	      Integer, Intent(In) :: nd, ibro_start, nhhph, nhhpp
 	      Real(8), Intent(In) :: al
 	      Type(C_Ptr), Intent(In) :: d_brin
 		      Real(8), Intent(Out) :: h_rho(nd,nd), h_pn(nd), h_qp_eval(nd), h_vkmax(nd), h_numax(nd)
-		      Integer, Intent(Out) :: info
-		      Integer, Intent(In), Optional :: packet_mode
-		      Real(8), Intent(Out), Optional :: h_can_orbitals(nd,nd), h_can_evvk(nd), h_can_ek(nd), h_can_dk(nd)
+	      Integer, Intent(Out) :: info
+	      Integer, Intent(In), Optional :: packet_mode
+	      Real(8), Intent(Out), Optional :: h_can_orbitals(nd,nd), h_can_evvk(nd), h_can_ek(nd), h_can_dk(nd)
+	      Real(8), Intent(Out), Optional :: h_can_ovmax(nd), h_can_numax(nd)
 
 		      Type(C_Ptr) :: d_packet
 		      Integer(C_Int) :: c_nd, c_ibro_start, c_nhhph, c_nhhpp, c_packet_mode, c_info
@@ -1177,16 +1178,18 @@ Contains
 
 	      If (info /= 0) Return
 
-		      If(c_packet_mode == 1_C_Int .Or. c_packet_mode == 2_C_Int) Then
-		         matrix_size = nd*nd
-		      Else
-		         matrix_size = nd*(nd+1)/2
-		      End If
-		      If(c_packet_mode == 2_C_Int) Then
-		         packet_size = matrix_size + 7*nd
-		      Else
-		         packet_size = matrix_size + 4*nd
-		      End If
+	      If(c_packet_mode == 1_C_Int .Or. c_packet_mode == 2_C_Int) Then
+	         matrix_size = nd*nd
+	      Else
+	         matrix_size = nd*(nd+1)/2
+	      End If
+	      If(c_packet_mode == 2_C_Int) Then
+	         packet_size = matrix_size + 7*nd
+	      Else If(c_packet_mode == 3_C_Int) Then
+	         packet_size = matrix_size + 9*nd
+	      Else
+	         packet_size = matrix_size + 4*nd
+	      End If
 	      If(Allocated(h_packet_flat)) Then
 	         If(Size(h_packet_flat) < packet_size) Deallocate(h_packet_flat)
 	      End If
@@ -1196,7 +1199,7 @@ Contains
 	      Call gpu_get_matrix_d2h(Int(packet_size, C_Int), 1_C_Int, d_packet, h_packet_flat)
 	      Call gpu_transfer_audit_end('hfbdiag.final_canonical_packet', 'D2H', Int(packet_size, i8) * 8_i8, audit_t0)
 
-		      If(c_packet_mode == 2_C_Int) Then
+	      If(c_packet_mode == 2_C_Int) Then
 		         If(Present(h_can_orbitals)) h_can_orbitals(1:nd,1:nd) = Reshape(h_packet_flat(1:matrix_size), (/ nd, nd /))
 		         meta_offset = matrix_size
 		         If(Present(h_can_evvk)) h_can_evvk(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
@@ -1222,7 +1225,36 @@ Contains
 		         meta_offset = meta_offset + nd
 		         h_numax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
 		         Return
-		      Else If(c_packet_mode == 1_C_Int) Then
+	      Else If(c_packet_mode == 3_C_Int) Then
+	         h_rho(1:nd,1:nd) = 0.0_8
+	         idx = 0
+	         Do i = 1, nd
+	            Do j = 1, i
+	               idx = idx + 1
+	               h_rho(i,j) = h_packet_flat(idx)
+	               h_rho(j,i) = h_packet_flat(idx)
+	            End Do
+	         End Do
+	         meta_offset = matrix_size
+	         If(Present(h_can_evvk)) h_can_evvk(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         If(Present(h_can_ek)) h_can_ek(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         If(Present(h_can_dk)) h_can_dk(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         If(Present(h_can_ovmax)) h_can_ovmax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         If(Present(h_can_numax)) h_can_numax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         h_pn(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         h_qp_eval(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         h_vkmax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         h_numax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         Return
+	      Else If(c_packet_mode == 1_C_Int) Then
 		         h_rho(1:nd,1:nd) = Reshape(h_packet_flat(1:matrix_size), (/ nd, nd /))
 		      Else
 	         h_rho(1:nd,1:nd) = 0.0_8
