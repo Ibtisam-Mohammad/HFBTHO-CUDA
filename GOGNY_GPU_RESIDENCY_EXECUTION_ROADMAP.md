@@ -1,10 +1,11 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 16:25 UTC
+Last updated: 2026-05-14 16:32 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-513 adds default-off QP/rk/ak boundary telemetry and shows
-that the Cr50 D1S `icou=-4` repeat split is not introduced by the initial
-iteration-1 HFBdiag-to-`rk/ak` transaction. HFB-512 already rejected
+Current state: HFB-514 uses existing HFB-491/HFB-505 telemetry to move the
+Cr50 D1S `icou=-4` repeat split upstream of `gamdel` local packing: the
+iteration-1 local-pack source fields already differ at last-bit scale. HFB-513
+ruled out the initial HFBdiag-to-`rk/ak` boundary, and HFB-512 rejected
 finite-range phase-1/phase-2 atomic order, metadata-batch disablement, and
 CPU-order `rk/ak` arithmetic as complete repairs. HFB-108 remains blocked
 because strict rows are not reproducible or CPU-promotable.
@@ -61,6 +62,33 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-514 uses existing `HFBTHO_HFB491_BROYDEN_STAGE_TRACE` and
+`HFBTHO_HFB505_LOCAL_PACK_SOURCE_TRACE` evidence against rebuilt commit
+`422fcd5`. No new source switch was added.
+
+- Build: GPU rebuild passed in `71.49 s` after HFB-513.
+- HFB-491 iteration-1 stage repeat
+  (`audit_runs/hfb514_hfb491_stage_iter1_repeat_20260514`): solver-clean,
+  sustained, low-transfer (`H2D/D2H=0.005/0.064 MiB`), rows split `63/55`.
+  The first detectable split is already present at `device_after_local_pack`,
+  before the finite-range Gogny increment and before Broyden.
+- HFB-505 local-pack source repeat
+  (`audit_runs/hfb514_hfb505_local_pack_source_iter1_repeat_20260514`):
+  source fields entering local pack already differ at last-bit scale. At
+  `idx=1334`, `local_reconstructed` is `152.02251184820742` versus
+  `152.02251184820739`, with `first_vn/first_vp` and `sum_vn/sum_vp` also
+  split in the final bits.
+- Interpretation: `gpu_launch_pack_skyrme` arithmetic is not the first owner.
+  The next target is upstream density/expect/field feedback before `gamdel`
+  local packing. If density is exact, inspect field publication/reductions; if
+  density already splits, inspect `densit_gpu` reductions from identical QP and
+  `rk/ak` input.
+
+Conclusion: HFB-514 is localization evidence only, not HFB-108 promotion
+evidence.
+
+## Previous Increment
 
 HFB-513 adds `HFBTHO_HFB513_QP_RKAK_TRACE`, a default-off audit telemetry switch
 with START/END iteration bounds. When enabled, HFBdiag emits compact device-side

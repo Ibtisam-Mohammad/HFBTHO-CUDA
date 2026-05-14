@@ -1,0 +1,106 @@
+{
+  "issue": "HFB-514",
+  "title": "Cr50 D1S icou=-4 local-pack feedback boundary classification",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "commit_under_test": "422fcd5a4812c4f4671b6deae5d2044e0385d589",
+  "classification": "localization-only existing telemetry",
+  "source_changes": "none",
+  "build": {
+    "command": "make -C code/src gpu",
+    "wall_seconds": 71.49,
+    "maxrss_kb": 568360,
+    "status": "OK"
+  },
+  "runs": [
+    {
+      "name": "HFB491 stage trace at iteration 1",
+      "root": "audit_runs/hfb514_hfb491_stage_iter1_repeat_20260514",
+      "mode": "gpu-large-device-expect-audit",
+      "case": "cr50_d1s_n08_icou_m4",
+      "env": {
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT": "1",
+        "HFBTHO_HFB314_TIMING_PROFILE": "1",
+        "HFBTHO_HFB491_BROYDEN_STAGE_TRACE": "1",
+        "HFBTHO_HFB491_BROYDEN_STAGE_TRACE_START": "1",
+        "HFBTHO_HFB491_BROYDEN_STAGE_TRACE_END": "1"
+      },
+      "repeat_1": {
+        "elapsed_sec": 21.8,
+        "energy": -441.183151,
+        "rows": 63,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.064
+      },
+      "repeat_2": {
+        "elapsed_sec": 18.4,
+        "energy": -441.183151,
+        "rows": 55,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.064
+      },
+      "finding": "The first detectable repeat split is already present at iteration-1 device_after_local_pack. The split is last-bit scale in brout/residual fingerprints, before the finite-range Gogny increment and before Broyden."
+    },
+    {
+      "name": "HFB505 local-pack source trace at iteration 1",
+      "root": "audit_runs/hfb514_hfb505_local_pack_source_iter1_repeat_20260514",
+      "mode": "gpu-large-device-expect-audit",
+      "case": "cr50_d1s_n08_icou_m4",
+      "env": {
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT": "1",
+        "HFBTHO_HFB314_TIMING_PROFILE": "1",
+        "HFBTHO_HFB491_BROYDEN_STAGE_TRACE": "1",
+        "HFBTHO_HFB491_BROYDEN_STAGE_TRACE_START": "1",
+        "HFBTHO_HFB491_BROYDEN_STAGE_TRACE_END": "1",
+        "HFBTHO_HFB505_LOCAL_PACK_SOURCE_TRACE": "1",
+        "HFBTHO_HFB505_LOCAL_PACK_SOURCE_EXTRA_IDX": "1334"
+      },
+      "repeat_1": {
+        "elapsed_sec": 13.5,
+        "energy": -441.183150,
+        "rows": 43,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.064
+      },
+      "repeat_2": {
+        "elapsed_sec": 32.9,
+        "energy": -441.183150,
+        "rows": 110,
+        "gpu_shape": "sustained",
+        "h2d_mib": 0.005,
+        "d2h_mib": 0.064
+      },
+      "representative_source_split": {
+        "idx": 1334,
+        "repeat_1": {
+          "local_reconstructed": 152.02251184820742,
+          "first_vn": 192.03881505769630,
+          "first_vp": 188.37145342442597,
+          "sum_vn": 7682.5681359827549,
+          "sum_vp": 7984.6448481764610
+        },
+        "repeat_2": {
+          "local_reconstructed": 152.02251184820739,
+          "first_vn": 192.03881505769633,
+          "first_vp": 188.37145342442594,
+          "sum_vn": 7682.5681359827558,
+          "sum_vp": 7984.6448481764601
+        }
+      },
+      "finding": "The local-pack source fields already differ at last-bit scale before the pack computation. Therefore gpu_launch_pack_skyrme is not the first owner; the next owner is upstream density/expect/field feedback feeding local pack."
+    }
+  ],
+  "interpretation": {
+    "excluded_owner": "Finite-range Gogny increment, Broyden mixing, and local-pack arithmetic as the first repeat-drift source.",
+    "remaining_owner_hypothesis": "The first last-bit split originates in device density-to-field feedback before gamdel local packing, likely expect()/field() reductions or field publication ordering.",
+    "publication_status": "Does not unblock HFB-108. Cr50 D1S icou=-4 remains localization-only."
+  },
+  "next_steps": [
+    "Trace compact density and local-field fingerprints after expect() and after field() at iteration 1.",
+    "If density is identical but fields split, inspect field reductions/publication; if density already splits, inspect densit_gpu reductions from identical QP/rkak input.",
+    "Do not promote the path or relax strict rows until the upstream density/field owner is repaired."
+  ]
+}
