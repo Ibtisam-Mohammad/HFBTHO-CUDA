@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 01:35 UTC
+Last updated: 2026-05-14 02:35 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-451 working tree after `3dd4218`
+Current commit: HFB-452 working tree after `bb90161`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1317,7 +1317,7 @@ Immediate next milestone:
 | M10 | Constraints, neck, fission, projection, THO | Fallback/baseline | 20% | Constraint/projected/collective observables are resident or explicitly one-shot. |
 | M11 | Restart/WEL serialization | Fallback/debug | 20% | Saved/reloaded Gogny state rehydrates the same authoritative device transaction. |
 | M12 | Final observables/reporting | Partial | 60% | Hot-loop observables are device-produced; host reporting is one-shot and non-feedback. |
-| M13 | Performance and burst reduction | Partial | 66% | GPU activity is sustained because of real ownership and faster kernels, not artificial work. |
+| M13 | Performance and burst reduction | Partial | 68% | GPU activity is sustained because of real ownership and faster kernels, not artificial work. |
 | M14 | HFB-108 all-Gogny publication campaign | Blocked | 12.5% hard | `tools/gogny_publication_readiness_audit.py --require-ready` passes. |
 
 ## Critical Path Checklist
@@ -1593,6 +1593,18 @@ Immediate next milestone:
   `hfbdiag.qp_u_columns:2.127 MiB/76x` to
   `hfbdiag.qp_vu_columns:4.255 MiB/76x`. Sn120 remains strict-row clean at
   `94/94`, with the same label fusion to `4.342 MiB/74x`.
+- [x] HFB-452: cache expectation/reduction wrapper scratch buffers and remove
+  production explicit synchronization before blocking scalar readbacks. The
+  basic, pairing, local EDF, ro-scalar, Coulomb, and multipole expectation
+  wrappers now reuse persistent device buffers for their small output and
+  host-input staging arrays, and launch kernels are checked with
+  `cudaGetLastError()` instead of `cudaDeviceSynchronize()` before D2H. The
+  Coulomb cache timing helper also no longer synchronizes production non-profile
+  launches. Cr50 `icou=2` remains strict-row/final-energy clean (`26/26`,
+  energy diff `0`, sustained GPU); Zr100 remains strict-row clean (`46/46`,
+  energy diff `-1.0e-6`, H2D/D2H `0.030/7.519 MiB`, sustained GPU). This is
+  allocation/synchronization cleanup, not a final canonical byte-boundary
+  reduction.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
@@ -2163,6 +2175,22 @@ or the final canonical/reporting ownership boundary. Zr100 stays clean
 marker scans over both HFB-451 roots are clean. The practical improvement is
 one D2H publication call per final block instead of two, so this is a
 transfer-call/burst cleanup, not a full final-residency solution.
+
+HFB-452 removes remaining expectation-stage allocation and synchronization
+barriers without changing physics ownership. The expectation reduction wrappers
+keep the same scalar D2H outputs but reuse persistent scratch buffers for
+`d_out`, pairing `geff_inv`, local EDF scalar constants, multipole units, and
+legacy Coulomb `cou/vDHartree` staging. Kernel launches now use launch-status
+checks and rely on the already-required blocking D2H for host visibility. The
+Coulomb cache profile helper keeps event synchronization only when profiling is
+enabled; production launches are no longer followed by a device-wide
+synchronize. Validation: Cr50 `icou=2` remains clean at `26/26` with energy
+diff `0` and `expect.coulomb.reductions` still scalar-only (`0.001 MiB/26x`);
+Zr100 remains clean at `46/46`, energy diff `-1.0e-6`, elapsed `205.5 s`,
+H2D/D2H `0.030/7.519 MiB`, sustained GPU. Cr50 T=1.5 finite temperature remains
+solver/final-energy clean but row-policy rejected under its explicit unpromoted
+fallback classification, so it is retained only as a non-promotion coverage
+control.
 
 Remaining work is full device publication of the final canonical/reporting
 consumer if the last final D2H must be eliminated, classifying the small

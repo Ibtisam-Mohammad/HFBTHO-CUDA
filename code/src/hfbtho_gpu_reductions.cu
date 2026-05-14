@@ -12,6 +12,16 @@ static size_t h_last_bound_enb_size_cached = 0;
 static double* d_density_sums_cached = nullptr;
 static double* d_expect_scalar_out_cached = nullptr;
 static size_t d_expect_scalar_out_count_cached = 0;
+static double* d_expect_geff_inv_cached = nullptr;
+static size_t d_expect_geff_inv_count_cached = 0;
+static double* d_expect_local_scalars_cached = nullptr;
+static size_t d_expect_local_scalars_count_cached = 0;
+static double* d_expect_q_units_cached = nullptr;
+static size_t d_expect_q_units_count_cached = 0;
+static double* d_expect_cou_cached = nullptr;
+static size_t d_expect_cou_count_cached = 0;
+static double* d_expect_vdhartree_cached = nullptr;
+static size_t d_expect_vdhartree_count_cached = 0;
 static bool last_bound_device_select_env_initialized = false;
 static bool last_bound_device_select_cached = false;
 static long long last_bound_copy_bytes = 0;
@@ -43,6 +53,28 @@ static double* gpu_expect_scalar_out_buffer(size_t count) {
         d_expect_scalar_out_count_cached = count;
     }
     return d_expect_scalar_out_cached;
+}
+
+static double* gpu_expect_device_buffer(double** buffer, size_t* capacity,
+                                        size_t count, const char* label) {
+    if (count == 0) return nullptr;
+    if (*capacity < count || *buffer == nullptr) {
+        if (*buffer != nullptr) {
+            cudaFree(*buffer);
+            *buffer = nullptr;
+            *capacity = 0;
+        }
+        cudaError_t err = cudaMalloc((void**)buffer, count * sizeof(double));
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: %s cache allocation failed: %s\n",
+                    label, cudaGetErrorString(err));
+            *buffer = nullptr;
+            *capacity = 0;
+            return nullptr;
+        }
+        *capacity = count;
+    }
+    return *buffer;
 }
 
 static double gpu_audit_seconds_now_c() {
@@ -85,7 +117,11 @@ static void gpu_coulomb_profile_kernel_end(const char* label, int epoch, int ngh
                                            int nleg, const char* cache_state,
                                            cudaEvent_t ev_start, cudaEvent_t ev_stop) {
     if (!gpu_coulomb_profile_enabled_c()) {
-        cudaDeviceSynchronize();
+        cudaError_t err = cudaGetLastError();
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: %s launch failed: %s\n",
+                    label, cudaGetErrorString(err));
+        }
         return;
     }
     cudaEventRecord(ev_stop, 0);
@@ -1616,6 +1652,31 @@ extern "C" {
             d_expect_scalar_out_cached = nullptr;
             d_expect_scalar_out_count_cached = 0;
         }
+        if (d_expect_geff_inv_cached != nullptr) {
+            cudaFree(d_expect_geff_inv_cached);
+            d_expect_geff_inv_cached = nullptr;
+            d_expect_geff_inv_count_cached = 0;
+        }
+        if (d_expect_local_scalars_cached != nullptr) {
+            cudaFree(d_expect_local_scalars_cached);
+            d_expect_local_scalars_cached = nullptr;
+            d_expect_local_scalars_count_cached = 0;
+        }
+        if (d_expect_q_units_cached != nullptr) {
+            cudaFree(d_expect_q_units_cached);
+            d_expect_q_units_cached = nullptr;
+            d_expect_q_units_count_cached = 0;
+        }
+        if (d_expect_cou_cached != nullptr) {
+            cudaFree(d_expect_cou_cached);
+            d_expect_cou_cached = nullptr;
+            d_expect_cou_count_cached = 0;
+        }
+        if (d_expect_vdhartree_cached != nullptr) {
+            cudaFree(d_expect_vdhartree_cached);
+            d_expect_vdhartree_cached = nullptr;
+            d_expect_vdhartree_count_cached = 0;
+        }
         last_bound_copy_bytes = 0;
     }
 
@@ -1793,9 +1854,8 @@ extern "C" {
 
     void gpu_expect_basic_reductions(int nghl, double* d_ro, double* d_tau, double* d_wdcor, double* d_fh,
                                      double* d_fl, double hb0n, double hb0p, double facECM, double* out_vals) {
-        double* d_out;
-
-        cudaMalloc(&d_out, 10 * sizeof(double));
+        double* d_out = gpu_expect_scalar_out_buffer(10);
+        if (d_out == nullptr) return;
         cudaMemset(d_out, 0, 10 * sizeof(double));
 
         int threads = 256;
@@ -1805,24 +1865,31 @@ extern "C" {
 
         k_expect_basic_reductions<<<blocks, threads, 10 * threads * sizeof(double)>>>(
             nghl, d_ro, d_tau, d_wdcor, d_fh, d_fl, hb0n, hb0p, facECM, d_out);
-        cudaDeviceSynchronize();
+        cudaError_t launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_expect_basic_reductions launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
 
         cudaMemcpy(out_vals, d_out, 10 * sizeof(double), cudaMemcpyDeviceToHost);
-
-        cudaFree(d_out);
     }
 
     void gpu_expect_pairing_reductions(int nghl, double* d_ro, double* d_aka, double* d_wdcor, int reg_active,
                                        const double* h_geff_inv, double cpv0n, double cpv1n, double cpv0p, double cpv1p,
                                        double rho_c, double* out_vals) {
-        double* d_out;
+        double* d_out = gpu_expect_scalar_out_buffer(4);
         double* d_geff_inv = nullptr;
+        if (d_out == nullptr) return;
 
-        cudaMalloc(&d_out, 4 * sizeof(double));
         cudaMemset(d_out, 0, 4 * sizeof(double));
 
         if (reg_active != 0) {
-            cudaMalloc(&d_geff_inv, 2 * nghl * sizeof(double));
+            d_geff_inv = gpu_expect_device_buffer(&d_expect_geff_inv_cached,
+                                                  &d_expect_geff_inv_count_cached,
+                                                  (size_t)2 * (size_t)nghl,
+                                                  "expect geff_inv");
+            if (d_geff_inv == nullptr) return;
             cudaMemcpy(d_geff_inv, h_geff_inv, 2 * nghl * sizeof(double), cudaMemcpyHostToDevice);
         }
 
@@ -1833,23 +1900,26 @@ extern "C" {
 
         k_expect_pairing_reductions<<<blocks, threads, 4 * threads * sizeof(double)>>>(
             nghl, d_ro, d_aka, d_wdcor, reg_active, d_geff_inv, cpv0n, cpv1n, cpv0p, cpv1p, rho_c, d_out);
-        cudaDeviceSynchronize();
+        cudaError_t launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_expect_pairing_reductions launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
 
         cudaMemcpy(out_vals, d_out, 4 * sizeof(double), cudaMemcpyDeviceToHost);
-
-        cudaFree(d_out);
-        if (d_geff_inv != nullptr) cudaFree(d_geff_inv);
     }
 
     void gpu_expect_local_edf_reductions(int nghl, double* d_ro, double* d_tau, double* d_dro, double* d_dj,
                                          double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz,
                                          double* d_srfi, double* d_sfir, double* d_wdcor, const double* h_scalars,
                                          double* out_vals) {
-        double* d_out;
-        double* d_scalars;
+        double* d_out = gpu_expect_scalar_out_buffer(8);
+        double* d_scalars = gpu_expect_device_buffer(&d_expect_local_scalars_cached,
+                                                     &d_expect_local_scalars_count_cached,
+                                                     19, "expect local scalars");
+        if (d_out == nullptr || d_scalars == nullptr) return;
 
-        cudaMalloc(&d_out, 8 * sizeof(double));
-        cudaMalloc(&d_scalars, 19 * sizeof(double));
         cudaMemset(d_out, 0, 8 * sizeof(double));
         cudaMemcpy(d_scalars, h_scalars, 19 * sizeof(double), cudaMemcpyHostToDevice);
 
@@ -1860,12 +1930,14 @@ extern "C" {
 
         k_expect_local_edf_reductions<<<blocks, threads, 8 * threads * sizeof(double)>>>(
             nghl, d_ro, d_tau, d_dro, d_dj, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcor, d_scalars, d_out);
-        cudaDeviceSynchronize();
+        cudaError_t launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_expect_local_edf_reductions launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
 
         cudaMemcpy(out_vals, d_out, 8 * sizeof(double), cudaMemcpyDeviceToHost);
-
-        cudaFree(d_out);
-        cudaFree(d_scalars);
     }
 
     void gpu_expect_ro_scalar_reductions(int nghl, double* d_ro, double* d_wdcor, double* d_ext0,
@@ -1883,7 +1955,12 @@ extern "C" {
 
         k_expect_ro_scalar_reductions<<<blocks, threads, 3 * threads * sizeof(double)>>>(
             nghl, d_ro, d_wdcor, d_ext0, d_ext1, cdrho0, cdrho1, sigma, d_out);
-        cudaDeviceSynchronize();
+        cudaError_t launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_expect_ro_scalar_reductions launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
 
         cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
     }
@@ -1896,8 +1973,14 @@ extern "C" {
         double* d_vdhartree = nullptr;
         if (d_out == nullptr) return;
 
-        cudaMalloc(&d_cou, (size_t)nghl * sizeof(double));
-        cudaMalloc(&d_vdhartree, (size_t)2 * nghl * sizeof(double));
+        d_cou = gpu_expect_device_buffer(&d_expect_cou_cached,
+                                         &d_expect_cou_count_cached,
+                                         (size_t)nghl, "expect coulomb cou");
+        d_vdhartree = gpu_expect_device_buffer(&d_expect_vdhartree_cached,
+                                               &d_expect_vdhartree_count_cached,
+                                               (size_t)2 * (size_t)nghl,
+                                               "expect coulomb vdhartree");
+        if (d_cou == nullptr || d_vdhartree == nullptr) return;
         cudaMemset(d_out, 0, 3 * sizeof(double));
         double copy_start = gpu_audit_seconds_now_c();
         cudaMemcpy(d_cou, h_cou, (size_t)nghl * sizeof(double), cudaMemcpyHostToDevice);
@@ -1915,15 +1998,17 @@ extern "C" {
 
         k_expect_coulomb_ro_reductions<<<blocks, threads, 3 * threads * sizeof(double)>>>(
             nghl, d_ro, d_cou, d_vdhartree, d_wdcor, cex, cexpar, icou, d_out);
-        cudaDeviceSynchronize();
+        cudaError_t launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_expect_coulomb_ro_reductions launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
 
         copy_start = gpu_audit_seconds_now_c();
         cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
         gpu_transfer_audit_print_c("D2H", "expect.coulomb.reductions",
                                    3 * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
-
-        cudaFree(d_cou);
-        cudaFree(d_vdhartree);
     }
 
     void gpu_expect_coulomb_ro_reductions_cached(int nghl, double* d_ro, const double* h_cou,
@@ -1944,7 +2029,12 @@ extern "C" {
         k_expect_coulomb_ro_reductions<<<blocks, threads, 3 * threads * sizeof(double)>>>(
             nghl, d_ro, gpu_coulomb_cache_device_cou(), gpu_coulomb_cache_device_vdhartree(),
             d_wdcor, cex, cexpar, icou, d_out);
-        cudaDeviceSynchronize();
+        cudaError_t launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_expect_coulomb_ro_reductions_cached launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
 
         double copy_start = gpu_audit_seconds_now_c();
         cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
@@ -1968,7 +2058,12 @@ extern "C" {
 
         k_expect_coulomb_ro_reductions<<<blocks, threads, 3 * threads * sizeof(double)>>>(
             nghl, d_ro, gpu_coulomb_cache_device_cou(), nullptr, d_wdcor, cex, cexpar, icou, d_out);
-        cudaDeviceSynchronize();
+        cudaError_t launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_expect_coulomb_ro_reductions_cached_zero_hartree launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
 
         double copy_start = gpu_audit_seconds_now_c();
         cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
@@ -1997,7 +2092,12 @@ extern "C" {
 
         k_expect_coulomb_ro_reductions<<<blocks, threads, 3 * threads * sizeof(double)>>>(
             nghl, d_ro, gpu_coulomb_cache_device_cou(), nullptr, d_wdcor, cex, cexpar, icou, d_out);
-        cudaDeviceSynchronize();
+        cudaError_t launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
 
         double copy_start = gpu_audit_seconds_now_c();
         cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
@@ -2012,8 +2112,11 @@ extern "C" {
         int n_lambda = lambda_max + 1;
         int n_out = 2 * n_lambda;
 
-        cudaMalloc(&d_out, (size_t)n_out * sizeof(double));
-        cudaMalloc(&d_q_units, 9 * sizeof(double));
+        d_out = gpu_expect_scalar_out_buffer((size_t)n_out);
+        d_q_units = gpu_expect_device_buffer(&d_expect_q_units_cached,
+                                             &d_expect_q_units_count_cached,
+                                             9, "expect q_units");
+        if (d_out == nullptr || d_q_units == nullptr) return;
         cudaMemset(d_out, 0, (size_t)n_out * sizeof(double));
         cudaMemcpy(d_q_units, h_q_units, 9 * sizeof(double), cudaMemcpyHostToDevice);
 
@@ -2024,12 +2127,14 @@ extern "C" {
 
         k_expect_multipole_reductions<<<blocks, threads, (size_t)n_out * threads * sizeof(double)>>>(
             nghl, lambda_max, parity, d_ro, d_wdcor, d_fh, d_fl, d_q_units, d_out);
-        cudaDeviceSynchronize();
+        cudaError_t launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_expect_multipole_reductions launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
 
         cudaMemcpy(out_vals, d_out, (size_t)n_out * sizeof(double), cudaMemcpyDeviceToHost);
-
-        cudaFree(d_out);
-        cudaFree(d_q_units);
     }
 
     void gpu_qp_static_zero_temp_reductions(int kl, double* d_pn_all, double* d_qp_eval_all, double* out_vals) {

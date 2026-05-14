@@ -1,0 +1,128 @@
+{
+  "id": "HFB-452",
+  "title": "Cache expectation reduction scratch and remove production sync barriers",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "bb90161bb6416db5d228eb965866abd3be904619",
+  "summary": [
+    "Expectation reduction wrappers now reuse persistent device scratch for scalar outputs and small host-input staging arrays instead of allocating and freeing them per call.",
+    "Basic, pairing, local EDF, ro-scalar, Coulomb, and multipole expectation wrappers now check launch status with cudaGetLastError and rely on the required D2H copy for host visibility instead of forcing cudaDeviceSynchronize first.",
+    "The Coulomb cache profile helper no longer synchronizes production non-profile kernel launches; event synchronization remains only in profiling mode."
+  ],
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "details": [
+        "Added persistent caches for pairing geff_inv, local EDF scalars, multipole q_units, and legacy Coulomb cou/vDHartree staging.",
+        "Extended gpu_reductions_scratch_finalize to release the new persistent expectation buffers.",
+        "Converted expectation wrappers to gpu_expect_scalar_out_buffer and gpu_expect_device_buffer scratch ownership.",
+        "Removed cudaDeviceSynchronize from expectation wrapper production paths before scalar D2H copies.",
+        "Changed gpu_coulomb_profile_kernel_end so non-profile production uses cudaGetLastError rather than cudaDeviceSynchronize."
+      ]
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "details": [
+        "Added structural guards requiring persistent expectation scratch buffers, finalizer cleanup, launch-status checks, and no production cudaDeviceSynchronize in the expectation wrapper block.",
+        "Added a guard requiring the Coulomb profile helper to avoid device-wide synchronization when profiling is disabled."
+      ]
+    },
+    {
+      "path": "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md",
+      "details": [
+        "Recorded HFB-452 as allocation/synchronization cleanup and updated M13 progress."
+      ]
+    }
+  ],
+  "validation": {
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "result": "66 passed"
+      },
+      {
+        "command": "python3 tools/test_gogny_default_path_regression.py",
+        "result": "9 passed"
+      },
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "result": "9 passed"
+      },
+      {
+        "command": "make USE_GPU=1 hfbtho_gpu -B",
+        "workdir": "code/src",
+        "result": "passed in 1:00.07 with known CUDA unused-variable warnings"
+      }
+    ],
+    "runs": [
+      {
+        "case": "cr50_d1s_n08_icou_p2",
+        "output_root": "audit_runs/hfb452_expect_reduction_cache_cr50_icou2_20260514T",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 6.0,
+        "wall_clock_time": "0:05.23",
+        "energy": -441.141157,
+        "energy_diff": 0.0,
+        "rows": "26/26",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 100.0,
+        "gpu_max_mem_mib": 3222,
+        "transfer_h2d_mib": 0.005,
+        "transfer_d2h_mib": 2.602,
+        "top_transfer": [
+          "D2H:hfbdiag.full_eigenvectors:2.5MiB/561x",
+          "D2H:hfbdiag.full_eigenvalues:0.1MiB/561x",
+          "D2H:expect.coulomb.reductions:0.001MiB/26x"
+        ],
+        "interpretation": "Physics-clean positive-Coulomb control. The expectation Coulomb D2H remains scalar-only; the dominant D2H labels are HFBdiag publication labels, not expectation reductions."
+      },
+      {
+        "case": "cr50_d1s_n08_temp_t15",
+        "output_root": "audit_runs/hfb452_expect_reduction_cache_cr50_temp_20260514T0215Z",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 6.2,
+        "wall_clock_time": "0:08.33",
+        "energy": -538.912328,
+        "energy_diff": 0.0,
+        "rows": "31/31",
+        "row_status": 1,
+        "gpu_shape": "sustained",
+        "transfer_h2d_mib": 8.114,
+        "transfer_d2h_mib": 0.710,
+        "interpretation": "Finite-temperature fallback coverage only. It remains solver/final-energy clean but row-policy rejected under the explicit unpromoted fallback classification."
+      },
+      {
+        "case": "zr100_n20_gogny_nocoul",
+        "output_root": "audit_runs/hfb452_expect_reduction_cache_zr100_20260514T0220Z",
+        "status": 0,
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 205.5,
+        "wall_clock_time": "3:12.45",
+        "energy": -1096.280225,
+        "energy_diff": -9.99999883788e-07,
+        "rows": "46/46",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 96.8,
+        "gpu_max_mem_mib": 4998,
+        "transfer_h2d_mib": 0.030,
+        "transfer_d2h_mib": 7.519,
+        "top_transfer": [
+          "D2H:hfbdiag.qp_vu_columns:4.3MiB/76x",
+          "D2H:gamdel.brin_final_canonical:2.2MiB/1x",
+          "D2H:hfbdiag.pn_eval:1.1MiB/1520x"
+        ],
+        "interpretation": "Publication-oriented large no-Coulomb control remains strict-row clean with the same final D2H ownership profile as HFB-451."
+      }
+    ],
+    "fatal_scan": {
+      "command": "rg -n \"GPU_FATAL|CUDA error|CUDA Error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" audit_runs/hfb452_expect_reduction_cache_cr50_icou2_20260514T audit_runs/hfb452_expect_reduction_cache_cr50_temp_20260514T0215Z audit_runs/hfb452_expect_reduction_cache_zr100_20260514T0220Z -S || true",
+      "result": "no matches"
+    }
+  },
+  "performance_conclusion": "This is real allocation and synchronization cleanup in the expectation/final-observable path. It does not reduce the final large-case byte boundary, which remains dominated by hfbdiag.qp_vu_columns, gamdel.brin_final_canonical, and hfbdiag.pn_eval.",
+  "next_recommended_target": "Continue with a coherent device-owned final canonical/reporting transaction for the remaining large final D2H boundary, or return to the small no-Coulomb/Coulomb-Gaussian strict-row producer blockers."
+}

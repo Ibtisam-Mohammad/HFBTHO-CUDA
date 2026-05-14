@@ -691,6 +691,47 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gpu_expect_scalar_out_buffer(3)", expect_body)
         self.assertNotIn("cudaFree(d_out)", expect_body)
 
+    def test_expect_reduction_wrappers_reuse_scratch_and_avoid_explicit_sync(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        expect_body = reductions.split("void gpu_expect_basic_reductions(", 1)[1].split(
+            "void gpu_qp_static_zero_temp_reductions", 1
+        )[0]
+        finalizer = reductions.split("void gpu_reductions_scratch_finalize()", 1)[1].split(
+            "void gpu_qp_last_bound_zero_temp", 1
+        )[0]
+        self.assertIn("static double* d_expect_geff_inv_cached", reductions)
+        self.assertIn("static double* d_expect_local_scalars_cached", reductions)
+        self.assertIn("static double* d_expect_q_units_cached", reductions)
+        self.assertIn("static double* d_expect_cou_cached", reductions)
+        self.assertIn("static double* d_expect_vdhartree_cached", reductions)
+        self.assertIn("gpu_expect_scalar_out_buffer(10)", expect_body)
+        self.assertIn("gpu_expect_scalar_out_buffer((size_t)n_out)", expect_body)
+        self.assertIn("gpu_expect_device_buffer(&d_expect_geff_inv_cached", expect_body)
+        self.assertIn("gpu_expect_device_buffer(&d_expect_local_scalars_cached", expect_body)
+        self.assertIn("gpu_expect_device_buffer(&d_expect_q_units_cached", expect_body)
+        self.assertIn("gpu_expect_device_buffer(&d_expect_cou_cached", expect_body)
+        self.assertIn("gpu_expect_device_buffer(&d_expect_vdhartree_cached", expect_body)
+        self.assertIn("cudaGetLastError()", expect_body)
+        self.assertIn("cudaFree(d_expect_geff_inv_cached)", finalizer)
+        self.assertIn("cudaFree(d_expect_local_scalars_cached)", finalizer)
+        self.assertIn("cudaFree(d_expect_q_units_cached)", finalizer)
+        self.assertIn("cudaFree(d_expect_cou_cached)", finalizer)
+        self.assertIn("cudaFree(d_expect_vdhartree_cached)", finalizer)
+        self.assertNotIn("cudaMalloc(&d_out", expect_body)
+        self.assertNotIn("cudaMalloc(&d_cou", expect_body)
+        self.assertNotIn("cudaMalloc(&d_vdhartree", expect_body)
+        self.assertNotIn("cudaFree(d_out)", expect_body)
+        self.assertNotIn("cudaDeviceSynchronize()", expect_body)
+
+    def test_coulomb_profile_helper_does_not_sync_when_profile_disabled(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        helper = reductions.split("static void gpu_coulomb_profile_kernel_end", 1)[1].split(
+            "cudaEventRecord(ev_stop", 1
+        )[0]
+        self.assertIn("if (!gpu_coulomb_profile_enabled_c())", helper)
+        self.assertIn("cudaGetLastError()", helper)
+        self.assertNotIn("cudaDeviceSynchronize()", helper)
+
     def test_ho_node_seed_reuses_temporary_device_buffers(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
         body = kernels.split("void gpu_seed_pack_geometry_ho_from_nodes(", 1)[1].split(
