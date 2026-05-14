@@ -347,24 +347,33 @@ Contains
   !=====================================================
   Subroutine J_computeValue()
     Use HFBTHO, Only : nb,id,ia,kd,nt,ka,RVqpN,RUqpN,KpwiN,RVqpP,RUqpP,KpwiP, &
-                       jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP,rk,ak,nbx
+                       jxsq_rhoN,jxsq_rhoP,jxsq_kappaN,jxsq_kappaP,rk,ak,nbx,Main_State
+#if(USE_GPU==1)
+    Use, Intrinsic :: ISO_C_BINDING, Only : C_INT, C_DOUBLE, C_ASSOCIATED
+    Use HFBTHO_GPU, Only : gpu_jx_from_rkak_reductions
+    Use HFBTHO_GPU_State, Only : gpu_state_rkak_is_ready
+#endif
 
     Integer(ipr) :: n1,n2,iosc1,iosc2,it,ib,nd,n_qp,im,k,m,n12
     Integer :: env_length, env_status
     Real(pr) :: trace_jx_aux, trace_aux_aux
     Real(pr), Allocatable:: rhoN(:,:),rhoP(:,:),kappaN(:,:),kappaP(:,:),aux(:,:)
     Character(Len=32) :: env_value
-    Logical :: j_from_rkak
+    Logical :: j_from_rkak, j_device_rkak
+#if(USE_GPU==1)
+    Integer(C_INT), Allocatable :: jx_row0_c(:), jx_col0_c(:), id_c(:), ia_c(:)
+    Real(C_DOUBLE), Allocatable :: jx_val_c(:)
+    Real(C_DOUBLE) :: j_device_out(4)
+    Integer(C_INT) :: j_device_info
+#endif
 
     Call ensure_jx_tot_cache()
-
-    Allocate(rhoN(nt,nt),rhoP(nt,nt),kappaN(nt,nt),kappaP(nt,nt),aux(nt,nt))
-    rhoN=zero; rhoP=zero; kappaN=zero; kappaP=zero
 
     env_value = ''
     env_length = 0
     env_status = 0
     j_from_rkak = .False.
+    j_device_rkak = .False.
     Call Get_Environment_Variable('HFBTHO_HFB478_J_FROM_RKAK', env_value, Length=env_length, Status=env_status)
     If(env_status == 0 .And. env_length > 0) Then
        Select Case(Trim(AdjustL(env_value)))
@@ -374,6 +383,56 @@ Contains
           j_from_rkak = .False.
        End Select
     End If
+
+    env_value = ''
+    env_length = 0
+    env_status = 0
+    Call Get_Environment_Variable('HFBTHO_HFB479_J_DEVICE_RKAK', env_value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Select Case(Trim(AdjustL(env_value)))
+       Case('1','true','TRUE','True','yes','YES','Yes','on','ON','On')
+          j_device_rkak = .True.
+          j_from_rkak = .True.
+       Case Default
+          j_device_rkak = .False.
+       End Select
+    End If
+
+#if(USE_GPU==1)
+    If(j_device_rkak) Then
+       If(gpu_state_rkak_is_ready() .And. C_ASSOCIATED(Main_State%d_rk) .And. C_ASSOCIATED(Main_State%d_ak)) Then
+          Allocate(jx_row0_c(jx_tot_cache_nnz), jx_col0_c(jx_tot_cache_nnz), jx_val_c(jx_tot_cache_nnz))
+          Allocate(id_c(nb), ia_c(nb))
+          jx_row0_c = Int(jx_tot_cache_row - 1, C_INT)
+          jx_col0_c = Int(jx_tot_cache_col - 1, C_INT)
+          jx_val_c = Real(jx_tot_cache_val, C_DOUBLE)
+          id_c = Int(id(1:nb), C_INT)
+          ia_c = Int(ia(1:nb), C_INT)
+          j_device_out = 0.0_C_DOUBLE
+          j_device_info = 0_C_INT
+          Call gpu_jx_from_rkak_reductions(Int(nt, C_INT), Int(nb, C_INT), Int(nbx, C_INT), &
+               Int(Size(rk, 1), C_INT), Int(jx_tot_cache_nnz, C_INT), jx_row0_c, jx_col0_c, jx_val_c, &
+               id_c, ia_c, Main_State%d_rk, Main_State%d_ak, j_device_out, j_device_info)
+          Deallocate(jx_row0_c, jx_col0_c, jx_val_c, id_c, ia_c)
+          If(j_device_info == 0_C_INT) Then
+             jxsq_rhoN = Real(j_device_out(1), pr)
+             jxsq_rhoP = Real(j_device_out(2), pr)
+             jxsq_kappaN = Real(j_device_out(3), pr)
+             jxsq_kappaP = Real(j_device_out(4), pr)
+             Return
+          Else
+             Write(*,'(a,1x,a,i0)') '[HFB479_J_DEVICE_RKAK_FALLBACK]', 'info=', Int(j_device_info, ipr)
+             Call Flush(6)
+          End If
+       Else
+          Write(*,'(a)') '[HFB479_J_DEVICE_RKAK_FALLBACK] resident d_rk/d_ak not ready; using host rk/ak path.'
+          Call Flush(6)
+       End If
+    End If
+#endif
+
+    Allocate(rhoN(nt,nt),rhoP(nt,nt),kappaN(nt,nt),kappaP(nt,nt),aux(nt,nt))
+    rhoN=zero; rhoP=zero; kappaN=zero; kappaP=zero
 
     ! --------------------------------------------
     ! Calculate total density matrix of the system

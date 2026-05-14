@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 07:35 UTC
+Last updated: 2026-05-14 07:39 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting and reopens HFB-477 only as a compound default-off packet
+Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak and makes iterative J skipping usable for small runs
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -122,10 +122,45 @@ under `HFBTHO_HFB478_J_FROM_RKAK=1`.
   HFB-476 `0.947 MiB` to `0.931 MiB`. The remaining qpvuv owner is still
   dominant: `0.828 MiB/365x`, plus compact packet `0.062 MiB/26x`.
 
-Next target: move the validated rk/ak angular-momentum reporting from host
-diagnostic to a GPU-resident angular-momentum packet or direct device
-reduction, then remove the remaining final `hfbdiag.qp_vu_eval` publications
-instead of only reducing 26 block reads.
+HFB-479 moves the validated HFB-478 angular-momentum contractions from a
+host-rk/ak diagnostic to a GPU reduction over resident `Main_State%d_rk/d_ak`.
+The CUDA path caches the sparse `Jx` packet by basis dimensions; the rejected
+pre-cache trial reuploaded the sparse packet on every call and produced
+`H2D=1.302 MiB`, so only the cached form is accepted. HFB-479 remains
+default-off under `HFBTHO_HFB479_J_DEVICE_RKAK=1`.
+
+The same increment extends the existing default-off
+`HFBTHO_EXPECT_SKIP_ITER_J=1` policy from large-basis-only to all non-final
+`expect(lpr=.false.)` calls. This is physically bounded because `<J^2>` is a
+reporting observable here, not a self-consistent Gogny fixed-point input; final
+`expect(lpr=.true.)` still computes and prints `<J^2>`.
+
+- Cached HFB-479 without iterative skip
+  (`/tmp/hfb479_j_device_rkak_cached_20260514`) is solver-clean, final
+  observable/component clean (`overall_max_abs_diff_vs_cpu=1.0e-6`), sustained,
+  and has `H2D/D2H=0.023/0.951 MiB`, but still calls
+  `multipole.jx_from_rkak` 58 times.
+- HFB-479 plus `HFBTHO_EXPECT_SKIP_ITER_J=1`
+  (`/tmp/hfb479_skip_iter_j_hardened_20260514`) is solver-clean and
+  final-observable clean, sustained, `11.2 s`, `H2D/D2H=0.023/0.948 MiB`, and reduces
+  `multipole.jx_from_rkak` to one final 64-byte D2H.
+- Compound HFB-477/HFB-479 plus iterative skip
+  (`/tmp/hfb477_hfb479_skip_iter_j_hardened_20260514`) is solver-clean and
+  final-observable clean, sustained, `8.3 s`, `H2D/D2H=0.023/0.931 MiB`.
+  Remaining D2H is still dominated by `hfbdiag.qp_vu_eval`
+  (`0.828 MiB/365x`) plus `hfbdiag.final_canonical_packet`
+  (`0.062 MiB/26x`) and `gamdel.brout_no_mixing` (`0.041 MiB/1x`).
+
+Conclusion: HFB-479 is real device-residency and repeated-work reduction, but
+not a publication promotion. The small no-Coulomb blocker is now the final
+quasiparticle-vector/canonical reporting transaction and strict row-tail
+behavior, not the angular-momentum consumer.
+
+Next target: attack `hfbdiag.qp_vu_eval` ownership directly. Split final
+reporting consumers from iterative HFBdiag feedback, then replace the remaining
+final quasiparticle-vector D2H with a device-resident final canonical/observable
+packet that preserves `J`, particle-number, pairing, and canonical print
+contracts.
 
 ## Previous Increment
 

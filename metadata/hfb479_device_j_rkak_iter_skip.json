@@ -1,0 +1,115 @@
+{
+  "id": "HFB-479",
+  "title": "Device angular-momentum reduction from resident rk/ak with final-report-preserving iterative J skip",
+  "date_utc": "2026-05-14",
+  "status": "validated_default_off_not_promoted",
+  "switches": [
+    "HFBTHO_HFB479_J_DEVICE_RKAK",
+    "HFBTHO_HFB478_J_FROM_RKAK",
+    "HFBTHO_EXPECT_SKIP_ITER_J"
+  ],
+  "scope": "small n00<=12 even-even zero-temperature finite-range D1S no-Coulomb, composed after HFB-471/472/473/476 and optionally HFB-477",
+  "source_change": {
+    "device_j_summary": "Adds a CUDA reduction path for J_computeValue that consumes resident Main_State%d_rk/d_ak and one cached sparse Jx packet. The cache key includes dimensions plus a content signature over Jx/block geometry, so same-size basis changes refresh correctly. The path returns the same rho/kappa angular-momentum contractions as the HFB-478 host-rk/ak diagnostic.",
+    "iter_skip_summary": "Extends the existing default-off HFBTHO_EXPECT_SKIP_ITER_J policy from large-basis-only to all non-final expect(lpr=.false.) calls. Final/report expect(lpr=.true.) still computes and prints <J^2>.",
+    "physics_reason": "<J^2> is a final/reporting observable in expect(); it is not part of the self-consistent Gogny fixed-point update. Skipping non-final evaluations preserves final physics while avoiding repeated angular-momentum reductions during convergence."
+  },
+  "rejected_precache_trial": {
+    "run_root": "/tmp/hfb479_j_device_rkak_20260514",
+    "decision": "rejected as transfer-regressing implementation detail",
+    "reason": "The first device-J implementation reuploaded the Jx sparse packet on every J_computeValue call, producing H2D=1.302 MiB with multipole.jx_cache.rowcol/value each called 71 times. The final implementation caches the packet by nt/nb/nbx/ld_rk/nnz."
+  },
+  "validated_runs": {
+    "isolated_hfb479_cached": {
+      "run_root": "/tmp/hfb479_j_device_rkak_cached_20260514",
+      "env": [
+        "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+        "HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR=1",
+        "HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE=1",
+        "HFBTHO_HFB476_SMALL_NOCOUL_FINAL_EXPECT=1",
+        "HFBTHO_HFB478_J_FROM_RKAK=1",
+        "HFBTHO_HFB479_J_DEVICE_RKAK=1"
+      ],
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.7,
+      "rows": "58/62",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.023,
+      "d2h_mib": 0.951,
+      "multipole_jx_from_rkak_calls": 58,
+      "observable_compare": "overall_max_abs_diff_vs_cpu=1.000e-06; Jx2_rho/kappa, finite-range components, and total energy match CPU at printed precision"
+    },
+    "isolated_hfb479_iter_skip": {
+      "run_root": "/tmp/hfb479_skip_iter_j_hardened_20260514",
+      "env": [
+        "HFBTHO_EXPECT_SKIP_ITER_J=1",
+        "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+        "HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR=1",
+        "HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE=1",
+        "HFBTHO_HFB476_SMALL_NOCOUL_FINAL_EXPECT=1",
+        "HFBTHO_HFB478_J_FROM_RKAK=1",
+        "HFBTHO_HFB479_J_DEVICE_RKAK=1"
+      ],
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.2,
+      "wall_time": "0:12.54",
+      "maxrss_kb": 356360,
+      "energy": -542.724908,
+      "rows": "60/62",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 90.9,
+      "gpu_max_mem_mib": 2665,
+      "h2d_mib": 0.023,
+      "d2h_mib": 0.948,
+      "multipole_jx_from_rkak_calls": 1,
+      "observable_compare": "overall_max_abs_diff_vs_cpu=1.000e-06; Jx2_rho/kappa, finite-range components, and total energy match CPU at printed precision",
+      "top_transfers": [
+        "D2H hfbdiag.qp_vu_eval 391 calls 0.907 MiB",
+        "D2H gamdel.brout_no_mixing 1 call 0.041 MiB",
+        "H2D multipole.jx_cache.rowcol 1 call 0.009 MiB",
+        "H2D multipole.jx_cache.val 1 call 0.009 MiB",
+        "D2H multipole.jx_from_rkak 1 call 64 bytes"
+      ]
+    },
+    "compound_hfb477_hfb479_iter_skip": {
+      "run_root": "/tmp/hfb477_hfb479_skip_iter_j_hardened_20260514",
+      "env": [
+        "HFBTHO_EXPECT_SKIP_ITER_J=1",
+        "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+        "HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR=1",
+        "HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE=1",
+        "HFBTHO_HFB476_SMALL_NOCOUL_FINAL_EXPECT=1",
+        "HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET=1",
+        "HFBTHO_HFB478_J_FROM_RKAK=1",
+        "HFBTHO_HFB479_J_DEVICE_RKAK=1"
+      ],
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 8.3,
+      "wall_time": "0:09.57",
+      "maxrss_kb": 359612,
+      "energy": -542.724909,
+      "rows": "45/62",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 87.5,
+      "gpu_max_mem_mib": 2656,
+      "h2d_mib": 0.023,
+      "d2h_mib": 0.931,
+      "multipole_jx_from_rkak_calls": 1,
+      "observable_compare": "overall_max_abs_diff_vs_cpu=1.000e-06; Jx2_rho/kappa, finite-range components, and total energy match CPU at printed precision",
+      "top_transfers": [
+        "D2H hfbdiag.qp_vu_eval 365 calls 0.828 MiB",
+        "D2H hfbdiag.final_canonical_packet 26 calls 0.062 MiB",
+        "D2H gamdel.brout_no_mixing 1 call 0.041 MiB",
+        "D2H multipole.jx_from_rkak 1 call 64 bytes"
+      ]
+    }
+  },
+  "decision": "Accepted as default-off source-level residency/performance progress. HFB-479 makes final angular-momentum reporting device-owned from resident rk/ak, and HFBTHO_EXPECT_SKIP_ITER_J now prevents repeated non-final J reductions for small and large runs. This is not a publication promotion because strict row-tail behavior remains rejected and dominant remaining D2H is hfbdiag.qp_vu_eval plus final no-mixing/reporting traffic.",
+  "next_recommended_target": "Attack hfbdiag.qp_vu_eval ownership directly: split final reporting consumers from iterative HFBdiag feedback, then replace the remaining final quasiparticle-vector D2H with a device-resident final canonical/observable packet that preserves J, particle-number, pairing, and canonical print contracts."
+}

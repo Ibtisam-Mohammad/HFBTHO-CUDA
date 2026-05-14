@@ -4,6 +4,8 @@
 #include <cstdlib>
 #include <algorithm>
 #include <time.h>
+#include <stdint.h>
+#include <string.h>
 
 static double* d_last_bound_enb_cached = nullptr;
 static size_t d_last_bound_enb_size_cached = 0;
@@ -22,6 +24,25 @@ static double* d_expect_cou_cached = nullptr;
 static size_t d_expect_cou_count_cached = 0;
 static double* d_expect_vdhartree_cached = nullptr;
 static size_t d_expect_vdhartree_count_cached = 0;
+static int* d_jx_row_cached = nullptr;
+static size_t d_jx_row_count_cached = 0;
+static int* d_jx_col_cached = nullptr;
+static size_t d_jx_col_count_cached = 0;
+static double* d_jx_val_cached = nullptr;
+static size_t d_jx_val_count_cached = 0;
+static int* d_jx_id_cached = nullptr;
+static size_t d_jx_id_count_cached = 0;
+static int* d_jx_ia_cached = nullptr;
+static size_t d_jx_ia_count_cached = 0;
+static double* d_jx_trace_cached = nullptr;
+static size_t d_jx_trace_count_cached = 0;
+static int jx_cache_nt = -1;
+static int jx_cache_nb = -1;
+static int jx_cache_nbx = -1;
+static int jx_cache_ld_rk = -1;
+static int jx_cache_nnz = -1;
+static unsigned long long jx_cache_signature = 0ULL;
+static bool jx_cache_ready = false;
 static bool last_bound_device_select_env_initialized = false;
 static bool last_bound_device_select_cached = false;
 static long long last_bound_copy_bytes = 0;
@@ -75,6 +96,69 @@ static double* gpu_expect_device_buffer(double** buffer, size_t* capacity,
         *capacity = count;
     }
     return *buffer;
+}
+
+static bool gpu_jx_int_buffer(int** buffer, size_t* capacity,
+                              size_t count, const char* label) {
+    if (count == 0) return false;
+    if (*capacity < count || *buffer == nullptr) {
+        if (*buffer != nullptr) {
+            cudaFree(*buffer);
+            *buffer = nullptr;
+            *capacity = 0;
+        }
+        cudaError_t err = cudaMalloc((void**)buffer, count * sizeof(int));
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: %s cache allocation failed: %s\n",
+                    label, cudaGetErrorString(err));
+            *buffer = nullptr;
+            *capacity = 0;
+            return false;
+        }
+        *capacity = count;
+    }
+    return true;
+}
+
+static unsigned long long fnv1a_mix64(unsigned long long hash, unsigned long long value) {
+    const unsigned long long prime = 1099511628211ULL;
+    for (int i = 0; i < 8; ++i) {
+        hash ^= (value >> (8 * i)) & 0xffULL;
+        hash *= prime;
+    }
+    return hash;
+}
+
+static unsigned long long gpu_jx_cache_signature(
+    int nt,
+    int nb,
+    int nbx,
+    int ld_rk,
+    int nnz,
+    const int* h_jx_row0,
+    const int* h_jx_col0,
+    const double* h_jx_val,
+    const int* h_id,
+    const int* h_ia
+) {
+    unsigned long long hash = 1469598103934665603ULL;
+    hash = fnv1a_mix64(hash, (unsigned long long)(unsigned int)nt);
+    hash = fnv1a_mix64(hash, (unsigned long long)(unsigned int)nb);
+    hash = fnv1a_mix64(hash, (unsigned long long)(unsigned int)nbx);
+    hash = fnv1a_mix64(hash, (unsigned long long)(unsigned int)ld_rk);
+    hash = fnv1a_mix64(hash, (unsigned long long)(unsigned int)nnz);
+    for (int i = 0; i < nnz; ++i) {
+        unsigned long long bits = 0ULL;
+        memcpy(&bits, &h_jx_val[i], sizeof(bits));
+        hash = fnv1a_mix64(hash, (unsigned long long)(unsigned int)h_jx_row0[i]);
+        hash = fnv1a_mix64(hash, (unsigned long long)(unsigned int)h_jx_col0[i]);
+        hash = fnv1a_mix64(hash, bits);
+    }
+    for (int i = 0; i < nb; ++i) {
+        hash = fnv1a_mix64(hash, (unsigned long long)(unsigned int)h_id[i]);
+        hash = fnv1a_mix64(hash, (unsigned long long)(unsigned int)h_ia[i]);
+    }
+    return hash;
 }
 
 static double gpu_audit_seconds_now_c() {
@@ -683,6 +767,139 @@ __global__ void k_trace_product_2(int nb, int nbx, int ndx, int* d_id, double* d
     if (tid == 0) {
         atomicAdd(d_tr1, sdata1[0]);
         atomicAdd(d_tr2, sdata2[0]);
+    }
+}
+
+__device__ double jx_rkak_matrix_value(
+    int nb,
+    int nbx,
+    int ld_rk,
+    int isospin,
+    int matrix_kind,
+    const int* d_id,
+    const int* d_ia,
+    const double* d_rk,
+    const double* d_ak,
+    int row0,
+    int col0
+) {
+    int block = -1;
+    int local_row = -1;
+    int local_col = -1;
+
+    for (int ib = 0; ib < nb; ++ib) {
+        int start = d_ia[ib];
+        int nd = d_id[ib];
+        if (row0 >= start && row0 < start + nd) {
+            block = ib;
+            local_row = row0 - start;
+            break;
+        }
+    }
+    if (block < 0) return 0.0;
+
+    int start = d_ia[block];
+    int nd = d_id[block];
+    if (col0 < start || col0 >= start + nd) return 0.0;
+    local_col = col0 - start;
+
+    int matrix_offset = local_row + local_col * nd;
+    int field_col = block + (isospin - 1) * nbx;
+    long long offset = (long long)matrix_offset + (long long)field_col * (long long)ld_rk;
+    if (matrix_kind == 0) {
+        return 0.5 * d_rk[offset];
+    }
+    return -d_ak[offset];
+}
+
+__device__ double jx_aux_value(
+    int nnz,
+    int nb,
+    int nbx,
+    int ld_rk,
+    int isospin,
+    int matrix_kind,
+    const int* d_jx_row,
+    const int* d_jx_col,
+    const double* d_jx_val,
+    const int* d_id,
+    const int* d_ia,
+    const double* d_rk,
+    const double* d_ak,
+    int row0,
+    int col0
+) {
+    double sum = 0.0;
+    for (int e = 0; e < nnz; ++e) {
+        if (d_jx_row[e] == row0) {
+            sum += d_jx_val[e] * jx_rkak_matrix_value(
+                nb, nbx, ld_rk, isospin, matrix_kind, d_id, d_ia,
+                d_rk, d_ak, d_jx_col[e], col0);
+        }
+    }
+    return sum;
+}
+
+__global__ void k_jx_from_rkak_reduce(
+    int nt,
+    int nb,
+    int nbx,
+    int ld_rk,
+    int nnz,
+    int isospin,
+    int matrix_kind,
+    const int* d_jx_row,
+    const int* d_jx_col,
+    const double* d_jx_val,
+    const int* d_id,
+    const int* d_ia,
+    const double* d_rk,
+    const double* d_ak,
+    double* d_traces
+) {
+    long long total = (long long)nnz + (long long)nt * (long long)nt;
+    long long stride = (long long)blockDim.x * (long long)gridDim.x;
+    double trace_jx_aux = 0.0;
+    double trace_aux_aux = 0.0;
+
+    for (long long idx = (long long)blockIdx.x * blockDim.x + threadIdx.x; idx < total; idx += stride) {
+        if (idx < nnz) {
+            int e = (int)idx;
+            double aux = jx_aux_value(
+                nnz, nb, nbx, ld_rk, isospin, matrix_kind, d_jx_row, d_jx_col, d_jx_val,
+                d_id, d_ia, d_rk, d_ak, d_jx_col[e], d_jx_row[e]);
+            trace_jx_aux += d_jx_val[e] * aux;
+        } else {
+            long long dense = idx - nnz;
+            int i = (int)(dense % nt);
+            int j = (int)(dense / nt);
+            double aux_ij = jx_aux_value(
+                nnz, nb, nbx, ld_rk, isospin, matrix_kind, d_jx_row, d_jx_col, d_jx_val,
+                d_id, d_ia, d_rk, d_ak, i, j);
+            double aux_ji = jx_aux_value(
+                nnz, nb, nbx, ld_rk, isospin, matrix_kind, d_jx_row, d_jx_col, d_jx_val,
+                d_id, d_ia, d_rk, d_ak, j, i);
+            trace_aux_aux += aux_ij * aux_ji;
+        }
+    }
+
+    extern __shared__ double sdata[];
+    int tid = threadIdx.x;
+    sdata[tid] = trace_jx_aux;
+    sdata[blockDim.x + tid] = trace_aux_aux;
+    __syncthreads();
+
+    for (int s = blockDim.x / 2; s > 0; s >>= 1) {
+        if (tid < s) {
+            sdata[tid] += sdata[tid + s];
+            sdata[blockDim.x + tid] += sdata[blockDim.x + tid + s];
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        atomicAdd(&d_traces[0], sdata[0]);
+        atomicAdd(&d_traces[1], sdata[blockDim.x]);
     }
 }
 
@@ -1677,6 +1894,43 @@ extern "C" {
             d_expect_vdhartree_cached = nullptr;
             d_expect_vdhartree_count_cached = 0;
         }
+        if (d_jx_row_cached != nullptr) {
+            cudaFree(d_jx_row_cached);
+            d_jx_row_cached = nullptr;
+            d_jx_row_count_cached = 0;
+        }
+        if (d_jx_col_cached != nullptr) {
+            cudaFree(d_jx_col_cached);
+            d_jx_col_cached = nullptr;
+            d_jx_col_count_cached = 0;
+        }
+        if (d_jx_val_cached != nullptr) {
+            cudaFree(d_jx_val_cached);
+            d_jx_val_cached = nullptr;
+            d_jx_val_count_cached = 0;
+        }
+        if (d_jx_id_cached != nullptr) {
+            cudaFree(d_jx_id_cached);
+            d_jx_id_cached = nullptr;
+            d_jx_id_count_cached = 0;
+        }
+        if (d_jx_ia_cached != nullptr) {
+            cudaFree(d_jx_ia_cached);
+            d_jx_ia_cached = nullptr;
+            d_jx_ia_count_cached = 0;
+        }
+        if (d_jx_trace_cached != nullptr) {
+            cudaFree(d_jx_trace_cached);
+            d_jx_trace_cached = nullptr;
+            d_jx_trace_count_cached = 0;
+        }
+        jx_cache_nt = -1;
+        jx_cache_nb = -1;
+        jx_cache_nbx = -1;
+        jx_cache_ld_rk = -1;
+        jx_cache_nnz = -1;
+        jx_cache_signature = 0ULL;
+        jx_cache_ready = false;
         last_bound_copy_bytes = 0;
     }
 
@@ -1819,6 +2073,136 @@ extern "C" {
         cudaMemcpy(tr2_out, d_tr2, sizeof(double), cudaMemcpyDeviceToHost);
         cudaFree(d_tr1);
         cudaFree(d_tr2);
+    }
+
+    void gpu_jx_from_rkak_reductions(int nt, int nb, int nbx, int ld_rk, int nnz,
+                                     const int* h_jx_row0, const int* h_jx_col0,
+                                     const double* h_jx_val, const int* h_id, const int* h_ia,
+                                     double* d_rk, double* d_ak, double* out_vals, int* info) {
+        if (info != nullptr) *info = 0;
+        if (out_vals != nullptr) {
+            for (int i = 0; i < 4; ++i) out_vals[i] = 0.0;
+        }
+        if (info == nullptr || out_vals == nullptr || nt <= 0 || nb <= 0 || nbx <= 0 ||
+            ld_rk <= 0 || nnz <= 0 || h_jx_row0 == nullptr || h_jx_col0 == nullptr ||
+            h_jx_val == nullptr || h_id == nullptr || h_ia == nullptr ||
+            d_rk == nullptr || d_ak == nullptr) {
+            if (info != nullptr) *info = -1;
+            return;
+        }
+
+        if (!gpu_jx_int_buffer(&d_jx_row_cached, &d_jx_row_count_cached, (size_t)nnz, "jx row") ||
+            !gpu_jx_int_buffer(&d_jx_col_cached, &d_jx_col_count_cached, (size_t)nnz, "jx col") ||
+            gpu_expect_device_buffer(&d_jx_val_cached, &d_jx_val_count_cached, (size_t)nnz, "jx val") == nullptr ||
+            !gpu_jx_int_buffer(&d_jx_id_cached, &d_jx_id_count_cached, (size_t)nb, "jx id") ||
+            !gpu_jx_int_buffer(&d_jx_ia_cached, &d_jx_ia_count_cached, (size_t)nb, "jx ia") ||
+            gpu_expect_device_buffer(&d_jx_trace_cached, &d_jx_trace_count_cached, 8, "jx traces") == nullptr) {
+            *info = -2;
+            return;
+        }
+
+        unsigned long long cache_signature = gpu_jx_cache_signature(
+            nt, nb, nbx, ld_rk, nnz, h_jx_row0, h_jx_col0, h_jx_val, h_id, h_ia);
+        double t0 = 0.0;
+        bool refresh_cache = (!jx_cache_ready) || jx_cache_nt != nt || jx_cache_nb != nb ||
+            jx_cache_nbx != nbx || jx_cache_ld_rk != ld_rk || jx_cache_nnz != nnz ||
+            jx_cache_signature != cache_signature;
+        cudaError_t err = cudaSuccess;
+        if (refresh_cache) {
+            t0 = gpu_audit_seconds_now_c();
+            err = cudaMemcpy(d_jx_row_cached, h_jx_row0, (size_t)nnz * sizeof(int), cudaMemcpyHostToDevice);
+            if (err == cudaSuccess) {
+                err = cudaMemcpy(d_jx_col_cached, h_jx_col0, (size_t)nnz * sizeof(int), cudaMemcpyHostToDevice);
+            }
+            gpu_transfer_audit_print_c("H2D", "multipole.jx_cache.rowcol",
+                                       (size_t)2 * (size_t)nnz * sizeof(int),
+                                       gpu_audit_seconds_now_c() - t0);
+            if (err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: multipole jx row/col cache copy failed: %s\n", cudaGetErrorString(err));
+                *info = -3;
+                return;
+            }
+
+            t0 = gpu_audit_seconds_now_c();
+            err = cudaMemcpy(d_jx_val_cached, h_jx_val, (size_t)nnz * sizeof(double), cudaMemcpyHostToDevice);
+            gpu_transfer_audit_print_c("H2D", "multipole.jx_cache.val",
+                                       (size_t)nnz * sizeof(double),
+                                       gpu_audit_seconds_now_c() - t0);
+            if (err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: multipole jx value cache copy failed: %s\n", cudaGetErrorString(err));
+                *info = -4;
+                return;
+            }
+
+            t0 = gpu_audit_seconds_now_c();
+            err = cudaMemcpy(d_jx_id_cached, h_id, (size_t)nb * sizeof(int), cudaMemcpyHostToDevice);
+            if (err == cudaSuccess) {
+                err = cudaMemcpy(d_jx_ia_cached, h_ia, (size_t)nb * sizeof(int), cudaMemcpyHostToDevice);
+            }
+            gpu_transfer_audit_print_c("H2D", "multipole.jx_cache.blocks",
+                                       (size_t)2 * (size_t)nb * sizeof(int),
+                                       gpu_audit_seconds_now_c() - t0);
+            if (err != cudaSuccess) {
+                fprintf(stderr, "CUDA Error: multipole jx block cache copy failed: %s\n", cudaGetErrorString(err));
+                *info = -5;
+                return;
+            }
+
+            jx_cache_nt = nt;
+            jx_cache_nb = nb;
+            jx_cache_nbx = nbx;
+            jx_cache_ld_rk = ld_rk;
+            jx_cache_nnz = nnz;
+            jx_cache_signature = cache_signature;
+            jx_cache_ready = true;
+        }
+
+        err = cudaMemset(d_jx_trace_cached, 0, 8 * sizeof(double));
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: multipole jx trace memset failed: %s\n", cudaGetErrorString(err));
+            *info = -6;
+            return;
+        }
+
+        const int threads = 128;
+        int blocks = (int)(((long long)nnz + (long long)nt * (long long)nt + threads - 1) / threads);
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+        const size_t shared_bytes = (size_t)2 * (size_t)threads * sizeof(double);
+
+        for (int it = 1; it <= 2; ++it) {
+            for (int kind = 0; kind <= 1; ++kind) {
+                int out_offset = (it - 1) * 2 + kind;
+                double* d_trace_pair = d_jx_trace_cached + 2 * out_offset;
+                k_jx_from_rkak_reduce<<<blocks, threads, shared_bytes>>>(
+                    nt, nb, nbx, ld_rk, nnz, it, kind, d_jx_row_cached, d_jx_col_cached,
+                    d_jx_val_cached, d_jx_id_cached, d_jx_ia_cached, d_rk, d_ak, d_trace_pair);
+                err = cudaGetLastError();
+                if (err != cudaSuccess) {
+                    fprintf(stderr, "CUDA Error: multipole jx rkak reduction launch failed: %s\n",
+                            cudaGetErrorString(err));
+                    *info = -7;
+                    return;
+                }
+            }
+        }
+
+        double traces[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+        t0 = gpu_audit_seconds_now_c();
+        err = cudaMemcpy(traces, d_jx_trace_cached, 8 * sizeof(double), cudaMemcpyDeviceToHost);
+        gpu_transfer_audit_print_c("D2H", "multipole.jx_from_rkak",
+                                   8 * sizeof(double),
+                                   gpu_audit_seconds_now_c() - t0);
+        if (err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: multipole jx rkak result copy failed: %s\n", cudaGetErrorString(err));
+            *info = -8;
+            return;
+        }
+
+        out_vals[0] = 2.0 * (traces[0] - traces[1]);
+        out_vals[1] = 2.0 * (traces[4] - traces[5]);
+        out_vals[2] = 2.0 * traces[3];
+        out_vals[3] = 2.0 * traces[7];
     }
 
     void gpu_sum_density_columns(int nghl, double* d_ro, double* d_dro, double* sums_out) {

@@ -60,9 +60,9 @@
       "note": "Large expect runner mode switch; promotion still depends on capability and gate evidence."
     },
     "HFBTHO_EXPECT_SKIP_ITER_J": {
-      "status": "stable-large-expect-runtime-gated",
+      "status": "stable-expect-runtime-gated",
       "owner": "mode_env",
-      "note": "Large expect runner mode support switch."
+      "note": "Default-off support switch that skips non-final <J^2> reporting work; final/report expect() still computes <J^2>."
     },
     "HFBTHO_EXPECT_GPU_TAKEOVER": {
       "status": "cpu-reference-control",

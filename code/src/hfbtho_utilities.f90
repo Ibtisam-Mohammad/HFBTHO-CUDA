@@ -1512,7 +1512,7 @@ Contains
     densit_gpu_large_is_enabled = densit_gpu_large_enabled
   End Function densit_gpu_large_is_enabled
   !=======================================================================
-  !> Initialize the opt-in large-basis iterative <J^2> skip
+  !> Initialize the opt-in iterative <J^2> skip
   !=======================================================================
   Subroutine init_expect_skip_iter_j()
     If(expect_skip_iter_j_initialized) Return
@@ -1521,7 +1521,7 @@ Contains
     expect_skip_iter_j_initialized = .True.
   End Subroutine init_expect_skip_iter_j
   !=======================================================================
-  !> True if large-basis iterative <J^2> observables may be skipped
+  !> True if iterative <J^2> observables may be skipped
   !=======================================================================
   Logical Function expect_skip_iter_j_is_enabled()
     Call init_expect_skip_iter_j()

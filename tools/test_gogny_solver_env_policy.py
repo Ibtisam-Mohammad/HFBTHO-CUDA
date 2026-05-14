@@ -1121,6 +1121,28 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("trace_gate=', 'HFBTHO_HFB362_FIELD_STATE_TRACE'", solver)
         self.assertIn("HFBTHO_HFB362_FIELD_STATE_TRACE", policy)
 
+    def test_expect_skip_iter_j_is_all_basis_final_preserving(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        registry = (ROOT / "tools" / "gogny_env_switch_registry.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_EXPECT_SKIP_ITER_J", utilities)
+        self.assertIn("If(expect_skip_iter_j_is_enabled() .And. (.Not. lpr)) average_J = .False.", solver)
+        self.assertNotIn("expect_skip_iter_j_is_enabled() .And. n00 > 12 .And. (.Not. lpr)", solver)
+        self.assertIn("final/report expect() still computes <J^2>", registry)
+
+    def test_hfb479_device_j_from_resident_rkak_is_policy_tracked(self) -> None:
+        multipole = (CODE / "hfbtho_multipole_moments.f90").read_text(encoding="utf-8", errors="ignore")
+        bridge = (CODE / "hfbtho_gpu_bridge.f90").read_text(encoding="utf-8", errors="ignore")
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB479_J_DEVICE_RKAK", multipole)
+        self.assertIn("gpu_state_rkak_is_ready()", multipole)
+        self.assertIn("gpu_jx_from_rkak_reductions", bridge)
+        self.assertIn("k_jx_from_rkak_reduce", reductions)
+        self.assertIn("jx_cache_ready", reductions)
+        self.assertIn("gpu_jx_cache_signature", reductions)
+        self.assertIn("HFBTHO_HFB479_J_DEVICE_RKAK", policy)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -21331,10 +21331,11 @@ Contains
 #endif
 
     average_J=.True.
-    ! Large-basis <J^2> is an expensive observable and is not used to drive
-    ! the self-consistent iteration. Keep historical behavior by default;
-    ! allow an explicit validation/performance opt-in for long audits.
-    If(expect_skip_iter_j_is_enabled() .And. n00 > 12 .And. (.Not. lpr)) average_J = .False.
+    ! <J^2> is a reporting observable and is not used to drive the
+    ! self-consistent iteration. Keep historical behavior by default; allow an
+    ! explicit validation/performance opt-in to compute it only in final/report
+    ! expect() calls.
+    If(expect_skip_iter_j_is_enabled() .And. (.Not. lpr)) average_J = .False.
     expect_trace_enabled = hfbdiag_trace_is_enabled() .And. (n00 > 12) .And. (.Not. lpr)
 
     !------------------------------------------------
