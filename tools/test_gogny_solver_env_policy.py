@@ -496,6 +496,26 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS\") &&\n           read_wel_broyden_debug_bridge_enabled", kernels)
         self.assertIn("validation-opt-in", policy_statuses)
 
+    def test_hfb529_broyden_parallel_reductions_probe_is_gpu_resident(self) -> None:
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB529_BROYDEN_PARALLEL_REDUCTIONS")
+        }
+        self.assertIn("HFBTHO_HFB529_BROYDEN_PARALLEL_REDUCTIONS", kernels)
+        self.assertIn("k_broyden_parallel_dot", kernels)
+        self.assertIn("k_broyden_parallel_beta_matrix", kernels)
+        self.assertIn("k_broyden_parallel_work_vector", kernels)
+        self.assertIn("broyden_parallel_beta_matrix_host(n, m, iter_used", kernels)
+        self.assertIn("broyden_parallel_work_vector_host(n, iter_used", kernels)
+        self.assertIn("broyden_parallel_dot_host(n, d_vout, d_curv_global", kernels)
+        self.assertIn("hfb529.broyden_parallel_beta_matrix", kernels)
+        self.assertIn("hfb529.broyden_parallel_work_vector", kernels)
+        self.assertIn("hfb529.broyden_parallel_curvature", kernels)
+        self.assertIn("used_parallel_beta_matrix || used_serial_beta_matrix", kernels)
+        self.assertIn("used_parallel_work_vector) && (!used_serial_work_vector", kernels)
+        self.assertIn("validation-opt-in", policy_statuses)
+
     def test_gpu_broyden_history_resets_on_first_iteration_like_cpu(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")

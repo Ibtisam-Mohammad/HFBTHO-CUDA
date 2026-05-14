@@ -4036,6 +4036,85 @@ __global__ void k_broyden_serial_work_vector(const double* df, const double* vou
     }
 }
 
+__global__ void k_broyden_parallel_dot(const double* x, const double* y, int n,
+                                       double* result) {
+    extern __shared__ double partial[];
+    int tid = threadIdx.x;
+    double sum = 0.0;
+
+    for (int k = tid; k < n; k += blockDim.x) {
+        sum += x[k] * y[k];
+    }
+    partial[tid] = sum;
+    __syncthreads();
+
+    for (int stride = blockDim.x / 2; stride > 0; stride >>= 1) {
+        if (tid < stride) partial[tid] += partial[tid + stride];
+        __syncthreads();
+    }
+    if (tid == 0) result[0] = partial[0];
+}
+
+__global__ void k_broyden_parallel_beta_matrix(const double* df, int n, int m,
+                                               int iter_used, double* beta) {
+    extern __shared__ double partial[];
+    int tid = threadIdx.x;
+    int pair = blockIdx.x;
+    int i = 0;
+    int j = 0;
+    int remaining = pair;
+
+    for (i = 0; i < iter_used; ++i) {
+        int row_count = iter_used - i;
+        if (remaining < row_count) {
+            j = i + remaining;
+            break;
+        }
+        remaining -= row_count;
+    }
+    if (i >= iter_used) return;
+
+    const double* df_i = df + (size_t)i * n;
+    const double* df_j = df + (size_t)j * n;
+    double sum = 0.0;
+    for (int k = tid; k < n; k += blockDim.x) {
+        sum += df_j[k] * df_i[k];
+    }
+    partial[tid] = sum;
+    __syncthreads();
+
+    for (int stride = blockDim.x / 2; stride > 0; stride >>= 1) {
+        if (tid < stride) partial[tid] += partial[tid + stride];
+        __syncthreads();
+    }
+    if (tid == 0) {
+        beta[i + (size_t)j * m] = partial[0];
+        beta[j + (size_t)i * m] = partial[0];
+    }
+}
+
+__global__ void k_broyden_parallel_work_vector(const double* df, const double* vout,
+                                               int n, int iter_used, double* work) {
+    extern __shared__ double partial[];
+    int tid = threadIdx.x;
+    int i = blockIdx.x;
+    if (i >= iter_used) return;
+
+    const double* df_i = df + (size_t)i * n;
+    double sum = 0.0;
+    for (int k = tid; k < n; k += blockDim.x) {
+        sum += df_i[k] * vout[k];
+    }
+    partial[tid] = sum;
+    __syncthreads();
+
+    for (int stride = blockDim.x / 2; stride > 0; stride >>= 1) {
+        if (tid < stride) partial[tid] += partial[tid + stride];
+        __syncthreads();
+    }
+    if (tid == 0) work[i] = partial[0];
+}
+
 static int broyden_serial_scalar_ready() {
     if (d_broyden_serial_scalar != NULL) return 1;
     cudaError_t err = cudaMalloc((void**)&d_broyden_serial_scalar, sizeof(double));
@@ -4121,6 +4200,96 @@ static int broyden_serial_work_vector_host(int n, int iter_used, const double* d
                                     "hfb511.broyden_serial_work_vector");
     if (err != cudaSuccess) {
         printf("[HFB511_BROYDEN_SERIAL_REDUCTION] status=copy_failed label=work_vector cuda_status=%d\n",
+               (int)err);
+        fflush(stdout);
+        return 0;
+    }
+    return 1;
+}
+
+static int broyden_parallel_dot_host(int n, const double* x, const double* y,
+                                     double* result, const char* label) {
+    const int block_size = 256;
+    if (result == NULL) return 0;
+    *result = 0.0;
+    if (n <= 0 || x == NULL || y == NULL) return 0;
+    if (!broyden_serial_scalar_ready()) return 0;
+
+    k_broyden_parallel_dot<<<1, block_size, (size_t)block_size * sizeof(double)>>>(
+        x, y, n, d_broyden_serial_scalar);
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        printf("[HFB529_BROYDEN_PARALLEL_REDUCTION] status=launch_failed label=%s cuda_status=%d\n",
+               label, (int)err);
+        fflush(stdout);
+        return 0;
+    }
+    err = gpu_kernel_audited_memcpy(result, d_broyden_serial_scalar, sizeof(double),
+                                    cudaMemcpyDeviceToHost, "D2H", label);
+    if (err != cudaSuccess) {
+        printf("[HFB529_BROYDEN_PARALLEL_REDUCTION] status=copy_failed label=%s cuda_status=%d\n",
+               label, (int)err);
+        fflush(stdout);
+        return 0;
+    }
+    return 1;
+}
+
+static int broyden_parallel_beta_matrix_host(int n, int m, int iter_used,
+                                             const double* df, double* h_beta_out,
+                                             double* d_beta_work) {
+    const int block_size = 256;
+    int pair_count = iter_used * (iter_used + 1) / 2;
+    if (n <= 0 || m <= 0 || iter_used <= 0 || df == NULL ||
+        h_beta_out == NULL || d_beta_work == NULL || pair_count <= 0) return 0;
+
+    cudaMemset(d_beta_work, 0, (size_t)m * (size_t)m * sizeof(double));
+    k_broyden_parallel_beta_matrix<<<pair_count, block_size,
+                                     (size_t)block_size * sizeof(double)>>>(
+        df, n, m, iter_used, d_beta_work);
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        printf("[HFB529_BROYDEN_PARALLEL_REDUCTION] status=launch_failed label=beta_matrix cuda_status=%d\n",
+               (int)err);
+        fflush(stdout);
+        return 0;
+    }
+    err = gpu_kernel_audited_memcpy(h_beta_out, d_beta_work,
+                                    (size_t)m * (size_t)m * sizeof(double),
+                                    cudaMemcpyDeviceToHost, "D2H",
+                                    "hfb529.broyden_parallel_beta_matrix");
+    if (err != cudaSuccess) {
+        printf("[HFB529_BROYDEN_PARALLEL_REDUCTION] status=copy_failed label=beta_matrix cuda_status=%d\n",
+               (int)err);
+        fflush(stdout);
+        return 0;
+    }
+    return 1;
+}
+
+static int broyden_parallel_work_vector_host(int n, int iter_used, const double* df,
+                                             const double* vout, double* h_work_out,
+                                             double* d_work_out) {
+    const int block_size = 256;
+    if (n <= 0 || iter_used <= 0 || df == NULL || vout == NULL ||
+        h_work_out == NULL || d_work_out == NULL) return 0;
+
+    k_broyden_parallel_work_vector<<<iter_used, block_size,
+                                     (size_t)block_size * sizeof(double)>>>(
+        df, vout, n, iter_used, d_work_out);
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        printf("[HFB529_BROYDEN_PARALLEL_REDUCTION] status=launch_failed label=work_vector cuda_status=%d\n",
+               (int)err);
+        fflush(stdout);
+        return 0;
+    }
+    err = gpu_kernel_audited_memcpy(h_work_out, d_work_out,
+                                    (size_t)iter_used * sizeof(double),
+                                    cudaMemcpyDeviceToHost, "D2H",
+                                    "hfb529.broyden_parallel_work_vector");
+    if (err != cudaSuccess) {
+        printf("[HFB529_BROYDEN_PARALLEL_REDUCTION] status=copy_failed label=work_vector cuda_status=%d\n",
                (int)err);
         fflush(stdout);
         return 0;
@@ -4799,6 +4968,10 @@ static int hfb511_broyden_serial_reductions_enabled() {
     return read_wel_broyden_trace_env_true("HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS");
 }
 
+static int hfb529_broyden_parallel_reductions_enabled() {
+    return read_wel_broyden_trace_env_true("HFBTHO_HFB529_BROYDEN_PARALLEL_REDUCTIONS");
+}
+
 static int read_wel_broyden_dsytrf_enabled() {
     return read_wel_broyden_trace_env_true("HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF");
 }
@@ -5335,6 +5508,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     int trace_history = read_wel_broyden_trace_active(iter);
     int cpu_norm_requested = read_wel_broyden_cpu_norm_enabled();
     int hfb511_serial_reductions = hfb511_broyden_serial_reductions_enabled();
+    int hfb529_parallel_reductions = hfb529_broyden_parallel_reductions_enabled();
     int point_trace = hfb101_broyden_point_trace_enabled(iter);
     int summary_trace = hfb101_broyden_summary_trace_enabled(iter);
     int index_trace = hfb101_broyden_index_trace_enabled(iter);
@@ -5746,13 +5920,19 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     // Build beta matrix: beta(i,j) = df(:,j)' * df(:,i) for i <= j
     // beta(i,i) = 1 + w0^2
     memset(h_beta, 0, m * m * sizeof(double));
+    int used_parallel_beta_matrix = 0;
     int used_serial_beta_matrix = 0;
-    if (hfb511_serial_reductions) {
+    if (hfb529_parallel_reductions) {
+        used_parallel_beta_matrix = broyden_parallel_beta_matrix_host(n, m, iter_used,
+                                                                      d_df_global, h_beta,
+                                                                      d_work_broyden);
+    }
+    if ((!used_parallel_beta_matrix) && hfb511_serial_reductions) {
         used_serial_beta_matrix = broyden_serial_beta_matrix_host(n, m, iter_used,
                                                                   d_df_global, h_beta,
                                                                   d_work_broyden);
     }
-    if (used_serial_beta_matrix) {
+    if (used_parallel_beta_matrix || used_serial_beta_matrix) {
         for (int i = 0; i < iter_used; i++) h_beta[i + i * m] = 1.0 + w0_global * w0_global;
     } else {
         for (int i = 0; i < iter_used; i++) {
@@ -5898,14 +6078,21 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     }
     
     // Compute work(i) = df(:,i)' * vout
+    int used_parallel_work_vector = 0;
     int used_serial_work_vector = 0;
-    if (hfb511_serial_reductions) {
+    if (hfb529_parallel_reductions) {
+        used_parallel_work_vector = broyden_parallel_work_vector_host(n, iter_used,
+                                                                      d_df_global, d_vout,
+                                                                      h_work_cpu,
+                                                                      d_work_broyden);
+    }
+    if ((!used_parallel_work_vector) && hfb511_serial_reductions) {
         used_serial_work_vector = broyden_serial_work_vector_host(n, iter_used,
                                                                   d_df_global, d_vout,
                                                                   h_work_cpu,
                                                                   d_work_broyden);
     }
-    if (!used_serial_work_vector) {
+    if ((!used_parallel_work_vector) && (!used_serial_work_vector)) {
         for (int i = 0; i < iter_used; i++) {
             double* d_df_i = d_df_global + (size_t)i * n;
             double dot_val;
@@ -6043,9 +6230,15 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     
     // Curvature check: curvature = vout' * curv
     double curvature;
-    if (!hfb511_serial_reductions ||
-        !broyden_serial_dot_host(n, d_vout, d_curv_global, &curvature,
-                                 "hfb511.broyden_serial_curvature")) {
+    if (hfb529_parallel_reductions &&
+        broyden_parallel_dot_host(n, d_vout, d_curv_global, &curvature,
+                                  "hfb529.broyden_parallel_curvature")) {
+        /* curvature set by audited parallel reduction */
+    } else if (hfb511_serial_reductions &&
+               broyden_serial_dot_host(n, d_vout, d_curv_global, &curvature,
+                                       "hfb511.broyden_serial_curvature")) {
+        /* curvature set by audited serial reduction */
+    } else {
         cstat = cublasDdot(cublasH, n, d_vout, 1, d_curv_global, 1, &curvature);
     }
     curvature_print = curvature;

@@ -435,6 +435,11 @@
       "note": "Default-off GPU-resident serial scalar-reduction probe for Broyden norm/beta/work/curvature; does not copy active vectors to CPU."
     },
     {
+      "pattern": "^HFBTHO_HFB529_BROYDEN_PARALLEL_REDUCTIONS$",
+      "status": "validation-opt-in",
+      "note": "Default-off GPU-resident parallel batched-reduction probe for Broyden beta/work/curvature; active vectors stay on device and only audited small scalar/matrix results return to the host."
+    },
+    {
       "pattern": "^HFBTHO_HFB513_QP_RKAK_TRACE(_START|_END)?$",
       "status": "audit-telemetry",
       "note": "Default-off compact device fingerprint for QP vectors and resident rk/ak at the HFBdiag boundary; localizes Cr50 icou=-4 repeat drift without changing the production path."

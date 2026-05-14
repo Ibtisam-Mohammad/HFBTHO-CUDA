@@ -1,0 +1,102 @@
+{
+    "id": "HFB-529",
+    "title": "Probe parallel Broyden beta/work/curvature reductions",
+    "status": "rejected_validation_opt_in_not_promotion",
+    "date_utc": "2026-05-14",
+    "summary": "Adds a default-off GPU-resident parallel reduction probe for the Broyden beta matrix, work vector, and curvature scalar. The probe keeps active Broyden vectors on device and copies only small audited scalar/matrix results, but validation shows it worsens the Cr50 D1S icou=-4 near-threshold row tail and runtime, so it must not be promoted.",
+    "source_changes": [
+        {
+            "path": "code/src/hfbtho_gpu_kernels.cu",
+            "change": "Add k_broyden_parallel_dot, k_broyden_parallel_beta_matrix, and k_broyden_parallel_work_vector plus opt-in host wrappers guarded by HFBTHO_HFB529_BROYDEN_PARALLEL_REDUCTIONS."
+        },
+        {
+            "path": "tools/gogny_solver_env_policy.json",
+            "change": "Register HFBTHO_HFB529_BROYDEN_PARALLEL_REDUCTIONS as validation-opt-in."
+        },
+        {
+            "path": "tools/test_gogny_solver_env_policy.py",
+            "change": "Add source-policy regression coverage for the opt-in kernels, audited transfer labels, and fallback ordering."
+        }
+    ],
+    "validation": {
+        "static_checks": [
+            "git diff --check: pass",
+            "python3 -m json.tool tools/gogny_solver_env_policy.json: pass",
+            "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy: pass, 93 tests"
+        ],
+        "build": {
+            "command": "/usr/bin/time -f 'BUILD_HFB529 wall=%e maxrss=%M' make -C code/src gpu",
+            "status": "pass",
+            "wall_seconds": 73.55,
+            "maxrss_kb": 565796,
+            "notes": "Known existing CUDA unused-variable warnings only."
+        },
+        "runtime": {
+            "case": "cr50_d1s_n08_icou_m4",
+            "mode": "gpu-audit",
+            "output_root": "audit_runs/hfb529_cr50_icoum4_parallel_broyden_gpu_20260514",
+            "reference_root": "audit_runs/hfb526_cr50_icoum4_broyden_seed_cpu_35_38_20260514/cpu-gogny",
+            "env": [
+                "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+                "HFBTHO_HFB314_TIMING_PROFILE=1",
+                "HFBTHO_HFB479_J_DEVICE_RKAK=1",
+                "HFBTHO_EXPECT_SKIP_ITER_J=1",
+                "HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET=1",
+                "HFBTHO_HFB529_BROYDEN_PARALLEL_REDUCTIONS=1"
+            ],
+            "solver_clean": true,
+            "final_energy": -441.183151,
+            "energy_diff_vs_cpu": 0.0,
+            "rows_gpu_vs_cpu": "60/45",
+            "row_status": "near_threshold_tail_rejected",
+            "wall_seconds": 20.09,
+            "h2d_mib": 0.023,
+            "d2h_mib": 0.048,
+            "gpu_usage": "sustained"
+        }
+    },
+    "transfer_summary": [
+        {
+            "label": "hfbdiag.small_final_packet_bulk",
+            "direction": "D2H",
+            "count": 2,
+            "mib": 0.022,
+            "seconds": 0.001
+        },
+        {
+            "label": "hfb529.broyden_parallel_beta_matrix",
+            "direction": "D2H",
+            "count": 57,
+            "mib": 0.021,
+            "seconds": 0.004205
+        },
+        {
+            "label": "hfb529.broyden_parallel_work_vector",
+            "direction": "D2H",
+            "count": 57,
+            "mib": 0.003,
+            "seconds": 0.005009
+        },
+        {
+            "label": "broyden.si_max_value",
+            "direction": "D2H",
+            "count": 59,
+            "mib": 0.0,
+            "seconds": 0.002995
+        },
+        {
+            "label": "hfb529.broyden_parallel_curvature",
+            "direction": "D2H",
+            "count": 58,
+            "mib": 0.0,
+            "seconds": 0.006886
+        }
+    ],
+    "interpretation": [
+        "The opt-in exposes a GPU-resident parallel-reduction hypothesis, but it is slower than the HFB-528 default guarded run (20.09 s versus 12.67 s).",
+        "The strict row tail worsens from the current default 42/45 to 60/45, so arithmetic-order perturbation in near-floor Broyden reductions is not acceptable for publication promotion.",
+        "The copied beta/work/curvature scalars are not the dominant runtime owner; HFBdiag host-submit and solve costs remain larger in the profile.",
+        "Keep this path default-off as negative evidence only. Do not add it to production campaign profiles."
+    ],
+    "next_step": "Implement a narrower default resident Broyden max-publication path that removes hidden cublasIdamax host-index traffic without changing summed beta/work/gamma arithmetic."
+}

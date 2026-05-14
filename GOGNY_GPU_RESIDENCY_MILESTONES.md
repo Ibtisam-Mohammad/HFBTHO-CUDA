@@ -202,8 +202,12 @@ HFB-499 localization update:
 - [x] HFB-528 exposes hidden Broyden transfer accounting: default guarded
   Cr50 now reports `D2H broyden.si_max_value` scalar copies, and the
   default-off CPU-numerics bridge reports `H2D/D2H=3.934/3.934 MiB`.
+- [x] HFB-529 tests a default-off parallel Broyden beta/work/curvature
+  reduction probe and rejects it for promotion: the active vectors stay on
+  device, but Cr50 `icou=-4` worsens to `60/45` rows and `20.09 s`, so this is
+  retained only as negative opt-in evidence.
 - [ ] Replace or explicitly bound host-owned Broyden beta/work/gamma scalar
-  and small-matrix transactions.
+  and small-matrix transactions without perturbing the near-floor row tail.
 - [ ] Keep HFB-499 out of HFB-108 evidence: it is localization telemetry, not
   a normal-gate promotion or speedup.
 
