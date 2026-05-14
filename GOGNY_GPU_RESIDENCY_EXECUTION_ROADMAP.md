@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 05:50 UTC
+Last updated: 2026-05-14 06:09 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-472 small no-Coulomb expect ro-mirror validated as default-off
+Current state: HFB-473 small no-Coulomb mirror-none probe validated as default-off
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -57,6 +57,42 @@ percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
 
+HFB-473 adds a default-off
+`HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE=1` residency probe for the small,
+even-even, zero-temperature D1S no-Coulomb boundary. It is deliberately gated
+behind HFB-471 field ownership and HFB-472 GPU expect validation, then switches
+the density host mirror from `ro`-only to `none`. This retests the old
+mirror-none hypothesis only after the upstream finite-range field/expect owners
+are coherent.
+
+Validation:
+
+- Build passed in `1:02.43` with known CUDA unused-variable warnings.
+- Fast tests passed: solver env policy `66/66`, default-path regression `9/9`,
+  planner profiles `9/9`, env switch registry `6/6`, validation hygiene
+  `23/23`; JSON validation and `git diff --check` passed.
+- Same-source HFB-472 ro-mirror control: solver-clean, sustained GPU, energy
+  exact at printed precision, row-status rejected (`62/62` with tail mismatch),
+  H2D/D2H `0.004/2.705 MiB`.
+- HFB-473 mirror-none candidate: solver-clean, sustained GPU, energy exact at
+  printed precision, row-status rejected (`63/62` with the same row-29 xmix
+  tail mismatch), H2D/D2H `0.004/1.216 MiB`.
+- The repeated `densit.ro` D2H collapses from `1.514 MiB/62x` to one final
+  reporting copy (`0.024 MiB/1x`). Remaining D2H is dominated by final/reporting
+  `hfbdiag.qp_vu_eval` (`0.907 MiB/391x`) and `gamdel.brout_no_mixing`
+  (`0.041 MiB/1x`).
+- Final observables/components remain CPU-clean at printed precision
+  (`overall_max_abs_diff_vs_cpu=1.0e-6`; finite-range direct/exchange/total and
+  pairing components clean at printed precision). Fatal/CUDA/cuSOLVER/NaN
+  marker scan was clean.
+
+HFB-473 is real default-off D2H residency progress for the current no-Coulomb
+blocker (`2.705 -> 1.216 MiB` D2H versus same-source HFB-472 control). It is not
+publication-promoted: strict row-tail behavior still differs, CPU remains
+faster, and final/reporting QP-column D2H is still host-owned.
+
+## Previous Increment
+
 HFB-472 adds a default-off
 `HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR=1` validation path for the
 small, even-even, zero-temperature D1S no-Coulomb boundary. It composes with
@@ -90,7 +126,7 @@ not publication-promoted: strict rows still differ, CPU is still faster, and
 `ro` remains mirrored until the residual host consumers and row-tail behavior
 are classified.
 
-## Previous Increment
+## Prior Increment
 
 HFB-471 adds a default-off `HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1`
 validation path for the small, even-even, zero-temperature D1S no-Coulomb

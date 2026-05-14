@@ -504,6 +504,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb471_small_nocoul_field_takeover_is_enabled() .And. (.Not. coulomb_gaussian)", solver)
         self.assertIn("hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &", solver)
         self.assertIn("hfb471_small_nocoul_field_takeover_is_enabled() .And. &", solver)
+        self.assertIn("hfb473_small_nocoul_expect_mirror_none_is_enabled()", solver)
+        self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_none)", solver)
         self.assertIn("Call set_densit_host_mirror_mode(densit_host_mirror_ro_only)", solver)
         self.assertIn("seed_ws_thermal_on_device .Or. seed_ws_small_nocoul_on_device", solver)
         self.assertIn("If(seed_pack_geometry_ho_on_device) Then", solver)

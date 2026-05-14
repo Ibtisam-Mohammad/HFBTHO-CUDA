@@ -1,0 +1,105 @@
+{
+  "id": "HFB-473",
+  "title": "Small D1S no-Coulomb mirror-none density residency probe",
+  "date_utc": "2026-05-14",
+  "status": "validated_default_off_not_promoted",
+  "switch": "HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE",
+  "gating": [
+    "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+    "HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR=1",
+    "small even-even zero-temperature D1S no-Coulomb only",
+    "no blocking, no constraints, no projection-like runtime, no forced CPU densit"
+  ],
+  "control": {
+    "run_root": "/tmp/hfb473_cr50_ro_mirror_control_20260514",
+    "case": "cr50_d1s_n08_nocoul",
+    "mode": "gpu-audit",
+    "solver": "ended_without_errors",
+    "elapsed_seconds_reported": 11.6,
+    "wall_time": "0:12.26",
+    "energy": -542.724908,
+    "rows": "62/62",
+    "row_status": 1,
+    "gpu_usage": "sustained",
+    "h2d_mib": 0.004,
+    "d2h_mib": 2.705,
+    "top_d2h": [
+      {
+        "label": "densit.ro",
+        "count": 62,
+        "mib": 1.514
+      },
+      {
+        "label": "hfbdiag.qp_vu_eval",
+        "count": 391,
+        "mib": 0.907
+      },
+      {
+        "label": "gamdel.brout_no_mixing",
+        "count": 1,
+        "mib": 0.041
+      }
+    ]
+  },
+  "candidate": {
+    "run_root": "/tmp/hfb473_cr50_mirror_none_20260514",
+    "case": "cr50_d1s_n08_nocoul",
+    "mode": "gpu-audit",
+    "solver": "ended_without_errors",
+    "elapsed_seconds_reported": 11.9,
+    "wall_time": "0:13.09",
+    "energy": -542.724908,
+    "rows": "63/62",
+    "row_status": 1,
+    "gpu_usage": "sustained",
+    "h2d_mib": 0.004,
+    "d2h_mib": 1.216,
+    "top_d2h": [
+      {
+        "label": "hfbdiag.qp_vu_eval",
+        "count": 391,
+        "mib": 0.907
+      },
+      {
+        "label": "gamdel.brout_no_mixing",
+        "count": 1,
+        "mib": 0.041
+      },
+      {
+        "label": "densit.ro",
+        "count": 1,
+        "mib": 0.024
+      }
+    ]
+  },
+  "observables": {
+    "reference": "/tmp/hfb471_cr50_cpu_20260514/cpu-gogny/cr50_d1s_n08_nocoul/thoout.dat",
+    "candidate": "/tmp/hfb473_cr50_mirror_none_20260514/gpu-audit/cr50_d1s_n08_nocoul/thoout.dat",
+    "overall_max_abs_diff_vs_cpu": 1.0e-06,
+    "finite_range_direct_max_abs_diff": 1.0e-06,
+    "finite_range_exchange_max_abs_diff": 0.0,
+    "finite_range_total_max_abs_diff": 0.0,
+    "finite_range_pairing_max_abs_diff": 0.0,
+    "total_energy_max_abs_diff": 0.0
+  },
+  "row_tail": {
+    "first_mismatch_line": 30,
+    "current": "29B 0.00000000 0.22 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+    "reference": "29B 0.00000000 0.20 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870",
+    "classification": "same near-threshold xmix tail mismatch as HFB-472; not a finite-range observable mismatch"
+  },
+  "validation": {
+    "build": "passed in 1:02.43 with known CUDA unused-variable warnings",
+    "tests": [
+      "tools/test_gogny_solver_env_policy.py: 66/66",
+      "tools/test_gogny_default_path_regression.py: 9/9",
+      "tools/test_gogny_planner_profiles.py: 9/9",
+      "tools/test_gogny_env_switch_registry.py: 6/6",
+      "tools/test_gogny_validation_hygiene.py: 23/23",
+      "python3 -m json.tool tools/gogny_solver_env_policy.json",
+      "git diff --check"
+    ],
+    "fatal_marker_scan": "clean for candidate run"
+  },
+  "conclusion": "HFB-473 removes repeated densit.ro D2H for the Cr50 small-D1S no-Coulomb preflight without reproducing the earlier HFB-113 finite-range physics failure, but remains default-off and not publication-promoted because strict row-tail behavior still differs."
+}

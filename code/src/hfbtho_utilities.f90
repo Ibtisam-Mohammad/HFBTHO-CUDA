@@ -310,6 +310,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb471_small_nocoul_field_takeover_enabled = .False.
   Logical, Save :: hfb472_small_nocoul_expect_ro_mirror_initialized = .False.
   Logical, Save :: hfb472_small_nocoul_expect_ro_mirror_enabled = .False.
+  Logical, Save :: hfb473_small_nocoul_expect_mirror_none_initialized = .False.
+  Logical, Save :: hfb473_small_nocoul_expect_mirror_none_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_initialized = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_ro_mirror_initialized = .False.
@@ -2893,6 +2895,24 @@ Contains
     Call init_hfb472_small_nocoul_expect_ro_mirror()
     hfb472_small_nocoul_expect_ro_mirror_is_enabled = hfb472_small_nocoul_expect_ro_mirror_enabled
   End Function hfb472_small_nocoul_expect_ro_mirror_is_enabled
+  !=======================================================================
+  !> Initialize HFB-473 small-D1S no-Coulomb expect takeover with no density mirror
+  !=======================================================================
+  Subroutine init_hfb473_small_nocoul_expect_mirror_none()
+    If(hfb473_small_nocoul_expect_mirror_none_initialized) Return
+
+    hfb473_small_nocoul_expect_mirror_none_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE', &
+         hfb473_small_nocoul_expect_mirror_none_enabled)
+    hfb473_small_nocoul_expect_mirror_none_initialized = .True.
+  End Subroutine init_hfb473_small_nocoul_expect_mirror_none
+  !=======================================================================
+  !> True only for the default-off HFB-473 mirror-none residency probe
+  !=======================================================================
+  Logical Function hfb473_small_nocoul_expect_mirror_none_is_enabled()
+    Call init_hfb473_small_nocoul_expect_mirror_none()
+    hfb473_small_nocoul_expect_mirror_none_is_enabled = hfb473_small_nocoul_expect_mirror_none_enabled
+  End Function hfb473_small_nocoul_expect_mirror_none_is_enabled
   !=======================================================================
   !> Initialize promoted small-D1S icou=2 scalar expect takeover
   !=======================================================================
