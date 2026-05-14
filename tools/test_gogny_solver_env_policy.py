@@ -543,6 +543,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn('"broyden.beta_work_dot_packet"', kernels)
         self.assertIn('"broyden.curvature_dot"', kernels)
         self.assertIn("(!used_cublas_device_work_vector)) {\n        used_cublas_device_work_vector", kernels)
+        beta_work_packet = kernels.split(
+            "static int broyden_cublas_beta_work_device_result_host", 1
+        )[1].split("static int broyden_cublas_dot_device_result_host", 1)[0]
+        self.assertNotIn("cudaMemset", beta_work_packet)
         self.assertIn('"broyden.cpu_numerics.vout"', kernels)
         self.assertIn('"broyden.cpu_numerics.vin"', kernels)
         self.assertIn('"broyden.cpu_numerics.vin_post"', kernels)

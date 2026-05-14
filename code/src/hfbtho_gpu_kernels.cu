@@ -4360,8 +4360,6 @@ static int broyden_cublas_beta_work_device_result_host(int n, int m, int iter_us
     const size_t beta_count = (size_t)iter_used * (size_t)(iter_used + 1) / 2;
     const size_t work_offset = beta_count;
     const size_t packet_count = beta_count + (size_t)iter_used;
-    cudaError_t err = cudaMemset(d_packet_work, 0, packet_count * sizeof(double));
-    if (err != cudaSuccess) return 0;
 
     cublasPointerMode_t previous_mode;
     if (!broyden_cublas_pointer_mode_begin_device(&previous_mode)) return 0;
@@ -4396,10 +4394,10 @@ static int broyden_cublas_beta_work_device_result_host(int n, int m, int iter_us
     broyden_cublas_pointer_mode_restore(previous_mode);
     if (!ok) return 0;
 
-    err = gpu_kernel_audited_memcpy(h_packet_out, d_packet_work,
-                                    packet_count * sizeof(double),
-                                    cudaMemcpyDeviceToHost, "D2H",
-                                    "broyden.beta_work_dot_packet");
+    cudaError_t err = gpu_kernel_audited_memcpy(h_packet_out, d_packet_work,
+                                                packet_count * sizeof(double),
+                                                cudaMemcpyDeviceToHost, "D2H",
+                                                "broyden.beta_work_dot_packet");
     if (err != cudaSuccess) return 0;
 
     for (int i = 0; i < m * m; i++) h_beta_out[i] = 0.0;

@@ -1,0 +1,83 @@
+{
+  "id": "HFB-535",
+  "title": "Remove redundant compact Broyden packet memset",
+  "status": "validated_hot_path_cleanup_no_measured_speedup_claim",
+  "date_utc": "2026-05-14",
+  "summary": "The compact HFB-534 Broyden beta/work packet no longer clears its device scratch buffer before publication. Every packet slot copied to the host is written by a successful cuBLAS Ddot before the audited D2H copy, so the memset was redundant launch/driver work in the Broyden hot path.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Remove cudaMemset from broyden_cublas_beta_work_device_result_host and keep the audited beta_work packet copy unchanged."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Add source regression coverage proving the compact beta/work packet helper does not reintroduce cudaMemset."
+    }
+  ],
+  "physics_position": [
+    "No Broyden dot product, beta inversion, gamma accumulation, curvature branch, residual, or field arithmetic changes.",
+    "The compact packet layout remains upper-triangular beta history plus active work vector, and all copied elements are populated before publication.",
+    "No fallback path, row relaxation, CPU trajectory substitution, or force-branch special case is introduced."
+  ],
+  "validation": {
+    "static_checks": [
+      "git diff --check: pass",
+      "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy: pass, 93 tests"
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_HFB535 wall=%e maxrss=%M' make -C code/src gpu",
+      "status": "pass",
+      "wall_seconds": 86.13,
+      "maxrss_kb": 562656,
+      "notes": "Known existing CUDA unused-variable warnings only."
+    },
+    "runtime": {
+      "command": "/usr/bin/time -f 'HFB535_GPU wall=%e maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb526_cr50_icoum4_broyden_seed_cpu_35_38_20260514/cpu-gogny --output-root audit_runs/hfb535_cr50_icoum4_no_broyden_packet_memset_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB479_J_DEVICE_RKAK=1 --env HFBTHO_EXPECT_SKIP_ITER_J=1 --env HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET=1",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb535_cr50_icoum4_no_broyden_packet_memset_gpu_20260514",
+      "solver_status": "ended_without_errors",
+      "final_energy": -441.183151,
+      "reference_energy": -441.183151,
+      "energy_diff_vs_cpu": 0.0,
+      "rows_gpu_vs_cpu": "42/45",
+      "row_status": "near_threshold_tail",
+      "wall_seconds": 20.26,
+      "elapsed_seconds": 16.7,
+      "maxrss_kb": 365152,
+      "gpu_usage": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 52.6,
+      "gpu_memory_mib": {
+        "min": 2612,
+        "max": 3718,
+        "delta": 1106
+      },
+      "transfer_h2d_mib": 0.023,
+      "transfer_d2h_mib": 0.033,
+      "transfer_time_seconds": 0.043237
+    }
+  },
+  "transfer_evidence": [
+    {
+      "label": "broyden.beta_work_dot_packet",
+      "direction": "D2H",
+      "count": 39,
+      "mib": 0.009,
+      "seconds": 0.010259
+    },
+    {
+      "label": "broyden.curvature_dot",
+      "direction": "D2H",
+      "count": 40,
+      "mib": 0.0,
+      "seconds": 0.005758
+    }
+  ],
+  "interpretation": [
+    "The patch is correctness-neutral and removes redundant device-side launch work, but the single representative audit did not show a wall-time improvement; HFBdiag host-submit variability dominated the run.",
+    "This should be treated as hot-path cleanup and not as standalone publication performance evidence.",
+    "HFB-108 remains blocked by strict-row reproducibility and remaining HFBdiag/Broyden host orchestration boundaries."
+  ],
+  "next_step": "Target a larger measured owner: HFBdiag host-submit/kernel batching or a carefully bounded Broyden curvature branch publication that does not change arithmetic order."
+}

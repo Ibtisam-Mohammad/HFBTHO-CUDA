@@ -224,6 +224,10 @@ HFB-499 localization update:
   upper-triangular beta history plus active work vector. Cr50 `icou=-4`
   remains clean at `42/45`, sustained GPU, `H2D/D2H=0.023/0.033 MiB`, and
   `broyden.beta_work_dot_packet` drops from `0.017 MiB` to `0.009 MiB`.
+- [x] HFB-535 removes the redundant device memset from the compact
+  `broyden.beta_work_dot_packet` helper. The representative Cr50 `icou=-4`
+  audit remains clean at `42/45`, sustained GPU, `H2D/D2H=0.023/0.033 MiB`;
+  this is hot-path cleanup, not a measured wall-time speedup claim.
 - [ ] Replace or explicitly bound host-owned Broyden beta/work/gamma scalar
   and small-matrix transactions without perturbing the near-floor row tail.
 - [ ] Keep HFB-499 out of HFB-108 evidence: it is localization telemetry, not
