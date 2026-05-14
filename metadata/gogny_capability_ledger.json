@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-495",
-  "updated_utc": "2026-05-14T12:30:00Z",
+  "latest_issue": "HFB-497",
+  "updated_utc": "2026-05-14T12:45:00Z",
+  "latest_hfb497_evidence": {
+    "metadata": "metadata/hfb497_icoum4_final_metadata_gate.json",
+    "classification": "HFB-497 extends the existing final-canonical metadata-only gate to the guarded Cr50 D1S icou=-4 HFB-336 resident candidate.",
+    "summary": "HFB-497 lets small_final_canonical_metadata_only accept the default-off HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT icou=-4 Coulomb-Gaussian path while reusing the existing HFB477 compact-packet, HFB480 metadata-payload, and HFB481 bulk-metadata gates. It does not add a new environment variable and does not change Broyden, finite-range/Coulomb fields, stopping criteria, row policy, or final packet publication. The separate final brout-to-brin D2D hypothesis remains rejected and uncommitted because it increased total D2H to 1.482 MiB through hfbdiag.qp_vu_eval. HFB-497 passes policy unittest coverage (76 tests), git diff checks, and GPU build validation (69.38 s wall, 553352 KB max RSS, known CUDA unused-variable warnings). Against the fresh HFB-494 CPU Cr50 D1S icou=-4 reference, the guarded GPU metadata run is solver-clean, sustained, final-observable clean to overall max diff 1.0e-6, 12.7 s solver, 14.67 s wall, 367616 KB max RSS, H2D/D2H 0.005/0.157 MiB, and row-rejected at 43/45. hfbdiag.qp_vu_eval drops from HFB-495's 0.828 MiB/365x to 0.000 MiB/8x, replaced by hfbdiag.small_final_metadata_pn_bulk and eval_bulk at 0.026 MiB/21x each. This is accepted as real default-off final-canonical transfer/residency progress, not HFB-108 publication evidence, strict-row repair, or a broad speedup claim."
+  },
   "latest_hfb495_evidence": {
     "metadata": "metadata/hfb495_icoum4_final_packet_gate.json",
     "classification": "HFB-495 extends the existing compact final packet gate to the guarded Cr50 D1S icou=-4 HFB-336 resident candidate.",

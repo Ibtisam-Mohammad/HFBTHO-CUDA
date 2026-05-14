@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-497",
+  "title": "Extend final-canonical metadata-only gate to guarded Cr50 D1S icou=-4",
+  "date_utc": "2026-05-14",
+  "classification": "default-off final-canonical normalization transfer/residency progress, not publication promotion",
+  "source_changes": [
+    "code/src/hfbtho_solver.f90 lets small_final_canonical_metadata_only accept the guarded HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT icou=-4 Coulomb-Gaussian path in addition to the existing small no-Coulomb path.",
+    "The icou=-4 extension reuses the existing HFB480 metadata-payload and HFB481 bulk-metadata gates, plus the HFB477 compact-packet prerequisite. It does not add a new environment variable.",
+    "The path applies only to final-canonical norm-improve loops. It does not change Broyden, stopping criteria, finite-range/Coulomb fields, row policy, or final packet publication."
+  ],
+  "validation": {
+    "policy_unittest": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "76 tests passed"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -f 'WALL_SECONDS=%e MAXRSS_KB=%M' make -C code/src gpu",
+      "result": "passed with known CUDA unused-variable warnings",
+      "wall_seconds": 69.38,
+      "maxrss_kb": 553352
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "clean"
+    },
+    "marker_scan": {
+      "paths": [
+        "audit_runs/hfb497_cr50_icoum4_final_metadata_20260514/gpu-audit/cr50_d1s_n08_icou_m4/run.log",
+        "audit_runs/hfb497_cr50_icoum4_final_metadata_20260514/gpu-audit/cr50_d1s_n08_icou_m4/hfbtho.out"
+      ],
+      "patterns": "FATAL|CUDA_ERROR|GPU_ERROR|NaN|STOP:|segmentation|Traceback|REJECTED",
+      "result": "clean"
+    }
+  },
+  "reference": {
+    "case": "cr50_d1s_n08_icou_m4",
+    "cpu_run": "audit_runs/hfb494_cr50_icoum4_cpu_i24_26_20260514",
+    "elapsed_sec": 5.4,
+    "wall_seconds": 7.39,
+    "maxrss_kb": 321532,
+    "rows": 45,
+    "energy": -441.183151
+  },
+  "candidate": {
+    "case": "cr50_d1s_n08_icou_m4",
+    "gpu_run": "audit_runs/hfb497_cr50_icoum4_final_metadata_20260514",
+    "enabled_switches": [
+      "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+      "HFBTHO_HFB314_TIMING_PROFILE=1",
+      "HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET=1",
+      "HFBTHO_HFB478_J_FROM_RKAK=1",
+      "HFBTHO_HFB480_SMALL_NOCOUL_FINAL_METADATA=1",
+      "HFBTHO_HFB481_SMALL_NOCOUL_BULK_METADATA=1",
+      "HFBTHO_HFB482_SMALL_NOCOUL_BULK_FINAL_PACKET=1"
+    ],
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 12.7,
+    "wall_seconds": 14.67,
+    "maxrss_kb": 367616,
+    "rows": "43/45",
+    "rows_physics_diff_status": 1,
+    "energy": -441.183150,
+    "energy_diff": 0.000001,
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 100.0,
+    "gpu_mean_util_pct": 63.0,
+    "gpu_max_util_pct": 75,
+    "gpu_max_mem_mib": 2708,
+    "h2d_mib": 0.005,
+    "d2h_mib": 0.157,
+    "transfer_time_sec": 0.019119,
+    "top_transfers": [
+      "D2H:hfbdiag.final_canonical_packet 0.062 MiB/26x",
+      "D2H:gamdel.brout_no_mixing 0.041 MiB/1x",
+      "D2H:hfbdiag.small_final_metadata_pn_bulk 0.026 MiB/21x",
+      "D2H:hfbdiag.small_final_metadata_eval_bulk 0.026 MiB/21x",
+      "D2H:hfbdiag.qp_vu_eval 0.000 MiB/8x"
+    ],
+    "top_profile": [
+      "hfb314_iter_total_wall 11.047 s/42x",
+      "hfb314_hfbdiag_solve_device 9.056 s/658x",
+      "hfb314_hfbdiag_driver_wall 8.127 s/42x"
+    ]
+  },
+  "comparison": {
+    "summary_compare": "cpu-gogny versus gpu-audit ended without errors; speedup 0.425; row status remains rejected at 43/45.",
+    "final_observables": {
+      "command": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb494_cr50_icoum4_cpu_i24_26_20260514/cpu-gogny/cr50_d1s_n08_icou_m4/thoout.dat --run gpu=audit_runs/hfb497_cr50_icoum4_final_metadata_20260514/gpu-audit/cr50_d1s_n08_icou_m4/thoout.dat",
+      "overall_max_abs_diff_vs_cpu": 0.000001,
+      "notable_diffs": [
+        "finite_range_direct 1.0e-6",
+        "rho_rho 1.0e-6",
+        "volume_energy 1.0e-6",
+        "total_energy 1.0e-6"
+      ]
+    },
+    "transfer_delta_vs_hfb495": {
+      "hfb495_d2h_mib": 0.932,
+      "hfb497_d2h_mib": 0.157,
+      "hfb495_qp_vu_eval": "0.828 MiB/365x",
+      "hfb497_qp_vu_eval": "0.000 MiB/8x",
+      "interpretation": "The final-canonical norm-improve loops now publish pn/eigenvalue metadata instead of full U/V columns under the guarded icou=-4 metadata gates."
+    }
+  },
+  "negative_result_context": {
+    "summary": "A separate final brout-to-brin D2D attempt remains rejected and uncommitted.",
+    "run": "audit_runs/hfb496_cr50_icoum4_final_brin_d2d_20260514",
+    "reason": "It removed gamdel.brout_no_mixing but increased total D2H to 1.482 MiB because hfbdiag.qp_vu_eval rose to 1.420 MiB/620x."
+  },
+  "decision": "Accept as guarded, default-off final-canonical metadata transfer progress for the HFB-336 icou=-4 candidate. Do not treat as HFB-108 publication evidence, strict-row repair, or broad speedup."
+}

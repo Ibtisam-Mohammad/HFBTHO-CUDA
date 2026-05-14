@@ -4062,11 +4062,14 @@ Contains
 	       large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
 	       small_final_canonical_metadata_only = small_final_canonical_qp_columns .And. norm_to_improve .And. &
 	            (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
-	            finite_range .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+	            finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+	            (((icou == 0) .And. (.Not. coulomb_gaussian) .And. &
 	            hfb471_small_nocoul_field_takeover_is_enabled() .And. &
 	            hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
 	            hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
-	            hfb476_small_nocoul_final_expect_is_enabled() .And. &
+	            hfb476_small_nocoul_final_expect_is_enabled()) .Or. &
+	            ((icou == -4) .And. coulomb_gaussian .And. &
+	            hfb336_coulgauss_icoum4_resident_is_enabled())) .And. &
 	            hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 	            hfb480_small_nocoul_final_metadata_is_enabled() .And. &
 	            (.Not. canonical_wavefunctions)
@@ -4527,11 +4530,14 @@ Contains
 		             large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
 		             small_final_canonical_metadata_only = small_final_canonical_qp_columns .And. norm_to_improve .And. &
 		                  (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
-		                  finite_range .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+		                  finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+		                  (((icou == 0) .And. (.Not. coulomb_gaussian) .And. &
 		                  hfb471_small_nocoul_field_takeover_is_enabled() .And. &
 		                  hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
 		                  hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
-		                  hfb476_small_nocoul_final_expect_is_enabled() .And. &
+		                  hfb476_small_nocoul_final_expect_is_enabled()) .Or. &
+		                  ((icou == -4) .And. coulomb_gaussian .And. &
+		                  hfb336_coulgauss_icoum4_resident_is_enabled())) .And. &
 		                  hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 		                  hfb480_small_nocoul_final_metadata_is_enabled() .And. &
 		                  (.Not. canonical_wavefunctions)
@@ -5986,11 +5992,14 @@ Contains
 		          large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
 		          small_final_canonical_metadata_only = small_final_canonical_qp_columns .And. norm_to_improve .And. &
 		               (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
-		               finite_range .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+		               finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+		               (((icou == 0) .And. (.Not. coulomb_gaussian) .And. &
 		               hfb471_small_nocoul_field_takeover_is_enabled() .And. &
 		               hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
 		               hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
-		               hfb476_small_nocoul_final_expect_is_enabled() .And. &
+		               hfb476_small_nocoul_final_expect_is_enabled()) .Or. &
+		               ((icou == -4) .And. coulomb_gaussian .And. &
+		               hfb336_coulgauss_icoum4_resident_is_enabled())) .And. &
 		               hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 		               hfb480_small_nocoul_final_metadata_is_enabled() .And. &
 		               (.Not. canonical_wavefunctions)
