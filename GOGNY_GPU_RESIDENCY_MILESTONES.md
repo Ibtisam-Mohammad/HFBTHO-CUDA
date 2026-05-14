@@ -151,6 +151,22 @@ HFB-348 checklist:
 - [ ] Repair the first upstream source divergence only if it is a real producer
   bug rather than CPU trajectory substitution.
 
+HFB-498 transfer/residency update:
+
+- [x] Split final no-mixing `brin` device ownership into no-Coulomb and guarded
+  `icou=-4` eligibility booleans.
+- [x] Reject the weaker `icou=-4` final D2D gate because it removed
+  `gamdel.brout_no_mixing` but raised small final metadata traffic.
+- [x] Accept the stricter scalar/fused final metadata gate: with HFB336,
+  HFB477, HFB480, HFB481, HFB482, HFB483, HFB484, and HFB487 active, Cr50 D1S
+  `icou=-4` stays solver/final-observable clean and drops D2H from HFB497's
+  `0.157 MiB` to `0.063 MiB`.
+- [x] Confirm the HFB497 gate set remains unchanged: without HFB483/HFB484/HFB487
+  the new D2D path stays off and `gamdel.brout_no_mixing` remains visible.
+- [ ] Do not claim HFB-108 publication readiness: strict rows remain rejected
+  at `45/45`, and the remaining D2H floor is
+  `hfbdiag.final_canonical_packet 0.062 MiB/26x`.
+
 ## Expected Next Milestones
 
 | Order | Milestone | Success condition | Expected impact if solved |

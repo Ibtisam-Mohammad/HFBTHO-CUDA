@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-498",
+  "title": "Gate Cr50 D1S icou=-4 final brin D2D behind scalar/fused final metadata",
+  "date_utc": "2026-05-14",
+  "classification": "default-off final no-mixing transfer/residency progress, not publication promotion",
+  "source_changes": [
+    "code/src/hfbtho_solver.f90 splits final no-mixing brin ownership into no-Coulomb and icou=-4 eligibility booleans before applying the existing common safety envelope.",
+    "The guarded icou=-4 final brin=brout D2D path now requires HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT plus HFB477, HFB480, HFB481, HFB482, HFB483, HFB484, and HFB487 final metadata/packet gates.",
+    "The stricter gate is intentional: a weaker HFB497-only gate removed gamdel.brout_no_mixing but increased small final metadata D2H, so the D2D handoff is only accepted with scalar/fused metadata active.",
+    "No finite-range field formulas, Coulomb-Gaussian physics, Broyden arithmetic, stopping policy, row policy, constraints, blocking, finite-temperature, or READ/WEL paths are changed."
+  ],
+  "validation": {
+    "policy_unittest": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "76 tests passed"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "clean"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -f 'WALL_SECONDS=%e MAXRSS_KB=%M' make -C code/src gpu",
+      "result": "passed with known CUDA unused-variable warnings",
+      "wall_seconds": 70.29,
+      "maxrss_kb": 552480
+    },
+    "marker_scan": {
+      "paths": [
+        "audit_runs/hfb498_cr50_icoum4_tight_full_gates_20260514/gpu-audit/cr50_d1s_n08_icou_m4/run.log",
+        "audit_runs/hfb498_cr50_icoum4_tight_full_gates_20260514/gpu-audit/cr50_d1s_n08_icou_m4/hfbtho.out",
+        "audit_runs/hfb498_cr50_icoum4_tight_hfb497_gates_20260514/gpu-audit/cr50_d1s_n08_icou_m4/run.log",
+        "audit_runs/hfb498_cr50_icoum4_tight_hfb497_gates_20260514/gpu-audit/cr50_d1s_n08_icou_m4/hfbtho.out"
+      ],
+      "patterns": "FATAL|CUDA_ERROR|GPU_ERROR|NaN|STOP:|segmentation|Traceback|REJECTED",
+      "result": "clean"
+    }
+  },
+  "reference": {
+    "case": "cr50_d1s_n08_icou_m4",
+    "cpu_run": "audit_runs/hfb494_cr50_icoum4_cpu_i24_26_20260514",
+    "elapsed_sec": 5.4,
+    "rows": 45,
+    "energy": -441.183151
+  },
+  "control_hfb497_gate_set": {
+    "gpu_run": "audit_runs/hfb498_cr50_icoum4_tight_hfb497_gates_20260514",
+    "enabled_switches": [
+      "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+      "HFBTHO_HFB314_TIMING_PROFILE=1",
+      "HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET=1",
+      "HFBTHO_HFB478_J_FROM_RKAK=1",
+      "HFBTHO_HFB480_SMALL_NOCOUL_FINAL_METADATA=1",
+      "HFBTHO_HFB481_SMALL_NOCOUL_BULK_METADATA=1",
+      "HFBTHO_HFB482_SMALL_NOCOUL_BULK_FINAL_PACKET=1"
+    ],
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 16.2,
+    "wall_seconds": 16.80,
+    "maxrss_kb": 366152,
+    "rows": "50/45",
+    "energy": -441.183151,
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.005,
+    "d2h_mib": 0.157,
+    "top_transfers": [
+      "D2H:hfbdiag.final_canonical_packet 0.062271 MiB/26x",
+      "D2H:gamdel.brout_no_mixing 0.040741 MiB/1x",
+      "D2H:hfbdiag.small_final_metadata_pn_bulk 0.026436 MiB/21x",
+      "D2H:hfbdiag.small_final_metadata_eval_bulk 0.026436 MiB/21x",
+      "D2H:hfbdiag.qp_vu_eval 0.000397 MiB/8x"
+    ],
+    "interpretation": "The new icou=-4 final brin D2D path remains disabled without HFB483/HFB484/HFB487, preventing the weaker gate-set regression."
+  },
+  "candidate_full_final_gate_set": {
+    "gpu_run": "audit_runs/hfb498_cr50_icoum4_tight_full_gates_20260514",
+    "enabled_switches": [
+      "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+      "HFBTHO_HFB314_TIMING_PROFILE=1",
+      "HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET=1",
+      "HFBTHO_HFB478_J_FROM_RKAK=1",
+      "HFBTHO_HFB480_SMALL_NOCOUL_FINAL_METADATA=1",
+      "HFBTHO_HFB481_SMALL_NOCOUL_BULK_METADATA=1",
+      "HFBTHO_HFB482_SMALL_NOCOUL_BULK_FINAL_PACKET=1",
+      "HFBTHO_HFB483_SMALL_NOCOUL_FINAL_BRIN_D2D=1",
+      "HFBTHO_HFB484_SMALL_NOCOUL_FUSED_METADATA=1",
+      "HFBTHO_HFB487_SMALL_NOCOUL_SCALAR_METADATA=1",
+      "HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET=1",
+      "HFBTHO_HFB490_SMALL_NOCOUL_NORHO_PACKET=1"
+    ],
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 13.4,
+    "wall_seconds": 13.52,
+    "maxrss_kb": 367576,
+    "rows": "45/45",
+    "rows_physics_diff_status": 1,
+    "energy": -441.183150,
+    "energy_diff": 0.000001,
+    "gpu_shape": "sustained",
+    "gpu_active10_pct": 91.7,
+    "gpu_max_mem_mib": 2702,
+    "h2d_mib": 0.005,
+    "d2h_mib": 0.063,
+    "top_transfers": [
+      "D2H:hfbdiag.final_canonical_packet 0.062271 MiB/26x",
+      "D2H:hfbdiag.qp_vu_eval 0.000397 MiB/8x",
+      "D2H:gogny.phase2_compact.counts 0.000309 MiB/1x",
+      "D2H:canonical.ekdk_projection 0.000183 MiB/8x",
+      "D2H:hfbdiag.alast_last_bound_metadata 0.000046 MiB/6x"
+    ]
+  },
+  "comparison": {
+    "summary_compare": "CPU and GPU both ended without errors; speedup remains below CPU at 0.403; strict row status remains rejected at 45/45.",
+    "final_observables": {
+      "command": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb494_cr50_icoum4_cpu_i24_26_20260514/cpu-gogny/cr50_d1s_n08_icou_m4/thoout.dat --run gpu=audit_runs/hfb498_cr50_icoum4_tight_full_gates_20260514/gpu-audit/cr50_d1s_n08_icou_m4/thoout.dat",
+      "overall_max_abs_diff_vs_cpu": 0.000001,
+      "notable_diffs": [
+        "finite_range_direct 1.0e-6",
+        "rho_rho 1.0e-6",
+        "volume_energy 1.0e-6",
+        "total_energy 1.0e-6"
+      ]
+    },
+    "transfer_delta_vs_hfb497": {
+      "hfb497_d2h_mib": 0.157,
+      "hfb498_full_gate_d2h_mib": 0.063,
+      "removed_transfers": [
+        "D2H:gamdel.brout_no_mixing 0.040741 MiB/1x",
+        "D2H:hfbdiag.small_final_metadata_pn_bulk 0.026436 MiB/21x",
+        "D2H:hfbdiag.small_final_metadata_eval_bulk 0.026436 MiB/21x"
+      ],
+      "remaining_floor": "D2H:hfbdiag.final_canonical_packet 0.062271 MiB/26x dominates the accepted candidate."
+    }
+  },
+  "negative_result_context": {
+    "summary": "A weaker HFB498 draft that enabled icou=-4 final brin D2D with only HFB336/HFB477/HFB480/HFB481/HFB482 was rejected.",
+    "observed_result": "It removed gamdel.brout_no_mixing but raised small final metadata bulk traffic to 39+39 packets and total D2H to 0.161 MiB, so it was tightened before acceptance."
+  },
+  "decision": "Accept as guarded, default-off final no-mixing transfer/residency progress for the HFB-336 icou=-4 candidate only when scalar/fused final metadata is active. Do not treat as HFB-108 publication evidence, strict-row repair, or broad speedup."
+}

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-497",
-  "updated_utc": "2026-05-14T12:45:00Z",
+  "latest_issue": "HFB-498",
+  "updated_utc": "2026-05-14T13:05:00Z",
+  "latest_hfb498_evidence": {
+    "metadata": "metadata/hfb498_icoum4_final_brin_d2d_scalar_fused_gate.json",
+    "classification": "HFB-498 extends final no-mixing brin=brout D2D to the guarded Cr50 D1S icou=-4 candidate, but only behind the scalar/fused final metadata gates that avoid the weaker-gate transfer regression.",
+    "summary": "HFB-498 splits final no-mixing brin ownership into no-Coulomb and icou=-4 eligibility booleans in code/src/hfbtho_solver.f90. The icou=-4 branch is default-off and requires HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT plus HFB477, HFB480, HFB481, HFB482, HFB483, HFB484, and HFB487. This source change does not alter finite-range/Coulomb formulas, Broyden arithmetic, stopping policy, row policy, constraints, blocking, finite-temperature, or READ/WEL paths. Policy tests pass (76 tests), git diff checks are clean, and a GPU rebuild passes in 70.29 s wall with known CUDA unused-variable warnings. A control using only the HFB497 gate set stays at H2D/D2H 0.005/0.157 MiB with gamdel.brout_no_mixing still present, proving the new path is not accidentally enabled without scalar/fused metadata. The accepted full-gate Cr50 D1S icou=-4 run is solver-clean, sustained, final-observable clean to overall max diff 1.0e-6, 13.4 s solver, 13.52 s wall, 367576 KB max RSS, H2D/D2H 0.005/0.063 MiB, and row-rejected at 45/45. It removes D2H:gamdel.brout_no_mixing and the small_final_metadata pn/eval bulk transfers, leaving D2H:hfbdiag.final_canonical_packet 0.062 MiB/26x as the remaining floor. A weaker draft gate was rejected because it raised total D2H to 0.161 MiB by increasing small final metadata traffic. HFB-498 is real final no-mixing transfer/residency progress, not HFB-108 publication evidence, strict-row repair, or broad speedup."
+  },
   "latest_hfb497_evidence": {
     "metadata": "metadata/hfb497_icoum4_final_metadata_gate.json",
     "classification": "HFB-497 extends the existing final-canonical metadata-only gate to the guarded Cr50 D1S icou=-4 HFB-336 resident candidate.",
