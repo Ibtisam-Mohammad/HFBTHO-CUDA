@@ -874,6 +874,85 @@ __global__ void k_pack_final_paired_canonical_report_packet_block(
     }
 }
 
+__global__ void k_pack_final_paired_canonical_report_ak_packet_block(
+    int nd,
+    const double* d_hfb_eigenvectors,
+    const double* d_hfb_eigenvalues,
+    const double* d_can_eigenvectors,
+    const double* d_can_eigenvalues,
+    const double* d_can_ekdk,
+    double* d_packet
+) {
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    int matrix_size = nd * nd;
+    int kappa_size = nd * (nd + 1) / 2;
+    int meta_offset = matrix_size + kappa_size;
+    int total_size = meta_offset + 7 * nd;
+    if (idx >= total_size) return;
+
+    int nhfb = 2 * nd;
+    if (idx < matrix_size) {
+        d_packet[idx] = d_can_eigenvectors[idx];
+        return;
+    }
+
+    if (idx < meta_offset) {
+        int rem = idx - matrix_size;
+        int row = 0;
+        while (rem > row) {
+            rem -= (row + 1);
+            ++row;
+        }
+        int col = rem;
+        double kappa = 0.0;
+        for (int k = 0; k < nd; ++k) {
+            int qp_col = nd + k;
+            double u_row = d_hfb_eigenvectors[row + qp_col * nhfb];
+            double u_col = d_hfb_eigenvectors[col + qp_col * nhfb];
+            double v_row = d_hfb_eigenvectors[(nd + row) + qp_col * nhfb];
+            double v_col = d_hfb_eigenvectors[(nd + col) + qp_col * nhfb];
+            kappa += u_row * v_col + v_row * u_col;
+        }
+        d_packet[idx] = -kappa;
+        return;
+    }
+
+    int meta = idx - meta_offset;
+    int k = meta % nd;
+    int group = meta / nd;
+    int qp_col = nd + k;
+    if (group == 0) {
+        d_packet[meta_offset + k] = d_can_eigenvalues[k];
+    } else if (group == 1) {
+        d_packet[meta_offset + nd + k] = d_can_ekdk[k];
+    } else if (group == 2) {
+        d_packet[meta_offset + 2 * nd + k] = d_can_ekdk[nd + k];
+    } else if (group == 3) {
+        double pn = 0.0;
+        for (int n = 0; n < nd; ++n) {
+            double v = d_hfb_eigenvectors[(nd + n) + qp_col * nhfb];
+            pn += v * v;
+        }
+        d_packet[meta_offset + 3 * nd + k] = pn;
+    } else if (group == 4) {
+        d_packet[meta_offset + 4 * nd + k] = d_hfb_eigenvalues[nd + k];
+    } else if (group == 5) {
+        double best = 0.0;
+        int best_n = 0;
+        for (int n = 0; n < nd; ++n) {
+            double u = fabs(d_hfb_eigenvectors[n + qp_col * nhfb]);
+            double v = fabs(d_hfb_eigenvectors[(nd + n) + qp_col * nhfb]);
+            double val = fmax(u, v);
+            if (val > best) {
+                best = val;
+                best_n = n;
+            }
+        }
+        d_packet[meta_offset + 5 * nd + k] = best;
+        d_packet[meta_offset + 6 * nd + k] = (double)(best_n + 1);
+    }
+}
+
 __global__ void k_pack_final_paired_canonical_compact_report_packet_block(
     int nd,
     int include_rho,
@@ -1474,11 +1553,12 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
     if (nd <= 0 || nhfb <= 0) return;
 
     size_t matrix_size = (packet_mode == 4 || packet_mode == 5) ? 0 :
-        ((packet_mode == 1 || packet_mode == 2) ?
+        ((packet_mode == 1 || packet_mode == 2 || packet_mode == 6) ?
          ((size_t)nd * (size_t)nd) :
          ((size_t)nd * (size_t)(nd + 1) / 2));
-    size_t packet_size = (packet_mode == 2) ?
-        (matrix_size + (size_t)7 * (size_t)nd) :
+    size_t kappa_size = (packet_mode == 6) ? ((size_t)nd * (size_t)(nd + 1) / 2) : 0;
+    size_t packet_size = (packet_mode == 2 || packet_mode == 6) ?
+        (matrix_size + kappa_size + (size_t)7 * (size_t)nd) :
         ((packet_mode == 3 || packet_mode == 4) ?
          (matrix_size + (size_t)9 * (size_t)nd) :
          ((packet_mode == 5) ?
@@ -1486,7 +1566,7 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
           (matrix_size + (size_t)4 * (size_t)nd)));
     if (!ensure_hfbdiag_scratch((size_t)nhfb * nhfb, (size_t)nhfb) ||
         !ensure_hfbdiag_qp_vu_cols(packet_size) ||
-        ((packet_mode == 2 || packet_mode == 3 || packet_mode == 4) &&
+        ((packet_mode == 2 || packet_mode == 3 || packet_mode == 4 || packet_mode == 6) &&
          !ensure_hfbdiag_canonical_scratch((size_t)nd * nd, (size_t)nd, (size_t)2 * nd))) {
         *info = -4;
         return;
@@ -1556,7 +1636,7 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
     CHECK_CUDA(cudaMemcpy(info, d_info_cached, sizeof(int), cudaMemcpyDeviceToHost));
     if (*info != 0) return;
 
-    if (packet_mode == 2 || packet_mode == 3 || packet_mode == 4) {
+    if (packet_mode == 2 || packet_mode == 3 || packet_mode == 4 || packet_mode == 6) {
         blocks = (nd * nd + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         k_build_paired_canonical_density_block<<<blocks, threads>>>(
@@ -1625,7 +1705,12 @@ void gpu_diagonalize_brin_block_final_canonical_packet_cached_device(
 
         blocks = ((int)packet_size + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
-        if (packet_mode == 3 || packet_mode == 4) {
+        if (packet_mode == 6) {
+            k_pack_final_paired_canonical_report_ak_packet_block<<<blocks, threads>>>(
+                nd, d_hfbdiag_A_cached, d_hfbdiag_W_cached,
+                d_hfbdiag_canonical_A_cached, d_hfbdiag_canonical_W_cached,
+                d_hfbdiag_canonical_ekdk_cached, d_hfbdiag_qp_vu_cols_cached);
+        } else if (packet_mode == 3 || packet_mode == 4) {
             k_pack_final_paired_canonical_compact_report_packet_block<<<blocks, threads>>>(
                 nd, (packet_mode == 3) ? 1 : 0, d_hfbdiag_A_cached, d_hfbdiag_W_cached,
                 d_hfbdiag_canonical_A_cached, d_hfbdiag_canonical_W_cached,

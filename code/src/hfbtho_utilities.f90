@@ -312,6 +312,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb472_small_nocoul_expect_ro_mirror_enabled = .False.
   Logical, Save :: hfb473_small_nocoul_expect_mirror_none_initialized = .False.
   Logical, Save :: hfb473_small_nocoul_expect_mirror_none_enabled = .False.
+  Logical, Save :: hfb474_small_nocoul_final_canonical_packet_initialized = .False.
+  Logical, Save :: hfb474_small_nocoul_final_canonical_packet_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_initialized = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_ro_mirror_initialized = .False.
@@ -2913,6 +2915,37 @@ Contains
     Call init_hfb473_small_nocoul_expect_mirror_none()
     hfb473_small_nocoul_expect_mirror_none_is_enabled = hfb473_small_nocoul_expect_mirror_none_enabled
   End Function hfb473_small_nocoul_expect_mirror_none_is_enabled
+  !=======================================================================
+  !> Initialize rejected HFB-474 compact final-canonical packet probe
+  !=======================================================================
+  Subroutine init_hfb474_small_nocoul_final_canonical_packet()
+    Character(Len=32) :: value
+    Integer :: env_length, env_status
+
+    If(hfb474_small_nocoul_final_canonical_packet_initialized) Return
+    value = ''
+    env_length = 0
+    env_status = 0
+
+    hfb474_small_nocoul_final_canonical_packet_enabled = .False.
+    Call Get_Environment_Variable('HFBTHO_HFB474_SMALL_NOCOUL_FINAL_CANONICAL_PACKET', &
+         value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Write(*,'(a)') '[HFB474_SMALL_NOCOUL_FINAL_CANONICAL_PACKET_REJECTED] ' // &
+            'HFBTHO_HFB474_SMALL_NOCOUL_FINAL_CANONICAL_PACKET was requested but is ignored.'
+       Write(*,'(a)') '[HFB474_SMALL_NOCOUL_FINAL_CANONICAL_PACKET_REJECTED] ' // &
+            'Compact final-canonical packet without a validated host ak publication is not promotion evidence.'
+       Call Flush(6)
+    End If
+    hfb474_small_nocoul_final_canonical_packet_initialized = .True.
+  End Subroutine init_hfb474_small_nocoul_final_canonical_packet
+  !=======================================================================
+  !> Always false: HFB-474 compact final-canonical packet is rejected
+  !=======================================================================
+  Logical Function hfb474_small_nocoul_final_canonical_packet_is_enabled()
+    Call init_hfb474_small_nocoul_final_canonical_packet()
+    hfb474_small_nocoul_final_canonical_packet_is_enabled = hfb474_small_nocoul_final_canonical_packet_enabled
+  End Function hfb474_small_nocoul_final_canonical_packet_is_enabled
   !=======================================================================
   !> Initialize promoted small-D1S icou=2 scalar expect takeover
   !=======================================================================

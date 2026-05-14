@@ -2967,6 +2967,10 @@ Contains
 	                                           gogny_qp_producer_trace_in_range, &
 	                                           gogny_qp_producer_trace_is_enabled, &
 	                                           gogny_qp_producer_trace_block_count, &
+	                                           hfb471_small_nocoul_field_takeover_is_enabled, &
+	                                           hfb472_small_nocoul_expect_ro_mirror_is_enabled, &
+	                                           hfb473_small_nocoul_expect_mirror_none_is_enabled, &
+	                                           hfb474_small_nocoul_final_canonical_packet_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -3053,10 +3057,11 @@ Contains
 	                       block_selected_scalar_device_source_valid, &
 	                       block_selected_column_bridge_active, &
 	                       large_final_canonical_qp_columns, small_final_canonical_qp_columns, &
-	                       large_final_canonical_metadata_only, &
-	                       thermal_final_canonical_qp_columns, &
-	                       large_final_canonical_scalar_metadata_pass, &
-	                       large_final_canonical_packet_block, &
+		                       large_final_canonical_metadata_only, &
+		                       thermal_final_canonical_qp_columns, &
+		                       large_final_canonical_scalar_metadata_pass, &
+		                       small_final_canonical_packet_chain, &
+		                       large_final_canonical_packet_block, &
 	                       large_final_canonical_vanishing_packet_block, &
 	                       large_final_canonical_vanishing_report_only_block, &
 		                       large_final_canonical_device_report_block, &
@@ -3151,7 +3156,7 @@ Contains
     Integer(ipr), Allocatable :: ISUPPZ(:),lwork_p(:)
     Integer(C_Int), Allocatable :: hfbdiag_batch_id(:), hfbdiag_batch_allibro(:), hfbdiag_batch_info(:)
     Real(pr), Allocatable :: alwork_p(:),eigenv(:),eigenf(:,:),hfbmat(:,:),qp_eval(:),qp_cols(:,:),qp_pn(:), &
-                             qp_packet_rho(:,:), qp_packet_vkmax(:), qp_packet_numax(:), &
+	                             qp_packet_rho(:,:), qp_packet_ak(:,:), qp_packet_vkmax(:), qp_packet_numax(:), &
 	                             qp_packet_can_orbitals(:,:), qp_packet_can_evvk(:), qp_packet_can_ek(:), qp_packet_can_dk(:), &
 	                             qp_packet_can_ovmax(:), qp_packet_can_numax(:)
     Real(pr), Allocatable :: H_diag(:,:),Wmat(:,:),bufmat(:,:),diag_elems(:),Ub(:),Vb(:),rk_shadow(:),ak_shadow(:),rk_shadow_full(:), ak_shadow_full(:), &
@@ -3250,9 +3255,10 @@ Contains
     large_final_canonical_qp_columns = .False.
     small_final_canonical_qp_columns = .False.
     thermal_final_canonical_qp_columns = .False.
-    large_final_canonical_metadata_only = .False.
-    large_final_canonical_scalar_metadata_pass = .False.
-    large_final_canonical_packet_block = .False.
+	    large_final_canonical_metadata_only = .False.
+	    large_final_canonical_scalar_metadata_pass = .False.
+	    small_final_canonical_packet_chain = .False.
+	    large_final_canonical_packet_block = .False.
     large_final_canonical_vanishing_packet_block = .False.
     large_final_canonical_vanishing_report_only_block = .False.
     large_final_canonical_device_report_block = .False.
@@ -4398,10 +4404,19 @@ Contains
 	             large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
 	             large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
 	                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
-	             large_final_canonical_packet_block = large_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
-	                  (iparenti(it) == 0) .And. (.Not. switch_on_temperature)
-	             large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
-	                  (Abs(ept(it)) < 0.0001_pr)
+		             large_final_canonical_packet_block = large_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
+		                  (iparenti(it) == 0) .And. (.Not. switch_on_temperature)
+		             small_final_canonical_packet_chain = small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
+		                  (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+		                  finite_range .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+		                  hfb471_small_nocoul_field_takeover_is_enabled() .And. &
+		                  hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
+		                  hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
+		                  hfb474_small_nocoul_final_canonical_packet_is_enabled()
+		             large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
+		                  small_final_canonical_packet_chain
+		             large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
+		                  (Abs(ept(it)) < 0.0001_pr)
 	             large_final_canonical_vanishing_report_only_block = large_final_canonical_vanishing_packet_block .And. &
 	                  (n00 > 12) .And. finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
 	                  gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled() .And. &
@@ -4409,10 +4424,10 @@ Contains
 	                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (iLST == 0) .And. &
 	                  (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. (.Not. collective_inertia) .And. &
 	                  (.Not. fission_fragments) .And. (kindhfb >= 0) .And. (.Not. canonical_wavefunctions)
-	             large_final_canonical_device_report_block = large_final_canonical_packet_block .And. &
-	                  (.Not. large_final_canonical_vanishing_packet_block) .And. (nd >= 3)
-	             large_final_canonical_compact_report_block = large_final_canonical_device_report_block .And. &
-	                  (.Not. canonical_wavefunctions)
+		             large_final_canonical_device_report_block = large_final_canonical_packet_block .And. &
+		                  (.Not. large_final_canonical_vanishing_packet_block) .And. (nd >= 3)
+		             large_final_canonical_compact_report_block = large_final_canonical_device_report_block .And. &
+		                  (.Not. canonical_wavefunctions) .And. (.Not. small_final_canonical_packet_chain)
 	             large_final_canonical_report_only_block = large_final_canonical_compact_report_block .And. &
 	                  (n00 > 12) .And. finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
 	                  gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled() .And. &
@@ -4620,12 +4635,13 @@ Contains
                   small_final_canonical_qp_columns .Or. thermal_final_canonical_qp_columns) .And. &
                   .Not. qpvec_shadow_enabled) Then
 	                If(large_final_canonical_packet_block) Then
-		                   Allocate(qp_eval(nd), qp_pn(nd), qp_cols(nhfb, nd), qp_packet_rho(nd, nd), &
+		                   Allocate(qp_eval(nd), qp_pn(nd), qp_cols(nhfb, nd), qp_packet_rho(nd, nd), qp_packet_ak(nd, nd), &
 		                        qp_packet_vkmax(nd), qp_packet_numax(nd), qp_packet_can_orbitals(nd, nd), &
 		                        qp_packet_can_evvk(nd), qp_packet_can_ek(nd), qp_packet_can_dk(nd), &
 		                        qp_packet_can_ovmax(nd), qp_packet_can_numax(nd))
 		                   qp_pn = zero
 		                   qp_packet_rho = zero
+		                   qp_packet_ak = zero
 		                   qp_packet_vkmax = zero
 		                   qp_packet_numax = zero
 		                   qp_packet_can_orbitals = zero
@@ -4683,9 +4699,12 @@ Contains
 	                   If(large_final_canonical_device_report_block) final_canonical_packet_mode = 2
 	                   If(large_final_canonical_compact_report_block) final_canonical_packet_mode = 3
 	                   If(large_final_canonical_report_only_block) final_canonical_packet_mode = 4
+	                   If(small_final_canonical_packet_chain .And. &
+	                        (.Not. large_final_canonical_vanishing_packet_block)) final_canonical_packet_mode = 6
 		                   Call gpu_diagonalize_brin_block_final_canonical_packet(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
 		                        qp_packet_rho, qp_pn, qp_eval, qp_packet_vkmax, qp_packet_numax, ier, &
 		                        packet_mode=final_canonical_packet_mode, &
+		                        h_ak=qp_packet_ak, &
 		                        h_can_orbitals=qp_packet_can_orbitals, h_can_evvk=qp_packet_can_evvk, &
 		                        h_can_ek=qp_packet_can_ek, h_can_dk=qp_packet_can_dk, &
 		                        h_can_ovmax=qp_packet_can_ovmax, h_can_numax=qp_packet_can_numax)
@@ -4864,11 +4883,23 @@ Contains
 	                      allhfb(ib)%arr(nd+1:nhfb,3) = qp_packet_can_evvk(1:nd)
 	                      allhfb(ib)%arr(nd+1:nhfb,4) = qp_packet_can_ek(1:nd)
 	                      allhfb(ib)%arr(nd+1:nhfb,5) = qp_packet_can_dk(1:nd)
-	                   End If
-		                   allhfb(ib)%arr(nd+1:nhfb,1) = qp_packet_vkmax(1:nd)
-		                   allhfb(ib)%arr(nd+1:nhfb,2) = qp_packet_numax(1:nd)
-	                   allevvk(ib)%arr(1:nd) = qp_pn(1:nd)
-	                   allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
+		                   End If
+			                   allhfb(ib)%arr(nd+1:nhfb,1) = qp_packet_vkmax(1:nd)
+			                   allhfb(ib)%arr(nd+1:nhfb,2) = qp_packet_numax(1:nd)
+		                   allevvk(ib)%arr(1:nd) = qp_pn(1:nd)
+		                   allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
+		                   If(small_final_canonical_packet_chain .And. &
+		                        (.Not. large_final_canonical_vanishing_packet_block)) Then
+		                      Do n2=1,nd
+		                         Do n1=n2,nd
+		                            s1=qp_packet_rho(n1,n2)
+		                            n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
+		                            rk(n12,m)=s1; rk(n21,m)=s1
+		                            ak(n12,m)=qp_packet_ak(n1,n2); ak(n21,m)=qp_packet_ak(n2,n1)
+		                            hfbcan(n1,n2)=s1; hfbcan(n2,n1)=s1
+		                         End Do
+		                      End Do
+		                   End If
 	                Else
 	                   allhfb(ib)%arr(1:nhfb,nd+1:nhfb) = qp_cols(1:nhfb,1:nd)
 	                   allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
@@ -5034,7 +5065,7 @@ Contains
                 End If
 
 	                If(large_final_canonical_packet_block) Then
-		                   Deallocate(qp_eval, qp_pn, qp_cols, qp_packet_rho, qp_packet_vkmax, qp_packet_numax, &
+			                   Deallocate(qp_eval, qp_pn, qp_cols, qp_packet_rho, qp_packet_ak, qp_packet_vkmax, qp_packet_numax, &
 		                        qp_packet_can_orbitals, qp_packet_can_evvk, qp_packet_can_ek, qp_packet_can_dk, &
 		                        qp_packet_can_ovmax, qp_packet_can_numax)
 	                Else
@@ -5675,10 +5706,19 @@ Contains
 	          large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
 	          large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
 	               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
-	          large_final_canonical_packet_block = large_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
-	               (iparenti(it) == 0) .And. (.Not. switch_on_temperature)
-	          large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
-	               (Abs(ept(it)) < 0.0001_pr)
+		          large_final_canonical_packet_block = large_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
+		               (iparenti(it) == 0) .And. (.Not. switch_on_temperature)
+		          small_final_canonical_packet_chain = small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
+		               (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+		               finite_range .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+		               hfb471_small_nocoul_field_takeover_is_enabled() .And. &
+		               hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
+		               hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
+		               hfb474_small_nocoul_final_canonical_packet_is_enabled()
+		          large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
+		               small_final_canonical_packet_chain
+		          large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
+		               (Abs(ept(it)) < 0.0001_pr)
 	          large_final_canonical_vanishing_report_only_block = large_final_canonical_vanishing_packet_block .And. &
 	               (n00 > 12) .And. finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
 	               gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled() .And. &
@@ -5686,10 +5726,10 @@ Contains
 	               (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (iLST == 0) .And. &
 	               (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. (.Not. collective_inertia) .And. &
 	               (.Not. fission_fragments) .And. (kindhfb >= 0) .And. (.Not. canonical_wavefunctions)
-	          large_final_canonical_device_report_block = large_final_canonical_packet_block .And. &
-	               (.Not. large_final_canonical_vanishing_packet_block) .And. (nd >= 3)
-	          large_final_canonical_compact_report_block = large_final_canonical_device_report_block .And. &
-	               (.Not. canonical_wavefunctions)
+		          large_final_canonical_device_report_block = large_final_canonical_packet_block .And. &
+		               (.Not. large_final_canonical_vanishing_packet_block) .And. (nd >= 3)
+		          large_final_canonical_compact_report_block = large_final_canonical_device_report_block .And. &
+		               (.Not. canonical_wavefunctions) .And. (.Not. small_final_canonical_packet_chain)
 	          large_final_canonical_report_only_block = large_final_canonical_compact_report_block .And. &
 	               (n00 > 12) .And. finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
 	               gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled() .And. &
@@ -6706,13 +6746,15 @@ Contains
 		                Else If(large_final_canonical_packet_block) Then
 	                   Do n2=1,nd
 	                      Do n1=n2,nd
-	                         s1=allhfb(ib)%arr(n1,n2)
-	                         n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
-	                         rk(n12,m)=s1; rk(n21,m)=s1
-	                         ! Final paired canonical packets are publication-only:
-	                         ! pairing tensor host rebuild remains full-column-owned.
-	                         ak(n12,m)=zero; ak(n21,m)=zero
-	                         hfbcan(n1,n2)=s1
+		                         s1=allhfb(ib)%arr(n1,n2)
+		                         n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
+		                         rk(n12,m)=s1; rk(n21,m)=s1
+		                         If(small_final_canonical_packet_chain) Then
+		                            ak(n12,m)=qp_packet_ak(n1,n2); ak(n21,m)=qp_packet_ak(n2,n1)
+		                         Else
+		                            ak(n12,m)=zero; ak(n21,m)=zero
+		                         End If
+		                         hfbcan(n1,n2)=s1
 	                         hfbcan(n2,n1)=s1
 	                      End Do
 	                   End Do

@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 06:09 UTC
+Last updated: 2026-05-14 06:33 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-473 small no-Coulomb mirror-none probe validated as default-off
+Current state: HFB-474 final-canonical packet route rejected/fail-closed; HFB-473 remains the safe small no-Coulomb residency boundary
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -56,6 +56,41 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-474 tested the next obvious transfer owner after HFB-473:
+`hfbdiag.qp_vu_eval` in the final/reporting HFBdiag pass. The hypothesis was to
+reuse/extend the existing final-canonical packet path for the small,
+even-even, zero-temperature D1S no-Coulomb chain so final reporting would no
+longer pull full quasiparticle U/V columns to host.
+
+Outcome:
+
+- Compact report-only packet reduced some `hfbdiag.qp_vu_eval` traffic but was
+  physically wrong: final `Jx2_rho` and `Jx2_kappa` collapsed to zero because
+  the final host pairing tensor `ak` was not preserved.
+- A full-orbital packet still failed the same `Jx2` check, confirming the
+  missing host `ak` publication, not canonical-orbital truncation, was the
+  physical blocker.
+- An experimental packet carrying compact symmetric `ak` was built and tested,
+  but it segfaulted after the first final canonical packet sweep. This is not a
+  valid validation path.
+- The environment switch
+  `HFBTHO_HFB474_SMALL_NOCOUL_FINAL_CANONICAL_PACKET` is now classified
+  `rejected-no-go` and fail-closed: requests are acknowledged in the log and
+  ignored.
+- Guard validation with HFB471/HFB472/HFB473 plus requested HFB474 completed
+  solver-clean, sustained GPU, energy exact at printed precision, and restored
+  CPU-clean final observables (`overall_max_abs_diff_vs_cpu=1.0e-6`,
+  `Jx2_rho/kappa` clean). Transfer totals returned to the HFB-473 boundary:
+  H2D/D2H `0.004/1.216 MiB`, dominated by `hfbdiag.qp_vu_eval`
+  (`0.907 MiB/391x`).
+
+Conclusion: final-canonical QP-column D2H cannot be removed by a report-only
+packet shortcut. The next valid path must publish the final paired density and
+pairing tensor transaction coherently, then validate `Jx2`, finite-range
+pairing, and total energy before any transfer reduction is counted.
+
+## Previous Increment
 
 HFB-473 adds a default-off
 `HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE=1` residency probe for the small,

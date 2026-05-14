@@ -135,6 +135,11 @@
       "note": "Default-off small-D1S no-Coulomb mirror-none residency probe gated behind HFB-471 field ownership and HFB-472 GPU expect validation."
     },
     {
+      "pattern": "^HFBTHO_HFB474_SMALL_NOCOUL_FINAL_CANONICAL_PACKET$",
+      "status": "rejected-no-go",
+      "note": "Rejected HFB-474 compact final-canonical packet route. It reduced final QP-column D2H only by dropping or destabilizing host pairing-tensor publication; requests are fail-closed and ignored."
+    },
+    {
       "pattern": "^HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT$",
       "status": "validation-opt-in",
       "note": "Compound Coulomb-Gaussian icou=-4 validation control that enables the proven HFB-311 expect, HFB-312 field, and HFB-329 compact phase2 combination together; HFB-311 alone remains rejected-no-go."

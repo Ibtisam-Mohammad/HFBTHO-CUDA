@@ -1,0 +1,72 @@
+{
+  "id": "HFB-474",
+  "title": "Reject small no-Coulomb compact final-canonical packet takeover",
+  "date_utc": "2026-05-14",
+  "switch": "HFBTHO_HFB474_SMALL_NOCOUL_FINAL_CANONICAL_PACKET",
+  "status": "rejected-no-go",
+  "scope": "small n00<=12 even-even zero-temperature finite-range D1S no-Coulomb, composed after HFB-471 field ownership, HFB-472 expect ro-mirror validation, and HFB-473 mirror-none density residency",
+  "hypothesis": "Replace final/reporting hfbdiag.qp_vu_eval full U/V column D2H with a compact final-canonical packet while preserving final observables.",
+  "failed_candidates": [
+    {
+      "name": "compact report packet",
+      "run_root": "/tmp/hfb474_cr50_final_packet_20260514",
+      "result": "solver-clean but not physically acceptable",
+      "elapsed_sec": 21.8,
+      "h2d_mib": 0.004,
+      "d2h_mib": 1.180,
+      "transfer_change": "hfbdiag.qp_vu_eval reduced to 0.828 MiB/357x with hfbdiag.final_canonical_packet 0.043 MiB/34x",
+      "physics_failure": "Jx2_rho and Jx2_kappa collapsed to zero; overall observable max diff 1.604e+01"
+    },
+    {
+      "name": "full canonical-orbital packet",
+      "run_root": "/tmp/hfb474_cr50_full_packet_20260514",
+      "result": "solver-clean but not physically acceptable",
+      "elapsed_sec": 14.0,
+      "h2d_mib": 0.004,
+      "d2h_mib": 1.193,
+      "transfer_change": "hfbdiag.qp_vu_eval reduced to 0.828 MiB/357x with hfbdiag.final_canonical_packet 0.055 MiB/34x",
+      "physics_failure": "Jx2_rho and Jx2_kappa still collapsed to zero; missing host ak publication, not canonical-orbital truncation, is the blocker"
+    },
+    {
+      "name": "canonical-orbital plus compact ak packet",
+      "run_root": "/tmp/hfb474_cr50_ak_publish_20260514",
+      "result": "not solver-clean",
+      "elapsed_sec": 14.8,
+      "h2d_mib": 0.004,
+      "d2h_mib": 0.118,
+      "failure": "SIGSEGV after first final canonical packet sweep; ended marker missing; not validation evidence"
+    }
+  ],
+  "guard_validation": {
+    "run_root": "/tmp/hfb474_rejected_guard_20260514",
+    "env": [
+      "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+      "HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR=1",
+      "HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE=1",
+      "HFBTHO_HFB474_SMALL_NOCOUL_FINAL_CANONICAL_PACKET=1"
+    ],
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 19.9,
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.004,
+    "d2h_mib": 1.216,
+    "top_d2h": [
+      "hfbdiag.qp_vu_eval 0.907 MiB/391x",
+      "gamdel.brout_no_mixing 0.041 MiB/1x",
+      "densit.ro 0.024 MiB/1x"
+    ],
+    "observables": {
+      "overall_max_abs_diff_vs_cpu": 1.0e-6,
+      "jx2_rho": "matches CPU at printed precision",
+      "jx2_kappa": "matches CPU at printed precision",
+      "finite_range_total": "matches CPU at printed precision",
+      "total_energy": "matches CPU at printed precision"
+    },
+    "log_markers": [
+      "[HFB474_SMALL_NOCOUL_FINAL_CANONICAL_PACKET_REJECTED] HFBTHO_HFB474_SMALL_NOCOUL_FINAL_CANONICAL_PACKET was requested but is ignored.",
+      "[HFB474_SMALL_NOCOUL_FINAL_CANONICAL_PACKET_REJECTED] Compact final-canonical packet without a validated host ak publication is not promotion evidence."
+    ]
+  },
+  "decision": "Do not use a final-canonical report-only packet as a publication route. The valid next step is a coherent final paired-density/pairing-tensor transaction that preserves host/report ak consumers or moves those consumers fully to device, with Jx2 and finite-range pairing as required acceptance checks."
+}
