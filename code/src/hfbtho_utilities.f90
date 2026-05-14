@@ -318,6 +318,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb475_small_nocoul_no_mixing_d2d_enabled = .False.
   Logical, Save :: hfb476_small_nocoul_final_expect_initialized = .False.
   Logical, Save :: hfb476_small_nocoul_final_expect_enabled = .False.
+  Logical, Save :: hfb477_small_nocoul_compact_ak_packet_initialized = .False.
+  Logical, Save :: hfb477_small_nocoul_compact_ak_packet_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_initialized = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_ro_mirror_initialized = .False.
@@ -2999,6 +3001,37 @@ Contains
     Call init_hfb476_small_nocoul_final_expect()
     hfb476_small_nocoul_final_expect_is_enabled = hfb476_small_nocoul_final_expect_enabled
   End Function hfb476_small_nocoul_final_expect_is_enabled
+  !=======================================================================
+  !> Initialize rejected HFB-477 compact small-D1S final rho/ak/canonical packet
+  !=======================================================================
+  Subroutine init_hfb477_small_nocoul_compact_ak_packet()
+    Character(Len=32) :: value
+    Integer :: env_length, env_status
+
+    If(hfb477_small_nocoul_compact_ak_packet_initialized) Return
+    value = ''
+    env_length = 0
+    env_status = 0
+
+    hfb477_small_nocoul_compact_ak_packet_enabled = .False.
+    Call Get_Environment_Variable('HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET', &
+         value, Length=env_length, Status=env_status)
+    If(env_status == 0 .And. env_length > 0) Then
+       Write(*,'(a)') '[HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET_REJECTED] ' // &
+            'HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET was requested but is ignored.'
+       Write(*,'(a)') '[HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET_REJECTED] ' // &
+            'Compact final rho/ak packets do not publish the host quasiparticle vectors used by J_computeValue.'
+       Call Flush(6)
+    End If
+    hfb477_small_nocoul_compact_ak_packet_initialized = .True.
+  End Subroutine init_hfb477_small_nocoul_compact_ak_packet
+  !=======================================================================
+  !> Always false: HFB-477 compact final rho/ak packet is rejected
+  !=======================================================================
+  Logical Function hfb477_small_nocoul_compact_ak_packet_is_enabled()
+    Call init_hfb477_small_nocoul_compact_ak_packet()
+    hfb477_small_nocoul_compact_ak_packet_is_enabled = hfb477_small_nocoul_compact_ak_packet_enabled
+  End Function hfb477_small_nocoul_compact_ak_packet_is_enabled
   !=======================================================================
   !> Initialize promoted small-D1S icou=2 scalar expect takeover
   !=======================================================================

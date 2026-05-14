@@ -1187,8 +1187,10 @@ Contains
 	         matrix_size = nd*(nd+1)/2
 	      End If
 	      kappa_size = 0
-	      If(c_packet_mode == 6_C_Int) kappa_size = nd*(nd+1)/2
-	      If(c_packet_mode == 2_C_Int .Or. c_packet_mode == 6_C_Int) Then
+	      If(c_packet_mode == 6_C_Int .Or. c_packet_mode == 7_C_Int) kappa_size = nd*(nd+1)/2
+	      If(c_packet_mode == 7_C_Int) Then
+	         packet_size = matrix_size + kappa_size + 9*nd
+	      Else If(c_packet_mode == 2_C_Int .Or. c_packet_mode == 6_C_Int) Then
 	         packet_size = matrix_size + kappa_size + 7*nd
 	      Else If(c_packet_mode == 3_C_Int .Or. c_packet_mode == 4_C_Int) Then
 	         packet_size = matrix_size + 9*nd
@@ -1242,6 +1244,45 @@ Contains
 		         meta_offset = meta_offset + nd
 		         h_numax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
 		         Return
+	      Else If(c_packet_mode == 7_C_Int) Then
+	         h_rho(1:nd,1:nd) = 0.0_8
+	         idx = 0
+	         Do i = 1, nd
+	            Do j = 1, i
+	               idx = idx + 1
+	               h_rho(i,j) = h_packet_flat(idx)
+	               h_rho(j,i) = h_packet_flat(idx)
+	            End Do
+	         End Do
+	         If(Present(h_ak)) Then
+	            idx = 0
+	            Do i = 1, nd
+	               Do j = 1, i
+	                  idx = idx + 1
+	                  h_ak(i,j) = h_packet_flat(matrix_size + idx)
+	                  h_ak(j,i) = h_packet_flat(matrix_size + idx)
+	               End Do
+	            End Do
+	         End If
+	         meta_offset = matrix_size + kappa_size
+	         If(Present(h_can_evvk)) h_can_evvk(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         If(Present(h_can_ek)) h_can_ek(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         If(Present(h_can_dk)) h_can_dk(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         If(Present(h_can_ovmax)) h_can_ovmax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         If(Present(h_can_numax)) h_can_numax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         h_pn(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         h_qp_eval(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         h_vkmax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         meta_offset = meta_offset + nd
+	         h_numax(1:nd) = h_packet_flat(meta_offset+1:meta_offset+nd)
+	         Return
 	      Else If(c_packet_mode == 3_C_Int) Then
 	         h_rho(1:nd,1:nd) = 0.0_8
 	         idx = 0

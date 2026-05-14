@@ -2971,6 +2971,8 @@ Contains
 	                                           hfb472_small_nocoul_expect_ro_mirror_is_enabled, &
 	                                           hfb473_small_nocoul_expect_mirror_none_is_enabled, &
 	                                           hfb474_small_nocoul_final_canonical_packet_is_enabled, &
+	                                           hfb476_small_nocoul_final_expect_is_enabled, &
+	                                           hfb477_small_nocoul_compact_ak_packet_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -3060,7 +3062,7 @@ Contains
 		                       large_final_canonical_metadata_only, &
 		                       thermal_final_canonical_qp_columns, &
 		                       large_final_canonical_scalar_metadata_pass, &
-		                       small_final_canonical_packet_chain, &
+		                       small_final_canonical_packet_chain, small_final_canonical_compact_ak_packet_chain, &
 		                       large_final_canonical_packet_block, &
 	                       large_final_canonical_vanishing_packet_block, &
 	                       large_final_canonical_vanishing_report_only_block, &
@@ -3258,6 +3260,7 @@ Contains
 	    large_final_canonical_metadata_only = .False.
 	    large_final_canonical_scalar_metadata_pass = .False.
 	    small_final_canonical_packet_chain = .False.
+	    small_final_canonical_compact_ak_packet_chain = .False.
 	    large_final_canonical_packet_block = .False.
     large_final_canonical_vanishing_packet_block = .False.
     large_final_canonical_vanishing_report_only_block = .False.
@@ -4413,8 +4416,18 @@ Contains
 		                  hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
 		                  hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
 		                  hfb474_small_nocoul_final_canonical_packet_is_enabled()
+		             small_final_canonical_compact_ak_packet_chain = small_final_canonical_qp_columns .And. &
+		                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+		                  (nd >= 3) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+		                  (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+		                  hfb471_small_nocoul_field_takeover_is_enabled() .And. &
+		                  hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
+		                  hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
+		                  hfb476_small_nocoul_final_expect_is_enabled() .And. &
+		                  hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
+		                  (.Not. canonical_wavefunctions)
 		             large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
-		                  small_final_canonical_packet_chain
+		                  small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain
 		             large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
 		                  (Abs(ept(it)) < 0.0001_pr)
 	             large_final_canonical_vanishing_report_only_block = large_final_canonical_vanishing_packet_block .And. &
@@ -4428,6 +4441,8 @@ Contains
 		                  (.Not. large_final_canonical_vanishing_packet_block) .And. (nd >= 3)
 		             large_final_canonical_compact_report_block = large_final_canonical_device_report_block .And. &
 		                  (.Not. canonical_wavefunctions) .And. (.Not. small_final_canonical_packet_chain)
+		             large_final_canonical_compact_report_block = large_final_canonical_compact_report_block .Or. &
+		                  small_final_canonical_compact_ak_packet_chain
 	             large_final_canonical_report_only_block = large_final_canonical_compact_report_block .And. &
 	                  (n00 > 12) .And. finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
 	                  gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled() .And. &
@@ -4701,6 +4716,8 @@ Contains
 	                   If(large_final_canonical_report_only_block) final_canonical_packet_mode = 4
 	                   If(small_final_canonical_packet_chain .And. &
 	                        (.Not. large_final_canonical_vanishing_packet_block)) final_canonical_packet_mode = 6
+	                   If(small_final_canonical_compact_ak_packet_chain .And. &
+	                        (.Not. large_final_canonical_vanishing_packet_block)) final_canonical_packet_mode = 7
 		                   Call gpu_diagonalize_brin_block_final_canonical_packet(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
 		                        qp_packet_rho, qp_pn, qp_eval, qp_packet_vkmax, qp_packet_numax, ier, &
 		                        packet_mode=final_canonical_packet_mode, &
@@ -4888,7 +4905,7 @@ Contains
 			                   allhfb(ib)%arr(nd+1:nhfb,2) = qp_packet_numax(1:nd)
 		                   allevvk(ib)%arr(1:nd) = qp_pn(1:nd)
 		                   allevvk(ib)%arr(nd+1:nhfb) = qp_eval(1:nd)
-		                   If(small_final_canonical_packet_chain .And. &
+		                   If((small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain) .And. &
 		                        (.Not. large_final_canonical_vanishing_packet_block)) Then
 		                      Do n2=1,nd
 		                         Do n1=n2,nd
@@ -5715,8 +5732,18 @@ Contains
 		               hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
 		               hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
 		               hfb474_small_nocoul_final_canonical_packet_is_enabled()
+		          small_final_canonical_compact_ak_packet_chain = small_final_canonical_qp_columns .And. &
+		               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+		               (nd >= 3) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+		               (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+		               hfb471_small_nocoul_field_takeover_is_enabled() .And. &
+		               hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
+		               hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
+		               hfb476_small_nocoul_final_expect_is_enabled() .And. &
+		               hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
+		               (.Not. canonical_wavefunctions)
 		          large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
-		               small_final_canonical_packet_chain
+		               small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain
 		          large_final_canonical_vanishing_packet_block = large_final_canonical_packet_block .And. &
 		               (Abs(ept(it)) < 0.0001_pr)
 	          large_final_canonical_vanishing_report_only_block = large_final_canonical_vanishing_packet_block .And. &
@@ -5730,6 +5757,8 @@ Contains
 		               (.Not. large_final_canonical_vanishing_packet_block) .And. (nd >= 3)
 		          large_final_canonical_compact_report_block = large_final_canonical_device_report_block .And. &
 		               (.Not. canonical_wavefunctions) .And. (.Not. small_final_canonical_packet_chain)
+		          large_final_canonical_compact_report_block = large_final_canonical_compact_report_block .Or. &
+		               small_final_canonical_compact_ak_packet_chain
 	          large_final_canonical_report_only_block = large_final_canonical_compact_report_block .And. &
 	               (n00 > 12) .And. finite_range .And. (.Not. coulomb_gaussian) .And. (icou == 0) .And. &
 	               gogny_large_gpu_expect_is_enabled() .And. gogny_large_final_expect_is_enabled() .And. &
@@ -6746,14 +6775,16 @@ Contains
 		                Else If(large_final_canonical_packet_block) Then
 	                   Do n2=1,nd
 	                      Do n1=n2,nd
-		                         s1=allhfb(ib)%arr(n1,n2)
-		                         n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
-		                         rk(n12,m)=s1; rk(n21,m)=s1
-		                         If(small_final_canonical_packet_chain) Then
-		                            ak(n12,m)=qp_packet_ak(n1,n2); ak(n21,m)=qp_packet_ak(n2,n1)
-		                         Else
-		                            ak(n12,m)=zero; ak(n21,m)=zero
-		                         End If
+			                         s1=allhfb(ib)%arr(n1,n2)
+			                         n12=n1+(n2-1)*nd; n21=n2+(n1-1)*nd
+			                         rk(n12,m)=s1; rk(n21,m)=s1
+			                         If(small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain) Then
+			                            If(Allocated(qp_packet_ak)) Then
+			                               ak(n12,m)=qp_packet_ak(n1,n2); ak(n21,m)=qp_packet_ak(n2,n1)
+			                            End If
+			                         Else
+			                            ak(n12,m)=zero; ak(n21,m)=zero
+			                         End If
 		                         hfbcan(n1,n2)=s1
 	                         hfbcan(n2,n1)=s1
 	                      End Do

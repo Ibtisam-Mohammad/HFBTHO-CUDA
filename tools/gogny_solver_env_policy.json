@@ -150,6 +150,11 @@
       "note": "Default-off small-D1S no-Coulomb final-expect mirror-none probe; gated behind HFB-471/472/473 and keeps HFB-474/HFB-475 rejected paths disabled."
     },
     {
+      "pattern": "^HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET$",
+      "status": "rejected-no-go",
+      "note": "Rejected HFB-477 compact small-D1S no-Coulomb final packet. It reduces some final qpvuv D2H but does not publish host quasiparticle vectors consumed by J_computeValue, so angular-momentum observables are wrong; requests are fail-closed and ignored."
+    },
+    {
       "pattern": "^HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT$",
       "status": "validation-opt-in",
       "note": "Compound Coulomb-Gaussian icou=-4 validation control that enables the proven HFB-311 expect, HFB-312 field, and HFB-329 compact phase2 combination together; HFB-311 alone remains rejected-no-go."
