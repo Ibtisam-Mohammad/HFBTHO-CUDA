@@ -536,6 +536,8 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("broyden_cublas_beta_work_device_result_host", kernels)
         self.assertIn("broyden_cublas_dot_device_result_host", kernels)
         self.assertIn("cublasSetPointerMode(cublasH, CUBLAS_POINTER_MODE_DEVICE)", kernels)
+        self.assertIn("iter_used * (size_t)(iter_used + 1) / 2", kernels)
+        self.assertIn("pair_offset += 1;", kernels)
         self.assertIn('"broyden.beta_dot_matrix"', kernels)
         self.assertIn('"broyden.work_dot_vector"', kernels)
         self.assertIn('"broyden.beta_work_dot_packet"', kernels)

@@ -4357,7 +4357,7 @@ static int broyden_cublas_beta_work_device_result_host(int n, int m, int iter_us
         h_beta_out == NULL || h_work_out == NULL ||
         d_packet_work == NULL || h_packet_out == NULL) return 0;
 
-    const size_t beta_count = (size_t)m * (size_t)m;
+    const size_t beta_count = (size_t)iter_used * (size_t)(iter_used + 1) / 2;
     const size_t work_offset = beta_count;
     const size_t packet_count = beta_count + (size_t)iter_used;
     cudaError_t err = cudaMemset(d_packet_work, 0, packet_count * sizeof(double));
@@ -4367,11 +4367,12 @@ static int broyden_cublas_beta_work_device_result_host(int n, int m, int iter_us
     if (!broyden_cublas_pointer_mode_begin_device(&previous_mode)) return 0;
 
     int ok = 1;
+    size_t pair_offset = 0;
     for (int i = 0; i < iter_used && ok; i++) {
         const double* d_df_i = df + (size_t)i * n;
         for (int j = i; j < iter_used; j++) {
             const double* d_df_j = df + (size_t)j * n;
-            double* d_result = d_packet_work + i + (size_t)j * m;
+            double* d_result = d_packet_work + pair_offset;
             cublasStatus_t status = cublasDdot(cublasH, n, d_df_j, 1, d_df_i, 1, d_result);
             if (status != CUBLAS_STATUS_SUCCESS) {
                 printf("[BROYDEN_DOT_DEVICE_RESULT] status=beta_work_beta_dot_failed i=%d j=%d cublas_status=%d\n",
@@ -4380,6 +4381,7 @@ static int broyden_cublas_beta_work_device_result_host(int n, int m, int iter_us
                 ok = 0;
                 break;
             }
+            pair_offset += 1;
         }
         cublasStatus_t status = cublasDdot(cublasH, n, d_df_i, 1, vout, 1,
                                            d_packet_work + work_offset + i);
@@ -4400,10 +4402,14 @@ static int broyden_cublas_beta_work_device_result_host(int n, int m, int iter_us
                                     "broyden.beta_work_dot_packet");
     if (err != cudaSuccess) return 0;
 
-    for (int i = 0; i < m * m; i++) h_beta_out[i] = h_packet_out[i];
+    for (int i = 0; i < m * m; i++) h_beta_out[i] = 0.0;
+    pair_offset = 0;
     for (int i = 0; i < iter_used; i++) {
-        for (int j = i + 1; j < iter_used; j++) {
-            h_beta_out[j + (size_t)i * m] = h_beta_out[i + (size_t)j * m];
+        for (int j = i; j < iter_used; j++) {
+            double value = h_packet_out[pair_offset];
+            h_beta_out[i + (size_t)j * m] = value;
+            h_beta_out[j + (size_t)i * m] = value;
+            pair_offset += 1;
         }
         h_beta_out[i + (size_t)i * m] = 1.0 + w0_global * w0_global;
         h_work_out[i] = h_packet_out[work_offset + (size_t)i];
