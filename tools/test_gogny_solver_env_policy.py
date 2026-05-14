@@ -389,6 +389,17 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("small_final_canonical_bulk_metadata = small_final_canonical_metadata_only .And. &", hfbdiag)
         self.assertIn("hfb481_small_nocoul_bulk_metadata_is_enabled() .And. &", hfbdiag)
 
+    def test_hfb508_icoum4_direct_rkak_avoids_shadow_takeover(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]
+        self.assertIn("small_icoum4_direct_rkak_metadata", hfbdiag)
+        self.assertIn("hfb336_coulgauss_icoum4_resident_is_enabled() .And. rkak_device_build_enabled_local", hfbdiag)
+        self.assertIn("If(small_icoum4_direct_rkak_metadata) Then", hfbdiag)
+        self.assertIn("takeover_enabled = .False.", hfbdiag)
+        self.assertIn("If(small_icoum4_direct_rkak_metadata .And. (.Not. takeover_enabled)) Then", hfbdiag)
+        self.assertIn("cpu_rkak_reference_needed = .False.", hfbdiag)
+        self.assertIn("small_icoum4_direct_rkak_metadata) .And. finite_range", hfbdiag)
+
     def test_hfb501_icou2_final_packet_reuses_guarded_device_chain(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]

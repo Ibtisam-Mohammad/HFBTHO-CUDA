@@ -3042,6 +3042,7 @@ Contains
 	                   gogny_residency_trace_enabled_local, projection_like_runtime, blocking_hfbdiag_gpu_optin, &
 		                       thermal_hfbdiag_gpu_active, thermal_metadata_only_block, thermal_device_ft_active, thermal_device_ft_trace_active, &
 		                       thermal_device_alambda_active, &
+                           small_icoum4_direct_rkak_metadata, &
 	                   gogny_qp_scalar_metadata_trace_active, gogny_qp_scalar_value_trace_active, &
 	                   gogny_qp_reduction_trace_active, &
 	                   gogny_qp_producer_trace_active, &
@@ -3303,6 +3304,7 @@ Contains
     large_final_canonical_qp_columns = .False.
     small_final_canonical_qp_columns = .False.
 	    thermal_final_canonical_qp_columns = .False.
+    small_icoum4_direct_rkak_metadata = .False.
 		    large_final_canonical_metadata_only = .False.
 		    small_final_canonical_metadata_only = .False.
 		    large_final_canonical_scalar_metadata_pass = .False.
@@ -3822,7 +3824,20 @@ Contains
          (.Not. large_device_qp_cpu_reference) .And. (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_mode_is_enabled()) .And. &
          (.Not. metadata_shadow_enabled)
     If(large_device_qp_device_rkak_enabled) takeover_enabled = .False.
-	    gpu_scalar_metadata_enabled = use_device_hfb_build .And. qpvec_device_sync_enabled .And. (takeover_enabled .Or. large_device_qp_device_rkak_enabled) .And. finite_range .And. &
+    small_icoum4_direct_rkak_metadata = use_device_hfb_build .And. (n00 <= 12) .And. finite_range .And. &
+         (Trim(skyrme) == 'D1S') .And. coulomb_gaussian .And. (icou == -4) .And. &
+         hfb336_coulgauss_icoum4_resident_is_enabled() .And. rkak_device_build_enabled_local .And. &
+         qpvec_device_sync_enabled .And. (icanon == 0) .And. (numberCons == 0) .And. &
+         (.Not. switch_on_temperature) .And. (.Not. projection_like_runtime) .And. &
+         (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_mode_is_enabled()) .And. &
+         (.Not. metadata_shadow_enabled)
+    If(small_icoum4_direct_rkak_metadata) Then
+       ! HFB-508: avoid the small-D1S host shadow takeover.  The direct device
+       ! rk/ak builder plus scalar metadata keeps this Coulomb-Gaussian path resident.
+       takeover_enabled = .False.
+    End If
+	    gpu_scalar_metadata_enabled = use_device_hfb_build .And. qpvec_device_sync_enabled .And. &
+	         (takeover_enabled .Or. large_device_qp_device_rkak_enabled .Or. small_icoum4_direct_rkak_metadata) .And. finite_range .And. &
 	         (icanon == 0) .And. &
 	         (numberCons == 0) .And. &
 	         (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. (.Not. shadow_all_enabled) .And. &
@@ -4395,6 +4410,9 @@ Contains
           cpu_rkak_reference_needed = (icanon /= 0) .Or. ((.Not. takeover_enabled) .And. (.Not. large_device_qp_device_rkak_enabled)) .Or. &
                large_device_qp_cpu_reference .Or. shadow_all_enabled .Or. &
                rkak_golden_target_matches(iiter, it, ib) .Or. metadata_shadow_block
+          If(small_icoum4_direct_rkak_metadata .And. (.Not. takeover_enabled)) Then
+             cpu_rkak_reference_needed = .False.
+          End If
           If(block_hfbdiag_wel_alambda_scalar .And. (iparenti(it) /= 0) .And. (inner(it) >= 1) .And. &
                block_hfbdiag_wel_device_densit .And. block_hfbdiag_wel_device_rkak .And. qpvec_device_sync_enabled) Then
              cpu_rkak_reference_needed = .False.
@@ -6080,6 +6098,9 @@ Contains
           cpu_rkak_reference_needed = (icanon /= 0) .Or. ((.Not. takeover_enabled) .And. (.Not. large_device_qp_device_rkak_enabled)) .Or. &
                large_device_qp_cpu_reference .Or. shadow_all_enabled .Or. &
                rkak_golden_target_matches(iiter, it, ib) .Or. metadata_shadow_block
+          If(small_icoum4_direct_rkak_metadata .And. (.Not. takeover_enabled)) Then
+             cpu_rkak_reference_needed = .False.
+          End If
           If(block_hfbdiag_wel_alambda_scalar .And. (iparenti(it) /= 0) .And. (inner(it) >= 1) .And. &
                block_hfbdiag_wel_device_densit .And. block_hfbdiag_wel_device_rkak .And. qpvec_device_sync_enabled) Then
              cpu_rkak_reference_needed = .False.

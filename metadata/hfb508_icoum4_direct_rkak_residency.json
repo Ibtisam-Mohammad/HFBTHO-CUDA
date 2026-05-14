@@ -1,0 +1,141 @@
+{
+  "id": "HFB-508",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "scope": "Cr50 D1S n00=8 icou=-4 HFB336 Coulomb-Gaussian resident path",
+  "source_changes": [
+    {
+      "file": "code/src/hfbtho_gogny.f90",
+      "summary": "Extended the default-off HFB374 scalar source trace with compact host/device rk/ak column checksums for one mapped finite-range field column."
+    },
+    {
+      "file": "code/src/hfbtho_solver.f90",
+      "summary": "Added a guarded small-D1S icou=-4 direct-rkak metadata path that disables host shadow takeover, allows scalar QP metadata, and suppresses CPU rk/ak reference demand only inside the HFB336 resident envelope."
+    },
+    {
+      "file": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added regression coverage for the HFB-508 direct-rkak/no-shadow-takeover gate."
+    }
+  ],
+  "physics_findings": [
+    "HFB374 idx=1659 shows the Cr50 icou=-4 residual tail is dominated by finite-range gamma_g_dir and upstream rk-column trajectory drift, not by a stale GPU/host rkak mirror.",
+    "HFB343 Zrho same-input atomic-vs-deterministic comparison at ita=26,itc=26 gives max_abs=4.440892098500626e-16, rejecting phase-1 accumulation order as the dominant 1e-8 source.",
+    "HFB377 prior evidence already showed same-input phase-2 production vs deterministic shadow is roundoff-level, so the remaining strict-row blocker is trajectory/source-state reproducibility rather than a gross Gogny kernel formula error.",
+    "Disabling rkak takeover before HFB-508 caused full QP fallback: hfbdiag.qp_vu_eval D2H=22.786 MiB. The HFB-508 metadata gate removes that fallback while keeping direct device rkak."
+  ],
+  "validation": [
+    {
+      "name": "policy_tests_after_hfb508",
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "81 tests OK"
+    },
+    {
+      "name": "gpu_build_after_hfb508",
+      "command": "/usr/bin/time -f 'WALL_SECONDS=%e MAXRSS_KB=%M' make -C code/src gpu",
+      "result": "pass",
+      "wall_seconds": 71.48,
+      "maxrss_kb": 570608
+    },
+    {
+      "name": "cpu_reference_colstats",
+      "output_root": "audit_runs/hfb508_icoum4_hfb374_colstats_cpu_20260514",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds": 5.5,
+      "wall_seconds": 7.43,
+      "maxrss_kb": 321176,
+      "rows": "45/0",
+      "energy": -441.183151
+    },
+    {
+      "name": "default_hfb336_direct_rkak_gpu",
+      "output_root": "audit_runs/hfb508_icoum4_direct_rkak_default_gpu_20260514",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "env": [
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+        "HFBTHO_HFB314_TIMING_PROFILE=1"
+      ],
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds": 12.0,
+      "wall_seconds": 12.67,
+      "maxrss_kb": 365368,
+      "energy": -441.183151,
+      "reference_energy": -441.183151,
+      "energy_diff": 0.0,
+      "rows": "42/45",
+      "row_status": 1,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 95.7,
+      "gpu_mean_util_pct": 59.7,
+      "gpu_max_util_pct": 79,
+      "gpu_memory_mib": {
+        "min": 2866,
+        "max": 3357,
+        "delta": 491
+      },
+      "transfer_mib": {
+        "h2d": 0.005,
+        "d2h": 0.063
+      },
+      "top_transfers": [
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x",
+        "H2D:hfbdiag.Kpwi:0.0MiB/2x",
+        "H2D:hfbdiag.Kqp:0.0MiB/2x"
+      ]
+    },
+    {
+      "name": "no_takeover_before_metadata_gate",
+      "output_root": "audit_runs/hfb508_icoum4_rkak_takeover_off_gpu_20260514",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "env": [
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+        "HFBTHO_HFB314_TIMING_PROFILE=1",
+        "HFBTHO_RKAK_GPU_TAKEOVER=0"
+      ],
+      "result": "rejected as fallback evidence",
+      "elapsed_seconds": 16.3,
+      "transfer_mib": {
+        "h2d": 0.329,
+        "d2h": 22.849
+      },
+      "top_transfer": "D2H:hfbdiag.qp_vu_eval:22.786MiB/9834x"
+    },
+    {
+      "name": "no_takeover_after_metadata_gate",
+      "output_root": "audit_runs/hfb508_icoum4_rkak_no_takeover_metadata_gpu_20260514",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "env": [
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+        "HFBTHO_HFB314_TIMING_PROFILE=1",
+        "HFBTHO_RKAK_GPU_TAKEOVER=0"
+      ],
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_seconds": 13.4,
+      "rows": "45/45",
+      "row_status": 1,
+      "transfer_mib": {
+        "h2d": 0.329,
+        "d2h": 0.063
+      },
+      "top_transfers": [
+        "H2D:expect_fr.rk:0.2MiB/1x",
+        "H2D:expect_fr.ak:0.2MiB/1x",
+        "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      ]
+    }
+  ],
+  "status": "progress_not_promotion",
+  "remaining_blockers": [
+    "Strict row/tail behavior still rejects publication promotion for Cr50 D1S icou=-4.",
+    "The default path retains one-shot final small packet D2H and tiny scalar QP residue.",
+    "The near-floor CPU/GPU trajectory difference remains to be resolved or formally policy-gated before HFB-108 can promote all Gogny cases."
+  ]
+}

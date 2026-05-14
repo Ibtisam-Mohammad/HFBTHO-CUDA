@@ -327,7 +327,7 @@
     {
       "pattern": "^HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE(_START|_END|_IDX)?$",
       "status": "audit-telemetry",
-      "note": "Default-off scalar-only Gogny source trace for one packed residual lane; captures brout/brin, finite-range/Coulomb field components, and rk/ak source scalars without broad GPU D2H windows; not promotion evidence."
+      "note": "Default-off scalar Gogny source trace for one packed residual lane; captures brout/brin, finite-range/Coulomb field components, rk/ak source scalars, and compact rk/ak column checksums without broad GPU D2H windows; not promotion evidence."
     },
     {
       "pattern": "^HFBTHO_HFB375_GOGNY_SOURCE_COLUMN_TRACE(_START|_END|_IDX)?$",

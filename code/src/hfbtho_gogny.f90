@@ -2439,6 +2439,67 @@ Contains
 #endif
         End Subroutine hfb374_capture_device_scalar
         !======================================================================
+        Subroutine hfb374_column_stats_from_values(values, rows, col, col_sum, col_abs_sum, col_weighted_sum, valid)
+          Real(pr), Intent(In) :: values(:,:)
+          Integer(ipr), Intent(In) :: rows, col
+          Real(pr), Intent(Out) :: col_sum, col_abs_sum, col_weighted_sum
+          Logical, Intent(Out) :: valid
+
+          Integer(ipr) :: j
+
+          col_sum = zero
+          col_abs_sum = zero
+          col_weighted_sum = zero
+          valid = rows >= 1 .And. rows <= Size(values,1) .And. col >= 1 .And. col <= Size(values,2)
+          If(.Not. valid) Return
+
+          Do j=1,rows
+             col_sum = col_sum + values(j,col)
+             col_abs_sum = col_abs_sum + Abs(values(j,col))
+             col_weighted_sum = col_weighted_sum + Real(j, pr) * values(j,col)
+          End Do
+        End Subroutine hfb374_column_stats_from_values
+        !======================================================================
+        Subroutine hfb374_capture_device_column_stats(d_vec, leading_rows, rows, col, col_sum, col_abs_sum, &
+             col_weighted_sum, valid)
+#if(USE_GPU==1)
+          Use HFBTHO_GPU, Only : gpu_get_vector_segment_d2h
+#endif
+          Type(C_Ptr), Intent(In) :: d_vec
+          Integer(ipr), Intent(In) :: leading_rows, rows, col
+          Real(pr), Intent(Out) :: col_sum, col_abs_sum, col_weighted_sum
+          Logical, Intent(Out) :: valid
+
+#if(USE_GPU==1)
+          Integer(ipr) :: j, offset
+          Real(pr), Allocatable :: column(:)
+
+          col_sum = zero
+          col_abs_sum = zero
+          col_weighted_sum = zero
+          valid = .False.
+          If(.Not. C_Associated(d_vec)) Return
+          If(rows < 1 .Or. leading_rows < rows .Or. col < 1) Return
+
+          Allocate(column(rows))
+          column = zero
+          offset = (col - 1) * leading_rows
+          Call gpu_get_vector_segment_d2h(Int(offset, C_Int), Int(rows, C_Int), d_vec, column)
+          Do j=1,rows
+             col_sum = col_sum + column(j)
+             col_abs_sum = col_abs_sum + Abs(column(j))
+             col_weighted_sum = col_weighted_sum + Real(j, pr) * column(j)
+          End Do
+          Deallocate(column)
+          valid = .True.
+#else
+          col_sum = zero
+          col_abs_sum = zero
+          col_weighted_sum = zero
+          valid = .False.
+#endif
+        End Subroutine hfb374_capture_device_column_stats
+        !======================================================================
         Subroutine hfb374_source_scalar_report_host(iteration, stage, n, idx, brout_base, brout_vals, &
              gamma_dir, gamma_exc, delta_dir, coulf_dir, coulf_exc, coulf_delta, rk_vals, ak_vals)
           Use HFBTHO, Only : brin, icou
@@ -2452,9 +2513,11 @@ Contains
 
           Integer(ipr) :: lane_base, local_idx, ib, nd, n1, n2, n12, field_col
           Character(Len=16) :: lane, branch
-          Logical :: mapped, fields_valid, brin_valid, rk_valid, ak_valid
+          Logical :: mapped, fields_valid, brin_valid, rk_valid, ak_valid, rk_col_valid, ak_col_valid
           Real(pr) :: brout_after, point_brin, g_dir, g_exc, d_dir, c_dir, c_exc, c_delta
           Real(pr) :: rk_entry, ak_entry
+          Real(pr) :: rk_col_sum, rk_col_abs_sum, rk_col_weighted_sum
+          Real(pr) :: ak_col_sum, ak_col_abs_sum, ak_col_weighted_sum
 
           If(idx < 1 .Or. idx > n .Or. idx > Size(brout_vals)) Return
           Call hfb353_map_point(idx, mapped, lane, branch, lane_base, local_idx, ib, nd, n1, n2, n12, field_col)
@@ -2489,11 +2552,18 @@ Contains
           ak_entry = zero
           If(rk_valid) rk_entry = rk_vals(n12, field_col)
           If(ak_valid) ak_entry = ak_vals(n12, field_col)
+          Call hfb374_column_stats_from_values(rk_vals, nd*nd, field_col, rk_col_sum, rk_col_abs_sum, &
+               rk_col_weighted_sum, rk_col_valid)
+          Call hfb374_column_stats_from_values(ak_vals, nd*nd, field_col, ak_col_sum, ak_col_abs_sum, &
+               ak_col_weighted_sum, ak_col_valid)
 
           Call hfb374_source_scalar_print(iteration, stage, 'host', n, idx, mapped, fields_valid, .True., &
-               brin_valid, rk_valid, ak_valid, lane, branch, lane_base, local_idx, ib, nd, n1, n2, n12, &
-               field_col, icou, brout_base, brout_after, point_brin, g_dir, g_exc, d_dir, c_dir, c_exc, c_delta, &
-               rk_entry, ak_entry, brout_after, point_brin, rk_entry, ak_entry)
+               brin_valid, rk_valid, ak_valid, rk_col_valid, ak_col_valid, rk_col_valid, ak_col_valid, &
+               lane, branch, lane_base, local_idx, ib, nd, n1, n2, n12, field_col, icou, brout_base, &
+               brout_after, point_brin, g_dir, g_exc, d_dir, c_dir, c_exc, c_delta, rk_entry, ak_entry, &
+               rk_col_sum, rk_col_abs_sum, rk_col_weighted_sum, ak_col_sum, ak_col_abs_sum, ak_col_weighted_sum, &
+               brout_after, point_brin, rk_entry, ak_entry, rk_col_sum, rk_col_abs_sum, rk_col_weighted_sum, &
+               ak_col_sum, ak_col_abs_sum, ak_col_weighted_sum)
         End Subroutine hfb374_source_scalar_report_host
         !======================================================================
         Subroutine hfb374_source_scalar_report_device(iteration, stage, n, idx, brout_base, base_valid)
@@ -2508,18 +2578,24 @@ Contains
           Logical, Intent(In) :: base_valid
 
 #if(USE_GPU==1)
-          Integer(ipr) :: lane_base, local_idx, ib, nd, n1, n2, n12, field_col, field_rows
+          Integer(ipr) :: lane_base, local_idx, ib, nd, n1, n2, n12, field_col, field_rows, col_rows
           Integer(ipr) :: field_offset
           Character(Len=16) :: lane, branch
           Logical :: mapped, fields_valid, brout_valid, brin_valid, rk_valid, ak_valid
-          Logical :: host_rk_valid, host_ak_valid
+          Logical :: host_rk_valid, host_ak_valid, rk_col_valid, ak_col_valid
+          Logical :: host_rk_col_valid, host_ak_col_valid
           Real(pr) :: brout_after, point_brin, g_dir, g_exc, d_dir, c_dir, c_exc, c_delta, scalar(1)
           Real(pr) :: rk_entry, ak_entry, host_brout, host_brin, host_rk, host_ak
+          Real(pr) :: rk_col_sum, rk_col_abs_sum, rk_col_weighted_sum
+          Real(pr) :: ak_col_sum, ak_col_abs_sum, ak_col_weighted_sum
+          Real(pr) :: host_rk_col_sum, host_rk_col_abs_sum, host_rk_col_weighted_sum
+          Real(pr) :: host_ak_col_sum, host_ak_col_abs_sum, host_ak_col_weighted_sum
 
           If(idx < 1 .Or. idx > n) Return
           Call hfb353_map_point(idx, mapped, lane, branch, lane_base, local_idx, ib, nd, n1, n2, n12, field_col)
           fields_valid = mapped .And. n12 >= 1 .And. n12 <= Size(gamma_g_dir,1) .And. &
                field_col >= 1 .And. field_col <= Size(gamma_g_dir,2)
+          col_rows = nd * nd
 
           Call hfb374_capture_device_scalar(Main_State%d_brout, idx, brout_after, brout_valid)
           brin_valid = C_Associated(Main_State%d_brin) .And. gpu_state_brin_is_ready()
@@ -2537,6 +2613,14 @@ Contains
           ak_entry = zero
           rk_valid = .False.
           ak_valid = .False.
+          rk_col_sum = zero
+          rk_col_abs_sum = zero
+          rk_col_weighted_sum = zero
+          ak_col_sum = zero
+          ak_col_abs_sum = zero
+          ak_col_weighted_sum = zero
+          rk_col_valid = .False.
+          ak_col_valid = .False.
           If(fields_valid) Then
              field_rows = Size(gamma_g_dir, 1)
              field_offset = (field_col - 1) * field_rows + (n12 - 1)
@@ -2571,11 +2655,23 @@ Contains
                 ak_valid = .True.
              End If
           End If
+          If(mapped .And. gpu_state_rkak_is_ready()) Then
+             Call hfb374_capture_device_column_stats(Main_State%d_rk, Size(rk,1), col_rows, field_col, rk_col_sum, &
+                  rk_col_abs_sum, rk_col_weighted_sum, rk_col_valid)
+             Call hfb374_capture_device_column_stats(Main_State%d_ak, Size(ak,1), col_rows, field_col, ak_col_sum, &
+                  ak_col_abs_sum, ak_col_weighted_sum, ak_col_valid)
+          End If
 
           host_brout = zero
           host_brin = zero
           host_rk = zero
           host_ak = zero
+          host_rk_col_sum = zero
+          host_rk_col_abs_sum = zero
+          host_rk_col_weighted_sum = zero
+          host_ak_col_sum = zero
+          host_ak_col_abs_sum = zero
+          host_ak_col_weighted_sum = zero
           If(idx <= Size(brout)) host_brout = brout(idx)
           If(idx <= Size(brin)) host_brin = brin(idx)
           host_rk_valid = mapped .And. n12 >= 1 .And. n12 <= Size(rk,1) .And. field_col >= 1 .And. &
@@ -2584,26 +2680,42 @@ Contains
                field_col <= Size(ak,2)
           If(host_rk_valid) host_rk = rk(n12, field_col)
           If(host_ak_valid) host_ak = ak(n12, field_col)
+          Call hfb374_column_stats_from_values(rk, col_rows, field_col, host_rk_col_sum, host_rk_col_abs_sum, &
+               host_rk_col_weighted_sum, host_rk_col_valid)
+          Call hfb374_column_stats_from_values(ak, col_rows, field_col, host_ak_col_sum, host_ak_col_abs_sum, &
+               host_ak_col_weighted_sum, host_ak_col_valid)
 
           Call hfb374_source_scalar_print(iteration, stage, 'device', n, idx, mapped, fields_valid, base_valid, &
-               brin_valid, rk_valid, ak_valid, lane, branch, lane_base, local_idx, ib, nd, n1, n2, n12, field_col, &
-               icou, brout_base, brout_after, point_brin, g_dir, g_exc, d_dir, c_dir, c_exc, c_delta, &
-               rk_entry, ak_entry, host_brout, host_brin, host_rk, host_ak)
+               brin_valid, rk_valid, ak_valid, rk_col_valid, ak_col_valid, host_rk_col_valid, host_ak_col_valid, &
+               lane, branch, lane_base, local_idx, ib, nd, n1, n2, n12, field_col, icou, brout_base, brout_after, &
+               point_brin, g_dir, g_exc, d_dir, c_dir, c_exc, c_delta, rk_entry, ak_entry, rk_col_sum, &
+               rk_col_abs_sum, rk_col_weighted_sum, ak_col_sum, ak_col_abs_sum, ak_col_weighted_sum, &
+               host_brout, host_brin, host_rk, host_ak, host_rk_col_sum, host_rk_col_abs_sum, &
+               host_rk_col_weighted_sum, host_ak_col_sum, host_ak_col_abs_sum, host_ak_col_weighted_sum)
 #else
           Return
 #endif
         End Subroutine hfb374_source_scalar_report_device
         !======================================================================
         Subroutine hfb374_source_scalar_print(iteration, stage, source, n, idx, mapped, fields_valid, base_valid, &
-             brin_valid, rk_valid, ak_valid, lane, branch, lane_base, local_idx, ib, nd, n1, n2, n12, field_col, &
-             icou_in, brout_base, brout_after, point_brin, gamma_dir, gamma_exc, delta_dir, coulf_dir, coulf_exc, &
-             coulf_delta, rk_entry, ak_entry, host_brout, host_brin, host_rk, host_ak)
+             brin_valid, rk_valid, ak_valid, rk_col_valid, ak_col_valid, host_rk_col_valid, host_ak_col_valid, &
+             lane, branch, lane_base, local_idx, ib, nd, n1, n2, n12, field_col, icou_in, brout_base, brout_after, &
+             point_brin, gamma_dir, gamma_exc, delta_dir, coulf_dir, coulf_exc, coulf_delta, rk_entry, ak_entry, &
+             rk_col_sum, rk_col_abs_sum, rk_col_weighted_sum, ak_col_sum, ak_col_abs_sum, ak_col_weighted_sum, &
+             host_brout, host_brin, host_rk, host_ak, host_rk_col_sum, host_rk_col_abs_sum, &
+             host_rk_col_weighted_sum, host_ak_col_sum, host_ak_col_abs_sum, host_ak_col_weighted_sum)
           Integer(ipr), Intent(In) :: iteration, n, idx, lane_base, local_idx, ib, nd, n1, n2, n12, field_col, icou_in
           Character(*), Intent(In) :: stage, source, lane, branch
           Logical, Intent(In) :: mapped, fields_valid, base_valid, brin_valid, rk_valid, ak_valid
+          Logical, Intent(In) :: rk_col_valid, ak_col_valid, host_rk_col_valid, host_ak_col_valid
           Real(pr), Intent(In) :: brout_base, brout_after, point_brin
           Real(pr), Intent(In) :: gamma_dir, gamma_exc, delta_dir, coulf_dir, coulf_exc, coulf_delta
-          Real(pr), Intent(In) :: rk_entry, ak_entry, host_brout, host_brin, host_rk, host_ak
+          Real(pr), Intent(In) :: rk_entry, ak_entry
+          Real(pr), Intent(In) :: rk_col_sum, rk_col_abs_sum, rk_col_weighted_sum
+          Real(pr), Intent(In) :: ak_col_sum, ak_col_abs_sum, ak_col_weighted_sum
+          Real(pr), Intent(In) :: host_brout, host_brin, host_rk, host_ak
+          Real(pr), Intent(In) :: host_rk_col_sum, host_rk_col_abs_sum, host_rk_col_weighted_sum
+          Real(pr), Intent(In) :: host_ak_col_sum, host_ak_col_abs_sum, host_ak_col_weighted_sum
 
           Integer(ipr) :: iw
           Real(pr) :: increment, residual, gamma_total, coul_total, packed_field
@@ -2632,7 +2744,9 @@ Contains
                   'stage='//Trim(stage)//' ', 'source='//Trim(source)//' ', 'n=', n, 'idx=', idx, &
                   'lane='//Trim(lane)//' ', 'branch='//Trim(branch)//' ', 'mapped=', mapped, 'fields_valid=', fields_valid, &
                   'base_valid=', base_valid, 'brin_valid=', brin_valid, 'rk_valid=', rk_valid, &
-                  'ak_valid=', ak_valid, 'lane_base=', lane_base, 'local_idx=', local_idx, 'ib=', ib, &
+                  'ak_valid=', ak_valid, 'rk_col_valid=', rk_col_valid, 'ak_col_valid=', ak_col_valid, &
+                  'host_rk_col_valid=', host_rk_col_valid, 'host_ak_col_valid=', host_ak_col_valid, &
+                  'lane_base=', lane_base, 'local_idx=', local_idx, 'ib=', ib, &
                   'nd=', nd, 'n1=', n1, 'n2=', n2, 'n12=', n12, 'field_col=', field_col, &
                   'icou=', icou_in, 'brout_base=', brout_base, 'brout_after=', brout_after, &
                   'gogny_increment=', increment, 'brin=', point_brin, 'residual=', residual, &
@@ -2640,8 +2754,15 @@ Contains
                   'delta_g_dir=', delta_dir, 'coulf_g_dir=', coulf_dir, 'coulf_g_exc=', coulf_exc, &
                   'coul_total=', coul_total, 'coulf_d_dir=', coulf_delta, 'packed_field=', packed_field, &
                   'increment_minus_packed=', increment - packed_field, 'rk_entry=', rk_entry, 'ak_entry=', ak_entry, &
+                  'rk_col_sum=', rk_col_sum, 'rk_col_abs_sum=', rk_col_abs_sum, &
+                  'rk_col_weighted_sum=', rk_col_weighted_sum, 'ak_col_sum=', ak_col_sum, &
+                  'ak_col_abs_sum=', ak_col_abs_sum, 'ak_col_weighted_sum=', ak_col_weighted_sum, &
                   'host_brout_mirror=', host_brout, 'host_brin_mirror=', host_brin, &
                   'host_rk_mirror=', host_rk, 'host_ak_mirror=', host_ak, &
+                  'host_rk_col_sum=', host_rk_col_sum, 'host_rk_col_abs_sum=', host_rk_col_abs_sum, &
+                  'host_rk_col_weighted_sum=', host_rk_col_weighted_sum, 'host_ak_col_sum=', host_ak_col_sum, &
+                  'host_ak_col_abs_sum=', host_ak_col_abs_sum, &
+                  'host_ak_col_weighted_sum=', host_ak_col_weighted_sum, &
                   'trace_gate=HFBTHO_HFB374_GOGNY_SOURCE_SCALAR_TRACE'
           End Do
           Call Flush(lout)
