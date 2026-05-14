@@ -14532,6 +14532,7 @@ Contains
     Logical :: read_wel_feedback_trace_active
     Logical :: projection_like_runtime
     Logical :: thermal_gogny_device_residency_active
+    Logical :: compact_d1s_field_sync_active
     Logical :: gogny_gpu_shadow_requested
     Logical :: hfb106_d1_device_field_requested, hfb106_d1p_device_field_requested, hfb106_d1n_device_field_requested
     Logical :: block_brin_proton_restore_requested, block_brin_proton_restore_active
@@ -14668,6 +14669,10 @@ Contains
          (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. wel_file_read_attempted) .And. &
          (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+    compact_d1s_field_sync_active = finite_range .And. coulomb_gaussian .And. (n00 <= 12) .And. &
+         (Trim(skyrme) == 'D1S') .And. (icou == -4) .And. (.Not. switch_on_temperature) .And. &
+         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (.Not. projection_like_runtime) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
     gogny_residency_trace_enabled_local = gogny_residency_trace_is_enabled() .And. (finite_range .Or. coulomb_gaussian)
     read_wel_full_device_loop_active = finite_range .And. wel_file_read_attempted .And. read_wel_full_device_loop_is_enabled()
     do_brpack_shadow = finite_range .And. &
@@ -15251,9 +15256,13 @@ Contains
 
        If(finite_range .And. (.Not. gogny_large_gpu_field_runtime_is_active()) .And. &
             (.Not. block_residual_broyden_requested)) Then
-          Call gpu_state_sync_field_arrays(vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, &
-               vdn, vdp, vsn, vsp, vhbn, vhbp, &
-               vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
+          If(compact_d1s_field_sync_active) Then
+             Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)
+          Else
+             Call gpu_state_sync_field_arrays(vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, &
+                  vdn, vdp, vsn, vsp, vhbn, vhbp, &
+                  vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
+          End If
           fields_synced_for_pack = .True.
        Else If(block_residual_broyden_requested) Then
           ! HFB-101 blocking/WEL keeps local fields device-authoritative; do not
@@ -15810,12 +15819,16 @@ Contains
     If(finite_range .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
          (numberCons == 0) .And. do_brpack_shadow) Then
        Block
-          Use HFBTHO_GPU_State, Only : gpu_state_sync_field_arrays
+          Use HFBTHO_GPU_State, Only : gpu_state_sync_field_arrays, gpu_state_sync_d1s_compact_field_arrays
 
           If((.Not. fields_synced_for_pack) .And. (.Not. gogny_large_gpu_field_runtime_is_active())) Then
-             Call gpu_state_sync_field_arrays(vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, &
-                  vdn, vdp, vsn, vsp, vhbn, vhbp, &
-                  vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
+             If(compact_d1s_field_sync_active) Then
+                Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)
+             Else
+                Call gpu_state_sync_field_arrays(vn, vp, dvn, dvp, vrn, vrp, vzn, vzp, &
+                     vdn, vdp, vsn, vsp, vhbn, vhbp, &
+                     vSZFIn, vSFIZn, vSRFIn, vSFIRn, vSZFIp, vSFIZp, vSRFIp, vSFIRp)
+             End If
           End If
        End Block
        Block

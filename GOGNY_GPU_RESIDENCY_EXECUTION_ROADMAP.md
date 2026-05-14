@@ -1,15 +1,14 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 21:40 UTC
+Last updated: 2026-05-14 22:15 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-542 makes deterministic HO pack-geometry seeding
-source-default for the safe D1S `icou=-4` envelope without enabling the unsafe
-HFB336 Coulomb-Gaussian field/expect takeover. The broad-default Cr50
-`icou=-4` run remains solver-clean at `45/45` rows with final observables clean,
-while H2D drops from `19.930 MiB` to `11.861 MiB` and full
-`state.pack_geometry.*` uploads disappear. HFB-108 remains blocked because the
-same path still has repeated `state.field_arrays` H2D, repeated density D2H, and
-unresolved source authority for full hot-loop residency.
+Current state: HFB-542 removes full pack-geometry uploads for broad-default
+D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
+local-field upload to the eight nonzero arrays. The Cr50 `icou=-4` run remains
+solver-clean at `45/45` rows with final observables clean, while H2D drops from
+HFB-540 `19.930 MiB` to HFB-543 `4.342 MiB`. HFB-108 remains blocked because
+the same path still has repeated density D2H, and full field residency is not
+yet row-safe.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -63,6 +62,40 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-543 adds a compact D1S `icou=-4` local-field sync. It does not promote
+HFB312 field takeover: the CPU local-field loop remains the strict-row
+authority, and only the eight nonzero D1S local-field arrays are uploaded to the
+resident pack buffers. The analytically zero derivative/tensor buffers are
+zeroed on device.
+
+- Build: GPU rebuild passed in `70.25 s`; executable SHA256
+  `55eb6cb2e4cddcfb891dd6a5895e4fafd5d3c81bcc787456e08891ac9aaca1d4`.
+- Governance checks: `git diff --check` passed;
+  `PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_planner_profiles`
+  passed `107` tests.
+- Broad-default Cr50 D1S `icou=-4`
+  (`audit_runs/hfb543_cr50_icoum4_compact_field_gpu_20260514`): solver-clean,
+  `45/45` rows with the known `near_threshold_tail` printed tail,
+  `overall_max_abs_diff_vs_cpu=1.000e-06`, sustained GPU, `11.60 s` wall,
+  `H2D/D2H=4.342/13.044 MiB`. The repeated full
+  `state.field_arrays` upload is replaced by
+  `state.field_arrays_d1s_compact=4.297 MiB/44x`.
+- Promoted Cr50 D1S `icou=2` control
+  (`audit_runs/hfb543_cr50_icoup2_compact_field_gpu_20260514`): solver-clean,
+  `26/26` rows, `overall_max_abs_diff_vs_cpu=7.390e-11`, sustained GPU,
+  `6.09 s` wall, `H2D/D2H=0.024/0.029 MiB`.
+- HFB312 field takeover remains rejected for promotion:
+  `audit_runs/hfb543_cr50_icoum4_hfb312_only_probe_20260514` reduces H2D to
+  `0.045 MiB` but changes rows to `41/45`; field-shadow probes at iterations
+  1 and 35 show roundoff-level field differences, not a gross formula error.
+
+Conclusion: HFB-543 is a bounded but real transfer reduction. It preserves the
+CPU field source of truth and therefore is not full field residency. The next
+hot-loop transfer target is density D2H; full HFB312 field residency needs a
+separate arithmetic/order repair before it can replace CPU-authoritative fields.
+
+## Previous Increment
 
 HFB-542 decouples default-safe HO pack-geometry residency from the broader
 HFB336 Coulomb-Gaussian field/expect takeover. This is a production source

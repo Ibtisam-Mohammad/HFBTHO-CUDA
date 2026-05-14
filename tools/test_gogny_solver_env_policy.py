@@ -965,10 +965,18 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         field_sync = state.split("Subroutine gpu_state_sync_field_arrays", 1)[1].split(
             "End Subroutine gpu_state_sync_field_arrays", 1
         )[0]
+        compact_field_sync = state.split("Subroutine gpu_state_sync_d1s_compact_field_arrays", 1)[1].split(
+            "End Subroutine gpu_state_sync_d1s_compact_field_arrays", 1
+        )[0]
         self.assertIn("(numberCons == 0) .And. do_brpack_shadow", post_cpu_pack)
         self.assertNotIn("If(do_brpack_shadow) Then", post_cpu_pack)
         self.assertIn("Call gpu_transfer_audit_begin(audit_t0)", field_sync)
         self.assertIn("'state.field_arrays', 'H2D'", field_sync)
+        self.assertIn("compact_d1s_field_sync_active = finite_range .And. coulomb_gaussian", solver)
+        self.assertIn("Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)", solver)
+        self.assertIn("'state.field_arrays_d1s_compact', 'H2D'", compact_field_sync)
+        self.assertIn("Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vrn_persist)", compact_field_sync)
+        self.assertNotIn("h_vrn", compact_field_sync)
 
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")
