@@ -3053,6 +3053,7 @@ Contains
 	                       block_selected_scalar_device_source_valid, &
 	                       block_selected_column_bridge_active, &
 	                       large_final_canonical_qp_columns, large_final_canonical_metadata_only, &
+	                       thermal_final_canonical_qp_columns, &
 	                       large_final_canonical_scalar_metadata_pass, &
 	                       large_final_canonical_packet_block, &
 	                       large_final_canonical_vanishing_packet_block, &
@@ -3246,6 +3247,7 @@ Contains
     large_device_qp_device_rkak_enabled = .False.
     large_metadata_batch_enabled = .False.
     large_final_canonical_qp_columns = .False.
+    thermal_final_canonical_qp_columns = .False.
     large_final_canonical_metadata_only = .False.
     large_final_canonical_scalar_metadata_pass = .False.
     large_final_canonical_packet_block = .False.
@@ -3775,6 +3777,12 @@ Contains
          (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_mode_is_enabled()) .And. &
          (.Not. metadata_shadow_enabled) .And. (.Not. qpvec_shadow_is_enabled()) .And. &
          (.Not. negative_coulomb_cpu_owned)
+    thermal_final_canonical_qp_columns = use_device_hfb_build .And. (icanon /= 0) .And. &
+         thermal_hfbdiag_gpu_active .And. thermal_rkak_device_build_is_enabled() .And. &
+         thermal_device_ft_is_enabled() .And. thermal_device_alambda_is_enabled() .And. &
+         (iparenti(it) == 0) .And. (.Not. shadow_all_enabled) .And. &
+         (.Not. rkak_golden_mode_is_enabled()) .And. (.Not. metadata_shadow_enabled) .And. &
+         (.Not. qpvec_shadow_is_enabled()) .And. (.Not. blocking_hfbdiag_gpu_optin)
 #endif
 
     If(it == 1) Then
@@ -3795,7 +3803,7 @@ Contains
     d_qp_tuple_er_active = C_NULL_PTR
     d_qp_tuple_dr_active = C_NULL_PTR
 #if(USE_GPU==1)
-    If (qpvec_device_sync_enabled .Or. large_final_canonical_qp_columns) Then
+    If (qpvec_device_sync_enabled .Or. large_final_canonical_qp_columns .Or. thermal_final_canonical_qp_columns) Then
        Call gpu_state_ensure_qp_capacity(Int(Size(VqpPo), C_INT), Int(Size(KpwiPo), C_INT))
        If (it == 1) Then
           d_RVqp_active = d_RVqpN_persist
@@ -4597,7 +4605,8 @@ Contains
 	                Cycle
 	             End If
 
-	             If (((icanon == 0) .Or. large_final_canonical_qp_columns) .And. .Not. qpvec_shadow_enabled) Then
+             If (((icanon == 0) .Or. large_final_canonical_qp_columns .Or. thermal_final_canonical_qp_columns) .And. &
+                  .Not. qpvec_shadow_enabled) Then
 	                If(large_final_canonical_packet_block) Then
 		                   Allocate(qp_eval(nd), qp_pn(nd), qp_cols(nhfb, nd), qp_packet_rho(nd, nd), &
 		                        qp_packet_vkmax(nd), qp_packet_numax(nd), qp_packet_can_orbitals(nd, nd), &
@@ -4623,7 +4632,7 @@ Contains
                    Call system_clock(trace_diag_start, trace_count_rate)
                    Write(*,'(a,5(a,i0,1x),2(a,l1,1x))') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
                         ' ib=', ib, ' nd=', nd, ' branch=qp_columns live_sync=', qpvec_live_sync_enabled, &
-                        ' final_canonical=', large_final_canonical_qp_columns
+                        ' final_canonical=', large_final_canonical_qp_columns .Or. thermal_final_canonical_qp_columns
                    Call Flush(6)
                 End If
                 If(block_hfbdiag_wel_device_densit .And. blocking_hfbdiag_gpu_optin .And. &

@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 05:10 UTC
+Last updated: 2026-05-14 05:12 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-468 thermal D1S no-Coulomb scratch WS field seed validated after `930ccd2`
+Current state: HFB-469 thermal final HFBdiag positive-QP column bridge validated after `dd94b11`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -56,6 +56,41 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-469 reduces the guarded finite-temperature final/reporting HFBdiag D2H
+boundary. Thermal final-canonical passes still use the CPU finite-temperature
+density/canonical math, but the GPU HFBdiag bridge now returns only the
+positive-energy U/V columns and eigenvalues consumed by that CPU logic instead
+of copying the full `2*nd` eigenvector matrix and eigenvalue vector. This is
+kept separate from the large-D1S final canonical packet path because the
+finite-temperature density uses `fT` factors and should not be treated as a
+zero-temperature canonical packet.
+
+Validation:
+
+- Build passed in `1:10.51` with known CUDA unused-variable warnings.
+- Fast tests passed: solver env policy `66/66`, default-path regression `9/9`,
+  planner profiles `9/9`.
+- Cr50 D1S no-Coulomb T=1.5 stayed solver-clean and final-energy exact
+  (`-538.912328`, diff `0`, rows `31/31`, row-status `1`, sustained GPU).
+  D2H dropped `0.715 -> 0.360 MiB`; `hfbdiag.full_eigenvectors/eigenvalues`
+  are replaced by `hfbdiag.qp_vu_eval`.
+- Ca48 weak-pairing T=0.5 stayed solver-clean and final-energy exact
+  (`-495.609384`, rows `34/34`, row-status `1`, sustained GPU). D2H dropped
+  from HFB-468 `2.134 MiB` to `1.069 MiB`.
+- Cr50 high-temperature T=3.0 preserved the accepted boundary (`29/30`,
+  row-status `1`) with exact final energy `-515.114182`; D2H dropped from
+  HFB-468 `0.399 MiB` to `0.202 MiB`.
+- Cr50 D1S `icou=2` control stayed strict-row clean (`26/26`, row-status `0`,
+  exact final energy), confirming the new predicate is thermal-only.
+
+Remaining thermal transfer is now mostly the necessary positive-QP final
+columns for CPU finite-temperature canonical/reporting plus the small
+canonical `ek/dk` projection boundary. HFB-469 does not change thermal
+row-status policy and does not broaden finite-temperature promotion beyond the
+already-guarded even-even D1S no-Coulomb slice.
+
+## Previous Increment
 
 HFB-468 extends the HFB-439/HFB-443 source-authoritative scratch-start method
 to the already-guarded finite-temperature D1S no-Coulomb slice. Thermal
@@ -1640,6 +1675,11 @@ Immediate next milestone:
   Woods-Saxon local fields on device. Cr50 T=1.5, Ca48 weak-pairing T=0.5,
   and Cr50 T=3.0 remain final-energy exact with unchanged row-status behavior;
   `gamdel.brin_cpu_mix` is removed and H2D drops to `0.042 MiB`.
+- [x] HFB-469: route guarded thermal final-canonical HFBdiag through the
+  positive-QP column bridge instead of full eigenvector/eigenvalue D2H. Cr50
+  T=1.5 D2H drops `0.715 -> 0.360 MiB`; Ca48 weak-pairing T=0.5 drops
+  `2.134 -> 1.069 MiB`; Cr50 T=3.0 drops `0.399 -> 0.202 MiB`, with exact
+  final energies and unchanged row-status behavior.
 - [x] HFB-435: avoid H2D uploads for identically zero external-field mesh
   arrays by zeroing device buffers when host `Vexternal` arrays are zero.
   Default Cr50 T=1.5 and Ca48 weak-pairing T=0.5 remain strict-row clean with

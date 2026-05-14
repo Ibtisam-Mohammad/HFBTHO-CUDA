@@ -1,0 +1,183 @@
+{
+  "id": "HFB-469",
+  "title": "Use positive-QP column bridge for guarded thermal final HFBdiag",
+  "date_utc": "2026-05-14",
+  "classification": "finite-temperature final/reporting D2H reduction",
+  "summary": {
+    "implemented": [
+      "Added a thermal_final_canonical_qp_columns predicate for guarded finite-temperature D1S no-Coulomb final-canonical HFBdiag calls.",
+      "Routed those calls through gpu_diagonalize_brin_block_qp_columns(), returning only positive-energy U/V columns and eigenvalues.",
+      "Kept thermal finite-temperature density/canonical reconstruction on the existing CPU path so fT-dependent density and pairing formulas are unchanged.",
+      "Kept the thermal bridge separate from large-D1S final canonical packet modes, which are zero-temperature/reporting-specific.",
+      "Added policy-test assertions for the thermal final-QP-column bridge."
+    ],
+    "physics_argument": "The final finite-temperature CPU density/canonical loop consumes positive-energy quasiparticle U/V columns, quasiparticle energies, and fT factors. It does not need the negative-energy half of the full HFB eigenvector matrix. Returning only the positive-QP columns preserves the existing finite-temperature formulas while reducing the final HFBdiag host boundary.",
+    "not_claimed": [
+      "No broad finite-temperature publication promotion.",
+      "No change to row-status policy or accepted high-temperature row boundary behavior.",
+      "No thermal final canonical packet or device-side finite-temperature canonical-density diagonalization.",
+      "No repair of the HFB-108 Coulomb-Gaussian small-path blocker."
+    ]
+  },
+  "source_changes": [
+    "code/src/hfbtho_solver.f90",
+    "tools/test_gogny_solver_env_policy.py",
+    "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md"
+  ],
+  "build": {
+    "command": "cd code/src && /usr/bin/time -f 'build elapsed=%E maxrss_kb=%M' make USE_GPU=1 hfbtho_gpu -B",
+    "result": "pass",
+    "elapsed": "1:10.51",
+    "maxrss_kb": 522300,
+    "executable_sha256": "d0acd924cc0732b6eaa291d89b7408c68e2dea3201b2981ef3235541113199fd",
+    "notes": "Only known CUDA unused-variable warnings."
+  },
+  "lightweight_tests": [
+    {
+      "command": "/usr/bin/time -f 'policy elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "pass",
+      "tests": "66/66",
+      "elapsed": "0:00.78",
+      "maxrss_kb": 21740
+    },
+    {
+      "command": "/usr/bin/time -f 'default_regression elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_default_path_regression -q",
+      "result": "pass",
+      "tests": "9/9",
+      "elapsed": "0:00.87",
+      "maxrss_kb": 22144
+    },
+    {
+      "command": "/usr/bin/time -f 'planner_profiles elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_planner_profiles -q",
+      "result": "pass",
+      "tests": "9/9",
+      "elapsed": "0:00.70",
+      "maxrss_kb": 22016
+    }
+  ],
+  "pre_patch_baselines": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "source": "HFB-468",
+      "transfer_h2d_mib": 0.042,
+      "transfer_d2h_mib": 0.715,
+      "top_d2h": "hfbdiag.full_eigenvectors 0.687 MiB/153x plus hfbdiag.full_eigenvalues 0.023 MiB/153x"
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "source": "HFB-468",
+      "transfer_h2d_mib": 0.042,
+      "transfer_d2h_mib": 2.134
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "source": "HFB-468",
+      "transfer_h2d_mib": 0.042,
+      "transfer_d2h_mib": 0.399
+    }
+  ],
+  "validation": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "profile": "gpu-audit",
+      "output_root": "/tmp/hfb469_thermal_final_qpcol_fixed_20260514",
+      "reference_root": "audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.7,
+      "wall": "0:09.42",
+      "rows": "31/31",
+      "row_status": "1",
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 60.6,
+      "gpu_max_util_pct": 81,
+      "gpu_mem_mib": "2905-3138",
+      "transfer_h2d_mib": 0.042,
+      "transfer_d2h_mib": 0.360,
+      "transfer_time_sec": 0.038133,
+      "top_transfer": "D2H:hfbdiag.qp_vu_eval:0.355 MiB/153x",
+      "interpretation": "Full final HFBdiag eigenvector/eigenvalue readback is replaced by positive-QP U/V/eval packet readback with unchanged final energy and row-status behavior."
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "profile": "gpu-audit",
+      "output_root": "/tmp/hfb469_ca48_final_qpcol_20260514",
+      "reference_root": "audit_runs/hfb196_ca48_weakpair_cpu_rebuilt_20260505/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 8.0,
+      "wall": "0:11.91",
+      "rows": "34/34",
+      "row_status": "1",
+      "energy": -495.609384,
+      "reference_energy": -495.609384,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 58.6,
+      "gpu_max_util_pct": 77,
+      "gpu_mem_mib": "2964-3173",
+      "transfer_h2d_mib": 0.042,
+      "transfer_d2h_mib": 1.069,
+      "top_transfer": "D2H:hfbdiag.qp_vu_eval:1.064 MiB/459x",
+      "interpretation": "Weak-pairing thermal control remains final-energy exact with unchanged row-status behavior and roughly half the final HFBdiag D2H."
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "profile": "gpu-audit",
+      "output_root": "/tmp/hfb469_cr50_t30_final_qpcol_20260514",
+      "reference_root": "audit_runs/hfb194_cr50_temp_t30_cpu_rebuilt_20260505/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.7,
+      "wall": "0:20.25",
+      "rows": "29/30",
+      "row_status": "1",
+      "energy": -515.114182,
+      "reference_energy": -515.114182,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 62.8,
+      "gpu_max_util_pct": 81,
+      "gpu_mem_mib": "2920-3152",
+      "transfer_h2d_mib": 0.042,
+      "transfer_d2h_mib": 0.202,
+      "top_transfer": "D2H:hfbdiag.qp_vu_eval:0.197 MiB/85x",
+      "interpretation": "High-temperature accepted row-boundary behavior is preserved while final HFBdiag D2H is reduced."
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "profile": "gpu-audit control",
+      "output_root": "/tmp/hfb469_icou2_control_20260514",
+      "reference_root": "audit_runs/hfb190_cr50_icou_p2_cpu_rebuilt_20260505/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.6,
+      "wall": "0:08.07",
+      "rows": "26/26",
+      "row_status": "0",
+      "energy": -441.141157,
+      "reference_energy": -441.141157,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 68.2,
+      "gpu_max_util_pct": 85,
+      "gpu_mem_mib": "2904-3296",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 2.607,
+      "interpretation": "Zero-temperature icou=2 promoted control remains strict-row clean and final-energy exact; the new thermal predicate does not alter this path."
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"CUDA error|CUSOLVER Error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" /tmp/hfb469_thermal_final_qpcol_fixed_20260514 /tmp/hfb469_ca48_final_qpcol_20260514 /tmp/hfb469_cr50_t30_final_qpcol_20260514 /tmp/hfb469_icou2_control_20260514 || true",
+    "result": "clean"
+  },
+  "performance_conclusion": "For guarded finite-temperature D1S no-Coulomb final reporting, HFBdiag D2H is reduced by replacing full eigenvector/eigenvalue readback with positive-QP U/V/eval packets. Cr50 T=1.5 D2H drops 0.715 -> 0.360 MiB, Ca48 weak pairing drops 2.134 -> 1.069 MiB, and Cr50 T=3.0 drops 0.399 -> 0.202 MiB.",
+  "next_recommended_target": "The next thermal byte owner is canonical.hfbcan_projection/ekdk projection and then any deeper finite-temperature canonical-density/report packet work; alternatively return to the HFB-108 Coulomb-Gaussian correctness blocker."
+}
