@@ -13962,7 +13962,13 @@ Contains
                                  hfb471_small_nocoul_field_takeover_is_enabled, &
                                  hfb472_small_nocoul_expect_ro_mirror_is_enabled, &
                                  hfb473_small_nocoul_expect_mirror_none_is_enabled, &
-                                 hfb475_small_nocoul_no_mixing_d2d_is_enabled
+                                 hfb475_small_nocoul_no_mixing_d2d_is_enabled, &
+                                 hfb476_small_nocoul_final_expect_is_enabled, &
+                                 hfb477_small_nocoul_compact_ak_packet_is_enabled, &
+                                 hfb480_small_nocoul_final_metadata_is_enabled, &
+                                 hfb481_small_nocoul_bulk_metadata_is_enabled, &
+                                 hfb482_small_nocoul_bulk_final_packet_is_enabled, &
+                                 hfb483_small_nocoul_final_brin_d2d_is_enabled
     Use HFBTHO_GPU_State, Only : gpu_state_mark_brin_dirty, gpu_state_mark_brin_ready, gpu_state_brin_is_ready
     Use HFBTHO_PNP, Only : iproj
     Use HFBTHO, Only : Main_State, Bind_Globals, neck_constraints,brin,brout,allibro,nb,id,ia,nbx,Parity,nhhdim,nhhdim2,nhhdim3,nhhdim4, &
@@ -15519,7 +15525,13 @@ Contains
             ((n00 <= 12) .And. hfb471_small_nocoul_field_takeover_is_enabled() .And. &
             hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
             hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
-            hfb475_small_nocoul_no_mixing_d2d_is_enabled()))
+            (hfb475_small_nocoul_no_mixing_d2d_is_enabled() .Or. &
+            (hfb476_small_nocoul_final_expect_is_enabled() .And. &
+            hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
+            hfb480_small_nocoul_final_metadata_is_enabled() .And. &
+            hfb481_small_nocoul_bulk_metadata_is_enabled() .And. &
+            hfb482_small_nocoul_bulk_final_packet_is_enabled() .And. &
+            hfb483_small_nocoul_final_brin_d2d_is_enabled()))))
 
        ! Resident promoted slices keep the final brin=brout no-mixing handoff
        ! on device. Fallback/unpromoted paths retain the CPU mirror.

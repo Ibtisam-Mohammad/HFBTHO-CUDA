@@ -57,6 +57,40 @@ percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
 
+HFB-483 revisits the small no-Coulomb final no-mixing D2D hypothesis only after
+the HFB-476/HFB-477/HFB-480/HFB-481/HFB-482 final reporting chain is active.
+This is deliberately a new default-off guard,
+`HFBTHO_HFB483_SMALL_NOCOUL_FINAL_BRIN_D2D=1`; the older HFB-475 switch remains
+rejected and fail-closed.
+
+- Fresh CPU reference (`/tmp/hfb483_cpu_ref_20260514`): solver-clean, elapsed
+  `5.4 s`, energy `-542.724908`, rows `62`.
+- Same-build HFB-482 control (`/tmp/hfb482_control_for_hfb483_20260514`):
+  solver-clean, sustained GPU, elapsed `11.6 s`, `H2D/D2H=0.023/0.156 MiB`,
+  row-rejected `63/62`, and still has
+  `D2H:gamdel.brout_no_mixing=0.041 MiB/1x`.
+- HFB-483 candidate (`/tmp/hfb483_final_brin_d2d_20260514`): solver-clean,
+  sustained GPU, elapsed `11.2 s`, `H2D/D2H=0.023/0.144 MiB`,
+  row-rejected `59/62`, and the explicit `gamdel.brout_no_mixing` D2H label is
+  absent.
+- Final observables/components remain CPU-clean:
+  `overall_max_abs_diff_vs_cpu=1.000e-06`; `lambda_ala`, `lambda_alast`,
+  canonical sum, `Jx2_rho/kappa`, finite-range direct/exchange/total/pairing,
+  pairing energy, and total energy match CPU at recorded precision.
+- The result is not a full `0.041 MiB` byte win because the final metadata bulk
+  publications increase from `21+21` calls (`0.026+0.026 MiB`) to `32+32` calls
+  (`0.040+0.040 MiB`). Net D2H still improves by `0.012 MiB`, and audited
+  transfer time improves from `0.044156 s` to `0.015635 s`.
+
+Conclusion: HFB-483 is accepted as narrow source-owner progress for the final
+small-D1S no-Coulomb no-mixing handoff. It is not publication promotion, not a
+robust wall-time claim, and not a strict-row fix. The next physics question is
+why the HFB-483 trajectory increases final metadata packet count and whether
+that remaining compact reporting boundary can be fused without changing CPU
+canonical scalar semantics.
+
+## Previous Increment
+
 HFB-476 attacks the small no-Coulomb transfer owner that remained after
 HFB-473 but was not part of the rejected HFB-474 packet shortcut: the final
 `expect(lpr=.true.)` density-family host mirror. The new

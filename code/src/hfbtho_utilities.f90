@@ -326,6 +326,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb481_small_nocoul_bulk_metadata_enabled = .False.
   Logical, Save :: hfb482_small_nocoul_bulk_final_packet_initialized = .False.
   Logical, Save :: hfb482_small_nocoul_bulk_final_packet_enabled = .False.
+  Logical, Save :: hfb483_small_nocoul_final_brin_d2d_initialized = .False.
+  Logical, Save :: hfb483_small_nocoul_final_brin_d2d_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_initialized = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_ro_mirror_initialized = .False.
@@ -3112,6 +3114,24 @@ Contains
     Call init_hfb482_small_nocoul_bulk_final_packet()
     hfb482_small_nocoul_bulk_final_packet_is_enabled = hfb482_small_nocoul_bulk_final_packet_enabled
   End Function hfb482_small_nocoul_bulk_final_packet_is_enabled
+  !=======================================================================
+  !> Initialize HFB-483 small-D1S final brin D2D no-mixing retest
+  !=======================================================================
+  Subroutine init_hfb483_small_nocoul_final_brin_d2d()
+    If(hfb483_small_nocoul_final_brin_d2d_initialized) Return
+
+    hfb483_small_nocoul_final_brin_d2d_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB483_SMALL_NOCOUL_FINAL_BRIN_D2D', &
+         hfb483_small_nocoul_final_brin_d2d_enabled)
+    hfb483_small_nocoul_final_brin_d2d_initialized = .True.
+  End Subroutine init_hfb483_small_nocoul_final_brin_d2d
+  !=======================================================================
+  !> True only for the post-HFB-482 final no-mixing brin D2D retest
+  !=======================================================================
+  Logical Function hfb483_small_nocoul_final_brin_d2d_is_enabled()
+    Call init_hfb483_small_nocoul_final_brin_d2d()
+    hfb483_small_nocoul_final_brin_d2d_is_enabled = hfb483_small_nocoul_final_brin_d2d_enabled
+  End Function hfb483_small_nocoul_final_brin_d2d_is_enabled
   !=======================================================================
   !> Initialize promoted small-D1S icou=2 scalar expect takeover
   !=======================================================================

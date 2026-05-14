@@ -180,6 +180,11 @@
       "note": "Default-off small-D1S no-Coulomb final-canonical bulk packet probe. It composes with the accepted compact-ak final packet and replaces per-block final-canonical packet D2H calls with a bulk publication while preserving packet contents and CPU canonical scalar semantics."
     },
     {
+      "pattern": "^HFBTHO_HFB483_SMALL_NOCOUL_FINAL_BRIN_D2D$",
+      "status": "validation-opt-in",
+      "note": "Default-off post-HFB-482 small-D1S no-Coulomb final no-mixing brin D2D retest. It must compose with the repaired final-expect, compact-ak packet, metadata, and bulk packet chain before removing the final gamdel.brout_no_mixing host refresh."
+    },
+    {
       "pattern": "^HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT$",
       "status": "validation-opt-in",
       "note": "Compound Coulomb-Gaussian icou=-4 validation control that enables the proven HFB-311 expect, HFB-312 field, and HFB-329 compact phase2 combination together; HFB-311 alone remains rejected-no-go."
