@@ -1,0 +1,117 @@
+{
+  "issue": "HFB-516",
+  "title": "Default HFBdiag batch stream count performance bump",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "9950d568460d462ee709089efc599229d7308b8a",
+  "classification": "source-level performance/residency progress",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_hfbdiag.cu",
+      "change": "Increase the CUDA HFBdiag batch default stream count from 4 to 8 while preserving HFBTHO_HFBDIAG_BATCH_STREAMS overrides."
+    }
+  ],
+  "build": {
+    "command": "make -C code/src gpu",
+    "wall_seconds": 74.86,
+    "maxrss_kb": 567932,
+    "status": "OK",
+    "warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "pre_change_baseline": {
+    "root": "audit_runs/hfb516_icoum4_normal_profile_20260514",
+    "case": "cr50_d1s_n08_icou_m4",
+    "mode": "gpu-large-device-expect-audit",
+    "env": {
+      "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT": "1",
+      "HFBTHO_HFB314_TIMING_PROFILE": "1"
+    },
+    "elapsed_sec": 18.4,
+    "rows": 57,
+    "gpu_shape": "sustained",
+    "h2d_mib": 0.005,
+    "d2h_mib": 0.063,
+    "hfbdiag_driver_sec": 12.492,
+    "hfbdiag_driver_sec_per_iteration": 0.223071,
+    "hfbdiag_lanes": 4,
+    "top_profile": "hfb314_hfbdiag_solve_device:12.568s/931x"
+  },
+  "validation_runs": [
+    {
+      "name": "Pre-change explicit 8-stream performance probe",
+      "root": "audit_runs/hfb516_icoum4_stream8_profile_20260514",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-large-device-expect-audit",
+      "env": {
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT": "1",
+        "HFBTHO_HFB314_TIMING_PROFILE": "1",
+        "HFBTHO_HFBDIAG_BATCH_STREAMS": "8",
+        "HFBTHO_HFBDIAG_BATCH_QUEUE_ALL": "1",
+        "HFBTHO_HFBDIAG_BATCH_QUEUE_BALANCE": "1"
+      },
+      "elapsed_sec": 12.0,
+      "rows": 42,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.005,
+      "d2h_mib": 0.063,
+      "hfbdiag_driver_sec": 7.053,
+      "hfbdiag_driver_sec_per_iteration": 0.172024,
+      "finding": "Explicit 8-stream probe preserved low transfers and reduced per-iteration HFBdiag driver time relative to the 4-stream baseline."
+    },
+    {
+      "name": "Post-change default stream-count validation",
+      "root": "audit_runs/hfb516_icoum4_default_stream8_after_patch_20260514",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-large-device-expect-audit",
+      "env": {
+        "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT": "1",
+        "HFBTHO_HFB314_TIMING_PROFILE": "1"
+      },
+      "elapsed_sec": 16.5,
+      "rows": 62,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.005,
+      "d2h_mib": 0.063,
+      "hfbdiag_lanes_observed": 8,
+      "hfbdiag_driver_sec": 10.907,
+      "hfbdiag_driver_sec_per_iteration": 0.178803,
+      "finding": "Patched default selected lanes=8 without an env override. Total wall remains row-tail dependent, but the measured per-iteration HFBdiag driver cost improved by about 20% versus the 4-stream baseline."
+    },
+    {
+      "name": "Promoted-path smoke",
+      "root": "audit_runs/hfb516_cr50_icoup2_default_stream8_smoke_20260514",
+      "case": "cr50_d1s_n08_icou_p2",
+      "mode": "gpu-audit",
+      "env": {},
+      "elapsed_sec": 5.6,
+      "energy": -441.141157,
+      "solver_status": "ended_without_errors",
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.044,
+      "d2h_mib": 1.307,
+      "finding": "Basic promoted positive-Coulomb smoke remains solver-clean under the patched default. This smoke is not a full promotion-gate rerun."
+    }
+  ],
+  "hfb515_localization_context": {
+    "root": "audit_runs/hfb515_density_field_iter1_repeat_20260514",
+    "finding": "Iteration-1 HFB362 field fingerprints and HFB491 local-pack fingerprints were repeat-identical in the sampled run. Density sums showed only tiny dro sum differences near 1e-17, while traced point densities/fields were identical. This does not unblock HFB-108 but reduces suspicion on local pack, field publication at the sampled points, and gross density feedback."
+  },
+  "interpretation": {
+    "performance_owner": "Small-D1S HFBdiag remains dominated by many independent HFB block solves. Increasing the default stream count shortens the stream tail without adding host/device transfers.",
+    "physics_status": "HFB-108 remains blocked. The stream-count change improves throughput but does not repair strict near-floor row determinism.",
+    "risk": "Different stream scheduling can change near-floor row tails in unpromoted cases. Existing explicit campaign envs can still pin validated promoted paths to four streams if required."
+  },
+  "validation": {
+    "env_policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "OK",
+      "tests": 85
+    },
+    "json_policy": "OK"
+  },
+  "next_steps": [
+    "Run a broader promoted-case campaign with the new default stream count before removing any explicit STREAM4 campaign pins.",
+    "Continue HFB-108 correctness work separately; do not claim publication promotion from this performance-only change.",
+    "Profile HFBdiag kernel batching next, since host submit and solve path still dominate small-D1S runtime."
+  ]
+}

@@ -1,14 +1,17 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 16:32 UTC
+Last updated: 2026-05-14 16:41 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-514 uses existing HFB-491/HFB-505 telemetry to move the
-Cr50 D1S `icou=-4` repeat split upstream of `gamdel` local packing: the
-iteration-1 local-pack source fields already differ at last-bit scale. HFB-513
-ruled out the initial HFBdiag-to-`rk/ak` boundary, and HFB-512 rejected
-finite-range phase-1/phase-2 atomic order, metadata-batch disablement, and
-CPU-order `rk/ak` arithmetic as complete repairs. HFB-108 remains blocked
-because strict rows are not reproducible or CPU-promotable.
+Current state: HFB-516 makes a measured source-level performance change by
+raising the default HFBdiag batch stream count from 4 to 8 while preserving env
+overrides for explicitly pinned campaigns. In the Cr50 D1S `icou=-4` resident
+profile, the patched default selected `lanes=8`, preserved low transfers, and
+reduced per-iteration HFBdiag driver cost from about `0.223 s/iter` to
+`0.179 s/iter`. HFB-515 then used density/field boundary telemetry to show
+repeat-identical sampled field/local-pack fingerprints at iteration 1, with
+only tiny `dro` sum differences near `1e-17`; this is localization evidence,
+not a strict-row repair. HFB-108 remains blocked because strict rows are not
+reproducible or CPU-promotable.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -62,6 +65,51 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-516 raises the CUDA HFBdiag batch default stream count from `4` to `8`.
+This is a direct performance/residency improvement: HFBdiag remains the dominant
+small-D1S bottleneck, and the change attacks independent HFB-block scheduling
+without adding hot-loop host/device transfers.
+
+- Build: GPU rebuild passed in `74.86 s` after the source change.
+- Pre-change Cr50 D1S `icou=-4` profile
+  (`audit_runs/hfb516_icoum4_normal_profile_20260514`): solver-clean,
+  sustained, `H2D/D2H=0.005/0.063 MiB`, rows `57`, HFBdiag driver
+  `12.492 s/56 iters`, about `0.223 s/iter`.
+- Explicit 8-stream probe
+  (`audit_runs/hfb516_icoum4_stream8_profile_20260514`): solver-clean,
+  sustained, `H2D/D2H=0.005/0.063 MiB`, rows `42`, HFBdiag driver
+  `7.053 s/41 iters`, about `0.172 s/iter`.
+- Post-change default validation
+  (`audit_runs/hfb516_icoum4_default_stream8_after_patch_20260514`):
+  solver-clean, sustained, `H2D/D2H=0.005/0.063 MiB`, observed `lanes=8`,
+  rows `62`, HFBdiag driver `10.907 s/61 iters`, about `0.179 s/iter`.
+- Positive-Coulomb smoke
+  (`audit_runs/hfb516_cr50_icoup2_default_stream8_smoke_20260514`):
+  Cr50 D1S `icou=2` remained solver-clean and sustained under the patched
+  default. This smoke is not a full promotion-gate campaign.
+
+Conclusion: HFB-516 is real source-level performance progress, not HFB-108
+promotion evidence. Stream scheduling can still move near-floor row tails in
+unpromoted cases, so correctness and strict-row work remains separate.
+
+## Previous Increment
+
+HFB-515 used existing density/field boundary traces after HFB-514's local-pack
+classification.
+
+- Density/field repeat
+  (`audit_runs/hfb515_density_field_iter1_repeat_20260514`): solver-clean,
+  sustained, low-transfer with audit D2H (`H2D/D2H=0.005/0.161 MiB`), rows
+  `67/42`. The iteration-1 HFB362 field fingerprints and HFB491 local-pack
+  fingerprints were repeat-identical in the sampled run.
+- Density point traces showed only tiny `dro` sum differences near `1e-17`;
+  sampled point densities and fields matched exactly at the printed precision.
+
+Conclusion: HFB-515 reduces suspicion on gross local-pack, field publication,
+and sampled density feedback, but does not repair HFB-108 strict rows.
+
+## Previous Increment
 
 HFB-514 uses existing `HFBTHO_HFB491_BROYDEN_STAGE_TRACE` and
 `HFBTHO_HFB505_LOCAL_PACK_SOURCE_TRACE` evidence against rebuilt commit
