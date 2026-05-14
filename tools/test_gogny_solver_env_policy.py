@@ -496,6 +496,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("HFBTHO_HFB511_BROYDEN_SERIAL_REDUCTIONS\") &&\n           read_wel_broyden_debug_bridge_enabled", kernels)
         self.assertIn("validation-opt-in", policy_statuses)
 
+    def test_gpu_broyden_history_resets_on_first_iteration_like_cpu(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
+        self.assertIn("If(iter == 1) Then", solver)
+        self.assertIn("If(Allocated(df)) Deallocate(curv,df,dv,beta,work,iwork,history_source_iter)", solver)
+        self.assertIn("d_df_global == NULL || broyden_n_cached != n || broyden_m_cached != m || iter == 1", kernels)
+        self.assertIn("cudaMemset(d_df_global, 0, (size_t)n * m * sizeof(double));", kernels)
+        self.assertIn("cudaMemset(d_dv_global, 0, (size_t)n * m * sizeof(double));", kernels)
+        self.assertIn("free(h_broyden_history_source_iter); h_broyden_history_source_iter = NULL;", kernels)
+
     def test_hfb513_qp_rkak_trace_is_audit_telemetry(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")

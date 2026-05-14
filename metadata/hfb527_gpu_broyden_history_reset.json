@@ -1,0 +1,70 @@
+{
+  "id": "HFB-527",
+  "title": "Reset GPU Broyden history on first iteration like CPU Broyden",
+  "date_utc": "2026-05-14T19:05:00Z",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "4c20bff",
+  "status": "production_correctness_fix_not_strict_row_promotion",
+  "problem": {
+    "physics_transaction": "Gogny fixed-point Broyden residual/seed history",
+    "cpu_reference_behavior": "CPU broyden_min reallocates its saved df/dv/beta/work/history arrays when iter == 1.",
+    "gpu_previous_behavior": "GPU Broyden reset resident history only when device history was null or the (n,m) shape changed.",
+    "risk": "Same-size consecutive calculations, restart-like re-entry, or library-style multi-case execution could reuse stale GPU Broyden history even though the CPU reference starts a fresh Broyden transaction."
+  },
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Add iter == 1 to the GPU Broyden history reinitialization condition."
+    },
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Free h_broyden_history_source_iter in gpu_broyden_cleanup so history-source metadata is not left stale."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Add a regression check that CPU and GPU Broyden first-iteration reset semantics remain aligned."
+    }
+  ],
+  "validation": {
+    "static_checks": [
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      },
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "result": "passed",
+        "tests": 91
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_HFB527 wall=%e maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall_sec": 66.52,
+      "maxrss_kb": 565740,
+      "notes": "CUDA unused-variable warnings only"
+    },
+    "production_gpu_audit": {
+      "case": "cr50_d1s_n08_icou_m4",
+      "output_root": "audit_runs/hfb527_cr50_icoum4_broyden_reset_gpu_20260514",
+      "reference_root": "audit_runs/hfb526_cr50_icoum4_broyden_seed_cpu_35_38_20260514/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.4,
+      "wall_sec": 13.60,
+      "energy": -441.183151,
+      "energy_diff_vs_cpu": 0.0,
+      "rows": "42/45",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.023,
+      "transfer_d2h_mib": 0.023
+    }
+  },
+  "interpretation": "This is a production transaction-safety fix, not a single-run Cr50 strict-row repair. It prevents stale Broyden history reuse across same-size first-iteration transactions and preserves the current low-transfer guarded icou=-4 behavior. HFB-526 still identifies Broyden arithmetic/history parity and hidden Broyden transfer accounting as the next strict-row blockers.",
+  "next_actions": [
+    "Audit hidden Broyden copies, especially default-off CPU-numerics bridge copies and default scalar/matrix reduction boundaries.",
+    "Replace host-owned beta/work/gamma Broyden arithmetic with an explicitly device-owned implementation or a documented publication-safe scalar transaction.",
+    "Rerun broad same-size/multi-case campaigns when disk allows to validate the stale-history repair under the scenario it targets."
+  ]
+}

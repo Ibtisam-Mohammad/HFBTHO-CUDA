@@ -5485,7 +5485,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     }
     
     // Allocate/reallocate history if needed
-    if (d_df_global == NULL || broyden_n_cached != n || broyden_m_cached != m) {
+    if (d_df_global == NULL || broyden_n_cached != n || broyden_m_cached != m || iter == 1) {
         // Free old allocations
         if (d_df_global) cudaFree(d_df_global);
         if (d_dv_global) cudaFree(d_dv_global);
@@ -6113,6 +6113,7 @@ void gpu_broyden_cleanup() {
     if (d_broyden_serial_scalar) { cudaFree(d_broyden_serial_scalar); d_broyden_serial_scalar = NULL; }
     if (h_beta) { free(h_beta); h_beta = NULL; }
     if (h_work_cpu) { free(h_work_cpu); h_work_cpu = NULL; }
+    if (h_broyden_history_source_iter) { free(h_broyden_history_source_iter); h_broyden_history_source_iter = NULL; }
     if (d_hfb381_broyden_si_stats) { cudaFree(d_hfb381_broyden_si_stats); d_hfb381_broyden_si_stats = NULL; }
     if (d_hfb381_broyden_si_idx) { cudaFree(d_hfb381_broyden_si_idx); d_hfb381_broyden_si_idx = NULL; }
     broyden_n_cached = 0;
