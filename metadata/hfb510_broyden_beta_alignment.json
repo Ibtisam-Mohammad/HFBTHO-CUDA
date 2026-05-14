@@ -1,0 +1,82 @@
+{
+  "id": "HFB-510",
+  "title": "Align resident GPU Broyden beta factorization with CPU Broyden",
+  "date_utc": "2026-05-14",
+  "case": "cr50_d1s_n08_icou_m4",
+  "branch": "experimental-symphony-orchestration",
+  "commit_before_change": "c8154431cfb837ac188c21691edba7345affdab6",
+  "diagnostic_runs": {
+    "cpu_rebuilt_trace": {
+      "path": "audit_runs/hfb510_icoum4_broyden_txn_cpu_rebuilt_20260514/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.9,
+      "wrapper_wall_sec": 8.47,
+      "rows": 45,
+      "converged_after_steps": 43,
+      "energy_printed": -441.183151
+    },
+    "gpu_rebuilt_trace": {
+      "path": "audit_runs/hfb510_icoum4_broyden_txn_gpu_rebuilt_20260514/gpu-large-device-expect-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.1,
+      "wrapper_wall_sec": 16.22,
+      "rows": 42,
+      "converged_after_steps": 40,
+      "energy_printed": -441.183151,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.005,
+      "d2h_mib": 0.066
+    },
+    "gpu_cpu_numerics_negative_probe": {
+      "path": "audit_runs/hfb510_icoum4_broyden_cpu_numerics_bridge_probe_20260514/gpu-large-device-expect-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 20.0,
+      "wrapper_wall_sec": 20.85,
+      "rows": 57,
+      "converged_after_steps": 55,
+      "result": "rejected_as_promotion_path"
+    },
+    "gpu_dsytrf_opt_in_probe_before_default_change": {
+      "path": "audit_runs/hfb510_icoum4_broyden_dsytrf_probe_20260514/gpu-large-device-expect-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.2,
+      "wrapper_wall_sec": 13.96,
+      "rows": 42,
+      "energy_printed": -441.183151,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.005,
+      "d2h_mib": 0.063
+    },
+    "gpu_dsytrf_default_validation_after_change": {
+      "path": "audit_runs/hfb510_icoum4_broyden_dsytrf_default_validation_20260514/gpu-large-device-expect-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.6,
+      "wrapper_wall_sec": 13.72,
+      "rows": 42,
+      "energy_printed": -441.183151,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.005,
+      "d2h_mib": 0.063
+    }
+  },
+  "findings": {
+    "checked_in_binary_stale_for_trace": true,
+    "gpu_si_shadow_matches_deterministic_device_scan": true,
+    "cpu_gpu_pre_broyden_split_iter40": {
+      "cpu_si": 6.2964389258013398e-9,
+      "gpu_si": 1.9709389675881539e-10,
+      "cpu_max_idx": 1,
+      "gpu_max_idx": 1096
+    },
+    "cpu_broyden_factorization": "DSYTRF/DSYTRI when USE_ESSL=0",
+    "previous_gpu_default_factorization": "DPOTRF/DPOTRI",
+    "new_gpu_default_factorization": "DSYTRF/DSYTRI",
+    "cholesky_override": "HFBTHO_READ_WEL_DEVICE_BROYDEN_BETA_CHOLESKY",
+    "policy_test": "82 tests passed in 1.26 wrapper seconds",
+    "rebuild": "make -C code/src gpu passed in 67.32 wrapper seconds"
+  },
+  "publication_assessment": {
+    "promotable": false,
+    "reason": "The change removes a Broyden-method mismatch without vector D2H, but the Cr50 D1S icou=-4 strict row/tail blocker remains to be validated after rebuild."
+  }
+}

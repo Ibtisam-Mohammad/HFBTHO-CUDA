@@ -385,9 +385,9 @@
       "note": "Non-D1S force-family validation probes."
     },
     {
-      "pattern": "^HFBTHO_READ_WEL_(BROYDEN_TRACE(_START|_END)?|UPSTREAM_TRACE(_START|_END)?|FEEDBACK_TRACE(_START|_END)?|FULL_DEVICE_LOOP|DEVICE_BROYDEN_(CPU_NORM|CPU_NUMERICS|DEBUG_BRIDGE))$",
+      "pattern": "^HFBTHO_READ_WEL_(BROYDEN_TRACE(_START|_END)?|UPSTREAM_TRACE(_START|_END)?|FEEDBACK_TRACE(_START|_END)?|FULL_DEVICE_LOOP|DEVICE_BROYDEN_(CPU_NORM|CPU_NUMERICS|DEBUG_BRIDGE|BETA_CHOLESKY))$",
       "status": "validation-opt-in",
-      "note": "READ/WEL localization and debug-bridge probes."
+      "note": "READ/WEL localization and debug-bridge probes; beta Cholesky is a diagnostic override because default GPU Broyden uses CPU-matching DSYTRF/DSYTRI."
     },
     {
       "pattern": "^HFBTHO_GOGNY_READ_WEL_(SHADOW|DEVICE_FIELD|DEVICE_BROYDEN)$",

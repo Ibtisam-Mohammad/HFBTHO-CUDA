@@ -144,8 +144,12 @@ HFB-348 checklist:
 
 - [x] Add or reuse a low-perturbation multi-index residual/Broyden-entry trace
   for lanes `1`, `328`, `1096`, `1334`, `1661`, and the active max lane.
-- [ ] Capture CPU and GPU `brout_pre`, `brin_pre`, residual, `si`, `df/dv`
-  history, and selected finite-range producer state around iterations 38-40.
+- [x] Capture CPU and GPU `brout_pre`, `brin_pre`, residual, and `si` around
+  iterations 38-40 with HFB354/HFB395/HFB491/HFB494. The rebuilt trace shows
+  GPU Broyden SI shadow matches the deterministic device scan exactly, while
+  the pre-Broyden residual trajectory already differs at the near-floor level.
+- [ ] Extend the same comparison to targeted `df/dv` history if the next
+  Broyden-history probe remains necessary.
 - [ ] Keep the run localization-only unless the normal non-trace gate also
   passes; do not promote a perturbed near-floor trace.
 - [ ] Repair the first upstream source divergence only if it is a real producer
@@ -238,6 +242,31 @@ HFB-509 `icou=-4` `rk/ak` arithmetic-order probe:
 - [x] Reject HFB-509 for default promotion. The remaining strict-row/tail
   blocker is not solely resident `rk/ak` arithmetic order; continue with the
   fixed-point/Broyden residual transaction state.
+
+HFB-510 Broyden beta-method alignment:
+
+- [x] Rebuild the executable before the trace; the checked-in binary did not
+  contain the current HFB354/HFB395/HFB491 hooks.
+- [x] Run compact CPU/GPU Cr50 D1S `icou=-4` Broyden transaction traces over
+  iterations `38-45`. CPU converged after `43` steps (`45` printed rows);
+  GPU converged after `40` steps (`42` printed rows).
+- [x] Classify the immediate stop split: GPU `HFB381_BROYDEN_SI_SHADOW` matched
+  the deterministic device max exactly (`delta_si=0`), so the max-reduction
+  itself is not the blocker. At iteration `40`, CPU pre-Broyden residual
+  `si=6.296e-9` while GPU pre-Broyden residual `si=1.971e-10`.
+- [x] Test the existing CPU-numerics Broyden bridge as a negative diagnostic.
+  It is not a promotion path: it changed the trajectory to `55` steps and
+  requires host vector numerics.
+- [x] Align the default GPU Broyden small beta-matrix inversion with the CPU
+  build by using `DSYTRF/DSYTRI` by default; retain Cholesky only as
+  `HFBTHO_READ_WEL_DEVICE_BROYDEN_BETA_CHOLESKY` validation override. This
+  removes a methodological mismatch without active-vector D2H.
+- [x] Validate the DSYTRF-default source change with policy test, rebuild, and
+  non-trace Cr50 D1S `icou=-4` run. Policy test passed (`82` tests), rebuild
+  passed (`67.32 s`), and the normal resident run stayed solver-clean/sustained
+  with H2D/D2H `0.005/0.063 MiB`, elapsed `12.6 s`, energy `-441.183151`,
+  and unchanged row rejection (`42` printed rows). Row/tail status remains
+  unresolved; the change is a methodology cleanup, not HFB-108 promotion.
 
 HFB-507 `icou=-4` final residency update:
 

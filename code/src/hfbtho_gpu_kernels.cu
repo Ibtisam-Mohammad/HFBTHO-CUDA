@@ -4512,6 +4512,10 @@ static int read_wel_broyden_cpu_numerics_enabled() {
            read_wel_broyden_trace_env_true("HFBTHO_READ_WEL_DEVICE_BROYDEN_CPU_NUMERICS");
 }
 
+static int read_wel_broyden_beta_cholesky_enabled() {
+    return read_wel_broyden_trace_env_true("HFBTHO_READ_WEL_DEVICE_BROYDEN_BETA_CHOLESKY");
+}
+
 static int read_wel_broyden_dsytrf_enabled() {
     return read_wel_broyden_trace_env_true("HFBTHO_BLOCK_HFBDIAG_WEL_DEVICE_BROYDEN_DSYTRF");
 }
@@ -5474,12 +5478,12 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     }
     
     // Invert beta using LAPACK on CPU (beta is small: m x m, typically 7x7).
-    // The default production path preserves the existing Cholesky behavior.
-    // HFB-101 can opt into DSYTRF/DSYTRI to match the CPU Broyden
-    // factorization without copying the active residual/history vectors.
+    // Match the production CPU Broyden path (DSYTRF/DSYTRI when USE_ESSL=0)
+    // without copying active residual/history vectors back to the host.
     int info = 0;
     char uplo = 'U';
-    int use_dsytrf = read_wel_broyden_dsytrf_enabled();
+    int use_dsytrf = !read_wel_broyden_beta_cholesky_enabled() ||
+                     read_wel_broyden_dsytrf_enabled();
     if (use_dsytrf) {
         extern void dsytrf_(char*, int*, double*, int*, int*, double*, int*, int*);
         extern void dsytri_(char*, int*, double*, int*, int*, double*, int*);
