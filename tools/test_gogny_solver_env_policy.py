@@ -977,6 +977,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("'state.field_arrays', 'H2D'", field_sync)
         self.assertIn("densit_host_mirror_d1s_local = 4_ipr", (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore"))
         self.assertIn("host_mirror_mode == densit_host_mirror_d1s_local", (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore"))
+        self.assertIn("dro = zero", (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore"))
         self.assertIn("nablar = zero", (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore"))
         self.assertIn("compact_d1s_field_sync_active = finite_range .And. coulomb_gaussian", solver)
         self.assertIn("Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)", solver)

@@ -1,15 +1,17 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 22:45 UTC
+Last updated: 2026-05-14 23:20 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
 local-field upload to the eight nonzero arrays. HFB-544 narrows the hot-loop
-D1S density mirror to `ro/tau/dro/dj/aka`. The Cr50 `icou=-4` run remains
-solver-clean at `45/45` rows with final observables clean, while transfer drops
-from HFB-540 `H2D/D2H=19.930/13.044 MiB` to HFB-544
-`4.342/6.598 MiB`. HFB-108 remains blocked because CPU field authority remains
-and full field residency is not yet row-safe.
+D1S density mirror to `ro/tau/dro/dj/aka`; HFB-545 then proves `dro` is not a
+hot-loop host consumer in that same guarded envelope, leaving
+`ro/tau/dj/aka`. The Cr50 `icou=-4` run remains solver-clean at `45/45` rows
+with final observables clean, while transfer drops from HFB-540
+`H2D/D2H=19.930/13.044 MiB` to HFB-545 `4.342/5.524 MiB`. HFB-108 remains
+blocked because CPU field authority remains and full field residency is not yet
+row-safe.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -64,6 +66,35 @@ percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
 
+HFB-545 removes the hot-loop `dro` host mirror from the compact D1S `icou=-4`
+density path. Under the same narrow zero-temperature D1S HO envelope, the
+current CPU local-field authority does not consume `dro`, so the GPU path now
+mirrors only `ro/tau/dj/aka` and explicitly zeros `dro` together with the
+gradient/tensor mirrors. Final/reporting density mirrors remain full unless
+separately owned.
+
+- Build: GPU rebuild passed in `67.73 s`; executable SHA256
+  `2dc22ca8d3c3f11d965e79c84c5c6221dc94578e7e8722cf84e8baf460ad11c0`.
+- Governance checks: `git diff --check` passed;
+  `PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_planner_profiles`
+  passed `107` tests.
+- Broad-default Cr50 D1S `icou=-4`
+  (`audit_runs/hfb545_cr50_icoum4_no_dro_density_gpu_20260514`):
+  solver-clean, `45/45` rows, `overall_max_abs_diff_vs_cpu=1.000e-06`,
+  sustained GPU, `14.76 s` wall, `H2D/D2H=4.342/5.524 MiB`.
+- Promoted Cr50 D1S `icou=2` control
+  (`audit_runs/hfb545_cr50_icoup2_no_dro_density_gpu_20260514`):
+  solver-clean, `26/26` rows, `overall_max_abs_diff_vs_cpu=7.390e-11`,
+  sustained GPU, `8.43 s` wall, `H2D/D2H=0.024/0.029 MiB`.
+
+Conclusion: HFB-545 is another bounded mirror reduction, not full density
+residency. The remaining D1S `icou=-4` hot-loop mirrors are
+`ro/tau/dj/aka`, and they are still tied to the CPU-authoritative local-field
+loop. The next real residency step is repairing row-safe HFB312 field arithmetic
+or replacing that field owner with a validated device equivalent.
+
+## Previous Increment
+
 HFB-544 adds a compact D1S `icou=-4` hot-loop density mirror. It mirrors
 `ro/tau/dro/dj/aka` to host for the current CPU-authoritative local-field path
 and explicitly zeros the omitted gradient/tensor host mirrors under the same
@@ -89,7 +120,7 @@ remaining D1S `icou=-4` hot-loop mirrors are now the CPU-authoritative local
 field inputs; removing them requires row-safe device field arithmetic or a
 different validated field owner.
 
-## Previous Increment
+## Earlier Increment
 
 HFB-543 adds a compact D1S `icou=-4` local-field sync. It does not promote
 HFB312 field takeover: the CPU local-field loop remains the strict-row
