@@ -1,0 +1,166 @@
+{
+  "id": "HFB-471",
+  "title": "Default-off small-D1S no-Coulomb field and pack-geometry device owner",
+  "date_utc": "2026-05-14",
+  "classification": "default-off residency/performance progress; not publication promotion",
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90",
+    "code/src/hfbtho_solver.f90",
+    "tools/gogny_solver_env_policy.json",
+    "tools/test_gogny_solver_env_policy.py",
+    "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md"
+  ],
+  "gate": {
+    "name": "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER",
+    "default": "off",
+    "policy": "validation-opt-in",
+    "scope": "small n00<=12 even-even zero-temperature finite-range D1S no-Coulomb, no constraints, no blocking, no WEL/restart, no projection/collective/fission, no pairing regularization, no TMR pairing"
+  },
+  "physics_argument": {
+    "implemented": [
+      "Routes the small D1S no-Coulomb local-field producer through the same GPU field kernel already used by guarded large/thermal/positive-Coulomb paths.",
+      "Extends the existing device-side HO pack-geometry seed and Woods-Saxon field seed to the same HFB-471 guard.",
+      "Keeps full density host mirrors enabled, so CPU-side finite-range expectation/reporting consumers still receive the same density families as the default path."
+    ],
+    "avoided_shortcut": "Does not reactivate the rejected HFB-113 small expect mirror-none takeover and does not suppress densit.* D2H before downstream finite-range consumers are device-owned.",
+    "not_claimed": [
+      "No HFB-108 publication promotion.",
+      "No strict-row repair.",
+      "No default behavior change.",
+      "No removal of the repeated densit.* D2H boundary."
+    ]
+  },
+  "build": {
+    "command": "cd code/src && /usr/bin/time -f 'build elapsed=%E maxrss_kb=%M' make USE_GPU=1 hfbtho_gpu -B",
+    "result": "pass",
+    "elapsed": "1:07.97",
+    "maxrss_kb": 526280,
+    "notes": "Only known CUDA unused-variable warnings."
+  },
+  "lightweight_tests": [
+    {
+      "command": "/usr/bin/time -f 'policy elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "pass",
+      "tests": "66/66",
+      "elapsed": "0:01.05",
+      "maxrss_kb": 19436
+    },
+    {
+      "command": "/usr/bin/time -f 'default_regression elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_default_path_regression -q",
+      "result": "pass",
+      "tests": "9/9",
+      "elapsed": "0:01.18",
+      "maxrss_kb": 21888
+    },
+    {
+      "command": "/usr/bin/time -f 'planner_profiles elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_planner_profiles -q",
+      "result": "pass",
+      "tests": "9/9",
+      "elapsed": "0:00.98",
+      "maxrss_kb": 22144
+    },
+    {
+      "command": "git diff --check",
+      "result": "pass"
+    }
+  ],
+  "fresh_cpu_reference": {
+    "case": "cr50_d1s_n08_nocoul",
+    "output_root": "/tmp/hfb471_cr50_cpu_20260514",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 5.7,
+    "wall": "0:07.17",
+    "maxrss_kb": 311596,
+    "energy": -542.724908,
+    "rows": 62
+  },
+  "same_binary_default_gpu_control": {
+    "case": "cr50_d1s_n08_nocoul",
+    "output_root": "/tmp/hfb471_cr50_default_control_final_20260514",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 14.8,
+    "wall": "0:17.10",
+    "maxrss_kb": 355268,
+    "energy": -542.724908,
+    "energy_diff_vs_cpu": 0.0,
+    "rows": "69/62",
+    "row_status": 1,
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 100.0,
+    "gpu_mean_util_pct": 73.0,
+    "gpu_max_mem_mib": 3233,
+    "transfer_h2d_mib": 26.375,
+    "transfer_d2h_mib": 19.478,
+    "top_h2d": [
+      "state.field_arrays: 18.262 MiB/68x",
+      "state.pack_geometry.qhla: 2.014 MiB/1x",
+      "state.pack_geometry.fi2d: 2.014 MiB/1x",
+      "state.pack_geometry.fi1z: 2.014 MiB/1x",
+      "state.pack_geometry.fi1r: 2.014 MiB/1x"
+    ]
+  },
+  "hfb471_guarded_gpu_candidate": {
+    "case": "cr50_d1s_n08_nocoul",
+    "output_root": "/tmp/hfb471_cr50_nocoul_field_seed_20260514",
+    "env": "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 9.8,
+    "wall": "0:12.68",
+    "maxrss_kb": 359248,
+    "energy": -542.724909,
+    "energy_diff_vs_cpu": -0.000001,
+    "rows": "49/62",
+    "row_status": 1,
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 90.0,
+    "gpu_mean_util_pct": 66.9,
+    "gpu_max_mem_mib": 3210,
+    "transfer_h2d_mib": 0.004,
+    "transfer_d2h_mib": 14.107,
+    "removed_transfer_labels": [
+      "state.field_arrays",
+      "state.pack_geometry.qhla",
+      "state.pack_geometry.fi2d",
+      "state.pack_geometry.fi1z",
+      "state.pack_geometry.fi1r",
+      "state.pack_geometry.y",
+      "gamdel.brin_cpu_mix"
+    ],
+    "remaining_hot_transfers": [
+      "densit.ro/tau/dro/dj/aka/nablar/nablaz/szfi/sfiz/srfi/sfir: 1.196 MiB/49x each",
+      "hfbdiag.qp_vu_eval: 0.907 MiB/391x",
+      "gamdel.brout_no_mixing: 0.041 MiB/1x"
+    ],
+    "final_observable_status": "overall_max_abs_diff_vs_cpu=1.000e-06; finite-range direct/exchange/total/pairing clean at printed precision"
+  },
+  "before_after": {
+    "same_binary_gpu_elapsed_sec": "14.8 -> 9.8",
+    "same_binary_h2d_mib": "26.375 -> 0.004",
+    "same_binary_d2h_mib": "19.478 -> 14.107",
+    "same_binary_transfer_time_sec": "0.159657 -> 0.083075",
+    "interpretation": "HFB-471 collapses the small no-Coulomb H2D field/geometry owner and gives a same-binary speedup, but the result remains non-promotable because strict rows still differ and CPU is still faster."
+  },
+  "strict_row_promoted_control": {
+    "case": "cr50_d1s_n08_icou_p2",
+    "output_root": "/tmp/hfb471_cr50_icou2_control_20260514",
+    "reference_root": "audit_runs/hfb190_cr50_icou_p2_cpu_rebuilt_20260505/cpu-gogny",
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 5.7,
+    "wall": "0:09.31",
+    "maxrss_kb": 359216,
+    "energy": -441.141157,
+    "rows": "26/26",
+    "row_status": 0,
+    "gpu_shape": "sustained",
+    "transfer_h2d_mib": 0.044,
+    "transfer_d2h_mib": 1.307,
+    "interpretation": "The already-promoted small positive-Coulomb branch remains strict-row clean; HFB-471 is default-off and does not regress the promoted control."
+  },
+  "fatal_marker_scan": {
+    "command": "rg -n \"CUDA error|CUSOLVER Error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" /tmp/hfb471_cr50_nocoul_field_seed_20260514 /tmp/hfb471_cr50_default_control_final_20260514 || true",
+    "result": "clean"
+  },
+  "next_recommended_target": "The remaining hot-loop residency blocker is repeated full densit.* D2H. Do not remove it by policy until the downstream small-D1S finite-range expectation/reporting consumers that need host density families are replaced by coherent device-owned reductions."
+}

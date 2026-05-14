@@ -500,7 +500,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("seed_pack_geometry_thermal_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == 0)", solver)
         self.assertIn("seed_pack_geometry_ho_on_device = seed_ws_fields_on_device .Or. seed_pack_geometry_thermal_on_device", solver)
         self.assertIn("seed_ws_thermal_on_device = seed_pack_geometry_thermal_on_device", solver)
-        self.assertIn("seed_ws_fields_on_device = seed_ws_icou2_on_device .Or. seed_ws_large_nocoul_on_device .Or. seed_ws_thermal_on_device", solver)
+        self.assertIn("seed_ws_small_nocoul_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == 0)", solver)
+        self.assertIn("hfb471_small_nocoul_field_takeover_is_enabled() .And. (.Not. coulomb_gaussian)", solver)
+        self.assertIn("seed_ws_thermal_on_device .Or. seed_ws_small_nocoul_on_device", solver)
         self.assertIn("If(seed_pack_geometry_ho_on_device) Then", solver)
         self.assertIn("If(seed_ws_fields_on_device) Then", solver)
         statuses = {entry["status"] for entry in self.matching_policy_entries("HFBTHO_THERMAL_HFBDIAG_GPU")}

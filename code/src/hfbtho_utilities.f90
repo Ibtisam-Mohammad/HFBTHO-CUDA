@@ -306,6 +306,8 @@ Module HFBTHO_utilities
   Logical, Save :: expect_gpu_takeover_enabled = .False.
   Logical, Save :: hfb113_small_gogny_expect_initialized = .False.
   Logical, Save :: hfb113_small_gogny_expect_enabled = .False.
+  Logical, Save :: hfb471_small_nocoul_field_takeover_initialized = .False.
+  Logical, Save :: hfb471_small_nocoul_field_takeover_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_initialized = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_ro_mirror_initialized = .False.
@@ -2853,6 +2855,24 @@ Contains
     Call init_hfb113_small_gogny_expect()
     hfb113_small_gogny_expect_is_enabled = hfb113_small_gogny_expect_enabled
   End Function hfb113_small_gogny_expect_is_enabled
+  !=======================================================================
+  !> Initialize HFB-471 small-D1S no-Coulomb local-field takeover probe
+  !=======================================================================
+  Subroutine init_hfb471_small_nocoul_field_takeover()
+    If(hfb471_small_nocoul_field_takeover_initialized) Return
+
+    hfb471_small_nocoul_field_takeover_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER', &
+         hfb471_small_nocoul_field_takeover_enabled)
+    hfb471_small_nocoul_field_takeover_initialized = .True.
+  End Subroutine init_hfb471_small_nocoul_field_takeover
+  !=======================================================================
+  !> True only for the default-off HFB-471 small-D1S no-Coulomb field probe
+  !=======================================================================
+  Logical Function hfb471_small_nocoul_field_takeover_is_enabled()
+    Call init_hfb471_small_nocoul_field_takeover()
+    hfb471_small_nocoul_field_takeover_is_enabled = hfb471_small_nocoul_field_takeover_enabled
+  End Function hfb471_small_nocoul_field_takeover_is_enabled
   !=======================================================================
   !> Initialize promoted small-D1S icou=2 scalar expect takeover
   !=======================================================================

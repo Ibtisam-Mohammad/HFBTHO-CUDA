@@ -10549,9 +10549,10 @@ Contains
     Use HFBTHO_utilities, Only : set_gogny_large_gpu_field_runtime_active, &
                                  densit_gpu_large_is_enabled, expect_skip_iter_j_is_enabled, &
                                  thermal_hfbdiag_gpu_is_enabled, thermal_device_ft_is_enabled, &
-                                 thermal_device_alambda_is_enabled
+                                 thermal_device_alambda_is_enabled, &
+                                 hfb471_small_nocoul_field_takeover_is_enabled
     Use HFBTHO_multipole_moments, Only : numberCons
-    Use UNEDF, Only : finite_range, use_TMR_pairing
+    Use UNEDF, Only : finite_range, use_TMR_pairing, coulomb_gaussian
 #if(USE_GPU==1)
     Use HFBTHO_GPU, Only : gpu_zero_matrix
 #endif
@@ -10569,7 +10570,7 @@ Contains
                 b1_ws,b2_ws,b3_ws,b4_ws,pleg1,pleg2,pleg3,pleg4,zcm
     Logical :: seed_ws_fields_on_device, seed_pack_geometry_ho_on_device
     Logical :: seed_ws_icou2_on_device, seed_ws_large_nocoul_on_device, seed_pack_geometry_thermal_on_device
-    Logical :: seed_ws_thermal_on_device
+    Logical :: seed_ws_thermal_on_device, seed_ws_small_nocoul_on_device
 
     !----------------------------------------------------------------------------
     ! Re-initializing all again since scratch calculation
@@ -10754,6 +10755,12 @@ Contains
          (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
+    seed_ws_small_nocoul_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == 0) .And. &
+         (n00 <= 12) .And. hfb471_small_nocoul_field_takeover_is_enabled() .And. (.Not. coulomb_gaussian) .And. &
+         (.Not. switch_on_temperature) .And. &
+         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+         (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
+         (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
     seed_pack_geometry_thermal_on_device = finite_range .And. Trim(skyrme) == 'D1S' .And. (icou == 0) .And. &
          switch_on_temperature .And. (n00 <= 12) .And. thermal_hfbdiag_gpu_is_enabled() .And. &
          thermal_device_ft_is_enabled() .And. thermal_device_alambda_is_enabled() .And. &
@@ -10761,7 +10768,8 @@ Contains
          (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
     seed_ws_thermal_on_device = seed_pack_geometry_thermal_on_device
-    seed_ws_fields_on_device = seed_ws_icou2_on_device .Or. seed_ws_large_nocoul_on_device .Or. seed_ws_thermal_on_device
+    seed_ws_fields_on_device = seed_ws_icou2_on_device .Or. seed_ws_large_nocoul_on_device .Or. &
+         seed_ws_thermal_on_device .Or. seed_ws_small_nocoul_on_device
     seed_pack_geometry_ho_on_device = seed_ws_fields_on_device .Or. seed_pack_geometry_thermal_on_device
     If(seed_pack_geometry_ho_on_device) Then
        If(iLST == 0) Then
@@ -12383,6 +12391,7 @@ Contains
 	                                 gogny_residual_point_trace_in_range, gogny_residual_point_trace_idx, &
 	                                 hfb287_icou2_field_shadow_is_enabled, &
 	                                 hfb286_icou2_expect_scalar_takeover_is_enabled, &
+                                 hfb471_small_nocoul_field_takeover_is_enabled, &
                                  hfb288_icou2_field_takeover_is_enabled, &
                                  hfb289_icou2_coulomb_cache_is_enabled, &
                                  hfb290_icou2_zero_hartree_cache_is_enabled, &
@@ -12432,6 +12441,7 @@ Contains
     Logical :: hfb291_icou2_device_coulomb_active
     Logical :: hfb298_icou2_bootstrap_device_coulomb_active
     Logical :: hfb312_coulgauss_field_active
+    Logical :: hfb471_small_nocoul_field_takeover_active
     Logical :: block_wel_field_parity_trace, block_field_state_trace_requested, block_field_state_trace_active
     Logical :: block_trace_active, block_trace_found, gogny_residual_field_trace_active
     Real(pr), Allocatable :: gpu_field_shadow(:,:)
@@ -12455,6 +12465,7 @@ Contains
     hfb291_icou2_device_coulomb_active = .False.
     hfb298_icou2_bootstrap_device_coulomb_active = .False.
     hfb312_coulgauss_field_active = .False.
+    hfb471_small_nocoul_field_takeover_active = .False.
     thermal_gogny_gpu_field_active = .False.
     block_wel_field_parity_trace = .False.
     block_field_state_trace_requested = .False.
@@ -12577,6 +12588,13 @@ Contains
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
          (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
          (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
+    hfb471_small_nocoul_field_takeover_active = (n00 <= 12) .And. finite_range .And. &
+         hfb471_small_nocoul_field_takeover_is_enabled() .And. (Trim(skyrme) == 'D1S') .And. &
+         (icou == 0) .And. (.Not. coulomb_gaussian) .And. (.Not. switch_on_temperature) .And. &
+         (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
+         (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+         (.Not. DO_FITT) .And. (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on <= 0) .And. &
+         (AMP_is_on <= 0) .And. (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0)
     block_wel_device_field_active = (n00 <= 12) .And. finite_range .And. wel_file_read_attempted .And. &
          Any(nkblo_INI /= 0) .And. block_hfbdiag_wel_device_unsafe_is_enabled() .And. &
          block_hfbdiag_wel_device_residual_broyden_is_enabled() .And. &
@@ -12598,6 +12616,7 @@ Contains
          block_field_state_trace_requested .And. read_wel_broyden_trace_in_range(iiter)
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. block_wel_device_field_active
     large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. thermal_gogny_gpu_field_active
+    large_gogny_gpu_field_active = large_gogny_gpu_field_active .Or. hfb471_small_nocoul_field_takeover_active
     block_wel_field_parity_trace = block_wel_device_field_active .And. &
          block_hfbdiag_wel_field_parity_trace_is_enabled() .And. read_wel_broyden_trace_in_range(iiter)
     hfb287_icou2_field_shadow_active = finite_range .And. (n00 <= 12) .And. (Trim(skyrme) == 'D1S') .And. &

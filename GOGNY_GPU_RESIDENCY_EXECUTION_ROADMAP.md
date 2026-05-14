@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 05:12 UTC
+Last updated: 2026-05-14 05:46 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-470 small final HFBdiag positive-QP column bridge validated
+Current state: HFB-471 small no-Coulomb field/geometry H2D owner validated as default-off
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -56,6 +56,42 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-471 adds a default-off `HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1`
+validation path for the small, even-even, zero-temperature D1S no-Coulomb
+boundary. It moves local-field production, scratch Woods-Saxon field seeding,
+and HO pack-geometry seeding onto existing device producers while deliberately
+keeping the full density host mirror policy unchanged. This avoids the rejected
+HFB-113 shortcut: density mirrors are not disabled until every downstream
+finite-range consumer is coherently device-owned.
+
+Validation:
+
+- Build passed in `1:07.97` with known CUDA unused-variable warnings.
+- Solver env policy passed `66/66`.
+- Fresh Cr50 CPU reference: `5.7 s`, energy `-542.724908`, `62` rows.
+- Same-binary default GPU control: solver-clean, sustained GPU, `14.8 s`,
+  energy diff `0`, row-status rejected (`69/62`), H2D/D2H `26.375/19.478 MiB`.
+  Top H2D labels were `state.field_arrays` (`18.262 MiB/68x`) and
+  `state.pack_geometry.*` (`~8.056 MiB` total).
+- HFB-471 guarded GPU candidate: solver-clean, sustained GPU, `9.8 s`, energy
+  diff `-1.0e-6`, row-status still rejected (`49/62`), H2D/D2H
+  `0.004/14.107 MiB`. `state.field_arrays`, `state.pack_geometry.qhla`,
+  `state.pack_geometry.fi2d`, `state.pack_geometry.fi1z`, and
+  `state.pack_geometry.fi1r` disappear; remaining hot traffic is full
+  `densit.*` D2H (`49x`) plus final/reporting `hfbdiag.qp_vu_eval`.
+- Final observables/components remain CPU-clean at printed precision
+  (`overall_max_abs_diff_vs_cpu=1.0e-6`; finite-range direct/exchange/total
+  and pairing components clean at printed precision).
+- Fatal/CUDA/cuSOLVER/NaN marker scan was clean.
+
+HFB-471 is real default-off residency progress and a small same-binary speedup
+for the Cr50 no-Coulomb boundary (`14.8 s -> 9.8 s`, H2D
+`26.375 -> 0.004 MiB`). It is not publication-promoted: strict rows still
+differ, total time remains slower than CPU, and repeated `densit.*` D2H is still
+the remaining CPU-owned expectation/field-reporting boundary.
+
+## Previous Increment
 
 HFB-470 extends the positive-QP final HFBdiag bridge to the guarded small,
 even-even, zero-temperature D1S final-canonical path (`n00<=12`). The final CPU
