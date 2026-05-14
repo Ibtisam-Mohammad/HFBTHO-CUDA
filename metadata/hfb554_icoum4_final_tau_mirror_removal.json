@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-554",
+  "created_utc": "2026-05-14T23:25:00Z",
+  "title": "Remove final tau mirror from the compact D1S icou=-4 path",
+  "classification": "accepted D2H residency reduction on the row-clean broad-default path",
+  "physics_basis": {
+    "problem": "HFB-550 proved that non-final row kinetic energy can be computed from resident device ro/tau reductions, but retained one final/reporting densit.tau D2H copy. That final copy is not needed if the same EKIN_N/EKIN_P device reduction is used for final expect reporting.",
+    "method": "Extend coulg_d1s_no_tau_kinetic_active to all compact D1S Coulomb-Gaussian icou=-4 expect calls, including lpr final/reporting calls. The host mirror remains CPU-field-authoritative for ro, dj, and aka; only host tau is zeroed because kinetic energy is overwritten from gpu_expect_basic_reductions.",
+    "safety": "The gate remains restricted to the existing zero-temperature D1S icou=-4 compact-density envelope. No finite-range kernel, Coulomb formula, Broyden arithmetic, HFBdiag eigensolver, stop policy, row policy, or full-device HFB312 promotion logic is changed.",
+    "non_claim": "This is a final one-shot D2H cleanup, not a full-device promotion. The accepted broad-default path still mirrors ro/dj/aka for CPU local-field authority, and the HFB311+HFB312 full-device probe remains row-rejected."
+  },
+  "source_changes": [
+    "code/src/hfbtho_solver.f90: makes coulg_d1s_no_tau_kinetic_active equal to coulg_d1s_local_density_mirror_active instead of excluding lpr final/reporting calls.",
+    "code/src/hfbtho_solver.f90: updates the mirror-mode comment to document that tau is now device-owned through resident expectation reductions in this compact path.",
+    "tools/test_gogny_solver_env_policy.py: asserts the final/reporting no-tau gate shape and rejects reintroducing the .Not. lpr restriction."
+  ],
+  "rejected_subhypotheses": [
+    {
+      "hypothesis": "Deferring queue-all cudaGetLastError polling in HFBdiag would reduce host-submit overhead without changing physics.",
+      "result": "rejected before commit",
+      "evidence": "Cr50 D1S icou=-4 HFB311+HFB312 probe preserved rows and transfers but did not improve timing: hfb314_hfbdiag_host_submit was 5.467017 s/618x versus HFB-553 baseline 5.373362 s/618x. The source change was removed."
+    }
+  ],
+  "validation": {
+    "static_tests": [
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      },
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "result": "97 tests passed",
+        "wall_seconds": 1.272
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'HFB554_FINAL_NO_TAU_BUILD wall=%e maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall_seconds": 67.87,
+      "maxrss_kib": 569480,
+      "warnings": "known CUDA unused-variable warning only: hfbtho_gpu_kernels.cu(1609) iz_abdc",
+      "executable_sha256": "0e5d50cc60191e671a89c76424fc7bcbca585eae90d373c30ad166021cb966aa",
+      "base_commit": "c5c78931ab03108e412b165f4c2660711d6e3e98"
+    }
+  },
+  "runtime_evidence": [
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "purpose": "row-clean broad-default D1S Coulomb-Gaussian representative",
+      "command": "/usr/bin/time -f 'HFB554_FINAL_NO_TAU_CR50_DEFAULT wall=%e maxrss=%M' python3 tools/gpu_serial_run.py --name hfb554-final-no-tau-cr50-default -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny --output-root audit_runs/hfb554_cr50_icoum4_final_no_tau_default_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "run_dir": "audit_runs/hfb554_cr50_icoum4_final_no_tau_default_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.1,
+      "wall_seconds": 14.78,
+      "maxrss_kib": 369084,
+      "energy_mev": -441.183150,
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "row_reason": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 91.3,
+      "gpu_mean_util_pct": 62.4,
+      "gpu_max_util_pct": 75,
+      "gpu_memory_mib": "2548-3335",
+      "transfer_h2d_mib": 3.292,
+      "transfer_d2h_mib": 3.427,
+      "transfer_time_sec": 0.048737,
+      "top_transfers": [
+        "H2D:state.field_arrays_d1s_compact:3.223 MiB/44x",
+        "D2H:densit.ro:1.099 MiB/45x",
+        "D2H:densit.dj:1.099 MiB/45x",
+        "D2H:densit.aka:1.099 MiB/45x",
+        "densit.tau absent"
+      ],
+      "top_gpu_profile": [
+        "hfb314_iter_total_wall:10.582 s/44x",
+        "hfb314_hfbdiag_solve_device:9.181 s/677x",
+        "hfb314_hfbdiag_driver_wall:7.481 s/44x"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "purpose": "low-transfer HFB311+HFB312 full-device diagnostic probe",
+      "command": "/usr/bin/time -f 'HFB554_FINAL_NO_TAU_CR50 wall=%e maxrss=%M' python3 tools/gpu_serial_run.py --name hfb554-final-no-tau-cr50 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny --output-root audit_runs/hfb554_cr50_icoum4_final_no_tau_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER=1 --env HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1",
+      "run_dir": "audit_runs/hfb554_cr50_icoum4_final_no_tau_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.1,
+      "wall_seconds": 14.13,
+      "maxrss_kib": 367892,
+      "energy_mev": -441.183150,
+      "rows": "41/45",
+      "row_status": "near_threshold_tail",
+      "row_reason": "near_threshold_tail:first_mismatch=26,row_delta=4,tail_si=7e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 95.2,
+      "gpu_mean_util_pct": 62.5,
+      "gpu_max_util_pct": 80,
+      "gpu_memory_mib": "2548-3335",
+      "transfer_h2d_mib": 0.045,
+      "transfer_d2h_mib": 0.203,
+      "transfer_time_sec": 0.026188,
+      "interpretation": "The final tau mirror is removed here too, dropping D2H from the HFB-553 low-transfer baseline 0.227 MiB to 0.203 MiB, but the probe remains publication-rejected at 41/45 rows."
+    }
+  ],
+  "marker_scan": {
+    "patterns": "CUDA Error|CUSOLVER Error|NaN|nan|fatal|ERROR STOP|STOP:|GPU_STAGE_ERROR|REJECTED",
+    "result": "no matches in HFB554 final-no-tau run directories"
+  },
+  "accepted_claims": [
+    "The final/reporting densit.tau D2H copy is removed from the compact D1S icou=-4 path.",
+    "The row-clean Cr50 broad-default path remains 45/45 with final energy matching the CPU reference to the known printed 1e-6 tail.",
+    "Broad-default Cr50 icou=-4 D2H drops from the HFB-550/HFB-551 accepted-path 3.451 MiB level to 3.427 MiB."
+  ],
+  "remaining_blockers": [
+    "Accepted-path ro, dj, and aka mirrors remain because CPU local-field authority still consumes them.",
+    "Repeated state.field_arrays_d1s_compact H2D remains until HFB312 field authority is made row-safe.",
+    "The low-transfer HFB311+HFB312 full-device probe remains row-rejected at 41/45.",
+    "HFBdiag host-submit overhead remains dominant; the deferred launch-error polling hypothesis was not beneficial."
+  ],
+  "next_steps": [
+    "Repair row-safe HFB312 fixed-point field/source authority before removing ro/dj/aka mirrors.",
+    "For HFBdiag performance, avoid superficial host API polling changes; investigate batched/replayed eigensolver submission or a physics-safe selected-block metadata producer.",
+    "Keep using the low-transfer HFB311+HFB312 probe as a debugging harness, but do not promote it until strict rows are repaired."
+  ]
+}

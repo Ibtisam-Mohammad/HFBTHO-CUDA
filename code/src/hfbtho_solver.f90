@@ -23677,7 +23677,7 @@ Contains
                                  (.Not. projection_like_runtime) .And. (.Not. collective_inertia) .And. &
                                  (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
                                  (.Not. force_cpu_densit_is_enabled())
-    coulg_d1s_no_tau_kinetic_active = coulg_d1s_local_density_mirror_active .And. (.Not. lpr)
+    coulg_d1s_no_tau_kinetic_active = coulg_d1s_local_density_mirror_active
     coulg_full_device_density_active = coulg_d1s_local_density_mirror_active .And. &
                                  coulg_expect_takeover_active .And. hfb312_coulgauss_field_is_enabled() .And. &
                                  (.Not. lpr)
@@ -23773,8 +23773,9 @@ Contains
     Else If(coulg_d1s_local_density_mirror_active) Then
        ! HFB-544: keep CPU local fields as the row authority, but mirror only
        ! the D1S local density components those fields need in the hot loop.
-       ! HFB-550: non-final row energy gets kinetic energy from resident device
-       ! tau, so the hot-loop host tau mirror can be skipped.
+       ! HFB-550/HFB-554: kinetic energy gets its tau contribution from
+       ! resident device reductions, so the host tau mirror is not a physics
+       ! input for the compact D1S icou=-4 path.
        If(coulg_d1s_no_tau_kinetic_active) Then
           Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local_no_tau)
        Else

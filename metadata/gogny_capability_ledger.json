@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-553",
-  "updated_utc": "2026-05-14T23:05:00Z",
+  "latest_issue": "HFB-554",
+  "updated_utc": "2026-05-14T23:25:00Z",
+  "latest_hfb554_evidence": {
+    "metadata": "metadata/hfb554_icoum4_final_tau_mirror_removal.json",
+    "classification": "HFB-554 removes the final/reporting densit.tau D2H copy from the compact D1S icou=-4 path by using the existing resident device kinetic-energy reduction for final expect calls as well as row-output calls.",
+    "summary": "HFB-554 makes coulg_d1s_no_tau_kinetic_active apply to final/reporting calls instead of excluding lpr. The physics owner is unchanged: CPU local fields still consume ro/dj/aka, while EKIN_N/EKIN_P come from gpu_expect_basic_reductions using resident device tau. Static checks pass, policy tests pass 97 tests, and GPU rebuild passes in 67.87 s with the known CUDA unused-variable warning. The row-clean Cr50 D1S icou=-4 broad-default run remains solver-clean at 45/45 rows with final energy -441.183150 versus CPU -441.183151, sustained GPU, H2D/D2H 3.292/3.427 MiB, and densit.tau absent from transfer_summary.tsv. The low-transfer HFB311+HFB312 diagnostic probe also drops D2H from 0.227 MiB to 0.203 MiB but remains publication-rejected at 41/45 rows. A speculative HFBdiag deferred launch-error polling change was tested and removed because it did not improve host-submit timing. Remaining accepted-path transfer work is ro/dj/aka and repeated compact field H2D, both tied to row-safe HFB312 field/source authority."
+  },
   "latest_hfb553_evidence": {
     "metadata": "metadata/hfb553_deterministic_density_owner_probe.json",
     "classification": "HFB-553 adds a default-off GPU-resident deterministic density owner probe and rejects density/Gogny atomic ordering as the primary Cr50 D1S icou=-4 full-device row-tail blocker.",
