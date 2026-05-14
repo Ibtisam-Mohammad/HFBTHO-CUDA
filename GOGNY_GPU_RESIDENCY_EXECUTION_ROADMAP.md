@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 11:55 UTC
+Last updated: 2026-05-14 11:58 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak; HFB-480 narrows small final-canonical norm-improve QP-vector transfers to pn/eigenvalue metadata while keeping CPU canonical scalar reductions authoritative; HFB-481 bulk-publishes that metadata; HFB-482 bulk-publishes the compact final-canonical packet; HFB-483 removes final no-mixing `brout` D2H; HFB-484 fuses small final metadata D2H; HFB-485 caches the fused metadata device scratch buffer across `hfbdiag` invocations; HFB-486 caches the compact final packet device scratch buffer; HFB-487 keeps norm-improve scalar metadata and ALambda resident; HFB-488 drops host `ak` from guarded final packet publication when device-J is active; HFB-489 fail-closes that path unless iterative J reporting is skipped; HFB-490 drops host `rho` from that guarded final packet and publishes only scalar/canonical metadata; HFB-491 adds compact fixed-point stage telemetry for the Cr50 D1S `icou=-4` Broyden blocker
+Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak; HFB-480 narrows small final-canonical norm-improve QP-vector transfers to pn/eigenvalue metadata while keeping CPU canonical scalar reductions authoritative; HFB-481 bulk-publishes that metadata; HFB-482 bulk-publishes the compact final-canonical packet; HFB-483 removes final no-mixing `brout` D2H; HFB-484 fuses small final metadata D2H; HFB-485 caches the fused metadata device scratch buffer across `hfbdiag` invocations; HFB-486 caches the compact final packet device scratch buffer; HFB-487 keeps norm-improve scalar metadata and ALambda resident; HFB-488 drops host `ak` from guarded final packet publication when device-J is active; HFB-489 fail-closes that path unless iterative J reporting is skipped; HFB-490 drops host `rho` from that guarded final packet and publishes only scalar/canonical metadata; HFB-491 adds compact fixed-point stage telemetry for the Cr50 D1S `icou=-4` Broyden blocker; HFB-492 removes the remaining full HO pack-geometry startup upload from the guarded HFB-336 `icou=-4` resident candidate
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -56,6 +56,34 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-492 extends the existing compact HO-node pack-geometry seed to the guarded
+Cr50 D1S `icou=-4` HFB-336 resident candidate. This is a transfer/residency
+change only: it is default-off behind `HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT`
+and keeps the zero-temperature, no-WEL, no-constraints, no-blocking,
+axial-basis, no-projection, no-pairing-regularization, and no-TMR guards. It
+does not change finite-range/Coulomb physics ownership and does not promote
+`icou=-4`.
+
+- CPU reference (`audit_runs/hfb492_cr50_icoum4_cpu_20260514`): solver-clean,
+  elapsed `5.4 s`, rows `45`, no GPU transfers.
+- Guarded GPU candidate (`audit_runs/hfb492_cr50_icoum4_gpu_20260514`):
+  solver-clean, sustained GPU, elapsed `24.1 s`, final-observable/component
+  clean to `overall_max_abs_diff=1e-6`, `H2D/D2H=0.045/0.948 MiB`, and the
+  transfer table now shows `state.pack_geometry_ho_nodes_seed` instead of the
+  previous full `state.pack_geometry.qhla/fi2d/fi1z/fi1r` uploads.
+- The previous retained HFB-491 trace showed `H2D=8.114 MiB`, dominated by
+  four full pack-geometry arrays at about `2.014 MiB` each. HFB-492 removes
+  that startup upload on the guarded resident path.
+- Strict rows remain rejected (`78/45`) and wall time remains worse than CPU;
+  the run-sensitive near-floor fixed-point blocker is unchanged.
+
+Conclusion: HFB-492 is accepted as narrow real residency/transfer progress for
+the guarded `icou=-4` candidate. HFB-108 remains blocked. The next source-level
+target remains the fixed-point source-authority transaction across `brout`,
+`brin`, residual, `si/xmix`, Broyden history, and HFBdiag feedback.
+
+## Previous Increment
 
 HFB-491 adds a default-off compact Broyden stage trace for the Cr50 D1S
 `icou=-4` fixed-point/source-authority blocker. It emits `brout`, `brin`, and

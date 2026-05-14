@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-491",
-  "updated_utc": "2026-05-14T11:55:00Z",
+  "latest_issue": "HFB-492",
+  "updated_utc": "2026-05-14T11:58:00Z",
+  "latest_hfb492_evidence": {
+    "metadata": "metadata/hfb492_icoum4_pack_geometry_seed.json",
+    "classification": "HFB-492 removes full HO pack-geometry uploads from the guarded Cr50 D1S icou=-4 HFB-336 resident candidate.",
+    "summary": "HFB-492 adds hfb336_coulgauss_icoum4_resident_is_enabled() and extends the existing compact HO-node pack-geometry seed to the default-off HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT icou=-4 path under the same zero-temperature, no-WEL, no-constraints, no-blocking, axial-basis, no-projection, no-pairing-regularization, and no-TMR guards. It does not change finite-range/Coulomb physics ownership or promote icou=-4. Policy, default-path, validation-hygiene, JSON, marker-scan, and GPU build validation pass with only known CUDA unused-variable warnings. A fresh Cr50 D1S icou=-4 CPU reference is solver-clean at 45 rows and 5.4 s solver with zero transfers. The guarded GPU candidate is solver-clean, sustained, final-observable/component clean to overall max diff 1.0e-6, and replaces the previous full state.pack_geometry.qhla/fi2d/fi1z/fi1r uploads with a compact state.pack_geometry_ho_nodes_seed; H2D is 0.045 MiB versus HFB491's 8.114 MiB retained transfer evidence. D2H remains 0.948 MiB dominated by hfbdiag.qp_vu_eval, and strict rows remain rejected at 78/45 with 24.1 s solver time. This is real startup residency/transfer progress, not an HFB-108 strict-row repair."
+  },
   "latest_hfb491_evidence": {
     "metadata": "metadata/hfb491_broyden_stage_trace.json",
     "classification": "HFB-491 adds compact CPU/GPU Broyden stage telemetry for the Cr50 D1S icou=-4 fixed-point/source-authority blocker.",

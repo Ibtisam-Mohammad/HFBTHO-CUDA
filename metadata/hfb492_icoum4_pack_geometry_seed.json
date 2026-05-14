@@ -1,0 +1,73 @@
+{
+  "issue": "HFB-492",
+  "title": "Compact HO pack-geometry seed for guarded Cr50 D1S icou=-4 resident candidate",
+  "date_utc": "2026-05-14T11:58:00Z",
+  "classification": "residency-transfer-reduction",
+  "promotion_status": "not-promotion-evidence",
+  "source_changes": {
+    "code/src/hfbtho_utilities.f90": [
+      "Adds hfb336_coulgauss_icoum4_resident_is_enabled() as a single cached reader for HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT."
+    ],
+    "code/src/hfbtho_solver.f90": [
+      "Extends the existing compact HO-node pack-geometry seed to the guarded D1S icou=-4 HFB-336 resident candidate.",
+      "Keeps the path default-off and guarded by zero-temperature, no-WEL, no-constraints, no-blocking, axial-basis, no-projection, no-pairing-regularization, and no-TMR conditions.",
+      "Does not enable Woods-Saxon field seeding or change finite-range/Coulomb physics ownership for icou=-4."
+    ],
+    "tools/test_gogny_solver_env_policy.py": [
+      "Requires the icou=-4 pack-geometry seed to remain tied to HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT and the compact HO seed path."
+    ]
+  },
+  "validation": {
+    "build": "make -C code/src gpu passed in 68.30 s with only known CUDA unused-variable warnings.",
+    "tests": [
+      "python3 tools/test_gogny_solver_env_policy.py",
+      "python3 tools/test_gogny_default_path_regression.py",
+      "python3 tools/test_gogny_validation_hygiene.py",
+      "python3 -m json.tool tools/gogny_solver_env_policy.json",
+      "python3 -m json.tool metadata/gogny_capability_ledger.json"
+    ],
+    "marker_scan": "No CUDA Error, CUSOLVER Error, CUBLAS, FATAL, GPU_WARN, ERROR STOP, illegal, or STOP markers in retained HFB492 CPU/GPU audit outputs."
+  },
+  "runs": {
+    "cpu_reference": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode cpu-gogny --output-root audit_runs/hfb492_cr50_icoum4_cpu_20260514",
+      "solver_status": "ended_without_errors",
+      "solver_elapsed_sec": 5.4,
+      "wall_elapsed_sec": 7.40,
+      "rows": "45/no_reference",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "run_dir": "audit_runs/hfb492_cr50_icoum4_cpu_20260514/cpu-gogny/cr50_d1s_n08_icou_m4"
+    },
+    "gpu_candidate": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb492-cr50-icoum4-ho-pack-seed -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb492_cr50_icoum4_cpu_20260514/cpu-gogny --output-root audit_runs/hfb492_cr50_icoum4_gpu_20260514 --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "solver_status": "ended_without_errors",
+      "solver_elapsed_sec": 24.1,
+      "wall_elapsed_sec": 25.30,
+      "rows": "78/45",
+      "row_status": 1,
+      "energy_diff": 0.0,
+      "overall_observable_max_abs_diff_vs_cpu": 1.0e-6,
+      "h2d_mib": 0.045,
+      "d2h_mib": 0.948,
+      "transfer_time_sec": 0.045422,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 66.2,
+      "gpu_memory_mib": "2279-2770",
+      "top_transfers": [
+        "D2H:hfbdiag.qp_vu_eval:0.907 MiB/391x",
+        "H2D:gamdel.brin_cpu_mix:0.041 MiB/1x",
+        "D2H:gamdel.brout_no_mixing:0.041 MiB/1x",
+        "H2D:state.pack_geometry_ho_nodes_seed:0.001 MiB/1x"
+      ],
+      "run_dir": "audit_runs/hfb492_cr50_icoum4_gpu_20260514/gpu-audit/cr50_d1s_n08_icou_m4"
+    }
+  },
+  "comparison": {
+    "previous_hfb491_geometry_uploads": "HFB491 retained trace showed H2D state.pack_geometry.qhla/fi2d/fi1z/fi1r at about 2.014 MiB each plus y, for total H2D 8.114 MiB.",
+    "hfb492_result": "The guarded HFB-336 icou=-4 candidate now uses state.pack_geometry_ho_nodes_seed and no longer emits full state.pack_geometry.qhla/fi2d/fi1z/fi1r uploads in the retained transfer table.",
+    "physics_status": "Final observables and finite-range/Coulomb components remain clean to the established printed-precision tolerance, but strict rows remain rejected and run-sensitive."
+  },
+  "next_required_step": "Continue the real HFB-108 blocker: repair the near-floor fixed-point source-authority transaction across brout, brin, residual, si/xmix, Broyden history, and HFBdiag feedback. Do not claim icou=-4 promotion from this transfer reduction."
+}

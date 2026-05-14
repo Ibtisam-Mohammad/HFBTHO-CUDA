@@ -364,6 +364,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb311_coulgauss_expect_enabled = .False.
   Logical, Save :: hfb312_coulgauss_field_initialized = .False.
   Logical, Save :: hfb312_coulgauss_field_enabled = .False.
+  Logical, Save :: hfb336_coulgauss_icoum4_resident_initialized = .False.
+  Logical, Save :: hfb336_coulgauss_icoum4_resident_enabled = .False.
   Logical, Save :: hfb314_timing_profile_initialized = .False.
   Logical, Save :: hfb314_timing_profile_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
@@ -3539,6 +3541,24 @@ Contains
     Call init_hfb312_coulgauss_field()
     hfb312_coulgauss_field_is_enabled = hfb312_coulgauss_field_enabled
   End Function hfb312_coulgauss_field_is_enabled
+  !=======================================================================
+  !> Initialize HFB-336 Coulomb-Gaussian compound resident candidate
+  !=======================================================================
+  Subroutine init_hfb336_coulgauss_icoum4_resident()
+    If(hfb336_coulgauss_icoum4_resident_initialized) Return
+
+    hfb336_coulgauss_icoum4_resident_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT', &
+         hfb336_coulgauss_icoum4_resident_enabled)
+    hfb336_coulgauss_icoum4_resident_initialized = .True.
+  End Subroutine init_hfb336_coulgauss_icoum4_resident
+  !=======================================================================
+  !> True only for the default-off HFB-336 icou=-4 resident candidate
+  !=======================================================================
+  Logical Function hfb336_coulgauss_icoum4_resident_is_enabled()
+    Call init_hfb336_coulgauss_icoum4_resident()
+    hfb336_coulgauss_icoum4_resident_is_enabled = hfb336_coulgauss_icoum4_resident_enabled
+  End Function hfb336_coulgauss_icoum4_resident_is_enabled
   !=======================================================================
   !> Initialize HFB-314 Gogny timing profile telemetry switch
   !=======================================================================
