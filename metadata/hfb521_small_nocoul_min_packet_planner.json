@@ -1,0 +1,95 @@
+{
+  "issue": "HFB-521",
+  "title": "Add no-ak/no-rho final packet narrowing to the small no-Coulomb resident audit chain",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "e345fd3297bf1f35bb4120b490cbc962ed21a9dc",
+  "classification": "planner-level final-reporting residency progress for a preflight-blocked capability; not publication promotion",
+  "source_changes": [
+    {
+      "path": "tools/gogny_truth_set.py",
+      "change": "Extend SMALL_D1S_NOCOUL_RESIDENT_AUDIT_ENV with HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET=1 and HFBTHO_HFB490_SMALL_NOCOUL_NORHO_PACKET=1."
+    },
+    {
+      "path": "tools/test_gogny_planner_profiles.py",
+      "change": "Update stable-core small no-Coulomb planner regression coverage so the resident audit chain must include the no-ak/no-rho final packet gates."
+    }
+  ],
+  "physics_rationale": {
+    "owner": "The post-HFB-520 small D1S no-Coulomb resident audit was already device-owned in the hot fixed-point loop; its remaining visible transfer floor was the final-reporting hfbdiag.small_final_packet_bulk packet.",
+    "accepted_boundary": "HFB-488 and HFB-490 previously validated that the no-host-ak and no-host-rho packet modes preserve final observables when composed after device J-from-rkak, skipped iterative J, and the HFB-487 scalar metadata chain.",
+    "method": "The planner now applies those accepted gates as part of the preflight-blocked resident audit chain. The support tier remains preflight-blocked and rows remain skip-policy, so the change narrows final reporting traffic without implying publication readiness."
+  },
+  "build": {
+    "command": "make -C code/src gpu",
+    "wall_seconds": 65.14,
+    "maxrss_kb": 568608,
+    "status": "OK",
+    "warnings": "Existing CUDA unused-variable warnings only.",
+    "executable_sha256": "60db99d79b01b324d353982b1a68d1d3d4cf5fcbbcbe9f709946c0db7ea94daf"
+  },
+  "runtime_evidence": {
+    "name": "Cr50 D1S no-Coulomb stable-core resident-audit minimal final-packet smoke",
+    "root": "audit_runs/hfb521_small_nocoul_min_packet_planner_20260514",
+    "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --case cr50_d1s_n08_nocoul_data --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb521_small_nocoul_min_packet_planner_20260514 --timeout-sec 300 --sample-interval 1.0",
+    "wall_seconds": 17.04,
+    "maxrss_kb": 359592,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 15.0,
+    "energy": -542.724908,
+    "reference_energy": -542.724908,
+    "energy_diff": 0.0,
+    "rows": "70/53",
+    "rows_physics_diff_status": "skip_policy",
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 100.0,
+    "gpu_mean_util_pct": 71.6,
+    "gpu_mem_min_max_mib": "2771/3294",
+    "transfer_h2d_mib": 0.023,
+    "transfer_d2h_mib": 0.023,
+    "top_transfer": "D2H:hfbdiag.small_final_packet_bulk:0.022 MiB/2x",
+    "comparison_to_hfb520": {
+      "previous_root": "audit_runs/hfb520_small_nocoul_resident_planner_20260514",
+      "previous_transfer_h2d_mib": 0.023,
+      "previous_transfer_d2h_mib": 0.063,
+      "finding": "H2D is unchanged at 0.023 MiB. D2H falls from 0.063 MiB to 0.023 MiB by narrowing hfbdiag.small_final_packet_bulk from about 0.062 MiB to 0.022 MiB."
+    }
+  },
+  "validation": {
+    "planner_profiles": {
+      "command": "python3 tools/test_gogny_planner_profiles.py",
+      "status": "OK",
+      "tests": 11,
+      "wall_seconds": 0.57,
+      "maxrss_kb": 29164
+    },
+    "default_path_regression": {
+      "command": "python3 tools/test_gogny_default_path_regression.py",
+      "status": "OK",
+      "tests": 9,
+      "wall_seconds": 0.78,
+      "maxrss_kb": 22656
+    },
+    "marker_scan": {
+      "root": "audit_runs/hfb521_small_nocoul_min_packet_planner_20260514",
+      "pattern": "CUDA Error|CUSOLVER Error|NaN|nan|fatal|ERROR STOP|STOP:|GPU_STAGE_ERROR|REJECTED|HFB479_J_DEVICE_RKAK_FALLBACK",
+      "result": "clean"
+    }
+  },
+  "accepted_claims": [
+    "Stable-core small-D1S no-Coulomb preflight audits now include the accepted no-ak/no-rho final packet narrowing gates.",
+    "The Cr50 representative reduces total D2H from 0.063 MiB to 0.023 MiB versus HFB-520 while preserving final printed energy.",
+    "The run remains solver-clean, marker-clean, and sustained-GPU."
+  ],
+  "non_claims": [
+    "Does not promote small D1S no-Coulomb to publication-ready default GPU behavior.",
+    "Does not repair strict row-tail behavior; rows remain skip_policy at 70/53 against the current catalog reference.",
+    "Does not claim wall-time speedup; this change narrows final-reporting bytes only.",
+    "Does not cover Coulomb branches, finite temperature, blocking, constraints, restart/WEL, projection, fission, or non-D1S force families."
+  ],
+  "next_steps": [
+    "Generate a fresh current-source CPU reference for the resident small no-Coulomb chain when disk permits, then compare strict row tails against that reference rather than the old catalog skip-policy root.",
+    "Investigate the resident-chain row-tail owner with low-perturbation fixed-point traces; do not relax rows or treat final-energy equality as sufficient.",
+    "Keep HFB-108 blocked until strict rows and representative broad coverage pass."
+  ]
+}

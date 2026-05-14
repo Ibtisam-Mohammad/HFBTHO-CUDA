@@ -123,8 +123,8 @@ class GognyPlannerProfileTests(unittest.TestCase):
         self.assertEqual(tuple(plan.extra_env), gogny_truth_set.SMALL_D1S_NOCOUL_RESIDENT_AUDIT_ENV)
         self.assertEqual(env["HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER"], "1")
         self.assertEqual(env["HFBTHO_HFB487_SMALL_NOCOUL_SCALAR_METADATA"], "1")
-        self.assertNotIn("HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET", env)
-        self.assertNotIn("HFBTHO_HFB490_SMALL_NOCOUL_NORHO_PACKET", env)
+        self.assertEqual(env["HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET"], "1")
+        self.assertEqual(env["HFBTHO_HFB490_SMALL_NOCOUL_NORHO_PACKET"], "1")
 
     def test_icou2_final_expect_profile_is_source_default_alias(self) -> None:
         plan = gogny_truth_set.resolve_campaign_plan(

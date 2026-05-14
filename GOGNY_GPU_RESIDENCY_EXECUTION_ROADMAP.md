@@ -1,14 +1,14 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 17:41 UTC
+Last updated: 2026-05-14 17:47 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-520 routes the small-D1S no-Coulomb preflight-blocked
-stable-core audit through the reviewed resident chain instead of the
-CPU-field-upload path, reducing Cr50 no-Coulomb transfer from
-`H2D/D2H=23.690/16.792 MiB` to `0.023/0.063 MiB` while preserving the
-preflight-blocked support tier. HFB-519/HFB-518 removed nondeterministic scalar
-atomic reductions from expectation and density-normalization paths. HFB-108
-remains blocked because small-D1S strict rows are not yet CPU-promotable.
+Current state: HFB-521 extends the small-D1S no-Coulomb preflight-blocked
+resident audit chain with the accepted no-ak/no-rho final packet gates, reducing
+Cr50 no-Coulomb transfer to `H2D/D2H=0.023/0.023 MiB`. HFB-520 removed the
+repeated `state.field_arrays` CPU-field upload from that audit path, and
+HFB-519/HFB-518 removed nondeterministic scalar atomic reductions from
+expectation and density-normalization paths. HFB-108 remains blocked because
+small-D1S strict rows are not yet CPU-promotable.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -62,6 +62,29 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-521 adds `HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET=1` and
+`HFBTHO_HFB490_SMALL_NOCOUL_NORHO_PACKET=1` to the stable-core small-D1S
+no-Coulomb resident audit chain. These gates were already accepted as
+default-off final-reporting packet narrowing after the HFB-487 scalar metadata
+chain; the planner now uses them for the preflight-blocked audit path.
+
+- Build: GPU rebuild passed in `65.14 s`.
+- Planner tests: `tools/test_gogny_planner_profiles.py` passes `11` tests;
+  `tools/test_gogny_default_path_regression.py` passes `9` tests.
+- Cr50 D1S no-Coulomb stable-core minimal-packet smoke
+  (`audit_runs/hfb521_small_nocoul_min_packet_planner_20260514`): solver-clean,
+  marker-clean, sustained GPU, final energy diff `0`, rows `70/53` with
+  `skip_policy`, and `H2D/D2H=0.023/0.023 MiB`.
+- Compared with HFB-520, H2D is unchanged at `0.023 MiB`; D2H falls from
+  `0.063 MiB` to `0.023 MiB` by reducing `hfbdiag.small_final_packet_bulk` from
+  about `0.062 MiB` to `0.022 MiB`.
+
+Conclusion: HFB-521 is real final-reporting transfer progress inside the
+preflight-blocked small no-Coulomb resident audit chain. It is not publication
+evidence, not a wall-time claim, and not a strict-row repair.
+
+## Previous Increment
 
 HFB-520 changes `stable-core` planning for the `small-d1s-preflight-blocked`
 capability class. Instead of using the conservative CPU-field-upload audit path,

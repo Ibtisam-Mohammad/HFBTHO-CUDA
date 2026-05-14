@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-520",
-  "updated_utc": "2026-05-14T17:41:00Z",
+  "latest_issue": "HFB-521",
+  "updated_utc": "2026-05-14T17:47:00Z",
+  "latest_hfb521_evidence": {
+    "metadata": "metadata/hfb521_small_nocoul_min_packet_planner.json",
+    "classification": "HFB-521 adds accepted no-ak/no-rho final packet narrowing to the small-D1S no-Coulomb preflight-blocked resident audit chain.",
+    "summary": "HFB-521 changes tools/gogny_truth_set.py so SMALL_D1S_NOCOUL_RESIDENT_AUDIT_ENV includes HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET=1 and HFBTHO_HFB490_SMALL_NOCOUL_NORHO_PACKET=1. tools/test_gogny_planner_profiles.py now asserts those gates are part of the stable-core plan for the small-d1s-preflight-blocked capability class. The support tier remains preflight-blocked, fallback_expected remains true, and rows remain skip_policy, so this is not publication promotion. GPU rebuild passes in 65.14 s wall with known CUDA unused-variable warnings. Planner tests pass 11 tests and default-path regression passes 9 tests. The Cr50 D1S no-Coulomb stable-core smoke is solver-clean, marker-clean, sustained, final-energy clean, and has H2D/D2H 0.023/0.023 MiB. Compared with HFB-520, H2D remains 0.023 MiB while D2H drops from 0.063 MiB to 0.023 MiB by narrowing hfbdiag.small_final_packet_bulk from about 0.062 MiB to 0.022 MiB. Strict row-tail behavior remains unresolved at 70/53 skip_policy."
+  },
   "latest_hfb520_evidence": {
     "metadata": "metadata/hfb520_small_nocoul_resident_planner.json",
     "classification": "HFB-520 routes the small-D1S no-Coulomb preflight-blocked stable-core audit through the reviewed resident chain.",
