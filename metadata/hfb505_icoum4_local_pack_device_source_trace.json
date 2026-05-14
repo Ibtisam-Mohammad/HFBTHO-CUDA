@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-505",
+  "title": "Attach device-owned local-pack source reconstruction to Cr50 D1S icou=-4 selected lanes",
+  "created_utc": "2026-05-14T14:15:00Z",
+  "classification": "default-off source-localization telemetry for the HFB-348 icou=-4 blocker",
+  "is_publication_promotion": false,
+  "is_performance_promotion": false,
+  "is_physics_repair": false,
+  "source_changes": [
+    "code/src/hfbtho_solver.f90 adds HFBTHO_HFB505_LOCAL_PACK_SOURCE_TRACE as a default-off local-pack producer trace attached to HFB494 selected points.",
+    "CPU HFB505 records reuse the existing block_brout_source_trace_report host-field reconstruction for selected after-local-pack lanes.",
+    "GPU HFB505 records no longer attempt to reconstruct device-owned fields from stale host mirrors; they emit HFB505_DEVICE_PACK_SOURCE using the existing CUDA gpu_trace_pack_skyrme_input single-lane reconstruction.",
+    "tools/gogny_solver_env_policy.json registers HFBTHO_HFB505_LOCAL_PACK_SOURCE_TRACE as audit telemetry, and tools/test_gogny_solver_env_policy.py covers the new trace gate and device-source marker."
+  ],
+  "rejected_intermediate": [
+    "An initial HFB505 draft called block_brout_source_trace_report on the GPU path while fields_device was true. That exposed non-authoritative host field mirrors: local_reconstructed and Gogny host slots were zero while device brout was valid. The final source gates that host reconstruction to CPU/host-field paths and uses the CUDA pack trace for GPU source records.",
+    "A first device-source run failed with ended_marker_missing because the HFB505_DEVICE_PACK_SOURCE Fortran format listed 16 real fields for 17 real payloads. The format was corrected before accepted evidence."
+  ],
+  "non_changes": [
+    "No finite-range, Coulomb-Gaussian, density, Broyden, stop-policy, row-policy, hfbdiag, final-observable, or fallback arithmetic is changed.",
+    "The new CUDA single-lane source trace is reachable only when HFBTHO_HFB505_LOCAL_PACK_SOURCE_TRACE is explicitly enabled together with the HFB491/HFB494 trace window."
+  ],
+  "validation": {
+    "policy_unittest": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "80 tests OK"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "clean"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -f 'WALL_SECONDS=%e MAXRSS_KB=%M' make -C code/src gpu",
+      "wall_seconds": 69.64,
+      "max_rss_kb": 561912,
+      "result": "passed with known CUDA unused-variable warnings",
+      "executable_sha256": "e2587f6513d20c1732e62fcfa44fe5b04b333440d090e1329fb01cf5ed281af7"
+    },
+    "cpu_reference": {
+      "command": "/usr/bin/time -f 'WALL_SECONDS=%e MAXRSS_KB=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode cpu-gogny --output-root audit_runs/hfb505_cr50_icoum4_source_trace_cpu_v2_35_38_20260514 --timeout-sec 600 --sample-interval 1.0 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE=1 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE_START=35 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE_END=38 --env HFBTHO_HFB494_BROYDEN_STAGE_POINTS_TRACE=1 --env HFBTHO_HFB505_LOCAL_PACK_SOURCE_TRACE=1",
+      "root": "audit_runs/hfb505_cr50_icoum4_source_trace_cpu_v2_35_38_20260514/cpu-gogny",
+      "case": "cr50_d1s_n08_icou_m4",
+      "elapsed_sec": 5.5,
+      "wall_seconds": 8.84,
+      "max_rss_kb": 321024,
+      "rows": 45,
+      "energy": -441.183151,
+      "transfer_h2d_mib": 0.0,
+      "transfer_d2h_mib": 0.0,
+      "status": "solver-clean"
+    },
+    "gpu_candidate": {
+      "command": "/usr/bin/time -f 'WALL_SECONDS=%e MAXRSS_KB=%M' python3 tools/gpu_serial_run.py --name hfb505-cr50-icoum4-device-source-trace-v3 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb505_cr50_icoum4_source_trace_cpu_v2_35_38_20260514/cpu-gogny --output-root audit_runs/hfb505_cr50_icoum4_source_trace_gpu_v3_35_38_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE=1 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE_START=35 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE_END=38 --env HFBTHO_HFB494_BROYDEN_STAGE_POINTS_TRACE=1 --env HFBTHO_HFB505_LOCAL_PACK_SOURCE_TRACE=1",
+      "root": "audit_runs/hfb505_cr50_icoum4_source_trace_gpu_v3_35_38_20260514/gpu-audit",
+      "reference_root": "audit_runs/hfb505_cr50_icoum4_source_trace_cpu_v2_35_38_20260514/cpu-gogny",
+      "case": "cr50_d1s_n08_icou_m4",
+      "elapsed_sec": 12.7,
+      "wall_seconds": 14.31,
+      "max_rss_kb": 367456,
+      "rows": "42/45 rejected",
+      "energy": -441.183151,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 100.0,
+      "gpu_max_mem_mib": 3259,
+      "transfer_h2d_mib": 0.005,
+      "transfer_d2h_mib": 0.950,
+      "top_transfer_1": "D2H:hfbdiag.qp_vu_eval:0.9MiB/391x",
+      "status": "solver-clean, final-observable clean, strict-row rejected"
+    },
+    "observable_compare": {
+      "command": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb505_cr50_icoum4_source_trace_cpu_v2_35_38_20260514/cpu-gogny/cr50_d1s_n08_icou_m4/thoout.dat --run gpu=audit_runs/hfb505_cr50_icoum4_source_trace_gpu_v3_35_38_20260514/gpu-audit/cr50_d1s_n08_icou_m4/thoout.dat",
+      "overall_max_abs_diff_vs_cpu": 0.000001,
+      "total_energy_diff": 0.0
+    },
+    "marker_scan": {
+      "command": "rg -n \"FATAL|CUDA_ERROR|GPU_ERROR|NaN|STOP:|segmentation|Traceback|ended_marker_missing|forrtl|runtime|REJECTED\" audit_runs/hfb505_cr50_icoum4_source_trace_cpu_v2_35_38_20260514 audit_runs/hfb505_cr50_icoum4_source_trace_gpu_v3_35_38_20260514 || true",
+      "result": "no fatal/CUDA/GPU/NaN/runtime markers"
+    },
+    "trace_records": {
+      "cpu_hfb491_records": 36,
+      "cpu_hfb494_records": 96,
+      "cpu_hfb505_local_pack_records": 32,
+      "cpu_block_brout_producer_records": 32,
+      "gpu_hfb491_records": 36,
+      "gpu_hfb494_records": 96,
+      "gpu_hfb505_local_pack_records": 32,
+      "gpu_hfb505_device_pack_source_records": 32,
+      "common_cpu_host_vs_gpu_device_source_points": 32
+    }
+  },
+  "physics_interpretation": [
+    "For the selected local-pack lanes over iterations 35-38, the device-owned CUDA local-pack reconstruction matches the CPU host reconstruction to at worst 3.264e-9 in the traced common points.",
+    "The selected brout/brin/residual local-pack scalar deltas are also only a few 1e-9 in the accepted trace; the largest selected residual delta is 4.949e-9 at iteration 38 lane 1.",
+    "This rejects the hypothesis that the Cr50 D1S icou=-4 strict-row split is caused by a gross local-pack formula mismatch in these selected lanes.",
+    "The remaining HFB-348 source target is now the previous-brin/feedback seed and downstream finite-range/Coulomb-Gaussian contribution handoff, especially the dynamic post-Gogny active lane, not CPU stop-policy relaxation and not CPU local-pack substitution."
+  ],
+  "next_steps": [
+    "Extend the same source-owned scalar comparison to post-Gogny/pre-Broyden active lanes, including the dynamic idx=1659 path observed by HFB-499.",
+    "Trace device brin seed provenance before local-pack and before Broyden without full-vector CPU substitution.",
+    "Keep HFB-108 blocked until a normal non-trace icou=-4 gate passes strict rows, final observables/components, transfer, and repeatability."
+  ]
+}

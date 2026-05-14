@@ -347,6 +347,21 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gpu_get_vector_points_d2h", solver)
         self.assertIn("HFBTHO_HFB494_BROYDEN_STAGE_POINTS_TRACE", policy)
 
+    def test_hfb505_local_pack_source_trace_is_default_off_audit_only(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB505_LOCAL_PACK_SOURCE_TRACE", solver)
+        self.assertIn("hfb505_local_pack_source_trace_enabled", solver)
+        self.assertIn("[HFB505_LOCAL_PACK_SOURCE]", solver)
+        self.assertIn("[HFB505_DEVICE_PACK_SOURCE]", solver)
+        self.assertIn("gpu_trace_pack_skyrme_input", solver)
+        self.assertIn("local_reconstructed=", solver)
+        self.assertIn("block_brout_source_trace_report", solver)
+        self.assertIn("Index(stage, 'after_local_pack') > 0", solver)
+        self.assertIn("host_field_rebuild_against_stage_scalar", solver)
+        self.assertIn("device_pack_source_record", solver)
+        self.assertIn("HFBTHO_HFB505_LOCAL_PACK_SOURCE_TRACE", policy)
+
     def test_hfb495_icoum4_final_packet_uses_existing_compact_gate(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]

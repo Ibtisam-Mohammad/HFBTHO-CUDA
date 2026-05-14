@@ -222,6 +222,8 @@ Module HFBTHO_solver
   Integer(ipr), Save :: hfb491_broyden_stage_trace_end = 38
   Logical, Save :: hfb494_broyden_stage_points_initialized = .False.
   Logical, Save :: hfb494_broyden_stage_points_enabled = .False.
+  Logical, Save :: hfb505_local_pack_source_initialized = .False.
+  Logical, Save :: hfb505_local_pack_source_enabled = .False.
 
 Contains
   !=======================================================================
@@ -14894,6 +14896,8 @@ Contains
        Real(pr) :: trace_host_sum_qhla1, trace_host_sum_qhla2, trace_host_sum_fi1r1, trace_host_sum_fi1r2
        Real(pr) :: trace_host_sum_fi1z1, trace_host_sum_fi1z2, trace_host_sum_fi2d1, trace_host_sum_fi2d2
        Real(C_Double) :: field_scalars(32)
+       Integer(ipr) :: hfb505_points(9), hfb505_point_count, hfb505_p, hfb505_idx, hfb505_lane0, hfb505_iw
+       Real(pr) :: hfb505_local_reconstructed
        c_nghl = Int(nghl, C_Int)
        c_nbx = Int(nbx, C_Int)
        c_nhhdim = Int(nhhdim, C_Int)
@@ -15317,6 +15321,62 @@ Contains
                   nhhdim4+lambdaMax, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
                   brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
           End If
+       End If
+       If(hfb505_local_pack_source_trace_enabled() .And. hfb491_broyden_stage_trace_active(iiter)) Then
+          Call hfb494_broyden_stage_points(nhhdim4+lambdaMax, hfb505_points, hfb505_point_count)
+          Do hfb505_p = 1, hfb505_point_count
+             hfb505_idx = hfb505_points(hfb505_p)
+             pack_trace_vals(:) = 0.0_C_Double
+             Call gpu_trace_pack_skyrme_input(c_nghl, c_nbx, c_nhhdim, c_qhla_stride, Int(hfb505_idx, C_Int), &
+                  Main_State%d_id, Main_State%d_ia, Main_State%d_ns, Main_State%d_allibro, d_y_opt_persist, &
+                  c_parity_flag, c_kindhfb, c_rk_stride, c_ala2n, c_ala2p, &
+                  d_QHLA_persist, d_FI1R_persist, d_FI1Z_persist, d_FI2D_persist, &
+                  d_vn_persist, d_vp_persist, d_dvn_persist, d_dvp_persist, &
+                  d_vrn_persist, d_vrp_persist, d_vzn_persist, d_vzp_persist, &
+                  d_vdn_persist, d_vdp_persist, d_vsn_persist, d_vsp_persist, &
+                  d_vhbn_persist, d_vhbp_persist, &
+                  d_vSZFIn_persist, d_vSFIZn_persist, d_vSRFIn_persist, d_vSFIRn_persist, &
+                  d_vSZFIp_persist, d_vSFIZp_persist, d_vSRFIp_persist, d_vSFIRp_persist, &
+                  Main_State%d_rk, pack_trace_vals)
+             hfb505_lane0 = Int(pack_trace_vals(43), Kind=ipr)
+             hfb505_local_reconstructed = 0.0_pr
+             Select Case(hfb505_lane0)
+             Case(0)
+                hfb505_local_reconstructed = Real(pack_trace_vals(27), Kind=pr)
+             Case(1)
+                hfb505_local_reconstructed = Real(pack_trace_vals(28), Kind=pr)
+             Case(2)
+                hfb505_local_reconstructed = Real(pack_trace_vals(29), Kind=pr)
+             Case(3)
+                hfb505_local_reconstructed = Real(pack_trace_vals(30), Kind=pr)
+             End Select
+             Do hfb505_iw=lout,lfile
+                Write(hfb505_iw,'(a,1x,a,i0,1x,a,a,1x,8(a,i0,1x),17(a,es24.16,1x),a,a,1x)') &
+                     '[HFB505_DEVICE_PACK_SOURCE]', 'iter=', iiter, 'stage=', 'device_pre_pack_rebuild', &
+                     'idx=', hfb505_idx, 'lane0=', hfb505_lane0, 'ib=', Int(pack_trace_vals(2), Kind=ipr), &
+                     'local_i=', Int(pack_trace_vals(3), Kind=ipr), 'n1=', Int(pack_trace_vals(4), Kind=ipr), &
+                     'n2=', Int(pack_trace_vals(5), Kind=ipr), 'nd=', Int(pack_trace_vals(6), Kind=ipr), &
+                     'nsab=', Int(pack_trace_vals(13), Kind=ipr), &
+                     'local_reconstructed=', hfb505_local_reconstructed, &
+                     'sum_i0=', Real(pack_trace_vals(27), Kind=pr), &
+                     'sum_i1=', Real(pack_trace_vals(28), Kind=pr), &
+                     'sum_i2=', Real(pack_trace_vals(29), Kind=pr), &
+                     'sum_i3=', Real(pack_trace_vals(30), Kind=pr), &
+                     'first_vn=', Real(pack_trace_vals(23), Kind=pr), &
+                     'first_vp=', Real(pack_trace_vals(24), Kind=pr), &
+                     'first_vhbn=', Real(pack_trace_vals(25), Kind=pr), &
+                     'first_vhbp=', Real(pack_trace_vals(26), Kind=pr), &
+                     'sum_vn=', Real(pack_trace_vals(39), Kind=pr), &
+                     'sum_vp=', Real(pack_trace_vals(40), Kind=pr), &
+                     'sum_vhbn=', Real(pack_trace_vals(41), Kind=pr), &
+                     'sum_vhbp=', Real(pack_trace_vals(42), Kind=pr), &
+                     'sum_qhla1=', Real(pack_trace_vals(31), Kind=pr), &
+                     'sum_qhla2=', Real(pack_trace_vals(32), Kind=pr), &
+                     'sum_fi2d1=', Real(pack_trace_vals(37), Kind=pr), &
+                     'sum_fi2d2=', Real(pack_trace_vals(38), Kind=pr), &
+                     'trace_gate=', 'HFBTHO_HFB505_LOCAL_PACK_SOURCE_TRACE'
+             End Do
+          End Do
        End If
 
        If(block_residual_handoff_trace_active) Then
@@ -20042,6 +20102,27 @@ Contains
 			    hfb494_broyden_stage_points_trace_enabled = hfb494_broyden_stage_points_enabled
 			  End Function hfb494_broyden_stage_points_trace_enabled
 			  !=======================================================================
+			  Logical Function hfb505_local_pack_source_trace_enabled()
+			    Use HFBTHO_utilities, Only: ipr
+
+			    Integer(ipr) :: env_status, env_length
+			    Character(Len=32) :: env_value
+
+			    If(.Not. hfb505_local_pack_source_initialized) Then
+			       env_value = ''
+			       Call Get_Environment_Variable('HFBTHO_HFB505_LOCAL_PACK_SOURCE_TRACE', &
+			            Value=env_value, Length=env_length, Status=env_status)
+			       If(env_status == 0 .And. env_length > 0) Then
+			          env_value = Adjustl(env_value)
+			          hfb505_local_pack_source_enabled = env_value(1:1) == '1' .Or. &
+			               env_value(1:1) == 'T' .Or. env_value(1:1) == 't' .Or. &
+			               env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+			       End If
+			       hfb505_local_pack_source_initialized = .True.
+			    End If
+			    hfb505_local_pack_source_trace_enabled = hfb505_local_pack_source_enabled
+			  End Function hfb505_local_pack_source_trace_enabled
+			  !=======================================================================
 			  Subroutine hfb494_broyden_stage_points(n, points, point_count, residual_max_idx)
 			    Use HFBTHO_utilities, Only: ipr
 
@@ -20167,6 +20248,8 @@ Contains
 
 			    Integer(ipr) :: iw
 			    Character(Len=16) :: lane
+			    Character(Len=160) :: source_stage
+			    Character(Len=64) :: reconstruction_label
 			    Real(pr) :: residual
 
 			    If(.Not. hfb494_broyden_stage_points_enabled) Return
@@ -20194,6 +20277,25 @@ Contains
 			            'epsi=', epsi, 'xmix=', xmix, 'broyden_label=', bbroyden, &
 			            'owner=', 'stage_point'
 			    End Do
+			    If(hfb505_local_pack_source_trace_enabled() .And. point_valid .And. &
+			         idx > 0 .And. idx <= nhhdim2 .And. Index(stage, 'after_local_pack') > 0) Then
+			       source_stage = 'hfb505_' // Trim(source) // '_' // Trim(stage)
+			       reconstruction_label = 'host_field_rebuild_against_stage_scalar'
+			       If(fields_device) reconstruction_label = 'device_pack_source_record'
+			       Do iw=lout,lfile
+			          Write(iw,'(a,1x,4(a,a,1x),3(a,i0,1x),4(a,es24.16,1x),4(a,l1,1x),2(a,a,1x))') &
+			               '[HFB505_LOCAL_PACK_SOURCE]', 'stage=', Trim(stage), 'source=', Trim(source), &
+			               'lane=', Trim(lane), 'trace_gate=', 'HFBTHO_HFB505_LOCAL_PACK_SOURCE_TRACE', &
+			               'iter=', iteration, 'n=', n, 'idx=', idx, 'brout=', brout_val, &
+			               'brin=', brin_val, 'residual=', residual, 'abs_residual=', Abs(residual), &
+			               'fields_device=', fields_device, 'brin_ready=', brin_ready, &
+			               'brout_d2h=', brout_d2h_for_cpu_mix, 'brin_h2d=', brin_h2d_after_cpu_mix, &
+			               'reconstruction=', Trim(reconstruction_label), 'owner=', 'source_probe'
+			       End Do
+			       If(.Not. fields_device) Call block_brout_source_trace_report(iteration, Trim(source_stage), &
+			            idx, brout_val, brin_val, fields_device, brin_ready, brout_d2h_for_cpu_mix, &
+			            brin_h2d_after_cpu_mix)
+			    End If
 			  End Subroutine hfb494_broyden_stage_point_report
 			  !=======================================================================
 			  !> Default-off HFB-348 Broyden entry/history point trace.

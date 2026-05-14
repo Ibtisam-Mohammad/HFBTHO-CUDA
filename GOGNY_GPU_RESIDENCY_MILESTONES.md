@@ -99,7 +99,7 @@ A case or capability is promoted only when all items are true:
 | C2 | Small even-even D1S no-Coulomb | Blocked | 45% | HFB-108/HFB-117/HFB-127/HFB-242 classify near-floor fixed-point row-tail drift and repeated density D2H. | Do not add local CPU substitutions; solve or formally exclude the full fixed-point transaction boundary. |
 | C3 | Positive Coulomb substitution `icou=2` | Promoted with branch limits | 76% | Cr50, Ca48, and Ni56 D1S `icou=2` are publication-ready. HFB-501 extends the final-canonical packet path to the guarded `icou=2` chain for non-vanishing pairing. HFB-502 adds the weak-pairing-safe vanishing canonical packet for Ca48/Ni56, reducing their D2H from `0.159 MiB` to `0.095 MiB`. HFB-503 widens that scalar-only packet to `nd=1,2` final tiny blocks. HFB-504 routes the remaining weak-pairing final canonical norm-improvement pass through scalar metadata, dropping Ca48/Ni56 D2H to `0.016 MiB` and removing `hfbdiag.qp_vu_eval` from their transfer summaries. | Preserve default path; remaining C3 work is smaller final-reporting residue and broader Coulomb-branch generalization, not weak-pairing QP-column ownership. |
 | C4 | Positive Coulomb substitution `icou=1` | Blocked | 35% | HFB-284 localizes blocker to near-floor deterministic fixed-point reproducibility, not gross Coulomb/finite-range physics. | Revisit after the residual/Broyden/stop transaction owner is coherent. |
-| C5 | Negative Coulomb-Gaussian `icou=-4` | Active blocker | 55% | Pb208 branch-local resident composition works but is unpromoted; independent Cr50 `icou=-4` fails strict rows/performance. HFB-347 classifies the iteration-40 stop split as downstream of the residual stream, not a stop-policy arithmetic bug. HFB-499 appends the dynamic residual-max lane to the low-perturbation stage-point trace and finds the largest common CPU/GPU deltas already present at `after_local_pack`. | HFB-348: trace the local-pack / previous-`brin` / field-seed producer transaction for the active lane without CPU trajectory substitution. |
+| C5 | Negative Coulomb-Gaussian `icou=-4` | Active blocker | 57% | Pb208 branch-local resident composition works but is unpromoted; independent Cr50 `icou=-4` fails strict rows/performance. HFB-347 classifies the iteration-40 stop split as downstream of the residual stream, not a stop-policy arithmetic bug. HFB-499 appends the dynamic residual-max lane to the low-perturbation stage-point trace and finds the largest common CPU/GPU deltas already present at `after_local_pack`. HFB-505 proves selected-lane CUDA local-pack reconstruction matches CPU local-pack reconstruction to `<=3.264e-9`, rejecting a gross local-pack formula mismatch. | HFB-348: trace the previous-`brin` feedback seed and post-Gogny finite-range/Coulomb-Gaussian handoff, especially dynamic `idx=1659`, without CPU trajectory substitution. |
 | C6 | Other negative/mixed Coulomb branches `icou=-5,-3,-2,-1` | Unpromoted | 30% | Cr50 `icou=-5` has useful branch evidence; `-3,-2,-1` remain CPU-owned or mixed fallback. | Generalize only after `icou=-4` has a validated common owner. |
 | C7 | Non-D1S force families: D1, D1p, D1N, READ | Correct fallback coverage | 20% | CPU/fallback references are clean; D1S GPU finite-range ownership is not force-family safe. | Replay the same device ownership method after D1S is stable, then sweep force constants. |
 | C8 | Finite temperature and weak pairing | Partial/fallback | 25% | Thermal `rk/ak` device probes reduce transfers and preserve final thermal observables in selected cases, but HFB/Broyden/entropy loop remains CPU-coupled. | Treat occupations, entropy, free energy, and thermal density feedback as first-class device state. |
@@ -167,11 +167,35 @@ HFB-499 localization update:
   residual deltas are already visible at `after_local_pack`, before
   `after_gogny_pre_constraints` and `pre_broyden`. The next repair candidate is
   therefore the local-pack / previous-`brin` / field-seed transaction.
-- [ ] Add a producer-input trace for the dynamic active lane at local-pack:
-  resident `brin` seed, field readiness, selected local-field values, and
-  finite-range/Coulomb-Gaussian contribution ownership.
+- [x] Add a selected-lane local-pack source trace that compares CPU host
+  reconstruction with device-owned CUDA pack reconstruction without using stale
+  host field mirrors.
+- [ ] Extend source ownership to previous-`brin` seed and post-Gogny dynamic
+  active lane `idx=1659`, including finite-range/Coulomb-Gaussian contribution
+  ownership.
 - [ ] Keep HFB-499 out of HFB-108 evidence: it is localization telemetry, not
   a normal-gate promotion or speedup.
+
+HFB-505 local-pack source update:
+
+- [x] Add `HFBTHO_HFB505_LOCAL_PACK_SOURCE_TRACE` as default-off audit
+  telemetry in the solver policy registry.
+- [x] Keep CPU source reconstruction on the existing host-field
+  `block_brout_source_trace_report` path.
+- [x] Reject GPU host-mirror reconstruction when `fields_device=T`; the first
+  draft produced zero local-field terms because host mirrors are not
+  authoritative on the resident path.
+- [x] Add `[HFB505_DEVICE_PACK_SOURCE]` using the existing CUDA
+  `gpu_trace_pack_skyrme_input` single-lane reconstruction.
+- [x] Validate Cr50 D1S `icou=-4` iterations `35-38`: CPU `45` rows,
+  GPU solver-clean/final-observable clean but row-rejected `42/45`, sustained,
+  H2D/D2H `0.005/0.950 MiB`.
+- [x] Compare all `32` common selected source points: worst CPU-vs-GPU
+  `local_reconstructed` delta is `3.264e-9`; worst selected local-pack residual
+  delta is `4.949e-9`.
+- [x] Classify the next source target as previous-`brin` feedback seed and
+  post-Gogny finite-range/Coulomb-Gaussian handoff, not a gross local-pack
+  arithmetic bug and not stop-policy relaxation.
 
 HFB-500 finite-range pack topology update:
 

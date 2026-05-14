@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-504",
-  "updated_utc": "2026-05-14T13:54:37Z",
+  "latest_issue": "HFB-505",
+  "updated_utc": "2026-05-14T14:15:00Z",
+  "latest_hfb505_evidence": {
+    "metadata": "metadata/hfb505_icoum4_local_pack_device_source_trace.json",
+    "classification": "HFB-505 attaches default-off CPU/GPU local-pack source reconstruction to HFB494 selected lanes for the Cr50 D1S icou=-4 HFB-348 blocker.",
+    "summary": "HFB-505 changes code/src/hfbtho_solver.f90 so HFBTHO_HFB505_LOCAL_PACK_SOURCE_TRACE emits selected after-local-pack source records. CPU records reuse the existing host block_brout_source_trace_report; GPU records no longer attempt to rebuild device-owned fields from stale host mirrors and instead emit HFB505_DEVICE_PACK_SOURCE through the existing CUDA gpu_trace_pack_skyrme_input single-lane reconstruction. tools/gogny_solver_env_policy.json registers the switch as audit telemetry, and the policy test now covers the trace gate, device-source marker, and local_reconstructed payload. Policy tests pass (80 tests), git diff checks are clean, and GPU rebuild passes in 69.64 s wall with known CUDA unused-variable warnings. The refreshed Cr50 D1S icou=-4 CPU trace over iterations 35-38 is solver-clean at 45 rows, 5.5 s solver, 8.84 s wall, zero transfers, and executable sha e2587f6513d20c1732e62fcfa44fe5b04b333440d090e1329fb01cf5ed281af7. The matching GPU trace uses the same executable sha, is solver-clean, sustained, final-observable clean to overall max diff 1.0e-6 and total-energy diff 0, 12.7 s solver, 14.31 s wall, H2D/D2H 0.005/0.950 MiB, and row-rejected at 42/45. It emits 32 CPU host-source records and 32 GPU device-pack-source records; among all 32 common points, device local_reconstructed matches CPU local_reconstructed to at worst 3.264e-9, and the largest selected local-pack residual delta is 4.949e-9 at iteration 38 lane 1. This rejects a gross selected-lane local-pack formula mismatch as the icou=-4 blocker. The remaining HFB-348 target is previous-brin/feedback seed and post-Gogny finite-range/Coulomb-Gaussian handoff, especially the dynamic idx=1659 path, not stop-policy relaxation or CPU local-pack substitution."
+  },
   "latest_hfb504_evidence": {
     "metadata": "metadata/hfb504_icou2_weak_pairing_norm_metadata.json",
     "classification": "HFB-504 routes weak-pairing positive-Coulomb icou=2 final canonical norm-improvement through resident scalar metadata instead of full QP-column D2H.",
