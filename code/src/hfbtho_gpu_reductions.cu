@@ -965,6 +965,50 @@ __global__ void k_finalize_density_columns(int partial_count, const double* d_pa
     d_out[4 * partial_count + col] = sum;
 }
 
+__global__ void k_finalize_expect_scalar_reductions(int nout, int partial_count,
+                                                    const double* d_partials,
+                                                    double* d_out) {
+    int col = blockIdx.x * blockDim.x + threadIdx.x;
+    if (col >= nout || partial_count <= 0) return;
+
+    const double* partial = d_partials + (size_t)col * (size_t)partial_count;
+    double sum = 0.0;
+    for (int i = 0; i < partial_count; ++i) {
+        sum += partial[i];
+    }
+    d_out[(size_t)nout * (size_t)partial_count + (size_t)col] = sum;
+}
+
+static bool gpu_expect_finalize_and_copy(const char* label, int nout, int blocks,
+                                         double* d_out, double* out_vals,
+                                         const char* audit_label = nullptr) {
+    int threads = 128;
+    int finalize_blocks = (nout + threads - 1) / threads;
+    if (finalize_blocks < 1) finalize_blocks = 1;
+    k_finalize_expect_scalar_reductions<<<finalize_blocks, threads>>>(nout, blocks, d_out, d_out);
+    cudaError_t launch_err = cudaGetLastError();
+    if (launch_err != cudaSuccess) {
+        fprintf(stderr, "CUDA Error: %s finalize launch failed: %s\n",
+                label, cudaGetErrorString(launch_err));
+        return false;
+    }
+
+    const size_t out_offset = (size_t)nout * (size_t)blocks;
+    const size_t out_bytes = (size_t)nout * sizeof(double);
+    double copy_start = gpu_audit_seconds_now_c();
+    cudaError_t copy_err = cudaMemcpy(out_vals, d_out + out_offset, out_bytes, cudaMemcpyDeviceToHost);
+    if (copy_err != cudaSuccess) {
+        fprintf(stderr, "CUDA Error: %s result copy failed: %s\n",
+                label, cudaGetErrorString(copy_err));
+        return false;
+    }
+    if (audit_label != nullptr) {
+        gpu_transfer_audit_print_c("D2H", audit_label, out_bytes,
+                                   gpu_audit_seconds_now_c() - copy_start);
+    }
+    return true;
+}
+
 __global__ void k_expect_basic_reductions(int nghl, const double* d_ro, const double* d_tau, const double* d_wdcor,
                                           const double* d_fh, const double* d_fl, double hb0n, double hb0p,
                                           double facECM, double* d_out) {
@@ -1021,7 +1065,7 @@ __global__ void k_expect_basic_reductions(int nghl, const double* d_ro, const do
 
     if (tid == 0) {
         for (int j = 0; j < 10; ++j) {
-            atomicAdd(&d_out[j], sdata[j * blockDim.x]);
+            d_out[(size_t)j * (size_t)gridDim.x + (size_t)blockIdx.x] = sdata[j * blockDim.x];
         }
     }
 }
@@ -1082,7 +1126,7 @@ __global__ void k_expect_pairing_reductions(int nghl, const double* d_ro, const 
 
     if (tid == 0) {
         for (int j = 0; j < 4; ++j) {
-            atomicAdd(&d_out[j], sdata[j * blockDim.x]);
+            d_out[(size_t)j * (size_t)gridDim.x + (size_t)blockIdx.x] = sdata[j * blockDim.x];
         }
     }
 }
@@ -1190,7 +1234,7 @@ __global__ void k_expect_local_edf_reductions(int nghl, const double* d_ro, cons
 
     if (tid == 0) {
         for (int j = 0; j < 8; ++j) {
-            atomicAdd(&d_out[j], sdata[j * blockDim.x]);
+            d_out[(size_t)j * (size_t)gridDim.x + (size_t)blockIdx.x] = sdata[j * blockDim.x];
         }
     }
 }
@@ -1233,7 +1277,7 @@ __global__ void k_expect_ro_scalar_reductions(int nghl, const double* d_ro, cons
 
     if (tid == 0) {
         for (int j = 0; j < 3; ++j) {
-            atomicAdd(&d_out[j], sdata[j * blockDim.x]);
+            d_out[(size_t)j * (size_t)gridDim.x + (size_t)blockIdx.x] = sdata[j * blockDim.x];
         }
     }
 }
@@ -1317,7 +1361,7 @@ __global__ void k_expect_coulomb_ro_reductions(int nghl, const double* d_ro, con
 
     if (tid == 0) {
         for (int j = 0; j < 3; ++j) {
-            atomicAdd(&d_out[j], sdata[j * blockDim.x]);
+            d_out[(size_t)j * (size_t)gridDim.x + (size_t)blockIdx.x] = sdata[j * blockDim.x];
         }
     }
 }
@@ -1366,7 +1410,7 @@ __global__ void k_expect_multipole_reductions(int nghl, int lambda_max, int pari
 
     if (tid == 0) {
         for (int j = 0; j < n_out; ++j) {
-            atomicAdd(&d_out[j], sdata[j * blockDim.x]);
+            d_out[(size_t)j * (size_t)gridDim.x + (size_t)blockIdx.x] = sdata[j * blockDim.x];
         }
     }
 }
@@ -2268,14 +2312,12 @@ extern "C" {
 
     void gpu_expect_basic_reductions(int nghl, double* d_ro, double* d_tau, double* d_wdcor, double* d_fh,
                                      double* d_fl, double hb0n, double hb0p, double facECM, double* out_vals) {
-        double* d_out = gpu_expect_scalar_out_buffer(10);
-        if (d_out == nullptr) return;
-        cudaMemset(d_out, 0, 10 * sizeof(double));
-
         int threads = 256;
         int blocks = (nghl + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         if (blocks > 256) blocks = 256;
+        double* d_out = gpu_expect_scalar_out_buffer((size_t)10 * ((size_t)blocks + 1));
+        if (d_out == nullptr) return;
 
         k_expect_basic_reductions<<<blocks, threads, 10 * threads * sizeof(double)>>>(
             nghl, d_ro, d_tau, d_wdcor, d_fh, d_fl, hb0n, hb0p, facECM, d_out);
@@ -2286,17 +2328,19 @@ extern "C" {
             return;
         }
 
-        cudaMemcpy(out_vals, d_out, 10 * sizeof(double), cudaMemcpyDeviceToHost);
+        gpu_expect_finalize_and_copy("gpu_expect_basic_reductions", 10, blocks, d_out, out_vals);
     }
 
     void gpu_expect_pairing_reductions(int nghl, double* d_ro, double* d_aka, double* d_wdcor, int reg_active,
                                        const double* h_geff_inv, double cpv0n, double cpv1n, double cpv0p, double cpv1p,
                                        double rho_c, double* out_vals) {
-        double* d_out = gpu_expect_scalar_out_buffer(4);
         double* d_geff_inv = nullptr;
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+        double* d_out = gpu_expect_scalar_out_buffer((size_t)4 * ((size_t)blocks + 1));
         if (d_out == nullptr) return;
-
-        cudaMemset(d_out, 0, 4 * sizeof(double));
 
         if (reg_active != 0) {
             d_geff_inv = gpu_expect_device_buffer(&d_expect_geff_inv_cached,
@@ -2307,11 +2351,6 @@ extern "C" {
             cudaMemcpy(d_geff_inv, h_geff_inv, 2 * nghl * sizeof(double), cudaMemcpyHostToDevice);
         }
 
-        int threads = 256;
-        int blocks = (nghl + threads - 1) / threads;
-        if (blocks < 1) blocks = 1;
-        if (blocks > 256) blocks = 256;
-
         k_expect_pairing_reductions<<<blocks, threads, 4 * threads * sizeof(double)>>>(
             nghl, d_ro, d_aka, d_wdcor, reg_active, d_geff_inv, cpv0n, cpv1n, cpv0p, cpv1p, rho_c, d_out);
         cudaError_t launch_err = cudaGetLastError();
@@ -2321,26 +2360,24 @@ extern "C" {
             return;
         }
 
-        cudaMemcpy(out_vals, d_out, 4 * sizeof(double), cudaMemcpyDeviceToHost);
+        gpu_expect_finalize_and_copy("gpu_expect_pairing_reductions", 4, blocks, d_out, out_vals);
     }
 
     void gpu_expect_local_edf_reductions(int nghl, double* d_ro, double* d_tau, double* d_dro, double* d_dj,
                                          double* d_nablar, double* d_nablaz, double* d_szfi, double* d_sfiz,
                                          double* d_srfi, double* d_sfir, double* d_wdcor, const double* h_scalars,
                                          double* out_vals) {
-        double* d_out = gpu_expect_scalar_out_buffer(8);
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+        double* d_out = gpu_expect_scalar_out_buffer((size_t)8 * ((size_t)blocks + 1));
         double* d_scalars = gpu_expect_device_buffer(&d_expect_local_scalars_cached,
                                                      &d_expect_local_scalars_count_cached,
                                                      19, "expect local scalars");
         if (d_out == nullptr || d_scalars == nullptr) return;
 
-        cudaMemset(d_out, 0, 8 * sizeof(double));
         cudaMemcpy(d_scalars, h_scalars, 19 * sizeof(double), cudaMemcpyHostToDevice);
-
-        int threads = 256;
-        int blocks = (nghl + threads - 1) / threads;
-        if (blocks < 1) blocks = 1;
-        if (blocks > 256) blocks = 256;
 
         k_expect_local_edf_reductions<<<blocks, threads, 8 * threads * sizeof(double)>>>(
             nghl, d_ro, d_tau, d_dro, d_dj, d_nablar, d_nablaz, d_szfi, d_sfiz, d_srfi, d_sfir, d_wdcor, d_scalars, d_out);
@@ -2351,21 +2388,18 @@ extern "C" {
             return;
         }
 
-        cudaMemcpy(out_vals, d_out, 8 * sizeof(double), cudaMemcpyDeviceToHost);
+        gpu_expect_finalize_and_copy("gpu_expect_local_edf_reductions", 8, blocks, d_out, out_vals);
     }
 
     void gpu_expect_ro_scalar_reductions(int nghl, double* d_ro, double* d_wdcor, double* d_ext0,
                                          double* d_ext1, double cdrho0, double cdrho1, double sigma,
                                          double* out_vals) {
-        double* d_out = gpu_expect_scalar_out_buffer(3);
-        if (d_out == nullptr) return;
-
-        cudaMemset(d_out, 0, 3 * sizeof(double));
-
         int threads = 256;
         int blocks = (nghl + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         if (blocks > 256) blocks = 256;
+        double* d_out = gpu_expect_scalar_out_buffer((size_t)3 * ((size_t)blocks + 1));
+        if (d_out == nullptr) return;
 
         k_expect_ro_scalar_reductions<<<blocks, threads, 3 * threads * sizeof(double)>>>(
             nghl, d_ro, d_wdcor, d_ext0, d_ext1, cdrho0, cdrho1, sigma, d_out);
@@ -2376,15 +2410,19 @@ extern "C" {
             return;
         }
 
-        cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
+        gpu_expect_finalize_and_copy("gpu_expect_ro_scalar_reductions", 3, blocks, d_out, out_vals);
     }
 
     void gpu_expect_coulomb_ro_reductions(int nghl, double* d_ro, const double* h_cou,
                                           const double* h_vdhartree, double* d_wdcor,
                                           double cex, double cexpar, int icou, double* out_vals) {
-        double* d_out = gpu_expect_scalar_out_buffer(3);
         double* d_cou = nullptr;
         double* d_vdhartree = nullptr;
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+        double* d_out = gpu_expect_scalar_out_buffer((size_t)3 * ((size_t)blocks + 1));
         if (d_out == nullptr) return;
 
         d_cou = gpu_expect_device_buffer(&d_expect_cou_cached,
@@ -2395,7 +2433,6 @@ extern "C" {
                                                (size_t)2 * (size_t)nghl,
                                                "expect coulomb vdhartree");
         if (d_cou == nullptr || d_vdhartree == nullptr) return;
-        cudaMemset(d_out, 0, 3 * sizeof(double));
         double copy_start = gpu_audit_seconds_now_c();
         cudaMemcpy(d_cou, h_cou, (size_t)nghl * sizeof(double), cudaMemcpyHostToDevice);
         gpu_transfer_audit_print_c("H2D", "expect.coulomb.cou",
@@ -2404,11 +2441,6 @@ extern "C" {
         cudaMemcpy(d_vdhartree, h_vdhartree, (size_t)2 * nghl * sizeof(double), cudaMemcpyHostToDevice);
         gpu_transfer_audit_print_c("H2D", "expect.coulomb.vdhartree",
                                    (size_t)2 * nghl * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
-
-        int threads = 256;
-        int blocks = (nghl + threads - 1) / threads;
-        if (blocks < 1) blocks = 1;
-        if (blocks > 256) blocks = 256;
 
         k_expect_coulomb_ro_reductions<<<blocks, threads, 3 * threads * sizeof(double)>>>(
             nghl, d_ro, d_cou, d_vdhartree, d_wdcor, cex, cexpar, icou, d_out);
@@ -2419,26 +2451,22 @@ extern "C" {
             return;
         }
 
-        copy_start = gpu_audit_seconds_now_c();
-        cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
-        gpu_transfer_audit_print_c("D2H", "expect.coulomb.reductions",
-                                   3 * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
+        gpu_expect_finalize_and_copy("gpu_expect_coulomb_ro_reductions", 3, blocks, d_out, out_vals,
+                                     "expect.coulomb.reductions");
     }
 
     void gpu_expect_coulomb_ro_reductions_cached(int nghl, double* d_ro, const double* h_cou,
                                                  const double* h_vdhartree, double* d_wdcor,
                                                  double cex, double cexpar, int icou, int epoch,
                                                  double* out_vals) {
-        double* d_out = gpu_expect_scalar_out_buffer(3);
-        if (d_out == nullptr) return;
-
-        cudaMemset(d_out, 0, 3 * sizeof(double));
-        gpu_coulomb_cache_sync_expect(nghl, h_cou, h_vdhartree, epoch);
-
         int threads = 256;
         int blocks = (nghl + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         if (blocks > 256) blocks = 256;
+        double* d_out = gpu_expect_scalar_out_buffer((size_t)3 * ((size_t)blocks + 1));
+        if (d_out == nullptr) return;
+
+        gpu_coulomb_cache_sync_expect(nghl, h_cou, h_vdhartree, epoch);
 
         k_expect_coulomb_ro_reductions<<<blocks, threads, 3 * threads * sizeof(double)>>>(
             nghl, d_ro, gpu_coulomb_cache_device_cou(), gpu_coulomb_cache_device_vdhartree(),
@@ -2450,25 +2478,21 @@ extern "C" {
             return;
         }
 
-        double copy_start = gpu_audit_seconds_now_c();
-        cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
-        gpu_transfer_audit_print_c("D2H", "expect.coulomb.reductions",
-                                   3 * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
+        gpu_expect_finalize_and_copy("gpu_expect_coulomb_ro_reductions_cached", 3, blocks, d_out, out_vals,
+                                     "expect.coulomb.reductions");
     }
 
     void gpu_expect_coulomb_ro_reductions_cached_zero_hartree(int nghl, double* d_ro, const double* h_cou,
                                                               double* d_wdcor, double cex, double cexpar,
                                                               int icou, int epoch, double* out_vals) {
-        double* d_out = gpu_expect_scalar_out_buffer(3);
-        if (d_out == nullptr) return;
-
-        cudaMemset(d_out, 0, 3 * sizeof(double));
-        gpu_coulomb_cache_sync_expect_cou_only(nghl, h_cou, epoch);
-
         int threads = 256;
         int blocks = (nghl + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         if (blocks > 256) blocks = 256;
+        double* d_out = gpu_expect_scalar_out_buffer((size_t)3 * ((size_t)blocks + 1));
+        if (d_out == nullptr) return;
+
+        gpu_coulomb_cache_sync_expect_cou_only(nghl, h_cou, epoch);
 
         k_expect_coulomb_ro_reductions<<<blocks, threads, 3 * threads * sizeof(double)>>>(
             nghl, d_ro, gpu_coulomb_cache_device_cou(), nullptr, d_wdcor, cex, cexpar, icou, d_out);
@@ -2479,30 +2503,26 @@ extern "C" {
             return;
         }
 
-        double copy_start = gpu_audit_seconds_now_c();
-        cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
-        gpu_transfer_audit_print_c("D2H", "expect.coulomb.reductions",
-                                   3 * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
+        gpu_expect_finalize_and_copy("gpu_expect_coulomb_ro_reductions_cached_zero_hartree", 3, blocks, d_out, out_vals,
+                                     "expect.coulomb.reductions");
     }
 
     void gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree(int nghl, double* d_ro, double* d_wdcor,
                                                                   double cex, double cexpar, int icou,
                                                                   int epoch, double* out_vals) {
-        double* d_out = gpu_expect_scalar_out_buffer(3);
-        if (d_out == nullptr) return;
-
-        cudaMemset(d_out, 0, 3 * sizeof(double));
-        if (!gpu_coulomb_cache_is_valid(nghl, epoch)) {
-            printf("[GPU_FATAL] device Coulomb cache is not valid for expect epoch %d\n", epoch);
-            fflush(stdout);
-            cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
-            return;
-        }
-
         int threads = 256;
         int blocks = (nghl + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         if (blocks > 256) blocks = 256;
+        double* d_out = gpu_expect_scalar_out_buffer((size_t)3 * ((size_t)blocks + 1));
+        if (d_out == nullptr) return;
+
+        if (!gpu_coulomb_cache_is_valid(nghl, epoch)) {
+            printf("[GPU_FATAL] device Coulomb cache is not valid for expect epoch %d\n", epoch);
+            fflush(stdout);
+            for (int i = 0; i < 3; ++i) out_vals[i] = 0.0;
+            return;
+        }
 
         k_expect_coulomb_ro_reductions<<<blocks, threads, 3 * threads * sizeof(double)>>>(
             nghl, d_ro, gpu_coulomb_cache_device_cou(), nullptr, d_wdcor, cex, cexpar, icou, d_out);
@@ -2513,10 +2533,8 @@ extern "C" {
             return;
         }
 
-        double copy_start = gpu_audit_seconds_now_c();
-        cudaMemcpy(out_vals, d_out, 3 * sizeof(double), cudaMemcpyDeviceToHost);
-        gpu_transfer_audit_print_c("D2H", "expect.coulomb.reductions",
-                                   3 * sizeof(double), gpu_audit_seconds_now_c() - copy_start);
+        gpu_expect_finalize_and_copy("gpu_expect_coulomb_ro_reductions_device_cou_zero_hartree", 3, blocks, d_out, out_vals,
+                                     "expect.coulomb.reductions");
     }
 
     void gpu_expect_multipole_reductions(int nghl, int lambda_max, int parity, double* d_ro, double* d_wdcor,
@@ -2526,18 +2544,17 @@ extern "C" {
         int n_lambda = lambda_max + 1;
         int n_out = 2 * n_lambda;
 
-        d_out = gpu_expect_scalar_out_buffer((size_t)n_out);
-        d_q_units = gpu_expect_device_buffer(&d_expect_q_units_cached,
-                                             &d_expect_q_units_count_cached,
-                                             9, "expect q_units");
-        if (d_out == nullptr || d_q_units == nullptr) return;
-        cudaMemset(d_out, 0, (size_t)n_out * sizeof(double));
-        cudaMemcpy(d_q_units, h_q_units, 9 * sizeof(double), cudaMemcpyHostToDevice);
-
         int threads = 256;
         int blocks = (nghl + threads - 1) / threads;
         if (blocks < 1) blocks = 1;
         if (blocks > 256) blocks = 256;
+
+        d_out = gpu_expect_scalar_out_buffer((size_t)n_out * ((size_t)blocks + 1));
+        d_q_units = gpu_expect_device_buffer(&d_expect_q_units_cached,
+                                             &d_expect_q_units_count_cached,
+                                             9, "expect q_units");
+        if (d_out == nullptr || d_q_units == nullptr) return;
+        cudaMemcpy(d_q_units, h_q_units, 9 * sizeof(double), cudaMemcpyHostToDevice);
 
         k_expect_multipole_reductions<<<blocks, threads, (size_t)n_out * threads * sizeof(double)>>>(
             nghl, lambda_max, parity, d_ro, d_wdcor, d_fh, d_fl, d_q_units, d_out);
@@ -2548,7 +2565,7 @@ extern "C" {
             return;
         }
 
-        cudaMemcpy(out_vals, d_out, (size_t)n_out * sizeof(double), cudaMemcpyDeviceToHost);
+        gpu_expect_finalize_and_copy("gpu_expect_multipole_reductions", n_out, blocks, d_out, out_vals);
     }
 
     void gpu_qp_static_zero_temp_reductions(int kl, double* d_pn_all, double* d_qp_eval_all, double* out_vals) {

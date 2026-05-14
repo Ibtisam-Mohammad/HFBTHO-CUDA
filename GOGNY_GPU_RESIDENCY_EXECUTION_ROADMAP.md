@@ -1,15 +1,14 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 17:27 UTC
+Last updated: 2026-05-14 17:34 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-518 removes a nondeterministic atomic density-normalization
-sum producer by changing `gpu_sum_density_columns` to a deterministic two-stage
-reduction. The Cr50 D1S `icou=-4` resident candidate now gives repeat-identical
-`42/45` rows across two serialized runs while preserving low transfers, but it
-still does not match the CPU row trajectory. HFB-517 keeps the large even-even
-D1S no-Coulomb stable-core planner on stream8 queue-balanced HFBdiag dispatch.
-HFB-108 remains blocked because small-D1S strict rows are not yet
-CPU-promotable.
+Current state: HFB-519 removes block-level `atomicAdd` accumulation from the
+production GPU expectation scalar reductions and replaces it with deterministic
+per-block partials plus a fixed-order finalizer. HFB-518 already did the same
+for density-normalization sums. The Cr50 D1S `icou=-4` resident candidate is
+repeat-identical and low-transfer, but still rejects CPU strict rows at `42/45`.
+HFB-108 remains blocked because small-D1S strict rows and small no-Coulomb field
+ownership are not yet CPU-promotable.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -63,6 +62,39 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-519 makes the production GPU expectation scalar reductions deterministic.
+The previous `gpu_expect_*` kernels used block-level `atomicAdd` into final
+scalar outputs. Those scalars include final particle/moment/kinetic summaries,
+pairing terms, local EDF pieces, ro-scalar terms, Coulomb expectation pieces,
+and multipoles. The new path writes per-block partials and uses
+`k_finalize_expect_scalar_reductions` to sum them in fixed block order before
+the same final scalar D2H packets.
+
+- Build: GPU rebuild passed in `69.43 s`.
+- Source regressions: `tools/test_gogny_solver_env_policy.py` now rejects
+  `atomicAdd` in the production expectation reduction kernels and passes `86`
+  tests; `tools/test_gogny_default_path_regression.py` passes `9` tests.
+- Promoted Cr50 D1S `icou=2` smoke
+  (`audit_runs/hfb519_expect_det_cr50_icoup2_smoke_20260514`): solver-clean,
+  sustained, strict-row clean `26/26`, energy diff `0`,
+  `H2D/D2H=0.044/1.267 MiB`.
+- Cr50 D1S `icou=-4` repeat
+  (`audit_runs/hfb519_expect_det_icoum4_repeat_20260514`): two serialized
+  resident runs are solver-clean, sustained, low-transfer
+  (`H2D/D2H=0.005/0.063 MiB`), final-energy clean, and repeat-identical at
+  `42/45` rows. CPU strict rows still fail.
+- Cr50 D1S no-Coulomb stable-core preflight smoke remains preflight-blocked and
+  fallback-heavy with `H2D/D2H=23.690/16.792 MiB`, dominated by
+  `H2D:state.field_arrays`.
+
+Conclusion: HFB-519 removes another nondeterministic scalar reduction surface
+without changing force formulas, row policy, or transfer payloads. It is real
+source-level correctness hygiene, but not an HFB-108 promotion. The next
+performance/residency owner for small no-Coulomb is still the repeated
+`state.field_arrays` transfer and the fixed-point field authority boundary.
+
+## Previous Increment
 
 HFB-518 makes the GPU density normalization sums deterministic. The previous
 `k_sum_density_columns` path used block-level `atomicAdd` for the four

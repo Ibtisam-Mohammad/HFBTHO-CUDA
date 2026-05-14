@@ -917,7 +917,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("static double* d_expect_scalar_out_cached", reductions)
         self.assertIn("d_expect_scalar_out_count_cached < count", helper)
         self.assertIn("cudaFree(d_expect_scalar_out_cached)", finalizer)
-        self.assertIn("gpu_expect_scalar_out_buffer(3)", expect_body)
+        self.assertIn("gpu_expect_scalar_out_buffer((size_t)3 * ((size_t)blocks + 1))", expect_body)
+        self.assertIn("k_finalize_expect_scalar_reductions", reductions)
+        self.assertIn("gpu_expect_finalize_and_copy", reductions)
         self.assertNotIn("cudaFree(d_out)", expect_body)
 
     def test_expect_reduction_wrappers_reuse_scratch_and_avoid_explicit_sync(self) -> None:
@@ -933,13 +935,14 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("static double* d_expect_q_units_cached", reductions)
         self.assertIn("static double* d_expect_cou_cached", reductions)
         self.assertIn("static double* d_expect_vdhartree_cached", reductions)
-        self.assertIn("gpu_expect_scalar_out_buffer(10)", expect_body)
-        self.assertIn("gpu_expect_scalar_out_buffer((size_t)n_out)", expect_body)
+        self.assertIn("gpu_expect_scalar_out_buffer((size_t)10 * ((size_t)blocks + 1))", expect_body)
+        self.assertIn("gpu_expect_scalar_out_buffer((size_t)n_out * ((size_t)blocks + 1))", expect_body)
         self.assertIn("gpu_expect_device_buffer(&d_expect_geff_inv_cached", expect_body)
         self.assertIn("gpu_expect_device_buffer(&d_expect_local_scalars_cached", expect_body)
         self.assertIn("gpu_expect_device_buffer(&d_expect_q_units_cached", expect_body)
         self.assertIn("gpu_expect_device_buffer(&d_expect_cou_cached", expect_body)
         self.assertIn("gpu_expect_device_buffer(&d_expect_vdhartree_cached", expect_body)
+        self.assertIn("gpu_expect_finalize_and_copy", expect_body)
         self.assertIn("cudaGetLastError()", expect_body)
         self.assertIn("cudaFree(d_expect_geff_inv_cached)", finalizer)
         self.assertIn("cudaFree(d_expect_local_scalars_cached)", finalizer)
@@ -951,6 +954,27 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertNotIn("cudaMalloc(&d_vdhartree", expect_body)
         self.assertNotIn("cudaFree(d_out)", expect_body)
         self.assertNotIn("cudaDeviceSynchronize()", expect_body)
+
+    def test_expect_reduction_kernels_are_deterministic_block_partials(self) -> None:
+        reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        kernel_names = [
+            "k_expect_basic_reductions",
+            "k_expect_pairing_reductions",
+            "k_expect_local_edf_reductions",
+            "k_expect_ro_scalar_reductions",
+            "k_expect_coulomb_ro_reductions",
+            "k_expect_multipole_reductions",
+        ]
+        for idx, name in enumerate(kernel_names):
+            start = reductions.index(f"__global__ void {name}")
+            if idx + 1 < len(kernel_names):
+                end = reductions.index(f"__global__ void {kernel_names[idx + 1]}", start + 1)
+            else:
+                end = reductions.index("__global__ void k_qp_static_zero_temp_reductions", start + 1)
+            kernel = reductions[start:end]
+            self.assertNotIn("atomicAdd", kernel, name)
+            self.assertIn("gridDim.x", kernel, name)
+            self.assertIn("blockIdx.x", kernel, name)
 
     def test_coulomb_profile_helper_does_not_sync_when_profile_disabled(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")

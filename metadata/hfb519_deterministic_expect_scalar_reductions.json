@@ -1,0 +1,158 @@
+{
+  "issue": "HFB-519",
+  "title": "Make GPU expectation scalar reductions deterministic",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "89c76b8520fa8dcfbf28a0a70063ed31bdb079e4",
+  "classification": "source-level deterministic expectation reduction cleanup; not HFB-108 promotion",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "change": "Replace production gpu_expect_* block-level atomicAdd scalar accumulation with per-block partial arrays and k_finalize_expect_scalar_reductions fixed-order summation."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Add source-regression coverage requiring production expectation reduction kernels to use deterministic block partials instead of atomicAdd."
+    }
+  ],
+  "physics_rationale": {
+    "owner": "The gpu_expect_* reductions compute final expectation scalars: particle/moment/kinetic summaries, pairing contributions, local EDF pieces, ro-scalar terms, Coulomb expectation pieces, and multipoles.",
+    "problem": "The previous kernels used atomicAdd from each CUDA block into a shared scalar output. That summation order depends on block scheduling and can create repeat-sensitive last-bit differences in observables and any downstream scalar use.",
+    "method": "Each block now writes its own partial sum for each output scalar. A deterministic finalizer sums partials in increasing block order and copies the final scalar packet to the host. Public Fortran/C interfaces and audited transfer payload sizes are unchanged."
+  },
+  "build": {
+    "command": "make -C code/src gpu",
+    "wall_seconds": 69.43,
+    "maxrss_kb": 568748,
+    "status": "OK",
+    "warnings": "Existing CUDA unused-variable warnings only.",
+    "executable_sha256": "aecbe0e6df05917860b5b0b027468464b829600693eab4e3a94d2daba035d6fb"
+  },
+  "runtime_evidence": [
+    {
+      "name": "Promoted Cr50 D1S icou=2 regression smoke",
+      "root": "audit_runs/hfb519_expect_det_cr50_icoup2_smoke_20260514",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --case cr50_d1s_n08_icou_p2 --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb519_expect_det_cr50_icoup2_smoke_20260514 --timeout-sec 300 --sample-interval 1.0",
+      "wall_seconds": 8.88,
+      "maxrss_kb": 399004,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.8,
+      "energy": -441.141157,
+      "reference_energy": -441.141157,
+      "energy_diff": 0.0,
+      "rows": "26/26",
+      "rows_physics_diff_status": "0",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 54.9,
+      "gpu_mem_min_max_mib": "2771/3314",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 1.267,
+      "top_transfer": "D2H:hfbdiag.qp_vu_eval:1.3MiB/544x",
+      "finding": "The promoted positive-Coulomb path remains strict-row clean after deterministic expectation scalar reduction changes."
+    },
+    {
+      "name": "Cr50 D1S icou=-4 resident candidate repeat",
+      "root": "audit_runs/hfb519_expect_det_icoum4_repeat_20260514",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile icou-m4-coulgauss-resident-candidate --case cr50_d1s_n08_icou_m4 --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb519_expect_det_icoum4_repeat_20260514 --timeout-sec 300 --sample-interval 1.0 --repeat 2",
+      "wall_seconds": 24.02,
+      "maxrss_kb": 369524,
+      "repeat_1": {
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 10.9,
+        "energy": -441.183151,
+        "reference_energy": -441.183151,
+        "energy_diff": 0.0,
+        "rows": "42/45",
+        "rows_physics_diff_status": "1",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 57.7,
+        "gpu_mem_min_max_mib": "2771/3412",
+        "transfer_h2d_mib": 0.005,
+        "transfer_d2h_mib": 0.063,
+        "top_transfer": "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      },
+      "repeat_2": {
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 11.6,
+        "energy": -441.183151,
+        "reference_energy": -441.183151,
+        "energy_diff": 0.0,
+        "rows": "42/45",
+        "rows_physics_diff_status": "1",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 58.8,
+        "gpu_mem_min_max_mib": "2771/3412",
+        "transfer_h2d_mib": 0.005,
+        "transfer_d2h_mib": 0.063,
+        "top_transfer": "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      },
+      "finding": "The resident icou=-4 path remains repeat-identical in final energy and rows, but CPU strict rows still reject at 42/45."
+    },
+    {
+      "name": "Cr50 D1S no-Coulomb stable-core preflight-blocked smoke",
+      "root": "audit_runs/hfb519_expect_det_cr50_nocoul_stable_20260514",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --case cr50_d1s_n08_nocoul_data --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb519_expect_det_cr50_nocoul_stable_20260514 --timeout-sec 300 --sample-interval 1.0",
+      "wall_seconds": 11.9,
+      "maxrss_kb": 361040,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.9,
+      "energy": -542.724908,
+      "reference_energy": -542.724908,
+      "energy_diff": 0.0,
+      "rows": "59/53",
+      "rows_physics_diff_status": "skip_policy",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 64.1,
+      "gpu_mem_min_max_mib": "2771/3294",
+      "transfer_h2d_mib": 23.69,
+      "transfer_d2h_mib": 16.792,
+      "top_transfer": "H2D:state.field_arrays:15.6MiB/58x",
+      "finding": "The small no-Coulomb path remains preflight-blocked and fallback-heavy; expectation reduction determinism does not promote it."
+    }
+  ],
+  "validation": {
+    "default_path_regression": {
+      "command": "python3 tools/test_gogny_default_path_regression.py",
+      "status": "OK",
+      "tests": 9,
+      "wall_seconds": 0.89,
+      "maxrss_kb": 22528
+    },
+    "solver_env_policy": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "OK",
+      "tests": 86,
+      "wall_seconds": 1.45,
+      "maxrss_kb": 25532
+    },
+    "marker_scan": {
+      "roots": [
+        "audit_runs/hfb519_expect_det_cr50_icoup2_smoke_20260514",
+        "audit_runs/hfb519_expect_det_icoum4_repeat_20260514",
+        "audit_runs/hfb519_expect_det_cr50_nocoul_stable_20260514"
+      ],
+      "pattern": "CUDA Error|CUSOLVER Error|NaN|nan|fatal|ERROR STOP|STOP:|GPU_STAGE_ERROR",
+      "result": "clean"
+    }
+  },
+  "accepted_claims": [
+    "Production GPU expectation scalar reductions no longer use block-level atomicAdd accumulation.",
+    "The change preserves the promoted Cr50 D1S icou=2 strict-row result.",
+    "The Cr50 D1S icou=-4 resident candidate remains solver-clean, sustained, low-transfer, final-energy clean, and repeat-identical at 42/45 rows."
+  ],
+  "non_claims": [
+    "Does not repair the Cr50 D1S icou=-4 CPU/GPU strict-row mismatch.",
+    "Does not promote HFB-108 or any new broad Gogny capability.",
+    "Does not remove the known small-D1S no-Coulomb fallback-heavy field-array transfers.",
+    "Does not make final one-shot expectation/reporting fully GPU-resident; it only removes nondeterministic scalar accumulation order in the GPU-owned reductions."
+  ],
+  "next_steps": [
+    "Continue upstream fixed-point localization for the first CPU/GPU row split after deterministic density and expectation reductions.",
+    "Prioritize the hot-loop field-array transfer owner in small D1S no-Coulomb, where H2D state.field_arrays remains the dominant fallback marker.",
+    "Inspect remaining atomicAdd helpers outside the production expectation kernels and classify whether they are diagnostic-only, legacy trace-only, or active fixed-point producers."
+  ]
+}

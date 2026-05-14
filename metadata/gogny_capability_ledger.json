@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-518",
-  "updated_utc": "2026-05-14T17:27:00Z",
+  "latest_issue": "HFB-519",
+  "updated_utc": "2026-05-14T17:34:00Z",
+  "latest_hfb519_evidence": {
+    "metadata": "metadata/hfb519_deterministic_expect_scalar_reductions.json",
+    "classification": "HFB-519 removes nondeterministic atomic accumulation from the production GPU expectation scalar reductions.",
+    "summary": "HFB-519 changes code/src/hfbtho_gpu_reductions.cu so production gpu_expect_* kernels no longer use block-level atomicAdd for final scalar accumulation. The new path writes per-block partials and uses k_finalize_expect_scalar_reductions to sum in fixed block order before the same scalar D2H packet. This covers basic expectation, pairing, local EDF, ro-scalar, Coulomb-ro, and multipole expectation reductions. tools/test_gogny_solver_env_policy.py now rejects atomicAdd in those production expectation kernels and passes 86 tests; tools/test_gogny_default_path_regression.py passes 9 tests. GPU rebuild passes in 69.43 s wall with known CUDA unused-variable warnings. The promoted Cr50 D1S icou=2 smoke remains solver-clean, sustained, strict-row clean at 26/26, energy-diff zero, and H2D/D2H 0.044/1.267 MiB. The guarded Cr50 D1S icou=-4 resident candidate repeats are solver-clean, sustained, low-transfer, final-energy clean, and repeat-identical at 42/45 rows with H2D/D2H 0.005/0.063 MiB; CPU strict rows still reject. The Cr50 D1S no-Coulomb stable-core smoke remains preflight-blocked and fallback-heavy with H2D/D2H 23.690/16.792 MiB dominated by state.field_arrays H2D. This is real source-level determinism cleanup, not HFB-108 publication promotion."
+  },
   "latest_hfb518_evidence": {
     "metadata": "metadata/hfb518_deterministic_density_sum_reduction.json",
     "classification": "HFB-518 removes nondeterministic atomic accumulation from the GPU density normalization sums.",
