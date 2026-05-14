@@ -1,0 +1,111 @@
+{
+  "id": "HFB-523",
+  "title": "Guarded icou=-4 minimal final-reporting packet",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "objective": "Reduce final-reporting host publication traffic in the guarded HFB-336 Cr50 D1S icou=-4 Coulomb-Gaussian resident candidate without changing finite-range physics, row policy, or CPU reference semantics.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_utilities.f90",
+      "summary": "Added HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET with logical-env parsing and fail-closed prerequisites: HFB-336 resident ownership, HFB-479 device J from resident rk/ak, and HFBTHO_EXPECT_SKIP_ITER_J."
+    },
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Allowed the icou=-4 device-chain final packet to use the no-host-ak and no-host-rho packet mode when HFB-523 is enabled."
+    },
+    {
+      "path": "tools/gogny_truth_set.py",
+      "summary": "Added HFB-479, EXPECT_SKIP_ITER_J, and HFB-523 to the icou-m4 Coulomb-Gaussian resident candidate profile."
+    },
+    {
+      "path": "tools/gogny_env_switch_registry.json",
+      "summary": "Registered HFB-523 and the small no-Coulomb preflight resident audit switches emitted by stable-core planning."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Classified HFB-523 as validation-opt-in."
+    }
+  ],
+  "validation": {
+    "static_tests": [
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_planner_profiles tools.test_gogny_env_switch_registry tools.test_gogny_solver_env_policy",
+        "result": "104 tests passed in 4.155 s"
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_env_switch_registry.json >/dev/null && python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null",
+        "result": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD2 wall=%e maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall_sec": 66.81,
+      "maxrss_kib": 564024
+    },
+    "runtime_case": {
+      "command": "/usr/bin/time -f 'HFB523_ICOUM4_REBUILD wall=%e maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile icou-m4-coulgauss-resident-candidate --case cr50_d1s_n08_icou_m4 --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb523_icoum4_min_final_packet_rebuild_20260514 --timeout-sec 300 --sample-interval 1.0",
+      "result": "passed",
+      "wall_sec": 12.91,
+      "maxrss_kib": 368288,
+      "run_dir": "audit_runs/hfb523_icoum4_min_final_packet_rebuild_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.0,
+      "current_energy_mev": -441.183151,
+      "reference_energy_mev": -441.183151,
+      "energy_diff_mev": 0.0,
+      "current_rows": 42,
+      "reference_rows": 45,
+      "rows_physics_diff_status": "near_threshold_tail",
+      "rows_physics_diff_reason": "near_threshold_tail:first_mismatch=40,row_delta=3,tail_si=1e-08,final_payload_diff=0",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 90.9,
+      "gpu_mean_util_pct": 60.5,
+      "gpu_max_util_pct": 78,
+      "gpu_min_mem_mib": 2712,
+      "gpu_max_mem_mib": 3353,
+      "gpu_mem_delta_mib": 641,
+      "transfer_h2d_mib": 0.023,
+      "transfer_d2h_mib": 0.023,
+      "transfer_time_sec": 0.013882,
+      "top_transfers": [
+        "D2H:hfbdiag.small_final_packet_bulk:0.022 MiB/2x",
+        "H2D:multipole.jx_cache.rowcol:0.009 MiB/1x",
+        "H2D:multipole.jx_cache.val:0.009 MiB/1x"
+      ],
+      "top_gpu_profile": [
+        "hfb314_iter_total_wall:9.191 s/41x",
+        "hfb314_hfbdiag_solve_device:7.644024 s/578x",
+        "hfb314_hfbdiag_driver_wall:6.402 s/41x"
+      ],
+      "marker_scan": {
+        "patterns": "CUDA Error|CUSOLVER Error|NaN|nan|fatal|ERROR STOP|STOP:|GPU_STAGE_ERROR|REJECTED|HFB479_J_DEVICE_RKAK_FALLBACK|HFB523_ICOUM4_MIN_FINAL_PACKET_REJECTED",
+        "matches": 0
+      }
+    }
+  },
+  "comparison_to_prior_evidence": {
+    "prior_run": "audit_runs/hfb519_expect_det_icoum4_repeat_20260514/repeat_01/gpu-audit/cr50_d1s_n08_icou_m4",
+    "prior_transfer_h2d_mib": 0.005,
+    "prior_transfer_d2h_mib": 0.063,
+    "prior_final_packet_d2h_mib": 0.062,
+    "current_final_packet_d2h_mib": 0.022,
+    "interpretation": "The no-host-rho/no-host-ak packet removes roughly 0.040 MiB final D2H. Required device-J cache uploads add roughly 0.018 MiB H2D, so the run becomes balanced at about 0.023/0.023 MiB while preserving final energy and the existing near-threshold row-tail classification."
+  },
+  "non_claims": [
+    "Does not promote HFB-108.",
+    "Does not repair the Cr50 D1S icou=-4 strict row-tail blocker.",
+    "Does not claim broad Coulomb-Gaussian publication readiness.",
+    "Does not replace CPU references or relax row comparison policy."
+  ],
+  "next_steps": [
+    "Continue localizing the first remaining near-floor residual/field-feedback row-tail owner for small resident paths.",
+    "Keep HFB-523 validation-opt-in until Cr50 and Pb208 icou=-4 pass strict promotion gates.",
+    "Avoid adding CPU fallback or host publication paths that mask device ownership."
+  ]
+}

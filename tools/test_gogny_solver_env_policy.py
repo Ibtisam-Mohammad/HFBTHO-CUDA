@@ -1480,6 +1480,24 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfbcan(n1,n2)=zero", solver)
         self.assertIn("validation-opt-in", policy_statuses)
 
+    def test_hfb523_icoum4_min_final_packet_requires_resident_device_j(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy_statuses = {
+            entry["status"]
+            for entry in self.matching_policy_entries("HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET")
+        }
+        self.assertIn("HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET", utilities)
+        self.assertIn("Call load_rkak_golden_logical_env('HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET'", utilities)
+        self.assertIn("hfb336_coulgauss_icoum4_resident_is_enabled()", utilities)
+        self.assertIn("HFBTHO_HFB479_J_DEVICE_RKAK", utilities)
+        self.assertIn("expect_skip_iter_j_is_enabled()", utilities)
+        self.assertIn("[HFB523_ICOUM4_MIN_FINAL_PACKET_REJECTED]", utilities)
+        self.assertIn("hfb523_icoum4_min_final_packet_is_enabled", solver)
+        self.assertIn("small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()", solver)
+        self.assertIn("If(small_final_canonical_packet_no_rho) final_canonical_packet_mode = 4", solver)
+        self.assertIn("validation-opt-in", policy_statuses)
+
 
 if __name__ == "__main__":
     unittest.main()

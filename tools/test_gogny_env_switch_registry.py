@@ -35,6 +35,7 @@ MODES = (
     "cpu-gogny",
 )
 STABLE_CORE_EXTRA_ENV_ALLOWED = {"promoted-branch-limited", "promoted-large-limited"}
+PREFLIGHT_AUDIT_EXTRA_ENV_ALLOWED = {"experimental-opt-in", "stable-expect-runtime-gated"}
 
 
 class GognyEnvSwitchRegistryTests(unittest.TestCase):
@@ -89,13 +90,22 @@ class GognyEnvSwitchRegistryTests(unittest.TestCase):
         self.assertEqual(rejected & emitted, set())
 
     def test_stable_core_extra_env_is_only_branch_limited_promoted_chain(self) -> None:
+        preflight_audit_keys = {key for key, _ in gogny_truth_set.SMALL_D1S_NOCOUL_RESIDENT_AUDIT_ENV}
         for name, case in self.cases.items():
             plan = gogny_truth_set.resolve_campaign_plan(case, "stable-core", self.catalog)
             for key, _ in plan.extra_env:
                 with self.subTest(case=name, switch=key):
-                    self.assertIn(self.switches[key]["status"], STABLE_CORE_EXTRA_ENV_ALLOWED)
+                    status = self.switches[key]["status"]
+                    if plan.capability_class == "small-d1s-preflight-blocked":
+                        self.assertIn(key, preflight_audit_keys)
+                        self.assertIn(status, PREFLIGHT_AUDIT_EXTRA_ENV_ALLOWED)
+                        self.assertEqual(plan.support_tier, "preflight-blocked")
+                        self.assertTrue(plan.fallback_expected)
+                    else:
+                        self.assertIn(status, STABLE_CORE_EXTRA_ENV_ALLOWED)
 
     def test_candidate_only_large_switches_are_not_stable_core_extra_env(self) -> None:
+        preflight_audit_keys = {key for key, _ in gogny_truth_set.SMALL_D1S_NOCOUL_RESIDENT_AUDIT_ENV}
         candidate_only = {
             name
             for name, spec in self.switches.items()
@@ -105,7 +115,7 @@ class GognyEnvSwitchRegistryTests(unittest.TestCase):
         for name, case in self.cases.items():
             plan = gogny_truth_set.resolve_campaign_plan(case, "stable-core", self.catalog)
             stable_core_emitted.update(key for key, _ in plan.extra_env)
-        self.assertEqual(candidate_only & stable_core_emitted, set())
+        self.assertEqual((candidate_only & stable_core_emitted) - preflight_audit_keys, set())
 
 
 if __name__ == "__main__":

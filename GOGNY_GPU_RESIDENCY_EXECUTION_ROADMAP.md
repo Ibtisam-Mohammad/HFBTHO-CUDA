@@ -1,14 +1,16 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 17:47 UTC
+Last updated: 2026-05-14 18:20 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-521 extends the small-D1S no-Coulomb preflight-blocked
-resident audit chain with the accepted no-ak/no-rho final packet gates, reducing
-Cr50 no-Coulomb transfer to `H2D/D2H=0.023/0.023 MiB`. HFB-520 removed the
-repeated `state.field_arrays` CPU-field upload from that audit path, and
-HFB-519/HFB-518 removed nondeterministic scalar atomic reductions from
-expectation and density-normalization paths. HFB-108 remains blocked because
-small-D1S strict rows are not yet CPU-promotable.
+Current state: HFB-523 extends the guarded HFB-336 Cr50 D1S `icou=-4`
+Coulomb-Gaussian resident candidate with a no-host-rho/no-host-ak final packet,
+reducing the representative final-reporting transfer to
+`H2D/D2H=0.023/0.023 MiB` while preserving final energy and the existing
+near-threshold row-tail classification. HFB-521/HFB-520 made the small-D1S
+no-Coulomb preflight audit path resident and low-transfer, and HFB-519/HFB-518
+removed nondeterministic scalar atomic reductions from expectation and
+density-normalization paths. HFB-108 remains blocked because small-D1S strict
+rows are not yet CPU-promotable.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -62,6 +64,33 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-523 adds `HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET=1` to the guarded
+`icou=-4` Coulomb-Gaussian resident candidate profile. The gate fail-closes
+unless HFB-336 resident ownership, HFB-479 device-`J` from resident `rk/ak`, and
+`HFBTHO_EXPECT_SKIP_ITER_J=1` are all active; when enabled, the final reporting
+packet uses the already validated no-host-rho/no-host-ak shape rather than
+publishing host `rho`/`ak`.
+
+- Build: GPU rebuild passed in `66.81 s`.
+- Governance tests: planner profiles, environment-switch registry, and solver
+  environment policy passed `104` tests; JSON validation and `git diff --check`
+  passed.
+- Cr50 D1S `icou=-4` resident candidate smoke
+  (`audit_runs/hfb523_icoum4_min_final_packet_rebuild_20260514`): solver-clean,
+  marker-clean, sustained GPU, final energy diff `0`, rows `42/45` with
+  `near_threshold_tail:first_mismatch=40,row_delta=3,tail_si=1e-08,final_payload_diff=0`,
+  and `H2D/D2H=0.023/0.023 MiB`.
+- Compared with HFB-519/HFB-508 style `icou=-4` resident evidence, the final
+  packet D2H falls from about `0.062 MiB` to `0.022 MiB`; the required device
+  `J` cache adds about `0.018 MiB` H2D, so total audited transfer changes from
+  roughly `0.005/0.063 MiB` to `0.023/0.023 MiB`.
+
+Conclusion: HFB-523 is real final-reporting residency progress for the guarded
+`icou=-4` candidate. It is not HFB-108 promotion evidence and does not repair
+the near-floor fixed-point row-tail blocker.
+
+## Previous Increment
 
 HFB-521 adds `HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET=1` and
 `HFBTHO_HFB490_SMALL_NOCOUL_NORHO_PACKET=1` to the stable-core small-D1S

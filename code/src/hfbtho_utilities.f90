@@ -372,6 +372,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb312_coulgauss_field_enabled = .False.
   Logical, Save :: hfb336_coulgauss_icoum4_resident_initialized = .False.
   Logical, Save :: hfb336_coulgauss_icoum4_resident_enabled = .False.
+  Logical, Save :: hfb523_icoum4_min_final_packet_initialized = .False.
+  Logical, Save :: hfb523_icoum4_min_final_packet_enabled = .False.
   Logical, Save :: hfb314_timing_profile_initialized = .False.
   Logical, Save :: hfb314_timing_profile_enabled = .False.
   Logical, Save :: force_cpu_densit_initialized = .False.
@@ -3609,6 +3611,58 @@ Contains
     Call init_hfb336_coulgauss_icoum4_resident()
     hfb336_coulgauss_icoum4_resident_is_enabled = hfb336_coulgauss_icoum4_resident_enabled
   End Function hfb336_coulgauss_icoum4_resident_is_enabled
+  !=======================================================================
+  !> Initialize HFB-523 icou=-4 minimal final-reporting packet
+  !=======================================================================
+  Subroutine init_hfb523_icoum4_min_final_packet()
+    Character(Len=32) :: j_value
+    Integer :: j_length, j_status
+    Logical :: requested, resident_ready, j_device_rkak, iter_j_skipped
+
+    If(hfb523_icoum4_min_final_packet_initialized) Return
+    j_value = ''
+    j_length = 0
+    j_status = 0
+    requested = .False.
+    resident_ready = .False.
+    j_device_rkak = .False.
+    iter_j_skipped = .False.
+
+    hfb523_icoum4_min_final_packet_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET', requested)
+    If(requested) Then
+       resident_ready = hfb336_coulgauss_icoum4_resident_is_enabled()
+       iter_j_skipped = expect_skip_iter_j_is_enabled()
+       Call Get_Environment_Variable('HFBTHO_HFB479_J_DEVICE_RKAK', j_value, Length=j_length, Status=j_status)
+       If(j_status == 0 .And. j_length > 0) Then
+          Select Case(Trim(AdjustL(j_value)))
+          Case('1','true','TRUE','True','yes','YES','Yes','on','ON','On')
+             j_device_rkak = .True.
+          Case Default
+             j_device_rkak = .False.
+          End Select
+       End If
+    End If
+
+    If(requested .And. resident_ready .And. j_device_rkak .And. iter_j_skipped) Then
+       hfb523_icoum4_min_final_packet_enabled = .True.
+    Else If(requested) Then
+       Write(*,'(a)') '[HFB523_ICOUM4_MIN_FINAL_PACKET_REJECTED] ' // &
+            'HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET was requested but is ignored.'
+       Write(*,'(a)') '[HFB523_ICOUM4_MIN_FINAL_PACKET_REJECTED] ' // &
+            'Enable HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1, ' // &
+            'HFBTHO_HFB479_J_DEVICE_RKAK=1, and HFBTHO_EXPECT_SKIP_ITER_J=1 first.'
+       Call Flush(6)
+    End If
+    hfb523_icoum4_min_final_packet_initialized = .True.
+  End Subroutine init_hfb523_icoum4_min_final_packet
+  !=======================================================================
+  !> True only for the guarded icou=-4 no-host-rho/no-host-ak final packet
+  !=======================================================================
+  Logical Function hfb523_icoum4_min_final_packet_is_enabled()
+    Call init_hfb523_icoum4_min_final_packet()
+    hfb523_icoum4_min_final_packet_is_enabled = hfb523_icoum4_min_final_packet_enabled
+  End Function hfb523_icoum4_min_final_packet_is_enabled
   !=======================================================================
   !> Initialize HFB-314 Gogny timing profile telemetry switch
   !=======================================================================

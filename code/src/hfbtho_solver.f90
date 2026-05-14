@@ -2993,6 +2993,7 @@ Contains
 	                                           hfb487_small_nocoul_scalar_metadata_is_enabled, &
 	                                           hfb488_small_nocoul_noak_packet_is_enabled, &
 	                                           hfb490_small_nocoul_norho_packet_is_enabled, &
+	                                           hfb523_icoum4_min_final_packet_is_enabled, &
 	                                           hfb286_icou2_expect_scalar_takeover_is_enabled, &
 	                                           hfb288_icou2_field_takeover_is_enabled, &
 	                                           hfb289_icou2_coulomb_cache_is_enabled, &
@@ -4191,12 +4192,14 @@ Contains
 		            (.Not. canonical_wavefunctions)
 	       small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
 	            (.Not. small_final_canonical_vanishing_packet_chain) .And. &
-	            hfb488_small_nocoul_noak_packet_is_enabled() .And. &
+	            ((hfb488_small_nocoul_noak_packet_is_enabled() .And. &
 	            hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 	            hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
-	            hfb484_small_nocoul_fused_metadata_is_enabled()
+	            hfb484_small_nocoul_fused_metadata_is_enabled()) .Or. &
+	            (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()))
 	       small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
-	            hfb490_small_nocoul_norho_packet_is_enabled()
+	            (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
+	            (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()))
 	       If(small_final_canonical_packet_bulk) Then
 	          Do ib=1,nb
 	             nd=id(ib)
@@ -4715,12 +4718,14 @@ Contains
 			                  C_Associated(d_small_final_packet_bulk)
 		             small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
 		                  (.Not. small_final_canonical_vanishing_packet_chain) .And. &
-		                  hfb488_small_nocoul_noak_packet_is_enabled() .And. &
+		                  ((hfb488_small_nocoul_noak_packet_is_enabled() .And. &
 		                  hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 		                  hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
-		                  hfb484_small_nocoul_fused_metadata_is_enabled()
+		                  hfb484_small_nocoul_fused_metadata_is_enabled()) .Or. &
+		                  (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()))
 		             small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
-		                  hfb490_small_nocoul_norho_packet_is_enabled()
+		                  (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
+		                  (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()))
 		             large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
 		                  small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain .Or. &
 		                  small_final_canonical_vanishing_packet_chain
@@ -6219,14 +6224,16 @@ Contains
 			               small_final_canonical_vanishing_packet_chain) .And. &
 			               (small_final_icoum4_device_chain .Or. hfb482_small_nocoul_bulk_final_packet_is_enabled()) .And. &
 			               small_final_canonical_packet_bulk_ready
-		          small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
-		               (.Not. small_final_canonical_vanishing_packet_chain) .And. &
-		               hfb488_small_nocoul_noak_packet_is_enabled() .And. &
-		               hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
-		               hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
-		               hfb484_small_nocoul_fused_metadata_is_enabled()
-		          small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
-		               hfb490_small_nocoul_norho_packet_is_enabled()
+	          small_final_canonical_packet_no_ak = small_final_canonical_packet_bulk .And. &
+	               (.Not. small_final_canonical_vanishing_packet_chain) .And. &
+	               ((hfb488_small_nocoul_noak_packet_is_enabled() .And. &
+	               hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
+	               hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
+	               hfb484_small_nocoul_fused_metadata_is_enabled()) .Or. &
+	               (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()))
+	          small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
+	               (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
+	               (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()))
 		          large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
 		               small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain .Or. &
 		               small_final_canonical_vanishing_packet_chain

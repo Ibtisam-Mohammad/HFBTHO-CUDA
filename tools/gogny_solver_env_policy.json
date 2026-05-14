@@ -210,6 +210,11 @@
       "note": "Compound Coulomb-Gaussian icou=-4 validation control that enables the proven HFB-311 expect, HFB-312 field, and HFB-329 compact phase2 combination together; HFB-311 alone remains rejected-no-go."
     },
     {
+      "pattern": "^HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET$",
+      "status": "validation-opt-in",
+      "note": "Default-off HFB-336 icou=-4 minimal final packet. It fail-closes unless HFB-336 resident ownership, HFB-479 device J, and skipped iterative J are active, then uses the no-host-rho/no-host-ak final packet shape for final-reporting transfer reduction."
+    },
+    {
       "pattern": "^HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2$",
       "status": "validation-opt-in",
       "note": "Default-off GPU-resident deterministic phase2 producer probe that replaces phase2 atomic accumulation with CPU-order per-pair summation for row-tail localization; not promotion evidence by itself."

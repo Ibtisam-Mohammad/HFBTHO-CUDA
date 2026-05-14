@@ -7,6 +7,7 @@
     "cpu-reference-control": "Switch used only to force CPU-reference behavior.",
     "stable-large-baseline": "Switch used by the conservative large-case resident baseline.",
     "stable-large-expect-runtime-gated": "Switch used by large-expect runner modes; capability gates still determine whether this is production evidence or fallback behavior.",
+    "stable-expect-runtime-gated": "Switch used by stable resident/expect paths; capability gates still determine whether this is production evidence, preflight-blocked audit evidence, or fallback behavior.",
     "large-fast-candidate": "Candidate-only large-path switch. It is not a broad default unless a future promotion updates the default-path guard.",
     "experimental-opt-in": "Reviewed opt-in acceleration or diagnostic switch. It must not be treated as production default evidence by itself.",
     "promoted-branch-limited": "Switch in the validated HFB-302/HFB-303 small-D1S icou=2 branch-limited stable-core default chain.",
@@ -138,6 +139,86 @@
       "status": "audit-infrastructure",
       "owner": "profile_extra_env",
       "note": "Timing-profile telemetry emitted by the icou=-4 Coulomb-Gaussian resident candidate profile."
+    },
+    "HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Small-D1S no-Coulomb local-field source-owner validation probe; stable-core emits it only for preflight-blocked resident audit cases, not promotion evidence."
+    },
+    "HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Small-D1S no-Coulomb expect takeover with ro-only host mirror; stable-core emits it only inside the preflight-blocked resident audit chain."
+    },
+    "HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Small-D1S no-Coulomb mirror-none expect residency probe; stable-core emits it only inside the preflight-blocked resident audit chain."
+    },
+    "HFBTHO_HFB476_SMALL_NOCOUL_FINAL_EXPECT": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Small-D1S no-Coulomb final-expect mirror-none probe; stable-core emits it only inside the preflight-blocked resident audit chain."
+    },
+    "HFBTHO_HFB478_J_FROM_RKAK": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Small-D1S final angular-momentum diagnostic using host rk/ak rather than host quasiparticle vectors; prerequisite for compact publication packets."
+    },
+    "HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Small-D1S no-Coulomb compact final packet probe; stable-core emits it only inside the preflight-blocked resident audit chain."
+    },
+    "HFBTHO_HFB479_J_DEVICE_RKAK": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Device-side angular-momentum contraction from resident rk/ak; required before final host rho/ak publication can be elided."
+    },
+    "HFBTHO_HFB480_SMALL_NOCOUL_FINAL_METADATA": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Small-D1S no-Coulomb final metadata packet probe; stable-core emits it only inside the preflight-blocked resident audit chain."
+    },
+    "HFBTHO_HFB481_SMALL_NOCOUL_BULK_METADATA": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Small-D1S no-Coulomb bulk metadata probe; stable-core emits it only inside the preflight-blocked resident audit chain."
+    },
+    "HFBTHO_HFB482_SMALL_NOCOUL_BULK_FINAL_PACKET": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Small-D1S no-Coulomb bulk final packet probe; stable-core emits it only inside the preflight-blocked resident audit chain."
+    },
+    "HFBTHO_HFB483_SMALL_NOCOUL_FINAL_BRIN_D2D": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Small-D1S no-Coulomb final no-mixing brin device handoff probe; stable-core emits it only inside the preflight-blocked resident audit chain."
+    },
+    "HFBTHO_HFB484_SMALL_NOCOUL_FUSED_METADATA": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Small-D1S no-Coulomb fused metadata probe; stable-core emits it only inside the preflight-blocked resident audit chain."
+    },
+    "HFBTHO_HFB487_SMALL_NOCOUL_SCALAR_METADATA": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Small-D1S no-Coulomb scalar metadata and ALambda probe; stable-core emits it only inside the preflight-blocked resident audit chain."
+    },
+    "HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Small-D1S no-Coulomb final-packet no-host-ak probe; requires device J and remains preflight-blocked audit evidence unless rows/components are promoted."
+    },
+    "HFBTHO_HFB490_SMALL_NOCOUL_NORHO_PACKET": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Small-D1S no-Coulomb final-packet no-host-rho probe; requires the accepted no-host-ak/device-J chain and remains preflight-blocked audit evidence unless rows/components are promoted."
+    },
+    "HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET": {
+      "status": "experimental-opt-in",
+      "owner": "profile_extra_env",
+      "note": "Guarded HFB-336 icou=-4 final-reporting packet narrowing; requires resident device J and skipped iterative J before host rho/ak publication can be elided."
     },
     "HFBTHO_LAST_BOUND_DEVICE_SELECT": {
       "status": "rejected-no-go",
