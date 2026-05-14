@@ -226,6 +226,18 @@ Module HFBTHO_solver
   Logical, Save :: hfb505_local_pack_source_enabled = .False.
   Logical, Save :: hfb505_local_pack_source_extra_initialized = .False.
   Integer(ipr), Save :: hfb505_local_pack_source_extra_value = 0
+  Integer(ipr), Parameter :: hfb524_gogny_increment_capacity = 256
+  Logical, Save :: hfb524_gogny_increment_initialized = .False.
+  Logical, Save :: hfb524_gogny_increment_enabled = .False.
+  Logical, Save :: hfb524_gogny_increment_extra_initialized = .False.
+  Integer(ipr), Save :: hfb524_gogny_increment_extra_value = 0
+  Integer(ipr), Save :: hfb524_gogny_increment_count = 0
+  Integer(ipr), Save :: hfb524_gogny_increment_iter(hfb524_gogny_increment_capacity) = 0
+  Integer(ipr), Save :: hfb524_gogny_increment_idx(hfb524_gogny_increment_capacity) = 0
+  Character(Len=16), Save :: hfb524_gogny_increment_source(hfb524_gogny_increment_capacity) = ''
+  Real(pr), Save :: hfb524_gogny_increment_local_brout(hfb524_gogny_increment_capacity) = 0.0_pr
+  Real(pr), Save :: hfb524_gogny_increment_local_brin(hfb524_gogny_increment_capacity) = 0.0_pr
+  Real(pr), Save :: hfb524_gogny_increment_local_residual(hfb524_gogny_increment_capacity) = 0.0_pr
 
 Contains
   !=======================================================================
@@ -20261,6 +20273,48 @@ Contains
 			    hfb505_local_pack_source_extra_idx = hfb505_local_pack_source_extra_value
 			  End Function hfb505_local_pack_source_extra_idx
 			  !=======================================================================
+			  Logical Function hfb524_gogny_increment_trace_enabled()
+			    Use HFBTHO_utilities, Only: ipr
+
+			    Integer(ipr) :: env_status, env_length
+			    Character(Len=32) :: env_value
+
+			    If(.Not. hfb524_gogny_increment_initialized) Then
+			       env_value = ''
+			       Call Get_Environment_Variable('HFBTHO_HFB524_GOGNY_INCREMENT_TRACE', &
+			            Value=env_value, Length=env_length, Status=env_status)
+			       If(env_status == 0 .And. env_length > 0) Then
+			          env_value = Adjustl(env_value)
+			          hfb524_gogny_increment_enabled = env_value(1:1) == '1' .Or. &
+			               env_value(1:1) == 'T' .Or. env_value(1:1) == 't' .Or. &
+			               env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+			       End If
+			       hfb524_gogny_increment_initialized = .True.
+			    End If
+			    hfb524_gogny_increment_trace_enabled = hfb524_gogny_increment_enabled
+			  End Function hfb524_gogny_increment_trace_enabled
+			  !=======================================================================
+			  Integer(ipr) Function hfb524_gogny_increment_extra_idx()
+			    Use HFBTHO_utilities, Only: ipr
+
+			    Integer(ipr) :: env_status, env_length, read_status
+			    Character(Len=32) :: env_value
+
+			    If(.Not. hfb524_gogny_increment_extra_initialized) Then
+			       hfb524_gogny_increment_extra_value = 0
+			       env_value = ''
+			       Call Get_Environment_Variable('HFBTHO_HFB524_GOGNY_INCREMENT_TRACE_EXTRA_IDX', &
+			            Value=env_value, Length=env_length, Status=env_status)
+			       If(env_status == 0 .And. env_length > 0) Then
+			          Read(env_value(1:env_length), *, Iostat=read_status) hfb524_gogny_increment_extra_value
+			          If(read_status /= 0) hfb524_gogny_increment_extra_value = 0
+			       End If
+			       If(hfb524_gogny_increment_extra_value < 1) hfb524_gogny_increment_extra_value = 0
+			       hfb524_gogny_increment_extra_initialized = .True.
+			    End If
+			    hfb524_gogny_increment_extra_idx = hfb524_gogny_increment_extra_value
+			  End Function hfb524_gogny_increment_extra_idx
+			  !=======================================================================
 			  Subroutine hfb494_broyden_stage_points(n, points, point_count, residual_max_idx)
 			    Use HFBTHO_utilities, Only: ipr
 
@@ -20301,20 +20355,33 @@ Contains
 			          End If
 			       End If
 			    End If
-			    If(hfb505_local_pack_source_trace_enabled()) Then
-			       candidate = hfb505_local_pack_source_extra_idx()
-			       If(candidate >= 1 .And. candidate <= n .And. point_count < Size(points)) Then
-			          duplicate = .False.
+				    If(hfb505_local_pack_source_trace_enabled()) Then
+				       candidate = hfb505_local_pack_source_extra_idx()
+				       If(candidate >= 1 .And. candidate <= n .And. point_count < Size(points)) Then
+				          duplicate = .False.
 			          Do q = 1, point_count
 			             If(points(q) == candidate) duplicate = .True.
 			          End Do
 			          If(.Not. duplicate) Then
 			             point_count = point_count + 1
 			             points(point_count) = candidate
-			          End If
-			       End If
-			    End If
-			  End Subroutine hfb494_broyden_stage_points
+				          End If
+				       End If
+				    End If
+				    If(hfb524_gogny_increment_trace_enabled()) Then
+				       candidate = hfb524_gogny_increment_extra_idx()
+				       If(candidate >= 1 .And. candidate <= n .And. point_count < Size(points)) Then
+				          duplicate = .False.
+				          Do q = 1, point_count
+				             If(points(q) == candidate) duplicate = .True.
+				          End Do
+				          If(.Not. duplicate) Then
+				             point_count = point_count + 1
+				             points(point_count) = candidate
+				          End If
+				       End If
+				    End If
+				  End Subroutine hfb494_broyden_stage_points
 			  !=======================================================================
 			  Subroutine hfb494_broyden_stage_points_trace_host(iteration, stage, n, brout_vals, brin_vals, &
 			       fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, residual_max_idx)
@@ -20385,9 +20452,103 @@ Contains
 			            brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
 			    End Do
 #endif
-			  End Subroutine hfb494_broyden_stage_points_trace_device
-			  !=======================================================================
-			  Subroutine hfb494_broyden_stage_point_report(iteration, stage, source, n, idx, brout_val, brin_val, &
+				  End Subroutine hfb494_broyden_stage_points_trace_device
+				  !=======================================================================
+				  Subroutine hfb524_gogny_increment_trace_point(iteration, stage, source, n, idx, brout_val, brin_val, &
+				       point_valid, fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+				    Use HFBTHO_utilities, Only: pr, ipr, zero
+				    Use HFBTHO, Only: lout, lfile, si, siold, epsi, xmix, bbroyden
+
+				    Integer(ipr), Intent(In) :: iteration, n, idx
+				    Character(Len=*), Intent(In) :: stage, source
+				    Real(pr), Intent(In) :: brout_val, brin_val
+				    Logical, Intent(In) :: point_valid, fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+
+				    Integer(ipr) :: slot, iw
+				    Logical :: local_stage, post_gogny_stage, found
+				    Real(pr) :: local_brout, local_brin, local_residual, post_residual
+				    Real(pr) :: gogny_increment, brin_delta, residual_delta
+
+				    If(.Not. hfb524_gogny_increment_trace_enabled()) Return
+				    If(.Not. point_valid) Return
+				    If(idx <= 0 .Or. idx > n) Return
+
+				    local_stage = Index(stage, 'after_local_pack') > 0
+				    post_gogny_stage = Index(stage, 'after_gogny') > 0
+				    If((.Not. local_stage) .And. (.Not. post_gogny_stage)) Return
+
+				    If(local_stage) Then
+				       slot = 0
+				       Do iw = 1, hfb524_gogny_increment_count
+				          If(hfb524_gogny_increment_iter(iw) == iteration .And. &
+				               hfb524_gogny_increment_idx(iw) == idx .And. &
+				               Trim(hfb524_gogny_increment_source(iw)) == Trim(source)) Then
+				             slot = iw
+				             Exit
+				          End If
+				       End Do
+				       If(slot == 0) Then
+				          If(hfb524_gogny_increment_count >= hfb524_gogny_increment_capacity) Return
+				          hfb524_gogny_increment_count = hfb524_gogny_increment_count + 1
+				          slot = hfb524_gogny_increment_count
+				       End If
+				       hfb524_gogny_increment_iter(slot) = iteration
+				       hfb524_gogny_increment_idx(slot) = idx
+				       hfb524_gogny_increment_source(slot) = source
+				       hfb524_gogny_increment_local_brout(slot) = brout_val
+				       hfb524_gogny_increment_local_brin(slot) = brin_val
+				       hfb524_gogny_increment_local_residual(slot) = brout_val - brin_val
+				       Do iw=lout,lfile
+				          Write(iw,*) '[HFB524_GOGNY_INCREMENT_LOCAL]', 'iter=', iteration, &
+				               'stage=', Trim(stage), 'source=', Trim(source), 'n=', n, 'idx=', idx, &
+				               'local_brout=', brout_val, 'local_brin=', brin_val, &
+				               'local_residual=', brout_val - brin_val, &
+				               'fields_device=', fields_device, 'brin_ready=', brin_ready, &
+				               'trace_gate=', 'HFBTHO_HFB524_GOGNY_INCREMENT_TRACE'
+				       End Do
+				       Return
+				    End If
+
+				    found = .False.
+				    local_brout = zero
+				    local_brin = zero
+				    local_residual = zero
+				    Do slot = 1, hfb524_gogny_increment_count
+				       If(hfb524_gogny_increment_iter(slot) == iteration .And. &
+				            hfb524_gogny_increment_idx(slot) == idx .And. &
+				            Trim(hfb524_gogny_increment_source(slot)) == Trim(source)) Then
+				          found = .True.
+				          local_brout = hfb524_gogny_increment_local_brout(slot)
+				          local_brin = hfb524_gogny_increment_local_brin(slot)
+				          local_residual = hfb524_gogny_increment_local_residual(slot)
+				          Exit
+				       End If
+				    End Do
+				    post_residual = brout_val - brin_val
+				    gogny_increment = zero
+				    brin_delta = zero
+				    residual_delta = zero
+				    If(found) Then
+				       gogny_increment = brout_val - local_brout
+				       brin_delta = brin_val - local_brin
+				       residual_delta = post_residual - local_residual
+				    End If
+				    Do iw=lout,lfile
+				       Write(iw,*) '[HFB524_GOGNY_INCREMENT_POINT]', 'iter=', iteration, &
+				            'stage=', Trim(stage), 'source=', Trim(source), 'n=', n, 'idx=', idx, &
+				            'local_valid=', found, 'local_brout=', local_brout, &
+				            'post_brout=', brout_val, 'gogny_increment=', gogny_increment, &
+				            'local_brin=', local_brin, 'post_brin=', brin_val, 'brin_delta=', brin_delta, &
+				            'local_residual=', local_residual, 'post_residual=', post_residual, &
+				            'residual_delta=', residual_delta, 'fields_device=', fields_device, &
+				            'brin_ready=', brin_ready, 'brout_d2h=', brout_d2h_for_cpu_mix, &
+				            'brin_h2d=', brin_h2d_after_cpu_mix, 'si=', si, 'siold=', siold, &
+				            'epsi=', epsi, 'xmix=', xmix, 'broyden_label=', bbroyden, &
+				            'trace_gate=', 'HFBTHO_HFB524_GOGNY_INCREMENT_TRACE'
+				    End Do
+				  End Subroutine hfb524_gogny_increment_trace_point
+				  !=======================================================================
+				  Subroutine hfb494_broyden_stage_point_report(iteration, stage, source, n, idx, brout_val, brin_val, &
 			       point_valid, fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
 			    Use HFBTHO_utilities, Only: pr, ipr, zero
 			    Use HFBTHO, Only: lout, lfile, si, siold, epsi, xmix, bbroyden, nhhdim, nhhdim2, nhhdim3, nhhdim4
@@ -20416,19 +20577,21 @@ Contains
 			    End If
 			    residual = zero
 			    If(point_valid) residual = brout_val - brin_val
-			    Do iw=lout,lfile
-			       Write(iw,'(a,1x,4(a,a,1x),3(a,i0,1x),a,l1,1x,4(a,es24.16,1x),4(a,l1,1x),4(a,es24.16,1x),2(a,a,1x))') &
-			            '[HFB494_BROYDEN_STAGE_POINT]', 'stage=', Trim(stage), 'source=', Trim(source), &
+				    Do iw=lout,lfile
+				       Write(iw,'(a,1x,4(a,a,1x),3(a,i0,1x),a,l1,1x,4(a,es24.16,1x),4(a,l1,1x),4(a,es24.16,1x),2(a,a,1x))') &
+				            '[HFB494_BROYDEN_STAGE_POINT]', 'stage=', Trim(stage), 'source=', Trim(source), &
 			            'lane=', Trim(lane), 'trace_gate=', 'HFBTHO_HFB494_BROYDEN_STAGE_POINTS_TRACE', &
 			            'iter=', iteration, 'n=', n, 'idx=', idx, 'point_valid=', point_valid, &
 			            'brout=', brout_val, 'brin=', brin_val, 'residual=', residual, &
 			            'abs_residual=', Abs(residual), 'fields_device=', fields_device, &
 			            'brin_ready=', brin_ready, 'brout_d2h=', brout_d2h_for_cpu_mix, &
 			            'brin_h2d=', brin_h2d_after_cpu_mix, 'si=', si, 'siold=', siold, &
-			            'epsi=', epsi, 'xmix=', xmix, 'broyden_label=', bbroyden, &
-			            'owner=', 'stage_point'
-			    End Do
-			    If(hfb505_local_pack_source_trace_enabled() .And. point_valid .And. &
+				            'epsi=', epsi, 'xmix=', xmix, 'broyden_label=', bbroyden, &
+				            'owner=', 'stage_point'
+				    End Do
+				    Call hfb524_gogny_increment_trace_point(iteration, stage, source, n, idx, brout_val, brin_val, &
+				         point_valid, fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+				    If(hfb505_local_pack_source_trace_enabled() .And. point_valid .And. &
 			         idx > 0 .And. idx <= nhhdim2 .And. Index(stage, 'after_local_pack') > 0) Then
 			       source_stage = 'hfb505_' // Trim(source) // '_' // Trim(stage)
 			       reconstruction_label = 'host_field_rebuild_against_stage_scalar'

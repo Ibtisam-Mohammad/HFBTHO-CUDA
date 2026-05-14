@@ -378,6 +378,20 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("device_pack_source_record", solver)
         self.assertIn("HFBTHO_HFB505_LOCAL_PACK_SOURCE(_TRACE|_EXTRA_IDX)", policy)
 
+    def test_hfb524_gogny_increment_trace_is_selected_point_audit_only(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB524_GOGNY_INCREMENT_TRACE", solver)
+        self.assertIn("HFBTHO_HFB524_GOGNY_INCREMENT_TRACE_EXTRA_IDX", solver)
+        self.assertIn("hfb524_gogny_increment_trace_enabled", solver)
+        self.assertIn("hfb524_gogny_increment_trace_point", solver)
+        self.assertIn("[HFB524_GOGNY_INCREMENT_LOCAL]", solver)
+        self.assertIn("[HFB524_GOGNY_INCREMENT_POINT]", solver)
+        self.assertIn("gogny_increment=", solver)
+        self.assertIn("Index(stage, 'after_local_pack') > 0", solver)
+        self.assertIn("Index(stage, 'after_gogny') > 0", solver)
+        self.assertIn("HFBTHO_HFB524_GOGNY_INCREMENT_TRACE(_EXTRA_IDX)?", policy)
+
     def test_hfb495_icoum4_final_packet_uses_existing_compact_gate(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]

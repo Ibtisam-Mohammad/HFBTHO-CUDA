@@ -1,16 +1,16 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 18:20 UTC
+Last updated: 2026-05-14 18:35 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-523 extends the guarded HFB-336 Cr50 D1S `icou=-4`
-Coulomb-Gaussian resident candidate with a no-host-rho/no-host-ak final packet,
-reducing the representative final-reporting transfer to
-`H2D/D2H=0.023/0.023 MiB` while preserving final energy and the existing
-near-threshold row-tail classification. HFB-521/HFB-520 made the small-D1S
-no-Coulomb preflight audit path resident and low-transfer, and HFB-519/HFB-518
-removed nondeterministic scalar atomic reductions from expectation and
-density-normalization paths. HFB-108 remains blocked because small-D1S strict
-rows are not yet CPU-promotable.
+Current state: HFB-524 adds selected-point local-pack to post-Gogny increment
+telemetry for the Cr50 D1S `icou=-4` blocker. It shows the forced dynamic lane
+`idx=1659` remains CPU/GPU clean after the Gogny increment in iterations
+35-38, so the next source target is the incoming `brin`/local-pack seed
+feedback before the Gogny increment, not a broad finite-range/Coulomb
+arithmetic rewrite. HFB-523 reduced the guarded `icou=-4` final-reporting
+transfer to `H2D/D2H=0.023/0.023 MiB`; HFB-521/HFB-520 made the small-D1S
+no-Coulomb preflight audit path resident and low-transfer. HFB-108 remains
+blocked because small-D1S strict rows are not yet CPU-promotable.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -64,6 +64,36 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-524 adds `HFBTHO_HFB524_GOGNY_INCREMENT_TRACE=1` as default-off selected
+point telemetry attached to HFB-494. For each selected lane it stores
+`after_local_pack` brout/brin/residual and reports the same point after
+`gamdel_gogny`, making the finite-range/Coulomb increment explicit without
+copying a full residual vector or changing the solver trajectory.
+
+- Build: GPU rebuild passed in `67.85 s`.
+- Governance checks: `tools/test_gogny_solver_env_policy.py` passed `88`
+  tests; JSON validation and `git diff --check` passed.
+- Cr50 D1S `icou=-4` CPU trace
+  (`audit_runs/hfb524_cr50_icoum4_increment_cpu_35_38_20260514`): solver-clean,
+  `45` rows, energy `-441.183151`, `36` HFB-524 local records and `36`
+  HFB-524 post-Gogny point records.
+- Matching GPU trace
+  (`audit_runs/hfb524_cr50_icoum4_increment_gpu_35_38_20260514`): solver-clean,
+  marker-clean, final energy diff `0`, final observable max diff `1.0e-6`,
+  rows `42/45` with `near_threshold_tail`, sustained GPU, and
+  `H2D/D2H=0.023/0.025 MiB`.
+- Forced dynamic lane `idx=1659`: post-Gogny residual CPU/GPU deltas stay
+  between about `1e-12` and `7e-10` over iterations 35-38. The iteration-38
+  local brout delta `+3.37e-9` is largely cancelled by the Gogny increment delta
+  `-4.00e-9`, leaving a post-residual delta about `-5.90e-11`.
+
+Conclusion: HFB-524 is source-localization progress, not a promotion. It
+rejects post-Gogny finite-range/Coulomb increment arithmetic as the dominant
+selected-lane owner in this window and moves the next bounded target to
+previous-`brin`/local-pack seed feedback.
+
+## Previous Increment
 
 HFB-523 adds `HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET=1` to the guarded
 `icou=-4` Coulomb-Gaussian resident candidate profile. The gate fail-closes

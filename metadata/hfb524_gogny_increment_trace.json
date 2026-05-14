@@ -1,0 +1,153 @@
+{
+  "id": "HFB-524",
+  "title": "Selected-point local-pack to post-Gogny increment trace",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "classification": "default-off source-localization telemetry",
+  "objective": "Separate the Cr50 D1S icou=-4 post-Gogny finite-range/Coulomb increment from the incoming local-pack/brin seed in the near-threshold row-tail blocker without changing physics, Broyden, stop policy, or row policy.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_solver.f90",
+      "summary": "Added HFBTHO_HFB524_GOGNY_INCREMENT_TRACE with an optional EXTRA_IDX. HFB-494 selected points now store local-pack brout/brin/residual and report the same selected point after gamdel_gogny as an explicit increment."
+    },
+    {
+      "path": "tools/gogny_solver_env_policy.json",
+      "summary": "Registered HFB-524 as audit telemetry."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "summary": "Added regression coverage that HFB-524 is default-off selected-point telemetry and not a row-policy or Broyden change."
+    }
+  ],
+  "non_changes": [
+    "No finite-range, Coulomb-Gaussian, density, HFBdiag, Broyden, stop-policy, row-policy, or final-observable arithmetic changed.",
+    "No CPU trajectory substitution, full residual-vector readback, or fallback path was added.",
+    "The trace is emitted only when HFBTHO_HFB491_BROYDEN_STAGE_TRACE, HFBTHO_HFB494_BROYDEN_STAGE_POINTS_TRACE, and HFBTHO_HFB524_GOGNY_INCREMENT_TRACE are explicitly enabled."
+  ],
+  "validation": {
+    "static_tests": [
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy",
+        "result": "88 tests passed in 1.195 s"
+      },
+      {
+        "command": "python3 -m json.tool tools/gogny_solver_env_policy.json >/dev/null",
+        "result": "passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_HFB524 wall=%e maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall_sec": 67.85,
+      "maxrss_kib": 564748
+    },
+    "cpu_trace": {
+      "command": "/usr/bin/time -f 'HFB524_CPU wall=%e maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode cpu-gogny --output-root audit_runs/hfb524_cr50_icoum4_increment_cpu_35_38_20260514 --timeout-sec 600 --sample-interval 1.0 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE=1 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE_START=35 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE_END=38 --env HFBTHO_HFB494_BROYDEN_STAGE_POINTS_TRACE=1 --env HFBTHO_HFB524_GOGNY_INCREMENT_TRACE=1 --env HFBTHO_HFB524_GOGNY_INCREMENT_TRACE_EXTRA_IDX=1659",
+      "result": "passed",
+      "wall_sec": 5.52,
+      "maxrss_kib": 321428,
+      "run_dir": "audit_runs/hfb524_cr50_icoum4_increment_cpu_35_38_20260514/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.3,
+      "rows": 45,
+      "energy_mev": -441.183151,
+      "hfb524_point_records": 36,
+      "hfb524_local_records": 36
+    },
+    "gpu_trace": {
+      "command": "/usr/bin/time -f 'HFB524_GPU wall=%e maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb524_cr50_icoum4_increment_cpu_35_38_20260514/cpu-gogny --output-root audit_runs/hfb524_cr50_icoum4_increment_gpu_35_38_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB479_J_DEVICE_RKAK=1 --env HFBTHO_EXPECT_SKIP_ITER_J=1 --env HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET=1 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE=1 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE_START=35 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE_END=38 --env HFBTHO_HFB494_BROYDEN_STAGE_POINTS_TRACE=1 --env HFBTHO_HFB524_GOGNY_INCREMENT_TRACE=1 --env HFBTHO_HFB524_GOGNY_INCREMENT_TRACE_EXTRA_IDX=1659",
+      "result": "passed",
+      "wall_sec": 12.77,
+      "maxrss_kib": 370024,
+      "run_dir": "audit_runs/hfb524_cr50_icoum4_increment_gpu_35_38_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 10.9,
+      "energy_mev": -441.183151,
+      "energy_diff_mev": 0.0,
+      "rows": "42/45",
+      "rows_physics_diff_status": "near_threshold_tail",
+      "rows_physics_diff_reason": "near_threshold_tail:first_mismatch=40,row_delta=3,tail_si=1e-08,final_payload_diff=0",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 90.5,
+      "gpu_mean_util_pct": 61.7,
+      "gpu_max_util_pct": 79,
+      "gpu_min_mem_mib": 2712,
+      "gpu_max_mem_mib": 3352,
+      "transfer_h2d_mib": 0.023,
+      "transfer_d2h_mib": 0.025,
+      "top_transfer_1": "D2H:hfbdiag.small_final_packet_bulk:0.022 MiB/2x",
+      "top_trace_transfer": "D2H:hfb389.broyden_residual_triplet_stats:0.002 MiB/12x",
+      "hfb524_point_records": 36,
+      "hfb524_local_records": 36
+    },
+    "observable_compare": {
+      "command": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb524_cr50_icoum4_increment_cpu_35_38_20260514/cpu-gogny/cr50_d1s_n08_icou_m4/thoout.dat --run gpu=audit_runs/hfb524_cr50_icoum4_increment_gpu_35_38_20260514/gpu-audit/cr50_d1s_n08_icou_m4/thoout.dat",
+      "overall_max_abs_diff_vs_cpu": 1e-06,
+      "total_energy_diff": 0.0
+    },
+    "marker_scan": {
+      "patterns": "CUDA Error|CUSOLVER Error|NaN|nan|fatal|ERROR STOP|STOP:|GPU_STAGE_ERROR|REJECTED|HFB479_J_DEVICE_RKAK_FALLBACK|HFB523_ICOUM4_MIN_FINAL_PACKET_REJECTED",
+      "result": "no CUDA/cuSOLVER/fatal/NaN/fallback markers in CPU/GPU run logs when suite_summary.tsv and per-run summary.tsv are excluded"
+    }
+  },
+  "trace_comparison": {
+    "common_hfb524_points": 36,
+    "worst_local_brout_delta": {
+      "iteration": 38,
+      "idx": 1334,
+      "gpu_minus_cpu": 3.697294914672966e-09
+    },
+    "worst_gogny_increment_delta": {
+      "iteration": 38,
+      "idx": 1334,
+      "gpu_minus_cpu": -4.434781430973089e-09
+    },
+    "worst_post_residual_delta": {
+      "iteration": 38,
+      "idx": 1,
+      "gpu_minus_cpu": 2.855465197626472e-09
+    },
+    "dynamic_idx_1659": [
+      {
+        "iteration": 35,
+        "local_brout_delta": -5.282885240376345e-10,
+        "gogny_increment_delta": 5.346123543858994e-10,
+        "post_residual_delta": -4.156675004196586e-12
+      },
+      {
+        "iteration": 36,
+        "local_brout_delta": 6.932054930075537e-11,
+        "gogny_increment_delta": -1.3312728697201237e-10,
+        "post_residual_delta": -1.3891110484109959e-12
+      },
+      {
+        "iteration": 37,
+        "local_brout_delta": 3.021369820999098e-10,
+        "gogny_increment_delta": 3.2306957109540235e-10,
+        "post_residual_delta": 7.09050596015004e-10
+      },
+      {
+        "iteration": 38,
+        "local_brout_delta": 3.3695499723762623e-09,
+        "gogny_increment_delta": -4.002373543698923e-09,
+        "post_residual_delta": -5.899281063648232e-11
+      }
+    ]
+  },
+  "physics_interpretation": [
+    "For the explicitly forced dynamic lane idx=1659, the post-Gogny residual remains CPU/GPU clean at the 1e-12 to 7e-10 scale in iterations 35-38. The local-pack brout delta and Gogny increment delta mostly cancel rather than amplify.",
+    "Across all selected points, the largest post-Gogny residual delta is 2.855e-9 at iteration 38 idx=1. This is near-threshold localization evidence, not a gross finite-range/Coulomb contribution error.",
+    "The trace rejects post-Gogny finite-range/Coulomb increment arithmetic as the first dominant owner for the selected 35-38 points. The remaining source target is the incoming brin/local-pack seed feedback before the Gogny increment, especially the previous Broyden residual save or field/seed state feeding local pack.",
+    "HFB-524 is not a row repair, speedup claim, or HFB-108 promotion."
+  ],
+  "next_steps": [
+    "Trace the previous-iteration brin seed provenance for the same selected lanes, including idx=1659, from post-Broyden save through iter_pre_hfbdiag and local-pack consumption.",
+    "Do not pursue a gamdel_gogny arithmetic rewrite unless a later same-input trace contradicts HFB-524.",
+    "Keep Cr50 icou=-4 out of publication scope until a normal non-trace run passes strict rows, final observables/components, transfer, and repeatability gates."
+  ]
+}

@@ -330,6 +330,11 @@
       "note": "Default-off local-pack selected-lane source reconstruction attached to HFB-494 points, with one optional explicit packed lane for dynamic post-Gogny source localization; reports brout/brin scalars, local fields, finite-range/Coulomb-Gaussian slots, and rk/ak source checksums for producer localization only."
     },
     {
+      "pattern": "^HFBTHO_HFB524_GOGNY_INCREMENT_TRACE(_EXTRA_IDX)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off selected-point local-pack to post-Gogny increment trace for Cr50 icou=-4 residual producer localization; records only selected brout/brin scalars and never changes Broyden or row policy."
+    },
+    {
       "pattern": "^HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE(_START|_END|_EXTRA_IDX)?$",
       "status": "audit-telemetry",
       "note": "Default-off combined selected-lane and dynamic max-residual Broyden feedback snapshot for Gogny row-tail localization; not promotion evidence."
