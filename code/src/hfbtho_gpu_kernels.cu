@@ -4235,6 +4235,140 @@ static int broyden_residual_max_packet_host(int n, const double* d_vout,
     return 1;
 }
 
+static int broyden_cublas_pointer_mode_begin_device(cublasPointerMode_t* previous_mode) {
+    if (previous_mode == NULL || cublasH == NULL) return 0;
+    cublasStatus_t status = cublasGetPointerMode(cublasH, previous_mode);
+    if (status != CUBLAS_STATUS_SUCCESS) {
+        printf("[BROYDEN_DOT_DEVICE_RESULT] status=get_pointer_mode_failed cublas_status=%d\n",
+               (int)status);
+        fflush(stdout);
+        return 0;
+    }
+    status = cublasSetPointerMode(cublasH, CUBLAS_POINTER_MODE_DEVICE);
+    if (status != CUBLAS_STATUS_SUCCESS) {
+        printf("[BROYDEN_DOT_DEVICE_RESULT] status=set_device_pointer_mode_failed cublas_status=%d\n",
+               (int)status);
+        fflush(stdout);
+        return 0;
+    }
+    return 1;
+}
+
+static void broyden_cublas_pointer_mode_restore(cublasPointerMode_t previous_mode) {
+    if (cublasH == NULL) return;
+    cublasStatus_t status = cublasSetPointerMode(cublasH, previous_mode);
+    if (status != CUBLAS_STATUS_SUCCESS) {
+        printf("[BROYDEN_DOT_DEVICE_RESULT] status=restore_pointer_mode_failed cublas_status=%d\n",
+               (int)status);
+        fflush(stdout);
+    }
+}
+
+static int broyden_cublas_beta_matrix_device_result_host(int n, int m, int iter_used,
+                                                         const double* df,
+                                                         double* h_beta_out,
+                                                         double* d_beta_work) {
+    if (n <= 0 || m <= 0 || iter_used <= 0 || df == NULL ||
+        h_beta_out == NULL || d_beta_work == NULL) return 0;
+
+    cudaError_t err = cudaMemset(d_beta_work, 0, (size_t)m * (size_t)m * sizeof(double));
+    if (err != cudaSuccess) return 0;
+
+    cublasPointerMode_t previous_mode;
+    if (!broyden_cublas_pointer_mode_begin_device(&previous_mode)) return 0;
+
+    int ok = 1;
+    for (int i = 0; i < iter_used && ok; i++) {
+        const double* d_df_i = df + (size_t)i * n;
+        for (int j = i; j < iter_used; j++) {
+            const double* d_df_j = df + (size_t)j * n;
+            double* d_result = d_beta_work + i + (size_t)j * m;
+            cublasStatus_t status = cublasDdot(cublasH, n, d_df_j, 1, d_df_i, 1, d_result);
+            if (status != CUBLAS_STATUS_SUCCESS) {
+                printf("[BROYDEN_DOT_DEVICE_RESULT] status=beta_dot_failed i=%d j=%d cublas_status=%d\n",
+                       i + 1, j + 1, (int)status);
+                fflush(stdout);
+                ok = 0;
+                break;
+            }
+        }
+    }
+    broyden_cublas_pointer_mode_restore(previous_mode);
+    if (!ok) return 0;
+
+    err = gpu_kernel_audited_memcpy(h_beta_out, d_beta_work,
+                                    (size_t)m * (size_t)m * sizeof(double),
+                                    cudaMemcpyDeviceToHost, "D2H",
+                                    "broyden.beta_dot_matrix");
+    if (err != cudaSuccess) return 0;
+
+    for (int i = 0; i < iter_used; i++) {
+        for (int j = i + 1; j < iter_used; j++) {
+            h_beta_out[j + (size_t)i * m] = h_beta_out[i + (size_t)j * m];
+        }
+        h_beta_out[i + (size_t)i * m] = 1.0 + w0_global * w0_global;
+    }
+    return 1;
+}
+
+static int broyden_cublas_work_vector_device_result_host(int n, int iter_used,
+                                                         const double* df,
+                                                         const double* vout,
+                                                         double* h_work_out,
+                                                         double* d_work_out) {
+    if (n <= 0 || iter_used <= 0 || df == NULL || vout == NULL ||
+        h_work_out == NULL || d_work_out == NULL) return 0;
+
+    cublasPointerMode_t previous_mode;
+    if (!broyden_cublas_pointer_mode_begin_device(&previous_mode)) return 0;
+
+    int ok = 1;
+    for (int i = 0; i < iter_used; i++) {
+        const double* d_df_i = df + (size_t)i * n;
+        cublasStatus_t status = cublasDdot(cublasH, n, d_df_i, 1, vout, 1,
+                                           d_work_out + i);
+        if (status != CUBLAS_STATUS_SUCCESS) {
+            printf("[BROYDEN_DOT_DEVICE_RESULT] status=work_dot_failed i=%d cublas_status=%d\n",
+                   i + 1, (int)status);
+            fflush(stdout);
+            ok = 0;
+            break;
+        }
+    }
+    broyden_cublas_pointer_mode_restore(previous_mode);
+    if (!ok) return 0;
+
+    cudaError_t err = gpu_kernel_audited_memcpy(h_work_out, d_work_out,
+                                                (size_t)iter_used * sizeof(double),
+                                                cudaMemcpyDeviceToHost, "D2H",
+                                                "broyden.work_dot_vector");
+    return err == cudaSuccess;
+}
+
+static int broyden_cublas_dot_device_result_host(int n, const double* x, const double* y,
+                                                 double* result, const char* label) {
+    if (result == NULL) return 0;
+    *result = 0.0;
+    if (n <= 0 || x == NULL || y == NULL || label == NULL) return 0;
+    if (!broyden_serial_scalar_ready()) return 0;
+
+    cublasPointerMode_t previous_mode;
+    if (!broyden_cublas_pointer_mode_begin_device(&previous_mode)) return 0;
+    cublasStatus_t status = cublasDdot(cublasH, n, x, 1, y, 1, d_broyden_serial_scalar);
+    broyden_cublas_pointer_mode_restore(previous_mode);
+    if (status != CUBLAS_STATUS_SUCCESS) {
+        printf("[BROYDEN_DOT_DEVICE_RESULT] status=scalar_dot_failed label=%s cublas_status=%d\n",
+               label, (int)status);
+        fflush(stdout);
+        return 0;
+    }
+
+    cudaError_t err = gpu_kernel_audited_memcpy(result, d_broyden_serial_scalar,
+                                                sizeof(double), cudaMemcpyDeviceToHost,
+                                                "D2H", label);
+    return err == cudaSuccess;
+}
+
 static int broyden_serial_dot_host(int n, const double* x, const double* y,
                                    double* result, const char* label) {
     if (result == NULL) return 0;
@@ -6024,6 +6158,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     memset(h_beta, 0, m * m * sizeof(double));
     int used_parallel_beta_matrix = 0;
     int used_serial_beta_matrix = 0;
+    int used_cublas_device_beta_matrix = 0;
     if (hfb529_parallel_reductions) {
         used_parallel_beta_matrix = broyden_parallel_beta_matrix_host(n, m, iter_used,
                                                                       d_df_global, h_beta,
@@ -6034,7 +6169,14 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                                                   d_df_global, h_beta,
                                                                   d_work_broyden);
     }
-    if (used_parallel_beta_matrix || used_serial_beta_matrix) {
+    if ((!used_parallel_beta_matrix) && (!used_serial_beta_matrix)) {
+        used_cublas_device_beta_matrix =
+            broyden_cublas_beta_matrix_device_result_host(n, m, iter_used,
+                                                          d_df_global, h_beta,
+                                                          d_work_broyden);
+    }
+    if (used_parallel_beta_matrix || used_serial_beta_matrix ||
+        used_cublas_device_beta_matrix) {
         for (int i = 0; i < iter_used; i++) h_beta[i + i * m] = 1.0 + w0_global * w0_global;
     } else {
         for (int i = 0; i < iter_used; i++) {
@@ -6182,6 +6324,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     // Compute work(i) = df(:,i)' * vout
     int used_parallel_work_vector = 0;
     int used_serial_work_vector = 0;
+    int used_cublas_device_work_vector = 0;
     if (hfb529_parallel_reductions) {
         used_parallel_work_vector = broyden_parallel_work_vector_host(n, iter_used,
                                                                       d_df_global, d_vout,
@@ -6195,6 +6338,14 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                                                   d_work_broyden);
     }
     if ((!used_parallel_work_vector) && (!used_serial_work_vector)) {
+        used_cublas_device_work_vector =
+            broyden_cublas_work_vector_device_result_host(n, iter_used,
+                                                          d_df_global, d_vout,
+                                                          h_work_cpu,
+                                                          d_work_broyden);
+    }
+    if ((!used_parallel_work_vector) && (!used_serial_work_vector) &&
+        (!used_cublas_device_work_vector)) {
         for (int i = 0; i < iter_used; i++) {
             double* d_df_i = d_df_global + (size_t)i * n;
             double dot_val;
@@ -6340,6 +6491,10 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                broyden_serial_dot_host(n, d_vout, d_curv_global, &curvature,
                                        "hfb511.broyden_serial_curvature")) {
         /* curvature set by audited serial reduction */
+    } else if (broyden_cublas_dot_device_result_host(n, d_vout, d_curv_global,
+                                                     &curvature,
+                                                     "broyden.curvature_dot")) {
+        /* curvature set by cuBLAS device-result reduction plus audited scalar copy */
     } else {
         cstat = cublasDdot(cublasH, n, d_vout, 1, d_curv_global, 1, &curvature);
     }

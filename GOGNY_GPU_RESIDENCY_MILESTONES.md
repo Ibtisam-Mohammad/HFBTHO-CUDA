@@ -210,6 +210,11 @@ HFB-499 localization update:
   handoff plus scalar copy with one audited device max packet. Cr50 `icou=-4`
   remains solver/final-energy clean at `42/45`, sustained GPU,
   `H2D/D2H=0.023/0.024 MiB`, and the old `broyden.si_max_value` label is gone.
+- [x] HFB-531 routes default Broyden cuBLAS beta/work/curvature dot results
+  through device memory and audited small publications without changing cuBLAS
+  arithmetic. Cr50 `icou=-4` remains clean at `42/45`, sustained GPU,
+  `H2D/D2H=0.023/0.041 MiB`; the extra visible D2H is formerly hidden
+  cuBLAS host-result traffic.
 - [ ] Replace or explicitly bound host-owned Broyden beta/work/gamma scalar
   and small-matrix transactions without perturbing the near-floor row tail.
 - [ ] Keep HFB-499 out of HFB-108 evidence: it is localization telemetry, not

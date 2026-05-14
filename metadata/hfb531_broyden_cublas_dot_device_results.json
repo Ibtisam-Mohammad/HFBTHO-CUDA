@@ -1,0 +1,114 @@
+{
+  "id": "HFB-531",
+  "title": "Route default Broyden cuBLAS dot products through audited device results",
+  "status": "validated_residency_accounting_improvement_not_publication_promotion",
+  "date_utc": "2026-05-14",
+  "summary": "The default GPU Broyden beta, work, and curvature dot products keep cuBLAS arithmetic but now write their dot results to device memory before one audited D2H publication per beta matrix, work vector, and curvature scalar. This removes hidden cuBLAS host-result transfers without using the rejected HFB-529 parallel arithmetic-order probe.",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_kernels.cu",
+      "change": "Add cuBLAS pointer-mode helpers and default device-result wrappers for Broyden beta matrix, work vector, and curvature dot products."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Extend source-policy regression coverage for audited Broyden beta/work/curvature dot labels and cuBLAS device pointer mode."
+    }
+  ],
+  "physics_position": [
+    "This keeps cuBLAS Ddot as the production arithmetic for default beta/work/curvature reductions; only the result ownership and audit publication path changed.",
+    "This is therefore distinct from HFB-529, which changed reduction ordering and worsened the near-threshold row tail.",
+    "No CPU trajectory substitution, row relaxation, force-branch special case, or fallback promotion is introduced."
+  ],
+  "validation": {
+    "static_checks": [
+      "git diff --check: pass",
+      "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy: pass, 93 tests"
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_HFB531 wall=%e maxrss=%M' make -C code/src gpu",
+      "status": "pass",
+      "wall_seconds": 76.78,
+      "maxrss_kb": 566024,
+      "notes": "Known existing CUDA unused-variable warnings only."
+    },
+    "runtime": {
+      "command": "/usr/bin/time -f 'HFB531_GPU wall=%e maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb526_cr50_icoum4_broyden_seed_cpu_35_38_20260514/cpu-gogny --output-root audit_runs/hfb531_cr50_icoum4_cublas_dot_device_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB479_J_DEVICE_RKAK=1 --env HFBTHO_EXPECT_SKIP_ITER_J=1 --env HFBTHO_HFB523_ICOUM4_MIN_FINAL_PACKET=1",
+      "case": "cr50_d1s_n08_icou_m4",
+      "mode": "gpu-audit",
+      "output_root": "audit_runs/hfb531_cr50_icoum4_cublas_dot_device_gpu_20260514",
+      "solver_status": "ended_without_errors",
+      "final_energy": -441.183151,
+      "reference_energy": -441.183151,
+      "energy_diff_vs_cpu": 0.0,
+      "rows_gpu_vs_cpu": "42/45",
+      "row_status": "near_threshold_tail",
+      "wall_seconds": 13.81,
+      "elapsed_seconds": 11.6,
+      "maxrss_kb": 364160,
+      "gpu_usage": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 60.4,
+      "gpu_memory_mib": {
+        "min": 2827,
+        "max": 3468,
+        "delta": 641
+      },
+      "transfer_h2d_mib": 0.023,
+      "transfer_d2h_mib": 0.041,
+      "transfer_time_seconds": 0.035773
+    }
+  },
+  "transfer_evidence": [
+    {
+      "label": "broyden.beta_dot_matrix",
+      "direction": "D2H",
+      "count": 39,
+      "mib": 0.015,
+      "seconds": 0.00559
+    },
+    {
+      "label": "broyden.work_dot_vector",
+      "direction": "D2H",
+      "count": 39,
+      "mib": 0.002,
+      "seconds": 0.003526
+    },
+    {
+      "label": "broyden.curvature_dot",
+      "direction": "D2H",
+      "count": 40,
+      "mib": 0.0,
+      "seconds": 0.003712
+    },
+    {
+      "label": "broyden.si_max_packet",
+      "direction": "D2H",
+      "count": 41,
+      "mib": 0.001,
+      "seconds": 0.004181
+    }
+  ],
+  "profile_evidence": [
+    {
+      "label": "hfb314_iter_total_wall",
+      "count": 41,
+      "seconds": 9.497
+    },
+    {
+      "label": "hfb314_hfbdiag_solve_device",
+      "count": 578,
+      "seconds": 7.652991
+    },
+    {
+      "label": "hfb314_hfbdiag_host_submit",
+      "count": 578,
+      "seconds": 5.218267
+    }
+  ],
+  "interpretation": [
+    "The representative Cr50 D1S icou=-4 run remains final-energy clean and stays at the current blocked row-tail class, 42/45, so this does not repeat the HFB-529 row regression.",
+    "D2H increases from the HFB-530 visible total because the beta/work/curvature cuBLAS host-result traffic is now explicitly accounted instead of hidden behind cuBLAS host pointer mode.",
+    "The remaining dominant runtime owner is still HFBdiag solve/host-submit orchestration; HFB-108 remains blocked by strict-row physics, not by this transfer accounting step."
+  ],
+  "next_step": "Move beyond transfer visibility by reducing HFBdiag host-submit overhead or implementing a physics-preserving device-owned small beta/work/gamma transaction that does not perturb near-floor rows."
+}
