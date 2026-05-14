@@ -3047,11 +3047,12 @@ Contains
                                block_lambda_history_ready_on_entry, block_hfbdiag_wel_active_tuple_alambda, &
                                block_device_alambda_tuple_active, &
 	                           block_hfbdiag_wel_row1b_consumer_trace, &
-	                       block_selected_scalar_alambda_ready, &
-	                       block_selected_scalar_device_source_valid, &
-	                       block_selected_column_bridge_active, &
-	                       large_final_canonical_qp_columns, large_final_canonical_metadata_only, &
-	                       fixed_txn_input_trace_active
+                       block_selected_scalar_alambda_ready, &
+                       block_selected_scalar_device_source_valid, &
+                       block_selected_column_bridge_active, &
+                       large_final_canonical_qp_columns, large_final_canonical_metadata_only, &
+                       large_final_canonical_scalar_metadata_pass, &
+                       fixed_txn_input_trace_active
     Character(Len=1) :: char1,char2,char3
     Character(Len=32) :: block_brin_env
     Character(Len=64) :: block_restart_qp_gate_reason
@@ -3235,6 +3236,7 @@ Contains
     large_metadata_batch_enabled = .False.
     large_final_canonical_qp_columns = .False.
     large_final_canonical_metadata_only = .False.
+    large_final_canonical_scalar_metadata_pass = .False.
 	    device_build_blocks = 0
 	    al_ref_hfb = zero
 	    thermal_device_ft_lambda = zero
@@ -3776,7 +3778,7 @@ Contains
     d_qp_tuple_er_active = C_NULL_PTR
     d_qp_tuple_dr_active = C_NULL_PTR
 #if(USE_GPU==1)
-    If (qpvec_device_sync_enabled) Then
+    If (qpvec_device_sync_enabled .Or. large_final_canonical_qp_columns) Then
        Call gpu_state_ensure_qp_capacity(Int(Size(VqpPo), C_INT), Int(Size(KpwiPo), C_INT))
        If (it == 1) Then
           d_RVqp_active = d_RVqpN_persist
@@ -3961,7 +3963,10 @@ Contains
                'sync_marker=', 'hfbdiag_input'
           Call Flush(6)
        End If
-       If(gpu_scalar_metadata_enabled .Or. block_hfbdiag_wel_device_alambda) &
+       large_final_canonical_scalar_metadata_pass = large_final_canonical_qp_columns .And. norm_to_improve .And. &
+            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
+       If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
+            block_hfbdiag_wel_device_alambda) &
             Call gpu_state_mark_qp_scalar_metadata_dirty(it)
        If(block_hfbdiag_wel_active_tuple_store) Call gpu_state_mark_qp_active_tuple_dirty(it)
        block_device_alambda_pack_active = .False.
@@ -4355,6 +4360,8 @@ Contains
           End If
           If(use_device_hfb_build .And. (.Not. qpvec_column_shadow_enabled)) Then
              large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
+             large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
+                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
              qp_metadata_only_block = large_final_canonical_metadata_only .Or. &
                   ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
                   ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
@@ -4390,15 +4397,22 @@ Contains
 	                ier = 0
 	                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
                 allevvk(ib)%arr(1:nhfb) = zero
-	                If (gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active) Then
+		                If (gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
+                        large_final_canonical_scalar_metadata_pass) Then
 	                   If(hfbdiag_trace_enabled_local) Then
 	                      Call system_clock(trace_diag_start, trace_count_rate)
 	                      Write(*,'(a,5(a,i0,1x),a)') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
                            ' ib=', ib, ' nd=', nd, ' branch=metadata_device'
                       Call Flush(6)
                    End If
-                   Call gpu_diagonalize_brin_block_device_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, ier, &
-                        d_qp_pn_active, d_qp_eval_active, qpmeta_diag_offset, d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+                      If(large_final_canonical_scalar_metadata_pass .And. (.Not. gpu_scalar_metadata_enabled) .And. &
+                           (.Not. thermal_device_alambda_active)) Then
+                         Call gpu_diagonalize_brin_block_device_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, ier, &
+                              d_qp_pn_active, d_qp_eval_active, qpmeta_diag_offset)
+                      Else
+	                      Call gpu_diagonalize_brin_block_device_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, ier, &
+	                           d_qp_pn_active, d_qp_eval_active, qpmeta_diag_offset, d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset)
+                      End If
                    If(ier == 0 .And. gogny_qp_producer_trace_active .And. &
                         (ib <= gogny_qp_producer_trace_block_count())) Then
 	                      Call gogny_qp_producer_trace_report('device_metadata', iiter, it, inner(it), ib, nd, allibro(ib), &
@@ -4487,9 +4501,9 @@ Contains
                            ' ib=', ib, ' nd=', nd, ' branch=metadata_even_even'
                       Call Flush(6)
                    End If
-	                   If(large_final_canonical_metadata_only) Then
-	                      Call gpu_diagonalize_brin_block_even_even_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
-	                           qp_pn, qp_eval, ier)
+		                   If(large_final_canonical_metadata_only) Then
+		                      Call gpu_diagonalize_brin_block_even_even_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
+		                           qp_pn, qp_eval, ier)
 	                   Else If(thermal_metadata_only_block .And. C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)) Then
 	                      Call gpu_diagonalize_brin_block_even_even_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
 	                           qp_pn, qp_eval, ier, d_Vqp=d_RVqp_active, d_Uqp=d_RUqp_active, uv_offset=qpvec_block_uv_offset, &
@@ -5532,12 +5546,16 @@ Contains
                (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_target_matches(iiter, it, ib)) .And. &
                (.Not. metadata_shadow_block)
           If(thermal_metadata_only_block) cpu_rkak_reference_needed = .False.
-          qp_metadata_only_block = (icanon == 0) .And. qpvec_device_sync_enabled .And. &
-               ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
-               (numberCons == 0) .And. &
-               (.Not. qpvec_shadow_target_matches(iiter, it, ib)) .And. (.Not. cpu_rkak_reference_needed) .And. &
-               ((iparenti(it) == 0) .Or. (blocked_block_known .And. &
-               ((ib /= ibiblo) .Or. block_hfbdiag_wel_no_takeover_metadata)))
+          large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
+          large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
+               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
+	          qp_metadata_only_block = large_final_canonical_metadata_only .Or. &
+               ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
+	               ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
+	               (numberCons == 0) .And. &
+	               (.Not. qpvec_shadow_target_matches(iiter, it, ib)) .And. (.Not. cpu_rkak_reference_needed) .And. &
+	               ((iparenti(it) == 0) .Or. (blocked_block_known .And. &
+	               ((ib /= ibiblo) .Or. block_hfbdiag_wel_no_takeover_metadata))))
           !------------------------------------------------------------------
           !                          BLOCKING
           ! Specific blocking:
@@ -6281,7 +6299,8 @@ Contains
              End If
              Cycle
           End If
-	          If((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active) .And. qp_metadata_only_block) Then
+		          If((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
+                    large_final_canonical_scalar_metadata_pass) .And. qp_metadata_only_block) Then
              kaib=kl
              Do k=1,nd
                 i_eqp=i_eqp+1
@@ -6737,8 +6756,8 @@ Contains
           If(Allocated(qp_mirror_pn)) Deallocate(qp_mirror_pn)
           If(Allocated(qp_mirror_eval)) Deallocate(qp_mirror_eval)
        End If
-	       If(gpu_scalar_metadata_enabled) Then
-	          Call gpu_qp_static_zero_temp_metadata(kl, d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, gpu_alnorm)
+	       If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass) Then
+		          Call gpu_qp_static_zero_temp_metadata(kl, d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, gpu_alnorm)
 	          emin = gpu_emin
 	          alnorm = gpu_alnorm
 	          sumnz(it) = two*gpu_sum_pn - tz(it)
@@ -7469,7 +7488,7 @@ Contains
        alast(it)=al
        If(Abs(ept(it)+frept(it)) < 0.0001_pr .And. (.Not.switch_on_temperature)) Then
           ntz=Int(tz(it)+0.1_pr); ntz=ntz/2
-          If(gpu_scalar_metadata_enabled) Then
+          If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass) Then
              alast_copy_bytes = Int(kl, C_Long_Long) * 8_C_Long_Long
              Call gpu_transfer_audit_begin(audit_t0)
              Call gpu_qp_last_bound_zero_temp_metadata(kl, al_ref_hfb, ntz, d_qp_pn_active, d_qp_eval_active, alast(it), alast_copy_bytes)

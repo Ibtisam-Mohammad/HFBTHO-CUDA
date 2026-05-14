@@ -1,0 +1,129 @@
+{
+  "id": "HFB-455",
+  "title": "Remove large final-canonical pn/eval D2H with scalar-only resident metadata",
+  "date_utc": "2026-05-14",
+  "base_commit": "554e475150cf405828b691fb9c0cbc64ff49743f",
+  "source_change": [
+    "Large final-canonical D1S no-Coulomb normalization passes now allocate persistent QP scalar metadata buffers without enabling full qpvec live-sync for icanon != 0.",
+    "When large_final_canonical_metadata_only is true and scalar metadata buffers are available, HFBdiag writes only resident pn/eval metadata through gpu_diagonalize_brin_block_device_metadata without V/U resident outputs.",
+    "The final publication/canonical pass still uses the existing host QP-column publication and CPU canonical/reporting consumer; this change only removes the repeated intermediate hfbdiag.pn_eval D2H boundary."
+  ],
+  "physics_ownership": {
+    "promoted_owner": "GPU owns pn/eval scalar metadata during large final-canonical normalization iterations.",
+    "explicit_boundary_retained": [
+      "hfbdiag.qp_vu_eval final QP publication D2H",
+      "gamdel.brin_final_canonical final host canonical/reporting D2H"
+    ],
+    "not_promoted": "Full final canonical/reporting residency is not claimed."
+  },
+  "failed_hypothesis": {
+    "description": "Enabling full qpvec_device_sync for icanon != 0 removed hfbdiag.pn_eval but corrupted final observable ownership.",
+    "evidence_root": "audit_runs/hfb455_final_canonical_scalar_metadata_zr100_retry_20260514T",
+    "observed": {
+      "case": "zr100_n20_gogny_nocoul",
+      "status": 0,
+      "rows": "46/46",
+      "energy": -1484.715089,
+      "reference_energy": -1096.280224,
+      "energy_diff": -388.434865,
+      "transfer_d2h_mib": 6.436
+    },
+    "conclusion": "Do not enable full QP vector live-sync in final canonical without a coherent QP metadata/state publication protocol."
+  },
+  "validation": {
+    "build": {
+      "command": "make USE_GPU=1 hfbtho_gpu -B",
+      "elapsed": "0:59.12",
+      "status": "passed",
+      "notes": "Known CUDA unused-variable warnings only."
+    },
+    "tests": [
+      {
+        "command": "python3 tools/test_gogny_solver_env_policy.py",
+        "result": "66 passed",
+        "elapsed": "0:00.83"
+      },
+      {
+        "command": "python3 tools/test_gogny_default_path_regression.py",
+        "result": "9 passed",
+        "elapsed": "0:00.86"
+      },
+      {
+        "command": "python3 tools/test_gogny_planner_profiles.py",
+        "result": "9 passed",
+        "elapsed": "0:00.67"
+      }
+    ],
+    "runs": [
+      {
+        "case": "dy152_d1s_n14_q20_data",
+        "root": "audit_runs/hfb455_final_canonical_scalar_metadata_dy152_20260514T",
+        "purpose": "medium smoke/fallback-class regression",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "elapsed_sec": 27.0,
+        "wall": "0:26.45",
+        "energy": -1816.287881,
+        "rows": "40/45",
+        "row_status": 1,
+        "gpu_shape": "sustained",
+        "transfer": "H2D 0.000 MiB, D2H 0.000 MiB"
+      },
+      {
+        "case": "zr100_n20_gogny_nocoul",
+        "root": "audit_runs/hfb455_scalar_only_zr100_20260514T",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "elapsed_sec": 205.2,
+        "wall": "3:12.53",
+        "energy": -1096.280225,
+        "reference_energy": -1096.280224,
+        "energy_diff": -0.000001,
+        "rows": "46/46",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 96.8,
+        "gpu_mean_util_pct": 90.4,
+        "gpu_max_mem_mib": 5001,
+        "transfer": {
+          "h2d_mib": 0.030,
+          "d2h_mib": 6.436,
+          "removed": "D2H:hfbdiag.pn_eval:1.083 MiB/1520x",
+          "top_remaining": [
+            "D2H:hfbdiag.qp_vu_eval:4.282 MiB/76x",
+            "D2H:gamdel.brin_final_canonical:2.154 MiB/1x"
+          ]
+        }
+      },
+      {
+        "case": "sn120_n20_gogny_data",
+        "root": "audit_runs/hfb455_scalar_only_sn120_20260514T",
+        "status": 0,
+        "solver": "ended_without_errors",
+        "elapsed_sec": 372.2,
+        "wall": "5:46.67",
+        "energy": -1385.166935,
+        "reference_energy": -1385.166933,
+        "energy_diff": -0.000002,
+        "rows": "94/94",
+        "row_status": 0,
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": 97.6,
+        "gpu_mean_util_pct": 93.5,
+        "gpu_max_mem_mib": 5000,
+        "transfer": {
+          "h2d_mib": 0.030,
+          "d2h_mib": 6.568,
+          "removed": "D2H:hfbdiag.pn_eval:1.082 MiB/1480x",
+          "top_remaining": [
+            "D2H:hfbdiag.qp_vu_eval:4.369 MiB/74x",
+            "D2H:gamdel.brin_final_canonical:2.198 MiB/1x"
+          ]
+        }
+      }
+    ],
+    "fatal_scan": "No GPU_FATAL, CUDA error, CUSOLVER, NaN, fatal, ERROR STOP, or STOP markers in successful Zr100/Sn120 roots or failed-hypothesis root."
+  },
+  "performance_conclusion": "This is a real D2H byte and burst reduction for promoted large D1S no-Coulomb final-canonical runs: hfbdiag.pn_eval is removed from Zr100 and Sn120 transfer summaries while strict rows and final energies remain clean.",
+  "next_recommended_target": "The remaining large-case D2H byte owners are hfbdiag.qp_vu_eval final QP publication and gamdel.brin_final_canonical final canonical/reporting. Removing either requires a coherent final reporting/canonical device transaction, not a scalar-only shortcut."
+}

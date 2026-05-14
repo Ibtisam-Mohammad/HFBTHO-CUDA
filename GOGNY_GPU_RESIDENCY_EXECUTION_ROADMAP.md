@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 03:35 UTC
+Last updated: 2026-05-14 01:18 UTC
 Branch: `experimental-symphony-orchestration`
-Current commit: HFB-454 working tree after `5892762`
+Current commit: HFB-455 working tree after `554e475`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -1316,8 +1316,8 @@ Immediate next milestone:
 | M9 | Odd-A and odd-odd blocking | Safety fallback | 15% | Selected-state identity, blocked densities, residual map, lambda trajectory, and final reporting match CPU. |
 | M10 | Constraints, neck, fission, projection, THO | Fallback/baseline | 20% | Constraint/projected/collective observables are resident or explicitly one-shot. |
 | M11 | Restart/WEL serialization | Fallback/debug | 20% | Saved/reloaded Gogny state rehydrates the same authoritative device transaction. |
-| M12 | Final observables/reporting | Partial | 60% | Hot-loop observables are device-produced; host reporting is one-shot and non-feedback. |
-| M13 | Performance and burst reduction | Partial | 71% | GPU activity is sustained because of real ownership and faster kernels, not artificial work. |
+| M12 | Final observables/reporting | Partial | 63% | Hot-loop observables are device-produced; host reporting is one-shot and non-feedback. |
+| M13 | Performance and burst reduction | Partial | 73% | GPU activity is sustained because of real ownership and faster kernels, not artificial work. |
 | M14 | HFB-108 all-Gogny publication campaign | Blocked | 12.5% hard | `tools/gogny_publication_readiness_audit.py --require-ready` passes. |
 
 ## Critical Path Checklist
@@ -1623,6 +1623,19 @@ Immediate next milestone:
   `0.030/7.519 MiB`, sustained GPU; Sn120 remains strict-row clean at `94/94`,
   energy diff `-2.0e-6`, H2D/D2H `0.030/7.650 MiB`, sustained GPU. This is a
   transfer-call/burst cleanup, not a D2H-byte reduction.
+- [x] HFB-455: remove repeated large final-canonical `hfbdiag.pn_eval` D2H with
+  scalar-only resident metadata. The successful path allocates final-canonical
+  scalar pn/eval buffers without enabling full `qpvec` live-sync for
+  `icanon /= 0` and calls the metadata-only HFBdiag transaction without V/U
+  resident outputs. Zr100 remains strict-row clean at `46/46`, energy diff
+  `-1.0e-6`, H2D/D2H `0.030/6.436 MiB`, sustained GPU; Sn120 remains strict-row
+  clean at `94/94`, energy diff `-2.0e-6`, H2D/D2H `0.030/6.568 MiB`,
+  sustained GPU. This removes `hfbdiag.pn_eval` from the large promoted
+  transfer summaries while retaining final QP publication and final
+  canonical/reporting host boundaries. A failed intermediate hypothesis showed
+  that enabling full `qpvec_device_sync` for `icanon /= 0` also removed the
+  transfer but corrupted final observable energy, so full final QP residency
+  still needs a coherent publication/state protocol.
 - [x] Correlate HFB-395 with HFB-349/HFB-350 enough to classify stale host
   `brin` mirrors as non-authoritative when device Broyden owns `brin`.
 - [x] Remove the guarded finite-temperature final `gamdel.brout_no_mixing`
@@ -2232,6 +2245,20 @@ remains clean at `46/46`, energy diff `-1.0e-6`, elapsed `205.5 s`, H2D/D2H
 `0.030/7.519 MiB`, sustained GPU; Sn120 remains clean at `94/94`, energy diff
 `-2.0e-6`, elapsed `376.1 s`, H2D/D2H `0.030/7.650 MiB`, sustained GPU.
 Fatal/CUDA/cuSOLVER/NaN marker scans over both roots are clean.
+
+HFB-455 removes the repeated large final-canonical `hfbdiag.pn_eval` D2H
+boundary by making intermediate final-canonical normalization passes consume
+resident scalar pn/eval metadata only. The implementation deliberately does not
+enable full `qpvec` live-sync for `icanon /= 0`; an attempted full-sync variant
+removed the transfer but corrupted the final observable energy, proving that V/U
+resident publication requires a separate coherent state protocol. The promoted
+scalar-only path keeps final QP publication and CPU canonical/reporting
+boundaries unchanged. Validation: Zr100 remains clean at `46/46`, energy diff
+`-1.0e-6`, elapsed `205.2 s`, H2D/D2H `0.030/6.436 MiB`, sustained GPU; Sn120
+remains clean at `94/94`, energy diff `-2.0e-6`, elapsed `372.2 s`, H2D/D2H
+`0.030/6.568 MiB`, sustained GPU. `hfbdiag.pn_eval` is absent from both transfer
+summaries; remaining large D2H owners are `hfbdiag.qp_vu_eval` and
+`gamdel.brin_final_canonical`.
 
 Remaining work is full device publication of the final canonical/reporting
 consumer if the last final D2H must be eliminated, classifying the small
