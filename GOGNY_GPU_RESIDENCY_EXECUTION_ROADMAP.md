@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 05:05 UTC
+Last updated: 2026-05-14 05:10 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-467 thermal D1S no-Coulomb HO pack-geometry seed validated after `4a2a4bb`
+Current state: HFB-468 thermal D1S no-Coulomb scratch WS field seed validated after `930ccd2`
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -56,6 +56,41 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-468 extends the HFB-439/HFB-443 source-authoritative scratch-start method
+to the already-guarded finite-temperature D1S no-Coulomb slice. Thermal
+`start()` now seeds the initial Woods-Saxon local fields on device from the
+same compact Gauss/scalar inputs used by the CPU scratch path. Combined with
+HFB-467 HO geometry seeding, `gamdel_iter=0` enters the resident pack/Broyden
+path directly (`field_path=device`, `pack_fallback=no`, `broyden=gpu`) instead
+of producing a CPU `brin` seed and copying it back with
+`gamdel.brin_cpu_mix`.
+
+Validation:
+
+- Build passed in `1:03.60` with known CUDA unused-variable warnings.
+- Fast tests passed: solver env policy `66/66`, default-path regression `9/9`,
+  planner profiles `9/9`.
+- Cr50 D1S no-Coulomb T=1.5 stayed solver-clean and final-energy exact
+  (`-538.912328`, diff `0`, rows `31/31`, row-status `1`, sustained GPU).
+  H2D dropped `0.083 -> 0.042 MiB`; `gamdel.brin_cpu_mix` is absent.
+- Ca48 weak-pairing T=0.5 stayed solver-clean and final-energy exact
+  (`-495.609384`, rows `34/34`, row-status `1`, sustained GPU), H2D
+  `0.042 MiB`.
+- Cr50 high-temperature T=3.0 preserved the accepted boundary (`29/30`,
+  row-status `1`) with exact final energy `-515.114182`, sustained GPU, and
+  H2D `0.042 MiB`.
+- Cr50 D1S `icou=2` control stayed strict-row clean (`26/26`, row-status `0`,
+  exact final energy), confirming the existing zero-temperature WS seed path
+  was not disturbed.
+
+This is a real thermal setup-residency improvement. It does not repair the
+remaining thermal final/reporting D2H (`hfbdiag.full_eigenvectors/eigenvalues`
+and canonical projection), does not change row-status policy, and does not
+broaden finite-temperature promotion beyond the already-guarded even-even D1S
+no-Coulomb slice.
+
+## Previous Increment
 
 HFB-467 separates exact HO pack-geometry seeding from scratch Woods-Saxon field
 seeding and enables the geometry seed for the default guarded finite-temperature
@@ -1601,6 +1636,10 @@ Immediate next milestone:
   HO nodes instead of uploading full `QHLA/FI2D/FI1Z/FI1R` matrices. Cr50 T=1.5
   remains solver-clean/final-energy exact with unchanged row-status behavior,
   while H2D drops from the rebuilt pre-patch `8.152 MiB` to `0.083 MiB`.
+- [x] HFB-468: seed the guarded finite-temperature D1S no-Coulomb scratch
+  Woods-Saxon local fields on device. Cr50 T=1.5, Ca48 weak-pairing T=0.5,
+  and Cr50 T=3.0 remain final-energy exact with unchanged row-status behavior;
+  `gamdel.brin_cpu_mix` is removed and H2D drops to `0.042 MiB`.
 - [x] HFB-435: avoid H2D uploads for identically zero external-field mesh
   arrays by zeroing device buffers when host `Vexternal` arrays are zero.
   Default Cr50 T=1.5 and Ca48 weak-pairing T=0.5 remain strict-row clean with

@@ -10547,6 +10547,7 @@ Contains
                 b1_ws,b2_ws,b3_ws,b4_ws,pleg1,pleg2,pleg3,pleg4,zcm
     Logical :: seed_ws_fields_on_device, seed_pack_geometry_ho_on_device
     Logical :: seed_ws_icou2_on_device, seed_ws_large_nocoul_on_device, seed_pack_geometry_thermal_on_device
+    Logical :: seed_ws_thermal_on_device
 
     !----------------------------------------------------------------------------
     ! Re-initializing all again since scratch calculation
@@ -10737,7 +10738,8 @@ Contains
          (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
          (iLST == 0) .And. (iproj == 0) .And. (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. &
          (.Not. pairing_regularization) .And. (use_TMR_pairing == 0)
-    seed_ws_fields_on_device = seed_ws_icou2_on_device .Or. seed_ws_large_nocoul_on_device
+    seed_ws_thermal_on_device = seed_pack_geometry_thermal_on_device
+    seed_ws_fields_on_device = seed_ws_icou2_on_device .Or. seed_ws_large_nocoul_on_device .Or. seed_ws_thermal_on_device
     seed_pack_geometry_ho_on_device = seed_ws_fields_on_device .Or. seed_pack_geometry_thermal_on_device
     If(seed_pack_geometry_ho_on_device) Then
        If(iLST == 0) Then

@@ -1,0 +1,174 @@
+{
+  "id": "HFB-468",
+  "title": "Seed guarded finite-temperature D1S scratch Woods-Saxon fields on device",
+  "date_utc": "2026-05-14",
+  "classification": "finite-temperature startup residency and transfer reduction",
+  "summary": {
+    "implemented": [
+      "Extended the existing source-authoritative scratch Woods-Saxon field seed to the already-guarded finite-temperature D1S no-Coulomb resident slice.",
+      "Reused the HFB-467 thermal capability guard rather than adding a nucleus-specific path.",
+      "Kept the guard restricted to D1S, icou=0, finite temperature, n00<=12, no WEL/restart, no blocking, no constraints, no projection/AMP, no pairing regularization, and enabled thermal HFBdiag/FT/ALambda device ownership.",
+      "Added policy-test assertions that thermal WS seeding remains tied to the thermal geometry/device-residency guard."
+    ],
+    "physics_argument": "The initial Woods-Saxon local fields are deterministic functions of Gauss nodes, oscillator lengths, Woods-Saxon parameters, mass, and proton/neutron numbers. The GPU seed uses the same compact inputs as the CPU scratch start and makes the first thermal local-field/pack/Broyden transaction source-authoritative on device. No thermal occupation, ALambda, entropy/free-energy, stop, row, or final observable policy is changed.",
+    "not_claimed": [
+      "No broad finite-temperature publication promotion.",
+      "No change to the current row-status behavior of the guarded thermal comparisons.",
+      "No repair of final/reporting D2H from thermal HFBdiag eigenvectors/eigenvalues or canonical projection.",
+      "No repair of the HFB-108 Coulomb-Gaussian small-path blocker."
+    ]
+  },
+  "source_changes": [
+    "code/src/hfbtho_solver.f90",
+    "tools/test_gogny_solver_env_policy.py",
+    "GOGNY_GPU_RESIDENCY_EXECUTION_ROADMAP.md"
+  ],
+  "build": {
+    "command": "cd code/src && /usr/bin/time -f 'build elapsed=%E maxrss_kb=%M' make USE_GPU=1 hfbtho_gpu -B",
+    "result": "pass",
+    "elapsed": "1:03.60",
+    "maxrss_kb": 520940,
+    "executable_sha256": "3f82845c7aeae8e7298fec5704dc1db2afd59c5aa2e5858c6918cd501e15fb3d",
+    "notes": "Only known CUDA unused-variable warnings."
+  },
+  "lightweight_tests": [
+    {
+      "command": "/usr/bin/time -f 'policy elapsed=%E maxrss_kb=%M' python3 -m unittest tools.test_gogny_solver_env_policy -q",
+      "result": "pass",
+      "tests": "66/66",
+      "elapsed": "0:00.92",
+      "maxrss_kb": 21656
+    },
+    {
+      "command": "/usr/bin/time -f 'default_regression elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_default_path_regression -q",
+      "result": "pass",
+      "tests": "9/9",
+      "elapsed": "0:00.92",
+      "maxrss_kb": 22144
+    },
+    {
+      "command": "/usr/bin/time -f 'planner_profiles elapsed=%E maxrss_kb=%M' env PYTHONPATH=tools python3 -m unittest tools.test_gogny_planner_profiles -q",
+      "result": "pass",
+      "tests": "9/9",
+      "elapsed": "0:00.78",
+      "maxrss_kb": 22212
+    }
+  ],
+  "pre_patch_baseline": {
+    "case": "cr50_d1s_n08_temp_t15",
+    "source": "HFB-467",
+    "output_root": "/tmp/hfb467_seeded_thermal_probe_20260514",
+    "status": 0,
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 5.7,
+    "rows": "31/31",
+    "row_status": "1",
+    "energy": -538.912328,
+    "transfer_h2d_mib": 0.083,
+    "transfer_d2h_mib": 0.715,
+    "top_h2d": "gamdel.brin_cpu_mix 0.041 MiB/1x"
+  },
+  "validation": [
+    {
+      "case": "cr50_d1s_n08_temp_t15",
+      "profile": "gpu-audit",
+      "output_root": "/tmp/hfb468_thermal_ws_seed_probe_20260514",
+      "reference_root": "audit_runs/hfb89_finite_temperature_cpu_20260502/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.8,
+      "wall": "0:07.95",
+      "rows": "31/31",
+      "row_status": "1",
+      "energy": -538.912328,
+      "reference_energy": -538.912328,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 59.7,
+      "gpu_max_util_pct": 80,
+      "gpu_mem_mib": "2838-3063",
+      "transfer_h2d_mib": 0.042,
+      "transfer_d2h_mib": 0.715,
+      "transfer_time_sec": 0.023057,
+      "iter0": "field_path=device pack_fallback=no brin_h2d_after_cpu_mix=no broyden=gpu",
+      "removed_transfer": "gamdel.brin_cpu_mix",
+      "interpretation": "The target thermal T=1.5 case keeps final energy and row-status behavior while removing the iteration-0 CPU brin seed upload."
+    },
+    {
+      "case": "ca48_d1s_n08_temp_t05_weakpair",
+      "profile": "gpu-audit",
+      "output_root": "/tmp/hfb468_ca48_weakpair_ws_seed_20260514",
+      "reference_root": "audit_runs/hfb196_ca48_weakpair_cpu_rebuilt_20260505/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 7.2,
+      "wall": "0:09.49",
+      "rows": "34/34",
+      "row_status": "1",
+      "energy": -495.609384,
+      "reference_energy": -495.609384,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 67.0,
+      "gpu_max_util_pct": 80,
+      "gpu_mem_mib": "2788-3081",
+      "transfer_h2d_mib": 0.042,
+      "transfer_d2h_mib": 2.134,
+      "interpretation": "Weak-pairing thermal control remains final-energy exact with unchanged row-status behavior."
+    },
+    {
+      "case": "cr50_d1s_n08_temp_t30_high",
+      "profile": "gpu-audit",
+      "output_root": "/tmp/hfb468_cr50_t30_ws_seed_20260514",
+      "reference_root": "audit_runs/hfb194_cr50_temp_t30_cpu_rebuilt_20260505/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.1,
+      "wall": "0:07.01",
+      "rows": "29/30",
+      "row_status": "1",
+      "energy": -515.114182,
+      "reference_energy": -515.114182,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 64.0,
+      "gpu_max_util_pct": 83,
+      "gpu_mem_mib": "2798-3023",
+      "transfer_h2d_mib": 0.042,
+      "transfer_d2h_mib": 0.399,
+      "interpretation": "High-temperature accepted row-boundary behavior is preserved while startup H2D stays in the compact seed regime."
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "profile": "gpu-audit control",
+      "output_root": "/tmp/hfb468_icou2_control_20260514",
+      "reference_root": "audit_runs/hfb190_cr50_icou_p2_cpu_rebuilt_20260505/cpu-gogny",
+      "status": 0,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.5,
+      "wall": "0:07.70",
+      "rows": "26/26",
+      "row_status": "0",
+      "energy": -441.141157,
+      "reference_energy": -441.141157,
+      "energy_diff": 0.0,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 64.3,
+      "gpu_max_util_pct": 84,
+      "gpu_mem_mib": "2773-3166",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 2.607,
+      "interpretation": "Zero-temperature icou=2 promoted control remains strict-row clean and final-energy exact."
+    }
+  ],
+  "marker_scan": {
+    "command": "rg -n \"CUDA error|GPU_STAGE_ERROR|GPU_ERROR|NaN|nan_marker|fatal|ERROR STOP|STOP:\" /tmp/hfb468_thermal_ws_seed_probe_20260514 /tmp/hfb468_ca48_weakpair_ws_seed_20260514 /tmp/hfb468_cr50_t30_ws_seed_20260514 /tmp/hfb468_icou2_control_20260514 || true",
+    "result": "clean"
+  },
+  "performance_conclusion": "For Cr50 D1S T=1.5, H2D drops from HFB-467 0.083 MiB to 0.042 MiB by removing the one-shot gamdel.brin_cpu_mix upload. Across the checked guarded thermal slice, startup H2D is now dominated by small canonical projection and compact seed labels rather than CPU-produced brin.",
+  "next_recommended_target": "Classify or reduce the remaining thermal final/reporting D2H labels hfbdiag.full_eigenvectors/full_eigenvalues and canonical projection, or return to the HFB-108 Coulomb-Gaussian correctness blocker."
+}
