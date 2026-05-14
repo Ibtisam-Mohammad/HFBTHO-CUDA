@@ -242,6 +242,10 @@ HFB-499 localization update:
   exact scalar through `broyden.curvature_dot`. Cr50 `icou=-4` remains
   row-clean at `45/45` with the known `1e-6` printed tail; Cr50 `icou=2`
   remains strict-row clean at `26/26`.
+- [x] HFB-541 rejects a fused Broyden gamma-packet curvature-apply probe. It
+  reduced cuBLAS apply submissions but added `broyden.gamma_update_packet` H2D,
+  did not improve wall time on Cr50 `icou=2`, and perturbed Cr50 `icou=-4`
+  from the HFB-540 `45/45` near-tail class to `44/45`.
 - [ ] Replace or explicitly bound the remaining host-owned Broyden small-beta
   and gamma transactions without perturbing the near-floor row tail.
 - [ ] Keep HFB-499 out of HFB-108 evidence: it is localization telemetry, not
