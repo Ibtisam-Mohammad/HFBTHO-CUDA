@@ -13253,6 +13253,7 @@ Contains
                                  hfb294_icou2_gpu_vc_takeover_is_enabled, &
                                  hfb298_icou2_bootstrap_device_coulomb_is_enabled, &
                                  hfb312_coulgauss_field_is_enabled, &
+                                 hfb556_coulgauss_field_tail_cpu_active, &
                                  hfb314_timing_profile_is_enabled, hfb314_gpu_profile_report, &
                                  thermal_hfbdiag_gpu_is_enabled
     Integer(ipr) :: it,ita,ihli,lambda,icons
@@ -13503,6 +13504,7 @@ Contains
          ((iiter > 1) .Or. hfb298_icou2_bootstrap_device_coulomb_active)
     hfb312_coulgauss_field_active = finite_range .And. coulomb_gaussian .And. (n00 <= 12) .And. &
          (Trim(skyrme) == 'D1S') .And. (icou == -4) .And. hfb312_coulgauss_field_is_enabled() .And. &
+         (.Not. hfb556_coulgauss_field_tail_cpu_active(iiter)) .And. &
          (Maxval(Abs(vDHartree)) == zero) .And. &
          (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. (numberCons == 0) .And. &
          (.Not. Any(nkblo_INI /= 0)) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
@@ -23334,6 +23336,7 @@ Contains
 	                                 hfb300_icou2_final_expect_is_enabled, &
 	                                 hfb311_coulgauss_expect_is_enabled, &
 	                                 hfb312_coulgauss_field_is_enabled, &
+	                                 hfb556_coulgauss_field_tail_cpu_active, &
 	                                 read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
                                  read_wel_feedback_trace_matrix_report, &
                                  block_hfbdiag_wel_device_unsafe_is_enabled, &
@@ -23680,6 +23683,7 @@ Contains
     coulg_d1s_no_tau_kinetic_active = coulg_d1s_local_density_mirror_active
     coulg_full_device_density_active = coulg_d1s_local_density_mirror_active .And. &
                                  coulg_expect_takeover_active .And. hfb312_coulgauss_field_is_enabled() .And. &
+                                 (.Not. hfb556_coulgauss_field_tail_cpu_active(iiter)) .And. &
                                  (.Not. lpr)
     icou2_field_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
                                  Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 2) .And. &

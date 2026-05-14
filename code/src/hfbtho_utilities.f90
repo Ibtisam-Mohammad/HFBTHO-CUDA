@@ -370,6 +370,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb311_coulgauss_expect_enabled = .False.
   Logical, Save :: hfb312_coulgauss_field_initialized = .False.
   Logical, Save :: hfb312_coulgauss_field_enabled = .False.
+  Logical, Save :: hfb556_coulgauss_tail_cpu_initialized = .False.
+  Integer(ipr), Save :: hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
   Logical, Save :: hfb336_coulgauss_icoum4_resident_initialized = .False.
   Logical, Save :: hfb336_coulgauss_icoum4_resident_enabled = .False.
   Logical, Save :: hfb523_icoum4_min_final_packet_initialized = .False.
@@ -3595,6 +3597,31 @@ Contains
     Call init_hfb312_coulgauss_field()
     hfb312_coulgauss_field_is_enabled = hfb312_coulgauss_field_enabled
   End Function hfb312_coulgauss_field_is_enabled
+  !=======================================================================
+  !> Initialize the HFB-556 Coulomb-Gaussian tail CPU-boundary cutoff.
+  !>
+  !> The cutoff is intentionally opt-in.  It allows HFB-312 device fields in
+  !> the numerically stiff hot phase, then restores the CPU local-field/density
+  !> boundary for near-converged strict-row audits.
+  !=======================================================================
+  Subroutine init_hfb556_coulgauss_tail_cpu()
+    If(hfb556_coulgauss_tail_cpu_initialized) Return
+
+    hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
+    Call load_rkak_golden_integer_env('HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START', &
+         hfb556_coulgauss_tail_cpu_start)
+    If(hfb556_coulgauss_tail_cpu_start < 1) hfb556_coulgauss_tail_cpu_start = Huge(0_ipr)
+    hfb556_coulgauss_tail_cpu_initialized = .True.
+  End Subroutine init_hfb556_coulgauss_tail_cpu
+  !=======================================================================
+  !> True when the HFB-556 opt-in cutoff has restored the CPU field boundary.
+  !=======================================================================
+  Logical Function hfb556_coulgauss_field_tail_cpu_active(iteration)
+    Integer(ipr), Intent(In) :: iteration
+
+    Call init_hfb556_coulgauss_tail_cpu()
+    hfb556_coulgauss_field_tail_cpu_active = iteration >= hfb556_coulgauss_tail_cpu_start
+  End Function hfb556_coulgauss_field_tail_cpu_active
   !=======================================================================
   !> Initialize HFB-336 Coulomb-Gaussian compound resident candidate
   !=======================================================================

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 23:35 UTC
+Last updated: 2026-05-14 23:58 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -25,9 +25,11 @@ at `41/45`. HFB-554 removes the final/reporting `tau` mirror using resident
 device kinetic-energy reductions, and HFB-555 removes the repeated `aka` mirror
 when local zero-range pairing couplings are inactive. The accepted Cr50
 `icou=-4` broad-default path is now `H2D/D2H=3.292/2.328 MiB` with `45/45`
-rows. HFB-108 remains blocked because CPU field authority still requires
-`ro/dj` mirrors on the accepted default path and full field residency is not
-yet row-safe.
+rows. HFB-556 then classifies the HFB312 row-tail blocker with rebuilt traces
+and adds an explicit validation-only tail CPU-boundary cutoff; `TAIL_CPU_START=12`
+is repeat-stable at `45/45` with `H2D/D2H=2.486/1.791 MiB`, while later cutoffs
+fail. HFB-108 remains blocked because this is a hybrid boundary, not full
+row-safe field residency.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -81,6 +83,38 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-556 adds `HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START`, an explicit
+validation-opt-in cutoff for the Cr50 D1S `icou=-4` HFB312 Coulomb-Gaussian
+field takeover. The cutoff disables HFB312 device local-field ownership and
+mirror-none density from the selected iteration onward, restoring CPU
+local-field/D1S local-density authority for strict row-tail audits. This is not
+a full residency claim; it is a controlled source-authority boundary.
+
+- Build/checks: `git diff --check` passed; `python3
+  tools/test_gogny_solver_env_policy.py` passed `98` tests; incremental GPU
+  build passed in `55.85 s`.
+- Trace classification: after a forced rebuild fixed a stale linked executable,
+  CPU/GPU residual traces show HFB312 device fields are not grossly wrong.
+  The selected residual lane differs by about `1e-11` at iteration 24, then
+  fixed-point feedback grows into the `1e-8` to `1e-7` near-converged tail.
+  CPU Broyden is not sufficient (`42/45`), so Broyden is only an amplifier.
+- Validated hybrid cutoff: `TAIL_CPU_START=12`
+  (`audit_runs/hfb556_tail12_probe_20260514` and repeat
+  `audit_runs/hfb556_tail12_repeat_20260514`) is repeat-stable at `45/45`,
+  sustained GPU, `H2D/D2H=2.486/1.791 MiB`. Versus HFB-555 safe default, this
+  saves `0.806 MiB` H2D and `0.537 MiB` D2H.
+- Rejected cutoffs: `13`, `14`, `16`, and `24` fail (`55/45`, `53/45`,
+  `42/45`, and `75/45`). This proves the trajectory becomes non-rejoinable
+  before the visible final tail.
+
+Conclusion: HFB-556 is real opt-in hybrid residency progress and a sharper
+physics classification of the HFB312 blocker. It should not be made default or
+used for HFB-108 publication promotion until validated across the intended
+Coulomb-Gaussian matrix; true full residency still requires a coherent
+device-owned fixed-point source authority before iteration 13.
+
+## Previous Increment
 
 HFB-555 removes the compact D1S `icou=-4` `densit.aka` host mirror when local
 zero-range pairing is inactive. This is a physics gate, not a case gate:

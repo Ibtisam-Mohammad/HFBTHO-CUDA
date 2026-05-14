@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-555",
-  "updated_utc": "2026-05-14T23:35:00Z",
+  "latest_issue": "HFB-556",
+  "updated_utc": "2026-05-14T23:58:00Z",
+  "latest_hfb556_evidence": {
+    "metadata": "metadata/hfb556_coulgauss_tail_cpu_cutoff.json",
+    "classification": "HFB-556 adds an explicit validation-opt-in Coulomb-Gaussian tail CPU-boundary cutoff for HFB312, preserving default behavior while classifying a safe hybrid Cr50 D1S icou=-4 transfer reduction.",
+    "summary": "A forced rebuild exposed that the first HFB556 trace attempts used a stale linked hfbtho_gpu missing HFB363/HFB364/GOGNY trace strings; the rebuilt binary restored trace and transfer labels. Valid CPU/GPU residual traces show HFB312 device fields are not grossly wrong: selected idx=1 deltas start around 1e-11 at iteration 24, then fixed-point feedback grows into the 1e-8 to 1e-7 near-converged tail. Disabling GPU Broyden is not sufficient (42/45 rows with higher transfers), so Broyden is an amplifier, not the root owner. The new HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START gate disables HFB312 device fields and mirror-none density from the chosen iteration, restoring CPU local-field/D1S local-density authority for tail audits. TAIL_CPU_START=1 reproduces the safe HFB311/default path at H2D/D2H 3.292/2.328 MiB. TAIL_CPU_START=12 is repeat-stable at 45/45 rows with H2D/D2H 2.486/1.791 MiB, reducing transfers versus HFB555 by 0.806 MiB H2D (24.5%) and 0.537 MiB D2H (23.1%). Later cutoffs 13, 14, 16, and 24 are rejected (55/45, 53/45, 42/45, 75/45), proving the trajectory is already non-rejoinable before the visible final tail. This is useful opt-in hybrid evidence only, not full HFB312 residency or HFB-108 promotion."
+  },
   "latest_hfb555_evidence": {
     "metadata": "metadata/hfb555_d1s_inactive_pairing_aka_mirror.json",
     "classification": "HFB-555 removes the repeated compact-D1S densit.aka D2H host mirror when local zero-range pairing couplings are inactive, while preserving the old full aka copy for nonzero local pairing and keeping HFB312 default-off.",

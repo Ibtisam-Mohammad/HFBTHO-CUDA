@@ -120,6 +120,11 @@
       "note": "HFB-312 Coulomb-Gaussian local-field source-owner validation probe; not promoted or campaign-emitted."
     },
     {
+      "pattern": "^HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START$",
+      "status": "validation-opt-in",
+      "note": "HFB-556 opt-in Coulomb-Gaussian hybrid audit cutoff; restores CPU local-field/density authority from the selected iteration to classify near-threshold tail noise without claiming full residency."
+    },
+    {
       "pattern": "^HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER$",
       "status": "validation-opt-in",
       "note": "Default-off small-D1S no-Coulomb local-field source-owner validation probe; does not disable density mirrors or claim promotion."

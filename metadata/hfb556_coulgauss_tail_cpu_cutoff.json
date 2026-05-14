@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-556",
+  "title": "Classify and gate Coulomb-Gaussian HFB312 tail CPU boundary",
+  "updated_utc": "2026-05-14T23:58:00Z",
+  "base_commit": "4e0efe230b2f681e420fb2680ed6b1ba5a91abaf",
+  "classification": "validation-opt-in hybrid D1S icou=-4 residency improvement; not full GPU residency and not HFB-108 promotion",
+  "physics_rationale": {
+    "trace_result": "Rebuilt residual traces show HFB312 device local fields agree with CPU at the selected Cr50 D1S icou=-4 residual lane to about 1e-11 at iteration 24, but trajectory feedback grows density/residual differences into the 1e-8 to 1e-7 near-converged tail.",
+    "root_classification": "The blocker is not a gross field formula, density normalization reduction, or Broyden-only failure. Disabling GPU Broyden improves 41/45 only to 42/45 and increases transfers, so Broyden is an amplifier rather than a sufficient owner repair.",
+    "safe_boundary": "An explicit HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START cutoff restores CPU local-field and D1S local-density mirror authority from the selected iteration. This is a controlled hybrid boundary for strict-row classification, not a full-residency claim.",
+    "non_claim": "The accepted default path is unchanged. HFB312 full field residency remains rejected; the real full-residency target is still a coherent device-owned fixed-point source authority."
+  },
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90 adds HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START and hfb556_coulgauss_field_tail_cpu_active(iteration).",
+    "code/src/hfbtho_solver.f90 gates HFB312 Coulomb-Gaussian device field ownership off after the cutoff.",
+    "code/src/hfbtho_solver.f90 also gates coulg_full_device_density_active off after the cutoff so CPU tail fields receive the D1S local density mirror instead of mirror-none density.",
+    "tools/gogny_solver_env_policy.json registers the cutoff as validation-opt-in.",
+    "tools/test_gogny_solver_env_policy.py guards the cutoff and mirror/field ownership coupling."
+  ],
+  "validation": [
+    {
+      "name": "stale executable diagnosis",
+      "status": "repaired for validation",
+      "detail": "The first trace runs used a stale linked hfbtho_gpu that lacked HFB363/HFB364/GOGNY residual trace strings. A forced rebuild restored the trace symbols and transfer labels before physics interpretation."
+    },
+    {
+      "name": "git diff --check",
+      "status": "passed"
+    },
+    {
+      "name": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "passed",
+      "tests": 98
+    },
+    {
+      "name": "incremental GPU build",
+      "status": "passed",
+      "command": "make -C code/src hfbtho_gpu USE_GPU=1",
+      "wall_sec": 55.85,
+      "maxrss_kb": 570244
+    },
+    {
+      "name": "trace smoke after rebuild",
+      "run_dir": "audit_runs/hfb556_nocoul_trace_smoke_rebuilt_20260514/gpu-audit/cr50_d1s_n08_nocoul",
+      "status": "solver-clean",
+      "elapsed_sec": 12.0,
+      "wall_sec": 14.31,
+      "gpu_shape": "sustained",
+      "h2d_mib": 23.690,
+      "d2h_mib": 16.905,
+      "markers_seen": [
+        "GOGNY_DENSIT_QP_INPUT",
+        "HFB364_DENSITY_PRODUCER",
+        "HFB365_DENSITY_SUM_AUDIT",
+        "GOGNY_RESIDUAL_POINT"
+      ]
+    },
+    {
+      "name": "HFB312 residual trace after rebuild",
+      "run_dir": "audit_runs/hfb556_hfb312_residual_trace_idx1_rebuilt_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean row-rejected as expected",
+      "rows": "41/45",
+      "row_status": "near_threshold_tail",
+      "elapsed_sec": 11.3,
+      "wall_sec": 13.95,
+      "gpu_shape": "sustained",
+      "h2d_mib": 0.045,
+      "d2h_mib": 0.569,
+      "trace_summary": "At idx=1, GPU-CPU residual deltas are already O(1e-11) at iteration 24 and grow to O(1e-8) by iteration 31; density producer deltas remain small and the device density sum audit is roundoff-level."
+    },
+    {
+      "name": "CPU residual trace reference",
+      "run_dir": "audit_runs/hfb556_cpu_residual_trace_idx1_rebuilt_20260514/cpu-gogny/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean",
+      "rows": "45/45",
+      "elapsed_sec": 5.6,
+      "wall_sec": 7.64,
+      "gpu_shape": "tiny_bursts"
+    },
+    {
+      "name": "HFB312 with CPU Broyden discriminator",
+      "run_dir": "audit_runs/hfb556_hfb312_cpu_broyden_probe_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "rejected as sufficient repair",
+      "rows": "42/45",
+      "h2d_mib": 1.675,
+      "d2h_mib": 1.798
+    },
+    {
+      "name": "HFB311 expect-only / cutoff sanity",
+      "run_dir": "audit_runs/hfb556_tail1_sanity_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean",
+      "rows": "45/45",
+      "h2d_mib": 3.292,
+      "d2h_mib": 2.328,
+      "detail": "TAIL_CPU_START=1 reproduces the known safe CPU-field-authoritative path, proving the cutoff restores the correct density mirror/field boundary."
+    },
+    {
+      "name": "HFB556 validated cutoff",
+      "run_dir": "audit_runs/hfb556_tail12_probe_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "repeat_run_dir": "audit_runs/hfb556_tail12_repeat_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "repeat-stable solver-clean",
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "energy_current": -441.183151,
+      "energy_reference": -441.183151,
+      "elapsed_sec": "12.5 and 12.7",
+      "wall_sec": "14.98 and 15.22",
+      "gpu_shape": "sustained",
+      "h2d_mib": 2.486,
+      "d2h_mib": 1.791,
+      "reduction_vs_hfb555_safe_default": {
+        "h2d_mib": 0.806,
+        "h2d_percent": 24.5,
+        "d2h_mib": 0.537,
+        "d2h_percent": 23.1
+      }
+    },
+    {
+      "name": "later cutoffs",
+      "status": "rejected",
+      "runs": [
+        {
+          "cutoff": 13,
+          "run_dir": "audit_runs/hfb556_tail13_probe_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+          "rows": "55/45",
+          "h2d_mib": 3.146,
+          "d2h_mib": 2.234
+        },
+        {
+          "cutoff": 14,
+          "run_dir": "audit_runs/hfb556_tail14_probe_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+          "rows": "53/45",
+          "h2d_mib": 2.926,
+          "d2h_mib": 2.086
+        },
+        {
+          "cutoff": 16,
+          "run_dir": "audit_runs/hfb556_tail16_probe_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+          "rows": "42/45",
+          "h2d_mib": 1.974,
+          "d2h_mib": 1.448
+        },
+        {
+          "cutoff": 24,
+          "run_dir": "audit_runs/hfb556_tail24_probe_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+          "rows": "75/45",
+          "h2d_mib": 3.805,
+          "d2h_mib": 2.679
+        }
+      ]
+    }
+  ],
+  "decision": "Accept as opt-in evidence and a safe hybrid performance boundary at cutoff 12 for Cr50 D1S icou=-4. Do not make it a default or publication promotion until the boundary is validated across the intended Coulomb-Gaussian truth set.",
+  "next_actions": [
+    "Run the HFB556 cutoff on additional D1S icou=-4 nuclei before any planner/default change.",
+    "Continue source-authority work for true HFB312 full residency; the cutoff is not the final solution.",
+    "Investigate the fixed-point transaction owner before iteration 13, where GPU field ownership first becomes non-rejoinable for strict row parity."
+  ]
+}

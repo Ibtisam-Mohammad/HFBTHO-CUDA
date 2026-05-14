@@ -193,6 +193,17 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_GOGNY_RESIDUAL_POINT_", policy)
         self.assertIn("TRACE(_START|_END)?|IDX", policy)
 
+    def test_hfb556_coulgauss_tail_cpu_cutoff_is_explicit_opt_in(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        utilities = (CODE / "hfbtho_utilities.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START", utilities)
+        self.assertIn("hfb556_coulgauss_field_tail_cpu_active(iiter)", solver)
+        self.assertIn("coulg_full_device_density_active", solver)
+        self.assertIn("hfb312_coulgauss_field_active", solver)
+        self.assertIn("HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START", policy)
+        self.assertIn("validation-opt-in", policy)
+
     def test_hfb364_density_producer_reuses_residual_trace_gate(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
         densit_gpu = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
