@@ -1230,7 +1230,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         multipoles = (CODE / "hfbtho_multipole_moments.f90").read_text(encoding="utf-8", errors="ignore")
         self.assertIn("HFBTHO_HFB478_J_FROM_RKAK", multipoles)
         self.assertIn("(icou == 2) .And. hfb286_icou2_expect_scalar_takeover_is_enabled()", multipoles)
-        self.assertIn("hfb300_icou2_final_expect_is_enabled()) j_from_rkak = .True.", multipoles)
+        self.assertIn("hfb300_icou2_final_expect_is_enabled()) Then", multipoles)
+        self.assertIn("j_from_rkak = .True.", multipoles)
+        self.assertIn("j_device_rkak = .True.", multipoles)
         self.assertIn("rhoN(iosc1,iosc2) = half*rk(n12,m)", multipoles)
         self.assertIn("kappaN(iosc1,iosc2) = -ak(n12,m)", multipoles)
         self.assertIn("large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &", solver)
@@ -1575,6 +1577,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("jx_cache_ready", reductions)
         self.assertIn("gpu_jx_cache_signature", reductions)
         self.assertIn("HFBTHO_HFB479_J_DEVICE_RKAK", policy)
+        self.assertIn("j_device_rkak = .True.", multipole)
 
     def test_hfb484_small_final_metadata_fuses_pn_eval_copy(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
@@ -1661,6 +1664,19 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("rk(n12,m)=zero", solver)
         self.assertIn("hfbcan(n1,n2)=zero", solver)
         self.assertIn("validation-opt-in", policy_statuses)
+
+    def test_hfb539_icou2_source_default_uses_minimal_final_packet(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        hfbdiag = solver.split("Subroutine hfbdiag", 1)[1].split(
+            "End Subroutine hfbdiag", 1
+        )[0]
+        self.assertIn("small_final_icou2_packet_chain = small_final_icou2_device_chain", hfbdiag)
+        self.assertIn("small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &", hfbdiag)
+        self.assertIn("C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)", hfbdiag)
+        self.assertIn("hfb300_icou2_final_expect_is_enabled()) average_J = .False.", solver)
+        self.assertIn("If(small_final_canonical_packet_no_rho) final_canonical_packet_mode = 4", solver)
+        self.assertIn("small_final_canonical_packet_entry_size = 9*nd", solver)
+        self.assertIn("hfb300_icou2_final_expect_is_enabled()", solver)
 
     def test_hfb523_icoum4_min_final_packet_requires_resident_device_j(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")

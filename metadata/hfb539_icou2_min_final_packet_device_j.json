@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-539",
+  "created_utc": "2026-05-14T20:32:00Z",
+  "title": "Narrow D1S icou=2 final packet with source-default device J",
+  "classification": "accepted branch-limited source-default final-reporting residency improvement",
+  "physics_basis": {
+    "problem": "After HFB-538, D1S icou=2 default runs avoided full final QP publication but paired Cr50 still copied host rho/ak in the compact final packet. The no-host-rho/no-host-ak packet is only physics-safe if final angular-momentum observables are computed from resident device rk/ak rather than stale host matrices.",
+    "rejected_probe": "A first source-default minimal packet without source-default device-J passed rows and total energy but failed paired Cr50 final observables: <Jx^2> from rho/kappa differed by 16.17. That probe is rejected and not used as evidence.",
+    "method": "Keep the no-host-rho/no-host-ak packet limited to the already validated D1S icou=2 device chain and require resident device rk/ak pointers at the packet gate. For the same icou=2 envelope, final J_computeValue uses the existing cached device rk/ak reduction, and non-final J reporting is skipped because <J^2> is not part of the Gogny fixed-point update.",
+    "safety": "No finite-range fields, Coulomb kernels, HFB diagonalization arithmetic, density formulas, pairing formulas, Broyden arithmetic, or stop policy are changed. The accepted change only narrows final-reporting payload after the device-J source is authoritative."
+  },
+  "source_changes": [
+    "code/src/hfbtho_solver.f90: allows the small D1S icou=2 final packet to use mode 4 only when gpu_state_rkak_is_ready() and Main_State%d_rk/d_ak are associated.",
+    "code/src/hfbtho_solver.f90: skips non-final <J^2> reporting automatically for the same D1S icou=2 source-default device envelope.",
+    "code/src/hfbtho_multipole_moments.f90: makes the D1S icou=2 device envelope use the existing device rk/ak J reduction by default.",
+    "tools/test_gogny_solver_env_policy.py: covers the resident-rkak gate, source-default device-J use, and icou=2 non-final J skip."
+  ],
+  "validation": {
+    "static_tests": [
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_planner_profiles",
+        "result": "107 tests passed"
+      },
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_HFB539B wall=%e maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall_seconds": 67.84,
+      "maxrss_kib": 570020,
+      "warnings": "known CUDA unused-variable warnings only",
+      "executable_sha256": "59c4b2c7b34bec4921de9533ed86bcbb026fb52d3397d6d914150d5dc597a6bb"
+    }
+  },
+  "runtime_evidence": [
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "pairing_class": "paired",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb190_cr50_icou_p2_cpu_rebuilt_20260505/cpu-gogny --output-root audit_runs/hfb539b_cr50_icoup2_min_packet_devicej_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "run_dir": "audit_runs/hfb539b_cr50_icoup2_min_packet_devicej_gpu_20260514/gpu-audit/cr50_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.6,
+      "wall_seconds": 8.53,
+      "maxrss_kib": 359536,
+      "rows": "26/26",
+      "row_status": 0,
+      "energy_diff_mev": 0.0,
+      "observable_compare": "overall_max_abs_diff_vs_cpu=7.390e-11",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 100.0,
+      "gpu_mean_util_pct": 56.9,
+      "gpu_max_util_pct": 78,
+      "gpu_memory_mib": "2565-3254",
+      "transfer_h2d_mib": 0.024,
+      "transfer_d2h_mib": 0.029,
+      "top_transfers": [
+        "D2H:hfbdiag.small_final_packet_bulk:0.022 MiB/2x",
+        "H2D:multipole.jx_cache.rowcol:0.009 MiB/1x",
+        "H2D:multipole.jx_cache.val:0.009 MiB/1x",
+        "D2H:broyden.beta_work_dot_packet:0.005 MiB/23x",
+        "D2H:multipole.jx_from_rkak:64 bytes/1x"
+      ],
+      "comparison_to_hfb538": "Cr50 D2H drops from 0.069 MiB to 0.029 MiB. H2D increases from 0.006 MiB to 0.024 MiB because the Jx sparse packet is cached once for the device-J final reduction."
+    },
+    {
+      "case": "ca48_d1s_n08_icou_p2",
+      "pairing_class": "weak-pairing",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case ca48_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb297_ca48_icou_p2_cpu_20260507/cpu-gogny --output-root audit_runs/hfb539b_ca48_icoup2_min_packet_devicej_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "run_dir": "audit_runs/hfb539b_ca48_icoup2_min_packet_devicej_gpu_20260514/gpu-audit/ca48_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 5.0,
+      "wall_seconds": 7.17,
+      "maxrss_kib": 359080,
+      "rows": "34/34",
+      "row_status": 0,
+      "energy_diff_mev": 0.0,
+      "observable_compare": "overall_max_abs_diff_vs_cpu=2.956e-12",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.024,
+      "transfer_d2h_mib": 0.025
+    },
+    {
+      "case": "ni56_d1s_n08_icou_p2",
+      "pairing_class": "weak-pairing",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case ni56_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb303_ni56_icou2_cpu_repeat2_20260507/repeat_01/cpu-gogny --output-root audit_runs/hfb539b_ni56_icoup2_min_packet_devicej_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "run_dir": "audit_runs/hfb539b_ni56_icoup2_min_packet_devicej_gpu_20260514/gpu-audit/ni56_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 4.7,
+      "wall_seconds": 6.63,
+      "maxrss_kib": 357548,
+      "rows": "29/29",
+      "row_status": 0,
+      "energy_diff_mev": 0.0,
+      "observable_compare": "overall_max_abs_diff_vs_cpu=2.615e-12",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 0.024,
+      "transfer_d2h_mib": 0.023
+    }
+  ],
+  "marker_scan": {
+    "patterns": "CUDA Error|CUSOLVER Error|NaN|nan|fatal|ERROR STOP|STOP:|GPU_STAGE_ERROR|REJECTED|FALLBACK",
+    "result": "no matches in accepted Cr50, Ca48, or Ni56 run.log/stderr.log"
+  },
+  "accepted_claims": [
+    "The D1S icou=2 source-default final packet now removes host rho/ak publication for non-vanishing paired blocks when resident device rk/ak is authoritative.",
+    "Paired Cr50 D1S icou=2 D2H drops from HFB-538's 0.069 MiB to 0.029 MiB while preserving strict rows, total energy, and final observables.",
+    "Weak-pairing Ca48 and Ni56 remain strict-row and final-observable clean under the same source-default device-J policy."
+  ],
+  "non_claims": [
+    "Does not repair small no-Coulomb or icou=-4 strict-row blockers.",
+    "Does not claim wall-time speedup; HFBdiag host-submit/solve remains dominant.",
+    "Does not generalize to icou=1 or negative/mixed Coulomb branches."
+  ],
+  "next_steps": [
+    "Return to the C5/C2 strict-row source-authority blocker.",
+    "Separately address HFBdiag host-submit/kernel-batching cost; HFB-539 only narrows final reporting traffic."
+  ]
+}

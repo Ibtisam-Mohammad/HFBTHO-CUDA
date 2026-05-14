@@ -392,7 +392,10 @@ Contains
 	         hfb290_icou2_zero_hartree_cache_is_enabled() .And. hfb291_icou2_device_coulomb_is_enabled() .And. &
 	         hfb294_icou2_gpu_vc_takeover_is_enabled() .And. &
 	         hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &
-	         hfb300_icou2_final_expect_is_enabled()) j_from_rkak = .True.
+	         hfb300_icou2_final_expect_is_enabled()) Then
+       j_from_rkak = .True.
+       j_device_rkak = .True.
+    End If
 
     env_value = ''
     env_length = 0

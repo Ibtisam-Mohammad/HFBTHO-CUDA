@@ -4254,10 +4254,14 @@ Contains
 	            hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 	            hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 	            hfb484_small_nocoul_fused_metadata_is_enabled()) .Or. &
-	            (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()))
+	            (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
+	            (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
+	            C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
 	       small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
 	            (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
-	            (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()))
+	            (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
+	            (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
+	            C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
 	       If(small_final_canonical_packet_bulk) Then
 	          Do ib=1,nb
 	             nd=id(ib)
@@ -4778,10 +4782,14 @@ Contains
 		                  hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 		                  hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 		                  hfb484_small_nocoul_fused_metadata_is_enabled()) .Or. &
-		                  (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()))
+		                  (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
+		                  (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
+		                  C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
 		             small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
 		                  (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
-		                  (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()))
+		                  (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
+		                  (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
+		                  C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
 		             large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
 		                  small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain .Or. &
 		                  small_final_canonical_vanishing_packet_chain
@@ -6284,10 +6292,14 @@ Contains
 	               hfb487_small_nocoul_scalar_metadata_is_enabled() .And. &
 	               hfb483_small_nocoul_final_brin_d2d_is_enabled() .And. &
 	               hfb484_small_nocoul_fused_metadata_is_enabled()) .Or. &
-	               (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()))
+	               (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
+	               (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
+	               C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
 	          small_final_canonical_packet_no_rho = small_final_canonical_packet_no_ak .And. &
 	               (hfb490_small_nocoul_norho_packet_is_enabled() .Or. &
-	               (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()))
+	               (small_final_icoum4_device_chain .And. hfb523_icoum4_min_final_packet_is_enabled()) .Or. &
+	               (small_final_icou2_packet_chain .And. gpu_state_rkak_is_ready() .And. &
+	               C_Associated(Main_State%d_rk) .And. C_Associated(Main_State%d_ak)))
 		          large_final_canonical_packet_block = large_final_canonical_packet_block .Or. &
 		               small_final_canonical_packet_chain .Or. small_final_canonical_compact_ak_packet_chain .Or. &
 		               small_final_canonical_vanishing_packet_chain
@@ -23368,6 +23380,14 @@ Contains
     ! explicit validation/performance opt-in to compute it only in final/report
     ! expect() calls.
     If(expect_skip_iter_j_is_enabled() .And. (.Not. lpr)) average_J = .False.
+    If((.Not. lpr) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+         (icou == 2) .And. (.Not. coulomb_gaussian) .And. &
+         hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &
+         hfb288_icou2_field_takeover_is_enabled() .And. hfb289_icou2_coulomb_cache_is_enabled() .And. &
+         hfb290_icou2_zero_hartree_cache_is_enabled() .And. hfb291_icou2_device_coulomb_is_enabled() .And. &
+         hfb294_icou2_gpu_vc_takeover_is_enabled() .And. &
+         hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &
+         hfb300_icou2_final_expect_is_enabled()) average_J = .False.
     expect_trace_enabled = hfbdiag_trace_is_enabled() .And. (n00 > 12) .And. (.Not. lpr)
 
     !------------------------------------------------
