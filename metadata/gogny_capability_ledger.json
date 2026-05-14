@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-500",
-  "updated_utc": "2026-05-14T13:20:00Z",
+  "latest_issue": "HFB-501",
+  "updated_utc": "2026-05-14T13:35:00Z",
+  "latest_hfb501_evidence": {
+    "metadata": "metadata/hfb501_icou2_pairing_guarded_final_packet.json",
+    "classification": "HFB-501 extends the existing small final-canonical metadata/packet gates to the guarded positive-Coulomb icou=2 device chain, but only for non-vanishing pairing where the compact canonical packet is physically safe.",
+    "summary": "HFB-501 changes code/src/hfbtho_solver.f90 so the HFB-286/HFB-288/HFB-289/HFB-290/HFB-291/HFB-294/HFB-298/HFB-300 positive-Coulomb icou=2 device chain can reuse the existing HFB477/HFB480/HFB481/HFB482/HFB483/HFB484/HFB487/HFB488/HFB490 final-reporting packet stack. The change is applied consistently in all three hfbdiag final-canonical gate blocks: preallocation, GPU diagonalization, and decode/publication. It also adds a physics guard, Abs(ept(it)) >= 1e-4, because Ca48/Ni56 weak-pairing evidence rejects compact/no-ak/no-rho packets for canonical-energy reporting. The finite-range field, Coulomb, density, Broyden, stop, and row formulas are unchanged. Policy tests pass (78 tests), git diff checks are clean, and GPU rebuild passes in 67.97 s wall with known CUDA unused-variable warnings. Cr50 D1S icou=2 paired path is solver-clean, strict-row clean at 26/26, final-observable clean to overall max diff 1.679e-10, sustained, 5.9 s solver, 7.99 s wall, 356136 KB max RSS, and H2D/D2H 0.024/0.023 MiB with hfbdiag.small_final_packet_bulk 0.022 MiB/2x. Ca48 D1S icou=2 weak-pairing fallback is solver-clean, strict-row clean at 34/34, final-observable clean to 2.615e-12, sustained, 4.7 s solver, 6.75 s wall, 357408 KB max RSS, and H2D/D2H 0.024/0.159 MiB. Ni56 D1S icou=2 weak-pairing fallback is solver-clean, strict-row clean at 29/29, final-observable clean to 1.137e-12, sustained, 4.4 s solver, 6.63 s wall, 355528 KB max RSS, and H2D/D2H 0.024/0.159 MiB. Rejected intermediate runs are retained: inconsistent duplicate-gate Cr50 and weak-pairing Ca48 no-rho/no-ak variants produced wrong canonical observables despite clean rows/components. This is real branch-limited final-reporting residency progress, not HFB-108 publication completion or icou=-4 strict-row repair."
+  },
   "latest_hfb500_evidence": {
     "metadata": "metadata/hfb500_gogny_pack_direct_update.json",
     "classification": "HFB-500 removes unnecessary atomicAdd operations from the finite-range Gogny GPU brout pack and replaces them with direct additive updates on single-owner triangular HFB lanes.",

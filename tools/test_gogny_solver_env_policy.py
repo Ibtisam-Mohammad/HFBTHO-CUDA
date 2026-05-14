@@ -353,7 +353,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("hfb336_coulgauss_icoum4_resident_is_enabled", hfbdiag)
         self.assertIn("small_final_canonical_compact_ak_packet_chain = small_final_canonical_qp_columns", hfbdiag)
         self.assertIn("((icou == -4) .And. coulomb_gaussian .And. &", hfbdiag)
-        self.assertIn("hfb336_coulgauss_icoum4_resident_is_enabled())) .And. &", hfbdiag)
+        self.assertIn("hfb336_coulgauss_icoum4_resident_is_enabled()) .Or. &", hfbdiag)
         self.assertIn("hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &", hfbdiag)
         self.assertIn("hfb482_small_nocoul_bulk_final_packet_is_enabled() .And.", hfbdiag)
 
@@ -362,11 +362,28 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]
         self.assertIn("small_final_canonical_metadata_only = small_final_canonical_qp_columns .And. norm_to_improve", hfbdiag)
         self.assertIn("((icou == -4) .And. coulomb_gaussian .And. &", hfbdiag)
-        self.assertIn("hfb336_coulgauss_icoum4_resident_is_enabled())) .And. &", hfbdiag)
+        self.assertIn("hfb336_coulgauss_icoum4_resident_is_enabled()) .Or. &", hfbdiag)
         self.assertIn("hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &", hfbdiag)
         self.assertIn("hfb480_small_nocoul_final_metadata_is_enabled() .And. &", hfbdiag)
         self.assertIn("small_final_canonical_bulk_metadata = small_final_canonical_metadata_only .And. &", hfbdiag)
         self.assertIn("hfb481_small_nocoul_bulk_metadata_is_enabled() .And. &", hfbdiag)
+
+    def test_hfb501_icou2_final_packet_reuses_guarded_device_chain(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        hfbdiag = solver.split("Subroutine hfbdiag(it,icanon)", 1)[1].split("End Subroutine hfbdiag", 1)[0]
+        self.assertIn("small_final_icou2_device_chain = (icou == 2) .And. (.Not. coulomb_gaussian) .And. &", hfbdiag)
+        self.assertIn("hfb286_icou2_expect_scalar_takeover_is_enabled() .And. &", hfbdiag)
+        self.assertIn("hfb288_icou2_field_takeover_is_enabled() .And. &", hfbdiag)
+        self.assertIn("hfb289_icou2_coulomb_cache_is_enabled() .And. &", hfbdiag)
+        self.assertIn("hfb290_icou2_zero_hartree_cache_is_enabled() .And. &", hfbdiag)
+        self.assertIn("hfb291_icou2_device_coulomb_is_enabled() .And. &", hfbdiag)
+        self.assertIn("hfb294_icou2_gpu_vc_takeover_is_enabled() .And. &", hfbdiag)
+        self.assertIn("hfb298_icou2_bootstrap_device_coulomb_is_enabled() .And. &", hfbdiag)
+        self.assertIn("hfb300_icou2_final_expect_is_enabled()", hfbdiag)
+        self.assertIn("(Abs(ept(it)) >= 0.0001_pr)", hfbdiag)
+        self.assertIn("small_final_icou2_device_chain) .And. &", hfbdiag)
+        self.assertIn("small_final_canonical_packet_bulk = small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &", hfbdiag)
+        self.assertIn("small_final_canonical_packet_bulk = small_final_canonical_compact_ak_packet_chain .And. &", hfbdiag)
 
     def test_densit_zeroes_density_family_with_one_launch(self) -> None:
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")

@@ -1,0 +1,96 @@
+{
+  "issue": "HFB-501",
+  "date_utc": "2026-05-14",
+  "title": "Pairing-guarded icou=2 final-canonical packet path",
+  "classification": "accepted source-level final-reporting residency improvement for paired small-D1S icou=2, with weak-pairing fallback",
+  "source_changes": [
+    "code/src/hfbtho_solver.f90: extends the existing small final-canonical metadata/packet gates to the guarded positive-Coulomb icou=2 device chain.",
+    "code/src/hfbtho_solver.f90: applies the extension consistently in the preallocation, GPU diagonalization, and decode/publication gate blocks.",
+    "code/src/hfbtho_solver.f90: requires Abs(ept(it)) >= 1e-4 for the icou=2 compact packet branch so weak-pairing canonical observables keep the full-QP publication path.",
+    "tools/test_gogny_solver_env_policy.py: adds policy coverage for the HFB-501 icou=2 chain and pairing guard."
+  ],
+  "physics_rationale": [
+    "The positive-Coulomb icou=2 finite-range fields, densities, Coulomb kernels, Broyden update, stopping policy, and row policy are unchanged.",
+    "The new gate only changes final-canonical reporting traffic after the already promoted HFB-286/HFB-288/HFB-289/HFB-290/HFB-291/HFB-294/HFB-298/HFB-300 icou=2 device chain is active.",
+    "A duplicate hfbdiag gate block initially caused decode/publication to diverge from the actual diagonalization branch; HFB-501 makes all three gate blocks consistent.",
+    "Ca48 and Ni56 show that the compact final packet is unsafe for weak-pairing canonical-energy reporting, so the accepted source keeps those nuclei on the safe full-QP final-publication path."
+  ],
+  "validation": {
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "78 tests passed"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "clean"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -f 'WALL_SECONDS=%e MAXRSS_KB=%M' make -C code/src gpu",
+      "wall_seconds": 67.97,
+      "maxrss_kb": 553080,
+      "result": "passed with known CUDA unused-variable warnings"
+    },
+    "cr50_icou2_paired_fast_path": {
+      "run_root": "audit_runs/hfb501_cr50_icoup2_pairing_guard_20260514/gpu-audit/cr50_d1s_n08_icou_p2",
+      "reference_root": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny/cr50_d1s_n08_icou_p2",
+      "status": "solver-clean, row-clean, final-observable clean, sustained",
+      "rows": "26/26",
+      "elapsed_sec": 5.9,
+      "wall_seconds": 7.99,
+      "maxrss_kb": 356136,
+      "h2d_mib": 0.024,
+      "d2h_mib": 0.023,
+      "top_d2h": "hfbdiag.small_final_packet_bulk 0.022 MiB/2x",
+      "overall_max_abs_diff_vs_cpu": 1.679e-10,
+      "energy_diff": 0.0
+    },
+    "ca48_icou2_weak_pairing_fallback": {
+      "run_root": "audit_runs/hfb501_ca48_icoup2_pairing_guard_20260514/gpu-audit/ca48_d1s_n08_icou_p2",
+      "reference_root": "audit_runs/hfb297_ca48_icou_p2_cpu_20260507/cpu-gogny/ca48_d1s_n08_icou_p2",
+      "status": "solver-clean, row-clean, final-observable clean, sustained, compact packet bypassed by pairing guard",
+      "rows": "34/34",
+      "elapsed_sec": 4.7,
+      "wall_seconds": 6.75,
+      "maxrss_kb": 357408,
+      "h2d_mib": 0.024,
+      "d2h_mib": 0.159,
+      "top_d2h": "hfbdiag.qp_vu_eval 0.158 MiB/68x",
+      "overall_max_abs_diff_vs_cpu": 2.615e-12,
+      "energy_diff": 0.0
+    },
+    "ni56_icou2_weak_pairing_fallback": {
+      "run_root": "audit_runs/hfb501_ni56_icoup2_pairing_guard_20260514/gpu-audit/ni56_d1s_n08_icou_p2",
+      "reference_root": "audit_runs/hfb303_ni56_icou2_cpu_repeat2_20260507/repeat_01/cpu-gogny/ni56_d1s_n08_icou_p2",
+      "status": "solver-clean, row-clean, final-observable clean, sustained, compact packet bypassed by pairing guard",
+      "rows": "29/29",
+      "elapsed_sec": 4.4,
+      "wall_seconds": 6.63,
+      "maxrss_kb": 355528,
+      "h2d_mib": 0.024,
+      "d2h_mib": 0.159,
+      "top_d2h": "hfbdiag.qp_vu_eval 0.158 MiB/68x",
+      "overall_max_abs_diff_vs_cpu": 1.137e-12,
+      "energy_diff": 0.0
+    }
+  },
+  "rejected_intermediate_evidence": [
+    {
+      "run_root": "audit_runs/hfb501_cr50_icoup2_stable_core_final_packet_20260514",
+      "reason": "Rejected because the duplicated GPU diagonalization gate was not yet updated; rows and total energy were clean but canonical/lambda observables were wrong."
+    },
+    {
+      "run_root": "audit_runs/hfb501_ca48_icoup2_fixed_final_packet_20260514",
+      "reason": "Rejected because the no-rho packet is not safe for weak-pairing Ca48; sum_canonical_ev2 differed by about 5.701e2 despite clean rows and total components."
+    },
+    {
+      "run_root": "audit_runs/hfb501_ca48_icoup2_noak_packet_20260514",
+      "reason": "Rejected because the no-ak packet also failed weak-pairing Ca48 canonical-energy reporting."
+    }
+  ],
+  "limitations": [
+    "This is not an HFB-108 repair and does not address icou=-4 strict-row drift.",
+    "Weak-pairing icou=2 cases still use the full-QP final-publication boundary until a canonical packet that preserves vanishing-pairing sum_canonical_ev2 semantics is implemented.",
+    "The guard is validation-opt-in through the existing final packet environment stack; it does not make those final packet switches default."
+  ],
+  "next_action": "Design a weak-pairing-safe canonical final packet, then revisit Ca48/Ni56 D2H; keep icou=-4 local-pack/field-seed source-authority work on the separate HFB-348 path."
+}
