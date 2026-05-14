@@ -77,6 +77,59 @@ class ValidationHygieneTests(unittest.TestCase):
             (root / "thoout.dat").write_text(thoout_text, encoding="utf-8")
         return root / "hfbtho.out"
 
+    def test_iteration_row_normalization_ignores_timing_column(self) -> None:
+        slow = "  29B 0.00000000 0.22 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 | -12.176 -14.870"
+        fast = "  29B 0.00000000 0.20 -0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 | -12.176 -14.870"
+
+        self.assertEqual(
+            gogny_truth_set.normalized_iteration_row(slow),
+            gogny_truth_set.normalized_iteration_row(fast),
+        )
+
+    def test_compare_reference_classifies_near_threshold_tail_without_passing_as_exact_rows(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run_dir = root / "run"
+            run_dir.mkdir()
+            reference = root / "reference.out"
+            candidate = run_dir / "hfbtho.out"
+            common_payload = "-0.000 -542.724908 50.0 3.520 3.482 | -10.877 3.600 -13.989 4.166 | -12.176 -14.870"
+            reference.write_text(
+                "\n".join(
+                    (
+                        f"  1B 0.00000001 0.20 {common_payload}",
+                        f"  1N 0.00000000 0.20 {common_payload}",
+                        " tEnergy: ehfb (qp)... -542.724908",
+                    )
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            candidate.write_text(
+                "\n".join(
+                    (
+                        f"  1B 0.00000001 0.31 {common_payload}",
+                        f"  2B 0.00000001 0.33 {common_payload}",
+                        f"  2N 0.00000000 0.33 {common_payload}",
+                        " tEnergy: ehfb (qp)... -542.724908",
+                    )
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            summary = gogny_truth_set.compare_reference_with_policy(
+                candidate,
+                reference,
+                run_dir,
+                compare_rows=True,
+            )
+
+        self.assertEqual(summary["rows_physics_diff_status"], gogny_truth_set.NEAR_THRESHOLD_ROW_STATUS)
+        self.assertIn("near_threshold_tail", summary["rows_physics_diff_reason"])
+        self.assertEqual(summary["current_rows"], "3")
+        self.assertEqual(summary["reference_rows"], "2")
+
     def test_gpu_profile_audit_summary_records_top_kernel_timing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

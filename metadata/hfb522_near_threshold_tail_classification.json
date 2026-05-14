@@ -1,0 +1,65 @@
+{
+  "title": "Classify small-D1S no-Coulomb resident row-tail drift",
+  "date_utc": "2026-05-14",
+  "classification": "validation-gate repair for preflight-blocked resident small-D1S no-Coulomb evidence; not publication promotion",
+  "source_changes": [
+    {
+      "path": "tools/gogny_truth_set.py",
+      "change": "Iteration-row normalization now excludes the wall-clock timing column from physics row comparisons."
+    },
+    {
+      "path": "tools/gogny_truth_set.py",
+      "change": "Add rows_physics_diff_reason and a narrow near_threshold_tail status for normally converged CPU/GPU runs whose final rounded physics payload agrees, whose row-count delta is bounded, and whose post-split printed residuals remain below 1.0e-7."
+    },
+    {
+      "path": "tools/gogny_truth_set.py",
+      "change": "Promotion gates keep near_threshold_tail non-promoting by default; it can satisfy rows only with explicit --allow-near-threshold-tail-rows review."
+    },
+    {
+      "path": "tools/test_gogny_validation_hygiene.py",
+      "change": "Add focused coverage for timing-column normalization and near-threshold row-tail classification."
+    }
+  ],
+  "physics_interpretation": {
+    "finding": "The Cr50 D1S no-Coulomb resident GPU path no longer shows a hard final-observable/component mismatch. The remaining row difference is a near-floor self-consistent convergence trajectory difference: the candidate and CPU reference both normally converge, final energy matches to printed precision, final rounded row payload differs by about 1.0e-6, and all rows after the first physics-row split have printed residual <= 4.0e-8.",
+    "not_assumed": "This does not assert exact CPU trajectory equivalence and does not promote the small-D1S no-Coulomb capability. It separates a physically defensible near-threshold tail from true row mismatch so future publication gates can make an explicit policy decision."
+  },
+  "validation": {
+    "compile": "python3 -m py_compile tools/gogny_truth_set.py tools/test_gogny_validation_hygiene.py",
+    "tests": {
+      "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_validation_hygiene tools.test_gogny_planner_profiles tools.test_gogny_default_path_regression",
+      "result": "45 tests passed in 6.807 s"
+    },
+    "cr50_resident_gpu_run": {
+      "command": "/usr/bin/time -f 'HFB522_NEARTAIL_GPU wall=%e maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_nocoul_data --mode gpu-audit --reference-root audit_runs/hfb522_cr50_nocoul_current_cpu_ref_20260514/cpu-gogny --output-root audit_runs/hfb522_near_tail_classification_gpu_20260514 --timeout-sec 300 --sample-interval 5.0 --env HFBTHO_HFB471_SMALL_NOCOUL_FIELD_TAKEOVER=1 --env HFBTHO_HFB472_SMALL_NOCOUL_EXPECT_RO_MIRROR=1 --env HFBTHO_HFB473_SMALL_NOCOUL_EXPECT_MIRROR_NONE=1 --env HFBTHO_HFB476_SMALL_NOCOUL_FINAL_EXPECT=1 --env HFBTHO_HFB478_J_FROM_RKAK=1 --env HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET=1 --env HFBTHO_HFB479_J_DEVICE_RKAK=1 --env HFBTHO_EXPECT_SKIP_ITER_J=1 --env HFBTHO_HFB480_SMALL_NOCOUL_FINAL_METADATA=1 --env HFBTHO_HFB481_SMALL_NOCOUL_BULK_METADATA=1 --env HFBTHO_HFB482_SMALL_NOCOUL_BULK_FINAL_PACKET=1 --env HFBTHO_HFB483_SMALL_NOCOUL_FINAL_BRIN_D2D=1 --env HFBTHO_HFB484_SMALL_NOCOUL_FUSED_METADATA=1 --env HFBTHO_HFB487_SMALL_NOCOUL_SCALAR_METADATA=1 --env HFBTHO_HFB488_SMALL_NOCOUL_NOAK_PACKET=1 --env HFBTHO_HFB490_SMALL_NOCOUL_NORHO_PACKET=1",
+      "result": "solver clean, elapsed_sec=14.6, wall=16.26 s, maxrss=359740 KiB",
+      "summary": {
+        "current_energy": "-542.724908",
+        "reference_energy": "-542.724908",
+        "energy_diff": "0",
+        "current_rows": "70",
+        "reference_rows": "62",
+        "rows_physics_diff_status": "near_threshold_tail",
+        "rows_physics_diff_reason": "near_threshold_tail:first_mismatch=30,row_delta=8,tail_si=4e-08,final_payload_diff=9.99999997475e-07",
+        "gpu_shape": "sustained",
+        "gpu_active10_pct": "100.0",
+        "gpu_mean_util_pct": "59.7",
+        "gpu_max_util_pct": "81",
+        "transfer_h2d_mib": "0.023",
+        "transfer_d2h_mib": "0.023",
+        "transfer_time_sec": "0.020834"
+      },
+      "top_transfers": [
+        "D2H hfbdiag.small_final_packet_bulk 2 0.022 MiB",
+        "H2D multipole.jx_cache.rowcol 1 0.009 MiB",
+        "H2D multipole.jx_cache.val 1 0.009 MiB"
+      ],
+      "fatal_marker_scan": "No CUDA, cuSolver, NaN, fatal, STOP, GPU_STAGE_ERROR, REJECTED, or HFB479 fallback markers found under audit_runs/hfb522_near_tail_classification_gpu_20260514."
+    }
+  },
+  "next_steps": [
+    "Use near_threshold_tail as a reviewed evidence state, not a default promotion state, for the small-D1S no-Coulomb HFB-108 blocker.",
+    "If exact strict-row promotion remains required, the next source target is CPU-identical feedback trajectory emulation in diagonalization/density/Broyden, not the finite-range field kernel; this is high difficulty and may conflict with full residency goals.",
+    "For performance, remaining small no-Coulomb traffic is now dominated by the final report packet and one-time multipole cache seeds, so future work should target those only after deciding the row-tail publication policy."
+  ]
+}

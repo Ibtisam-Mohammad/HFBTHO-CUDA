@@ -235,6 +235,7 @@ SUMMARY_FIELDS = (
     "current_rows",
     "reference_rows",
     "rows_physics_diff_status",
+    "rows_physics_diff_reason",
     "gpu_samples",
     "gpu_active_pct",
     "gpu_active10_pct",
@@ -258,6 +259,11 @@ SUMMARY_FIELDS = (
     "top_gpu_profile_3",
     "run_dir",
 )
+
+NEAR_THRESHOLD_ROW_STATUS = "near_threshold_tail"
+NEAR_THRESHOLD_ROW_SI_MAX = 1.0e-7
+NEAR_THRESHOLD_ROW_PAYLOAD_TOL = 5.0e-6
+NEAR_THRESHOLD_ROW_DELTA_MAX = 25
 
 
 def utc_now() -> str:
@@ -1231,16 +1237,117 @@ def count_iteration_rows(output: Path) -> int:
     return sum(1 for line in output.read_text(errors="replace").splitlines() if pattern.search(line))
 
 
-def normalized_iteration_rows(output: Path) -> list[str]:
+def raw_iteration_rows(output: Path) -> list[str]:
     if not output.exists():
         return []
-    rows = []
+    rows: list[str] = []
     pattern = re.compile(r"^\s*\d+[A-Z]")
     for line in output.read_text(errors="replace").splitlines():
         if pattern.search(line):
-            parts = line.rstrip().split()
-            rows.append(" ".join(parts[:-2] if len(parts) > 2 else parts))
+            rows.append(line.rstrip())
     return rows
+
+
+def normalized_iteration_row(row: str) -> str:
+    parts = row.rstrip().split()
+    if len(parts) > 4:
+        # HFBTHO iteration rows carry a wall-clock/timing column after the
+        # residual. It is useful telemetry, not a physics trajectory value.
+        parts = parts[:2] + parts[3:]
+    return " ".join(parts[:-2] if len(parts) > 2 else parts)
+
+
+def normalized_iteration_rows(output: Path) -> list[str]:
+    return [normalized_iteration_row(row) for row in raw_iteration_rows(output)]
+
+
+def iteration_row_values(row: str) -> list[float]:
+    values: list[float] = []
+    for token in row.split()[1:]:
+        if token == "|":
+            continue
+        try:
+            values.append(float(token.replace("D", "E").replace("d", "e")))
+        except ValueError:
+            continue
+    return values
+
+
+def iteration_row_residual(row: str) -> float | None:
+    values = iteration_row_values(row)
+    return abs(values[0]) if values else None
+
+
+def iteration_row_payload_values(row: str) -> list[float]:
+    values = iteration_row_values(row)
+    if len(values) <= 2:
+        return []
+    # Drop residual, timing, and the historical trailing row telemetry columns;
+    # keep the physics payload, including rounded energy, particle number,
+    # shape, gaps, and chemical potentials.
+    return values[2:-2] if len(values) > 4 else values[2:]
+
+
+def max_abs_pair_diff(lhs: list[float], rhs: list[float]) -> float | None:
+    if len(lhs) != len(rhs):
+        return None
+    return max((abs(left - right) for left, right in zip(lhs, rhs)), default=0.0)
+
+
+def classify_iteration_row_status(current_rows: list[str], reference_rows: list[str]) -> tuple[str, str]:
+    current_norm = [normalized_iteration_row(row) for row in current_rows]
+    reference_norm = [normalized_iteration_row(row) for row in reference_rows]
+    if current_norm == reference_norm:
+        return "0", f"exact_rows={len(current_norm)}"
+    near_status, near_reason = classify_near_threshold_tail(current_rows, reference_rows, current_norm, reference_norm)
+    if near_status:
+        return near_status, near_reason
+    return "1", f"rows_mismatch:current={len(current_norm)},reference={len(reference_norm)}"
+
+
+def classify_near_threshold_tail(
+    current_rows: list[str],
+    reference_rows: list[str],
+    current_norm: list[str],
+    reference_norm: list[str],
+) -> tuple[str, str]:
+    if not current_rows or not reference_rows:
+        return "", "missing_iteration_rows"
+    row_delta = abs(len(current_rows) - len(reference_rows))
+    if row_delta > NEAR_THRESHOLD_ROW_DELTA_MAX:
+        return "", f"row_delta={row_delta}>{NEAR_THRESHOLD_ROW_DELTA_MAX}"
+    current_final_label = current_rows[-1].split()[0] if current_rows[-1].split() else ""
+    reference_final_label = reference_rows[-1].split()[0] if reference_rows[-1].split() else ""
+    if not (current_final_label.endswith("N") and reference_final_label.endswith("N")):
+        return "", "final_rows_not_normal_convergence"
+    current_payload = iteration_row_payload_values(current_rows[-1])
+    reference_payload = iteration_row_payload_values(reference_rows[-1])
+    final_payload_diff = max_abs_pair_diff(current_payload, reference_payload)
+    if final_payload_diff is None:
+        return "", "final_payload_shape_mismatch"
+    if final_payload_diff > NEAR_THRESHOLD_ROW_PAYLOAD_TOL:
+        return "", f"final_payload_diff={final_payload_diff:.12g}>{NEAR_THRESHOLD_ROW_PAYLOAD_TOL:g}"
+
+    first_mismatch = next(
+        (
+            index
+            for index, (current_row, reference_row) in enumerate(zip(current_norm, reference_norm))
+            if current_row != reference_row
+        ),
+        min(len(current_norm), len(reference_norm)),
+    )
+    tail_rows = current_rows[first_mismatch:] + reference_rows[first_mismatch:]
+    residuals = [value for value in (iteration_row_residual(row) for row in tail_rows) if value is not None]
+    max_si = max(residuals, default=float("inf"))
+    if max_si > NEAR_THRESHOLD_ROW_SI_MAX:
+        return "", f"tail_si={max_si:.12g}>{NEAR_THRESHOLD_ROW_SI_MAX:g}"
+    return (
+        NEAR_THRESHOLD_ROW_STATUS,
+        (
+            f"near_threshold_tail:first_mismatch={first_mismatch},row_delta={row_delta},"
+            f"tail_si={max_si:.12g},final_payload_diff={final_payload_diff:.12g}"
+        ),
+    )
 
 
 FATAL_GPU_MARKERS: tuple[re.Pattern[str], ...] = (
@@ -1314,6 +1421,7 @@ def compare_reference_with_policy(
             "current_rows": str(current_rows),
             "reference_rows": "0",
             "rows_physics_diff_status": "no_reference",
+            "rows_physics_diff_reason": "missing_reference_output",
         }
 
     reference_energy = parse_energy(reference_output)
@@ -1322,11 +1430,14 @@ def compare_reference_with_policy(
     except ValueError:
         energy_diff = "nan"
 
-    current_norm = normalized_iteration_rows(run_output)
-    reference_norm = normalized_iteration_rows(reference_output)
-    rows_status = "0" if current_norm == reference_norm else "1"
+    current_raw = raw_iteration_rows(run_output)
+    reference_raw = raw_iteration_rows(reference_output)
+    current_norm = [normalized_iteration_row(row) for row in current_raw]
+    reference_norm = [normalized_iteration_row(row) for row in reference_raw]
+    rows_status, rows_reason = classify_iteration_row_status(current_raw, reference_raw)
     if not compare_rows:
         rows_status = "skip_policy"
+        rows_reason = "row_compare_disabled_by_policy"
     (run_dir / "current_rows_physics.txt").write_text("\n".join(current_norm) + ("\n" if current_norm else ""))
     (run_dir / "reference_rows_physics.txt").write_text("\n".join(reference_norm) + ("\n" if reference_norm else ""))
 
@@ -1337,6 +1448,7 @@ def compare_reference_with_policy(
         "current_rows": str(current_rows),
         "reference_rows": str(count_iteration_rows(reference_output)),
         "rows_physics_diff_status": rows_status,
+        "rows_physics_diff_reason": rows_reason,
     }
 
 
@@ -2024,7 +2136,7 @@ def command_summarize(args: argparse.Namespace) -> int:
         print("No rows.")
         return 0
     print(
-        "case\tmode\tstatus\telapsed_sec\tenergy_diff\trows\tgpu_shape\tactive10\tmax_mem\tH2D\tD2H\ttop_transfer\ttop_gpu_profile"
+        "case\tmode\tstatus\telapsed_sec\tenergy_diff\trows\trow_status\tgpu_shape\tactive10\tmax_mem\tH2D\tD2H\ttop_transfer\ttop_gpu_profile"
     )
     for row in rows:
         rows_text = f"{row.get('current_rows', '')}/{row.get('reference_rows', '')}"
@@ -2037,6 +2149,7 @@ def command_summarize(args: argparse.Namespace) -> int:
                     row.get("elapsed_sec", ""),
                     row.get("energy_diff", ""),
                     rows_text,
+                    row.get("rows_physics_diff_status", ""),
                     row.get("gpu_shape", ""),
                     row.get("gpu_active10_pct", ""),
                     row.get("gpu_max_mem_mib", ""),
@@ -2253,12 +2366,17 @@ def direct_output_rows_status(lhs: Path | None, rhs: Path | None) -> tuple[str, 
         if rhs is None:
             missing.append("candidate_output")
         return "missing", "missing_" + "_".join(missing)
-    lhs_rows = normalized_iteration_rows(lhs)
-    rhs_rows = normalized_iteration_rows(rhs)
+    lhs_raw = raw_iteration_rows(lhs)
+    rhs_raw = raw_iteration_rows(rhs)
+    lhs_rows = [normalized_iteration_row(row) for row in lhs_raw]
+    rhs_rows = [normalized_iteration_row(row) for row in rhs_raw]
     if not lhs_rows or not rhs_rows:
         return "missing", f"missing_iteration_rows:baseline={len(lhs_rows)},candidate={len(rhs_rows)}"
-    if lhs_rows == rhs_rows:
+    status, reason = classify_iteration_row_status(rhs_raw, lhs_raw)
+    if status == "0":
         return "0", f"direct_rows={len(lhs_rows)}"
+    if status == NEAR_THRESHOLD_ROW_STATUS:
+        return status, "direct_" + reason
     return "1", f"direct_rows_mismatch:baseline={len(lhs_rows)},candidate={len(rhs_rows)}"
 
 
@@ -2447,13 +2565,24 @@ def command_promotion_gate(args: argparse.Namespace) -> int:
         if baseline_is_reference:
             base_row_status = "baseline_reference"
             cand_row_status = "direct:" + ",".join(status for status, _ in direct_row_checks)
-            rows_ok = all(status == "0" for status, _ in direct_row_checks)
+            allow_near_threshold_tail = bool(getattr(args, "allow_near_threshold_tail_rows", False))
+            rows_ok = all(
+                status == "0" or (allow_near_threshold_tail and status == NEAR_THRESHOLD_ROW_STATUS)
+                for status, _ in direct_row_checks
+            )
         else:
             base_row_status = base_row_summary_status
             cand_row_status = ",".join(cand_row_summary_statuses)
-            base_rows_ok = base_row_status == "0" or (args.allow_skip_rows and base_row_status == "skip_policy")
+            allow_near_threshold_tail = bool(getattr(args, "allow_near_threshold_tail_rows", False))
+            base_rows_ok = (
+                base_row_status == "0"
+                or (args.allow_skip_rows and base_row_status == "skip_policy")
+                or (allow_near_threshold_tail and base_row_status == NEAR_THRESHOLD_ROW_STATUS)
+            )
             cand_rows_ok = all(
-                status == "0" or (args.allow_skip_rows and status == "skip_policy")
+                status == "0"
+                or (args.allow_skip_rows and status == "skip_policy")
+                or (allow_near_threshold_tail and status == NEAR_THRESHOLD_ROW_STATUS)
                 for status in cand_row_summary_statuses
             )
             rows_ok = base_rows_ok and cand_rows_ok
@@ -2903,6 +3032,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--allow-skip-rows",
         action="store_true",
         help="Allow candidate rows_physics_diff_status=skip_policy to satisfy the physics gate.",
+    )
+    promotion_parser.add_argument(
+        "--allow-near-threshold-tail-rows",
+        action="store_true",
+        help=(
+            "Allow rows_physics_diff_status=near_threshold_tail to satisfy the physics gate. "
+            "This is for reviewed GPU convergence-tail equivalence only; it does not allow skip_policy rows."
+        ),
     )
     promotion_parser.add_argument(
         "--baseline-is-reference",
