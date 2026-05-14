@@ -4104,7 +4104,7 @@ Contains
 	            hfb476_small_nocoul_final_expect_is_enabled()) .Or. &
 	            ((icou == -4) .And. coulomb_gaussian .And. &
 	            hfb336_coulgauss_icoum4_resident_is_enabled()) .Or. &
-	            small_final_icou2_device_chain) .And. &
+	            small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain) .And. &
 	            hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 	            hfb480_small_nocoul_final_metadata_is_enabled() .And. &
 	            (.Not. canonical_wavefunctions)
@@ -4608,7 +4608,7 @@ Contains
 		                  hfb476_small_nocoul_final_expect_is_enabled()) .Or. &
 		                  ((icou == -4) .And. coulomb_gaussian .And. &
 		                  hfb336_coulgauss_icoum4_resident_is_enabled()) .Or. &
-		                  small_final_icou2_device_chain) .And. &
+		                  small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain) .And. &
 		                  hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 		                  hfb480_small_nocoul_final_metadata_is_enabled() .And. &
 		                  (.Not. canonical_wavefunctions)
@@ -6104,7 +6104,7 @@ Contains
 		               hfb476_small_nocoul_final_expect_is_enabled()) .Or. &
 		               ((icou == -4) .And. coulomb_gaussian .And. &
 		               hfb336_coulgauss_icoum4_resident_is_enabled()) .Or. &
-		               small_final_icou2_device_chain) .And. &
+		               small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain) .And. &
 		               hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 		               hfb480_small_nocoul_final_metadata_is_enabled() .And. &
 		               (.Not. canonical_wavefunctions)

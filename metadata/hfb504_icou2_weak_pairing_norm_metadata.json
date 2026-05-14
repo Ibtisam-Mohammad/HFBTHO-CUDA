@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-504",
+  "created_utc": "2026-05-14T13:54:37Z",
+  "title": "Route weak-pairing icou=2 final canonical norm-improvement through scalar metadata",
+  "classification": "branch-limited final-reporting residency and transfer-floor removal",
+  "physics_basis": {
+    "problem": "After HFB-503, weak-pairing Ca48/Ni56 icou=2 still copied full QP columns during the final canonical inner=0 norm-improvement pass. That pass only needs QP occupations/eigenvalues and scalar reductions for lambda/norm improvement, not full U/V amplitudes or canonical density reconstruction.",
+    "method": "Allow small_final_canonical_metadata_only to accept the weak-pairing small_final_icou2_vanishing_device_chain in the same guarded final-canonical norm-improvement envelope already used by paired icou=2. The paired compact final packet remains guarded by Abs(ept)>=1e-4 and nd>=3, while weak-pairing final publication remains on vanishing packet mode 5.",
+    "safety": "No finite-range, Coulomb, density, Broyden, stop-policy, row-policy, canonical-energy formula, pairing formula, or final-density reconstruction was changed. The patch only changes the final canonical norm-improvement pass from full QP-column D2H to resident scalar metadata for weak-pairing icou=2."
+  },
+  "source_changes": [
+    "code/src/hfbtho_solver.f90 adds small_final_icou2_vanishing_device_chain to the small_final_canonical_metadata_only predicate in the preallocation, GPU diagonalization, and decode/reduction hfbdiag blocks.",
+    "The small_final_canonical_compact_ak_packet_chain predicate remains unchanged and still accepts only the paired small_final_icou2_device_chain, so weak-pairing cases cannot enter the paired compact packet path.",
+    "tools/test_gogny_solver_env_policy.py asserts that the vanishing icou=2 chain is admitted to final canonical scalar metadata."
+  ],
+  "validation": {
+    "policy_tests": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "79 tests OK"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "clean"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -f 'WALL_SECONDS=%e MAXRSS_KB=%M' make -C code/src gpu",
+      "wall_seconds": 76.41,
+      "maxrss_kb": 563044,
+      "result": "pass with known CUDA unused-variable warnings",
+      "executable_sha256": "60302790ee3e19fab7b2d40de4cdc056d13da35a8dc7bfb2ba02c09c43a5f0ba"
+    }
+  },
+  "runs": [
+    {
+      "case": "ca48_d1s_n08_icou_p2",
+      "profile": "stable-core",
+      "run_dir": "audit_runs/hfb504_ca48_icou2_norm_metadata_20260514/gpu-audit/ca48_d1s_n08_icou_p2",
+      "cpu_reference": "audit_runs/hfb297_ca48_icou_p2_cpu_20260507/cpu-gogny/ca48_d1s_n08_icou_p2",
+      "solver_seconds": 5.2,
+      "wall_seconds": 6.05,
+      "maxrss_kb": 355508,
+      "rows": "34/34",
+      "row_status": 0,
+      "final_energy_diff": 0.0,
+      "overall_max_abs_diff_vs_cpu": 4.434e-12,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 100.0,
+      "gpu_mean_util_pct": 63.4,
+      "gpu_max_util_pct": 80,
+      "gpu_memory_mib": "2512-2994",
+      "h2d_mib": 0.024,
+      "d2h_mib": 0.016,
+      "top_transfers": [
+        "D2H:hfbdiag.small_final_packet_bulk:0.015 MiB/2x",
+        "D2H:expect.coulomb.reductions:0.001 MiB/34x",
+        "D2H:hfbdiag.alast_last_bound_metadata:0.001 MiB/72x"
+      ]
+    },
+    {
+      "case": "ni56_d1s_n08_icou_p2",
+      "profile": "stable-core",
+      "run_dir": "audit_runs/hfb504_ni56_icou2_norm_metadata_20260514/gpu-audit/ni56_d1s_n08_icou_p2",
+      "cpu_reference": "audit_runs/hfb303_ni56_icou2_cpu_repeat2_20260507/repeat_01/cpu-gogny/ni56_d1s_n08_icou_p2",
+      "solver_seconds": 4.9,
+      "wall_seconds": 8.99,
+      "maxrss_kb": 357412,
+      "rows": "29/29",
+      "row_status": 0,
+      "final_energy_diff": 0.0,
+      "overall_max_abs_diff_vs_cpu": 3.183e-12,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 100.0,
+      "gpu_mean_util_pct": 56.8,
+      "gpu_max_util_pct": 80,
+      "gpu_memory_mib": "2495-2889",
+      "h2d_mib": 0.024,
+      "d2h_mib": 0.016,
+      "top_transfers": [
+        "D2H:hfbdiag.small_final_packet_bulk:0.015 MiB/2x",
+        "D2H:expect.coulomb.reductions:0.001 MiB/29x",
+        "D2H:hfbdiag.alast_last_bound_metadata:0.001 MiB/75x"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "profile": "stable-core",
+      "run_dir": "audit_runs/hfb504_cr50_paired_regression_20260514/gpu-audit/cr50_d1s_n08_icou_p2",
+      "cpu_reference": "audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny/cr50_d1s_n08_icou_p2",
+      "solver_seconds": 6.1,
+      "wall_seconds": 8.65,
+      "maxrss_kb": 357784,
+      "rows": "26/26",
+      "row_status": 0,
+      "final_energy_diff": 0.0,
+      "overall_max_abs_diff_vs_cpu": 1.710e-10,
+      "gpu_shape": "bursty",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 66.7,
+      "gpu_mean_util_pct": 54.5,
+      "gpu_max_util_pct": 82,
+      "gpu_memory_mib": "2598-2956",
+      "h2d_mib": 0.024,
+      "d2h_mib": 0.023,
+      "top_transfers": [
+        "D2H:hfbdiag.small_final_packet_bulk:0.022 MiB/2x",
+        "D2H:hfbdiag.qp_vu_eval:0.000 MiB/8x"
+      ]
+    }
+  ],
+  "comparison_to_hfb503": {
+    "ca48_d2h_mib": "0.095 -> 0.016",
+    "ni56_d2h_mib": "0.095 -> 0.016",
+    "ca48_qp_vu_eval": "0.079 MiB/34x -> absent from transfer_summary.tsv",
+    "ni56_qp_vu_eval": "0.079 MiB/34x -> absent from transfer_summary.tsv",
+    "cr50_d2h_mib": "0.023 -> 0.023 regression-clean"
+  },
+  "remaining_blocker": "For the promoted small icou=2 cases, the weak-pairing final QP-column transfer floor has been removed. Remaining D2H is final packet/reporting, tiny Coulomb reductions, and last-bound metadata. Broader all-Gogny residency remains blocked by small no-Coulomb fixed-point row tails, negative Coulomb-Gaussian icou=-4 strict rows, non-D1S force-family ownership, finite-temperature first-class state, blocking, constraints, projection, READ/WEL, and restart paths.",
+  "promotion_impact": "This is real branch-limited residency progress for the already promoted positive-Coulomb icou=2 capability. It materially lowers weak-pairing final-reporting D2H while preserving strict rows and final observables. It is not HFB-108 all-Gogny completion and not an icou=-4 strict-row repair."
+}

@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-503",
-  "updated_utc": "2026-05-14T13:47:27Z",
+  "latest_issue": "HFB-504",
+  "updated_utc": "2026-05-14T13:54:37Z",
+  "latest_hfb504_evidence": {
+    "metadata": "metadata/hfb504_icou2_weak_pairing_norm_metadata.json",
+    "classification": "HFB-504 routes weak-pairing positive-Coulomb icou=2 final canonical norm-improvement through resident scalar metadata instead of full QP-column D2H.",
+    "summary": "HFB-504 changes code/src/hfbtho_solver.f90 so small_final_canonical_metadata_only admits small_final_icou2_vanishing_device_chain in the preallocation, GPU diagonalization, and decode/reduction hfbdiag blocks. The paired compact final packet remains guarded by Abs(ept)>=1e-4 and nd>=3; weak-pairing final publication remains on vanishing packet mode 5. No finite-range, Coulomb, density, Broyden, stop-policy, row-policy, canonical-energy formula, pairing formula, or final-density reconstruction is changed. Policy tests pass (79 tests), git diff checks are clean, and GPU rebuild passes in 76.41 s wall with known CUDA unused-variable warnings. Ca48 D1S icou=2 is strict-row clean at 34/34, final-observable clean to 4.434e-12, sustained, 5.2 s solver, 6.05 s wall, H2D/D2H 0.024/0.016 MiB, and hfbdiag.qp_vu_eval is absent from transfer_summary.tsv. Ni56 D1S icou=2 is strict-row clean at 29/29, final-observable clean to 3.183e-12, sustained, 4.9 s solver, 8.99 s wall, H2D/D2H 0.024/0.016 MiB, and hfbdiag.qp_vu_eval is absent from transfer_summary.tsv. Cr50 D1S icou=2 paired regression remains strict-row clean at 26/26, final-observable clean to 1.710e-10, 6.1 s solver, 8.65 s wall, H2D/D2H 0.024/0.023 MiB. Compared with HFB-503, weak-pairing Ca48/Ni56 D2H drops from 0.095 MiB to 0.016 MiB and the remaining final inner=0 QP-column sync floor is removed. This is real branch-limited icou=2 residency progress, not HFB-108 all-Gogny completion and not an icou=-4 strict-row repair."
+  },
   "latest_hfb503_evidence": {
     "metadata": "metadata/hfb503_icou2_weak_pairing_tinyblock_packet.json",
     "classification": "HFB-503 extends the weak-pairing positive-Coulomb icou=2 vanishing canonical packet to tiny final blocks with nd=1 or nd=2.",

@@ -394,6 +394,7 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("(nd > 0) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &", hfbdiag)
         self.assertNotIn("(nd >= 3) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &\n\t\t\t                  small_final_icou2_vanishing_device_chain", hfbdiag)
         self.assertIn("small_final_icou2_vanishing_device_chain .And. &", hfbdiag)
+        self.assertIn("small_final_icou2_device_chain .Or. small_final_icou2_vanishing_device_chain) .And. &", hfbdiag)
         self.assertIn("small_final_canonical_vanishing_packet_chain) .And. &", hfbdiag)
         self.assertIn("(.Not. small_final_canonical_vanishing_packet_chain) .And. &", hfbdiag)
         self.assertIn("If(nd > 0) Then\n\t                If(small_final_canonical_vanishing_packet_chain) Then", hfbdiag)
