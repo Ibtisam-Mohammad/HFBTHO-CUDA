@@ -216,6 +216,10 @@ Module HFBTHO_solver
   Logical, Save :: hfb389_cpu_residual_producer_enabled = .False.
   Integer(ipr), Save :: hfb389_cpu_residual_producer_start = 37
   Integer(ipr), Save :: hfb389_cpu_residual_producer_end = 38
+  Logical, Save :: hfb491_broyden_stage_trace_initialized = .False.
+  Logical, Save :: hfb491_broyden_stage_trace_enabled = .False.
+  Integer(ipr), Save :: hfb491_broyden_stage_trace_start = 37
+  Integer(ipr), Save :: hfb491_broyden_stage_trace_end = 38
 
 Contains
   !=======================================================================
@@ -15137,6 +15141,17 @@ Contains
             'device_after_local_pack', hfb349_broyden_size, gpu_state_brin_is_ready(), &
             gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
             brin_h2d_after_cpu_mix)
+       If(hfb491_broyden_stage_trace_active(iiter)) Then
+          If(neck_constraints) Then
+             Call hfb491_broyden_stage_trace_device(iiter, 'device_after_local_pack', &
+                  nhhdim4+lambdaMax+2, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                  brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+          Else
+             Call hfb491_broyden_stage_trace_device(iiter, 'device_after_local_pack', &
+                  nhhdim4+lambdaMax, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                  brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+          End If
+       End If
 
        If(block_residual_handoff_trace_active) Then
           If(Allocated(block_trace_device_brout_local)) Deallocate(block_trace_device_brout_local)
@@ -15357,6 +15372,17 @@ Contains
          'host_after_local_pack', hfb349_broyden_size, brout(1:hfb349_broyden_size), brin(1:hfb349_broyden_size), &
          .True., gogny_fields_device_authoritative, gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, &
          brin_h2d_after_cpu_mix)
+    If(hfb491_broyden_stage_trace_active(iiter)) Then
+       If(neck_constraints) Then
+          Call hfb491_broyden_stage_trace_host(iiter, 'host_after_local_pack', &
+               nhhdim4+lambdaMax+2, brout, brin, gogny_fields_device_authoritative, &
+               gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+       Else
+          Call hfb491_broyden_stage_trace_host(iiter, 'host_after_local_pack', &
+               nhhdim4+lambdaMax, brout, brin, gogny_fields_device_authoritative, &
+               gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+       End If
+    End If
 #if(USE_GPU==1)
 7778 continue
     If(finite_range .And. ((.Not. wel_file_read_attempted) .Or. read_wel_full_device_loop_active) .And. &
@@ -15545,6 +15571,22 @@ Contains
                      hfb349_broyden_size, brout(1:hfb349_broyden_size), brin(1:hfb349_broyden_size), &
                      .True., gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
                      brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+             End If
+          End If
+          If(hfb491_broyden_stage_trace_active(iiter)) Then
+             If(neck_constraints) Then
+                read_wel_broyden_size = nhhdim4+lambdaMax+2
+             Else
+                read_wel_broyden_size = nhhdim4+lambdaMax
+             End If
+             If(gogny_fields_device_authoritative .And. (.Not. used_cpu_pack_fallback)) Then
+                Call hfb491_broyden_stage_trace_device(iiter, 'device_after_gogny_pre_constraints', &
+                     read_wel_broyden_size, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                     brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+             Else
+                Call hfb491_broyden_stage_trace_host(iiter, 'host_after_gogny_pre_constraints', &
+                     read_wel_broyden_size, brout, brin, gogny_fields_device_authoritative, &
+                     gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
              End If
           End If
           Call system_clock(t2,countrate,countmax)
@@ -16132,6 +16174,17 @@ Contains
                      brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, .True.)
              End Block
           End If
+          If(hfb491_broyden_stage_trace_active(iiter)) Then
+             If(neck_constraints) Then
+                Call hfb491_broyden_stage_trace_device(iiter, 'device_pre_broyden', &
+                     nhhdim4+lambdaMax+2, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                     brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+             Else
+                Call hfb491_broyden_stage_trace_device(iiter, 'device_pre_broyden', &
+                     nhhdim4+lambdaMax, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
+                     brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+             End If
+          End If
           do_gogny_broyden_shadow = gogny_broyden_shadow_is_enabled()
           If(do_gogny_broyden_shadow) Then
              Block
@@ -16286,6 +16339,9 @@ Contains
              If(neck_constraints) Then
                 Call hfb389_broyden_residual_producer_host_report(iiter, 'host_pre_broyden', &
                      nhhdim4+lambdaMax+2, brout, brin)
+                Call hfb491_broyden_stage_trace_host(iiter, 'host_pre_broyden', &
+                     nhhdim4+lambdaMax+2, brout, brin, gogny_fields_device_authoritative, &
+                     gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
                 Call hfb395_active_feedback_snapshot_host(iiter, 'host_pre_broyden', nhhdim4+lambdaMax+2, &
                      brout, brin, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
                      brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, .False.)
@@ -16293,6 +16349,9 @@ Contains
              Else
                 Call hfb389_broyden_residual_producer_host_report(iiter, 'host_pre_broyden', &
                      nhhdim4+lambdaMax, brout, brin)
+                Call hfb491_broyden_stage_trace_host(iiter, 'host_pre_broyden', &
+                     nhhdim4+lambdaMax, brout, brin, gogny_fields_device_authoritative, &
+                     gpu_state_brin_is_ready(), brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
                 Call hfb395_active_feedback_snapshot_host(iiter, 'host_pre_broyden', nhhdim4+lambdaMax, &
                      brout, brin, gogny_fields_device_authoritative, gpu_state_brin_is_ready(), &
                      brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, .False.)
@@ -19615,6 +19674,160 @@ Contains
 		       End Do
 		    End Do
 		  End Subroutine hfb389_broyden_residual_producer_stats_report
+		  !=======================================================================
+		  !> Default-off HFB-491 Broyden residual stage trace.
+		  !>
+		  !> This reuses the compact HFB-389 brout/brin/residual fingerprints at
+		  !> multiple producer stages so the icou=-4 row-tail split can be assigned
+		  !> to local pack, Gogny increment, or final pre-Broyden seed ownership.
+		  !=======================================================================
+		  Subroutine hfb491_broyden_stage_trace_init()
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr) :: env_status, env_length
+		    Character(Len=32) :: env_value
+
+		    If(hfb491_broyden_stage_trace_initialized) Return
+
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB491_BROYDEN_STAGE_TRACE', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) Then
+		       env_value = Adjustl(env_value)
+		       hfb491_broyden_stage_trace_enabled = env_value(1:1) == '1' .Or. env_value(1:1) == 'T' .Or. &
+		            env_value(1:1) == 't' .Or. env_value(1:1) == 'Y' .Or. env_value(1:1) == 'y'
+		    End If
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB491_BROYDEN_STAGE_TRACE_START', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) &
+		         Read(env_value(1:env_length), *, Err=94910) hfb491_broyden_stage_trace_start
+94910		    Continue
+		    env_value = ''
+		    Call Get_Environment_Variable('HFBTHO_HFB491_BROYDEN_STAGE_TRACE_END', Value=env_value, &
+		         Length=env_length, Status=env_status)
+		    If(env_status == 0 .And. env_length > 0) &
+		         Read(env_value(1:env_length), *, Err=94911) hfb491_broyden_stage_trace_end
+94911		    Continue
+		    If(hfb491_broyden_stage_trace_end < hfb491_broyden_stage_trace_start) &
+		         hfb491_broyden_stage_trace_end = hfb491_broyden_stage_trace_start
+		    hfb491_broyden_stage_trace_initialized = .True.
+		  End Subroutine hfb491_broyden_stage_trace_init
+		  !=======================================================================
+		  Logical Function hfb491_broyden_stage_trace_active(iteration)
+		    Use HFBTHO_utilities, Only: ipr
+
+		    Integer(ipr), Intent(In) :: iteration
+
+		    Call hfb491_broyden_stage_trace_init()
+		    hfb491_broyden_stage_trace_active = hfb491_broyden_stage_trace_enabled .And. &
+		         iteration >= hfb491_broyden_stage_trace_start .And. &
+		         iteration <= hfb491_broyden_stage_trace_end
+		  End Function hfb491_broyden_stage_trace_active
+		  !=======================================================================
+		  Subroutine hfb491_broyden_stage_trace_host(iteration, stage, n, brout_vals, brin_vals, &
+		       fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+		    Use HFBTHO_utilities, Only: pr, ipr
+
+		    Integer(ipr), Intent(In) :: iteration, n
+		    Character(Len=*), Intent(In) :: stage
+		    Real(pr), Intent(In) :: brout_vals(:), brin_vals(:)
+		    Logical, Intent(In) :: fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+		    Integer(ipr) :: i, k, nlocal
+		    Real(pr) :: stats(21), vals(3), val_abs
+
+		    If(.Not. hfb491_broyden_stage_trace_active(iteration)) Return
+		    nlocal = Min(n, Size(brout_vals), Size(brin_vals))
+		    If(nlocal <= 0) Return
+
+		    stats(:) = 0.0_pr
+		    stats(4) = -1.0_pr
+		    stats(11) = -1.0_pr
+		    stats(18) = -1.0_pr
+		    stats(6) = brout_vals(1)
+		    stats(13) = brin_vals(1)
+		    stats(20) = brout_vals(1) - brin_vals(1)
+		    Do i=1,nlocal
+		       vals(1) = brout_vals(i)
+		       vals(2) = brin_vals(i)
+		       vals(3) = brout_vals(i) - brin_vals(i)
+		       Do k=1,3
+		          stats(7*(k-1)+1) = stats(7*(k-1)+1) + vals(k)
+		          stats(7*(k-1)+2) = stats(7*(k-1)+2) + vals(k) * vals(k)
+		          stats(7*(k-1)+3) = stats(7*(k-1)+3) + vals(k) * Real(i, Kind=pr)
+		          val_abs = Abs(vals(k))
+		          If(val_abs > stats(7*(k-1)+4)) Then
+		             stats(7*(k-1)+4) = val_abs
+		             stats(7*(k-1)+5) = vals(k)
+		             stats(7*(k-1)+7) = Real(i, Kind=pr)
+		          End If
+		       End Do
+		    End Do
+		    stats(2) = Sqrt(stats(2))
+		    stats(9) = Sqrt(stats(9))
+		    stats(16) = Sqrt(stats(16))
+
+		    Call hfb491_broyden_stage_trace_report(iteration, stage, 'cpu', nlocal, stats, &
+		         fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+		  End Subroutine hfb491_broyden_stage_trace_host
+		  !=======================================================================
+		  Subroutine hfb491_broyden_stage_trace_device(iteration, stage, n, fields_device, brin_ready, &
+		       brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+		    Use HFBTHO_utilities, Only: pr, ipr
+#if(USE_GPU==1)
+		    Use HFBTHO_GPU, Only : gpu_broyden_residual_triplet_stats_d2h
+		    Use HFBTHO, Only : Main_State
+		    Use Iso_C_Binding, Only : C_Int, C_Associated
+#endif
+
+		    Integer(ipr), Intent(In) :: iteration, n
+		    Character(Len=*), Intent(In) :: stage
+		    Logical, Intent(In) :: fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+#if(USE_GPU==1)
+		    Real(pr) :: stats(21)
+
+		    If(.Not. hfb491_broyden_stage_trace_active(iteration)) Return
+		    If(n <= 0) Return
+		    If((.Not. C_Associated(Main_State%d_brout)) .Or. (.Not. C_Associated(Main_State%d_brin))) Return
+		    stats(:) = 0.0_pr
+		    Call gpu_broyden_residual_triplet_stats_d2h(Int(n, C_Int), Main_State%d_brout, Main_State%d_brin, stats)
+		    Call hfb491_broyden_stage_trace_report(iteration, stage, 'gpu', n, stats, &
+		         fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+#endif
+		  End Subroutine hfb491_broyden_stage_trace_device
+		  !=======================================================================
+		  Subroutine hfb491_broyden_stage_trace_report(iteration, stage, source, n, stats, &
+		       fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+		    Use HFBTHO_utilities, Only: pr, ipr
+		    Use HFBTHO, Only: lout, lfile, si, siold, epsi, xmix, bbroyden
+
+		    Integer(ipr), Intent(In) :: iteration, n
+		    Character(Len=*), Intent(In) :: stage, source
+		    Real(pr), Intent(In) :: stats(:)
+		    Logical, Intent(In) :: fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+		    Character(Len=8), Dimension(3) :: labels
+		    Integer(ipr) :: iw, k, base
+
+		    If(.Not. hfb491_broyden_stage_trace_enabled) Return
+		    If(Size(stats) < 21) Return
+		    labels = (/ 'brout   ', 'brin    ', 'residual' /)
+		    Do k=1,3
+		       base = 7 * (k - 1)
+		       Do iw=lout,lfile
+		          Write(iw,'(a,1x,a,a,1x,a,a,1x,a,a,1x,2(a,i0,1x),6(a,es24.16,1x),a,i0,1x,4(a,l1,1x),4(a,es24.16,1x),2(a,a,1x))') &
+		               '[HFB491_BROYDEN_STAGE_TRACE]', 'stage=', Trim(stage), &
+		               'label=', Trim(labels(k)), 'source=', Trim(source), 'iter=', iteration, &
+		               'n=', n, 'sum=', stats(base+1), 'l2=', stats(base+2), &
+		               'wsum=', stats(base+3), 'max_abs=', stats(base+4), &
+		               'max_value=', stats(base+5), 'first_value=', stats(base+6), &
+		               'idx=', Int(stats(base+7), Kind=ipr), &
+		               'fields_device=', fields_device, 'brin_ready=', brin_ready, &
+		               'brout_d2h=', brout_d2h_for_cpu_mix, 'brin_h2d=', brin_h2d_after_cpu_mix, &
+		               'si=', si, 'siold=', siold, 'epsi=', epsi, 'xmix=', xmix, &
+		               'broyden_label=', bbroyden, 'trace_gate=', 'HFBTHO_HFB491_BROYDEN_STAGE_TRACE'
+		       End Do
+		    End Do
+		  End Subroutine hfb491_broyden_stage_trace_report
 		  !=======================================================================
 		  !> Default-off HFB-348 Broyden entry/history point trace.
   !>

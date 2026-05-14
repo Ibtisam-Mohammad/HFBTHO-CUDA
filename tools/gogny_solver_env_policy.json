@@ -305,6 +305,11 @@
       "note": "Default-off compact CPU/GPU Broyden residual-producer telemetry; records brout, brin, and residual fingerprints immediately before Broyden without broad vector transfers and is not promotion evidence."
     },
     {
+      "pattern": "^HFBTHO_HFB491_BROYDEN_STAGE_TRACE(_START|_END)?$",
+      "status": "audit-telemetry",
+      "note": "Default-off compact Broyden residual stage telemetry across local-pack, post-Gogny, and pre-Broyden ownership boundaries."
+    },
+    {
       "pattern": "^HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE(_START|_END|_EXTRA_IDX)?$",
       "status": "audit-telemetry",
       "note": "Default-off combined selected-lane and dynamic max-residual Broyden feedback snapshot for Gogny row-tail localization; not promotion evidence."

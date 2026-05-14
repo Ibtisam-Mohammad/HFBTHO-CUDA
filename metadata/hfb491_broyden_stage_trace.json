@@ -1,0 +1,93 @@
+{
+  "issue": "HFB-491",
+  "title": "Compact Broyden residual stage trace for Cr50 D1S icou=-4 source-authority blocker",
+  "date_utc": "2026-05-14T11:55:00Z",
+  "classification": "diagnostic-source-localization",
+  "promotion_status": "not-promotion-evidence",
+  "source_changes": {
+    "code/src/hfbtho_solver.f90": [
+      "Adds default-off HFBTHO_HFB491_BROYDEN_STAGE_TRACE with START/END iteration controls.",
+      "Emits compact brout/brin/residual fingerprints at local-pack, post-Gogny/pre-constraints, and pre-Broyden boundaries.",
+      "Uses the existing gpu_broyden_residual_triplet_stats_d2h compact resident reduction for device traces instead of full residual-vector D2H.",
+      "Adds the matching host local-pack trace so CPU/GPU stage comparisons use the same physics boundaries."
+    ],
+    "tools/gogny_solver_env_policy.json": [
+      "Registers HFB491 trace controls as audit-telemetry."
+    ],
+    "tools/test_gogny_solver_env_policy.py": [
+      "Adds coverage requiring the HFB491 trace to remain compact and boundary-focused."
+    ]
+  },
+  "validation": {
+    "build": "make -C code/src gpu passed with only known CUDA unused-variable warnings.",
+    "tests": [
+      "python3 tools/test_gogny_solver_env_policy.py",
+      "python3 tools/test_gogny_default_path_regression.py",
+      "python3 tools/test_gogny_validation_hygiene.py",
+      "python3 -m json.tool tools/gogny_solver_env_policy.json"
+    ],
+    "marker_scan": "No CUDA Error, CUSOLVER Error, FATAL, GPU_WARN, ERROR STOP, illegal, or STOP markers in the retained HFB491 CPU/GPU hfbtho.out logs."
+  },
+  "runs": {
+    "cpu_iter_1_38": {
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode cpu-gogny --output-root audit_runs/hfb491_cr50_icoum4_cpu_1_38_20260514 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE=1 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE_START=1 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE_END=38",
+      "solver_status": "ended_without_errors",
+      "solver_elapsed_sec": 4.6,
+      "wall_elapsed_sec": 4.83,
+      "rows": "45/no_reference",
+      "h2d_mib": 0.0,
+      "d2h_mib": 0.0,
+      "gpu_shape": "tiny_bursts",
+      "hfb491_records": 342,
+      "run_dir": "audit_runs/hfb491_cr50_icoum4_cpu_1_38_20260514/cpu-gogny/cr50_d1s_n08_icou_m4"
+    },
+    "gpu_iter_1_38": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb491-cr50-icoum4-stage-trace-1-38 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb491_cr50_icoum4_cpu_1_38_20260514/cpu-gogny --output-root audit_runs/hfb491_cr50_icoum4_gpu_1_38_20260514 --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE=1 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE_START=1 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE_END=38",
+      "solver_status": "ended_without_errors",
+      "solver_elapsed_sec": 10.7,
+      "wall_elapsed_sec": 12.83,
+      "rows": "42/45",
+      "row_status": 1,
+      "energy_diff": 0.0,
+      "overall_observable_max_abs_diff_vs_cpu": 1.0e-6,
+      "h2d_mib": 8.114,
+      "d2h_mib": 1.005,
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "hfb491_records": 342,
+      "top_gpu_profile": [
+        "hfb314_iter_total_wall",
+        "hfb314_hfbdiag_solve_device",
+        "hfb314_hfbdiag_driver_wall"
+      ],
+      "run_dir": "audit_runs/hfb491_cr50_icoum4_gpu_1_38_20260514/gpu-audit/cr50_d1s_n08_icou_m4"
+    },
+    "gpu_hfb342_negative": {
+      "command": "python3 tools/gpu_serial_run.py --name hfb491-cr50-icoum4-hfb342-detphase2 -- python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb491_cr50_icoum4_cpu_1_38_20260514/cpu-gogny --output-root audit_runs/hfb491_cr50_icoum4_gpu_hfb342_20260514 --env HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1 --env HFBTHO_HFB342_DETERMINISTIC_GOGNY_PHASE2=1 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE=1 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE_START=1 --env HFBTHO_HFB491_BROYDEN_STAGE_TRACE_END=38",
+      "solver_status": "ended_without_errors",
+      "solver_elapsed_sec": 22.1,
+      "wall_elapsed_sec": 23.57,
+      "rows": "56/45",
+      "row_status": 1,
+      "energy_diff": 1.0e-6,
+      "overall_observable_max_abs_diff_vs_cpu": 1.0e-6,
+      "h2d_mib": 8.114,
+      "d2h_mib": 0.966,
+      "gpu_shape": "sustained",
+      "interpretation": "HFB342 deterministic phase2 is not a repair; it remains row-rejected and is slower."
+    }
+  },
+  "stage_trace_interpretation": {
+    "local_pack": "CPU and GPU local-pack residual fingerprints remain close at the tracked near-floor iterations; this rejects local pack as the gross producer.",
+    "post_gogny": "The near-floor max residual lane and max magnitude diverge after the finite-range/Gogny update, but the all-iteration trace shows this is driven by an already-sensitive fixed-point feedback trajectory rather than a final reporting path.",
+    "broyden_entry": "post-Gogny and pre-Broyden fingerprints are identical within each run, so no extra corruption is introduced between post-Gogny and Broyden entry.",
+    "hfb342_negative": "Deterministic phase2 does not stabilize the row tail; do not promote or default-enable HFB342."
+  },
+  "selected_trace_facts": [
+    "The retained all-iteration CPU/GPU run emits 342 HFB491 records on each side: 38 iterations * 3 stages * 3 labels.",
+    "At iteration 38 pre-Broyden residual, CPU max_abs is 2.161e-09 at lane 1661 while the retained GPU run has 2.104e-09 at lane 1334; xmix remains 0.220 on both sides in that retained run.",
+    "At iteration 24 pre-Broyden residual, CPU and GPU still select lane 1 but differ at 2.8e-11 in max_abs, after which the near-floor tail becomes increasingly sensitive.",
+    "Repeated diagnostic windows produced different strict-row lengths while preserving clean final observables, confirming run-sensitive near-floor fixed-point behavior."
+  ],
+  "next_required_step": "Design a coherent device-owned deterministic fixed-point transaction for the near-floor Gogny path: brout, brin, residual, si/siold, xmix decision, Broyden history save/update, and HFBdiag feedback must advance from one source of truth. Do not repair by relaxing rows, substituting CPU residuals, default-enabling HFB342, or trimming final-report transfers."
+}

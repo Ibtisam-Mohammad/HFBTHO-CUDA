@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-490",
-  "updated_utc": "2026-05-14T11:40:00Z",
+  "latest_issue": "HFB-491",
+  "updated_utc": "2026-05-14T11:55:00Z",
+  "latest_hfb491_evidence": {
+    "metadata": "metadata/hfb491_broyden_stage_trace.json",
+    "classification": "HFB-491 adds compact CPU/GPU Broyden stage telemetry for the Cr50 D1S icou=-4 fixed-point/source-authority blocker.",
+    "summary": "HFB-491 adds default-off HFBTHO_HFB491_BROYDEN_STAGE_TRACE(_START|_END) in code/src/hfbtho_solver.f90 and registers it as audit telemetry. The trace emits compact brout, brin, and residual fingerprints at local-pack, post-Gogny/pre-constraints, and pre-Broyden boundaries; the GPU path reuses the existing resident gpu_broyden_residual_triplet_stats_d2h helper instead of full residual-vector D2H. Policy, default-path, validation-hygiene, JSON, git-diff, and GPU build validation pass with only known CUDA unused-variable warnings. The retained Cr50 D1S icou=-4 CPU all-iteration trace is solver-clean at 45 rows, 4.6 s solver, no GPU traffic, and 342 HFB491 records. The matching HFB-336 resident GPU trace is solver-clean, sustained, final-observable clean to overall max diff 1.0e-6, and low-transfer for this branch (H2D/D2H 8.114/1.005 MiB), but remains row-rejected at 42/45 with 342 HFB491 records. A negative HFB342 deterministic-phase2 retest is also solver-clean and final-observable clean to 1.0e-6 but remains row-rejected at 56/45 and slows to 22.1 s, so HFB342 is not a repair. The HFB491 interpretation is that local-pack fingerprints are close, post-Gogny and pre-Broyden are identical within a run, and the blocker is near-floor fixed-point feedback/source-authority across brout/brin/residual/si/xmix/Broyden history/HFBdiag feedback, not final reporting, local-pack gross corruption, or phase2 promotion. HFB-108 remains blocked."
+  },
   "latest_hfb490_evidence": {
     "metadata": "metadata/hfb490_small_nocoul_norho_packet.json",
     "classification": "HFB-490 removes host-rho publication from the guarded small-D1S no-Coulomb final packet after HFB-488/HFB-489.",

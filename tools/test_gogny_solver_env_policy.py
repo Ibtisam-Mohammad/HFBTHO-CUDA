@@ -318,6 +318,22 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE", policy)
         self.assertIn("1661", solver)
 
+    def test_hfb491_broyden_stage_trace_is_compact_audit_only(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB491_BROYDEN_STAGE_TRACE", solver)
+        self.assertIn("HFBTHO_HFB491_BROYDEN_STAGE_TRACE_START", solver)
+        self.assertIn("HFBTHO_HFB491_BROYDEN_STAGE_TRACE_END", solver)
+        self.assertIn("[HFB491_BROYDEN_STAGE_TRACE]", solver)
+        self.assertIn("device_after_local_pack", solver)
+        self.assertIn("host_after_local_pack", solver)
+        self.assertIn("device_after_gogny_pre_constraints", solver)
+        self.assertIn("host_after_gogny_pre_constraints", solver)
+        self.assertIn("device_pre_broyden", solver)
+        self.assertIn("host_pre_broyden", solver)
+        self.assertIn("gpu_broyden_residual_triplet_stats_d2h", solver)
+        self.assertIn("HFBTHO_HFB491_BROYDEN_STAGE_TRACE", policy)
+
     def test_densit_zeroes_density_family_with_one_launch(self) -> None:
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
