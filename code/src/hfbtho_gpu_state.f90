@@ -1137,6 +1137,54 @@ Contains
   End Subroutine gpu_state_sync_d1s_compact_field_arrays
 
   !----------------------------------------------------------------------------
+  ! D1S Coulomb-Gaussian compact field sync for runs where the local zero-range
+  ! pairing field is physically inactive. dvn/dvp are zeroed on device rather
+  ! than uploaded from host-zero mirrors, avoiding two per-iteration H2D arrays
+  ! without changing the finite-range Gogny pairing contribution.
+  !----------------------------------------------------------------------------
+  Subroutine gpu_state_sync_d1s_compact_no_pair_field_arrays(h_vn, h_vp, h_vsn, h_vsp, h_vhbn, h_vhbp)
+    Real(pr), Intent(In) :: h_vn(:), h_vp(:), h_vsn(:), h_vsp(:), h_vhbn(:), h_vhbp(:)
+    Integer(ipr) :: audit_t0
+    Integer(C_INT) :: c_nghl
+
+    c_nghl = Int(Size(h_vn), C_INT)
+    Call gpu_state_ensure_capacity(c_nghl)
+
+    Call gpu_transfer_audit_begin(audit_t0)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vn, d_vn_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vp, d_vp_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vsn, d_vsn_persist)
+    Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vsp, d_vsp_persist)
+    Call gpu_transfer_audit_end('state.field_arrays_d1s_compact_no_pair', 'H2D', &
+         Int(c_nghl, i8) * 4_i8 * 8_i8, audit_t0)
+
+    If(.Not. d1s_compact_vhb_seeded) Then
+       Call gpu_transfer_audit_begin(audit_t0)
+       Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vhbn, d_vhbn_persist)
+       Call gpu_copy_matrix_h2d(c_nghl, 1_C_INT, h_vhbp, d_vhbp_persist)
+       Call gpu_transfer_audit_end('state.field_arrays_d1s_compact_vhb_seed', 'H2D', Int(c_nghl, i8) * 2_i8 * 8_i8, audit_t0)
+       d1s_compact_vhb_seeded = .True.
+    End If
+
+    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_dvn_persist)
+    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_dvp_persist)
+    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vrn_persist)
+    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vrp_persist)
+    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vzn_persist)
+    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vzp_persist)
+    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vdn_persist)
+    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vdp_persist)
+    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSZFIn_persist)
+    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSFIZn_persist)
+    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSRFIn_persist)
+    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSFIRn_persist)
+    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSZFIp_persist)
+    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSFIZp_persist)
+    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSRFIp_persist)
+    Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vSFIRp_persist)
+  End Subroutine gpu_state_sync_d1s_compact_no_pair_field_arrays
+
+  !----------------------------------------------------------------------------
   ! Ensure the local-pack HO geometry is resident before gpu_launch_pack_skyrme().
   ! These arrays are basis geometry, not iteration fields, so they should be
   ! copied once per basis size and then reused by every resident pack.

@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 23:58 UTC
+Last updated: 2026-05-14 23:59 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -28,8 +28,14 @@ when local zero-range pairing couplings are inactive. The accepted Cr50
 rows. HFB-556 then classifies the HFB312 row-tail blocker with rebuilt traces
 and adds an explicit validation-only tail CPU-boundary cutoff; `TAIL_CPU_START=12`
 is repeat-stable at `45/45` with `H2D/D2H=2.486/1.791 MiB`, while later cutoffs
-fail. HFB-108 remains blocked because this is a hybrid boundary, not full
-row-safe field residency.
+fail. HFB-557 then removes the inactive local-pairing field upload from the
+accepted compact D1S `icou=-4` field sync under the same `CpV0(0)=CpV0(1)=0`
+physics gate used for the inactive `aka` mirror. The Cr50 broad-default path is
+now `H2D/D2H=2.218/2.328 MiB`, the HFB556 tail-12 hybrid path is
+`1.681/1.791 MiB`, and Pb208 validates the same method at exact `39/39` rows
+with `2.101/2.544 MiB`. HFB-108 remains blocked because this is transfer
+cleanup on the CPU-field-authoritative boundary, not full row-safe field
+residency.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -83,6 +89,38 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-557 removes inactive local zero-range pairing field uploads from the compact
+D1S `icou=-4` Coulomb-Gaussian field sync. This is not a nucleus-specific
+shortcut: it only fires inside the existing compact D1S Coulomb-Gaussian gate
+and when `CpV0(0)=CpV0(1)=0`. In that physics envelope, the CPU local pairing
+fields `dvn/dvp` are zero because their local contribution is proportional to
+`CpV0`; finite-range Gogny pairing remains owned by the finite-range Gogny
+path. The new sync copies only `vn/vp/vsn/vsp` and explicitly zeroes `dvn/dvp`
+on device to prevent stale field input to the GPU local pack.
+
+- Build/checks: `git diff --check` passed; `python3
+  tools/test_gogny_solver_env_policy.py` passed `98` tests; incremental GPU
+  build passed in `51.24 s`.
+- Cr50 broad-default D1S `icou=-4`
+  (`audit_runs/hfb557_cr50_icoum4_default_20260514`): solver-clean, `45/45`
+  rows, sustained GPU, `H2D/D2H=2.218/2.328 MiB`. The top H2D packet is now
+  `state.field_arrays_d1s_compact_no_pair=2.148 MiB/44x`, reducing H2D by
+  `1.074 MiB` versus the HFB-556 default.
+- HFB556 tail cutoff 12 with the same no-pair field sync
+  (`audit_runs/hfb557_cr50_icoum4_tail12_20260514`): solver-clean, `45/45`
+  rows, sustained GPU, `H2D/D2H=1.681/1.791 MiB`.
+- Pb208 broad-default D1S `icou=-4`
+  (`audit_runs/hfb557_pb208_icoum4_default_20260514`): solver-clean, exact
+  `39/39` rows, energy diff `0`, sustained GPU, `H2D/D2H=2.101/2.544 MiB`,
+  active10 `86.5%`, mean utilization `68.9%`, max utilization `96%`.
+
+Conclusion: HFB-557 is accepted default-path C5/C13 residency progress and is
+validated beyond Cr50. It does not promote HFB312 full field residency; CPU
+local fields remain strict-row authority, and the remaining accepted-path
+density mirrors are `ro/dj`.
+
+## Previous Increment
 
 HFB-556 adds `HFBTHO_HFB556_COULGAUSS_FIELD_TAIL_CPU_START`, an explicit
 validation-opt-in cutoff for the Cr50 D1S `icou=-4` HFB312 Coulomb-Gaussian

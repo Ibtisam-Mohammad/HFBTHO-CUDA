@@ -1010,6 +1010,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         compact_field_sync = state.split("Subroutine gpu_state_sync_d1s_compact_field_arrays", 1)[1].split(
             "End Subroutine gpu_state_sync_d1s_compact_field_arrays", 1
         )[0]
+        compact_no_pair_sync = state.split("Subroutine gpu_state_sync_d1s_compact_no_pair_field_arrays", 1)[1].split(
+            "End Subroutine gpu_state_sync_d1s_compact_no_pair_field_arrays", 1
+        )[0]
         self.assertIn("(numberCons == 0) .And. do_brpack_shadow", post_cpu_pack)
         self.assertNotIn("If(do_brpack_shadow) Then", post_cpu_pack)
         self.assertIn("Call gpu_transfer_audit_begin(audit_t0)", field_sync)
@@ -1030,6 +1033,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("dro = zero", (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore"))
         self.assertIn("nablar = zero", (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore"))
         self.assertIn("compact_d1s_field_sync_active = finite_range .And. coulomb_gaussian", solver)
+        self.assertIn("compact_d1s_no_pair_field_sync_active = compact_d1s_field_sync_active .And.", solver)
+        self.assertIn("(CpV0(0) == zero) .And. (CpV0(1) == zero)", solver)
+        self.assertIn("Call gpu_state_sync_d1s_compact_no_pair_field_arrays(vn, vp, vsn, vsp, vhbn, vhbp)", solver)
         self.assertIn("Call gpu_state_sync_d1s_compact_field_arrays(vn, vp, dvn, dvp, vsn, vsp, vhbn, vhbp)", solver)
         self.assertIn("'state.field_arrays_d1s_compact', 'H2D'", compact_field_sync)
         self.assertIn("'state.field_arrays_d1s_compact_vhb_seed', 'H2D'", compact_field_sync)
@@ -1037,6 +1043,12 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("Int(c_nghl, i8) * 6_i8 * 8_i8", compact_field_sync)
         self.assertIn("Call gpu_zero_matrix(c_nghl, 1_C_INT, d_vrn_persist)", compact_field_sync)
         self.assertNotIn("h_vrn", compact_field_sync)
+        self.assertIn("'state.field_arrays_d1s_compact_no_pair', 'H2D'", compact_no_pair_sync)
+        self.assertIn("Int(c_nghl, i8) * 4_i8 * 8_i8", compact_no_pair_sync)
+        self.assertIn("Call gpu_zero_matrix(c_nghl, 1_C_INT, d_dvn_persist)", compact_no_pair_sync)
+        self.assertIn("Call gpu_zero_matrix(c_nghl, 1_C_INT, d_dvp_persist)", compact_no_pair_sync)
+        self.assertNotIn("h_dvn", compact_no_pair_sync)
+        self.assertNotIn("h_dvp", compact_no_pair_sync)
 
     def test_resident_field_and_pack_launches_avoid_host_sync_barriers(self) -> None:
         field = (CODE / "hfbtho_gpu_field.cu").read_text(encoding="utf-8", errors="ignore")

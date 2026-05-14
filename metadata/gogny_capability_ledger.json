@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-556",
-  "updated_utc": "2026-05-14T23:58:00Z",
+  "latest_issue": "HFB-557",
+  "updated_utc": "2026-05-14T23:59:00Z",
+  "latest_hfb557_evidence": {
+    "metadata": "metadata/hfb557_d1s_inactive_pairing_field_sync.json",
+    "classification": "HFB-557 removes inactive local zero-range pairing field uploads from the accepted compact D1S icou=-4 field sync while preserving CPU local-field authority.",
+    "summary": "HFB-557 adds gpu_state_sync_d1s_compact_no_pair_field_arrays and routes the compact D1S Coulomb-Gaussian field sync through it only when the existing compact gate is active and CpV0(0)=CpV0(1)=0. This is a physics gate: local dvn/dvp are zero because the local zero-range pairing contribution is proportional to CpV0, while finite-range Gogny pairing remains in the finite-range owner. The device dvn/dvp buffers are explicitly zeroed every sync to avoid stale values. Static checks pass, policy tests pass 98 tests, and the GPU build passes in 51.24 s. Cr50 D1S icou=-4 broad default remains solver-clean at 45/45 rows with sustained GPU and H2D/D2H 2.218/2.328 MiB; the top H2D transfer is now state.field_arrays_d1s_compact_no_pair at 2.148 MiB/44x, reducing H2D by 1.074 MiB versus the HFB556 default. The HFB556 tail cutoff 12 path remains 45/45 and drops to H2D/D2H 1.681/1.791 MiB. Pb208 D1S icou=-4 validates the same method beyond Cr50 at exact 39/39 rows, energy diff 0, sustained GPU, and H2D/D2H 2.101/2.544 MiB. This is accepted default-path residency cleanup, not HFB312 full field residency or HFB-108 promotion."
+  },
   "latest_hfb556_evidence": {
     "metadata": "metadata/hfb556_coulgauss_tail_cpu_cutoff.json",
     "classification": "HFB-556 adds an explicit validation-opt-in Coulomb-Gaussian tail CPU-boundary cutoff for HFB312, preserving default behavior while classifying a safe hybrid Cr50 D1S icou=-4 transfer reduction.",

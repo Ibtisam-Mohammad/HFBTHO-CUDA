@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-557",
+  "title": "Remove inactive local-pairing field uploads from compact D1S Coulomb-Gaussian sync",
+  "updated_utc": "2026-05-14T23:59:00Z",
+  "base_commit": "0cdbdb22d2bb2a201035b26738a2a3e22487ed09",
+  "classification": "accepted default-path D1S icou=-4 residency cleanup; not HFB312 full field residency and not HFB-108 promotion",
+  "physics_rationale": {
+    "gate": "The new path is active only inside the existing compact D1S Coulomb-Gaussian envelope and only when CpV0(0)=CpV0(1)=0, pairing regularization is off, and TMR pairing is off through the parent compact gate.",
+    "field_contract": "In this envelope the CPU local zero-range pairing fields dvn/dvp are zero because their local contribution is proportional to CpV0. Finite-range Gogny pairing remains owned by the finite-range Gogny path; removing the host-zero dvn/dvp upload does not remove finite-range pairing physics.",
+    "safety_boundary": "dvn/dvp are explicitly zeroed on device at every compact no-pair sync, so stale values from previous device work cannot enter gpu_launch_pack_skyrme.",
+    "non_claim": "CPU local fields remain strict-row authority for the accepted default path. This reduces H2D traffic while HFB312 full Coulomb-Gaussian field residency remains blocked by fixed-point source authority."
+  },
+  "source_changes": [
+    "code/src/hfbtho_gpu_state.f90 adds gpu_state_sync_d1s_compact_no_pair_field_arrays, copying vn/vp/vsn/vsp and zeroing dvn/dvp plus derivative/tensor buffers on device.",
+    "code/src/hfbtho_solver.f90 routes compact D1S icou=-4 field sync through the no-pair variant when CpV0(0)=CpV0(1)=0.",
+    "tools/test_gogny_solver_env_policy.py guards the CpV0 gate, the four-array audit label, and device zeroing of dvn/dvp."
+  ],
+  "validation": [
+    {
+      "name": "git diff --check",
+      "status": "passed"
+    },
+    {
+      "name": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "passed",
+      "tests": 98
+    },
+    {
+      "name": "incremental GPU build",
+      "status": "passed",
+      "command": "make -C code/src hfbtho_gpu USE_GPU=1",
+      "wall_sec": 51.24,
+      "maxrss_kb": 569380
+    },
+    {
+      "name": "Cr50 D1S icou=-4 broad default",
+      "run_dir": "audit_runs/hfb557_cr50_icoum4_default_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean",
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "energy_current": -441.183150,
+      "elapsed_sec": 12.5,
+      "wall_sec": 12.56,
+      "maxrss_kb": 367592,
+      "gpu_shape": "sustained",
+      "h2d_mib": 2.218,
+      "d2h_mib": 2.328,
+      "top_h2d": "state.field_arrays_d1s_compact_no_pair=2.148 MiB/44x",
+      "comparison_vs_hfb556_default": {
+        "previous_h2d_mib": 3.292,
+        "new_h2d_mib": 2.218,
+        "h2d_reduction_mib": 1.074,
+        "h2d_reduction_percent": 32.6
+      }
+    },
+    {
+      "name": "Cr50 D1S icou=-4 HFB556 tail cutoff 12",
+      "run_dir": "audit_runs/hfb557_cr50_icoum4_tail12_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "status": "solver-clean",
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "energy_current": -441.183151,
+      "elapsed_sec": 12.3,
+      "wall_sec": 12.02,
+      "maxrss_kb": 369464,
+      "gpu_shape": "sustained",
+      "h2d_mib": 1.681,
+      "d2h_mib": 1.791,
+      "top_h2d": "state.field_arrays_d1s_compact_no_pair=1.611 MiB/33x",
+      "comparison_vs_hfb556_tail12": {
+        "previous_h2d_mib": 2.486,
+        "new_h2d_mib": 1.681,
+        "h2d_reduction_mib": 0.805,
+        "h2d_reduction_percent": 32.4
+      }
+    },
+    {
+      "name": "Pb208 D1S icou=-4 broad default",
+      "run_dir": "audit_runs/hfb557_pb208_icoum4_default_20260514/gpu-audit/pb208_coul_exact",
+      "status": "solver-clean",
+      "rows": "39/39",
+      "row_status": "0",
+      "energy_current": -1648.700670,
+      "energy_reference": -1648.700670,
+      "energy_diff": 0,
+      "elapsed_sec": 20.0,
+      "wall_sec": 22.65,
+      "maxrss_kb": 496220,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 86.5,
+      "gpu_mean_util_pct": 68.9,
+      "gpu_max_util_pct": 96,
+      "h2d_mib": 2.101,
+      "d2h_mib": 2.544,
+      "top_h2d": "state.field_arrays_d1s_compact_no_pair=1.855 MiB/38x"
+    }
+  ],
+  "decision": "Accept as default-path residency progress for the existing compact D1S icou=-4 CPU-field-authoritative envelope. This validates the physics gate on Cr50 and Pb208 and reduces repeated field H2D by removing host-zero local-pairing field uploads.",
+  "next_actions": [
+    "Keep HFB312 full field takeover unpromoted; row-safe fixed-point source authority before the HFB556 cutoff remains the C5 blocker.",
+    "Continue accepted-path transfer work on the remaining CPU field-density mirrors ro/dj only if the CPU field boundary remains necessary.",
+    "Use the HFB557 Cr50 and Pb208 evidence as the baseline for future Coulomb-Gaussian branch validation."
+  ]
+}
