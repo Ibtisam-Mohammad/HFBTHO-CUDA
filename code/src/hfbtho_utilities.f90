@@ -320,6 +320,8 @@ Module HFBTHO_utilities
   Logical, Save :: hfb476_small_nocoul_final_expect_enabled = .False.
   Logical, Save :: hfb477_small_nocoul_compact_ak_packet_initialized = .False.
   Logical, Save :: hfb477_small_nocoul_compact_ak_packet_enabled = .False.
+  Logical, Save :: hfb480_small_nocoul_final_metadata_initialized = .False.
+  Logical, Save :: hfb480_small_nocoul_final_metadata_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_initialized = .False.
   Logical, Save :: hfb286_icou2_expect_scalar_takeover_enabled = .False.
   Logical, Save :: hfb286_icou2_expect_ro_mirror_initialized = .False.
@@ -3052,6 +3054,24 @@ Contains
     Call init_hfb477_small_nocoul_compact_ak_packet()
     hfb477_small_nocoul_compact_ak_packet_is_enabled = hfb477_small_nocoul_compact_ak_packet_enabled
   End Function hfb477_small_nocoul_compact_ak_packet_is_enabled
+  !=======================================================================
+  !> Initialize HFB-480 small-D1S final canonical metadata-payload probe
+  !=======================================================================
+  Subroutine init_hfb480_small_nocoul_final_metadata()
+    If(hfb480_small_nocoul_final_metadata_initialized) Return
+
+    hfb480_small_nocoul_final_metadata_enabled = .False.
+    Call load_rkak_golden_logical_env('HFBTHO_HFB480_SMALL_NOCOUL_FINAL_METADATA', &
+         hfb480_small_nocoul_final_metadata_enabled)
+    hfb480_small_nocoul_final_metadata_initialized = .True.
+  End Subroutine init_hfb480_small_nocoul_final_metadata
+  !=======================================================================
+  !> True only for the default-off HFB-480 small final metadata-payload probe
+  !=======================================================================
+  Logical Function hfb480_small_nocoul_final_metadata_is_enabled()
+    Call init_hfb480_small_nocoul_final_metadata()
+    hfb480_small_nocoul_final_metadata_is_enabled = hfb480_small_nocoul_final_metadata_enabled
+  End Function hfb480_small_nocoul_final_metadata_is_enabled
   !=======================================================================
   !> Initialize promoted small-D1S icou=2 scalar expect takeover
   !=======================================================================

@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 07:39 UTC
+Last updated: 2026-05-14 07:56 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak and makes iterative J skipping usable for small runs
+Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak; HFB-480 narrows small final-canonical norm-improve QP-vector transfers to pn/eigenvalue metadata while keeping CPU canonical scalar reductions authoritative
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -156,11 +156,40 @@ not a publication promotion. The small no-Coulomb blocker is now the final
 quasiparticle-vector/canonical reporting transaction and strict row-tail
 behavior, not the angular-momentum consumer.
 
-Next target: attack `hfbdiag.qp_vu_eval` ownership directly. Split final
-reporting consumers from iterative HFBdiag feedback, then replace the remaining
-final quasiparticle-vector D2H with a device-resident final canonical/observable
-packet that preserves `J`, particle-number, pairing, and canonical print
-contracts.
+HFB-480 attacks the remaining `hfbdiag.qp_vu_eval` owner without repeating the
+failed HFB-474 shortcut. The accepted form is not full scalar residency: during
+small final-canonical norm-improve passes it diagonalizes on the GPU and pulls
+back only `pn/eigenvalue` metadata, then leaves CPU canonical scalar reductions
+authoritative. The more aggressive device-only scalar-reduction sub-hypothesis
+was tested and rejected because it preserved total energy but changed
+`lambda_ala/lambda_alast` and canonical sums (`overall_max_abs_diff_vs_cpu`
+`4.721e+01`).
+
+- Same-build HFB-477/HFB-479 control without HFB-480
+  (`/tmp/hfb479_control_samebuild_20260514`) is solver-clean and sustained,
+  `11.3 s`, `H2D/D2H=0.023/0.931 MiB`, row-rejected `63/62`.
+- Accepted HFB-480 metadata-payload candidate
+  (`/tmp/hfb480_metadata_payload_20260514`) is solver-clean and sustained,
+  `11.8 s`, `H2D/D2H=0.023/0.156 MiB`, row-rejected `64/62`.
+- Final observables/components remain CPU-clean:
+  `overall_max_abs_diff_vs_cpu=1.000e-06`; `lambda_ala`, `lambda_alast`,
+  canonical sum, finite-range direct/exchange/total/pairing, pairing energy,
+  and total energy match CPU at recorded precision.
+- `hfbdiag.qp_vu_eval` is reduced from the dominant `0.828 MiB/365x` owner to
+  eight tiny residual calls; the replacement is `hfbdiag.pn_eval`
+  (`0.053 MiB/357x`) plus the existing final packet (`0.062 MiB/26x`) and final
+  no-mixing brout (`0.041 MiB/1x`).
+
+Conclusion: HFB-480 is real transfer/residency progress and a useful stepping
+stone, but it is still not publication promotion. Strict row-tail behavior
+remains rejected, wall time did not improve in the single smoke comparison, and
+the final no-mixing/report packet boundary is still host-visible.
+
+Next target: reduce or fuse the remaining metadata-payload/final-reporting
+transactions without changing CPU canonical scalar semantics. The immediate
+safe direction is a device packet that publishes exactly the CPU-required
+canonical scalars and host-visible final arrays, not a device-only replacement
+for `ala/alast` until the scalar-ordering contract is proven.
 
 ## Previous Increment
 

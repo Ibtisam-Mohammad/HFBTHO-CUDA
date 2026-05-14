@@ -2973,6 +2973,7 @@ Contains
 	                                           hfb474_small_nocoul_final_canonical_packet_is_enabled, &
 	                                           hfb476_small_nocoul_final_expect_is_enabled, &
 	                                           hfb477_small_nocoul_compact_ak_packet_is_enabled, &
+	                                           hfb480_small_nocoul_final_metadata_is_enabled, &
 	                                           fixed_point_txn_input_trace_in_range, fixed_point_txn_input_trace_index
     Use HFBTHO_GPU
     Use HFBTHO_PNP, Only : iproj
@@ -3058,11 +3059,11 @@ Contains
                        block_selected_scalar_alambda_ready, &
 	                       block_selected_scalar_device_source_valid, &
 	                       block_selected_column_bridge_active, &
-	                       large_final_canonical_qp_columns, small_final_canonical_qp_columns, &
-		                       large_final_canonical_metadata_only, &
-		                       thermal_final_canonical_qp_columns, &
-		                       large_final_canonical_scalar_metadata_pass, &
-		                       small_final_canonical_packet_chain, small_final_canonical_compact_ak_packet_chain, &
+		                       large_final_canonical_qp_columns, small_final_canonical_qp_columns, &
+			                       large_final_canonical_metadata_only, small_final_canonical_metadata_only, &
+			                       thermal_final_canonical_qp_columns, &
+			                       large_final_canonical_scalar_metadata_pass, small_final_canonical_scalar_metadata_pass, &
+			                       small_final_canonical_packet_chain, small_final_canonical_compact_ak_packet_chain, &
 		                       large_final_canonical_packet_block, &
 	                       large_final_canonical_vanishing_packet_block, &
 	                       large_final_canonical_vanishing_report_only_block, &
@@ -3256,10 +3257,12 @@ Contains
     large_metadata_batch_enabled = .False.
     large_final_canonical_qp_columns = .False.
     small_final_canonical_qp_columns = .False.
-    thermal_final_canonical_qp_columns = .False.
-	    large_final_canonical_metadata_only = .False.
-	    large_final_canonical_scalar_metadata_pass = .False.
-	    small_final_canonical_packet_chain = .False.
+	    thermal_final_canonical_qp_columns = .False.
+		    large_final_canonical_metadata_only = .False.
+		    small_final_canonical_metadata_only = .False.
+		    large_final_canonical_scalar_metadata_pass = .False.
+		    small_final_canonical_scalar_metadata_pass = .False.
+		    small_final_canonical_packet_chain = .False.
 	    small_final_canonical_compact_ak_packet_chain = .False.
 	    large_final_canonical_packet_block = .False.
     large_final_canonical_vanishing_packet_block = .False.
@@ -4008,11 +4011,26 @@ Contains
                'sync_marker=', 'hfbdiag_input'
           Call Flush(6)
        End If
-       large_final_canonical_scalar_metadata_pass = large_final_canonical_qp_columns .And. norm_to_improve .And. &
-            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
-       If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
-            block_hfbdiag_wel_device_alambda) &
-            Call gpu_state_mark_qp_scalar_metadata_dirty(it)
+	       large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
+	       small_final_canonical_metadata_only = small_final_canonical_qp_columns .And. norm_to_improve .And. &
+	            (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+	            finite_range .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+	            hfb471_small_nocoul_field_takeover_is_enabled() .And. &
+	            hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
+	            hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
+	            hfb476_small_nocoul_final_expect_is_enabled() .And. &
+	            hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
+	            hfb480_small_nocoul_final_metadata_is_enabled() .And. &
+	            (.Not. canonical_wavefunctions)
+	       large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
+	            C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
+	       ! HFB-480 intentionally keeps the small final-canonical CPU scalar
+	       ! reductions authoritative; only the transfer payload is narrowed.
+	       small_final_canonical_scalar_metadata_pass = .False.
+	       If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
+	            small_final_canonical_scalar_metadata_pass .Or. &
+	            block_hfbdiag_wel_device_alambda) &
+	            Call gpu_state_mark_qp_scalar_metadata_dirty(it)
        If(block_hfbdiag_wel_active_tuple_store) Call gpu_state_mark_qp_active_tuple_dirty(it)
        block_device_alambda_pack_active = .False.
        block_device_alambda_pack_valid = .False.
@@ -4404,9 +4422,20 @@ Contains
              End If
           End If
 	          If(use_device_hfb_build .And. (.Not. qpvec_column_shadow_enabled)) Then
-	             large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
-	             large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
-	                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
+		             large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
+		             small_final_canonical_metadata_only = small_final_canonical_qp_columns .And. norm_to_improve .And. &
+		                  (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+		                  finite_range .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+		                  hfb471_small_nocoul_field_takeover_is_enabled() .And. &
+		                  hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
+		                  hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
+		                  hfb476_small_nocoul_final_expect_is_enabled() .And. &
+		                  hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
+		                  hfb480_small_nocoul_final_metadata_is_enabled() .And. &
+		                  (.Not. canonical_wavefunctions)
+		             large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
+		                  C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
+		             small_final_canonical_scalar_metadata_pass = .False.
 		             large_final_canonical_packet_block = large_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
 		                  (iparenti(it) == 0) .And. (.Not. switch_on_temperature)
 		             small_final_canonical_packet_chain = small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
@@ -4450,8 +4479,8 @@ Contains
 	                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (iLST == 0) .And. &
 	                  (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. (.Not. collective_inertia) .And. &
 	                  (.Not. fission_fragments) .And. (kindhfb >= 0)
-	             qp_metadata_only_block = large_final_canonical_metadata_only .Or. &
-                  ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
+		             qp_metadata_only_block = large_final_canonical_metadata_only .Or. small_final_canonical_metadata_only .Or. &
+	                  ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
                   ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
                   (numberCons == 0) .And. &
                   (.Not. qpvec_shadow_enabled) .And. (.Not. cpu_rkak_reference_needed) .And. &
@@ -4485,16 +4514,17 @@ Contains
 	                ier = 0
 	                allhfb(ib)%arr(1:nhfb,1:nhfb) = zero
                 allevvk(ib)%arr(1:nhfb) = zero
-		                If (gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
-                        large_final_canonical_scalar_metadata_pass) Then
+			                If (gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
+	                        large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass) Then
 	                   If(hfbdiag_trace_enabled_local) Then
 	                      Call system_clock(trace_diag_start, trace_count_rate)
 	                      Write(*,'(a,5(a,i0,1x),a)') '[HFBDIAG_TRACE_BLOCK] start', ' iter=', iiter, ' it=', it, ' inner=', inner(it), &
                            ' ib=', ib, ' nd=', nd, ' branch=metadata_device'
                       Call Flush(6)
                    End If
-                      If(large_final_canonical_scalar_metadata_pass .And. (.Not. gpu_scalar_metadata_enabled) .And. &
-                           (.Not. thermal_device_alambda_active)) Then
+	                      If((large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass) .And. &
+	                           (.Not. gpu_scalar_metadata_enabled) .And. &
+	                           (.Not. thermal_device_alambda_active)) Then
                          Call gpu_diagonalize_brin_block_device_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, ier, &
                               d_qp_pn_active, d_qp_eval_active, qpmeta_diag_offset)
                       Else
@@ -4589,7 +4619,7 @@ Contains
                            ' ib=', ib, ' nd=', nd, ' branch=metadata_even_even'
                       Call Flush(6)
                    End If
-		                   If(large_final_canonical_metadata_only) Then
+			                   If(large_final_canonical_metadata_only .Or. small_final_canonical_metadata_only) Then
 		                      Call gpu_diagonalize_brin_block_even_even_metadata(nd, ibro, nhhph, nhhpp, buffer, Main_State%d_brin, &
 		                           qp_pn, qp_eval, ier)
 	                   Else If(thermal_metadata_only_block .And. C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)) Then
@@ -4636,7 +4666,7 @@ Contains
                    End If
                 End If
 
-	                If(large_final_canonical_metadata_only .And. hfbdiag_trace_enabled_local) Then
+		                If((large_final_canonical_metadata_only .Or. small_final_canonical_metadata_only) .And. hfbdiag_trace_enabled_local) Then
 	                   Write(*,'(a,6(a,i0,1x),2(a,l1,1x))') '[HFB450_FINAL_CANONICAL_METADATA]', &
 	                        'iter=', iiter, 'it=', it, 'inner=', inner(it), 'ib=', ib, 'nd=', nd, &
 	                        'kl_before=', kl, 'metadata_only=', qp_metadata_only_block, &
@@ -5720,9 +5750,20 @@ Contains
                (.Not. shadow_all_enabled) .And. (.Not. rkak_golden_target_matches(iiter, it, ib)) .And. &
                (.Not. metadata_shadow_block)
           If(thermal_metadata_only_block) cpu_rkak_reference_needed = .False.
-	          large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
-	          large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
-	               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
+		          large_final_canonical_metadata_only = large_final_canonical_qp_columns .And. norm_to_improve
+		          small_final_canonical_metadata_only = small_final_canonical_qp_columns .And. norm_to_improve .And. &
+		               (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
+		               finite_range .And. (Trim(skyrme) == 'D1S') .And. (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+		               hfb471_small_nocoul_field_takeover_is_enabled() .And. &
+		               hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
+		               hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
+		               hfb476_small_nocoul_final_expect_is_enabled() .And. &
+		               hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
+		               hfb480_small_nocoul_final_metadata_is_enabled() .And. &
+		               (.Not. canonical_wavefunctions)
+		          large_final_canonical_scalar_metadata_pass = large_final_canonical_metadata_only .And. &
+		               C_Associated(d_qp_pn_active) .And. C_Associated(d_qp_eval_active)
+		          small_final_canonical_scalar_metadata_pass = .False.
 		          large_final_canonical_packet_block = large_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
 		               (iparenti(it) == 0) .And. (.Not. switch_on_temperature)
 		          small_final_canonical_packet_chain = small_final_canonical_qp_columns .And. (.Not. norm_to_improve) .And. &
@@ -5766,8 +5807,8 @@ Contains
 	               (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (iLST == 0) .And. &
 	               (PNP_is_on == 0) .And. (AMP_is_on == 0) .And. (.Not. collective_inertia) .And. &
 	               (.Not. fission_fragments) .And. (kindhfb >= 0)
-		          qp_metadata_only_block = large_final_canonical_metadata_only .Or. &
-               ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
+			          qp_metadata_only_block = large_final_canonical_metadata_only .Or. small_final_canonical_metadata_only .Or. &
+	               ((icanon == 0) .And. qpvec_device_sync_enabled .And. &
 	               ((.Not. switch_on_temperature) .Or. thermal_metadata_only_block) .And. &
 	               (numberCons == 0) .And. &
 	               (.Not. qpvec_shadow_target_matches(iiter, it, ib)) .And. (.Not. cpu_rkak_reference_needed) .And. &
@@ -6516,8 +6557,9 @@ Contains
              End If
              Cycle
           End If
-		          If((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
-                    large_final_canonical_scalar_metadata_pass) .And. qp_metadata_only_block) Then
+			          If((gpu_scalar_metadata_enabled .Or. thermal_device_alambda_active .Or. &
+	                    large_final_canonical_scalar_metadata_pass .Or. small_final_canonical_scalar_metadata_pass) .And. &
+	                    qp_metadata_only_block) Then
              kaib=kl
              Do k=1,nd
                 i_eqp=i_eqp+1
@@ -7042,7 +7084,8 @@ Contains
           If(Allocated(qp_mirror_pn)) Deallocate(qp_mirror_pn)
           If(Allocated(qp_mirror_eval)) Deallocate(qp_mirror_eval)
        End If
-	       If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass) Then
+		       If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
+		            small_final_canonical_scalar_metadata_pass) Then
 		          Call gpu_qp_static_zero_temp_metadata(kl, d_qp_pn_active, d_qp_eval_active, gpu_sum_pn, gpu_emin, gpu_alnorm)
 	          emin = gpu_emin
 	          alnorm = gpu_alnorm
@@ -7774,7 +7817,8 @@ Contains
        alast(it)=al
        If(Abs(ept(it)+frept(it)) < 0.0001_pr .And. (.Not.switch_on_temperature)) Then
           ntz=Int(tz(it)+0.1_pr); ntz=ntz/2
-          If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass) Then
+	          If(gpu_scalar_metadata_enabled .Or. large_final_canonical_scalar_metadata_pass .Or. &
+	               small_final_canonical_scalar_metadata_pass) Then
              alast_copy_bytes = Int(kl, C_Long_Long) * 8_C_Long_Long
              Call gpu_transfer_audit_begin(audit_t0)
              Call gpu_qp_last_bound_zero_temp_metadata(kl, al_ref_hfb, ntz, d_qp_pn_active, d_qp_eval_active, alast(it), alast_copy_bytes)
