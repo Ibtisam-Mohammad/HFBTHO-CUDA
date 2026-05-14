@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-502",
-  "updated_utc": "2026-05-14T13:36:24Z",
+  "latest_issue": "HFB-503",
+  "updated_utc": "2026-05-14T13:47:27Z",
+  "latest_hfb503_evidence": {
+    "metadata": "metadata/hfb503_icou2_weak_pairing_tinyblock_packet.json",
+    "classification": "HFB-503 extends the weak-pairing positive-Coulomb icou=2 vanishing canonical packet to tiny final blocks with nd=1 or nd=2.",
+    "summary": "HFB-503 changes code/src/hfbtho_solver.f90 so the weak-pairing small_final_canonical_vanishing_packet_chain uses nd>0 in the GPU diagonalization and decode/publication hfbdiag blocks. The preallocation block now sizes the 6*nd vanishing-pairing packet for every positive block dimension, while retaining nd>=3 for the paired compact/no-ak/no-rho packet families. This is physically safe because packet mode 5 carries scalar canonical/QP metadata only, not a paired compact orbital block. No finite-range, Coulomb, density, Broyden, stop-policy, row-policy, pairing-energy, or canonical formulas are changed. Policy tests pass (79 tests), git diff checks are clean, and GPU rebuild passes in 69.17 s wall with known CUDA unused-variable warnings. Ca48 D1S icou=2 is strict-row clean at 34/34, final-observable clean to 2.842e-12, sustained, 4.8 s solver, 7.11 s wall, H2D/D2H 0.024/0.095 MiB, with hfbdiag.qp_vu_eval now 0.079 MiB/34x. Ni56 D1S icou=2 is strict-row clean at 29/29, final-observable clean to 9.095e-13, sustained, 4.2 s solver, 6.41 s wall, H2D/D2H 0.024/0.095 MiB, with hfbdiag.qp_vu_eval 0.079 MiB/34x. Cr50 D1S icou=2 paired regression remains strict-row clean at 26/26, final-observable clean to 1.683e-10, sustained, 5.7 s solver, 5.87 s wall, H2D/D2H 0.024/0.023 MiB. A trace-localization Ca48 run proves hfbdiag.qp_vu_eval dropped from HFB-502's 42 calls to 34 calls; the remaining 34 are final canonical inner=0 norm-improvement QP syncs across 17 blocks and two isospins. This is real but small branch-limited final-reporting residency progress, not HFB-108 completion or an icou=-4 strict-row repair."
+  },
   "latest_hfb502_evidence": {
     "metadata": "metadata/hfb502_icou2_weak_pairing_vanishing_packet.json",
     "classification": "HFB-502 routes weak-pairing positive-Coulomb icou=2 final canonical publication through the existing vanishing-pairing GPU packet mode instead of the paired compact packet or full final canonical QP publication.",

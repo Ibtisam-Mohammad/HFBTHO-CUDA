@@ -4152,16 +4152,18 @@ Contains
 	       If(small_final_canonical_packet_bulk) Then
 	          Do ib=1,nb
 	             nd=id(ib)
-	             If(nd >= 3) Then
+	             If(nd > 0) Then
 	                If(small_final_canonical_vanishing_packet_chain) Then
 	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + 6*nd
-	                Else If(small_final_canonical_packet_no_rho) Then
-	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + 9*nd
-	                Else If(small_final_canonical_packet_no_ak) Then
-	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + &
-	                        nd*(nd+1)/2 + 9*nd
-	                Else
-	                   small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + nd*(nd+10)
+	                Else If(nd >= 3) Then
+	                   If(small_final_canonical_packet_no_rho) Then
+	                      small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + 9*nd
+	                   Else If(small_final_canonical_packet_no_ak) Then
+	                      small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + &
+	                           nd*(nd+1)/2 + 9*nd
+	                   Else
+	                      small_final_canonical_packet_bulk_size = small_final_canonical_packet_bulk_size + nd*(nd+10)
+	                   End If
 	                End If
 	             End If
 	          End Do
@@ -4645,7 +4647,7 @@ Contains
 		                  (.Not. canonical_wavefunctions)
 		             small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &
 		                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
-		                  (nd >= 3) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+		                  (nd > 0) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
 		                  small_final_icou2_vanishing_device_chain .And. &
 		                  hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 		                  (.Not. canonical_wavefunctions)
@@ -6141,7 +6143,7 @@ Contains
 		               (.Not. canonical_wavefunctions)
 		          small_final_canonical_vanishing_packet_chain = small_final_canonical_qp_columns .And. &
 		               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
-		               (nd >= 3) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
+		               (nd > 0) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
 		               small_final_icou2_vanishing_device_chain .And. &
 		               hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 		               (.Not. canonical_wavefunctions)
