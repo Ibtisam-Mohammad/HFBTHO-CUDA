@@ -3753,6 +3753,7 @@ static double* d_dv_global = NULL;
 static double* d_curv_global = NULL;
 static double* d_work_broyden = NULL;  // GPU workspace for beta matrix operations
 static double* d_broyden_serial_scalar = NULL;
+static double* d_broyden_si_max_packet = NULL;
 static double* h_beta = NULL;          // Host beta matrix
 static double* h_work_cpu = NULL;      // Host workspace for work(m)
 static int* h_broyden_history_source_iter = NULL;
@@ -3893,6 +3894,58 @@ __global__ void k_hfb381_broyden_si_shadow(const double* vals, int n,
     stats[1] = max_abs;
     stats[2] = (double)n;
     idx_out[0] = max_idx;
+}
+
+__global__ void k_broyden_residual_max_packet(const double* vals, int n,
+                                              double* packet) {
+    extern __shared__ double shared[];
+    double* best_abs_shared = shared;
+    double* best_val_shared = shared + blockDim.x;
+    double* best_idx_shared = shared + 2 * blockDim.x;
+    int tid = threadIdx.x;
+
+    double best_abs = -1.0;
+    double best_val = 0.0;
+    int best_idx = 0;
+    for (int i = tid; i < n; i += blockDim.x) {
+        double val = vals[i];
+        double abs_val = fabs(val);
+        int idx = i + 1;
+        if (abs_val > best_abs ||
+            (abs_val == best_abs && (best_idx == 0 || idx < best_idx))) {
+            best_abs = abs_val;
+            best_val = val;
+            best_idx = idx;
+        }
+    }
+
+    best_abs_shared[tid] = best_abs;
+    best_val_shared[tid] = best_val;
+    best_idx_shared[tid] = (double)best_idx;
+    __syncthreads();
+
+    for (int stride = blockDim.x / 2; stride > 0; stride >>= 1) {
+        if (tid < stride) {
+            double cand_abs = best_abs_shared[tid + stride];
+            double cand_val = best_val_shared[tid + stride];
+            int cand_idx = (int)best_idx_shared[tid + stride];
+            int cur_idx = (int)best_idx_shared[tid];
+            if (cand_abs > best_abs_shared[tid] ||
+                (cand_abs == best_abs_shared[tid] && cand_idx > 0 &&
+                 (cur_idx == 0 || cand_idx < cur_idx))) {
+                best_abs_shared[tid] = cand_abs;
+                best_val_shared[tid] = cand_val;
+                best_idx_shared[tid] = (double)cand_idx;
+            }
+        }
+        __syncthreads();
+    }
+
+    if (tid == 0) {
+        packet[0] = best_val_shared[0];
+        packet[1] = best_abs_shared[0];
+        packet[2] = best_idx_shared[0];
+    }
 }
 
 __global__ void k_hfb387_broyden_df_pair_stats(const double* df_row,
@@ -4127,6 +4180,61 @@ static int broyden_serial_scalar_ready() {
     return 1;
 }
 
+static int broyden_si_max_packet_ready() {
+    if (d_broyden_si_max_packet != NULL) return 1;
+    cudaError_t err = cudaMalloc((void**)&d_broyden_si_max_packet, 3 * sizeof(double));
+    if (err != cudaSuccess) {
+        printf("[BROYDEN_SI_MAX_PACKET] status=alloc_failed cuda_status=%d\n", (int)err);
+        fflush(stdout);
+        d_broyden_si_max_packet = NULL;
+        return 0;
+    }
+    return 1;
+}
+
+static int broyden_residual_max_packet_host(int n, const double* d_vout,
+                                            int* max_idx, double* max_val,
+                                            double* max_abs) {
+    const int block_size = 256;
+    if (max_idx == NULL || max_val == NULL || max_abs == NULL) return 0;
+    *max_idx = 0;
+    *max_val = 0.0;
+    *max_abs = 0.0;
+    if (n <= 0 || d_vout == NULL) return 0;
+    if (!broyden_si_max_packet_ready()) return 0;
+
+    k_broyden_residual_max_packet<<<1, block_size, 3 * (size_t)block_size * sizeof(double)>>>(
+        d_vout, n, d_broyden_si_max_packet);
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        printf("[BROYDEN_SI_MAX_PACKET] status=launch_failed cuda_status=%d\n", (int)err);
+        fflush(stdout);
+        return 0;
+    }
+
+    double packet[3] = {0.0, 0.0, 0.0};
+    err = gpu_kernel_audited_memcpy(packet, d_broyden_si_max_packet, sizeof(packet),
+                                    cudaMemcpyDeviceToHost, "D2H",
+                                    "broyden.si_max_packet");
+    if (err != cudaSuccess) {
+        printf("[BROYDEN_SI_MAX_PACKET] status=copy_failed cuda_status=%d\n", (int)err);
+        fflush(stdout);
+        return 0;
+    }
+
+    int packet_idx = (int)(packet[2] + 0.5);
+    if (packet_idx < 1 || packet_idx > n) {
+        printf("[BROYDEN_SI_MAX_PACKET] status=invalid_index idx=%d n=%d\n",
+               packet_idx, n);
+        fflush(stdout);
+        return 0;
+    }
+    *max_idx = packet_idx;
+    *max_val = packet[0];
+    *max_abs = packet[1];
+    return 1;
+}
+
 static int broyden_serial_dot_host(int n, const double* x, const double* y,
                                    double* result, const char* label) {
     if (result == NULL) return 0;
@@ -4348,8 +4456,8 @@ static int hfb381_broyden_si_shadow_enabled(int iter) {
 }
 
 static void hfb381_broyden_si_shadow_trace(int iter, int n, const double* d_vout,
-                                           int cublas_idx, double cublas_residual,
-                                           double cublas_si) {
+                                           int published_idx, double published_residual,
+                                           double published_si) {
     if (!hfb381_broyden_si_shadow_enabled(iter) || n <= 0 || d_vout == NULL) return;
 
     if (d_hfb381_broyden_si_stats == NULL) {
@@ -4394,11 +4502,11 @@ static void hfb381_broyden_si_shadow_trace(int iter, int n, const double* d_vout
 
     double det_residual = stats[0];
     double det_si = stats[1];
-    int idx_match = (det_idx == cublas_idx);
-    int si_match = (fabs(det_si - cublas_si) <= 0.0);
-    printf("[HFB381_BROYDEN_SI_SHADOW] iter=%d n=%d cublas_idx=%d cublas_residual=% .16e cublas_si=% .16e det_idx=%d det_residual=% .16e det_si=% .16e delta_idx=%d delta_si=% .16e idx_match=%d si_match_exact=%d trace_gate=HFBTHO_HFB381_BROYDEN_SI_SHADOW_TRACE\n",
-           iter, n, cublas_idx, cublas_residual, cublas_si, det_idx,
-           det_residual, det_si, det_idx - cublas_idx, det_si - cublas_si,
+    int idx_match = (det_idx == published_idx);
+    int si_match = (fabs(det_si - published_si) <= 0.0);
+    printf("[HFB381_BROYDEN_SI_SHADOW] iter=%d n=%d published_idx=%d published_residual=% .16e published_si=% .16e det_idx=%d det_residual=% .16e det_si=% .16e delta_idx=%d delta_si=% .16e idx_match=%d si_match_exact=%d trace_gate=HFBTHO_HFB381_BROYDEN_SI_SHADOW_TRACE\n",
+           iter, n, published_idx, published_residual, published_si, det_idx,
+           det_residual, det_si, det_idx - published_idx, det_si - published_si,
            idx_match, si_match);
     fflush(stdout);
 }
@@ -5584,17 +5692,10 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
     
     // Step 2: si = max(|vout|)
     int max_idx = 0;
-    cstat = cublasIdamax(cublasH, n, d_vout, 1, &max_idx);
-    if (cstat == CUBLAS_STATUS_SUCCESS && max_idx > 0 && max_idx <= n) {
-        double max_val;
-        cudaError_t max_copy = gpu_kernel_audited_memcpy(&max_val, d_vout + max_idx - 1,
-                                                         sizeof(double), cudaMemcpyDeviceToHost,
-                                                         "D2H", "broyden.si_max_value");
-        if (max_copy != cudaSuccess) {
-            *si = 0.0;
-            return;
-        }
-        *si = fabs(max_val);
+    double max_val = 0.0;
+    double max_abs = 0.0;
+    if (broyden_residual_max_packet_host(n, d_vout, &max_idx, &max_val, &max_abs)) {
+        *si = max_abs;
         hfb101_broyden_last_valid = 1;
         hfb101_broyden_last_iter = iter;
         hfb101_broyden_last_n = n;
@@ -5625,6 +5726,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
         }
     } else {
         *si = 0.0;
+        return;
     }
     if (point_trace) {
         point_residual = hfb101_broyden_device_value(d_vout, point_idx);
@@ -6326,6 +6428,7 @@ void gpu_broyden_cleanup() {
     if (d_curv_global) { cudaFree(d_curv_global); d_curv_global = NULL; }
     if (d_work_broyden) { cudaFree(d_work_broyden); d_work_broyden = NULL; }
     if (d_broyden_serial_scalar) { cudaFree(d_broyden_serial_scalar); d_broyden_serial_scalar = NULL; }
+    if (d_broyden_si_max_packet) { cudaFree(d_broyden_si_max_packet); d_broyden_si_max_packet = NULL; }
     if (h_beta) { free(h_beta); h_beta = NULL; }
     if (h_work_cpu) { free(h_work_cpu); h_work_cpu = NULL; }
     if (h_broyden_history_source_iter) { free(h_broyden_history_source_iter); h_broyden_history_source_iter = NULL; }

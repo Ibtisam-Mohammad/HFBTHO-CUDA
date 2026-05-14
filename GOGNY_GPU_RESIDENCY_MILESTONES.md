@@ -206,6 +206,10 @@ HFB-499 localization update:
   reduction probe and rejects it for promotion: the active vectors stay on
   device, but Cr50 `icou=-4` worsens to `60/45` rows and `20.09 s`, so this is
   retained only as negative opt-in evidence.
+- [x] HFB-530 replaces the default GPU Broyden `cublasIdamax` host-index
+  handoff plus scalar copy with one audited device max packet. Cr50 `icou=-4`
+  remains solver/final-energy clean at `42/45`, sustained GPU,
+  `H2D/D2H=0.023/0.024 MiB`, and the old `broyden.si_max_value` label is gone.
 - [ ] Replace or explicitly bound host-owned Broyden beta/work/gamma scalar
   and small-matrix transactions without perturbing the near-floor row tail.
 - [ ] Keep HFB-499 out of HFB-108 evidence: it is localization telemetry, not

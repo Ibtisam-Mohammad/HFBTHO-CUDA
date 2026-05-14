@@ -528,7 +528,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_broyden_cpu_debug_bridges_use_audited_transfers(self) -> None:
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")
-        self.assertIn('"broyden.si_max_value"', kernels)
+        self.assertIn('"broyden.si_max_packet"', kernels)
+        self.assertIn("k_broyden_residual_max_packet", kernels)
+        self.assertIn("broyden_residual_max_packet_host(n, d_vout, &max_idx, &max_val, &max_abs)", kernels)
         self.assertIn('"broyden.cpu_numerics.vout"', kernels)
         self.assertIn('"broyden.cpu_numerics.vin"', kernels)
         self.assertIn('"broyden.cpu_numerics.vin_post"', kernels)
@@ -540,6 +542,10 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
             "void gpu_broyden_update", 1
         )[0]
         self.assertNotIn("cudaMemcpy(", cpu_numerics)
+        broyden_update = kernels.split("void gpu_broyden_update", 1)[1].split(
+            "// Cleanup function for Broyden history", 1
+        )[0]
+        self.assertNotIn("cublasIdamax", broyden_update)
 
     def test_hfb513_qp_rkak_trace_is_audit_telemetry(self) -> None:
         solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
