@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-498",
-  "updated_utc": "2026-05-14T13:05:00Z",
+  "latest_issue": "HFB-499",
+  "updated_utc": "2026-05-14T13:10:00Z",
+  "latest_hfb499_evidence": {
+    "metadata": "metadata/hfb499_dynamic_stage_max_trace.json",
+    "classification": "HFB-499 appends the active HFB491 residual-max lane to the default-off HFB494 selected stage-point trace for the Cr50 D1S icou=-4 HFB-348 blocker.",
+    "summary": "HFB-499 is localization-only telemetry, not a physics repair, performance promotion, or HFB-108 publication gate. code/src/hfbtho_solver.f90 now passes stats(21), the active residual-max index, from the HFB491 host/device stage trace into HFB494 stage-point telemetry; HFB494 expands the selected point array from 8 to 9 slots and appends that active lane only when it is in range and not already one of the fixed diagnostic lanes. tools/test_gogny_solver_env_policy.py covers the residual_max_idx handoff and expanded point array. Policy tests pass (76 tests), git diff checks are clean, and a GPU rebuild passes in 63.71 s wall with known CUDA unused-variable warnings. The Cr50 D1S icou=-4 CPU trace over iterations 35-38 is solver-clean at 45 rows, 5.1 s solver, 5.09 s wall, 321404 KB max RSS, and energy -441.183151. The matching full-gate GPU trace is solver-clean, sustained, final-observable clean to overall max diff 1.0e-6, 12.9 s solver, 12.99 s wall, 366020 KB max RSS, H2D/D2H 0.005/0.065 MiB, and row-rejected at 47/45. CPU emits 96 HFB494 records; GPU emits 98 records, with two GPU-only dynamic active-lane records at iteration 36, idx 1659, after_gogny_pre_constraints and pre_broyden. Among common CPU/GPU points, the largest residual deltas are already present at after_local_pack, before after_gogny_pre_constraints and pre_broyden. The next legal source-owner target is therefore the local-pack / previous-brin / field-seed transaction, not final reporting and not stop-policy arithmetic."
+  },
   "latest_hfb498_evidence": {
     "metadata": "metadata/hfb498_icoum4_final_brin_d2d_scalar_fused_gate.json",
     "classification": "HFB-498 extends final no-mixing brin=brout D2D to the guarded Cr50 D1S icou=-4 candidate, but only behind the scalar/fused final metadata gates that avoid the weaker-gate transfer regression.",

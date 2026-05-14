@@ -341,6 +341,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("[HFB494_BROYDEN_STAGE_POINT]", solver)
         self.assertIn("1018_ipr", solver)
         self.assertIn("1348_ipr", solver)
+        self.assertIn("residual_max_idx", solver)
+        self.assertIn("Int(stats(21), Kind=ipr)", solver)
+        self.assertIn("Integer(ipr), Intent(Out) :: points(9), point_count", solver)
         self.assertIn("gpu_get_vector_points_d2h", solver)
         self.assertIn("HFBTHO_HFB494_BROYDEN_STAGE_POINTS_TRACE", policy)
 

@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-499",
+  "title": "Append dynamic HFB491 residual-max lane to HFB494 stage-point trace",
+  "created_utc": "2026-05-14T13:10:00Z",
+  "classification": "default-off low-perturbation producer-localization telemetry",
+  "is_publication_promotion": false,
+  "is_performance_promotion": false,
+  "is_physics_repair": false,
+  "motivation": "HFB-348 needs the active CPU/GPU residual producer lane for Cr50 D1S icou=-4 without perturbing the near-floor fixed-point tail or substituting CPU trajectory state.",
+  "source_changes": [
+    "code/src/hfbtho_solver.f90: HFB491 host/device stage traces now pass stats(21), the active residual-max index, into HFB494 selected stage-point telemetry.",
+    "code/src/hfbtho_solver.f90: HFB494 selected points expand from 8 to 9 slots and append the active residual-max index only when it is in range and not already one of the fixed diagnostic lanes.",
+    "tools/test_gogny_solver_env_policy.py: env-policy coverage now checks the residual_max_idx path, stats(21) handoff, and expanded point array."
+  ],
+  "non_changes": [
+    "No finite-range, Coulomb-Gaussian, Broyden, stop-policy, row-policy, density, field, final-observable, or fallback arithmetic is changed.",
+    "The new scalar D2H is reachable only when HFBTHO_HFB491_BROYDEN_STAGE_TRACE and HFBTHO_HFB494_BROYDEN_STAGE_POINTS_TRACE are explicitly enabled."
+  ],
+  "validation": {
+    "policy_unittest": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "76 tests OK"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -f 'WALL_SECONDS=%e MAXRSS_KB=%M' make -C code/src gpu",
+      "wall_seconds": 63.71,
+      "max_rss_kb": 555028,
+      "result": "passed with known CUDA unused-variable warnings"
+    },
+    "cpu_reference": {
+      "root": "audit_runs/hfb499_cr50_icoum4_dynamic_stage_cpu_35_38_20260514/cpu-gogny",
+      "case": "cr50_d1s_n08_icou_m4",
+      "trace_window": "iterations 35-38",
+      "elapsed_sec": 5.1,
+      "wall_seconds": 5.09,
+      "max_rss_kb": 321404,
+      "rows": 45,
+      "energy": -441.183151,
+      "status": "solver-clean"
+    },
+    "gpu_candidate": {
+      "root": "audit_runs/hfb499_cr50_icoum4_dynamic_stage_gpu_35_38_20260514/gpu-audit",
+      "reference_root": "audit_runs/hfb499_cr50_icoum4_dynamic_stage_cpu_35_38_20260514/cpu-gogny",
+      "case": "cr50_d1s_n08_icou_m4",
+      "trace_window": "iterations 35-38",
+      "elapsed_sec": 12.9,
+      "wall_seconds": 12.99,
+      "max_rss_kb": 366020,
+      "rows": "47/45 rejected",
+      "energy": -441.183150,
+      "energy_diff": 0.000001,
+      "gpu_shape": "sustained",
+      "gpu_active10_pct": 100.0,
+      "gpu_max_mem_mib": 2746,
+      "transfer_h2d_mib": 0.005,
+      "transfer_d2h_mib": 0.065,
+      "status": "solver-clean, final-observable clean, strict-row rejected"
+    },
+    "observable_compare": {
+      "command": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb499_cr50_icoum4_dynamic_stage_cpu_35_38_20260514/cpu-gogny/cr50_d1s_n08_icou_m4/thoout.dat --run gpu=audit_runs/hfb499_cr50_icoum4_dynamic_stage_gpu_35_38_20260514/gpu-audit/cr50_d1s_n08_icou_m4/thoout.dat",
+      "overall_max_abs_diff_vs_cpu": 0.000001
+    },
+    "marker_scan": {
+      "command": "rg -n \"FATAL|CUDA_ERROR|GPU_ERROR|NaN|STOP:|segmentation|Traceback|REJECTED\" audit_runs/hfb499_cr50_icoum4_dynamic_stage_cpu_35_38_20260514 audit_runs/hfb499_cr50_icoum4_dynamic_stage_gpu_35_38_20260514 || true",
+      "result": "no fatal/error/NaN markers"
+    },
+    "trace_records": {
+      "cpu_hfb494_records": 96,
+      "gpu_hfb494_records": 98,
+      "common_keys": 96,
+      "gpu_only_dynamic_keys": [
+        "iteration 36 after_gogny_pre_constraints idx 1659",
+        "iteration 36 pre_broyden idx 1659"
+      ]
+    }
+  },
+  "physics_interpretation": [
+    "The dynamic active max lane is now visible in HFB494 without changing the solver trajectory.",
+    "For common CPU/GPU points in iterations 35-38, the largest residual deltas are already present at after_local_pack, before after_gogny_pre_constraints and pre_broyden.",
+    "The next legal source-owner target is the local-pack / previous brin / field-seed transaction, not final reporting and not stop-policy arithmetic."
+  ],
+  "next_steps": [
+    "Trace the local-pack producer inputs for the dynamic active lane: resident brin seed, field readiness, local field values, and finite-range/Coulomb-Gaussian contribution ownership.",
+    "Avoid CPU trajectory substitution; only repair a demonstrated producer mismatch.",
+    "Keep HFB-108 blocked until a non-trace normal gate passes strict row, final observable, component, and transfer criteria."
+  ]
+}

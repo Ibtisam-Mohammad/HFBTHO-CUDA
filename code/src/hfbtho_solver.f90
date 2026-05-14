@@ -19815,7 +19815,8 @@ Contains
 			    Call hfb491_broyden_stage_trace_report(iteration, stage, 'cpu', nlocal, stats, &
 			         fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
 			    Call hfb494_broyden_stage_points_trace_host(iteration, stage, nlocal, brout_vals, brin_vals, &
-			         fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+			         fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, &
+			         Int(stats(21), Kind=ipr))
 			  End Subroutine hfb491_broyden_stage_trace_host
 		  !=======================================================================
 		  Subroutine hfb491_broyden_stage_trace_device(iteration, stage, n, fields_device, brin_ready, &
@@ -19841,7 +19842,7 @@ Contains
 			    Call hfb491_broyden_stage_trace_report(iteration, stage, 'gpu', n, stats, &
 			         fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
 			    Call hfb494_broyden_stage_points_trace_device(iteration, stage, n, fields_device, brin_ready, &
-			         brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+			         brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, Int(stats(21), Kind=ipr))
 #endif
 			  End Subroutine hfb491_broyden_stage_trace_device
 		  !=======================================================================
@@ -19906,11 +19907,12 @@ Contains
 			    hfb494_broyden_stage_points_trace_enabled = hfb494_broyden_stage_points_enabled
 			  End Function hfb494_broyden_stage_points_trace_enabled
 			  !=======================================================================
-			  Subroutine hfb494_broyden_stage_points(n, points, point_count)
+			  Subroutine hfb494_broyden_stage_points(n, points, point_count, residual_max_idx)
 			    Use HFBTHO_utilities, Only: ipr
 
 			    Integer(ipr), Intent(In) :: n
-			    Integer(ipr), Intent(Out) :: points(8), point_count
+			    Integer(ipr), Intent(Out) :: points(9), point_count
+			    Integer(ipr), Intent(In), Optional :: residual_max_idx
 
 			    Integer(ipr), Parameter :: default_points(8) = &
 			         (/ 1_ipr, 326_ipr, 328_ipr, 1018_ipr, 1096_ipr, 1334_ipr, 1348_ipr, 1661_ipr /)
@@ -19932,23 +19934,37 @@ Contains
 			       point_count = point_count + 1
 			       points(point_count) = candidate
 			    End Do
+			    If(Present(residual_max_idx)) Then
+			       candidate = residual_max_idx
+			       If(candidate >= 1 .And. candidate <= n) Then
+			          duplicate = .False.
+			          Do q = 1, point_count
+			             If(points(q) == candidate) duplicate = .True.
+			          End Do
+			          If(.Not. duplicate) Then
+			             point_count = point_count + 1
+			             points(point_count) = candidate
+			          End If
+			       End If
+			    End If
 			  End Subroutine hfb494_broyden_stage_points
 			  !=======================================================================
 			  Subroutine hfb494_broyden_stage_points_trace_host(iteration, stage, n, brout_vals, brin_vals, &
-			       fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+			       fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, residual_max_idx)
 			    Use HFBTHO_utilities, Only: pr, ipr
 
 			    Integer(ipr), Intent(In) :: iteration, n
 			    Character(Len=*), Intent(In) :: stage
 			    Real(pr), Intent(In) :: brout_vals(:), brin_vals(:)
 			    Logical, Intent(In) :: fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+			    Integer(ipr), Intent(In), Optional :: residual_max_idx
 
-			    Integer(ipr) :: points(8), point_count, p, idx, nlocal
+			    Integer(ipr) :: points(9), point_count, p, idx, nlocal
 
 			    If(.Not. hfb494_broyden_stage_points_trace_enabled()) Return
 			    nlocal = Min(n, Size(brout_vals), Size(brin_vals))
 			    If(nlocal <= 0) Return
-			    Call hfb494_broyden_stage_points(nlocal, points, point_count)
+			    Call hfb494_broyden_stage_points(nlocal, points, point_count, residual_max_idx)
 			    Do p = 1, point_count
 			       idx = points(p)
 			       Call hfb494_broyden_stage_point_report(iteration, stage, 'cpu', nlocal, idx, &
@@ -19958,7 +19974,7 @@ Contains
 			  End Subroutine hfb494_broyden_stage_points_trace_host
 			  !=======================================================================
 			  Subroutine hfb494_broyden_stage_points_trace_device(iteration, stage, n, &
-			       fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix)
+			       fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix, residual_max_idx)
 			    Use HFBTHO_utilities, Only: pr, ipr, zero
 #if(USE_GPU==1)
 			    Use HFBTHO_GPU, Only : gpu_get_vector_points_d2h
@@ -19969,17 +19985,18 @@ Contains
 			    Integer(ipr), Intent(In) :: iteration, n
 			    Character(Len=*), Intent(In) :: stage
 			    Logical, Intent(In) :: fields_device, brin_ready, brout_d2h_for_cpu_mix, brin_h2d_after_cpu_mix
+			    Integer(ipr), Intent(In), Optional :: residual_max_idx
 
-			    Integer(ipr) :: points(8), point_count, p, idx
+			    Integer(ipr) :: points(9), point_count, p, idx
 #if(USE_GPU==1)
-			    Integer(C_Int) :: point_offsets0(8)
-			    Real(pr) :: brout_points(8), brin_points(8)
+			    Integer(C_Int) :: point_offsets0(9)
+			    Real(pr) :: brout_points(9), brin_points(9)
 			    Logical :: brout_valid, brin_valid
 #endif
 
 			    If(.Not. hfb494_broyden_stage_points_trace_enabled()) Return
 			    If(n <= 0) Return
-			    Call hfb494_broyden_stage_points(n, points, point_count)
+			    Call hfb494_broyden_stage_points(n, points, point_count, residual_max_idx)
 			    If(point_count <= 0) Return
 #if(USE_GPU==1)
 			    point_offsets0 = 0_C_Int

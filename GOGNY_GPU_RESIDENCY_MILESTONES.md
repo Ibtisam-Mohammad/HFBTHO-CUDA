@@ -99,7 +99,7 @@ A case or capability is promoted only when all items are true:
 | C2 | Small even-even D1S no-Coulomb | Blocked | 45% | HFB-108/HFB-117/HFB-127/HFB-242 classify near-floor fixed-point row-tail drift and repeated density D2H. | Do not add local CPU substitutions; solve or formally exclude the full fixed-point transaction boundary. |
 | C3 | Positive Coulomb substitution `icou=2` | Promoted with branch limits | 70% | Cr50, Ca48, and Ni56 D1S `icou=2` are publication-ready. | Preserve default path; use it as the model for branch-limited promotion. |
 | C4 | Positive Coulomb substitution `icou=1` | Blocked | 35% | HFB-284 localizes blocker to near-floor deterministic fixed-point reproducibility, not gross Coulomb/finite-range physics. | Revisit after the residual/Broyden/stop transaction owner is coherent. |
-| C5 | Negative Coulomb-Gaussian `icou=-4` | Active blocker | 50% | Pb208 branch-local resident composition works but is unpromoted; independent Cr50 `icou=-4` fails strict rows/performance. HFB-347 classifies the iteration-40 stop split as downstream of the residual stream, not a stop-policy arithmetic bug. | HFB-348: trace the upstream residual producer/trajectory at active lanes without perturbing the near-floor tail. |
+| C5 | Negative Coulomb-Gaussian `icou=-4` | Active blocker | 55% | Pb208 branch-local resident composition works but is unpromoted; independent Cr50 `icou=-4` fails strict rows/performance. HFB-347 classifies the iteration-40 stop split as downstream of the residual stream, not a stop-policy arithmetic bug. HFB-499 appends the dynamic residual-max lane to the low-perturbation stage-point trace and finds the largest common CPU/GPU deltas already present at `after_local_pack`. | HFB-348: trace the local-pack / previous-`brin` / field-seed producer transaction for the active lane without CPU trajectory substitution. |
 | C6 | Other negative/mixed Coulomb branches `icou=-5,-3,-2,-1` | Unpromoted | 30% | Cr50 `icou=-5` has useful branch evidence; `-3,-2,-1` remain CPU-owned or mixed fallback. | Generalize only after `icou=-4` has a validated common owner. |
 | C7 | Non-D1S force families: D1, D1p, D1N, READ | Correct fallback coverage | 20% | CPU/fallback references are clean; D1S GPU finite-range ownership is not force-family safe. | Replay the same device ownership method after D1S is stable, then sweep force constants. |
 | C8 | Finite temperature and weak pairing | Partial/fallback | 25% | Thermal `rk/ak` device probes reduce transfers and preserve final thermal observables in selected cases, but HFB/Broyden/entropy loop remains CPU-coupled. | Treat occupations, entropy, free energy, and thermal density feedback as first-class device state. |
@@ -142,7 +142,7 @@ HFB-347 checklist:
 
 HFB-348 checklist:
 
-- [ ] Add or reuse a low-perturbation multi-index residual/Broyden-entry trace
+- [x] Add or reuse a low-perturbation multi-index residual/Broyden-entry trace
   for lanes `1`, `328`, `1096`, `1334`, `1661`, and the active max lane.
 - [ ] Capture CPU and GPU `brout_pre`, `brin_pre`, residual, `si`, `df/dv`
   history, and selected finite-range producer state around iterations 38-40.
@@ -150,6 +150,28 @@ HFB-348 checklist:
   passes; do not promote a perturbed near-floor trace.
 - [ ] Repair the first upstream source divergence only if it is a real producer
   bug rather than CPU trajectory substitution.
+
+HFB-499 localization update:
+
+- [x] Extend HFB494 selected stage-point telemetry so each HFB491 stage can add
+  the dynamic residual-max index from `stats(21)` with in-range and duplicate
+  guards.
+- [x] Validate the trace on Cr50 D1S `icou=-4` over iterations `35-38`.
+  CPU emits `96` HFB494 records; GPU emits `98`, with the two extra records
+  being the active dynamic lane `idx=1659` at iteration `36` after
+  Gogny/pre-constraints and pre-Broyden.
+- [x] Confirm the traced run remains solver-clean and final-observable clean
+  to `overall_max_abs_diff_vs_cpu=1.0e-6`, but strict rows remain rejected
+  at `47/45`.
+- [x] Classify the next source target: among common CPU/GPU points, the largest
+  residual deltas are already visible at `after_local_pack`, before
+  `after_gogny_pre_constraints` and `pre_broyden`. The next repair candidate is
+  therefore the local-pack / previous-`brin` / field-seed transaction.
+- [ ] Add a producer-input trace for the dynamic active lane at local-pack:
+  resident `brin` seed, field readiness, selected local-field values, and
+  finite-range/Coulomb-Gaussian contribution ownership.
+- [ ] Keep HFB-499 out of HFB-108 evidence: it is localization telemetry, not
+  a normal-gate promotion or speedup.
 
 HFB-498 transfer/residency update:
 
