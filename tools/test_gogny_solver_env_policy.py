@@ -334,6 +334,16 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn("gpu_broyden_residual_triplet_stats_d2h", solver)
         self.assertIn("HFBTHO_HFB491_BROYDEN_STAGE_TRACE", policy)
 
+    def test_hfb494_broyden_stage_points_trace_is_scalar_audit_only(self) -> None:
+        solver = (CODE / "hfbtho_solver.f90").read_text(encoding="utf-8", errors="ignore")
+        policy = (ROOT / "tools" / "gogny_solver_env_policy.json").read_text(encoding="utf-8")
+        self.assertIn("HFBTHO_HFB494_BROYDEN_STAGE_POINTS_TRACE", solver)
+        self.assertIn("[HFB494_BROYDEN_STAGE_POINT]", solver)
+        self.assertIn("1018_ipr", solver)
+        self.assertIn("1348_ipr", solver)
+        self.assertIn("gpu_get_vector_points_d2h", solver)
+        self.assertIn("HFBTHO_HFB494_BROYDEN_STAGE_POINTS_TRACE", policy)
+
     def test_densit_zeroes_density_family_with_one_launch(self) -> None:
         densit = (CODE / "hfbtho_densit_gpu.f90").read_text(encoding="utf-8", errors="ignore")
         kernels = (CODE / "hfbtho_gpu_kernels.cu").read_text(encoding="utf-8", errors="ignore")

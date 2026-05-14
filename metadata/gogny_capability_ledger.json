@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-493",
-  "updated_utc": "2026-05-14T12:03:00Z",
+  "latest_issue": "HFB-494",
+  "updated_utc": "2026-05-14T12:45:00Z",
+  "latest_hfb494_evidence": {
+    "metadata": "metadata/hfb494_broyden_stage_points_trace.json",
+    "classification": "HFB-494 adds selected scalar stage-point telemetry for the Cr50 D1S icou=-4 fixed-point/source-authority blocker.",
+    "summary": "HFB-494 adds default-off HFBTHO_HFB494_BROYDEN_STAGE_POINTS_TRACE in code/src/hfbtho_solver.f90 and registers it as audit telemetry. It extends the HFB-491 local-pack, post-Gogny/pre-constraints, and pre-Broyden stage trace with selected scalar lanes 1, 326, 328, 1018, 1096, 1334, 1348, and 1661. The GPU path uses gpu_get_vector_points_d2h for selected brout/brin scalars only and does not alter brout, brin, residuals, Broyden history, row policy, or final observables. GPU build validation passes with known CUDA unused-variable warnings; the direct policy unittest passes 74 tests, while pytest is unavailable in the active Python environment. A fresh Cr50 D1S icou=-4 CPU reference over iterations 24-26 is solver-clean at 45 rows, 5.4 s solver, 7.39 s wall, and zero transfers. The guarded GPU candidate is solver-clean, sustained, final-observable/component clean to overall max diff 1.0e-6, 22.6 s solver, 24.80 s wall, H2D/D2H 0.005/0.949 MiB, and row-rejected at 74/45. HFB-494 emits 72 CPU and 72 GPU selected stage-point records; after normalizing host/device stage prefixes, all 72 points match by iteration/stage/index. The largest selected residual delta is about 5.762e-9 at lane 1, iteration 26, post-Gogny/pre-constraints and pre-Broyden, with about 4.202e-9 already present after local-pack. This localizes the next source target to local-pack/Gogny field arithmetic and previous-iteration brin/field seed feedback. It is audit-only localization, not HFB-108 repair or performance/residency promotion."
+  },
   "latest_hfb493_evidence": {
     "metadata": "metadata/hfb493_icoum4_ws_startup_seed.json",
     "classification": "HFB-493 removes the one-shot gamdel.brin_cpu_mix H2D startup boundary from the guarded Cr50 D1S icou=-4 HFB-336 resident candidate.",

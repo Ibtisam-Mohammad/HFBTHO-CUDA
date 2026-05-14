@@ -310,6 +310,11 @@
       "note": "Default-off compact Broyden residual stage telemetry across local-pack, post-Gogny, and pre-Broyden ownership boundaries."
     },
     {
+      "pattern": "^HFBTHO_HFB494_BROYDEN_STAGE_POINTS_TRACE$",
+      "status": "audit-telemetry",
+      "note": "Default-off selected-lane scalar extension of HFB-491 stage telemetry for icou=-4 residual producer localization; copies only configured scalar points and is not promotion evidence."
+    },
+    {
       "pattern": "^HFBTHO_HFB395_ACTIVE_FEEDBACK_TRACE(_START|_END|_EXTRA_IDX)?$",
       "status": "audit-telemetry",
       "note": "Default-off combined selected-lane and dynamic max-residual Broyden feedback snapshot for Gogny row-tail localization; not promotion evidence."

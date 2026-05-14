@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 12:03 UTC
+Last updated: 2026-05-14 12:45 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak; HFB-480 narrows small final-canonical norm-improve QP-vector transfers to pn/eigenvalue metadata while keeping CPU canonical scalar reductions authoritative; HFB-481 bulk-publishes that metadata; HFB-482 bulk-publishes the compact final-canonical packet; HFB-483 removes final no-mixing `brout` D2H; HFB-484 fuses small final metadata D2H; HFB-485 caches the fused metadata device scratch buffer across `hfbdiag` invocations; HFB-486 caches the compact final packet device scratch buffer; HFB-487 keeps norm-improve scalar metadata and ALambda resident; HFB-488 drops host `ak` from guarded final packet publication when device-J is active; HFB-489 fail-closes that path unless iterative J reporting is skipped; HFB-490 drops host `rho` from that guarded final packet and publishes only scalar/canonical metadata; HFB-491 adds compact fixed-point stage telemetry for the Cr50 D1S `icou=-4` Broyden blocker; HFB-492 removes the full HO pack-geometry startup upload from the guarded HFB-336 `icou=-4` resident candidate; HFB-493 removes that path's one-shot Woods-Saxon `gamdel.brin_cpu_mix` startup H2D
+Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak; HFB-480 narrows small final-canonical norm-improve QP-vector transfers to pn/eigenvalue metadata while keeping CPU canonical scalar reductions authoritative; HFB-481 bulk-publishes that metadata; HFB-482 bulk-publishes the compact final-canonical packet; HFB-483 removes final no-mixing `brout` D2H; HFB-484 fuses small final metadata D2H; HFB-485 caches the fused metadata device scratch buffer across `hfbdiag` invocations; HFB-486 caches the compact final packet device scratch buffer; HFB-487 keeps norm-improve scalar metadata and ALambda resident; HFB-488 drops host `ak` from guarded final packet publication when device-J is active; HFB-489 fail-closes that path unless iterative J reporting is skipped; HFB-490 drops host `rho` from that guarded final packet and publishes only scalar/canonical metadata; HFB-491 adds compact fixed-point stage telemetry for the Cr50 D1S `icou=-4` Broyden blocker; HFB-492 removes the full HO pack-geometry startup upload from the guarded HFB-336 `icou=-4` resident candidate; HFB-493 removes that path's one-shot Woods-Saxon `gamdel.brin_cpu_mix` startup H2D; HFB-494 adds selected scalar stage-point telemetry that localizes the remaining near-floor split to local-pack/Gogny feedback lanes without changing production physics
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -56,6 +56,38 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-494 extends the HFB-491 Cr50 D1S `icou=-4` Broyden stage trace with a
+default-off selected-lane scalar trace. It records lanes `1`, `326`, `328`,
+`1018`, `1096`, `1334`, `1348`, and `1661` at the local-pack,
+post-Gogny/pre-constraints, and pre-Broyden boundaries. The GPU path copies
+only those scalar `brout`/`brin` points with `gpu_get_vector_points_d2h`; it
+does not alter `brout`, `brin`, residuals, Broyden history, row policy, or
+final observables.
+
+- CPU reference (`audit_runs/hfb494_cr50_icoum4_cpu_i24_26_20260514`):
+  solver-clean, elapsed `5.4 s`, wall `7.39 s`, max RSS `321532 KB`, rows
+  `45`, and no GPU transfers.
+- Guarded GPU candidate
+  (`audit_runs/hfb494_cr50_icoum4_gpu_i24_26_20260514`): solver-clean,
+  sustained GPU, elapsed `22.6 s`, wall `24.80 s`, max RSS `369388 KB`,
+  final-observable/component clean to `overall_max_abs_diff=1e-6`,
+  `H2D/D2H=0.005/0.949 MiB`, and strict rows rejected at `74/45`.
+- HFB-494 emits `72` CPU and `72` GPU stage-point records over iterations
+  `24-26`. After normalizing `host_*` and `device_*` stage names, all `72`
+  physics points match by `(iteration, stage, idx)`.
+- The largest selected residual split is lane `1`, iteration `26`,
+  post-Gogny/pre-constraints and pre-Broyden: about `5.762e-9`. The same lane
+  is already split after local-pack by about `4.202e-9`, so the next repair
+  owner is the local-pack/Gogny seed-feedback transaction, not final reporting.
+
+Conclusion: HFB-494 is accepted as audit-only source localization. It is not
+performance promotion, not HFB-108 repair, and not a row-policy workaround.
+HFB-493 remains the latest real transfer/residency reduction. The next
+implementation target is a source-level repair for active-lane feedback around
+lane `1` and nearby previous-iteration field/Broyden inputs.
+
+## Previous Increment
 
 HFB-493 extends the existing device Woods-Saxon local-field startup seed to the
 guarded Cr50 D1S `icou=-4` HFB-336 resident candidate. This removes the
