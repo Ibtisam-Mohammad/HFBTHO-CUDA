@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-544",
+  "created_utc": "2026-05-14T22:45:00Z",
+  "title": "Compact D1S icou=-4 hot-loop density mirror",
+  "classification": "accepted bounded D2H reduction with CPU local-field authority retained",
+  "physics_basis": {
+    "problem": "After HFB-543, broad-default Cr50 D1S icou=-4 still mirrored all 11 density components to host every iteration, even though the CPU-authoritative D1S local-field path only needs a subset for the zero-temperature HO envelope.",
+    "method": "Add a D1S local density mirror mode for the guarded hot loop. It mirrors ro, tau, dro, dj, and aka to host, and explicitly zeros nablar, nablaz, szfi, sfiz, srfi, and sfir host mirrors for this D1S local-field envelope. Final/reporting density mirrors still use the full mode unless another validated final path owns them.",
+    "safety": "The CPU local-field loop remains the strict-row authority, and the omitted host density components multiply zero D1S local couplings in this envelope. The guard excludes finite temperature, WEL/restart, blocking, constraints, projection, collective/fission, pairing regularization, TMR pairing, and non-D1S force families.",
+    "non_claim": "This is not full density residency. It is a bounded mirror reduction for the current CPU-authoritative D1S icou=-4 path."
+  },
+  "source_changes": [
+    "code/src/hfbtho_utilities.f90: adds densit_host_mirror_d1s_local.",
+    "code/src/hfbtho_solver.f90: selects densit_host_mirror_d1s_local only for non-final D1S icou=-4 hot-loop runs under the same safe envelope.",
+    "code/src/hfbtho_densit_gpu.f90: implements the compact mirror by copying ro/tau/dro/dj/aka and zeroing omitted gradient/tensor host mirrors.",
+    "tools/test_gogny_solver_env_policy.py: covers the new mirror mode and guarded selection."
+  ],
+  "validation": {
+    "static_tests": [
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      },
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_planner_profiles",
+        "result": "107 tests passed",
+        "wall_seconds": 1.874
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_HFB544_COMPACT_DENSITY wall=%e maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall_seconds": 70.21,
+      "maxrss_kib": 569552,
+      "warnings": "known CUDA unused-variable warnings only",
+      "executable_sha256": "d73fb6db771fbe07312c816a8a860b253c840121b9d94a8a4499a3d144aba7c9",
+      "base_commit": "0506b24a9170b6313d6e6e0d4fe5d02fd5de25c6"
+    }
+  },
+  "runtime_evidence": [
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "purpose": "C5 negative Coulomb-Gaussian broad-default representative",
+      "command": "/usr/bin/time -f 'HFB544_COMPACT_DENSITY_ICOUM4 wall=%e maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny --output-root audit_runs/hfb544_cr50_icoum4_compact_density_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "run_dir": "audit_runs/hfb544_cr50_icoum4_compact_density_gpu_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.1,
+      "wall_seconds": 12.23,
+      "maxrss_kib": 366628,
+      "energy_mev": -441.183150,
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "row_reason": "near_threshold_tail:first_mismatch=26,row_delta=0,tail_si=7e-08,final_payload_diff=9.99999997475e-07",
+      "observable_compare": "overall_max_abs_diff_vs_cpu=1.000e-06",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 95.8,
+      "gpu_mean_util_pct": 58.0,
+      "gpu_max_util_pct": 79,
+      "gpu_memory_mib": "2571-3361",
+      "transfer_h2d_mib": 4.342,
+      "transfer_d2h_mib": 6.598,
+      "transfer_time_sec": 0.101973,
+      "top_transfers": [
+        "H2D:state.field_arrays_d1s_compact:4.297 MiB/44x",
+        "D2H:densit.ro:1.099 MiB/45x",
+        "D2H:densit.tau:1.099 MiB/45x",
+        "D2H:densit.dro:1.099 MiB/45x",
+        "D2H:densit.dj:1.099 MiB/45x",
+        "D2H:densit.aka:1.099 MiB/45x"
+      ],
+      "final_full_density_note": "nablar/nablaz/szfi/sfiz/srfi/sfir appear only once at 0.024 MiB each for final/reporting full density behavior."
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "purpose": "promoted source-default icou=2 control",
+      "command": "/usr/bin/time -f 'HFB544_COMPACT_DENSITY_ICOUP2 wall=%e maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb544_cr50_icoup2_compact_density_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "run_dir": "audit_runs/hfb544_cr50_icoup2_compact_density_gpu_20260514/gpu-audit/cr50_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.5,
+      "wall_seconds": 5.77,
+      "maxrss_kib": 359864,
+      "energy_mev": -441.141157,
+      "rows": "26/26",
+      "row_status": 0,
+      "observable_compare": "overall_max_abs_diff_vs_cpu=7.390e-11",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 87.5,
+      "gpu_mean_util_pct": 48.2,
+      "gpu_max_util_pct": 73,
+      "gpu_memory_mib": "2571-3259",
+      "transfer_h2d_mib": 0.024,
+      "transfer_d2h_mib": 0.029
+    }
+  ],
+  "marker_scan": {
+    "patterns": "CUDA Error|CUSOLVER Error|NaN|nan|fatal|ERROR STOP|STOP:|GPU_STAGE_ERROR|REJECTED",
+    "result": "no matches in accepted HFB544 run directories"
+  },
+  "accepted_claims": [
+    "Broad-default D1S icou=-4 hot-loop density D2H is reduced from 13.044 MiB to 6.598 MiB without changing rows or final observables.",
+    "The omitted density mirrors are not hidden CPU fallbacks; they are explicitly zeroed host mirrors under a D1S local-coupling envelope.",
+    "The promoted icou=2 control remains unchanged."
+  ],
+  "remaining_blockers": [
+    "The D1S icou=-4 hot loop still has CPU-authoritative local fields and density mirrors for ro/tau/dro/dj/aka.",
+    "Full HFB312 field residency remains row-unsafe.",
+    "HFBdiag host-submit remains a dominant wall-time cost.",
+    "HFB-108 remains blocked."
+  ],
+  "next_steps": [
+    "Prove whether dro can also be omitted for D1S icou=-4 without changing observables, or retain it as a conservative mirror.",
+    "Move ro/tau/dj/aka consumers to device only after CPU field authority is replaced by row-safe device field arithmetic.",
+    "Continue tracking HFB312 arithmetic/order repair as the path to full field/density residency."
+  ]
+}

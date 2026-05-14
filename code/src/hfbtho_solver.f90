@@ -23279,7 +23279,8 @@ Contains
                                  expect_shadow_report_local_edf, expect_shadow_report_coulomb, &
                                  expect_gpu_takeover_is_enabled, force_cpu_densit_is_enabled, &
                                  set_densit_host_mirror_mode, &
-                                 densit_host_mirror_none, densit_host_mirror_full, densit_host_mirror_ro_only, densit_host_mirror_ro_dro, &
+                                 densit_host_mirror_none, densit_host_mirror_full, densit_host_mirror_ro_only, &
+                                 densit_host_mirror_ro_dro, densit_host_mirror_d1s_local, &
                                  hfbdiag_trace_is_enabled, expect_skip_iter_j_is_enabled, densit_gpu_large_is_enabled, &
                                  gogny_large_gpu_expect_is_enabled, gogny_large_gpu_field_is_enabled, &
                                  gogny_large_final_expect_is_enabled, gogny_large_mirror_none_unstable_is_enabled, &
@@ -23375,6 +23376,7 @@ Contains
     Logical :: icou2_bootstrap_device_coulomb_active
     Logical :: icou2_final_expect_active
     Logical :: coulg_expect_takeover_active
+    Logical :: coulg_d1s_local_density_mirror_active
     Logical :: large_gogny_final_expect_active
     Logical :: expect_trace_enabled, densit_gpu_success, projection_like_runtime
     Logical :: thermal_hfbdiag_densit_gpu_active
@@ -23633,6 +23635,14 @@ Contains
                                  (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. (.Not. projection_like_runtime) .And. &
                                  (.Not. collective_inertia) .And. (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
                                  (.Not. force_cpu_densit_is_enabled())
+    coulg_d1s_local_density_mirror_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. &
+                                 finite_range .And. coulomb_gaussian .And. Trim(skyrme) == 'D1S' .And. &
+                                 (icou == -4) .And. (.Not. pairing_regularization) .And. (use_TMR_pairing == 0) .And. &
+                                 (.Not. DO_FITT) .And. (.Not. switch_on_temperature) .And. (.Not. wel_file_read_attempted) .And. &
+                                 (numberCons == 0) .And. (.Not. Any(nkblo_INI /= 0)) .And. &
+                                 (.Not. projection_like_runtime) .And. (.Not. collective_inertia) .And. &
+                                 (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
+                                 (.Not. force_cpu_densit_is_enabled())
     icou2_field_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
                                  Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
                                  hfb288_icou2_field_takeover_is_enabled() .And. gogny_fields_device_authoritative .And. &
@@ -23717,6 +23727,10 @@ Contains
        ! probe: GPU reductions own expect scalars, while ro remains available for
        ! residual CPU-only reporting/diagnostics until every consumer is proven.
        Call set_densit_host_mirror_mode(densit_host_mirror_ro_only)
+    Else If(coulg_d1s_local_density_mirror_active) Then
+       ! HFB-544: keep CPU local fields as the row authority, but mirror only
+       ! the D1S local density components those fields need in the hot loop.
+       Call set_densit_host_mirror_mode(densit_host_mirror_d1s_local)
     Else If(gpu_expect_takeover_active) Then
        If(icou > 0 .Or. icou == -2) Then
           If(nleg < 0) Then
