@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-551",
+  "created_utc": "2026-05-14T22:20:00Z",
+  "title": "Default-off HFB311+HFB312 full-device density mirror removal for D1S icou=-4 probe",
+  "classification": "accepted source-level residency probe; not publication-promotable",
+  "physics_basis": {
+    "problem": "After HFB-550, the broad-default Cr50 D1S icou=-4 path is row-clean but still mirrors ro/dj/aka to host and uploads compact local fields every iteration because CPU local-field authority remains active.",
+    "method": "When the explicit default-off Coulomb-Gaussian expect takeover and field takeover are both enabled, non-final expect calls select densit_host_mirror_none because neither CPU expect nor CPU local field consumes the host density mirror in that probe. Final/reporting calls remain conservative. The device field kernel was also aligned with the CPU field contraction by removing the non-CPU central-field contribution from density-independent tensor couplings and by cleaning the dead field loads this exposed.",
+    "safety": "The accepted broad-default path is unchanged: without HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER and HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER, CPU local fields remain the row authority and the compact D1S local mirror stays active. The full-device probe is explicitly not promoted because Cr50 still fails strict rows.",
+    "non_claim": "This is not HFB-108 publication promotion. It proves that the combined full-device candidate can remove hot-loop density D2H, but strict row-source authority remains unresolved."
+  },
+  "source_changes": [
+    "code/src/hfbtho_solver.f90: imports hfb312_coulgauss_field_is_enabled() in expect() and adds coulg_full_device_density_active. Under the combined default-off HFB311+HFB312 non-final envelope it selects densit_host_mirror_none before the CPU-field-authoritative compact mirror branch.",
+    "code/src/hfbtho_gpu_field.cu: removes the incorrect central tUr density-independent tensor contribution from the D1S device field kernel and deletes the resulting dead scalar/spin/nabla loads.",
+    "tools/test_gogny_solver_env_policy.py: asserts the combined full-device density branch and rejects the old central UJJ contribution in the device field kernel."
+  ],
+  "validation": {
+    "static_tests": [
+      {
+        "command": "git diff --check",
+        "result": "passed"
+      },
+      {
+        "command": "PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_planner_profiles",
+        "result": "107 tests passed",
+        "wall_seconds": 1.679
+      }
+    ],
+    "build": {
+      "command": "/usr/bin/time -f 'BUILD_HFB551_FIELD_KERNEL_CLEAN wall=%e maxrss=%M' make -C code/src gpu",
+      "result": "passed",
+      "wall_seconds": 67.11,
+      "maxrss_kib": 569752,
+      "warnings": "known hfbtho_gpu_kernels.cu unused variable warning only; hfbtho_gpu_field.cu new dead-load warnings removed",
+      "executable_sha256": "b323a318b0b09ed6b8e2d486c016bd2bfa39251c9bcace634d60520582ee825f",
+      "base_commit": "35d455507ffd422510770ca60cf6159b981b8106"
+    }
+  },
+  "runtime_evidence": [
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "purpose": "default-off full-device HFB311+HFB312 residency probe",
+      "command": "/usr/bin/time -f 'HFB551_ICOUM4_HFB311_312_FULL_DEVICE_PROBE wall=%e maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny --output-root audit_runs/hfb551_cr50_icoum4_hfb311_312_full_device_probe_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1 --env HFBTHO_HFB311_COULGAUSS_EXPECT_TAKEOVER=1 --env HFBTHO_HFB312_COULGAUSS_FIELD_TAKEOVER=1",
+      "run_dir": "audit_runs/hfb551_cr50_icoum4_hfb311_312_full_device_probe_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 11.3,
+      "wall_seconds": 13.22,
+      "maxrss_kib": 390280,
+      "energy_mev": -441.183150,
+      "rows": "41/45",
+      "row_status": "near_threshold_tail",
+      "row_reason": "near_threshold_tail:first_mismatch=26,row_delta=4,tail_si=7e-08,final_payload_diff=9.99999997475e-07",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_active10_pct": 90.5,
+      "gpu_mean_util_pct": 62.5,
+      "gpu_max_util_pct": 79,
+      "gpu_memory_mib": "2548-3338",
+      "transfer_h2d_mib": 0.045,
+      "transfer_d2h_mib": 0.227,
+      "transfer_time_sec": 0.026898,
+      "top_transfers": [
+        "D2H:hfbdiag.qp_vu_eval:0.079 MiB/34x",
+        "H2D:gamdel.brin_cpu_mix:0.041 MiB/1x",
+        "D2H:gamdel.brout_no_mixing:0.041 MiB/1x"
+      ],
+      "density_transfer_result": "No repeated densit.ro/dj/aka D2H remains. Only one final/reporting 0.024 MiB copy each of densit.ro, densit.tau, densit.dj, and densit.aka remains.",
+      "promotion_result": "rejected for publication because strict rows remain 41/45"
+    },
+    {
+      "case": "cr50_d1s_n08_icou_m4",
+      "purpose": "accepted broad-default regression guard",
+      "command": "/usr/bin/time -f 'HFB551_ICOUM4_DEFAULT_REGRESSION wall=%e maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_m4 --mode gpu-audit --reference-root audit_runs/hfb338_cr50_icou_m4_cpu_rebuilt_20260507/cpu-gogny --output-root audit_runs/hfb551_cr50_icoum4_default_regression_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "run_dir": "audit_runs/hfb551_cr50_icoum4_default_regression_gpu_20260514/gpu-audit/cr50_d1s_n08_icou_m4",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 12.1,
+      "wall_seconds": 14.32,
+      "maxrss_kib": 369720,
+      "energy_mev": -441.183150,
+      "rows": "45/45",
+      "row_status": "near_threshold_tail",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "transfer_h2d_mib": 3.292,
+      "transfer_d2h_mib": 3.451,
+      "top_transfers": [
+        "H2D:state.field_arrays_d1s_compact:3.223 MiB/44x",
+        "D2H:densit.ro:1.099 MiB/45x",
+        "D2H:densit.dj:1.099 MiB/45x"
+      ]
+    },
+    {
+      "case": "cr50_d1s_n08_icou_p2",
+      "purpose": "promoted icou=2 field-kernel control",
+      "command": "/usr/bin/time -f 'HFB551_ICOUP2_FIELD_CONTROL wall=%e maxrss=%M' python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json run --case cr50_d1s_n08_icou_p2 --mode gpu-audit --reference-root audit_runs/hfb276_cr50_icou_p1p2_current_cpu_repeat2_20260506/repeat_01/cpu-gogny --output-root audit_runs/hfb551_cr50_icoup2_field_control_gpu_20260514 --timeout-sec 600 --sample-interval 0.5 --env HFBTHO_HFB314_TIMING_PROFILE=1",
+      "run_dir": "audit_runs/hfb551_cr50_icoup2_field_control_gpu_20260514/gpu-audit/cr50_d1s_n08_icou_p2",
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.7,
+      "wall_seconds": 8.63,
+      "maxrss_kib": 359816,
+      "energy_mev": -441.141157,
+      "rows": "26/26",
+      "row_status": "0",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "transfer_h2d_mib": 0.024,
+      "transfer_d2h_mib": 0.029
+    }
+  ],
+  "marker_scan": {
+    "patterns": "CUDA Error|CUSOLVER Error|NaN|nan|fatal|ERROR STOP|STOP:|GPU_STAGE_ERROR|REJECTED",
+    "result": "no matches in HFB-551 probe/default/control run directories"
+  },
+  "accepted_claims": [
+    "The combined default-off HFB311+HFB312 Cr50 D1S icou=-4 probe now removes repeated hot-loop density D2H.",
+    "The accepted broad-default Cr50 D1S icou=-4 path is unchanged and remains row-clean at 45/45 with H2D/D2H 3.292/3.451 MiB.",
+    "The promoted Cr50 D1S icou=2 field-kernel control remains row-clean at 26/26 with H2D/D2H 0.024/0.029 MiB."
+  ],
+  "remaining_blockers": [
+    "HFB312 full field takeover still changes the Cr50 near-floor row trajectory to 41/45 and is not publication-promotable.",
+    "Broad-default D1S icou=-4 still requires CPU field authority, repeated ro/dj/aka host mirrors, and compact field H2D.",
+    "The next scientific blocker is strict-row source authority across field/local-pack/residual/Broyden, not another transfer-only shortcut."
+  ],
+  "next_steps": [
+    "Use the low-transfer HFB311+HFB312 probe as the row-tail debugging harness.",
+    "Instrument the first divergent residual/local-pack transaction under the no-density-D2H path.",
+    "Do not enable coulg_full_device_density_active by default until Cr50 strict rows and final observables are publication-clean."
+  ]
+}

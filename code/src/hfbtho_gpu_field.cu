@@ -57,14 +57,10 @@ __global__ void k_field_skyrme(
     double CpV01 = d_scalars[8];   double CpV11 = d_scalars[9];
     double hb0n = d_scalars[10];   double hb0p = d_scalars[11];
     double rho_c = d_scalars[12];  double sigma = d_scalars[13];
-    double pwi = d_scalars[14];    double facECM = d_scalars[15];
-    double CExPar = d_scalars[16]; double ala1 = d_scalars[17];
-    double ala2 = d_scalars[18];
+    double facECM = d_scalars[15];
+    double CExPar = d_scalars[16];
     double Crdr0 = d_scalars[19];  double Crdr1 = d_scalars[20];
     double Crdj0 = d_scalars[21];  double Crdj1 = d_scalars[22];
-    double CJ0 = d_scalars[23];    double CJ1 = d_scalars[24];
-    double Cnrho0 = d_scalars[25]; double Cnrho1 = d_scalars[26];
-    double Cjdr0 = d_scalars[27];  double Cjdr1 = d_scalars[28];
 
     int in = ihli;             // is_proton = 0
     int ip = ihli + nghl;      // is_proton = 1
@@ -81,17 +77,6 @@ __global__ void k_field_skyrme(
     double DRHO_0 = dro_n + dro_p; double DRHO_1 = dro_n - dro_p;
     double DJ_0 = dj_n + dj_p; double DJ_1 = dj_n - dj_p;
 
-    double SFIZ_0 = d_sfiz[in] + d_sfiz[ip]; double SFIZ_1 = d_sfiz[in] - d_sfiz[ip];
-    double SFIR_0 = d_sfir[in] + d_sfir[ip]; double SFIR_1 = d_sfir[in] - d_sfir[ip];
-    double SZFI_0 = d_szfi[in] + d_szfi[ip]; double SZFI_1 = d_szfi[in] - d_szfi[ip];
-    double SRFI_0 = d_srfi[in] + d_srfi[ip]; double SRFI_1 = d_srfi[in] - d_srfi[ip];
-
-    double SNABLAR_0 = d_nablar[in] + d_nablar[ip]; double SNABLAR_1 = d_nablar[in] - d_nablar[ip];
-    double SNABLAZ_0 = d_nablaz[in] + d_nablaz[ip]; double SNABLAZ_1 = d_nablaz[in] - d_nablaz[ip];
-
-    double J2_0 = SFIZ_0*SFIZ_0 + SFIR_0*SFIR_0 + SZFI_0*SZFI_0 + SRFI_0*SRFI_0;
-    double J2_1 = SFIZ_1*SFIZ_1 + SFIR_1*SFIR_1 + SZFI_1*SZFI_1 + SRFI_1*SRFI_1;
-    
     // U parameters
     double eps = 2.2204460492503131e-16;
     
@@ -103,17 +88,23 @@ __global__ void k_field_skyrme(
     double Urhotau_0_0 = Ctau0; double Urhotau_1_0 = Ctau1;
     double UrhoDrho_0_0 = Crdr0; double UrhoDrho_1_0 = Crdr1;
     double UrhonablaJ_0_0 = Crdj0; double UrhonablaJ_1_0 = Crdj1;
-    double UJnablarho_0_0 = Cjdr0; double UJnablarho_1_0 = Cjdr1;
-    double UJJ_0_0 = CJ0; double UJJ_1_0 = CJ1;
-
-    double tUr1 = 2.0*Urhorho_0_0*RHO_0 + Urhorho_0_1*RHO_0*RHO_0 + Urhorho_1_1*RHO_1*RHO_1
-                + Urhotau_0_0*TAU_0 + UrhoDrho_0_0*DRHO_0 + UrhonablaJ_0_0*DJ_0 + UJJ_0_0*J2_0;
-    double tUr2 = 2.0*Urhorho_1_0*RHO_1
-                + Urhotau_1_0*TAU_1 + UrhoDrho_1_0*DRHO_1 + UrhonablaJ_1_0*DJ_1 + UJJ_1_0*J2_1;
+    // Match the CPU field() contraction order for the D1S envelope.  In
+    // particular, density-independent tensor couplings contribute to spin
+    // fields, not directly to the central tUr rearrangement.
+    double tUr1 = 0.0;
+    double tUr2 = 0.0;
+    tUr1 += 2.0*Urhorho_0_0*RHO_0 + Urhorho_0_1*RHO_0*RHO_0 + Urhorho_1_1*RHO_1*RHO_1;
+    tUr2 += 2.0*Urhorho_1_0*RHO_1;
     if (d_vdhartree != nullptr) {
         tUr1 += d_vdhartree[ihli];
         tUr2 += d_vdhartree[ihli + nghl];
     }
+    tUr1 += Urhotau_0_0*TAU_0;
+    tUr2 += Urhotau_1_0*TAU_1;
+    tUr1 += UrhoDrho_0_0*DRHO_0;
+    tUr2 += UrhoDrho_1_0*DRHO_1;
+    tUr1 += UrhonablaJ_0_0*DJ_0;
+    tUr2 += UrhonablaJ_1_0*DJ_1;
 
     double tUt1 = Urhotau_0_0*RHO_0;
     double tUt2 = Urhotau_1_0*RHO_1;

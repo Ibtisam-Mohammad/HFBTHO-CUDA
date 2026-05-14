@@ -1,6 +1,6 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 21:58 UTC
+Last updated: 2026-05-14 22:20 UTC
 Branch: `experimental-symphony-orchestration`
 Current state: HFB-542 removes full pack-geometry uploads for broad-default
 D1S `icou=-4`, and HFB-543 narrows the remaining CPU-authoritative D1S
@@ -18,9 +18,12 @@ same envelope to resident device `ro/tau`, allowing the hot-loop `tau` mirror
 to be removed without reproducing the HFB-548 bad row-energy failure. The Cr50
 `icou=-4` run remains solver-clean at `45/45` rows with final observables
 clean, while transfer drops from HFB-540 `H2D/D2H=19.930/13.044 MiB` to
-HFB-549 `3.292/4.526 MiB`, then HFB-550 `3.292/3.451 MiB`. HFB-108 remains
-blocked because CPU field authority still requires `ro/dj/aka` mirrors and
-full field residency is not yet row-safe.
+HFB-549 `3.292/4.526 MiB`, then HFB-550 `3.292/3.451 MiB`. HFB-551 proves the
+explicit default-off HFB311+HFB312 full-device probe can remove repeated
+hot-loop density D2H (`H2D/D2H=0.045/0.227 MiB`), but it remains row-rejected
+at `41/45`. HFB-108 remains blocked because CPU field authority still requires
+`ro/dj/aka` mirrors on the accepted default path and full field residency is
+not yet row-safe.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -74,6 +77,41 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-551 makes the default-off HFB311+HFB312 D1S `icou=-4` full-device probe
+select `densit_host_mirror_none` in non-final `expect()` calls. This only fires
+when both Coulomb-Gaussian GPU expect takeover and HFB312 GPU field takeover are
+explicitly enabled, so the accepted broad-default CPU-field-authoritative path
+is unchanged. The device field kernel also now follows the CPU central-field
+contraction more closely by removing the non-CPU density-independent tensor
+contribution from central `tUr`; dead loads exposed by that correction were
+removed.
+
+- Build: GPU rebuild passed in `67.11 s`; executable SHA256
+  `b323a318b0b09ed6b8e2d486c016bd2bfa39251c9bcace634d60520582ee825f`.
+- Governance checks: `git diff --check` passed;
+  `PYTHONPATH=tools python3 -m unittest tools.test_gogny_solver_env_policy tools.test_gogny_planner_profiles`
+  passed `107` tests.
+- Default-off Cr50 D1S `icou=-4` HFB311+HFB312 probe
+  (`audit_runs/hfb551_cr50_icoum4_hfb311_312_full_device_probe_20260514`):
+  solver-clean, sustained GPU, `13.22 s` wall, `H2D/D2H=0.045/0.227 MiB`.
+  Repeated `densit.ro/dj/aka` D2H is gone; only final/reporting density copies
+  remain. It is still row-rejected at `41/45`, so it is not publication-safe.
+- Broad-default Cr50 D1S `icou=-4` regression
+  (`audit_runs/hfb551_cr50_icoum4_default_regression_gpu_20260514`):
+  solver-clean, `45/45` rows, sustained GPU, `14.32 s` wall,
+  `H2D/D2H=3.292/3.451 MiB`.
+- Promoted Cr50 D1S `icou=2` field-kernel control
+  (`audit_runs/hfb551_cr50_icoup2_field_control_gpu_20260514`):
+  solver-clean, `26/26` rows, sustained GPU, `8.63 s` wall,
+  `H2D/D2H=0.024/0.029 MiB`.
+
+Conclusion: HFB-551 is real source-level residency progress for the
+debugging/probe path, not HFB-108 promotion. It gives a low-transfer harness for
+the remaining strict-row source-authority problem; broad-default `icou=-4` must
+continue using CPU field authority until HFB312 is row-safe.
+
+## Previous Increment
 
 HFB-550 removes the hot-loop `tau` D2H mirror from the compact broad-default
 D1S `icou=-4` envelope by making non-final row kinetic-energy reporting use

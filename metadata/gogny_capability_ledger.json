@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-550",
-  "updated_utc": "2026-05-14T21:58:15Z",
+  "latest_issue": "HFB-551",
+  "updated_utc": "2026-05-14T22:20:00Z",
+  "latest_hfb551_evidence": {
+    "metadata": "metadata/hfb551_icoum4_full_device_density_probe.json",
+    "classification": "HFB-551 makes the default-off HFB311+HFB312 D1S icou=-4 full-device probe actually run without repeated hot-loop density D2H, but keeps it rejected for publication because strict rows remain 41/45.",
+    "summary": "HFB-551 adds coulg_full_device_density_active in expect(): only when the explicit default-off Coulomb-Gaussian expect takeover and field takeover are both enabled, non-final calls select densit_host_mirror_none before the CPU-field-authoritative compact mirror branch. It also removes the non-CPU central-field contribution from density-independent tensor couplings in the device field kernel and deletes the dead loads this exposed. Static checks pass, policy/planner tests pass 107 tests, and GPU rebuild passes in 67.11 s with executable sha256 b323a318b0b09ed6b8e2d486c016bd2bfa39251c9bcace634d60520582ee825f. The explicit Cr50 D1S icou=-4 HFB311+HFB312 probe is solver-clean and sustained with H2D/D2H 0.045/0.227 MiB and no repeated densit.ro/dj/aka D2H, but remains row-rejected at 41/45. The accepted broad-default icou=-4 regression remains 45/45 rows with H2D/D2H 3.292/3.451 MiB, and the promoted icou=2 field-kernel control remains 26/26 rows with H2D/D2H 0.024/0.029 MiB. This is a useful low-transfer debugging harness, not HFB-108 promotion."
+  },
   "latest_hfb550_evidence": {
     "metadata": "metadata/hfb550_icoum4_device_kinetic_no_tau.json",
     "classification": "HFB-550 removes the hot-loop D1S icou=-4 tau mirror after moving non-final row kinetic-energy reporting to resident device reductions.",

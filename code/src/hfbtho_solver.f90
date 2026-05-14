@@ -23333,6 +23333,7 @@ Contains
 	                                 hfb298_icou2_bootstrap_device_coulomb_is_enabled, &
 	                                 hfb300_icou2_final_expect_is_enabled, &
 	                                 hfb311_coulgauss_expect_is_enabled, &
+	                                 hfb312_coulgauss_field_is_enabled, &
 	                                 read_wel_feedback_trace_in_range, read_wel_feedback_trace_vector_report, &
                                  read_wel_feedback_trace_matrix_report, &
                                  block_hfbdiag_wel_device_unsafe_is_enabled, &
@@ -23407,6 +23408,7 @@ Contains
     Logical :: icou2_bootstrap_device_coulomb_active
     Logical :: icou2_final_expect_active
     Logical :: coulg_expect_takeover_active
+    Logical :: coulg_full_device_density_active
     Logical :: coulg_d1s_local_density_mirror_active
     Logical :: coulg_d1s_no_tau_kinetic_active
     Logical :: large_gogny_final_expect_active
@@ -23676,6 +23678,9 @@ Contains
                                  (.Not. fission_fragments) .And. (kindhfb >= 0) .And. &
                                  (.Not. force_cpu_densit_is_enabled())
     coulg_d1s_no_tau_kinetic_active = coulg_d1s_local_density_mirror_active .And. (.Not. lpr)
+    coulg_full_device_density_active = coulg_d1s_local_density_mirror_active .And. &
+                                 coulg_expect_takeover_active .And. hfb312_coulgauss_field_is_enabled() .And. &
+                                 (.Not. lpr)
     icou2_field_takeover_active = basis == 1 .And. (n00 <= 12) .And. (.Not. lpr) .And. finite_range .And. &
                                  Trim(skyrme) == 'D1S' .And. (.Not. coulomb_gaussian) .And. (icou == 2) .And. &
                                  hfb288_icou2_field_takeover_is_enabled() .And. gogny_fields_device_authoritative .And. &
@@ -23760,6 +23765,11 @@ Contains
        ! probe: GPU reductions own expect scalars, while ro remains available for
        ! residual CPU-only reporting/diagnostics until every consumer is proven.
        Call set_densit_host_mirror_mode(densit_host_mirror_ro_only)
+    Else If(coulg_full_device_density_active) Then
+       ! Default-off full-residency probe: when both Coulomb-Gaussian expect
+       ! and local fields are device-owned, the hot-loop CPU density mirror is
+       ! no longer a physics input. Final reporting remains conservative.
+       Call set_densit_host_mirror_mode(densit_host_mirror_none)
     Else If(coulg_d1s_local_density_mirror_active) Then
        ! HFB-544: keep CPU local fields as the row authority, but mirror only
        ! the D1S local density components those fields need in the hot loop.
