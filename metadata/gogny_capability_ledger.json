@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-494",
-  "updated_utc": "2026-05-14T12:45:00Z",
+  "latest_issue": "HFB-495",
+  "updated_utc": "2026-05-14T12:30:00Z",
+  "latest_hfb495_evidence": {
+    "metadata": "metadata/hfb495_icoum4_final_packet_gate.json",
+    "classification": "HFB-495 extends the existing compact final packet gate to the guarded Cr50 D1S icou=-4 HFB-336 resident candidate.",
+    "summary": "HFB-495 lets the small_final_canonical_compact_ak_packet_chain accept the default-off HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT icou=-4 Coulomb-Gaussian path while retaining the existing D1S, n00<=12, zero-temperature, no-WEL, no-blocking, no-projection, no-constraint, no-pairing-regularization, and no-TMR envelope. The path reuses HFB477 compact-ak and HFB482 bulk final-packet gates; no new environment switch is added and no Broyden, finite-range/Coulomb, or row policy behavior is changed. A direct final brout-to-brin D2D hypothesis was tested and rejected because it removed gamdel.brout_no_mixing but raised total D2H to 1.385 MiB through hfbdiag.qp_vu_eval and canonical projection traffic. The accepted packet candidate passes policy unittest coverage (75 tests), git diff checks, and GPU build validation (67.66 s wall, 550496 KB max RSS, known CUDA unused-variable warnings). Against the fresh HFB-494 CPU Cr50 D1S icou=-4 reference, the rebuilt guarded GPU packet run is solver-clean, sustained, final-observable clean to overall max diff 1.0e-6, 17.3 s solver, 19.68 s wall, 367724 KB max RSS, H2D/D2H 0.005/0.932 MiB, and row-rejected at 57/45. hfbdiag.qp_vu_eval drops to 0.828 MiB/365x while hfbdiag.final_canonical_packet adds 0.062 MiB/26x, giving only a modest total D2H reduction versus HFB-494. This is accepted as narrow default-off final-reporting transfer progress, not HFB-108 publication evidence, strict-row repair, or a broad speedup claim."
+  },
   "latest_hfb494_evidence": {
     "metadata": "metadata/hfb494_broyden_stage_points_trace.json",
     "classification": "HFB-494 adds selected scalar stage-point telemetry for the Cr50 D1S icou=-4 fixed-point/source-authority blocker.",

@@ -2973,6 +2973,7 @@ Contains
 	                                           gogny_qp_producer_trace_in_range, &
 	                                           gogny_qp_producer_trace_is_enabled, &
 	                                           gogny_qp_producer_trace_block_count, &
+	                                           hfb336_coulgauss_icoum4_resident_is_enabled, &
 	                                           hfb471_small_nocoul_field_takeover_is_enabled, &
 	                                           hfb472_small_nocoul_expect_ro_mirror_is_enabled, &
 	                                           hfb473_small_nocoul_expect_mirror_none_is_enabled, &
@@ -4557,11 +4558,13 @@ Contains
 		             small_final_canonical_compact_ak_packet_chain = small_final_canonical_qp_columns .And. &
 		                  (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 		                  (nd >= 3) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
-		                  (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+		                  (((icou == 0) .And. (.Not. coulomb_gaussian) .And. &
 		                  hfb471_small_nocoul_field_takeover_is_enabled() .And. &
 		                  hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
 		                  hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
-		                  hfb476_small_nocoul_final_expect_is_enabled() .And. &
+		                  hfb476_small_nocoul_final_expect_is_enabled()) .Or. &
+		                  ((icou == -4) .And. coulomb_gaussian .And. &
+		                  hfb336_coulgauss_icoum4_resident_is_enabled())) .And. &
 		                  hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 		                  (.Not. canonical_wavefunctions)
 		             small_final_canonical_packet_bulk = small_final_canonical_compact_ak_packet_chain .And. &
@@ -6014,11 +6017,13 @@ Contains
 		          small_final_canonical_compact_ak_packet_chain = small_final_canonical_qp_columns .And. &
 		               (.Not. norm_to_improve) .And. (iparenti(it) == 0) .And. (.Not. switch_on_temperature) .And. &
 		               (nd >= 3) .And. finite_range .And. (Trim(skyrme) == 'D1S') .And. &
-		               (icou == 0) .And. (.Not. coulomb_gaussian) .And. &
+		               (((icou == 0) .And. (.Not. coulomb_gaussian) .And. &
 		               hfb471_small_nocoul_field_takeover_is_enabled() .And. &
 		               hfb472_small_nocoul_expect_ro_mirror_is_enabled() .And. &
 		               hfb473_small_nocoul_expect_mirror_none_is_enabled() .And. &
-		               hfb476_small_nocoul_final_expect_is_enabled() .And. &
+		               hfb476_small_nocoul_final_expect_is_enabled()) .Or. &
+		               ((icou == -4) .And. coulomb_gaussian .And. &
+		               hfb336_coulgauss_icoum4_resident_is_enabled())) .And. &
 		               hfb477_small_nocoul_compact_ak_packet_is_enabled() .And. &
 		               (.Not. canonical_wavefunctions)
 		          small_final_canonical_packet_bulk = small_final_canonical_compact_ak_packet_chain .And. &

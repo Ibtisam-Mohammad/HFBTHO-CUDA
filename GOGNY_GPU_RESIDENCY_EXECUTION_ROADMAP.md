@@ -1,8 +1,8 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 12:45 UTC
+Last updated: 2026-05-14 12:30 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak; HFB-480 narrows small final-canonical norm-improve QP-vector transfers to pn/eigenvalue metadata while keeping CPU canonical scalar reductions authoritative; HFB-481 bulk-publishes that metadata; HFB-482 bulk-publishes the compact final-canonical packet; HFB-483 removes final no-mixing `brout` D2H; HFB-484 fuses small final metadata D2H; HFB-485 caches the fused metadata device scratch buffer across `hfbdiag` invocations; HFB-486 caches the compact final packet device scratch buffer; HFB-487 keeps norm-improve scalar metadata and ALambda resident; HFB-488 drops host `ak` from guarded final packet publication when device-J is active; HFB-489 fail-closes that path unless iterative J reporting is skipped; HFB-490 drops host `rho` from that guarded final packet and publishes only scalar/canonical metadata; HFB-491 adds compact fixed-point stage telemetry for the Cr50 D1S `icou=-4` Broyden blocker; HFB-492 removes the full HO pack-geometry startup upload from the guarded HFB-336 `icou=-4` resident candidate; HFB-493 removes that path's one-shot Woods-Saxon `gamdel.brin_cpu_mix` startup H2D; HFB-494 adds selected scalar stage-point telemetry that localizes the remaining near-floor split to local-pack/Gogny feedback lanes without changing production physics
+Current state: HFB-476 removes the small no-Coulomb final density-family D2H mirror; HFB-478 validates rk/ak angular-momentum reporting; HFB-479 moves that reporting reduction to resident GPU rk/ak; HFB-480 narrows small final-canonical norm-improve QP-vector transfers to pn/eigenvalue metadata while keeping CPU canonical scalar reductions authoritative; HFB-481 bulk-publishes that metadata; HFB-482 bulk-publishes the compact final-canonical packet; HFB-483 removes final no-mixing `brout` D2H; HFB-484 fuses small final metadata D2H; HFB-485 caches the fused metadata device scratch buffer across `hfbdiag` invocations; HFB-486 caches the compact final packet device scratch buffer; HFB-487 keeps norm-improve scalar metadata and ALambda resident; HFB-488 drops host `ak` from guarded final packet publication when device-J is active; HFB-489 fail-closes that path unless iterative J reporting is skipped; HFB-490 drops host `rho` from that guarded final packet and publishes only scalar/canonical metadata; HFB-491 adds compact fixed-point stage telemetry for the Cr50 D1S `icou=-4` Broyden blocker; HFB-492 removes the full HO pack-geometry startup upload from the guarded HFB-336 `icou=-4` resident candidate; HFB-493 removes that path's one-shot Woods-Saxon `gamdel.brin_cpu_mix` startup H2D; HFB-494 adds selected scalar stage-point telemetry that localizes the remaining near-floor split to local-pack/Gogny feedback lanes; HFB-495 extends the compact final packet gate to the guarded `icou=-4` candidate and modestly reduces final-reporting D2H without changing production physics
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -56,6 +56,36 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-495 extends the existing compact final packet gate to the guarded Cr50 D1S
+`icou=-4` HFB-336 resident candidate. This is deliberately narrow: it reuses
+the HFB-477 compact-ak and HFB-482 bulk final-packet gates and stays behind
+the HFB-336 zero-temperature, no-WEL, no-blocking, no-projection,
+no-constraint, no-pairing-regularization, no-TMR envelope. It does not change
+Broyden, finite-range/Coulomb physics, stopping criteria, or row policy.
+
+- Rejected hypothesis (`audit_runs/hfb495_cr50_icoum4_gpu_20260514`): direct
+  final `brout -> brin` D2D removed `D2H:gamdel.brout_no_mixing`, but worsened
+  total D2H to `1.385 MiB` through `hfbdiag.qp_vu_eval` and canonical
+  projection traffic. That path was removed and is not committed.
+- Accepted guarded packet run
+  (`audit_runs/hfb495_cr50_icoum4_packet_gpu_rebuild_20260514`): solver-clean,
+  sustained GPU, elapsed `17.3 s`, wall `19.68 s`, max RSS `367724 KB`,
+  `H2D/D2H=0.005/0.932 MiB`, and final-observable clean to
+  `overall_max_abs_diff=1e-6`.
+- The final packet reduces `hfbdiag.qp_vu_eval` to `0.828 MiB/365x` but adds
+  `hfbdiag.final_canonical_packet=0.062 MiB/26x`; total D2H improves only
+  modestly relative to HFB-494's `0.949 MiB`.
+- Strict rows remain rejected at `57/45`, and CPU is still faster for this case
+  (`5.4 s` CPU reference versus `17.3 s` GPU candidate).
+
+Conclusion: HFB-495 is accepted as default-off final-reporting transfer
+progress for the guarded `icou=-4` candidate. It is not HFB-108 publication
+evidence, not a strict-row repair, and not a broad speedup claim. The next
+source-level target remains the fixed-point/source-authority transaction around
+local-pack/Gogny feedback and Broyden inputs.
+
+## Previous Increment
 
 HFB-494 extends the HFB-491 Cr50 D1S `icou=-4` Broyden stage trace with a
 default-off selected-lane scalar trace. It records lanes `1`, `326`, `328`,

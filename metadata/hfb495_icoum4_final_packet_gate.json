@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "issue": "HFB-495",
+  "title": "Extend compact final packet gate to guarded Cr50 D1S icou=-4",
+  "date_utc": "2026-05-14",
+  "classification": "default-off final-reporting transfer/residency progress, not publication promotion",
+  "source_changes": [
+    "code/src/hfbtho_solver.f90 lets small_final_canonical_compact_ak_packet_chain accept the guarded HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT icou=-4 Coulomb-Gaussian path in addition to the existing small no-Coulomb path.",
+    "The icou=-4 extension is still constrained by the existing D1S, n00<=12, zero-temperature, no-WEL, no-blocking, no-projection, no-constraint, no-pairing-regularization, and no-TMR HFB-336 envelope.",
+    "The path reuses the existing HFB477 compact-ak packet and HFB482 bulk final-packet gates; it does not introduce a new environment switch and does not alter Broyden, row policy, or finite-range/Coulomb physics."
+  ],
+  "rejected_hypothesis": {
+    "summary": "A direct final no-mixing brout-to-brin D2D extension was tested and removed.",
+    "run": "audit_runs/hfb495_cr50_icoum4_gpu_20260514",
+    "reason": "It removed D2H:gamdel.brout_no_mixing, but forced additional canonical/QP publication traffic and increased total D2H to 1.385 MiB.",
+    "observed_top_transfers": [
+      "D2H:hfbdiag.qp_vu_eval 1.380 MiB/595x",
+      "H2D:canonical.hfbcan_projection 0.038 MiB/34x",
+      "D2H:canonical.ekdk_projection 0.005 MiB/34x"
+    ]
+  },
+  "validation": {
+    "policy_unittest": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "result": "75 tests passed"
+    },
+    "gpu_build": {
+      "command": "/usr/bin/time -f 'WALL_SECONDS=%e MAXRSS_KB=%M' make -C code/src gpu",
+      "result": "passed with known CUDA unused-variable warnings",
+      "wall_seconds": 67.66,
+      "maxrss_kb": 550496
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "result": "clean"
+    },
+    "marker_scan": {
+      "paths": [
+        "audit_runs/hfb495_cr50_icoum4_packet_gpu_rebuild_20260514/gpu-audit/cr50_d1s_n08_icou_m4/run.log",
+        "audit_runs/hfb495_cr50_icoum4_packet_gpu_rebuild_20260514/gpu-audit/cr50_d1s_n08_icou_m4/hfbtho.out"
+      ],
+      "patterns": "FATAL|CUDA_ERROR|GPU_ERROR|NaN|STOP:|segmentation|Traceback|REJECTED",
+      "result": "clean"
+    }
+  },
+  "reference": {
+    "case": "cr50_d1s_n08_icou_m4",
+    "cpu_run": "audit_runs/hfb494_cr50_icoum4_cpu_i24_26_20260514",
+    "elapsed_sec": 5.4,
+    "wall_seconds": 7.39,
+    "maxrss_kb": 321532,
+    "rows": 45,
+    "energy": -441.183151
+  },
+  "candidate": {
+    "case": "cr50_d1s_n08_icou_m4",
+    "gpu_run": "audit_runs/hfb495_cr50_icoum4_packet_gpu_rebuild_20260514",
+    "enabled_switches": [
+      "HFBTHO_HFB336_COULGAUSS_ICOUM4_RESIDENT=1",
+      "HFBTHO_HFB314_TIMING_PROFILE=1",
+      "HFBTHO_HFB477_SMALL_NOCOUL_COMPACT_AK_PACKET=1",
+      "HFBTHO_HFB478_J_FROM_RKAK=1",
+      "HFBTHO_HFB482_SMALL_NOCOUL_BULK_FINAL_PACKET=1"
+    ],
+    "solver_status": "ended_without_errors",
+    "elapsed_sec": 17.3,
+    "wall_seconds": 19.68,
+    "maxrss_kb": 367724,
+    "rows": "57/45",
+    "rows_physics_diff_status": 1,
+    "energy": -441.183150,
+    "energy_diff": 0.000001,
+    "gpu_shape": "sustained",
+    "gpu_active_pct": 100.0,
+    "gpu_active10_pct": 88.2,
+    "gpu_mean_util_pct": 64.9,
+    "gpu_max_util_pct": 79,
+    "gpu_max_mem_mib": 2732,
+    "h2d_mib": 0.005,
+    "d2h_mib": 0.932,
+    "transfer_time_sec": 0.035103,
+    "top_transfers": [
+      "D2H:hfbdiag.qp_vu_eval 0.828 MiB/365x",
+      "D2H:hfbdiag.final_canonical_packet 0.062 MiB/26x",
+      "D2H:gamdel.brout_no_mixing 0.041 MiB/1x"
+    ],
+    "top_profile": [
+      "hfb314_iter_total_wall 15.619 s/56x",
+      "hfb314_hfbdiag_solve_device 12.954 s/944x",
+      "hfb314_hfbdiag_driver_wall 11.668 s/56x"
+    ]
+  },
+  "comparison": {
+    "summary_compare": "cpu-gogny versus gpu-audit ended without errors; speedup 0.312; row status remains rejected at 57/45.",
+    "final_observables": {
+      "command": "python3 tools/compare_thoout_observables.py --run cpu=audit_runs/hfb494_cr50_icoum4_cpu_i24_26_20260514/cpu-gogny/cr50_d1s_n08_icou_m4/thoout.dat --run gpu=audit_runs/hfb495_cr50_icoum4_packet_gpu_rebuild_20260514/gpu-audit/cr50_d1s_n08_icou_m4/thoout.dat",
+      "overall_max_abs_diff_vs_cpu": 0.000001,
+      "notable_diffs": [
+        "finite_range_direct 1.0e-6",
+        "rho_rho 1.0e-6",
+        "volume_energy 1.0e-6",
+        "total_energy 1.0e-6"
+      ]
+    },
+    "transfer_delta_vs_hfb494": {
+      "hfb494_d2h_mib": 0.949,
+      "hfb495_d2h_mib": 0.932,
+      "hfb494_h2d_mib": 0.005,
+      "hfb495_h2d_mib": 0.005,
+      "interpretation": "The compact packet reduces qpv publication from about 0.907 MiB/391x to 0.828 MiB/365x, but the final packet adds 0.062 MiB/26x, so total D2H improves only modestly."
+    }
+  },
+  "decision": "Accept as guarded, default-off final-reporting transfer progress for the HFB-336 icou=-4 candidate. Do not treat as HFB-108 publication evidence, strict-row repair, or broad speedup."
+}
