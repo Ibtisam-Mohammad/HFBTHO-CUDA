@@ -3754,6 +3754,7 @@ static double* d_curv_global = NULL;
 static double* d_work_broyden = NULL;  // GPU workspace for beta matrix operations
 static double* d_broyden_serial_scalar = NULL;
 static double* d_broyden_si_max_packet = NULL;
+static int* d_broyden_mix_decision = NULL;
 static double* h_beta = NULL;          // Host beta matrix
 static double* h_work_cpu = NULL;      // Host workspace for work(m)
 static int* h_broyden_factor_iwork = NULL;
@@ -4061,6 +4062,13 @@ __global__ void k_broyden_serial_dot(const double* x, const double* y, int n,
     result[0] = sum;
 }
 
+__global__ void k_broyden_curvature_mix_decision(const double* curvature,
+                                                 int* mix_decision) {
+    if (blockIdx.x != 0 || threadIdx.x != 0) return;
+    if (curvature == NULL || mix_decision == NULL) return;
+    mix_decision[0] = (curvature[0] > -1.0) ? 1 : 0;
+}
+
 __global__ void k_broyden_serial_beta_matrix(const double* df, int n, int m,
                                              int iter_used, double* beta) {
     if (blockIdx.x != 0 || threadIdx.x != 0) return;
@@ -4191,6 +4199,18 @@ static int broyden_si_max_packet_ready() {
         printf("[BROYDEN_SI_MAX_PACKET] status=alloc_failed cuda_status=%d\n", (int)err);
         fflush(stdout);
         d_broyden_si_max_packet = NULL;
+        return 0;
+    }
+    return 1;
+}
+
+static int broyden_mix_decision_ready() {
+    if (d_broyden_mix_decision != NULL) return 1;
+    cudaError_t err = cudaMalloc((void**)&d_broyden_mix_decision, sizeof(int));
+    if (err != cudaSuccess) {
+        printf("[BROYDEN_MIX_DECISION] status=alloc_failed cuda_status=%d\n", (int)err);
+        fflush(stdout);
+        d_broyden_mix_decision = NULL;
         return 0;
     }
     return 1;
@@ -4439,6 +4459,43 @@ static int broyden_cublas_dot_device_result_host(int n, const double* x, const d
     cudaError_t err = gpu_kernel_audited_memcpy(result, d_broyden_serial_scalar,
                                                 sizeof(double), cudaMemcpyDeviceToHost,
                                                 "D2H", label);
+    return err == cudaSuccess;
+}
+
+static int broyden_cublas_curvature_mix_decision_host(int n, const double* x,
+                                                      const double* y,
+                                                      int* mix_decision,
+                                                      const char* label) {
+    if (mix_decision == NULL) return 0;
+    *mix_decision = 0;
+    if (n <= 0 || x == NULL || y == NULL || label == NULL) return 0;
+    if (!broyden_serial_scalar_ready() || !broyden_mix_decision_ready()) return 0;
+
+    cublasPointerMode_t previous_mode;
+    if (!broyden_cublas_pointer_mode_begin_device(&previous_mode)) return 0;
+    cublasStatus_t status = cublasDdot(cublasH, n, x, 1, y, 1,
+                                       d_broyden_serial_scalar);
+    broyden_cublas_pointer_mode_restore(previous_mode);
+    if (status != CUBLAS_STATUS_SUCCESS) {
+        printf("[BROYDEN_DOT_DEVICE_RESULT] status=curvature_mix_dot_failed label=%s cublas_status=%d\n",
+               label, (int)status);
+        fflush(stdout);
+        return 0;
+    }
+
+    k_broyden_curvature_mix_decision<<<1, 1>>>(d_broyden_serial_scalar,
+                                               d_broyden_mix_decision);
+    cudaError_t err = cudaGetLastError();
+    if (err != cudaSuccess) {
+        printf("[BROYDEN_MIX_DECISION] status=launch_failed label=%s cuda_status=%d\n",
+               label, (int)err);
+        fflush(stdout);
+        return 0;
+    }
+
+    err = gpu_kernel_audited_memcpy(mix_decision, d_broyden_mix_decision,
+                                    sizeof(int), cudaMemcpyDeviceToHost,
+                                    "D2H", label);
     return err == cudaSuccess;
 }
 
@@ -5199,6 +5256,13 @@ static void hfb356_broyden_latch_record(int iter, int n, double normi, double cu
     hfb356_broyden_latch_normi[slot] = normi;
     hfb356_broyden_latch_curvature[slot] = curvature;
     hfb356_broyden_latch_mix[slot] = mix;
+}
+
+static int hfb356_broyden_latch_enabled_for_iter(int iter) {
+    hfb356_broyden_latch_init();
+    return hfb356_broyden_latch_enabled &&
+           iter >= hfb356_broyden_latch_start &&
+           iter <= hfb356_broyden_latch_end;
 }
 
 void gpu_broyden_latch_report() {
@@ -6597,22 +6661,35 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                              vin_seed);
     }
     
-    // Curvature check: curvature = vout' * curv
+    // Curvature check: curvature = vout' * curv.  Production only needs
+    // the mix decision; keep the full scalar copy for trace/localization paths.
     double curvature;
+    int curvature_mix_is_broyden = 0;
+    int curvature_host_required =
+        point_trace || summary_trace || hfb373_fixed_trace ||
+        hfb348_history_trace || trace_history || hfb383_history_point_trace ||
+        hfb384_history_lineage_trace || hfb356_broyden_latch_enabled_for_iter(iter);
     if (hfb529_parallel_reductions &&
         broyden_parallel_dot_host(n, d_vout, d_curv_global, &curvature,
                                   "hfb529.broyden_parallel_curvature")) {
-        /* curvature set by audited parallel reduction */
+        curvature_mix_is_broyden = (curvature > -1.0);
     } else if (hfb511_serial_reductions &&
                broyden_serial_dot_host(n, d_vout, d_curv_global, &curvature,
                                        "hfb511.broyden_serial_curvature")) {
-        /* curvature set by audited serial reduction */
-    } else if (broyden_cublas_dot_device_result_host(n, d_vout, d_curv_global,
+        curvature_mix_is_broyden = (curvature > -1.0);
+    } else if (curvature_host_required &&
+               broyden_cublas_dot_device_result_host(n, d_vout, d_curv_global,
                                                      &curvature,
                                                      "broyden.curvature_dot")) {
-        /* curvature set by cuBLAS device-result reduction plus audited scalar copy */
+        curvature_mix_is_broyden = (curvature > -1.0);
+    } else if ((!curvature_host_required) &&
+               broyden_cublas_curvature_mix_decision_host(n, d_vout, d_curv_global,
+                                                          &curvature_mix_is_broyden,
+                                                          "broyden.curvature_mix_decision")) {
+        curvature = curvature_mix_is_broyden ? 0.0 : -1.0;
     } else {
         cstat = cublasDdot(cublasH, n, d_vout, 1, d_curv_global, 1, &curvature);
+        curvature_mix_is_broyden = (curvature > -1.0);
     }
     curvature_print = curvature;
     if (point_trace) {
@@ -6647,7 +6724,7 @@ void gpu_broyden_update(int n, int m, int iter, double alpha,
                                             *si, normi_print, curvature_print, '-');
     }
     
-    if (curvature > -1.0) {
+    if (curvature_mix_is_broyden) {
         // Broyden mixing: vin = vin + curv
         *bbroyden = 'B';
         cstat = cublasDaxpy(cublasH, n, &one, d_curv_global, 1, d_vin, 1);
@@ -6700,6 +6777,7 @@ void gpu_broyden_cleanup() {
     if (d_work_broyden) { cudaFree(d_work_broyden); d_work_broyden = NULL; }
     if (d_broyden_serial_scalar) { cudaFree(d_broyden_serial_scalar); d_broyden_serial_scalar = NULL; }
     if (d_broyden_si_max_packet) { cudaFree(d_broyden_si_max_packet); d_broyden_si_max_packet = NULL; }
+    if (d_broyden_mix_decision) { cudaFree(d_broyden_mix_decision); d_broyden_mix_decision = NULL; }
     if (h_beta) { free(h_beta); h_beta = NULL; }
     if (h_work_cpu) { free(h_work_cpu); h_work_cpu = NULL; }
     release_broyden_factor_workspace();

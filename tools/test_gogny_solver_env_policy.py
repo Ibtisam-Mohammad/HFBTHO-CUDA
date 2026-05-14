@@ -544,6 +544,11 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         self.assertIn('"broyden.work_dot_vector"', kernels)
         self.assertIn('"broyden.beta_work_dot_packet"', kernels)
         self.assertIn('"broyden.curvature_dot"', kernels)
+        self.assertIn('"broyden.curvature_mix_decision"', kernels)
+        self.assertIn("k_broyden_curvature_mix_decision", kernels)
+        self.assertIn("curvature_host_required", kernels)
+        self.assertIn("broyden_cublas_curvature_mix_decision_host", kernels)
+        self.assertIn("if (curvature_mix_is_broyden)", kernels)
         self.assertIn("(!used_cublas_device_work_vector)) {\n        used_cublas_device_work_vector", kernels)
         beta_work_packet = kernels.split(
             "static int broyden_cublas_beta_work_device_result_host", 1
