@@ -1,8 +1,13 @@
 {
   "schema_version": 1,
   "issue": "HFB-82",
-  "latest_issue": "HFB-505",
-  "updated_utc": "2026-05-14T14:15:00Z",
+  "latest_issue": "HFB-518",
+  "updated_utc": "2026-05-14T17:27:00Z",
+  "latest_hfb518_evidence": {
+    "metadata": "metadata/hfb518_deterministic_density_sum_reduction.json",
+    "classification": "HFB-518 removes nondeterministic atomic accumulation from the GPU density normalization sums.",
+    "summary": "HFB-518 changes code/src/hfbtho_gpu_reductions.cu so k_sum_density_columns no longer uses block-level atomicAdd for the four ro/dro normalization scalars. The new path writes per-block partials to persistent scratch and uses a fixed-order finalizer kernel before the existing four-scalar D2H copy. These scalars feed s_gpu, sd_gpu, DNFactor, and piu, so the change removes a repeat-sensitive fixed-point scalar producer without changing finite-range/Coulomb formulas, Broyden arithmetic, stop policy, row policy, or transfer volume. tools/test_gogny_solver_env_policy.py now rejects atomicAdd in the density-sum kernel and passes 85 tests. GPU rebuild passes in 76.10 s wall with known CUDA unused-variable warnings. The guarded Cr50 D1S icou=-4 resident candidate repeats are solver-clean, sustained, low-transfer, final-energy clean, and now identical at 42/45 rows across two serialized runs with H2D/D2H 0.005/0.063 MiB; CPU strict rows still reject. The promoted Cr50 D1S icou=2 smoke remains strict-row clean at 26/26, solver-clean, sustained, energy-diff zero, and H2D/D2H 0.044/1.267 MiB. The Cr50 D1S no-Coulomb stable-core smoke remains preflight-blocked and fallback-heavy. This is real fixed-point determinism/residency progress, not HFB-108 publication promotion."
+  },
   "latest_hfb505_evidence": {
     "metadata": "metadata/hfb505_icoum4_local_pack_device_source_trace.json",
     "classification": "HFB-505 attaches default-off CPU/GPU local-pack source reconstruction to HFB494 selected lanes for the Cr50 D1S icou=-4 HFB-348 blocker.",

@@ -12,6 +12,7 @@ static size_t d_last_bound_enb_size_cached = 0;
 static double* h_last_bound_enb_cached = nullptr;
 static size_t h_last_bound_enb_size_cached = 0;
 static double* d_density_sums_cached = nullptr;
+static size_t d_density_sums_count_cached = 0;
 static double* d_expect_scalar_out_cached = nullptr;
 static size_t d_expect_scalar_out_count_cached = 0;
 static double* d_expect_geff_inv_cached = nullptr;
@@ -943,11 +944,25 @@ __global__ void k_sum_density_columns(int nghl, const double* d_ro, const double
     }
 
     if (tid == 0) {
-        atomicAdd(&d_out[0], s_ro_n[0]);
-        atomicAdd(&d_out[1], s_ro_p[0]);
-        atomicAdd(&d_out[2], s_dro_n[0]);
-        atomicAdd(&d_out[3], s_dro_p[0]);
+        int block_count = gridDim.x;
+        int block = blockIdx.x;
+        d_out[block] = s_ro_n[0];
+        d_out[block_count + block] = s_ro_p[0];
+        d_out[2 * block_count + block] = s_dro_n[0];
+        d_out[3 * block_count + block] = s_dro_p[0];
     }
+}
+
+__global__ void k_finalize_density_columns(int partial_count, const double* d_partials, double* d_out) {
+    int col = threadIdx.x;
+    if (col >= 4 || partial_count <= 0) return;
+
+    const double* partial = d_partials + col * partial_count;
+    double sum = 0.0;
+    for (int i = 0; i < partial_count; ++i) {
+        sum += partial[i];
+    }
+    d_out[4 * partial_count + col] = sum;
 }
 
 __global__ void k_expect_basic_reductions(int nghl, const double* d_ro, const double* d_tau, const double* d_wdcor,
@@ -1863,6 +1878,7 @@ extern "C" {
         if (d_density_sums_cached != nullptr) {
             cudaFree(d_density_sums_cached);
             d_density_sums_cached = nullptr;
+            d_density_sums_count_cached = 0;
         }
         if (d_expect_scalar_out_cached != nullptr) {
             cudaFree(d_expect_scalar_out_cached);
@@ -2206,20 +2222,26 @@ extern "C" {
     }
 
     void gpu_sum_density_columns(int nghl, double* d_ro, double* d_dro, double* sums_out) {
-        if (d_density_sums_cached == nullptr) {
-            cudaError_t alloc_err = cudaMalloc((void**)&d_density_sums_cached, 4 * sizeof(double));
+        int threads = 256;
+        int blocks = (nghl + threads - 1) / threads;
+        if (blocks < 1) blocks = 1;
+        if (blocks > 256) blocks = 256;
+
+        const size_t required_count = (size_t)(4 * blocks + 4);
+        if (d_density_sums_cached == nullptr || d_density_sums_count_cached < required_count) {
+            if (d_density_sums_cached != nullptr) {
+                cudaFree(d_density_sums_cached);
+                d_density_sums_cached = nullptr;
+                d_density_sums_count_cached = 0;
+            }
+            cudaError_t alloc_err = cudaMalloc((void**)&d_density_sums_cached, required_count * sizeof(double));
             if (alloc_err != cudaSuccess) {
                 fprintf(stderr, "CUDA Error: gpu_sum_density_columns scratch allocation failed: %s\n",
                         cudaGetErrorString(alloc_err));
                 return;
             }
+            d_density_sums_count_cached = required_count;
         }
-        cudaMemset(d_density_sums_cached, 0, 4 * sizeof(double));
-
-        int threads = 256;
-        int blocks = (nghl + threads - 1) / threads;
-        if (blocks < 1) blocks = 1;
-        if (blocks > 256) blocks = 256;
 
         k_sum_density_columns<<<blocks, threads, 4 * threads * sizeof(double)>>>(nghl, d_ro, d_dro, d_density_sums_cached);
         cudaError_t launch_err = cudaGetLastError();
@@ -2228,8 +2250,16 @@ extern "C" {
                     cudaGetErrorString(launch_err));
             return;
         }
+        k_finalize_density_columns<<<1, 4>>>(blocks, d_density_sums_cached, d_density_sums_cached);
+        launch_err = cudaGetLastError();
+        if (launch_err != cudaSuccess) {
+            fprintf(stderr, "CUDA Error: gpu_sum_density_columns finalize launch failed: %s\n",
+                    cudaGetErrorString(launch_err));
+            return;
+        }
 
-        cudaError_t copy_err = cudaMemcpy(sums_out, d_density_sums_cached, 4 * sizeof(double), cudaMemcpyDeviceToHost);
+        cudaError_t copy_err = cudaMemcpy(sums_out, d_density_sums_cached + 4 * blocks,
+                                          4 * sizeof(double), cudaMemcpyDeviceToHost);
         if (copy_err != cudaSuccess) {
             fprintf(stderr, "CUDA Error: gpu_sum_density_columns result copy failed: %s\n",
                     cudaGetErrorString(copy_err));

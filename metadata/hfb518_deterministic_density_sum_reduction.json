@@ -1,0 +1,155 @@
+{
+  "issue": "HFB-518",
+  "title": "Make GPU density normalization sums deterministic",
+  "date_utc": "2026-05-14",
+  "branch": "experimental-symphony-orchestration",
+  "base_commit": "8ababfd60c0df41847bde83b1dcb93ba28fe35bb",
+  "classification": "source-level fixed-point determinism and residency progress; not HFB-108 promotion",
+  "source_changes": [
+    {
+      "path": "code/src/hfbtho_gpu_reductions.cu",
+      "change": "Replace the block-level atomicAdd accumulation in k_sum_density_columns with deterministic per-block partial storage plus a fixed-order final reduction kernel."
+    },
+    {
+      "path": "tools/test_gogny_solver_env_policy.py",
+      "change": "Extend the density-sum source regression so the density normalization path must keep persistent scratch, avoid explicit host synchronization, and avoid atomicAdd in the density-sum kernel."
+    }
+  ],
+  "physics_rationale": {
+    "owner": "gpu_sum_density_columns forms the neutron/proton ro and dro sums used to compute s_gpu, sd_gpu, DNFactor, and piu before gpu_normalize_density_pair scales the density family.",
+    "problem": "The previous block-level atomicAdd order was not deterministic across blocks. That can inject last-bit variation into the density normalization scale and therefore into the next fixed-point iteration, even when final observables remain clean.",
+    "method": "Each CUDA block now writes four partial sums into a persistent scratch array. A second single-block finalizer sums those partials in increasing block-index order and writes the four host-visible scalars. The required four-scalar D2H copy remains unchanged."
+  },
+  "build": {
+    "command": "make -C code/src gpu",
+    "wall_seconds": 76.1,
+    "maxrss_kb": 568784,
+    "status": "OK",
+    "warnings": "Existing CUDA unused-variable warnings only."
+  },
+  "runtime_evidence": [
+    {
+      "name": "Cr50 D1S icou=-4 resident candidate repeat",
+      "root": "audit_runs/hfb518_density_sum_det_icoum4_repeat_20260514",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile icou-m4-coulgauss-resident-candidate --case cr50_d1s_n08_icou_m4 --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb518_density_sum_det_icoum4_repeat_20260514 --timeout-sec 300 --sample-interval 1.0 --repeat 2",
+      "wall_seconds": 28.34,
+      "maxrss_kb": 405984,
+      "repeat_1": {
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 13.9,
+        "energy": -441.183151,
+        "reference_energy": -441.183151,
+        "energy_diff": 0.0,
+        "rows": "42/45",
+        "rows_physics_diff_status": "1",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 58.8,
+        "gpu_mem_min_max_mib": "2784/3439",
+        "transfer_h2d_mib": 0.005,
+        "transfer_d2h_mib": 0.063,
+        "top_transfer": "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      },
+      "repeat_2": {
+        "solver_status": "ended_without_errors",
+        "elapsed_sec": 12.2,
+        "energy": -441.183151,
+        "reference_energy": -441.183151,
+        "energy_diff": 0.0,
+        "rows": "42/45",
+        "rows_physics_diff_status": "1",
+        "gpu_shape": "sustained",
+        "gpu_active_pct": 100.0,
+        "gpu_mean_util_pct": 61.2,
+        "gpu_mem_min_max_mib": "2788/3429",
+        "transfer_h2d_mib": 0.005,
+        "transfer_d2h_mib": 0.063,
+        "top_transfer": "D2H:hfbdiag.small_final_packet_bulk:0.1MiB/2x"
+      },
+      "finding": "Both repeats followed the same 42-row GPU trajectory with identical final energy and unchanged low transfer volume. CPU strict rows remain rejected at 42/45, so this is repeat-determinism progress, not a publication repair."
+    },
+    {
+      "name": "Promoted Cr50 D1S icou=2 regression smoke",
+      "root": "audit_runs/hfb518_density_sum_det_cr50_icoup2_smoke_20260514",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --case cr50_d1s_n08_icou_p2 --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb518_density_sum_det_cr50_icoup2_smoke_20260514 --timeout-sec 300 --sample-interval 1.0",
+      "wall_seconds": 9.11,
+      "maxrss_kb": 360876,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 6.4,
+      "energy": -441.141157,
+      "reference_energy": -441.141157,
+      "energy_diff": 0.0,
+      "rows": "26/26",
+      "rows_physics_diff_status": "0",
+      "gpu_shape": "sustained",
+      "gpu_active_pct": 100.0,
+      "gpu_mean_util_pct": 62.7,
+      "gpu_mem_min_max_mib": "2853/3411",
+      "transfer_h2d_mib": 0.044,
+      "transfer_d2h_mib": 1.267,
+      "top_transfer": "D2H:hfbdiag.qp_vu_eval:1.3MiB/544x",
+      "finding": "The promoted positive-Coulomb path remains strict-row clean after the density-sum reduction change."
+    },
+    {
+      "name": "Cr50 D1S no-Coulomb stable-core preflight-blocked smoke",
+      "root": "audit_runs/hfb518_density_sum_det_cr50_nocoul_stable_20260514",
+      "command": "python3 tools/gogny_truth_set.py --manifest tools/gogny_truth_set_broad_matrix_manifest.json campaign --profile stable-core --case cr50_d1s_n08_nocoul_data --reference-catalog tools/gogny_reference_catalog.json --output-root audit_runs/hfb518_density_sum_det_cr50_nocoul_stable_20260514 --timeout-sec 300 --sample-interval 1.0",
+      "wall_seconds": 16.79,
+      "maxrss_kb": 358896,
+      "solver_status": "ended_without_errors",
+      "elapsed_sec": 13.8,
+      "energy": -542.724908,
+      "rows": "59/53",
+      "rows_physics_diff_status": "skip_policy",
+      "gpu_shape": "sustained",
+      "transfer_h2d_mib": 23.69,
+      "transfer_d2h_mib": 16.792,
+      "finding": "The broad stable-core small no-Coulomb case remains preflight-blocked and fallback-heavy. HFB-518 does not promote this path."
+    }
+  ],
+  "validation": {
+    "default_path_regression": {
+      "command": "python3 tools/test_gogny_default_path_regression.py",
+      "status": "OK",
+      "tests": 9,
+      "wall_seconds": 1.05,
+      "maxrss_kb": 22400
+    },
+    "solver_env_policy": {
+      "command": "python3 tools/test_gogny_solver_env_policy.py",
+      "status": "OK",
+      "tests": 85,
+      "wall_seconds": 1.47,
+      "maxrss_kb": 25816
+    },
+    "marker_scans": [
+      {
+        "root": "audit_runs/hfb518_density_sum_det_icoum4_repeat_20260514",
+        "pattern": "CUDA Error|CUSOLVER Error|NaN|nan|fatal|ERROR STOP|STOP:|GPU_STAGE_ERROR",
+        "result": "clean"
+      },
+      {
+        "root": "audit_runs/hfb518_density_sum_det_cr50_icoup2_smoke_20260514",
+        "pattern": "CUDA Error|CUSOLVER Error|NaN|nan|fatal|ERROR STOP|STOP:|GPU_STAGE_ERROR",
+        "result": "clean"
+      }
+    ]
+  },
+  "accepted_claims": [
+    "Removes a nondeterministic atomicAdd producer from the GPU density normalization sum path.",
+    "Keeps the required scalar D2H payload unchanged while making the summation order fixed.",
+    "Cr50 icou=-4 resident repeats are solver-clean, sustained, low-transfer, and repeat-identical in row count/final energy under this run.",
+    "Promoted Cr50 icou=2 remains strict-row clean."
+  ],
+  "non_claims": [
+    "Does not make Cr50 icou=-4 CPU-row clean; it remains rejected at 42/45.",
+    "Does not promote HFB-108, small D1S no-Coulomb, finite temperature, blocking, READ/non-D1S force families, constraints, projection, fission, or restart/WEL.",
+    "Does not remove the remaining four-scalar density normalization D2H copy.",
+    "Does not claim broad speedup; this is a deterministic fixed-point-source repair."
+  ],
+  "next_steps": [
+    "Run the same repeat-determinism check on small D1S no-Coulomb guarded mirror-none/final-expect chains when disk space allows.",
+    "Continue upstream fixed-point localization for the remaining CPU/GPU row mismatch: compare deterministic density sums, field fingerprints, local-pack fingerprints, and Broyden residuals at the first remaining CPU/GPU split.",
+    "If row mismatch persists with deterministic density sums, inspect field and expectation reductions for similar atomic or unordered block-finalization producers."
+  ]
+}

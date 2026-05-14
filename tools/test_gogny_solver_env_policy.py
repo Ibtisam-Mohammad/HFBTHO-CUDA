@@ -872,6 +872,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
 
     def test_density_sum_reuses_scratch_and_avoids_explicit_sync(self) -> None:
         reductions = (CODE / "hfbtho_gpu_reductions.cu").read_text(encoding="utf-8", errors="ignore")
+        kernel = reductions.split("__global__ void k_sum_density_columns", 1)[1].split(
+            "__global__ void k_expect_basic_reductions", 1
+        )[0]
         body = reductions.split("void gpu_sum_density_columns(", 1)[1].split(
             "void gpu_expect_basic_reductions", 1
         )[0]
@@ -880,6 +883,9 @@ class GognySolverEnvPolicyTests(unittest.TestCase):
         )[0]
         self.assertIn("static double* d_density_sums_cached", reductions)
         self.assertIn("d_density_sums_cached == nullptr", body)
+        self.assertIn("k_finalize_density_columns", reductions)
+        self.assertIn("d_density_sums_count_cached", reductions)
+        self.assertNotIn("atomicAdd", kernel)
         self.assertIn("cudaGetLastError()", body)
         self.assertIn("cudaMemcpy(sums_out, d_density_sums_cached", body)
         self.assertIn("cudaFree(d_density_sums_cached)", finalizer)

@@ -1,14 +1,15 @@
 # Gogny GPU Residency Execution Roadmap
 
-Last updated: 2026-05-14 17:12 UTC
+Last updated: 2026-05-14 17:27 UTC
 Branch: `experimental-symphony-orchestration`
-Current state: HFB-517 moves the large even-even D1S no-Coulomb stable-core
-planner from explicit stream4-balanced HFBdiag dispatch to stream8-balanced
-dispatch inside the existing branch-limited promoted envelope. Current-source
-Zr100 and Sn120 validations remain strict CPU-row clean, sustained, and
-low-transfer. HFB-516 also raised the source default HFBdiag stream count from
-4 to 8 for unpinned paths. HFB-108 remains blocked because small-D1S strict
-rows are not reproducible or CPU-promotable.
+Current state: HFB-518 removes a nondeterministic atomic density-normalization
+sum producer by changing `gpu_sum_density_columns` to a deterministic two-stage
+reduction. The Cr50 D1S `icou=-4` resident candidate now gives repeat-identical
+`42/45` rows across two serialized runs while preserving low transfers, but it
+still does not match the CPU row trajectory. HFB-517 keeps the large even-even
+D1S no-Coulomb stable-core planner on stream8 queue-balanced HFBdiag dispatch.
+HFB-108 remains blocked because small-D1S strict rows are not yet
+CPU-promotable.
 Current hard gate: HFB-108 remains blocked
 Historical archive: `GOGNY_EXTREME_GPU_RESIDENCY_ROADMAP.md`
 Detailed evidence ledger: `metadata/gogny_capability_ledger.json`
@@ -62,6 +63,34 @@ The 12.5% number is the only publication-ready percentage. Engineering
 percentages below are planning estimates and must not be used as paper claims.
 
 ## Latest Increment
+
+HFB-518 makes the GPU density normalization sums deterministic. The previous
+`k_sum_density_columns` path used block-level `atomicAdd` for the four
+normalization scalars. Those scalars feed `s_gpu`, `sd_gpu`, `DNFactor`, and
+`piu`, and therefore scale the density family before the next fixed-point
+iteration. The new path writes per-block partials to persistent scratch and
+uses a fixed-order finalizer kernel before the existing four-scalar D2H copy.
+
+- Build: GPU rebuild passed in `76.10 s`.
+- Source regression: `tools/test_gogny_solver_env_policy.py` now rejects
+  `atomicAdd` in the density-sum kernel and still passes `85` tests.
+- Cr50 D1S `icou=-4` repeat
+  (`audit_runs/hfb518_density_sum_det_icoum4_repeat_20260514`): two serialized
+  resident runs are solver-clean, sustained, low-transfer
+  (`H2D/D2H=0.005/0.063 MiB`), final-energy clean, and repeat-identical at
+  `42/45` rows. CPU strict rows still fail.
+- Promoted Cr50 D1S `icou=2` smoke
+  (`audit_runs/hfb518_density_sum_det_cr50_icoup2_smoke_20260514`): solver-clean,
+  sustained, strict-row clean `26/26`, energy diff `0`, `H2D/D2H=0.044/1.267 MiB`.
+- Cr50 D1S no-Coulomb stable-core preflight smoke remains preflight-blocked and
+  fallback-heavy; HFB-518 does not promote it.
+
+Conclusion: HFB-518 removes a real repeat-nondeterministic fixed-point scalar
+producer without adding transfers or changing row policy. It is not enough for
+HFB-108 promotion; the remaining task is CPU/GPU row-trajectory repair after
+the now-deterministic density normalization boundary.
+
+## Previous Increment
 
 HFB-517 promotes stream8 queue-balanced HFBdiag dispatch in the stable-core
 large-D1S planner. This is a planner-level performance/residency improvement
